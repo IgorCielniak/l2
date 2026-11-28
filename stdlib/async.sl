@@ -1,45 +1,71 @@
-# Async — Cooperative coroutine scheduler
+# Async — cooperative tasks with non-blocking I/O
 #
-# Provides lightweight cooperative multitasking built on context switching.
-# Each task has its own data stack; the scheduler round-robins between
-# ready tasks whenever `yield` is called.
-#
-# Task layout at address `task`:
-#   [task +  0]  status      (qword)  0=ready, 1=running, 2=done
-#   [task +  8]  data_sp     (qword)  saved data stack pointer (r12)
-#   [task + 16]  ret_sp      (qword)  saved return address for resume
-#   [task + 24]  stack_base  (qword)  base of allocated stack buffer
-#   [task + 32]  stack_size  (qword)  size of allocated stack buffer
-#   [task + 40]  entry_fn    (qword)  pointer to the word to execute
-#
-# Scheduler layout at address `sched`:
-#   [sched +  0]  task_count   (qword)
-#   [sched +  8]  current_idx  (qword)
-#   [sched + 16]  tasks_ptr    (qword)  pointer to array of task pointers
-#   [sched + 24]  main_sp      (qword)  saved main data stack pointer
-#   [sched + 32]  main_ret     (qword)  saved main return address
-#   [sched + 40]  max_tasks    (qword)
+# Lightweight cooperative multitasking built on context switching.  Each
+# task has its own data stack, return stack and native (call) stack, so a
+# task can `yield` from any depth: inside nested words, `for` loops and so
+# on.  The scheduler resumes the ready tasks in turn; a task waiting for a
+# file descriptor (await_readable / await_writable) is resumed once poll()
+# reports it ready, and when every task is waiting the scheduler sleeps in
+# poll() instead of spinning.
 #
 # Usage:
-#   16 sched_new                     # create scheduler with capacity 16
-#   &my_worker1 sched_spawn          # spawn task running my_worker1
-#   &my_worker2 sched_spawn          # spawn task running my_worker2
-#   sched_run                        # run all tasks to completion
-#   sched_free                       # clean up
+#   16 sched_new                     # a scheduler (it grows as needed)
+#   &worker1 sched_spawn             # spawn a task running worker1
+#   &worker2 42 sched_spawn_arg      # ... one that starts with 42 on its stack
+#   sched_run                        # run until every task has finished
+#   sched_free
 #
-# Inside a task word, call `yield` to yield to the next ready task.
+# Tasks may spawn further tasks while the scheduler runs (sched_current);
+# the slots of finished tasks are reused.  `with` locals live on the task's
+# own return stack, so they are safe in code that yields.
+#
+# Task layout (96 bytes):
+#   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
+#   [task +  8]  data_sp      saved data stack pointer (r12)
+#   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
+#   [task + 24]  stack_base   base of the task's stack block
+#   [task + 32]  stack_size   size of its data stack
+#   [task + 40]  entry_fn     the word the task runs
+#   [task + 48]  rstack_sp    saved return stack pointer (r13)
+#   [task + 56]  wait_fd      fd waited for (status 3)
+#   [task + 64]  wait_events  poll() events waited for
+#   [task + 72]  native_top   top of its native stack
+#   [task + 80]  frame        saved `with` frame pointer (rbp)
+#
+# Scheduler layout (80 bytes):
+#   [sched +  0]  task_count    [sched +  8]  current_idx
+#   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
+#   [sched + 32]  main native sp
+#   [sched + 40]  max_tasks     [sched + 48]  main return stack sp
+#   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd
+#   [sched + 72]  main `with` frame pointer (rbp)
 
 import mem.sl
+import linux.sl
 
 # ── Constants ─────────────────────────────────────────────────
 
-# Default per-task stack size: 8 KiB
+# Per-task stack sizes: data stack, return stack, native stack.
 const ASYNC_STACK_SIZE 8192
+const ASYNC_RSTACK_SIZE 4096
+const ASYNC_NATIVE_STACK_SIZE 32768
+# The three together, one allocation per task.
+const ASYNC_BLOCK_SIZE 45056
 
 # Task status values
 const TASK_READY 0
 const TASK_RUNNING 1
 const TASK_DONE 2
+const TASK_WAITING 3
+
+# poll() events
+const POLLIN 1
+const POLLOUT 4
+
+const EAGAIN 11
+const EINTR 4
+const F_GETFL 3
+const F_SETFL 4
 
 # ── Task accessors ────────────────────────────────────────────
 
@@ -56,6 +82,7 @@ word task_data_sp 8 + @ end
 word task_set_data_sp swap 8 + swap ! end
 
 #task_ret_sp [* | task] -> [* | ret]
+# The saved native stack pointer; 0 until the task first runs.
 word task_ret_sp 16 + @ end
 
 #task_set_ret_sp [*, task | ret] -> [*]
@@ -88,368 +115,396 @@ word sched_tasks_ptr 16 + @ end
 word sched_main_sp 24 + @ end
 
 #sched_main_ret [* | sched] -> [* | ret]
+# The saved native stack pointer of the code that called sched_run.
 word sched_main_ret 32 + @ end
 
 #sched_max_tasks [* | sched] -> [* | max_tasks]
 word sched_max_tasks 40 + @ end
 
-# ── Global scheduler pointer (one active at a time) ──────────
+#sched_task@ [*, sched | i] -> [* | task]
+word sched_task@ 8 * swap sched_tasks_ptr + @ end
 
-# We store the current scheduler pointer in a global cell
-# accessible via `mem`. Offset 0 of persistent buffer = scheduler ptr.
+# ── The running scheduler (one at a time) ────────────────────
+
+# The scheduler sched_run is running is kept in the first cell of the
+# `persistent` buffer (see `mem`), where the context switch code finds it.
 
 #__async_sched_ptr [*] -> [* | ptr]
-# Get the global scheduler pointer
-word __async_sched_ptr
-    mem @
-end
+word __async_sched_ptr mem @ end
 
 #__async_set_sched_ptr [* | sched] -> [*]
-# Set the global scheduler pointer
-word __async_set_sched_ptr
-    mem swap !
+word __async_set_sched_ptr mem swap ! end
+
+#sched_current [*] -> [* | sched]
+# The scheduler running the current task (to spawn more tasks from it).
+word sched_current __async_sched_ptr end
+
+#current_task [*] -> [* | task]
+word current_task
+    __async_sched_ptr dup sched_current_idx sched_task@
 end
 
 # ── Task creation ─────────────────────────────────────────────
 
 #task_new [* | fn_ptr] -> [* | task]
-# Create a new task that will execute the given word.
+# A ready task that will run the given word.
 word task_new
-    >r  # save fn_ptr; R: [fn_ptr]; stack: [*]
+    96 alloc ASYNC_BLOCK_SIZE alloc
+    with fn task base in
+        task @ 24 + base @ !
+        task @ 32 + ASYNC_STACK_SIZE !
+        task @ 40 + fn @ !
+        task @ 8 + base @ ASYNC_STACK_SIZE + 8 - !
+        task @ 48 + base @ ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
+        task @ 72 + base @ ASYNC_BLOCK_SIZE + !
+        task @
+    end
+end
 
-    # Allocate task struct (48 bytes)
-    48 alloc  # stack: [* | task]
-
-    # Allocate task stack
-    ASYNC_STACK_SIZE alloc >r  # R: [fn_ptr, stk_base]; stack: [* | task]
-
-    # status = READY (0)
-    dup 0 !
-
-    # stack_base = stk_base
-    r@ over 24 + swap !
-
-    # stack_size = ASYNC_STACK_SIZE
-    ASYNC_STACK_SIZE over 32 + swap !
-
-    # data_sp = stk_base + ASYNC_STACK_SIZE - 8 (top of stack, aligned)
-    r@ ASYNC_STACK_SIZE + 8 - over 8 + swap !
-
-    # ret_sp = 0 (not yet started)
-    dup 16 + 0 !
-
-    # entry_fn = fn_ptr
-    rdrop r> over 40 + swap !
+#task_push_arg [*, task | value] -> [*]
+# Pushes a value onto a task's data stack before it starts.
+word task_push_arg
+    over task_data_sp 8 -
+    dup >r swap !
+    r> task_set_data_sp
 end
 
 #task_free [* | task] -> [*]
-# Free a task and its stack buffer.
+# Frees a task and its stacks.
 word task_free
-    dup task_stack_base over task_stack_size free
-    48 free
+    dup task_stack_base ASYNC_BLOCK_SIZE free
+    96 free
 end
 
 # ── Scheduler creation ───────────────────────────────────────
 
 #sched_new [* | max_tasks] -> [* | sched]
-# Create a new scheduler with room for max_tasks.
+# A scheduler with room for max_tasks tasks to begin with.
 word sched_new
-    # Allocate scheduler struct (48 bytes)
-    48 alloc         # stack: [*, max_tasks | sched]
-
-    # task_count = 0
-    dup 0 !
-
-    # current_idx = 0
-    dup 8 + 0 !
-
-    # Allocate tasks pointer array (max_tasks * 8)
-    over 8 * alloc
-    over 16 + over ! drop   # sched.tasks_ptr = array
-
-    # main_sp = 0 (set when run starts)
-    dup 24 + 0 !
-
-    # main_ret = 0
-    dup 32 + 0 !
-
-    # max_tasks
-    over over 40 + swap !
-
-    nip
+    1 max
+    80 alloc
+    with cap sched in
+        sched @ 40 + cap @ !
+        sched @ 16 + cap @ 8 * alloc !
+        sched @ 56 + cap @ 8 * alloc !
+        sched @ 64 + cap @ 8 * alloc !
+        sched @
+    end
 end
 
 #sched_free [* | sched] -> [*]
-# Free the scheduler and all its tasks.
+# Frees the scheduler and all its tasks.
 word sched_free
-    # Free each task
     dup sched_task_count
     0
     while 2dup > do
-        2 pick sched_tasks_ptr over 8 * + @
-        task_free
+        2 pick over sched_task@ task_free
         1 +
     end
     2drop
-
     dup sched_tasks_ptr over sched_max_tasks 8 * free
-    48 free
+    dup 56 + @ over sched_max_tasks 8 * free
+    dup 64 + @ over sched_max_tasks 8 * free
+    80 free
 end
 
-# ── Spawning tasks ────────────────────────────────────────────
+#__sched_grow [* | sched] -> [* | sched]
+# Doubles the room for tasks.
+word __sched_grow
+    with sched in
+        sched @ sched_max_tasks
+        dup 2 * 8 * alloc
+        with old_cap tasks in
+            tasks @ sched @ sched_tasks_ptr old_cap @ 8 * memcpy 2drop
+            sched @ sched_tasks_ptr old_cap @ 8 * free
+            sched @ 16 + tasks @ !
+            sched @ 56 + @ old_cap @ 8 * free
+            sched @ 64 + @ old_cap @ 8 * free
+            sched @ 56 + old_cap @ 16 * alloc !
+            sched @ 64 + old_cap @ 16 * alloc !
+            sched @ 40 + old_cap @ 2 * !
+        end
+        sched @
+    end
+end
+
+#sched_add [*, sched | task] -> [* | sched]
+# Adds a task, in the slot of a finished one when there is one.
+word sched_add
+    with sched task in
+        -1
+        0 while dup sched @ sched_task_count < do
+            sched @ over sched_task@ task_status TASK_DONE == if
+                nip sched @ sched_task_count        # found = i; ends the loop
+            else
+                1 +
+            end
+        end
+        drop
+        dup 0 >= if
+            sched @ over sched_task@ task_free
+            8 * sched @ sched_tasks_ptr + task @ !
+        else
+            drop
+            sched @ dup sched_task_count swap sched_max_tasks >= if
+                sched @ __sched_grow drop
+            end
+            sched @ sched_tasks_ptr sched @ sched_task_count 8 * + task @ !
+            sched @ dup @ 1 + !
+        end
+        sched @
+    end
+end
 
 #sched_spawn [*, sched | fn_ptr] -> [* | sched]
-# Spawn a new task in the scheduler.
+# Spawns a task running the given word.
 word sched_spawn
-    task_new >r     # save task; R:[task]; stack: [* | sched]
-
-    # Store task at tasks_ptr[count]
-    dup sched_tasks_ptr over @ 8 * +   # [sched, &tasks[count]]
-    r@ !                                # tasks[count] = task
-
-    # Increment task_count
-    dup @ 1 + over swap !
-
-    rdrop
+    task_new sched_add
 end
 
-# ── Context switch (the core of async) ───────────────────────
+#sched_spawn_arg [*, sched, fn_ptr | arg] -> [* | sched]
+# Spawns a task running the given word with `arg` on its data stack.
+word sched_spawn_arg
+    swap task_new
+    dup rot task_push_arg
+    sched_add
+end
+
+# ── Context switch ───────────────────────────────────────────
+
+#__async_resume [* | task] -> [*]
+# Scheduler side: saves the scheduler's stacks and runs the task until it
+# yields or finishes.
+:asm __async_resume {
+    mov rax, [r12]              ; task
+    add r12, 8
+    lea rcx, [rel persistent]
+    mov rcx, [rcx]              ; scheduler
+    mov [rcx + 24], r12         ; scheduler data stack
+    mov [rcx + 48], r13         ; scheduler return stack
+    mov [rcx + 32], rsp         ; scheduler native stack ([rsp] = our return address)
+    mov [rcx + 72], rbp         ; scheduler `with` frame
+    mov qword [rax], 1          ; running
+    mov rsi, [rax + 16]
+    test rsi, rsi
+    jz .first_run
+    mov r12, [rax + 8]          ; resume after the task's yield
+    mov r13, [rax + 48]
+    mov rbp, [rax + 80]
+    mov rsp, rsi
+    ret
+.first_run:
+    mov r12, [rax + 8]
+    mov r13, [rax + 48]
+    xor ebp, ebp
+    mov rsp, [rax + 72]
+    mov rdi, [rax + 40]
+    call rdi
+    ; The task's word returned: it is done.
+    lea rcx, [rel persistent]
+    mov rcx, [rcx]
+    mov rdx, [rcx + 8]
+    mov rax, [rcx + 16]
+    mov rax, [rax + rdx*8]
+    mov qword [rax], 2          ; done
+    mov r12, [rcx + 24]
+    mov r13, [rcx + 48]
+    mov rbp, [rcx + 72]
+    mov rsp, [rcx + 32]
+    ret
+} ;
 
 #yield [*] -> [*]
-# Yield execution to the next ready task.
-# Saves current data stack pointer, restores the next task's.
+# Task side: saves this task's stacks and returns to the scheduler, which
+# resumes the other ready tasks before this one runs again.
 :asm yield {
-    ; Save current r12 (data stack pointer) into current task
-    ; Load scheduler pointer from mem (persistent buffer)
-    lea rax, [rel persistent]
-    mov rax, [rax]            ; sched ptr
-
-    ; Get current_idx
-    mov rbx, [rax + 8]        ; current_idx
-    mov rcx, [rax + 16]       ; tasks_ptr
-    mov rdx, [rcx + rbx*8]    ; current task ptr
-
-    ; Save r12 into task.data_sp
-    mov [rdx + 8], r12
-
-    ; Save return address: the return address of the caller is on the x86 stack
-    ; We pop it and save it in task.ret_sp
-    pop rsi                    ; return address
-    mov [rdx + 16], rsi
-
-    ; Mark current task as READY (it was RUNNING)
-    mov qword [rdx], 0        ; TASK_READY
-
-    ; Find next ready task (round-robin)
-    mov r8, [rax]              ; task_count
-    mov r9, rbx                ; start from current_idx
-.find_next:
-    inc r9
-    cmp r9, r8
-    jl .no_wrap
-    xor r9, r9                 ; wrap to 0
-.no_wrap:
-    cmp r9, rbx
-    je .no_other               ; looped back: only one task
-
-    mov r10, [rcx + r9*8]     ; candidate task
-    mov r11, [r10]             ; status
-    cmp r11, 0                 ; TASK_READY?
-    je .found_task
-    jmp .find_next
-
-.no_other:
-    ; Only one ready task (self): re-schedule self
-    mov r10, rdx
-    mov r9, rbx
-
-.found_task:
-    ; Update scheduler current_idx
-    mov [rax + 8], r9
-
-    ; Mark new task as RUNNING
-    mov qword [r10], 1
-
-    ; Check if task has a saved return address (non-zero means resumed)
-    mov rsi, [r10 + 16]
-    cmp rsi, 0
-    je .first_run
-
-    ; Resume: restore data stack and jump to saved return address
-    mov r12, [r10 + 8]
-    push rsi
-    ret
-
-.first_run:
-    ; First run: set up data stack and call entry function
-    mov r12, [r10 + 8]        ; data stack of the task
-
-    ; Save our scheduler info so the task can find it
-    ; The task entry function needs no args — it uses the stack.
-
-    ; Get entry function pointer
-    mov rdi, [r10 + 40]
-
-    ; When the entry returns, we need to mark it done and yield
-    ; Push a return address that handles cleanup
-    lea rsi, [rel .task_done]
-    push rsi
-    jmp rdi                    ; tail-call into task entry
-
-.task_done:
-    ; Task finished: mark as DONE
-    lea rax, [rel persistent]
-    mov rax, [rax]             ; sched ptr
-    mov rbx, [rax + 8]        ; current_idx
-    mov rcx, [rax + 16]       ; tasks_ptr
-    mov rdx, [rcx + rbx*8]    ; current task
-    mov qword [rdx], 2        ; TASK_DONE
-
-    ; Find next ready task
-    mov r8, [rax]              ; task_count
-    mov r9, rbx
-.find_next2:
-    inc r9
-    cmp r9, r8
-    jl .no_wrap2
-    xor r9, r9
-.no_wrap2:
-    cmp r9, rbx
-    je .all_done               ; no more tasks
-
-    mov r10, [rcx + r9*8]
-    mov r11, [r10]
-    cmp r11, 0                 ; TASK_READY?
-    je .found_task2
-    cmp r11, 1                 ; TASK_RUNNING? (should not happen)
-    je .found_task2
-    jmp .find_next2
-
-.all_done:
-    ; All tasks done: restore main context
-    mov r12, [rax + 24]        ; main_sp
-    mov rsi, [rax + 32]        ; main_ret
-    push rsi
-    ret
-
-.found_task2:
-    mov [rax + 8], r9
-    mov qword [r10], 1
-    mov rsi, [r10 + 16]
-    cmp rsi, 0
-    je .first_run2
-    mov r12, [r10 + 8]
-    push rsi
-    ret
-
-.first_run2:
-    mov r12, [r10 + 8]
-    mov rdi, [r10 + 40]
-    lea rsi, [rel .task_done]
-    push rsi
-    jmp rdi
+    lea rcx, [rel persistent]
+    mov rcx, [rcx]              ; scheduler
+    mov rdx, [rcx + 8]
+    mov rax, [rcx + 16]
+    mov rax, [rax + rdx*8]      ; current task
+    mov [rax + 8], r12
+    mov [rax + 48], r13
+    mov [rax + 16], rsp         ; [rsp] = where the task continues
+    mov [rax + 80], rbp
+    cmp qword [rax], 1
+    jne .keep_status            ; a waiting task stays waiting
+    mov qword [rax], 0          ; ready
+.keep_status:
+    mov r12, [rcx + 24]
+    mov r13, [rcx + 48]
+    mov rbp, [rcx + 72]
+    mov rsp, [rcx + 32]
+    ret                         ; out of __async_resume, into the scheduler
 } ;
 
-# ── Scheduler run ─────────────────────────────────────────────
+# ── Scheduler loop ───────────────────────────────────────────
+
+#__sched_any [*, sched | status] -> [* | bool]
+# 1 when some task has the given status.
+word __sched_any
+    with sched status in
+        0
+        0 while dup sched @ sched_task_count < do
+            sched @ over sched_task@ task_status status @ == if
+                nip 1 swap
+            end
+            1 +
+        end
+        drop
+    end
+end
+
+#__sched_live [* | sched] -> [* | bool]
+# 1 while some task has not finished.
+word __sched_live
+    dup TASK_READY __sched_any
+    over TASK_WAITING __sched_any or
+    swap TASK_RUNNING __sched_any or
+end
+
+#__sched_poll [* | sched] -> [*]
+# Polls the fds of the waiting tasks and makes the ready ones runnable.
+# Blocks when no task is ready to run.
+word __sched_poll
+    with sched in
+        # Gather a pollfd (fd, events) for each waiting task.
+        0
+        0 while dup sched @ sched_task_count < do
+            sched @ over sched_task@
+            dup task_status TASK_WAITING == if
+                dup 56 + @ swap 64 + @ 32 shl bor
+                2 pick 8 * sched @ 56 + @ + swap !
+                over 8 * sched @ 64 + @ + over !
+                swap 1 + swap
+            else
+                drop
+            end
+            1 +
+        end
+        drop
+        dup 0 > if
+            with n in
+                sched @ TASK_READY __sched_any if 0 else -1 end
+                sched @ 56 + @ n @ rot syscall.poll drop
+                0 while dup n @ < do
+                    dup 8 * sched @ 56 + @ + @ 48 shr 65535 band
+                    0 != if
+                        sched @ over 8 * sched @ 64 + @ + @ sched_task@
+                        TASK_READY !
+                    end
+                    1 +
+                end
+                drop
+            end
+        else
+            drop
+        end
+    end
+end
+
+#__sched_round [* | sched] -> [*]
+# Resumes each ready task once.
+word __sched_round
+    0
+    while 2dup swap sched_task_count < do
+        2dup sched_task@ dup task_status TASK_READY == if
+            >r 2dup sched_set_current_idx r> __async_resume
+        else
+            drop
+        end
+        1 +
+    end
+    2drop
+end
 
 #sched_run [* | sched] -> [* | sched]
-# Run all spawned tasks to completion.
-# Saves the main context and starts the first task.
-:asm sched_run {
-    mov rax, [r12]             ; sched ptr (peek, keep on data stack)
+# Runs the tasks until all of them have finished.
+word sched_run
+    dup __async_set_sched_ptr
+    while dup __sched_live do
+        dup __sched_poll
+        dup __sched_round
+    end
+end
 
-    ; Store as global scheduler
-    lea rbx, [rel persistent]
-    mov [rbx], rax
+# ── Waiting for file descriptors ─────────────────────────────
 
-    ; Save main data stack pointer (sched still on stack)
-    mov [rax + 24], r12
+#await_fd [*, fd | events] -> [*]
+# Suspends the current task until poll() reports one of the events
+# (POLLIN, POLLOUT) on fd.
+word await_fd
+    current_task
+    dup 64 + rot !
+    dup 56 + rot !
+    TASK_WAITING !
+    yield
+end
 
-    ; Save main return address (where to come back)
-    pop rsi
-    mov [rax + 32], rsi
+#await_readable [* | fd] -> [*]
+word await_readable POLLIN await_fd end
 
-    ; Find first ready task
-    mov r8, [rax]              ; task_count
-    cmp r8, 0
-    je .no_tasks
+#await_writable [* | fd] -> [*]
+word await_writable POLLOUT await_fd end
 
-    mov rcx, [rax + 16]       ; tasks_ptr
-    xor r9, r9                 ; idx = 0
-.scan:
-    cmp r9, r8
-    jge .no_tasks
-    mov r10, [rcx + r9*8]
-    mov r11, [r10]
-    cmp r11, 0                 ; TASK_READY?
-    je .start
-    inc r9
-    jmp .scan
+# ── Non-blocking I/O for tasks ───────────────────────────────
 
-.start:
-    mov [rax + 8], r9          ; set current_idx
-    mov qword [r10], 1         ; TASK_RUNNING
-    mov r12, [r10 + 8]         ; data stack of the task
+#set_nonblocking [* | fd] -> [* | result]
+# Makes reads, writes and accepts on fd return -EAGAIN instead of blocking.
+word set_nonblocking
+    dup F_GETFL 0 syscall.fcntl
+    dup 0 < if nip else O_NONBLOCK bor F_SETFL swap syscall.fcntl end
+end
 
-    mov rdi, [r10 + 40]        ; entry function
-    lea rsi, [rel .task_finished]
-    push rsi
-    jmp rdi
+#async_read [*, fd, buf | len] -> [* | n] || [* | neg_errno]
+# One read, waiting (and letting other tasks run) until data is there.
+# 0 at the end of the input.
+word async_read
+    while 1 do
+        2 pick 2 pick 2 pick syscall.read
+        dup EAGAIN neg == if
+            drop 2 pick await_readable
+        else dup EINTR neg == if
+            drop
+        else
+            nip nip nip break
+        end
+    end
+end
 
-.task_finished:
-    ; Task returned — mark done and find next
-    lea rax, [rel persistent]
-    mov rax, [rax]
-    mov rbx, [rax + 8]
-    mov rcx, [rax + 16]
-    mov rdx, [rcx + rbx*8]
-    mov qword [rdx], 2         ; TASK_DONE
+#async_write_all [*, fd, buf | len] -> [* | written] || [* | neg_errno]
+# Writes all len bytes, waiting while fd cannot take more; an error is
+# returned only when nothing was written.
+word async_write_all
+    0
+    while 2dup > do
+        3 pick 3 pick 2 pick + 3 pick 3 pick - syscall.write
+        dup EAGAIN neg == if
+            drop 3 pick await_writable
+        else dup EINTR neg == if
+            drop
+        else dup 0 < if
+            over 0 == if nip else drop end
+            nip nip nip ret
+        else
+            +
+        end
+    end
+    nip nip nip
+end
 
-    mov r8, [rax]
-    mov r9, rbx
-.find_next_run:
-    inc r9
-    cmp r9, r8
-    jl .no_wrap_run
-    xor r9, r9
-.no_wrap_run:
-    cmp r9, rbx
-    je .all_done_run
-
-    mov r10, [rcx + r9*8]
-    mov r11, [r10]
-    cmp r11, 0
-    je .found_run
-    jmp .find_next_run
-
-.all_done_run:
-    ; Restore main context
-    mov r12, [rax + 24]
-    mov rsi, [rax + 32]
-    push rsi
-    ret
-
-.found_run:
-    mov [rax + 8], r9
-    mov qword [r10], 1
-    mov rsi, [r10 + 16]
-    cmp rsi, 0
-    je .first_run_entry
-    mov r12, [r10 + 8]
-    push rsi
-    ret
-
-.first_run_entry:
-    mov r12, [r10 + 8]
-    mov rdi, [r10 + 40]
-    lea rsi, [rel .task_finished]
-    push rsi
-    jmp rdi
-
-.no_tasks:
-    ; Nothing to run — restore and return
-    mov r12, [rax + 24]
-    mov rsi, [rax + 32]
-    push rsi
-    ret
-} ;
+#async_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
+# Waits for a connection on a non-blocking listening socket; the new socket
+# is non-blocking too.
+word async_accept
+    while 1 do
+        dup 0 0 O_NONBLOCK syscall.accept4
+        dup EAGAIN neg == if
+            drop dup await_readable
+        else dup EINTR neg == if
+            drop
+        else
+            nip break
+        end
+    end
+end

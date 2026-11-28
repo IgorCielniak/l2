@@ -111,33 +111,59 @@ word http_parse_request_line
     end
 end
 
+# The pieces of a read loop; http_read below is one, and
+# libs/http_async.sl builds the same loop on non-blocking reads.  They keep
+# no state in `with` locals, so a loop built from them may yield.
+
+#http_request_reset [* | req] -> [*]
+# Forgets the previous request read into req.
+word http_request_reset
+    16 + 56 0 memset_bytes
+end
+
+#http_room [* | req] -> [*, addr | len]
+# Where the next bytes read go, and how many fit.
+word http_room
+    dup http_buf over 16 + @ +
+    swap dup 8 + @ swap 16 + @ -
+end
+
+#http_wants_more [* | req] -> [* | bool]
+# 1 while there is room and the headers have not ended.
+word http_wants_more
+    dup http_room nip 0 > swap http_headers_done not band
+end
+
+#http_add_read [*, req | n] -> [*]
+# Counts n more bytes read into the room.
+word http_add_read
+    over 16 + @ + swap 16 + swap !
+end
+
+#http_finish_read [* | req] -> [* | ok]
+# Parses the request line once reading is over; 0 when nothing was read or
+# the request line is malformed.
+word http_finish_read
+    dup 16 + @ 0 > if http_parse_request_line else drop 0 end
+end
+
 #http_read [*, req | fd] -> [* | ok]
 # Reads a request from fd until the end of its headers (or until the buffer
 # is full, or the client stops sending), then parses its request line.
 # 1 when a request line was read.
 word http_read
-    with req fd in
-        req @ 16 0 http_field!
-        req @ 24 0 http_field! req @ 32 0 http_field!
-        req @ 40 0 http_field! req @ 48 0 http_field!
-        req @ 56 0 http_field! req @ 64 0 http_field!
-        while
-            req @ 16 + @ req @ 8 + @ <
-            req @ http_headers_done not band
-        do
-            fd @
-            req @ http_buf req @ 16 + @ +
-            req @ 8 + @ req @ 16 + @ -
-            syscall.read
-            dup -4 == if
-                drop                        # EINTR: read again
-            else
-                dup 0 <= if drop break end
-                req @ 16 + @ + req @ 16 rot http_field!
-            end
+    over http_request_reset
+    while over http_wants_more do
+        over http_room 2 pick -rot syscall.read
+        dup -4 == if
+            drop                            # EINTR: read again
+        else dup 0 <= if
+            drop break
+        else
+            2 pick swap http_add_read
         end
-        req @ 16 + @ 0 > if req @ http_parse_request_line else 0 end
     end
+    drop http_finish_read
 end
 
 #http_response_head [*, sb, status_addr, status_len, type_addr, type_len | body_len] -> [* | sb]
@@ -164,16 +190,22 @@ word http_send
     end
 end
 
-#http_respond [*, fd, status_addr, status_len, type_addr, type_len, body_addr, body_len | with_body] -> [* | written]
-# Writes a whole response.  Content-Length is always the body's length; the
-# body itself is left out when with_body is 0 (for a HEAD request).
-# The bytes written, or a negative errno.
-word http_respond
-    with fd st st_len ty ty_len body body_len with_body in
+#http_build_response [*, status_addr, status_len, type_addr, type_len, body_addr, body_len | with_body] -> [* | sb]
+# A whole response in a new string buffer.  Content-Length is always the
+# body's length; the body itself is left out when with_body is 0 (for a
+# HEAD request).
+word http_build_response
+    with st st_len ty ty_len body body_len with_body in
         256 body_len @ + strbuf_new
         st @ st_len @ ty @ ty_len @ body_len @ http_response_head
         "\r\n" strbuf_append
         with_body @ if body @ body_len @ strbuf_append end
-        fd @ swap http_send
     end
+end
+
+#http_respond [*, fd, status_addr, status_len, type_addr, type_len, body_addr, body_len | with_body] -> [* | written]
+# Writes a whole response (see http_build_response); the bytes written, or
+# a negative errno.
+word http_respond
+    http_build_response http_send
 end

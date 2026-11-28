@@ -4685,7 +4685,6 @@ class Parser:
         self._expansion_contexts: List[Tuple[str, str, Token]] = []
         self._last_token: Optional[Token] = None
         self.variable_labels: Dict[str, str] = {}
-        self.variable_words: Dict[str, str] = {}
         self.file_spans: List[FileSpan] = []
         self._root_srcmap: Optional[SourceMap] = None
         # Warm-prefix parsing (daemon stdlib reuse): pause at end of input
@@ -5693,46 +5692,57 @@ class Parser:
         return self.dictionary.has_name(name)
 
 
-    def allocate_variable(self, name: str) -> Tuple[str, str]:
-        """A new cell for local `name` of one `with` block: its data label and
-        the hidden word that pushes its address.  Every block gets its own
-        cell, so a word called from inside the block cannot overwrite the
-        block's locals by using the same name."""
-        serial = len(self.variable_labels)
-        base = sanitize_label(f"var_{name}_{serial}")
-        label = base
-        suffix = 0
-        existing = set(self.variable_labels.values())
-        while label in existing:
-            suffix += 1
-            label = f"{base}_{suffix}"
-        key = f"{name}#{serial}"
-        while key in self.variable_labels:
-            serial += 1
-            key = f"{name}#{serial}"
-        self.variable_labels[key] = label
-        hidden_word = f"__with_{name}_{serial}"
-        self.variable_words[key] = hidden_word
-        word = Word(name=hidden_word)
+    def with_word(self, name: str) -> str:
+        """The hidden word `name` of a `with` block's frame, created on first
+        use: `__with_enter_N` (a frame of N cells), `__with_leave`, or
+        `__wl_D_K` (the address of cell K of the frame D levels out).
 
-        def _intrinsic(builder: FunctionEmitter, target: str = label) -> None:
-            builder.push_label(target)
+        Frames live on the return stack: rbp points at the current frame
+        (which holds the caller's rbp), and the cells are below it.  The
+        compile-time VM keeps the same frames on a stack of its own."""
+        if self.dictionary.lookup(name) is not None:
+            return name
+        word = Word(name=name)
+        if name == "__with_leave":
+            def _emit(builder: FunctionEmitter) -> None:
+                builder.emit("    mov r13, rbp")
+                builder.emit("    mov rbp, [r13]")
+                builder.emit("    add r13, 8")
 
-        word.intrinsic = _intrinsic
+            def _ct(vm: CompileTimeVM) -> None:
+                vm.with_frame_leave()
+        elif name.startswith("__with_enter_"):
+            count = int(name[len("__with_enter_"):])
 
-        # CT intrinsic: allocate a qword in CTMemory for this variable.
-        # The address is lazily created on first use and cached.
-        _ct_var_addrs: Dict[str, int] = {}
+            def _emit(builder: FunctionEmitter, count: int = count) -> None:
+                builder.emit("    sub r13, 8")
+                builder.emit("    mov [r13], rbp")
+                builder.emit("    mov rbp, r13")
+                builder.emit(f"    sub r13, {8 * count}")
 
-        def _ct_intrinsic(vm: CompileTimeVM, var_name: str = name) -> None:
-            if var_name not in _ct_var_addrs:
-                _ct_var_addrs[var_name] = vm.memory.allocate(8)
-            vm.push(_ct_var_addrs[var_name])
+            def _ct(vm: CompileTimeVM, count: int = count) -> None:
+                vm.with_frame_enter(count)
+        else:
+            depth_text, slot_text = name[len("__wl_"):].split("_")
+            depth, slot = int(depth_text), int(slot_text)
 
-        word.compile_time_intrinsic = _ct_intrinsic
-        word.runtime_intrinsic = _ct_intrinsic
+            def _emit(builder: FunctionEmitter, depth: int = depth, slot: int = slot) -> None:
+                if depth == 0:
+                    builder.emit(f"    lea rax, [rbp - {8 * (slot + 1)}]")
+                else:
+                    builder.emit("    mov rax, rbp")
+                    for _ in range(depth):
+                        builder.emit("    mov rax, [rax]")
+                    builder.emit(f"    lea rax, [rax - {8 * (slot + 1)}]")
+                builder.push_from("rax")
+
+            def _ct(vm: CompileTimeVM, depth: int = depth, slot: int = slot) -> None:
+                vm.push(vm.with_frame_cell(depth, slot))
+        word.intrinsic = _emit
+        word.compile_time_intrinsic = _ct
+        word.runtime_intrinsic = _ct
         self.dictionary.register_baseline(word)
-        return label, hidden_word
+        return name
 
     def _handle_end_control(self) -> None:
         """Close one generic control frame pushed by compile-time words."""
@@ -5939,7 +5949,6 @@ class Parser:
         self._superseded_diagnostics.clear()
         self.diagnostics.clear()
         self.variable_labels = {}
-        self.variable_words = {}
         self.cstruct_layouts = {}
         self.context_stack = [
             Module(
@@ -8254,6 +8263,11 @@ class CompileTimeVM:
         # Native stack state (used only in runtime_mode)
         self.r12: int = 0  # data stack pointer (grows downward)
         self.r13: int = 0  # return stack pointer (grows downward)
+        # Frames of `with` blocks: cells come from one region, used like a
+        # stack; each frame is (base address, cell count).
+        self._with_region: int = 0
+        self._with_top: int = 0
+        self._with_frames: List[Tuple[int, int]] = []
         self._native_data_stack: Optional[Any] = None   # ctypes buffer
         self._native_data_top: int = 0
         # REPL persistent state
@@ -9131,6 +9145,35 @@ class CompileTimeVM:
             values.append(CTMemory.read_qword(addr))
             addr -= 8
         return values
+
+    WITH_REGION_SIZE = 1 << 20
+
+    def with_frame_enter(self, count: int) -> None:
+        """A `with` block starts: a zeroed frame of `count` cells."""
+        if not self._with_region:
+            self._with_region = self.memory.allocate(self.WITH_REGION_SIZE)
+            self._with_top = self._with_region
+        size = 8 * count
+        if self._with_top + size > self._with_region + self.WITH_REGION_SIZE:
+            raise ParseError("compile-time `with` frames overflowed (recursion too deep?)",
+                             code="ct-stack-overflow")
+        base = self._with_top
+        ctypes.memset(base, 0, size)
+        self._with_frames.append((base, count))
+        self._with_top = base + size
+
+    def with_frame_leave(self) -> None:
+        if not self._with_frames:
+            raise ParseError("`with` frame ended twice", code="ct-stack-underflow")
+        base, _ = self._with_frames.pop()
+        self._with_top = base
+
+    def with_frame_cell(self, depth: int, slot: int) -> int:
+        """The address of cell `slot` of the frame `depth` levels out."""
+        frames = self._with_frames
+        if depth >= len(frames):
+            raise ParseError("`with` local used outside its block", code="ct-stack-underflow")
+        return frames[-1 - depth][0] + 8 * slot
 
     def push(self, value: Any) -> None:
         if self.runtime_mode:
@@ -16318,36 +16361,72 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             depth += 1
         body.append(tok)
 
-    helper_for: Dict[str, str] = {}
-    for name in names:
-        _, helper = parser.allocate_variable(name)
-        helper_for[name] = helper
-
     emitted_tokens: List[Token] = []
 
     def _emit_lex(lex: str, src_tok: Optional[Token] = None) -> None:
         emitted_tokens.append(_derive_token(src_tok or template, lex))
 
-    # Initialize variables by storing current stack values into their buffers
-    for name in reversed(names):
-        helper = helper_for[name]
-        _emit_lex(helper, template)
+    # A frame of one cell per name, filled from the stack (the last name
+    # takes the top value).
+    _emit_lex(parser.with_word(f"__with_enter_{len(names)}"), template)
+    for slot in reversed(range(len(names))):
+        _emit_lex(parser.with_word(f"__wl_0_{slot}"), template)
         _emit_lex("swap", template)
         _emit_lex("!", template)
 
+    slot_of = {name: slot for slot, name in enumerate(names)}
+    # Blocks open inside the body: ("with", names) for a nested `with`
+    # (whose frame sits between ours and the code), ("loop", ()) for a loop,
+    # ("other", ()) for anything else that `end` closes.
+    blocks: List[Tuple[str, Tuple[str, ...]]] = []
+    else_line_body: Optional[int] = None
     i = 0
     while i < len(body):
         tok = body[i]
-        name = tok.lexeme
-        helper = helper_for.get(name)
-        if helper is not None:
-            # A local's name pushes its cell's address, like a global:
-            # `x @` reads it and `x value !` writes it.
-            _emit_lex(helper, tok)
+        lex = tok.lexeme
+        if else_line_body is not None and tok.line != else_line_body:
+            else_line_body = None
+        if lex == "with":
+            # A nested block: its header names are its own.
+            inner: List[str] = []
+            _emit_lex(lex, tok)
             i += 1
+            while i < len(body) and body[i].lexeme != "in":
+                inner.append(body[i].lexeme)
+                _emit_lex(body[i].lexeme, body[i])
+                i += 1
+            if i < len(body):
+                _emit_lex("in", body[i])
+                i += 1
+            blocks.append(("with", tuple(inner)))
             continue
-        _emit_lex(tok.lexeme, tok)
+        if lex == "end" or lex == "again":
+            if blocks:
+                blocks.pop()
+        elif lex == "if":
+            if else_line_body != tok.line:
+                blocks.append(("other", ()))
+        elif lex == "else":
+            else_line_body = tok.line
+        elif lex in ("while", "for", "begin"):
+            blocks.append(("loop", ()))
+        elif lex == "match" or lex in parser.block_openers:
+            blocks.append(("other", ()))
+        elif lex in ("ret", "jmp") or (lex in ("break", "continue")
+                                       and not any(kind == "loop" for kind, _ in blocks)):
+            # Leaves this block (and returns or jumps, or exits a loop that
+            # encloses it): drop our frame first.  A nested block adds its
+            # own leave in front of this one.
+            _emit_lex(parser.with_word("__with_leave"), tok)
+        slot = slot_of.get(lex)
+        if slot is not None and not any(kind == "with" and lex in inner_names
+                                        for kind, inner_names in blocks):
+            depth = sum(1 for kind, _ in blocks if kind == "with")
+            _emit_lex(parser.with_word(f"__wl_{depth}_{slot}"), tok)
+        else:
+            _emit_lex(lex, tok)
         i += 1
+    _emit_lex(parser.with_word("__with_leave"), template)
 
     ctx.inject_token_objects(emitted_tokens)
     return None

@@ -172,5 +172,84 @@ class HttpServerTests(unittest.TestCase):
         self.assertEqual(proc.stderr, "error: could not listen (port already in use?)\n")
 
 
+def cpu_ticks(pid: int) -> int:
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return int(fields[11]) + int(fields[12])        # utime + stime
+
+
+class AsyncHttpServerTests(unittest.TestCase):
+    def request(self, port: int, method: str, path: str):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            conn.request(method, path)
+            resp = conn.getresponse()
+            return resp.status, dict(resp.getheaders()), resp.read()
+        finally:
+            conn.close()
+
+    def test_async_http_server(self) -> None:
+        binary = compile_example("http_server_async")
+        port = free_port()
+        proc = subprocess.Popen([str(binary), str(port)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        idle = []
+        try:
+            line = proc.stdout.readline().decode()
+            self.assertEqual(line.strip(), f"listening on http://127.0.0.1:{port}")
+
+            status, headers, body = self.request(port, "GET", "/")
+            self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
+            self.assertIn(b"<h1>Hello from L2</h1>", body)
+            self.assertEqual(int(headers["Content-Length"]), len(body))
+            status, headers, body = self.request(port, "HEAD", "/hello")
+            self.assertEqual((status, body, headers["Content-Length"]), (200, b"", "15"))
+            status, headers, _ = self.request(port, "POST", "/hello")
+            self.assertEqual((status, headers["Allow"]), (405, "GET, HEAD"))
+            self.assertEqual(self.request(port, "GET", "/missing")[::2], (404, b"not found\n"))
+
+            # Two clients that send nothing (one half a request) do not hold
+            # up anyone: requests are answered while they wait.
+            idle = [socket.create_connection(("127.0.0.1", port)) for _ in range(2)]
+            idle[0].sendall(b"GET /echo HT")
+            started = time.monotonic()
+            self.assertEqual(self.request(port, "GET", "/hello")[::2], (200, b"Hello from L2!\n"))
+            self.assertLess(time.monotonic() - started, 2.0)
+            self.assertEqual(self.request(port, "GET", "/stats")[2],
+                             b"requests served: 6\nopen connections: 3\n")
+
+            # While every task waits, the server sleeps in poll().
+            before = cpu_ticks(proc.pid)
+            time.sleep(1.0)
+            self.assertLessEqual(cpu_ticks(proc.pid) - before, 5)
+
+            # The half request completes and is answered.
+            idle[0].sendall(b"TP/1.1\r\n\r\n")
+            reply = b""
+            while chunk := idle[0].recv(4096):
+                reply += chunk
+            self.assertTrue(reply.startswith(b"HTTP/1.1 200 OK\r\n"), reply)
+            self.assertIn(b"GET /echo HTTP/1.1\r\n", reply)
+
+            # Many clients at once.
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=50) as pool:
+                results = list(pool.map(lambda _: self.request(port, "GET", "/hello")[::2], range(50)))
+            self.assertEqual(results, [(200, b"Hello from L2!\n")] * 50)
+
+            # A client that connects and goes away without a request.
+            idle[1].close()
+            self.assertEqual(self.request(port, "GET", "/shutdown")[::2], (200, b"bye\n"))
+            out, err = proc.communicate(timeout=10)
+        finally:
+            for sock in idle:
+                sock.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        log = out.decode().splitlines()
+        self.assertEqual(log[:2], ["GET /", "HEAD /hello"])
+        self.assertEqual(log[-1], "served 58 requests, shutting down")
+
+
 if __name__ == "__main__":
     unittest.main()

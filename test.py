@@ -355,6 +355,10 @@ class TestCaseConfig:
     # Searched for in the compiler's combined stdout and stderr (not checked
     # in --script and --leak-check modes, where that output is the program's).
     compile_output_regex: Optional[str] = None
+    # Always run as a compiled program, never in the compile-time VM modes
+    # (--ct-run-main, --script, --leak-check): for code the VM cannot run,
+    # such as task switching between native stacks.
+    native_only: bool = False
     runtime_timeout: Optional[float] = None
     external_caller: Optional[str] = None
     # Whether the test should be linked against libl2 (the runtime library
@@ -455,6 +459,8 @@ class TestCaseConfig:
                 raise ValueError("compile_output_regex must be a string")
             re.compile(val)
             cfg.compile_output_regex = val
+        if "native_only" in data:
+            cfg.native_only = bool(data["native_only"])
         if "runtime_timeout" in data:
             timeout = float(data["runtime_timeout"])
             if timeout <= 0:
@@ -691,6 +697,8 @@ class TestRunner:
     def _script_mode_for_case(self, case: TestCase) -> bool:
         if not self.args.script:
             return False
+        if case.config.native_only:
+            return False
         if case.config.expect_compile_error:
             return False
         if case.config.compile_only:
@@ -698,6 +706,8 @@ class TestRunner:
         return True
 
     def _ct_run_main_for_case(self, case: TestCase) -> bool:
+        if case.config.native_only:
+            return False
         if case.config.ct_run_main is not None:
             return self.args.ct_run_main and case.config.ct_run_main
         if not self.args.ct_run_main:
@@ -709,6 +719,8 @@ class TestRunner:
     def _leak_check_mode_for_case(self, case: TestCase) -> bool:
         """Run case via compiler --leak-check when compile-time execution is compatible."""
         if not self.args.leak_check:
+            return False
+        if case.config.native_only:
             return False
         if case.config.compile_only:
             return False

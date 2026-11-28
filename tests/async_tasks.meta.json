@@ -1,0 +1,4 @@
+{
+  "description": "tasks yield from any depth, spawn tasks and wait for fds",
+  "native_only": true
+}

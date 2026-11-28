@@ -1,0 +1,4 @@
+{
+  "description": "cooperative tasks switch native stacks, which the compile-time VM cannot run",
+  "native_only": true
+}

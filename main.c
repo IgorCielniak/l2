@@ -420,11 +420,15 @@ struct Word {
     /* Set by ct-control-register-override: the parser runs this (immediate)
      * word for its name instead of the built-in control structure. */
     bool control_override;
-    /* A `with` local's hidden word: at compile time (and in eval) it pushes
-     * the address of this cell, since the data label its asm body loads only
-     * exists in a compiled binary. */
-    int64_t *ct_cell;
+    /* The hidden words of `with` blocks (WITH_ENTER with with_a cells,
+     * WITH_LEAVE, WITH_CELL: cell with_b of the frame with_a levels out);
+     * the VM runs them on its own frame stack. */
+    int with_op;
+    int with_a;
+    int with_b;
 };
+
+enum { WITH_NONE = 0, WITH_ENTER, WITH_LEAVE, WITH_CELL };
 
 typedef struct {
     char **keys;
@@ -920,7 +924,6 @@ struct Parser {
     Token last_token;
     bool has_last_token;
     StrMap variable_labels;
-    StrMap variable_words;
     CompileTimeVM *ct_vm;
     /* Assembly output buffers: CT .text and .data fragments, and
      * the runtime BSS buffer, which holds the standard layout until it is
@@ -1000,6 +1003,10 @@ struct CompileTimeVM {
     /* `$( )` values awaiting their quotation, and expression stack depths. */
     CtValueVec unquote_values;
     IntVec unquote_depths;
+    /* Frames of the `with` blocks running, innermost last. */
+    int64_t **with_frames;
+    size_t with_len;
+    size_t with_cap;
 };
 
 static CtValue ct_make_nil(void) {
@@ -1297,7 +1304,6 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->token_hook = NULL;
     parser->has_last_token = false;
     strmap_init(&parser->variable_labels);
-    strmap_init(&parser->variable_words);
     parser->ct_vm = NULL;
     parser->custom_prelude = NULL;
     parser->custom_data = NULL;
@@ -1447,6 +1453,7 @@ static void ct_vm_reset(CompileTimeVM *vm) {
 
 static bool try_parse_int(const char *lexeme, int64_t *out);
 static void parser_inject_tokens(Parser *parser, TokenVec *injected);
+static void parser_emit_word(Parser *parser, const char *name);
 
 static void ct_trace_error(CompileTimeVM *vm, const char *msg) {
     fprintf(stderr, "[error] %s\n", msg);
@@ -2034,6 +2041,38 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
 
 static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out);
 
+/* The hidden words of `with` blocks, on the VM's frame stack. */
+static void ct_with_word(CompileTimeVM *vm, Word *word) {
+    if (word->with_op == WITH_ENTER) {
+        if (vm->with_len == vm->with_cap) {
+            vm->with_cap = vm->with_cap ? vm->with_cap * 2 : 16;
+            vm->with_frames = (int64_t **)realloc(vm->with_frames, vm->with_cap * sizeof(int64_t *));
+            if (!vm->with_frames) {
+                fprintf(stderr, "[error] out of memory\n");
+                exit(1);
+            }
+        }
+        int64_t *cells = (int64_t *)xmalloc((size_t)(word->with_a > 0 ? word->with_a : 1) * sizeof(int64_t));
+        memset(cells, 0, (size_t)(word->with_a > 0 ? word->with_a : 1) * sizeof(int64_t));
+        vm->with_frames[vm->with_len++] = cells;
+        return;
+    }
+    if (word->with_op == WITH_LEAVE) {
+        if (vm->with_len == 0) {
+            ct_trace_error(vm, "`with` frame ended twice");
+            return;
+        }
+        free(vm->with_frames[--vm->with_len]);
+        return;
+    }
+    if ((size_t)word->with_a >= vm->with_len) {
+        ct_trace_error(vm, "`with` local used outside its block");
+        return;
+    }
+    int64_t *cells = vm->with_frames[vm->with_len - 1 - (size_t)word->with_a];
+    ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)(cells + word->with_b)));
+}
+
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
     if ((strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0) && vm->stack.len > 0) {
         /* `&name call`: a word pointer made at compile time names a Word,
@@ -2046,8 +2085,8 @@ static void ct_word_call(CompileTimeVM *vm, Word *word) {
             return;
         }
     }
-    if (word->ct_cell) {
-        ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)word->ct_cell));
+    if (word->with_op != WITH_NONE) {
+        ct_with_word(vm, word);
         return;
     }
     if (ct_word_call_native(vm, word)) {
@@ -6331,10 +6370,9 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
                     continue;
                 }
                 if (strcmp(type, "with") == 0) {
+                    parser_emit_word(parser, "__with_leave");
                     StrVec *with_names = &parser->control_stack[parser->control_len - 1].with_names;
                     for (size_t i = 0; i < with_names->len; i++) {
-                        const char *name = with_names->data[i];
-                        strmap_set(&parser->variable_words, name, NULL);
                         free(with_names->data[i]);
                     }
                     VEC_FREE(with_names);
@@ -6995,6 +7033,101 @@ static void parser_handle_struct(Parser *parser) {
     parser_inject_tokens(parser, &injected);
 }
 
+/* The hidden word `name` of a `with` block's frame, created on first use:
+ * __with_enter_N (a frame of N cells), __with_leave, or __wl_D_K (the
+ * address of cell K of the frame D levels out).  Frames live on the return
+ * stack: rbp points at the current frame, which holds the caller's rbp, and
+ * the cells are below it. */
+static const char *parser_with_word(Parser *parser, const char *name) {
+    Word *word = dictionary_lookup(parser->dictionary, name);
+    if (word && word->with_op != WITH_NONE) {
+        return word->name;
+    }
+    if (!word) {
+        word = (Word *)xmalloc(sizeof(Word));
+        memset(word, 0, sizeof(Word));
+        word->name = str_dup(name);
+        dictionary_register(parser->dictionary, word);
+    }
+    char *body = NULL;
+    int a = 0, b = 0;
+    if (strcmp(name, "__with_leave") == 0) {
+        word->with_op = WITH_LEAVE;
+        body = str_dup("    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n");
+    } else if (sscanf(name, "__with_enter_%d", &a) == 1) {
+        word->with_op = WITH_ENTER;
+        body = str_printf("    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, %d\n", 8 * a);
+    } else if (sscanf(name, "__wl_%d_%d", &a, &b) == 2) {
+        word->with_op = WITH_CELL;
+        if (a == 0) {
+            body = str_printf("    lea rax, [rbp - %d]\n    sub r12, 8\n    mov [r12], rax\n", 8 * (b + 1));
+        } else {
+            char *walk = str_dup("    mov rax, rbp\n");
+            for (int k = 0; k < a; k++) {
+                char *next = str_printf("%s    mov rax, [rax]\n", walk);
+                free(walk);
+                walk = next;
+            }
+            body = str_printf("%s    lea rax, [rax - %d]\n    sub r12, 8\n    mov [r12], rax\n", walk, 8 * (b + 1));
+            free(walk);
+        }
+    } else {
+        fprintf(stderr, "[error] internal: unknown with word '%s'\n", name);
+        exit(1);
+    }
+    word->with_a = a;
+    word->with_b = b;
+    AsmDefinition *def = (AsmDefinition *)xmalloc(sizeof(AsmDefinition));
+    memset(def, 0, sizeof(AsmDefinition));
+    def->name = str_dup(name);
+    def->body = body;
+    word->asm_def = def;
+    Form form = {0};
+    form.kind = FORM_ASM;
+    form.ptr = def;
+    VEC_PUSH(&parser->module.forms, form);
+    return word->name;
+}
+
+static void parser_emit_word(Parser *parser, const char *name) {
+    Op op = {0};
+    op.kind = OP_WORD;
+    op.data.word = str_dup(name);
+    parser_emit_op(parser, op);
+}
+
+/* `with` blocks open in the definition being parsed. */
+static size_t parser_with_depth(Parser *parser) {
+    size_t depth = 0;
+    for (size_t i = 0; i < parser->control_len; i++) {
+        if (strcmp(parser->control_stack[i].type, "with") == 0) {
+            depth++;
+        }
+    }
+    return depth;
+}
+
+/* A local of an open `with` block: the frame it is in (counted from the
+ * innermost block) and its cell.  The innermost block naming it wins. */
+static bool parser_find_with_local(Parser *parser, const char *name, int *depth, int *slot) {
+    int d = 0;
+    for (size_t i = parser->control_len; i-- > 0;) {
+        if (strcmp(parser->control_stack[i].type, "with") != 0) {
+            continue;
+        }
+        StrVec *names = &parser->control_stack[i].with_names;
+        for (size_t k = 0; k < names->len; k++) {
+            if (strcmp(names->data[k], name) == 0) {
+                *depth = d;
+                *slot = (int)k;
+                return true;
+            }
+        }
+        d++;
+    }
+    return false;
+}
+
 static void parser_handle_with(Parser *parser) {
     StrVec names;
     VEC_INIT(&names);
@@ -7009,44 +7142,21 @@ static void parser_handle_with(Parser *parser) {
         }
         VEC_PUSH(&names, str_dup(tok.lexeme));
     }
-    for (size_t i = 0; i < names.len; i++) {
-        const char *name = names.data[i];
-        int id = parser->label_counter++;
-        char *cell_label = str_printf("__with_%s_%d_cell", name, id);
-        char *word_name = str_printf("__with_%s_%d", name, id);
-        strmap_set(&parser->variable_labels, name, cell_label);
-        strmap_set(&parser->variable_words, name, str_dup(word_name));
-
-        AsmDefinition *def = (AsmDefinition *)xmalloc(sizeof(AsmDefinition));
-        memset(def, 0, sizeof(AsmDefinition));
-        def->name = str_dup(word_name);
-        def->body = str_printf("    lea rax, [rel %s]\n    sub r12, 8\n    mov [r12], rax\n", cell_label);
-        Word *word = dictionary_lookup(parser->dictionary, word_name);
-        if (!word) {
-            word = (Word *)xmalloc(sizeof(Word));
-            memset(word, 0, sizeof(Word));
-            word->name = str_dup(word_name);
-            dictionary_register(parser->dictionary, word);
-        }
-        word->asm_def = def;
-        if (!word->ct_cell) {
-            word->ct_cell = (int64_t *)xmalloc(sizeof(int64_t));
-            *word->ct_cell = 0;
-        }
-        Form form = {0};
-        form.kind = FORM_ASM;
-        form.ptr = def;
-        VEC_PUSH(&parser->module.forms, form);
-    }
+    char *enter = str_printf("__with_enter_%zu", names.len);
+    parser_emit_word(parser, parser_with_word(parser, enter));
+    free(enter);
+    parser_with_word(parser, "__with_leave");
 
     parser_push_control(parser, "with");
     parser->control_stack[parser->control_len - 1].with_names = names;
+    /* Fill the frame from the stack: the last name takes the top value. */
     TokenVec injected;
     VEC_INIT(&injected);
     for (size_t i = names.len; i-- > 0;) {
         Token t = {0};
-        char *label = (char *)strmap_get(&parser->variable_words, names.data[i]);
-        t.lexeme = str_dup(label);
+        char *cell = str_printf("__wl_0_%zu", i);
+        t.lexeme = str_dup(parser_with_word(parser, cell));
+        free(cell);
         VEC_PUSH(&injected, t);
         t.lexeme = str_dup("swap");
         VEC_PUSH(&injected, t);
@@ -7277,6 +7387,10 @@ static void parser_handle_token(Parser *parser, Token token) {
     }
 
     if (strcmp(token.lexeme, "ret") == 0) {
+        /* Returning from inside `with` blocks drops their frames. */
+        for (size_t i = parser_with_depth(parser); i > 0; i--) {
+            parser_emit_word(parser, "__with_leave");
+        }
         Op op = {0};
         op.kind = OP_RET;
         parser_emit_op(parser, op);
@@ -7322,14 +7436,13 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    const char *var_label = (const char *)strmap_get(&parser->variable_words, token.lexeme);
-    if (var_label) {
+    int with_depth = 0, with_slot = 0;
+    if (parser_find_with_local(parser, token.lexeme, &with_depth, &with_slot)) {
         /* A `with` local's name pushes its cell's address, like a global:
          * `x @` reads it and `x value !` writes it. */
-        Op op = {0};
-        op.kind = OP_WORD;
-        op.data.word = str_dup(var_label);
-        parser_emit_op(parser, op);
+        char *cell = str_printf("__wl_%d_%d", with_depth, with_slot);
+        parser_emit_word(parser, parser_with_word(parser, cell));
+        free(cell);
         return;
     }
 

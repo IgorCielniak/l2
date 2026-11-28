@@ -462,6 +462,28 @@ class DaemonReliabilityTests(unittest.TestCase):
         finally:
             main._DAEMON_WATCH_INTERVAL, main._DAEMON_PING_TIMEOUT = saved
 
+    def test_idle_stdin_runs_stdin_modes_locally(self) -> None:
+        # The daemon needs stdin read to EOF before the request; an open pipe
+        # with nothing in it (an editor's or CI runner's) might never end,
+        # so --ct-run-main runs locally then instead of waiting forever.
+        import l2_client as main
+
+        saved = sys.stdin
+        read_fd, write_fd = os.pipe()
+        try:
+            sys.stdin = os.fdopen(read_fd, "r")
+            self.assertTrue(main._requires_local_execution(["x.sl", "--ct-run-main"]))
+            self.assertFalse(main._requires_local_execution(["x.sl"]))
+            os.write(write_fd, b"data")
+            self.assertFalse(main._requires_local_execution(["x.sl", "--ct-run-main"]))
+            sys.stdin.close()
+            with open(os.devnull) as devnull:
+                sys.stdin = devnull
+                self.assertFalse(main._requires_local_execution(["x.sl", "--ct-run-main"]))
+        finally:
+            sys.stdin = saved
+            os.close(write_fd)
+
     def test_daemon_reports_which_requests_it_still_has(self) -> None:
         with tempfile.TemporaryDirectory(prefix="l2-daemon-alive-") as raw:
             root = Path(raw)

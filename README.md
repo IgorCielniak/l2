@@ -823,8 +823,15 @@ language: the core value, list, map, string, token and parser words, output buff
 token hooks, `const`, and macros (general bodies, quotations with `$name` and `$( … )`,
 quotation arguments). Language packs, the rewrite engine, `match`, events and custom
 frontends are not supported there yet, so libraries such as `libs/fn.sl` need the Python
-compiler. `tools/test_c_vm_parity.py` checks that every word the C compiler implements
-behaves as in the Python compiler.
+compiler (`match` is reported as an error). `tools/test_c_vm_parity.py` checks that every
+word the C compiler implements behaves as in the Python compiler.
+
+Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
+its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the
+heap work, and `extern` C functions are called for real (up to six integer or pointer
+arguments). `exit` ends the eval'd program (not the host), leaving its code on top of
+the stack. `eval_program` runs its `main` with compile-time values instead (a string
+stays one string), for testing compile-time words.
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
 

@@ -255,9 +255,28 @@ def _requires_local_execution(argv) -> bool:
         try:
             if sys.stdin is not None and sys.stdin.isatty():
                 return True
+            if sys.stdin is not None and _stdin_idle():
+                # The daemon gets stdin read to EOF up front; a pipe or socket
+                # with nothing to read yet (an editor's, a CI runner's) might
+                # never end, though the program may never read it either.
+                # Locally, stdin is read only if the program reads it.
+                return True
         except Exception:
             pass
     return False
+
+
+def _stdin_idle() -> bool:
+    """True when stdin is a pipe, socket or other stream with neither data
+    nor end of file available right now (a regular file never is)."""
+    import select
+    import stat
+
+    fd = sys.stdin.fileno()
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        return False
+    readable, _, _ = select.select([fd], [], [], 0)
+    return not readable
 
 
 def _read_stdin_for_daemon(argv):

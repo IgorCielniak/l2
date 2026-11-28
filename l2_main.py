@@ -13092,6 +13092,8 @@ def _parse_char_literal(token: Token) -> Optional[int]:
         return ord("\r")
     if esc == "0":
         return 0
+    if esc == "e":
+        return 27
     if esc == "'":
         return ord("'")
     if esc == '"':
@@ -14051,6 +14053,31 @@ class Assembler:
             cloned.append(_make_op(node.op, data, node.loc))
         return cloned
 
+    _RETURN_STACK_WORDS = frozenset({">r", "r>", "r@", "rdrop", "rswap", "rpick", "2>r", "2r>", "2rdrop", "rover"})
+
+    def _uses_return_stack(self, nodes: Sequence[Op], seen: Set[str]) -> bool:
+        """Whether these nodes may read or move the return stack themselves:
+        a return-stack word, an asm word that uses r13, or an inline word
+        whose body does (its code becomes part of the loop body)."""
+        for node in nodes:
+            if node._opcode != OP_WORD:
+                continue
+            name = str(node.data)
+            if name in self._RETURN_STACK_WORDS:
+                return True
+            word = self._emit_words.get(name) if self._emit_words else None
+            if word is None or name in seen:
+                continue
+            definition = word.definition
+            if isinstance(definition, AsmDefinition):
+                if "r13" in definition.body:
+                    return True
+            elif isinstance(definition, Definition) and getattr(word, "inline", False):
+                seen.add(name)
+                if self._uses_return_stack(definition.body, seen):
+                    return True
+        return False
+
     def _unroll_constant_for_loops(self, definition: Definition) -> None:
         threshold = self.loop_unroll_threshold
         if threshold <= 0:
@@ -14077,8 +14104,12 @@ class Assembler:
                         idx = end_idx + 1
                         continue
                     # An unrolled loop has no counter, so a body that leaves
-                    # the loop with `break` (for_drop) is kept as a loop.
-                    if count <= threshold and not any(n._opcode == OP_FOR_DROP for n in nodes[idx + 1:end_idx]):
+                    # the loop with `break` (for_drop), or that uses the
+                    # return stack (`r@` reads the counter), is kept as a loop.
+                    body_nodes = nodes[idx + 1:end_idx]
+                    if (count <= threshold
+                            and not any(n._opcode == OP_FOR_DROP for n in body_nodes)
+                            and not self._uses_return_stack(body_nodes, set())):
                         if rebuilt and rebuilt[-1] is prev:
                             rebuilt.pop()
                         body = nodes[idx + 1:end_idx]
@@ -25392,7 +25423,7 @@ def _run_integrity_compiler_file_contract_checks(errors: List[str]) -> None:
             "if (strcmp(arg, \"--script\") == 0)",
             "ct_run_main = true;",
             "no_artifact = true;",
-            "usage: %s <source.sl> [-o output] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]",
+            "usage: %s <source.sl> [-o output] [-D NAME] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]",
         ]
         for fragment in required_main_c_fragments:
             if fragment not in main_c_text:

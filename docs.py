@@ -888,7 +888,7 @@ def _run_docs_tui(
             "summary": "Push character code as integer.",
             "detail": (
                 "Single-quoted literals push an integer character code. "
-                "Supported escapes: \\n, \\r, \\t, \\0, \\\\, \\', \", \\xNN.\n\n"
+                "Supported escapes: \\n, \\r, \\t, \\0, \\e (ESC), \\\\, \\', \", \\xNN.\n\n"
                 "Example:\n"
                 "  'A' puti cr    # prints 65"
             ),

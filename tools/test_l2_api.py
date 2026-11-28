@@ -39,7 +39,12 @@ class L2ApiTests(unittest.TestCase):
 
     def test_invalid_and_non_integer_results_return_error(self) -> None:
         self.assertEqual(self.lib.l2_eval_ex(None, 0, ctypes.byref(ctypes.c_int64())), STATUS_ERROR)
-        self.assertEqual(self.evaluate(b'"text"'), (STATUS_ERROR, 0))
+        self.assertEqual(self.evaluate(b"list-new")[0], STATUS_ERROR)
+
+    def test_string_result_is_its_length(self) -> None:
+        # Eval'd code runs as a compiled program: a string literal is its
+        # address and length, so the length is on top.
+        self.assertEqual(self.evaluate(b'"text"'), (STATUS_OK, 4))
 
     def test_legacy_api_keeps_int_width_behavior(self) -> None:
         source = b"4294967297"

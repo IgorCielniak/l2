@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -275,6 +276,8 @@ typedef enum {
     OP_LABEL,
     OP_FOR_BEGIN,
     OP_FOR_END,
+    OP_FOR_DROP,
+    OP_BSS_LIST,
     OP_LIST_BEGIN,
     OP_LIST_END,
     OP_RET,
@@ -324,6 +327,16 @@ typedef struct {
         void *ptr;
     } data;
 } Op;
+
+/* A `{ ... }` list: `size` cells after a count header, the first ones set
+ * from `values` each time the literal runs (static storage, as in a
+ * compiled program). */
+typedef struct {
+    int64_t size;
+    size_t value_count;
+    int64_t *values;
+    int64_t *ct_storage;   /* the compile-time VM's copy of the storage */
+} BssList;
 
 VEC_DECL(OpVec, Op);
 
@@ -426,6 +439,11 @@ struct Word {
     int with_op;
     int with_a;
     int with_b;
+    /* `priority N` of the installed definition (0 by default). */
+    int64_t priority;
+    /* A definition that lost to a higher-priority one: parsed, never
+     * installed or emitted. */
+    bool shadowed;
 };
 
 enum { WITH_NONE = 0, WITH_ENTER, WITH_LEAVE, WITH_CELL };
@@ -752,6 +770,31 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
             fprintf(stderr, "[error] unterminated string literal\n");
             exit(1);
         }
+        if (ch == '\'' && idx + 2 < len) {
+            /* A character literal is one token, even ' ' (a space). */
+            size_t j = idx + 1;
+            unsigned char first = (unsigned char)src[j];
+            if (first == '\\') {
+                j += (j + 1 < len && src[j + 1] == 'x') ? 4 : 2;
+            } else {
+                j += first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+            }
+            if (j < len && src[j] == '\'' && first != '\'' && first != '\n') {
+                size_t tok_len = j + 1 - idx;
+                char *lex = (char *)xmalloc(tok_len + 1);
+                memcpy(lex, src + idx, tok_len);
+                lex[tok_len] = '\0';
+                out->lexeme = lex;
+                out->line = line;
+                out->column = col;
+                out->start = (int)idx;
+                out->end = (int)(j + 1);
+                tokenizer->index = j + 1;
+                tokenizer->line = line;
+                tokenizer->column = col + (int)tok_len;
+                return true;
+            }
+        }
         if (ch == '#') {
             while (idx < len && src[idx] != '\n' && src[idx] != '\r') {
                 idx++;
@@ -891,6 +934,7 @@ struct Parser {
         StrVec tokens;
         int param_count;
         bool active;
+        int64_t priority;
     } macro_recording;
     struct {
         bool active;
@@ -899,7 +943,11 @@ struct Parser {
         int param_count;
         size_t control_depth;
         Definition *def;
+        int64_t priority;
     } macro_body;
+    /* Set by `priority N` for the next definition. */
+    bool has_pending_priority;
+    int64_t pending_priority;
     /* Quotations waiting for their `$( )` expressions to be parsed. */
     QuoteTemplate **pending_quotes;
     size_t pending_quote_len;
@@ -1003,6 +1051,12 @@ struct CompileTimeVM {
     /* `$( )` values awaiting their quotation, and expression stack depths. */
     CtValueVec unquote_values;
     IntVec unquote_depths;
+    /* Running a program's code (an eval's top level and the words it calls)
+     * rather than compile-time code: a string literal is then its runtime
+     * (address, length) cells, as in a compiled program. */
+    bool runtime_mode;
+    /* Set by `exit`: every running word returns, and the eval ends. */
+    bool exit_requested;
     /* Frames of the `with` blocks running, innermost last. */
     int64_t **with_frames;
     size_t with_len;
@@ -1263,6 +1317,16 @@ static void parser_emit_op(Parser *parser, Op op) {
     if (parser->current_def) {
         VEC_PUSH(&parser->current_def->body, op);
     } else {
+        /* Top-level code: consecutive ops share one `<top>` definition, so
+         * an `if` or a loop keeps its labels and jumps together. */
+        if (parser->module.forms.len > 0) {
+            Form *last = &parser->module.forms.data[parser->module.forms.len - 1];
+            Definition *prev = last->kind == FORM_DEF ? (Definition *)last->ptr : NULL;
+            if (prev && prev->name && strcmp(prev->name, "<top>") == 0) {
+                VEC_PUSH(&prev->body, op);
+                return;
+            }
+        }
         Form form = {0};
         form.kind = FORM_DEF;
         Definition *dummy = (Definition *)xmalloc(sizeof(Definition));
@@ -1454,6 +1518,11 @@ static void ct_vm_reset(CompileTimeVM *vm) {
 static bool try_parse_int(const char *lexeme, int64_t *out);
 static void parser_inject_tokens(Parser *parser, TokenVec *injected);
 static void parser_emit_word(Parser *parser, const char *name);
+static void parser_loop_exit(Parser *parser, bool is_break);
+static void parser_handle_bss_list(Parser *parser, Token open);
+static char *asm_reconstruct_from_tokens(StrVec *toks);
+static char *ct_intern_string(const char *text);
+static void ct_value_type_error(CompileTimeVM *vm, const char *word, const char *expected, CtValue got);
 
 static void ct_trace_error(CompileTimeVM *vm, const char *msg) {
     fprintf(stderr, "[error] %s\n", msg);
@@ -1633,7 +1702,13 @@ static bool ct_try_asm_io(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def)
             fputs(v.as.token.lexeme ? v.as.token.lexeme : "", out);
             fflush(out);
         } else {
-            ct_pop(vm);
+            /* A string as runtime cells: address below, length on top. */
+            CtValue addr = ct_pop(vm);
+            if (v.kind == CT_INT && addr.kind == CT_INT && addr.as.i64 && v.as.i64 > 0) {
+                FILE *out = strcmp(word->name, "ewrite_buf") == 0 ? stderr : stdout;
+                fwrite((const void *)(intptr_t)addr.as.i64, 1, (size_t)v.as.i64, out);
+                fflush(out);
+            }
         }
         return true;
     }
@@ -1885,20 +1960,46 @@ static Word *ct_word_ptr_target(int64_t value) {
     return NULL;
 }
 
+static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes);
+
+/* Runs a node list; loops it leaves early (ret, exit) do not leak their
+ * state into the caller's loops. */
 static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
+    size_t loops = vm->loop_remaining.len;
+    ct_execute_nodes_body(vm, nodes);
+    /* Counters of loops left by `ret` are still on the return stack. */
+    for (size_t k = loops; k < vm->loop_remaining.len && vm->rstack.len > 0; k++) {
+        vm->rstack.len--;
+    }
+    vm->loop_remaining.len = loops;
+    vm->loop_begin.len = loops;
+    vm->loop_initial.len = loops;
+}
+
+static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
     StrMap labels;
     strmap_init(&labels);
     for (size_t i = 0; i < nodes->len; i++) {
         Op *node = &nodes->data[i];
         if (node->kind == OP_LABEL) {
-            strmap_set(&labels, node->data.label, (void *)(uintptr_t)i);
+            /* Positions are stored plus one: 0 would read back as missing. */
+            strmap_set(&labels, node->data.label, (void *)(uintptr_t)(i + 1));
+        } else if (node->kind == OP_FOR_END && node->data.loop.end) {
+            /* A `for` loop's end label is just after its OP_FOR_END (where
+             * `break` and an empty loop go). */
+            strmap_set(&labels, node->data.loop.end, (void *)(uintptr_t)(i + 2));
         }
     }
 
     IntVec begin_stack;
     VEC_INIT(&begin_stack);
+    IntVec list_depths;
+    VEC_INIT(&list_depths);
     size_t ip = 0;
     while (ip < nodes->len) {
+        if (vm->exit_requested) {
+            return;
+        }
         Op node = nodes->data[ip];
         if (node.kind == OP_LITERAL) {
             if (node.lit_kind == LIT_INT) {
@@ -1909,7 +2010,13 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
                 memcpy(&bits, &node.data.f64, sizeof(bits));
                 ct_stack_push(&vm->stack, ct_make_int(bits));
             } else if (node.lit_kind == LIT_STRING) {
-                ct_stack_push(&vm->stack, ct_make_str(node.data.str));
+                if (vm->runtime_mode) {
+                    char *text = ct_intern_string(node.data.str ? node.data.str : "");
+                    ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)text));
+                    ct_stack_push(&vm->stack, ct_make_int((int64_t)strlen(text)));
+                } else {
+                    ct_stack_push(&vm->stack, ct_make_str(node.data.str));
+                }
             }
             ip++;
             continue;
@@ -1938,6 +2045,13 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
                 continue;
             }
             if (strcmp(name, "exit") == 0) {
+                /* In a running program (eval's runtime mode) `exit` ends it:
+                 * every running word returns, and the exit code stays on top
+                 * of the stack as the eval's result.  In compile-time code it
+                 * returns from the current word. */
+                if (vm->runtime_mode) {
+                    vm->exit_requested = true;
+                }
                 return;
             }
             Word *word = dictionary_lookup(vm->dictionary, name);
@@ -1988,7 +2102,7 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
                     fprintf(stderr, "[error] unknown label '%s' during compile-time execution\n", node.data.label);
                     exit(1);
                 }
-                ip = (size_t)(uintptr_t)target;
+                ip = (size_t)(uintptr_t)target - 1;
             } else {
                 ip++;
             }
@@ -2000,18 +2114,78 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
                 fprintf(stderr, "[error] unknown label '%s' during compile-time execution\n", node.data.label);
                 exit(1);
             }
-            ip = (size_t)(uintptr_t)target;
+            ip = (size_t)(uintptr_t)target - 1;
             continue;
         }
         if (node.kind == OP_FOR_BEGIN) {
             int64_t count = ct_pop_int(vm);
             if (count <= 0) {
-                ip++;
+                /* No iterations: skip the body. */
+                void *target = node.data.loop.end ? strmap_get(&labels, node.data.loop.end) : NULL;
+                ip = target ? (size_t)(uintptr_t)target - 1 : ip + 1;
                 continue;
             }
+            /* The counter is on the return stack, as in a compiled program
+             * (`r@` in the body reads it). */
+            ct_stack_push(&vm->rstack, ct_make_int(count));
             VEC_PUSH(&vm->loop_remaining, (int)count);
             VEC_PUSH(&vm->loop_begin, (int)ip);
             VEC_PUSH(&vm->loop_initial, (int)count);
+            ip++;
+            continue;
+        }
+        if (node.kind == OP_LIST_BEGIN) {
+            VEC_PUSH(&list_depths, (int)vm->stack.len);
+            ip++;
+            continue;
+        }
+        if (node.kind == OP_LIST_END) {
+            if (!list_depths.len) {
+                ct_trace_error(vm, "']' without matching '['");
+            }
+            size_t depth = (size_t)list_depths.data[--list_depths.len];
+            size_t count = vm->stack.len > depth ? vm->stack.len - depth : 0;
+            /* Count header then the items, in memory a program can free
+             * with arr_free (munmap), as a compiled list literal. */
+            size_t bytes = (count + 1) * sizeof(int64_t);
+            int64_t *list = (int64_t *)mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (list == MAP_FAILED) {
+                ct_trace_error(vm, "list literal: mmap failed");
+            }
+            list[0] = (int64_t)count;
+            for (size_t k = 0; k < count; k++) {
+                CtValue item = vm->stack.data[depth + k];
+                if (item.kind != CT_INT) {
+                    ct_trace_error(vm, "list literal items must be integers");
+                }
+                list[1 + k] = item.as.i64;
+            }
+            vm->stack.len = depth;
+            ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)list));
+            ip++;
+            continue;
+        }
+        if (node.kind == OP_BSS_LIST) {
+            BssList *bss = (BssList *)node.data.ptr;
+            if (!bss->ct_storage) {
+                bss->ct_storage = (int64_t *)calloc((size_t)bss->size + 1, sizeof(int64_t));
+            }
+            bss->ct_storage[0] = bss->size;
+            for (size_t k = 0; k < bss->value_count; k++) {
+                bss->ct_storage[1 + k] = bss->values[k];
+            }
+            ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)bss->ct_storage));
+            ip++;
+            continue;
+        }
+        if (node.kind == OP_FOR_DROP) {
+            /* `break` out of a `for`: forget its counter. */
+            if (vm->loop_remaining.len) {
+                vm->loop_remaining.len--;
+                vm->loop_begin.len--;
+                vm->loop_initial.len--;
+                if (vm->rstack.len) vm->rstack.len--;
+            }
             ip++;
             continue;
         }
@@ -2021,10 +2195,16 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
                 exit(1);
             }
             int idx = (int)vm->loop_remaining.len - 1;
-            vm->loop_remaining.data[idx] -= 1;
-            if (vm->loop_remaining.data[idx] > 0) {
+            /* Count down the counter on the return stack. */
+            int64_t left = 0;
+            if (vm->rstack.len && vm->rstack.data[vm->rstack.len - 1].kind == CT_INT) {
+                left = --vm->rstack.data[vm->rstack.len - 1].as.i64;
+            }
+            vm->loop_remaining.data[idx] = (int)left;
+            if (left > 0) {
                 ip = (size_t)vm->loop_begin.data[idx] + 1;
             } else {
+                if (vm->rstack.len) vm->rstack.len--;
                 vm->loop_remaining.len--;
                 vm->loop_begin.len--;
                 vm->loop_initial.len--;
@@ -2071,6 +2251,78 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
     }
     int64_t *cells = vm->with_frames[vm->with_len - 1 - (size_t)word->with_a];
     ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)(cells + word->with_b)));
+}
+
+static bool ct_type_is_float(const char *type) {
+    return type && (strstr(type, "double") || strstr(type, "float"));
+}
+
+/* An `extern` C function called from the VM: found in the process with
+ * dlsym and called with up to six integer or pointer arguments (a string is
+ * a pointer to its bytes), as a compiled program would. */
+static void ct_call_extern(CompileTimeVM *vm, Word *word) {
+    int argc = word->extern_arg_count > 0 ? word->extern_arg_count : word->extern_inputs;
+    bool returns = word->extern_arg_count > 0
+        ? !(word->extern_ret_type && strcmp(word->extern_ret_type, "void") == 0)
+        : word->extern_outputs > 0;
+    if (argc > 6) {
+        ct_trace_error(vm, "an extern called at compile time takes at most 6 arguments");
+        return;
+    }
+    if (ct_type_is_float(word->extern_ret_type)) {
+        ct_trace_error(vm, "an extern returning a float cannot be called at compile time");
+        return;
+    }
+    for (int i = 0; i < word->extern_arg_count; i++) {
+        if (ct_type_is_float(word->extern_arg_types[i])) {
+            ct_trace_error(vm, "an extern taking a float cannot be called at compile time");
+            return;
+        }
+    }
+    void *fn = dlsym(RTLD_DEFAULT, word->name);
+    if (!fn) {
+        char *msg = str_printf("extern '%s' is not a function in this process", word->name);
+        ct_trace_error(vm, msg);
+        free(msg);
+        return;
+    }
+    int64_t args[6] = {0};
+    for (int i = argc - 1; i >= 0; i--) {
+        CtValue v = ct_pop(vm);
+        if (v.kind == CT_INT) {
+            args[i] = v.as.i64;
+        } else if (v.kind == CT_STR) {
+            args[i] = (int64_t)(intptr_t)ct_intern_string(v.as.str ? v.as.str : "");
+        } else if (v.kind == CT_TOKEN) {
+            args[i] = (int64_t)(intptr_t)ct_intern_string(v.as.token.lexeme ? v.as.token.lexeme : "");
+        } else if (v.kind == CT_NIL) {
+            args[i] = 0;
+        } else {
+            ct_value_type_error(vm, word->name, "an integer or a string", v);
+            return;
+        }
+    }
+    /* Called as variadic: al = 0 vector registers, harmless for a
+     * fixed-argument function and right for printf and friends. */
+    typedef int64_t (*extern_fn)(int64_t, ...);
+    int64_t result = ((extern_fn)fn)(args[0], args[1], args[2], args[3], args[4], args[5]);
+    if (!returns) {
+        return;
+    }
+    const char *ret = word->extern_ret_type;
+    if (ret) {
+        /* Narrow return types: only the low bits of rax are set. */
+        bool is_unsigned = strstr(ret, "unsigned") || strstr(ret, "uint") || strstr(ret, "size_t") || strstr(ret, "bool");
+        if (strstr(ret, "char") || strstr(ret, "int8") || strstr(ret, "bool")) {
+            result = is_unsigned ? (int64_t)(uint8_t)result : (int64_t)(int8_t)result;
+        } else if (strstr(ret, "short") || strstr(ret, "int16")) {
+            result = is_unsigned ? (int64_t)(uint16_t)result : (int64_t)(int16_t)result;
+        } else if ((strcmp(ret, "int") == 0 || strstr(ret, "int32") || strcmp(ret, "unsigned") == 0 ||
+                    strcmp(ret, "unsigned int") == 0) && !strstr(ret, "*")) {
+            result = is_unsigned ? (int64_t)(uint32_t)result : (int64_t)(int32_t)result;
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_int(result));
 }
 
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
@@ -2168,21 +2420,7 @@ static void ct_word_call(CompileTimeVM *vm, Word *word) {
             return;
         }
         if (word->is_extern) {
-            int pops = word->extern_arg_count > 0 ? word->extern_arg_count : word->extern_inputs;
-            for (int i = 0; i < pops; i++) {
-                ct_pop(vm);
-            }
-            int outputs = 0;
-            if (word->extern_arg_count > 0) {
-                if (!word->extern_ret_type || strcmp(word->extern_ret_type, "void") != 0) {
-                    outputs = 1;
-                }
-            } else {
-                outputs = word->extern_outputs;
-            }
-            for (int i = 0; i < outputs; i++) {
-                ct_stack_push(&vm->stack, ct_make_int(0));
-            }
+            ct_call_extern(vm, word);
             vm->call_stack.len--;
             return;
         }
@@ -3010,12 +3248,17 @@ static StrVec *ct_output_buffer(StrVec **slot) {
 }
 
 /* fragment -- */
+static void ct_note_data_line(CompileTimeVM *vm, const char *line);
+
 static void ct_output_append(CompileTimeVM *vm, StrVec **slot, const char *word) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_STR) {
         ct_value_type_error(vm, word, "a string", v);
     }
     VEC_PUSH(ct_output_buffer(slot), str_dup(v.as.str));
+    if (slot == &vm->parser->custom_data || slot == &vm->parser->custom_bss) {
+        ct_note_data_line(vm, v.as.str);
+    }
 }
 
 /* fragment-list -- : validated in full before the buffer changes. */
@@ -3030,6 +3273,9 @@ static void ct_output_set(CompileTimeVM *vm, StrVec **slot, const char *word) {
     buffer->len = 0;
     for (size_t i = 0; i < list->items.len; i++) {
         VEC_PUSH(buffer, str_dup(list->items.data[i].as.str));
+        if (slot == &vm->parser->custom_data || slot == &vm->parser->custom_bss) {
+            ct_note_data_line(vm, list->items.data[i].as.str);
+        }
     }
 }
 
@@ -4247,6 +4493,25 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             emit_line(builder, "    mov [r13], rax");
             emit_line(builder, str_printf("%s:", op->data.loop.loop));
             break;
+        case OP_FOR_DROP:
+            emit_line(builder, "    add r13, 8");
+            break;
+        case OP_BSS_LIST: {
+            BssList *bss = (BssList *)op->data.ptr;
+            char *label = str_printf("bss_list_%d", ctx->unique_id++);
+            VEC_PUSH(&ctx->emission->bss, str_printf("%s: resq %lld", label, (long long)bss->size + 1));
+            emit_line(builder, str_printf("    lea rax, [rel %s]", label));
+            emit_line(builder, str_printf("    mov rcx, %lld", (long long)bss->size));
+            emit_line(builder, "    mov [rax], rcx");
+            for (size_t k = 0; k < bss->value_count; k++) {
+                emit_line(builder, str_printf("    mov rcx, %lld", (long long)bss->values[k]));
+                emit_line(builder, str_printf("    mov [rax + %zu], rcx", 8 * (k + 1)));
+            }
+            emit_line(builder, "    sub r12, 8");
+            emit_line(builder, "    mov [r12], rax");
+            free(label);
+            break;
+        }
         case OP_FOR_END:
             emit_line(builder, "    mov rax, [r13]");
             emit_line(builder, "    dec rax");
@@ -4706,6 +4971,10 @@ typedef struct {
     char *root_dir;
     char *stdlib_dir;
     bool embedded_seeded;
+    /* eval_program runs its `main` with compile-time values (a string
+     * literal stays one string); eval and eval_env run code as a compiled
+     * program would (a string literal is its address and length). */
+    bool compile_time_strings;
 } L2EvalContext;
 
 static L2EvalContext g_eval_ctx;
@@ -5587,6 +5856,297 @@ static void reject_frontend_header(const char *content, const char *label) {
     }
 }
 
+static bool import_is_separator(char c) {
+    return c == '(' || c == ')' || c == '{' || c == '}' || c == ';' || c == ',' || c == '[' || c == ']';
+}
+
+/* Reads an import path token at text[*pos]: a "quoted" path (for paths with
+ * spaces; \" and \\ are escapes) or a bare one, up to whitespace.  Returns
+ * the path, or NULL when there is none. */
+static char *import_read_path(const char *text, size_t n, size_t *pos) {
+    size_t i = *pos;
+    if (i >= n) {
+        return NULL;
+    }
+    if (text[i] == '"') {
+        i++;
+        size_t cap = 64, len = 0;
+        char *out = (char *)xmalloc(cap);
+        while (i < n && text[i] != '"') {
+            char c = text[i];
+            if (c == '\\' && i + 1 < n) {
+                c = text[++i];
+            }
+            if (len + 2 > cap) {
+                cap *= 2;
+                out = (char *)realloc(out, cap);
+            }
+            out[len++] = c;
+            i++;
+        }
+        if (i >= n) {
+            free(out);
+            return NULL;
+        }
+        out[len] = '\0';
+        *pos = i + 1;
+        return out;
+    }
+    size_t start = i;
+    while (i < n && !isspace((unsigned char)text[i])) {
+        i++;
+    }
+    if (i == start) {
+        return NULL;
+    }
+    char *out = (char *)xmalloc(i - start + 1);
+    memcpy(out, text + start, i - start);
+    out[i - start] = '\0';
+    *pos = i;
+    return out;
+}
+
+/* Appends text[from, to) (starting at local line `local_line` of span_path)
+ * to the output, recording its file span.  The output always ends with a
+ * newline afterwards. */
+static void import_emit_segment(StrVec *parts, const char *text, size_t from, size_t to, const char *span_path,
+                                int local_line, FileSpanVec *spans, int *line_counter) {
+    if (to <= from) {
+        return;
+    }
+    FileSpan span = {0};
+    span.path = str_dup(span_path);
+    span.start_line = *line_counter;
+    span.local_start_line = local_line;
+    char *piece = (char *)xmalloc(to - from + 2);
+    memcpy(piece, text + from, to - from);
+    size_t len = to - from;
+    for (size_t k = 0; k < len; k++) {
+        if (piece[k] == '\n') {
+            (*line_counter)++;
+        }
+    }
+    if (piece[len - 1] != '\n') {
+        piece[len++] = '\n';
+        (*line_counter)++;
+    }
+    piece[len] = '\0';
+    VEC_PUSH(parts, piece);
+    span.end_line = *line_counter;
+    VEC_PUSH(spans, span);
+}
+
+static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter);
+
+/* Symbols set by `define NAME` lines, for ifdef / ifndef. */
+static StrMap g_pp_defines;
+static bool g_pp_defines_ready = false;
+
+/* Forgets the defines: each eval and each compile starts with none (then
+ * the CLI's -D names). */
+static void pp_defines_reset(void) {
+    if (g_pp_defines_ready) {
+        strmap_free(&g_pp_defines);
+    }
+    strmap_init(&g_pp_defines);
+    g_pp_defines_ready = true;
+}
+
+static void pp_define(const char *name) {
+    if (!g_pp_defines_ready) {
+        pp_defines_reset();
+    }
+    strmap_set(&g_pp_defines, name, (void *)1);
+}
+
+static bool pp_defined(const char *name) {
+    return g_pp_defines_ready && strmap_has(&g_pp_defines, name);
+}
+
+/* The word after a directive on its line, or NULL. */
+static char *pp_directive_arg(const char *text, size_t n, size_t pos) {
+    while (pos < n && (text[pos] == ' ' || text[pos] == '\t')) pos++;
+    size_t start = pos;
+    while (pos < n && !isspace((unsigned char)text[pos]) && text[pos] != '#') pos++;
+    if (pos == start) return NULL;
+    char *arg = (char *)xmalloc(pos - start + 1);
+    memcpy(arg, text + start, pos - start);
+    arg[pos - start] = '\0';
+    return arg;
+}
+
+/* Expands `import PATH` wherever it appears as a token (not inside a
+ * string, comment, character literal or backtick quotation): the file's
+ * text, itself expanded, takes its place.  A file is included once.
+ *
+ * Lines starting with `ifdef NAME`, `ifndef NAME`, `elsedef`, `endif` and
+ * `define NAME` are conditional compilation, as in the Python compiler: the
+ * lines of an inactive branch are left out (imports in them too). */
+static char *expand_imports_text(const char *text, const char *span_path, const char *base_dir,
+                                 StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
+    StrVec parts;
+    VEC_INIT(&parts);
+    size_t n = strlen(text);
+    size_t i = 0;
+    size_t seg_start = 0;
+    int seg_line = 1;
+    int line = 1;
+    bool line_start = true;
+    /* One entry per open ifdef: whether its current branch is active. */
+    IntVec cond;
+    VEC_INIT(&cond);
+    size_t inactive = 0;
+    while (i < n) {
+        char c = text[i];
+        if (c == '\n') {
+            line++;
+            i++;
+            line_start = true;
+            continue;
+        }
+        if (isspace((unsigned char)c) || (!inactive && import_is_separator(c))) {
+            i++;
+            line_start = line_start && isspace((unsigned char)c);
+            continue;
+        }
+        bool first_on_line = line_start;
+        line_start = false;
+        size_t tok = i;
+        size_t tok_end = i;
+        while (tok_end < n && !isspace((unsigned char)text[tok_end])) tok_end++;
+        size_t word_len = tok_end - tok;
+        bool directive = false;
+        if (first_on_line) {
+            directive = (word_len == 5 && memcmp(text + tok, "ifdef", 5) == 0) ||
+                        (word_len == 6 && memcmp(text + tok, "ifndef", 6) == 0) ||
+                        (word_len == 7 && memcmp(text + tok, "elsedef", 7) == 0) ||
+                        (word_len == 5 && memcmp(text + tok, "endif", 5) == 0) ||
+                        (!inactive && word_len == 6 && memcmp(text + tok, "define", 6) == 0);
+        }
+        if (directive) {
+            if (!inactive) {
+                import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
+            }
+            char *arg = pp_directive_arg(text, n, tok_end);
+            bool needs_arg = text[tok] == 'i' || text[tok] == 'd';
+            if (needs_arg && !arg) {
+                fprintf(stderr, "[error] %s:%d: %.*s missing symbol name\n", span_path, line, (int)word_len, text + tok);
+                exit(1);
+            }
+            if (text[tok] == 'i') {
+                bool active = !inactive && (text[tok + 2] == 'n' ? !pp_defined(arg) : pp_defined(arg));
+                VEC_PUSH(&cond, active ? 1 : 0);
+                if (!active) inactive++;
+            } else if (text[tok] == 'd') {
+                pp_define(arg);
+            } else if (!cond.len) {
+                fprintf(stderr, "[error] %s:%d: %.*s without matching ifdef/ifndef\n", span_path, line,
+                        (int)word_len, text + tok);
+                exit(1);
+            } else if (text[tok + 1] == 'l') {
+                /* elsedef: switch branches, unless an enclosing one is off. */
+                int was = cond.data[cond.len - 1];
+                bool parent_active = inactive == (was ? 0u : 1u);
+                if (parent_active) {
+                    cond.data[cond.len - 1] = !was;
+                    if (was) inactive++; else inactive--;
+                }
+            } else {
+                if (!cond.data[--cond.len]) inactive--;
+            }
+            free(arg);
+            while (i < n && text[i] != '\n') i++;
+            seg_start = i;
+            seg_line = line;
+            continue;
+        }
+        if (inactive) {
+            /* An inactive branch: its lines are left out. */
+            while (i < n && text[i] != '\n') i++;
+            seg_start = i;
+            seg_line = line;
+            continue;
+        }
+        if (c == '#') {
+            while (i < n && text[i] != '\n') {
+                i++;
+            }
+            continue;
+        }
+        if (c == '"' || c == '`' || c == '\'') {
+            char close = c;
+            i++;
+            while (i < n && text[i] != close) {
+                if (text[i] == '\\' && i + 1 < n) {
+                    i++;
+                }
+                if (text[i] == '\n') {
+                    line++;
+                }
+                i++;
+            }
+            i++;
+            continue;
+        }
+        while (i < n && !isspace((unsigned char)text[i]) && !import_is_separator(text[i])) {
+            i++;
+        }
+        if (i - tok != 6 || memcmp(text + tok, "import", 6) != 0) {
+            continue;
+        }
+        size_t p = i;
+        int path_line = line;
+        while (p < n && isspace((unsigned char)text[p])) {
+            if (text[p] == '\n') {
+                path_line++;
+            }
+            p++;
+        }
+        char *import_path = import_read_path(text, n, &p);
+        if (!import_path) {
+            fprintf(stderr, "[error] %s:%d: 'import' must be followed by a file path\n", span_path, line);
+            exit(1);
+        }
+        char *resolved = resolve_import(base_dir, import_path, include_dirs);
+        if (!resolved) {
+            fprintf(stderr, "[error] import not found: %s\n", import_path);
+            exit(1);
+        }
+        import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
+        char *expanded = expand_imports(resolved, include_dirs, visited, spans, line_counter);
+        if (expanded && *expanded) {
+            VEC_PUSH(&parts, expanded);
+            size_t len = strlen(expanded);
+            if (expanded[len - 1] != '\n') {
+                VEC_PUSH(&parts, str_dup("\n"));
+                (*line_counter)++;
+            }
+        } else {
+            free(expanded);
+        }
+        free(resolved);
+        free(import_path);
+        i = p;
+        line = path_line;
+        seg_start = p;
+        seg_line = path_line;
+    }
+    if (cond.len) {
+        fprintf(stderr, "[error] %s: ifdef/ifndef without endif\n", span_path);
+        exit(1);
+    }
+    VEC_FREE(&cond);
+    if (!inactive) {
+        import_emit_segment(&parts, text, seg_start, n, span_path, seg_line, spans, line_counter);
+    }
+    char *out = str_join_parts(parts.data, parts.len, NULL, NULL);
+    for (size_t k = 0; k < parts.len; k++) {
+        free(parts.data[k]);
+    }
+    VEC_FREE(&parts);
+    return out;
+}
+
 static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
     if (strmap_has(visited, path)) {
         return str_dup("");
@@ -5599,110 +6159,7 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
     }
     reject_frontend_header(content, path);
     char *base_dir = path_dirname(path);
-    StrVec parts;
-    VEC_INIT(&parts);
-    const char *cursor = content;
-    int local_line = 1;
-    int span_start = *line_counter;
-    int span_local_start = local_line;
-    bool span_active = false;
-    while (*cursor) {
-        const char *line_end = strchr(cursor, '\n');
-        size_t len = line_end ? (size_t)(line_end - cursor) : strlen(cursor);
-        char *line = (char *)xmalloc(len + 1);
-        memcpy(line, cursor, len);
-        line[len] = '\0';
-        char *trim = line;
-        while (*trim && isspace((unsigned char)*trim)) {
-            trim++;
-        }
-        bool is_import = false;
-        if (str_starts_with(trim, "import") && (trim[6] == ' ' || trim[6] == '\t')) {
-            trim += 6;
-            while (*trim && isspace((unsigned char)*trim)) {
-                trim++;
-            }
-            char *end = trim;
-            while (*end && !isspace((unsigned char)*end) && *end != '#') {
-                end++;
-            }
-            if (end > trim) {
-                char *import_path = (char *)xmalloc((size_t)(end - trim) + 1);
-                memcpy(import_path, trim, (size_t)(end - trim));
-                import_path[end - trim] = '\0';
-                char *resolved = resolve_import(base_dir, import_path, include_dirs);
-                if (!resolved) {
-                    fprintf(stderr, "[error] import not found: %s\n", import_path);
-                    exit(1);
-                }
-                if (span_active) {
-                    FileSpan span = {0};
-                    span.path = str_dup(path);
-                    span.start_line = span_start;
-                    span.end_line = *line_counter;
-                    span.local_start_line = span_local_start;
-                    VEC_PUSH(spans, span);
-                    span_active = false;
-                }
-                char *expanded = expand_imports(resolved, include_dirs, visited, spans, line_counter);
-                if (expanded && *expanded) {
-                    VEC_PUSH(&parts, expanded);
-                }
-                VEC_PUSH(&parts, str_dup("\n"));
-                (*line_counter)++;
-
-                const char *remainder = end;
-                while (*remainder && isspace((unsigned char)*remainder)) {
-                    remainder++;
-                }
-                if (*remainder && *remainder != '#') {
-                    if (!span_active) {
-                        span_start = *line_counter;
-                        span_local_start = local_line;
-                        span_active = true;
-                    }
-                    VEC_PUSH(&parts, str_dup(remainder));
-                    VEC_PUSH(&parts, str_dup("\n"));
-                    (*line_counter)++;
-                }
-
-                local_line++;
-                free(resolved);
-                free(import_path);
-                is_import = true;
-            }
-        }
-        if (!is_import) {
-            if (!span_active) {
-                span_start = *line_counter;
-                span_local_start = local_line;
-                span_active = true;
-            }
-            VEC_PUSH(&parts, line);
-            VEC_PUSH(&parts, str_dup("\n"));
-            (*line_counter)++;
-            local_line++;
-        } else {
-            free(line);
-        }
-        if (!line_end) {
-            break;
-        }
-        cursor = line_end + 1;
-    }
-    if (span_active) {
-        FileSpan span = {0};
-        span.path = str_dup(path);
-        span.start_line = span_start;
-        span.end_line = *line_counter;
-        span.local_start_line = span_local_start;
-        VEC_PUSH(spans, span);
-    }
-    char *out = str_join_parts(parts.data, parts.len, NULL, NULL);
-    for (size_t i = 0; i < parts.len; i++) {
-        free(parts.data[i]);
-    }
-    VEC_FREE(&parts);
+    char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
     free(content);
     free(base_dir);
     return out;
@@ -5710,116 +6167,67 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
 
 static char *expand_imports_from_source(const char *content, const char *base_dir, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
     reject_frontend_header(content, "source");
+    pp_defines_reset();     /* each eval starts with no defines */
     const char *key = "<eval_source>";
     if (strmap_has(visited, key)) {
         return str_dup("");
     }
     strmap_set(visited, key, (void *)1);
-    StrVec parts;
-    VEC_INIT(&parts);
-    const char *cursor = content;
-    int local_line = 1;
-    int span_start = *line_counter;
-    int span_local_start = local_line;
-    bool span_active = false;
-    while (*cursor) {
-        const char *line_end = strchr(cursor, '\n');
-        size_t len = line_end ? (size_t)(line_end - cursor) : strlen(cursor);
-        char *line = (char *)xmalloc(len + 1);
-        memcpy(line, cursor, len);
-        line[len] = '\0';
-        char *trim = line;
-        while (*trim && isspace((unsigned char)*trim)) {
-            trim++;
-        }
-        bool is_import = false;
-        if (str_starts_with(trim, "import") && (trim[6] == ' ' || trim[6] == '\t')) {
-            trim += 6;
-            while (*trim && isspace((unsigned char)*trim)) {
-                trim++;
-            }
-            char *end = trim;
-            while (*end && !isspace((unsigned char)*end) && *end != '#') {
-                end++;
-            }
-            if (end > trim) {
-                char *import_path = (char *)xmalloc((size_t)(end - trim) + 1);
-                memcpy(import_path, trim, (size_t)(end - trim));
-                import_path[end - trim] = '\0';
-                char *resolved = resolve_import(base_dir, import_path, include_dirs);
-                if (!resolved) {
-                    fprintf(stderr, "[error] import not found: %s\n", import_path);
-                    exit(1);
-                }
-                if (span_active) {
-                    FileSpan span = {0};
-                    span.path = str_dup("<eval>");
-                    span.start_line = span_start;
-                    span.end_line = *line_counter;
-                    span.local_start_line = span_local_start;
-                    VEC_PUSH(spans, span);
-                    span_active = false;
-                }
-                char *expanded = expand_imports(resolved, include_dirs, visited, spans, line_counter);
-                if (expanded && *expanded) {
-                    VEC_PUSH(&parts, expanded);
-                }
-                VEC_PUSH(&parts, str_dup("\n"));
-                (*line_counter)++;
+    return expand_imports_text(content, "<eval>", base_dir, include_dirs, visited, spans, line_counter);
+}
 
-                const char *remainder = end;
-                while (*remainder && isspace((unsigned char)*remainder)) {
-                    remainder++;
-                }
-                if (*remainder && *remainder != '#') {
-                    if (!span_active) {
-                        span_start = *line_counter;
-                        span_local_start = local_line;
-                        span_active = true;
-                    }
-                    VEC_PUSH(&parts, str_dup(remainder));
-                    VEC_PUSH(&parts, str_dup("\n"));
-                    (*line_counter)++;
-                }
-
-                local_line++;
-                free(resolved);
-                free(import_path);
-                is_import = true;
+/* 'c' is the character's code: one byte, or an escape (\n \t \r \0 \\
+ * \' \" \e, \xNN). */
+static bool parse_char_literal(const char *lexeme, int64_t *out) {
+    size_t len = strlen(lexeme);
+    if (len < 3 || lexeme[0] != '\'' || lexeme[len - 1] != '\'') {
+        return false;
+    }
+    const char *body = lexeme + 1;
+    size_t body_len = len - 2;
+    if (body_len == 1 && body[0] != '\\') {
+        *out = (unsigned char)body[0];
+        return true;
+    }
+    if ((unsigned char)body[0] >= 0xC0) {
+        /* One UTF-8 character: its code point, as the Python compiler. */
+        unsigned char lead = (unsigned char)body[0];
+        size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+        if (body_len != need) {
+            return false;
+        }
+        int64_t cp = lead & (need == 2 ? 0x1F : need == 3 ? 0x0F : 0x07);
+        for (size_t k = 1; k < need; k++) {
+            if (((unsigned char)body[k] & 0xC0) != 0x80) {
+                return false;
             }
+            cp = (cp << 6) | ((unsigned char)body[k] & 0x3F);
         }
-        if (!is_import) {
-            if (!span_active) {
-                span_start = *line_counter;
-                span_local_start = local_line;
-                span_active = true;
-            }
-            VEC_PUSH(&parts, line);
-            VEC_PUSH(&parts, str_dup("\n"));
-            (*line_counter)++;
-            local_line++;
-        } else {
-            free(line);
+        *out = cp;
+        return true;
+    }
+    if (body[0] != '\\') {
+        return false;
+    }
+    if (body_len == 2) {
+        switch (body[1]) {
+            case 'n': *out = '\n'; return true;
+            case 't': *out = '\t'; return true;
+            case 'r': *out = '\r'; return true;
+            case '0': *out = 0; return true;
+            case 'e': *out = 27; return true;
+            case '\\': *out = '\\'; return true;
+            case '\'': *out = '\''; return true;
+            case '"': *out = '"'; return true;
+            default: return false;
         }
-        if (!line_end) {
-            break;
-        }
-        cursor = line_end + 1;
     }
-    if (span_active) {
-        FileSpan span = {0};
-        span.path = str_dup("<eval>");
-        span.start_line = span_start;
-        span.end_line = *line_counter;
-        span.local_start_line = span_local_start;
-        VEC_PUSH(spans, span);
+    if (body_len == 4 && body[1] == 'x' && isxdigit((unsigned char)body[2]) && isxdigit((unsigned char)body[3])) {
+        char hex[3] = {body[2], body[3], 0};
+        *out = strtol(hex, NULL, 16);
+        return true;
     }
-    char *out = str_join_parts(parts.data, parts.len, NULL, NULL);
-    for (size_t i = 0; i < parts.len; i++) {
-        free(parts.data[i]);
-    }
-    VEC_FREE(&parts);
-    return out;
+    return false;
 }
 
 static bool parse_string_literal(const char *lexeme, char **out) {
@@ -5913,12 +6321,33 @@ static void parser_inject_tokens(Parser *parser, TokenVec *injected) {
     parser->tokens.len = new_len;
 }
 
+/* The priority of the definition starting now (`priority N` before it, 0
+ * otherwise). */
+static int64_t parser_take_priority(Parser *parser) {
+    int64_t priority = parser->has_pending_priority ? parser->pending_priority : 0;
+    parser->has_pending_priority = false;
+    return priority;
+}
+
+/* Whether a new definition of priority `priority` replaces `existing`: not
+ * when the existing definition has a higher priority (as the Python
+ * compiler: the lower one is kept only as a shadowed candidate). */
+static bool priority_replaces(Word *existing, int64_t priority) {
+    if (!existing) {
+        return true;
+    }
+    bool defined = existing->definition || existing->asm_def || existing->macro_body ||
+                   existing->macro_expansion || existing->is_extern;
+    return !defined || priority >= existing->priority;
+}
+
 static void parser_start_macro(Parser *parser, const char *name, int param_count) {
     if (parser->macro_recording.active) {
         fprintf(stderr, "[error] nested macro definitions are not supported\n");
         exit(1);
     }
     parser->macro_recording.active = true;
+    parser->macro_recording.priority = parser_take_priority(parser);
     parser->macro_recording.name = str_dup(name);
     VEC_INIT(&parser->macro_recording.tokens);
     parser->macro_recording.param_count = param_count;
@@ -5932,13 +6361,17 @@ static void parser_finish_macro(Parser *parser) {
     Word *word = (Word *)xmalloc(sizeof(Word));
     memset(word, 0, sizeof(Word));
     word->name = str_dup(parser->macro_recording.name);
+    word->priority = parser->macro_recording.priority;
+    word->shadowed = !priority_replaces(dictionary_lookup(parser->dictionary, word->name), word->priority);
     word->macro_expansion = (char **)xmalloc((parser->macro_recording.tokens.len + 1) * sizeof(char *));
     word->macro_param_count = parser->macro_recording.param_count;
     for (size_t i = 0; i < parser->macro_recording.tokens.len; i++) {
         word->macro_expansion[i] = str_dup(parser->macro_recording.tokens.data[i]);
     }
     word->macro_expansion[parser->macro_recording.tokens.len] = NULL;
-    dictionary_register(parser->dictionary, word);
+    if (!word->shadowed) {
+        dictionary_register(parser->dictionary, word);
+    }
     parser->macro_recording.active = false;
     memset(&parser->macro_body, 0, sizeof(parser->macro_body));
     parser->pending_quotes = NULL;
@@ -6258,6 +6691,10 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
             }
             if (bound) continue;
         }
+        if (strcmp(token.lexeme, "{") == 0) {
+            parser_handle_bss_list(parser, token);
+            continue;
+        }
         if (strcmp(token.lexeme, "[") == 0) {
             Op op = {0};
             op.kind = OP_LIST_BEGIN;
@@ -6296,13 +6733,22 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
             parser->pending_inline_def = false;
             parser->pending_preserve_def = false;
             parser->current_def = def;
+            int64_t priority = parser_take_priority(parser);
             Word *word = dictionary_lookup(parser->dictionary, def->name);
-            if (!word) {
+            if (!priority_replaces(word, priority)) {
+                /* Loses to a higher-priority definition: parse it, keep the
+                 * other. */
+                word = (Word *)xmalloc(sizeof(Word));
+                memset(word, 0, sizeof(Word));
+                word->name = str_dup(def->name);
+                word->shadowed = true;
+            } else if (!word) {
                 word = (Word *)xmalloc(sizeof(Word));
                 memset(word, 0, sizeof(Word));
                 word->name = str_dup(def->name);
                 dictionary_register(parser->dictionary, word);
             }
+            word->priority = priority;
             word->prev_definition = word->definition;
             word->prev_asm_def = word->asm_def;
             word->immediate = false;
@@ -6360,7 +6806,18 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
                     parser->control_len--;
                     continue;
                 }
+                if (strcmp(type, "loop") == 0) {
+                    fprintf(stderr, "[error] 'begin' loops close with 'again', not 'end'\n");
+                    exit(1);
+                }
                 if (strcmp(type, "for") == 0) {
+                    if (parser->control_stack[parser->control_len - 1].begin_label) {
+                        /* Where `continue` goes: the counter test. */
+                        Op next = {0};
+                        next.kind = OP_LABEL;
+                        next.data.label = str_dup(parser->control_stack[parser->control_len - 1].begin_label);
+                        parser_emit_op(parser, next);
+                    }
                     Op op = {0};
                     op.kind = OP_FOR_END;
                     op.data.loop.loop = str_dup(parser->control_stack[parser->control_len - 1].loop_label);
@@ -6387,10 +6844,12 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
                 def->compile_only = word->compile_only;
                 def->runtime_only = word->runtime_only;
                 def->inline_def = word->inline_def;
-                Form form = {0};
-                form.kind = FORM_DEF;
-                form.ptr = def;
-                VEC_PUSH(&parser->module.forms, form);
+                if (!word->shadowed) {
+                    Form form = {0};
+                    form.kind = FORM_DEF;
+                    form.ptr = def;
+                    VEC_PUSH(&parser->module.forms, form);
+                }
                 parser->current_def = NULL;
                 parser->definition_stack_len--;
                 parser->last_defined = word;
@@ -6455,7 +6914,7 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
                 body[body_len] = '\0';
             } else if (asm_body_toks.len > 0) {
                 /* Reconstruct body from tokens (injected via ct-parser-inject). */
-                body = str_join_parts(asm_body_toks.data, asm_body_toks.len, " ", NULL);
+                body = asm_reconstruct_from_tokens(&asm_body_toks);
             } else {
                 fprintf(stderr, "[error] missing '}' to terminate asm body\n");
                 exit(1);
@@ -6476,13 +6935,18 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
                 fprintf(stderr, "[error] expected ';' after asm definition\n");
                 exit(1);
             }
+            int64_t priority = parser_take_priority(parser);
             Word *word = dictionary_lookup(parser->dictionary, def->name);
+            if (!priority_replaces(word, priority)) {
+                continue;   /* a higher-priority definition stays */
+            }
             if (!word) {
                 word = (Word *)xmalloc(sizeof(Word));
                 memset(word, 0, sizeof(Word));
                 word->name = str_dup(def->name);
                 dictionary_register(parser->dictionary, word);
             }
+            word->priority = priority;
             word->prev_definition = word->definition;
             word->prev_asm_def = word->asm_def;
             word->immediate = false;
@@ -6643,6 +7107,46 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
             parser_push_control(parser, "begin");
             parser->control_stack[parser->control_len - 1].begin_label = begin_label;
             parser->control_stack[parser->control_len - 1].end_label = end_label;
+            continue;
+        }
+        if (strcmp(token.lexeme, "match") == 0 && !dictionary_lookup(parser->dictionary, "match")) {
+            /* Not implemented here: report it rather than misreading its
+             * clauses as ordinary code. */
+            SourceLocation *where = location_for_token(parser, token);
+            fprintf(stderr, "[error] %s:%d:%d: `match` is not supported by the C compiler (eval); "
+                    "it needs the Python compiler\n", where && where->path ? where->path : "<eval>",
+                    where ? where->line : token.line, where ? where->column : token.column + 1);
+            exit(1);
+        }
+        if (strcmp(token.lexeme, "begin") == 0) {
+            char *begin_label = parser_new_label(parser, "loop");
+            char *end_label = parser_new_label(parser, "loop_end");
+            Op label = {0};
+            label.kind = OP_LABEL;
+            label.data.label = str_dup(begin_label);
+            parser_emit_op(parser, label);
+            parser_push_control(parser, "loop");
+            parser->control_stack[parser->control_len - 1].begin_label = begin_label;
+            parser->control_stack[parser->control_len - 1].end_label = end_label;
+            continue;
+        }
+        if (strcmp(token.lexeme, "again") == 0) {
+            if (!parser->control_len || strcmp(parser->control_stack[parser->control_len - 1].type, "loop") != 0) {
+                fprintf(stderr, "[error] 'again' without matching begin\n");
+                exit(1);
+            }
+            Op op = {0};
+            op.kind = OP_JUMP;
+            op.data.label = str_dup(parser->control_stack[parser->control_len - 1].begin_label);
+            parser_emit_op(parser, op);
+            op.kind = OP_LABEL;
+            op.data.label = str_dup(parser->control_stack[parser->control_len - 1].end_label);
+            parser_emit_op(parser, op);
+            parser->control_len--;
+            continue;
+        }
+        if (strcmp(token.lexeme, "break") == 0 || strcmp(token.lexeme, "continue") == 0) {
+            parser_loop_exit(parser, strcmp(token.lexeme, "break") == 0);
             continue;
         }
         if (strcmp(token.lexeme, "do") == 0) {
@@ -6808,12 +7312,18 @@ static void parser_parse_quotation(Parser *parser) {
 
 static void parser_finish_macro_body(Parser *parser) {
     Word *word = dictionary_lookup(parser->dictionary, parser->macro_body.name);
+    if (!priority_replaces(word, parser->macro_body.priority)) {
+        parser->current_def = NULL;
+        parser->macro_body.active = false;
+        return;
+    }
     if (!word) {
         word = (Word *)xmalloc(sizeof(Word));
         memset(word, 0, sizeof(Word));
         word->name = str_dup(parser->macro_body.name);
         dictionary_register(parser->dictionary, word);
     }
+    word->priority = parser->macro_body.priority;
     word->macro_body = parser->macro_body.def;
     word->macro_params = parser->macro_body.params;
     word->macro_param_count = parser->macro_body.param_count;
@@ -7082,10 +7592,15 @@ static const char *parser_with_word(Parser *parser, const char *name) {
     def->name = str_dup(name);
     def->body = body;
     word->asm_def = def;
+    /* At the front, so the definition never splits the top-level code
+     * around the `with` block that uses it. */
     Form form = {0};
     form.kind = FORM_ASM;
     form.ptr = def;
     VEC_PUSH(&parser->module.forms, form);
+    memmove(&parser->module.forms.data[1], &parser->module.forms.data[0],
+            (parser->module.forms.len - 1) * sizeof(Form));
+    parser->module.forms.data[0] = form;
     return word->name;
 }
 
@@ -7126,6 +7641,198 @@ static bool parser_find_with_local(Parser *parser, const char *name, int *depth,
         d++;
     }
     return false;
+}
+
+/* An asm body from tokens that carry no source text (injected by a macro):
+ * a new line at each instruction mnemonic or label, no spaces inside
+ * brackets or before commas.  As the Python compiler's
+ * _reconstruct_asm_from_tokens. */
+static char *asm_reconstruct_from_tokens(StrVec *toks) {
+    static const char *starters[] = {
+        "mov", "movzx", "movsx", "movsxd", "lea", "push", "pop", "add", "sub", "imul", "mul", "idiv", "div",
+        "and", "or", "xor", "not", "neg", "inc", "dec", "cmp", "test", "call", "jmp", "je", "jne", "jg",
+        "jge", "jl", "jle", "ja", "jae", "jb", "jbe", "jnz", "jz", "ret", "syscall", "nop", "sal", "sar",
+        "shl", "shr", "rol", "ror", "loop", "cld", "std", "cmpsb", "stosb", "lodsb", "rep", "repe", "repne",
+        "section", "global", "extern", "db", "dw", "dd", "dq", "resb", "resw", "resd", "resq", NULL,
+    };
+    size_t cap = 64, len = 0;
+    char *out = (char *)xmalloc(cap);
+    out[0] = '\0';
+    bool line_start = true;
+    char prev_last = 0;
+    for (size_t i = 0; i < toks->len; i++) {
+        const char *lex = toks->data[i];
+        size_t lex_len = strlen(lex);
+        bool starter = lex_len > 0 && lex[lex_len - 1] == ':';
+        for (int k = 0; !starter && starters[k]; k++) {
+            if (strcasecmp(lex, starters[k]) == 0) starter = true;
+        }
+        const char *sep = "";
+        if (!line_start) {
+            if (starter) {
+                sep = "\n";
+            } else if (prev_last == '[' || lex[0] == ']' || lex[0] == ',') {
+                sep = "";
+            } else {
+                sep = " ";
+            }
+        }
+        size_t need = len + strlen(sep) + lex_len + 2;
+        if (need > cap) {
+            cap = need * 2;
+            out = (char *)realloc(out, cap);
+        }
+        len += (size_t)sprintf(out + len, "%s%s", sep, lex);
+        line_start = false;
+        prev_last = lex_len ? lex[lex_len - 1] : 0;
+        if (lex[0] == ';') {
+            out[len++] = '\n';
+            out[len] = '\0';
+            line_start = true;
+            prev_last = 0;
+        }
+    }
+    return out;
+}
+
+/* `{ v1 v2 ... }` or `{ ... }:N`: a list in static storage of N cells (the
+ * number of values by default), set from the integer or character literal
+ * values each time it runs. */
+static void parser_handle_bss_list(Parser *parser, Token open) {
+    BssList *bss = (BssList *)xmalloc(sizeof(BssList));
+    memset(bss, 0, sizeof(BssList));
+    size_t cap = 0;
+    while (true) {
+        Token tok = parser_next_token(parser);
+        if (!tok.lexeme) {
+            fprintf(stderr, "[error] %d:%d: unterminated '{' list (missing '}')\n", open.line, open.column + 1);
+            exit(1);
+        }
+        if (strcmp(tok.lexeme, "}") == 0) {
+            break;
+        }
+        int64_t value = 0;
+        if (!try_parse_int(tok.lexeme, &value) && !parse_char_literal(tok.lexeme, &value)) {
+            fprintf(stderr, "[error] %d:%d: only int/char literals are allowed in '{}' lists; got '%s'\n",
+                    tok.line, tok.column + 1, tok.lexeme);
+            exit(1);
+        }
+        if (bss->value_count == cap) {
+            cap = cap ? cap * 2 : 8;
+            bss->values = (int64_t *)realloc(bss->values, cap * sizeof(int64_t));
+        }
+        bss->values[bss->value_count++] = value;
+    }
+    bss->size = (int64_t)bss->value_count;
+    Token next = parser_peek_token(parser);
+    if (next.lexeme && next.lexeme[0] == ':' && next.lexeme[1]) {
+        int64_t size = 0;
+        if (try_parse_int(next.lexeme + 1, &size)) {
+            parser_next_token(parser);
+            if (size < (int64_t)bss->value_count) {
+                fprintf(stderr, "[error] %d:%d: '{}' list has more values than its size %lld\n",
+                        open.line, open.column + 1, (long long)size);
+                exit(1);
+            }
+            bss->size = size;
+        }
+    }
+    Op op = {0};
+    op.kind = OP_BSS_LIST;
+    op.data.ptr = bss;
+    parser_emit_op(parser, op);
+}
+
+/* `break` (leave) or `continue` (next iteration) of the innermost loop:
+ * `for`, `while ... do ... end` (control type "begin") or `begin ... again`
+ * ("loop").  The frames of `with` blocks inside the loop are dropped first,
+ * and `break` out of a `for` drops its counter. */
+/* Adds a `label` close op to a custom control frame, at the front (before
+ * the loop's own close ops) or at the back. */
+static void parser_frame_add_label(CtMap *frame, const char *label, bool front) {
+    CtValue close_ops = ct_map_get_or_nil(frame, "close_ops");
+    if (close_ops.kind != CT_LIST) {
+        close_ops = ct_make_list(ct_list_new());
+        ct_map_put(frame, ct_str_key("close_ops"), close_ops);
+    }
+    CtMap *descriptor = ct_map_new();
+    ct_map_put(descriptor, ct_str_key("op"), ct_make_str("label"));
+    ct_map_put(descriptor, ct_str_key("data"), ct_make_str(label));
+    CtValueVec *items = &close_ops.as.list->items;
+    VEC_PUSH(items, ct_make_map(descriptor));
+    if (front) {
+        CtValue added = items->data[items->len - 1];
+        memmove(&items->data[1], &items->data[0], (items->len - 1) * sizeof(CtValue));
+        items->data[0] = added;
+    }
+}
+
+static char *parser_frame_label(CtMap *frame, const char *key) {
+    CtValue v = ct_map_get_or_nil(frame, key);
+    return v.kind == CT_STR && v.as.str ? str_dup(v.as.str) : NULL;
+}
+
+/* `break` (leave) or `continue` (next iteration) of the innermost loop:
+ * `for`, `while ... do ... end` (control type "begin"), `begin ... again`
+ * ("loop"), or a loop frame a control override pushed ("for", "while",
+ * "begin" with its labels in the frame map), as the Python compiler.  The
+ * frames of `with` blocks inside the loop are dropped first, and `break`
+ * out of a `for` drops its counter. */
+static void parser_loop_exit(Parser *parser, bool is_break) {
+    size_t withs = 0;
+    for (size_t i = parser->control_len; i-- > 0;) {
+        const char *type = parser->control_stack[i].type;
+        CtMap *frame = parser->control_stack[i].frame;
+        if (!frame && strcmp(type, "with") == 0) {
+            withs++;
+            continue;
+        }
+        bool is_for = strcmp(type, "for") == 0;
+        bool is_loop = is_for || strcmp(type, "begin") == 0 ||
+                       (!frame && strcmp(type, "loop") == 0) || (frame && strcmp(type, "while") == 0);
+        if (!is_loop) {
+            continue;
+        }
+        for (size_t k = 0; k < withs; k++) {
+            parser_emit_word(parser, "__with_leave");
+        }
+        Op op = {0};
+        char *target = NULL;
+        if (frame) {
+            if (is_for) {
+                const char *key = is_break ? "break" : "continue";
+                target = parser_frame_label(frame, key);
+                if (!target) {
+                    target = parser_new_label(parser, is_break ? "for_break" : "for_continue");
+                    ct_map_put(frame, ct_str_key(key), ct_make_str(target));
+                    parser_frame_add_label(frame, target, !is_break);
+                }
+            } else {
+                target = parser_frame_label(frame, is_break ? "end" : "begin");
+            }
+        } else if (is_break) {
+            target = str_dup(parser->control_stack[i].end_label);
+        } else {
+            if (is_for && !parser->control_stack[i].begin_label) {
+                parser->control_stack[i].begin_label = parser_new_label(parser, "for_next");
+            }
+            target = str_dup(parser->control_stack[i].begin_label);
+        }
+        if (!target) {
+            fprintf(stderr, "[error] '%s': the loop frame has no label to jump to\n", is_break ? "break" : "continue");
+            exit(1);
+        }
+        if (is_break && is_for) {
+            op.kind = OP_FOR_DROP;
+            parser_emit_op(parser, op);
+        }
+        op.kind = OP_JUMP;
+        op.data.label = target;
+        parser_emit_op(parser, op);
+        return;
+    }
+    fprintf(stderr, "[error] '%s' outside a loop\n", is_break ? "break" : "continue");
+    exit(1);
 }
 
 static void parser_handle_with(Parser *parser) {
@@ -7239,6 +7946,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         def->terminator = str_dup(";");
         parser->current_def = def;
         parser->macro_body.active = true;
+        parser->macro_body.priority = parser_take_priority(parser);
         parser->macro_body.name = str_dup(name.lexeme);
         parser->macro_body.params = params;
         parser->macro_body.param_count = param_count;
@@ -7249,6 +7957,17 @@ static void parser_handle_token(Parser *parser, Token token) {
 
     if (strcmp(token.lexeme, "inline") == 0) {
         parser->pending_inline_def = true;
+        return;
+    }
+    if (strcmp(token.lexeme, "priority") == 0) {
+        Token value = parser_next_token(parser);
+        int64_t priority = 0;
+        if (!value.lexeme || !try_parse_int(value.lexeme, &priority)) {
+            fprintf(stderr, "[error] 'priority' needs an integer: priority N <definition>\n");
+            exit(1);
+        }
+        parser->has_pending_priority = true;
+        parser->pending_priority = priority;
         return;
     }
     if (strcmp(token.lexeme, "preserve") == 0) {
@@ -7414,7 +8133,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
     int64_t int_val = 0;
-    if (try_parse_int(token.lexeme, &int_val)) {
+    if (try_parse_int(token.lexeme, &int_val) || parse_char_literal(token.lexeme, &int_val)) {
         parser_emit_literal(parser, LIT_INT, int_val, 0.0, NULL);
         return;
     }
@@ -7510,9 +8229,18 @@ int l2_cli(int argc, char **argv) {
     bool debug = false;
     bool ct_run_main = false;
     bool no_artifact = false;
+    pp_defines_reset();
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
+        if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
+            pp_define(argv[++i]);       /* for ifdef / ifndef */
+            continue;
+        }
+        if (strncmp(arg, "-D", 2) == 0 && arg[2]) {
+            pp_define(arg + 2);
+            continue;
+        }
         if (strcmp(arg, "-o") == 0 && i + 1 < argc) {
             output = argv[++i];
             continue;
@@ -7571,7 +8299,7 @@ int l2_cli(int argc, char **argv) {
     }
 
     if (inputs.len == 0) {
-        fprintf(stderr, "usage: %s <source.sl> [-o output] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]\n", argv[0]);
+        fprintf(stderr, "usage: %s <source.sl> [-o output] [-D NAME] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]\n", argv[0]);
         return 1;
     }
 
@@ -7692,6 +8420,7 @@ static int eval_program_in_process(const char *source, long source_len) {
     l2_eval_ctx_prepare_parser(&ctx);
     ctx.parser.file_spans = spans;
     ctx.parser.primary_path = str_dup("<eval>");
+    ctx.compile_time_strings = true;
     char *program = str_printf("%s\nmain\n", combined);
     result = l2_eval_inline_with_ctx(&ctx, program, (long)strlen(program));
     free(program);
@@ -7750,8 +8479,17 @@ static bool l2_eval_line_import(const char *line, const char **path_start, const
         trim++;
     }
     const char *end = trim;
-    while (*end && !isspace((unsigned char)*end) && *end != '#') {
+    if (*trim == '"') {
+        /* A quoted path: up to the closing quote. */
+        end = strchr(trim + 1, '"');
+        if (!end) {
+            return false;
+        }
         end++;
+    } else {
+        while (*end && !isspace((unsigned char)*end) && *end != '#') {
+            end++;
+        }
     }
     if (end == trim) {
         return false;
@@ -7819,11 +8557,9 @@ static bool l2_eval_split_stdlib_prefix(const char *source, char **out_prefix, c
         if (*trim == '\0' || *trim == '#') {
             VEC_PUSH(&prefix_lines, line);
         } else if (l2_eval_line_import(line, &path_start, &path_end, &remainder)) {
-            size_t path_len = (size_t)(path_end - path_start);
-            char *import_path = (char *)xmalloc(path_len + 1);
-            memcpy(import_path, path_start, path_len);
-            import_path[path_len] = '\0';
-            char *resolved = resolve_import(root_dir, import_path, &include_dirs);
+            size_t path_pos = 0;
+            char *import_path = import_read_path(path_start, (size_t)(path_end - path_start), &path_pos);
+            char *resolved = import_path ? resolve_import(root_dir, import_path, &include_dirs) : NULL;
             free(import_path);
             /* Compare canonical paths so `../` cannot escape the stdlib
              * directory while still matching its textual prefix. */
@@ -8028,7 +8764,9 @@ static int l2_eval_run_warm(L2EvalWarmEntry *entry, const char *body) {
     char *text = l2_eval_expand_plain(ctx, program, &spans);
     free(program);
     ctx->parser.file_spans = spans;
+    ctx->vm.exit_requested = false;
     parse_tokens_continue(&ctx->parser, text);
+    ctx->vm.exit_requested = false;
     free(text);
 
     for (size_t i = 0; i < ctx->parser.module.forms.len; i++) {
@@ -8039,6 +8777,9 @@ static int l2_eval_run_warm(L2EvalWarmEntry *entry, const char *body) {
         Definition *def = (Definition *)form.ptr;
         if (def && str_equals(def->name, "<top>")) {
             ct_execute_nodes(&ctx->vm, &def->body);
+            if (ctx->vm.exit_requested) {
+                break;      /* `exit` ended the program */
+            }
         }
     }
     int result = 0;
@@ -8172,7 +8913,12 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
     ctx->parser.file_spans = spans;
     ctx->parser.primary_path = str_dup("<eval>");
     l2_eval_preload_eval_dependencies(ctx, combined);
+    bool saved_parse_mode = ctx->vm.runtime_mode;
+    ctx->vm.runtime_mode = false;      /* macros and immediate words */
+    ctx->vm.exit_requested = false;
     parse_tokens(&ctx->parser, combined);
+    ctx->vm.runtime_mode = saved_parse_mode;
+    ctx->vm.exit_requested = false;
 
     for (size_t i = 0; i < ctx->parser.module.forms.len; i++) {
         Form form = ctx->parser.module.forms.data[i];
@@ -8181,7 +8927,13 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
         }
         Definition *def = (Definition *)form.ptr;
         if (def && str_equals(def->name, "<top>")) {
+            bool saved_mode = ctx->vm.runtime_mode;
+            ctx->vm.runtime_mode = !ctx->compile_time_strings;
             ct_execute_nodes(&ctx->vm, &def->body);
+            ctx->vm.runtime_mode = saved_mode;
+            if (ctx->vm.exit_requested) {
+                break;      /* `exit` ended the program */
+            }
         }
     }
     result = 0;
@@ -8603,14 +9355,13 @@ static void l2_ct_jit_ctx_init_once(void) {
 // externs, and r13 references that require the normal runtime environment.
 static bool l2_ct_asm_is_jit_safe(const char *asm_text) {
     if (!asm_text) return false;
+    /* `[rel X]` is resolved before this check (ct_asm_resolve_symbols);
+     * l2_invoke_trampoline gives r13 a return stack. */
     static const char *banned[] = {
         "[rel ",
-        "syscall",
         "extern ",
         "section ",
         "[abs ",
-        // r13 is not initialized in a bare JIT page; use the trampoline instead.
-        "r13",
         NULL,
     };
     for (int i = 0; banned[i]; i++) {
@@ -8786,24 +9537,291 @@ static void asm_jit_cache_insert(const char *name, void *entry_pt, size_t page_s
 }
 
 // JIT a CT :asm call when safe; otherwise preserve its normal handling.
+/* ---- Memory for asm words run by the compile-time VM ------------------
+ *
+ * A compiled program's asm words use the runtime's buffers and the data its
+ * definitions declared (`[rel persistent]`, a `global`'s label, ...).  When
+ * the VM runs such a word, those symbols get memory of their own, created on
+ * first use and kept for the life of the process. */
+
+static StrMap g_ct_symbols;
+static bool g_ct_symbols_ready = false;
+static StrMap g_ct_interned;
+static bool g_ct_interned_ready = false;
+
+/* A string's bytes at a fixed address (NUL-terminated), the same address
+ * for the same text. */
+static char *ct_intern_string(const char *text) {
+    if (!g_ct_interned_ready) {
+        strmap_init(&g_ct_interned);
+        g_ct_interned_ready = true;
+    }
+    char *found = (char *)strmap_get(&g_ct_interned, text);
+    if (found) {
+        return found;
+    }
+    char *copy = str_dup(text);
+    strmap_set(&g_ct_interned, text, copy);
+    return copy;
+}
+
+/* The host program's argument cells, when it exports them. */
+extern uint64_t sys_argc __attribute__((weak));
+extern uint64_t sys_argv __attribute__((weak));
+
+static int64_t ct_data_int(const char *text) {
+    while (*text == ' ' || *text == '\t') text++;
+    if (text[0] == '\'' && text[1] && text[2] == '\'') {
+        return (unsigned char)text[1];
+    }
+    return (int64_t)strtoll(text, NULL, 0);
+}
+
+/* Bytes of a data or bss declaration `NAME: <directive> ...`, filled in;
+ * NULL when it is not one this understands. */
+static void *ct_data_from_line(const char *line, const char *name) {
+    size_t name_len = strlen(name);
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    if (strncmp(p, name, name_len) != 0 || p[name_len] != ':') {
+        return NULL;
+    }
+    p += name_len + 1;
+    while (*p == ' ' || *p == '\t') p++;
+    int64_t times = 1;
+    if (strncmp(p, "times", 5) == 0 && (p[5] == ' ' || p[5] == '\t')) {
+        p += 5;
+        char *end = NULL;
+        times = strtoll(p, &end, 0);
+        p = end;
+        while (*p == ' ' || *p == '\t') p++;
+    }
+    size_t unit = 0;
+    bool reserve = false;
+    if (p[0] == 'd' && (p[1] == 'b' || p[1] == 'w' || p[1] == 'd' || p[1] == 'q')) {
+        unit = p[1] == 'b' ? 1 : p[1] == 'w' ? 2 : p[1] == 'd' ? 4 : 8;
+    } else if (strncmp(p, "res", 3) == 0 && (p[3] == 'b' || p[3] == 'w' || p[3] == 'd' || p[3] == 'q')) {
+        unit = p[3] == 'b' ? 1 : p[3] == 'w' ? 2 : p[3] == 'd' ? 4 : 8;
+        reserve = true;
+    } else {
+        return NULL;
+    }
+    p += reserve ? 4 : 2;
+    if (reserve) {
+        int64_t count = strtoll(p, NULL, 0);
+        size_t size = (size_t)(count > 0 ? count : 0) * unit;
+        void *mem = calloc(1, size + 16);
+        return mem;
+    }
+    /* Initial values: comma-separated integers or "strings" (db). */
+    size_t cap = 64, len = 0;
+    uint8_t *bytes = (uint8_t *)calloc(1, cap);
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == ',') p++;
+        if (!*p || *p == ';') break;
+        if (*p == '"' || *p == '`') {
+            char close = *p++;
+            while (*p && *p != close) {
+                if (len + 1 > cap) { cap *= 2; bytes = (uint8_t *)realloc(bytes, cap); }
+                bytes[len++] = (uint8_t)*p++;
+            }
+            if (*p) p++;
+            continue;
+        }
+        int64_t value = ct_data_int(p);
+        while (*p && *p != ',') p++;
+        if (len + unit > cap) { cap = (cap + unit) * 2; bytes = (uint8_t *)realloc(bytes, cap); }
+        memcpy(bytes + len, &value, unit);
+        len += unit;
+    }
+    size_t total = len * (size_t)(times > 0 ? times : 0);
+    uint8_t *mem = (uint8_t *)calloc(1, total + 16);
+    for (int64_t k = 0; k < times; k++) {
+        memcpy(mem + (size_t)k * len, bytes, len);
+    }
+    free(bytes);
+    return mem;
+}
+
+/* The address a compile-time asm word uses for `name`, or NULL. */
+static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
+    if (!g_ct_symbols_ready) {
+        strmap_init(&g_ct_symbols);
+        g_ct_symbols_ready = true;
+        /* The runtime's buffers (see the program prelude). */
+        uint8_t *persistent = (uint8_t *)calloc(1, 4096);
+        strmap_set(&g_ct_symbols, "persistent", persistent);
+        strmap_set(&g_ct_symbols, "persistent_end", persistent + 64);
+        uint8_t *print_buf = (uint8_t *)calloc(1, 128 + 16);
+        strmap_set(&g_ct_symbols, "print_buf", print_buf);
+        strmap_set(&g_ct_symbols, "print_buf_end", print_buf + 128);
+        static uint64_t no_argc = 0, no_argv = 0;
+        strmap_set(&g_ct_symbols, "sys_argc", &sys_argc ? (void *)&sys_argc : (void *)&no_argc);
+        strmap_set(&g_ct_symbols, "sys_argv", &sys_argv ? (void *)&sys_argv : (void *)&no_argv);
+    }
+    void *found = strmap_get(&g_ct_symbols, name);
+    if (found) {
+        return found;
+    }
+    StrVec *sources[2] = {
+        vm && vm->parser ? vm->parser->custom_data : NULL,
+        vm && vm->parser ? vm->parser->custom_bss : NULL,
+    };
+    for (int k = 0; k < 2; k++) {
+        if (!sources[k]) continue;
+        for (size_t i = 0; i < sources[k]->len; i++) {
+            void *mem = ct_data_from_line(sources[k]->data[i], name);
+            if (mem) {
+                strmap_set(&g_ct_symbols, name, mem);
+                return mem;
+            }
+        }
+    }
+    return NULL;
+}
+
+/* A data or bss line `NAME: ...` declared now: its memory is set up at once,
+ * so asm run by a later eval (whose parse starts with no declarations) still
+ * finds NAME.  A name declared again keeps its memory and value. */
+static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    const char *colon = strchr(p, ':');
+    if (!colon || colon == p) return;
+    for (const char *q = p; q < colon; q++) {
+        if (isspace((unsigned char)*q)) return;
+    }
+    char *name = (char *)xmalloc((size_t)(colon - p) + 1);
+    memcpy(name, p, (size_t)(colon - p));
+    name[colon - p] = '\0';
+    ct_symbol_address(vm, "persistent");     /* sets up the table */
+    if (!strmap_get(&g_ct_symbols, name)) {
+        void *mem = ct_data_from_line(line, name);
+        if (mem) {
+            strmap_set(&g_ct_symbols, name, mem);
+        }
+    }
+    free(name);
+}
+
+/* The asm body with every `[rel NAME(+off)]` turned into an absolute
+ * address: `lea r, [rel X]` becomes `mov r, ADDR`; another operand goes
+ * through a scratch register saved around the instruction.  NULL when a
+ * symbol is unknown. */
+static char *ct_asm_resolve_symbols(CompileTimeVM *vm, const char *body) {
+    if (!strstr(body, "[rel ")) {
+        return str_dup(body);
+    }
+    static const char *scratch_regs[] = {"r11", "r10", "r9", "r8", "rsi", "rdi", "rdx", "rcx", "rbx", NULL};
+    StrVec out;
+    VEC_INIT(&out);
+    const char *cursor = body;
+    bool ok = true;
+    while (*cursor && ok) {
+        const char *line_end = strchr(cursor, '\n');
+        size_t len = line_end ? (size_t)(line_end - cursor) : strlen(cursor);
+        char *line = (char *)xmalloc(len + 1);
+        memcpy(line, cursor, len);
+        line[len] = '\0';
+        char *rel = strstr(line, "[rel ");
+        char *comment = strchr(line, ';');
+        if (rel && (!comment || rel < comment)) {
+            char *close = strchr(rel, ']');
+            if (!close) {
+                ok = false;
+                free(line);
+                break;
+            }
+            char expr[256];
+            size_t elen = (size_t)(close - (rel + 5));
+            if (elen >= sizeof(expr)) elen = sizeof(expr) - 1;
+            memcpy(expr, rel + 5, elen);
+            expr[elen] = '\0';
+            char sym[200];
+            size_t si = 0;
+            const char *e = expr;
+            while (*e == ' ') e++;
+            while (*e && *e != ' ' && *e != '+' && *e != '-' && si + 1 < sizeof(sym)) sym[si++] = *e++;
+            sym[si] = '\0';
+            int64_t offset = 0;
+            while (*e == ' ') e++;
+            if (*e == '+' || *e == '-') {
+                bool neg = *e == '-';
+                e++;
+                offset = strtoll(e, NULL, 0);
+                if (neg) offset = -offset;
+            }
+            void *addr = ct_symbol_address(vm, sym);
+            if (!addr) {
+                ok = false;
+                free(line);
+                break;
+            }
+            uint64_t value = (uint64_t)(uintptr_t)addr + (uint64_t)offset;
+            const char *t = line;
+            while (*t == ' ' || *t == '\t') t++;
+            if (strncmp(t, "lea", 3) == 0 && (t[3] == ' ' || t[3] == '\t')) {
+                /* lea REG, [rel X]  ->  mov REG, ADDR */
+                const char *reg = t + 3;
+                while (*reg == ' ' || *reg == '\t') reg++;
+                const char *comma = strchr(reg, ',');
+                char *patched = str_printf("    mov %.*s, 0x%llx", (int)(comma - reg), reg, (unsigned long long)value);
+                VEC_PUSH(&out, patched);
+            } else {
+                const char *scratch = NULL;
+                for (int k = 0; scratch_regs[k]; k++) {
+                    if (!strstr(line, scratch_regs[k])) {
+                        scratch = scratch_regs[k];
+                        break;
+                    }
+                }
+                if (!scratch) {
+                    ok = false;
+                    free(line);
+                    break;
+                }
+                VEC_PUSH(&out, str_printf("    push %s", scratch));
+                VEC_PUSH(&out, str_printf("    mov %s, 0x%llx", scratch, (unsigned long long)value));
+                VEC_PUSH(&out, str_printf("%.*s[%s]%s", (int)(rel - line), line, scratch, close + 1));
+                VEC_PUSH(&out, str_printf("    pop %s", scratch));
+            }
+            free(line);
+        } else {
+            VEC_PUSH(&out, line);
+        }
+        if (!line_end) break;
+        cursor = line_end + 1;
+    }
+    char *result = NULL;
+    if (ok) {
+        result = str_join_parts(out.data, out.len, "\n", NULL);
+    }
+    for (size_t i = 0; i < out.len; i++) free(out.data[i]);
+    VEC_FREE(&out);
+    return result;
+}
+
+/* A value travelling through native code as an opaque cell. */
+#define CT_HANDLE_TAG 0x4C32480000000000ULL
+
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     if (!vm || !word || !word->name) return false;
     if (!asm_def || !asm_def->body) return false;
-    // Runtime cells do not preserve CT value kinds, so only integers can be
-    // marshalled safely.
-    for (size_t i = 0; i < vm->stack.len; i++) {
-        if (vm->stack.data[i].kind != CT_INT) return false;
+    char *body = ct_asm_resolve_symbols(vm, asm_def->body);
+    if (!body) return false;
+    if (!l2_ct_asm_is_jit_safe(body)) {
+        free(body);
+        return false;
     }
-    if (!l2_ct_asm_is_jit_safe(asm_def->body)) return false;
 
     // Cached by body text: the program's own :asm words (and redefinitions
     // of stdlib ones) get their own code.
-    void *fn = asm_jit_cache_lookup(asm_def->body);
+    void *fn = asm_jit_cache_lookup(body);
     if (!fn) {
         // Assemble the body itself as a function (the trampoline sets r12
         // and calls it).  A body that calls other words cannot be assembled
         // alone; then compile a call in the primed stdlib context instead.
-        char *text = l2_ct_asm_intelize(str_printf("%s\nret\n", asm_def->body));
+        char *text = l2_ct_asm_intelize(str_printf("%s\nret\n", body));
         uint8_t *bytes = NULL;
         size_t len = 0;
         if (text && l2_ks_assemble_quiet(text, &bytes, &len) == 0 && bytes && len) {
@@ -8816,30 +9834,58 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
             size_t sz = 0;
             if (l2_compile_try_jit(word->name, (long)strlen(word->name),
                                     &page, &sz) != 0) {
+                free(body);
                 return false;
             }
             fn = page;
         }
-        asm_jit_cache_insert(asm_def->body, fn, 0);
+        asm_jit_cache_insert(body, fn, 0);
     }
+    free(body);
 
-    // Match the L2 stack layout and reserve space for values pushed by the word.
+    // The stack as runtime cells: a string is its (address, length), nil is
+    // 0, a list or map travels as a handle and is restored afterwards.
+    CtValueVec handles;
+    VEC_INIT(&handles);
+    size_t cells = 0;
+    for (size_t i = 0; i < vm->stack.len; i++) {
+        CtValueKind kind = vm->stack.data[i].kind;
+        cells += (kind == CT_STR || kind == CT_TOKEN) ? 2 : 1;
+    }
     size_t headroom = 64;
-    size_t cap = vm->stack.len + headroom;
+    size_t cap = cells + headroom;
     uint64_t *scratch = (uint64_t *)xmalloc(cap * sizeof(uint64_t));
     memset(scratch, 0, cap * sizeof(uint64_t));
     uintptr_t base = (uintptr_t)(scratch + cap);
     uintptr_t sp = base;
     // Push bottom first so TOS ends up at [sp].
     for (size_t i = 0; i < vm->stack.len; i++) {
-        sp -= 8;
-        *(uint64_t *)sp = (uint64_t)vm->stack.data[i].as.i64;
+        CtValue *v = &vm->stack.data[i];
+        if (v->kind == CT_INT) {
+            sp -= 8;
+            *(uint64_t *)sp = (uint64_t)v->as.i64;
+        } else if (v->kind == CT_STR || v->kind == CT_TOKEN) {
+            const char *text = v->kind == CT_STR ? (v->as.str ? v->as.str : "") : (v->as.token.lexeme ? v->as.token.lexeme : "");
+            char *interned = ct_intern_string(text);
+            sp -= 8;
+            *(uint64_t *)sp = (uint64_t)(uintptr_t)interned;
+            sp -= 8;
+            *(uint64_t *)sp = (uint64_t)strlen(interned);
+        } else if (v->kind == CT_NIL) {
+            sp -= 8;
+            *(uint64_t *)sp = 0;
+        } else {
+            sp -= 8;
+            *(uint64_t *)sp = CT_HANDLE_TAG | (uint64_t)handles.len;
+            VEC_PUSH(&handles, *v);
+        }
     }
 
     uintptr_t new_sp = (uintptr_t)l2_invoke_trampoline(fn, (uint64_t)sp);
     if (new_sp > base || new_sp < (uintptr_t)scratch) {
         // Reject an invalid stack pointer without altering the CT stack.
         free(scratch);
+        VEC_FREE(&handles);
         return false;
     }
 
@@ -8848,9 +9894,14 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     // Push bottom-first into the CT VM stack so TOS remains the same.
     for (ssize_t i = (ssize_t)new_len - 1; i >= 0; i--) {
         uint64_t cell = *(uint64_t *)(new_sp + (uintptr_t)(i * 8));
-        ct_stack_push(&vm->stack, ct_make_int((int64_t)cell));
+        if ((cell & 0xFFFFFFFF00000000ULL) == CT_HANDLE_TAG && (cell & 0xFFFFFFFFULL) < handles.len) {
+            ct_stack_push(&vm->stack, handles.data[cell & 0xFFFFFFFFULL]);
+        } else {
+            ct_stack_push(&vm->stack, ct_make_int((int64_t)cell));
+        }
     }
     free(scratch);
+    VEC_FREE(&handles);
     return true;
 }
 

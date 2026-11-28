@@ -3,12 +3,21 @@
 import stdlib/stdlib.sl
 import stdlib/io.sl
 import stdlib/mem.sl
+import stdlib/time.sl
+import stdlib/term.sl
 
-macro WIDTH `40` emit ;
-macro HEIGHT `24` emit ;
-macro GENERATIONS `80` emit ;
+#macro WIDTH `40` emit ;
+#macro HEIGHT `24` emit ;
+#macro GENERATIONS `80` emit ;
+#macro CELLS `WIDTH HEIGHT *` emit ;
+#macro FRAME_DELAY_NS `100000000` emit ;   # 0.1 s between generations
+
+const WIDTH  40
+const HEIGHT 24
+const GENERATIONS 80
+const FRAME_DELAY_NS 100000000
 macro CELLS `WIDTH HEIGHT *` emit ;
-macro FRAME_DELAY `35000000` emit ;
+
 
 #cell_addr [*, grid, x | y] -> [* | addr]
 word cell_addr
@@ -30,36 +39,9 @@ word get_cell
     end
 end
 
-#term_enter [*] -> [*]
-word term_enter
-    # Enter alternate screen: ESC[?1049h
-    27 putc 91 putc 63 putc 49 putc 48 putc 52 putc 57 putc 104 putc
-    # Hide cursor: ESC[?25l
-    27 putc 91 putc 63 putc 50 putc 53 putc 108 putc
-end
-
-#term_leave [*] -> [*]
-word term_leave
-    # Show cursor: ESC[?25h
-    27 putc 91 putc 63 putc 50 putc 53 putc 104 putc
-    # Leave alternate screen (restores original terminal view): ESC[?1049l
-    27 putc 91 putc 63 putc 49 putc 48 putc 52 putc 57 putc 108 putc
-end
-
-#clear_screen_home [*] -> [*]
-word clear_screen_home
-    # Clear full screen: ESC[2J
-    27 putc 91 putc 50 putc 74 putc
-    # Move cursor home: ESC[H
-    27 putc 91 putc 72 putc
-end
-
 #frame_sleep [*] -> [*]
 word frame_sleep
-    # Busy wait between frames; tune FRAME_DELAY for your machine.
-    FRAME_DELAY for
-        1 drop
-    end
+    FRAME_DELAY_NS sleep_ns
 end
 
 #set_cell [*, grid, x, y | value] -> [*]
@@ -73,14 +55,14 @@ end
 word count_neighbors
     with g x y in
         0
-        g x 1 - y 1 - get_cell +
-        g x     y 1 - get_cell +
-        g x 1 + y 1 - get_cell +
-        g x 1 - y     get_cell +
-        g x 1 + y     get_cell +
-        g x 1 - y 1 + get_cell +
-        g x     y 1 + get_cell +
-        g x 1 + y 1 + get_cell +
+        g @ x @ 1 - y @ 1 - get_cell +
+        g @ x @     y @ 1 - get_cell +
+        g @ x @ 1 + y @ 1 - get_cell +
+        g @ x @ 1 - y @     get_cell +
+        g @ x @ 1 + y @     get_cell +
+        g @ x @ 1 - y @ 1 + get_cell +
+        g @ x @     y @ 1 + get_cell +
+        g @ x @ 1 + y @ 1 + get_cell +
     end
 end
 
@@ -207,7 +189,7 @@ word main
     term_enter
 
     GENERATIONS for
-        clear_screen_home
+        term_clear_home
         over print_board
         frame_sleep
         2dup step

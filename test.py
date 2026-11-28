@@ -352,6 +352,9 @@ class TestCaseConfig:
     smoke_run: bool = False
     stdout_regex: Optional[str] = None
     stderr_regex: Optional[str] = None
+    # Searched for in the compiler's combined stdout and stderr (not checked
+    # in --script and --leak-check modes, where that output is the program's).
+    compile_output_regex: Optional[str] = None
     runtime_timeout: Optional[float] = None
     external_caller: Optional[str] = None
     # Whether the test should be linked against libl2 (the runtime library
@@ -446,6 +449,12 @@ class TestCaseConfig:
                 raise ValueError("stderr_regex must be a string")
             re.compile(val)
             cfg.stderr_regex = val
+        if "compile_output_regex" in data:
+            val = data["compile_output_regex"]
+            if not isinstance(val, str):
+                raise ValueError("compile_output_regex must be a string")
+            re.compile(val)
+            cfg.compile_output_regex = val
         if "runtime_timeout" in data:
             timeout = float(data["runtime_timeout"])
             if timeout <= 0:
@@ -472,6 +481,7 @@ class TestCase:
     expected_stderr: Path
     compile_expected: Path
     asm_forbid: Path
+    asm_require: Path
     stdin_path: Path
     args_path: Path
     meta_path: Path
@@ -609,6 +619,7 @@ class TestRunner:
             expected_stderr=source.with_suffix(".stderr"),
             compile_expected=source.with_suffix(".compile.expected"),
             asm_forbid=source.with_suffix(".asm.forbid"),
+            asm_require=source.with_suffix(".asm.require"),
             stdin_path=source.with_suffix(".stdin"),
             args_path=source.with_suffix(".args"),
             meta_path=meta_path,
@@ -781,7 +792,20 @@ class TestRunner:
                 return CaseResult(case, compile_status, "compile", compile_note, compile_details, duration)
             if compile_status == "updated" and compile_note:
                 updated_notes.append(compile_note)
+            if case.config.compile_output_regex is not None:
+                status, note, details = self._check_regex_stream(
+                    "compile output",
+                    case.config.compile_output_regex,
+                    self._collect_compile_output(compile_proc),
+                )
+                if status == "failed":
+                    duration = time.perf_counter() - start
+                    return CaseResult(case, status, "compile", note, details, duration)
         asm_status, asm_note, asm_details = self._check_asm_forbidden_patterns(case)
+        if asm_status == "failed":
+            duration = time.perf_counter() - start
+            return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
+        asm_status, asm_note, asm_details = self._check_asm_required_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
@@ -1259,7 +1283,11 @@ class TestRunner:
         if not case.compile_expected.exists() and not self.args.update:
             return "skipped", "", None
         payload = self._collect_compile_output(compile_proc)
-        if not payload and not case.compile_expected.exists():
+        if not case.compile_expected.exists() and all(
+            line.startswith("[info] ") for line in payload.splitlines() if line.strip()
+        ):
+            # Only build-cache notes ("built ...", "... is up to date"), which
+            # change from run to run: nothing worth recording.
             return "skipped", "", None
         return self._compare_stream(
             case,
@@ -1322,38 +1350,51 @@ class TestRunner:
             parts.append(proc.stderr)
         return "".join(parts)
 
+    def _asm_pattern_hits(self, case: TestCase, pattern_file: Path) -> Tuple[Optional[str], List[str], List[str]]:
+        """(error, matched, unmatched) for the patterns in `pattern_file`
+        (one per line; "re:" starts a regular expression, "#" a comment)
+        against the case's generated asm."""
+        asm_path = case.build_dir / f"{case.binary_stub}.asm"
+        if not asm_path.exists():
+            return f"missing generated asm file {asm_path.name}", [], []
+
+        asm_text = asm_path.read_text(encoding="utf-8")
+        matched: List[str] = []
+        unmatched: List[str] = []
+        for raw in pattern_file.read_text(encoding="utf-8").splitlines():
+            pattern = raw.strip()
+            if not pattern or pattern.startswith("#"):
+                continue
+            if pattern.startswith("re:"):
+                found = re.search(pattern[3:], asm_text, re.MULTILINE) is not None
+            else:
+                found = pattern in asm_text
+            (matched if found else unmatched).append(pattern)
+        return None, matched, unmatched
+
     def _check_asm_forbidden_patterns(self, case: TestCase) -> Tuple[str, str, Optional[str]]:
         """Fail test if generated asm contains forbidden markers listed in *.asm.forbid."""
         if not case.asm_forbid.exists():
             return "passed", "", None
-
-        asm_path = case.build_dir / f"{case.binary_stub}.asm"
-        if not asm_path.exists():
-            return "failed", f"missing generated asm file {asm_path.name}", None
-
-        asm_text = asm_path.read_text(encoding="utf-8")
-        patterns: List[str] = []
-        for raw in case.asm_forbid.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            patterns.append(line)
-
-        hits: List[str] = []
-        for pattern in patterns:
-            if pattern.startswith("re:"):
-                expr = pattern[3:]
-                if re.search(expr, asm_text, re.MULTILINE):
-                    hits.append(pattern)
-                continue
-            if pattern in asm_text:
-                hits.append(pattern)
-
+        error, hits, _ = self._asm_pattern_hits(case, case.asm_forbid)
+        if error:
+            return "failed", error, None
         if not hits:
             return "passed", "", None
-
         detail = "forbidden asm pattern(s) matched:\n" + "\n".join(f"- {p}" for p in hits)
         return "failed", "assembly contains forbidden patterns", detail
+
+    def _check_asm_required_patterns(self, case: TestCase) -> Tuple[str, str, Optional[str]]:
+        """Fail test if generated asm lacks a marker listed in *.asm.require."""
+        if not case.asm_require.exists():
+            return "passed", "", None
+        error, _, missing = self._asm_pattern_hits(case, case.asm_require)
+        if error:
+            return "failed", error, None
+        if not missing:
+            return "passed", "", None
+        detail = "required asm pattern(s) not found:\n" + "\n".join(f"- {p}" for p in missing)
+        return "failed", "assembly lacks required patterns", detail
 
     def _compare_nob_test_stdout(
         self,

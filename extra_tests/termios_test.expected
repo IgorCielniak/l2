@@ -3,4 +3,4 @@ stdout is a tty?
 stderr is a tty? 
 0
 Invalid fd (999) is a tty? 
--1
+0

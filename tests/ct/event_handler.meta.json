@@ -1,4 +1,5 @@
 {
   "compile_args": ["--no-cache"],
+  "compile_output_regex": "^\"watched\"\\n\"main\"$",
   "stdout_regex": "(?s)^(?:\\\"watched\\\"\\n\\\"main\\\"\\n)?42$"
 }

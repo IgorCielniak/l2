@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# `const NAME value` expands NAME to one token, created on first use.
+# `const NAME value` expands NAME to one token.
 const ANSWER 42
 const NEG -7
 const LETTER 'A'
@@ -13,7 +13,7 @@ const existing 2        # shadows the earlier word, like any redefinition
 priority 5 const PRIO 10
 const PRIO 11           # lower priority: PRIO stays 10
 
-const UNUSED 123        # never used: never becomes a definition
+const UNUSED 123        # never used, but defined all the same
 
 word checks
   "ANSWER" ct-definition-exists? static-assert

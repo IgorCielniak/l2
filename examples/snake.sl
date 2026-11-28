@@ -4,6 +4,8 @@ import stdlib.sl
 import arr.sl
 import linux.sl
 import time.sl
+import termios.sl
+import term.sl
 
 macro WIDTH `20` emit ;
 macro HEIGHT `12` emit ;
@@ -20,12 +22,6 @@ macro CH_s `83` emit ;
 macro CH_d `68` emit ;
 macro CH_q `81` emit ;
 macro FRAME_DELAY_NS `350000000` emit ;
-
-macro TCGETS `21505` emit ;
-macro TCSETS `21506` emit ;
-macro LFLAG_OFF `12` emit ;
-macro ECHO `8` emit ;
-macro ICANON `2` emit ;
 
 # state layout (qwords)
 macro ST_DIR `0` emit ;
@@ -130,123 +126,6 @@ word state_win!
     swap ST_WIN + swap !
 end
 
-#term_enter [*] -> [*]
-word term_enter
-    # Enter alternate screen: ESC[?1049h
-    27 putc 91 putc 63 putc 49 putc 48 putc 52 putc 57 putc 104 putc
-    # Hide cursor: ESC[?25l
-    27 putc 91 putc 63 putc 50 putc 53 putc 108 putc
-end
-
-#term_raw_on [*, orig | work] -> [*]
-:asm term_raw_on {
-    ; stack: orig (NOS), work (TOS)
-    mov r14, [r12]        ; work
-    mov r15, [r12 + 8]    ; orig
-    add r12, 16
-
-    ; ioctl(0, TCGETS, orig)
-    mov rax, 16
-    mov rdi, 0
-    mov rsi, 21505
-    mov rdx, r15
-    syscall
-
-    ; copy 64 bytes orig -> work
-    mov rcx, 8
-    mov rsi, r15
-    mov rdi, r14
-.copy_loop:
-    mov rbx, [rsi]
-    mov [rdi], rbx
-    add rsi, 8
-    add rdi, 8
-    loop .copy_loop
-
-    ; clear ECHO | ICANON in c_lflag (offset 12)
-    mov eax, [r14 + 12]
-    and eax, 0xFFFFFFF5
-    mov [r14 + 12], eax
-
-    ; c_cc[VTIME]=0 (offset 17+5), c_cc[VMIN]=0 (offset 17+6)
-    mov byte [r14 + 22], 0
-    mov byte [r14 + 23], 0
-
-    ; ioctl(0, TCSETS, work)
-    mov rax, 16
-    mov rdi, 0
-    mov rsi, 21506
-    mov rdx, r14
-    syscall
-}
-;
-
-#stdin_nonblock_on [* | old_flags_ptr] -> [*]
-:asm stdin_nonblock_on {
-    mov r14, [r12]
-    add r12, 8
-
-    ; old_flags = fcntl(0, F_GETFL, 0)
-    mov rax, 72
-    mov rdi, 0
-    mov rsi, 3
-    xor rdx, rdx
-    syscall
-    mov [r14], rax
-
-    ; fcntl(0, F_SETFL, old_flags | O_NONBLOCK)
-    mov rbx, rax
-    or rbx, 2048
-    mov rax, 72
-    mov rdi, 0
-    mov rsi, 4
-    mov rdx, rbx
-    syscall
-}
-;
-
-#stdin_nonblock_off [* | old_flags_ptr] -> [*]
-:asm stdin_nonblock_off {
-    mov r14, [r12]
-    add r12, 8
-
-    mov rax, 72
-    mov rdi, 0
-    mov rsi, 4
-    mov rdx, [r14]
-    syscall
-}
-;
-
-#term_raw_off [* | orig] -> [*]
-:asm term_raw_off {
-    mov r14, [r12]
-    add r12, 8
-
-    mov rax, 16
-    mov rdi, 0
-    mov rsi, 21506
-    mov rdx, r14
-    syscall
-}
-;
-
-#term_leave [*] -> [*]
-word term_leave
-    # Show cursor: ESC[?25h
-    27 putc 91 putc 63 putc 50 putc 53 putc 104 putc
-    # Leave alternate screen: ESC[?1049l
-    27 putc 91 putc 63 putc 49 putc 48 putc 52 putc 57 putc 108 putc
-end
-
-#clear_screen_home [*] -> [*]
-word clear_screen_home
-    # Clear full screen: ESC[2J
-    27 putc 91 putc 50 putc 74 putc
-    # Move cursor home: ESC[H
-    27 putc 91 putc 72 putc
-end
-
 #clear_board [* | board] -> [*]
 word clear_board
     0
@@ -276,17 +155,17 @@ word init_snake
         WIDTH 2 /
         HEIGHT 2 /
         with cx cy in
-            xs 0 cx swap 1 - arr_set
-            ys 0 cy swap 1 - arr_set
-            b cx cy 1 board_set
+            xs @ 0 cx @ swap 1 - arr_set
+            ys @ 0 cy @ swap 1 - arr_set
+            b @ cx @ cy @ 1 board_set
 
-            xs 1 cx 1 - swap 1 - arr_set
-            ys 1 cy swap 1 - arr_set
-            b cx 1 - cy 1 board_set
+            xs @ 1 cx @ 1 - swap 1 - arr_set
+            ys @ 1 cy @ swap 1 - arr_set
+            b @ cx @ 1 - cy @ 1 board_set
 
-            xs 2 cx 2 - swap 1 - arr_set
-            ys 2 cy swap 1 - arr_set
-            b cx 2 - cy 1 board_set
+            xs @ 2 cx @ 2 - swap 1 - arr_set
+            ys @ 2 cy @ swap 1 - arr_set
+            b @ cx @ 2 - cy @ 1 board_set
         end
     end
 end
@@ -298,22 +177,22 @@ word spawn_food
         0
         0
         with start tried found in
-            while tried CELLS < do
-                start tried + CELLS %
-                dup b swap 1 - arr_get 0 == if
-                    dup WIDTH % s swap state_food_x!
-                    dup WIDTH / s swap state_food_y!
+            while tried @ CELLS < do
+                start @ tried @ + CELLS %
+                dup b @ swap 1 - arr_get 0 == if
+                    dup WIDTH % s @ swap state_food_x!
+                    dup WIDTH / s @ swap state_food_y!
                     drop
-                    1 found !
-                    CELLS tried !
+                    1 found swap !
+                    CELLS tried swap !
                 else
                     drop
-                    tried 1 + tried !
+                    tried @ 1 + tried swap !
                 end
             end
 
-            found 0 == if
-                s 1 state_win!
+            found @ 0 == if
+                s @ 1 state_win!
             end
         end
     end
@@ -324,27 +203,27 @@ word draw_game
     with b xs ys s in
         "Snake (WASD to steer, q to quit)" puts
         "Score: " write_buf
-        s state_len@ 3 - puti
+        s @ state_len@ 3 - puti
         10 putc
 
-        xs drop
-        ys drop
+        xs @ drop
+        ys @ drop
 
         0
         while dup HEIGHT < do
             0
             while dup WIDTH < do
-                over s state_food_y@ == if
-                    dup s state_food_x@ == if
+                over s @ state_food_y@ == if
+                    dup s @ state_food_x@ == if
                         42 putc
                     else
                         over WIDTH * over +
-                        b swap 1 - arr_get
+                        b @ swap 1 - arr_get
                         if 111 putc else 46 putc end
                     end
                 else
                     over WIDTH * over +
-                    b swap 1 - arr_get
+                    b @ swap 1 - arr_get
                     if 111 putc else 46 putc end
                 end
                 1 +
@@ -355,10 +234,10 @@ word draw_game
         end
         drop
 
-        s state_game_over@ if
+        s @ state_game_over@ if
             "Game over!" puts
         end
-        s state_win@ if
+        s @ state_win@ if
             "You win!" puts
         end
     end
@@ -367,58 +246,58 @@ end
 #read_input [*, input_buf | state] -> [*]
 word read_input
     with ibuf s in
-        FD_STDIN ibuf 8 syscall.read
+        FD_STDIN ibuf @ 8 syscall.read
         dup 0 <= if
             drop
         else
             drop
-            ibuf c@
+            ibuf @ c@
 
             dup CH_Q == if
                 drop
-                s 1 state_quit!
+                s @ 1 state_quit!
             else dup CH_q == if
                 drop
-                s 1 state_quit!
+                s @ 1 state_quit!
             else dup CH_W == if
                 drop
-                s state_dir@ DIR_DOWN != if
-                    s DIR_UP state_dir!
+                s @ state_dir@ DIR_DOWN != if
+                    s @ DIR_UP state_dir!
                 end
             else dup CH_w == if
                 drop
-                s state_dir@ DIR_DOWN != if
-                    s DIR_UP state_dir!
+                s @ state_dir@ DIR_DOWN != if
+                    s @ DIR_UP state_dir!
                 end
             else dup CH_S == if
                 drop
-                s state_dir@ DIR_UP != if
-                    s DIR_DOWN state_dir!
+                s @ state_dir@ DIR_UP != if
+                    s @ DIR_DOWN state_dir!
                 end
             else dup CH_s == if
                 drop
-                s state_dir@ DIR_UP != if
-                    s DIR_DOWN state_dir!
+                s @ state_dir@ DIR_UP != if
+                    s @ DIR_DOWN state_dir!
                 end
             else dup CH_A == if
                 drop
-                s state_dir@ DIR_RIGHT != if
-                    s DIR_LEFT state_dir!
+                s @ state_dir@ DIR_RIGHT != if
+                    s @ DIR_LEFT state_dir!
                 end
             else dup CH_a == if
                 drop
-                s state_dir@ DIR_RIGHT != if
-                    s DIR_LEFT state_dir!
+                s @ state_dir@ DIR_RIGHT != if
+                    s @ DIR_LEFT state_dir!
                 end
             else dup CH_D == if
                 drop
-                s state_dir@ DIR_LEFT != if
-                    s DIR_RIGHT state_dir!
+                s @ state_dir@ DIR_LEFT != if
+                    s @ DIR_RIGHT state_dir!
                 end
             else dup CH_d == if
                 drop
-                s state_dir@ DIR_LEFT != if
-                    s DIR_RIGHT state_dir!
+                s @ state_dir@ DIR_LEFT != if
+                    s @ DIR_RIGHT state_dir!
                 end
             else
                 drop
@@ -430,91 +309,91 @@ end
 #step_game [*, board, xs, ys | state] -> [*]
 word step_game
     with b xs ys s in
-        xs 0 1 - arr_get
-        ys 0 1 - arr_get
+        xs @ 0 1 - arr_get
+        ys @ 0 1 - arr_get
         with hx hy in
-            hx
-            hy
+            hx @
+            hy @
             # Compute next head from direction.
-            s state_dir@ DIR_RIGHT == if
+            s @ state_dir@ DIR_RIGHT == if
                 drop
-                hx 1 +
-                hy
-            else s state_dir@ DIR_DOWN == if
+                hx @ 1 +
+                hy @
+            else s @ state_dir@ DIR_DOWN == if
                 drop
-                hx
-                hy 1 +
-            else s state_dir@ DIR_LEFT == if
+                hx @
+                hy @ 1 +
+            else s @ state_dir@ DIR_LEFT == if
                 drop
-                hx 1 -
-                hy
+                hx @ 1 -
+                hy @
             else
                 drop
-                hx
-                hy 1 -
+                hx @
+                hy @ 1 -
             end
 
             with nx ny in
                 # dead flag from wall collision
                 0
-                nx 0 < if drop 1 end
-                nx WIDTH >= if drop 1 end
-                ny 0 < if drop 1 end
-                ny HEIGHT >= if drop 1 end
+                nx @ 0 < if drop 1 end
+                nx @ WIDTH >= if drop 1 end
+                ny @ 0 < if drop 1 end
+                ny @ HEIGHT >= if drop 1 end
 
                 with dead in
-                    dead if
-                        s 1 state_game_over!
+                    dead @ if
+                        s @ 1 state_game_over!
                     else
                         # grow flag
                         0
-                        nx s state_food_x@ == if
-                            ny s state_food_y@ == if
+                        nx @ s @ state_food_x@ == if
+                            ny @ s @ state_food_y@ == if
                                 drop 1
                             end
                         end
 
                         with grow in
                             # when not growing, remove tail before collision check
-                            grow 0 == if
-                                s state_len@ 1 -
+                            grow @ 0 == if
+                                s @ state_len@ 1 -
                                 with ti in
-                                    xs ti 1 - arr_get
-                                    ys ti 1 - arr_get
+                                    xs @ ti @ 1 - arr_get
+                                    ys @ ti @ 1 - arr_get
                                     with tx ty in
-                                        b tx ty 0 board_set
+                                        b @ tx @ ty @ 0 board_set
                                     end
                                 end
                             end
 
                             # self collision
-                            b nx ny board_get if
-                                s 1 state_game_over!
+                            b @ nx @ ny @ board_get if
+                                s @ 1 state_game_over!
                             else
                                 # shift body
-                                s state_len@
-                                grow if
+                                s @ state_len@
+                                grow @ if
                                     # start at len for growth
                                 else
                                     1 -
                                 end
                                 while dup 0 > do
                                     dup >r
-                                    xs r@ xs r@ 2 - arr_get swap 1 - arr_set
-                                    ys r@ ys r@ 2 - arr_get swap 1 - arr_set
+                                    xs @ r@ xs @ r@ 2 - arr_get swap 1 - arr_set
+                                    ys @ r@ ys @ r@ 2 - arr_get swap 1 - arr_set
                                     rdrop
                                     1 -
                                 end
                                 drop
 
                                 # write new head
-                                xs 0 nx swap 1 - arr_set
-                                ys 0 ny swap 1 - arr_set
-                                b nx ny 1 board_set
+                                xs @ 0 nx @ swap 1 - arr_set
+                                ys @ 0 ny @ swap 1 - arr_set
+                                b @ nx @ ny @ 1 board_set
 
-                                grow if
-                                    s state_len@ 1 + s swap state_len!
-                                    b s spawn_food
+                                grow @ if
+                                    s @ state_len@ 1 + s @ swap state_len!
+                                    b @ s @ spawn_food
                                 end
                             end
                         end
@@ -537,59 +416,59 @@ word main
     16 alloc
 
     with board xs ys state input term_orig term_work fd_flags sleep_ts in
-        board clear_board
-        state init_state
-        board xs ys init_snake
-        board state spawn_food
+        board @ clear_board
+        state @ init_state
+        board @ xs @ ys @ init_snake
+        board @ state @ spawn_food
 
-        sleep_ts 0 !
-        sleep_ts 8 + FRAME_DELAY_NS !
+        sleep_ts @ 0 !
+        sleep_ts @ 8 + FRAME_DELAY_NS !
 
-        term_orig term_work term_raw_on
-        fd_flags stdin_nonblock_on
+        term_orig @ term_work @ term_raw_on
+        fd_flags @ stdin_nonblock_on
         term_enter
 
         1
         while dup do
             drop
-            clear_screen_home
-            board xs ys state draw_game
+            term_clear_home
+            board @ xs @ ys @ state @ draw_game
 
-            state state_game_over@ if
+            state @ state_game_over@ if
                 0
-            else state state_win@ if
+            else state @ state_win@ if
                 0
-            else state state_quit@ if
+            else state @ state_quit@ if
                 0
             else
-                input state read_input
-                state state_quit@ if
+                input @ state @ read_input
+                state @ state_quit@ if
                     0
                 else
-                    board xs ys state step_game
-                    sleep_ts sleep
+                    board @ xs @ ys @ state @ step_game
+                    sleep_ts @ sleep
                     1
                 end
             end
         end
         drop
 
-        clear_screen_home
-        board xs ys state draw_game
+        term_clear_home
+        board @ xs @ ys @ state @ draw_game
 
-        fd_flags stdin_nonblock_off
-        term_orig term_raw_off
+        fd_flags @ stdin_nonblock_off
+        term_orig @ term_raw_off
         term_leave
 
-        sleep_ts 16 free
-        fd_flags 8 free
-        term_work 64 free
-        term_orig 64 free
-        input 8 free
-        state 56 free
-        ys CELLS 8 * free
-        xs CELLS 8 * free
-        board CELLS 8 * free
+        sleep_ts @ 16 free
+        fd_flags @ 8 free
+        term_work @ 64 free
+        term_orig @ 64 free
+        input @ 8 free
+        state @ 56 free
+        ys @ CELLS 8 * free
+        xs @ CELLS 8 * free
+        board @ CELLS 8 * free
     end
 
     0

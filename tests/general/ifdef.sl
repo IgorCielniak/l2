@@ -4,25 +4,25 @@ import stdlib/io.sl
 # Test ifdef: TESTFLAG is defined via -D TESTFLAG
 ifdef TESTFLAG
 word show_flag
-    "flag_on" puts cr
+    "flag_on" puts
 end
 endif
 
 # Test ifndef: NOPE is NOT defined
 ifndef NOPE
 word show_nope
-    "nope_off" puts cr
+    "nope_off" puts
 end
 endif
 
 # Test ifdef with elsedef
 ifdef TESTFLAG
 word branch
-    "yes" puts cr
+    "yes" puts
 end
 elsedef
 word branch
-    "no" puts cr
+    "no" puts
 end
 endif
 
@@ -30,7 +30,7 @@ endif
 ifdef TESTFLAG
 ifndef NOPE
 word nested
-    "nested_ok" puts cr
+    "nested_ok" puts
 end
 endif
 endif

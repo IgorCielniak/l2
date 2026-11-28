@@ -1,0 +1,4 @@
+{
+  "description": "with locals are read and written through their addresses inside eval, as in compiled code",
+  "use_l2": true
+}

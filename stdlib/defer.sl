@@ -28,9 +28,11 @@ word defer
 end
 
 # run_defers [*] -> [*]
+# Runs the current frame's deferred words, the most recently deferred first
+# (like Go and Zig), then frees the frame.
 word run_defers
-    0 cur_frame @ @ for
-        cur_frame @ over 1 + 8 * + @ call 1 +
+    cur_frame @ @ dup for
+        cur_frame @ over 8 * + @ call 1 -
     end drop
     cur_frame @ hfree
     defer_count dup @ 1 - !

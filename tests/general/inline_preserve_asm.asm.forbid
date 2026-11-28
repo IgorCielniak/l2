@@ -1,0 +1,2 @@
+# Uses of dup_top are expanded in place, never called.
+re:call\s+w_dup_top\b

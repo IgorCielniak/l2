@@ -22,29 +22,29 @@ end
 # sh  [*, cmd_addr | cmd_len ] -> [* | exit_code ]
 word sh
     with cmd_addr cmd_len in
-        cmd_len 41 + alloc
+        cmd_len @ 41 + alloc
         dup 0 >= if
             with buf in
-                buf 40 + cmd_addr cmd_len memcpy 2drop
-                buf 40 + cmd_len + 0 c!
-                buf "/bin/sh" drop !
-                buf 8 + "-c" drop !
-                buf 16 + buf 40 + !
-                buf 24 + 0 !
+                buf @ 40 + cmd_addr @ cmd_len @ memcpy 2drop
+                buf @ 40 + cmd_len @ + 0 c!
+                buf @ "/bin/sh" drop !
+                buf @ 8 + "-c" drop !
+                buf @ 16 + buf @ 40 + !
+                buf @ 24 + 0 !
 
                 syscall.fork
                 dup 0 == if
                     drop
-                    "/bin/sh" drop buf envp syscall.execve drop
+                    "/bin/sh" drop buf @ envp syscall.execve drop
                     127 syscall.exit
                 end
                 dup 0 >= if
-                    buf 32 + 0 0 syscall.wait4
+                    buf @ 32 + 0 0 syscall.wait4
                     dup 0 >= if
-                        drop buf 32 + @ sh-exit-code
+                        drop buf @ 32 + @ sh-exit-code
                     end
                 end
-                buf cmd_len 41 + free
+                buf @ cmd_len @ 41 + free
             end
         end
     end

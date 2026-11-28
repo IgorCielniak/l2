@@ -1,0 +1,5 @@
+# Each name gets its own C wrapper, and each wrapper calls its own word.
+re:^l2_foo_bar__666f6f2d626172:
+re:^l2_foo_bar__666f6f5f626172:
+re:^\s+call w_foo_2dbar$
+re:^\s+call w_foo_bar$

@@ -36,6 +36,11 @@ _DAEMON_PROTOCOL = 2
 
 _DAEMON_CONNECT_TIMEOUT = 2.0
 _DAEMON_PING_TIMEOUT = 1.0
+# While waiting for a compile, the client asks the daemon this often whether
+# it still has the request; it gives up after this many checks in a row get
+# no answer.
+_DAEMON_WATCH_INTERVAL = 5.0
+_DAEMON_WATCH_MISSES = 3
 _DAEMON_LEASE_TTL = 2.5
 _DAEMON_DEFAULT_IDLE_MINUTES = 30.0
 # Daemons of the old layout (one per working directory, under build/).
@@ -304,14 +309,17 @@ def _daemon_send(payload, timeout: float = _DAEMON_CONNECT_TIMEOUT, response_tim
     """Send one request and read one response line.
 
     `timeout` bounds connecting and sending; `response_timeout` bounds waiting
-    for the reply (None waits until the daemon answers or closes the
-    connection, e.g. because it died).  Raises _DaemonNotDelivered when the
-    request was not sent.
+    for the reply.  None waits until the daemon answers or closes the
+    connection, but a request with a "req" id is watched: if the daemon stops
+    answering, or no longer has the request, RuntimeError is raised instead
+    of waiting forever.  Raises _DaemonNotDelivered when the request was not
+    sent.
     """
     import json
     import socket
 
     path = socket_path or _current().socket
+    req_id = payload.get("req") if response_timeout is None else None
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         try:
             conn.settimeout(timeout)
@@ -319,14 +327,70 @@ def _daemon_send(payload, timeout: float = _DAEMON_CONNECT_TIMEOUT, response_tim
             conn.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
         except OSError as exc:
             raise _DaemonNotDelivered(str(exc)) from exc
-        conn.settimeout(response_timeout)
-        raw = conn.makefile("rb").readline()
+        if isinstance(req_id, str):
+            raw = _read_watched_response(conn, path, req_id)
+        else:
+            conn.settimeout(response_timeout)
+            raw = conn.makefile("rb").readline()
     if not raw:
         raise RuntimeError("compiler daemon closed the connection without a response")
     response = json.loads(raw.decode("utf-8"))
     if not isinstance(response, dict):
         raise RuntimeError("invalid compiler daemon response")
     return response
+
+
+def _read_watched_response(conn, path: str, req_id: str) -> bytes:
+    """Read one response line, checking every _DAEMON_WATCH_INTERVAL seconds
+    that the daemon still has request `req_id`."""
+    import socket
+
+    chunks: list[bytes] = []
+    misses = 0
+    conn.settimeout(_DAEMON_WATCH_INTERVAL)
+    while True:
+        try:
+            chunk = conn.recv(65536)
+        except socket.timeout:
+            alive = _daemon_request_alive(path, req_id)
+            if alive is None:
+                misses += 1
+                if misses >= _DAEMON_WATCH_MISSES:
+                    raise RuntimeError("compiler daemon stopped answering")
+                continue
+            misses = 0
+            if alive:
+                continue
+            # The daemon answers before it forgets a request, so a reply sent
+            # just now is already waiting to be read.
+            conn.settimeout(0.5)
+            try:
+                chunk = conn.recv(65536)
+            except socket.timeout:
+                chunk = b""
+            if not chunk:
+                raise RuntimeError("compiler daemon no longer has the request")
+            conn.settimeout(_DAEMON_WATCH_INTERVAL)
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+        if b"\n" in chunk:
+            data = b"".join(chunks)
+            return data[: data.index(b"\n") + 1]
+
+
+def _daemon_request_alive(path: str, req_id: str):
+    """True or False when the daemon says whether it has request `req_id`
+    (True from a daemon that predates the question), None without an
+    answer."""
+    try:
+        response = _daemon_send({"cmd": "request-alive", "req": req_id},
+                                _DAEMON_PING_TIMEOUT, _DAEMON_PING_TIMEOUT, path)
+    except Exception:
+        return None
+    if not response.get("ok") or "alive" not in response:
+        return True
+    return bool(response["alive"])
 
 
 def _connect_unix(conn, path: str) -> None:
@@ -656,15 +720,17 @@ def _run_via_daemon(argv, stdin_data, *, required: bool = False):
             # A reload can remove the socket between the ping and the request;
             # the request was not sent, so reconnecting once is safe.
             continue
-        except Exception:
+        except Exception as exc:
             # Delivered but no usable answer (daemon died mid-request): do not
             # resend; compile locally instead.
             if required:
                 raise _DaemonUnavailable("the daemon did not answer the request")
+            sys.stderr.write(f"[warn] compiler daemon did not answer ({exc}); compiling locally\n")
             return None
     if response is None:
         if required:
             raise _DaemonUnavailable("could not start or reach the daemon")
+        sys.stderr.write("[warn] could not start or reach the compiler daemon; compiling locally\n")
         return None
 
     if response.get("fallback"):
@@ -703,8 +769,11 @@ def _run_via_daemon(argv, stdin_data, *, required: bool = False):
 def _run_payload(argv, stdin_data) -> dict:
     umask = os.umask(0)
     os.umask(umask)
+    import uuid
+
     return {
         "cmd": "run",
+        "req": uuid.uuid4().hex,
         "protocol": _DAEMON_PROTOCOL,
         "checkout": _checkout_dir(),
         "argv": list(argv),

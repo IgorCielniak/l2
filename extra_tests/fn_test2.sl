@@ -1,6 +1,9 @@
 import stdlib.sl
 import libs/fn.sl
-import fn_import_base.sl
+
+fn print(int x) {
+    x puti cr
+}
 
 fn func1(int x){
     let number y = x + 1;

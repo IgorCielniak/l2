@@ -1,0 +1,4 @@
+{
+  "description": "with locals work inside eval",
+  "use_l2": true
+}

@@ -369,8 +369,11 @@ class DaemonReliabilityTests(unittest.TestCase):
                 raise RuntimeError("connection closed")
 
             main._daemon_send = lost_reply
+            sys.stderr = io.StringIO()
             self.assertIsNone(main._run_via_daemon(["x.sl"], None))
             self.assertEqual(calls, ["run"])  # delivered once, not resent
+            self.assertIn("compiler daemon did not answer (connection closed); compiling locally",
+                          sys.stderr.getvalue())
 
             calls.clear()
 
@@ -379,10 +382,93 @@ class DaemonReliabilityTests(unittest.TestCase):
                 raise main._DaemonNotDelivered("no socket")
 
             main._daemon_send = not_delivered
+            sys.stderr = io.StringIO()
             self.assertIsNone(main._run_via_daemon(["x.sl"], None))
             self.assertEqual(calls, ["run", "run"])  # safe to retry once
+            self.assertIn("could not start or reach the compiler daemon; compiling locally",
+                          sys.stderr.getvalue())
         finally:
             main._ensure_daemon, main._daemon_send, sys.stderr = saved
+
+    def test_client_stops_waiting_for_a_request_the_daemon_dropped(self) -> None:
+        import socket
+        import l2_client as main
+
+        def fake_daemon(path: str, answer_alive) -> threading.Thread:
+            """Accepts run requests and never answers them; answers
+            request-alive with `answer_alive()` (None: no answer)."""
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(path)
+            server.listen(8)
+            held = []
+
+            def serve() -> None:
+                while True:
+                    try:
+                        conn, _ = server.accept()
+                    except OSError:
+                        return
+                    line = conn.makefile("rb").readline()
+                    payload = json.loads(line)
+                    if payload.get("cmd") == "request-alive":
+                        alive = answer_alive()
+                        if alive is not None:
+                            conn.sendall(json.dumps({"ok": True, "alive": alive}).encode() + b"\n")
+                            conn.close()
+                        else:
+                            held.append(conn)
+                        continue
+                    held.append(conn)  # the run request: never answered
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.server = server  # type: ignore[attr-defined]
+            thread.start()
+            return thread
+
+        saved = (main._DAEMON_WATCH_INTERVAL, main._DAEMON_PING_TIMEOUT)
+        main._DAEMON_WATCH_INTERVAL, main._DAEMON_PING_TIMEOUT = 0.1, 0.1
+        try:
+            with tempfile.TemporaryDirectory(prefix="l2-daemon-watch-") as raw:
+                cases = {
+                    "forgotten": (lambda: False, "no longer has the request"),
+                    "unresponsive": (lambda: None, "stopped answering"),
+                }
+                for name, (answer, message) in cases.items():
+                    path = str(Path(raw) / name)
+                    server = fake_daemon(path, answer)
+                    try:
+                        started = time.monotonic()
+                        with self.assertRaisesRegex(RuntimeError, message):
+                            main._daemon_send({"cmd": "run", "req": "r1"}, socket_path=path)
+                        self.assertLess(time.monotonic() - started, 5.0)
+                    finally:
+                        server.server.close()  # type: ignore[attr-defined]
+
+                # A request the daemon still has is waited for.
+                path = str(Path(raw) / "alive")
+                checks = []
+
+                def still_alive() -> bool:
+                    checks.append(1)
+                    return len(checks) < 4
+
+                server = fake_daemon(path, still_alive)
+                try:
+                    with self.assertRaisesRegex(RuntimeError, "no longer has the request"):
+                        main._daemon_send({"cmd": "run", "req": "r2"}, socket_path=path)
+                    self.assertEqual(len(checks), 4)
+                finally:
+                    server.server.close()  # type: ignore[attr-defined]
+        finally:
+            main._DAEMON_WATCH_INTERVAL, main._DAEMON_PING_TIMEOUT = saved
+
+    def test_daemon_reports_which_requests_it_still_has(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="l2-daemon-alive-") as raw:
+            root = Path(raw)
+            daemon = l2_main._IntegratedCompilerDaemon(str(root / "sock"), str(root / "pid"), 1, state_dir=str(root / "state"), auto_reload=False)
+            daemon._live_requests.add("abc")
+            self.assertEqual(daemon.handle({"cmd": "request-alive", "req": "abc"}, None), {"ok": True, "alive": True})
+            self.assertEqual(daemon.handle({"cmd": "request-alive", "req": "zzz"}, None), {"ok": True, "alive": False})
 
     def test_shutdown_helper_sends_shutdown_request(self) -> None:
         import l2_client as main

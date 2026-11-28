@@ -420,6 +420,10 @@ struct Word {
     /* Set by ct-control-register-override: the parser runs this (immediate)
      * word for its name instead of the built-in control structure. */
     bool control_override;
+    /* A `with` local's hidden word: at compile time (and in eval) it pushes
+     * the address of this cell, since the data label its asm body loads only
+     * exists in a compiled binary. */
+    int64_t *ct_cell;
 };
 
 typedef struct {
@@ -2041,6 +2045,10 @@ static void ct_word_call(CompileTimeVM *vm, Word *word) {
             ct_word_call(vm, target);
             return;
         }
+    }
+    if (word->ct_cell) {
+        ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)word->ct_cell));
+        return;
     }
     if (ct_word_call_native(vm, word)) {
         return;
@@ -5802,6 +5810,8 @@ static bool parse_string_literal(const char *lexeme, char **out) {
             buf[pos++] = '\t';
         } else if (esc == 'r') {
             buf[pos++] = '\r';
+        } else if (esc == 'e') {
+            buf[pos++] = 27;
         } else if (esc == '0') {
             buf[pos++] = '\0';
         } else if (esc == '"') {
@@ -7019,6 +7029,10 @@ static void parser_handle_with(Parser *parser) {
             dictionary_register(parser->dictionary, word);
         }
         word->asm_def = def;
+        if (!word->ct_cell) {
+            word->ct_cell = (int64_t *)xmalloc(sizeof(int64_t));
+            *word->ct_cell = 0;
+        }
         Form form = {0};
         form.kind = FORM_ASM;
         form.ptr = def;
@@ -7310,15 +7324,12 @@ static void parser_handle_token(Parser *parser, Token token) {
 
     const char *var_label = (const char *)strmap_get(&parser->variable_words, token.lexeme);
     if (var_label) {
-        Token peek = parser_peek_token(parser);
+        /* A `with` local's name pushes its cell's address, like a global:
+         * `x @` reads it and `x value !` writes it. */
         Op op = {0};
         op.kind = OP_WORD;
         op.data.word = str_dup(var_label);
         parser_emit_op(parser, op);
-        if (!peek.lexeme || strcmp(peek.lexeme, "!") != 0) {
-            op.data.word = str_dup("@");
-            parser_emit_op(parser, op);
-        }
         return;
     }
 

@@ -5,24 +5,24 @@ import stdlib/io.sl
 
 ifdef FOO
 word dead_code
-    "BUG" puts cr
+    "BUG" puts
 end
 endif
 
 ifndef FOO
 word guarded
-    "guard_ok" puts cr
+    "guard_ok" puts
 end
 endif
 
 # elsedef: ifdef FALSE → skip, elsedef → include
 ifdef MISSING
 word wrong
-    "BUG" puts cr
+    "BUG" puts
 end
 elsedef
 word right
-    "else_ok" puts cr
+    "else_ok" puts
 end
 endif
 

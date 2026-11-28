@@ -5694,39 +5694,44 @@ class Parser:
 
 
     def allocate_variable(self, name: str) -> Tuple[str, str]:
-        if name in self.variable_labels:
-            label = self.variable_labels[name]
-        else:
-            base = sanitize_label(f"var_{name}")
-            label = base
-            suffix = 0
-            existing = set(self.variable_labels.values())
-            while label in existing:
-                suffix += 1
-                label = f"{base}_{suffix}"
-            self.variable_labels[name] = label
-        hidden_word = f"__with_{name}"
-        self.variable_words[name] = hidden_word
-        if self.dictionary.lookup(hidden_word) is None:
-            word = Word(name=hidden_word)
+        """A new cell for local `name` of one `with` block: its data label and
+        the hidden word that pushes its address.  Every block gets its own
+        cell, so a word called from inside the block cannot overwrite the
+        block's locals by using the same name."""
+        serial = len(self.variable_labels)
+        base = sanitize_label(f"var_{name}_{serial}")
+        label = base
+        suffix = 0
+        existing = set(self.variable_labels.values())
+        while label in existing:
+            suffix += 1
+            label = f"{base}_{suffix}"
+        key = f"{name}#{serial}"
+        while key in self.variable_labels:
+            serial += 1
+            key = f"{name}#{serial}"
+        self.variable_labels[key] = label
+        hidden_word = f"__with_{name}_{serial}"
+        self.variable_words[key] = hidden_word
+        word = Word(name=hidden_word)
 
-            def _intrinsic(builder: FunctionEmitter, target: str = label) -> None:
-                builder.push_label(target)
+        def _intrinsic(builder: FunctionEmitter, target: str = label) -> None:
+            builder.push_label(target)
 
-            word.intrinsic = _intrinsic
+        word.intrinsic = _intrinsic
 
-            # CT intrinsic: allocate a qword in CTMemory for this variable.
-            # The address is lazily created on first use and cached.
-            _ct_var_addrs: Dict[str, int] = {}
+        # CT intrinsic: allocate a qword in CTMemory for this variable.
+        # The address is lazily created on first use and cached.
+        _ct_var_addrs: Dict[str, int] = {}
 
-            def _ct_intrinsic(vm: CompileTimeVM, var_name: str = name) -> None:
-                if var_name not in _ct_var_addrs:
-                    _ct_var_addrs[var_name] = vm.memory.allocate(8)
-                vm.push(_ct_var_addrs[var_name])
+        def _ct_intrinsic(vm: CompileTimeVM, var_name: str = name) -> None:
+            if var_name not in _ct_var_addrs:
+                _ct_var_addrs[var_name] = vm.memory.allocate(8)
+            vm.push(_ct_var_addrs[var_name])
 
-            word.compile_time_intrinsic = _ct_intrinsic
-            word.runtime_intrinsic = _ct_intrinsic
-            self.dictionary.register_baseline(word)
+        word.compile_time_intrinsic = _ct_intrinsic
+        word.runtime_intrinsic = _ct_intrinsic
+        self.dictionary.register_baseline(word)
         return label, hidden_word
 
     def _handle_end_control(self) -> None:
@@ -13006,6 +13011,8 @@ def _parse_string_literal(token: Token) -> Optional[str]:
             result.append("\t")
         elif escape == 'r':
             result.append("\r")
+        elif escape == 'e':
+            result.append("\x1b")
         elif escape == '0':
             result.append("\0")
         elif escape == '"':
@@ -13141,6 +13148,30 @@ class Assembler:
         self.verbosity = verbosity
         self._last_cfg_definitions: List[Definition] = []
         self._need_cfg: bool = False
+
+    # Words defined by a stdlib module that programs commonly use at the top
+    # level without importing it.
+    _TOP_LEVEL_WORD_MODULES = {"global": "gvars.sl", "sized_global": "gvars.sl"}
+
+    def _raise_top_level_form_error(self, form: Any) -> None:
+        """Report code outside any definition at the form itself (an unknown
+        defining word such as `global`, without its import, ends up here)."""
+        node = form if isinstance(form, Op) else None
+        if node is not None and node._opcode == OP_WORD:
+            name = str(node.data)
+            module = self._TOP_LEVEL_WORD_MODULES.get(name)
+            known = self._emit_words.get(name) is not None
+            message = (f"word '{name}' used outside a definition" if known
+                       else f"unknown word '{name}' outside a definition")
+            hint = (f"'{name}' is defined in {module}: add `import {module}`" if module and not known
+                    else "only definitions (word, :asm, ...) may appear at the top level")
+            self._raise_compile_error(message, node=node, code="emission-top-level-form", hint=hint)
+        self._raise_compile_error(
+            "top-level literals or word references are not supported yet",
+            node=node,
+            code="emission-top-level-form",
+            hint="only definitions (word, :asm, ...) may appear at the top level",
+        )
 
     def _raise_compile_error(
         self,
@@ -14153,8 +14184,18 @@ class Assembler:
             else:
                 known_entry_depth = -1  # unknown — disable underflow checks
             depth: Optional[int] = known_entry_depth if known_entry_depth >= 0 else 0
+            # Depths at the open `[` of the list literals being built: the
+            # values pushed inside become one list.
+            list_depths: List[Optional[int]] = []
             for node in defn.body:
                 opc = node._opcode
+                if opc == OP_LIST_BEGIN:
+                    list_depths.append(depth)
+                    continue
+                if opc == OP_LIST_END:
+                    outer = list_depths.pop() if list_depths else None
+                    depth = None if outer is None or depth is None else outer + 1
+                    continue
                 if depth is None:
                     # After control flow we can't track depth reliably
                     if opc == _OP_W and _check_extern:
@@ -14341,7 +14382,7 @@ class Assembler:
 
             stray_forms = [form for form in module.forms if not isinstance(form, valid_defs)]
             if stray_forms:
-                raise CompileError("top-level literals or word references are not supported yet", code="emission-top-level-form")
+                self._raise_top_level_form_error(stray_forms[0])
 
             _v = self.verbosity
             if _v >= 1:
@@ -16300,19 +16341,9 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         name = tok.lexeme
         helper = helper_for.get(name)
         if helper is not None:
-            next_tok = body[i + 1] if i + 1 < len(body) else None
-            if next_tok is not None and next_tok.lexeme == "!":
-                _emit_lex(helper, tok)
-                _emit_lex("swap", tok)
-                _emit_lex("!", tok)
-                i += 2
-                continue
-            if next_tok is not None and next_tok.lexeme == "@":
-                _emit_lex(helper, tok)
-                i += 1
-                continue
+            # A local's name pushes its cell's address, like a global:
+            # `x @` reads it and `x value !` writes it.
             _emit_lex(helper, tok)
-            _emit_lex("@", tok)
             i += 1
             continue
         _emit_lex(tok.lexeme, tok)
@@ -27662,6 +27693,10 @@ class _IntegratedCompilerDaemon:
         )
         self._worker_condition = threading.Condition()
         self._compiler_workers: List[_DaemonCompilerWorker] = []
+        # Ids of the run requests this daemon has read and not yet answered;
+        # a waiting client asks about its id so it never waits on a request
+        # the daemon no longer has.
+        self._live_requests: Set[str] = set()
         self.total = self.success = self.failure = 0
         self._logs_written = 0
         self.history: Deque[Dict[str, Any]] = deque(maxlen=64)
@@ -28099,6 +28134,10 @@ class _IntegratedCompilerDaemon:
     def handle(self, payload: Dict[str, Any], server: Any, *, queued_registered: bool = False) -> Dict[str, Any]:
         cmd = str(payload.get("cmd", "")); self.total += 1
         if cmd == "ping": return {"ok": True, "pong": True, "stale": self.reload_requested.is_set()}
+        if cmd == "request-alive":
+            with self._lock:
+                alive = str(payload.get("req", "")) in self._live_requests
+            return {"ok": True, "alive": alive}
         if cmd == "status":
             return self.status()
         if cmd == "events": return {"ok": True, "events": self.bus.recent(str(payload.get("pattern", "*")), payload.get("limit"))}
@@ -28270,12 +28309,16 @@ def daemon_serve(argv: Sequence[str]) -> int:
                 daemon._pending_requests += 1
             pending_registered = True
             response: Optional[Dict[str, Any]] = None
+            live_req: Optional[str] = None
             try:
                 payload = json.loads(self.rfile.readline().decode("utf-8"))
                 queued_registered = payload.get("cmd") == "run" and isinstance(payload.get("argv"), list)
                 with daemon._lock:
                     if queued_registered:
                         daemon._queued += 1
+                        if isinstance(payload.get("req"), str):
+                            live_req = payload["req"]
+                            daemon._live_requests.add(live_req)
                 if payload.get("cmd") == "subscribe_events":
                     with daemon._lock:
                         daemon._pending_requests -= 1
@@ -28303,9 +28346,11 @@ def daemon_serve(argv: Sequence[str]) -> int:
                         self.wfile.write((json.dumps(response, separators=(",", ":")) + "\n").encode("utf-8"))
                         self.wfile.flush()
                 finally:
-                    if pending_registered:
-                        with daemon._lock:
+                    with daemon._lock:
+                        if pending_registered:
                             daemon._pending_requests -= 1
+                        if live_req is not None:
+                            daemon._live_requests.discard(live_req)
     instance_dir = Path(args.socket).parent
     info_path = instance_dir / "instance.json"
     Path(args.pid).parent.mkdir(parents=True, exist_ok=True); Path(args.pid).write_text(f"{os.getpid()}\n", encoding="utf-8")

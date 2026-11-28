@@ -1,5 +1,8 @@
 import defer.sl
 
+# Deferred words run last-registered first, so deferring b then a prints
+# "hello world".
+
 word a
     "hello " write_buf
 end
@@ -14,8 +17,8 @@ end
 
 word k
     defer_frame
-    &a defer
     &b defer
+    &a defer
 
     g
 
@@ -24,16 +27,16 @@ end
 
 
 func main
-    &a defer
     &b defer
+    &a defer
 
     k
 fend
 
 word main2
     defer_frame
-    &a defer
     &b defer
+    &a defer
 
     k
 

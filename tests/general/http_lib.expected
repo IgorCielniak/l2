@@ -1,0 +1,24 @@
+1
+GET|/a/b|x=1&y=2|
+1
+HEAD|/||
+0
+0
+1
+GET|/long||
+64
+HTTP/1.1 200 OK
+Content-Type: text/plain
+Content-Length: 6
+Server: l2
+Connection: close
+
+hello
+101
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+Content-Length: 5
+Server: l2
+Connection: close
+
+102

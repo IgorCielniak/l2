@@ -1,6 +1,8 @@
 import ../stdlib/linux.sl
 
-# to demonstrate the ability to not use the stdlib at all, the return codes of syscall are not handeled (droped), in a real world scenario you would want to drop them
+# Uses only linux.sl, none of the rest of the stdlib.  Each syscall leaves its
+# return value on the stack; this test ignores them (the `#drop` lines), but
+# real code should check them or at least drop them.
 
 word main
     1

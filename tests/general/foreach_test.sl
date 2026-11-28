@@ -14,6 +14,6 @@ word main
     end
 
     foreachwith i
-        1 i + puti cr
+        1 i @ + puti cr
     end
 end

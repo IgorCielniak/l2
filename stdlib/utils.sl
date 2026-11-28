@@ -17,11 +17,27 @@ word startswith
     prefix=
 end
 
-#strcmp [*, addr, len, addr | len] -> [* | bool]
+# streq [*, addr, len, addr | len] -> [* | bool]
 # 1 when both strings have the same length and bytes.
-word strcmp
+word streq
     dup 3 pick != if 2drop 2drop 0 ret end
     prefix=
+end
+
+# strcmp [*, addr, len, addr | len] -> [* | n]
+# Compares two strings byte by byte (as unsigned bytes), like C's strcmp:
+# negative when the first sorts before the second, 0 when they are equal,
+# positive otherwise.  A string sorts before a longer one it is a prefix of.
+word strcmp
+    0 with a alen b blen i in
+        alen @ blen @ -
+        while i @ alen @ < i @ blen @ < band do
+            a @ i @ + c@ b @ i @ + c@ -
+            dup 0 != if nip break end
+            drop
+            i i @ 1 + !
+        end
+    end
 end
 
 # strdup [*, addr | len] -> [*, addr, len, addr1 | len1]
@@ -499,49 +515,43 @@ word emit_strs
     drop rdrop
 end
 
-# splitby_str [*, addr, len, addr1, len1] -> [*, addr0, len0 ... addrN, lenN | N]
-# splits a string by another string and emmits a sequence of the new (addr, len) pairs on to the stack as well as the number of strings the oprtation resulted in.
-word splitby_str
-    2 pick for
-        3 pick 0 2 pick 4 pick swap
-        prefix= 1 == if 3 pick over 0 memset_bytes end
-        >r >r swap 1 + swap r> r>
-    end
-    2drop 2dup - >r nip r> swap emit_strs r>
-    rm_zero_len_str
-end
-
-# splitby [*, addr, len, addr1 | len1] -> [*, addr0, len0 ... addrN, lenN | N]
-# split a string by another string, delegates to either splitby_char or splitby_str based on the length of the delimiter.
+# splitby [*, addr, len, sep_addr | sep_len] -> [*, addr0, len0 ... addrN, lenN | N]
+# Splits a string at every occurrence of the separator and pushes the fields
+# in order (the last one on top), then their count.  Empty fields are kept:
+# "a,,b" split by "," gives "a", "", "b", and a string with no separator is
+# one field.  The fields point into the string, which is not modified; an
+# empty separator gives the whole string as one field.
 word splitby
-    dup 1 == if
-        splitby_char
-    else
-        splitby_str
+    0 0 0 with s n sep seplen pos start count in
+        seplen @ 0 == if
+            s @ n @ 1
+        else
+            while pos @ seplen @ + n @ <= do
+                s @ pos @ + seplen @ sep @ seplen @ prefix= if
+                    s @ start @ + pos @ start @ -
+                    count count @ 1 + !
+                    pos pos @ seplen @ + !
+                    start pos @ !
+                else
+                    pos pos @ 1 + !
+                end
+            end
+            s @ start @ + n @ start @ -
+            count @ 1 +
+        end
     end
 end
 
-# splitby_char [*, addr, len, addr1 | len] ->  [*, addr1, len1 ... addrN, lenN | N]
-# split a string by a given character, the resulting (addr, len) pairs are pushed on to the stack followed by the number of the pushed strings.
+# splitby_str [*, addr, len, sep_addr | sep_len] -> [*, addr0, len0 ... addrN, lenN | N]
+# The same as splitby.
+word splitby_str
+    splitby
+end
+
+# splitby_char [*, addr, len, sep_addr | sep_len] -> [*, addr0, len0 ... addrN, lenN | N]
+# The same as splitby (the separator is a one-character string).
 word splitby_char
-    2 pick >r
-    >r >r 2dup r> r> 2swap 2dup
-    >r >r toascii 1 rpick nrot r> r>
-
-    dup 3 + pick c@
-
-    swap for
-        dup
-        3 pick == if over 0 c! end
-        swap 1 + swap >r nip r>
-    end
-
-    2drop 2drop drop
-
-    r>
-    emit_strs
-    r>
-    rm_zero_len_str
+    splitby
 end
 
 # ltrim [*, addr | len] -> [*, addr, | len]

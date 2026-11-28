@@ -60,80 +60,194 @@ word arr_free
 end
 
 #sort [*, addr | len] -> [*]
-# In-place ascending sort of qword elements at `addr`.
+# In-place ascending sort of qword elements (signed) at `addr`: quicksort (middle element as
+# pivot, the smaller part first so the native stack stays O(log n)), with
+# insertion sort for parts of up to 16 elements.
 :asm sort {
     mov rcx, [r12]          ; len
     mov rbx, [r12 + 8]      ; addr
     add r12, 16
-
-    cmp rcx, 1
-    jle .done
-
-    dec rcx                 ; outer = len - 1
-.outer:
-    xor rdx, rdx            ; j = 0
-
-.inner:
-    cmp rdx, rcx
-    jge .next_outer
-
-    lea r8, [rbx + rdx*8]   ; &data[j]
-    mov r9, [r8]            ; a = data[j]
-    mov r10, [r8 + 8]       ; b = data[j+1]
-    cmp r9, r10
-    jle .no_swap
-
-    mov [r8], r10
-    mov [r8 + 8], r9
-
-.no_swap:
-    inc rdx
-    jmp .inner
-
-.next_outer:
-    dec rcx
-    jnz .outer
-
+    cmp rcx, 2
+    jl .done
+    xor r11, r11            ; parts saved on the native stack
+    xor r8, r8              ; lo
+    lea r9, [rcx - 1]       ; hi
+.part:
+    mov rax, r9
+    sub rax, r8
+    cmp rax, 16
+    jl .small
+    lea rax, [r8 + r9]
+    shr rax, 1
+    mov r10, [rbx + rax*8]    ; pivot
+    mov rsi, r8             ; i
+    mov rdi, r9             ; j
+.scan_i:
+    mov rax, [rbx + rsi*8]
+    cmp rax, r10
+    jge .scan_j
+    inc rsi
+    jmp .scan_i
+.scan_j:
+    mov rax, [rbx + rdi*8]
+    cmp rax, r10
+    jle .check
+    dec rdi
+    jmp .scan_j
+.check:
+    cmp rsi, rdi
+    jg .split
+    mov rax, [rbx + rsi*8]
+    mov rdx, [rbx + rdi*8]
+    mov [rbx + rsi*8], rdx
+    mov [rbx + rdi*8], rax
+    inc rsi
+    dec rdi
+    cmp rsi, rdi
+    jle .scan_i
+.split:
+    ; [lo, j] and [i, hi] are left: save the larger, go on with the smaller
+    mov rax, rdi
+    sub rax, r8
+    mov rdx, r9
+    sub rdx, rsi
+    cmp rax, rdx
+    jl .left_smaller
+    push r8
+    push rdi
+    inc r11
+    mov r8, rsi
+    jmp .part
+.left_smaller:
+    push rsi
+    push r9
+    inc r11
+    mov r9, rdi
+    jmp .part
+.small:
+    lea rsi, [r8 + 1]       ; insertion sort of [lo, hi]
+.ins_outer:
+    cmp rsi, r9
+    jg .next
+    mov r10, [rbx + rsi*8]
+    mov rdi, rsi
+.ins_inner:
+    cmp rdi, r8
+    jle .ins_place
+    mov rax, [rbx + rdi*8 - 8]
+    cmp rax, r10
+    jle .ins_place
+    mov [rbx + rdi*8], rax
+    dec rdi
+    jmp .ins_inner
+.ins_place:
+    mov [rbx + rdi*8], r10
+    inc rsi
+    jmp .ins_outer
+.next:
+    test r11, r11
+    jz .done
+    pop r9
+    pop r8
+    dec r11
+    jmp .part
 .done:
     ret
 }
 ;
 
 #sort8 [*, addr | len] -> [*]
-# In-place ascending sort of byte elements at `addr`.
+# In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (middle element as
+# pivot, the smaller part first so the native stack stays O(log n)), with
+# insertion sort for parts of up to 16 elements.
 :asm sort8 {
     mov rcx, [r12]          ; len
     mov rbx, [r12 + 8]      ; addr
     add r12, 16
-
-    cmp rcx, 1
-    jle .done
-
-    dec rcx                 ; outer = len - 1
-.outer:
-    xor rdx, rdx            ; j = 0
-
-.inner:
-    cmp rdx, rcx
-    jge .next_outer
-
-    lea r8, [rbx + rdx]     ; &data[j]
-    movzx r9, byte [r8]     ; a = data[j]
-    movzx r10, byte [r8 + 1] ; b = data[j+1]
-    cmp r9, r10
-    jle .no_swap
-
-    mov byte [r8], r10b
-    mov byte [r8 + 1], r9b
-
-.no_swap:
-    inc rdx
-    jmp .inner
-
-.next_outer:
-    dec rcx
-    jnz .outer
-
+    cmp rcx, 2
+    jl .done
+    xor r11, r11            ; parts saved on the native stack
+    xor r8, r8              ; lo
+    lea r9, [rcx - 1]       ; hi
+.part:
+    mov rax, r9
+    sub rax, r8
+    cmp rax, 16
+    jl .small
+    lea rax, [r8 + r9]
+    shr rax, 1
+    movzx r10, byte [rbx + rax]    ; pivot
+    mov rsi, r8             ; i
+    mov rdi, r9             ; j
+.scan_i:
+    movzx rax, byte [rbx + rsi]
+    cmp rax, r10
+    jge .scan_j
+    inc rsi
+    jmp .scan_i
+.scan_j:
+    movzx rax, byte [rbx + rdi]
+    cmp rax, r10
+    jle .check
+    dec rdi
+    jmp .scan_j
+.check:
+    cmp rsi, rdi
+    jg .split
+    movzx rax, byte [rbx + rsi]
+    movzx rdx, byte [rbx + rdi]
+    mov byte [rbx + rsi], dl
+    mov byte [rbx + rdi], al
+    inc rsi
+    dec rdi
+    cmp rsi, rdi
+    jle .scan_i
+.split:
+    ; [lo, j] and [i, hi] are left: save the larger, go on with the smaller
+    mov rax, rdi
+    sub rax, r8
+    mov rdx, r9
+    sub rdx, rsi
+    cmp rax, rdx
+    jl .left_smaller
+    push r8
+    push rdi
+    inc r11
+    mov r8, rsi
+    jmp .part
+.left_smaller:
+    push rsi
+    push r9
+    inc r11
+    mov r9, rdi
+    jmp .part
+.small:
+    lea rsi, [r8 + 1]       ; insertion sort of [lo, hi]
+.ins_outer:
+    cmp rsi, r9
+    jg .next
+    movzx r10, byte [rbx + rsi]
+    mov rdi, rsi
+.ins_inner:
+    cmp rdi, r8
+    jle .ins_place
+    movzx rax, byte [rbx + rdi - 1]
+    cmp rax, r10
+    jle .ins_place
+    mov byte [rbx + rdi], al
+    dec rdi
+    jmp .ins_inner
+.ins_place:
+    mov byte [rbx + rdi], r10b
+    inc rsi
+    jmp .ins_outer
+.next:
+    test r11, r11
+    jz .done
+    pop r9
+    pop r8
+    dec r11
+    jmp .part
 .done:
     ret
 }
@@ -244,18 +358,18 @@ word fw-collect-body
         end
         ct-parser-consume
         dup token-lexeme "end" string-equal? if
-            depth 0 == if
+            depth @ 0 == if
                 drop
-                body exit
+                body @ exit
             end
-            depth 1 - depth !
-            body swap list-append body !
+            depth depth @ 1 - !
+            body @ swap list-append body swap !
             continue
         end
         dup token-lexeme fw-opener-lex? if
-            depth 1 + depth !
+            depth depth @ 1 + !
         end
-        body swap list-append body !
+        body @ swap list-append body swap !
     again
     end
 end
@@ -276,26 +390,26 @@ word foreach
     fw-collect-body
     with tpl body in
         list-new with out in
-            out tpl "dup" fw-append-lex-at out !
-            out tpl "@" fw-append-lex-at out !
-            out tpl "swap" fw-append-lex-at out !
-            out tpl "8" fw-append-lex-at out !
-            out tpl "+" fw-append-lex-at out !
-            out tpl "swap" fw-append-lex-at out !
-            out tpl "0" fw-append-lex-at out !
-            out tpl "swap" fw-append-lex-at out !
-            out tpl "for" fw-append-lex-at out !
-            out tpl "2dup" fw-append-lex-at out !
-            out tpl "8" fw-append-lex-at out !
-            out tpl "*" fw-append-lex-at out !
-            out tpl "+" fw-append-lex-at out !
-            out tpl "@" fw-append-lex-at out !
-            out body list-extend out !
-            out tpl "1" fw-append-lex-at out !
-            out tpl "+" fw-append-lex-at out !
-            out tpl "end" fw-append-lex-at out !
-            out tpl "2drop" fw-append-lex-at out !
-            out ct-parser-inject
+            out out @ tpl @ "dup" fw-append-lex-at !
+            out out @ tpl @ "@" fw-append-lex-at !
+            out out @ tpl @ "swap" fw-append-lex-at !
+            out out @ tpl @ "8" fw-append-lex-at !
+            out out @ tpl @ "+" fw-append-lex-at !
+            out out @ tpl @ "swap" fw-append-lex-at !
+            out out @ tpl @ "0" fw-append-lex-at !
+            out out @ tpl @ "swap" fw-append-lex-at !
+            out out @ tpl @ "for" fw-append-lex-at !
+            out out @ tpl @ "2dup" fw-append-lex-at !
+            out out @ tpl @ "8" fw-append-lex-at !
+            out out @ tpl @ "*" fw-append-lex-at !
+            out out @ tpl @ "+" fw-append-lex-at !
+            out out @ tpl @ "@" fw-append-lex-at !
+            out out @ body @ list-extend !
+            out out @ tpl @ "1" fw-append-lex-at !
+            out out @ tpl @ "+" fw-append-lex-at !
+            out out @ tpl @ "end" fw-append-lex-at !
+            out out @ tpl @ "2drop" fw-append-lex-at !
+            out @ ct-parser-inject
         end
     end
 end
@@ -318,15 +432,15 @@ word foreachwith
     r>
     with body name_tok in
         list-new with out in
-            out name_tok "foreach" fw-append-lex-at out !
-            out name_tok "with" fw-append-lex-at out !
-            out name_tok list-append out !
-            out name_tok "in" fw-append-lex-at out !
-            out body list-extend out !
-            out name_tok "end" fw-append-lex-at out !
-            out name_tok "end" fw-append-lex-at out !
-            out name_tok "drop" fw-append-lex-at out !
-            out ct-parser-inject
+            out out @ name_tok @ "foreach" fw-append-lex-at !
+            out out @ name_tok @ "with" fw-append-lex-at !
+            out out @ name_tok @ list-append !
+            out out @ name_tok @ "in" fw-append-lex-at !
+            out out @ body @ list-extend !
+            out out @ name_tok @ "end" fw-append-lex-at !
+            out out @ name_tok @ "end" fw-append-lex-at !
+            out out @ name_tok @ "drop" fw-append-lex-at !
+            out @ ct-parser-inject
         end
     end
 end
@@ -345,4 +459,32 @@ word map
         8 + dup
         2 pick call
     end 2drop
+end
+
+#bsearch [*, addr, len | x] -> [* | index]
+# The index of x among the len ascending qword elements at addr, or -1 when
+# it is not there.  With repeated values, any matching index may be returned.
+word bsearch
+    with addr len x in
+        0 len @ 1 - -1
+        with lo hi found in
+            while lo @ hi @ <= do
+                lo @ hi @ + 2 /
+                dup 8 * addr @ + @
+                dup x @ == if
+                    drop found swap !
+                    lo hi @ 1 + !
+                else
+                    x @ < if 1 + lo swap ! else 1 - hi swap ! end
+                end
+            end
+            found @
+        end
+    end
+end
+
+#arr_bsearch [*, arr | x] -> [* | index]
+# bsearch over a sorted built-in array (see arr_sort).
+word arr_bsearch
+    swap dup 8 + swap @ rot bsearch
 end

@@ -100,7 +100,7 @@ class TextPreambleTests(OutputTestBase):
 class DataTests(OutputTestBase):
     def test_fragments_keep_order_between_definition_data_and_variables(self) -> None:
         asm = self.asm('"ct_a: dq 1" ct-output-append-data "ct_b: dq 2" ct-output-append-data',
-                       extra="word keep with counter in counter end end")
+                       extra="word keep with counter in counter @ end end")
         data = self.section(asm, "data")
         self.assertLess(data.index("str_0:"), data.index("ct_a: dq 1\nct_b: dq 2"))
         self.assertLess(data.index("ct_b: dq 2"), data.index("var_counter"))
@@ -109,7 +109,7 @@ class DataTests(OutputTestBase):
         for edit in ('list-new "ct_c: dq 3" list-append ct-output-set-data',
                      "ct-output-clear-data"):
             with self.subTest(edit=edit):
-                asm = self.asm(f'"ct_a: dq 1" ct-output-append-data {edit}', extra="word keep with counter in counter end end")
+                asm = self.asm(f'"ct_a: dq 1" ct-output-append-data {edit}', extra="word keep with counter in counter @ end end")
                 data = self.section(asm, "data")
                 self.assertNotIn("ct_a:", data)
                 self.assertIn("str_0:", data)

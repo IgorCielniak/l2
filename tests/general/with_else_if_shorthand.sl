@@ -2,11 +2,11 @@ import stdlib/stdlib.sl
 
 word classify
     with n in
-        n 0 < if
+        n @ 0 < if
             "neg" puts
-        else n 0 == if
+        else n @ 0 == if
             "zero" puts
-        else n 10 < if
+        else n @ 10 < if
             "small" puts
         else
             "big" puts

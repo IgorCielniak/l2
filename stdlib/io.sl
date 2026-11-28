@@ -10,7 +10,7 @@ end
 #input [*, buf | len] -> [* | bytes_read] || [* | neg_errno]
 word input
     with buf len in
-        FD_STDIN buf len read
+        FD_STDIN buf @ len @ read
     end
 end
 
@@ -150,13 +150,13 @@ end
 # io-transfer-step [*, total | n] -> [*, total' | go]
 word io-transfer-step
     with total n in
-        n 0 > if
-            total n + 1
+        n @ 0 > if
+            total @ n @ + 1
         else
-            n -4 == if
-                total 1
+            n @ -4 == if
+                total @ 1
             else
-                n 0 < total 0 == and if n else total end 0
+                n @ 0 < total @ 0 == and if n @ else total @ end 0
             end
         end
     end
@@ -170,10 +170,10 @@ word read_all
         0 1
         while do
             with total in
-                total len >= if
-                    total 0
+                total @ len @ >= if
+                    total @ 0
                 else
-                    total fd buf total + len total - syscall.read io-transfer-step
+                    total @ fd @ buf @ total @ + len @ total @ - syscall.read io-transfer-step
                 end
             end
         end
@@ -187,10 +187,10 @@ word write_all
         0 1
         while do
             with total in
-                total len >= if
-                    total 0
+                total @ len @ >= if
+                    total @ 0
                 else
-                    total fd buf total + len total - syscall.write io-transfer-step
+                    total @ fd @ buf @ total @ + len @ total @ - syscall.write io-transfer-step
                 end
             end
         end
@@ -200,14 +200,14 @@ end
 #read_file2 [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_read_or_neg_errno]
 word read_file2
     with path path_len buf len in
-        path O_RDONLY 0 syscall.open
+        path @ O_RDONLY 0 syscall.open
         dup 0 < if
         else
             with fd in
-                fd buf len read_all
+                fd @ buf @ len @ read_all
                 with count in
-                    fd syscall.close drop
-                    count
+                    fd @ syscall.close drop
+                    count @
                 end
             end
         end
@@ -217,14 +217,14 @@ end
 #write_file2 [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_written_or_neg_errno]
 word write_file2
     with path path_len buf len in
-        path 577 438 syscall.open
+        path @ 577 438 syscall.open
         dup 0 < if
         else
             with fd in
-                fd buf len write_all
+                fd @ buf @ len @ write_all
                 with count in
-                    fd syscall.close drop
-                    count
+                    fd @ syscall.close drop
+                    count @
                 end
             end
         end
@@ -486,5 +486,17 @@ inline word cr 10 putc end
 #puts [*, addr | len] -> [*]
 inline word puts write_buf cr end
 
+#ecr [*] -> [*]
+# A newline on stderr.
+word ecr "\n" ewrite_buf end
+
 #eputs [*, addr | len] -> [*]
-inline word eputs ewrite_buf cr end
+# The string and a newline, both on stderr.
+inline word eputs ewrite_buf ecr end
+
+#die [*, addr | len] -> [*]
+# Prints "error: " and the message to stderr, then exits with status 1.
+word die
+    "error: " ewrite_buf eputs
+    1 exit
+end

@@ -99,6 +99,11 @@ static int g_l2_eval_depth = 0;
  * names the source and its directory resolves relative imports. */
 static const char *g_l2_eval_path = NULL;
 
+/* Program mode (l2_eval_program_mode): eval'd code runs as a compiled
+ * program would. */
+static bool g_l2_program_mode = false;
+static void ct_data_reset(void);
+
 #define ARRAY_LEN(x) (sizeof(x) / sizeof((x)[0]))
 
 int l2_cli(int argc, char **argv);
@@ -124,6 +129,7 @@ int eval_cstr(const char *source);
 /* eval of a file: as eval, with the file's path for here, diagnostics and
  * its relative imports. */
 void eval_file(const char *path, long path_len);
+void l2_eval_program_mode(long on);
 int eval_scalar(const char *source, long source_len);
 
 // Runtime compilation returns an executable L2-ABI trampoline; release it with
@@ -320,6 +326,8 @@ typedef struct {
     const struct ExpFrame *chain;
     /* An origin given explicitly (token-from-origin): a SourceOrigin map. */
     const void *origin;
+    /* Made by a custom frontend: read as it is (no rewrites or hooks). */
+    bool canonical;
 } Token;
 
 /* One transformation applied to a token: its kind ("macro", "reader",
@@ -484,6 +492,10 @@ typedef struct {
     bool effect_string_io;
     bool inline_def;
     bool preserve_def;
+    /* The compile-time VM's code for the body, and the replaced-bss
+     * generation its symbols were resolved in (+1; 0: none yet). */
+    void *ct_jit_fn;
+    int ct_jit_gen;
 } AsmDefinition;
 
 typedef enum {
@@ -575,6 +587,9 @@ struct Word {
     Token def_token;
     /* A built-in that is compile-time only (l2_ct_only_words). */
     bool ct_only;
+    /* Marked `compile-only` in the source (compile_only is also set for a
+     * word that uses compile-time words). */
+    bool explicit_compile_only;
     bool has_def_token;
     bool prefer_l2;
     /* Set for words eval read from the host program's embedded source: the
@@ -785,6 +800,7 @@ static bool tokenizer_next(Tokenizer *tokenizer, Token *out) {
     out->src_path = tokenizer->path;
     out->chain = NULL;
     out->origin = NULL;
+    out->canonical = false;
     return true;
 }
 
@@ -1142,6 +1158,9 @@ struct Parser {
      * its own. */
     int run_depth;
     int nested_tokens;
+    /* The frontend units whose output is being read, innermost last. */
+    size_t *fe_stack;
+    size_t fe_len, fe_cap;
     /* cstruct layouts by name: (size << 16) | align. */
     StrMap cstructs;
     bool cstructs_ready;
@@ -2288,14 +2307,14 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
         }
         if (node.kind == OP_WORD) {
             const char *name = node.data.word;
-            if (vm->runtime_mode && strcmp(name, "get_addr") == 0) {
+            if (vm->runtime_mode && name[0] == 'g' && strcmp(name, "get_addr") == 0) {
                 /* The address of the next instruction: its index here, which
                  * `jmp` in the same word goes back to. */
                 ct_stack_push(&vm->stack, ct_make_int((int64_t)ip + 1));
                 ip++;
                 continue;
             }
-            if (vm->runtime_mode && strcmp(name, "jmp") == 0 && vm->stack.len > 0 &&
+            if (vm->runtime_mode && name[0] == 'j' && strcmp(name, "jmp") == 0 && vm->stack.len > 0 &&
                 vm->stack.data[vm->stack.len - 1].kind == CT_INT) {
                 int64_t target = vm->stack.data[vm->stack.len - 1].as.i64;
                 if (!ct_word_ptr_target(target) && target >= 0 && (size_t)target <= nodes->len) {
@@ -2304,7 +2323,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                     continue;
                 }
             }
-            if (!vm->runtime_mode && strcmp(name, "emit") == 0) {
+            if (!vm->runtime_mode && name[0] == 'e' && strcmp(name, "emit") == 0) {
                 /* At compile time `emit` is always the built-in splice, so a
                  * user's `emit` never changes a macro. */
                 ct_intrinsic_emit(vm);
@@ -2644,8 +2663,10 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
 }
 
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
-    if ((strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0
-         || strcmp(word->name, "exec_word_ptr") == 0) && vm->stack.len > 0) {
+    char first = word->name[0];
+    if ((first == 'c' || first == 'j' || first == 'e')
+        && (strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0
+            || strcmp(word->name, "exec_word_ptr") == 0) && vm->stack.len > 0) {
         /* `&name call` (or exec_word_ptr): a word pointer made at compile
          * time names a Word, not native code, so the call runs that word
          * here. */
@@ -3682,9 +3703,18 @@ static void ct_intrinsic_output_append_bss(CompileTimeVM *vm) {
     ct_output_append(vm, &vm->parser->custom_bss, "ct-output-append-bss");
 }
 
+/* The last bss that replaced the runtime's, kept for asm run by later evals
+ * (whose parse starts with none), as data lines are (ct_note_data_line). */
+static StrVec g_ct_replaced_bss;
+static int g_ct_replaced_bss_gen;
+
 static void ct_intrinsic_output_set_bss(CompileTimeVM *vm) {
     ct_output_set(vm, &vm->parser->custom_bss, "ct-output-set-bss");
     vm->parser->bss_replaced = true;
+    StrVec *bss = vm->parser->custom_bss;
+    g_ct_replaced_bss.len = 0;
+    for (size_t i = 0; bss && i < bss->len; i++) VEC_PUSH(&g_ct_replaced_bss, str_dup(bss->data[i]));
+    g_ct_replaced_bss_gen++;
 }
 
 static void ct_intrinsic_output_clear_bss(CompileTimeVM *vm) {
@@ -8545,6 +8575,13 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"nested definitions are not supported", "parser-nested-definition", "parser_error", "parse"},
     {"unclosed control structure", "parser-control-unclosed", "parser_error", "parse"},
     {"not enough macro parameters", "macro-insufficient-arguments", "macro_error", "macro-arguments"},
+    {"[frontend-header-invalid]", "frontend-header-invalid", "frontend_error", "frontend-header"},
+    {"[frontend-implementation-unavailable]", "frontend-implementation-unavailable", "frontend_error", "frontend-load"},
+    {"[frontend-entry-unavailable]", "frontend-entry-unavailable", "frontend_error", "frontend-entry"},
+    {"[frontend-entry-failed]", "frontend-entry-failed", "frontend_error", "frontend-entry"},
+    {"[frontend-invalid-result]", "frontend-invalid-result", "frontend_error", "frontend-entry"},
+    {"[import-malformed]", "import-malformed", "import_error", "import"},
+    {"[import-unresolved]", "import-unresolved", "import_error", "import"},
     /* Set by their raisers. */
     {"\001", "ct-parser-error-raised", "parser_error", "parse"},
     {"\001", "ct-diagnostic-raised", "ct_diagnostic", "ct-diagnostic"},
@@ -9098,6 +9135,8 @@ static void ct_definition_set_asm(CompileTimeVM *vm, bool by_name) {
         ct_trace_error(vm, msg);
     }
     word->asm_def->body = source;
+    word->asm_def->ct_jit_fn = NULL;      /* its code is made again */
+    word->asm_def->ct_jit_gen = 0;
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 static void ct_intrinsic_definition_set_asm(CompileTimeVM *vm) { ct_definition_set_asm(vm, false); }
@@ -11450,22 +11489,178 @@ static char *resolve_import(const char *base_dir, const char *import_path, StrVe
     return NULL;
 }
 
-/* The C compiler supports only the default L2 frontend: a `frontend` header
- * on the first nonblank line is a clear error rather than source syntax. */
-static void reject_frontend_header(const char *content, const char *label) {
-    const char *p = content;
-    while (*p && isspace((unsigned char)*p)) {
-        p++;
+/* A growing text buffer. */
+typedef struct { char *data; size_t len, cap; } CBuf;
+
+static void cbuf_putn(CBuf *b, const char *s, size_t n) {
+    if (b->len + n + 1 > b->cap) {
+        b->cap = (b->len + n + 1) * 2;
+        b->data = (char *)xrealloc(b->data, b->cap);
     }
-    if (strncmp(p, "frontend", 8) != 0) {
-        return;
+    memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = '\0';
+}
+static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }
+
+/* ---- Custom frontends ----------------------------------------------------- *
+ * As the Python compiler: a file whose first nonblank line is
+ * `frontend "impl.sl" [entry]` is read by the entry word (frontend-parse by
+ * default) of the implementation file: [*, text | path] -> [* | tokens].
+ * Import expansion leaves a marker line for the file; the parser runs the
+ * frontend there (loading the implementation once) and reads its tokens as
+ * they are.  In a frontend's output, `import "path"` imports a file, which
+ * uses the same frontend unless it names its own. */
+
+typedef struct {
+    char *path;         /* the file */
+    char *text;         /* its whole text */
+    char *impl;         /* the implementation file */
+    char *entry;
+    Token header;       /* where the frontend was selected */
+} FrontendUnit;
+
+static FrontendUnit *g_fe_units;
+static size_t g_fe_unit_len, g_fe_unit_cap;
+/* The files imported by the compilation running (frontend output imports
+ * and implementations are loaded while parsing), and its include path. */
+static StrMap g_l2_imports_seen;
+static bool g_l2_imports_seen_ready;
+static StrVec *g_l2_include_dirs;
+
+static void l2_imports_seen_reset(StrVec *include_dirs) {
+    if (g_l2_imports_seen_ready) strmap_free(&g_l2_imports_seen);
+    strmap_init(&g_l2_imports_seen);
+    g_l2_imports_seen_ready = true;
+    g_l2_include_dirs = include_dirs;
+}
+
+static bool l2_import_seen(const char *path) {
+    if (!g_l2_imports_seen_ready) l2_imports_seen_reset(g_l2_include_dirs);
+    if (strmap_has(&g_l2_imports_seen, path)) return true;
+    strmap_set(&g_l2_imports_seen, path, (void *)1);
+    return false;
+}
+
+static void frontend_header_error(const char *path, int line, const char *message) {
+    fprintf(stderr, "[error] [frontend-header-invalid] %s:%d: %s\n", path, line, message);
+    exit(1);
+}
+
+/* The header of `text`, if it has one: implementation path, entry name and
+ * the header's place (a token over `frontend`). */
+static bool frontend_header(const char *text, const char *path, char **impl, char **entry, Token *at) {
+    const char *p = text;
+    int line = 1;
+    for (;;) {
+        const char *e = p;
+        while (*e && *e != '\n' && isspace((unsigned char)*e)) e++;
+        if (*e == '\n') { p = e + 1; line++; continue; }
+        p = e;
+        break;
     }
+    if (strncmp(p, "frontend", 8) != 0) return false;
     char next = p[8];
-    if (next == '\0' || next == '"' || next == '#' || isspace((unsigned char)next)) {
-        fprintf(stderr, "[error] [frontend-header-invalid] %s selects a custom frontend; "
-                        "frontend headers are not supported by the C compiler\n", label);
+    if (!(next == '\0' || next == '"' || next == '#' || isspace((unsigned char)next))) return false;
+    /* The line's words: `frontend`, a string, an entry; a # comment ends it. */
+    const char *q = p + 8;
+    char *words[4] = {0};
+    bool quoted[4] = {0};
+    int count = 1;
+    for (;;) {
+        while (*q == ' ' || *q == '\t' || *q == '\r') q++;
+        if (!*q || *q == '\n' || *q == '#') break;
+        if (count >= 4) { count++; break; }
+        if (*q == '"') {
+            const char *s0 = ++q;
+            CBuf b = {0};
+            cbuf_puts(&b, "");
+            while (*q && *q != '"' && *q != '\n') {
+                if (*q == '\\' && q[1]) q++;
+                cbuf_putn(&b, q, 1);
+                q++;
+            }
+            (void)s0;
+            if (*q != '"') frontend_header_error(path, line, "unterminated string in the frontend header");
+            q++;
+            words[count] = b.data;
+            quoted[count] = true;
+        } else if (strchr("(){};,[]", *q)) {
+            words[count] = ct_strndup(q, 1);
+            q++;
+        } else {
+            const char *s0 = q;
+            while (*q && !isspace((unsigned char)*q) && !strchr("(){};,[]\"", *q)) q++;
+            words[count] = ct_strndup(s0, (size_t)(q - s0));
+        }
+        count++;
+    }
+    if (count < 2 || count > 3) frontend_header_error(path, line, "expected: frontend \"path\" [entry]");
+    if (!quoted[1]) frontend_header_error(path, line, "the frontend path must be a string literal");
+    if (!words[1][0]) frontend_header_error(path, line, "the frontend path must not be empty");
+    *impl = words[1];
+    if (count == 3) {
+        const char *w = words[2];
+        if (quoted[2] || !(isalpha((unsigned char)w[0]) || w[0] == '_' || (unsigned char)w[0] >= 0x80)) {
+            frontend_header_error(path, line, "the frontend entry must be an identifier");
+        }
+        *entry = words[2];
+    } else {
+        *entry = str_dup("frontend-parse");
+    }
+    Token tok = {0};
+    tok.lexeme = str_dup("frontend");
+    tok.line = line;
+    tok.column = 0;
+    tok.src = text;
+    tok.src_path = path;
+    tok.start = (int)(p - text);
+    tok.end = tok.start + 8;
+    *at = tok;
+    return true;
+}
+
+/* A unit for `path` read with impl/entry (selected at `at`). */
+static size_t frontend_unit_add(const char *path, char *text, char *impl, char *entry, Token at) {
+    if (g_fe_unit_len == g_fe_unit_cap) {
+        g_fe_unit_cap = g_fe_unit_cap ? g_fe_unit_cap * 2 : 8;
+        g_fe_units = (FrontendUnit *)xrealloc(g_fe_units, g_fe_unit_cap * sizeof(FrontendUnit));
+    }
+    g_fe_units[g_fe_unit_len] = (FrontendUnit){str_dup(path), text, impl, entry, at};
+    return g_fe_unit_len++;
+}
+
+static char *resolve_import(const char *base_dir, const char *import_path, StrVec *include_dirs);
+static void import_emit_segment(StrVec *parts, const char *text, size_t from, size_t to, const char *span_path,
+                                int local_line, FileSpanVec *spans, int *line_counter);
+
+/* The text standing for a file with a frontend header (NULL without one):
+ * a marker line the parser expands. */
+static char *frontend_marker(const char *content, const char *path, StrVec *include_dirs, FileSpanVec *spans,
+                             int *line_counter) {
+    char *impl = NULL, *entry = NULL;
+    Token at;
+    if (!frontend_header(content, path, &impl, &entry, &at)) return NULL;
+    char *dir = path_dirname(path[0] == '<' ? "." : path);
+    char *resolved = resolve_import(dir, impl, include_dirs);
+    free(dir);
+    if (!resolved) {
+        fprintf(stderr, "[error] [frontend-implementation-unavailable] frontend implementation '%s' not found for "
+                        "%s:%d\n", impl, path, at.line);
         exit(1);
     }
+    char *text = str_dup(content);
+    at.src = text;
+    size_t index = frontend_unit_add(path, text, resolved, entry, at);
+    free(impl);
+    char *line = str_printf("\001frontend-unit %zu\n", index);
+    StrVec parts;
+    VEC_INIT(&parts);
+    import_emit_segment(&parts, line, 0, strlen(line), path, at.line, spans, line_counter);
+    free(line);
+    char *out = parts.len ? parts.data[0] : str_dup("");
+    VEC_FREE(&parts);
+    return out;
 }
 
 static bool import_is_separator(char c) {
@@ -11662,18 +11857,6 @@ static void import_apply_flags(const char *args, size_t len, const char *base_di
  * one) gives `extern RET NAME(PARAMS)` lines for its function declarations
  * and `cstruct NAME cfield FIELD TYPE ... end` lines for its structs. */
 
-typedef struct { char *data; size_t len, cap; } CBuf;
-
-static void cbuf_putn(CBuf *b, const char *s, size_t n) {
-    if (b->len + n + 1 > b->cap) {
-        b->cap = (b->len + n + 1) * 2;
-        b->data = (char *)xrealloc(b->data, b->cap);
-    }
-    memcpy(b->data + b->len, s, n);
-    b->len += n;
-    b->data[b->len] = '\0';
-}
-static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }
 
 static bool c_word_char(char c) { return isalnum((unsigned char)c) || c == '_'; }
 
@@ -11734,13 +11917,129 @@ static char *c_header_clean(const char *text, bool directive_lines) {
     return out.data;
 }
 
-/* GCC extensions dropped: `__name((...))`, then any `__name`. */
+static char *c_trim_dup(const char *s, size_t n);
+
+/* The typedefs of collapsed header text, as the Python compiler reads
+ * them: `typedef TYPE NAME;` (TYPE words and stars), `typedef struct ...
+ * {...} NAME;` (struct NAME) and `typedef R (*NAME)(...);` (void *). */
+static void c_header_typedefs(const char *text, StrMap *out) {
+    strmap_init(out);
+    size_t n = strlen(text);
+    for (const char *t = strstr(text, "typedef "); t; t = strstr(t + 1, "typedef ")) {
+        const char *semi = strchr(t, ';');
+        if (!semi) break;
+        const char *body = t + 8;
+        /* A struct body holds `;`s: the typedef ends after its `}`. */
+        const char *brace = strchr(body, '{');
+        if (brace && brace < semi && (!strncmp(body, "struct", 6) || !strncmp(body, "union", 5))) {
+            const char *close = strchr(brace + 1, '}');
+            const char *inner = strchr(brace + 1, '{');
+            if (close && (!inner || inner > close)) {
+                const char *after = strchr(close, ';');
+                if (after) semi = after;
+            }
+        }
+        size_t len = (size_t)(semi - body);
+        char *decl = ct_strndup(body, len);
+        char *d = decl;
+        size_t dl = strlen(d);
+        while (dl && d[dl - 1] == ' ') d[--dl] = '\0';
+        bool has_brace = strchr(d, '{') != NULL, has_paren = strchr(d, '(') != NULL;
+        if ((strncmp(d, "struct", 6) == 0 || strncmp(d, "union", 5) == 0) && has_brace) {
+            /* typedef struct [tag] { fields } NAME; (no nested braces) */
+            const char *open = strchr(d, '{');
+            const char *close = strchr(open + 1, '}');
+            bool nested = memchr(open + 1, '{', (size_t)(close ? close - open - 1 : 0)) != NULL;
+            if (close && !nested && !strchr(close + 1, '{')) {
+                const char *nm = close + 1;
+                while (*nm == ' ') nm++;
+                size_t nl = 0;
+                while (c_word_char(nm[nl])) nl++;
+                const char *rest = nm + nl;
+                while (*rest == ' ') rest++;
+                if (nl && !*rest && (isalpha((unsigned char)nm[0]) || nm[0] == '_')) {
+                    char *name = ct_strndup(nm, nl);
+                    if (!strmap_has(out, name)) strmap_set(out, name, str_printf("struct %s", name));
+                    free(name);
+                }
+            }
+        } else if (has_paren && !has_brace) {
+            /* typedef R (*NAME)(params); */
+            const char *open = strchr(d, '(');
+            const char *q = open + 1;
+            while (*q == ' ') q++;
+            if (*q == '*') {
+                q++;
+                while (*q == ' ') q++;
+                size_t nl = 0;
+                while (c_word_char(q[nl])) nl++;
+                const char *r = q + nl;
+                while (*r == ' ') r++;
+                if (nl && *r == ')') {
+                    r++;
+                    while (*r == ' ') r++;
+                    const char *last = d + strlen(d);
+                    if (*r == '(' && last > r && last[-1] == ')') {
+                        char *name = ct_strndup(q, nl);
+                        if (!strmap_has(out, name)) strmap_set(out, name, str_dup("void *"));
+                        free(name);
+                    }
+                }
+            }
+        } else if (!has_brace && !has_paren) {
+            /* typedef TYPE NAME; : the last word is the name. */
+            size_t e = strlen(d);
+            size_t ns = e;
+            while (ns && c_word_char(d[ns - 1])) ns--;
+            if (ns < e && ns > 0 && (isalpha((unsigned char)d[ns]) || d[ns] == '_')) {
+                bool ok = isalpha((unsigned char)d[0]) || d[0] == '_';
+                for (size_t k = 0; k < ns && ok; k++) {
+                    if (!(c_word_char(d[k]) || d[k] == ' ' || d[k] == '*')) ok = false;
+                }
+                /* Stars only at the end of TYPE. */
+                size_t tl = ns;
+                while (tl && d[tl - 1] == ' ') tl--;
+                size_t stars = tl;
+                while (stars && d[stars - 1] == '*') stars--;
+                for (size_t k = 0; k < stars && ok; k++) if (d[k] == '*') ok = false;
+                if (ok && tl > 0) {
+                    char *type = c_trim_dup(d, tl);
+                    /* Python's pattern: words, then ` *`-style stars. */
+                    char *name = ct_strndup(d + ns, e - ns);
+                    strmap_set(out, name, type);
+                    free(name);
+                }
+            }
+        }
+        free(decl);
+        (void)n;
+    }
+}
+
+/* A `__name` the header typedefs stands for its type (followed through
+ * other typedefs; `void *` for a built-in like __builtin_va_list); any other
+ * `__name` is dropped (NULL). */
+static const char *c_header_resolve_type(const char *name, StrMap *typedefs) {
+    const char *resolved = name;
+    int seen = 0;
+    void *next;
+    while (seen < 16 && (next = strmap_get(typedefs, resolved)) != NULL) {
+        resolved = (const char *)next;
+        seen++;
+    }
+    if (!seen) return NULL;
+    if (resolved[0] == '_' && resolved[1] == '_') return "void *";
+    return resolved;
+}
+
+/* GCC extensions dropped: `__name((...))` first, then each `__name` (also
+ * inside a word, as the Python compiler's `__\w+`) unless the header
+ * typedefs it, which stands for its type. */
 static char *c_header_strip_extensions(const char *text) {
-    CBuf out = {0};
-    cbuf_puts(&out, "");
+    CBuf pass1 = {0};
+    cbuf_puts(&pass1, "");
     size_t n = strlen(text);
     for (size_t i = 0; i < n;) {
-        /* Like the Python compiler's `__\w+`, also inside a word. */
         if (text[i] == '_' && i + 1 < n && text[i + 1] == '_') {
             size_t j = i + 2;
             while (j < n && c_word_char(text[j])) j++;
@@ -11753,12 +12052,40 @@ static char *c_header_strip_extensions(const char *text) {
                     continue;
                 }
             }
+            cbuf_putn(&pass1, text + i, j - i);
             i = j;
             continue;
         }
-        cbuf_putn(&out, text + i, 1);
+        cbuf_putn(&pass1, text + i, 1);
         i++;
     }
+    StrMap typedefs;
+    c_header_typedefs(pass1.data, &typedefs);
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    const char *t = pass1.data;
+    size_t m = pass1.len;
+    for (size_t i = 0; i < m;) {
+        if (t[i] == '_' && i + 1 < m && t[i + 1] == '_') {
+            size_t j = i + 2;
+            while (j < m && c_word_char(t[j])) j++;
+            char *name = ct_strndup(t + i, j - i);
+            size_t k = j;
+            while (k < m && t[k] == ' ') k++;
+            if (k < m && t[k] == '(' && !strmap_has(&typedefs, name)) {
+                cbuf_puts(&out, name);      /* a function's name (__asprintf) */
+            } else {
+                const char *type = c_header_resolve_type(name, &typedefs);
+                if (type) cbuf_puts(&out, type);
+            }
+            free(name);
+            i = j;
+            continue;
+        }
+        cbuf_putn(&out, t + i, 1);
+        i++;
+    }
+    free(pass1.data);
     return out.data;
 }
 
@@ -12202,12 +12529,17 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
         return str_dup("");
     }
     strmap_set(visited, path, (void *)1);
+    if (g_l2_imports_seen_ready) strmap_set(&g_l2_imports_seen, path, (void *)1);
     char *content = read_text_file(path);
     if (!content) {
         fprintf(stderr, "[error] failed to read %s\n", path);
         exit(1);
     }
-    reject_frontend_header(content, path);
+    char *marker = frontend_marker(content, path, include_dirs, spans, line_counter);
+    if (marker) {
+        free(content);
+        return marker;
+    }
     char *base_dir = path_dirname(path);
     char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
     free(content);
@@ -12216,8 +12548,11 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
 }
 
 static char *expand_imports_from_source(const char *content, const char *base_dir, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
-    reject_frontend_header(content, "source");
     pp_defines_reset();     /* each eval starts with no defines */
+    l2_imports_seen_reset(include_dirs);
+    char *marker = frontend_marker(content, g_l2_eval_path ? g_l2_eval_path : "<eval>", include_dirs, spans,
+                                   line_counter);
+    if (marker) return marker;
     const char *key = "<eval_source>";
     if (strmap_has(visited, key)) {
         return str_dup("");
@@ -13094,6 +13429,149 @@ static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
 
 static void parser_run_loop_body(Parser *parser);
 
+/* ---- Frontend units in the parser ---------------------------------------- */
+
+static void frontend_error(const char *code, const char *message) {
+    fprintf(stderr, "[error] [%s] %s\n", code, message);
+    exit(1);
+}
+
+/* The implementation file of a frontend, defined (once per compilation). */
+static void parser_load_frontend(Parser *parser, const char *impl) {
+    char *key = str_printf("\001frontend-impl:%s", impl);
+    bool seen = l2_import_seen(key);
+    free(key);
+    if (seen) return;
+    StrMap visited;
+    strmap_init(&visited);
+    FileSpanVec spans;
+    VEC_INIT(&spans);
+    int lines = 1;
+    /* Files the compilation already imported are not read again. */
+    if (g_l2_imports_seen_ready) {
+        for (size_t i = 0; i < g_l2_imports_seen.cap; i++) {
+            if (g_l2_imports_seen.keys[i] && g_l2_imports_seen.values[i]) {
+                strmap_set(&visited, g_l2_imports_seen.keys[i], (void *)1);
+            }
+        }
+    }
+    char *text = expand_imports(impl, g_l2_include_dirs, &visited, &spans, &lines);
+    strmap_free(&visited);
+    Tokenizer tokenizer;
+    tokenizer_init(&tokenizer, parser->reader, text);      /* text stays alive: the tokens point into it */
+    tokenizer.path = str_dup(impl);
+    TokenVec tokens;
+    VEC_INIT(&tokens);
+    Token tok;
+    while (tokenizer_next(&tokenizer, &tok)) VEC_PUSH(&tokens, tok);
+    parser_subparse(parser, tokens);
+}
+
+/* Runs the frontend of unit `index`: its tokens (and an end marker) are read
+ * next. */
+static void parser_frontend_unit(Parser *parser, size_t index) {
+    FrontendUnit *unit = &g_fe_units[index];
+    parser_load_frontend(parser, unit->impl);
+    unit = &g_fe_units[index];
+    CompileTimeVM *vm = parser->ct_vm;
+    Word *word = dictionary_lookup(parser->dictionary, unit->entry);
+    if (!word || word->runtime_only) {
+        char *msg = str_printf("frontend entry point '%s' %s (implementation %s, selected at %s:%d)", unit->entry,
+                               word ? "is runtime-only" : "is not defined", unit->impl, unit->path,
+                               unit->header.line);
+        frontend_error("frontend-entry-unavailable", msg);
+    }
+    size_t depth = vm->stack.len;
+    ct_stack_push(&vm->stack, ct_make_str(unit->text));
+    ct_stack_push(&vm->stack, ct_make_str(unit->path));
+    jmp_buf guard;
+    jmp_buf *outer = g_l2_exit_guard;
+    if (setjmp(guard) == 0) {
+        g_l2_exit_guard = &guard;
+        ct_word_call(vm, word);
+        g_l2_exit_guard = outer;
+    } else {
+        g_l2_exit_guard = outer;
+        char *msg = str_printf("frontend entry point '%s' failed on %s", unit->entry, unit->path);
+        frontend_error("frontend-entry-failed", msg);
+    }
+    if (vm->stack.len != depth + 1 || vm->stack.data[depth].kind != CT_LIST) {
+        char *msg = str_printf("frontend entry point '%s' must leave exactly one token list for %s, left %zu "
+                               "value(s)", unit->entry, unit->path, vm->stack.len - depth);
+        frontend_error("frontend-invalid-result", msg);
+    }
+    CtList *result = vm->stack.data[depth].as.list;
+    vm->stack.len = depth;
+    TokenVec out;
+    VEC_INIT(&out);
+    for (size_t i = 0; i < result->items.len; i++) {
+        CtValue item = result->items.data[i];
+        if (item.kind != CT_TOKEN) {
+            char *msg = str_printf("frontend entry point '%s' returned a %s at index %zu for %s; expected tokens",
+                                   unit->entry, ct_kind_name(item.kind), i, unit->path);
+            frontend_error("frontend-invalid-result", msg);
+        }
+        Token t = token_derive(&item.as.token, item.as.token.lexeme, "frontend", unit->entry, &unit->header, NULL);
+        t.canonical = true;
+        VEC_PUSH(&out, t);
+    }
+    Token end = token_copy_with(&unit->header, "\001frontend-end");
+    VEC_PUSH(&out, end);
+    if (parser->fe_len == parser->fe_cap) {
+        parser->fe_cap = parser->fe_cap ? parser->fe_cap * 2 : 4;
+        parser->fe_stack = xrealloc(parser->fe_stack, parser->fe_cap * sizeof(size_t));
+    }
+    parser->fe_stack[parser->fe_len++] = index;
+    parser_inject_tokens(parser, &out);
+}
+
+/* `import "path"` in a frontend's output. */
+static void parser_frontend_import(Parser *parser, Token import_tok) {
+    FrontendUnit *current = &g_fe_units[parser->fe_stack[parser->fe_len - 1]];
+    Token target = parser_next_token(parser);
+    char *path = NULL;
+    if (!target.lexeme || !parse_string_literal(target.lexeme, &path) || !path[0]) {
+        frontend_error("import-malformed", "in a frontend's output, import takes a \"quoted\" path");
+    }
+    char *dir = path_dirname(current->path[0] == '<' ? "." : current->path);
+    char *resolved = resolve_import(dir, path, g_l2_include_dirs);
+    free(dir);
+    if (!resolved) {
+        char *msg = str_printf("cannot import '%s' from %s", path, current->path);
+        frontend_error("import-unresolved", msg);
+    }
+    free(path);
+    if (l2_import_seen(resolved)) {
+        free(resolved);
+        return;
+    }
+    char *text = read_text_file(resolved);
+    if (!text) {
+        char *msg = str_printf("cannot read %s", resolved);
+        frontend_error("import-unresolved", msg);
+    }
+    char *impl = NULL, *entry = NULL;
+    Token at;
+    size_t index;
+    if (frontend_header(text, resolved, &impl, &entry, &at)) {
+        char *rdir = path_dirname(resolved);
+        char *found = resolve_import(rdir, impl, g_l2_include_dirs);
+        free(rdir);
+        if (!found) {
+            char *msg = str_printf("frontend implementation '%s' not found for %s:%d", impl, resolved, at.line);
+            frontend_error("frontend-implementation-unavailable", msg);
+        }
+        at.src = text;
+        index = frontend_unit_add(resolved, text, found, entry, at);
+        free(impl);
+    } else {
+        /* A file without a header uses the importing file's frontend. */
+        index = frontend_unit_add(resolved, text, str_dup(current->impl), str_dup(current->entry), import_tok);
+    }
+    free(resolved);
+    parser_frontend_unit(parser, index);
+}
+
 /* word.compile.begin and compile (a definition starts), word.compile.end
  * (it is complete), as the Python compiler publishes them. */
 static void parser_publish_definition(Parser *parser, const char *name, const char *kind, Token *at, size_t size) {
@@ -13173,6 +13651,21 @@ static void parser_run_loop_body(Parser *parser) {
         if (!token.lexeme) {
             break;
         }
+        if (token.lexeme[0] == '\001') {
+            if (strcmp(token.lexeme, "\001frontend-unit") == 0) {
+                Token index = parser_next_token(parser);
+                parser_frontend_unit(parser, (size_t)strtoul(index.lexeme ? index.lexeme : "0", NULL, 10));
+                continue;
+            }
+            if (strcmp(token.lexeme, "\001frontend-end") == 0) {
+                if (parser->fe_len) parser->fe_len--;
+                continue;
+            }
+        }
+        if (parser->fe_len && token.canonical && strcmp(token.lexeme, "import") == 0) {
+            parser_frontend_import(parser, token);
+            continue;
+        }
         if (parser->macro_recording.active) {
             if (strcmp(token.lexeme, ";") == 0) {
                 parser_finish_macro(parser);
@@ -13184,9 +13677,12 @@ static void parser_run_loop_body(Parser *parser) {
         /* Reader rewrites, then the language packs' token hooks, then
          * grammar rewrites: a rewrite replaces tokens at the cursor and the
          * loop reads the replacement. */
-        if (parser->rewrites && parser_try_rewrite(parser, 0)) continue;
-        if (parser->pack_len && parser_run_pack_hooks(parser, token)) continue;
-        if (parser->rewrites && parser_try_rewrite(parser, 1)) continue;
+        /* A frontend's tokens are read as they are. */
+        if (!token.canonical) {
+            if (parser->rewrites && parser_try_rewrite(parser, 0)) continue;
+            if (parser->pack_len && parser_run_pack_hooks(parser, token)) continue;
+            if (parser->rewrites && parser_try_rewrite(parser, 1)) continue;
+        }
         if (parser->macro_body.active && strcmp(token.lexeme, ";") == 0
                 && parser->control_len == parser->macro_body.control_depth) {
             parser_finish_macro_body(parser);
@@ -13297,6 +13793,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->prev_asm_def = word->asm_def;
             word->immediate = false;
             word->compile_only = false;
+            word->explicit_compile_only = false;
             word->runtime_only = false;
             word->definition = def;
             word->asm_def = NULL;
@@ -13534,6 +14031,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->prev_asm_def = word->asm_def;
             word->immediate = false;
             word->compile_only = false;
+            word->explicit_compile_only = false;
             word->runtime_only = false;
             word->asm_def = def;
             word->definition = NULL;
@@ -14978,6 +15476,7 @@ static void parser_handle_token(Parser *parser, Token token) {
             exit(1);
         }
         parser->last_defined->compile_only = true;
+        parser->last_defined->explicit_compile_only = true;
         if (parser->last_defined->definition) {
             parser->last_defined->definition->compile_only = true;
         }
@@ -15006,10 +15505,14 @@ static void parser_handle_token(Parser *parser, Token token) {
             fprintf(stderr, "[error] word '%s' is immediate and cannot be runtime-only\n", parser->last_defined->name);
             exit(1);
         }
-        if (parser->last_defined->compile_only) {
+        if (parser->last_defined->explicit_compile_only) {
             fprintf(stderr, "[error] word '%s' is compile-only and cannot be runtime-only\n", parser->last_defined->name);
             exit(1);
         }
+        /* A word made compile-only by the words it uses is runtime-only now,
+         * as the Python compiler lets it be. */
+        parser->last_defined->compile_only = false;
+        if (parser->last_defined->definition) parser->last_defined->definition->compile_only = false;
         parser->last_defined->runtime_only = true;
         if (parser->last_defined->definition) {
             parser->last_defined->definition->runtime_only = true;
@@ -15292,6 +15795,7 @@ int l2_cli(int argc, char **argv) {
     VEC_INIT(&file_spans);
     int line_counter = 1;
     for (size_t i = 0; i < inputs.len; i++) {
+        if (i == 0) l2_imports_seen_reset(&include_dirs);
         char *expanded = expand_imports(inputs.data[i], &include_dirs, &visited, &file_spans, &line_counter);
         VEC_PUSH(&sources, expanded);
     }
@@ -15896,9 +16400,25 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
     bool saved_parse_mode = ctx->vm.runtime_mode;
     ctx->vm.runtime_mode = false;      /* macros and immediate words */
     ctx->vm.exit_requested = false;
+    /* In program mode compile-time output is the compiler's, not the
+     * program's: it goes to stderr. */
+    int saved_stdout = -1;
+    if (g_l2_program_mode) {
+        fflush(stdout);
+        saved_stdout = dup(STDOUT_FILENO);
+        dup2(STDERR_FILENO, STDOUT_FILENO);
+    }
     parse_tokens(&ctx->parser, combined);
+    if (saved_stdout >= 0) {
+        fflush(stdout);
+        dup2(saved_stdout, STDOUT_FILENO);
+        close(saved_stdout);
+    }
     ctx->vm.runtime_mode = saved_parse_mode;
     ctx->vm.exit_requested = false;
+    /* ... and the program starts with its data as declared, not as
+     * compile-time code left it. */
+    if (g_l2_program_mode) ct_data_reset();
 
     for (size_t i = 0; i < ctx->parser.module.forms.len; i++) {
         Form form = ctx->parser.module.forms.data[i];
@@ -16262,6 +16782,13 @@ void eval_file(const char *path, long path_len) {
     fprintf(stderr, "[error] eval_file (stack-returning) is only supported on x86_64 with GCC/Clang\n");
 }
 #endif
+
+/* Program mode on (1) or off (0): from now on eval runs code as a compiled
+ * program: compile-time output goes to stderr, and the program's data and
+ * bss start as declared (compile-time code's changes undone). */
+void l2_eval_program_mode(long on) {
+    g_l2_program_mode = on != 0;
+}
 
 int eval_scalar(const char *source, long source_len) {
     if (!source) {
@@ -16670,6 +17197,30 @@ static int64_t ct_data_int(const char *text) {
 
 /* Bytes of a data or bss declaration `NAME: <directive> ...`, filled in;
  * NULL when it is not one this understands. */
+/* The memory the VM gave each data or bss name, with its first contents:
+ * eval's program mode (l2_eval_program_mode) puts them back before the
+ * program runs, as a fresh process would have them. */
+typedef struct { void *mem; size_t size; uint8_t *init; } CtDataBlock;
+static CtDataBlock *g_ct_data_blocks;
+static size_t g_ct_data_block_len, g_ct_data_block_cap;
+
+static void *ct_data_register(void *mem, size_t size) {
+    if (g_ct_data_block_len == g_ct_data_block_cap) {
+        g_ct_data_block_cap = g_ct_data_block_cap ? g_ct_data_block_cap * 2 : 32;
+        g_ct_data_blocks = (CtDataBlock *)xrealloc(g_ct_data_blocks, g_ct_data_block_cap * sizeof(CtDataBlock));
+    }
+    uint8_t *init = (uint8_t *)xmalloc(size ? size : 1);
+    memcpy(init, mem, size);
+    g_ct_data_blocks[g_ct_data_block_len++] = (CtDataBlock){mem, size, init};
+    return mem;
+}
+
+static void ct_data_reset(void) {
+    for (size_t i = 0; i < g_ct_data_block_len; i++) {
+        memcpy(g_ct_data_blocks[i].mem, g_ct_data_blocks[i].init, g_ct_data_blocks[i].size);
+    }
+}
+
 static void *ct_data_from_line(const char *line, const char *name) {
     size_t name_len = strlen(name);
     const char *p = line;
@@ -16702,7 +17253,7 @@ static void *ct_data_from_line(const char *line, const char *name) {
         int64_t count = strtoll(p, NULL, 0);
         size_t size = (size_t)(count > 0 ? count : 0) * unit;
         void *mem = calloc(1, size + 16);
-        return mem;
+        return ct_data_register(mem, size);
     }
     /* Initial values: comma-separated integers or "strings" (db). */
     size_t cap = 64, len = 0;
@@ -16731,7 +17282,56 @@ static void *ct_data_from_line(const char *line, const char *name) {
         memcpy(mem + (size_t)k * len, bytes, len);
     }
     free(bytes);
-    return mem;
+    return ct_data_register(mem, total);
+}
+
+/* The labels of a bss that replaced the runtime's (ct-output-set-bss), laid
+ * out in one block as the assembler would: `align N`, `NAME: resX COUNT`,
+ * and bare `NAME:` labels (the address after what precedes them). */
+static void *ct_replaced_bss_address(StrVec *bss, const char *name) {
+    static int cached_gen = -1;
+    static StrMap labels;
+    static bool ready;
+    if (!bss) return NULL;
+    if (!ready || cached_gen != g_ct_replaced_bss_gen) {
+        if (ready) strmap_free(&labels);
+        strmap_init(&labels);
+        ready = true;
+        cached_gen = g_ct_replaced_bss_gen;
+        size_t offset = 0;
+        for (size_t pass = 0; pass < 2; pass++) {
+            uint8_t *base = NULL;
+            if (pass == 1) base = (uint8_t *)ct_data_register(calloc(1, offset + 16), offset);
+            offset = 0;
+            for (size_t i = 0; i < bss->len; i++) {
+                const char *p = bss->data[i];
+                while (*p == ' ' || *p == '\t') p++;
+                if (strncmp(p, "align", 5) == 0 && isspace((unsigned char)p[5])) {
+                    long a = strtol(p + 6, NULL, 0);
+                    if (a > 1) offset = (offset + (size_t)a - 1) / (size_t)a * (size_t)a;
+                    continue;
+                }
+                const char *colon = strchr(p, ':');
+                if (!colon) continue;
+                bool label = true;
+                for (const char *q = p; q < colon; q++) if (isspace((unsigned char)*q)) label = false;
+                if (!label) continue;
+                if (pass == 1) {
+                    char *lname = ct_strndup(p, (size_t)(colon - p));
+                    strmap_set(&labels, lname, base + offset);
+                    free(lname);
+                }
+                const char *d = colon + 1;
+                while (*d == ' ' || *d == '\t') d++;
+                if (strncmp(d, "res", 3) == 0 && strchr("bwdq", d[3]) && d[3]) {
+                    size_t unit = d[3] == 'b' ? 1 : d[3] == 'w' ? 2 : d[3] == 'd' ? 4 : 8;
+                    long long count = strtoll(d + 4, NULL, 0);
+                    offset += (size_t)(count > 0 ? count : 0) * unit;
+                }
+            }
+        }
+    }
+    return strmap_get(&labels, name);
 }
 
 /* The address a compile-time asm word uses for `name`, or NULL. */
@@ -16742,7 +17342,7 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         strmap_init(&g_ct_symbols);
         g_ct_symbols_ready = true;
         /* The runtime's buffers (see the program prelude). */
-        uint8_t *persistent = (uint8_t *)calloc(1, 4096);
+        uint8_t *persistent = (uint8_t *)ct_data_register(calloc(1, 4096), 4096);
         strmap_set(&g_ct_symbols, "persistent", persistent);
         strmap_set(&g_ct_symbols, "persistent_end", persistent + 64);
         uint8_t *print_buf = (uint8_t *)calloc(1, 128 + 16);
@@ -16760,6 +17360,14 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         static uint64_t no_argc = 0, no_argv = 0;
         strmap_set(&g_ct_symbols, "sys_argc", &sys_argc ? (void *)&sys_argc : (void *)&no_argc);
         strmap_set(&g_ct_symbols, "sys_argv", &sys_argv ? (void *)&sys_argv : (void *)&no_argv);
+    }
+    /* A replaced bss gives its labels their places, except the buffers the
+     * VM runs on itself (its data stack, the list capture stack). */
+    bool vm_buffer = strncmp(name, "dstack", 6) == 0 || strncmp(name, "rstack", 6) == 0
+                     || strncmp(name, "list_capture_", 13) == 0;
+    if (g_ct_replaced_bss.len && !vm_buffer) {
+        void *replaced = ct_replaced_bss_address(&g_ct_replaced_bss, name);
+        if (replaced) return replaced;
     }
     void *found = strmap_get(&g_ct_symbols, name);
     if (found) {
@@ -16966,6 +17574,10 @@ static bool ct_handle_lookup(uint64_t cell, CtValue *out) {
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     if (!vm || !word || !word->name) return false;
     if (!asm_def || !asm_def->body) return false;
+    /* The definition's code, made once: the symbols it uses keep their
+     * memory, unless a bss replaced since gives them new places. */
+    void *fn = asm_def->ct_jit_gen == g_ct_replaced_bss_gen + 1 ? asm_def->ct_jit_fn : NULL;
+    if (fn) goto run;
     char *body = ct_asm_resolve_symbols(vm, asm_def->body);
     if (!body) return false;
     if (!l2_ct_asm_is_jit_safe(body)) {
@@ -16975,7 +17587,7 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
 
     // Cached by body text: the program's own :asm words (and redefinitions
     // of stdlib ones) get their own code.
-    void *fn = asm_jit_cache_lookup(body);
+    fn = asm_jit_cache_lookup(body);
     if (!fn) {
         // Assemble the body itself as a function (the trampoline sets r12
         // and calls it).  A body that calls other words cannot be assembled
@@ -17001,7 +17613,10 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
         asm_jit_cache_insert(body, fn, 0);
     }
     free(body);
+    asm_def->ct_jit_fn = fn;
+    asm_def->ct_jit_gen = g_ct_replaced_bss_gen + 1;
 
+run:;
     // The stack as runtime cells: a string is its (address, length), nil is
     // 0, a list, map or token travels as a handle and is restored afterwards.
     size_t cells = 0;
@@ -17015,10 +17630,14 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
      * `dstack` .. `dstack_top`, so depth and stack-bounds checks see the
      * VM's cells), or a larger one of its own. */
     bool persistent = cap <= L2_CT_DSTACK_CELLS;
-    uint64_t *scratch = persistent ? (uint64_t *)ct_symbol_address(vm, "dstack")
-                                   : (uint64_t *)xmalloc(cap * sizeof(uint64_t));
-    if (persistent) cap = L2_CT_DSTACK_CELLS;
-    memset(scratch, 0, cap * sizeof(uint64_t));
+    static uint64_t *jit_dstack;
+    if (persistent && !jit_dstack) jit_dstack = (uint64_t *)ct_symbol_address(vm, "dstack");
+    uint64_t *scratch = persistent ? jit_dstack : (uint64_t *)xmalloc(cap * sizeof(uint64_t));
+    if (persistent) {
+        cap = L2_CT_DSTACK_CELLS;       /* not cleared: a program's stack is not either */
+    } else {
+        memset(scratch, 0, cap * sizeof(uint64_t));
+    }
     uintptr_t base = (uintptr_t)(scratch + cap);
     uintptr_t sp = base;
     // Push bottom first so TOS ends up at [sp].

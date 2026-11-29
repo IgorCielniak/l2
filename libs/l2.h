@@ -72,6 +72,15 @@ void eval_env(const char *source, long source_len, long stack_top_addr);
 void eval_file(const char *path, long path_len);
 
 /*
+ * Program mode on (1) or off (0, the default): eval'd code then runs as a
+ * compiled program would.  Output of its compile-time code goes to stderr
+ * (it is the compiler's, not the program's), and its data and bss start as
+ * declared when the program runs (what compile-time code did to globals is
+ * undone).  A bss replaced with ct-output-set-bss gets its own layout.
+ */
+void l2_eval_program_mode(long on);
+
+/*
  * Compile a self-contained L2 snippet at runtime into an executable
  * function.  The returned pointer refers to native code that follows the
  * standard L2 calling convention:

@@ -913,7 +913,7 @@ For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it ret
 The library has its own compiler (in C), which supports the compile-time language:
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
-provenance, `cstruct` and `cimport`. Not there: `:py` definitions and custom frontends.
+provenance, `cstruct`, `cimport` and custom frontends. Not there: `:py` definitions.
 `tools/test_c_vm_parity.py` checks that every word the C compiler implements behaves as
 in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
 compares with the compiled programs' output.
@@ -928,7 +928,9 @@ cannot be called by the running program. `eval_program` runs its `main` with
 compile-time values instead (a string stays one string), for testing compile-time words.
 
 `eval_file` evaluates a file like `eval`: `here` and diagnostics name it, and its relative
-imports are found next to it. Eval'd code may itself call `eval`, `eval_env` or
+imports are found next to it. `l2_eval_program_mode(1)` makes eval'd code run as a compiled
+program: its compile-time output goes to stderr, and its data starts as declared, not as
+compile-time code left it. Eval'd code may itself call `eval`, `eval_env` or
 `eval_file`; each nesting level has its own context.
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.

@@ -909,8 +909,8 @@ class CVmParityTests(unittest.TestCase):
     def test_cimport_declarations_match(self) -> None:
         # cimport turns a header into the same extern and cstruct lines in
         # both compilers (main.c's parser is built into a small harness).
-        headers = [ROOT / "tests/general/cimport_structs.h", Path("/usr/include/math.h"),
-                   Path("/usr/include/string.h")]
+        headers = [ROOT / "tests/general/cimport_structs.h"]
+        headers += [Path("/usr/include") / name for name in ("math.h", "string.h", "stdio.h", "stdlib.h", "pthread.h")]
         headers += sorted((ROOT / "raylib").rglob("raylib.h"))[:1]
         compiler = l2_main.Compiler()
         with tempfile.TemporaryDirectory(prefix="l2-cimport-") as tmp:

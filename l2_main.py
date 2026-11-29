@@ -21058,6 +21058,38 @@ def _l2_string_literal(value: str) -> str:
 _C_HEADER_KEEP_UPPER = frozenset({"FILE", "DIR", "EOF", "NULL", "BOOL"})
 
 
+_C_TYPEDEF_RE = re.compile(r"typedef ([A-Za-z_][\w ]*?(?: ?\*+)?) ?\b([A-Za-z_]\w*) ?;")
+_C_TYPEDEF_STRUCT_RE = re.compile(r"typedef (?:struct|union) ?\w* ?\{[^{}]*\} ?([A-Za-z_]\w*) ?;")
+_C_TYPEDEF_FUNCTION_RE = re.compile(r"typedef [^;(){}]*\( ?\* ?([A-Za-z_]\w*) ?\) ?\([^;]*\) ?;")
+
+
+def _c_header_typedefs(text: str) -> Dict[str, str]:
+    """The typedefs in collapsed header text: {NAME: TYPE}.  A struct with a
+    body is `struct NAME`; a function pointer is `void *`."""
+    typedefs = {m.group(2): m.group(1).strip() for m in _C_TYPEDEF_RE.finditer(text)}
+    for m in _C_TYPEDEF_STRUCT_RE.finditer(text):
+        typedefs.setdefault(m.group(1), f"struct {m.group(1)}")
+    for m in _C_TYPEDEF_FUNCTION_RE.finditer(text):
+        typedefs.setdefault(m.group(1), "void *")
+    return typedefs
+
+
+def _c_header_resolve_type(name: str, typedefs: Dict[str, str]) -> str:
+    """A `__name` token of a header: the type a typedef'd name stands for
+    (followed through other `__` typedefs; `void *` for a compiler built-in
+    such as `__builtin_va_list`), or "" for any other `__name`."""
+    seen = 0
+    resolved = name
+    while resolved in typedefs and seen < 16:
+        resolved = typedefs[resolved]
+        seen += 1
+    if seen == 0:
+        return ""
+    if resolved.startswith("__"):
+        return "void *"
+    return resolved
+
+
 def _parse_c_header_externs(header_text: str) -> List[str]:
     """Extract function declarations from a C header and return L2 ``extern`` lines."""
     text = re.sub(r"/\*.*?\*/", " ", header_text, flags=re.DOTALL)
@@ -21066,11 +21098,20 @@ def _parse_c_header_externs(header_text: str) -> List[str]:
     text = text.replace("\\\n", " ")
     # Collapse whitespace (including newlines) so multi-line declarations become single-line
     text = re.sub(r"\s+", " ", text)
-    # Strip __attribute__((...)), __nonnull((...)), __THROW, __wur, and similar GCC extensions
+    # Strip __attribute__((...)), __nonnull((...)) and similar GCC extensions.
     text = re.sub(r"__\w+\s*\(\([^)]*\)\)", "", text)
-    text = re.sub(r"__\w+", "", text)
-    # Remove __restrict
-    text = text.replace("__restrict", "")
+    # A `__name` the header typedefs (`__pid_t`, `__gnuc_va_list`) is a type:
+    # it becomes what it stands for; one followed by `(` is a function's name
+    # (`__asprintf`) and stays; any other (__THROW, __wur, __restrict,
+    # parameter names) is dropped.
+    typedefs = _c_header_typedefs(text)
+
+    def _underscore_name(m: "re.Match[str]") -> str:
+        if text[m.end():].lstrip(" ")[:1] == "(" and m.group(0) not in typedefs:
+            return m.group(0)
+        return _c_header_resolve_type(m.group(0), typedefs)
+
+    text = re.sub(r"__\w+", _underscore_name, text)
 
     # Match function declarations: <tokens> <name>(<params>);
     _RE = re.compile(

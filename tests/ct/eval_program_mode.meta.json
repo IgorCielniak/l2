@@ -1,0 +1,4 @@
+{
+  "description": "l2_eval_program_mode: compile-time output to stderr, data reset before the program runs",
+  "use_l2": true
+}

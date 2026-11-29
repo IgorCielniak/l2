@@ -33,14 +33,17 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = """extern eval 2 0
 extern eval_file 2 0
 extern l2_eval_last_failed 0 1
+extern l2_eval_program_mode 1 0
 import stdlib.sl
 
 # eval-host PATH: runs the program in PATH with eval_file (main.c's compiler,
 # running code as a compiled program would: a string literal is its address
-# and length), then its main.  Exits 1 when an eval failed, else as a
+# and length; in program mode, so its compile-time output goes to stderr and
+# its data starts as declared), then its main.  Exits 1 when an eval failed, else as a
 # compiled program does: with the value main (or `exit`) left on top, 0
 # when it left none.
 word main
+    1 l2_eval_program_mode
     depth >r
     1 argv@ dup strlen eval_file
     l2_eval_last_failed if
@@ -63,14 +66,10 @@ HARMLESS_FLAGS = {"--no-cache"}
 # Tests whose eval output differs from the compiled program's for a reason
 # that is not a bug in main.c's compiler.
 KNOWN_DIFFERENCES = {
-    # eval runs main in the process the compile-time code ran in.
-    "tests/ct/ct_globals": "globals keep the values compile-time code gave them (a compiled program starts fresh)",
-    "tests/ct/event_objects": "compile-time output shares stdout with the program's",
-    "tests/ct/event_handler": "compile-time output shares stdout with the program's",
-    "tests/general/start_override": "eval calls main; there is no _start to override",
-    "tests/general/bss_override": "the program's memory layout (ct-output-set-bss) does not apply to eval",
     # Not in main.c's compiler.
     "tests/general/py_raw_body": ":py definitions need the Python compiler",
+    # A program's own entry point sets up the process's stacks: eval calls main.
+    "tests/general/start_override": "eval calls main; there is no _start to override",
 }
 
 

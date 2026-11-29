@@ -16,4 +16,8 @@ word main
     foreachwith i
         1 i @ + puti cr
     end
+
+    # foreachwith consumes only the list.
+    42 { 7 } foreachwith j j @ puti cr end
+    puti cr
 end

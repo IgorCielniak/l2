@@ -64,6 +64,14 @@ int l2_eval_cstr(const char *source);
 void eval_env(const char *source, long source_len, long stack_top_addr);
 
 /*
+ * Evaluate the L2 file at `path` (`path_len` bytes, not NUL-terminated) like
+ * `eval`: its results are pushed on the caller's data stack.  `here` and
+ * diagnostics name the file, and its relative imports are found next to it.
+ * Called from L2 as `"prog.sl" eval_file` (extern eval_file 2 0).
+ */
+void eval_file(const char *path, long path_len);
+
+/*
  * Compile a self-contained L2 snippet at runtime into an executable
  * function.  The returned pointer refers to native code that follows the
  * standard L2 calling convention:

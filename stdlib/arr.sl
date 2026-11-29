@@ -445,7 +445,6 @@ word foreachwith
             out out @ body @ list-extend !
             out out @ name_tok @ "end" fw-append-lex-at !
             out out @ name_tok @ "end" fw-append-lex-at !
-            out out @ name_tok @ "drop" fw-append-lex-at !
             out @ ct-parser-inject
         end
     end

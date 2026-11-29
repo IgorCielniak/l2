@@ -28,19 +28,76 @@
  * instead, so a step that may fail does not take the host process down. */
 static jmp_buf *g_l2_exit_guard = NULL;
 
+/* While a compile error may still be recovered (see parser_run_loop),
+ * stderr writes go to a memory stream: the message of an error a handler
+ * repairs is dropped; anything else is passed on to the real stderr. */
+static FILE *g_l2_stderr_real = NULL;
+static char *g_l2_capture_buf = NULL;
+static size_t g_l2_capture_len = 0;
+
+static void l2_capture_end(void) {
+    if (!g_l2_stderr_real) return;
+    fflush(stderr);
+    FILE *cap = stderr;
+    stderr = g_l2_stderr_real;
+    g_l2_stderr_real = NULL;
+    if (g_l2_capture_len) fwrite(g_l2_capture_buf, 1, g_l2_capture_len, stderr);
+    fflush(stderr);
+    fclose(cap);
+    free(g_l2_capture_buf);
+    g_l2_capture_buf = NULL;
+    g_l2_capture_len = 0;
+}
+
 static void l2_exit(int code) {
     if (code != 0 && g_l2_exit_guard) {
         jmp_buf *guard = g_l2_exit_guard;
         g_l2_exit_guard = NULL;
         longjmp(*guard, 1);
     }
+    l2_capture_end();
     exit(code);
 }
 #define exit(code) l2_exit(code)
 
+static void l2_capture_begin(void) {
+    if (g_l2_stderr_real) return;
+    fflush(stderr);
+    FILE *cap = open_memstream(&g_l2_capture_buf, &g_l2_capture_len);
+    if (!cap) return;
+    g_l2_stderr_real = stderr;
+    stderr = cap;
+}
+
+/* Pass what was captured so far on to the real stderr. */
+static void l2_capture_flush(void) {
+    if (!g_l2_stderr_real) return;
+    fflush(stderr);
+    if (!g_l2_capture_len) return;
+    l2_capture_end();
+    l2_capture_begin();
+}
+
+/* What was captured since the last flush (caller frees); capture ends. */
+static char *l2_capture_take(void) {
+    if (!g_l2_stderr_real) return strdup("");
+    fclose(stderr);     /* sets the buffer and its length */
+    stderr = g_l2_stderr_real;
+    g_l2_stderr_real = NULL;
+    char *text = strndup(g_l2_capture_buf ? g_l2_capture_buf : "", g_l2_capture_len);
+    free(g_l2_capture_buf);
+    g_l2_capture_buf = NULL;
+    g_l2_capture_len = 0;
+    return text;
+}
+
 /* Nesting depth of eval runs (eval'd code can call host words that eval);
  * an error inside one names the flags that expose the host's words. */
 static int g_l2_eval_depth = 0;
+
+/* The file an eval reads (eval_file), or NULL for source text: its path
+ * names the source and its directory resolves relative imports. */
+static const char *g_l2_eval_path = NULL;
 
 #define ARRAY_LEN(x) (sizeof(x) / sizeof((x)[0]))
 
@@ -64,6 +121,9 @@ int l2_eval_inline(const char *source, long source_len);
 int l2_eval_inline_cstr(const char *source);
 void eval(const char *source, long source_len);
 int eval_cstr(const char *source);
+/* eval of a file: as eval, with the file's path for here, diagnostics and
+ * its relative imports. */
+void eval_file(const char *path, long path_len);
 int eval_scalar(const char *source, long source_len);
 
 // Runtime compilation returns an executable L2-ABI trampoline; release it with
@@ -255,7 +315,23 @@ typedef struct {
      * and its path, for token-origin; NULL for a made-up token. */
     const char *src;
     const char *src_path;
+    /* The transformations that made the token (macro expansions, rewrites,
+     * token hooks), innermost last; shared, never changed. */
+    const struct ExpFrame *chain;
+    /* An origin given explicitly (token-from-origin): a SourceOrigin map. */
+    const void *origin;
 } Token;
+
+/* One transformation applied to a token: its kind ("macro", "reader",
+ * "grammar", "token-hook"), the macro/rule/hook name, the token that
+ * triggered it and, for a macro, its Word (the definition origin). */
+typedef struct ExpFrame {
+    const char *kind;
+    char *name;
+    Token call_site;
+    struct Word *def;
+    const struct ExpFrame *parent;
+} ExpFrame;
 
 VEC_DECL(TokenVec, Token);
 
@@ -392,6 +468,11 @@ typedef struct {
     char *terminator;
     bool inline_def;
     bool preserve_def;
+    /* The compile-time stack depth when the definition started: what
+     * immediate words in its body leave there is dropped at its end, as the
+     * Python compiler's separate compile-time stack never reaches the
+     * program. */
+    size_t ct_depth;
 } Definition;
 
 typedef struct {
@@ -430,6 +511,8 @@ typedef struct {
 } FunctionEmitter;
 
 typedef struct Word Word;
+static Token token_derive(const Token *template, const char *lexeme, const char *kind, const char *name,
+                          const Token *trigger, Word *def);
 typedef struct CompileTimeVM CompileTimeVM;
 typedef struct Parser Parser;
 
@@ -455,6 +538,9 @@ struct Word {
     int extern_outputs;
     char **extern_arg_types;
     int extern_arg_count;
+    /* A C signature ending in `...`: a call passes, on top, the number of
+     * extra arguments below it. */
+    bool extern_variadic;
     char *extern_ret_type;
     bool inline_def;
     Definition *definition;
@@ -485,6 +571,11 @@ struct Word {
     char *source_text;
     const char *source_src;
     int source_start;
+    /* The token that started the definition (its definition origin). */
+    Token def_token;
+    /* A built-in that is compile-time only (l2_ct_only_words). */
+    bool ct_only;
+    bool has_def_token;
     bool prefer_l2;
     /* Set for words eval read from the host program's embedded source: the
      * definition it read, so a later redefinition by eval'd code is not
@@ -692,6 +783,8 @@ static bool tokenizer_next(Tokenizer *tokenizer, Token *out) {
     if (!tokenizer_next_impl(tokenizer, out)) return false;
     out->src = tokenizer->source;
     out->src_path = tokenizer->path;
+    out->chain = NULL;
+    out->origin = NULL;
     return true;
 }
 
@@ -1035,9 +1128,25 @@ struct Parser {
         Definition *def;
         int64_t priority;
         size_t token_start;     /* the body's first token */
+        Token start_token;      /* `macro` */
     } macro_body;
     /* Set by `priority N` for the next definition. */
     bool has_pending_priority;
+    /* Emits made while the parser has not advanced join in call order:
+     * the input position of the first and the tokens emitted since. */
+    bool emit_anchor_set;
+    size_t emit_anchor_pos;
+    size_t emit_anchor_len;
+    /* Compile-error recovery: parser_run_loop nesting, and the outermost
+     * token list while a nested parse (subparse, macro recompile) runs on
+     * its own. */
+    int run_depth;
+    int nested_tokens;
+    /* cstruct layouts by name: (size << 16) | align. */
+    StrMap cstructs;
+    bool cstructs_ready;
+    TokenVec outer_tokens;
+    bool outer_exhausted;
     int64_t pending_priority;
     /* Quotations waiting for their `$( )` expressions to be parsed. */
     QuoteTemplate **pending_quotes;
@@ -1059,12 +1168,21 @@ struct Parser {
         MatchSpec *match_spec;
         bool match_open;
         StrVec match_names;
+        /* The `else` frames an `else <cond> if` chain on one line merged
+         * into this frame (see parser_flexible_end). */
+        int chain;
     } *control_stack;
     size_t control_len;
     size_t control_cap;
     int label_counter;
     int gensym_counter;
     char *token_hook;
+    /* Running transformations whose injected tokens get a frame (token
+     * hooks), and the macros whose bodies run (ct-macro-context). */
+    struct { const char *kind; char *name; Token trigger; } *exp_ctx;
+    size_t exp_ctx_len, exp_ctx_cap;
+    struct { char *name; struct Word *word; Token trigger; } *macro_ctx;
+    size_t macro_ctx_len, macro_ctx_cap;
     /* Language packs (ct-lang-*): each owns token hooks and words, which
      * work only while it is active. */
     struct LangPack *packs;
@@ -1142,6 +1260,18 @@ struct CtValue {
     } as;
 };
 
+/* The Diagnostic of an error raised with ct-diagnostic-raise, used for its
+ * compiler.error event. */
+static CtValue g_pending_error_diag;
+/* The diagnostic code of the error being raised, when its raiser knows it
+ * (ct-parser-error); otherwise it is told from the message. */
+static const char *g_pending_error_code;
+
+/* The VM compile errors found outside it (emission) are dispatched on. */
+static CompileTimeVM *g_recovery_vm;
+static bool recovery_retry_inline(CompileTimeVM *vm, const char *message);
+static void recovery_inline_succeeded(CompileTimeVM *vm);
+
 struct CompileTimeVM {
     Parser *parser;
     Dictionary *dictionary;
@@ -1150,6 +1280,8 @@ struct CompileTimeVM {
     IntVec loop_remaining;
     IntVec loop_begin;
     IntVec loop_initial;
+    /* The return stack depth below each loop's counter. */
+    IntVec loop_rdepth;
     StrVec call_stack;
     /* Macro expansion: the running body's parameter bindings and output. */
     char **binding_names;
@@ -1414,6 +1546,7 @@ static void parser_push_control(Parser *parser, const char *type) {
     VEC_INIT(&parser->control_stack[parser->control_len].with_names);
     parser->control_stack[parser->control_len].frame = NULL;
     parser->control_stack[parser->control_len].match_spec = NULL;
+    parser->control_stack[parser->control_len].chain = 0;
     parser->control_stack[parser->control_len].match_open = false;
     VEC_INIT(&parser->control_stack[parser->control_len].match_names);
     parser->control_len++;
@@ -1464,6 +1597,8 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->reader = reader;
     VEC_INIT(&parser->tokens);
     parser->pos = 0;
+    parser->emit_anchor_set = false;
+    parser->emit_anchor_len = 0;
     parser->tokenizer_exhausted = false;
     VEC_INIT(&parser->module.forms);
     strmap_init(&parser->module.variables);
@@ -1610,6 +1745,7 @@ static char *parser_new_label(Parser *parser, const char *prefix) {
 }
 
 static void ct_vm_init(CompileTimeVM *vm, Parser *parser) {
+    g_recovery_vm = vm;
     vm->parser = parser;
     vm->dictionary = parser->dictionary;
     ct_stack_init(&vm->stack);
@@ -1617,6 +1753,7 @@ static void ct_vm_init(CompileTimeVM *vm, Parser *parser) {
     VEC_INIT(&vm->loop_remaining);
     VEC_INIT(&vm->loop_begin);
     VEC_INIT(&vm->loop_initial);
+    VEC_INIT(&vm->loop_rdepth);
     VEC_INIT(&vm->call_stack);
     vm->binding_names = NULL;
     vm->binding_values = NULL;
@@ -1632,6 +1769,7 @@ static void ct_vm_reset(CompileTimeVM *vm) {
     vm->loop_remaining.len = 0;
     vm->loop_begin.len = 0;
     vm->loop_initial.len = 0;
+    vm->loop_rdepth.len = 0;
     vm->call_stack.len = 0;
 }
 
@@ -2089,14 +2227,19 @@ static void ct_match_leave(CompileTimeVM *vm);
 static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
     size_t loops = vm->loop_remaining.len;
     ct_execute_nodes_body(vm, nodes);
-    /* Counters of loops left by `ret` are still on the return stack. */
-    for (size_t k = loops; k < vm->loop_remaining.len && vm->rstack.len > 0; k++) {
-        vm->rstack.len--;
+    /* A loop left by `ret`: its counter goes when it is still on top of the
+     * return stack; a word that dropped it first (`rdrop ret`) keeps the
+     * rest. */
+    for (size_t k = vm->loop_rdepth.len; k > loops; k--) {
+        if (vm->rstack.len == (size_t)vm->loop_rdepth.data[k - 1] + 1) vm->rstack.len--;
     }
     vm->loop_remaining.len = loops;
+    vm->loop_rdepth.len = loops;
     vm->loop_begin.len = loops;
     vm->loop_initial.len = loops;
 }
+
+static void ct_intrinsic_emit(CompileTimeVM *vm);
 
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
     StrMap labels;
@@ -2145,6 +2288,29 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
         }
         if (node.kind == OP_WORD) {
             const char *name = node.data.word;
+            if (vm->runtime_mode && strcmp(name, "get_addr") == 0) {
+                /* The address of the next instruction: its index here, which
+                 * `jmp` in the same word goes back to. */
+                ct_stack_push(&vm->stack, ct_make_int((int64_t)ip + 1));
+                ip++;
+                continue;
+            }
+            if (vm->runtime_mode && strcmp(name, "jmp") == 0 && vm->stack.len > 0 &&
+                vm->stack.data[vm->stack.len - 1].kind == CT_INT) {
+                int64_t target = vm->stack.data[vm->stack.len - 1].as.i64;
+                if (!ct_word_ptr_target(target) && target >= 0 && (size_t)target <= nodes->len) {
+                    vm->stack.len--;
+                    ip = (size_t)target;
+                    continue;
+                }
+            }
+            if (!vm->runtime_mode && strcmp(name, "emit") == 0) {
+                /* At compile time `emit` is always the built-in splice, so a
+                 * user's `emit` never changes a macro. */
+                ct_intrinsic_emit(vm);
+                ip++;
+                continue;
+            }
             if (strcmp(name, "begin") == 0) {
                 VEC_PUSH(&begin_stack, (int)ip);
                 ip++;
@@ -2264,6 +2430,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             }
             /* The counter is on the return stack, as in a compiled program
              * (`r@` in the body reads it). */
+            VEC_PUSH(&vm->loop_rdepth, (int)vm->rstack.len);
             ct_stack_push(&vm->rstack, ct_make_int(count));
             VEC_PUSH(&vm->loop_remaining, (int)count);
             VEC_PUSH(&vm->loop_begin, (int)ip);
@@ -2321,6 +2488,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 vm->loop_remaining.len--;
                 vm->loop_begin.len--;
                 vm->loop_initial.len--;
+                vm->loop_rdepth.len--;
                 if (vm->rstack.len) vm->rstack.len--;
             }
             ip++;
@@ -2345,6 +2513,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 vm->loop_remaining.len--;
                 vm->loop_begin.len--;
                 vm->loop_initial.len--;
+                vm->loop_rdepth.len--;
                 ip++;
             }
             continue;
@@ -2397,8 +2566,20 @@ static bool ct_type_is_float(const char *type) {
 /* An `extern` C function called from the VM: found in the process with
  * dlsym and called with up to six integer or pointer arguments (a string is
  * a pointer to its bytes), as a compiled program would. */
+static bool l2_vm_stack_eval(CompileTimeVM *vm, const char *name);
+static char *l2_read_eval_file(const char *path, long *out_len);
+
 static void ct_call_extern(CompileTimeVM *vm, Word *word) {
+    /* eval and eval_env take the caller's data stack (r12): the VM runs
+     * them on its own stack. */
+    if (l2_vm_stack_eval(vm, word->name)) return;
     int argc = word->extern_arg_count > 0 ? word->extern_arg_count : word->extern_inputs;
+    if (word->extern_variadic) {
+        /* The count of extra arguments, on top (not passed to C). */
+        int64_t extra = ct_pop_int(vm);
+        if (extra < 0) ct_trace_error(vm, "a variadic extern's argument count must not be negative");
+        argc += (int)extra;
+    }
     bool returns = word->extern_arg_count > 0
         ? !(word->extern_ret_type && strcmp(word->extern_ret_type, "void") == 0)
         : word->extern_outputs > 0;
@@ -2463,9 +2644,11 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
 }
 
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
-    if ((strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0) && vm->stack.len > 0) {
-        /* `&name call`: a word pointer made at compile time names a Word,
-         * not native code, so the call runs that word here. */
+    if ((strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0
+         || strcmp(word->name, "exec_word_ptr") == 0) && vm->stack.len > 0) {
+        /* `&name call` (or exec_word_ptr): a word pointer made at compile
+         * time names a Word, not native code, so the call runs that word
+         * here. */
         CtValue top = vm->stack.data[vm->stack.len - 1];
         Word *target = top.kind == CT_INT ? ct_word_ptr_target(top.as.i64) : NULL;
         if (target) {
@@ -2494,6 +2677,13 @@ static void ct_word_call(CompileTimeVM *vm, Word *word) {
     VEC_PUSH(&vm->call_stack, str_dup(word->name));
     if (word->runtime_only) {
         fprintf(stderr, "[error] word '%s' is runtime-only and cannot be executed at compile time\n", word->name);
+        exit(1);
+    }
+    if (vm->runtime_mode && word->ct_only && word->ct_intrinsic && !word->definition && !word->asm_def
+        && !word->host_seeded) {
+        /* A compile-time-only built-in: a running program cannot call it
+         * (a compiled one could not contain it). */
+        fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", word->name);
         exit(1);
     }
     if (word->compile_time_override) {
@@ -2561,16 +2751,30 @@ static void ct_word_call(CompileTimeVM *vm, Word *word) {
             vm->call_stack.len--;
             return;
         }
+        char *message;
         if (g_l2_eval_depth > 0 && !word->host_seeded) {
-            fprintf(stderr,
+            message = str_printf(
                     "[error] eval: unknown word '%s'\n"
                     "[error] if it is one of the program's own words, build the program with "
                     "--source-embed (eval reads its source) or with --word-table plus --no-dce or "
                     "`preserve word` (eval calls its native code)\n",
                     word->name);
         } else {
-            fprintf(stderr, "[error] word '%s' has no compile-time definition\n", word->name);
+            message = str_printf("[error] word '%s' has no compile-time definition\n", word->name);
         }
+        /* In a running program the word may still be supplied by a
+         * compiler.error handler (the emit stage); at compile time the
+         * parser's recovery handles it. */
+        if (vm->runtime_mode && recovery_retry_inline(vm, message)) {
+            free(message);
+            vm->call_stack.len--;
+            Word *now = dictionary_lookup(vm->dictionary, word->name);
+            ct_word_call(vm, now ? now : word);
+            recovery_inline_succeeded(vm);
+            return;
+        }
+        if (!vm->runtime_mode) fputs(message, stderr);
+        free(message);
         exit(1);
     }
     ct_execute_nodes(vm, &def->body);
@@ -2677,6 +2881,15 @@ static void ct_intrinsic_r_fetch(CompileTimeVM *vm) {
 
 static void ct_intrinsic_rdrop(CompileTimeVM *vm) {
     ct_stack_pop(&vm->rstack);
+}
+
+static void ct_intrinsic_rswap(CompileTimeVM *vm) {
+    if (vm->rstack.len < 2) {
+        ct_trace_error(vm, "rswap needs two return stack cells");
+    }
+    CtValue top = vm->rstack.data[vm->rstack.len - 1];
+    vm->rstack.data[vm->rstack.len - 1] = vm->rstack.data[vm->rstack.len - 2];
+    vm->rstack.data[vm->rstack.len - 2] = top;
 }
 
 static void ct_intrinsic_add(CompileTimeVM *vm) {
@@ -3348,10 +3561,33 @@ static void ct_intrinsic_parser_inject(CompileTimeVM *vm) {
     }
     TokenVec injected;
     VEC_INIT(&injected);
+    Parser *parser = vm->parser;
     for (size_t i = 0; i < list->items.len; i++) {
-        VEC_PUSH(&injected, list->items.data[i].as.token);
+        Token *t = &list->items.data[i].as.token;
+        if (parser->exp_ctx_len) {
+            /* Inside a token hook: the tokens gain its frame. */
+            __typeof__(parser->exp_ctx[0]) *ctx = &parser->exp_ctx[parser->exp_ctx_len - 1];
+            VEC_PUSH(&injected, token_derive(t, t->lexeme, ctx->kind, ctx->name, &ctx->trigger, NULL));
+        } else {
+            VEC_PUSH(&injected, *t);
+        }
     }
-    parser_inject_tokens(vm->parser, &injected);
+    parser_inject_tokens(parser, &injected);
+}
+
+static void parser_push_exp_ctx(Parser *parser, const char *kind, const char *name, Token trigger) {
+    if (parser->exp_ctx_len == parser->exp_ctx_cap) {
+        parser->exp_ctx_cap = parser->exp_ctx_cap ? parser->exp_ctx_cap * 2 : 4;
+        parser->exp_ctx = xrealloc(parser->exp_ctx, parser->exp_ctx_cap * sizeof(*parser->exp_ctx));
+    }
+    parser->exp_ctx[parser->exp_ctx_len].kind = kind;
+    parser->exp_ctx[parser->exp_ctx_len].name = str_dup(name);
+    parser->exp_ctx[parser->exp_ctx_len].trigger = trigger;
+    parser->exp_ctx_len++;
+}
+
+static void parser_pop_exp_ctx(Parser *parser) {
+    if (parser->exp_ctx_len) free(parser->exp_ctx[--parser->exp_ctx_len].name);
 }
 
 static void ct_intrinsic_set_token_hook(CompileTimeVM *vm) {
@@ -3373,6 +3609,7 @@ static void ct_intrinsic_parse_error(CompileTimeVM *vm) {
     char *msg = ct_pop_str(vm);
     fprintf(stderr, "[error] %s\n", msg);
     free(msg);
+    g_pending_error_code = "ct-parser-error-raised";
     exit(1);
 }
 
@@ -3512,6 +3749,21 @@ static Token token_copy_with(const Token *source, const char *lexeme) {
         tok.line = source->line;
         tok.column = source->column;
     }
+    return tok;
+}
+
+/* A token with `template`'s provenance and one more expansion frame. */
+static Token token_derive(const Token *template, const char *lexeme, const char *kind, const char *name,
+                          const Token *trigger, Word *def) {
+    Token tok = template ? *template : (Token){0};
+    tok.lexeme = str_dup(lexeme);
+    ExpFrame *frame = (ExpFrame *)xmalloc(sizeof(ExpFrame));
+    frame->kind = kind;
+    frame->name = str_dup(name);
+    frame->call_site = trigger ? *trigger : (Token){0};
+    frame->def = def;
+    frame->parent = template ? template->chain : NULL;
+    tok.chain = frame;
     return tok;
 }
 
@@ -3725,7 +3977,20 @@ static void ct_intrinsic_emit(CompileTimeVM *vm) {
         VEC_PUSH(out, token_copy_with(t, t->lexeme));
     }
     if (!vm->emit_out) {
-        parser_inject_tokens(vm->parser, &local);
+        Parser *parser = vm->parser;
+        if (parser->emit_anchor_set && parser->emit_anchor_pos == parser->pos &&
+            parser->pos + parser->emit_anchor_len <= parser->tokens.len) {
+            parser->pos += parser->emit_anchor_len;
+            parser_inject_tokens(parser, &local);
+            parser->pos -= parser->emit_anchor_len;
+            parser->emit_anchor_len += local.len;
+        } else {
+            parser_inject_tokens(parser, &local);
+            parser->emit_anchor_set = true;
+            parser->emit_anchor_pos = parser->pos;
+            parser->emit_anchor_len = local.len;
+        }
+        VEC_FREE(&local);
     }
 }
 
@@ -5033,6 +5298,7 @@ static void ct_intrinsic_parser_error_at(CompileTimeVM *vm) {
     }
     fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
     free(message);
+    g_pending_error_code = "ct-parser-error-raised";
     exit(1);
 }
 
@@ -5075,6 +5341,15 @@ static void ct_intrinsic_macro_get_by_name(CompileTimeVM *vm) {
 
 /* Compile a macro's body again from tokens, as `macro name (params) body ;`
  * would: the parser runs on the body's tokens alone, then carries on. */
+/* A nested parse is about to run on its own token list: the outermost one
+ * is kept where compile-error recovery can put it back. */
+static void parser_enter_nested_tokens(Parser *parser) {
+    if (parser->nested_tokens++ == 0) {
+        parser->outer_tokens = parser->tokens;
+        parser->outer_exhausted = parser->tokenizer_exhausted;
+    }
+}
+
 static void parser_recompile_macro(Parser *parser, Word *word, char **params, int param_count, CtList *body) {
     TokenVec saved_tokens = parser->tokens;
     size_t saved_pos = parser->pos;
@@ -5092,6 +5367,7 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
     }
     Token end = token_copy_with(body->items.len ? &body->items.data[body->items.len - 1].as.token : NULL, ";");
     VEC_PUSH(&tokens, end);
+    parser_enter_nested_tokens(parser);
     parser->tokens = tokens;
     parser->pos = 0;
     parser->tokenizer_exhausted = true;
@@ -5111,6 +5387,7 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
     parser->macro_body.control_depth = parser->control_len;
     parser->macro_body.def = def;
     parser->macro_body.token_start = 0;
+    parser->macro_body.start_token = word->def_token;
     parser_run_loop(parser);
     if (parser->macro_body.active) {
         fprintf(stderr, "[error] ct-macro-set: the body of macro '%s' does not end where it should\n", word->name);
@@ -5120,6 +5397,7 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
     parser->tokens = saved_tokens;
     parser->pos = saved_pos;
     parser->tokenizer_exhausted = saved_exhausted;
+    parser->nested_tokens--;
     parser->current_def = saved_def;
     parser->control_len = saved_control;
     parser->last_token = saved_last;
@@ -5657,6 +5935,7 @@ static void ct_intrinsic_rng_range(CompileTimeVM *vm) {
 static void ct_intrinsic_diagnostic_error(CompileTimeVM *vm) {
     char *message = ct_strict_pop_string(vm, "ct-diagnostic-error");
     fprintf(stderr, "[error] %s\n", message);
+    g_pending_error_code = "ct-diagnostic-raised";
     exit(1);
 }
 
@@ -5672,6 +5951,7 @@ static void ct_intrinsic_diagnostic_error_at(CompileTimeVM *vm) {
         ct_trace_error(vm, "ct-diagnostic-error-at: line and column are 1-based");
     }
     fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    g_pending_error_code = "ct-diagnostic-raised";
     exit(1);
 }
 
@@ -5851,6 +6131,7 @@ static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
 /* A token's place in its text: the code point offsets, 1-based line and
  * column of its start and end, as a map read by the source-origin-* words. */
 static CtValue ct_token_origin_value(Token *tok) {
+    if (tok->origin) return ct_make_map((CtMap *)tok->origin);
     CtMap *origin = ct_map_new();
     int64_t vals[6] = {0, 0, 1, 1, 1, 1};     /* start end start_line start_column end_line end_column */
     if (tok->src) {
@@ -5899,6 +6180,111 @@ static void ct_origin_field(CompileTimeVM *vm, const char *word, const char *key
         ct_trace_error(vm, msg);
     }
     ct_stack_push(&vm->stack, out);
+}
+
+/* ---- Expansion frames ---------------------------------------------------- *
+ * A frame is a map {expansion-frame: 1, kind, name, call-site, definition-
+ * origin}: one transformation that made a token. */
+
+static CtValue ct_word_origin_value(Word *word) {
+    if (!word || !word->has_def_token || (!word->def_token.src && !word->def_token.origin)) return ct_make_nil();
+    return ct_token_origin_value(&word->def_token);
+}
+
+static CtValue ct_frame_value(const ExpFrame *f) {
+    CtMap *m = ct_map_new();
+    ct_map_put(m, ct_str_key("expansion-frame"), ct_make_int(1));
+    ct_map_put(m, ct_str_key("kind"), ct_make_str(f->kind));
+    ct_map_put(m, ct_str_key("name"), ct_make_str(f->name));
+    Token site = f->call_site;
+    ct_map_put(m, ct_str_key("call-site"), ct_token_origin_value(&site));
+    ct_map_put(m, ct_str_key("definition-origin"), ct_word_origin_value(f->def));
+    return ct_make_map(m);
+}
+
+/* token-expansion-chain [* | token] -> [* | frames] (outermost first) */
+static void ct_intrinsic_token_expansion_chain(CompileTimeVM *vm) {
+    Token tok = ct_strict_pop_token(vm, "token-expansion-chain");
+    size_t n = 0;
+    for (const ExpFrame *f = tok.chain; f; f = f->parent) n++;
+    CtList *out = ct_list_new();
+    for (size_t i = 0; i < n; i++) VEC_PUSH(&out->items, ct_make_nil());
+    size_t i = n;
+    for (const ExpFrame *f = tok.chain; f; f = f->parent) out->items.data[--i] = ct_frame_value(f);
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+static void ct_frame_field(CompileTimeVM *vm, const char *word, const char *key) {
+    CtValue v = ct_pop(vm);
+    CtValue mark, out;
+    if (v.kind != CT_MAP || !ct_map_lookup(v.as.map, ct_str_key("expansion-frame"), &mark)
+        || !ct_map_lookup(v.as.map, ct_str_key(key), &out)) {
+        char *msg = str_printf("%s expects an ExpansionFrame, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    ct_stack_push(&vm->stack, out);
+}
+
+/* expansion-frame-* [* | frame] -> [* | field] */
+static void ct_intrinsic_frame_kind(CompileTimeVM *vm) { ct_frame_field(vm, "expansion-frame-kind", "kind"); }
+static void ct_intrinsic_frame_name(CompileTimeVM *vm) { ct_frame_field(vm, "expansion-frame-name", "name"); }
+static void ct_intrinsic_frame_call_site(CompileTimeVM *vm) {
+    ct_frame_field(vm, "expansion-frame-call-site", "call-site");
+}
+static void ct_intrinsic_frame_definition_origin(CompileTimeVM *vm) {
+    ct_frame_field(vm, "expansion-frame-definition-origin", "definition-origin");
+}
+
+/* token-from-origin [*, lexeme | origin] -> [* | token] */
+static void ct_intrinsic_token_from_origin(CompileTimeVM *vm) {
+    CtValue origin = ct_pop(vm);
+    CtValue start_line, start_column, start, end;
+    if (origin.kind != CT_MAP || !ct_map_lookup(origin.as.map, ct_str_key("start_line"), &start_line)
+        || !ct_map_lookup(origin.as.map, ct_str_key("start_column"), &start_column)
+        || !ct_map_lookup(origin.as.map, ct_str_key("start"), &start)
+        || !ct_map_lookup(origin.as.map, ct_str_key("end"), &end)) {
+        char *msg = str_printf("token-from-origin expects a SourceOrigin, got %s", ct_kind_name(origin.kind));
+        ct_trace_error(vm, msg);
+    }
+    CtValue lexeme = ct_pop(vm);
+    const char *text = lexeme.kind == CT_STR ? lexeme.as.str
+                       : lexeme.kind == CT_TOKEN ? lexeme.as.token.lexeme : NULL;
+    if (!text) {
+        char *msg = str_printf("token-from-origin expects a lexeme string, got %s", ct_kind_name(lexeme.kind));
+        ct_trace_error(vm, msg);
+    }
+    if (!*text) ct_trace_error(vm, "token-from-origin: lexeme must not be empty");
+    Token tok = {0};
+    tok.lexeme = str_dup(text);
+    tok.line = (int)start_line.as.i64;
+    tok.column = start_column.as.i64 > 0 ? (int)start_column.as.i64 - 1 : 0;
+    tok.start = (int)start.as.i64;
+    tok.end = (int)end.as.i64;
+    tok.origin = origin.as.map;
+    ct_stack_push(&vm->stack, ct_make_token(tok));
+}
+
+/* ct-macro-context [*] -> [* | context]: the running macro's name,
+ * definition origin and call site, and the trace of the macros running. */
+static void ct_intrinsic_macro_context(CompileTimeVM *vm) {
+    Parser *parser = vm->parser;
+    if (!parser->macro_ctx_len) ct_trace_error(vm, "ct-macro-context is only available while a macro body runs");
+    CtList *trace = ct_list_new();
+    CtMap *current = NULL;
+    for (size_t i = 0; i < parser->macro_ctx_len; i++) {
+        CtMap *m = ct_map_new();
+        ct_map_put(m, ct_str_key("macro"), ct_make_str(parser->macro_ctx[i].name));
+        ct_map_put(m, ct_str_key("definition-origin"), ct_word_origin_value(parser->macro_ctx[i].word));
+        ct_map_put(m, ct_str_key("call-site"), ct_token_origin_value(&parser->macro_ctx[i].trigger));
+        VEC_PUSH(&trace->items, ct_make_map(m));
+        current = m;
+    }
+    CtMap *out = ct_map_new();
+    ct_map_put(out, ct_str_key("macro"), ct_map_get_or_nil(current, "macro"));
+    ct_map_put(out, ct_str_key("definition-origin"), ct_map_get_or_nil(current, "definition-origin"));
+    ct_map_put(out, ct_str_key("call-site"), ct_map_get_or_nil(current, "call-site"));
+    ct_map_put(out, ct_str_key("expansion-trace"), ct_make_list(trace));
+    ct_stack_push(&vm->stack, ct_make_map(out));
 }
 
 /* source-origin-* [* | origin] -> [* | field] */
@@ -6187,7 +6573,9 @@ static bool parser_run_pack_hooks(Parser *parser, Token token) {
         }
         size_t depth = parser->ct_vm->stack.len;
         ct_stack_push(&parser->ct_vm->stack, ct_make_token(token));
+        parser_push_exp_ctx(parser, "token-hook", handlers[i], token);
         ct_word_call(parser->ct_vm, hook);
+        parser_pop_exp_ctx(parser);
         if (parser->ct_vm->stack.len != depth + 1) {
             fprintf(stderr, "[error] token hook '%s' must have the stack effect [* | token] -> [* | handled?]\n",
                     handlers[i]);
@@ -6876,7 +7264,7 @@ static void rw_check_loop(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *ru
 
 /* Replace tokens[start:end] with the replacement, each token placed at the
  * first matched token. */
-static void rw_splice(TokenVec *tokens, size_t start, size_t end, StrVec *replaced) {
+static void rw_splice(TokenVec *tokens, size_t start, size_t end, StrVec *replaced, RwRule *rule) {
     Token template = tokens->data[start];
     size_t old_len = tokens->len;
     size_t new_len = old_len - (end - start) + replaced->len;
@@ -6886,9 +7274,8 @@ static void rw_splice(TokenVec *tokens, size_t start, size_t end, StrVec *replac
     }
     memmove(&tokens->data[start + replaced->len], &tokens->data[end], (old_len - end) * sizeof(Token));
     for (size_t i = 0; i < replaced->len; i++) {
-        Token t = template;
-        t.lexeme = str_dup(replaced->data[i]);
-        tokens->data[start + i] = t;
+        tokens->data[start + i] = token_derive(&template, replaced->data[i], rw_stage_names[rule->stage], rule->name,
+                                               &template, NULL);
     }
     tokens->len = new_len;
 }
@@ -6906,7 +7293,7 @@ static void rw_commit(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *rule, 
         rw_check_loop(vm, e, run, rule, tokens->data, tokens->len, start, end, replaced);
     }
     CtList *before = rw_token_lexemes(tokens->data, start, end);
-    rw_splice(tokens, start, end, replaced);
+    rw_splice(tokens, start, end, replaced, rule);
     run->count++;
     rule->applied++;
     if (e->loop_detection) run->windows[rule->stage].length = tokens->len;
@@ -7915,6 +8302,7 @@ static void ct_intrinsic_diagnostic_raise(CompileTimeVM *vm) {
         ct_trace_error(vm, msg);
     }
     fprintf(stderr, "error[%s]: %s\n", ct_map_get_or_nil(d, "code").as.str, ct_map_get_or_nil(d, "message").as.str);
+    g_pending_error_diag = ct_make_map(d);
     exit(1);
 }
 
@@ -8009,8 +8397,13 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         ct_map_put(event, ct_str_key("payload"), ct_deep_clone(payload, &memo));
         free(memo.data);
         size_t depth = vm->stack.len;
+        /* A handler is compile-time code, also when a running program's
+         * error published the event. */
+        bool saved_mode = vm->runtime_mode;
+        vm->runtime_mode = false;
         ct_stack_push(&vm->stack, ct_make_map(event));
         ct_word_call(vm, word);
+        vm->runtime_mode = saved_mode;
         if (vm->stack.len != depth) {
             char *msg = str_printf("event handler '%s' must consume its event (stack effect: event --)",
                                    snapshot[i].handler);
@@ -8053,6 +8446,366 @@ static void ct_intrinsic_event_emit_object(CompileTimeVM *vm) {
     (void)has_stamp;      /* validated; the event is stamped when it is published, as in Python */
     ct_event_publish(vm, name, ct_map_get_or_nil(event, "payload"), NULL);
     ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ---- Compile-error recovery -------------------------------------------- *
+ * As in the Python compiler: each token the parser handles is a restore
+ * point (stage "parse"); an unknown word found when emitting or running a
+ * program is one of stage "emit".  A compile error publishes
+ * compiler.error.<category> and compiler.error; a handler may repair the
+ * cause (define the missing word), pick a restore point (ct-recovery-jump)
+ * and resume (ct-recovery-resume): the parse goes on from that point, or
+ * the word is looked up again.  Consecutive retries of one error form a
+ * chain bounded by the retry limit in force when it started. */
+
+typedef struct {
+    int64_t id;
+    const char *stage;
+    size_t pos;
+    Token token;
+    bool has_token;
+    Token last;
+    bool has_last;
+} RestorePoint;
+
+#define L2_RESTORE_POINTS 512
+static RestorePoint g_restore_points[L2_RESTORE_POINTS];
+static size_t g_restore_point_count, g_restore_point_next;
+static int64_t g_restore_point_counter;
+static int64_t g_recovery_retry_limit = 8;
+
+static struct {
+    bool active, started, retrying;
+    const char *stage;
+    int64_t limit, attempt;
+    CtValue last_diag;
+} g_recovery_chain;
+
+static struct {
+    bool active, resume;
+    const char *stage;
+    int64_t point_id;
+} g_active_recovery;
+static int g_recovery_dispatch_depth;
+
+static int64_t restore_point_add(const char *stage, size_t pos, const Token *token, const Token *last) {
+    RestorePoint *p = &g_restore_points[g_restore_point_next];
+    g_restore_point_next = (g_restore_point_next + 1) % L2_RESTORE_POINTS;
+    if (g_restore_point_count < L2_RESTORE_POINTS) g_restore_point_count++;
+    p->id = ++g_restore_point_counter;
+    p->stage = stage;
+    p->pos = pos;
+    p->has_token = token && token->lexeme;
+    if (p->has_token) p->token = *token;
+    p->has_last = last && last->lexeme;
+    if (p->has_last) p->last = *last;
+    return p->id;
+}
+
+static RestorePoint *restore_point_find(int64_t id) {
+    for (size_t k = 0; k < g_restore_point_count; k++) {
+        size_t i = (g_restore_point_next + L2_RESTORE_POINTS - 1 - k) % L2_RESTORE_POINTS;
+        if (g_restore_points[i].id == id) return &g_restore_points[i];
+    }
+    return NULL;
+}
+
+/* {id, stage, pos, lexeme, line, column} */
+static CtValue restore_point_value(RestorePoint *p) {
+    CtMap *m = ct_map_new();
+    ct_map_put(m, ct_str_key("id"), ct_make_int(p->id));
+    ct_map_put(m, ct_str_key("stage"), ct_make_str(p->stage));
+    ct_map_put(m, ct_str_key("pos"), ct_make_int((int64_t)p->pos));
+    ct_map_put(m, ct_str_key("lexeme"), ct_make_str(p->has_token ? p->token.lexeme : ""));
+    ct_map_put(m, ct_str_key("line"), ct_make_int(p->has_token ? p->token.line : 0));
+    ct_map_put(m, ct_str_key("column"), ct_make_int(p->has_token ? p->token.column : 0));
+    return ct_make_map(m);
+}
+
+static bool recovery_listening(void) {
+    return l2_events_enabled && l2_event_sub_len > 0;
+}
+
+/* The Python compiler's diagnostic code for a C compiler error, told from
+ * its message, with the code's category and phase (as Python registers
+ * them). */
+static const struct { const char *needle, *code, *category, *phase; } l2_error_codes[] = {
+    {"during emission", "emission-unknown-word", "emission_error", "emit"},
+    {"compile-time only and cannot be used at runtime", "emission-compile-only-word", "emission_error", "emit"},
+    {"unknown word '", "ct-word-unavailable", "ct_execution_error", "ct-execution"},
+    {"has no compile-time definition", "ct-word-unavailable", "ct_execution_error", "ct-execution"},
+    {"stack underflow", "ct-stack-underflow", "ct_execution_error", "ct-execution"},
+    {"static assertion failed", "static-assertion-failed", "ct_execution_error", "ct-execution"},
+    {"used outside of a for loop", "ct-loop-index-unavailable", "ct_execution_error", "ct-execution"},
+    {"is runtime-only", "ct-runtime-only-target", "ct_execution_error", "ct-execution"},
+    {"could not be run at compile time", "ct-asm-failed", "ct_execution_error", "ct-execution"},
+    {"expected integer on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
+    {" expects ", "ct-argument-type", "ct_execution_error", "ct-execution"},
+    {"unexpected 'end'", "parser-unexpected-end", "parser_error", "parse"},
+    {"nested definitions are not supported", "parser-nested-definition", "parser_error", "parse"},
+    {"unclosed control structure", "parser-control-unclosed", "parser_error", "parse"},
+    {"not enough macro parameters", "macro-insufficient-arguments", "macro_error", "macro-arguments"},
+    /* Set by their raisers. */
+    {"\001", "ct-parser-error-raised", "parser_error", "parse"},
+    {"\001", "ct-diagnostic-raised", "ct_diagnostic", "ct-diagnostic"},
+};
+
+static void l2_error_code_of(const char *message, const char **code, const char **category, const char **phase) {
+    *code = "compile-error";
+    *category = "unclassified_error";
+    *phase = NULL;
+    const char *known = g_pending_error_code;
+    g_pending_error_code = NULL;
+    for (size_t i = 0; i < ARRAY_LEN(l2_error_codes); i++) {
+        if (known ? strcmp(known, l2_error_codes[i].code) == 0 : strstr(message, l2_error_codes[i].needle) != NULL) {
+            *code = l2_error_codes[i].code;
+            *category = l2_error_codes[i].category;
+            *phase = l2_error_codes[i].phase;
+            return;
+        }
+    }
+}
+
+/* The Diagnostic of an error whose message the C compiler printed: the
+ * text of its first "[error] " line. */
+static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const char *note) {
+    if (g_pending_error_diag.kind == CT_MAP && !note) {
+        CtValue d = g_pending_error_diag;
+        g_pending_error_diag = ct_make_nil();
+        return d;
+    }
+    g_pending_error_diag = ct_make_nil();
+    const char *start = text;
+    const char *tag = strstr(text, "[error] ");
+    if (tag) start = tag + 8;
+    else while (*start && isspace((unsigned char)*start)) start++;
+    size_t len = strcspn(start, "\n");
+    char *message = note ? str_printf("%.*s (%s)", (int)len, start, note) : ct_strndup(start, len);
+    Token none = {0};
+    const char *code, *category, *phase;
+    l2_error_code_of(message, &code, &category, &phase);
+    CtMap *d = ct_map_new();
+    ct_map_put(d, ct_str_key("diagnostic"), ct_make_int(1));
+    ct_map_put(d, ct_str_key("severity"), ct_make_str("error"));
+    ct_map_put(d, ct_str_key("code"), ct_make_str(code));
+    ct_map_put(d, ct_str_key("category"), ct_make_str(category));
+    ct_map_put(d, ct_str_key("phase"), ct_make_str(phase ? phase : point ? point->stage : "parse"));
+    ct_map_put(d, ct_str_key("message"), ct_make_str(message));
+    ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(point && point->has_token ? &point->token : &none));
+    ct_map_put(d, ct_str_key("related"), ct_make_list(ct_list_new()));
+    free(message);
+    return ct_make_map(d);
+}
+
+static CtValue recovery_progress(void) {
+    CtMap *m = ct_map_new();
+    ct_map_put(m, ct_str_key("attempt"), ct_make_int(g_recovery_chain.attempt));
+    ct_map_put(m, ct_str_key("limit"), ct_make_int(g_recovery_chain.limit));
+    return ct_make_map(m);
+}
+
+static void recovery_publish_error(CompileTimeVM *vm, CtMap *payload) {
+    CtValue diag = ct_map_get_or_nil(payload, "diagnostic");
+    const char *category = "unclassified_error";
+    if (diag.kind == CT_MAP) {
+        CtValue c = ct_map_get_or_nil(diag.as.map, "category");
+        if (c.kind == CT_STR && c.as.str[0]) category = c.as.str;
+    }
+    char *name = str_printf("compiler.error.%s", category);
+    ct_event_publish(vm, name, ct_make_map(payload), NULL);
+    free(name);
+    ct_event_publish(vm, "compiler.error", ct_make_map(payload), NULL);
+}
+
+/* The open chain of `stage` ends: compile.recovery.end when it started. */
+static void recovery_finish_chain(CompileTimeVM *vm, const char *stage, const char *outcome, CtValue terminal) {
+    if (!g_recovery_chain.active || strcmp(g_recovery_chain.stage, stage) != 0) return;
+    g_recovery_chain.active = false;
+    if (!g_recovery_chain.started) return;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("diagnostic"), g_recovery_chain.last_diag);
+    ct_map_put(payload, ct_str_key("recovery"), recovery_progress());
+    ct_map_put(payload, ct_str_key("outcome"), ct_make_str(outcome));
+    if (terminal.kind != CT_NIL) ct_map_put(payload, ct_str_key("terminal-diagnostic"), terminal);
+    ct_event_publish(vm, "compile.recovery.end", ct_make_map(payload), NULL);
+}
+
+/* Publish a compile error (its message in `text`) found at restore point
+ * `point_id`.  Returns the restore point a handler resumed at, or NULL when
+ * the error stands; then *note is set when the retry limit ended it. */
+static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int64_t point_id, const char *text,
+                                       char **note) {
+    *note = NULL;
+    RestorePoint *point = restore_point_find(point_id);
+    bool chained = g_recovery_chain.active && strcmp(g_recovery_chain.stage, stage) == 0
+                   && g_recovery_dispatch_depth == 0;
+    bool recoverable = point && recovery_listening();
+    if (chained && (!recoverable || g_recovery_chain.attempt >= g_recovery_chain.limit)) {
+        if (recoverable) *note = str_printf("error recovery retry limit (%lld) reached",
+                                            (long long)g_recovery_chain.limit);
+        CtValue terminal = recovery_diagnostic(text, point, *note);
+        g_recovery_chain.last_diag = terminal;
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("diagnostic"), terminal);
+        ct_map_put(payload, ct_str_key("recoverable"), ct_make_int(0));
+        ct_map_put(payload, ct_str_key("terminal"), ct_make_int(1));
+        recovery_publish_error(vm, payload);
+        recovery_finish_chain(vm, stage, "error", terminal);
+        return NULL;
+    }
+    CtValue diag = recovery_diagnostic(text, point, NULL);
+    if (!recoverable) {
+        if (l2_events_enabled) {
+            CtMap *payload = ct_map_new();
+            ct_map_put(payload, ct_str_key("diagnostic"), diag);
+            ct_map_put(payload, ct_str_key("recoverable"), ct_make_int(0));
+            recovery_publish_error(vm, payload);
+        }
+        return NULL;
+    }
+    if (!chained) {
+        g_recovery_chain.active = true;
+        g_recovery_chain.started = false;
+        g_recovery_chain.retrying = false;
+        g_recovery_chain.stage = stage;
+        g_recovery_chain.limit = g_recovery_retry_limit;
+        g_recovery_chain.attempt = 0;
+    }
+    g_recovery_chain.attempt++;
+    g_recovery_chain.last_diag = diag;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("diagnostic"), diag);
+    ct_map_put(payload, ct_str_key("recoverable"), ct_make_int(1));
+    ct_map_put(payload, ct_str_key("recovery"), recovery_progress());
+    ct_map_put(payload, ct_str_key("restore-point-id"), ct_make_int(point_id));
+    ct_map_put(payload, ct_str_key("restore-point"), restore_point_value(point));
+    __typeof__(g_active_recovery) previous = g_active_recovery;
+    g_active_recovery.active = true;
+    g_active_recovery.resume = false;
+    g_active_recovery.stage = stage;
+    g_active_recovery.point_id = point_id;
+    g_recovery_dispatch_depth++;
+    recovery_publish_error(vm, payload);
+    g_recovery_dispatch_depth--;
+    bool resume = g_active_recovery.resume;
+    int64_t selected_id = g_active_recovery.point_id;
+    g_active_recovery = previous;
+    if (!resume) {
+        recovery_finish_chain(vm, stage, "error", diag);
+        return NULL;
+    }
+    RestorePoint *selected = restore_point_find(selected_id);
+    if (!selected || strcmp(selected->stage, stage) != 0) {
+        fprintf(stderr, "[error] compile error handler selected an invalid restore point\n");
+        exit(1);
+    }
+    g_recovery_chain.retrying = false;
+    if (!g_recovery_chain.started) {
+        g_recovery_chain.started = true;
+        CtMap *start = ct_map_new();
+        ct_map_put(start, ct_str_key("diagnostic"), diag);
+        ct_map_put(start, ct_str_key("recovery"), recovery_progress());
+        ct_event_publish(vm, "compile.recovery.start", ct_make_map(start), NULL);
+    }
+    return selected;
+}
+
+/* An error found when emitting or running a program (an unknown word),
+ * dispatched where it happens: true when a handler resumed it, and the
+ * caller looks again.  Otherwise its message has been printed. */
+static bool recovery_retry_inline(CompileTimeVM *vm, const char *message) {
+    if (!vm || !recovery_listening()) {
+        fputs(message, stderr);
+        return false;
+    }
+    Parser *parser = vm->parser;
+    int64_t id = restore_point_add("emit", parser ? parser->pos : 0, NULL,
+                                   parser && parser->has_last_token ? &parser->last_token : NULL);
+    char *note = NULL;
+    RestorePoint *selected = recovery_dispatch(vm, "emit", id, message, &note);
+    if (selected) return true;
+    fputs(message, stderr);
+    if (note) fprintf(stderr, "[error] note: %s\n", note);
+    free(note);
+    return false;
+}
+
+/* The lookup that failed succeeded after a resume: the chain is done. */
+static void recovery_inline_succeeded(CompileTimeVM *vm) {
+    if (g_recovery_chain.active && strcmp(g_recovery_chain.stage, "emit") == 0) {
+        recovery_finish_chain(vm, "emit", "success", ct_make_nil());
+    }
+}
+
+/* ct-recovery-list-restore-points [*] -> [* | points] (oldest first) */
+static void ct_intrinsic_recovery_list(CompileTimeVM *vm) {
+    CtList *out = ct_list_new();
+    for (size_t k = g_restore_point_count; k > 0; k--) {
+        size_t i = (g_restore_point_next + L2_RESTORE_POINTS - k) % L2_RESTORE_POINTS;
+        VEC_PUSH(&out->items, restore_point_value(&g_restore_points[i]));
+    }
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+static int64_t ct_pop_restore_point_id(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("%s expects an integer restore-point id, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    return v.as.i64;
+}
+
+/* ct-recovery-get-restore-point [* | id] -> [* | point] */
+static void ct_intrinsic_recovery_get(CompileTimeVM *vm) {
+    int64_t id = ct_pop_restore_point_id(vm, "ct-recovery-get-restore-point");
+    RestorePoint *p = restore_point_find(id);
+    if (!p) {
+        char *msg = str_printf("unknown restore point %lld", (long long)id);
+        ct_trace_error(vm, msg);
+    }
+    ct_stack_push(&vm->stack, restore_point_value(p));
+}
+
+/* ct-recovery-jump [* | id] -> [*]: resume at that restore point */
+static void ct_intrinsic_recovery_jump(CompileTimeVM *vm) {
+    int64_t id = ct_pop_restore_point_id(vm, "ct-recovery-jump");
+    if (!g_active_recovery.active) {
+        ct_trace_error(vm, "ct-recovery-jump is only available while a recoverable error is being dispatched");
+    }
+    RestorePoint *p = restore_point_find(id);
+    if (!p || strcmp(p->stage, g_active_recovery.stage) != 0) {
+        char *msg = str_printf("restore point %lld is not valid for this error", (long long)id);
+        ct_trace_error(vm, msg);
+    }
+    g_active_recovery.point_id = id;
+}
+
+/* ct-recovery-resume [*] -> [* | 1] */
+static void ct_intrinsic_recovery_resume(CompileTimeVM *vm) {
+    if (!g_active_recovery.active) {
+        ct_trace_error(vm, "ct-recovery-resume is only available while a recoverable error is being dispatched");
+    }
+    g_active_recovery.resume = true;
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-recovery-get-retry-limit [*] -> [* | limit] */
+static void ct_intrinsic_recovery_get_limit(CompileTimeVM *vm) {
+    ct_stack_push(&vm->stack, ct_make_int(g_recovery_retry_limit));
+}
+
+/* ct-recovery-set-retry-limit [* | limit] -> [* | previous] */
+static void ct_intrinsic_recovery_set_limit(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_INT || v.as.i64 < 1) {
+        char *shown = ct_string_from_value(v);
+        char *msg = str_printf("ct-recovery-set-retry-limit expects a positive integer, got %s", shown);
+        ct_trace_error(vm, msg);
+    }
+    int64_t previous = g_recovery_retry_limit;
+    g_recovery_retry_limit = v.as.i64;
+    ct_stack_push(&vm->stack, ct_make_int(previous));
 }
 
 /* ct-event-enabled? [*] -> [* | flag]; ct-event-set-enabled [* | flag] -> [* | previous] */
@@ -8360,6 +9113,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     size_t saved_defs = parser->definition_stack_len;
     Token saved_last = parser->last_token;
     bool saved_has_last = parser->has_last_token;
+    parser_enter_nested_tokens(parser);
     parser->tokens = tokens;
     parser->pos = 0;
     parser->tokenizer_exhausted = true;
@@ -8372,6 +9126,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     parser->tokens = saved_tokens;
     parser->pos = saved_pos;
     parser->tokenizer_exhausted = saved_exhausted;
+    parser->nested_tokens--;
     parser->current_def = saved_def;
     parser->control_len = saved_control;
     parser->definition_stack_len = saved_defs;
@@ -8544,10 +9299,63 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_list(handles));
 }
 
-/* ct-definition-predeclare-all [*] -> [*]: the C compiler finds words by name
- * when they run, so later definitions need no predeclaring. */
+/* The index of the token closing the `depth` blocks open at `start` (`end`,
+ * or `again` for a `begin`), or -1; an `if` on the line of the preceding
+ * `else` continues its chain; quotations are skipped. */
+static long scan_to_block_close(TokenVec *tokens, size_t start, int depth) {
+    int else_line = -1;
+    for (size_t i = start; i < tokens->len; i++) {
+        const char *lx = tokens->data[i].lexeme;
+        if (strcmp(lx, "`") == 0) {
+            i++;
+            while (i < tokens->len && strcmp(tokens->data[i].lexeme, "`") != 0) i++;
+        } else if (strcmp(lx, "end") == 0 || strcmp(lx, "again") == 0) {
+            if (--depth <= 0) return (long)i;
+        } else if (strcmp(lx, "if") == 0) {
+            if (else_line != tokens->data[i].line) depth++;
+        } else if (strcmp(lx, "else") == 0) {
+            else_line = tokens->data[i].line;
+        } else if (strcmp(lx, "match") == 0 || strcmp(lx, "with") == 0 || strcmp(lx, "for") == 0
+                   || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0) {
+            depth++;
+        }
+    }
+    return -1;
+}
+
+/* ct-definition-predeclare-all [*] -> [*]: every `word ... end` after the
+ * current position (after the word being defined, inside one) is defined
+ * now, so compile-time code can call words written further down; the
+ * normal parse defines each again where it stands. */
 static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
-    (void)vm;
+    Parser *parser = vm->parser;
+    parser_tokenize_all(parser);
+    size_t scan = parser->pos;
+    if (parser->current_def) {
+        long close = scan_to_block_close(&parser->tokens, scan, 1 + (int)parser->control_len);
+        if (close < 0) ct_trace_error(vm, "ct-definition-predeclare-all could not find the end of the current word");
+        scan = (size_t)close + 1;
+    }
+    while (scan + 1 < parser->tokens.len) {
+        if (strcmp(parser->tokens.data[scan].lexeme, "word") != 0) {
+            scan++;
+            continue;
+        }
+        const char *name = parser->tokens.data[scan + 1].lexeme;
+        long close = scan_to_block_close(&parser->tokens, scan + 2, 1);
+        if (close < 0) {
+            char *msg = str_printf("ct-definition-predeclare-all could not find the end of word '%s'", name);
+            ct_trace_error(vm, msg);
+        }
+        TokenVec def;
+        VEC_INIT(&def);
+        for (size_t i = scan; i <= (size_t)close; i++) VEC_PUSH(&def, parser->tokens.data[i]);
+        /* The definition's form is added by the normal parse, not here. */
+        size_t forms = parser->module.forms.len;
+        parser_subparse(parser, def);
+        parser->module.forms.len = forms;
+        scan = (size_t)close + 1;
+    }
 }
 
 /* ---- Loop index, expansion limit, block openers ------------------------ */
@@ -8607,6 +9415,79 @@ static void ct_intrinsic_macro_set(CompileTimeVM *vm) {
     ct_intrinsic_macro_set_by_name(vm);
 }
 
+/* The built-in words that are compile-time only (the Python compiler's
+ * compile_only words): a running program cannot call them.  The C VM's other
+ * built-ins (stack words, arithmetic) are fast paths for runtime words.
+ * tools/test_c_vm_parity.py checks this list against the Python compiler. */
+static const char *const l2_ct_only_words[] = {
+    "ct-control-add-close-op", "ct-control-depth", "ct-control-frame-new", "ct-control-get",
+    "ct-control-get?", "ct-control-peek", "ct-control-pop", "ct-control-push",
+    "ct-control-register-override", "ct-control-set", "ct-control-unregister-override", "ct-definition-asm",
+    "ct-definition-asm-by-name", "ct-definition-body", "ct-definition-body-by-name",
+    "ct-definition-candidates", "ct-definition-clone", "ct-definition-clone-by-name", "ct-definition-effect",
+    "ct-definition-exists?", "ct-definition-get", "ct-definition-get-by-name", "ct-definition-list-names",
+    "ct-definition-list-names-prefix", "ct-definition-predeclare-all", "ct-definition-prefer-l2",
+    "ct-definition-prefer-l2-by-name", "ct-definition-register-source", "ct-definition-rename",
+    "ct-definition-rename-by-name", "ct-definition-set-asm", "ct-definition-set-asm-by-name",
+    "ct-definition-set-body", "ct-definition-set-body-by-name", "ct-definition-set-effect",
+    "ct-definition-set-flags", "ct-definition-set-flags-by-name", "ct-definition-set-priority",
+    "ct-definition-set-priority-by-name", "ct-definition-source", "ct-definition-source-by-name",
+    "ct-definition-unregister", "ct-definition-unregister-by-name", "ct-diagnostic-error",
+    "ct-diagnostic-error-at", "ct-diagnostic-list", "ct-diagnostic-note", "ct-diagnostic-raise",
+    "ct-diagnostic-warning", "ct-event-emit", "ct-event-emit-object", "ct-event-enabled?",
+    "ct-event-set-enabled", "ct-event-stream-enabled?", "ct-event-stream-set-enabled", "ct-event-subscribe",
+    "ct-event-unsubscribe", "ct-expansion-get-depth-limit", "ct-expansion-set-depth-limit", "ct-label-new",
+    "ct-lang-activate", "ct-lang-active?", "ct-lang-add-grammar-rewrite-named",
+    "ct-lang-add-reader-rewrite-named", "ct-lang-add-token-hook", "ct-lang-create", "ct-lang-deactivate",
+    "ct-lang-exists?", "ct-lang-get-meta", "ct-lang-get-resource-priority", "ct-lang-list",
+    "ct-lang-list-active", "ct-lang-register-macro", "ct-lang-register-word", "ct-lang-remove",
+    "ct-lang-remove-token-hook", "ct-lang-set-meta", "ct-lang-set-resource-priority",
+    "ct-lang-set-token-hook-enabled", "ct-lang-set-token-hook-priority", "ct-lang-status",
+    "ct-lang-unregister-resource", "ct-macro-context", "ct-macro-get", "ct-macro-get-by-name",
+    "ct-macro-set", "ct-macro-set-by-name", "ct-op-emit", "ct-output-append-bss", "ct-output-append-data",
+    "ct-output-append-text-preamble", "ct-output-clear-bss", "ct-output-clear-data",
+    "ct-output-clear-text-preamble", "ct-output-set-bss", "ct-output-set-data",
+    "ct-output-set-text-preamble", "ct-parser-checkpoint", "ct-parser-clear-token-hook",
+    "ct-parser-collect-balanced", "ct-parser-collect-until", "ct-parser-consume", "ct-parser-current",
+    "ct-parser-eof?", "ct-parser-error", "ct-parser-error-at", "ct-parser-expected", "ct-parser-get-pos",
+    "ct-parser-inject", "ct-parser-last-line", "ct-parser-peek", "ct-parser-register-block-opener",
+    "ct-parser-remaining", "ct-parser-restore", "ct-parser-session-begin", "ct-parser-session-commit",
+    "ct-parser-session-rollback", "ct-parser-set-pos", "ct-parser-set-token-hook", "ct-parser-slice",
+    "ct-parser-tail", "ct-parser-unregister-block-opener", "ct-recovery-get-restore-point",
+    "ct-recovery-get-retry-limit", "ct-recovery-jump", "ct-recovery-list-restore-points",
+    "ct-recovery-resume", "ct-recovery-set-retry-limit", "ct-rewrite-add-grammar",
+    "ct-rewrite-add-grammar-named", "ct-rewrite-add-reader", "ct-rewrite-add-reader-named",
+    "ct-rewrite-clear-grammar", "ct-rewrite-clear-loop-reports", "ct-rewrite-clear-reader",
+    "ct-rewrite-dry-run", "ct-rewrite-get-loop-reports", "ct-rewrite-get-max-steps",
+    "ct-rewrite-list-active-pipelines", "ct-rewrite-list-grammar", "ct-rewrite-list-reader",
+    "ct-rewrite-loop-detection?", "ct-rewrite-remove", "ct-rewrite-rule-get-enabled",
+    "ct-rewrite-rule-get-guard", "ct-rewrite-rule-get-pipeline", "ct-rewrite-rule-get-priority",
+    "ct-rewrite-rule-set-enabled", "ct-rewrite-rule-set-guard", "ct-rewrite-rule-set-pipeline",
+    "ct-rewrite-rule-set-priority", "ct-rewrite-run-on-list", "ct-rewrite-scope-pop",
+    "ct-rewrite-scope-push", "ct-rewrite-set-loop-detection", "ct-rewrite-set-max-steps",
+    "ct-rewrite-set-pipeline-active", "ct-rng-int", "ct-rng-range", "ct-rng-seed", "ct-tokenizer-get-config",
+    "ct-tokenizer-run", "ct-tokenizer-set-config", "diagnostic-category", "diagnostic-code",
+    "diagnostic-message", "diagnostic-new", "diagnostic-phase", "diagnostic-primary", "diagnostic-related",
+    "diagnostic-severity", "emit", "event-name", "event-new", "event-payload", "event-payload-get",
+    "event-payload-set", "event-timestamp", "expansion-frame-call-site", "expansion-frame-definition-origin",
+    "expansion-frame-kind", "expansion-frame-name", "gensym", "i", "identifier?", "int>string", "lexeme",
+    "list-append", "list-clear", "list-clone", "list-contains?", "list-deep-clone", "list-empty?",
+    "list-extend", "list-find", "list-get", "list-insert", "list-last", "list-length", "list-new",
+    "list-peek-front", "list-pop", "list-pop-front", "list-push-front", "list-remove", "list-reverse",
+    "list-set", "list-slice", "list>syntax", "map-clear", "map-clone", "map-delete", "map-empty?", "map-get",
+    "map-has?", "map-keys", "map-length", "map-merge", "map-new", "map-set", "map-values", "nil", "nil?",
+    "repr", "source-cursor-eof?", "source-cursor-new", "source-cursor-peek", "source-cursor-pos",
+    "source-cursor-read", "source-cursor-set-pos", "source-cursor-slice", "source-cursor-span",
+    "source-origin-end", "source-origin-end-column", "source-origin-end-line", "source-origin-path",
+    "source-origin-start", "source-origin-start-column", "source-origin-start-line", "static-assert",
+    "string-append", "string-contains?", "string-ends-with?", "string-equal?", "string-join",
+    "string-length", "string-lower", "string-replace", "string-split", "string-starts-with?", "string-strip",
+    "string-upper", "string-utf8-length", "syntax-concat", "syntax-get", "syntax-length", "syntax-slice",
+    "syntax>list", "token-column", "token-expansion-chain", "token-from-origin", "token-lexeme",
+    "token-line", "token-origin", "token-slice", "token-with-lexeme", "token?", "try-string>int",
+    NULL
+};
+
 static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM *vm) {
     (void)parser;
     register_ct_intrinsic(dict, "ct-label-new", ct_intrinsic_label_new);
@@ -8646,6 +9527,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, ">r", ct_intrinsic_to_r);
     register_ct_intrinsic(dict, "r>", ct_intrinsic_from_r);
     register_ct_intrinsic(dict, "rdrop", ct_intrinsic_rdrop);
+    register_ct_intrinsic(dict, "rswap", ct_intrinsic_rswap);
     register_ct_intrinsic(dict, "r@", ct_intrinsic_r_fetch);
     register_ct_intrinsic(dict, "+", ct_intrinsic_add);
     register_ct_intrinsic(dict, "-", ct_intrinsic_sub);
@@ -8753,6 +9635,13 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-tokenizer-run", ct_intrinsic_tokenizer_run);
     register_ct_intrinsic(dict, "ct-parser-collect-until", ct_intrinsic_parser_collect_until);
     register_ct_intrinsic(dict, "token-origin", ct_intrinsic_token_origin);
+    register_ct_intrinsic(dict, "token-expansion-chain", ct_intrinsic_token_expansion_chain);
+    register_ct_intrinsic(dict, "token-from-origin", ct_intrinsic_token_from_origin);
+    register_ct_intrinsic(dict, "expansion-frame-kind", ct_intrinsic_frame_kind);
+    register_ct_intrinsic(dict, "expansion-frame-name", ct_intrinsic_frame_name);
+    register_ct_intrinsic(dict, "expansion-frame-call-site", ct_intrinsic_frame_call_site);
+    register_ct_intrinsic(dict, "expansion-frame-definition-origin", ct_intrinsic_frame_definition_origin);
+    register_ct_intrinsic(dict, "ct-macro-context", ct_intrinsic_macro_context);
     register_ct_intrinsic(dict, "source-origin-path", ct_intrinsic_origin_path);
     register_ct_intrinsic(dict, "source-origin-start", ct_intrinsic_origin_start);
     register_ct_intrinsic(dict, "source-origin-end", ct_intrinsic_origin_end);
@@ -8839,6 +9728,12 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-diagnostic-raise", ct_intrinsic_diagnostic_raise);
     register_ct_intrinsic(dict, "ct-diagnostic-list", ct_intrinsic_diagnostic_list);
     register_ct_intrinsic(dict, "ct-event-subscribe", ct_intrinsic_event_subscribe);
+    register_ct_intrinsic(dict, "ct-recovery-list-restore-points", ct_intrinsic_recovery_list);
+    register_ct_intrinsic(dict, "ct-recovery-get-restore-point", ct_intrinsic_recovery_get);
+    register_ct_intrinsic(dict, "ct-recovery-jump", ct_intrinsic_recovery_jump);
+    register_ct_intrinsic(dict, "ct-recovery-resume", ct_intrinsic_recovery_resume);
+    register_ct_intrinsic(dict, "ct-recovery-get-retry-limit", ct_intrinsic_recovery_get_limit);
+    register_ct_intrinsic(dict, "ct-recovery-set-retry-limit", ct_intrinsic_recovery_set_limit);
     register_ct_intrinsic(dict, "ct-event-unsubscribe", ct_intrinsic_event_unsubscribe);
     register_ct_intrinsic(dict, "ct-event-emit", ct_intrinsic_event_emit);
     register_ct_intrinsic(dict, "ct-event-emit-object", ct_intrinsic_event_emit_object);
@@ -8922,6 +9817,10 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     ct_form.ptr = ct_asm;
     VEC_PUSH(&parser->module.forms, ct_form);
 
+    for (size_t i = 0; l2_ct_only_words[i]; i++) {
+        Word *word = dictionary_lookup(dict, l2_ct_only_words[i]);
+        if (word) word->ct_only = true;
+    }
     vm->dictionary = dict;
 }
 
@@ -9089,9 +9988,13 @@ static void emit_ops(EmitContext *ctx, FunctionEmitter *builder, OpVec *body, St
 
 static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const char *name, StrVec *inline_stack) {
     Word *word = dictionary_lookup(ctx->dictionary, name);
-    if (!word) {
-        fprintf(stderr, "[error] unknown word '%s' during emission\n", name);
-        exit(1);
+    while (!word) {
+        char *message = str_printf("[error] unknown word '%s' during emission\n", name);
+        bool resumed = recovery_retry_inline(g_recovery_vm, message);
+        free(message);
+        if (!resumed) exit(1);
+        word = dictionary_lookup(ctx->dictionary, name);
+        if (word) recovery_inline_succeeded(g_recovery_vm);
     }
     if (word->inline_def && word->definition) {
         if (inline_stack_has(inline_stack, word->name)) {
@@ -9541,7 +10444,13 @@ static void cleanup_eval_workdir(const char *work_dir);
 static void ct_intrinsic_eval_program(CompileTimeVM *vm) {
     long source_len = -1;
     char *source = NULL;
-    if (vm->stack.len >= 2 && vm->stack.data[vm->stack.len - 1].kind == CT_INT && vm->stack.data[vm->stack.len - 2].kind == CT_STR) {
+    if (vm->runtime_mode && vm->stack.len >= 2 && vm->stack.data[vm->stack.len - 1].kind == CT_INT
+        && vm->stack.data[vm->stack.len - 2].kind == CT_INT) {
+        /* A running program's string: its address and length. */
+        source_len = (long)ct_pop_int(vm);
+        int64_t addr = ct_pop_int(vm);
+        source = source_len >= 0 && addr ? ct_strndup((const char *)(intptr_t)addr, (size_t)source_len) : NULL;
+    } else if (vm->stack.len >= 2 && vm->stack.data[vm->stack.len - 1].kind == CT_INT && vm->stack.data[vm->stack.len - 2].kind == CT_STR) {
         source_len = (long)ct_pop_int(vm);
         source = ct_pop_str(vm);
     } else {
@@ -9662,6 +10571,21 @@ typedef struct {
 
 static L2EvalContext g_eval_ctx;
 static L2EvalContext g_eval_env_ctx;
+/* Evals started by eval'd code (an eval inside an eval) get contexts of
+ * their own, one per nesting depth: the outer one is still running. */
+#define L2_EVAL_NESTING 8
+static L2EvalContext g_nested_eval_ctx[L2_EVAL_NESTING];
+static L2EvalContext g_nested_env_ctx[L2_EVAL_NESTING];
+
+static L2EvalContext *l2_eval_ctx_pick(L2EvalContext *top, L2EvalContext *nested) {
+    int depth = g_l2_eval_depth;
+    if (depth <= 0) return top;
+    if (depth > L2_EVAL_NESTING) {
+        fprintf(stderr, "[error] eval nested more than %d deep\n", L2_EVAL_NESTING);
+        exit(1);
+    }
+    return &nested[depth - 1];
+}
 
 static uintptr_t g_l2_eval_stack_top_override = 0;
 static char *g_l2_source_embed_owned = NULL;
@@ -9732,6 +10656,10 @@ static void l2_eval_ctx_init(L2EvalContext *ctx) {
     ctx->root_dir = l2_default_root_dir();
     ctx->stdlib_dir = path_join(ctx->root_dir, "stdlib");
     VEC_INIT(&ctx->include_dirs);
+    /* As the Python compiler's default include path: the working directory
+     * first, then the install. */
+    VEC_PUSH(&ctx->include_dirs, str_dup("."));
+    VEC_PUSH(&ctx->include_dirs, str_dup("./stdlib"));
     VEC_PUSH(&ctx->include_dirs, str_dup(ctx->root_dir));
     VEC_PUSH(&ctx->include_dirs, str_dup(ctx->stdlib_dir));
     ctx->embedded_seeded = false;
@@ -9746,6 +10674,7 @@ static void l2_eval_ctx_prepare_parser(L2EvalContext *ctx) {
     ctx->vm.loop_remaining.len = 0;
     ctx->vm.loop_begin.len = 0;
     ctx->vm.loop_initial.len = 0;
+    ctx->vm.loop_rdepth.len = 0;
     ctx->vm.call_stack.len = 0;
 }
 
@@ -10665,6 +11594,408 @@ static char *pp_directive_arg(const char *text, size_t n, size_t pos) {
  * Lines starting with `ifdef NAME`, `ifndef NAME`, `elsedef`, `endif` and
  * `define NAME` are conditional compilation, as in the Python compiler: the
  * lines of an inactive branch are left out (imports in them too). */
+/* A `flags "..."` line: its -I/--include paths (relative to the file's
+ * directory) join the include path; link flags are left to the program
+ * build, as eval runs in a process that is already linked. */
+static void import_apply_flags(const char *args, size_t len, const char *base_dir, StrVec *include_dirs,
+                               const char *span_path, int line) {
+    StrVec words;
+    VEC_INIT(&words);
+    /* Shell-style words; a quoted bundle is split again into its words. */
+    for (int pass = 0; pass < 2; pass++) {
+        StrVec next;
+        VEC_INIT(&next);
+        const char *p = pass == 0 ? args : NULL;
+        size_t sources = pass == 0 ? 1 : words.len;
+        for (size_t s = 0; s < sources; s++) {
+            const char *src = pass == 0 ? p : words.data[s];
+            size_t n = pass == 0 ? len : strlen(src);
+            size_t k = 0;
+            while (k < n) {
+                while (k < n && isspace((unsigned char)src[k])) k++;
+                if (k >= n) break;
+                char *w = (char *)xmalloc(n + 1);
+                size_t wl = 0;
+                while (k < n && !isspace((unsigned char)src[k])) {
+                    char c = src[k];
+                    if (c == '"' || c == '\'') {
+                        k++;
+                        while (k < n && src[k] != c) w[wl++] = src[k++];
+                        if (k < n) k++;
+                        continue;
+                    }
+                    if (c == '#' && wl == 0) { k = n; break; }
+                    w[wl++] = c;
+                    k++;
+                }
+                w[wl] = '\0';
+                if (wl) VEC_PUSH(&next, w); else free(w);
+            }
+        }
+        if (pass == 0) {
+            if (next.len != 1) {
+                fprintf(stderr, "[error] %s:%d: flags directive expects a single quoted string\n", span_path, line);
+                exit(1);
+            }
+        }
+        for (size_t s = 0; s < words.len; s++) free(words.data[s]);
+        VEC_FREE(&words);
+        words = next;
+    }
+    for (size_t k = 0; k < words.len; k++) {
+        const char *w = words.data[k];
+        const char *dir = NULL;
+        if ((strcmp(w, "-I") == 0 || strcmp(w, "--include") == 0) && k + 1 < words.len) dir = words.data[++k];
+        else if (strncmp(w, "-I", 2) == 0) dir = w + 2;
+        else if (strncmp(w, "--include=", 10) == 0) dir = w + 10;
+        if (dir && include_dirs) {
+            char *full = dir[0] == '/' || !base_dir ? str_dup(dir) : path_join(base_dir, dir);
+            VEC_PUSH(include_dirs, full);
+        }
+    }
+    for (size_t s = 0; s < words.len; s++) free(words.data[s]);
+    VEC_FREE(&words);
+}
+
+/* ---- cimport: C header declarations as L2 ------------------------------ *
+ * As the Python compiler: the header (run through `cc -E` when there is
+ * one) gives `extern RET NAME(PARAMS)` lines for its function declarations
+ * and `cstruct NAME cfield FIELD TYPE ... end` lines for its structs. */
+
+typedef struct { char *data; size_t len, cap; } CBuf;
+
+static void cbuf_putn(CBuf *b, const char *s, size_t n) {
+    if (b->len + n + 1 > b->cap) {
+        b->cap = (b->len + n + 1) * 2;
+        b->data = (char *)xrealloc(b->data, b->cap);
+    }
+    memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = '\0';
+}
+static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }
+
+static bool c_word_char(char c) { return isalnum((unsigned char)c) || c == '_'; }
+
+static bool c_identifier(const char *s, size_t n) {
+    if (!n || !(isalpha((unsigned char)s[0]) || s[0] == '_')) return false;
+    for (size_t i = 1; i < n; i++) if (!c_word_char(s[i])) return false;
+    return true;
+}
+
+/* Comments removed, then lines starting with `#` (only at a line's start:
+ * `directive_lines`) or every `#...` to the end of its line, joined
+ * continuation lines, whitespace collapsed to single spaces. */
+static char *c_header_clean(const char *text, bool directive_lines) {
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    size_t n = strlen(text);
+    bool line_start = true;
+    for (size_t i = 0; i < n;) {
+        if (text[i] == '/' && i + 1 < n && text[i + 1] == '*') {
+            const char *end = strstr(text + i + 2, "*/");
+            i = end ? (size_t)(end - text) + 2 : n;
+            cbuf_puts(&b, " ");
+            continue;
+        }
+        if (text[i] == '/' && i + 1 < n && text[i + 1] == '/') {
+            while (i < n && text[i] != '\n') i++;
+            continue;
+        }
+        if (text[i] == '#' && (!directive_lines || line_start)) {
+            while (i < n && text[i] != '\n') i++;
+            continue;
+        }
+        if (text[i] == '\\' && i + 1 < n && text[i + 1] == '\n') {
+            cbuf_puts(&b, " ");
+            i += 2;
+            continue;
+        }
+        if (text[i] == '\n') line_start = true;
+        else if (!isspace((unsigned char)text[i])) line_start = false;
+        cbuf_putn(&b, text + i, 1);
+        i++;
+    }
+    /* Collapse whitespace. */
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    bool space = false;
+    for (size_t i = 0; i < b.len; i++) {
+        if (isspace((unsigned char)b.data[i])) {
+            space = true;
+            continue;
+        }
+        if (space && out.len) cbuf_puts(&out, " ");
+        space = false;
+        cbuf_putn(&out, b.data + i, 1);
+    }
+    if (space) cbuf_puts(&out, " ");
+    free(b.data);
+    return out.data;
+}
+
+/* GCC extensions dropped: `__name((...))`, then any `__name`. */
+static char *c_header_strip_extensions(const char *text) {
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    size_t n = strlen(text);
+    for (size_t i = 0; i < n;) {
+        /* Like the Python compiler's `__\w+`, also inside a word. */
+        if (text[i] == '_' && i + 1 < n && text[i + 1] == '_') {
+            size_t j = i + 2;
+            while (j < n && c_word_char(text[j])) j++;
+            size_t k = j;
+            while (k < n && text[k] == ' ') k++;
+            if (k + 1 < n && text[k] == '(' && text[k + 1] == '(') {
+                const char *close = strchr(text + k + 2, ')');
+                if (close && close[1] == ')') {
+                    i = (size_t)(close - text) + 2;
+                    continue;
+                }
+            }
+            i = j;
+            continue;
+        }
+        cbuf_putn(&out, text + i, 1);
+        i++;
+    }
+    return out.data;
+}
+
+static char *c_trim_dup(const char *s, size_t n) {
+    while (n && isspace((unsigned char)*s)) { s++; n--; }
+    while (n && isspace((unsigned char)s[n - 1])) n--;
+    return ct_strndup(s, n);
+}
+
+static bool c_keep_upper(const char *t) {
+    return strcmp(t, "FILE") == 0 || strcmp(t, "DIR") == 0 || strcmp(t, "EOF") == 0
+           || strcmp(t, "NULL") == 0 || strcmp(t, "BOOL") == 0;
+}
+
+/* An API macro such as RLAPI: 3+ characters, uppercase, digits, `_`. */
+static bool c_api_macro(const char *t) {
+    size_t n = strlen(t);
+    if (n < 3 || !(isupper((unsigned char)t[0]) || t[0] == '_')) return false;
+    for (size_t i = 1; i < n; i++) {
+        if (!(isupper((unsigned char)t[i]) || isdigit((unsigned char)t[i]) || t[i] == '_')) return false;
+    }
+    return !c_keep_upper(t);
+}
+
+static void c_header_externs(const char *header, CBuf *out) {
+    char *clean0 = c_header_clean(header, true);
+    char *text = c_header_strip_extensions(clean0);
+    free(clean0);
+    size_t n = strlen(text);
+    size_t last_end = 0;
+    for (size_t p = 0; p < n; p++) {
+        if (text[p] != '(') continue;
+        const char *close = strchr(text + p + 1, ')');
+        if (!close) break;
+        size_t q = (size_t)(close - text);
+        size_t k = q + 1;
+        while (k < n && text[k] == ' ') k++;
+        if (k >= n || text[k] != ';') continue;
+        /* The run of word characters, spaces and stars before `(`. */
+        size_t s = p;
+        while (s > last_end && (c_word_char(text[s - 1]) || text[s - 1] == ' ' || text[s - 1] == '*')) s--;
+        while (s < p && !c_word_char(text[s])) s++;
+        if (p - s < 2) continue;
+        char *prefix = c_trim_dup(text + s, p - s);
+        char *params = c_trim_dup(text + p + 1, q - p - 1);
+        last_end = k + 1;
+        p = k;
+        bool variadic = strstr(params, "...") != NULL;
+        if (variadic) {
+            char *dots = strstr(params, "...");
+            size_t cut = (size_t)(dots - params);
+            while (cut && (params[cut - 1] == ' ' || params[cut - 1] == ',')) {
+                if (params[cut - 1] == ',') { cut--; break; }
+                cut--;
+            }
+            while (cut && params[cut - 1] == ' ') cut--;
+            params[cut] = '\0';
+        }
+        StrVec toks;
+        VEC_INIT(&toks);
+        char *tok_save = NULL;
+        for (char *t = strtok_r(prefix, " ", &tok_save); t; t = strtok_r(NULL, " ", &tok_save)) VEC_PUSH(&toks, t);
+        if (toks.len >= 2 && strcmp(toks.data[0], "typedef") != 0) {
+            const char *last = toks.data[toks.len - 1];
+            size_t stars = 0;
+            while (last[stars] == '*') stars++;
+            const char *fname = last + stars;
+            if (c_identifier(fname, strlen(fname))) {
+                CBuf ret = {0};
+                cbuf_puts(&ret, "");
+                for (size_t i = 0; i + 1 < toks.len; i++) {
+                    const char *t = toks.data[i];
+                    if (!strcmp(t, "extern") || !strcmp(t, "static") || !strcmp(t, "inline") || c_api_macro(t)) continue;
+                    if (ret.len) cbuf_puts(&ret, " ");
+                    cbuf_puts(&ret, t);
+                }
+                if (stars) {
+                    cbuf_puts(&ret, " ");
+                    for (size_t i = 0; i < stars; i++) cbuf_puts(&ret, "*");
+                }
+                char *rtype = c_trim_dup(ret.data, ret.len);
+                const char *param_str = (!params[0] || !strcmp(params, "void")) ? "void" : params;
+                cbuf_puts(out, "extern ");
+                cbuf_puts(out, rtype[0] ? rtype : "int");
+                cbuf_puts(out, " ");
+                cbuf_puts(out, fname);
+                cbuf_puts(out, "(");
+                cbuf_puts(out, param_str);
+                if (variadic) cbuf_puts(out, ", ...");
+                cbuf_puts(out, ")\n");
+                free(rtype);
+                free(ret.data);
+            }
+        }
+        VEC_FREE(&toks);
+        free(prefix);
+        free(params);
+    }
+    free(text);
+}
+
+static const char *c_field_type(const char *ctype) {
+    static const char *const table[][2] = {
+        {"char", "i8"}, {"signed char", "i8"}, {"unsigned char", "u8"}, {"short", "i16"},
+        {"unsigned short", "u16"}, {"short int", "i16"}, {"int", "i32"}, {"unsigned int", "u32"},
+        {"unsigned", "u32"}, {"long", "i64"}, {"unsigned long", "u64"}, {"long int", "i64"},
+        {"long long", "i64"}, {"unsigned long long", "u64"}, {"float", "f32"}, {"double", "f64"},
+        {"size_t", "u64"}, {"ssize_t", "i64"}, {"int8_t", "i8"}, {"uint8_t", "u8"}, {"int16_t", "i16"},
+        {"uint16_t", "u16"}, {"int32_t", "i32"}, {"uint32_t", "u32"}, {"int64_t", "i64"}, {"uint64_t", "u64"},
+    };
+    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (!strcmp(table[i][0], ctype)) return table[i][1];
+    return "ptr";
+}
+
+static void c_header_structs(const char *header, CBuf *out) {
+    char *text = c_header_clean(header, false);
+    size_t n = strlen(text);
+    for (size_t i = 0; i + 6 <= n; i++) {
+        if (memcmp(text + i, "struct", 6) != 0) continue;
+        size_t k = i + 6;
+        while (k < n && text[k] == ' ') k++;
+        size_t name_start = k;
+        while (k < n && c_word_char(text[k])) k++;
+        size_t name_end = k;
+        while (k < n && text[k] == ' ') k++;
+        if (k >= n || text[k] != '{') continue;
+        const char *close = strchr(text + k + 1, '}');
+        if (!close) continue;
+        size_t body_start = k + 1, body_end = (size_t)(close - text);
+        size_t m = body_end + 1;
+        while (m < n && text[m] == ' ') m++;
+        size_t alias_start = m;
+        while (m < n && c_word_char(text[m])) m++;
+        size_t alias_end = m;
+        while (m < n && text[m] == ' ') m++;
+        if (m >= n || text[m] != ';') continue;
+        i = m;
+        char *name = alias_end > alias_start ? ct_strndup(text + alias_start, alias_end - alias_start)
+                                             : ct_strndup(text + name_start, name_end - name_start);
+        if (!name[0] || name[0] == '_') { free(name); continue; }
+        CBuf fields = {0};
+        cbuf_puts(&fields, "");
+        char *body = ct_strndup(text + body_start, body_end - body_start);
+        char *decl_save = NULL;
+        for (char *decl = strtok_r(body, ";", &decl_save); decl; decl = strtok_r(NULL, ";", &decl_save)) {
+            char *d = c_trim_dup(decl, strlen(decl));
+            if (!d[0] || strchr(d, ':') || ((strstr(d, "struct ") || strstr(d, "union ")) && !strchr(d, '*'))) {
+                free(d);
+                continue;
+            }
+            char *last_space = strrchr(d, ' ');
+            if (!last_space) { free(d); continue; }
+            const char *fname = last_space + 1;
+            while (*fname == '*') fname++;
+            if (!c_identifier(fname, strlen(fname))) { free(d); continue; }
+            const char *ftype;
+            if (strchr(d, '*')) {
+                ftype = "ptr";
+            } else {
+                CBuf t = {0};
+                cbuf_puts(&t, "");
+                *last_space = '\0';
+                char *copy = str_dup(d);
+                char *word_save = NULL;
+                for (char *w = strtok_r(copy, " ", &word_save); w; w = strtok_r(NULL, " ", &word_save)) {
+                    if (!strcmp(w, "const") || !strcmp(w, "volatile") || !strcmp(w, "static") || !strcmp(w, "register")
+                        || !strcmp(w, "restrict") || !strcmp(w, "_Atomic")) continue;
+                    if (t.len) cbuf_puts(&t, " ");
+                    cbuf_puts(&t, w);
+                }
+                free(copy);
+                ftype = c_field_type(t.data);
+                free(t.data);
+            }
+            cbuf_puts(&fields, " cfield ");
+            cbuf_puts(&fields, fname);
+            cbuf_puts(&fields, " ");
+            cbuf_puts(&fields, ftype);
+            free(d);
+        }
+        free(body);
+        if (fields.len) {
+            cbuf_puts(out, "cstruct ");
+            cbuf_puts(out, name);
+            cbuf_puts(out, fields.data);
+            cbuf_puts(out, " end\n");
+        }
+        free(fields.data);
+        free(name);
+    }
+    free(text);
+}
+
+/* The header's text through the C preprocessor (as the Python compiler
+ * runs it), or as it is when there is no `cc`. */
+static char *c_header_preprocess(const char *path, const char *raw) {
+    char *cmd = str_printf("cc -E -P '-D__attribute__(x)=' -D__extension__= -D__restrict= '-D__asm__(x)=' '%s' 2>/dev/null",
+                           path);
+    FILE *pipe = popen(cmd, "r");
+    free(cmd);
+    if (!pipe) return str_dup(raw);
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    char chunk[4096];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof chunk, pipe)) > 0) cbuf_putn(&b, chunk, got);
+    int status = pclose(pipe);
+    bool blank = true;
+    for (size_t i = 0; i < b.len; i++) if (!isspace((unsigned char)b.data[i])) { blank = false; break; }
+    if (status != 0 || blank) {
+        free(b.data);
+        return str_dup(raw);
+    }
+    return b.data;
+}
+
+/* The L2 declarations `cimport` puts in place of its line. */
+static char *c_header_declarations(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    CBuf raw = {0};
+    cbuf_puts(&raw, "");
+    char chunk[4096];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) cbuf_putn(&raw, chunk, got);
+    fclose(f);
+    char *text = c_header_preprocess(path, raw.data);
+    free(raw.data);
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    c_header_externs(text, &out);
+    c_header_structs(text, &out);
+    cbuf_puts(&out, "\n");
+    free(text);
+    return out.data;
+}
+
 static char *expand_imports_text(const char *text, const char *span_path, const char *base_dir,
                                  StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
     StrVec parts;
@@ -10774,6 +12105,42 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
         while (i < n && !isspace((unsigned char)text[i]) && !import_is_separator(text[i])) {
             i++;
         }
+        if (first_on_line && i - tok == 5 && memcmp(text + tok, "flags", 5) == 0) {
+            import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
+            size_t line_end = i;
+            while (line_end < n && text[line_end] != '\n') line_end++;
+            /* Source with no file (eval): relative to the working directory. */
+            import_apply_flags(text + i, line_end - i, span_path[0] == '<' ? NULL : base_dir, include_dirs,
+                               span_path, line);
+            i = line_end;
+            seg_start = i;
+            seg_line = line;
+            continue;
+        }
+        if (i - tok == 7 && memcmp(text + tok, "cimport", 7) == 0) {
+            size_t p = i;
+            while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
+            char *header = import_read_path(text, n, &p);
+            if (!header) {
+                fprintf(stderr, "[error] %s:%d: 'cimport' must be followed by a header path\n", span_path, line);
+                exit(1);
+            }
+            char *resolved = resolve_import(base_dir, header, include_dirs);
+            char *decls = resolved ? c_header_declarations(resolved) : NULL;
+            if (!decls) {
+                fprintf(stderr, "[error] cimport cannot read %s\n", header);
+                exit(1);
+            }
+            import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
+            import_emit_segment(&parts, decls, 0, strlen(decls), resolved, 1, spans, line_counter);
+            free(decls);
+            free(resolved);
+            free(header);
+            i = p;
+            seg_start = p;
+            seg_line = line;
+            continue;
+        }
         if (i - tok != 6 || memcmp(text + tok, "import", 6) != 0) {
             continue;
         }
@@ -10856,6 +12223,12 @@ static char *expand_imports_from_source(const char *content, const char *base_di
         return str_dup("");
     }
     strmap_set(visited, key, (void *)1);
+    if (g_l2_eval_path) {
+        char *dir = path_dirname(g_l2_eval_path);
+        char *out = expand_imports_text(content, g_l2_eval_path, dir, include_dirs, visited, spans, line_counter);
+        free(dir);
+        return out;
+    }
     return expand_imports_text(content, "<eval>", base_dir, include_dirs, visited, spans, line_counter);
 }
 
@@ -10962,6 +12335,16 @@ static bool try_parse_int(const char *lexeme, int64_t *out) {
     char *end = NULL;
     errno = 0;
     long long val = strtoll(lexeme, &end, 0);
+    if (errno == ERANGE && lexeme[0] != '-' && end && *end == '\0') {
+        /* Up to 2**64-1, wrapped to 64 bits as at runtime. */
+        errno = 0;
+        unsigned long long u = strtoull(lexeme, &end, 0);
+        if (errno != 0 || !end || *end != '\0') {
+            return false;
+        }
+        *out = (int64_t)u;
+        return true;
+    }
     if (errno != 0 || !end || *end != '\0') {
         return false;
     }
@@ -11229,6 +12612,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
     }
     word->extern_arg_types = NULL;
     word->extern_arg_count = 0;
+    word->extern_variadic = false;
     int cap = 0;
     Token peek = parser_peek_token(parser);
     if (peek.lexeme && strcmp(peek.lexeme, ")") == 0) {
@@ -11259,6 +12643,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
                 fprintf(stderr, "[error] expected ')' after '...' in extern '%s'\n", name);
                 exit(1);
             }
+            word->extern_variadic = true;
             break;
         }
         if (parts.len == 0) {
@@ -11481,10 +12866,309 @@ static bool parser_match_binds(Parser *parser, const char *name) {
     return false;
 }
 
+/* ---- `end` with if/else shorthand ------------------------------------- *
+ * As in the Python compiler: when fewer `end`s follow than blocks are open,
+ * trailing if/else blocks are closed implicitly (a shorthand `if` inside a
+ * loop ends with the loop); an `else <cond> if` chain on one line shares one
+ * `end`, unless more `end`s follow than the other open blocks need: then the
+ * chain is nested blocks closed one `end` each. */
+
+static bool parser_is_if_frame(Parser *parser, size_t index) {
+    const char *type = parser->control_stack[index].type;
+    return !parser->control_stack[index].frame && !parser->control_stack[index].match_spec
+           && (strcmp(type, "if") == 0 || strcmp(type, "elif") == 0 || strcmp(type, "else") == 0);
+}
+
+static bool definition_keyword(const char *lexeme) {
+    return strcmp(lexeme, "word") == 0 || strcmp(lexeme, ":asm") == 0 || strcmp(lexeme, ":py") == 0
+           || strcmp(lexeme, "extern") == 0 || strcmp(lexeme, "inline") == 0;
+}
+
+/* `end`s from token `start` on that close blocks opened before it. */
+static int parser_free_end_count(Parser *parser, size_t start) {
+    parser_tokenize_all(parser);
+    Token *toks = parser->tokens.data;
+    size_t n = parser->tokens.len;
+    bool in_definition = parser->current_def != NULL;
+    bool in_macro = parser->macro_body.active;
+    int free_ends = 0, depth = 0, else_line = -1;
+    for (size_t i = start; i < n; i++) {
+        const char *lx = toks[i].lexeme;
+        if (strcmp(lx, "`") == 0) {
+            size_t close = i + 1;
+            while (close < n && strcmp(toks[close].lexeme, "`") != 0) close++;
+            i = close;
+            continue;
+        }
+        if (in_definition && toks[i].column == 0 && definition_keyword(lx)) break;
+        if (strcmp(lx, "end") == 0) {
+            if (depth) depth--;
+            else free_ends++;
+        } else if (strcmp(lx, "if") == 0) {
+            if (else_line != toks[i].line) depth++;
+        } else if (strcmp(lx, "else") == 0) {
+            else_line = toks[i].line;
+        } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
+                   || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0) {
+            depth++;
+        } else if (strcmp(lx, ";") == 0 && in_macro && depth == 0) {
+            break;
+        }
+    }
+    return free_ends;
+}
+
+/* Split `levels` merged else frames back out below the chain's frame; they
+ * share its end label, emitted by the outermost. */
+static void parser_unmerge_else_chain(Parser *parser, int levels) {
+    size_t top = parser->control_len - 1;
+    char *end_label = parser->control_stack[top].end_label;
+    int chain = parser->control_stack[top].chain;
+    parser->control_stack[top].end_label = NULL;
+    parser->control_stack[top].chain = 0;
+    __typeof__(parser->control_stack[0]) saved = parser->control_stack[top];
+    parser->control_len--;
+    for (int k = 0; k < levels; k++) {
+        parser_push_control(parser, "else");
+        parser->control_stack[parser->control_len - 1].end_label = k == 0 ? end_label : NULL;
+        parser->control_stack[parser->control_len - 1].chain = k == 0 ? chain - levels : 0;
+    }
+    if (parser->control_len + 1 > parser->control_cap) {
+        parser->control_cap = parser->control_cap * 2 + 16;
+        parser->control_stack = xrealloc(parser->control_stack, parser->control_cap * sizeof(*parser->control_stack));
+    }
+    parser->control_stack[parser->control_len++] = saved;
+}
+
+static void parser_close_if_frame(Parser *parser) {
+    __typeof__(parser->control_stack[0]) *f = &parser->control_stack[parser->control_len - 1];
+    Op op = {0};
+    op.kind = OP_LABEL;
+    if (strcmp(f->type, "else") != 0 && f->false_label) {
+        op.data.label = str_dup(f->false_label);
+        parser_emit_op(parser, op);
+    }
+    if (f->end_label) {
+        op.data.label = str_dup(f->end_label);
+        parser_emit_op(parser, op);
+    }
+    parser->control_len--;
+}
+
+/* Before an `end` closes the innermost if/else frame. */
+static void parser_flexible_end(Parser *parser) {
+    bool in_definition = parser->current_def && parser->current_def->terminator
+                         && strcmp(parser->current_def->terminator, "end") == 0;
+    int open_controls = 0;
+    for (size_t i = 0; i < parser->control_len; i++) {
+        /* `begin ... again` frames ("loop" here) close with `again`, not `end`. */
+        if (strcmp(parser->control_stack[i].type, "loop") != 0) open_controls++;
+    }
+    int chain = parser->control_stack[parser->control_len - 1].chain;
+    int free_after = -1;
+    if (chain) {
+        free_after = parser_free_end_count(parser, parser->pos);
+        int surplus = free_after - (in_definition ? 1 : 0) - (open_controls - 1);
+        if (surplus > 0) {
+            int levels = surplus < chain ? surplus : chain;
+            parser_unmerge_else_chain(parser, levels);
+            open_controls += levels;
+        }
+    }
+    if (parser->control_len == 1) return;
+    if (free_after < 0) free_after = parser_free_end_count(parser, parser->pos);
+    int later_ends = free_after - (in_definition ? 1 : 0);
+    if (later_ends < 0) later_ends = 0;
+    /* Close trailing if/else frames this `end` would otherwise leave open,
+     * keeping the innermost for the `end` itself. */
+    int to_close = open_controls - 1 - later_ends;
+    while (to_close > 0 && parser->control_len > 1 && parser_is_if_frame(parser, parser->control_len - 1)) {
+        parser_close_if_frame(parser);
+        to_close--;
+    }
+}
+
+/* The parser and VM state when the current token started, put back when a
+ * compile error in it is resumed. */
+typedef struct {
+    int64_t point_id;
+    size_t pos;
+    Token last;
+    bool has_last;
+    size_t control_len, definition_stack_len, forms_len, body_len, exp_ctx_len, macro_ctx_len;
+    Definition *current_def;
+    bool macro_body_active, macro_recording_active;
+    CtValueVec stack;
+    size_t rstack_len, call_len, loop_len, with_len, unquote_len;
+    TokenVec *emit_out;
+} ParseSnapshot;
+
+static ParseSnapshot g_parse_snapshot;
+static bool g_parse_snapshot_set;
+
+static void parser_mark_restore_point(Parser *parser) {
+    if (g_recovery_chain.active && strcmp(g_recovery_chain.stage, "parse") == 0) {
+        if (g_recovery_chain.retrying) {
+            /* The retried token went through: recovery succeeded. */
+            recovery_finish_chain(parser->ct_vm, "parse", "success", ct_make_nil());
+        } else {
+            g_recovery_chain.retrying = true;
+        }
+    }
+    /* Each token is a restore point; the state to put back, and the
+     * message of an error a handler may repair, are kept only while
+     * someone listens for errors. */
+    Token next = parser_peek_token(parser);
+    Token *token = next.lexeme ? &next : NULL;
+    int64_t point_id = restore_point_add("parse", parser->pos, token,
+                                         parser->has_last_token ? &parser->last_token : NULL);
+    if (!recovery_listening()) {
+        g_parse_snapshot_set = false;
+        l2_capture_end();
+        return;
+    }
+    l2_capture_flush();
+    l2_capture_begin();
+    ParseSnapshot *snap = &g_parse_snapshot;
+    CompileTimeVM *vm = parser->ct_vm;
+    snap->point_id = point_id;
+    snap->pos = parser->pos;
+    snap->last = parser->last_token;
+    snap->has_last = parser->has_last_token;
+    snap->control_len = parser->control_len;
+    snap->exp_ctx_len = parser->exp_ctx_len;
+    snap->macro_ctx_len = parser->macro_ctx_len;
+    snap->definition_stack_len = parser->definition_stack_len;
+    snap->forms_len = parser->module.forms.len;
+    snap->current_def = parser->current_def;
+    snap->body_len = parser->current_def ? parser->current_def->body.len : 0;
+    snap->macro_body_active = parser->macro_body.active;
+    snap->macro_recording_active = parser->macro_recording.active;
+    if (vm) {
+        snap->stack.len = 0;
+        for (size_t i = 0; i < vm->stack.len; i++) VEC_PUSH(&snap->stack, vm->stack.data[i]);
+        snap->rstack_len = vm->rstack.len;
+        snap->call_len = vm->call_stack.len;
+        snap->loop_len = vm->loop_remaining.len;
+        snap->with_len = vm->with_len;
+        snap->unquote_len = vm->unquote_depths.len;
+        snap->emit_out = vm->emit_out;
+    }
+    g_parse_snapshot_set = true;
+}
+
+static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
+    ParseSnapshot *snap = &g_parse_snapshot;
+    CompileTimeVM *vm = parser->ct_vm;
+    if (parser->nested_tokens) {
+        parser->tokens = parser->outer_tokens;
+        parser->tokenizer_exhausted = parser->outer_exhausted;
+        parser->nested_tokens = 0;
+    }
+    parser->control_len = snap->control_len;
+    parser->exp_ctx_len = snap->exp_ctx_len;
+    parser->macro_ctx_len = snap->macro_ctx_len;
+    parser->definition_stack_len = snap->definition_stack_len;
+    parser->module.forms.len = snap->forms_len;
+    parser->current_def = snap->current_def;
+    if (snap->current_def && snap->current_def->body.len > snap->body_len) snap->current_def->body.len = snap->body_len;
+    parser->macro_body.active = snap->macro_body_active;
+    parser->macro_recording.active = snap->macro_recording_active;
+    parser->emit_anchor_set = false;
+    if (vm) {
+        vm->stack.len = 0;
+        for (size_t i = 0; i < snap->stack.len; i++) VEC_PUSH(&vm->stack, snap->stack.data[i]);
+        if (vm->rstack.len > snap->rstack_len) vm->rstack.len = snap->rstack_len;
+        vm->call_stack.len = snap->call_len;
+        vm->loop_remaining.len = vm->loop_begin.len = vm->loop_initial.len = snap->loop_len;
+        vm->loop_rdepth.len = snap->loop_len;
+        if (vm->with_len > snap->with_len) vm->with_len = snap->with_len;
+        vm->unquote_depths.len = snap->unquote_len;
+        vm->emit_out = snap->emit_out;
+        vm->exit_requested = false;
+    }
+    parser->pos = selected->pos;
+    parser->has_last_token = selected->has_last;
+    if (selected->has_last) parser->last_token = selected->last;
+}
+
+static void parser_run_loop_body(Parser *parser);
+
+/* word.compile.begin and compile (a definition starts), word.compile.end
+ * (it is complete), as the Python compiler publishes them. */
+static void parser_publish_definition(Parser *parser, const char *name, const char *kind, Token *at, size_t size) {
+    if (!l2_events_enabled || !l2_event_sub_len || !parser->ct_vm) return;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+    ct_map_put(payload, ct_str_key("kind"), ct_make_str(kind));
+    if (at) {
+        CtMap *loc = ct_map_new();
+        ct_map_put(loc, ct_str_key("path"), ct_make_str(at->src_path ? at->src_path : "<eval>"));
+        ct_map_put(loc, ct_str_key("line"), ct_make_int(at->line));
+        ct_map_put(loc, ct_str_key("column"), ct_make_int(at->column));
+        ct_map_put(payload, ct_str_key("source_location"), ct_make_map(loc));
+        ct_map_put(payload, ct_str_key("phase"), ct_make_str("begin"));
+        ct_event_publish(parser->ct_vm, "word.compile.begin", ct_make_map(payload), NULL);
+        ct_event_publish(parser->ct_vm, "compile", ct_make_map(payload), NULL);
+    } else {
+        ct_map_put(payload, ct_str_key("duration_ns"), ct_make_int(0));
+        ct_map_put(payload, ct_str_key("size_bytes"), ct_make_int((int64_t)size));
+        ct_event_publish(parser->ct_vm, "word.compile.end", ct_make_map(payload), NULL);
+    }
+}
+
 /* The parser's main loop: handles tokens until the input ends.  Also run
- * on a token list of its own to recompile a macro body (ct-macro-set). */
+ * on a token list of its own to recompile a macro body (ct-macro-set).  The
+ * outermost run catches compile errors for recovery (see
+ * recovery_dispatch); nested runs leave them to it. */
 static void parser_run_loop(Parser *parser) {
+    if (parser->run_depth > 0) {
+        parser->run_depth++;
+        parser_run_loop_body(parser);
+        parser->run_depth--;
+        return;
+    }
+    for (;;) {
+        jmp_buf guard;
+        jmp_buf *outer = g_l2_exit_guard;
+        parser->run_depth = 1;
+        g_parse_snapshot_set = false;
+        if (setjmp(guard) == 0) {
+            g_l2_exit_guard = &guard;
+            parser_run_loop_body(parser);
+            g_l2_exit_guard = outer;
+            parser->run_depth = 0;
+            l2_capture_end();
+            return;
+        }
+        g_l2_exit_guard = outer;
+        parser->run_depth = 0;
+        char *text = l2_capture_take();
+        char *note = NULL;
+        RestorePoint *selected = NULL;
+        if (g_parse_snapshot_set && parser->ct_vm) {
+            /* Handlers may parse (ct-definition-register-source): those
+             * runs are nested ones, which neither mark restore points nor
+             * catch errors. */
+            parser->run_depth = 1;
+            selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
+            parser->run_depth = 0;
+        }
+        if (!selected) {
+            fputs(text, stderr);
+            if (note) fprintf(stderr, "[error] note: %s\n", note);
+            free(text);
+            free(note);
+            exit(1);
+        }
+        free(text);
+        parser_restore_snapshot(parser, selected);
+    }
+}
+
+static void parser_run_loop_body(Parser *parser) {
     while (!parser_eof(parser)) {
+        if (parser->run_depth == 1) parser_mark_restore_point(parser);
         Token token = parser_next_token(parser);
         if (!token.lexeme) {
             break;
@@ -11572,6 +13256,12 @@ static void parser_run_loop(Parser *parser) {
             continue;
         }
         if (strcmp(token.lexeme, "word") == 0) {
+            if (parser->current_def && !parser->macro_body.active) {
+                fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
+                        "supported; is an 'end' missing before it, to close '%s'?\n",
+                        parser->current_def->name, parser->current_def->name);
+                exit(1);
+            }
             Token name_tok = parser_next_token(parser);
             if (!name_tok.lexeme) {
                 fprintf(stderr, "[error] definition name missing after 'word'\n");
@@ -11610,14 +13300,25 @@ static void parser_run_loop(Parser *parser) {
             word->runtime_only = false;
             word->definition = def;
             word->asm_def = NULL;
+            /* A word definition replaces a macro or built-in compile-time
+             * word of the same name (`emit` inside compile-time code stays
+             * the built-in; see ct_execute_nodes_body). */
+            if (!word->shadowed) word->ct_intrinsic = NULL;
+            word->macro_body = NULL;
+            word->macro_expansion = NULL;
+            word->macro_tokens = NULL;
             word->inline_def = def->inline_def;
             word->source_src = token.src;
             word->source_start = token.start;
+            word->def_token = token;
+            word->has_def_token = true;
             if (parser->definition_stack_len + 1 > parser->definition_stack_cap) {
                 parser->definition_stack_cap = parser->definition_stack_cap ? parser->definition_stack_cap * 2 : 8;
                 parser->definition_stack = xrealloc(parser->definition_stack, parser->definition_stack_cap * sizeof(Word *));
             }
             parser->definition_stack[parser->definition_stack_len++] = word;
+            def->ct_depth = parser->ct_vm ? parser->ct_vm->stack.len : 0;
+            parser_publish_definition(parser, def->name, "regular", &name_tok, 0);
             continue;
         }
         if (strcmp(token.lexeme, "end") == 0) {
@@ -11638,6 +13339,9 @@ static void parser_run_loop(Parser *parser) {
                 parser->control_len--;
                 continue;
             }
+            if (parser->control_len && parser_is_if_frame(parser, parser->control_len - 1)) {
+                parser_flexible_end(parser);
+            }
             if (parser->control_len) {
                 const char *type = parser->control_stack[parser->control_len - 1].type;
                 if (strcmp(type, "if") == 0 || strcmp(type, "elif") == 0) {
@@ -11657,10 +13361,12 @@ static void parser_run_loop(Parser *parser) {
                     continue;
                 }
                 if (strcmp(type, "else") == 0) {
-                    Op op = {0};
-                    op.kind = OP_LABEL;
-                    op.data.label = str_dup(parser->control_stack[parser->control_len - 1].end_label);
-                    parser_emit_op(parser, op);
+                    if (parser->control_stack[parser->control_len - 1].end_label) {
+                        Op op = {0};
+                        op.kind = OP_LABEL;
+                        op.data.label = str_dup(parser->control_stack[parser->control_len - 1].end_label);
+                        parser_emit_op(parser, op);
+                    }
                     parser->control_len--;
                     continue;
                 }
@@ -11726,6 +13432,10 @@ static void parser_run_loop(Parser *parser) {
                 parser->current_def = NULL;
                 parser->definition_stack_len--;
                 parser->last_defined = word;
+                if (parser->ct_vm && parser->ct_vm->stack.len > def->ct_depth) {
+                    parser->ct_vm->stack.len = def->ct_depth;
+                }
+                parser_publish_definition(parser, def->name, "regular", NULL, def->body.len);
                 continue;
             }
             fprintf(stderr, "[error] unexpected 'end'\n");
@@ -11833,6 +13543,8 @@ static void parser_run_loop(Parser *parser) {
             form.ptr = def;
             VEC_PUSH(&parser->module.forms, form);
             parser->last_defined = word;
+            parser_publish_definition(parser, def->name, "asm", &name_tok, 0);
+            parser_publish_definition(parser, def->name, "asm", NULL, strlen(def->body));
             continue;
         }
         if (strcmp(token.lexeme, "extern") == 0) {
@@ -11937,6 +13649,7 @@ static void parser_run_loop(Parser *parser) {
                     br.data.label = str_dup(false_label);
                     parser_emit_op(parser, br);
                     parser->control_stack[parser->control_len - 1].type = str_dup("elif");
+                    parser->control_stack[parser->control_len - 1].chain++;
                     parser->control_stack[parser->control_len - 1].false_label = false_label;
                     parser->control_stack[parser->control_len - 1].end_label = end_label;
                 } else {
@@ -12062,6 +13775,8 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
      * the earlier source before reaching the new one. */
     parser->tokens.len = 0;
     parser->pos = 0;
+    parser->run_depth = 0;      /* a failed recovery may have left it set */
+    parser->nested_tokens = 0;
     if (!continue_state) {
         parser->current_def = NULL;
         parser->control_len = 0;
@@ -12348,6 +14063,8 @@ static void parser_finish_macro_body(Parser *parser) {
         VEC_PUSH(body_tokens, parser->tokens.data[i]);   /* up to the closing `;` */
     }
     word->macro_tokens = body_tokens;
+    word->def_token = parser->macro_body.start_token;
+    word->has_def_token = parser->macro_body.start_token.lexeme != NULL;
     word->macro_body = parser->macro_body.def;
     word->macro_params = parser->macro_body.params;
     word->macro_param_count = parser->macro_body.param_count;
@@ -12388,6 +14105,8 @@ static TokenVec parser_macro_argument(Parser *parser, const char *macro_name, bo
 
 /* Expand `word` at the parser's input, appending its output to `out`. */
 static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) {
+    Token trigger = parser->has_last_token ? parser->last_token : (Token){0};
+    size_t out_start = out->len;
     int param_count = word->macro_param_count;
     TokenVec *args = param_count > 0 ? (TokenVec *)xmalloc((size_t)param_count * sizeof(TokenVec)) : NULL;
     bool *quoted = param_count > 0 ? (bool *)xmalloc((size_t)param_count * sizeof(bool)) : NULL;
@@ -12418,7 +14137,17 @@ static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) 
         vm->binding_len = (size_t)param_count;
         vm->emit_out = out;
         VEC_PUSH(&vm->call_stack, word->name);
+        if (parser->macro_ctx_len == parser->macro_ctx_cap) {
+            parser->macro_ctx_cap = parser->macro_ctx_cap ? parser->macro_ctx_cap * 2 : 4;
+            parser->macro_ctx = xrealloc(parser->macro_ctx, parser->macro_ctx_cap * sizeof(*parser->macro_ctx));
+        }
+        parser->macro_ctx[parser->macro_ctx_len].name = word->name;
+        parser->macro_ctx[parser->macro_ctx_len].word = word;
+        parser->macro_ctx[parser->macro_ctx_len].trigger = trigger;
+        parser->macro_ctx_len++;
+        size_t ctx_len = parser->macro_ctx_len - 1;
         ct_execute_nodes(vm, &word->macro_body->body);
+        parser->macro_ctx_len = ctx_len;
         vm->call_stack.len--;
         VEC_FREE(&vm->stack);
         vm->stack = saved_stack;
@@ -12444,6 +14173,10 @@ static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) 
             VEC_PUSH(out, tok);
         }
     }
+    /* The output carries the expansion's frame. */
+    for (size_t i = out_start; i < out->len; i++) {
+        out->data[i] = token_derive(&out->data[i], out->data[i].lexeme, "macro", word->name, &trigger, word);
+    }
     free(args);
     free(quoted);
 }
@@ -12453,6 +14186,163 @@ static void parser_expand_macro(Parser *parser, Word *word) {
     VEC_INIT(&injected);
     parser_macro_expand_into(parser, word, &injected);
     parser_inject_tokens(parser, &injected);
+}
+
+/* The size and alignment of a C type, as the Python compiler lays out a
+ * cstruct (a type it does not know is 8 bytes; `void` is 0). */
+static void c_type_size_align(Parser *parser, const char *type, int64_t *size, int64_t *align) {
+    static const struct { const char *name; int size, align; } scalars[] = {
+        {"char", 1, 1}, {"signed char", 1, 1}, {"unsigned char", 1, 1}, {"short", 2, 2}, {"short int", 2, 2},
+        {"unsigned short", 2, 2}, {"unsigned short int", 2, 2}, {"int", 4, 4}, {"unsigned int", 4, 4},
+        {"int32_t", 4, 4}, {"uint32_t", 4, 4}, {"long", 8, 8}, {"unsigned long", 8, 8}, {"long long", 8, 8},
+        {"unsigned long long", 8, 8}, {"int64_t", 8, 8}, {"uint64_t", 8, 8}, {"size_t", 8, 8},
+        {"ssize_t", 8, 8}, {"void", 0, 1}, {"float", 4, 4}, {"double", 8, 8},
+    };
+    *size = 8;
+    *align = 8;
+    size_t n = strlen(type);
+    if (n && type[n - 1] == '*') return;
+    for (size_t i = 0; i < ARRAY_LEN(scalars); i++) {
+        if (strcmp(scalars[i].name, type) == 0) {
+            *size = scalars[i].size;
+            *align = scalars[i].align;
+            return;
+        }
+    }
+    if (strncmp(type, "struct ", 7) == 0) {
+        void *layout = parser->cstructs_ready ? strmap_get(&parser->cstructs, type + 7) : NULL;
+        if (!layout) {
+            fprintf(stderr, "[error] unknown cstruct '%s' used in a cfield\n", type + 7);
+            exit(1);
+        }
+        *size = (int64_t)((uintptr_t)layout >> 16);
+        *align = (int64_t)((uintptr_t)layout & 0xFFFF);
+    }
+}
+
+static const char *c_type_alias(const char *t) {
+    static const char *const aliases[][2] = {
+        {"i8", "int8_t"}, {"u8", "uint8_t"}, {"i16", "int16_t"}, {"u16", "uint16_t"}, {"i32", "int32_t"},
+        {"u32", "uint32_t"}, {"i64", "int64_t"}, {"u64", "uint64_t"}, {"isize", "long"}, {"usize", "size_t"},
+        {"f32", "float"}, {"f64", "double"}, {"ptr", "void*"},
+    };
+    for (size_t i = 0; i < ARRAY_LEN(aliases); i++) if (!strcmp(aliases[i][0], t)) return aliases[i][1];
+    return t;
+}
+
+static void cstruct_emit(TokenVec *out, Token *at, const char *name, const char **body, size_t n) {
+    VEC_PUSH(out, token_copy_with(at, "word"));
+    VEC_PUSH(out, token_copy_with(at, name));
+    for (size_t i = 0; i < n; i++) VEC_PUSH(out, token_copy_with(at, body[i]));
+    VEC_PUSH(out, token_copy_with(at, "end"));
+}
+
+/* cstruct NAME (cfield FIELD TYPE)* end: a C-compatible layout, and the
+ * words NAME.size, NAME.align, NAME.FIELD.size, NAME.FIELD.offset and, for
+ * 8-byte fields, NAME.FIELD@ and NAME.FIELD! (as the Python compiler). */
+static void parser_handle_cstruct(Parser *parser, Token token) {
+    (void)token;
+    Token name_tok = parser_next_token(parser);
+    if (!name_tok.lexeme) {
+        fprintf(stderr, "[error] cstruct name missing after 'cstruct'\n");
+        exit(1);
+    }
+    typedef struct { char *name; int64_t size, offset; } CField;
+    CField *fields = NULL;
+    size_t len = 0, cap = 0;
+    int64_t offset = 0, max_align = 1;
+    for (;;) {
+        Token t = parser_next_token(parser);
+        if (!t.lexeme) {
+            fprintf(stderr, "[error] unterminated cstruct definition (missing 'end')\n");
+            exit(1);
+        }
+        if (strcmp(t.lexeme, "end") == 0) break;
+        if (strcmp(t.lexeme, "cfield") != 0) {
+            fprintf(stderr, "[error] expected 'cfield' or 'end' in cstruct '%s' definition\n", name_tok.lexeme);
+            exit(1);
+        }
+        Token fname = parser_next_token(parser);
+        Token ftype = parser_next_token(parser);
+        if (!fname.lexeme || !ftype.lexeme) {
+            fprintf(stderr, "[error] field name or type missing in cstruct '%s'\n", name_tok.lexeme);
+            exit(1);
+        }
+        char *type;
+        if (strcmp(ftype.lexeme, "struct") == 0) {
+            Token sname = parser_next_token(parser);
+            if (!sname.lexeme) {
+                fprintf(stderr, "[error] struct field type missing name in cstruct '%s'\n", name_tok.lexeme);
+                exit(1);
+            }
+            type = str_printf("struct %s", sname.lexeme);
+            Token peek = parser_peek_token(parser);
+            if (peek.lexeme && peek.lexeme[0] == '*' && strspn(peek.lexeme, "*") == strlen(peek.lexeme)) {
+                char *ptr = str_printf("%s%s", type, peek.lexeme);
+                free(type);
+                type = ptr;
+                parser_next_token(parser);
+            }
+        } else {
+            type = str_dup(c_type_alias(ftype.lexeme));
+        }
+        int64_t size, align;
+        c_type_size_align(parser, type, &size, &align);
+        if (size <= 0) {
+            fprintf(stderr, "[error] invalid cfield type '%s' for '%s' in cstruct '%s'\n", type, fname.lexeme,
+                    name_tok.lexeme);
+            exit(1);
+        }
+        free(type);
+        if (align > 1) offset = (offset + align - 1) / align * align;
+        if (len == cap) {
+            cap = cap ? cap * 2 : 8;
+            fields = xrealloc(fields, cap * sizeof(CField));
+        }
+        fields[len++] = (CField){str_dup(fname.lexeme), size, offset};
+        offset += size;
+        if (align > max_align) max_align = align;
+    }
+    int64_t total = max_align > 1 ? (offset + max_align - 1) / max_align * max_align : offset;
+    if (!parser->cstructs_ready) {
+        strmap_init(&parser->cstructs);
+        parser->cstructs_ready = true;
+    }
+    strmap_set(&parser->cstructs, name_tok.lexeme, (void *)(uintptr_t)(((uint64_t)total << 16) | (uint64_t)max_align));
+    TokenVec out;
+    VEC_INIT(&out);
+    const char *s = name_tok.lexeme;
+    char *buf = str_printf("%lld", (long long)total);
+    char *w = str_printf("%s.size", s);
+    cstruct_emit(&out, &name_tok, w, (const char *[]){buf}, 1);
+    free(w); free(buf);
+    buf = str_printf("%lld", (long long)max_align);
+    w = str_printf("%s.align", s);
+    cstruct_emit(&out, &name_tok, w, (const char *[]){buf}, 1);
+    free(w); free(buf);
+    for (size_t i = 0; i < len; i++) {
+        char *size_word = str_printf("%s.%s.size", s, fields[i].name);
+        char *offset_word = str_printf("%s.%s.offset", s, fields[i].name);
+        buf = str_printf("%lld", (long long)fields[i].size);
+        cstruct_emit(&out, &name_tok, size_word, (const char *[]){buf}, 1);
+        free(buf);
+        buf = str_printf("%lld", (long long)fields[i].offset);
+        cstruct_emit(&out, &name_tok, offset_word, (const char *[]){buf}, 1);
+        free(buf);
+        if (fields[i].size == 8) {
+            w = str_printf("%s.%s@", s, fields[i].name);
+            cstruct_emit(&out, &name_tok, w, (const char *[]){offset_word, "+", "@"}, 3);
+            free(w);
+            w = str_printf("%s.%s!", s, fields[i].name);
+            cstruct_emit(&out, &name_tok, w, (const char *[]){"swap", offset_word, "+", "swap", "!"}, 5);
+            free(w);
+        }
+        free(size_word);
+        free(offset_word);
+        free(fields[i].name);
+    }
+    free(fields);
+    parser_inject_tokens(parser, &out);
 }
 
 static void parser_handle_struct(Parser *parser) {
@@ -12911,7 +14801,11 @@ static void parser_handle_token(Parser *parser, Token token) {
             exit(1);
         }
         ct_stack_push(&parser->ct_vm->stack, ct_make_token(token));
+        char *hook_name = str_dup(parser->token_hook);
+        parser_push_exp_ctx(parser, "token-hook", hook_name, token);
         ct_word_call(parser->ct_vm, hook);
+        parser_pop_exp_ctx(parser);
+        free(hook_name);
         CtValue handled = ct_stack_pop(&parser->ct_vm->stack);
         if (ct_truthy(handled)) {
             return;
@@ -12980,6 +14874,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->macro_body.control_depth = parser->control_len;
         parser->macro_body.def = def;
         parser->macro_body.token_start = parser->pos;
+        parser->macro_body.start_token = token;
         return;
     }
 
@@ -13019,6 +14914,57 @@ static void parser_handle_token(Parser *parser, Token token) {
         if (parser->last_defined->asm_def) {
             parser->last_defined->asm_def->immediate = true;
         }
+        return;
+    }
+
+    if (strcmp(token.lexeme, "on-event") == 0 || strcmp(token.lexeme, "emit-event") == 0) {
+        bool subscribe = token.lexeme[0] == 'o';
+        Token pattern_tok = parser_next_token(parser);
+        if (!pattern_tok.lexeme || (subscribe && (strcmp(pattern_tok.lexeme, "{") == 0
+                                                  || strcmp(pattern_tok.lexeme, "where") == 0))) {
+            fprintf(stderr, "[error] %s\n", subscribe ? "on-event requires an event pattern after the word definition"
+                                                      : "emit-event requires a non-empty event name");
+            exit(1);
+        }
+        char *pattern = NULL;
+        if (!parse_string_literal(pattern_tok.lexeme, &pattern)) pattern = str_dup(pattern_tok.lexeme);
+        if (!pattern[0]) {
+            fprintf(stderr, "[error] %s\n", subscribe ? "on-event requires a non-empty event pattern"
+                                                      : "emit-event requires a non-empty event name");
+            exit(1);
+        }
+        CompileTimeVM *vm = parser->ct_vm;
+        if (!subscribe) {
+            /* emit-event NAME: publishes NAME with the directive's origin. */
+            if (!l2_events_enabled) {
+                fprintf(stderr, "[error] emit-event: events are disabled\n");
+                exit(1);
+            }
+            CtMap *payload = ct_map_new();
+            ct_map_put(payload, ct_str_key("source-origin"), ct_token_origin_value(&pattern_tok));
+            ct_event_publish(vm, pattern, ct_make_map(payload), NULL);
+            free(pattern);
+            return;
+        }
+        /* `word h ... end on-event PATTERN`: h becomes a compile-only
+         * handler of the events PATTERN matches. */
+        Word *word = parser->last_defined;
+        if (!word) {
+            fprintf(stderr, "[error] suffix 'on-event' requires a preceding word definition\n");
+            exit(1);
+        }
+        if (word->runtime_only || word->immediate) {
+            fprintf(stderr, "[error] event listener '%s' must be compile-only\n", word->name);
+            exit(1);
+        }
+        word->compile_only = true;
+        if (word->definition) word->definition->compile_only = true;
+        ct_stack_push(&vm->stack, ct_make_str(pattern));
+        ct_stack_push(&vm->stack, ct_make_str(word->name));
+        ct_stack_push(&vm->stack, ct_make_nil());
+        ct_intrinsic_event_subscribe(vm);
+        ct_pop(vm);
+        free(pattern);
         return;
     }
 
@@ -13089,7 +15035,11 @@ static void parser_handle_token(Parser *parser, Token token) {
             fprintf(stderr, "[error] word '%s' is runtime-only\n", name.lexeme);
             exit(1);
         }
+        /* What it leaves is compile-time data, not the program's (in eval
+         * the two share a stack). */
+        size_t depth = parser->ct_vm->stack.len;
         ct_word_call(parser->ct_vm, word);
+        if (parser->ct_vm->stack.len > depth) parser->ct_vm->stack.len = depth;
         if (parser->current_def) {
             Op op = {0};
             op.kind = OP_WORD;
@@ -13146,6 +15096,11 @@ static void parser_handle_token(Parser *parser, Token token) {
 
     if (strcmp(token.lexeme, "struct") == 0) {
         parser_handle_struct(parser);
+        return;
+    }
+
+    if (strcmp(token.lexeme, "cstruct") == 0) {
+        parser_handle_cstruct(parser, token);
         return;
     }
 
@@ -13215,13 +15170,8 @@ static void parser_handle_token(Parser *parser, Token token) {
         vm->emit_out = &emitted;
         ct_word_call(parser->ct_vm, word);
         vm->emit_out = saved_out;
+        /* It ran: nothing of it is compiled (as in the Python compiler). */
         parser_inject_tokens(parser, &emitted);
-        if (parser->current_def && !word->compile_only) {
-            Op op = {0};
-            op.kind = OP_WORD;
-            op.data.word = str_dup(word->name);
-            parser_emit_op(parser, op);
-        }
         return;
     }
     if (word && word->compile_only && parser->current_def && parser->definition_stack_len) {
@@ -13437,6 +15387,8 @@ static int eval_program_in_process(const char *source, long source_len) {
     stdlib_dir = path_join(root_dir, "stdlib");
 
     l2_eval_ctx_init(&ctx);
+    VEC_PUSH(&ctx.include_dirs, str_dup("."));
+    VEC_PUSH(&ctx.include_dirs, str_dup("./stdlib"));
     VEC_PUSH(&ctx.include_dirs, str_dup(root_dir));
     VEC_PUSH(&ctx.include_dirs, str_dup(stdlib_dir));
 
@@ -13939,7 +15891,7 @@ static int l2_eval_inline_run(L2EvalContext *ctx, const char *source, long sourc
     l2_eval_ctx_prepare_parser(ctx);
     l2_eval_seed_embedded_program(ctx);
     ctx->parser.file_spans = spans;
-    ctx->parser.primary_path = str_dup("<eval>");
+    ctx->parser.primary_path = str_dup(g_l2_eval_path ? g_l2_eval_path : "<eval>");
     l2_eval_preload_eval_dependencies(ctx, combined);
     bool saved_parse_mode = ctx->vm.runtime_mode;
     ctx->vm.runtime_mode = false;      /* macros and immediate words */
@@ -14002,6 +15954,54 @@ static int l2_eval_inline_with_ctx(L2EvalContext *ctx, const char *source, long 
     g_l2_exit_guard = outer_guard;
     g_l2_eval_depth--;
     return result;
+}
+
+/* `addr len eval` / `addr len stack_top eval_env` called by a running
+ * program (eval'd code): the eval runs in the context of its nesting depth,
+ * on the VM's stack, as the r12 entry points would on the program's: eval
+ * adds its results, eval_env gives the code the whole stack and leaves its
+ * results (the stack as it was when it fails). */
+static bool l2_vm_stack_eval(CompileTimeVM *vm, const char *name) {
+    bool env = strcmp(name, "eval_env") == 0;
+    bool file = strcmp(name, "eval_file") == 0;
+    if (!env && !file && strcmp(name, "eval") != 0) return false;
+    if (env) ct_pop_int(vm);                 /* stack_top: the VM's stack is used instead */
+    int64_t len = ct_pop_int(vm);
+    int64_t addr = ct_pop_int(vm);
+    if (len < 0 || (!addr && len)) {
+        fprintf(stderr, "[error] %s received an invalid source\n", name);
+        g_l2_eval_failed = true;
+        return true;
+    }
+    char *source = ct_strndup((const char *)(intptr_t)addr, (size_t)len);
+    char *path = NULL;
+    if (file) {
+        path = source;
+        source = l2_read_eval_file(path, &len);
+        if (!source) {
+            free(path);
+            g_l2_eval_failed = true;
+            return true;
+        }
+    }
+    L2EvalContext *ctx = env ? l2_eval_ctx_pick(&g_eval_env_ctx, g_nested_env_ctx)
+                             : l2_eval_ctx_pick(&g_eval_ctx, g_nested_eval_ctx);
+    l2_eval_ctx_init(ctx);
+    ctx->vm.stack.len = 0;
+    ctx->vm.rstack.len = 0;
+    if (env) {
+        for (size_t i = 0; i < vm->stack.len; i++) ct_stack_push(&ctx->vm.stack, vm->stack.data[i]);
+    }
+    const char *saved_path = g_l2_eval_path;
+    if (path) g_l2_eval_path = path;
+    l2_eval_inline_with_ctx(ctx, source, (long)len);
+    g_l2_eval_path = saved_path;
+    free(source);
+    free(path);
+    if (g_l2_eval_failed) return true;
+    if (env) vm->stack.len = 0;
+    for (size_t i = 0; i < ctx->vm.stack.len; i++) ct_stack_push(&vm->stack, ctx->vm.stack.data[i]);
+    return true;
 }
 
 /* 1 when the last eval, eval_env or eval_scalar call stopped on an error
@@ -14069,9 +16069,10 @@ uintptr_t l2_eval_env_compute(const char *source, long source_len, long stack_to
         }
     }
 
-    l2_eval_ctx_init(&g_eval_env_ctx);
-    g_eval_env_ctx.vm.stack.len = 0;
-    g_eval_env_ctx.vm.rstack.len = 0;
+    L2EvalContext *env_ctx = l2_eval_ctx_pick(&g_eval_env_ctx, g_nested_env_ctx);
+    l2_eval_ctx_init(env_ctx);
+    env_ctx->vm.stack.len = 0;
+    env_ctx->vm.rstack.len = 0;
 
     uintptr_t context_sp = (uintptr_t)stack_top_addr + (uintptr_t)(2 * 8);
     uintptr_t dstack_top_addr = l2_eval_stack_top_addr();
@@ -14087,31 +16088,31 @@ uintptr_t l2_eval_env_compute(const char *source, long source_len, long stack_to
     size_t depth = (size_t)(depth_bytes / 8);
     for (size_t idx = depth; idx-- > 0;) {
         uint64_t cell = *(uint64_t *)(context_sp + (uintptr_t)(idx * 8));
-        ct_stack_push(&g_eval_env_ctx.vm.stack, ct_make_int((int64_t)cell));
+        ct_stack_push(&env_ctx->vm.stack, ct_make_int((int64_t)cell));
     }
 
-    int rc = l2_eval_inline_with_ctx(&g_eval_env_ctx, source, source_len);
+    int rc = l2_eval_inline_with_ctx(env_ctx, source, source_len);
     // rc is the top stack value, not a status code; negative results are valid.
     (void)rc;
     if (g_l2_eval_failed) {
         return context_sp;
     }
 
-    for (size_t i = 0; i < g_eval_env_ctx.vm.stack.len; i++) {
+    for (size_t i = 0; i < env_ctx->vm.stack.len; i++) {
         uint64_t cells[2];
         size_t cell_count = 0;
-        if (!ct_value_to_runtime_cells(&g_eval_env_ctx.vm.stack.data[i], cells, &cell_count)) {
-            fprintf(stderr, "[error] eval_env cannot export compile-time value kind %d\n", g_eval_env_ctx.vm.stack.data[i].kind);
+        if (!ct_value_to_runtime_cells(&env_ctx->vm.stack.data[i], cells, &cell_count)) {
+            fprintf(stderr, "[error] eval_env cannot export compile-time value kind %d\n", env_ctx->vm.stack.data[i].kind);
             return context_sp;
         }
     }
 
     uintptr_t new_sp = dstack_top_addr;
-    for (size_t i = 0; i < g_eval_env_ctx.vm.stack.len; i++) {
+    for (size_t i = 0; i < env_ctx->vm.stack.len; i++) {
         uint64_t cells[2];
         size_t cell_count = 0;
-        if (!ct_value_to_runtime_cells(&g_eval_env_ctx.vm.stack.data[i], cells, &cell_count)) {
-            fprintf(stderr, "[error] eval_env cannot export compile-time value kind %d\n", g_eval_env_ctx.vm.stack.data[i].kind);
+        if (!ct_value_to_runtime_cells(&env_ctx->vm.stack.data[i], cells, &cell_count)) {
+            fprintf(stderr, "[error] eval_env cannot export compile-time value kind %d\n", env_ctx->vm.stack.data[i].kind);
             return context_sp;
         }
         for (size_t c = 0; c < cell_count; c++) {
@@ -14152,14 +16153,15 @@ uintptr_t l2_eval_compute(const char *source, long source_len, long stack_top_ad
         return (uintptr_t)stack_top_addr;
     }
 
-    l2_eval_ctx_init(&g_eval_ctx);
-    g_eval_ctx.vm.stack.len = 0;
-    g_eval_ctx.vm.rstack.len = 0;
+    L2EvalContext *eval_ctx = l2_eval_ctx_pick(&g_eval_ctx, g_nested_eval_ctx);
+    l2_eval_ctx_init(eval_ctx);
+    eval_ctx->vm.stack.len = 0;
+    eval_ctx->vm.rstack.len = 0;
 
-    int rc = l2_eval_inline_with_ctx(&g_eval_ctx, source, source_len);
+    int rc = l2_eval_inline_with_ctx(eval_ctx, source, source_len);
     // A negative result can equal the error sentinel; an empty CT stack
     // distinguishes setup failure from a valid negative result.
-    if (g_l2_eval_failed || (rc < 0 && g_eval_ctx.vm.stack.len == 0)) {
+    if (g_l2_eval_failed || (rc < 0 && eval_ctx->vm.stack.len == 0)) {
         return (uintptr_t)stack_top_addr;
     }
 
@@ -14167,11 +16169,11 @@ uintptr_t l2_eval_compute(const char *source, long source_len, long stack_top_ad
     if (new_sp == 0) {
         new_sp = l2_eval_stack_top_addr();
     }
-    for (size_t i = 0; i < g_eval_ctx.vm.stack.len; i++) {
+    for (size_t i = 0; i < eval_ctx->vm.stack.len; i++) {
         uint64_t cells[2];
         size_t cell_count = 0;
-        if (!ct_value_to_runtime_cells(&g_eval_ctx.vm.stack.data[i], cells, &cell_count)) {
-            fprintf(stderr, "[error] eval cannot export compile-time value kind %d\n", g_eval_ctx.vm.stack.data[i].kind);
+        if (!ct_value_to_runtime_cells(&eval_ctx->vm.stack.data[i], cells, &cell_count)) {
+            fprintf(stderr, "[error] eval cannot export compile-time value kind %d\n", eval_ctx->vm.stack.data[i].kind);
             return (uintptr_t)stack_top_addr;
         }
         for (size_t c = 0; c < cell_count; c++) {
@@ -14201,6 +16203,66 @@ void eval(const char *source, long source_len) {
 }
 #endif
 
+/* The file at path read into memory (caller frees), or NULL with an error. */
+static char *l2_read_eval_file(const char *path, long *out_len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "[error] eval_file: cannot read %s: %s\n", path, strerror(errno));
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *buf = (char *)xmalloc((size_t)(n > 0 ? n : 0) + 1);
+    size_t got = fread(buf, 1, (size_t)(n > 0 ? n : 0), f);
+    fclose(f);
+    buf[got] = '\0';
+    *out_len = (long)got;
+    return buf;
+}
+
+uintptr_t l2_eval_file_compute(const char *path, long path_len, long stack_top_addr) {
+    if (!path || path_len < 0) {
+        fprintf(stderr, "[error] eval_file received an invalid path\n");
+        g_l2_eval_failed = true;
+        return (uintptr_t)stack_top_addr;
+    }
+    char *name = ct_strndup(path, (size_t)path_len);
+    long len = 0;
+    char *source = l2_read_eval_file(name, &len);
+    if (!source) {
+        free(name);
+        g_l2_eval_failed = true;
+        return (uintptr_t)stack_top_addr;
+    }
+    const char *saved = g_l2_eval_path;
+    g_l2_eval_path = name;
+    uintptr_t sp = l2_eval_compute(source, len, stack_top_addr);
+    g_l2_eval_path = saved;
+    free(source);
+    free(name);
+    return sp;
+}
+
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((naked))
+void eval_file(const char *path, long path_len) {
+    __asm__ volatile(
+        "mov %r12, %rdx\n"
+        "sub $8, %rsp\n"
+        "call l2_eval_file_compute\n"
+        "add $8, %rsp\n"
+        "mov %rax, %r12\n"
+        "ret\n"
+    );
+}
+#else
+void eval_file(const char *path, long path_len) {
+    (void)path; (void)path_len;
+    fprintf(stderr, "[error] eval_file (stack-returning) is only supported on x86_64 with GCC/Clang\n");
+}
+#endif
+
 int eval_scalar(const char *source, long source_len) {
     if (!source) {
         return -1;
@@ -14221,20 +16283,21 @@ l2_eval_status_t l2_eval_ex(const char *source, long source_len, int64_t *out_re
         return L2_EVAL_STATUS_ERROR;
     }
 
-    l2_eval_ctx_init(&g_eval_ctx);
-    g_eval_ctx.vm.stack.len = 0;
-    g_eval_ctx.vm.rstack.len = 0;
+    L2EvalContext *eval_ctx = l2_eval_ctx_pick(&g_eval_ctx, g_nested_eval_ctx);
+    l2_eval_ctx_init(eval_ctx);
+    eval_ctx->vm.stack.len = 0;
+    eval_ctx->vm.rstack.len = 0;
 
-    int result = l2_eval_inline_with_ctx(&g_eval_ctx, source, source_len);
-    if (g_l2_eval_failed || (result < 0 && g_eval_ctx.vm.stack.len == 0)) {
+    int result = l2_eval_inline_with_ctx(eval_ctx, source, source_len);
+    if (g_l2_eval_failed || (result < 0 && eval_ctx->vm.stack.len == 0)) {
         return L2_EVAL_STATUS_ERROR;
     }
-    if (g_eval_ctx.vm.stack.len == 0) {
+    if (eval_ctx->vm.stack.len == 0) {
         *out_result = 0;
         return L2_EVAL_STATUS_OK;
     }
 
-    CtValue top = ct_stack_peek(&g_eval_ctx.vm.stack);
+    CtValue top = ct_stack_peek(&eval_ctx->vm.stack);
     if (top.kind != CT_INT) {
         return L2_EVAL_STATUS_ERROR;
     }
@@ -14672,6 +16735,8 @@ static void *ct_data_from_line(const char *line, const char *name) {
 }
 
 /* The address a compile-time asm word uses for `name`, or NULL. */
+#define L2_CT_DSTACK_CELLS 65536
+
 static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
     if (!g_ct_symbols_ready) {
         strmap_init(&g_ct_symbols);
@@ -14683,6 +16748,15 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         uint8_t *print_buf = (uint8_t *)calloc(1, 128 + 16);
         strmap_set(&g_ct_symbols, "print_buf", print_buf);
         strmap_set(&g_ct_symbols, "print_buf_end", print_buf + 128);
+        /* The data stack :asm code runs on in the VM (ct_try_asm_jit). */
+        uint64_t *dstack = (uint64_t *)calloc(L2_CT_DSTACK_CELLS, sizeof(uint64_t));
+        strmap_set(&g_ct_symbols, "dstack", dstack);
+        strmap_set(&g_ct_symbols, "dstack_top", dstack + L2_CT_DSTACK_CELLS);
+        /* The program's list-literal capture stack (is_brk_heap_addr reads
+         * past its end to find the start of the brk heap). */
+        uint64_t *capture = (uint64_t *)calloc(1024 + 1, sizeof(uint64_t));
+        strmap_set(&g_ct_symbols, "list_capture_stack", capture);
+        strmap_set(&g_ct_symbols, "list_capture_sp", capture + 1024);
         static uint64_t no_argc = 0, no_argv = 0;
         strmap_set(&g_ct_symbols, "sys_argc", &sys_argc ? (void *)&sys_argc : (void *)&no_argc);
         strmap_set(&g_ct_symbols, "sys_argv", &sys_argv ? (void *)&sys_argv : (void *)&no_argv);
@@ -14736,7 +16810,32 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
  * address: `lea r, [rel X]` becomes `mov r, ADDR`; another operand goes
  * through a scratch register saved around the instruction.  NULL when a
  * symbol is unknown. */
+static char *ct_asm_drop_externs(const char *body) {
+    /* `extern NAME` only declares a symbol the code uses through [rel NAME]. */
+    CtText t = {0};
+    ct_text_puts(&t, "");
+    const char *cursor = body;
+    while (*cursor) {
+        const char *end = strchr(cursor, '\n');
+        size_t len = end ? (size_t)(end - cursor) + 1 : strlen(cursor);
+        const char *p = cursor;
+        while (*p == ' ' || *p == '\t') p++;
+        if (strncmp(p, "extern ", 7) != 0) ct_text_put(&t, cursor, len);
+        cursor += len;
+    }
+    return t.data;
+}
+
+static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body);
+
 static char *ct_asm_resolve_symbols(CompileTimeVM *vm, const char *body) {
+    char *plain = strstr(body, "extern ") ? ct_asm_drop_externs(body) : str_dup(body);
+    char *out = ct_asm_resolve_symbols_impl(vm, plain);
+    free(plain);
+    return out;
+}
+
+static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
     if (!strstr(body, "[rel ")) {
         return str_dup(body);
     }
@@ -14832,6 +16931,38 @@ static char *ct_asm_resolve_symbols(CompileTimeVM *vm, const char *body) {
 /* A value travelling through native code as an opaque cell. */
 #define CT_HANDLE_TAG 0x4C32480000000000ULL
 
+/* Lists, maps and other objects passed to native code as handles.  The
+ * table lasts as long as the process, so a handle the code stored in
+ * memory (a `with` local, a global) is still the object when read back;
+ * the same object always gets the same handle. */
+static CtValueVec g_ct_handles;
+static StrMap g_ct_handle_index;
+static bool g_ct_handles_ready;
+
+static uint64_t ct_handle_for(const CtValue *v) {
+    if (!g_ct_handles_ready) {
+        VEC_INIT(&g_ct_handles);
+        strmap_init(&g_ct_handle_index);
+        g_ct_handles_ready = true;
+    }
+    char key[48];
+    snprintf(key, sizeof key, "%d:%p", (int)v->kind, (void *)v->as.list);
+    void *found = strmap_get(&g_ct_handle_index, key);
+    if (found) return CT_HANDLE_TAG | (uint64_t)((uintptr_t)found - 1);
+    size_t index = g_ct_handles.len;
+    VEC_PUSH(&g_ct_handles, *v);
+    strmap_set(&g_ct_handle_index, key, (void *)(uintptr_t)(index + 1));
+    return CT_HANDLE_TAG | (uint64_t)index;
+}
+
+static bool ct_handle_lookup(uint64_t cell, CtValue *out) {
+    if ((cell & 0xFFFFFFFF00000000ULL) != CT_HANDLE_TAG || !g_ct_handles_ready) return false;
+    uint64_t index = cell & 0xFFFFFFFFULL;
+    if (index >= g_ct_handles.len) return false;
+    *out = g_ct_handles.data[index];
+    return true;
+}
+
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     if (!vm || !word || !word->name) return false;
     if (!asm_def || !asm_def->body) return false;
@@ -14872,17 +17003,21 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     free(body);
 
     // The stack as runtime cells: a string is its (address, length), nil is
-    // 0, a list or map travels as a handle and is restored afterwards.
-    CtValueVec handles;
-    VEC_INIT(&handles);
+    // 0, a list, map or token travels as a handle and is restored afterwards.
     size_t cells = 0;
     for (size_t i = 0; i < vm->stack.len; i++) {
         CtValueKind kind = vm->stack.data[i].kind;
-        cells += (kind == CT_STR || kind == CT_TOKEN) ? 2 : 1;
+        cells += kind == CT_STR ? 2 : 1;
     }
     size_t headroom = 64;
     size_t cap = cells + headroom;
-    uint64_t *scratch = (uint64_t *)xmalloc(cap * sizeof(uint64_t));
+    /* The data stack the code runs on: the persistent one (the program's
+     * `dstack` .. `dstack_top`, so depth and stack-bounds checks see the
+     * VM's cells), or a larger one of its own. */
+    bool persistent = cap <= L2_CT_DSTACK_CELLS;
+    uint64_t *scratch = persistent ? (uint64_t *)ct_symbol_address(vm, "dstack")
+                                   : (uint64_t *)xmalloc(cap * sizeof(uint64_t));
+    if (persistent) cap = L2_CT_DSTACK_CELLS;
     memset(scratch, 0, cap * sizeof(uint64_t));
     uintptr_t base = (uintptr_t)(scratch + cap);
     uintptr_t sp = base;
@@ -14892,8 +17027,9 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
         if (v->kind == CT_INT) {
             sp -= 8;
             *(uint64_t *)sp = (uint64_t)v->as.i64;
-        } else if (v->kind == CT_STR || v->kind == CT_TOKEN) {
-            const char *text = v->kind == CT_STR ? (v->as.str ? v->as.str : "") : (v->as.token.lexeme ? v->as.token.lexeme : "");
+        } else if (v->kind == CT_STR) {
+            /* A token is an object (a handle), as in the Python compiler. */
+            const char *text = v->as.str ? v->as.str : "";
             char *interned = ct_intern_string(text);
             sp -= 8;
             *(uint64_t *)sp = (uint64_t)(uintptr_t)interned;
@@ -14904,16 +17040,14 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
             *(uint64_t *)sp = 0;
         } else {
             sp -= 8;
-            *(uint64_t *)sp = CT_HANDLE_TAG | (uint64_t)handles.len;
-            VEC_PUSH(&handles, *v);
+            *(uint64_t *)sp = ct_handle_for(v);
         }
     }
 
     uintptr_t new_sp = (uintptr_t)l2_invoke_trampoline(fn, (uint64_t)sp);
     if (new_sp > base || new_sp < (uintptr_t)scratch) {
         // Reject an invalid stack pointer without altering the CT stack.
-        free(scratch);
-        VEC_FREE(&handles);
+        if (!persistent) free(scratch);
         return false;
     }
 
@@ -14922,14 +17056,14 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
     // Push bottom-first into the CT VM stack so TOS remains the same.
     for (ssize_t i = (ssize_t)new_len - 1; i >= 0; i--) {
         uint64_t cell = *(uint64_t *)(new_sp + (uintptr_t)(i * 8));
-        if ((cell & 0xFFFFFFFF00000000ULL) == CT_HANDLE_TAG && (cell & 0xFFFFFFFFULL) < handles.len) {
-            ct_stack_push(&vm->stack, handles.data[cell & 0xFFFFFFFFULL]);
+        CtValue object;
+        if (ct_handle_lookup(cell, &object)) {
+            ct_stack_push(&vm->stack, object);
         } else {
             ct_stack_push(&vm->stack, ct_make_int((int64_t)cell));
         }
     }
-    free(scratch);
-    VEC_FREE(&handles);
+    if (!persistent) free(scratch);
     return true;
 }
 

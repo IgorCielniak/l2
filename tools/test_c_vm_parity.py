@@ -29,6 +29,26 @@ word consume-print ct-parser-consume token-lexeme puts cr end
 immediate compile-only
 """
 
+# Immediate words that print the expansion frames of the token after them.
+FRAME_PRELUDE = """
+word inspect_next
+  0 ct-parser-peek token-expansion-chain
+  dup list-length puti cr
+  list-last dup expansion-frame-kind puts cr expansion-frame-name puts cr
+end
+immediate compile-only
+word inspect_site
+  0 ct-parser-peek token-expansion-chain list-last expansion-frame-call-site
+  dup source-origin-end swap source-origin-start - puti cr
+end
+immediate compile-only
+word inspect_definition
+  0 ct-parser-peek token-expansion-chain list-last expansion-frame-definition-origin nil? puti cr
+end
+immediate compile-only
+word frame_target 0 end
+"""
+
 SNIPPETS = {
     # stack and return stack
     "dup": ("", "3 dup + puti cr"),
@@ -41,6 +61,7 @@ SNIPPETS = {
     ">r": ("", "7 >r r> puti cr"),
     "r>": ("", "8 >r 9 >r r> r> - puti cr"),
     "rdrop": ("", "1 >r 2 >r rdrop r> puti cr"),
+    "rswap": ("", "1 >r 2 >r rswap r> puti cr r> puti cr"),
     # arithmetic and comparisons (edges included)
     "+": ("", "9223372036854775807 1 + puti cr 2 3 + puti cr"),
     "-": ("", "5 7 - puti cr"),
@@ -367,6 +388,53 @@ macro one-plus
     "source-origin-start-column": ("", '"x\\n  y" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-start-column puti cr'),
     "source-origin-end-line": ("", '"x\\ny" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-end-line puti cr'),
     "source-origin-end-column": ("", '"x\\n  yz" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-end-column puti cr'),
+    # expansion frames: what made a token (macro, rewrite, token hook)
+    "token-from-origin": ("", '"x yz" "<p>" ct-tokenizer-run 1 list-get token-origin "abc" swap token-from-origin'
+                              ' dup token-lexeme puts cr dup token-column puti cr dup token-expansion-chain'
+                              ' list-length puti cr token-origin source-origin-end puti cr'),
+    "token-from-origin: empty lexeme": ("", '"x" "<p>" ct-tokenizer-run 0 list-get token-origin "" swap token-from-origin'),
+    "token-expansion-chain": (FRAME_PRELUDE + """
+macro probe_macro `inspect_next frame_target` emit ;
+""", "probe_macro drop"),
+    "token-expansion-chain: plain token": ("", '"x" "<p>" ct-tokenizer-run 0 list-get token-expansion-chain'
+                                               ' list-length puti cr'),
+    "expansion-frame-kind": (FRAME_PRELUDE + """
+word frame_setup
+  "frame_rule" list-new "frame_trigger" list-append
+  list-new "inspect_next" list-append "frame_target" list-append
+  ct-rewrite-add-grammar-named drop
+end
+compile-time frame_setup
+""", "frame_trigger drop"),
+    "expansion-frame-name": (FRAME_PRELUDE + """
+word hook_probe
+  dup token-lexeme "hook_trigger" string-equal? if
+    list-new over "inspect_next" token-with-lexeme list-append over "frame_target" token-with-lexeme list-append
+    ct-parser-inject drop 1
+  else drop 0 end
+end
+compile-only
+word install_hook "hook_probe" ct-parser-set-token-hook end
+compile-time install_hook
+""", "hook_trigger drop ct-parser-clear-token-hook"),
+    "expansion-frame-call-site": (FRAME_PRELUDE + """
+macro site_macro `inspect_site frame_target` emit ;
+""", "site_macro drop"),
+    "expansion-frame-definition-origin": (FRAME_PRELUDE + """
+macro def_macro `inspect_definition frame_target` emit ;
+""", "def_macro drop"),
+    "expansion-frame-kind: not a frame": ("", "1 expansion-frame-kind"),
+    "ct-macro-context": ("""
+word ctx_name ct-macro-context "macro" map-get drop end compile-only
+macro inner
+  ct-macro-context dup "macro" map-get drop puts cr
+  dup "expansion-trace" map-get drop list-length puti cr
+  dup "call-site" map-get drop nil? puti cr
+  "definition-origin" map-get drop nil? puti cr
+;
+macro outer ctx_name puts cr inner ;
+""", "outer"),
+    "ct-macro-context: outside a macro": ("", "ct-macro-context drop"),
     "ct-parser-collect-until": ("""
 word grab "stop" ct-parser-collect-until puti cr list-length puti cr end
 immediate compile-only
@@ -590,6 +658,17 @@ immediate compile-only
                                ' 0 list-get "kind" map-get drop puts cr'),
     "diagnostic-new: an error needs a category": ("", '"error" "c" nil nil "m" "x" "<p>" ct-tokenizer-run 0 list-get'
                                                       ' token-origin list-new diagnostic-new'),
+    # error recovery (outside a dispatch: the limit, the restore points)
+    "ct-recovery-get-retry-limit": ("", "ct-recovery-get-retry-limit puti cr"),
+    "ct-recovery-set-retry-limit": ("", "3 ct-recovery-set-retry-limit puti cr ct-recovery-get-retry-limit puti cr "
+                                        "8 ct-recovery-set-retry-limit drop"),
+    "ct-recovery-set-retry-limit: not positive": ("", "0 ct-recovery-set-retry-limit"),
+    "ct-recovery-list-restore-points": ("", "ct-recovery-list-restore-points list-length 0 > puti cr"),
+    "ct-recovery-get-restore-point": ("", 'ct-recovery-list-restore-points 0 list-get "id" map-get drop '
+                                          'ct-recovery-get-restore-point "stage" map-get drop puts cr'),
+    "ct-recovery-get-restore-point: unknown": ("", "-5 ct-recovery-get-restore-point"),
+    "ct-recovery-jump": ("", "1 ct-recovery-jump"),
+    "ct-recovery-resume": ("", "ct-recovery-resume"),
     "ct-diagnostic-raise": ("", '"error" "c" "cat" nil "boom" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
                                 ' diagnostic-new ct-diagnostic-raise'),
     "ct-diagnostic-list": ("", 'ct-diagnostic-list list-length "w1" ct-diagnostic-warning ct-diagnostic-list list-length'
@@ -795,6 +874,65 @@ def c_outputs(snippets: dict, tmp: Path) -> dict:
 
 @unittest.skipUnless((ROOT / "build" / "libl2.so").exists(), "build/libl2.so not built (tools/build_l2_lib.sh)")
 class CVmParityTests(unittest.TestCase):
+    def test_compile_time_only_words_match(self) -> None:
+        # main.c's l2_ct_only_words is the set of its built-ins the Python
+        # compiler marks compile-only (the others are runtime words there).
+        table = re.search(r"l2_ct_only_words\[\] = \{(.*?)NULL", (ROOT / "main.c").read_text(), re.S).group(1)
+        listed = set(re.findall(r'"((?:[^"\\]|\\.)*)"', table))
+        dictionary = l2_main.Compiler().dictionary
+        expected = set()
+        for name in c_words():
+            word = dictionary.lookup(name)
+            if word is not None and word.compile_only:
+                expected.add(name)
+        self.assertEqual(sorted(listed ^ expected), [])
+
+    def test_running_program_cannot_call_compile_time_words(self) -> None:
+        source = ('extern eval 2 0\nextern l2_eval_last_failed 0 1\nimport stdlib.sl\n'
+                  'word main\n'
+                  '  "word f 3 for i drop end end f" eval l2_eval_last_failed puti cr\n'
+                  '  "list-new drop" eval l2_eval_last_failed puti cr\n'
+                  '  "1 2 + drop" eval l2_eval_last_failed puti cr\n'
+                  '  0\nend\n')
+        with tempfile.TemporaryDirectory(prefix="l2-ct-only-") as tmp:
+            host = Path(tmp) / "host.sl"
+            host.write_text(source, encoding="utf-8")
+            exe = Path(tmp) / "host"
+            subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(host), "-o", str(exe),
+                            "-l", str(ROOT / "build" / "libl2.a"), "-l", "c"], check=True, capture_output=True,
+                           cwd=ROOT)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(result.stdout, "1\n1\n0\n")
+        self.assertIn("word 'i' is compile-time only and cannot be used at runtime", result.stderr)
+        self.assertIn("word 'list-new' is compile-time only and cannot be used at runtime", result.stderr)
+
+    def test_cimport_declarations_match(self) -> None:
+        # cimport turns a header into the same extern and cstruct lines in
+        # both compilers (main.c's parser is built into a small harness).
+        headers = [ROOT / "tests/general/cimport_structs.h", Path("/usr/include/math.h"),
+                   Path("/usr/include/string.h")]
+        headers += sorted((ROOT / "raylib").rglob("raylib.h"))[:1]
+        compiler = l2_main.Compiler()
+        with tempfile.TemporaryDirectory(prefix="l2-cimport-") as tmp:
+            harness = Path(tmp) / "harness.c"
+            harness.write_text(f'#include "{ROOT / "main.c"}"\n'
+                               'int main(int argc, char **argv) {\n'
+                               '    char *d = c_header_declarations(argv[1]);\n'
+                               '    fputs(d ? d : "", stdout);\n'
+                               '    return d ? 0 : 1;\n'
+                               '}\n')
+            exe = Path(tmp) / "harness"
+            subprocess.run(["cc", "-w", "-DL2_AS_LIBRARY", str(harness), "-o", str(exe), "-ldl", "-lm"],
+                           check=True, capture_output=True)
+            for header in headers:
+                if not header.exists():
+                    continue
+                with self.subTest(header=str(header)):
+                    text = compiler._preprocess_c_header(header, header.read_text(errors="replace"))
+                    expected = l2_main._parse_c_header_externs(text) + l2_main._parse_c_header_structs(text)
+                    result = subprocess.run([str(exe), str(header)], capture_output=True, text=True)
+                    self.assertEqual([line for line in result.stdout.splitlines() if line], expected)
+
     def test_every_c_word_has_a_snippet(self) -> None:
         self.assertEqual(sorted(c_words() - set(SNIPPETS) - NOT_COMPARED), [])
 

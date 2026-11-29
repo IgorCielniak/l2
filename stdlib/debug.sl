@@ -62,7 +62,8 @@ word frdump
 	"]\n" write_buf
 end
 
-#exec_word_ptr [* | ptr] -> [*]
+#exec_word_ptr [*, args ... | ptr] -> [*, results ...]
+# Runs the word ptr points to: its effect is the call's.
 :asm exec_word_ptr {
 	mov rax, [r12]
 	add r12, 8
@@ -73,7 +74,7 @@ end
 }
 ;
 
-#trace [* | ptr] -> [*]
+#trace [*, args ... | ptr] -> [*, results ...]
 word trace
 	>r
 	depth >r
@@ -129,7 +130,7 @@ word abort
 	1 exit
 end
 
-#abort_msg [* | msg] -> [*]
+#abort_msg [*, msg_addr | msg_len] -> [*]
 word abort_msg
 	eputs
 	1 exit

@@ -89,6 +89,62 @@ word main 0 end
         ])
         self.assertEqual(warnings_for(source, self.tmp / "effects", "--no-stack-check"), [])
 
+    def test_call_sites_use_effects_read_from_code(self) -> None:
+        # Calls are checked with the effects the words' code has, also for
+        # words with no comment, and against the entry depth a runtime word's
+        # comment gives: in cells, a string being `addr, len` (`show` writes
+        # it as one item, so its body underflows).  Code after an extern that
+        # is handed the stack is not checked.
+        source = self.tmp / "calls.sl"
+        source.write_text("""import stdlib.sl
+extern takes_stack 1 0
+
+word takes-one dup 0 <= if drop 1 end drop end
+word via-helper takes-one end
+
+#show [* | msg] -> [*]
+word show puts end
+
+#show-ok [*, msg_addr | msg_len] -> [*]
+word show-ok puts end
+
+word main
+    via-helper
+    "hi" show
+    "hi" show-ok
+    get_stack_top takes_stack dup drop
+    0
+end
+""")
+        proc = subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "--no-daemon", "--no-artifact"],
+                              cwd=ROOT, capture_output=True, text=True, timeout=300)
+        found = [line for line in proc.stdout.splitlines() if line.startswith("[stack-check]")]
+        self.assertEqual(found, [
+            "[stack-check] warning: in 'show': 'puts' needs 2 values, but only 1 on the stack",
+            "[stack-check] warning: in 'main': 'via-helper' needs 1 value, but only 0 on the stack",
+        ])
+
+    def test_compile_time_call_sites(self) -> None:
+        # In compile-time words a string is one value: calls are checked from
+        # the depth the comment gives, with compile-time effects.
+        source = self.tmp / "ct_calls.sl"
+        source.write_text("""import stdlib.sl
+#ct-two [* | list] -> [*, list | n]
+word ct-two list-append dup list-length end
+compile-only
+#ct-ok [* | list] -> [* | list]
+word ct-ok "item" list-append end
+compile-only
+word main 0 end
+""")
+        proc = subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "--no-daemon", "--no-cache",
+                               "--emit-asm", "-o", str(self.tmp / "ct_calls")],
+                              cwd=ROOT, capture_output=True, text=True, timeout=300)
+        found = [line for line in proc.stdout.splitlines() if line.startswith("[stack-check]")]
+        self.assertEqual(found, [
+            "[stack-check] warning: in 'ct-two': 'list-append' needs 2 values, but only 1 on the stack",
+        ])
+
     def test_every_stdlib_word_has_a_comment(self) -> None:
         missing = []
         for path in sorted(glob.glob(str(ROOT / "stdlib/*.sl")) + glob.glob(str(ROOT / "libs/*.sl"))):

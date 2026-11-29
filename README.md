@@ -455,6 +455,22 @@ value, as in the compile-time VM. A word the checker cannot follow (it switches 
 uses `jmp`, or has a loop that changes the depth) is taken at its comment's word. `--no-stack-check` turns the
 check off. Every stdlib and libs word carries such a comment.
 
+Calls are checked too: in `main`, and in any runtime word with a comment (its inputs
+are the cells it starts with), a call that needs more cells than are on the stack is
+reported, with the callee's effect taken from its code, or else from its comment:
+
+```
+[stack-check] warning: in 'main': 'via-helper' needs 1 value, but only 0 on the stack
+```
+
+So a comment must count cells: `#show [*, msg_addr | msg_len] -> [*]`, not
+`[* | msg]`. A word that runs a word pointer (`call`, `exec_word_ptr`) has the
+effect of the word it runs, written `[*, args ... | ptr] -> [*, results ...]`.
+Compile-time words (compile-only or immediate) count values instead: there a string
+is one value, and their comments count it once. Their calls are checked the same way,
+with the effects of the compile-time built-ins and of other compile-time words'
+comments (a call to a runtime word, whose effect is in cells, ends the check there).
+
 Generated code that knows its exact effect declares it in cells:
 
 ```
@@ -894,20 +910,26 @@ You can call L2 from C (and vice versa) via the L2 runtime library built from [m
 
 For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it returns an explicit status and writes the full `int64_t` result through an output pointer. The legacy `l2_eval()` API returns `int` and can truncate results or make a valid `-1` indistinguishable from failure.
 
-The library has its own compiler (in C), which supports a subset of the compile-time
-language: the core value, list, map, string, token and parser words, output buffers,
-token hooks, `const`, and macros (general bodies, quotations with `$name` and `$( … )`,
-quotation arguments). Language packs, the rewrite engine, `match`, events and custom
-frontends are not supported there yet, so libraries such as `libs/fn.sl` need the Python
-compiler (`match` is reported as an error). `tools/test_c_vm_parity.py` checks that every
-word the C compiler implements behaves as in the Python compiler.
+The library has its own compiler (in C), which supports the compile-time language:
+the value, list, map, string, token and parser words, macros and quotations, `match`,
+language packs, the rewrite engine, events, diagnostics and error recovery, and token
+provenance, `cstruct` and `cimport`. Not there: `:py` definitions and custom frontends.
+`tools/test_c_vm_parity.py` checks that every word the C compiler implements behaves as
+in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
+compares with the compiled programs' output.
 
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
 its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the
 heap work, and `extern` C functions are called for real (up to six integer or pointer
-arguments). `exit` ends the eval'd program (not the host), leaving its code on top of
-the stack. `eval_program` runs its `main` with compile-time values instead (a string
-stays one string), for testing compile-time words.
+arguments; a variadic one, such as `printf`, takes the count of extra arguments on
+top, as in a compiled program). `exit` ends the eval'd program (not the host), leaving
+its code on top of the stack. Compile-time-only words (`i`, the list and map words, …)
+cannot be called by the running program. `eval_program` runs its `main` with
+compile-time values instead (a string stays one string), for testing compile-time words.
+
+`eval_file` evaluates a file like `eval`: `here` and diagnostics name it, and its relative
+imports are found next to it. Eval'd code may itself call `eval`, `eval_env` or
+`eval_file`; each nesting level has its own context.
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
 

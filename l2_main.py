@@ -14488,6 +14488,65 @@ class Assembler:
         "!32":   (2, 0),
     }
 
+    def _check_ct_call_sites(self, definitions: Sequence[Any]) -> None:
+        """Underflowing calls in compile-time words (compile-only or
+        immediate), whose stack holds values (a string is one): from the
+        entry depth their comment gives, each call is checked with the
+        callee's effect in values, from the stack built-ins, the compile-time
+        built-ins' reference, or another compile-time word's comment.  A call
+        with no such effect (a runtime word, whose effect is in cells) ends
+        the tracking."""
+        ct_table = _ct_intrinsic_effects()
+        lookup = self.dictionary.lookup
+        issues: List[str] = []
+
+        def effect_of(name: str) -> Optional[Tuple[int, int]]:
+            if name in self._BUILTIN_STACK_EFFECTS:
+                return self._BUILTIN_STACK_EFFECTS[name]
+            word = lookup(name)
+            if word is None:
+                return None
+            definition = word.definition
+            if (isinstance(definition, Definition) and (word.compile_only or word.immediate)
+                    and definition.stack_inputs is not None and definition.stack_outputs is not None):
+                return definition.stack_inputs, definition.stack_outputs
+            if definition is None:
+                ins_outs = ct_table.get(name)
+                if ins_outs is not None and ins_outs[0] is not None and ins_outs[1] is not None:
+                    return ins_outs[0], ins_outs[1]
+            return None
+
+        for defn in definitions:
+            if not isinstance(defn, Definition) or defn.stack_inputs is None:
+                continue
+            depth: Optional[int] = defn.stack_inputs
+            list_depths: List[Optional[int]] = []
+            for node in defn.body:
+                if depth is None:
+                    break
+                opc = node._opcode
+                if opc == OP_LIST_BEGIN:
+                    list_depths.append(depth)
+                elif opc == OP_LIST_END:
+                    outer = list_depths.pop() if list_depths else None
+                    depth = None if outer is None else outer + 1
+                elif opc in (OP_LITERAL, OP_WORD_PTR, OP_LIST_LITERAL, OP_BSS_LIST_LITERAL, OP_SYNTAX, OP_BINDING):
+                    depth += 1
+                elif opc == OP_WORD:
+                    effect = effect_of(str(node.data))
+                    if effect is None:
+                        depth = None
+                    elif depth < effect[0]:
+                        issues.append(f"in '{defn.name}': '{node.data}' needs {effect[0]} "
+                                      f"value{'s' if effect[0] != 1 else ''}, but only {depth} on the stack")
+                        depth = None
+                    else:
+                        depth += effect[1] - effect[0]
+                else:
+                    depth = None            # control flow: not followed
+        for issue in issues:
+            print(f"[stack-check] warning: {issue}")
+
     def _check_extern_types(self, definitions: Sequence[Union["Definition", "AsmDefinition"]]) -> None:
         def _declared_effect(word: Word) -> Optional[Tuple[int, int]]:
             definition = word.definition
@@ -14499,9 +14558,27 @@ class Assembler:
                 return None
             return inputs, outputs
 
+        def _comment_effect(word: Word) -> Optional[Tuple[int, int]]:
+            # A runtime word's `[...] -> [...]` comment counts cells (a
+            # string is `addr, len`); a compile-time word's counts values.
+            definition = word.definition
+            if (definition is None or word.compile_only or word.immediate
+                    or getattr(definition, "compile_only", False) or getattr(definition, "immediate", False)):
+                return None
+            inputs = getattr(definition, "stack_inputs", None)
+            outputs = getattr(definition, "stack_outputs", None)
+            if inputs is None or outputs is None:
+                return None
+            return inputs, outputs
+
         """Basic type checking: verify stack depth at extern call sites and builtin underflows."""
         _v = self.verbosity
         _effects = self._BUILTIN_STACK_EFFECTS
+        # Effects that follow from the words' code (_data_stack_analysis):
+        # (inputs, outputs); a word takes the cells it reads or removes (at
+        # least those it removes, when what it reads is not known).
+        _inferred = {name: (max(needs or 0, -net), max(needs or 0, -net) + net)
+                     for name, (net, needs) in getattr(self, "_inferred_effects", {}).items()}
         _OP_LIT = OP_LITERAL
         _OP_W = OP_WORD
         _OP_WP = OP_WORD_PTR
@@ -14519,6 +14596,7 @@ class Assembler:
             # only check underflows when a stack-effect comment provides
             # the input count.
             si = defn.stack_inputs
+            # Runtime words only: a comment's inputs are cells.
             if si is not None:
                 known_entry_depth = si
             elif defn.name == 'main':
@@ -14577,8 +14655,13 @@ class Assembler:
                                 f"value{'s' if depth != 1 else ''} on the stack"
                             )
                         depth = depth - inputs + outputs
-                    elif name in _effects or _declared_effect(word) is not None:
-                        consumed, produced = _effects[name] if name in _effects else _declared_effect(word)
+                    elif (name in _effects or _declared_effect(word) is not None or name in _inferred
+                          or _comment_effect(word) is not None):
+                        # The built-in table, a declared effect, the effect
+                        # read from the code, or the word's comment.
+                        consumed, produced = (_effects[name] if name in _effects
+                                              else _declared_effect(word) or _inferred.get(name)
+                                              or _comment_effect(word))
                         if known_entry_depth >= 0 and depth < consumed:
                             if _check_stack:
                                 stack_issues.append(
@@ -14590,8 +14673,9 @@ class Assembler:
                         else:
                             depth = depth - consumed + produced
                     elif word.is_extern:
-                        # Extern without signature — apply inputs/outputs
-                        depth = depth - word.extern_inputs + word.extern_outputs
+                        # An extern without a signature may be handed the stack
+                        # itself (`get_stack_top`): the depth after it is not known.
+                        depth = None
                     else:
                         # Unknown word — lose depth tracking
                         depth = None
@@ -14729,8 +14813,10 @@ class Assembler:
             if self.enable_rstack_check:
                 for name, note in _rstack_static_problems(definitions, self.dictionary.lookup):
                     print(f"warning: return stack: word '{name}' {note}", file=sys.stderr)
+            self._inferred_effects = {}
             if self.enable_stack_check:
-                for name, note in _data_stack_problems(definitions, self.dictionary.lookup):
+                problems, self._inferred_effects = _data_stack_analysis(definitions, self.dictionary.lookup)
+                for name, note in problems:
                     print(f"warning: stack effect: word '{name}' {note}", file=sys.stderr)
 
             _v = self.verbosity
@@ -14940,6 +15026,10 @@ class Assembler:
             if self.enable_extern_type_check or self.enable_stack_check:
                 if _v >= 1: _t0 = _time_mod.perf_counter()
                 self._check_extern_types(runtime_defs)
+                if self.enable_stack_check:
+                    self._check_ct_call_sites([defn for defn in definitions
+                                               if getattr(defn, "compile_only", False)
+                                               or getattr(defn, "immediate", False)])
                 if _v >= 1:
                     print(f"[v1] type/stack checking: {(_time_mod.perf_counter() - _t0)*1000:.2f}ms")
 
@@ -23481,7 +23571,17 @@ _DS_NO_RETURN_WORDS = _RSTACK_NO_RETURN_WORDS | {"ct-diagnostic-error", "ct-diag
 
 def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Optional["Word"]],
                          ) -> List[Tuple[str, str]]:
-    """Words whose data stack effect is inconsistent, or disagrees with their
+    return _data_stack_analysis(definitions, lookup)[0]
+
+
+def _data_stack_analysis(definitions: Sequence[Any], lookup: Callable[[str], Optional["Word"]],
+                         ) -> Tuple[List[Tuple[str, str]], Dict[str, Tuple[int, int]]]:
+    """(problems, effects).  Effects are (net, inputs) of the words whose
+    effect follows from their code alone (no stack-effect comment taken on
+    trust, no compile-time word), for checking their call sites; inputs is
+    None when the cells a word reads are not known (it still removes -net).
+
+    Problems: words whose data stack effect is inconsistent, or disagrees with their
     `[...] -> [...]` comment, found without running them: each path through
     a word is followed with its stack depth (literals, the words it calls,
     each with its own effect, `for` counts, branch conditions, list
@@ -23497,6 +23597,9 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
     effects: Dict[str, Any] = {}
     busy: Set[str] = set()
     problems: Dict[str, str] = {}
+    # Words whose effect was taken from a comment, or from a callee's.
+    inexact: Set[str] = set()
+    tainted: List[bool] = []
     by_name = {d.name: d for d in definitions}
     ct_table = _ct_intrinsic_effects()
 
@@ -23540,20 +23643,29 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                 ins_outs = ct_table.get(name)
                 if ins_outs is None or ins_outs[0] is None or ins_outs[1] is None:
                     return None
+                inexact.add(name)
                 return ins_outs[1] - ins_outs[0], ins_outs[0]
         if name in busy:
             return declared_effect(defn)        # recursion: trust the comment
         if isinstance(defn, AsmDefinition):
-            effect = _asm_data_effect(defn.body)
+            # One whose comment says its effect varies (`call`: the called
+            # word's) is not read from its own instructions.
+            effect = None if varying(defn) else _asm_data_effect(defn.body)
             if effect is not None:
                 compare(defn, effect[0], effect[1])
+            else:
+                inexact.add(name)
             effects[name] = effect if effect is not None else declared_effect(defn)
             return effects[name]
         busy.add(name)
+        tainted.append(bool(getattr(defn, "compile_only", False) or getattr(defn, "immediate", False)))
+        effect = None
         try:
             effect = follow(defn)
         finally:
             busy.discard(name)
+            if tainted.pop() or effect is None:
+                inexact.add(name)
         effects[name] = effect if effect is not None else declared_effect(defn)
         return effects[name]
 
@@ -23648,6 +23760,8 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                         effect = effect_of(name)
                         if effect is None:
                             return None
+                        if name in inexact or name in busy:
+                            tainted[-1] = True
                         if effect is _NO_RETURN:
                             break
                         reach(effect[1], depth)
@@ -23711,7 +23825,9 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
     for defn in definitions:
         if isinstance(defn, (Definition, AsmDefinition)):
             effect_of(defn.name)
-    return sorted(problems.items())
+    exact = {name: (effect[0], effect[1]) for name, effect in effects.items()
+             if name not in inexact and isinstance(effect, tuple)}
+    return sorted(problems.items()), exact
 
 
 def _rstack_check_requested(args: Any) -> bool:

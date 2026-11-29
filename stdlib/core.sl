@@ -5,14 +5,16 @@
     mov [r12], rax
 };
 
-#jmp [* | addr] -> [*]
+#jmp [*, args ... | addr] -> [*, results ...]
+# Jumps to addr; the word there decides the effect.
 :asm jmp {
     mov rax, [r12]
     add r12, 8
     jmp rax
 };
 
-#call [* | addr] -> [*]
+#call [*, args ... | addr] -> [*, results ...]
+# Calls the word at addr: its effect is the call's.
 :asm call {
     mov rax, [r12]
     add r12, 8

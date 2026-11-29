@@ -1,0 +1,4 @@
+{
+  "description": "compiler.error diagnostics carry the code, category and phase of the error.",
+  "compile_args": ["--no-cache"]
+}

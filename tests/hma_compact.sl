@@ -6,7 +6,7 @@ word hp_puts
 end
 
 word t_mini_hinit
-    hinit
+    0 hinit
     "hinit done\n" write_buf
     hshutdown
 end

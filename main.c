@@ -4101,6 +4101,577 @@ static void ct_intrinsic_string_replace(CompileTimeVM *vm) {
     free(repl);
 }
 
+/* ---- More data, string and definition words -----------------------------
+ * The same words, stack effects and errors as the Python compile-time VM. */
+
+static char *ct_strndup(const char *s, size_t n) {
+    char *out = (char *)xmalloc(n + 1);
+    memcpy(out, s, n);
+    out[n] = '\0';
+    return out;
+}
+
+typedef struct {
+    const void *a;
+    const void *b;
+} CtPtrPair;
+
+VEC_DECL(CtPtrPairVec, CtPtrPair);
+
+/* Structural, cycle-safe equality (list-find, list-contains?): tokens and
+ * syntax compare by lexeme, lists and maps by contents. */
+static bool ct_values_equal_rec(CtValue a, CtValue b, CtPtrPairVec *seen) {
+    bool a_seq = a.kind == CT_SYNTAX, b_seq = b.kind == CT_SYNTAX;
+    if (a_seq || b_seq) {
+        if (!(a_seq && b_seq) || a.as.list->items.len != b.as.list->items.len) return false;
+        for (size_t i = 0; i < a.as.list->items.len; i++) {
+            const char *x = a.as.list->items.data[i].as.token.lexeme;
+            const char *y = b.as.list->items.data[i].as.token.lexeme;
+            if (strcmp(x ? x : "", y ? y : "") != 0) return false;
+        }
+        return true;
+    }
+    if (a.kind == CT_TOKEN || b.kind == CT_TOKEN) {
+        if (a.kind != b.kind) return false;
+        return strcmp(a.as.token.lexeme ? a.as.token.lexeme : "", b.as.token.lexeme ? b.as.token.lexeme : "") == 0;
+    }
+    if (a.kind != b.kind) return false;
+    switch (a.kind) {
+        case CT_NIL: return true;
+        case CT_INT: return a.as.i64 == b.as.i64;
+        case CT_STR: return strcmp(a.as.str ? a.as.str : "", b.as.str ? b.as.str : "") == 0;
+        case CT_LIST:
+        case CT_MAP: {
+            const void *pa = a.kind == CT_LIST ? (const void *)a.as.list : (const void *)a.as.map;
+            const void *pb = a.kind == CT_LIST ? (const void *)b.as.list : (const void *)b.as.map;
+            for (size_t i = 0; i < seen->len; i++) {
+                if (seen->data[i].a == pa && seen->data[i].b == pb) return true;
+            }
+            CtPtrPair pair = {pa, pb};
+            VEC_PUSH(seen, pair);
+            if (a.kind == CT_LIST) {
+                if (a.as.list->items.len != b.as.list->items.len) return false;
+                for (size_t i = 0; i < a.as.list->items.len; i++) {
+                    if (!ct_values_equal_rec(a.as.list->items.data[i], b.as.list->items.data[i], seen)) return false;
+                }
+                return true;
+            }
+            if (a.as.map->len != b.as.map->len) return false;
+            for (size_t i = 0; i < a.as.map->len; i++) {
+                CtValue other;
+                if (!ct_map_lookup(b.as.map, a.as.map->keys[i], &other)) return false;
+                if (!ct_values_equal_rec(a.as.map->values[i], other, seen)) return false;
+            }
+            return true;
+        }
+        default: return false;
+    }
+}
+
+static bool ct_values_equal(CtValue a, CtValue b) {
+    CtPtrPairVec seen;
+    VEC_INIT(&seen);
+    bool eq = ct_values_equal_rec(a, b, &seen);
+    free(seen.data);
+    return eq;
+}
+
+/* list-contains? [*, list | value] -> [* | flag] */
+static void ct_intrinsic_list_contains(CompileTimeVM *vm) {
+    CtValue needle = ct_pop(vm);
+    CtList *list = ct_strict_pop_list(vm, "list-contains?");
+    bool found = false;
+    for (size_t i = 0; i < list->items.len && !found; i++) {
+        found = ct_values_equal(list->items.data[i], needle);
+    }
+    ct_stack_push(&vm->stack, ct_make_int(found));
+}
+
+/* list-find [*, list | value] -> [*, index | found] (-1 0 when absent) */
+static void ct_intrinsic_list_find(CompileTimeVM *vm) {
+    CtValue needle = ct_pop(vm);
+    CtList *list = ct_strict_pop_list(vm, "list-find");
+    for (size_t i = 0; i < list->items.len; i++) {
+        if (ct_values_equal(list->items.data[i], needle)) {
+            ct_stack_push(&vm->stack, ct_make_int((int64_t)i));
+            ct_stack_push(&vm->stack, ct_make_int(1));
+            return;
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_int(-1));
+    ct_stack_push(&vm->stack, ct_make_int(0));
+}
+
+/* list-insert [*, list, index | value] -> [* | list] (index may be the length) */
+static void ct_intrinsic_list_insert(CompileTimeVM *vm) {
+    CtValue value = ct_pop(vm);
+    int64_t index = ct_strict_pop_index(vm, "list-insert");
+    CtList *list = ct_strict_pop_list(vm, "list-insert");
+    int64_t len = (int64_t)list->items.len;
+    if (index < -len || index > len) {
+        char *msg = str_printf("list-insert: index %lld out of range for list of length %lld",
+                               (long long)index, (long long)len);
+        ct_trace_error(vm, msg);
+        free(msg);
+    }
+    size_t at = (size_t)(index < 0 ? index + len : index);
+    VEC_PUSH(&list->items, value);   /* grow by one */
+    memmove(&list->items.data[at + 1], &list->items.data[at], (list->items.len - 1 - at) * sizeof(CtValue));
+    list->items.data[at] = value;
+    ct_stack_push(&vm->stack, ct_make_list(list));
+}
+
+/* list-remove [*, list | index] -> [*, list | value] */
+static void ct_intrinsic_list_remove(CompileTimeVM *vm) {
+    int64_t index = ct_strict_pop_index(vm, "list-remove");
+    CtList *list = ct_strict_pop_list(vm, "list-remove");
+    size_t at = ct_checked_index(vm, "list-remove", list, index);
+    CtValue value = list->items.data[at];
+    memmove(&list->items.data[at], &list->items.data[at + 1], (list->items.len - at - 1) * sizeof(CtValue));
+    list->items.len--;
+    ct_stack_push(&vm->stack, ct_make_list(list));
+    ct_stack_push(&vm->stack, value);
+}
+
+/* A Python slice bound: negative counts from the end, then clamped. */
+static size_t ct_slice_bound(int64_t index, size_t len) {
+    if (index < 0) {
+        index += (int64_t)len;
+        if (index < 0) index = 0;
+    }
+    return (size_t)index > len ? len : (size_t)index;
+}
+
+/* list-slice [*, list, start | end] -> [* | new-list] */
+static void ct_intrinsic_list_slice(CompileTimeVM *vm) {
+    int64_t end = ct_strict_pop_index(vm, "list-slice");
+    int64_t start = ct_strict_pop_index(vm, "list-slice");
+    CtList *list = ct_strict_pop_list(vm, "list-slice");
+    size_t from = ct_slice_bound(start, list->items.len);
+    size_t to = ct_slice_bound(end, list->items.len);
+    CtList *out = ct_list_new();
+    for (size_t i = from; i < to; i++) {
+        VEC_PUSH(&out->items, list->items.data[i]);
+    }
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+static CtValue ct_deep_clone(CtValue value, CtPtrPairVec *memo) {
+    if (value.kind != CT_LIST && value.kind != CT_MAP) {
+        return value;
+    }
+    const void *src = value.kind == CT_LIST ? (const void *)value.as.list : (const void *)value.as.map;
+    for (size_t i = 0; i < memo->len; i++) {
+        if (memo->data[i].a == src) {
+            return value.kind == CT_LIST ? ct_make_list((CtList *)memo->data[i].b)
+                                         : ct_make_map((CtMap *)memo->data[i].b);
+        }
+    }
+    if (value.kind == CT_LIST) {
+        CtList *copy = ct_list_new();
+        CtPtrPair pair = {src, copy};
+        VEC_PUSH(memo, pair);
+        for (size_t i = 0; i < value.as.list->items.len; i++) {
+            VEC_PUSH(&copy->items, ct_deep_clone(value.as.list->items.data[i], memo));
+        }
+        return ct_make_list(copy);
+    }
+    CtMap *copy = ct_map_new();
+    CtPtrPair pair = {src, copy};
+    VEC_PUSH(memo, pair);
+    for (size_t i = 0; i < value.as.map->len; i++) {
+        ct_map_put(copy, value.as.map->keys[i], ct_deep_clone(value.as.map->values[i], memo));
+    }
+    return ct_make_map(copy);
+}
+
+/* list-deep-clone [* | list] -> [* | new-list] (nested lists and maps copied) */
+static void ct_intrinsic_list_deep_clone(CompileTimeVM *vm) {
+    CtList *list = ct_strict_pop_list(vm, "list-deep-clone");
+    CtPtrPairVec memo;
+    VEC_INIT(&memo);
+    CtValue out = ct_deep_clone(ct_make_list(list), &memo);
+    free(memo.data);
+    ct_stack_push(&vm->stack, out);
+}
+
+/* map-clone [* | map] -> [* | new-map] (shallow) */
+static void ct_intrinsic_map_clone(CompileTimeVM *vm) {
+    CtMap *map = ct_strict_pop_map(vm, "map-clone");
+    ct_stack_push(&vm->stack, ct_make_map(ct_map_copy(map)));
+}
+
+/* map-delete [*, map | key] -> [*, map | existed] (the order of the rest is kept) */
+static void ct_intrinsic_map_delete(CompileTimeVM *vm) {
+    CtValue key = ct_pop(vm);
+    CtMap *map = ct_strict_pop_map(vm, "map-delete");
+    ct_check_map_key(vm, "map-delete", key);
+    char *encoded = ct_map_encode_key(key);
+    long found = ct_map_find(map, encoded);
+    free(encoded);
+    if (found >= 0) {
+        size_t at = (size_t)found;
+        memmove(&map->keys[at], &map->keys[at + 1], (map->len - at - 1) * sizeof(CtValue));
+        memmove(&map->values[at], &map->values[at + 1], (map->len - at - 1) * sizeof(CtValue));
+        map->len--;
+        strmap_init(&map->index);
+        for (size_t i = 0; i < map->len; i++) {
+            char *k = ct_map_encode_key(map->keys[i]);
+            strmap_set(&map->index, k, (void *)(uintptr_t)(i + 1));
+            free(k);
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_map(map));
+    ct_stack_push(&vm->stack, ct_make_int(found >= 0));
+}
+
+/* map-merge [*, target | source] -> [* | target] (source's entries win) */
+static void ct_intrinsic_map_merge(CompileTimeVM *vm) {
+    CtMap *source = ct_strict_pop_map(vm, "map-merge");
+    CtMap *target = ct_strict_pop_map(vm, "map-merge");
+    if (source != target) {
+        size_t count = source->len;
+        for (size_t i = 0; i < count; i++) {
+            ct_map_put(target, source->keys[i], source->values[i]);
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_map(target));
+}
+
+/* string-join [*, list | separator] -> [* | string] (every item a string) */
+static void ct_intrinsic_string_join(CompileTimeVM *vm) {
+    char *sep = ct_strict_pop_string(vm, "string-join");
+    CtList *list = ct_strict_pop_list(vm, "string-join");
+    size_t sep_len = strlen(sep), total = 1;
+    for (size_t i = 0; i < list->items.len; i++) {
+        CtValue item = list->items.data[i];
+        if (item.kind != CT_STR) {
+            char *msg = str_printf("string-join: element %zu is %s, expected string "
+                                   "(convert integers with int>string)", i, ct_kind_name(item.kind));
+            ct_trace_error(vm, msg);
+            free(msg);
+        }
+        total += strlen(item.as.str ? item.as.str : "") + sep_len;
+    }
+    char *out = (char *)xmalloc(total);
+    char *w = out;
+    for (size_t i = 0; i < list->items.len; i++) {
+        if (i) {
+            memcpy(w, sep, sep_len);
+            w += sep_len;
+        }
+        const char *s = list->items.data[i].as.str ? list->items.data[i].as.str : "";
+        size_t n = strlen(s);
+        memcpy(w, s, n);
+        w += n;
+    }
+    *w = '\0';
+    ct_stack_push(&vm->stack, ct_make_str(out));
+    free(out);
+    free(sep);
+}
+
+/* string-split [*, text | separator] -> [* | list] (separator not empty) */
+static void ct_intrinsic_string_split(CompileTimeVM *vm) {
+    char *sep = ct_strict_pop_string(vm, "string-split");
+    char *text = ct_strict_pop_string(vm, "string-split");
+    if (!*sep) {
+        ct_trace_error(vm, "string-split: separator must not be empty");
+    }
+    size_t sep_len = strlen(sep);
+    CtList *out = ct_list_new();
+    const char *r = text;
+    for (const char *p = strstr(r, sep); p; p = strstr(r, sep)) {
+        char *part = ct_strndup(r, (size_t)(p - r));
+        VEC_PUSH(&out->items, ct_make_str(part));
+        free(part);
+        r = p + sep_len;
+    }
+    VEC_PUSH(&out->items, ct_make_str(r));
+    ct_stack_push(&vm->stack, ct_make_list(out));
+    free(text);
+    free(sep);
+}
+
+/* string-strip [* | text] -> [* | text'] (L2 white space at both ends) */
+static void ct_intrinsic_string_strip(CompileTimeVM *vm) {
+    char *text = ct_strict_pop_string(vm, "string-strip");
+    const unsigned char *start = (const unsigned char *)text;
+    const unsigned char *end = start + strlen(text);
+    while (start < end) {
+        const unsigned char *next = start;
+        if (!l2_is_whitespace_cp(utf8_next(&next))) break;
+        start = next;
+    }
+    const unsigned char *last_end = start;
+    for (const unsigned char *p = start; p < end;) {
+        if (!l2_is_whitespace_cp(utf8_next(&p))) last_end = p;
+    }
+    char *out = ct_strndup((const char *)start, (size_t)(last_end - start));
+    ct_stack_push(&vm->stack, ct_make_str(out));
+    free(out);
+    free(text);
+}
+
+static void ct_string_case(CompileTimeVM *vm, const char *word, bool upper) {
+    char *text = ct_strict_pop_string(vm, word);
+    for (char *p = text; *p; p++) {
+        if (upper && *p >= 'a' && *p <= 'z') *p = (char)(*p - 'a' + 'A');
+        else if (!upper && *p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
+    }
+    ct_stack_push(&vm->stack, ct_make_str(text));
+    free(text);
+}
+
+/* string-lower / string-upper [* | text] -> [* | text'] (ASCII letters only) */
+static void ct_intrinsic_string_lower(CompileTimeVM *vm) { ct_string_case(vm, "string-lower", false); }
+static void ct_intrinsic_string_upper(CompileTimeVM *vm) { ct_string_case(vm, "string-upper", true); }
+
+/* string-utf8-length [* | text] -> [* | bytes] */
+static void ct_intrinsic_string_utf8_length(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_STR) {
+        char *msg = str_printf("string-utf8-length expects a string, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+        free(msg);
+    }
+    ct_stack_push(&vm->stack, ct_make_int((int64_t)strlen(v.as.str ? v.as.str : "")));
+}
+
+/* static-assert [* | condition] -> [*] (fails the compile when it is 0) */
+static void ct_intrinsic_static_assert(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("static-assert expects a boolean or integer condition, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+        free(msg);
+    }
+    if (!v.as.i64) {
+        ct_trace_error(vm, "static assertion failed");
+    }
+}
+
+/* token? [* | value] -> [* | flag] */
+static void ct_intrinsic_tokenp(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    ct_stack_push(&vm->stack, ct_make_int(v.kind == CT_TOKEN));
+}
+
+/* A growable string for repr. */
+typedef struct {
+    char *data;
+    size_t len;
+    size_t cap;
+} CtText;
+
+static void ct_text_put(CtText *t, const char *s, size_t n) {
+    if (t->len + n + 1 > t->cap) {
+        size_t cap = t->cap ? t->cap * 2 : 64;
+        while (cap < t->len + n + 1) cap *= 2;
+        t->data = (char *)xrealloc(t->data, cap);
+        t->cap = cap;
+    }
+    memcpy(t->data + t->len, s, n);
+    t->len += n;
+    t->data[t->len] = '\0';
+}
+
+static void ct_text_puts(CtText *t, const char *s) { ct_text_put(t, s, strlen(s)); }
+
+/* A JSON string literal, non-ASCII as \u escapes (Python's ensure_ascii). */
+static void ct_text_json_string(CtText *t, const char *s) {
+    ct_text_puts(t, "\"");
+    for (const unsigned char *p = (const unsigned char *)s; *p;) {
+        unsigned char c = *p;
+        char buf[16];
+        if (c >= 0x80) {
+            uint32_t cp = utf8_next(&p);
+            if (cp >= 0x10000) {
+                cp -= 0x10000;
+                snprintf(buf, sizeof buf, "\\u%04x\\u%04x", 0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+            } else {
+                snprintf(buf, sizeof buf, "\\u%04x", cp);
+            }
+            ct_text_puts(t, buf);
+            continue;
+        }
+        p++;
+        switch (c) {
+            case '"': ct_text_puts(t, "\\\""); break;
+            case '\\': ct_text_puts(t, "\\\\"); break;
+            case '\n': ct_text_puts(t, "\\n"); break;
+            case '\r': ct_text_puts(t, "\\r"); break;
+            case '\t': ct_text_puts(t, "\\t"); break;
+            case '\b': ct_text_puts(t, "\\b"); break;
+            case '\f': ct_text_puts(t, "\\f"); break;
+            default:
+                if (c < 0x20) {
+                    snprintf(buf, sizeof buf, "\\u%04x", c);
+                    ct_text_puts(t, buf);
+                } else {
+                    ct_text_put(t, (const char *)&c, 1);
+                }
+        }
+    }
+    ct_text_puts(t, "\"");
+}
+
+/* A map key as Python's str() shows it. */
+static char *ct_repr_key(CtValue key) {
+    switch (key.kind) {
+        case CT_STR: return str_dup(key.as.str ? key.as.str : "");
+        case CT_INT: return str_printf("%lld", (long long)key.as.i64);
+        case CT_TOKEN: return str_dup(key.as.token.lexeme ? key.as.token.lexeme : "");
+        default: return str_dup("None");
+    }
+}
+
+static int ct_repr_key_cmp(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void ct_repr_value(CtText *t, CtValue v, int depth) {
+    char buf[32];
+    if (depth > 200) {
+        ct_text_puts(t, "\"...\"");
+        return;
+    }
+    switch (v.kind) {
+        case CT_NIL: ct_text_puts(t, "null"); return;
+        case CT_INT:
+            snprintf(buf, sizeof buf, "%lld", (long long)v.as.i64);
+            ct_text_puts(t, buf);
+            return;
+        case CT_STR: ct_text_json_string(t, v.as.str ? v.as.str : ""); return;
+        case CT_TOKEN: ct_text_json_string(t, v.as.token.lexeme ? v.as.token.lexeme : ""); return;
+        case CT_SYNTAX: {
+            CtText inner = {0};
+            ct_text_puts(&inner, "`");
+            for (size_t i = 0; i < v.as.list->items.len; i++) {
+                if (i) ct_text_puts(&inner, " ");
+                const char *lx = v.as.list->items.data[i].as.token.lexeme;
+                ct_text_puts(&inner, lx ? lx : "");
+            }
+            ct_text_puts(&inner, "`");
+            ct_text_json_string(t, inner.data);
+            free(inner.data);
+            return;
+        }
+        case CT_LIST:
+            ct_text_puts(t, "[");
+            for (size_t i = 0; i < v.as.list->items.len; i++) {
+                if (i) ct_text_puts(t, ",");
+                ct_repr_value(t, v.as.list->items.data[i], depth + 1);
+            }
+            ct_text_puts(t, "]");
+            return;
+        case CT_MAP: {
+            /* Keys as strings, sorted (json.dumps sort_keys); a later key
+             * with the same text replaces an earlier one, as in a dict. */
+            size_t n = v.as.map->len;
+            char **keys = (char **)xmalloc((n ? n : 1) * sizeof(char *));
+            size_t *order = (size_t *)xmalloc((n ? n : 1) * sizeof(size_t));
+            size_t kept = 0;
+            for (size_t i = 0; i < n; i++) {
+                char *k = ct_repr_key(v.as.map->keys[i]);
+                size_t j = 0;
+                while (j < kept && strcmp(keys[j], k) != 0) j++;
+                if (j < kept) {
+                    free(keys[j]);
+                    keys[j] = k;
+                    order[j] = i;
+                } else {
+                    keys[kept] = k;
+                    order[kept] = i;
+                    kept++;
+                }
+            }
+            /* sort indexes by key text */
+            for (size_t i = 1; i < kept; i++) {
+                for (size_t j = i; j > 0 && strcmp(keys[j - 1], keys[j]) > 0; j--) {
+                    char *tk = keys[j]; keys[j] = keys[j - 1]; keys[j - 1] = tk;
+                    size_t to = order[j]; order[j] = order[j - 1]; order[j - 1] = to;
+                }
+            }
+            ct_text_puts(t, "{");
+            for (size_t i = 0; i < kept; i++) {
+                if (i) ct_text_puts(t, ",");
+                ct_text_json_string(t, keys[i]);
+                ct_text_puts(t, ":");
+                ct_repr_value(t, v.as.map->values[order[i]], depth + 1);
+                free(keys[i]);
+            }
+            ct_text_puts(t, "}");
+            free(keys);
+            free(order);
+            return;
+        }
+    }
+}
+
+/* repr [* | value] -> [* | string] (compact JSON, map keys sorted) */
+static void ct_intrinsic_repr(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    CtText t = {0};
+    ct_text_puts(&t, "");
+    ct_repr_value(&t, v, 0);
+    ct_stack_push(&vm->stack, ct_make_str(t.data));
+    free(t.data);
+}
+
+static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const char *what) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_STR) {
+        char *msg = str_printf("%s expects a string %s, got %s", word, what, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+        free(msg);
+    }
+    if (strcmp(what, "name") == 0 && !*v.as.str) {
+        char *msg = str_printf("%s: definition name must not be empty", word);
+        ct_trace_error(vm, msg);
+        free(msg);
+    }
+    return v.as.str;
+}
+
+/* ct-definition-exists? [* | name] -> [* | flag] */
+static void ct_intrinsic_definition_exists(CompileTimeVM *vm) {
+    const char *name = ct_pop_definition_string(vm, "ct-definition-exists?", "name");
+    ct_stack_push(&vm->stack, ct_make_int(dictionary_lookup(vm->dictionary, name) != NULL));
+}
+
+/* The dictionary's names starting with `prefix`, sorted. */
+static void ct_push_definition_names(CompileTimeVM *vm, const char *prefix) {
+    StrMap *words = &vm->dictionary->words;
+    size_t plen = strlen(prefix);
+    char **names = (char **)xmalloc((words->len ? words->len : 1) * sizeof(char *));
+    size_t n = 0;
+    for (size_t i = 0; i < words->cap; i++) {
+        const char *key = words->keys[i];
+        if (key && words->values[i] && key[0] != '\001' && strncmp(key, prefix, plen) == 0) {
+            names[n++] = (char *)key;
+        }
+    }
+    qsort(names, n, sizeof(char *), ct_repr_key_cmp);
+    CtList *out = ct_list_new();
+    for (size_t i = 0; i < n; i++) {
+        VEC_PUSH(&out->items, ct_make_str(names[i]));
+    }
+    free(names);
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+/* ct-definition-list-names [*] -> [* | list] */
+static void ct_intrinsic_definition_list_names(CompileTimeVM *vm) {
+    ct_push_definition_names(vm, "");
+}
+
+/* ct-definition-list-names-prefix [* | prefix] -> [* | list] */
+static void ct_intrinsic_definition_list_names_prefix(CompileTimeVM *vm) {
+    const char *prefix = ct_pop_definition_string(vm, "ct-definition-list-names-prefix", "prefix");
+    ct_push_definition_names(vm, prefix);
+}
+
 static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM *vm) {
     (void)parser;
     register_ct_intrinsic(dict, "ct-label-new", ct_intrinsic_label_new);
@@ -4198,6 +4769,27 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "token-with-lexeme", ct_intrinsic_token_with_lexeme);
     register_ct_intrinsic(dict, "token-line", ct_intrinsic_token_line);
     register_ct_intrinsic(dict, "token-column", ct_intrinsic_token_column);
+    register_ct_intrinsic(dict, "list-contains?", ct_intrinsic_list_contains);
+    register_ct_intrinsic(dict, "list-find", ct_intrinsic_list_find);
+    register_ct_intrinsic(dict, "list-insert", ct_intrinsic_list_insert);
+    register_ct_intrinsic(dict, "list-remove", ct_intrinsic_list_remove);
+    register_ct_intrinsic(dict, "list-slice", ct_intrinsic_list_slice);
+    register_ct_intrinsic(dict, "list-deep-clone", ct_intrinsic_list_deep_clone);
+    register_ct_intrinsic(dict, "map-clone", ct_intrinsic_map_clone);
+    register_ct_intrinsic(dict, "map-delete", ct_intrinsic_map_delete);
+    register_ct_intrinsic(dict, "map-merge", ct_intrinsic_map_merge);
+    register_ct_intrinsic(dict, "string-join", ct_intrinsic_string_join);
+    register_ct_intrinsic(dict, "string-split", ct_intrinsic_string_split);
+    register_ct_intrinsic(dict, "string-strip", ct_intrinsic_string_strip);
+    register_ct_intrinsic(dict, "string-lower", ct_intrinsic_string_lower);
+    register_ct_intrinsic(dict, "string-upper", ct_intrinsic_string_upper);
+    register_ct_intrinsic(dict, "string-utf8-length", ct_intrinsic_string_utf8_length);
+    register_ct_intrinsic(dict, "static-assert", ct_intrinsic_static_assert);
+    register_ct_intrinsic(dict, "repr", ct_intrinsic_repr);
+    register_ct_intrinsic(dict, "token?", ct_intrinsic_tokenp);
+    register_ct_intrinsic(dict, "ct-definition-exists?", ct_intrinsic_definition_exists);
+    register_ct_intrinsic(dict, "ct-definition-list-names", ct_intrinsic_definition_list_names);
+    register_ct_intrinsic(dict, "ct-definition-list-names-prefix", ct_intrinsic_definition_list_names_prefix);
     register_ct_intrinsic(dict, "ct-parser-consume", ct_intrinsic_parser_consume);
     register_ct_intrinsic(dict, "ct-parser-peek", ct_intrinsic_parser_peek);
     register_ct_intrinsic(dict, "ct-parser-eof?", ct_intrinsic_parser_eof);

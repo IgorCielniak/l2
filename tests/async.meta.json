@@ -1,4 +1,4 @@
 {
-  "description": "cooperative tasks switch native stacks, which the compile-time VM cannot run",
+  "description": "cooperative tasks switching native stacks (not run when L2_CT_RUN_VM=1 interprets main)",
   "native_only": true
 }

@@ -627,6 +627,37 @@ leading imports from those directories are pre-parsed too, so editing `main.sl` 
 the parsed project libraries until one of them changes. Only list directories whose
 compile-time code you trust, since it runs in the long-lived worker.
 
+`--ct-run-main` and `--script` run the program's `main` after parsing as native code.
+Compile-time code (macros, immediate and `compile-time` words, parser and output words)
+runs in the compile-time VM while parsing, as always; `main` is ordinary runtime code, so
+it is built into a separate executable (`<temp-dir>/<name>.ctrun`, in which `CT` is 1) and
+run as a child process with the compiler's stdin, stdout and stderr. Programs that switch
+native stacks (`stdlib/async.sl`) therefore work in these modes, `main` runs at full
+speed, and the run's exit status is the program's. A `main` already run by `compile-time
+main` is not run again.
+
+`--leak-check` runs it the same way, traced with `ptrace`: every `mmap`, `munmap` and
+`mremap` system call the program's own code makes (whichever word or inline `:asm` makes
+it) is recorded with the addresses and lengths passed and the result, and mappings still
+alive at exit, or unmaps of unknown regions, fail the check. File descriptors are checked
+the same way: those the program opens (`open`, `socket`, `accept`, `pipe`, `dup`, ...) and
+does not close, and closes of descriptors that are not open, fail it too. The descriptors
+it started with (stdin, stdout, stderr) are its own to close. Each problem is reported with
+its call site, the word that made the system call and that word's callers:
+
+```
+[ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=4096 mmap_calls=1 ...
+[ctvm]   4096 bytes at 0x7f3a5c2e1000 still mapped, mapped in mmap <- alloc <- main
+[ctvm] fd leak check failed: leaked_fds=1 opened=2 closed=1 anomalies=0
+[ctvm]   fd 3 (open) still open, opened in open-file <- main
+```
+
+A small `:asm` word is inlined into its caller, so the caller is named instead. Mappings
+and descriptors made by the dynamic loader or by C libraries the program links are not
+the program's and are not counted. `L2_CT_RUN_VM=1` runs `main` in the compile-time VM
+instead (all three modes); there `--leak-check` sees only the `mmap`, `munmap` and
+`mremap` words, and no descriptors.
+
 Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
 by its exact assembly text, so a changed definition always gets new code. The cache is
 kept in memory, in a pack file under `$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or

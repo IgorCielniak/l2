@@ -93,10 +93,10 @@ word print_arr
 end
 
 word main
-    [ 5 3 8 1 7 2 6 4 ] arr_qsort print_arr
-    [ 1 2 3 4 5 ] arr_qsort print_arr
-    [ 9 7 5 3 1 ] arr_qsort print_arr
-    [ 42 ] arr_qsort print_arr
-    [ 3 1 4 1 5 9 2 6 5 3 ] arr_qsort print_arr
-    [ 20 10 ] arr_qsort print_arr
+    [ 5 3 8 1 7 2 6 4 ] arr_qsort dup print_arr arr_free
+    [ 1 2 3 4 5 ] arr_qsort dup print_arr arr_free
+    [ 9 7 5 3 1 ] arr_qsort dup print_arr arr_free
+    [ 42 ] arr_qsort dup print_arr arr_free
+    [ 3 1 4 1 5 9 2 6 5 3 ] arr_qsort dup print_arr arr_free
+    [ 20 10 ] arr_qsort dup print_arr arr_free
 end

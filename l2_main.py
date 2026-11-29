@@ -1350,11 +1350,10 @@ def _ct_asm_static_text(asm_body: str) -> Optional[str]:
         line = line.strip()
         if line == "ret":
             line = "jmp _ct_save"
-        match = _RE_REL_TO_RIP_PAT.search(line)
-        if match is not None:
-            name = _RE_REL_SYMBOL_NAME.match(match.group(1).strip())
-            if name is not None and name.group(1) in _CT_ASM_PER_CALL_SYMBOLS:
-                return None
+        if line.startswith("extern ") or _RE_REL_TO_RIP_PAT.search(line) is not None:
+            # A symbol (a runtime buffer, a `global`, argc's sys_argc) is an
+            # address only the VM knows: _ct_asm_compile resolves it per call.
+            return None
         patched.append(_normalize_rel_to_rip(line))
     return _ct_asm_wrap(patched)
 
@@ -8234,6 +8233,238 @@ def _match_values(pattern: _MatchPattern, values: List[Tuple[Any, int]]) -> Opti
     return None if result is None else result[1]
 
 
+def _leak_detail_lines(groups: Dict[Tuple[str, str], List[Any]], describe: Callable[[str, str, List[Any]], str],
+                       limit: int = 12) -> List[str]:
+    """Detail lines of a leak report, one per (kind, call site) group, the
+    biggest groups first."""
+    ordered = sorted(groups.items(), key=lambda item: -len(item[1]))
+    lines = [f"[ctvm]   {describe(kind, site, items)}" for (kind, site), items in ordered[:limit]]
+    if len(ordered) > limit:
+        lines.append(f"[ctvm]   ... and {len(ordered) - limit} more call sites")
+    return lines
+
+
+class _MmapLedger:
+    """The --leak-check account of a program's mappings: every mmap, munmap
+    and mremap it made (address, length, result), the regions still mapped,
+    and anomalies (an unmap of no known mapping, a region mapped twice, ...).
+    The VM records its own calls here; a native run records the system calls
+    its tracer sees, with the call site (the word making the call and its
+    callers) of each."""
+
+    def __init__(self) -> None:
+        self.live: Dict[int, int] = {}
+        self.sites: Dict[int, str] = {}
+        self.anomalies = 0
+        self.anomaly_notes: List[Tuple[str, str]] = []
+        self.mmap_calls = 0
+        self.munmap_calls = 0
+        self.mremap_calls = 0
+
+    @staticmethod
+    def _u64(value: int) -> int:
+        return int(value) & 0xFFFFFFFFFFFFFFFF
+
+    def _anomaly(self, what: str, site: str) -> None:
+        self.anomalies += 1
+        self.anomaly_notes.append((what, site))
+
+    def mmap(self, addr: int, length: int, result: int, site: str = "") -> None:
+        self.mmap_calls += 1
+        # Linux syscall ABI returns negative errno on failure.
+        if int(result) < 0:
+            return
+        size = int(length)
+        if size <= 0:
+            return
+        key = self._u64(addr)       # the mapping's address (the call's result)
+        if key in self.live:
+            self._anomaly(f"mmap returned {key:#x}, which is already mapped", site)
+        self.live[key] = size
+        self.sites[key] = site
+
+    def munmap(self, addr: int, length: int, result: int, site: str = "") -> None:
+        self.munmap_calls += 1
+        # Only successful munmap operations should release accounting entries.
+        if int(result) != 0:
+            return
+        size = int(length)
+        if size <= 0:
+            return
+        key = self._u64(addr)
+        existing = self.live.get(key)
+        if existing is None:
+            self._anomaly(f"munmap of {key:#x} ({size} bytes), which is not the start of a mapped region", site)
+            return
+        mapped_at = self.sites.pop(key, "")
+        if size == existing:
+            del self.live[key]
+            return
+        if 0 < size < existing:
+            # Partial unmap from the mapping start: keep the remaining suffix.
+            del self.live[key]
+            rest = self._u64(key + size)
+            self.live[rest] = existing - size
+            self.sites[rest] = mapped_at
+            return
+        # munmap size larger than mapping is suspicious; drop the entry and flag it.
+        del self.live[key]
+        self._anomaly(f"munmap of {key:#x} with {size} bytes, but {existing} were mapped there", site)
+
+    def mremap(self, old_addr: int, old_size: int, new_size: int, result: int, site: str = "") -> None:
+        self.mremap_calls += 1
+        # Linux syscall ABI returns negative errno on failure.
+        if int(result) < 0:
+            return
+        old_len = int(old_size)
+        new_len = int(new_size)
+        old_key = self._u64(old_addr)
+        if old_len <= 0 or new_len <= 0:
+            self._anomaly(f"mremap of {old_key:#x} from {old_len} to {new_len} bytes", site)
+            return
+        new_key = self._u64(result)
+        existing = self.live.get(old_key)
+        if existing is None:
+            self._anomaly(f"mremap of {old_key:#x}, which is not the start of a mapped region", site)
+        else:
+            if int(existing) != old_len:
+                self._anomaly(f"mremap of {old_key:#x} with old size {old_len}, but {existing} were mapped", site)
+            del self.live[old_key]
+            self.sites.pop(old_key, None)
+        if new_key in self.live and new_key != old_key:
+            self._anomaly(f"mremap returned {new_key:#x}, which is already mapped", site)
+        self.live[new_key] = new_len
+        self.sites[new_key] = site
+
+    def details(self) -> List[str]:
+        """Where the leaked regions were mapped, and what went wrong."""
+        groups: Dict[Tuple[str, str], List[Any]] = {}
+        for addr, size in self.live.items():
+            groups.setdefault(("leak", self.sites.get(addr, "")), []).append((addr, size))
+        for what, site in self.anomaly_notes:
+            groups.setdefault(("anomaly:" + what, site), []).append(None)
+
+        def describe(kind: str, site: str, items: List[Any]) -> str:
+            where = f"in {site}" if site else ""
+            if kind.startswith("anomaly:"):
+                text = kind[len("anomaly:"):]
+                if len(items) > 1:
+                    text += f" (x{len(items)})"
+                return f"{text}{', ' + where if where else ''}"
+            if len(items) == 1:
+                addr, size = items[0]
+                text = f"{size} bytes at {addr:#x} still mapped"
+            else:
+                text = f"{len(items)} regions, {sum(size for _, size in items)} bytes still mapped"
+            return f"{text}{', mapped ' + where if where else ''}"
+
+        return _leak_detail_lines(groups, describe)
+
+    def report(self) -> Tuple[bool, str]:
+        leaked_regions = len(self.live)
+        leaked_bytes = sum(max(0, int(size)) for size in self.live.values())
+        anomalies = int(self.anomalies)
+        has_issues = leaked_regions > 0 or anomalies > 0
+        status = "failed" if has_issues else "passed"
+        summary = (
+            f"[ctvm] mmap leak check {status}: "
+            f"leaked_regions={leaked_regions} leaked_bytes={leaked_bytes} "
+            f"mmap_calls={int(self.mmap_calls)} munmap_calls={int(self.munmap_calls)} "
+            f"mremap_calls={int(self.mremap_calls)} "
+            f"anomalies={anomalies}"
+        )
+        if has_issues:
+            summary = "\n".join([summary, *self.details()])
+        return has_issues, summary
+
+
+class _FdLedger:
+    """The --leak-check account of a native run's file descriptors: every
+    descriptor the program's own code opened (open, socket, accept, pipe,
+    dup, ...) and closed.  Descriptors still open at exit are leaks; a close
+    of a descriptor that is not open (a double close) is an anomaly.  The
+    descriptors the program started with (stdin, stdout, stderr, ...) are
+    its to close, and the standard streams are never reported."""
+
+    def __init__(self, inherited: Iterable[int] = (0, 1, 2)) -> None:
+        self.live: Dict[int, Tuple[str, str]] = {}     # fd -> (how it was opened, call site)
+        self.inherited: Set[int] = set(inherited)
+        self.anomalies = 0
+        self.anomaly_notes: List[Tuple[str, str]] = []
+        self.opened = 0
+        self.closed = 0
+
+    def open(self, fd: int, how: str, site: str = "") -> None:
+        if fd < 0:
+            return
+        self.opened += 1
+        # The kernel hands out a descriptor only when it is free: one we
+        # thought open was closed in a way we did not see (exec, ...).
+        self.inherited.discard(fd)
+        self.live[fd] = (how, site)
+
+    def replace(self, fd: int, how: str, site: str = "") -> None:
+        """dup2 / dup3 onto `fd`: whatever was open there is closed first."""
+        if fd < 0:
+            return
+        if fd in self.live:
+            self.closed += 1
+            del self.live[fd]
+        self.open(fd, how, site)
+
+    def close(self, fd: int, result: int, site: str = "") -> None:
+        if result == -9:   # EBADF: it was not open
+            self.anomalies += 1
+            self.anomaly_notes.append((f"close of fd {fd}, which is not open (closed twice?)", site))
+            return
+        # Any other result still releases the descriptor on Linux.
+        if fd in self.live:
+            self.closed += 1
+            del self.live[fd]
+        else:
+            self.inherited.discard(fd)
+
+    def close_range(self, first: int, last: int, result: int) -> None:
+        if result != 0:
+            return
+        for fd in [fd for fd in self.live if first <= fd <= last]:
+            self.closed += 1
+            del self.live[fd]
+        self.inherited = {fd for fd in self.inherited if not first <= fd <= last}
+
+    def leaked(self) -> Dict[int, Tuple[str, str]]:
+        return {fd: info for fd, info in self.live.items() if fd > 2}
+
+    def details(self) -> List[str]:
+        groups: Dict[Tuple[str, str], List[Any]] = {}
+        for fd, (how, site) in sorted(self.leaked().items()):
+            groups.setdefault((how, site), []).append(fd)
+        for what, site in self.anomaly_notes:
+            groups.setdefault(("anomaly:" + what, site), []).append(None)
+
+        def describe(kind: str, site: str, items: List[Any]) -> str:
+            where = f"in {site}" if site else ""
+            if kind.startswith("anomaly:"):
+                text = kind[len("anomaly:"):]
+                if len(items) > 1:
+                    text += f" (x{len(items)})"
+                return f"{text}{', ' + where if where else ''}"
+            fds = ", ".join(str(fd) for fd in items[:8]) + (", ..." if len(items) > 8 else "")
+            text = f"fd {fds} ({kind}) still open" if len(items) == 1 else f"{len(items)} fds ({kind}: {fds}) still open"
+            return f"{text}{', opened ' + where if where else ''}"
+
+        return _leak_detail_lines(groups, describe)
+
+    def report(self) -> Tuple[bool, str]:
+        leaked = len(self.leaked())
+        has_issues = leaked > 0 or self.anomalies > 0
+        summary = (f"[ctvm] fd leak check {'failed' if has_issues else 'passed'}: "
+                   f"leaked_fds={leaked} opened={self.opened} closed={self.closed} anomalies={self.anomalies}")
+        if has_issues:
+            summary = "\n".join([summary, *self.details()])
+        return has_issues, summary
+
+
 class CompileTimeVM:
     NATIVE_STACK_SIZE = 8 * 1024 * 1024  # 8 MB per native stack
 
@@ -8285,14 +8516,10 @@ class CompileTimeVM:
         self._jit_out4_addr: int = 0
         # Runtime mmap/munmap/mremap leak tracker state (used by --leak-check)
         self._mmap_leak_check_enabled: bool = False
-        self._mmap_live_regions: Dict[int, int] = {}
+        self._mmap_ledger = _MmapLedger()
         # Mappings the running program made (start -> length), always kept:
         # munmap/mremap from compile-time execution are limited to these.
         self._owned_maps: Dict[int, int] = {}
-        self._mmap_anomaly_count: int = 0
-        self._mmap_call_count: int = 0
-        self._munmap_call_count: int = 0
-        self._mremap_call_count: int = 0
         # BSS symbol table for JIT patching
         self._bss_symbols: Dict[str, int] = {}
         # dlopen handles for C extern support
@@ -8458,11 +8685,7 @@ class CompileTimeVM:
 
     def _reset_mmap_leak_tracker(self, enabled: bool) -> None:
         self._mmap_leak_check_enabled = bool(enabled)
-        self._mmap_live_regions = {}
-        self._mmap_anomaly_count = 0
-        self._mmap_call_count = 0
-        self._munmap_call_count = 0
-        self._mremap_call_count = 0
+        self._mmap_ledger = _MmapLedger()
 
     def _owns_mapping(self, addr: int, length: int) -> bool:
         """Whether [addr, addr+length) lies in a mapping this program made."""
@@ -8481,90 +8704,24 @@ class CompileTimeVM:
         if size is not None and length >= size:
             del self._owned_maps[addr]
 
+    def _leak_site(self) -> str:
+        """The words running, innermost first, as a native trace names them."""
+        return " <- ".join(reversed(self.call_stack[-_CallSites.MAX_FRAMES:]))
+
     def _track_syscall_mmap(self, addr: int, length: int, result: int) -> None:
-        if not self._mmap_leak_check_enabled:
-            return
-        self._mmap_call_count += 1
-        # Linux syscall ABI returns negative errno on failure.
-        if int(result) < 0:
-            return
-        size = int(length)
-        if size <= 0:
-            return
-        key = self._u64(addr)
-        if key in self._mmap_live_regions:
-            self._mmap_anomaly_count += 1
-        self._mmap_live_regions[key] = size
+        if self._mmap_leak_check_enabled:
+            self._mmap_ledger.mmap(addr, length, result, self._leak_site())
 
     def _track_syscall_munmap(self, addr: int, length: int, result: int) -> None:
-        if not self._mmap_leak_check_enabled:
-            return
-        self._munmap_call_count += 1
-        # Only successful munmap operations should release accounting entries.
-        if int(result) != 0:
-            return
-        size = int(length)
-        if size <= 0:
-            return
-        key = self._u64(addr)
-        existing = self._mmap_live_regions.get(key)
-        if existing is None:
-            self._mmap_anomaly_count += 1
-            return
-        if size == existing:
-            del self._mmap_live_regions[key]
-            return
-        if 0 < size < existing:
-            # Partial unmap from the mapping start: keep the remaining suffix.
-            del self._mmap_live_regions[key]
-            self._mmap_live_regions[self._u64(key + size)] = existing - size
-            return
-        # munmap size larger than mapping is suspicious; drop the entry and flag it.
-        del self._mmap_live_regions[key]
-        self._mmap_anomaly_count += 1
+        if self._mmap_leak_check_enabled:
+            self._mmap_ledger.munmap(addr, length, result, self._leak_site())
 
     def _track_syscall_mremap(self, old_addr: int, old_size: int, new_size: int, result: int) -> None:
-        if not self._mmap_leak_check_enabled:
-            return
-        self._mremap_call_count += 1
-        # Linux syscall ABI returns negative errno on failure.
-        if int(result) < 0:
-            return
-
-        old_len = int(old_size)
-        new_len = int(new_size)
-        if old_len <= 0 or new_len <= 0:
-            self._mmap_anomaly_count += 1
-            return
-
-        old_key = self._u64(old_addr)
-        new_key = self._u64(result)
-        existing = self._mmap_live_regions.get(old_key)
-        if existing is None:
-            self._mmap_anomaly_count += 1
-        else:
-            if int(existing) != old_len:
-                self._mmap_anomaly_count += 1
-            del self._mmap_live_regions[old_key]
-
-        if new_key in self._mmap_live_regions and new_key != old_key:
-            self._mmap_anomaly_count += 1
-        self._mmap_live_regions[new_key] = new_len
+        if self._mmap_leak_check_enabled:
+            self._mmap_ledger.mremap(old_addr, old_size, new_size, result, self._leak_site())
 
     def mmap_leak_check_report(self) -> Tuple[bool, str]:
-        leaked_regions = len(self._mmap_live_regions)
-        leaked_bytes = sum(max(0, int(size)) for size in self._mmap_live_regions.values())
-        anomalies = int(self._mmap_anomaly_count)
-        has_issues = leaked_regions > 0 or anomalies > 0
-        status = "failed" if has_issues else "passed"
-        summary = (
-            f"[ctvm] mmap leak check {status}: "
-            f"leaked_regions={leaked_regions} leaked_bytes={leaked_bytes} "
-            f"mmap_calls={int(self._mmap_call_count)} munmap_calls={int(self._munmap_call_count)} "
-            f"mremap_calls={int(self._mremap_call_count)} "
-            f"anomalies={anomalies}"
-        )
-        return has_issues, summary
+        return self._mmap_ledger.report()
 
     @staticmethod
     def _parse_data_scalar(text: str) -> Optional[int]:
@@ -10640,10 +10797,21 @@ class CompileTimeVM:
             symbols.update({
                 "persistent": self.memory.persistent_addr,
                 "persistent_end": self.memory.persistent_addr + self.memory._persistent_size,
+                "sys_argc": self.memory.sys_argc_addr,
+                "sys_argv": self.memory.sys_argv_addr,
             })
+            if _RE_REL_TO_RIP_PAT.search(asm_body) is not None:
+                # The data the program declared (`global`, `sized_global`,
+                # ct-output-append-data), in this VM's memory, as runtime
+                # mode provides it.
+                self._materialize_custom_data_symbols()
+                for name, addr in self._bss_symbols.items():
+                    symbols.setdefault(name, addr)
         patched_body: List[str] = []
         for line in asm_body.splitlines():
             line = line.strip()
+            if line.startswith("extern ") or line.startswith("global "):
+                continue    # declarations only: the symbol is resolved below
             if line == "ret":
                 line = "jmp _ct_save"
             # Replace [rel SYMBOL] with concrete addresses
@@ -20408,9 +20576,19 @@ def macro_here(ctx: MacroContext) -> Optional[List[Op]]:
     return [_make_op("literal", f"{loc.path.name}:{loc.line}:{loc.column}")]
 
 
+# `CT` in native code: the top bit of this constant, so 0 in a compiled
+# program.  A program run at compile time (--ct-run-main, --script) is built
+# from a copy of the assembly with the constant swapped for _CT_FLAG_ON.
+_CT_FLAG_OFF = "0x4C3243545F464C47"
+_CT_FLAG_ON = "0xCC3243545F464C47"
+
+
 def _emit_ct_runtime_flag(builder: FunctionEmitter) -> None:
-    """Emit runtime value for `CT` (0 in generated runtime code)."""
-    builder.push_literal(0)
+    """Emit the runtime value of `CT`: 0 in a compiled program, 1 when the
+    program runs at compile time (see _CT_FLAG_OFF)."""
+    builder.emit(f"    mov rax, {_CT_FLAG_OFF}")
+    builder.emit("    shr rax, 63")
+    builder.push_from("rax")
 
 
 def _ct_push_compile_time_flag(vm: CompileTimeVM) -> None:
@@ -22800,6 +22978,325 @@ def _load_sidecar_meta_libs(source: Path) -> List[str]:
     return out
 
 
+_SYS_MMAP, _SYS_MUNMAP, _SYS_MREMAP = 9, 11, 25
+_SYS_CLOSE, _SYS_DUP2, _SYS_DUP3, _SYS_FCNTL, _SYS_CLOSE_RANGE = 3, 33, 292, 72, 436
+_SYS_PIPE, _SYS_PIPE2, _SYS_SOCKETPAIR = 22, 293, 53
+# System calls whose result is a new file descriptor.
+_SYS_FD_OPENERS = {
+    2: "open", 257: "openat", 437: "openat2", 85: "creat", 41: "socket", 43: "accept",
+    288: "accept4", 32: "dup", 213: "epoll_create", 291: "epoll_create1", 284: "eventfd",
+    290: "eventfd2", 283: "timerfd_create", 282: "signalfd", 289: "signalfd4", 253: "inotify_init",
+    294: "inotify_init1", 319: "memfd_create", 300: "fanotify_init", 323: "userfaultfd",
+    298: "perf_event_open", 434: "pidfd_open", 424: "pidfd_getfd",
+}
+_SYS_TRACED = frozenset({_SYS_MMAP, _SYS_MUNMAP, _SYS_MREMAP, _SYS_CLOSE, _SYS_DUP2, _SYS_DUP3, _SYS_FCNTL,
+                         _SYS_CLOSE_RANGE, _SYS_PIPE, _SYS_PIPE2, _SYS_SOCKETPAIR, *_SYS_FD_OPENERS})
+
+
+def _demangle_label(label: str) -> str:
+    """A word's name from its assembly label (sanitize_label, reversed)."""
+    if not label.startswith("w_"):
+        return label
+    body = label[2:]
+    if body.startswith("_") and len(body) > 1 and body[1].isdigit():
+        body = body[1:]
+    return re.sub(r"_([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16))
+                  if not (chr(int(m.group(1), 16)).isalnum() or m.group(1) == "5f") else m.group(0), body)
+
+
+class _CallSites:
+    """Names the code a traced system call comes from: the word the
+    instruction is in, then its callers, found from the return addresses on
+    the native stack (each one checked: the instruction before it is a call
+    to the word below it)."""
+
+    MAX_FRAMES = 6
+    STACK_SCAN = 1024   # bytes of native stack searched for return addresses
+
+    def __init__(self, exe: str, mem_fd: int, label_names: Dict[str, str]) -> None:
+        import bisect
+        import subprocess
+        self._bisect = bisect
+        self.mem_fd = mem_fd
+        self.starts: List[int] = []
+        self.names: List[str] = []
+        try:
+            out = subprocess.run(["nm", "-n", "--defined-only", exe], capture_output=True, text=True,
+                                 timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        for line in out.splitlines():
+            fields = line.split()
+            if len(fields) != 3 or fields[1] not in ("t", "T") or "." in fields[2]:
+                continue
+            label = fields[2]
+            self.starts.append(int(fields[0], 16))
+            self.names.append(label_names.get(label) or _demangle_label(label))
+        self.cache: Dict[Tuple[int, ...], str] = {}
+
+    def _function(self, addr: int) -> Optional[int]:
+        index = self._bisect.bisect_right(self.starts, addr) - 1
+        return index if index >= 0 else None
+
+    def _read(self, addr: int, size: int) -> bytes:
+        try:
+            return os.pread(self.mem_fd, size, addr)
+        except (OSError, OverflowError, ValueError):
+            return b""
+
+    def site(self, rip: int, rsp: int, own_code: Callable[[int], bool]) -> str:
+        if not self.starts:
+            return ""
+        frames: List[int] = []
+        current = self._function(rip)
+        if current is None:
+            return ""
+        frames.append(current)
+        stack = self._read(rsp, self.STACK_SCAN)
+        for offset in range(0, len(stack) - 7, 8):
+            if len(frames) >= self.MAX_FRAMES or self.names[frames[-1]] in ("main", "_start"):
+                break
+            ret = int.from_bytes(stack[offset:offset + 8], "little")
+            if not own_code(ret):
+                continue
+            insn = self._read(ret - 5, 5)
+            if len(insn) != 5 or insn[0] != 0xE8:
+                continue
+            target = (ret + int.from_bytes(insn[1:], "little", signed=True)) & 0xFFFFFFFFFFFFFFFF
+            if self._function(target) != frames[-1]:
+                continue
+            caller = self._function(ret - 1)
+            if caller is None:
+                break
+            frames.append(caller)
+        key = tuple(frames)
+        text = self.cache.get(key)
+        if text is None:
+            text = " <- ".join(self.names[index] for index in frames if self.names[index] != "_start")
+            self.cache[key] = text
+        return text
+
+
+def _trace_syscalls(exe_path: Path, argv: Sequence[str], label_names: Optional[Dict[str, str]] = None,
+                    ) -> Optional[Tuple[int, "_MmapLedger", "_FdLedger"]]:
+    """Run `exe_path` under ptrace and record the memory mappings and file
+    descriptors its own code makes and releases (the system call instruction
+    is in the executable's code, so the dynamic loader's and libc's are not
+    counted): mmap, munmap and mremap with the addresses and lengths passed
+    and the result, in an _MmapLedger; open, socket, accept, pipe, dup, close
+    and the like in an _FdLedger.  Each records its call site (_CallSites).
+    Returns (exit status, mmap ledger, fd ledger), or None when the program
+    cannot be traced here."""
+    import ctypes
+    import signal
+
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        ptrace = libc.ptrace
+    except (OSError, AttributeError):
+        return None
+    ptrace.restype = ctypes.c_long
+    ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+    PTRACE_TRACEME, PTRACE_GETREGS, PTRACE_SYSCALL, PTRACE_SETOPTIONS = 0, 12, 24, 0x4200
+    PTRACE_O_TRACESYSGOOD, PTRACE_O_EXITKILL = 0x1, 0x100000
+
+    class _Regs(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_ulonglong) for name in (
+            "r15", "r14", "r13", "r12", "rbp", "rbx", "r11", "r10", "r9", "r8", "rax", "rcx", "rdx",
+            "rsi", "rdi", "orig_rax", "rip", "cs", "eflags", "rsp", "ss", "fs_base", "gs_base",
+            "ds", "es", "fs", "gs")]
+
+    exe = str(Path(exe_path).resolve())
+    sys.stdout.flush()
+    sys.stderr.flush()
+    pid = os.fork()
+    if pid == 0:
+        try:
+            if ptrace(PTRACE_TRACEME, 0, None, None) != 0:
+                os._exit(126)          # not traceable: exits before running
+            os.execv(exe, [str(a) for a in argv])
+        finally:
+            os._exit(127)
+    _, status = os.waitpid(pid, 0)
+    if not os.WIFSTOPPED(status):
+        return None                    # never reached exec under trace
+    ptrace(PTRACE_SETOPTIONS, pid, None, ctypes.c_void_p(PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL))
+
+    # The executable's code: only system calls made from it are the program's.
+    code_ranges: List[Tuple[int, int]] = []
+    try:
+        for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
+            fields = line.split()
+            if len(fields) >= 6 and "x" in fields[1] and os.path.realpath(fields[5]) == exe:
+                start, end = (int(part, 16) for part in fields[0].split("-"))
+                code_ranges.append((start, end))
+    except OSError:
+        pass
+    try:
+        inherited = [int(name) for name in os.listdir(f"/proc/{pid}/fd")]
+    except OSError:
+        inherited = [0, 1, 2]
+    try:
+        mem_fd = os.open(f"/proc/{pid}/mem", os.O_RDONLY)
+    except OSError:
+        mem_fd = -1
+
+    def own_code(rip: int) -> bool:
+        return any(start <= rip <= end for start, end in code_ranges)
+
+    def signed(value: int) -> int:
+        return value - (1 << 64) if value >= (1 << 63) else value
+
+    def int32(value: int) -> int:
+        value &= 0xFFFFFFFF
+        return value - (1 << 32) if value >= (1 << 31) else value
+
+    def read_fd_pair(addr: int) -> List[int]:
+        if mem_fd < 0:
+            return []
+        try:
+            data = os.pread(mem_fd, 8, addr)
+        except (OSError, OverflowError):
+            return []
+        if len(data) != 8:
+            return []
+        return [int.from_bytes(data[:4], "little", signed=True), int.from_bytes(data[4:], "little", signed=True)]
+
+    sites = _CallSites(exe, mem_fd, label_names or {}) if mem_fd >= 0 else None
+    ledger = _MmapLedger()
+    fds = _FdLedger(inherited)
+    regs = _Regs()
+    in_call = False
+    pending: Optional[Tuple[int, int, int, int, int, str]] = None
+    deliver = 0
+    try:
+        while True:
+            ptrace(PTRACE_SYSCALL, pid, None, ctypes.c_void_p(deliver))
+            deliver = 0
+            _, status = os.waitpid(pid, 0)
+            if os.WIFEXITED(status):
+                return os.WEXITSTATUS(status), ledger, fds
+            if os.WIFSIGNALED(status):
+                return 128 + os.WTERMSIG(status), ledger, fds
+            if not os.WIFSTOPPED(status):
+                continue
+            stop = os.WSTOPSIG(status)
+            if stop != (signal.SIGTRAP | 0x80):
+                # A signal for the program (its own SIGSEGV, ...): deliver it.
+                deliver = 0 if stop == signal.SIGTRAP else stop
+                continue
+            ptrace(PTRACE_GETREGS, pid, None, ctypes.byref(regs))
+            if not in_call:
+                in_call = True
+                nr = regs.orig_rax
+                if nr in _SYS_TRACED and own_code(regs.rip):
+                    site = sites.site(regs.rip, regs.rsp, own_code) if sites is not None else ""
+                    pending = (nr, regs.rdi, regs.rsi, regs.rdx, regs.r10, site)
+                continue
+            in_call = False
+            if pending is None:
+                continue
+            nr, arg0, arg1, arg2, arg3, site = pending
+            pending = None
+            result = signed(regs.rax)
+            if nr == _SYS_MMAP:
+                ledger.mmap(result, arg1, result, site)
+            elif nr == _SYS_MUNMAP:
+                ledger.munmap(arg0, arg1, result, site)
+            elif nr == _SYS_MREMAP:
+                ledger.mremap(arg0, arg1, arg2, result, site)
+            elif nr == _SYS_CLOSE:
+                fds.close(int32(arg0), result, site)
+            elif nr in (_SYS_DUP2, _SYS_DUP3):
+                fds.replace(result, "dup2" if nr == _SYS_DUP2 else "dup3", site)
+            elif nr == _SYS_FCNTL:
+                if arg1 in (0, 1030):     # F_DUPFD, F_DUPFD_CLOEXEC
+                    fds.open(result, "fcntl F_DUPFD", site)
+            elif nr == _SYS_CLOSE_RANGE:
+                fds.close_range(arg0, arg1, result)
+            elif nr in (_SYS_PIPE, _SYS_PIPE2, _SYS_SOCKETPAIR):
+                if result == 0:
+                    how = {_SYS_PIPE: "pipe", _SYS_PIPE2: "pipe2", _SYS_SOCKETPAIR: "socketpair"}[nr]
+                    for fd in read_fd_pair(arg3 if nr == _SYS_SOCKETPAIR else arg0):
+                        fds.open(fd, how, site)
+            else:
+                fds.open(result, _SYS_FD_OPENERS[nr], site)
+    finally:
+        if mem_fd >= 0:
+            os.close(mem_fd)
+
+
+def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bool = False,
+                   label_names: Optional[Dict[str, str]] = None,
+                   ) -> Optional[Tuple[int, Optional["_MmapLedger"], Optional["_FdLedger"]]]:
+    """Run the program `main` of a --ct-run-main / --script compile as native
+    code: the same assembly (with `CT` reporting 1) built into a separate
+    executable and run as a child process, which inherits stdin, stdout and
+    stderr.  Its exit status is the run's (128 + N for signal N).
+
+    Compile-time code (macros, immediate and `compile-time` words, parser
+    and output words) has already run in the VM while parsing; `main` is
+    ordinary runtime code, so running it natively changes nothing it can do,
+    and a program that switches native stacks (async tasks) works.  With
+    `trace_mmap` (--leak-check) the run is traced and its mappings and file
+    descriptors recorded (_trace_syscalls; `label_names` maps assembly
+    labels to word names for the call sites).  Returns (exit status, mmap
+    ledger, fd ledger; both None when not traced), or None when it cannot
+    be built or traced here
+    (the caller then runs `main` in the VM, as L2_CT_RUN_VM=1 always does)."""
+    if os.environ.get("L2_CT_RUN_VM", "").strip().lower() not in ("", "0", "false", "no"):
+        return None
+    import subprocess
+    temp_dir = Path(args.temp_dir)
+    stem = args.source.stem
+    asm_path = temp_dir / f"{stem}.ctrun.asm"
+    obj_path = temp_dir / f"{stem}.ctrun.o"
+    exe_path = temp_dir / f"{stem}.ctrun"
+    stamp_path = temp_dir / f"{stem}.ctrun.link"
+    run_asm = asm_text.replace(_CT_FLAG_OFF, _CT_FLAG_ON)
+    try:
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        changed = _write_text_if_changed(asm_path, run_asm, force=bool(getattr(args, "force", False)))
+        need_nasm = changed or not obj_path.exists() or obj_path.stat().st_mtime < asm_path.stat().st_mtime
+        if need_nasm:
+            if args.debug or not _run_nasm_parallel(asm_path, obj_path, run_asm):
+                run_nasm(asm_path, obj_path, debug=args.debug)
+        fingerprint = "\n".join([f"obj={obj_path.resolve()}", f"debug={int(bool(args.debug))}",
+                                  *[f"lib={lib}" for lib in args.libs]])
+        try:
+            recorded = stamp_path.read_text()
+        except OSError:
+            recorded = ""
+        need_link = (need_nasm or not exe_path.exists() or recorded != fingerprint
+                     or exe_path.stat().st_mtime < obj_path.stat().st_mtime)
+        if need_link:
+            exe_path.unlink(missing_ok=True)
+            run_linker(obj_path, exe_path, debug=args.debug, libs=args.libs)
+            stamp_path.write_text(fingerprint)
+    except (subprocess.CalledProcessError, OSError, RuntimeError, SystemExit) as exc:
+        if getattr(args, "verbose", 0) >= 1:
+            print(f"[v1] native compile-time run unavailable ({exc}); running main in the VM")
+        return None
+    run_argv = [str(argv[0]) if argv else str(exe_path), *[str(a) for a in argv[1:]]]
+    if trace_mmap:
+        traced = _trace_syscalls(exe_path, run_argv, label_names)
+        if traced is None and getattr(args, "verbose", 0) >= 1:
+            print("[v1] cannot trace the program here; running main in the VM")
+        return None if traced is None else (traced[0] & 0xFF, traced[1], traced[2])
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        proc = subprocess.run(run_argv, executable=str(exe_path.resolve()))
+    except OSError as exc:
+        if getattr(args, "verbose", 0) >= 1:
+            print(f"[v1] native compile-time run unavailable ({exc}); running main in the VM")
+        return None
+    code = proc.returncode
+    if code < 0:
+        code = 128 - code
+    return code & 0xFF, None, None
+
+
 def _build_ct_sidecar_shared(source: Path, temp_dir: Path) -> Optional[Path]:
     """Build sibling <source>.c into a shared object for --ct-run-main externs."""
     c_path = source.with_suffix(".c")
@@ -24128,8 +24625,8 @@ def _run_integrity_word_flag_checks(errors: List[str]) -> None:
         emitted: List[str] = []
         builder = FunctionEmitter(emitted)
         asm._emit_wordref("CT", builder)
-        if not any("mov qword [r12], 0" in line for line in emitted):
-            errors.append("CT runtime emission did not push literal 0")
+        if not any(_CT_FLAG_OFF in line for line in emitted):
+            errors.append("CT runtime emission did not push the CT flag (0 in a compiled program)")
     except Exception as exc:
         errors.append(f"CT runtime emission probe failed: {exc}")
 
@@ -24502,8 +24999,8 @@ end
         errors.append("python pipeline determinism probe produced non-deterministic assembly output")
     if "global _start" not in asm_a:
         errors.append("python pipeline determinism probe expected program assembly to export _start")
-    if "mov qword [r12], 0" not in asm_a:
-        errors.append("python pipeline determinism probe expected CT runtime emission to push literal 0")
+    if _CT_FLAG_OFF not in asm_a:
+        errors.append("python pipeline determinism probe expected CT runtime emission to push the CT flag")
     if compiler_a.parser.compile_time_vm.stack != [1]:
         errors.append(
             "python pipeline determinism probe expected compile-time CT stack to be [1], got "
@@ -26060,7 +26557,8 @@ def cli(
         action="store_true",
         help="rebuild the compile daemon's pre-parsed stdlib (otherwise rebuilt only when a stdlib file changes)",
     )
-    parser.add_argument("--ct-run-main", action="store_true", help="execute 'main' via the compile-time VM after parsing")
+    parser.add_argument("--ct-run-main", action="store_true", help="run 'main' after parsing, as native code in a child process "
+                             "(L2_CT_RUN_VM=1: in the compile-time VM)")
     parser.add_argument(
         "--ct-argv",
         action="append",
@@ -26957,6 +27455,7 @@ def cli(
                         seen_ct_libs.add(so_variant)
             ct_run_libs = expanded_ct_libs
 
+        ct_sidecar = None
         if args.ct_run_main and args.source is not None:
             import subprocess
             try:
@@ -27004,18 +27503,41 @@ def cli(
 
             ct_runtime_argv = [ct_argv0, *[str(item) for item in (args.ct_argv or [])]]
 
-            ct_run_exit_code = compiler.run_compile_time_word(
-                ct_entry,
-                libs=ct_run_libs,
-                mmap_leak_check=args.leak_check,
-                argv=ct_runtime_argv,
-            )
+            native_run: Optional[Tuple[int, Optional[_MmapLedger], Optional[_FdLedger]]] = None
+            if ct_entry in compiler.parser.compile_time_vm._ct_executed:
+                # Already run by a `compile-time main` directive: not again
+                # (run_compile_time_word skips it too).
+                native_run = (0, _MmapLedger() if args.leak_check else None, None)
+            elif ct_sidecar is None:
+                # A sibling .c library is loaded into the VM, not linked.
+                run_text = asm_text
+                if args.source_embed:
+                    run_text = _append_source_embed_to_asm(asm_text, compiler._last_loaded_source,
+                                                           compiler.assembler.source_catalog)
+                label_names = ({sanitize_label(name): name for name in compiler.parser.dictionary.names()}
+                               if args.leak_check else None)
+                native_run = _ct_run_native(args, run_text, ct_runtime_argv, trace_mmap=args.leak_check,
+                                            label_names=label_names)
+            leak_ledger: Optional[_MmapLedger] = None
+            fd_ledger: Optional[_FdLedger] = None
+            if native_run is not None:
+                ct_run_exit_code, leak_ledger, fd_ledger = native_run
+            else:
+                ct_run_exit_code = compiler.run_compile_time_word(
+                    ct_entry,
+                    libs=ct_run_libs,
+                    mmap_leak_check=args.leak_check,
+                    argv=ct_runtime_argv,
+                )
             if args.leak_check:
-                has_issues, summary = compiler.parser.compile_time_vm.mmap_leak_check_report()
-                if has_issues:
-                    print(summary, file=sys.stderr)
+                reports = [leak_ledger.report() if leak_ledger is not None
+                           else compiler.parser.compile_time_vm.mmap_leak_check_report()]
+                if fd_ledger is not None:
+                    reports.append(fd_ledger.report())
+                for has_issues, summary in reports:
+                    print(summary, file=sys.stderr if has_issues else sys.stdout, flush=True)
+                if any(has_issues for has_issues, _ in reports):
                     return 1
-                print(summary)
 
         if args.source_embed:
             asm_text = _append_source_embed_to_asm(asm_text, compiler._last_loaded_source,
@@ -27436,7 +27958,7 @@ def _run_cli_captured(
 # Environment variables that apply to one compile: a daemon job runs with the
 # client's values (set or unset), as a compile without the daemon would.
 # main.py keeps the same list.
-_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT")
+_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT", "L2_CT_RUN_VM")
 
 
 def _sanitize_job_env(raw: Any) -> Dict[str, Optional[str]]:

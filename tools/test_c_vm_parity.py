@@ -186,6 +186,38 @@ word twice dup + end
     "r@": ("", "5 >r r@ puti cr r> puti cr"),
     # strings, names and Syntax values
     "string-replace": ("", '"a-b-c" "-" "+" string-replace puts cr "aaa" "a" "bb" string-replace puts cr'),
+    "string-join": ("", 'list-new "x" list-append "y" list-append ", " string-join puts cr'),
+    "string-split": ("", '"a,b,,c" "," string-split repr puts cr "abc" "," string-split list-length puti cr'),
+    "string-strip": ("", '"  hi there \\t\\n" string-strip repr puts cr'),
+    "string-lower": ("", '"MiXeD Größe" string-lower puts cr'),
+    "string-upper": ("", '"MiXeD Größe" string-upper puts cr'),
+    "string-utf8-length": ("", '"größe" string-utf8-length puti cr "" string-utf8-length puti cr'),
+    "static-assert": ("", '1 static-assert 5 static-assert "ok" puts cr'),
+    "repr": ("", 'map-new "k" list-new 1 list-append nil list-append "q\\"\\n" list-append map-set'
+                 ' 2 "two" map-set nil 5 map-set "é😀" 1 map-set repr puts cr `a b` repr puts cr'),
+    "token?": ("", '"zz" token? puti cr 1 token? puti cr'),
+    "ct-definition-exists?": ("word my-word 1 end",
+                              '"my-word" ct-definition-exists? puti cr "no-such-word-xyz" ct-definition-exists? puti cr'),
+    "ct-definition-list-names": ("", 'ct-definition-list-names dup list-length 100 > puti cr'
+                                     ' "list-new" list-contains? puti cr'),
+    "ct-definition-list-names-prefix": ("", '"string-sp" ct-definition-list-names-prefix repr puts cr'),
+    # lists and maps
+    "list-contains?": ("", 'list-new 1 list-append list-new 2 list-append list-append dup'
+                           ' list-new 2 list-append list-contains? puti cr "a" list-contains? puti cr'),
+    "list-find": ("", 'list-new 5 list-append 7 list-append dup 7 list-find puti cr puti cr'
+                      ' 9 list-find puti cr puti cr'),
+    "list-insert": ("", 'list-new 1 list-append 3 list-append 1 2 list-insert 3 4 list-insert'
+                        ' -1 0 list-insert repr puts cr'),
+    "list-remove": ("", 'list-new 1 list-append 2 list-append 3 list-append -1 list-remove puti cr'
+                        ' 0 list-remove puti cr repr puts cr'),
+    "list-slice": ("", 'list-new 1 list-append 2 list-append 3 list-append dup 1 -1 list-slice repr puts cr'
+                       ' dup -10 2 list-slice repr puts cr 3 1 list-slice repr puts cr'),
+    "list-deep-clone": ("", 'list-new list-new 1 list-append list-append dup list-deep-clone'
+                            ' dup 0 list-get 9 list-append drop repr puts cr repr puts cr'),
+    "map-clone": ("", 'map-new "a" 1 map-set dup map-clone "b" 2 map-set map-length puti cr map-length puti cr'),
+    "map-delete": ("", 'map-new "a" 1 map-set "b" 2 map-set "c" 3 map-set "b" map-delete puti cr'
+                       ' "zz" map-delete puti cr map-keys repr puts cr'),
+    "map-merge": ("", 'map-new "a" 1 map-set "b" 2 map-set map-new "b" 9 map-set "c" 3 map-set map-merge repr puts cr'),
     "gensym": ("", '"my-x" gensym dup "my_x_" string-starts-with? puti cr "my-x" gensym string-equal? puti cr'),
     "ct-label-new": ("", '"L" ct-label-new "L" ct-label-new string-equal? puti cr'),
     "syntax-concat": ("", "`a b` `c` syntax-concat syntax-length puti cr"),

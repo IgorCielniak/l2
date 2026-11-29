@@ -96,6 +96,8 @@ word main
     &writer sched_spawn
     sched_run
     sched_free
+    pipe_fds @ @ 4294967295 band syscall.close drop
+    pipe_fds @ 4 + @ 4294967295 band syscall.close drop
     pipe_fds @ 16 free
     "end" puts
     0

@@ -1,1 +1,2 @@
 [ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=4096 mmap_calls=1 munmap_calls=0 mremap_calls=0 anomalies=0
+[ctvm]   4096 bytes at 0x<addr> still mapped, mapped in mmap <- alloc <- main

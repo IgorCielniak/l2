@@ -1,0 +1,4 @@
+{
+  "description": "More CT words in the C compile-time VM (eval_program): list-contains?/find/insert/remove/slice/deep-clone, map-clone/delete/merge, string-join/split/strip/lower/upper/utf8-length, static-assert, repr, token?, ct-definition-exists?/list-names(-prefix), and their errors",
+  "use_l2": true
+}

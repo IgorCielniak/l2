@@ -1,4 +1,4 @@
 {
-  "description": "tasks yield from any depth, spawn tasks and wait for fds",
+  "description": "tasks yield from any depth, spawn tasks and wait for fds (not run when L2_CT_RUN_VM=1 interprets main)",
   "native_only": true
 }

@@ -355,9 +355,10 @@ class TestCaseConfig:
     # Searched for in the compiler's combined stdout and stderr (not checked
     # in --script and --leak-check modes, where that output is the program's).
     compile_output_regex: Optional[str] = None
-    # Always run as a compiled program, never in the compile-time VM modes
-    # (--ct-run-main, --script, --leak-check): for code the VM cannot run,
-    # such as task switching between native stacks.
+    # Needs native execution: skipped by --ct-run-main, --script and
+    # --leak-check only when L2_CT_RUN_VM=1 makes them interpret `main` in the
+    # compile-time VM (by default they run it as native code).  For code the
+    # VM cannot run, such as task switching between native stacks.
     native_only: bool = False
     runtime_timeout: Optional[float] = None
     external_caller: Optional[str] = None
@@ -694,10 +695,14 @@ class TestRunner:
             idx += 1
         return artifact or None
 
+    @staticmethod
+    def _vm_forced() -> bool:
+        return os.environ.get("L2_CT_RUN_VM", "").strip().lower() not in ("", "0", "false", "no")
+
     def _script_mode_for_case(self, case: TestCase) -> bool:
         if not self.args.script:
             return False
-        if case.config.native_only:
+        if case.config.native_only and self._vm_forced():
             return False
         if case.config.expect_compile_error:
             return False
@@ -706,7 +711,7 @@ class TestRunner:
         return True
 
     def _ct_run_main_for_case(self, case: TestCase) -> bool:
-        if case.config.native_only:
+        if case.config.native_only and self._vm_forced():
             return False
         if case.config.ct_run_main is not None:
             return self.args.ct_run_main and case.config.ct_run_main
@@ -720,7 +725,7 @@ class TestRunner:
         """Run case via compiler --leak-check when compile-time execution is compatible."""
         if not self.args.leak_check:
             return False
-        if case.config.native_only:
+        if case.config.native_only and self._vm_forced():
             return False
         if case.config.compile_only:
             return False
@@ -1223,7 +1228,7 @@ class TestRunner:
         """
         marker = "[info] skipped artifact generation (--no-artifact)"
         leak_re = re.compile(
-            r"\[ctvm\] mmap leak check (?:passed|failed):[^\n]*(?:\n|$)"
+            r"\[ctvm\] (?:mmap|fd) leak check (?:passed|failed):[^\n]*(?:\n|$)"
         )
         if marker not in stdout_text and not leak_re.search(stdout_text):
             return stdout_text
@@ -1454,6 +1459,9 @@ class TestRunner:
             )
             return text
         if label == "compile":
+            # Leak reports name the addresses of leaked mappings, which change
+            # from run to run.
+            text = re.sub(r"(?m)^(\[ctvm\]   .*?)0x[0-9a-f]+", r"\g<1>0x<addr>", text)
             # Normalize absolute source paths to relative for stable compile error comparison
             source_dir = str(case.source.parent.resolve())
             if source_dir:

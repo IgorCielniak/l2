@@ -48,6 +48,8 @@ class TestMatrix:
             ("L2 compile-time main", [self.python, "test.py", "--ct-run-main"]),
             ("L2 script mode", [self.python, "test.py", "--script"]),
             ("L2 leak-check mode", [self.python, "test.py", "--leak-check"]),
+            # Every word checks its return stack (statically and as it runs).
+            ("L2 return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py"]),
             ("Compiler integrity", [self.python, "main.py", "--check-integrity"]),
             ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
             *[

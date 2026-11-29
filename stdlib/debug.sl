@@ -165,8 +165,11 @@ word catch_runtime_error
 		swap drop
 	else
 		dup 0 == if
-			# child: execute callback and exit cleanly if it returns
+			# child: execute callback and exit cleanly if it returns.  The
+			# child is not dumpable, so a crash it was made to catch writes
+			# no core dump (and wakes no crash reporter).
 			drop
+			4 0 0 0 0 syscall.prctl drop     # PR_SET_DUMPABLE 0
 			exec_word_ptr
 			0 syscall.exit
 		else

@@ -1,0 +1,8 @@
+error[ct-rstack-unbalanced]: return stack changed by word 'leaky' (+1 cells): it leaves cells on the return stack
+  --> ct_rstack_check.sl:9:21
+    |
+  9 | word setup balanced leaky end
+    |                     ^
+    | = note: compile-time stack: setup -> leaky
+
+1 error(s) emitted

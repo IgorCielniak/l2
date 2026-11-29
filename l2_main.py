@@ -575,6 +575,7 @@ _register_codes("ct_execution_error", "ct-execution", (
     "ct-collection-empty", "ct-map-key-invalid", "ct-map-immutable", "ct-word-unavailable",
     "ct-runtime-only-target", "ct-word-failed", "ct-control-flow-invalid", "ct-loop-index-unavailable",
     "ct-asm-failed", "ct-jit-failed", "ct-extern-unavailable", "extern-type-invalid", "ct-runtime-call-invalid",
+    "ct-rstack-unbalanced",
     "ct-event-handler-invalid", "tokenizer-config-invalid", "py-definition-failed",
     "static-assertion-failed", "event-bus-disabled", "syntax-binding-unbound", "syntax-splice-invalid",
     "emit-no-input",
@@ -8524,6 +8525,7 @@ class CompileTimeVM:
         # Native stack state (used only in runtime_mode)
         self.r12: int = 0  # data stack pointer (grows downward)
         self.r13: int = 0  # return stack pointer (grows downward)
+        self.rstack_check = False   # --check-rstack (see _execute_checked)
         # Frames of `with` blocks: cells come from one region, used like a
         # stack; each frame is (base address, cell count).
         self._with_region: int = 0
@@ -11390,7 +11392,36 @@ class CompileTimeVM:
         self._jit_code_pages.append((ptr, page_size))
         return self._JIT_FUNC_TYPE(ptr)
 
-    def _execute_nodes(self, nodes: Sequence[Op], *, _defn: Optional[Definition] = None) -> None:
+    def _rstack_depth(self) -> int:
+        if self.runtime_mode:
+            return (self._native_return_top - self.r13) // 8
+        return len(self.return_stack)
+
+    def _execute_checked(self, nodes: Sequence[Op], defn: Definition) -> None:
+        """--check-rstack: run a word's body and check that it returns with
+        the return stack as it found it (as the compiled program checks)."""
+        before = self._rstack_depth()
+        self._execute_nodes(nodes, _defn=defn, _rstack_checked=True)
+        change = self._rstack_depth() - before
+        if change and self.runtime_mode:
+            # Running the program's main: end it as the compiled program does.
+            sys.stdout.flush()
+            sys.stderr.write(f"error: return stack changed by word: {defn.name}\n")
+            sys.stderr.flush()
+            raise _CTVMExit(134)
+        if change:
+            raise ParseError(
+                f"return stack changed by word '{defn.name}' ({change:+d} cells): it "
+                f"{'leaves cells on' if change > 0 else 'removes its caller' + chr(39) + 's cells from'} "
+                "the return stack", code="ct-rstack-unbalanced")
+
+    def _execute_nodes(self, nodes: Sequence[Op], *, _defn: Optional[Definition] = None,
+                       _rstack_checked: bool = False) -> None:
+        if (self.rstack_check and _defn is not None and not _rstack_checked
+                and _defn.name not in Assembler._RETURN_STACK_WORDS
+                and not any(node._opcode == OP_WORD and node.data == "jmp" for node in nodes)):
+            self._execute_checked(nodes, _defn)
+            return
         _runtime_mode = self.runtime_mode
         # Use cached analysis if we have one, else compute fresh.  A prepared
         # body whose words were resolved in the current dictionary generation
@@ -19869,6 +19900,12 @@ def _rt_catch_runtime_error(vm: CompileTimeVM) -> None:
 
     if pid == 0:
         try:
+            # Not dumpable: a crash this is made to catch writes no core dump
+            # (and wakes no crash reporter), as in stdlib/debug.sl.
+            try:
+                ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)     # PR_SET_DUMPABLE 0
+            except (OSError, AttributeError):
+                pass
             vm._in_fork_child = True
             vm._call_word(target_word)
             os._exit(0)
@@ -20677,6 +20714,29 @@ def macro_here(ctx: MacroContext) -> Optional[List[Op]]:
 # from a copy of the assembly with the constant swapped for _CT_FLAG_ON.
 _CT_FLAG_OFF = "0x4C3243545F464C47"
 _CT_FLAG_ON = "0xCC3243545F464C47"
+# The constants as they appear in machine code (little-endian imm64).
+_CT_FLAG_OFF_BYTES = (0x4C3243545F464C47).to_bytes(8, "little")
+_CT_FLAG_ON_BYTES = (0xCC3243545F464C47).to_bytes(8, "little")
+# The last --ct-run-main build (_ct_run_native): the compile's own artifact
+# is the same code with the flag off, so it is made from these files.
+_CTRUN_BUILD: Dict[str, Any] = {}
+
+
+def _ctrun_counterpart(asm_text: str, kind: str) -> Optional[bytes]:
+    """The bytes of the last .ctrun object ("obj") or executable ("exe") with
+    the CT flag turned off, when it was built from `asm_text` with the flag
+    on; None otherwise."""
+    build = _CTRUN_BUILD
+    if not build or build.get("asm") != hashlib.sha256(
+            asm_text.replace(_CT_FLAG_OFF, _CT_FLAG_ON).encode("utf-8")).hexdigest():
+        return None
+    try:
+        data = Path(build[kind]).read_bytes()
+    except (OSError, KeyError):
+        return None
+    if data.count(_CT_FLAG_ON_BYTES) != build.get("flags") or _CT_FLAG_OFF_BYTES in data:
+        return None
+    return data.replace(_CT_FLAG_ON_BYTES, _CT_FLAG_OFF_BYTES)
 
 
 def _emit_ct_runtime_flag(builder: FunctionEmitter) -> None:
@@ -23767,8 +23827,18 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
         if need_nasm:
             if args.debug or not _run_nasm_parallel(asm_path, obj_path, run_asm):
                 run_nasm(asm_path, obj_path, debug=args.debug)
-        fingerprint = "\n".join([f"obj={obj_path.resolve()}", f"debug={int(bool(args.debug))}",
-                                  *[f"lib={lib}" for lib in args.libs]])
+        # A library file that changed (libl2.a rebuilt) means a relink.
+        lib_parts = []
+        for lib in args.libs:
+            lib_parts.append(f"lib={lib}")
+            lib_file = Path(lib[3:] if lib.startswith("-l:") else lib).expanduser()
+            if not lib.startswith("-") or lib.startswith("-l:"):
+                try:
+                    st = lib_file.resolve().stat()
+                    lib_parts.append(f"libfile={lib_file.resolve()}:identity={':'.join(map(str, _file_identity(st)))}")
+                except OSError:
+                    pass
+        fingerprint = "\n".join([f"obj={obj_path.resolve()}", f"debug={int(bool(args.debug))}", *lib_parts])
         try:
             recorded = stamp_path.read_text()
         except OSError:
@@ -23779,6 +23849,10 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
             exe_path.unlink(missing_ok=True)
             run_linker(obj_path, exe_path, debug=args.debug, libs=args.libs)
             stamp_path.write_text(fingerprint)
+        _CTRUN_BUILD.clear()
+        _CTRUN_BUILD.update(asm=hashlib.sha256(run_asm.encode("utf-8")).hexdigest(), obj=obj_path,
+                            exe=exe_path, libs=list(args.libs), debug=bool(args.debug),
+                            flags=run_asm.count(_CT_FLAG_ON))
     except (subprocess.CalledProcessError, OSError, RuntimeError, SystemExit) as exc:
         if getattr(args, "verbose", 0) >= 1:
             print(f"[v1] native compile-time run unavailable ({exc}); running main in the VM")
@@ -27508,6 +27582,7 @@ def cli(
         compiler.assembler.enable_extern_type_check = extern_type_check_enabled
         compiler.assembler.enable_stack_check = stack_check_enabled
         compiler.assembler.enable_rstack_check = _rstack_check_requested(args)
+        compiler.parser.compile_time_vm.rstack_check = _rstack_check_requested(args)
         compiler.assembler.verbosity = verbosity
         if args.dump_cfg is not None:
             compiler.assembler._need_cfg = True
@@ -27739,6 +27814,7 @@ def cli(
         compiler.assembler.enable_extern_type_check = extern_type_check_enabled
         compiler.assembler.enable_stack_check = stack_check_enabled
         compiler.assembler.enable_rstack_check = _rstack_check_requested(args)
+        compiler.parser.compile_time_vm.rstack_check = _rstack_check_requested(args)
         compiler.assembler.verbosity = verbosity
 
         warnings_set = set(args.warnings)
@@ -28159,8 +28235,14 @@ def cli(
             need_nasm = obj_path.stat().st_mtime < asm_path.stat().st_mtime
         except OSError:
             need_nasm = True
+    reused_ctrun = False
     if need_nasm:
-        if args.debug or artifact_kind != "exe" or not _run_nasm_parallel(asm_path, obj_path, asm_text):
+        # --ct-run-main just assembled the same code with the CT flag on.
+        patched = None if args.debug else _ctrun_counterpart(asm_text, "obj")
+        if patched is not None:
+            obj_path.write_bytes(patched)
+            reused_ctrun = True
+        elif args.debug or artifact_kind != "exe" or not _run_nasm_parallel(asm_path, obj_path, asm_text):
             run_nasm(asm_path, obj_path, debug=args.debug)
 
     if args.output.parent and not args.output.parent.exists():
@@ -28230,13 +28312,21 @@ def cli(
                 args.output.unlink(missing_ok=True)
             except OSError:
                 pass
-            run_linker(
-                obj_path,
-                args.output,
-                debug=args.debug,
-                libs=args.libs,
-                shared=(artifact_kind == "shared"),
-            )
+            linked = None
+            if reused_ctrun and artifact_kind == "exe" and _CTRUN_BUILD.get("libs") == list(args.libs) \
+                    and _CTRUN_BUILD.get("debug") == bool(args.debug):
+                linked = _ctrun_counterpart(asm_text, "exe")
+            if linked is not None:
+                args.output.write_bytes(linked)
+                args.output.chmod(0o755)
+            else:
+                run_linker(
+                    obj_path,
+                    args.output,
+                    debug=args.debug,
+                    libs=args.libs,
+                    shared=(artifact_kind == "shared"),
+                )
 
     if need_link:
         _write_text_if_changed(link_stamp, link_fingerprint, force=args.force)

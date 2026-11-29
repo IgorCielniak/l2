@@ -15,4 +15,4 @@ import_quoted 3
 import_later 4
 extern 9
 extern_str 5
-match failed
+match 42

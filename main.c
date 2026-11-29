@@ -283,7 +283,9 @@ typedef enum {
     OP_RET,
     OP_SYNTAX,   /* push a quotation's Syntax value (data.ptr: QuoteTemplate) */
     OP_BINDING,  /* push the value bound to a macro parameter (data.word) */
-    OP_WORD_PTR  /* push the address of a word (`&name`; data.word) */
+    OP_WORD_PTR, /* push the address of a word (`&name`; data.word) */
+    OP_MATCH_SELECT, /* pick a `match` clause by the input (data.ptr: MatchSpec) */
+    OP_MATCH_LEAVE   /* drop the bindings of the clause just run */
 } OpKind;
 
 /* A parsed quotation: literal tokens, `$name` splices, and `$( )` unquotes
@@ -303,6 +305,29 @@ typedef struct {
     size_t len;
     size_t unquotes;
 } QuoteTemplate;
+
+/* A `match` over the parser's input: each clause's pattern is a sequence of
+ * elements, a literal lexeme, the wildcard `*`, or a capture `$name` with an
+ * optional constraint (`$x:int`); `[_]` is the default clause. */
+typedef struct {
+    int kind;            /* 0 literal, 1 wildcard, 2 capture */
+    char *text;          /* the literal, or the capture's name */
+    char *constraint;    /* capture constraint, or NULL */
+} MatchElem;
+
+typedef struct {
+    MatchElem *elems;
+    size_t len;
+    char *label;         /* the clause body */
+} MatchClause;
+
+typedef struct {
+    MatchClause *clauses;
+    size_t len;
+    size_t cap;
+    char *default_label;
+    int line;
+} MatchSpec;
 
 typedef enum {
     LIT_INT,
@@ -968,6 +993,11 @@ struct Parser {
         /* A frame pushed by ct-control-push (NULL for built-in frames): a
          * map whose "close_ops" list `end` emits. */
         struct CtMap *frame;
+        /* A `match`: its clauses, whether a clause body is open, and the
+         * names that clause binds (`$name` in its body). */
+        MatchSpec *match_spec;
+        bool match_open;
+        StrVec match_names;
     } *control_stack;
     size_t control_len;
     size_t control_cap;
@@ -1062,6 +1092,13 @@ struct CompileTimeVM {
     bool runtime_mode;
     /* Set by `exit`: every running word returns, and the eval ends. */
     bool exit_requested;
+    /* Bindings in force before each `match` clause running (restored by
+     * OP_MATCH_LEAVE), innermost last. */
+    char ***match_saved_names;
+    CtValue **match_saved_values;
+    size_t *match_saved_lens;
+    size_t match_saved_len;
+    size_t match_saved_cap;
     /* Frames of the `with` blocks running, innermost last. */
     int64_t **with_frames;
     size_t with_len;
@@ -1301,6 +1338,9 @@ static void parser_push_control(Parser *parser, const char *type) {
     parser->control_stack[parser->control_len].column = parser->has_last_token ? parser->last_token.column : 0;
     VEC_INIT(&parser->control_stack[parser->control_len].with_names);
     parser->control_stack[parser->control_len].frame = NULL;
+    parser->control_stack[parser->control_len].match_spec = NULL;
+    parser->control_stack[parser->control_len].match_open = false;
+    VEC_INIT(&parser->control_stack[parser->control_len].match_names);
     parser->control_len++;
 }
 
@@ -1966,6 +2006,8 @@ static Word *ct_word_ptr_target(int64_t value) {
 }
 
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes);
+static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec);
+static void ct_match_leave(CompileTimeVM *vm);
 
 /* Runs a node list; loops it leaves early (ret, exit) do not leak their
  * state into the caller's loops. */
@@ -2111,6 +2153,21 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             } else {
                 ip++;
             }
+            continue;
+        }
+        if (node.kind == OP_MATCH_SELECT) {
+            const char *label = ct_match_select(vm, (MatchSpec *)node.data.ptr);
+            void *target = strmap_get(&labels, label);
+            if (!target) {
+                fprintf(stderr, "[error] unknown match clause label '%s'\n", label);
+                exit(1);
+            }
+            ip = (size_t)(uintptr_t)target - 1;
+            continue;
+        }
+        if (node.kind == OP_MATCH_LEAVE) {
+            ct_match_leave(vm);
+            ip++;
             continue;
         }
         if (node.kind == OP_JUMP) {
@@ -5007,6 +5064,186 @@ static void ct_intrinsic_macro_set_by_name(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
+/* ---- `match` at run time ---------------------------------------------- */
+
+static bool l2_is_int_lexeme(const char *lexeme) {
+    int64_t value;
+    size_t n = strlen(lexeme);
+    return n && !isspace((unsigned char)lexeme[0]) && !isspace((unsigned char)lexeme[n - 1])
+           && l2_parse_int(lexeme, &value);
+}
+
+/* [+-]?(\d+\.\d*|\.\d+)([eE][+-]?\d+)? */
+static bool l2_is_float_lexeme(const char *s) {
+    if (*s == '+' || *s == '-') s++;
+    const char *p = s;
+    size_t before = 0, after = 0;
+    while (isdigit((unsigned char)*p)) { p++; before++; }
+    if (*p != '.') return false;
+    p++;
+    while (isdigit((unsigned char)*p)) { p++; after++; }
+    if (!before && !after) return false;
+    if (*p == 'e' || *p == 'E') {
+        p++;
+        if (*p == '+' || *p == '-') p++;
+        if (!isdigit((unsigned char)*p)) return false;
+        while (isdigit((unsigned char)*p)) p++;
+    }
+    return *p == '\0';
+}
+
+static bool ct_match_kind(const char *lexeme, const char *constraint) {
+    if (strcmp(constraint, "any") == 0) return true;
+    if (strcmp(constraint, "ident") == 0) return l2_is_identifier(lexeme);
+    size_t n = strlen(lexeme);
+    bool is_int = l2_is_int_lexeme(lexeme);
+    bool is_float = !is_int && l2_is_float_lexeme(lexeme);
+    bool is_string = n >= 2 && lexeme[0] == '"' && lexeme[n - 1] == '"';
+    bool is_char = n >= 3 && lexeme[0] == '\'' && lexeme[n - 1] == '\'';
+    if (strcmp(constraint, "int") == 0) return is_int;
+    if (strcmp(constraint, "float") == 0) return is_float;
+    if (strcmp(constraint, "number") == 0) return is_int || is_float;
+    if (strcmp(constraint, "string") == 0) return is_string;
+    if (strcmp(constraint, "char") == 0) return is_char;
+    if (strcmp(constraint, "literal") == 0) return is_int || is_float || is_string || is_char;
+    return false;
+}
+
+/* The input value at token index *index, without consuming it: a token, or
+ * a whole backtick quotation as one Syntax value; advances *index past it. */
+static bool ct_match_read_value(Parser *parser, size_t *index, CtValue *out) {
+    ensure_tokens(parser, *index);
+    if (*index >= parser->tokens.len) return false;
+    Token tok = parser->tokens.data[*index];
+    if (strcmp(tok.lexeme, "`") != 0) {
+        *out = ct_make_token(tok);
+        (*index)++;
+        return true;
+    }
+    CtList *list = ct_list_new();
+    for (size_t i = *index + 1;; i++) {
+        ensure_tokens(parser, i);
+        if (i >= parser->tokens.len) return false;          /* unterminated */
+        Token inner = parser->tokens.data[i];
+        if (strcmp(inner.lexeme, "`") == 0) {
+            *index = i + 1;
+            break;
+        }
+        if (strcmp(inner.lexeme, "\\`") == 0) inner = token_copy_with(&inner, "`");
+        else if (strcmp(inner.lexeme, "\\\\") == 0) inner = token_copy_with(&inner, "\\");
+        else if (inner.lexeme[0] == '\\' && inner.lexeme[1] == '$') inner = token_copy_with(&inner, inner.lexeme + 1);
+        ct_list_push_token(list, inner);
+    }
+    *out = ct_make_syntax(list);
+    return true;
+}
+
+/* Bind names to values on top of the bindings in force (until MATCH_LEAVE). */
+static void ct_match_enter(CompileTimeVM *vm, char **names, CtValue *values, size_t count) {
+    if (vm->match_saved_len + 1 > vm->match_saved_cap) {
+        vm->match_saved_cap = vm->match_saved_cap ? vm->match_saved_cap * 2 : 8;
+        vm->match_saved_names = xrealloc(vm->match_saved_names, vm->match_saved_cap * sizeof(char **));
+        vm->match_saved_values = xrealloc(vm->match_saved_values, vm->match_saved_cap * sizeof(CtValue *));
+        vm->match_saved_lens = xrealloc(vm->match_saved_lens, vm->match_saved_cap * sizeof(size_t));
+    }
+    vm->match_saved_names[vm->match_saved_len] = vm->binding_names;
+    vm->match_saved_values[vm->match_saved_len] = vm->binding_values;
+    vm->match_saved_lens[vm->match_saved_len] = vm->binding_len;
+    vm->match_saved_len++;
+    size_t total = vm->binding_len + count;
+    char **new_names = (char **)xmalloc((total ? total : 1) * sizeof(char *));
+    CtValue *new_values = (CtValue *)xmalloc((total ? total : 1) * sizeof(CtValue));
+    for (size_t i = 0; i < vm->binding_len; i++) {
+        new_names[i] = vm->binding_names[i];
+        new_values[i] = vm->binding_values[i];
+    }
+    for (size_t i = 0; i < count; i++) {
+        new_names[vm->binding_len + i] = names[i];
+        new_values[vm->binding_len + i] = values[i];
+    }
+    vm->binding_names = new_names;
+    vm->binding_values = new_values;
+    vm->binding_len = total;
+}
+
+static void ct_match_leave(CompileTimeVM *vm) {
+    if (!vm->match_saved_len) return;
+    vm->match_saved_len--;
+    vm->binding_names = vm->match_saved_names[vm->match_saved_len];
+    vm->binding_values = vm->match_saved_values[vm->match_saved_len];
+    vm->binding_len = vm->match_saved_lens[vm->match_saved_len];
+}
+
+/* Test the clauses against the input in order, without consuming; consume
+ * what the first that fits matched, bind its captures, and return its body
+ * label.  The default clause consumes nothing. */
+static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec) {
+    Parser *parser = vm->parser;
+    for (size_t c = 0; c < spec->len; c++) {
+        MatchClause *clause = &spec->clauses[c];
+        char **names = (char **)xmalloc((clause->len ? clause->len : 1) * sizeof(char *));
+        CtValue *values = (CtValue *)xmalloc((clause->len ? clause->len : 1) * sizeof(CtValue));
+        size_t bound = 0;
+        size_t index = parser->pos;
+        bool fits = true;
+        for (size_t e = 0; e < clause->len && fits; e++) {
+            MatchElem *elem = &clause->elems[e];
+            CtValue value;
+            if (!ct_match_read_value(parser, &index, &value)) {
+                fits = false;
+                break;
+            }
+            if (elem->kind == 0) {
+                fits = value.kind == CT_TOKEN && strcmp(value.as.token.lexeme, elem->text) == 0;
+            } else if (elem->kind == 2) {
+                if (elem->constraint) {
+                    if (strcmp(elem->constraint, "syntax") == 0) {
+                        fits = value.kind == CT_SYNTAX;
+                    } else if (strcmp(elem->constraint, "any") != 0) {
+                        fits = value.kind == CT_TOKEN && ct_match_kind(value.as.token.lexeme, elem->constraint);
+                    }
+                }
+                if (!fits) break;
+                size_t k = 0;
+                while (k < bound && strcmp(names[k], elem->text) != 0) k++;
+                if (k < bound) {
+                    fits = ct_values_equal(values[k], value);      /* a repeated name: same value */
+                } else {
+                    names[bound] = elem->text;
+                    values[bound++] = value;
+                }
+            }
+        }
+        if (fits) {
+            if (index > parser->pos) {
+                parser->pos = index;
+                parser->last_token = parser->tokens.data[index - 1];
+                parser->has_last_token = true;
+            }
+            ct_match_enter(vm, names, values, bound);
+            return clause->label;
+        }
+        free(names);
+        free(values);
+    }
+    if (spec->default_label) {
+        ct_match_enter(vm, NULL, NULL, 0);
+        return spec->default_label;
+    }
+    CtText upcoming = {0};
+    size_t index = parser->pos;
+    for (int i = 0; i < 4; i++) {
+        CtValue value;
+        if (!ct_match_read_value(parser, &index, &value)) break;
+        if (i) ct_text_puts(&upcoming, " ");
+        ct_text_puts(&upcoming, value.kind == CT_TOKEN ? value.as.token.lexeme : "`...`");
+    }
+    char *msg = str_printf("no match clause fits the input (%s) and there is no '[_]' default",
+                           upcoming.data ? upcoming.data : "end of input");
+    ct_trace_error(vm, msg);
+    return NULL;
+}
+
 static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM *vm) {
     (void)parser;
     register_ct_intrinsic(dict, "ct-label-new", ct_intrinsic_label_new);
@@ -5377,6 +5614,11 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
 }
 
 static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *inline_stack) {
+    if (op->kind == OP_MATCH_SELECT || op->kind == OP_MATCH_LEAVE) {
+        fprintf(stderr, "[error] match and $name bindings are compile-time only and cannot be compiled into "
+                        "runtime code; mark the word compile-only\n");
+        exit(1);
+    }
     switch (op->kind) {
         case OP_LITERAL: {
             if (op->lit_kind == LIT_INT) {
@@ -7563,6 +7805,151 @@ static void parser_finish_macro_body(Parser *parser);
 static void parser_parse_quotation(Parser *parser);
 static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl);
 
+/* ---- `match` over the parser's input --------------------------------- */
+
+static void parser_match_error(Token tok, const char *msg) {
+    fprintf(stderr, "[error] %s at %d:%d\n", msg, tok.line, tok.column + 1);
+    exit(1);
+}
+
+/* When the `[` at token index `open` starts a `[pattern] =>` clause header,
+ * the index of its `=>`; else 0.  A lone `\` escapes the next token. */
+static size_t parser_match_header_end(Parser *parser, size_t open) {
+    for (size_t i = open + 1;; i++) {
+        ensure_tokens(parser, i + 1);
+        if (i >= parser->tokens.len) return 0;
+        const char *lx = parser->tokens.data[i].lexeme;
+        if (strcmp(lx, "\\") == 0) {
+            i++;
+            continue;
+        }
+        if (strcmp(lx, "]") == 0) {
+            return (i + 1 < parser->tokens.len && strcmp(parser->tokens.data[i + 1].lexeme, "=>") == 0) ? i + 1 : 0;
+        }
+    }
+}
+
+static bool match_constraint_known(const char *c) {
+    static const char *known[] = {"any", "ident", "int", "float", "number", "string", "char", "literal", "syntax",
+                                  NULL};
+    for (int i = 0; known[i]; i++) {
+        if (strcmp(known[i], c) == 0) return true;
+    }
+    return false;
+}
+
+/* Parse the clause header `[ ... ] =>` (tokens open .. arrow) and open its
+ * body: the previous clause, if any, ends here. */
+static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow) {
+    __typeof__(parser->control_stack[0]) *frame = &parser->control_stack[parser->control_len - 1];
+    MatchSpec *spec = frame->match_spec;
+    Token *tokens = parser->tokens.data;
+    Token open_tok = tokens[open];
+    size_t first = open + 1, last = arrow - 1;      /* elements: [first, last) */
+    bool is_default = last - first == 1 && strcmp(tokens[first].lexeme, "_") == 0;
+    MatchClause clause = {0};
+    size_t cap = 0;
+    if (!is_default) {
+        bool expect_element = true;
+        for (size_t i = first; i < last; i++) {
+            const char *lx = tokens[i].lexeme;
+            if (!expect_element) {
+                if (strcmp(lx, ",") != 0) {
+                    char *msg = str_printf("expected ',' between pattern elements, got '%s'", lx);
+                    parser_match_error(tokens[i], msg);
+                }
+                expect_element = true;
+                continue;
+            }
+            if (strcmp(lx, ",") == 0) parser_match_error(tokens[i], "empty pattern element");
+            if (strcmp(lx, "$") == 0 && i + 1 < last && strcmp(tokens[i + 1].lexeme, "(") == 0) {
+                parser_match_error(tokens[i], "repetition groups `$( ... )*` in match patterns are not supported "
+                                              "by the C compiler (eval) yet");
+            }
+            MatchElem elem = {0};
+            if (strcmp(lx, "\\") == 0) {
+                if (i + 1 >= last) parser_match_error(tokens[i], "a trailing '\\' escapes nothing");
+                elem.text = str_dup(tokens[++i].lexeme);
+            } else if (lx[0] == '\\') {
+                elem.text = str_dup(lx + 1);
+            } else if (strcmp(lx, "*") == 0) {
+                elem.kind = 1;
+            } else if (lx[0] == '$' && lx[1]) {
+                elem.kind = 2;
+                const char *colon = strchr(lx + 1, ':');
+                elem.text = colon ? ct_strndup(lx + 1, (size_t)(colon - lx - 1)) : str_dup(lx + 1);
+                if (!l2_is_identifier(elem.text)) {
+                    char *msg = str_printf("invalid binding '%s'", lx);
+                    parser_match_error(tokens[i], msg);
+                }
+                if (colon) {
+                    if (!match_constraint_known(colon + 1)) {
+                        char *msg = str_printf("unknown constraint '%s'; use one of any, char, float, ident, int, "
+                                               "literal, number, string, syntax", colon + 1);
+                        parser_match_error(tokens[i], msg);
+                    }
+                    elem.constraint = str_dup(colon + 1);
+                }
+            } else {
+                elem.text = str_dup(lx);
+            }
+            if (clause.len + 1 > cap) {
+                cap = cap ? cap * 2 : 4;
+                clause.elems = (MatchElem *)xrealloc(clause.elems, cap * sizeof(MatchElem));
+            }
+            clause.elems[clause.len++] = elem;
+            expect_element = false;
+        }
+        if (!clause.len) parser_match_error(open_tok, "a pattern must match at least one value");
+        if (expect_element) parser_match_error(tokens[last - 1], "trailing ',' in pattern");
+    }
+    parser->pos = arrow + 1;
+    parser->last_token = tokens[arrow];
+    parser->has_last_token = true;
+    if (spec->default_label) parser_match_error(open_tok, "the default clause '[_]' must be the last clause");
+    if (frame->match_open) {
+        Op leave = {0};
+        leave.kind = OP_MATCH_LEAVE;
+        parser_emit_op(parser, leave);
+        Op jump = {0};
+        jump.kind = OP_JUMP;
+        jump.data.label = str_dup(frame->end_label);
+        parser_emit_op(parser, jump);
+    }
+    char *label = parser_new_label(parser, "match_clause");
+    Op op = {0};
+    op.kind = OP_LABEL;
+    op.data.label = str_dup(label);
+    parser_emit_op(parser, op);
+    frame->match_names.len = 0;
+    if (is_default) {
+        spec->default_label = label;
+    } else {
+        clause.label = label;
+        if (spec->len + 1 > spec->cap) {
+            spec->cap = spec->cap ? spec->cap * 2 : 4;
+            spec->clauses = (MatchClause *)xrealloc(spec->clauses, spec->cap * sizeof(MatchClause));
+        }
+        spec->clauses[spec->len++] = clause;
+        for (size_t i = 0; i < clause.len; i++) {
+            if (clause.elems[i].kind == 2) VEC_PUSH(&frame->match_names, str_dup(clause.elems[i].text));
+        }
+    }
+    frame->match_open = true;
+}
+
+/* Whether `name` is bound by an enclosing `match` clause. */
+static bool parser_match_binds(Parser *parser, const char *name) {
+    for (size_t f = parser->control_len; f > 0; f--) {
+        __typeof__(parser->control_stack[0]) *frame = &parser->control_stack[f - 1];
+        if (!frame->match_spec) continue;
+        for (size_t i = 0; i < frame->match_names.len; i++) {
+            if (strcmp(frame->match_names.data[i], name) == 0) return true;
+        }
+    }
+    return false;
+}
+
 /* The parser's main loop: handles tokens until the input ends.  Also run
  * on a token list of its own to recompile a macro body (ct-macro-set). */
 static void parser_run_loop(Parser *parser) {
@@ -7593,6 +7980,13 @@ static void parser_run_loop(Parser *parser) {
             parser_emit_syntax(parser, parser->pending_quotes[index]);
             continue;
         }
+        if (token.lexeme[0] == '$' && token.lexeme[1] && parser_match_binds(parser, token.lexeme + 1)) {
+            Op op = {0};
+            op.kind = OP_BINDING;
+            op.data.word = str_dup(token.lexeme + 1);
+            parser_emit_op(parser, op);
+            continue;
+        }
         if (parser->macro_body.active && token.lexeme[0] == '$' && token.lexeme[1]) {
             bool bound = false;
             for (int i = 0; i < parser->macro_body.param_count && !bound; i++) {
@@ -7609,6 +8003,14 @@ static void parser_run_loop(Parser *parser) {
         if (strcmp(token.lexeme, "{") == 0) {
             parser_handle_bss_list(parser, token);
             continue;
+        }
+        if (strcmp(token.lexeme, "[") == 0 && parser->control_len
+                && parser->control_stack[parser->control_len - 1].match_spec) {
+            size_t arrow = parser_match_header_end(parser, parser->pos - 1);
+            if (arrow) {
+                parser_start_match_clause(parser, parser->pos - 1, arrow);
+                continue;
+            }
         }
         if (strcmp(token.lexeme, "[") == 0) {
             Op op = {0};
@@ -7682,6 +8084,19 @@ static void parser_run_loop(Parser *parser) {
         if (strcmp(token.lexeme, "end") == 0) {
             if (parser->control_len && parser->control_stack[parser->control_len - 1].frame) {
                 parser_close_ct_frame(parser);
+                continue;
+            }
+            if (parser->control_len && parser->control_stack[parser->control_len - 1].match_spec) {
+                __typeof__(parser->control_stack[0]) *frame = &parser->control_stack[parser->control_len - 1];
+                Op op = {0};
+                if (frame->match_open) {
+                    op.kind = OP_MATCH_LEAVE;
+                    parser_emit_op(parser, op);
+                }
+                op.kind = OP_LABEL;
+                op.data.label = str_dup(frame->end_label);
+                parser_emit_op(parser, op);
+                parser->control_len--;
                 continue;
             }
             if (parser->control_len) {
@@ -8025,13 +8440,28 @@ static void parser_run_loop(Parser *parser) {
             continue;
         }
         if (strcmp(token.lexeme, "match") == 0 && !dictionary_lookup(parser->dictionary, "match")) {
-            /* Not implemented here: report it rather than misreading its
-             * clauses as ordinary code. */
-            SourceLocation *where = location_for_token(parser, token);
-            fprintf(stderr, "[error] %s:%d:%d: `match` is not supported by the C compiler (eval); "
-                    "it needs the Python compiler\n", where && where->path ? where->path : "<eval>",
-                    where ? where->line : token.line, where ? where->column : token.column + 1);
-            exit(1);
+            /* `match [pattern] => body ... end`: the first clause whose
+             * pattern fits the input that follows (read, not yet parsed)
+             * runs, with its captures bound as $name. */
+            if (!parser->current_def) parser_match_error(token, "'match' must be inside a definition");
+            MatchSpec *spec = (MatchSpec *)xmalloc(sizeof(MatchSpec));
+            memset(spec, 0, sizeof(MatchSpec));
+            spec->line = token.line;
+            Op op = {0};
+            op.kind = OP_MATCH_SELECT;
+            op.data.ptr = spec;
+            parser_emit_op(parser, op);
+            parser_push_control(parser, "match");
+            parser->control_stack[parser->control_len - 1].end_label = parser_new_label(parser, "match_end");
+            parser->control_stack[parser->control_len - 1].match_spec = spec;
+            ensure_tokens(parser, parser->pos);
+            size_t arrow = 0;
+            if (parser->pos < parser->tokens.len && strcmp(parser->tokens.data[parser->pos].lexeme, "[") == 0) {
+                arrow = parser_match_header_end(parser, parser->pos);
+            }
+            if (!arrow) parser_match_error(token, "'match' must be followed by a '[pattern] =>' clause");
+            parser_start_match_clause(parser, parser->pos, arrow);
+            continue;
         }
         if (strcmp(token.lexeme, "begin") == 0) {
             char *begin_label = parser_new_label(parser, "loop");

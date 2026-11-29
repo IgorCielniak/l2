@@ -41,7 +41,7 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "extern_str " write_buf 0 "import stdlib.sl\nextern long strlen(char* s)\n\"hello\" drop strlen" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    # match is not implemented by the C compiler: a clear error, no crash.
+    # match in a macro: the clause for an integer adds one.
     "match " write_buf 0 "import stdlib.sl\nmacro m match [ $a:int ] => `$a 1 +` emit end ;\nm 41" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     0

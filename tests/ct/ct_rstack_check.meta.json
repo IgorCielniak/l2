@@ -1,0 +1,5 @@
+{
+  "description": "--check-rstack checks compile-time words in the VM too: an unbalanced one stops the compile",
+  "expect_compile_error": true,
+  "compile_args": ["--check-rstack"]
+}

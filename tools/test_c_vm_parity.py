@@ -250,6 +250,45 @@ macro pm (a b) `$a $b +` emit ;
 word fix "pm" map-new "body" `\\` \\$a \\$b * \\` emit` map-set ct-macro-set-by-name drop end
 immediate compile-only
 """, "fix pm 3 4 puti cr"),
+    # match over the input (macro bodies)
+    "match: literals, captures, default": ("""
+macro simp
+    match
+        [$x:int, +, 0] => `$x` emit
+        [0, +, $x:int] => `$x` emit
+        [$x:int, \\*, 1] => `$x` emit
+        [_] =>
+    end
+;""", "simp 5 + 0 puti cr simp 0 + 6 puti cr simp 7 * 1 puti cr simp 8 puti cr"),
+    "match: constraints and wildcard": ("""
+macro kind
+    match
+        [$x:int] => `1` emit
+        [$x:float] => `2` emit
+        [$x:string] => `3` emit
+        [$x:ident] => `4` emit
+        [*] => `5` emit
+    end
+;""", 'kind 12 puti cr kind 1.5 puti cr kind "s" puti cr kind foo puti cr kind ; puti cr'),
+    "match: a repeated name must match the same value": ("""
+macro same
+    match
+        [$a, $a] => `1` emit
+        [$a, $b] => `0` emit
+    end
+;""", "same x x puti cr same x y puti cr"),
+    "match: a quotation is one syntax value": ("""
+macro twice-q
+    match
+        [$s:syntax] => `$s $s +` emit
+    end
+;""", "twice-q `20` puti cr"),
+    "match: no clause fits": ("""
+macro only-int
+    match
+        [$x:int] => `$x` emit
+    end
+;""", "only-int foo"),
     "gensym": ("", '"my-x" gensym dup "my_x_" string-starts-with? puti cr "my-x" gensym string-equal? puti cr'),
     "ct-label-new": ("", '"L" ct-label-new "L" ct-label-new string-equal? puti cr'),
     "syntax-concat": ("", "`a b` `c` syntax-concat syntax-length puti cr"),

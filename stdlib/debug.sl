@@ -47,7 +47,7 @@ end
 #dump the return stack with additional formatting
 word frdump
 	"[*, " write_buf
-	1 swap 1 -
+	0 1 rot 1 -             # indexes 0 and 1 below the loop's n-1 ... 2
 	while dup 2 > do
 		dup rpick
 		puti
@@ -143,7 +143,7 @@ word assert
 	end
 end
 
-#assert_msg [*, msg | cond] -> [*]
+#assert_msg [*, msg_addr, msg_len | cond] -> [*]
 word assert_msg
 	if
 		2drop

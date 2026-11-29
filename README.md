@@ -429,20 +429,38 @@ macro pairs
 ;
 ```
 
-### Stack effects of generated code
+### Stack effects
 
-Effect comments (`# name [*, a | b] -> [* | c]`) document words but count items, not
-cells (a string is one item and two cells), so the stack checker does not rely on
-them for calls. Code that knows its exact effect declares it in cells:
+A comment `#name [*, a | b] -> [* | c]` just above a word (or on its line)
+documents its stack effect, one name per cell: a string is two cells, written
+`addr, len`. `*` is the rest of the stack, and `...` on a side marks a number
+of cells that varies (`#sum [*, items ... | n] -> [* | total]`).
+
+The compiler checks every word, by default: each path through it is followed
+with its stack depth (literals, the words it calls with their own effects,
+branch conditions, `for` counts, list literals), and it warns when two paths
+leave different depths or when the comment disagrees with what the word does:
+
+```
+warning: stack effect: word 'branchy' leaves the stack +1 on one path and +0 on another where they meet (line 7)
+warning: stack effect: word 'hm_clear' has the comment [1 in] -> [0 out] (net -1) but its net effect is +0
+```
+
+An `:asm` word's effect is read from its `add`/`sub` of `r12`. A word the
+checker cannot follow (it switches stacks, uses `jmp`, or has a loop that
+changes the depth) is taken at its comment's word. `--no-stack-check` turns the
+check off. Every stdlib and libs word carries such a comment.
+
+Generated code that knows its exact effect declares it in cells:
 
 ```
 word two 1 2 end
 stack-effect two 0 2          # NAME INPUTS OUTPUTS
 ```
 
-`stack-effect` (or `ct-definition-set-effect` from compile-time code) lets the
-checker verify calls to the word and that its body leaves that many cells. `fn`
-declares the effect of every function it defines.
+`stack-effect` (or `ct-definition-set-effect` from compile-time code) also lets
+the checker verify calls to the word. `fn` declares the effect of each function
+with a `return` (its parameters in, one value out).
 
 ### Rewrites and Token Hooks
 

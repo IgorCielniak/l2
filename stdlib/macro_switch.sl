@@ -26,6 +26,7 @@ word __macro-switch-hook
 end
 compile-only
 
+#macros-off [*] -> [*]
 word macros-off
 	"macro-switch" ct-lang-exists? 0 == if
 		"macro-switch" ct-lang-create drop
@@ -38,6 +39,7 @@ compile-only
 
 # Outside a `macros-off` region this does nothing (inside one, the token hook
 # handles it before it is looked up).
+#macros-on [*] -> [*]
 word macros-on
 end
 immediate

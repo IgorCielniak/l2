@@ -47,11 +47,17 @@ word pq_entry
 end
 
 # Entry fields.
+#pq_prio@ [* | entry] -> [* | prio]
 word pq_prio@ @ end
+#pq_seq@ [* | entry] -> [* | seq]
 word pq_seq@ 8 + @ end
+#pq_value@ [* | entry] -> [* | value]
 word pq_value@ 16 + @ end
+#pq_prio! [*, entry | prio] -> [*]
 word pq_prio! ! end
+#pq_seq! [*, entry | seq] -> [*]
 word pq_seq! swap 8 + swap ! end
+#pq_value! [*, entry | value] -> [*]
 word pq_value! swap 16 + swap ! end
 
 #pq_before [*, a | b] -> [* | bool]

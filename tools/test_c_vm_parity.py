@@ -289,6 +289,123 @@ macro only-int
         [$x:int] => `$x` emit
     end
 ;""", "only-int foo"),
+    "match: repetition groups": ("""
+macro sum-all
+    match
+        [$( $x:int )*, \\;] => `0 $( $x + )*` emit
+    end
+;""", "sum-all 1 2 3 4 ; puti cr sum-all ; puti cr"),
+    "match: repetition with a separator": ("""
+macro listsum
+    match
+        [$( $x:int ),+, end] => `0 $( $x + )*` emit
+    end
+;""", "listsum 5 , 6 , 7 end puti cr"),
+    "match: repetition defining words": ("""
+macro pairs
+    match
+        [ $( $k, =, $v:int ),+, end ] => `$( word $k $v end )*` emit
+    end
+;
+pairs aa = 1 , bb = 2 end""", "aa bb + puti cr"),
+    "match: repetition gives back for the rest": ("""
+macro last-is-7
+    match
+        [$( $x:int )*, 7, \\;] => `1` emit
+        [_] => `0` emit
+    end
+;""", "last-is-7 1 2 7 ; puti cr"),
+    "match: a repeated name needs its group": ("""
+macro bad-splice
+    match
+        [$( $x:int )*, \\;] => `$x` emit
+    end
+;""", "bad-splice 1 2 ;"),
+    "match: + needs one": ("""
+macro one-plus
+    match
+        [$( $x:int )+, \\;] => `1` emit
+        [\\;] => `0` emit
+    end
+;""", "one-plus ; puti cr one-plus 4 ; puti cr"),
+    # random numbers (the same stream as Python's random.Random), diagnostics, event objects
+    "ct-rng-seed": ("", '12345 ct-rng-seed 100 ct-rng-int puti cr 12345 ct-rng-seed 100 ct-rng-int puti cr'),
+    "ct-rng-int": ("", '7 ct-rng-seed 10 ct-rng-int puti cr 1000000 ct-rng-int puti cr'
+                       ' 1000000000000 ct-rng-int puti cr 1 ct-rng-int puti cr'),
+    "ct-rng-int: a large seed": ("", '-5 ct-rng-seed 1000 ct-rng-int puti cr'
+                                     ' 18446744073 ct-rng-seed 9223372036854775807 ct-rng-int puti cr'),
+    "ct-rng-range": ("", '99 ct-rng-seed 5 9 ct-rng-range puti cr -10 -3 ct-rng-range puti cr 4 4 ct-rng-range puti cr'),
+    "ct-rng-range: lo above hi": ("", '9 5 ct-rng-range puti cr'),
+    "ct-diagnostic-warning": ("", '"careful" ct-diagnostic-warning 1 puti cr'),
+    "ct-diagnostic-note": ("", '"fyi" ct-diagnostic-note 2 puti cr'),
+    "ct-diagnostic-error": ("", '"stop" ct-diagnostic-error 3 puti cr'),
+    "ct-diagnostic-error-at": ("", '"stop" 1 1 ct-diagnostic-error-at'),
+    "event-new": ("", '"my.event" event-new repr puts cr'),
+    "event-name": ("", '"my.event" event-new event-name puts cr'),
+    "event-payload": ("", '"e" event-new "k" 5 event-payload-set event-payload repr puts cr'),
+    "event-payload-get": ("", '"e" event-new "k" 5 event-payload-set dup "k" event-payload-get puti cr puti cr'
+                              ' "z" event-payload-get puti cr nil? puti cr'),
+    "event-payload-set": ("", '"e" event-new "a" 1 event-payload-set "b" "x" event-payload-set repr puts cr'),
+    "event-timestamp": ("", '"e" event-new event-timestamp puti cr nil? puti cr'
+                            ' map-new "event" "x" map-set "payload" map-new map-set "timestamp_ns" 42 map-set'
+                            ' event-timestamp puti cr puti cr'),
+    # tokenizer configuration, token origins
+    "ct-tokenizer-get-config": ("", 'ct-tokenizer-get-config repr puts cr'),
+    "ct-tokenizer-set-config": ("", 'ct-tokenizer-get-config map-new "separators" list-new "+" list-append "->" list-append'
+                                    ' map-set ct-tokenizer-set-config ct-tokenizer-get-config repr puts cr'
+                                    ' "a->b+c" "<t>" ct-tokenizer-run dup list-length puti cr 1 list-get token-lexeme puts cr'
+                                    ' ct-tokenizer-set-config'),
+    "ct-tokenizer-run": ("", '"ab cd\\n  éf" "<x>" ct-tokenizer-run dup list-length puti cr 2 list-get token-lexeme puts cr'),
+    "token-origin": ("", '"ab cd\\n  éf" "<x>" ct-tokenizer-run 2 list-get token-origin dup source-origin-path puts cr'
+                         ' dup source-origin-start puti cr dup source-origin-end puti cr'
+                         ' dup source-origin-start-line puti cr dup source-origin-start-column puti cr'
+                         ' dup source-origin-end-line puti cr source-origin-end-column puti cr'),
+    "source-origin-path": ("", '"x y" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-path puts cr'),
+    "source-origin-start": ("", '"x yz" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-start puti cr'),
+    "source-origin-end": ("", '"x yz" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-end puti cr'),
+    "source-origin-start-line": ("", '"x\\ny" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-start-line puti cr'),
+    "source-origin-start-column": ("", '"x\\n  y" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-start-column puti cr'),
+    "source-origin-end-line": ("", '"x\\ny" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-end-line puti cr'),
+    "source-origin-end-column": ("", '"x\\n  yz" "<p>" ct-tokenizer-run 1 list-get token-origin source-origin-end-column puti cr'),
+    "ct-parser-collect-until": ("""
+word grab "stop" ct-parser-collect-until puti cr list-length puti cr end
+immediate compile-only
+""", "grab a b c stop 7 puti cr"),
+    # language packs and their token hooks (handles are compared by use, not printed)
+    "ct-lang-create": ("", '"p1" ct-lang-create puti cr "p1" ct-lang-create puti cr'),
+    "ct-lang-exists?": ("", '"p2" ct-lang-exists? puti cr "p2" ct-lang-create drop "p2" ct-lang-exists? puti cr'),
+    "ct-lang-activate": ("", '"p3" ct-lang-create drop "p3" ct-lang-activate puti cr "p3" ct-lang-activate puti cr'),
+    "ct-lang-deactivate": ("", '"p4" ct-lang-create drop "p4" ct-lang-deactivate puti cr'
+                               ' "p4" ct-lang-activate drop "p4" ct-lang-deactivate puti cr'),
+    "ct-lang-status": ("", '"p5" ct-lang-create drop "p5" ct-lang-status puti cr dup "name" map-get drop puts cr'
+                           ' dup "active" map-get drop puti cr "token_hooks" map-get drop list-length puti cr'
+                           ' "nope" ct-lang-status puti cr nil? puti cr'),
+    "ct-lang-add-token-hook": ("""
+word shout dup token-lexeme "yell" string-equal? if drop `99` syntax>list ct-parser-inject 1 else drop 0 end end
+compile-only
+word hook-on "p6" ct-lang-create drop "p6" "shout" ct-lang-add-token-hook drop "p6" ct-lang-activate drop end
+immediate compile-only
+""", "hook-on yell puti cr"),
+    "ct-lang-remove-token-hook": ("""
+word shout2 dup token-lexeme "yell" string-equal? if drop `7` syntax>list ct-parser-inject 1 else drop 0 end end
+compile-only
+word hooks-off "p7" ct-lang-create drop "p7" ct-lang-activate drop
+  "p7" "shout2" ct-lang-add-token-hook dup ct-lang-remove-token-hook puti cr ct-lang-remove-token-hook puti cr end
+immediate compile-only
+""", "hooks-off 5 puti cr"),
+    "ct-lang-register-macro": ("""
+macro m8 `8` emit ;
+word own "p8" ct-lang-create drop "p8" "m8" ct-lang-register-macro puti cr "p8" "nope" ct-lang-register-macro puti cr end
+immediate compile-only
+""", "own"),
+    "ct-lang-register-word": ("""
+word w9 9 end
+word own9 "p9" ct-lang-create drop "p9" ct-lang-activate drop "p9" "w9" ct-lang-register-word puti cr end
+immediate compile-only
+""", "own9 w9 puti cr"),
+    "ct-definition-set-effect": ("word two 1 2 end", '"two" 0 2 ct-definition-set-effect puti cr "nope" 1 1 ct-definition-set-effect puti cr'),
+    "ct-definition-effect": ("word three 1 2 3 end", '"three" 0 3 ct-definition-set-effect drop "three" ct-definition-effect'
+                             ' puti cr puti cr puti cr "nope" ct-definition-effect puti cr nil? puti cr nil? puti cr'),
     "gensym": ("", '"my-x" gensym dup "my_x_" string-starts-with? puti cr "my-x" gensym string-equal? puti cr'),
     "ct-label-new": ("", '"L" ct-label-new "L" ct-label-new string-equal? puti cr'),
     "syntax-concat": ("", "`a b` `c` syntax-concat syntax-length puti cr"),
@@ -338,8 +455,16 @@ immediate compile-only
 """, "coll a ( b ) c )"),
 }
 
-# Words main.c implements that are not CT API words of their own here.
-NOT_COMPARED = {"eval_program"}
+# Words main.c implements that are not CT API words of their own here, and
+# the rewrite words, which main.c registers (libraries that name them load)
+# but which stop with an error there for now.
+NOT_COMPARED = {"eval_program",
+                "ct-lang-add-grammar-rewrite-named", "ct-lang-add-reader-rewrite-named",
+                "ct-rewrite-add-grammar", "ct-rewrite-add-grammar-named", "ct-rewrite-add-reader",
+                "ct-rewrite-add-reader-named", "ct-rewrite-remove", "ct-rewrite-list-active-pipelines",
+                "ct-rewrite-rule-set-pipeline", "ct-rewrite-run-on-list", "ct-rewrite-scope-push",
+                "ct-rewrite-scope-pop", "ct-rewrite-set-loop-detection", "ct-rewrite-set-max-steps",
+                "ct-rewrite-set-pipeline-active"}
 
 
 def c_words() -> set:

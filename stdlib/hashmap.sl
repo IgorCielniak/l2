@@ -298,7 +298,7 @@ word __hm_bzero
     0 memset_bytes
 end
 
-#hm_clear [* | hm] -> [*]
+#hm_clear [* | hm] -> [* | hm]
 # Remove all entries without freeing the map.
 word hm_clear
     dup 0 !  # count = 0

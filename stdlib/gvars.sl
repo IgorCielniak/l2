@@ -16,6 +16,7 @@ end
 compile-only
 
 # global <name>: an 8-byte zeroed variable; <name> pushes its address.
+#global [*] -> [*]
 word global
     ct-parser-consume                       # nameTok
     dup token-lexeme "_global" string-append    # nameTok label
@@ -26,6 +27,7 @@ immediate
 compile-only
 
 # sized_global <name> <bytes>: a zeroed variable of <bytes> bytes.
+#sized_global [*] -> [*]
 word sized_global
     ct-parser-consume                       # nameTok
     dup token-lexeme "_global" string-append    # nameTok label

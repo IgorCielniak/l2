@@ -52,14 +52,16 @@ word sfree
             else
                 blocks_defrag
             end
-            drop ret
+            ret
         end
         2drop
         1 -
-    end drop
+    end
+    2drop drop              # not a block of ours
 end
 
 # srealloc [*, ptr | new_size] -> [* | new_ptr]
+# 0 when ptr is not a block of ours.
 word srealloc
     0 while dup blocks @ < do
         blocks 8 + @ over 16 * + @ 3 pick == if
@@ -71,6 +73,7 @@ word srealloc
         end
         1 +
     end
+    drop 2drop 0
 end
 
 # copy_alive_block_records [*, old_count, old_addr | new_addr] -> [*]
@@ -93,7 +96,7 @@ end
 
 # blocks_defrag [*] -> [*]
 word blocks_defrag
-    blocks @ 16 * alloc dup
+    blocks @ 16 * alloc
     blocks @ 1 +
     blocks 8 + @
     2 pick

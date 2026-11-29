@@ -1,0 +1,7 @@
+unknown: 2
+0
+after sfree 1: 3
+after srealloc: 3
+after sfree 2: 2
+222
+111

@@ -312,23 +312,17 @@ word step_game
         xs @ 0 1 - arr_get
         ys @ 0 1 - arr_get
         with hx hy in
-            hx @
-            hy @
             # Compute next head from direction.
             s @ state_dir@ DIR_RIGHT == if
-                drop
                 hx @ 1 +
                 hy @
             else s @ state_dir@ DIR_DOWN == if
-                drop
                 hx @
                 hy @ 1 +
             else s @ state_dir@ DIR_LEFT == if
-                drop
                 hx @ 1 -
                 hy @
             else
-                drop
                 hx @
                 hy @ 1 -
             end

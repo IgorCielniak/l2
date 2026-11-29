@@ -82,7 +82,8 @@ word strlen
     drop                    # drop addr, leave len
 end
 
-#digitsN>num [*, d_{n-1}, d0 | n] -> [* | value]
+#digitsN>num [*, d_{n-1} ... d0 | n] -> [*, d_{n-1} ... d0 | value]
+# the digits stay on the stack, below the value
 word digitsN>num  # digits bottom=MSD, top=LSD, length on top (MSD-most significant digit, LSD-least significant digit)
     0 swap        # place accumulator below length
     for           # loop n times using the length on top
@@ -402,7 +403,7 @@ word fmt_splice
     rdrop rdrop rdrop          # clean fmt_addr, fmt_len, pos
 end
 
-#format1 [*, arg(s), fmt_addr | fmt_len] -> [*, result_addr | result_len]
+#format1 [*, args ..., fmt_addr | fmt_len] -> [*, result_addr | result_len]
 # Replaces the first %i or %s placeholder in fmt.
 # For %i: consumes one int from below fmt and converts via tostr.
 # For %s: consumes one (addr, len) string pair from below fmt.

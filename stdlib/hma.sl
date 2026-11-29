@@ -21,42 +21,52 @@ sized_global h_state 40
 
 # ---- State accessors ----
 
+#h_init_flag@ [*] -> [* | flag]
 word h_init_flag@
     h_state @
 end
 
+#h_init_flag! [* | flag] -> [*]
 word h_init_flag!
     h_state swap !
 end
 
+#h_free_head@ [*] -> [* | block]
 word h_free_head@
     h_state 8 + @
 end
 
+#h_free_head! [* | block] -> [*]
 word h_free_head!
     h_state 8 + swap !
 end
 
+#h_regions@ [*] -> [* | region]
 word h_regions@
     h_state 16 + @
 end
 
+#h_regions! [* | region] -> [*]
 word h_regions!
     h_state 16 + swap !
 end
 
+#h_grow_size@ [*] -> [* | bytes]
 word h_grow_size@
     h_state 24 + @
 end
 
+#h_grow_size! [* | bytes] -> [*]
 word h_grow_size!
     h_state 24 + swap !
 end
 
+#h_alloc_count@ [*] -> [* | count]
 word h_alloc_count@
     h_state 32 + @
 end
 
+#h_alloc_count! [* | count] -> [*]
 word h_alloc_count!
     h_state 32 + swap !
 end
@@ -244,7 +254,7 @@ end
 
 # ---- Automatic Region Cleanup ----
 
-# h_should_unmap_region [*, block | block | flag]
+# h_should_unmap_region [*, block | block_size] -> [* | flag]
 # Check if a block spans an entire region. If yes, unmap and return 1.
 # Otherwise return 0 and block remains on stack.
 word h_should_unmap_region
@@ -266,12 +276,11 @@ word h_should_unmap_region
                     drop
                     0 rpick h_region_next@ h_regions!
                 else
-                    # Find previous region and unlink
+                    # Find the previous region; it now links past current
                     while dup h_region_next@ 0 rpick != do
                         h_region_next@
                     end
-                    dup h_region_next@ swap h_region_next!
-                    drop
+                    0 rpick h_region_next@ h_region_next!
                 end
                 
                 # Unmap the region
@@ -363,7 +372,7 @@ word halloc
 
     dup 0 == if
         rdrop
-        0 ret
+        ret                 # the 0 is the result
     end
 
     dup h_free_list_remove
@@ -441,6 +450,8 @@ word hfree
 end
 
 # hrealloc [*, ptr | new_size] -> [* | new_ptr]
+# As C's realloc: when no block of the new size can be had, the result is
+# 0 and the old block stays allocated (keep a copy of ptr to free it).
 word hrealloc
     over 0 == if
         swap drop
@@ -511,9 +522,9 @@ word hrealloc
 
     # fallback: allocate new, copy, free old
     over halloc dup 0 == if
-        drop drop drop
+        drop drop drop      # ptr is left: it is replaced by the 0 result
         rdrop rdrop
-        0 ret
+        drop 0 ret
     end
 
     2 pick r@ min

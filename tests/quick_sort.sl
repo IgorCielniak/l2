@@ -77,7 +77,7 @@ word arr_qsort
     dup 0 < if
         drop
     else
-        >r dup 0 r>
+        >r 0 r>
         qsort_rec
     end
 end

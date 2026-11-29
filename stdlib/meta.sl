@@ -47,12 +47,14 @@ end
 
 # Runtime body of the compiler's internal source intrinsic; at compile time
 # the intrinsic answers from the selected definition's retained source.
+#__meta-runtime-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
 word __meta-runtime-source
 	meta-runtime-get-source-embedded
 end
 
 # Provide a runtime body for ct-executing? for codegen paths that reference it.
 # Compile-time/runtime intrinsics still override behavior in VM execution modes.
+#ct-executing? [*] -> [* | flag]
 word ct-executing?
 	0
 end
@@ -77,24 +79,28 @@ end
 # ---------------------------------------------------------------------------
 
 # Build a one-element list from the top stack value.
+#meta-list1 [* | a] -> [* | list]
 word meta-list1
 	list-new swap list-append
 end
 compile-only
 
 # Build a two-element list preserving argument order.
+#meta-list2 [*, a | b] -> [* | list]
 word meta-list2
 	list-new swap list-append swap list-append
 end
 compile-only
 
 # Build a three-element list preserving argument order.
+#meta-list3 [*, a, b | c] -> [* | list]
 word meta-list3
 	list-new swap list-append swap list-append swap list-append
 end
 compile-only
 
 # Create a token from a lexeme anchored at the current parser token.
+#meta-token [* | lexeme] -> [* | token]
 word meta-token
 	ct-parser-current swap token-with-lexeme
 end
@@ -114,12 +120,14 @@ end
 compile-only
 
 # Consume the next parser token and return its lexeme.
+#meta-next-lexeme [*] -> [* | lexeme]
 word meta-next-lexeme
 	ct-parser-consume token-lexeme
 end
 compile-only
 
 # Read the next parser token lexeme without consuming it.
+#meta-peek-lexeme [*] -> [* | lexeme]
 word meta-peek-lexeme
 	0 ct-parser-peek token-lexeme
 end
@@ -248,6 +256,7 @@ compile-only
 # ---------------------------------------------------------------------------
 
 # Remove a word definition if it exists and return whether removal happened.
+#meta-word-drop-if-exists [* | name] -> [* | flag]
 word meta-word-drop-if-exists
 	dup ct-definition-exists?
 	if
@@ -259,6 +268,7 @@ end
 compile-only
 
 # Assert that a word exists, otherwise raise a descriptive parse error.
+#meta-word-require [* | name] -> [*]
 word meta-word-require
 	dup ct-definition-exists?
 	if

@@ -249,6 +249,10 @@ typedef struct {
     int column;
     int start;
     int end;
+    /* The text the token was read from (start/end are byte offsets in it)
+     * and its path, for token-origin; NULL for a made-up token. */
+    const char *src;
+    const char *src_path;
 } Token;
 
 VEC_DECL(TokenVec, Token);
@@ -291,13 +295,19 @@ typedef enum {
 /* A parsed quotation: literal tokens, `$name` splices, and `$( )` unquotes
  * (whose values the code before the quotation op left on the VM's unquote
  * stack). */
-typedef struct {
-    int kind;        /* 0 token, 1 splice, 2 unquote */
+typedef struct QuotePart {
+    int kind;        /* 0 token, 1 splice, 2 unquote, 3 repetition */
     char *lexeme;    /* token text, or the splice name */
     char *prefix;    /* unquote: text pasted before / after its value */
     char *suffix;
     int line;
     int column;
+    /* `$( ... )*` (kind 3): the parts repeated once per element of the
+     * list-bound names they use, the separator between, the minimum. */
+    struct QuotePart *inner;
+    size_t inner_len;
+    char *separator;
+    int minimum;
 } QuotePart;
 
 typedef struct {
@@ -309,10 +319,16 @@ typedef struct {
 /* A `match` over the parser's input: each clause's pattern is a sequence of
  * elements, a literal lexeme, the wildcard `*`, or a capture `$name` with an
  * optional constraint (`$x:int`); `[_]` is the default clause. */
-typedef struct {
-    int kind;            /* 0 literal, 1 wildcard, 2 capture */
+typedef struct MatchElem {
+    int kind;            /* 0 literal, 1 wildcard, 2 capture, 3 repetition group */
     char *text;          /* the literal, or the capture's name */
     char *constraint;    /* capture constraint, or NULL */
+    /* A `$( ... )*` / `$( ... )+` group (optionally `$( ... ),*` with a
+     * separator): its elements, the separator, and the minimum count. */
+    struct MatchElem *inner;
+    size_t inner_len;
+    char *separator;
+    int minimum;
 } MatchElem;
 
 typedef struct {
@@ -418,6 +434,8 @@ typedef struct Parser Parser;
 /* forward-declare ct intrinsic used in bootstrap */
 static void ct_intrinsic_eval_program(CompileTimeVM *vm);
 static void parser_run_loop(Parser *parser);
+static void match_elem_names(struct MatchElem *elems, size_t n, StrVec *names);
+static bool repetition_group(Token *toks, size_t limit, size_t i, size_t *close_out, char **separator, int *minimum, size_t *after);
 
 
 typedef void (*MacroFn)(Parser *parser);
@@ -454,6 +472,11 @@ struct Word {
     /* Its body's tokens (ct-macro-get) and metadata map (ct-macro-set). */
     TokenVec *macro_tokens;
     struct CtMap *macro_metadata;
+    /* A stack effect declared in cells (ct-definition-set-effect); -1 when
+     * unknown. */
+    int64_t effect_inputs;
+    int64_t effect_outputs;
+    bool effect_declared;
     /* Set for words eval read from the host program's embedded source: the
      * definition it read, so a later redefinition by eval'd code is not
      * mistaken for the host's word (see ct_word_call_native). */
@@ -574,6 +597,25 @@ typedef struct {
     StrMap words;
 } Dictionary;
 
+typedef struct {
+    int id;              /* the handle; ids are never reused */
+    char *handler;       /* word called with the token: [* | token] -> [* | handled?] */
+    int64_t priority;
+    bool enabled;
+} LangHook;
+
+typedef struct LangPack {
+    char *name;
+    bool active;
+    struct CtMap *metadata;
+    LangHook *hooks;
+    size_t hook_len, hook_cap;
+    char **owned;        /* words and macros the pack owns */
+    bool *owned_macro;
+    struct Word **hidden; /* their definitions while the pack is inactive */
+    size_t owned_len, owned_cap;
+} LangPack;
+
 static void dictionary_init(Dictionary *dict) {
     strmap_init(&dict->words);
 }
@@ -610,6 +652,7 @@ typedef struct {
     int line;
     int column;
     Reader *reader;
+    const char *path;       /* for the tokens' origins (NULL: "<eval>") */
     /* Raw `:asm` bodies, as in the Python reader: `:asm NAME [( .. )] {`
      * outside a quotation makes the body one raw token; inside a quotation the
      * body stays tokenized, but a `;` comment is one token to the line end. */
@@ -626,6 +669,7 @@ static void tokenizer_init(Tokenizer *tokenizer, Reader *reader, const char *sou
     tokenizer->line = 1;
     tokenizer->column = 0;
     tokenizer->reader = reader;
+    tokenizer->path = NULL;
     tokenizer->asm_state = 0;
     tokenizer->in_quotation = false;
     tokenizer->quoted_asm = false;
@@ -633,6 +677,14 @@ static void tokenizer_init(Tokenizer *tokenizer, Reader *reader, const char *sou
 }
 
 static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out);
+static bool tokenizer_next_impl(Tokenizer *tokenizer, Token *out);
+
+static bool tokenizer_next(Tokenizer *tokenizer, Token *out) {
+    if (!tokenizer_next_impl(tokenizer, out)) return false;
+    out->src = tokenizer->source;
+    out->src_path = tokenizer->path;
+    return true;
+}
 
 /* Index of the `}` closing a raw :asm body that starts at `pos`, or -1:
  * `;` comments run to the line end and quotes to their match (or the line
@@ -704,7 +756,7 @@ static bool tokenizer_asm_header(Tokenizer *tokenizer, const char *lex) {
     }
 }
 
-static bool tokenizer_next(Tokenizer *tokenizer, Token *out) {
+static bool tokenizer_next_impl(Tokenizer *tokenizer, Token *out) {
     const char *src = tokenizer->source;
     size_t len = tokenizer->length;
     if (tokenizer->raw_pending) {
@@ -1004,6 +1056,12 @@ struct Parser {
     int label_counter;
     int gensym_counter;
     char *token_hook;
+    /* Language packs (ct-lang-*): each owns token hooks and words, which
+     * work only while it is active. */
+    struct LangPack *packs;
+    size_t pack_len;
+    size_t pack_cap;
+    int hook_counter;
     Token last_token;
     bool has_last_token;
     StrMap variable_labels;
@@ -3502,6 +3560,8 @@ static bool ct_lookup_binding(CompileTimeVM *vm, const char *name, CtValue *out)
     return false;
 }
 
+static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtList *out, size_t *next_value);
+
 static CtValue ct_eval_quotation(CompileTimeVM *vm, QuoteTemplate *tpl) {
     CtList *out = ct_list_new();
     size_t base = vm->unquote_values.len;
@@ -3512,8 +3572,82 @@ static CtValue ct_eval_quotation(CompileTimeVM *vm, QuoteTemplate *tpl) {
         base = vm->unquote_values.len - tpl->unquotes;
     }
     size_t next = base;
-    for (size_t i = 0; i < tpl->len; i++) {
-        QuotePart *part = &tpl->parts[i];
+    ct_quote_expand(vm, tpl->parts, tpl->len, out, &next);
+    vm->unquote_values.len = base;
+    return ct_make_syntax(out);
+}
+
+static void ct_match_enter(CompileTimeVM *vm, char **names, CtValue *values, size_t count);
+static void ct_match_leave(CompileTimeVM *vm);
+
+static void quote_splice_names(QuotePart *parts, size_t n, StrVec *names) {
+    for (size_t i = 0; i < n; i++) {
+        if (parts[i].kind == 1) {
+            bool known = false;
+            for (size_t k = 0; k < names->len && !known; k++) known = strcmp(names->data[k], parts[i].lexeme) == 0;
+            if (!known) VEC_PUSH(names, parts[i].lexeme);
+        } else if (parts[i].kind == 3) {
+            quote_splice_names(parts[i].inner, parts[i].inner_len, names);
+        }
+    }
+}
+
+/* `$( ... )*` in a quotation: its parts once per element of the repeated
+ * (list-bound) names they use, with the separator between. */
+static void ct_quote_expand_repetition(CompileTimeVM *vm, QuotePart *part, CtList *out, size_t *next) {
+    StrVec names;
+    VEC_INIT(&names);
+    quote_splice_names(part->inner, part->inner_len, &names);
+    char **rep_names = (char **)xmalloc((names.len ? names.len : 1) * sizeof(char *));
+    CtList **rep_lists = (CtList **)xmalloc((names.len ? names.len : 1) * sizeof(CtList *));
+    size_t repeated = 0;
+    for (size_t i = 0; i < names.len; i++) {
+        CtValue value;
+        if (ct_lookup_binding(vm, names.data[i], &value) && value.kind == CT_LIST) {
+            rep_names[repeated] = names.data[i];
+            rep_lists[repeated++] = value.as.list;
+        }
+    }
+    if (!repeated) {
+        ct_trace_error(vm, "$( ... )* repeats nothing: it uses no binding from a repetition group");
+    }
+    size_t count = rep_lists[0]->items.len;
+    for (size_t i = 1; i < repeated; i++) {
+        if (rep_lists[i]->items.len != count) {
+            ct_trace_error(vm, "$( ... )* repeats bindings of different lengths");
+        }
+    }
+    if ((int)count < part->minimum) {
+        ct_trace_error(vm, "$( ... )+ needs at least one repetition");
+    }
+    CtValue *values = (CtValue *)xmalloc(repeated * sizeof(CtValue));
+    for (size_t index = 0; index < count; index++) {
+        if (index && part->separator) {
+            Token sep = {0};
+            sep.lexeme = str_dup(part->separator);
+            sep.line = part->line;
+            sep.column = part->column;
+            ct_list_push_token(out, sep);
+        }
+        for (size_t k = 0; k < repeated; k++) values[k] = rep_lists[k]->items.data[index];
+        ct_match_enter(vm, rep_names, values, repeated);
+        ct_quote_expand(vm, part->inner, part->inner_len, out, next);
+        ct_match_leave(vm);
+    }
+    free(values);
+    free(rep_names);
+    free(rep_lists);
+    free(names.data);
+}
+
+static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtList *out, size_t *next_value) {
+    size_t next = *next_value;
+    for (size_t i = 0; i < n; i++) {
+        QuotePart *part = &parts[i];
+        if (part->kind == 3) {
+            ct_quote_expand_repetition(vm, part, out, &next);
+            continue;
+        }
         if (part->kind == 0) {
             Token tok = {0};
             tok.lexeme = str_dup(part->lexeme);
@@ -3534,6 +3668,11 @@ static CtValue ct_eval_quotation(CompileTimeVM *vm, QuoteTemplate *tpl) {
                     Token *t = &value.as.list->items.data[j].as.token;
                     ct_list_push_token(out, token_copy_with(t, t->lexeme));
                 }
+            } else if (value.kind == CT_LIST) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), "'$%s' is repeated (bound by a $( )* group); splice it inside $( ... )*",
+                         part->lexeme);
+                ct_trace_error(vm, msg);
             } else {
                 char msg[256];
                 snprintf(msg, sizeof(msg), "'$%s' is a %s; only a token or syntax can be spliced",
@@ -3544,8 +3683,7 @@ static CtValue ct_eval_quotation(CompileTimeVM *vm, QuoteTemplate *tpl) {
             ct_unquote_append(vm, out, vm->unquote_values.data[next++], part);
         }
     }
-    vm->unquote_values.len = base;
-    return ct_make_syntax(out);
+    *next_value = next;
 }
 
 static CtList *ct_pop_syntax(CompileTimeVM *vm, const char *word) {
@@ -5174,57 +5312,186 @@ static void ct_match_leave(CompileTimeVM *vm) {
     vm->binding_len = vm->match_saved_lens[vm->match_saved_len];
 }
 
+/* The input values a match reads, peeked from the parser as needed. */
+typedef struct {
+    Parser *parser;
+    CtValue *values;
+    size_t *ends;            /* token index after each value */
+    size_t len, cap;
+    size_t next_index;
+    bool exhausted;
+} MatchInput;
+
+static bool match_input_get(MatchInput *in, size_t i, CtValue *out) {
+    while (i >= in->len && !in->exhausted) {
+        CtValue value;
+        size_t index = in->next_index;
+        if (!ct_match_read_value(in->parser, &index, &value)) {
+            in->exhausted = true;
+            break;
+        }
+        if (in->len + 1 > in->cap) {
+            in->cap = in->cap ? in->cap * 2 : 16;
+            in->values = (CtValue *)xrealloc(in->values, in->cap * sizeof(CtValue));
+            in->ends = (size_t *)xrealloc(in->ends, in->cap * sizeof(size_t));
+        }
+        in->values[in->len] = value;
+        in->ends[in->len++] = index;
+        in->next_index = index;
+    }
+    if (i >= in->len) return false;
+    *out = in->values[i];
+    return true;
+}
+
+typedef struct {
+    char **names;
+    CtValue *values;
+    size_t len, cap;
+} MatchBinds;
+
+static MatchBinds match_binds_copy(const MatchBinds *b) {
+    MatchBinds out = {0};
+    out.cap = b->len + 8;
+    out.names = (char **)xmalloc(out.cap * sizeof(char *));
+    out.values = (CtValue *)xmalloc(out.cap * sizeof(CtValue));
+    for (size_t i = 0; i < b->len; i++) {
+        out.names[i] = b->names[i];
+        out.values[i] = b->values[i];
+    }
+    out.len = b->len;
+    return out;
+}
+
+static void match_binds_add(MatchBinds *b, char *name, CtValue value) {
+    if (b->len + 1 > b->cap) {
+        b->cap = b->cap ? b->cap * 2 : 8;
+        b->names = (char **)xrealloc(b->names, b->cap * sizeof(char *));
+        b->values = (CtValue *)xrealloc(b->values, b->cap * sizeof(CtValue));
+    }
+    b->names[b->len] = name;
+    b->values[b->len++] = value;
+}
+
+static long match_binds_find(const MatchBinds *b, const char *name) {
+    for (size_t i = 0; i < b->len; i++) {
+        if (strcmp(b->names[i], name) == 0) return (long)i;
+    }
+    return -1;
+}
+
+/* Match elems[ei:] against the input from value vi: on success the
+ * bindings (*b, extended) and the index after the last value used.  A
+ * repetition group is greedy and gives back iterations when the rest of
+ * the pattern needs them; each name inside it binds to a list. */
+static bool match_seq(MatchElem *elems, size_t n, size_t ei, size_t vi, MatchInput *in, MatchBinds *b,
+                      size_t *end) {
+    if (ei == n) {
+        *end = vi;
+        return true;
+    }
+    MatchElem *elem = &elems[ei];
+    if (elem->kind == 3) {
+        size_t *iter_end = NULL;
+        MatchBinds *iter_binds = NULL;
+        size_t iters = 0, iter_cap = 0;
+        size_t position = vi;
+        for (;;) {
+            size_t start = position;
+            if (iters && elem->separator) {
+                CtValue sep;
+                if (!match_input_get(in, start, &sep) || sep.kind != CT_TOKEN
+                        || strcmp(sep.as.token.lexeme, elem->separator) != 0) {
+                    break;
+                }
+                start++;
+            }
+            MatchBinds inner = {0};
+            size_t inner_end;
+            if (!match_seq(elem->inner, elem->inner_len, 0, start, in, &inner, &inner_end) || inner_end == start) {
+                break;
+            }
+            if (iters + 1 > iter_cap) {
+                iter_cap = iter_cap ? iter_cap * 2 : 8;
+                iter_end = (size_t *)xrealloc(iter_end, iter_cap * sizeof(size_t));
+                iter_binds = (MatchBinds *)xrealloc(iter_binds, iter_cap * sizeof(MatchBinds));
+            }
+            iter_end[iters] = inner_end;
+            iter_binds[iters++] = inner;
+            position = inner_end;
+        }
+        StrVec names;
+        VEC_INIT(&names);
+        match_elem_names(elem->inner, elem->inner_len, &names);
+        for (long count = (long)iters; count >= elem->minimum; count--) {
+            MatchBinds combined = match_binds_copy(b);
+            bool clash = false;
+            for (size_t k = 0; k < names.len && !clash; k++) clash = match_binds_find(&combined, names.data[k]) >= 0;
+            if (clash) return false;
+            for (size_t k = 0; k < names.len; k++) {
+                CtList *list = ct_list_new();
+                for (long it = 0; it < count; it++) {
+                    long at = match_binds_find(&iter_binds[it], names.data[k]);
+                    VEC_PUSH(&list->items, at >= 0 ? iter_binds[it].values[at] : ct_make_nil());
+                }
+                match_binds_add(&combined, names.data[k], ct_make_list(list));
+            }
+            size_t after = count ? iter_end[count - 1] : vi;
+            if (match_seq(elems, n, ei + 1, after, in, &combined, end)) {
+                *b = combined;
+                return true;
+            }
+        }
+        return false;
+    }
+    CtValue value;
+    if (!match_input_get(in, vi, &value)) return false;
+    if (elem->kind == 0) {
+        if (value.kind != CT_TOKEN || strcmp(value.as.token.lexeme, elem->text) != 0) return false;
+        return match_seq(elems, n, ei + 1, vi + 1, in, b, end);
+    }
+    if (elem->kind == 1) {
+        return match_seq(elems, n, ei + 1, vi + 1, in, b, end);
+    }
+    if (elem->constraint) {
+        if (strcmp(elem->constraint, "syntax") == 0) {
+            if (value.kind != CT_SYNTAX) return false;
+        } else if (strcmp(elem->constraint, "any") != 0) {
+            if (value.kind != CT_TOKEN || !ct_match_kind(value.as.token.lexeme, elem->constraint)) return false;
+        }
+    }
+    long at = match_binds_find(b, elem->text);
+    if (at >= 0) {
+        if (!ct_values_equal(b->values[at], value)) return false;     /* a repeated name: same value */
+        return match_seq(elems, n, ei + 1, vi + 1, in, b, end);
+    }
+    MatchBinds bound = match_binds_copy(b);
+    match_binds_add(&bound, elem->text, value);
+    if (!match_seq(elems, n, ei + 1, vi + 1, in, &bound, end)) return false;
+    *b = bound;
+    return true;
+}
+
 /* Test the clauses against the input in order, without consuming; consume
  * what the first that fits matched, bind its captures, and return its body
  * label.  The default clause consumes nothing. */
 static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec) {
     Parser *parser = vm->parser;
+    MatchInput in = {0};
+    in.parser = parser;
+    in.next_index = parser->pos;
     for (size_t c = 0; c < spec->len; c++) {
         MatchClause *clause = &spec->clauses[c];
-        char **names = (char **)xmalloc((clause->len ? clause->len : 1) * sizeof(char *));
-        CtValue *values = (CtValue *)xmalloc((clause->len ? clause->len : 1) * sizeof(CtValue));
-        size_t bound = 0;
-        size_t index = parser->pos;
-        bool fits = true;
-        for (size_t e = 0; e < clause->len && fits; e++) {
-            MatchElem *elem = &clause->elems[e];
-            CtValue value;
-            if (!ct_match_read_value(parser, &index, &value)) {
-                fits = false;
-                break;
-            }
-            if (elem->kind == 0) {
-                fits = value.kind == CT_TOKEN && strcmp(value.as.token.lexeme, elem->text) == 0;
-            } else if (elem->kind == 2) {
-                if (elem->constraint) {
-                    if (strcmp(elem->constraint, "syntax") == 0) {
-                        fits = value.kind == CT_SYNTAX;
-                    } else if (strcmp(elem->constraint, "any") != 0) {
-                        fits = value.kind == CT_TOKEN && ct_match_kind(value.as.token.lexeme, elem->constraint);
-                    }
-                }
-                if (!fits) break;
-                size_t k = 0;
-                while (k < bound && strcmp(names[k], elem->text) != 0) k++;
-                if (k < bound) {
-                    fits = ct_values_equal(values[k], value);      /* a repeated name: same value */
-                } else {
-                    names[bound] = elem->text;
-                    values[bound++] = value;
-                }
-            }
+        MatchBinds binds = {0};
+        size_t end;
+        if (!match_seq(clause->elems, clause->len, 0, 0, &in, &binds, &end)) continue;
+        if (end) {
+            parser->pos = in.ends[end - 1];
+            parser->last_token = parser->tokens.data[parser->pos - 1];
+            parser->has_last_token = true;
         }
-        if (fits) {
-            if (index > parser->pos) {
-                parser->pos = index;
-                parser->last_token = parser->tokens.data[index - 1];
-                parser->has_last_token = true;
-            }
-            ct_match_enter(vm, names, values, bound);
-            return clause->label;
-        }
-        free(names);
-        free(values);
+        ct_match_enter(vm, binds.names, binds.values, binds.len);
+        return clause->label;
     }
     if (spec->default_label) {
         ct_match_enter(vm, NULL, NULL, 0);
@@ -5242,6 +5509,714 @@ static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec) {
                            upcoming.data ? upcoming.data : "end of input");
     ct_trace_error(vm, msg);
     return NULL;
+}
+
+/* ---- Random numbers, diagnostics and event objects --------------------- */
+
+/* MT19937 seeded and drawn from as CPython's random.Random is, so a seed
+ * gives the same numbers as the Python compiler's ct-rng words. */
+typedef struct {
+    uint32_t mt[624];
+    int index;
+    bool ready;
+} L2Rng;
+
+static L2Rng l2_ct_rng;
+
+static void rng_init_genrand(L2Rng *r, uint32_t s) {
+    r->mt[0] = s;
+    for (int i = 1; i < 624; i++) {
+        r->mt[i] = 1812433253U * (r->mt[i - 1] ^ (r->mt[i - 1] >> 30)) + (uint32_t)i;
+    }
+    r->index = 624;
+}
+
+static void rng_init_by_array(L2Rng *r, const uint32_t *key, size_t len) {
+    rng_init_genrand(r, 19650218U);
+    size_t i = 1, j = 0;
+    for (size_t k = 624 > len ? 624 : len; k; k--) {
+        r->mt[i] = (r->mt[i] ^ ((r->mt[i - 1] ^ (r->mt[i - 1] >> 30)) * 1664525U)) + key[j] + (uint32_t)j;
+        i++;
+        j++;
+        if (i >= 624) {
+            r->mt[0] = r->mt[623];
+            i = 1;
+        }
+        if (j >= len) j = 0;
+    }
+    for (size_t k = 623; k; k--) {
+        r->mt[i] = (r->mt[i] ^ ((r->mt[i - 1] ^ (r->mt[i - 1] >> 30)) * 1566083941U)) - (uint32_t)i;
+        i++;
+        if (i >= 624) {
+            r->mt[0] = r->mt[623];
+            i = 1;
+        }
+    }
+    r->mt[0] = 0x80000000U;
+    r->index = 624;
+}
+
+/* random.seed(n) for 0 <= n < 2**64: the key is n's 32-bit words. */
+static void rng_seed(L2Rng *r, uint64_t seed) {
+    uint32_t key[2] = {(uint32_t)seed, (uint32_t)(seed >> 32)};
+    rng_init_by_array(r, key, key[1] ? 2 : 1);
+    r->ready = true;
+}
+
+static uint32_t rng_next32(L2Rng *r) {
+    if (!r->ready) rng_seed(r, 0x1A2B3C4DU);     /* the Python compiler's default seed */
+    if (r->index >= 624) {
+        for (int i = 0; i < 624; i++) {
+            uint32_t y = (r->mt[i] & 0x80000000U) | (r->mt[(i + 1) % 624] & 0x7fffffffU);
+            r->mt[i] = r->mt[(i + 397) % 624] ^ (y >> 1) ^ ((y & 1U) ? 0x9908b0dfU : 0U);
+        }
+        r->index = 0;
+    }
+    uint32_t y = r->mt[r->index++];
+    y ^= y >> 11;
+    y ^= (y << 7) & 0x9d2c5680U;
+    y ^= (y << 15) & 0xefc60000U;
+    y ^= y >> 18;
+    return y;
+}
+
+/* getrandbits(k), 1 <= k <= 64 */
+static uint64_t rng_bits(L2Rng *r, int k) {
+    if (k <= 32) return rng_next32(r) >> (32 - k);
+    uint64_t low = rng_next32(r);
+    uint64_t high = rng_next32(r) >> (64 - k);
+    return low | (high << 32);
+}
+
+/* randrange(n), 1 <= n <= 2**63: as _randbelow_with_getrandbits */
+static uint64_t rng_below(L2Rng *r, uint64_t n) {
+    int k = 0;
+    for (uint64_t v = n; v; v >>= 1) k++;
+    uint64_t value = rng_bits(r, k);
+    while (value >= n) value = rng_bits(r, k);
+    return value;
+}
+
+static int64_t ct_rng_pop_int(CompileTimeVM *vm, const char *word, const char *argument) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("%s: %s must be an integer, got %s", word, argument, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    return v.as.i64;
+}
+
+/* ct-rng-seed [* | seed] -> [*]: the seed is taken modulo 2**64 */
+static void ct_intrinsic_rng_seed(CompileTimeVM *vm) {
+    rng_seed(&l2_ct_rng, (uint64_t)ct_rng_pop_int(vm, "ct-rng-seed", "seed"));
+}
+
+/* ct-rng-int [* | bound] -> [* | n]: n in [0, bound) */
+static void ct_intrinsic_rng_int(CompileTimeVM *vm) {
+    int64_t bound = ct_rng_pop_int(vm, "ct-rng-int", "bound");
+    if (bound <= 0) {
+        char *msg = str_printf("ct-rng-int: bound must be > 0, got %lld", (long long)bound);
+        ct_trace_error(vm, msg);
+    }
+    ct_stack_push(&vm->stack, ct_make_int((int64_t)rng_below(&l2_ct_rng, (uint64_t)bound)));
+}
+
+/* ct-rng-range [*, lo | hi] -> [* | n]: n in [lo, hi] */
+static void ct_intrinsic_rng_range(CompileTimeVM *vm) {
+    int64_t hi = ct_rng_pop_int(vm, "ct-rng-range", "hi");
+    int64_t lo = ct_rng_pop_int(vm, "ct-rng-range", "lo");
+    if (lo > hi) {
+        char *msg = str_printf("ct-rng-range: lo (%lld) must be <= hi (%lld)", (long long)lo, (long long)hi);
+        ct_trace_error(vm, msg);
+    }
+    uint64_t width = (uint64_t)hi - (uint64_t)lo + 1;
+    if (width == 0 || width > ((uint64_t)1 << 63)) {
+        ct_trace_error(vm, "ct-rng-range: the range is wider than 2**63 (not supported by the C compiler)");
+    }
+    ct_stack_push(&vm->stack, ct_make_int((int64_t)((uint64_t)lo + rng_below(&l2_ct_rng, width))));
+}
+
+/* ct-diagnostic-error [* | message] -> (does not return) */
+static void ct_intrinsic_diagnostic_error(CompileTimeVM *vm) {
+    char *message = ct_strict_pop_string(vm, "ct-diagnostic-error");
+    fprintf(stderr, "[error] %s\n", message);
+    exit(1);
+}
+
+/* ct-diagnostic-error-at [*, message, line | column] -> (does not return) */
+static void ct_intrinsic_diagnostic_error_at(CompileTimeVM *vm) {
+    CtValue column = ct_pop(vm);
+    CtValue line = ct_pop(vm);
+    char *message = ct_strict_pop_string(vm, "ct-diagnostic-error-at");
+    if (line.kind != CT_INT || column.kind != CT_INT) {
+        ct_trace_error(vm, "ct-diagnostic-error-at: line and column must be integers");
+    }
+    if (line.as.i64 < 1 || column.as.i64 < 1) {
+        ct_trace_error(vm, "ct-diagnostic-error-at: line and column are 1-based");
+    }
+    fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    exit(1);
+}
+
+/* ct-diagnostic-warning / ct-diagnostic-note [* | message] -> [*] */
+static void ct_intrinsic_diagnostic_warning(CompileTimeVM *vm) {
+    char *message = ct_strict_pop_string(vm, "ct-diagnostic-warning");
+    fprintf(stderr, "warning[ct-warning-raised]: %s\n", message);
+    free(message);
+}
+
+static void ct_intrinsic_diagnostic_note(CompileTimeVM *vm) {
+    char *message = ct_strict_pop_string(vm, "ct-diagnostic-note");
+    fprintf(stderr, "note[ct-note-raised]: %s\n", message);
+    free(message);
+}
+
+/* An event object: a map with an "event" name and a "payload" map. */
+static CtMap *ct_pop_event(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    CtValue name, payload;
+    if (v.kind != CT_MAP || !ct_map_lookup(v.as.map, ct_str_key("event"), &name) || name.kind != CT_STR
+            || !ct_map_lookup(v.as.map, ct_str_key("payload"), &payload) || payload.kind != CT_MAP) {
+        char *msg = str_printf("%s expects an event map with 'event' and 'payload', got %s", word,
+                               ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    return v.as.map;
+}
+
+/* event-new [* | name] -> [* | event] */
+static void ct_intrinsic_event_new(CompileTimeVM *vm) {
+    CtValue name = ct_pop(vm);
+    if (name.kind != CT_STR || !name.as.str[0]) {
+        char *msg = str_printf("event-new: event name must be a non-empty string, got %s", ct_kind_name(name.kind));
+        ct_trace_error(vm, msg);
+    }
+    CtMap *event = ct_map_new();
+    ct_map_put(event, ct_str_key("event"), ct_make_str(name.as.str));
+    ct_map_put(event, ct_str_key("payload"), ct_make_map(ct_map_new()));
+    ct_stack_push(&vm->stack, ct_make_map(event));
+}
+
+/* event-name [* | event] -> [* | name] */
+static void ct_intrinsic_event_name(CompileTimeVM *vm) {
+    ct_stack_push(&vm->stack, ct_map_get_or_nil(ct_pop_event(vm, "event-name"), "event"));
+}
+
+/* event-payload [* | event] -> [* | payload] */
+static void ct_intrinsic_event_payload(CompileTimeVM *vm) {
+    ct_stack_push(&vm->stack, ct_map_get_or_nil(ct_pop_event(vm, "event-payload"), "payload"));
+}
+
+/* event-payload-get [*, event | key] -> [*, value | found] */
+static void ct_intrinsic_event_payload_get(CompileTimeVM *vm) {
+    CtValue key = ct_pop(vm);
+    CtMap *event = ct_pop_event(vm, "event-payload-get");
+    ct_check_map_key(vm, "event-payload-get", key);
+    CtValue payload = ct_map_get_or_nil(event, "payload");
+    CtValue value = ct_make_nil();
+    bool found = ct_map_lookup(payload.as.map, key, &value);
+    ct_stack_push(&vm->stack, found ? value : ct_make_nil());
+    ct_stack_push(&vm->stack, ct_make_int(found));
+}
+
+/* event-payload-set [*, event, key | value] -> [* | event] */
+static void ct_intrinsic_event_payload_set(CompileTimeVM *vm) {
+    CtValue value = ct_pop(vm);
+    CtValue key = ct_pop(vm);
+    CtMap *event = ct_pop_event(vm, "event-payload-set");
+    ct_check_map_key(vm, "event-payload-set", key);
+    ct_map_put(ct_map_get_or_nil(event, "payload").as.map, key, value);
+    ct_stack_push(&vm->stack, ct_make_map(event));
+}
+
+/* event-timestamp [* | event] -> [*, ns | found] */
+static void ct_intrinsic_event_timestamp(CompileTimeVM *vm) {
+    CtMap *event = ct_pop_event(vm, "event-timestamp");
+    CtValue ts;
+    bool found = ct_map_lookup(event, ct_str_key("timestamp_ns"), &ts);
+    ct_stack_push(&vm->stack, found ? ts : ct_make_nil());
+    ct_stack_push(&vm->stack, ct_make_int(found));
+}
+
+/* ---- Tokenizer configuration, token origins, collect-until ------------- */
+
+/* The default separators, and the order the tokenizer tries them in:
+ * longest first. */
+static void reader_set_separators(Reader *reader, StrVec *separators) {
+    reader->custom_tokens.len = 0;
+    reader->token_order.len = 0;
+    for (size_t i = 0; i < separators->len; i++) VEC_PUSH(&reader->custom_tokens, separators->data[i]);
+    for (size_t i = 0; i < separators->len; i++) VEC_PUSH(&reader->token_order, separators->data[i]);
+    for (size_t i = 1; i < reader->token_order.len; i++) {        /* stable: longest first */
+        for (size_t j = i; j > 0 && strlen(reader->token_order.data[j - 1]) < strlen(reader->token_order.data[j]); j--) {
+            char *t = reader->token_order.data[j];
+            reader->token_order.data[j] = reader->token_order.data[j - 1];
+            reader->token_order.data[j - 1] = t;
+        }
+    }
+}
+
+/* ct-tokenizer-get-config [*] -> [* | config]: {"separators": [...]} */
+static void ct_intrinsic_tokenizer_get_config(CompileTimeVM *vm) {
+    Reader *reader = vm->parser->reader;
+    CtList *seps = ct_list_new();
+    for (size_t i = 0; i < reader->custom_tokens.len; i++) VEC_PUSH(&seps->items, ct_make_str(reader->custom_tokens.data[i]));
+    CtMap *config = ct_map_new();
+    ct_map_put(config, ct_str_key("separators"), ct_make_list(seps));
+    ct_stack_push(&vm->stack, ct_make_map(config));
+}
+
+/* ct-tokenizer-set-config [* | config] -> [*] */
+static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
+    const char *word = "ct-tokenizer-set-config";
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_MAP) {
+        char *msg = str_printf("%s: expected a map, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    CtValue list = ct_make_nil();
+    for (size_t i = 0; i < v.as.map->len; i++) {
+        CtValue key = v.as.map->keys[i];
+        if (key.kind != CT_STR || strcmp(key.as.str, "separators") != 0) {
+            char *shown = ct_repr_key(key);
+            char *msg = str_printf("%s: unknown key '%s'", word, shown);
+            ct_trace_error(vm, msg);
+        }
+        list = v.as.map->values[i];
+    }
+    if (list.kind == CT_NIL) {
+        char *msg = str_printf("%s: missing required key 'separators'", word);
+        ct_trace_error(vm, msg);
+    }
+    if (list.kind != CT_LIST) {
+        char *msg = str_printf("%s: 'separators' must be a list of strings, got %s", word, ct_kind_name(list.kind));
+        ct_trace_error(vm, msg);
+    }
+    StrVec seps;
+    VEC_INIT(&seps);
+    for (size_t i = 0; i < list.as.list->items.len; i++) {
+        CtValue item = list.as.list->items.data[i];
+        if (item.kind != CT_STR || !item.as.str[0]) {
+            char *msg = str_printf("%s: separator %zu must be a non-empty string", word, i);
+            ct_trace_error(vm, msg);
+        }
+        for (const char *c = item.as.str; *c; c++) {
+            if (isspace((unsigned char)*c) || strchr("\"'`#", *c)) {
+                char *msg = str_printf("%s: separator '%s' may not contain white space or any of \" ' ` #",
+                                       word, item.as.str);
+                ct_trace_error(vm, msg);
+            }
+        }
+        bool seen = false;
+        for (size_t k = 0; k < seps.len && !seen; k++) seen = strcmp(seps.data[k], item.as.str) == 0;
+        if (!seen) VEC_PUSH(&seps, str_dup(item.as.str));
+    }
+    reader_set_separators(vm->parser->reader, &seps);
+}
+
+/* A token's place in its text: the code point offsets, 1-based line and
+ * column of its start and end, as a map read by the source-origin-* words. */
+static CtValue ct_token_origin_value(Token *tok) {
+    CtMap *origin = ct_map_new();
+    int64_t vals[6] = {0, 0, 1, 1, 1, 1};     /* start end start_line start_column end_line end_column */
+    if (tok->src) {
+        int64_t offset = 0, line = 1, column = 1;
+        size_t limit = (size_t)(tok->end > tok->start ? tok->end : tok->start);
+        for (size_t i = 0; i <= limit; i++) {
+            if ((int)i == tok->start) {
+                vals[0] = offset;
+                vals[2] = line;
+                vals[3] = column;
+            }
+            if ((int)i == tok->end) {
+                vals[1] = offset;
+                vals[4] = line;
+                vals[5] = column;
+                break;
+            }
+            unsigned char c = (unsigned char)tok->src[i];
+            if (!c) break;
+            if ((c & 0xC0) != 0x80) offset++;
+            if (c == '\n' || (c == '\r' && tok->src[i + 1] != '\n')) {
+                line++;
+                column = 1;
+            } else if ((c & 0xC0) != 0x80 && c != '\r') {
+                column++;
+            }
+        }
+    }
+    static const char *keys[6] = {"start", "end", "start_line", "start_column", "end_line", "end_column"};
+    ct_map_put(origin, ct_str_key("path"), ct_make_str(tok->src_path ? tok->src_path : "<eval>"));
+    for (int i = 0; i < 6; i++) ct_map_put(origin, ct_str_key(keys[i]), ct_make_int(vals[i]));
+    return ct_make_map(origin);
+}
+
+/* token-origin [* | token] -> [* | origin] */
+static void ct_intrinsic_token_origin(CompileTimeVM *vm) {
+    Token tok = ct_strict_pop_token(vm, "token-origin");
+    ct_stack_push(&vm->stack, ct_token_origin_value(&tok));
+}
+
+static void ct_origin_field(CompileTimeVM *vm, const char *word, const char *key) {
+    CtValue v = ct_pop(vm);
+    CtValue out;
+    if (v.kind != CT_MAP || !ct_map_lookup(v.as.map, ct_str_key(key), &out)) {
+        char *msg = str_printf("%s expects a source origin, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    ct_stack_push(&vm->stack, out);
+}
+
+/* source-origin-* [* | origin] -> [* | field] */
+static void ct_intrinsic_origin_path(CompileTimeVM *vm) { ct_origin_field(vm, "source-origin-path", "path"); }
+static void ct_intrinsic_origin_start(CompileTimeVM *vm) { ct_origin_field(vm, "source-origin-start", "start"); }
+static void ct_intrinsic_origin_end(CompileTimeVM *vm) { ct_origin_field(vm, "source-origin-end", "end"); }
+static void ct_intrinsic_origin_start_line(CompileTimeVM *vm) {
+    ct_origin_field(vm, "source-origin-start-line", "start_line");
+}
+static void ct_intrinsic_origin_start_column(CompileTimeVM *vm) {
+    ct_origin_field(vm, "source-origin-start-column", "start_column");
+}
+static void ct_intrinsic_origin_end_line(CompileTimeVM *vm) { ct_origin_field(vm, "source-origin-end-line", "end_line"); }
+static void ct_intrinsic_origin_end_column(CompileTimeVM *vm) {
+    ct_origin_field(vm, "source-origin-end-column", "end_column");
+}
+
+/* ct-tokenizer-run [*, text | path] -> [* | tokens]: the text read with the
+ * current separators, each token knowing its place in it. */
+static void ct_intrinsic_tokenizer_run(CompileTimeVM *vm) {
+    char *path = ct_strict_pop_string(vm, "ct-tokenizer-run");
+    char *text = ct_strict_pop_string(vm, "ct-tokenizer-run");
+    Tokenizer tokenizer;
+    tokenizer_init(&tokenizer, vm->parser->reader, text);     /* text stays alive: the tokens point into it */
+    tokenizer.path = path;
+    CtList *out = ct_list_new();
+    Token tok;
+    while (tokenizer_next(&tokenizer, &tok)) ct_list_push_token(out, tok);
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+/* ct-parser-collect-until [* | delimiter] -> [*, tokens | found]: the tokens
+ * up to the delimiter, which is consumed too (found 0 at the end of input). */
+static void ct_intrinsic_parser_collect_until(CompileTimeVM *vm) {
+    char *delimiter = ct_strict_pop_string(vm, "ct-parser-collect-until");
+    if (!*delimiter) ct_trace_error(vm, "ct-parser-collect-until: delimiter must not be empty");
+    Parser *parser = vm->parser;
+    CtList *out = ct_list_new();
+    int found = 0;
+    while (!parser_eof(parser)) {
+        Token tok = parser_next_token(parser);
+        if (strcmp(tok.lexeme, delimiter) == 0) {
+            found = 1;
+            break;
+        }
+        ct_list_push_token(out, tok);
+    }
+    free(delimiter);
+    ct_stack_push(&vm->stack, ct_make_list(out));
+    ct_stack_push(&vm->stack, ct_make_int(found));
+}
+
+/* Language packs and the rewrite engine are not in this compiler yet: the
+ * words exist (so libraries that name them load), and stop when run. */
+static void ct_intrinsic_needs_python(CompileTimeVM *vm) {
+    const char *word = vm->call_stack.len ? vm->call_stack.data[vm->call_stack.len - 1] : "this word";
+    char *msg = str_printf("'%s': language packs and the rewrite engine are not in the C compiler (eval) yet; "
+                           "this needs the Python compiler", word);
+    ct_trace_error(vm, msg);
+}
+
+/* ---- Language packs ---------------------------------------------------- */
+
+static LangPack *lang_find(Parser *parser, const char *name) {
+    for (size_t i = 0; i < parser->pack_len; i++) {
+        if (strcmp(parser->packs[i].name, name) == 0) return &parser->packs[i];
+    }
+    return NULL;
+}
+
+static const char *ct_pop_pack_name(CompileTimeVM *vm, const char *word, const char *what) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_STR || !v.as.str[0]) {
+        char *msg = str_printf("%s: %s must be a nonempty string, got %s", word, what, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    return v.as.str;
+}
+
+static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word) {
+    const char *name = ct_pop_pack_name(vm, word, "pack name");
+    LangPack *pack = lang_find(vm->parser, name);
+    if (!pack) {
+        char *msg = str_printf("%s: unknown language pack '%s'", word, name);
+        ct_trace_error(vm, msg);
+    }
+    return pack;
+}
+
+/* The pack's words are in the dictionary only while it is active. */
+static void lang_show_owned(Parser *parser, LangPack *pack, bool show) {
+    for (size_t i = 0; i < pack->owned_len; i++) {
+        if (show) {
+            if (pack->hidden[i]) {
+                dictionary_register(parser->dictionary, pack->hidden[i]);
+                pack->hidden[i] = NULL;
+            }
+        } else {
+            Word *word = dictionary_lookup(parser->dictionary, pack->owned[i]);
+            if (word) {
+                pack->hidden[i] = word;
+                strmap_set(&parser->dictionary->words, pack->owned[i], NULL);
+            }
+        }
+    }
+}
+
+/* ct-lang-create [* | name] -> [* | created] */
+static void ct_intrinsic_lang_create(CompileTimeVM *vm) {
+    Parser *parser = vm->parser;
+    const char *name = ct_pop_pack_name(vm, "ct-lang-create", "pack name");
+    if (lang_find(parser, name)) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    if (parser->pack_len + 1 > parser->pack_cap) {
+        parser->pack_cap = parser->pack_cap ? parser->pack_cap * 2 : 4;
+        parser->packs = (LangPack *)xrealloc(parser->packs, parser->pack_cap * sizeof(LangPack));
+    }
+    LangPack *pack = &parser->packs[parser->pack_len++];
+    memset(pack, 0, sizeof(*pack));
+    pack->name = str_dup(name);
+    pack->metadata = ct_map_new();
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-lang-exists? [* | name] -> [* | flag] */
+static void ct_intrinsic_lang_exists(CompileTimeVM *vm) {
+    const char *name = ct_pop_pack_name(vm, "ct-lang-exists?", "pack name");
+    ct_stack_push(&vm->stack, ct_make_int(lang_find(vm->parser, name) != NULL));
+}
+
+static void ct_lang_set_active(CompileTimeVM *vm, const char *word, bool active) {
+    LangPack *pack = ct_pop_pack(vm, word);
+    if (pack->active == active) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    pack->active = active;
+    lang_show_owned(vm->parser, pack, active);
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-lang-activate / ct-lang-deactivate [* | name] -> [* | changed] */
+static void ct_intrinsic_lang_activate(CompileTimeVM *vm) { ct_lang_set_active(vm, "ct-lang-activate", true); }
+static void ct_intrinsic_lang_deactivate(CompileTimeVM *vm) { ct_lang_set_active(vm, "ct-lang-deactivate", false); }
+
+static int lang_hook_cmp(const void *a, const void *b) {
+    const LangHook *x = *(const LangHook *const *)a, *y = *(const LangHook *const *)b;
+    if (x->priority != y->priority) return x->priority > y->priority ? -1 : 1;    /* higher first */
+    return x->id > y->id ? -1 : (x->id < y->id);                                 /* later first */
+}
+
+/* ct-lang-status [* | name] -> [*, status | found] */
+static void ct_intrinsic_lang_status(CompileTimeVM *vm) {
+    const char *name = ct_pop_pack_name(vm, "ct-lang-status", "pack name");
+    LangPack *pack = lang_find(vm->parser, name);
+    if (!pack) {
+        ct_stack_push(&vm->stack, ct_make_nil());
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    LangHook **order = (LangHook **)xmalloc((pack->hook_len ? pack->hook_len : 1) * sizeof(LangHook *));
+    for (size_t i = 0; i < pack->hook_len; i++) order[i] = &pack->hooks[i];
+    qsort(order, pack->hook_len, sizeof(LangHook *), lang_hook_cmp);
+    CtList *hooks = ct_list_new();
+    for (size_t i = 0; i < pack->hook_len; i++) {
+        CtMap *h = ct_map_new();
+        ct_map_put(h, ct_str_key("handle"), ct_make_int(order[i]->id));
+        ct_map_put(h, ct_str_key("handler"), ct_make_str(order[i]->handler));
+        ct_map_put(h, ct_str_key("priority"), ct_make_int(order[i]->priority));
+        ct_map_put(h, ct_str_key("enabled?"), ct_make_int(order[i]->enabled));
+        ct_map_put(h, ct_str_key("active?"), ct_make_int(order[i]->enabled && pack->active));
+        VEC_PUSH(&hooks->items, ct_make_map(h));
+    }
+    free(order);
+    CtList *words = ct_list_new(), *macros = ct_list_new();
+    for (size_t i = 0; i < pack->owned_len; i++) {
+        VEC_PUSH(&(pack->owned_macro[i] ? macros : words)->items, ct_make_str(pack->owned[i]));
+    }
+    CtMap *status = ct_map_new();
+    CtPtrPairVec memo;
+    VEC_INIT(&memo);
+    ct_map_put(status, ct_str_key("name"), ct_make_str(pack->name));
+    ct_map_put(status, ct_str_key("active"), ct_make_int(pack->active));
+    ct_map_put(status, ct_str_key("metadata"), ct_deep_clone(ct_make_map(pack->metadata), &memo));
+    ct_map_put(status, ct_str_key("token_hooks"), ct_make_list(hooks));
+    ct_map_put(status, ct_str_key("words"), ct_make_list(words));
+    ct_map_put(status, ct_str_key("macros"), ct_make_list(macros));
+    ct_map_put(status, ct_str_key("reader_rewrites"), ct_make_list(ct_list_new()));
+    ct_map_put(status, ct_str_key("grammar_rewrites"), ct_make_list(ct_list_new()));
+    free(memo.data);
+    ct_stack_push(&vm->stack, ct_make_map(status));
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-lang-add-token-hook [*, pack | handler] -> [* | handle] */
+static void ct_intrinsic_lang_add_token_hook(CompileTimeVM *vm) {
+    const char *handler = ct_pop_pack_name(vm, "ct-lang-add-token-hook", "handler name");
+    LangPack *pack = ct_pop_pack(vm, "ct-lang-add-token-hook");
+    if (pack->hook_len + 1 > pack->hook_cap) {
+        pack->hook_cap = pack->hook_cap ? pack->hook_cap * 2 : 4;
+        pack->hooks = (LangHook *)xrealloc(pack->hooks, pack->hook_cap * sizeof(LangHook));
+    }
+    LangHook *hook = &pack->hooks[pack->hook_len++];
+    hook->id = ++vm->parser->hook_counter;
+    hook->handler = str_dup(handler);
+    hook->priority = 0;
+    hook->enabled = true;
+    ct_stack_push(&vm->stack, ct_make_int(hook->id));
+}
+
+/* ct-lang-remove-token-hook [* | handle] -> [* | removed] */
+static void ct_intrinsic_lang_remove_token_hook(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("ct-lang-remove-token-hook expects a token hook handle, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    Parser *parser = vm->parser;
+    for (size_t p = 0; p < parser->pack_len; p++) {
+        LangPack *pack = &parser->packs[p];
+        for (size_t i = 0; i < pack->hook_len; i++) {
+            if (pack->hooks[i].id == v.as.i64) {
+                memmove(&pack->hooks[i], &pack->hooks[i + 1], (pack->hook_len - i - 1) * sizeof(LangHook));
+                pack->hook_len--;
+                ct_stack_push(&vm->stack, ct_make_int(1));
+                return;
+            }
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_int(0));
+}
+
+static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) {
+    const char *name = ct_pop_pack_name(vm, word_name, "resource name");
+    LangPack *pack = ct_pop_pack(vm, word_name);
+    Word *word = dictionary_lookup(vm->parser->dictionary, name);
+    bool is_macro = word && (word->macro_body || word->macro_expansion);
+    if (!word || is_macro != macro) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    for (size_t i = 0; i < pack->owned_len; i++) {
+        if (strcmp(pack->owned[i], name) == 0) {
+            ct_stack_push(&vm->stack, ct_make_int(1));
+            return;
+        }
+    }
+    if (pack->owned_len + 1 > pack->owned_cap) {
+        pack->owned_cap = pack->owned_cap ? pack->owned_cap * 2 : 8;
+        pack->owned = (char **)xrealloc(pack->owned, pack->owned_cap * sizeof(char *));
+        pack->owned_macro = (bool *)xrealloc(pack->owned_macro, pack->owned_cap * sizeof(bool));
+        pack->hidden = (Word **)xrealloc(pack->hidden, pack->owned_cap * sizeof(Word *));
+    }
+    pack->owned[pack->owned_len] = str_dup(name);
+    pack->owned_macro[pack->owned_len] = macro;
+    pack->hidden[pack->owned_len] = NULL;
+    pack->owned_len++;
+    if (!pack->active) lang_show_owned(vm->parser, pack, false);
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-lang-register-word / -macro [*, pack | name] -> [* | ok]: the pack owns
+ * the word, which then works only while the pack is active. */
+static void ct_intrinsic_lang_register_word(CompileTimeVM *vm) { ct_lang_adopt(vm, "ct-lang-register-word", false); }
+static void ct_intrinsic_lang_register_macro(CompileTimeVM *vm) { ct_lang_adopt(vm, "ct-lang-register-macro", true); }
+
+/* Run the active packs' token hooks on a token, highest priority (then
+ * latest) first; a hook leaving a true value consumes the token. */
+static bool parser_run_pack_hooks(Parser *parser, Token token) {
+    size_t total = 0;
+    for (size_t p = 0; p < parser->pack_len; p++) {
+        if (parser->packs[p].active) total += parser->packs[p].hook_len;
+    }
+    if (!total) return false;
+    LangHook **chain = (LangHook **)xmalloc(total * sizeof(LangHook *));
+    char **handlers = (char **)xmalloc(total * sizeof(char *));
+    size_t n = 0;
+    for (size_t p = 0; p < parser->pack_len; p++) {
+        if (!parser->packs[p].active) continue;
+        for (size_t i = 0; i < parser->packs[p].hook_len; i++) {
+            if (parser->packs[p].hooks[i].enabled) chain[n++] = &parser->packs[p].hooks[i];
+        }
+    }
+    qsort(chain, n, sizeof(LangHook *), lang_hook_cmp);
+    for (size_t i = 0; i < n; i++) handlers[i] = chain[i]->handler;    /* pinned: hooks may change the packs */
+    bool handled = false;
+    for (size_t i = 0; i < n && !handled; i++) {
+        Word *hook = dictionary_lookup(parser->dictionary, handlers[i]);
+        if (!hook) {
+            fprintf(stderr, "[error] token hook '%s' is not defined (on token '%s')\n", handlers[i], token.lexeme);
+            exit(1);
+        }
+        size_t depth = parser->ct_vm->stack.len;
+        ct_stack_push(&parser->ct_vm->stack, ct_make_token(token));
+        ct_word_call(parser->ct_vm, hook);
+        if (parser->ct_vm->stack.len != depth + 1) {
+            fprintf(stderr, "[error] token hook '%s' must have the stack effect [* | token] -> [* | handled?]\n",
+                    handlers[i]);
+            exit(1);
+        }
+        handled = ct_truthy(ct_stack_pop(&parser->ct_vm->stack));
+    }
+    free(chain);
+    free(handlers);
+    return handled;
+}
+
+/* ---- Declared stack effects -------------------------------------------- */
+
+static int64_t ct_pop_effect_count(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    if (v.kind == CT_NIL) return -1;
+    if (v.kind != CT_INT || v.as.i64 < 0) {
+        char *msg = str_printf("%s: a count must be a non-negative integer or nil, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    return v.as.i64;
+}
+
+/* ct-definition-set-effect [*, name, inputs | outputs] -> [* | ok]: declare
+ * a word's stack effect in cells (nil: unknown). */
+static void ct_intrinsic_definition_set_effect(CompileTimeVM *vm) {
+    int64_t outputs = ct_pop_effect_count(vm, "ct-definition-set-effect");
+    int64_t inputs = ct_pop_effect_count(vm, "ct-definition-set-effect");
+    const char *name = ct_pop_definition_string(vm, "ct-definition-set-effect", "name");
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    if (!word || !(word->definition || word->asm_def)) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    word->effect_inputs = inputs;
+    word->effect_outputs = outputs;
+    word->effect_declared = true;
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* ct-definition-effect [* | name] -> [*, inputs, outputs | found] */
+static void ct_intrinsic_definition_effect(CompileTimeVM *vm) {
+    const char *name = ct_pop_definition_string(vm, "ct-definition-effect", "name");
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    if (!word || !(word->definition || word->asm_def)) {
+        ct_stack_push(&vm->stack, ct_make_nil());
+        ct_stack_push(&vm->stack, ct_make_nil());
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    bool known = word->effect_declared;
+    ct_stack_push(&vm->stack, known && word->effect_inputs >= 0 ? ct_make_int(word->effect_inputs) : ct_make_nil());
+    ct_stack_push(&vm->stack, known && word->effect_outputs >= 0 ? ct_make_int(word->effect_outputs) : ct_make_nil());
+    ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
 static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM *vm) {
@@ -5370,6 +6345,57 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-parser-error-at", ct_intrinsic_parser_error_at);
     register_ct_intrinsic(dict, "ct-macro-get-by-name", ct_intrinsic_macro_get_by_name);
     register_ct_intrinsic(dict, "ct-macro-set-by-name", ct_intrinsic_macro_set_by_name);
+    register_ct_intrinsic(dict, "ct-rng-seed", ct_intrinsic_rng_seed);
+    register_ct_intrinsic(dict, "ct-rng-int", ct_intrinsic_rng_int);
+    register_ct_intrinsic(dict, "ct-rng-range", ct_intrinsic_rng_range);
+    register_ct_intrinsic(dict, "ct-diagnostic-error", ct_intrinsic_diagnostic_error);
+    register_ct_intrinsic(dict, "ct-diagnostic-error-at", ct_intrinsic_diagnostic_error_at);
+    register_ct_intrinsic(dict, "ct-diagnostic-warning", ct_intrinsic_diagnostic_warning);
+    register_ct_intrinsic(dict, "ct-diagnostic-note", ct_intrinsic_diagnostic_note);
+    register_ct_intrinsic(dict, "event-new", ct_intrinsic_event_new);
+    register_ct_intrinsic(dict, "event-name", ct_intrinsic_event_name);
+    register_ct_intrinsic(dict, "event-payload", ct_intrinsic_event_payload);
+    register_ct_intrinsic(dict, "event-payload-get", ct_intrinsic_event_payload_get);
+    register_ct_intrinsic(dict, "event-payload-set", ct_intrinsic_event_payload_set);
+    register_ct_intrinsic(dict, "event-timestamp", ct_intrinsic_event_timestamp);
+    register_ct_intrinsic(dict, "ct-definition-set-effect", ct_intrinsic_definition_set_effect);
+    register_ct_intrinsic(dict, "ct-definition-effect", ct_intrinsic_definition_effect);
+    register_ct_intrinsic(dict, "ct-tokenizer-get-config", ct_intrinsic_tokenizer_get_config);
+    register_ct_intrinsic(dict, "ct-tokenizer-set-config", ct_intrinsic_tokenizer_set_config);
+    register_ct_intrinsic(dict, "ct-tokenizer-run", ct_intrinsic_tokenizer_run);
+    register_ct_intrinsic(dict, "ct-parser-collect-until", ct_intrinsic_parser_collect_until);
+    register_ct_intrinsic(dict, "token-origin", ct_intrinsic_token_origin);
+    register_ct_intrinsic(dict, "source-origin-path", ct_intrinsic_origin_path);
+    register_ct_intrinsic(dict, "source-origin-start", ct_intrinsic_origin_start);
+    register_ct_intrinsic(dict, "source-origin-end", ct_intrinsic_origin_end);
+    register_ct_intrinsic(dict, "source-origin-start-line", ct_intrinsic_origin_start_line);
+    register_ct_intrinsic(dict, "source-origin-start-column", ct_intrinsic_origin_start_column);
+    register_ct_intrinsic(dict, "source-origin-end-line", ct_intrinsic_origin_end_line);
+    register_ct_intrinsic(dict, "source-origin-end-column", ct_intrinsic_origin_end_column);
+    register_ct_intrinsic(dict, "ct-lang-create", ct_intrinsic_lang_create);
+    register_ct_intrinsic(dict, "ct-lang-exists?", ct_intrinsic_lang_exists);
+    register_ct_intrinsic(dict, "ct-lang-activate", ct_intrinsic_lang_activate);
+    register_ct_intrinsic(dict, "ct-lang-deactivate", ct_intrinsic_lang_deactivate);
+    register_ct_intrinsic(dict, "ct-lang-status", ct_intrinsic_lang_status);
+    register_ct_intrinsic(dict, "ct-lang-register-macro", ct_intrinsic_lang_register_macro);
+    register_ct_intrinsic(dict, "ct-lang-register-word", ct_intrinsic_lang_register_word);
+    register_ct_intrinsic(dict, "ct-lang-add-token-hook", ct_intrinsic_lang_add_token_hook);
+    register_ct_intrinsic(dict, "ct-lang-remove-token-hook", ct_intrinsic_lang_remove_token_hook);
+    register_ct_intrinsic(dict, "ct-lang-add-grammar-rewrite-named", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-lang-add-reader-rewrite-named", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-add-grammar", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-add-grammar-named", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-add-reader", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-add-reader-named", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-remove", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-list-active-pipelines", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-rule-set-pipeline", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-run-on-list", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-scope-push", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-scope-pop", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-set-loop-detection", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-set-max-steps", ct_intrinsic_needs_python);
+    register_ct_intrinsic(dict, "ct-rewrite-set-pipeline-active", ct_intrinsic_needs_python);
     register_ct_intrinsic(dict, "ct-parser-consume", ct_intrinsic_parser_consume);
     register_ct_intrinsic(dict, "ct-parser-peek", ct_intrinsic_parser_peek);
     register_ct_intrinsic(dict, "ct-parser-eof?", ct_intrinsic_parser_eof);
@@ -7838,6 +8864,85 @@ static bool match_constraint_known(const char *c) {
     return false;
 }
 
+/* The capture names of a pattern (inside repetition groups too). */
+static void match_elem_names(MatchElem *elems, size_t n, StrVec *names) {
+    for (size_t i = 0; i < n; i++) {
+        if (elems[i].kind == 2) {
+            bool known = false;
+            for (size_t k = 0; k < names->len && !known; k++) known = strcmp(names->data[k], elems[i].text) == 0;
+            if (!known) VEC_PUSH(names, str_dup(elems[i].text));
+        } else if (elems[i].kind == 3) {
+            match_elem_names(elems[i].inner, elems[i].inner_len, names);
+        }
+    }
+}
+
+/* The elements of a pattern, tokens [first, last): comma-separated
+ * literals, `\x` escapes, `*`, `$name[:constraint]` and `$( ... )*` groups. */
+static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, Token open_tok, size_t *len_out) {
+    MatchElem *elems = NULL;
+    size_t len = 0, cap = 0;
+    bool expect_element = true;
+    for (size_t i = first; i < last; i++) {
+        const char *lx = tokens[i].lexeme;
+        if (!expect_element) {
+            if (strcmp(lx, ",") != 0) {
+                char *msg = str_printf("expected ',' between pattern elements, got '%s'", lx);
+                parser_match_error(tokens[i], msg);
+            }
+            expect_element = true;
+            continue;
+        }
+        if (strcmp(lx, ",") == 0) parser_match_error(tokens[i], "empty pattern element");
+        MatchElem elem = {0};
+        size_t close, after;
+        char *separator;
+        int minimum;
+        if (repetition_group(tokens, last, i, &close, &separator, &minimum, &after)) {
+            elem.kind = 3;
+            elem.inner = match_parse_elems(tokens, i + 2, close, tokens[i], &elem.inner_len);
+            elem.separator = separator;
+            elem.minimum = minimum;
+            i = after - 1;
+        } else if (strcmp(lx, "\\") == 0) {
+            if (i + 1 >= last) parser_match_error(tokens[i], "a trailing '\\' escapes nothing");
+            elem.text = str_dup(tokens[++i].lexeme);
+        } else if (lx[0] == '\\') {
+            elem.text = str_dup(lx + 1);
+        } else if (strcmp(lx, "*") == 0) {
+            elem.kind = 1;
+        } else if (lx[0] == '$' && lx[1]) {
+            elem.kind = 2;
+            const char *colon = strchr(lx + 1, ':');
+            elem.text = colon ? ct_strndup(lx + 1, (size_t)(colon - lx - 1)) : str_dup(lx + 1);
+            if (!l2_is_identifier(elem.text)) {
+                char *msg = str_printf("invalid binding '%s'", lx);
+                parser_match_error(tokens[i], msg);
+            }
+            if (colon) {
+                if (!match_constraint_known(colon + 1)) {
+                    char *msg = str_printf("unknown constraint '%s'; use one of any, char, float, ident, int, "
+                                           "literal, number, string, syntax", colon + 1);
+                    parser_match_error(tokens[i], msg);
+                }
+                elem.constraint = str_dup(colon + 1);
+            }
+        } else {
+            elem.text = str_dup(lx);
+        }
+        if (len + 1 > cap) {
+            cap = cap ? cap * 2 : 4;
+            elems = (MatchElem *)xrealloc(elems, cap * sizeof(MatchElem));
+        }
+        elems[len++] = elem;
+        expect_element = false;
+    }
+    if (!len) parser_match_error(open_tok, "a pattern must match at least one value");
+    if (expect_element) parser_match_error(tokens[last - 1], "trailing ',' in pattern");
+    *len_out = len;
+    return elems;
+}
+
 /* Parse the clause header `[ ... ] =>` (tokens open .. arrow) and open its
  * body: the previous clause, if any, ends here. */
 static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow) {
@@ -7848,60 +8953,8 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
     size_t first = open + 1, last = arrow - 1;      /* elements: [first, last) */
     bool is_default = last - first == 1 && strcmp(tokens[first].lexeme, "_") == 0;
     MatchClause clause = {0};
-    size_t cap = 0;
     if (!is_default) {
-        bool expect_element = true;
-        for (size_t i = first; i < last; i++) {
-            const char *lx = tokens[i].lexeme;
-            if (!expect_element) {
-                if (strcmp(lx, ",") != 0) {
-                    char *msg = str_printf("expected ',' between pattern elements, got '%s'", lx);
-                    parser_match_error(tokens[i], msg);
-                }
-                expect_element = true;
-                continue;
-            }
-            if (strcmp(lx, ",") == 0) parser_match_error(tokens[i], "empty pattern element");
-            if (strcmp(lx, "$") == 0 && i + 1 < last && strcmp(tokens[i + 1].lexeme, "(") == 0) {
-                parser_match_error(tokens[i], "repetition groups `$( ... )*` in match patterns are not supported "
-                                              "by the C compiler (eval) yet");
-            }
-            MatchElem elem = {0};
-            if (strcmp(lx, "\\") == 0) {
-                if (i + 1 >= last) parser_match_error(tokens[i], "a trailing '\\' escapes nothing");
-                elem.text = str_dup(tokens[++i].lexeme);
-            } else if (lx[0] == '\\') {
-                elem.text = str_dup(lx + 1);
-            } else if (strcmp(lx, "*") == 0) {
-                elem.kind = 1;
-            } else if (lx[0] == '$' && lx[1]) {
-                elem.kind = 2;
-                const char *colon = strchr(lx + 1, ':');
-                elem.text = colon ? ct_strndup(lx + 1, (size_t)(colon - lx - 1)) : str_dup(lx + 1);
-                if (!l2_is_identifier(elem.text)) {
-                    char *msg = str_printf("invalid binding '%s'", lx);
-                    parser_match_error(tokens[i], msg);
-                }
-                if (colon) {
-                    if (!match_constraint_known(colon + 1)) {
-                        char *msg = str_printf("unknown constraint '%s'; use one of any, char, float, ident, int, "
-                                               "literal, number, string, syntax", colon + 1);
-                        parser_match_error(tokens[i], msg);
-                    }
-                    elem.constraint = str_dup(colon + 1);
-                }
-            } else {
-                elem.text = str_dup(lx);
-            }
-            if (clause.len + 1 > cap) {
-                cap = cap ? cap * 2 : 4;
-                clause.elems = (MatchElem *)xrealloc(clause.elems, cap * sizeof(MatchElem));
-            }
-            clause.elems[clause.len++] = elem;
-            expect_element = false;
-        }
-        if (!clause.len) parser_match_error(open_tok, "a pattern must match at least one value");
-        if (expect_element) parser_match_error(tokens[last - 1], "trailing ',' in pattern");
+        clause.elems = match_parse_elems(tokens, first, last, open_tok, &clause.len);
     }
     parser->pos = arrow + 1;
     parser->last_token = tokens[arrow];
@@ -7931,9 +8984,7 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
             spec->clauses = (MatchClause *)xrealloc(spec->clauses, spec->cap * sizeof(MatchClause));
         }
         spec->clauses[spec->len++] = clause;
-        for (size_t i = 0; i < clause.len; i++) {
-            if (clause.elems[i].kind == 2) VEC_PUSH(&frame->match_names, str_dup(clause.elems[i].text));
-        }
+        match_elem_names(clause.elems, clause.len, &frame->match_names);
     }
     frame->match_open = true;
 }
@@ -8511,7 +9562,8 @@ static void parser_run_loop(Parser *parser) {
 
 static void parse_tokens_impl(Parser *parser, const char *source, bool continue_state) {
     parser->source = str_dup(source);
-    tokenizer_init(&parser->tokenizer, parser->reader, source);
+    /* The parser's own copy: tokens point into it (token-origin). */
+    tokenizer_init(&parser->tokenizer, parser->reader, parser->source);
     parser->tokenizer_exhausted = false;
     /* Drop tokens buffered from a previous source.  Without this, resetting
      * pos to 0 made a second parse on the same parser replay every token of
@@ -8564,12 +9616,102 @@ static bool quote_is_separator(const char *lexeme) {
     return false;
 }
 
+/* When toks[i] starts `$( ... )*` or `$( ... )+` (or with a separator
+ * written against the quantifier, `$( ... ),*`): true, with the index of the
+ * `)`, the separator (or NULL), the minimum count and the index after the
+ * group.  Tokens of a group are written against each other. */
+static bool repetition_group(Token *toks, size_t limit, size_t i, size_t *close_out, char **separator,
+                             int *minimum, size_t *after) {
+    if (i + 1 >= limit || strcmp(toks[i].lexeme, "$") != 0) return false;
+    Token *open = &toks[i + 1];
+    if (strcmp(open->lexeme, "(") != 0 || open->start != toks[i].end || open->end <= 0) return false;
+    size_t close = i + 1;
+    int depth = 0;
+    for (; close < limit; close++) {
+        if (strcmp(toks[close].lexeme, "(") == 0) depth++;
+        else if (strcmp(toks[close].lexeme, ")") == 0 && --depth == 0) break;
+    }
+    if (close + 1 >= limit) return false;
+    Token *next = &toks[close + 1];
+    if (next->start != toks[close].end || next->end <= 0) return false;
+    if (strcmp(next->lexeme, "*") == 0 || strcmp(next->lexeme, "+") == 0) {
+        *close_out = close;
+        *separator = NULL;
+        *minimum = strcmp(next->lexeme, "+") == 0;
+        *after = close + 2;
+        return true;
+    }
+    if (close + 2 < limit && (strcmp(toks[close + 2].lexeme, "*") == 0 || strcmp(toks[close + 2].lexeme, "+") == 0)
+            && toks[close + 2].start == next->end) {
+        *close_out = close;
+        *separator = str_dup(next->lexeme);
+        *minimum = strcmp(toks[close + 2].lexeme, "+") == 0;
+        *after = close + 3;
+        return true;
+    }
+    return false;
+}
+
 static bool quote_opens_unquote(TokenVec *tokens, size_t index) {
     const char *lex = tokens->data[index].lexeme;
     size_t len = strlen(lex);
     if (!len || lex[len - 1] != '$' || lex[0] == '\\' || index + 1 >= tokens->len) return false;
     Token *next = &tokens->data[index + 1];
-    return strcmp(next->lexeme, "(") == 0 && next->start == tokens->data[index].end && next->end > 0;
+    if (!(strcmp(next->lexeme, "(") == 0 && next->start == tokens->data[index].end && next->end > 0)) return false;
+    size_t close, after;
+    char *separator;
+    int minimum;
+    return !repetition_group(tokens->data, tokens->len, index, &close, &separator, &minimum, &after);
+}
+
+static bool quote_splice_name(const char *lexeme);
+
+/* The parts of a `$( ... )*` group's tokens [from, to): tokens, escapes,
+ * `$name` splices and nested groups (no `$( expr )` unquotes). */
+static QuotePart *quote_build_rep_parts(Token *toks, size_t from, size_t to, size_t *len_out) {
+    QuotePart *parts = (QuotePart *)xmalloc((to - from + 1) * sizeof(QuotePart));
+    size_t len = 0;
+    for (size_t i = from; i < to;) {
+        Token *tok = &toks[i];
+        QuotePart *part = &parts[len++];
+        memset(part, 0, sizeof(*part));
+        part->line = tok->line;
+        part->column = tok->column;
+        size_t close, after;
+        char *separator;
+        int minimum;
+        if (repetition_group(toks, to, i, &close, &separator, &minimum, &after)) {
+            part->kind = 3;
+            part->inner = quote_build_rep_parts(toks, i + 2, close, &part->inner_len);
+            part->separator = separator;
+            part->minimum = minimum;
+            i = after;
+            continue;
+        }
+        const char *lex = tok->lexeme;
+        size_t n = strlen(lex);
+        if (n && lex[n - 1] == '$' && lex[0] != '\\' && i + 1 < to && strcmp(toks[i + 1].lexeme, "(") == 0
+                && toks[i + 1].start == tok->end) {
+            fprintf(stderr, "[error] `$( expr )` cannot be used inside a `$( ... )*` repetition at %d:%d\n",
+                    tok->line, tok->column + 1);
+            exit(1);
+        }
+        if (strcmp(lex, "\\`") == 0) {
+            part->lexeme = str_dup("`");
+        } else if (strcmp(lex, "\\\\") == 0) {
+            part->lexeme = str_dup("\\");
+        } else if (lex[0] == '\\' && lex[1] == '$') {
+            part->lexeme = str_dup(lex + 1);
+        } else if (quote_splice_name(lex)) {
+            part->kind = 1;
+            part->lexeme = str_dup(lex + 1);
+        } else {
+            part->lexeme = str_dup(lex);
+        }
+        i++;
+    }
+    *len_out = len;
+    return parts;
 }
 
 static bool quote_splice_name(const char *lexeme) {
@@ -8626,6 +9768,19 @@ static void parser_parse_quotation(Parser *parser) {
         memset(part, 0, sizeof(*part));
         part->line = tok->line;
         part->column = tok->column;
+        {
+            size_t close, after;
+            char *separator;
+            int minimum;
+            if (repetition_group(inner.data, inner.len, i, &close, &separator, &minimum, &after)) {
+                part->kind = 3;
+                part->inner = quote_build_rep_parts(inner.data, i + 2, close, &part->inner_len);
+                part->separator = separator;
+                part->minimum = minimum;
+                i = after;
+                continue;
+            }
+        }
         if (quote_opens_unquote(&inner, i)) {
             size_t close = i + 1;
             int d = 0;
@@ -9253,7 +10408,12 @@ static void parser_handle_with(Parser *parser) {
     names.cap = 0;
 }
 
+static bool parser_run_pack_hooks(Parser *parser, Token token);
+
 static void parser_handle_token(Parser *parser, Token token) {
+    if (parser->pack_len && parser_run_pack_hooks(parser, token)) {
+        return;
+    }
     if (parser->token_hook) {
         Word *hook = dictionary_lookup(parser->dictionary, parser->token_hook);
         if (!hook) {

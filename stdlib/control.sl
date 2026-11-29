@@ -2,6 +2,7 @@
 # Import this file when you want custom compile-time implementations of
 # if/else/for/while/do instead of the built-in Python parser behavior.
 
+#ct-if-open [*] -> [*]
 word ct-if-open
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -13,6 +14,7 @@ word ct-if-open
 end
 compile-only
 
+#ct-if-open-with-end [* | end_label] -> [*]
 word ct-if-open-with-end
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -25,10 +27,12 @@ word ct-if-open-with-end
 end
 compile-only
 
+#if-base [*] -> [*]
 word if-base ct-if-open end
 immediate
 compile-only
 
+#if [*] -> [*]
 word if
 	ct-control-depth 0 > if-base
 		ct-control-peek
@@ -51,6 +55,7 @@ end
 immediate
 compile-only
 
+#else [*] -> [*]
 word else
 	ct-control-pop >r
 	r@ "end" ct-control-get? dup nil? if-base
@@ -67,6 +72,7 @@ end
 immediate
 compile-only
 
+#for [*] -> [*]
 word for
 	"for_loop" ct-label-new
 	"for_end" ct-label-new
@@ -88,6 +94,7 @@ end
 immediate
 compile-only
 
+#while [*] -> [*]
 word while
 	"begin" ct-label-new
 	"end" ct-label-new
@@ -100,6 +107,7 @@ end
 immediate
 compile-only
 
+#do [*] -> [*]
 word do
 	ct-control-pop >r
 	r@ "end" ct-control-get? "branch_zero" swap ct-op-emit
@@ -114,12 +122,14 @@ end
 immediate
 compile-only
 
+#block-opener [*] -> [*]
 word block-opener
 	ct-parser-consume token-lexeme ct-parser-register-block-opener
 end
 immediate
 compile-only
 
+#control-override [*] -> [*]
 word control-override
 	ct-parser-consume token-lexeme ct-control-register-override
 end

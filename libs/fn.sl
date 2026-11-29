@@ -1,7 +1,8 @@
 import ct_store.sl
 import macro_variadic.sl
 
-# fn-error [* | message] -> (raises)
+# fn-error [* | message] -> [*]
+# Raises the error: it does not return.
 # While a statement is being compiled, errors point at its first token
 #; otherwise at the parser's current input.
 word fn-error
@@ -121,23 +122,28 @@ immediate
 compile-only
 
 
+#fn-dsl-lang-name [*] -> [* | name]
 word fn-dsl-lang-name
 	"fn.dsl"
 end
 compile-only
 
+#fn-dsl-lang-ensure [*] -> [*]
 word fn-dsl-lang-ensure
 	fn-dsl-lang-name ct-lang-create drop
 	fn-dsl-lang-name ct-lang-activate drop
 end
 compile-only
 
+#fn-dsl-lang-status [*] -> [* | status]
 word fn-dsl-lang-status
 	fn-dsl-lang-name ct-lang-status
 end
 compile-only
 
 
+#fn-op-prec [* | token] -> [* | precedence]
+# 0 when it is not an operator.
 word fn-op-prec
 	lexeme
 	dup "+" string-equal? if drop 1 exit end
@@ -197,6 +203,7 @@ word fn-infix>postfix              # fn-infix>postfix [* | tokens] -> [* | postf
 end
 compile-only
 
+#fn-operator? [* | token] -> [* | flag]
 word fn-operator?
 	fn-op-prec 0 >
 end
@@ -696,6 +703,7 @@ end
 compile-only
 
 
+#fn-valid-type? [* | name] -> [* | flag]
 word fn-valid-type?
 	dup "int" string-equal? if drop 1 exit end
 	dup "number" string-equal? if drop 1 exit end
@@ -705,6 +713,8 @@ end
 compile-only
 
 
+#fn-stmt-decl? [* | tokens] -> [* | flag]
+# `let type name = ...`
 word fn-stmt-decl?
 	dup list-length 5 < if drop 0 exit end
 	dup 0 list-get "let" fn-is? 0 == if drop 0 exit end
@@ -716,6 +726,8 @@ end
 compile-only
 
 
+#fn-stmt-assign? [* | tokens] -> [* | flag]
+# `name = ...`
 word fn-stmt-assign?
 	dup list-length 3 < if drop 0 exit end
 	dup 0 list-get identifier? 0 == if drop 0 exit end
@@ -1199,12 +1211,28 @@ word fn-build-body                # fn-build-body [*, bodyLexemes | params] -> [
 end
 compile-only
 
+# fn-body-returns? [* | tokens] -> [* | flag]
+# Whether a function body has a `return` (its value is the function's).
+word fn-body-returns?
+	0 swap list-clone                                         # flag tokens
+begin
+	dup list-empty? if drop exit end
+	list-pop-front drop                                       # flag tokens tok
+	dup token? if token-lexeme "return" string-equal? else drop 0 end
+	if drop drop 1 exit end
+again
+end
+compile-only
+
 # fn-emit-definition [*, body, nameTok | paramCount] -> [*]
-# Emit `word <name> <body...> end stack-effect <name> <params> 1`.  Body
+# Emit `word <name> <body...> end`, then `stack-effect <name> <params> 1`
+# when the body has a `return` (without one, the function may still leave
+# a value, and its effect is left to the checker).  Body
 # elements are tokens, which keep their exact source origins, or generated
 # lexeme strings (`>r`, `rdrop`, `drop`), anchored at the token before them
-# (the name at the start).  The declared effect (the parameters in, one value
-# out) lets the stack checker verify the function and its callers.
+# (the name at the start).  The declared effect (the parameters in, the
+# returned value out) lets the stack checker verify the function and its
+# callers.
 word fn-emit-definition
 	>r dup >r                                                 # body nameTok   (r: count nameTok)
 	dup "word" token-with-lexeme list-new swap list-append   # body nameTok out
@@ -1220,15 +1248,20 @@ again
 	"end" token-with-lexeme                                   # out body endTok
 	rot swap list-append nip                                  # out
 	r> r> >r                                                  # out nameTok   (r: count)
-	dup "stack-effect" token-with-lexeme                      # out nameTok effectTok
-	rot swap list-append                                      # nameTok out
-	over list-append                                          # nameTok out
-	over r> int>string token-with-lexeme list-append          # nameTok out
-	swap "1" token-with-lexeme list-append                    # out
+	"fn.returns" 0 ct-store-get-or if
+		dup "stack-effect" token-with-lexeme                  # out nameTok effectTok
+		rot swap list-append                                  # nameTok out
+		over list-append                                      # nameTok out
+		over r> int>string token-with-lexeme list-append      # nameTok out
+		swap "1" token-with-lexeme list-append                # out
+	else
+		drop rdrop                                            # out
+	end
 	list>syntax emit
 end
 compile-only
 
+#fn [*] -> [*]
 word fn
 	ct-parser-eof? if "missing function name after 'fn'" fn-error end
 	ct-parser-consume                 # nameTok
@@ -1238,6 +1271,7 @@ word fn
 	fn-params                         # params
 	dup list-length >r                # (r: nameTok paramCount)
 	fn-collect-body                   # params bodyTokens
+	dup fn-body-returns? "fn.returns" swap ct-store-set
 	fn-split-tokens                   # params pieces
 	"fn.statement" ct-store-delete
 	swap                              # pieces params
@@ -1411,6 +1445,7 @@ macro when-do (cond body) `$cond if $body end` emit ;
 # inverse statement-oriented conditional block
 macro unless-do (cond body) `$cond if else $body end` emit ;
 
+#fn-dsl-register-macros [*] -> [*]
 word fn-dsl-register-macros
 	fn-dsl-lang-name "pipe" ct-lang-register-macro drop
 	"pipe" "thread-first: pipe(value, func) => value func" fn-dsl-set-doc
@@ -1572,11 +1607,13 @@ macro fn_simplify
 	end
 ;
 
+#fn-dsl-install-pattern-macros [*] -> [*]
 word fn-dsl-install-pattern-macros
 	fn-dsl-lang-name "fn_simplify" ct-lang-register-macro drop
 end
 compile-only
 
+#fn-dsl-ct-capabilities [*] -> [* | map]
 word fn-dsl-ct-capabilities
 	map-new
 	"ct_total" "ct-" ct-definition-list-names-prefix list-length map-set
@@ -1590,6 +1627,7 @@ word fn-dsl-ct-capabilities
 end
 compile-only
 
+#fn-dsl-assert-ct-surface [*] -> [*]
 word fn-dsl-assert-ct-surface
 	fn-dsl-ct-capabilities
 	dup "ct_total" map-get drop 120 >= static-assert
@@ -1635,6 +1673,7 @@ word fn-dsl-upsert-grammar-alias   # fn-dsl-upsert-grammar-alias [*, name, alias
 end
 compile-only
 
+#fn-dsl-install-operators [*] -> [*]
 word fn-dsl-install-operators
 	"fn.dsl.pipeop"
 	list-new "$x" list-append "|>" list-append "$f" list-append
@@ -1668,24 +1707,28 @@ word fn-dsl-install-operators
 end
 compile-only
 
+#fn-dsl-active? [*] -> [* | flag]
 word fn-dsl-active?
 	"grammar" ct-rewrite-list-active-pipelines
 	"fn.dsl" list-contains?
 end
 compile-only
 
+#fn-dsl-mode-fast [*] -> [*]
 word fn-dsl-mode-fast
 	4096 ct-rewrite-set-max-steps
 	0 ct-rewrite-set-loop-detection
 end
 compile-only
 
+#fn-dsl-mode-safe [*] -> [*]
 word fn-dsl-mode-safe
 	100000 ct-rewrite-set-max-steps
 	1 ct-rewrite-set-loop-detection
 end
 compile-only
 
+#fn-dsl-install-rewrites [*] -> [*]
 word fn-dsl-install-rewrites
 	"fn.dsl.fun" "fun" "fn" fn-dsl-upsert-grammar-alias
 	"fn.dsl.def" "def" "fn" fn-dsl-upsert-grammar-alias
@@ -1699,6 +1742,7 @@ word fn-dsl-install-rewrites
 end
 compile-only
 
+#fn-dsl-enable [*] -> [*]
 word fn-dsl-enable
 	fn-dsl-lang-ensure
 	fn-dsl-register-macros
@@ -1709,12 +1753,14 @@ end
 immediate
 compile-only
 
+#fn-dsl-enable-calls [*] -> [*]
 word fn-dsl-enable-calls
 	extend-syntax
 end
 immediate
 compile-only
 
+#fn-dsl-disable [*] -> [*]
 word fn-dsl-disable
 	"grammar" "fn.dsl" 0 ct-rewrite-set-pipeline-active
 	fn-dsl-lang-name ct-lang-deactivate drop

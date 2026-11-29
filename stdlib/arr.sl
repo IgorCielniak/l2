@@ -337,6 +337,8 @@ word arr_find
     end rdrop -1 nip nip
 end
 
+#fw-opener-lex? [* | lexeme] -> [* | flag]
+# 1 for the words that open a block closed by `end`.
 word fw-opener-lex?
     dup "if" string-equal? if drop 1 exit end
     dup "for" string-equal? if drop 1 exit end
@@ -349,6 +351,8 @@ word fw-opener-lex?
 end
 compile-only
 
+#fw-collect-body [*] -> [* | body]
+# The tokens up to the `end` closing the block (nested blocks included).
 word fw-collect-body
     list-new 0
     with body depth in
@@ -383,6 +387,7 @@ word fw-append-lex-at
 end
 compile-only
 
+#foreach [*] -> [*]
 word foreach
     # Capture the 'foreach' token before the body is consumed; it anchors
     # the generated tokens.
@@ -416,6 +421,7 @@ end
 immediate
 compile-only
 
+#foreachwith [*] -> [*]
 word foreachwith
     ct-parser-eof? if
         "missing variable name after 'foreachwith'" ct-parser-error

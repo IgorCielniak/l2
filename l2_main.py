@@ -2051,6 +2051,7 @@ def _make_loc(path: Path, line: int, column: int) -> SourceLocation:
 _READER_REGEX_CACHE: Dict[Tuple[str, ...], "re.Pattern[str]"] = {}
 
 _STACK_EFFECT_RE = re.compile(r'\[([^\]]*)\]\s*->\s*\[([^\]]*)\]')
+_STACK_EFFECT_MODIFIER_LINE_RE = re.compile(r'^\s*(?:(?:inline|preserve|runtime|priority\s+-?\d+)\s*)+$')
 
 def _parse_stack_effect_comment_full(
     source: str, word_token_start: int
@@ -2066,12 +2067,25 @@ def _parse_stack_effect_comment_full(
     line_end = source.find('\n', word_token_start)
     if line_end == -1:
         line_end = len(source)
+    # The word's own line, then the comment block just above it (its lines
+    # up to the first that is not a comment), nearest first.
     lines_to_check = [source[line_start:line_end]]
-    if line_start > 0:
-        prev_end = line_start - 1
+    cursor = line_start
+    while cursor > 0 and len(lines_to_check) < 40:
+        prev_end = cursor - 1
         prev_start = source.rfind('\n', 0, prev_end)
         prev_start = 0 if prev_start == -1 else prev_start + 1
-        lines_to_check.append(source[prev_start:prev_end])
+        line = source[prev_start:prev_end]
+        if not line.lstrip().startswith('#'):
+            if len(lines_to_check) == 1 and _STACK_EFFECT_MODIFIER_LINE_RE.match(line):
+                # A modifier line (`inline`, `priority 5`, ...) may sit
+                # between the comment and the word.
+                lines_to_check.append(line)
+                cursor = prev_start
+                continue
+            break
+        lines_to_check.append(line)
+        cursor = prev_start
 
     for line in lines_to_check:
         comment_start = line.find('#')
@@ -2928,7 +2942,7 @@ _PARSE_LITERAL_CACHE: Dict[str, Any] = {}
 
 class Definition:
     __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'terminator', 'inline',
-                 'preserve', 'stack_inputs', 'stack_outputs', 'effect_exact', '_label_positions',
+                 'preserve', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment', '_label_positions',
                  '_for_pairs', '_words_resolved', '_merged_runs')
 
     def __init__(self, name: str, body: List[Op], immediate: bool = False,
@@ -2949,6 +2963,9 @@ class Definition:
         # / stack-effect), so the stack checker can rely on it; effect comments
         # count items, not cells (a string is one item, two cells).
         self.effect_exact = False
+        # True when a `[...] -> [...]` comment documents the word (its counts
+        # are None for a side written with `...`, which varies).
+        self.effect_comment = False
         self._label_positions = None
         self._for_pairs = None
         self._words_resolved = False
@@ -2956,7 +2973,7 @@ class Definition:
 
 
 class AsmDefinition:
-    __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'inline', 'preserve', 'effects', '_inline_lines', 'stack_inputs', 'stack_outputs', 'effect_exact')
+    __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'inline', 'preserve', 'effects', '_inline_lines', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment')
 
     def __init__(self, name: str, body: str, immediate: bool = False,
                  compile_only: bool = False, runtime_only: bool = False, inline: bool = False,
@@ -2978,6 +2995,9 @@ class AsmDefinition:
         # / stack-effect), so the stack checker can rely on it; effect comments
         # count items, not cells (a string is one item, two cells).
         self.effect_exact = False
+        # True when a `[...] -> [...]` comment documents the word (its counts
+        # are None for a side written with `...`, which varies).
+        self.effect_comment = False
 
 
 class _AsmFragment(str):
@@ -4582,6 +4602,7 @@ def _clone_definition(definition: Any, name: str) -> Any:
                           stack_inputs=definition.stack_inputs, stack_outputs=definition.stack_outputs,
                           preserve=definition.preserve)
         copy.effect_exact = definition.effect_exact
+        copy.effect_comment = definition.effect_comment
         return copy
     if isinstance(definition, AsmDefinition):
         copy = AsmDefinition(name=name, body=definition.body, immediate=definition.immediate,
@@ -4590,6 +4611,7 @@ def _clone_definition(definition: Any, name: str) -> Any:
                              stack_inputs=definition.stack_inputs, stack_outputs=definition.stack_outputs)
         copy.effects = set(definition.effects)
         copy.effect_exact = definition.effect_exact
+        copy.effect_comment = definition.effect_comment
         return copy
     return definition
 
@@ -7488,9 +7510,10 @@ class Parser:
             )
         name_token = self._consume()
         priority = self._consume_pending_priority()
-        effect = self._stack_effect_for(token)
+        effect = self._stack_effect_for(token, name_token)
         stack_inputs = effect[0] if effect is not None else None
         stack_outputs = effect[1] if effect is not None else None
+        effect_comment = effect is not None
         definition = Definition(
             name=name_token.lexeme,
             body=[],
@@ -7500,6 +7523,7 @@ class Parser:
             stack_inputs=stack_inputs,
             stack_outputs=stack_outputs,
         )
+        definition.effect_comment = effect_comment
         if self.event_bus is not None:
             payload = {"name": definition.name, "kind": "regular", "source_location": _event_location(name_token, self), "phase": "begin"}
             self.event_bus.publish("word.compile.begin", payload)
@@ -7635,9 +7659,10 @@ class Parser:
         if reconstruct_from_tokens:
             asm_body = _reconstruct_asm_from_tokens(body_tokens)
         priority = self._consume_pending_priority()
-        effect = self._stack_effect_for(token)
+        effect = self._stack_effect_for(token, name_token)
         stack_inputs = effect[0] if effect is not None else None
         stack_outputs = effect[1] if effect is not None else None
+        effect_comment = effect is not None
         definition = AsmDefinition(
             name=name_token.lexeme,
             body=asm_body,
@@ -7646,6 +7671,7 @@ class Parser:
             stack_inputs=stack_inputs,
             stack_outputs=stack_outputs,
         )
+        definition.effect_comment = effect_comment
         if self.event_bus is not None:
             payload = {"name": definition.name, "kind": "asm", "source_location": _event_location(name_token, self), "phase": "begin"}
             self.event_bus.publish("word.compile.begin", payload)
@@ -7804,9 +7830,18 @@ class Parser:
         srcmap = token._srcmap
         return srcmap.text if srcmap is not None else None
 
-    def _stack_effect_for(self, token: Token) -> Optional[Tuple[Optional[int], Optional[int]]]:
+    def _stack_effect_for(self, token: Token, name_token: Optional[Token] = None,
+                          ) -> Optional[Tuple[Optional[int], Optional[int]]]:
+        """The `[...] -> [...]` comment documenting the definition `token`
+        starts.  Only a definition written in its source (`word NAME`) has
+        one: a definition built from a quotation's tokens points into some
+        other file, near a comment that is not its own."""
         text = self._source_text_of(token)
         if text is None:
+            return None
+        if text[token.start:token.end] != token.lexeme:
+            return None
+        if name_token is not None and not text[token.end:token.end + 512].lstrip().startswith(name_token.lexeme):
             return None
         return _parse_stack_effect_comment_full(text, token.start)
 
@@ -14694,6 +14729,9 @@ class Assembler:
             if self.enable_rstack_check:
                 for name, note in _rstack_static_problems(definitions, self.dictionary.lookup):
                     print(f"warning: return stack: word '{name}' {note}", file=sys.stderr)
+            if self.enable_stack_check:
+                for name, note in _data_stack_problems(definitions, self.dictionary.lookup):
+                    print(f"warning: stack effect: word '{name}' {note}", file=sys.stderr)
 
             _v = self.verbosity
             if _v >= 1:
@@ -18521,6 +18559,7 @@ def _apply_body(vm: CompileTimeVM, word: str, candidate: Word, body_tokens: Synt
                              stack_inputs=definition.stack_inputs, stack_outputs=definition.stack_outputs,
                              preserve=definition.preserve)
     replacement.effect_exact = definition.effect_exact
+    replacement.effect_comment = getattr(definition, 'effect_comment', False)
 
     def install(target: Word) -> None:
         # Running calls keep the old Definition (entry-time snapshot).
@@ -23354,6 +23393,244 @@ def _rstack_static_problems(definitions: Sequence[Any], lookup: Callable[[str], 
 
     for defn in definitions:
         if isinstance(defn, Definition):
+            effect_of(defn.name)
+    return sorted(problems.items())
+
+
+_RE_ASM_R12_ADJUST = re.compile(r"^\s*(add|sub)\s+r12\s*,\s*(\d+)\s*$", re.IGNORECASE)
+_RE_ASM_R12_LEA = re.compile(r"^\s*lea\s+r12\s*,\s*\[\s*r12\s*([+-])\s*(\d+)\s*\]\s*$", re.IGNORECASE)
+_RE_ASM_R12_OTHER = re.compile(r"^\s*(?:mov|lea|xchg|pop|cmov\w*|add|sub|inc|dec|and|or|xor)\s+r12\b",
+                               re.IGNORECASE)
+_RE_ASM_JUMP = re.compile(r"^\s*j[a-z]+\s", re.IGNORECASE)
+
+
+def _asm_data_effect(body: str) -> Optional[int]:
+    """The net data stack effect (cells pushed) of an asm body that only
+    moves r12 by constants on its one path; None when it sets r12 another
+    way or branches around its stack moves."""
+    cells = 0
+    jumps = moves = False
+    for line in body.splitlines():
+        code = line.split(";", 1)[0]
+        if _RE_ASM_JUMP.match(code):
+            jumps = True
+        m = _RE_ASM_R12_ADJUST.match(code) or _RE_ASM_R12_LEA.match(code)
+        if m:
+            amount = int(m.group(2))
+            if amount % 8:
+                return None
+            pops = m.group(1).lower() in ("add", "+")
+            cells += -(amount // 8) if pops else amount // 8
+            moves = True
+            continue
+        if _RE_ASM_R12_OTHER.match(code):
+            return None
+    if jumps and moves:
+        return None
+    return cells
+
+
+def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Optional["Word"]],
+                         ) -> List[Tuple[str, str]]:
+    """Words whose data stack effect is inconsistent, or disagrees with their
+    `[...] -> [...]` comment, found without running them: each path through
+    a word is followed with its stack depth (literals, the words it calls,
+    each with its own net effect, `for` counts, branch conditions, list
+    literals), and every path must leave the same depth, which must be what
+    the comment says.  An :asm word's effect is read from its `add`/`sub` of
+    r12.  A word whose depth cannot be followed (a stack switch, `jmp`, a
+    loop that changes the depth, a call to such a word) is taken from its
+    comment, or not checked; a comment with `...` on a side declares a
+    varying effect and is not compared."""
+    effects: Dict[str, Any] = {}
+    busy: Set[str] = set()
+    problems: Dict[str, str] = {}
+    by_name = {d.name: d for d in definitions}
+
+    def declared(defn: Any) -> Optional[int]:
+        ins, outs = getattr(defn, "stack_inputs", None), getattr(defn, "stack_outputs", None)
+        return None if ins is None or outs is None else outs - ins
+
+    def varying(defn: Any) -> bool:
+        return getattr(defn, "effect_comment", False) and declared(defn) is None
+
+    def compare(defn: Any, net: int) -> None:
+        expected = declared(defn)
+        if expected is not None and expected != net:
+            how = "declares" if getattr(defn, "effect_exact", False) else "has the comment"
+            problems[defn.name] = (
+                f"{how} [{defn.stack_inputs} in] -> [{defn.stack_outputs} out] "
+                f"(net {expected:+d}) but its net effect is {net:+d}")
+
+    def effect_of(name: str) -> Any:
+        if name in effects:
+            return effects[name]
+        defn = by_name.get(name)
+        word = lookup(name)
+        if defn is None:
+            if word is None:
+                return None
+            if getattr(word, "is_extern", False):
+                return word.extern_outputs - word.extern_inputs
+            defn = word.definition
+            if defn is None:
+                return None
+        if name in busy:
+            return declared(defn)          # recursion: trust the comment
+        if isinstance(defn, AsmDefinition):
+            net = _asm_data_effect(defn.body)
+            if net is not None:
+                compare(defn, net)
+            effects[name] = net if net is not None else declared(defn)
+            return effects[name]
+        busy.add(name)
+        try:
+            net = follow(defn)
+        finally:
+            busy.discard(name)
+        effects[name] = net if net is not None else declared(defn)
+        return effects[name]
+
+    def follow(defn: Any) -> Any:
+        body = list(defn.body)
+        labels = {str(op.data): i for i, op in enumerate(body) if op._opcode == OP_LABEL}
+        loop_begin = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_BEGIN}
+        loop_end = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_END}
+        heads = {i + 1 for i in loop_begin.values()}
+        for i, op in enumerate(body):
+            if op._opcode in (OP_JUMP, OP_BRANCH_ZERO):
+                target = labels.get(str(op.data))
+                if target is not None and target <= i:
+                    heads.add(target)
+
+        def where(pc: int) -> str:
+            if pc >= len(body):
+                return "its end"
+            loc = getattr(body[pc], "loc", None)
+            return f"line {loc.line}" if loc is not None else f"op {pc}"
+
+        seen: Dict[int, Tuple[int, Tuple[int, ...]]] = {}
+        exits: Dict[int, int] = {}
+        work: List[Tuple[int, Tuple[int, Tuple[int, ...]]]] = [(0, (0, ()))]
+        note: Optional[str] = None
+        while work:
+            pc, state = work.pop()
+            while True:
+                if pc >= len(body):
+                    exits.setdefault(state[0], pc)
+                    break
+                previous = seen.get(pc)
+                if previous is not None:
+                    if previous[0] != state[0]:
+                        if pc in heads or varying(defn):
+                            return None   # the depth depends on the data
+                        if note is None:
+                            note = (f"leaves the stack {previous[0]:+d} on one path and {state[0]:+d} on "
+                                    f"another where they meet ({where(pc)})")
+                    break
+                seen[pc] = state
+                op = body[pc]
+                kind = op._opcode
+                depth, lists = state
+                if kind == OP_LITERAL:
+                    state = (depth + (2 if isinstance(op.data, str) else 1), lists)
+                    pc += 1
+                elif kind in (OP_WORD_PTR, OP_LIST_LITERAL, OP_BSS_LIST_LITERAL, OP_SYNTAX, OP_BINDING):
+                    state = (depth + 1, lists)
+                    pc += 1
+                elif kind == OP_LIST_BEGIN:
+                    state = (depth, lists + (depth,))
+                    pc += 1
+                elif kind == OP_LIST_END:
+                    state = ((lists[-1] + 1) if lists else depth, lists[:-1])
+                    pc += 1
+                elif kind == OP_WORD:
+                    name = str(op.data)
+                    if name == "jmp":
+                        return None
+                    if name in _RSTACK_NO_RETURN_WORDS:
+                        break
+                    if name.startswith("__wl_"):
+                        state = (depth + 1, lists)
+                    elif name.startswith("__with_"):
+                        pass               # frames: the cells are stored by `!`
+                    elif name == "syscall":
+                        # `<args> <nr> <argc> ___linux_swap syscall` or `<args> <argc> <nr> syscall`
+                        argc = None
+                        if (pc >= 3 and body[pc - 1]._opcode == OP_WORD and str(body[pc - 1].data) == "___linux_swap"
+                                and body[pc - 2]._opcode == OP_LITERAL and type(body[pc - 2].data) is int):
+                            argc = body[pc - 2].data
+                        elif (pc >= 2 and body[pc - 1]._opcode == OP_LITERAL and body[pc - 2]._opcode == OP_LITERAL
+                              and type(body[pc - 2].data) is int):
+                            argc = body[pc - 2].data
+                        if argc is None:
+                            return None
+                        state = (depth - argc - 1, lists)
+                    else:
+                        effect = effect_of(name)
+                        if effect is None:
+                            return None
+                        if effect is _NO_RETURN:
+                            break
+                        state = (depth + effect, lists)
+                    pc += 1
+                elif kind == OP_BRANCH_ZERO:
+                    state = (depth - 1, lists)
+                    target = labels.get(str(op.data))
+                    before = body[pc - 1] if pc else None
+                    constant = (before.data if before is not None and before._opcode == OP_LITERAL
+                                and type(before.data) is int else None)
+                    if constant is not None and constant != 0:
+                        pc += 1            # never taken (`while 1 do`)
+                    elif constant == 0:
+                        if target is None:
+                            return None
+                        pc = target
+                    else:
+                        if target is not None:
+                            work.append((target, state))
+                        pc += 1
+                elif kind == OP_FOR_BEGIN:
+                    state = (depth - 1, lists)
+                    end = loop_end.get(op.data["loop"])
+                    if end is not None:
+                        work.append((end + 1, state))
+                    pc += 1
+                elif kind == OP_FOR_END:
+                    begin = loop_begin.get(op.data["loop"])
+                    if begin is not None:
+                        work.append((begin + 1, state))
+                    pc += 1
+                elif kind == OP_JUMP:
+                    target = labels.get(str(op.data))
+                    if target is None:
+                        return None
+                    pc = target
+                elif kind == OP_RET:
+                    exits.setdefault(depth, pc)
+                    break
+                elif kind in (OP_MATCH_SELECT, OP_MATCH_LEAVE):
+                    return None
+                else:
+                    pc += 1
+        if note is None and len(exits) > 1 and not varying(defn):
+            note = "returns with different stack effects: " + ", ".join(
+                f"{depth:+d} (at {where(at)})" for depth, at in sorted(exits.items()))
+        if note is not None:
+            problems[defn.name] = note
+            return None
+        if not exits:
+            return _NO_RETURN
+        if len(exits) > 1:
+            return None
+        net = next(iter(exits))
+        compare(defn, net)
+        return net
+
+    for defn in definitions:
+        if getattr(defn, "compile_only", False):
+            continue
+        if isinstance(defn, (Definition, AsmDefinition)):
             effect_of(defn.name)
     return sorted(problems.items())
 

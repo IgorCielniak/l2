@@ -26,7 +26,8 @@ def _read_text(path: str) -> str:
 
 # Environment variables that apply to one compile; the daemon runs each job
 # with the client's values (set or unset).  Same list as l2_main._DAEMON_JOB_ENV.
-_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT", "L2_CT_RUN_VM")
+_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT", "L2_CT_RUN_VM",
+                   "L2_CHECK_RSTACK")
 # Settings a daemon takes when it starts (shown by --daemon-config and
 # recorded in its instance.json).
 _DAEMON_START_ENV = ("L2_NO_WARM_PREFIX", "L2_DAEMON_WARM_PREFIXES", "L2_NO_ASM_PREWARM",

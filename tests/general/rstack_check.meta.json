@@ -1,0 +1,9 @@
+{
+  "description": "--check-rstack: run-time return stack check of every word (exits 134 naming the word) and the static check's warning",
+  "compile_args": [
+    "--check-rstack"
+  ],
+  "expected_exit": 134,
+  "compile_output_regex": "warning: return stack: word 'bad' leaves 1 extra cells on the return stack",
+  "stderr_regex": "error: return stack changed by word: bad"
+}

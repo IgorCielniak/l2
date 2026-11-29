@@ -638,8 +638,10 @@ main` is not run again.
 
 `--leak-check` runs it the same way, traced with `ptrace`: every `mmap`, `munmap` and
 `mremap` system call the program's own code makes (whichever word or inline `:asm` makes
-it) is recorded with the addresses and lengths passed and the result, and mappings still
-alive at exit, or unmaps of unknown regions, fail the check. File descriptors are checked
+it) is recorded with the addresses and lengths passed and the result. Address ranges are
+tracked as the kernel does, so unmapping the start, the end or the middle of a region, or
+several regions at once, releases just that part. Mappings still alive at exit, and
+unmaps or remaps of memory the program never mapped, fail the check. File descriptors are checked
 the same way: those the program opens (`open`, `socket`, `accept`, `pipe`, `dup`, ...) and
 does not close, and closes of descriptors that are not open, fail it too. The descriptors
 it started with (stdin, stdout, stderr) are its own to close. Each problem is reported with
@@ -654,9 +656,27 @@ its call site, the word that made the system call and that word's callers:
 
 A small `:asm` word is inlined into its caller, so the caller is named instead. Mappings
 and descriptors made by the dynamic loader or by C libraries the program links are not
-the program's and are not counted. `L2_CT_RUN_VM=1` runs `main` in the compile-time VM
-instead (all three modes); there `--leak-check` sees only the `mmap`, `munmap` and
-`mremap` words, and no descriptors.
+the program's and are not counted. A seccomp filter stops the program only at the system
+calls the check needs, so a program doing heavy I/O runs almost at full speed, and call
+sites are only worked out for what the report shows. `L2_CT_RUN_VM=1` runs `main` in the
+compile-time VM instead (all three modes); there `--leak-check` sees only the `mmap`,
+`munmap` and `mremap` words, and no descriptors.
+
+`--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
+as it found it, two ways. While compiling, each word's paths are followed with their
+return stack depth (`>r`, `r>`, `rdrop`, `for` counters, `with` frames, and the net
+effect of each word called), and a word that returns with a different depth, or whose
+branches meet at different depths, is reported:
+
+```
+warning: return stack: word 'find' returns with different return stack depths on different paths: +0 cells (at a ret), +1 cells (at its end)
+```
+
+And in the program built, every word saves `r13` on entry and compares it at each return;
+a mismatch prints `error: return stack changed by word: NAME` and exits with status 134.
+A loop that moves a varying number of cells to the return stack and back in another loop
+cannot be followed while compiling and is left to the run-time check. Words that use
+`jmp` are not checked.
 
 Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
 by its exact assembly text, so a changed definition always gets new code. The cache is
@@ -678,7 +698,10 @@ and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off. These variables,
 
 Imports are searched in the importing file's directory, then `.`, `./stdlib`, the `-I`
 paths, and finally the compiler's own directory and its `stdlib/`, so `import
-stdlib.sl` works from any directory.
+stdlib.sl` works from any directory. A file next to the importer therefore wins over a
+stdlib module of the same name; when that happens the compiler warns (`` `import async.sl`
+finds tests/async.sl, next to it, which hides stdlib/async.sl``). Write `import
+./async.sl` when the local file is the one meant.
 
 ### Compiler events
 

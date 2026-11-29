@@ -392,6 +392,7 @@ typedef struct Parser Parser;
 
 /* forward-declare ct intrinsic used in bootstrap */
 static void ct_intrinsic_eval_program(CompileTimeVM *vm);
+static void parser_run_loop(Parser *parser);
 
 
 typedef void (*MacroFn)(Parser *parser);
@@ -425,6 +426,9 @@ struct Word {
     /* A general macro: its compile-time body and parameter names. */
     Definition *macro_body;
     char **macro_params;
+    /* Its body's tokens (ct-macro-get) and metadata map (ct-macro-set). */
+    TokenVec *macro_tokens;
+    struct CtMap *macro_metadata;
     /* Set for words eval read from the host program's embedded source: the
      * definition it read, so a later redefinition by eval'd code is not
      * mistaken for the host's word (see ct_word_call_native). */
@@ -944,6 +948,7 @@ struct Parser {
         size_t control_depth;
         Definition *def;
         int64_t priority;
+        size_t token_start;     /* the body's first token */
     } macro_body;
     /* Set by `priority N` for the next definition. */
     bool has_pending_priority;
@@ -4672,6 +4677,336 @@ static void ct_intrinsic_definition_list_names_prefix(CompileTimeVM *vm) {
     ct_push_definition_names(vm, prefix);
 }
 
+/* ---- Parser slices, token pieces and macro records -------------------- */
+
+/* lexeme [* | token-or-string] -> [* | string] */
+static void ct_intrinsic_lexeme(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    if (v.kind == CT_TOKEN) {
+        ct_stack_push(&vm->stack, ct_make_str(v.as.token.lexeme ? v.as.token.lexeme : ""));
+    } else if (v.kind == CT_STR) {
+        ct_stack_push(&vm->stack, v);
+    } else {
+        char *msg = str_printf("lexeme expects a token or a string, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+}
+
+/* The byte offset of code point `index` in `text`. */
+static size_t utf8_offset_of(const char *text, int64_t index) {
+    const unsigned char *p = (const unsigned char *)text;
+    for (int64_t i = 0; i < index && *p; i++) {
+        utf8_next(&p);
+    }
+    return (size_t)(p - (const unsigned char *)text);
+}
+
+/* token-slice [*, token, start | end] -> [* | token]: code points [start, end) */
+static void ct_intrinsic_token_slice(CompileTimeVM *vm) {
+    CtValue end = ct_pop(vm);
+    CtValue start = ct_pop(vm);
+    Token token = ct_strict_pop_token(vm, "token-slice");
+    if (start.kind != CT_INT || end.kind != CT_INT) {
+        ct_trace_error(vm, "token-slice: start and end must be integers");
+    }
+    const char *lexeme = token.lexeme ? token.lexeme : "";
+    int64_t length = (int64_t)utf8_codepoint_count(lexeme);
+    if (!(0 <= start.as.i64 && start.as.i64 < end.as.i64 && end.as.i64 <= length)) {
+        char *msg = str_printf("token-slice: [%lld, %lld) is not a non-empty range of '%s'",
+                               (long long)start.as.i64, (long long)end.as.i64, lexeme);
+        ct_trace_error(vm, msg);
+    }
+    size_t from = utf8_offset_of(lexeme, start.as.i64);
+    size_t to = utf8_offset_of(lexeme, end.as.i64);
+    Token piece = token;
+    piece.lexeme = ct_strndup(lexeme + from, to - from);
+    piece.column = token.column + (int)start.as.i64;
+    piece.start = token.start + (int)from;
+    piece.end = token.start + (int)to;
+    ct_stack_push(&vm->stack, ct_make_token(piece));
+}
+
+/* ct-parser-tail [*] -> [* | list]: the tokens not read yet */
+static void ct_intrinsic_parser_tail(CompileTimeVM *vm) {
+    Parser *parser = vm->parser;
+    parser_tokenize_all(parser);
+    CtList *out = ct_list_new();
+    for (size_t i = parser->pos; i < parser->tokens.len; i++) {
+        ct_list_push_token(out, parser->tokens.data[i]);
+    }
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+static size_t ct_pop_position(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    Parser *parser = vm->parser;
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("%s expects an integer position, got %s", word, ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
+    if (v.as.i64 < 0 || (size_t)v.as.i64 > parser->tokens.len) {
+        char *msg = str_printf("%s: position %lld is outside the token stream [0, %zu]", word,
+                               (long long)v.as.i64, parser->tokens.len);
+        ct_trace_error(vm, msg);
+    }
+    return (size_t)v.as.i64;
+}
+
+/* ct-parser-slice [*, start | end] -> [* | list]: tokens [start, end) */
+static void ct_intrinsic_parser_slice(CompileTimeVM *vm) {
+    parser_tokenize_all(vm->parser);
+    size_t end = ct_pop_position(vm, "ct-parser-slice");
+    size_t start = ct_pop_position(vm, "ct-parser-slice");
+    size_t lo = start <= end ? start : end;
+    size_t hi = start <= end ? end : start;
+    CtList *out = ct_list_new();
+    for (size_t i = lo; i < hi; i++) {
+        ct_list_push_token(out, vm->parser->tokens.data[i]);
+    }
+    ct_stack_push(&vm->stack, ct_make_list(out));
+}
+
+/* ct-parser-expected [* | lexeme-or-list] -> [*, token | 1] or [*, nil | 0]:
+ * the next token, without consuming it, when it is one of those expected. */
+static void ct_intrinsic_parser_expected(CompileTimeVM *vm) {
+    CtValue expected = ct_pop(vm);
+    CtValue *items = &expected;
+    size_t count = 1;
+    if (expected.kind == CT_LIST) {
+        items = expected.as.list->items.data;
+        count = expected.as.list->items.len;
+        if (!count) {
+            ct_trace_error(vm, "ct-parser-expected: expected list must not be empty");
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        const char *text = items[i].kind == CT_TOKEN ? items[i].as.token.lexeme
+                         : items[i].kind == CT_STR ? items[i].as.str : NULL;
+        if (!text) {
+            char *msg = str_printf("ct-parser-expected expects a string, token, or list of them, got %s",
+                                   ct_kind_name(items[i].kind));
+            ct_trace_error(vm, msg);
+        }
+        if (!*text) {
+            ct_trace_error(vm, "ct-parser-expected: expected lexeme must not be empty");
+        }
+    }
+    Token next = parser_peek_token(vm->parser);
+    for (size_t i = 0; next.lexeme && i < count; i++) {
+        const char *text = items[i].kind == CT_TOKEN ? items[i].as.token.lexeme : items[i].as.str;
+        if (strcmp(text, next.lexeme) == 0) {
+            ct_stack_push(&vm->stack, ct_make_token(next));
+            ct_stack_push(&vm->stack, ct_make_int(1));
+            return;
+        }
+    }
+    ct_stack_push(&vm->stack, ct_make_nil());
+    ct_stack_push(&vm->stack, ct_make_int(0));
+}
+
+/* ct-parser-error-at [*, message, line | column] -> (does not return) */
+static void ct_intrinsic_parser_error_at(CompileTimeVM *vm) {
+    CtValue column = ct_pop(vm);
+    CtValue line = ct_pop(vm);
+    char *message = ct_pop_str(vm);
+    if (line.kind != CT_INT || column.kind != CT_INT) {
+        char *msg = str_printf("ct-parser-error-at: line and column must be integers, got %s and %s",
+                               ct_kind_name(line.kind), ct_kind_name(column.kind));
+        ct_trace_error(vm, msg);
+    }
+    if (line.as.i64 < 1 || column.as.i64 < 1) {
+        char *msg = str_printf("ct-parser-error-at: line and column are 1-based, got %lld:%lld",
+                               (long long)line.as.i64, (long long)column.as.i64);
+        ct_trace_error(vm, msg);
+    }
+    fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    free(message);
+    exit(1);
+}
+
+/* A general macro's record: {"parameters", "body", "metadata"}. */
+static CtValue ct_macro_record(Word *word) {
+    CtMap *record = ct_map_new();
+    CtList *params = ct_list_new();
+    for (int i = 0; i < word->macro_param_count; i++) {
+        VEC_PUSH(&params->items, ct_make_str(word->macro_params[i]));
+    }
+    CtList *body = ct_list_new();
+    if (word->macro_tokens) {
+        for (size_t i = 0; i < word->macro_tokens->len; i++) {
+            ct_list_push_token(body, word->macro_tokens->data[i]);
+        }
+    }
+    CtPtrPairVec memo;
+    VEC_INIT(&memo);
+    CtValue metadata = word->macro_metadata ? ct_deep_clone(ct_make_map(word->macro_metadata), &memo)
+                                            : ct_make_map(ct_map_new());
+    free(memo.data);
+    ct_map_put(record, ct_str_key("parameters"), ct_make_list(params));
+    ct_map_put(record, ct_str_key("body"), ct_make_syntax(body));
+    ct_map_put(record, ct_str_key("metadata"), metadata);
+    return ct_make_map(record);
+}
+
+/* ct-macro-get-by-name [* | name] -> [*, record | 1] or [*, nil | 0] */
+static void ct_intrinsic_macro_get_by_name(CompileTimeVM *vm) {
+    const char *name = ct_pop_definition_string(vm, "ct-macro-get-by-name", "name");
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    if (!word || !word->macro_body) {
+        ct_stack_push(&vm->stack, ct_make_nil());
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    ct_stack_push(&vm->stack, ct_macro_record(word));
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
+/* Compile a macro's body again from tokens, as `macro name (params) body ;`
+ * would: the parser runs on the body's tokens alone, then carries on. */
+static void parser_recompile_macro(Parser *parser, Word *word, char **params, int param_count, CtList *body) {
+    TokenVec saved_tokens = parser->tokens;
+    size_t saved_pos = parser->pos;
+    bool saved_exhausted = parser->tokenizer_exhausted;
+    Definition *saved_def = parser->current_def;
+    size_t saved_control = parser->control_len;
+    Token saved_last = parser->last_token;
+    bool saved_has_last = parser->has_last_token;
+    __typeof__(parser->macro_body) saved_macro = parser->macro_body;
+
+    TokenVec tokens;
+    VEC_INIT(&tokens);
+    for (size_t i = 0; i < body->items.len; i++) {
+        VEC_PUSH(&tokens, body->items.data[i].as.token);
+    }
+    Token end = token_copy_with(body->items.len ? &body->items.data[body->items.len - 1].as.token : NULL, ";");
+    VEC_PUSH(&tokens, end);
+    parser->tokens = tokens;
+    parser->pos = 0;
+    parser->tokenizer_exhausted = true;
+
+    Definition *def = (Definition *)xmalloc(sizeof(Definition));
+    memset(def, 0, sizeof(Definition));
+    def->name = str_dup(word->name);
+    VEC_INIT(&def->body);
+    def->compile_only = true;
+    def->terminator = str_dup(";");
+    parser->current_def = def;
+    parser->macro_body.active = true;
+    parser->macro_body.priority = word->priority;
+    parser->macro_body.name = str_dup(word->name);
+    parser->macro_body.params = params;
+    parser->macro_body.param_count = param_count;
+    parser->macro_body.control_depth = parser->control_len;
+    parser->macro_body.def = def;
+    parser->macro_body.token_start = 0;
+    parser_run_loop(parser);
+    if (parser->macro_body.active) {
+        fprintf(stderr, "[error] ct-macro-set: the body of macro '%s' does not end where it should\n", word->name);
+        exit(1);
+    }
+
+    parser->tokens = saved_tokens;
+    parser->pos = saved_pos;
+    parser->tokenizer_exhausted = saved_exhausted;
+    parser->current_def = saved_def;
+    parser->control_len = saved_control;
+    parser->last_token = saved_last;
+    parser->has_last_token = saved_has_last;
+    parser->macro_body = saved_macro;
+}
+
+/* ct-macro-set-by-name [*, name | patch] -> [* | ok]: the patch map sets any
+ * of "parameters" (a list of names), "body" (a Syntax value), "metadata". */
+static void ct_intrinsic_macro_set_by_name(CompileTimeVM *vm) {
+    const char *word_name = "ct-macro-set-by-name";
+    CtMap *patch = ct_strict_pop_map(vm, word_name);
+    CtValue params_v = ct_make_nil(), body_v = ct_make_nil(), meta_v = ct_make_nil();
+    bool has_params = false, has_body = false, has_meta = false;
+    for (size_t i = 0; i < patch->len; i++) {
+        CtValue key = patch->keys[i];
+        CtValue value = patch->values[i];
+        const char *k = key.kind == CT_STR ? key.as.str : "";
+        if (key.kind == CT_STR && strcmp(k, "parameters") == 0) {
+            if (value.kind != CT_LIST) {
+                ct_trace_error(vm, "ct-macro-set-by-name: parameters must be a list of strings");
+            }
+            for (size_t j = 0; j < value.as.list->items.len; j++) {
+                CtValue p = value.as.list->items.data[j];
+                if (p.kind != CT_STR) {
+                    ct_trace_error(vm, "ct-macro-set-by-name: parameters must be a list of strings");
+                }
+                if (!l2_is_identifier(p.as.str)) {
+                    char *msg = str_printf("ct-macro-set-by-name: invalid parameter name '%s'", p.as.str);
+                    ct_trace_error(vm, msg);
+                }
+                for (size_t q = 0; q < j; q++) {
+                    if (strcmp(value.as.list->items.data[q].as.str, p.as.str) == 0) {
+                        ct_trace_error(vm, "ct-macro-set-by-name: duplicate parameter names");
+                    }
+                }
+            }
+            params_v = value;
+            has_params = true;
+        } else if (key.kind == CT_STR && strcmp(k, "body") == 0) {
+            if (value.kind != CT_SYNTAX) {
+                ct_trace_error(vm, "ct-macro-set-by-name: body must be a Syntax value");
+            }
+            body_v = value;
+            has_body = true;
+        } else if (key.kind == CT_STR && strcmp(k, "metadata") == 0) {
+            if (value.kind != CT_MAP) {
+                ct_trace_error(vm, "ct-macro-set-by-name: metadata must be a map with string keys");
+            }
+            for (size_t j = 0; j < value.as.map->len; j++) {
+                if (value.as.map->keys[j].kind != CT_STR) {
+                    ct_trace_error(vm, "ct-macro-set-by-name: metadata must be a map with string keys");
+                }
+            }
+            meta_v = value;
+            has_meta = true;
+        } else {
+            char *shown = ct_repr_key(key);
+            char *msg = str_printf("ct-macro-set-by-name: unknown or read-only macro field '%s'", shown);
+            ct_trace_error(vm, msg);
+        }
+    }
+    const char *name = ct_pop_definition_string(vm, word_name, "name");
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    if (!word) {
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    if (!word->macro_body) {
+        char *msg = str_printf("ct-macro-set-by-name: '%s' is not a macro", name);
+        ct_trace_error(vm, msg);
+    }
+    if (has_meta) {
+        CtPtrPairVec memo;
+        VEC_INIT(&memo);
+        word->macro_metadata = ct_deep_clone(meta_v, &memo).as.map;
+        free(memo.data);
+    }
+    if (has_params || has_body) {
+        char **params = word->macro_params;
+        int param_count = word->macro_param_count;
+        if (has_params) {
+            param_count = (int)params_v.as.list->items.len;
+            params = param_count ? (char **)xmalloc((size_t)param_count * sizeof(char *)) : NULL;
+            for (int i = 0; i < param_count; i++) {
+                params[i] = str_dup(params_v.as.list->items.data[i].as.str);
+            }
+        }
+        CtList *body = has_body ? body_v.as.list : ct_list_new();
+        if (!has_body && word->macro_tokens) {
+            for (size_t i = 0; i < word->macro_tokens->len; i++) {
+                ct_list_push_token(body, word->macro_tokens->data[i]);
+            }
+        }
+        parser_recompile_macro(vm->parser, word, params, param_count, body);
+    }
+    ct_stack_push(&vm->stack, ct_make_int(1));
+}
+
 static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM *vm) {
     (void)parser;
     register_ct_intrinsic(dict, "ct-label-new", ct_intrinsic_label_new);
@@ -4790,6 +5125,14 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-definition-exists?", ct_intrinsic_definition_exists);
     register_ct_intrinsic(dict, "ct-definition-list-names", ct_intrinsic_definition_list_names);
     register_ct_intrinsic(dict, "ct-definition-list-names-prefix", ct_intrinsic_definition_list_names_prefix);
+    register_ct_intrinsic(dict, "lexeme", ct_intrinsic_lexeme);
+    register_ct_intrinsic(dict, "token-slice", ct_intrinsic_token_slice);
+    register_ct_intrinsic(dict, "ct-parser-tail", ct_intrinsic_parser_tail);
+    register_ct_intrinsic(dict, "ct-parser-slice", ct_intrinsic_parser_slice);
+    register_ct_intrinsic(dict, "ct-parser-expected", ct_intrinsic_parser_expected);
+    register_ct_intrinsic(dict, "ct-parser-error-at", ct_intrinsic_parser_error_at);
+    register_ct_intrinsic(dict, "ct-macro-get-by-name", ct_intrinsic_macro_get_by_name);
+    register_ct_intrinsic(dict, "ct-macro-set-by-name", ct_intrinsic_macro_set_by_name);
     register_ct_intrinsic(dict, "ct-parser-consume", ct_intrinsic_parser_consume);
     register_ct_intrinsic(dict, "ct-parser-peek", ct_intrinsic_parser_peek);
     register_ct_intrinsic(dict, "ct-parser-eof?", ct_intrinsic_parser_eof);
@@ -7220,29 +7563,9 @@ static void parser_finish_macro_body(Parser *parser);
 static void parser_parse_quotation(Parser *parser);
 static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl);
 
-static void parse_tokens_impl(Parser *parser, const char *source, bool continue_state) {
-    parser->source = str_dup(source);
-    tokenizer_init(&parser->tokenizer, parser->reader, source);
-    parser->tokenizer_exhausted = false;
-    /* Drop tokens buffered from a previous source.  Without this, resetting
-     * pos to 0 made a second parse on the same parser replay every token of
-     * the earlier source before reaching the new one. */
-    parser->tokens.len = 0;
-    parser->pos = 0;
-    if (!continue_state) {
-        parser->current_def = NULL;
-        parser->control_len = 0;
-        parser->label_counter = 0;
-        parser->token_hook = NULL;
-        parser->has_last_token = false;
-        parser->custom_prelude = NULL;
-        parser->custom_data = NULL;
-        parser->custom_bss = NULL;
-        parser->bss_replaced = false;
-        parser->pending_inline_def = false;
-        parser->pending_preserve_def = false;
-    }
-
+/* The parser's main loop: handles tokens until the input ends.  Also run
+ * on a token list of its own to recompile a macro body (ct-macro-set). */
+static void parser_run_loop(Parser *parser) {
     while (!parser_eof(parser)) {
         Token token = parser_next_token(parser);
         if (!token.lexeme) {
@@ -7754,6 +8077,32 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
         }
         parser_handle_token(parser, token);
     }
+}
+
+static void parse_tokens_impl(Parser *parser, const char *source, bool continue_state) {
+    parser->source = str_dup(source);
+    tokenizer_init(&parser->tokenizer, parser->reader, source);
+    parser->tokenizer_exhausted = false;
+    /* Drop tokens buffered from a previous source.  Without this, resetting
+     * pos to 0 made a second parse on the same parser replay every token of
+     * the earlier source before reaching the new one. */
+    parser->tokens.len = 0;
+    parser->pos = 0;
+    if (!continue_state) {
+        parser->current_def = NULL;
+        parser->control_len = 0;
+        parser->label_counter = 0;
+        parser->token_hook = NULL;
+        parser->has_last_token = false;
+        parser->custom_prelude = NULL;
+        parser->custom_data = NULL;
+        parser->custom_bss = NULL;
+        parser->bss_replaced = false;
+        parser->pending_inline_def = false;
+        parser->pending_preserve_def = false;
+    }
+
+    parser_run_loop(parser);
     if (parser->macro_recording.active) {
         fprintf(stderr, "[error] unterminated macro definition\n");
         exit(1);
@@ -7916,6 +8265,12 @@ static void parser_finish_macro_body(Parser *parser) {
         dictionary_register(parser->dictionary, word);
     }
     word->priority = parser->macro_body.priority;
+    TokenVec *body_tokens = (TokenVec *)xmalloc(sizeof(TokenVec));
+    VEC_INIT(body_tokens);
+    for (size_t i = parser->macro_body.token_start; i + 1 < parser->pos && i < parser->tokens.len; i++) {
+        VEC_PUSH(body_tokens, parser->tokens.data[i]);   /* up to the closing `;` */
+    }
+    word->macro_tokens = body_tokens;
     word->macro_body = parser->macro_body.def;
     word->macro_params = parser->macro_body.params;
     word->macro_param_count = parser->macro_body.param_count;
@@ -8544,6 +8899,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->macro_body.param_count = param_count;
         parser->macro_body.control_depth = parser->control_len;
         parser->macro_body.def = def;
+        parser->macro_body.token_start = parser->pos;
         return;
     }
 

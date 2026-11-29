@@ -115,13 +115,16 @@ class NativeCompileTimeRunTests(unittest.TestCase):
             "list_leak": ("[ 1 2 3 ] drop", True, "leaked_regions=1 leaked_bytes=32"),
             "list_freed": ("[ 1 2 3 ] dup @ 1 + 8 * free", False, "leaked_regions=0"),
             "partial": ("raw_mmap dup 4096 raw_munmap 4096 + 4096 raw_munmap", False, "munmap_calls=2"),
-            "bad_unmap": ("raw_mmap 8192 raw_munmap 4096 alloc 1 + 8 raw_munmap", True, "anomalies="),
+            # Unmapping the end, then the start, of a region: the kernel's ranges.
+            "middle": ("raw_mmap dup 4096 + 4096 raw_munmap 4096 raw_munmap", False, "anomalies=0"),
+            # One munmap over two neighbouring regions.
+            "two_regions": ("raw_mmap raw_mmap 2dup < if swap end drop 16384 raw_munmap", None, "munmap_calls=1"),
             # Each leak names the word that mapped it and that word's callers.
             "sites": ("helper helper make-list drop", True,
                       "2 regions, 128 bytes still mapped, mapped in mmap <- alloc <- helper <- main\n"
                       "[ctvm]   32 bytes at 0x"),
-            "bad_unmap_site": ("raw_mmap dup 4096 + 4096 raw_munmap 4096 raw_munmap", True,
-                               "which is not the start of a mapped region, in main"),   # raw_munmap is inlined
+            "bad_unmap": ("4294967296 4096 raw_munmap", True,
+                          "munmap of 0x100000000 (4096 bytes), which the program did not map, in main"),
         }
         raw += "word helper 64 alloc drop end\nword make-list [ 1 2 3 ] end\n"
         for name, (body, leaks, fragment) in cases.items():
@@ -129,9 +132,10 @@ class NativeCompileTimeRunTests(unittest.TestCase):
                 source = self.write(f"{name}.sl", raw + f"word main {body} 0 end\n")
                 proc = compile_cmd(source, "--leak-check")
                 report = proc.stdout + proc.stderr
-                self.assertIn("mmap leak check " + ("failed" if leaks else "passed"), report)
+                if leaks is not None:
+                    self.assertIn("mmap leak check " + ("failed" if leaks else "passed"), report)
+                    self.assertEqual(proc.returncode, 1 if leaks else 0, report)
                 self.assertIn(fragment, report)
-                self.assertEqual(proc.returncode, 1 if leaks else 0, report)
 
         # The dynamic loader's and libc's own mappings are not the program's.
         source = self.write("libc.sl", "import stdlib/stdlib.sl\nextern labs 1 1\nword main -5 labs puti cr 0 end\n")

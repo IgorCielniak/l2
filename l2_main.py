@@ -8246,15 +8246,21 @@ def _leak_detail_lines(groups: Dict[Tuple[str, str], List[Any]], describe: Calla
 
 class _MmapLedger:
     """The --leak-check account of a program's mappings: every mmap, munmap
-    and mremap it made (address, length, result), the regions still mapped,
-    and anomalies (an unmap of no known mapping, a region mapped twice, ...).
-    The VM records its own calls here; a native run records the system calls
-    its tracer sees, with the call site (the word making the call and its
-    callers) of each."""
+    and mremap it made (address, length, result), the address ranges still
+    mapped, and anomalies (an unmap or remap of memory the program never
+    mapped).  Ranges are tracked as the kernel does: unmapping any part of a
+    region (its start, its end, its middle, or several regions at once)
+    removes just that part.  The VM records its own calls here; a native run
+    records the system calls its tracer sees, with the call site (the word
+    making the call and its callers) of each."""
+
+    PAGE = 4096
 
     def __init__(self) -> None:
-        self.live: Dict[int, int] = {}
-        self.sites: Dict[int, str] = {}
+        self.live: Dict[int, int] = {}          # start -> length (bytes)
+        self.sites: Dict[int, Any] = {}         # start -> call site (text, or raw for site_resolver)
+        self.site_resolver: Callable[[Any], str] = lambda site: site or ""
+        self._starts: List[int] = []            # sorted starts of `live`
         self.anomalies = 0
         self.anomaly_notes: List[Tuple[str, str]] = []
         self.mmap_calls = 0
@@ -8269,6 +8275,51 @@ class _MmapLedger:
         self.anomalies += 1
         self.anomaly_notes.append((what, site))
 
+    def _add(self, start: int, length: int, site: str) -> None:
+        import bisect
+        self.live[start] = length
+        self.sites[start] = site
+        bisect.insort(self._starts, start)
+
+    def _remove(self, start: int) -> None:
+        import bisect
+        del self.live[start]
+        self.sites.pop(start, None)
+        index = bisect.bisect_left(self._starts, start)
+        del self._starts[index]
+
+    def _overlapping(self, lo: int, hi: int) -> List[int]:
+        """Starts of the regions overlapping [lo, hi)."""
+        import bisect
+        found: List[int] = []
+        index = bisect.bisect_left(self._starts, hi) - 1
+        while index >= 0:
+            start = self._starts[index]
+            if start + self.live[start] <= lo:
+                break
+            found.append(start)
+            index -= 1
+        return found
+
+    def _release(self, lo: int, length: int) -> Tuple[int, str]:
+        """Removes [lo, lo + length rounded up to pages) from the regions it
+        overlaps, keeping what is left of each.  Returns (bytes of tracked
+        regions covered, the call site of the first region covered)."""
+        hi = lo + ((length + self.PAGE - 1) // self.PAGE) * self.PAGE
+        covered = 0
+        site = ""
+        for start in sorted(self._overlapping(lo, hi)):
+            end = start + self.live[start]
+            region_site = self.sites.get(start, "")
+            site = site or region_site
+            self._remove(start)
+            covered += min(end, hi) - max(start, lo)
+            if start < lo:
+                self._add(start, lo - start, region_site)
+            if end > hi:
+                self._add(hi, end - hi, region_site)
+        return covered, site
+
     def mmap(self, addr: int, length: int, result: int, site: str = "") -> None:
         self.mmap_calls += 1
         # Linux syscall ABI returns negative errno on failure.
@@ -8278,10 +8329,9 @@ class _MmapLedger:
         if size <= 0:
             return
         key = self._u64(addr)       # the mapping's address (the call's result)
-        if key in self.live:
-            self._anomaly(f"mmap returned {key:#x}, which is already mapped", site)
-        self.live[key] = size
-        self.sites[key] = site
+        # A mapping over one the program already has (MAP_FIXED) replaces it.
+        self._release(key, size)
+        self._add(key, size, site)
 
     def munmap(self, addr: int, length: int, result: int, site: str = "") -> None:
         self.munmap_calls += 1
@@ -8292,24 +8342,9 @@ class _MmapLedger:
         if size <= 0:
             return
         key = self._u64(addr)
-        existing = self.live.get(key)
-        if existing is None:
-            self._anomaly(f"munmap of {key:#x} ({size} bytes), which is not the start of a mapped region", site)
-            return
-        mapped_at = self.sites.pop(key, "")
-        if size == existing:
-            del self.live[key]
-            return
-        if 0 < size < existing:
-            # Partial unmap from the mapping start: keep the remaining suffix.
-            del self.live[key]
-            rest = self._u64(key + size)
-            self.live[rest] = existing - size
-            self.sites[rest] = mapped_at
-            return
-        # munmap size larger than mapping is suspicious; drop the entry and flag it.
-        del self.live[key]
-        self._anomaly(f"munmap of {key:#x} with {size} bytes, but {existing} were mapped there", site)
+        covered, _ = self._release(key, size)
+        if covered == 0:
+            self._anomaly(f"munmap of {key:#x} ({size} bytes), which the program did not map", site)
 
     def mremap(self, old_addr: int, old_size: int, new_size: int, result: int, site: str = "") -> None:
         self.mremap_calls += 1
@@ -8322,27 +8357,21 @@ class _MmapLedger:
         if old_len <= 0 or new_len <= 0:
             self._anomaly(f"mremap of {old_key:#x} from {old_len} to {new_len} bytes", site)
             return
+        covered, mapped_at = self._release(old_key, old_len)
+        if covered < old_len:
+            self._anomaly(f"mremap of {old_key:#x} ({old_len} bytes), which the program "
+                          f"{'did not map' if covered == 0 else 'mapped only in part'}", site)
         new_key = self._u64(result)
-        existing = self.live.get(old_key)
-        if existing is None:
-            self._anomaly(f"mremap of {old_key:#x}, which is not the start of a mapped region", site)
-        else:
-            if int(existing) != old_len:
-                self._anomaly(f"mremap of {old_key:#x} with old size {old_len}, but {existing} were mapped", site)
-            del self.live[old_key]
-            self.sites.pop(old_key, None)
-        if new_key in self.live and new_key != old_key:
-            self._anomaly(f"mremap returned {new_key:#x}, which is already mapped", site)
-        self.live[new_key] = new_len
-        self.sites[new_key] = site
+        self._release(new_key, new_len)
+        self._add(new_key, new_len, mapped_at or site)
 
     def details(self) -> List[str]:
         """Where the leaked regions were mapped, and what went wrong."""
         groups: Dict[Tuple[str, str], List[Any]] = {}
         for addr, size in self.live.items():
-            groups.setdefault(("leak", self.sites.get(addr, "")), []).append((addr, size))
+            groups.setdefault(("leak", self.site_resolver(self.sites.get(addr, ""))), []).append((addr, size))
         for what, site in self.anomaly_notes:
-            groups.setdefault(("anomaly:" + what, site), []).append(None)
+            groups.setdefault(("anomaly:" + what, self.site_resolver(site)), []).append(None)
 
         def describe(kind: str, site: str, items: List[Any]) -> str:
             where = f"in {site}" if site else ""
@@ -8387,7 +8416,8 @@ class _FdLedger:
     its to close, and the standard streams are never reported."""
 
     def __init__(self, inherited: Iterable[int] = (0, 1, 2)) -> None:
-        self.live: Dict[int, Tuple[str, str]] = {}     # fd -> (how it was opened, call site)
+        self.live: Dict[int, Tuple[str, Any]] = {}     # fd -> (how it was opened, call site)
+        self.site_resolver: Callable[[Any], str] = lambda site: site or ""
         self.inherited: Set[int] = set(inherited)
         self.anomalies = 0
         self.anomaly_notes: List[Tuple[str, str]] = []
@@ -8438,9 +8468,9 @@ class _FdLedger:
     def details(self) -> List[str]:
         groups: Dict[Tuple[str, str], List[Any]] = {}
         for fd, (how, site) in sorted(self.leaked().items()):
-            groups.setdefault((how, site), []).append(fd)
+            groups.setdefault((how, self.site_resolver(site)), []).append(fd)
         for what, site in self.anomaly_notes:
-            groups.setdefault(("anomaly:" + what, site), []).append(None)
+            groups.setdefault(("anomaly:" + what, self.site_resolver(site)), []).append(None)
 
         def describe(kind: str, site: str, items: List[Any]) -> str:
             where = f"in {site}" if site else ""
@@ -13357,6 +13387,10 @@ class Assembler:
         self.enable_string_deduplication = enable_string_deduplication
         self.enable_extern_type_check = enable_extern_type_check
         self.enable_stack_check = enable_stack_check
+        # --check-rstack: every word checks that it returns with the return
+        # stack (r13) as it was on entry.
+        self.enable_rstack_check = False
+        self._rstack_fail_label: Optional[str] = None
         self.loop_unroll_threshold = loop_unroll_threshold
         self.verbosity = verbosity
         self._last_cfg_definitions: List[Definition] = []
@@ -14626,6 +14660,10 @@ class Assembler:
             if stray_forms:
                 self._raise_top_level_form_error(stray_forms[0])
 
+            if self.enable_rstack_check:
+                for name, note in _rstack_static_problems(definitions, self.dictionary.lookup):
+                    print(f"warning: return stack: word '{name}' {note}", file=sys.stderr)
+
             _v = self.verbosity
             if _v >= 1:
                 import time as _time_mod
@@ -14863,6 +14901,8 @@ class Assembler:
                         "word.compile.end",
                         {"name": definition.name, "kind": "asm" if isinstance(definition, AsmDefinition) else "regular", "duration_ns": time.perf_counter_ns() - _event_start, "size_bytes": 0},
                     )
+            if self.enable_rstack_check:
+                emission.text.extend(self._rstack_fail_routine())
             if c_abi:
                 self._emit_sysv_wrappers(runtime_defs, emission, module, module_name=module_name)
             if _v >= 1:
@@ -15072,6 +15112,14 @@ class Assembler:
         text.append(f"{label}:")
         builder = FunctionEmitter(text, debug_enabled=debug)
         self._emit_stack.append(definition.name)
+        # A word using `jmp` may leave for good or loop within itself, which
+        # cannot be told apart here: it is not checked.
+        checked = (self.enable_rstack_check and isinstance(definition, Definition) and label != "_start"
+                   and not any(node._opcode == OP_WORD and node.data == "jmp" for node in definition.body))
+        outer_fail_label = self._rstack_fail_label
+        self._rstack_fail_label = f"{label}__rstack_fail" if checked else None
+        if checked:
+            builder.emit("    push r13")
         try:
             if isinstance(definition, Definition):
                 idx = 0
@@ -15083,7 +15131,7 @@ class Assembler:
                     if node._opcode == OP_WORD:
                         next_node = body[idx + 1] if idx + 1 < body_len else None
                         tail_position = next_node is None or next_node._opcode == OP_RET
-                        if tail_position and self._emit_tail_wordref(str(node.data), builder):
+                        if tail_position and not checked and self._emit_tail_wordref(str(node.data), builder):
                             if next_node is not None and next_node._opcode == OP_RET:
                                 idx += 2
                             else:
@@ -15095,9 +15143,57 @@ class Assembler:
                 self._emit_asm_body(definition, builder)
             else:  # pragma: no cover - defensive
                 raise CompileError("unknown definition type", code="internal-emitter")
-            builder.emit("    ret")
+            self._emit_return(builder)
+            if checked:
+                # The word's name follows the call, for the report.
+                name_bytes = ",".join(str(b) for b in definition.name.encode("utf-8"))
+                builder.emit(f"{label}__rstack_fail:")
+                builder.emit("    call __l2_rstack_fail")
+                builder.emit(f"    db {name_bytes},10")
         finally:
+            self._rstack_fail_label = outer_fail_label
             self._emit_stack.pop()
+
+    def _emit_return(self, builder: FunctionEmitter) -> None:
+        """A return from the word being emitted; under --check-rstack it
+        first checks the return stack against the r13 saved on entry."""
+        fail = self._rstack_fail_label
+        if fail is not None:
+            builder.emit("    cmp r13, [rsp]")
+            builder.emit(f"    jne {fail}")
+            builder.emit("    lea rsp, [rsp + 8]")
+        builder.ret()
+
+    @staticmethod
+    def _rstack_fail_routine() -> List[str]:
+        """Reports the word (its name follows the call) and exits 134."""
+        message = b"error: return stack changed by word: "
+        return [
+            "__l2_rstack_fail:",
+            "    mov rax, 1",
+            "    mov rdi, 2",
+            "    lea rsi, [rel __l2_rstack_msg]",
+            f"    mov rdx, {len(message)}",
+            "    syscall",
+            "    pop rsi",
+            "    mov rdx, rsi",
+            ".scan:",
+            "    cmp byte [rdx], 10",
+            "    je .found",
+            "    inc rdx",
+            "    jmp .scan",
+            ".found:",
+            "    sub rdx, rsi",
+            "    inc rdx",
+            "    mov rax, 1",
+            "    mov rdi, 2",
+            "    syscall",
+            "    mov rax, 60",
+            "    mov rdi, 134",
+            "    syscall",
+            "__l2_rstack_msg:",
+            "    db " + ",".join(str(b) for b in message),
+        ]
 
     def _emit_inline_definition(self, word: Word, builder: FunctionEmitter) -> None:
         definition = word.definition
@@ -15383,7 +15479,7 @@ class Assembler:
             return
 
         if kind == OP_RET:
-            builder.ret()
+            self._emit_return(builder)
             return
 
         if kind == OP_FOR_DROP:
@@ -20967,6 +21063,11 @@ class Compiler:
         # (importer dir, target, include paths, self name) -> (resolved path,
         # paths tried before it that did not exist, symlinked path or None).
         self._import_resolve_cache: Dict[Tuple[Any, ...], Tuple[Path, Tuple[Path, ...], Optional[str]]] = {}
+        # Imports that found a file next to the importer while the include
+        # path has another of that name (a stdlib module): resolution cache
+        # key -> the hidden file.  Each is reported once per compiler.
+        self._import_shadows: Dict[Tuple[Any, ...], Path] = {}
+        self._import_shadows_reported: Set[Tuple[str, str]] = set()
         # Every path an import looked for and did not find.  A cached build
         # that depends on these is stale once one of them exists (a new file
         # that would shadow an import).
@@ -21645,6 +21746,23 @@ class Compiler:
             self._include_paths_resolved = cached
         return cached[1]
 
+    def _report_import_shadow(self, importing_file: Path, target: str, found: Path, hidden: Path) -> None:
+        key = (str(importing_file), target)
+        if key in self._import_shadows_reported:
+            return
+        self._import_shadows_reported.add(key)
+
+        def shown(path: Path) -> str:
+            try:
+                relative = os.path.relpath(path)
+            except ValueError:
+                return str(path)
+            return str(path) if relative.startswith("..") else relative
+
+        sys.stderr.write(
+            f"[warn] {shown(importing_file)}: `import {target}` finds {shown(found)}, next to it, which hides "
+            f"{shown(hidden)}; rename the local file, or write `import ./{target}` if it is the one meant\n")
+
     def _resolve_import_target(self, importing_file: Path, target: str) -> Path:
         include_paths = self._resolved_include_paths()
         # The importer's name is part of the key only when it matches the
@@ -21656,6 +21774,9 @@ class Compiler:
             self._import_absent.update(cached[1])
             if cached[2] is not None:
                 self._import_links[cached[2]] = str(cached[0])
+            hidden = self._import_shadows.get(cache_key)
+            if hidden is not None:
+                self._report_import_shadow(importing_file, target, cached[0], hidden)
             return cached[0]
         if cached is not None:
             self._import_resolve_cache.pop(cache_key, None)
@@ -21693,7 +21814,18 @@ class Compiler:
             importer = importing_file
         candidate = importing_file.parent / raw
         if probe(candidate) and candidate.resolve() != importer:
-            return found(candidate)
+            result = found(candidate)
+            # `./name` asks for the local file: only a bare name can be meant
+            # for the include path (`import async.sl` in tests/ finding
+            # tests/async.sl, not stdlib/async.sl).
+            if not raw.is_absolute() and not target.startswith(("./", "../")):
+                for base in include_paths:
+                    other = base / raw
+                    if other.exists() and other.resolve() != result:
+                        self._import_shadows[cache_key] = other.resolve()
+                        self._report_import_shadow(importing_file, target, result, other.resolve())
+                        break
+            return result
 
         for base in include_paths:
             candidate = base / raw
@@ -22993,6 +23125,185 @@ _SYS_TRACED = frozenset({_SYS_MMAP, _SYS_MUNMAP, _SYS_MREMAP, _SYS_CLOSE, _SYS_D
                          _SYS_CLOSE_RANGE, _SYS_PIPE, _SYS_PIPE2, _SYS_SOCKETPAIR, *_SYS_FD_OPENERS})
 
 
+_RE_ASM_R13_ADJUST = re.compile(r"^\s*(add|sub)\s+r13\s*,\s*(\d+)\s*(?:;.*)?$", re.IGNORECASE)
+_RE_ASM_R13_OTHER = re.compile(r"^\s*(?:mov|lea|xchg|pop|cmov\w*)\s+r13\s*,", re.IGNORECASE)
+
+
+# Words that do not return to their caller: the end of a path for
+# _rstack_static_problems (and words whose every path ends in one).
+_RSTACK_NO_RETURN_WORDS = frozenset({"exit", "ct-parser-error", "ct-parser-error-at", "ct-diagnostic-raise",
+                                     "ct-recovery-jump"})
+_NO_RETURN: Any = object()
+
+
+def _asm_rstack_effect(body: str) -> Optional[int]:
+    """The net return stack effect (cells pushed) of an asm body that only
+    moves r13 by `add` / `sub` of constants; None when it sets r13 some
+    other way (a stack switch) or branches."""
+    cells = 0
+    for line in body.splitlines():
+        if _RE_ASM_R13_OTHER.search(line):
+            return None
+        m = _RE_ASM_R13_ADJUST.match(line)
+        if m:
+            amount = int(m.group(2))
+            if amount % 8:
+                return None
+            cells += amount // 8 if m.group(1).lower() == "sub" else -(amount // 8)
+    return cells
+
+
+def _rstack_static_problems(definitions: Sequence[Any], lookup: Callable[[str], Optional["Word"]],
+                            ) -> List[Tuple[str, str]]:
+    """Words whose return stack effect is wrong, found without running them:
+    each path through a word is followed with its return stack depth
+    (`>r`, `r>`, `rdrop`, `for` counters, `with` frames, and the words it
+    calls, each with its own net effect), and a word must return with the
+    depth it started with on every path.  A word that uses `jmp`, or calls
+    one whose effect is unknown (a stack switch), is not checked."""
+    effects: Dict[str, Any] = {}
+    in_progress: Set[str] = set()
+    problems: Dict[str, str] = {}
+    by_name = {d.name: d for d in definitions}
+
+    def effect_of(name: str) -> Any:
+        if name in effects:
+            return effects[name]
+        if name in in_progress:
+            return 0            # recursion: assume balanced
+        defn = by_name.get(name)
+        if defn is None:
+            word = lookup(name)
+            if word is None:
+                return None     # not defined here: unknown
+            defn = getattr(word, "definition", None)
+            if defn is None:
+                return 0        # intrinsics and externs keep r13 as it is
+        if isinstance(defn, AsmDefinition):
+            effects[name] = _asm_rstack_effect(defn.body)
+            return effects[name]
+        in_progress.add(name)
+        try:
+            effects[name] = analyze(defn)
+        finally:
+            in_progress.discard(name)
+        return effects[name]
+
+    def analyze(defn: Any) -> Any:
+        body = list(defn.body)
+        labels = {str(op.data): i for i, op in enumerate(body) if op._opcode == OP_LABEL}
+        loop_begin = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_BEGIN}
+        loop_end = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_END}
+        # Loop heads: a loop that moves a varying number of cells to the
+        # return stack and back in another loop (nrot) cannot be followed
+        # here; the word is taken to be balanced (--check-rstack's run-time
+        # check still checks it).
+        loop_heads = {i + 1 for i in loop_begin.values()}
+        for i, op in enumerate(body):
+            if op._opcode in (OP_JUMP, OP_BRANCH_ZERO):
+                target = labels.get(str(op.data))
+                if target is not None and target <= i:
+                    loop_heads.add(target)
+        seen: Dict[int, Tuple[int, Tuple[int, ...]]] = {}
+        exits: Dict[int, int] = {}          # depth -> op index (or len(body))
+        work: List[Tuple[int, Tuple[int, Tuple[int, ...]]]] = [(0, (0, ()))]
+        note: Optional[str] = None
+        while work:
+            pc, state = work.pop()
+            while True:
+                if pc >= len(body):
+                    exits.setdefault(state[0], pc)
+                    break
+                previous = seen.get(pc)
+                if previous is not None:
+                    if previous[0] != state[0] and pc in loop_heads:
+                        return 0
+                    if previous[0] != state[0] and note is None:
+                        note = (f"two paths reach op {pc} with return stack depths {previous[0]} and "
+                                f"{state[0]} (a loop or branch pushes or pops without undoing it)")
+                    break
+                seen[pc] = state
+                op = body[pc]
+                kind = op._opcode
+                depth, frames = state
+                if kind == OP_WORD:
+                    name = str(op.data)
+                    if name == "jmp":
+                        return None
+                    if name in _RSTACK_NO_RETURN_WORDS:
+                        break           # the program (or word) ends here
+                    if name.startswith("__with_enter_"):
+                        state = (depth + int(name[len("__with_enter_"):]) + 1, frames + (depth,))
+                    elif name == "__with_leave":
+                        state = (frames[-1], frames[:-1]) if frames else state
+                    elif name.startswith("__wl_"):
+                        pass
+                    else:
+                        effect = effect_of(name)
+                        if effect is None:
+                            return None
+                        if effect is _NO_RETURN:
+                            break       # calls a word that never returns
+                        state = (depth + effect, frames)
+                    pc += 1
+                elif kind == OP_FOR_BEGIN:
+                    end = loop_end.get(op.data["loop"])
+                    if end is not None:
+                        work.append((end + 1, state))       # zero iterations
+                    state = (depth + 1, frames)
+                    pc += 1
+                elif kind == OP_FOR_END:
+                    begin = loop_begin.get(op.data["loop"])
+                    if begin is not None:
+                        work.append((begin + 1, state))     # next iteration
+                    state = (depth - 1, frames)
+                    pc += 1
+                elif kind == OP_FOR_DROP:
+                    state = (depth - 1, frames)
+                    pc += 1
+                elif kind == OP_BRANCH_ZERO:
+                    target = labels.get(str(op.data))
+                    if target is not None:
+                        work.append((target, state))
+                    pc += 1
+                elif kind == OP_JUMP:
+                    target = labels.get(str(op.data))
+                    if target is None:
+                        return None
+                    pc = target
+                elif kind == OP_RET:
+                    exits.setdefault(depth, pc)
+                    break
+                else:
+                    pc += 1
+        if note is None:
+            if len(exits) > 1:
+                parts = ", ".join(f"{depth:+d} cells{' (at a ret)' if at < len(body) else ' (at its end)'}"
+                                  for depth, at in sorted(exits.items()))
+                note = f"returns with different return stack depths on different paths: {parts}"
+            elif exits and next(iter(exits)) != 0 and defn.name not in Assembler._RETURN_STACK_WORDS:
+                depth = next(iter(exits))
+                note = (f"leaves {depth} extra cells on the return stack" if depth > 0 else
+                        f"removes {-depth} cells of its caller's from the return stack")
+        if note is not None:
+            problems[defn.name] = note
+            return 0                # reported here; its callers are not
+        if not exits:
+            return _NO_RETURN       # every path ends in exit, an error, ...
+        return min(exits)
+
+    for defn in definitions:
+        if isinstance(defn, Definition):
+            effect_of(defn.name)
+    return sorted(problems.items())
+
+
+def _rstack_check_requested(args: Any) -> bool:
+    if getattr(args, "check_rstack", False):
+        return True
+    return os.environ.get("L2_CHECK_RSTACK", "").strip().lower() not in ("", "0", "false", "no")
+
+
 def _demangle_label(label: str) -> str:
     """A word's name from its assembly label (sanitize_label, reversed)."""
     if not label.startswith("w_"):
@@ -23008,20 +23319,40 @@ class _CallSites:
     """Names the code a traced system call comes from: the word the
     instruction is in, then its callers, found from the return addresses on
     the native stack (each one checked: the instruction before it is a call
-    to the word below it)."""
+    to the word below it).
+
+    A traced call only captures the raw addresses (`capture`); they are
+    named (`resolve`, which reads the executable's symbols and code) only
+    for the calls a report shows, so a run with nothing to report never
+    pays for it."""
 
     MAX_FRAMES = 6
     STACK_SCAN = 1024   # bytes of native stack searched for return addresses
 
-    def __init__(self, exe: str, mem_fd: int, label_names: Dict[str, str]) -> None:
-        import bisect
-        import subprocess
-        self._bisect = bisect
+    def __init__(self, exe: str, mem_fd: int, label_names: Dict[str, str],
+                 code_ranges: Sequence[Tuple[int, int, int]]) -> None:
+        self.exe = exe
         self.mem_fd = mem_fd
-        self.starts: List[int] = []
+        self.label_names = label_names
+        self.code_ranges = list(code_ranges)    # (start, end, file offset)
+        self.starts: Optional[List[int]] = None
         self.names: List[str] = []
+        self._code: Dict[int, bytes] = {}
+        self.cache: Dict[Tuple[int, ...], str] = {}
+
+    def capture(self, rip: int, rsp: int, own_code: Callable[[int], bool]) -> Tuple[int, ...]:
         try:
-            out = subprocess.run(["nm", "-n", "--defined-only", exe], capture_output=True, text=True,
+            stack = os.pread(self.mem_fd, self.STACK_SCAN, rsp)
+        except (OSError, OverflowError, ValueError):
+            stack = b""
+        words = memoryview(stack)[:len(stack) - len(stack) % 8].cast("Q")
+        return (rip, *[value for value in words if own_code(value)])
+
+    def _load(self) -> None:
+        import subprocess
+        self.starts = []
+        try:
+            out = subprocess.run(["nm", "-n", "--defined-only", self.exe], capture_output=True, text=True,
                                  timeout=30).stdout
         except (OSError, subprocess.SubprocessError):
             out = ""
@@ -23031,35 +23362,45 @@ class _CallSites:
                 continue
             label = fields[2]
             self.starts.append(int(fields[0], 16))
-            self.names.append(label_names.get(label) or _demangle_label(label))
-        self.cache: Dict[Tuple[int, ...], str] = {}
+            self.names.append(self.label_names.get(label) or _demangle_label(label))
 
     def _function(self, addr: int) -> Optional[int]:
-        index = self._bisect.bisect_right(self.starts, addr) - 1
+        import bisect
+        assert self.starts is not None
+        index = bisect.bisect_right(self.starts, addr) - 1
         return index if index >= 0 else None
 
-    def _read(self, addr: int, size: int) -> bytes:
-        try:
-            return os.pread(self.mem_fd, size, addr)
-        except (OSError, OverflowError, ValueError):
-            return b""
+    def _code_bytes(self, addr: int, size: int) -> bytes:
+        """Bytes of the executable's code at a run-time address, read from the
+        file (the process may be gone)."""
+        for start, end, offset in self.code_ranges:
+            if start <= addr and addr + size <= end:
+                if start not in self._code:
+                    try:
+                        with open(self.exe, "rb") as handle:
+                            handle.seek(offset)
+                            self._code[start] = handle.read(end - start)
+                    except OSError:
+                        self._code[start] = b""
+                data = self._code[start]
+                return data[addr - start:addr - start + size]
+        return b""
 
-    def site(self, rip: int, rsp: int, own_code: Callable[[int], bool]) -> str:
+    def resolve(self, raw: Any) -> str:
+        if isinstance(raw, str) or not raw:
+            return raw or ""
+        if self.starts is None:
+            self._load()
         if not self.starts:
             return ""
-        frames: List[int] = []
-        current = self._function(rip)
+        current = self._function(raw[0])
         if current is None:
             return ""
-        frames.append(current)
-        stack = self._read(rsp, self.STACK_SCAN)
-        for offset in range(0, len(stack) - 7, 8):
+        frames = [current]
+        for ret in raw[1:]:
             if len(frames) >= self.MAX_FRAMES or self.names[frames[-1]] in ("main", "_start"):
                 break
-            ret = int.from_bytes(stack[offset:offset + 8], "little")
-            if not own_code(ret):
-                continue
-            insn = self._read(ret - 5, 5)
+            insn = self._code_bytes(ret - 5, 5)
             if len(insn) != 5 or insn[0] != 0xE8:
                 continue
             target = (ret + int.from_bytes(insn[1:], "little", signed=True)) & 0xFFFFFFFFFFFFFFFF
@@ -23075,6 +23416,80 @@ class _CallSites:
             text = " <- ".join(self.names[index] for index in frames if self.names[index] != "_start")
             self.cache[key] = text
         return text
+
+
+def _elf_code_range(path: str) -> Optional[Tuple[int, int]]:
+    """[lowest, highest) address of a non-PIE x86-64 executable's code (its
+    executable PT_LOAD segments), or None (a PIE, or not an ELF file)."""
+    import struct
+    try:
+        with open(path, "rb") as handle:
+            header = handle.read(64)
+            if len(header) < 64 or header[:4] != b"\x7fELF" or header[4] != 2:
+                return None
+            e_type = struct.unpack_from("<H", header, 16)[0]
+            if e_type != 2:          # ET_EXEC only: a PIE's address is not known before it runs
+                return None
+            phoff = struct.unpack_from("<Q", header, 32)[0]
+            phentsize, phnum = struct.unpack_from("<HH", header, 54)
+            handle.seek(phoff)
+            table = handle.read(phentsize * phnum)
+    except OSError:
+        return None
+    lo, hi = None, None
+    for index in range(phnum):
+        p_type, p_flags, _off, p_vaddr, _paddr, _filesz, p_memsz, _align = struct.unpack_from(
+            "<IIQQQQQQ", table, index * phentsize)
+        if p_type == 1 and p_flags & 1:     # PT_LOAD, PF_X
+            lo = p_vaddr if lo is None else min(lo, p_vaddr)
+            hi = p_vaddr + p_memsz if hi is None else max(hi, p_vaddr + p_memsz)
+    if lo is None or hi is None or (lo >> 32) != ((hi - 1) >> 32):
+        return None
+    return lo, hi
+
+
+def _seccomp_trace_filter(numbers: Sequence[int], code_range: Optional[Tuple[int, int]] = None,
+                          ) -> Optional[Tuple[Any, Any]]:
+    """A seccomp BPF program that returns SECCOMP_RET_TRACE for the given
+    x86-64 system calls made from `code_range` (the executable's own code;
+    any address when None) and SECCOMP_RET_ALLOW for every other: (sock_fprog,
+    the instruction array it points at, kept alive with it).  Calls from
+    libc, or from a program the traced one runs, are never stopped."""
+    import ctypes
+
+    class _Insn(ctypes.Structure):
+        _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte), ("jf", ctypes.c_ubyte),
+                    ("k", ctypes.c_uint)]
+
+    class _Prog(ctypes.Structure):
+        _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.POINTER(_Insn))]
+
+    if not numbers or len(numbers) > 200:
+        return None
+    LD_W_ABS, JEQ_K, JGE_K, RET_K = 0x20, 0x15, 0x35, 0x06
+    RET_ALLOW, RET_TRACE, AUDIT_ARCH_X86_64 = 0x7FFF0000, 0x7FF00000, 0xC000003E
+    # Built with symbolic targets ("allow" / "trace" / None for the next
+    # instruction), then resolved to the relative offsets BPF uses.
+    program: List[Tuple[int, Any, Any, int]] = [(LD_W_ABS, None, None, 4),
+                                                (JEQ_K, None, "allow", AUDIT_ARCH_X86_64)]
+    if code_range is not None:
+        lo, hi = code_range
+        program += [(LD_W_ABS, None, None, 12), (JEQ_K, None, "allow", lo >> 32),
+                    (LD_W_ABS, None, None, 8), (JGE_K, None, "allow", lo & 0xFFFFFFFF),
+                    (JGE_K, "allow", None, hi & 0xFFFFFFFF)]
+    program.append((LD_W_ABS, None, None, 0))
+    program += [(JEQ_K, "trace", None, nr) for nr in numbers]
+    allow_at = len(program)
+    program += [(RET_K, None, None, RET_ALLOW), (RET_K, None, None, RET_TRACE)]
+    targets = {"allow": allow_at, "trace": allow_at + 1}
+    insns = []
+    for index, (code, jt, jf, k) in enumerate(program):
+        def offset(target: Any) -> int:
+            return 0 if target is None else targets[target] - index - 1
+        insns.append(_Insn(code, offset(jt), offset(jf), k))
+    array = (_Insn * len(insns))(*insns)
+    prog = _Prog(len(insns), ctypes.cast(array, ctypes.POINTER(_Insn)))
+    return prog, array
 
 
 def _trace_syscalls(exe_path: Path, argv: Sequence[str], label_names: Optional[Dict[str, str]] = None,
@@ -23106,30 +23521,54 @@ def _trace_syscalls(exe_path: Path, argv: Sequence[str], label_names: Optional[D
             "rsi", "rdi", "orig_rax", "rip", "cs", "eflags", "rsp", "ss", "fs_base", "gs_base",
             "ds", "es", "fs", "gs")]
 
+    PTRACE_CONT, PTRACE_O_TRACESECCOMP, PTRACE_EVENT_SECCOMP = 7, 0x80, 7
     exe = str(Path(exe_path).resolve())
+    filter_prog = _seccomp_trace_filter(sorted(_SYS_TRACED), _elf_code_range(exe))
+
     sys.stdout.flush()
     sys.stderr.flush()
+    report_r, report_w = os.pipe()
     pid = os.fork()
     if pid == 0:
         try:
+            os.close(report_r)
             if ptrace(PTRACE_TRACEME, 0, None, None) != 0:
                 os._exit(126)          # not traceable: exits before running
+            # Only the traced system calls stop the program (a seccomp
+            # filter); without one, every system call does.
+            filtered = False
+            if filter_prog is not None and libc.prctl(38, 1, 0, 0, 0) == 0:   # PR_SET_NO_NEW_PRIVS
+                filtered = libc.prctl(22, 2, ctypes.byref(filter_prog[0]), 0, 0) == 0   # SECCOMP_MODE_FILTER
+            # (close is a traced call now; the pipe closes on exec)
+            os.write(report_w, b"1" if filtered else b"0")
             os.execv(exe, [str(a) for a in argv])
         finally:
             os._exit(127)
+    os.close(report_w)
+    filtered = os.read(report_r, 1) == b"1"
+    os.close(report_r)
     _, status = os.waitpid(pid, 0)
     if not os.WIFSTOPPED(status):
         return None                    # never reached exec under trace
-    ptrace(PTRACE_SETOPTIONS, pid, None, ctypes.c_void_p(PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL))
+    # With the filter, the program's children are traced too (the filter is
+    # theirs as well, and a filtered call with no tracer fails): their stops
+    # are only let through, and they are released when the program ends.
+    PTRACE_O_TRACEFORK, PTRACE_O_TRACEVFORK, PTRACE_O_TRACECLONE, PTRACE_DETACH = 0x2, 0x4, 0x8, 17
+    options = PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL
+    if filtered:
+        options |= PTRACE_O_TRACESECCOMP | PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE
+    ptrace(PTRACE_SETOPTIONS, pid, None, ctypes.c_void_p(options))
 
     # The executable's code: only system calls made from it are the program's.
     code_ranges: List[Tuple[int, int]] = []
+    code_offsets: List[Tuple[int, int, int]] = []
     try:
         for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
             fields = line.split()
             if len(fields) >= 6 and "x" in fields[1] and os.path.realpath(fields[5]) == exe:
                 start, end = (int(part, 16) for part in fields[0].split("-"))
                 code_ranges.append((start, end))
+                code_offsets.append((start, end, int(fields[2], 16)))
     except OSError:
         pass
     try:
@@ -23162,35 +23601,102 @@ def _trace_syscalls(exe_path: Path, argv: Sequence[str], label_names: Optional[D
             return []
         return [int.from_bytes(data[:4], "little", signed=True), int.from_bytes(data[4:], "little", signed=True)]
 
-    sites = _CallSites(exe, mem_fd, label_names or {}) if mem_fd >= 0 else None
+    sites = _CallSites(exe, mem_fd, label_names or {}, code_offsets) if mem_fd >= 0 else None
     ledger = _MmapLedger()
     fds = _FdLedger(inherited)
+    if sites is not None:
+        ledger.site_resolver = fds.site_resolver = sites.resolve
     regs = _Regs()
     in_call = False
-    pending: Optional[Tuple[int, int, int, int, int, str]] = None
+    pending: Optional[Tuple[int, int, int, int, int, Any]] = None
     deliver = 0
+    # With the filter: run until a traced call's seccomp stop (its entry),
+    # then step to its exit, then run on.  Without it: stop at every call's
+    # entry and exit.
+    resume = PTRACE_CONT if filtered else PTRACE_SYSCALL
+    seccomp_stop = (signal.SIGTRAP | (PTRACE_EVENT_SECCOMP << 8))
+    WALL = 0x40000000
+    children: Set[int] = set()
+
+    def release_children() -> None:
+        """Detach the program's children still running (a stopped tracee
+        can be detached; each is stopped first, then let go)."""
+        for child in list(children):
+            try:
+                os.kill(child, signal.SIGSTOP)
+            except OSError:
+                continue
+            for _ in range(1000):
+                try:
+                    wpid, status = os.waitpid(child, WALL)
+                except ChildProcessError:
+                    break
+                if not os.WIFSTOPPED(status):
+                    break
+                if os.WSTOPSIG(status) == signal.SIGSTOP and (status >> 16) == 0:
+                    ptrace(PTRACE_DETACH, child, None, None)
+                    os.kill(child, signal.SIGCONT)
+                    break
+                ptrace(PTRACE_CONT, child, None, None)
+        children.clear()
+
+    resume_main = True
     try:
         while True:
-            ptrace(PTRACE_SYSCALL, pid, None, ctypes.c_void_p(deliver))
-            deliver = 0
-            _, status = os.waitpid(pid, 0)
+            if resume_main:
+                ptrace(resume, pid, None, ctypes.c_void_p(deliver))
+                deliver = 0
+            resume_main = True
+            if filtered:
+                wpid, status = os.waitpid(-1, WALL)
+            else:
+                wpid, status = os.waitpid(pid, 0)
+            if wpid != pid:
+                # One of the program's children: let it run.
+                resume_main = False
+                if not os.WIFSTOPPED(status):
+                    children.discard(wpid)
+                    continue
+                children.add(wpid)
+                signal_number = os.WSTOPSIG(status)
+                passed = 0 if (status >> 16) or signal_number in (signal.SIGTRAP, signal.SIGSTOP) else signal_number
+                ptrace(PTRACE_CONT, wpid, None, ctypes.c_void_p(passed))
+                continue
             if os.WIFEXITED(status):
+                release_children()
                 return os.WEXITSTATUS(status), ledger, fds
             if os.WIFSIGNALED(status):
+                release_children()
                 return 128 + os.WTERMSIG(status), ledger, fds
             if not os.WIFSTOPPED(status):
                 continue
             stop = os.WSTOPSIG(status)
+            if filtered and (status >> 16) and (status >> 8) != seccomp_stop:
+                continue                       # fork / clone / exec event: run on
+            if filtered and (status >> 8) == seccomp_stop:
+                ptrace(PTRACE_GETREGS, pid, None, ctypes.byref(regs))
+                nr = regs.orig_rax
+                pending = None
+                if own_code(regs.rip):
+                    site = sites.capture(regs.rip, regs.rsp, own_code) if sites is not None else ""
+                    pending = (nr, regs.rdi, regs.rsi, regs.rdx, regs.r10, site)
+                in_call = True
+                resume = PTRACE_SYSCALL        # to this call's exit
+                continue
             if stop != (signal.SIGTRAP | 0x80):
                 # A signal for the program (its own SIGSEGV, ...): deliver it.
                 deliver = 0 if stop == signal.SIGTRAP else stop
                 continue
             ptrace(PTRACE_GETREGS, pid, None, ctypes.byref(regs))
-            if not in_call:
+            if filtered:
+                if signed(regs.rax) == -38 and in_call and pending is not None and regs.orig_rax == pending[0]:
+                    continue                   # the entry stop some kernels report after the seccomp one
+                resume = PTRACE_CONT
+            elif not in_call:
                 in_call = True
                 nr = regs.orig_rax
                 if nr in _SYS_TRACED and own_code(regs.rip):
-                    site = sites.site(regs.rip, regs.rsp, own_code) if sites is not None else ""
+                    site = sites.capture(regs.rip, regs.rsp, own_code) if sites is not None else ""
                     pending = (nr, regs.rdi, regs.rsi, regs.rdx, regs.r10, site)
                 continue
             in_call = False
@@ -26537,6 +27043,9 @@ def cli(
     parser.add_argument("-v", "--verbose", type=int, default=0, metavar="LEVEL", help="verbosity level (1=summary+timing, 2=per-function/DCE, 3=full debug, 4=optimization detail)")
     parser.add_argument("--no-extern-type-check", action="store_true", help="disable extern function argument count checking")
     parser.add_argument("--no-stack-check", action="store_true", help="disable stack underflow checking for builtins")
+    parser.add_argument("--check-rstack", action="store_true",
+                        help="make every word check that it returns with the return stack as it found it "
+                             "(exits 134 naming the word otherwise; also L2_CHECK_RSTACK=1)")
     parser.add_argument(
         "--no-cache",
         action="store_true",
@@ -26998,6 +27507,7 @@ def cli(
         compiler.assembler.enable_string_deduplication = string_deduplication_enabled
         compiler.assembler.enable_extern_type_check = extern_type_check_enabled
         compiler.assembler.enable_stack_check = stack_check_enabled
+        compiler.assembler.enable_rstack_check = _rstack_check_requested(args)
         compiler.assembler.verbosity = verbosity
         if args.dump_cfg is not None:
             compiler.assembler._need_cfg = True
@@ -27041,6 +27551,7 @@ def cli(
             f"macro_expansion_limit={args.macro_expansion_limit}",
             f"dce={int(not args.no_dce)}",
             f"word_table={int(bool(args.word_table))}",
+            f"rstack_check={int(_rstack_check_requested(args))}",
         ])
         return cache.flags_hash(
             args.debug,
@@ -27227,6 +27738,7 @@ def cli(
         compiler.assembler.enable_string_deduplication = string_deduplication_enabled
         compiler.assembler.enable_extern_type_check = extern_type_check_enabled
         compiler.assembler.enable_stack_check = stack_check_enabled
+        compiler.assembler.enable_rstack_check = _rstack_check_requested(args)
         compiler.assembler.verbosity = verbosity
 
         warnings_set = set(args.warnings)
@@ -27958,7 +28470,8 @@ def _run_cli_captured(
 # Environment variables that apply to one compile: a daemon job runs with the
 # client's values (set or unset), as a compile without the daemon would.
 # main.py keeps the same list.
-_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT", "L2_CT_RUN_VM")
+_DAEMON_JOB_ENV = ("L2_NASM_PARALLEL", "L2_ASM_CACHE", "L2_ASM_CACHE_DIR", "L2_CT_MERGED_JIT", "L2_CT_RUN_VM",
+                   "L2_CHECK_RSTACK")
 
 
 def _sanitize_job_env(raw: Any) -> Dict[str, Optional[str]]:

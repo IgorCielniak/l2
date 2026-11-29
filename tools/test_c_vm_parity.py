@@ -218,6 +218,38 @@ word twice dup + end
     "map-delete": ("", 'map-new "a" 1 map-set "b" 2 map-set "c" 3 map-set "b" map-delete puti cr'
                        ' "zz" map-delete puti cr map-keys repr puts cr'),
     "map-merge": ("", 'map-new "a" 1 map-set "b" 2 map-set map-new "b" 9 map-set "c" 3 map-set map-merge repr puts cr'),
+    # tokens, the token stream, and macro records
+    "lexeme": ("", '"abc" lexeme puts cr `xy` syntax>list 0 list-get lexeme puts cr'),
+    "token-slice": ("", '`größe` syntax>list 0 list-get 1 4 token-slice token-lexeme puts cr'),
+    "ct-parser-tail": ("""
+word tail-count ct-parser-tail list-length 0 > puti cr ct-parser-tail 0 list-get token-lexeme puts cr end
+immediate compile-only
+""", "tail-count 5 drop"),
+    "ct-parser-slice": ("""
+word grab ct-parser-get-pos dup 2 + ct-parser-slice dup list-length puti cr 1 list-get token-lexeme puts cr end
+immediate compile-only
+""", "grab 5 6 2drop"),
+    "ct-parser-expected": ("""
+word exp "5" ct-parser-expected puti cr token-lexeme puts cr
+  list-new "x" list-append "y" list-append ct-parser-expected puti cr nil? puti cr end
+immediate compile-only
+""", "exp 5 drop"),
+    "ct-parser-error-at": ("", '"boom" 1 1 ct-parser-error-at'),
+    "ct-macro-get-by-name": ("macro pm (a b) `$a $b +` emit ;",
+                             '"pm" ct-macro-get-by-name puti cr dup "parameters" map-get drop repr puts cr'
+                             ' dup "body" map-get drop syntax-length puti cr "metadata" map-get drop repr puts cr'
+                             ' "nope" ct-macro-get-by-name puti cr nil? puti cr'),
+    "ct-macro-set-by-name": ("macro pm (a b) `$a $b +` emit ;",
+                             '"pm" map-new "metadata" map-new "doc" "adds" map-set map-set ct-macro-set-by-name puti cr'
+                             ' "pm" ct-macro-get-by-name drop "metadata" map-get drop "doc" map-get drop puts cr'
+                             ' "pm" map-new "body" `\\` \\$a \\$b * \\` emit` map-set ct-macro-set-by-name puti cr'
+                             ' "pm" ct-macro-get-by-name drop "body" map-get drop syntax-length puti cr'
+                             ' "nope" map-new ct-macro-set-by-name puti cr'),
+    "ct-macro-set-by-name: the new body expands": ("""
+macro pm (a b) `$a $b +` emit ;
+word fix "pm" map-new "body" `\\` \\$a \\$b * \\` emit` map-set ct-macro-set-by-name drop end
+immediate compile-only
+""", "fix pm 3 4 puti cr"),
     "gensym": ("", '"my-x" gensym dup "my_x_" string-starts-with? puti cr "my-x" gensym string-equal? puti cr'),
     "ct-label-new": ("", '"L" ct-label-new "L" ct-label-new string-equal? puti cr'),
     "syntax-concat": ("", "`a b` `c` syntax-concat syntax-length puti cr"),

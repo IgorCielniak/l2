@@ -114,7 +114,6 @@ word toint
     for
         nip
     end
-    rdrop rdrop
 end
 
 #toint? [*, addr | len] -> [*, value | ok]
@@ -502,8 +501,9 @@ word rm_zero_len_str
     end
 end
 
-# emit_strs [*, addr | len] -> [*,  addr0, len0 ... addrN | lenN]
-# given an addr and len emits pairs (addr, len) of strings in the given memopry region
+# emit_strs [*, addr | len] -> [*,  addr0, len0 ... addrN, lenN | N]
+# given an addr and len emits pairs (addr, len) of the zero-terminated strings
+# in the given memory region, then their count
 word emit_strs
     0 >r
     >r
@@ -512,7 +512,7 @@ word emit_strs
         over over + rswap r> 1 + >r rswap
         while dup c@ 0 == r@ 0 > band do 1 + r> 1 - >r end
     end
-    drop rdrop
+    drop rdrop r>
 end
 
 # splitby [*, addr, len, sep_addr | sep_len] -> [*, addr0, len0 ... addrN, lenN | N]

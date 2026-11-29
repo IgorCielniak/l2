@@ -1,4 +1,4 @@
 {
-  "description": "libs/fn.sl through eval_program: functions, let, assignment, call syntax via a language pack token hook; the DSL mode needs the rewrite engine (Python only for now)",
+  "description": "libs/fn.sl through eval_program: functions, let, assignment, call syntax via a language pack token hook, and the DSL mode (rewrites)",
   "use_l2": true
 }

@@ -406,6 +406,297 @@ immediate compile-only
     "ct-definition-set-effect": ("word two 1 2 end", '"two" 0 2 ct-definition-set-effect puti cr "nope" 1 1 ct-definition-set-effect puti cr'),
     "ct-definition-effect": ("word three 1 2 3 end", '"three" 0 3 ct-definition-set-effect drop "three" ct-definition-effect'
                              ' puti cr puti cr puti cr "nope" ct-definition-effect puti cr nil? puti cr nil? puti cr'),
+    # the rewrite engine (handles are compared by use, not printed)
+    "ct-rewrite-add-reader": ("""
+word setup list-new "sq" list-append list-new "dup" list-append "*" list-append ct-rewrite-add-reader drop end
+immediate compile-only
+""", "setup 7 sq puti cr"),
+    "ct-rewrite-add-reader-named": ("""
+word setup "dbl" list-new "dbl" list-append list-new "2" list-append "*" list-append ct-rewrite-add-reader-named drop end
+immediate compile-only
+""", "setup 21 dbl puti cr"),
+    "ct-rewrite-add-grammar": ("""
+word setup list-new "$a" list-append "plus" list-append "$b" list-append
+  list-new "$a" list-append "$b" list-append "+" list-append ct-rewrite-add-grammar drop end
+immediate compile-only
+""", "setup 2 plus 3 puti cr"),
+    "ct-rewrite-add-grammar-named": ("""
+word setup "swapper" list-new "$*xs" list-append "rev!" list-append list-new "$*xs" list-append "swap" list-append
+  ct-rewrite-add-grammar-named drop end
+immediate compile-only
+""", "setup 1 2 rev! - puti cr"),
+    "ct-rewrite-run-on-list": ("", '"grammar" list-new "$x:int" list-append "inc" list-append'
+                                   ' list-new "$x" list-append "1" list-append "+" list-append ct-rewrite-add-grammar drop'
+                                   ' "grammar" list-new "5" list-append "inc" list-append "a" list-append ct-rewrite-run-on-list'
+                                   ' list-length puti cr repr puts cr'),
+    "ct-rewrite-dry-run": ("", '"reader" list-new "x" list-append list-new "y" list-append ct-rewrite-add-reader-named drop'
+                               ' "reader" list-new "x" list-append "x" list-append 1 ct-rewrite-dry-run'
+                               ' 0 list-get dup "rule" map-get drop puts cr "after" map-get drop repr puts cr repr puts cr'),
+    "ct-rewrite-remove": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader'
+                              ' dup ct-rewrite-remove puti cr ct-rewrite-remove puti cr'),
+    "ct-rewrite-clear-reader": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader drop'
+                                    ' ct-rewrite-clear-reader puti cr ct-rewrite-clear-reader puti cr'),
+    "ct-rewrite-clear-grammar": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-grammar drop'
+                                     ' ct-rewrite-clear-grammar puti cr'),
+    "ct-rewrite-list-reader": ("", '"n1" list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader-named drop'
+                                   ' ct-rewrite-list-reader dup list-length puti cr 0 list-get "name" map-get drop puts cr'),
+    "ct-rewrite-list-grammar": ("", 'ct-rewrite-list-grammar list-length puti cr'),
+    "ct-rewrite-set-loop-detection": ("", '0 ct-rewrite-set-loop-detection ct-rewrite-loop-detection? puti cr'
+                                          ' 1 ct-rewrite-set-loop-detection ct-rewrite-loop-detection? puti cr'),
+    "ct-rewrite-loop-detection?": ("", 'ct-rewrite-loop-detection? puti cr'),
+    "ct-rewrite-get-loop-reports": ("", 'ct-rewrite-get-loop-reports list-length puti cr'),
+    "ct-rewrite-clear-loop-reports": ("", 'ct-rewrite-clear-loop-reports puti cr'),
+    "ct-rewrite-set-max-steps": ("", '77 ct-rewrite-set-max-steps ct-rewrite-get-max-steps puti cr'),
+    "ct-rewrite-get-max-steps": ("", 'ct-rewrite-get-max-steps puti cr'),
+    "ct-rewrite-set-pipeline-active": ("", '"grammar" "extra" 1 ct-rewrite-set-pipeline-active'
+                                           ' "grammar" ct-rewrite-list-active-pipelines repr puts cr'
+                                           ' "grammar" "extra" 0 ct-rewrite-set-pipeline-active'
+                                           ' "grammar" ct-rewrite-list-active-pipelines repr puts cr'),
+    "ct-rewrite-list-active-pipelines": ("", '"reader" ct-rewrite-list-active-pipelines repr puts cr'),
+    "ct-rewrite-scope-push": ("", 'ct-rewrite-scope-push puti cr "reader" "p" 1 ct-rewrite-set-pipeline-active'
+                                  ' ct-rewrite-scope-pop puti cr "reader" ct-rewrite-list-active-pipelines repr puts cr'),
+    "ct-rewrite-scope-pop": ("", 'ct-rewrite-scope-pop puti cr'),
+    "ct-rewrite-rule-set-priority": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader'
+                                         ' dup 5 ct-rewrite-rule-set-priority puti cr ct-rewrite-rule-get-priority puti cr puti cr'),
+    "ct-rewrite-rule-get-priority": ("", '"reader" "nope" ct-rewrite-rule-get-priority puti cr nil? puti cr'),
+    "ct-rewrite-rule-set-enabled": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader'
+                                        ' dup 0 ct-rewrite-rule-set-enabled puti cr ct-rewrite-rule-get-enabled puti cr puti cr'),
+    "ct-rewrite-rule-get-enabled": ("", '"r1" list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader-named drop'
+                                        ' "reader" "r1" ct-rewrite-rule-get-enabled puti cr puti cr'),
+    "ct-rewrite-rule-set-pipeline": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader'
+                                         ' dup "side" ct-rewrite-rule-set-pipeline puti cr ct-rewrite-rule-get-pipeline puti cr puts cr'),
+    "ct-rewrite-rule-get-pipeline": ("", '"r2" list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader-named drop'
+                                         ' "reader" "r2" ct-rewrite-rule-get-pipeline puti cr puts cr'),
+    "ct-rewrite-rule-set-guard": ("""
+word never drop 0 end
+compile-only
+word setup list-new "sq" list-append list-new "dup" list-append "*" list-append ct-rewrite-add-reader
+  "never" ct-rewrite-rule-set-guard drop
+  list-new "sq" list-append list-new "1" list-append "+" list-append ct-rewrite-add-reader drop end
+immediate compile-only
+""", "setup 7 sq puti cr"),
+    "ct-rewrite-rule-get-guard": ("", 'list-new "q" list-append list-new "r" list-append ct-rewrite-add-reader'
+                                      ' dup "g" ct-rewrite-rule-set-guard drop ct-rewrite-rule-get-guard puti cr puts cr'),
+    "rewrites: a loop is detected": ("""
+word setup list-new "a" list-append list-new "b" list-append ct-rewrite-add-grammar drop
+  list-new "b" list-append list-new "a" list-append ct-rewrite-add-grammar drop end
+immediate compile-only
+""", "setup a"),
+    "rewrites: the step budget": ("""
+word setup 3 ct-rewrite-set-max-steps 0 ct-rewrite-set-loop-detection
+  list-new "grow" list-append list-new "grow" list-append "x" list-append ct-rewrite-add-reader drop end
+immediate compile-only
+""", "setup grow"),
+    "ct-lang-add-grammar-rewrite-named": ("""
+word setup "pk" ct-lang-create drop "pk" "twice" list-new "$v" list-append "twice" list-append
+  list-new "$v" list-append "2" list-append "*" list-append ct-lang-add-grammar-rewrite-named drop end
+immediate compile-only
+word on "pk" ct-lang-activate drop end
+immediate compile-only
+""", "setup on 4 twice puti cr"),
+    "ct-lang-add-reader-rewrite-named": ("""
+word setup "pk2" ct-lang-create drop "pk2" "seven" list-new "seven" list-append list-new "7" list-append
+  ct-lang-add-reader-rewrite-named drop "pk2" ct-lang-status drop "reader_rewrites" map-get drop list-length puti cr end
+immediate compile-only
+""", "setup"),
+    "ct-lang-active?": ("", '"pa" ct-lang-create drop "pa" ct-lang-active? puti cr "pa" ct-lang-activate drop "pa" ct-lang-active? puti cr'),
+    "ct-parser-session-begin": ("""
+word peek-then-undo ct-parser-session-begin ct-parser-consume token-lexeme puts cr ct-parser-session-rollback puti cr end
+immediate compile-only
+""", "peek-then-undo 9 puti cr"),
+    "ct-parser-session-commit": ("""
+word take ct-parser-session-begin ct-parser-consume drop ct-parser-session-commit puti cr end
+immediate compile-only
+""", "take 1 5 puti cr"),
+    "ct-parser-session-rollback": ("""
+word nested ct-parser-session-begin ct-parser-session-begin swap ct-parser-session-rollback puti cr
+  ct-parser-session-rollback puti cr end
+immediate compile-only
+""", "nested"),
+    "ct-parser-checkpoint": ("""
+word back ct-parser-checkpoint ct-parser-consume drop ct-parser-restore puti cr end
+immediate compile-only
+""", "back 3 puti cr"),
+    "ct-parser-restore": ("", 'map-new ct-parser-restore'),
+    # more language-pack words
+    "ct-lang-list": ("", '"zb" ct-lang-create drop "za" ct-lang-create drop ct-lang-list repr puts cr'),
+    "ct-lang-list-active": ("", '"zc" ct-lang-create drop "zd" ct-lang-create drop "zd" ct-lang-activate drop'
+                                ' ct-lang-list-active repr puts cr'),
+    "ct-lang-set-meta": ("", '"m1" ct-lang-create drop "m1" map-new "v" 3 map-set ct-lang-set-meta puti cr'
+                             ' "m1" ct-lang-get-meta puti cr repr puts cr'),
+    "ct-lang-get-meta": ("", '"nope" ct-lang-get-meta puti cr nil? puti cr'),
+    "ct-lang-set-token-hook-priority": ("""
+word h-a drop 0 end
+compile-only
+word setup "hp" ct-lang-create drop "hp" "h-a" ct-lang-add-token-hook dup 7 ct-lang-set-token-hook-priority puti cr
+  drop "hp" ct-lang-status drop "token_hooks" map-get drop 0 list-get "priority" map-get drop puti cr end
+immediate compile-only
+""", "setup"),
+    "ct-lang-set-token-hook-enabled": ("""
+word h-b drop 0 end
+compile-only
+word setup "he" ct-lang-create drop "he" "h-b" ct-lang-add-token-hook 0 ct-lang-set-token-hook-enabled puti cr
+  "he" ct-lang-status drop "token_hooks" map-get drop 0 list-get "enabled?" map-get drop puti cr end
+immediate compile-only
+""", "setup"),
+    "ct-lang-set-resource-priority": ("""
+word rw 1 end
+word setup "rp" ct-lang-create drop "rp" "rw" ct-lang-register-word drop "rp" "rw" 4 ct-lang-set-resource-priority
+  puti cr "rp" "rw" ct-lang-get-resource-priority puti cr puti cr end
+immediate compile-only
+""", "setup"),
+    "ct-lang-get-resource-priority": ("", '"rq" ct-lang-create drop "rq" "none" ct-lang-get-resource-priority puti cr nil? puti cr'),
+    "ct-lang-unregister-resource": ("""
+word gone 1 end
+word setup "ur" ct-lang-create drop "ur" ct-lang-activate drop "ur" "gone" ct-lang-register-word drop
+  "ur" "gone" ct-lang-unregister-resource puti cr "gone" ct-definition-exists? puti cr end
+immediate compile-only
+""", "setup"),
+    "ct-lang-remove": ("", '"rm" ct-lang-create drop "rm" ct-lang-remove puti cr "rm" ct-lang-remove puti cr'
+                           ' "rm" ct-lang-exists? puti cr'),
+    # syntax values
+    "syntax-get": ("", '`a b c` 1 syntax-get token-lexeme puts cr `a b c` -1 syntax-get token-lexeme puts cr'),
+    "syntax-slice": ("", '`a b c d` 1 3 syntax-slice repr puts cr `a b c d` -2 10 syntax-slice syntax-length puti cr'),
+    # source cursors
+    "source-cursor-new": ("", '"ab\\nc" "<s>" source-cursor-new source-cursor-pos puti cr'),
+    "source-cursor-read": ("", '"héllo" "<s>" source-cursor-new source-cursor-read puti cr source-cursor-read puti cr'
+                               ' source-cursor-pos puti cr'),
+    "source-cursor-peek": ("", '"xy" "<s>" source-cursor-new dup source-cursor-peek puti cr source-cursor-pos puti cr'),
+    "source-cursor-eof?": ("", '"x" "<s>" source-cursor-new dup source-cursor-eof? puti cr source-cursor-read drop'
+                               ' source-cursor-eof? puti cr'),
+    "source-cursor-pos": ("", '"xyz" "<s>" source-cursor-new 2 source-cursor-set-pos source-cursor-pos puti cr'),
+    "source-cursor-set-pos": ("", '"xyz" "<s>" source-cursor-new 9 source-cursor-set-pos'),
+    "source-cursor-slice": ("", '"héllo world" "<s>" source-cursor-new 1 5 source-cursor-slice puts cr'),
+    "source-cursor-span": ("", '"ab\\ncd" "<s>" source-cursor-new 3 5 source-cursor-span dup source-origin-start-line'
+                               ' puti cr dup source-origin-start-column puti cr source-origin-end puti cr'),
+    # diagnostic objects
+    "diagnostic-new": ("", '"warning" "my-code" nil "my-phase" "careful" "x" "<p>" ct-tokenizer-run 0 list-get token-origin'
+                           ' list-new diagnostic-new diagnostic-message puts cr'),
+    "diagnostic-severity": ("", '"note" "c" nil nil "m" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                                ' diagnostic-new diagnostic-severity puts cr'),
+    "diagnostic-code": ("", '"note" "c1" nil nil "m" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                            ' diagnostic-new diagnostic-code puts cr'),
+    "diagnostic-category": ("", '"error" "c" "my_cat" nil "m" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                                ' diagnostic-new diagnostic-category puts cr'),
+    "diagnostic-phase": ("", '"note" "c" nil "ph" "m" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                             ' diagnostic-new diagnostic-phase puts cr'),
+    "diagnostic-message": ("", '"note" "c" nil nil "hello" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                               ' diagnostic-new diagnostic-message puts cr'),
+    "diagnostic-primary": ("", '"note" "c" nil nil "m" "x yz" "<p>" ct-tokenizer-run 1 list-get token-origin list-new'
+                               ' diagnostic-new diagnostic-primary source-origin-start puti cr'),
+    "diagnostic-related": ("", '"note" "c" nil nil "m" "x" "<p>" ct-tokenizer-run 0 list-get token-origin'
+                               ' list-new map-new "kind" "see" map-set "origin" "q" "<r>" ct-tokenizer-run 0 list-get'
+                               ' token-origin map-set list-append diagnostic-new diagnostic-related dup list-length puti cr'
+                               ' 0 list-get "kind" map-get drop puts cr'),
+    "diagnostic-new: an error needs a category": ("", '"error" "c" nil nil "m" "x" "<p>" ct-tokenizer-run 0 list-get'
+                                                      ' token-origin list-new diagnostic-new'),
+    "ct-diagnostic-raise": ("", '"error" "c" "cat" nil "boom" "x" "<p>" ct-tokenizer-run 0 list-get token-origin list-new'
+                                ' diagnostic-new ct-diagnostic-raise'),
+    "ct-diagnostic-list": ("", 'ct-diagnostic-list list-length "w1" ct-diagnostic-warning ct-diagnostic-list list-length'
+                               ' swap - puti cr ct-diagnostic-list -1 list-get dup "severity" map-get drop puts cr'
+                               ' "message" map-get drop puts cr'),
+    # user events
+    "ct-event-subscribe": ("""
+word on-ping "payload" map-get drop "n" map-get drop puti cr end
+compile-only
+""", '"user.ping" "on-ping" nil ct-event-subscribe drop "user.ping" map-new "n" 5 map-set ct-event-emit puti cr'),
+    "ct-event-unsubscribe": ("""
+word on-pong drop 99 puti cr end
+compile-only
+""", '"user.pong" "on-pong" nil ct-event-subscribe dup ct-event-unsubscribe puti cr ct-event-unsubscribe puti cr'
+     ' "user.pong" nil ct-event-emit puti cr'),
+    "ct-event-emit": ("""
+word on-any "event" map-get drop puts cr end
+compile-only
+""", '"app.*" "on-any" nil ct-event-subscribe drop "app.start" nil ct-event-emit drop "other" nil ct-event-emit puti cr'),
+    "ct-event-emit-object": ("""
+word on-obj dup "timestamp_ns" map-get drop 123 != puti cr "payload" map-get drop "k" map-get drop puti cr end
+compile-only
+""", '"obj.e" "on-obj" nil ct-event-subscribe drop "obj.e" event-new "k" 8 event-payload-set'
+     ' "timestamp_ns" 123 map-set ct-event-emit-object puti cr'),
+    "ct-event-enabled?": ("", 'ct-event-enabled? puti cr'),
+    "ct-event-set-enabled": ("", '0 ct-event-set-enabled puti cr ct-event-enabled? puti cr 1 ct-event-set-enabled puti cr'),
+    "ct-event-stream-enabled?": ("", 'ct-event-stream-enabled? puti cr'),
+    "ct-event-stream-set-enabled": ("", '0 ct-event-stream-set-enabled puti cr'),
+    # definitions: records, bodies and changes (handles compared by use)
+    "ct-definition-get-by-name": ("word dw 1 2 + end", '"dw" ct-definition-get-by-name puti cr dup "name" map-get drop puts cr'
+                                  ' dup "kind" map-get drop puts cr dup "priority" map-get drop puti cr'
+                                  ' "compile-only?" map-get drop puti cr "nope" ct-definition-get-by-name puti cr nil? puti cr'),
+    "ct-definition-get": ("word dg 1 end", '"dg" ct-definition-get-by-name drop "handle" map-get drop'
+                          ' ct-definition-get puti cr "name" map-get drop puts cr'),
+    "ct-definition-candidates": ("word dc 1 end", '"dc" ct-definition-candidates dup list-length puti cr 0 list-get "name" map-get'
+                                 ' drop puts cr "zzz" ct-definition-candidates list-length puti cr'),
+    "ct-definition-body-by-name": ("word db 5 dup + end", '"db" ct-definition-body-by-name puti cr dup list-length puti cr'
+                                   ' 0 list-get dup "op" map-get drop puts cr "data" map-get drop puti cr'),
+    "ct-definition-body": ("word db2 7 end", '"db2" ct-definition-get-by-name drop "handle" map-get drop'
+                           ' ct-definition-body puti cr 0 list-get "data" map-get drop puti cr'),
+    "ct-definition-asm-by-name": (":asm da { nop } ;", '"da" ct-definition-asm-by-name puti cr string-strip puts cr'
+                                  ' "dup" ct-definition-asm-by-name puti cr drop'),
+    "ct-definition-asm": (":asm da2 { nop } ;", '"da2" ct-definition-get-by-name drop "handle" map-get drop'
+                          ' ct-definition-asm puti cr string-strip puts cr'),
+    "ct-definition-source-by-name": ("word ds 1 2 + end", '"ds" ct-definition-source-by-name puti cr puts cr'),
+    "ct-definition-source": ("word ds2 3 end", '"ds2" ct-definition-get-by-name drop "handle" map-get drop'
+                             ' ct-definition-source puti cr puts cr'),
+    "ct-definition-set-priority-by-name": ("word dp 1 end", '"dp" 9 ct-definition-set-priority-by-name puti cr'
+                                           ' "dp" ct-definition-get-by-name drop "priority" map-get drop puti cr'),
+    "ct-definition-set-priority": ("word dp2 1 end", '"dp2" ct-definition-get-by-name drop "handle" map-get drop 4'
+                                   ' ct-definition-set-priority puti cr "nope" 1 ct-definition-set-priority-by-name puti cr'),
+    "ct-definition-set-flags-by-name": ("word df 1 end", '"df" map-new "inline" 1 map-set ct-definition-set-flags-by-name puti cr'
+                                        ' "df" ct-definition-get-by-name drop "inline?" map-get drop puti cr'),
+    "ct-definition-set-flags": ("word df2 1 end", '"df2" ct-definition-get-by-name drop "handle" map-get drop'
+                                ' map-new "bogus" 1 map-set ct-definition-set-flags'),
+    "ct-definition-set-asm-by-name": (":asm sa { nop } ;", '"sa" "mov rax, rax" ct-definition-set-asm-by-name puti cr'
+                                      ' "sa" ct-definition-asm-by-name drop puts cr'),
+    "ct-definition-set-asm": ("word notasm 1 end", '"notasm" ct-definition-get-by-name drop "handle" map-get drop'
+                              ' "nop" ct-definition-set-asm'),
+    "ct-definition-set-body-by-name": ("""
+word target 1 end
+word fix "target" `40 2 +` ct-definition-set-body-by-name drop end
+immediate compile-only
+""", "fix target puti cr"),
+    "ct-definition-set-body": ("""
+word target2 1 end
+word fix2 "target2" ct-definition-get-by-name drop "handle" map-get drop `3 4 *` ct-definition-set-body puti cr end
+immediate compile-only
+""", "fix2 target2 puti cr"),
+    "ct-definition-rename-by-name": ("""
+word old-name 5 end
+word ren "old-name" "new-name" ct-definition-rename-by-name drop end
+immediate compile-only
+""", '"old-name" ct-definition-exists? puti cr ren new-name puti cr'),
+    "ct-definition-rename": ("word r1 1 end", '"r1" ct-definition-get-by-name drop "handle" map-get drop "r2"'
+                             ' ct-definition-rename puti cr "r2" ct-definition-exists? puti cr'),
+    "ct-definition-clone-by-name": ("""
+word orig 6 end
+word cl "orig" "copy" ct-definition-clone-by-name puti cr drop end
+immediate compile-only
+""", "cl copy orig + puti cr"),
+    "ct-definition-clone": ("word c1 1 end", '"c1" ct-definition-get-by-name drop "handle" map-get drop "c2"'
+                            ' ct-definition-clone puti cr drop "c2" ct-definition-exists? puti cr'),
+    "ct-definition-unregister-by-name": ("word u1 1 end", '"u1" ct-definition-unregister-by-name puti cr'
+                                         ' "u1" ct-definition-exists? puti cr "u1" ct-definition-unregister-by-name puti cr'),
+    "ct-definition-unregister": ("word u2 1 end", '"u2" ct-definition-get-by-name drop "handle" map-get drop'
+                                 ' ct-definition-unregister puti cr "u2" ct-definition-exists? puti cr'),
+    "ct-definition-prefer-l2": ("word pl 1 end", '"pl" ct-definition-get-by-name drop "handle" map-get drop'
+                                ' ct-definition-prefer-l2 puti cr "pl" ct-definition-get-by-name drop "prefer-l2?" map-get drop puti cr'),
+    "ct-definition-register-source": ("""
+word reg "word made 77 end" ct-definition-register-source list-length puti cr end
+immediate compile-only
+""", "reg made puti cr"),
+    "ct-definition-predeclare-all": ("", 'ct-definition-predeclare-all 1 puti cr'),
+    "i": ("""
+word loop-i 3 for i puti cr end end
+compile-only
+""", "loop-i"),
+    "ct-expansion-set-depth-limit": ("", '40 ct-expansion-set-depth-limit ct-expansion-get-depth-limit puti cr'),
+    "ct-expansion-get-depth-limit": ("", '0 ct-expansion-set-depth-limit'),
+    "ct-parser-unregister-block-opener": ("", '"blk" ct-parser-register-block-opener "blk" ct-parser-unregister-block-opener'
+                                          ' 1 puti cr'),
+    "ct-macro-get": ("macro mg (a) `$a` emit ;", '"mg" ct-definition-get-by-name drop "handle" map-get drop ct-macro-get'
+                     ' puti cr "parameters" map-get drop repr puts cr'),
+    "ct-macro-set": ("macro ms (a) `$a` emit ;", '"ms" ct-definition-get-by-name drop "handle" map-get drop'
+                     ' map-new "metadata" map-new "k" 1 map-set map-set ct-macro-set puti cr'
+                     ' "ms" ct-macro-get-by-name drop "metadata" map-get drop repr puts cr'),
     "gensym": ("", '"my-x" gensym dup "my_x_" string-starts-with? puti cr "my-x" gensym string-equal? puti cr'),
     "ct-label-new": ("", '"L" ct-label-new "L" ct-label-new string-equal? puti cr'),
     "syntax-concat": ("", "`a b` `c` syntax-concat syntax-length puti cr"),
@@ -455,16 +746,8 @@ immediate compile-only
 """, "coll a ( b ) c )"),
 }
 
-# Words main.c implements that are not CT API words of their own here, and
-# the rewrite words, which main.c registers (libraries that name them load)
-# but which stop with an error there for now.
-NOT_COMPARED = {"eval_program",
-                "ct-lang-add-grammar-rewrite-named", "ct-lang-add-reader-rewrite-named",
-                "ct-rewrite-add-grammar", "ct-rewrite-add-grammar-named", "ct-rewrite-add-reader",
-                "ct-rewrite-add-reader-named", "ct-rewrite-remove", "ct-rewrite-list-active-pipelines",
-                "ct-rewrite-rule-set-pipeline", "ct-rewrite-run-on-list", "ct-rewrite-scope-push",
-                "ct-rewrite-scope-pop", "ct-rewrite-set-loop-detection", "ct-rewrite-set-max-steps",
-                "ct-rewrite-set-pipeline-active"}
+# Words main.c implements that are not CT API words of their own here.
+NOT_COMPARED = {"eval_program"}
 
 
 def c_words() -> set:

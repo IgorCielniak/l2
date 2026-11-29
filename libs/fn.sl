@@ -135,7 +135,7 @@ word fn-dsl-lang-ensure
 end
 compile-only
 
-#fn-dsl-lang-status [*] -> [* | status]
+#fn-dsl-lang-status [*] -> [*, status | found]
 word fn-dsl-lang-status
 	fn-dsl-lang-name ct-lang-status
 end
@@ -406,8 +406,9 @@ word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*
 		1 -
 		0 rpick ">r" list-append drop
 		fn-translate-prologue-loop
-		end
-	drop
+	else
+		drop
+	end
 end
 compile-only
 
@@ -416,8 +417,9 @@ word fn-translate-epilogue-loop   # fn-translate-epilogue-loop [* | count] -> [*
 		1 -
 		0 rpick "rdrop" list-append drop
 		fn-translate-epilogue-loop
-		end
-	drop
+	else
+		drop
+	end
 end
 compile-only
 

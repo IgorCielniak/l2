@@ -23402,13 +23402,20 @@ _RE_ASM_R12_LEA = re.compile(r"^\s*lea\s+r12\s*,\s*\[\s*r12\s*([+-])\s*(\d+)\s*\
 _RE_ASM_R12_OTHER = re.compile(r"^\s*(?:mov|lea|xchg|pop|cmov\w*|add|sub|inc|dec|and|or|xor)\s+r12\b",
                                re.IGNORECASE)
 _RE_ASM_JUMP = re.compile(r"^\s*j[a-z]+\s", re.IGNORECASE)
+# A data stack operand: [r12], [r12 + N], [r12 - N]; anything else using r12
+# in an address (an index register) is not followed.
+_RE_ASM_R12_OPERAND = re.compile(r"\[\s*r12\s*(?:([+-])\s*(\d+)\s*)?\]", re.IGNORECASE)
+_RE_ASM_R12_ADDRESS = re.compile(r"\[[^\]]*\br12\b[^\]]*\]", re.IGNORECASE)
 
 
-def _asm_data_effect(body: str) -> Optional[int]:
-    """The net data stack effect (cells pushed) of an asm body that only
-    moves r12 by constants on its one path; None when it sets r12 another
-    way or branches around its stack moves."""
+def _asm_data_effect(body: str) -> Optional[Tuple[int, Optional[int]]]:
+    """(net cells pushed, cells below the entry top it reads or writes) of
+    an asm body that only moves r12 by constants on its one path; the
+    second is None when an address is not a constant offset of r12 (an
+    index register).  None when it sets r12 another way or branches around
+    its stack moves."""
     cells = 0
+    needs: Optional[int] = 0
     jumps = moves = False
     for line in body.splitlines():
         code = line.split(";", 1)[0]
@@ -23425,9 +23432,51 @@ def _asm_data_effect(body: str) -> Optional[int]:
             continue
         if _RE_ASM_R12_OTHER.match(code):
             return None
+        if needs is not None:
+            for address in _RE_ASM_R12_ADDRESS.findall(code):
+                operand = _RE_ASM_R12_OPERAND.fullmatch(address)
+                if operand is None:
+                    needs = None
+                    break
+                offset = int(operand.group(2) or 0) * (-1 if operand.group(1) == "-" else 1)
+                if offset % 8:
+                    needs = None
+                    break
+                # The cell at [r12 + 8k] is k cells below the current top.
+                needs = max(needs, offset // 8 + 1 - cells)
     if jumps and moves:
         return None
-    return cells
+    return cells, needs
+
+
+_CT_EFFECTS_CACHE: Optional[Dict[str, Tuple[Optional[int], Optional[int]]]] = None
+
+
+def _ct_intrinsic_effects() -> Dict[str, Tuple[Optional[int], Optional[int]]]:
+    """The documented effects of the compile-time built-ins (the CT
+    reference in docs.py), in values: {name: (inputs, outputs)}, a side
+    written with `...` being None."""
+    global _CT_EFFECTS_CACHE
+    if _CT_EFFECTS_CACHE is None:
+        table: Dict[str, Tuple[Optional[int], Optional[int]]] = {
+            _UNQUOTE_BEGIN: (0, 0), _UNQUOTE_END: (1, 0)}
+        try:
+            text = (Path(__file__).resolve().parent / "docs.py").read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        for m in re.finditer(r'"  ([^\s"]+)\s+(\[[^\]]*\]\s*->\s*\[[^\]]*\])', text):
+            name = m.group(1)
+            if name in table:
+                continue
+            effect = _parse_stack_effect_comment_full("#" + m.group(2) + "\nword x", len(m.group(2)) + 2)
+            if effect is not None:
+                table[name] = effect
+        _CT_EFFECTS_CACHE = table
+    return _CT_EFFECTS_CACHE
+
+
+_DS_NO_RETURN_WORDS = _RSTACK_NO_RETURN_WORDS | {"ct-diagnostic-error", "ct-diagnostic-error-at",
+                                                 "ct-diagnostic-raise", "die", "abort"}
 
 
 def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Optional["Word"]],
@@ -23435,32 +23484,44 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
     """Words whose data stack effect is inconsistent, or disagrees with their
     `[...] -> [...]` comment, found without running them: each path through
     a word is followed with its stack depth (literals, the words it calls,
-    each with its own net effect, `for` counts, branch conditions, list
+    each with its own effect, `for` counts, branch conditions, list
     literals), and every path must leave the same depth, which must be what
-    the comment says.  An :asm word's effect is read from its `add`/`sub` of
-    r12.  A word whose depth cannot be followed (a stack switch, `jmp`, a
-    loop that changes the depth, a call to such a word) is taken from its
-    comment, or not checked; a comment with `...` on a side declares a
-    varying effect and is not compared."""
+    the comment says; nor may a word reach deeper than the inputs its
+    comment lists.  An :asm word's effect is read from its `add`/`sub` of
+    r12 and its [r12 + N] operands; a compile-time built-in's from the CT
+    reference.  Compile-only and immediate words are checked too, with a
+    string literal as one value (as in the compile-time VM).  A word whose
+    depth cannot be followed (a stack switch, `jmp`, a loop that changes the
+    depth, a call to such a word) is taken from its comment, or not checked;
+    a comment with `...` on a side declares a varying effect."""
     effects: Dict[str, Any] = {}
     busy: Set[str] = set()
     problems: Dict[str, str] = {}
     by_name = {d.name: d for d in definitions}
+    ct_table = _ct_intrinsic_effects()
 
     def declared(defn: Any) -> Optional[int]:
         ins, outs = getattr(defn, "stack_inputs", None), getattr(defn, "stack_outputs", None)
         return None if ins is None or outs is None else outs - ins
 
+    def declared_effect(defn: Any) -> Optional[Tuple[int, Optional[int]]]:
+        net = declared(defn)
+        return None if net is None else (net, defn.stack_inputs)
+
     def varying(defn: Any) -> bool:
         return getattr(defn, "effect_comment", False) and declared(defn) is None
 
-    def compare(defn: Any, net: int) -> None:
+    def compare(defn: Any, net: int, needs: Optional[int]) -> None:
         expected = declared(defn)
+        how = "declares" if getattr(defn, "effect_exact", False) else "has the comment"
         if expected is not None and expected != net:
-            how = "declares" if getattr(defn, "effect_exact", False) else "has the comment"
             problems[defn.name] = (
                 f"{how} [{defn.stack_inputs} in] -> [{defn.stack_outputs} out] "
                 f"(net {expected:+d}) but its net effect is {net:+d}")
+        elif expected is not None and needs is not None and needs > defn.stack_inputs:
+            problems[defn.name] = (
+                f"{how} [{defn.stack_inputs} in] but reads {needs} cells below its entry "
+                f"(it uses values its caller did not pass)")
 
     def effect_of(name: str) -> Any:
         if name in effects:
@@ -23471,28 +23532,34 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
             if word is None:
                 return None
             if getattr(word, "is_extern", False):
-                return word.extern_outputs - word.extern_inputs
+                return word.extern_outputs - word.extern_inputs, word.extern_inputs
             defn = word.definition
             if defn is None:
-                return None
+                if name in _DS_NO_RETURN_WORDS:
+                    return _NO_RETURN
+                ins_outs = ct_table.get(name)
+                if ins_outs is None or ins_outs[0] is None or ins_outs[1] is None:
+                    return None
+                return ins_outs[1] - ins_outs[0], ins_outs[0]
         if name in busy:
-            return declared(defn)          # recursion: trust the comment
+            return declared_effect(defn)        # recursion: trust the comment
         if isinstance(defn, AsmDefinition):
-            net = _asm_data_effect(defn.body)
-            if net is not None:
-                compare(defn, net)
-            effects[name] = net if net is not None else declared(defn)
+            effect = _asm_data_effect(defn.body)
+            if effect is not None:
+                compare(defn, effect[0], effect[1])
+            effects[name] = effect if effect is not None else declared_effect(defn)
             return effects[name]
         busy.add(name)
         try:
-            net = follow(defn)
+            effect = follow(defn)
         finally:
             busy.discard(name)
-        effects[name] = net if net is not None else declared(defn)
+        effects[name] = effect if effect is not None else declared_effect(defn)
         return effects[name]
 
     def follow(defn: Any) -> Any:
         body = list(defn.body)
+        ct_values = getattr(defn, "compile_only", False) or getattr(defn, "immediate", False)
         labels = {str(op.data): i for i, op in enumerate(body) if op._opcode == OP_LABEL}
         loop_begin = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_BEGIN}
         loop_end = {op.data["loop"]: i for i, op in enumerate(body) if op._opcode == OP_FOR_END}
@@ -23511,6 +23578,16 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
 
         seen: Dict[int, Tuple[int, Tuple[int, ...]]] = {}
         exits: Dict[int, int] = {}
+        needs: List[Optional[int]] = [0]      # cells below the entry top that are read (None: unknown)
+
+        def reach(callee_needs: Optional[int], depth: int) -> None:
+            if needs[0] is None:
+                return
+            if callee_needs is None:
+                needs[0] = None
+            else:
+                needs[0] = max(needs[0], callee_needs - depth)
+
         work: List[Tuple[int, Tuple[int, Tuple[int, ...]]]] = [(0, (0, ()))]
         note: Optional[str] = None
         while work:
@@ -23533,7 +23610,7 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                 kind = op._opcode
                 depth, lists = state
                 if kind == OP_LITERAL:
-                    state = (depth + (2 if isinstance(op.data, str) else 1), lists)
+                    state = (depth + (2 if isinstance(op.data, str) and not ct_values else 1), lists)
                     pc += 1
                 elif kind in (OP_WORD_PTR, OP_LIST_LITERAL, OP_BSS_LIST_LITERAL, OP_SYNTAX, OP_BINDING):
                     state = (depth + 1, lists)
@@ -23548,7 +23625,7 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                     name = str(op.data)
                     if name == "jmp":
                         return None
-                    if name in _RSTACK_NO_RETURN_WORDS:
+                    if name in _DS_NO_RETURN_WORDS:
                         break
                     if name.startswith("__wl_"):
                         state = (depth + 1, lists)
@@ -23565,6 +23642,7 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                             argc = body[pc - 2].data
                         if argc is None:
                             return None
+                        reach(argc + 2, depth)
                         state = (depth - argc - 1, lists)
                     else:
                         effect = effect_of(name)
@@ -23572,9 +23650,11 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                             return None
                         if effect is _NO_RETURN:
                             break
-                        state = (depth + effect, lists)
+                        reach(effect[1], depth)
+                        state = (depth + effect[0], lists)
                     pc += 1
                 elif kind == OP_BRANCH_ZERO:
+                    reach(1, depth)
                     state = (depth - 1, lists)
                     target = labels.get(str(op.data))
                     before = body[pc - 1] if pc else None
@@ -23591,6 +23671,7 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
                             work.append((target, state))
                         pc += 1
                 elif kind == OP_FOR_BEGIN:
+                    reach(1, depth)
                     state = (depth - 1, lists)
                     end = loop_end.get(op.data["loop"])
                     if end is not None:
@@ -23624,12 +23705,10 @@ def _data_stack_problems(definitions: Sequence[Any], lookup: Callable[[str], Opt
         if len(exits) > 1:
             return None
         net = next(iter(exits))
-        compare(defn, net)
-        return net
+        compare(defn, net, needs[0])
+        return net, needs[0]
 
     for defn in definitions:
-        if getattr(defn, "compile_only", False):
-            continue
         if isinstance(defn, (Definition, AsmDefinition)):
             effect_of(defn.name)
     return sorted(problems.items())

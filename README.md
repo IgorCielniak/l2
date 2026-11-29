@@ -446,9 +446,13 @@ warning: stack effect: word 'branchy' leaves the stack +1 on one path and +0 on 
 warning: stack effect: word 'hm_clear' has the comment [1 in] -> [0 out] (net -1) but its net effect is +0
 ```
 
-An `:asm` word's effect is read from its `add`/`sub` of `r12`. A word the
-checker cannot follow (it switches stacks, uses `jmp`, or has a loop that
-changes the depth) is taken at its comment's word. `--no-stack-check` turns the
+It also warns when a word reads deeper
+than the inputs its comment lists (a word that uses a value its caller did not pass,
+even when its net effect is right). An `:asm` word's effect is read from its `add`/`sub`
+of `r12` and its `[r12 + N]` operands; a compile-time built-in's from the reference in
+`docs.py`. Compile-only and immediate words are checked too, with a string literal as one
+value, as in the compile-time VM. A word the checker cannot follow (it switches stacks,
+uses `jmp`, or has a loop that changes the depth) is taken at its comment's word. `--no-stack-check` turns the
 check off. Every stdlib and libs word carries such a comment.
 
 Generated code that knows its exact effect declares it in cells:

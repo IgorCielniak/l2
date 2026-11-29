@@ -61,12 +61,29 @@ word forever 5 while 1 do 1 + dup 10 > if break end end end
 #string-pair [*] -> [*, addr | len]
 word string-pair "hi" end
 
+#reads-deep [* | x] -> [* | y]
+# Net right, but it uses the value below its input.
+word reads-deep over + end
+
+#ct-branchy [* | flag] -> [* | name]
+# Compile-time code: a string literal is one value.
+word ct-branchy if "yes" else "no" "extra" end end
+compile-only
+
+#ct-ok [* | list] -> [* | list]
+word ct-ok "item" list-append end
+compile-only
+
 word main 0 end
 """)
         found = warnings_for(source, self.tmp / "effects")
         self.assertEqual(found, [
             "warning: stack effect: word 'branchy' leaves the stack +1 on one path and +0 on another where "
             "they meet (line 7)",
+            "warning: stack effect: word 'ct-branchy' leaves the stack +0 on one path and +1 on another where "
+            "they meet (line 31)",
+            "warning: stack effect: word 'reads-deep' has the comment [1 in] but reads 2 cells below its entry "
+            "(it uses values its caller did not pass)",
             "warning: stack effect: word 'wrong-comment' has the comment [2 in] -> [1 out] (net -1) but its net "
             "effect is +0",
         ])

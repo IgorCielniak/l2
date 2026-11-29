@@ -7187,7 +7187,12 @@ class Parser:
             raise ParseError("extern missing return type/name before '('", code="parser-extern-invalid")
 
         name_lexeme = prefix_tokens.pop()
-        if not _is_identifier(name_lexeme):
+        if _is_aliased_identifier(name_lexeme.lstrip("*")):
+            stars = len(name_lexeme) - len(name_lexeme.lstrip("*"))
+            if stars:
+                prefix_tokens.append("*" * stars)
+            name_lexeme = name_lexeme[stars:]
+        elif not _is_identifier(name_lexeme):
             prefix_name, suffix_name = _split_trailing_identifier(name_lexeme)
             if suffix_name is None:
                 raise ParseError(f"extern expected identifier before '(' but got '{name_lexeme}'", code="parser-extern-invalid")
@@ -7195,7 +7200,7 @@ class Parser:
             if prefix_name:
                 prefix_tokens.append(prefix_name)
 
-        if not _is_identifier(name_lexeme):
+        if not _is_identifier(name_lexeme) and not _is_aliased_identifier(name_lexeme):
             raise ParseError(f"extern expected identifier before '(' but got '{name_lexeme}'", code="parser-extern-invalid")
 
         ret_type = _normalize_c_type_tokens(prefix_tokens, allow_default=True)
@@ -7456,11 +7461,20 @@ class Parser:
                              f"at {where()}, got {path_token.lexeme!r}", code="import-malformed")
         self.pos += 1
         self._last_token = path_token
+        alias = None
+        if (self.pos + 1 < len(self.tokens) and self.tokens[self.pos].lexeme == "as"
+                and self.tokens[self.pos + 1].line == path_token.line):
+            # `import "x.sl" as m`: the file's own names become m.NAME.
+            alias = self.tokens[self.pos + 1].lexeme
+            if not re.fullmatch(r"[A-Za-z_][\w-]*", alias):
+                raise ParseError(f"import alias must be a name, got {alias!r} at {where()}", code="import-malformed")
+            self.pos += 2
+            self._last_token = self.tokens[self.pos - 1]
         compiler = getattr(self, "_compiler_ref", None)
         if compiler is None:
             raise ParseError(f"cannot import {target!r} at {where()}: no compiler source loader", code="import-unresolved")
         support = token in self._support_import_tokens
-        new_tokens = compiler._import_request(token, target, support=support)
+        new_tokens = compiler._import_request(token, target, support=support, alias=alias)
         if new_tokens:
             self.tokens[self.pos:self.pos] = new_tokens
 
@@ -7701,59 +7715,9 @@ class Parser:
         self.publish_definition_changes(changes)
 
     def _parse_py_definition(self, token: Token) -> None:
-        if self._eof():
-            raise ParseError(f"definition name missing after ':py' at {token.line}:{token.column + 1}", code="parser-py-invalid")
-        name_token = self._consume()
-        if self._eof():
-            raise ParseError(f"expected '{{' after py name '{name_token.lexeme}', got end of input", code="parser-py-invalid")
-        brace_token = self._consume()
-        if brace_token.lexeme != "{":
-            raise ParseError(f"expected '{{' after py name at {brace_token.line}:{brace_token.column + 1}", code="parser-py-invalid")
-        block_start = brace_token.end
-        block_end: Optional[int] = None
-        _tokens = self.tokens
-        _tlen = len(_tokens)
-        _pos = self.pos
-        while _pos < _tlen:
-            nt = _tokens[_pos]
-            _pos += 1
-            if nt.lexeme == "}":
-                block_end = nt.start
-                break
-        self.pos = _pos
-        if block_end is None:
-            raise ParseError("missing '}' to terminate py body", code="parser-py-invalid")
-        import textwrap
-        brace_text = self._source_text_of(brace_token)
-        if brace_text is None:
-            raise ParseError(f"py body for '{name_token.lexeme}' has no source text", code="parser-py-invalid")
-        py_body = textwrap.dedent(brace_text[block_start:block_end])
-        priority = self._consume_pending_priority()
-        word = Word(name=name_token.lexeme, priority=priority)
-        word.source_origin = token
-        namespace = self._py_exec_namespace()
-        try:
-            exec(py_body, namespace)
-        except Exception as exc:  # pragma: no cover - user code
-            raise ParseError(f"python macro body for '{word.name}' raised: {exc}", code="py-definition-failed") from exc
-        macro_fn = namespace.get("macro")
-        intrinsic_fn = namespace.get("intrinsic")
-        if macro_fn is None and intrinsic_fn is None:
-            raise ParseError("python definition must define 'macro' or 'intrinsic'", code="py-definition-failed")
-        if macro_fn is not None:
-            word.macro = macro_fn
-            word.immediate = True
-        if intrinsic_fn is not None:
-            word.intrinsic = intrinsic_fn
-        if self._eof():
-            raise ParseError("py definition missing terminator ';'", code="parser-py-invalid")
-        terminator = self._consume()
-        if terminator.lexeme != ";":
-            raise ParseError(f"expected ';' after py definition at {terminator.line}:{terminator.column + 1}", code="parser-py-invalid")
-        word.source_text = self._declaration_source(token, terminator)
-        self._commit_source_candidate(word)
-
-    # -- Definition candidates --------------------------------------
+        raise ParseError(f"`:py` definitions are not part of L2 at {token.line}:{token.column + 1}: write the "
+                         "word in L2 (compile-only words, macros and the compile-time API)",
+                         code="parser-py-invalid")
 
     def definition_events_active(self) -> bool:
         """Definition change records are built only when someone wants
@@ -7844,9 +7808,6 @@ class Parser:
         if name_token is not None and not text[token.end:token.end + 512].lstrip().startswith(name_token.lexeme):
             return None
         return _parse_stack_effect_comment_full(text, token.start)
-
-    def _py_exec_namespace(self) -> Dict[str, Any]:
-        return dict(PY_EXEC_GLOBALS)
 
     def _append_op(self, node: Op) -> None:
         if self.capture_op_locations and node.loc is None:
@@ -9707,6 +9668,7 @@ class CompileTimeVM:
 
     def _dlsym(self, name: str) -> Any:
         """Look up a symbol across all dl handles, return a raw function pointer or None."""
+        name = _extern_symbol(name)
         for handle in self._dl_handles:
             try:
                 return getattr(handle, name)
@@ -13235,7 +13197,14 @@ def _c_type_prefix_token(lexeme: str) -> bool:
     if not lexeme or lexeme in _C_EXTERN_STOP_WORDS:
         return False
     bare = lexeme.replace("*", "")
-    return bare == "" or _is_identifier(bare)
+    return bare == "" or _is_identifier(bare) or _is_aliased_identifier(bare)
+
+
+def _is_aliased_identifier(text: str) -> bool:
+    """`alias.name` (from `import ... as alias`): an alias, then identifiers."""
+    alias, dot, rest = text.partition(".")
+    return (bool(dot) and re.fullmatch(r"[A-Za-z_][\w-]*", alias) is not None
+            and all(_is_identifier(part) for part in rest.split(".")))
 
 
 def _split_trailing_identifier(text: str) -> Tuple[str, Optional[str]]:
@@ -14758,8 +14727,8 @@ class Assembler:
 
     def _emit_externs(self, text: List[str]) -> None:
         externs = sorted([w.name for w in self._emit_words.values() if getattr(w, "is_extern", False)])
-        for name in externs:
-            text.append(f"extern {name}")
+        for name in sorted({_extern_symbol(name) for name in externs}):
+            text.append(f"extern ${name}")
 
     def emit(self, module: Module, debug: bool = False, entry_mode: str = "program", c_abi: bool = False, module_name: str = "l2") -> Emission:
         if entry_mode not in {"program", "library"}:
@@ -15741,9 +15710,12 @@ class Assembler:
         position-independent code, where a function from outside it is reached through the PLT:
         `ld -shared` refuses a direct `call` to one. The linker turns a PLT call into a direct
         one when the function ends up in the same image."""
+        # `$name`: NASM reads it as a name even when it is a keyword or a
+        # mnemonic (an extern `abs`, `div`, ...).
+        symbol = _extern_symbol(name)
         if self._export_all_defs:
-            return f"    call {name} wrt ..plt"
-        return f"    call {name}"
+            return f"    call ${symbol} wrt ..plt"
+        return f"    call ${symbol}"
 
     def _emit_extern_wordref(self, name: str, word: Word, builder: FunctionEmitter) -> None:
         inputs = getattr(word, "extern_inputs", 0)
@@ -20658,17 +20630,6 @@ def _register_compile_time_primitives(dictionary: Dictionary) -> None:
 
 
 
-PY_EXEC_GLOBALS: Dict[str, Any] = {
-    "MacroContext": MacroContext,
-    "Token": Token,
-    "Op": Op,
-    "StructField": StructField,
-    "Definition": Definition,
-    "Module": Module,
-    "ParseError": ParseError,
-    "emit_definition": _struct_emit_definition,
-    "is_identifier": _is_identifier,
-}
 
 
 def _parse_cfield_type(parser: Parser, struct_name: str) -> str:
@@ -21262,6 +21223,126 @@ def _extract_struct_fields(body: str) -> List[Tuple[str, str]]:
     return fields
 
 
+# ---- Import aliases -----------------------------------------------------
+# `import "x.sl" as m` / `cimport "x.h" as m`: the names the imported text
+# defines become `m.NAME`, its references to them too; names it uses from
+# elsewhere stay.  The text is read with L2's lexical rules (strings, char
+# literals and comments are left alone); main.c renames the same way.
+
+_ALIAS_DEFINING_WORDS = frozenset({"word", ":asm", ":py", "macro", "const", "struct", "cstruct",
+                                   "global", "sized_global"})
+_ALIAS_SEPARATORS = frozenset("(){};,[]")
+
+
+def _alias_lex(text: str) -> List[Tuple[int, int, bool, int]]:
+    """(start, end, is_name, line) for each token of `text`: names are
+    the tokens a rename may touch (not strings, char literals or separators);
+    comments are not tokens."""
+    out: List[Tuple[int, int, bool, int]] = []
+    i, n, line = 0, len(text), 1
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            line += 1
+            i += 1
+            continue
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "#":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch in _ALIAS_SEPARATORS:
+            out.append((i, i + 1, False, line))
+            i += 1
+            continue
+        if ch in "\"'":
+            j = i + 1
+            while j < n and text[j] != ch and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+            out.append((i, j, False, line))
+            i = j
+            continue
+        j = i
+        while j < n and not text[j].isspace() and text[j] not in _ALIAS_SEPARATORS and text[j] not in "\"'":
+            j += 1
+        out.append((i, j, True, line))
+        i = j
+    return out
+
+
+def _alias_names(text: str) -> Tuple[Set[str], Set[str]]:
+    """(names, struct prefixes) the text defines: the word after a defining
+    word; for `extern`, the word before the `(` of a C signature on its
+    line, else the word after it."""
+    toks = _alias_lex(text)
+    names: Set[str] = set()
+    prefixes: Set[str] = set()
+    for k, (a, b, is_name, line) in enumerate(toks):
+        if not is_name:
+            continue
+        word = text[a:b]
+        if word in _ALIAS_DEFINING_WORDS:
+            if k + 1 < len(toks) and toks[k + 1][2]:
+                name = text[toks[k + 1][0]:toks[k + 1][1]]
+                names.add(name)
+                if word in ("struct", "cstruct"):
+                    prefixes.add(name)
+        elif word == "extern":
+            name = None
+            m = k + 1
+            while m < len(toks) and toks[m][3] == line:
+                if text[toks[m][0]:toks[m][1]] == "(":
+                    prev = toks[m - 1]
+                    if m - 1 > k and prev[2]:
+                        name = text[prev[0]:prev[1]]
+                    break
+                m += 1
+            if name is None and k + 1 < len(toks) and toks[k + 1][2]:
+                name = text[toks[k + 1][0]:toks[k + 1][1]]
+            if name:
+                names.add(name)
+    return names, prefixes
+
+
+def _alias_rename_text(text: str, alias: str) -> str:
+    """`text` with the names it defines (and its references to them) as
+    `alias.NAME`; `&NAME` pointers too."""
+    names, prefixes = _alias_names(text)
+    if not names:
+        return text
+    pieces: List[str] = []
+    last = 0
+    for a, b, is_name, _ in _alias_lex(text):
+        if not is_name:
+            continue
+        word = text[a:b]
+        amp = word.startswith("&") and len(word) > 1
+        core = word[1:] if amp else word
+        if core in names or any(core.startswith(p + ".") for p in prefixes):
+            pieces.append(text[last:a])
+            pieces.append(("&" if amp else "") + f"{alias}.{core}")
+            last = b
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+def _extern_symbol(name: str) -> str:
+    """The C symbol of extern `name`: an aliased extern (`c.abs`, from
+    `cimport ... as c`) calls the function after the last dot."""
+    return name.rsplit(".", 1)[-1]
+
+
+def _import_alias(rest: str) -> Tuple[Optional[str], str]:
+    """(`as NAME` alias, the rest after it) of an import line's remainder."""
+    m = re.match(r"as\s+([A-Za-z_][\w-]*)(?:\s+|$)", rest.lstrip())
+    if m is None:
+        return None, rest
+    return m.group(1), rest.lstrip()[m.end():]
+
+
 class Compiler:
     def __init__(
         self,
@@ -21551,19 +21632,25 @@ class Compiler:
             return self._last_loaded_path
         return Path.cwd() / "<memory>"
 
-    def _import_request(self, import_token: Token, target: str, *, support: bool = False) -> List[Token]:
+    def _import_request(self, import_token: Token, target: str, *, support: bool = False,
+                        alias: Optional[str] = None) -> List[Token]:
         """Load the file named by a canonical `import "target"` request and
         return its tokens, or [] when it was already loaded.  `support`
-        requests load a frontend implementation with the core frontend."""
+        requests load a frontend implementation with the core frontend;
+        `alias` (`import ... as m`) renames the names the file defines."""
         importer = self._importing_file(import_token)
         try:
             target_path = self._resolve_import_target(importer, target)
         except ParseError as exc:
             origin = import_token.origin
             raise ParseError(f"{exc}\n  at {origin.path}:{origin.start_line}:{origin.start_column}", code="import-unresolved") from exc
-        if target_path in self._parse_seen:
+        # An aliased import is its own: the same file may also be imported
+        # plainly, or under another alias.
+        seen = self._parse_seen if alias is None else self.__dict__.setdefault("_alias_seen", set())
+        seen_key: Any = target_path if alias is None else (target_path, alias)
+        if seen_key in seen:
             return []
-        self._parse_seen.add(target_path)
+        seen.add(seen_key)
         self._loaded_files.add(target_path)
 
         importer_unit = self._units.get(importer)
@@ -21580,6 +21667,10 @@ class Compiler:
             unit = SourceUnit(target_path, text, [], {},
                               FrontendSpec(inherited.impl_path, inherited.entry, import_token.origin))
             self._units[target_path] = unit
+        if alias is not None:
+            if unit.frontend is not None:
+                raise ParseError(f"import ... as {alias}: {target_path} has a custom frontend", code="import-malformed")
+            unit = SourceUnit(unit.path, _alias_rename_text(unit.text, alias), unit.spans, unit.imports, None)
         return self._tokens_for_unit(unit)
 
     def _resolve_frontend_implementation(self, source_path: Path, target: str, origin: SourceOrigin) -> Path:
@@ -22460,6 +22551,12 @@ class Compiler:
 
                 extern_lines = _parse_c_header_externs(header_text)
                 struct_lines = _parse_c_header_structs(header_text)
+                # `cimport "x.h" as c`: the header's functions and structs
+                # become c.NAME (each extern still calls its C function).
+                alias, remainder = _import_alias(remainder)
+                if alias is not None:
+                    renamed = _alias_rename_text("\n".join(extern_lines + struct_lines), alias)
+                    extern_lines, struct_lines = renamed.split("\n") if renamed else [], []
 
                 # begin_segment_if_needed inline
                 if segment_start_global is None:
@@ -27013,7 +27110,7 @@ def _run_integrity_compiler_file_contract_checks(errors: List[str]) -> None:
             "if (strcmp(arg, \"--script\") == 0)",
             "ct_run_main = true;",
             "no_artifact = true;",
-            "usage: %s <source.sl> [-o output] [-D NAME] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]",
+            "usage: %s <source.sl> [-o output] [-D NAME] [-I dir] [-l lib] [--artifact exe|shared|static|obj] ",
         ]
         for fragment in required_main_c_fragments:
             if fragment not in main_c_text:

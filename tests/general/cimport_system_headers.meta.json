@@ -1,5 +1,5 @@
 {
-  "description": "cimport of stdio.h, stdlib.h and string.h; the exit code is strlen(\"hello\") + labs(-2)",
+  "description": "cimport of stdio.h, stdlib.h and string.h; the exit code is strlen(\"hello\") + abs(-2)",
   "libs": ["libc.so.6"],
   "expected_exit": 7
 }

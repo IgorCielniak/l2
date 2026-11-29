@@ -251,6 +251,21 @@ Each file is imported once, at the point where the parser reaches its
 `import` line, so compile-time code that runs earlier (for example a
 tokenizer change) applies to files imported later.
 
+An import can put the file's names under a prefix:
+
+```
+import geometry.sl as geo       # geometry.sl's `area` is geo.area
+cimport "/usr/include/stdlib.h" as c   # c.abs calls the C function abs
+```
+
+The names the file defines (words, `:asm` words, macros, constants, externs,
+structs with their generated words) get the prefix, and so do the file's own
+references to them, `&name` pointers included; the words it uses from elsewhere
+keep their names, and strings and comments are left alone. An aliased extern
+still calls its C function (the part after the last dot), so `cimport ... as c`
+keeps a header's `puts` or `abs` from replacing the stdlib's. A file can be
+imported plainly and under an alias, or under several aliases.
+
 ### Custom Frontends
 
 A file can hand its whole syntax to a frontend written in L2 by starting
@@ -913,10 +928,30 @@ For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it ret
 The library has its own compiler (in C), which supports the compile-time language:
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
-provenance, `cstruct`, `cimport` and custom frontends. Not there: `:py` definitions.
+provenance, `cstruct`, `cimport` and custom frontends: the same language as the Python
+compiler.
 `tools/test_c_vm_parity.py` checks that every word the C compiler implements behaves as
 in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
 compares with the compiled programs' output.
+
+The same compiler is also a program, `build/l2c` (built by `tools/build_l2_lib.sh`),
+which compiles about ten times faster than the Python compiler:
+
+```bash
+./build/l2c program.sl -o program                       # an executable
+./build/l2c lib.sl --artifact shared --c-abi            # libLIB.so and LIB.h
+./build/l2c lib.sl --artifact static                    # libLIB.a (or: obj)
+./build/l2c program.sl --emit-asm -o program.asm
+```
+
+As the Python compiler, it checks stack effects (`--no-stack-check`), optimizes
+(peephole rules, constant folding, unrolling of short constant loops, inlining of small
+`:asm` words, tail calls; `--no-peephole`, `--no-folding`, `--no-loop-unroll`,
+`--no-auto-inline`, `-O0`, `-O2`), and reports errors with their code, location, source
+line, notes and help, going on after a parse error to report up to 20.  The tools
+`tools/c_compile_parity.py`, `tools/c_stack_check_parity.py`,
+`tools/c_diagnostics_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
+compiler on the test suite.
 
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
 its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the

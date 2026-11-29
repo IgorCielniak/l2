@@ -66,8 +66,6 @@ HARMLESS_FLAGS = {"--no-cache"}
 # Tests whose eval output differs from the compiled program's for a reason
 # that is not a bug in main.c's compiler.
 KNOWN_DIFFERENCES = {
-    # Not in main.c's compiler.
-    "tests/general/py_raw_body": ":py definitions need the Python compiler",
     # A program's own entry point sets up the process's stacks: eval calls main.
     "tests/general/start_override": "eval calls main; there is no _start to override",
 }

@@ -532,18 +532,6 @@ def _run_docs_tui(
             ),
         },
         {
-            "name": ":py ... ;",
-            "category": "Definitions",
-            "syntax": ":py <name> { <python body> } ;",
-            "summary": "Define a compile-time Python macro or intrinsic.",
-            "detail": (
-                "The body executes once during parsing. It may define:\n"
-                "  - macro(ctx: MacroContext): manipulate tokens, emit literals\n"
-                "  - intrinsic(builder: FunctionEmitter): emit assembly directly\n\n"
-                "Used by syntax extensions like libs/fn.sl to reshape the language."
-            ),
-        },
-        {
             "name": "extern",
             "category": "Definitions",
             "syntax": "extern <name> <n_args> <n_rets>\nextern <ret_type> <name>(<arg_types>)",
@@ -1292,8 +1280,8 @@ def _run_docs_tui(
         "  compile-time virtual machine lets you run arbitrary L2\n"
         "  code at compile time: generate words, compute lookup\n"
         "  tables, build structs, or emit entire subsystems before\n"
-        "  a single byte of native code is produced. Text macros,\n"
-        "  :py blocks, and token hooks extend the syntax in ways\n"
+        "  a single byte of native code is produced. Macros, rewrite\n"
+        "  rules, and token hooks extend the syntax in ways\n"
         "  that feel like language features — because they are.\n"
         "\n"
         "───────────────────────────────────────────────────────────\n"
@@ -1332,8 +1320,8 @@ def _run_docs_tui(
         "     it composes.\n"
         "\n"
         "  4. META-PROGRAMMABILITY\n"
-        "     The front-end is user-extensible: text macros, :py\n"
-        "     blocks, immediate words, and token hooks reshape\n"
+        "     The front-end is user-extensible: macros, rewrite\n"
+        "     rules, immediate words, and token hooks reshape\n"
         "     syntax at compile time. The compile-time VM can\n"
         "     execute full L2 programs during compilation, making\n"
         "     the boundary between 'language' and 'metaprogram'\n"
@@ -1371,7 +1359,7 @@ def _run_docs_tui(
         "\n"
         "  L2 runs a compile-time virtual machine (the CT VM) during\n"
         "  parsing. The `compile-time <word>` directive, immediate words, and\n"
-        "  :py blocks execute inside this VM. They can inspect and\n"
+        "  macro bodies execute inside this VM. They can inspect and\n"
         "  transform the token stream, emit definitions, manipulate\n"
         "  lists and maps, and control the generated assembly output.\n"
         "\n"
@@ -2600,11 +2588,7 @@ def _run_docs_tui(
         "  success adds the emitted tokens, failure the diagnostic code and\n"
         "  phase. Nothing is built unless something subscribes.\n"
         "\n"
-        + "  :py { ... }\n"
-        "    Embed a Python code block that runs at compile time.\n"
-        "    The block receives a `ctx` (MacroContext) variable and\n"
-        "    can call ctx.emit(), ctx.next_token(), etc.\n"
-        "\n"
+        + "\n"
         "\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "  § 14  STRUCT & CSTRUCT\n"
@@ -3120,11 +3104,6 @@ def _run_docs_tui(
         "      rewrite with its file:line:column (rewrites also show the\n"
         "      surrounding source), and --preview to print the final\n"
         "      transformed source.\n"
-        "\n"
-        "    - :py blocks: Python code embedded in :py { ... }\n"
-        "      runs in the compiler's Python process. It has full\n"
-        "      access to the parser and dictionary — powerful but\n"
-        "      dangerous.\n"
         "\n"
         "    - The CT VM and native codegen share a dictionary\n"
         "      but have separate stacks. A word defined at CT\n"

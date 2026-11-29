@@ -1,0 +1,4 @@
+{
+  "description": ":py definitions are not part of L2",
+  "expect_compile_error": true
+}

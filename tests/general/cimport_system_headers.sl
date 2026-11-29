@@ -7,5 +7,5 @@ cimport "/usr/include/string.h"
 
 word main
     "hello" drop strlen       # 5
-    -2 labs +                 # 7
+    -2 abs +                  # 7
 end

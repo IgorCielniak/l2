@@ -1,0 +1,4 @@
+{
+  "description": "import ... as and cimport ... as: the imported names under a prefix",
+  "libs": ["libc.so.6"]
+}

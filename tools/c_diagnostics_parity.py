@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Compile programs that have errors with both compilers (--no-artifact) and
+compare what they report: the error lines (`error[code]: message`), their
+locations, notes and help, and the count.
+
+    python3 tools/c_diagnostics_parity.py             # the cases, then each difference
+    python3 tools/c_diagnostics_parity.py file.sl ... # only these files
+
+The cases are tools/diagnostic_cases/*.sl and the test suite's tests that
+expect a compile error.  Exits 1 when a case's report differs."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+L2C = ROOT / "build" / "l2c"
+_REPORT = re.compile(r"^(error(\[[^\]]*\])?: |  --> |\s+\d* \|(?! *$)|\s+= help: |\d+ error\(s\) emitted)")
+
+
+def cases(selected: list) -> list:
+    if selected:
+        return [Path(s).resolve() for s in selected]
+    found = sorted((ROOT / "tools" / "diagnostic_cases").glob("*.sl"))
+    for meta in sorted((ROOT / "tests").rglob("*.meta.json")):
+        data = json.loads(meta.read_text())
+        if data.get("expect_compile_error") and not data.get("compile_args"):
+            found.append(meta.with_name(meta.name[: -len(".meta.json")] + ".sl"))
+    return found
+
+
+def report(cmd: list) -> list:
+    env = dict(os.environ, NO_COLOR="1")
+    env.pop("L2_FORCE_COLOR", None)
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=300, env=env)
+    return [line.rstrip() for line in proc.stderr.splitlines() if _REPORT.match(line)]
+
+
+def check(source: Path) -> tuple:
+    rel = source.relative_to(ROOT).as_posix()
+    py = report([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact"])
+    c = report([str(L2C), rel, "--no-artifact"])
+    return rel, py, c
+
+
+def compare(selected: list) -> list:
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        return list(pool.map(check, cases(selected)))
+
+
+def main() -> int:
+    if not L2C.exists():
+        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+        return 2
+    results = compare(sys.argv[1:])
+    differ = [r for r in results if r[1] != r[2]]
+    print(f"{len(results)} cases: {len(results) - len(differ)} same, {len(differ)} differ")
+    for rel, py, c in differ:
+        print(f"differ  {rel}")
+        import difflib
+        for line in difflib.unified_diff(py, c, "python", "l2c", lineterm="", n=1):
+            print("    " + line)
+    return 1 if differ else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

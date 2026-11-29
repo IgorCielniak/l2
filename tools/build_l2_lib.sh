@@ -37,6 +37,10 @@ ar rcs "${BUILD_DIR}/libl2.a" "${BUILD_DIR}/l2_static.o"
 cc -O2 -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"${ROOT_DIR}\" -c "${ROOT_DIR}/main.c" -o "${BUILD_DIR}/l2_shared.o"
 cc -shared -o "${BUILD_DIR}/libl2.so" "${BUILD_DIR}/l2_shared.o" -ldl
 
+# main.c's compiler as a program (tools/c_compile_parity.py compares what it
+# builds with the Python compiler's programs).
+cc -O2 -rdynamic -o "${BUILD_DIR}/l2c" "${ROOT_DIR}/tools/l2c_main.c" "${BUILD_DIR}/l2_shared.o" -ldl -lm
+
 # Backwards-compat symlinks so consumers that still reference libl2eval
 # continue to link successfully.
 rm -f "${BUILD_DIR}/libl2eval.a" "${BUILD_DIR}/libl2eval.so"
@@ -54,4 +58,5 @@ fi
 
 echo "[info] wrote ${BUILD_DIR}/libl2.a"
 echo "[info] wrote ${BUILD_DIR}/libl2.so"
+echo "[info] wrote ${BUILD_DIR}/l2c"
 echo "[info] compat symlinks: libl2eval.a, libl2eval.so"

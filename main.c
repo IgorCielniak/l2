@@ -330,6 +330,13 @@ typedef struct {
     bool canonical;
 } Token;
 
+/* Where an error is to be reported when its raiser knows better than the
+ * parser's last token (an unterminated string's start, a macro's keyword);
+ * diag_line > 0 replaces the line in that token's file (ct-parser-error-at). */
+static Token g_diag_at;
+static bool g_diag_at_set = false;
+static int g_diag_line = 0, g_diag_column = 0;
+
 /* One transformation applied to a token: its kind ("macro", "reader",
  * "grammar", "token-hook"), the macro/rule/hook name, the token that
  * triggered it and, for a macro, its Word (the definition origin). */
@@ -347,6 +354,8 @@ typedef struct {
     char *path;
     int line;
     int column;
+    /* The file's path as read (path is its basename), or NULL. */
+    const char *full_path;
 } SourceLocation;
 
 typedef struct {
@@ -467,6 +476,19 @@ typedef struct {
 
 VEC_DECL(OpVec, Op);
 
+/* A definition's stack effect: from its `[...] -> [...]` comment (items:
+ * cells for a runtime word, values for a compile-time one), or declared in
+ * cells (ct-definition-set-effect: exact).  A side not known (absent, or
+ * written with `...`) has has_in / has_out false. */
+typedef struct {
+    bool comment;
+    bool exact;
+    bool has_in;
+    bool has_out;
+    int in;
+    int out;
+} StackEffect;
+
 typedef struct {
     char *name;
     OpVec body;
@@ -481,6 +503,7 @@ typedef struct {
      * Python compiler's separate compile-time stack never reaches the
      * program. */
     size_t ct_depth;
+    StackEffect fx;
 } Definition;
 
 typedef struct {
@@ -496,6 +519,8 @@ typedef struct {
      * generation its symbols were resolved in (+1; 0: none yet). */
     void *ct_jit_fn;
     int ct_jit_gen;
+    StackEffect fx;
+    int ct_required_depth;   /* asm_required_depth + 1; 0: not yet known */
 } AsmDefinition;
 
 typedef enum {
@@ -966,6 +991,12 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
                     return true;
                 }
             }
+            /* Where the string starts, for the report. */
+            memset(&g_diag_at, 0, sizeof g_diag_at);
+            g_diag_at.lexeme = (char *)"\"";
+            g_diag_at.line = token_line;
+            g_diag_at.column = token_col;
+            g_diag_at_set = true;
             fprintf(stderr, "[error] unterminated string literal\n");
             exit(1);
         }
@@ -1190,6 +1221,8 @@ struct Parser {
         /* The `else` frames an `else <cond> if` chain on one line merged
          * into this frame (see parser_flexible_end). */
         int chain;
+        bool do_seen;       /* a `while` frame: its `do` was read */
+        int else_line;      /* an `else` frame: the line of its `else` */
     } *control_stack;
     size_t control_len;
     size_t control_cap;
@@ -1288,6 +1321,19 @@ static const char *g_pending_error_code;
 
 /* The VM compile errors found outside it (emission) are dispatched on. */
 static CompileTimeVM *g_recovery_vm;
+/* The compiler program (l2c): errors are reported as the Python compiler
+ * reports them (diag_report), parsing goes on after a parse error, and
+ * compile-only marks do not spread to the words using them. */
+static bool g_cli_diagnostics = false;
+static int g_diag_errors = 0;
+static const int g_diag_max_errors = 20;
+/* The op the compile-time VM runs and the one being emitted (with its
+ * word), for the location of their errors. */
+static SourceLocation *g_ct_op_loc = NULL;
+static SourceLocation *g_emit_loc = NULL;
+static const char *g_emit_word = NULL;
+static bool g_in_emission = false;
+
 static bool recovery_retry_inline(CompileTimeVM *vm, const char *message);
 static void recovery_inline_succeeded(CompileTimeVM *vm);
 
@@ -1540,6 +1586,7 @@ static SourceLocation *location_for_token(Parser *parser, Token token) {
             loc->path = path_basename(span.path);
             loc->line = local_line;
             loc->column = token.column;
+            loc->full_path = span.path;
             return loc;
         }
     }
@@ -1547,7 +1594,17 @@ static SourceLocation *location_for_token(Parser *parser, Token token) {
     loc->path = parser->primary_path ? path_basename(parser->primary_path) : str_dup("<source>");
     loc->line = token.line;
     loc->column = token.column;
+    loc->full_path = parser->primary_path;
     return loc;
+}
+
+/* "line:column" of a token in its file, as messages give it. */
+static char *parser_token_at(Parser *parser, Token t) {
+    SourceLocation *loc = location_for_token(parser, t);
+    char *at = str_printf("%d:%d", loc->line, loc->column + 1);
+    free(loc->path);
+    free(loc);
+    return at;
 }
 
 static void parser_push_control(Parser *parser, const char *type) {
@@ -1566,6 +1623,8 @@ static void parser_push_control(Parser *parser, const char *type) {
     parser->control_stack[parser->control_len].frame = NULL;
     parser->control_stack[parser->control_len].match_spec = NULL;
     parser->control_stack[parser->control_len].chain = 0;
+    parser->control_stack[parser->control_len].do_seen = false;
+    parser->control_stack[parser->control_len].else_line = -1;
     parser->control_stack[parser->control_len].match_open = false;
     VEC_INIT(&parser->control_stack[parser->control_len].match_names);
     parser->control_len++;
@@ -2285,6 +2344,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             return;
         }
         Op node = nodes->data[ip];
+        g_ct_op_loc = node.loc;
         if (node.kind == OP_LITERAL) {
             if (node.lit_kind == LIT_INT) {
                 ct_stack_push(&vm->stack, ct_make_int(node.data.i64));
@@ -2586,6 +2646,7 @@ static bool ct_type_is_float(const char *type) {
  * dlsym and called with up to six integer or pointer arguments (a string is
  * a pointer to its bytes), as a compiled program would. */
 static bool l2_vm_stack_eval(CompileTimeVM *vm, const char *name);
+static const char *extern_symbol(const char *name);
 static char *l2_read_eval_file(const char *path, long *out_len);
 
 static void ct_call_extern(CompileTimeVM *vm, Word *word) {
@@ -2616,7 +2677,7 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
             return;
         }
     }
-    void *fn = dlsym(RTLD_DEFAULT, word->name);
+    void *fn = dlsym(RTLD_DEFAULT, extern_symbol(word->name));
     if (!fn) {
         char *msg = str_printf("extern '%s' is not a function in this process", word->name);
         ct_trace_error(vm, msg);
@@ -2662,7 +2723,136 @@ static void ct_call_extern(CompileTimeVM *vm, Word *word) {
     ct_stack_push(&vm->stack, ct_make_int(result));
 }
 
+/* The data stack cells an :asm body certainly uses: the deepest [r12+k]
+ * operand of its straight-line start (before a label, jump, call, or an
+ * instruction that changes r12 other than add/sub of a constant), with
+ * r12's movement followed.  That part always runs, so a smaller stack would
+ * be read out of bounds (as the Python compiler checks it). */
+static int asm_required_depth(const char *body) {
+    int depth = 0;
+    long moved = 0;
+    const char *p = body ? body : "";
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char line[512];
+        size_t k = 0;
+        for (size_t i = 0; i < n && p[i] != ';' && k + 1 < sizeof line; i++) line[k++] = (char)tolower((unsigned char)p[i]);
+        line[k] = 0;
+        p = eol ? eol + 1 : p + n;
+        char *a = line;
+        while (*a && isspace((unsigned char)*a)) a++;
+        size_t al = strlen(a);
+        while (al && isspace((unsigned char)a[al - 1])) a[--al] = 0;
+        if (!al) continue;
+        size_t ml = strcspn(a, " \t");
+        char mnemonic[32];
+        snprintf(mnemonic, sizeof mnemonic, "%.*s", (int)(ml < 31 ? ml : 31), a);
+        static const char *const stops[] = {"call", "ret", "loop", "loope", "loopne", "syscall", "int", "ud2", "hlt",
+                                            NULL};
+        bool stop = a[al - 1] == ':' || mnemonic[strlen(mnemonic) - 1] == ':' || mnemonic[0] == 'j';
+        for (size_t i = 0; stops[i] && !stop; i++) stop = strcmp(mnemonic, stops[i]) == 0;
+        if (stop) break;
+        bool plain_operand = false, indexed = false;
+        for (const char *b = strchr(a, '['); b; b = strchr(b + 1, '[')) {
+            const char *close = strchr(b, ']');
+            if (!close) break;
+            const char *q = b + 1;
+            while (isspace((unsigned char)*q)) q++;
+            bool r12_word = false;
+            for (const char *r = b; r + 3 <= close; r++) {
+                if (strncmp(r, "r12", 3) == 0 && !(isalnum((unsigned char)r[-1]) || r[-1] == '_')
+                    && !(isalnum((unsigned char)r[3]) || r[3] == '_')) r12_word = true;
+            }
+            if (strncmp(q, "r12", 3) == 0) {
+                const char *t = q + 3;
+                while (isspace((unsigned char)*t)) t++;
+                long offset = 0;
+                bool ok = true;
+                if (*t == '+' || *t == '-') {
+                    int sign = *t == '-' ? -1 : 1;
+                    t++;
+                    while (isspace((unsigned char)*t)) t++;
+                    char *e;
+                    if (!isdigit((unsigned char)*t)) ok = false;
+                    else {
+                        offset = sign * strtol(t, &e, 0);
+                        t = e;
+                        while (isspace((unsigned char)*t)) t++;
+                    }
+                }
+                if (ok && t == close) {
+                    plain_operand = true;
+                    long position = moved + offset;
+                    if (position >= 0 && position / 8 + 1 > depth) depth = (int)(position / 8 + 1);
+                    continue;
+                }
+            }
+            if (r12_word) indexed = true;
+        }
+        if (indexed && !plain_operand) break;   /* an indexed r12 operand: not followed */
+        if ((strcmp(mnemonic, "add") == 0 || strcmp(mnemonic, "sub") == 0)) {
+            const char *t = a + ml;
+            while (isspace((unsigned char)*t)) t++;
+            if (strncmp(t, "r12", 3) == 0) {
+                t += 3;
+                while (isspace((unsigned char)*t)) t++;
+                if (*t == ',') {
+                    t++;
+                    while (isspace((unsigned char)*t)) t++;
+                    char *e;
+                    long amount = strtol(t, &e, 0);
+                    if (e != t && *e == 0) {
+                        moved += mnemonic[0] == 'a' ? amount : -amount;
+                        continue;
+                    }
+                }
+            }
+        }
+        const char *ops = a + ml;
+        while (isspace((unsigned char)*ops)) ops++;
+        size_t ol = strcspn(ops, ",");
+        while (ol && isspace((unsigned char)ops[ol - 1])) ol--;
+        bool r12_dest = (ol == 3 || (ol == 4 && strchr("dwb", ops[3]))) && strncmp(ops, "r12", 3) == 0;
+        bool r12_any = strstr(a, "r12") != NULL;
+        if (r12_dest || ((strcmp(mnemonic, "xchg") == 0 || strcmp(mnemonic, "push") == 0
+                          || strcmp(mnemonic, "pop") == 0) && r12_any)) break;
+    }
+    return depth;
+}
+
+static bool builtin_effect_lookup(const char *name, int *in, int *out);
+
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
+    /* A stack built-in given fewer values than it takes (as the Python
+     * compiler checks them). */
+    int need_in, need_out;
+    if (!vm->runtime_mode && vm->stack.len < 3 && !word->definition
+        && builtin_effect_lookup(word->name, &need_in, &need_out)
+        && vm->stack.len < (size_t)need_in) {
+        VEC_PUSH(&vm->call_stack, str_dup(word->name));
+        char *msg = str_printf("stack underflow in '%s': needs %d value(s), has %zu", word->name, need_in,
+                               vm->stack.len);
+        ct_trace_error(vm, msg);
+    }
+    /* An :asm word given fewer cells than it reads (a string counts two);
+     * compile-time code only, as in the Python compiler. */
+    if (!vm->runtime_mode && word->asm_def && !word->definition && word->asm_def->body) {
+        if (!word->asm_def->ct_required_depth) {
+            word->asm_def->ct_required_depth = asm_required_depth(word->asm_def->body) + 1;
+        }
+        int needed = word->asm_def->ct_required_depth - 1;
+        if (needed && vm->stack.len < (size_t)needed) {
+            size_t available = vm->stack.len;
+            for (size_t i = 0; i < vm->stack.len; i++) available += vm->stack.data[i].kind == CT_STR;
+            if (available < (size_t)needed) {
+                VEC_PUSH(&vm->call_stack, str_dup(word->name));
+                char *msg = str_printf("stack underflow in '%s': needs %d value(s), has %zu", word->name, needed,
+                                       vm->stack.len);
+                ct_trace_error(vm, msg);
+            }
+        }
+    }
     char first = word->name[0];
     if ((first == 'c' || first == 'j' || first == 'e')
         && (strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0
@@ -2913,45 +3103,64 @@ static void ct_intrinsic_rswap(CompileTimeVM *vm) {
     vm->rstack.data[vm->rstack.len - 2] = top;
 }
 
+/* An operand of a native-equivalent word (arithmetic, comparisons): an
+ * integer, or a string as its runtime (address, length) cells, as in the
+ * Python compiler: the length is the cell on top. */
+static int64_t ct_pop_cell(CompileTimeVM *vm) {
+    if (vm->stack.len && vm->stack.data[vm->stack.len - 1].kind == CT_STR) {
+        CtValue v = ct_stack_pop(&vm->stack);
+        char *text = ct_intern_string(v.as.str ? v.as.str : "");
+        ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)text));
+        return (int64_t)strlen(text);
+    }
+    return ct_pop_int(vm);
+}
+
 static void ct_intrinsic_add(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a + b));
 }
 
 static void ct_intrinsic_sub(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a - b));
 }
 
 static void ct_intrinsic_mul(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a * b));
 }
 
 static void ct_intrinsic_div(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
-    if (b == 0) {
-        fprintf(stderr, "[error] division by zero in compile-time VM\n");
-        exit(1);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
+    if (b == 0 || (a == INT64_MIN && b == -1)) {
+        ct_trace_error(vm, "integer division overflow or division by zero at compile time");
     }
     ct_stack_push(&vm->stack, ct_make_int(a / b));
 }
 
 static void ct_intrinsic_mod(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
-    if (b == 0) {
-        fprintf(stderr, "[error] modulo by zero in compile-time VM\n");
-        exit(1);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
+    if (b == 0 || (a == INT64_MIN && b == -1)) {
+        ct_trace_error(vm, "integer division overflow or division by zero at compile time");
     }
     ct_stack_push(&vm->stack, ct_make_int(a % b));
 }
 
 static void ct_intrinsic_eq(CompileTimeVM *vm) {
+    /* A string is its cells (the length on top), as in the Python compiler. */
+    if (vm->stack.len >= 2 && (vm->stack.data[vm->stack.len - 1].kind == CT_STR
+                               || vm->stack.data[vm->stack.len - 2].kind == CT_STR)) {
+        int64_t cb = ct_pop_cell(vm);
+        int64_t ca = ct_pop_cell(vm);
+        ct_stack_push(&vm->stack, ct_make_int(ca == cb));
+        return;
+    }
     CtValue b = ct_pop(vm);
     CtValue a = ct_pop(vm);
     if (a.kind == CT_INT && b.kind == CT_INT) {
@@ -2967,30 +3176,38 @@ static void ct_intrinsic_eq(CompileTimeVM *vm) {
 }
 
 static void ct_intrinsic_gt(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a > b));
 }
 
 static void ct_intrinsic_lt(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a < b));
 }
 
 static void ct_intrinsic_ge(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a >= b));
 }
 
 static void ct_intrinsic_le(CompileTimeVM *vm) {
-    int64_t b = ct_pop_int(vm);
-    int64_t a = ct_pop_int(vm);
+    int64_t b = ct_pop_cell(vm);
+    int64_t a = ct_pop_cell(vm);
     ct_stack_push(&vm->stack, ct_make_int(a <= b));
 }
 
 static void ct_intrinsic_ne(CompileTimeVM *vm) {
+    /* A string is its cells (the length on top), as in the Python compiler. */
+    if (vm->stack.len >= 2 && (vm->stack.data[vm->stack.len - 1].kind == CT_STR
+                               || vm->stack.data[vm->stack.len - 2].kind == CT_STR)) {
+        int64_t cb = ct_pop_cell(vm);
+        int64_t ca = ct_pop_cell(vm);
+        ct_stack_push(&vm->stack, ct_make_int(ca != cb));
+        return;
+    }
     CtValue b = ct_pop(vm);
     CtValue a = ct_pop(vm);
     if (a.kind == CT_INT && b.kind == CT_INT) {
@@ -3528,9 +3745,19 @@ static void ct_intrinsic_token_with_lexeme(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_token(tok));
 }
 
+/* A line of the combined source as a line of its own file. */
+static int ct_file_line(Parser *parser, int line) {
+    for (size_t i = 0; i < parser->file_spans.len; i++) {
+        FileSpan span = parser->file_spans.data[i];
+        if (line >= span.start_line && line < span.end_line) return span.local_start_line + (line - span.start_line);
+    }
+    return line;
+}
+
 static void ct_intrinsic_token_line(CompileTimeVM *vm) {
     Token tok = ct_strict_pop_token(vm, "token-line");
-    ct_stack_push(&vm->stack, ct_make_int(tok.line));
+    /* Its line in its own file (as the Python compiler numbers them). */
+    ct_stack_push(&vm->stack, ct_make_int(vm->parser ? ct_file_line(vm->parser, tok.line) : tok.line));
 }
 
 /* Columns are 1-based in the CT API (the tokenizer counts from 0). */
@@ -3626,10 +3853,26 @@ static void ct_intrinsic_clear_token_hook(CompileTimeVM *vm) {
     }
 }
 
+/* The call stack of compile-time code that raised an error, and where. */
+static void ct_raise_notes(CompileTimeVM *vm) {
+    if (vm && vm->call_stack.len) {
+        fprintf(stderr, "[error] compile-time call stack:\n");
+        for (size_t i = 0; i < vm->call_stack.len; i++) fprintf(stderr, "  - %s\n", vm->call_stack.data[i]);
+    }
+    if (g_ct_op_loc) {
+        const char *path = g_ct_op_loc->full_path ? g_ct_op_loc->full_path : g_ct_op_loc->path;
+        char *absolute = path ? realpath(path, NULL) : NULL;
+        fprintf(stderr, "[error] note: raised by compile-time code at: %s:%d:%d\n", absolute ? absolute : path,
+                g_ct_op_loc->line, g_ct_op_loc->column + 1);
+        free(absolute);
+    }
+}
+
 static void ct_intrinsic_parse_error(CompileTimeVM *vm) {
     char *msg = ct_pop_str(vm);
     fprintf(stderr, "[error] %s\n", msg);
     free(msg);
+    if (g_cli_diagnostics) ct_raise_notes(vm);
     g_pending_error_code = "ct-parser-error-raised";
     exit(1);
 }
@@ -4269,7 +4512,7 @@ static CtMap *parser_control_frame_map(Parser *parser, size_t index) {
             ct_map_put(map, ct_str_key(keys[i]), ct_make_str(labels[i]));
         }
     }
-    ct_map_put(map, ct_str_key("line"), ct_make_int(parser->control_stack[index].line));
+    ct_map_put(map, ct_str_key("line"), ct_make_int(ct_file_line(parser, parser->control_stack[index].line)));
     ct_map_put(map, ct_str_key("column"), ct_make_int(parser->control_stack[index].column));
     return map;
 }
@@ -4959,6 +5202,13 @@ static void ct_intrinsic_static_assert(CompileTimeVM *vm) {
         free(msg);
     }
     if (!v.as.i64) {
+        if (g_ct_op_loc) {
+            const char *path = g_ct_op_loc->full_path ? g_ct_op_loc->full_path : g_ct_op_loc->path;
+            char *absolute = path ? realpath(path, NULL) : NULL;
+            char *msg = str_printf("static assertion failed at %s:%d:%d", absolute ? absolute : path, g_ct_op_loc->line,
+                                   g_ct_op_loc->column + 1);
+            ct_trace_error(vm, msg);
+        }
         ct_trace_error(vm, "static assertion failed");
     }
 }
@@ -5326,7 +5576,19 @@ static void ct_intrinsic_parser_error_at(CompileTimeVM *vm) {
                                (long long)line.as.i64, (long long)column.as.i64);
         ct_trace_error(vm, msg);
     }
-    fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    if (g_cli_diagnostics) {
+        /* At that line and column of the file being parsed. */
+        fprintf(stderr, "[error] %s\n", message);
+        ct_raise_notes(vm);
+        if (vm->parser && vm->parser->has_last_token) {
+            g_diag_at = vm->parser->last_token;
+            g_diag_at_set = true;
+            g_diag_line = (int)line.as.i64;
+            g_diag_column = (int)column.as.i64;
+        }
+    } else {
+        fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    }
     free(message);
     g_pending_error_code = "ct-parser-error-raised";
     exit(1);
@@ -6644,6 +6906,12 @@ static void ct_intrinsic_definition_set_effect(CompileTimeVM *vm) {
     word->effect_inputs = inputs;
     word->effect_outputs = outputs;
     word->effect_declared = true;
+    StackEffect *fx = word->definition ? &word->definition->fx : &word->asm_def->fx;
+    fx->has_in = inputs >= 0;
+    fx->has_out = outputs >= 0;
+    fx->in = inputs >= 0 ? (int)inputs : 0;
+    fx->out = outputs >= 0 ? (int)outputs : 0;
+    fx->exact = fx->has_in && fx->has_out;
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
@@ -8560,11 +8828,19 @@ static bool recovery_listening(void) {
  * its message, with the code's category and phase (as Python registers
  * them). */
 static const struct { const char *needle, *code, *category, *phase; } l2_error_codes[] = {
+    {"unterminated string literal", "lexer-unterminated-string", "lexer_error", "tokenize"},
+    {"integer division overflow or division by zero", "ct-argument-invalid", "ct_execution_error", "ct-execution"},
+    {"unclosed definition at EOF", "parser-definition-unclosed", "parser_error", "parse"},
+    {"' without a matching '", "parser-control-underflow", "parser_error", "parse"},
+    {"' outside a loop", "parser-loop-control-outside-loop", "parser_error", "parse"},
+    {"definition name missing after", "parser-definition-name-missing", "parser_error", "parse"},
+    {"unterminated macro definition", "parser-macro-unterminated", "parser_error", "parse"},
     {"during emission", "emission-unknown-word", "emission_error", "emit"},
     {"compile-time only and cannot be used at runtime", "emission-compile-only-word", "emission_error", "emit"},
     {"unknown word '", "ct-word-unavailable", "ct_execution_error", "ct-execution"},
     {"has no compile-time definition", "ct-word-unavailable", "ct_execution_error", "ct-execution"},
     {"stack underflow", "ct-stack-underflow", "ct_execution_error", "ct-execution"},
+    {"is compile-time only and cannot be used at runtime", "emission-compile-only-word", "emission_error", "emit"},
     {"static assertion failed", "static-assertion-failed", "ct_execution_error", "ct-execution"},
     {"used outside of a for loop", "ct-loop-index-unavailable", "ct_execution_error", "ct-execution"},
     {"is runtime-only", "ct-runtime-only-target", "ct_execution_error", "ct-execution"},
@@ -8572,6 +8848,17 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"expected integer on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {" expects ", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {"unexpected 'end'", "parser-unexpected-end", "parser_error", "parse"},
+    {"parser-control-mismatch", "parser-control-mismatch", "parser_error", "parse"},
+    {"parser-definition-name-missing", "parser-definition-name-missing", "parser_error", "parse"},
+    {"parser-loop-control-outside-loop", "parser-loop-control-outside-loop", "parser_error", "parse"},
+    {"parser-control-underflow", "parser-control-underflow", "parser_error", "parse"},
+    {"parser-unexpected-end", "parser-unexpected-end", "parser_error", "parse"},
+    {"macro-signature-invalid", "macro-signature-invalid", "macro_error", "macro-expansion"},
+    {"lexer-unterminated-string", "lexer-unterminated-string", "lexer_error", "tokenize"},
+    {"parser-py-invalid", "parser-py-invalid", "parser_error", "parse"},
+    {"loops close with 'again'", "parser-control-mismatch", "parser_error", "parse"},
+    {"parser-directive-invalid", "parser-directive-invalid", "parser_error", "parse"},
+    {"emission-top-level-form", "emission-top-level-form", "emission_error", "emit"},
     {"nested definitions are not supported", "parser-nested-definition", "parser_error", "parse"},
     {"unclosed control structure", "parser-control-unclosed", "parser_error", "parse"},
     {"not enough macro parameters", "macro-insufficient-arguments", "macro_error", "macro-arguments"},
@@ -8587,12 +8874,17 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"\001", "ct-diagnostic-raised", "ct_diagnostic", "ct-diagnostic"},
 };
 
+/* The code its raiser gave the last error, kept for its report after a
+ * recovery dispatch read it (l2c). */
+static const char *g_last_raised_code = NULL;
+
 static void l2_error_code_of(const char *message, const char **code, const char **category, const char **phase) {
     *code = "compile-error";
     *category = "unclassified_error";
     *phase = NULL;
     const char *known = g_pending_error_code;
     g_pending_error_code = NULL;
+    if (known) g_last_raised_code = known;
     for (size_t i = 0; i < ARRAY_LEN(l2_error_codes); i++) {
         if (known ? strcmp(known, l2_error_codes[i].code) == 0 : strstr(message, l2_error_codes[i].needle) != NULL) {
             *code = l2_error_codes[i].code;
@@ -9866,7 +10158,13 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
 static void emit_push_literal(FunctionEmitter *builder, int64_t value) {
     emit_line(builder, str_printf("    ; push %lld", (long long)value));
     emit_line(builder, "    sub r12, 8");
-    emit_line(builder, str_printf("    mov qword [r12], %lld", (long long)value));
+    if (value >= INT32_MIN && value <= INT32_MAX) {
+        emit_line(builder, str_printf("    mov qword [r12], %lld", (long long)value));
+    } else {
+        /* A store takes a 32-bit immediate: a wider value goes through rax. */
+        emit_line(builder, str_printf("    mov rax, %lld", (long long)value));
+        emit_line(builder, "    mov [r12], rax");
+    }
 }
 
 static void emit_push_literal_u64(FunctionEmitter *builder, uint64_t value) {
@@ -9893,6 +10191,23 @@ static void emit_pop_to(FunctionEmitter *builder, const char *reg) {
     emit_line(builder, "    add r12, 8");
 }
 
+/* Library emission (--artifact shared/static/obj, as the Python compiler):
+ * every runtime word is emitted and exported, extern calls go through the
+ * PLT and there is no _start.  With emit_c_abi, each word also gets a SysV
+ * wrapper l2_NAME(argc, ...) and emit_c_header receives their declarations. */
+static void fx_read_comment(const Token *token, const char *name, StackEffect *fx);
+static bool asm_auto_inline_ok(AsmDefinition *def);
+static bool emit_library_mode = false;
+/* l2c's optimizations and stack check (eval compiles without them). */
+static bool emit_stack_check = false;
+static bool emit_peephole = false;
+static bool emit_folding = false;
+static bool emit_unroll = false;
+static bool emit_auto_inline = false;
+static bool emit_c_abi = false;
+static const char *emit_module_name = "l2";
+static char *emit_c_header = NULL;
+
 static void emission_init(Emission *emission) {
     VEC_INIT(&emission->text);
     VEC_INIT(&emission->data);
@@ -9907,14 +10222,24 @@ typedef struct {
     StrMap label_cache;
     int unique_id;
     bool debug;
+    /* The extra-argument count of the variadic extern called next (the
+     * literal before it), or -1. */
+    int64_t pending_va;
+    /* The words emitted (emit_reachable_words), or NULL for all. */
+    StrMap *reach;
 } EmitContext;
 
+static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec);
+static void emit_asm_inline(EmitContext *ctx, FunctionEmitter *builder, AsmDefinition *def);
+
 static void emit_extern(EmitContext *ctx, const char *name) {
+    name = extern_symbol(name);
     if (strmap_has(&ctx->externs, name)) {
         return;
     }
     strmap_set(&ctx->externs, name, (void *)1);
-    VEC_PUSH(&ctx->emission->text, str_printf("extern %s", name));
+    /* `$name`: a name to NASM even when it is a keyword (abs) or a mnemonic. */
+    VEC_PUSH(&ctx->emission->text, str_printf("extern $%s", extern_symbol(name)));
 }
 
 static const char *emit_string_literal(EmitContext *ctx, const char *value) {
@@ -9942,6 +10267,7 @@ static const char *emit_word_label(EmitContext *ctx, const char *name) {
     if (label) {
         return label;
     }
+    if (strcmp(name, "_start") == 0) return "_start";     /* the entry point, as named */
     char *sanitized = sanitize_label(name);
     label = str_printf("w_%s", sanitized);
     free(sanitized);
@@ -9962,22 +10288,31 @@ static bool is_float_type(const char *type) {
     return type && (strcmp(type, "double") == 0 || strcmp(type, "float") == 0);
 }
 
+/* A call of a C function, as the Python compiler makes it: the arguments
+ * from the data stack into registers, the stack aligned to 16 bytes, the
+ * result pushed.  A legacy `extern NAME IN OUT` takes IN longs and returns
+ * a long when OUT; a variadic one takes the extra arguments its count (the
+ * literal before the call) names. */
 static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *word) {
     emit_extern(ctx, word->name);
-    if (!word->extern_arg_types || word->extern_arg_count == 0) {
-        emit_line(builder, str_printf("    call %s", word->name));
-        if (word->extern_ret_type && strcmp(word->extern_ret_type, "void") != 0) {
-            emit_push_from(builder, "rax");
+    int argc = word->extern_arg_types ? word->extern_arg_count : word->extern_inputs;
+    const char *ret_type = word->extern_arg_types ? word->extern_ret_type
+                           : (word->extern_outputs > 0 ? "long" : "void");
+    if (word->extern_variadic) {
+        if (ctx->pending_va < 0) {
+            fprintf(stderr, "[error] variadic extern '%s' requires a literal arg count on TOS\n", word->name);
+            exit(1);
         }
-        return;
+        argc += (int)ctx->pending_va;
     }
+    ctx->pending_va = -1;
     const char *int_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
     const char *float_regs[] = {"xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"};
     int int_idx = 0;
     int float_idx = 0;
-    for (int i = 0; i < word->extern_arg_count; i++) {
-        const char *type = word->extern_arg_types[i];
-        int offset = (word->extern_arg_count - 1 - i) * 8;
+    for (int i = 0; i < argc; i++) {
+        const char *type = word->extern_arg_types && i < word->extern_arg_count ? word->extern_arg_types[i] : "long";
+        int offset = (argc - 1 - i) * 8;
         if (is_float_type(type)) {
             if (float_idx >= 8) {
                 fprintf(stderr, "[error] too many float args for extern %s\n", word->name);
@@ -9994,7 +10329,7 @@ static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *w
             int_idx++;
         }
     }
-    emit_line(builder, str_printf("    add r12, %d", word->extern_arg_count * 8));
+    if (argc) emit_line(builder, str_printf("    add r12, %d", argc * 8));
     emit_line(builder, "    mov r11, rsp");
     emit_line(builder, "    and r11, 15");
     char *align_label = str_printf(".L_align_%d", ctx->unique_id++);
@@ -10003,19 +10338,21 @@ static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *w
     emit_line(builder, "    sub rsp, 8");
     emit_line(builder, "    xor eax, eax");
     emit_line(builder, str_printf("    mov al, %d", float_idx));
-    emit_line(builder, str_printf("    call %s", word->name));
+    emit_line(builder, str_printf(emit_library_mode ? "    call $%s wrt ..plt" : "    call $%s",
+                                  extern_symbol(word->name)));
     emit_line(builder, "    add rsp, 8");
     emit_line(builder, str_printf("    jmp %s_done", align_label));
     emit_line(builder, str_printf("%s:", align_label));
     emit_line(builder, "    xor eax, eax");
     emit_line(builder, str_printf("    mov al, %d", float_idx));
-    emit_line(builder, str_printf("    call %s", word->name));
+    emit_line(builder, str_printf(emit_library_mode ? "    call $%s wrt ..plt" : "    call $%s",
+                                  extern_symbol(word->name)));
     emit_line(builder, str_printf("%s_done:", align_label));
     free(align_label);
-    if (word->extern_ret_type && strcmp(word->extern_ret_type, "void") == 0) {
+    if (!ret_type || strcmp(ret_type, "void") == 0) {
         return;
     }
-    if (word->extern_ret_type && is_float_type(word->extern_ret_type)) {
+    if (is_float_type(ret_type)) {
         emit_line(builder, "    sub r12, 8");
         emit_line(builder, "    movq [r12], xmm0");
     } else {
@@ -10025,15 +10362,39 @@ static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *w
 
 static void emit_ops(EmitContext *ctx, FunctionEmitter *builder, OpVec *body, StrVec *inline_stack);
 
+/* A word the parser only saw used, never defined. */
+static bool emit_word_undefined(Word *word) {
+    return !word->definition && !word->asm_def && !word->is_extern && !word->macro_body && !word->macro_expansion
+           && !word->ct_intrinsic;
+}
+
 static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const char *name, StrVec *inline_stack) {
     Word *word = dictionary_lookup(ctx->dictionary, name);
+    if (word && emit_word_undefined(word)) word = NULL;
     while (!word) {
         char *message = str_printf("[error] unknown word '%s' during emission\n", name);
         bool resumed = recovery_retry_inline(g_recovery_vm, message);
         free(message);
         if (!resumed) exit(1);
         word = dictionary_lookup(ctx->dictionary, name);
-        if (word) recovery_inline_succeeded(g_recovery_vm);
+        if (word && emit_word_undefined(word)) word = NULL;
+        if (word) {
+            recovery_inline_succeeded(g_recovery_vm);
+            /* Defined by the handler: emitted too (its form comes later). */
+            if (ctx->reach) {
+                StrVec work;
+                VEC_INIT(&work);
+                VEC_PUSH(&work, str_dup(name));
+                emit_reach_walk(ctx->dictionary, ctx->reach, &work);
+                VEC_FREE(&work);
+            }
+        }
+    }
+    if (g_cli_diagnostics && !word->is_extern
+        && (word->compile_only || (word->ct_intrinsic && !word->definition && !word->asm_def && !word->intrinsic
+                                   && !word->macro_body && !word->macro_expansion))) {
+        fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", word->name);
+        exit(1);
     }
     if (word->inline_def && word->definition) {
         if (inline_stack_has(inline_stack, word->name)) {
@@ -10046,8 +10407,11 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
         return;
     }
     if (word->is_extern && !word->extern_arg_types) {
-        emit_extern(ctx, word->name);
-        emit_line(builder, str_printf("    call %s", word->name));
+        emit_extern_call(ctx, builder, word);
+        return;
+    }
+    if (word->asm_def && !word->definition && (word->inline_def || (emit_auto_inline && asm_auto_inline_ok(word->asm_def)))) {
+        emit_asm_inline(ctx, builder, word->asm_def);
         return;
     }
     if (word->asm_def) {
@@ -10062,9 +10426,15 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
 }
 
 static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *inline_stack) {
+    if (op->loc) g_emit_loc = op->loc;
     if (op->kind == OP_MATCH_SELECT || op->kind == OP_MATCH_LEAVE) {
         fprintf(stderr, "[error] match and $name bindings are compile-time only and cannot be compiled into "
                         "runtime code; mark the word compile-only\n");
+        exit(1);
+    }
+    if (op->kind == OP_SYNTAX || op->kind == OP_BINDING) {
+        fprintf(stderr, "[error] a quotation is a compile-time value and cannot be compiled into runtime code; "
+                        "mark the word compile-only\n");
         exit(1);
     }
     switch (op->kind) {
@@ -10201,11 +10571,22 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
 
 static void emit_ops(EmitContext *ctx, FunctionEmitter *builder, OpVec *body, StrVec *inline_stack) {
     for (size_t i = 0; i < body->len; i++) {
-        emit_op(ctx, builder, &body->data[i], inline_stack);
+        Op *op = &body->data[i];
+        if (op->kind == OP_LITERAL && op->lit_kind == LIT_INT && i + 1 < body->len
+            && body->data[i + 1].kind == OP_WORD) {
+            Word *next = dictionary_lookup(ctx->dictionary, body->data[i + 1].data.word);
+            if (next && next->is_extern && next->extern_variadic) {
+                ctx->pending_va = op->data.i64;      /* the count, not an argument */
+                continue;
+            }
+        }
+        emit_op(ctx, builder, op, inline_stack);
     }
 }
 
 static void emit_definition(EmitContext *ctx, Definition *def) {
+    g_emit_word = def->name;
+    g_emit_loc = NULL;
     FunctionEmitter builder;
     emitter_init(&builder, &ctx->emission->text, ctx->debug);
     const char *label = emit_word_label(ctx, def->name);
@@ -10215,8 +10596,101 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     emit_line(&builder, str_printf("%s:", label));
     StrVec inline_stack;
     VEC_INIT(&inline_stack);
-    emit_ops(ctx, &builder, &def->body, &inline_stack);
+    /* A call in tail position (last, or before a `ret`) of a word that would
+     * be called becomes a jump (with the optimizations). */
+    OpVec body = def->body;
+    if (emit_auto_inline && body.len) {
+        size_t last = body.len - 1;
+        size_t at = body.data[last].kind == OP_RET && last > 0 ? last - 1 : last;
+        Op *op = &body.data[at];
+        Word *word = op->kind == OP_WORD && op->data.word ? dictionary_lookup(ctx->dictionary, op->data.word) : NULL;
+        if (word && !emit_word_undefined(word) && !word->is_extern && !word->compile_only && !word->inline_def
+            && (word->definition || (word->asm_def && !asm_auto_inline_ok(word->asm_def)))) {
+            OpVec head = body;
+            head.len = at;
+            emit_ops(ctx, &builder, &head, &inline_stack);
+            if (ctx->reach && !strmap_has(ctx->reach, word->name)) {
+                StrVec work;
+                VEC_INIT(&work);
+                VEC_PUSH(&work, str_dup(word->name));
+                emit_reach_walk(ctx->dictionary, ctx->reach, &work);
+                VEC_FREE(&work);
+            }
+            emit_line(&builder, str_printf("    jmp %s", emit_word_label(ctx, word->name)));
+            emit_line(&builder, "    ret");
+            return;
+        }
+    }
+    emit_ops(ctx, &builder, &body, &inline_stack);
     emit_line(&builder, "    ret");
+}
+
+/* Whether an :asm word is small enough to inline at its call sites (as the
+ * Python compiler): up to 8 instructions besides `ret`, no labels (they
+ * would repeat), nothing using rsp (its call frame). */
+static bool asm_auto_inline_ok(AsmDefinition *def) {
+    if (!def || !def->body) return false;
+    int count = 0;
+    const char *p = def->body;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        size_t a = 0, b = n;
+        while (a < b && isspace((unsigned char)p[a])) a++;
+        while (b > a && isspace((unsigned char)p[b - 1])) b--;
+        if (b > a && !(b - a == 3 && strncmp(p + a, "ret", 3) == 0)) {
+            if (p[b - 1] == ':') return false;
+            for (size_t k = a; k + 3 <= b; k++) {
+                if (strncmp(p + k, "rsp", 3) == 0) return false;
+            }
+            if (++count > 8) return false;
+        }
+        p = eol ? eol + 1 : p + n;
+    }
+    return true;
+}
+
+/* An asm line with `call NAME` of a word rewritten to call its label, or
+ * NULL when it has none. */
+static char *asm_rewrite_call(EmitContext *ctx, const char *line) {
+    const char *trim = line;
+    while (*trim && isspace((unsigned char)*trim)) trim++;
+    if (strncmp(trim, "call", 4) != 0 || (trim[4] != ' ' && trim[4] != '\t')) return NULL;
+    const char *t = trim + 4;
+    while (*t == ' ' || *t == '\t') t++;
+    size_t tl = 0;
+    while (t[tl] && !isspace((unsigned char)t[tl]) && t[tl] != ';') tl++;
+    if (!tl) return NULL;
+    char *target = ct_strndup(t, tl);
+    Word *callee = dictionary_lookup(ctx->dictionary, target);
+    char *rewritten = NULL;
+    if (callee && (callee->definition || callee->asm_def) && !callee->is_extern) {
+        rewritten = str_printf("%.*scall %s%s", (int)(trim - line), line, emit_word_label(ctx, target), t + tl);
+    }
+    free(target);
+    return rewritten;
+}
+
+/* An :asm body at a call site: its lines but `ret`. */
+static void emit_asm_inline(EmitContext *ctx, FunctionEmitter *builder, AsmDefinition *def) {
+    const char *p = def->body;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char *line = ct_strndup(p, n);
+        p = eol ? eol + 1 : p + n;
+        const char *a = line;
+        while (*a && isspace((unsigned char)*a)) a++;
+        size_t al = strlen(a);
+        while (al && isspace((unsigned char)a[al - 1])) al--;
+        if (!al || (al == 3 && strncmp(a, "ret", 3) == 0)) {
+            free(line);
+            continue;
+        }
+        char *rewritten = asm_rewrite_call(ctx, line);
+        emit_line(builder, rewritten ? rewritten : line);
+        if (rewritten) free(line);
+    }
 }
 
 static void emit_asm_definition(EmitContext *ctx, AsmDefinition *def) {
@@ -10236,6 +10710,25 @@ static void emit_asm_definition(EmitContext *ctx, AsmDefinition *def) {
             while (*trim && isspace((unsigned char)*trim)) {
                 trim++;
             }
+            /* `call NAME` of a word calls its label (as the Python compiler
+             * rewrites it); other targets are left as written. */
+            if (strncmp(trim, "call", 4) == 0 && (trim[4] == ' ' || trim[4] == '\t')) {
+                char *t = trim + 4;
+                while (*t == ' ' || *t == '\t') t++;
+                size_t tl = 0;
+                while (t[tl] && !isspace((unsigned char)t[tl]) && t[tl] != ';') tl++;
+                char *target = ct_strndup(t, tl);
+                Word *callee = tl ? dictionary_lookup(ctx->dictionary, target) : NULL;
+                if (callee && (callee->definition || callee->asm_def) && !callee->is_extern) {
+                    char *rewritten = str_printf("%.*scall %s%s", (int)(trim - line), line,
+                                                 emit_word_label(ctx, target), t + tl);
+                    free(line);
+                    line = rewritten;
+                    trim = line;
+                    while (*trim && isspace((unsigned char)*trim)) trim++;
+                }
+                free(target);
+            }
             size_t trim_len = strlen(trim);
             if (trim_len > 0 && trim[trim_len - 1] == ':') {
                 VEC_PUSH(&ctx->emission->text, str_dup(trim));
@@ -10254,13 +10747,16 @@ static void emit_asm_definition(EmitContext *ctx, AsmDefinition *def) {
     VEC_PUSH(&ctx->emission->text, str_dup("    ret"));
 }
 
-static void emit_default_prelude(Emission *emission) {
+/* `own_start`: the program defines its own _start (then the runtime's is
+ * left out, as in the Python compiler). */
+static void emit_default_prelude(Emission *emission, bool own_start) {
     VEC_PUSH(&emission->text, str_dup("%define DSTK_BYTES 65536"));
     VEC_PUSH(&emission->text, str_dup("%define RSTK_BYTES 65536"));
     VEC_PUSH(&emission->text, str_dup("%define PRINT_BUF_BYTES 4096"));
     VEC_PUSH(&emission->text, str_dup("global dstack_top"));
     VEC_PUSH(&emission->text, str_dup("global rstack_top"));
     VEC_PUSH(&emission->text, str_dup("global _start"));
+    if (own_start) return;
     VEC_PUSH(&emission->text, str_dup("_start:"));
     VEC_PUSH(&emission->text, str_dup("    mov rbx, rsp"));
     VEC_PUSH(&emission->text, str_dup("    mov rax, [rbx]"));
@@ -10316,6 +10812,2041 @@ static void emit_default_bss(Emission *emission) {
     VEC_PUSH(&emission->bss, str_dup("list_capture_stack: resq 1024"));
 }
 
+/* The words a program uses, as the Python compiler emits them: those reached
+ * from main (and a program's own _start, and preserved words) through the
+ * words their bodies call or point to, and the names after `call` in asm
+ * bodies.  NULL when there is no main (everything is emitted). */
+static StrMap *emit_reachable_words(Parser *parser, Dictionary *dict) {
+    if (!dictionary_lookup(dict, "main")) return NULL;
+    StrMap *reach = (StrMap *)xmalloc(sizeof(StrMap));
+    strmap_init(reach);
+    StrVec work;
+    VEC_INIT(&work);
+    VEC_PUSH(&work, str_dup("main"));
+    if (dictionary_lookup(dict, "_start")) VEC_PUSH(&work, str_dup("_start"));
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        Form form = parser->module.forms.data[i];
+        if (form.kind == FORM_DEF && ((Definition *)form.ptr)->preserve_def) {
+            VEC_PUSH(&work, str_dup(((Definition *)form.ptr)->name));
+        } else if (form.kind == FORM_ASM && ((AsmDefinition *)form.ptr)->preserve_def) {
+            VEC_PUSH(&work, str_dup(((AsmDefinition *)form.ptr)->name));
+        }
+    }
+    emit_reach_walk(dict, reach, &work);
+    VEC_FREE(&work);
+    return reach;
+}
+
+/* Adds the words reached from those in `work` to `reach`. */
+static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
+    StrVec work = *work_vec;
+    while (work.len) {
+        char *name = work.data[--work.len];
+        if (strmap_has(reach, name)) { free(name); continue; }
+        strmap_set(reach, name, (void *)1);
+        Word *word = dictionary_lookup(dict, name);
+        free(name);
+        if (!word) continue;
+        if (word->definition) {
+            OpVec *body = &word->definition->body;
+            for (size_t k = 0; k < body->len; k++) {
+                Op *op = &body->data[k];
+                if ((op->kind == OP_WORD || op->kind == OP_WORD_PTR) && op->data.word) {
+                    VEC_PUSH(&work, str_dup(op->data.word));
+                }
+            }
+        }
+        if (word->asm_def && word->asm_def->body) {
+            for (const char *c = strstr(word->asm_def->body, "call"); c; c = strstr(c + 4, "call")) {
+                if (c != word->asm_def->body && !isspace((unsigned char)c[-1])) continue;
+                const char *q = c + 4;
+                if (!isspace((unsigned char)*q)) continue;
+                while (*q == ' ' || *q == '\t') q++;
+                size_t len = 0;
+                while (q[len] && !isspace((unsigned char)q[len]) && q[len] != ';' && q[len] != ']') len++;
+                if (len) {
+                    char *callee = ct_strndup(q, len);
+                    VEC_PUSH(&work, callee);
+                }
+            }
+        }
+    }
+    *work_vec = work;
+}
+
+/* ---- Stack effects and the stack check (as the Python compiler) ---------
+ *
+ * Every definition's data stack effect is followed without running it:
+ * each path through a word with its depth (literals, the words it calls,
+ * each with its own effect, `for` counts, branch conditions, list
+ * literals); every path must leave the same depth, which must be what its
+ * `[...] -> [...]` comment (or a declared effect) says, and a word may not
+ * reach deeper than the inputs its comment lists.  An :asm word's effect is
+ * read from its add/sub of r12 and its [r12 + N] operands, a compile-time
+ * built-in's from the compile-time reference.  Problems are warnings
+ * ("warning: stack effect: word 'NAME' ..."); call sites that underflow
+ * are reported after the optimizations ("[stack-check] warning: ..."). */
+
+/* The documented effects of the compile-time built-ins, in values (the CT
+ * reference in docs.py; tools/test_c_stack_check.py keeps it in step). */
+static const struct { const char *name; int in, out; } ct_effect_table[] = {
+    {"CT", 0, 1},
+    {"ct-control-add-close-op", 3, 1},
+    {"ct-control-depth", 0, 1},
+    {"ct-control-frame-new", 1, 1},
+    {"ct-control-get", 2, 2},
+    {"ct-control-get?", 2, 1},
+    {"ct-control-peek", 0, 1},
+    {"ct-control-pop", 0, 1},
+    {"ct-control-push", 1, 0},
+    {"ct-control-register-override", 1, 0},
+    {"ct-control-set", 3, 1},
+    {"ct-control-unregister-override", 1, 0},
+    {"ct-definition-asm", 1, 2},
+    {"ct-definition-asm-by-name", 1, 2},
+    {"ct-definition-body", 1, 2},
+    {"ct-definition-body-by-name", 1, 2},
+    {"ct-definition-candidates", 1, 1},
+    {"ct-definition-clone", 2, 2},
+    {"ct-definition-clone-by-name", 2, 2},
+    {"ct-definition-effect", 1, 3},
+    {"ct-definition-exists?", 1, 1},
+    {"ct-definition-get", 1, 2},
+    {"ct-definition-get-by-name", 1, 2},
+    {"ct-definition-list-names", 0, 1},
+    {"ct-definition-list-names-prefix", 1, 1},
+    {"ct-definition-predeclare-all", 0, 0},
+    {"ct-definition-prefer-l2", 1, 1},
+    {"ct-definition-prefer-l2-by-name", 1, 1},
+    {"ct-definition-register-source", 1, 1},
+    {"ct-definition-rename", 2, 1},
+    {"ct-definition-rename-by-name", 2, 1},
+    {"ct-definition-set-asm", 2, 1},
+    {"ct-definition-set-asm-by-name", 2, 1},
+    {"ct-definition-set-body", 2, 1},
+    {"ct-definition-set-body-by-name", 2, 1},
+    {"ct-definition-set-effect", 3, 1},
+    {"ct-definition-set-flags", 2, 1},
+    {"ct-definition-set-flags-by-name", 2, 1},
+    {"ct-definition-set-priority", 2, 1},
+    {"ct-definition-set-priority-by-name", 2, 1},
+    {"ct-definition-source", 1, 2},
+    {"ct-definition-source-by-name", 1, 2},
+    {"ct-definition-unregister", 1, 1},
+    {"ct-definition-unregister-by-name", 1, 1},
+    {"ct-diagnostic-list", 0, 1},
+    {"ct-diagnostic-note", 1, 0},
+    {"ct-diagnostic-warning", 1, 0},
+    {"ct-event-emit", 2, 1},
+    {"ct-event-emit-object", 1, 1},
+    {"ct-event-enabled?", 0, 1},
+    {"ct-event-set-enabled", 1, 1},
+    {"ct-event-stream-enabled?", 0, 1},
+    {"ct-event-stream-set-enabled", 1, 1},
+    {"ct-event-subscribe", 3, 1},
+    {"ct-event-unsubscribe", 1, 1},
+    {"ct-expansion-get-depth-limit", 0, 1},
+    {"ct-expansion-set-depth-limit", 1, 0},
+    {"ct-label-new", 1, 1},
+    {"ct-lang-activate", 1, 1},
+    {"ct-lang-active?", 1, 1},
+    {"ct-lang-add-grammar-rewrite-named", 4, 1},
+    {"ct-lang-add-reader-rewrite-named", 4, 1},
+    {"ct-lang-add-token-hook", 2, 1},
+    {"ct-lang-create", 1, 1},
+    {"ct-lang-deactivate", 1, 1},
+    {"ct-lang-exists?", 1, 1},
+    {"ct-lang-get-meta", 1, 2},
+    {"ct-lang-get-resource-priority", 2, 2},
+    {"ct-lang-list", 0, 1},
+    {"ct-lang-list-active", 0, 1},
+    {"ct-lang-register-macro", 2, 1},
+    {"ct-lang-register-word", 2, 1},
+    {"ct-lang-remove", 1, 1},
+    {"ct-lang-remove-token-hook", 1, 1},
+    {"ct-lang-set-meta", 2, 1},
+    {"ct-lang-set-resource-priority", 3, 1},
+    {"ct-lang-set-token-hook-enabled", 2, 1},
+    {"ct-lang-set-token-hook-priority", 2, 1},
+    {"ct-lang-status", 1, 2},
+    {"ct-lang-unregister-resource", 2, 1},
+    {"ct-macro-context", 0, 1},
+    {"ct-macro-get", 1, 2},
+    {"ct-macro-get-by-name", 1, 2},
+    {"ct-macro-set", 2, 1},
+    {"ct-macro-set-by-name", 2, 1},
+    {"ct-op-emit", 2, 0},
+    {"ct-output-append-bss", 1, 0},
+    {"ct-output-append-data", 1, 0},
+    {"ct-output-append-text-preamble", 1, 0},
+    {"ct-output-clear-bss", 0, 0},
+    {"ct-output-clear-data", 0, 0},
+    {"ct-output-clear-text-preamble", 0, 0},
+    {"ct-output-set-bss", 1, 0},
+    {"ct-output-set-data", 1, 0},
+    {"ct-output-set-text-preamble", 1, 0},
+    {"ct-parser-checkpoint", 0, 1},
+    {"ct-parser-clear-token-hook", 0, 0},
+    {"ct-parser-collect-balanced", 2, 2},
+    {"ct-parser-collect-until", 1, 2},
+    {"ct-parser-consume", 0, 1},
+    {"ct-parser-current", 0, 1},
+    {"ct-parser-eof?", 0, 1},
+    {"ct-parser-expected", 1, 2},
+    {"ct-parser-get-pos", 0, 1},
+    {"ct-parser-inject", 1, 0},
+    {"ct-parser-last-line", 0, 1},
+    {"ct-parser-peek", 1, 1},
+    {"ct-parser-register-block-opener", 1, 0},
+    {"ct-parser-remaining", 0, 1},
+    {"ct-parser-restore", 1, 1},
+    {"ct-parser-session-begin", 0, 1},
+    {"ct-parser-session-commit", 1, 1},
+    {"ct-parser-session-rollback", 1, 1},
+    {"ct-parser-set-pos", 1, 1},
+    {"ct-parser-set-token-hook", 1, 0},
+    {"ct-parser-slice", 2, 1},
+    {"ct-parser-tail", 0, 1},
+    {"ct-parser-unregister-block-opener", 1, 0},
+    {"ct-recovery-get-restore-point", 1, 1},
+    {"ct-recovery-get-retry-limit", 0, 1},
+    {"ct-recovery-jump", 1, 0},
+    {"ct-recovery-list-restore-points", 0, 1},
+    {"ct-recovery-resume", 0, 1},
+    {"ct-recovery-set-retry-limit", 1, 1},
+    {"ct-rewrite-add-grammar", 2, 1},
+    {"ct-rewrite-add-grammar-named", 3, 1},
+    {"ct-rewrite-add-reader", 2, 1},
+    {"ct-rewrite-add-reader-named", 3, 1},
+    {"ct-rewrite-clear-grammar", 0, 1},
+    {"ct-rewrite-clear-loop-reports", 0, 1},
+    {"ct-rewrite-clear-reader", 0, 1},
+    {"ct-rewrite-dry-run", 3, 2},
+    {"ct-rewrite-get-loop-reports", 0, 1},
+    {"ct-rewrite-get-max-steps", 0, 1},
+    {"ct-rewrite-list-active-pipelines", 1, 1},
+    {"ct-rewrite-list-grammar", 0, 1},
+    {"ct-rewrite-list-reader", 0, 1},
+    {"ct-rewrite-loop-detection?", 0, 1},
+    {"ct-rewrite-remove", 1, 1},
+    {"ct-rewrite-rule-get-enabled", 1, 2},
+    {"ct-rewrite-rule-get-guard", 1, 2},
+    {"ct-rewrite-rule-get-pipeline", 1, 2},
+    {"ct-rewrite-rule-get-priority", 1, 2},
+    {"ct-rewrite-rule-set-enabled", 2, 1},
+    {"ct-rewrite-rule-set-guard", 2, 1},
+    {"ct-rewrite-rule-set-pipeline", 2, 1},
+    {"ct-rewrite-rule-set-priority", 2, 1},
+    {"ct-rewrite-run-on-list", 2, 2},
+    {"ct-rewrite-scope-pop", 0, 1},
+    {"ct-rewrite-scope-push", 0, 1},
+    {"ct-rewrite-set-loop-detection", 1, 0},
+    {"ct-rewrite-set-max-steps", 1, 0},
+    {"ct-rewrite-set-pipeline-active", 3, 0},
+    {"ct-rng-int", 1, 1},
+    {"ct-rng-range", 2, 1},
+    {"ct-rng-seed", 1, 0},
+    {"ct-tokenizer-get-config", 0, 1},
+    {"ct-tokenizer-run", 2, 1},
+    {"ct-tokenizer-set-config", 1, 0},
+    {"diagnostic-category", 1, 1},
+    {"diagnostic-code", 1, 1},
+    {"diagnostic-message", 1, 1},
+    {"diagnostic-new", 7, 1},
+    {"diagnostic-phase", 1, 1},
+    {"diagnostic-primary", 1, 1},
+    {"diagnostic-related", 1, 1},
+    {"diagnostic-severity", 1, 1},
+    {"emit", 1, 0},
+    {"eval", 1, 0},
+    {"event-name", 1, 1},
+    {"event-new", 1, 1},
+    {"event-payload", 1, 1},
+    {"event-payload-get", 2, 2},
+    {"event-payload-set", 3, 1},
+    {"event-timestamp", 1, 2},
+    {"expansion-frame-call-site", 1, 1},
+    {"expansion-frame-definition-origin", 1, 1},
+    {"expansion-frame-kind", 1, 1},
+    {"expansion-frame-name", 1, 1},
+    {"gensym", 1, 1},
+    {"i", 0, 1},
+    {"identifier?", 1, 1},
+    {"int>string", 1, 1},
+    {"lexeme", 1, 1},
+    {"list-append", 2, 1},
+    {"list-clear", 1, 1},
+    {"list-clone", 1, 1},
+    {"list-contains?", 2, 1},
+    {"list-deep-clone", 1, 1},
+    {"list-empty?", 1, 1},
+    {"list-extend", 2, 1},
+    {"list-find", 2, 2},
+    {"list-get", 2, 1},
+    {"list-insert", 3, 1},
+    {"list-last", 1, 1},
+    {"list-length", 1, 1},
+    {"list-new", 0, 1},
+    {"list-peek-front", 1, 1},
+    {"list-pop", 1, 3},
+    {"list-pop-front", 1, 3},
+    {"list-push-front", 2, 1},
+    {"list-remove", 2, 2},
+    {"list-reverse", 1, 1},
+    {"list-set", 3, 1},
+    {"list-slice", 3, 1},
+    {"list>syntax", 1, 1},
+    {"map-clear", 1, 1},
+    {"map-clone", 1, 1},
+    {"map-delete", 2, 2},
+    {"map-empty?", 1, 1},
+    {"map-get", 2, 2},
+    {"map-has?", 2, 1},
+    {"map-keys", 1, 1},
+    {"map-length", 1, 1},
+    {"map-merge", 2, 1},
+    {"map-new", 0, 1},
+    {"map-set", 3, 1},
+    {"map-values", 1, 1},
+    {"nil", 0, 1},
+    {"nil?", 1, 1},
+    {"repr", 1, 1},
+    {"source-cursor-eof?", 1, 1},
+    {"source-cursor-new", 2, 1},
+    {"source-cursor-peek", 1, 1},
+    {"source-cursor-pos", 1, 1},
+    {"source-cursor-read", 1, 2},
+    {"source-cursor-set-pos", 2, 1},
+    {"source-cursor-slice", 3, 1},
+    {"source-cursor-span", 3, 1},
+    {"source-origin-end", 1, 1},
+    {"source-origin-end-column", 1, 1},
+    {"source-origin-end-line", 1, 1},
+    {"source-origin-path", 1, 1},
+    {"source-origin-start", 1, 1},
+    {"source-origin-start-column", 1, 1},
+    {"source-origin-start-line", 1, 1},
+    {"static-assert", 1, 0},
+    {"string-append", 2, 1},
+    {"string-contains?", 2, 1},
+    {"string-ends-with?", 2, 1},
+    {"string-equal?", 2, 1},
+    {"string-join", 2, 1},
+    {"string-length", 1, 1},
+    {"string-lower", 1, 1},
+    {"string-replace", 3, 1},
+    {"string-split", 2, 1},
+    {"string-starts-with?", 2, 1},
+    {"string-strip", 1, 1},
+    {"string-upper", 1, 1},
+    {"string-utf8-length", 1, 1},
+    {"syntax-concat", 2, 1},
+    {"syntax-get", 2, 1},
+    {"syntax-length", 1, 1},
+    {"syntax-slice", 3, 1},
+    {"syntax>list", 1, 1},
+    {"token-column", 1, 1},
+    {"token-expansion-chain", 1, 1},
+    {"token-from-origin", 2, 1},
+    {"token-lexeme", 1, 1},
+    {"token-line", 1, 1},
+    {"token-origin", 1, 1},
+    {"token-slice", 3, 1},
+    {"token-with-lexeme", 2, 1},
+    {"token?", 1, 1},
+    {"try-string>int", 1, 2},
+};
+
+static bool ct_effect_lookup(const char *name, int *in, int *out) {
+    size_t lo = 0, hi = ARRAY_LEN(ct_effect_table);
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        int c = strcmp(ct_effect_table[mid].name, name);
+        if (c == 0) {
+            *in = ct_effect_table[mid].in;
+            *out = ct_effect_table[mid].out;
+            return true;
+        }
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    return false;
+}
+
+/* The stack built-ins' effects, for compile-time call sites and runtime
+ * call sites. */
+static const struct { const char *name; int in, out; } builtin_stack_effects[] = {
+    {"dup", 1, 2}, {"drop", 1, 0}, {"swap", 2, 2}, {"over", 2, 3}, {"rot", 3, 3}, {"nip", 2, 1},
+    {"tuck", 2, 3}, {"+", 2, 1}, {"-", 2, 1}, {"*", 2, 1}, {"/", 2, 1}, {"mod", 2, 1}, {"=", 2, 1},
+    {"!=", 2, 1}, {"<", 2, 1}, {">", 2, 1}, {"<=", 2, 1}, {">=", 2, 1}, {"and", 2, 1}, {"or", 2, 1},
+    {"xor", 2, 1}, {"not", 1, 1}, {"shl", 2, 1}, {"shr", 2, 1}, {"neg", 1, 1}, {"@", 1, 1}, {"!", 2, 0},
+    {"@8", 1, 1}, {"!8", 2, 0}, {"@16", 1, 1}, {"!16", 2, 0}, {"@32", 1, 1}, {"!32", 2, 0},
+};
+
+static bool builtin_effect_lookup(const char *name, int *in, int *out) {
+    for (size_t i = 0; i < ARRAY_LEN(builtin_stack_effects); i++) {
+        if (strcmp(builtin_stack_effects[i].name, name) == 0) {
+            *in = builtin_stack_effects[i].in;
+            *out = builtin_stack_effects[i].out;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Words after which a path does not go on. */
+static bool fx_no_return_word(const char *name) {
+    static const char *const words[] = {"exit", "ct-parser-error", "ct-parser-error-at", "ct-diagnostic-raise",
+                                        "ct-recovery-jump", "ct-diagnostic-error", "ct-diagnostic-error-at",
+                                        "die", "abort", NULL};
+    for (size_t i = 0; words[i]; i++) {
+        if (strcmp(words[i], name) == 0) return true;
+    }
+    return false;
+}
+
+/* Items on one side of `[...]`: those separated by ',' or '|' other than
+ * `*`; -1 (varying) when the side has `...`. */
+static int fx_count_side(const char *s, size_t n) {
+    for (size_t i = 0; i + 2 < n; i++) {
+        if (s[i] == '.' && s[i + 1] == '.' && s[i + 2] == '.') return -1;
+    }
+    int count = 0;
+    size_t start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || s[i] == ',' || s[i] == '|') {
+            size_t a = start, b = i;
+            while (a < b && isspace((unsigned char)s[a])) a++;
+            while (b > a && isspace((unsigned char)s[b - 1])) b--;
+            if (b > a && !(b - a == 1 && s[a] == '*')) count++;
+            start = i + 1;
+        }
+    }
+    return count;
+}
+
+/* `[ins] -> [outs]` in a line's comment (after its first '#'). */
+static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
+    const char *hash = memchr(line, '#', n);
+    if (!hash) return false;
+    const char *end = line + n;
+    for (const char *p = hash + 1; p < end; p++) {
+        if (*p != '[') continue;
+        const char *close = memchr(p + 1, ']', (size_t)(end - p - 1));
+        if (!close) return false;
+        const char *q = close + 1;
+        while (q < end && isspace((unsigned char)*q)) q++;
+        if (end - q < 2 || q[0] != '-' || q[1] != '>') continue;
+        q += 2;
+        while (q < end && isspace((unsigned char)*q)) q++;
+        if (q >= end || *q != '[') continue;
+        const char *close2 = memchr(q + 1, ']', (size_t)(end - q - 1));
+        if (!close2) continue;
+        int in = fx_count_side(p + 1, (size_t)(close - p - 1));
+        int out = fx_count_side(q + 1, (size_t)(close2 - q - 1));
+        fx->comment = true;
+        fx->has_in = in >= 0;
+        fx->has_out = out >= 0;
+        fx->in = in < 0 ? 0 : in;
+        fx->out = out < 0 ? 0 : out;
+        return true;
+    }
+    return false;
+}
+
+/* A line of definition modifiers (`inline`, `priority 5`, ...), which may
+ * sit between a comment and its definition. */
+static bool fx_modifier_line(const char *s, size_t n) {
+    size_t i = 0;
+    int items = 0;
+    while (i < n && isspace((unsigned char)s[i])) i++;
+    while (i < n) {
+        static const char *const words[] = {"inline", "preserve", "runtime", NULL};
+        bool matched = false;
+        for (size_t w = 0; words[w] && !matched; w++) {
+            size_t wl = strlen(words[w]);
+            if (n - i >= wl && strncmp(s + i, words[w], wl) == 0) {
+                i += wl;
+                matched = true;
+            }
+        }
+        if (!matched && n - i >= 8 && strncmp(s + i, "priority", 8) == 0) {
+            size_t j = i + 8;
+            if (j >= n || !isspace((unsigned char)s[j])) return false;
+            while (j < n && isspace((unsigned char)s[j])) j++;
+            if (j < n && s[j] == '-') j++;
+            if (j >= n || !isdigit((unsigned char)s[j])) return false;
+            while (j < n && isdigit((unsigned char)s[j])) j++;
+            i = j;
+            matched = true;
+        }
+        if (!matched) return false;
+        items++;
+        while (i < n && isspace((unsigned char)s[i])) i++;
+    }
+    return items > 0;
+}
+
+/* The `[...] -> [...]` comment of the definition that `token` (`word`,
+ * `:asm`) starts, written on its line or in the comment block just above
+ * it.  Only a definition written in its source has one. */
+static void fx_read_comment(const Token *token, const char *name, StackEffect *fx) {
+    const char *src = token->src;
+    if (!src || !token->lexeme || token->start < 0 || token->end < token->start) return;
+    size_t tl = (size_t)(token->end - token->start);
+    if (tl != strlen(token->lexeme) || strncmp(src + token->start, token->lexeme, tl) != 0) return;
+    const char *after = src + token->end;
+    size_t skipped = 0;
+    while (*after && isspace((unsigned char)*after) && skipped < 512) after++, skipped++;
+    if (strncmp(after, name, strlen(name)) != 0) return;
+    const char *line_start = src + token->start;
+    while (line_start > src && line_start[-1] != '\n') line_start--;
+    const char *line_end = src + token->start;
+    while (*line_end && *line_end != '\n') line_end++;
+    if (fx_parse_comment_line(line_start, (size_t)(line_end - line_start), fx)) return;
+    const char *cursor = line_start;
+    int checked = 1;
+    while (cursor > src && checked < 40) {
+        const char *prev_end = cursor - 1;
+        const char *prev_start = prev_end;
+        while (prev_start > src && prev_start[-1] != '\n') prev_start--;
+        size_t len = (size_t)(prev_end - prev_start);
+        const char *t = prev_start;
+        while (t < prev_end && isspace((unsigned char)*t)) t++;
+        if (t >= prev_end || *t != '#') {
+            if (checked == 1 && fx_modifier_line(prev_start, len)) {
+                checked++;
+                cursor = prev_start;
+                continue;
+            }
+            break;
+        }
+        if (fx_parse_comment_line(prev_start, len, fx)) return;
+        checked++;
+        cursor = prev_start;
+    }
+}
+
+/* (net cells pushed, cells below the entry top read or written) of an asm
+ * body that only moves r12 by constants on its one path; needs is -1 when
+ * an address is not a constant offset of r12.  False when it sets r12
+ * another way or branches around its stack moves. */
+static bool fx_asm_effect(const char *body, int *net, int *needs) {
+    int cells = 0;
+    int need = 0;
+    bool need_known = true, jumps = false, moves = false;
+    const char *p = body ? body : "";
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char code[512];
+        size_t cn = 0;
+        for (size_t i = 0; i < n && p[i] != ';' && cn + 1 < sizeof code; i++) {
+            code[cn++] = (char)tolower((unsigned char)p[i]);
+        }
+        code[cn] = 0;
+        p = eol ? eol + 1 : p + n;
+        const char *s = code;
+        while (*s && isspace((unsigned char)*s)) s++;
+        const char *m = s;
+        while (*s && isalnum((unsigned char)*s)) s++;
+        size_t ml = (size_t)(s - m);
+        bool ws_after = *s && isspace((unsigned char)*s);
+        if (ml >= 2 && m[0] == 'j' && ws_after) {
+            bool letters = true;
+            for (size_t i = 0; i < ml; i++) letters = letters && isalpha((unsigned char)m[i]);
+            if (letters) jumps = true;
+        }
+        const char *a = s;
+        while (*a && isspace((unsigned char)*a)) a++;
+        bool r12_first = ws_after && strncmp(a, "r12", 3) == 0 && !(isalnum((unsigned char)a[3]) || a[3] == '_');
+        /* add/sub r12, N  and  lea r12, [r12 +- N] */
+        if (r12_first && ml == 3 && (strncmp(m, "add", 3) == 0 || strncmp(m, "sub", 3) == 0 || strncmp(m, "lea", 3) == 0)) {
+            const char *q = a + 3;
+            while (*q && isspace((unsigned char)*q)) q++;
+            if (*q == ',') {
+                q++;
+                while (*q && isspace((unsigned char)*q)) q++;
+                bool pops = false;
+                bool ok = false;
+                long amount = 0;
+                if (m[0] != 'l' && isdigit((unsigned char)*q)) {
+                    char *e;
+                    amount = strtol(q, &e, 10);
+                    while (*e && isspace((unsigned char)*e)) e++;
+                    ok = *e == 0;
+                    pops = m[0] == 'a';
+                } else if (m[0] == 'l' && *q == '[') {
+                    q++;
+                    while (*q && isspace((unsigned char)*q)) q++;
+                    if (strncmp(q, "r12", 3) == 0) {
+                        q += 3;
+                        while (*q && isspace((unsigned char)*q)) q++;
+                        if (*q == '+' || *q == '-') {
+                            pops = *q == '+';
+                            q++;
+                            while (*q && isspace((unsigned char)*q)) q++;
+                            if (isdigit((unsigned char)*q)) {
+                                char *e;
+                                amount = strtol(q, &e, 10);
+                                while (*e && isspace((unsigned char)*e)) e++;
+                                if (*e == ']') {
+                                    e++;
+                                    while (*e && isspace((unsigned char)*e)) e++;
+                                    ok = *e == 0;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (ok) {
+                    if (amount % 8) return false;
+                    cells += pops ? -(int)(amount / 8) : (int)(amount / 8);
+                    moves = true;
+                    continue;
+                }
+            }
+        }
+        if (r12_first) {
+            static const char *const setters[] = {"mov", "lea", "xchg", "pop", "add", "sub", "inc", "dec",
+                                                  "and", "or", "xor", NULL};
+            bool sets = ml >= 4 && strncmp(m, "cmov", 4) == 0;
+            for (size_t i = 0; setters[i] && !sets; i++) {
+                sets = strlen(setters[i]) == ml && strncmp(m, setters[i], ml) == 0;
+            }
+            if (sets) return false;
+        }
+        if (need_known) {
+            for (const char *b = strchr(code, '['); b; b = strchr(b + 1, '[')) {
+                const char *close = strchr(b, ']');
+                if (!close) break;
+                bool uses = false;
+                for (const char *r = b; r + 3 <= close; r++) {
+                    if (strncmp(r, "r12", 3) == 0 && (r == b || !(isalnum((unsigned char)r[-1]) || r[-1] == '_'))
+                        && !(isalnum((unsigned char)r[3]) || r[3] == '_')) {
+                        uses = true;
+                    }
+                }
+                if (!uses) continue;
+                const char *q = b + 1;
+                while (isspace((unsigned char)*q)) q++;
+                long offset = 0;
+                bool plain = strncmp(q, "r12", 3) == 0;
+                if (plain) {
+                    q += 3;
+                    while (isspace((unsigned char)*q)) q++;
+                    if (*q == '+' || *q == '-') {
+                        int sign = *q == '-' ? -1 : 1;
+                        q++;
+                        while (isspace((unsigned char)*q)) q++;
+                        if (!isdigit((unsigned char)*q)) {
+                            plain = false;
+                        } else {
+                            char *e;
+                            offset = sign * strtol(q, &e, 10);
+                            q = e;
+                            while (isspace((unsigned char)*q)) q++;
+                        }
+                    }
+                    plain = plain && q == close;
+                }
+                if (!plain || offset % 8) {
+                    need_known = false;
+                    break;
+                }
+                int k = (int)(offset / 8) + 1 - cells;
+                if (k > need) need = k;
+                b = close;
+            }
+        }
+    }
+    if (jumps && moves) return false;
+    *net = cells;
+    *needs = need_known ? need : -1;
+    return true;
+}
+
+typedef enum { FX_NONE, FX_EFFECT, FX_NORET } FxKind;
+typedef struct {
+    FxKind kind;
+    int net;
+    int needs;   /* -1: not known */
+} Fx;
+
+typedef struct {
+    bool is_asm;
+    Definition *def;
+    AsmDefinition *asm_def;
+} FxDef;
+
+static StackEffect *fxdef_effect(FxDef d) { return d.is_asm ? &d.asm_def->fx : &d.def->fx; }
+static const char *fxdef_name(FxDef d) { return d.is_asm ? d.asm_def->name : d.def->name; }
+static bool fxdef_ct(FxDef d) {
+    return d.is_asm ? (d.asm_def->compile_only || d.asm_def->immediate) : (d.def->compile_only || d.def->immediate);
+}
+
+typedef struct {
+    Dictionary *dict;
+    StrMap by_name;     /* name -> FxDef* */
+    StrMap effects;     /* name -> Fx* */
+    StrMap busy;        /* name -> non-NULL while followed */
+    StrMap inexact;     /* effects taken from a comment or a callee's */
+    StrMap problems;    /* name -> note */
+    bool *tainted;
+    size_t tainted_len, tainted_cap;
+} FxCtx;
+
+static bool fx_declared(StackEffect *fx, int *net) {
+    if (!fx->has_in || !fx->has_out) return false;
+    *net = fx->out - fx->in;
+    return true;
+}
+
+static Fx fx_declared_effect(StackEffect *fx) {
+    Fx r = {FX_NONE, 0, -1};
+    int net;
+    if (fx_declared(fx, &net)) {
+        r.kind = FX_EFFECT;
+        r.net = net;
+        r.needs = fx->in;
+    }
+    return r;
+}
+
+static bool fx_varying(StackEffect *fx) {
+    int net;
+    return fx->comment && !fx_declared(fx, &net);
+}
+
+static void fx_problem(FxCtx *c, const char *name, char *note) {
+    char *old = (char *)strmap_get(&c->problems, name);
+    free(old);
+    strmap_set(&c->problems, name, note);
+}
+
+static void fx_compare(FxCtx *c, FxDef d, int net, int needs) {
+    StackEffect *fx = fxdef_effect(d);
+    int expected;
+    if (!fx_declared(fx, &expected)) return;
+    const char *how = fx->exact ? "declares" : "has the comment";
+    if (expected != net) {
+        fx_problem(c, fxdef_name(d), str_printf("%s [%d in] -> [%d out] (net %+d) but its net effect is %+d", how,
+                                                fx->in, fx->out, expected, net));
+    } else if (needs >= 0 && needs > fx->in) {
+        fx_problem(c, fxdef_name(d), str_printf("%s [%d in] but reads %d cells below its entry (it uses values its "
+                                                "caller did not pass)", how, fx->in, needs));
+    }
+}
+
+static Fx fx_effect_of(FxCtx *c, const char *name);
+
+typedef struct FxList {
+    int depth;
+    struct FxList *next;
+} FxList;
+
+typedef struct {
+    size_t pc;
+    int depth;
+    FxList *lists;
+} FxWork;
+VEC_DECL(FxWorkVec, FxWork);
+
+static const char *fx_where(OpVec *body, size_t pc, char *buf, size_t n) {
+    if (pc >= body->len) return "its end";
+    SourceLocation *loc = body->data[pc].loc;
+    if (loc) snprintf(buf, n, "line %d", loc->line);
+    else snprintf(buf, n, "op %zu", pc);
+    return buf;
+}
+
+static size_t fx_label_index(StrMap *labels, const char *label) {
+    void *v = label ? strmap_get(labels, label) : NULL;
+    return v ? (size_t)(intptr_t)v : 0;   /* index + 1; 0: none */
+}
+
+/* Follows each path through a definition (see above). */
+static Fx fx_follow(FxCtx *c, FxDef d) {
+    Fx none = {FX_NONE, 0, -1};
+    Definition *def = d.def;
+    OpVec *body = &def->body;
+    size_t n = body->len;
+    StackEffect *fx = &def->fx;
+    bool ct_values = def->compile_only || def->immediate;
+    StrMap labels, loop_begin, loop_end;
+    strmap_init(&labels);
+    strmap_init(&loop_begin);
+    strmap_init(&loop_end);
+    for (size_t i = 0; i < n; i++) {
+        Op *op = &body->data[i];
+        if (op->kind == OP_LABEL && op->data.label) strmap_set(&labels, op->data.label, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_BEGIN && op->data.loop.loop)
+            strmap_set(&loop_begin, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_END && op->data.loop.loop)
+            strmap_set(&loop_end, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+    }
+    bool *heads = (bool *)calloc(n + 2, sizeof(bool));
+    bool *seen = (bool *)calloc(n + 1, sizeof(bool));
+    int *seen_depth = (int *)calloc(n + 1, sizeof(int));
+    for (size_t i = 0; i < n; i++) {
+        Op *op = &body->data[i];
+        if (op->kind == OP_FOR_BEGIN) heads[i + 1] = true;
+        if (op->kind == OP_JUMP || op->kind == OP_BRANCH_ZERO) {
+            size_t t = fx_label_index(&labels, op->data.label);
+            if (t && t - 1 <= i) heads[t - 1] = true;
+        }
+    }
+    int exit_depth[64];
+    size_t exit_pc[64];
+    size_t exits = 0;
+    int needs = 0;
+    bool needs_known = true;
+    char *note = NULL;
+    FxWorkVec work;
+    VEC_INIT(&work);
+    VEC_DECL(FxListVec, FxList *);
+    FxListVec nodes;
+    VEC_INIT(&nodes);
+    FxWork first = {0, 0, NULL};
+    VEC_PUSH(&work, first);
+    Fx result = none;
+    bool gave_up = false;
+#define FX_REACH(callee_needs, at)                                         \
+    do {                                                                   \
+        if (needs_known) {                                                 \
+            if ((callee_needs) < 0) needs_known = false;                   \
+            else if ((callee_needs) - (at) > needs) needs = (callee_needs) - (at); \
+        }                                                                  \
+    } while (0)
+#define FX_EXIT(dep, at)                                                   \
+    do {                                                                   \
+        bool have = false;                                                 \
+        for (size_t e_ = 0; e_ < exits; e_++) have = have || exit_depth[e_] == (dep); \
+        if (!have && exits < 64) { exit_depth[exits] = (dep); exit_pc[exits] = (at); exits++; } \
+    } while (0)
+    while (work.len && !gave_up) {
+        FxWork w = work.data[--work.len];
+        size_t pc = w.pc;
+        int depth = w.depth;
+        FxList *lists = w.lists;
+        for (;;) {
+            if (pc >= n) {
+                FX_EXIT(depth, pc);
+                break;
+            }
+            if (seen[pc]) {
+                if (seen_depth[pc] != depth) {
+                    if (heads[pc] || fx_varying(fx)) {
+                        gave_up = true;    /* the depth depends on the data */
+                        break;
+                    }
+                    if (!note) {
+                        char where[64];
+                        note = str_printf("leaves the stack %+d on one path and %+d on another where they meet (%s)",
+                                          seen_depth[pc], depth, fx_where(body, pc, where, sizeof where));
+                    }
+                }
+                break;
+            }
+            seen[pc] = true;
+            seen_depth[pc] = depth;
+            Op *op = &body->data[pc];
+            bool stop = false;
+            switch (op->kind) {
+                case OP_LITERAL:
+                    depth += (op->lit_kind == LIT_STRING && !ct_values) ? 2 : 1;
+                    pc++;
+                    break;
+                case OP_WORD_PTR: case OP_BSS_LIST: case OP_SYNTAX: case OP_BINDING:
+                    depth++;
+                    pc++;
+                    break;
+                case OP_LIST_BEGIN: {
+                    FxList *node = (FxList *)xmalloc(sizeof(FxList));
+                    node->depth = depth;
+                    node->next = lists;
+                    VEC_PUSH(&nodes, node);
+                    lists = node;
+                    pc++;
+                    break;
+                }
+                case OP_LIST_END:
+                    if (lists) {
+                        depth = lists->depth + 1;
+                        lists = lists->next;
+                    }
+                    pc++;
+                    break;
+                case OP_WORD: {
+                    const char *name = op->data.word ? op->data.word : "";
+                    if (strcmp(name, "jmp") == 0) { gave_up = true; stop = true; break; }
+                    if (fx_no_return_word(name)) { stop = true; break; }
+                    if (strncmp(name, "__wl_", 5) == 0) {
+                        depth++;
+                    } else if (strncmp(name, "__with_", 7) == 0) {
+                        /* frames: the cells are stored by `!` */
+                    } else if (strcmp(name, "syscall") == 0) {
+                        /* `<args> <nr> <argc> ___linux_swap syscall` or `<args> <argc> <nr> syscall` */
+                        bool known = false;
+                        int64_t argc = 0;
+                        Op *b1 = pc >= 1 ? &body->data[pc - 1] : NULL;
+                        Op *b2 = pc >= 2 ? &body->data[pc - 2] : NULL;
+                        if (pc >= 3 && b1->kind == OP_WORD && b1->data.word && strcmp(b1->data.word, "___linux_swap") == 0
+                            && b2->kind == OP_LITERAL && b2->lit_kind == LIT_INT) {
+                            argc = b2->data.i64;
+                            known = true;
+                        } else if (pc >= 2 && b1->kind == OP_LITERAL && b2->kind == OP_LITERAL && b2->lit_kind == LIT_INT) {
+                            argc = b2->data.i64;
+                            known = true;
+                        }
+                        if (!known) { gave_up = true; stop = true; break; }
+                        FX_REACH((int)argc + 2, depth);
+                        depth -= (int)argc + 1;
+                    } else {
+                        Fx e = fx_effect_of(c, name);
+                        if (e.kind == FX_NONE) { gave_up = true; stop = true; break; }
+                        if (strmap_get(&c->inexact, name) || strmap_get(&c->busy, name)) {
+                            c->tainted[c->tainted_len - 1] = true;
+                        }
+                        if (e.kind == FX_NORET) { stop = true; break; }
+                        FX_REACH(e.needs, depth);
+                        depth += e.net;
+                    }
+                    pc++;
+                    break;
+                }
+                case OP_BRANCH_ZERO: {
+                    FX_REACH(1, depth);
+                    depth--;
+                    size_t t = fx_label_index(&labels, op->data.label);
+                    Op *before = pc ? &body->data[pc - 1] : NULL;
+                    bool constant = before && before->kind == OP_LITERAL && before->lit_kind == LIT_INT;
+                    if (constant && before->data.i64 != 0) {
+                        pc++;            /* never taken (`while 1 do`) */
+                    } else if (constant) {
+                        if (!t) { gave_up = true; stop = true; break; }
+                        pc = t - 1;
+                    } else {
+                        if (t) {
+                            FxWork next = {t - 1, depth, lists};
+                            VEC_PUSH(&work, next);
+                        }
+                        pc++;
+                    }
+                    break;
+                }
+                case OP_FOR_BEGIN: {
+                    FX_REACH(1, depth);
+                    depth--;
+                    size_t end = fx_label_index(&loop_end, op->data.loop.loop);
+                    if (end) {
+                        FxWork next = {end, depth, lists};
+                        VEC_PUSH(&work, next);
+                    }
+                    pc++;
+                    break;
+                }
+                case OP_FOR_END: {
+                    size_t begin = fx_label_index(&loop_begin, op->data.loop.loop);
+                    if (begin) {
+                        FxWork next = {begin, depth, lists};
+                        VEC_PUSH(&work, next);
+                    }
+                    pc++;
+                    break;
+                }
+                case OP_JUMP: {
+                    size_t t = fx_label_index(&labels, op->data.label);
+                    if (!t) { gave_up = true; stop = true; break; }
+                    pc = t - 1;
+                    break;
+                }
+                case OP_RET:
+                    FX_EXIT(depth, pc);
+                    stop = true;
+                    break;
+                case OP_MATCH_SELECT: case OP_MATCH_LEAVE:
+                    gave_up = true;
+                    stop = true;
+                    break;
+                default:
+                    pc++;
+                    break;
+            }
+            if (stop) break;
+        }
+    }
+#undef FX_REACH
+#undef FX_EXIT
+    if (!gave_up) {
+        if (!note && exits > 1 && !fx_varying(fx)) {
+            /* sorted by depth */
+            for (size_t i = 1; i < exits; i++) {
+                for (size_t j = i; j > 0 && exit_depth[j - 1] > exit_depth[j]; j--) {
+                    int td = exit_depth[j]; exit_depth[j] = exit_depth[j - 1]; exit_depth[j - 1] = td;
+                    size_t tp = exit_pc[j]; exit_pc[j] = exit_pc[j - 1]; exit_pc[j - 1] = tp;
+                }
+            }
+            note = str_dup("returns with different stack effects: ");
+            for (size_t i = 0; i < exits; i++) {
+                char where[64];
+                char *more = str_printf("%s%s%+d (at %s)", note, i ? ", " : "", exit_depth[i],
+                                        fx_where(body, exit_pc[i], where, sizeof where));
+                free(note);
+                note = more;
+            }
+        }
+        if (note) {
+            fx_problem(c, def->name, note);
+            note = NULL;
+        } else if (!exits) {
+            result.kind = FX_NORET;
+        } else if (exits == 1) {
+            fx_compare(c, d, exit_depth[0], needs_known ? needs : -1);
+            result.kind = FX_EFFECT;
+            result.net = exit_depth[0];
+            result.needs = needs_known ? needs : -1;
+        }
+    }
+    free(note);
+    for (size_t i = 0; i < nodes.len; i++) free(nodes.data[i]);
+    VEC_FREE(&nodes);
+    VEC_FREE(&work);
+    free(heads);
+    free(seen);
+    free(seen_depth);
+    strmap_free(&labels);
+    strmap_free(&loop_begin);
+    strmap_free(&loop_end);
+    return result;
+}
+
+static Fx fx_cache(FxCtx *c, const char *name, Fx e) {
+    Fx *slot = (Fx *)xmalloc(sizeof(Fx));
+    *slot = e;
+    strmap_set(&c->effects, name, slot);
+    return e;
+}
+
+static Fx fx_effect_of(FxCtx *c, const char *name) {
+    Fx none = {FX_NONE, 0, -1};
+    Fx *cached = (Fx *)strmap_get(&c->effects, name);
+    if (cached) return *cached;
+    FxDef *found = (FxDef *)strmap_get(&c->by_name, name);
+    FxDef d;
+    Word *word = dictionary_lookup(c->dict, name);
+    if (found) {
+        d = *found;
+    } else {
+        if (!word) return none;
+        if (word->is_extern) {
+            int in = word->extern_arg_types ? word->extern_arg_count : word->extern_inputs;
+            int out = word->extern_arg_types ? (word->extern_ret_type && strcmp(word->extern_ret_type, "void") ? 1 : 0)
+                                             : word->extern_outputs;
+            Fx e = {FX_EFFECT, out - in, in};
+            return e;
+        }
+        if (word->definition) {
+            d.is_asm = false; d.def = word->definition; d.asm_def = NULL;
+        } else if (word->asm_def) {
+            d.is_asm = true; d.def = NULL; d.asm_def = word->asm_def;
+        } else {
+            if (fx_no_return_word(name)) {
+                Fx r = {FX_NORET, 0, -1};
+                return r;
+            }
+            int in, out;
+            if (!ct_effect_lookup(name, &in, &out)) return none;
+            strmap_set(&c->inexact, name, (void *)1);
+            Fx e = {FX_EFFECT, out - in, in};
+            return e;
+        }
+    }
+    StackEffect *fx = fxdef_effect(d);
+    if (strmap_get(&c->busy, name)) return fx_declared_effect(fx);   /* recursion: trust the comment */
+    if (d.is_asm) {
+        /* One whose comment says its effect varies (`call`: the called
+         * word's) is not read from its own instructions. */
+        int net, needs;
+        if (!fx_varying(fx) && fx_asm_effect(d.asm_def->body, &net, &needs)) {
+            fx_compare(c, d, net, needs);
+            Fx e = {FX_EFFECT, net, needs};
+            return fx_cache(c, name, e);
+        }
+        strmap_set(&c->inexact, name, (void *)1);
+        return fx_cache(c, name, fx_declared_effect(fx));
+    }
+    strmap_set(&c->busy, name, (void *)1);
+    if (c->tainted_len == c->tainted_cap) {
+        c->tainted_cap = c->tainted_cap ? c->tainted_cap * 2 : 16;
+        c->tainted = (bool *)realloc(c->tainted, c->tainted_cap * sizeof(bool));
+    }
+    c->tainted[c->tainted_len++] = fxdef_ct(d);
+    Fx e = fx_follow(c, d);
+    strmap_set(&c->busy, name, NULL);
+    if (c->tainted[--c->tainted_len] || e.kind == FX_NONE) strmap_set(&c->inexact, name, (void *)1);
+    return fx_cache(c, name, e.kind != FX_NONE ? e : fx_declared_effect(fx));
+}
+
+static int fx_strcmp(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* The selected definitions of the module, in order. */
+static void fx_selected(Parser *parser, Dictionary *dict, FxDef **out, size_t *count) {
+    size_t cap = parser->module.forms.len + 1;
+    FxDef *defs = (FxDef *)xmalloc(sizeof(FxDef) * cap);
+    size_t n = 0;
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        Form form = parser->module.forms.data[i];
+        if (form.kind == FORM_DEF) {
+            Definition *def = (Definition *)form.ptr;
+            Word *word = dictionary_lookup(dict, def->name);
+            if (word && word->definition == def) {
+                FxDef d = {false, def, NULL};
+                defs[n++] = d;
+            }
+        } else if (form.kind == FORM_ASM) {
+            AsmDefinition *def = (AsmDefinition *)form.ptr;
+            Word *word = dictionary_lookup(dict, def->name);
+            /* A `with` frame's hidden words are not definitions of the
+             * program (the analysis knows their effects). */
+            if (word && word->asm_def == def && word->with_op == WITH_NONE) {
+                FxDef d = {true, NULL, def};
+                defs[n++] = d;
+            }
+        }
+    }
+    *out = defs;
+    *count = n;
+}
+
+/* Runs the data stack analysis: prints its problems, and fills `exact`
+ * (name -> Fx*) with the effects that follow from the words' code alone. */
+static void fx_analyse(Parser *parser, Dictionary *dict, FxDef *defs, size_t count, StrMap *exact) {
+    FxCtx c;
+    memset(&c, 0, sizeof c);
+    c.dict = dict;
+    strmap_init(&c.by_name);
+    strmap_init(&c.effects);
+    strmap_init(&c.busy);
+    strmap_init(&c.inexact);
+    strmap_init(&c.problems);
+    (void)parser;
+    for (size_t i = 0; i < count; i++) strmap_set(&c.by_name, fxdef_name(defs[i]), &defs[i]);
+    for (size_t i = 0; i < count; i++) fx_effect_of(&c, fxdef_name(defs[i]));
+    StrVec names;
+    VEC_INIT(&names);
+    for (size_t i = 0; i < c.problems.cap; i++) {
+        if (c.problems.keys && c.problems.keys[i] && c.problems.values[i]) VEC_PUSH(&names, c.problems.keys[i]);
+    }
+    qsort(names.data, names.len, sizeof(char *), fx_strcmp);
+    for (size_t i = 0; i < names.len; i++) {
+        fprintf(stderr, "warning: stack effect: word '%s' %s\n", names.data[i],
+                (char *)strmap_get(&c.problems, names.data[i]));
+    }
+    VEC_FREE(&names);
+    for (size_t i = 0; i < c.effects.cap; i++) {
+        if (!c.effects.keys || !c.effects.keys[i]) continue;
+        Fx *e = (Fx *)c.effects.values[i];
+        if (e && e->kind == FX_EFFECT && !strmap_get(&c.inexact, c.effects.keys[i])) {
+            Fx *copy = (Fx *)xmalloc(sizeof(Fx));
+            *copy = *e;
+            strmap_set(exact, c.effects.keys[i], copy);
+        }
+    }
+    free(c.tainted);
+}
+
+/* A word's declared effect (ct-definition-set-effect), in cells. */
+static bool fx_word_declared(Word *word, int *in, int *out) {
+    StackEffect *fx = word->definition ? &word->definition->fx : word->asm_def ? &word->asm_def->fx : NULL;
+    if (!fx || !fx->exact || !fx->has_in || !fx->has_out) return false;
+    *in = fx->in;
+    *out = fx->out;
+    return true;
+}
+
+/* A runtime word's comment effect (in cells). */
+static bool fx_word_comment(Word *word, int *in, int *out) {
+    StackEffect *fx = NULL;
+    if (word->definition && !word->definition->compile_only && !word->definition->immediate) fx = &word->definition->fx;
+    if (word->asm_def && !word->asm_def->compile_only && !word->asm_def->immediate) fx = &word->asm_def->fx;
+    if (!fx || word->compile_only || word->immediate || !fx->has_in || !fx->has_out) return false;
+    *in = fx->in;
+    *out = fx->out;
+    return true;
+}
+
+/* The cells a word whose effect follows from its code takes (those it
+ * reads, at least those it removes) and leaves. */
+static bool fx_inferred(Fx *inf, int *in, int *out) {
+    if (!inf) return false;
+    int reads = inf->needs < 0 ? 0 : inf->needs;
+    *in = reads > -inf->net ? reads : -inf->net;
+    *out = *in + inf->net;
+    return true;
+}
+
+typedef struct {
+    bool known;
+    int depth;
+} FxDepth;
+VEC_DECL(FxDepthVec, FxDepth);
+
+/* Underflowing calls in the runtime words (in cells: a string literal is
+ * two), from main's empty stack or the inputs a comment lists, with each
+ * callee's effect from the built-in table, a declared effect, the effect
+ * read from its code, or its comment; and extern calls given too few
+ * arguments.  A declared effect's outputs are checked at the end. */
+static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t count, StrMap *inferred, bool check_stack) {
+    StrVec extern_issues, stack_issues;
+    VEC_INIT(&extern_issues);
+    VEC_INIT(&stack_issues);
+    for (size_t i = 0; i < count; i++) {
+        Definition *def = defs[i];
+        int known_entry = def->fx.has_in ? def->fx.in : strcmp(def->name, "main") == 0 ? 0 : -1;
+        FxDepth depth = {true, known_entry >= 0 ? known_entry : 0};
+        FxDepthVec lists;
+        VEC_INIT(&lists);
+        for (size_t k = 0; k < def->body.len; k++) {
+            Op *op = &def->body.data[k];
+            if (op->kind == OP_LIST_BEGIN) {
+                VEC_PUSH(&lists, depth);
+                continue;
+            }
+            if (op->kind == OP_LIST_END) {
+                FxDepth outer = {false, 0};
+                if (lists.len) outer = lists.data[--lists.len];
+                if (!outer.known || !depth.known) depth.known = false;
+                else depth.depth = outer.depth + 1;
+                continue;
+            }
+            if (!depth.known) continue;
+            switch (op->kind) {
+                case OP_LITERAL:
+                    depth.depth += op->lit_kind == LIT_STRING ? 2 : 1;
+                    break;
+                case OP_WORD_PTR: case OP_BSS_LIST: case OP_SYNTAX: case OP_BINDING:
+                    depth.depth++;
+                    break;
+                case OP_MATCH_SELECT:
+                case OP_BRANCH_ZERO: case OP_JUMP: case OP_LABEL: case OP_FOR_BEGIN: case OP_FOR_END:
+                    depth.known = false;
+                    break;
+                case OP_WORD: {
+                    const char *name = op->data.word;
+                    Word *word = name ? dictionary_lookup(dict, name) : NULL;
+                    if (!word) {
+                        depth.known = false;
+                        break;
+                    }
+                    int in, out;
+                    Fx *inf = (Fx *)strmap_get(inferred, name);
+                    if (word->is_extern && word->extern_arg_types) {
+                        in = word->extern_arg_count;
+                        out = word->extern_ret_type && strcmp(word->extern_ret_type, "void") ? 1 : 0;
+                        if (known_entry >= 0 && depth.depth < in) {
+                            VEC_PUSH(&extern_issues, str_printf("in '%s': extern '%s' expects %d argument%s, but only %d "
+                                                                "value%s on the stack", def->name, name, in,
+                                                                in != 1 ? "s" : "", depth.depth,
+                                                                depth.depth != 1 ? "s" : ""));
+                        }
+                        depth.depth += out - in;
+                    } else if (builtin_effect_lookup(name, &in, &out) || fx_word_declared(word, &in, &out)
+                               || fx_inferred(inf, &in, &out) || fx_word_comment(word, &in, &out)) {
+                        if (known_entry >= 0 && depth.depth < in) {
+                            if (check_stack) {
+                                VEC_PUSH(&stack_issues, str_printf("in '%s': '%s' needs %d value%s, but only %d on the "
+                                                                   "stack", def->name, name, in, in != 1 ? "s" : "",
+                                                                   depth.depth));
+                            }
+                            depth.known = false;
+                        } else {
+                            depth.depth += out - in;
+                        }
+                    } else {
+                        depth.known = false;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        VEC_FREE(&lists);
+        if (check_stack && def->fx.exact && def->fx.has_out && depth.known && known_entry >= 0
+            && depth.depth != def->fx.out) {
+            VEC_PUSH(&stack_issues, str_printf("'%s' declares %d output%s but leaves %d", def->name, def->fx.out,
+                                               def->fx.out != 1 ? "s" : "", depth.depth));
+        }
+    }
+    for (size_t i = 0; i < extern_issues.len; i++) printf("[extern-type-check] warning: %s\n", extern_issues.data[i]);
+    for (size_t i = 0; i < stack_issues.len; i++) printf("[stack-check] warning: %s\n", stack_issues.data[i]);
+    fflush(stdout);
+}
+
+/* Underflowing calls in compile-time words, whose stack holds values (a
+ * string is one): from the entry depth their comment gives, each call is
+ * checked with the callee's effect in values (the stack built-ins, the
+ * compile-time built-ins' reference, or another compile-time word's
+ * comment).  A call with no such effect ends the tracking. */
+static void fx_check_ct_call_sites(Dictionary *dict, FxDef *defs, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (defs[i].is_asm || !fxdef_ct(defs[i]) || !defs[i].def->fx.has_in) continue;
+        Definition *def = defs[i].def;
+        FxDepth depth = {true, def->fx.in};
+        FxDepthVec lists;
+        VEC_INIT(&lists);
+        for (size_t k = 0; k < def->body.len && depth.known; k++) {
+            Op *op = &def->body.data[k];
+            switch (op->kind) {
+                case OP_LIST_BEGIN:
+                    VEC_PUSH(&lists, depth);
+                    break;
+                case OP_LIST_END: {
+                    FxDepth outer = {false, 0};
+                    if (lists.len) outer = lists.data[--lists.len];
+                    depth.known = outer.known;
+                    depth.depth = outer.depth + 1;
+                    break;
+                }
+                case OP_LITERAL: case OP_WORD_PTR: case OP_BSS_LIST: case OP_SYNTAX: case OP_BINDING:
+                    depth.depth++;
+                    break;
+                case OP_WORD: {
+                    const char *name = op->data.word;
+                    int in = 0, out = 0;
+                    bool have = builtin_effect_lookup(name, &in, &out);
+                    if (!have) {
+                        Word *word = dictionary_lookup(dict, name);
+                        if (word && word->definition && (word->compile_only || word->immediate)
+                            && word->definition->fx.has_in && word->definition->fx.has_out) {
+                            in = word->definition->fx.in;
+                            out = word->definition->fx.out;
+                            have = true;
+                        } else if (word && !word->definition && !word->asm_def) {
+                            have = ct_effect_lookup(name, &in, &out);
+                        }
+                    }
+                    if (!have) {
+                        depth.known = false;
+                    } else if (depth.depth < in) {
+                        printf("[stack-check] warning: in '%s': '%s' needs %d value%s, but only %d on the stack\n",
+                               def->name, name, in, in != 1 ? "s" : "", depth.depth);
+                        depth.known = false;
+                    } else {
+                        depth.depth += out - in;
+                    }
+                    break;
+                }
+                default:
+                    depth.known = false;
+                    break;
+            }
+        }
+        VEC_FREE(&lists);
+    }
+    fflush(stdout);
+}
+
+/* ---- Optimizations (as the Python compiler's) ---------------------------
+ * On the definitions a program reaches (all of a library's), before
+ * emission: constant `for` loops of up to 8 rounds are unrolled; stack
+ * shuffles that cancel or merge, and literal-word identities, are
+ * rewritten (peephole); `lit ... word` folds into one literal when the word
+ * is a stdlib :asm operation; small :asm words are inlined at their call
+ * sites, and a call in tail position becomes a jump. */
+
+static Op opt_word_op(const char *name, SourceLocation *loc) {
+    Op op;
+    memset(&op, 0, sizeof op);
+    op.kind = OP_WORD;
+    op.data.word = str_dup(name);
+    op.loc = loc;
+    return op;
+}
+
+static Op opt_int_op(int64_t value, SourceLocation *loc) {
+    Op op;
+    memset(&op, 0, sizeof op);
+    op.kind = OP_LITERAL;
+    op.lit_kind = LIT_INT;
+    op.data.i64 = value;
+    op.loc = loc;
+    return op;
+}
+
+static bool opt_is_word(Op *op, const char *name) {
+    return op->kind == OP_WORD && op->data.word && strcmp(op->data.word, name) == 0;
+}
+
+/* (pattern, replacement); "#N" in a replacement is the literal N. */
+static const char *const peephole_rules[][5] = {
+    {"dup", "drop", NULL, NULL, NULL}, {"swap", "swap", NULL, NULL, NULL}, {"over", "drop", NULL, NULL, NULL},
+    {"dup", "nip", NULL, NULL, NULL}, {"2dup", "2drop", NULL, NULL, NULL}, {"2swap", "2swap", NULL, NULL, NULL},
+    {"rot", "-rot", NULL, NULL, NULL}, {"-rot", "rot", NULL, NULL, NULL},
+    {"drop", "drop", "=", "2drop", NULL}, {"over", "over", "=", "2dup", NULL},
+    {"inc", "dec", NULL, NULL, NULL}, {"dec", "inc", NULL, NULL, NULL}, {"neg", "neg", NULL, NULL, NULL},
+    {"bitnot", "bitnot", NULL, NULL, NULL}, {"bnot", "bnot", NULL, NULL, NULL}, {"abs", "abs", "=", "abs", NULL},
+    {"swap", "drop", "=", "nip", NULL}, {"swap", "over", "=", "tuck", NULL}, {"swap", "nip", "=", "drop", NULL},
+    {"nip", "drop", "=", "2drop", NULL}, {"tuck", "drop", "=", "swap", NULL},
+    {"swap", "+", "=", "+", NULL}, {"swap", "*", "=", "*", NULL}, {"swap", "==", "=", "==", NULL},
+    {"swap", "!=", "=", "!=", NULL}, {"swap", "band", "=", "band", NULL}, {"swap", "bor", "=", "bor", NULL},
+    {"swap", "bxor", "=", "bxor", NULL}, {"swap", "and", "=", "and", NULL}, {"swap", "or", "=", "or", NULL},
+    {"swap", "min", "=", "min", NULL}, {"swap", "max", "=", "max", NULL},
+    {"dup", "bor", NULL, NULL, NULL}, {"dup", "band", NULL, NULL, NULL},
+    {"dup", "bxor", "=", "drop", "#0"}, {"dup", "==", "=", "drop", "#1"}, {"dup", "-", "=", "drop", "#0"},
+};
+
+static void opt_push_repl(OpVec *out, const char *const *repl, SourceLocation *loc) {
+    for (size_t r = 0; r < 2 && repl[r]; r++) {
+        if (repl[r][0] == '#') VEC_PUSH(out, opt_int_op(strtoll(repl[r] + 1, NULL, 10), loc));
+        else VEC_PUSH(out, opt_word_op(repl[r], loc));
+    }
+}
+
+static void peephole_optimize(Definition *def) {
+    OpVec nodes = def->body;
+    if (!nodes.len) return;
+    bool any_changed = true;
+    while (any_changed) {
+        any_changed = false;
+        /* Pass 1: word patterns. */
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            OpVec out;
+            VEC_INIT(&out);
+            for (size_t i = 0; i < nodes.len;) {
+                Op *node = &nodes.data[i];
+                if (node->kind == OP_WORD && i + 2 < nodes.len && opt_is_word(node, "rot")
+                    && opt_is_word(&nodes.data[i + 1], "rot") && opt_is_word(&nodes.data[i + 2], "rot")) {
+                    i += 3;
+                    changed = true;
+                    continue;
+                }
+                bool done = false;
+                if (node->kind == OP_WORD && i + 1 < nodes.len && nodes.data[i + 1].kind == OP_WORD) {
+                    for (size_t r = 0; r < ARRAY_LEN(peephole_rules); r++) {
+                        if (opt_is_word(node, peephole_rules[r][0]) && opt_is_word(&nodes.data[i + 1], peephole_rules[r][1])) {
+                            if (peephole_rules[r][2]) opt_push_repl(&out, &peephole_rules[r][3], node->loc);
+                            i += 2;
+                            changed = done = true;
+                            break;
+                        }
+                    }
+                }
+                if (!done) {
+                    VEC_PUSH(&out, *node);
+                    i++;
+                }
+            }
+            if (changed) any_changed = true;
+            nodes = out;
+        }
+        /* Pass 2: literal and word identities. */
+        changed = true;
+        while (changed) {
+            changed = false;
+            OpVec out;
+            VEC_INIT(&out);
+            size_t n = nodes.len;
+            for (size_t i = 0; i < n;) {
+                Op *node = &nodes.data[i];
+                if (node->kind == OP_WORD && i + 1 < n && nodes.data[i + 1].kind == OP_WORD) {
+                    const char *wa = node->data.word, *wb = nodes.data[i + 1].data.word;
+                    if ((strcmp(wa, "neg") == 0 && strcmp(wb, "neg") == 0)
+                        || (strcmp(wa, "bitnot") == 0 && strcmp(wb, "bitnot") == 0)
+                        || (strcmp(wa, "bnot") == 0 && strcmp(wb, "bnot") == 0)
+                        || (strcmp(wa, "inc") == 0 && strcmp(wb, "dec") == 0)
+                        || (strcmp(wa, "dec") == 0 && strcmp(wb, "inc") == 0)) {
+                        i += 2;
+                        changed = true;
+                        continue;
+                    }
+                    if (strcmp(wa, "abs") == 0 && strcmp(wb, "abs") == 0) {
+                        VEC_PUSH(&out, *node);
+                        i += 2;
+                        changed = true;
+                        continue;
+                    }
+                }
+                if (node->kind == OP_LITERAL && node->lit_kind != LIT_STRING && i + 1 < n) {
+                    Op *b = &nodes.data[i + 1];
+                    if (opt_is_word(b, "dup")) {
+                        VEC_PUSH(&out, *node);
+                        VEC_PUSH(&out, *node);
+                        i += 2;
+                        changed = true;
+                        continue;
+                    }
+                    if (opt_is_word(b, "drop")) {
+                        i += 2;
+                        changed = true;
+                        continue;
+                    }
+                    if (b->kind == OP_LITERAL && b->lit_kind != LIT_STRING && i + 2 < n) {
+                        Op *c = &nodes.data[i + 2];
+                        if (opt_is_word(c, "2drop")) {
+                            i += 3;
+                            changed = true;
+                            continue;
+                        }
+                        if (opt_is_word(c, "swap")) {
+                            VEC_PUSH(&out, *b);
+                            VEC_PUSH(&out, *node);
+                            i += 3;
+                            changed = true;
+                            continue;
+                        }
+                    }
+                    if (node->lit_kind == LIT_INT && b->kind == OP_WORD) {
+                        int64_t k = node->data.i64;
+                        const char *w = b->data.word;
+                        SourceLocation *loc = node->loc ? node->loc : b->loc;
+                        int action = 0;   /* 1: remove; 2: drop + literal R; 3: one word W; 4: literal + shl */
+                        int64_t r = 0;
+                        const char *word = NULL;
+                        if ((strcmp(w, "+") == 0 && k == 0) || (strcmp(w, "-") == 0 && k == 0)
+                            || (strcmp(w, "*") == 0 && k == 1) || (strcmp(w, "/") == 0 && k == 1)) action = 1;
+                        else if (strcmp(w, "*") == 0 && k == 0) { action = 2; r = 0; }
+                        else if (strcmp(w, "*") == 0 && k == -1) { action = 3; word = "neg"; }
+                        else if (strcmp(w, "*") == 0 && k > 1 && (k & (k - 1)) == 0) { action = 4; }
+                        else if (strcmp(w, "band") == 0 && k == 0) { action = 2; r = 0; }
+                        else if (strcmp(w, "band") == 0 && k == -1) action = 1;
+                        else if (strcmp(w, "bor") == 0 && k == -1) { action = 2; r = -1; }
+                        else if (strcmp(w, "bor") == 0 && k == 0) action = 1;
+                        else if (strcmp(w, "bxor") == 0 && k == 0) action = 1;
+                        else if (strcmp(w, "%") == 0 && k == 1) { action = 2; r = 0; }
+                        else if (strcmp(w, "==") == 0 && k == 0) { action = 3; word = "not"; }
+                        else if ((strcmp(w, "shl") == 0 || strcmp(w, "shr") == 0 || strcmp(w, "sar") == 0) && k == 0) action = 1;
+                        else if (strcmp(w, "+") == 0 && k == 1) { action = 3; word = "inc"; }
+                        else if (strcmp(w, "+") == 0 && k == -1) { action = 3; word = "dec"; }
+                        else if (strcmp(w, "-") == 0 && k == 1) { action = 3; word = "dec"; }
+                        else if (strcmp(w, "-") == 0 && k == -1) { action = 3; word = "inc"; }
+                        if (action) {
+                            if (action == 2) {
+                                VEC_PUSH(&out, opt_word_op("drop", loc));
+                                VEC_PUSH(&out, opt_int_op(r, loc));
+                            } else if (action == 3) {
+                                VEC_PUSH(&out, opt_word_op(word, loc));
+                            } else if (action == 4) {
+                                int bits = 0;
+                                while ((INT64_C(1) << (bits + 1)) <= k && bits < 62) bits++;
+                                VEC_PUSH(&out, opt_int_op(bits, loc));
+                                VEC_PUSH(&out, opt_word_op("shl", loc));
+                            }
+                            i += 2;
+                            changed = true;
+                            continue;
+                        }
+                    }
+                }
+                VEC_PUSH(&out, *node);
+                i++;
+            }
+            if (changed) any_changed = true;
+            nodes = out;
+        }
+        /* Pass 3: code after an unconditional jump, up to a label (loop
+         * delimiters are kept so for_begin/for_end stay paired). */
+        OpVec out;
+        VEC_INIT(&out);
+        bool dead = false;
+        for (size_t i = 0; i < nodes.len; i++) {
+            Op *node = &nodes.data[i];
+            if (dead) {
+                if (node->kind == OP_LABEL || node->kind == OP_FOR_END || node->kind == OP_FOR_BEGIN) {
+                    dead = false;
+                    VEC_PUSH(&out, *node);
+                } else {
+                    any_changed = true;
+                }
+                continue;
+            }
+            VEC_PUSH(&out, *node);
+            if (node->kind == OP_JUMP) dead = true;
+        }
+        nodes = out;
+    }
+    def->body = nodes;
+}
+
+/* The pure stdlib :asm operations, by normalized body (comments dropped,
+ * spaces collapsed, blank lines dropped), with x86-64 semantics. */
+typedef enum {
+    FOLD_ADD, FOLD_SUB, FOLD_MUL, FOLD_DIV, FOLD_MOD, FOLD_EQ, FOLD_NE, FOLD_LT, FOLD_GT, FOLD_LE, FOLD_GE,
+    FOLD_LAND, FOLD_LOR, FOLD_NOT, FOLD_NEG, FOLD_ABS, FOLD_XOR1, FOLD_BAND, FOLD_BOR, FOLD_BXOR, FOLD_BNOT,
+    FOLD_SHL, FOLD_SHR, FOLD_SAR, FOLD_ROL, FOLD_ROR, FOLD_INC, FOLD_DEC, FOLD_MIN, FOLD_MAX, FOLD_CLAMP
+} FoldOp;
+
+#define FOLD_POP_TOP "mov rax, [r12]\nadd r12, 8\n"
+#define FOLD_COMPARE(set) FOLD_POP_TOP "mov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\n" set "\nmov [r12], rbx"
+#define FOLD_LOGICAL(op) FOLD_POP_TOP "mov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\n" \
+                         "movzx rcx, cl\nmovzx rdx, dl\n" op " rcx, rdx\nmov [r12], rcx"
+#define FOLD_DIVIDE(reg) "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], " reg
+#define FOLD_SHIFT(op) "mov rcx, [r12]\nadd r12, 8\n" op " qword [r12], cl"
+#define FOLD_MINMAX(op) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\n" op " rbx, rax\nmov [r12], rbx"
+
+static const struct { const char *key; FoldOp op; int arity; } fold_bodies[] = {
+    {FOLD_POP_TOP "add qword [r12], rax", FOLD_ADD, 2},
+    {FOLD_POP_TOP "sub qword [r12], rax", FOLD_SUB, 2},
+    {FOLD_POP_TOP "imul qword [r12]\nmov [r12], rax", FOLD_MUL, 2},
+    {FOLD_DIVIDE("rax"), FOLD_DIV, 2},
+    {FOLD_DIVIDE("rdx"), FOLD_MOD, 2},
+    {FOLD_COMPARE("sete bl"), FOLD_EQ, 2},
+    {FOLD_COMPARE("setne bl"), FOLD_NE, 2},
+    {FOLD_COMPARE("setl bl"), FOLD_LT, 2},
+    {FOLD_COMPARE("setg bl"), FOLD_GT, 2},
+    {FOLD_COMPARE("setle bl"), FOLD_LE, 2},
+    {FOLD_COMPARE("setge bl"), FOLD_GE, 2},
+    {FOLD_LOGICAL("and"), FOLD_LAND, 2},
+    {FOLD_LOGICAL("or"), FOLD_LOR, 2},
+    {"mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax", FOLD_NOT, 1},
+    {"mov rax, [r12]\nneg rax\nmov [r12], rax", FOLD_NEG, 1},
+    {"mov rax, [r12]\ntest rax, rax\njge .done\nneg rax\n.done:\nmov [r12], rax", FOLD_ABS, 1},
+    {"mov rax, [r12]\nxor rax, 1\nmov [r12], rax", FOLD_XOR1, 1},
+    {FOLD_POP_TOP "and qword [r12], rax", FOLD_BAND, 2},
+    {FOLD_POP_TOP "or qword [r12], rax", FOLD_BOR, 2},
+    {FOLD_POP_TOP "xor qword [r12], rax", FOLD_BXOR, 2},
+    {"not qword [r12]", FOLD_BNOT, 1},
+    {FOLD_SHIFT("shl"), FOLD_SHL, 2},
+    {FOLD_SHIFT("sal"), FOLD_SHL, 2},
+    {FOLD_SHIFT("shr"), FOLD_SHR, 2},
+    {FOLD_SHIFT("sar"), FOLD_SAR, 2},
+    {FOLD_SHIFT("rol"), FOLD_ROL, 2},
+    {FOLD_SHIFT("ror"), FOLD_ROR, 2},
+    {"inc qword [r12]", FOLD_INC, 1},
+    {"dec qword [r12]", FOLD_DEC, 1},
+    {FOLD_MINMAX("cmovg"), FOLD_MIN, 2},
+    {FOLD_MINMAX("cmovl"), FOLD_MAX, 2},
+    {"mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\ncmp rcx, rbx\ncmovl rcx, rbx\n"
+     "cmp rcx, rax\ncmovg rcx, rax\nmov [r12 + 16], rcx\nadd r12, 16", FOLD_CLAMP, 3},
+};
+
+/* Without a definition of that name at all (no stdlib), these fold with
+ * the stdlib's meaning. */
+static const struct { const char *name; FoldOp op; int arity; } fold_undefined[] = {
+    {"+", FOLD_ADD, 2}, {"-", FOLD_SUB, 2}, {"*", FOLD_MUL, 2}, {"/", FOLD_DIV, 2}, {"%", FOLD_MOD, 2},
+    {"==", FOLD_EQ, 2}, {"!=", FOLD_NE, 2}, {"<", FOLD_LT, 2}, {"<=", FOLD_LE, 2}, {">", FOLD_GT, 2},
+    {">=", FOLD_GE, 2}, {"not", FOLD_NOT, 1},
+};
+
+static char *asm_body_key(const char *body) {
+    size_t n = strlen(body);
+    char *out = (char *)xmalloc(n + 1);
+    size_t k = 0;
+    const char *p = body;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        const char *end = eol ? eol : p + strlen(p);
+        const char *semi = memchr(p, ';', (size_t)(end - p));
+        const char *stop = semi ? semi : end;
+        size_t line_start = k;
+        bool space = false;
+        for (const char *c = p; c < stop; c++) {
+            if (isspace((unsigned char)*c)) {
+                space = k > line_start;
+            } else {
+                if (space) out[k++] = ' ';
+                space = false;
+                out[k++] = *c;
+            }
+        }
+        if (k > line_start) out[k++] = '\n';
+        p = eol ? eol + 1 : end;
+    }
+    if (k && out[k - 1] == '\n') k--;
+    out[k] = 0;
+    return out;
+}
+
+static bool fold_compute(FoldOp op, const int64_t *v, int64_t *result) {
+    uint64_t a = (uint64_t)v[0], b = (uint64_t)(op == FOLD_CLAMP ? v[1] : v[1]);
+    int64_t sa = v[0], sb = v[1];
+    switch (op) {
+        case FOLD_ADD: *result = (int64_t)(a + b); return true;
+        case FOLD_SUB: *result = (int64_t)(a - b); return true;
+        case FOLD_MUL: *result = (int64_t)(a * b); return true;
+        case FOLD_DIV: case FOLD_MOD:
+            if (sb == 0 || (sa == INT64_MIN && sb == -1)) return false;   /* traps: left to the program */
+            *result = op == FOLD_DIV ? sa / sb : sa % sb;
+            return true;
+        case FOLD_EQ: *result = sa == sb; return true;
+        case FOLD_NE: *result = sa != sb; return true;
+        case FOLD_LT: *result = sa < sb; return true;
+        case FOLD_GT: *result = sa > sb; return true;
+        case FOLD_LE: *result = sa <= sb; return true;
+        case FOLD_GE: *result = sa >= sb; return true;
+        case FOLD_LAND: *result = sa && sb; return true;
+        case FOLD_LOR: *result = sa || sb; return true;
+        case FOLD_NOT: *result = sa == 0; return true;
+        case FOLD_NEG: *result = (int64_t)(0 - a); return true;
+        case FOLD_ABS: *result = sa < 0 ? (int64_t)(0 - a) : sa; return true;
+        case FOLD_XOR1: *result = sa ^ 1; return true;
+        case FOLD_BAND: *result = sa & sb; return true;
+        case FOLD_BOR: *result = sa | sb; return true;
+        case FOLD_BXOR: *result = sa ^ sb; return true;
+        case FOLD_BNOT: *result = ~sa; return true;
+        case FOLD_SHL: *result = (int64_t)(a << (b & 63)); return true;
+        case FOLD_SHR: *result = (int64_t)(a >> (b & 63)); return true;
+        case FOLD_SAR: *result = sa >> (b & 63); return true;
+        case FOLD_ROL: { unsigned s = (unsigned)(b & 63); *result = (int64_t)(s ? (a << s) | (a >> (64 - s)) : a); return true; }
+        case FOLD_ROR: { unsigned s = (unsigned)(b & 63); *result = (int64_t)(s ? (a >> s) | (a << (64 - s)) : a); return true; }
+        case FOLD_INC: *result = (int64_t)(a + 1); return true;
+        case FOLD_DEC: *result = (int64_t)(a - 1); return true;
+        case FOLD_MIN: *result = sa < sb ? sa : sb; return true;
+        case FOLD_MAX: *result = sa > sb ? sa : sb; return true;
+        case FOLD_CLAMP: {
+            int64_t c = v[0], lo = v[1], hi = v[2];   /* x lo hi: min(max(x, lo), hi) */
+            if (c < lo) c = lo;
+            if (c > hi) c = hi;
+            *result = c;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool fold_lookup(Dictionary *dict, const char *name, FoldOp *op, int *arity) {
+    Word *word = dictionary_lookup(dict, name);
+    if (!word) {
+        for (size_t i = 0; i < ARRAY_LEN(fold_undefined); i++) {
+            if (strcmp(fold_undefined[i].name, name) == 0) {
+                *op = fold_undefined[i].op;
+                *arity = fold_undefined[i].arity;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (!word->asm_def || !word->asm_def->body || word->definition) return false;
+    char *key = asm_body_key(word->asm_def->body);
+    bool found = false;
+    for (size_t i = 0; i < ARRAY_LEN(fold_bodies) && !found; i++) {
+        if (strcmp(fold_bodies[i].key, key) == 0) {
+            *op = fold_bodies[i].op;
+            *arity = fold_bodies[i].arity;
+            found = true;
+        }
+    }
+    free(key);
+    return found;
+}
+
+static void fold_constants(Dictionary *dict, Definition *def) {
+    OpVec out;
+    VEC_INIT(&out);
+    for (size_t i = 0; i < def->body.len; i++) {
+        VEC_PUSH(&out, def->body.data[i]);
+        while (out.len) {
+            Op *last = &out.data[out.len - 1];
+            if (last->kind != OP_WORD || !last->data.word) break;
+            FoldOp op;
+            int arity;
+            if (!fold_lookup(dict, last->data.word, &op, &arity)) break;
+            if (arity < 1 || out.len < (size_t)arity + 1) break;
+            int64_t v[3];
+            bool ints = true;
+            for (int a = 0; a < arity; a++) {
+                Op *operand = &out.data[out.len - 1 - (size_t)arity + (size_t)a];
+                ints = ints && operand->kind == OP_LITERAL && operand->lit_kind == LIT_INT;
+                v[a] = operand->data.i64;
+            }
+            int64_t result;
+            if (!ints || !fold_compute(op, v, &result)) break;
+            SourceLocation *loc = out.data[out.len - 1 - (size_t)arity].loc;
+            if (!loc) loc = last->loc;
+            out.len -= (size_t)arity + 1;
+            VEC_PUSH(&out, opt_int_op(result, loc));
+        }
+    }
+    def->body = out;
+}
+
+static bool opt_uses_return_stack(Dictionary *dict, OpVec *ops, size_t from, size_t to, StrMap *seen) {
+    static const char *const rwords[] = {">r", "r>", "r@", "rdrop", "rswap", "rpick", "2>r", "2r>", "2rdrop",
+                                         "rover", NULL};
+    for (size_t i = from; i < to; i++) {
+        Op *op = &ops->data[i];
+        if (op->kind != OP_WORD || !op->data.word) continue;
+        for (size_t r = 0; rwords[r]; r++) {
+            if (strcmp(rwords[r], op->data.word) == 0) return true;
+        }
+        Word *word = dictionary_lookup(dict, op->data.word);
+        if (!word || strmap_has(seen, op->data.word)) continue;
+        if (word->asm_def && !word->definition) {
+            if (word->asm_def->body && strstr(word->asm_def->body, "r13")) return true;
+        } else if (word->definition && word->inline_def) {
+            strmap_set(seen, op->data.word, (void *)1);
+            if (opt_uses_return_stack(dict, &word->definition->body, 0, word->definition->body.len, seen)) return true;
+        }
+    }
+    return false;
+}
+
+static int opt_unroll_counter = 0;
+
+static char *opt_remap(StrMap *internal, StrMap *map, const char *label, const char *suffix) {
+    if (!label || !strmap_has(internal, label)) return label ? str_dup(label) : NULL;
+    char *mapped = (char *)strmap_get(map, label);
+    if (!mapped) {
+        mapped = str_printf("%s__unr%s", label, suffix);
+        strmap_set(map, label, mapped);
+    }
+    return str_dup(mapped);
+}
+
+/* `N for ... end` with a literal N of up to 8 is replaced by N copies of
+ * its body (labels renamed apart); N <= 0 by nothing.  A body that leaves
+ * with `break` or uses the return stack (`r@` reads the counter) stays a
+ * loop. */
+static void unroll_constant_loops(Dictionary *dict, Definition *def) {
+    const int threshold = 8;
+    OpVec *nodes = &def->body;
+    size_t n = nodes->len;
+    size_t *pair = (size_t *)xmalloc(sizeof(size_t) * (n + 1));
+    size_t *stack = (size_t *)xmalloc(sizeof(size_t) * (n + 1));
+    size_t sp = 0;
+    bool any = false;
+    for (size_t i = 0; i < n; i++) {
+        pair[i] = (size_t)-1;
+        if (nodes->data[i].kind == OP_FOR_BEGIN) stack[sp++] = i;
+        else if (nodes->data[i].kind == OP_FOR_END && sp) {
+            size_t b = stack[--sp];
+            pair[b] = i;
+            pair[i] = b;
+            any = true;
+        }
+    }
+    free(stack);
+    if (!any) {
+        free(pair);
+        return;
+    }
+    OpVec out;
+    VEC_INIT(&out);
+    size_t last_src = (size_t)-1;   /* the op of nodes last copied to out as it is */
+    for (size_t i = 0; i < n;) {
+        Op *node = &nodes->data[i];
+        if (node->kind == OP_FOR_BEGIN && i > 0 && pair[i] != (size_t)-1) {
+            Op *prev = &nodes->data[i - 1];
+            bool prev_last = last_src == i - 1;
+            if (prev->kind == OP_LITERAL && prev->lit_kind == LIT_INT) {
+                int64_t count = prev->data.i64;
+                size_t end = pair[i];
+                if (count <= 0) {
+                    if (prev_last) out.len--;
+                    i = end + 1;
+                    continue;
+                }
+                bool breaks = false;
+                for (size_t k = i + 1; k < end; k++) breaks = breaks || nodes->data[k].kind == OP_FOR_DROP;
+                StrMap seen;
+                strmap_init(&seen);
+                bool rstack = !breaks && count <= threshold && opt_uses_return_stack(dict, nodes, i + 1, end, &seen);
+                strmap_free(&seen);
+                if (count <= threshold && !breaks && !rstack) {
+                    if (prev_last) out.len--;
+                    StrMap internal;
+                    strmap_init(&internal);
+                    for (size_t k = i + 1; k < end; k++) {
+                        Op *op = &nodes->data[k];
+                        if (op->kind == OP_LABEL && op->data.label) strmap_set(&internal, op->data.label, (void *)1);
+                        if (op->kind == OP_FOR_BEGIN || op->kind == OP_FOR_END) {
+                            if (op->data.loop.loop) strmap_set(&internal, op->data.loop.loop, (void *)1);
+                            if (op->data.loop.end) strmap_set(&internal, op->data.loop.end, (void *)1);
+                        }
+                    }
+                    for (int64_t copy = 0; copy < count; copy++) {
+                        char suffix[48];
+                        snprintf(suffix, sizeof suffix, "%d_%lld", opt_unroll_counter, (long long)copy);
+                        StrMap map;
+                        strmap_init(&map);
+                        for (size_t k = i + 1; k < end; k++) {
+                            Op op = nodes->data[k];
+                            if (op.kind == OP_LABEL || op.kind == OP_JUMP || op.kind == OP_BRANCH_ZERO) {
+                                op.data.label = opt_remap(&internal, &map, op.data.label, suffix);
+                            } else if (op.kind == OP_FOR_BEGIN || op.kind == OP_FOR_END) {
+                                op.data.loop.loop = opt_remap(&internal, &map, op.data.loop.loop, suffix);
+                                op.data.loop.end = opt_remap(&internal, &map, op.data.loop.end, suffix);
+                            }
+                            VEC_PUSH(&out, op);
+                        }
+                    }
+                    last_src = (size_t)-1;
+                    strmap_free(&internal);
+                    opt_unroll_counter++;
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+        VEC_PUSH(&out, *node);
+        last_src = i;
+        i++;
+    }
+    free(pair);
+    def->body = out;
+}
+
+/* Before emission (l2c): the data stack analysis on the selected
+ * definitions, the optimizations on those a program reaches (a library's:
+ * all), then the call-site checks on the runtime words it reaches and on
+ * the compile-time words. */
+static void emit_prepare(Parser *parser, Dictionary *dict) {
+    if (g_cli_diagnostics) {
+        for (size_t i = 0; i < parser->module.forms.len; i++) {
+            Form form = parser->module.forms.data[i];
+            Definition *top = form.kind == FORM_DEF ? (Definition *)form.ptr : NULL;
+            if (!top || !top->name || strcmp(top->name, "<top>") != 0 || !top->body.len) continue;
+            Op *op = &top->body.data[0];
+            g_emit_loc = op->loc;
+            g_emit_word = NULL;
+            g_in_emission = true;
+            if (op->kind == OP_WORD && op->data.word) {
+                const char *name = op->data.word;
+                Word *known = dictionary_lookup(dict, name);
+                bool defined = known && !emit_word_undefined(known);
+                bool gvars = strcmp(name, "global") == 0 || strcmp(name, "sized_global") == 0;
+                fprintf(stderr, "[error] [emission-top-level-form] %s '%s' %s\n", defined ? "word" : "unknown word", name,
+                        defined ? "used outside a definition" : "outside a definition");
+                if (gvars && !defined) fprintf(stderr, "[error] note: '%s' is defined in gvars.sl: add `import gvars.sl`\n", name);
+                else fprintf(stderr, "[error] note: only definitions (word, :asm, ...) may appear at the top level\n");
+            } else {
+                fprintf(stderr, "[error] [emission-top-level-form] top-level literals or word references are not "
+                                "supported yet\n");
+                fprintf(stderr, "[error] note: only definitions (word, :asm, ...) may appear at the top level\n");
+            }
+            exit(1);
+        }
+    }
+    FxDef *defs;
+    size_t count;
+    fx_selected(parser, dict, &defs, &count);
+    StrMap exact;
+    strmap_init(&exact);
+    if (emit_stack_check) fx_analyse(parser, dict, defs, count, &exact);
+    if (emit_unroll || emit_peephole || emit_folding) {
+        StrMap *early = emit_library_mode ? NULL : emit_reachable_words(parser, dict);
+        for (int pass = 0; pass < 3; pass++) {
+            if ((pass == 0 && !emit_unroll) || (pass == 1 && !emit_peephole) || (pass == 2 && !emit_folding)) continue;
+            for (size_t i = 0; i < count; i++) {
+                if (defs[i].is_asm || (early && !strmap_has(early, defs[i].def->name))) continue;
+                if (pass == 0) unroll_constant_loops(dict, defs[i].def);
+                else if (pass == 1) peephole_optimize(defs[i].def);
+                else fold_constants(dict, defs[i].def);
+            }
+        }
+        if (early) strmap_free(early);
+    }
+    if (emit_stack_check) {
+        StrMap *reach = emit_library_mode ? NULL : emit_reachable_words(parser, dict);
+        Definition **runtime = (Definition **)xmalloc(sizeof(Definition *) * (count + 1));
+        size_t n = 0;
+        for (size_t i = 0; i < count; i++) {
+            if (defs[i].is_asm || defs[i].def->compile_only) continue;
+            if (reach && !strmap_has(reach, defs[i].def->name)) continue;
+            runtime[n++] = defs[i].def;
+        }
+        fx_check_call_sites(dict, runtime, n, &exact, true);
+        fx_check_ct_call_sites(dict, defs, count);
+        free(runtime);
+        if (reach) strmap_free(reach);
+    }
+    strmap_free(&exact);
+    free(defs);
+}
+
+/* The C name of a word: [^A-Za-z0-9_] as '_', a leading digit after '_'. */
+static char *c_abi_name(const char *name) {
+    size_t n = strlen(name);
+    char *out = (char *)xmalloc(n + 2);
+    size_t k = 0;
+    if (isdigit((unsigned char)name[0])) out[k++] = '_';
+    for (size_t i = 0; i < n; i++) out[k++] = (isalnum((unsigned char)name[i]) || name[i] == '_') ? name[i] : '_';
+    out[k] = 0;
+    return out;
+}
+
+/* SysV wrappers, as the Python compiler's --c-abi: int64_t l2_NAME(size_t
+ * argc, ...) pushes its argc arguments onto a fresh data stack, calls the
+ * word and returns the value on top.  Names that sanitize alike get the hex
+ * of the word's name appended. */
+static void emit_sysv_wrappers(EmitContext *ctx, StrVec *words) {
+    if (!words->len) return;
+    StrVec *text = &ctx->emission->text;
+    static const char *const arg_regs[] = {"rsi", "rdx", "rcx", "r8", "r9"};
+    char **base = (char **)xmalloc(sizeof(char *) * words->len);
+    for (size_t i = 0; i < words->len; i++) base[i] = c_abi_name(words->data[i]);
+    StrMap used;
+    strmap_init(&used);
+    char *decls = str_dup("");
+    VEC_PUSH(text, str_dup(""));
+    VEC_PUSH(text, str_dup("; SysV C ABI wrappers"));
+    for (size_t i = 0; i < words->len; i++) {
+        size_t same = 0;
+        for (size_t j = 0; j < words->len; j++) same += strcmp(base[i], base[j]) == 0;
+        char *c_name;
+        if (same > 1) {
+            const unsigned char *w = (const unsigned char *)words->data[i];
+            size_t wn = strlen((const char *)w);
+            char *hex = (char *)xmalloc(wn * 2 + 1);
+            for (size_t k = 0; k < wn; k++) snprintf(hex + 2 * k, 3, "%02x", w[k]);
+            c_name = str_printf("%s__%s", base[i], hex);
+            free(hex);
+            for (;;) {
+                bool clash = strmap_has(&used, c_name);
+                for (size_t j = 0; j < words->len && !clash; j++) clash = strcmp(base[j], c_name) == 0;
+                if (!clash) break;
+                char *longer = str_printf("%s_", c_name);
+                free(c_name);
+                c_name = longer;
+            }
+        } else {
+            if (strmap_has(&used, base[i])) {
+                fprintf(stderr, "[error] [emission-symbol-collision] function '%s' collides with another SysV "
+                                "wrapper symbol 'l2_%s'\n", words->data[i], base[i]);
+                exit(1);
+            }
+            c_name = str_dup(base[i]);
+        }
+        strmap_set(&used, c_name, (void *)1);
+        const char *lines[] = {
+            "global l2_%1$s", "l2_%1$s:", "    push rbp", "    mov rbp, rsp", "    push rbx", "    push r12",
+            "    push r13", "    sub rsp, 56", "    mov [rbp - 80], rdi", NULL};
+        for (size_t k = 0; lines[k]; k++) VEC_PUSH(text, str_printf(lines[k], c_name));
+        for (int r = 0; r < 5; r++) VEC_PUSH(text, str_printf("    mov [rbp - %d], %s", 72 - 8 * r, arg_regs[r]));
+        const char *loop[] = {
+            "    lea r12, [rel dstack_top]", "    lea r13, [rel rstack_top]", "    xor ecx, ecx",
+            ".l2_%1$s_args_loop:", "    cmp rcx, [rbp - 80]", "    jae .l2_%1$s_args_done", "    cmp rcx, 5",
+            "    jae .l2_%1$s_stack_arg", "    mov rax, [rbp + rcx * 8 - 72]", "    jmp .l2_%1$s_push_arg",
+            ".l2_%1$s_stack_arg:", "    mov rax, [rbp + rcx * 8 - 24]", ".l2_%1$s_push_arg:", "    sub r12, 8",
+            "    mov [r12], rax", "    inc rcx", "    jmp .l2_%1$s_args_loop", ".l2_%1$s_args_done:", NULL};
+        for (size_t k = 0; loop[k]; k++) VEC_PUSH(text, str_printf(loop[k], c_name));
+        VEC_PUSH(text, str_printf("    call %s", emit_word_label(ctx, words->data[i])));
+        const char *tail[] = {"    mov rax, [r12]", "    add r12, 8", "    add rsp, 56", "    pop r13", "    pop r12",
+                              "    pop rbx", "    pop rbp", "    ret", "", NULL};
+        for (size_t k = 0; tail[k]; k++) VEC_PUSH(text, str_dup(tail[k]));
+        char *more = str_printf("%sint64_t l2_%s(size_t argc, ...);\n", decls, c_name);
+        free(decls);
+        decls = more;
+        free(c_name);
+    }
+    char *guard = c_abi_name(emit_module_name);
+    for (char *g = guard; *g; g++) *g = (char)toupper((unsigned char)*g);
+    free(emit_c_header);
+    emit_c_header = str_printf(
+        "/* Auto-generated by L2 compiler with --c-abi. Do not edit. */\n"
+        "#ifndef L2_WRAPPERS_%1$s_H\n#define L2_WRAPPERS_%1$s_H\n\n#include <stdint.h>\n\n#include <stddef.h>\n\n"
+        "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n%2$s\n#ifdef __cplusplus\n}\n#endif\n\n"
+        "#endif /* L2_WRAPPERS_%1$s_H */\n", guard, decls);
+    free(guard);
+    free(decls);
+    for (size_t i = 0; i < words->len; i++) free(base[i]);
+    free(base);
+}
+
 static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     Emission emission;
     emission_init(&emission);
@@ -10327,11 +12858,22 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     strmap_init(&ctx.label_cache);
     ctx.unique_id = 0;
     ctx.debug = debug;
+    ctx.pending_va = -1;
+    ctx.reach = NULL;
+    emit_prepare(parser, dict);
+    g_in_emission = true;
 
-    if (parser->uses_libc) {
+    if (emit_library_mode) {
+        VEC_PUSH(&emission.text, str_dup("%define DSTK_BYTES 65536"));
+        VEC_PUSH(&emission.text, str_dup("%define RSTK_BYTES 65536"));
+        VEC_PUSH(&emission.text, str_dup("%define PRINT_BUF_BYTES 4096"));
+        VEC_PUSH(&emission.text, str_dup("global sys_argc"));
+        VEC_PUSH(&emission.text, str_dup("global sys_argv"));
+    } else if (parser->uses_libc) {
         emit_libc_prelude(&emission);
     } else {
-        emit_default_prelude(&emission);
+        Word *start = dictionary_lookup(dict, "_start");
+        emit_default_prelude(&emission, start && (start->definition || start->asm_def));
     }
     /* The CT text preamble follows the runtime prelude; it never replaces it. */
     if (parser->custom_prelude) {
@@ -10363,30 +12905,45 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         }
     }
 
+    StrMap *reach = emit_library_mode ? NULL : emit_reachable_words(parser, dict);
+    ctx.reach = reach;
+    StrVec exported;   /* library mode: the emitted words, in order */
+    VEC_INIT(&exported);
     for (size_t i = 0; i < parser->module.forms.len; i++) {
         Form form = parser->module.forms.data[i];
         if (form.kind == FORM_DEF) {
             Definition *def = (Definition *)form.ptr;
-            if (def->compile_only) {
+            if (def->compile_only || (reach && !strmap_has(reach, def->name))) {
                 continue;
             }
             Word *word = dictionary_lookup(dict, def->name);
             if (!word || word->definition != def) {
                 continue;
             }
+            if (emit_library_mode) {
+                VEC_PUSH(&emission.text, str_printf("global %s", emit_word_label(&ctx, def->name)));
+                if (!def->immediate) VEC_PUSH(&exported, str_dup(def->name));
+            }
             emit_definition(&ctx, def);
         } else if (form.kind == FORM_ASM) {
             AsmDefinition *def = (AsmDefinition *)form.ptr;
-            if (def->compile_only) {
+            if (def->compile_only || (reach && !strmap_has(reach, def->name))) {
                 continue;
             }
             Word *word = dictionary_lookup(dict, def->name);
             if (!word || word->asm_def != def) {
                 continue;
             }
+            if (emit_library_mode) {
+                VEC_PUSH(&emission.text, str_printf("global %s", emit_word_label(&ctx, def->name)));
+                if (!def->immediate) VEC_PUSH(&exported, str_dup(def->name));
+            }
             emit_asm_definition(&ctx, def);
         }
     }
+    if (emit_library_mode && emit_c_abi) emit_sysv_wrappers(&ctx, &exported);
+    for (size_t i = 0; i < exported.len; i++) free(exported.data[i]);
+    VEC_FREE(&exported);
 
     for (size_t i = 0; i < parser->variable_labels.cap; i++) {
         if (!parser->variable_labels.keys || !parser->variable_labels.keys[i]) {
@@ -10397,7 +12954,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             VEC_PUSH(&emission.data, str_printf("%s: dq 0", label));
         }
     }
-
+    g_in_emission = false;
     return emission;
 }
 
@@ -11744,6 +14301,8 @@ static void import_emit_segment(StrVec *parts, const char *text, size_t from, si
 }
 
 static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter);
+static char *expand_imports_aliased(const char *path, const char *alias, StrVec *include_dirs, StrMap *visited,
+                                    FileSpanVec *spans, int *line_counter);
 
 /* Symbols set by `define NAME` lines, for ifdef / ifndef. */
 static StrMap g_pp_defines;
@@ -11850,6 +14409,172 @@ static void import_apply_flags(const char *args, size_t len, const char *base_di
     }
     for (size_t s = 0; s < words.len; s++) free(words.data[s]);
     VEC_FREE(&words);
+}
+
+/* ---- Import aliases ------------------------------------------------------ *
+ * `import "x.sl" as m` / `cimport "x.h" as m`, as the Python compiler: the
+ * names the imported text defines become `m.NAME` (its references to them
+ * too, `&NAME` pointers included); names it uses from elsewhere stay.  The
+ * text is read with L2's lexical rules: strings, char literals and comments
+ * are left alone. */
+
+typedef struct { size_t start, end; bool name; int line; } AliasTok;
+
+static bool alias_separator(char c) { return c && strchr("(){};,[]", c) != NULL; }
+
+static AliasTok *alias_lex(const char *text, size_t *count) {
+    size_t n = strlen(text), len = 0, cap = 64;
+    AliasTok *out = (AliasTok *)xmalloc(cap * sizeof(AliasTok));
+    int line = 1;
+    for (size_t i = 0; i < n;) {
+        char c = text[i];
+        if (c == '\n') { line++; i++; continue; }
+        if (isspace((unsigned char)c)) { i++; continue; }
+        if (c == '#') { while (i < n && text[i] != '\n') i++; continue; }
+        if (len == cap) { cap *= 2; out = (AliasTok *)xrealloc(out, cap * sizeof(AliasTok)); }
+        if (alias_separator(c)) {
+            out[len++] = (AliasTok){i, i + 1, false, line};
+            i++;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            size_t j = i + 1;
+            while (j < n && text[j] != c && text[j] != '\n') j += text[j] == '\\' ? 2 : 1;
+            if (j > n) j = n;
+            j = j < n ? j + 1 : n;
+            out[len++] = (AliasTok){i, j, false, line};
+            i = j;
+            continue;
+        }
+        size_t j = i;
+        while (j < n && !isspace((unsigned char)text[j]) && !alias_separator(text[j]) && text[j] != '"'
+               && text[j] != '\'') j++;
+        out[len++] = (AliasTok){i, j, true, line};
+        i = j;
+    }
+    *count = len;
+    return out;
+}
+
+static bool alias_tok_is(const char *text, AliasTok *t, const char *word) {
+    size_t l = strlen(word);
+    return t->end - t->start == l && memcmp(text + t->start, word, l) == 0;
+}
+
+/* The names the text defines (the word after a defining word; for extern,
+ * the word before the `(` of a C signature on its line, else the word after
+ * it), and the struct names whose generated words are `NAME.field...`. */
+static void alias_names(const char *text, StrMap *names, StrMap *prefixes) {
+    static const char *const defining[] = {"word", ":asm", ":py", "macro", "const", "struct", "cstruct", "global",
+                                           "sized_global", NULL};
+    strmap_init(names);
+    strmap_init(prefixes);
+    size_t n = 0;
+    AliasTok *toks = alias_lex(text, &n);
+    for (size_t k = 0; k < n; k++) {
+        if (!toks[k].name) continue;
+        bool def = false, is_struct = false;
+        for (size_t d = 0; defining[d]; d++) {
+            if (alias_tok_is(text, &toks[k], defining[d])) {
+                def = true;
+                is_struct = d == 5 || d == 6;
+            }
+        }
+        if (def) {
+            if (k + 1 < n && toks[k + 1].name) {
+                char *name = ct_strndup(text + toks[k + 1].start, toks[k + 1].end - toks[k + 1].start);
+                strmap_set(names, name, (void *)1);
+                if (is_struct) strmap_set(prefixes, name, (void *)1);
+                free(name);
+            }
+        } else if (alias_tok_is(text, &toks[k], "extern")) {
+            const AliasTok *found = NULL;
+            for (size_t m = k + 1; m < n && toks[m].line == toks[k].line; m++) {
+                if (alias_tok_is(text, &toks[m], "(")) {
+                    if (m - 1 > k && toks[m - 1].name) found = &toks[m - 1];
+                    break;
+                }
+            }
+            if (!found && k + 1 < n && toks[k + 1].name) found = &toks[k + 1];
+            if (found) {
+                char *name = ct_strndup(text + found->start, found->end - found->start);
+                strmap_set(names, name, (void *)1);
+                free(name);
+            }
+        }
+    }
+    free(toks);
+}
+
+/* `text` with the names it defines, and its references to them, as
+ * alias.NAME (a new string). */
+static char *alias_rename_text(const char *text, const char *alias) {
+    StrMap names, prefixes;
+    alias_names(text, &names, &prefixes);
+    size_t n = 0;
+    AliasTok *toks = alias_lex(text, &n);
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    size_t last = 0;
+    for (size_t k = 0; k < n; k++) {
+        if (!toks[k].name) continue;
+        const char *w = text + toks[k].start;
+        size_t wl = toks[k].end - toks[k].start;
+        bool amp = wl > 1 && w[0] == '&';
+        const char *core = amp ? w + 1 : w;
+        size_t cl = amp ? wl - 1 : wl;
+        char *word = ct_strndup(core, cl);
+        bool hit = strmap_has(&names, word);
+        if (!hit) {
+            for (size_t i = 0; i < prefixes.cap && !hit; i++) {
+                const char *p = prefixes.keys[i];
+                if (!p || !prefixes.values[i]) continue;
+                size_t pl = strlen(p);
+                if (cl > pl + 1 && strncmp(word, p, pl) == 0 && word[pl] == '.') hit = true;
+            }
+        }
+        if (hit) {
+            cbuf_putn(&out, text + last, toks[k].start - last);
+            if (amp) cbuf_puts(&out, "&");
+            cbuf_puts(&out, alias);
+            cbuf_puts(&out, ".");
+            cbuf_puts(&out, word);
+            last = toks[k].end;
+        }
+        free(word);
+    }
+    cbuf_puts(&out, text + last);
+    free(toks);
+    strmap_free(&names);
+    strmap_free(&prefixes);
+    return out.data;
+}
+
+/* `as NAME` after an import's path, on its line: the alias (NULL without
+ * one); *pos moves past it. */
+static char *import_read_alias(const char *text, size_t n, size_t *pos) {
+    size_t p = *pos;
+    while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
+    if (p + 2 >= n || text[p] != 'a' || text[p + 1] != 's' || !(text[p + 2] == ' ' || text[p + 2] == '\t')) return NULL;
+    p += 2;
+    while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
+    size_t s0 = p;
+    if (p < n && (isalpha((unsigned char)text[p]) || text[p] == '_')) {
+        while (p < n && (isalnum((unsigned char)text[p]) || text[p] == '_' || text[p] == '-')) p++;
+    }
+    if (p == s0) {
+        fprintf(stderr, "[error] [import-malformed] an import alias must be a name\n");
+        exit(1);
+    }
+    *pos = p;
+    return ct_strndup(text + s0, p - s0);
+}
+
+/* The C symbol of extern `name`: an aliased extern (c.abs) calls the
+ * function after the last dot. */
+static const char *extern_symbol(const char *name) {
+    const char *dot = strrchr(name, '.');
+    return dot ? dot + 1 : name;
 }
 
 /* ---- cimport: C header declarations as L2 ------------------------------ *
@@ -12458,6 +15183,15 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
                 fprintf(stderr, "[error] cimport cannot read %s\n", header);
                 exit(1);
             }
+            char *calias = import_read_alias(text, n, &p);
+            if (calias) {
+                /* The header's functions and structs as calias.NAME (each
+                 * extern still calls its C function). */
+                char *renamed = alias_rename_text(decls, calias);
+                free(decls);
+                decls = renamed;
+                free(calias);
+            }
             import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
             import_emit_segment(&parts, decls, 0, strlen(decls), resolved, 1, spans, line_counter);
             free(decls);
@@ -12486,11 +15220,16 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
         }
         char *resolved = resolve_import(base_dir, import_path, include_dirs);
         if (!resolved) {
-            fprintf(stderr, "[error] import not found: %s\n", import_path);
+            char *importer = realpath(span_path, NULL);
+            fprintf(stderr, "[error] [import-unresolved] cannot import '%s' from %s\n", import_path,
+                    importer ? importer : span_path);
             exit(1);
         }
+        char *alias = import_read_alias(text, n, &p);
         import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
-        char *expanded = expand_imports(resolved, include_dirs, visited, spans, line_counter);
+        char *expanded = alias ? expand_imports_aliased(resolved, alias, include_dirs, visited, spans, line_counter)
+                               : expand_imports(resolved, include_dirs, visited, spans, line_counter);
+        free(alias);
         if (expanded && *expanded) {
             VEC_PUSH(&parts, expanded);
             size_t len = strlen(expanded);
@@ -12543,6 +15282,37 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
     char *base_dir = path_dirname(path);
     char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
     free(content);
+    free(base_dir);
+    return out;
+}
+
+/* `import PATH as ALIAS`: the file's own names as ALIAS.NAME.  The file may
+ * also be imported plainly, or under another alias. */
+static char *expand_imports_aliased(const char *path, const char *alias, StrVec *include_dirs, StrMap *visited,
+                                    FileSpanVec *spans, int *line_counter) {
+    char *key = str_printf("%s\001as:%s", path, alias);
+    if (strmap_has(visited, key)) {
+        free(key);
+        return str_dup("");
+    }
+    strmap_set(visited, key, (void *)1);
+    free(key);
+    char *content = read_text_file(path);
+    if (!content) {
+        fprintf(stderr, "[error] failed to read %s\n", path);
+        exit(1);
+    }
+    char *impl = NULL, *entry = NULL;
+    Token at;
+    if (frontend_header(content, path, &impl, &entry, &at)) {
+        fprintf(stderr, "[error] [import-malformed] import ... as %s: %s has a custom frontend\n", alias, path);
+        exit(1);
+    }
+    char *renamed = alias_rename_text(content, alias);
+    free(content);
+    char *base_dir = path_dirname(path);
+    char *out = expand_imports_text(renamed, path, base_dir, include_dirs, visited, spans, line_counter);
+    free(renamed);
     free(base_dir);
     return out;
 }
@@ -12813,7 +15583,7 @@ static bool c_extern_prefix_token(const char *lex) {
             return false;
         }
     }
-    bool has_ident = false;
+    bool has_ident = false, seen_dot = false;
     for (const char *p = lex; *p; p++) {
         unsigned char ch = (unsigned char)*p;
         if (ch == '*') {
@@ -12824,6 +15594,15 @@ static bool c_extern_prefix_token(const char *lex) {
                 return false;
             }
             has_ident = true;
+            continue;
+        }
+        /* An aliased name (`alias.name`, from `import ... as alias`): the
+         * alias may hold `-`. */
+        if (ch == '.' && has_ident && p[1] && (isalpha((unsigned char)p[1]) || p[1] == '_')) {
+            seen_dot = true;
+            continue;
+        }
+        if (ch == '-' && has_ident && !seen_dot) {
             continue;
         }
         return false;
@@ -13357,9 +16136,19 @@ static void parser_mark_restore_point(Parser *parser) {
     Token *token = next.lexeme ? &next : NULL;
     int64_t point_id = restore_point_add("parse", parser->pos, token,
                                          parser->has_last_token ? &parser->last_token : NULL);
+    g_ct_op_loc = NULL;
+    g_diag_at_set = false;
+    g_diag_line = 0;
+    g_last_raised_code = NULL;
     if (!recovery_listening()) {
         g_parse_snapshot_set = false;
-        l2_capture_end();
+        if (g_cli_diagnostics) {
+            /* l2c reports errors from what they print: what came before passes on. */
+            l2_capture_flush();
+            l2_capture_begin();
+        } else {
+            l2_capture_end();
+        }
         return;
     }
     l2_capture_flush();
@@ -13404,7 +16193,8 @@ static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
     parser->exp_ctx_len = snap->exp_ctx_len;
     parser->macro_ctx_len = snap->macro_ctx_len;
     parser->definition_stack_len = snap->definition_stack_len;
-    parser->module.forms.len = snap->forms_len;
+    /* Forms stay: a handler may have registered definitions (as in the
+     * Python compiler, which keeps them too). */
     parser->current_def = snap->current_def;
     if (snap->current_def && snap->current_def->body.len > snap->body_len) snap->current_def->body.len = snap->body_len;
     parser->macro_body.active = snap->macro_body_active;
@@ -13425,6 +16215,480 @@ static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
     parser->pos = selected->pos;
     parser->has_last_token = selected->has_last;
     if (selected->has_last) parser->last_token = selected->last;
+}
+
+/* ---- Diagnostics of the compiler program (l2c) --------------------------
+ *
+ * As the Python compiler reports errors: `error[code]: message`, the
+ * location (absolute path:line:column), the source line with a caret under
+ * the token, the code's note and the context's (the definition, macro or
+ * block being parsed, the compile-time call stack, the word being
+ * emitted), then the code's help.  A parse error is reported and parsing
+ * goes on at the next top-level form; other errors end the compile.  The
+ * count follows ("N error(s) emitted"). */
+
+
+/* Each code's note and help, as the Python compiler gives them. */
+static const struct { const char *code, *hint, *help1, *help2; } diag_help[] = {
+    {"parser-unexpected-eof", "the parser reached end-of-file before closing the current construct",
+     "add the missing closing token such as `end`, `;`, `}`, `)`, or `]`", NULL},
+    {"lexer-unterminated-string", "string literal started but was never closed", "add a closing double quote (\")",
+     "escape embedded quotes inside strings"},
+    {"parser-unexpected-end", "`end` must close an active definition or control block",
+     "remove this `end` or add its matching opener earlier",
+     "check nesting around `if`/`else`/`for`/`while`/`begin`/`word`"},
+    {"parser-control-underflow", "a control keyword appeared without a matching opener",
+     "ensure `else` follows an `if`, and `do` follows `while`",
+     "check that every control block starts before it is closed"},
+    {"parser-control-mismatch", "a control keyword tried to close a different control frame",
+     "verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`",
+     "check source location notes for where the block was opened"},
+    {"parser-macro-unterminated", "macro declarations must end with ';'", "add ';' at the end of the macro body", NULL},
+    {"parser-definition-unclosed", "a definition was opened but not closed before end-of-file",
+     "add a matching `end` for the current definition", NULL},
+    {"parser-control-unclosed", "control-flow blocks must be explicitly closed",
+     "add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks", NULL},
+    {"parser-priority-invalid", "priority directives must be immediately followed by a definition",
+     "place `word`, `:asm`, `:py`, or `extern` right after `priority`", NULL},
+    {"ct-loop-index-unavailable", "`i` is only valid while executing an active `for ... end` loop body",
+     "move `i` into the body of a `for ... end` loop", "if you need a manual counter, track it in a variable"},
+    {"ct-stack-underflow", "a compile-time word popped more values than were available",
+     "check the stack effect of preceding words", "add missing literals/values before this operation"},
+    {"emission-unknown-word", "runtime emission could not resolve the referenced word",
+     "check spelling and ensure the word is defined/imported before use",
+     "if this word is compile-time only, avoid calling it from runtime code"},
+    {"emission-compile-only-word", "compile-time-only words cannot be emitted into runtime code",
+     "replace with a runtime word, or run the caller at compile time",
+     "remove `compile-only` if runtime use is intended"},
+    {"emission-extern-variadic-count", "variadic extern lowering requires an explicit literal variadic arg count",
+     "push a literal count before the variadic extern word",
+     "example: `2 printf` means two extra variadic arguments"},
+    {"emission-extern-signature", "extern signature metadata does not match declared stack arity",
+     "align extern type list length with declared input count", NULL},
+    {"internal-emitter", "the emitter encountered an IR node it cannot lower",
+     "check preceding macro/rewrite output for malformed ops", NULL},
+    {"internal-parser", "the parser raised an unexpected internal exception",
+     "re-run with a minimal reproduction and report this as a compiler bug", NULL},
+    {"internal-ct-exception", "unexpected exception while executing compile-time code",
+     "re-run with a reduced repro and report this as a compiler bug", NULL},
+};
+
+/* L2_FORCE_COLOR, CLICOLOR_FORCE, NO_COLOR, CLICOLOR, then whether stderr
+ * is a terminal. */
+static int diag_env_flag(const char *name) {
+    const char *v = getenv(name);
+    if (!v) return -1;
+    if (!strcasecmp(v, "1") || !strcasecmp(v, "true") || !strcasecmp(v, "yes") || !strcasecmp(v, "on")) return 1;
+    if (!strcasecmp(v, "0") || !strcasecmp(v, "false") || !strcasecmp(v, "no") || !strcasecmp(v, "off")) return 0;
+    return -1;
+}
+
+static bool diag_color(void) {
+    int forced = diag_env_flag("L2_FORCE_COLOR");
+    if (forced >= 0) return forced == 1;
+    if (diag_env_flag("CLICOLOR_FORCE") == 1) return true;
+    if (getenv("NO_COLOR")) return false;
+    if (diag_env_flag("CLICOLOR") == 0) return false;
+    return isatty(fileno(stderr));
+}
+
+typedef struct {
+    const char *path;   /* absolute when it can be resolved */
+    int line;
+    int column;         /* 1-based; 0: none */
+    int length;
+} DiagWhere;
+
+static const char *diag_absolute(const char *path) {
+    static StrMap cache;
+    static bool ready = false;
+    if (!path) return NULL;
+    if (!ready) {
+        strmap_init(&cache);
+        ready = true;
+    }
+    const char *known = (const char *)strmap_get(&cache, path);
+    if (known) return known;
+    char *resolved = realpath(path, NULL);
+    char *value = resolved ? resolved : str_dup(path);
+    strmap_set(&cache, path, value);
+    return value;
+}
+
+static DiagWhere diag_where_loc(SourceLocation *loc, int length) {
+    DiagWhere w = {0};
+    if (!loc) return w;
+    w.path = diag_absolute(loc->full_path ? loc->full_path : loc->path);
+    w.line = loc->line;
+    w.column = loc->column + 1;
+    w.length = length > 0 ? length : 1;
+    return w;
+}
+
+static DiagWhere diag_where_token(Parser *parser, const Token *t) {
+    DiagWhere w = {0};
+    if (!parser || !t || !t->lexeme) return w;
+    size_t n = strlen(t->lexeme);
+    return diag_where_loc(location_for_token(parser, *t), strchr(t->lexeme, '\n') ? 1 : (int)n);
+}
+
+/* Line `line` of the file, or NULL. */
+static char *diag_source_line(const char *path, int line) {
+    static char *cached_path = NULL;
+    static char *cached_text = NULL;
+    if (!path || line <= 0) return NULL;
+    if (!cached_path || strcmp(cached_path, path) != 0) {
+        free(cached_path);
+        free(cached_text);
+        cached_path = str_dup(path);
+        cached_text = read_text_file(path);
+    }
+    if (!cached_text) return NULL;
+    const char *p = cached_text;
+    for (int k = 1; k < line; k++) {
+        p = strchr(p, '\n');
+        if (!p) return NULL;
+        p++;
+    }
+    size_t len = strcspn(p, "\n");
+    if (len && p[len - 1] == '\r') len--;
+    if (!*p && line > 1) return NULL;
+    return ct_strndup(p, len);
+}
+
+static void diag_print(const char *code, const char *message, DiagWhere where, StrVec *notes, StrVec *helps) {
+    bool color = diag_color();
+    const char *red = color ? "\033[1;31m" : "", *blue = color ? "\033[1;34m" : "";
+    const char *cyan = color ? "\033[1;36m" : "", *bold = color ? "\033[1m" : "";
+    const char *dim = color ? "\033[2m" : "", *rst = color ? "\033[0m" : "";
+    FILE *out = stderr;
+    if (code && *code) fprintf(out, "%serror%s[%s]%s%s: %s%s\n", red, dim, code, rst, bold, message, rst);
+    else fprintf(out, "%serror%s%s: %s%s\n", red, rst, bold, message, rst);
+    if (where.path && where.line > 0) {
+        fprintf(out, "  %s-->%s %s:%d", blue, rst, where.path, where.line);
+        if (where.column > 0) fprintf(out, ":%d", where.column);
+        fputc('\n', out);
+        char *src = diag_source_line(where.path, where.line);
+        if (src) {
+            char line_no[16];
+            snprintf(line_no, sizeof line_no, "%d", where.line);
+            int pad = (int)strlen(line_no);
+            fprintf(out, "  %s%*s |%s\n", blue, pad, "", rst);
+            fprintf(out, "  %s%s |%s %s\n", blue, line_no, rst, src);
+            if (where.column > 0) {
+                fprintf(out, "  %s%*s |%s %*s%s", blue, pad, "", rst, where.column - 1, "", red);
+                for (int k = 0; k < (where.length > 0 ? where.length : 1); k++) fputc('^', out);
+                fprintf(out, "%s\n", rst);
+            }
+            for (size_t i = 0; i < notes->len; i++) {
+                fprintf(out, "  %s%*s |%s %s= note: %s%s\n", blue, pad, "", rst, cyan, notes->data[i], rst);
+            }
+            if (helps->len) {
+                fprintf(out, "  %s%*s |%s\n", blue, pad, "", rst);
+                for (size_t i = 0; i < helps->len; i++) {
+                    fprintf(out, "  %s%*s = %shelp%s: %s\n", blue, pad, "", cyan, rst, helps->data[i]);
+                }
+            }
+            free(src);
+        }
+    } else {
+        for (size_t i = 0; i < notes->len; i++) fprintf(out, "  %s= note: %s%s\n", cyan, notes->data[i], rst);
+        for (size_t i = 0; i < helps->len; i++) fprintf(out, "  %shelp%s: %s\n", cyan, rst, helps->data[i]);
+    }
+    fflush(out);
+}
+
+/* The name of a control frame, as the Python compiler names it. */
+static const char *diag_frame_name(Parser *parser, size_t index) {
+    /* C's `while` frame is "begin", its `begin` frame "loop". */
+    const char *type = parser->control_stack[index].type;
+    if (strcmp(type, "begin") == 0) return parser->control_stack[index].do_seen ? "while" : "while_open";
+    if (strcmp(type, "loop") == 0) return "begin";
+    if (strcmp(type, "elif") == 0) return "if";
+    return type;
+}
+
+static void diag_context_notes(Parser *parser, StrVec *notes) {
+    if (!parser) return;
+    if (parser->current_def) VEC_PUSH(notes, str_printf("while parsing definition '%s'", parser->current_def->name));
+    if (parser->macro_body.active && parser->macro_body.name) {
+        VEC_PUSH(notes, str_printf("while parsing macro '%s'", parser->macro_body.name));
+    }
+    if (parser->control_len) {
+        size_t top = parser->control_len - 1;
+        const char *name = diag_frame_name(parser, top);
+        if (parser->control_stack[top].line > 0) {
+            Token at = {0};
+            at.lexeme = (char *)"";
+            at.line = parser->control_stack[top].line;
+            at.column = parser->control_stack[top].column;
+            SourceLocation *loc = location_for_token(parser, at);
+            VEC_PUSH(notes, str_printf("inside '%s' block opened at %d:%d", name, loc->line, loc->column + 1));
+        } else {
+            VEC_PUSH(notes, str_printf("inside '%s' block", name));
+        }
+    }
+}
+
+/* Whether an error of this category stops the compile (as an error the
+ * Python compiler raises past its parser) or parsing goes on. */
+static bool diag_recoverable(const char *category) {
+    /* A lexer error is not among them: the Python compiler reads all the
+     * tokens before it parses. */
+    static const char *const kinds[] = {"parser_error", "macro_error", "definition_error", "import_error",
+                                        "preprocessor_error", NULL};
+    for (size_t i = 0; kinds[i]; i++) {
+        if (category && strcmp(category, kinds[i]) == 0) return true;
+    }
+    return false;
+}
+
+static void diag_add_unique(StrVec *notes, char *note) {
+    for (size_t i = 0; i < notes->len; i++) {
+        if (strcmp(notes->data[i], note) == 0) {
+            free(note);
+            return;
+        }
+    }
+    VEC_PUSH(notes, note);
+}
+
+/* Reports an error the C compiler printed (`text`, its captured stderr):
+ * other output is passed on, the first "[error] " line is the message (a
+ * leading "[code] " names the code), "compile-time call stack:" and its
+ * "  - word" lines become a note, other error lines notes.  Returns whether
+ * parsing may go on. */
+static bool diag_report_text(Parser *parser, const char *text, const char *extra_note) {
+    char *message = NULL;
+    StrVec notes, helps, stack;
+    VEC_INIT(&notes);
+    VEC_INIT(&helps);
+    VEC_INIT(&stack);
+    bool in_stack = false;
+    const char *p = text ? text : "";
+    while (*p) {
+        size_t len = strcspn(p, "\n");
+        char *line = ct_strndup(p, len);
+        p += len + (p[len] == '\n');
+        if (in_stack && strncmp(line, "  - ", 4) == 0) {
+            VEC_PUSH(&stack, str_dup(line + 4));
+            free(line);
+            continue;
+        }
+        in_stack = false;
+        if (strncmp(line, "[error] ", 8) != 0) {
+            if (!message) {
+                fputs(line, stderr);      /* the program's own output */
+                fputc('\n', stderr);
+            } else if (*line) {
+                diag_add_unique(&notes, str_dup(line));
+            }
+            free(line);
+            continue;
+        }
+        const char *body = line + 8;
+        if (strcmp(body, "compile-time call stack:") == 0) {
+            in_stack = true;
+        } else if (strncmp(body, "note: ", 6) == 0) {
+            diag_add_unique(&notes, str_dup(body + 6));
+        } else if (!message) {
+            message = str_dup(body);
+        } else {
+            diag_add_unique(&notes, str_dup(body));
+        }
+        free(line);
+    }
+    if (!message) message = str_dup("compilation failed");
+    /* "[code] message" */
+    char *code_given = NULL;
+    if (message[0] == '[') {
+        const char *close = strstr(message, "] ");
+        if (close && close - message > 1 && !memchr(message, ' ', (size_t)(close - message))) {
+            code_given = ct_strndup(message + 1, (size_t)(close - message - 1));
+            char *rest = str_dup(close + 2);
+            free(message);
+            message = rest;
+        }
+    }
+    const char *code = NULL, *category = NULL, *phase = NULL;
+    if (code_given) g_pending_error_code = code_given;
+    else if (!g_pending_error_code && g_last_raised_code) g_pending_error_code = g_last_raised_code;
+    g_last_raised_code = NULL;
+    l2_error_code_of(message, &code, &category, &phase);
+    if (code_given && strcmp(code, code_given) != 0) {
+        code = code_given;            /* a code the table does not list */
+        category = strncmp(code_given, "parser-", 7) == 0 ? "parser_error"
+                   : strncmp(code_given, "macro-", 6) == 0 ? "macro_error"
+                   : strncmp(code_given, "import-", 7) == 0 ? "import_error" : "unclassified_error";
+    }
+    if (strcmp(code, "compile-error") == 0) code = NULL;   /* not one the Python compiler names */
+    /* The emitter's message names its phase; the Python compiler's does not. */
+    size_t ml = strlen(message);
+    if (code && strcmp(code, "emission-unknown-word") == 0 && ml > 16
+        && strcmp(message + ml - 16, " during emission") == 0) {
+        message[ml - 16] = 0;
+    }
+    bool ct_error = category && (strcmp(category, "ct_execution_error") == 0 || strcmp(category, "ct_diagnostic") == 0);
+    DiagWhere where = {0};
+    if (g_diag_at_set) {
+        where = diag_where_token(parser, &g_diag_at);
+        if (g_diag_line > 0) {
+            where.line = g_diag_line;
+            where.column = g_diag_column;
+            where.length = 1;
+            char *src = diag_source_line(where.path, where.line);
+            if (src && where.column > 0 && (size_t)where.column <= strlen(src)) {
+                size_t n = 0;
+                while (src[where.column - 1 + n] && !isspace((unsigned char)src[where.column - 1 + n])) n++;
+                if (n) where.length = (int)n;
+            }
+            free(src);
+        }
+        g_diag_at_set = false;
+        g_diag_line = 0;
+    } else if (g_in_emission && g_emit_loc) {
+        where = diag_where_loc(g_emit_loc, 1);
+    } else if (ct_error && g_ct_op_loc) {
+        where = diag_where_loc(g_ct_op_loc, 1);
+    } else if (parser && parser->has_last_token) {
+        where = diag_where_token(parser, &parser->last_token);
+    }
+    StrVec all;
+    VEC_INIT(&all);
+    for (size_t i = 0; code && i < ARRAY_LEN(diag_help); i++) {
+        if (strcmp(diag_help[i].code, code) == 0) {
+            VEC_PUSH(&all, str_dup(diag_help[i].hint));
+            if (diag_help[i].help1) VEC_PUSH(&helps, str_dup(diag_help[i].help1));
+            if (diag_help[i].help2) VEC_PUSH(&helps, str_dup(diag_help[i].help2));
+        }
+    }
+    if (stack.len) {
+        char *joined = str_dup("compile-time stack: ");
+        for (size_t i = 0; i < stack.len; i++) {
+            char *more = str_printf("%s%s%s", joined, i ? " -> " : "", stack.data[i]);
+            free(joined);
+            joined = more;
+        }
+        VEC_PUSH(&all, joined);
+    }
+    StrVec related;
+    VEC_INIT(&related);
+    for (size_t i = 0; i < notes.len; i++) {
+        if (strncmp(notes.data[i], "raised by compile-time code at: ", 32) == 0) VEC_PUSH(&related, notes.data[i]);
+        else VEC_PUSH(&all, notes.data[i]);
+    }
+    if (extra_note) VEC_PUSH(&all, str_dup(extra_note));
+    if (g_in_emission && g_emit_word) {
+        VEC_PUSH(&all, str_printf("while emitting '%s'", g_emit_word));
+    } else if (!ct_error && !(category && strcmp(category, "lexer_error") == 0)) {
+        diag_context_notes(parser, &all);
+    }
+    for (size_t i = 0; i < related.len; i++) VEC_PUSH(&all, related.data[i]);
+    diag_print(code, message, where, &all, &helps);
+    g_diag_errors++;
+    bool go_on = diag_recoverable(category) && !g_in_emission;
+    free(message);
+    free(code_given);
+    return go_on;
+}
+
+/* Reports an error found at `at` with a known code (the checks at the end
+ * of the input). */
+static void diag_report(Parser *parser, const char *code, const char *message, const Token *at) {
+    StrVec notes, helps;
+    VEC_INIT(&notes);
+    VEC_INIT(&helps);
+    for (size_t i = 0; i < ARRAY_LEN(diag_help); i++) {
+        if (strcmp(diag_help[i].code, code) == 0) {
+            VEC_PUSH(&notes, str_dup(diag_help[i].hint));
+            if (diag_help[i].help1) VEC_PUSH(&helps, str_dup(diag_help[i].help1));
+            if (diag_help[i].help2) VEC_PUSH(&helps, str_dup(diag_help[i].help2));
+        }
+    }
+    diag_print(code, message, diag_where_token(parser, at), &notes, &helps);
+    g_diag_errors++;
+}
+
+/* The errors reported: their count, and the compile fails. */
+static void diag_finish(void) {
+    if (!g_diag_errors) return;
+    fprintf(stderr, "\n%d error(s) emitted\n", g_diag_errors);
+    fflush(stderr);
+    g_l2_exit_guard = NULL;
+    exit(1);
+}
+
+/* A control keyword whose frame is not the innermost open one (as the
+ * Python compiler words it): no frame open, or another one. */
+static void parser_control_error(Parser *parser, const char *keyword, const char *wanted) {
+    if (!parser->control_len) {
+        fprintf(stderr, "[error] [parser-control-underflow] '%s' without a matching %s\n", keyword, wanted);
+        exit(1);
+    }
+    size_t top = parser->control_len - 1;
+    char *opened = str_dup("");
+    if (parser->control_stack[top].line > 0) {
+        Token at = {0};
+        at.lexeme = (char *)"";
+        at.line = parser->control_stack[top].line;
+        at.column = parser->control_stack[top].column;
+        free(opened);
+        opened = str_printf(" (opened at %s)", parser_token_at(parser, at));
+    }
+    fprintf(stderr, "[error] [parser-control-mismatch] '%s' needs an open %s, but the innermost open block is '%s'%s\n",
+            keyword, wanted, diag_frame_name(parser, top), opened);
+    exit(1);
+}
+
+/* After a parse error: on to the next top-level form.  Inside a word
+ * definition that is the `end` in column 0 that ends it, or the next
+ * definition keyword (outside a quotation); inside a macro body its `;`;
+ * at top level the next `;`, `end` or definition keyword.  The state of the
+ * form being parsed is dropped. */
+static void parser_skip_to_recovery_point(Parser *parser) {
+    static const char *const resume[] = {"word", ":asm", ":py", "extern", "macro", "const", "import", "inline",
+                                         "preserve", "priority", NULL};
+    if (parser->nested_tokens) {
+        parser->tokens = parser->outer_tokens;
+        parser->tokenizer_exhausted = parser->outer_exhausted;
+        parser->nested_tokens = 0;
+    }
+    bool in_word = parser->current_def != NULL;
+    bool in_macro = parser->macro_body.active || parser->macro_recording.active;
+    bool in_quotation = false;
+    for (;;) {
+        Token t = parser_peek_token(parser);
+        if (!t.lexeme) break;
+        const char *lex = t.lexeme;
+        bool is_resume = false;
+        for (size_t i = 0; resume[i] && !is_resume; i++) is_resume = strcmp(lex, resume[i]) == 0;
+        if (strcmp(lex, "`") == 0) {
+            in_quotation = !in_quotation;
+        } else if (in_quotation) {
+            /* quoted code is data */
+        } else if (is_resume) {
+            break;                    /* the main loop picks the next form up */
+        } else if (in_word) {
+            if (strcmp(lex, "end") == 0 && t.column == 0) {
+                parser_next_token(parser);
+                break;
+            }
+        } else if (strcmp(lex, ";") == 0 || (strcmp(lex, "end") == 0 && !in_macro)) {
+            parser_next_token(parser);
+            break;
+        }
+        parser_next_token(parser);
+    }
+    parser->control_len = 0;
+    parser->current_def = NULL;
+    parser->definition_stack_len = 0;
+    parser->macro_body.active = false;
+    parser->macro_recording.active = false;
+    parser->pending_inline_def = false;
+    parser->pending_preserve_def = false;
+    parser->emit_anchor_set = false;
+    parser->exp_ctx_len = 0;
+    parser->macro_ctx_len = 0;
 }
 
 static void parser_run_loop_body(Parser *parser);
@@ -13632,6 +16896,14 @@ static void parser_run_loop(Parser *parser) {
             selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
             parser->run_depth = 0;
         }
+        if (!selected && g_cli_diagnostics) {
+            bool go_on = diag_report_text(parser, text, note);
+            free(text);
+            free(note);
+            if (!go_on || g_diag_errors >= g_diag_max_errors) diag_finish();
+            parser_skip_to_recovery_point(parser);
+            continue;
+        }
         if (!selected) {
             fputs(text, stderr);
             if (note) fprintf(stderr, "[error] note: %s\n", note);
@@ -13740,7 +17012,7 @@ static void parser_run_loop_body(Parser *parser) {
         }
         if (strcmp(token.lexeme, "]") == 0) {
             if (!parser->control_len || strcmp(parser->control_stack[parser->control_len - 1].type, "list") != 0) {
-                fprintf(stderr, "[error] mismatched ']'\n");
+                fprintf(stderr, "[error] [parser-control-underflow] ']' without a matching '['\n");
                 exit(1);
             }
             char *label = parser->control_stack[parser->control_len - 1].begin_label;
@@ -13760,7 +17032,8 @@ static void parser_run_loop_body(Parser *parser) {
             }
             Token name_tok = parser_next_token(parser);
             if (!name_tok.lexeme) {
-                fprintf(stderr, "[error] definition name missing after 'word'\n");
+                fprintf(stderr, "[error] [parser-definition-name-missing] definition name missing after 'word' at %s\n",
+                        parser_token_at(parser, token));
                 exit(1);
             }
             Definition *def = (Definition *)xmalloc(sizeof(Definition));
@@ -13768,6 +17041,7 @@ static void parser_run_loop_body(Parser *parser) {
             def->name = str_dup(name_tok.lexeme);
             VEC_INIT(&def->body);
             def->terminator = str_dup("end");
+            fx_read_comment(&token, def->name, &def->fx);
             def->inline_def = parser->pending_inline_def;
             def->preserve_def = parser->pending_preserve_def;
             parser->pending_inline_def = false;
@@ -13800,7 +17074,10 @@ static void parser_run_loop_body(Parser *parser) {
             /* A word definition replaces a macro or built-in compile-time
              * word of the same name (`emit` inside compile-time code stays
              * the built-in; see ct_execute_nodes_body). */
-            if (!word->shadowed) word->ct_intrinsic = NULL;
+            if (!word->shadowed) {
+                word->ct_intrinsic = NULL;
+                word->ct_only = false;
+            }
             word->macro_body = NULL;
             word->macro_expansion = NULL;
             word->macro_tokens = NULL;
@@ -13815,10 +17092,25 @@ static void parser_run_loop_body(Parser *parser) {
             }
             parser->definition_stack[parser->definition_stack_len++] = word;
             def->ct_depth = parser->ct_vm ? parser->ct_vm->stack.len : 0;
-            parser_publish_definition(parser, def->name, "regular", &name_tok, 0);
+            {
+                /* As in the Python compiler: handlers see the definition's
+                 * keyword last, and the definition is not current yet. */
+                Token saved_last = parser->last_token;
+                Definition *saved_def = parser->current_def;
+                parser->last_token = token;
+                parser->current_def = NULL;
+                parser_publish_definition(parser, def->name, "regular", &name_tok, 0);
+                parser->last_token = saved_last;
+                parser->current_def = saved_def;
+            }
             continue;
         }
         if (strcmp(token.lexeme, "end") == 0) {
+            if (parser->control_len && strcmp(parser->control_stack[parser->control_len - 1].type, "list") == 0) {
+                fprintf(stderr, "[error] [parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing "
+                                "']')\n");
+                exit(1);
+            }
             if (parser->control_len && parser->control_stack[parser->control_len - 1].frame) {
                 parser_close_ct_frame(parser);
                 continue;
@@ -13866,6 +17158,11 @@ static void parser_run_loop_body(Parser *parser) {
                     }
                     parser->control_len--;
                     continue;
+                }
+                if (strcmp(type, "begin") == 0 && !parser->control_stack[parser->control_len - 1].do_seen) {
+                    fprintf(stderr, "[error] [parser-control-mismatch] 'while' loop has no 'do': write "
+                                    "'while <condition> do <body> end'\n");
+                    exit(1);
                 }
                 if (strcmp(type, "begin") == 0) {
                     Op op = {0};
@@ -13935,7 +17232,13 @@ static void parser_run_loop_body(Parser *parser) {
                 parser_publish_definition(parser, def->name, "regular", NULL, def->body.len);
                 continue;
             }
-            fprintf(stderr, "[error] unexpected 'end'\n");
+            fprintf(stderr, "[error] [parser-unexpected-end] unexpected 'end' at %s\n", parser_token_at(parser, token));
+            exit(1);
+        }
+        if (strcmp(token.lexeme, ":py") == 0) {
+            fprintf(stderr, "[error] [parser-py-invalid] `:py` definitions are not part of L2 at %s: write the "
+                            "word in L2 (compile-only words, macros and the compile-time API)\n",
+                    parser_token_at(parser, token));
             exit(1);
         }
         if (strcmp(token.lexeme, ":asm") == 0) {
@@ -14008,6 +17311,7 @@ static void parser_run_loop_body(Parser *parser) {
             def->name = str_dup(name_tok.lexeme);
             def->body = body;
             def->effect_string_io = effect_string_io;
+            fx_read_comment(&token, def->name, &def->fx);
             def->inline_def = inline_def;
             def->preserve_def = preserve_def;
             Token term = parser_next_token(parser);
@@ -14041,7 +17345,17 @@ static void parser_run_loop_body(Parser *parser) {
             form.ptr = def;
             VEC_PUSH(&parser->module.forms, form);
             parser->last_defined = word;
-            parser_publish_definition(parser, def->name, "asm", &name_tok, 0);
+            {
+                /* As in the Python compiler: handlers see the definition's
+                 * keyword last, and the definition is not current yet. */
+                Token saved_last = parser->last_token;
+                Definition *saved_def = parser->current_def;
+                parser->last_token = token;
+                parser->current_def = NULL;
+                parser_publish_definition(parser, def->name, "asm", &name_tok, 0);
+                parser->last_token = saved_last;
+                parser->current_def = saved_def;
+            }
             parser_publish_definition(parser, def->name, "asm", NULL, strlen(def->body));
             continue;
         }
@@ -14091,6 +17405,23 @@ static void parser_run_loop_body(Parser *parser) {
             continue;
         }
         if (strcmp(token.lexeme, "if") == 0) {
+            if (parser->control_len) {
+                __typeof__(parser->control_stack[0]) *top = &parser->control_stack[parser->control_len - 1];
+                if (!top->frame && !top->match_spec && strcmp(top->type, "else") == 0 && top->else_line == token.line) {
+                    /* `else <cond> if` on one line: the chain goes on; the new
+                     * branch shares the else's end label. */
+                    char *false_label = parser_new_label(parser, "if_false");
+                    Op br = {0};
+                    br.kind = OP_BRANCH_ZERO;
+                    br.data.label = str_dup(false_label);
+                    parser_emit_op(parser, br);
+                    top->type = str_dup("elif");
+                    top->chain++;
+                    top->false_label = false_label;
+                    top->else_line = -1;
+                    continue;
+                }
+            }
             char *false_label = parser_new_label(parser, "if_false");
             Op op = {0};
             op.kind = OP_BRANCH_ZERO;
@@ -14102,8 +17433,7 @@ static void parser_run_loop_body(Parser *parser) {
         }
         if (strcmp(token.lexeme, "else") == 0) {
             if (!parser->control_len || (strcmp(parser->control_stack[parser->control_len - 1].type, "if") != 0 && strcmp(parser->control_stack[parser->control_len - 1].type, "elif") != 0)) {
-                fprintf(stderr, "[error] 'else' without matching if\n");
-                exit(1);
+                parser_control_error(parser, "else", "'if'");
             }
             char *end_label = parser->control_stack[parser->control_len - 1].end_label;
             if (!end_label) {
@@ -14117,55 +17447,14 @@ static void parser_run_loop_body(Parser *parser) {
             label.kind = OP_LABEL;
             label.data.label = str_dup(parser->control_stack[parser->control_len - 1].false_label);
             parser_emit_op(parser, label);
-            Token next = parser_peek_token(parser);
-            if (next.lexeme && next.line == token.line && strcmp(next.lexeme, "if") != 0) {
-                TokenVec cond_tokens;
-                VEC_INIT(&cond_tokens);
-                bool shorthand = false;
-                while (!parser_eof(parser)) {
-                    Token cond = parser_next_token(parser);
-                    if (!cond.lexeme) {
-                        break;
-                    }
-                    if (cond.line != token.line) {
-                        VEC_PUSH(&cond_tokens, cond);
-                        break;
-                    }
-                    if (strcmp(cond.lexeme, "if") == 0) {
-                        shorthand = true;
-                        break;
-                    }
-                    VEC_PUSH(&cond_tokens, cond);
-                }
-                if (shorthand) {
-                    for (size_t i = 0; i < cond_tokens.len; i++) {
-                        parser_handle_token(parser, cond_tokens.data[i]);
-                    }
-                    char *false_label = parser_new_label(parser, "if_false");
-                    Op br = {0};
-                    br.kind = OP_BRANCH_ZERO;
-                    br.data.label = str_dup(false_label);
-                    parser_emit_op(parser, br);
-                    parser->control_stack[parser->control_len - 1].type = str_dup("elif");
-                    parser->control_stack[parser->control_len - 1].chain++;
-                    parser->control_stack[parser->control_len - 1].false_label = false_label;
-                    parser->control_stack[parser->control_len - 1].end_label = end_label;
-                } else {
-                    /* Not a chain: read the tokens again as the else body.
-                     * They were consumed in order, so step back over them;
-                     * injecting them would leave a second copy sharing the
-                     * same lexemes in the token vector. */
-                    parser->pos -= cond_tokens.len;
-                    parser->last_token = token;
-                    parser->has_last_token = true;
-                    VEC_FREE(&cond_tokens);
-                    parser->control_stack[parser->control_len - 1].type = str_dup("else");
-                    parser->control_stack[parser->control_len - 1].end_label = end_label;
-                }
-            } else {
-                parser->control_stack[parser->control_len - 1].type = str_dup("else");
-                parser->control_stack[parser->control_len - 1].end_label = end_label;
-            }
+            /* An `if` later on this line continues the chain (as in the
+             * Python compiler); the condition between is read normally, so
+             * macros and constants in it expand in place. */
+            parser->control_stack[parser->control_len - 1].type = str_dup("else");
+            parser->control_stack[parser->control_len - 1].end_label = end_label;
+            parser->control_stack[parser->control_len - 1].else_line = token.line;
+            parser->control_stack[parser->control_len - 1].line = token.line;      /* the else block opens here */
+            parser->control_stack[parser->control_len - 1].column = token.column;
             continue;
         }
         if (strcmp(token.lexeme, "for") == 0) {
@@ -14231,7 +17520,7 @@ static void parser_run_loop_body(Parser *parser) {
         }
         if (strcmp(token.lexeme, "again") == 0) {
             if (!parser->control_len || strcmp(parser->control_stack[parser->control_len - 1].type, "loop") != 0) {
-                fprintf(stderr, "[error] 'again' without matching begin\n");
+                parser_control_error(parser, "again", "'begin'");
                 exit(1);
             }
             Op op = {0};
@@ -14250,13 +17539,14 @@ static void parser_run_loop_body(Parser *parser) {
         }
         if (strcmp(token.lexeme, "do") == 0) {
             if (!parser->control_len || strcmp(parser->control_stack[parser->control_len - 1].type, "begin") != 0) {
-                fprintf(stderr, "[error] 'do' without matching while\n");
+                parser_control_error(parser, "do", "'while'");
                 exit(1);
             }
             Op op = {0};
             op.kind = OP_BRANCH_ZERO;
             op.data.label = str_dup(parser->control_stack[parser->control_len - 1].end_label);
             parser_emit_op(parser, op);
+            parser->control_stack[parser->control_len - 1].do_seen = true;
             continue;
         }
         parser_handle_token(parser, token);
@@ -14290,6 +17580,17 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
     }
 
     parser_run_loop(parser);
+    if (g_cli_diagnostics) {
+        /* As the Python compiler: each open construct is reported. */
+        Token at = {0};
+        if (parser->has_last_token) at = parser->last_token;
+        if (parser->macro_recording.active) {
+            diag_report(parser, "parser-macro-unterminated", "unterminated macro definition", &at);
+        }
+        if (parser->current_def) diag_report(parser, "parser-definition-unclosed", "unclosed definition at EOF", &at);
+        if (parser->control_len) diag_report(parser, "parser-control-unclosed", "unclosed control structure at EOF", &at);
+        diag_finish();
+    }
     if (parser->macro_recording.active) {
         fprintf(stderr, "[error] unterminated macro definition\n");
         exit(1);
@@ -15243,7 +18544,8 @@ static void parser_loop_exit(Parser *parser, bool is_break) {
         parser_emit_op(parser, op);
         return;
     }
-    fprintf(stderr, "[error] '%s' outside a loop\n", is_break ? "break" : "continue");
+    fprintf(stderr, "[error] [parser-loop-control-outside-loop] '%s' outside a loop at %s\n",
+            is_break ? "break" : "continue", parser_token_at(parser, parser->last_token));
     exit(1);
 }
 
@@ -15328,6 +18630,7 @@ static void parser_handle_token(Parser *parser, Token token) {
     if (strcmp(token.lexeme, "macro") == 0) {
         /* `macro name [(params)] body ;`: the body is compile-time code with
          * the parameters bound as $name; it ends at `;` at its own top level. */
+        Token macro_token = token;
         Token name = parser_next_token(parser);
         if (!name.lexeme) {
             fprintf(stderr, "[error] macro missing name\n");
@@ -15350,6 +18653,41 @@ static void parser_handle_token(Parser *parser, Token token) {
                     exit(1);
                 }
                 if (strcmp(param.lexeme, ")") == 0) break;
+                /* As the Python compiler: a name, not a reserved word (or a
+                 * block opener), given once. */
+                {
+                    static const char *const reserved[] = {"if", "else", "for", "while", "do", "word", "with",
+                                                           "begin", "end", "again", "continue", "break", "exit",
+                                                           "get_addr", NULL};
+                    const char *pl = param.lexeme;
+                    bool ident = (isalpha((unsigned char)pl[0]) || pl[0] == '_' || (unsigned char)pl[0] >= 0x80)
+                                 && !strpbrk(pl, "(){};,[]\"'`$");
+                    if (!ident) {
+                        g_diag_at = macro_token;
+                        g_diag_at_set = true;
+                        fprintf(stderr, "[error] [macro-signature-invalid] invalid macro parameter name '%s' in macro "
+                                        "'%s' at %s\n", pl, name.lexeme, parser_token_at(parser, param));
+                        exit(1);
+                    }
+                    for (size_t r = 0; reserved[r]; r++) {
+                        if (strcmp(pl, reserved[r]) == 0) {
+                            g_diag_at = macro_token;
+                        g_diag_at_set = true;
+                        fprintf(stderr, "[error] [macro-signature-invalid] '%s' is a reserved word and cannot be a "
+                                            "parameter of macro '%s'\n", pl, name.lexeme);
+                            exit(1);
+                        }
+                    }
+                    for (int k = 0; k < param_count; k++) {
+                        if (strcmp(params[k], pl) == 0) {
+                            g_diag_at = macro_token;
+                        g_diag_at_set = true;
+                        fprintf(stderr, "[error] [macro-signature-invalid] duplicate macro parameter '%s' in macro "
+                                            "'%s'\n", pl, name.lexeme);
+                            exit(1);
+                        }
+                    }
+                }
                 if (param_count + 1 > param_cap) {
                     param_cap = param_cap ? param_cap * 2 : 4;
                     params = (char **)xrealloc(params, (size_t)param_cap * sizeof(char *));
@@ -15448,7 +18786,9 @@ static void parser_handle_token(Parser *parser, Token token) {
          * handler of the events PATTERN matches. */
         Word *word = parser->last_defined;
         if (!word) {
-            fprintf(stderr, "[error] suffix 'on-event' requires a preceding word definition\n");
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [parser-directive-invalid] suffix 'on-event' requires a preceding word definition\n");
             exit(1);
         }
         if (word->runtime_only || word->immediate) {
@@ -15677,7 +19017,11 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser_inject_tokens(parser, &emitted);
         return;
     }
-    if (word && word->compile_only && parser->current_def && parser->definition_stack_len) {
+    /* A word using a compile-time-only built-in (or one marked compile-only)
+     * is compile-time code too.  Words that only share a name with a C VM
+     * fast path (eval_program, the stack words) do not count. */
+    if (word && (word->ct_only || word->explicit_compile_only) && parser->current_def
+        && parser->definition_stack_len && !g_cli_diagnostics) {
         Word *current = parser->definition_stack[parser->definition_stack_len - 1];
         current->compile_only = true;
         if (current->definition) {
@@ -15704,7 +19048,11 @@ int l2_cli(int argc, char **argv) {
     VEC_INIT(&inputs);
     VEC_INIT(&include_dirs);
     VEC_INIT(&libs);
-    const char *output = "a.out";
+    const char *output = NULL;
+    const char *artifact = "exe";
+    bool c_abi = false;
+    bool o0 = false, o2 = false, no_stack_check = false, no_peephole = false, no_folding = false;
+    bool no_loop_unroll = false, no_auto_inline = false;
     const char *temp_dir = "build";
     bool emit_asm = false;
     bool debug = false;
@@ -15730,6 +19078,27 @@ int l2_cli(int argc, char **argv) {
             emit_asm = true;
             continue;
         }
+        if (strcmp(arg, "--artifact") == 0 && i + 1 < argc) {
+            artifact = argv[++i];
+            if (strcmp(artifact, "exe") && strcmp(artifact, "shared") && strcmp(artifact, "static")
+                && strcmp(artifact, "obj")) {
+                fprintf(stderr, "[error] --artifact must be exe, shared, static or obj (got '%s')\n", artifact);
+                return 1;
+            }
+            continue;
+        }
+        if (strcmp(arg, "--c-abi") == 0) {
+            c_abi = true;
+            continue;
+        }
+        if (strcmp(arg, "-O0") == 0) { o0 = true; continue; }
+        if (strcmp(arg, "-O2") == 0) { o2 = true; continue; }
+        if (strcmp(arg, "--no-stack-check") == 0) { no_stack_check = true; continue; }
+        if (strcmp(arg, "--no-peephole") == 0) { no_peephole = true; continue; }
+        if (strcmp(arg, "--no-folding") == 0) { no_folding = true; continue; }
+        if (strcmp(arg, "--no-loop-unroll") == 0) { no_loop_unroll = true; continue; }
+        if (strcmp(arg, "--no-auto-inline") == 0) { no_auto_inline = true; continue; }
+        if (strcmp(arg, "--no-cache") == 0 || strcmp(arg, "--no-daemon") == 0) continue;   /* nothing to cache */
         if (strcmp(arg, "--dbg") == 0) {
             debug = true;
             continue;
@@ -15757,7 +19126,9 @@ int l2_cli(int argc, char **argv) {
         }
         if ((strcmp(arg, "-l") == 0) && i + 1 < argc) {
             const char *lib = argv[++i];
-            if (strchr(lib, '/') || strstr(lib, ".so") || strstr(lib, ".a")) {
+            if (strchr(lib, '/')) {
+                VEC_PUSH(&libs, str_dup(lib));      /* a path: linked as it is */
+            } else if (strstr(lib, ".so") || strstr(lib, ".a")) {
                 VEC_PUSH(&libs, str_printf("-l:%s", lib));
             } else {
                 VEC_PUSH(&libs, str_printf("-l%s", lib));
@@ -15780,12 +19151,56 @@ int l2_cli(int argc, char **argv) {
     }
 
     if (inputs.len == 0) {
-        fprintf(stderr, "usage: %s <source.sl> [-o output] [-D NAME] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]\n", argv[0]);
+        fprintf(stderr, "usage: %s <source.sl> [-o output] [-D NAME] [-I dir] [-l lib] [--artifact exe|shared|static|obj] "
+                        "[--c-abi] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]\n", argv[0]);
         return 1;
+    }
+    bool library = strcmp(artifact, "exe") != 0;
+    /* As the Python compiler: -O2 compiles fastest (no optimizations, no
+     * checks), -O0 has no optimizations but inlining. */
+    emit_stack_check = !no_stack_check && !o2;
+    emit_peephole = !no_peephole && !o0 && !o2;
+    emit_folding = !no_folding && !o0 && !o2;
+    emit_unroll = !no_loop_unroll && !o0 && !o2;
+    emit_auto_inline = !no_auto_inline && !o2;
+    if (c_abi && !library) {
+        fprintf(stderr, "[error] --c-abi requires --artifact shared, static, or obj\n");
+        return 1;
+    }
+    /* The source's stem: the name of a library, its default output and its
+     * C header guard. */
+    char *stem;
+    {
+        const char *b = strrchr(inputs.data[0], '/');
+        b = b ? b + 1 : inputs.data[0];
+        const char *dot = strrchr(b, '.');
+        stem = dot && dot != b ? ct_strndup(b, (size_t)(dot - b)) : str_dup(b);
+    }
+    if (!output) {
+        if (emit_asm) output = str_printf("%s.asm", stem);
+        else if (strcmp(artifact, "shared") == 0) output = str_printf("lib%s.so", stem);
+        else if (strcmp(artifact, "static") == 0) output = str_printf("lib%s.a", stem);
+        else if (strcmp(artifact, "obj") == 0) output = str_printf("%s.o", stem);
+        else output = "a.out";
     }
 
     VEC_PUSH(&include_dirs, str_dup("."));
     VEC_PUSH(&include_dirs, str_dup("./stdlib"));
+
+    /* Errors from here to the end of emission are reported as the Python
+     * compiler reports them (diag_report_text). */
+    g_cli_diagnostics = true;
+    static jmp_buf cli_guard;
+    static Parser *cli_parser = NULL;
+    l2_capture_begin();
+    if (setjmp(cli_guard) != 0) {
+        g_l2_exit_guard = NULL;
+        char *text = l2_capture_take();
+        diag_report_text(cli_parser, text, NULL);
+        diag_finish();
+        return 1;
+    }
+    g_l2_exit_guard = &cli_guard;
 
     StrMap visited;
     strmap_init(&visited);
@@ -15801,21 +19216,25 @@ int l2_cli(int argc, char **argv) {
     }
     char *combined = str_join_parts(sources.data, sources.len, NULL, NULL);
 
-    Dictionary dict;
+    /* Zeroed, as the eval contexts (static) are: fields an init does not
+     * set start empty. */
+    static Dictionary dict;
     dictionary_init(&dict);
-    Reader reader;
+    static Reader reader;
     reader_init(&reader);
-    Parser parser;
+    static Parser parser;
     parser_init(&parser, &dict, &reader);
+    cli_parser = &parser;
     parser.file_spans = file_spans;
     parser.primary_path = inputs.len ? str_dup(inputs.data[0]) : NULL;
-    CompileTimeVM vm;
+    static CompileTimeVM vm;
     ct_vm_init(&vm, &parser);
     parser.ct_vm = &vm;
     bootstrap_dictionary(&dict, &parser, &vm);
     register_builtin_syscall(&parser);
 
     parse_tokens(&parser, combined);
+    l2_capture_begin();       /* the parser's loop ends it */
 
     if (ct_run_main) {
         Word *entry = dictionary_lookup(&dict, "main");
@@ -15828,6 +19247,12 @@ int l2_cli(int argc, char **argv) {
     }
 
     if (no_artifact) {
+        /* Compiled through emission as the Python compiler does: its checks run. */
+        emit_library_mode = library;
+        (void)emit_module(&parser, &dict, debug);
+        emit_library_mode = false;
+        g_l2_exit_guard = NULL;
+        l2_capture_end();
         printf("[info] skipped artifact generation (--no-artifact)\n");
         return 0;
     }
@@ -15839,8 +19264,26 @@ int l2_cli(int argc, char **argv) {
         VEC_PUSH(&libs, str_dup("-lm"));
     }
 
+    emit_library_mode = library;
+    emit_c_abi = c_abi;
+    emit_module_name = stem;
     Emission emission = emit_module(&parser, &dict, debug);
     char *asm_text = emission_snapshot(&emission);
+    emit_library_mode = false;
+    emit_c_abi = false;
+    g_l2_exit_guard = NULL;
+    l2_capture_end();
+    /* A C ABI artifact carries its declarations: OUTPUT with .h for its suffix. */
+    if (c_abi && emit_c_header) {
+        const char *b = strrchr(output, '/');
+        b = b ? b + 1 : output;
+        const char *dot = strrchr(b, '.');
+        size_t keep = dot && dot != b ? (size_t)(dot - output) : strlen(output);
+        char *header_path = str_printf("%.*s.h", (int)keep, output);
+        write_file(header_path, emit_c_header);
+        printf("[info] wrote %s\n", header_path);
+        free(header_path);
+    }
 
     char *asm_path = NULL;
     char *obj_path = NULL;
@@ -15859,7 +19302,18 @@ int l2_cli(int argc, char **argv) {
         return 0;
     }
     run_nasm(asm_path, obj_path, debug);
-    run_linker(obj_path, output, debug, &libs, false, parser.uses_libc);
+    if (strcmp(artifact, "obj") == 0) {
+        char *cmd[] = {"cp", obj_path, (char *)output, NULL};
+        run_cmd(cmd);
+    } else if (strcmp(artifact, "static") == 0) {
+        unlink(output);
+        char *cmd[] = {"ar", "rcs", (char *)output, obj_path, NULL};
+        run_cmd(cmd);
+    } else if (library) {
+        run_linker(obj_path, output, debug, &libs, true, false);
+    } else {
+        run_linker(obj_path, output, debug, &libs, false, parser.uses_libc);
+    }
     return 0;
 }
 

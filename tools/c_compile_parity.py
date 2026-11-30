@@ -30,7 +30,8 @@ from eval_parity import meta_of, normalize, stdin_of
 
 L2C = ROOT / "build" / "l2c"
 # Compiler flags that l2c takes (or that do not change a program).
-PASSED_FLAGS = {"--no-cache", "--artifact", "shared", "static", "obj", "--c-abi"}
+PASSED_FLAGS = {"--no-cache", "--artifact", "shared", "static", "obj", "--c-abi", "--source-embed", "--word-table",
+                "--no-dce", "-D", "TESTFLAG", "--check-rstack"}
 
 # Tests whose l2c build differs for a reason that is not a bug in main.c.
 KNOWN_DIFFERENCES: dict = {

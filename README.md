@@ -964,8 +964,13 @@ A compile that runs `compile-time` code or reports warnings is not cached.  It w
 event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
 `--no-events-json`) with the Python compiler's events and JSON form
 (`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
-`--macro-preview`, `--macro-profile`).  It has no daemon (it starts in about a
-millisecond) and no `--docs`.
+`--macro-preview`, `--macro-profile`).  It takes the Python compiler's other flags too
+(`--debug`, `--run`, `--dbg`, `--check`, `--check-references`, `--dump-cfg`,
+`--source-embed`, `--word-table`, `--no-dce`, `--no-string-dedup`,
+`--no-extern-type-check`, `--macro-expansion-limit`, `--ct-argv`;
+`tools/test_c_flags.py`), and looks for imports in `.`, `./stdlib`, the `-I` paths and
+then its own directory.  It has no daemon (it starts in about a millisecond), and
+`--docs`, `--repl` and `--check-integrity` stay with `main.py`.
 
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
 its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the

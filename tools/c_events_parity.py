@@ -4,6 +4,8 @@
 
     python3 tools/c_events_parity.py              # the default programs
     python3 tools/c_events_parity.py tests/fib.sl # only these
+    python3 tools/c_events_parity.py --all        # every test program (slow;
+                                                  # some differ, see below)
 
 Timestamps and durations are left out.  Everything else must match, event by
 event, except what depends on how each compiler generates code or implements
@@ -14,10 +16,17 @@ a word:
   size_bytes of a parsed definition's word.compile.end (a count of each
   compiler's own ops), and rewrite.applied's start and end (positions in
   each parser's own token list), and the prefix of the compilers' internal
-  word names (\x00 in Python, \x01 in l2c, as in `\x00unquote-begin`);
+  word names (\x00 in Python, \x01 in l2c, as in `\x00unquote-begin`), and
+  the ids and token positions of error-recovery restore points;
 * the intrinsic flags of definition records (compile-time-intrinsic?,
   runtime-intrinsic?, emission-intrinsic?: which words each compiler runs
   natively), and handle ids.
+
+Known differences over the whole suite (--all) are on error paths (Python
+publishes the failing word's ct.execute.end before it dispatches the error;
+l2c dispatches where the error happens), a `flags` pragma (Python reads the
+import graph twice), a custom `_start` (its callees are extra DCE roots in
+Python), and the struct-by-value extern ABI l2c does not have.
 
 Exits 1 when a program differs."""
 
@@ -56,8 +65,11 @@ def _clean(value):
     if isinstance(value, dict):
         if value.get("kind") in ("DefinitionHandle", "RewriteHandle", "TokenHookHandle", "EventSubscriptionHandle"):
             return {"kind": value["kind"]}
-        return {k: _clean(v) for k, v in value.items()
-                if k not in ("timestamp_ns", "duration_ns") and k not in INTRINSIC_FLAGS}
+        out = {k: _clean(v) for k, v in value.items()
+               if k not in ("timestamp_ns", "duration_ns", "restore-point-id") and k not in INTRINSIC_FLAGS}
+        if isinstance(out.get("restore-point"), dict):
+            out["restore-point"] = {k: v for k, v in out["restore-point"].items() if k not in ("id", "pos")}
+        return out
     if isinstance(value, list):
         return [_clean(v) for v in value]
     return value
@@ -131,6 +143,9 @@ def main() -> int:
         print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     programs = sys.argv[1:] or DEFAULT_PROGRAMS
+    if programs == ["--all"]:
+        programs = sorted(str(p.relative_to(ROOT)) for top in ("tests", "extra_tests")
+                          for p in (ROOT / top).rglob("*.sl") if "build" not in p.parts)
     results = compare(programs)
     differ = {name: notes for name, notes in results.items() if notes}
     print(f"{len(results)} programs: {len(results) - len(differ)} same, {len(differ)} differ")

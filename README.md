@@ -956,6 +956,17 @@ its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`
 `tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
 compiler on the test suite.
 
+It keeps the Python compiler's build cache (in `<temp>/.l2cache/l2c`): an unchanged
+program with the same options is not compiled again (`-v 1` reports the hit), and nasm and
+the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
+rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
+A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
+event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
+`--no-events-json`) with the Python compiler's events and JSON form
+(`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
+`--macro-preview`, `--macro-profile`).  It has no daemon (it starts in about a
+millisecond) and no `--docs`.
+
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
 its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the
 heap work, and `extern` C functions are called for real (up to six integer or pointer

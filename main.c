@@ -20,6 +20,7 @@
 #include <sys/mman.h>
 #include <dlfcn.h>
 #include <dirent.h>
+#include <ftw.h>
 #include <fcntl.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -259,6 +260,20 @@ static uint64_t hash_str(const char *text) {
 
 #define VEC_POP(vec) ((vec)->len ? (vec)->data[--(vec)->len] : (vec)->data[0])
 
+/* A growing text buffer. */
+typedef struct { char *data; size_t len, cap; } CBuf;
+
+static void cbuf_putn(CBuf *b, const char *s, size_t n) {
+    if (b->len + n + 1 > b->cap) {
+        b->cap = (b->len + n + 1) * 2;
+        b->data = (char *)xrealloc(b->data, b->cap);
+    }
+    memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = '\0';
+}
+static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }
+
 VEC_DECL(StrVec, char *);
 VEC_DECL(IntVec, int);
 
@@ -327,6 +342,12 @@ typedef struct {
      * and its path, for token-origin; NULL for a made-up token. */
     const char *src;
     const char *src_path;
+    /* For a token copied from another one (a macro's output, a quotation's
+     * token, a splice), with no text of its own: the place it was copied
+     * from, used only for its origin. */
+    const char *place_src;
+    const char *place_path;
+    int place_start, place_end;
     /* The transformations that made the token (macro expansions, rewrites,
      * token hooks), innermost last; shared, never changed. */
     const struct ExpFrame *chain;
@@ -405,6 +426,11 @@ typedef struct QuotePart {
     char *suffix;
     int line;
     int column;
+    /* The written token's place (its text, file and offsets), for the
+     * origins of the tokens the quotation makes. */
+    const char *src;
+    const char *src_path;
+    int start, end;
     /* `$( ... )*` (kind 3): the parts repeated once per element of the
      * list-bound names they use, the separator between, the minimum. */
     struct QuotePart *inner;
@@ -608,6 +634,9 @@ struct Word {
     char **macro_params;
     /* Its body's tokens (ct-macro-get) and metadata map (ct-macro-set). */
     TokenVec *macro_tokens;
+    /* A simple macro's body tokens (macro_expansion's), for the origins of
+     * what it expands to; NULL when not known. */
+    Token *macro_expansion_toks;
     struct CtMap *macro_metadata;
     /* A stack effect declared in cells (ct-definition-set-effect); -1 when
      * unknown. */
@@ -1205,6 +1234,8 @@ struct Parser {
     struct {
         char *name;
         StrVec tokens;
+        TokenVec toks;      /* the same tokens, with their places */
+        Token def_token;    /* where it is defined (lexeme NULL: unknown) */
         int param_count;
         bool active;
         int64_t priority;
@@ -1219,6 +1250,10 @@ struct Parser {
         int64_t priority;
         size_t token_start;     /* the body's first token */
         Token start_token;      /* `macro` */
+        /* The body is a quotation, `emit` and `;` (no unquotes): read as it
+         * is, without rewrites or token hooks (the Python compiler's
+         * definition-time shortcut for it). */
+        bool quote_body;
     } macro_body;
     /* Set by `priority N` for the next definition. */
     bool has_pending_priority;
@@ -1374,6 +1409,10 @@ static CompileTimeVM *g_recovery_vm;
  * reports them (diag_report), parsing goes on after a parse error, and
  * compile-only marks do not spread to the words using them. */
 static bool g_cli_diagnostics = false;
+/* --macro-preview, --preview and --macro-profile (l2c). */
+static bool g_macro_preview = false;
+static bool g_preview = false;
+static bool g_macro_profile_on = false;
 /* -W NAME / -W all, --Werror (as the Python compiler: they apply to the
  * warnings of a category, `redefine`). */
 static bool g_warn_redefine = false;
@@ -1444,6 +1483,25 @@ static CtValue ct_make_int(int64_t i) {
     v.as.i64 = i;
     return v;
 }
+
+/* A Python bool in an event payload: an integer (0 or 1) to compile-time
+ * code, false / true in the JSON event stream. */
+static CtValue ct_make_bool(bool b) {
+    CtValue v = ct_make_int(b ? 1 : 0);
+    v.sub = 1;
+    return v;
+}
+
+static int64_t monotonic_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+/* Events (defined with the event bus below). */
+static bool l2_events_enabled;
+static size_t l2_event_sub_len;
+static FILE *g_event_stream;
 
 static CtValue ct_make_str(const char *s) {
     CtValue v = {0};
@@ -2357,6 +2415,7 @@ static Word *ct_word_ptr_target(int64_t value) {
 }
 
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes);
+static int64_t ct_execute_event(CompileTimeVM *vm, const char *name, bool begin, int64_t started);
 static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec);
 static void ct_match_leave(CompileTimeVM *vm);
 
@@ -2446,7 +2505,13 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             if (!vm->runtime_mode && name[0] == 'e' && strcmp(name, "emit") == 0) {
                 /* At compile time `emit` is always the built-in splice, so a
                  * user's `emit` never changes a macro. */
+                /* A body that is one quotation and `emit` is a template the
+                 * Python compiler splices without running it: no events. */
+                bool template = nodes->len == 2 && ip == 1 && nodes->data[0].kind == OP_SYNTAX
+                                && ((QuoteTemplate *)nodes->data[0].data.ptr)->unquotes == 0;
+                int64_t started = template ? 0 : ct_execute_event(vm, "emit", true, 0);
                 ct_intrinsic_emit(vm);
+                if (!template) ct_execute_event(vm, "emit", false, started);
                 ip++;
                 continue;
             }
@@ -2883,7 +2948,76 @@ static int asm_required_depth(const char *body) {
 
 static bool builtin_effect_lookup(const char *name, int *in, int *out);
 
+static void ct_word_call_body(CompileTimeVM *vm, Word *word);
+static CtValue ct_str_key(const char *s);
+static bool event_wanted(const char *name);
+static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payload, CtValue *stamp);
+
+/* Built-ins the Python VM runs on a fast path that publishes no
+ * ct.execute events: the stack words and the plain list and map words. */
+static bool ct_fast_dispatch_name(const char *name) {
+    static const char *const names[] = {
+        "dup", "drop", "swap", "over", "rot", "-rot", "nip", "tuck", "2dup", "2drop", "nil", "nil?",
+        "list-new", "list-clone", "list-deep-clone", "list-append", "list-pop", "list-pop-front",
+        "list-peek-front", "list-push-front", "list-reverse", "list-length", "list-empty?", "list-get",
+        "list-set", "list-clear", "list-extend", "list-last", "list-insert", "list-remove", "list-slice",
+        "list-find", "list-contains?", "map-new", "map-set", "map-get", "map-has?", "map-delete", "map-clear",
+        "map-length", "map-empty?", "map-keys", "map-values", "map-clone", "map-merge",
+    };
+    for (size_t i = 0; i < ARRAY_LEN(names); i++) if (strcmp(names[i], name) == 0) return true;
+    return false;
+}
+
+/* ct.execute.begin (begin) or ct.execute.end {word, runtime_mode[,
+ * duration_ns]}; returns the start time for the end event. */
+static int64_t ct_execute_event(CompileTimeVM *vm, const char *name, bool begin, int64_t started) {
+    if (!l2_events_enabled || (!l2_event_sub_len && !g_event_stream)) return 0;
+    const char *event = begin ? "ct.execute.begin" : "ct.execute.end";
+    int64_t now = monotonic_ns();
+    if (!event_wanted(event)) return now;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("word"), ct_make_str(name));
+    ct_map_put(payload, ct_str_key("runtime_mode"), ct_make_bool(vm->runtime_mode));
+    if (!begin) ct_map_put(payload, ct_str_key("duration_ns"), ct_make_int(now - started));
+    ct_event_publish(vm, event, ct_make_map(payload), NULL);
+    return now;
+}
+
+/* ct.execute.begin / ct.execute.end {word, runtime_mode[, duration_ns]}
+ * around a word the compile-time VM runs (not a macro, nor a fast-path
+ * built-in), as the Python compiler publishes them. */
 static void ct_word_call(CompileTimeVM *vm, Word *word) {
+    if (!l2_events_enabled || (!l2_event_sub_len && !g_event_stream) || word->macro_body || word->macro_expansion
+        || (word->ct_intrinsic && !word->compile_time_override && ct_fast_dispatch_name(word->name))) {
+        ct_word_call_body(vm, word);
+        return;
+    }
+    bool begin = event_wanted("ct.execute.begin"), end = event_wanted("ct.execute.end");
+    if (!begin && !end) {
+        ct_word_call_body(vm, word);
+        return;
+    }
+    if (begin) {
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("word"), ct_make_str(word->name));
+        ct_map_put(payload, ct_str_key("runtime_mode"), ct_make_bool(vm->runtime_mode));
+        ct_event_publish(vm, "ct.execute.begin", ct_make_map(payload), NULL);
+    }
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    ct_word_call_body(vm, word);
+    if (end) {
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        int64_t ns = (int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec);
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("word"), ct_make_str(word->name));
+        ct_map_put(payload, ct_str_key("runtime_mode"), ct_make_bool(vm->runtime_mode));
+        ct_map_put(payload, ct_str_key("duration_ns"), ct_make_int(ns));
+        ct_event_publish(vm, "ct.execute.end", ct_make_map(payload), NULL);
+    }
+}
+
+static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     /* A stack built-in given fewer values than it takes (as the Python
      * compiler checks them). */
     int need_in, need_out;
@@ -4124,12 +4258,29 @@ static CtValue ct_make_syntax(CtList *list) {
     return v;
 }
 
+/* The copy's origin is the source's place (not its expansion frames). */
+static void token_set_place(Token *tok, const Token *source) {
+    if (source->src) {
+        tok->place_src = source->src;
+        tok->place_path = source->src_path;
+        tok->place_start = source->start;
+        tok->place_end = source->end;
+    } else {
+        tok->place_src = source->place_src;
+        tok->place_path = source->place_path;
+        tok->place_start = source->place_start;
+        tok->place_end = source->place_end;
+    }
+    tok->origin = source->origin;
+}
+
 static Token token_copy_with(const Token *source, const char *lexeme) {
     Token tok = {0};
     tok.lexeme = str_dup(lexeme);
     if (source) {
         tok.line = source->line;
         tok.column = source->column;
+        token_set_place(&tok, source);
     }
     return tok;
 }
@@ -4193,10 +4344,22 @@ static void ct_unquote_append(CompileTimeVM *vm, CtList *out, CtValue value, con
         }
         char *lexeme = str_printf("%s%s%s", pasting && part->prefix ? part->prefix : "", text,
                                   pasting && part->suffix ? part->suffix : "");
+        /* As the Python compiler: a token keeps its place and frames; a
+         * string or integer is placed at the unquote. */
         Token tok = {0};
+        if (item.kind == CT_TOKEN) {
+            tok = token_copy_with(&item.as.token, lexeme);
+            tok.chain = item.as.token.chain;
+            free(tok.lexeme);
+        } else {
+            tok.line = part->line;
+            tok.column = part->column;
+            tok.place_src = part->src;
+            tok.place_path = part->src_path;
+            tok.place_start = part->start;
+            tok.place_end = part->end;
+        }
         tok.lexeme = lexeme;
-        tok.line = part->line;
-        tok.column = part->column;
         ct_list_push_token(out, tok);
     }
 }
@@ -4304,6 +4467,11 @@ static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtLis
             tok.lexeme = str_dup(part->lexeme);
             tok.line = part->line;
             tok.column = part->column;
+            /* Its written place, for its origin. */
+            tok.place_src = part->src;
+            tok.place_path = part->src_path;
+            tok.place_start = part->start;
+            tok.place_end = part->end;
             ct_list_push_token(out, tok);
         } else if (part->kind == 1) {
             CtValue value;
@@ -4312,12 +4480,18 @@ static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtLis
                 snprintf(msg, sizeof(msg), "[syntax-binding-unbound] unbound '$%s' in quotation", part->lexeme);
                 ct_trace_error(vm, msg);
             }
+            /* A spliced token keeps its expansion frames (the expansion
+             * adds its own on top). */
             if (value.kind == CT_TOKEN) {
-                ct_list_push_token(out, token_copy_with(&value.as.token, value.as.token.lexeme));
+                Token copy = token_copy_with(&value.as.token, value.as.token.lexeme);
+                copy.chain = value.as.token.chain;
+                ct_list_push_token(out, copy);
             } else if (value.kind == CT_SYNTAX) {
                 for (size_t j = 0; j < value.as.list->items.len; j++) {
                     Token *t = &value.as.list->items.data[j].as.token;
-                    ct_list_push_token(out, token_copy_with(t, t->lexeme));
+                    Token copy = token_copy_with(t, t->lexeme);
+                    copy.chain = t->chain;
+                    ct_list_push_token(out, copy);
                 }
             } else if (value.kind == CT_LIST) {
                 char msg[256];
@@ -4356,7 +4530,9 @@ static void ct_intrinsic_emit(CompileTimeVM *vm) {
     TokenVec *out = vm->emit_out ? vm->emit_out : &local;
     for (size_t i = 0; i < syntax->items.len; i++) {
         Token *t = &syntax->items.data[i].as.token;
-        VEC_PUSH(out, token_copy_with(t, t->lexeme));
+        Token copy = token_copy_with(t, t->lexeme);
+        copy.chain = t->chain;      /* its expansion frames stay (a macro adds its own) */
+        VEC_PUSH(out, copy);
     }
     if (!vm->emit_out) {
         Parser *parser = vm->parser;
@@ -5002,20 +5178,34 @@ VEC_DECL(CtPtrPairVec, CtPtrPair);
 
 /* Structural, cycle-safe equality (list-find, list-contains?): tokens and
  * syntax compare by lexeme, lists and maps by contents. */
+/* Strict comparison (as the Python compiler's _ct_values_identical): tokens
+ * must also come from the same place and expansion depth. */
+static bool g_ct_equal_strict;
+
+static bool ct_tokens_equal(const Token *x, const Token *y) {
+    if (strcmp(x->lexeme ? x->lexeme : "", y->lexeme ? y->lexeme : "") != 0) return false;
+    if (!g_ct_equal_strict) return true;
+    const char *xs = x->src ? x->src : x->place_src, *ys = y->src ? y->src : y->place_src;
+    int xa = x->src ? x->start : x->place_start, ya = y->src ? y->start : y->place_start;
+    int xb = x->src ? x->end : x->place_end, yb = y->src ? y->end : y->place_end;
+    size_t xn = 0, yn = 0;
+    for (const ExpFrame *f = x->chain; f; f = f->parent) xn++;
+    for (const ExpFrame *f = y->chain; f; f = f->parent) yn++;
+    return xs == ys && xa == ya && xb == yb && xn == yn;
+}
+
 static bool ct_values_equal_rec(CtValue a, CtValue b, CtPtrPairVec *seen) {
     bool a_seq = a.kind == CT_SYNTAX, b_seq = b.kind == CT_SYNTAX;
     if (a_seq || b_seq) {
         if (!(a_seq && b_seq) || a.as.list->items.len != b.as.list->items.len) return false;
         for (size_t i = 0; i < a.as.list->items.len; i++) {
-            const char *x = a.as.list->items.data[i].as.token.lexeme;
-            const char *y = b.as.list->items.data[i].as.token.lexeme;
-            if (strcmp(x ? x : "", y ? y : "") != 0) return false;
+            if (!ct_tokens_equal(&a.as.list->items.data[i].as.token, &b.as.list->items.data[i].as.token)) return false;
         }
         return true;
     }
     if (a.kind == CT_TOKEN || b.kind == CT_TOKEN) {
         if (a.kind != b.kind) return false;
-        return strcmp(a.as.token.lexeme ? a.as.token.lexeme : "", b.as.token.lexeme ? b.as.token.lexeme : "") == 0;
+        return ct_tokens_equal(&a.as.token, &b.as.token);
     }
     if (a.kind != b.kind) return false;
     switch (a.kind) {
@@ -5847,6 +6037,10 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
 
 /* ct-macro-set-by-name [*, name | patch] -> [* | ok]: the patch map sets any
  * of "parameters" (a list of names), "body" (a Syntax value), "metadata". */
+static bool g_macro_set_by_handle;      /* ct-macro-set: the handle named the candidate */
+static bool g_cand_update_skip;         /* the change just made changed nothing */
+static bool cand_unique_unowned(Dictionary *dict, const char *name);
+
 static void ct_intrinsic_macro_set_by_name(CompileTimeVM *vm) {
     const char *word_name = "ct-macro-set-by-name";
     CtMap *patch = ct_strict_pop_map(vm, word_name);
@@ -5902,13 +6096,38 @@ static void ct_intrinsic_macro_set_by_name(CompileTimeVM *vm) {
     }
     const char *name = ct_pop_definition_string(vm, word_name, "name");
     Word *word = dictionary_lookup(vm->dictionary, name);
-    if (!word) {
+    /* By name: only a sole, unowned candidate (as the Python compiler). */
+    if (!word || (!g_macro_set_by_handle && !cand_unique_unowned(vm->dictionary, name))) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
     }
     if (!word->macro_body) {
         char *msg = str_printf("ct-macro-set-by-name: '%s' is not a macro", name);
         ct_trace_error(vm, msg);
+    }
+    {
+        /* A patch that changes nothing publishes no update (as in Python,
+         * which then leaves the macro as it is). */
+        bool same = true;
+        if (has_params) {
+            CtList *l = params_v.as.list;
+            same = l->items.len == (size_t)word->macro_param_count;
+            for (size_t i = 0; same && i < l->items.len; i++) same = !strcmp(l->items.data[i].as.str, word->macro_params[i]);
+        }
+        if (same && has_body) {
+            CtList *l = body_v.as.list;
+            same = word->macro_tokens && l->items.len == word->macro_tokens->len;
+            for (size_t i = 0; same && i < l->items.len; i++) {
+                same = !strcmp(l->items.data[i].as.token.lexeme, word->macro_tokens->data[i].lexeme);
+            }
+        }
+        if (same && has_meta) {
+            CtValue current = word->macro_metadata ? ct_make_map(word->macro_metadata) : ct_make_map(ct_map_new());
+            g_ct_equal_strict = true;
+            same = ct_values_equal(meta_v, current);
+            g_ct_equal_strict = false;
+        }
+        g_cand_update_skip = same;
     }
     if (has_meta) {
         CtPtrPairVec memo;
@@ -6570,31 +6789,90 @@ static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
     reader_set_separators(vm->parser->reader, &seps);
 }
 
+/* A token of a compilation's combined text (imports expanded in place)
+ * has its place in that text: when the parser's file spans map its line,
+ * the origin is moved to the file the line came from (its absolute path,
+ * the line in that file, and code point offsets into it), as the Python
+ * compiler's origins are.  vals: start end start_line start_column
+ * end_line end_column, adjusted in place; returns the path or NULL. */
+static char *origin_map_to_file(int combined_line, int64_t *vals) {
+    Parser *parser = g_recovery_vm ? g_recovery_vm->parser : NULL;
+    if (!parser || combined_line <= 0) return NULL;
+    for (size_t i = 0; i < parser->file_spans.len; i++) {
+        FileSpan span = parser->file_spans.data[i];
+        if (combined_line < span.start_line || combined_line >= span.end_line || !span.path) continue;
+        if (span.path[0] == '<') return NULL;
+        char *full = realpath(span.path, NULL);
+        if (!full) return NULL;
+        int64_t shift = (int64_t)span.local_start_line + (combined_line - span.start_line) - vals[2];
+        /* Code point offsets of the two lines' starts in the file. */
+        static char *cached_path = NULL;
+        static char *cached_text = NULL;
+        if (!cached_path || strcmp(cached_path, full) != 0) {
+            free(cached_path);
+            free(cached_text);
+            cached_path = str_dup(full);
+            cached_text = NULL;
+            FILE *f = fopen(full, "rb");
+            if (f) {
+                CBuf b = {0};
+                cbuf_puts(&b, "");
+                char chunk[8192];
+                size_t got;
+                while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) cbuf_putn(&b, chunk, got);
+                fclose(f);
+                cached_text = b.data;
+            }
+        }
+        vals[2] += shift;
+        vals[4] += shift;
+        if (cached_text) {
+            int64_t line = 1, offset = 0, start_line_offset = -1, end_line_offset = -1;
+            for (const unsigned char *p = (const unsigned char *)cached_text;; p++) {
+                if (line == vals[2] && start_line_offset < 0) start_line_offset = offset;
+                if (line == vals[4] && end_line_offset < 0) end_line_offset = offset;
+                if (!*p || (start_line_offset >= 0 && end_line_offset >= 0)) break;
+                if ((*p & 0xC0) != 0x80) offset++;
+                if (*p == '\n') line++;
+            }
+            if (start_line_offset >= 0) vals[0] = start_line_offset + vals[3] - 1;
+            if (end_line_offset >= 0) vals[1] = end_line_offset + vals[5] - 1;
+        }
+        return full;
+    }
+    return NULL;
+}
+
 /* A token's place in its text: the code point offsets, 1-based line and
  * column of its start and end, as a map read by the source-origin-* words. */
 static CtValue ct_token_origin_value(Token *tok) {
     if (tok->origin) return ct_make_map((CtMap *)tok->origin);
     CtMap *origin = ct_map_new();
     int64_t vals[6] = {0, 0, 1, 1, 1, 1};     /* start end start_line start_column end_line end_column */
-    if (tok->src) {
+    /* Its own text, or the place it was copied from. */
+    const char *src = tok->src ? tok->src : tok->place_src;
+    const char *src_path = tok->src ? tok->src_path : tok->place_path;
+    int t_start = tok->src ? tok->start : tok->place_start;
+    int t_end = tok->src ? tok->end : tok->place_end;
+    if (src) {
         int64_t offset = 0, line = 1, column = 1;
-        size_t limit = (size_t)(tok->end > tok->start ? tok->end : tok->start);
+        size_t limit = (size_t)(t_end > t_start ? t_end : t_start);
         for (size_t i = 0; i <= limit; i++) {
-            if ((int)i == tok->start) {
+            if ((int)i == t_start) {
                 vals[0] = offset;
                 vals[2] = line;
                 vals[3] = column;
             }
-            if ((int)i == tok->end) {
+            if ((int)i == t_end) {
                 vals[1] = offset;
                 vals[4] = line;
                 vals[5] = column;
                 break;
             }
-            unsigned char c = (unsigned char)tok->src[i];
+            unsigned char c = (unsigned char)src[i];
             if (!c) break;
             if ((c & 0xC0) != 0x80) offset++;
-            if (c == '\n' || (c == '\r' && tok->src[i + 1] != '\n')) {
+            if (c == '\n' || (c == '\r' && src[i + 1] != '\n')) {
                 line++;
                 column = 1;
             } else if ((c & 0xC0) != 0x80 && c != '\r') {
@@ -6603,7 +6881,11 @@ static CtValue ct_token_origin_value(Token *tok) {
         }
     }
     static const char *keys[6] = {"start", "end", "start_line", "start_column", "end_line", "end_column"};
-    ct_map_put(origin, ct_str_key("path"), ct_make_str(tok->src_path ? tok->src_path : "<eval>"));
+    const char *path = src_path ? src_path : "<eval>";
+    char *mapped = src_path ? NULL : origin_map_to_file(src ? (int)vals[2] : tok->line, vals);
+    if (mapped) path = mapped;
+    ct_map_put(origin, ct_str_key("path"), ct_make_str(path));
+    free(mapped);
     for (int i = 0; i < 6; i++) ct_map_put(origin, ct_str_key(keys[i]), ct_make_int(vals[i]));
     return ct_make_map(origin);
 }
@@ -6629,7 +6911,8 @@ static void ct_origin_field(CompileTimeVM *vm, const char *word, const char *key
  * origin}: one transformation that made a token. */
 
 static CtValue ct_word_origin_value(Word *word) {
-    if (!word || !word->has_def_token || (!word->def_token.src && !word->def_token.origin)) return ct_make_nil();
+    if (!word || !word->has_def_token
+        || (!word->def_token.src && !word->def_token.place_src && !word->def_token.origin)) return ct_make_nil();
     return ct_token_origin_value(&word->def_token);
 }
 
@@ -6882,10 +7165,28 @@ static void cand_select(Parser *parser, const char *name) {
  * word; else it lost to a higher priority and only becomes a candidate). */
 static void diag_warn(Parser *parser, const char *code, const char *message, const Token *at);
 
+static const char *g_cand_operation = "register";
+/* l2c: the macros expanded so far, and every macro name in the order it
+ * was first registered (for the end-of-parse removal of unused macros). */
+static bool g_macro_hotness_on;
+static StrMap g_macro_hotness;
+static bool g_macro_hotness_ready;
+static StrVec g_macro_names;
+static StrMap g_macro_names_seen;
+static bool g_macro_names_ready;
+static bool cand_events_active(void);
+static int64_t cand_selected_handle(Parser *parser, const char *name);
+static void cand_change_event(Parser *parser, const char *operation, const char *name, int64_t handle,
+                              CtValue before, int64_t previous);
+
 static void cand_register(Parser *parser, Word *word) {
     Dictionary *dict = parser->dictionary;
     CandList *list = cand_list(dict, word->name, true);
     WordCand *previous = cand_best(parser, list);
+    bool notifying = cand_events_active();
+    /* The selected candidate before this one (the dictionary's word may
+     * already be the new definition). */
+    int64_t previous_selected = notifying && previous ? previous->handle : 0;
     if (previous && g_cli_diagnostics) {
         /* As the Python compiler reports shadowing. */
         long long now = (long long)word->priority, before = (long long)previous->state->priority;
@@ -6903,6 +7204,17 @@ static void cand_register(Parser *parser, Word *word) {
             fprintf(stderr, "[warn] redefining word %s (priority %lld)\n", word->name, now);
         }
     }
+    if (g_macro_hotness_on && (word->macro_body || word->macro_expansion)) {
+        if (!g_macro_names_ready) {
+            strmap_init(&g_macro_names_seen);
+            VEC_INIT(&g_macro_names);
+            g_macro_names_ready = true;
+        }
+        if (!strmap_has(&g_macro_names_seen, word->name)) {
+            strmap_set(&g_macro_names_seen, word->name, (void *)1);
+            VEC_PUSH(&g_macro_names, str_dup(word->name));
+        }
+    }
     word->handle_id = ++l2_handle_counter;
     if (list->len == list->cap) {
         list->cap = list->cap ? list->cap * 2 : 4;
@@ -6915,6 +7227,7 @@ static void cand_register(Parser *parser, Word *word) {
     c->seq = ++g_cand_seq;
     c->owner = NULL;
     cand_select(parser, word->name);
+    if (notifying) cand_change_event(parser, g_cand_operation, word->name, c->handle, ct_make_nil(), previous_selected);
 }
 
 /* The candidate with that handle, with its list and index. */
@@ -6934,14 +7247,84 @@ static WordCand *cand_by_handle(Dictionary *dict, int64_t handle, CandList **lis
 
 static void event_subs_drop_owner(int64_t owner);
 
+/* ---- definition.candidates.changed / definition.selection.changed ------
+ * As the Python compiler publishes them: each change of a name's candidates
+ * {operation, candidate, candidate-before, candidate-after, name,
+ * previous-selected, selected}, then, when the selected handle changed,
+ * {name, previous-handle, selected-handle, cause}.  The records are built
+ * only when someone wants these events. */
+
+static CtValue word_record(Parser *parser, Word *word);
+static void event_publish_any(const char *name, CtValue payload);
+
+static bool cand_events_active(void) {
+    return event_wanted("definition.candidates.changed") || event_wanted("definition.selection.changed");
+}
+
+static int64_t cand_selected_handle(Parser *parser, const char *name) {
+    Word *live = dictionary_lookup(parser->dictionary, name);
+    return live ? live->handle_id : 0;
+}
+
+static CtValue cand_handle_or_nil(int64_t handle) {
+    return handle ? ct_make_handle(CT_HANDLE_DEFINITION, handle) : ct_make_nil();
+}
+
+/* The DefinitionCandidate record of a candidate (nil when it is gone). */
+static CtValue cand_record(Parser *parser, int64_t handle) {
+    WordCand *c = handle ? cand_by_handle(parser->dictionary, handle, NULL, NULL) : NULL;
+    if (!c) return ct_make_nil();
+    Word *live = dictionary_lookup(parser->dictionary, c->state->name);
+    Word *state = live && live->handle_id == handle ? live : c->state;
+    CtValue record = word_record(parser, state);
+    ct_map_put(record.as.map, ct_str_key("handle"), ct_make_handle(CT_HANDLE_DEFINITION, handle));
+    ct_map_put(record.as.map, ct_str_key("owner"), c->owner ? ct_make_str(c->owner) : ct_make_nil());
+    ct_map_put(record.as.map, ct_str_key("eligible?"), ct_make_int(cand_eligible(parser, c)));
+    ct_map_put(record.as.map, ct_str_key("selected?"), ct_make_int(live && live->handle_id == handle));
+    return record;
+}
+
+static void cand_selection_event(Parser *parser, const char *name, int64_t previous, int64_t current,
+                                 const char *cause) {
+    if (previous == current || !event_wanted("definition.selection.changed")) return;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+    ct_map_put(payload, ct_str_key("previous-handle"), cand_handle_or_nil(previous));
+    ct_map_put(payload, ct_str_key("selected-handle"), cand_handle_or_nil(current));
+    ct_map_put(payload, ct_str_key("cause"), ct_make_str(cause));
+    event_publish_any("definition.selection.changed", ct_make_map(payload));
+}
+
+static void cand_change_event(Parser *parser, const char *operation, const char *name, int64_t handle,
+                              CtValue before, int64_t previous) {
+    int64_t current = cand_selected_handle(parser, name);
+    if (event_wanted("definition.candidates.changed")) {
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("operation"), ct_make_str(operation));
+        ct_map_put(payload, ct_str_key("candidate"), cand_handle_or_nil(handle));
+        ct_map_put(payload, ct_str_key("candidate-before"), before);
+        ct_map_put(payload, ct_str_key("candidate-after"), cand_record(parser, handle));
+        ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+        ct_map_put(payload, ct_str_key("previous-selected"), cand_handle_or_nil(previous));
+        ct_map_put(payload, ct_str_key("selected"), cand_handle_or_nil(current));
+        event_publish_any("definition.candidates.changed", ct_make_map(payload));
+    }
+    cand_selection_event(parser, name, previous, current, operation);
+}
+
 /* Removes a candidate and selects again. */
 static void cand_remove(Parser *parser, CandList *list, size_t index) {
     char *name = str_dup(list->items[index].state->name);
+    int64_t handle = list->items[index].handle;
+    bool notifying = cand_events_active();
+    CtValue before = notifying ? cand_record(parser, handle) : ct_make_nil();
+    int64_t previous = notifying ? cand_selected_handle(parser, name) : 0;
     event_subs_drop_owner(list->items[index].handle);
     memmove(&list->items[index], &list->items[index + 1], (list->len - index - 1) * sizeof(WordCand));
     list->len--;
     cand_select(parser, name);
     if (!list->len) strmap_set(&parser->dictionary->words, name, NULL);
+    if (notifying) cand_change_event(parser, "unregister", name, handle, before, previous);
     free(name);
 }
 
@@ -6958,9 +7341,16 @@ static WordCand *cand_owned_by(Dictionary *dict, const char *name, const char *p
 }
 
 static void lang_show_owned(Parser *parser, LangPack *pack, bool show) {
+    bool notifying = cand_events_active();
     for (size_t i = 0; i < pack->owned_len; i++) {
         if (cand_list(parser->dictionary, pack->owned[i], false)) {
-            cand_select(parser, pack->owned[i]);    /* its owned candidate is (in)eligible now */
+            /* Its owned candidate is (in)eligible now: an update. */
+            WordCand *owned = notifying ? cand_owned_by(parser->dictionary, pack->owned[i], pack->name, NULL) : NULL;
+            int64_t handle = owned ? owned->handle : 0;
+            CtValue before = owned ? cand_record(parser, handle) : ct_make_nil();
+            int64_t previous = owned ? cand_selected_handle(parser, pack->owned[i]) : 0;
+            cand_select(parser, pack->owned[i]);
+            if (owned) cand_change_event(parser, "update", pack->owned[i], handle, before, previous);
             continue;
         }
         if (show) {
@@ -7107,6 +7497,10 @@ static void ct_intrinsic_lang_remove_token_hook(CompileTimeVM *vm) {
 }
 
 static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) {
+    /* The adopted candidate's change (an update), published once it is the
+     * pack's. */
+    CtValue adopt_before = ct_make_nil();
+    int64_t adopt_previous = 0, adopt_handle = 0;
     const char *name = ct_pop_pack_name(vm, word_name, "resource name");
     LangPack *pack = ct_pop_pack(vm, word_name);
     Word *word = dictionary_lookup(vm->parser->dictionary, name);
@@ -7131,12 +7525,17 @@ static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) 
         if (cand_owned_by(vm->parser->dictionary, name, pack->name, &old_index)) {
             cand_remove(vm->parser, cand_list(vm->parser->dictionary, name, false), old_index);
         }
+        bool notifying = cand_events_active();
+        adopt_before = notifying ? cand_record(vm->parser, handle) : ct_make_nil();
+        adopt_previous = notifying ? cand_selected_handle(vm->parser, name) : 0;
+        adopt_handle = notifying ? handle : 0;
         selected = cand_by_handle(vm->parser->dictionary, handle, NULL, NULL);
         selected->owner = str_dup(pack->name);
     }
     for (size_t i = 0; i < pack->owned_len; i++) {
         if (strcmp(pack->owned[i], name) == 0) {
             if (selected && !pack->active) cand_select(vm->parser, name);
+            if (adopt_handle) cand_change_event(vm->parser, "update", name, adopt_handle, adopt_before, adopt_previous);
             ct_stack_push(&vm->stack, ct_make_int(selected ? 1 : 1));
             return;
         }
@@ -7156,6 +7555,7 @@ static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) 
     } else if (!pack->active) {
         lang_show_owned(vm->parser, pack, false);
     }
+    if (adopt_handle) cand_change_event(vm->parser, "update", name, adopt_handle, adopt_before, adopt_previous);
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
@@ -7905,6 +8305,74 @@ static void rw_splice(TokenVec *tokens, size_t start, size_t end, StrVec *replac
     tokens->len = new_len;
 }
 
+static char *diag_source_line(const char *path, int line);
+static char *preview_where(Token *tok);
+
+/* A token's file (absolute) and line in it, for the rewrite preview. */
+static char *preview_token_line(Parser *parser, const Token *t, int *line) {
+    if (t->src_path && t->src_path[0] != '<') {
+        *line = t->line;
+        return realpath(t->src_path, NULL);
+    }
+    SourceLocation *loc = location_for_token(parser, *t);
+    *line = loc->line;
+    char *full = loc->full_path ? realpath(loc->full_path, NULL) : NULL;
+    free(loc->path);
+    free(loc);
+    return full;
+}
+
+/* --macro-preview: one rewrite, with the source lines around it and the
+ * tokens they hold now (as the Python compiler's rewrite preview). */
+static void rewrite_preview_print(Parser *parser, RwRule *rule, Token *token, StrVec *replaced) {
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    for (size_t i = 0; i < replaced->len; i++) {
+        if (i) cbuf_puts(&b, " ");
+        cbuf_puts(&b, replaced->data[i]);
+    }
+    if (b.len > 240) {
+        b.data[237] = '\0';
+        b.len = 237;
+        cbuf_puts(&b, "...");
+    }
+    int line = 0;
+    char *path = preview_token_line(parser, token, &line);
+    char *where = preview_where(token);
+    FILE *err = g_l2_stderr_real ? g_l2_stderr_real : stderr;
+    fprintf(err, "[rewrite-preview] %s (%s) at %s\n  expand: %s\n", rule->name, rw_stage_names[rule->stage], where,
+            b.data);
+    free(where);
+    free(b.data);
+    int first = line - 2 < 1 ? 1 : line - 2, last = line + 2;
+    char *src = path ? diag_source_line(path, line) : NULL;
+    if (src) fprintf(err, "  source: %s\n", src);
+    free(src);
+    fprintf(err, "  context:\n");
+    for (int ln = first; ln <= last; ln++) {
+        char *text = path ? diag_source_line(path, ln) : NULL;
+        if (!text && path && ln > line) break;      /* past the end of the file */
+        const char *mark = ln == line ? ">" : " ";
+        fprintf(err, "  %s %5d | src: %s\n", mark, ln, text ? text : "");
+        free(text);
+        CBuf now = {0};
+        cbuf_puts(&now, "");
+        for (size_t i = 0; i < parser->tokens.len; i++) {
+            int tl = 0;
+            char *tp = preview_token_line(parser, &parser->tokens.data[i], &tl);
+            bool here = tl == ln && ((!tp && !path) || (tp && path && strcmp(tp, path) == 0));
+            free(tp);
+            if (!here) continue;
+            if (now.len) cbuf_puts(&now, " ");
+            cbuf_puts(&now, parser->tokens.data[i].lexeme ? parser->tokens.data[i].lexeme : "");
+        }
+        if (now.len) fprintf(err, "  %s %5d | now: %s\n", mark, ln, now.data);
+        free(now.data);
+    }
+    fflush(err);
+    free(path);
+}
+
 static void rw_commit(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *rule, TokenVec *tokens, size_t start,
                       size_t end, StrVec *replaced) {
     int64_t limit = run->limit < 0 ? e->max_steps : run->limit;
@@ -7918,10 +8386,30 @@ static void rw_commit(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *rule, 
         rw_check_loop(vm, e, run, rule, tokens->data, tokens->len, start, end, replaced);
     }
     CtList *before = rw_token_lexemes(tokens->data, start, end);
+    Token template = start < tokens->len ? tokens->data[start] : (Token){0};
     rw_splice(tokens, start, end, replaced, rule);
     run->count++;
     rule->applied++;
     if (e->loop_detection) run->windows[rule->stage].length = tokens->len;
+    if (!run->patches) {
+        /* The parser's own run: rewrite.applied and --macro-preview. */
+        if (event_wanted("rewrite.applied")) {
+            CtMap *patch = ct_map_new();
+            ct_map_put(patch, ct_str_key("stage"), ct_make_str(rw_stage_names[rule->stage]));
+            ct_map_put(patch, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, rule->id));
+            ct_map_put(patch, ct_str_key("rule"), ct_make_str(rule->name));
+            ct_map_put(patch, ct_str_key("start"), ct_make_int((int64_t)start));
+            ct_map_put(patch, ct_str_key("end"), ct_make_int((int64_t)end));
+            CtList *before_copy = ct_list_new();
+            for (size_t k = 0; k < before->items.len; k++) VEC_PUSH(&before_copy->items, before->items.data[k]);
+            ct_map_put(patch, ct_str_key("before"), ct_make_list(before_copy));
+            ct_map_put(patch, ct_str_key("after"), ct_make_list(rw_string_list(replaced, 0, replaced->len)));
+            ct_map_put(patch, ct_str_key("priority"), ct_make_int(rule->priority));
+            if (template.lexeme) ct_map_put(patch, ct_str_key("source-origin"), ct_token_origin_value(&template));
+            ct_event_publish(vm, "rewrite.applied", ct_make_map(patch), NULL);
+        }
+        if (g_macro_preview && template.lexeme) rewrite_preview_print(vm->parser, rule, &template, replaced);
+    }
     if (run->patches) {
         CtMap *patch = ct_map_new();
         ct_map_put(patch, ct_str_key("stage"), ct_make_str(rw_stage_names[rule->stage]));
@@ -8365,6 +8853,14 @@ typedef struct ParserSession {
     Token last_token;
     bool has_last_token;
 } ParserSession;
+
+/* An open session of the parser by its id (NULL: closed or unknown). */
+static ParserSession *parser_session_by_id(Parser *parser, int64_t id) {
+    for (size_t i = 0; parser && i < parser->session_len; i++) {
+        if (parser->sessions[i].id == id) return &parser->sessions[i];
+    }
+    return NULL;
+}
 
 /* ct-parser-session-begin [*] -> [* | session] */
 static void ct_intrinsic_parser_session_begin(CompileTimeVM *vm) {
@@ -8982,6 +9478,433 @@ static size_t l2_event_sub_len, l2_event_sub_cap;
 static int l2_event_sub_counter;
 static bool l2_events_enabled = true;
 
+/* ---- The JSONL event stream (--events-stream) ----------------------------
+ * As the Python compiler's sink: each published event is one line,
+ * {"event", "payload", "timestamp_ns"} with sorted keys, written before the
+ * compile-time handlers run.  --events-filter limits it to the events
+ * matching one of its patterns; ct-event-stream-set-enabled pauses it.
+ * Compiler values are typed objects ({"kind": "Token", ...}); a map with
+ * keys that are not all strings is {"kind": "Map", "entries": [[k, v]...]}.
+ * A value that cannot be written (a cycle) is a recoverable
+ * event-stream-output-failed error, dispatched with the stream bypassed. */
+
+static FILE *g_event_stream;
+static StrVec g_event_stream_filters;     /* empty: every event */
+static bool g_event_stream_enabled = true;
+static int g_event_sink_bypass;
+/* --no-events: every event is off for the compilation. */
+static bool g_events_hard_disabled;
+
+static bool event_stream_takes(const char *name) {
+    if (!g_event_stream || !g_event_stream_enabled || g_event_sink_bypass) return false;
+    if (!g_event_stream_filters.len) return true;
+    for (size_t i = 0; i < g_event_stream_filters.len; i++) {
+        if (fnmatch(g_event_stream_filters.data[i], name, 0) == 0) return true;
+    }
+    return false;
+}
+
+/* Whether publishing `name` reaches anyone (the stream or a subscription):
+ * events nobody wants are not built. */
+static bool event_wanted(const char *name) {
+    if (!l2_events_enabled) return false;
+    if (event_stream_takes(name)) return true;
+    for (size_t i = 0; i < l2_event_sub_len; i++) {
+        if (fnmatch(l2_event_subs[i].pattern, name, 0) == 0) return true;
+    }
+    return false;
+}
+
+/* As Python's json.dumps (ensure_ascii): non-ASCII as \uXXXX escapes. */
+static void json_put_string(CBuf *b, const char *s) {
+    cbuf_puts(b, "\"");
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        unsigned char c = *p;
+        char esc[16];
+        if (c == '"') { cbuf_puts(b, "\\\""); p++; continue; }
+        if (c == '\\') { cbuf_puts(b, "\\\\"); p++; continue; }
+        if (c == '\n') { cbuf_puts(b, "\\n"); p++; continue; }
+        if (c == '\r') { cbuf_puts(b, "\\r"); p++; continue; }
+        if (c == '\t') { cbuf_puts(b, "\\t"); p++; continue; }
+        if (c == '\b') { cbuf_puts(b, "\\b"); p++; continue; }
+        if (c == '\f') { cbuf_puts(b, "\\f"); p++; continue; }
+        if (c < 0x20) { snprintf(esc, sizeof esc, "\\u%04x", c); cbuf_puts(b, esc); p++; continue; }
+        if (c < 0x80) { cbuf_putn(b, (const char *)p, 1); p++; continue; }
+        /* A UTF-8 sequence; an invalid byte is U+FFFD. */
+        uint32_t cp = 0xFFFD;
+        int len = 1;
+        if ((c & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(c & 0x1F) << 6) | (p[1] & 0x3F);
+            len = 2;
+        } else if ((c & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(c & 0x0F) << 12) | ((uint32_t)(p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+            len = 3;
+        } else if ((c & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 && (p[3] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(c & 0x07) << 18) | ((uint32_t)(p[1] & 0x3F) << 12) | ((uint32_t)(p[2] & 0x3F) << 6)
+                 | (p[3] & 0x3F);
+            len = 4;
+        }
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            snprintf(esc, sizeof esc, "\\u%04x\\u%04x", 0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+        } else {
+            snprintf(esc, sizeof esc, "\\u%04x", cp);
+        }
+        cbuf_puts(b, esc);
+        p += len;
+    }
+    cbuf_puts(b, "\"");
+}
+
+/* A JSON object being built: its members are written sorted by key. */
+typedef struct { char *key; char *value; } JsonMember;
+typedef struct { JsonMember *items; size_t len, cap; } JsonObject;
+
+static void json_obj_add(JsonObject *o, const char *key, char *value) {
+    if (o->len == o->cap) {
+        o->cap = o->cap ? o->cap * 2 : 8;
+        o->items = (JsonMember *)xrealloc(o->items, o->cap * sizeof(JsonMember));
+    }
+    o->items[o->len].key = str_dup(key);
+    o->items[o->len].value = value;
+    o->len++;
+}
+
+static int json_member_cmp(const void *a, const void *b) {
+    return strcmp(((const JsonMember *)a)->key, ((const JsonMember *)b)->key);
+}
+
+static char *json_obj_finish(JsonObject *o) {
+    qsort(o->items, o->len, sizeof(JsonMember), json_member_cmp);
+    CBuf b = {0};
+    cbuf_puts(&b, "{");
+    for (size_t i = 0; i < o->len; i++) {
+        if (i) cbuf_puts(&b, ",");
+        json_put_string(&b, o->items[i].key);
+        cbuf_puts(&b, ":");
+        cbuf_puts(&b, o->items[i].value);
+        free(o->items[i].key);
+        free(o->items[i].value);
+    }
+    cbuf_puts(&b, "}");
+    free(o->items);
+    return b.data;
+}
+
+static char *json_str(const char *s) {
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    json_put_string(&b, s ? s : "");
+    return b.data;
+}
+
+static char *json_int(int64_t v) { return str_printf("%lld", (long long)v); }
+
+/* The containers being written (cycle detection); NULL on a value with no
+ * projection, with the reason in *error. */
+typedef struct { const void **items; size_t len, cap; } JsonActive;
+
+static char *json_value(CtValue v, JsonActive *active, const char **error);
+
+static char *json_field(CtMap *m, const char *key, JsonActive *active, const char **error) {
+    CtValue x;
+    if (!ct_map_lookup(m, ct_str_key(key), &x)) return str_dup("null");
+    return json_value(x, active, error);
+}
+
+static char *json_origin(CtMap *m, JsonActive *active, const char **error) {
+    JsonObject o = {0};
+    json_obj_add(&o, "kind", json_str("SourceOrigin"));
+    static const char *const keys[] = {"path", "start", "end", "start_line", "start_column", "end_line", "end_column"};
+    for (size_t i = 0; i < ARRAY_LEN(keys); i++) {
+        char *value = json_field(m, keys[i], active, error);
+        if (!value) { json_obj_finish(&o); return NULL; }
+        json_obj_add(&o, keys[i], value);
+    }
+    return json_obj_finish(&o);
+}
+
+static char *json_frame_from(const ExpFrame *f) {
+    JsonObject o = {0};
+    json_obj_add(&o, "kind", json_str("ExpansionFrame"));
+    json_obj_add(&o, "frame_kind", json_str(f->kind));
+    json_obj_add(&o, "name", json_str(f->name));
+    Token site = f->call_site;
+    CtValue call_site = ct_token_origin_value(&site);
+    CtValue def = ct_word_origin_value(f->def);
+    const char *error = NULL;
+    json_obj_add(&o, "call_site", json_origin(call_site.as.map, NULL, &error));
+    json_obj_add(&o, "definition_origin", def.kind == CT_MAP ? json_origin(def.as.map, NULL, &error) : str_dup("null"));
+    return json_obj_finish(&o);
+}
+
+static char *json_token(Token *tok) {
+    JsonObject o = {0};
+    json_obj_add(&o, "kind", json_str("Token"));
+    json_obj_add(&o, "lexeme", json_str(tok->lexeme));
+    CtValue origin = ct_token_origin_value(tok);
+    const char *error = NULL;
+    json_obj_add(&o, "origin", json_origin(origin.as.map, NULL, &error));
+    /* Outermost frame first. */
+    size_t n = 0;
+    for (const ExpFrame *f = tok->chain; f; f = f->parent) n++;
+    const ExpFrame **frames = (const ExpFrame **)xmalloc((n ? n : 1) * sizeof(*frames));
+    size_t i = n;
+    for (const ExpFrame *f = tok->chain; f; f = f->parent) frames[--i] = f;
+    CBuf b = {0};
+    cbuf_puts(&b, "[");
+    for (size_t k = 0; k < n; k++) {
+        if (k) cbuf_puts(&b, ",");
+        char *frame = json_frame_from(frames[k]);
+        cbuf_puts(&b, frame);
+        free(frame);
+    }
+    cbuf_puts(&b, "]");
+    free(frames);
+    json_obj_add(&o, "expansion_chain", b.data);
+    return json_obj_finish(&o);
+}
+
+static bool json_enter(JsonActive *active, const void *p, const char **error) {
+    if (!active) return true;
+    for (size_t i = 0; i < active->len; i++) {
+        if (active->items[i] == p) {
+            *error = "cyclic value cannot be serialized";
+            return false;
+        }
+    }
+    if (active->len == active->cap) {
+        active->cap = active->cap ? active->cap * 2 : 16;
+        active->items = (const void **)xrealloc(active->items, active->cap * sizeof(void *));
+    }
+    active->items[active->len++] = p;
+    return true;
+}
+
+static char *json_list(CtList *list, JsonActive *active, const char **error) {
+    if (!json_enter(active, list, error)) return NULL;
+    CBuf b = {0};
+    cbuf_puts(&b, "[");
+    for (size_t i = 0; i < list->items.len; i++) {
+        char *item = json_value(list->items.data[i], active, error);
+        if (!item) { free(b.data); return NULL; }
+        if (i) cbuf_puts(&b, ",");
+        cbuf_puts(&b, item);
+        free(item);
+    }
+    cbuf_puts(&b, "]");
+    if (active) active->len--;
+    return b.data;
+}
+
+static ParserSession *parser_session_by_id(Parser *parser, int64_t id);
+
+static char *json_map(CtMap *m, JsonActive *active, const char **error) {
+    CtValue mark;
+    /* The compiler values the C compiler keeps as maps. */
+    /* The markers the C compiler's values carry (an integer; a source
+     * cursor's text). */
+    if (ct_map_lookup(m, ct_str_key("expansion-frame"), &mark) && mark.kind == CT_INT) {
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("ExpansionFrame"));
+        json_obj_add(&o, "frame_kind", json_field(m, "kind", active, error));
+        json_obj_add(&o, "name", json_field(m, "name", active, error));
+        json_obj_add(&o, "call_site", json_field(m, "call-site", active, error));
+        json_obj_add(&o, "definition_origin", json_field(m, "definition-origin", active, error));
+        return json_obj_finish(&o);
+    }
+    if (ct_map_lookup(m, ct_str_key("diagnostic"), &mark) && mark.kind == CT_INT) {
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("Diagnostic"));
+        static const char *const keys[] = {"severity", "code", "category", "phase", "message", "primary"};
+        for (size_t i = 0; i < ARRAY_LEN(keys); i++) {
+            char *value = json_field(m, keys[i], active, error);
+            if (!value) { json_obj_finish(&o); return NULL; }
+            json_obj_add(&o, keys[i], value);
+        }
+        CtValue related;
+        CBuf b = {0};
+        cbuf_puts(&b, "[");
+        if (ct_map_lookup(m, ct_str_key("related"), &related) && related.kind == CT_LIST) {
+            for (size_t i = 0; i < related.as.list->items.len; i++) {
+                CtValue r = related.as.list->items.data[i];
+                if (r.kind != CT_MAP) continue;
+                JsonObject ro = {0};
+                ro.len = 0;
+                json_obj_add(&ro, "kind", json_field(r.as.map, "kind", active, error));
+                CtValue msg;
+                if (ct_map_lookup(r.as.map, ct_str_key("message"), &msg)) {
+                    json_obj_add(&ro, "message", json_value(msg, active, error));
+                }
+                json_obj_add(&ro, "origin", json_field(r.as.map, "origin", active, error));
+                char *rec = json_obj_finish(&ro);
+                if (i) cbuf_puts(&b, ",");
+                cbuf_puts(&b, rec);
+                free(rec);
+            }
+        }
+        cbuf_puts(&b, "]");
+        json_obj_add(&o, "related", b.data);
+        return json_obj_finish(&o);
+    }
+    if (is_origin(ct_make_map(m))) return json_origin(m, active, error);
+    static const struct { const char *mark, *kind; } handles[] = {
+        {"event-subscription", "EventSubscriptionHandle"},
+    };
+    for (size_t i = 0; i < ARRAY_LEN(handles); i++) {
+        if (ct_map_lookup(m, ct_str_key(handles[i].mark), &mark) && mark.kind == CT_INT) {
+            JsonObject o = {0};
+            json_obj_add(&o, "kind", json_str(handles[i].kind));
+            json_obj_add(&o, "id", json_value(mark, active, error));
+            return json_obj_finish(&o);
+        }
+    }
+    if (ct_map_lookup(m, ct_str_key("parser-checkpoint"), &mark) && mark.kind == CT_INT) {
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("ParserCheckpoint"));
+        json_obj_add(&o, "pos", json_value(mark, active, error));
+        return json_obj_finish(&o);
+    }
+    if (ct_map_lookup(m, ct_str_key("parser-session"), &mark) && mark.kind == CT_INT) {
+        ParserSession *s = g_recovery_vm && mark.kind == CT_INT
+                           ? parser_session_by_id(g_recovery_vm->parser, mark.as.i64) : NULL;
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("ParserSession"));
+        json_obj_add(&o, "pos", json_int(s ? (int64_t)s->pos : 0));
+        json_obj_add(&o, "open", str_dup(s ? "true" : "false"));
+        return json_obj_finish(&o);
+    }
+    if (ct_map_lookup(m, ct_str_key("source-cursor"), &mark) && mark.kind == CT_STR) {
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("SourceCursor"));
+        json_obj_add(&o, "path", json_field(m, "path", active, error));
+        json_obj_add(&o, "pos", json_field(m, "pos", active, error));
+        return json_obj_finish(&o);
+    }
+    if (!json_enter(active, m, error)) return NULL;
+    bool string_keys = true;
+    for (size_t i = 0; i < m->len; i++) string_keys = string_keys && m->keys[i].kind == CT_STR;
+    char *out = NULL;
+    if (string_keys) {
+        JsonObject o = {0};
+        for (size_t i = 0; i < m->len; i++) {
+            char *value = json_value(m->values[i], active, error);
+            if (!value) { json_obj_finish(&o); return NULL; }
+            json_obj_add(&o, m->keys[i].as.str, value);
+        }
+        out = json_obj_finish(&o);
+    } else {
+        CBuf b = {0};
+        cbuf_puts(&b, "[");
+        for (size_t i = 0; i < m->len; i++) {
+            char *key = json_value(m->keys[i], active, error);
+            char *value = key ? json_value(m->values[i], active, error) : NULL;
+            if (!value) { free(key); free(b.data); return NULL; }
+            char *pair = str_printf("%s[%s,%s]", i ? "," : "", key, value);
+            cbuf_puts(&b, pair);
+            free(pair);
+            free(key);
+            free(value);
+        }
+        cbuf_puts(&b, "]");
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("Map"));
+        json_obj_add(&o, "entries", b.data);
+        out = json_obj_finish(&o);
+    }
+    if (active) active->len--;
+    return out;
+}
+
+static char *json_value(CtValue v, JsonActive *active, const char **error) {
+    switch (v.kind) {
+    case CT_NIL: return str_dup("null");
+    case CT_INT: return v.sub == 1 ? str_dup(v.as.i64 ? "true" : "false") : json_int(v.as.i64);
+    case CT_STR: return json_str(v.as.str);
+    case CT_TOKEN: return json_token(&v.as.token);
+    case CT_LIST: return json_list(v.as.list, active, error);
+    case CT_MAP: return json_map(v.as.map, active, error);
+    case CT_SYNTAX: {
+        CBuf b = {0};
+        cbuf_puts(&b, "[");
+        for (size_t i = 0; i < v.as.list->items.len; i++) {
+            CtValue t = v.as.list->items.data[i];
+            if (t.kind != CT_TOKEN) continue;
+            char *tok = json_token(&t.as.token);
+            if (b.len > 1) cbuf_puts(&b, ",");
+            cbuf_puts(&b, tok);
+            free(tok);
+        }
+        cbuf_puts(&b, "]");
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str("Syntax"));
+        json_obj_add(&o, "tokens", b.data);
+        return json_obj_finish(&o);
+    }
+    case CT_HANDLE: {
+        const char *kind = v.sub == CT_HANDLE_REWRITE ? "RewriteHandle"
+                           : v.sub == CT_HANDLE_TOKEN_HOOK ? "TokenHookHandle" : "DefinitionHandle";
+        JsonObject o = {0};
+        json_obj_add(&o, "kind", json_str(kind));
+        json_obj_add(&o, "id", json_int(v.as.i64));
+        return json_obj_finish(&o);
+    }
+    }
+    *error = "no JSON projection for this value";
+    return NULL;
+}
+
+static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *text);
+
+/* Writes one event line; a value that cannot be written is an error, which
+ * a handler may resume (the line is then skipped). */
+static void event_stream_write(CompileTimeVM *vm, const char *name, int64_t stamp, CtValue payload) {
+    JsonActive active = {0};
+    const char *error = NULL;
+    char *body = json_value(payload, &active, &error);
+    free(active.items);
+    if (body) {
+        JsonObject o = {0};
+        json_obj_add(&o, "event", json_str(name));
+        json_obj_add(&o, "payload", body);
+        json_obj_add(&o, "timestamp_ns", json_int(stamp));
+        char *line = json_obj_finish(&o);
+        bool ok = fputs(line, g_event_stream) >= 0 && fputc('\n', g_event_stream) != EOF
+                  && fflush(g_event_stream) == 0;
+        free(line);
+        if (ok) return;
+        error = strerror(errno);
+    }
+    char *text = str_printf("[error] cannot write event '%s' to the event stream: %s\n", name, error);
+    g_pending_error_code = "event-stream-output-failed";
+    g_event_sink_bypass++;
+    bool resumed = vm && recovery_continue(vm, "event-stream", text);
+    g_event_sink_bypass--;
+    if (resumed) {
+        free(text);
+        return;
+    }
+    g_pending_error_code = "event-stream-output-failed";
+    fputs(text, stderr);
+    free(text);
+    exit(1);
+}
+
+/* Subscribing and publishing need events on (as in Python). */
+static void ct_events_check(CompileTimeVM *vm, const char *word) {
+    if (g_events_hard_disabled) {
+        char *msg = str_printf("%s: events are disabled for this compilation (--no-events)", word);
+        g_pending_error_code = "event-bus-disabled";
+        ct_trace_error(vm, msg);
+    }
+    if (!l2_events_enabled) {
+        char *msg = str_printf("%s: events are disabled (ct-event-set-enabled)", word);
+        g_pending_error_code = "event-bus-disabled";
+        ct_trace_error(vm, msg);
+    }
+}
+
 /* ct-event-subscribe [*, pattern, handler | owner] -> [* | handle] (owner: nil) */
 static void ct_intrinsic_event_subscribe(CompileTimeVM *vm) {
     CtValue owner = ct_pop(vm), handler = ct_pop(vm), pattern = ct_pop(vm);
@@ -8991,6 +9914,7 @@ static void ct_intrinsic_event_subscribe(CompileTimeVM *vm) {
     if (handler.kind != CT_STR || !handler.as.str[0]) {
         ct_trace_error(vm, "ct-event-subscribe: handler must be a non-empty word name");
     }
+    ct_events_check(vm, "ct-event-subscribe");
     int64_t owner_handle = 0;
     if (owner.kind != CT_NIL) {
         if (owner.kind != CT_HANDLE || owner.sub != CT_HANDLE_DEFINITION) {
@@ -9044,6 +9968,9 @@ static void ct_intrinsic_event_unsubscribe(CompileTimeVM *vm) {
 static CtValue g_recovery_event_context;
 static int *g_excluded_subs = NULL;
 static size_t g_excluded_len = 0, g_excluded_cap = 0;
+/* The subscriptions whose handlers are running. */
+static int *g_running_subs = NULL;
+static size_t g_running_len = 0, g_running_cap = 0;
 
 static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *text);
 static bool recovery_listening(void);
@@ -9091,14 +10018,21 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
     int64_t now = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+    /* The stream first, then the compile-time handlers (as in Python). */
+    if (event_stream_takes(name)) event_stream_write(vm, name, stamp && stamp->kind == CT_INT ? stamp->as.i64 : now, payload);
     size_t n = l2_event_sub_len;
     EventSub *snapshot = (EventSub *)xmalloc((n ? n : 1) * sizeof(EventSub));
     memcpy(snapshot, l2_event_subs, n * sizeof(EventSub));
     size_t index = 0;
+    /* A handler gets no ct.execute events of its own calls (as in Python). */
+    bool execution_event = strncmp(name, "ct.execute.", 11) == 0;
     for (size_t i = 0; i < n; i++) {
         if (fnmatch(snapshot[i].pattern, name, 0) != 0) continue;
         bool excluded = false;
         for (size_t k = 0; k < g_excluded_len && !excluded; k++) excluded = g_excluded_subs[k] == snapshot[i].id;
+        for (size_t k = 0; execution_event && k < g_running_len && !excluded; k++) {
+            excluded = g_running_subs[k] == snapshot[i].id;
+        }
         if (excluded) continue;
         if (snapshot[i].owner) {
             WordCand *owner = cand_by_handle(vm->dictionary, snapshot[i].owner, NULL, NULL);
@@ -9139,10 +10073,17 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         char *text = NULL;
         jmp_buf guard;
         jmp_buf *outer = g_l2_exit_guard;
+        size_t running_len = g_running_len;
+        if (g_running_len == g_running_cap) {
+            g_running_cap = g_running_cap ? g_running_cap * 2 : 8;
+            g_running_subs = (int *)xrealloc(g_running_subs, g_running_cap * sizeof(int));
+        }
+        g_running_subs[g_running_len++] = snapshot[i].id;
         if (setjmp(guard) == 0) {
             g_l2_exit_guard = &guard;
             ct_stack_push(&vm->stack, ct_make_map(event));
             ct_word_call(vm, word);
+            g_running_len = running_len;
             g_l2_exit_guard = outer;
             if (vm->stack.len != depth) {
                 text = str_printf("[error] event handler '%s' failed: stack effect must be 'event --', left %zu "
@@ -9150,6 +10091,7 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
                 g_pending_error_code = "event-handler-failed";
             }
         } else {
+            g_running_len = running_len;
             g_l2_exit_guard = outer;
             text = l2_capture_take();
             if (capturing) l2_capture_begin();
@@ -9183,6 +10125,7 @@ static void ct_intrinsic_event_emit(CompileTimeVM *vm) {
     }
     if (payload.kind == CT_NIL) payload = ct_make_map(ct_map_new());
     if (payload.kind != CT_MAP) ct_trace_error(vm, "ct-event-emit: payload must be a map or nil");
+    ct_events_check(vm, "ct-event-emit");
     ct_event_publish(vm, name.as.str, payload, NULL);
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
@@ -9205,6 +10148,7 @@ static void ct_intrinsic_event_emit_object(CompileTimeVM *vm) {
     const char *name = ct_map_get_or_nil(event, "event").as.str;
     if (!name[0]) ct_trace_error(vm, "ct-event-emit-object: event name must not be empty");
     (void)has_stamp;      /* validated; the event is stamped when it is published, as in Python */
+    ct_events_check(vm, "ct-event-emit-object");
     ct_event_publish(vm, name, ct_map_get_or_nil(event, "payload"), NULL);
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
@@ -9324,6 +10268,8 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"ct-runtime-only-target", "ct-runtime-only-target", "ct_execution_error", "ct-execution"},
     {"definition-owned", "definition-owned", "definition_error", "definition"},
     {"event-handler-failed", "event-handler-failed", "recovery_error", "event-dispatch"},
+    {"event-stream-output-failed", "event-stream-output-failed", "event_stream_error", "event-stream"},
+    {"event-bus-disabled", "event-bus-disabled", "ct_execution_error", "ct-execution"},
     {"emission-op-unsupported", "emission-op-unsupported", "emission_error", "emit"},
     {"token-hook-handler-invalid", "token-hook-handler-invalid", "lexer_error", "token-hook"},
     {"expects a RewriteHandle", "rewrite-handle-invalid", "rewrite_error", "rewrite-mutation"},
@@ -9633,28 +10579,44 @@ static void ct_intrinsic_recovery_set_limit(CompileTimeVM *vm) {
 
 /* ct-event-enabled? [*] -> [* | flag]; ct-event-set-enabled [* | flag] -> [* | previous] */
 static void ct_intrinsic_event_enabled(CompileTimeVM *vm) {
-    ct_stack_push(&vm->stack, ct_make_int(l2_events_enabled));
+    ct_stack_push(&vm->stack, ct_make_int(l2_events_enabled && !g_events_hard_disabled));
 }
 static void ct_intrinsic_event_set_enabled(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT) ct_trace_error(vm, "ct-event-set-enabled expects an integer or boolean");
+    if (g_events_hard_disabled) {
+        if (v.as.i64) {
+            g_pending_error_code = "event-bus-disabled";
+            ct_trace_error(vm, "ct-event-set-enabled: events are disabled for this compilation (--no-events)");
+        }
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
     int64_t previous = l2_events_enabled;
     l2_events_enabled = v.as.i64 != 0;
     ct_stack_push(&vm->stack, ct_make_int(previous));
 }
 
-/* ct-event-stream-enabled? [*] -> [* | 0]: the C compiler writes no event stream */
+/* ct-event-stream-enabled? [*] -> [* | flag]: whether a configured stream is writing;
+ * ct-event-stream-set-enabled [* | flag] -> [* | previous]: pauses or resumes it */
 static void ct_intrinsic_event_stream_enabled(CompileTimeVM *vm) {
-    ct_stack_push(&vm->stack, ct_make_int(0));
+    ct_stack_push(&vm->stack, ct_make_int(g_event_stream && !g_events_hard_disabled && g_event_stream_enabled));
 }
 static void ct_intrinsic_event_stream_set_enabled(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT) ct_trace_error(vm, "ct-event-stream-set-enabled expects an integer or boolean");
-    if (v.as.i64) {
-        ct_trace_error(vm, "ct-event-stream-set-enabled: no event stream is configured "
-                           "(use --events-stream PATH; not with --no-events or --no-events-json)");
+    if (!g_event_stream || g_events_hard_disabled) {
+        if (v.as.i64) {
+            g_pending_error_code = "event-bus-disabled";
+            ct_trace_error(vm, "ct-event-stream-set-enabled: no event stream is configured "
+                               "(use --events-stream PATH; not with --no-events or --no-events-json)");
+        }
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
     }
-    ct_stack_push(&vm->stack, ct_make_int(0));
+    int64_t previous = g_event_stream_enabled;
+    g_event_stream_enabled = v.as.i64 != 0;
+    ct_stack_push(&vm->stack, ct_make_int(previous));
 }
 
 /* ---- Definitions: records, bodies, and changes --------------------------
@@ -9720,6 +10682,7 @@ static CtValue word_record(Parser *parser, Word *word) {
     ct_map_put(r, ct_str_key("compile-time-intrinsic?"), ct_make_int(word->ct_intrinsic != NULL));
     ct_map_put(r, ct_str_key("runtime-intrinsic?"), ct_make_int(0));
     ct_map_put(r, ct_str_key("emission-intrinsic?"), ct_make_int(word->intrinsic != NULL));
+    ct_map_put(r, ct_str_key("source-origin"), ct_word_origin_value(word));
     return ct_make_map(r);
 }
 
@@ -9741,6 +10704,20 @@ static Word *ct_pop_definition_target(CompileTimeVM *vm, const char *word, bool 
 static void push_found(CompileTimeVM *vm, CtValue value, bool found) {
     ct_stack_push(&vm->stack, found ? value : ct_make_nil());
     ct_stack_push(&vm->stack, ct_make_int(found));
+}
+
+/* The sole candidate of a name, when it is unowned (as the Python
+ * compiler's -by-name setters pick their target): a name with several
+ * candidates, or one a language pack owns, is not changed by name. */
+static bool cand_unique_unowned(Dictionary *dict, const char *name) {
+    CandList *list = cand_list(dict, name, false);
+    return !list || (list->len == 1 && !list->items[0].owner);
+}
+
+static Word *ct_pop_setter_target(CompileTimeVM *vm, const char *word, bool by_name) {
+    Word *target = ct_pop_definition_target(vm, word, by_name);
+    if (by_name && target && !cand_unique_unowned(vm->dictionary, target->name)) return NULL;
+    return target;
 }
 
 /* ct-definition-get(-by-name) [* | target] -> [*, record | found] */
@@ -9915,14 +10892,18 @@ static void ct_definition_set_priority(CompileTimeVM *vm, bool by_name) {
         char *msg = str_printf("%s: priority must be an integer", name);
         ct_trace_error(vm, msg);
     }
-    Word *word = ct_pop_definition_target(vm, name, by_name);
+    Word *word = ct_pop_setter_target(vm, name, by_name);
     WordCand *cand = word ? cand_selected(vm->dictionary, word) : NULL;
     if (cand && cand->owner) ct_owned_error(vm, name, word->name, cand->owner);
+    bool notifying = cand && cand_events_active();
+    int64_t handle = cand ? cand->handle : 0;
+    CtValue before = notifying ? cand_record(vm->parser, handle) : ct_make_nil();
     if (word) word->priority = priority.as.i64;
     if (cand) {
         *cand->state = *word;
         word->handle_id = 0;        /* select again by the new priority */
         cand_select(vm->parser, word->name);
+        if (notifying) cand_change_event(vm->parser, "set_priority", word->name, handle, before, handle);
     }
     ct_stack_push(&vm->stack, ct_make_int(word != NULL));
 }
@@ -9953,7 +10934,7 @@ static void ct_definition_set_flags(CompileTimeVM *vm, bool by_name) {
             ct_trace_error(vm, msg);
         }
     }
-    Word *word = ct_pop_definition_target(vm, name, by_name);
+    Word *word = ct_pop_setter_target(vm, name, by_name);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
@@ -9989,7 +10970,7 @@ static void ct_intrinsic_definition_set_flags_by_name(CompileTimeVM *vm) { ct_de
 static void ct_definition_set_asm(CompileTimeVM *vm, bool by_name) {
     const char *name = by_name ? "ct-definition-set-asm-by-name" : "ct-definition-set-asm";
     char *source = ct_strict_pop_string(vm, name);
-    Word *word = ct_pop_definition_target(vm, name, by_name);
+    Word *word = ct_pop_setter_target(vm, name, by_name);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
@@ -10046,7 +11027,7 @@ static void ct_definition_set_body(CompileTimeVM *vm, bool by_name) {
         char *msg = str_printf("%s expects a Syntax body, got %s", name, ct_kind_name(body.kind));
         ct_trace_error(vm, msg);
     }
-    Word *word = ct_pop_definition_target(vm, name, by_name);
+    Word *word = ct_pop_setter_target(vm, name, by_name);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
@@ -10104,7 +11085,7 @@ static const char *ct_pop_new_name(CompileTimeVM *vm, const char *word) {
 static void ct_definition_rename(CompileTimeVM *vm, bool by_name) {
     const char *name = by_name ? "ct-definition-rename-by-name" : "ct-definition-rename";
     const char *new_name = ct_pop_new_name(vm, name);
-    Word *word = ct_pop_definition_target(vm, name, by_name);
+    Word *word = ct_pop_setter_target(vm, name, by_name);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
@@ -10115,6 +11096,11 @@ static void ct_definition_rename(CompileTimeVM *vm, bool by_name) {
     WordCand *cand = cand_selected(vm->dictionary, word);
     WordCand moved = {0};
     char *old_name = word->name;
+    bool notifying = cand && cand_events_active();
+    int64_t moved_handle = cand ? cand->handle : 0;
+    CtValue before = notifying ? cand_record(vm->parser, moved_handle) : ct_make_nil();
+    int64_t old_previous = notifying ? cand_selected_handle(vm->parser, old_name) : 0;
+    int64_t new_previous = notifying ? cand_selected_handle(vm->parser, new_name) : 0;
     if (cand) {
         cand_by_handle(vm->dictionary, cand->handle, &old_list, &old_index);
         moved = *cand;
@@ -10137,6 +11123,26 @@ static void ct_definition_rename(CompileTimeVM *vm, bool by_name) {
         list->items[list->len++] = moved;
         cand_select(vm->parser, word->name);
         cand_select(vm->parser, old_name);
+    }
+    if (notifying) {
+        int64_t old_current = cand_selected_handle(vm->parser, old_name);
+        int64_t new_current = cand_selected_handle(vm->parser, word->name);
+        if (event_wanted("definition.candidates.changed")) {
+            CtMap *payload = ct_map_new();
+            ct_map_put(payload, ct_str_key("operation"), ct_make_str("rename"));
+            ct_map_put(payload, ct_str_key("candidate"), cand_handle_or_nil(moved_handle));
+            ct_map_put(payload, ct_str_key("candidate-before"), before);
+            ct_map_put(payload, ct_str_key("candidate-after"), cand_record(vm->parser, moved_handle));
+            ct_map_put(payload, ct_str_key("old-name"), ct_make_str(old_name));
+            ct_map_put(payload, ct_str_key("new-name"), ct_make_str(word->name));
+            ct_map_put(payload, ct_str_key("old-previous-selected"), cand_handle_or_nil(old_previous));
+            ct_map_put(payload, ct_str_key("old-selected"), cand_handle_or_nil(old_current));
+            ct_map_put(payload, ct_str_key("new-previous-selected"), cand_handle_or_nil(new_previous));
+            ct_map_put(payload, ct_str_key("new-selected"), cand_handle_or_nil(new_current));
+            event_publish_any("definition.candidates.changed", ct_make_map(payload));
+        }
+        cand_selection_event(vm->parser, old_name, old_previous, old_current, "rename");
+        cand_selection_event(vm->parser, word->name, new_previous, new_current, "rename");
     }
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
@@ -10175,7 +11181,9 @@ static void ct_definition_clone(CompileTimeVM *vm, bool by_name) {
         free(memo.data);
     }
     dictionary_register(vm->dictionary, copy);
+    g_cand_operation = "clone";
     cand_register(vm->parser, copy);      /* a candidate of its new name */
+    g_cand_operation = "register";
     push_found(vm, ct_make_handle(CT_HANDLE_DEFINITION, word_handle(copy)), true);
 }
 static void ct_intrinsic_definition_clone(CompileTimeVM *vm) { ct_definition_clone(vm, false); }
@@ -10394,8 +11402,59 @@ static void ct_intrinsic_macro_set(CompileTimeVM *vm) {
     }
     ct_stack_push(&vm->stack, ct_make_str(word->name));
     ct_stack_push(&vm->stack, patch);
+    g_macro_set_by_handle = true;
     ct_intrinsic_macro_set_by_name(vm);
+    g_macro_set_by_handle = false;
 }
+
+/* A word that changes a candidate in place (its body, flags, macro record):
+ * definition.candidates.changed {operation: update} when it succeeds, as the
+ * Python compiler's dictionary.update.  The target (a handle, or a name for
+ * the selected candidate) is `depth` values below the top when the word
+ * starts; the word leaves its ok flag on top. */
+static void cand_update_around(CompileTimeVM *vm, void (*fn)(CompileTimeVM *), size_t depth) {
+    if (!cand_events_active() || vm->stack.len <= depth) {
+        fn(vm);
+        return;
+    }
+    CtValue target = vm->stack.data[vm->stack.len - 1 - depth];
+    int64_t handle = 0;
+    const char *name = NULL;
+    if (target.kind == CT_STR) {
+        Word *live = dictionary_lookup(vm->dictionary, target.as.str);
+        handle = live ? live->handle_id : 0;
+    } else if (target.kind == CT_HANDLE && target.sub == CT_HANDLE_DEFINITION) {
+        handle = target.as.i64;
+    }
+    WordCand *cand = handle ? cand_by_handle(vm->dictionary, handle, NULL, NULL) : NULL;
+    if (!cand) {
+        fn(vm);
+        return;
+    }
+    name = str_dup(cand->state->name);
+    CtValue before = cand_record(vm->parser, handle);
+    int64_t previous = cand_selected_handle(vm->parser, name);
+    g_cand_update_skip = false;
+    fn(vm);
+    CtValue ok = vm->stack.len ? vm->stack.data[vm->stack.len - 1] : ct_make_nil();
+    bool skip = g_cand_update_skip;
+    g_cand_update_skip = false;
+    if (!skip && ok.kind == CT_INT && ok.as.i64 && cand_by_handle(vm->dictionary, handle, NULL, NULL)) {
+        cand_change_event(vm->parser, "update", name, handle, before, previous);
+    }
+    free((char *)name);
+}
+
+static void ct_intrinsic_macro_set_by_name_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_macro_set_by_name, 1); }
+static void ct_intrinsic_macro_set_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_macro_set, 1); }
+static void ct_intrinsic_definition_set_flags_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_flags, 1); }
+static void ct_intrinsic_definition_set_flags_by_name_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_flags_by_name, 1); }
+static void ct_intrinsic_definition_set_body_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_body, 1); }
+static void ct_intrinsic_definition_set_body_by_name_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_body_by_name, 1); }
+static void ct_intrinsic_definition_set_asm_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_asm, 1); }
+static void ct_intrinsic_definition_set_asm_by_name_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_set_asm_by_name, 1); }
+static void ct_intrinsic_definition_prefer_l2_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_prefer_l2, 0); }
+static void ct_intrinsic_definition_prefer_l2_by_name_ev(CompileTimeVM *vm) { cand_update_around(vm, ct_intrinsic_definition_prefer_l2_by_name, 0); }
 
 /* The built-in words that are compile-time only (the Python compiler's
  * compile_only words): a running program cannot call them.  The C VM's other
@@ -10596,7 +11655,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-parser-expected", ct_intrinsic_parser_expected);
     register_ct_intrinsic(dict, "ct-parser-error-at", ct_intrinsic_parser_error_at);
     register_ct_intrinsic(dict, "ct-macro-get-by-name", ct_intrinsic_macro_get_by_name);
-    register_ct_intrinsic(dict, "ct-macro-set-by-name", ct_intrinsic_macro_set_by_name);
+    register_ct_intrinsic(dict, "ct-macro-set-by-name", ct_intrinsic_macro_set_by_name_ev);
     register_ct_intrinsic(dict, "ct-rng-seed", ct_intrinsic_rng_seed);
     register_ct_intrinsic(dict, "ct-rng-int", ct_intrinsic_rng_int);
     register_ct_intrinsic(dict, "ct-rng-range", ct_intrinsic_rng_range);
@@ -10649,7 +11708,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-rewrite-add-reader-named", ct_intrinsic_rw_add_reader_named);
     register_ct_intrinsic(dict, "ct-rewrite-remove", ct_intrinsic_rw_remove);
     register_ct_intrinsic(dict, "ct-macro-get", ct_intrinsic_macro_get);
-    register_ct_intrinsic(dict, "ct-macro-set", ct_intrinsic_macro_set);
+    register_ct_intrinsic(dict, "ct-macro-set", ct_intrinsic_macro_set_ev);
     register_ct_intrinsic(dict, "i", ct_intrinsic_loop_index);
     register_ct_intrinsic(dict, "ct-expansion-get-depth-limit", ct_intrinsic_expansion_get_limit);
     register_ct_intrinsic(dict, "ct-expansion-set-depth-limit", ct_intrinsic_expansion_set_limit);
@@ -10665,19 +11724,19 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-definition-source-by-name", ct_intrinsic_definition_source_by_name);
     register_ct_intrinsic(dict, "ct-definition-set-priority", ct_intrinsic_definition_set_priority);
     register_ct_intrinsic(dict, "ct-definition-set-priority-by-name", ct_intrinsic_definition_set_priority_by_name);
-    register_ct_intrinsic(dict, "ct-definition-set-flags", ct_intrinsic_definition_set_flags);
-    register_ct_intrinsic(dict, "ct-definition-set-flags-by-name", ct_intrinsic_definition_set_flags_by_name);
-    register_ct_intrinsic(dict, "ct-definition-set-asm", ct_intrinsic_definition_set_asm);
-    register_ct_intrinsic(dict, "ct-definition-set-asm-by-name", ct_intrinsic_definition_set_asm_by_name);
-    register_ct_intrinsic(dict, "ct-definition-set-body", ct_intrinsic_definition_set_body);
-    register_ct_intrinsic(dict, "ct-definition-set-body-by-name", ct_intrinsic_definition_set_body_by_name);
+    register_ct_intrinsic(dict, "ct-definition-set-flags", ct_intrinsic_definition_set_flags_ev);
+    register_ct_intrinsic(dict, "ct-definition-set-flags-by-name", ct_intrinsic_definition_set_flags_by_name_ev);
+    register_ct_intrinsic(dict, "ct-definition-set-asm", ct_intrinsic_definition_set_asm_ev);
+    register_ct_intrinsic(dict, "ct-definition-set-asm-by-name", ct_intrinsic_definition_set_asm_by_name_ev);
+    register_ct_intrinsic(dict, "ct-definition-set-body", ct_intrinsic_definition_set_body_ev);
+    register_ct_intrinsic(dict, "ct-definition-set-body-by-name", ct_intrinsic_definition_set_body_by_name_ev);
     register_ct_intrinsic(dict, "ct-definition-rename", ct_intrinsic_definition_rename);
     register_ct_intrinsic(dict, "ct-definition-rename-by-name", ct_intrinsic_definition_rename_by_name);
     register_ct_intrinsic(dict, "ct-definition-clone", ct_intrinsic_definition_clone);
     register_ct_intrinsic(dict, "ct-definition-clone-by-name", ct_intrinsic_definition_clone_by_name);
     register_ct_intrinsic(dict, "ct-definition-unregister", ct_intrinsic_definition_unregister);
     register_ct_intrinsic(dict, "ct-definition-unregister-by-name", ct_intrinsic_definition_unregister_by_name);
-    register_ct_intrinsic(dict, "ct-definition-prefer-l2", ct_intrinsic_definition_prefer_l2);
+    register_ct_intrinsic(dict, "ct-definition-prefer-l2", ct_intrinsic_definition_prefer_l2_ev);
     register_ct_intrinsic(dict, "ct-definition-register-source", ct_intrinsic_definition_register_source);
     register_ct_intrinsic(dict, "ct-definition-predeclare-all", ct_intrinsic_definition_predeclare_all);
     register_ct_intrinsic(dict, "ct-lang-list", ct_intrinsic_lang_list);
@@ -10772,7 +11831,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-output-append-bss", ct_intrinsic_output_append_bss);
     register_ct_intrinsic(dict, "ct-output-set-bss", ct_intrinsic_output_set_bss);
     register_ct_intrinsic(dict, "eval_program", ct_intrinsic_eval_program);
-    register_ct_intrinsic(dict, "ct-definition-prefer-l2-by-name", ct_intrinsic_definition_prefer_l2_by_name);
+    register_ct_intrinsic(dict, "ct-definition-prefer-l2-by-name", ct_intrinsic_definition_prefer_l2_by_name_ev);
 
     Word *ct_word = dictionary_lookup(dict, "CT");
     if (!ct_word) {
@@ -13806,6 +14865,49 @@ static void rs_check(Dictionary *dict, FxDef *defs, size_t count) {
  * definitions, the optimizations on those a program reaches (a library's:
  * all), then the call-site checks on the runtime words it reaches and on
  * the compile-time words. */
+static void event_publish_any(const char *name, CtValue payload);
+
+/* optimization.begin / optimization.end {pass} */
+static void emit_pass_event(const char *name, const char *pass) {
+    if (!event_wanted(name)) return;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("pass"), ct_make_str(pass));
+    event_publish_any(name, ct_make_map(payload));
+}
+
+static size_t emission_text_bytes(Emission *e) {
+    size_t n = 0;
+    for (size_t i = 0; i < e->text.len; i++) if (e->text.data[i]) n += strlen(e->text.data[i]) + 1;
+    return n;
+}
+
+/* emit.section {section, word, bytes_appended} and word.compile.end {name,
+ * kind, duration_ns, size_bytes} after a definition is emitted. */
+static void emit_definition_events(const char *name, bool is_asm, size_t *bytes_before, Emission *e, int64_t started) {
+    bool section = event_wanted("emit.section"), end = event_wanted("word.compile.end");
+    if (!section && !end) return;
+    size_t after = emission_text_bytes(e);
+    if (section) {
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("section"), ct_make_str("text"));
+        ct_map_put(payload, ct_str_key("word"), ct_make_str(name));
+        ct_map_put(payload, ct_str_key("bytes_appended"), ct_make_int(after > *bytes_before ? (int64_t)(after - *bytes_before) : 0));
+        event_publish_any("emit.section", ct_make_map(payload));
+    }
+    *bytes_before = after;
+    if (end) {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+        ct_map_put(payload, ct_str_key("kind"), ct_make_str(is_asm ? "asm" : "regular"));
+        ct_map_put(payload, ct_str_key("duration_ns"),
+                   ct_make_int((int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec - started));
+        ct_map_put(payload, ct_str_key("size_bytes"), ct_make_int(0));
+        event_publish_any("word.compile.end", ct_make_map(payload));
+    }
+}
+
 static void emit_prepare(Parser *parser, Dictionary *dict) {
     if (g_cli_diagnostics) {
         for (size_t i = 0; i < parser->module.forms.len; i++) {
@@ -13842,14 +14944,17 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     if (emit_stack_check) fx_analyse(parser, dict, defs, count, &exact);
     if (emit_unroll || emit_peephole || emit_folding) {
         StrMap *early = emit_library_mode ? NULL : emit_reachable_words(parser, dict);
+        static const char *const pass_names[] = {"loop-unroll", "peephole", "constant-fold"};
         for (int pass = 0; pass < 3; pass++) {
             if ((pass == 0 && !emit_unroll) || (pass == 1 && !emit_peephole) || (pass == 2 && !emit_folding)) continue;
+            emit_pass_event("optimization.begin", pass_names[pass]);
             for (size_t i = 0; i < count; i++) {
                 if (defs[i].is_asm || (early && !strmap_has(early, defs[i].def->name))) continue;
                 if (pass == 0) unroll_constant_loops(dict, defs[i].def);
                 else if (pass == 1) peephole_optimize(defs[i].def);
                 else fold_constants(dict, defs[i].def);
             }
+            emit_pass_event("optimization.end", pass_names[pass]);
         }
         if (early) strmap_free(early);
     }
@@ -14023,6 +15128,27 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     ctx.reach = reach;
     StrVec exported;   /* library mode: the emitted words, in order */
     VEC_INIT(&exported);
+    if (reach && event_wanted("dce.eliminate")) {
+        /* dce.eliminate {name, reason} for each runtime definition main does
+         * not reach, before any is emitted (as the Python compiler). */
+        for (size_t i = 0; i < parser->module.forms.len; i++) {
+            Form form = parser->module.forms.data[i];
+            const char *name = form.kind == FORM_DEF ? ((Definition *)form.ptr)->name : ((AsmDefinition *)form.ptr)->name;
+            bool ct_only = form.kind == FORM_DEF ? ((Definition *)form.ptr)->compile_only
+                                                 : ((AsmDefinition *)form.ptr)->compile_only;
+            if (ct_only || !name || strmap_has(reach, name) || strcmp(name, "<top>") == 0) continue;
+            Word *word = dictionary_lookup(dict, name);
+            if (!word || (form.kind == FORM_DEF ? word->definition != form.ptr : word->asm_def != form.ptr)) continue;
+            /* Only the source's definitions (not words the C compiler makes
+             * itself: `with` locals, its built-in syscall). */
+            if (!word->has_def_token) continue;
+            CtMap *payload = ct_map_new();
+            ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
+            ct_map_put(payload, ct_str_key("reason"), ct_make_str("unreachable"));
+            event_publish_any("dce.eliminate", ct_make_map(payload));
+        }
+    }
+    size_t text_bytes = emission_text_bytes(&emission);
     for (size_t i = 0; i < parser->module.forms.len; i++) {
         Form form = parser->module.forms.data[i];
         if (form.kind == FORM_DEF) {
@@ -14038,7 +15164,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 VEC_PUSH(&emission.text, str_printf("global %s", emit_word_label(&ctx, def->name)));
                 if (!def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             }
+            int64_t started = monotonic_ns();
             emit_definition(&ctx, def);
+            emit_definition_events(def->name, false, &text_bytes, &emission, started);
         } else if (form.kind == FORM_ASM) {
             AsmDefinition *def = (AsmDefinition *)form.ptr;
             if (def->compile_only || (reach && !strmap_has(reach, def->name))) {
@@ -14052,7 +15180,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 VEC_PUSH(&emission.text, str_printf("global %s", emit_word_label(&ctx, def->name)));
                 if (!def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             }
+            int64_t started = monotonic_ns();
             emit_asm_definition(&ctx, def);
+            emit_definition_events(def->name, true, &text_bytes, &emission, started);
         }
     }
     if (ctx.rstack_fail_used) {
@@ -14654,7 +15784,154 @@ static void run_linker(const char *obj_path, const char *exe_path, bool debug, S
     run_cmd(argv.data);
 }
 
+/* ---- l2c's build cache: what a compile read --------------------------------
+ * While the CLI compiles with its cache on, every source file the compile
+ * reads (imports, frontend files, cimport headers) and every import
+ * candidate it looked for and did not find are recorded: the cached
+ * assembly is valid while the files are unchanged and those paths still
+ * do not exist. */
+
+static bool g_deps_on;
+static StrMap g_dep_seen;
+static StrVec g_dep_files, g_dep_absent;
+/* Compile-time code with effects ran (`compile-time`): not cached. */
+static bool g_ct_effects;
+
+static char *dep_abs_path(const char *path) {
+    if (path[0] == '/') return str_dup(path);
+    char cwd[PATH_MAX];
+    if (!getcwd(cwd, sizeof cwd)) return str_dup(path);
+    return str_printf("%s/%s", cwd, path);
+}
+
+static void dep_note(const char *path, bool absent) {
+    if (!g_deps_on || !path || !*path || path[0] == '<') return;
+    char *full = dep_abs_path(path);
+    char *key = str_printf("%c%s", absent ? 'a' : 'f', full);
+    if (strmap_has(&g_dep_seen, key)) {
+        free(key);
+        free(full);
+        return;
+    }
+    strmap_set(&g_dep_seen, key, (void *)1);
+    free(key);
+    VEC_PUSH(absent ? &g_dep_absent : &g_dep_files, full);
+}
+
+/* SHA-256 (FIPS 180-4), for the cache's content hashes. */
+typedef struct { uint32_t h[8]; uint8_t buf[64]; size_t buf_len; uint64_t total; } Sha256;
+
+static const uint32_t sha256_k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+};
+
+#define SHA_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+
+static void sha256_block(Sha256 *s, const uint8_t *p) {
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++) {
+        w[i] = (uint32_t)p[i * 4] << 24 | (uint32_t)p[i * 4 + 1] << 16 | (uint32_t)p[i * 4 + 2] << 8 | p[i * 4 + 3];
+    }
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = SHA_ROR(w[i - 15], 7) ^ SHA_ROR(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = SHA_ROR(w[i - 2], 17) ^ SHA_ROR(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = s->h[0], b = s->h[1], c = s->h[2], d = s->h[3];
+    uint32_t e = s->h[4], f = s->h[5], g = s->h[6], h = s->h[7];
+    for (int i = 0; i < 64; i++) {
+        uint32_t t1 = h + (SHA_ROR(e, 6) ^ SHA_ROR(e, 11) ^ SHA_ROR(e, 25)) + ((e & f) ^ (~e & g)) + sha256_k[i] + w[i];
+        uint32_t t2 = (SHA_ROR(a, 2) ^ SHA_ROR(a, 13) ^ SHA_ROR(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+        h = g; g = f; f = e; e = d + t1;
+        d = c; c = b; b = a; a = t1 + t2;
+    }
+    s->h[0] += a; s->h[1] += b; s->h[2] += c; s->h[3] += d;
+    s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
+}
+
+static void sha256_init(Sha256 *s) {
+    static const uint32_t init[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                                     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    memcpy(s->h, init, sizeof init);
+    s->buf_len = 0;
+    s->total = 0;
+}
+
+static void sha256_update(Sha256 *s, const void *data, size_t len) {
+    const uint8_t *p = (const uint8_t *)data;
+    s->total += len;
+    while (len) {
+        size_t take = 64 - s->buf_len < len ? 64 - s->buf_len : len;
+        memcpy(s->buf + s->buf_len, p, take);
+        s->buf_len += take;
+        p += take;
+        len -= take;
+        if (s->buf_len == 64) {
+            sha256_block(s, s->buf);
+            s->buf_len = 0;
+        }
+    }
+}
+
+/* The digest as 64 hex digits (out: 65 bytes). */
+static void sha256_hex(Sha256 *s, char *out) {
+    uint64_t bits = s->total * 8;
+    uint8_t pad = 0x80;
+    sha256_update(s, &pad, 1);
+    uint8_t zero = 0;
+    while (s->buf_len != 56) sha256_update(s, &zero, 1);
+    uint8_t len_be[8];
+    for (int i = 0; i < 8; i++) len_be[i] = (uint8_t)(bits >> (56 - 8 * i));
+    sha256_update(s, len_be, 8);
+    for (int i = 0; i < 8; i++) sprintf(out + i * 8, "%08x", s->h[i]);
+    out[64] = '\0';
+}
+
+static char *sha256_of_text(const char *text, size_t len) {
+    Sha256 s;
+    sha256_init(&s);
+    sha256_update(&s, text, len);
+    char *out = (char *)xmalloc(65);
+    sha256_hex(&s, out);
+    return out;
+}
+
+/* The content hash of a file, or NULL when it cannot be read. */
+static char *sha256_of_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    Sha256 s;
+    sha256_init(&s);
+    char chunk[65536];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) sha256_update(&s, chunk, got);
+    fclose(f);
+    char *out = (char *)xmalloc(65);
+    sha256_hex(&s, out);
+    return out;
+}
+
+/* A file's identity as the Python compiler's caches compare it: modification
+ * time, size, inode change time and inode.  The kernel sets the change time
+ * on every write, so an edit that restores the size and modification time is
+ * still noticed.  NULL when the file does not exist. */
+static char *file_identity(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0) return NULL;
+    return str_printf("%lld.%09ld:%lld:%lld.%09ld:%llu", (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec,
+                      (long long)st.st_size, (long long)st.st_ctim.tv_sec, st.st_ctim.tv_nsec,
+                      (unsigned long long)st.st_ino);
+}
+
 static char *read_text_file(const char *path) {
+    dep_note(path, false);
     FILE *f = fopen(path, "r");
     if (!f) {
         return NULL;
@@ -15156,14 +16433,19 @@ static char *resolve_import(const char *base_dir, const char *import_path, StrVe
     if (!import_path || !*import_path) {
         return NULL;
     }
+    /* Each candidate that does not exist is recorded: a file created there
+     * later would change what the import finds. */
     if (import_path[0] == '/') {
-        return file_exists(import_path) ? str_dup(import_path) : NULL;
+        if (file_exists(import_path)) return str_dup(import_path);
+        dep_note(import_path, true);
+        return NULL;
     }
     if (base_dir) {
         char *candidate = path_join(base_dir, import_path);
         if (file_exists(candidate)) {
             return candidate;
         }
+        dep_note(candidate, true);
         free(candidate);
     }
     if (include_dirs) {
@@ -15172,25 +16454,13 @@ static char *resolve_import(const char *base_dir, const char *import_path, StrVe
             if (file_exists(candidate)) {
                 return candidate;
             }
+            dep_note(candidate, true);
             free(candidate);
         }
     }
     return NULL;
 }
 
-/* A growing text buffer. */
-typedef struct { char *data; size_t len, cap; } CBuf;
-
-static void cbuf_putn(CBuf *b, const char *s, size_t n) {
-    if (b->len + n + 1 > b->cap) {
-        b->cap = (b->len + n + 1) * 2;
-        b->data = (char *)xrealloc(b->data, b->cap);
-    }
-    memcpy(b->data + b->len, s, n);
-    b->len += n;
-    b->data[b->len] = '\0';
-}
-static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }
 
 /* ---- Custom frontends ----------------------------------------------------- *
  * As the Python compiler: a file whose first nonblank line is
@@ -16139,17 +17409,43 @@ static void c_header_structs(const char *header, CBuf *out) {
 /* The header's text through the C preprocessor (as the Python compiler
  * runs it), or as it is when there is no `cc`. */
 static char *c_header_preprocess(const char *path, const char *raw) {
-    char *cmd = str_printf("cc -E -P '-D__attribute__(x)=' -D__extension__= -D__restrict= '-D__asm__(x)=' '%s' 2>/dev/null",
-                           path);
+    /* With the build cache on, the preprocessor also lists the headers it
+     * read (-MD): they are inputs of the compile too. */
+    char deps_path[] = "/tmp/l2c-cimport-XXXXXX";
+    int deps_fd = g_deps_on ? mkstemp(deps_path) : -1;
+    if (deps_fd >= 0) close(deps_fd);
+    char *deps_flags = deps_fd >= 0 ? str_printf("-MD -MF '%s' ", deps_path) : str_dup("");
+    char *cmd = str_printf("cc -E -P %s'-D__attribute__(x)=' -D__extension__= -D__restrict= '-D__asm__(x)=' '%s' "
+                           "2>/dev/null", deps_flags, path);
+    free(deps_flags);
     FILE *pipe = popen(cmd, "r");
     free(cmd);
-    if (!pipe) return str_dup(raw);
+    if (!pipe) {
+        if (deps_fd >= 0) unlink(deps_path);
+        return str_dup(raw);
+    }
     CBuf b = {0};
     cbuf_puts(&b, "");
     char chunk[4096];
     size_t got;
     while ((got = fread(chunk, 1, sizeof chunk, pipe)) > 0) cbuf_putn(&b, chunk, got);
     int status = pclose(pipe);
+    if (deps_fd >= 0) {
+        /* "target: dep dep \" lines; the first word is the target. */
+        g_deps_on = false;      /* the list itself is not an input */
+        char *deps = read_text_file(deps_path);
+        g_deps_on = true;
+        unlink(deps_path);
+        if (deps) {
+            bool first = true;
+            for (char *w = strtok(deps, " \t\n"); w; w = strtok(NULL, " \t\n")) {
+                if (first) { first = false; continue; }
+                if (strcmp(w, "\\") == 0) continue;
+                dep_note(w, false);
+            }
+            free(deps);
+        }
+    }
     bool blank = true;
     for (size_t i = 0; i < b.len; i++) if (!isspace((unsigned char)b.data[i])) { blank = false; break; }
     if (status != 0 || blank) {
@@ -16161,6 +17457,7 @@ static char *c_header_preprocess(const char *path, const char *raw) {
 
 /* The L2 declarations `cimport` puts in place of its line. */
 static char *c_header_declarations(const char *path) {
+    dep_note(path, false);
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     CBuf raw = {0};
@@ -16395,12 +17692,40 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
     return out;
 }
 
+/* import.begin / import.end {path, depth[, resolved_path]}, as the Python
+ * compiler publishes them while it reads the import graph (before the
+ * compile-time VM of the compilation exists: only the stream gets them). */
+static int g_import_depth;
+
+/* Publishes an event that may come before the compilation's VM exists. */
+static void event_publish_any(const char *name, CtValue payload) {
+    if (g_recovery_vm && l2_event_sub_len) {
+        ct_event_publish(g_recovery_vm, name, payload, NULL);
+    } else if (event_stream_takes(name)) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        event_stream_write(NULL, name, (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec, payload);
+    }
+}
+
+static void import_event(const char *name, const char *path) {
+    if (!event_wanted(name)) return;
+    char *full = realpath(path, NULL);
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("path"), ct_make_str(full ? full : path));
+    ct_map_put(payload, ct_str_key("depth"), ct_make_int(g_import_depth));
+    if (name[7] == 'e') ct_map_put(payload, ct_str_key("resolved_path"), ct_make_str(full ? full : path));
+    free(full);
+    event_publish_any(name, ct_make_map(payload));
+}
+
 static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
     if (strmap_has(visited, path)) {
         return str_dup("");
     }
     strmap_set(visited, path, (void *)1);
     if (g_l2_imports_seen_ready) strmap_set(&g_l2_imports_seen, path, (void *)1);
+    import_event("import.begin", path);
     char *content = read_text_file(path);
     if (!content) {
         fprintf(stderr, "[error] failed to read %s\n", path);
@@ -16409,12 +17734,16 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
     char *marker = frontend_marker(content, path, include_dirs, spans, line_counter);
     if (marker) {
         free(content);
+        import_event("import.end", path);
         return marker;
     }
     char *base_dir = path_dirname(path);
+    g_import_depth++;
     char *out = expand_imports_text(content, path, base_dir, include_dirs, visited, spans, line_counter);
+    g_import_depth--;
     free(content);
     free(base_dir);
+    import_event("import.end", path);
     return out;
 }
 
@@ -16440,12 +17769,16 @@ static char *expand_imports_aliased(const char *path, const char *alias, StrVec 
         fprintf(stderr, "[error] [import-malformed] import ... as %s: %s has a custom frontend\n", alias, path);
         exit(1);
     }
+    import_event("import.begin", path);
     char *renamed = alias_rename_text(content, alias);
     free(content);
     char *base_dir = path_dirname(path);
+    g_import_depth++;
     char *out = expand_imports_text(renamed, path, base_dir, include_dirs, visited, spans, line_counter);
+    g_import_depth--;
     free(renamed);
     free(base_dir);
+    import_event("import.end", path);
     return out;
 }
 
@@ -16653,6 +17986,8 @@ static void parser_start_macro(Parser *parser, const char *name, int param_count
     parser->macro_recording.priority = parser_take_priority(parser);
     parser->macro_recording.name = str_dup(name);
     VEC_INIT(&parser->macro_recording.tokens);
+    VEC_INIT(&parser->macro_recording.toks);
+    parser->macro_recording.def_token = (Token){0};
     parser->macro_recording.param_count = param_count;
 }
 
@@ -16672,6 +18007,16 @@ static void parser_finish_macro(Parser *parser) {
         word->macro_expansion[i] = str_dup(parser->macro_recording.tokens.data[i]);
     }
     word->macro_expansion[parser->macro_recording.tokens.len] = NULL;
+    if (parser->macro_recording.def_token.lexeme) {
+        word->def_token = parser->macro_recording.def_token;
+        word->has_def_token = true;
+    }
+    if (parser->macro_recording.toks.len == parser->macro_recording.tokens.len) {
+        word->macro_expansion_toks = parser->macro_recording.toks.data;
+        VEC_INIT(&parser->macro_recording.toks);
+    } else {
+        VEC_FREE(&parser->macro_recording.toks);
+    }
     if (!word->shadowed) {
         dictionary_register(parser->dictionary, word);
     }
@@ -17572,6 +18917,55 @@ static char *diag_source_line(const char *path, int line) {
 static StrVec g_diag_out;
 static int g_diag_warnings = 0;
 
+/* compile.diagnostic {diagnostic} for a warning or note (as the Python
+ * compiler publishes them when it records one). */
+static void diag_publish(const char *level, const char *code, const char *message, DiagWhere where) {
+    if (!event_wanted("compile.diagnostic")) return;
+    CtMap *d = ct_map_new();
+    ct_map_put(d, ct_str_key("diagnostic"), ct_make_int(1));
+    ct_map_put(d, ct_str_key("severity"), ct_make_str(level));
+    ct_map_put(d, ct_str_key("code"), code ? ct_make_str(code) : ct_make_nil());
+    ct_map_put(d, ct_str_key("category"), ct_make_nil());
+    bool ct_raised = code && strncmp(code, "ct-", 3) == 0 && strlen(code) > 7
+                     && strcmp(code + strlen(code) - 7, "-raised") == 0;
+    ct_map_put(d, ct_str_key("phase"), ct_raised ? ct_make_str("ct-diagnostic") : ct_make_nil());
+    ct_map_put(d, ct_str_key("message"), ct_make_str(message));
+    if (where.path && where.line > 0) {
+        /* Code point offsets when the place is a token (it has a length). */
+        int64_t start = 0, end = 0;
+        int column = where.column > 0 ? where.column : 1;
+        int end_column = where.length > 1 ? column + where.length : column;
+        if (where.length > 1) {
+            char *src = read_text_file(where.path);
+            if (src) {
+                int64_t line = 1, offset = 0;
+                for (const unsigned char *q = (const unsigned char *)src; *q && line < where.line; q++) {
+                    if ((*q & 0xC0) != 0x80) offset++;
+                    if (*q == '\n') line++;
+                }
+                start = offset + column - 1;
+                end = offset + end_column - 1;
+                free(src);
+            }
+        }
+        CtMap *o = ct_map_new();
+        ct_map_put(o, ct_str_key("path"), ct_make_str(where.path));
+        ct_map_put(o, ct_str_key("start"), ct_make_int(start));
+        ct_map_put(o, ct_str_key("end"), ct_make_int(end));
+        ct_map_put(o, ct_str_key("start_line"), ct_make_int(where.line));
+        ct_map_put(o, ct_str_key("start_column"), ct_make_int(column));
+        ct_map_put(o, ct_str_key("end_line"), ct_make_int(where.line));
+        ct_map_put(o, ct_str_key("end_column"), ct_make_int(end_column));
+        ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
+    } else {
+        ct_map_put(d, ct_str_key("primary"), ct_make_nil());
+    }
+    ct_map_put(d, ct_str_key("related"), ct_make_list(ct_list_new()));
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("diagnostic"), ct_make_map(d));
+    event_publish_any("compile.diagnostic", ct_make_map(payload));
+}
+
 static void diag_print_level(const char *level, const char *code, const char *message, DiagWhere where, StrVec *notes,
                              StrVec *helps) {
     bool color = diag_color();
@@ -17619,6 +19013,7 @@ static void diag_print_level(const char *level, const char *code, const char *me
     fclose(out);
     VEC_PUSH(&g_diag_out, text);
     if (strcmp(level, "warning") == 0) g_diag_warnings++;
+    if (strcmp(level, "error") != 0) diag_publish(level, code, message, where);
 }
 
 static void diag_print(const char *code, const char *message, DiagWhere where, StrVec *notes, StrVec *helps) {
@@ -18108,18 +19503,354 @@ static void parser_frontend_import(Parser *parser, Token import_tok) {
     parser_frontend_unit(parser, index);
 }
 
+/* ---- --preview (l2c) -----------------------------------------------------
+ * As the Python compiler's: a trace of the compile-time code the parse ran
+ * (`compile-time WORD` and immediate words: what they read, the
+ * compile-time stack before and after, the ops they added), then the
+ * transformed source of the root file's definitions. */
+
+static CBuf g_preview_trace;
+static int g_preview_events;
+
+/* A value as the trace shows it (at most max_len characters). */
+static char *preview_value_repr(Parser *parser, CtValue v, size_t max_len) {
+    char *text;
+    switch (v.kind) {
+    case CT_INT:
+        text = v.sub == 1 ? str_dup(v.as.i64 ? "True" : "False") : str_printf("%lld", (long long)v.as.i64);
+        break;
+    case CT_NIL: text = str_dup("None"); break;
+    case CT_STR: {
+        CBuf b = {0};
+        cbuf_puts(&b, "\"");
+        for (const char *p = v.as.str; *p; p++) {
+            if (*p == '\\') cbuf_puts(&b, "\\\\");
+            else if (*p == '\n') cbuf_puts(&b, "\\n");
+            else if (*p == '"') cbuf_puts(&b, "\\\"");
+            else cbuf_putn(&b, p, 1);
+        }
+        cbuf_puts(&b, "\"");
+        text = b.data;
+        break;
+    }
+    case CT_TOKEN: {
+        SourceLocation *loc = location_for_token(parser, v.as.token);
+        int line = v.as.token.src_path ? v.as.token.line : loc->line;
+        text = str_printf("Token(%s@%d:%d)", v.as.token.lexeme ? v.as.token.lexeme : "", line, v.as.token.column);
+        free(loc->path);
+        free(loc);
+        break;
+    }
+    case CT_LIST: text = str_printf("list(len=%zu)", v.as.list->items.len); break;
+    case CT_MAP: text = str_printf("map(len=%zu)", v.as.map->len); break;
+    case CT_SYNTAX: text = str_printf("Syntax(len=%zu)", v.as.list->items.len); break;
+    case CT_HANDLE:
+        text = str_printf("%s(%lld)", v.sub == CT_HANDLE_REWRITE ? "RewriteHandle"
+                                      : v.sub == CT_HANDLE_TOKEN_HOOK ? "TokenHookHandle" : "DefinitionHandle",
+                          (long long)v.as.i64);
+        break;
+    default: text = str_dup("<unprintable>"); break;
+    }
+    if (strlen(text) > max_len) {
+        text[max_len - 3] = '\0';
+        char *cut = str_printf("%s...", text);
+        free(text);
+        text = cut;
+    }
+    return text;
+}
+
+/* The top of the compile-time stack (at most 8 values), as " | " parts. */
+static StrVec preview_stack_snapshot(Parser *parser) {
+    StrVec out;
+    VEC_INIT(&out);
+    CompileTimeVM *vm = parser->ct_vm;
+    if (!vm) return out;
+    size_t n = vm->stack.len, first = n > 8 ? n - 8 : 0;
+    if (n > 8) VEC_PUSH(&out, str_printf("... (%zu more)", n - 8));
+    for (size_t i = first; i < n; i++) VEC_PUSH(&out, preview_value_repr(parser, vm->stack.data[i], 120));
+    return out;
+}
+
+/* Python's repr of a float: the shortest text that reads back the same. */
+static char *preview_float_text(double f) {
+    char buf[64];
+    for (int precision = 1; precision <= 17; precision++) {
+        snprintf(buf, sizeof buf, "%.*g", precision, f);
+        if (strtod(buf, NULL) == f) break;
+    }
+    if (!strpbrk(buf, ".eEn")) strcat(buf, ".0");     /* 2.0, not 2 */
+    return str_dup(buf);
+}
+
+static char *preview_literal_text(Op *op) {
+    if (op->lit_kind == LIT_INT) return str_printf("%lld", (long long)op->data.i64);
+    if (op->lit_kind == LIT_FLOAT) return preview_float_text(op->data.f64);
+    CBuf b = {0};
+    cbuf_puts(&b, "\"");
+    for (const char *p = op->data.str ? op->data.str : ""; *p; p++) {
+        if (*p == '\\') cbuf_puts(&b, "\\\\");
+        else if (*p == '"') cbuf_puts(&b, "\\\"");
+        else if (*p == '\n') cbuf_puts(&b, "\\n");
+        else cbuf_putn(&b, p, 1);
+    }
+    cbuf_puts(&b, "\"");
+    return b.data;
+}
+
+static const char *op_name(OpKind kind);
+
+/* One op as the transformed source shows it. */
+static char *preview_format_op(Op *op) {
+    switch (op->kind) {
+    case OP_LITERAL: return preview_literal_text(op);
+    case OP_WORD: return str_dup(op->data.word ? op->data.word : "");
+    case OP_WORD_PTR: return str_printf("&%s", op->data.word ? op->data.word : "");
+    case OP_RET: return str_dup("ret");
+    case OP_LABEL: return str_printf("label %s", op->data.label ? op->data.label : "");
+    case OP_LIST_BEGIN: return str_dup("[");
+    case OP_LIST_END: return str_dup("]");
+    case OP_BRANCH_ZERO: return str_printf("branch_zero %s", op->data.label ? op->data.label : "");
+    case OP_JUMP: return str_printf("jump %s", op->data.label ? op->data.label : "");
+    case OP_FOR_BEGIN: case OP_FOR_END:
+        return str_printf("%s {'loop': '%s', 'end': '%s'}", op_name(op->kind),
+                          op->data.loop.loop ? op->data.loop.loop : "", op->data.loop.end ? op->data.loop.end : "");
+    case OP_BSS_LIST: {
+        BssList *list = (BssList *)op->data.ptr;
+        CBuf b = {0};
+        cbuf_puts(&b, "{");
+        for (size_t i = 0; list && i < list->value_count; i++) {
+            char *v = str_printf(" %lld", (long long)list->values[i]);
+            cbuf_puts(&b, v);
+            free(v);
+        }
+        cbuf_puts(&b, " }");
+        if (list && (size_t)list->size != list->value_count) {
+            char *v = str_printf(" :%lld", (long long)list->size);
+            cbuf_puts(&b, v);
+            free(v);
+        }
+        return b.data;
+    }
+    default: return str_dup(op_name(op->kind));
+    }
+}
+
+static void preview_record(Parser *parser, const char *kind, const char *word, Token *at, StrVec *consumed,
+                           StrVec *before, StrVec *after, OpVec *body, size_t body_from) {
+    CBuf *b = &g_preview_trace;
+    char *line;
+    char *where = str_dup("");
+    if (at && at->lexeme) {
+        SourceLocation *loc = location_for_token(parser, *at);
+        const char *file = at->src_path && at->src_path[0] != '<' ? at->src_path : loc->full_path;
+        int ln = at->src_path && at->src_path[0] != '<' ? at->line : loc->line;
+        char *full = file ? realpath(file, NULL) : NULL;
+        free(where);
+        where = file ? str_printf(" @%s:%d:%d", full ? full : file, ln, at->column)
+                     : str_printf(" @%d:%d", ln, at->column);
+        free(full);
+        free(loc->path);
+        free(loc);
+    }
+    line = str_printf("%d. %s %s%s\n", ++g_preview_events, kind, word, where);
+    cbuf_puts(b, line);
+    free(line);
+    free(where);
+    if (consumed->len) {
+        cbuf_puts(b, "   consumed:");
+        for (size_t i = 0; i < consumed->len; i++) {
+            cbuf_puts(b, " ");
+            cbuf_puts(b, consumed->data[i]);
+        }
+        cbuf_puts(b, "\n");
+    }
+    for (int side = 0; side < 2; side++) {
+        StrVec *stack = side ? after : before;
+        cbuf_puts(b, side ? "   stack-after:  " : "   stack-before: ");
+        if (!stack->len) cbuf_puts(b, "(empty)");
+        for (size_t i = 0; i < stack->len; i++) {
+            if (i) cbuf_puts(b, " | ");
+            cbuf_puts(b, stack->data[i]);
+        }
+        cbuf_puts(b, "\n");
+    }
+    if (body && body->len > body_from) {
+        cbuf_puts(b, "   emitted:\n");
+        size_t n = body->len - body_from;
+        for (size_t i = 0; i < n && i < 12; i++) {
+            char *text = preview_format_op(&body->data[body_from + i]);
+            if (strlen(text) > 80 && body->data[body_from + i].kind == OP_LITERAL) {
+                text[77] = '\0';
+                char *cut = str_printf("%s...", text);
+                free(text);
+                text = cut;
+            }
+            line = str_printf("     - %s\n", text);
+            cbuf_puts(b, line);
+            free(line);
+            free(text);
+        }
+        if (n > 12) {
+            line = str_printf("     - ... (%zu more)\n", n - 12);
+            cbuf_puts(b, line);
+            free(line);
+        }
+    }
+}
+
+/* The names the root file defines (word, :asm, macro, struct, cstruct,
+ * extern), as the Python compiler picks the definitions to show. */
+static StrMap *preview_focus_names(Parser *parser, const char *path) {
+    char *text = path ? read_text_file(path) : NULL;
+    if (!text) return NULL;
+    Tokenizer tokenizer;
+    tokenizer_init(&tokenizer, parser->reader, text);
+    TokenVec toks;
+    VEC_INIT(&toks);
+    Token t;
+    while (tokenizer_next(&tokenizer, &t)) VEC_PUSH(&toks, t);
+    StrMap *names = (StrMap *)xmalloc(sizeof(StrMap));
+    strmap_init(names);
+    bool any = false;
+    for (size_t i = 0; i < toks.len; i++) {
+        const char *lex = toks.data[i].lexeme;
+        bool definer = !strcmp(lex, "word") || !strcmp(lex, ":asm") || !strcmp(lex, ":py") || !strcmp(lex, "macro")
+                       || !strcmp(lex, "struct") || !strcmp(lex, "cstruct");
+        if (definer || !strcmp(lex, "extern")) {
+            for (size_t k = i + 1; k < toks.len && k <= i + (definer ? 1 : 2); k++) {
+                const char *cand = toks.data[k].lexeme;
+                bool ident = cand[0] && (isalpha((unsigned char)cand[0]) || cand[0] == '_');
+                for (const char *c = cand; ident && *c; c++) ident = isalnum((unsigned char)*c) || *c == '_';
+                if (ident) {
+                    strmap_set(names, cand, (void *)1);
+                    any = true;
+                    break;
+                }
+                if (definer) break;
+            }
+            if (definer) i++;
+        }
+    }
+    VEC_FREE(&toks);
+    if (!any) {
+        strmap_free(names);
+        free(names);
+        return NULL;
+    }
+    return names;
+}
+
+static void preview_flags(CBuf *b, bool immediate, bool compile_only, bool runtime_only, bool inline_def) {
+    if (!immediate && !compile_only && !runtime_only && !inline_def) return;
+    cbuf_puts(b, "# flags:");
+    if (immediate) cbuf_puts(b, " immediate");
+    if (compile_only) cbuf_puts(b, " compile-only");
+    if (runtime_only) cbuf_puts(b, " runtime-only");
+    if (inline_def) cbuf_puts(b, " inline");
+    cbuf_puts(b, "\n");
+}
+
+/* The transformed source (after macros and compile-time code). */
+static char *preview_transformed_source(Parser *parser, const char *root) {
+    StrMap *focus = preview_focus_names(parser, root);
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    const struct { const char *title; StrVec *lines; } sections[] = {
+        {"# text preamble fragments", parser->custom_prelude},
+        {"# data fragments", parser->custom_data},
+        {"# runtime bss buffer", parser->bss_replaced ? parser->custom_bss : NULL},
+    };
+    for (size_t s = 0; s < ARRAY_LEN(sections); s++) {
+        StrVec *lines = sections[s].lines;
+        if (!lines || (!lines->len && s < 2)) continue;
+        cbuf_puts(&b, sections[s].title);
+        cbuf_puts(&b, "\n");
+        for (size_t i = 0; i < lines->len; i++) {
+            cbuf_puts(&b, "#   ");
+            cbuf_puts(&b, lines->data[i]);
+            cbuf_puts(&b, "\n");
+        }
+        cbuf_puts(&b, "\n");
+    }
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        Form form = parser->module.forms.data[i];
+        if (form.kind == FORM_DEF) {
+            Definition *def = (Definition *)form.ptr;
+            if (def->name && strcmp(def->name, "<top>") == 0) {
+                /* Top-level code: its ops as they are. */
+                for (size_t k = 0; k < def->body.len; k++) {
+                    char *text = preview_format_op(&def->body.data[k]);
+                    cbuf_puts(&b, text);
+                    cbuf_puts(&b, "\n");
+                    free(text);
+                }
+                continue;
+            }
+            if (focus && !strmap_has(focus, def->name)) continue;
+            cbuf_puts(&b, "word ");
+            cbuf_puts(&b, def->name);
+            cbuf_puts(&b, "\n");
+            for (size_t k = 0; k < def->body.len; k++) {
+                char *text = preview_format_op(&def->body.data[k]);
+                cbuf_puts(&b, "    ");
+                cbuf_puts(&b, text);
+                cbuf_puts(&b, "\n");
+                free(text);
+            }
+            cbuf_puts(&b, "end\n");
+            preview_flags(&b, def->immediate, def->compile_only, def->runtime_only, def->inline_def);
+            cbuf_puts(&b, "\n");
+        } else {
+            AsmDefinition *def = (AsmDefinition *)form.ptr;
+            if (focus && !strmap_has(focus, def->name)) continue;
+            cbuf_puts(&b, ":asm ");
+            cbuf_puts(&b, def->name);
+            cbuf_puts(&b, " {\n");
+            const char *p = def->body ? def->body : "";
+            if (!*p) cbuf_puts(&b, "    \n");
+            while (*p) {
+                size_t n = strcspn(p, "\n");
+                cbuf_puts(&b, "    ");
+                cbuf_putn(&b, p, n);
+                cbuf_puts(&b, "\n");
+                p += n;
+                if (*p) p++;
+            }
+            cbuf_puts(&b, "}\n;\n");
+            preview_flags(&b, def->immediate, def->compile_only, def->runtime_only, def->inline_def);
+            cbuf_puts(&b, "\n");
+        }
+    }
+    if (focus) {
+        strmap_free(focus);
+        free(focus);
+    }
+    /* Trailing blank lines go (as Python's rstrip). */
+    while (b.len && (b.data[b.len - 1] == '\n' || b.data[b.len - 1] == ' ')) b.data[--b.len] = '\0';
+    return b.data;
+}
+
 /* word.compile.begin and compile (a definition starts), word.compile.end
  * (it is complete), as the Python compiler publishes them. */
 static void parser_publish_definition(Parser *parser, const char *name, const char *kind, Token *at, size_t size) {
-    if (!l2_events_enabled || !l2_event_sub_len || !parser->ct_vm) return;
+    if (!parser->ct_vm || !(at ? event_wanted("word.compile.begin") || event_wanted("compile")
+                               : event_wanted("word.compile.end"))) return;
     CtMap *payload = ct_map_new();
     ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
     ct_map_put(payload, ct_str_key("kind"), ct_make_str(kind));
     if (at) {
         CtMap *loc = ct_map_new();
-        ct_map_put(loc, ct_str_key("path"), ct_make_str(at->src_path ? at->src_path : "<eval>"));
-        ct_map_put(loc, ct_str_key("line"), ct_make_int(at->line));
+        /* The token's own file and line (as the Python compiler gives them). */
+        SourceLocation *where = location_for_token(parser, *at);
+        const char *file = at->src_path && at->src_path[0] != '<' ? at->src_path : where->full_path;
+        char *full = file ? realpath(file, NULL) : NULL;
+        ct_map_put(loc, ct_str_key("path"), ct_make_str(full ? full : file ? file : "<eval>"));
+        free(full);
+        ct_map_put(loc, ct_str_key("line"), ct_make_int(at->src_path && at->src_path[0] != '<' ? at->line : where->line));
         ct_map_put(loc, ct_str_key("column"), ct_make_int(at->column));
+        free(where->path);
+        free(where);
         ct_map_put(payload, ct_str_key("source_location"), ct_make_map(loc));
         ct_map_put(payload, ct_str_key("phase"), ct_make_str("begin"));
         ct_event_publish(parser->ct_vm, "word.compile.begin", ct_make_map(payload), NULL);
@@ -18215,6 +19946,7 @@ static void parser_run_loop_body(Parser *parser) {
                 parser_finish_macro(parser);
             } else {
                 VEC_PUSH(&parser->macro_recording.tokens, str_dup(token.lexeme));
+                VEC_PUSH(&parser->macro_recording.toks, token);
             }
             continue;
         }
@@ -18222,7 +19954,7 @@ static void parser_run_loop_body(Parser *parser) {
          * grammar rewrites: a rewrite replaces tokens at the cursor and the
          * loop reads the replacement. */
         /* A frontend's tokens are read as they are. */
-        if (!token.canonical) {
+        if (!token.canonical && !(parser->macro_body.active && parser->macro_body.quote_body)) {
             if (parser->rewrites && parser_try_rewrite(parser, 0)) continue;
             if (parser->pack_len && parser_run_pack_hooks(parser, token)) continue;
             if (parser->rewrites && parser_try_rewrite(parser, 1)) continue;
@@ -18493,7 +20225,7 @@ static void parser_run_loop_body(Parser *parser) {
                     form.ptr = def;
                     VEC_PUSH(&parser->module.forms, form);
                 }
-                if (word->source_src && word->source_src == token.src && token.end > word->source_start) {
+                if (word->source_src && word->source_src == token.src && !token.chain && token.end > word->source_start) {
                     word->source_text = ct_strndup(token.src + word->source_start,
                                                    (size_t)(token.end - word->source_start));
                 }
@@ -18551,6 +20283,9 @@ static void parser_run_loop_body(Parser *parser) {
             }
             size_t body_start = (size_t)brace.end;
             size_t body_end = body_start;
+            /* The raw text is used only when both braces were read from the
+             * parser's own source (not made by an expansion). */
+            bool raw = brace.src == parser->source && !brace.chain;
             /* Collect the body tokens; used as fallback when the tokens
              * were injected (via ct-parser-inject) and don't carry valid
              * source positions we can slice from parser->source. */
@@ -18560,6 +20295,7 @@ static void parser_run_loop_body(Parser *parser) {
                 Token next = parser_next_token(parser);
                 if (next.lexeme && strcmp(next.lexeme, "}") == 0) {
                     body_end = (size_t)next.start;
+                    raw = raw && next.src == parser->source && !next.chain;
                     break;
                 }
                 if (next.lexeme) {
@@ -18567,7 +20303,7 @@ static void parser_run_loop_body(Parser *parser) {
                 }
             }
             char *body = NULL;
-            if (body_end > body_start && parser->source) {
+            if (raw && body_end > body_start && parser->source) {
                 size_t body_len = body_end - body_start;
                 body = (char *)xmalloc(body_len + 1);
                 memcpy(body, parser->source + body_start, body_len);
@@ -18617,6 +20353,8 @@ static void parser_run_loop_body(Parser *parser) {
             word->asm_def = def;
             word->definition = NULL;
             word->inline_def = def->inline_def;
+            word->def_token = token;         /* its `:asm`, the definition's origin */
+            word->has_def_token = true;
             Form form = {0};
             form.kind = FORM_ASM;
             form.ptr = def;
@@ -18977,6 +20715,10 @@ static QuotePart *quote_build_rep_parts(Token *toks, size_t from, size_t to, siz
         memset(part, 0, sizeof(*part));
         part->line = tok->line;
         part->column = tok->column;
+        part->src = tok->src ? tok->src : tok->place_src;
+        part->src_path = tok->src ? tok->src_path : tok->place_path;
+        part->start = tok->src ? tok->start : tok->place_start;
+        part->end = tok->src ? tok->end : tok->place_end;
         size_t close, after;
         char *separator;
         int minimum;
@@ -19079,6 +20821,10 @@ static void parser_parse_quotation(Parser *parser) {
         memset(part, 0, sizeof(*part));
         part->line = tok->line;
         part->column = tok->column;
+        part->src = tok->src ? tok->src : tok->place_src;
+        part->src_path = tok->src ? tok->src_path : tok->place_path;
+        part->start = tok->src ? tok->start : tok->place_start;
+        part->end = tok->src ? tok->end : tok->place_end;
         {
             size_t close, after;
             char *separator;
@@ -19210,14 +20956,184 @@ static TokenVec parser_macro_argument(Parser *parser, const char *macro_name, bo
 }
 
 /* Expand `word` at the parser's input, appending its output to `out`. */
+/* --macro-profile: per macro, its expansions, the tokens they made, and
+ * their total and longest time (in order of first expansion). */
+typedef struct { char *name; int64_t calls, tokens, total_ns, max_ns; } MacroProfileRow;
+static MacroProfileRow *g_macro_profile;
+static size_t g_macro_profile_len, g_macro_profile_cap;
+/* Expansions of one invocation (a recovery retry re-expands it). */
+static StrMap g_macro_attempts;
+static bool g_macro_attempts_ready;
+
+
+static void macro_profile_add(const char *name, size_t tokens, int64_t ns) {
+    MacroProfileRow *row = NULL;
+    for (size_t i = 0; i < g_macro_profile_len && !row; i++) {
+        if (strcmp(g_macro_profile[i].name, name) == 0) row = &g_macro_profile[i];
+    }
+    if (!row) {
+        if (g_macro_profile_len == g_macro_profile_cap) {
+            g_macro_profile_cap = g_macro_profile_cap ? g_macro_profile_cap * 2 : 16;
+            g_macro_profile = (MacroProfileRow *)xrealloc(g_macro_profile, g_macro_profile_cap * sizeof *row);
+        }
+        row = &g_macro_profile[g_macro_profile_len++];
+        *row = (MacroProfileRow){str_dup(name), 0, 0, 0, 0};
+    }
+    row->calls++;
+    row->tokens += (int64_t)tokens;
+    row->total_ns += ns;
+    if (ns > row->max_ns) row->max_ns = ns;
+}
+
+static int macro_profile_cmp(const void *a, const void *b) {
+    const MacroProfileRow *x = (const MacroProfileRow *)a, *y = (const MacroProfileRow *)b;
+    if (x->calls != y->calls) return x->calls > y->calls ? -1 : 1;
+    if (x->total_ns != y->total_ns) return x->total_ns > y->total_ns ? -1 : 1;
+    return strcmp(x->name, y->name);
+}
+
+/* The report, as the Python compiler formats it. */
+static char *macro_profile_report(void) {
+    if (!g_macro_profile_len) return str_dup("[macro-profile] no macro expansions recorded");
+    qsort(g_macro_profile, g_macro_profile_len, sizeof(MacroProfileRow), macro_profile_cmp);
+    CBuf b = {0};
+    cbuf_puts(&b, "[macro-profile] name calls tokens total-ms avg-us max-us");
+    for (size_t i = 0; i < g_macro_profile_len; i++) {
+        MacroProfileRow *r = &g_macro_profile[i];
+        char *line = str_printf("\n[macro-profile] %s %lld %lld %.3f %.2f %.2f", r->name, (long long)r->calls,
+                                (long long)r->tokens, r->total_ns / 1e6, r->calls ? (double)r->total_ns / r->calls / 1e3 : 0.0,
+                                r->max_ns / 1e3);
+        cbuf_puts(&b, line);
+        free(line);
+    }
+    return b.data;
+}
+
+/* "path:line:column" of a token for the previews (its origin's file). */
+static char *preview_where(Token *tok) {
+    CtValue origin = ct_token_origin_value(tok);
+    CtValue path = ct_map_get_or_nil(origin.as.map, "path");
+    CtValue line = ct_map_get_or_nil(origin.as.map, "start_line");
+    CtValue column = ct_map_get_or_nil(origin.as.map, "start_column");
+    if (path.kind == CT_STR && strcmp(path.as.str, "<eval>") != 0) {
+        return str_printf("%s:%lld:%lld", path.as.str, (long long)line.as.i64, (long long)column.as.i64);
+    }
+    return str_printf("%d:%d", tok->line, tok->column + 1);
+}
+
+/* --macro-preview: one macro expansion, at its call site. */
+static void macro_preview_print(const char *name, Token *trigger, TokenVec *out, size_t from) {
+    CBuf b = {0};
+    cbuf_puts(&b, "");
+    for (size_t i = from; i < out->len; i++) {
+        if (i > from) cbuf_puts(&b, " ");
+        cbuf_puts(&b, out->data[i].lexeme ? out->data[i].lexeme : "");
+    }
+    if (b.len > 240) {
+        b.data[237] = '\0';
+        b.len = 237;
+        cbuf_puts(&b, "...");
+    }
+    char *where = preview_where(trigger);
+    FILE *err = g_l2_stderr_real ? g_l2_stderr_real : stderr;
+    fprintf(err, "[macro-preview] %s at %s\n  expand: %s\n", name, where, b.data);
+    fflush(err);
+    free(where);
+    free(b.data);
+}
+
+static void parser_macro_expand_body(Parser *parser, Word *word, TokenVec *out, Token trigger);
+
+/* A macro expansion: macro.expansion {macro, call-site, depth, attempt,
+ * status, tokens | code, phase} as the Python compiler publishes it, and
+ * the --macro-preview / --macro-profile records. */
 static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) {
+    Token trigger = parser->has_last_token ? parser->last_token : (Token){0};
+    if (g_macro_hotness_on) {
+        if (!g_macro_hotness_ready) {
+            strmap_init(&g_macro_hotness);
+            g_macro_hotness_ready = true;
+        }
+        strmap_set(&g_macro_hotness, word->name, (void *)1);
+    }
+    bool observed = event_wanted("macro.expansion");
+    if (!observed && !g_macro_preview && !g_macro_profile_on) {
+        parser_macro_expand_body(parser, word, out, trigger);
+        return;
+    }
+    size_t out_start = out->len;
+    int64_t depth = (int64_t)parser->macro_ctx_len;
+    int64_t attempt = 1;
+    if (observed) {
+        if (!g_macro_attempts_ready) {
+            strmap_init(&g_macro_attempts);
+            g_macro_attempts_ready = true;
+        }
+        /* The trigger token's identity: its place and expansion frames. */
+        char *key = str_printf("%p:%p:%d:%d:%s:%lld", (const void *)trigger.src, (const void *)trigger.chain,
+                               trigger.line, trigger.start, word->name, (long long)depth);
+        attempt = (int64_t)(intptr_t)strmap_get(&g_macro_attempts, key) + 1;
+        strmap_set(&g_macro_attempts, key, (void *)(intptr_t)attempt);
+        free(key);
+    }
+    int64_t started = g_macro_profile_on ? monotonic_ns() : 0;
+    jmp_buf guard;
+    jmp_buf *outer = g_l2_exit_guard;
+    if (observed && outer) {
+        if (setjmp(guard) != 0) {
+            /* The expansion failed: published, then the error goes on. */
+            g_l2_exit_guard = outer;
+            const char *pending = g_pending_error_code;
+            const char *code = NULL, *category = NULL, *phase = NULL;
+            char *message = NULL;
+            if (g_l2_stderr_real) {
+                fflush(stderr);
+                const char *text = g_l2_capture_buf ? g_l2_capture_buf : "";
+                const char *last = NULL;
+                for (const char *p = strstr(text, "[error] "); p; p = strstr(p + 1, "[error] ")) last = p;
+                if (last) message = ct_strndup(last + 8, strcspn(last + 8, "\n"));
+            }
+            l2_error_code_of(message ? message : "", &code, &category, &phase);
+            g_pending_error_code = pending;
+            free(message);
+            CtMap *payload = ct_map_new();
+            ct_map_put(payload, ct_str_key("macro"), ct_make_str(word->name));
+            ct_map_put(payload, ct_str_key("call-site"), ct_token_origin_value(&trigger));
+            ct_map_put(payload, ct_str_key("depth"), ct_make_int(depth));
+            ct_map_put(payload, ct_str_key("attempt"), ct_make_int(attempt));
+            ct_map_put(payload, ct_str_key("status"), ct_make_str("failed"));
+            ct_map_put(payload, ct_str_key("code"), ct_make_str(code));
+            ct_map_put(payload, ct_str_key("phase"), phase ? ct_make_str(phase) : ct_make_nil());
+            ct_event_publish(parser->ct_vm, "macro.expansion", ct_make_map(payload), NULL);
+            exit(1);
+        }
+        g_l2_exit_guard = &guard;
+    }
+    parser_macro_expand_body(parser, word, out, trigger);
+    if (observed && outer) g_l2_exit_guard = outer;
+    if (g_macro_profile_on) macro_profile_add(word->name, out->len - out_start, monotonic_ns() - started);
+    if (observed) {
+        CtList *tokens = ct_list_new();
+        for (size_t i = out_start; i < out->len; i++) VEC_PUSH(&tokens->items, ct_make_token(out->data[i]));
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("macro"), ct_make_str(word->name));
+        ct_map_put(payload, ct_str_key("call-site"), ct_token_origin_value(&trigger));
+        ct_map_put(payload, ct_str_key("depth"), ct_make_int(depth));
+        ct_map_put(payload, ct_str_key("attempt"), ct_make_int(attempt));
+        ct_map_put(payload, ct_str_key("status"), ct_make_str("success"));
+        ct_map_put(payload, ct_str_key("tokens"), ct_make_list(tokens));
+        ct_event_publish(parser->ct_vm, "macro.expansion", ct_make_map(payload), NULL);
+    }
+    if (g_macro_preview) macro_preview_print(word->name, &trigger, out, out_start);
+}
+
+static void parser_macro_expand_body(Parser *parser, Word *word, TokenVec *out, Token trigger) {
     /* A macro runs at compile time (as the Python compiler checks it). */
     if (word->runtime_only) {
         fprintf(stderr, "[error] [ct-runtime-only-target] macro '%s' is runtime-only and cannot run at compile time\n",
                 word->name);
         exit(1);
     }
-    Token trigger = parser->has_last_token ? parser->last_token : (Token){0};
     size_t out_start = out->len;
     int param_count = word->macro_param_count;
     TokenVec *args = param_count > 0 ? (TokenVec *)xmalloc((size_t)param_count * sizeof(TokenVec)) : NULL;
@@ -19281,6 +21197,12 @@ static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) 
                 }
             }
             Token tok = {0};
+            if (word->macro_expansion_toks) {
+                /* Its place in the macro's body, for its origin. */
+                tok.line = word->macro_expansion_toks[i].line;
+                tok.column = word->macro_expansion_toks[i].column;
+                token_set_place(&tok, &word->macro_expansion_toks[i]);
+            }
             tok.lexeme = str_dup(item);
             VEC_PUSH(out, tok);
         }
@@ -19935,7 +21857,9 @@ static void parser_handle_token(Parser *parser, Token token) {
             exit(1);
         }
         parser_start_macro(parser, name.lexeme, 0);
+        parser->macro_recording.def_token = token;      /* `const`: the definition's origin */
         VEC_PUSH(&parser->macro_recording.tokens, str_dup(value.lexeme));
+        VEC_PUSH(&parser->macro_recording.toks, value);
         parser_finish_macro(parser);
         return;
     }
@@ -20024,6 +21948,33 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->macro_body.def = def;
         parser->macro_body.token_start = parser->pos;
         parser->macro_body.start_token = token;
+        parser->macro_body.quote_body = false;
+        {
+            /* Tokens are read only as far as the quotation goes. */
+            size_t at = parser->pos;
+            ensure_tokens(parser, at);
+            if (at < parser->tokens.len && strcmp(parser->tokens.data[at].lexeme, "`") == 0) {
+                size_t end = at + 1;
+                bool unquote = false;
+                for (;; end++) {
+                    ensure_tokens(parser, end + 1);
+                    if (end >= parser->tokens.len || strcmp(parser->tokens.data[end].lexeme, "`") == 0) break;
+                    Token *t = parser->tokens.data;
+                    size_t n = parser->tokens.len;
+                    size_t len = strlen(t[end].lexeme);
+                    if (len && t[end].lexeme[len - 1] == '$' && t[end].lexeme[0] != '\\' && end + 1 < n
+                        && strcmp(t[end + 1].lexeme, "(") == 0 && t[end + 1].src == t[end].src
+                        && t[end + 1].start == t[end].end) {
+                        unquote = true;
+                    }
+                }
+                ensure_tokens(parser, end + 2);
+                Token *t = parser->tokens.data;
+                parser->macro_body.quote_body = !unquote && end + 2 < parser->tokens.len
+                                                && strcmp(t[end + 1].lexeme, "emit") == 0
+                                                && strcmp(t[end + 2].lexeme, ";") == 0;
+            }
+        }
         return;
     }
 
@@ -20106,6 +22057,11 @@ static void parser_handle_token(Parser *parser, Token token) {
         }
         if (word->runtime_only || word->immediate) {
             fprintf(stderr, "[error] event listener '%s' must be compile-only\n", word->name);
+            exit(1);
+        }
+        if (g_events_hard_disabled) {
+            fprintf(stderr, "[error] [event-bus-disabled] on-event: events are disabled for this compilation "
+                            "(--no-events)\n");
             exit(1);
         }
         word->compile_only = true;
@@ -20194,13 +22150,28 @@ static void parser_handle_token(Parser *parser, Token token) {
         /* What it leaves is compile-time data, not the program's (in eval
          * the two share a stack). */
         size_t depth = parser->ct_vm->stack.len;
+        g_ct_effects = true;
+        StrVec before;
+        VEC_INIT(&before);
+        if (g_preview) before = preview_stack_snapshot(parser);
         ct_word_call(parser->ct_vm, word);
+        StrVec after;
+        VEC_INIT(&after);
+        if (g_preview) after = preview_stack_snapshot(parser);
         if (parser->ct_vm->stack.len > depth) parser->ct_vm->stack.len = depth;
+        size_t body_from = parser->current_def ? parser->current_def->body.len : 0;
         if (parser->current_def) {
             Op op = {0};
             op.kind = OP_WORD;
             op.data.word = str_dup(name.lexeme);
             parser_emit_op(parser, op);
+        }
+        if (g_preview) {
+            StrVec consumed;
+            VEC_INIT(&consumed);
+            VEC_PUSH(&consumed, str_dup(name.lexeme));
+            preview_record(parser, "compile-time", name.lexeme, &name, &consumed, &before, &after,
+                           parser->current_def ? &parser->current_def->body : NULL, body_from);
         }
         return;
     }
@@ -20324,8 +22295,24 @@ static void parser_handle_token(Parser *parser, Token token) {
         VEC_INIT(&emitted);
         TokenVec *saved_out = vm->emit_out;
         vm->emit_out = &emitted;
+        StrVec before;
+        VEC_INIT(&before);
+        size_t pos_before = parser->pos;
+        Definition *target = parser->current_def;
+        size_t body_from = target ? target->body.len : 0;
+        if (g_preview) before = preview_stack_snapshot(parser);
         ct_word_call(parser->ct_vm, word);
         vm->emit_out = saved_out;
+        if (g_preview) {
+            StrVec after = preview_stack_snapshot(parser);
+            StrVec consumed;
+            VEC_INIT(&consumed);
+            for (size_t i = pos_before; i < parser->pos && i < parser->tokens.len; i++) {
+                VEC_PUSH(&consumed, str_dup(parser->tokens.data[i].lexeme ? parser->tokens.data[i].lexeme : ""));
+            }
+            preview_record(parser, "immediate", word->name, &token, &consumed, &before, &after,
+                           target ? &target->body : NULL, body_from);
+        }
         /* It ran: nothing of it is compiled (as in the Python compiler). */
         parser_inject_tokens(parser, &emitted);
         return;
@@ -21576,6 +23563,292 @@ static char *asm_optimize(const char *text) {
 #define L2_CT_FLAG_OFF "0x4C3243545F464C47"
 #define L2_CT_FLAG_ON "0xCC3243545F464C47"
 
+/* ---- l2c's build cache and incremental steps ------------------------------
+ * As the Python compiler's (3.3 and 3.7 of COMPILE_PATHS_REPORT.md): the
+ * whole assembly of a compile is kept in <temp>/.l2cache/l2c, found by the
+ * source path and valid while the key (every option the assembly depends
+ * on, and the compiler's own identity) is the same, every file the compile
+ * read is unchanged (identity, then content) and every import candidate it
+ * did not find still does not exist.  The .asm is rewritten only when its
+ * text changes, nasm runs only when the .asm is newer than the .o, and the
+ * linker only when its inputs changed. */
+
+#define L2C_CACHE_FORMAT "l2c-build-cache 1"
+
+typedef struct {
+    char *asm_text;
+    char *header;          /* the C ABI header, or NULL */
+    bool uses_libc, uses_libm;
+} CachedBuild;
+
+static void mkdir_parents(const char *path) {
+    char *copy = str_dup(path);
+    for (char *p = copy + 1; *p; p++) {
+        if (*p != '/') continue;
+        *p = '\0';
+        mkdir(copy, 0755);
+        *p = '/';
+    }
+    mkdir(copy, 0755);
+    free(copy);
+}
+
+static int rm_tree_entry(const char *path, const struct stat *st, int flag, struct FTW *ftw) {
+    (void)st; (void)flag; (void)ftw;
+    return remove(path) == 0 ? 0 : -1;
+}
+
+/* Writes `text` to `path` unless the file already holds exactly that text
+ * (or `force`); true when it wrote. */
+static bool write_file_if_changed(const char *path, const char *text, bool force) {
+    if (!force) {
+        struct stat st;
+        size_t len = strlen(text);
+        if (stat(path, &st) == 0 && (size_t)st.st_size == len) {
+            char *old = read_text_file(path);
+            bool same = old && strcmp(old, text) == 0;
+            free(old);
+            if (same) return false;
+        }
+    }
+    write_file(path, text);
+    return true;
+}
+
+static bool mtime_before(const char *a, const char *b) {
+    struct stat sa, sb;
+    if (stat(a, &sa) != 0 || stat(b, &sb) != 0) return true;
+    if (sa.st_mtim.tv_sec != sb.st_mtim.tv_sec) return sa.st_mtim.tv_sec < sb.st_mtim.tv_sec;
+    return sa.st_mtim.tv_nsec < sb.st_mtim.tv_nsec;
+}
+
+static char *build_cache_manifest_path(const char *cache_dir, const char *source) {
+    char *full = dep_abs_path(source);
+    char *digest = sha256_of_text(full, strlen(full));
+    char *out = str_printf("%s/%s.manifest", cache_dir, digest);
+    free(digest);
+    free(full);
+    return out;
+}
+
+/* The cached build for `manifest_path` if it is valid for `key`. */
+static bool build_cache_load(const char *cache_dir, const char *manifest_path, const char *key, CachedBuild *out) {
+    bool was_on = g_deps_on;
+    g_deps_on = false;          /* the cache's own files are not inputs */
+    char *text = read_text_file(manifest_path);
+    bool ok = text != NULL;
+    char *asm_hash = NULL, *header_hash = NULL;
+    memset(out, 0, sizeof *out);
+    char *save = NULL;
+    int line_no = 0;
+    for (char *line = ok ? strtok_r(text, "\n", &save) : NULL; ok && line; line = strtok_r(NULL, "\n", &save)) {
+        line_no++;
+        if (line_no == 1) { ok = strcmp(line, L2C_CACHE_FORMAT) == 0; continue; }
+        char *sp = strchr(line, ' ');
+        if (!sp) { ok = false; break; }
+        *sp = '\0';
+        char *rest = sp + 1;
+        if (strcmp(line, "key") == 0) {
+            ok = strcmp(rest, key) == 0;
+        } else if (strcmp(line, "asm") == 0) {
+            asm_hash = rest;
+        } else if (strcmp(line, "header") == 0) {
+            header_hash = strcmp(rest, "-") ? rest : NULL;
+        } else if (strcmp(line, "libc") == 0) {
+            out->uses_libc = rest[0] == '1';
+        } else if (strcmp(line, "libm") == 0) {
+            out->uses_libm = rest[0] == '1';
+        } else if (strcmp(line, "absent") == 0) {
+            ok = access(rest, F_OK) != 0;
+        } else if (strcmp(line, "file") == 0) {
+            /* file IDENTITY HASH PATH */
+            char *hash = strchr(rest, ' ');
+            char *path = hash ? strchr(hash + 1, ' ') : NULL;
+            if (!path) { ok = false; break; }
+            *hash++ = '\0';
+            *path++ = '\0';
+            char *identity = file_identity(path);
+            if (!identity) { ok = false; break; }
+            if (strcmp(identity, rest) != 0) {
+                char *now = sha256_of_file(path);
+                ok = now && strcmp(now, hash) == 0;
+                free(now);
+            }
+            free(identity);
+        } else {
+            ok = false;
+        }
+    }
+    if (ok && asm_hash) {
+        char *asm_path = str_printf("%s/%s.asm", cache_dir, asm_hash);
+        out->asm_text = read_text_file(asm_path);
+        free(asm_path);
+        ok = out->asm_text != NULL;
+        if (ok && header_hash) {
+            char *header_path = str_printf("%s/%s.h", cache_dir, header_hash);
+            out->header = read_text_file(header_path);
+            free(header_path);
+            ok = out->header != NULL;
+        }
+    } else {
+        ok = false;
+    }
+    free(text);
+    g_deps_on = was_on;
+    return ok;
+}
+
+static void build_cache_save(const char *cache_dir, const char *manifest_path, const char *key, const char *asm_text,
+                             const char *header, bool uses_libc, bool uses_libm) {
+    bool was_on = g_deps_on;
+    g_deps_on = false;
+    mkdir_parents(cache_dir);
+    CBuf m = {0};
+    cbuf_puts(&m, L2C_CACHE_FORMAT "\n");
+    char *line = str_printf("key %s\n", key);
+    cbuf_puts(&m, line);
+    free(line);
+    char *asm_hash = sha256_of_text(asm_text, strlen(asm_text));
+    char *asm_path = str_printf("%s/%s.asm", cache_dir, asm_hash);
+    write_file_if_changed(asm_path, asm_text, false);
+    line = str_printf("asm %s\n", asm_hash);
+    cbuf_puts(&m, line);
+    free(line);
+    if (header) {
+        char *header_hash = sha256_of_text(header, strlen(header));
+        char *header_path = str_printf("%s/%s.h", cache_dir, header_hash);
+        write_file_if_changed(header_path, header, false);
+        line = str_printf("header %s\n", header_hash);
+        free(header_path);
+        free(header_hash);
+    } else {
+        line = str_dup("header -\n");
+    }
+    cbuf_puts(&m, line);
+    free(line);
+    line = str_printf("libc %d\nlibm %d\n", uses_libc, uses_libm);
+    cbuf_puts(&m, line);
+    free(line);
+    bool ok = true;
+    for (size_t i = 0; i < g_dep_files.len && ok; i++) {
+        const char *path = g_dep_files.data[i];
+        char *identity = file_identity(path);
+        char *hash = identity ? sha256_of_file(path) : NULL;
+        ok = hash && !strchr(path, '\n');
+        if (ok) {
+            line = str_printf("file %s %s %s\n", identity, hash, path);
+            cbuf_puts(&m, line);
+            free(line);
+        }
+        free(identity);
+        free(hash);
+    }
+    for (size_t i = 0; i < g_dep_absent.len && ok; i++) {
+        ok = !strchr(g_dep_absent.data[i], '\n');
+        line = str_printf("absent %s\n", g_dep_absent.data[i]);
+        cbuf_puts(&m, line);
+        free(line);
+    }
+    /* A file that cannot be recorded (gone, unreadable): no entry. */
+    if (ok) write_file_if_changed(manifest_path, m.data, false);
+    else unlink(manifest_path);
+    free(m.data);
+    free(asm_hash);
+    free(asm_path);
+    g_deps_on = was_on;
+}
+
+/* The link inputs and settings an output was made from (`<temp>/<out>.link_src`). */
+static char *link_fingerprint(const char *obj_path, const char *artifact, bool debug, bool uses_libc, StrVec *libs) {
+    CBuf b = {0};
+    char *obj = dep_abs_path(obj_path);
+    char *line = str_printf("obj=%s\nartifact=%s\ndebug=%d\nlibc=%d\n", obj, artifact, debug, uses_libc);
+    cbuf_puts(&b, line);
+    free(line);
+    free(obj);
+    for (size_t i = 0; i < libs->len; i++) {
+        const char *lib = libs->data[i];
+        line = str_printf("lib=%s\n", lib);
+        cbuf_puts(&b, line);
+        free(line);
+        const char *file = strncmp(lib, "-l:", 3) == 0 ? lib + 3 : lib[0] == '-' ? NULL : lib;
+        char *resolved = file ? realpath(file, NULL) : NULL;
+        char *identity = resolved ? file_identity(resolved) : NULL;
+        if (identity) {
+            line = str_printf("libfile=%s:identity=%s\n", resolved, identity);
+            cbuf_puts(&b, line);
+            free(line);
+        }
+        free(identity);
+        free(resolved);
+    }
+    return b.data ? b.data : str_dup("");
+}
+
+/* After the parse (as the Python compiler's dead macro elimination): a
+ * macro never expanded, with a single unowned candidate and no other
+ * meaning (a word body, a compile-time built-in), is unregistered. */
+static void cli_drop_unused_macros(Parser *parser) {
+    for (size_t i = 0; g_macro_names_ready && i < g_macro_names.len; i++) {
+        const char *name = g_macro_names.data[i];
+        Word *word = dictionary_lookup(parser->dictionary, name);
+        if (!word || !(word->macro_body || word->macro_expansion) || word->definition || word->ct_intrinsic) continue;
+        if (g_macro_hotness_ready && strmap_has(&g_macro_hotness, name)) continue;
+        CandList *list = cand_list(parser->dictionary, name, false);
+        if (!list || list->len != 1 || list->items[0].owner) continue;
+        cand_remove(parser, list, 0);
+    }
+}
+
+/* --preview's report (stdout), after the compile. */
+static void cli_print_preview(const char *transformed) {
+    printf("[preview] compile-time execution trace:\n");
+    if (g_preview_trace.len) {
+        while (g_preview_trace.len && g_preview_trace.data[g_preview_trace.len - 1] == '\n') {
+            g_preview_trace.data[--g_preview_trace.len] = '\0';
+        }
+        printf("%s\n", g_preview_trace.data);
+    } else {
+        printf("# (no compile-time execution events)\n");
+    }
+    printf("[preview] transformed source (post-macro + post-compile-time):\n");
+    printf("%s\n", transformed && *transformed ? transformed : "# (no transformed forms)");
+    printf("[preview] end\n");
+    fflush(stdout);
+}
+
+/* --macro-profile [stderr|stdout|-|PATH]: the report, after the compile. */
+static void cli_print_macro_profile(const char *destination) {
+    char *report = macro_profile_report();
+    char *target = str_dup(destination);
+    for (char *c = target; *c; c++) *c = (char)tolower((unsigned char)*c);
+    if (!*target || strcmp(target, "stderr") == 0) {
+        fprintf(stderr, "%s\n", report);
+    } else if (strcmp(target, "-") == 0 || strcmp(target, "stdout") == 0) {
+        printf("%s\n", report);
+    } else {
+        char *dir = path_dirname(destination);
+        mkdir_parents(dir);
+        free(dir);
+        char *text = str_printf("%s\n", report);
+        write_file(destination, text);
+        free(text);
+        printf("[info] wrote macro profile to %s\n", destination);
+    }
+    fflush(stdout);
+    free(target);
+    free(report);
+}
+
+static void cli_compile_end(CompileTimeVM *vm, const char *source, const char *artifact, size_t size) {
+    if (!event_wanted("compile.end")) return;
+    CtMap *payload = ct_map_new();
+    ct_map_put(payload, ct_str_key("source"), ct_make_str(source));
+    ct_map_put(payload, ct_str_key("output_artifact"), ct_make_str(artifact));
+    ct_map_put(payload, ct_str_key("size_bytes"), ct_make_int((int64_t)size));
+    ct_event_publish(vm, "compile.end", ct_make_map(payload), NULL);
+}
+
 int l2_cli(int argc, char **argv) {
     StrVec inputs;
     StrVec include_dirs;
@@ -21593,16 +23866,24 @@ int l2_cli(int argc, char **argv) {
     bool debug = false;
     bool ct_run_main = false;
     bool no_artifact = false;
+    bool no_cache = false, force = false, clean = false;
+    int verbose = 0;
+    const char *events_stream = NULL, *events_filter = NULL, *macro_profile = NULL;
+    bool no_events = false, no_events_json = false, macro_preview = false, preview = false;
+    StrVec cli_defines;
+    VEC_INIT(&cli_defines);
     pp_defines_reset();
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
             pp_define(argv[++i]);       /* for ifdef / ifndef */
+            VEC_PUSH(&cli_defines, str_dup(argv[i]));
             continue;
         }
         if (strncmp(arg, "-D", 2) == 0 && arg[2]) {
             pp_define(arg + 2);
+            VEC_PUSH(&cli_defines, str_dup(arg + 2));
             continue;
         }
         if (strcmp(arg, "-o") == 0 && i + 1 < argc) {
@@ -21642,7 +23923,43 @@ int l2_cli(int argc, char **argv) {
             if (strcmp(name, "redefine") == 0 || strcmp(name, "all") == 0) g_warn_redefine = true;
             continue;
         }
-        if (strcmp(arg, "--no-cache") == 0 || strcmp(arg, "--no-daemon") == 0) continue;   /* nothing to cache */
+        if (strcmp(arg, "--no-cache") == 0) { no_cache = true; continue; }
+        if ((strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) && i + 1 < argc) {
+            verbose = atoi(argv[++i]);      /* l2c: level 1 reports build cache hits */
+            continue;
+        }
+        if (strcmp(arg, "--events-stream") == 0 && i + 1 < argc) { events_stream = argv[++i]; continue; }
+        if (strncmp(arg, "--events-stream=", 16) == 0) { events_stream = arg + 16; continue; }
+        if (strcmp(arg, "--events-filter") == 0 && i + 1 < argc) { events_filter = argv[++i]; continue; }
+        if (strncmp(arg, "--events-filter=", 16) == 0) { events_filter = arg + 16; continue; }
+        if ((strcmp(arg, "--events-ring") == 0 && i + 1 < argc) || strncmp(arg, "--events-ring=", 14) == 0) {
+            /* l2c keeps no replay ring (it has no tooling host); the value is checked as Python checks it. */
+            const char *value = arg[13] == '=' ? arg + 14 : argv[++i];
+            char *end = NULL;
+            long ring = strtol(value, &end, 10);
+            if (!*value || *end) {
+                fprintf(stderr, "[error] argument --events-ring: invalid int value: '%s'\n", value);
+                return 2;
+            }
+            if (ring < 0) {
+                fprintf(stderr, "[error] --events-ring must be >= 0\n");
+                return 2;
+            }
+            continue;
+        }
+        if (strcmp(arg, "--no-events") == 0) { no_events = true; continue; }
+        if (strcmp(arg, "--no-events-json") == 0) { no_events_json = true; continue; }
+        if (strcmp(arg, "--macro-preview") == 0) { macro_preview = true; continue; }
+        if (strcmp(arg, "--preview") == 0) { preview = true; continue; }
+        if (strcmp(arg, "--macro-profile") == 0) {
+            /* As argparse's optional value: the next argument unless it is an option. */
+            macro_profile = i + 1 < argc && argv[i + 1][0] != '-' ? argv[++i] : "stderr";
+            continue;
+        }
+        if (strncmp(arg, "--macro-profile=", 16) == 0) { macro_profile = arg + 16; continue; }
+        if (strcmp(arg, "--force") == 0) { force = true; no_cache = true; continue; }
+        if (strcmp(arg, "--clean") == 0) { clean = true; continue; }
+        if (strcmp(arg, "--no-daemon") == 0) continue;      /* l2c has no daemon */
         if (strcmp(arg, "--dbg") == 0) {
             debug = true;
             continue;
@@ -21694,9 +24011,60 @@ int l2_cli(int argc, char **argv) {
         VEC_PUSH(&inputs, str_dup(arg));
     }
 
+    if (no_events && events_stream) {
+        fprintf(stderr, "[error] --events-stream cannot be combined with --no-events\n");
+        return 2;
+    }
+    if (no_events_json && events_stream) {
+        fprintf(stderr, "[error] --events-stream cannot be combined with --no-events-json\n");
+        return 2;
+    }
+    if (events_filter && !events_stream) {
+        fprintf(stderr, "[error] --events-filter needs --events-stream\n");
+        return 2;
+    }
+    g_events_hard_disabled = no_events;
+    g_macro_hotness_on = true;
+    if (no_events) l2_events_enabled = false;
+    g_macro_preview = macro_preview;
+    g_preview = preview;
+    g_macro_profile_on = macro_profile != NULL;
+    if (events_stream) {
+        g_event_stream = fopen(events_stream, "w");
+        if (!g_event_stream) {
+            fprintf(stderr, "[error] cannot open --events-stream '%s': %s\n", events_stream, strerror(errno));
+            return 2;
+        }
+        VEC_INIT(&g_event_stream_filters);
+        if (events_filter) {
+            char *copy = str_dup(events_filter);
+            for (char *save = NULL, *p = strtok_r(copy, ",", &save); p; p = strtok_r(NULL, ",", &save)) {
+                while (isspace((unsigned char)*p)) p++;
+                char *e = p + strlen(p);
+                while (e > p && isspace((unsigned char)e[-1])) *--e = '\0';
+                if (*p) VEC_PUSH(&g_event_stream_filters, str_dup(p));
+            }
+            free(copy);
+        }
+    }
+    if (clean) {
+        /* As the Python compiler: remove the temp directory and stop. */
+        struct stat st;
+        if (stat(temp_dir, &st) != 0) {
+            printf("[info] %s does not exist\n", temp_dir);
+            return 0;
+        }
+        if (nftw(temp_dir, rm_tree_entry, 16, FTW_DEPTH | FTW_PHYS) != 0) {
+            fprintf(stderr, "[error] failed to remove %s: %s\n", temp_dir, strerror(errno));
+            return 1;
+        }
+        printf("[info] removed %s\n", temp_dir);
+        return 0;
+    }
     if (inputs.len == 0) {
         fprintf(stderr, "usage: %s <source.sl> [-o output] [-D NAME] [-I dir] [-l lib] [--artifact exe|shared|static|obj] "
-                        "[--c-abi] [--emit-asm] [--ct-run-main] [--no-artifact] [--script]\n", argv[0]);
+                        "[--c-abi] [--emit-asm] [--ct-run-main] [--no-artifact] [--script] [--no-cache] [--force] "
+                        "[--clean]\n", argv[0]);
         return 1;
     }
     bool library = strcmp(artifact, "exe") != 0;
@@ -21736,8 +24104,88 @@ int l2_cli(int argc, char **argv) {
         else output = "a.out";
     }
 
-    VEC_PUSH(&include_dirs, str_dup("."));
-    VEC_PUSH(&include_dirs, str_dup("./stdlib"));
+    {
+        /* As the Python compiler (D14): `.`, `./stdlib`, the -I paths, then
+         * the compiler's own directory and its stdlib/. */
+        StrVec ordered;
+        VEC_INIT(&ordered);
+        VEC_PUSH(&ordered, str_dup("."));
+        VEC_PUSH(&ordered, str_dup("./stdlib"));
+        for (size_t i = 0; i < include_dirs.len; i++) VEC_PUSH(&ordered, include_dirs.data[i]);
+        char *root = l2_default_root_dir();
+        VEC_PUSH(&ordered, str_dup(root));
+        VEC_PUSH(&ordered, path_join(root, "stdlib"));
+        free(root);
+        VEC_FREE(&include_dirs);
+        include_dirs = ordered;
+    }
+
+    /* The build cache: not for runs (their output is the run's) or compiles
+     * whose by-products (events, previews) a cached assembly cannot give. */
+    bool use_cache = !no_cache && !leak_check && !ct_run_main && !events_stream && !macro_preview && !preview
+                     && !macro_profile;
+    char *cache_dir = str_printf("%s/.l2cache/l2c", temp_dir);
+    char *manifest_path = NULL;
+    char *cache_key = NULL;
+    CachedBuild cached = {0};
+    bool cache_hit = false;
+    if (use_cache) {
+        CBuf k = {0};
+        cbuf_puts(&k, "");
+        char *self = file_identity("/proc/self/exe");
+        qsort(cli_defines.data, cli_defines.len, sizeof(char *), fx_strcmp);
+        char *line = str_printf("compiler=%s\nartifact=%s\nc_abi=%d\ndebug=%d\nstack_check=%d\npeephole=%d\n"
+                                "folding=%d\nunroll=%d\nauto_inline=%d\nasm_opt=%d\nrstack=%d\nwerror=%d\n"
+                                "warn_redefine=%d\nstem=%s\n",
+                                self ? self : "?", artifact, c_abi, debug, emit_stack_check, emit_peephole,
+                                emit_folding, emit_unroll, emit_auto_inline, !o0 && !o2 && !no_asm_opt,
+                                emit_rstack_check, g_werror, g_warn_redefine, stem);
+        cbuf_puts(&k, line);
+        free(line);
+        free(self);
+        for (size_t i = 0; i < inputs.len; i++) {
+            char *full = dep_abs_path(inputs.data[i]);
+            line = str_printf("input=%s\n", full);
+            cbuf_puts(&k, line);
+            free(line);
+            free(full);
+        }
+        for (size_t i = 0; i < cli_defines.len; i++) {
+            line = str_printf("define=%s\n", cli_defines.data[i]);
+            cbuf_puts(&k, line);
+            free(line);
+        }
+        for (size_t i = 0; i < include_dirs.len; i++) {
+            char *full = dep_abs_path(include_dirs.data[i]);
+            line = str_printf("include=%s\n", full);
+            cbuf_puts(&k, line);
+            free(line);
+            free(full);
+        }
+        cache_key = sha256_of_text(k.data, k.len);
+        free(k.data);
+        manifest_path = build_cache_manifest_path(cache_dir, inputs.data[0]);
+        cache_hit = build_cache_load(cache_dir, manifest_path, cache_key, &cached);
+        if (!cache_hit) {
+            /* Record what this compile reads. */
+            strmap_init(&g_dep_seen);
+            VEC_INIT(&g_dep_files);
+            VEC_INIT(&g_dep_absent);
+            g_ct_effects = false;
+            g_deps_on = true;
+        }
+    }
+    bool uses_libc = false, uses_libm = false;
+    char *asm_text = NULL;
+    const char *c_header = NULL;
+    if (cache_hit) {
+        if (verbose >= 1) printf("[v1] cache hit for %s\n", inputs.data[0]);
+        asm_text = cached.asm_text;
+        c_header = cached.header;
+        uses_libc = cached.uses_libc;
+        uses_libm = cached.uses_libm;
+        goto have_asm;
+    }
 
     /* Errors from here to the end of emission are reported as the Python
      * compiler reports them (diag_report_text). */
@@ -21763,10 +24211,20 @@ int l2_cli(int argc, char **argv) {
     int line_counter = 1;
     for (size_t i = 0; i < inputs.len; i++) {
         if (i == 0) l2_imports_seen_reset(&include_dirs);
+        g_import_depth = 0;
         char *expanded = expand_imports(inputs.data[i], &include_dirs, &visited, &file_spans, &line_counter);
         VEC_PUSH(&sources, expanded);
     }
     char *combined = str_join_parts(sources.data, sources.len, NULL, NULL);
+    char *source_full = realpath(inputs.data[0], NULL);
+    if (!source_full) source_full = dep_abs_path(inputs.data[0]);
+    if (event_wanted("compile.begin")) {
+        struct stat st;
+        CtMap *payload = ct_map_new();
+        ct_map_put(payload, ct_str_key("source"), ct_make_str(source_full));
+        ct_map_put(payload, ct_str_key("bytes"), ct_make_int(stat(inputs.data[0], &st) == 0 ? (int64_t)st.st_size : 0));
+        event_publish_any("compile.begin", ct_make_map(payload));
+    }
 
     /* Zeroed, as the eval contexts (static) are: fields an init does not
      * set start empty. */
@@ -21787,6 +24245,8 @@ int l2_cli(int argc, char **argv) {
 
     parse_tokens(&parser, combined);
     l2_capture_begin();       /* the parser's loop ends it */
+    char *preview_text = preview ? preview_transformed_source(&parser, inputs.data[0]) : NULL;
+    cli_drop_unused_macros(&parser);
 
     if (leak_check) {
         /* The program, built with CT on, runs traced (lk_run). */
@@ -21845,76 +24305,115 @@ int l2_cli(int argc, char **argv) {
         ct_word_call(&vm, entry);
     }
 
-    if (no_artifact) {
+    if (no_artifact && !use_cache) {
         /* Compiled through emission as the Python compiler does: its checks run. */
         emit_library_mode = library;
-        (void)emit_module(&parser, &dict, debug);
+        Emission emission = emit_module(&parser, &dict, debug);
+        if (event_wanted("compile.end")) {
+            char *text = emission_snapshot(&emission);
+            cli_compile_end(&vm, source_full, stem, strlen(text));
+            free(text);
+        }
         emit_library_mode = false;
         g_l2_exit_guard = NULL;
         l2_capture_end();
+        if (preview) cli_print_preview(preview_text);
         diag_flush();
+        if (macro_profile) cli_print_macro_profile(macro_profile);
         printf("[info] skipped artifact generation (--no-artifact)\n");
         return 0;
     }
 
-    if (parser.uses_libc && !strvec_contains(&libs, "-lc")) {
-        VEC_PUSH(&libs, str_dup("-lc"));
-    }
-    if (parser.uses_libm && !strvec_contains(&libs, "-lm")) {
-        VEC_PUSH(&libs, str_dup("-lm"));
-    }
-
+    uses_libc = parser.uses_libc;
+    uses_libm = parser.uses_libm;
     emit_library_mode = library;
     emit_c_abi = c_abi;
     emit_module_name = stem;
-    Emission emission = emit_module(&parser, &dict, debug);
-    char *asm_text = emission_snapshot(&emission);
+    {
+        Emission emission = emit_module(&parser, &dict, debug);
+        asm_text = emission_snapshot(&emission);
+    }
+    cli_compile_end(&vm, source_full, stem, strlen(asm_text));
     if (!o0 && !o2 && !no_asm_opt) asm_text = asm_optimize(asm_text);   /* as the Python compiler */
     emit_library_mode = false;
     emit_c_abi = false;
+    c_header = c_abi ? emit_c_header : NULL;
     g_l2_exit_guard = NULL;
     l2_capture_end();
-    diag_flush();
+    g_deps_on = false;
+    if (preview) cli_print_preview(preview_text);
+    {
+        /* A compile that reported something is not cached: a hit would not
+         * report it again. */
+        bool reported = g_diag_out.len > 0 || g_diag_warnings > 0;
+        diag_flush();
+        if (macro_profile) cli_print_macro_profile(macro_profile);
+        if (use_cache && !g_ct_effects && !reported) {
+            build_cache_save(cache_dir, manifest_path, cache_key, asm_text, c_header, uses_libc, uses_libm);
+        }
+    }
+
+have_asm:
+    if (no_artifact) {
+        printf("[info] skipped artifact generation (--no-artifact)\n");
+        return 0;
+    }
+    if (uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
+    if (uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
     /* A C ABI artifact carries its declarations: OUTPUT with .h for its suffix. */
-    if (c_abi && emit_c_header) {
+    if (c_header) {
         const char *b = strrchr(output, '/');
         b = b ? b + 1 : output;
         const char *dot = strrchr(b, '.');
         size_t keep = dot && dot != b ? (size_t)(dot - output) : strlen(output);
         char *header_path = str_printf("%.*s.h", (int)keep, output);
-        write_file(header_path, emit_c_header);
+        write_file(header_path, c_header);
         printf("[info] wrote %s\n", header_path);
         free(header_path);
     }
 
-    char *asm_path = NULL;
-    char *obj_path = NULL;
     if (emit_asm) {
-        asm_path = str_dup(output);
-    } else {
-        mkdir(temp_dir, 0755);
-        const char *base = strrchr(output, '/');
-        base = base ? base + 1 : output;
-        asm_path = str_printf("%s/%s.asm", temp_dir, base);
-        obj_path = str_printf("%s/%s.o", temp_dir, base);
-    }
-
-    write_file(asm_path, asm_text);
-    if (emit_asm) {
+        write_file(output, asm_text);
+        printf("[info] wrote %s\n", output);
         return 0;
     }
-    run_nasm(asm_path, obj_path, debug);
-    if (strcmp(artifact, "obj") == 0) {
-        char *cmd[] = {"cp", obj_path, (char *)output, NULL};
-        run_cmd(cmd);
-    } else if (strcmp(artifact, "static") == 0) {
-        unlink(output);
-        char *cmd[] = {"ar", "rcs", (char *)output, obj_path, NULL};
-        run_cmd(cmd);
-    } else if (library) {
-        run_linker(obj_path, output, debug, &libs, true, false);
+    mkdir_parents(temp_dir);
+    const char *base = strrchr(output, '/');
+    base = base ? base + 1 : output;
+    char *asm_path = str_printf("%s/%s.asm", temp_dir, base);
+    char *obj_path = str_printf("%s/%s.o", temp_dir, base);
+    char *stamp_path = str_printf("%s/%s.link_src", temp_dir, base);
+
+    /* Incremental: the .asm is rewritten only when its text changes, nasm
+     * runs when the .o is older than it, the linker when its inputs or
+     * settings changed or the output is older than the .o. */
+    bool asm_changed = write_file_if_changed(asm_path, asm_text, force);
+    bool need_nasm = force || asm_changed || access(obj_path, F_OK) != 0 || mtime_before(obj_path, asm_path);
+    if (need_nasm) run_nasm(asm_path, obj_path, debug);
+    char *fingerprint = link_fingerprint(obj_path, artifact, debug, uses_libc, &libs);
+    bool need_link = force || need_nasm || access(output, F_OK) != 0;
+    if (!need_link) {
+        char *recorded = read_text_file(stamp_path);
+        need_link = !recorded || strcmp(recorded, fingerprint) != 0;
+        free(recorded);
+    }
+    if (!need_link) need_link = mtime_before(output, obj_path);
+    if (need_link) {
+        if (strcmp(artifact, "obj") == 0) {
+            char *cmd[] = {"cp", obj_path, (char *)output, NULL};
+            run_cmd(cmd);
+        } else if (strcmp(artifact, "static") == 0) {
+            unlink(output);
+            char *cmd[] = {"ar", "rcs", (char *)output, obj_path, NULL};
+            run_cmd(cmd);
+        } else {
+            unlink(output);     /* not "text file busy" while the old one runs */
+            run_linker(obj_path, output, debug, &libs, library, library ? false : uses_libc);
+        }
+        write_file_if_changed(stamp_path, fingerprint, force);
+        printf("[info] built %s\n", output);
     } else {
-        run_linker(obj_path, output, debug, &libs, false, parser.uses_libc);
+        printf("[info] %s is up to date\n", output);
     }
     return 0;
 }

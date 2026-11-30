@@ -17,20 +17,14 @@ a word:
   word names (\x00 in Python, \x01 in l2c, as in `\x00unquote-begin`);
 * the intrinsic flags of definition records (compile-time-intrinsic?,
   runtime-intrinsic?, emission-intrinsic?: which words each compiler runs
-  natively), and handle ids;
-* `const` definitions: the Python compiler makes one when the constant is
-  first used, l2c when it is declared, so their definition.* events come at
-  another place (or, unused, only from l2c).  The definition.* events are
-  compared as a multiset with those of l2c's unused constants left out.
+  natively), and handle ids.
 
 Exits 1 when a program differs."""
 
 from __future__ import annotations
 
-import collections
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -53,7 +47,6 @@ DEFAULT_PROGRAMS = [
 EMISSION_START = {"optimization.begin", "dce.eliminate", "emit.section"}
 CODEGEN_ONLY = {"emit.section"}
 INTRINSIC_FLAGS = ("compile-time-intrinsic?", "runtime-intrinsic?", "emission-intrinsic?")
-_CONST = re.compile(r"^\s*const\s+(\S+)", re.M)
 
 
 def _clean(value):
@@ -77,17 +70,6 @@ def _stream(cmd: list, path: Path) -> tuple:
     return rows, proc.returncode
 
 
-def _consts(rows: list) -> set:
-    names = set()
-    for row in rows:
-        if row["event"] == "import.end":
-            try:
-                names.update(_CONST.findall(Path(row["payload"]["path"]).read_text()))
-            except OSError:
-                pass
-    return names
-
-
 def _split(rows: list) -> tuple:
     """(parse-phase rows, emission-phase rows)."""
     for i, row in enumerate(rows):
@@ -106,7 +88,6 @@ def check(program: str) -> list:
     notes = []
     if py_rc != c_rc:
         notes.append(f"exit codes differ: python {py_rc}, l2c {c_rc}")
-    consts = _consts(py)
     py_parse, py_emit = _split(py)
     c_parse, c_emit = _split(c)
 
@@ -114,7 +95,7 @@ def check(program: str) -> list:
         out = []
         for row in rows:
             name = row["event"]
-            if name.startswith("definition.") or name in CODEGEN_ONLY:
+            if name in CODEGEN_ONLY:
                 continue
             if phase == "emit" and name == "word.compile.end":
                 continue
@@ -137,26 +118,6 @@ def check(program: str) -> list:
             else:
                 notes.append(f"{phase}: python has {len(sa)} events, l2c {len(sb)}")
 
-    def definitions(rows, drop_unused_consts):
-        used = {row["payload"].get("name") for row in py if row["event"].startswith("definition.")}
-        out = collections.Counter()
-        for row in rows:
-            if not row["event"].startswith("definition."):
-                continue
-            name = row["payload"].get("name")
-            if drop_unused_consts and name in consts and name not in used:
-                continue
-            out[(row["event"], json.dumps(_clean(row["payload"]), sort_keys=True))] += 1
-        return out
-
-    da, db = definitions(py, False), definitions(c, True)
-    if da != db:
-        only_py, only_c = da - db, db - da
-        if only_py:
-            notes.append(f"definition events only from python ({sum(only_py.values())}): "
-                         f"{next(iter(only_py))[1][:240]}")
-        if only_c:
-            notes.append(f"definition events only from l2c ({sum(only_c.values())}): {next(iter(only_c))[1][:240]}")
     return notes
 
 

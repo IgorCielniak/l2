@@ -779,7 +779,17 @@ typedef struct {
     /* name -> CandList: the definitions registered under each name (see
      * cand_register). */
     StrMap cands;
+    /* `const NAME value` declarations not made into definitions yet: name
+     * -> PendingConst (as the Python compiler, a constant becomes its macro
+     * when its name is first looked up). */
+    StrMap pending_consts;
+    struct Parser *parser;
 } Dictionary;
+
+typedef struct {
+    Token const_token;      /* `const`: the definition's origin */
+    Token value;
+} PendingConst;
 
 typedef struct {
     int id;              /* the handle; ids are never reused */
@@ -803,10 +813,18 @@ typedef struct LangPack {
 static void dictionary_init(Dictionary *dict) {
     strmap_init(&dict->words);
     strmap_init(&dict->cands);
+    strmap_init(&dict->pending_consts);
+    dict->parser = NULL;
 }
 
+static Word *const_materialize(Dictionary *dict, const char *name, int64_t priority);
+
 static Word *dictionary_lookup(Dictionary *dict, const char *name) {
-    return (Word *)strmap_get(&dict->words, name);
+    Word *word = (Word *)strmap_get(&dict->words, name);
+    if (!word && dict->pending_consts.len && strmap_has(&dict->pending_consts, name)) {
+        word = const_materialize(dict, name, 0);
+    }
+    return word;
 }
 
 /* Definition candidates: see cand_register. */
@@ -1785,6 +1803,7 @@ static void parser_emit_op(Parser *parser, Op op) {
 }
 
 static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
+    dict->parser = parser;
     parser->dictionary = dict;
     parser->reader = reader;
     VEC_INIT(&parser->tokens);
@@ -5725,6 +5744,11 @@ static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const
 /* ct-definition-exists? [* | name] -> [* | flag] */
 static void ct_intrinsic_definition_exists(CompileTimeVM *vm) {
     const char *name = ct_pop_definition_string(vm, "ct-definition-exists?", "name");
+    /* A pending `const` exists (it is not made for the question). */
+    if (strmap_has(&vm->dictionary->pending_consts, name)) {
+        ct_stack_push(&vm->stack, ct_make_int(1));
+        return;
+    }
     /* As the Python compiler: a registered candidate or a built-in; a
      * definition still being parsed is not visible yet. */
     CandList *list = cand_list(vm->dictionary, name, false);
@@ -5743,12 +5767,20 @@ static void ct_intrinsic_definition_exists(CompileTimeVM *vm) {
 /* The dictionary's names starting with `prefix`, sorted. */
 static void ct_push_definition_names(CompileTimeVM *vm, const char *prefix) {
     StrMap *words = &vm->dictionary->words;
+    StrMap *pending = &vm->dictionary->pending_consts;
     size_t plen = strlen(prefix);
-    char **names = (char **)xmalloc((words->len ? words->len : 1) * sizeof(char *));
+    char **names = (char **)xmalloc((words->len + pending->len + 1) * sizeof(char *));
     size_t n = 0;
     for (size_t i = 0; i < words->cap; i++) {
         const char *key = words->keys[i];
         if (key && words->values[i] && key[0] != '\001' && strncmp(key, prefix, plen) == 0) {
+            names[n++] = (char *)key;
+        }
+    }
+    /* Pending constants are names too (their words come on first use). */
+    for (size_t i = 0; i < pending->cap; i++) {
+        const char *key = pending->keys ? pending->keys[i] : NULL;
+        if (key && pending->values[i] && !strmap_has(words, key) && strncmp(key, prefix, plen) == 0) {
             names[n++] = (char *)key;
         }
     }
@@ -7284,6 +7316,36 @@ static CtValue cand_record(Parser *parser, int64_t handle) {
     return record;
 }
 
+/* While a definition is being completed, its candidate events wait for
+ * its word.compile.end (as the Python compiler publishes them). */
+static bool g_cand_defer;
+static struct { char *name; CtValue payload; } *g_cand_deferred;
+static size_t g_cand_deferred_len, g_cand_deferred_cap;
+
+static void cand_publish(const char *name, CtValue payload) {
+    if (!g_cand_defer) {
+        event_publish_any(name, payload);
+        return;
+    }
+    if (g_cand_deferred_len == g_cand_deferred_cap) {
+        g_cand_deferred_cap = g_cand_deferred_cap ? g_cand_deferred_cap * 2 : 8;
+        g_cand_deferred = xrealloc(g_cand_deferred, g_cand_deferred_cap * sizeof(*g_cand_deferred));
+    }
+    g_cand_deferred[g_cand_deferred_len].name = str_dup(name);
+    g_cand_deferred[g_cand_deferred_len].payload = payload;
+    g_cand_deferred_len++;
+}
+
+static void cand_flush_deferred(void) {
+    g_cand_defer = false;
+    size_t n = g_cand_deferred_len;
+    g_cand_deferred_len = 0;
+    for (size_t i = 0; i < n; i++) {
+        event_publish_any(g_cand_deferred[i].name, g_cand_deferred[i].payload);
+        free(g_cand_deferred[i].name);
+    }
+}
+
 static void cand_selection_event(Parser *parser, const char *name, int64_t previous, int64_t current,
                                  const char *cause) {
     if (previous == current || !event_wanted("definition.selection.changed")) return;
@@ -7292,7 +7354,7 @@ static void cand_selection_event(Parser *parser, const char *name, int64_t previ
     ct_map_put(payload, ct_str_key("previous-handle"), cand_handle_or_nil(previous));
     ct_map_put(payload, ct_str_key("selected-handle"), cand_handle_or_nil(current));
     ct_map_put(payload, ct_str_key("cause"), ct_make_str(cause));
-    event_publish_any("definition.selection.changed", ct_make_map(payload));
+    cand_publish("definition.selection.changed", ct_make_map(payload));
 }
 
 static void cand_change_event(Parser *parser, const char *operation, const char *name, int64_t handle,
@@ -7307,7 +7369,7 @@ static void cand_change_event(Parser *parser, const char *operation, const char 
         ct_map_put(payload, ct_str_key("name"), ct_make_str(name));
         ct_map_put(payload, ct_str_key("previous-selected"), cand_handle_or_nil(previous));
         ct_map_put(payload, ct_str_key("selected"), cand_handle_or_nil(current));
-        event_publish_any("definition.candidates.changed", ct_make_map(payload));
+        cand_publish("definition.candidates.changed", ct_make_map(payload));
     }
     cand_selection_event(parser, name, previous, current, operation);
 }
@@ -18027,6 +18089,31 @@ static void parser_finish_macro(Parser *parser) {
     parser->pending_quote_len = 0;
 }
 
+/* A pending `const` becomes its macro: NAME expands to the value token
+ * (made as a `const NAME value` used to be, at its declaration's place). */
+static Word *const_materialize(Dictionary *dict, const char *name, int64_t priority) {
+    PendingConst *entry = (PendingConst *)strmap_get(&dict->pending_consts, name);
+    Parser *parser = dict->parser;
+    if (!entry || !parser) return (Word *)strmap_get(&dict->words, name);
+    strmap_set(&dict->pending_consts, name, NULL);
+    Word *word = (Word *)xmalloc(sizeof(Word));
+    memset(word, 0, sizeof(Word));
+    word->name = str_dup(name);
+    word->priority = priority;
+    word->shadowed = !priority_replaces((Word *)strmap_get(&dict->words, name), priority);
+    word->macro_expansion = (char **)xmalloc(2 * sizeof(char *));
+    word->macro_expansion[0] = str_dup(entry->value.lexeme);
+    word->macro_expansion[1] = NULL;
+    word->macro_expansion_toks = (Token *)xmalloc(sizeof(Token));
+    word->macro_expansion_toks[0] = entry->value;
+    word->def_token = entry->const_token;
+    word->has_def_token = true;
+    if (!word->shadowed) dictionary_register(dict, word);
+    cand_register(parser, word);
+    free(entry);
+    return (Word *)strmap_get(&dict->words, name);
+}
+
 static void parser_emit_literal(Parser *parser, LiteralKind kind, int64_t i64, double f64, const char *str) {
     Op op = {0};
     op.kind = OP_LITERAL;
@@ -20231,6 +20318,7 @@ static void parser_run_loop_body(Parser *parser) {
                 }
                 parser->current_def = NULL;
                 parser->definition_stack_len--;
+                g_cand_defer = cand_events_active();
                 cand_register(parser, word);
                 parser->last_defined = dictionary_lookup(parser->dictionary, word->name) == word
                                            ? word : parser->last_defined;
@@ -20239,6 +20327,7 @@ static void parser_run_loop_body(Parser *parser) {
                     parser->ct_vm->stack.len = def->ct_depth;
                 }
                 parser_publish_definition(parser, def->name, "regular", NULL, def->body.len);
+                cand_flush_deferred();
                 continue;
             }
             fprintf(stderr, "[error] [parser-unexpected-end] unexpected 'end' at %s\n", parser_token_at(parser, token));
@@ -20359,6 +20448,7 @@ static void parser_run_loop_body(Parser *parser) {
             form.kind = FORM_ASM;
             form.ptr = def;
             VEC_PUSH(&parser->module.forms, form);
+            g_cand_defer = cand_events_active();
             cand_register(parser, word);
             parser->last_defined = word;
             {
@@ -20373,6 +20463,7 @@ static void parser_run_loop_body(Parser *parser) {
                 parser->current_def = saved_def;
             }
             parser_publish_definition(parser, def->name, "asm", NULL, strlen(def->body));
+            cand_flush_deferred();
             continue;
         }
         if (strcmp(token.lexeme, "extern") == 0) {
@@ -21848,19 +21939,33 @@ static void parser_handle_token(Parser *parser, Token token) {
     }
 
     if (strcmp(token.lexeme, "const") == 0) {
-        /* `const NAME value` expands NAME to the single token `value`
-         * (the Python compiler creates the macro lazily; here it is eager). */
+        /* `const NAME value` expands NAME to the single token `value`. */
         Token name = parser_next_token(parser);
         Token value = parser_next_token(parser);
         if (!name.lexeme || !value.lexeme) {
             fprintf(stderr, "[error] 'const' needs a name and a value: const NAME value\n");
             exit(1);
         }
-        parser_start_macro(parser, name.lexeme, 0);
-        parser->macro_recording.def_token = token;      /* `const`: the definition's origin */
-        VEC_PUSH(&parser->macro_recording.tokens, str_dup(value.lexeme));
-        VEC_PUSH(&parser->macro_recording.toks, value);
-        parser_finish_macro(parser);
+        /* As the Python compiler: only the declaration is recorded, and the
+         * macro is made on first use; at once when the declaration has a
+         * priority or the name already has a definition (it shadows it as
+         * any definition would). */
+        Dictionary *dict = parser->dictionary;
+        bool has_priority = parser->has_pending_priority;
+        int64_t priority = parser_take_priority(parser);
+        bool known = strmap_has(&dict->words, name.lexeme) || cand_list(dict, name.lexeme, false)
+                     || strmap_has(&dict->pending_consts, name.lexeme);
+        PendingConst *entry = (PendingConst *)xmalloc(sizeof(PendingConst));
+        entry->const_token = token;
+        entry->value = value;
+        if (has_priority || known) {
+            /* An earlier pending declaration of the name comes first. */
+            if (strmap_has(&dict->pending_consts, name.lexeme)) const_materialize(dict, name.lexeme, 0);
+            strmap_set(&dict->pending_consts, name.lexeme, entry);
+            const_materialize(dict, name.lexeme, priority);
+        } else {
+            strmap_set(&dict->pending_consts, name.lexeme, entry);
+        }
         return;
     }
 

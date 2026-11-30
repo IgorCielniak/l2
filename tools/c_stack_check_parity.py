@@ -3,7 +3,8 @@
 tools/stack_check_cases (programs written to be warned about), with both
 compilers (--no-artifact) and compare their stack-check warnings: the data
 stack analysis ("warning: stack effect: ..."), the call-site checks
-("[stack-check] ...", "[extern-type-check] ...").
+("[stack-check] ...", "[extern-type-check] ...") and, with --check-rstack,
+the return stack analysis ("warning: return stack: ...").
 
     python3 tools/c_stack_check_parity.py            # summary, then each mismatch
     python3 tools/c_stack_check_parity.py tests/x.sl # only these files
@@ -20,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
-PREFIXES = ("warning: stack effect:", "[stack-check]", "[extern-type-check]")
+PREFIXES = ("warning: stack effect:", "[stack-check]", "[extern-type-check]", "warning: return stack:")
 
 
 def sources(selected: list) -> list:
@@ -43,8 +44,9 @@ def warnings(cmd: list) -> tuple:
 
 def check(source: Path) -> tuple:
     rel = source.relative_to(ROOT).as_posix()
-    py, py_rc = warnings([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact"])
-    c, c_rc = warnings([str(L2C), rel, "--no-artifact"])
+    py, py_rc = warnings([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact",
+                          "--check-rstack"])
+    c, c_rc = warnings([str(L2C), rel, "--no-artifact", "--check-rstack"])
     if py_rc != 0 or c_rc != 0:
         return rel, None, None      # does not compile (with one or both): not compared
     return rel, py, c

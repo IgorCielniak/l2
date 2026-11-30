@@ -6,8 +6,10 @@ locations, notes and help, and the count.
     python3 tools/c_diagnostics_parity.py             # the cases, then each difference
     python3 tools/c_diagnostics_parity.py file.sl ... # only these files
 
-The cases are tools/diagnostic_cases/*.sl and the test suite's tests that
-expect a compile error.  Exits 1 when a case's report differs."""
+The cases are tools/diagnostic_cases/*.sl (a `# flags:` line gives a case
+its compiler flags) and the test suite's tests that expect a compile error.
+Warnings, notes and the redefinition reports are compared too.  Exits 1
+when a case's report differs."""
 
 from __future__ import annotations
 
@@ -21,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
-_REPORT = re.compile(r"^(error(\[[^\]]*\])?: |  --> |\s+\d* \|(?! *$)|\s+= help: |\d+ error\(s\) emitted)")
+_REPORT = re.compile(r"^((error|warning|note)(\[[^\]]*\])?: |  --> |\s+\d* \|(?! *$)|\s+= help: |"
+                     r"\d+ (error|warning)\(s\).* emitted|\[(warn|note)\] )")
 
 
 def cases(selected: list) -> list:
@@ -42,10 +45,19 @@ def report(cmd: list) -> list:
     return [line.rstrip() for line in proc.stderr.splitlines() if _REPORT.match(line)]
 
 
+def flags_of(source: Path) -> list:
+    """A case's compiler flags: its `# flags: ...` line."""
+    for line in source.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# flags:"):
+            return line[len("# flags:"):].split()
+    return []
+
+
 def check(source: Path) -> tuple:
     rel = source.relative_to(ROOT).as_posix()
-    py = report([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact"])
-    c = report([str(L2C), rel, "--no-artifact"])
+    flags = flags_of(source)
+    py = report([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact", *flags])
+    c = report([str(L2C), rel, "--no-artifact", *flags])
     return rel, py, c
 
 

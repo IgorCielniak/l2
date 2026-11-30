@@ -944,13 +944,16 @@ which compiles about ten times faster than the Python compiler:
 ./build/l2c program.sl --emit-asm -o program.asm
 ```
 
-As the Python compiler, it checks stack effects (`--no-stack-check`), optimizes
-(peephole rules, constant folding, unrolling of short constant loops, inlining of small
-`:asm` words, tail calls; `--no-peephole`, `--no-folding`, `--no-loop-unroll`,
-`--no-auto-inline`, `-O0`, `-O2`), and reports errors with their code, location, source
-line, notes and help, going on after a parse error to report up to 20.  The tools
-`tools/c_compile_parity.py`, `tools/c_stack_check_parity.py`,
-`tools/c_diagnostics_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
+As the Python compiler, it checks stack effects (`--no-stack-check`) and, with
+`--check-rstack`, the return stack (statically and at run time); optimizes (peephole
+rules, constant folding, unrolling of short constant loops, inlining of small `:asm` words,
+tail calls, a pass over the assembly; `--no-peephole`, `--no-folding`, `--no-loop-unroll`,
+`--no-auto-inline`, `--no-asm-opt`, `-O0`, `-O2`); reports errors and warnings with their
+code, location, source line, notes and help, going on after a parse error to report up to
+20 (`-W redefine`, `-W all`, `--Werror`); and runs a program under `--leak-check`, tracing
+its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`,
+`tools/c_stack_check_parity.py`, `tools/c_diagnostics_parity.py`,
+`tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
 compiler on the test suite.
 
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is

@@ -826,7 +826,9 @@ immediate compile-only
 }
 
 # Words main.c implements that are not CT API words of their own here.
-NOT_COMPARED = {"eval_program"}
+# __meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
+# tools/c_ct_scenarios.py covers it).
+NOT_COMPARED = {"eval_program", "__meta-runtime-source"}
 
 
 def c_words() -> set:

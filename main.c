@@ -22,6 +22,12 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <setjmp.h>
+#include <signal.h>
+#include <sys/ptrace.h>
+#include <sys/user.h>
+#include <sys/prctl.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
 
 /* Errors in this file end the process with exit().  While a guard is set
  * (see l2_eval_seed_embedded_program), a failing exit() jumps back to it
@@ -384,7 +390,9 @@ typedef enum {
     OP_BINDING,  /* push the value bound to a macro parameter (data.word) */
     OP_WORD_PTR, /* push the address of a word (`&name`; data.word) */
     OP_MATCH_SELECT, /* pick a `match` clause by the input (data.ptr: MatchSpec) */
-    OP_MATCH_LEAVE   /* drop the bindings of the clause just run */
+    OP_MATCH_LEAVE,  /* drop the bindings of the clause just run */
+    OP_OTHER         /* an op of another name (ct-op-emit), holding its data by
+                      * reference (data.ptr: OtherOp); not emitted or run */
 } OpKind;
 
 /* A parsed quotation: literal tokens, `$name` splices, and `$( )` unquotes
@@ -403,6 +411,10 @@ typedef struct QuotePart {
     size_t inner_len;
     char *separator;
     int minimum;
+    /* A splice whose name no enclosing macro or match clause bound where the
+     * quotation was written: expanding it is an error, whatever the caller
+     * binds (as in the Python compiler). */
+    bool unbound;
 } QuotePart;
 
 typedef struct {
@@ -735,6 +747,9 @@ static bool strmap_has(StrMap *map, const char *key) {
 
 typedef struct {
     StrMap words;
+    /* name -> CandList: the definitions registered under each name (see
+     * cand_register). */
+    StrMap cands;
 } Dictionary;
 
 typedef struct {
@@ -758,11 +773,39 @@ typedef struct LangPack {
 
 static void dictionary_init(Dictionary *dict) {
     strmap_init(&dict->words);
+    strmap_init(&dict->cands);
 }
 
 static Word *dictionary_lookup(Dictionary *dict, const char *name) {
     return (Word *)strmap_get(&dict->words, name);
 }
+
+/* Definition candidates: see cand_register. */
+typedef struct {
+    Word *state;
+    int64_t handle;
+    int64_t seq;
+    char *owner;
+} WordCand;
+
+typedef struct {
+    WordCand *items;
+    size_t len, cap;
+} CandList;
+
+static int64_t g_cand_seq = 0;
+
+static CandList *cand_list(Dictionary *dict, const char *name, bool create) {
+    CandList *list = (CandList *)strmap_get(&dict->cands, name);
+    if (!list && create) {
+        list = (CandList *)xmalloc(sizeof(CandList));
+        memset(list, 0, sizeof(*list));
+        strmap_set(&dict->cands, name, list);
+    }
+    return list;
+}
+
+
 
 static void dictionary_register(Dictionary *dict, Word *word) {
     strmap_set(&dict->words, word->name, word);
@@ -1218,6 +1261,7 @@ struct Parser {
         MatchSpec *match_spec;
         bool match_open;
         StrVec match_names;
+        StrVec match_keys;      /* the shapes of its clauses' patterns */
         /* The `else` frames an `else <cond> if` chain on one line merged
          * into this frame (see parser_flexible_end). */
         int chain;
@@ -1279,8 +1323,12 @@ typedef enum {
     CT_TOKEN,
     CT_LIST,
     CT_MAP,
-    CT_SYNTAX   /* a quotation value: as.list holds CT_TOKEN items */
+    CT_SYNTAX,  /* a quotation value: as.list holds CT_TOKEN items */
+    CT_HANDLE   /* a rewrite rule's or token hook's handle: as.i64 its id, sub its type */
 } CtValueKind;
+
+/* The types of CT_HANDLE values (as the Python compiler's handle classes). */
+enum { CT_HANDLE_REWRITE = 1, CT_HANDLE_TOKEN_HOOK = 2, CT_HANDLE_DEFINITION = 3 };
 
 typedef struct CtValue CtValue;
 
@@ -1303,6 +1351,7 @@ typedef struct CtMap {
 
 struct CtValue {
     CtValueKind kind;
+    int sub;        /* CT_HANDLE: its type */
     union {
         int64_t i64;
         char *str;
@@ -1325,6 +1374,12 @@ static CompileTimeVM *g_recovery_vm;
  * reports them (diag_report), parsing goes on after a parse error, and
  * compile-only marks do not spread to the words using them. */
 static bool g_cli_diagnostics = false;
+/* -W NAME / -W all, --Werror (as the Python compiler: they apply to the
+ * warnings of a category, `redefine`). */
+static bool g_warn_redefine = false;
+static bool g_werror = false;
+struct Parser;
+static void diag_ct_note(const char *level, const char *code, const char *message);
 static int g_diag_errors = 0;
 static const int g_diag_max_errors = 20;
 /* The op the compile-time VM runs and the one being emitted (with its
@@ -1626,6 +1681,7 @@ static void parser_push_control(Parser *parser, const char *type) {
     parser->control_stack[parser->control_len].do_seen = false;
     parser->control_stack[parser->control_len].else_line = -1;
     parser->control_stack[parser->control_len].match_open = false;
+    VEC_INIT(&parser->control_stack[parser->control_len].match_keys);
     VEC_INIT(&parser->control_stack[parser->control_len].match_names);
     parser->control_len++;
 }
@@ -1713,9 +1769,13 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->primary_path = NULL;
 }
 
+/* The built-in `syscall` (emitted inline by l2c, see emit_syscall_inline). */
+static AsmDefinition *g_builtin_syscall_def = NULL;
+
 static void register_builtin_syscall(Parser *parser) {
     AsmDefinition *def = (AsmDefinition *)xmalloc(sizeof(AsmDefinition));
     memset(def, 0, sizeof(AsmDefinition));
+    g_builtin_syscall_def = def;
     def->name = str_dup("syscall");
     def->body = str_dup(
         "    mov rax, [r12]\n"
@@ -3152,6 +3212,8 @@ static void ct_intrinsic_mod(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_int(a % b));
 }
 
+static bool ct_values_equal(CtValue a, CtValue b);
+
 static void ct_intrinsic_eq(CompileTimeVM *vm) {
     /* A string is its cells (the length on top), as in the Python compiler. */
     if (vm->stack.len >= 2 && (vm->stack.data[vm->stack.len - 1].kind == CT_STR
@@ -3165,6 +3227,10 @@ static void ct_intrinsic_eq(CompileTimeVM *vm) {
     CtValue a = ct_pop(vm);
     if (a.kind == CT_INT && b.kind == CT_INT) {
         ct_stack_push(&vm->stack, ct_make_int(a.as.i64 == b.as.i64));
+        return;
+    }
+    if (a.kind == CT_HANDLE || b.kind == CT_HANDLE) {
+        ct_stack_push(&vm->stack, ct_make_int(ct_values_equal(a, b)));
         return;
     }
     char *sa = ct_string_from_value(a);
@@ -3214,6 +3280,10 @@ static void ct_intrinsic_ne(CompileTimeVM *vm) {
         ct_stack_push(&vm->stack, ct_make_int(a.as.i64 != b.as.i64));
         return;
     }
+    if (a.kind == CT_HANDLE || b.kind == CT_HANDLE) {
+        ct_stack_push(&vm->stack, ct_make_int(!ct_values_equal(a, b)));
+        return;
+    }
     char *sa = ct_string_from_value(a);
     char *sb = ct_string_from_value(b);
     bool ne = strcmp(sa, sb) != 0;
@@ -3243,8 +3313,18 @@ static const char *ct_kind_name(CtValueKind kind) {
         case CT_LIST: return "list";
         case CT_MAP: return "map";
         case CT_SYNTAX: return "syntax";
+        case CT_HANDLE: return "handle";
     }
     return "unknown";
+}
+
+static CtValue ct_make_handle(int type, int64_t id) {
+    CtValue v;
+    memset(&v, 0, sizeof v);
+    v.kind = CT_HANDLE;
+    v.sub = type;
+    v.as.i64 = id;
+    return v;
 }
 
 static void ct_value_type_error(CompileTimeVM *vm, const char *word, const char *expected, CtValue got) {
@@ -3754,6 +3834,18 @@ static int ct_file_line(Parser *parser, int line) {
     return line;
 }
 
+/* A line of the file being parsed as a line of the combined source (the
+ * file of the parser's last token). */
+static int ct_combined_line(Parser *parser, int local) {
+    if (!parser->has_last_token) return local;
+    int at = parser->last_token.line;
+    for (size_t i = 0; i < parser->file_spans.len; i++) {
+        FileSpan span = parser->file_spans.data[i];
+        if (at >= span.start_line && at < span.end_line) return span.start_line + (local - span.local_start_line);
+    }
+    return local;
+}
+
 static void ct_intrinsic_token_line(CompileTimeVM *vm) {
     Token tok = ct_strict_pop_token(vm, "token-line");
     /* Its line in its own file (as the Python compiler numbers them). */
@@ -3839,7 +3931,24 @@ static void parser_pop_exp_ctx(Parser *parser) {
 }
 
 static void ct_intrinsic_set_token_hook(CompileTimeVM *vm) {
-    char *name = ct_pop_str(vm);
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_STR || !v.as.str || !v.as.str[0]) {
+        ct_trace_error(vm, "ct-parser-set-token-hook: handler name must be a nonempty string");
+    }
+    char *name = str_dup(v.as.str);
+    /* As the Python compiler: a hook is a word with a definition. */
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    const char *reason = NULL;
+    if (!word) reason = "is not defined";
+    else if (word->macro_body || word->macro_expansion) reason = "is a macro, not an ordinary word";
+    else if (!word->definition && !word->asm_def) reason = "has only a built-in implementation";
+    if (reason) {
+        char *msg = strcmp(reason, "is a macro, not an ordinary word") == 0
+                        ? str_printf("ct-parser-set-token-hook: '%s' %s", name, reason)
+                        : str_printf("ct-parser-set-token-hook: '%s' %s; a hook needs a word definition", name, reason);
+        g_pending_error_code = "token-hook-handler-invalid";
+        ct_trace_error(vm, msg);
+    }
     if (vm->parser->token_hook) {
         free(vm->parser->token_hook);
     }
@@ -4198,9 +4307,9 @@ static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtLis
             ct_list_push_token(out, tok);
         } else if (part->kind == 1) {
             CtValue value;
-            if (!ct_lookup_binding(vm, part->lexeme, &value)) {
+            if (part->unbound || !ct_lookup_binding(vm, part->lexeme, &value)) {
                 char msg[256];
-                snprintf(msg, sizeof(msg), "unbound '$%s' in quotation", part->lexeme);
+                snprintf(msg, sizeof(msg), "[syntax-binding-unbound] unbound '$%s' in quotation", part->lexeme);
                 ct_trace_error(vm, msg);
             }
             if (value.kind == CT_TOKEN) {
@@ -4354,7 +4463,15 @@ static CtValue ct_map_get_or_nil(CtMap *map, const char *key) {
     return ct_make_nil();
 }
 
-/* Build the op named `name` from `data`; false when the pair is unusable. */
+/* The name and data of an OP_OTHER. */
+typedef struct {
+    char *name;
+    CtValue value;
+} OtherOp;
+
+/* Build the op named `name` from `data`; false when the pair is unusable.
+ * A name the compiler does not know makes an OP_OTHER (as the Python
+ * compiler keeps any op). */
 static bool ct_build_op(const char *name, CtValue data, Op *out) {
     Op op = {0};
     if (strcmp(name, "label") == 0 || strcmp(name, "jump") == 0 || strcmp(name, "branch_zero") == 0) {
@@ -4393,7 +4510,16 @@ static bool ct_build_op(const char *name, CtValue data, Op *out) {
             return false;
         }
     } else {
-        return false;
+        static const char *const known[] = {"list_begin", "list_end", "list_literal", "bss_list_literal", "ret",
+                                            "for_drop", "syntax", "match_select", "match_leave", "binding", NULL};
+        for (size_t i = 0; known[i]; i++) {
+            if (strcmp(known[i], name) == 0) return false;
+        }
+        OtherOp *other = (OtherOp *)xmalloc(sizeof(OtherOp));
+        other->name = str_dup(name);
+        other->value = data;
+        op.kind = OP_OTHER;
+        op.data.ptr = other;
     }
     *out = op;
     return true;
@@ -4526,12 +4652,13 @@ static void ct_intrinsic_control_push(CompileTimeVM *vm) {
     CtValue line = ct_map_get_or_nil(frame, "line");
     CtValue column = ct_map_get_or_nil(frame, "column");
     if (line.kind != CT_INT || column.kind != CT_INT) {
-        line = ct_make_int(parser->control_stack[parser->control_len - 1].line);
+        /* Compile-time code sees the line in its file. */
+        line = ct_make_int(ct_file_line(parser, parser->control_stack[parser->control_len - 1].line));
         column = ct_make_int(parser->control_stack[parser->control_len - 1].column);
         ct_map_put(frame, ct_str_key("line"), line);
         ct_map_put(frame, ct_str_key("column"), column);
     }
-    parser->control_stack[parser->control_len - 1].line = (int)line.as.i64;
+    parser->control_stack[parser->control_len - 1].line = ct_combined_line(parser, (int)line.as.i64);
     parser->control_stack[parser->control_len - 1].column = (int)column.as.i64;
     parser->control_stack[parser->control_len - 1].frame = frame;
 }
@@ -4564,7 +4691,7 @@ static void ct_intrinsic_control_depth(CompileTimeVM *vm) {
 /* ct-parser-last-line [*] -> [* | line] */
 static void ct_intrinsic_parser_last_line(CompileTimeVM *vm) {
     Parser *parser = vm->parser;
-    ct_stack_push(&vm->stack, ct_make_int(parser->has_last_token ? parser->last_token.line : 0));
+    ct_stack_push(&vm->stack, ct_make_int(parser->has_last_token ? ct_file_line(parser, parser->last_token.line) : 0));
 }
 
 /* ct-parser-register-block-opener [* | name] -> [*].  The Python compiler
@@ -4894,6 +5021,7 @@ static bool ct_values_equal_rec(CtValue a, CtValue b, CtPtrPairVec *seen) {
     switch (a.kind) {
         case CT_NIL: return true;
         case CT_INT: return a.as.i64 == b.as.i64;
+        case CT_HANDLE: return a.sub == b.sub && a.as.i64 == b.as.i64;
         case CT_STR: return strcmp(a.as.str ? a.as.str : "", b.as.str ? b.as.str : "") == 0;
         case CT_LIST:
         case CT_MAP: {
@@ -5304,6 +5432,14 @@ static void ct_repr_value(CtText *t, CtValue v, int depth) {
             snprintf(buf, sizeof buf, "%lld", (long long)v.as.i64);
             ct_text_puts(t, buf);
             return;
+        case CT_HANDLE: {
+            char *text = str_printf("<%s %lld>", v.sub == CT_HANDLE_REWRITE ? "RewriteHandle"
+                                                 : v.sub == CT_HANDLE_TOKEN_HOOK ? "TokenHookHandle" : "DefinitionHandle",
+                                    (long long)v.as.i64);
+            ct_text_json_string(t, text);
+            free(text);
+            return;
+        }
         case CT_STR: ct_text_json_string(t, v.as.str ? v.as.str : ""); return;
         case CT_TOKEN: ct_text_json_string(t, v.as.token.lexeme ? v.as.token.lexeme : ""); return;
         case CT_SYNTAX: {
@@ -5399,7 +5535,19 @@ static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const
 /* ct-definition-exists? [* | name] -> [* | flag] */
 static void ct_intrinsic_definition_exists(CompileTimeVM *vm) {
     const char *name = ct_pop_definition_string(vm, "ct-definition-exists?", "name");
-    ct_stack_push(&vm->stack, ct_make_int(dictionary_lookup(vm->dictionary, name) != NULL));
+    /* As the Python compiler: a registered candidate or a built-in; a
+     * definition still being parsed is not visible yet. */
+    CandList *list = cand_list(vm->dictionary, name, false);
+    Word *word = dictionary_lookup(vm->dictionary, name);
+    bool exists = list && list->len;
+    if (!exists && word) {
+        Parser *parser = vm->parser;
+        bool in_progress = parser && ((parser->current_def && word->definition == parser->current_def)
+                                      || (parser->macro_body.active && parser->macro_body.name
+                                          && strcmp(parser->macro_body.name, name) == 0));
+        exists = !in_progress;
+    }
+    ct_stack_push(&vm->stack, ct_make_int(exists));
 }
 
 /* The dictionary's names starting with `prefix`, sorted. */
@@ -6265,14 +6413,16 @@ static void ct_record_diagnostic(const char *severity, const char *code, const c
 
 static void ct_intrinsic_diagnostic_warning(CompileTimeVM *vm) {
     char *message = ct_strict_pop_string(vm, "ct-diagnostic-warning");
-    fprintf(stderr, "warning[ct-warning-raised]: %s\n", message);
+    if (g_cli_diagnostics) diag_ct_note("warning", "ct-warning-raised", message);
+    else fprintf(stderr, "warning[ct-warning-raised]: %s\n", message);
     ct_record_diagnostic("warning", "ct-warning-raised", message);
     free(message);
 }
 
 static void ct_intrinsic_diagnostic_note(CompileTimeVM *vm) {
     char *message = ct_strict_pop_string(vm, "ct-diagnostic-note");
-    fprintf(stderr, "note[ct-note-raised]: %s\n", message);
+    if (g_cli_diagnostics) diag_ct_note("note", "ct-note-raised", message);
+    else fprintf(stderr, "note[ct-note-raised]: %s\n", message);
     ct_record_diagnostic("note", "ct-note-raised", message);
     free(message);
 }
@@ -6659,8 +6809,160 @@ static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word) {
 }
 
 /* The pack's words are in the dictionary only while it is active. */
+/* ---- Definition candidates (as the Python compiler's dictionary) ---------
+ *
+ * Every completed definition of a name (word, :asm, macro) is a candidate:
+ * a private copy of the word's state with its own handle, its registration
+ * order and the language pack owning it, if any.  The dictionary's word has
+ * the selected candidate's state: the highest priority, then the newest,
+ * among the eligible ones (unowned, or owned by an active pack).
+ * Unregistering a candidate, a pack adopting one, and a pack's activation
+ * select again. */
+
+static int l2_handle_counter;
+
+static bool cand_eligible(Parser *parser, WordCand *c) {
+    if (!c->owner) return true;
+    LangPack *pack = lang_find(parser, c->owner);
+    return pack && pack->active;
+}
+
+static WordCand *cand_best(Parser *parser, CandList *list) {
+    WordCand *best = NULL;
+    for (size_t i = 0; list && i < list->len; i++) {
+        WordCand *c = &list->items[i];
+        if (!cand_eligible(parser, c)) continue;
+        if (!best || c->state->priority > best->state->priority
+            || (c->state->priority == best->state->priority && c->seq > best->seq)) best = c;
+    }
+    return best;
+}
+
+/* The candidate the word's state is now (the selected one), or NULL. */
+static WordCand *cand_selected(Dictionary *dict, Word *word) {
+    CandList *list = word ? cand_list(dict, word->name, false) : NULL;
+    for (size_t i = 0; list && i < list->len; i++) {
+        if (list->items[i].handle == word->handle_id) return &list->items[i];
+    }
+    return NULL;
+}
+
+/* The dictionary's word gets the best eligible candidate's state (none: it
+ * has no definition). */
+static void cand_select(Parser *parser, const char *name) {
+    Dictionary *dict = parser->dictionary;
+    CandList *list = cand_list(dict, name, false);
+    if (!list) return;
+    WordCand *best = cand_best(parser, list);
+    Word *live = dictionary_lookup(dict, name);
+    if (!best) {
+        if (live) {
+            live->definition = NULL;
+            live->asm_def = NULL;
+            live->macro_body = NULL;
+            live->macro_expansion = NULL;
+            live->macro_tokens = NULL;
+            live->handle_id = 0;
+        }
+        return;
+    }
+    if (live && live->handle_id == best->handle) return;
+    /* The word's state is the selected candidate's, changed since (flags
+     * set after `end`): it goes back to that candidate first. */
+    for (size_t i = 0; live && i < list->len; i++) {
+        if (list->items[i].handle == live->handle_id) *list->items[i].state = *live;
+    }
+    bool fresh = !live;
+    if (fresh) live = (Word *)xmalloc(sizeof(Word));
+    *live = *best->state;
+    if (fresh) dictionary_register(dict, live);
+}
+
+/* A definition of `word` is complete (`registered`: it is the dictionary's
+ * word; else it lost to a higher priority and only becomes a candidate). */
+static void diag_warn(Parser *parser, const char *code, const char *message, const Token *at);
+
+static void cand_register(Parser *parser, Word *word) {
+    Dictionary *dict = parser->dictionary;
+    CandList *list = cand_list(dict, word->name, true);
+    WordCand *previous = cand_best(parser, list);
+    if (previous && g_cli_diagnostics) {
+        /* As the Python compiler reports shadowing. */
+        long long now = (long long)word->priority, before = (long long)previous->state->priority;
+        if (now > before) {
+            fprintf(stderr, "[note] word %s: using priority %lld over %lld\n", word->name, now, before);
+        } else if (now < before) {
+            fprintf(stderr, "[note] word %s: priority %lld is below the selected priority %lld; retained as a "
+                            "shadowed candidate\n", word->name, now, before);
+        } else if (g_warn_redefine || g_werror) {
+            char *msg = str_printf("redefining word %s (priority %lld)", word->name, now);
+            Token at = parser->has_last_token ? parser->last_token : (Token){0};
+            diag_warn(parser, "warning-redefine", msg, &at);
+            free(msg);
+        } else {
+            fprintf(stderr, "[warn] redefining word %s (priority %lld)\n", word->name, now);
+        }
+    }
+    word->handle_id = ++l2_handle_counter;
+    if (list->len == list->cap) {
+        list->cap = list->cap ? list->cap * 2 : 4;
+        list->items = (WordCand *)xrealloc(list->items, list->cap * sizeof(WordCand));
+    }
+    WordCand *c = &list->items[list->len++];
+    c->state = (Word *)xmalloc(sizeof(Word));
+    *c->state = *word;
+    c->handle = word->handle_id;
+    c->seq = ++g_cand_seq;
+    c->owner = NULL;
+    cand_select(parser, word->name);
+}
+
+/* The candidate with that handle, with its list and index. */
+static WordCand *cand_by_handle(Dictionary *dict, int64_t handle, CandList **list_out, size_t *index_out) {
+    for (size_t i = 0; i < dict->cands.cap; i++) {
+        CandList *list = dict->cands.keys && dict->cands.keys[i] ? (CandList *)dict->cands.values[i] : NULL;
+        for (size_t k = 0; list && k < list->len; k++) {
+            if (list->items[k].handle == handle) {
+                if (list_out) *list_out = list;
+                if (index_out) *index_out = k;
+                return &list->items[k];
+            }
+        }
+    }
+    return NULL;
+}
+
+static void event_subs_drop_owner(int64_t owner);
+
+/* Removes a candidate and selects again. */
+static void cand_remove(Parser *parser, CandList *list, size_t index) {
+    char *name = str_dup(list->items[index].state->name);
+    event_subs_drop_owner(list->items[index].handle);
+    memmove(&list->items[index], &list->items[index + 1], (list->len - index - 1) * sizeof(WordCand));
+    list->len--;
+    cand_select(parser, name);
+    if (!list->len) strmap_set(&parser->dictionary->words, name, NULL);
+    free(name);
+}
+
+/* The candidate of `name` that `pack` owns, or NULL. */
+static WordCand *cand_owned_by(Dictionary *dict, const char *name, const char *pack, size_t *index) {
+    CandList *list = cand_list(dict, name, false);
+    for (size_t i = 0; list && i < list->len; i++) {
+        if (list->items[i].owner && strcmp(list->items[i].owner, pack) == 0) {
+            if (index) *index = i;
+            return &list->items[i];
+        }
+    }
+    return NULL;
+}
+
 static void lang_show_owned(Parser *parser, LangPack *pack, bool show) {
     for (size_t i = 0; i < pack->owned_len; i++) {
+        if (cand_list(parser->dictionary, pack->owned[i], false)) {
+            cand_select(parser, pack->owned[i]);    /* its owned candidate is (in)eligible now */
+            continue;
+        }
         if (show) {
             if (pack->hidden[i]) {
                 dictionary_register(parser->dictionary, pack->hidden[i]);
@@ -6737,7 +7039,7 @@ static void ct_intrinsic_lang_status(CompileTimeVM *vm) {
     CtList *hooks = ct_list_new();
     for (size_t i = 0; i < pack->hook_len; i++) {
         CtMap *h = ct_map_new();
-        ct_map_put(h, ct_str_key("handle"), ct_make_int(order[i]->id));
+        ct_map_put(h, ct_str_key("handle"), ct_make_handle(CT_HANDLE_TOKEN_HOOK, order[i]->id));
         ct_map_put(h, ct_str_key("handler"), ct_make_str(order[i]->handler));
         ct_map_put(h, ct_str_key("priority"), ct_make_int(order[i]->priority));
         ct_map_put(h, ct_str_key("enabled?"), ct_make_int(order[i]->enabled));
@@ -6778,14 +7080,15 @@ static void ct_intrinsic_lang_add_token_hook(CompileTimeVM *vm) {
     hook->handler = str_dup(handler);
     hook->priority = 0;
     hook->enabled = true;
-    ct_stack_push(&vm->stack, ct_make_int(hook->id));
+    ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_TOKEN_HOOK, hook->id));
 }
 
 /* ct-lang-remove-token-hook [* | handle] -> [* | removed] */
 static void ct_intrinsic_lang_remove_token_hook(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) {
-        char *msg = str_printf("ct-lang-remove-token-hook expects a token hook handle, got %s", ct_kind_name(v.kind));
+    if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_TOKEN_HOOK) {
+        char *msg = str_printf("ct-lang-remove-token-hook expects a TokenHookHandle, got %s",
+                               ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
     Parser *parser = vm->parser;
@@ -6808,13 +7111,33 @@ static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) 
     LangPack *pack = ct_pop_pack(vm, word_name);
     Word *word = dictionary_lookup(vm->parser->dictionary, name);
     bool is_macro = word && (word->macro_body || word->macro_expansion);
+    /* A name whose candidates are all ineligible is still of their kind. */
+    CandList *kinds = word && !word->handle_id ? cand_list(vm->parser->dictionary, name, false) : NULL;
+    if (kinds && kinds->len) is_macro = kinds->items[0].state->macro_body || kinds->items[0].state->macro_expansion;
     if (!word || is_macro != macro) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
     }
+    /* The pack owns the selected candidate (not one already owned). */
+    WordCand *selected = cand_selected(vm->parser->dictionary, word);
+    if (selected) {
+        if (selected->owner) {
+            ct_stack_push(&vm->stack, ct_make_int(0));
+            return;
+        }
+        int64_t handle = selected->handle;
+        /* It replaces the candidate the pack owned under that name. */
+        size_t old_index;
+        if (cand_owned_by(vm->parser->dictionary, name, pack->name, &old_index)) {
+            cand_remove(vm->parser, cand_list(vm->parser->dictionary, name, false), old_index);
+        }
+        selected = cand_by_handle(vm->parser->dictionary, handle, NULL, NULL);
+        selected->owner = str_dup(pack->name);
+    }
     for (size_t i = 0; i < pack->owned_len; i++) {
         if (strcmp(pack->owned[i], name) == 0) {
-            ct_stack_push(&vm->stack, ct_make_int(1));
+            if (selected && !pack->active) cand_select(vm->parser, name);
+            ct_stack_push(&vm->stack, ct_make_int(selected ? 1 : 1));
             return;
         }
     }
@@ -6828,7 +7151,11 @@ static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) 
     pack->owned_macro[pack->owned_len] = macro;
     pack->hidden[pack->owned_len] = NULL;
     pack->owned_len++;
-    if (!pack->active) lang_show_owned(vm->parser, pack, false);
+    if (selected) {
+        if (!pack->active) cand_select(vm->parser, name);
+    } else if (!pack->active) {
+        lang_show_owned(vm->parser, pack, false);
+    }
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 
@@ -7441,7 +7768,7 @@ static bool rw_run_guard(CompileTimeVM *vm, RwRule *rule, size_t start, size_t e
     }
     CtMap *payload = ct_map_new();
     ct_map_put(payload, ct_str_key("stage"), ct_make_str(rw_stage_names[rule->stage]));
-    ct_map_put(payload, ct_str_key("handle"), ct_make_int(rule->id));
+    ct_map_put(payload, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, rule->id));
     ct_map_put(payload, ct_str_key("rule"), ct_make_str(rule->name));
     ct_map_put(payload, ct_str_key("start"), ct_make_int((int64_t)start));
     ct_map_put(payload, ct_str_key("end"), ct_make_int((int64_t)end));
@@ -7533,12 +7860,12 @@ static void rw_check_loop(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *ru
         for (size_t i = end; i < length; i++) VEC_PUSH(&sequence->items, ct_make_str(tokens[i].lexeme));
         ct_map_put(report, ct_str_key("phase"), ct_make_str("rewrite-loop"));
         ct_map_put(report, ct_str_key("stage"), ct_make_str(rw_stage_names[rule->stage]));
-        ct_map_put(report, ct_str_key("handle"), ct_make_int(rule->id));
+        ct_map_put(report, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, rule->id));
         ct_map_put(report, ct_str_key("rule"), ct_make_str(rule->name));
         ct_map_put(report, ct_str_key("step"), ct_make_int(step));
         ct_map_put(report, ct_str_key("previous_step"), ct_make_int(previous->step));
         ct_map_put(report, ct_str_key("previous_handle"),
-                   previous->rule ? ct_make_int(previous->rule->id) : ct_make_nil());
+                   previous->rule ? ct_make_handle(CT_HANDLE_REWRITE, previous->rule->id) : ct_make_nil());
         ct_map_put(report, ct_str_key("previous_rule"),
                    previous->rule ? ct_make_str(previous->rule->name) : ct_make_nil());
         ct_map_put(report, ct_str_key("sequence"), ct_make_list(sequence));
@@ -7598,7 +7925,7 @@ static void rw_commit(CompileTimeVM *vm, RwEngine *e, RwRun *run, RwRule *rule, 
     if (run->patches) {
         CtMap *patch = ct_map_new();
         ct_map_put(patch, ct_str_key("stage"), ct_make_str(rw_stage_names[rule->stage]));
-        ct_map_put(patch, ct_str_key("handle"), ct_make_int(rule->id));
+        ct_map_put(patch, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, rule->id));
         ct_map_put(patch, ct_str_key("rule"), ct_make_str(rule->name));
         ct_map_put(patch, ct_str_key("start"), ct_make_int((int64_t)start));
         ct_map_put(patch, ct_str_key("end"), ct_make_int((int64_t)end));
@@ -7687,7 +8014,7 @@ static bool rw_pop_flag(CompileTimeVM *vm, const char *word, const char *what) {
 
 static int64_t rw_pop_handle(CompileTimeVM *vm, const char *word) {
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) {
+    if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_REWRITE) {
         char *msg = str_printf("%s expects a RewriteHandle, got %s", word, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
@@ -7698,7 +8025,7 @@ static void ct_rw_add(CompileTimeVM *vm, int stage, bool named, const char *word
     StrVec replacement = rw_pop_strings(vm, "replacement");
     StrVec pattern = rw_pop_strings(vm, "pattern");
     const char *name = named ? rw_pop_name(vm, word, "rule name") : NULL;
-    ct_stack_push(&vm->stack, ct_make_int(rw_register(vm, stage, name, pattern, replacement, NULL)));
+    ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_REWRITE, rw_register(vm, stage, name, pattern, replacement, NULL)));
 }
 
 /* ct-rewrite-add-reader / -grammar [*, pattern | replacement] -> [* | handle]
@@ -7715,7 +8042,7 @@ static void ct_lang_rw_add(CompileTimeVM *vm, int stage, const char *word) {
     StrVec pattern = rw_pop_strings(vm, "pattern");
     const char *name = rw_pop_name(vm, word, "rule name");
     LangPack *pack = ct_pop_pack(vm, word);
-    ct_stack_push(&vm->stack, ct_make_int(rw_register(vm, stage, name, pattern, replacement, pack->name)));
+    ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_REWRITE, rw_register(vm, stage, name, pattern, replacement, pack->name)));
 }
 
 /* ct-lang-add-reader/grammar-rewrite-named [*, pack, name, pattern | replacement] -> [* | handle] */
@@ -7771,7 +8098,7 @@ static void ct_rw_list(CompileTimeVM *vm, int stage) {
     CtList *out = ct_list_new();
     for (size_t i = 0; i < n; i++) {
         CtMap *entry = ct_map_new();
-        ct_map_put(entry, ct_str_key("handle"), ct_make_int(sorted[i]->id));
+        ct_map_put(entry, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, sorted[i]->id));
         ct_map_put(entry, ct_str_key("name"), ct_make_str(sorted[i]->name));
         VEC_PUSH(&out->items, ct_make_map(entry));
     }
@@ -7964,7 +8291,7 @@ static void ct_rw_rule_get(CompileTimeVM *vm, const char *prop) {
     RwEngine *e = rw_engine(vm->parser);
     CtValue target = ct_pop(vm);
     RwRule *rule = NULL;
-    if (target.kind == CT_INT) {
+    if (target.kind == CT_HANDLE && target.sub == CT_HANDLE_REWRITE) {
         rule = rw_resolve(e, target.as.i64);
     } else if (target.kind == CT_STR) {
         if (!target.as.str[0]) {
@@ -8021,7 +8348,7 @@ static CtList *rw_pack_rules(Parser *parser, const char *pack, int stage) {
     for (size_t i = 0; i < n; i++) {
         if (!sorted[i]->owner || strcmp(sorted[i]->owner, pack) != 0) continue;
         CtMap *entry = ct_map_new();
-        ct_map_put(entry, ct_str_key("handle"), ct_make_int(sorted[i]->id));
+        ct_map_put(entry, ct_str_key("handle"), ct_make_handle(CT_HANDLE_REWRITE, sorted[i]->id));
         ct_map_put(entry, ct_str_key("name"), ct_make_str(sorted[i]->name));
         VEC_PUSH(&out->items, ct_make_map(entry));
     }
@@ -8216,7 +8543,7 @@ static LangHook *lang_hook_by_id(Parser *parser, int64_t id) {
 
 static LangHook *ct_pop_hook(CompileTimeVM *vm, const char *word) {
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) {
+    if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_TOKEN_HOOK) {
         char *msg = str_printf("%s expects a TokenHookHandle, got %s", word, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
@@ -8261,6 +8588,20 @@ static void ct_intrinsic_lang_set_resource_priority(CompileTimeVM *vm) {
     if (priority.kind != CT_INT) ct_trace_error(vm, "ct-lang-set-resource-priority: priority must be an integer");
     const char *resource = ct_pop_pack_name(vm, "ct-lang-set-resource-priority", "resource name");
     LangPack *pack = ct_pop_pack(vm, "ct-lang-set-resource-priority");
+    WordCand *owned = cand_owned_by(vm->dictionary, resource, pack->name, NULL);
+    if (owned) {
+        Word *live = dictionary_lookup(vm->dictionary, resource);
+        if (live && live->handle_id == owned->handle) {
+            live->priority = priority.as.i64;
+            *owned->state = *live;
+            live->handle_id = 0;        /* select again by the new priority */
+        } else {
+            owned->state->priority = priority.as.i64;
+        }
+        cand_select(vm->parser, resource);
+        ct_stack_push(&vm->stack, ct_make_int(1));
+        return;
+    }
     Word *word = lang_resource_word(vm->parser, pack, lang_owned_index(pack, resource));
     if (word) word->priority = priority.as.i64;
     ct_stack_push(&vm->stack, ct_make_int(word != NULL));
@@ -8270,13 +8611,27 @@ static void ct_intrinsic_lang_set_resource_priority(CompileTimeVM *vm) {
 static void ct_intrinsic_lang_get_resource_priority(CompileTimeVM *vm) {
     const char *resource = ct_pop_pack_name(vm, "ct-lang-get-resource-priority", "resource name");
     LangPack *pack = ct_pop_pack(vm, "ct-lang-get-resource-priority");
+    CandList *list = cand_list(vm->dictionary, resource, false);
+    for (size_t i = 0; list && i < list->len; i++) {
+        if (list->items[i].owner && strcmp(list->items[i].owner, pack->name) == 0) {
+            ct_stack_push(&vm->stack, ct_make_int(list->items[i].state->priority));
+            ct_stack_push(&vm->stack, ct_make_int(1));
+            return;
+        }
+    }
     Word *word = lang_resource_word(vm->parser, pack, lang_owned_index(pack, resource));
     ct_stack_push(&vm->stack, word ? ct_make_int(word->priority) : ct_make_nil());
     ct_stack_push(&vm->stack, ct_make_int(word != NULL));
 }
 
 static void lang_drop_owned(Parser *parser, LangPack *pack, long index) {
-    if (!pack->hidden[index]) strmap_set(&parser->dictionary->words, pack->owned[index], NULL);
+    size_t cand_index;
+    if (cand_owned_by(parser->dictionary, pack->owned[index], pack->name, &cand_index)) {
+        /* Its owned candidate goes; another may be selected. */
+        cand_remove(parser, cand_list(parser->dictionary, pack->owned[index], false), cand_index);
+    } else if (!pack->hidden[index]) {
+        strmap_set(&parser->dictionary->words, pack->owned[index], NULL);
+    }
     memmove(&pack->owned[index], &pack->owned[index + 1], (pack->owned_len - (size_t)index - 1) * sizeof(char *));
     memmove(&pack->owned_macro[index], &pack->owned_macro[index + 1],
             (pack->owned_len - (size_t)index - 1) * sizeof(bool));
@@ -8619,6 +8974,7 @@ typedef struct {
     int id;
     char *pattern;
     char *handler;
+    int64_t owner;      /* the definition candidate owning it (0: none) */
 } EventSub;
 
 static EventSub *l2_event_subs;
@@ -8635,8 +8991,19 @@ static void ct_intrinsic_event_subscribe(CompileTimeVM *vm) {
     if (handler.kind != CT_STR || !handler.as.str[0]) {
         ct_trace_error(vm, "ct-event-subscribe: handler must be a non-empty word name");
     }
+    int64_t owner_handle = 0;
     if (owner.kind != CT_NIL) {
-        ct_trace_error(vm, "ct-event-subscribe: owner must be nil (definition owners are not in the C compiler)");
+        if (owner.kind != CT_HANDLE || owner.sub != CT_HANDLE_DEFINITION) {
+            char *msg = str_printf("ct-event-subscribe: owner must be nil or a DefinitionHandle, got %s",
+                                   ct_kind_name(owner.kind));
+            g_pending_error_code = "ct-argument-type";
+            ct_trace_error(vm, msg);
+        }
+        if (!cand_by_handle(vm->dictionary, owner.as.i64, NULL, NULL)) {
+            g_pending_error_code = "definition-argument-invalid";
+            ct_trace_error(vm, "ct-event-subscribe: the owner definition candidate is stale");
+        }
+        owner_handle = owner.as.i64;
     }
     if (l2_event_sub_len + 1 > l2_event_sub_cap) {
         l2_event_sub_cap = l2_event_sub_cap ? l2_event_sub_cap * 2 : 8;
@@ -8646,6 +9013,7 @@ static void ct_intrinsic_event_subscribe(CompileTimeVM *vm) {
     sub->id = ++l2_event_sub_counter;
     sub->pattern = str_dup(pattern.as.str);
     sub->handler = str_dup(handler.as.str);
+    sub->owner = owner_handle;
     CtMap *handle = ct_map_new();
     ct_map_put(handle, ct_str_key("event-subscription"), ct_make_int(sub->id));
     ct_stack_push(&vm->stack, ct_make_map(handle));
@@ -8670,8 +9038,54 @@ static void ct_intrinsic_event_unsubscribe(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_int(0));
 }
 
+/* The handler whose failure is being dispatched ({event, subscription,
+ * dispatch-index, handler}, for the error's payload), and the subscriptions
+ * a dispatch skips: those whose failure is being dispatched. */
+static CtValue g_recovery_event_context;
+static int *g_excluded_subs = NULL;
+static size_t g_excluded_len = 0, g_excluded_cap = 0;
+
+static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *text);
+static bool recovery_listening(void);
+
+/* A handler failed (its message in `text`): dispatched as a recoverable
+ * error (as in the Python compiler), with that subscription excluded while
+ * it is; true when a handler resumed it and the dispatch goes on. */
+static bool ct_event_handler_failed(CompileTimeVM *vm, const char *name, EventSub *sub, size_t index, const char *text) {
+    if (!recovery_listening()) return false;
+    CtMap *context = ct_map_new();
+    ct_map_put(context, ct_str_key("event"), ct_make_str(name));
+    CtMap *handle = ct_map_new();
+    ct_map_put(handle, ct_str_key("event-subscription"), ct_make_int(sub->id));
+    ct_map_put(context, ct_str_key("subscription"), ct_make_map(handle));
+    ct_map_put(context, ct_str_key("dispatch-index"), ct_make_int((int64_t)index));
+    ct_map_put(context, ct_str_key("handler"), ct_make_str(sub->handler));
+    if (g_excluded_len == g_excluded_cap) {
+        g_excluded_cap = g_excluded_cap ? g_excluded_cap * 2 : 8;
+        g_excluded_subs = (int *)xrealloc(g_excluded_subs, g_excluded_cap * sizeof(int));
+    }
+    size_t saved_len = g_excluded_len;
+    g_excluded_subs[g_excluded_len++] = sub->id;
+    CtValue saved_context = g_recovery_event_context;
+    g_recovery_event_context = ct_make_map(context);
+    bool resumed = recovery_continue(vm, "event-dispatch", text);
+    g_recovery_event_context = saved_context;
+    g_excluded_len = saved_len;
+    return resumed;
+}
+
+/* Subscriptions owned by a removed candidate go with it. */
+static void event_subs_drop_owner(int64_t owner) {
+    size_t k = 0;
+    for (size_t i = 0; i < l2_event_sub_len; i++) {
+        if (l2_event_subs[i].owner != owner) l2_event_subs[k++] = l2_event_subs[i];
+    }
+    l2_event_sub_len = k;
+}
+
 /* Each matching handler gets its own copy of {event, timestamp_ns, payload}
- * and consumes it. */
+ * and consumes it.  A failing handler's error is dispatched; when resumed,
+ * the next handler runs. */
 static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payload, CtValue *stamp) {
     if (!l2_events_enabled) return;
     struct timespec ts;
@@ -8680,12 +9094,28 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
     size_t n = l2_event_sub_len;
     EventSub *snapshot = (EventSub *)xmalloc((n ? n : 1) * sizeof(EventSub));
     memcpy(snapshot, l2_event_subs, n * sizeof(EventSub));
+    size_t index = 0;
     for (size_t i = 0; i < n; i++) {
         if (fnmatch(snapshot[i].pattern, name, 0) != 0) continue;
+        bool excluded = false;
+        for (size_t k = 0; k < g_excluded_len && !excluded; k++) excluded = g_excluded_subs[k] == snapshot[i].id;
+        if (excluded) continue;
+        if (snapshot[i].owner) {
+            WordCand *owner = cand_by_handle(vm->dictionary, snapshot[i].owner, NULL, NULL);
+            if (!owner || !cand_eligible(vm->parser, owner)) continue;
+        }
+        index++;
         Word *word = dictionary_lookup(vm->dictionary, snapshot[i].handler);
         if (!word) {
-            char *msg = str_printf("event handler '%s' is not defined", snapshot[i].handler);
-            ct_trace_error(vm, msg);
+            char *text = str_printf("[error] event handler '%s' failed: word '%s' is not defined\n",
+                                    snapshot[i].handler, snapshot[i].handler);
+            g_pending_error_code = "event-handler-failed";
+            if (ct_event_handler_failed(vm, name, &snapshot[i], index, text)) {
+                free(text);
+                continue;
+            }
+            fputs(text, stderr);
+            exit(1);
         }
         CtPtrPairVec memo;
         VEC_INIT(&memo);
@@ -8695,17 +9125,50 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         ct_map_put(event, ct_str_key("payload"), ct_deep_clone(payload, &memo));
         free(memo.data);
         size_t depth = vm->stack.len;
+        size_t call_len = vm->call_stack.len, rstack_len = vm->rstack.len, loop_len = vm->loop_remaining.len;
+        size_t with_len = vm->with_len;
         /* A handler is compile-time code, also when a running program's
          * error published the event. */
         bool saved_mode = vm->runtime_mode;
         vm->runtime_mode = false;
-        ct_stack_push(&vm->stack, ct_make_map(event));
-        ct_word_call(vm, word);
+        bool capturing = g_l2_stderr_real != NULL;
+        if (recovery_listening()) {
+            l2_capture_flush();
+            l2_capture_begin();
+        }
+        char *text = NULL;
+        jmp_buf guard;
+        jmp_buf *outer = g_l2_exit_guard;
+        if (setjmp(guard) == 0) {
+            g_l2_exit_guard = &guard;
+            ct_stack_push(&vm->stack, ct_make_map(event));
+            ct_word_call(vm, word);
+            g_l2_exit_guard = outer;
+            if (vm->stack.len != depth) {
+                text = str_printf("[error] event handler '%s' failed: stack effect must be 'event --', left %zu "
+                                  "value(s)\n", snapshot[i].handler, vm->stack.len - depth);
+                g_pending_error_code = "event-handler-failed";
+            }
+        } else {
+            g_l2_exit_guard = outer;
+            text = l2_capture_take();
+            if (capturing) l2_capture_begin();
+        }
         vm->runtime_mode = saved_mode;
-        if (vm->stack.len != depth) {
-            char *msg = str_printf("event handler '%s' must consume its event (stack effect: event --)",
-                                   snapshot[i].handler);
-            ct_trace_error(vm, msg);
+        if (text) {
+            vm->stack.len = depth;
+            vm->call_stack.len = call_len;
+            if (vm->rstack.len > rstack_len) vm->rstack.len = rstack_len;
+            vm->loop_remaining.len = vm->loop_begin.len = vm->loop_initial.len = vm->loop_rdepth.len = loop_len;
+            if (vm->with_len > with_len) vm->with_len = with_len;
+            vm->exit_requested = false;
+            if (ct_event_handler_failed(vm, name, &snapshot[i], index, text)) {
+                free(text);
+                continue;
+            }
+            fputs(text, stderr);
+            free(text);
+            exit(1);
         }
     }
     free(snapshot);
@@ -8856,6 +9319,17 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"macro-signature-invalid", "macro-signature-invalid", "macro_error", "macro-expansion"},
     {"lexer-unterminated-string", "lexer-unterminated-string", "lexer_error", "tokenize"},
     {"parser-py-invalid", "parser-py-invalid", "parser_error", "parse"},
+    {"match-pattern-invalid", "match-pattern-invalid", "macro_error", "match"},
+    {"definition-source-invalid", "definition-source-invalid", "definition_error", "definition"},
+    {"ct-runtime-only-target", "ct-runtime-only-target", "ct_execution_error", "ct-execution"},
+    {"definition-owned", "definition-owned", "definition_error", "definition"},
+    {"event-handler-failed", "event-handler-failed", "recovery_error", "event-dispatch"},
+    {"emission-op-unsupported", "emission-op-unsupported", "emission_error", "emit"},
+    {"token-hook-handler-invalid", "token-hook-handler-invalid", "lexer_error", "token-hook"},
+    {"expects a RewriteHandle", "rewrite-handle-invalid", "rewrite_error", "rewrite-mutation"},
+    {"expects a TokenHookHandle", "language-pack-handle-invalid", "language_pack_error", "language-pack"},
+    {"syntax-escape-invalid", "syntax-escape-invalid", "lexer_error", "quotation"},
+    {"syntax-binding-unbound", "syntax-binding-unbound", "ct_execution_error", "ct-execution"},
     {"loops close with 'again'", "parser-control-mismatch", "parser_error", "parse"},
     {"parser-directive-invalid", "parser-directive-invalid", "parser_error", "parse"},
     {"emission-top-level-form", "emission-top-level-form", "emission_error", "emit"},
@@ -9008,6 +9482,9 @@ static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int
     ct_map_put(payload, ct_str_key("recovery"), recovery_progress());
     ct_map_put(payload, ct_str_key("restore-point-id"), ct_make_int(point_id));
     ct_map_put(payload, ct_str_key("restore-point"), restore_point_value(point));
+    if (g_recovery_event_context.kind == CT_MAP) {
+        ct_map_put(payload, ct_str_key("event-handler"), g_recovery_event_context);
+    }
     __typeof__(g_active_recovery) previous = g_active_recovery;
     g_active_recovery.active = true;
     g_active_recovery.resume = false;
@@ -9037,6 +9514,23 @@ static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int
         ct_event_publish(vm, "compile.recovery.start", ct_make_map(start), NULL);
     }
     return selected;
+}
+
+/* An error whose recovery continues in place (a failing event handler):
+ * dispatched with a restore point of its own, the outer chain kept; true
+ * when a handler resumed it. */
+static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *text) {
+    __typeof__(g_recovery_chain) saved = g_recovery_chain;
+    g_recovery_chain.active = false;
+    Parser *parser = vm->parser;
+    int64_t id = restore_point_add(stage, parser ? parser->pos : 0, NULL,
+                                   parser && parser->has_last_token ? &parser->last_token : NULL);
+    char *note = NULL;
+    RestorePoint *selected = recovery_dispatch(vm, stage, id, text, &note);
+    if (selected) recovery_finish_chain(vm, stage, "success", ct_make_nil());
+    free(note);
+    g_recovery_chain = saved;
+    return selected != NULL;
 }
 
 /* An error found when emitting or running a program (an unknown word),
@@ -9165,9 +9659,8 @@ static void ct_intrinsic_event_stream_set_enabled(CompileTimeVM *vm) {
 
 /* ---- Definitions: records, bodies, and changes --------------------------
  * The C dictionary has one definition per name, so a name has at most one
- * candidate: it is the one selected.  A DefinitionHandle is an integer id. */
+ * candidate: it is the one selected.  A DefinitionHandle is a CT_HANDLE. */
 
-static int l2_handle_counter;
 
 static int word_handle(Word *word) {
     if (!word->handle_id) word->handle_id = ++l2_handle_counter;
@@ -9175,6 +9668,11 @@ static int word_handle(Word *word) {
 }
 
 static Word *word_by_handle(Dictionary *dict, int64_t id) {
+    WordCand *cand = cand_by_handle(dict, id, NULL, NULL);
+    if (cand) {
+        Word *live = dictionary_lookup(dict, cand->state->name);
+        if (live && live->handle_id == id) return live;
+    }
     StrMap *words = &dict->words;
     for (size_t i = 0; i < words->cap; i++) {
         Word *word = words->keys[i] ? (Word *)words->values[i] : NULL;
@@ -9184,6 +9682,8 @@ static Word *word_by_handle(Dictionary *dict, int64_t id) {
 }
 
 static const char *word_owner(Parser *parser, Word *word) {
+    WordCand *cand = cand_selected(parser->dictionary, word);
+    if (cand) return cand->owner;
     for (size_t p = 0; p < parser->pack_len; p++) {
         if (lang_owned_index(&parser->packs[p], word->name) >= 0) return parser->packs[p].name;
     }
@@ -9204,7 +9704,7 @@ static CtValue word_record(Parser *parser, Word *word) {
     CtMap *r = ct_map_new();
     const char *owner = word_owner(parser, word);
     bool preserve = (word->definition && word->definition->preserve_def) || (word->asm_def && word->asm_def->preserve_def);
-    ct_map_put(r, ct_str_key("handle"), ct_make_int(word_handle(word)));
+    ct_map_put(r, ct_str_key("handle"), ct_make_handle(CT_HANDLE_DEFINITION, word_handle(word)));
     ct_map_put(r, ct_str_key("name"), ct_make_str(word->name));
     ct_map_put(r, ct_str_key("owner"), owner ? ct_make_str(owner) : ct_make_nil());
     ct_map_put(r, ct_str_key("eligible?"), ct_make_int(1));
@@ -9230,8 +9730,9 @@ static Word *ct_pop_definition_target(CompileTimeVM *vm, const char *word, bool 
         return dictionary_lookup(vm->dictionary, name);
     }
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) {
+    if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_DEFINITION) {
         char *msg = str_printf("%s expects a DefinitionHandle, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "ct-argument-type";
         ct_trace_error(vm, msg);
     }
     return word_by_handle(vm->dictionary, v.as.i64);
@@ -9255,7 +9756,36 @@ static void ct_intrinsic_definition_candidates(CompileTimeVM *vm) {
     const char *name = ct_pop_definition_string(vm, "ct-definition-candidates", "name");
     Word *word = dictionary_lookup(vm->dictionary, name);
     CtList *out = ct_list_new();
-    if (word && (word->definition || word->asm_def || word->macro_body || word->macro_expansion || word->is_extern)) {
+    CandList *list = cand_list(vm->dictionary, name, false);
+    if (list && list->len) {
+        /* By descending priority, newest first (as the Python compiler). */
+        WordCand **order = (WordCand **)xmalloc(list->len * sizeof(WordCand *));
+        for (size_t i = 0; i < list->len; i++) {
+            order[i] = &list->items[i];
+            if (word && list->items[i].handle == word->handle_id) *list->items[i].state = *word;
+        }
+        for (size_t i = 1; i < list->len; i++) {
+            for (size_t j = i; j > 0; j--) {
+                WordCand *a = order[j - 1], *b = order[j];
+                bool swap = b->state->priority > a->state->priority
+                            || (b->state->priority == a->state->priority && b->seq > a->seq);
+                if (!swap) break;
+                order[j - 1] = b;
+                order[j] = a;
+            }
+        }
+        for (size_t i = 0; i < list->len; i++) {
+            CtValue record = word_record(vm->parser, order[i]->state);
+            ct_map_put(record.as.map, ct_str_key("handle"), ct_make_handle(CT_HANDLE_DEFINITION, order[i]->handle));
+            ct_map_put(record.as.map, ct_str_key("owner"),
+                       order[i]->owner ? ct_make_str(order[i]->owner) : ct_make_nil());
+            ct_map_put(record.as.map, ct_str_key("eligible?"), ct_make_int(cand_eligible(vm->parser, order[i])));
+            ct_map_put(record.as.map, ct_str_key("selected?"), ct_make_int(word && word->handle_id == order[i]->handle));
+            VEC_PUSH(&out->items, record);
+        }
+        free(order);
+    } else if (word && (word->definition || word->asm_def || word->macro_body || word->macro_expansion
+                        || word->is_extern)) {
         VEC_PUSH(&out->items, word_record(vm->parser, word));
     }
     ct_stack_push(&vm->stack, ct_make_list(out));
@@ -9280,6 +9810,7 @@ static const char *op_name(OpKind kind) {
         case OP_WORD_PTR: return "word_ptr";
         case OP_MATCH_SELECT: return "match_select";
         case OP_MATCH_LEAVE: return "match_leave";
+        case OP_OTHER: return "other";
     }
     return "other";
 }
@@ -9299,6 +9830,7 @@ static CtValue op_data(Op *op) {
             ct_map_put(m, ct_str_key("end"), ct_make_str(op->data.loop.end ? op->data.loop.end : ""));
             return ct_make_map(m);
         }
+        case OP_OTHER: return ((OtherOp *)op->data.ptr)->value;
         default: return ct_make_nil();
     }
 }
@@ -9314,7 +9846,9 @@ static void ct_definition_body(CompileTimeVM *vm, bool by_name) {
     CtList *ops = ct_list_new();
     for (size_t i = 0; i < def->body.len; i++) {
         CtMap *m = ct_map_new();
-        ct_map_put(m, ct_str_key("op"), ct_make_str(op_name(def->body.data[i].kind)));
+        Op *at = &def->body.data[i];
+        ct_map_put(m, ct_str_key("op"), ct_make_str(at->kind == OP_OTHER ? ((OtherOp *)at->data.ptr)->name
+                                                                         : op_name(at->kind)));
         ct_map_put(m, ct_str_key("data"), op_data(&def->body.data[i]));
         VEC_PUSH(&ops->items, ct_make_map(m));
     }
@@ -9322,6 +9856,30 @@ static void ct_definition_body(CompileTimeVM *vm, bool by_name) {
 }
 static void ct_intrinsic_definition_body(CompileTimeVM *vm) { ct_definition_body(vm, false); }
 static void ct_intrinsic_definition_body_by_name(CompileTimeVM *vm) { ct_definition_body(vm, true); }
+
+/* __meta-runtime-source (behind stdlib meta-runtime-get-source), at compile
+ * time: [* | name] -> [*, source | byte length] of the selected definition
+ * ("" 0 when there is none).  A running program has no embedded catalog
+ * here: [*, addr | len] -> [*, 0 | 0]. */
+static void ct_intrinsic_meta_runtime_source(CompileTimeVM *vm) {
+    if (vm->runtime_mode) {
+        ct_pop(vm);
+        ct_pop(vm);
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        ct_stack_push(&vm->stack, ct_make_int(0));
+        return;
+    }
+    CtValue name = ct_pop(vm);
+    if (name.kind != CT_STR) {
+        char *msg = str_printf("meta-runtime-get-source expects a name string, got %s", ct_kind_name(name.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
+    Word *word = dictionary_lookup(vm->dictionary, name.as.str ? name.as.str : "");
+    const char *source = word && (word->definition || word->asm_def) && word->source_text ? word->source_text : "";
+    ct_stack_push(&vm->stack, ct_make_str(source));
+    ct_stack_push(&vm->stack, ct_make_int((int64_t)strlen(source)));
+}
 
 /* ct-definition-asm(-by-name) [* | target] -> [*, text | found] */
 static void ct_definition_asm(CompileTimeVM *vm, bool by_name) {
@@ -9343,6 +9901,13 @@ static void ct_intrinsic_definition_source(CompileTimeVM *vm) { ct_definition_so
 static void ct_intrinsic_definition_source_by_name(CompileTimeVM *vm) { ct_definition_source(vm, true); }
 
 /* ct-definition-set-priority(-by-name) [*, target | priority] -> [* | ok] */
+static void ct_owned_error(CompileTimeVM *vm, const char *op, const char *name, const char *owner) {
+    char *msg = str_printf("%s: definition '%s' is owned by language pack '%s'; use that pack's operations", op, name,
+                           owner);
+    g_pending_error_code = "definition-owned";
+    ct_trace_error(vm, msg);
+}
+
 static void ct_definition_set_priority(CompileTimeVM *vm, bool by_name) {
     const char *name = by_name ? "ct-definition-set-priority-by-name" : "ct-definition-set-priority";
     CtValue priority = ct_pop(vm);
@@ -9351,7 +9916,14 @@ static void ct_definition_set_priority(CompileTimeVM *vm, bool by_name) {
         ct_trace_error(vm, msg);
     }
     Word *word = ct_pop_definition_target(vm, name, by_name);
+    WordCand *cand = word ? cand_selected(vm->dictionary, word) : NULL;
+    if (cand && cand->owner) ct_owned_error(vm, name, word->name, cand->owner);
     if (word) word->priority = priority.as.i64;
+    if (cand) {
+        *cand->state = *word;
+        word->handle_id = 0;        /* select again by the new priority */
+        cand_select(vm->parser, word->name);
+    }
     ct_stack_push(&vm->stack, ct_make_int(word != NULL));
 }
 static void ct_intrinsic_definition_set_priority(CompileTimeVM *vm) { ct_definition_set_priority(vm, false); }
@@ -9537,11 +10109,35 @@ static void ct_definition_rename(CompileTimeVM *vm, bool by_name) {
         ct_stack_push(&vm->stack, ct_make_int(0));
         return;
     }
-    strmap_set(&vm->dictionary->words, word->name, NULL);
+    /* Its candidate moves to the new name; the old name selects again. */
+    CandList *old_list = NULL;
+    size_t old_index = 0;
+    WordCand *cand = cand_selected(vm->dictionary, word);
+    WordCand moved = {0};
+    char *old_name = word->name;
+    if (cand) {
+        cand_by_handle(vm->dictionary, cand->handle, &old_list, &old_index);
+        moved = *cand;
+        memmove(&old_list->items[old_index], &old_list->items[old_index + 1],
+                (old_list->len - old_index - 1) * sizeof(WordCand));
+        old_list->len--;
+    }
+    strmap_set(&vm->dictionary->words, old_name, NULL);
     word->name = str_dup(new_name);
     if (word->definition) word->definition->name = word->name;
     if (word->asm_def) word->asm_def->name = word->name;
     dictionary_register(vm->dictionary, word);
+    if (cand) {
+        *moved.state = *word;
+        CandList *list = cand_list(vm->dictionary, word->name, true);
+        if (list->len == list->cap) {
+            list->cap = list->cap ? list->cap * 2 : 4;
+            list->items = (WordCand *)xrealloc(list->items, list->cap * sizeof(WordCand));
+        }
+        list->items[list->len++] = moved;
+        cand_select(vm->parser, word->name);
+        cand_select(vm->parser, old_name);
+    }
     ct_stack_push(&vm->stack, ct_make_int(1));
 }
 static void ct_intrinsic_definition_rename(CompileTimeVM *vm) { ct_definition_rename(vm, false); }
@@ -9579,15 +10175,43 @@ static void ct_definition_clone(CompileTimeVM *vm, bool by_name) {
         free(memo.data);
     }
     dictionary_register(vm->dictionary, copy);
-    push_found(vm, ct_make_int(word_handle(copy)), true);
+    cand_register(vm->parser, copy);      /* a candidate of its new name */
+    push_found(vm, ct_make_handle(CT_HANDLE_DEFINITION, word_handle(copy)), true);
 }
 static void ct_intrinsic_definition_clone(CompileTimeVM *vm) { ct_definition_clone(vm, false); }
 static void ct_intrinsic_definition_clone_by_name(CompileTimeVM *vm) { ct_definition_clone(vm, true); }
 
 /* ct-definition-unregister(-by-name) [* | target] -> [* | ok] */
 static void ct_definition_unregister(CompileTimeVM *vm, bool by_name) {
-    Word *word = ct_pop_definition_target(vm, by_name ? "ct-definition-unregister-by-name" : "ct-definition-unregister",
-                                          by_name);
+    const char *op = by_name ? "ct-definition-unregister-by-name" : "ct-definition-unregister";
+    /* A candidate (by its handle, or the selected one by name) is removed,
+     * and the next selected. */
+    CandList *list = NULL;
+    size_t index = 0;
+    WordCand *cand = NULL;
+    if (by_name) {
+        const char *name = ct_pop_definition_string(vm, op, "name");
+        Word *live = dictionary_lookup(vm->dictionary, name);
+        cand = live ? cand_selected(vm->dictionary, live) : NULL;
+        if (cand) cand_by_handle(vm->dictionary, cand->handle, &list, &index);
+        if (!cand) {
+            ct_stack_push(&vm->stack, ct_make_str(name));
+            by_name = true;
+        }
+    } else {
+        CtValue v = ct_stack_peek(&vm->stack);
+        if (v.kind == CT_HANDLE && v.sub == CT_HANDLE_DEFINITION) {
+            cand = cand_by_handle(vm->dictionary, v.as.i64, &list, &index);
+        }
+        if (cand) ct_pop(vm);
+    }
+    if (cand) {
+        if (cand->owner) ct_owned_error(vm, op, cand->state->name, cand->owner);
+        cand_remove(vm->parser, list, index);
+        ct_stack_push(&vm->stack, ct_make_int(1));
+        return;
+    }
+    Word *word = ct_pop_definition_target(vm, op, by_name);
     bool ok = word && (word->definition || word->asm_def || word->macro_body || word->macro_expansion
                        || word->is_extern);
     if (ok) strmap_set(&vm->dictionary->words, word->name, NULL);
@@ -9608,6 +10232,8 @@ static void ct_intrinsic_definition_prefer_l2(CompileTimeVM *vm) {
 
 /* ct-definition-register-source [* | source] -> [* | handles]: the source's
  * word and :asm definitions, parsed and registered now. */
+static long scan_to_block_close(TokenVec *tokens, size_t start, int depth);
+
 static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     char *source = ct_strict_pop_string(vm, "ct-definition-register-source");
     Parser *parser = vm->parser;
@@ -9618,6 +10244,31 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     VEC_INIT(&tokens);
     Token tok;
     while (tokenizer_next(&tokenizer, &tok)) VEC_PUSH(&tokens, tok);
+    /* Validated before anything is registered (as the Python compiler): the
+     * source holds only word and :asm definitions (and their modifiers). */
+    for (size_t i = 0; i < tokens.len; i++) {
+        const char *lx = tokens.data[i].lexeme;
+        bool ok = true;
+        if (strcmp(lx, "word") == 0) {
+            long close = scan_to_block_close(&tokens, i + 2, 1);
+            if (close < 0) ok = false;
+            else i = (size_t)close;
+        } else if (strcmp(lx, ":asm") == 0) {
+            size_t k = i + 1;
+            while (k < tokens.len && strcmp(tokens.data[k].lexeme, "}") != 0) k++;
+            if (k + 1 >= tokens.len || strcmp(tokens.data[k + 1].lexeme, ";") != 0) ok = false;
+            else i = k + 1;
+        } else if (strcmp(lx, "priority") == 0 && i + 1 < tokens.len) {
+            i++;
+        } else if (strcmp(lx, "inline") != 0 && strcmp(lx, "preserve") != 0 && strcmp(lx, "immediate") != 0
+                   && strcmp(lx, "compile-only") != 0 && strcmp(lx, "runtime") != 0) {
+            ok = false;
+        }
+        if (!ok) {
+            g_pending_error_code = "definition-source-invalid";
+            ct_trace_error(vm, "ct-definition-register-source source must contain only word or :asm definitions");
+        }
+    }
     size_t forms_before = parser->module.forms.len;
     parser_subparse(parser, tokens);
     CtList *handles = ct_list_new();
@@ -9625,7 +10276,7 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
         Form *form = &parser->module.forms.data[i];
         const char *name = form->kind == FORM_DEF ? ((Definition *)form->ptr)->name : ((AsmDefinition *)form->ptr)->name;
         Word *word = dictionary_lookup(vm->dictionary, name);
-        if (word) VEC_PUSH(&handles->items, ct_make_int(word_handle(word)));
+        if (word) VEC_PUSH(&handles->items, ct_make_handle(CT_HANDLE_DEFINITION, word_handle(word)));
     }
     ct_stack_push(&vm->stack, ct_make_list(handles));
 }
@@ -9961,6 +10612,7 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "event-timestamp", ct_intrinsic_event_timestamp);
     register_ct_intrinsic(dict, "ct-definition-set-effect", ct_intrinsic_definition_set_effect);
     register_ct_intrinsic(dict, "ct-definition-effect", ct_intrinsic_definition_effect);
+    register_ct_intrinsic(dict, "__meta-runtime-source", ct_intrinsic_meta_runtime_source);
     register_ct_intrinsic(dict, "ct-tokenizer-get-config", ct_intrinsic_tokenizer_get_config);
     register_ct_intrinsic(dict, "ct-tokenizer-set-config", ct_intrinsic_tokenizer_set_config);
     register_ct_intrinsic(dict, "ct-tokenizer-run", ct_intrinsic_tokenizer_run);
@@ -10138,8 +10790,10 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     memset(ct_asm, 0, sizeof(AsmDefinition));
     ct_asm->name = str_dup("CT");
     ct_asm->body = str_dup(
+        "    mov rax, 0x4C3243545F464C47\n"
+        "    shr rax, 63\n"
         "    sub r12, 8\n"
-        "    mov qword [r12], 0\n"
+        "    mov [r12], rax\n"
     );
     ct_word->asm_def = ct_asm;
 
@@ -10204,6 +10858,9 @@ static bool emit_peephole = false;
 static bool emit_folding = false;
 static bool emit_unroll = false;
 static bool emit_auto_inline = false;
+/* --check-rstack: words check their return stack at each return. */
+static bool emit_rstack_check = false;
+static const char *g_rstack_fail_label = NULL;
 static bool emit_c_abi = false;
 static const char *emit_module_name = "l2";
 static char *emit_c_header = NULL;
@@ -10227,6 +10884,8 @@ typedef struct {
     int64_t pending_va;
     /* The words emitted (emit_reachable_words), or NULL for all. */
     StrMap *reach;
+    /* A checked word was emitted: the report routine follows. */
+    bool rstack_fail_used;
 } EmitContext;
 
 static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec);
@@ -10368,6 +11027,117 @@ static bool emit_word_undefined(Word *word) {
            && !word->ct_intrinsic;
 }
 
+static bool emit_line_is(const char *line, const char *text) {
+    while (*line == ' ' || *line == '\t') line++;
+    return strcmp(line, text) == 0;
+}
+
+static bool emit_line_starts(const char *line, const char *prefix) {
+    while (*line == ' ' || *line == '\t') line++;
+    return strncmp(line, prefix, strlen(prefix)) == 0;
+}
+
+static bool emit_parse_int(const char *text, int64_t *out) {
+    while (*text == ' ') text++;
+    char *end;
+    errno = 0;
+    long long v = strtoll(text, &end, 10);
+    if (end == text || errno) return false;
+    while (*end == ' ') end++;
+    if (*end) return false;
+    *out = v;
+    return true;
+}
+
+/* When the last emitted instructions push a literal: removes them and gives
+ * its value. */
+static bool emit_pop_preceding_literal(FunctionEmitter *builder, int64_t *value) {
+    StrVec *t = builder->text;
+    size_t n = t->len;
+    if (n >= 4 && emit_line_is(t->data[n - 1], "mov [r12], rax") && emit_line_is(t->data[n - 3], "sub r12, 8")
+        && emit_line_starts(t->data[n - 4], "; push") && emit_line_starts(t->data[n - 2], "mov rax, ")) {
+        const char *num = strstr(t->data[n - 2], "mov rax, ") + 9;
+        if (!emit_parse_int(num, value)) return false;
+        t->len -= 4;
+        return true;
+    }
+    if (n < 3 || !emit_line_is(t->data[n - 2], "sub r12, 8") || !emit_line_starts(t->data[n - 1], "mov qword [r12],")
+        || !emit_line_starts(t->data[n - 3], "; push")) return false;
+    const char *num = strchr(t->data[n - 1], ',') + 1;
+    if (!emit_parse_int(num, value)) return false;
+    t->len -= 3;
+    return true;
+}
+
+static int g_syscall_label_counter = 0;
+
+/* `syscall` inline (as the Python compiler's intrinsic): with the count and
+ * number as literals before it (`<argc> <nr>` or `<nr> <argc> ___linux_swap`),
+ * just the registers it uses; else the count is read and clamped. */
+static void emit_syscall_inline(FunctionEmitter *builder) {
+    int64_t argc = -1, nr = 0;
+    bool known = false;
+    if (emit_pop_preceding_literal(builder, &nr)) {
+        if (emit_pop_preceding_literal(builder, &argc) && argc >= 0 && argc <= 6) known = true;
+        else {
+            if (argc != -1) emit_push_literal(builder, argc);
+            emit_push_literal(builder, nr);
+        }
+    }
+    StrVec *t = builder->text;
+    if (!known && t->len >= 4 && emit_line_is(t->data[t->len - 4], "mov rax, [r12]")
+        && emit_line_is(t->data[t->len - 3], "mov rbx, [r12 + 8]") && emit_line_is(t->data[t->len - 2], "mov [r12], rbx")
+        && emit_line_is(t->data[t->len - 1], "mov [r12 + 8], rax")) {
+        t->len -= 4;
+        int64_t a2 = 0, n2 = 0;
+        bool got_a = emit_pop_preceding_literal(builder, &a2);
+        bool got_n = got_a && emit_pop_preceding_literal(builder, &n2);
+        if (got_a && got_n && a2 >= 0 && a2 <= 6) {
+            argc = a2;
+            nr = n2;
+            known = true;
+        } else {
+            if (got_n) emit_push_literal(builder, n2);
+            if (got_a) emit_push_literal(builder, a2);
+            emit_line(builder, "    mov rax, [r12]");
+            emit_line(builder, "    mov rbx, [r12 + 8]");
+            emit_line(builder, "    mov [r12], rbx");
+            emit_line(builder, "    mov [r12 + 8], rax");
+        }
+    }
+    static const char *const regs[] = {"r9", "r8", "r10", "rdx", "rsi", "rdi"};
+    if (known) {
+        emit_push_literal(builder, nr);
+        emit_pop_to(builder, "rax");
+        for (int k = 0; k < 6; k++) {
+            if (argc >= 6 - k) emit_pop_to(builder, regs[k]);
+        }
+        emit_line(builder, "    syscall");
+        emit_push_from(builder, "rax");
+        return;
+    }
+    int id = g_syscall_label_counter++;
+    emit_pop_to(builder, "rax");
+    emit_pop_to(builder, "rcx");
+    emit_line(builder, "    ; clamp arg count to [0, 6]");
+    emit_line(builder, "    cmp rcx, 0");
+    emit_line(builder, str_printf("    jge syscall_%d_count_nonneg", id));
+    emit_line(builder, "    xor rcx, rcx");
+    emit_line(builder, str_printf("syscall_%d_count_nonneg:", id));
+    emit_line(builder, "    cmp rcx, 6");
+    emit_line(builder, str_printf("    jle syscall_%d_count_clamped", id));
+    emit_line(builder, "    mov rcx, 6");
+    emit_line(builder, str_printf("syscall_%d_count_clamped:", id));
+    for (int k = 0; k < 6; k++) {
+        emit_line(builder, str_printf("    cmp rcx, %d", 6 - k));
+        emit_line(builder, str_printf("    jl syscall_%d_skip_%s", id, regs[k]));
+        emit_pop_to(builder, regs[k]);
+        emit_line(builder, str_printf("syscall_%d_skip_%s:", id, regs[k]));
+    }
+    emit_line(builder, "    syscall");
+    emit_push_from(builder, "rax");
+}
+
 static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const char *name, StrVec *inline_stack) {
     Word *word = dictionary_lookup(ctx->dictionary, name);
     if (word && emit_word_undefined(word)) word = NULL;
@@ -10410,6 +11180,10 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
         emit_extern_call(ctx, builder, word);
         return;
     }
+    if (g_cli_diagnostics && word->asm_def && word->asm_def == g_builtin_syscall_def && !word->definition) {
+        emit_syscall_inline(builder);
+        return;
+    }
     if (word->asm_def && !word->definition && (word->inline_def || (emit_auto_inline && asm_auto_inline_ok(word->asm_def)))) {
         emit_asm_inline(ctx, builder, word->asm_def);
         return;
@@ -10437,7 +11211,12 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
                         "mark the word compile-only\n");
         exit(1);
     }
+    if (op->kind == OP_OTHER) {
+        fprintf(stderr, "[error] [emission-op-unsupported] unsupported operation '%s'\n", ((OtherOp *)op->data.ptr)->name);
+        exit(1);
+    }
     switch (op->kind) {
+        case OP_OTHER: break;
         case OP_LITERAL: {
             if (op->lit_kind == LIT_INT) {
                 emit_push_literal(builder, op->data.i64);
@@ -10564,6 +11343,11 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             free(list_loop);
             break;
         case OP_RET:
+            if (g_rstack_fail_label) {
+                emit_line(builder, "    cmp r13, [rsp]");
+                emit_line(builder, str_printf("    jne %s", g_rstack_fail_label));
+                emit_line(builder, "    lea rsp, [rsp + 8]");
+            }
             emit_line(builder, "    ret");
             break;
     }
@@ -10596,15 +11380,45 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     emit_line(&builder, str_printf("%s:", label));
     StrVec inline_stack;
     VEC_INIT(&inline_stack);
+    /* --check-rstack (as the Python compiler): the word saves r13 and checks
+     * it at each return; one using `jmp` may leave for good or loop within
+     * itself, which cannot be told apart, so it is not checked. */
+    bool checked = emit_rstack_check;
+    for (size_t i = 0; checked && i < def->body.len; i++) {
+        Op *op = &def->body.data[i];
+        if (op->kind == OP_WORD && op->data.word && strcmp(op->data.word, "jmp") == 0) checked = false;
+    }
+    if (checked) {
+        char *fail = str_printf("%s__rstack_fail", label);
+        g_rstack_fail_label = fail;
+        emit_line(&builder, "    push r13");
+        emit_ops(ctx, &builder, &def->body, &inline_stack);
+        Op ret = {0};
+        ret.kind = OP_RET;
+        emit_op(ctx, &builder, &ret, &inline_stack);
+        g_rstack_fail_label = NULL;
+        emit_line(&builder, str_printf("%s:", fail));
+        emit_line(&builder, "    call __l2_rstack_fail");
+        char *bytes = str_dup("");
+        for (const unsigned char *c = (const unsigned char *)def->name; *c; c++) {
+            char *more = str_printf("%s%d,", bytes, *c);
+            free(bytes);
+            bytes = more;
+        }
+        emit_line(&builder, str_printf("    db %s10", bytes));
+        ctx->rstack_fail_used = true;
+        return;
+    }
     /* A call in tail position (last, or before a `ret`) of a word that would
      * be called becomes a jump (with the optimizations). */
     OpVec body = def->body;
-    if (emit_auto_inline && body.len) {
+    if (emit_auto_inline && !emit_rstack_check && body.len) {
         size_t last = body.len - 1;
         size_t at = body.data[last].kind == OP_RET && last > 0 ? last - 1 : last;
         Op *op = &body.data[at];
         Word *word = op->kind == OP_WORD && op->data.word ? dictionary_lookup(ctx->dictionary, op->data.word) : NULL;
         if (word && !emit_word_undefined(word) && !word->is_extern && !word->compile_only && !word->inline_def
+            && !(g_cli_diagnostics && word->asm_def == g_builtin_syscall_def)
             && (word->definition || (word->asm_def && !asm_auto_inline_ok(word->asm_def)))) {
             OpVec head = body;
             head.len = at;
@@ -12690,6 +13504,304 @@ static void unroll_constant_loops(Dictionary *dict, Definition *def) {
     def->body = out;
 }
 
+/* ---- The return stack check (--check-rstack, as the Python compiler) ----
+ * Each path through a word is followed with its return stack depth (`>r`,
+ * `r>`, `rdrop`, `for` counters, `with` frames, and the words it calls,
+ * each with its own net effect); a word must return with the depth it
+ * started with on every path.  A word that uses `jmp`, or calls one whose
+ * effect is unknown (a stack switch), is not checked. */
+
+#define RS_UNKNOWN INT_MIN
+#define RS_NORETURN (INT_MIN + 1)
+
+typedef struct {
+    Dictionary *dict;
+    StrMap by_name;      /* name -> FxDef* */
+    StrMap effects;      /* name -> int* */
+    StrMap in_progress;
+    StrMap problems;     /* name -> note */
+} RsCtx;
+
+/* The net return stack cells an asm body pushes, moving r13 only by add /
+ * sub of constants; RS_UNKNOWN otherwise. */
+static int rs_asm_effect(const char *body) {
+    int cells = 0;
+    const char *p = body ? body : "";
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char line[512];
+        size_t k = 0;
+        for (size_t i = 0; i < n && k + 1 < sizeof line; i++) line[k++] = (char)tolower((unsigned char)p[i]);
+        line[k] = 0;
+        p = eol ? eol + 1 : p + n;
+        const char *a = line;
+        while (isspace((unsigned char)*a)) a++;
+        size_t ml = strcspn(a, " \t");
+        const char *b = a + ml;
+        while (isspace((unsigned char)*b)) b++;
+        bool r13 = strncmp(b, "r13", 3) == 0 && !isalnum((unsigned char)b[3]);
+        if (!r13) continue;
+        const char *c = b + 3;
+        while (isspace((unsigned char)*c)) c++;
+        if (*c != ',') continue;
+        bool setter = (ml == 3 && (strncmp(a, "mov", 3) == 0 || strncmp(a, "lea", 3) == 0 || strncmp(a, "pop", 3) == 0))
+                      || (ml == 4 && strncmp(a, "xchg", 4) == 0) || (ml >= 4 && strncmp(a, "cmov", 4) == 0);
+        if (setter) return RS_UNKNOWN;
+        if (ml == 3 && (strncmp(a, "add", 3) == 0 || strncmp(a, "sub", 3) == 0)) {
+            c++;
+            while (isspace((unsigned char)*c)) c++;
+            char *e;
+            long amount = strtol(c, &e, 10);
+            while (isspace((unsigned char)*e)) e++;
+            if (e == c || (*e && *e != ';')) continue;
+            if (amount % 8) return RS_UNKNOWN;
+            cells += a[0] == 's' ? (int)(amount / 8) : -(int)(amount / 8);
+        }
+    }
+    return cells;
+}
+
+static int rs_effect_of(RsCtx *c, const char *name);
+
+static int rs_analyze(RsCtx *c, Definition *def) {
+    OpVec *body = &def->body;
+    size_t n = body->len;
+    StrMap labels, loop_begin, loop_end;
+    strmap_init(&labels);
+    strmap_init(&loop_begin);
+    strmap_init(&loop_end);
+    for (size_t i = 0; i < n; i++) {
+        Op *op = &body->data[i];
+        if (op->kind == OP_LABEL && op->data.label) strmap_set(&labels, op->data.label, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_BEGIN && op->data.loop.loop)
+            strmap_set(&loop_begin, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_END && op->data.loop.loop)
+            strmap_set(&loop_end, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+    }
+    bool *heads = (bool *)calloc(n + 2, sizeof(bool));
+    bool *seen = (bool *)calloc(n + 1, sizeof(bool));
+    int *seen_depth = (int *)calloc(n + 1, sizeof(int));
+    for (size_t i = 0; i < n; i++) {
+        Op *op = &body->data[i];
+        if (op->kind == OP_FOR_BEGIN) heads[i + 1] = true;
+        if (op->kind == OP_JUMP || op->kind == OP_BRANCH_ZERO) {
+            size_t t = fx_label_index(&labels, op->data.label);
+            if (t && t - 1 <= i) heads[t - 1] = true;
+        }
+    }
+    typedef struct { size_t pc; int depth; FxList *frames; } RsWork;
+    RsWork *work = (RsWork *)xmalloc(sizeof(RsWork) * (n * 2 + 4));
+    size_t work_len = 0, work_cap = n * 2 + 4;
+    VEC_DECL(RsNodeVec, FxList *);
+    RsNodeVec nodes;
+    VEC_INIT(&nodes);
+    int exit_depth[64];
+    size_t exit_pc[64];
+    size_t exits = 0;
+    char *note = NULL;
+    int result = 0;
+    bool done = false;
+    work[work_len++] = (RsWork){0, 0, NULL};
+    while (work_len && !done) {
+        RsWork w = work[--work_len];
+        size_t pc = w.pc;
+        int depth = w.depth;
+        FxList *frames = w.frames;
+        for (;;) {
+            if (pc >= n) {
+                bool have = false;
+                for (size_t e = 0; e < exits; e++) have = have || exit_depth[e] == depth;
+                if (!have && exits < 64) { exit_depth[exits] = depth; exit_pc[exits++] = pc; }
+                break;
+            }
+            if (seen[pc]) {
+                if (seen_depth[pc] != depth && heads[pc]) { result = 0; done = true; note = NULL; break; }
+                if (seen_depth[pc] != depth && !note) {
+                    note = str_printf("two paths reach op %zu with return stack depths %d and %d (a loop or branch "
+                                      "pushes or pops without undoing it)", pc, seen_depth[pc], depth);
+                }
+                break;
+            }
+            seen[pc] = true;
+            seen_depth[pc] = depth;
+            Op *op = &body->data[pc];
+            bool stop = false;
+            if (work_len + 2 >= work_cap) {
+                work_cap *= 2;
+                work = (RsWork *)xrealloc(work, sizeof(RsWork) * work_cap);
+            }
+            switch (op->kind) {
+                case OP_WORD: {
+                    const char *name = op->data.word ? op->data.word : "";
+                    if (strcmp(name, "jmp") == 0) { result = RS_UNKNOWN; done = true; stop = true; break; }
+                    if (strcmp(name, "exit") == 0 || strcmp(name, "ct-parser-error") == 0
+                        || strcmp(name, "ct-parser-error-at") == 0 || strcmp(name, "ct-diagnostic-raise") == 0
+                        || strcmp(name, "ct-recovery-jump") == 0) { stop = true; break; }
+                    int cells;
+                    if (strncmp(name, "__with_enter_", 13) == 0 && sscanf(name + 13, "%d", &cells) == 1) {
+                        FxList *node = (FxList *)xmalloc(sizeof(FxList));
+                        node->depth = depth;
+                        node->next = frames;
+                        VEC_PUSH(&nodes, node);
+                        frames = node;
+                        depth += cells + 1;
+                    } else if (strcmp(name, "__with_leave") == 0) {
+                        if (frames) {
+                            depth = frames->depth;
+                            frames = frames->next;
+                        }
+                    } else if (strncmp(name, "__wl_", 5) != 0) {
+                        int e = rs_effect_of(c, name);
+                        if (e == RS_UNKNOWN) { result = RS_UNKNOWN; done = true; stop = true; break; }
+                        if (e == RS_NORETURN) { stop = true; break; }
+                        depth += e;
+                    }
+                    pc++;
+                    break;
+                }
+                case OP_FOR_BEGIN: {
+                    size_t end = fx_label_index(&loop_end, op->data.loop.loop);
+                    if (end) work[work_len++] = (RsWork){end, depth, frames};
+                    depth++;
+                    pc++;
+                    break;
+                }
+                case OP_FOR_END: {
+                    size_t begin = fx_label_index(&loop_begin, op->data.loop.loop);
+                    if (begin) work[work_len++] = (RsWork){begin, depth, frames};
+                    depth--;
+                    pc++;
+                    break;
+                }
+                case OP_FOR_DROP:
+                    depth--;
+                    pc++;
+                    break;
+                case OP_BRANCH_ZERO: {
+                    size_t t = fx_label_index(&labels, op->data.label);
+                    if (t) work[work_len++] = (RsWork){t - 1, depth, frames};
+                    pc++;
+                    break;
+                }
+                case OP_JUMP: {
+                    size_t t = fx_label_index(&labels, op->data.label);
+                    if (!t) { result = RS_UNKNOWN; done = true; stop = true; break; }
+                    pc = t - 1;
+                    break;
+                }
+                case OP_RET: {
+                    bool have = false;
+                    for (size_t e = 0; e < exits; e++) have = have || exit_depth[e] == depth;
+                    if (!have && exits < 64) { exit_depth[exits] = depth; exit_pc[exits++] = pc; }
+                    stop = true;
+                    break;
+                }
+                default:
+                    pc++;
+                    break;
+            }
+            if (stop) break;
+        }
+    }
+    if (!done) {
+        static const char *const rwords[] = {">r", "r>", "r@", "rdrop", "rswap", "rpick", "2>r", "2r>", "2rdrop",
+                                             "rover", NULL};
+        bool rword = false;
+        for (size_t i = 0; rwords[i]; i++) rword = rword || strcmp(rwords[i], def->name) == 0;
+        if (!note && exits > 1) {
+            for (size_t i = 1; i < exits; i++) {
+                for (size_t j = i; j > 0 && exit_depth[j - 1] > exit_depth[j]; j--) {
+                    int td = exit_depth[j]; exit_depth[j] = exit_depth[j - 1]; exit_depth[j - 1] = td;
+                    size_t tp = exit_pc[j]; exit_pc[j] = exit_pc[j - 1]; exit_pc[j - 1] = tp;
+                }
+            }
+            note = str_dup("returns with different return stack depths on different paths: ");
+            for (size_t i = 0; i < exits; i++) {
+                char *more = str_printf("%s%s%+d cells%s", note, i ? ", " : "", exit_depth[i],
+                                        exit_pc[i] < n ? " (at a ret)" : " (at its end)");
+                free(note);
+                note = more;
+            }
+        } else if (!note && exits == 1 && exit_depth[0] != 0 && !rword) {
+            note = exit_depth[0] > 0 ? str_printf("leaves %d extra cells on the return stack", exit_depth[0])
+                                     : str_printf("removes %d cells of its caller's from the return stack",
+                                                  -exit_depth[0]);
+        }
+        if (note) {
+            strmap_set(&c->problems, def->name, note);
+            result = 0;             /* reported here; its callers are not */
+        } else if (!exits) {
+            result = RS_NORETURN;
+        } else {
+            result = exit_depth[0];
+            for (size_t i = 1; i < exits; i++) if (exit_depth[i] < result) result = exit_depth[i];
+        }
+    }
+    for (size_t i = 0; i < nodes.len; i++) free(nodes.data[i]);
+    VEC_FREE(&nodes);
+    free(work);
+    free(heads);
+    free(seen);
+    free(seen_depth);
+    strmap_free(&labels);
+    strmap_free(&loop_begin);
+    strmap_free(&loop_end);
+    return result;
+}
+
+static int rs_effect_of(RsCtx *c, const char *name) {
+    int *cached = (int *)strmap_get(&c->effects, name);
+    if (cached) return *cached;
+    if (strmap_get(&c->in_progress, name)) return 0;     /* recursion: taken as balanced */
+    FxDef *found = (FxDef *)strmap_get(&c->by_name, name);
+    FxDef d;
+    if (found) {
+        d = *found;
+    } else {
+        Word *word = dictionary_lookup(c->dict, name);
+        if (!word) return RS_UNKNOWN;
+        if (word->definition) { d.is_asm = false; d.def = word->definition; d.asm_def = NULL; }
+        else if (word->asm_def) { d.is_asm = true; d.def = NULL; d.asm_def = word->asm_def; }
+        else return 0;          /* intrinsics and externs keep r13 */
+    }
+    int *slot = (int *)xmalloc(sizeof(int));
+    if (d.is_asm) {
+        *slot = rs_asm_effect(d.asm_def->body);
+    } else {
+        strmap_set(&c->in_progress, name, (void *)1);
+        *slot = rs_analyze(c, d.def);
+        strmap_set(&c->in_progress, name, NULL);
+    }
+    strmap_set(&c->effects, name, slot);
+    return *slot;
+}
+
+static void rs_check(Dictionary *dict, FxDef *defs, size_t count) {
+    RsCtx c;
+    memset(&c, 0, sizeof c);
+    c.dict = dict;
+    strmap_init(&c.by_name);
+    strmap_init(&c.effects);
+    strmap_init(&c.in_progress);
+    strmap_init(&c.problems);
+    for (size_t i = 0; i < count; i++) strmap_set(&c.by_name, fxdef_name(defs[i]), &defs[i]);
+    for (size_t i = 0; i < count; i++) {
+        if (!defs[i].is_asm) rs_effect_of(&c, defs[i].def->name);
+    }
+    StrVec names;
+    VEC_INIT(&names);
+    for (size_t i = 0; i < c.problems.cap; i++) {
+        if (c.problems.keys && c.problems.keys[i] && c.problems.values[i]) VEC_PUSH(&names, c.problems.keys[i]);
+    }
+    qsort(names.data, names.len, sizeof(char *), fx_strcmp);
+    for (size_t i = 0; i < names.len; i++) {
+        fprintf(stderr, "warning: return stack: word '%s' %s\n", names.data[i],
+                (char *)strmap_get(&c.problems, names.data[i]));
+    }
+    VEC_FREE(&names);
+}
+
 /* Before emission (l2c): the data stack analysis on the selected
  * definitions, the optimizations on those a program reaches (a library's:
  * all), then the call-site checks on the runtime words it reaches and on
@@ -12726,6 +13838,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     fx_selected(parser, dict, &defs, &count);
     StrMap exact;
     strmap_init(&exact);
+    if (emit_rstack_check) rs_check(dict, defs, count);
     if (emit_stack_check) fx_analyse(parser, dict, defs, count, &exact);
     if (emit_unroll || emit_peephole || emit_folding) {
         StrMap *early = emit_library_mode ? NULL : emit_reachable_words(parser, dict);
@@ -12860,6 +13973,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     ctx.debug = debug;
     ctx.pending_va = -1;
     ctx.reach = NULL;
+    ctx.rstack_fail_used = false;
     emit_prepare(parser, dict);
     g_in_emission = true;
 
@@ -12940,6 +14054,24 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             }
             emit_asm_definition(&ctx, def);
         }
+    }
+    if (ctx.rstack_fail_used) {
+        /* Reports the word (its name follows the call) and exits 134. */
+        static const char *const routine[] = {
+            "__l2_rstack_fail:", "    mov rax, 1", "    mov rdi, 2", "    lea rsi, [rel __l2_rstack_msg]",
+            "    mov rdx, 37", "    syscall", "    pop rsi", "    mov rdx, rsi", ".scan:", "    cmp byte [rdx], 10",
+            "    je .found", "    inc rdx", "    jmp .scan", ".found:", "    sub rdx, rsi", "    inc rdx",
+            "    mov rax, 1", "    mov rdi, 2", "    syscall", "    mov rax, 60", "    mov rdi, 134", "    syscall",
+            "__l2_rstack_msg:", NULL};
+        for (size_t i = 0; routine[i]; i++) VEC_PUSH(&emission.text, str_dup(routine[i]));
+        const char *message = "error: return stack changed by word: ";
+        char *bytes = str_dup("    db ");
+        for (const unsigned char *c = (const unsigned char *)message; *c; c++) {
+            char *more = str_printf("%s%s%d", bytes, c == (const unsigned char *)message ? "" : ",", *c);
+            free(bytes);
+            bytes = more;
+        }
+        VEC_PUSH(&emission.text, bytes);
     }
     if (emit_library_mode && emit_c_abi) emit_sysv_wrappers(&ctx, &exported);
     for (size_t i = 0; i < exported.len; i++) free(exported.data[i]);
@@ -15543,6 +16675,7 @@ static void parser_finish_macro(Parser *parser) {
     if (!word->shadowed) {
         dictionary_register(parser->dictionary, word);
     }
+    cand_register(parser, word);
     parser->macro_recording.active = false;
     memset(&parser->macro_body, 0, sizeof(parser->macro_body));
     parser->pending_quotes = NULL;
@@ -15812,8 +16945,14 @@ static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl);
 
 /* ---- `match` over the parser's input --------------------------------- */
 
+static char *parser_token_at(Parser *parser, Token t);
+
 static void parser_match_error(Token tok, const char *msg) {
-    fprintf(stderr, "[error] %s at %d:%d\n", msg, tok.line, tok.column + 1);
+    Parser *parser = g_recovery_vm ? g_recovery_vm->parser : NULL;
+    char *at = parser ? parser_token_at(parser, tok) : str_printf("%d:%d", tok.line, tok.column + 1);
+    g_diag_at = tok;
+    g_diag_at_set = true;
+    fprintf(stderr, "[error] [match-pattern-invalid] %s at %s\n", msg, at);
     exit(1);
 }
 
@@ -15890,6 +17029,16 @@ static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, To
             elem.text = str_dup(lx + 1);
         } else if (strcmp(lx, "*") == 0) {
             elem.kind = 1;
+        } else if (strncmp(lx, "$*", 2) == 0) {
+            char *msg = str_printf("'%s' is a rewrite-only form; write '\\%s' for the literal", lx, lx);
+            parser_match_error(tokens[i], msg);
+        } else if (lx[0] == '!' && lx[1]) {
+            char *msg = str_printf("'%s' (negation) is a rewrite-only form; write '\\%s' for the literal", lx, lx);
+            parser_match_error(tokens[i], msg);
+        } else if (strlen(lx) > 1 && strchr("?*+", lx[strlen(lx) - 1])) {
+            char *msg = str_printf("'%s' ends with the rewrite quantifier '%c'; write '\\%s' for the literal", lx,
+                                   lx[strlen(lx) - 1], lx);
+            parser_match_error(tokens[i], msg);
         } else if (lx[0] == '$' && lx[1]) {
             elem.kind = 2;
             const char *colon = strchr(lx + 1, ':');
@@ -15897,6 +17046,14 @@ static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, To
             if (!l2_is_identifier(elem.text)) {
                 char *msg = str_printf("invalid binding '%s'", lx);
                 parser_match_error(tokens[i], msg);
+            }
+            static const char *const reserved[] = {"if", "else", "for", "while", "do", "word", "with", "begin", "end",
+                                                   "again", "continue", "break", "exit", "get_addr", NULL};
+            for (size_t r = 0; reserved[r]; r++) {
+                if (strcmp(reserved[r], elem.text) == 0) {
+                    char *msg = str_printf("'%s' is a reserved word and cannot be a binding name", elem.text);
+                    parser_match_error(tokens[i], msg);
+                }
             }
             if (colon) {
                 if (!match_constraint_known(colon + 1)) {
@@ -15922,6 +17079,33 @@ static MatchElem *match_parse_elems(Token *tokens, size_t first, size_t last, To
     return elems;
 }
 
+static void diag_warning_at(Parser *parser, const char *code, const char *message, const Token *at);
+
+/* A pattern's shape for the duplicate-pattern warning: binding names as
+ * their first-occurrence order. */
+static void match_elem_key(MatchElem *elems, size_t n, StrVec *order, char **key) {
+    for (size_t i = 0; i < n; i++) {
+        char *part;
+        if (elems[i].kind == 0) part = str_printf("L%s", elems[i].text);
+        else if (elems[i].kind == 1) part = str_dup("W");
+        else if (elems[i].kind == 2) {
+            size_t k = 0;
+            while (k < order->len && strcmp(order->data[k], elems[i].text) != 0) k++;
+            if (k == order->len) VEC_PUSH(order, elems[i].text);
+            part = str_printf("C%zu:%s", k, elems[i].constraint ? elems[i].constraint : "");
+        } else {
+            char *inner = str_dup("");
+            match_elem_key(elems[i].inner, elems[i].inner_len, order, &inner);
+            part = str_printf("R(%s)%s:%d", inner, elems[i].separator ? elems[i].separator : "", elems[i].minimum);
+            free(inner);
+        }
+        char *more = str_printf("%s\001%s", *key, part);
+        free(*key);
+        free(part);
+        *key = more;
+    }
+}
+
 /* Parse the clause header `[ ... ] =>` (tokens open .. arrow) and open its
  * body: the previous clause, if any, ends here. */
 static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow) {
@@ -15939,6 +17123,32 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
     parser->last_token = tokens[arrow];
     parser->has_last_token = true;
     if (spec->default_label) parser_match_error(open_tok, "the default clause '[_]' must be the last clause");
+    if (!is_default && g_cli_diagnostics) {
+        StrVec order;
+        VEC_INIT(&order);
+        char *key = str_dup("");
+        match_elem_key(clause.elems, clause.len, &order, &key);
+        VEC_FREE(&order);
+        bool duplicate = false;
+        for (size_t k = 0; k < frame->match_keys.len && !duplicate; k++) {
+            duplicate = strcmp(frame->match_keys.data[k], key) == 0;
+        }
+        if (duplicate) {
+            diag_warning_at(parser, "match-duplicate-pattern", "duplicate match pattern; this clause can never be "
+                            "selected", &open_tok);
+            free(key);
+        } else {
+            VEC_PUSH(&frame->match_keys, key);
+        }
+    }
+    if (is_default) {
+        ensure_tokens(parser, arrow + 2);
+        tokens = parser->tokens.data;
+        if (arrow + 2 < parser->tokens.len && strcmp(tokens[arrow + 1].lexeme, "_") == 0
+            && strcmp(tokens[arrow + 2].lexeme, "end") == 0) {
+            parser_match_error(tokens[arrow + 1], "'[_] => _' was removed; an empty default body passes input through");
+        }
+    }
     if (frame->match_open) {
         Op leave = {0};
         leave.kind = OP_MATCH_LEAVE;
@@ -16356,14 +17566,25 @@ static char *diag_source_line(const char *path, int line) {
     return ct_strndup(p, len);
 }
 
-static void diag_print(const char *code, const char *message, DiagWhere where, StrVec *notes, StrVec *helps) {
+/* The diagnostics of the compile, as printed, in the order they came (the
+ * Python compiler prints them together at the end), and the warnings
+ * among them. */
+static StrVec g_diag_out;
+static int g_diag_warnings = 0;
+
+static void diag_print_level(const char *level, const char *code, const char *message, DiagWhere where, StrVec *notes,
+                             StrVec *helps) {
     bool color = diag_color();
-    const char *red = color ? "\033[1;31m" : "", *blue = color ? "\033[1;34m" : "";
+    const char *red = !color ? "" : strcmp(level, "error") == 0 ? "\033[1;31m"
+                                     : strcmp(level, "warning") == 0 ? "\033[1;33m" : "\033[1;34m";
+    const char *blue = color ? "\033[1;34m" : "";
     const char *cyan = color ? "\033[1;36m" : "", *bold = color ? "\033[1m" : "";
     const char *dim = color ? "\033[2m" : "", *rst = color ? "\033[0m" : "";
-    FILE *out = stderr;
-    if (code && *code) fprintf(out, "%serror%s[%s]%s%s: %s%s\n", red, dim, code, rst, bold, message, rst);
-    else fprintf(out, "%serror%s%s: %s%s\n", red, rst, bold, message, rst);
+    char *text = NULL;
+    size_t text_len = 0;
+    FILE *out = open_memstream(&text, &text_len);
+    if (code && *code) fprintf(out, "%s%s%s[%s]%s%s: %s%s\n", red, level, dim, code, rst, bold, message, rst);
+    else fprintf(out, "%s%s%s%s: %s%s\n", red, level, rst, bold, message, rst);
     if (where.path && where.line > 0) {
         fprintf(out, "  %s-->%s %s:%d", blue, rst, where.path, where.line);
         if (where.column > 0) fprintf(out, ":%d", where.column);
@@ -16395,7 +17616,33 @@ static void diag_print(const char *code, const char *message, DiagWhere where, S
         for (size_t i = 0; i < notes->len; i++) fprintf(out, "  %s= note: %s%s\n", cyan, notes->data[i], rst);
         for (size_t i = 0; i < helps->len; i++) fprintf(out, "  %shelp%s: %s\n", cyan, rst, helps->data[i]);
     }
-    fflush(out);
+    fclose(out);
+    VEC_PUSH(&g_diag_out, text);
+    if (strcmp(level, "warning") == 0) g_diag_warnings++;
+}
+
+static void diag_print(const char *code, const char *message, DiagWhere where, StrVec *notes, StrVec *helps) {
+    diag_print_level("error", code, message, where, notes, helps);
+}
+
+/* Prints the diagnostics recorded so far, then their count ("N error(s)
+ * and M warning(s) emitted"). */
+static void diag_flush(void) {
+    l2_capture_end();
+    for (size_t i = 0; i < g_diag_out.len; i++) {
+        fputs(g_diag_out.data[i], stderr);
+        free(g_diag_out.data[i]);
+    }
+    g_diag_out.len = 0;
+    if (g_diag_errors && g_diag_warnings) {
+        fprintf(stderr, "\n%d error(s) and %d warning(s) emitted\n", g_diag_errors, g_diag_warnings);
+    } else if (g_diag_errors) {
+        fprintf(stderr, "\n%d error(s) emitted\n", g_diag_errors);
+    } else if (g_diag_warnings) {
+        fprintf(stderr, "\n%d warning(s) emitted\n", g_diag_warnings);
+    }
+    g_diag_warnings = 0;
+    fflush(stderr);
 }
 
 /* The name of a control frame, as the Python compiler names it. */
@@ -16612,10 +17859,35 @@ static void diag_report(Parser *parser, const char *code, const char *message, c
 /* The errors reported: their count, and the compile fails. */
 static void diag_finish(void) {
     if (!g_diag_errors) return;
-    fprintf(stderr, "\n%d error(s) emitted\n", g_diag_errors);
-    fflush(stderr);
+    diag_flush();
     g_l2_exit_guard = NULL;
     exit(1);
+}
+
+
+/* A warning (or, under --Werror, an error) of a category, at a token. */
+static void diag_warn(Parser *parser, const char *code, const char *message, const Token *at) {
+    StrVec notes, helps;
+    VEC_INIT(&notes);
+    VEC_INIT(&helps);
+    diag_print_level(g_werror ? "error" : "warning", code, message, diag_where_token(parser, at), &notes, &helps);
+    if (g_werror) g_diag_errors++;
+}
+
+/* A warning at a token (one -W does not govern). */
+static void diag_warning_at(Parser *parser, const char *code, const char *message, const Token *at) {
+    StrVec notes, helps;
+    VEC_INIT(&notes);
+    VEC_INIT(&helps);
+    diag_print_level("warning", code, message, diag_where_token(parser, at), &notes, &helps);
+}
+
+/* A warning or note at the compile-time op running (ct-diagnostic-*). */
+static void diag_ct_note(const char *level, const char *code, const char *message) {
+    StrVec notes, helps;
+    VEC_INIT(&notes);
+    VEC_INIT(&helps);
+    diag_print_level(level, code, message, diag_where_loc(g_ct_op_loc, 1), &notes, &helps);
 }
 
 /* A control keyword whose frame is not the innermost open one (as the
@@ -17074,7 +18346,9 @@ static void parser_run_loop_body(Parser *parser) {
             /* A word definition replaces a macro or built-in compile-time
              * word of the same name (`emit` inside compile-time code stays
              * the built-in; see ct_execute_nodes_body). */
-            if (!word->shadowed) {
+            /* The stdlib's runtime body of the internal source word keeps its
+             * compile-time intrinsic (as in the Python compiler). */
+            if (!word->shadowed && strcmp(word->name, "__meta-runtime-source") != 0) {
                 word->ct_intrinsic = NULL;
                 word->ct_only = false;
             }
@@ -17225,7 +18499,10 @@ static void parser_run_loop_body(Parser *parser) {
                 }
                 parser->current_def = NULL;
                 parser->definition_stack_len--;
-                parser->last_defined = word;
+                cand_register(parser, word);
+                parser->last_defined = dictionary_lookup(parser->dictionary, word->name) == word
+                                           ? word : parser->last_defined;
+                if (word->shadowed) parser->last_defined = word;
                 if (parser->ct_vm && parser->ct_vm->stack.len > def->ct_depth) {
                     parser->ct_vm->stack.len = def->ct_depth;
                 }
@@ -17344,6 +18621,7 @@ static void parser_run_loop_body(Parser *parser) {
             form.kind = FORM_ASM;
             form.ptr = def;
             VEC_PUSH(&parser->module.forms, form);
+            cand_register(parser, word);
             parser->last_defined = word;
             {
                 /* As in the Python compiler: handlers see the definition's
@@ -17674,6 +18952,22 @@ static bool quote_splice_name(const char *lexeme);
 
 /* The parts of a `$( ... )*` group's tokens [from, to): tokens, escapes,
  * `$name` splices and nested groups (no `$( expr )` unquotes). */
+/* The parser of the quotation being built (the scope of its splices). */
+static Parser *g_quote_parser = NULL;
+
+/* Whether `$name` written here is bound: by the macro whose body is being
+ * parsed, or by an enclosing match clause. */
+static bool parser_name_in_scope(Parser *parser, const char *name) {
+    if (!parser) return true;
+    if (parser_match_binds(parser, name)) return true;
+    if (parser->macro_body.active) {
+        for (int i = 0; i < parser->macro_body.param_count; i++) {
+            if (strcmp(parser->macro_body.params[i], name) == 0) return true;
+        }
+    }
+    return false;
+}
+
 static QuotePart *quote_build_rep_parts(Token *toks, size_t from, size_t to, size_t *len_out) {
     QuotePart *parts = (QuotePart *)xmalloc((to - from + 1) * sizeof(QuotePart));
     size_t len = 0;
@@ -17711,6 +19005,7 @@ static QuotePart *quote_build_rep_parts(Token *toks, size_t from, size_t to, siz
         } else if (quote_splice_name(lex)) {
             part->kind = 1;
             part->lexeme = str_dup(lex + 1);
+            part->unbound = g_quote_parser && !parser_name_in_scope(g_quote_parser, part->lexeme);
         } else {
             part->lexeme = str_dup(lex);
         }
@@ -17737,6 +19032,7 @@ static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl) {
  * quotation op, each between the unquote begin/end words, as in the Python
  * compiler. */
 static void parser_parse_quotation(Parser *parser) {
+    g_quote_parser = parser;
     TokenVec inner;
     VEC_INIT(&inner);
     int depth = 0;
@@ -17747,6 +19043,15 @@ static void parser_parse_quotation(Parser *parser) {
             exit(1);
         }
         if (depth == 0 && strcmp(tok.lexeme, "`") == 0) break;
+        /* Escapes: \$name, \` and \\ only (as in the Python compiler). */
+        if (depth == 0 && tok.lexeme[0] == '\\' && strcmp(tok.lexeme, "\\`") != 0 && strcmp(tok.lexeme, "\\\\") != 0
+            && !(tok.lexeme[1] == '$' && tok.lexeme[2])) {
+            g_diag_at = tok;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [syntax-escape-invalid] invalid escape '%s' in quotation at %s; only \\$name, "
+                            "\\` and \\\\ are allowed\n", tok.lexeme, parser_token_at(parser, tok));
+            exit(1);
+        }
         VEC_PUSH(&inner, tok);
         if (depth > 0) {
             if (strcmp(tok.lexeme, "(") == 0) depth++;
@@ -17823,6 +19128,7 @@ static void parser_parse_quotation(Parser *parser) {
         } else if (quote_splice_name(lex)) {
             part->kind = 1;
             part->lexeme = str_dup(lex + 1);
+            part->unbound = g_quote_parser && !parser_name_in_scope(g_quote_parser, part->lexeme);
         } else {
             part->lexeme = str_dup(lex);
         }
@@ -17873,6 +19179,7 @@ static void parser_finish_macro_body(Parser *parser) {
     word->immediate = false;
     parser->current_def = NULL;
     parser->macro_body.active = false;
+    cand_register(parser, word);
 }
 
 /* One macro argument: a single token, or a whole backtick quotation. */
@@ -17904,6 +19211,12 @@ static TokenVec parser_macro_argument(Parser *parser, const char *macro_name, bo
 
 /* Expand `word` at the parser's input, appending its output to `out`. */
 static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) {
+    /* A macro runs at compile time (as the Python compiler checks it). */
+    if (word->runtime_only) {
+        fprintf(stderr, "[error] [ct-runtime-only-target] macro '%s' is runtime-only and cannot run at compile time\n",
+                word->name);
+        exit(1);
+    }
     Token trigger = parser->has_last_token ? parser->last_token : (Token){0};
     size_t out_start = out->len;
     int param_count = word->macro_param_count;
@@ -19041,6 +20354,1228 @@ static void parser_handle_token(Parser *parser, Token token) {
     parser_emit_op(parser, op);
 }
 
+/* ---- --leak-check (as the Python compiler's) -----------------------------
+ *
+ * The program is built and run under ptrace; the memory mappings and file
+ * descriptors its own code makes and releases (the system call instruction
+ * is in the executable's code, so the dynamic loader's and libc's are not
+ * counted) are recorded, each with its call site: the word making the call
+ * and its callers, found from the return addresses on the native stack.
+ * Mappings still there at exit, descriptors still open (but the standard
+ * streams), and releases of what the program never had are reported. */
+
+#define LK_PAGE 4096
+#define LK_MAX_FRAMES 6
+#define LK_STACK_SCAN 1024
+
+typedef struct {
+    uint64_t *addrs;     /* the call instruction's address, then return addresses in the program's code */
+    size_t len;
+} LkSite;
+
+typedef struct {
+    uint64_t start, len;
+    LkSite site;
+} LkRegion;
+
+typedef struct {
+    char *what;
+    LkSite site;
+} LkAnomaly;
+
+typedef struct {
+    LkRegion *regions;
+    size_t len, cap;
+    long mmap_calls, munmap_calls, mremap_calls;
+    LkAnomaly *anomalies;
+    size_t anomaly_len, anomaly_cap;
+} LkMaps;
+
+typedef struct {
+    int fd;
+    char *how;
+    LkSite site;
+} LkFd;
+
+typedef struct {
+    LkFd *live;
+    size_t len, cap;
+    int *inherited;
+    size_t inherited_len;
+    long opened, closed;
+    LkAnomaly *anomalies;
+    size_t anomaly_len, anomaly_cap;
+} LkFds;
+
+/* The executable's code, for naming call sites. */
+typedef struct {
+    const char *exe;
+    uint64_t (*ranges)[3];       /* start, end, file offset */
+    size_t range_len;
+    uint64_t *starts;            /* function starts (from nm), ascending */
+    char **names;
+    size_t fn_len;
+    bool loaded;
+    StrMap *label_names;         /* assembly label -> word name */
+} LkSites;
+
+static void lk_anomaly(LkAnomaly **list, size_t *len, size_t *cap, char *what, LkSite site) {
+    if (*len == *cap) {
+        *cap = *cap ? *cap * 2 : 8;
+        *list = (LkAnomaly *)xrealloc(*list, *cap * sizeof(LkAnomaly));
+    }
+    (*list)[(*len)++] = (LkAnomaly){what, site};
+}
+
+static void lk_add(LkMaps *m, uint64_t start, uint64_t len, LkSite site) {
+    if (m->len == m->cap) {
+        m->cap = m->cap ? m->cap * 2 : 16;
+        m->regions = (LkRegion *)xrealloc(m->regions, m->cap * sizeof(LkRegion));
+    }
+    m->regions[m->len++] = (LkRegion){start, len, site};
+}
+
+/* Removes [lo, lo + length rounded up to pages) from the regions it
+ * overlaps, keeping what is left of each; the bytes of tracked regions it
+ * covered, and the call site of the first (lowest) one. */
+static uint64_t lk_release(LkMaps *m, uint64_t lo, uint64_t length, LkSite *site_out) {
+    uint64_t hi = lo + ((length + LK_PAGE - 1) / LK_PAGE) * LK_PAGE;
+    uint64_t covered = 0;
+    uint64_t first_start = UINT64_MAX;
+    LkSite first_site = {0};
+    size_t i = 0;
+    size_t initial = m->len;
+    for (size_t seen = 0; seen < initial && i < m->len; seen++) {
+        LkRegion r = m->regions[i];
+        uint64_t end = r.start + r.len;
+        if (r.start >= hi || end <= lo) {
+            i++;
+            continue;
+        }
+        if (r.start < first_start) {
+            first_start = r.start;
+            first_site = r.site;
+        }
+        memmove(&m->regions[i], &m->regions[i + 1], (m->len - i - 1) * sizeof(LkRegion));
+        m->len--;
+        covered += (end < hi ? end : hi) - (r.start > lo ? r.start : lo);
+        if (r.start < lo) lk_add(m, r.start, lo - r.start, r.site);
+        if (end > hi) lk_add(m, hi, end - hi, r.site);
+    }
+    if (site_out) *site_out = first_site;
+    return covered;
+}
+
+static void lk_mmap(LkMaps *m, int64_t length, int64_t result, LkSite site) {
+    m->mmap_calls++;
+    if (result < 0 || length <= 0) return;
+    lk_release(m, (uint64_t)result, (uint64_t)length, NULL);   /* a mapping over one replaces it */
+    lk_add(m, (uint64_t)result, (uint64_t)length, site);
+}
+
+static void lk_munmap(LkMaps *m, uint64_t addr, int64_t length, int64_t result, LkSite site) {
+    m->munmap_calls++;
+    if (result != 0 || length <= 0) return;
+    if (!lk_release(m, addr, (uint64_t)length, NULL)) {
+        lk_anomaly(&m->anomalies, &m->anomaly_len, &m->anomaly_cap,
+                   str_printf("munmap of 0x%llx (%lld bytes), which the program did not map", (unsigned long long)addr,
+                              (long long)length), site);
+    }
+}
+
+static void lk_mremap(LkMaps *m, uint64_t old_addr, int64_t old_len, int64_t new_len, int64_t result, LkSite site) {
+    m->mremap_calls++;
+    if (result < 0) return;
+    if (old_len <= 0 || new_len <= 0) {
+        lk_anomaly(&m->anomalies, &m->anomaly_len, &m->anomaly_cap,
+                   str_printf("mremap of 0x%llx from %lld to %lld bytes", (unsigned long long)old_addr,
+                              (long long)old_len, (long long)new_len), site);
+        return;
+    }
+    LkSite mapped_at = {0};
+    uint64_t covered = lk_release(m, old_addr, (uint64_t)old_len, &mapped_at);
+    if (covered < (uint64_t)old_len) {
+        lk_anomaly(&m->anomalies, &m->anomaly_len, &m->anomaly_cap,
+                   str_printf("mremap of 0x%llx (%lld bytes), which the program %s", (unsigned long long)old_addr,
+                              (long long)old_len, covered == 0 ? "did not map" : "mapped only in part"), site);
+    }
+    lk_release(m, (uint64_t)result, (uint64_t)new_len, NULL);
+    lk_add(m, (uint64_t)result, (uint64_t)new_len, mapped_at.len ? mapped_at : site);
+}
+
+static void lk_inherited_drop(LkFds *f, int fd) {
+    size_t k = 0;
+    for (size_t i = 0; i < f->inherited_len; i++) if (f->inherited[i] != fd) f->inherited[k++] = f->inherited[i];
+    f->inherited_len = k;
+}
+
+static long lk_fd_index(LkFds *f, int fd) {
+    for (size_t i = 0; i < f->len; i++) if (f->live[i].fd == fd) return (long)i;
+    return -1;
+}
+
+static void lk_fd_remove(LkFds *f, long index) {
+    memmove(&f->live[index], &f->live[index + 1], (f->len - (size_t)index - 1) * sizeof(LkFd));
+    f->len--;
+}
+
+static void lk_fd_open(LkFds *f, int fd, const char *how, LkSite site) {
+    if (fd < 0) return;
+    f->opened++;
+    lk_inherited_drop(f, fd);
+    long at = lk_fd_index(f, fd);
+    if (at >= 0) lk_fd_remove(f, at);
+    if (f->len == f->cap) {
+        f->cap = f->cap ? f->cap * 2 : 16;
+        f->live = (LkFd *)xrealloc(f->live, f->cap * sizeof(LkFd));
+    }
+    f->live[f->len++] = (LkFd){fd, str_dup(how), site};
+}
+
+static void lk_fd_replace(LkFds *f, int fd, const char *how, LkSite site) {
+    if (fd < 0) return;
+    long at = lk_fd_index(f, fd);
+    if (at >= 0) {
+        f->closed++;
+        lk_fd_remove(f, at);
+    }
+    lk_fd_open(f, fd, how, site);
+}
+
+static void lk_fd_close(LkFds *f, int fd, int64_t result, LkSite site) {
+    if (result == -9) {    /* EBADF: it was not open */
+        lk_anomaly(&f->anomalies, &f->anomaly_len, &f->anomaly_cap,
+                   str_printf("close of fd %d, which is not open (closed twice?)", fd), site);
+        return;
+    }
+    long at = lk_fd_index(f, fd);
+    if (at >= 0) {
+        f->closed++;
+        lk_fd_remove(f, at);
+    } else {
+        lk_inherited_drop(f, fd);
+    }
+}
+
+static void lk_fd_close_range(LkFds *f, int64_t first, int64_t last, int64_t result) {
+    if (result != 0) return;
+    for (size_t i = 0; i < f->len;) {
+        if (f->live[i].fd >= first && f->live[i].fd <= last) {
+            f->closed++;
+            lk_fd_remove(f, (long)i);
+        } else {
+            i++;
+        }
+    }
+    size_t k = 0;
+    for (size_t i = 0; i < f->inherited_len; i++) {
+        if (!(f->inherited[i] >= first && f->inherited[i] <= last)) f->inherited[k++] = f->inherited[i];
+    }
+    f->inherited_len = k;
+}
+
+/* A word's name from its assembly label (sanitize_label, reversed). */
+static char *lk_demangle(const char *label) {
+    if (strncmp(label, "w_", 2) != 0) return str_dup(label);
+    const char *body = label + 2;
+    if (body[0] == '_' && isdigit((unsigned char)body[1])) body++;
+    char *out = (char *)xmalloc(strlen(body) + 1);
+    size_t k = 0;
+    for (const char *p = body; *p;) {
+        if (p[0] == '_' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])
+            && !isupper((unsigned char)p[1]) && !isupper((unsigned char)p[2])) {
+            char hex[3] = {p[1], p[2], 0};
+            int c = (int)strtol(hex, NULL, 16);
+            if (!(isalnum(c) || c == 0x5f)) {
+                out[k++] = (char)c;
+                p += 3;
+                continue;
+            }
+        }
+        out[k++] = *p++;
+    }
+    out[k] = 0;
+    return out;
+}
+
+static void lk_sites_load(LkSites *s) {
+    s->loaded = true;
+    char *cmd = str_printf("nm -n --defined-only '%s' 2>/dev/null", s->exe);
+    FILE *nm = popen(cmd, "r");
+    free(cmd);
+    if (!nm) return;
+    char line[1024];
+    size_t cap = 0;
+    while (fgets(line, sizeof line, nm)) {
+        char addr[64], type[8], label[900];
+        if (sscanf(line, "%63s %7s %899s", addr, type, label) != 3) continue;
+        if ((strcmp(type, "t") != 0 && strcmp(type, "T") != 0) || strchr(label, '.')) continue;
+        if (s->fn_len == cap) {
+            cap = cap ? cap * 2 : 256;
+            s->starts = (uint64_t *)xrealloc(s->starts, cap * sizeof(uint64_t));
+            s->names = (char **)xrealloc(s->names, cap * sizeof(char *));
+        }
+        s->starts[s->fn_len] = strtoull(addr, NULL, 16);
+        const char *known = s->label_names ? (const char *)strmap_get(s->label_names, label) : NULL;
+        s->names[s->fn_len++] = known ? str_dup(known) : lk_demangle(label);
+    }
+    pclose(nm);
+}
+
+static long lk_function(LkSites *s, uint64_t addr) {
+    long lo = 0, hi = (long)s->fn_len;
+    while (lo < hi) {
+        long mid = (lo + hi) / 2;
+        if (s->starts[mid] <= addr) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo - 1;
+}
+
+/* Bytes of the executable's code at a run-time address, read from the file. */
+static bool lk_code_bytes(LkSites *s, uint64_t addr, unsigned char *out, size_t size) {
+    for (size_t i = 0; i < s->range_len; i++) {
+        if (s->ranges[i][0] <= addr && addr + size <= s->ranges[i][1]) {
+            FILE *fp = fopen(s->exe, "rb");
+            if (!fp) return false;
+            bool ok = fseek(fp, (long)(s->ranges[i][2] + (addr - s->ranges[i][0])), SEEK_SET) == 0
+                      && fread(out, 1, size, fp) == size;
+            fclose(fp);
+            return ok;
+        }
+    }
+    return false;
+}
+
+/* "word <- caller <- ..." of a raw call site; "" when unknown. */
+static char *lk_resolve(LkSites *s, LkSite site) {
+    if (!site.len) return str_dup("");
+    if (!s->loaded) lk_sites_load(s);
+    if (!s->fn_len) return str_dup("");
+    long current = lk_function(s, site.addrs[0]);
+    if (current < 0) return str_dup("");
+    long frames[LK_MAX_FRAMES];
+    size_t n = 0;
+    frames[n++] = current;
+    for (size_t i = 1; i < site.len; i++) {
+        if (n >= LK_MAX_FRAMES || strcmp(s->names[frames[n - 1]], "main") == 0
+            || strcmp(s->names[frames[n - 1]], "_start") == 0) break;
+        uint64_t ret = site.addrs[i];
+        unsigned char insn[5];
+        if (!lk_code_bytes(s, ret - 5, insn, 5) || insn[0] != 0xE8) continue;
+        int32_t rel;
+        memcpy(&rel, insn + 1, 4);
+        uint64_t target = ret + (int64_t)rel;
+        if (lk_function(s, target) != frames[n - 1]) continue;
+        long caller = lk_function(s, ret - 1);
+        if (caller < 0) break;
+        frames[n++] = caller;
+    }
+    char *text = str_dup("");
+    bool first = true;
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(s->names[frames[i]], "_start") == 0) continue;
+        char *more = str_printf("%s%s%s", text, first ? "" : " <- ", s->names[frames[i]]);
+        free(text);
+        text = more;
+        first = false;
+    }
+    return text;
+}
+
+/* Report lines grouped by (kind, call site), the biggest groups first. */
+typedef struct {
+    char *kind;
+    char *site;
+    size_t count;
+    int64_t sum;            /* bytes (regions) */
+    uint64_t addr, size;    /* the first item (regions) */
+    StrVec fds;
+} LkGroup;
+
+static LkGroup *lk_group(LkGroup **groups, size_t *len, size_t *cap, const char *kind, const char *site) {
+    for (size_t i = 0; i < *len; i++) {
+        if (strcmp((*groups)[i].kind, kind) == 0 && strcmp((*groups)[i].site, site) == 0) return &(*groups)[i];
+    }
+    if (*len == *cap) {
+        *cap = *cap ? *cap * 2 : 8;
+        *groups = (LkGroup *)xrealloc(*groups, *cap * sizeof(LkGroup));
+    }
+    LkGroup *g = &(*groups)[(*len)++];
+    memset(g, 0, sizeof(*g));
+    g->kind = str_dup(kind);
+    g->site = str_dup(site);
+    VEC_INIT(&g->fds);
+    return g;
+}
+
+static void lk_sort_groups(LkGroup *groups, size_t len) {
+    for (size_t i = 1; i < len; i++) {           /* stable, by size, biggest first */
+        for (size_t j = i; j > 0 && groups[j - 1].count < groups[j].count; j--) {
+            LkGroup t = groups[j];
+            groups[j] = groups[j - 1];
+            groups[j - 1] = t;
+        }
+    }
+}
+
+static void lk_print_details(FILE *out, LkGroup *groups, size_t len, bool fds) {
+    lk_sort_groups(groups, len);
+    size_t limit = 12;
+    for (size_t i = 0; i < len && i < limit; i++) {
+        LkGroup *g = &groups[i];
+        const char *site = g->site;
+        if (strncmp(g->kind, "anomaly:", 8) == 0) {
+            fprintf(out, "[ctvm]   %s", g->kind + 8);
+            if (g->count > 1) fprintf(out, " (x%zu)", g->count);
+            if (*site) fprintf(out, ", in %s", site);
+        } else if (!fds) {
+            if (g->count == 1) fprintf(out, "[ctvm]   %llu bytes at 0x%llx still mapped", (unsigned long long)g->size,
+                                       (unsigned long long)g->addr);
+            else fprintf(out, "[ctvm]   %zu regions, %lld bytes still mapped", g->count, (long long)g->sum);
+            if (*site) fprintf(out, ", mapped in %s", site);
+        } else {
+            char *list = str_dup("");
+            for (size_t k = 0; k < g->fds.len && k < 8; k++) {
+                char *more = str_printf("%s%s%s", list, k ? ", " : "", g->fds.data[k]);
+                free(list);
+                list = more;
+            }
+            if (g->fds.len > 8) {
+                char *more = str_printf("%s, ...", list);
+                free(list);
+                list = more;
+            }
+            if (g->count == 1) fprintf(out, "[ctvm]   fd %s (%s) still open", list, g->kind);
+            else fprintf(out, "[ctvm]   %zu fds (%s: %s) still open", g->count, g->kind, list);
+            if (*site) fprintf(out, ", opened in %s", site);
+            free(list);
+        }
+        fputc('\n', out);
+    }
+    if (len > limit) fprintf(out, "[ctvm]   ... and %zu more call sites\n", len - limit);
+}
+
+static bool lk_report_maps(LkMaps *m, LkSites *s) {
+    int64_t bytes = 0;
+    for (size_t i = 0; i < m->len; i++) bytes += (int64_t)m->regions[i].len;
+    bool issues = m->len > 0 || m->anomaly_len > 0;
+    FILE *out = issues ? stderr : stdout;
+    fprintf(out, "[ctvm] mmap leak check %s: leaked_regions=%zu leaked_bytes=%lld mmap_calls=%ld munmap_calls=%ld "
+                 "mremap_calls=%ld anomalies=%zu\n", issues ? "failed" : "passed", m->len, (long long)bytes,
+            m->mmap_calls, m->munmap_calls, m->mremap_calls, m->anomaly_len);
+    if (issues) {
+        LkGroup *groups = NULL;
+        size_t len = 0, cap = 0;
+        for (size_t i = 0; i < m->len; i++) {
+            char *site = lk_resolve(s, m->regions[i].site);
+            LkGroup *g = lk_group(&groups, &len, &cap, "leak", site);
+            if (!g->count) {
+                g->addr = m->regions[i].start;
+                g->size = m->regions[i].len;
+            }
+            g->count++;
+            g->sum += (int64_t)m->regions[i].len;
+            free(site);
+        }
+        for (size_t i = 0; i < m->anomaly_len; i++) {
+            char *site = lk_resolve(s, m->anomalies[i].site);
+            char *kind = str_printf("anomaly:%s", m->anomalies[i].what);
+            lk_group(&groups, &len, &cap, kind, site)->count++;
+            free(kind);
+            free(site);
+        }
+        lk_print_details(out, groups, len, false);
+    }
+    fflush(out);
+    return issues;
+}
+
+static bool lk_report_fds(LkFds *f, LkSites *s) {
+    size_t leaked = 0;
+    for (size_t i = 0; i < f->len; i++) leaked += f->live[i].fd > 2;
+    bool issues = leaked > 0 || f->anomaly_len > 0;
+    FILE *out = issues ? stderr : stdout;
+    fprintf(out, "[ctvm] fd leak check %s: leaked_fds=%zu opened=%ld closed=%ld anomalies=%zu\n",
+            issues ? "failed" : "passed", leaked, f->opened, f->closed, f->anomaly_len);
+    if (issues) {
+        /* By descriptor number. */
+        for (size_t i = 1; i < f->len; i++) {
+            for (size_t j = i; j > 0 && f->live[j - 1].fd > f->live[j].fd; j--) {
+                LkFd t = f->live[j];
+                f->live[j] = f->live[j - 1];
+                f->live[j - 1] = t;
+            }
+        }
+        LkGroup *groups = NULL;
+        size_t len = 0, cap = 0;
+        for (size_t i = 0; i < f->len; i++) {
+            if (f->live[i].fd <= 2) continue;
+            char *site = lk_resolve(s, f->live[i].site);
+            LkGroup *g = lk_group(&groups, &len, &cap, f->live[i].how, site);
+            g->count++;
+            VEC_PUSH(&g->fds, str_printf("%d", f->live[i].fd));
+            free(site);
+        }
+        for (size_t i = 0; i < f->anomaly_len; i++) {
+            char *site = lk_resolve(s, f->anomalies[i].site);
+            char *kind = str_printf("anomaly:%s", f->anomalies[i].what);
+            lk_group(&groups, &len, &cap, kind, site)->count++;
+            free(kind);
+            free(site);
+        }
+        lk_print_details(out, groups, len, true);
+    }
+    fflush(out);
+    return issues;
+}
+
+/* [lowest, highest) address of a non-PIE x86-64 executable's code (its
+ * executable PT_LOAD segments); false for a PIE or another file. */
+static bool lk_elf_code_range(const char *path, uint64_t *lo_out, uint64_t *hi_out) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return false;
+    unsigned char header[64];
+    bool ok = fread(header, 1, 64, fp) == 64 && memcmp(header, "\177ELF", 4) == 0 && header[4] == 2;
+    uint16_t e_type = 0, phentsize = 0, phnum = 0;
+    uint64_t phoff = 0;
+    if (ok) {
+        memcpy(&e_type, header + 16, 2);
+        memcpy(&phoff, header + 32, 8);
+        memcpy(&phentsize, header + 54, 2);
+        memcpy(&phnum, header + 56, 2);
+        ok = e_type == 2 && phentsize >= 56;
+    }
+    uint64_t lo = UINT64_MAX, hi = 0;
+    for (uint16_t i = 0; ok && i < phnum; i++) {
+        unsigned char ph[64];
+        if (fseek(fp, (long)(phoff + (uint64_t)i * phentsize), SEEK_SET) != 0 || fread(ph, 1, 56, fp) != 56) {
+            ok = false;
+            break;
+        }
+        uint32_t p_type, p_flags;
+        uint64_t p_vaddr, p_memsz;
+        memcpy(&p_type, ph, 4);
+        memcpy(&p_flags, ph + 4, 4);
+        memcpy(&p_vaddr, ph + 16, 8);
+        memcpy(&p_memsz, ph + 40, 8);
+        if (p_type == 1 && (p_flags & 1)) {
+            if (p_vaddr < lo) lo = p_vaddr;
+            if (p_vaddr + p_memsz > hi) hi = p_vaddr + p_memsz;
+        }
+    }
+    fclose(fp);
+    if (!ok || lo == UINT64_MAX || (lo >> 32) != ((hi - 1) >> 32)) return false;
+    *lo_out = lo;
+    *hi_out = hi;
+    return true;
+}
+
+static const struct { int nr; const char *name; } lk_fd_openers[] = {
+    {2, "open"}, {257, "openat"}, {437, "openat2"}, {85, "creat"}, {41, "socket"}, {43, "accept"},
+    {288, "accept4"}, {32, "dup"}, {213, "epoll_create"}, {291, "epoll_create1"}, {284, "eventfd"},
+    {290, "eventfd2"}, {283, "timerfd_create"}, {282, "signalfd"}, {289, "signalfd4"}, {253, "inotify_init"},
+    {294, "inotify_init1"}, {319, "memfd_create"}, {300, "fanotify_init"}, {323, "userfaultfd"},
+    {298, "perf_event_open"}, {434, "pidfd_open"}, {424, "pidfd_getfd"},
+};
+enum { LK_MMAP = 9, LK_MUNMAP = 11, LK_MREMAP = 25, LK_CLOSE = 3, LK_DUP2 = 33, LK_DUP3 = 292, LK_FCNTL = 72,
+       LK_CLOSE_RANGE = 436, LK_PIPE = 22, LK_PIPE2 = 293, LK_SOCKETPAIR = 53 };
+
+static const char *lk_opener(long nr) {
+    for (size_t i = 0; i < ARRAY_LEN(lk_fd_openers); i++) if (lk_fd_openers[i].nr == nr) return lk_fd_openers[i].name;
+    return NULL;
+}
+
+static bool lk_traced(long nr) {
+    return nr == LK_MMAP || nr == LK_MUNMAP || nr == LK_MREMAP || nr == LK_CLOSE || nr == LK_DUP2 || nr == LK_DUP3
+           || nr == LK_FCNTL || nr == LK_CLOSE_RANGE || nr == LK_PIPE || nr == LK_PIPE2 || nr == LK_SOCKETPAIR
+           || lk_opener(nr);
+}
+
+/* A seccomp program returning SECCOMP_RET_TRACE for the traced calls made
+ * from [lo, hi) (the executable's code; any address without one) and
+ * SECCOMP_RET_ALLOW for every other. */
+static struct sock_filter *lk_seccomp_filter(bool have_range, uint64_t lo, uint64_t hi, unsigned short *len_out) {
+    long numbers[64];
+    size_t count = 0;
+    long fixed[] = {LK_CLOSE, LK_MMAP, LK_MUNMAP, LK_PIPE, LK_DUP2, LK_SOCKETPAIR, LK_MREMAP, LK_FCNTL, LK_DUP3,
+                    LK_PIPE2, LK_CLOSE_RANGE};
+    for (size_t i = 0; i < ARRAY_LEN(fixed); i++) numbers[count++] = fixed[i];
+    for (size_t i = 0; i < ARRAY_LEN(lk_fd_openers); i++) numbers[count++] = lk_fd_openers[i].nr;
+    struct sock_filter *prog = (struct sock_filter *)xmalloc((count + 16) * sizeof(struct sock_filter));
+    size_t n = 0;
+    /* jumps to "allow" / "trace" are patched once their places are known */
+    size_t allow_jf[8], allow_jt[8], trace_jt[64];
+    size_t ajf = 0, ajt = 0, tj = 0;
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 4);
+    allow_jf[ajf++] = n;
+    prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0xC000003E, 0, 0);
+    if (have_range) {
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 12);
+        allow_jf[ajf++] = n;
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)(lo >> 32), 0, 0);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 8);
+        allow_jf[ajf++] = n;
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, (uint32_t)lo, 0, 0);
+        allow_jt[ajt++] = n;
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, (uint32_t)hi, 0, 0);
+    }
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0);
+    for (size_t i = 0; i < count; i++) {
+        trace_jt[tj++] = n;
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)numbers[i], 0, 0);
+    }
+    size_t allow_at = n;
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRACE);
+    for (size_t i = 0; i < ajf; i++) prog[allow_jf[i]].jf = (unsigned char)(allow_at - allow_jf[i] - 1);
+    for (size_t i = 0; i < ajt; i++) prog[allow_jt[i]].jt = (unsigned char)(allow_at - allow_jt[i] - 1);
+    for (size_t i = 0; i < tj; i++) prog[trace_jt[i]].jt = (unsigned char)(allow_at + 1 - trace_jt[i] - 1);
+    *len_out = (unsigned short)n;
+    return prog;
+}
+
+/* Runs `exe` traced, reports its mappings and descriptors; its exit status
+ * (*issues set when there were leaks), or -1 when it cannot be traced here. */
+static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, bool *issues_out) {
+    char *exe = realpath(exe_in, NULL);
+    if (!exe) return -1;
+    uint64_t lo = 0, hi = 0;
+    bool have_range = lk_elf_code_range(exe, &lo, &hi);
+    unsigned short prog_len = 0;
+    struct sock_filter *prog = lk_seccomp_filter(have_range, lo, hi, &prog_len);
+    fflush(stdout);
+    fflush(stderr);
+    int report[2];
+    if (pipe2(report, O_CLOEXEC) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        close(report[0]);
+        if (ptrace(PTRACE_TRACEME, 0, NULL, NULL) != 0) _exit(126);
+        bool filtered = false;
+        struct sock_fprog fprog = {prog_len, prog};
+        if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0) {
+            filtered = prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &fprog, 0, 0) == 0;
+        }
+        if (write(report[1], filtered ? "1" : "0", 1) != 1) _exit(127);
+        execv(exe, argv);
+        _exit(127);
+    }
+    close(report[1]);
+    char flag = '0';
+    if (read(report[0], &flag, 1) != 1) flag = '0';
+    close(report[0]);
+    bool filtered = flag == '1';
+    int status;
+    waitpid(pid, &status, 0);
+    if (!WIFSTOPPED(status)) return -1;
+    long options = PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL;
+    if (filtered) options |= PTRACE_O_TRACESECCOMP | PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE;
+    ptrace(PTRACE_SETOPTIONS, pid, NULL, (void *)options);
+
+    /* The executable's code: only system calls made from it are the program's. */
+    uint64_t (*ranges)[3] = NULL;
+    size_t range_len = 0;
+    char *maps_path = str_printf("/proc/%d/maps", (int)pid);
+    FILE *maps = fopen(maps_path, "r");
+    free(maps_path);
+    char line[4096];
+    while (maps && fgets(line, sizeof line, maps)) {
+        unsigned long long start, end, offset;
+        char perms[8], path[3000] = "";
+        int n = sscanf(line, "%llx-%llx %7s %llx %*s %*s %2999s", &start, &end, perms, &offset, path);
+        if (n < 5 || !strchr(perms, 'x')) continue;
+        char *real = realpath(path, NULL);
+        bool own = real && strcmp(real, exe) == 0;
+        free(real);
+        if (!own) continue;
+        ranges = (uint64_t (*)[3])xrealloc(ranges, (range_len + 1) * sizeof(*ranges));
+        ranges[range_len][0] = start;
+        ranges[range_len][1] = end;
+        ranges[range_len][2] = offset;
+        range_len++;
+    }
+    if (maps) fclose(maps);
+    LkFds fds;
+    memset(&fds, 0, sizeof fds);
+    char *fd_path = str_printf("/proc/%d/fd", (int)pid);
+    DIR *dir = opendir(fd_path);
+    free(fd_path);
+    if (dir) {
+        struct dirent *ent;
+        while ((ent = readdir(dir))) {
+            if (!isdigit((unsigned char)ent->d_name[0])) continue;
+            fds.inherited = (int *)xrealloc(fds.inherited, (fds.inherited_len + 1) * sizeof(int));
+            fds.inherited[fds.inherited_len++] = atoi(ent->d_name);
+        }
+        closedir(dir);
+    }
+    char *mem_path = str_printf("/proc/%d/mem", (int)pid);
+    int mem_fd = open(mem_path, O_RDONLY);
+    free(mem_path);
+    LkSites sites = {exe, ranges, range_len, NULL, NULL, 0, false, label_names};
+    LkMaps maps_ledger;
+    memset(&maps_ledger, 0, sizeof maps_ledger);
+
+#define LK_OWN(rip) ({ bool own_ = false; \
+        for (size_t r_ = 0; r_ < range_len && !own_; r_++) own_ = ranges[r_][0] <= (rip) && (rip) <= ranges[r_][1]; \
+        own_; })
+
+    struct user_regs_struct regs;
+    bool in_call = false;
+    bool have_pending = false;
+    long p_nr = 0;
+    uint64_t p_args[4] = {0};
+    LkSite p_site = {0};
+    int deliver = 0;
+    long resume = filtered ? PTRACE_CONT : PTRACE_SYSCALL;
+    int exit_status = 0;
+    pid_t *children = NULL;
+    size_t child_len = 0;
+    bool resume_main = true;
+    for (;;) {
+        if (resume_main) {
+            ptrace((enum __ptrace_request)resume, pid, NULL, (void *)(intptr_t)deliver);
+            deliver = 0;
+        }
+        resume_main = true;
+        pid_t wpid = filtered ? waitpid(-1, &status, __WALL) : waitpid(pid, &status, 0);
+        if (wpid < 0) break;
+        if (wpid != pid) {
+            /* One of the program's children: let it run. */
+            resume_main = false;
+            if (!WIFSTOPPED(status)) {
+                for (size_t i = 0; i < child_len; i++) if (children[i] == wpid) children[i] = 0;
+                continue;
+            }
+            bool known = false;
+            for (size_t i = 0; i < child_len; i++) known = known || children[i] == wpid;
+            if (!known) {
+                children = (pid_t *)xrealloc(children, (child_len + 1) * sizeof(pid_t));
+                children[child_len++] = wpid;
+            }
+            int sig = WSTOPSIG(status);
+            int passed = ((status >> 16) || sig == SIGTRAP || sig == SIGSTOP) ? 0 : sig;
+            ptrace(PTRACE_CONT, wpid, NULL, (void *)(intptr_t)passed);
+            continue;
+        }
+        if (WIFEXITED(status)) {
+            exit_status = WEXITSTATUS(status);
+            break;
+        }
+        if (WIFSIGNALED(status)) {
+            exit_status = 128 + WTERMSIG(status);
+            break;
+        }
+        if (!WIFSTOPPED(status)) continue;
+        int stop = WSTOPSIG(status);
+        int seccomp_stop = SIGTRAP | (PTRACE_EVENT_SECCOMP << 8);
+        if (filtered && (status >> 16) && (status >> 8) != seccomp_stop) continue;   /* fork / clone / exec */
+        if (filtered && (status >> 8) == seccomp_stop) {
+            ptrace(PTRACE_GETREGS, pid, NULL, &regs);
+            have_pending = false;
+            if (LK_OWN(regs.rip)) {
+                p_nr = (long)regs.orig_rax;
+                p_args[0] = regs.rdi; p_args[1] = regs.rsi; p_args[2] = regs.rdx; p_args[3] = regs.r10;
+                p_site = (LkSite){0};
+                if (mem_fd >= 0) {
+                    unsigned char stack[LK_STACK_SCAN];
+                    ssize_t got = pread(mem_fd, stack, sizeof stack, (off_t)regs.rsp);
+                    size_t words = got > 0 ? (size_t)got / 8 : 0;
+                    p_site.addrs = (uint64_t *)xmalloc((words + 1) * sizeof(uint64_t));
+                    p_site.addrs[p_site.len++] = regs.rip;
+                    for (size_t w = 0; w < words; w++) {
+                        uint64_t value;
+                        memcpy(&value, stack + w * 8, 8);
+                        if (LK_OWN(value)) p_site.addrs[p_site.len++] = value;
+                    }
+                }
+                have_pending = true;
+            }
+            in_call = true;
+            resume = PTRACE_SYSCALL;          /* to this call's exit */
+            continue;
+        }
+        if (stop != (SIGTRAP | 0x80)) {
+            deliver = stop == SIGTRAP ? 0 : stop;   /* a signal for the program */
+            continue;
+        }
+        ptrace(PTRACE_GETREGS, pid, NULL, &regs);
+        if (filtered) {
+            if ((int64_t)regs.rax == -38 && in_call && have_pending && (long)regs.orig_rax == p_nr) continue;
+            resume = PTRACE_CONT;
+        } else if (!in_call) {
+            in_call = true;
+            long nr = (long)regs.orig_rax;
+            if (lk_traced(nr) && LK_OWN(regs.rip)) {
+                p_nr = nr;
+                p_args[0] = regs.rdi; p_args[1] = regs.rsi; p_args[2] = regs.rdx; p_args[3] = regs.r10;
+                p_site = (LkSite){0};
+                if (mem_fd >= 0) {
+                    unsigned char stack[LK_STACK_SCAN];
+                    ssize_t got = pread(mem_fd, stack, sizeof stack, (off_t)regs.rsp);
+                    size_t words = got > 0 ? (size_t)got / 8 : 0;
+                    p_site.addrs = (uint64_t *)xmalloc((words + 1) * sizeof(uint64_t));
+                    p_site.addrs[p_site.len++] = regs.rip;
+                    for (size_t w = 0; w < words; w++) {
+                        uint64_t value;
+                        memcpy(&value, stack + w * 8, 8);
+                        if (LK_OWN(value)) p_site.addrs[p_site.len++] = value;
+                    }
+                }
+                have_pending = true;
+            }
+            continue;
+        }
+        in_call = false;
+        if (!have_pending) continue;
+        have_pending = false;
+        int64_t result = (int64_t)regs.rax;
+        int32_t fd0 = (int32_t)p_args[0];
+        switch (p_nr) {
+            case LK_MMAP: lk_mmap(&maps_ledger, (int64_t)p_args[1], result, p_site); break;
+            case LK_MUNMAP: lk_munmap(&maps_ledger, p_args[0], (int64_t)p_args[1], result, p_site); break;
+            case LK_MREMAP:
+                lk_mremap(&maps_ledger, p_args[0], (int64_t)p_args[1], (int64_t)p_args[2], result, p_site);
+                break;
+            case LK_CLOSE: lk_fd_close(&fds, fd0, result, p_site); break;
+            case LK_DUP2: case LK_DUP3:
+                lk_fd_replace(&fds, (int)result, p_nr == LK_DUP2 ? "dup2" : "dup3", p_site);
+                break;
+            case LK_FCNTL:
+                if (p_args[1] == 0 || p_args[1] == 1030) lk_fd_open(&fds, (int)result, "fcntl F_DUPFD", p_site);
+                break;
+            case LK_CLOSE_RANGE: lk_fd_close_range(&fds, (int64_t)p_args[0], (int64_t)p_args[1], result); break;
+            case LK_PIPE: case LK_PIPE2: case LK_SOCKETPAIR:
+                if (result == 0 && mem_fd >= 0) {
+                    int pair[2];
+                    uint64_t at = p_nr == LK_SOCKETPAIR ? p_args[3] : p_args[0];
+                    if (pread(mem_fd, pair, 8, (off_t)at) == 8) {
+                        const char *how = p_nr == LK_PIPE ? "pipe" : p_nr == LK_PIPE2 ? "pipe2" : "socketpair";
+                        lk_fd_open(&fds, pair[0], how, p_site);
+                        lk_fd_open(&fds, pair[1], how, p_site);
+                    }
+                }
+                break;
+            default: {
+                const char *how = lk_opener(p_nr);
+                if (how) lk_fd_open(&fds, (int)result, how, p_site);
+                break;
+            }
+        }
+    }
+#undef LK_OWN
+    /* The program's children still running are let go. */
+    for (size_t i = 0; i < child_len; i++) {
+        if (!children[i]) continue;
+        kill(children[i], SIGSTOP);
+        for (int k = 0; k < 1000; k++) {
+            int st;
+            if (waitpid(children[i], &st, __WALL) < 0 || !WIFSTOPPED(st)) break;
+            if (WSTOPSIG(st) == SIGSTOP && (st >> 16) == 0) {
+                ptrace(PTRACE_DETACH, children[i], NULL, NULL);
+                kill(children[i], SIGCONT);
+                break;
+            }
+            ptrace(PTRACE_CONT, children[i], NULL, NULL);
+        }
+    }
+    bool issues = lk_report_maps(&maps_ledger, &sites);
+    issues = lk_report_fds(&fds, &sites) || issues;
+    if (mem_fd >= 0) close(mem_fd);
+    *issues_out = issues;
+    return exit_status & 0xFF;
+}
+
+/* ---- The pass over the emitted assembly (as the Python compiler's) ------
+ * Up to ten rounds, until nothing changes: (A) no-ops, self moves and
+ * trivial arithmetic go; (B) jumps to a `jmp` go straight to its target,
+ * and a `jmp` to the next label goes; (C) code after an unconditional
+ * jmp / ret / ud2 up to the next label goes; (D) `jcc L1; jmp L2; L1:`
+ * becomes `jncc L2; L1:`; (E) of adjacent labels, an unreferenced one goes
+ * and its users take the next.  Runs of blank lines are collapsed. */
+
+static bool ao_label_char(char c) {
+    return isalnum((unsigned char)c) || c == '_' || c == '.' || c == '$' || c == '@';
+}
+
+static bool ao_label_name(const char *s, size_t n) {
+    if (!n) return false;
+    for (size_t i = 0; i < n; i++) if (!ao_label_char(s[i])) return false;
+    return true;
+}
+
+/* The label a line is (nothing else on it), into buf; false when not one. */
+static bool ao_label_only(const char *line, char *buf, size_t cap) {
+    const char *a = line;
+    while (isspace((unsigned char)*a)) a++;
+    size_t n = strlen(a);
+    while (n && isspace((unsigned char)a[n - 1])) n--;
+    if (n < 2 || a[n - 1] != ':' || !ao_label_name(a, n - 1) || n - 1 >= cap) return false;
+    memcpy(buf, a, n - 1);
+    buf[n - 1] = 0;
+    return true;
+}
+
+static bool ao_is_code(const char *line) {
+    const char *a = line;
+    while (isspace((unsigned char)*a)) a++;
+    return *a && *a != ';';
+}
+
+/* The mnemonic (first token, lowercased) of an instruction line; "" for
+ * a blank, comment, directive or label line. */
+static void ao_hint(const char *line, char *buf, size_t cap) {
+    const char *a = line;
+    while (isspace((unsigned char)*a)) a++;
+    buf[0] = 0;
+    if (!*a || *a == ';' || *a == '%') return;
+    size_t n = 0;
+    while (a[n] && !isspace((unsigned char)a[n]) && a[n] != ';' && n + 1 < cap) {
+        buf[n] = (char)tolower((unsigned char)a[n]);
+        n++;
+    }
+    buf[n] = 0;
+    if (n && buf[n - 1] == ':') buf[0] = 0;
+}
+
+#define AO_MAX_OPS 8
+typedef struct {
+    char mnem[32];
+    char ops[AO_MAX_OPS][128];
+    int nops;
+} AoInsn;
+
+static bool ao_parse(const char *line, AoInsn *out) {
+    char code[512];
+    size_t n = strcspn(line, ";");
+    if (n >= sizeof code) return false;
+    memcpy(code, line, n);
+    code[n] = 0;
+    char *a = code;
+    while (isspace((unsigned char)*a)) a++;
+    size_t len = strlen(a);
+    while (len && isspace((unsigned char)a[len - 1])) a[--len] = 0;
+    if (!len || *a == '%') return false;
+    if (!strncasecmp(a, "section ", 8) || !strncasecmp(a, "global ", 7) || !strncasecmp(a, "extern ", 7)) return false;
+    char label[256];
+    if (ao_label_only(a, label, sizeof label)) return false;
+    size_t m = strcspn(a, " \t");
+    if (m >= sizeof out->mnem) return false;
+    for (size_t i = 0; i < m; i++) out->mnem[i] = (char)tolower((unsigned char)a[i]);
+    out->mnem[m] = 0;
+    out->nops = 0;
+    const char *p = a + m;
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == ',') p++;
+        if (!*p) break;
+        const char *e = strchr(p, ',');
+        size_t l = e ? (size_t)(e - p) : strlen(p);
+        size_t t = l;
+        while (t && isspace((unsigned char)p[t - 1])) t--;
+        if (t) {
+            if (out->nops >= AO_MAX_OPS || t >= sizeof out->ops[0]) return false;
+            memcpy(out->ops[out->nops], p, t);
+            out->ops[out->nops][t] = 0;
+            out->nops++;
+        }
+        p += l;
+    }
+    return true;
+}
+
+static char *ao_render(const char *mnem, const char *op, const char *original) {
+    size_t indent = 0;
+    while (original[indent] == ' ' || original[indent] == '\t') indent++;
+    if (!indent) return str_printf("    %s %s", mnem, op);
+    return str_printf("%.*s%s %s", (int)indent, original, mnem, op);
+}
+
+static const char *ao_invert(const char *mnem) {
+    static const char *const pairs[][2] = {
+        {"je", "jne"}, {"jne", "je"}, {"jz", "jnz"}, {"jnz", "jz"}, {"jg", "jle"}, {"jge", "jl"}, {"jl", "jge"},
+        {"jle", "jg"}, {"ja", "jbe"}, {"jae", "jb"}, {"jb", "jae"}, {"jbe", "ja"}, {"jo", "jno"}, {"jno", "jo"},
+        {"js", "jns"}, {"jns", "js"}, {"jp", "jnp"}, {"jnp", "jp"}};
+    for (size_t i = 0; i < ARRAY_LEN(pairs); i++) if (strcmp(pairs[i][0], mnem) == 0) return pairs[i][1];
+    return NULL;
+}
+
+static bool ao_is_jump_mnem(const char *mnem) {
+    if (mnem[0] != 'j' || !mnem[1]) return false;
+    for (const char *c = mnem + 1; *c; c++) if (!isalpha((unsigned char)*c)) return false;
+    return true;
+}
+
+static long ao_next_code(StrVec *lines, size_t i) {
+    for (size_t j = i; j < lines->len; j++) if (ao_is_code(lines->data[j])) return (long)j;
+    return -1;
+}
+
+static void ao_set(StrVec *lines, size_t i, char *text) {
+    free(lines->data[i]);
+    lines->data[i] = text;
+}
+
+static void ao_label_positions(StrVec *lines, StrMap *pos) {
+    strmap_init(pos);
+    char label[256];
+    for (size_t i = 0; i < lines->len; i++) {
+        if (ao_label_only(lines->data[i], label, sizeof label)) strmap_set(pos, label, (void *)(intptr_t)(i + 1));
+    }
+}
+
+static const char *ao_resolve_chain(const char *target, StrVec *lines, StrMap *pos) {
+    StrMap seen;
+    strmap_init(&seen);
+    const char *cur = target;
+    while (!strmap_has(&seen, cur)) {
+        strmap_set(&seen, cur, (void *)1);
+        size_t at = (size_t)(intptr_t)strmap_get(pos, cur);
+        if (!at) break;
+        long nxt = ao_next_code(lines, at);
+        if (nxt < 0) break;
+        AoInsn insn;
+        if (!ao_parse(lines->data[nxt], &insn) || strcmp(insn.mnem, "jmp") != 0 || insn.nops != 1
+            || !ao_label_name(insn.ops[0], strlen(insn.ops[0]))) break;
+        static char held[16][128];      /* the targets followed (a chain is short) */
+        static int slot = 0;
+        snprintf(held[slot], sizeof held[slot], "%s", insn.ops[0]);
+        cur = held[slot];
+        slot = (slot + 1) % 16;
+    }
+    strmap_free(&seen);
+    return cur;
+}
+
+static char *asm_optimize(const char *text) {
+    StrVec lines;
+    VEC_INIT(&lines);
+    for (const char *p = text; *p;) {
+        const char *e = strchr(p, '\n');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        VEC_PUSH(&lines, ct_strndup(p, n));
+        if (!e) break;
+        p = e + 1;
+    }
+    char hint[64], label[256];
+    for (int round = 0; round < 10; round++) {
+        bool changed = false;
+        /* A: local no-ops */
+        size_t k = 0;
+        for (size_t i = 0; i < lines.len; i++) {
+            AoInsn insn;
+            bool drop = false;
+            ao_hint(lines.data[i], hint, sizeof hint);
+            static const char *const cand[] = {"nop", "mov", "xchg", "lea", "add", "sub", "or", "xor", "shl", "shr",
+                                               "sar", "imul", "mul", NULL};
+            bool candidate = false;
+            for (size_t c = 0; cand[c] && !candidate; c++) candidate = strcmp(cand[c], hint) == 0;
+            if (candidate && ao_parse(lines.data[i], &insn)) {
+                const char *m = insn.mnem;
+                if (strcmp(m, "nop") == 0) drop = true;
+                else if ((strcmp(m, "mov") == 0 || strcmp(m, "xchg") == 0) && insn.nops == 2
+                         && strcmp(insn.ops[0], insn.ops[1]) == 0) drop = true;
+                else if (strcmp(m, "lea") == 0 && insn.nops == 2 && insn.ops[1][0] == '[') {
+                    const char *in = insn.ops[1] + 1;
+                    while (isspace((unsigned char)*in)) in++;
+                    size_t l = 0;
+                    while (ao_label_char(in[l])) l++;
+                    const char *after = in + l;
+                    while (isspace((unsigned char)*after)) after++;
+                    if (l && strcmp(after, "]") == 0 && strlen(insn.ops[0]) == l && strncmp(insn.ops[0], in, l) == 0) drop = true;
+                } else if ((strcmp(m, "add") == 0 || strcmp(m, "sub") == 0 || strcmp(m, "or") == 0 || strcmp(m, "xor") == 0
+                            || strcmp(m, "shl") == 0 || strcmp(m, "shr") == 0 || strcmp(m, "sar") == 0)
+                           && insn.nops == 2 && (strcmp(insn.ops[1], "0") == 0 || strcmp(insn.ops[1], "0x0") == 0)) drop = true;
+                else if ((strcmp(m, "imul") == 0 || strcmp(m, "mul") == 0) && insn.nops == 2
+                         && (strcmp(insn.ops[1], "1") == 0 || strcmp(insn.ops[1], "0x1") == 0)) drop = true;
+            }
+            if (drop) {
+                free(lines.data[i]);
+                changed = true;
+            } else {
+                lines.data[k++] = lines.data[i];
+            }
+        }
+        lines.len = k;
+        /* B: jump threading, jumps to the next label */
+        StrMap pos;
+        ao_label_positions(&lines, &pos);
+        for (size_t i = 0; i < lines.len; i++) {
+            ao_hint(lines.data[i], hint, sizeof hint);
+            if (hint[0] != 'j') continue;
+            AoInsn insn;
+            if (!ao_parse(lines.data[i], &insn) || insn.nops != 1 || !ao_label_name(insn.ops[0], strlen(insn.ops[0]))) continue;
+            if (strcmp(insn.mnem, "jmp") != 0 && !ao_is_jump_mnem(insn.mnem)) continue;
+            const char *target = ao_resolve_chain(insn.ops[0], &lines, &pos);
+            char new_target[128];
+            snprintf(new_target, sizeof new_target, "%s", target);
+            if (strcmp(new_target, insn.ops[0]) != 0) {
+                ao_set(&lines, i, ao_render(insn.mnem, new_target, lines.data[i]));
+                changed = true;
+            }
+            if (strcmp(insn.mnem, "jmp") == 0) {
+                long j = ao_next_code(&lines, i + 1);
+                if (j >= 0 && ao_label_only(lines.data[j], label, sizeof label) && strcmp(label, new_target) == 0) {
+                    ao_set(&lines, i, str_dup(""));
+                    changed = true;
+                }
+            }
+        }
+        strmap_free(&pos);
+        /* C: code after an unconditional terminator, up to a label */
+        bool unreachable = false;
+        for (size_t i = 0; i < lines.len; i++) {
+            if (ao_label_only(lines.data[i], label, sizeof label)) unreachable = false;
+            if (!ao_is_code(lines.data[i])) continue;
+            AoInsn insn;
+            bool parsed = ao_parse(lines.data[i], &insn);
+            if (unreachable && parsed) {
+                ao_set(&lines, i, str_dup(""));
+                changed = true;
+                continue;
+            }
+            if (parsed && (strcmp(insn.mnem, "jmp") == 0 || strcmp(insn.mnem, "ret") == 0 || strcmp(insn.mnem, "ud2") == 0)) {
+                unreachable = true;
+            }
+        }
+        /* D: jcc L1; jmp L2; L1:  ->  jncc L2; L1: */
+        for (size_t i = 0; i < lines.len;) {
+            ao_hint(lines.data[i], hint, sizeof hint);
+            AoInsn insn, jump;
+            const char *inv = NULL;
+            long j = -1, k2 = -1;
+            if (hint[0] == 'j' && strcmp(hint, "jmp") != 0 && ao_parse(lines.data[i], &insn)
+                && (inv = ao_invert(insn.mnem)) && insn.nops == 1 && ao_label_name(insn.ops[0], strlen(insn.ops[0]))
+                && (j = ao_next_code(&lines, i + 1)) >= 0 && ao_parse(lines.data[j], &jump)
+                && strcmp(jump.mnem, "jmp") == 0 && jump.nops == 1 && (k2 = ao_next_code(&lines, (size_t)j + 1)) >= 0
+                && ao_label_only(lines.data[k2], label, sizeof label) && strcmp(label, insn.ops[0]) == 0) {
+                ao_set(&lines, i, ao_render(inv, jump.ops[0], lines.data[i]));
+                ao_set(&lines, (size_t)j, str_dup(""));
+                changed = true;
+                i = (size_t)k2 + 1;
+                continue;
+            }
+            i++;
+        }
+        /* E: adjacent labels */
+        bool adjacent = false, pending = false;
+        for (size_t i = 0; i < lines.len && !adjacent; i++) {
+            if (ao_label_only(lines.data[i], label, sizeof label)) {
+                if (pending) adjacent = true;
+                pending = true;
+                continue;
+            }
+            if (ao_is_code(lines.data[i])) pending = false;
+        }
+        if (adjacent) {
+            StrMap referenced, alias;
+            strmap_init(&referenced);
+            strmap_init(&alias);
+            for (size_t i = 0; i < lines.len; i++) {
+                AoInsn insn;
+                if (!ao_parse(lines.data[i], &insn)) continue;
+                for (int o = 0; o < insn.nops; o++) {
+                    if (ao_label_name(insn.ops[o], strlen(insn.ops[o]))) {
+                        strmap_set(&referenced, insn.ops[o], (void *)1);
+                        continue;
+                    }
+                    for (const char *q = insn.ops[o]; *q; q++) {
+                        const char *start = NULL;
+                        if (!strncasecmp(q, "rel", 3) && (q == insn.ops[o] || !isalnum((unsigned char)q[-1]))
+                            && isspace((unsigned char)q[3])) {
+                            start = q + 3;
+                        } else if (!strncasecmp(q, "rip", 3) && (q == insn.ops[o] || !isalnum((unsigned char)q[-1]))) {
+                            const char *r = q + 3;
+                            while (isspace((unsigned char)*r)) r++;
+                            if (*r == '+') start = r + 1;
+                        }
+                        if (!start) continue;
+                        while (isspace((unsigned char)*start)) start++;
+                        size_t l = 0;
+                        while (ao_label_char(start[l])) l++;
+                        if (l) {
+                            char *name = ct_strndup(start, l);
+                            strmap_set(&referenced, name, (void *)1);
+                            free(name);
+                        }
+                    }
+                }
+            }
+            for (size_t i = 0; i < lines.len;) {
+                char src[256];
+                if (!ao_label_only(lines.data[i], src, sizeof src)) {
+                    i++;
+                    continue;
+                }
+                size_t j = i + 1;
+                while (j < lines.len) {
+                    if (!ao_is_code(lines.data[j])) {
+                        j++;
+                        continue;
+                    }
+                    char dst[256];
+                    if (ao_label_only(lines.data[j], dst, sizeof dst) && !strmap_has(&referenced, src)) {
+                        strmap_set(&alias, src, str_dup(dst));
+                        ao_set(&lines, i, str_dup(""));
+                        changed = true;
+                    }
+                    break;
+                }
+                i = j;
+            }
+            for (size_t i = 0; i < lines.len; i++) {
+                AoInsn insn;
+                if (!ao_parse(lines.data[i], &insn) || insn.nops != 1 || !ao_label_name(insn.ops[0], strlen(insn.ops[0]))) continue;
+                const char *mapped = insn.ops[0];
+                for (int hops = 0; hops < 64; hops++) {
+                    const char *next = (const char *)strmap_get(&alias, mapped);
+                    if (!next) break;
+                    mapped = next;
+                }
+                if (strcmp(mapped, insn.ops[0]) != 0) {
+                    ao_set(&lines, i, ao_render(insn.mnem, mapped, lines.data[i]));
+                    changed = true;
+                }
+            }
+            strmap_free(&referenced);
+        }
+        if (!changed) break;
+    }
+    /* Runs of blank lines become one. */
+    size_t total = 1;
+    for (size_t i = 0; i < lines.len; i++) total += strlen(lines.data[i]) + 1;
+    char *out = (char *)xmalloc(total);
+    size_t k = 0;
+    int blank = 0;
+    for (size_t i = 0; i < lines.len; i++) {
+        const char *a = lines.data[i];
+        while (isspace((unsigned char)*a)) a++;
+        if (!*a) {
+            if (++blank > 1) {
+                free(lines.data[i]);
+                continue;
+            }
+        } else {
+            blank = 0;
+        }
+        if (k) out[k++] = '\n';
+        size_t n = strlen(lines.data[i]);
+        memcpy(out + k, lines.data[i], n);
+        k += n;
+        free(lines.data[i]);
+    }
+    out[k++] = '\n';
+    out[k] = 0;
+    VEC_FREE(&lines);
+    return out;
+}
+
+/* The CT word's value in the code: 0 in a compiled program; a --leak-check
+ * run switches the constant to make it 1 (as the Python compiler does). */
+#define L2_CT_FLAG_OFF "0x4C3243545F464C47"
+#define L2_CT_FLAG_ON "0xCC3243545F464C47"
+
 int l2_cli(int argc, char **argv) {
     StrVec inputs;
     StrVec include_dirs;
@@ -19052,7 +21587,7 @@ int l2_cli(int argc, char **argv) {
     const char *artifact = "exe";
     bool c_abi = false;
     bool o0 = false, o2 = false, no_stack_check = false, no_peephole = false, no_folding = false;
-    bool no_loop_unroll = false, no_auto_inline = false;
+    bool no_loop_unroll = false, no_auto_inline = false, leak_check = false, no_asm_opt = false;
     const char *temp_dir = "build";
     bool emit_asm = false;
     bool debug = false;
@@ -19098,6 +21633,15 @@ int l2_cli(int argc, char **argv) {
         if (strcmp(arg, "--no-folding") == 0) { no_folding = true; continue; }
         if (strcmp(arg, "--no-loop-unroll") == 0) { no_loop_unroll = true; continue; }
         if (strcmp(arg, "--no-auto-inline") == 0) { no_auto_inline = true; continue; }
+        if (strcmp(arg, "--check-rstack") == 0) { emit_rstack_check = true; continue; }
+        if (strcmp(arg, "--leak-check") == 0) { leak_check = true; continue; }
+        if (strcmp(arg, "--no-asm-opt") == 0) { no_asm_opt = true; continue; }
+        if (strcmp(arg, "--Werror") == 0) { g_werror = true; continue; }
+        if ((strcmp(arg, "-W") == 0 && i + 1 < argc) || (strncmp(arg, "-W", 2) == 0 && arg[2])) {
+            const char *name = arg[2] ? arg + 2 : argv[++i];
+            if (strcmp(name, "redefine") == 0 || strcmp(name, "all") == 0) g_warn_redefine = true;
+            continue;
+        }
         if (strcmp(arg, "--no-cache") == 0 || strcmp(arg, "--no-daemon") == 0) continue;   /* nothing to cache */
         if (strcmp(arg, "--dbg") == 0) {
             debug = true;
@@ -19163,6 +21707,13 @@ int l2_cli(int argc, char **argv) {
     emit_folding = !no_folding && !o0 && !o2;
     emit_unroll = !no_loop_unroll && !o0 && !o2;
     emit_auto_inline = !no_auto_inline && !o2;
+    {
+        /* As the Python compiler: L2_CHECK_RSTACK also asks for it. */
+        const char *env = getenv("L2_CHECK_RSTACK");
+        if (env && *env && strcasecmp(env, "0") && strcasecmp(env, "false") && strcasecmp(env, "no")) {
+            emit_rstack_check = true;
+        }
+    }
     if (c_abi && !library) {
         fprintf(stderr, "[error] --c-abi requires --artifact shared, static, or obj\n");
         return 1;
@@ -19176,6 +21727,7 @@ int l2_cli(int argc, char **argv) {
         const char *dot = strrchr(b, '.');
         stem = dot && dot != b ? ct_strndup(b, (size_t)(dot - b)) : str_dup(b);
     }
+    const char *explicit_output = output;
     if (!output) {
         if (emit_asm) output = str_printf("%s.asm", stem);
         else if (strcmp(artifact, "shared") == 0) output = str_printf("lib%s.so", stem);
@@ -19236,6 +21788,53 @@ int l2_cli(int argc, char **argv) {
     parse_tokens(&parser, combined);
     l2_capture_begin();       /* the parser's loop ends it */
 
+    if (leak_check) {
+        /* The program, built with CT on, runs traced (lk_run). */
+        Emission emission = emit_module(&parser, &dict, debug);
+        char *asm_text = emission_snapshot(&emission);
+        if (!o0 && !o2 && !no_asm_opt) asm_text = asm_optimize(asm_text);
+        g_l2_exit_guard = NULL;
+        l2_capture_end();
+        diag_flush();
+        for (char *at = strstr(asm_text, L2_CT_FLAG_OFF); at; at = strstr(at, L2_CT_FLAG_OFF)) {
+            memcpy(at, L2_CT_FLAG_ON, strlen(L2_CT_FLAG_ON));
+        }
+        mkdir(temp_dir, 0755);
+        char *asm_path = str_printf("%s/%s.ctrun.asm", temp_dir, stem);
+        char *obj_path = str_printf("%s/%s.ctrun.o", temp_dir, stem);
+        char *exe_path = str_printf("%s/%s.ctrun", temp_dir, stem);
+        write_file(asm_path, asm_text);
+        if (parser.uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
+        if (parser.uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
+        run_nasm(asm_path, obj_path, debug);
+        unlink(exe_path);
+        run_linker(obj_path, exe_path, debug, &libs, false, parser.uses_libc);
+        /* Call sites are named by the words' labels. */
+        StrMap labels;
+        strmap_init(&labels);
+        for (size_t i = 0; i < dict.words.cap; i++) {
+            Word *w = dict.words.keys && dict.words.keys[i] ? (Word *)dict.words.values[i] : NULL;
+            if (!w || !w->name) continue;
+            char *sanitized = sanitize_label(w->name);
+            char *label = str_printf("w_%s", sanitized);
+            strmap_set(&labels, label, w->name);
+            free(sanitized);
+            free(label);
+        }
+        char *argv0 = str_printf("./%s", explicit_output ? explicit_output : stem);
+        char *run_argv[] = {argv0, NULL};
+        bool issues = false;
+        int code = lk_run(exe_path, run_argv, &labels, &issues);
+        if (code < 0) {
+            fprintf(stderr, "[error] --leak-check: cannot trace the program here\n");
+            return 1;
+        }
+        if (issues) return 1;
+        printf("[info] skipped artifact generation (--no-artifact)\n");
+        fflush(stdout);
+        return code;
+    }
+
     if (ct_run_main) {
         Word *entry = dictionary_lookup(&dict, "main");
         if (!entry) {
@@ -19253,6 +21852,7 @@ int l2_cli(int argc, char **argv) {
         emit_library_mode = false;
         g_l2_exit_guard = NULL;
         l2_capture_end();
+        diag_flush();
         printf("[info] skipped artifact generation (--no-artifact)\n");
         return 0;
     }
@@ -19269,10 +21869,12 @@ int l2_cli(int argc, char **argv) {
     emit_module_name = stem;
     Emission emission = emit_module(&parser, &dict, debug);
     char *asm_text = emission_snapshot(&emission);
+    if (!o0 && !o2 && !no_asm_opt) asm_text = asm_optimize(asm_text);   /* as the Python compiler */
     emit_library_mode = false;
     emit_c_abi = false;
     g_l2_exit_guard = NULL;
     l2_capture_end();
+    diag_flush();
     /* A C ABI artifact carries its declarations: OUTPUT with .h for its suffix. */
     if (c_abi && emit_c_header) {
         const char *b = strrchr(output, '/');

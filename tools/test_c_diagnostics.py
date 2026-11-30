@@ -20,7 +20,7 @@ import c_diagnostics_parity
 class DiagnosticsParityTests(unittest.TestCase):
     def test_reports_match(self) -> None:
         results = c_diagnostics_parity.compare([])
-        self.assertTrue(all(py for _, py, _ in results), "every case reports an error")
+        self.assertTrue(all(py for _, py, _ in results), "every case reports something")
         differ = {rel: (py, c) for rel, py, c in results if py != c}
         self.assertEqual(differ, {})
 

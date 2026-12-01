@@ -89,6 +89,10 @@ class TestMatrix:
             ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
             ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
             ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
+            # -O3: the words that call nothing through the SSA form (l2c only).
+            ("l2c -O3 runtime suite", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3"]),
+            ("l2c -O3 native backend", ["env", "L2_BACKEND=native", self.python, "test.py", "--compiler", "build/l2c",
+                                        "--flags=-O3"]),
             *[
                 (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
                 for path in python_tests

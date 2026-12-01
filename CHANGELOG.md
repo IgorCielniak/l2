@@ -10,6 +10,10 @@ All notable changes to L2 are listed here, newest first.
   `if`) is two tests that branch out themselves (optimizer rule `and-branch`).
 - A `with` local read again is the register its last read or store left it in, until a
   store that may change it, a call or a label.
+- `-O3` (l2c only): a word that calls nothing once the words it uses are inlined goes
+  through an SSA form, its stack values, return-stack values and `with` locals in registers
+  (linear scan); `--dump-ir` prints the form, `--ir-report` says which words took it or why
+  not. `test.py --flags` passes compiler flags to every test.
 
 ## 0.1.0
 

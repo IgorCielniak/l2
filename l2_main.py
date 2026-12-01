@@ -34199,6 +34199,13 @@ def _cli_run(
     parser.add_argument("-O1", dest="O1", action="store_true", help="the default optimizations")
     parser.add_argument("-O2", dest="O2", action="store_true",
                         help="optimize harder: inline larger words (slower to compile, larger code)")
+    parser.add_argument("-O3", dest="O3", action="store_true",
+                        help="-O2, and words that call nothing (after inlining) compiled through an SSA form, "
+                             "their stack values and `with` locals in registers (l2c only)")
+    parser.add_argument("--dump-ir", action="store_true",
+                        help="-O3: print each word's SSA form, with the registers given to its values (l2c only)")
+    parser.add_argument("--ir-report", action="store_true",
+                        help="-O3: say for each word whether it went through the SSA form, or why not (l2c only)")
     parser.add_argument("--backend", choices=("nasm", "keystone", "native"), default=None,
                         help="how the assembly becomes an executable: nasm and ld (the default), or the own assembler "
                              "and ELF writer with keystone or the native encoder (L2_BACKEND sets the default; "
@@ -34738,6 +34745,11 @@ def _cli_run(
             print(f"[error] failed to remove {args.temp_dir}: {exc}")
             return 1
         return 0
+
+    for flag, used in (("-O3", args.O3), ("--dump-ir", args.dump_ir), ("--ir-report", args.ir_report)):
+        if used:
+            print(f"[error] {flag} is only in l2c: build it (make) and run build/l2c {flag}", file=sys.stderr)
+            return 1
 
     if args.docs_html:
         try:

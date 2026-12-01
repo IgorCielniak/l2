@@ -558,6 +558,7 @@ class TestRunner:
         self.build_dir.mkdir(parents=True, exist_ok=True)
         self.main_py = self.root / "main.py"
         self.compiler = resolve_path(root, args.compiler) if getattr(args, "compiler", None) else None
+        self.extra_flags = (getattr(args, "flags", "") or "").split()
         self.l2_builder = self.root / "tools" / "build_l2_lib.sh"
         self.base_env = os.environ.copy()
         self._module_cache: Dict[str, bool] = {}
@@ -865,12 +866,12 @@ class TestRunner:
                     duration = time.perf_counter() - start
                     return CaseResult(case, status, "compile", note, details, duration)
         # The asm checks: of a build (--script and --leak-check write none).
-        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode \
+        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode or self.extra_flags \
             else self._check_asm_forbidden_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
-        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode \
+        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode or self.extra_flags \
             else self._check_asm_required_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
@@ -878,7 +879,7 @@ class TestRunner:
         # Golden asm is the plain build's (not with the return-stack check
         # every word gets under L2_CHECK_RSTACK).
         rstack_checked = os.environ.get("L2_CHECK_RSTACK", "").strip().lower() not in ("", "0", "false", "no")
-        if case.asm_golden.exists() and not (script_mode or leak_check_mode or rstack_checked
+        if case.asm_golden.exists() and not (script_mode or leak_check_mode or rstack_checked or self.extra_flags
                                              or self._ct_run_main_for_case(case)):
             asm_path = case.build_dir / f"{case.binary_stub}.asm"
             actual = golden_word_asm(asm_path.read_text(encoding="utf-8") if asm_path.exists() else "",
@@ -1076,6 +1077,7 @@ class TestRunner:
         for lib in (extra_libs or []):
             cmd.extend(["-l", lib])
         cmd.extend(case.config.compile_args)
+        cmd.extend(self.extra_flags)
         if case.config.expected_events:
             event_path = case.build_dir / f"{case.binary_stub}.events.jsonl"
             cmd.extend(["--events-stream", str(event_path)])
@@ -1673,6 +1675,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--runtime-timeout", type=float, default=None, help="timeout in seconds for runtime execution")
     parser.add_argument("--compiler", default=None,
                         help="the compiler to test: an executable such as build/l2c (default: main.py)")
+    parser.add_argument("--flags", default="",
+                        help="compiler flags for every test (one string, e.g. \"-O3\"); the tests' asm checks "
+                             "are then skipped")
     parser.add_argument("-v", "--verbose", action="store_true", help="show compiler/runtime commands")
     return parser.parse_args(argv)
 

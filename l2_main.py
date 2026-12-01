@@ -3279,7 +3279,7 @@ _ASM_OPT_RULES = ("asm nop", "asm self-move", "asm trivial-arith", "asm thread-j
 OPT_RULE_NAMES: Tuple[str, ...] = (
     tuple(" ".join(pat) for pat, _ in _PEEPHOLE_WORD_RULES)
     + ("lit dup", "lit drop", "lit lit 2drop", "lit lit swap")
-    + tuple(f"{k} {w}" for k, w in _PEEPHOLE_LITERAL_RULES) + ("2^n *", "dead ops after jump")
+    + tuple(f"{k} {w}" for k, w in _PEEPHOLE_LITERAL_RULES) + ("2^n *", "dead ops after jump", "and-branch")
     + _ASM_OPT_RULES)
 
 _PEEPHOLE_TERMINATORS = frozenset({OP_JUMP})
@@ -3414,6 +3414,40 @@ _PARSE_KEYWORD_DISPATCH = {
     "const": _PARSE_KW_CONST,
     "callback": _PARSE_KW_CALLBACK,
 }
+
+
+def _fuse_and_branch(nodes: List["Op"]) -> Optional[List["Op"]]:
+    """`c1 if c2 else 0 end` tested by a branch: `branch_zero Lf, c2...,
+    jump Le, Lf:, 0, Le:, branch_zero Lx`, where nothing else reaches Lf or
+    Le, as `branch_zero Lx, c2..., branch_zero Lx` (c1 false drops c1 and
+    goes to Lx either way; c1 true tests c2 either way).  The first such
+    place, scanning forward, is rewritten; None when there is none."""
+    refs: Dict[str, int] = {}
+    for node in nodes:
+        if (node._opcode == OP_JUMP or node._opcode == OP_BRANCH_ZERO) and isinstance(node.data, str):
+            refs[node.data] = refs.get(node.data, 0) + 1
+    for j in range(len(nodes) - 4):
+        jump = nodes[j]
+        if jump._opcode != OP_JUMP:
+            continue
+        lf, zero, le, test = nodes[j + 1], nodes[j + 2], nodes[j + 3], nodes[j + 4]
+        if not (lf._opcode == OP_LABEL and zero._opcode == OP_LITERAL and type(zero.data) is int
+                and zero.data == 0 and le._opcode == OP_LABEL and le.data == jump.data
+                and test._opcode == OP_BRANCH_ZERO and lf.data != le.data
+                and refs.get(lf.data) == 1 and refs.get(le.data) == 1):
+            continue
+        i = j - 1
+        while i >= 0 and not (nodes[i]._opcode == OP_BRANCH_ZERO and nodes[i].data == lf.data):
+            i -= 1
+        if i < 0:
+            continue
+        out = nodes[:i]
+        out.append(_make_op("branch_zero", test.data, nodes[i].loc))
+        out.extend(nodes[i + 1:j])
+        out.append(_make_op("branch_zero", test.data, test.loc))
+        out.extend(nodes[j + 5:])
+        return out
+    return None
 
 
 class Op:
@@ -16796,6 +16830,13 @@ class Assembler:
                 if changed:
                     any_changed = True
                 nodes = optimized
+
+            # ---------- Pass 4: a flag of `c1 if c2 else 0 end` branched on ----------
+            if "and-branch" not in _OPT_DISABLED:
+                fused = _fuse_and_branch(nodes)
+                if fused is not None:
+                    nodes = fused
+                    any_changed = True
 
             # ---------- Pass 3: dead-code after unconditional jump/end ----------
             if "dead ops after jump" in _OPT_DISABLED:

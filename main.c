@@ -18585,12 +18585,66 @@ static const struct {
     {1, "+", {"inc", NULL}}, {-1, "+", {"dec", NULL}}, {1, "-", {"dec", NULL}}, {-1, "-", {"inc", NULL}},
 };
 
+/* `c1 if c2 else 0 end` tested by a branch: `branch_zero Lf, c2...,
+ * jump Le, Lf:, 0, Le:, branch_zero Lx`, where nothing else reaches Lf or
+ * Le, as `branch_zero Lx, c2..., branch_zero Lx` (c1 false drops c1 and
+ * goes to Lx either way; c1 true tests c2 either way).  The first such
+ * place, scanning forward, is rewritten (as the Python compiler's
+ * _fuse_and_branch). */
+static bool fuse_and_branch(OpVec *nodes) {
+    StrMap refs;
+    strmap_init(&refs);
+    for (size_t k = 0; k < nodes->len; k++) {
+        Op *op = &nodes->data[k];
+        if ((op->kind == OP_JUMP || op->kind == OP_BRANCH_ZERO) && op->data.label) {
+            intptr_t count = (intptr_t)strmap_get(&refs, op->data.label);
+            strmap_set(&refs, op->data.label, (void *)(count + 1));
+        }
+    }
+    bool done = false;
+    for (size_t j = 0; !done && j + 4 < nodes->len; j++) {
+        Op *jump = &nodes->data[j];
+        if (jump->kind != OP_JUMP || !jump->data.label) continue;
+        Op *lf = jump + 1, *zero = jump + 2, *le = jump + 3, *test = jump + 4;
+        if (!(lf->kind == OP_LABEL && lf->data.label && zero->kind == OP_LITERAL && zero->lit_kind == LIT_INT
+              && zero->data.i64 == 0 && le->kind == OP_LABEL && le->data.label
+              && strcmp(le->data.label, jump->data.label) == 0 && test->kind == OP_BRANCH_ZERO && test->data.label
+              && strcmp(lf->data.label, le->data.label) != 0
+              && (intptr_t)strmap_get(&refs, lf->data.label) == 1 && (intptr_t)strmap_get(&refs, le->data.label) == 1))
+            continue;
+        size_t i = j;
+        bool found = false;
+        while (i > 0) {
+            i--;
+            Op *op = &nodes->data[i];
+            if (op->kind == OP_BRANCH_ZERO && op->data.label && strcmp(op->data.label, lf->data.label) == 0) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) continue;
+        /* A new body, as the other passes make: the old one may be shared. */
+        OpVec out;
+        VEC_INIT(&out);
+        for (size_t k = 0; k < nodes->len; k++) {
+            if (k > j && k <= j + 4) continue;
+            Op op = k == j ? *test : nodes->data[k];
+            if (k == i) op.data.label = test->data.label;
+            VEC_PUSH(&out, op);
+        }
+        *nodes = out;
+        done = true;
+    }
+    strmap_free(&refs);
+    return done;
+}
+
 static void peephole_optimize(Definition *def) {
     OpVec nodes = def->body;
     if (!nodes.len) return;
     /* The rules L2_OPT_DISABLE turned off. */
     static bool init, word_off[ARRAY_LEN(peephole_rules)], literal_off[ARRAY_LEN(literal_rules)];
-    static bool rot3_off, lit_dup_off, lit_drop_off, lit_2drop_off, lit_swap_off, pow2_off, dead_off;
+    static bool rot3_off, lit_dup_off, lit_drop_off, lit_2drop_off, lit_swap_off, pow2_off, dead_off, and_branch_off;
     if (!init) {
         char name[64];
         for (size_t r = 0; r < ARRAY_LEN(peephole_rules); r++) {
@@ -18608,6 +18662,7 @@ static void peephole_optimize(Definition *def) {
         lit_swap_off = opt_rule_off("lit lit swap");
         pow2_off = opt_rule_off("2^n *");
         dead_off = opt_rule_off("dead ops after jump");
+        and_branch_off = opt_rule_off("and-branch");
         init = true;
     }
     bool any_changed = true;
@@ -18715,6 +18770,8 @@ static void peephole_optimize(Definition *def) {
             if (changed) any_changed = true;
             nodes = out;
         }
+        /* Pass 4: a flag of `c1 if c2 else 0 end` branched on. */
+        if (!and_branch_off && fuse_and_branch(&nodes)) any_changed = true;
         /* Pass 3: code after an unconditional jump, up to a label (loop
          * delimiters are kept so for_begin/for_end stay paired). */
         if (dead_off) continue;

@@ -6,6 +6,8 @@ All notable changes to L2 are listed here, newest first.
 
 - `N pick` with a constant N is a copy of the value N cells down, read where the stack
   cache has it (a register or the stack's cell), not a call through an index.
+- A flag made by `c1 if c2 else 0 end` and branched on at once (a `while` condition, an
+  `if`) is two tests that branch out themselves (optimizer rule `and-branch`).
 
 ## 0.1.0
 

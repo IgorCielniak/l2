@@ -4,8 +4,8 @@ import stdlib.sl
 # control flow the asm pass cleans up (a branch to a jump, a jump to the
 # next line, a conditional jump over a jump, a label nothing jumps to
 # before another), the comparison with 0 that becomes `not`, code after
-# `break` that leaves a word unused, and :asm bodies with instructions that
-# do nothing.
+# `break` that leaves a word unused, :asm bodies with instructions that
+# do nothing, and a flag of `if ... else 0 end` branched on.
 
 # else-if chains: the branches end with jumps to the common end.
 word classify
@@ -85,6 +85,20 @@ word uses-asm nothing-asm 1 + end noinline
 } ;
 word uses-labels labels-asm end noinline
 
+# A flag made by `if ... else 0 end` and branched on at once (a while
+# condition and an if): each test branches out itself.
+word count-in-range
+    0 swap
+    while dup 0 > if dup 100 < else 0 end do
+        1 - swap 1 + swap
+    end
+    drop
+end
+
+word both-positive
+    over 0 > if dup 0 > else 0 end if 1 else 0 end nip nip
+end
+
 word a argc 6 + end     # 7
 
 word main
@@ -105,5 +119,9 @@ word main
     a 5 - nested-else puti cr
     a neg nested-else puti cr
     a uses-labels puti cr
+    a count-in-range puti cr
+    a 200 + count-in-range puti cr
+    a 3 both-positive puti cr
+    a -3 both-positive puti cr
     0
 end

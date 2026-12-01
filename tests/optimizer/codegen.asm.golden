@@ -187,6 +187,44 @@ w_labels_2dasm:
 w_uses_2dlabels:
     jmp w_labels_2dasm
 
+w_count_2din_2drange:
+    mov rax, [r12]
+    mov qword [r12], 0
+    mov [r12 - 8], rax
+    sub r12, 8
+    mov r10, rax
+L_begin_3:
+    cmp r10, 0
+    jle L_end_0
+    cmp r10, 100
+    jge L_end_0
+    dec r10
+    mov rax, [r12 + 8]
+    inc rax
+    mov [r12 + 8], rax
+    mov [r12], r10
+    jmp L_begin_3
+L_end_0:
+    add r12, 8
+    ret
+w_both_2dpositive:
+    mov rax, [r12 + 8]
+    cmp rax, 0
+    jle L_if_false_13
+    mov rax, [r12]
+    cmp rax, 0
+    jle L_if_false_13
+    mov qword [r12 - 8], 1
+    sub r12, 8
+    jmp L_if_end_5
+L_if_false_13:
+    mov qword [r12 - 8], 0
+    sub r12, 8
+L_if_end_5:
+    mov rax, [r12]
+    mov [r12 + 16], rax
+    add r12, 16
+    ret
 w_main:
     ; extern sys_argc (defined by the runtime)
     mov rax, [rel sys_argc]
@@ -444,6 +482,71 @@ w_main:
     add rax, 6
     mov [r12], rax
     call w_uses_2dlabels
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_count_2din_2drange
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    add rax, 200
+    mov [r12], rax
+    call w_count_2din_2drange
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    mov qword [r12 - 8], 3
+    sub r12, 8
+    call w_both_2dpositive
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    mov qword [r12 - 8], -3
+    sub r12, 8
+    call w_both_2dpositive
     call w_puti
     mov rax, 10
     lea rsi, [rel print_buf]

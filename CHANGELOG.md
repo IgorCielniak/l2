@@ -4,6 +4,9 @@ All notable changes to L2 are listed here, newest first.
 
 ## Unreleased
 
+- `N pick` with a constant N is a copy of the value N cells down, read where the stack
+  cache has it (a register or the stack's cell), not a call through an index.
+
 ## 0.1.0
 
 The first version: what L2 has, by area. Both compilers print it as their

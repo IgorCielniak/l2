@@ -15258,6 +15258,7 @@ _STACK_CACHE_OPS: Dict[str, str] = {
     "mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax": ">r",
     "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax": "r>",
     "add r13, 8": "rdrop",
+    "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax": "pick",
 }
 
 # Pop the operands, push the results (bottom first, by operand index:
@@ -15727,12 +15728,16 @@ class _StackCache:
     def word(self, op: str) -> bool:
         """Emit the stdlib word op (a _STACK_CACHE_OPS name); False when it
         cannot be done here (a shift by a count not known)."""
-        shift = op in ("shl", "shr", "sar")
-        if shift and (not self.vals or self.vals[-1][0] != "k"):
+        # A shift by a count known here; pick of a cell known here.
+        constant = op in ("shl", "shr", "sar", "pick")
+
+        def top_ok() -> bool:
+            return bool(self.vals) and self.vals[-1][0] == "k" and (op != "pick" or 0 <= self.vals[-1][1] < 4096)
+        if constant and not top_ok():
             return False
         self._room()
-        if shift and (not self.vals or self.vals[-1][0] != "k"):
-            return False      # the count went out with the flush
+        if constant and not top_ok():
+            return False      # the constant went out with the flush
         if op in ("/", "%"):
             # idiv takes rax and rdx: values below the operands move out.
             if self.rtop in ("rax", "rdx"):
@@ -15749,6 +15754,14 @@ class _StackCache:
 
     def _word(self, op: str) -> None:
         emit = self.emit
+        if op == "pick":
+            # A copy of the value n cells down: a cached one's, or its cell.
+            depth = self._pop()[1]
+            if depth < len(self.vals):
+                self.vals.append(self.vals[-1 - depth])
+            else:
+                self.vals.append(("m", self.base + depth - len(self.vals)))
+            return
         shuffle = _STACK_CACHE_SHUFFLES.get(op)
         if shuffle is not None:
             count, results = shuffle

@@ -14843,7 +14843,7 @@ typedef enum {
     SCO_DUP, SCO_DROP, SCO_SWAP, SCO_OVER, SCO_ROT, SCO_NROT, SCO_NIP, SCO_TUCK, SCO_2DUP, SCO_2DROP, SCO_2SWAP,
     SCO_2OVER, SCO_ADD, SCO_SUB, SCO_IMUL, SCO_AND, SCO_OR, SCO_XOR, SCO_SHL, SCO_SHR, SCO_SAR,
     SCO_E, SCO_NE, SCO_L, SCO_G, SCO_LE, SCO_GE, SCO_NOT, SCO_DIV, SCO_MOD, SCO_NEG, SCO_BNOT, SCO_INC, SCO_DEC,
-    SCO_FETCH, SCO_STORE, SCO_CFETCH, SCO_CSTORE, SCO_RFETCH, SCO_TOR, SCO_FROMR, SCO_RDROP
+    SCO_FETCH, SCO_STORE, SCO_CFETCH, SCO_CSTORE, SCO_RFETCH, SCO_TOR, SCO_FROMR, SCO_RDROP, SCO_PICK
 } ScOp;
 
 #define SC_POP_TOP "mov rax, [r12]\nadd r12, 8\n"
@@ -14898,6 +14898,7 @@ static const struct { const char *key; ScOp op; } sc_bodies[] = {
     {"mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax", SCO_TOR},
     {"mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax", SCO_FROMR},
     {"add r13, 8", SCO_RDROP},
+    {"mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax", SCO_PICK},
 };
 
 /* Pop the operands, push the results (bottom first, by operand index: 0 is
@@ -15374,6 +15375,17 @@ static void sc_divide_by_constant(StackCache *sc, ScOp op, SVal a, int64_t d) {
 
 static void sc_word_emit(StackCache *sc, ScOp op) {
     char buf[48], cell[48];
+    if (op == SCO_PICK) {
+        /* A copy of the value n cells down: a cached one's, or its cell. */
+        int64_t depth = sc_pop(sc).v;
+        if (depth < sc->n) {
+            sc_push(sc, sc->vals[sc->n - 1 - depth]);
+        } else {
+            SVal m = {SV_M, sc->base + depth - sc->n, -1, 0, 0};
+            sc_push(sc, m);
+        }
+        return;
+    }
     for (size_t i = 0; i < sizeof sc_shuffles / sizeof sc_shuffles[0]; i++) {
         if (sc_shuffles[i].op != op) continue;
         SVal operands[4];
@@ -15606,11 +15618,19 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
 
 /* Emit the stdlib word op; false when it cannot be done here (a shift by a
  * count not known). */
+/* Whether the cache's top is the constant op needs: a shift's count, a
+ * pick's depth (as the Python compiler's word). */
+static bool sc_constant_top_ok(StackCache *sc, ScOp op) {
+    if (!sc->n || sc->vals[sc->n - 1].kind != SV_K) return false;
+    int64_t v = sc->vals[sc->n - 1].v;
+    return op != SCO_PICK || (v >= 0 && v < 4096);
+}
+
 static bool sc_word(StackCache *sc, ScOp op) {
-    bool shift = op == SCO_SHL || op == SCO_SHR || op == SCO_SAR;
-    if (shift && (!sc->n || sc->vals[sc->n - 1].kind != SV_K)) return false;
+    bool constant = op == SCO_SHL || op == SCO_SHR || op == SCO_SAR || op == SCO_PICK;
+    if (constant && !sc_constant_top_ok(sc, op)) return false;
     sc_room(sc);
-    if (shift && (!sc->n || sc->vals[sc->n - 1].kind != SV_K)) return false;   /* the count went out with the flush */
+    if (constant && !sc_constant_top_ok(sc, op)) return false;   /* the constant went out with the flush */
     if (op == SCO_DIV || op == SCO_MOD) {
         /* idiv takes rax and rdx: values below the operands move out. */
         if (sc->rtop == SC_RAX || sc->rtop == SC_RDX) sc->rtop = -1;

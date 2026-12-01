@@ -18087,6 +18087,7 @@ typedef struct {
     int *next;             /* block -> the block after it in order, -1 */
     int nslots;
     IntVec *ranges;        /* value -> where it lives: [start, end] pairs, in order */
+    int *saved;            /* value -> its slot + 1 when it lives across a call in a register (0: not) */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec *passes;        /* value -> the parameters it is passed to */
@@ -18359,20 +18360,30 @@ static bool ir_overlap(IrLower *L, int u, int v) {
     return false;
 }
 
-/* The registers a value living across instructions they take may not have. */
-static int ir_forbidden(IrLower *L, int v) {
+/* The registers a value living across instructions they take may not have
+ * (calls aside: *across_call says whether it lives across one). */
+static int ir_forbidden(IrLower *L, int v, bool *across_call) {
     int mask = 0;
+    *across_call = false;
     IntVec *r = &L->ranges[v];
     for (size_t i = 0; i < L->clobber_at.len; i++) {
         int pos = L->clobber_at.data[i];
         for (size_t k = 0; k < r->len; k += 2) {
             if (r->data[k] < pos && r->data[k + 1] > pos) {
-                mask |= L->clobber_mask.data[i];
+                if (L->clobber_mask.data[i] == IR_ALL_REGS) *across_call = true;
+                else mask |= L->clobber_mask.data[i];
                 break;
             }
         }
     }
     return mask;
+}
+
+/* Whether v lives across position pos. */
+static bool ir_lives_across(IrLower *L, int v, int pos) {
+    IntVec *r = &L->ranges[v];
+    for (size_t k = 0; k < r->len; k += 2) if (r->data[k] < pos && r->data[k + 1] > pos) return true;
+    return false;
 }
 
 static int ir_cmp_start(const void *x, const void *y, void *ctx) {
@@ -18433,13 +18444,11 @@ static void ir_allocate(IrLower *L) {
         IntVec live;
         VEC_INIT(&live);
         for (size_t j = 0; j < active.len; j++) if (ir_overlap(L, active.data[j], v)) VEC_PUSH(&live, active.data[j]);
-        int forbid = ir_forbidden(L, v);
-        if ((forbid & IR_ALL_REGS) == IR_ALL_REGS) {
-            /* a call takes every register: a slot for its whole life */
-            L->loc[v] = IR_SLOT + L->nslots++;
-            VEC_FREE(&live);
-            continue;
-        }
+        bool across_call;
+        int forbid = ir_forbidden(L, v, &across_call);
+        /* across a call: a register all the same, a slot it is stored to when
+         * made and read back from after each call */
+        if (across_call) L->saved[v] = 1 + L->nslots++;
         bool taken[IR_NREGS] = {false};
         for (size_t j = 0; j < live.len; j++) {
             int r = L->loc[live.data[j]];
@@ -19103,6 +19112,12 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     free(el_label);
 }
 
+/* A value living across a call in a register: stored to its slot when made. */
+static void ir_save(IrLower *L, int v) {
+    if (L->saved[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
+        ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->saved[v] - 1), ir_regs[L->loc[v]]);
+}
+
 static void ir_lower(IrLower *L) {
     IrBuilder *b = L->b;
     if (L->nslots) ir_emitf(L, "    sub rsp, %d", 8 * L->nslots);
@@ -19114,12 +19129,24 @@ static void ir_lower(IrLower *L) {
             ir_emitf(L, "    mov [rsp + %d], r15", 8 * (L->loc[v] - IR_SLOT));
         } else {
             ir_emitf(L, "    mov %s, [r12 + %d]", ir_regs[L->loc[v]], 8 * (int)k);
+            ir_save(L, v);
+        }
+    }
+    /* the blocks a later block jumps back to: loop heads, aligned */
+    bool *loop_head = ir_calloc(b->nblocks + 1, sizeof(bool));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (int e = 0; e < 2; e++) {
+            if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH)) continue;
+            int t = e ? blk->else_e.target : blk->then_e.target;
+            for (size_t oj = 0; oj <= oi; oj++) if (b->order.data[oj] == t) loop_head[t] = true;
         }
     }
     for (size_t oi = 0; oi < b->order.len; oi++) {
         int bi = b->order.data[oi];
         IrBlock *blk = &b->blocks[bi];
         char *label = ir_block_label(L, bi);
+        if (loop_head[bi]) ir_emitf(L, "    align 16");
         ir_emitf(L, "%s:", label);
         free(label);
         /* A branch on a comparison made just before, read nowhere else:
@@ -19127,13 +19154,24 @@ static void ir_lower(IrLower *L) {
         bool fused = false;
         if (blk->term == IRT_BRANCH && blk->insns.len && blk->insns.data[blk->insns.len - 1] == blk->cond
             && b->values.data[blk->cond].kind == IRK_CMP && L->uses[blk->cond] == 1) fused = true;
-        for (size_t i = 0; i < blk->insns.len; i++) {
+        for (size_t i = 0; i < blk->params.len; i++) ir_save(L, blk->params.data[i]);
+        int pos = L->bstart[bi] + 2;
+        for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
             ir_emit_insn(L, v, fused && v == blk->cond);
+            if (!(fused && v == blk->cond)) ir_save(L, v);
+            if (b->values.data[v].kind == IRK_CALL) {
+                /* the values living across it in registers, read back */
+                for (int u = 0; u < L->nvals; u++) {
+                    if (L->saved[u] && ir_has_loc(L, u) && L->loc[u] < IR_SLOT && ir_lives_across(L, u, pos))
+                        ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
+                }
+            }
         }
         ir_emit_term(L, bi, fused);
     }
     for (size_t i = 0; i < L->stubs.len; i++) emit_line(L->out, L->stubs.data[i]);
+    free(loop_head);
 }
 
 static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
@@ -19286,6 +19324,7 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     L.next = ir_calloc(b.nblocks + 1, sizeof(int));
     L.passes = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     L.ranges = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
+    L.saved = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     for (size_t oi = 0; oi < b.order.len; oi++) {
         IrBlock *blk = &b.blocks[b.order.data[oi]];
         for (int e = 0; e < 2; e++) {
@@ -19318,6 +19357,7 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     free(L.passes);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.ranges[v]);
     free(L.ranges);
+    free(L.saved);
     VEC_FREE(&L.stubs);
     ir_builder_free(&b);
     strmap_free(&b.minbase);

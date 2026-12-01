@@ -16189,6 +16189,7 @@ typedef struct {
     IrEdge then_e, else_e; /* jump: then_e */
     int ret_base;          /* ret: the data stack left */
     IntVec ret_vals;
+    bool ret_mem;          /* ret: after a call (the cells are no longer the word's start's) */
     bool has_state, started;
     bool flat;             /* the data stack all in memory at entry (ways in write theirs back) */
     IrState state;         /* at entry: vals, rvals and locals are its params */
@@ -16539,6 +16540,7 @@ static void ir_ret(IrBuilder *b) {
     }
     cur->term = IRT_RET;
     cur->ret_base = b->st.base;
+    cur->ret_mem = b->st.mem;
     VEC_INIT(&cur->ret_vals);
     for (size_t i = 0; i < b->st.vals.len; i++) {
         if (IR_IS_LOCAL(b->st.vals.data[i])) {
@@ -17477,6 +17479,344 @@ static void ir_fold_known(IrBuilder *b) {
     }
 }
 
+/* The blocks' predecessors, their reverse postorder and immediate
+ * dominators (Cooper, Harvey and Kennedy); blocks not reached have -1. */
+typedef struct {
+    IntVec *preds;      /* block -> its predecessors */
+    int *rpo;           /* block -> its place in reverse postorder, -1 */
+    int *idom;          /* block -> its immediate dominator (the entry: itself) */
+    IntVec order;       /* the blocks in reverse postorder */
+} IrDom;
+
+static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
+    seen[blk] = true;
+    IrBlock *t = &b->blocks[blk];
+    int succ[2], n = 0;
+    if (t->term == IRT_JUMP || t->term == IRT_BRANCH) succ[n++] = t->then_e.target;
+    if (t->term == IRT_BRANCH) succ[n++] = t->else_e.target;
+    for (int i = n - 1; i >= 0; i--) if (!seen[succ[i]]) ir_dom_dfs(b, succ[i], seen, post);
+    VEC_PUSH(post, blk);
+}
+
+static void ir_dominators(IrBuilder *b, IrDom *d) {
+    size_t nb = b->nblocks;
+    d->preds = ir_calloc(nb + 1, sizeof(IntVec));
+    d->rpo = ir_calloc(nb + 1, sizeof(int));
+    d->idom = ir_calloc(nb + 1, sizeof(int));
+    for (size_t i = 0; i < nb; i++) {
+        d->rpo[i] = -1;
+        d->idom[i] = -1;
+    }
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) VEC_PUSH(&d->preds[t->then_e.target], bi);
+        if (t->term == IRT_BRANCH) VEC_PUSH(&d->preds[t->else_e.target], bi);
+    }
+    bool *seen = ir_calloc(nb + 1, sizeof(bool));
+    IntVec post;
+    VEC_INIT(&post);
+    int entry = b->order.data[0];
+    ir_dom_dfs(b, entry, seen, &post);
+    free(seen);
+    VEC_INIT(&d->order);
+    for (size_t i = post.len; i-- > 0;) {
+        d->rpo[post.data[i]] = (int)d->order.len;
+        VEC_PUSH(&d->order, post.data[i]);
+    }
+    VEC_FREE(&post);
+    d->idom[entry] = entry;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (size_t i = 1; i < d->order.len; i++) {
+            int blk = d->order.data[i], best = -1;
+            for (size_t k = 0; k < d->preds[blk].len; k++) {
+                int pr = d->preds[blk].data[k];
+                if (d->idom[pr] < 0) continue;
+                if (best < 0) {
+                    best = pr;
+                    continue;
+                }
+                int x = pr, y = best;
+                while (x != y) {
+                    while (d->rpo[x] > d->rpo[y]) x = d->idom[x];
+                    while (d->rpo[y] > d->rpo[x]) y = d->idom[y];
+                }
+                best = x;
+            }
+            if (best >= 0 && d->idom[blk] != best) {
+                d->idom[blk] = best;
+                changed = true;
+            }
+        }
+    }
+}
+
+static void ir_dom_free(IrBuilder *b, IrDom *d) {
+    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&d->preds[i]);
+    free(d->preds);
+    free(d->rpo);
+    free(d->idom);
+    VEC_FREE(&d->order);
+}
+
+static bool ir_dominates(IrDom *d, int x, int y) {
+    while (y >= 0) {
+        if (y == x) return true;
+        if (d->idom[y] == y) return false;
+        y = d->idom[y];
+    }
+    return false;
+}
+
+/* Kinds that only compute (their value depends on their operands alone). */
+static bool ir_pure(IrKind k) {
+    switch (k) {
+        case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL: case IRK_SHR:
+        case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_MIN: case IRK_MAX: case IRK_UMIN:
+        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_SEL: case IRK_DIV: case IRK_MOD:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool ir_reads_memory(IrKind k) { return k == IRK_LOAD || k == IRK_LOADB || k == IRK_SLOAD || k == IRK_RLOAD; }
+
+static bool ir_writes_memory(IrKind k) {
+    return k == IRK_STORE || k == IRK_STOREB || k == IRK_CALL || k == IRK_SYSCALL || k == IRK_PUT || k == IRK_RPUT
+           || k == IRK_ADJ || k == IRK_RPOP;
+}
+
+typedef struct {
+    IrKind kind;
+    int a, b, c, scale, nargs;
+    int64_t k, disp, epoch;
+    const char *label;
+    int args[6];
+} IrKey;
+
+static int ir_resolve(int *repl, int v) {
+    while (v >= 0 && repl[v] >= 0) v = repl[v];
+    return v;
+}
+
+static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int *repl, IrKey **table, size_t *len,
+                         size_t *cap, int64_t *epoch_end, int64_t *next_epoch) {
+    size_t mark = *len;
+    int64_t epoch;
+    if (d->preds[blk].len == 1 && d->idom[blk] == d->preds[blk].data[0]) epoch = epoch_end[d->idom[blk]];
+    else epoch = (*next_epoch)++;
+    IrBlock *t = &b->blocks[blk];
+    for (size_t i = 0; i < t->insns.len; i++) {
+        int id = t->insns.data[i];
+        IrValue *v = &b->values.data[id];
+        v->a = ir_resolve(repl, v->a);
+        v->b = ir_resolve(repl, v->b);
+        v->c = ir_resolve(repl, v->c);
+        for (int x = 0; x < v->nargs; x++) v->args[x] = ir_resolve(repl, v->args[x]);
+        if (ir_writes_memory(v->kind)) {
+            epoch = (*next_epoch)++;
+            continue;
+        }
+        if (!ir_pure(v->kind) && !ir_reads_memory(v->kind)) continue;
+        IrKey key;
+        memset(&key, 0, sizeof key);
+        key.kind = v->kind;
+        key.a = v->a;
+        key.b = v->b;
+        key.c = v->c;
+        key.k = v->k;
+        key.scale = v->scale;
+        key.disp = v->disp;
+        key.label = v->label;
+        key.nargs = v->nargs;
+        for (int x = 0; x < v->nargs; x++) key.args[x] = v->args[x];
+        if (ir_reads_memory(v->kind)) key.epoch = epoch;
+        /* the same operation on operands in another order */
+        bool commutative = v->kind == IRK_ADD || v->kind == IRK_MUL || v->kind == IRK_AND || v->kind == IRK_OR
+                           || v->kind == IRK_XOR || v->kind == IRK_MIN || v->kind == IRK_MAX || v->kind == IRK_UMIN
+                           || v->kind == IRK_UMAX;
+        if (commutative && key.a > key.b) {
+            int x = key.a;
+            key.a = key.b;
+            key.b = x;
+        }
+        if ((v->kind == IRK_CMP || v->kind == IRK_SEL) && key.a > key.b) {
+            int x = key.a;
+            key.a = key.b;
+            key.b = x;
+            key.k = ir_mirror[key.k];
+        }
+        /* entries come in pairs: the key, then the value it stands for */
+        int found = -1;
+        for (size_t j = 0; j + 1 < *len; j += 2) {
+            IrKey *e = &(*table)[j];
+            if (e->kind == key.kind && e->a == key.a && e->b == key.b && e->c == key.c && e->k == key.k
+                && e->scale == key.scale && e->disp == key.disp && e->label == key.label && e->epoch == key.epoch
+                && e->nargs == key.nargs && memcmp(e->args, key.args, sizeof key.args) == 0) found = (int)(*table)[j + 1].a;
+        }
+        if (found >= 0) {
+            repl[id] = found;
+            v->kind = IRK_CONST;
+            v->k = 0;
+            v->a = v->b = v->c = -1;
+            v->nargs = 0;
+            continue;
+        }
+        if (*len + 2 > *cap) {
+            *cap = *cap ? *cap * 2 : 64;
+            *table = xrealloc(*table, *cap * sizeof(IrKey));
+        }
+        (*table)[(*len)++] = key;
+        IrKey value;
+        memset(&value, 0, sizeof value);
+        value.a = id;
+        (*table)[(*len)++] = value;
+    }
+    if (t->term == IRT_BRANCH) t->cond = ir_resolve(repl, t->cond);
+    if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+        for (size_t i = 0; i < t->then_e.args.len; i++) t->then_e.args.data[i] = ir_resolve(repl, t->then_e.args.data[i]);
+    if (t->term == IRT_BRANCH)
+        for (size_t i = 0; i < t->else_e.args.len; i++) t->else_e.args.data[i] = ir_resolve(repl, t->else_e.args.data[i]);
+    if (t->term == IRT_RET)
+        for (size_t i = 0; i < t->ret_vals.len; i++) t->ret_vals.data[i] = ir_resolve(repl, t->ret_vals.data[i]);
+    epoch_end[blk] = epoch;
+    for (size_t i = 0; i < children[blk].len; i++)
+        ir_gvn_block(b, d, children, children[blk].data[i], repl, table, len, cap, epoch_end, next_epoch);
+    *len = mark;
+}
+
+/* A block parameter every way in passes the same value (or itself) is
+ * that value: the parameter and its arguments go. */
+static void ir_simplify_params(IrBuilder *b) {
+    for (int round = 0; round < 16; round++) {
+        bool changed = false;
+        int entry = b->order.data[0];
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            int bi = b->order.data[oi];
+            if (bi == entry) continue;
+            /* the edges into bi */
+            IntVec edges;   /* block * 2 + which */
+            VEC_INIT(&edges);
+            for (size_t pj = 0; pj < b->order.len; pj++) {
+                IrBlock *pb = &b->blocks[b->order.data[pj]];
+                if ((pb->term == IRT_JUMP || pb->term == IRT_BRANCH) && pb->then_e.target == bi)
+                    VEC_PUSH(&edges, b->order.data[pj] * 2);
+                if (pb->term == IRT_BRANCH && pb->else_e.target == bi) VEC_PUSH(&edges, b->order.data[pj] * 2 + 1);
+            }
+            IrBlock *t = &b->blocks[bi];
+            for (size_t i = 0; i < t->params.len; i++) {
+                int p = t->params.data[i], same = -2;
+                for (size_t e = 0; e < edges.len && same != -3; e++) {
+                    IrBlock *pb = &b->blocks[edges.data[e] / 2];
+                    IrEdge *edge = edges.data[e] % 2 ? &pb->else_e : &pb->then_e;
+                    int a = edge->args.data[i];
+                    if (a == p) continue;
+                    if (same == -2) same = a;
+                    else if (same != a) same = -3;
+                }
+                if (same < 0) continue;
+                /* p is `same`: its uses read it, and the parameter goes */
+                ir_substitute(b, p, same);
+                t = &b->blocks[bi];
+                for (size_t e = 0; e < edges.len; e++) {
+                    IrBlock *pb = &b->blocks[edges.data[e] / 2];
+                    IrEdge *edge = edges.data[e] % 2 ? &pb->else_e : &pb->then_e;
+                    for (size_t k = i; k + 1 < edge->args.len; k++) edge->args.data[k] = edge->args.data[k + 1];
+                    edge->args.len--;
+                }
+                for (size_t k = i; k + 1 < t->params.len; k++) t->params.data[k] = t->params.data[k + 1];
+                t->params.len--;
+                for (size_t k = 0; k < t->params.len; k++) b->values.data[t->params.data[k]].k = (int64_t)k;
+                b->values.data[p].kind = IRK_CONST;    /* gone */
+                b->values.data[p].k = 0;
+                i--;
+                changed = true;
+            }
+            VEC_FREE(&edges);
+        }
+        if (!changed) break;
+    }
+}
+
+/* One value per constant number: operands that are equal constants are
+ * the same value (for value numbering). */
+static void ir_canon_consts(IrBuilder *b) {
+    size_t cap = 64;
+    while (cap < b->values.len * 2) cap *= 2;
+    int64_t *keys = ir_calloc(cap, sizeof(int64_t));
+    int *ids = ir_calloc(cap, sizeof(int));
+    for (size_t i = 0; i < cap; i++) ids[i] = -1;
+#define IR_C(x) do { int x_ = (x); if (x_ >= 0 && b->values.data[x_].kind == IRK_CONST) { \
+        int64_t k_ = b->values.data[x_].k; size_t h_ = (size_t)((uint64_t)k_ * 0x9E3779B97F4A7C15ull) & (cap - 1); \
+        while (ids[h_] >= 0 && keys[h_] != k_) h_ = (h_ + 1) & (cap - 1); \
+        if (ids[h_] < 0) { ids[h_] = x_; keys[h_] = k_; } (x) = ids[h_]; } } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            if (v->kind == IRK_CONST) continue;
+            IR_C(v->a);
+            IR_C(v->b);
+            IR_C(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_C(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_C(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_C(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_C(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_C(t->ret_vals.data[i]);
+    }
+#undef IR_C
+    free(keys);
+    free(ids);
+}
+
+/* The same computation (or a read of memory nothing wrote since) a
+ * dominating block made already: its value instead. */
+static void ir_gvn(IrBuilder *b) {
+    ir_canon_consts(b);
+    IrDom d;
+    ir_dominators(b, &d);
+    IntVec *children = ir_calloc(b->nblocks + 1, sizeof(IntVec));
+    for (size_t i = 1; i < d.order.len; i++) VEC_PUSH(&children[d.idom[d.order.data[i]]], d.order.data[i]);
+    int *repl = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t i = 0; i < b->values.len; i++) repl[i] = -1;
+    int64_t *epoch_end = ir_calloc(b->nblocks + 1, sizeof(int64_t));
+    int64_t next_epoch = 1;
+    IrKey *table = NULL;
+    size_t len = 0, cap = 0;
+    ir_gvn_block(b, &d, children, d.order.data[0], repl, &table, &len, &cap, epoch_end, &next_epoch);
+    /* blocks the walk visits after a use's definition: resolve every use once more */
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            v->a = ir_resolve(repl, v->a);
+            v->b = ir_resolve(repl, v->b);
+            v->c = ir_resolve(repl, v->c);
+            for (int x = 0; x < v->nargs; x++) v->args[x] = ir_resolve(repl, v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) t->cond = ir_resolve(repl, t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) t->then_e.args.data[i] = ir_resolve(repl, t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) t->else_e.args.data[i] = ir_resolve(repl, t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) t->ret_vals.data[i] = ir_resolve(repl, t->ret_vals.data[i]);
+    }
+    free(table);
+    free(epoch_end);
+    free(repl);
+    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&children[i]);
+    free(children);
+    ir_dom_free(b, &d);
+}
+
 /* A block that jumps to a block nothing else reaches takes that block's
  * code and its way out. */
 static void ir_merge_blocks(IrBuilder *b) {
@@ -17503,6 +17843,7 @@ static void ir_merge_blocks(IrBuilder *b) {
             blk->else_e = t->else_e;
             blk->ret_base = t->ret_base;
             blk->ret_vals = t->ret_vals;
+            blk->ret_mem = t->ret_mem;
             VEC_INIT(&t->then_e.args);
             VEC_INIT(&t->else_e.args);
             VEC_INIT(&t->ret_vals);
@@ -17669,6 +18010,7 @@ typedef struct {
     int *bstart, *bend;
     int *next;             /* block -> the block after it in order, -1 */
     int nslots;
+    IntVec *ranges;        /* value -> where it lives: [start, end] pairs, in order */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec *passes;        /* value -> the parameters it is passed to */
@@ -17859,17 +18201,100 @@ static void ir_intervals(IrLower *L) {
             if (ir_bitset_has(out, v) && L->end[v] < L->bend[bi]) L->end[v] = L->bend[bi];
         }
     }
+    /* Where each value lives, block by block (holes where it is dead):
+     * from its definition or the block's start to its last use there, or
+     * the block's end when it lives on. */
+    int *seg_s = ir_calloc((size_t)n + 1, sizeof(int)), *seg_e = ir_calloc((size_t)n + 1, sizeof(int));
+    for (int v = 0; v < n; v++) seg_s[v] = seg_e[v] = -1;
+    IntVec touched;
+    VEC_INIT(&touched);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *blk = &b->blocks[bi];
+        uint64_t *in = live_in + (size_t)bi * words, *out = live_out + (size_t)bi * words;
+        touched.len = 0;
+#define IR_TOUCH(x, s_, e_) do { int t_ = (x); if (t_ >= 0 && b->values.data[t_].kind != IRK_CONST) { \
+        if (seg_s[t_] < 0 && seg_e[t_] < 0) VEC_PUSH(&touched, t_); \
+        if ((s_) >= 0 && (seg_s[t_] < 0 || (s_) < seg_s[t_])) seg_s[t_] = (s_); \
+        if ((e_) > seg_e[t_]) seg_e[t_] = (e_); } } while (0)
+        for (int v = 0; v < n; v++) {
+            if (ir_bitset_has(in, v)) IR_TOUCH(v, b->values.data[v].kind == IRK_ENTRY && oi == 0 ? 0 : L->bstart[bi],
+                                               L->bstart[bi]);
+            if (ir_bitset_has(out, v)) IR_TOUCH(v, -1, L->bend[bi]);
+        }
+        for (size_t i = 0; i < blk->params.len; i++) IR_TOUCH(blk->params.data[i], L->bstart[bi], L->bstart[bi]);
+        int p = L->bstart[bi] + 2;
+        for (size_t i = 0; i < blk->insns.len; i++, p += 2) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            IR_TOUCH(v->a, -1, p);
+            IR_TOUCH(v->b, -1, p);
+            IR_TOUCH(v->c, -1, p);
+            for (int x = 0; x < v->nargs; x++) IR_TOUCH(v->args[x], -1, p);
+            if (ir_has_result(v->kind)) IR_TOUCH(blk->insns.data[i], p, p);
+        }
+        int t = L->bend[bi];
+        if (blk->term == IRT_BRANCH) IR_TOUCH(blk->cond, -1, t);
+        if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->then_e.args.len; i++) IR_TOUCH(blk->then_e.args.data[i], -1, t);
+        if (blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->else_e.args.len; i++) IR_TOUCH(blk->else_e.args.data[i], -1, t);
+        if (blk->term == IRT_RET)
+            for (size_t i = 0; i < blk->ret_vals.len; i++) IR_TOUCH(blk->ret_vals.data[i], -1, t);
+#undef IR_TOUCH
+        for (size_t i = 0; i < touched.len; i++) {
+            int v = touched.data[i];
+            int s0 = seg_s[v] < 0 ? L->bstart[bi] : seg_s[v], e0 = seg_e[v] < s0 ? s0 : seg_e[v];
+            IntVec *r = &L->ranges[v];
+            if (r->len && r->data[r->len - 1] + 2 >= s0) {
+                if (e0 > r->data[r->len - 1]) r->data[r->len - 1] = e0;
+            } else {
+                VEC_PUSH(r, s0);
+                VEC_PUSH(r, e0);
+            }
+            seg_s[v] = seg_e[v] = -1;
+        }
+    }
+    for (int v = 0; v < n; v++) {
+        if (L->ranges[v].len) {
+            L->start[v] = L->ranges[v].data[0];
+            L->end[v] = L->ranges[v].data[L->ranges[v].len - 1];
+        }
+    }
+    VEC_FREE(&touched);
+    free(seg_s);
+    free(seg_e);
     free(live_in);
     free(live_out);
     free(gen);
     free(defs);
 }
 
+/* Whether two values live at the same time somewhere (a value read last
+ * where another is made does not count: that one may take its register). */
+static bool ir_overlap(IrLower *L, int u, int v) {
+    IntVec *a = &L->ranges[u], *c = &L->ranges[v];
+    size_t i = 0, j = 0;
+    while (i < a->len && j < c->len) {
+        int s1 = a->data[i], e1 = a->data[i + 1], s2 = c->data[j], e2 = c->data[j + 1];
+        if (s1 < e2 && s2 < e1) return true;
+        if (e1 <= e2) i += 2;
+        else j += 2;
+    }
+    return false;
+}
+
 /* The registers a value living across instructions they take may not have. */
 static int ir_forbidden(IrLower *L, int v) {
     int mask = 0;
+    IntVec *r = &L->ranges[v];
     for (size_t i = 0; i < L->clobber_at.len; i++) {
-        if (L->start[v] < L->clobber_at.data[i] && L->end[v] > L->clobber_at.data[i]) mask |= L->clobber_mask.data[i];
+        int pos = L->clobber_at.data[i];
+        for (size_t k = 0; k < r->len; k += 2) {
+            if (r->data[k] < pos && r->data[k + 1] > pos) {
+                mask |= L->clobber_mask.data[i];
+                break;
+            }
+        }
     }
     return mask;
 }
@@ -17928,15 +18353,20 @@ static void ir_allocate(IrLower *L) {
             if (L->end[active.data[j]] > L->start[v]) active.data[k++] = active.data[j];
         }
         active.len = k;
+        /* the values in registers that live where v does */
+        IntVec live;
+        VEC_INIT(&live);
+        for (size_t j = 0; j < active.len; j++) if (ir_overlap(L, active.data[j], v)) VEC_PUSH(&live, active.data[j]);
         int forbid = ir_forbidden(L, v);
         if ((forbid & IR_ALL_REGS) == IR_ALL_REGS) {
             /* a call takes every register: a slot for its whole life */
             L->loc[v] = IR_SLOT + L->nslots++;
+            VEC_FREE(&live);
             continue;
         }
         bool taken[IR_NREGS] = {false};
-        for (size_t j = 0; j < active.len; j++) {
-            int r = L->loc[active.data[j]];
+        for (size_t j = 0; j < live.len; j++) {
+            int r = L->loc[live.data[j]];
             if (r >= 0 && r < IR_NREGS) taken[r] = true;
         }
         int reg = -1;
@@ -17953,12 +18383,17 @@ static void ir_allocate(IrLower *L) {
         if (reg >= 0) {
             L->loc[v] = reg;
             VEC_PUSH(&active, v);
+            VEC_FREE(&live);
             continue;
         }
-        /* Spill the value living longest: v, or one in a register v may take. */
+        /* Spill the value living longest: v, or one in a register v may take
+         * (no other value living with v holds that register). */
         int victim = -1;
-        for (size_t j = 0; j < active.len; j++) {
-            int u = active.data[j], r = L->loc[u];
+        for (size_t j = 0; j < live.len; j++) {
+            int u = live.data[j], r = L->loc[u];
+            bool alone = true;
+            for (size_t q = 0; q < live.len && alone; q++) if (live.data[q] != u && L->loc[live.data[q]] == r) alone = false;
+            if (!alone) continue;
             if (r < 0 || r >= IR_NREGS || (forbid & (1 << r))) continue;
             if (L->end[u] > L->end[v] && (victim < 0 || L->end[u] > L->end[victim])) victim = u;
         }
@@ -17969,6 +18404,7 @@ static void ir_allocate(IrLower *L) {
         } else {
             L->loc[v] = IR_SLOT + L->nslots++;
         }
+        VEC_FREE(&live);
     }
     VEC_FREE(&order);
     VEC_FREE(&active);
@@ -18053,6 +18489,12 @@ static void ir_emit_binary(IrLower *L, int v) {
     }
     const char *d = ir_dest(L, v);
     const char *op = ops[val->kind];
+    int64_t ka, kc, r;
+    if (ir_is_const(L->b, a, &ka) && ir_is_const(L->b, c, &kc) && ir_eval(val->kind, ka, kc, 0, &r)) {
+        ir_emitf(L, "    mov %s, %lld", d, (long long)r);
+        ir_store_dest(L, v, d);
+        return;
+    }
     if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k)) {
         char *s = ir_src(L, a, "r15");
         ir_emitf(L, "    imul %s, %s, %lld", d, s, (long long)k);
@@ -18497,7 +18939,7 @@ static void ir_emit_ret(IrLower *L, IrBlock *blk) {
     for (int i = 0; i < n; i++) {
         int v = blk->ret_vals.data[i], cell = base - 1 - i;
         IrValue *val = &L->b->values.data[v];
-        if (val->kind == IRK_ENTRY && val->k == cell) continue;
+        if (!blk->ret_mem && val->kind == IRK_ENTRY && val->k == cell) continue;   /* there already */
         int64_t k;
         if (ir_is_const(L->b, v, &k) && ir_imm32(k)) {
             ir_emitf(L, "    mov qword [r12 + %d], %lld", 8 * cell, (long long)k);
@@ -18697,6 +19139,14 @@ static void ir_builder_free(IrBuilder *b) {
 /* Emit def through the SSA form; false (nothing emitted) when its code is
  * not what the form takes. */
 static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out) {
+    /* L2_IR_SKIP="name,name": words left to the plain path (a testing switch) */
+    const char *skip = getenv("L2_IR_SKIP");
+    if (skip && *skip) {
+        size_t n = strlen(def->name);
+        for (const char *q = skip; (q = strstr(q, def->name)) != NULL; q += n) {
+            if ((q == skip || q[-1] == ',') && (q[n] == ',' || q[n] == 0)) return false;
+        }
+    }
     IrBuilder b;
     memset(&b, 0, sizeof b);
     b.ctx = ctx;
@@ -18738,6 +19188,11 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     ir_thread_jumps(&b);
     ir_merge_blocks(&b);
     ir_fold_known(&b);
+    ir_simplify_params(&b);
+    ir_fold_known(&b);
+    ir_gvn(&b);
+    ir_simplify_params(&b);
+    ir_fold_known(&b);
     ir_fold_addresses(&b);
     IrLower L;
     memset(&L, 0, sizeof L);
@@ -18753,6 +19208,7 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     L.bend = ir_calloc(b.nblocks + 1, sizeof(int));
     L.next = ir_calloc(b.nblocks + 1, sizeof(int));
     L.passes = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
+    L.ranges = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     for (size_t oi = 0; oi < b.order.len; oi++) {
         IrBlock *blk = &b.blocks[b.order.data[oi]];
         for (int e = 0; e < 2; e++) {
@@ -18783,6 +19239,8 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     VEC_FREE(&L.clobber_mask);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.passes[v]);
     free(L.passes);
+    for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.ranges[v]);
+    free(L.ranges);
     VEC_FREE(&L.stubs);
     ir_builder_free(&b);
     strmap_free(&b.minbase);

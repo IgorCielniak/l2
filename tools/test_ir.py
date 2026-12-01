@@ -4,7 +4,8 @@
 memory, the return stack, `with` locals, if/else, for, while and begin
 loops, small words inlined into them) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
-them do go through the SSA form (--ir-report).
+them do go through the SSA form (--ir-report).  Some helpers are not
+inlined: the words call them with the stacks written back to memory.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
@@ -108,9 +109,12 @@ def gen_program(rng: random.Random) -> str:
     helpers = rng.randint(0, 2)
     lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", ""]
     for h in range(helpers):
-        # two values in, one out; a small word the SSA form inlines
-        lines += [f"word h{h} {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} {rng.choice(['+', '-', 'bxor', '*'])} end",
-                  ""]
+        # two values in, one out: a small word the SSA form inlines, or
+        # (noinline, its effect in a comment) calls with the stacks in memory
+        called = rng.random() < 0.5
+        lines += [f"#h{h} [*, a | b] -> [* | c]",
+                  f"word h{h} {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} {rng.choice(['+', '-', 'bxor', '*'])} end"
+                  + (" noinline" if called else ""), ""]
     names = " ".join(f"v{i}" for i in range(cells))
     # body takes three values from main's stack, and `cells` more for its locals
     block = gen_block(rng, 3, rng.randint(10, 40), 0, cells, helpers)

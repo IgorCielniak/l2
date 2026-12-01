@@ -16118,7 +16118,7 @@ static bool g_ir_dump = false;      /* --dump-ir */
 static bool g_ir_report = false;    /* --ir-report */
 static int g_ir_words = 0;          /* labels: each word's number */
 
-enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 8 };
+enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 64 };
 
 /* Conditions: e ne l g le ge (as sc_cc), then unsigned b a be ae. */
 static const char *const ir_cc[10] = {"e", "ne", "l", "g", "le", "ge", "b", "a", "be", "ae"};

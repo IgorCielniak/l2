@@ -15481,7 +15481,7 @@ class _StackCache:
     address rbp - off, or ("c", cc, a, b) the flag of `cmp a, b` (a a
     register, b a register or a 32-bit constant) not computed yet."""
 
-    __slots__ = ("emit", "push_literal", "base", "vals", "held", "cells", "rtop", "align", "loop_heads")
+    __slots__ = ("emit", "push_literal", "base", "vals", "held", "cells", "frames", "rtop", "align", "loop_heads")
 
     def __init__(self, emit: Callable[[str], None], push_literal: Callable[[int], None]) -> None:
         self.emit = emit
@@ -15490,6 +15490,8 @@ class _StackCache:
         self.vals: List[tuple] = []
         self.held: List[str] = []   # registers of the operands of the op being emitted
         self.cells: Dict[str, int] = {}   # register -> the stack cell it holds unchanged
+        # register -> the `with` frame slot ([rbp - offset]) it holds unchanged
+        self.frames: Dict[str, int] = {}
         self.rtop: Optional[str] = None   # a register holding [r13], the top of the return stack
         self.align = False     # loop heads aligned to 16 bytes (--align)
         # Labels a later jump goes back to (begin/while loop heads): every
@@ -15517,11 +15519,17 @@ class _StackCache:
         used = self._used()
         return sum(1 for reg in _STACK_CACHE_REGS if reg not in used)
 
+    def _free_regs(self, used: Set[str]) -> List[str]:
+        """The registers not in used, those holding no frame slot first."""
+        free = [reg for reg in _STACK_CACHE_REGS if reg not in used]
+        return [reg for reg in free if reg not in self.frames] + [reg for reg in free if reg in self.frames]
+
     def _alloc(self) -> str:
         used = self._used()
-        for reg in _STACK_CACHE_REGS:
+        for reg in self._free_regs(used):
             if reg not in used:
                 self.cells.pop(reg, None)
+                self.frames.pop(reg, None)
                 if reg == self.rtop:
                     self.rtop = None
                 return reg
@@ -15569,9 +15577,10 @@ class _StackCache:
 
     def _alloc_besides(self, avoid: Sequence[str]) -> str:
         used = self._used()
-        for reg in _STACK_CACHE_REGS:
+        for reg in self._free_regs(used):
             if reg not in used and reg not in avoid:
                 self.cells.pop(reg, None)
+                self.frames.pop(reg, None)
                 if reg == self.rtop:
                     self.rtop = None
                 self.held.append(reg)
@@ -15611,8 +15620,9 @@ class _StackCache:
             byte = _STACK_CACHE_BYTE[reg]
             self.emit(f"    set{value[1]} {byte}")
             self.emit(f"    movzx {reg}, {byte}")
-        # reg holds no stack cell, nor the top of the return stack, now.
+        # reg holds no stack cell, frame slot or top of the return stack now.
         self.cells.pop(reg, None)
+        self.frames.pop(reg, None)
         if self.rtop == reg:
             self.rtop = None
 
@@ -15633,6 +15643,7 @@ class _StackCache:
             reg = value[1]
             if not self._shared(reg, others):
                 self.cells.pop(reg, None)
+                self.frames.pop(reg, None)
                 return reg
             new = self._alloc()
             self.emit(f"    mov {new}, {reg}")
@@ -15645,6 +15656,7 @@ class _StackCache:
             if reg is not None:
                 if not self._shared(reg, others):
                     self.cells.pop(reg, None)
+                    self.frames.pop(reg, None)
                     self.held.append(reg)
                     return reg
                 new = self._alloc()
@@ -15662,9 +15674,9 @@ class _StackCache:
         return reg
 
     def _shared(self, reg: str, others: Sequence[tuple]) -> bool:
-        """Whether reg must keep its value: another value, or the top of
-        the return stack, is in it."""
-        return (reg == self.rtop or any(reg in self._regs(v) for v in self.vals)
+        """Whether reg must keep its value: another value, the top of the
+        return stack or a frame slot (read again later) is in it."""
+        return (reg == self.rtop or reg in self.frames or any(reg in self._regs(v) for v in self.vals)
                 or any(reg in self._regs(o) for o in others))
 
     def _operand(self, value: tuple) -> str:
@@ -15688,6 +15700,7 @@ class _StackCache:
         """Code not modeled here may change any register (and the stack)."""
         self.rtop = None
         self.cells = {}
+        self.frames = {}
 
     def flush(self, literals: bool = False) -> None:
         """Write the cached values back: the stack in memory as the code
@@ -15852,6 +15865,8 @@ class _StackCache:
             self.held.extend(("rax", "rdx"))
             self.cells.pop("rax", None)
             self.cells.pop("rdx", None)
+            self.frames.pop("rax", None)
+            self.frames.pop("rdx", None)
             if self.rtop in ("rax", "rdx"):
                 self.rtop = None
             emit("    cqo")
@@ -15919,8 +15934,16 @@ class _StackCache:
             a = self._pop()
             load = "mov {}, {}" if op == "@" else "movzx {}, byte {}"
             if a[0] == "f":
+                if op == "@":
+                    # A frame slot read before and not changed since: its register.
+                    for reg in _STACK_CACHE_REGS:
+                        if self.frames.get(reg) == a[1]:
+                            self.vals.append(("r", reg))
+                            return
                 dest = self._alloc()
                 emit("    " + load.format(dest, f"[rbp - {a[1]}]"))
+                if op == "@":
+                    self.frames[dest] = a[1]
             else:
                 dest = self._writable(a)
                 emit("    " + load.format(dest, f"[{dest}]"))
@@ -15930,6 +15953,12 @@ class _StackCache:
             value = self._pop()
             addr = self._pop()
             target = f"[rbp - {addr[1]}]" if addr[0] == "f" else f"[{self._load(addr)}]"
+            # The registers holding the slot no longer do; a store through a
+            # pointer may reach any slot.
+            if addr[0] == "f":
+                self.frames = {reg: off for reg, off in self.frames.items() if off != addr[1]}
+            else:
+                self.frames = {}
             if value[0] == "k" and (op == "c!" or _imm32(value[1])):
                 if op == "!":
                     emit(f"    mov qword {target}, {value[1]}")
@@ -15938,6 +15967,8 @@ class _StackCache:
                 return
             reg = self._load(value)
             emit(f"    mov {target}, {reg if op == '!' else _STACK_CACHE_BYTE[reg]}")
+            if op == "!" and addr[0] == "f":
+                self.frames[reg] = addr[1]
             return
         if op == "r@" and self.rtop is not None:
             self.vals.append(("r", self.rtop))
@@ -15980,12 +16011,15 @@ class _StackCache:
         if a[0] == "r" and a[1] not in ("rax", "rdx") and not self._shared(a[1], ()):
             n = a[1]
             self.cells.pop(n, None)
+            self.frames.pop(n, None)
         else:
             n = self._alloc_besides(("rax", "rdx"))
             self._load_into(a, n)
         self.held.extend((n, "rax", "rdx"))
         self.cells.pop("rax", None)
         self.cells.pop("rdx", None)
+        self.frames.pop("rax", None)
+        self.frames.pop("rdx", None)
         size = abs(d)
         if size & (size - 1) == 0:
             k = size.bit_length() - 1
@@ -16027,6 +16061,7 @@ class _StackCache:
         no stack cell and is not the top of the return stack."""
         self.emit(f"    mov {reg}, {source}")
         self.cells.pop(reg, None)
+        self.frames.pop(reg, None)
         if self.rtop == reg:
             self.rtop = None
 

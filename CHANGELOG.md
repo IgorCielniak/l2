@@ -8,6 +8,8 @@ All notable changes to L2 are listed here, newest first.
   cache has it (a register or the stack's cell), not a call through an index.
 - A flag made by `c1 if c2 else 0 end` and branched on at once (a `while` condition, an
   `if`) is two tests that branch out themselves (optimizer rule `and-branch`).
+- A `with` local read again is the register its last read or store left it in, until a
+  store that may change it, a call or a label.
 
 ## 0.1.0
 

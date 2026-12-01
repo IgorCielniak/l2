@@ -14918,6 +14918,7 @@ typedef struct {
     int held[SC_HELD];          /* registers of the operands of the op being emitted */
     int nheld;
     int cells[SC_REGS];         /* the stack cell each register holds unchanged, or SC_NO_CELL */
+    int64_t frames[SC_REGS];    /* the `with` frame slot ([rbp - offset]) each holds unchanged, or 0 */
     int rtop;                   /* a register holding [r13], the top of the return stack, or -1 */
     /* Labels a later jump goes back to (begin/while loop heads): every way
      * in leaves the top cell in SC_LOOP_TOP. */
@@ -14978,10 +14979,25 @@ static int sc_free_count(StackCache *sc) {
     return free_regs;
 }
 
+/* The k-th register to hand out: the free ones holding no frame slot
+ * first (as the Python compiler's _free_regs); k runs over all of them. */
+static int sc_reg_order(StackCache *sc, int k) {
+    int i = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int r = 0; r < SC_REGS; r++) {
+            if ((sc->frames[r] != 0) != (pass == 1)) continue;
+            if (i++ == k) return r;
+        }
+    }
+    return -1;
+}
+
 static int sc_alloc_avoiding(StackCache *sc, bool avoid_div) {
-    for (int r = 0; r < SC_REGS; r++) {
+    for (int k = 0; k < SC_REGS; k++) {
+        int r = sc_reg_order(sc, k);
         if (sc_used(sc, r) || (avoid_div && (r == SC_RAX || r == SC_RDX))) continue;
         sc->cells[r] = SC_NO_CELL;
+        sc->frames[r] = 0;
         if (r == sc->rtop) sc->rtop = -1;
         return r;
     }
@@ -15076,8 +15092,9 @@ static void sc_load_into(StackCache *sc, SVal v, int reg) {
         sc_emit(sc, "    set%s %s", sc_cc[v.v], sc_bytes[reg]);
         sc_emit(sc, "    movzx %s, %s", sc_regs[reg], sc_bytes[reg]);
     }
-    /* reg holds no stack cell, nor the top of the return stack, now. */
+    /* reg holds no stack cell, frame slot or top of the return stack now. */
     sc->cells[reg] = SC_NO_CELL;
+    sc->frames[reg] = 0;
     if (sc->rtop == reg) sc->rtop = -1;
 }
 
@@ -15087,7 +15104,8 @@ static void sc_evict_avoiding(StackCache *sc, int reg, bool only_reg) {
     int moved;
     if (only_reg) {
         moved = -1;
-        for (int r = 0; r < SC_REGS && moved < 0; r++) {
+        for (int k = 0; k < SC_REGS && moved < 0; k++) {
+            int r = sc_reg_order(sc, k);
             if (r == reg || sc_used(sc, r)) continue;
             moved = r;
         }
@@ -15096,6 +15114,7 @@ static void sc_evict_avoiding(StackCache *sc, int reg, bool only_reg) {
             exit(1);
         }
         sc->cells[moved] = SC_NO_CELL;
+        sc->frames[moved] = 0;
         if (moved == sc->rtop) sc->rtop = -1;
         sc_hold(sc, moved);
     } else {
@@ -15120,7 +15139,7 @@ static void sc_evict_avoiding(StackCache *sc, int reg, bool only_reg) {
 /* Whether reg must keep its value: another value, or the top of the return
  * stack, is in it. */
 static bool sc_shared(StackCache *sc, int reg, const SVal *others, int nothers) {
-    if (reg == sc->rtop) return true;
+    if (reg == sc->rtop || sc->frames[reg]) return true;
     for (int i = 0; i < sc->n; i++) if (sv_has_reg(sc->vals[i], reg)) return true;
     for (int i = 0; i < nothers; i++) if (sv_has_reg(others[i], reg)) return true;
     return false;
@@ -15132,6 +15151,7 @@ static int sc_writable(StackCache *sc, SVal v, const SVal *others, int nothers) 
     if (v.kind == SV_R) {
         if (!sc_shared(sc, v.reg, others, nothers)) {
             sc->cells[v.reg] = SC_NO_CELL;
+            sc->frames[v.reg] = 0;
             return v.reg;
         }
         int fresh = sc_alloc(sc);
@@ -15145,6 +15165,7 @@ static int sc_writable(StackCache *sc, SVal v, const SVal *others, int nothers) 
         if (reg >= 0) {
             if (!sc_shared(sc, reg, others, nothers)) {
                 sc->cells[reg] = SC_NO_CELL;
+                sc->frames[reg] = 0;
                 sc_hold(sc, reg);
                 return reg;
             }
@@ -15179,7 +15200,10 @@ static const char *sc_operand(StackCache *sc, SVal v, char *buf, size_t size) {
 /* Code not modeled here may change any register (and the stack). */
 static void sc_forget(StackCache *sc) {
     sc->rtop = -1;
-    for (int r = 0; r < SC_REGS; r++) sc->cells[r] = SC_NO_CELL;
+    for (int r = 0; r < SC_REGS; r++) {
+        sc->cells[r] = SC_NO_CELL;
+        sc->frames[r] = 0;
+    }
 }
 
 /* Write the cached values back: the stack in memory as the code not
@@ -15328,6 +15352,7 @@ static void sc_divide_by_constant(StackCache *sc, ScOp op, SVal a, int64_t d) {
     if (a.kind == SV_R && a.reg != SC_RAX && a.reg != SC_RDX && !sc_shared(sc, a.reg, NULL, 0)) {
         n = a.reg;
         sc->cells[n] = SC_NO_CELL;
+        sc->frames[n] = 0;
     } else {
         n = sc_alloc_besides_div(sc);
         sc_load_into(sc, a, n);
@@ -15337,6 +15362,8 @@ static void sc_divide_by_constant(StackCache *sc, ScOp op, SVal a, int64_t d) {
     sc_hold(sc, SC_RDX);
     sc->cells[SC_RAX] = SC_NO_CELL;
     sc->cells[SC_RDX] = SC_NO_CELL;
+    sc->frames[SC_RAX] = 0;
+    sc->frames[SC_RDX] = 0;
     uint64_t size = d < 0 ? (uint64_t)0 - (uint64_t)d : (uint64_t)d;
     int quotient;
     int k = 0;
@@ -15473,6 +15500,8 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             sc_hold(sc, SC_RDX);
             sc->cells[SC_RAX] = SC_NO_CELL;
             sc->cells[SC_RDX] = SC_NO_CELL;
+            sc->frames[SC_RAX] = 0;
+            sc->frames[SC_RDX] = 0;
             if (sc->rtop == SC_RAX || sc->rtop == SC_RDX) sc->rtop = -1;
             sc_emit(sc, "    cqo");
             sc_emit(sc, "    idiv %s", divisor);
@@ -15551,6 +15580,15 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             int dest;
             char addr[48];
             if (a.kind == SV_F) {
+                if (op == SCO_FETCH) {
+                    /* A frame slot read before and not changed since: its register. */
+                    for (int r = 0; r < SC_REGS; r++) {
+                        if (sc->frames[r] == a.v) {
+                            sc_push(sc, sv_r(r));
+                            return;
+                        }
+                    }
+                }
                 dest = sc_alloc(sc);
                 snprintf(addr, sizeof addr, "[rbp - %lld]", (long long)a.v);
             } else {
@@ -15559,6 +15597,7 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             }
             if (op == SCO_FETCH) sc_emit(sc, "    mov %s, %s", sc_regs[dest], addr);
             else sc_emit(sc, "    movzx %s, byte %s", sc_regs[dest], addr);
+            if (op == SCO_FETCH && a.kind == SV_F) sc->frames[dest] = a.v;
             sc_push(sc, sv_r(dest));
             return;
         }
@@ -15567,6 +15606,11 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             char target[48];
             if (addr.kind == SV_F) snprintf(target, sizeof target, "[rbp - %lld]", (long long)addr.v);
             else snprintf(target, sizeof target, "[%s]", sc_regs[sc_load(sc, addr)]);
+            /* The registers holding the slot no longer do; a store through a
+             * pointer may reach any slot. */
+            for (int r = 0; r < SC_REGS; r++) {
+                if (addr.kind != SV_F || sc->frames[r] == addr.v) sc->frames[r] = 0;
+            }
             if (value.kind == SV_K && (op == SCO_CSTORE || sc_imm32(value.v))) {
                 if (op == SCO_STORE) sc_emit(sc, "    mov qword %s, %lld", target, (long long)value.v);
                 else sc_emit(sc, "    mov byte %s, %llu", target, (unsigned long long)((uint64_t)value.v & 255));
@@ -15574,6 +15618,7 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             }
             int reg = sc_load(sc, value);
             sc_emit(sc, "    mov %s, %s", target, op == SCO_STORE ? sc_regs[reg] : sc_bytes[reg]);
+            if (op == SCO_STORE && addr.kind == SV_F) sc->frames[reg] = addr.v;
             return;
         }
         case SCO_RFETCH: case SCO_FROMR: {
@@ -15663,6 +15708,7 @@ static void sc_frame_cell(StackCache *sc, int64_t offset) {
 static void sc_set_reg(StackCache *sc, int reg, const char *source) {
     sc_emit(sc, "    mov %s, %s", sc_regs[reg], source);
     sc->cells[reg] = SC_NO_CELL;
+    sc->frames[reg] = 0;
     if (sc->rtop == reg) sc->rtop = -1;
 }
 
@@ -15710,7 +15756,8 @@ static void sc_branch_zero(StackCache *sc, const char *label) {
     if (head && sv_has_reg(cond, SC_LOOP_TOP)) {
         /* The loop head wants SC_LOOP_TOP: the condition moves out of it. */
         int moved = -1;
-        for (int r = 0; r < SC_REGS && moved < 0; r++) {
+        for (int k = 0; k < SC_REGS && moved < 0; k++) {
+            int r = sc_reg_order(sc, k);
             if (r != SC_LOOP_TOP && !sc_used(sc, r)) moved = r;
         }
         if (moved < 0) {
@@ -15718,6 +15765,7 @@ static void sc_branch_zero(StackCache *sc, const char *label) {
             exit(1);
         }
         sc->cells[moved] = SC_NO_CELL;
+        sc->frames[moved] = 0;
         if (moved == sc->rtop) sc->rtop = -1;
         sc_hold(sc, moved);
         sc_emit(sc, "    mov %s, %s", sc_regs[moved], sc_regs[SC_LOOP_TOP]);

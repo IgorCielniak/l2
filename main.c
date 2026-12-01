@@ -16139,6 +16139,10 @@ typedef struct {
     int a, b;       /* operands (value numbers), -1 for none */
     int64_t k;      /* const: the value; entry: the cell; param: its index; cmp: the condition (sc_cc) */
     const char *label;   /* addr: the label */
+    /* load / store: the address is a (or none: -1) + c * scale + disp */
+    int c;
+    int scale;
+    int64_t disp;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16217,7 +16221,7 @@ static void ir_state_free(IrState *s) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16241,7 +16245,7 @@ static int ir_insn(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
 static int ir_entry(IrBuilder *b, int k) {
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -16625,6 +16629,10 @@ static int ir_binary(IrBuilder *b, IrKind kind, int x, int y) {
             default: break;
         }
     }
+    /* x - k as x + -k (address folding and the like see one form) */
+    if (kind == IRK_SUB && ir_is_const(b, y, &q) && q != INT64_MIN) return ir_insn(b, IRK_ADD, x, ir_const(b, -q), 0);
+    if (kind == IRK_ADD && ir_is_const(b, y, &q) && q == 0) return x;
+    if (kind == IRK_ADD && ir_is_const(b, x, &p) && p == 0) return y;
     return ir_insn(b, kind, x, y, 0);
 }
 
@@ -16972,6 +16980,174 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
     return true;
 }
 
+/* ---- Passes over the SSA form ---- */
+
+/* The uses of each value (operands, conditions, edge arguments, results). */
+static int *ir_use_counts(IrBuilder *b) {
+    int *uses = ir_calloc(b->values.len + 1, sizeof(int));
+#define IR_U(x) do { int u_ = (x); if (u_ >= 0) uses[u_]++; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            IR_U(v->a);
+            IR_U(v->b);
+            IR_U(v->c);
+        }
+        if (blk->term == IRT_BRANCH) IR_U(blk->cond);
+        if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->then_e.args.len; i++) IR_U(blk->then_e.args.data[i]);
+        if (blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->else_e.args.len; i++) IR_U(blk->else_e.args.data[i]);
+        if (blk->term == IRT_RET)
+            for (size_t i = 0; i < blk->ret_vals.len; i++) IR_U(blk->ret_vals.data[i]);
+    }
+#undef IR_U
+    return uses;
+}
+
+/* A value nothing reads any more: dropped from the code. */
+static void ir_kill(IrBuilder *b, int v) {
+    IrValue *val = &b->values.data[v];
+    val->kind = IRK_CONST;
+    val->k = 0;
+    val->a = val->b = val->c = -1;
+}
+
+/* Edges into a block that only jumps on go straight to where it jumps,
+ * its parameters replaced by what the edge passes. */
+static void ir_thread_jumps(IrBuilder *b) {
+    for (int round = 0; round < 8; round++) {
+        bool changed = false;
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            IrBlock *blk = &b->blocks[b->order.data[oi]];
+            for (int e = 0; e < 2; e++) {
+                if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH)) continue;
+                IrEdge *edge = e ? &blk->else_e : &blk->then_e;
+                IrBlock *mid = &b->blocks[edge->target];
+                if (edge->target == b->order.data[oi] || mid->insns.len || mid->term != IRT_JUMP
+                    || mid->then_e.target == edge->target) continue;
+                IntVec args;
+                VEC_INIT(&args);
+                for (size_t i = 0; i < mid->then_e.args.len; i++) {
+                    int x = mid->then_e.args.data[i];
+                    IrValue *xv = &b->values.data[x];
+                    if (xv->kind == IRK_PARAM && xv->block == edge->target) x = edge->args.data[xv->k];
+                    VEC_PUSH(&args, x);
+                }
+                VEC_FREE(&edge->args);
+                edge->args = args;
+                edge->target = mid->then_e.target;
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
+    /* Blocks nothing jumps to any more (but the first) leave the order. */
+    bool *reached = ir_calloc(b->nblocks + 1, sizeof(bool));
+    reached[b->order.data[0]] = true;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH) reached[blk->then_e.target] = true;
+        if (blk->term == IRT_BRANCH) reached[blk->else_e.target] = true;
+    }
+    size_t k = 0;
+    for (size_t oi = 0; oi < b->order.len; oi++) if (reached[b->order.data[oi]]) b->order.data[k++] = b->order.data[oi];
+    b->order.len = k;
+    free(reached);
+}
+
+/* Loads and stores take their address arithmetic into the instruction:
+ * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
+static void ir_fold_addresses(IrBuilder *b) {
+    int *uses = ir_use_counts(b);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            int v = blk->insns.data[i];
+            IrValue *val = &b->values.data[v];
+            if (val->kind != IRK_LOAD && val->kind != IRK_LOADB && val->kind != IRK_STORE && val->kind != IRK_STOREB)
+                continue;
+            int addr = val->a;
+            int base = addr, index = -1, scale = 1;
+            int64_t disp = 0, k;
+            /* addr = x + constant (any number of them) */
+            for (int guard = 0; guard < 4; guard++) {
+                IrValue *x = &b->values.data[base];
+                if (x->kind != IRK_ADD || uses[base] != 1) break;
+                int other;
+                if (ir_is_const(b, x->b, &k)) other = x->a;
+                else if (ir_is_const(b, x->a, &k)) other = x->b;
+                else break;
+                if (!sc_imm32(disp + k)) break;
+                disp += k;
+                ir_kill(b, base);
+                base = other;
+            }
+            /* base = p + q, one of them maybe q' << n (n <= 3) */
+            IrValue *x = &b->values.data[base];
+            if (x->kind == IRK_ADD && uses[base] == 1) {
+                int p = x->a, q = x->b;
+                int ip = -1, iq = -1, sp = 1, sq = 1;
+                IrValue *pv = &b->values.data[p], *qv = &b->values.data[q];
+                if (qv->kind == IRK_SHL && uses[q] == 1 && ir_is_const(b, qv->b, &k) && k >= 0 && k <= 3) {
+                    iq = qv->a;
+                    sq = 1 << k;
+                } else if (pv->kind == IRK_SHL && uses[p] == 1 && ir_is_const(b, pv->b, &k) && k >= 0 && k <= 3) {
+                    ip = pv->a;
+                    sp = 1 << k;
+                }
+                if (!ir_is_const(b, p, NULL) && !ir_is_const(b, q, NULL)) {
+                    if (iq >= 0) {
+                        ir_kill(b, q);
+                        index = iq;
+                        scale = sq;
+                        base = p;
+                    } else if (ip >= 0) {
+                        ir_kill(b, p);
+                        index = ip;
+                        scale = sp;
+                        base = q;
+                    } else {
+                        index = q;
+                        base = p;
+                    }
+                    uses[x - b->values.data]--;
+                    ir_kill(b, (int)(x - b->values.data));
+                }
+            } else if (x->kind == IRK_SHL && uses[base] == 1 && ir_is_const(b, x->b, &k) && k >= 0 && k <= 3) {
+                index = x->a;
+                scale = 1 << k;
+                ir_kill(b, base);
+                base = -1;
+            }
+            /* index = i + constant: the constant times the scale into the displacement */
+            for (int guard = 0; index >= 0 && guard < 4; guard++) {
+                IrValue *ix = &b->values.data[index];
+                if (ix->kind != IRK_ADD || uses[index] != 1) break;
+                int other;
+                if (ir_is_const(b, ix->b, &k)) other = ix->a;
+                else if (ir_is_const(b, ix->a, &k)) other = ix->b;
+                else break;
+                if (!sc_imm32(k) || !sc_imm32(disp + k * scale)) break;
+                disp += k * scale;
+                ir_kill(b, index);
+                index = other;
+            }
+            if (base >= 0 && index >= 0 && ir_is_const(b, base, &k) && sc_imm32(disp + k)) {
+                disp += k;
+                base = -1;
+            }
+            val = &b->values.data[v];
+            val->a = base;
+            val->c = index;
+            val->scale = scale;
+            val->disp = disp;
+        }
+    }
+    free(uses);
+}
+
 /* ---- Registers for the SSA form: linear scan over the blocks in order ---- */
 
 /* The registers handed out (rax and rdx last: division takes them); r11
@@ -16990,6 +17166,7 @@ typedef struct {
     int *next;             /* block -> the block after it in order, -1 */
     int nslots;
     IntVec divs;           /* positions of divisions (rax and rdx taken) */
+    IntVec *passes;        /* value -> the parameters it is passed to */
     StrVec stubs;          /* code of the edges' moves, after the word */
 } IrLower;
 
@@ -17017,6 +17194,7 @@ static void ir_intervals(IrLower *L) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
             ir_count_use(L, v->a);
             ir_count_use(L, v->b);
+            ir_count_use(L, v->c);
         }
         if (blk->term == IRT_BRANCH) ir_count_use(L, blk->cond);
         if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
@@ -17066,6 +17244,7 @@ static void ir_intervals(IrLower *L) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
             IR_GEN(v->a);
             IR_GEN(v->b);
+            IR_GEN(v->c);
             ir_bitset_add(d, blk->insns.data[i]);
         }
         if (blk->term == IRT_BRANCH) IR_GEN(blk->cond);
@@ -17126,6 +17305,7 @@ static void ir_intervals(IrLower *L) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
             if (v->a >= 0 && L->end[v->a] < p) L->end[v->a] = p;
             if (v->b >= 0 && L->end[v->b] < p) L->end[v->b] = p;
+            if (v->c >= 0 && L->end[v->c] < p) L->end[v->c] = p;
         }
         int t = L->bend[bi];
 #define IR_USE_AT(x) do { int u_ = (x); if (u_ >= 0 && L->end[u_] < t) L->end[u_] = t; } while (0)
@@ -17169,6 +17349,32 @@ static int ir_cmp_start(const void *x, const void *y, void *ctx) {
 static IrLower *g_ir_sort_ctx;
 static int ir_cmp_start_q(const void *x, const void *y) { return ir_cmp_start(x, y, g_ir_sort_ctx); }
 
+/* The registers a value would best have (to make a move or a copy go):
+ * a parameter its arguments', an argument its parameter's, a result its
+ * first operand's. */
+static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
+    IrBuilder *b = L->b;
+    *nhints = 0;
+#define IR_HINT(x) do { int h_ = (x); if (h_ >= 0 && ir_has_loc(L, h_) && L->loc[h_] < IR_NREGS && *nhints < 8) \
+        hints[(*nhints)++] = L->loc[h_]; } while (0)
+    IrValue *val = &b->values.data[v];
+    if (val->kind == IRK_PARAM) {
+        IrBlock *t = &b->blocks[val->block];
+        for (size_t e = 0; e < t->preds.len; e++) {
+            IrBlock *pb = &b->blocks[t->preds.data[e] / 2];
+            IrEdge *edge = t->preds.data[e] % 2 ? &pb->else_e : &pb->then_e;
+            if ((size_t)val->k < edge->args.len) IR_HINT(edge->args.data[val->k]);
+        }
+    } else if (val->kind != IRK_ENTRY && val->kind != IRK_CONST) {
+        IR_HINT(val->a);
+        if (val->kind == IRK_ADD || val->kind == IRK_MUL || val->kind == IRK_AND || val->kind == IRK_OR
+            || val->kind == IRK_XOR) IR_HINT(val->b);
+    }
+    /* passed to a parameter allocated already (a loop head's) */
+    for (size_t i = 0; i < L->passes[v].len; i++) IR_HINT(L->passes[v].data[i]);
+#undef IR_HINT
+}
+
 static void ir_allocate(IrLower *L) {
     IntVec order;
     VEC_INIT(&order);
@@ -17194,6 +17400,12 @@ static void ir_allocate(IrLower *L) {
             if (r >= 0 && r < IR_NREGS) taken[r] = true;
         }
         int reg = -1;
+        int hints[8], nhints;
+        ir_hints(L, v, hints, &nhints);
+        for (int h = 0; h < nhints && reg < 0; h++) {
+            int r = hints[h];
+            if (!taken[r] && !(no_div_regs && (r == IR_RAX || r == IR_RDX))) reg = r;
+        }
         for (int r = 0; r < IR_NREGS && reg < 0; r++) {
             if (taken[r] || (no_div_regs && (r == IR_RAX || r == IR_RDX))) continue;
             reg = r;
@@ -17422,6 +17634,29 @@ static void ir_emit_div(IrLower *L, int v) {
     ir_store_dest(L, v, d);
 }
 
+/* A load's or store's memory operand: [base + index * scale + disp], the
+ * base and index put in the scratch registers given when they are not in
+ * registers. */
+static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, const char *index_scratch) {
+    const char *base = val->a >= 0 ? ir_get(L, val->a, base_scratch) : NULL;
+    const char *index = val->c >= 0 ? ir_get(L, val->c, index_scratch) : NULL;
+    char text[160];
+    size_t n = 0;
+    n += (size_t)snprintf(text + n, sizeof text - n, "[");
+    if (base) n += (size_t)snprintf(text + n, sizeof text - n, "%s", base);
+    if (index) {
+        n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", base ? " + " : "", index);
+        if (val->scale != 1) n += (size_t)snprintf(text + n, sizeof text - n, " * %d", val->scale);
+    }
+    if (val->disp || (!base && !index)) {
+        if (base || index) n += (size_t)snprintf(text + n, sizeof text - n, " %c %lld", val->disp < 0 ? '-' : '+',
+                                                 (long long)(val->disp < 0 ? -val->disp : val->disp));
+        else n += (size_t)snprintf(text + n, sizeof text - n, "%lld", (long long)val->disp);
+    }
+    snprintf(text + n, sizeof text - n, "]");
+    return str_dup(text);
+}
+
 static void ir_emit_insn(IrLower *L, int v, bool fused) {
     IrValue *val = &L->b->values.data[v];
     if (fused) return;
@@ -17505,24 +17740,38 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             return;
         }
         case IRK_LOAD: case IRK_LOADB: {
-            const char *addr = ir_get(L, val->a, "r15");
+            char *addr = ir_address(L, val, "r15", "r11");
             const char *d = ir_dest(L, v);
-            if (val->kind == IRK_LOAD) ir_emitf(L, "    mov %s, [%s]", d, addr);
-            else ir_emitf(L, "    movzx %s, byte [%s]", d, addr);
+            if (val->kind == IRK_LOAD) ir_emitf(L, "    mov %s, %s", d, addr);
+            else ir_emitf(L, "    movzx %s, byte %s", d, addr);
+            free(addr);
             ir_store_dest(L, v, d);
             return;
         }
         case IRK_STORE: case IRK_STOREB: {
-            const char *addr = ir_get(L, val->a, "r15");
             int64_t k;
-            if (ir_is_const(L->b, val->b, &k) && (val->kind == IRK_STOREB || ir_imm32(k))) {
-                if (val->kind == IRK_STORE) ir_emitf(L, "    mov qword [%s], %lld", addr, (long long)k);
-                else ir_emitf(L, "    mov byte [%s], %llu", addr, (unsigned long long)((uint64_t)k & 255));
-                return;
+            bool imm = ir_is_const(L->b, val->b, &k) && (val->kind == IRK_STOREB || ir_imm32(k));
+            bool value_in_reg = !ir_is_const(L->b, val->b, NULL) && L->loc[val->b] < IR_SLOT;
+            bool index_in_reg = val->c < 0 || (!ir_is_const(L->b, val->c, NULL) && L->loc[val->c] < IR_SLOT);
+            char *addr;
+            if (!imm && !value_in_reg && !index_in_reg) {
+                /* both want r11: the address into r15 first */
+                char *full = ir_address(L, val, "r15", "r11");
+                ir_emitf(L, "    lea r15, %s", full);
+                free(full);
+                addr = str_dup("[r15]");
+            } else {
+                addr = ir_address(L, val, "r15", "r11");
             }
-            const char *x = ir_get(L, val->b, "r11");
-            if (val->kind == IRK_STORE) ir_emitf(L, "    mov [%s], %s", addr, x);
-            else ir_emitf(L, "    mov [%s], %s", addr, ir_byte_of(x));
+            if (imm) {
+                if (val->kind == IRK_STORE) ir_emitf(L, "    mov qword %s, %lld", addr, (long long)k);
+                else ir_emitf(L, "    mov byte %s, %llu", addr, (unsigned long long)((uint64_t)k & 255));
+            } else {
+                const char *x = ir_get(L, val->b, "r11");
+                if (val->kind == IRK_STORE) ir_emitf(L, "    mov %s, %s", addr, x);
+                else ir_emitf(L, "    mov %s, %s", addr, ir_byte_of(x));
+            }
+            free(addr);
             return;
         }
         default:
@@ -17760,6 +18009,8 @@ static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
             fprintf(stderr, "    v%d = %s", v, ir_kind_names[val->kind]);
             if (val->kind == IRK_CMP) fprintf(stderr, " %s", ir_cc[val->k]);
             if (val->kind == IRK_ADDR) fprintf(stderr, " %s", val->label);
+            if (val->c >= 0) fprintf(stderr, " + v%d * %d", val->c, val->scale);
+            if (val->disp) fprintf(stderr, " + %lld", (long long)val->disp);
             for (int o = 0; o < 2; o++) {
                 int x = o ? val->b : val->a;
                 if (x < 0) continue;
@@ -17852,6 +18103,8 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
         VEC_FREE(&ops);
         return false;
     }
+    ir_thread_jumps(&b);
+    ir_fold_addresses(&b);
     IrLower L;
     memset(&L, 0, sizeof L);
     L.b = &b;
@@ -17865,6 +18118,20 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     L.bstart = ir_calloc(b.nblocks + 1, sizeof(int));
     L.bend = ir_calloc(b.nblocks + 1, sizeof(int));
     L.next = ir_calloc(b.nblocks + 1, sizeof(int));
+    L.passes = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
+    for (size_t oi = 0; oi < b.order.len; oi++) {
+        IrBlock *blk = &b.blocks[b.order.data[oi]];
+        for (int e = 0; e < 2; e++) {
+            IrEdge *edge = e ? &blk->else_e : &blk->then_e;
+            if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH) || edge->target < 0)
+                continue;
+            IrBlock *t = &b.blocks[edge->target];
+            for (size_t i = 0; i < edge->args.len && i < t->params.len; i++) {
+                int a = edge->args.data[i];
+                if (a >= 0) VEC_PUSH(&L.passes[a], t->params.data[i]);
+            }
+        }
+    }
     ir_intervals(&L);
     ir_allocate(&L);
     if (g_ir_dump) ir_dump(&b, def->name, &L);
@@ -17878,6 +18145,8 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     free(L.bstart);
     free(L.bend);
     free(L.next);
+    for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.passes[v]);
+    free(L.passes);
     VEC_FREE(&L.divs);
     VEC_FREE(&L.stubs);
     ir_builder_free(&b);

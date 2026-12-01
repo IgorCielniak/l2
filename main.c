@@ -16117,20 +16117,28 @@ static int g_ir_words = 0;          /* labels: each word's number */
 
 enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 8 };
 
+/* Conditions: e ne l g le ge (as sc_cc), then unsigned b a be ae. */
+static const char *const ir_cc[10] = {"e", "ne", "l", "g", "le", "ge", "b", "a", "be", "ae"};
+static const int ir_invert[10] = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+static const int ir_mirror[10] = {0, 1, 3, 2, 5, 4, 7, 6, 9, 8};
+
 typedef enum {
     IRK_CONST, IRK_ENTRY, IRK_PARAM, IRK_ADD, IRK_SUB, IRK_MUL, IRK_AND, IRK_OR, IRK_XOR, IRK_SHL, IRK_SHR,
-    IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB
+    IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB, IRK_ADDR,
+    IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS
 } IrKind;
 
 static const char *const ir_kind_names[] = {"const", "entry", "param", "add", "sub", "mul", "and", "or", "xor",
                                             "shl", "shr", "sar", "neg", "bnot", "div", "mod", "cmp", "load",
-                                            "loadb", "store", "storeb"};
+                                            "loadb", "store", "storeb", "addr", "min", "max", "umin", "umax",
+                                            "abs"};
 
 typedef struct {
     IrKind kind;
     int block;
     int a, b;       /* operands (value numbers), -1 for none */
     int64_t k;      /* const: the value; entry: the cell; param: its index; cmp: the condition (sc_cc) */
+    const char *label;   /* addr: the label */
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16209,7 +16217,7 @@ static void ir_state_free(IrState *s) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k};
+    IrValue v = {kind, b->cur, x, y, k, NULL};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16233,7 +16241,7 @@ static int ir_insn(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
 static int ir_entry(IrBuilder *b, int k) {
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -16392,7 +16400,10 @@ static void ir_link(IrBuilder *b, int which, int blk) {
     VEC_INIT(&edge->args);
     IrState to = t->state;
     if (!ir_edge_args(b, &b->st, &to, &edge->args)) {
-        ir_fail(b, str_printf("the stacks or locals differ where code joins (%s)", t->label ? t->label : "a branch"));
+        ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %zu and %zu, "
+                              "locals %d and %d)", t->label ? t->label : "a branch",
+                              b->st.base - (int)b->st.vals.len, to.base - (int)to.vals.len, b->st.rvals.len, to.rvals.len,
+                              b->st.nlocals, to.nlocals));
         return;
     }
     VEC_PUSH(&b->blocks[blk].preds, b->cur * 2 + which);
@@ -16458,6 +16469,41 @@ static void *ir_calloc(size_t n, size_t size) {
     return p;
 }
 
+/* Stdlib :asm words the SSA form knows by their code (as asm_body_key
+ * gives it, a final `ret` left out). */
+enum { IRW_NONE, IRW_MIN, IRW_MAX, IRW_UMIN, IRW_UMAX, IRW_ABS, IRW_AND, IRW_OR, IRW_ULT, IRW_UGT, IRW_ULE,
+       IRW_UGE, IRW_RPICK, IRW_4DUP, IRW_ARGC };
+#define IRW_COND(cmov) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\n" cmov " rbx, rax\nmov [r12], rbx"
+#define IRW_LOGIC(op) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\n" \
+    "movzx rcx, cl\nmovzx rdx, dl\n" op " rcx, rdx\nmov [r12], rcx"
+#define IRW_UCMP(set) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\n" set " bl\nmov [r12], rbx"
+static const struct { const char *key; int word; } ir_known_bodies[] = {
+    {IRW_COND("cmovg"), IRW_MIN}, {IRW_COND("cmovl"), IRW_MAX}, {IRW_COND("cmova"), IRW_UMIN},
+    {IRW_COND("cmovb"), IRW_UMAX},
+    {"mov rax, [r12]\ntest rax, rax\njge .done\nneg rax\n.done:\nmov [r12], rax", IRW_ABS},
+    {IRW_LOGIC("and"), IRW_AND}, {IRW_LOGIC("or"), IRW_OR},
+    {IRW_UCMP("setb"), IRW_ULT}, {IRW_UCMP("seta"), IRW_UGT}, {IRW_UCMP("setbe"), IRW_ULE}, {IRW_UCMP("setae"), IRW_UGE},
+    {"mov rcx, [r12]\nadd r12, 8\nmov rax, [r13 + rcx * 8]\nsub r12, 8\nmov [r12], rax", IRW_RPICK},
+    {"mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\nsub r12, 8\nmov [r12], rdx\n"
+     "sub r12, 8\nmov [r12], rcx\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax", IRW_4DUP},
+    {"extern sys_argc\nmov rax, [rel sys_argc]\nsub r12, 8\nmov [r12], rax", IRW_ARGC},
+};
+
+static int ir_known_word(Word *word) {
+    if (!word->asm_def || word->definition || !word->asm_def->body) return IRW_NONE;
+    char *key = asm_body_key(word->asm_def->body);
+    size_t len = strlen(key);
+    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
+    int found = IRW_NONE;
+    for (size_t i = 0; i < sizeof ir_known_bodies / sizeof ir_known_bodies[0]; i++) {
+        if (strcmp(ir_known_bodies[i].key, key) == 0) found = ir_known_bodies[i].word;
+    }
+    free(key);
+    return found;
+}
+
+static char *ir_label_word(Word *word);
+
 /* The ops of body with the words it calls inlined where the SSA form
  * takes them (labels renamed per copy, a copy's `ret` a jump to its end);
  * false (b->fail set) for code it does not take. */
@@ -16498,6 +16544,12 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     return false;
                 }
                 if (word->with_op != WITH_NONE || sc_word_op(word) >= 0) break;
+                char *pushed = ir_label_word(word);
+                if (pushed) {
+                    free(pushed);
+                    break;
+                }
+                if (ir_known_word(word) != IRW_NONE) break;
                 Definition *callee = word->definition;
                 bool small = callee && (word->inline_def || (!word->noinline && (int)callee->body.len <= IR_INLINE_OPS));
                 if (!callee || word->compile_only || word->is_extern || word->in_place || !small
@@ -16529,6 +16581,30 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
     return true;
 }
 
+static bool ao_label_char(char c);
+
+/* The label an :asm word pushes the address of (`lea rax, [rel L]`, then
+ * the push: a `global`'s accessor, mem), or NULL. */
+static char *ir_label_word(Word *word) {
+    if (!word->asm_def || word->definition || !word->asm_def->body) return NULL;
+    if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return NULL;
+    char *key = asm_body_key(word->asm_def->body);
+    size_t len = strlen(key);
+    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
+    const char *head = "lea rax, [rel ", *tail = "]\nsub r12, 8\nmov [r12], rax";
+    char *label = NULL;
+    size_t hl = strlen(head), tl = strlen(tail);
+    len = strlen(key);
+    if (len > hl + tl && strncmp(key, head, hl) == 0 && strcmp(key + len - tl, tail) == 0) {
+        size_t n = len - hl - tl;
+        bool plain = n > 0;
+        for (size_t i = 0; i < n; i++) if (!ao_label_char(key[hl + i])) plain = false;
+        if (plain) label = ct_strndup(key + hl, n);
+    }
+    free(key);
+    return label;
+}
+
 static int ir_binary(IrBuilder *b, IrKind kind, int x, int y) {
     int64_t p, q;
     if (ir_is_const(b, x, &p) && ir_is_const(b, y, &q)) {
@@ -16555,7 +16631,9 @@ static int ir_binary(IrBuilder *b, IrKind kind, int x, int y) {
 static int ir_compare(IrBuilder *b, int cc, int x, int y) {
     int64_t p, q;
     if (ir_is_const(b, x, &p) && ir_is_const(b, y, &q)) {
-        bool r = cc == 0 ? p == q : cc == 1 ? p != q : cc == 2 ? p < q : cc == 3 ? p > q : cc == 4 ? p <= q : p >= q;
+        uint64_t up = (uint64_t)p, uq = (uint64_t)q;
+        bool r = cc == 0 ? p == q : cc == 1 ? p != q : cc == 2 ? p < q : cc == 3 ? p > q : cc == 4 ? p <= q
+               : cc == 5 ? p >= q : cc == 6 ? up < uq : cc == 7 ? up > uq : cc == 8 ? up <= uq : up >= uq;
         return ir_const(b, r ? 1 : 0);
     }
     return ir_insn(b, IRK_CMP, x, y, cc);
@@ -16598,6 +16676,75 @@ static void ir_word(IrBuilder *b, Word *word) {
         }
         ir_push(b, IR_LOCAL(word->with_b));
         return;
+    }
+    char *pushed = ir_label_word(word);
+    if (pushed) {
+        int v = ir_insn(b, IRK_ADDR, -1, -1, 0);
+        b->values.data[v].label = pushed;
+        ir_push(b, v);
+        return;
+    }
+    int known = ir_known_word(word);
+    if (known != IRW_NONE) {
+        switch (known) {
+            case IRW_MIN: case IRW_MAX: case IRW_UMIN: case IRW_UMAX: {
+                int y = ir_pop_value(b), x = ir_pop_value(b);
+                int64_t p, q;
+                if (ir_is_const(b, x, &p) && ir_is_const(b, y, &q)) {
+                    uint64_t up = (uint64_t)p, uq = (uint64_t)q;
+                    int64_t r = known == IRW_MIN ? (p < q ? p : q) : known == IRW_MAX ? (p > q ? p : q)
+                              : known == IRW_UMIN ? (int64_t)(up < uq ? up : uq) : (int64_t)(up > uq ? up : uq);
+                    ir_push(b, ir_const(b, r));
+                } else {
+                    IrKind kind = known == IRW_MIN ? IRK_MIN : known == IRW_MAX ? IRK_MAX
+                                : known == IRW_UMIN ? IRK_UMIN : IRK_UMAX;
+                    ir_push(b, ir_insn(b, kind, x, y, 0));
+                }
+                return;
+            }
+            case IRW_ABS: {
+                int x = ir_pop_value(b);
+                int64_t p;
+                if (ir_is_const(b, x, &p)) ir_push(b, ir_const(b, p < 0 ? (int64_t)(0 - (uint64_t)p) : p));
+                else ir_push(b, ir_insn(b, IRK_ABS, x, -1, 0));
+                return;
+            }
+            case IRW_AND: case IRW_OR: {
+                int y = ir_pop_value(b), x = ir_pop_value(b);
+                int fx = ir_compare(b, 1, x, ir_const(b, 0)), fy = ir_compare(b, 1, y, ir_const(b, 0));
+                ir_push(b, ir_binary(b, known == IRW_AND ? IRK_AND : IRK_OR, fx, fy));
+                return;
+            }
+            case IRW_ULT: case IRW_UGT: case IRW_ULE: case IRW_UGE: {
+                int y = ir_pop_value(b), x = ir_pop_value(b);
+                ir_push(b, ir_compare(b, 6 + (known - IRW_ULT), x, y));
+                return;
+            }
+            case IRW_RPICK: {
+                int depth = ir_pop_value(b);
+                int64_t k;
+                if (!ir_is_const(b, depth, &k) || k < 0 || k >= (int64_t)b->st.rvals.len) {
+                    ir_fail(b, str_dup("rpick of a value not pushed here"));
+                    return;
+                }
+                ir_push(b, b->st.rvals.data[b->st.rvals.len - 1 - k]);
+                return;
+            }
+            case IRW_4DUP: {
+                int v[4];
+                for (int k = 3; k >= 0; k--) v[k] = ir_pop(b);
+                for (int r = 0; r < 2; r++) for (int k = 0; k < 4; k++) ir_push(b, v[k]);
+                return;
+            }
+            case IRW_ARGC: {
+                int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
+                b->values.data[addr].label = "sys_argc";
+                ir_push(b, ir_insn(b, IRK_LOAD, addr, -1, 0));
+                return;
+            }
+            default:
+                break;
+        }
     }
     ScOp op = (ScOp)sc_word_op(word);
     for (size_t i = 0; i < sizeof sc_shuffles / sizeof sc_shuffles[0]; i++) {
@@ -17192,7 +17339,7 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
         int t = a;
         a = c;
         c = t;
-        cc = sc_mirror[cc];
+        cc = ir_mirror[cc];
     }
     const char *x = ir_get(L, a, "r11");
     char *y = ir_src(L, c, "r15");
@@ -17312,10 +17459,47 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
         case IRK_DIV: case IRK_MOD:
             ir_emit_div(L, v);
             return;
+        case IRK_MIN: case IRK_MAX: case IRK_UMIN: case IRK_UMAX: {
+            /* a, replaced by b when b is the smaller (larger) */
+            static const char *const moves[] = {"cmovg", "cmovl", "cmova", "cmovb"};
+            const char *d = ir_dest(L, v);
+            const char *y = ir_get(L, val->b, "r15");
+            if (strcmp(y, d) == 0) {
+                ir_emitf(L, "    mov r15, %s", y);
+                y = "r15";
+            }
+            if (!ir_in_reg(L, val->a, d)) {
+                char *s = ir_src(L, val->a, "r11");
+                ir_emitf(L, "    mov %s, %s", d, s);
+                free(s);
+            }
+            ir_emitf(L, "    cmp %s, %s", d, y);
+            ir_emitf(L, "    %s %s, %s", moves[val->kind - IRK_MIN], d, y);
+            ir_store_dest(L, v, d);
+            return;
+        }
+        case IRK_ABS: {
+            const char *d = ir_dest(L, v);
+            const char *x = ir_get(L, val->a, "r15");
+            if (strcmp(x, "r15") != 0) {
+                ir_emitf(L, "    mov r15, %s", x);
+            }
+            if (strcmp(d, "r15") != 0) ir_emitf(L, "    mov %s, r15", d);
+            ir_emitf(L, "    neg %s", d);
+            ir_emitf(L, "    cmovl %s, r15", d);
+            ir_store_dest(L, v, d);
+            return;
+        }
+        case IRK_ADDR: {
+            const char *d = ir_dest(L, v);
+            ir_emitf(L, "    lea %s, [rel %s]", d, val->label);
+            ir_store_dest(L, v, d);
+            return;
+        }
         case IRK_CMP: {
             int cc = ir_emit_cmp(L, val->a, val->b, (int)val->k);
             const char *d = ir_dest(L, v);
-            ir_emitf(L, "    set%s r11b", sc_cc[cc]);
+            ir_emitf(L, "    set%s r11b", ir_cc[cc]);
             ir_emitf(L, "    movzx %s, r11b", d);
             ir_store_dest(L, v, d);
             return;
@@ -17514,13 +17698,13 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     if (th->target == next || (el->target == next && th_moves && !el_moves)) {
         /* fall into then (or jump to it after its moves) */
         char *to = el_moves ? ir_edge_stub(L, el, bi, 1) : str_dup(el_label);
-        ir_emitf(L, "    j%s %s", sc_cc[sc_invert[cc]], to);
+        ir_emitf(L, "    j%s %s", ir_cc[ir_invert[cc]], to);
         free(to);
         ir_emit_moves(L, th);
         if (th->target != next) ir_emitf(L, "    jmp %s", th_label);
     } else {
         char *to = th_moves ? ir_edge_stub(L, th, bi, 0) : str_dup(th_label);
-        ir_emitf(L, "    j%s %s", sc_cc[cc], to);
+        ir_emitf(L, "    j%s %s", ir_cc[cc], to);
         free(to);
         ir_emit_moves(L, el);
         if (el->target != next) ir_emitf(L, "    jmp %s", el_label);
@@ -17574,7 +17758,8 @@ static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
             int v = blk->insns.data[i];
             IrValue *val = &b->values.data[v];
             fprintf(stderr, "    v%d = %s", v, ir_kind_names[val->kind]);
-            if (val->kind == IRK_CMP) fprintf(stderr, " %s", sc_cc[val->k]);
+            if (val->kind == IRK_CMP) fprintf(stderr, " %s", ir_cc[val->k]);
+            if (val->kind == IRK_ADDR) fprintf(stderr, " %s", val->label);
             for (int o = 0; o < 2; o++) {
                 int x = o ? val->b : val->a;
                 if (x < 0) continue;

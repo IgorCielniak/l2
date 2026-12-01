@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Randomized check of l2c's -O3 SSA form: random words of plain stack code
+(shuffles, arithmetic, comparisons, constant shifts and divisions, pick,
+memory, the return stack, `with` locals, if/else, for, while and begin
+loops, small words inlined into them) print the same and exit the same
+built with -O3 as without any optimization (--no-peephole), and most of
+them do go through the SSA form (--ir-report).
+
+    python3 tools/test_ir.py                  # 150 programs, seed 1
+    python3 tools/test_ir.py -n 1000 --seed 7 -v
+"""
+
+from __future__ import annotations
+
+import argparse
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+L2C = ROOT / "build" / "l2c"
+
+BINARY = ["+", "-", "*", "band", "bor", "bxor", "==", "!=", "<", ">", "<=", ">=", "min", "max"]
+UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]
+SHUFFLE = [("dup", 1, 1), ("drop", 1, -1), ("swap", 2, 0), ("over", 2, 1), ("rot", 3, 0), ("-rot", 3, 0),
+           ("nip", 2, -1), ("tuck", 2, 1), ("2dup", 2, 2), ("2drop", 2, -2), ("2swap", 4, 0), ("2over", 4, 2)]
+CONSTANTS = [0, 1, 2, 3, 7, -1, -5, 13, 100, 2 ** 31, -(2 ** 33), 255, 2 ** 62]
+
+
+def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, helpers: int) -> str:
+    """Words that leave the stack `depth` deep (it starts `depth` deep)."""
+    out = []
+    d = depth
+    for _ in range(size):
+        choice = rng.random()
+        if choice < 0.16 or d < 1:
+            out.append(str(rng.choice(CONSTANTS)))
+            d += 1
+        elif choice < 0.34 and d >= 2:
+            out.append(rng.choice(BINARY))
+            d -= 1
+        elif choice < 0.40:
+            out.append(rng.choice(UNARY))
+        elif choice < 0.44 and d >= 1:
+            out.append(f"{rng.randint(0, 70)} {rng.choice(['shl', 'shr', 'sar'])}")
+        elif choice < 0.48 and d >= 1:
+            out.append(f"{rng.choice([3, -7, 1, 10, 8, -16, 1000000007, -1, 2, 64])} {rng.choice(['/', '%'])}")
+        elif choice < 0.52 and d >= 1:
+            k = rng.randrange(min(d, 6))
+            out.append(f"{k} pick")
+            d += 1
+        elif choice < 0.64:
+            name, need, delta = rng.choice(SHUFFLE)
+            if d >= need and d + delta >= 1:
+                out.append(name)
+                d += delta
+        elif choice < 0.72 and cells:
+            cell = rng.randrange(cells)
+            if rng.random() < 0.5:
+                out.append(f"v{cell} @")
+                d += 1
+            elif d >= 1:
+                out.append(f"v{cell} swap !")
+                d -= 1
+        elif choice < 0.75:
+            # memory: a cell of the buffer the caller passes on the return stack's side
+            out.append("buf @ 1 + buf swap !")
+        elif choice < 0.78 and d >= 1:
+            out.append(">r r@ r> +")
+        elif choice < 0.82 and helpers and d >= 2:
+            out.append(f"h{rng.randrange(helpers)}")
+            d -= 1
+        elif choice < 0.87 and nest < 2 and d >= 1:
+            inner = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
+            if rng.random() < 0.3:
+                out.append(f"if {inner} end")
+            else:
+                other = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
+                out.append(f"if {inner} else {other} end")
+            d -= 1
+        elif choice < 0.91 and nest < 2:
+            body = gen_block(rng, d, rng.randint(1, 6), nest + 1, cells, helpers)
+            out.append(f"{rng.randint(0, 4)} for {body} r@ + end")
+        elif choice < 0.95 and nest < 2:
+            body = gen_block(rng, d, rng.randint(1, 5), nest + 1, cells, helpers)
+            if rng.random() < 0.5:
+                out.append(f"0 while dup {rng.randint(0, 3)} < do >r {body} r> 1 + end drop")
+            else:
+                out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end >r {body} r> again drop")
+        elif d >= 1 and nest < 2:
+            # a flag of `c1 if c2 else 0 end` branched on at once
+            out.append(f"dup 0 > if dup 50 < else 0 end if 1 + else 2 - end")
+    while d > depth:
+        out.append(rng.choice(["+", "bxor", "drop", "nip", "-"]))
+        d -= 1
+    while d < depth:
+        out.append("42")
+        d += 1
+    return " ".join(out)
+
+
+def gen_program(rng: random.Random) -> str:
+    cells = rng.randint(0, 3)
+    helpers = rng.randint(0, 2)
+    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", ""]
+    for h in range(helpers):
+        # two values in, one out; a small word the SSA form inlines
+        lines += [f"word h{h} {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} {rng.choice(['+', '-', 'bxor', '*'])} end",
+                  ""]
+    names = " ".join(f"v{i}" for i in range(cells))
+    # body takes three values from main's stack, and `cells` more for its locals
+    block = gen_block(rng, 3, rng.randint(10, 40), 0, cells, helpers)
+    if cells:
+        lines += [f"word body with {names} in {block} end end", ""]
+    else:
+        lines += [f"word body {block} end", ""]
+    inits = " ".join(str(rng.randint(-9, 9)) for _ in range(cells))
+    lines += ["word main", f"    11 22 33 {inits} body", "    puti cr puti cr puti cr buf @ puti cr", "    0", "end"]
+    return "\n".join(lines) + "\n"
+
+
+def build_and_run(source: Path, exe: Path, flags: list) -> tuple:
+    build = subprocess.run([str(L2C), str(source), "-o", str(exe), "--no-cache", *flags],
+                           capture_output=True, text=True, cwd=ROOT)
+    if build.returncode != 0:
+        return ("build failed", build.stderr[-2000:]), build.stderr
+    try:
+        proc = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        return ("timeout", ""), build.stderr
+    return (proc.returncode, proc.stdout), build.stderr
+
+
+def check(count: int, seed: int) -> tuple:
+    """(failures, programs whose body went through the SSA form)."""
+    failures = []
+    compiled = 0
+    with tempfile.TemporaryDirectory(prefix="l2-ir-") as tmp:
+        tmpdir = Path(tmp)
+
+        def one(i: int) -> tuple:
+            rng = random.Random(seed * 100003 + i)
+            text = gen_program(rng)
+            source = tmpdir / f"p{i}.sl"
+            source.write_text(text)
+            plain, _ = build_and_run(source, tmpdir / f"p{i}_plain", ["--no-peephole"])
+            fast, report = build_and_run(source, tmpdir / f"p{i}_o3", ["-O3", "--ir-report"])
+            return i, text, plain, fast, "[ir] body: compiled" in report
+
+        with ThreadPoolExecutor() as pool:
+            for i, text, plain, fast, took in pool.map(one, range(count)):
+                compiled += took
+                if plain != fast:
+                    failures.append((i, text, plain, fast))
+    return failures, compiled
+
+
+@unittest.skipUnless(L2C.exists(), "build/l2c is not built")
+class IrTests(unittest.TestCase):
+    def test_random_words(self) -> None:
+        count = 150
+        failures, compiled = check(count, 1)
+        self.assertEqual([], [(i, text, plain, fast) for i, text, plain, fast in failures[:2]])
+        self.assertGreater(compiled, count * 3 // 4, "most bodies go through the SSA form")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-n", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("-v", action="store_true", help="print the failing programs")
+    args, rest = parser.parse_known_args()
+    if not args.n:
+        unittest.main(argv=[sys.argv[0], *rest])
+        return 0
+    failures, compiled = check(args.n, args.seed)
+    print(f"{args.n} programs, {compiled} through the SSA form, {len(failures)} differ")
+    for i, text, plain, fast in failures[:5]:
+        print(f"--- program {i}: plain {plain!r}\n    -O3 {fast!r}")
+        if args.v:
+            print(text)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

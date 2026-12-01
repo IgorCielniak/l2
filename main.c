@@ -17621,6 +17621,8 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
             continue;
         }
         if (!ir_pure(v->kind) && !ir_reads_memory(v->kind)) continue;
+        /* a comparison is cheaper made again than kept as a flag */
+        if (v->kind == IRK_CMP || v->kind == IRK_SEL) continue;
         IrKey key;
         memset(&key, 0, sizeof key);
         key.kind = v->kind;
@@ -17814,6 +17816,80 @@ static void ir_gvn(IrBuilder *b) {
     free(repl);
     for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&children[i]);
     free(children);
+    ir_dom_free(b, &d);
+}
+
+/* A loop whose head only tests (a few instructions, then a branch): the
+ * blocks that jump back to it test a copy themselves, so each round takes
+ * one branch.  Run on the form as built, where a block reads other
+ * blocks' values only through its parameters. */
+static void ir_rotate_loops(IrBuilder *b) {
+    IrDom d;
+    ir_dominators(b, &d);
+    size_t n = b->order.len;
+    for (size_t oi = 0; oi < n; oi++) {
+        int li = b->order.data[oi];
+        IrBlock *latch = &b->blocks[li];
+        if (latch->term != IRT_JUMP) continue;
+        int hi = latch->then_e.target;
+        IrBlock *head = &b->blocks[hi];
+        if (hi == li || head->term != IRT_BRANCH || head->insns.len > 4 || !ir_dominates(&d, hi, li)) continue;
+        bool plain = true;
+        for (size_t i = 0; i < head->insns.len && plain; i++) {
+            IrKind k = b->values.data[head->insns.data[i]].kind;
+            if (!ir_pure(k) && !ir_reads_memory(k)) plain = false;
+            if (k == IRK_DIV || k == IRK_MOD) plain = false;
+        }
+        if (!plain) continue;
+        /* a copy of the head's code, its parameters read as the latch passes them */
+        int nv = (int)b->values.len;
+        int *map = ir_calloc((size_t)nv + 1, sizeof(int));
+        for (int v = 0; v < nv; v++) map[v] = v;
+        for (size_t i = 0; i < head->params.len; i++) map[head->params.data[i]] = latch->then_e.args.data[i];
+        IntVec copies;
+        VEC_INIT(&copies);
+        for (size_t i = 0; i < head->insns.len; i++) {
+            int orig = b->blocks[hi].insns.data[i];
+            IrValue copy = b->values.data[orig];
+            copy.block = li;
+#define IR_M(x) do { if ((x) >= 0 && (x) < nv) (x) = map[(x)]; } while (0)
+            IR_M(copy.a);
+            IR_M(copy.b);
+            IR_M(copy.c);
+            for (int x = 0; x < copy.nargs; x++) IR_M(copy.args[x]);
+            VEC_PUSH(&b->values, copy);
+            map[orig] = (int)b->values.len - 1;
+            VEC_PUSH(&copies, (int)b->values.len - 1);
+        }
+        latch = &b->blocks[li];
+        head = &b->blocks[hi];
+        for (size_t i = 0; i < copies.len; i++) VEC_PUSH(&latch->insns, copies.data[i]);
+        VEC_FREE(&copies);
+        int cond = head->cond;
+        IR_M(cond);
+        IrEdge then_e, else_e;
+        then_e.target = head->then_e.target;
+        else_e.target = head->else_e.target;
+        VEC_INIT(&then_e.args);
+        VEC_INIT(&else_e.args);
+        for (size_t i = 0; i < head->then_e.args.len; i++) {
+            int x = head->then_e.args.data[i];
+            IR_M(x);
+            VEC_PUSH(&then_e.args, x);
+        }
+        for (size_t i = 0; i < head->else_e.args.len; i++) {
+            int x = head->else_e.args.data[i];
+            IR_M(x);
+            VEC_PUSH(&else_e.args, x);
+        }
+#undef IR_M
+        free(map);
+        VEC_FREE(&latch->then_e.args);
+        latch->term = IRT_BRANCH;
+        latch->cond = cond;
+        latch->then_e = then_e;
+        latch->else_e = else_e;
+    }
     ir_dom_free(b, &d);
 }
 
@@ -19180,6 +19256,7 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
         VEC_FREE(&ops);
         return false;
     }
+    ir_rotate_loops(&b);
     ir_thread_jumps(&b);
     ir_if_convert(&b);
     ir_thread_jumps(&b);

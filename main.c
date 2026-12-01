@@ -16129,13 +16129,13 @@ typedef enum {
     IRK_CONST, IRK_ENTRY, IRK_PARAM, IRK_ADD, IRK_SUB, IRK_MUL, IRK_AND, IRK_OR, IRK_XOR, IRK_SHL, IRK_SHR,
     IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB, IRK_ADDR,
     IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS, IRK_SLOAD, IRK_PUT, IRK_RPUT, IRK_CALL, IRK_RLOAD, IRK_RPOP,
-    IRK_ADJ, IRK_SYSCALL
+    IRK_ADJ, IRK_SYSCALL, IRK_SEL
 } IrKind;
 
 static const char *const ir_kind_names[] = {"const", "entry", "param", "add", "sub", "mul", "and", "or", "xor",
                                             "shl", "shr", "sar", "neg", "bnot", "div", "mod", "cmp", "load",
                                             "loadb", "store", "storeb", "addr", "min", "max", "umin", "umax",
-                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj", "syscall"};
+                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj", "syscall", "sel"};
 
 typedef struct {
     IrKind kind;
@@ -17226,6 +17226,298 @@ static void ir_kill(IrBuilder *b, int v) {
     val->a = val->b = val->c = -1;
 }
 
+/* Instructions an if-conversion may run on both ways: cheap, no memory, no traps. */
+static bool ir_speculable(IrValue *v) {
+    switch (v->kind) {
+        case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL: case IRK_SHR:
+        case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_MIN: case IRK_MAX: case IRK_UMIN:
+        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_CONST:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/* The edges' targets' predecessors, counted. */
+static int *ir_pred_counts(IrBuilder *b) {
+    int *preds = ir_calloc(b->nblocks + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH) preds[blk->then_e.target]++;
+        if (blk->term == IRT_BRANCH) preds[blk->else_e.target]++;
+    }
+    return preds;
+}
+
+/* Replace uses of block blk's parameters (anywhere: the blocks it
+ * dominates may read them) by the values its one way in passes. */
+static void ir_inline_params(IrBuilder *b, int blk, IrEdge *in) {
+    IntVec args;
+    VEC_INIT(&args);
+    for (size_t i = 0; i < in->args.len; i++) VEC_PUSH(&args, in->args.data[i]);
+#define IR_SUB(x) do { int *x_ = &(x); if (*x_ >= 0 && b->values.data[*x_].kind == IRK_PARAM \
+        && b->values.data[*x_].block == blk) *x_ = args.data[b->values.data[*x_].k]; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_SUB(v->a);
+            IR_SUB(v->b);
+            IR_SUB(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_SUB(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_SUB(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_SUB(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_SUB(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_SUB(t->ret_vals.data[i]);
+    }
+#undef IR_SUB
+    VEC_FREE(&args);
+}
+
+/* A branch on a comparison around a little code that only computes (if x
+ * then a else b, or if x then a): both ways' code in the branching block,
+ * the joined values chosen by cmov. */
+static void ir_if_convert(IrBuilder *b) {
+    for (int round = 0; round < 4; round++) {
+        bool changed = false;
+        int *preds = ir_pred_counts(b);
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *blk = &b->blocks[bi];
+            if (blk->term != IRT_BRANCH) continue;
+            IrValue *cond = &b->values.data[blk->cond];
+            if (cond->kind != IRK_CMP) continue;
+            /* each side: a block of a few instructions jumping to the join, or the join itself */
+            int side[2] = {blk->then_e.target, blk->else_e.target}, join = -1;
+            bool small[2];
+            for (int s = 0; s < 2; s++) {
+                IrBlock *t = &b->blocks[side[s]];
+                small[s] = side[s] != bi && preds[side[s]] == 1 && t->term == IRT_JUMP && t->insns.len <= 3;
+                for (size_t i = 0; small[s] && i < t->insns.len; i++) {
+                    if (!ir_speculable(&b->values.data[t->insns.data[i]])) small[s] = false;
+                }
+            }
+            if (small[0] && small[1] && b->blocks[side[0]].then_e.target == b->blocks[side[1]].then_e.target) {
+                join = b->blocks[side[0]].then_e.target;
+            } else if (small[0] && b->blocks[side[0]].then_e.target == side[1]) {
+                join = side[1];
+                small[1] = false;
+            } else if (small[1] && b->blocks[side[1]].then_e.target == side[0]) {
+                join = side[0];
+                small[0] = false;
+            } else {
+                continue;
+            }
+            if (join == bi || (small[0] && side[0] == join) || (small[1] && side[1] == join)) continue;
+            /* the values the join gets on each way */
+            IrEdge *ways[2];
+            for (int s = 0; s < 2; s++) {
+                IrEdge *e = s ? &blk->else_e : &blk->then_e;
+                if (small[s]) {
+                    ir_inline_params(b, side[s], e);
+                    IrBlock *t = &b->blocks[side[s]];
+                    for (size_t i = 0; i < t->insns.len; i++) {
+                        b->values.data[t->insns.data[i]].block = bi;
+                        VEC_PUSH(&b->blocks[bi].insns, t->insns.data[i]);
+                    }
+                    ways[s] = &b->blocks[side[s]].then_e;
+                } else {
+                    ways[s] = e;
+                }
+            }
+            blk = &b->blocks[bi];
+            cond = &b->values.data[blk->cond];
+            IntVec args;
+            VEC_INIT(&args);
+            for (size_t i = 0; i < ways[0]->args.len; i++) {
+                int x = ways[0]->args.data[i], y = ways[1]->args.data[i];
+                if (x == y) {
+                    VEC_PUSH(&args, x);
+                    continue;
+                }
+                int sel = ir_value(b, IRK_SEL, cond->a, cond->b, cond->k);
+                b->values.data[sel].block = bi;
+                b->values.data[sel].nargs = 2;
+                b->values.data[sel].args[0] = x;   /* condition true */
+                b->values.data[sel].args[1] = y;
+                VEC_PUSH(&b->blocks[bi].insns, sel);
+                VEC_PUSH(&args, sel);
+                cond = &b->values.data[blk->cond];
+            }
+            blk = &b->blocks[bi];
+            IntVec old_then = blk->then_e.args, old_else = blk->else_e.args;
+            blk->term = IRT_JUMP;
+            blk->then_e.target = join;
+            blk->then_e.args = args;
+            VEC_INIT(&blk->else_e.args);
+            blk->else_e.target = -1;
+            if (!small[0]) VEC_FREE(&old_then);
+            if (!small[1]) VEC_FREE(&old_else);
+            changed = true;
+        }
+        free(preds);
+        if (!changed) break;
+        /* blocks no way reaches any more leave the order */
+        bool *reached = ir_calloc(b->nblocks + 1, sizeof(bool));
+        reached[b->order.data[0]] = true;
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            IrBlock *blk = &b->blocks[b->order.data[oi]];
+            if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH) reached[blk->then_e.target] = true;
+            if (blk->term == IRT_BRANCH) reached[blk->else_e.target] = true;
+        }
+        size_t k = 0;
+        for (size_t oi = 0; oi < b->order.len; oi++) if (reached[b->order.data[oi]]) b->order.data[k++] = b->order.data[oi];
+        b->order.len = k;
+        free(reached);
+    }
+}
+
+/* Every use of value `from` (operands, conditions, edges, results) as `to`. */
+static void ir_substitute(IrBuilder *b, int from, int to) {
+#define IR_S(x) do { if ((x) == from) (x) = to; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_S(v->a);
+            IR_S(v->b);
+            IR_S(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_S(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_S(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_S(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_S(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_S(t->ret_vals.data[i]);
+    }
+#undef IR_S
+}
+
+/* The value of a pure instruction on constants (false: not one of those,
+ * or it would trap). */
+static bool ir_eval(IrKind kind, int64_t p, int64_t q, int64_t cc, int64_t *out) {
+    uint64_t up = (uint64_t)p, uq = (uint64_t)q;
+    switch (kind) {
+        case IRK_ADD: *out = (int64_t)(up + uq); return true;
+        case IRK_SUB: *out = (int64_t)(up - uq); return true;
+        case IRK_MUL: *out = (int64_t)(up * uq); return true;
+        case IRK_AND: *out = p & q; return true;
+        case IRK_OR: *out = p | q; return true;
+        case IRK_XOR: *out = p ^ q; return true;
+        case IRK_SHL: *out = (int64_t)(up << (q & 63)); return true;
+        case IRK_SHR: *out = (int64_t)(up >> (q & 63)); return true;
+        case IRK_SAR: *out = p >> (q & 63); return true;
+        case IRK_NEG: *out = (int64_t)(0 - up); return true;
+        case IRK_BNOT: *out = ~p; return true;
+        case IRK_ABS: *out = p < 0 ? (int64_t)(0 - up) : p; return true;
+        case IRK_MIN: *out = p < q ? p : q; return true;
+        case IRK_MAX: *out = p > q ? p : q; return true;
+        case IRK_UMIN: *out = (int64_t)(up < uq ? up : uq); return true;
+        case IRK_UMAX: *out = (int64_t)(up > uq ? up : uq); return true;
+        case IRK_DIV: case IRK_MOD:
+            if (q == 0 || (q == -1 && p == INT64_MIN)) return false;
+            *out = kind == IRK_DIV ? p / q : p % q;
+            return true;
+        case IRK_CMP: {
+            bool r = cc == 0 ? p == q : cc == 1 ? p != q : cc == 2 ? p < q : cc == 3 ? p > q : cc == 4 ? p <= q
+                   : cc == 5 ? p >= q : cc == 6 ? up < uq : cc == 7 ? up > uq : cc == 8 ? up <= uq : up >= uq;
+            *out = r;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+/* Instructions whose operands became constants (a parameter replaced by
+ * what its one way in passes) are constants; branches on constants jump. */
+static void ir_fold_known(IrBuilder *b) {
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            int64_t p = 0, q = 0, r;
+            bool unary = v->kind == IRK_NEG || v->kind == IRK_BNOT || v->kind == IRK_ABS;
+            if (v->kind == IRK_SEL) {
+                if (ir_is_const(b, v->a, &p) && ir_is_const(b, v->b, &q) && ir_eval(IRK_CMP, p, q, v->k, &r)) {
+                    int pick = r ? v->args[0] : v->args[1];
+                    v->kind = IRK_CONST;    /* dropped; its uses read the value picked */
+                    v->a = v->b = v->c = -1;
+                    v->nargs = 0;
+                    ir_substitute(b, id, pick);
+                    t = &b->blocks[b->order.data[oi]];
+                }
+                continue;
+            }
+            if (!ir_is_const(b, v->a, &p) || (!unary && !ir_is_const(b, v->b, &q))) continue;
+            if (!ir_eval(v->kind, p, q, v->k, &r)) continue;
+            v->kind = IRK_CONST;
+            v->k = r;
+            v->a = v->b = v->c = -1;
+        }
+        if (t->term == IRT_BRANCH && ir_is_const(b, t->cond, NULL)) {
+            int64_t k = b->values.data[t->cond].k;
+            if (!k) {
+                VEC_FREE(&t->then_e.args);
+                t->then_e = t->else_e;
+                VEC_INIT(&t->else_e.args);
+            } else {
+                VEC_FREE(&t->else_e.args);
+            }
+            t->else_e.target = -1;
+            t->term = IRT_JUMP;
+        }
+    }
+}
+
+/* A block that jumps to a block nothing else reaches takes that block's
+ * code and its way out. */
+static void ir_merge_blocks(IrBuilder *b) {
+    for (int round = 0; round < 64; round++) {
+        bool changed = false;
+        int *preds = ir_pred_counts(b);
+        for (size_t oi = 0; oi < b->order.len && !changed; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *blk = &b->blocks[bi];
+            if (blk->term != IRT_JUMP) continue;
+            int ti = blk->then_e.target;
+            if (ti == bi || ti == b->order.data[0] || preds[ti] != 1) continue;
+            ir_inline_params(b, ti, &blk->then_e);
+            IrBlock *t = &b->blocks[ti];
+            blk = &b->blocks[bi];
+            for (size_t i = 0; i < t->insns.len; i++) {
+                b->values.data[t->insns.data[i]].block = bi;
+                VEC_PUSH(&blk->insns, t->insns.data[i]);
+            }
+            VEC_FREE(&blk->then_e.args);
+            blk->term = t->term;
+            blk->cond = t->cond;
+            blk->then_e = t->then_e;
+            blk->else_e = t->else_e;
+            blk->ret_base = t->ret_base;
+            blk->ret_vals = t->ret_vals;
+            VEC_INIT(&t->then_e.args);
+            VEC_INIT(&t->else_e.args);
+            VEC_INIT(&t->ret_vals);
+            t->term = IRT_NONE;
+            /* the merged block's place in the order goes */
+            size_t k = 0;
+            for (size_t j = 0; j < b->order.len; j++) if (b->order.data[j] != ti) b->order.data[k++] = b->order.data[j];
+            b->order.len = k;
+            changed = true;
+        }
+        free(preds);
+        if (!changed) break;
+    }
+}
+
 /* Edges into a block that only jumps on go straight to where it jumps,
  * its parameters replaced by what the edge passes. */
 static void ir_thread_jumps(IrBuilder *b) {
@@ -17946,6 +18238,31 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
             return;
+        case IRK_SEL: {
+            /* cmp, then the false value and a cmov of the true one */
+            int cc = ir_emit_cmp(L, val->a, val->b, (int)val->k);
+            const char *d = ir_dest(L, v);
+            int t = val->args[0], f = val->args[1];
+            if (ir_in_reg(L, t, d) && !ir_in_reg(L, f, d)) {
+                /* d holds the true value: the false one moved in when the condition fails */
+                const char *fx = ir_is_const(L->b, f, NULL) ? ir_get(L, f, "r15") : NULL;
+                char *fs = fx ? str_dup(fx) : ir_src(L, f, "r15");
+                ir_emitf(L, "    cmov%s %s, %s", ir_cc[ir_invert[cc]], d, fs);
+                free(fs);
+            } else {
+                if (!ir_in_reg(L, f, d)) {
+                    char *fs = ir_src(L, f, "r15");
+                    ir_emitf(L, "    mov %s, %s", d, fs);
+                    free(fs);
+                }
+                const char *tx = ir_is_const(L->b, t, NULL) ? ir_get(L, t, "r15") : NULL;
+                char *ts = tx ? str_dup(tx) : ir_src(L, t, "r15");
+                ir_emitf(L, "    cmov%s %s, %s", ir_cc[cc], d, ts);
+                free(ts);
+            }
+            ir_store_dest(L, v, d);
+            return;
+        }
         case IRK_SYSCALL: {
             /* the arguments into rdi rsi rdx r10 r8 r9, the number into rax */
             static const int argreg[6] = {3, 2, 9, 6, 4, 5};
@@ -18414,6 +18731,13 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
         return false;
     }
     ir_thread_jumps(&b);
+    ir_if_convert(&b);
+    ir_thread_jumps(&b);
+    ir_merge_blocks(&b);
+    ir_fold_known(&b);
+    ir_thread_jumps(&b);
+    ir_merge_blocks(&b);
+    ir_fold_known(&b);
     ir_fold_addresses(&b);
     IrLower L;
     memset(&L, 0, sizeof L);

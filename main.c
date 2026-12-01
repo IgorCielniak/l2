@@ -16129,13 +16129,13 @@ typedef enum {
     IRK_CONST, IRK_ENTRY, IRK_PARAM, IRK_ADD, IRK_SUB, IRK_MUL, IRK_AND, IRK_OR, IRK_XOR, IRK_SHL, IRK_SHR,
     IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB, IRK_ADDR,
     IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS, IRK_SLOAD, IRK_PUT, IRK_RPUT, IRK_CALL, IRK_RLOAD, IRK_RPOP,
-    IRK_ADJ
+    IRK_ADJ, IRK_SYSCALL
 } IrKind;
 
 static const char *const ir_kind_names[] = {"const", "entry", "param", "add", "sub", "mul", "and", "or", "xor",
                                             "shl", "shr", "sar", "neg", "bnot", "div", "mod", "cmp", "load",
                                             "loadb", "store", "storeb", "addr", "min", "max", "umin", "umax",
-                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj"};
+                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj", "syscall"};
 
 typedef struct {
     IrKind kind;
@@ -16149,6 +16149,9 @@ typedef struct {
     int64_t disp;
     /* call: the :asm word put in place (else `label` is called) */
     AsmDefinition *asm_def;
+    /* syscall: its arguments (first to rdi), k its number */
+    int args[6];
+    int nargs;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16244,7 +16247,7 @@ static bool ir_frames_same(const IrState *a, const IrState *c) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16268,7 +16271,7 @@ static int ir_insn(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
 static int ir_entry(IrBuilder *b, int k) {
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -16636,8 +16639,14 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
         }
         switch (op.kind) {
             case OP_LITERAL:
-                if (op.lit_kind != LIT_INT) {
-                    ir_fail(b, str_dup("a literal other than an integer"));
+                if (op.lit_kind != LIT_INT && op.lit_kind != LIT_FLOAT && op.lit_kind != LIT_STRING) {
+                    ir_fail(b, str_dup("a literal of another kind"));
+                    return false;
+                }
+                break;
+            case OP_WORD_PTR:
+                if (!op.data.word || !dictionary_lookup(b->ctx->dictionary, op.data.word)) {
+                    ir_fail(b, str_dup("a pointer to an unknown word"));
                     return false;
                 }
                 break;
@@ -16651,6 +16660,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     return false;
                 }
                 if (word->with_op != WITH_NONE || sc_word_op(word) >= 0) break;
+                if (word->asm_def && word->asm_def == g_builtin_syscall_def && !word->definition) break;
                 char *pushed = ir_label_word(word);
                 if (pushed) {
                     free(pushed);
@@ -16843,6 +16853,23 @@ static void ir_word(IrBuilder *b, Word *word) {
             return;
         }
         ir_push(b, IR_LOCAL(start + word->with_b));
+        return;
+    }
+    if (word->asm_def && word->asm_def == g_builtin_syscall_def && !word->definition) {
+        /* [args..., count, number]: both known */
+        int nr = ir_pop_value(b), count = ir_pop_value(b);
+        int64_t number, argc;
+        if (!ir_is_const(b, nr, &number) || !ir_is_const(b, count, &argc) || argc < 0 || argc > 6) {
+            ir_fail(b, str_dup("a syscall whose number or count is not known"));
+            return;
+        }
+        int args[6];
+        for (int i = (int)argc - 1; i >= 0; i--) args[i] = ir_pop_value(b);
+        int v = ir_insn(b, IRK_SYSCALL, -1, -1, number);
+        IrValue *sv = &b->values.data[v];
+        sv->nargs = (int)argc;
+        for (int i = 0; i < argc; i++) sv->args[i] = args[i];
+        ir_push(b, v);
         return;
     }
     char *pushed = ir_label_word(word);
@@ -17040,8 +17067,32 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
         }
         switch (op->kind) {
             case OP_LITERAL:
-                ir_push(b, ir_const(b, op->data.i64));
+                if (op->lit_kind == LIT_FLOAT) {
+                    int64_t bits;
+                    memcpy(&bits, &op->data.f64, sizeof bits);
+                    ir_push(b, ir_const(b, bits));
+                } else if (op->lit_kind == LIT_STRING) {
+                    /* its address and length, as the plain code pushes them */
+                    int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
+                    b->values.data[addr].label = emit_string_literal(b->ctx, op->data.str);
+                    ir_push(b, addr);
+                    ir_push(b, ir_const(b, (int64_t)strlen(op->data.str)));
+                } else {
+                    ir_push(b, ir_const(b, op->data.i64));
+                }
                 break;
+            case OP_WORD_PTR: {
+                Word *target = dictionary_lookup(b->ctx->dictionary, op->data.word);
+                int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
+                if (target->is_extern) {
+                    emit_extern(b->ctx, target->name);
+                    b->values.data[addr].label = target->name;
+                } else {
+                    b->values.data[addr].label = emit_word_label(b->ctx, target->name);
+                }
+                ir_push(b, addr);
+                break;
+            }
             case OP_WORD:
                 ir_word(b, dictionary_lookup(b->ctx->dictionary, op->data.word));
                 break;
@@ -17153,6 +17204,7 @@ static int *ir_use_counts(IrBuilder *b) {
             IR_U(v->a);
             IR_U(v->b);
             IR_U(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_U(v->args[x]);
         }
         if (blk->term == IRT_BRANCH) IR_U(blk->cond);
         if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
@@ -17325,8 +17377,8 @@ typedef struct {
     int *bstart, *bend;
     int *next;             /* block -> the block after it in order, -1 */
     int nslots;
-    IntVec divs;           /* positions of divisions (rax and rdx taken) */
-    IntVec calls;          /* positions of calls (every register taken) */
+    IntVec clobber_at;     /* positions of instructions that take registers ... */
+    IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec *passes;        /* value -> the parameters it is passed to */
     StrVec stubs;          /* code of the edges' moves, after the word */
 } IrLower;
@@ -17339,6 +17391,22 @@ static void ir_count_use(IrLower *L, int v) {
 
 static void ir_bitset_add(uint64_t *set, int v) { set[v >> 6] |= (uint64_t)1 << (v & 63); }
 static bool ir_bitset_has(const uint64_t *set, int v) { return (set[v >> 6] >> (v & 63)) & 1; }
+
+/* The registers an instruction takes (bits of ir_regs: rbx rcx rsi rdi r8
+ * r9 r10 r14 rax rdx): a call all, a division rax and rdx, a syscall rax,
+ * rcx and its argument registers. */
+enum { IR_ALL_REGS = (1 << 10) - 1 };
+static int ir_clobbers(IrValue *v) {
+    if (v->kind == IRK_CALL) return IR_ALL_REGS;
+    if (v->kind == IRK_DIV || v->kind == IRK_MOD) return (1 << 8) | (1 << 9);
+    if (v->kind == IRK_SYSCALL) {
+        static const int argreg[6] = {3, 2, 9, 6, 4, 5};   /* rdi rsi rdx r10 r8 r9 */
+        int mask = (1 << 8) | (1 << 1);
+        for (int i = 0; i < v->nargs; i++) mask |= 1 << argreg[i];
+        return mask;
+    }
+    return 0;
+}
 
 /* Whether a kind of value is a result (stores, calls and the like are not). */
 static bool ir_has_result(IrKind k) {
@@ -17361,6 +17429,7 @@ static void ir_intervals(IrLower *L) {
             ir_count_use(L, v->a);
             ir_count_use(L, v->b);
             ir_count_use(L, v->c);
+            for (int x = 0; x < v->nargs; x++) ir_count_use(L, v->args[x]);
         }
         if (blk->term == IRT_BRANCH) ir_count_use(L, blk->cond);
         if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
@@ -17380,9 +17449,12 @@ static void ir_intervals(IrLower *L) {
         for (size_t i = 0; i < blk->insns.len; i++) {
             int v = blk->insns.data[i];
             L->start[v] = pos;
-            IrKind k = b->values.data[v].kind;
-            if (k == IRK_DIV || k == IRK_MOD) VEC_PUSH(&L->divs, pos);
-            if (k == IRK_CALL) VEC_PUSH(&L->calls, pos);
+            IrValue *iv = &b->values.data[v];
+            int mask = ir_clobbers(iv);
+            if (mask) {
+                VEC_PUSH(&L->clobber_at, pos);
+                VEC_PUSH(&L->clobber_mask, mask);
+            }
             pos += 2;
         }
         L->bend[bi] = pos;
@@ -17412,6 +17484,7 @@ static void ir_intervals(IrLower *L) {
             IR_GEN(v->a);
             IR_GEN(v->b);
             IR_GEN(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_GEN(v->args[x]);
             ir_bitset_add(d, blk->insns.data[i]);
         }
         if (blk->term == IRT_BRANCH) IR_GEN(blk->cond);
@@ -17473,6 +17546,7 @@ static void ir_intervals(IrLower *L) {
             if (v->a >= 0 && L->end[v->a] < p) L->end[v->a] = p;
             if (v->b >= 0 && L->end[v->b] < p) L->end[v->b] = p;
             if (v->c >= 0 && L->end[v->c] < p) L->end[v->c] = p;
+            for (int x = 0; x < v->nargs; x++) if (L->end[v->args[x]] < p) L->end[v->args[x]] = p;
         }
         int t = L->bend[bi];
 #define IR_USE_AT(x) do { int u_ = (x); if (u_ >= 0 && L->end[u_] < t) L->end[u_] = t; } while (0)
@@ -17499,18 +17573,13 @@ static void ir_intervals(IrLower *L) {
     free(defs);
 }
 
-static bool ir_crosses_call(IrLower *L, int v) {
-    for (size_t i = 0; i < L->calls.len; i++) {
-        if (L->start[v] < L->calls.data[i] && L->end[v] > L->calls.data[i]) return true;
+/* The registers a value living across instructions they take may not have. */
+static int ir_forbidden(IrLower *L, int v) {
+    int mask = 0;
+    for (size_t i = 0; i < L->clobber_at.len; i++) {
+        if (L->start[v] < L->clobber_at.data[i] && L->end[v] > L->clobber_at.data[i]) mask |= L->clobber_mask.data[i];
     }
-    return false;
-}
-
-static bool ir_crosses_div(IrLower *L, int v) {
-    for (size_t i = 0; i < L->divs.len; i++) {
-        if (L->start[v] < L->divs.data[i] && L->end[v] > L->divs.data[i]) return true;
-    }
-    return false;
+    return mask;
 }
 
 static int ir_cmp_start(const void *x, const void *y, void *ctx) {
@@ -17567,12 +17636,12 @@ static void ir_allocate(IrLower *L) {
             if (L->end[active.data[j]] > L->start[v]) active.data[k++] = active.data[j];
         }
         active.len = k;
-        if (ir_crosses_call(L, v)) {
+        int forbid = ir_forbidden(L, v);
+        if ((forbid & IR_ALL_REGS) == IR_ALL_REGS) {
             /* a call takes every register: a slot for its whole life */
             L->loc[v] = IR_SLOT + L->nslots++;
             continue;
         }
-        bool no_div_regs = ir_crosses_div(L, v);
         bool taken[IR_NREGS] = {false};
         for (size_t j = 0; j < active.len; j++) {
             int r = L->loc[active.data[j]];
@@ -17583,10 +17652,10 @@ static void ir_allocate(IrLower *L) {
         ir_hints(L, v, hints, &nhints);
         for (int h = 0; h < nhints && reg < 0; h++) {
             int r = hints[h];
-            if (!taken[r] && !(no_div_regs && (r == IR_RAX || r == IR_RDX))) reg = r;
+            if (!taken[r] && !(forbid & (1 << r))) reg = r;
         }
         for (int r = 0; r < IR_NREGS && reg < 0; r++) {
-            if (taken[r] || (no_div_regs && (r == IR_RAX || r == IR_RDX))) continue;
+            if (taken[r] || (forbid & (1 << r))) continue;
             reg = r;
         }
         if (reg >= 0) {
@@ -17598,7 +17667,7 @@ static void ir_allocate(IrLower *L) {
         int victim = -1;
         for (size_t j = 0; j < active.len; j++) {
             int u = active.data[j], r = L->loc[u];
-            if (r < 0 || r >= IR_NREGS || (no_div_regs && (r == IR_RAX || r == IR_RDX))) continue;
+            if (r < 0 || r >= IR_NREGS || (forbid & (1 << r))) continue;
             if (L->end[u] > L->end[v] && (victim < 0 || L->end[u] > L->end[victim])) victim = u;
         }
         if (victim >= 0) {
@@ -17813,6 +17882,8 @@ static void ir_emit_div(IrLower *L, int v) {
     ir_store_dest(L, v, d);
 }
 
+static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int *values);
+
 /* A load's or store's memory operand: [base + index * scale + disp], the
  * base and index put in the scratch registers given when they are not in
  * registers. */
@@ -17841,7 +17912,7 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
     if (fused) return;
     bool result = ir_has_result(val->kind);
     if (result && !ir_has_loc(L, v) && val->kind != IRK_DIV && val->kind != IRK_MOD && val->kind != IRK_LOAD
-        && val->kind != IRK_LOADB) return;     /* nothing reads it */
+        && val->kind != IRK_LOADB && val->kind != IRK_SYSCALL) return;     /* nothing reads it */
     switch (val->kind) {
         case IRK_SLOAD: case IRK_RLOAD: {
             const char *d = ir_dest(L, v);
@@ -17875,6 +17946,21 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
             return;
+        case IRK_SYSCALL: {
+            /* the arguments into rdi rsi rdx r10 r8 r9, the number into rax */
+            static const int argreg[6] = {3, 2, 9, 6, 4, 5};
+            int dst[6];
+            for (int i = 0; i < val->nargs; i++) dst[i] = argreg[i];
+            ir_parallel_moves(L, val->nargs, dst, val->args);
+            ir_emitf(L, "    mov rax, %lld", (long long)val->k);
+            ir_emitf(L, "    syscall");
+            if (ir_has_loc(L, v)) {
+                const char *d = ir_dest(L, v);
+                if (strcmp(d, "rax") != 0) ir_emitf(L, "    mov %s, rax", d);
+                ir_store_dest(L, v, d);
+            }
+            return;
+        }
         case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR:
             ir_emit_binary(L, v);
             return;
@@ -17997,18 +18083,17 @@ static char *ir_loc_text(int loc) {
     return str_dup(ir_regs[loc]);
 }
 
-/* The moves of an edge into its target's parameters, all at once. */
-static void ir_emit_moves(IrLower *L, IrEdge *edge) {
-    IrBlock *t = &L->b->blocks[edge->target];
-    int n = (int)edge->args.len;
+/* Moves of values into locations (registers or slots; -1: none), all at
+ * once. */
+static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int *values) {
     int *dst = ir_calloc((size_t)n + 1, sizeof(int)), *src = ir_calloc((size_t)n + 1, sizeof(int));
     int64_t *imm = ir_calloc((size_t)n + 1, sizeof(int64_t));
     bool *is_imm = ir_calloc((size_t)n + 1, sizeof(bool)), *done = ir_calloc((size_t)n + 1, sizeof(bool));
     for (int i = 0; i < n; i++) {
-        int p = t->params.data[i], a = edge->args.data[i];
+        int a = values[i];
         done[i] = true;
-        if (!ir_has_loc(L, p)) continue;
-        dst[i] = L->loc[p];
+        if (dst_locs[i] == IR_NOLOC) continue;
+        dst[i] = dst_locs[i];
         if (ir_is_const(L->b, a, &imm[i])) is_imm[i] = true;
         else if (ir_has_loc(L, a)) src[i] = L->loc[a];
         else continue;   /* nothing holds it: dead on this way */
@@ -18065,6 +18150,16 @@ static void ir_emit_moves(IrLower *L, IrEdge *edge) {
     free(imm);
     free(is_imm);
     free(done);
+}
+
+/* The moves of an edge into its target's parameters, all at once. */
+static void ir_emit_moves(IrLower *L, IrEdge *edge) {
+    IrBlock *t = &L->b->blocks[edge->target];
+    int n = (int)edge->args.len;
+    int *dst = ir_calloc((size_t)n + 1, sizeof(int));
+    for (int i = 0; i < n; i++) dst[i] = ir_has_loc(L, t->params.data[i]) ? L->loc[t->params.data[i]] : IR_NOLOC;
+    ir_parallel_moves(L, n, dst, edge->args.data);
+    free(dst);
 }
 
 static bool ir_edge_moves(IrLower *L, IrEdge *edge) {
@@ -18360,10 +18455,10 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     free(L.bstart);
     free(L.bend);
     free(L.next);
-    VEC_FREE(&L.calls);
+    VEC_FREE(&L.clobber_at);
+    VEC_FREE(&L.clobber_mask);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.passes[v]);
     free(L.passes);
-    VEC_FREE(&L.divs);
     VEC_FREE(&L.stubs);
     ir_builder_free(&b);
     strmap_free(&b.minbase);

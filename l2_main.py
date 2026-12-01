@@ -34200,8 +34200,8 @@ def _cli_run(
     parser.add_argument("-O2", dest="O2", action="store_true",
                         help="optimize harder: inline larger words (slower to compile, larger code)")
     parser.add_argument("-O3", dest="O3", action="store_true",
-                        help="-O2, and words that call nothing (after inlining) compiled through an SSA form, "
-                             "their stack values and `with` locals in registers (l2c only)")
+                        help="-O2, and words compiled through an SSA form: stack values and `with` locals in "
+                             "registers, calls of words whose effect comment gives their cells (l2c only)")
     parser.add_argument("--dump-ir", action="store_true",
                         help="-O3: print each word's SSA form, with the registers given to its values (l2c only)")
     parser.add_argument("--ir-report", action="store_true",

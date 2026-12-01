@@ -16125,13 +16125,14 @@ static const int ir_mirror[10] = {0, 1, 3, 2, 5, 4, 7, 6, 9, 8};
 typedef enum {
     IRK_CONST, IRK_ENTRY, IRK_PARAM, IRK_ADD, IRK_SUB, IRK_MUL, IRK_AND, IRK_OR, IRK_XOR, IRK_SHL, IRK_SHR,
     IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB, IRK_ADDR,
-    IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS
+    IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS, IRK_SLOAD, IRK_PUT, IRK_RPUT, IRK_CALL, IRK_RLOAD, IRK_RPOP,
+    IRK_ADJ
 } IrKind;
 
 static const char *const ir_kind_names[] = {"const", "entry", "param", "add", "sub", "mul", "and", "or", "xor",
                                             "shl", "shr", "sar", "neg", "bnot", "div", "mod", "cmp", "load",
                                             "loadb", "store", "storeb", "addr", "min", "max", "umin", "umax",
-                                            "abs"};
+                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj"};
 
 typedef struct {
     IrKind kind;
@@ -16143,6 +16144,8 @@ typedef struct {
     int c;
     int scale;
     int64_t disp;
+    /* call: the :asm word put in place (else `label` is called) */
+    AsmDefinition *asm_def;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16163,6 +16166,8 @@ typedef struct {
     IntVec rvals;
     int nlocals;
     IntVec locals;
+    int off;        /* cells r12 moved since the word started (calls move it) */
+    bool mem;       /* the cells below may differ from the word's start: read them from memory */
 } IrState;
 
 #define IR_LOCAL(k) (-2 - (k))
@@ -16178,6 +16183,7 @@ typedef struct {
     int ret_base;          /* ret: the data stack left */
     IntVec ret_vals;
     bool has_state, started;
+    bool flat;             /* the data stack all in memory at entry (ways in write theirs back) */
     IrState state;         /* at entry: vals, rvals and locals are its params */
     IntVec preds;          /* incoming edges: block * 2 + (0 then, 1 else) */
 } IrBlock;
@@ -16190,6 +16196,8 @@ typedef struct {
     IntVec order;          /* blocks in the order emitted */
     StrMap labels;         /* op label -> block + 1 */
     StrMap minbase;        /* label -> entry cells its block takes (after a restart) */
+    StrMap memmode;        /* label -> its block reads the cells below from memory (after a restart) */
+    StrMap flat;           /* label -> its block has the data stack all in memory (after a restart) */
     int cur;               /* the block being built, -1: unreachable code */
     IrState st;
     IntVec entry;          /* entry cell -> its value, -1 */
@@ -16206,6 +16214,8 @@ static void ir_fail(IrBuilder *b, char *why) {
 static void ir_state_copy(IrState *dst, const IrState *src) {
     dst->base = src->base;
     dst->nlocals = src->nlocals;
+    dst->off = src->off;
+    dst->mem = src->mem;
     VEC_INIT(&dst->vals);
     VEC_INIT(&dst->rvals);
     VEC_INIT(&dst->locals);
@@ -16221,7 +16231,7 @@ static void ir_state_free(IrState *s) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16245,16 +16255,23 @@ static int ir_insn(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
 static int ir_entry(IrBuilder *b, int k) {
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
     return b->entry.data[k];
 }
 
+/* Cell k below the values here (0: the one just below them): the value
+ * it had when the word started, or a read of it once a call ran. */
+static int ir_cell(IrBuilder *b, int k) {
+    if (!b->st.mem) return ir_entry(b, k);
+    return ir_insn(b, IRK_SLOAD, -1, -1, k);
+}
+
 static int ir_pop(IrBuilder *b) {
     if (b->st.vals.len) return b->st.vals.data[--b->st.vals.len];
-    return ir_entry(b, b->st.base++);
+    return ir_cell(b, b->st.base++);
 }
 
 static void ir_push(IrBuilder *b, int v) { VEC_PUSH(&b->st.vals, v); }
@@ -16286,9 +16303,9 @@ static int ir_label_block(IrBuilder *b, const char *label) {
  * bottom); false when the stacks or the frame do not match. */
 static bool ir_edge_args(IrBuilder *b, const IrState *from, const IrState *to, IntVec *args) {
     int pad = to->base - from->base;
-    if (pad < 0 || from->base - (int)from->vals.len != to->base - (int)to->vals.len
+    if (pad < 0 || from->base - (int)from->vals.len != to->base - (int)to->vals.len || from->off != to->off
         || from->rvals.len != to->rvals.len || from->nlocals != to->nlocals) return false;
-    for (int k = to->base - 1; k >= from->base; k--) VEC_PUSH(args, ir_entry(b, k));
+    for (int k = to->base - 1; k >= from->base; k--) VEC_PUSH(args, ir_cell(b, k));
     for (size_t i = 0; i < from->vals.len; i++) {
         if (IR_IS_LOCAL(from->vals.data[i])) return false;
         VEC_PUSH(args, from->vals.data[i]);
@@ -16308,6 +16325,8 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     IrState s;
     s.base = base;
     s.nlocals = from->nlocals;
+    s.off = from->off;
+    s.mem = from->mem || (t->label && strmap_get(&b->memmode, t->label));
     VEC_INIT(&s.vals);
     VEC_INIT(&s.rvals);
     VEC_INIT(&s.locals);
@@ -16337,67 +16356,114 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
 
 /* The edge `which` (0 then, 1 else) of the current block goes to blk with
  * the current state. */
+static void ir_start(IrBuilder *b, int blk);
+
+/* The stack depth a state stands for, from the word's start (cells taken
+ * from the caller count down). */
+static int ir_depth(const IrState *s) { return (int)s->vals.len - s->base - s->off; }
+
+/* The edge `which` (0 then, 1 else) of the current block goes to blk with
+ * the current state. */
 static void ir_link(IrBuilder *b, int which, int blk) {
     IrBlock *t = &b->blocks[blk];
     if (!t->has_state) {
-        int base = b->st.base;
-        intptr_t want = t->label ? (intptr_t)strmap_get(&b->minbase, t->label) : 0;
-        if (want - 1 > base) base = (int)want - 1;
-        ir_block_state(b, blk, &b->st, base);
-        t = &b->blocks[blk];
-    } else if (b->st.base > t->state.base) {
-        /* This way in took more entry cells: the block (once more) with
-         * that many, if it is not built yet, else the word again. */
-        if (t->started || !t->label) {
-            if (t->label) {
-                strmap_set(&b->minbase, t->label, (void *)(intptr_t)(b->st.base + 1));
-                b->restart = true;
-            } else {
-                ir_fail(b, str_dup("a branch takes more of the stack on one way"));
-            }
-            return;
-        }
-        int extra = b->st.base - t->state.base;
-        if (b->st.base - (int)b->st.vals.len != t->state.base - (int)t->state.vals.len) {
-            ir_fail(b, str_printf("the stack is not the same depth at %s", t->label));
-            return;
-        }
-        /* New parameters below the others; the edges so far pass the
-         * entry cells. */
-        IntVec params;
-        VEC_INIT(&params);
-        IntVec vals;
-        VEC_INIT(&vals);
-        for (int i = 0; i < extra; i++) {
-            int p = ir_value(b, IRK_PARAM, -1, -1, 0);
-            b->values.data[p].block = blk;
-            VEC_PUSH(&params, p);
-            VEC_PUSH(&vals, p);
-        }
-        t = &b->blocks[blk];
-        for (size_t i = 0; i < t->params.len; i++) VEC_PUSH(&params, t->params.data[i]);
-        for (size_t i = 0; i < t->state.vals.len; i++) VEC_PUSH(&vals, t->state.vals.data[i]);
-        VEC_FREE(&t->params);
-        VEC_FREE(&t->state.vals);
-        t->params = params;
-        t->state.vals = vals;
-        for (size_t i = 0; i < t->params.len; i++) b->values.data[t->params.data[i]].k = (int64_t)i;
-        for (size_t e = 0; e < t->preds.len; e++) {
-            IrBlock *pb = &b->blocks[t->preds.data[e] / 2];
-            IrEdge *edge = t->preds.data[e] % 2 ? &pb->else_e : &pb->then_e;
-            IntVec args;
-            VEC_INIT(&args);
-            for (int k = b->st.base - 1; k >= t->state.base; k--) VEC_PUSH(&args, ir_entry(b, k));
+        if (t->label && strmap_get(&b->flat, t->label)) {
+            /* the stack all in memory there */
+            IrState s;
+            memset(&s, 0, sizeof s);
+            s.off = b->st.off + b->st.base - (int)b->st.vals.len;
+            s.base = 0;
+            s.mem = true;
+            s.nlocals = b->st.nlocals;
+            for (size_t i = 0; i < b->st.rvals.len; i++) VEC_PUSH(&s.rvals, b->st.rvals.data[i]);
+            for (size_t i = 0; i < b->st.locals.len; i++) VEC_PUSH(&s.locals, b->st.locals.data[i]);
+            ir_block_state(b, blk, &s, 0);
+            ir_state_free(&s);
             t = &b->blocks[blk];
-            pb = &b->blocks[t->preds.data[e] / 2];
-            edge = t->preds.data[e] % 2 ? &pb->else_e : &pb->then_e;
-            for (size_t i = 0; i < edge->args.len; i++) VEC_PUSH(&args, edge->args.data[i]);
-            VEC_FREE(&edge->args);
-            edge->args = args;
+            t->flat = true;
+        } else {
+            int base = b->st.base;
+            intptr_t want = t->label ? (intptr_t)strmap_get(&b->minbase, t->label) : 0;
+            if (want - 1 > base) base = (int)want - 1;
+            ir_block_state(b, blk, &b->st, base);
+            t = &b->blocks[blk];
         }
-        t->state.base = b->st.base;
+    } else if (!t->flat) {
+        if (ir_depth(&b->st) != ir_depth(&t->state) || b->st.rvals.len != t->state.rvals.len
+            || b->st.nlocals != t->state.nlocals) {
+            ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %zu "
+                                  "and %zu, locals %d and %d)", t->label ? t->label : "a branch", ir_depth(&b->st),
+                                  ir_depth(&t->state), b->st.rvals.len, t->state.rvals.len, b->st.nlocals,
+                                  t->state.nlocals));
+            return;
+        }
+        /* After a call on one way and not the other: the stack in memory
+         * there (the word again, the block made so from the start). */
+        if (b->st.off != t->state.off) {
+            if (!t->label) {
+                ir_fail(b, str_dup("a branch joins after a call on one way"));
+                return;
+            }
+            strmap_set(&b->flat, t->label, (void *)1);
+            b->restart = true;
+            return;
+        }
+        /* This way in took more of the cells below, or comes after a call:
+         * the word again, the block made for it from the start. */
+        bool more = b->st.base > t->state.base, mem = b->st.mem && !t->state.mem;
+        if (mem && !t->started) {
+            t->state.mem = true;
+            mem = false;
+        }
+        if (more || mem) {
+            if (!t->label) {
+                ir_fail(b, str_dup("a branch takes more of the stack on one way"));
+                return;
+            }
+            if (more) strmap_set(&b->minbase, t->label, (void *)(intptr_t)(b->st.base + 1));
+            if (mem) strmap_set(&b->memmode, t->label, (void *)1);
+            b->restart = true;
+            return;
+        }
     }
     t = &b->blocks[blk];
+    if (t->flat && (b->st.base || b->st.vals.len)) {
+        /* Write this way's values back on the way: a block of its own. */
+        if (ir_depth(&b->st) != ir_depth(&t->state)) {
+            ir_fail(b, str_printf("the stack is not the same depth where code joins (%s)", t->label ? t->label : "?"));
+            return;
+        }
+        int via = ir_new_block(b, NULL);
+        t = &b->blocks[blk];
+        ir_link(b, which, via);
+        if (b->fail || b->restart) return;
+        int saved_cur = b->cur;
+        IrState saved;
+        ir_state_copy(&saved, &b->st);
+        ir_start(b, via);
+        int n = (int)b->st.vals.len, base = b->st.base;
+        for (int i = 0; i < n; i++) {
+            int v = b->st.vals.data[i];
+            if (IR_IS_LOCAL(v)) {
+                ir_fail(b, str_dup("a local's address where code joins"));
+                break;
+            }
+            ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
+        }
+        if (base - n) ir_insn(b, IRK_ADJ, -1, -1, base - n);
+        b->st.off += base - n;
+        b->st.base = 0;
+        b->st.vals.len = 0;
+        b->st.mem = true;
+        if (!b->fail) {
+            b->blocks[via].term = IRT_JUMP;
+            ir_link(b, 0, blk);
+        }
+        b->cur = saved_cur;
+        ir_state_free(&b->st);
+        b->st = saved;
+        return;
+    }
     IrBlock *from = &b->blocks[b->cur];
     IrEdge *edge = which ? &from->else_e : &from->then_e;
     edge->target = blk;
@@ -16406,7 +16472,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
     if (!ir_edge_args(b, &b->st, &to, &edge->args)) {
         ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %zu and %zu, "
                               "locals %d and %d)", t->label ? t->label : "a branch",
-                              b->st.base - (int)b->st.vals.len, to.base - (int)to.vals.len, b->st.rvals.len, to.rvals.len,
+                              ir_depth(&b->st), ir_depth(&to), b->st.rvals.len, to.rvals.len,
                               b->st.nlocals, to.nlocals));
         return;
     }
@@ -16508,6 +16574,24 @@ static int ir_known_word(Word *word) {
 
 static char *ir_label_word(Word *word);
 
+static bool fx_word_declared(Word *word, int *in, int *out);
+static bool fx_word_comment(Word *word, int *in, int *out);
+
+/* Whether a word can be called from the SSA form: code of the program
+ * (not C, not compile-time) whose effect comment says the cells it takes
+ * and leaves; the cells and the return stack are put in memory for it. */
+static bool ir_callable(Word *word, int *in, int *out) {
+    if (word->is_extern || word->compile_only || word->in_place || word->with_op != WITH_NONE) return false;
+    if (!word->definition && !word->asm_def) return false;
+    static const char *const dynamic[] = {"jmp", "call", "ret", "syscall", NULL};
+    for (size_t i = 0; dynamic[i]; i++) if (strcmp(word->name, dynamic[i]) == 0) return false;
+    if (word->asm_def && word->asm_def == g_builtin_syscall_def) return false;
+    int x, y;
+    if (!in) in = &x;
+    if (!out) out = &y;
+    return fx_word_declared(word, in, out) || fx_word_comment(word, in, out);
+}
+
 /* The ops of body with the words it calls inlined where the SSA form
  * takes them (labels renamed per copy, a copy's `ret` a jump to its end);
  * false (b->fail set) for code it does not take. */
@@ -16555,26 +16639,41 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 }
                 if (ir_known_word(word) != IRW_NONE) break;
                 Definition *callee = word->definition;
-                bool small = callee && (word->inline_def || (!word->noinline && (int)callee->body.len <= IR_INLINE_OPS));
-                if (!callee || word->compile_only || word->is_extern || word->in_place || !small
-                    || depth >= IR_INLINE_DEPTH || inline_stack_has(stack, word->name)) {
-                    ir_fail(b, str_printf("calls %s", word->name));
+                /* (none but `inline` words when automatic inlining is off: --leak-check names the words) */
+                bool small = callee && (word->inline_def || (emit_inline_ops && !word->noinline
+                                                             && (int)callee->body.len <= IR_INLINE_OPS));
+                if (callee && !word->compile_only && !word->is_extern && !word->in_place && small
+                    && depth < IR_INLINE_DEPTH && !inline_stack_has(stack, word->name)) {
+                    /* inlined, if its code is what the form takes */
+                    char *inner = str_printf("__ir%d", b->expansions++);
+                    bool has_ret = false;
+                    for (size_t k = 0; k < callee->body.len; k++) if (callee->body.data[k].kind == OP_RET) has_ret = true;
+                    OpVec copy;
+                    VEC_INIT(&copy);
+                    VEC_PUSH(stack, word->name);
+                    bool ok = ir_flatten(b, &callee->body, &copy, stack, depth + 1, inner);
+                    stack->len--;
+                    if (ok) {
+                        for (size_t k = 0; k < copy.len; k++) VEC_PUSH(out, copy.data[k]);
+                        VEC_FREE(&copy);
+                        if (has_ret) {
+                            Op end = {0};
+                            end.kind = OP_LABEL;
+                            end.data.label = str_printf("__ir_end%s", inner);
+                            VEC_PUSH(out, end);
+                        }
+                        continue;
+                    }
+                    VEC_FREE(&copy);
+                    if (!ir_callable(word, NULL, NULL)) return false;
+                    free(b->fail);
+                    b->fail = NULL;
+                }
+                if (!ir_callable(word, NULL, NULL)) {
+                    ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
                     return false;
                 }
-                char *inner = str_printf("__ir%d", b->expansions++);
-                bool has_ret = false;
-                for (size_t k = 0; k < callee->body.len; k++) if (callee->body.data[k].kind == OP_RET) has_ret = true;
-                VEC_PUSH(stack, word->name);
-                bool ok = ir_flatten(b, &callee->body, out, stack, depth + 1, inner);
-                stack->len--;
-                if (!ok) return false;
-                if (has_ret) {
-                    Op end = {0};
-                    end.kind = OP_LABEL;
-                    end.data.label = str_printf("__ir_end%s", inner);
-                    VEC_PUSH(out, end);
-                }
-                continue;
+                break;
             }
             default:
                 ir_fail(b, str_printf("an op it does not take (%d)", (int)op.kind));
@@ -16655,6 +16754,43 @@ static int ir_pop_value(IrBuilder *b) {
         return ir_const(b, 0);
     }
     return v;
+}
+
+/* A call: the values here written to their cells, the return stack's to
+ * the return stack, the word called; after it, the cells are read from
+ * memory and the return stack's values read back. */
+static void ir_call(IrBuilder *b, Word *word) {
+    int in, out;
+    if (!ir_callable(word, &in, &out)) {
+        ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
+        return;
+    }
+    int n = (int)b->st.vals.len, base = b->st.base, m = (int)b->st.rvals.len;
+    for (int i = 0; i < n; i++) {
+        int v = b->st.vals.data[i];
+        if (IR_IS_LOCAL(v)) {
+            ir_fail(b, str_dup("a local's address passed to a call"));
+            return;
+        }
+        IrValue *cell = &b->values.data[v];
+        if (!b->st.mem && cell->kind == IRK_ENTRY && cell->k == base - 1 - i) continue;    /* there already */
+        ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
+    }
+    for (int i = 0; i < m; i++) ir_insn(b, IRK_RPUT, b->st.rvals.data[i], -1, -(i + 1));
+    int call = ir_insn(b, IRK_CALL, -1, -1, base - n);
+    IrValue *cv = &b->values.data[call];
+    cv->disp = m;
+    if (word->asm_def && !word->definition && (word->inline_def || asm_auto_inline_ok(word->asm_def))) {
+        cv->asm_def = word->asm_def;
+    } else {
+        cv->label = emit_word_label(b->ctx, word->name);
+    }
+    for (int i = 0; i < m; i++) b->st.rvals.data[i] = ir_insn(b, IRK_RLOAD, -1, -1, m - 1 - i);
+    if (m) ir_insn(b, IRK_RPOP, -1, -1, m);
+    b->st.off += (base - n) + (in - out);
+    b->st.base = 0;
+    b->st.vals.len = 0;
+    b->st.mem = true;
 }
 
 static void ir_word(IrBuilder *b, Word *word) {
@@ -16772,7 +16908,7 @@ static void ir_word(IrBuilder *b, Word *word) {
                 return;
             }
             if (k < (int64_t)b->st.vals.len) ir_push(b, b->st.vals.data[b->st.vals.len - 1 - k]);
-            else ir_push(b, ir_entry(b, b->st.base + (int)(k - (int64_t)b->st.vals.len)));
+            else ir_push(b, ir_cell(b, b->st.base + (int)(k - (int64_t)b->st.vals.len)));
             return;
         }
         case SCO_ADD: case SCO_SUB: case SCO_IMUL: case SCO_AND: case SCO_OR: case SCO_XOR:
@@ -16852,7 +16988,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             VEC_PUSH(&b->st.rvals, ir_pop_value(b));
             return;
         default:
-            ir_fail(b, str_printf("the word %s", word->name));
+            ir_call(b, word);
             return;
     }
 }
@@ -17166,6 +17302,7 @@ typedef struct {
     int *next;             /* block -> the block after it in order, -1 */
     int nslots;
     IntVec divs;           /* positions of divisions (rax and rdx taken) */
+    IntVec calls;          /* positions of calls (every register taken) */
     IntVec *passes;        /* value -> the parameters it is passed to */
     StrVec stubs;          /* code of the edges' moves, after the word */
 } IrLower;
@@ -17179,9 +17316,14 @@ static void ir_count_use(IrLower *L, int v) {
 static void ir_bitset_add(uint64_t *set, int v) { set[v >> 6] |= (uint64_t)1 << (v & 63); }
 static bool ir_bitset_has(const uint64_t *set, int v) { return (set[v >> 6] >> (v & 63)) & 1; }
 
+/* Whether a kind of value is a result (stores, calls and the like are not). */
+static bool ir_has_result(IrKind k) {
+    return k != IRK_CONST && k != IRK_STORE && k != IRK_STOREB && k != IRK_PUT && k != IRK_RPUT && k != IRK_CALL
+           && k != IRK_RPOP && k != IRK_ADJ;
+}
+
 static bool ir_needs_loc(IrLower *L, int v) {
-    IrKind k = L->b->values.data[v].kind;
-    return k != IRK_CONST && k != IRK_STORE && k != IRK_STOREB && L->uses[v] > 0;
+    return ir_has_result(L->b->values.data[v].kind) && L->uses[v] > 0;
 }
 
 /* Uses and positions, liveness, intervals. */
@@ -17216,6 +17358,7 @@ static void ir_intervals(IrLower *L) {
             L->start[v] = pos;
             IrKind k = b->values.data[v].kind;
             if (k == IRK_DIV || k == IRK_MOD) VEC_PUSH(&L->divs, pos);
+            if (k == IRK_CALL) VEC_PUSH(&L->calls, pos);
             pos += 2;
         }
         L->bend[bi] = pos;
@@ -17332,6 +17475,13 @@ static void ir_intervals(IrLower *L) {
     free(defs);
 }
 
+static bool ir_crosses_call(IrLower *L, int v) {
+    for (size_t i = 0; i < L->calls.len; i++) {
+        if (L->start[v] < L->calls.data[i] && L->end[v] > L->calls.data[i]) return true;
+    }
+    return false;
+}
+
 static bool ir_crosses_div(IrLower *L, int v) {
     for (size_t i = 0; i < L->divs.len; i++) {
         if (L->start[v] < L->divs.data[i] && L->end[v] > L->divs.data[i]) return true;
@@ -17393,6 +17543,11 @@ static void ir_allocate(IrLower *L) {
             if (L->end[active.data[j]] > L->start[v]) active.data[k++] = active.data[j];
         }
         active.len = k;
+        if (ir_crosses_call(L, v)) {
+            /* a call takes every register: a slot for its whole life */
+            L->loc[v] = IR_SLOT + L->nslots++;
+            continue;
+        }
         bool no_div_regs = ir_crosses_div(L, v);
         bool taken[IR_NREGS] = {false};
         for (size_t j = 0; j < active.len; j++) {
@@ -17660,10 +17815,42 @@ static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, cons
 static void ir_emit_insn(IrLower *L, int v, bool fused) {
     IrValue *val = &L->b->values.data[v];
     if (fused) return;
-    bool result = val->kind != IRK_STORE && val->kind != IRK_STOREB;
+    bool result = ir_has_result(val->kind);
     if (result && !ir_has_loc(L, v) && val->kind != IRK_DIV && val->kind != IRK_MOD && val->kind != IRK_LOAD
         && val->kind != IRK_LOADB) return;     /* nothing reads it */
     switch (val->kind) {
+        case IRK_SLOAD: case IRK_RLOAD: {
+            const char *d = ir_dest(L, v);
+            ir_emitf(L, "    mov %s, [%s + %lld]", d, val->kind == IRK_SLOAD ? "r12" : "r13", (long long)(8 * val->k));
+            ir_store_dest(L, v, d);
+            return;
+        }
+        case IRK_PUT: case IRK_RPUT: {
+            const char *reg = val->kind == IRK_PUT ? "r12" : "r13";
+            int64_t k;
+            if (ir_is_const(L->b, val->a, &k) && ir_imm32(k)) {
+                ir_emitf(L, "    mov qword [%s + %lld], %lld", reg, (long long)(8 * val->k), (long long)k);
+            } else {
+                const char *x = ir_get(L, val->a, "r11");
+                ir_emitf(L, "    mov [%s + %lld], %s", reg, (long long)(8 * val->k), x);
+            }
+            return;
+        }
+        case IRK_CALL: {
+            if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
+            if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
+            else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
+            if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
+            else ir_emitf(L, "    call %s", val->label);
+            return;
+        }
+        case IRK_RPOP:
+            ir_emitf(L, "    add r13, %lld", (long long)(8 * val->k));
+            return;
+        case IRK_ADJ:
+            if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
+            else ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
+            return;
         case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR:
             ir_emit_binary(L, v);
             return;
@@ -18078,6 +18265,8 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     memset(&b, 0, sizeof b);
     b.ctx = ctx;
     strmap_init(&b.minbase);
+    strmap_init(&b.memmode);
+    strmap_init(&b.flat);
     OpVec ops;
     VEC_INIT(&ops);
     StrVec stack;
@@ -18100,6 +18289,8 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
         if (g_ir_report) fprintf(stderr, "[ir] %s: not compiled: %s\n", def->name, b.fail ? b.fail : "the stacks do not settle");
         ir_builder_free(&b);
         strmap_free(&b.minbase);
+        strmap_free(&b.memmode);
+        strmap_free(&b.flat);
         VEC_FREE(&ops);
         return false;
     }
@@ -18145,12 +18336,15 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
     free(L.bstart);
     free(L.bend);
     free(L.next);
+    VEC_FREE(&L.calls);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.passes[v]);
     free(L.passes);
     VEC_FREE(&L.divs);
     VEC_FREE(&L.stubs);
     ir_builder_free(&b);
     strmap_free(&b.minbase);
+    strmap_free(&b.memmode);
+    strmap_free(&b.flat);
     VEC_FREE(&ops);
     return true;
 }
@@ -39158,9 +39352,9 @@ static const char l2c_help_text[] =
     "  -O1                   the default optimizations\n"
     "  -O2                   optimize harder: inline larger words (slower to\n"
     "                        compile, larger code)\n"
-    "  -O3                   -O2, and words that call nothing (after inlining)\n"
-    "                        compiled through an SSA form, their stack values and\n"
-    "                        `with` locals in registers (l2c only)\n"
+    "  -O3                   -O2, and words compiled through an SSA form: stack\n"
+    "                        values and `with` locals in registers, calls of words\n"
+    "                        whose effect comment gives their cells (l2c only)\n"
     "  --dump-ir             -O3: print each word's SSA form, with the registers\n"
     "                        given to its values (l2c only)\n"
     "  --ir-report           -O3: say for each word whether it went through the SSA\n"

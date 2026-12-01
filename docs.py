@@ -219,9 +219,13 @@ def _iter_doc_files(
     if not include_tests:
         skip_parts.update({"tests", "extra_tests"})
 
+    def _is_fixture_dir(name: str) -> bool:
+        # tools/lint_cases, tools/diagnostic_cases, ...: test programs.
+        return not include_tests and name.endswith("_cases")
+
     def _should_skip(candidate: Path) -> bool:
         parts = set(candidate.parts)
-        return any(part in parts for part in skip_parts)
+        return any(part in skip_parts or _is_fixture_dir(part) for part in candidate.parts)
 
     for root in roots:
         resolved = root.expanduser().resolve()
@@ -242,7 +246,9 @@ def _iter_doc_files(
         # and drop their files afterwards, which from a large working
         # directory walks a whole tree.
         for dirpath, dirnames, filenames in os.walk(resolved):
-            dirnames[:] = [name for name in dirnames if name not in skip_parts]
+            # Hidden directories (.git, .claude worktrees, ...) are not sources.
+            dirnames[:] = [name for name in dirnames
+                           if name not in skip_parts and not name.startswith(".") and not _is_fixture_dir(name)]
             for filename in filenames:
                 if filename.endswith(".sl"):
                     root_files.append(Path(dirpath, filename).resolve())
@@ -498,6 +504,20 @@ def _run_docs_tui(
             ),
         },
         {
+            "name": "noinline",
+            "category": "Definitions",
+            "syntax": "<definition> noinline",
+            "summary": "Never inline a word automatically.",
+            "detail": (
+                "Small words (up to 6 operations, 16 with -O2) are inlined at their calls "
+                "unless -O0, --fast-build, --no-auto-inline or --check-rstack is given. "
+                "`noinline` after a definition keeps every use of it a call, e.g. to "
+                "see it in a profile or a backtrace.\n\n"
+                "Example:\n"
+                "  word sq dup * end noinline"
+            ),
+        },
+        {
             "name": "preserve",
             "category": "Definitions",
             "syntax": "preserve <definition>",
@@ -549,9 +569,8 @@ def _run_docs_tui(
             "name": "macro ... ;",
             "category": "Definitions",
             "syntax": (
-                "macro <name> <param_count> <tokens...> ;\n"
-                "macro <name> (<params...>) <tokens...> ;\n"
-                "macro <name>\n  <pattern...> => <replacement...> ;\n  ...\n;"
+                "macro <name> (<params...>) <body...> ;\n"
+                "macro <name>\n  match\n    [ <pattern...> ] => <body...>\n    ...\n  end\n;"
             ),
             "summary": "Define substitution macros and pattern-matching macros.",
             "detail": _L2_MACRO_LANG_DETAIL,
@@ -756,7 +775,7 @@ def _run_docs_tui(
             "name": "with ... in ... end",
             "category": "Control Flow",
             "syntax": "with <a> <b> in <body> end",
-            "summary": "Local variable scope using hidden globals.",
+            "summary": "Named locals: a frame of cells on the return stack.",
             "detail": (
                 "Pops the named values from the stack into a frame of cells on "
                 "the return stack, one per name. Inside the body a name pushes "
@@ -987,15 +1006,16 @@ def _run_docs_tui(
         {
             "name": "syscall",
             "category": "System",
-            "syntax": "<argN> ... <arg0> <count> <nr> syscall",
+            "syntax": "<arg0> ... <argN> <count> <nr> syscall",
             "summary": "Invoke a Linux system call directly.",
             "detail": (
-                "Expects (argN ... arg0 count nr) on the stack. Count is "
-                "clamped to [0,6]. Arguments are loaded into rdi, rsi, rdx, r10, "
-                "r8, r9. Executes `syscall` and pushes rax.\n\n"
+                "Expects (arg0 ... argN count nr) on the stack, the first "
+                "argument deepest. Count is clamped to [0,6]. Arguments are "
+                "loaded into rdi, rsi, rdx, r10, r8, r9. Executes `syscall` and "
+                "pushes rax.\n\n"
                 "Example:\n"
                 "  # write(1, addr, len)\n"
-                "  addr len 1   # fd=stdout\n"
+                "  1 \"hi\\n\"     # fd=stdout, then the string's addr and len\n"
                 "  3 1 syscall  # 3 args, nr=1 (write)"
             ),
         },
@@ -1025,7 +1045,8 @@ def _run_docs_tui(
             "syntax": "<code> exit",
             "summary": "Terminate the process with given exit code.",
             "detail": (
-                "Pops the exit code and terminates via sys_exit_group(231). "
+                "Pops the exit code and terminates the process (the exit system "
+                "call, 60). "
                 "Convention: 0 = success, non-zero = failure.\n\n"
                 "Example:\n"
                 "  0 exit   # success"
@@ -2545,6 +2566,12 @@ def _run_docs_tui(
         "    immediately.\n"
         "\n"
         "      \"3 4 +\" eval   # pushes 7 onto the CT stack\n"
+        "\n"
+        "  eval_program        [*, addr | len] -> [* | status]\n"
+        "    Compile the L2 program whose source is the len bytes at addr\n"
+        "    and run its main as a program of its own; status is its exit\n"
+        "    status.  libl2's function, declared `extern eval_program 2 1`\n"
+        "    (l2c's compile-time VM runs it too).\n"
         "\n"
         "\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -5963,20 +5990,19 @@ def _build_docs_web_static_html(
     )
 
 
-def run_docs_serve(
+def build_docs_payload(
     *,
     source: Optional[Path],
     include_paths: Sequence[Path],
     explicit_roots: Sequence[Path],
-    initial_query: str,
     include_undocumented: bool = False,
     include_private: bool = False,
     include_tests: bool = False,
-    host: str = "127.0.0.1",
-    port: int = 8008,
-    open_browser: bool = True,
     ct_word_metadata_provider: Optional[Callable[[], List[Dict[str, Any]]]] = None,
-) -> int:
+) -> Tuple[Dict[str, Any], Path]:
+    """The docs index the web explorer shows (library, language and
+    compile-time entries, and the info texts), and the workspace root its
+    paths are relative to."""
     configure_runtime(ct_word_metadata_provider=ct_word_metadata_provider)
 
     roots = _build_default_docs_roots(
@@ -6044,6 +6070,152 @@ def run_docs_serve(
         },
     }
 
+    return payload, workspace_root
+
+
+_DOCS_HTML_PAGE = r"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L2 Reference</title>
+<style>
+:root { --bg: #fbfbf9; --fg: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc; --accent: #2f5d8a;
+        --sel: #e8eef5; --code: #f2f1ec; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171716; --fg: #e8e7e3; --muted: #9a9993; --line: #2e2d2b; --accent: #8db4dc;
+          --sel: #22303d; --code: #22211f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 12px;
+         flex-wrap: wrap; align-items: center; }
+h1 { font-size: 17px; margin: 0 8px 0 0; }
+nav button { font: inherit; background: none; border: 1px solid var(--line); color: var(--fg);
+             padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+input { font: inherit; flex: 1 1 220px; min-width: 0; padding: 6px 10px; border-radius: 6px;
+        border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+#count { color: var(--muted); font-size: 13px; }
+main { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; min-height: calc(100vh - 64px); }
+#list { border-right: 1px solid var(--line); overflow-y: auto; max-height: calc(100vh - 64px);
+        margin: 0; padding: 0; list-style: none; }
+#list li { padding: 6px 16px; cursor: pointer; border-bottom: 1px solid var(--line); }
+#list li[aria-selected="true"] { background: var(--sel); }
+#list .name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#list .sub { color: var(--muted); font-size: 12px; display: block; overflow: hidden;
+             text-overflow: ellipsis; white-space: nowrap; }
+#detail { padding: 16px 24px; overflow-y: auto; max-height: calc(100vh - 64px); }
+#detail h2 { font: 600 20px ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 6px; }
+.meta { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+@media (max-width: 700px) {
+  main { grid-template-columns: 1fr; }
+  #list { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  #detail { max-height: none; padding: 16px; }
+}
+</style></head>
+<body>
+<header><h1>L2 Reference</h1>
+<nav><button data-tab="library">Library</button> <button data-tab="language">Language</button>
+<button data-tab="ct">Compile time</button></nav>
+<input id="q" type="search" placeholder="Search names, effects and text" aria-label="Search">
+<span id="count"></span></header>
+<main><ul id="list" role="listbox"></ul><section id="detail"></section></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+let tab = "library", selected = null;
+const q = document.getElementById("q"), list = document.getElementById("list"),
+      detail = document.getElementById("detail"), count = document.getElementById("count");
+const esc = s => String(s || "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function sub(e) { return tab === "library" ? (e.stack_effect || e.kind) : tab === "language" ? (e.syntax || e.category)
+                  : (e.stack_effect || e.category); }
+function text(e) { return [e.name, e.stack_effect, e.description, e.syntax, e.summary, e.detail, e.overview,
+                           e.category, e.path].join(" ").toLowerCase(); }
+function show(e) {
+  selected = e;
+  for (const li of list.children) li.setAttribute("aria-selected", li.dataset.name === e.name ? "true" : "false");
+  let h = `<h2>${esc(e.name)}</h2>`;
+  if (tab === "library") {
+    h += `<div class="meta">${esc(e.kind)} · ${esc(e.path)}:${e.line}</div>`;
+    if (e.stack_effect) h += `<pre>${esc(e.stack_effect)}</pre>`;
+    h += e.description ? `<p>${esc(e.description).replace(/\n/g, "<br>")}</p>` : "<p><em>No description.</em></p>";
+  } else if (tab === "language") {
+    h += `<div class="meta">${esc(e.category)}</div>`;
+    if (e.syntax) h += `<pre>${esc(e.syntax)}</pre>`;
+    h += `<p>${esc(e.summary)}</p>`;
+    if (e.detail) h += `<p>${esc(e.detail).replace(/\n/g, "<br>")}</p>`;
+  } else {
+    h += `<div class="meta">${esc(e.category)} · ${esc(e.scope)}</div>`;
+    if (e.stack_effect) h += `<pre>${esc(e.stack_effect)}</pre>`;
+    h += `<p>${esc(e.overview).replace(/\n/g, "<br>")}</p>`;
+  }
+  if (e.examples && e.examples.length) h += `<pre>${esc(e.examples.join("\n"))}</pre>`;
+  detail.innerHTML = h;
+  history.replaceState(null, "", `#${tab}/${encodeURIComponent(e.name)}`);
+}
+function render() {
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.dataset.tab === tab);
+  const terms = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const entries = data[tab].entries.filter(e => terms.every(t => text(e).includes(t)));
+  count.textContent = `${entries.length} / ${data[tab].entries.length}`;
+  list.innerHTML = entries.map((e, i) =>
+    `<li role="option" data-i="${i}" data-name="${esc(e.name)}"><span class="name">${esc(e.name)}</span>`
+    + `<span class="sub">${esc(sub(e))}</span></li>`).join("");
+  list.onclick = ev => { const li = ev.target.closest("li"); if (li) show(entries[+li.dataset.i]); };
+  const keep = selected && entries.find(e => e.name === selected.name);
+  if (keep) show(keep); else if (entries.length) show(entries[0]); else detail.innerHTML = "<p>No matching entries.</p>";
+  const current = list.querySelector('li[aria-selected="true"]');
+  if (current) current.scrollIntoView({block: "nearest"});
+}
+for (const b of document.querySelectorAll("nav button"))
+  b.onclick = () => { tab = b.dataset.tab; selected = null; render(); };
+q.oninput = render;
+const m = location.hash.match(/^#(library|language|ct)\/(.+)$/);
+if (m) { tab = m[1]; selected = {name: decodeURIComponent(m[2])}; }
+render();
+</script>
+</body></html>
+"""
+
+
+def write_docs_html(path: Path, payload: Dict[str, Any]) -> None:
+    """A self-contained page of the docs index (no server needed): tabs for
+    the library, the language and the compile-time words, a search, and a
+    detail view (linkable as page.html#tab/name)."""
+    data = {tab: {"entries": payload[tab]["entries"]} for tab in ("library", "language", "ct")}
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_DOCS_HTML_PAGE.replace("__DATA__", text), encoding="utf-8")
+
+
+def run_docs_serve(
+    *,
+    source: Optional[Path],
+    include_paths: Sequence[Path],
+    explicit_roots: Sequence[Path],
+    initial_query: str,
+    include_undocumented: bool = False,
+    include_private: bool = False,
+    include_tests: bool = False,
+    host: str = "127.0.0.1",
+    port: int = 8008,
+    open_browser: bool = True,
+    ct_word_metadata_provider: Optional[Callable[[], List[Dict[str, Any]]]] = None,
+) -> int:
+    payload, workspace_root = build_docs_payload(
+        source=source,
+        include_paths=include_paths,
+        explicit_roots=explicit_roots,
+        include_undocumented=include_undocumented,
+        include_private=include_private,
+        include_tests=include_tests,
+        ct_word_metadata_provider=ct_word_metadata_provider,
+    )
+    library_entries = payload["library"]["entries"]
+    language_entries = payload["language"]["entries"]
+    ct_entries = payload["ct"]["entries"]
     json_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
     from http import HTTPStatus
@@ -6575,6 +6747,7 @@ _EXAMPLE_OVERRIDES: Dict[str, str] = {
     "runtime-only": "word runtime_word 7 end runtime-only",
     "inline": "inline word inc 1 + end",
     "preserve": "inline preserve word retained 1 + end",
+    "noinline": "word sq dup * end noinline",
     "ct-tokenizer-get-config": 'ct-tokenizer-get-config "separators" map-get drop "," string-join puts',
     "ct-tokenizer-set-config": 'ct-tokenizer-get-config dup "separators" map-get drop "=>" list-append "separators" swap map-set ct-tokenizer-set-config',
     "ct-tokenizer-run": '"a (b) c" "<example>" ct-tokenizer-run list-length puti cr',

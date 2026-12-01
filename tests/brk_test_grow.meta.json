@@ -1,3 +1,5 @@
 {
-  "stdout_regex": "^\\d+\\n\\d+$"
+  "description": "brk moves the program break up by a page",
+  "stdout_regex": "^\\d+\\n4096\\n$",
+  "expected_exit": 0
 }

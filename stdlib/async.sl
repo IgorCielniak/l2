@@ -70,15 +70,20 @@ const F_SETFL 4
 # ── Task accessors ────────────────────────────────────────────
 
 #task_status [* | task] -> [* | status]
+# The task's status: TASK_READY, TASK_RUNNING, TASK_DONE or TASK_WAITING.
 word task_status @ end
 
 #task_set_status [*, task | status] -> [*]
+# Sets the task's status (TASK_READY, TASK_RUNNING, TASK_DONE or
+# TASK_WAITING).
 word task_set_status ! end
 
 #task_data_sp [* | task] -> [* | sp]
+# The task's saved data stack pointer.
 word task_data_sp 8 + @ end
 
 #task_set_data_sp [*, task | sp] -> [*]
+# Sets the task's saved data stack pointer.
 word task_set_data_sp swap 8 + swap ! end
 
 #task_ret_sp [* | task] -> [* | ret]
@@ -86,32 +91,44 @@ word task_set_data_sp swap 8 + swap ! end
 word task_ret_sp 16 + @ end
 
 #task_set_ret_sp [*, task | ret] -> [*]
+# Sets the task's saved native stack pointer (see task_ret_sp).
 word task_set_ret_sp swap 16 + swap ! end
 
 #task_stack_base [* | task] -> [* | base]
+# The base of the task's stack block, which holds its data, return and
+# native stacks (ASYNC_BLOCK_SIZE bytes).
 word task_stack_base 24 + @ end
 
 #task_stack_size [* | task] -> [* | size]
+# The size of the task's data stack in bytes (ASYNC_STACK_SIZE).
 word task_stack_size 32 + @ end
 
 #task_entry_fn [* | task] -> [* | fn_ptr]
+# The address of the word the task runs.
 word task_entry_fn 40 + @ end
 
 # ── Scheduler accessors ──────────────────────────────────────
 
 #sched_task_count [* | sched] -> [* | n]
+# The number of task slots in use, finished tasks included (sched_add
+# reuses their slots).
 word sched_task_count @ end
 
 #sched_current_idx [* | sched] -> [* | idx]
+# The index of the task the scheduler is running, or ran last.
 word sched_current_idx 8 + @ end
 
 #sched_set_current_idx [*, sched | idx] -> [*]
+# Sets the index of the task the scheduler is running.
 word sched_set_current_idx swap 8 + swap ! end
 
 #sched_tasks_ptr [* | sched] -> [* | ptr]
+# The address of the array of task pointers (sched_max_tasks cells).
 word sched_tasks_ptr 16 + @ end
 
 #sched_main_sp [* | sched] -> [* | sp]
+# The data stack pointer of the code that called sched_run, saved while a
+# task runs.
 word sched_main_sp 24 + @ end
 
 #sched_main_ret [* | sched] -> [* | ret]
@@ -119,9 +136,12 @@ word sched_main_sp 24 + @ end
 word sched_main_ret 32 + @ end
 
 #sched_max_tasks [* | sched] -> [* | max_tasks]
+# The number of tasks the task array has room for; sched_add doubles it
+# when it is full.
 word sched_max_tasks 40 + @ end
 
 #sched_task@ [*, sched | i] -> [* | task]
+# Task i; i is not checked against sched_task_count.
 word sched_task@ 8 * swap sched_tasks_ptr + @ end
 
 # ── The running scheduler (one at a time) ────────────────────
@@ -130,9 +150,11 @@ word sched_task@ 8 * swap sched_tasks_ptr + @ end
 # `persistent` buffer (see `mem`), where the context switch code finds it.
 
 #__async_sched_ptr [*] -> [* | ptr]
+# The scheduler sched_run is running (the first cell of `mem`).
 word __async_sched_ptr mem @ end
 
 #__async_set_sched_ptr [* | sched] -> [*]
+# Makes sched the scheduler that yield and the task words use.
 word __async_set_sched_ptr mem swap ! end
 
 #sched_current [*] -> [* | sched]
@@ -140,6 +162,7 @@ word __async_set_sched_ptr mem swap ! end
 word sched_current __async_sched_ptr end
 
 #current_task [*] -> [* | task]
+# The task the running scheduler is running now (call it from a task).
 word current_task
     __async_sched_ptr dup sched_current_idx sched_task@
 end
@@ -442,9 +465,11 @@ word await_fd
 end
 
 #await_readable [* | fd] -> [*]
+# Suspends the current task until fd is readable (POLLIN).
 word await_readable POLLIN await_fd end
 
 #await_writable [* | fd] -> [*]
+# Suspends the current task until fd is writable (POLLOUT).
 word await_writable POLLOUT await_fd end
 
 # ── Non-blocking I/O for tasks ───────────────────────────────

@@ -1,0 +1,4 @@
+{
+  "description": "generators switching native stacks (not run when L2_CT_RUN_VM=1 interprets main)",
+  "native_only": true
+}

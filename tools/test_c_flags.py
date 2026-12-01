@@ -11,8 +11,10 @@ compared with the Python compiler where both print something:
 * a program without main is an error (emission-main-missing);
 * --no-string-dedup, --no-extern-type-check, --word-table, --no-dce,
   --source-embed: what they change in the assembly or the report;
-* --run runs the program; --dbg, --run with --no-artifact are refused as in
-  Python; --repl, --check-integrity and --docs point to main.py.
+* --run runs the program and exits with its status, `--` passes it
+  arguments (--script too); --dbg, --run with --no-artifact are refused as in
+  Python; l2c has --repl, --check-integrity and --docs of its own, and
+  --docs-serve and --docs-html point to main.py.
 
 (tools/c_compile_parity.py runs the suite's tests that use --source-embed,
 --word-table and --no-dce.)  Needs build/l2c (tools/build_l2_lib.sh)."""
@@ -20,6 +22,7 @@ compared with the Python compiler where both print something:
 from __future__ import annotations
 
 import re
+import os
 import subprocess
 import sys
 import tempfile
@@ -45,14 +48,24 @@ class CFlagTests(unittest.TestCase):
         path.write_text(textwrap.dedent(text).lstrip("\n"))
         return path
 
-    def l2c(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(L2C), *args, "--temp-dir", str(self.dir / "build")], cwd=ROOT,
+    @staticmethod
+    def _split(args: tuple) -> tuple:
+        """(compiler options, `--` and the program's arguments)."""
+        if "--" in args:
+            at = args.index("--")
+            return list(args[:at]), list(args[at:])
+        return list(args), []
+
+    def l2c(self, *args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess:
+        opts, program = self._split(args)
+        return subprocess.run([str(L2C), *opts, "--temp-dir", str(self.dir / "build"), *program], cwd=cwd,
                               capture_output=True, text=True, timeout=120)
 
     def python(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", "--no-cache", *args,
-                               "--temp-dir", str(self.dir / "pybuild")], cwd=ROOT, capture_output=True, text=True,
-                              timeout=300)
+        opts, program = self._split(args)
+        return subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", "--no-cache", *opts,
+                               "--temp-dir", str(self.dir / "pybuild"), *program], cwd=ROOT, capture_output=True,
+                              text=True, timeout=300)
 
     def test_check_references(self) -> None:
         src = str(self.write("refs.sl", """
@@ -107,6 +120,20 @@ class CFlagTests(unittest.TestCase):
         self.assertNotEqual(c.returncode, 0)
         self.assertEqual(c.stderr, py.stderr)
 
+    def test_check_rstack_variable(self) -> None:
+        """L2_CHECK_RSTACK's value is read alike (trimmed; 0, false, no and
+        empty mean off)."""
+        hello = str(ROOT / "tests" / "general" / "hello.sl")
+        for value in (" 0", "no ", "", "   ", "1", " yes "):
+            outputs = []
+            for cmd in ([str(L2C)], [sys.executable, str(ROOT / "main.py"), "--no-daemon"]):
+                env = dict(os.environ, L2_CHECK_RSTACK=value)
+                proc = subprocess.run(cmd + [hello, "--no-cache", "--emit-asm", "-o", "-"], cwd=ROOT, env=env,
+                                      capture_output=True, text=True, timeout=300)
+                outputs.append("__rstack_fail" in proc.stdout)
+            self.assertEqual(outputs[0], outputs[1], repr(value))
+            self.assertEqual(outputs[0], value.strip() not in ("", "0", "no"), repr(value))
+
     def test_missing_main(self) -> None:
         src = str(self.write("nomain.sl", "import stdlib.sl\nword helper 1 end\n"))
         py, c = self.python(src, "--no-artifact"), self.l2c(src, "--no-artifact")
@@ -138,6 +165,23 @@ class CFlagTests(unittest.TestCase):
         self.assertIn("[extern-type-check]", self.l2c(bad, "--no-artifact").stdout)
         self.assertNotIn("[extern-type-check]", self.l2c(bad, "--no-artifact", "--no-extern-type-check").stdout)
 
+    def test_help(self) -> None:
+        # Generated from the Python driver's help (tools/gen_l2c_help.py).
+        check = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_l2c_help.py"), "--check"],
+                               capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        proc = self.l2c("--help")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("usage: l2c", proc.stdout)
+        # Every option it lists is one l2c takes.
+        src = str(self.write("help.sl", "import stdlib.sl\nword main 0 end\n"))
+        for name in sorted(set(re.findall(r"(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)", proc.stdout, re.M))):
+            if name in ("-h", "--help", "--repl", "--watch"):
+                continue        # (--repl and --watch run until stopped)
+            # In the test's directory: an option taking a path writes "1" there.
+            proc = self.l2c(src, name, "1", "--no-artifact", cwd=self.dir)
+            self.assertNotIn("unknown option", proc.stderr, name)
+
     def test_run_and_refusals(self) -> None:
         src = str(self.write("run.sl", "import stdlib.sl\nword main 42 puti cr 0 end\n"))
         proc = self.l2c(src, "-o", str(self.dir / "prog"), "--run")
@@ -145,10 +189,19 @@ class CFlagTests(unittest.TestCase):
         self.assertIn("42", proc.stdout)
         self.assertIn("--no-artifact", self.l2c(src, "--no-artifact", "--run").stderr)
         self.assertIn("--artifact exe", self.l2c(src, "--artifact", "shared", "--dbg").stderr)
-        for flag in ("--repl", "--check-integrity", "--docs"):
-            proc = self.l2c(src, flag)
-            self.assertNotEqual(proc.returncode, 0)
-            self.assertIn("main.py", proc.stderr)
+        # The program's exit status is the build's, and `--` passes it arguments.
+        status = str(self.write("status.sl", "import stdlib.sl\nword main argc puti cr 7 end\n"))
+        for run in (self.l2c, self.python):
+            proc = run(status, "-o", str(self.dir / "status"), "--run", "--", "a", "b")
+            self.assertEqual((proc.returncode, proc.stdout.strip().splitlines()[-1]), (7, "3"), proc.stderr)
+            proc = run(status, "--script", "--", "x")
+            self.assertEqual((proc.returncode, proc.stdout.strip()), (7, "2"), proc.stderr)
+        # l2c has its own --check-integrity, --docs and --repl now.
+        self.assertEqual(self.l2c("--check-integrity").stdout, "ok\n")
+        self.assertIn("puts", self.l2c("--docs", "--docs-query", "puts").stdout)
+        proc = self.l2c(src, "--docs-serve")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("main.py", proc.stderr)
         self.assertEqual(self.l2c(src, "--check").returncode, 0)
         self.assertFalse((self.dir / "a.out").exists())
         self.assertEqual(self.l2c(src, "--no-artifact", "--force-stdlib").returncode, 0)

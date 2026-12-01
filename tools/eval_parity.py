@@ -41,11 +41,18 @@ import stdlib.sl
 # and length; in program mode, so its compile-time output goes to stderr and
 # its data starts as declared), then its main.  Exits 1 when an eval failed, else as a
 # compiled program does: with the value main (or `exit`) left on top, 0
-# when it left none.
+# when it left none.  The program sees no arguments, as test.py runs it:
+# argv starts one cell later (its argv[0] is PATH) and argc is one less, so
+# envp, which follows argv, stays where it is.
+:asm hide-args {
+    add qword [rel sys_argv], 8
+    dec qword [rel sys_argc]
+} ;
+
 word main
     1 l2_eval_program_mode
     depth >r
-    1 argv@ dup strlen eval_file
+    1 argv@ hide-args dup strlen eval_file
     l2_eval_last_failed if
         rdrop 1
     else
@@ -123,7 +130,7 @@ def tests(selected: list) -> list:
     if selected:
         return [Path(t if t.endswith(".sl") else t + ".sl").resolve() for t in selected]
     return sorted(p for p in (ROOT / "tests").rglob("*.sl")
-                  if "build" not in p.parts and (p.with_suffix(".expected").exists()
+                  if "build" not in p.relative_to(ROOT).parts and (p.with_suffix(".expected").exists()
                                                  or meta_of(p).get("expect_compile_error")))
 
 

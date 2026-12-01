@@ -1,0 +1,134 @@
+# L2: build, test and install.
+#
+#   make                       build/l2c, build/libl2.a, build/libl2.so
+#   make test                  the test suite (Python compiler)
+#   make matrix                every suite, both compilers (run_test_matrix.py)
+#   make man                   build/man/man1/l2c.1 and l2.1
+#   make asan                  build/asan/l2c with AddressSanitizer and UBSan
+#   make warnings              main.c with -Wall -Wextra -Werror (library, program, PIC)
+#   make install [PREFIX=/usr/local] [DESTDIR=]
+#   make uninstall [PREFIX=/usr/local]
+#
+# An install puts l2c and l2 in PREFIX/bin, the libraries in PREFIX/lib (with
+# pkgconfig/libl2.pc), l2.h in PREFIX/include, the man pages in
+# PREFIX/share/man/man1, and the stdlib, the Python compiler (main.py) and the
+# vendored keystone in PREFIX/share/l2, where the installed compilers look.
+
+PREFIX ?= /usr/local
+DESTDIR ?=
+CC ?= cc
+CFLAGS ?= -O2
+PYTHON ?= python3
+
+BUILD := build
+ROOT := $(CURDIR)
+SHARE := $(PREFIX)/share/l2
+VERSION := $(shell sed -n 's/^#define L2_VERSION "\(.*\)"/\1/p' main.c)
+
+all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so
+
+$(BUILD):
+	mkdir -p $@
+
+$(BUILD)/l2_shared.o: main.c | $(BUILD)
+	$(CC) $(CFLAGS) -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"$(ROOT)\" -c main.c -o $@
+
+$(BUILD)/l2_static.o: main.c | $(BUILD)
+	$(CC) $(CFLAGS) -DL2_SOURCE_ROOT=\"$(ROOT)\" -c main.c -o $@
+
+$(BUILD)/libl2.so: $(BUILD)/l2_shared.o
+	$(CC) -shared -o $@ $< -ldl
+
+$(BUILD)/libl2.a: $(BUILD)/l2_static.o
+	rm -f $@
+	ar rcs $@ $<
+
+$(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o
+	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o -ldl -lm
+
+# The installed build looks for the stdlib in $(SHARE), compiled in: the
+# stamp holds it and changes with PREFIX, so another prefix rebuilds it.
+$(BUILD)/install/share.stamp: FORCE
+	@mkdir -p $(BUILD)/install
+	@echo '$(SHARE)' | cmp -s - $@ || echo '$(SHARE)' > $@
+
+$(BUILD)/install/l2_shared.o: main.c $(BUILD)/install/share.stamp
+	mkdir -p $(BUILD)/install
+	$(CC) $(CFLAGS) -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"$(SHARE)\" -c main.c -o $@
+
+$(BUILD)/install/l2_static.o: main.c $(BUILD)/install/share.stamp
+	mkdir -p $(BUILD)/install
+	$(CC) $(CFLAGS) -DL2_SOURCE_ROOT=\"$(SHARE)\" -c main.c -o $@
+
+$(BUILD)/install/libl2.so: $(BUILD)/install/l2_shared.o
+	$(CC) -shared -o $@ $< -ldl
+
+$(BUILD)/install/libl2.a: $(BUILD)/install/l2_static.o
+	rm -f $@
+	ar rcs $@ $<
+
+$(BUILD)/install/l2c: tools/l2c_main.c $(BUILD)/install/l2_shared.o
+	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/install/l2_shared.o -ldl -lm
+
+$(BUILD)/install/libl2.pc: $(BUILD)/install/share.stamp
+	mkdir -p $(BUILD)/install
+	printf '%s\n' "prefix=$(PREFIX)" 'libdir=$${prefix}/lib' 'includedir=$${prefix}/include' '' \
+	    'Name: libl2' 'Description: the L2 compiler, compile-time VM and eval runtime' 'Version: $(VERSION)' \
+	    'Libs: -L$${libdir} -ll2 -ldl' 'Cflags: -I$${includedir}' > $@
+
+man:
+	$(PYTHON) tools/gen_man.py $(BUILD)/man
+
+asan: | $(BUILD)
+	mkdir -p $(BUILD)/asan
+	$(CC) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fPIC -DL2_AS_LIBRARY \
+	    -DL2_SOURCE_ROOT=\"$(ROOT)\" -c main.c -o $(BUILD)/asan/l2_shared.o
+	$(CC) -O1 -g -fsanitize=address,undefined -rdynamic -o $(BUILD)/asan/l2c tools/l2c_main.c \
+	    $(BUILD)/asan/l2_shared.o -ldl -lm
+
+warnings:
+	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only main.c
+	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only -DL2_AS_LIBRARY main.c
+	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only -fPIC -DL2_AS_LIBRARY main.c
+	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only tools/l2c_main.c
+
+test: all
+	$(PYTHON) test.py
+
+matrix: all
+	$(PYTHON) run_test_matrix.py
+
+install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
+	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
+	install -m 755 $(BUILD)/install/l2c $(DESTDIR)$(PREFIX)/bin/l2c
+	install -m 644 $(BUILD)/install/libl2.a $(DESTDIR)$(PREFIX)/lib/libl2.a
+	install -m 755 $(BUILD)/install/libl2.so $(DESTDIR)$(PREFIX)/lib/libl2.so
+	install -m 644 $(BUILD)/install/libl2.pc $(DESTDIR)$(PREFIX)/lib/pkgconfig/libl2.pc
+	install -m 644 libs/l2.h $(DESTDIR)$(PREFIX)/include/l2.h
+	install -m 644 $(BUILD)/man/man1/l2c.1 $(BUILD)/man/man1/l2.1 $(DESTDIR)$(PREFIX)/share/man/man1/
+	cp -r stdlib libs $(DESTDIR)$(SHARE)/
+	install -m 644 main.py l2_main.py l2_client.py docs.py $(DESTDIR)$(SHARE)/
+	install -m 755 l2 $(DESTDIR)$(SHARE)/l2
+	install -d $(DESTDIR)$(SHARE)/tools/gdb
+	install -m 644 tools/gdb/l2.py $(DESTDIR)$(SHARE)/tools/gdb/l2.py
+	install -m 755 tools/l2prof.py tools/l2cov.py tools/l2fmt.py tools/l2lsp.py $(DESTDIR)$(SHARE)/tools/
+	ln -sf $(SHARE)/l2 $(DESTDIR)$(PREFIX)/bin/l2
+	if [ -f tools/vendor/libkeystone.so ]; then \
+	    install -d $(DESTDIR)$(SHARE)/tools/vendor; \
+	    install -m 755 tools/vendor/libkeystone.so $(DESTDIR)$(SHARE)/tools/vendor/libkeystone.so; \
+	fi
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/l2c $(DESTDIR)$(PREFIX)/bin/l2 $(DESTDIR)$(PREFIX)/lib/libl2.a \
+	    $(DESTDIR)$(PREFIX)/lib/libl2.so $(DESTDIR)$(PREFIX)/lib/pkgconfig/libl2.pc \
+	    $(DESTDIR)$(PREFIX)/include/l2.h $(DESTDIR)$(PREFIX)/share/man/man1/l2c.1 \
+	    $(DESTDIR)$(PREFIX)/share/man/man1/l2.1
+	rm -rf $(DESTDIR)$(SHARE)
+
+clean:
+	rm -rf $(BUILD)/l2_shared.o $(BUILD)/l2_static.o $(BUILD)/install $(BUILD)/asan $(BUILD)/man
+
+FORCE:
+
+.PHONY: all man asan warnings test matrix install uninstall clean FORCE

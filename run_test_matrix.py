@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Run the full L2 test matrix and summarize each suite."""
+"""Run the full L2 test matrix and summarize each suite.
+
+The compiler's integrity check and the build of l2c and libl2 run first;
+then the suites run --jobs at a time (each test.py suite in a build
+directory of its own, build/matrix/NAME, removed when it passes), and last,
+one at a time, the suites that measure time."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
@@ -31,11 +39,27 @@ class TestResult:
         return "PASS" if self.returncode == 0 else "FAIL"
 
 
+# Run before the others, in this order (the l2c suites and many tools need
+# build/l2c).
+PREREQUISITES = ("Compiler integrity", "Build runtime library")
+# Run after the others, alone: they measure time.
+SERIAL = ("Python: tools/test_ct_list_perf.py",)
+
+
 class TestMatrix:
     def __init__(self, root: Path, timeout: float) -> None:
         self.root = root
         self.timeout = timeout
         self.python = sys.executable
+
+    def tracked_files(self) -> Optional[set[Path]]:
+        """Files git tracks (or has staged), or None outside a git checkout."""
+        try:
+            proc = subprocess.run(["git", "ls-files", "--cached"], cwd=self.root,
+                                  capture_output=True, text=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return {(self.root / line).resolve() for line in proc.stdout.splitlines() if line}
 
     def commands(self) -> list[tuple[str, list[str]]]:
         python_tests = set(self.root.glob("test_*.py"))
@@ -43,6 +67,10 @@ class TestMatrix:
             if directory.exists():
                 python_tests.update(directory.rglob("test_*.py"))
         python_tests = sorted(path for path in python_tests if "vendor" not in path.parts)
+        tracked = self.tracked_files()
+        if tracked is not None:
+            # Scratch test files lying around in a checkout are not part of the suite.
+            python_tests = [path for path in python_tests if path.resolve() in tracked]
         return [
             ("L2 runtime suite", [self.python, "test.py"]),
             ("L2 compile-time main", [self.python, "test.py", "--ct-run-main"]),
@@ -50,13 +78,32 @@ class TestMatrix:
             ("L2 leak-check mode", [self.python, "test.py", "--leak-check"]),
             # Every word checks its return stack (statically and as it runs).
             ("L2 return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py"]),
+            # The own assembler and ELF writer, with each encoder.
+            ("L2 native backend", ["env", "L2_BACKEND=native", self.python, "test.py"]),
+            ("L2 keystone backend", ["env", "L2_BACKEND=keystone", self.python, "test.py"]),
             ("Compiler integrity", [self.python, "main.py", "--check-integrity"]),
             ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
+            # The suite through l2c (built by the step above), in each mode.
+            ("l2c runtime suite", [self.python, "test.py", "--compiler", "build/l2c"]),
+            ("l2c compile-time main", [self.python, "test.py", "--compiler", "build/l2c", "--ct-run-main"]),
+            ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
+            ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
+            ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
             *[
                 (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
                 for path in python_tests
             ],
         ]
+
+    def build_dir(self, name: str) -> Path:
+        slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").lower()
+        return self.root / "build" / "matrix" / slug
+
+    def with_build_dir(self, name: str, command: list[str]) -> list[str]:
+        """A test.py command with a build directory of its own."""
+        if "test.py" not in command:
+            return command
+        return command + ["--build-dir", str(self.build_dir(name).relative_to(self.root))]
 
     def run(self, name: str, command: list[str]) -> TestResult:
         started = time.monotonic()
@@ -141,6 +188,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="maximum seconds allowed for each suite (default: 1800)")
     parser.add_argument("--list", action="store_true", help="list planned commands without running them")
     parser.add_argument("-v", "--verbose", action="store_true", help="print captured output for every suite")
+    parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                        help="suites run at once (default: half the CPUs)")
     return parser.parse_args(argv)
 
 
@@ -152,24 +201,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.list:
         for name, command in commands:
-            print(f"{name}: {shlex.join(command)}")
+            print(f"{name}: {shlex.join(matrix.with_build_dir(name, command))}")
         return 0
 
-    results = []
-    for name, command in commands:
-        print(f"[RUN ] {name}", flush=True)
+    commands = [(name, matrix.with_build_dir(name, command)) for name, command in commands]
+    lock = threading.Lock()
+
+    def run_one(name: str, command: list[str]) -> TestResult:
+        with lock:
+            print(f"[RUN ] {name}", flush=True)
         result = matrix.run(name, command)
-        results.append(result)
-        print(f"[{result.status:<5}] {name} ({result.duration:.2f}s)", flush=True)
-        if args.verbose and result.output:
-            print(result.output, end="" if result.output.endswith("\n") else "\n")
-        if result.status != "PASS" and result.output:
-            output = result.output.rstrip()
-            if len(output) > 6000:
-                output = "[earlier output truncated]\n" + output[-6000:]
-            print(output)
-        if result.error:
-            print(result.error)
+        with lock:
+            print(f"[{result.status:<5}] {name} ({result.duration:.2f}s)", flush=True)
+            if args.verbose and result.output:
+                print(result.output, end="" if result.output.endswith("\n") else "\n")
+            if result.status != "PASS" and result.output:
+                output = result.output.rstrip()
+                if len(output) > 6000:
+                    output = "[earlier output truncated]\n" + output[-6000:]
+                print(output)
+            if result.error:
+                print(result.error)
+        if result.status == "PASS":
+            shutil.rmtree(matrix.build_dir(name), ignore_errors=True)
+        return result
+
+    first = [(n, c) for n, c in commands if n in PREREQUISITES]
+    last = [(n, c) for n, c in commands if n in SERIAL]
+    pooled = [(n, c) for n, c in commands if n not in PREREQUISITES and n not in SERIAL]
+    by_name = {name: run_one(name, command) for name, command in first}
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for (name, _), result in zip(pooled, pool.map(lambda job: run_one(*job), pooled)):
+            by_name[name] = result
+    for name, command in last:
+        by_name[name] = run_one(name, command)
+    results = [by_name[name] for name, _ in commands]
 
     matrix.print_table(results)
     return 0 if all(result.status == "PASS" for result in results) else 1

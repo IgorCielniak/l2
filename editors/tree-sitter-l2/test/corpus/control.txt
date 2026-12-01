@@ -1,0 +1,240 @@
+================================================================================
+If and else
+================================================================================
+
+word f
+    dup 0 < if
+        neg
+    else
+        1 +
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (number)
+    (word)
+    (if_block
+      (word)
+      (else_clause
+        (number)
+        (word)))))
+
+================================================================================
+Else-if chain
+================================================================================
+
+word classify
+    dup 0 < if -1
+    else dup 0 == if 0
+    else 1
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (number)
+    (word)
+    (if_block
+      (number)
+      (else_if_clause
+        (word)
+        (number)
+        (word)
+        (number))
+      (else_clause
+        (number)))))
+
+================================================================================
+Nested if after else on its own line
+================================================================================
+
+word f
+    if 1
+    else
+        if 2 end
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (if_block
+      (number)
+      (else_clause
+        (if_block
+          (number))))))
+
+================================================================================
+Loops
+================================================================================
+
+word main
+    10 for r@ puti end
+    begin 1 break again
+    while dup do 1 - end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (number)
+    (for_block
+      (word)
+      (word))
+    (begin_block
+      (number))
+    (while_block
+      (word)
+      (number)
+      (word))))
+
+================================================================================
+With locals
+================================================================================
+
+word sum3
+    with a b c in
+        a @ b @ + c @ +
+    end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (with_block
+      local: (word)
+      local: (word)
+      local: (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word))))
+
+================================================================================
+Runtime match
+================================================================================
+
+word classify
+    match
+        [0] => "zero"
+        [1 | 2] => "small"
+        [10..20] => "teen"
+        [*] when dup 100 > => "large"
+        [_] => "other"
+    end
+    puts
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (match_block
+      (match_arm
+        pattern: (pattern
+          (number)))
+      (string)
+      (match_arm
+        pattern: (pattern
+          (number)
+          (word)
+          (number)))
+      (string)
+      (match_arm
+        pattern: (pattern
+          (word)))
+      (string)
+      (match_arm
+        pattern: (pattern
+          (word))
+        (guard
+          (word)
+          (number)
+          (word)))
+      (string)
+      (match_arm
+        pattern: (pattern
+          (word)))
+      (string))
+    (word)))
+
+================================================================================
+Stdlib loop macros
+================================================================================
+
+word main
+    gen foreach_gen puti end
+    arr foreach drop end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (loop_block
+      (word))
+    (word)
+    (loop_block
+      (word))))
+
+================================================================================
+List literal
+================================================================================
+
+word main [1 2 3] drop end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (list
+      (number)
+      (number)
+      (number))
+    (word)))
+
+================================================================================
+Column-0 end closes open blocks
+================================================================================
+
+word broken
+    1 if
+        2
+end
+
+word next 3 end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (number)
+    (if_block
+      (number)))
+  (word_definition
+    name: (word)
+    (number)))

@@ -318,6 +318,10 @@ def _restore_stdin_for_local(stdin_data) -> None:
 
 
 def _daemon_default_enabled() -> bool:
+    # L2_OPT_DISABLE (turning optimizer rules off) is read when the compiler
+    # loads, which a daemon's workers did before this job.
+    if os.environ.get("L2_OPT_DISABLE", "").strip():
+        return False
     return os.environ.get("L2_DAEMON", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
@@ -803,6 +807,9 @@ def _run_payload(argv, stdin_data) -> dict:
         "stdin": stdin_data,
         "tool_path": os.environ.get("PATH", ""),
         "job_env": {name: os.environ.get(name) for name in _DAEMON_JOB_ENV},
+        # What a program the job runs (--ct-run-main, --script, --leak-check)
+        # and compile-time code see, as without the daemon.
+        "client_env": dict(os.environ),
         "trusted_dirs": os.environ.get("L2_DAEMON_TRUSTED_DIRS"),
     }
 
@@ -1161,6 +1168,16 @@ def _cmd_status(inst: _Instance, opts) -> int:
     settings = status.get("settings") or {}
     if settings:
         print("  settings     " + ", ".join(f"{k}={v}" for k, v in sorted(settings.items())))
+    stats = status.get("build_cache_stats") or {}
+    graph = status.get("cache_stats") or {}
+
+    def _rate(hits: int, misses: int) -> str:
+        total = hits + misses
+        return f"{hits}/{total} hits ({100.0 * hits / total:.0f}%)" if total else "no compiles yet"
+
+    print(f"  cache        build {_rate(int(stats.get('hits', 0)), int(stats.get('misses', 0)))}; "
+          f"sources {_rate(int(graph.get('hits', 0)), int(graph.get('misses', 0)))}, "
+          f"{graph.get('entries', 0)} kept")
     recent = status.get("recent_compilations") or []
     if recent:
         print("  recent")

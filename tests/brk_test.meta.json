@@ -1,3 +1,5 @@
 {
-  "stdout_regex": "^\\d+$"
+  "description": "the program break, an address",
+  "stdout_regex": "^\\d+\\n$",
+  "expected_exit": 0
 }

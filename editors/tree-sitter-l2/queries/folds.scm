@@ -1,0 +1,16 @@
+[
+  (word_definition)
+  (asm_definition)
+  (macro_definition)
+  (struct_definition)
+  (if_block)
+  (else_clause)
+  (else_if_clause)
+  (for_block)
+  (while_block)
+  (begin_block)
+  (with_block)
+  (match_block)
+  (loop_block)
+  (quotation)
+] @fold

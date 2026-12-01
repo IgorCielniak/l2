@@ -1,0 +1,5 @@
+{
+  "description": "L2 words called from C through callback declarations: qsort, doubles, stack-passed arguments, a callback calling C, a signal handler; native code only (the VMs cannot hand C a word)",
+  "libs": ["libc.so.6"],
+  "native_only": true
+}

@@ -1,0 +1,390 @@
+# tls - TLS connections through OpenSSL (libssl and libcrypto 3)
+#
+#   tls_client_ctx                    # checks servers against the system's CAs
+#   dup fd "example.com" tls_connect  # ssl and 1 when the handshake succeeded
+#   ... ssl buf len tls_write / tls_read ...
+#   tls_close  fd sock_close  tls_ctx_free
+#
+#   tls_server_ctx
+#   dup "cert.pem" "key.pem" tls_ctx_cert_files drop
+#   dup client_fd tls_accept          # ssl and 1
+#
+# Importing the module links the program with libssl.so.3 and
+# libcrypto.so.3 (its flags line).  A client context checks the server's
+# certificate chain against the system's trusted CAs and the host name
+# given to tls_connect (also sent as SNI); TLS 1.2 is the oldest version
+# either side accepts.  tls_ctx_trust_file and tls_ctx_trust_ctx add
+# trusted certificates; tls_ctx_verify 0 turns checking off (the handshake
+# then succeeds whatever tls_verify_result says).  tls_ctx_self_signed
+# gives a context a new key and a self-signed certificate (for tests and
+# local servers).
+#
+# The descriptor stays the caller's: tls_free and tls_close do not close
+# it.  On a non-blocking socket, start with tls_new_client / tls_new_server
+# and call tls_handshake, tls_read and tls_write again when they return
+# TLS_WANT_READ or TLS_WANT_WRITE, once the socket is ready (sock_wait).
+# Strings passed to OpenSSL are copied with a terminating NUL.
+#
+# Results: tls_handshake, tls_read and tls_write return a count (1 for a
+# finished handshake) or a negative code (TLS_WANT_READ, TLS_WANT_WRITE,
+# TLS_ERROR_SSL, TLS_ERROR_SYSCALL, TLS_ERROR); tls_read returns 0 when the
+# peer closed the connection.  tls_verify_result tells why a certificate
+# was refused (an X509_V_ERR_ code: 18 self-signed, 19 self-signed in the
+# chain, 20 unknown issuer, 10 expired, 62 host name mismatch) and
+# tls_error_string gives OpenSSL's last error as text.
+#
+# OpenSSL keeps per-thread state (its error queue, lock owners) in the C
+# library's thread-local storage, which threads.sl threads share with the
+# main thread: use this module from one thread only.
+
+import stdlib.sl
+import net.sl
+
+flags "-l libssl.so.3 -l libcrypto.so.3"
+
+const TLS_WANT_READ -2
+const TLS_WANT_WRITE -3
+const TLS_ERROR_SSL -1
+const TLS_ERROR_SYSCALL -5
+const TLS_ERROR -6
+# room for tls_error_string and tls_peer_subject
+const TLS_TEXT_SIZE 256
+
+extern void* TLS_client_method()
+extern void* TLS_server_method()
+extern void* SSL_CTX_new(void* method)
+extern void SSL_CTX_free(void* ctx)
+extern long SSL_CTX_ctrl(void* ctx, int cmd, long larg, void* parg)
+extern int SSL_CTX_set_default_verify_paths(void* ctx)
+extern void SSL_CTX_set_verify(void* ctx, int mode, void* callback)
+extern int SSL_CTX_load_verify_locations(void* ctx, const char* file, const char* path)
+extern int SSL_CTX_use_certificate_chain_file(void* ctx, const char* file)
+extern int SSL_CTX_use_PrivateKey_file(void* ctx, const char* file, int type)
+extern int SSL_CTX_use_certificate(void* ctx, void* x509)
+extern int SSL_CTX_use_PrivateKey(void* ctx, void* pkey)
+extern int SSL_CTX_check_private_key(void* ctx)
+extern void* SSL_CTX_get0_certificate(void* ctx)
+extern void* SSL_CTX_get_cert_store(void* ctx)
+extern int X509_STORE_add_cert(void* store, void* x509)
+extern void* SSL_new(void* ctx)
+extern void SSL_free(void* ssl)
+extern int SSL_set_fd(void* ssl, int fd)
+extern int SSL_get_fd(void* ssl)
+extern long SSL_ctrl(void* ssl, int cmd, long larg, void* parg)
+extern int SSL_set1_host(void* ssl, const char* host)
+extern void SSL_set_connect_state(void* ssl)
+extern void SSL_set_accept_state(void* ssl)
+extern int SSL_do_handshake(void* ssl)
+extern int SSL_read(void* ssl, void* buf, int len)
+extern int SSL_write(void* ssl, void* buf, int len)
+extern int SSL_get_error(void* ssl, int ret)
+extern int SSL_shutdown(void* ssl)
+extern long SSL_get_verify_result(void* ssl)
+extern char* SSL_get_version(void* ssl)
+extern void* SSL_get_current_cipher(void* ssl)
+extern char* SSL_CIPHER_get_name(void* cipher)
+extern void* SSL_get1_peer_certificate(void* ssl)
+extern unsigned long ERR_peek_last_error()
+extern void ERR_error_string_n(unsigned long e, char* buf, size_t len)
+extern void ERR_clear_error()
+extern void* EVP_PKEY_Q_keygen(void* libctx, const char* propq, const char* type, ...)
+extern void EVP_PKEY_free(void* pkey)
+extern void* EVP_sha256()
+extern void* X509_new()
+extern void X509_free(void* x509)
+extern int X509_set_version(void* x509, long version)
+extern void* X509_get_serialNumber(void* x509)
+extern int ASN1_INTEGER_set(void* a, long v)
+extern void* X509_getm_notBefore(void* x509)
+extern void* X509_getm_notAfter(void* x509)
+extern void* X509_gmtime_adj(void* t, long seconds)
+extern int X509_set_pubkey(void* x509, void* pkey)
+extern void* X509_get_subject_name(void* x509)
+extern int X509_set_issuer_name(void* x509, void* name)
+extern int X509_NAME_add_entry_by_txt(void* name, const char* field, int type, const char* bytes, int len, int loc, int set)
+extern char* X509_NAME_oneline(void* name, char* buf, int size)
+extern int X509_sign(void* x509, void* pkey, void* md)
+
+#__tls_cstr [*, addr | len] -> [* | cstr]
+# A NUL-terminated copy of the string (free it with __tls_cstr_free).
+word __tls_cstr
+    dup 1 + alloc
+    with s n c in
+        c @ s @ n @ memcpy 2drop
+        c @ n @ + 0 c!
+        c @
+    end
+end
+
+#__tls_cstr_free [* | cstr] -> [*]
+# Frees a string from __tls_cstr.
+word __tls_cstr_free dup strlen 1 + free end
+
+#__tls_cstring [* | cstr] -> [*, addr | len]
+# A C string as an L2 string ("" for NULL).
+word __tls_cstring dup 0 == if 0 else dup strlen end end
+
+#__tls_ctx [* | method] -> [* | ctx]
+# A context for the method, accepting TLS 1.2 and later; 0 on failure.
+word __tls_ctx
+    SSL_CTX_new
+    dup 0 != if dup 123 771 0 SSL_CTX_ctrl drop end
+end
+
+#tls_client_ctx [*] -> [* | ctx]
+# A client context verifying servers against the system's trusted CAs; 0
+# on failure.
+word tls_client_ctx
+    TLS_client_method __tls_ctx
+    dup 0 != if
+        dup SSL_CTX_set_default_verify_paths drop
+        dup 1 0 SSL_CTX_set_verify
+    end
+end
+
+#tls_server_ctx [*] -> [* | ctx]
+# A server context; give it a certificate (tls_ctx_cert_files or
+# tls_ctx_self_signed).  0 on failure.
+word tls_server_ctx TLS_server_method __tls_ctx end
+
+#tls_ctx_free [* | ctx] -> [*]
+# Releases the context (SSL_CTX_free).
+word tls_ctx_free SSL_CTX_free end
+
+#tls_ctx_verify [*, ctx | flag] -> [*]
+# 1: the peer must present a certificate that verifies (a client context's
+# default); 0: anything is accepted (no protection against impostors).
+word tls_ctx_verify 0 != 0 SSL_CTX_set_verify end
+
+#tls_ctx_trust_file [*, ctx, path_addr | path_len] -> [* | ok]
+# Trusts the CA certificates of a PEM file.
+word tls_ctx_trust_file
+    __tls_cstr
+    with ctx p in
+        ctx @ p @ 0 SSL_CTX_load_verify_locations 1 ==
+        p @ __tls_cstr_free
+    end
+end
+
+#tls_ctx_cert_files [*, ctx, cert_addr, cert_len, key_addr | key_len] -> [* | ok]
+# The certificate chain and private key the context presents, from PEM
+# files; 1 when both load and match.
+word tls_ctx_cert_files
+    __tls_cstr -rot __tls_cstr swap
+    with ctx cert key in
+        ctx @ cert @ SSL_CTX_use_certificate_chain_file 1 ==
+        ctx @ key @ 1 SSL_CTX_use_PrivateKey_file 1 == and
+        dup if drop ctx @ SSL_CTX_check_private_key 1 == end
+        cert @ __tls_cstr_free key @ __tls_cstr_free
+    end
+end
+
+#tls_ctx_self_signed [*, ctx, cn_addr | cn_len] -> [* | ok]
+# Gives the context a new P-256 key and a self-signed certificate for the
+# common name cn (a host name), valid from an hour ago for a day.
+word tls_ctx_self_signed
+    __tls_cstr
+    with ctx cn in
+        0 0 "EC" drop "P-256" drop 1 EVP_PKEY_Q_keygen
+        X509_new
+        with key x in
+            key @ 0 != x @ 0 != and
+            dup if
+                drop
+                x @ 2 X509_set_version drop
+                x @ X509_get_serialNumber 1 ASN1_INTEGER_set drop
+                x @ X509_getm_notBefore -3600 X509_gmtime_adj drop
+                x @ X509_getm_notAfter 86400 X509_gmtime_adj drop
+                x @ key @ X509_set_pubkey drop
+                x @ X509_get_subject_name
+                dup "CN" drop 4097 cn @ -1 -1 0 X509_NAME_add_entry_by_txt drop
+                x @ swap X509_set_issuer_name drop
+                x @ key @ EVP_sha256 X509_sign 0 >
+                ctx @ x @ SSL_CTX_use_certificate 1 == and
+                ctx @ key @ SSL_CTX_use_PrivateKey 1 == and
+            end
+            key @ if key @ EVP_PKEY_free end
+            x @ if x @ X509_free end
+        end
+        cn @ __tls_cstr_free
+    end
+end
+
+#tls_ctx_trust_ctx [*, ctx | other] -> [* | ok]
+# Trusts the certificate the other context presents (a test server's
+# self-signed one, for instance).
+word tls_ctx_trust_ctx
+    SSL_CTX_get0_certificate
+    dup 0 == if nip else
+        swap SSL_CTX_get_cert_store swap X509_STORE_add_cert 1 ==
+    end
+end
+
+#tls_new_client [*, ctx, fd, host_addr | host_len] -> [* | ssl]
+# A client connection over the connected socket fd, for the host name
+# (sent as SNI, and the name the certificate must carry when verifying;
+# an empty name skips both): the handshake is still to be done
+# (tls_handshake).  0 on failure.
+word tls_new_client
+    with ctx fd ha hl in
+        ctx @ SSL_new
+        dup 0 != if
+            with ssl in
+                ssl @ fd @ SSL_set_fd drop
+                hl @ 0 > if
+                    ha @ hl @ __tls_cstr
+                    with host in
+                        ssl @ 55 0 host @ SSL_ctrl drop
+                        ssl @ host @ SSL_set1_host drop
+                        host @ __tls_cstr_free
+                    end
+                end
+                ssl @ SSL_set_connect_state
+                ssl @
+            end
+        end
+    end
+end
+
+#tls_new_server [*, ctx | fd] -> [* | ssl]
+# A server connection over the accepted socket fd, the handshake still to
+# be done.  0 on failure.
+word tls_new_server
+    swap SSL_new
+    dup 0 != if
+        dup rot SSL_set_fd drop
+        dup SSL_set_accept_state
+    else
+        nip
+    end
+end
+
+#__tls_result [*, ssl | ret] -> [* | res]
+# ret when positive, 0 for a closed connection, else the negative code.
+word __tls_result
+    dup 0 > if nip else
+        SSL_get_error
+        dup 6 == if drop 0 else
+        dup 2 == if drop TLS_WANT_READ else
+        dup 3 == if drop TLS_WANT_WRITE else
+        dup 1 == if drop TLS_ERROR_SSL else
+        5 == if TLS_ERROR_SYSCALL else TLS_ERROR end
+        end end end end
+    end
+end
+
+#tls_handshake [* | ssl] -> [* | res]
+# Runs (or goes on with) the handshake: 1 when it is done, else a negative
+# code (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is
+# ready).
+word tls_handshake
+    dup SSL_do_handshake
+    dup 1 == if nip else __tls_result dup 0 == if drop TLS_ERROR end end
+end
+
+#tls_connect [*, ctx, fd, host_addr | host_len] -> [*, ssl | res]
+# tls_new_client and its handshake on a blocking socket: the connection
+# and 1, or the connection (0 if none was made) and a negative code;
+# tls_verify_result and tls_error_string tell what failed, tls_free frees
+# it.
+word tls_connect
+    tls_new_client
+    dup 0 == if TLS_ERROR else dup tls_handshake end
+end
+
+#tls_accept [*, ctx | fd] -> [*, ssl | res]
+# tls_new_server and its handshake on a blocking socket, as tls_connect.
+word tls_accept
+    tls_new_server
+    dup 0 == if TLS_ERROR else dup tls_handshake end
+end
+
+#tls_read [*, ssl, buf | len] -> [* | n]
+# Reads up to len bytes: how many, 0 when the peer closed the connection,
+# or a negative code.
+word tls_read
+    2 pick -rot SSL_read __tls_result
+end
+
+#tls_write [*, ssl, buf | len] -> [* | n]
+# Writes the bytes (all of them on a blocking socket): how many, or a
+# negative code.
+word tls_write
+    dup 0 == if nip nip else
+        2 pick -rot SSL_write
+        dup 0 == if drop drop TLS_ERROR else __tls_result end
+    end
+end
+
+#tls_write_all [*, ssl, buf | len] -> [* | n]
+# tls_write until every byte is written, waiting on the socket while it
+# would block: len, or a negative code.
+word tls_write_all
+    0
+    with ssl buf len done in
+        0
+        while dup 0 == done @ len @ < and do
+            drop
+            ssl @ buf @ done @ + len @ done @ - tls_write
+            dup 0 > if done done @ 2 pick + ! drop 0 else
+                dup TLS_WANT_READ == if drop ssl @ SSL_get_fd 1 -1 sock_wait drop 0 else
+                dup TLS_WANT_WRITE == if drop ssl @ SSL_get_fd 4 -1 sock_wait drop 0 end
+                end
+            end
+        end
+        dup 0 == if drop done @ end
+    end
+end
+
+#tls_shutdown [* | ssl] -> [* | res]
+# Sends the close notification (SSL_shutdown's result: 0 when the peer's
+# has not arrived yet, 1 when it has).
+word tls_shutdown SSL_shutdown end
+
+#tls_free [* | ssl] -> [*]
+# Frees the connection (its socket stays open).
+word tls_free SSL_free end
+
+#tls_close [* | ssl] -> [*]
+# tls_shutdown and tls_free.
+word tls_close dup SSL_shutdown drop SSL_free end
+
+#tls_verify_result [* | ssl] -> [* | code]
+# 0 when the peer's certificate verified, else the X509_V_ERR_ code.
+word tls_verify_result SSL_get_verify_result end
+
+#tls_version [* | ssl] -> [*, addr | len]
+# The protocol version, such as "TLSv1.3".
+word tls_version SSL_get_version __tls_cstring end
+
+#tls_cipher [* | ssl] -> [*, addr | len]
+# The cipher suite in use ("" before the handshake).
+word tls_cipher
+    SSL_get_current_cipher dup 0 == if 0 else SSL_CIPHER_get_name __tls_cstring end
+end
+
+#tls_peer_subject [*, ssl | buf] -> [*, addr | len]
+# The subject of the peer's certificate in one line ("/CN=example.com"),
+# written to buf (TLS_TEXT_SIZE bytes); "" when there is none.
+word tls_peer_subject
+    swap SSL_get1_peer_certificate
+    dup 0 == if drop 0 else
+        with buf cert in
+            cert @ X509_get_subject_name buf @ TLS_TEXT_SIZE X509_NAME_oneline drop
+            cert @ X509_free
+            buf @ dup strlen
+        end
+    end
+end
+
+#tls_error_string [* | buf] -> [*, addr | len]
+# OpenSSL's last error as text, written to buf (TLS_TEXT_SIZE bytes; ""
+# when there is none); the error queue is cleared.
+word tls_error_string
+    ERR_peek_last_error
+    dup 0 == if drop 0 else
+        over TLS_TEXT_SIZE ERR_error_string_n
+        dup strlen
+    end
+    ERR_clear_error
+end

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Mutation testing of the optimizer: every rule must be pinned by a test.
+
+    test_optimizer_mutation.py [--compiler python|l2c|both] [RULE...]
+
+For each rule of the peephole passes and the asm text pass (their names:
+l2_main.OPT_RULE_NAMES), the programs with an .asm.golden file are compiled
+with that rule turned off (L2_OPT_DISABLE=RULE); the rule is covered when
+the asm of some program's words (tools/golden_asm.py) then differs from its
+golden file.  Without any rule turned off every program must match its
+golden file (run `python3 test.py --update` after a deliberate codegen
+change).  Exits 1 when a rule is not covered, listing it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
+
+from golden_asm import golden_word_asm  # noqa: E402
+
+
+def golden_programs() -> List[Path]:
+    return sorted(p.with_name(p.name[:-len(".asm.golden")] + ".sl")
+                  for p in (ROOT / "tests").rglob("*.asm.golden"))
+
+
+def compile_flags(source: Path) -> List[str]:
+    meta = source.with_suffix(".meta.json")
+    data = json.loads(meta.read_text()) if meta.exists() else {}
+    return [a for a in data.get("compile_args", []) if a != "--no-cache"]
+
+
+def word_asm(compiler: str, source: Path, disabled: str, tmp: Path) -> Optional[str]:
+    """The golden view of source's asm with `disabled` turned off (None when
+    it does not compile)."""
+    key = f"{source.stem}.{abs(hash((compiler, disabled)))}"
+    out = tmp / f"{key}.asm"
+    if compiler == "python":
+        cmd = [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
+    else:
+        cmd = [str(ROOT / "build" / "l2c")]
+    cmd += [str(source), "--no-cache", "--emit-asm", "-o", str(out), "--temp-dir", str(tmp / key),
+            *compile_flags(source)]
+    env = dict(os.environ)
+    env.pop("L2_OPT_DISABLE", None)
+    if disabled:
+        env["L2_OPT_DISABLE"] = disabled
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
+    if proc.returncode != 0 or not out.exists():
+        return None
+    return golden_word_asm(out.read_text(), source.read_text())
+
+
+def run(compiler: str, rules: Sequence[str], programs: Sequence[Path], tmp: Path) -> Tuple[List[str], List[str]]:
+    """(problems, rules not covered) for one compiler."""
+    problems: List[str] = []
+    golden: Dict[Path, str] = {p: p.with_suffix(".asm.golden").read_text() for p in programs}
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        base = list(pool.map(lambda p: word_asm(compiler, p, "", tmp), programs))
+        for program, text in zip(programs, base):
+            if text != golden[program]:
+                problems.append(f"{program.relative_to(ROOT)}: does not match its .asm.golden "
+                                f"(update it with test.py --update)")
+        if problems:
+            return problems, []
+        jobs = [(rule, program) for rule in rules for program in programs]
+        results = list(pool.map(lambda job: word_asm(compiler, job[1], job[0], tmp), jobs))
+    changed: Dict[str, bool] = {rule: False for rule in rules}
+    for (rule, program), text in zip(jobs, results):
+        if text != golden[program]:
+            changed[rule] = True
+    return problems, [rule for rule in rules if not changed[rule]]
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--compiler", choices=("python", "l2c", "both"), default="both")
+    parser.add_argument("rules", nargs="*", help="only these rules (default: all)")
+    args = parser.parse_args(argv)
+    import l2_main
+    rules = list(args.rules) or list(l2_main.OPT_RULE_NAMES)
+    unknown = [r for r in rules if r not in l2_main.OPT_RULE_NAMES]
+    if unknown:
+        print(f"unknown rules: {', '.join(unknown)}")
+        return 2
+    programs = golden_programs()
+    compilers = ["python", "l2c"] if args.compiler == "both" else [args.compiler]
+    if "l2c" in compilers and not (ROOT / "build" / "l2c").exists():
+        print("build/l2c is missing (make l2c)")
+        return 2
+    failed = False
+    with tempfile.TemporaryDirectory(prefix="l2-mutation-", dir=ROOT / "build") as tmp:
+        for compiler in compilers:
+            problems, uncovered = run(compiler, rules, programs, Path(tmp))
+            for problem in problems:
+                print(f"{compiler}: {problem}")
+            if problems:
+                failed = True
+                continue
+            print(f"{compiler}: {len(rules) - len(uncovered)}/{len(rules)} rules covered by "
+                  f"{len(programs)} golden programs")
+            for rule in uncovered:
+                print(f"  not covered: {rule}")
+            failed = failed or bool(uncovered)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

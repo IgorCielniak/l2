@@ -1,0 +1,4 @@
+{
+  "description": "failing checks print a line each and make test_summary leave exit status 1",
+  "expected_exit": 1
+}

@@ -29,7 +29,7 @@ def sources(selected: list) -> list:
         return [Path(s).resolve() for s in selected]
     found = []
     for top in ("tests", "examples", "extra_tests", "tools/stack_check_cases"):
-        found += [p for p in (ROOT / top).rglob("*.sl") if "build" not in p.parts]
+        found += [p for p in (ROOT / top).rglob("*.sl") if "build" not in p.relative_to(ROOT).parts]
     return sorted(found)
 
 

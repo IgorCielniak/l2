@@ -22,23 +22,29 @@ word arr_copy_elements
 end
 
 #arr_item_ptr [*, i | arr] -> [* | ptr]
+# The address of element i of the list arr; i is not checked.
 word arr_item_ptr
     swap 8 * swap 8 + +
 end
 
 #list_len [* | arr] -> [* | len]
+# The number of elements in the list.
 word list_len @ end
 
 #list_data [* | arr] -> [* | ptr]
+# The address of the list's first element.
 word list_data 8 + end
 
 #list_empty [* | arr] -> [* | bool]
+# 1 when the list has no elements, else 0.
 word list_empty @ 0 == end
 
 #list_head [* | arr] -> [* | x]
+# The first element; the list must not be empty.
 word list_head 0 arr_get end
 
 #list_last [* | arr] -> [* | x]
+# The last element; the list must not be empty.
 word list_last dup @ 1 - arr_get end
 
 #arr_get [*, arr | i] -> [* | x]
@@ -265,41 +271,23 @@ word arr_clone
 end
 
 #sorted [*, addr | len] -> [* | sorted_addr]
-# Clone qword elements and return sorted copy.
+# A sorted copy of len qword elements (len * 8 bytes: free it with
+# `len 8 * free`).
 word sorted
-    dup >r
-    8 * alloc
-    dup >r
-    swap
-    r@
-    arr_copy_elements
-    r>
-    r>
-    over >r
-    sort
-    r>
+    with src n in
+        n @ 8 * alloc
+        dup src @ n @ arr_copy_elements
+        dup n @ sort
+    end
 end
 
 #sorted8 [*, addr | len] -> [* | sorted_addr]
-# Clone byte elements and return sorted copy.
+# A sorted copy of len bytes (free it with `len free`).
 word sorted8
-    dup >r
-    alloc
-    dup >r
-    swap
-    r@
-    while dup 0 > do
-        over c@ 3 pick swap c!
-        swap 1 + swap
-        rot 1 + -rot
-        1 -
+    with src n in
+        n @ alloc
+        dup src @ n @ memcpy sort8
     end
-    drop 2drop
-    r>
-    r>
-    over >r
-    sort8
-    r>
 end
 
 #arr_sort [* | arr] -> [* | arr]
@@ -313,12 +301,15 @@ word arr_sort
 end
 
 #arr_sorted [* | arr] -> [* | arr_sorted]
+# A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
+# copy with arr_free.
 word arr_sorted
     arr_clone
     arr_sort
 end
 
-# arr_contains [*, addr | x] -> [* | bool]
+#arr_contains [*, addr | x] -> [* | bool]
+# 1 when an element of the list at addr equals x, else 0.
 word arr_contains
     over @ >r >r 8 + r> r>
     for
@@ -327,7 +318,8 @@ word arr_contains
     end 0 nip nip
 end
 
-# arr_find [*, addr | x] -> [* | bool]
+#arr_find [*, addr | x] -> [* | index]
+# The index of the first element equal to x, or -1.
 word arr_find
     over @ >r >r 8 + r> r>
     0 >r
@@ -388,6 +380,9 @@ end
 compile-only
 
 #foreach [*] -> [*]
+# `arr foreach ... end` runs the body once per element of the list arr,
+# first to last, with the element on top of the stack.  The body consumes
+# it and keeps the two cells below (data address and index) as they are.
 word foreach
     # Capture the 'foreach' token before the body is consumed; it anchors
     # the generated tokens.
@@ -422,6 +417,8 @@ immediate
 compile-only
 
 #foreachwith [*] -> [*]
+# `arr foreachwith x ... end` runs the body once per element of the list
+# arr, with the element bound to the local x (read it with `x @`).
 word foreachwith
     ct-parser-eof? if
         "missing variable name after 'foreachwith'" ct-parser-error

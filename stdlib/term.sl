@@ -18,9 +18,11 @@ word term_alt_screen_on "\e[?1049h" write_buf end
 word term_alt_screen_off "\e[?1049l" write_buf end
 
 #term_cursor_hide [*] -> [*]
+# Hides the cursor.
 word term_cursor_hide "\e[?25l" write_buf end
 
 #term_cursor_show [*] -> [*]
+# Shows the cursor again.
 word term_cursor_show "\e[?25h" write_buf end
 
 #term_clear [*] -> [*]
@@ -32,6 +34,8 @@ word term_clear "\e[2J" write_buf end
 word term_home "\e[H" write_buf end
 
 #term_clear_home [*] -> [*]
+# Clears the screen and moves the cursor to the top left corner
+# (term_clear, then term_home).
 word term_clear_home "\e[2J\e[H" write_buf end
 
 #term_goto [*, row | col] -> [*]

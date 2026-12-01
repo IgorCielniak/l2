@@ -23,6 +23,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+from golden_asm import golden_word_asm  # noqa: E402  (tools/golden_asm.py)
+
 DEFAULT_EXTRA_TESTS = [
     "extra_tests/ct_test.sl",
     "extra_tests/args.sl",
@@ -48,6 +51,11 @@ COLORS = {
 
 DOC_EXAMPLES_DIRNAME = "_doc_examples"
 DOC_FENCE_RE = re.compile(r"```([^\n`]*)\n(.*?)```", re.DOTALL)
+# An example's printed output: a fence with the info string `output` after
+# it (only blank lines between).
+DOC_OUTPUT_RE = re.compile(r"\s*\n```output\n(.*?)```", re.DOTALL)
+# README examples with an output block: the example's source -> its stdout.
+README_EXPECTED_OUTPUT: Dict[str, str] = {}
 DOC_EXAMPLE_RE = re.compile(r"^\s*Example:\s*$", re.IGNORECASE)
 DOC_L2_KEYWORD_RE = re.compile(r"\b(word|macro|:asm|:py|compile-time|compile-only|runtime|runtime-only|extern|import|struct|cstruct)\b")
 DOC_PLACEHOLDER_RE = re.compile(r"<[A-Za-z_][^>\n]*>")
@@ -224,7 +232,9 @@ def _normalize_doc_example_source(snippet: str) -> Optional[str]:
     return body + "\n"
 
 
-def _extract_readme_l2_examples(readme_path: Path) -> List[Tuple[str, str]]:
+def _extract_readme_l2_examples(readme_path: Path, label: str = "README.md") -> List[Tuple[str, str]]:
+    """The l2 blocks of a Markdown file (README.md, the files under docs/),
+    with the output block after each, if any, kept in README_EXPECTED_OUTPUT."""
     if not readme_path.exists():
         return []
     text = readme_path.read_text(encoding="utf-8", errors="ignore")
@@ -239,7 +249,11 @@ def _extract_readme_l2_examples(readme_path: Path) -> List[Tuple[str, str]]:
         normalized = _normalize_doc_example_source(snippet)
         if normalized is not None:
             start_line = text.count("\n", 0, match.start()) + 1
-            examples.append((normalized, f"README.md:L{start_line}"))
+            # An ```output block right after the example: what it prints.
+            following = DOC_OUTPUT_RE.match(text, match.end())
+            if following is not None:
+                README_EXPECTED_OUTPUT[normalized] = following.group(1)
+            examples.append((normalized, f"{label}:L{start_line}"))
     return examples
 
 
@@ -298,6 +312,8 @@ def _extract_builtin_doc_examples(main_py_path: Path) -> List[Tuple[str, str]]:
 
 def _extract_documentation_examples(root: Path, main_py_path: Path) -> List[Tuple[str, str, str]]:
     readme_examples = _extract_readme_l2_examples(root / "README.md")
+    for markdown in sorted((root / "docs").rglob("*.md")) if (root / "docs").is_dir() else []:
+        readme_examples += _extract_readme_l2_examples(markdown, markdown.relative_to(root).as_posix())
     builtin_examples = _extract_builtin_doc_examples(main_py_path)
 
     indexed: List[Tuple[str, str, str]] = []
@@ -489,6 +505,7 @@ class TestCase:
     compile_expected: Path
     asm_forbid: Path
     asm_require: Path
+    asm_golden: Path
     stdin_path: Path
     args_path: Path
     meta_path: Path
@@ -540,6 +557,7 @@ class TestRunner:
         self.doc_examples_dir = self.build_dir / DOC_EXAMPLES_DIRNAME
         self.build_dir.mkdir(parents=True, exist_ok=True)
         self.main_py = self.root / "main.py"
+        self.compiler = resolve_path(root, args.compiler) if getattr(args, "compiler", None) else None
         self.l2_builder = self.root / "tools" / "build_l2_lib.sh"
         self.base_env = os.environ.copy()
         self._module_cache: Dict[str, bool] = {}
@@ -627,6 +645,7 @@ class TestRunner:
             compile_expected=source.with_suffix(".compile.expected"),
             asm_forbid=source.with_suffix(".asm.forbid"),
             asm_require=source.with_suffix(".asm.require"),
+            asm_golden=source.with_suffix(".asm.golden"),
             stdin_path=source.with_suffix(".stdin"),
             args_path=source.with_suffix(".args"),
             meta_path=meta_path,
@@ -647,12 +666,19 @@ class TestRunner:
             source_path = self.doc_examples_dir / f"{name}.sl"
             meta_path = source_path.with_suffix(".meta.json")
             write_text(source_path, source_text)
-            meta = {
-                "description": description,
-                "compile_only": True,
-                "compile_args": ["--artifact", "obj", "--check"],
-                "tags": ["docs", "generated"],
-            }
+            expected = README_EXPECTED_OUTPUT.get(source_text)
+            if expected is not None:
+                # Shown with its output: run, and print exactly that.
+                meta = {"description": description + ", with its output", "run_example": True,
+                        "tags": ["docs", "generated"]}
+                write_text(source_path.with_suffix(".expected"), expected)
+            else:
+                meta = {
+                    "description": description,
+                    "compile_only": True,
+                    "compile_args": ["--artifact", "obj", "--check"],
+                    "tags": ["docs", "generated"],
+                }
             write_text(meta_path, json.dumps(meta, sort_keys=True, indent=2) + "\n")
             created.append(source_path)
         return created
@@ -695,8 +721,12 @@ class TestRunner:
             idx += 1
         return artifact or None
 
-    @staticmethod
-    def _vm_forced() -> bool:
+    def _vm_forced(self, leak_check: bool = False) -> bool:
+        """main is interpreted, not run natively: L2_CT_RUN_VM=1, or a
+        compiler other than main.py (l2c runs main in its VM, except for
+        --leak-check, which traces the built program)."""
+        if self.compiler is not None and not leak_check:
+            return True
         return os.environ.get("L2_CT_RUN_VM", "").strip().lower() not in ("", "0", "false", "no")
 
     def _script_mode_for_case(self, case: TestCase) -> bool:
@@ -704,11 +734,21 @@ class TestRunner:
             return False
         if case.config.native_only and self._vm_forced():
             return False
+        # A C caller of the library it builds, or a case kept out of
+        # --ct-run-main: run natively.
+        if case.config.external_caller or case.config.ct_run_main is False:
+            return False
         if case.config.expect_compile_error:
             return False
         if case.config.compile_only:
             return False
         return True
+
+    def compiler_cmd(self) -> List[str]:
+        """The command that compiles a test: main.py, or --compiler's."""
+        if self.compiler is not None:
+            return [str(self.compiler)]
+        return [sys.executable, str(self.main_py)]
 
     def _ct_run_main_for_case(self, case: TestCase) -> bool:
         if case.config.native_only and self._vm_forced():
@@ -725,7 +765,9 @@ class TestRunner:
         """Run case via compiler --leak-check when compile-time execution is compatible."""
         if not self.args.leak_check:
             return False
-        if case.config.native_only and self._vm_forced():
+        if case.config.native_only and self._vm_forced(leak_check=True):
+            return False
+        if case.config.external_caller or case.config.ct_run_main is False:
             return False
         if case.config.compile_only:
             return False
@@ -793,7 +835,11 @@ class TestRunner:
             result = self._handle_expected_compile_failure(case, compile_proc)
             result.duration = time.perf_counter() - start
             return result
-        if compile_proc.returncode != 0 and not ct_runtime_exec_mode:
+        # Under --ct-run-main the compile exits with main's status (the program
+        # built all the same).
+        ct_run_status = (self._ct_run_main_for_case(case) and compile_proc.returncode == case.config.expected_exit
+                         and case.binary_path.exists())
+        if compile_proc.returncode != 0 and not ct_runtime_exec_mode and not ct_run_status:
             details = self._format_process_output(compile_proc)
             duration = time.perf_counter() - start
             return CaseResult(case, "failed", "compile", f"compiler exited {compile_proc.returncode}", details, duration)
@@ -818,14 +864,32 @@ class TestRunner:
                 if status == "failed":
                     duration = time.perf_counter() - start
                     return CaseResult(case, status, "compile", note, details, duration)
-        asm_status, asm_note, asm_details = self._check_asm_forbidden_patterns(case)
+        # The asm checks: of a build (--script and --leak-check write none).
+        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode \
+            else self._check_asm_forbidden_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
-        asm_status, asm_note, asm_details = self._check_asm_required_patterns(case)
+        asm_status, asm_note, asm_details = ("passed", "", None) if script_mode or leak_check_mode \
+            else self._check_asm_required_patterns(case)
         if asm_status == "failed":
             duration = time.perf_counter() - start
             return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
+        # Golden asm is the plain build's (not with the return-stack check
+        # every word gets under L2_CHECK_RSTACK).
+        rstack_checked = os.environ.get("L2_CHECK_RSTACK", "").strip().lower() not in ("", "0", "false", "no")
+        if case.asm_golden.exists() and not (script_mode or leak_check_mode or rstack_checked
+                                             or self._ct_run_main_for_case(case)):
+            asm_path = case.build_dir / f"{case.binary_stub}.asm"
+            actual = golden_word_asm(asm_path.read_text(encoding="utf-8") if asm_path.exists() else "",
+                                     case.source.read_text(encoding="utf-8"))
+            asm_status, asm_note, asm_details = self._compare_stream(
+                case, "asm", case.asm_golden, actual, create_on_update=True)
+            if asm_status == "failed":
+                duration = time.perf_counter() - start
+                return CaseResult(case, asm_status, "asm", asm_note, asm_details, duration)
+            if asm_status == "updated" and asm_note:
+                updated_notes.append(asm_note)
         if case.config.compile_only:
             duration = time.perf_counter() - start
             if updated_notes:
@@ -997,13 +1061,16 @@ class TestRunner:
         leak_check_mode = self._leak_check_mode_for_case(case)
         ct_run_main_mode = self._ct_run_main_for_case(case)
         cmd = [
-            sys.executable,
-            str(self.main_py),
+            *self.compiler_cmd(),
             str(source_path),
             "-o",
             str(case.binary_path),
             "--no-cache",
         ]
+        if self.build_dir != self.root / "build":
+            # The compiler's intermediate files (the .asm the asm checks
+            # read) go to the build directory too.
+            cmd.extend(["--temp-dir", str(case.build_dir)])
         for lib in case.config.libs:
             cmd.extend(["-l", lib])
         for lib in (extra_libs or []):
@@ -1438,6 +1505,13 @@ class TestRunner:
         return "failed", "stdout mismatch", diff
 
     def _normalize_case_output(self, case: TestCase, label: str, text: str) -> str:
+        if self.build_dir != self.root / "build":
+            # Paths a program prints (its argv[0]) as with the default --build-dir.
+            try:
+                relative = self.build_dir.relative_to(self.root).as_posix()
+                text = text.replace(f"./{relative}/", "./build/")
+            except ValueError:
+                pass
         if case.source.stem == "nob_test" and label == "stdout":
             return self._sort_lines(text)
         if case.source.stem == "ct_test" and label == "compile":
@@ -1597,6 +1671,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="compile eligible non-example tests with compiler --script mode (compile-time execution, no runtime artifact)",
     )
     parser.add_argument("--runtime-timeout", type=float, default=None, help="timeout in seconds for runtime execution")
+    parser.add_argument("--compiler", default=None,
+                        help="the compiler to test: an executable such as build/l2c (default: main.py)")
     parser.add_argument("-v", "--verbose", action="store_true", help="show compiler/runtime commands")
     return parser.parse_args(argv)
 

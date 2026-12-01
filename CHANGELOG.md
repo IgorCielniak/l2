@@ -1,0 +1,150 @@
+# Changelog
+
+All notable changes to L2 are listed here, newest first.
+
+## Unreleased
+
+## 0.1.0
+
+The first version: what L2 has, by area. Both compilers print it as their
+version (`python3 main.py --version`, `build/l2c --version`).
+
+### Language
+
+- A stack language of 64-bit cells for Linux x86-64: a data stack (`r12`) for
+  arguments and results and a return stack (`r13`) for `>r`/`r>`, `for` counters
+  and `with` frames; programs start at `main`, whose top cell is the exit status.
+- Definitions: `word ... end`; `:asm` words in NASM syntax; `inline`, `preserve`
+  and `noinline`; `immediate`, `compile-only`, `runtime-only` and `compile-time`;
+  definition candidates, where a redefinition keeps the earlier one and `priority`
+  decides which is used.
+- Literals: integers in decimal, hex, binary and octal with `_` separators,
+  range-checked to 64 bits; doubles; characters with escapes; strings with escapes
+  and a trailing NUL; list literals on the heap (`[ ... ]`) and in `.bss`
+  (`{ ... }`, `{ ... }:N`).
+- Control: `if`/`else` with else-if chains, `for`, `while ... do`, `begin ...
+  again`, `break` and `continue`, `label`/`goto`, `ret`, word pointers (`&name`)
+  with `call` and `jmp`; `with` locals, a frame per run of the block (recursion and
+  tasks see their own); `match` in runtime code on integers, characters, constants,
+  strings, ranges and alternatives, with `when` guards and jump tables for dense
+  cases.
+- Data layout: `struct`, `cstruct` with C's layout and alignment, `cunion`, array
+  fields; `global` and `sized_global` (`stdlib/gvars.sl`).
+- C: `extern` in raw and C form (integers, pointers, doubles, structs by value,
+  struct results, stack arguments, variadic functions; results extended and
+  `float`s converted by their declared types), `callback` to let C call an L2 word, `cimport` of C headers (functions, structs, unions, enum constants and
+  `#define`s), libc and libm linked when the program calls C functions.
+- Modules: `import` (each file once; the importer's directory, `.`, `-I` paths and
+  the compiler's own directory searched), `import ... as P` and `cimport ... as P`
+  prefixes, the `flags` pragma, `define`/`ifdef`/`ifndef`/`elsedef`/`endif`, custom
+  frontends written in L2.
+- Compile-time programming: a compile-time VM running L2; macros with parameters
+  and backtick quotations (`$name`, `$( ... )` splices, repetition, escapes for
+  nested quotations), `gensym`, lazy `const`; compile-time `match` over the input
+  tokens with typed bindings, repetition groups, alternatives, ranges and guards;
+  token hooks, rewrite rules and language packs; the compile-time API (lists, maps,
+  strings, tokens, the parser and tokenizer, definitions and their candidates,
+  diagnostics); compiler events (`on-event`, `emit-event`) and error recovery
+  through `compile.error` handlers.
+- Stack effect comments, checked by default for every word and every call, in
+  cells for runtime words and in values for compile-time words; `stack-effect` for
+  generated code.
+
+### Compilers
+
+- Two compilers of the same language that write byte-identical assembly: the
+  Python compiler (`main.py`) and `l2c`, written in C (`main.c`), about ten times
+  faster; the same options, diagnostics, events and build cache.
+- Optimizations: constant folding (signed and unsigned), peephole rules, unrolling
+  of short constant loops, a stack cache keeping values in registers within a word
+  and across loop back-edges, inlining of small `:asm` words and small words,
+  division by constants without `idiv`, tail calls, dead-code elimination and a pass
+  over the assembly (jump threading, branch inversion, unreachable code, forwarding
+  of reloaded stack cells and their dead stores); `-O0`, `-O1` (the default), `-O2`
+  and `--fast-build`;
+  profile-guided inlining (`--hot-words`); `--align`.
+- Output: executables, shared and static libraries, objects, separately compiled
+  modules (`--artifact module` with a `.l2i` interface), C ABI wrappers and a header
+  (`--c-abi`), `--pie`, `--libc`, `--strip`, `--small`; nasm and ld by default, or
+  an own x86-64 assembler and ELF writer (`--backend native`, `--backend keystone`).
+- Diagnostics with codes, places, notes and help, going on after errors (up to
+  `--error-limit`); lints (`-W NAME`, `--lint`), `--Werror`, `--explain CODE`,
+  `--diagnostics-format json|sarif` with fix-its, did-you-mean help.
+- Checks: the stack-effect checker, `--check-rstack` (also `L2_CHECK_RSTACK=1`),
+  `--check-dstack`, `--stack-guard`, `--crash-handler` (all three with `--debug`),
+  and `--leak-check`, which traces a run's memory mappings and file descriptors.
+- Running and inspecting: `--run`, `--script`, `--ct-run-main`, `--dbg`, `--watch`,
+  `--repl`, `--emit-asm`, `--emit-ir`, `--emit-tokens`, `--annotate-asm`,
+  `--dump-cfg`, `--preview`, `--macro-preview`, `--macro-profile`, `--ct-profile`,
+  `--ct-break`; limits for compile-time code (`--ct-time-limit`,
+  `--ct-memory-limit`, `--ct-max-depth`, `--max-expansions`,
+  `--macro-expansion-limit`).
+- A build cache in both compilers (`L2_CACHE_DIR`, `L2_CACHE_MAX_MB`) and
+  reproducible executables; a cache of assembled compile-time code; parallel nasm
+  for large programs; JSON Lines event streams (`--events-stream`).
+- The compile daemon of `main.py`: one per checkout, workers added on demand, a
+  pre-parsed stdlib, reload on compiler changes, and its management commands
+  (`--daemon-status`, `--daemon-stop`, ...); `--ct-vm c` runs `main.py`'s front end
+  in libl2.
+
+### Runtime
+
+- Programs run without libc unless they call C: their own `_start`, Linux system
+  calls through `syscall` and `stdlib/linux.sl`, 64 KiB stacks (`--stack-size`,
+  `--rstack-size`).
+- libl2 (`libs/l2.h`): `l2_eval_ex` and the older `l2_eval`, contexts with their
+  own definitions that threads may share (`l2_ctx_*`) and a sandbox, `eval_env`
+  and `eval_file` for L2 programs, a program mode, runtime compilation
+  (`l2_compile`) and a keystone JIT (`l2_jit_from_asm`); Python bindings in
+  `libs/l2.py`.
+- Coverage (`--coverage`) and sampling profiles (`--profile`) recorded by the
+  program itself.
+
+### Standard library
+
+- `stdlib.sl`: `core.sl` (stack, arithmetic, unsigned arithmetic, logic, bits,
+  memory, return stack, system words), `mem.sl` (`alloc`, `free`, `memcpy`,
+  `memmove`, `memcmp`, ...), `io.sl` and `utils.sl` (strings and conversions).
+- Text: `str.sl` (search, split, join, replace, case, number parsing and printing,
+  UTF-8), `strbuf.sl`, `fmt.sl` (printf-style formatting), `json.sl`, `intern.sl`.
+- Data structures: `arr.sl`, `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`,
+  `sortedmap.sl`, `pq.sl`; allocators `arena.sl`, `pool.sl`, `hma.sl`, `sma.sl`.
+- System: `fs.sl`, `process.sl` (processes, commands, pipes, signals), `bufio.sl`,
+  `time.sl`, `term.sl`, `termios.sl`, `argparse.sl`.
+- Networking: `net.sl` (TCP and UDP sockets over IPv4 and IPv6), `dns.sl` (a stub
+  resolver for A and AAAA records: /etc/hosts, UDP, TCP for truncated answers), `tls.sl` (TLS connections through OpenSSL 3).
+- Numbers: `math.sl`, `float.sl`, `rand.sl` (xorshift64*, PCG32), `hash.sl`
+  (FNV-1a, CRC-32, SHA-256, SipHash-2-4).
+- Concurrency: `threads.sl` (OS threads, mutexes, condition variables, semaphores
+  and atomics), `async.sl` (cooperative tasks with non-blocking I/O) and `gen.sl`
+  (generators).
+- Programming aids: `test.sl` (assertions with a tally), `debug.sl`, `defer.sl`,
+  `gvars.sl`, `lambda.sl`.
+- Compile-time libraries: `meta.sl`, `ct_store.sl`, `macro_variadic.sl`,
+  `macro_switch.sl`, `rewrite_trace.sl`, `control.sl`.
+- `libs/`: `fn.sl` (a C-like function syntax), `http.sl` and `http_async.sl` (an
+  HTTP/1.1 server toolkit), `nob.sl`.
+
+### Tools
+
+- The `l2` command: `build`, `run`, `debug`, `cov`, `prof`, `check`, `lint`, `asm`,
+  `ir`, `tokens`, `test`, `new`, `fmt`, `stack`, `lsp`, `docs`, `repl`, `explain`,
+  `clean`, `version`, with projects described by a `project.sl`.
+- The documentation explorer (`--docs`, `--docs-serve`, `--docs-html`), a formatter
+  (`tools/l2fmt.py`), a language server (`tools/l2lsp.py`), gdb commands
+  (`tools/gdb/l2.py`), coverage and profile reports (`tools/l2cov.py`,
+  `tools/l2prof.py`), `tools/event_tail.py`.
+- A Makefile with installation, `pkg-config` file and man pages.
+- Testing: `test.py` with its modes, `run_test_matrix.py`, the parity tools that
+  compare the two compilers, golden assembly tests, mutation testing of the
+  optimizer, a property test of constant folding, differential fuzzing, a
+  sanitizer sweep, compile and runtime benchmarks.
+- Documentation: the README, a language reference (`docs/reference.md`) and
+  tutorials (`docs/tutorials/`), whose examples the tests compile and run, and
+  `CONTRIBUTING.md`.
+
+### Editors
+
+- A tree-sitter grammar (Neovim, Helix, Zed and other tree-sitter editors), a VS
+  Code extension with the language server, Vim and Neovim runtime files, and an
+  Emacs mode; all indent as `l2 fmt` does (`tools/test_editors.py`).

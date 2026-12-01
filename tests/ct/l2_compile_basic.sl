@@ -31,6 +31,11 @@ word main
    puti cr                      # 1
    l2_release
 
+   # The caller's cells: a snippet the JIT takes (10 *) and one it leaves
+   # to eval (a string literal), both on the program's data stack.
+   5 "10 *" l2_compile dup >r call puti cr r> l2_release        # 50
+   5 "\"ab\" nip *" l2_compile dup >r call puti cr r> l2_release  # 10
+
    "compile ok" puts cr
    0
 end

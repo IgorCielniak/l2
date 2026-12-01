@@ -1,0 +1,475 @@
+# fs - paths, files and directories
+#
+#   "logs" "today.txt" path_join          # a new string: logs/today.txt
+#   2dup "hello\n" file_write drop        # create or truncate, then write
+#   2dup file_read drop ... str_free      # the whole file as a new string
+#   str_free
+#
+#   "/usr/lib/libc.so.6" basename         # libc.so.6 (a part of the input)
+#   "src" listdir                         # names, sorted: dl_count, dl_name
+#
+# Paths are ordinary strings (addr len): they need no NUL terminator, as
+# each one is copied into a static buffer for the system call (so a path
+# must be shorter than 4096 bytes, else the call fails with -36,
+# ENAMETOOLONG).  The calls return 0 (or a count) on success and a negative
+# errno on failure, as the system calls do.
+#
+# basename, dirname, extension and path_stem return a part of their input
+# (or a constant such as "."), nothing to free.  path_join and file_read
+# return new strings: free them with str_free.  A listing is freed with
+# dl_free.
+#
+# Listing layout (24 bytes):
+#   [dl +  0]  number of entries
+#   [dl +  8]  names (a strbuf, NUL-separated)
+#   [dl + 16]  entries (a strbuf of 24-byte records: name offset, name
+#              length, file type as getdents64 reports it)
+
+import stdlib.sl
+import strbuf.sl
+
+const DT_UNKNOWN 0
+const DT_DIR 4
+const DT_REG 8
+const DT_LNK 10
+
+const S_IFMT 61440
+const S_IFDIR 16384
+const S_IFREG 32768
+
+# Two path buffers (a call may take two paths) and a struct stat, in .bss.
+#__fs_reserve [*] -> [*]
+word __fs_reserve
+    "fs_path_buf: resb 8192" ct-output-append-bss
+    "fs_stat_buf: resb 144" ct-output-append-bss
+end
+immediate compile-only
+__fs_reserve
+
+#__fs_path_buf [*] -> [* | addr]
+# The two static 4096-byte buffers that paths are copied into,
+# NUL-terminated, for the system calls.
+:asm __fs_path_buf {
+    lea rax, [rel fs_path_buf]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#__fs_stat_buf [*] -> [* | addr]
+# The static struct stat (144 bytes) that __fs_stat and file_read fill.
+:asm __fs_stat_buf {
+    lea rax, [rel fs_stat_buf]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#__fs_cpath [*, addr, len | slot] -> [* | cstr]
+# The path copied, NUL-terminated, into path buffer 0 or 1; 0 when it is
+# too long.
+word __fs_cpath
+    4096 * __fs_path_buf +
+    with a n buf in
+        n @ 4096 >= if
+            0
+        else
+            buf @ a @ n @ memcpy + 0 c!
+            buf @
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Path strings
+# ---------------------------------------------------------------------------
+
+#__fs_rindex [*, addr, len | byte] -> [* | index]
+# The index of the last occurrence of byte, or -1.
+word __fs_rindex
+    with a n b in
+        -1
+        n @ for
+            a @ r@ 1 - + c@ b @ == if drop r@ 1 - break end
+        end
+    end
+end
+
+#__fs_strip_slashes [*, addr | len] -> [*, addr | len]
+# Drops trailing slashes, keeping at least one byte.
+word __fs_strip_slashes
+    while dup 1 > 2 pick 2 pick + 1 - c@ 47 == and do 1 - end
+end
+
+#basename [*, addr | len] -> [*, addr | len]
+# The last component: "/usr/lib/" -> "lib", "a" -> "a", "/" -> "/",
+# "" -> "".
+word basename
+    __fs_strip_slashes
+    with a n in
+        n @ 1 == a @ c@ 47 == and if
+            a @ 1
+        else
+            a @ n @ 47 __fs_rindex 1 +
+            a @ over + swap n @ swap -
+        end
+    end
+end
+
+#dirname [*, addr | len] -> [*, addr | len]
+# All but the last component: "/usr/lib" -> "/usr", "usr" -> ".",
+# "/usr" -> "/", "/" -> "/", "a//b" -> "a", "" -> ".".
+word dirname
+    __fs_strip_slashes
+    with a n in
+        a @ n @ 47 __fs_rindex
+        dup 0 < if
+            drop "."
+        else
+            while dup 0 > a @ 2 pick + 1 - c@ 47 == and do 1 - end
+            dup 0 == if drop a @ 1 else a @ swap end
+        end
+    end
+end
+
+#extension [*, addr | len] -> [*, addr | len]
+# The last component's extension, with its dot: "a/b.tar.gz" -> ".gz";
+# "" for "a/b", ".bashrc" and "..".
+word extension
+    basename
+    with a n in
+        a @ n @ 46 __fs_rindex
+        dup 0 > a @ n @ ".." streq not and if
+            a @ over + n @ rot -
+        else
+            drop a @ n @ + 0
+        end
+    end
+end
+
+#path_stem [*, addr | len] -> [*, addr | len]
+# The last component without its extension: "a/b.tar.gz" -> "b.tar".
+word path_stem
+    basename 2dup extension nip -
+end
+
+#path_join [*, a_addr, a_len, b_addr | b_len] -> [*, addr | len]
+# The path b relative to a, as a new string (free it with str_free): a and
+# b with one '/' between them; b alone when it is absolute or a is empty.
+word path_join
+    with a an b bn in
+        an @ bn @ + 2 + strbuf_new
+        bn @ 0 > b @ c@ 47 == and an @ 0 == or not if
+            a @ an @ strbuf_append
+            a @ an @ + 1 - c@ 47 != if 47 strbuf_append_char end
+        end
+        b @ bn @ strbuf_append
+        strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  File information
+# ---------------------------------------------------------------------------
+
+#__fs_stat [*, addr | len] -> [* | res]
+# stat() into the static stat buffer: 0 or a negative errno.
+word __fs_stat
+    0 __fs_cpath dup 0 == if drop -36 ret end
+    __fs_stat_buf syscall.stat
+end
+
+#exists? [*, addr | len] -> [* | flag]
+# 1 when the path names something (a symbolic link is followed).
+word exists? __fs_stat 0 == end
+
+#is_dir? [*, addr | len] -> [* | flag]
+# 1 when the path names a directory (a symbolic link is followed), else 0.
+word is_dir?
+    __fs_stat 0 == if
+        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFDIR ==
+    else
+        0
+    end
+end
+
+#is_file? [*, addr | len] -> [* | flag]
+# 1 for a regular file.
+word is_file?
+    __fs_stat 0 == if
+        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band S_IFREG ==
+    else
+        0
+    end
+end
+
+#file_size [*, addr | len] -> [* | size]
+# The size in bytes, or a negative errno.
+word file_size
+    __fs_stat dup 0 == if drop __fs_stat_buf 48 + @ end
+end
+
+#file_mtime [*, addr | len] -> [* | seconds]
+# The time of the last change of the contents (seconds since 1970), or a
+# negative errno.
+word file_mtime
+    __fs_stat dup 0 == if drop __fs_stat_buf 88 + @ end
+end
+
+#file_mode [*, addr | len] -> [* | mode]
+# The type and permission bits (st_mode), or a negative errno.
+word file_mode
+    __fs_stat dup 0 == if drop __fs_stat_buf 24 + @ 4294967295 band end
+end
+
+# ---------------------------------------------------------------------------
+#  Changing the file system
+# ---------------------------------------------------------------------------
+
+#mkdir_mode [*, addr, len | mode] -> [* | res]
+# Creates a directory with the permission bits mode (less the umask).
+word mkdir_mode
+    -rot 0 __fs_cpath dup 0 == if 2drop -36 ret end
+    swap syscall.mkdir
+end
+
+#mkdir [*, addr | len] -> [* | res]
+# Creates a directory (permissions 0777 less the umask).
+word mkdir 511 mkdir_mode end
+
+#mkdir_p [*, addr | len] -> [* | res]
+# Creates a directory and any missing parents; 0 also when it exists.
+word mkdir_p
+    1 with a n i in
+        while i @ n @ < do
+            a @ i @ + c@ 47 == if
+                a @ i @ mkdir dup 0 < over -17 != and if ret end drop
+            end
+            i i @ 1 + !
+        end
+        a @ n @ mkdir
+        dup -17 == if drop a @ n @ is_dir? if 0 else -17 end end
+    end
+end
+
+#rmdir [*, addr | len] -> [* | res]
+# Removes an empty directory.
+word rmdir
+    0 __fs_cpath dup 0 == if drop -36 ret end
+    syscall.rmdir
+end
+
+#unlink [*, addr | len] -> [* | res]
+# Removes a file.
+word unlink
+    0 __fs_cpath dup 0 == if drop -36 ret end
+    syscall.unlink
+end
+
+#rename [*, from_addr, from_len, to_addr | to_len] -> [* | res]
+# Renames (moves) a file or directory, replacing an existing target file.
+word rename
+    1 __fs_cpath dup 0 == if drop 2drop -36 ret end
+    -rot 0 __fs_cpath dup 0 == if 2drop -36 ret end
+    swap syscall.rename
+end
+
+# ---------------------------------------------------------------------------
+#  Whole files
+# ---------------------------------------------------------------------------
+
+#__fs_open [*, addr, len, flags | mode] -> [* | fd]
+# Opens the path (copied into path buffer 0) with flags and mode: the
+# descriptor, or a negative errno (-36 when the path is too long).
+word __fs_open
+    2swap 0 __fs_cpath dup 0 == if drop 2drop -36 ret end
+    -rot syscall.open
+end
+
+#file_read [*, path_addr | path_len] -> [*, addr, len | ok]
+# The whole file as a new string (NUL-terminated; free it with str_free).
+# On failure ok is 0, addr 0 and len the negative errno.
+word file_read
+    O_RDONLY O_CLOEXEC bor 0 __fs_open
+    dup 0 < if 0 swap 0 ret end
+    # the size is only a hint: files in /proc report 0
+    dup __fs_stat_buf syscall.fstat drop
+    __fs_stat_buf 48 + @ 0 max 1 + strbuf_new
+    with fd sb in
+        begin
+            sb @ strbuf_cap@ sb @ strbuf_len@ == if sb @ 4096 strbuf_reserve drop end
+            fd @ sb @ strbuf_data@ sb @ strbuf_len@ +
+            sb @ strbuf_cap@ sb @ strbuf_len@ - read
+            dup -4 == if drop continue end
+            dup 0 < if
+                fd @ syscall.close drop
+                sb @ strbuf_free
+                0 swap 0 ret
+            end
+            dup 0 == if drop break end
+            sb @ 8 + sb @ strbuf_len@ rot + !
+        again
+        fd @ syscall.close drop
+        sb @ strbuf_detach 1
+    end
+end
+
+#__fs_write [*, path_addr, path_len, data_addr, data_len | oflags] -> [* | res]
+# Opens the path with oflags (permissions 0666 less the umask), writes all
+# the data and closes it: the number of bytes written, or a negative errno.
+word __fs_write
+    with pa pl da dl oflags in
+        pa @ pl @ oflags @ 438 __fs_open
+        dup 0 < if ret end
+        with fd in
+            fd @ da @ dl @ write_all
+            fd @ syscall.close drop
+        end
+    end
+end
+
+#file_write [*, path_addr, path_len, data_addr | data_len] -> [* | res]
+# Creates or truncates the file and writes the data (permissions 0666 less
+# the umask): the number of bytes written, or a negative errno.
+word file_write
+    O_WRONLY O_CREAT bor O_TRUNC bor __fs_write
+end
+
+#file_append [*, path_addr, path_len, data_addr | data_len] -> [* | res]
+# Appends the data to the file, creating it if needed.
+word file_append
+    O_WRONLY O_CREAT bor O_APPEND bor __fs_write
+end
+
+# ---------------------------------------------------------------------------
+#  Listing a directory
+# ---------------------------------------------------------------------------
+
+#dl_count [* | dl] -> [* | n]
+# The number of entries in the listing.
+word dl_count @ end
+
+#__dl_entry [*, dl | i] -> [* | entry]
+# The address of entry i's 24-byte record (name offset, name length,
+# type); i is not checked.
+word __dl_entry 24 * swap 16 + @ strbuf_data@ + end
+
+#dl_name [*, dl | i] -> [*, addr | len]
+# The name of entry i (from 0; the entries are sorted by name).
+word dl_name
+    over swap __dl_entry
+    swap 8 + @ strbuf_data@ over @ + swap 8 + @
+end
+
+#dl_type [*, dl | i] -> [* | type]
+# The file type of entry i: DT_DIR, DT_REG, DT_LNK, ... or DT_UNKNOWN when
+# the file system does not report it.
+word dl_type __dl_entry 16 + @ end
+
+#dl_free [* | dl] -> [*]
+# Frees the listing: its names, its entries and the listing itself.
+word dl_free
+    dup 8 + @ strbuf_free
+    dup 16 + @ strbuf_free
+    hfree
+end
+
+#__dl_swap [*, a | b] -> [*]
+# Exchanges two 24-byte entries.
+word __dl_swap
+    with a b in
+        3 for
+            a @ r@ 1 - 8 * + @
+            b @ r@ 1 - 8 * + @
+            a @ r@ 1 - 8 * + swap !
+            b @ r@ 1 - 8 * + swap !
+        end
+    end
+end
+
+#__dl_less? [*, dl, i | j] -> [* | flag]
+# 1 when entry i's name sorts before entry j's.
+word __dl_less?
+    with dl i j in
+        dl @ i @ dl_name dl @ j @ dl_name strcmp 0 <
+    end
+end
+
+#__dl_sort [* | dl] -> [*]
+# Sorts the entries by name (Shell sort).
+word __dl_sort
+    dup dl_count 2 / 0 0
+    with dl gap i j in
+        while gap @ 0 > do
+            i gap @ !
+            while i @ dl @ dl_count < do
+                j i @ !
+                while j @ gap @ >= if dl @ j @ dup gap @ - __dl_less? else 0 end do
+                    dl @ j @ __dl_entry dl @ j @ gap @ - __dl_entry __dl_swap
+                    j j @ gap @ - !
+                end
+                i i @ 1 + !
+            end
+            gap gap @ 2 / !
+        end
+    end
+end
+
+#__dl_put [*, sb | x] -> [* | sb]
+# Appends a cell to a strbuf.
+word __dl_put
+    with sb x in
+        sb @ 8 strbuf_reserve
+        dup strbuf_data@ over strbuf_len@ + x @ !
+        dup 8 + over strbuf_len@ 8 + !
+    end
+end
+
+#listdir [*, addr | len] -> [* | dl]
+# The entries of a directory (without . and ..), sorted by name, or a
+# negative errno.  Free the listing with dl_free.
+word listdir
+    O_RDONLY O_CLOEXEC bor 65536 bor 0 __fs_open
+    dup 0 < if ret end
+    32768 alloc
+    24 halloc
+    with fd buf dl in
+        dl @ 0 !
+        dl @ 8 + 256 strbuf_new !
+        dl @ 16 + 256 strbuf_new !
+        begin
+            fd @ buf @ 32768 syscall.getdents64
+            dup -4 == if drop continue end
+            dup 0 < if
+                fd @ syscall.close drop
+                buf @ 32768 free
+                dl @ dl_free
+                ret
+            end
+            dup 0 == if drop break end
+            # walk the records: length at +16, type at +18, name at +19
+            0
+            while 2dup > do
+                buf @ over +
+                with rec in
+                    rec @ 19 + dup strlen
+                    with na nl in
+                        na @ nl @ "." streq na @ nl @ ".." streq or not if
+                            dl @ 16 + @
+                            dl @ 8 + @ strbuf_len@ __dl_put
+                            nl @ __dl_put
+                            rec @ 18 + c@ __dl_put drop
+                            dl @ 8 + @ na @ nl @ strbuf_append 0 strbuf_append_char drop
+                            dl @ dup @ 1 + !
+                        end
+                    end
+                    rec @ 16 + @ 65535 band +
+                end
+            end
+            2drop
+        again
+        fd @ syscall.close drop
+        buf @ 32768 free
+        dl @ dup __dl_sort
+    end
+end

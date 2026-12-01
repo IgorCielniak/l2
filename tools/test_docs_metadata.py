@@ -63,5 +63,74 @@ class DocsMetadataTests(unittest.TestCase):
         self.assertIn("undocumented", self.entries(all=True))
 
 
+
+
+class BuiltinDocsTests(unittest.TestCase):
+    def test_every_c_builtin_is_documented(self) -> None:
+        """Each built-in main.c registers has an entry: in the compile-time
+        reference (docs.py) or, for a runtime word, an effect comment in the
+        stdlib; names starting with __ are internal."""
+        import re
+        source = (ROOT / "main.c").read_text(encoding="utf-8")
+        names = set(re.findall(r'register_ct_intrinsic\(\s*\w+,\s*"([^"]+)"', source))
+        reference = (ROOT / "docs.py").read_text(encoding="utf-8")
+        documented = set(re.findall(r'"  (\S+)\s+\[', reference))
+        for stdlib in (ROOT / "stdlib").glob("*.sl"):
+            documented.update(re.findall(r"(?m)^#(\S+) \[", stdlib.read_text(encoding="utf-8")))
+        missing = sorted(n for n in names if n not in documented and not n.startswith("__"))
+        self.assertEqual(missing, [], "built-ins of main.c without documentation")
+
+
+
+
+class DocsHtmlTests(unittest.TestCase):
+    def test_reference_page(self) -> None:
+        """--docs-html writes one page holding the library, language and
+        compile-time entries as JSON its script reads."""
+        import json
+        import re
+        import subprocess
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+            page = Path(tmp) / "ref.html"
+            proc = subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", "--docs-html", str(page)],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=300)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            html = page.read_text(encoding="utf-8")
+        match = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(match)
+        data = json.loads(match.group(1))
+        names = {tab: {e["name"] for e in data[tab]["entries"]} for tab in ("library", "language", "ct")}
+        self.assertIn("dup", names["library"])
+        self.assertIn("shl", names["library"])
+        self.assertIn("list-new", names["ct"])
+        self.assertTrue(names["language"])
+        # The page's script keeps its escapes (a regex /\n/g, not a line break).
+        script = html[html.rindex("<script>"):]
+        self.assertIn("/\\n/g", script)
+
+
+class DocsListingTests(unittest.TestCase):
+    def test_listing_is_quiet(self) -> None:
+        """Reading the files for the listing prints only the listing: the
+        compiler's notes about them (a test program's extern puts over the
+        stdlib's word) and their compile-time output stay out, and the
+        tools/*_cases test programs are listed only with the tests."""
+        import subprocess
+        for extra in ([], ["--docs-include-tests"]):
+            proc = subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon",
+                                   "--docs-query", "puts", *extra],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=300)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn("[note]", proc.stdout + proc.stderr)
+            self.assertNotIn("[warn]", proc.stdout + proc.stderr)
+
+    def test_fixture_dirs_only_with_tests(self) -> None:
+        def fixtures(**kw):
+            return [f for f in docs._iter_doc_files([ROOT], **kw)
+                    if any(part.endswith("_cases") for part in f.parts)]
+        self.assertEqual(fixtures(), [])
+        self.assertTrue(fixtures(include_tests=True))
+
+
 if __name__ == "__main__":
     unittest.main()

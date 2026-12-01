@@ -1,0 +1,10 @@
+first line
+
+a line that is much longer than the sixteen bytes of the reader buffer
+red,green,blue
+12 -34   56
+-9223372036854775808 9223372036854775807
+x
+raw read data
+last
+tail without newline

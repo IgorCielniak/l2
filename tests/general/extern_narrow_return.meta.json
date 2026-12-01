@@ -1,0 +1,4 @@
+{
+  "description": "C results narrower than 64 bits extended by their declared type; a variadic call's stack effect; 32-bit self moves kept",
+  "libs": ["libc.so.6"]
+}

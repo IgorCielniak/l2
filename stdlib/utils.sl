@@ -46,6 +46,8 @@ word strdup
 end
 
 #strconcat [*, addr, len, addr | len] -> [*, addr | len]
+# A new string (alloc) holding the first string followed by the second;
+# the inputs are not freed, and the result is released with free.
 word strconcat
     0 pick 3 pick +
     dup
@@ -204,19 +206,27 @@ end
 #indexof [*, addr, len | char] -> [* | index]
 # Finds the index of the first occurrence of char in the string.
 # Returns -1 if not found. Consumes addr, len, and char.
-word indexof
-    >r                                      # char -> rstack
-    -1 0                                    # result=-1, i=0
-    while dup 3 pick < 2 pick -1 == band do # while i < len && result == -1
-        dup 4 pick + c@                     # byte = addr[i]
-        r@ == if                            # byte == char?
-            nip dup                         # result = i
-        end
-        1 +                                 # i++
-    end
-    drop nip nip                            # drop i, addr, len -> leave result
-    rdrop                                   # clean char from rstack
-end
+:asm indexof {
+    mov rax, [r12]          ; char
+    mov rcx, [r12 + 8]      ; len
+    mov rdi, [r12 + 16]     ; addr
+    add r12, 16
+    cmp rax, 255
+    ja .none                ; not a byte value: never found
+    test rcx, rcx
+    jle .none
+    mov rsi, rdi
+    repne scasb             ; stops past the first match
+    jne .none
+    sub rdi, rsi
+    dec rdi
+    mov [r12], rdi
+    jmp .done
+.none:
+    mov qword [r12], -1
+.done:
+}
+;
 
 #count_char_in_str [*, addr, len | char] -> [*, addr, len | count]
 # Counts the number of occurrences of char in the string.
@@ -338,7 +348,7 @@ end
 #  Mixed-type printf-style format (with %i and %s specifiers)
 # ---------------------------------------------------------------------------
 
-#find_fmt [*, addr | len] -> [* | pos, type]
+#find_fmt [*, addr | len] -> [*, pos | type]
 # Scans for the first %i or %s placeholder in the string.
 # Returns position of '%' and the type byte (105='i' or 115='s').
 # Returns -1, 0 if no placeholder is found.
@@ -555,35 +565,41 @@ word splitby_char
     splitby
 end
 
-# ltrim [*, addr | len] -> [*, addr, | len]
+#is_space? [* | byte] -> [* | flag]
+# 1 for ASCII white space: space, tab, newline, vertical tab, form feed,
+# carriage return.
+word is_space?
+    dup 32 == swap 9 - 5 u< or
+end
+
+#ltrim [*, addr | len] -> [*, addr | len]
+# The string without its leading white space (see is_space?).
 word ltrim
-    dup for
-        over c@ 32 == if
-            swap 1 + swap 1 -
-        end
+    while dup if over c@ is_space? else 0 end do
+        1 - swap 1 + swap
     end
 end
 
-# rtrim [*, addr | len] -> [*, addr, | len]
+#rtrim [*, addr | len] -> [*, addr | len]
+# The string without its trailing white space.
 word rtrim
-    swap tuck swap
-    swap over + 1 - swap
-    dup for
-        over c@ 32 == if
-            swap 1 - swap 1 -
-        end
-    end nip
+    while dup if 2dup + 1 - c@ is_space? else 0 end do
+        1 -
+    end
 end
 
-# trim [*, addr | len] -> [*, addr | len]
+#trim [*, addr | len] -> [*, addr | len]
+# The string without white space at either end.
 word trim
     ltrim rtrim
 end
 
-# endswith [*, addr, len, addr | len] -> [*, bool]
+#endswith [*, addr, len, addr | len] -> [* | bool]
+# 1 when the first string ends with the second.
 word endswith
-    dup 3 pick swap - 4 pick + over 2 pick 4 pick swap startswith
-    nip nip nip nip
+    with s n p m in
+        m @ n @ > if 0 else s @ n @ + m @ - m @ p @ m @ prefix= end
+    end
 end
 
 # contains [*, addr, len, addr | len] -> [* | bool]

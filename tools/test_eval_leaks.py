@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Repeated eval through libl2 does not grow the host's memory by more than
+a small bound per call (tools/l2_eval_leak.c, built against build/libl2.so).
+Each eval kept about 4.4 KB before its tokens, top-level ops, their places
+and the import map were freed."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIB = ROOT / "build" / "libl2.so"
+
+
+@unittest.skipUnless(LIB.exists() and shutil.which("cc"), "needs build/libl2.so and cc")
+class EvalLeakTests(unittest.TestCase):
+    def test_memory_per_eval(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="l2-eval-leak-") as tmp:
+            exe = Path(tmp) / "leak"
+            build = subprocess.run(["cc", "-O1", "-o", str(exe), str(ROOT / "tools" / "l2_eval_leak.c"),
+                                    f"-L{LIB.parent}", "-ll2", f"-Wl,-rpath,{LIB.parent}", "-ldl"],
+                                   capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            sizes = {}
+            for rounds in (500, 3000):
+                proc = subprocess.run([str(exe), str(rounds)], capture_output=True, text=True, timeout=600)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                m = re.search(r"rss_before_kb=(\d+) rss_after_kb=(\d+)", proc.stdout)
+                sizes[rounds] = int(m.group(2)) - int(m.group(1))
+            per_eval = (sizes[3000] - sizes[500]) * 1024 / 2500
+            self.assertLess(per_eval, 1024, f"{per_eval:.0f} bytes kept per eval")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,15 @@
+; Scopes: a definition, a `with` block (its locals), a macro (its parameters).
+
+[
+  (word_definition)
+  (macro_definition)
+  (with_block)
+] @local.scope
+
+(with_block
+  local: (word) @local.definition.var)
+
+(parameters
+  (word) @local.definition.parameter)
+
+(word) @local.reference

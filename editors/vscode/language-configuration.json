@@ -1,0 +1,95 @@
+{
+  "comments": {
+    "lineComment": "#"
+  },
+  "brackets": [
+    [
+      "[",
+      "]"
+    ],
+    [
+      "(",
+      ")"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "autoClosingPairs": [
+    {
+      "open": "[",
+      "close": "]"
+    },
+    {
+      "open": "(",
+      "close": ")"
+    },
+    {
+      "open": "{",
+      "close": "}"
+    },
+    {
+      "open": "\"",
+      "close": "\"",
+      "notIn": [
+        "string",
+        "comment"
+      ]
+    },
+    {
+      "open": "`",
+      "close": "`",
+      "notIn": [
+        "string",
+        "comment"
+      ]
+    },
+    {
+      "open": "'",
+      "close": "'",
+      "notIn": [
+        "string",
+        "comment"
+      ]
+    }
+  ],
+  "autoCloseBefore": ";:.,=}])> \n\t",
+  "surroundingPairs": [
+    [
+      "[",
+      "]"
+    ],
+    [
+      "(",
+      ")"
+    ],
+    [
+      "{",
+      "}"
+    ],
+    [
+      "\"",
+      "\""
+    ],
+    [
+      "`",
+      "`"
+    ],
+    [
+      "'",
+      "'"
+    ]
+  ],
+  "wordPattern": "[^\\s()\\[\\]{};,#\\\"'`]+",
+  "indentationRules": {
+    "increaseIndentPattern": "(?:^(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:word|if|for|while|begin|with|match|macro|struct|cstruct|cunion|foreach|foreachwith|foreach_gen)(?![^\\s()\\[\\]{};,#\\\"'`])(?!(?:[^#\\\"]|\\\"(?:[^\\\"\\\\]|\\\\.)*\\\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:(?:end|again)(?![^\\s()\\[\\]{};,#\\\"'`])|;)))|(?:^\\s*(?:(?:inline|preserve)\\s+)?:asm(?![^\\s()\\[\\]{};,#\\\"'`])[^#]*\\{\\s*(?:#.*)?$)",
+    "decreaseIndentPattern": "^\\s*(?:(?:end|again|else|do)(?![^\\s()\\[\\]{};,#\\\"'`])|;|\\})"
+  },
+  "folding": {
+    "markers": {
+      "start": "^\\s*#\\s*region\\b",
+      "end": "^\\s*#\\s*endregion\\b"
+    }
+  }
+}

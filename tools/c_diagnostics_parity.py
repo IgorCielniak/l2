@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
-_REPORT = re.compile(r"^((error|warning|note)(\[[^\]]*\])?: |  --> |\s+\d* \|(?! *$)|\s+= help: |"
+_REPORT = re.compile(r"^((error|warning|note)(\[[^\]]*\])?: |  --> |tried:$|  - |\s+\d* \|(?! *$)|\s+= help: |"
                      r"\d+ (error|warning)\(s\).* emitted|\[(warn|note)\] )")
 
 
@@ -54,7 +54,9 @@ def flags_of(source: Path) -> list:
 
 
 def check(source: Path) -> tuple:
-    rel = source.relative_to(ROOT).as_posix()
+    # Relative to the checkout (as the compilers are run from it), or the
+    # path as it is for a file outside it.
+    rel = source.relative_to(ROOT).as_posix() if source.is_relative_to(ROOT) else str(source)
     flags = flags_of(source)
     py = report([sys.executable, str(ROOT / "main.py"), rel, "--no-daemon", "--no-cache", "--no-artifact", *flags])
     c = report([str(L2C), rel, "--no-artifact", *flags])

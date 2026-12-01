@@ -125,6 +125,10 @@ class CFrontendTests(unittest.TestCase):
         self.write("sub.sl", "word x 1 end\n")
         self.write("prog.sl", 'frontend "calc.sl"\nimport sub.sl\nword main 0 end\n')
         self.assertError("prog.sl", "import-malformed")
+        # The two compilers say the same about it.
+        parity = subprocess.run([sys.executable, str(ROOT / "tools" / "c_diagnostics_parity.py"), str(self.dir / "prog.sl")],
+                                cwd=ROOT, capture_output=True, text=True, timeout=300)
+        self.assertIn("1 same, 0 differ", parity.stdout, parity.stdout)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,118 @@
+================================================================================
+Imports
+================================================================================
+
+import stdlib.sl
+import geometry.sl as geo
+cimport "stdlib.h" as c
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_statement
+    path: (path))
+  (import_statement
+    path: (path)
+    alias: (word))
+  (cimport_statement
+    path: (string)
+    alias: (word)))
+
+================================================================================
+Externs
+================================================================================
+
+extern malloc 1 1
+extern void qsort(void* base, long n, long size, void* cmp)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extern_declaration
+    (word)
+    (number)
+    (number))
+  (extern_declaration
+    (word)
+    (word)
+    (c_parameters
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word))))
+
+================================================================================
+Callback
+================================================================================
+
+word cmp - end
+callback int cmp(const void* a, const void* b)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word))
+  (callback_declaration
+    (word)
+    (word)
+    (c_parameters
+      (word)
+      (word)
+      (word)
+      (word)
+      (word)
+      (word))))
+
+================================================================================
+Preprocessor directives
+================================================================================
+
+ifdef DEBUG
+word log puts end
+elsedef
+word log drop drop end
+endif
+define LOCAL
+flags "-O2"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (preprocessor_directive
+    name: (word))
+  (word_definition
+    name: (word)
+    (word))
+  (preprocessor_directive)
+  (word_definition
+    name: (word)
+    (word)
+    (word))
+  (preprocessor_directive)
+  (preprocessor_directive
+    name: (word))
+  (flags_directive
+    (string)))
+
+================================================================================
+Top-level code
+================================================================================
+
+block-opener if
+stack-effect two 0 2
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word)
+  (word)
+  (word)
+  (word)
+  (number)
+  (number))

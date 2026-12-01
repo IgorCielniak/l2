@@ -1,0 +1,4 @@
+{
+  "description": "a program with its own :asm _start (it prints before main); the VMs cannot run _start, it runs natively",
+  "native_only": true
+}

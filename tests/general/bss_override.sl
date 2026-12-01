@@ -39,6 +39,6 @@ end
 
 word main
     persistent-size
-    print
+    puti cr
 end
 compile-time ss

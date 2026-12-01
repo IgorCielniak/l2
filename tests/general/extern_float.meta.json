@@ -1,0 +1,4 @@
+{
+  "description": "float arguments and results of C functions (narrowed and widened), in registers and on the C stack",
+  "libs": ["libc.so.6"]
+}

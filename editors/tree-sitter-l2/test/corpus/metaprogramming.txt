@@ -1,0 +1,105 @@
+================================================================================
+Quotation with splices
+================================================================================
+
+word getter
+    ct-parser-consume
+    `word get-$(dup token-lexeme) 42 end` emit
+    drop
+end
+immediate compile-only
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (quotation
+      (word)
+      (word)
+      (word)
+      (word)
+      (number)
+      (word))
+    (word)
+    (word))
+  (modifier)
+  (modifier))
+
+================================================================================
+Macro generating a macro
+================================================================================
+
+macro def-adder (name n)
+  `macro $name (x) \` \$x $n + \` emit ;` emit
+;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (macro_definition
+    name: (word)
+    parameters: (parameters
+      (word)
+      (word))
+    (quotation
+      (word)
+      (splice)
+      (word)
+      (escaped_backtick)
+      (word)
+      (splice)
+      (word)
+      (escaped_backtick)
+      (word))
+    (word)))
+
+================================================================================
+Compile-time match
+================================================================================
+
+macro simplify
+  match
+    [$x:int, +, 0] => `$x` emit
+    [_] =>
+  end
+;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (macro_definition
+    name: (word)
+    (match_block
+      (match_arm
+        pattern: (pattern
+          (splice)
+          (word)
+          (number)))
+      (quotation
+        (splice))
+      (word)
+      (match_arm
+        pattern: (pattern
+          (word))))))
+
+================================================================================
+Semicolon as a macro argument
+================================================================================
+
+word main
+  sum-all 1 2 3 ; puti cr
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (number)
+    (number)
+    (number)
+    (word)
+    (word)))

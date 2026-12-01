@@ -236,12 +236,13 @@ class InputAndBindingTests(MatchTestBase):
 
 
 class RuntimeTests(MatchTestBase):
-    def test_match_in_runtime_code_is_rejected(self) -> None:
+    def test_bindings_in_runtime_match_are_rejected(self) -> None:
+        # match in runtime code tests values; bindings are compile-time only.
         compiler, error = self.compile("""
             import stdlib.sl
-            word main match [_] => end 0 end
+            word main 1 match [$x] => end 0 end
         """, expect_error=True)
-        self.assertEqual(error.diagnostic.code, "match-runtime")
+        self.assertEqual(error.diagnostic.code, "match-pattern-invalid")
 
     def test_match_without_input_stream(self) -> None:
         compiler, _ = self.compile("""

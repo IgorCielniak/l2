@@ -1,0 +1,55 @@
+{"name":"l2","tags":[1,2,3],"ok":true,"no":false,"none":null}
+[]
+{}
+[[],{},[[0]]]
+""
+-12
+0
+0
+9223372036854775807
+-9223372036854775808
+9223372036854775808
+-9223372036854775809
+[1.5,-0.25,1e10,2E-3,6.02e+23,100000000000000000000]
+{"a":{"b":{"c":[true,false,null,"x"]}}}
+"tab\tquote\"backslash\\slash/nl\ncr\rbs\bff\f"
+011f41c3a9e282acf09f9880
+"\u0001\u001fAé€😀"
+636166c38920f09d849e
+7 3 30 0 0 v -1 6 4 list 0 0
+4 2 1 0 3 1 0 1.25 0
+{"name":"widget","count":3,"flags":[true,false,null],"nested":{"q\"uote":"line\nbreak"}}
+{"name":[],"count":4,"flags":[true,false,null],"nested":{"q\"uote":"line\nbreak"}}
+4
+error: unexpected end of input at 0 (1:1)
+error: unexpected end of input at 3 (1:4)
+error: expected ',' or ']' at 5 (1:6)
+error: unexpected character at 6 (1:7)
+error: expected ',' or ']' at 3 (1:4)
+error: expected ':' at 5 (1:6)
+error: expected a string key at 8 (1:9)
+error: expected ',' or '}' at 8 (1:9)
+error: expected a string key at 1 (1:2)
+error: invalid literal at 0 (1:1)
+error: invalid literal at 0 (1:1)
+error: unexpected data after the value at 1 (1:2)
+error: invalid number at 1 (1:2)
+error: invalid number at 2 (1:3)
+error: invalid number at 2 (1:3)
+error: invalid number at 2 (1:3)
+error: unexpected character at 0 (1:1)
+error: unexpected data after the value at 4 (1:5)
+error: unterminated string at 4 (1:5)
+error: invalid escape at 3 (1:4)
+error: invalid \u escape at 5 (1:6)
+error: invalid surrogate pair at 7 (1:8)
+error: invalid surrogate pair at 13 (1:14)
+error: invalid surrogate pair at 7 (1:8)
+error: control character in string at 2 (1:3)
+error: unexpected character at 24 (3:8)
+error: unexpected character at 6 (3:4)
+6 3 4
+[]
+0 -1 0 0
+1 0 nesting too deep 513
+1000 499500 20891

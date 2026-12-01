@@ -22,11 +22,8 @@ a word:
   runtime-intrinsic?, emission-intrinsic?: which words each compiler runs
   natively), and handle ids.
 
-Known differences over the whole suite (--all) are on error paths (Python
-publishes the failing word's ct.execute.end before it dispatches the error;
-l2c dispatches where the error happens), a `flags` pragma (Python reads the
-import graph twice), a custom `_start` (its callees are extra DCE roots in
-Python), and the struct-by-value extern ABI l2c does not have.
+Over the whole suite (--all) every program agrees; tools/test_c_events_all.py
+checks it in the test matrix.
 
 Exits 1 when a program differs."""
 
@@ -145,7 +142,7 @@ def main() -> int:
     programs = sys.argv[1:] or DEFAULT_PROGRAMS
     if programs == ["--all"]:
         programs = sorted(str(p.relative_to(ROOT)) for top in ("tests", "extra_tests")
-                          for p in (ROOT / top).rglob("*.sl") if "build" not in p.parts)
+                          for p in (ROOT / top).rglob("*.sl") if "build" not in p.relative_to(ROOT).parts)
     results = compare(programs)
     differ = {name: notes for name, notes in results.items() if notes}
     print(f"{len(results)} programs: {len(results) - len(differ)} same, {len(differ)} differ")

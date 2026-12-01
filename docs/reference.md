@@ -1,0 +1,1014 @@
+# L2 language reference
+
+This is the reference for the language both compilers implement: the Python
+compiler (`python3 main.py`) and `l2c` (`build/l2c`). The [README](../README.md)
+introduces the language by example; this document states the rules. The full
+reference of the standard library and of the compile-time API, word by word, is
+in the documentation explorer:
+
+```bash
+python3 main.py --docs                 # in the terminal (also ./build/l2c --docs)
+python3 main.py --docs-serve           # in the browser
+python3 main.py --docs-html l2-docs.html   # one self-contained HTML page
+python3 main.py --docs --docs-query puts
+```
+
+Stack effects are written as the stdlib's comments write them:
+`[*, a | b] -> [* | c]` takes `a` and `b` (`b` on top) and leaves `c`; `*` is the
+rest of the stack, which the word does not touch. A string is two cells, its
+address and its length (the length on top).
+
+The examples that print something are followed by their output; the test suite
+compiles and runs them with both compilers.
+
+The tutorials in [tutorials/](tutorials/) cover [macros](tutorials/macros.md), a
+[compile-time DSL](tutorials/ct_dsl.md), [calling C](tutorials/calling_c.md) and
+[embedding L2](tutorials/embedding.md).
+
+## Lexical syntax
+
+### Tokens
+
+Source text is UTF-8. Tokens are separated by white space. The characters
+`(` `)` `[` `]` `{` `}` `;` `,` are tokens of their own, so `foo(1,2)` is the
+six tokens `foo` `(` `1` `,` `2` `)`; compile-time code can change this set
+(`ct-tokenizer-set-config`). Every other run of characters that is not white
+space, a string, a character literal, a comment or a backtick is one token: `1+`,
+`>r`, `Point.x@` and `string-length` are each a single word.
+
+A token that is not a string, character or number literal is a word, looked up by
+its exact text (names are case-sensitive).
+
+### Comments
+
+`#` starts a comment that runs to the end of the line, wherever it appears outside
+a string or a character literal: `a#b` is the word `a` followed by a comment.
+
+A comment of the form `#name [inputs] -> [outputs]` just above a definition (or
+on its line) is the definition's stack effect comment. The compiler reads it: the
+stack checker compares it with what the word does, and the call checks use it (see
+"Stack effects" in the README). Inside an `:asm` body, comments are NASM's: `;` to
+the end of the line.
+
+### Integer literals
+
+| Form | Example | Value |
+|---|---|---|
+| decimal | `42`, `-7`, `+7` | 42, -7, 7 |
+| hexadecimal | `0xff`, `0XFF` | 255 |
+| binary | `0b1010` | 10 |
+| octal | `0o17` | 15 |
+| with separators | `1_000_000`, `0xffff_ffff` | single `_`s between the digits |
+
+A literal is one cell, a 64-bit integer. Any value from -9223372036854775808
+(-2^63) to 18446744073709551615 (2^64-1) can be written; a value of 2^63 or more is
+stored as its two's complement bit pattern, so `0xffffffffffffffff` is -1. A literal
+outside that range is an error (`lexer-integer-out-of-range`). A decimal literal
+with a leading zero (`007`) is an error (`parser-literal-invalid`): write `7`, or
+`0o7` for octal.
+
+### Floating-point literals
+
+A token that starts like a number (a digit, a sign or `.`) and contains `.` or `e`
+is a double: `3.14`, `-0.5`, `.5`, `1e10`. It is pushed as one cell holding the
+IEEE 754 bit pattern of the double. Arithmetic on such cells needs the words of
+`stdlib/float.sl` (`f+`, `f*`, `f<`, `int>float`, `float>int`, `fputln`, ...);
+`+` adds the bit patterns as integers.
+
+### Character literals
+
+`'A'` pushes the character's code point (65; `'é'` is 233). Escapes:
+
+| Escape | Value |
+|---|---|
+| `'\n'` `'\t'` `'\r'` | 10, 9, 13 |
+| `'\0'` | 0 |
+| `'\e'` | 27 (ESC) |
+| `'\\'` `'\''` `'\"'` | the backslash, the quote, the double quote |
+| `'\xNN'` | the value of the two hex digits NN |
+
+A character literal holds exactly one character or one escape.
+
+### String literals
+
+`"text"` pushes two cells: the address of the bytes and their length (on top). The
+bytes live in the program's data section and are followed by a NUL byte (so
+`"text" drop` is a C string). Equal literals share their bytes (unless
+`--no-string-dedup` is given), so writing into one changes them all. A string may
+span lines; the line break is part of it. Escapes:
+
+| Escape | Byte |
+|---|---|
+| `\n` `\t` `\r` | 10, 9, 13 |
+| `\0` | 0 (it counts in the length) |
+| `\e` | 27 (ESC) |
+| `\"` `\\` | the double quote, the backslash |
+
+Any other escape is an error (`lexer-invalid-escape`); string literals have no
+`\xNN`.
+
+```l2
+import stdlib.sl
+
+word main
+  0x1F puti cr                   # 31
+  0b1010 puti cr                 # 10
+  0o17 puti cr                   # 15
+  1_000_000 puti cr
+  0xffffffffffffffff puti cr     # -1
+  'A' puti cr                    # 65
+  '\n' puti cr                   # 10
+  "say \"hi\"" puts
+  "abc" swap drop puti cr        # a string's length: 3
+  0
+end
+```
+
+```output
+31
+10
+15
+1000000
+-1
+65
+10
+say "hi"
+3
+```
+
+## Programs
+
+A program is a source file and the files it imports. At the top level there are
+only definitions and directives (`word`, `:asm`, `macro`, `const`, `extern`,
+`import`, `struct`, ...); code outside a definition is an error
+(`emission-top-level-form`), except that immediate words and `compile-time` run
+there while the file is parsed.
+
+`main` is the entry point. When it returns, the program exits with the value on
+top of the data stack as its status (0 when the stack is empty). `exit` ends the
+program at once with the status on top of the stack. A program without `main`
+is an error (`emission-main-missing`) unless it is built as a library
+(`--artifact shared`, `static`, `obj` or `module`).
+
+Only the words `main` reaches are emitted; `--no-dce` emits every word, and
+`preserve` keeps one.
+
+## Definitions
+
+All definitions share one namespace. A name can be defined again: each definition
+stays as a candidate and the one with the highest priority is used, the newest
+winning a tie (a redefinition at the same priority prints `[warn] redefining word
+NAME`). `priority N` before a definition sets its priority (0 by default; 1 for
+an `extern`; -1 for what `cimport` declares). Calls are resolved when the program
+is emitted, so the selected candidate is used everywhere, also by words defined
+before it.
+
+### `word NAME ... end`
+
+A word: its body is a sequence of tokens, run in order. A call pushes nothing
+itself; the body's words take their inputs from the data stack and leave their
+outputs there.
+
+```l2
+import stdlib.sl
+
+#sq [* | x] -> [* | x*x]
+word sq dup * end
+
+word main
+  7 sq puti cr
+  0
+end
+```
+
+```output
+49
+```
+
+### Modifiers
+
+| Form | Meaning |
+|---|---|
+| `inline word NAME ... end` | every call gets a copy of the body; the word itself is not emitted (a recursive inline word is an error) |
+| `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
+| `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
+| `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
+| `word ... end compile-only` | the word runs only at compile time; a call from runtime code is an error (`emission-compile-only-word`) |
+| `word ... end runtime-only` (or `runtime`) | the word cannot run at compile time (`ct-runtime-only-target`) |
+| `compile-time NAME` | runs the already defined word NAME now, in the compile-time VM; inside a definition it also compiles a call to NAME |
+| `priority N` | the next definition's priority |
+
+`immediate` and `compile-only` are usually given together, for words that extend
+the syntax:
+
+```l2
+import stdlib.sl
+
+# twice: compiles `2 *` where it is used
+word twice `2 *` emit end
+immediate compile-only
+
+word main
+  21 twice puti cr
+  0
+end
+```
+
+```output
+42
+```
+
+### `:asm NAME { ... } ;`
+
+A word written in NASM syntax. The body between the braces is copied into the
+program's assembly, followed by a `ret`. See [Calling convention](#calling-convention)
+for the registers it may use. `:asm NAME (effects string-io) { ... } ;` marks a
+body that takes a string (address and length) when it runs at compile time, where
+a string is otherwise one value.
+
+### `macro NAME (PARAMS) ... ;` and `const`
+
+A macro runs at compile time where its name is used: it takes one token or one
+backtick quotation per parameter from the input that follows, and the Syntax it
+`emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
+[Quotations and macros](#quotations-and-macros) and [tutorials/macros.md](tutorials/macros.md).
+
+### Stack effects: comments and `stack-effect`
+
+The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and
+declares its effect, one name per cell; `...` marks a varying number of cells
+(`[*, items ... | n]`). Code generated without a comment declares the effect with
+`stack-effect NAME INPUTS OUTPUTS` (cells). The checker warns when a word's paths
+leave different depths, when the comment disagrees with the body, and when a call
+needs more cells than are on the stack; `--no-stack-check` turns it off.
+
+### `extern`
+
+```
+extern NAME ARGS RESULTS                   # raw form: counts only
+extern RET NAME(TYPE name, TYPE name, ...)  # C form
+```
+
+An extern declares a C function (any symbol the linker finds). Arguments are taken
+from the data stack in C order, the first one deepest. The C form passes each value
+as its type says: integers and pointers in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`,
+`double` and `float` in `xmm0`-`xmm7` (a double is a cell holding its bit pattern; a
+`float` parameter gets that double narrowed to single precision), further arguments
+on the native stack, and a `struct NAME` (a `cstruct`) by value from the address on
+the stack. A `void` function pushes nothing; any other pushes one cell: an integer
+result narrower than 64 bits is extended by its declared type (sign-extended for
+`int`, `short`, `char` and the signed `intN_t`, zero-extended for the unsigned types
+and `bool`), and a `float` result is widened to a double. A returned struct is
+copied into newly allocated memory whose address is pushed, to be freed with
+`NAME.size free`. For a
+variadic function (`extern int printf(const char *fmt, ...)`) the number of extra
+arguments, a literal, is pushed last, on top: `"%d %d\n" drop 1 2 2 printf`; the
+extra arguments are passed as integers.
+
+Type names: `char`, `short`, `int`, `long`, `long long`, their `unsigned` forms,
+`int8_t` ... `uint64_t`, `size_t`, `ssize_t`, `bool`, `float`, `double`, `void`, any
+pointer (`T*`), `struct NAME`, and the short names `i8` ... `u64`, `f32`, `f64`,
+`isize`, `usize`, `ptr`. An unknown name is taken as an 8-byte integer.
+
+A program that calls a function declared in C form is linked with libc (and libm
+when the function takes or returns a `float` or `double`); a program whose externs
+are all in the raw form needs `-lc`, and other libraries need `-l`. An extern has
+priority 1, so it replaces an L2 word of the same name (see the README). See
+[tutorials/calling_c.md](tutorials/calling_c.md).
+
+### `callback`
+
+```
+word NAME ... end
+callback RET NAME(TYPE name, ...)
+```
+
+makes the word `NAME` callable from C: `NAME.cb` pushes the address of a C function
+with that signature. When C calls it, the arguments are pushed in C order (the
+first deepest; narrower integers extended by their types, a `float` as a double),
+`NAME` runs on the program's stacks, and the top cell is returned (nothing for
+`void`; narrowed back to single precision for `float`). The entry point saves the
+C callee-saved registers. A callback
+runs while the program is inside a C call it made (`qsort` calling a comparison) or
+in a signal handler that interrupted L2 code. Callbacks run only in native code,
+not in the compile-time VM. See [tutorials/calling_c.md](tutorials/calling_c.md).
+
+### `struct`, `cstruct` and `cunion`
+
+```
+struct Point          cstruct Pair            cunion Num
+  field x 8             cfield a char           cfield i long
+  field y 8             cfield b long           cfield d double
+end                   end                     end
+```
+
+`struct` lays its fields out one after the other, with no padding; `field NAME
+BYTES`. `cstruct` lays them out as C does (each field aligned to its type, the size
+rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
+for an array. `cunion` is a `cstruct` with every field at offset 0. They define:
+
+| Word | Effect |
+|---|---|
+| `Point.size` | `[*] -> [* \| bytes]` |
+| `Pair.align` (cstruct and cunion only) | `[*] -> [* \| bytes]` |
+| `Point.x.offset`, `Point.x.size` | `[*] -> [* \| bytes]` |
+| `Point.x@` | `[* \| ptr] -> [* \| value]`: reads 8 bytes at the field |
+| `Point.x!` | `[*, ptr \| value] -> [*]`: writes 8 bytes at the field |
+
+A `struct` gets `@` and `!` for every field, and they always read and write 8
+bytes, whatever the field's size; a `cstruct` gets them only for its 8-byte fields.
+Use `c@`/`c!` with `.offset` for single bytes.
+
+```l2
+import stdlib.sl
+
+struct Point
+  field x 8
+  field y 8
+end
+
+cstruct Pair
+  cfield a char
+  cfield b long
+end
+
+word main
+  Point.size puti cr             # 16
+  Pair.size puti cr              # 16: b is aligned to 8
+  Pair.b.offset puti cr          # 8
+  Point.size alloc
+  dup 3 Point.x!
+  dup 4 Point.y!
+  dup Point.x@ over Point.y@ + puti cr
+  Point.size free
+  0
+end
+```
+
+```output
+16
+16
+8
+7
+```
+
+### Globals
+
+`stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
+variable, and `sized_global NAME BYTES`. Both start zeroed; `NAME` pushes the
+address. They are top-level forms.
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global counter
+
+word bump counter counter @ 1 + ! end
+
+word main
+  bump bump bump
+  counter @ puti cr
+  0
+end
+```
+
+```output
+3
+```
+
+### Labels, word pointers and returns
+
+| Form | Meaning |
+|---|---|
+| `label NAME` | a jump target inside the current definition (NAME is letters, digits and `_`, not starting with a digit) |
+| `goto NAME` | jump to the label of that name in the same definition |
+| `&NAME` | push the address of the word NAME (a word pointer) |
+| `call` | `[*, args ... \| ptr] -> [*, results ...]`: call the word at the address |
+| `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
+| `ret` | return from the current word now (dropping its `with` frames) |
+| `exit` | `[* \| code] -> [*]`: end the process with the status code |
+
+`jmp` is a small `:asm` word, and what the word it jumps to returns to depends on
+whether `jmp` is inlined. At `-O0`, `-O1` and `-O2` it is, so it is a real jump: the
+target returns to the current word's caller, as a tail call. Under `--fast-build`
+and `--no-auto-inline` it is called, so the target returns into the current word,
+after the `jmp`.
+
+```l2
+import stdlib.sl
+
+word sq dup * end
+
+word count-down
+  label again
+  dup puti cr
+  1 - dup 0 > if goto again end
+  drop
+end
+
+word main
+  3 count-down
+  9 &sq call puti cr             # 81
+  0
+end
+```
+
+```output
+3
+2
+1
+81
+```
+
+### `here` and `CT`
+
+`here` pushes the current source position as a string, `file:line:column` with the
+file's base name. `CT` pushes 1 in code that runs at compile time and 0 in the
+program (1 in the program `--ct-run-main` and `--script` build from `main`).
+
+## Control words
+
+Every block is closed by `end`, except `begin ... again`. Blocks nest freely.
+
+### `if`, `else` and else-if chains
+
+`if` pops a cell: nonzero runs the block after it, zero runs the `else` block if
+there is one. An `if` on the same line as an `else` continues a chain, which one
+`end` closes:
+
+```l2
+import stdlib.sl
+
+word classify
+  dup 0 < if drop "negative"
+  else dup 0 == if drop "zero"
+  else dup 10 < if drop "small"
+  else drop "large"
+  end
+end
+
+word main
+  -5 classify puts
+  0 classify puts
+  7 classify puts
+  70 classify puts
+  0
+end
+```
+
+```output
+negative
+zero
+small
+large
+```
+
+An `if` on the line after an `else` is a nested block with its own `end`. The
+parser counts the `end`s that follow, up to the next definition starting in the
+first column, and adapts to them: an else-chain written on one line becomes nested
+blocks when one `end` per block follows (`if a else b if c end end`), and when too
+few `end`s follow, an `end` also closes the innermost `if` and `else` blocks still
+open. Loops, `with` and `match` always need their own `end`, and so does the
+definition. One `end` per block, or one per else-chain, is the clear way to write
+it.
+
+### `for`
+
+`N for BODY end` pops N and runs the body N times; a count of 0 or less runs it
+not at all. The counter lives on the return stack: `r@` reads it, and it goes from
+N down to 1. Words that move cells to the return stack inside the loop must take
+them back before `end`. In compile-time code, `i` pushes the iteration's index,
+counting up from 0 (`i` is a compile-time word only).
+
+### `while ... do ... end`
+
+`while COND do BODY end` runs COND, pops a cell, and runs BODY and goes back to
+COND while that cell is nonzero.
+
+### `begin ... again`
+
+`begin BODY again` runs BODY for ever; leave it with `break`, `ret` or `exit`.
+
+### `break` and `continue`
+
+They work in `for`, `while` and `begin` loops and act on the innermost one.
+`break` leaves it (dropping a `for` loop's counter); `continue` goes on with the
+next iteration (in `for` it counts the iteration, in `while` it tests the
+condition again, in `begin` it goes back to `begin`). Outside a loop they are an
+error. Leaving a `with` block this way drops its frame.
+
+```l2
+import stdlib.sl
+
+word main
+  3 for r@ puti end cr                                  # 321
+  3 while dup 0 > do dup puti 1 - end drop cr           # 321
+  0 begin 1 + dup 5 == if break end again puti cr       # 5
+  5 for r@ 2 % 0 == if continue end r@ puti end cr      # 531
+  0
+end
+```
+
+```output
+321
+321
+5
+531
+```
+
+### `match` in runtime code
+
+In code compiled into the program, `match` tests the value on top of the stack
+against each clause in order, drops it, and runs the first clause that fits:
+
+```
+match
+  [PATTERN] => BODY
+  [PATTERN] when GUARD => BODY
+  ...
+  [_] => DEFAULT
+end
+```
+
+| Pattern | Fits |
+|---|---|
+| `[5]`, `['a']`, `[NAME]` | that integer, character or `const` value |
+| `["text"]` | a string (address and length) with those bytes |
+| `[10..20]` | an integer from 10 to 20, both included |
+| `[1 \| 2 \| 3]` | any of the alternatives |
+| `[*]` | any value |
+| `[_]` | the default clause: it must be the last one |
+
+A match tests either numbers or strings, not both; a string match takes two cells.
+A clause's body runs to the next `[pattern] =>` or to `end`. With `when`, the clause
+fits only if the guard leaves a nonzero cell: the guard runs with a copy of the value
+on top of the stack (two cells for a string) and must consume it and leave one flag.
+When no clause fits and there is no default, nothing runs (the value is still
+dropped). A clause after an unguarded one with the same pattern is reported as never
+selected. Dense integer cases compile to a jump table.
+
+```l2
+import stdlib.sl
+
+const BIG 1000
+
+word classify
+  match
+    [0] => "zero"
+    [1 | 2 | 3] => "small"
+    [10..20] => "teen"
+    ['a'] => "the letter a"
+    [BIG] => "big"
+    [*] when 100 > => "large"
+    [_] => "other"
+  end
+  puts
+end
+
+word greet
+  match
+    ["hi"] => "hello!"
+    ["bye" | "ciao"] => "goodbye!"
+    [_] => "?"
+  end
+  puts
+end
+
+word main
+  0 classify 2 classify 15 classify 97 classify
+  1000 classify 500 classify 50 classify
+  "ciao" greet "hi" greet "hey" greet
+  0
+end
+```
+
+```output
+zero
+small
+teen
+the letter a
+big
+large
+other
+goodbye!
+hello!
+?
+```
+
+### `match` in compile-time code
+
+In a macro body and in code run at compile time (immediate, compile-only and
+`compile-time` words), `match` tests the *input tokens that follow* instead: the
+first clause whose pattern fits the upcoming values is consumed, and its `$name`
+bindings can be used in its body and spliced into quotations. A value is one token
+or a whole backtick quotation. Pattern elements, separated by commas:
+
+| Element | Fits |
+|---|---|
+| `foo`, `+`, `42` | that token |
+| `*` | any one value |
+| `$name` | any value, bound to `name` (a repeated `$name` must see an equal value) |
+| `$name:TYPE` | a value of that kind: `any`, `ident`, `int`, `float`, `number`, `string`, `char`, `literal`, `syntax` |
+| `\x` | the literal token `x` (for `\*`, `\$`, `\,`) |
+| `$( ... )*`, `$( ... )+` | a group repeated zero or more, one or more times; a separator may follow the group (`$( $x ),*`); names inside bind to lists |
+
+Alternatives (`[yes | on]`), integer ranges (`[0..9]`) and `when` guards work too;
+here a guard runs with the clause's bindings and leaves a flag. A
+default `[_] =>` with an empty body consumes nothing and lets the input through;
+without a fitting clause and without a default the compile stops with
+`match-no-clause`. See the README's macro section and
+[tutorials/macros.md](tutorials/macros.md).
+
+### `with` locals
+
+```
+with NAME1 NAME2 ... in BODY end
+```
+
+pops one cell per name (the last name gets the top of the stack) into a frame of
+cells on the return stack, addressed through `rbp`. Inside the body a name pushes
+the address of its cell, as a global does: `x @` reads it and `x VALUE !` writes it.
+Each run of the block gets its own frame, so recursion, other words using the same
+names and async tasks each see their own locals; an inner block's name shadows an
+outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
+out of the block. The cells are valid only inside the block.
+
+```l2
+import stdlib.sl
+
+#hyp2 [*, a | b] -> [* | a*a+b*b]
+word hyp2
+  with a b in
+    a @ a @ *
+    b @ b @ * +
+  end
+end
+
+#fact [* | n] -> [* | n!]
+word fact
+  with n in
+    n @ 1 <= if 1 ret end
+    n @ 1 - fact n @ *
+  end
+end
+
+word main
+  3 4 hyp2 puti cr               # 25
+  10 fact puti cr
+  0
+end
+```
+
+```output
+25
+3628800
+```
+
+## Quotations and macros
+
+A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
+tokens between the backticks; nothing in it runs when it is built. Quotations exist
+only at compile time. Inside one:
+
+| Form | Meaning |
+|---|---|
+| `$name` | the value bound to `name` (a macro parameter or a `match` binding), spliced in |
+| `$( CODE )` | runs CODE at compile time and splices the value it leaves: a token or Syntax as it is, a string as a word, an integer as a literal |
+| `$( ... )*` | repeats the group once per element of the list bound to the names in it |
+| `` \` ``, `\$name`, `\\` | a literal backtick, `$name` or backslash (for a quotation inside a quotation) |
+
+`emit` inserts a Syntax value into the code being compiled, at the point being
+parsed. A macro is a compile-time program:
+
+```
+macro NAME (P1 P2 ...) BODY ;     # takes one value per parameter
+macro NAME BODY ;                 # takes nothing; may read the input itself
+const NAME VALUE                  # a macro of one token
+```
+
+The body ends at `;` at its own top level. A call `NAME a b` takes as many values
+from the input as the macro has parameters, without expanding them; the body runs
+on a compile-time stack of its own, and what it emits replaces the call. Macros are
+not hygienic; `gensym` makes unique names. `--macro-preview` prints each expansion.
+
+```l2
+import stdlib.sl
+
+macro sq (x) `$x $x *` emit ;
+macro unless (cond body) `$cond if else $body end` emit ;
+const LIMIT 10
+
+word main
+  sq 7 puti cr                          # 7 7 *
+  0 unless `"zero" puts`                # 0 if else "zero" puts end
+  LIMIT puti cr
+  0
+end
+```
+
+```output
+49
+zero
+10
+```
+
+The words compile-time code can use (lists, maps, strings, tokens, the parser, the
+dictionary, rewrites, language packs, events, ...) are listed by `--docs`. See
+[tutorials/macros.md](tutorials/macros.md) and [tutorials/ct_dsl.md](tutorials/ct_dsl.md).
+
+## Modules and directives
+
+### `import`
+
+`import PATH` includes a file once per compilation, where the parser reaches the
+line. The path is searched for in the importing file's directory, then `.`,
+`./stdlib`, the `-I` directories, and the compiler's own directory and its
+`stdlib/`; so `import stdlib.sl` and `import libs/fn.sl` work from anywhere. A file
+next to the importer that hides a stdlib module of the same name is reported; write
+`import ./name.sl` to mean the local one.
+
+`import PATH as P` puts the names the file defines under the prefix `P.`: its words,
+`:asm` words, macros, constants, externs and structs (with their generated words),
+and the file's own references to them, `&name` included. Words it uses from
+elsewhere, strings and comments are left alone, and the files it imports are
+imported as usual. A file may be imported plainly and under one or more prefixes.
+An aliased extern still calls its C function, under the name after the last dot.
+
+### `cimport`
+
+`cimport "header.h"` (or `cimport "header.h" as P`) reads a C header through the C
+preprocessor and declares what it finds: functions as C-form externs, structs as
+`cstruct`, unions as `cunion`, enum constants and the header's own integer
+`#define`s as constants. All of them have priority -1, so they never replace a
+word of the program or the stdlib.
+
+### `flags`
+
+`flags "OPTIONS"` at the start of a line gives compiler options from the source, as
+if they were on the command line: `flags "-lc -O2"`. `-I` paths in it are relative to
+the file.
+
+### `define`, `ifdef`, `ifndef`, `elsedef`, `endif`
+
+`define NAME` (or `-D NAME` on the command line) defines a symbol;
+`ifdef NAME ... elsedef ... endif` and `ifndef NAME ... endif` keep or drop the
+source between them before it is parsed. They nest.
+
+### `frontend`
+
+A file that starts with `frontend "impl.sl" [ENTRY]` is parsed by a frontend
+written in L2; see the README.
+
+## Data and memory
+
+### Cells and stacks
+
+Every value on the stacks is a cell of 64 bits. Numbers, characters, addresses,
+flags and the bit patterns of doubles are all cells; the words decide what a cell
+means. Comparisons and logical words push 1 for true and 0 for false, and `if`,
+`while` and `and`/`or`/`not` take any nonzero cell as true.
+
+A program has two stacks of its own, besides the native stack:
+
+| Stack | Register | Size | Holds |
+|---|---|---|---|
+| data stack | `r12` | 64 KiB (`--stack-size`) | arguments and results |
+| return stack | `r13` | 64 KiB (`--rstack-size`) | `>r` cells, `for` counters, `with` frames |
+| native stack | `rsp` | the process's | return addresses of word calls, C calls |
+
+Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
+checks for overflow or underflow at run time unless `--stack-guard` (an
+inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
+
+### Memory
+
+| Where | What lives there |
+|---|---|
+| data section | string literals, `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
+| `.bss` | the stacks, `{ ... }` lists, a 64-byte block `mem` points at |
+| anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
+
+`alloc` (`[* | size] -> [* | addr]`) maps `size` zeroed bytes with `mmap`;
+`free` (`[*, addr | size] -> [*]`) unmaps them, so it needs the size that was
+allocated. `realloc` (`[*, addr, old_len | new_len] -> [* | new_addr]`) copies into
+a new mapping and frees the old one. `--leak-check` reports what was not freed.
+
+`[ a b c ]` runs the code between the brackets and captures the cells it leaves
+into a new mapping laid out as the count followed by the cells; it pushes the
+address. Free it with `dup @ 1 + 8 * free`. `{ 1 2 3 }` has the same layout in a
+block of `.bss` of its own; it holds integer and character literals only, and the
+code stores them into the block each time it runs. `{ 1 2 }:5` has 5 cells (the
+missing ones 0) and `{}:5` five zeros.
+
+```l2
+import stdlib.sl
+
+word main
+  [ 1 2 + 10 20 ]                # 3 10 20
+  dup @ puti cr                  # the count: 3
+  dup 8 + @ puti cr              # the first cell: 3
+  dup @ 1 + 8 * free
+  { 7 8 }:4
+  dup @ puti cr                  # 4
+  dup 16 + @ puti cr             # the second cell: 8
+  32 + @ puti cr                 # the fourth cell: 0
+  0
+end
+```
+
+```output
+3
+3
+4
+8
+0
+```
+
+## Calling convention
+
+A word is called with `call` and returns with `ret`; the return address is on the
+native stack. Its arguments are the cells on top of the data stack, and it leaves
+its results there. Between words:
+
+- `r12` points at the top cell of the data stack; a word changes it by its stack
+  effect and nothing else.
+- `r13` points at the top of the return stack. A word returns with `r13` as it found
+  it (`--check-rstack` checks this for `word` definitions); only words like `>r`,
+  `r>` and `rdrop` move cells for their caller.
+- `rbp` points at the current `with` frame. A word that changes it restores it
+  before it returns.
+- `rsp` is the native stack: balanced at every return.
+- No other register keeps a value across a call: the compiler keeps values in
+  registers (the stack cache) only inside a word, and writes them back before any
+  call.
+
+### What an `:asm` body may use
+
+An `:asm` body may change `rax`, `rbx`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`,
+`r14`, `r15`, the flags and the `xmm` registers without saving them (the stdlib's
+own `:asm` words do). It must leave `r12` pointing at its results, keep `r13`,
+`rbp` and `rsp` as described above (push and pop on `rsp` in pairs; save `rbp` if it
+uses it), and leave the direction flag clear. The body is followed by a `ret`.
+
+A small body (up to 8 instructions, without labels and without `rsp`) is inlined
+into its callers at `-O0`, `-O1` and `-O2`, and called under `--fast-build` and
+`--no-auto-inline`, so it must work both ways. When it is inlined, its `ret` lines
+are left out: a `ret` anywhere but at the end of a small body behaves differently
+inlined and called. To call C from an `:asm` body, align `rsp` to 16 bytes first,
+as the SysV ABI requires.
+
+### C functions
+
+An `extern` call moves the arguments into the SysV registers, aligns `rsp` and
+calls; C preserves `rbx`, `rbp`, `r12`-`r15` and `rsp`, so the stacks survive it.
+A callback entry point saves the C callee-saved registers, runs the word on the
+program's stacks and restores them.
+
+## Core runtime words
+
+These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
+`import stdlib.sl` brings in. `--docs` lists them and the rest of the stdlib
+(strings, files, formatting, hash maps, JSON, async, ...), each with its comment.
+
+### Stack
+
+| Word | Effect |
+|---|---|
+| `dup` | `[* \| x] -> [*, x \| x]` |
+| `drop` | `[* \| x] -> [*]` |
+| `swap` | `[*, a \| b] -> [*, b \| a]` |
+| `over` | `[*, a \| b] -> [*, a, b \| a]` |
+| `rot` | `[*, a, b \| c] -> [*, b, c \| a]` |
+| `-rot` | `[*, a, b \| c] -> [*, c, a \| b]` |
+| `nip` | `[*, a \| b] -> [* \| b]` |
+| `tuck` | `[*, a \| b] -> [*, b, a \| b]` |
+| `2dup` | `[*, a \| b] -> [*, a, b, a \| b]` |
+| `2drop` | `[*, a \| b] -> [*]` |
+| `2swap` | `[*, a, b, c \| d] -> [*, c, d, a \| b]` |
+| `2over` | `[*, a, b, c \| d] -> [*, a, b, c, d, a \| b]` |
+| `3dup`, `4dup` | copy the top three, four cells |
+| `pick` | `[* \| n] -> [* \| x]`: the cell n below the top (`0 pick` is `dup`) |
+| `depth` | `[*] -> [* \| n]`: the number of cells on the data stack |
+
+### Return stack
+
+| Word | Effect |
+|---|---|
+| `>r` | `[* \| x] -> [*]`: move a cell to the return stack |
+| `r>` | `[*] -> [* \| x]`: move it back |
+| `r@` | `[*] -> [* \| x]`: copy the top of the return stack (the `for` counter) |
+| `rdrop` | drop the top of the return stack |
+| `rswap` | swap the top two return stack cells |
+| `rpick` | `[* \| n] -> [* \| x]`: the return stack cell n below the top |
+
+### Arithmetic
+
+| Word | Effect |
+|---|---|
+| `+` `-` `*` | `[*, a \| b] -> [* \| c]`, wrapping at 64 bits |
+| `/` `%` | signed division and remainder, truncating toward zero; dividing by 0 (or `INT64_MIN -1 /`) raises SIGFPE |
+| `u/` `u%` `u/mod` | unsigned division; `u/mod` is `[*, a \| b] -> [*, rem \| quot]` |
+| `um*` | `[*, a \| b] -> [*, lo \| hi]`: the 128-bit unsigned product |
+| `neg` `abs` `inc` `dec` | `[* \| x] -> [* \| y]` |
+| `min` `max` `umin` `umax` | `[*, a \| b] -> [* \| c]` |
+| `clamp` | `[*, x, lo \| hi] -> [* \| y]` |
+
+### Comparison and logic
+
+| Word | Effect |
+|---|---|
+| `==` `!=` `<` `>` `<=` `>=` | `[*, a \| b] -> [* \| flag]`, signed |
+| `u<` `u>` `u<=` `u>=` | the same, unsigned |
+| `and` `or` | `[*, a \| b] -> [* \| flag]`: logical, any nonzero cell is true |
+| `not` | `[* \| x] -> [* \| flag]`: 1 for 0, else 0 |
+| `band` `bor` `bxor` | bitwise |
+| `bnot` | bitwise complement |
+| `bitnot` | flips the lowest bit (a 0/1 flag) |
+| `shl` `sal` `shr` `sar` `rol` `ror` | `[*, x \| n] -> [* \| y]`: shifts and rotations; the count is taken mod 64 |
+
+### Memory
+
+| Word | Effect |
+|---|---|
+| `@` | `[* \| addr] -> [* \| x]`: load a cell |
+| `!` | `[*, addr \| x] -> [*]`: store a cell |
+| `c@` | `[* \| addr] -> [* \| byte]` |
+| `c!` | `[*, addr \| byte] -> [*]` |
+| `alloc` | `[* \| size] -> [* \| addr]`: zeroed memory (`mmap`) |
+| `free` | `[*, addr \| size] -> [*]` (`munmap`) |
+| `realloc` | `[*, addr, old_len \| new_len] -> [* \| new_addr]` |
+| `memcpy` | `[*, dst, src \| len] -> [*, dst \| len]`: the regions must not overlap |
+| `memmove` | `[*, dst, src \| len] -> [*]` |
+| `memcmp` | `[*, a, b \| len] -> [* \| n]`: 0 when equal, else the difference of the first differing bytes (unsigned) |
+| `memeq` | `[*, a, b \| len] -> [* \| flag]` |
+| `memset` | `[*, addr, len \| byte] -> [*]` |
+| `memzero` | `[*, addr \| len] -> [*]` |
+| `mmap` | `[*, addr, len, prot, flags, fd \| offset] -> [* \| result]` |
+| `munmap` | `[*, addr \| len] -> [* \| result]` |
+| `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss` (`rand` keeps its state in the first cell) |
+
+### System and control
+
+| Word | Effect |
+|---|---|
+| `syscall` | `[*, a1 ... an, n \| nr] -> [* \| result]`: system call `nr` with `n` arguments (0 to 6), the first deepest |
+| `exit` | `[* \| code] -> [*]`: end the process |
+| `call` | `[*, args ... \| addr] -> [*, results ...]`: call a word pointer |
+| `jmp` | `[*, args ... \| addr] -> [*, results ...]`: jump to it |
+| `argc` | `[*] -> [* \| n]` |
+| `argv` | `[*] -> [* \| ptr]`: the array of C strings |
+| `argv@` | `[* \| n] -> [* \| ptr]`: argument n, a C string (0 is the program's name) |
+| `envp` | `[*] -> [* \| ptr]`: the environment, an array of `NAME=value` C strings |
+| `time` | `[*] -> [* \| seconds]`: since the epoch |
+| `rand` | `[*] -> [* \| n]`: 0 to 32767, seeded from the clock (`stdlib/rand.sl` has better generators) |
+
+```l2
+import stdlib.sl
+
+word main
+  1 "hi\n" 3 1 syscall drop     # write(1, "hi\n", 3)
+  0
+end
+```
+
+```output
+hi
+```
+
+### Input and output
+
+| Word | Effect |
+|---|---|
+| `write_buf` | `[*, addr \| len] -> [*]`: write the string to stdout |
+| `puts` | `[*, addr \| len] -> [*]`: the string and a newline |
+| `putc` | `[* \| char] -> [*]` |
+| `puti` | `[* \| n] -> [*]`: a signed decimal, no newline |
+| `putu` | `[* \| n] -> [*]`: an unsigned decimal |
+| `cr` | `[*] -> [*]`: a newline |
+| `ewrite_buf`, `eputs`, `ecr` | the same on stderr |
+| `die` | `[*, addr \| len] -> [*]`: `error: ` and the message on stderr, exit status 1 |
+| `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read, or a negative errno |
+| `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end |
+| `u>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `u>str` |
+
+The output words write with a system call each time; there is no buffer to flush.
+`stdlib/bufio.sl` has a buffered writer, and C's `printf` output needs `fflush`.
+
+### Strings
+
+| Word | Effect |
+|---|---|
+| `strlen` | `[* \| addr] -> [* \| len]`: the length of a NUL-terminated string |
+| `streq` | `[*, a, alen, b \| blen] -> [* \| flag]` |
+| `strcmp` | `[*, a, alen, b \| blen] -> [* \| n]`: negative, 0 or positive |
+| `startswith`, `endswith` | `[*, a, alen, b \| blen] -> [* \| flag]` |
+| `indexof` | `[*, addr, len \| char] -> [* \| index]`: -1 when absent |
+| `trim`, `ltrim`, `rtrim` | `[*, addr \| len] -> [*, addr \| len]`: without the white space |
+| `toint` | `[*, addr \| len] -> [* \| n]` |
+| `toint?` | `[*, addr \| len] -> [*, n \| ok]`: 0 0 for anything but an optional `-` and digits |
+| `tostr` | `[* \| n] -> [*, addr \| len]`: allocated, free it with `free` |
+| `strdup` | `[*, addr \| len] -> [*, addr, len, copy \| len]` |
+| `strconcat` | `[*, a, alen, b \| blen] -> [*, addr \| len]`: allocated |
+
+`stdlib/str.sl` has many more (split, join, replace, parse_int, UTF-8, ...).

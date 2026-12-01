@@ -31,6 +31,9 @@
 extern const char *l2_source_catalog_lookup(const char *name, long name_len, long *out_len)
 
 #meta-runtime-get-source-embedded [*, name_ptr | name_len] -> [*, src_ptr | src_len]
+# The source of the definition named name_ptr/name_len, from the catalog
+# embedded with --source-embed; 0 0 when the name or the catalog is
+# missing.  The text is part of the program: do not free it.
 word meta-runtime-get-source-embedded
 	8 alloc >r
 	r@ l2_source_catalog_lookup
@@ -88,14 +91,14 @@ compile-only
 # Build a two-element list preserving argument order.
 #meta-list2 [*, a | b] -> [* | list]
 word meta-list2
-	list-new swap list-append swap list-append
+	swap meta-list1 swap list-append
 end
 compile-only
 
 # Build a three-element list preserving argument order.
 #meta-list3 [*, a, b | c] -> [* | list]
 word meta-list3
-	list-new swap list-append swap list-append swap list-append
+	rot meta-list1 rot list-append swap list-append
 end
 compile-only
 

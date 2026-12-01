@@ -12,6 +12,9 @@
 import arr.sl
 
 #arr_to_dyn [* | std_arr] -> [* | dyn_arr]
+# A new dynamic array holding a copy of the elements of the list std_arr,
+# with room for twice as many; std_arr is unchanged.  Free it with
+# dyn_arr_free.
 word arr_to_dyn
     dup @ dup dup 2 * 3 + 8 * alloc dup rot !
     dup rot 2 * swap 8 + swap ! dup 16 +
@@ -31,15 +34,19 @@ word arr_new
 end
 
 #arr_len [* | arr] -> [* | len]
+# The number of elements in the array.
 word arr_len @ end
 
 #arr_cap [* | arr] -> [* | cap]
+# The number of elements the array holds before it has to grow.
 word arr_cap 8 + @ end
 
 #arr_data [* | arr] -> [* | ptr]
+# The address of the array's first element.
 word arr_data 16 + @ end
 
 #dyn_arr_free [* | arr] -> [*]
+# Frees the array: its header and elements, sized by its capacity.
 word dyn_arr_free
     dup arr_cap 8 * 24 + free
 end
@@ -117,6 +124,8 @@ word dyn_arr_set
 end
 
 #dyn_arr_clone [* | dyn_arr] -> [* | dyn_arr_copy]
+# A new array with the same elements, its capacity the length (at least
+# 1); the original is unchanged.  Free it with dyn_arr_free.
 word dyn_arr_clone
     dup arr_len
     dup arr_new
@@ -133,6 +142,7 @@ word dyn_arr_clone
 end
 
 #dyn_arr_sort [* | dyn_arr] -> [* | dyn_arr]
+# Sorts the elements in place, ascending (signed), and returns the array.
 word dyn_arr_sort
     dup >r
     dup arr_data
@@ -142,6 +152,7 @@ word dyn_arr_sort
 end
 
 #dyn_arr_sorted [* | dyn_arr] -> [* | dyn_arr_sorted]
+# A sorted copy (see dyn_arr_clone); the original is unchanged.
 word dyn_arr_sorted
     dyn_arr_clone
     dyn_arr_sort

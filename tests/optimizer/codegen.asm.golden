@@ -1,0 +1,457 @@
+w_classify:
+    mov rax, [r12]
+    cmp rax, 0
+    jge L_if_false_0
+    mov qword [r12], -1
+    jmp L_if_end_0
+L_if_false_0:
+    mov rax, [r12]
+    cmp rax, 0
+    jne L_if_false_1
+    mov qword [r12], 0
+    jmp L_if_end_0
+L_if_false_1:
+    mov rax, [r12]
+    cmp rax, 10
+    jge L_if_false_2
+    mov qword [r12], 1
+    jmp L_if_end_0
+L_if_false_2:
+    mov qword [r12], 2
+L_if_end_0:
+    ret
+w_count_2dodd:
+    mov rax, [r12]
+    mov qword [r12], 0
+    mov [r12 - 8], rax
+    sub r12, 8
+    mov r10, rax
+L_begin_0:
+    cmp r10, 0
+    jg L_if_false_3
+    add r12, 8
+    jmp L_again_end_0
+L_if_false_3:
+    mov rax, [r12]
+    and rax, 1
+    cmp rax, 0
+    jne L_if_false_4
+    mov rax, [r12]
+    dec rax
+    mov [r12], rax
+    mov r10, rax
+    jmp L_begin_0
+L_if_false_4:
+    mov rax, [r12 + 8]
+    inc rax
+    mov rbx, [r12]
+    dec rbx
+    mov [r12 + 8], rax
+    mov [r12], rbx
+    mov r10, rbx
+    jmp L_begin_0
+L_again_end_0:
+    ret
+w_pairs_2dto_2d7:
+    sub r13, 8
+    mov [r13], rbp
+    mov rbp, r13
+    sub r13, 8
+    mov rax, [r12]
+    mov [rbp - 8], rax
+    mov qword [r12], 0
+    mov qword [r12 - 8], 0
+    sub r12, 8
+    mov r10, [r12]
+L_begin_1:
+    mov rax, [rbp - 8]
+    cmp r10, rax
+    jl L_if_false_5
+    add r12, 8
+    jmp L_again_end_1
+L_if_false_5:
+    mov qword [r12 - 8], 0
+    sub r12, 8
+    mov r10, [r12]
+L_begin_2:
+    mov rax, [rbp - 8]
+    cmp r10, rax
+    jl L_if_false_6
+    add r12, 8
+    jmp L_again_end_2
+L_if_false_6:
+    mov rax, [r12 + 8]
+    add rax, [r12]
+    cmp rax, 7
+    jne L_if_false_7
+    mov rax, [r12 + 16]
+    inc rax
+    mov [r12 + 16], rax
+    add r12, 8
+    jmp L_again_end_2
+L_if_false_7:
+    mov rax, [r12]
+    inc rax
+    mov [r12], rax
+    mov r10, rax
+    jmp L_begin_2
+L_again_end_2:
+    mov rax, [r12]
+    inc rax
+    mov [r12], rax
+    mov r10, rax
+    jmp L_begin_1
+L_again_end_1:
+    mov r13, rbp
+    mov rbp, [r13]
+    add r13, 8
+    ret
+w_const_2dcond:
+
+L_if_false_8:
+    mov rax, [r12]
+    add rax, 2
+    mov [r12], rax
+L_if_end_1:
+    ret
+w_empty_2dthen:
+    mov rax, [r12]
+    cmp rax, 0
+    jg L_if_end_2
+
+L_if_false_9:
+    mov rax, [r12]
+    inc rax
+    mov [r12], rax
+L_if_end_2:
+    ret
+w_nested_2delse:
+    mov rax, [r12]
+    cmp rax, 0
+    jle L_if_false_10
+    cmp rax, 5
+    jle L_if_end_3
+    inc rax
+    mov [r12], rax
+L_if_false_11:
+    jmp L_if_end_3
+L_if_false_10:
+    mov rax, [r12]
+    add rax, 2
+    mov [r12], rax
+L_if_end_3:
+    ret
+w_is_2dzero:
+    mov rax, [r12]
+    add r12, 8
+    cmp rax, 0
+    jne L_if_false_12
+    mov qword [r12 - 8], 1
+    sub r12, 8
+    jmp L_if_end_4
+L_if_false_12:
+    mov qword [r12 - 8], 0
+    sub r12, 8
+L_if_end_4:
+    ret
+w_skip_2drest:
+    mov rax, [r12]
+    add r12, 8
+    cmp rax, 0
+    jle L_for_end_0
+    sub r13, 8
+    mov [r13], rax
+    mov r9, rax
+    mov r10, [r12]
+L_for_loop_0:
+    add r13, 8
+    jmp L_for_break_0
+
+L_for_end_0:
+L_for_break_0:
+    ret
+w_uses_2dasm:
+    mov rax, [r12]
+    inc rax
+    mov [r12], rax
+    ret
+w_labels_2dasm:
+    mov rax, [r12]
+    test rax, rax
+    jz .skip
+    inc rax
+
+.skip:
+    mov [r12], rax
+    ret
+w_uses_2dlabels:
+    jmp w_labels_2dasm
+
+w_main:
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_classify
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    neg rax
+    mov [r12], rax
+    call w_classify
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    sub rax, 7
+    mov [r12], rax
+    call w_classify
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    add rax, 5
+    mov [r12], rax
+    call w_classify
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_count_2dodd
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_pairs_2dto_2d7
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_is_2dzero
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    sub rax, 7
+    mov [r12], rax
+    call w_is_2dzero
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    mov qword [r12 - 8], 3
+    sub r12, 8
+    call w_skip_2drest
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_uses_2dasm
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_const_2dcond
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_empty_2dthen
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    neg rax
+    mov [r12], rax
+    call w_empty_2dthen
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_nested_2delse
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    sub rax, 5
+    mov [r12], rax
+    call w_nested_2delse
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    neg rax
+    mov [r12], rax
+    call w_nested_2delse
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_uses_2dlabels
+    call w_puti
+    mov rax, 10
+    lea rsi, [rel print_buf]
+    mov [rsi], al
+    mov rax, 1
+    mov rdi, 1
+    mov rdx, 1
+    syscall
+    mov qword [r12 - 8], 0
+    sub r12, 8
+    ret

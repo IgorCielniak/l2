@@ -1,0 +1,34 @@
+/* Repeated eval through libl2 (tools/test_eval_leaks.py builds this against
+ * the AddressSanitizer library): memory a run keeps grows with each eval
+ * only if eval leaks. Prints the resident size after warm-up and at the end. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../libs/l2.h"
+
+static long rss_kb(void) {
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[256];
+    long kb = -1;
+    while (f && fgets(line, sizeof line, f)) {
+        if (strncmp(line, "VmRSS:", 6) == 0) kb = atol(line + 6);
+    }
+    if (f) fclose(f);
+    return kb;
+}
+
+int main(int argc, char **argv) {
+    int rounds = argc > 1 ? atoi(argv[1]) : 200;
+    const char *src = "1 2 + 3 * drop";
+    for (int i = 0; i < 20; i++) l2_eval_cstr(src);
+    long before = rss_kb();
+    for (int i = 0; i < rounds; i++) {
+        if (l2_eval_cstr(src) != 0 && l2_eval_last_failed()) {
+            fprintf(stderr, "eval failed at round %d\n", i);
+            return 1;
+        }
+    }
+    long after = rss_kb();
+    printf("rss_before_kb=%ld rss_after_kb=%ld rounds=%d\n", before, after, rounds);
+    return 0;
+}

@@ -1,0 +1,4 @@
+{
+  "description": "ct-output-append-bss with --stack-guard",
+  "compile_args": ["--stack-guard"]
+}

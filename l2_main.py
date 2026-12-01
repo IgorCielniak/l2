@@ -21,7 +21,8 @@ are marked `# § N. Title`; search for "§ N." to jump to one.
   § 15. Built-in macros and compile-time words
   § 16. Runtime intrinsics for --ct-run-main
   § 17. Bootstrap dictionary (registers every CT word)
-  § 18. Driver: source units, imports, Compiler, caches, toolchain
+  § 18. Driver: source units, imports, Compiler (lints, --emit-ir), caches,
+        toolchain, the own assembler and ELF writer (--backend)
   § 19. REPL
   § 20. Integrity checks (--check-integrity)
   § 21. Warm stdlib (daemon workers)
@@ -47,7 +48,7 @@ import threading
 from collections import deque, OrderedDict
 from collections.abc import Mapping
 from pathlib import Path
-from typing import AbstractSet, Any, Callable, Deque, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import AbstractSet, Any, Callable, Deque, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Union, Tuple
@@ -129,6 +130,103 @@ def _normalize_rel_to_rip(line: str) -> str:
 
 
 DEFAULT_MACRO_EXPANSION_LIMIT = 256
+# Macro expansions one compile may do (--max-expansions): a macro that
+# expands into several copies of another ends here, not after 2**N of them.
+DEFAULT_MAX_EXPANSIONS = 1_000_000
+# Nested compile-time calls (--ct-max-depth): runaway compile-time recursion
+# ends with a diagnostic.
+DEFAULT_CT_MAX_DEPTH = 1000
+
+
+# Compile-time I/O and the build cache: a file a compile-time C call opens is
+# an input of the build (hashed like a source file); reading the clock, the
+# environment or random numbers, or any other syscall or C call whose effect
+# is unknown, makes the build uncacheable.  Nothing is forbidden.
+_CT_PURE_SYSCALLS = frozenset({9, 11, 12, 25, 60, 231})          # memory, exit
+_CT_FILE_EXTERNS = frozenset({"fopen", "open", "openat", "stat", "lstat", "access", "opendir", "realpath",
+                              "readlink"})
+_CT_PURE_EXTERNS = frozenset({
+    "strlen", "strcmp", "strncmp", "strchr", "strrchr", "strstr", "memcmp", "memcpy", "memmove", "memset",
+    "malloc", "calloc", "realloc", "free", "abs", "labs", "llabs", "atoi", "atol", "strtol", "strtod",
+    "sqrt", "sin", "cos", "tan", "atan", "atan2", "exp", "log", "log10", "pow", "floor", "ceil", "fabs", "fmod",
+    "round", "trunc", "toupper", "tolower", "isalpha", "isdigit", "isspace", "isalnum",
+    # Reading a file opened by one of _CT_FILE_EXTERNS (an input already).
+    "fclose", "fread", "fgets", "fgetc", "getc", "feof", "ferror", "fseek", "ftell", "rewind", "closedir", "readdir",
+})
+_ASM_SYSCALL_NUMBER_RE = re.compile(r"\bmov\s+(?:rax|eax),\s*(0x[0-9a-fA-F]+|\d+)\b")
+
+
+def asm_ct_volatile(body: str) -> bool:
+    """Whether running an :asm body at compile time may depend on the world
+    (a syscall other than memory management or exit, or one whose number
+    the body does not set)."""
+    if not re.search(r"\bsyscall\b", body):
+        return False
+    numbers = [int(n, 0) for n in _ASM_SYSCALL_NUMBER_RE.findall(body)]
+    return not numbers or any(n not in _CT_PURE_SYSCALLS for n in numbers)
+
+
+DEFAULT_CT_TIME_LIMIT = 300       # seconds (--ct-time-limit; 0: none)
+DEFAULT_CT_MEMORY_LIMIT = 8192    # MB (--ct-memory-limit; 0: none)
+
+
+def _ct_limit_report(code: str, what: str, value: int, unit: str) -> None:
+    """A limit of the parse was reached: the diagnostic (as l2c words it),
+    then the process ends."""
+    sys.stdout.flush()
+    os.write(2, (f"error[{code}]: parsing and compile-time code {what} the --{code} ({value} {unit})\n\n"
+                 "1 error(s) emitted\n").encode())
+    os._exit(1)
+
+
+class _CtLimits:
+    """--ct-time-limit and --ct-memory-limit around a parse (and the
+    compile-time code it runs)."""
+
+    def __init__(self, seconds: int, megabytes: int) -> None:
+        self.seconds = seconds
+        self.megabytes = megabytes
+        self.saved: Optional[Tuple[int, int]] = None
+        self.old_handler: Any = None
+
+    def __enter__(self) -> "_CtLimits":
+        import signal
+        if self.seconds:
+            try:
+                self.old_handler = signal.signal(
+                    signal.SIGALRM,
+                    lambda *_: _ct_limit_report("ct-time-limit", "took longer than", self.seconds, "s"))
+                signal.alarm(self.seconds)
+            except ValueError:          # not the main thread
+                self.seconds = 0
+        if self.megabytes:
+            import resource
+            soft, hard = resource.getrlimit(resource.RLIMIT_DATA)
+            want = self.megabytes * 1024 * 1024
+            if hard == resource.RLIM_INFINITY or want < hard:
+                self.saved = (soft, hard)
+                resource.setrlimit(resource.RLIMIT_DATA, (want, hard))
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        import signal
+        if self.seconds:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, self.old_handler or signal.SIG_DFL)
+        if self.saved is not None:
+            import resource
+            resource.setrlimit(resource.RLIMIT_DATA, self.saved)
+        cause = exc
+        while cause is not None:
+            if isinstance(cause, MemoryError) and self.megabytes:
+                _ct_limit_report("ct-memory-limit", "needed more memory than", self.megabytes, "MB")
+            cause = cause.__cause__ or cause.__context__
+        return False
+
+
+def _ct_depth_error(depth: int, name: str) -> "ParseError":
+    return ParseError(f"compile-time recursion is too deep: {depth} nested calls, the last of '{name}' "
+                      "(--ct-max-depth raises the limit)", code="ct-recursion-limit")
 _SOURCE_PATH = Path("<source>")
 
 
@@ -523,6 +621,7 @@ def _register_codes(category: str, phase: str, codes: Sequence[str]) -> None:
 _register_codes("lexer_error", "tokenize", (
     "lexer-unterminated-string", "lexer-unterminated-char", "lexer-invalid-char-literal", "lexer-invalid-escape",
 ))
+_register_codes("lexer_error", "parse", ("lexer-integer-out-of-range",))
 _register_codes("lexer_error", "quotation", ("syntax-unterminated-quotation", "syntax-escape-invalid"))
 _register_codes("reader_error", "frontend-source", ("source-cursor-eof",))
 _register_codes("frontend_error", "frontend-source", ("source-cursor-invalid-argument",))
@@ -571,7 +670,7 @@ _register_codes("language_pack_error", "language-pack", (
 _register_codes("language_pack_error", "language-pack-metadata", ("language-pack-metadata-invalid",))
 _register_codes("lexer_error", "token-hook", ("token-hook-failed", "token-hook-handler-invalid"))
 _register_codes("ct_execution_error", "ct-execution", (
-    "ct-stack-underflow", "ct-stack-overflow", "ct-argument-type", "ct-argument-invalid", "ct-index-out-of-range",
+    "ct-recursion-limit", "eval-sandboxed", "ct-stack-underflow", "ct-stack-overflow", "ct-argument-type", "ct-argument-invalid", "ct-index-out-of-range",
     "ct-collection-empty", "ct-map-key-invalid", "ct-map-immutable", "ct-word-unavailable",
     "ct-runtime-only-target", "ct-word-failed", "ct-control-flow-invalid", "ct-loop-index-unavailable",
     "ct-asm-failed", "ct-jit-failed", "ct-extern-unavailable", "extern-type-invalid", "ct-runtime-call-invalid",
@@ -601,10 +700,12 @@ _register_codes("internal_error", "internal", (
 ))
 # Codes recorded by warnings and notes (no category).  Warnings promoted to
 # errors by --Werror keep their code and use category promoted_warning.
+_LINT_CODES = ("warning-self-recursion", "warning-unreachable", "warning-idiom", "warning-typed-effects",
+               "warning-exit-code", "warning-main-effect", "warning-unused", "warning-unused-import")
 _WARNING_CODES = frozenset({
-    "match-duplicate-pattern", "ct-warning-raised", "ct-note-raised", "warning-redefine",
+    "match-duplicate-pattern", "ct-warning-raised", "ct-note-raised", "warning-redefine", *_LINT_CODES,
 })
-_register_codes("promoted_warning", "warning", ("warning-redefine",))
+_register_codes("promoted_warning", "warning", ("warning-redefine", *_LINT_CODES))
 
 _DIAGNOSTIC_HELP.update({
     "parser-unexpected-eof": ("the parser reached end-of-file before closing the current construct",
@@ -651,6 +752,170 @@ _DIAGNOSTIC_HELP.update({
     "internal-ct-exception": ("unexpected exception while executing compile-time code",
                               ("re-run with a reduced repro and report this as a compiler bug",)),
 })
+
+
+def _edit_distance(a: str, b: str, limit: int) -> int:
+    """The optimal-string-alignment distance of a and b (a swap of two
+    neighbours counts 1); limit + 1 once it is known to exceed limit."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev2: List[int] = []
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        best = cur[0]
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            value = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                value = min(value, prev2[j - 2] + 1)
+            cur[j] = value
+            best = min(best, value)
+        if best > limit:
+            return limit + 1
+        prev2, prev = prev, cur
+    return prev[len(b)]
+
+
+def did_you_mean(name: str, candidates: Iterable[str]) -> Optional[str]:
+    """The known name closest to an unknown one (at most a third of its
+    length away, 1 to 3 edits; the first in byte order among the closest),
+    or None."""
+    limit = min(3, max(1, len(name) // 3))
+    best: Optional[str] = None
+    best_distance = limit + 1
+    for candidate in candidates:
+        if candidate == name or candidate.startswith("__") or any(ch.isspace() for ch in candidate):
+            continue
+        distance = _edit_distance(name, candidate, limit)
+        if distance < best_distance or (distance == best_distance and best is not None
+                                         and candidate.encode() < best.encode()):
+            best, best_distance = candidate, distance
+    return best if best_distance <= limit else None
+
+
+# --explain: what each category of diagnostic means.
+_DIAGNOSTIC_CATEGORY_EXPLAIN: Dict[str, str] = {
+    "lexer_error": "The source could not be split into tokens: a string, character or number is malformed.",
+    "reader_error": "A frontend read past the end of its source cursor.",
+    "frontend_error": "A custom frontend (a `frontend` header naming an implementation and an entry word) could not "
+                      "be loaded or did not return a token list.",
+    "import_error": "An `import` or `cimport` could not be resolved or read. Imports are searched relative to the "
+                    "importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).",
+    "preprocessor_error": "A preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or "
+                          "a conditional is not closed.",
+    "parser_error": "The token stream does not form valid L2: a definition, control structure or directive is "
+                    "malformed, unbalanced or out of place.",
+    "reference_error": "A definition refers to a word that does not exist (--check-references).",
+    "definition_error": "A definition or a compile-time change to one is invalid: conflicting modifiers, a bad "
+                        "argument to a ct-definition-* word, or a definition owned by someone else.",
+    "macro_error": "A macro could not be expanded: too few arguments, an expansion that does not end, or an "
+                   "invalid macro body or match pattern.",
+    "rewrite_error": "A rewrite rule (ct-rewrite-*) is invalid or failed while it ran.",
+    "language_pack_error": "A language pack could not be registered, found or used.",
+    "ct_execution_error": "Code running at compile time failed: a stack underflow, a value of the wrong type, an "
+                          "unknown word, or a call that is not possible at compile time.",
+    "ct_diagnostic": "Compile-time code raised this error on purpose (ct-diagnostic-error and friends).",
+    "recovery_error": "An error handler (ct-recovery-*) misused the recovery API.",
+    "event_stream_error": "The --events-stream output could not be written.",
+    "emission_error": "Code generation failed: the program uses a word that does not exist, a compile-time-only "
+                      "word, a construct only compile time supports, or an extern call it cannot lower.",
+    "compilation_error": "The compilation stopped (too many errors, or a failure without a more precise code).",
+    "tooling_error": "A tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity "
+                     "found a problem.",
+    "internal_error": "The compiler hit a state it should never reach. This is a compiler bug: please report it "
+                      "with a minimal program that shows it.",
+    "promoted_warning": "A warning made an error by --Werror. Without --Werror it is reported and the compile goes "
+                        "on.",
+}
+
+# --explain: longer descriptions of particular codes.
+_DIAGNOSTIC_EXPLAIN: Dict[str, str] = {
+    "warning-redefine": "A word is defined again (-W redefine). The later definition replaces the earlier one "
+                        "for code compiled after it, unless the earlier one has a higher `priority`.",
+    "warning-self-recursion": "A word calls itself before any branch or `ret` (-W self-recursion). The call is "
+                              "compiled as a tail jump, so the word loops forever instead of overflowing the "
+                              "return stack:\n\n    word f f end\n\nGuard the recursive call with a "
+                              "condition.",
+    "warning-unreachable": "Code follows `ret`, or a call of `exit`, `die`, `abort` or `abort_msg`, in the same "
+                           "block (-W unreachable). It never runs:\n\n    word f 1 ret 2 end",
+    "warning-idiom": "A sequence that does nothing or never changes (-W idiom): `0 if` (the body never runs), "
+                     "`1 if` or `while 1 do` (always true; an endless loop is `begin ... again`), `dup drop`, "
+                     "`swap swap`, and a `for` loop with an empty body.",
+    "warning-typed-effects": "Two neighbouring words disagree about the type of the top cell (-W typed-effects). "
+                             "Effect comments may tag their items, `# [* | s:cstr] -> [* | n:int]`, and a C "
+                             "function's `char *` argument is a cstr; a string literal leaves a str (an address and "
+                             "a length). The lint compares the tags only where both sides have one:\n\n"
+                             "    \"x\" strlen    # strlen wants one C string address, the literal pushes two "
+                             "cells",
+    "warning-exit-code": "The program exits with a constant outside 0..255 (-W exit-code). The kernel keeps only "
+                         "the low 8 bits of an exit status, so `300` exits with 44 and `256` with 0.",
+    "warning-main-effect": "`main`'s effect comment says it leaves something other than one item "
+                           "(-W main-effect). The program's exit code is the top cell `main` leaves, and 0 when it "
+                           "leaves nothing.",
+    "warning-unused": "A word defined in the program's own files is never used (-W unused): no definition calls "
+                      "it and its name appears nowhere else in those files.",
+    "warning-unused-import": "No word, macro or constant defined by an imported file (or the files it imports) is "
+                             "named in the file that imports it (-W unused-import).",
+    "emission-unknown-word": "A definition that is compiled into the program uses a word that is not defined. A "
+                             "close name is suggested when there is one. Words are resolved when a definition is "
+                             "emitted, so a forward reference to a word defined later works.",
+    "reference-unknown": "--check-references found a call or `&name` of a word that does not exist, in a "
+                         "definition or macro body. Without the flag this is reported only if the definition is "
+                         "emitted or run.",
+    "lexer-integer-out-of-range": "An integer literal does not fit 64 bits. Literals from -2^63 to 2^64-1 are "
+                                  "accepted; 2^63 and above wrap to negative values (0xffffffffffffffff is -1).",
+    "parser-definition-unclosed": "The file ended inside a definition: an `end` (or `;` for `:asm`) is missing.",
+    "parser-control-unclosed": "The file ended with an `if`, `for`, `while`, `begin` or `with` block still open.",
+    "parser-unexpected-end": "An `end` closes nothing: there is no open definition or block.",
+    "parser-nested-definition": "A definition starts inside another one. Definitions cannot nest; usually the "
+                                "`end` of the previous definition is missing.",
+    "emission-main-missing": "A program (the default `--artifact exe`) needs a word named `main`.",
+    "ct-stack-underflow": "A word run at compile time took more values than the compile-time stack held.",
+    "macro-expansion-limit": "Macro expansion did not end: a macro expands, directly or not, into itself (the "
+                             "nesting limit, --macro-expansion-limit), or a compile did more expansions than its "
+                             "budget allows (--max-expansions, a million by default), as a macro that expands into "
+                             "two copies of another, and so on, does.",
+    "eval-sandboxed": "A sandboxed eval (libl2's l2_ctx_set_sandbox) refused code outside the stdlib that would "
+                      "reach past L2: an :asm definition, extern or cimport, a call of a C function, or syscall, "
+                      "call or jmp.  The stdlib's own words still work.",
+    "ct-recursion-limit": "Compile-time code called itself, directly or not, more deeply than --ct-max-depth allows "
+                          "(1000 nested calls by default): usually a recursive word or macro without a base case.",
+}
+
+
+def explain_text(code: str) -> Optional[str]:
+    """The --explain text of a diagnostic code, or None for an unknown one."""
+    entry = _DIAGNOSTIC_CODES.get(code)
+    if entry is None and code not in _WARNING_CODES:
+        return None
+    lines = [code]
+    if code in _WARNING_CODES:
+        kind = "warning"
+        if code.startswith("warning-") and code[len("warning-"):] in _LINT_NAMES:
+            kind = f"lint, off by default (-W {code[len('warning-'):]}, -W all or --lint)"
+        elif code == "warning-redefine":
+            kind = "warning, off by default (-W redefine or -W all)"
+        lines.append(f"kind: {kind}")
+    if entry is not None and entry[0] != "promoted_warning":
+        lines.append(f"category: {entry[0]}, phase: {entry[1]}")
+    lines.append("")
+    text = _DIAGNOSTIC_EXPLAIN.get(code)
+    if text is None and entry is not None:
+        text = _DIAGNOSTIC_CATEGORY_EXPLAIN.get(entry[0], "")
+    if text:
+        lines.extend(text.split("\n"))
+    help_entry = _DIAGNOSTIC_HELP.get(code)
+    if help_entry is not None:
+        lines.append("")
+        lines.append(f"note: {help_entry[0]}")
+        lines.extend(f"help: {item}" for item in help_entry[1])
+    return "\n".join(lines) + "\n"
+
+
+def explain_codes() -> List[str]:
+    """Every code --explain knows, sorted."""
+    return sorted(set(_DIAGNOSTIC_CODES) | set(_WARNING_CODES))
 
 
 def diagnostic_category(code: str) -> Optional[str]:
@@ -766,21 +1031,8 @@ class Diagnostic:
         code_suffix = f"{_DIM}[{self.code}]{_RST}" if self.code else ""
         parts.append(f"{level_color}{self.level}{code_suffix}{_RST}{_BOLD}: {self.message}{_RST}")
 
-        note_lines: List[str] = []
-        if self.hint:
-            note_lines.extend(self._split_nonempty_lines(self.hint))
-        note_lines.extend(self.notes)
-        for _kind, rel_message, rel_origin in self.related:
-            if rel_origin is None or rel_origin.path == "<generated>":
-                continue
-            where = f"{rel_origin.path}:{rel_origin.start_line}:{rel_origin.start_column}"
-            note_lines.append(f"{rel_message or _kind}: {where}")
-
-        help_lines: List[str] = []
-        if self.suggestion:
-            help_lines.extend(self._split_nonempty_lines(self.suggestion))
-        # A code's default help can repeat the suggestion; show each once.
-        help_lines.extend(h for h in self.helps if h not in help_lines)
+        note_lines = self._note_lines()
+        help_lines = self._help_lines()
 
         if self.path and self.line > 0:
             loc = f"{self.path}:{self.line}"
@@ -818,10 +1070,158 @@ class Diagnostic:
 
         return "\n".join(parts)
 
+    def _note_lines(self) -> List[str]:
+        note_lines: List[str] = []
+        if self.hint:
+            note_lines.extend(self._split_nonempty_lines(self.hint))
+        note_lines.extend(self.notes)
+        for _kind, rel_message, rel_origin in self.related:
+            if rel_origin is None or rel_origin.path == "<generated>":
+                continue
+            where = f"{rel_origin.path}:{rel_origin.start_line}:{rel_origin.start_column}"
+            note_lines.append(f"{rel_message or _kind}: {where}")
+        return note_lines
+
+    def _help_lines(self) -> List[str]:
+        help_lines: List[str] = []
+        if self.suggestion:
+            help_lines.extend(self._split_nonempty_lines(self.suggestion))
+        # A code's default help can repeat the suggestion; show each once.
+        help_lines.extend(h for h in self.helps if h not in help_lines)
+        return help_lines
+
+    def record(self) -> Dict[str, Any]:
+        """The diagnostic as --diagnostics-format json prints it."""
+        located = bool(self.path) and self.line > 0
+        return _diagnostic_record(self.level, self.code, self.message, str(self.path) if located else None,
+                                  self.line if located else 0, self.column if located else 0,
+                                  (max(1, self.length) if self.length else 1) if located and self.column > 0 else 0,
+                                  self._note_lines(), self._help_lines())
+
     def __str__(self) -> str:
         if self.path and self.line > 0:
             return f"{self.level}: {self.message} at {self.path}:{self.line}:{self.column}"
         return f"{self.level}: {self.message}"
+
+
+# --diagnostics-format: text (the default), json (one JSON object per
+# diagnostic on stderr) or sarif (one SARIF 2.1.0 log on stderr at exit).
+_DIAGNOSTICS_FORMAT = ["text"]
+_SARIF_RESULTS: List[Dict[str, Any]] = []
+_DID_YOU_MEAN_RE = re.compile(r"^did you mean '(.+)'\?$")
+_NOOP_PAIR_RE = re.compile(r"^`(\S+) (\S+)` does nothing$")
+
+
+def _source_line(path: str, line: int) -> Optional[str]:
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return None
+    return lines[line - 1] if 0 < line <= len(lines) else None
+
+
+def _diagnostic_fixes(code: str, message: str, path: Optional[str], line: int, column: int,
+                      helps: Sequence[str]) -> List[Dict[str, Any]]:
+    """Edits an editor can apply: the name a did-you-mean help suggests, in
+    place of the unknown one; a no-op pair (`dup drop`) deleted."""
+    if not path or line <= 0 or column <= 0:
+        return []
+    text = _source_line(path, line)
+    if text is None or column > len(text):
+        return []
+    rest = text[column - 1:]
+    fixes: List[Dict[str, Any]] = []
+    for item in helps:
+        match = _DID_YOU_MEAN_RE.match(item)
+        if match is not None:
+            length = 0
+            while length < len(rest) and not rest[length].isspace():
+                length += 1
+            if length:
+                fixes.append({"line": line, "column": column, "length": length, "replacement": match.group(1)})
+    match = _NOOP_PAIR_RE.match(message) if code == "warning-idiom" else None
+    if match is not None and rest.startswith(match.group(1)):
+        after = len(match.group(1))
+        gap = after
+        while gap < len(rest) and rest[gap] in " \t":
+            gap += 1
+        if gap > after and rest[gap:].startswith(match.group(2)):
+            fixes.append({"line": line, "column": column, "length": gap + len(match.group(2)), "replacement": ""})
+    return fixes
+
+
+def _diagnostic_record(severity: str, code: str, message: str, path: Optional[str], line: int, column: int,
+                       length: int, notes: Sequence[str], helps: Sequence[str]) -> Dict[str, Any]:
+    return {
+        "severity": severity, "code": code or "", "message": message, "path": path, "line": line,
+        "column": column, "length": length, "notes": list(notes), "helps": list(helps),
+        "fixes": _diagnostic_fixes(code, message, path, line, column, helps),
+    }
+
+
+def _json_text(value: Any) -> str:
+    """JSON as both compilers write it: compact, UTF-8 kept as is."""
+    import json
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _emit_diagnostic_record(record: Dict[str, Any]) -> None:
+    if _DIAGNOSTICS_FORMAT[0] == "json":
+        sys.stderr.write(_json_text(record) + "\n")
+        return
+    result: Dict[str, Any] = {
+        "ruleId": record["code"] or "l2",
+        "level": {"error": "error", "warning": "warning"}.get(record["severity"], "note"),
+        "message": {"text": record["message"]},
+    }
+    if record["path"]:
+        region = {"startLine": record["line"]}
+        if record["column"]:
+            region["startColumn"] = record["column"]
+            region["endColumn"] = record["column"] + record["length"]
+        result["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": record["path"]},
+                                                     "region": region}}]
+    if record["fixes"]:
+        result["fixes"] = [{
+            "description": {"text": f"replace with '{fix['replacement']}'" if fix["replacement"] else "delete"},
+            "artifactChanges": [{"artifactLocation": {"uri": record["path"]}, "replacements": [{
+                "deletedRegion": {"startLine": fix["line"], "startColumn": fix["column"],
+                                  "endColumn": fix["column"] + fix["length"]},
+                "insertedContent": {"text": fix["replacement"]},
+            }]}],
+        } for fix in record["fixes"]]
+    if record["notes"] or record["helps"]:
+        result["properties"] = {"notes": record["notes"], "helps": record["helps"]}
+    _SARIF_RESULTS.append(result)
+
+
+def _write_sarif_log() -> None:
+    log = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{"tool": {"driver": {"name": "l2"}}, "results": _SARIF_RESULTS}],
+    }
+    sys.stderr.write(_json_text(log) + "\n")
+    sys.stderr.flush()
+
+
+def _set_diagnostics_format(name: str) -> None:
+    _DIAGNOSTICS_FORMAT[0] = name
+
+
+def _print_diagnostics(diags: Sequence["Diagnostic"], use_color: bool) -> None:
+    """Report diagnostics: rendered as text, or as records (json, sarif)."""
+    for diag in diags:
+        if _DIAGNOSTICS_FORMAT[0] == "text":
+            print(diag.format(color=use_color), file=sys.stderr)
+        else:
+            _emit_diagnostic_record(diag.record())
+
+
+def _print_diagnostic_summary(text: str) -> None:
+    """The "N error(s) emitted" line (text format only)."""
+    if _DIAGNOSTICS_FORMAT[0] == "text":
+        print(text, file=sys.stderr)
 
 
 class _DiagnosticError(Exception):
@@ -903,11 +1303,6 @@ def _origin_from_location(loc: Optional["SourceLocation"]) -> Optional["SourceOr
 
 class CompileTimeError(ParseError):
     """Raised when a compile-time word fails with context."""
-
-
-# ---------------------------------------------------------------------------
-# § 5. Tokenizer (Reader, raw :asm bodies)
-# ---------------------------------------------------------------------------
 
 
 _object_setattr = object.__setattr__
@@ -1446,6 +1841,17 @@ _RESERVED_BINDING_WORDS = frozenset({
     "again", "continue", "break", "exit", "get_addr",
 })
 
+# `lo..hi` in a match pattern: an integer from lo to hi, both included.
+_MATCH_RANGE_RE = re.compile(r"^(-?(?:0[xX][0-9a-fA-F]+|\d+))\.\.(-?(?:0[xX][0-9a-fA-F]+|\d+))$")
+
+def _match_range_end(text: str) -> int:
+    """One end of `lo..hi`: hex with 0x, else decimal (as l2c reads it)."""
+    negative = text.startswith("-")
+    digits = text[1:] if negative else text
+    value = int(digits[2:], 16) if digits[:2].lower() == "0x" else int(digits, 10)
+    return -value if negative else value
+
+
 _MATCH_CONSTRAINTS = frozenset({"any", "ident", "int", "float", "number", "string", "char", "literal", "syntax"})
 
 
@@ -1463,28 +1869,37 @@ class _MatchPattern:
     minimum) for a `$( ... )*` / `$( ... )+` repetition group;
     `default` marks `[_]`."""
 
-    __slots__ = ("elements", "default", "names", "token")
+    __slots__ = ("elements", "default", "names", "token", "alternatives", "guard")
 
-    def __init__(self, elements: Sequence[Tuple[Any, ...]], default: bool, token: "Token") -> None:
+    def __init__(self, elements: Sequence[Tuple[Any, ...]], default: bool, token: "Token",
+                 alternatives: Optional[Sequence[Sequence[Tuple[Any, ...]]]] = None) -> None:
         self.elements = tuple(elements)
         self.default = default
         self.token = token
+        # `[a | b]`: each alternative is an element sequence (the first is
+        # `elements`); `when GUARD =>` code, run after the pattern matched.
+        self.alternatives: Tuple[Tuple[Tuple[Any, ...], ...], ...] = (
+            tuple(tuple(alt) for alt in alternatives) if alternatives else (self.elements,))
+        self.guard: Optional[List["Op"]] = None
         names: List[str] = []
         _match_element_names(self.elements, names)
         self.names = tuple(names)
 
     def duplicate_key(self) -> Tuple[Any, ...]:
-        """Shape compared for the duplicate-pattern warning: binding names
-        are replaced by their first-occurrence order."""
+        """Shape compared for the duplicate-pattern warning: every
+        alternative, binding names replaced by their first-occurrence order."""
         order: Dict[str, int] = {}
-        key: List[Tuple[Any, ...]] = []
-        for element in self.elements:
-            if element[0] == "cap":
-                index = order.setdefault(element[1], len(order))
-                key.append(("cap", index, element[2]))
-            else:
-                key.append(element)
-        return tuple(key)
+        alternatives: List[Tuple[Any, ...]] = []
+        for elements in self.alternatives:
+            key: List[Tuple[Any, ...]] = []
+            for element in elements:
+                if element[0] == "cap":
+                    index = order.setdefault(element[1], len(order))
+                    key.append(("cap", index, element[2]))
+                else:
+                    key.append(element)
+            alternatives.append(tuple(key))
+        return tuple(alternatives)
 
 
 def _quotation_escape_error(token: "Token") -> Optional["ParseError"]:
@@ -1719,13 +2134,15 @@ class _MacroDef:
 class _MatchSpec:
     """A compiled `match`: clause patterns with their body labels."""
 
-    __slots__ = ("clauses", "default_label", "max_length", "token")
+    __slots__ = ("clauses", "default_label", "max_length", "token", "end_label", "plan")
 
     def __init__(self, token: "Token") -> None:
         self.clauses: List[Tuple[_MatchPattern, str]] = []
         self.default_label: Optional[str] = None
         self.max_length = 0
         self.token = token
+        self.end_label: Optional[str] = None      # after the last clause
+        self.plan: Any = None                     # the runtime dispatch (_runtime_match_plan)
 
 
 class ParserCheckpoint:
@@ -2050,6 +2467,17 @@ def _make_loc(path: Path, line: int, column: int) -> SourceLocation:
 
 _READER_REGEX_CACHE: Dict[Tuple[str, ...], "re.Pattern[str]"] = {}
 
+# The language and toolchain version (both compilers print it with --version).
+L2_VERSION = "0.1.0"
+
+# The lints (off by default; -W NAME, -W all or --lint), in report order.
+_LINT_NAMES = ("self-recursion", "unreachable", "idiom", "typed-effects", "exit-code", "main-effect", "unused",
+               "unused-import")
+# Words after which nothing in the same block runs.
+_LINT_EXIT_WORDS = frozenset({"exit", "die", "abort", "abort_msg"})
+# Adjacent words that cancel out.
+_LINT_NOOP_PAIRS = frozenset({("dup", "drop"), ("swap", "swap")})
+
 _STACK_EFFECT_RE = re.compile(r'\[([^\]]*)\]\s*->\s*\[([^\]]*)\]')
 _STACK_EFFECT_MODIFIER_LINE_RE = re.compile(r'^\s*(?:(?:inline|preserve|runtime|priority\s+-?\d+)\s*)+$')
 
@@ -2062,6 +2490,42 @@ def _parse_stack_effect_comment_full(
     excluding the preserved-stack ``*`` marker. A side containing ``...``
     is variable-arity and is returned as ``None``.
     """
+    match = _stack_effect_comment_match(source, word_token_start)
+    if match is None:
+        return None
+
+    def count_items(side: str) -> Optional[int]:
+        if "..." in side:
+            return None
+        return sum(
+            1
+            for item in re.split(r'[,|]', side)
+            if item.strip() and item.strip() != '*'
+        )
+
+    return count_items(match.group(1)), count_items(match.group(2))
+
+
+def _stack_effect_top_tags(source: str, word_token_start: int) -> Tuple[str, str]:
+    """The types of the top input and the top output in a stack-effect
+    comment (`[* | s:cstr] -> [* | n:int]` gives cstr, int); "" for a side
+    whose top item has no `:type`."""
+    match = _stack_effect_comment_match(source, word_token_start)
+    if match is None:
+        return "", ""
+
+    def top_tag(side: str) -> str:
+        items = [item.strip() for item in re.split(r'[,|]', side) if item.strip() and item.strip() != '*']
+        if not items or "..." in items[-1] or ":" not in items[-1]:
+            return ""
+        return items[-1].split(":", 1)[1].strip()
+
+    return top_tag(match.group(1)), top_tag(match.group(2))
+
+
+def _stack_effect_comment_match(source: str, word_token_start: int) -> Optional["re.Match[str]"]:
+    """The `[...] -> [...]` match of the comment documenting the definition
+    that starts at word_token_start, or None."""
     line_start = source.rfind('\n', 0, word_token_start)
     line_start = 0 if line_start == -1 else line_start + 1
     line_end = source.find('\n', word_token_start)
@@ -2087,25 +2551,28 @@ def _parse_stack_effect_comment_full(
         lines_to_check.append(line)
         cursor = prev_start
 
-    for line in lines_to_check:
-        comment_start = line.find('#')
-        if comment_start == -1:
-            continue
-        match = _STACK_EFFECT_RE.search(line[comment_start + 1:])
-        if match is None:
-            continue
-
-        def count_items(side: str) -> Optional[int]:
-            if "..." in side:
-                return None
-            return sum(
-                1
-                for item in re.split(r'[,|]', side)
-                if item.strip() and item.strip() != '*'
-            )
-
-        return count_items(match.group(1)), count_items(match.group(2))
+    # The `#name [...] -> [...]` header line documents the word; another
+    # comment line mentioning an effect (`a callback would be [* | x] ->
+    # [*]`) only when there is no header.
+    for headers_only in (True, False):
+        for line in lines_to_check:
+            comment_start = line.find('#')
+            if comment_start == -1:
+                continue
+            if headers_only and not _STACK_EFFECT_HEADER_RE.match(line[comment_start:]):
+                continue
+            match = _STACK_EFFECT_RE.search(line[comment_start + 1:])
+            if match is not None:
+                return match
     return None
+
+
+# `#name [` at the start of a comment: the word's documented effect.
+_STACK_EFFECT_HEADER_RE = re.compile(r"#[^\s#\[]+[ \t]+\[")
+
+# ---------------------------------------------------------------------------
+# § 5. Tokenizer (Reader, raw :asm bodies)
+# ---------------------------------------------------------------------------
 
 # The Unicode White_Space property, frozen as part of the L2 specification
 # (character classification): token gaps and separator validation
@@ -2695,27 +3162,41 @@ _ASM_LINE_STARTERS: Set[str] = {
 
 
 def _reconstruct_asm_from_tokens(tokens: Sequence[Token]) -> str:
+    """An asm body from tokens that carry no source text (made by a macro):
+    a new line at each instruction mnemonic or label, words separated by a
+    space except after `[` and before `]` or `,`."""
     if not tokens:
         return ""
     lines: List[str] = []
-    cur: List[str] = []
+    cur = ""
     for tok in tokens:
         lex = tok.lexeme
         low = lex.lower()
         if cur and (low in _ASM_LINE_STARTERS or lex.endswith(":")):
-            lines.append(" ".join(cur))
-            cur = [lex]
-            continue
-        cur.append(lex)
+            lines.append(cur)
+            cur = lex
+        elif not cur:
+            cur = lex
+        elif cur.endswith("[") or lex.startswith(("]", ",")):
+            cur += lex
+        else:
+            cur += " " + lex
         if lex.startswith(";"):
-            lines.append(" ".join(cur))  # a comment runs to the end of its line
-            cur = []
+            lines.append(cur)  # a comment runs to the end of its line
+            cur = ""
     if cur:
-        lines.append(" ".join(cur))
+        lines.append(cur)
     return "\n".join(lines)
 
 
-# Pre-computed peephole optimization data structures (avoids rebuilding per definition)
+# Optimizer rules turned off by name, L2_OPT_DISABLE="name,name" (a testing
+# switch: tools/test_optimizer_mutation.py checks that turning off any one
+# rule changes the output of some test).  The names are in OPT_RULE_NAMES.
+_OPT_DISABLED: FrozenSet[str] = frozenset(
+    name.strip() for name in os.environ.get("L2_OPT_DISABLE", "").split(",") if name.strip())
+
+# Peephole rules over words (pass 1): pattern -> replacement ("literal_N" is
+# the literal N); a rule's name is its pattern, words joined by spaces.
 _PEEPHOLE_WORD_RULES: List[Tuple[Tuple[str, ...], Tuple[str, ...]]] = [
     # --- stack no-ops (cancellation) ---
     (("dup", "drop"), ()),
@@ -2763,27 +3244,43 @@ _PEEPHOLE_WORD_RULES: List[Tuple[Tuple[str, ...], Tuple[str, ...]]] = [
     (("dup", "-"), ("drop", "literal_0")),
 ]
 
-_PEEPHOLE_PLACEHOLDER_RULES: Dict[Tuple[str, ...], Tuple[str, ...]] = {}
-_PEEPHOLE_CLEAN_RULES: List[Tuple[Tuple[str, ...], Tuple[str, ...]]] = []
-for _pat, _repl in _PEEPHOLE_WORD_RULES:
-    if any(r.startswith("literal_") for r in _repl):
-        _PEEPHOLE_PLACEHOLDER_RULES[_pat] = _repl
-    else:
-        _PEEPHOLE_CLEAN_RULES.append((_pat, _repl))
-
-
-# Unified dict: pattern tuple -> replacement tuple (for O(1) lookup)
-_PEEPHOLE_ALL_RULES: Dict[Tuple[str, ...], Tuple[str, ...]] = {}
-for _pat, _repl in _PEEPHOLE_WORD_RULES:
-    _PEEPHOLE_ALL_RULES[_pat] = _repl
+# The rules in use: pattern -> replacement.
+_PEEPHOLE_ALL_RULES: Dict[Tuple[str, ...], Tuple[str, ...]] = {
+    pat: repl for pat, repl in _PEEPHOLE_WORD_RULES if " ".join(pat) not in _OPT_DISABLED}
 
 # Which first-words have *any* rule (quick skip for non-matching heads)
 _PEEPHOLE_FIRST_WORDS: Set[str] = {p[0] for p in _PEEPHOLE_ALL_RULES}
 
-# Length-grouped rules indexed by first word for efficient matching
-_PEEPHOLE_RULE_INDEX: Dict[str, List[Tuple[Tuple[str, ...], Tuple[str, ...]]]] = {}
-for _pattern, _repl in _PEEPHOLE_CLEAN_RULES:
-    _PEEPHOLE_RULE_INDEX.setdefault(_pattern[0], []).append((_pattern, _repl))
+# Identities of a literal and a word (pass 2): (K, word) -> replacement for
+# `K word` with the integer literal K; a rule's name is "K word".  Besides
+# these, "2^n *" turns a multiplication by a power of two (above 1) into a
+# shift, and "lit dup", "lit drop", "lit lit 2drop" and "lit lit swap" act
+# on any non-string literals.
+_PEEPHOLE_LITERAL_RULES: Dict[Tuple[int, str], Tuple[str, ...]] = {
+    (0, "+"): (), (0, "-"): (), (1, "*"): (), (1, "/"): (),
+    (0, "*"): ("drop", "literal_0"), (-1, "*"): ("neg",),
+    (0, "band"): ("drop", "literal_0"), (-1, "band"): (),
+    (-1, "bor"): ("drop", "literal_-1"), (0, "bor"): (),
+    (0, "bxor"): (),
+    (1, "%"): ("drop", "literal_0"),
+    (0, "=="): ("not",),
+    (0, "shl"): (), (0, "shr"): (), (0, "sar"): (),
+    (1, "+"): ("inc",), (-1, "+"): ("dec",), (1, "-"): ("dec",), (-1, "-"): ("inc",),
+}
+_PEEPHOLE_LITERAL_ACTIVE: Dict[Tuple[int, str], Tuple[str, ...]] = {
+    key: repl for key, repl in _PEEPHOLE_LITERAL_RULES.items() if f"{key[0]} {key[1]}" not in _OPT_DISABLED}
+
+# The rules of the asm text pass (optimize_emitted_asm_text), by name.
+_ASM_OPT_RULES = ("asm nop", "asm self-move", "asm trivial-arith", "asm thread-jumps", "asm jump-to-next",
+                  "asm unreachable", "asm invert-branch", "asm label-collapse", "asm forward-loads",
+                  "asm dead-stores", "asm blank-runs")
+
+# Every rule L2_OPT_DISABLE can turn off.
+OPT_RULE_NAMES: Tuple[str, ...] = (
+    tuple(" ".join(pat) for pat, _ in _PEEPHOLE_WORD_RULES)
+    + ("lit dup", "lit drop", "lit lit 2drop", "lit lit swap")
+    + tuple(f"{k} {w}" for k, w in _PEEPHOLE_LITERAL_RULES) + ("2^n *", "dead ops after jump")
+    + _ASM_OPT_RULES)
 
 _PEEPHOLE_TERMINATORS = frozenset({OP_JUMP})
 
@@ -2832,12 +3329,6 @@ _PEEPHOLE_RULE_COST: Dict[Tuple[str, ...], int] = {
     for pattern, repl in _PEEPHOLE_WORD_RULES
 }
 
-_PEEPHOLE_CANCEL_PAIRS = frozenset({
-    ("neg", "neg"),  # not ("not", "not"): logical not normalizes to 0/1
-    ("bitnot", "bitnot"), ("bnot", "bnot"),
-    ("inc", "dec"), ("dec", "inc"),
-})
-_PEEPHOLE_SHIFT_OPS = frozenset({"shl", "shr", "sar"})
 _DEFAULT_CONTROL_WORDS = frozenset({"if", "else", "for", "while", "do", "begin", "again", "break", "continue", "match"})
 # Control frames that are loops (targets of break/continue).
 _LOOP_FRAME_TYPES = frozenset({"for", "while", "begin"})
@@ -2847,6 +3338,41 @@ _DEFINITION_START_KEYWORDS = frozenset({"word", ":asm", ":py", "extern", "inline
 # A decimal integer with leading zeros, which int(..., 0) rejects (it would
 # be octal in C).
 _LEADING_ZERO_INT_RE = re.compile(r"[+-]?0+[1-9][0-9_]*")
+# Warnings and notes the running compile printed: such a compile is not
+# cached, so a rebuild reports them again.
+_COMPILE_NOTICES = [0]
+
+
+def _notice(stream: Any, text: str) -> None:
+    _COMPILE_NOTICES[0] += 1
+    if _DIAGNOSTICS_FORMAT[0] != "text":
+        line = text.rstrip("\n")
+        for prefix, severity in (("warning: ", "warning"), ("[warn] ", "warning"), ("[note] ", "note")):
+            if line.startswith(prefix):
+                _emit_diagnostic_record(_diagnostic_record(severity, "", line[len(prefix):], None, 0, 0, 0, (), ()))
+                return
+    stream.write(text)
+
+
+_INT64_MIN = -(1 << 63)
+_UINT64_LIMIT = 1 << 64
+
+
+def _int_literal_in_range(value: int, lexeme: str) -> int:
+    """The cell value of an integer literal: -2**63 .. 2**64-1, with the
+    upper half read as its two's complement bit pattern (0xffffffffffffffff
+    is -1).  Anything else does not fit a cell."""
+    if value < _INT64_MIN or value >= _UINT64_LIMIT:
+        raise ParseError(
+            f"integer literal '{lexeme}' does not fit in 64 bits "
+            f"(the range is -9223372036854775808 .. 18446744073709551615)",
+            code="lexer-integer-out-of-range",
+        )
+    if value >= 1 << 63:
+        value -= _UINT64_LIMIT
+    return value
+
+
 # Top-level forms that error recovery resumes at.
 _RECOVERY_RESUME_KEYWORDS = frozenset({"word", ":asm", ":py", "extern", "macro", "const", "import",
                                        "inline", "preserve", "priority"})
@@ -2870,6 +3396,7 @@ _PARSE_KW_BSS_LIST_BEGIN = 10
 _PARSE_KW_IMPORT = 11
 _PARSE_KW_FRONTEND_UNIT = 12
 _PARSE_KW_CONST = 13
+_PARSE_KW_CALLBACK = 14
 
 _PARSE_KEYWORD_DISPATCH = {
     "[": _PARSE_KW_LIST_BEGIN,
@@ -2885,6 +3412,7 @@ _PARSE_KEYWORD_DISPATCH = {
     "import": _PARSE_KW_IMPORT,
     "\x00l2-frontend-unit": _PARSE_KW_FRONTEND_UNIT,
     "const": _PARSE_KW_CONST,
+    "callback": _PARSE_KW_CALLBACK,
 }
 
 
@@ -2943,7 +3471,7 @@ _PARSE_LITERAL_CACHE: Dict[str, Any] = {}
 class Definition:
     __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'terminator', 'inline',
                  'preserve', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment', '_label_positions',
-                 '_for_pairs', '_words_resolved', '_merged_runs')
+                 '_for_pairs', '_words_resolved', '_merged_runs', 'effect_tags')
 
     def __init__(self, name: str, body: List[Op], immediate: bool = False,
                  compile_only: bool = False, runtime_only: bool = False, terminator: str = "end", inline: bool = False,
@@ -2970,10 +3498,13 @@ class Definition:
         self._for_pairs = None
         self._words_resolved = False
         self._merged_runs = None
+        # The `:type` tags of the top input and output in the effect comment
+        # (-W typed-effects).
+        self.effect_tags = ("", "")
 
 
 class AsmDefinition:
-    __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'inline', 'preserve', 'effects', '_inline_lines', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment')
+    __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'inline', 'preserve', 'effects', '_inline_lines', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment', 'effect_tags')
 
     def __init__(self, name: str, body: str, immediate: bool = False,
                  compile_only: bool = False, runtime_only: bool = False, inline: bool = False,
@@ -2998,6 +3529,7 @@ class AsmDefinition:
         # True when a `[...] -> [...]` comment documents the word (its counts
         # are None for a side written with `...`, which varies).
         self.effect_comment = False
+        self.effect_tags = ("", "")
 
 
 class _AsmFragment(str):
@@ -3016,6 +3548,13 @@ _RUNTIME_BSS_LAYOUT: Tuple[str, ...] = (
     "global dstack_top",
     "global rstack",
     "global rstack_top",
+    # (a compiled module linked into the program uses these too)
+    "global print_buf",
+    "global print_buf_end",
+    "global persistent",
+    "global list_capture_sp",
+    "global list_capture_tmp",
+    "global list_capture_stack",
     "align 16",
     "dstack: resb DSTK_BYTES",
     "dstack_top:",
@@ -3032,6 +3571,392 @@ _RUNTIME_BSS_LAYOUT: Tuple[str, ...] = (
     "list_capture_tmp: resq 1",
     "list_capture_stack: resq 1024",
 )
+
+
+# Runtime support routines that options add to a program (identical lines in
+# main.c's emitter).
+
+# --stack-guard: rdi = an 8192-byte region; its first whole page becomes
+# inaccessible (a stack running into it stops with SIGSEGV).
+_GUARD_PAGE_ROUTINE: Tuple[str, ...] = (
+    "__l2_guard_page:",
+    "    add rdi, 4095",
+    "    and rdi, -4096",
+    "    mov rsi, 4096",
+    "    xor edx, edx",
+    "    mov rax, 10",
+    "    syscall",
+    "    ret",
+)
+
+# --profile: l2prof.out (in the working directory) gets the address the
+# program runs at, 8 bytes, every millisecond of its CPU time (SIGPROF from
+# an ITIMER_PROF timer; the handler reads the interrupted rip from its
+# ucontext).  tools/l2prof.py maps the addresses to words.
+_PROFILE_ROUTINE: Tuple[str, ...] = (
+    "__l2_install_profiler:",
+    "    lea rdi, [rel __l2_prof_path]",
+    "    mov rsi, 577",
+    "    mov rdx, 420",
+    "    mov rax, 2",
+    "    syscall",
+    "    mov [rel __l2_prof_fd], rax",
+    "    sub rsp, 32",
+    "    lea rax, [rel __l2_prof_handler]",
+    "    mov [rsp], rax",
+    "    mov rax, 0x14000004",
+    "    mov [rsp + 8], rax",
+    "    lea rax, [rel __l2_prof_restorer]",
+    "    mov [rsp + 16], rax",
+    "    mov qword [rsp + 24], 0",
+    "    mov rdi, 27",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov r10, 8",
+    "    mov rax, 13",
+    "    syscall",
+    "    mov qword [rsp], 0",
+    "    mov qword [rsp + 8], 1000",
+    "    mov qword [rsp + 16], 0",
+    "    mov qword [rsp + 24], 1000",
+    "    mov rdi, 2",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov rax, 38",
+    "    syscall",
+    "    add rsp, 32",
+    "    ret",
+    "__l2_prof_restorer:",
+    "    mov rax, 15",
+    "    syscall",
+    "__l2_prof_handler:",
+    "    mov rax, [rdx + 168]",
+    "    mov [rel __l2_prof_sample], rax",
+    "    mov rdi, [rel __l2_prof_fd]",
+    "    lea rsi, [rel __l2_prof_sample]",
+    "    mov rdx, 8",
+    "    mov rax, 1",
+    "    syscall",
+    "    ret",
+    "__l2_prof_path:",
+    '    db "l2prof.out", 0',
+)
+
+
+def _coverage_routine(size: int) -> List[str]:
+    """--coverage: __l2_cov (whole pages of .bss, a byte per source line the
+    code records) mapped over l2cov.out in the working directory, so the
+    file holds what ran however the program ends."""
+    return [
+        "__l2_install_coverage:",
+        "    lea rdi, [rel __l2_cov_path]",
+        "    mov rsi, 578",                    # O_RDWR | O_CREAT | O_TRUNC
+        "    mov rdx, 420",
+        "    mov rax, 2",
+        "    syscall",
+        "    test rax, rax",
+        "    js __l2_install_coverage_done",
+        "    push rax",
+        "    mov rdi, rax",
+        f"    mov rsi, {size}",
+        "    mov rax, 77",                     # ftruncate
+        "    syscall",
+        "    lea rdi, [rel __l2_cov]",
+        f"    mov rsi, {size}",
+        "    mov rdx, 3",                      # PROT_READ | PROT_WRITE
+        "    mov r10, 17",                     # MAP_SHARED | MAP_FIXED
+        "    mov r8, [rsp]",
+        "    xor r9d, r9d",
+        "    mov rax, 9",
+        "    syscall",
+        "    pop rdi",
+        "    mov rax, 3",                      # close
+        "    syscall",
+        "__l2_install_coverage_done:",
+        "    ret",
+        "__l2_cov_path:",
+        '    db "l2cov.out", 0',
+    ]
+
+
+def _read_hot_words(path: Optional[str]) -> Set[str]:
+    """The words of a --hot-words file: one per line, `#` comments."""
+    if not path:
+        return set()
+    try:
+        text = Path(path).read_text()
+    except OSError as exc:
+        raise SystemExit(f"[error] --hot-words: cannot read {path}: {exc}")
+    return {line.split("#", 1)[0].strip() for line in text.splitlines()} - {""}
+
+
+# --crash-handler: SIGSEGV, SIGBUS, SIGFPE and SIGILL print what happened,
+# the word it happened in, the words found on the native stack and the data
+# stack's depth, then exit with 128 + the signal.
+_CRASH_INSTALL_ROUTINE: Tuple[str, ...] = (
+    "__l2_install_crash_handler:",
+    "    sub rsp, 24",
+    "    lea rax, [rel __l2_crash_stack]",
+    "    mov [rsp], rax",
+    "    mov qword [rsp + 8], 0",
+    "    mov qword [rsp + 16], 16384",
+    "    mov rdi, rsp",
+    "    xor esi, esi",
+    "    mov rax, 131",
+    "    syscall",
+    "    add rsp, 24",
+    "    sub rsp, 32",
+    "    lea rax, [rel __l2_crash]",
+    "    mov [rsp], rax",
+    "    mov rax, 0x8C000004",
+    "    mov [rsp + 8], rax",
+    "    lea rax, [rel __l2_crash_restorer]",
+    "    mov [rsp + 16], rax",
+    "    mov qword [rsp + 24], 0",
+    *[line for sig in (4, 7, 8, 11) for line in (
+        f"    mov rdi, {sig}",
+        "    mov rsi, rsp",
+        "    xor edx, edx",
+        "    mov r10, 8",
+        "    mov rax, 13",
+        "    syscall",
+    )],
+    "    add rsp, 32",
+    "    ret",
+    "__l2_crash_restorer:",
+    "    mov rax, 15",
+    "    syscall",
+)
+
+
+def _crash_handler_routine(guard: bool) -> List[str]:
+    lines = [
+        "__l2_crash:",
+        "    mov r14, rdi",
+        "    mov r15, rsi",
+        "    mov rbx, rdx",
+        "    lea rsi, [rel __l2_crash_s_error]",
+        "    mov rdx, 7",
+        "    call __l2_crash_write",
+        "    lea rsi, [rel __l2_crash_s_signal]",
+        "    mov rdx, 6",
+    ]
+    for sig, label, length in ((11, "segv", 18), (7, "bus", 9), (8, "fpe", 16), (4, "ill", 19)):
+        lines += [f"    cmp r14, {sig}", f"    jne .not_{label}", f"    lea rsi, [rel __l2_crash_s_{label}]",
+                  f"    mov rdx, {length}", f".not_{label}:"]
+    lines += ["    call __l2_crash_write"]
+    if guard:
+        lines += [
+            "    cmp r14, 11",
+            "    jne .classified",
+            "    mov r8, [r15 + 16]",
+            "    lea r9, [rel dstack_guard]",
+            "    cmp r8, r9",
+            "    jb .not_dstack",
+            "    add r9, 8192",
+            "    cmp r8, r9",
+            "    jae .not_dstack",
+            "    lea rsi, [rel __l2_crash_s_doverflow]",
+            "    mov rdx, 22",
+            "    call __l2_crash_write",
+            "    jmp .classified",
+            ".not_dstack:",
+            "    lea r9, [rel rstack_guard]",
+            "    cmp r8, r9",
+            "    jb .classified",
+            "    add r9, 8192",
+            "    cmp r8, r9",
+            "    jae .classified",
+            "    lea rsi, [rel __l2_crash_s_roverflow]",
+            "    mov rdx, 48",
+            "    call __l2_crash_write",
+            ".classified:",
+        ]
+    lines += [
+        "    mov r8, [rbx + 168]",
+        "    call __l2_crash_word",
+        "    test rdx, rdx",
+        "    jz .backtrace",
+        "    push rsi",
+        "    push rdx",
+        "    lea rsi, [rel __l2_crash_s_in]",
+        "    mov rdx, 9",
+        "    call __l2_crash_write",
+        "    pop rdx",
+        "    pop rsi",
+        "    call __l2_crash_write",
+        ".backtrace:",
+        "    mov r12, [rbx + 160]",
+        "    mov r13, 32",
+        "    xor ebp, ebp",
+        ".scan:",
+        "    test r13, r13",
+        "    jz .depth",
+        "    cmp rbp, 8",
+        "    jae .depth",
+        "    mov r8, [r12]",
+        "    call __l2_crash_word",
+        "    test rdx, rdx",
+        "    jz .next",
+        "    push rsi",
+        "    push rdx",
+        "    lea rsi, [rel __l2_crash_s_from]",
+        "    mov rdx, 15",
+        "    call __l2_crash_write",
+        "    pop rdx",
+        "    pop rsi",
+        "    call __l2_crash_write",
+        "    inc rbp",
+        ".next:",
+        "    add r12, 8",
+        "    dec r13",
+        "    jmp .scan",
+        ".depth:",
+        "    lea rsi, [rel __l2_crash_s_depth]",
+        "    mov rdx, 13",
+        "    call __l2_crash_write",
+        "    lea rax, [rel dstack_top]",
+        "    sub rax, [rbx + 72]",
+        "    sar rax, 3",
+        "    call __l2_crash_num",
+        "    lea rsi, [rel __l2_crash_s_cells]",
+        "    mov rdx, 7",
+        "    call __l2_crash_write",
+        "    mov rdi, r14",
+        "    add rdi, 128",
+        "    mov rax, 231",
+        "    syscall",
+        # rsi, rdx: bytes to write to stderr
+        "__l2_crash_write:",
+        "    mov rax, 1",
+        "    mov rdi, 2",
+        "    syscall",
+        "    ret",
+        # r8: an address; rsi, rdx: the name of the word it is in (rdx 0: none)
+        "__l2_crash_word:",
+        "    xor edx, edx",
+        "    lea r9, [rel __l2_text_end]",
+        "    cmp r8, r9",
+        "    jae .done",
+        "    lea r10, [rel __l2_crash_words]",
+        "    mov rcx, [r10]",
+        "    add r10, 8",
+        ".loop:",
+        "    test rcx, rcx",
+        "    jz .done",
+        "    cmp r8, [r10]",
+        "    jb .done",
+        "    mov rsi, [r10 + 8]",
+        "    mov rdx, [r10 + 16]",
+        "    add r10, 24",
+        "    dec rcx",
+        "    jmp .loop",
+        ".done:",
+        "    ret",
+        # rax: a number to write in decimal
+        "__l2_crash_num:",
+        "    sub rsp, 32",
+        "    lea rsi, [rsp + 32]",
+        "    xor ecx, ecx",
+        "    mov r9, rax",
+        "    test rax, rax",
+        "    jns .positive",
+        "    neg rax",
+        ".positive:",
+        "    mov r10, 10",
+        ".digit:",
+        "    xor edx, edx",
+        "    div r10",
+        "    add dl, 48",
+        "    dec rsi",
+        "    mov [rsi], dl",
+        "    inc rcx",
+        "    test rax, rax",
+        "    jnz .digit",
+        "    test r9, r9",
+        "    jns .write",
+        "    dec rsi",
+        "    mov byte [rsi], 45",
+        "    inc rcx",
+        ".write:",
+        "    mov rdx, rcx",
+        "    call __l2_crash_write",
+        "    add rsp, 32",
+        "    ret",
+    ]
+    return lines
+
+
+def _db_text(text: str) -> str:
+    return "db " + ", ".join(str(b) for b in text.encode())
+
+
+def _crash_handler_data(words: Sequence[Tuple[str, str]]) -> List[str]:
+    """The crash handler's messages and its table of (address, name) of
+    each word in the order of the code."""
+    lines = [
+        "align 8",
+        f"__l2_crash_s_error: {_db_text('error: ')}",
+        f"__l2_crash_s_signal: {_db_text('signal')}",
+        f"__l2_crash_s_segv: {_db_text('segmentation fault')}",
+        f"__l2_crash_s_bus: {_db_text('bus error')}",
+        f"__l2_crash_s_fpe: {_db_text('arithmetic error')}",
+        f"__l2_crash_s_ill: {_db_text('illegal instruction')}",
+        f"__l2_crash_s_doverflow: {_db_text(' (data stack overflow)')}",
+        f"__l2_crash_s_roverflow: {_db_text(' (return stack overflow or data stack underflow)')}",
+        f"__l2_crash_s_in: {_db_text(' in word ')}",
+        f"__l2_crash_s_from: {_db_text(chr(10) + '  called from ')}",
+        f"__l2_crash_s_depth: {_db_text(chr(10) + 'data stack: ')}",
+        f"__l2_crash_s_cells: {_db_text(' cells' + chr(10))}",
+        "align 8",
+        "__l2_crash_words:",
+        f"    dq {len(words)}",
+    ]
+    for index, (label, _) in enumerate(words):
+        lines.append(f"    dq {label}, __l2_crash_n{index}, {len(words[index][1].encode())}")
+    for index, (_, name) in enumerate(words):
+        lines.append(f"__l2_crash_n{index}: {_db_text(name)}")
+    return lines
+
+
+# --check-dstack: a word whose data stack has fewer cells than its effect
+# comment's inputs calls this, its name after the call.
+_DSTACK_FAIL_ROUTINE: Tuple[str, ...] = (
+    "__l2_dstack_fail:",
+    "    mov rax, 1",
+    "    mov rdi, 2",
+    "    lea rsi, [rel __l2_dstack_msg]",
+    "    mov rdx, 37",
+    "    syscall",
+    "    pop rsi",
+    "    mov rdx, rsi",
+    ".scan:",
+    "    cmp byte [rdx], 10",
+    "    je .found",
+    "    inc rdx",
+    "    jmp .scan",
+    ".found:",
+    "    sub rdx, rsi",
+    "    inc rdx",
+    "    mov rax, 1",
+    "    mov rdi, 2",
+    "    syscall",
+    "    mov rax, 60",
+    "    mov rdi, 134",
+    "    syscall",
+    "__l2_dstack_msg:",
+    "    " + "db " + ", ".join(str(b) for b in b"error: data stack underflow in word: "),
+)
+
+def _runtime_bss_layout(guard: bool) -> List[str]:
+    """The runtime's .bss; with guard (--stack-guard) an 8192-byte region
+    below each stack, whose first whole page _start makes inaccessible."""
+    if not guard:
+        return list(_RUNTIME_BSS_LAYOUT)
+    lines = list(_RUNTIME_BSS_LAYOUT)
+    lines[lines.index("dstack: resb DSTK_BYTES")] = "dstack_guard: resb 8192\ndstack: resb DSTK_BYTES"
+    lines[lines.index("rstack: resb RSTK_BYTES")] = "rstack_guard: resb 8192\nrstack: resb RSTK_BYTES"
+    return [part for line in lines for part in line.split("\n")]
 
 
 def _join_asm_lines(lines: Sequence[str]) -> str:
@@ -3054,7 +3979,7 @@ def _join_asm_lines(lines: Sequence[str]) -> str:
 
 
 class Module:
-    __slots__ = ('forms', 'variables', 'text_preamble', 'data', 'bss', 'cstruct_layouts')
+    __slots__ = ('forms', 'variables', 'text_preamble', 'data', 'bss', 'bss_replaced', 'cstruct_layouts')
 
     def __init__(self, forms: List[Any], variables: Dict[str, str] = None,
                  text_preamble: Optional[List[str]] = None,
@@ -3068,6 +3993,7 @@ class Module:
         self.text_preamble = text_preamble if text_preamble is not None else []
         self.data = data if data is not None else []
         self.bss = bss
+        self.bss_replaced = False
         self.cstruct_layouts = cstruct_layouts if cstruct_layouts is not None else {}
 
 
@@ -4066,7 +4992,7 @@ class Word:
                  'compile_time_intrinsic',
                  'runtime_intrinsic', 'compile_only', 'runtime_only', 'compile_time_override',
                  'is_extern', 'extern_inputs', 'extern_outputs', 'extern_signature',
-                 'extern_variadic', 'inline',
+                 'extern_variadic', 'inline', 'noinline',
                  # Definition-candidate metadata.
                  'handle', 'seq', 'owner', 'source_text', 'source_origin', 'prefer_l2', 'inherited',
                  'macro_def')
@@ -4095,6 +5021,7 @@ class Word:
         self.extern_signature = extern_signature
         self.extern_variadic = extern_variadic
         self.inline = inline
+        self.noinline = False   # never inlined automatically (`noinline` after the definition)
         self.handle: Optional[DefinitionHandle] = None
         self.seq = 0
         self.owner: Optional[str] = None
@@ -4450,11 +5377,24 @@ class Dictionary:
 
     def _report_shadowing(self, word: Word, previous: Word) -> None:
         name = word.name
+        # A low-priority extern (a cimport'd function) under a word of its
+        # name is meant to be shadowed; a repeated identical declaration of
+        # an extern changes nothing.
+        lower = word if word.priority < previous.priority else previous if previous.priority < word.priority else None
+        if lower is not None and getattr(lower, "is_extern", False) and lower.priority < 0:
+            return
+        if (word.priority == previous.priority and getattr(word, "is_extern", False)
+                and getattr(previous, "is_extern", False)
+                and getattr(word, "extern_signature", None) == getattr(previous, "extern_signature", None)
+                and getattr(word, "extern_inputs", 0) == getattr(previous, "extern_inputs", 0)
+                and getattr(word, "extern_outputs", 0) == getattr(previous, "extern_outputs", 0)):
+            return
         if word.priority > previous.priority:
-            sys.stderr.write(f"[note] word {name}: using priority {word.priority} over {previous.priority}\n")
+            _notice(sys.stderr, f"[note] word {name}: using priority {word.priority} over {previous.priority}\n")
             return
         if word.priority < previous.priority:
-            sys.stderr.write(
+            _notice(
+                sys.stderr,
                 f"[note] word {name}: priority {word.priority} is below the selected priority "
                 f"{previous.priority}; retained as a shadowed candidate\n"
             )
@@ -4464,7 +5404,7 @@ class Dictionary:
         if self.warn_callback is not None:
             self.warn_callback(name, word.priority)
         else:
-            sys.stderr.write(f"[warn] redefining word {name} (priority {word.priority})\n")
+            _notice(sys.stderr, f"[warn] redefining word {name} (priority {word.priority})\n")
 
     def unregister(self, word: Word, *, defer: Optional[List[Dict[str, Any]]] = None) -> bool:
         handle = word.handle
@@ -4664,6 +5604,8 @@ class Parser:
         self.dictionary = dictionary
         self.reader = reader or Reader()
         self.macro_expansion_limit = macro_expansion_limit
+        self.max_expansions = DEFAULT_MAX_EXPANSIONS
+        self._expansion_count = 0
         self.macro_preview = macro_preview
         self.event_bus = event_bus
         self.events_hard_disabled = False
@@ -4725,6 +5667,9 @@ class Parser:
         self.output_text_preamble: List[str] = []
         self.output_data: List[str] = []
         self.output_bss: Optional[List[str]] = None
+        # ct-output-set-bss / -clear-bss replaced the runtime's layout (an
+        # append keeps it, with --stack-guard's guard regions).
+        self.output_bss_replaced = False
         self.cstruct_layouts: Dict[str, CStructLayout] = {}
         self._pending_inline_definition: bool = False
         self._pending_preserve_definition: bool = False
@@ -4790,6 +5735,11 @@ class Parser:
     def location_for_token(self, token: Token) -> SourceLocation:
         srcmap = token._srcmap
         if srcmap is None:
+            template = token._origin
+            if template.__class__ is Token:
+                # A derived token (generated code): where its template is,
+                # in the template's own file (following derived templates).
+                return self.location_for_token(template)
             if token._origin.__class__ is SourceOrigin:
                 # Built from an explicit SourceOrigin: no flattened coordinates.
                 origin = token._origin
@@ -5818,7 +6768,7 @@ class Parser:
         openers = self.block_openers - {"begin"}
         free = 0
         depth = 0
-        else_line = -1
+        chain = _ElseChain()
         idx = start_index
         while idx < n:
             tok = toks[idx]
@@ -5832,17 +6782,20 @@ class Parser:
             if in_definition and tok.column == 0 and lexeme in _DEFINITION_START_KEYWORDS:
                 break
             if lexeme == "end":
+                chain.on_close(depth)
                 if depth:
                     depth -= 1
                 else:
                     free += 1
             elif lexeme == "if":
-                if else_line != tok.line:
+                if not chain.if_chains(depth, tok.line):
                     depth += 1
+                    chain.on_open(depth)
             elif lexeme == "else":
-                else_line = tok.line
+                chain.on_else(depth, tok.line)
             elif lexeme == "match" or lexeme in openers:
                 depth += 1
+                chain.on_open(depth)
             elif lexeme == ";" and in_macro and depth == 0:
                 break
             idx += 1
@@ -5990,9 +6943,11 @@ class Parser:
         self.output_text_preamble = []
         self.output_data = []
         self.output_bss = None
+        self.output_bss_replaced = False
         self._pending_inline_definition = False
         self._pending_preserve_definition = False
         self._pending_priority = None
+        self._expansion_count = 0
         self.rewrites.reset_for_parse()
         self._macro_hotness.clear()
         self.preview_trace_events.clear()
@@ -6070,7 +7025,13 @@ class Parser:
                     continue
                 if lexeme == "[" and self.control_stack:
                     top = self.control_stack[-1]
-                    if top.__class__ is dict and top.get("type") == "match" and self._try_match_clause(token):
+                    if (top.__class__ is dict and top.get("type") == "match" and "guard" not in top
+                            and self._try_match_clause(token)):
+                        continue
+                if lexeme == "=>" and self.control_stack:
+                    top = self.control_stack[-1]
+                    if top.__class__ is dict and top.get("type") == "match" and "guard" in top:
+                        self._finish_match_guard(token)
                         continue
                 kw = _kw_get(lexeme)
                 if kw is not None:
@@ -6111,6 +7072,8 @@ class Parser:
                         _tokens = self.tokens
                     elif kw == _PARSE_KW_CONST:
                         self._parse_const(token)
+                    elif kw == _PARSE_KW_CALLBACK:
+                        self._parse_callback(token)
                     continue
                 if lexeme in _default_control_words and _try_handle_builtin_control(token):
                     continue
@@ -6224,6 +7187,7 @@ class Parser:
         module.text_preamble = list(self.output_text_preamble)
         module.data = list(self.output_data)
         module.bss = None if self.output_bss is None else list(self.output_bss)
+        module.bss_replaced = self.output_bss_replaced
         module.cstruct_layouts = dict(self.cstruct_layouts)
         return module
 
@@ -6248,7 +7212,7 @@ class Parser:
             parsed = _parse_int_or_char_literal(cur)
             if parsed is None:
                 raise ParseError(
-                    f"only int/char literals are allowed in '{{}}' lists; got '{cur.lexeme}' at {cur.line}:{cur.column + 1}",
+                    f"only int/char literals are allowed in '{{}}' lists; got '{cur.lexeme}'",
                     code="parser-bss-list-invalid",
                 )
             values.append(parsed)
@@ -6293,9 +7257,8 @@ class Parser:
         if lexeme in self._warned_control_overrides:
             return
         self._warned_control_overrides.add(lexeme)
-        sys.stderr.write(
-            f"[warn] default control structure ({lexeme}) has been overridden; using custom implementation\n"
-        )
+        _notice(sys.stderr,
+                f"[warn] default control structure ({lexeme}) has been overridden; using custom implementation\n")
 
     def _try_handle_builtin_control(self, token: Token) -> bool:
         lexeme = token.lexeme
@@ -6714,6 +7677,10 @@ class Parser:
         if depth > self.macro_expansion_limit:
             raise ParseError(f"expansion depth limit ({self.macro_expansion_limit}) exceeded while expanding '{name}'",
                              code="macro-expansion-limit")
+        self._expansion_count += 1
+        if self._expansion_count > self.max_expansions:
+            raise ParseError(f"macro expansion budget ({self.max_expansions} expansions) used up while expanding "
+                             f"'{name}' (--max-expansions raises it)", code="macro-expansion-limit")
         params = mdef.params
         count = len(params)
         values = self._peek_input_values(self.pos, count) if count else []
@@ -6849,7 +7816,9 @@ class Parser:
                 index += 2
                 continue
             if lexeme == "]":
-                if index + 1 < len(tokens) and tokens[index + 1].lexeme == "=>":
+                # `[pattern] =>`, or `[pattern] when GUARD =>` (the index of
+                # its `when`).
+                if index + 1 < len(tokens) and tokens[index + 1].lexeme in ("=>", "when"):
                     return index + 1
                 return None
             index += 1
@@ -6862,8 +7831,37 @@ class Parser:
         items = self.tokens[open_index + 1:arrow_index - 1]
         if len(items) == 1 and items[0].lexeme == "_":
             return _MatchPattern((), True, open_token)
-        elements = self._parse_match_elements(items, open_token)
-        return _MatchPattern(elements, False, open_token)
+        # Alternatives: `[a | b | c]` (a `|` outside a repetition group).
+        groups: List[List[Token]] = [[]]
+        depth = 0
+        index = 0
+        while index < len(items):
+            lexeme = items[index].lexeme
+            if lexeme == "\\" and index + 1 < len(items):
+                groups[-1].extend(items[index:index + 2])
+                index += 2
+                continue
+            if lexeme == "$(":
+                depth += 1
+            elif lexeme.startswith(")") and depth:
+                depth -= 1
+            if lexeme == "|" and depth == 0:
+                if not groups[-1]:
+                    raise self._match_pattern_error(items[index], "empty alternative in pattern")
+                groups.append([])
+            else:
+                groups[-1].append(items[index])
+            index += 1
+        if not groups[-1]:
+            raise self._match_pattern_error(items[-1] if items else open_token, "empty alternative in pattern")
+        alternatives = [self._parse_match_elements(group, open_token) for group in groups]
+        pattern = _MatchPattern(alternatives[0], False, open_token, alternatives)
+        for alt in alternatives[1:]:
+            names: List[str] = []
+            _match_element_names(alt, names)
+            if sorted(names) != sorted(pattern.names):
+                raise self._match_pattern_error(open_token, "the alternatives of a pattern must bind the same names")
+        return pattern
 
     def _parse_match_elements(self, items: Sequence[Token], open_token: Token) -> List[Tuple[Any, ...]]:
         elements: List[Tuple[Any, ...]] = []
@@ -6917,6 +7915,12 @@ class Parser:
         if len(lexeme) > 1 and lexeme[-1] in "?*+":
             raise self._match_pattern_error(
                 token, f"'{lexeme}' ends with the rewrite quantifier '{lexeme[-1]}'; write '\\{lexeme}' for the literal")
+        range_match = _MATCH_RANGE_RE.match(lexeme)
+        if range_match is not None:
+            low, high = _match_range_end(range_match.group(1)), _match_range_end(range_match.group(2))
+            if low > high:
+                raise self._match_pattern_error(token, f"empty range '{lexeme}' (its start is past its end)")
+            return ("range", low, high)
         if lexeme[0] == "$":
             body = lexeme[1:]
             name, _, constraint = body.partition(":")
@@ -6935,6 +7939,7 @@ class Parser:
     def _handle_builtin_match(self, token: Token) -> None:
         spec = _MatchSpec(token)
         end_label = self._new_label("match_end")
+        spec.end_label = end_label
         self._append_op(_make_op("match_select", spec, loc=self.location_for_token(token)))
         frame: Dict[str, Any] = {
             "type": "match",
@@ -6972,8 +7977,11 @@ class Parser:
     def _start_match_clause(self, frame: Dict[str, Any], open_index: int, arrow_index: int) -> None:
         spec: _MatchSpec = frame["spec"]
         pattern = self._parse_match_pattern(open_index, arrow_index)
+        guarded = self.tokens[arrow_index].lexeme == "when"
         self.pos = arrow_index + 1
         self._last_token = self.tokens[arrow_index]
+        if guarded and pattern.default:
+            raise self._match_pattern_error(self.tokens[arrow_index], "the default clause '[_]' takes no guard")
         if spec.default_label is not None:
             raise self._match_pattern_error(pattern.token, "the default clause '[_]' must be the last clause")
         if pattern.default:
@@ -6982,23 +7990,55 @@ class Parser:
                 raise self._match_pattern_error(
                     following[0], "'[_] => _' was removed; an empty default body passes input through")
         else:
+            # Unreachable after an unguarded clause of the same pattern (a
+            # guard may fail, so a guarded one does not hide the next).
             key = pattern.duplicate_key()
             if key in frame["keys"]:
                 self._record_diagnostic(pattern.token, "duplicate match pattern; this clause can never be selected",
                                         code="match-duplicate-pattern", level="warning")
-            frame["keys"].add(key)
+            if not guarded:
+                frame["keys"].add(key)
         self._close_match_clause(frame)
+        if guarded:
+            # The guard's code is parsed in place up to its `=>`, then moved
+            # into the pattern (_finish_match_guard).
+            self._binding_scopes.append(set(pattern.names))
+            body = self.context_stack[-1].body if isinstance(self.context_stack[-1], Definition) else None
+            frame["guard"] = (pattern, len(body) if body is not None else 0)
+            return
+        self._open_match_clause(frame, pattern)
+
+    def _open_match_clause(self, frame: Dict[str, Any], pattern: _MatchPattern, scoped: bool = False) -> None:
+        spec: _MatchSpec = frame["spec"]
         label = self._new_label("match_clause")
         self._append_op(_make_op("label", label))
         if pattern.default:
             spec.default_label = label
         else:
             spec.clauses.append((pattern, label))
-            spec.max_length = max(spec.max_length, len(pattern.elements))
-        self._binding_scopes.append(set(pattern.names))
+            spec.max_length = max(spec.max_length, max(len(alt) for alt in pattern.alternatives))
+        if not scoped:
+            self._binding_scopes.append(set(pattern.names))
         frame["open"] = True
 
+    def _finish_match_guard(self, token: Token) -> None:
+        """The `=>` of `[pattern] when GUARD =>`: the guard's ops go into the
+        pattern, and the clause opens."""
+        frame = self.control_stack[-1]
+        pattern, start = frame.pop("guard")
+        ctx = self.context_stack[-1]
+        if isinstance(ctx, Definition):
+            pattern.guard = ctx.body[start:]
+            del ctx.body[start:]
+        else:
+            pattern.guard = []
+        if not pattern.guard:
+            raise self._match_pattern_error(token, "'when' needs a guard before '=>'")
+        self._open_match_clause(frame, pattern, scoped=True)
+
     def _finish_match(self) -> None:
+        if "guard" in self.control_stack[-1]:
+            raise ParseError("a match guard ('when') has no '=>'", code="match-pattern-invalid")
         frame = self.control_stack.pop()
         self._close_match_clause(frame)
         self._append_op(_make_op("label", frame["end"]))
@@ -7209,6 +8249,53 @@ class Parser:
         self._register_c_extern(name_lexeme, inputs, outputs, arg_types, ret_type,
                                 priority=priority, variadic=variadic)
         return True
+
+    def _parse_callback(self, token: Token) -> None:
+        """callback <ret> NAME(<params>): the word NAME callable from C.
+        Defines NAME.cb [*] -> [* | fn_ptr], the address of a C function
+        that pushes its arguments (the first deepest), calls NAME and returns
+        what it leaves on top (nothing for void)."""
+        if self._eof():
+            raise ParseError(f"callback missing its C signature at {token.line}:{token.column + 1}",
+                             code="parser-extern-invalid")
+        prefix_tokens: List[str] = []
+        while True:
+            if self._eof():
+                raise ParseError("callback expects a C signature: <type> NAME(<params>)", code="parser-extern-invalid")
+            lookahead = self._consume()
+            if lookahead.lexeme == "(":
+                break
+            prefix_tokens.append(lookahead.lexeme)
+        if len(prefix_tokens) < 2:
+            raise ParseError("callback expects a C signature: <type> NAME(<params>)", code="parser-extern-invalid")
+        name = prefix_tokens.pop()
+        stars = len(name) - len(name.lstrip("*"))
+        if stars:
+            prefix_tokens.append("*" * stars)
+            name = name[stars:]
+        ret_type = _normalize_c_type_tokens(prefix_tokens, allow_default=False)
+        _inputs, arg_types, variadic = self._parse_c_param_list()
+        if variadic:
+            raise ParseError("a callback cannot be variadic", code="parser-extern-invalid")
+        for c_type in (ret_type, *arg_types):
+            if c_type.startswith("struct ") and not c_type.endswith("*"):
+                raise ParseError("a callback cannot take or return a struct by value", code="parser-extern-invalid")
+        definition = AsmDefinition(name=f"{name}.cb", body=_callback_asm_body(name, arg_types, ret_type),
+                                   stack_inputs=0, stack_outputs=1)
+        candidate = Word(name=definition.name, priority=self._consume_pending_priority())
+        candidate.definition = definition
+        candidate.source_origin = token
+        candidate.noinline = True
+        end = self.tokens[self.pos - 1] if 0 < self.pos <= len(self.tokens) else None
+        candidate.source_text = self._declaration_source(token, end)
+        module = self.context_stack[-1]
+        if not isinstance(module, Module):
+            raise ParseError("callback declarations must be top-level forms", code="parser-extern-invalid")
+        changes: List[Dict[str, Any]] = []
+        word = self._commit_source_candidate(candidate, changes)
+        module.forms.append(word.definition)
+        self.last_defined = word
+        self.publish_definition_changes(changes)
 
     def _parse_c_param_list(self) -> Tuple[int, List[str], bool]:
         """Parse C-style parameter list. Returns (count, types, is_variadic)."""
@@ -7538,6 +8625,8 @@ class Parser:
             stack_outputs=stack_outputs,
         )
         definition.effect_comment = effect_comment
+        if effect_comment:
+            definition.effect_tags = self._stack_effect_tags_for(token)
         if self.event_bus is not None:
             payload = {"name": definition.name, "kind": "regular", "source_location": _event_location(name_token, self), "phase": "begin"}
             self.event_bus.publish("word.compile.begin", payload)
@@ -7686,6 +8775,8 @@ class Parser:
             stack_outputs=stack_outputs,
         )
         definition.effect_comment = effect_comment
+        if effect_comment:
+            definition.effect_tags = self._stack_effect_tags_for(token)
         if self.event_bus is not None:
             payload = {"name": definition.name, "kind": "asm", "source_location": _event_location(name_token, self), "phase": "begin"}
             self.event_bus.publish("word.compile.begin", payload)
@@ -7705,6 +8796,9 @@ class Parser:
         terminator = self._consume()
         if terminator.lexeme != ";":
             raise ParseError(f"expected ';' after asm definition at {terminator.line}:{terminator.column + 1}", code="parser-asm-invalid")
+        if inline_def and _asm_returns_early(asm_body):
+            raise ParseError(f"inline :asm '{definition.name}' returns before the end of its body (an inlined copy "
+                             "would run on): remove `inline`", code="definition-modifier-invalid")
         candidate.source_text = self._declaration_source(token, terminator)
         changes: List[Dict[str, Any]] = []
         word = self._commit_source_candidate(candidate, changes)
@@ -7809,6 +8903,14 @@ class Parser:
             return None
         return _parse_stack_effect_comment_full(text, token.start)
 
+    def _stack_effect_tags_for(self, token: Token) -> Tuple[str, str]:
+        """The top input and output `:type` tags of the effect comment
+        documenting the definition `token` starts (see _stack_effect_for)."""
+        text = self._source_text_of(token)
+        if text is None or text[token.start:token.end] != token.lexeme:
+            return "", ""
+        return _stack_effect_top_tags(text, token.start)
+
     def _append_op(self, node: Op) -> None:
         if self.capture_op_locations and node.loc is None:
             tok = self._last_token
@@ -7869,13 +8971,15 @@ class Parser:
                 )
             try:
                 value = int(lexeme, 0)
+            except ValueError:
+                value = None
+            if value is not None:
+                value = _int_literal_in_range(value, lexeme)
                 _PARSE_LITERAL_CACHE[lexeme] = value
                 if len(_PARSE_LITERAL_CACHE) > _PARSE_LITERAL_CACHE_MAX:
                     _PARSE_LITERAL_CACHE.clear()
                 self._append_op(_make_literal_op(value))
                 return True
-            except ValueError:
-                pass
 
         # Try float
         if first.isdigit() or first == '-' or first == '+' or first == '.':
@@ -7976,8 +9080,8 @@ class CTMemory:
     ``@``, ``!`` can operate on them directly via ``ctypes.from_address``.
 
     String literals are slab-allocated from a contiguous data section so that
-    ``data_start``/``data_end`` bracket them correctly for ``print``'s range
-    check.
+    ``data_start``/``data_end`` bracket them (string-io words take a string
+    there).
     """
 
     PERSISTENT_SIZE = 64  # matches default BSS ``persistent: resb 64``
@@ -8154,10 +9258,152 @@ class _MatchInput:
         return self.values[index] if index < len(self.values) else None
 
 
+def _runtime_match_plan(spec: "_MatchSpec", constant: Callable[[str], Optional[int]]) -> Tuple[str, List[Any]]:
+    """A `match` in runtime code: whether it tests a cell ("int") or a string
+    (addr len: "str"), and per clause its tests (("eq", n), ("range", lo,
+    hi), ("str", bytes), ("any",)), guard ops and body label."""
+    if spec.plan is not None:
+        return spec.plan
+    kinds: Set[str] = set()
+    clauses: List[Tuple[List[Tuple[Any, ...]], Optional[List["Op"]], str]] = []
+    for pattern, label in spec.clauses:
+        tests: List[Tuple[Any, ...]] = []
+        for alternative in pattern.alternatives:
+            if len(alternative) != 1:
+                raise CompileError("a match pattern in runtime code is one value ([a | b] for alternatives)",
+                                   code="match-pattern-invalid")
+            element = alternative[0]
+            if element[0] == "range":
+                tests.append(("range", element[1], element[2]))
+                kinds.add("int")
+            elif element[0] == "wild":
+                tests.append(("any",))
+            elif element[0] == "lit":
+                token = _derive_token(pattern.token, element[1])
+                number = _parse_int_or_char_literal(token)
+                text = None if number is not None else _parse_string_literal(token)
+                if number is not None:
+                    tests.append(("eq", _wrap_i64(number)))
+                    kinds.add("int")
+                elif text is not None:
+                    tests.append(("str", text.encode("utf-8")))
+                    kinds.add("str")
+                else:
+                    value = constant(element[1])
+                    if value is None:
+                        raise CompileError(f"'{element[1]}' is not a value a match in runtime code can test: an "
+                                           "integer, a character, a string, a range (lo..hi) or a constant",
+                                           code="match-pattern-invalid")
+                    tests.append(("eq", _wrap_i64(value)))
+                    kinds.add("int")
+            else:
+                raise CompileError("bindings ($name) in a match pattern are compile-time only",
+                                   code="match-pattern-invalid")
+        clauses.append((tests, pattern.guard, label))
+    if len(kinds) > 1:
+        raise CompileError("a match tests numbers or strings, not both", code="match-pattern-invalid")
+    spec.plan = ("str" if "str" in kinds else "int", clauses)
+    return spec.plan
+
+
+def _remap_ops_labels(nodes: Sequence["Op"], remap: Callable[[str], str]) -> List["Op"]:
+    """Copies of ops with their labels renamed (a match guard copied with
+    the code around it)."""
+    out: List[Op] = []
+    for node in nodes:
+        kind, data = node._opcode, node.data
+        if kind in (OP_LABEL, OP_JUMP, OP_BRANCH_ZERO, OP_LIST_BEGIN, OP_LIST_END):
+            out.append(_make_op(node.op, remap(str(data)), node.loc))
+        elif kind in (OP_FOR_BEGIN, OP_FOR_END):
+            out.append(_make_op(node.op, {"loop": remap(str(data["loop"])), "end": remap(str(data["end"]))},
+                                node.loc))
+        elif kind == OP_MATCH_SELECT:
+            out.append(_make_op("match_select", _remap_match_spec(data, remap), node.loc))
+        else:
+            out.append(node)
+    return out
+
+
+def _remap_match_spec(spec: "_MatchSpec", remap: Callable[[str], str]) -> "_MatchSpec":
+    """A copy of a match with its labels (and its guards' labels) renamed."""
+    copy = _MatchSpec(spec.token)
+    for pattern, label in spec.clauses:
+        twin = _MatchPattern(pattern.elements, pattern.default, pattern.token, pattern.alternatives)
+        twin.guard = _remap_ops_labels(pattern.guard, remap) if pattern.guard is not None else None
+        copy.clauses.append((twin, remap(label)))
+    copy.default_label = remap(spec.default_label) if spec.default_label else None
+    copy.end_label = remap(spec.end_label) if spec.end_label else None
+    copy.max_length = spec.max_length
+    return copy
+
+
+def _match_guard_labels(spec: "_MatchSpec") -> Set[str]:
+    """The labels inside a match's guards."""
+    found: Set[str] = set()
+    for pattern, _label in spec.clauses:
+        for node in pattern.guard or ():
+            if node._opcode == OP_LABEL:
+                found.add(str(node.data))
+            elif node._opcode in (OP_FOR_BEGIN, OP_FOR_END):
+                found.add(str(node.data["loop"]))
+                found.add(str(node.data["end"]))
+            elif node._opcode in (OP_LIST_BEGIN, OP_LIST_END):
+                found.add(str(node.data))
+            elif node._opcode == OP_MATCH_SELECT:
+                found |= _match_guard_labels(node.data)
+    return found
+
+
+def _match_constant_of(dictionary: Any, name: str) -> Optional[int]:
+    """The value of a constant: `const NAME VALUE` with an integer or
+    character VALUE, or a word whose body is one integer.  A const not used
+    yet is read where it waits, not made a word (as l2c reads it)."""
+    pending = getattr(dictionary, "pending_consts", {}).get(name)
+    if pending is not None:
+        return _parse_int_or_char_literal(_derive_token(None, pending[2].lexeme))
+    word = dictionary.lookup(name)
+    source = getattr(word, "source_text", None) or ""
+    found = re.match(r"^const\s+\S+\s+(\S+)\s*$", source)
+    if found is not None:
+        return _parse_int_or_char_literal(_derive_token(None, found.group(1)))
+    definition = getattr(word, "definition", None)
+    if isinstance(definition, Definition) and len(definition.body) == 1:
+        op = definition.body[0]
+        if op._opcode == OP_LITERAL and type(op.data) is int:
+            return op.data
+    return None
+
+
+def _runtime_match_jump_table(clauses: Sequence[Any]) -> Optional[Tuple[int, int, List[Optional[int]]]]:
+    """Dense integer cases with no guards: (low, span, the clause index of
+    each value from low, None for none)."""
+    if any(guard is not None or any(test[0] != "eq" for test in tests) for tests, guard, _ in clauses):
+        return None
+    first: Dict[int, int] = {}
+    for index, (tests, _guard, _label) in enumerate(clauses):
+        for test in tests:
+            first.setdefault(test[1], index)
+    if len(first) < 4:
+        return None
+    low, high = min(first), max(first)
+    span = high - low + 1
+    if span > 4 * len(first) or span > 4096:
+        return None
+    return low, span, [first.get(low + k) for k in range(span)]
+
+
 def _match_element_value(element: Tuple[Any, ...], value: Any, bindings: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     kind = element[0]
     if kind == "lit":
         return bindings if isinstance(value, Token) and value.lexeme == element[1] else None
+    if kind == "range":
+        if not isinstance(value, Token) or not _match_token_kind(value.lexeme, "int"):
+            return None
+        try:
+            number = int(value.lexeme, 0)
+        except ValueError:
+            return None
+        return bindings if element[1] <= number <= element[2] else None
     if kind == "wild":
         return bindings
     name, constraint = element[1], element[2]
@@ -8513,6 +9759,15 @@ class CompileTimeVM:
         self._binding_stack: List[Optional[Dict[str, Any]]] = []
         self._handles = _CTHandleTable()
         self.call_stack: List[str] = []
+        self.max_depth = DEFAULT_CT_MAX_DEPTH      # --ct-max-depth
+        # What compile-time code read (files: inputs of the build) and whether
+        # it did something the build cache cannot account for.
+        self.ct_inputs: Set[Path] = set()
+        self.ct_volatile = False
+        self._ct_c_strings: List[Any] = []     # strings passed to C at compile time
+        # --ct-profile: name -> [calls, ns]; --ct-break: the words to report.
+        self.profile: Optional[Dict[str, List[int]]] = None
+        self.break_words: Set[str] = set()
         # Runtime-faithful execution state — lazily allocated on first use
         self._memory: Optional[CTMemory] = None
         self.runtime_mode: bool = False
@@ -9201,6 +10456,9 @@ class CompileTimeVM:
             self._reset_mmap_leak_tracker(False)
         try:
             self._call_word(word)
+            # As a program's _start: the value main leaves is the exit status.
+            if runtime_mode and self.r12 < self._native_data_top:
+                exit_code = CTMemory.read_qword(self.r12) & 0xFF
         except _CTVMExit as exc:
             # Mirror process-exit semantics for ct-run-main/script mode.
             exit_code = int(getattr(exc, "code", 0)) & 0xFF
@@ -9674,6 +10932,13 @@ class CompileTimeVM:
                 return getattr(handle, name)
             except AttributeError:
                 continue
+        # The compiler's own process (the C library, preloaded libraries),
+        # as l2c finds C functions.
+        try:
+            import ctypes as _ct
+            return getattr(_ct.CDLL(None), name)
+        except AttributeError:
+            pass
         if self._dl_load_errors:
             load_details = "; ".join(f"{lib}: {error}" for lib, error in sorted(self._dl_load_errors.items()))
             raise ParseError(f"extern '{name}' not found in any loaded library (load failures: {load_details})", code="ct-extern-unavailable")
@@ -9725,6 +10990,56 @@ class CompileTimeVM:
             raise ParseError(f"{name} returned NULL", code="ct-extern-unavailable")
         return int(raw)
 
+    def _break_report(self, name: str) -> None:
+        """--ct-break: the stack and the calls as `name` starts."""
+        def shown(value: Any) -> str:
+            if isinstance(value, bool) or not isinstance(value, (int, str)):
+                return "<value>"
+            return f'"{value}"' if isinstance(value, str) else str(value)
+        calls = " -> ".join([*self.call_stack, name])
+        sys.stderr.write(f"[ct-break] {name}: stack [{' '.join(shown(v) for v in self.stack)}] calls {calls}\n")
+
+    def profile_report(self, target: str) -> None:
+        """The --ct-profile report: the 50 words with the most time."""
+        if self.profile is None:
+            return
+        rows = sorted(self.profile.items(), key=lambda item: (-item[1][1], item[0]))
+        lines = ["[ct-profile] compile-time words by total time (calls included)",
+                 f"{'calls':>10} {'total ms':>12}  word"]
+        lines += [f"{calls:>10} {ns / 1e6:>12.3f}  {name}" for name, (calls, ns) in rows[:50]]
+        text = "\n".join(lines) + "\n"
+        if target in ("stderr", ""):
+            sys.stderr.write(text)
+        elif target == "stdout":
+            sys.stdout.write(text)
+        else:
+            Path(target).write_text(text)
+
+    def _note_ct_extern(self, word: Word) -> None:
+        """A C function called at compile time: a file it opens becomes an
+        input of the build; an unknown one makes the build uncacheable."""
+        name = word.name
+        if name in _CT_PURE_EXTERNS:
+            return
+        if name in _CT_FILE_EXTERNS:
+            signature = getattr(word, "extern_signature", None)
+            argc = len(signature[0]) if signature else int(getattr(word, "extern_inputs", 0) or 0)
+            path: Optional[str] = None
+            if argc and len(self.stack) >= argc:
+                value = self.stack[-argc]
+                if isinstance(value, str):
+                    path = value
+                elif isinstance(value, int) and value > 4096:
+                    try:
+                        import ctypes as _ct
+                        path = _ct.string_at(value).decode("utf-8", errors="replace")
+                    except Exception:  # noqa: BLE001 - an address the VM does not own
+                        path = None
+            if path:
+                self.ct_inputs.add(Path(path).resolve())
+                return
+        self.ct_volatile = True
+
     def _call_extern_ct(self, word: Word) -> None:
         """Call an extern C function via dlsym/ctypes on the native stacks."""
         name = word.name
@@ -9732,6 +11047,8 @@ class CompileTimeVM:
         # Special handling for exit — intercept it before doing anything
         if name == "exit":
             raise _CTVMExit()
+        if not self.runtime_mode:
+            self._note_ct_extern(word)
 
         # Stack-ABI bridges: these words mutate the native stack pointer rather than
         # returning normal C values, so call the explicit compute helpers.
@@ -9843,6 +11160,8 @@ class CompileTimeVM:
             func.argtypes = list(func._ct_arg_types) + [ctypes.c_int64] * va_extra
 
         # Pop arguments off the native data stack (right-to-left / reverse order)
+        if not self.runtime_mode and len(self.stack) < inputs:
+            raise ParseError(f"stack underflow in '{name}': the stack is empty", code="ct-stack-underflow")
         raw_args = []
         for i in range(inputs):
             raw_args.append(self.pop())
@@ -9861,6 +11180,11 @@ class CompileTimeVM:
                 struct_name = arg_type[len("struct "):].strip()
                 struct_ctype = self._resolve_struct_ctype(struct_name)
                 call_args.append(struct_ctype.from_address(int(raw)))
+            elif isinstance(raw, str):
+                # A compile-time string: a NUL-terminated copy the VM keeps.
+                buffer = ctypes.create_string_buffer(raw.encode("utf-8"))
+                self._ct_c_strings.append(buffer)
+                call_args.append(ctypes.addressof(buffer))
             else:
                 call_args.append(int(raw))
 
@@ -9884,6 +11208,8 @@ class CompileTimeVM:
 
     def run_macro_body(self, name: str, definition: Definition) -> None:
         """Execute a macro body (the caller set up its stack and bindings)."""
+        if not self.runtime_mode and len(self.call_stack) >= self.max_depth:
+            raise _ct_depth_error(len(self.call_stack), name)
         self.call_stack.append(name)
         try:
             self._execute_nodes(definition.body, _defn=definition)
@@ -9917,6 +11243,10 @@ class CompileTimeVM:
             trigger = parser._last_token or _derive_token(None, word.name)
             parser._expand_macro(word, trigger)
             return
+        if not self.runtime_mode and len(self.call_stack) >= self.max_depth:
+            raise _ct_depth_error(len(self.call_stack), word.name)
+        if self.break_words and not self.runtime_mode and word.name in self.break_words:
+            self._break_report(word.name)
         self.call_stack.append(word.name)
         bus = self.parser.event_bus
         if bus is not None and bus.wants("ct.execute.begin"):
@@ -9972,8 +11302,9 @@ class CompileTimeVM:
                     and not (self.runtime_mode and word.compile_time_intrinsic in _CT_VALUE_STACK_INTRINSICS)):
                 word.compile_time_intrinsic(self)
                 return
-            # C extern words: call via dlopen/dlsym in runtime_mode
-            if self.runtime_mode and getattr(word, "is_extern", False):
+            # C extern words: call via dlopen/dlsym (at compile time too, as
+            # l2c calls them)
+            if getattr(word, "is_extern", False):
                 self._call_extern_ct(word)
                 host_error = getattr(self, "_host_call_error", None)
                 if host_error is not None:
@@ -10031,6 +11362,10 @@ class CompileTimeVM:
             bus = self.parser.event_bus
             if bus is not None and bus.wants("ct.execute.end"):
                 bus.publish("ct.execute.end", {"word": word.name, "duration_ns": time.perf_counter_ns() - _event_start, "runtime_mode": self.runtime_mode})
+            if self.profile is not None and not self.runtime_mode:
+                record = self.profile.setdefault(word.name, [0, 0])
+                record[0] += 1
+                record[1] += time.perf_counter_ns() - _event_start
             self.call_stack.pop()
 
     # -- Native JIT execution (runtime_mode) --------------------------------
@@ -10869,6 +12204,8 @@ class CompileTimeVM:
                                      code="ct-stack-underflow")
             equivalent = _ct_native_equivalent(definition.body)
             if equivalent is not None:
+                if not self.runtime_mode and asm_ct_volatile(definition.body):
+                    self.ct_volatile = True
                 if equivalent(self.stack) or self._ct_native_with_string_cells(word.name, equivalent):
                     return
         import ctypes as _ctypes
@@ -10876,6 +12213,8 @@ class CompileTimeVM:
         if not isinstance(definition, AsmDefinition):  # pragma: no cover - defensive
             raise ParseError(f"word '{word.name}' has no asm body", code="ct-asm-failed")
         asm_body = definition.body.strip("\n")
+        if not self.runtime_mode and asm_ct_volatile(asm_body):
+            self.ct_volatile = True
         if self._run_asm_on_ints(word, asm_body):
             return
 
@@ -11072,10 +12411,30 @@ class CompileTimeVM:
             raise ParseError("match needs an active compiler input stream", code="emit-no-input")
         source = _MatchInput(parser, parser.pos)
         for pattern, label in spec.clauses:
-            result = _match_sequence(pattern.elements, 0, 0, source, {})
+            result = None
+            for alternative in pattern.alternatives:
+                result = _match_sequence(alternative, 0, 0, source, {})
+                if result is not None:
+                    break
             if result is None:
                 continue
             count, bindings = result
+            if pattern.guard is not None:
+                # The guard runs with the bindings; a false flag tries on.
+                self._enter_bindings(bindings)
+                try:
+                    # Its words resolved as in a definition's body (the
+                    # same fast built-ins, without ct.execute events).
+                    lookup = self.dictionary.lookup
+                    for node in pattern.guard:
+                        if node._opcode == OP_WORD and str(node.data) not in ("get_addr", "exit", "emit"):
+                            node._word_ref = lookup(str(node.data))
+                    self._execute_nodes(pattern.guard)
+                    flag = self.pop()
+                finally:
+                    self.binding_env = self._binding_stack.pop() if self._binding_stack else None
+                if not flag:
+                    continue
             if count:
                 consumed = source.values[count - 1][1]
                 parser.pos = consumed
@@ -11090,6 +12449,48 @@ class CompileTimeVM:
         upcoming = " ".join(repr(v) if isinstance(v, Syntax) else v.lexeme for v, _ in values[:4]) or "end of input"
         raise ParseError(f"no match clause fits the input ({upcoming}) and there is no '[_]' default",
                          code="match-no-clause", origin=_origin_from_location(self.current_location))
+
+    def _runtime_match_select(self, spec: _MatchSpec) -> str:
+        """A `match` in runtime code run by the VM: as the compiled code
+        does (see Assembler._emit_runtime_match)."""
+        try:
+            kind, clauses = _runtime_match_plan(spec, lambda name: _match_constant_of(self.dictionary, name))
+        except CompileError as exc:
+            raise ParseError(str(exc), code="match-pattern-invalid") from None
+        if kind == "str":
+            length = int(self.pop())
+            address = int(self.pop())
+            import ctypes as _ct
+            text = _ct.string_at(address, length) if length > 0 else b""
+            value: Any = (address, length)
+        else:
+            value = _wrap_i64(int(self.pop()))
+        for tests, guard, label in clauses:
+            hit = False
+            for test in tests:
+                if test[0] == "any":
+                    hit = True
+                elif test[0] == "eq":
+                    hit = kind == "int" and value == test[1]
+                elif test[0] == "range":
+                    hit = kind == "int" and test[1] <= value <= test[2]
+                else:
+                    hit = kind == "str" and text == test[1]
+                if hit:
+                    break
+            if not hit:
+                continue
+            if guard is not None:
+                if kind == "str":
+                    self.push(value[0])
+                    self.push(value[1])
+                else:
+                    self.push(value)
+                self._execute_nodes(guard)
+                if not self.pop():
+                    continue
+            return label
+        return spec.default_label or spec.end_label
 
     def _enter_bindings(self, bindings: Dict[str, Any]) -> None:
         self._binding_stack.append(self.binding_env)
@@ -11898,18 +13299,17 @@ class CompileTimeVM:
                     return
 
                 if kind == OP_MATCH_SELECT:
-                    if _runtime_mode:
-                        self.current_location = _node.loc
-                        raise ParseError("match is compile-time only", code="match-runtime")
                     self.current_location = _node.loc
-                    target = self._match_select(_node.data)
+                    target = (self._runtime_match_select(_node.data) if _runtime_mode
+                              else self._match_select(_node.data))
                     ip = label_positions.get(target, -1)
                     if ip == -1:
                         raise ParseError("unknown match clause label", code="internal-ct-vm")
                     continue
 
                 if kind == OP_MATCH_LEAVE:
-                    self.binding_env = self._binding_stack.pop() if self._binding_stack else None
+                    if not _runtime_mode:
+                        self.binding_env = self._binding_stack.pop() if self._binding_stack else None
                     ip += 1
                     continue
 
@@ -12041,7 +13441,7 @@ class Emission:
                     total += 1
             if section:
                 total += 1
-        total += len("section .note.GNU-stack noalloc noexec nowrite".encode("utf-8")) + 1
+        total += len("section .note.GNU-stack noalloc noexec nowrite".encode("utf-8")) + 2
         return total
 
     def snapshot(self) -> str:
@@ -12054,14 +13454,70 @@ class Emission:
             parts.extend(["section .bss", *self.bss])
         parts.append("section .note.GNU-stack noalloc noexec nowrite")
         if self.fragments:
-            return _join_asm_lines(parts)
-        return "\n".join(parts)
+            return _join_asm_lines(parts) + "\n"     # the note section's line is last
+        return "\n".join(parts) + "\n"
 
 
 _ASM_LABEL_ONLY_RE = re.compile(r"^\s*([A-Za-z0-9_.$@]+):\s*$")
+# A line that starts with a label (`name:`), whatever follows it.
+_ASM_LABEL_PREFIX_RE = re.compile(r"^(\s*)([A-Za-z0-9_.$@]+):(.*)$")
+# What may follow a label on its line and stay there: data and reservations.
+_ASM_DATA_DIRECTIVES = frozenset({
+    "db", "dw", "dd", "dq", "dt", "do", "dy", "dz", "resb", "resw", "resd", "resq", "rest", "reso", "resy",
+    "resz", "equ", "times", "incbin",
+})
+
+
+def _split_asm_label_lines(lines: List[str]) -> List[str]:
+    """`label: instruction` and `label: ; comment` as two lines, the label
+    alone on the first (NASM reads them the same): the passes over the
+    assembly take a label only on a line of its own, and would treat the
+    line as code (code after a jmp, removed with its label).  A label before
+    data stays on its line."""
+    out: Optional[List[str]] = None
+    for i, line in enumerate(lines):
+        m = _ASM_LABEL_PREFIX_RE.match(line) if ":" in line else None
+        rest = m.group(3).strip() if m is not None else ""
+        if not rest or (not rest.startswith(";") and rest.split(None, 1)[0].lower() in _ASM_DATA_DIRECTIVES):
+            if out is not None:
+                out.append(line)
+            continue
+        if out is None:
+            out = lines[:i]
+        out.append(f"{m.group(1)}{m.group(2)}:")
+        out.append(f"    {rest}")
+    return lines if out is None else out
 _ASM_JUMP_RE = re.compile(r"^j([a-z]+)$", re.IGNORECASE)
 _ASM_LABEL_NAME_RE = re.compile(r"^[A-Za-z0-9_.$@]+$")
 _ASM_LEA_SELF_RE = re.compile(r"^\[\s*([A-Za-z0-9_.$@]+)\s*\]$")
+
+# Pass F (forwarding loads of data stack cells): a cell of the data stack,
+# [r12], [r12 + k] or [r12 - k] (qword or no size), as a byte offset.
+_ASM_STACK_CELL_RE = re.compile(r"^(?:qword\s+)?\[\s*r12\s*(?:([+-])\s*(\d+))?\s*\]$", re.IGNORECASE)
+_ASM_GPR64 = ("rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp",
+              "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
+# Each register name (8, 16, 32 or 64 bits) -> its 64-bit register.
+_ASM_REG_FAMILY: Dict[str, str] = {}
+for _r64, _r32, _r16, _r8 in (("rax", "eax", "ax", "al"), ("rbx", "ebx", "bx", "bl"), ("rcx", "ecx", "cx", "cl"),
+                              ("rdx", "edx", "dx", "dl"), ("rsi", "esi", "si", "sil"), ("rdi", "edi", "di", "dil"),
+                              ("rbp", "ebp", "bp", "bpl"), ("rsp", "esp", "sp", "spl")):
+    for _name in (_r64, _r32, _r16, _r8):
+        _ASM_REG_FAMILY[_name] = _r64
+for _n in range(8, 16):
+    for _name in (f"r{_n}", f"r{_n}d", f"r{_n}w", f"r{_n}b"):
+        _ASM_REG_FAMILY[_name] = f"r{_n}"
+for _name, _r64 in (("ah", "rax"), ("bh", "rbx"), ("ch", "rcx"), ("dh", "rdx")):
+    _ASM_REG_FAMILY[_name] = _r64
+# Instructions whose only effect on registers is writing their first operand
+# (when it is a register; flags aside), and those that write no register.
+_ASM_DEST_WRITERS = frozenset((
+    "mov", "lea", "add", "sub", "and", "or", "xor", "adc", "sbb", "shl", "sal", "shr", "sar", "rol", "ror",
+    "inc", "dec", "neg", "not", "movzx", "movsx", "movsxd", "bswap", "popcnt", "lzcnt", "tzcnt", "bsf", "bsr",
+    "cmove", "cmovne", "cmovz", "cmovnz", "cmovl", "cmovle", "cmovg", "cmovge", "cmovb", "cmovbe", "cmova",
+    "cmovae", "cmovs", "cmovns", "sete", "setne", "setz", "setnz", "setl", "setle", "setg", "setge", "setb",
+    "setbe", "seta", "setae", "sets", "setns", "setc", "setnc", "seto", "setno", "pop",
+))
+_ASM_NO_REG_WRITES = frozenset(("cmp", "test", "nop", "bt", "push", "prefetcht0", "prefetchnta"))
 _ASM_REL_LABEL_REF_RE = re.compile(r"(?:\brel\s+|\brip\s*\+\s*)([A-Za-z0-9_.$@]+)", re.IGNORECASE)
 _ASM_INVERT_JCC: Dict[str, str] = {
     "je": "jne", "jne": "je", "jz": "jnz", "jnz": "jz",
@@ -12096,6 +13552,174 @@ def _parse_asm_instruction(line: str) -> Optional[Tuple[str, List[str]]]:
     if len(parts) > 1:
         ops = [p.strip() for p in parts[1].split(",") if p.strip()]
     return mnemonic, ops
+
+
+def _forward_stack_loads(lines: List[str], parse: Callable[[str], Optional[Tuple[str, List[str]]]],
+                         label_only: Callable[[str], Optional[str]], stats: Dict[str, int]) -> bool:
+    """Pass F of the asm optimizer (see there); lines change in place.
+    Whether it changed any."""
+    changed = False
+    offset = 0                      # r12's movement since the run began (bytes)
+    held: Dict[int, List[str]] = {}  # stack cell (offset) -> registers equal to it, oldest first
+
+    def forget_register(reg: str) -> None:
+        for cell in list(held):
+            regs = [r for r in held[cell] if r != reg]
+            if regs:
+                held[cell] = regs
+            else:
+                del held[cell]
+
+    def cell_of(operand: str) -> Optional[int]:
+        m = _ASM_STACK_CELL_RE.match(operand)
+        if m is None:
+            return None
+        k = int(m.group(2) or 0)
+        return offset + (-k if m.group(1) == "-" else k)
+
+    for index, line in enumerate(lines):
+        if label_only(line) is not None:
+            offset = 0
+            held.clear()
+            continue
+        parsed = parse(line)
+        if parsed is None:
+            stripped = line.strip()
+            if stripped and not stripped.startswith(";"):
+                offset = 0
+                held.clear()      # a directive
+            continue
+        mnem, ops = parsed
+        # r12 moving by a constant: the cells keep their offsets.
+        if mnem in ("add", "sub") and len(ops) == 2 and ops[0] == "r12" and ops[1].isdigit():
+            offset += int(ops[1]) if mnem == "add" else -int(ops[1])
+            continue
+        if mnem == "mov" and len(ops) == 2 and ops[0] in _ASM_GPR64 and ops[0] not in ("r12", "rsp"):
+            cell = cell_of(ops[1])
+            if cell is not None:
+                regs = held.get(cell)
+                if regs:
+                    source = regs[0]
+                    if ops[0] in regs:
+                        lines[index] = ""
+                    else:
+                        lines[index] = _render_instruction("mov", [ops[0], source], line)
+                        forget_register(ops[0])
+                        held[cell].append(ops[0])
+                    stats["forwarded_stack_loads"] += 1
+                    changed = True
+                    continue
+                forget_register(ops[0])
+                held[cell] = [ops[0]]
+                continue
+        if mnem not in _ASM_DEST_WRITERS and mnem not in _ASM_NO_REG_WRITES:
+            offset = 0
+            held.clear()          # not modelled: ends the run
+            continue
+        dest = ops[0] if ops else ""
+        if mnem in _ASM_DEST_WRITERS:
+            family = _ASM_REG_FAMILY.get(dest.lower())
+            if family is not None:
+                if family == "r12":
+                    offset = 0
+                    held.clear()
+                    continue
+                forget_register(family)
+            elif "[" in dest:
+                cell = cell_of(dest)
+                if cell is None:
+                    held.clear()      # a store through another pointer
+                elif mnem == "mov" and len(ops) == 2 and ops[1] in _ASM_GPR64 and ops[1] not in ("r12", "rsp"):
+                    held[cell] = [ops[1]]       # a qword store (the cell's size is a qword or none)
+                    continue
+                else:
+                    held.pop(cell, None)
+            else:
+                offset = 0
+                held.clear()
+    return changed
+
+
+def _asm_stack_cell(operand: str, offset: int) -> Optional[int]:
+    """The data stack cell (byte offset, r12's movement added) an operand
+    [r12], [r12 + k] or [r12 - k] names, or None."""
+    m = _ASM_STACK_CELL_RE.match(operand)
+    if m is None:
+        return None
+    k = int(m.group(2) or 0)
+    return offset + (-k if m.group(1) == "-" else k)
+
+
+def _drop_dead_stack_stores(lines: List[str], parse: Callable[[str], Optional[Tuple[str, List[str]]]],
+                            label_only: Callable[[str], Optional[str]], stats: Dict[str, int]) -> bool:
+    """Pass G of the asm optimizer (see there); lines change in place.
+    Whether it changed any."""
+    changed = False
+    offset = 0
+    pending: Dict[int, int] = {}     # cell -> its last store's line, not read since
+    for index, line in enumerate(lines):
+        if label_only(line) is not None:
+            offset = 0
+            pending.clear()
+            continue
+        parsed = parse(line)
+        if parsed is None:
+            stripped = line.strip()
+            if stripped and not stripped.startswith(";"):
+                offset = 0
+                pending.clear()
+            continue
+        mnem, ops = parsed
+        if mnem in ("add", "sub") and len(ops) == 2 and ops[0] == "r12" and ops[1].isdigit():
+            offset += int(ops[1]) if mnem == "add" else -int(ops[1])
+            continue
+        if mnem not in _ASM_DEST_WRITERS and mnem not in _ASM_NO_REG_WRITES:
+            offset = 0
+            pending.clear()
+            continue
+        if ops and mnem in _ASM_DEST_WRITERS and _ASM_REG_FAMILY.get(ops[0].lower()) == "r12":
+            offset = 0
+            pending.clear()
+            continue
+        if (mnem == "mov" and len(ops) == 2 and "[" not in ops[1]
+                and (ops[1] in _ASM_GPR64 or ops[0].lower().startswith("qword"))):
+            cell = _asm_stack_cell(ops[0], offset)
+            if cell is not None:
+                # A store of all 8 bytes of the cell.
+                if cell in pending:
+                    lines[pending[cell]] = ""
+                    stats["removed_dead_stack_stores"] += 1
+                    changed = True
+                pending[cell] = index
+                continue
+        if mnem == "lea":
+            if any("r12" in op.lower() for op in ops[1:]):
+                pending.clear()       # the address of a cell
+            continue
+        for op in ops:
+            if "[" not in op:
+                continue
+            cell = _asm_stack_cell(op, offset)
+            if cell is None:
+                pending.clear()       # through another pointer or an index
+            else:
+                pending.pop(cell, None)
+    return changed
+
+
+def _asm_returns_early(body: str) -> bool:
+    """Whether an asm body has a `ret` before its last instruction: it
+    leaves the word from the middle, so an inlined copy would run on."""
+    seen_ret = False
+    for line in body.split("\n"):
+        code = line.split(";", 1)[0].strip()
+        if not code:
+            continue
+        if seen_ret:
+            return True
+        if code == "ret":
+            seen_ret = True
+    return False
 
 
 def _render_instruction(mnemonic: str, operands: Sequence[str], original: str) -> str:
@@ -12141,7 +13765,8 @@ def optimize_emitted_asm_text(
     if collect_pass_logs:
         return _optimize_emitted_asm_text_uncached(asm_text, collect_pass_logs=True)
     import hashlib
-    digest = hashlib.blake2b(asm_text.encode("utf-8"), digest_size=16).digest()
+    key = asm_text if not _OPT_DISABLED else asm_text + "\0" + ",".join(sorted(_OPT_DISABLED))
+    digest = hashlib.blake2b(key.encode("utf-8"), digest_size=16).digest()
     hit = _PEEPHOLE_MEMO.get(digest)
     if hit is None:
         packed = _PEEPHOLE_STORE.get(digest)
@@ -12181,11 +13806,10 @@ def _optimize_emitted_asm_text_uncached(
             "threaded_jump_targets": 0,
             "removed_unreachable_after_terminator": 0,
             "inverted_conditional_branches": 0,
-            "collapsed_redundant_jumps": 0,
             "removed_redundant_labels": 0,
             "collapsed_blank_runs": 0,
         }, []
-    lines = asm_text.splitlines()
+    lines = _split_asm_label_lines(asm_text.splitlines())
     _PARSE_SENTINEL = object()
     _parse_cache: Dict[str, object] = {}
     _is_code_cache: Dict[str, bool] = {}
@@ -12254,10 +13878,14 @@ def _optimize_emitted_asm_text_uncached(
         "threaded_jump_targets": 0,
         "removed_unreachable_after_terminator": 0,
         "inverted_conditional_branches": 0,
-        "collapsed_redundant_jumps": 0,
         "removed_redundant_labels": 0,
         "collapsed_blank_runs": 0,
+        "forwarded_stack_loads": 0,
+        "removed_dead_stack_stores": 0,
     }
+    # The rules in use (L2_OPT_DISABLE turns them off by name).
+    on_nop, on_self_move, on_trivial, on_thread, on_next, on_unreachable, on_invert, on_labels, on_forward, \
+        on_dead_stores, on_blank = (name not in _OPT_DISABLED for name in _ASM_OPT_RULES)
 
     def _next_code_index(arr: Sequence[str], i: int) -> int:
         j = i
@@ -12353,25 +13981,30 @@ def _optimize_emitted_asm_text_uncached(
                 stage_a.append(ln)
                 continue
             mnem, ops = parsed
-            if mnem == "nop":
+            if mnem == "nop" and on_nop:
                 stats["removed_nops"] += 1
                 changed = True
                 continue
-            if mnem in ("mov", "xchg") and len(ops) == 2 and ops[0] == ops[1]:
+            if ops and ops[0] in _ASM_GPR32:
+                # a 32-bit destination clears the register's upper half
+                stage_a.append(ln)
+                continue
+            if mnem in ("mov", "xchg") and len(ops) == 2 and ops[0] == ops[1] and on_self_move:
                 stats["removed_self_moves"] += 1
                 changed = True
                 continue
-            if mnem == "lea" and len(ops) == 2:
+            if mnem == "lea" and len(ops) == 2 and on_self_move:
                 m_lea = _ASM_LEA_SELF_RE.match(ops[1])
                 if m_lea is not None and m_lea.group(1) == ops[0]:
                     stats["removed_self_moves"] += 1
                     changed = True
                     continue
-            if mnem in ("add", "sub", "or", "xor", "shl", "shr", "sar") and len(ops) == 2 and ops[1] in ("0", "0x0"):
+            if mnem in ("add", "sub", "or", "xor", "shl", "shr", "sar") and len(ops) == 2 and ops[1] in ("0", "0x0") \
+                    and on_trivial:
                 stats["removed_trivial_arith"] += 1
                 changed = True
                 continue
-            if mnem in ("imul", "mul") and len(ops) == 2 and ops[1] in ("1", "0x1"):
+            if mnem in ("imul", "mul") and len(ops) == 2 and ops[1] in ("1", "0x1") and on_trivial:
                 stats["removed_trivial_arith"] += 1
                 changed = True
                 continue
@@ -12394,13 +14027,13 @@ def _optimize_emitted_asm_text_uncached(
                 continue
             if mnem == "jmp" or _ASM_JUMP_RE.match(mnem):
                 old_target = ops[0]
-                new_target = _resolve_jmp_chain(old_target, lines, lbl_pos)
+                new_target = _resolve_jmp_chain(old_target, lines, lbl_pos) if on_thread else old_target
                 if new_target != old_target:
                     lines[i] = _render_instruction(mnem, [new_target], ln)
                     stats["threaded_jump_targets"] += 1
                     changed = True
 
-                if mnem == "jmp":
+                if mnem == "jmp" and on_next:
                     j = _next_code_index(lines, i + 1)
                     if j >= 0:
                         label = _label_only(lines[j])
@@ -12421,7 +14054,7 @@ def _optimize_emitted_asm_text_uncached(
                 stage_c.append(ln)
                 continue
             parsed = _parse_cached(ln)
-            if unreachable and parsed is not None:
+            if unreachable and parsed is not None and on_unreachable:
                 stage_c.append("")
                 stats["removed_unreachable_after_terminator"] += 1
                 changed = True
@@ -12437,7 +14070,7 @@ def _optimize_emitted_asm_text_uncached(
         # Pass D: invert branch pattern: jcc L1 ; jmp L2 ; L1:
         _before_d = dict(stats)
         i = 0
-        while i < len(lines):
+        while on_invert and i < len(lines):
             hint_i = _instr_hint(lines[i])
             if not hint_i or hint_i[0] != "j" or hint_i == "jmp":
                 i += 1
@@ -12496,7 +14129,7 @@ def _optimize_emitted_asm_text_uncached(
                 continue
             prev_label_pending = False
 
-        if not has_adjacent_labels:
+        if not has_adjacent_labels or not on_labels:
             _record_pass(round_idx + 1, "E/label-collapse", _before_e, stats)
         else:
             alias: Dict[str, str] = {}
@@ -12546,18 +14179,27 @@ def _optimize_emitted_asm_text_uncached(
                             changed = True
             _record_pass(round_idx + 1, "E/label-collapse", _before_e, stats)
 
-        # Pass F: collapse back-to-back unconditional jumps.
-        _before_f = dict(stats)
-        for idx, ln in enumerate(lines):
-            if _instr_hint(ln) != "jmp":
-                continue
-            nxt = _next_code_index(lines, idx + 1)
-            if nxt >= 0:
-                if _instr_hint(lines[nxt]) == "jmp":
-                    lines[idx] = ""
-                    stats["collapsed_redundant_jumps"] += 1
-                    changed = True
-        _record_pass(round_idx + 1, "F/jump-collapse", _before_f, stats)
+        # Pass F: a load of a data stack cell that a register still holds
+        # (stored there or loaded from it since, in the same straight-line
+        # run) becomes a move from that register, or goes when it is the
+        # same register.  What the pass does not model ends the run: a
+        # label, a jump, a call, an instruction it does not know, a store
+        # through another pointer (it could point into the stack).
+        if on_forward:
+            _before_f = dict(stats)
+            if _forward_stack_loads(lines, _parse_cached, _label_only, stats):
+                changed = True
+            _record_pass(round_idx + 1, "F/forward-loads", _before_f, stats)
+
+        # Pass G: a store to a data stack cell that a later store in the same
+        # straight-line run overwrites before anything could read the cell
+        # goes.  A load of the cell, a memory operand through another pointer
+        # or an index, or the address of a cell taken (lea) keeps it.
+        if on_dead_stores:
+            _before_g = dict(stats)
+            if _drop_dead_stack_stores(lines, _parse_cached, _label_only, stats):
+                changed = True
+            _record_pass(round_idx + 1, "G/dead-stores", _before_g, stats)
 
         if not changed:
             break
@@ -12568,7 +14210,7 @@ def _optimize_emitted_asm_text_uncached(
     for ln in lines:
         if ln.strip() == "":
             blank_run += 1
-            if blank_run > 1:
+            if blank_run > 1 and on_blank:
                 stats["collapsed_blank_runs"] += 1
                 continue
         else:
@@ -12578,23 +14220,62 @@ def _optimize_emitted_asm_text_uncached(
     if collect_pass_logs:
         pass_logs.append(f"rounds_run={rounds_run}")
 
-    return "\n".join(optimized), stats, pass_logs
+    result = "\n".join(optimized)
+    if asm_text.endswith("\n"):
+        result += "\n"     # the text keeps its final newline
+    return result, stats, pass_logs
+
+
+class CoveragePoints:
+    """--coverage: the source lines a program records reaching, in the
+    order the code is emitted; point N is byte N of __l2_cov."""
+
+    def __init__(self) -> None:
+        self.points: List[Tuple[str, int, str]] = []      # (file, line, word)
+
+    def add(self, path: str, line: int, word: str) -> int:
+        self.points.append((path, line, word))
+        return len(self.points) - 1
+
+    def size(self) -> int:
+        """__l2_cov's size: whole pages (mapped over l2cov.out)."""
+        return max(4096, (len(self.points) + 4095) // 4096 * 4096)
+
+    def covmap(self) -> str:
+        """The map tools/l2cov.py reads: one point per line, `file:line word`."""
+        return "".join(f"{path}\t{line}\t{word}\n" for path, line, word in self.points)
 
 
 class FunctionEmitter:
     """Utility for emitting per-word assembly."""
 
-    def __init__(self, text: List[str], debug_enabled: bool = False) -> None:
+    def __init__(self, text: List[str], debug_enabled: bool = False,
+                 coverage: Optional[CoveragePoints] = None, word: str = "") -> None:
         self.text = text
         self.debug_enabled = debug_enabled
         self._current_loc: Optional[SourceLocation] = None
         self._generated_debug_path = "<generated>"
+        self.coverage = coverage
+        self.word = word
+        self._coverage_line: Optional[Tuple[str, int]] = None
 
     def _emit_line_directive(self, line: int, path: str, increment: int) -> None:
         escaped = path.replace("\\", "\\\\").replace('"', '\\"')
         self.text.append(f'%line {line}+{increment} "{escaped}"')
 
     def set_location(self, loc) -> None:
+        if self.coverage is not None and loc is not None and hasattr(loc, "path") and hasattr(loc, "line"):
+            key = (os.path.realpath(str(loc.path)), loc.line)
+            if key != self._coverage_line:
+                self._coverage_line = key
+                if self.debug_enabled:
+                    self._set_debug_location(loc)
+                index = self.coverage.add(key[0], key[1], self.word)
+                self.text.append(f"    mov byte [rel __l2_cov + {index}], 1")
+                return
+        self._set_debug_location(loc)
+
+    def _set_debug_location(self, loc) -> None:
         if not self.debug_enabled:
             return
         # Defensive: if loc is a Token, convert to SourceLocation, did not have a better solution, works for me
@@ -12717,6 +14398,14 @@ def _ct_int_division(lhs: int, rhs: int, remainder: bool) -> int:
     return _int_trunc_mod(lhs, rhs) if remainder else _int_trunc_div(lhs, rhs)
 
 
+def _ct_uint_division(lhs: int, rhs: int, remainder: bool) -> int:
+    if rhs == 0:
+        raise ParseError("integer division overflow or division by zero at compile time",
+                         code="ct-argument-invalid")
+    a, b = lhs & 0xFFFFFFFFFFFFFFFF, rhs & 0xFFFFFFFFFFFFFFFF
+    return _wrap_i64(a % b if remainder else a // b)
+
+
 def _ct_native_binary(func: Callable[[int, int], int]) -> Callable[[List[Any]], bool]:
     low, high = -_I64_SIGN_, _I64_SIGN_
 
@@ -12801,6 +14490,12 @@ _ASM_LOGICAL = (_ASM_POP_TOP + "mov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rb
 _ASM_DIVIDE = "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], {}"
 _ASM_SHIFT = "mov rcx, [r12]\nadd r12, 8\n{} qword [r12], cl"
 _ASM_MINMAX = "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\n{} rbx, rax\nmov [r12], rbx"
+_ASM_UDIVIDE = "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], {}"
+
+
+def _u64(value: int) -> int:
+    """A cell read as unsigned."""
+    return value & 0xFFFFFFFFFFFFFFFF
 
 # Arithmetic and ordering on a non-integer, non-string CT value (a list,
 # map, Token, nil) is a ct-argument-type error instead of handle arithmetic.
@@ -12847,6 +14542,19 @@ _CT_NATIVE_EQUIVALENTS: Dict[str, Callable[[List[Any]], bool]] = {
     "inc qword [r12]": _ct_native_strict(_ct_native_unary(lambda a: _wrap_i64(a + 1))),
     "dec qword [r12]": _ct_native_strict(_ct_native_unary(lambda a: _wrap_i64(a - 1))),
     _ASM_MINMAX.format("cmovg"): _ct_native_strict(_ct_native_binary(lambda a, b: min(a, b))),
+    # Unsigned words (core.sl): the cells as 0 .. 2^64-1.
+    _ASM_COMPARE.format("setb bl"): _ct_native_strict(_ct_native_binary(lambda a, b: 1 if _u64(a) < _u64(b) else 0)),
+    _ASM_COMPARE.format("seta bl"): _ct_native_strict(_ct_native_binary(lambda a, b: 1 if _u64(a) > _u64(b) else 0)),
+    _ASM_COMPARE.format("setbe bl"): _ct_native_strict(_ct_native_binary(
+        lambda a, b: 1 if _u64(a) <= _u64(b) else 0)),
+    _ASM_COMPARE.format("setae bl"): _ct_native_strict(_ct_native_binary(
+        lambda a, b: 1 if _u64(a) >= _u64(b) else 0)),
+    _ASM_UDIVIDE.format("rax"): _ct_native_strict(_ct_native_binary(lambda a, b: _ct_uint_division(a, b, False))),
+    _ASM_UDIVIDE.format("rdx"): _ct_native_strict(_ct_native_binary(lambda a, b: _ct_uint_division(a, b, True))),
+    _ASM_MINMAX.format("cmova"): _ct_native_strict(_ct_native_binary(
+        lambda a, b: b if _u64(a) > _u64(b) else a)),
+    _ASM_MINMAX.format("cmovb"): _ct_native_strict(_ct_native_binary(
+        lambda a, b: b if _u64(a) < _u64(b) else a)),
     _ASM_MINMAX.format("cmovl"): _ct_native_strict(_ct_native_binary(lambda a, b: max(a, b))),
     ("mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\ncmp rcx, rbx\ncmovl rcx, rbx\n"
      "cmp rcx, rax\ncmovg rcx, rax\nmov [r12 + 16], rcx\nadd r12, 16"): _ct_native_strict(_ct_native_clamp),
@@ -13013,7 +14721,100 @@ _ASM_AUTO_INLINE_THRESHOLD = 8
 _RE_ASM_CALL = re.compile(r"\bcall\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 _RE_ASM_GLOBAL = re.compile(r"\bglobal\s+([A-Za-z_][A-Za-z0-9_]*)\b")
 _RE_ASM_EXTERN = re.compile(r"\bextern\s+([A-Za-z_][A-Za-z0-9_]*)\b")
-_RE_ASM_CALL_EXTRACT = re.compile(r"call\s+(?:qword\s+)?(?:\[rel\s+([A-Za-z0-9_.$@]+)\]|([A-Za-z0-9_.$@]+))")
+_RE_ASM_EXTERN_LINE = re.compile(r"^(\s*)extern\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:;.*)?$")
+# Labels the runtime prelude, data and bss define.
+_RUNTIME_SYMBOLS = frozenset({"sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top", "print_buf",
+                              "print_buf_end", "persistent", "list_capture_sp", "list_capture_tmp",
+                              "list_capture_stack", "data_start", "data_end"})
+_RE_ASM_CALL_EXTRACT = re.compile(r"\bcall\s+(?:qword\s+)?(?:\[rel\s+([A-Za-z0-9_.$@]+)\]|([A-Za-z0-9_.$@]+))")
+
+
+def _callback_asm_body(target: str, arg_types: Sequence[str], ret_type: str) -> str:
+    """The body of a callback's NAME.cb: push the address of a SysV entry
+    point that runs the word on the program's stacks.  Called from C, it
+    takes the stack pointers the program's C call recorded (l2_c_stacks);
+    called from a signal handler while L2 code ran, the registers.  It works
+    512 bytes below them (cells the interrupted code may hold there) and puts
+    the record back when it returns (the word's own C calls clear it)."""
+    label = sanitize_label(target)
+    entry = f"l2cb_{label}"
+    lines = [
+        f"    lea rax, [rel {entry}]",
+        "    sub r12, 8",
+        "    mov [r12], rax",
+        "    ret",
+        f"{entry}:",
+        "    push rbp",
+        "    mov rbp, rsp",
+        "    push rbx",
+        "    push r12",
+        "    push r13",
+        "    push r14",
+        "    push r15",
+        "    push qword [rel l2_c_stacks]",
+        "    push qword [rel l2_c_stacks + 8]",
+        "    sub rsp, 8",
+        "    mov rax, [rel l2_c_stacks]",
+        "    test rax, rax",
+        f"    jz {entry}_stacks",
+        "    mov r12, rax",
+        "    mov r13, [rel l2_c_stacks + 8]",
+        f"{entry}_stacks:",
+        "    sub r12, 512",
+        "    sub r13, 512",
+    ]
+    count = len(arg_types)
+    if count:
+        lines.append(f"    sub r12, {8 * count}")
+    int_regs = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
+    gp = xmm = stacked = 0
+    for index, c_type in enumerate(arg_types):
+        offset = 8 * (count - 1 - index)
+        dest = f"[r12 + {offset}]" if offset else "[r12]"
+        sse = c_type in ("double", "float")
+        # An int, short, char or bool argument: the bits above it are not
+        # the caller's (the ABI leaves them undefined), so it is extended
+        # by its type; a float becomes the double L2 works with.
+        extension = None if sse else _c_return_extension(c_type)
+        if sse and xmm < 8:
+            if c_type == "float":
+                lines.append(f"    cvtss2sd xmm{xmm}, xmm{xmm}")
+            lines.append(f"    movq rax, xmm{xmm}")
+            lines.append(f"    mov {dest}, rax")
+            xmm += 1
+        elif not sse and gp < 6:
+            if extension is None:
+                lines.append(f"    mov {dest}, {int_regs[gp]}")
+            else:
+                lines.append(f"    mov rax, {int_regs[gp]}")
+                lines.append(f"    {extension}")
+                lines.append(f"    mov {dest}, rax")
+            gp += 1
+        else:
+            lines.append(f"    mov rax, [rbp + {16 + 8 * stacked}]")
+            if c_type == "float":
+                lines.append("    movq xmm15, rax")
+                lines.append("    cvtss2sd xmm15, xmm15")
+                lines.append("    movq rax, xmm15")
+            elif extension is not None:
+                lines.append(f"    {extension}")
+            lines.append(f"    mov {dest}, rax")
+            stacked += 1
+    lines.append(f"    call {label}")
+    if ret_type != "void":
+        lines.append("    mov rax, [r12]")
+        if ret_type in ("double", "float"):
+            lines.append("    movq xmm0, rax")
+            if ret_type == "float":
+                lines.append("    cvtsd2ss xmm0, xmm0")
+    lines.extend(["    add rsp, 8", "    pop qword [rel l2_c_stacks + 8]", "    pop qword [rel l2_c_stacks]",
+                  "    pop r15", "    pop r14", "    pop r13", "    pop r12", "    pop rbx", "    pop rbp", "    ret"])
+    return "\n" + "\n".join(lines) + "\n"
+
+
+def _is_callback_definition(definition: "AsmDefinition") -> bool:
+    """A NAME.cb word made by a `callback` declaration."""
+    return definition.name.endswith(".cb") and definition.body.startswith("\n    lea rax, [rel l2cb_")
 
 
 def _is_identifier(text: str) -> bool:
@@ -13051,10 +14852,39 @@ _C_FIELD_TYPE_ALIASES: Dict[str, str] = {
     "ptr": "void*",
 }
 
+# The 32-bit general registers: writing one clears the upper half of its
+# 64-bit register, so `mov eax, eax` or `add eax, 0` is not a no-op.
+_ASM_GPR32 = frozenset((
+    "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp",
+    "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d",
+))
+
+
+def _c_return_extension(type_name: str) -> Optional[str]:
+    """The instruction widening a C function's integer result narrower than
+    64 bits in rax (the ABI leaves the bits above it undefined), sign- or
+    zero-extended by the type; None for other types."""
+    t = _canonical_c_type_name(type_name)
+    info = _C_SCALAR_TYPE_INFO.get(t)
+    if info is None or info[2] != "INTEGER" or info[0] not in (1, 2, 4):
+        return None
+    unsigned = t.startswith("unsigned") or t.startswith("uint") or t in ("bool", "_Bool")
+    if info[0] == 4:
+        return "mov eax, eax" if unsigned else "movsxd rax, eax"
+    src = "al" if info[0] == 1 else "ax"
+    return f"movzx eax, {src}" if unsigned else f"movsx rax, {src}"
+
+
 _C_SCALAR_TYPE_INFO: Dict[str, Tuple[int, int, str]] = {
     "char": (1, 1, "INTEGER"),
     "signed char": (1, 1, "INTEGER"),
     "unsigned char": (1, 1, "INTEGER"),
+    "int8_t": (1, 1, "INTEGER"),
+    "uint8_t": (1, 1, "INTEGER"),
+    "bool": (1, 1, "INTEGER"),
+    "_Bool": (1, 1, "INTEGER"),
+    "int16_t": (2, 2, "INTEGER"),
+    "uint16_t": (2, 2, "INTEGER"),
     "short": (2, 2, "INTEGER"),
     "short int": (2, 2, "INTEGER"),
     "unsigned short": (2, 2, "INTEGER"),
@@ -13114,6 +14944,10 @@ def _c_type_size_align_class(
                 f"unknown cstruct '{struct_name}' used in extern signature",
                 code="extern-type-invalid",
             )
+        return layout.size, layout.align, "STRUCT", layout
+    # A cstruct's own name (a typedef'd struct, `Vec` for struct Vec).
+    layout = cstruct_layouts.get(t)
+    if layout is not None:
         return layout.size, layout.align, "STRUCT", layout
     # Preserve backward compatibility for unknown scalar-ish names.
     return 8, 8, "INTEGER", None
@@ -13254,10 +15088,11 @@ def _normalize_c_type_tokens(tokens: Sequence[str], *, allow_default: bool) -> s
 
 
 def _ctype_uses_sse(type_name: Optional[str]) -> bool:
+    """Whether a C value of this type travels in an SSE register (a pointer,
+    `double*` too, does not)."""
     if type_name is None:
         return False
-    base = type_name.rstrip("*")
-    return base in {"float", "double"}
+    return _canonical_c_type_name(type_name) in {"float", "double"}
 
 
 def _parse_string_literal(token: Token) -> Optional[str]:
@@ -13376,6 +15211,904 @@ class _CTHandleTable:
 # § 14. Assembler: emission and optimization
 # ---------------------------------------------------------------------------
 
+# The stdlib :asm words the stack cache models, by body (as _asm_body_key
+# gives it, a final `ret` left out): what each does to the stack.
+_STACK_CACHE_OPS: Dict[str, str] = {
+    "mov rax, [r12]\nsub r12, 8\nmov [r12], rax": "dup",
+    "add r12, 8": "drop",
+    "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov [r12], rbx\nmov [r12 + 8], rax": "swap",
+    "mov rax, [r12 + 8]\nsub r12, 8\nmov [r12], rax": "over",
+    "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rcx\nmov [r12 + 8], rax\nmov [r12 + 16], rbx": "rot",
+    "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rbx\nmov [r12 + 8], rcx\nmov [r12 + 16], rax": "-rot",
+    "mov rax, [r12]\nadd r12, 8\nmov [r12], rax": "nip",
+    "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rax\nmov [r12 + 8], rbx\nmov [r12 + 16], rax": "tuck",
+    "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax": "2dup",
+    "add r12, 16": "2drop",
+    ("mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\n"
+     "mov [r12], rcx\nmov [r12 + 8], rdx\nmov [r12 + 16], rax\nmov [r12 + 24], rbx"): "2swap",
+    "mov rax, [r12 + 16]\nmov rbx, [r12 + 24]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax": "2over",
+    _ASM_POP_TOP + "add qword [r12], rax": "add",
+    _ASM_POP_TOP + "sub qword [r12], rax": "sub",
+    _ASM_POP_TOP + "imul qword [r12]\nmov [r12], rax": "imul",
+    _ASM_POP_TOP + "and qword [r12], rax": "and",
+    _ASM_POP_TOP + "or qword [r12], rax": "or",
+    _ASM_POP_TOP + "xor qword [r12], rax": "xor",
+    _ASM_SHIFT.format("shl"): "shl",
+    _ASM_SHIFT.format("sal"): "shl",
+    _ASM_SHIFT.format("shr"): "shr",
+    _ASM_SHIFT.format("sar"): "sar",
+    _ASM_COMPARE.format("sete bl"): "e",
+    _ASM_COMPARE.format("setne bl"): "ne",
+    _ASM_COMPARE.format("setl bl"): "l",
+    _ASM_COMPARE.format("setg bl"): "g",
+    _ASM_COMPARE.format("setle bl"): "le",
+    _ASM_COMPARE.format("setge bl"): "ge",
+    "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax": "not",
+    _ASM_DIVIDE.format("rax"): "/",
+    _ASM_DIVIDE.format("rdx"): "%",
+    "mov rax, [r12]\nneg rax\nmov [r12], rax": "neg",
+    "not qword [r12]": "bnot",
+    "inc qword [r12]": "inc",
+    "dec qword [r12]": "dec",
+    "mov rax, [r12]\nmov rax, [rax]\nmov [r12], rax": "@",
+    "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], rax": "!",
+    "mov rax, [r12]\nmovzx rax, byte [rax]\nmov [r12], rax": "c@",
+    "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], al": "c!",
+    "mov rax, [r13]\nsub r12, 8\nmov [r12], rax": "r@",
+    "mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax": ">r",
+    "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax": "r>",
+    "add r13, 8": "rdrop",
+}
+
+# Pop the operands, push the results (bottom first, by operand index:
+# 0 is the deepest operand).
+_STACK_CACHE_SHUFFLES: Dict[str, Tuple[int, Tuple[int, ...]]] = {
+    "dup": (1, (0, 0)), "drop": (1, ()), "swap": (2, (1, 0)), "over": (2, (0, 1, 0)),
+    "rot": (3, (1, 2, 0)), "-rot": (3, (2, 0, 1)), "nip": (2, (1,)), "tuck": (2, (1, 0, 1)),
+    "2dup": (2, (0, 1, 0, 1)), "2drop": (2, ()), "2swap": (4, (2, 3, 0, 1)), "2over": (4, (0, 1, 2, 3, 0, 1)),
+}
+_STACK_CACHE_REGS = ("rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11")
+# At a loop head the top cell of the stack is in _LOOP_TOP, and a for
+# loop's counter in _LOOP_COUNTER (registers the cache hands out last).
+_LOOP_TOP = "r10"
+_LOOP_COUNTER = "r9"
+
+
+def _loop_head_labels(body: Sequence[Op]) -> Set[str]:
+    """The labels a later jump or branch goes back to."""
+    seen: Set[Any] = set()
+    heads: Set[str] = set()
+    for node in body:
+        kind = node._opcode
+        if kind == OP_LABEL:
+            seen.add(node.data)
+        elif (kind == OP_JUMP or kind == OP_BRANCH_ZERO) and node.data in seen:
+            heads.add(node.data)
+    return heads
+_STACK_CACHE_BYTE = {"rax": "al", "rbx": "bl", "rcx": "cl", "rdx": "dl", "rsi": "sil", "rdi": "dil",
+                     "r8": "r8b", "r9": "r9b", "r10": "r10b", "r11": "r11b"}
+_STACK_CACHE_INVERT = {"e": "ne", "ne": "e", "l": "ge", "ge": "l", "g": "le", "le": "g"}
+_STACK_CACHE_MIRROR = {"e": "e", "ne": "ne", "l": "g", "g": "l", "le": "ge", "ge": "le"}
+
+
+# What a word inlined without being marked inline may contain: plain code,
+# no return, no list capture, no words that leave or enter by address.
+_AUTO_INLINE_OPS = frozenset({OP_WORD, OP_LITERAL, OP_WORD_PTR, OP_BRANCH_ZERO, OP_JUMP, OP_LABEL,
+                              OP_FOR_BEGIN, OP_FOR_END, OP_FOR_DROP})
+_AUTO_INLINE_NEVER_CALLS = frozenset({"jmp", "call", "ret"})
+# The auto-inline limits of -O1 (the default) and -O2.
+AUTO_INLINE_OPS_O1 = 6
+AUTO_INLINE_OPS_O2 = 16
+# -O2: the limit for a call with a constant on top.
+AUTO_INLINE_OPS_CONSTANT = 32
+
+
+def _division_magic(d: int) -> Tuple[int, int]:
+    """The multiplier (a signed 64-bit value) and shift for truncating
+    signed division by d (d >= 3, not a power of two): the high half of
+    n * multiplier (plus n when the multiplier is negative), shifted right
+    by shift, plus 1 when n < 0, is n / d."""
+    two63 = 1 << 63
+    anc = two63 - 1 - two63 % d
+    p = 63
+    q1, r1 = two63 // anc, two63 % anc
+    q2, r2 = two63 // d, two63 % d
+    while True:
+        p += 1
+        q1, r1 = 2 * q1, 2 * r1
+        if r1 >= anc:
+            q1 += 1
+            r1 -= anc
+        q2, r2 = 2 * q2, 2 * r2
+        if r2 >= d:
+            q2 += 1
+            r2 -= d
+        delta = d - r2
+        if not (q1 < delta or (q1 == delta and r1 == 0)):
+            break
+    return _wrap_i64(q2 + 1), p - 64
+
+
+def _asm_code(line: str) -> str:
+    """An assembly line without its comment, its whitespace runs as one space."""
+    return " ".join(line.split(";", 1)[0].split())
+
+
+def _imm32(value: int) -> bool:
+    return -0x80000000 <= value <= 0x7FFFFFFF
+
+
+def _r12_cell(offset: int) -> str:
+    if offset == 0:
+        return "[r12]"
+    return f"[r12 + {offset}]" if offset > 0 else f"[r12 - {-offset}]"
+
+
+def _tail_position(body: Sequence[Op], idx: int) -> bool:
+    """Whether the word returns right after body[idx]: what follows it is
+    the end of the body or a `ret`, through labels and jumps (the end of an
+    if/else branch)."""
+    labels: Optional[Dict[Any, int]] = None
+    seen: Set[int] = set()
+    j = idx + 1
+    n = len(body)
+    while True:
+        while j < n and body[j]._opcode == OP_LABEL:
+            j += 1
+        if j >= n or body[j]._opcode == OP_RET:
+            return True
+        if body[j]._opcode != OP_JUMP:
+            return False
+        if labels is None:
+            labels = {}
+            for k, node in enumerate(body):
+                if node._opcode == OP_LABEL and node.data not in labels:
+                    labels[node.data] = k
+        target = labels.get(body[j].data)
+        if target is None or target in seen:
+            return False
+        seen.add(target)
+        j = target + 1
+
+
+_ASM_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$.@?")
+
+
+def _asm_names(text: str) -> List[str]:
+    """The names (runs of label characters) in a piece of assembly."""
+    names: List[str] = []
+    start = -1
+    for i, ch in enumerate(text):
+        if ch in _ASM_NAME_CHARS:
+            if start < 0:
+                start = i
+        elif start >= 0:
+            names.append(text[start:i])
+            start = -1
+    if start >= 0:
+        names.append(text[start:])
+    return names
+
+
+def _drop_unused_words(text: List[str], blocks: Sequence[Tuple[Any, ...]],
+                       data: Sequence[str]) -> List[str]:
+    """text without the words nothing uses any more: a word whose every use
+    was inlined is emitted but not called.  A word is kept when it is main,
+    _start or `preserve`, or when its label is named outside the words (the
+    prelude, the startup code, data) or in a word kept."""
+    if not blocks:
+        return text
+    index = {block[0]: i for i, block in enumerate(blocks)}
+    in_block = [False] * len(text)
+    for _, start, end, *_rest in blocks:
+        for k in range(start, end):
+            in_block[k] = True
+    kept = [False] * len(blocks)
+    work: List[int] = []
+
+    def reach(names: Iterable[str]) -> None:
+        for name in names:
+            i = index.get(name)
+            if i is not None and not kept[i]:
+                kept[i] = True
+                work.append(i)
+
+    reach(block[0] for block in blocks if block[3])
+    for k, line in enumerate(text):
+        if not in_block[k]:
+            reach(_asm_names(line))
+    for line in data:
+        reach(_asm_names(line))
+    while work:
+        _, start, end, *_rest = blocks[work.pop()]
+        for k in range(start, end):
+            reach(_asm_names(text[k].split(";", 1)[0]))
+    if all(kept):
+        return text
+    drop = [False] * len(text)
+    for i, (_, start, end, *_rest) in enumerate(blocks):
+        if not kept[i]:
+            for k in range(start, end):
+                drop[k] = True
+    return [line for k, line in enumerate(text) if not drop[k]]
+
+
+class _StackCache:
+    """Top-of-stack caching within a word: the stdlib's stack words,
+    arithmetic, comparisons, memory access and `with` cells work on values
+    held in registers (or known constants, frame addresses, cells of the
+    stack not yet read) instead of on the stack in memory.  The stack is
+    written back (flushed) before anything the cache does not model: a
+    call, a label, a jump, a return, any other word.
+
+    A value is ("k", n) a constant, ("r", reg) a register, ("m", s) cell s
+    of the stack as it was at the last flush ([r12 + 8*s]), ("f", off) the
+    address rbp - off, or ("c", cc, a, b) the flag of `cmp a, b` (a a
+    register, b a register or a 32-bit constant) not computed yet."""
+
+    __slots__ = ("emit", "push_literal", "base", "vals", "held", "cells", "rtop", "align", "loop_heads")
+
+    def __init__(self, emit: Callable[[str], None], push_literal: Callable[[int], None]) -> None:
+        self.emit = emit
+        self.push_literal = push_literal
+        self.base = 0          # cells of the stack in memory consumed (r12 not moved yet)
+        self.vals: List[tuple] = []
+        self.held: List[str] = []   # registers of the operands of the op being emitted
+        self.cells: Dict[str, int] = {}   # register -> the stack cell it holds unchanged
+        self.rtop: Optional[str] = None   # a register holding [r13], the top of the return stack
+        self.align = False     # loop heads aligned to 16 bytes (--align)
+        # Labels a later jump goes back to (begin/while loop heads): every
+        # way in leaves the top cell in _LOOP_TOP (see enter_loop_head).
+        self.loop_heads: Set[str] = set()
+
+    # -- registers -------------------------------------------------------
+
+    @staticmethod
+    def _regs(value: tuple) -> Tuple[str, ...]:
+        kind = value[0]
+        if kind == "r":
+            return (value[1],)
+        if kind == "c":
+            return _StackCache._regs(value[2]) + _StackCache._regs(value[3])
+        return ()
+
+    def _used(self) -> Set[str]:
+        used = set(self.held)
+        for value in self.vals:
+            used.update(self._regs(value))
+        return used
+
+    def _free_count(self) -> int:
+        used = self._used()
+        return sum(1 for reg in _STACK_CACHE_REGS if reg not in used)
+
+    def _alloc(self) -> str:
+        used = self._used()
+        for reg in _STACK_CACHE_REGS:
+            if reg not in used:
+                self.cells.pop(reg, None)
+                if reg == self.rtop:
+                    self.rtop = None
+                return reg
+        raise CompileError("stack cache ran out of registers", code="internal-emitter")
+
+    def _pop(self) -> tuple:
+        if self.vals:
+            value = self.vals.pop()
+        else:
+            value = ("m", self.base)
+            self.base += 1
+        self.held.extend(self._regs(value))
+        return value
+
+    def _load(self, value: tuple) -> str:
+        """A register holding value (it may be shared: read it only)."""
+        kind = value[0]
+        if kind == "r":
+            return value[1]
+        if kind == "m":
+            reg = self._cell_reg(value[1])
+            if reg is None:
+                reg = self._alloc()
+                self.emit(f"    mov {reg}, {_r12_cell(8 * value[1])}")
+                self.cells[reg] = value[1]
+        else:
+            reg = self._alloc()
+        if kind == "k":
+            self.emit(f"    mov {reg}, {value[1]}")
+        elif kind == "m":
+            # Every copy of that cell is now in the register.
+            vals = self.vals
+            for i in range(len(vals)):
+                if vals[i] == value:
+                    vals[i] = ("r", reg)
+        elif kind == "f":
+            self.emit(f"    lea {reg}, [rbp - {value[1]}]")
+        else:
+            self._compare(value)
+            byte = _STACK_CACHE_BYTE[reg]
+            self.emit(f"    set{value[1]} {byte}")
+            self.emit(f"    movzx {reg}, {byte}")
+        self.held.append(reg)
+        return reg
+
+    def _alloc_besides(self, avoid: Sequence[str]) -> str:
+        used = self._used()
+        for reg in _STACK_CACHE_REGS:
+            if reg not in used and reg not in avoid:
+                self.cells.pop(reg, None)
+                if reg == self.rtop:
+                    self.rtop = None
+                self.held.append(reg)
+                return reg
+        raise CompileError("stack cache ran out of registers", code="internal-emitter")
+
+    def _evict(self, reg: str, avoid: Sequence[str] = ("rax", "rdx")) -> None:
+        """Move the values in reg to another register (not one of avoid)."""
+        new = self._alloc_besides(avoid)
+        self.held = []
+        self.emit(f"    mov {new}, {reg}")
+
+        def rename(value: tuple) -> tuple:
+            if value[0] == "r":
+                return ("r", new) if value[1] == reg else value
+            if value[0] == "c":
+                return ("c", value[1], rename(value[2]), rename(value[3]))
+            return value
+        self.vals = [rename(value) for value in self.vals]
+        if reg in self.cells:
+            self.cells[new] = self.cells.pop(reg)
+
+    def _load_into(self, value: tuple, reg: str) -> None:
+        """Put value in reg (free for it)."""
+        kind = value[0]
+        if kind == "k":
+            self.emit(f"    mov {reg}, {value[1]}")
+        elif kind == "r":
+            self.emit(f"    mov {reg}, {value[1]}")
+        elif kind == "m":
+            src = self._cell_reg(value[1])
+            self.emit(f"    mov {reg}, {src if src is not None else _r12_cell(8 * value[1])}")
+        elif kind == "f":
+            self.emit(f"    lea {reg}, [rbp - {value[1]}]")
+        else:
+            self._compare(value)
+            byte = _STACK_CACHE_BYTE[reg]
+            self.emit(f"    set{value[1]} {byte}")
+            self.emit(f"    movzx {reg}, {byte}")
+        # reg holds no stack cell, nor the top of the return stack, now.
+        self.cells.pop(reg, None)
+        if self.rtop == reg:
+            self.rtop = None
+
+    def _cell_reg(self, slot: int) -> Optional[str]:
+        """A register known to hold stack cell slot."""
+        for reg in _STACK_CACHE_REGS:
+            if self.cells.get(reg) == slot:
+                return reg
+        return None
+
+    def _compare(self, value: tuple) -> None:
+        b = value[3]
+        self.emit(f"    cmp {value[2][1]}, {b[1]}")
+
+    def _writable(self, value: tuple, *others: tuple) -> str:
+        """A register holding value that may be changed."""
+        if value[0] == "r":
+            reg = value[1]
+            if not self._shared(reg, others):
+                self.cells.pop(reg, None)
+                return reg
+            new = self._alloc()
+            self.emit(f"    mov {new}, {reg}")
+            self.held.append(new)
+            return new
+        if value[0] == "c":
+            return self._load(value)
+        if value[0] == "m":
+            reg = self._cell_reg(value[1])
+            if reg is not None:
+                if not self._shared(reg, others):
+                    self.cells.pop(reg, None)
+                    self.held.append(reg)
+                    return reg
+                new = self._alloc()
+                self.emit(f"    mov {new}, {reg}")
+                self.held.append(new)
+                return new
+        reg = self._alloc()
+        if value[0] == "k":
+            self.emit(f"    mov {reg}, {value[1]}")
+        elif value[0] == "m":
+            self.emit(f"    mov {reg}, {_r12_cell(8 * value[1])}")
+        else:
+            self.emit(f"    lea {reg}, [rbp - {value[1]}]")
+        self.held.append(reg)
+        return reg
+
+    def _shared(self, reg: str, others: Sequence[tuple]) -> bool:
+        """Whether reg must keep its value: another value, or the top of
+        the return stack, is in it."""
+        return (reg == self.rtop or any(reg in self._regs(v) for v in self.vals)
+                or any(reg in self._regs(o) for o in others))
+
+    def _operand(self, value: tuple) -> str:
+        """value as the source operand of an instruction."""
+        kind = value[0]
+        if kind == "r":
+            return value[1]
+        if kind == "k" and _imm32(value[1]):
+            return str(value[1])
+        if kind == "m":
+            reg = self._cell_reg(value[1])
+            return reg if reg is not None else _r12_cell(8 * value[1])
+        return self._load(value)
+
+    # -- flushing --------------------------------------------------------
+
+    def active(self) -> bool:
+        return self.base != 0 or bool(self.vals)
+
+    def forget(self) -> None:
+        """Code not modeled here may change any register (and the stack)."""
+        self.rtop = None
+        self.cells = {}
+
+    def flush(self, literals: bool = False) -> None:
+        """Write the cached values back: the stack in memory as the code
+        not modeled here expects it.  With literals, constants on top are
+        pushed as literals (what the words that take a literal count from
+        the emitted code look for)."""
+        if not self.base and not self.vals:
+            return
+        top = len(self.vals)
+        while literals and top and self.vals[top - 1][0] == "k":
+            top -= 1
+        consts = [v[1] for v in self.vals[top:]]
+        del self.vals[top:]
+        n = len(self.vals)
+        if n or self.base:
+            base = self.base
+            dests = {base - 1 - j for j in range(n)}
+            for j in range(n):
+                value = self.vals[j]
+                if value[0] == "c":
+                    reg = self._load(value)
+                    self.vals[j] = ("r", reg)
+            for j in range(n):
+                value = self.vals[j]
+                if value[0] == "m" and value[1] != base - 1 - j and value[1] in dests:
+                    self._load(value)
+            stored: Dict[str, int] = {}
+            for j in range(n):
+                value = self.vals[j]
+                cell = _r12_cell(8 * (base - 1 - j))
+                kind = value[0]
+                if kind == "m" and value[1] == base - 1 - j:
+                    continue
+                if kind == "r" and self.cells.get(value[1]) == base - 1 - j:
+                    stored[value[1]] = n - 1 - j
+                    continue
+                if kind == "k" and _imm32(value[1]):
+                    self.emit(f"    mov qword {cell}, {value[1]}")
+                    continue
+                reg = self._load(self.vals[j])
+                self.emit(f"    mov {cell}, {reg}")
+                stored[reg] = n - 1 - j
+            delta = 8 * (base - n)
+            if delta > 0:
+                self.emit(f"    add r12, {delta}")
+            elif delta < 0:
+                self.emit(f"    sub r12, {-delta}")
+            # A register stored is the cell it went to, counted from the new top.
+            self.cells = stored
+        else:
+            self.cells = {}
+        self.base = 0
+        self.vals = []
+        self.held = []
+        for value in consts:
+            self.push_literal(value)
+
+    # -- ops -------------------------------------------------------------
+
+    def _room(self) -> None:
+        if len(self.vals) > 5 or self._free_count() < 4:
+            self.flush()
+
+    def literal(self, value: int) -> None:
+        self._room()
+        self.vals.append(("k", value))
+
+    def frame_cell(self, offset: int) -> None:
+        self._room()
+        self.vals.append(("f", offset))
+
+    def word(self, op: str) -> bool:
+        """Emit the stdlib word op (a _STACK_CACHE_OPS name); False when it
+        cannot be done here (a shift by a count not known)."""
+        shift = op in ("shl", "shr", "sar")
+        if shift and (not self.vals or self.vals[-1][0] != "k"):
+            return False
+        self._room()
+        if shift and (not self.vals or self.vals[-1][0] != "k"):
+            return False      # the count went out with the flush
+        if op in ("/", "%"):
+            # idiv takes rax and rdx: values below the operands move out.
+            if self.rtop in ("rax", "rdx"):
+                self.rtop = None
+            for reg in ("rax", "rdx"):
+                if any(reg in self._regs(value) for value in self.vals[:-2]):
+                    self._evict(reg)
+        self.held = []
+        try:
+            self._word(op)
+        finally:
+            self.held = []
+        return True
+
+    def _word(self, op: str) -> None:
+        emit = self.emit
+        shuffle = _STACK_CACHE_SHUFFLES.get(op)
+        if shuffle is not None:
+            count, results = shuffle
+            operands = [self._pop() for _ in range(count)][::-1]
+            self.vals.extend(operands[i] for i in results)
+            return
+        if op in ("add", "sub", "imul", "and", "or", "xor"):
+            b = self._pop()
+            a = self._pop()
+            if a[0] == "k" and b[0] == "k":
+                x, y = a[1], b[1]
+                result = {"add": x + y, "sub": x - y, "imul": x * y, "and": x & y, "or": x | y, "xor": x ^ y}[op]
+                self.vals.append(("k", _wrap_i64(result)))
+                return
+            if op != "sub" and (a[0] == "k" or (
+                    b[0] == "r" and not self._shared(b[1], (a,))
+                    and not (a[0] == "r" and not self._shared(a[1], (b,))))):
+                a, b = b, a
+            dest = self._writable(a, b)
+            if op == "imul" and b[0] == "k" and _imm32(b[1]):
+                emit(f"    imul {dest}, {dest}, {b[1]}")
+            else:
+                emit(f"    {op} {dest}, {self._operand(b)}")
+            self.vals.append(("r", dest))
+            return
+        if op in ("/", "%"):
+            b = self._pop()
+            a = self._pop()
+            if b[0] == "k" and a[0] == "k" and b[1] != 0 and not (a[1] == -(1 << 63) and b[1] == -1):
+                quotient = abs(a[1]) // abs(b[1])
+                if (a[1] < 0) != (b[1] < 0):
+                    quotient = -quotient
+                self.vals.append(("k", quotient if op == "/" else a[1] - quotient * b[1]))
+                return
+            if b[0] == "k" and _imm32(b[1]) and b[1] not in (0, -1):
+                self._divide_by_constant(op, a, b[1])
+                return
+            # idiv: the dividend in rax (rdx its sign), the divisor anywhere else.
+            if b[0] == "m" and self._cell_reg(b[1]) in ("rax", "rdx"):
+                b = ("r", self._cell_reg(b[1]))
+            if b[0] == "r" and b[1] in ("rax", "rdx"):
+                divisor = self._alloc_besides(("rax", "rdx"))
+                emit(f"    mov {divisor}, {b[1]}")
+            elif b[0] == "m":
+                divisor = "qword " + self._operand(b) if self._cell_reg(b[1]) is None else self._operand(b)
+            elif b[0] == "r":
+                divisor = b[1]
+            else:
+                divisor = self._alloc_besides(("rax", "rdx"))
+                self._load_into(b, divisor)
+            self.held.append(divisor) if not divisor.startswith("qword") else None
+            if not (a[0] == "r" and a[1] == "rax"):
+                self._load_into(a, "rax")
+            self.held.extend(("rax", "rdx"))
+            self.cells.pop("rax", None)
+            self.cells.pop("rdx", None)
+            if self.rtop in ("rax", "rdx"):
+                self.rtop = None
+            emit("    cqo")
+            emit(f"    idiv {divisor}")
+            self.vals.append(("r", "rax" if op == "/" else "rdx"))
+            return
+        if op in ("shl", "shr", "sar"):
+            count = self._pop()[1] & 63
+            a = self._pop()
+            if a[0] == "k":
+                x = a[1] & 0xFFFFFFFFFFFFFFFF
+                if op == "shl":
+                    result = x << count
+                elif op == "shr":
+                    result = x >> count
+                else:
+                    result = _wrap_i64(x) >> count
+                self.vals.append(("k", _wrap_i64(result)))
+                return
+            dest = self._writable(a)
+            if count:
+                emit(f"    {op} {dest}, {count}")
+            self.vals.append(("r", dest))
+            return
+        if op in _STACK_CACHE_INVERT:
+            b = self._pop()
+            a = self._pop()
+            cc = op
+            if a[0] == "k" and b[0] == "k":
+                x, y = a[1], b[1]
+                truth = {"e": x == y, "ne": x != y, "l": x < y, "g": x > y, "le": x <= y, "ge": x >= y}[cc]
+                self.vals.append(("k", 1 if truth else 0))
+                return
+            if a[0] == "k":
+                a, b = b, a
+                cc = _STACK_CACHE_MIRROR[cc]
+            left = self._load(a)
+            if b[0] == "k" and _imm32(b[1]):
+                right = b
+            else:
+                right = ("r", self._load(b))
+            self.vals.append(("c", cc, ("r", left), right))
+            return
+        if op == "not":
+            a = self._pop()
+            if a[0] == "c":
+                self.vals.append(("c", _STACK_CACHE_INVERT[a[1]], a[2], a[3]))
+            elif a[0] == "k":
+                self.vals.append(("k", 1 if a[1] == 0 else 0))
+            else:
+                self.vals.append(("c", "e", ("r", self._load(a)), ("k", 0)))
+            return
+        if op in ("neg", "bnot", "inc", "dec"):
+            a = self._pop()
+            if a[0] == "k":
+                x = a[1]
+                result = {"neg": -x, "bnot": ~x, "inc": x + 1, "dec": x - 1}[op]
+                self.vals.append(("k", _wrap_i64(result)))
+                return
+            dest = self._writable(a)
+            emit(f"    {'not' if op == 'bnot' else op} {dest}")
+            self.vals.append(("r", dest))
+            return
+        if op in ("@", "c@"):
+            a = self._pop()
+            load = "mov {}, {}" if op == "@" else "movzx {}, byte {}"
+            if a[0] == "f":
+                dest = self._alloc()
+                emit("    " + load.format(dest, f"[rbp - {a[1]}]"))
+            else:
+                dest = self._writable(a)
+                emit("    " + load.format(dest, f"[{dest}]"))
+            self.vals.append(("r", dest))
+            return
+        if op in ("!", "c!"):
+            value = self._pop()
+            addr = self._pop()
+            target = f"[rbp - {addr[1]}]" if addr[0] == "f" else f"[{self._load(addr)}]"
+            if value[0] == "k" and (op == "c!" or _imm32(value[1])):
+                if op == "!":
+                    emit(f"    mov qword {target}, {value[1]}")
+                else:
+                    emit(f"    mov byte {target}, {value[1] & 255}")
+                return
+            reg = self._load(value)
+            emit(f"    mov {target}, {reg if op == '!' else _STACK_CACHE_BYTE[reg]}")
+            return
+        if op == "r@" and self.rtop is not None:
+            self.vals.append(("r", self.rtop))
+            return
+        if op in ("r@", "r>"):
+            dest = self._alloc()
+            emit(f"    mov {dest}, [r13]")
+            if op == "r>":
+                emit("    add r13, 8")
+                self.rtop = None
+            else:
+                self.rtop = dest
+            self.vals.append(("r", dest))
+            return
+        if op == ">r":
+            value = self._pop()
+            emit("    sub r13, 8")
+            if value[0] == "k" and _imm32(value[1]):
+                emit(f"    mov qword [r13], {value[1]}")
+                self.rtop = None
+            else:
+                reg = self._load(value)
+                emit(f"    mov [r13], {reg}")
+                self.rtop = reg
+            return
+        if op == "rdrop":
+            emit("    add r13, 8")
+            self.rtop = None
+            return
+        raise CompileError(f"stack cache: unknown op {op}", code="internal-emitter")
+
+    def _divide_by_constant(self, op: str, a: tuple, d: int) -> None:
+        """a / d or a % d (truncating, as idiv) without idiv: shifts for a
+        power of two, else a multiply by d's reciprocal (rax and rdx are
+        free for it)."""
+        emit = self.emit
+        if d == 1:
+            self.vals.append(a if op == "/" else ("k", 0))
+            return
+        if a[0] == "r" and a[1] not in ("rax", "rdx") and not self._shared(a[1], ()):
+            n = a[1]
+            self.cells.pop(n, None)
+        else:
+            n = self._alloc_besides(("rax", "rdx"))
+            self._load_into(a, n)
+        self.held.extend((n, "rax", "rdx"))
+        self.cells.pop("rax", None)
+        self.cells.pop("rdx", None)
+        size = abs(d)
+        if size & (size - 1) == 0:
+            k = size.bit_length() - 1
+            emit(f"    mov rax, {n}")
+            emit("    sar rax, 63")
+            emit(f"    shr rax, {64 - k}")
+            emit(f"    add rax, {n}")
+            emit(f"    sar rax, {k}")
+            quotient = "rax"
+        else:
+            multiplier, shift = _division_magic(size)
+            emit(f"    mov rax, {multiplier}")
+            emit(f"    imul {n}")
+            if multiplier < 0:
+                emit(f"    add rdx, {n}")
+            if shift:
+                emit(f"    sar rdx, {shift}")
+            emit(f"    mov rax, {n}")
+            emit("    shr rax, 63")
+            emit("    add rdx, rax")
+            quotient = "rdx"
+        if op == "/":
+            if d < 0:
+                emit(f"    neg {quotient}")
+            self.vals.append(("r", quotient))
+            return
+        # The remainder: a - quotient * |d| (its sign is the dividend's).
+        if quotient == "rax":
+            emit(f"    shl rax, {size.bit_length() - 1}")
+        else:
+            emit(f"    imul rax, rdx, {size}")
+        emit(f"    sub {n}, rax")
+        self.vals.append(("r", n))
+
+    # -- control ---------------------------------------------------------
+
+    def _set_reg(self, reg: str, source: str) -> None:
+        """mov reg, source (a register or a memory operand): reg then holds
+        no stack cell and is not the top of the return stack."""
+        self.emit(f"    mov {reg}, {source}")
+        self.cells.pop(reg, None)
+        if self.rtop == reg:
+            self.rtop = None
+
+    def _establish_loop_head(self, counter: bool) -> None:
+        """After a flush, on a way into a loop head: the top cell in
+        _LOOP_TOP and, for a for loop (counter), [r13] in _LOOP_COUNTER."""
+        if counter and self.rtop != _LOOP_COUNTER:
+            self._set_reg(_LOOP_COUNTER, self.rtop if self.rtop is not None else "[r13]")
+            self.rtop = _LOOP_COUNTER
+        if self.cells.get(_LOOP_TOP) != 0:
+            source = self._cell_reg(0)
+            self._set_reg(_LOOP_TOP, source if source is not None else "[r12]")
+            self.cells[_LOOP_TOP] = 0
+
+    def _enter_loop_head(self, counter: bool) -> None:
+        """At a loop head's label: what every way in established."""
+        self.forget()
+        self.cells[_LOOP_TOP] = 0
+        if counter:
+            self.rtop = _LOOP_COUNTER
+
+    def jump(self, label: str) -> None:
+        self.flush()
+        if label in self.loop_heads:
+            self._establish_loop_head(False)
+        self.emit(f"    jmp {label}")
+        self.forget()
+
+    def branch_zero(self, label: str) -> None:
+        self.held = []
+        cond = self._pop()
+        if cond[0] == "m":
+            cond = ("r", self._load(cond))
+        if label in self.loop_heads and _LOOP_TOP in self._regs(cond):
+            # The loop head wants _LOOP_TOP: the condition moves out of it.
+            moved = self._alloc_besides((_LOOP_TOP,))
+            self.emit(f"    mov {moved}, {_LOOP_TOP}")
+            cond = ("r", moved) if cond[0] == "r" else (
+                "c", cond[1], ("r", moved) if cond[2][1] == _LOOP_TOP else cond[2],
+                ("r", moved) if cond[3][0] == "r" and cond[3][1] == _LOOP_TOP else cond[3])
+        self.flush_keeping(cond)
+        if label in self.loop_heads:
+            self._establish_loop_head(False)
+        kind = cond[0]
+        if kind == "k":
+            if cond[1] == 0:
+                self.emit(f"    jmp {label}")
+        elif kind == "c":
+            self._compare(cond)
+            self.emit(f"    j{_STACK_CACHE_INVERT[cond[1]]} {label}")
+        elif kind == "r":
+            self.emit(f"    test {cond[1]}, {cond[1]}")
+            self.emit(f"    jz {label}")
+        # ("f", ...): an address, never zero
+
+    def for_begin(self, loop: str, end: str) -> None:
+        self.held = []
+        count = self._pop()
+        if count[0] == "k" and _imm32(count[1]):
+            self.flush_keeping(count)
+            if count[1] > 0:
+                self.emit("    sub r13, 8")
+                self.emit(f"    mov qword [r13], {count[1]}")
+                self.rtop = None
+            else:
+                self.emit(f"    jmp {end}")
+        else:
+            reg = self._load(count)
+            self.flush_keeping(("r", reg))
+            self.emit(f"    cmp {reg}, 0")
+            self.emit(f"    jle {end}")
+            self.emit("    sub r13, 8")
+            self.emit(f"    mov [r13], {reg}")
+            self.rtop = reg
+        if not (count[0] == "k" and _imm32(count[1]) and count[1] <= 0):
+            self._establish_loop_head(True)
+        if self.align:
+            self.emit("    align 16")
+        self.emit(f"{loop}:")
+        self._enter_loop_head(True)
+
+    def for_end(self, loop: str, end: str) -> None:
+        self.flush()
+        self._establish_loop_head(True)
+        self.emit(f"    dec {_LOOP_COUNTER}")
+        self.emit(f"    mov [r13], {_LOOP_COUNTER}")
+        self.emit(f"    jg {loop}")
+        self.emit("    add r13, 8")
+        self.emit(f"{end}:")
+        self.forget()
+
+    def label(self, name: str) -> None:
+        self.flush()
+        head = name in self.loop_heads
+        if head:
+            self._establish_loop_head(False)
+        self.emit(f"{name}:")
+        if head:
+            self._enter_loop_head(False)
+        else:
+            self.forget()
+
+    def pop_into(self, reg: str) -> bool:
+        """Pop the top value into reg and flush the rest, for an :asm body
+        that starts by popping into reg; False when the top is not cached
+        (the body's own pop reads it)."""
+        if not self.vals:
+            return False
+        self.held = []
+        value = self._pop()
+        if any(reg in self._regs(v) for v in self.vals):
+            self._evict(reg, (reg,))
+            self.held = list(self._regs(value))
+        if self.rtop == reg:
+            self.rtop = None
+        if not (value[0] == "r" and value[1] == reg):
+            self._load_into(value, reg)
+        self.held = [reg]
+        self.flush()
+        self.held = []
+        return True
+
+    def flush_keeping(self, value: tuple) -> None:
+        """Flush, keeping the registers of value (popped already) intact."""
+        self.held = list(self._regs(value))
+        self.flush()
+        self.held = []
+
+
 class Assembler:
     def __init__(
         self,
@@ -13396,6 +16129,32 @@ class Assembler:
         # Effective word per name; emit() replaces it with one snapshot per
         # emission attempt so every reference resolves consistently.
         self._emit_words: Dict[str, Word] = dictionary.words
+        self._stack_cache: Optional[_StackCache] = None
+        # Words of at most this many ops are inlined at their calls (0: none).
+        self.inline_ops_limit = 0
+        self.tail_calls = True      # a call in tail position becomes a jump (not under --leak-check)
+        # Words and loop heads start at 16-byte boundaries (--align).
+        self.align_code = False
+        # The stacks' sizes (--stack-size, --rstack-size) and the runtime
+        # checks (--stack-guard, --crash-handler, --check-dstack).
+        self.dstack_bytes = 65536
+        self.rstack_bytes = 65536
+        self.stack_guard = False
+        self.crash_handler = False
+        # --profile: SIGPROF samples of where the program runs (l2prof.out).
+        self.profile = False
+        # --coverage: the source lines reached, in l2cov.out (None: off).
+        self.coverage_points: Optional[CoveragePoints] = None
+        # --hot-words: words inlined at their calls up to AUTO_INLINE_OPS_CONSTANT ops.
+        self.hot_words: Set[str] = set()
+        self.check_dstack = False
+        # --pie: calls to C functions go through the PLT; --libc: the C
+        # library starts the program (a C main instead of _start).
+        self.pie = False
+        self.libc_main = False
+        # --annotate-asm: the emitter tracks source places (as --debug) and
+        # they become comments (annotate_asm).
+        self.annotate_asm = False
         self._catalog_words: Optional[Dict[str, Word]] = None
         self.event_bus = event_bus
         self._string_literals: Dict[str, Tuple[str, int]] = {}
@@ -13404,7 +16163,10 @@ class Assembler:
         self._data_section: Optional[List[str]] = None
         self._inline_stack: List[str] = []
         self._inline_counter: int = 0
+        # The generic syscall's labels (syscall_<n>_...), numbered per module.
+        self._syscall_label_counter = 0
         self._unroll_counter: int = 0
+        self._match_string_counter: int = 0
         self._emit_stack: List[str] = []
         self._cstruct_layouts: Dict[str, CStructLayout] = {}
         self._export_all_defs: bool = False
@@ -13944,8 +16706,14 @@ class Assembler:
                 nodes = optimized
 
             # ---------- Pass 2: literal + word algebraic identities ----------
-            _CANCEL_PAIRS = _PEEPHOLE_CANCEL_PAIRS
-            _SHIFT_OPS = _PEEPHOLE_SHIFT_OPS
+            # (Pairs that cancel, `neg neg` and the like, are pass 1's.)
+            literal_rules = _PEEPHOLE_LITERAL_ACTIVE
+            disabled = _OPT_DISABLED
+            lit_dup = "lit dup" not in disabled
+            lit_drop = "lit drop" not in disabled
+            lit_2drop = "lit lit 2drop" not in disabled
+            lit_swap = "lit lit swap" not in disabled
+            pow2_shift = "2^n *" not in disabled
             changed = True
             while changed:
                 changed = False
@@ -13957,28 +16725,13 @@ class Assembler:
                     node = nodes[idx]
                     n_oc = node._opcode
 
-                    # -- Redundant unary pairs (word word) --
-                    if n_oc == OP_WORD and idx + 1 < nlen:
-                        b = nodes[idx + 1]
-                        if b._opcode == OP_WORD:
-                            wa, wb = node.data, b.data
-                            if (wa, wb) in _CANCEL_PAIRS:
-                                idx += 2
-                                changed = True
-                                continue
-                            if wa == "abs" and wb == "abs":
-                                _opt_a(node)
-                                idx += 2
-                                changed = True
-                                continue
-
                     # -- scalar literal patterns (excludes string literals which push 2 values) --
                     if n_oc == OP_LITERAL and type(node.data) is not str and idx + 1 < nlen:
                         b = nodes[idx + 1]
                         b_oc = b._opcode
 
                         # literal + dup -> literal literal
-                        if b_oc == OP_WORD and b.data == "dup":
+                        if lit_dup and b_oc == OP_WORD and b.data == "dup":
                             _opt_a(node)
                             _opt_a(_make_literal_op(node.data, node.loc))
                             idx += 2
@@ -13986,7 +16739,7 @@ class Assembler:
                             continue
 
                         # literal + drop -> (nothing)
-                        if b_oc == OP_WORD and b.data == "drop":
+                        if lit_drop and b_oc == OP_WORD and b.data == "drop":
                             idx += 2
                             changed = True
                             continue
@@ -13996,11 +16749,11 @@ class Assembler:
                             c = nodes[idx + 2]
                             if c._opcode == OP_WORD:
                                 cd = c.data
-                                if cd == "2drop":
+                                if cd == "2drop" and lit_2drop:
                                     idx += 3
                                     changed = True
                                     continue
-                                if cd == "swap":
+                                if cd == "swap" and lit_swap:
                                     _opt_a(_make_literal_op(b.data, b.loc))
                                     _opt_a(_make_literal_op(node.data, node.loc))
                                     idx += 3
@@ -14012,68 +16765,18 @@ class Assembler:
                             k = node.data
                             w = b.data
                             base_loc = node.loc or b.loc
-
-                            if (w == "+" and k == 0) or (w == "-" and k == 0) or (w == "*" and k == 1) or (w == "/" and k == 1):
+                            repl = literal_rules.get((k, w))
+                            if repl is not None:
+                                for r in repl:
+                                    if r[:8] == "literal_":
+                                        _opt_a(_make_literal_op(int(r[8:]), base_loc))
+                                    else:
+                                        _opt_a(_make_word_op(r, base_loc))
                                 idx += 2; changed = True; continue
-
-                            if w == "*":
-                                if k == 0:
-                                    _opt_a(_make_word_op("drop", base_loc))
-                                    _opt_a(_make_literal_op(0, base_loc))
-                                    idx += 2; changed = True; continue
-                                if k == -1:
-                                    _opt_a(_make_word_op("neg", base_loc))
-                                    idx += 2; changed = True; continue
-                                if k > 1 and (k & (k - 1)) == 0:
-                                    _opt_a(_make_literal_op(k.bit_length() - 1, base_loc))
-                                    _opt_a(_make_word_op("shl", base_loc))
-                                    idx += 2; changed = True; continue
-
-                            if w == "band":
-                                if k == 0:
-                                    _opt_a(_make_word_op("drop", base_loc))
-                                    _opt_a(_make_literal_op(0, base_loc))
-                                    idx += 2; changed = True; continue
-                                if k == -1:
-                                    idx += 2; changed = True; continue
-
-                            if w == "bor":
-                                if k == -1:
-                                    _opt_a(_make_word_op("drop", base_loc))
-                                    _opt_a(_make_literal_op(-1, base_loc))
-                                    idx += 2; changed = True; continue
-                                if k == 0:
-                                    idx += 2; changed = True; continue
-
-                            if w == "bxor" and k == 0:
+                            if w == "*" and k > 1 and (k & (k - 1)) == 0 and pow2_shift:
+                                _opt_a(_make_literal_op(k.bit_length() - 1, base_loc))
+                                _opt_a(_make_word_op("shl", base_loc))
                                 idx += 2; changed = True; continue
-
-                            if w == "%" and k == 1:
-                                _opt_a(_make_word_op("drop", base_loc))
-                                _opt_a(_make_literal_op(0, base_loc))
-                                idx += 2; changed = True; continue
-
-                            if w == "==" and k == 0:
-                                _opt_a(_make_word_op("not", base_loc))
-                                idx += 2; changed = True; continue
-
-                            if w in _SHIFT_OPS and k == 0:
-                                idx += 2; changed = True; continue
-
-                            if w == "+":
-                                if k == 1:
-                                    _opt_a(_make_word_op("inc", base_loc))
-                                    idx += 2; changed = True; continue
-                                if k == -1:
-                                    _opt_a(_make_word_op("dec", base_loc))
-                                    idx += 2; changed = True; continue
-                            if w == "-":
-                                if k == 1:
-                                    _opt_a(_make_word_op("dec", base_loc))
-                                    idx += 2; changed = True; continue
-                                if k == -1:
-                                    _opt_a(_make_word_op("inc", base_loc))
-                                    idx += 2; changed = True; continue
 
                     _opt_a(node)
                     idx += 1
@@ -14082,6 +16785,8 @@ class Assembler:
                 nodes = optimized
 
             # ---------- Pass 3: dead-code after unconditional jump/end ----------
+            if "dead ops after jump" in _OPT_DISABLED:
+                continue
             new_nodes: List[Op] = []
             dead = False
             for node in nodes:
@@ -14243,6 +16948,8 @@ class Assembler:
                 labels.add(str(data["end"]))
             elif kind == OP_LIST_BEGIN or kind == OP_LIST_END:
                 labels.add(str(data))
+            elif kind == OP_MATCH_SELECT:
+                labels |= _match_guard_labels(data)
         return labels
 
     def _clone_nodes_with_label_remap(
@@ -14283,6 +16990,9 @@ class Assembler:
                         loc=node.loc,
                     )
                 )
+                continue
+            if kind == OP_MATCH_SELECT:
+                cloned.append(_make_op("match_select", _remap_match_spec(data, remap), node.loc))
                 continue
             if kind == OP_LIST_BEGIN or kind == OP_LIST_END:
                 cloned.append(_make_op(node.op, remap(str(data)), loc=node.loc))
@@ -14514,7 +17224,7 @@ class Assembler:
                 else:
                     depth = None            # control flow: not followed
         for issue in issues:
-            print(f"[stack-check] warning: {issue}")
+            _notice(sys.stdout, f"[stack-check] warning: {issue}\n")
 
     def _check_extern_types(self, definitions: Sequence[Union["Definition", "AsmDefinition"]]) -> None:
         def _declared_effect(word: Word) -> Optional[Tuple[int, int]]:
@@ -14658,9 +17368,9 @@ class Assembler:
                 )
 
         for issue in extern_issues:
-            print(f"[extern-type-check] warning: {issue}")
+            _notice(sys.stdout, f"[extern-type-check] warning: {issue}\n")
         for issue in stack_issues:
-            print(f"[stack-check] warning: {issue}")
+            _notice(sys.stdout, f"[stack-check] warning: {issue}\n")
         if _v >= 1 and not extern_issues and not stack_issues:
             print(f"[v1] type-check: no issues found")
 
@@ -14735,6 +17445,19 @@ class Assembler:
             raise CompileError(f"unknown entry mode '{entry_mode}'", code="emission-entry-mode-invalid")
         is_program = entry_mode == "program"
         emission = Emission()
+        # Numbered per module, so compiling again gives the same text.
+        self._inline_counter = 0
+        self._syscall_label_counter = 0
+        self._unroll_counter = 0
+        self._match_string_counter = 0
+        self._emitted_start = False
+        self.uses_libc = False
+        self.uses_libm = False
+        if self.coverage_points is not None:
+            self.coverage_points = CoveragePoints()
+        # A callback is declared: C calls record the program's stacks for it.
+        self.c_callbacks = any(isinstance(form, AsmDefinition) and _is_callback_definition(form)
+                               for form in module.forms)
         self._emit_words = self.dictionary.selected_snapshot()
         self._catalog_words = self._emit_words
         self._export_all_defs = not is_program
@@ -14781,12 +17504,12 @@ class Assembler:
 
             if self.enable_rstack_check:
                 for name, note in _rstack_static_problems(definitions, self.dictionary.lookup):
-                    print(f"warning: return stack: word '{name}' {note}", file=sys.stderr)
+                    _notice(sys.stderr, f"warning: return stack: word '{name}' {note}\n")
             self._inferred_effects = {}
             if self.enable_stack_check:
                 problems, self._inferred_effects = _data_stack_analysis(definitions, self.dictionary.lookup)
                 for name, note in problems:
-                    print(f"warning: stack effect: word '{name}' {note}", file=sys.stderr)
+                    _notice(sys.stderr, f"warning: stack effect: word '{name}' {note}\n")
 
             _v = self.verbosity
             if _v >= 1:
@@ -14818,7 +17541,12 @@ class Assembler:
             # so we skip optimizing definitions that will be eliminated. ---
             if is_program and self.enable_dce:
                 _early_rt = [d for d in definitions if not getattr(d, "compile_only", False)]
-                _early_reachable = self._reachable_runtime_defs(_early_rt)
+                # The same roots as the final DCE: preserved words and a
+                # program's own _start are emitted, so they are optimized.
+                _early_roots = [d.name for d in _early_rt if getattr(d, "preserve", False)]
+                if any(isinstance(d, AsmDefinition) and d.name == "_start" for d in definitions):
+                    _early_roots.append("_start")
+                _early_reachable = self._reachable_runtime_defs(_early_rt, extra_roots=_early_roots)
                 # Also include inline defs that are referenced by reachable defs
                 # (they need optimization for correct inlining).
             else:
@@ -14907,6 +17635,22 @@ class Assembler:
                     print(f"[v1] constant folding: {(_time_mod.perf_counter() - _t0)*1000:.2f}ms")
                 if self.event_bus is not None:
                     self.event_bus.publish("optimization.end", {"pass": "constant-fold"})
+            if self.enable_peephole_optimization and self.enable_constant_folding:
+                # Each opens work for the other (the peephole turns `x -1 bor`
+                # into `x drop -1`, folding then leaves `K drop`; the peephole
+                # makes `5 dup *` into `5 5 *` for folding): both again, while
+                # they change the definition.
+                for defn in definitions:
+                    if not isinstance(defn, Definition):
+                        continue
+                    if _early_reachable is not None and defn.name not in _early_reachable:
+                        continue
+                    for _round in range(8):
+                        before_ops = [(n._opcode, n.data) for n in defn.body]
+                        self._peephole_optimize_definition(defn)
+                        self._fold_constants_in_definition(defn)
+                        if [(n._opcode, n.data) for n in defn.body] == before_ops:
+                            break
 
             if _v >= 1:
                 _t0 = _time_mod.perf_counter()
@@ -14937,6 +17681,8 @@ class Assembler:
                     defn.name for defn in runtime_defs if getattr(defn, "preserve", False)
                 )
                 if asm_start is not None:
+                    # The program's own entry point is a root itself.
+                    extra_roots.append("_start")
                     called = self._extract_called_symbols_from_asm(asm_start.body)
                     # Resolve called symbols to definition names using both
                     # raw and sanitized forms.
@@ -15007,7 +17753,10 @@ class Assembler:
 
             if _v >= 1: _t0 = _time_mod.perf_counter()
             text_bytes_before = emission.text_byte_length()
+            # Each word's lines in emission.text: (label, start, end, kept, name).
+            word_blocks: List[Tuple[str, int, int, bool, str]] = []
             for definition in runtime_defs:
+                _block_start = len(emission.text)
                 _event_start = time.perf_counter_ns()
                 if _v >= 3:
                     body_len = len(definition.body) if isinstance(definition, Definition) else 0
@@ -15018,6 +17767,9 @@ class Assembler:
                         for i, node in enumerate(definition.body):
                             print(f"[v3]   [{i}] {node.op}({node.data!r})")
                 self._emit_definition(definition, emission.text, debug=debug)
+                word_blocks.append((sanitize_label(definition.name), _block_start, len(emission.text),
+                                    definition.name in ("main", "_start") or bool(getattr(definition, "preserve", False)),
+                                    definition.name))
                 if self.event_bus is not None:
                     text_bytes_after = emission.text_byte_length()
                     self.event_bus.publish(
@@ -15062,6 +17814,9 @@ class Assembler:
                         tagged.append(l)
                 prelude_lines = tagged
             # Runtime prelude, then the CT text preamble, then definitions.
+            _shift = (len(prelude_lines) if prelude_lines is not None else 0) + len(module.text_preamble)
+            word_blocks = [(label, start + _shift, end + _shift, kept, name)
+                           for label, start, end, kept, name in word_blocks]
             emission.text = (prelude_lines if prelude_lines is not None else []) + list(module.text_preamble) + list(emission.text)
             if module.text_preamble or module.data or module.bss is not None:
                 emission.fragments = True
@@ -15074,7 +17829,47 @@ class Assembler:
             # composed `emission.text`), append the default startup
             # stub now (after definitions) so the emitter does not
             # produce duplicate `_start` labels.
-            if is_program and not (user_has_start or getattr(self, "_emitted_start", False)):
+            checks = [*(("    lea rdi, [rel dstack_guard]", "    call __l2_guard_page",
+                         "    lea rdi, [rel rstack_guard]", "    call __l2_guard_page") if self.stack_guard else ()),
+                      *(("    call __l2_install_crash_handler",) if self.crash_handler else ()),
+                      *(("    call __l2_install_profiler",) if self.profile else ()),
+                      *(("    call __l2_install_coverage",) if self.coverage_points is not None else ())]
+            if is_program and self.libc_main and not (user_has_start or getattr(self, "_emitted_start", False)):
+                # --libc: the C library starts the program and calls main,
+                # which runs the L2 main and returns its exit value.
+                emission.text.extend([
+                    "; __ORIGIN__ libc_main",
+                    "global main",
+                    "main:",
+                    "    push rbx",
+                    "    push rbp",
+                    "    push r12",
+                    "    push r13",
+                    "    push r14",
+                    "    push r15",
+                    "    sub rsp, 8",
+                    "    mov [rel sys_argc], rdi",
+                    "    mov [rel sys_argv], rsi",
+                    "    lea r12, [rel dstack_top]",
+                    "    lea r13, [rel rstack_top]",
+                    *checks,
+                    f"    call {sanitize_label('main')}",
+                    "    mov rax, 0",
+                    "    lea rcx, [rel dstack_top]",
+                    "    cmp r12, rcx",
+                    "    je .no_exit_value",
+                    "    mov rax, [r12]",
+                    ".no_exit_value:",
+                    "    add rsp, 8",
+                    "    pop r15",
+                    "    pop r14",
+                    "    pop r13",
+                    "    pop r12",
+                    "    pop rbp",
+                    "    pop rbx",
+                    "    ret",
+                ])
+            elif is_program and not (user_has_start or getattr(self, "_emitted_start", False)):
                 emission.text.extend([
                     "; __ORIGIN__ default_stub",
                     "global _start",
@@ -15087,6 +17882,7 @@ class Assembler:
                     "    ; initialize data/return stack pointers",
                     "    lea r12, [rel dstack_top]",
                     "    lea r13, [rel rstack_top]",
+                    *checks,
                     f"    call {sanitize_label('main')}",
                     "    mov rax, 0",
                     "    lea rcx, [rel dstack_top]",
@@ -15114,10 +17910,45 @@ class Assembler:
                 self._ensure_data_start()
                 if not self._data_section or self._data_section[-1] != "data_end:":
                     self._data_section.append("data_end:")
-            bss_lines = module.bss if module.bss is not None else list(_RUNTIME_BSS_LAYOUT)
+            bss_lines = module.bss if module.bss is not None else _runtime_bss_layout(self.stack_guard and is_program)
+            if module.bss is not None and not module.bss_replaced and self.stack_guard and is_program:
+                # A layout compile-time code added to keeps the guard regions
+                # of the standard stacks it holds.
+                guarded: List[str] = []
+                for line in bss_lines:
+                    if line == "dstack: resb DSTK_BYTES":
+                        guarded.append("dstack_guard: resb 8192")
+                    elif line == "rstack: resb RSTK_BYTES":
+                        guarded.append("rstack_guard: resb 8192")
+                    guarded.append(line)
+                bss_lines = guarded
+            if is_program and self.crash_handler:
+                bss_lines = list(bss_lines) + ["align 16", "__l2_crash_stack: resb 16384"]
+            if is_program and self.profile:
+                bss_lines = list(bss_lines) + ["__l2_prof_fd: resq 1", "__l2_prof_sample: resq 1"]
+            if is_program and self.coverage_points is not None:
+                bss_lines = list(bss_lines) + ["alignb 4096", f"__l2_cov: resb {self.coverage_points.size()}"]
+            if is_program and (self.stack_guard or self.crash_handler or self.check_dstack or self.profile
+                               or self.coverage_points is not None):
+                emission.text.extend(self._runtime_checks_routines())
             if self._generated_bss:
                 bss_lines = list(bss_lines) + self._generated_bss
+            if self.c_callbacks:
+                bss_lines = list(bss_lines) + ["l2_c_stacks: resq 2"]
             emission.bss.extend(bss_lines)
+            if is_program and self.enable_dce and not self.emit_word_table:
+                emission.text = _drop_unused_words(emission.text, word_blocks, self._data_section or [])
+            if is_program and self.crash_handler and self._data_section is not None:
+                kept = set(emission.text)
+                words = [(label, name) for label, _, _, _, name in word_blocks if f"{label}:" in kept]
+                if user_has_start or "_start:" in kept:
+                    words.append(("_start", "_start"))
+                table = _crash_handler_data(words)
+                data = self._data_section
+                if data and data[-1] == "data_end:":
+                    data[-1:-1] = table          # data_end stays last
+                else:
+                    data.extend(table)
             if _v >= 1:
                 _emit_dt = (_time_mod.perf_counter() - _emit_t0) * 1000
                 print(f"[v1] total emit: {_emit_dt:.2f}ms")
@@ -15237,8 +18068,17 @@ class Assembler:
         # provided `_start` remains globally visible.
         if label == "_start":
             text.append("global _start")
+        if self.align_code:
+            text.append("    align 16")
         text.append(f"{label}:")
-        builder = FunctionEmitter(text, debug_enabled=debug)
+        builder = FunctionEmitter(text, debug_enabled=debug or self.annotate_asm,
+                                  coverage=self.coverage_points, word=definition.name)
+        if builder.debug_enabled and isinstance(definition, Definition):
+            # The prologue belongs to the body's first line (a debugger's
+            # breakpoint on the word stops in its source).
+            first_loc = next((node.loc for node in definition.body if node.loc is not None), None)
+            if first_loc is not None:
+                builder.set_location(first_loc)
         self._emit_stack.append(definition.name)
         # A word using `jmp` may leave for good or loop within itself, which
         # cannot be told apart here: it is not checked.
@@ -15248,6 +18088,22 @@ class Assembler:
         self._rstack_fail_label = f"{label}__rstack_fail" if checked else None
         if checked:
             builder.emit("    push r13")
+        # --check-dstack: the cells its effect comment takes must be there.
+        dstack_checked = self.check_dstack and isinstance(definition, Definition) and label != "_start"
+        if dstack_checked:
+            needs = definition.stack_inputs if isinstance(definition.stack_inputs, int) else 0
+            builder.emit(f"    lea rax, [r12 + {8 * needs}]" if needs > 0 else "    mov rax, r12")
+            builder.emit("    lea rcx, [rel dstack_top]")
+            builder.emit("    cmp rax, rcx")
+            builder.emit(f"    ja {label}__dstack_fail")
+        cache = None
+        if (isinstance(definition, Definition) and self.enable_peephole_optimization and self.enable_auto_inline
+                and not debug and self.coverage_points is None):
+            cache = _StackCache(builder.emit, builder.push_literal)
+            cache.align = self.align_code
+            cache.loop_heads = _loop_head_labels(definition.body)
+        outer_cache = self._stack_cache
+        self._stack_cache = cache
         try:
             if isinstance(definition, Definition):
                 idx = 0
@@ -15256,10 +18112,23 @@ class Assembler:
                 while idx < body_len:
                     node = body[idx]
                     self._current_emit_loc = node.loc
+                    if cache is not None:
+                        if self._stack_cache_emit(node):
+                            idx += 1
+                            continue
+                        if not self._stack_cache_keeps(node):
+                            if self._stack_cache_asm_pop(node, builder):
+                                idx += 1
+                                continue
+                            cache.flush(self._stack_cache_literals(node))
+                            cache.forget()
                     if node._opcode == OP_WORD:
                         next_node = body[idx + 1] if idx + 1 < body_len else None
-                        tail_position = next_node is None or next_node._opcode == OP_RET
-                        if tail_position and not checked and self._emit_tail_wordref(str(node.data), builder):
+                        tail_position = _tail_position(body, idx)
+                        if tail_position and not checked and self.coverage_points is not None:
+                            builder.set_location(node.loc)
+                        if (tail_position and not checked and self.tail_calls
+                                and self._emit_tail_wordref(str(node.data), builder)):
                             if next_node is not None and next_node._opcode == OP_RET:
                                 idx += 2
                             else:
@@ -15267,6 +18136,8 @@ class Assembler:
                             continue
                     self._emit_node(node, builder)
                     idx += 1
+                if cache is not None:
+                    cache.flush()
             elif isinstance(definition, AsmDefinition):
                 self._emit_asm_body(definition, builder)
             else:  # pragma: no cover - defensive
@@ -15278,7 +18149,15 @@ class Assembler:
                 builder.emit(f"{label}__rstack_fail:")
                 builder.emit("    call __l2_rstack_fail")
                 builder.emit(f"    db {name_bytes},10")
+            if dstack_checked:
+                name_bytes = ",".join(str(b) for b in definition.name.encode("utf-8"))
+                builder.emit(f"{label}__dstack_fail:")
+                builder.emit("    call __l2_dstack_fail")
+                builder.emit(f"    db {name_bytes},10")
+            # What follows the word (other words, the runtime) is not its source.
+            builder.set_location(None)
         finally:
+            self._stack_cache = outer_cache
             self._rstack_fail_label = outer_fail_label
             self._emit_stack.pop()
 
@@ -15291,6 +18170,24 @@ class Assembler:
             builder.emit(f"    jne {fail}")
             builder.emit("    lea rsp, [rsp + 8]")
         builder.ret()
+
+    def _runtime_checks_routines(self) -> List[str]:
+        """The runtime routines of --stack-guard, --crash-handler and
+        --check-dstack, and the label that ends the program's code."""
+        lines: List[str] = []
+        if self.stack_guard:
+            lines += _GUARD_PAGE_ROUTINE
+        if self.check_dstack:
+            lines += _DSTACK_FAIL_ROUTINE
+        if self.crash_handler:
+            lines += _CRASH_INSTALL_ROUTINE
+            lines += _crash_handler_routine(self.stack_guard)
+        if self.profile:
+            lines += _PROFILE_ROUTINE
+        if self.coverage_points is not None:
+            lines += _coverage_routine(self.coverage_points.size())
+        lines.append("__l2_text_end:")
+        return lines
 
     @staticmethod
     def _rstack_fail_routine() -> List[str]:
@@ -15323,6 +18220,141 @@ class Assembler:
             "    db " + ",".join(str(b) for b in message),
         ]
 
+    def _stack_cache_emit(self, node: Op) -> bool:
+        """Emit node through the stack cache of the word being emitted;
+        False when the cache does not model it (the caller flushes the
+        cache, unless node is a call of an inline word, and emits it as
+        usual)."""
+        cache = self._stack_cache
+        kind = node._opcode
+        if kind == OP_LITERAL:
+            if type(node.data) is int:
+                cache.literal(node.data)
+                return True
+            return False
+        if kind == OP_WORD:
+            word = self._emit_words.get(str(node.data))
+            if word is None or word.compile_only or getattr(word, "is_extern", False):
+                return False
+            if word.intrinsic is not None:
+                name = word.name
+                if name.startswith("__wl_0_"):
+                    cache.frame_cell(8 * (int(name[len("__wl_0_"):]) + 1))
+                    return True
+                return False
+            definition = word.definition
+            if not isinstance(definition, AsmDefinition):
+                return False
+            key = _asm_body_key(definition.body)
+            if key.endswith("\nret"):
+                key = key[:-4]
+            op = _STACK_CACHE_OPS.get(key)
+            if op is None or not (getattr(word, "inline", False) or self._asm_auto_inline_ok(definition)):
+                return False
+            return cache.word(op)
+        if kind == OP_BRANCH_ZERO:
+            cache.branch_zero(str(node.data))
+            return True
+        if kind == OP_FOR_BEGIN:
+            cache.for_begin(node.data["loop"], node.data["end"])
+            return True
+        if kind == OP_FOR_END:
+            cache.for_end(node.data["loop"], node.data["end"])
+            return True
+        if kind == OP_LABEL:
+            cache.label(str(node.data))
+            return True
+        if kind == OP_JUMP:
+            cache.jump(str(node.data))
+            return True
+        if kind == OP_FOR_DROP:
+            cache.emit("    add r13, 8")
+            cache.rtop = None
+            return True
+        return False
+
+    def _auto_inline(self, word: Word) -> bool:
+        """Whether a call of word is replaced by its body although it is not
+        marked inline: a small high-level word (at most inline_ops_limit
+        ops) of plain code, not `noinline`, not being expanded already."""
+        limit = self.inline_ops_limit
+        if not limit or word.noinline or word.compile_only or word.intrinsic is not None:
+            return False
+        definition = word.definition
+        if not isinstance(definition, Definition) or getattr(word, "is_extern", False):
+            return False
+        body = definition.body
+        if limit >= AUTO_INLINE_OPS_O2:
+            # -O2: a call with a constant on top gets a copy of a larger word,
+            # where the constant folds into its code.
+            cache = self._stack_cache
+            if cache is not None and cache.vals and cache.vals[-1][0] == "k":
+                limit = AUTO_INLINE_OPS_CONSTANT
+        if word.name in self.hot_words:
+            # Profile-guided (--hot-words): a word the program spends its
+            # time in is inlined when it is up to the constant-call size.
+            limit = max(limit, AUTO_INLINE_OPS_CONSTANT)
+        if len(body) > limit or word.name in self._inline_stack:
+            return False
+        for node in body:
+            kind = node._opcode
+            if kind not in _AUTO_INLINE_OPS:
+                return False
+            if kind == OP_WORD and node.data in _AUTO_INLINE_NEVER_CALLS:
+                return False
+        return True
+
+    def _stack_cache_asm_pop(self, node: Op, builder: FunctionEmitter) -> bool:
+        """For a call of an :asm word emitted in place whose body starts by
+        popping the top into a register (`mov R, [r12]` / `add r12, 8`): the
+        cached top goes straight into R and the rest of the body follows.
+        False when node is something else or the top is not cached."""
+        if node._opcode != OP_WORD:
+            return False
+        word = self._emit_words.get(str(node.data))
+        if (word is None or word.compile_only or word.intrinsic is not None or getattr(word, "is_extern", False)
+                or not isinstance(word.definition, AsmDefinition)):
+            return False
+        definition = word.definition
+        if not (getattr(word, "inline", False) or self._asm_auto_inline_ok(definition)):
+            return False
+        lines = self._asm_inline_lines(definition)
+        if len(lines) < 2 or _asm_code(lines[1]) != "add r12, 8":
+            return False
+        first = _asm_code(lines[0])
+        if not (first.startswith("mov ") and first.endswith(", [r12]")):
+            return False
+        reg = first[4:-7]
+        if reg not in _STACK_CACHE_BYTE:
+            return False
+        cache = self._stack_cache
+        if not cache.pop_into(reg):
+            return False
+        self._emit_asm_body_inline(definition, builder, 2)
+        cache.forget()
+        return True
+
+    def _stack_cache_literals(self, node: Op) -> bool:
+        """Whether node takes a literal from the code emitted before it (a
+        variadic extern its count, syscall its number and count): the
+        cache's constants on top are then pushed as literals."""
+        if node._opcode != OP_WORD:
+            return False
+        word = self._emit_words.get(str(node.data))
+        if word is None:
+            return False
+        return bool(getattr(word, "extern_variadic", False)) or word.name == "syscall"
+
+    def _stack_cache_keeps(self, node: Op) -> bool:
+        """Whether node, not modeled by the stack cache, can be emitted
+        without flushing it first: a call of an inline word (its body goes
+        through the cache)."""
+        if node._opcode != OP_WORD:
+            return False
+        word = self._emit_words.get(str(node.data))
+        return (word is not None and (getattr(word, "inline", False) or self._auto_inline(word))
+                and isinstance(word.definition, Definition) and not word.compile_only and word.intrinsic is None)
+
     def _emit_inline_definition(self, word: Word, builder: FunctionEmitter) -> None:
         definition = word.definition
         if not isinstance(definition, Definition):
@@ -15340,40 +18372,42 @@ class Assembler:
                 label_map[label] = f"{label}__inl{suffix}"
             return label_map[label]
 
+        nodes: List[Op] = []
         for node in definition.body:
             kind = node._opcode
             data = node.data
+            loc = node.loc
             if kind == OP_LABEL:
-                mapped = remap(str(data))
-                self._emit_node(_make_op("label", mapped), builder)
-                continue
-            if kind == OP_JUMP:
-                mapped = remap(str(data))
-                self._emit_node(_make_op("jump", mapped), builder)
-                continue
-            if kind == OP_BRANCH_ZERO:
-                mapped = remap(str(data))
-                self._emit_node(_make_op("branch_zero", mapped), builder)
-                continue
-            if kind == OP_FOR_BEGIN:
-                mapped = {
-                    "loop": remap(data["loop"]),
-                    "end": remap(data["end"]),
-                }
-                self._emit_node(_make_op("for_begin", mapped), builder)
-                continue
-            if kind == OP_FOR_END:
-                mapped = {
-                    "loop": remap(data["loop"]),
-                    "end": remap(data["end"]),
-                }
-                self._emit_node(_make_op("for_end", mapped), builder)
-                continue
-            if kind == OP_LIST_BEGIN or kind == OP_LIST_END:
-                mapped = remap(str(data))
-                self._emit_node(_make_op(node.op, mapped), builder)
-                continue
+                nodes.append(_make_op("label", remap(str(data)), loc))
+            elif kind == OP_JUMP:
+                nodes.append(_make_op("jump", remap(str(data)), loc))
+            elif kind == OP_BRANCH_ZERO:
+                nodes.append(_make_op("branch_zero", remap(str(data)), loc))
+            elif kind == OP_FOR_BEGIN or kind == OP_FOR_END:
+                nodes.append(_make_op(node.op, {"loop": remap(data["loop"]), "end": remap(data["end"])}, loc))
+            elif kind == OP_LIST_BEGIN or kind == OP_LIST_END:
+                nodes.append(_make_op(node.op, remap(str(data)), loc))
+            elif kind == OP_MATCH_SELECT:
+                nodes.append(_make_op("match_select", _remap_match_spec(data, remap), loc))
+            else:
+                nodes.append(node)
+        cache = self._stack_cache
+        outer_heads = None
+        if cache is not None:
+            outer_heads = cache.loop_heads
+            cache.loop_heads = _loop_head_labels(nodes)
+        for node in nodes:
+            if cache is not None:
+                if self._stack_cache_emit(node):
+                    continue
+                if not self._stack_cache_keeps(node):
+                    if self._stack_cache_asm_pop(node, builder):
+                        continue
+                    cache.flush(self._stack_cache_literals(node))
+                    cache.forget()
             self._emit_node(node, builder)
+        if cache is not None:
+            cache.loop_heads = outer_heads
 
         self._emit_stack.pop()
 
@@ -15381,60 +18415,61 @@ class Assembler:
         body = definition.body.strip("\n")
         if not body:
             return
-        _call_sub = _RE_ASM_CALL.sub
-        _global_sub = _RE_ASM_GLOBAL.sub
-        _extern_sub = _RE_ASM_EXTERN.sub
-        def repl_sym(m: re.Match) -> str:
-            name = m.group(1)
-            # Skip registers and common assembler keywords
-            if name.lower() in _X86_64_REGISTERS:
-                return m.group(0)
-            # Sanitization prefixing is applied to avoid accidental collisions.
-            return m.group(0).replace(name, sanitize_label(name))
         for line in body.splitlines():
             if not line.strip():
                 continue
-            if "call " in line or "global " in line or "extern " in line:
-                line = _call_sub(repl_sym, line)
-                line = _global_sub(repl_sym, line)
-                line = _extern_sub(repl_sym, line)
-            builder.emit(line)
+            builder.emit(self._asm_word_symbols(line))
 
-    def _emit_asm_body_inline(self, definition: AsmDefinition, builder: FunctionEmitter) -> None:
-        """Emit an asm body inline, stripping ret instructions."""
-        # Cache sanitized lines on the definition to avoid re-parsing.
+    def _asm_word_symbols(self, line: str) -> str:
+        """An asm body line with `call NAME` / `global NAME` / `extern NAME`
+        of an L2 word naming its label; other names (the body's own labels,
+        C functions, registers, `qword [...]`) are left as written."""
+        if "call " not in line and "global " not in line and "extern " not in line:
+            return line
+        words = self._emit_words
+
+        def repl_sym(m: re.Match) -> str:
+            name = m.group(1)
+            word = words.get(name)
+            if word is None or getattr(word, "is_extern", False) or name.lower() in _X86_64_REGISTERS:
+                return m.group(0)
+            return m.group(0).replace(name, sanitize_label(name))
+        line = _RE_ASM_CALL.sub(repl_sym, line)
+        line = _RE_ASM_GLOBAL.sub(repl_sym, line)
+        m = _RE_ASM_EXTERN_LINE.match(line)
+        if m is not None and m.group(2) in _RUNTIME_SYMBOLS:
+            # The program defines it itself: NASM refuses an extern of it.
+            return f"{m.group(1)}; extern {m.group(2)} (defined by the runtime)"
+        return _RE_ASM_EXTERN.sub(repl_sym, line)
+
+    def _asm_inline_lines(self, definition: AsmDefinition) -> List[str]:
+        """An asm body's lines as emitted in place: no blank lines, no ret
+        (cached on the definition)."""
         cached = definition._inline_lines
         if cached is None:
-            _call_sub = _RE_ASM_CALL.sub
-            _global_sub = _RE_ASM_GLOBAL.sub
-            _extern_sub = _RE_ASM_EXTERN.sub
-            def repl_sym(m: re.Match) -> str:
-                name = m.group(1)
-                # Skip registers and common assembler keywords
-                if name.lower() in _X86_64_REGISTERS:
-                    return m.group(0)
-                # Sanitization prefixing is applied to avoid accidental collisions.
-                return m.group(0).replace(name, sanitize_label(name))
             cached = []
             body = definition.body.strip("\n")
             for line in body.splitlines():
                 stripped = line.strip()
                 if not stripped or stripped == "ret":
                     continue
-                if "call " in line or "global " in line or "extern " in line:
-                    line = _call_sub(repl_sym, line)
-                    line = _global_sub(repl_sym, line)
-                    line = _extern_sub(repl_sym, line)
-                cached.append(line)
+                cached.append(self._asm_word_symbols(line))
             definition._inline_lines = cached
-        text = builder.text
-        text.extend(cached)
+        return cached
+
+    def _emit_asm_body_inline(self, definition: AsmDefinition, builder: FunctionEmitter, skip: int = 0) -> None:
+        """Emit an asm body inline, stripping ret instructions (and its
+        first skip lines)."""
+        cached = self._asm_inline_lines(definition)
+        builder.text.extend(cached[skip:] if skip else cached)
 
     def _emit_node(self, node: Op, builder: FunctionEmitter) -> None:
         kind = node._opcode
         data = node.data
         self._current_emit_loc = node.loc
-        builder.set_location(node.loc)
+        # A label's line is recorded after the label (a jump to it reaches it).
+        if not (kind == OP_LABEL and self.coverage_points is not None):
+            builder.set_location(node.loc)
 
         if kind == OP_WORD:
             self._emit_wordref(data, builder)
@@ -15473,6 +18508,8 @@ class Assembler:
 
         if kind == OP_LABEL:
             builder.emit(f"{data}:")
+            if self.coverage_points is not None:
+                builder.set_location(node.loc)
             return
 
         if kind == OP_FOR_BEGIN:
@@ -15614,7 +18651,14 @@ class Assembler:
             builder.emit("    add r13, 8")
             return
 
-        if kind in (OP_MATCH_SELECT, OP_MATCH_LEAVE, OP_BINDING):
+        if kind == OP_MATCH_SELECT:
+            self._emit_runtime_match(data, builder, node)
+            return
+
+        if kind == OP_MATCH_LEAVE:
+            return          # (no bindings in runtime code)
+
+        if kind == OP_BINDING:
             self._raise_compile_error("match and $name bindings are compile-time only and cannot be compiled into "
                                       "runtime code; mark the word compile-only", node=node, code="match-runtime")
 
@@ -15625,6 +18669,123 @@ class Assembler:
 
         self._raise_compile_error(f"unsupported operation '{node.op}' (data {node.data!r})", node=node,
                                   code="emission-op-unsupported")
+
+    def _match_constant(self, name: str) -> Optional[int]:
+        return _match_constant_of(self.dictionary, name)
+
+    def _emit_ops_inline(self, nodes: Sequence[Op], builder: FunctionEmitter) -> None:
+        """Emit ops where the code is (a match guard), with the stack cache
+        when there is one, ending with the stack in memory."""
+        cache = self._stack_cache
+        for node in nodes:
+            if cache is not None:
+                if self._stack_cache_emit(node):
+                    continue
+                if not self._stack_cache_keeps(node):
+                    if self._stack_cache_asm_pop(node, builder):
+                        continue
+                    cache.flush(self._stack_cache_literals(node))
+                    cache.forget()
+            self._emit_node(node, builder)
+        if cache is not None:
+            cache.flush()
+            cache.forget()
+
+    def _emit_runtime_match(self, spec: "_MatchSpec", builder: FunctionEmitter, node: Op) -> None:
+        """A `match` in runtime code: the value on top (a cell, or addr len
+        for string cases) picks the first clause whose pattern fits (and
+        whose guard, run with a copy of the value, leaves true); the value is
+        dropped before its body.  No clause and no default: nothing runs."""
+        try:
+            kind, clauses = _runtime_match_plan(spec, self._match_constant)
+        except CompileError as exc:
+            self._raise_compile_error(str(exc), node=node, code="match-pattern-invalid")
+        cells = 2 if kind == "str" else 1
+        emit = builder.emit
+        miss = spec.default_label or spec.end_label
+        base = clauses[0][2] if clauses else (spec.default_label or spec.end_label)
+        table = _runtime_match_jump_table(clauses) if kind == "int" else None
+        emit("    ; match")
+        if table is not None:
+            low, span, slots = table
+            emit("    mov rax, [r12]")
+            emit(f"    mov rcx, {low}")
+            emit("    sub rax, rcx")
+            emit(f"    cmp rax, {span - 1}")
+            emit(f"    ja {base}__miss")
+            emit(f"    lea rcx, [rel {base}__table]")
+            emit("    movsxd rax, dword [rcx + rax*4]")
+            emit("    add rax, rcx")
+            emit("    jmp rax")
+            emit("    align 4")
+            emit(f"{base}__table:")
+            targets = [f"{clauses[slot][2]}__hit" if slot is not None else f"{base}__miss" for slot in slots]
+            for start in range(0, span, 8):
+                emit("    dd " + ", ".join(f"{t} - {base}__table" for t in targets[start:start + 8]))
+            for _tests, _guard, label in clauses:
+                emit(f"{label}__hit:")
+                emit("    add r12, 8")
+                emit(f"    jmp {label}")
+        else:
+            for tests, guard, label in clauses:
+                emit("    mov rax, [r12]" if kind == "int" else "    mov rcx, [r12]")
+                for test in tests:
+                    if test[0] == "any":
+                        emit(f"    jmp {label}__hit")
+                    elif test[0] == "eq":
+                        if -(1 << 31) <= test[1] < (1 << 31):
+                            emit(f"    cmp rax, {test[1]}")
+                        else:
+                            emit(f"    mov rcx, {test[1]}")
+                            emit("    cmp rax, rcx")
+                        emit(f"    je {label}__hit")
+                    elif test[0] == "range":
+                        emit("    mov rcx, rax")
+                        emit(f"    mov rdx, {test[1]}")
+                        emit("    sub rcx, rdx")
+                        emit(f"    mov rdx, {test[2] - test[1]}")
+                        emit("    cmp rcx, rdx")
+                        emit(f"    jbe {label}__hit")
+                    else:
+                        text_label, length = self._intern_string_literal(test[1].decode("utf-8"))
+                        emit(f"    cmp qword [r12], {length}")
+                        if length == 0:
+                            emit(f"    je {label}__hit")
+                            continue
+                        skip = f"{label}__s{self._match_string_counter}"
+                        self._match_string_counter += 1
+                        emit(f"    jne {skip}")
+                        emit("    mov rsi, [r12 + 8]")
+                        emit(f"    lea rdi, [rel {text_label}]")
+                        emit(f"    mov rcx, {length}")
+                        emit("    repe cmpsb")
+                        emit(f"    je {label}__hit")
+                        emit(f"{skip}:")
+                emit(f"    jmp {label}__skip")
+                emit(f"{label}__hit:")
+                if guard is not None:
+                    # The guard gets a copy of the value and leaves a flag.
+                    if cells == 1:
+                        emit("    mov rax, [r12]")
+                        emit("    sub r12, 8")
+                        emit("    mov [r12], rax")
+                    else:
+                        emit("    mov rax, [r12]")
+                        emit("    mov rcx, [r12 + 8]")
+                        emit("    sub r12, 16")
+                        emit("    mov [r12 + 8], rcx")
+                        emit("    mov [r12], rax")
+                    self._emit_ops_inline(guard, builder)
+                    emit("    mov rax, [r12]")
+                    emit("    add r12, 8")
+                    emit("    test rax, rax")
+                    emit(f"    jz {label}__skip")
+                emit(f"    add r12, {8 * cells}")
+                emit(f"    jmp {label}")
+                emit(f"{label}__skip:")
+        emit(f"{base}__miss:")
+        emit(f"    add r12, {8 * cells}")
+        emit(f"    jmp {miss}")
 
     def _emit_mmap_alloc(self, builder: FunctionEmitter, size: int, target_reg: str = "rax") -> None:
         alloc_size = max(1, int(size))
@@ -15675,10 +18836,22 @@ class Assembler:
             builder.emit(f"    mov byte [{dst_expr} + {copied}], r11b")
             copied += 1
 
-    @staticmethod
-    def _pop_preceding_literal(builder: FunctionEmitter) -> Optional[int]:
-        """If the last emitted instructions are a literal push, remove them and return the value."""
+    @classmethod
+    def _pop_preceding_literal(cls, builder: FunctionEmitter) -> Optional[int]:
+        """If the last emitted instructions are a literal push, remove them and return the value.
+        Under --debug the `%line` directives after it stay, and the literal's own goes with it."""
         text = builder.text
+        tail: List[str] = []
+        while text and text[-1].startswith("%line "):
+            tail.append(text.pop())
+        value = cls._pop_literal_lines(text)
+        if value is not None and tail and text and text[-1].startswith("%line "):
+            text.pop()
+        text.extend(reversed(tail))
+        return value
+
+    @staticmethod
+    def _pop_literal_lines(text: List[str]) -> Optional[int]:
         n = len(text)
         if n < 3:
             return None
@@ -15713,17 +18886,35 @@ class Assembler:
         # `$name`: NASM reads it as a name even when it is a keyword or a
         # mnemonic (an extern `abs`, `div`, ...).
         symbol = _extern_symbol(name)
-        if self._export_all_defs:
+        if self._export_all_defs or self.pie:
             return f"    call ${symbol} wrt ..plt"
         return f"    call ${symbol}"
+
+    def _emit_c_call(self, name: str, builder: FunctionEmitter) -> None:
+        """The call of C function `name`; with callbacks declared, the
+        program's stack pointers are recorded around it (l2_c_stacks), where
+        a callback the function calls finds them."""
+        if not getattr(self, "c_callbacks", False):
+            builder.emit(self._extern_call(name))
+            return
+        builder.emit("    mov [rel l2_c_stacks], r12")
+        builder.emit("    mov [rel l2_c_stacks + 8], r13")
+        builder.emit(self._extern_call(name))
+        builder.emit("    mov qword [rel l2_c_stacks], 0")
 
     def _emit_extern_wordref(self, name: str, word: Word, builder: FunctionEmitter) -> None:
         inputs = getattr(word, "extern_inputs", 0)
         outputs = getattr(word, "extern_outputs", 0)
         signature = getattr(word, "extern_signature", None)
+        if signature is not None:
+            # A call of a C function: the program is linked with libc (and
+            # libm for one that takes or returns floating point).
+            self.uses_libc = True
+            if name != "printf" and any(t in ("double", "float") for t in [signature[1], *signature[0]]):
+                self.uses_libm = True
 
         if signature is None and inputs <= 0 and outputs <= 0:
-            builder.emit(self._extern_call(name))
+            self._emit_c_call(name, builder)
             return
 
         arg_types = list(signature[0]) if signature else ["long"] * inputs
@@ -15761,7 +18952,9 @@ class Assembler:
         arg_locs: List[Dict[str, Any]] = []
         stack_cursor = 0
 
-        for info in arg_infos:
+        for arg_type, info in zip(arg_types, arg_infos):
+            # A float argument: the stack's double, narrowed.
+            single = _canonical_c_type_name(arg_type) == "float"
             if info["kind"] == "struct":
                 if info["pass_mode"] == "register":
                     classes: List[str] = list(info["eightbytes"])
@@ -15795,12 +18988,12 @@ class Assembler:
 
             if info["class"] == "SSE":
                 if xmm_idx < len(xmm_regs):
-                    arg_locs.append({"mode": "scalar_reg", "reg": xmm_regs[xmm_idx], "class": "SSE"})
+                    arg_locs.append({"mode": "scalar_reg", "reg": xmm_regs[xmm_idx], "class": "SSE", "single": single})
                     xmm_idx += 1
                 else:
                     stack_off = stack_cursor
                     stack_cursor += 8
-                    arg_locs.append({"mode": "scalar_stack", "stack_off": stack_off, "class": "SSE"})
+                    arg_locs.append({"mode": "scalar_stack", "stack_off": stack_off, "class": "SSE", "single": single})
             else:
                 if int_idx < len(regs):
                     arg_locs.append({"mode": "scalar_reg", "reg": regs[int_idx], "class": "INTEGER"})
@@ -15832,6 +19025,8 @@ class Assembler:
                 if cls == "SSE":
                     builder.emit(f"    mov rax, {addr}")
                     builder.emit(f"    movq {reg}, rax")
+                    if loc.get("single"):
+                        builder.emit(f"    cvtsd2ss {reg}, {reg}")
                 else:
                     builder.emit(f"    mov {reg}, {addr}")
                 continue
@@ -15839,6 +19034,10 @@ class Assembler:
             if mode == "scalar_stack":
                 stack_off = int(loc["stack_off"])
                 builder.emit(f"    mov rax, {addr}")
+                if loc.get("single"):
+                    builder.emit("    movq xmm15, rax")
+                    builder.emit("    cvtsd2ss xmm15, xmm15")
+                    builder.emit("    movq rax, xmm15")
                 builder.emit(f"    mov qword [rsp + {stack_off}], rax")
                 continue
 
@@ -15870,7 +19069,7 @@ class Assembler:
             builder.emit(f"    add r12, {total_args * 8}")
 
         builder.emit(f"    mov al, {xmm_idx}")
-        builder.emit(self._extern_call(name))
+        self._emit_c_call(name, builder)
 
         builder.emit("    mov rsp, r14")
 
@@ -15896,10 +19095,15 @@ class Assembler:
             return
 
         if _ctype_uses_sse(ret_type):
+            if _canonical_c_type_name(ret_type) == "float":
+                builder.emit("    cvtss2sd xmm0, xmm0")      # L2's floats are doubles
             builder.emit("    sub r12, 8")
             builder.emit("    movq rax, xmm0")
             builder.emit("    mov [r12], rax")
         elif outputs == 1:
+            extension = _c_return_extension(ret_type)
+            if extension is not None:
+                builder.emit(f"    {extension}")
             builder.push_from("rax")
         elif outputs > 1:
             self._raise_compile_error(
@@ -15909,14 +19113,20 @@ class Assembler:
                 suggestion="wrap multiple return values in a struct or return a pointer",
             )
 
+    def _unknown_word_helps(self, name: str) -> List[str]:
+        """A did-you-mean help for an unknown word, naming a runtime word."""
+        guess = did_you_mean(name, (n for n, w in self._emit_words.items() if not w.compile_only))
+        return [f"did you mean '{guess}'?"] if guess else []
+
     def _emit_wordref(self, name: str, builder: FunctionEmitter) -> None:
         word = self._emit_words.get(name)
         if word is None:
-            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word")
+            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word",
+                                      helps=self._unknown_word_helps(name))
         if word.compile_only:
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
-        if getattr(word, "inline", False):
+        if getattr(word, "inline", False) or self._auto_inline(word):
             if isinstance(word.definition, Definition):
                 if word.name in self._inline_stack:
                     self._raise_compile_error(
@@ -15947,13 +19157,14 @@ class Assembler:
     def _emit_tail_wordref(self, name: str, builder: FunctionEmitter) -> bool:
         word = self._emit_words.get(name)
         if word is None:
-            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word")
+            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word",
+                                      helps=self._unknown_word_helps(name))
         if word.compile_only:
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
 
         # Tail-jump only for regular runtime words that would otherwise emit a call.
-        if getattr(word, "inline", False):
+        if getattr(word, "inline", False) or self._auto_inline(word):
             return False
         if word.intrinsic is not None:
             return False
@@ -15971,12 +19182,14 @@ class Assembler:
         cached = defn._inline_lines
         if cached is not None:
             return len(cached) <= _ASM_AUTO_INLINE_THRESHOLD
+        if _asm_returns_early(defn.body):
+            return False      # its `ret` leaves the word: a copy would run on
         count = 0
         for line in defn.body.split('\n'):
             s = line.strip()
             if not s or s == 'ret':
                 continue
-            if s.endswith(':'):
+            if _ASM_LABEL_PREFIX_RE.match(s):
                 return False  # labels would duplicate on multiple inlines
             if 'rsp' in s:
                 return False  # references call-frame; must stay a real call
@@ -15988,7 +19201,8 @@ class Assembler:
     def _emit_wordptr(self, name: str, builder: FunctionEmitter) -> None:
         word = self._emit_words.get(name)
         if word is None:
-            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word")
+            self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word",
+                                      helps=self._unknown_word_helps(name))
         if getattr(word, "is_extern", False):
             builder.push_label(name)
             return
@@ -16007,6 +19221,8 @@ class Assembler:
         builder.emit(f"    jle {end_label}")
         builder.emit("    sub r13, 8")
         builder.emit("    mov [r13], rax")
+        if self.align_code:
+            builder.emit("    align 16")
         builder.emit(f"{loop_label}:")
 
     def _emit_for_next(self, data: Dict[str, str], builder: FunctionEmitter) -> None:
@@ -16149,8 +19365,8 @@ class Assembler:
 
     def _runtime_prelude(self, entry_mode: str, has_user_start: bool = False) -> List[str]:
         lines: List[str] = [
-            "%define DSTK_BYTES 65536",
-            "%define RSTK_BYTES 65536",
+            f"%define DSTK_BYTES {self.dstack_bytes}",
+            f"%define RSTK_BYTES {self.rstack_bytes}",
             "%define PRINT_BUF_BYTES 128",
         ]
         is_program = entry_mode == "program"
@@ -16209,6 +19425,15 @@ def macro_compile_only(ctx: MacroContext) -> Optional[List[Op]]:
     word.compile_only = True
     if word.definition is not None:
         word.definition.compile_only = True
+    return None
+
+
+def macro_noinline(ctx: MacroContext) -> Optional[List[Op]]:
+    parser = ctx.parser
+    word = parser.most_recent_definition()
+    if word is None:
+        raise ParseError("'noinline' must follow a definition", code="definition-modifier-invalid")
+    word.noinline = True
     return None
 
 
@@ -16697,7 +19922,9 @@ def macro_compile_time(ctx: MacroContext) -> Optional[List[Op]]:
         raise ParseError(f"unknown word '{name}' for compile-time", code="ct-word-unavailable")
     if word.runtime_only:
         raise ParseError(f"word '{name}' is runtime-only", code="ct-runtime-only-target")
-    if word.compile_only:
+    if word.compile_only and isinstance(parser.context_stack[-1], Definition):
+        # Inside a definition the word would also be called at run time;
+        # at the top level it only runs now.
         raise ParseError(f"word '{name}' is compile-time only", code="ct-word-unavailable")
 
     stack_before: List[str] = []
@@ -16759,32 +19986,56 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         raise ParseError("'with' requires at least one variable name", code="parser-with-invalid")
 
     body: List[Token] = []
-    else_line: Optional[int] = None
+    chain = _ElseChain()
     depth = 0
+    # The `if`s that continued an else-chain, by depth: the parser splits a
+    # chain into nested blocks when more `end`s follow its `end` than the
+    # other open blocks need (_handle_flexible_end), and this scan must find
+    # the same `end` for the `with` as the parser will.
+    chained: Dict[int, List[Token]] = {}
+    split_ifs: Set[int] = set()
+    ctx_def = parser.context_stack[-1] if parser.context_stack else None
+    in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
+    outside_controls = sum(1 for entry in parser.control_stack
+                           if not (isinstance(entry, dict) and entry.get("type") == "begin"))
     while True:
         if parser._eof():
             raise ParseError("unterminated 'with' block (missing 'end')", code="parser-with-invalid")
         tok = parser.next_token()
-        if else_line is not None and tok.line != else_line:
-            else_line = None
         if tok.lexeme == "end":
             if depth == 0:
                 break
+            links = chained.pop(depth, None)
+            chain.on_close(depth)
             depth -= 1
+            if links:
+                # As the parser will see it: the `with`'s own `end` is gone
+                # by then, and the `with` is no block of its own.
+                free_after = parser._free_end_count(parser.pos) - 1
+                surplus = free_after - (1 if in_definition else 0) - (outside_controls + depth)
+                if surplus > 0:
+                    levels = min(surplus, len(links))
+                    for link in links[-levels:]:
+                        split_ifs.add(id(link))
+                    depth += levels
             body.append(tok)
             continue
         if tok.lexeme == "if":
-            # Support shorthand elif form `else <cond> if` inside with-blocks.
-            # This inline `if` shares the same closing `end` as the preceding
-            # branch and therefore must not increment nesting depth.
-            if else_line != tok.line:
+            # `else <cond> if` on one line continues the else-chain: it
+            # shares the `end` of the branch before it.
+            if not chain.if_chains(depth, tok.line):
                 depth += 1
+                chain.on_open(depth)
+            else:
+                chained.setdefault(depth, []).append(tok)
         elif tok.lexeme == "else":
-            else_line = tok.line
+            chain.on_else(depth, tok.line)
         elif tok.lexeme == "again":
+            chain.on_close(depth)
             depth -= 1  # closes a `begin`, which counted as an opener
         elif tok.lexeme == "match" or tok.lexeme in parser.block_openers:
             depth += 1
+            chain.on_open(depth)
         body.append(tok)
 
     emitted_tokens: List[Token] = []
@@ -16805,13 +20056,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     # (whose frame sits between ours and the code), ("loop", ()) for a loop,
     # ("other", ()) for anything else that `end` closes.
     blocks: List[Tuple[str, Tuple[str, ...]]] = []
-    else_line_body: Optional[int] = None
+    chain = _ElseChain()
     i = 0
     while i < len(body):
         tok = body[i]
         lex = tok.lexeme
-        if else_line_body is not None and tok.line != else_line_body:
-            else_line_body = None
         if lex == "with":
             # A nested block: its header names are its own.
             inner: List[str] = []
@@ -16825,19 +20074,24 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 _emit_lex("in", body[i])
                 i += 1
             blocks.append(("with", tuple(inner)))
+            chain.on_open(len(blocks))
             continue
         if lex == "end" or lex == "again":
             if blocks:
+                chain.on_close(len(blocks))
                 blocks.pop()
         elif lex == "if":
-            if else_line_body != tok.line:
+            if not chain.if_chains(len(blocks), tok.line) or id(tok) in split_ifs:
                 blocks.append(("other", ()))
+                chain.on_open(len(blocks))
         elif lex == "else":
-            else_line_body = tok.line
+            chain.on_else(len(blocks), tok.line)
         elif lex in ("while", "for", "begin"):
             blocks.append(("loop", ()))
+            chain.on_open(len(blocks))
         elif lex == "match" or lex in parser.block_openers:
             blocks.append(("other", ()))
+            chain.on_open(len(blocks))
         elif lex in ("ret", "jmp") or (lex in ("break", "continue")
                                        and not any(kind == "loop" for kind, _ in blocks)):
             # Leaves this block (and returns or jumps, or exits a loop that
@@ -17528,9 +20782,13 @@ def _ct_output_words(buffer: str, label: str) -> List[Tuple[str, Callable[[Compi
 
     def set_(vm: CompileTimeVM) -> None:
         setattr(vm.parser, buffer, _ct_output_pop_fragments(vm, f"ct-output-set-{label}"))
+        if buffer == "output_bss":
+            vm.parser.output_bss_replaced = True
 
     def clear(vm: CompileTimeVM) -> None:
         setattr(vm.parser, buffer, [])
+        if buffer == "output_bss":
+            vm.parser.output_bss_replaced = True
 
     return [(f"ct-output-append-{label}", append), (f"ct-output-set-{label}", set_),
             (f"ct-output-clear-{label}", clear)]
@@ -18734,6 +21992,34 @@ def _ct_parser_eof(vm: CompileTimeVM) -> None:
     vm.push(1 if vm.parser.pos >= len(vm.parser.tokens) else 0)
 
 
+class _ElseChain:
+    """Whether an `if` met while scanning tokens continues an else-chain,
+    as the parser decides: it stands on the line of an `else` whose block
+    is still the innermost one open.  Depths count the blocks open."""
+
+    __slots__ = ("marks",)
+
+    def __init__(self) -> None:
+        self.marks: Dict[int, int] = {}
+
+    def on_else(self, depth: int, line: int) -> None:
+        self.marks[depth] = line
+
+    def if_chains(self, depth: int, line: int) -> bool:
+        if self.marks.get(depth) == line:
+            del self.marks[depth]      # the `if` stands in for the else frame
+            return True
+        return False
+
+    def on_open(self, depth: int) -> None:
+        """A block opened: depth is the count with it."""
+        self.marks.pop(depth, None)
+
+    def on_close(self, depth: int) -> None:
+        """A block closes: depth is the count with it still open."""
+        self.marks.pop(depth, None)
+
+
 def _scan_to_block_close(tokens: Sequence[Token], start: int, depth: int, openers: AbstractSet[str]) -> int:
     """Index of the token that closes the `depth` blocks open at `start`
     (`end`, or `again` for a `begin`), or -1 when input ends first.  An `if`
@@ -18741,7 +22027,7 @@ def _scan_to_block_close(tokens: Sequence[Token], start: int, depth: int, opener
     shares its `end`; quotations are skipped."""
     n = len(tokens)
     index = start
-    else_line = -1
+    chain = _ElseChain()
     while index < n:
         token = tokens[index]
         lexeme = token.lexeme
@@ -18750,16 +22036,19 @@ def _scan_to_block_close(tokens: Sequence[Token], start: int, depth: int, opener
             while index < n and tokens[index].lexeme != "`":
                 index += 1
         elif lexeme == "end" or lexeme == "again":
+            chain.on_close(depth)
             depth -= 1
             if depth <= 0:
                 return index
         elif lexeme == "if":
-            if else_line != token.line:
+            if not chain.if_chains(depth, token.line):
                 depth += 1
+                chain.on_open(depth)
         elif lexeme == "else":
-            else_line = token.line
+            chain.on_else(depth, token.line)
         elif lexeme == "match" or lexeme in openers:
             depth += 1
+            chain.on_open(depth)
         index += 1
     return -1
 
@@ -20101,7 +23390,7 @@ def _rt_mmap(vm: CompileTimeVM) -> None:
     """Runtime intrinsic for mmap wrapper word used by stdlib alloc paths.
 
     Mirrors the asm `mmap` word stack protocol exactly:
-    [*, addr, len, prot, flags, fd | offset] -> [*, addr | result]
+    [*, addr, len, prot, flags, fd | offset] -> [* | result]
     """
     offset = CTMemory.read_qword(vm.r12)
     vm.r12 += 8
@@ -20117,8 +23406,7 @@ def _rt_mmap(vm: CompileTimeVM) -> None:
 
     result = _ct_linux_syscall(9, addr_hint, length, prot, flags, fd, offset)
 
-    vm.r12 -= 8
-    CTMemory.write_qword(vm.r12, result)
+    CTMemory.write_qword(vm.r12, result)          # where addr was
     if _wrap_i64(result) >= 0 and length > 0:
         vm._owned_maps[result & _I64_MASK_] = length
     vm._track_syscall_mmap(addr=result, length=length, result=result)
@@ -20713,14 +24001,27 @@ def macro_struct_begin(ctx: MacroContext) -> Optional[List[Op]]:
 
 
 def macro_cstruct_begin(ctx: MacroContext) -> Optional[List[Op]]:
+    return _cstruct_begin(ctx, union=False)
+
+
+def macro_cunion_begin(ctx: MacroContext) -> Optional[List[Op]]:
+    """`cunion NAME cfield ... end`: a C union, every field at offset 0, as
+    big as its biggest field (rounded to its alignment)."""
+    return _cstruct_begin(ctx, union=True)
+
+
+def _cstruct_begin(ctx: MacroContext, union: bool) -> Optional[List[Op]]:
     parser = ctx.parser
+    keyword = "cunion" if union else "cstruct"
     if parser._eof():
-        raise ParseError("cstruct name missing after 'cstruct'", code="parser-struct-invalid")
+        raise ParseError(f"{keyword} name missing after '{keyword}'", code="parser-struct-invalid")
     name_token = parser.next_token()
     struct_name = name_token.lexeme
     fields: List[CStructField] = []
     current_offset = 0
+    union_size = 0
     max_align = 1
+    abi_fields: List[CStructField] = []
 
     while True:
         if parser._eof():
@@ -20730,7 +24031,7 @@ def macro_cstruct_begin(ctx: MacroContext) -> Optional[List[Op]]:
             break
         if token.lexeme != "cfield":
             raise ParseError(
-                f"expected 'cfield' or 'end' in cstruct '{struct_name}' definition",
+                f"expected 'cfield' or 'end' in {keyword} '{struct_name}' definition",
                 code="parser-struct-invalid",
             )
         if parser._eof():
@@ -20743,27 +24044,46 @@ def macro_cstruct_begin(ctx: MacroContext) -> Optional[List[Op]]:
                 f"invalid cfield type '{type_name}' for '{field_name_token.lexeme}' in cstruct '{struct_name}'",
                 code="parser-struct-invalid",
             )
+        # `cfield NAME TYPE COUNT`: an array of COUNT elements.
+        count = 1
+        peek = parser.peek_token() if not parser._eof() else None
+        if peek is not None and peek.lexeme.isascii() and peek.lexeme.isdigit():
+            parser.next_token()
+            count = int(peek.lexeme)
+            if count <= 0:
+                raise ParseError(f"cfield '{field_name_token.lexeme}' needs a positive element count",
+                                 code="parser-struct-invalid")
 
+        if union:
+            current_offset = 0
         current_offset = _round_up(current_offset, field_align)
         fields.append(
             CStructField(
                 name=field_name_token.lexeme,
                 type_name=type_name,
                 offset=current_offset,
-                size=field_size,
+                size=field_size * count,
                 align=field_align,
             )
         )
+        # The C ABI sees an array as its elements.
+        abi_fields.extend(
+            CStructField(name=field_name_token.lexeme, type_name=type_name, offset=current_offset + k * field_size,
+                         size=field_size, align=field_align)
+            for k in range(count))
+        field_size *= count
         current_offset += field_size
+        if union:
+            union_size = max(union_size, field_size)
         if field_align > max_align:
             max_align = field_align
 
-    total_size = _round_up(current_offset, max_align)
+    total_size = _round_up(union_size if union else current_offset, max_align)
     parser.cstruct_layouts[struct_name] = CStructLayout(
         name=struct_name,
         size=total_size,
         align=max_align,
-        fields=fields,
+        fields=abi_fields,
     )
 
     generated: List[Token] = []
@@ -20854,6 +24174,7 @@ def bootstrap_dictionary() -> Dictionary:
     dictionary.register_baseline(Word(name="runtime-only", immediate=True, macro=macro_runtime))
     dictionary.register_baseline(Word(name="inline", immediate=True, macro=macro_inline))
     dictionary.register_baseline(Word(name="preserve", immediate=True, macro=macro_preserve))
+    dictionary.register_baseline(Word(name="noinline", immediate=True, macro=macro_noinline))
     dictionary.register_baseline(Word(name="on-event", immediate=True, macro=macro_on_event))
     dictionary.register_baseline(Word(name="emit-event", immediate=True, macro=macro_emit_event))
     dictionary.register_baseline(Word(name="label", immediate=True, macro=macro_label))
@@ -20864,6 +24185,7 @@ def bootstrap_dictionary() -> Dictionary:
     dictionary.register_baseline(Word(name="macro", immediate=True, macro=macro_begin_definition))
     dictionary.register_baseline(Word(name="struct", immediate=True, macro=macro_struct_begin))
     dictionary.register_baseline(Word(name="cstruct", immediate=True, macro=macro_cstruct_begin))
+    dictionary.register_baseline(Word(name="cunion", immediate=True, macro=macro_cunion_begin))
     ct_word = Word(name="CT")
     ct_word.intrinsic = _emit_ct_runtime_flag
     ct_word.compile_time_intrinsic = _ct_push_compile_time_flag
@@ -20905,6 +24227,187 @@ class FrontendSpec:
 # The compiler's own directory: its stdlib is always importable, after the
 # working directory and -I paths (so local files can still shadow it).
 _INSTALL_DIR = Path(__file__).resolve().parent
+
+
+def _own_file_predicate() -> Callable[[Any], bool]:
+    """Whether a path is one of the program's own files (not under the
+    compiler's stdlib directory); cached per call."""
+    stdlib_root = str((_INSTALL_DIR / "stdlib").resolve()) + os.sep
+    cache: Dict[str, bool] = {}
+
+    def own(path: Any) -> bool:
+        key = str(path) if path is not None else ""
+        hit = cache.get(key)
+        if hit is None:
+            hit = bool(key) and not key.startswith("<") and not (str(Path(key).resolve()) + os.sep).startswith(stdlib_root)
+            cache[key] = hit
+        return hit
+
+    return own
+
+
+def _ir_escape(text: str) -> str:
+    """A string as --emit-ir and --emit-tokens quote it."""
+    out = []
+    for ch in text:
+        if ch == "\\" or ch == '"':
+            out.append("\\" + ch)
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7f:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def _ir_float(value: float) -> str:
+    text = repr(value)
+    return text
+
+
+def _ir_op_text(op: "Op") -> str:
+    kind = op._opcode
+    data = op.data
+    name = op.op
+    if kind == OP_LITERAL:
+        if isinstance(data, str):
+            return f"literal {_ir_escape(data)}"
+        if isinstance(data, float):
+            return f"literal {_ir_float(data)}"
+        if isinstance(data, int):
+            return f"literal {int(data)}"
+        return "literal"
+    if kind in (OP_WORD, OP_WORD_PTR, OP_BINDING) and isinstance(data, str):
+        if data and ord(data[0]) < 0x20:
+            return f"{name} <{data[1:]}>"     # an internal marker
+        return f"{name} {data}"
+    if kind in (OP_BRANCH_ZERO, OP_JUMP, OP_LABEL, OP_LIST_BEGIN, OP_LIST_END) and data is not None:
+        return f"{name} {data}"
+    if kind in (OP_FOR_BEGIN, OP_FOR_END) and isinstance(data, dict):
+        return f"{name} {data.get('loop', '')} {data.get('end', '')}"
+    return name
+
+
+_LINE_DIRECTIVE_RE = re.compile(r'^%line (\d+)\+(\d+) "((?:[^"\\]|\\.)*)"$')
+
+
+def annotate_asm(text: str, keep_directives: bool = False) -> str:
+    """--annotate-asm: each `%line N+K "path"` directive the emitter wrote
+    becomes `; path:N  source text` when the place changes (kept as well
+    under --debug, which needs it); code made by the compiler (<generated>)
+    gets no comment."""
+    out: List[str] = []
+    last: Optional[Tuple[str, int]] = None
+    sources: Dict[str, List[str]] = {}
+    cwd = os.path.realpath(os.getcwd()) + os.sep     # paths under it are shown relative
+    for raw in text.split("\n"):
+        match = _LINE_DIRECTIVE_RE.match(raw)
+        if match is None:
+            out.append(raw)
+            continue
+        if keep_directives:
+            out.append(raw)
+        path = re.sub(r"\\(.)", r"\1", match.group(3))
+        line = int(match.group(1))
+        if path == "<generated>" or (path, line) == last:
+            continue
+        if path not in sources:
+            try:
+                sources[path] = Path(path).read_bytes().decode("utf-8", errors="replace").split("\n")
+            except OSError:
+                sources[path] = []
+        lines = sources[path]
+        src = lines[line - 1] if 0 < line <= len(lines) else ""
+        shown = path[len(cwd):] if path.startswith(cwd) else path
+        out.append(f"    ; {shown}:{line}  {src.strip(' \t\r')}".rstrip(" "))
+        last = (path, line)
+    return "\n".join(out)
+
+
+def _watch_snapshot(source: Path, dirs: Sequence[Path]) -> Dict[str, int]:
+    """The modification times of the files --watch follows: the source, and
+    the .sl files under its directory and the -I directories (build
+    directories and hidden ones left out)."""
+    found: Dict[str, int] = {}
+    roots = [source.resolve().parent, *(d.resolve() for d in dirs)]
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d != "build")
+            for name in filenames:
+                if name.endswith(".sl"):
+                    path = os.path.join(dirpath, name)
+                    try:
+                        found[path] = os.stat(path).st_mtime_ns
+                    except OSError:
+                        pass
+    try:
+        found[str(source.resolve())] = os.stat(source).st_mtime_ns
+    except OSError:
+        pass
+    return found
+
+
+def watch_and_rebuild(cmd: List[str], source: Path, dirs: Sequence[Path]) -> int:
+    """--watch: run the compile (cmd, without --watch), then again each time
+    a followed file changes, until interrupted."""
+    import subprocess
+    try:
+        while True:
+            seen = _watch_snapshot(source, dirs)
+            code = subprocess.run(cmd).returncode
+            print(f"[watch] {'built' if code == 0 else f'failed ({code})'}; watching {len(seen)} file(s)",
+                  flush=True)
+            while True:
+                time.sleep(0.3)
+                now = _watch_snapshot(source, dirs)
+                if now != seen:
+                    changed = sorted(p for p in set(now) | set(seen) if now.get(p) != seen.get(p))
+                    print(f"[watch] {os.path.relpath(changed[0])} changed; building again", flush=True)
+                    break
+    except KeyboardInterrupt:
+        print()
+        return 0
+
+
+def _compile_with_c_vm(argv: Sequence[str]) -> int:
+    """--ct-vm c: the compile through libl2's compiler (its parser and
+    compile-time VM), called in this process with ctypes.  Its output is the
+    same as main.py's (tools/test_c_asm_parity.py and the parity suites)."""
+    import ctypes
+    candidates = [Path(__file__).resolve().parent / "build" / "libl2.so",
+                  Path(__file__).resolve().parent.parent.parent / "lib" / "libl2.so"]
+    lib_path = next((p for p in candidates if p.exists()), None)
+    if lib_path is None:
+        print("[error] --ct-vm c needs libl2.so (build it with make)", file=sys.stderr)
+        return 1
+    lib = ctypes.CDLL(str(lib_path))
+    lib.l2_cli.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
+    lib.l2_cli.restype = ctypes.c_int
+    lib.l2_cli_set_program()
+    args = ["l2c", *[a for a in argv if a not in ("--no-daemon", "--daemon")]]
+    array = (ctypes.c_char_p * (len(args) + 1))(*[a.encode() for a in args], None)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    code = lib.l2_cli(len(args), array)
+    ctypes.CDLL(None).fflush(None)     # its output is in C's stdio buffers; main.py ends with os._exit
+    return int(code)
+
+
+def _positive_int(text: str) -> int:
+    """argparse type: a count of at least 1."""
+    import argparse
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"expected a positive count, got '{text}'")
+    return value
 
 
 def _default_include_paths(extra: Sequence[Path] = ()) -> List[Path]:
@@ -21133,7 +24636,355 @@ def _parse_c_header_externs(header_text: str) -> List[str]:
 
         va_suffix = ", ..." if is_variadic else ""
         results.append(f"extern {ret_type} {func_name}({param_str}{va_suffix})")
+    results.extend(_c_header_fnptr_externs(text))
     return results
+
+
+def _c_header_return_type(tokens: Sequence[str]) -> str:
+    """The return type of a declaration whose tokens end with the function's
+    name: without extern/static/inline and API macros (all-caps words)."""
+    cleaned = [t for t in tokens[:-1] if t not in ("extern", "static", "inline")
+               and not (re.match(r"^[A-Z_][A-Z_0-9]{2,}$", t) and t not in _C_HEADER_KEEP_UPPER)]
+    leading_stars = len(tokens[-1]) - len(tokens[-1].lstrip("*"))
+    ret_type = " ".join(cleaned)
+    if leading_stars:
+        ret_type += " " + "*" * leading_stars
+    return ret_type.strip() or "int"
+
+
+def _c_header_fnptr_externs(text: str) -> List[str]:
+    """The function declarations with a function-pointer parameter (`void
+    qsort(void *, size_t, size_t, int (*)(const void *, const void *))`),
+    which the declaration pattern skips; such a parameter is a `void *`."""
+    chunks: List[str] = []
+    start = paren = brace = 0
+    for i, ch in enumerate(text):
+        if ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(brace - 1, 0)
+            if brace == 0:
+                chunks.append(text[start:i + 1])
+                start = i + 1
+        elif ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(paren - 1, 0)
+        elif ch == ";" and paren == 0 and brace == 0:
+            chunks.append(text[start:i])
+            start = i + 1
+    results: List[str] = []
+    for chunk in chunks:
+        decl = chunk.strip()
+        if "{" in decl or "}" in decl:
+            continue
+        open_at = decl.find("(")
+        if open_at < 0 or decl[open_at + 1:].lstrip(" ")[:1] == "*":
+            continue
+        depth = 0
+        close_at = -1
+        for j in range(open_at, len(decl)):
+            if decl[j] == "(":
+                depth += 1
+            elif decl[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    close_at = j
+                    break
+        if close_at < 0 or decl[close_at + 1:].strip():
+            continue
+        params = decl[open_at + 1:close_at]
+        if "(" not in params:
+            continue
+        tokens = decl[:open_at].split()
+        if len(tokens) < 2 or tokens[0] == "typedef":
+            continue
+        func_name = tokens[-1].lstrip("*")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", func_name):
+            continue
+        parts: List[str] = []
+        depth = 0
+        part_start = 0
+        for j, ch in enumerate(params):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                parts.append(params[part_start:j].strip())
+                part_start = j + 1
+        parts.append(params[part_start:].strip())
+        variadic = parts[-1] == "..."
+        if variadic:
+            parts.pop()
+        parts = ["void *" if "(" in part else part for part in parts]
+        param_str = ", ".join(parts) if parts else "void"
+        va_suffix = ", ..." if variadic else ""
+        results.append(f"extern {_c_header_return_type(tokens)} {func_name}({param_str}{va_suffix})")
+    return results
+
+
+# ---- C constant expressions (cimport's enums and #defines) ----------------
+
+class _CConstFail(Exception):
+    """The expression is not an integer constant cimport can compute."""
+
+
+_C_CONST_BINARY_PREC = {"||": 1, "&&": 2, "|": 3, "^": 4, "&": 5, "==": 6, "!=": 6, "<": 7, ">": 7, "<=": 7,
+                        ">=": 7, "<<": 8, ">>": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10}
+# The words of a cast cimport skips: `(unsigned long)1`.
+_C_CONST_CAST_WORDS = frozenset({"int", "long", "short", "char", "unsigned", "signed", "const", "volatile",
+                                 "float", "double", "void", "_Bool", "bool"})
+_C_CONST_ESCAPES = {"n": 10, "t": 9, "r": 13, "0": 0, "\\": 92, "'": 39, '"': 34, "a": 7, "b": 8, "f": 12, "v": 11}
+
+
+def _wrap64(value: int) -> int:
+    return ((value + (1 << 63)) & ((1 << 64) - 1)) - (1 << 63)
+
+
+def _c_int_literal(text: str) -> int:
+    """A C integer literal (decimal, 0x hex, 0b binary, 0 octal, u/l
+    suffixes) as a 64-bit cell."""
+    body = text
+    while body and body[-1] in "uUlL":
+        body = body[:-1]
+    if body[:2] in ("0x", "0X"):
+        digits, base, allowed = body[2:], 16, "0123456789abcdefABCDEF"
+    elif body[:2] in ("0b", "0B"):
+        digits, base, allowed = body[2:], 2, "01"
+    elif len(body) > 1 and body[0] == "0":
+        digits, base, allowed = body[1:], 8, "01234567"
+    else:
+        digits, base, allowed = body, 10, "0123456789"
+    if not digits or any(ch not in allowed for ch in digits):
+        raise _CConstFail()
+    value = int(digits, base)
+    if value >= 1 << 64:
+        raise _CConstFail()
+    return _wrap64(value)
+
+
+def _c_const_tokens(expr: str) -> List[Tuple[str, Any]]:
+    tokens: List[Tuple[str, Any]] = []
+    i, n = 0, len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch in " \t\r\n\f\v":
+            i += 1
+            continue
+        if "0" <= ch <= "9":
+            j = i
+            while j < n and (expr[j].isascii() and expr[j].isalnum() or expr[j] == "_"):
+                j += 1
+            if j < n and expr[j] == ".":
+                raise _CConstFail()
+            tokens.append(("num", _c_int_literal(expr[i:j])))
+            i = j
+            continue
+        if ch == "'":
+            if i + 2 < n and expr[i + 1] == "\\":
+                esc = expr[i + 2]
+                if esc == "x":
+                    j = i + 3
+                    while j < n and expr[j] in "0123456789abcdefABCDEF":
+                        j += 1
+                    if j == i + 3 or j >= n or expr[j] != "'":
+                        raise _CConstFail()
+                    tokens.append(("num", int(expr[i + 3:j], 16) & 0xFF))
+                    i = j + 1
+                    continue
+                if esc not in _C_CONST_ESCAPES or i + 3 >= n or expr[i + 3] != "'":
+                    raise _CConstFail()
+                tokens.append(("num", _C_CONST_ESCAPES[esc]))
+                i += 4
+                continue
+            if i + 2 < n and expr[i + 2] == "'" and expr[i + 1].isascii():
+                tokens.append(("num", ord(expr[i + 1])))
+                i += 3
+                continue
+            raise _CConstFail()
+        if ch == "_" or (ch.isascii() and ch.isalpha()):
+            j = i
+            while j < n and (expr[j] == "_" or (expr[j].isascii() and expr[j].isalnum())):
+                j += 1
+            tokens.append(("id", expr[i:j]))
+            i = j
+            continue
+        two = expr[i:i + 2]
+        if two in ("<<", ">>", "<=", ">=", "==", "!=", "&&", "||"):
+            tokens.append(("op", two))
+            i += 2
+            continue
+        if ch in "+-*/%&|^~!()<>":
+            tokens.append(("op", ch))
+            i += 1
+            continue
+        raise _CConstFail()
+    return tokens
+
+
+def _c_const_binary(op: str, a: int, b: int) -> int:
+    if op in ("/", "%"):
+        if b == 0:
+            raise _CConstFail()
+        if a == -(1 << 63) and b == -1:
+            return a if op == "/" else 0
+        quotient = abs(a) // abs(b)
+        if (a < 0) != (b < 0):
+            quotient = -quotient
+        return quotient if op == "/" else a - b * quotient
+    if op in ("<<", ">>"):
+        if b < 0 or b > 63:
+            raise _CConstFail()
+        return _wrap64(a << b) if op == "<<" else a >> b
+    return {
+        "+": lambda: _wrap64(a + b), "-": lambda: _wrap64(a - b), "*": lambda: _wrap64(a * b),
+        "&": lambda: a & b, "|": lambda: a | b, "^": lambda: a ^ b,
+        "==": lambda: int(a == b), "!=": lambda: int(a != b), "<": lambda: int(a < b), ">": lambda: int(a > b),
+        "<=": lambda: int(a <= b), ">=": lambda: int(a >= b),
+        "&&": lambda: int(a != 0 and b != 0), "||": lambda: int(a != 0 or b != 0),
+    }[op]()
+
+
+def _c_const_eval(expr: str, env: Dict[str, int]) -> Optional[int]:
+    """The value of a C integer constant expression (literals, names in
+    `env`, unary - + ~ !, the binary operators, parentheses, integer casts),
+    or None when it is not one."""
+    try:
+        tokens = _c_const_tokens(expr)
+    except _CConstFail:
+        return None
+    pos = 0
+
+    def peek() -> Optional[Tuple[str, Any]]:
+        return tokens[pos] if pos < len(tokens) else None
+
+    def unary() -> int:
+        nonlocal pos
+        tok = peek()
+        if tok is None:
+            raise _CConstFail()
+        pos += 1
+        kind, value = tok
+        if kind == "num":
+            return value
+        if kind == "id":
+            if value not in env:
+                raise _CConstFail()
+            return env[value]
+        if value in ("-", "+", "~", "!"):
+            operand = unary()
+            return {"-": _wrap64(-operand), "+": operand, "~": ~operand, "!": int(operand == 0)}[value]
+        if value == "(":
+            close = pos
+            while close < len(tokens) and tokens[close][0] == "id" and (
+                    tokens[close][1] in _C_CONST_CAST_WORDS or tokens[close][1].endswith("_t")):
+                close += 1
+            if close > pos and close < len(tokens) and tokens[close] == ("op", ")"):
+                pos = close + 1
+                return unary()
+            inner = binary(1)
+            if peek() != ("op", ")"):
+                raise _CConstFail()
+            pos += 1
+            return inner
+        raise _CConstFail()
+
+    def binary(min_prec: int) -> int:
+        nonlocal pos
+        left = unary()
+        while True:
+            tok = peek()
+            if tok is None or tok[0] != "op" or tok[1] not in _C_CONST_BINARY_PREC:
+                return left
+            prec = _C_CONST_BINARY_PREC[tok[1]]
+            if prec < min_prec:
+                return left
+            pos += 1
+            right = binary(prec + 1)
+            left = _c_const_binary(tok[1], left, right)
+
+    try:
+        value = binary(1)
+    except _CConstFail:
+        return None
+    return value if pos == len(tokens) else None
+
+
+def _c_const_name_ok(name: str) -> bool:
+    """A name cimport may define as a const: not hidden (`_x`), not an L2
+    keyword or control word."""
+    return (not name.startswith("_") and name not in _PARSE_KEYWORD_DISPATCH
+            and name not in _DEFAULT_CONTROL_WORDS)
+
+
+def _c_header_define_values(raw_text: str) -> Tuple[List[Tuple[str, int]], Dict[str, int]]:
+    """The object-like `#define NAME VALUE`s of the header itself whose value
+    is an integer constant: [(NAME, value)] in order, and every value by name."""
+    text = raw_text.replace("\\\r\n", " ").replace("\\\n", " ")
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    found: List[Tuple[str, int]] = []
+    env: Dict[str, int] = {}
+    for line in text.split("\n"):
+        m = re.match(r"[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)(.*)$", line)
+        if m is None:
+            continue
+        name, rest = m.group(1), m.group(2)
+        if rest.startswith("("):
+            continue
+        rest = rest.split("//", 1)[0].strip()
+        if not rest or name in env:
+            continue
+        value = _c_const_eval(rest, env)
+        if value is None:
+            continue
+        env[name] = value
+        found.append((name, value))
+    return found, env
+
+
+def _parse_c_header_consts(raw_text: str, header_text: str) -> List[str]:
+    """`const` lines (below the program's words, priority -1) for the enum
+    constants of the header (and what it includes) and the integer #defines
+    of the header itself."""
+    defines, env = _c_header_define_values(raw_text)
+    text = re.sub(r"/\*.*?\*/", " ", header_text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", "", text)
+    text = re.sub(r"^[ \t]*#[^\n]*$", "", text, flags=re.MULTILINE)
+    text = re.sub(r"\s+", " ", text)
+    lines: List[str] = []
+    emitted: Set[str] = set()
+    for m in re.finditer(r"\benum ?([A-Za-z_][A-Za-z0-9_]*)? ?\{([^{}]*)\}", text):
+        previous: Optional[int] = None
+        first = True
+        for item in m.group(2).split(","):
+            item = item.strip()
+            if not item:
+                continue
+            name, eq, expr = item.partition("=")
+            name = name.strip()
+            if eq:
+                value = _c_const_eval(expr, env)
+            elif first:
+                value = 0
+            else:
+                value = None if previous is None else _wrap64(previous + 1)
+            first = False
+            previous = value
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                previous = None
+                continue
+            if value is None:
+                continue
+            env.setdefault(name, value)
+            if _c_const_name_ok(name) and name not in emitted:
+                emitted.add(name)
+                lines.append(f"priority -1 const {name} {value}")
+    for name, value in defines:
+        if _c_const_name_ok(name) and name not in emitted:
+            emitted.add(name)
+            lines.append(f"priority -1 const {name} {value}")
+    return lines
 
 
 # Map C types to L2 cstruct field types
@@ -21153,50 +25004,125 @@ _C_TO_L2_FIELD_TYPE: Dict[str, str] = {
 
 
 def _parse_c_header_structs(header_text: str) -> List[str]:
-    """Extract struct definitions from C header text and return L2 ``cstruct`` lines."""
+    """Extract struct and union definitions from C header text and return L2
+    ``cstruct`` / ``cunion`` lines."""
     text = re.sub(r"/\*.*?\*/", " ", header_text, flags=re.DOTALL)
     text = re.sub(r"//[^\n]*", "", text)
     text = re.sub(r"#[^\n]*", "", text)
+    # A struct inside a multi-line macro: its lines go on after `\`.
+    text = text.replace("\\\n", " ")
     text = re.sub(r"\s+", " ", text)
 
     results: List[str] = []
+    # The emitted name of each struct or union seen so far, by its tag and
+    # by its typedef name: a field of that type is the struct itself.
+    known: Dict[str, str] = {}
     # Match: struct Name { fields }; or typedef struct Name { fields } Alias;
-    # or typedef struct { fields } Name;
+    # or typedef struct { fields } Name; (and the same with union)
     _RE_STRUCT = re.compile(
-        r"(?:typedef\s+)?struct\s*(\w*)\s*\{([^}]*)\}\s*(\w*)\s*;",
+        r"(?:typedef\s+)?(struct|union)\s*(\w*)\s*\{([^}]*)\}\s*(\w*)\s*;",
     )
     for m in _RE_STRUCT.finditer(text):
-        struct_name = m.group(1).strip()
-        body = m.group(2).strip()
-        typedef_name = m.group(3).strip()
+        kind = m.group(1)
+        struct_name = m.group(2).strip()
+        body = m.group(3).strip()
+        typedef_name = m.group(4).strip()
         # Prefer typedef name if present
         name = typedef_name if typedef_name else struct_name
         if not name or name.startswith("_"):
             continue
-        fields = _extract_struct_fields(body)
+        fields = _extract_struct_fields(body, known)
         if not fields:
             continue
         # Generate L2 cstruct declaration
         field_parts = []
         for fname, ftype in fields:
             field_parts.append(f"cfield {fname} {ftype}")
-        results.append(f"cstruct {name} {' '.join(field_parts)} end")
+        keyword = "cunion" if kind == "union" else "cstruct"
+        results.append(f"{keyword} {name} {' '.join(field_parts)} end")
+        if struct_name:
+            known[f"{kind} {struct_name}"] = name
+        known[name] = name
     return results
 
 
-def _extract_struct_fields(body: str) -> List[Tuple[str, str]]:
-    """Parse C struct field declarations into (name, l2_type) pairs."""
+def _c_split_declarators(decl: str) -> List[str]:
+    """`int x, *y, z[2]` as one declaration per name: `int x`, `int *y`,
+    `int z[2]` (the base type is the first declaration's tokens but its
+    name)."""
+    if "," not in decl or "(" in decl:
+        return [decl]
+    parts = [part.strip() for part in decl.split(",")]
+    first = parts[0].split()
+    if len(first) < 2:
+        return [decl]
+    base = " ".join(first[:-1])
+    return [parts[0]] + [f"{base} {part}" for part in parts[1:] if part]
+
+
+_C_FIELD_TYPE_SIZES = {"i8": 1, "u8": 1, "i16": 2, "u16": 2, "i32": 4, "u32": 4, "i64": 8, "u64": 8}
+
+
+def _extract_struct_fields(body: str, known: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
+    """Parse C struct field declarations into (name, l2_type) pairs.  A
+    function pointer is a pointer; a struct or union declared before in the
+    header is that struct (`struct NAME`); an array `x[N]` gets its count
+    (`TYPE N`); a run of bitfields is stored as the units holding them
+    (`_bitsK`), so the fields after them keep their offsets."""
+    known = known or {}
     fields: List[Tuple[str, str]] = []
-    for decl in body.split(";"):
-        decl = decl.strip()
+    unit_size = 0
+    unit_bits = 0
+    bits_counter = 0
+    for decl in (piece for whole in body.split(";") for piece in _c_split_declarators(whole.strip())):
         if not decl:
             continue
-        # Skip bitfields
+        fn_pointer = re.search(r"\( ?\* ?([A-Za-z_][A-Za-z0-9_]*) ?\)", decl)
+        if fn_pointer is not None:
+            unit_size = 0
+            fields.append((fn_pointer.group(1), "ptr"))
+            continue
         if ":" in decl:
+            left, _, right = decl.partition(":")
+            width_text = right.strip()
+            if not width_text.isascii() or not width_text.isdigit():
+                unit_size = 0
+                continue
+            width = int(width_text)
+            type_tokens = left.split()
+            if len(type_tokens) > 1 and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", type_tokens[-1]):
+                type_tokens = type_tokens[:-1]
+            type_tokens = [t for t in type_tokens if t not in ("const", "volatile", "static",
+                                                                "register", "restrict", "_Atomic")]
+            l2_type = _C_TO_L2_FIELD_TYPE.get(" ".join(type_tokens), "u32")
+            size = _C_FIELD_TYPE_SIZES.get(l2_type, 4)
+            if size == 4 and l2_type not in ("i32", "u32"):
+                l2_type = "u32"
+            if width == 0:
+                unit_size = 0
+                continue
+            if unit_size == size and unit_bits + width <= size * 8:
+                unit_bits += width
+                continue
+            fields.append((f"_bits{bits_counter}", l2_type))
+            bits_counter += 1
+            unit_size = size
+            unit_bits = width
             continue
-        # Skip nested struct/union definitions (but allow struct pointers)
-        if ("struct " in decl or "union " in decl) and "*" not in decl:
-            continue
+        unit_size = 0
+        count = 1
+        array = re.fullmatch(r"(.*?) ?((?:\[[^\[\]]*\] ?)+)", decl)
+        if array is not None:
+            decl = array.group(1).strip()
+            for dim in re.findall(r"\[([^\[\]]*)\]", array.group(2)):
+                value = _c_const_eval(dim, {})
+                if value is None or value <= 0:
+                    count = 0
+                    break
+                count *= value
+            if count == 0:
+                continue
+        suffix = f" {count}" if count > 1 else ""
         tokens = decl.split()
         if len(tokens) < 2:
             continue
@@ -21206,7 +25132,7 @@ def _extract_struct_fields(body: str) -> List[Tuple[str, str]]:
             continue
         # Check if pointer
         if "*" in decl:
-            fields.append((field_name, "ptr"))
+            fields.append((field_name, "ptr" + suffix))
             continue
         # Build type from all tokens except field name
         type_tokens = tokens[:-1]
@@ -21214,12 +25140,18 @@ def _extract_struct_fields(body: str) -> List[Tuple[str, str]]:
         type_tokens = [t for t in type_tokens if t not in ("const", "volatile", "static",
                                                             "register", "restrict", "_Atomic")]
         ctype = " ".join(type_tokens)
+        if ctype in known:
+            fields.append((field_name, f"struct {known[ctype]}{suffix}"))
+            continue
+        # A struct or union not declared before: its layout is not known.
+        if type_tokens and type_tokens[0] in ("struct", "union"):
+            continue
         l2_type = _C_TO_L2_FIELD_TYPE.get(ctype)
         if l2_type is None:
             # Unknown type, treat as pointer-sized
-            fields.append((field_name, "ptr"))
+            fields.append((field_name, "ptr" + suffix))
         else:
-            fields.append((field_name, l2_type))
+            fields.append((field_name, l2_type + suffix))
     return fields
 
 
@@ -21229,7 +25161,7 @@ def _extract_struct_fields(body: str) -> List[Tuple[str, str]]:
 # elsewhere stay.  The text is read with L2's lexical rules (strings, char
 # literals and comments are left alone); main.c renames the same way.
 
-_ALIAS_DEFINING_WORDS = frozenset({"word", ":asm", ":py", "macro", "const", "struct", "cstruct",
+_ALIAS_DEFINING_WORDS = frozenset({"word", ":asm", ":py", "macro", "const", "struct", "cstruct", "cunion",
                                    "global", "sized_global"})
 _ALIAS_SEPARATORS = frozenset("(){};,[]")
 
@@ -21288,7 +25220,7 @@ def _alias_names(text: str) -> Tuple[Set[str], Set[str]]:
             if k + 1 < len(toks) and toks[k + 1][2]:
                 name = text[toks[k + 1][0]:toks[k + 1][1]]
                 names.add(name)
-                if word in ("struct", "cstruct"):
+                if word in ("struct", "cstruct", "cunion"):
                     prefixes.add(name)
         elif word == "extern":
             name = None
@@ -21329,6 +25261,30 @@ def _alias_rename_text(text: str, alias: str) -> str:
     return "".join(pieces)
 
 
+def _alias_rename_tokens(tokens: List[Token], text: str, alias: str) -> List[Token]:
+    """`tokens` (of `text`) with the names the text defines, and the
+    references to them, as `alias.NAME` (as _alias_rename_text renames the
+    text); the tokens keep their places."""
+    names, prefixes = _alias_names(text)
+    if not names:
+        return tokens
+    out: List[Token] = []
+    for tok in tokens:
+        word = tok.lexeme
+        if not word or word[0] in "\"'":
+            out.append(tok)
+            continue
+        amp = word.startswith("&") and len(word) > 1
+        core = word[1:] if amp else word
+        if core in names or any(core.startswith(p + ".") for p in prefixes):
+            out.append(Token(("&" if amp else "") + f"{alias}.{core}", tok.line, tok.column, tok.start, tok.end,
+                             tok.expansion_depth, srcmap=tok._srcmap, origin=tok._origin,
+                             chain=tok.expansion_chain))
+        else:
+            out.append(tok)
+    return out
+
+
 def _extern_symbol(name: str) -> str:
     """The C symbol of extern `name`: an aliased extern (`c.abs`, from
     `cimport ... as c`) calls the function after the last dot."""
@@ -21357,7 +25313,6 @@ class Compiler:
         self.reader = Reader()
         self.event_bus = event_bus
         self.dictionary = bootstrap_dictionary()
-        self._syscall_label_counter = 0
         self._register_syscall_words()
         self.parser = Parser(
             self.dictionary,
@@ -21397,10 +25352,16 @@ class Compiler:
         self._root_unit: Optional[SourceUnit] = None
         # Files the parser has loaded in the current parse (import dedup).
         self._parse_seen: Set[Path] = set()
+        self._alias_seen: Set[Tuple[Path, str]] = set()
         # Frontend implementations loaded in this compiler invocation.
         self._frontends_loaded: Set[Path] = set()
         # Populated from source-level `flags ...` pragmas while loading files.
         self.source_link_flags: List[str] = []
+        self.lint_diagnostics: List[Diagnostic] = []
+        self.ct_limits: Tuple[int, int] = (0, 0)     # --ct-time-limit, --ct-memory-limit (the CLI sets them)
+        self.want_ir = False
+        self.ir_text = ""
+        self._import_edges: List[Tuple[Path, Token, str, Path]] = []
         self.source_include_paths: List[Path] = []
         self.source_cli_flags: List[str] = []
         self.source_graph_cache = source_graph_cache
@@ -21452,7 +25413,7 @@ class Compiler:
         n = len(tokens)
         while i < n:
             lex = tokens[i].lexeme
-            if lex in {"word", ":asm", ":py", "macro", "struct", "cstruct"}:
+            if lex in {"word", ":asm", ":py", "macro", "struct", "cstruct", "cunion"}:
                 if i + 1 < n:
                     cand = tokens[i + 1].lexeme
                     if _is_identifier(cand):
@@ -21570,6 +25531,8 @@ class Compiler:
         frontend marker); any other text is tokenized as plain source."""
         unit = self._root_unit
         warm_seen = self._warm_seen
+        self._alias_seen = set()        # aliased imports, per compile as the plain ones
+        self._import_edges: List[Tuple[Path, Token, str, Path]] = []
         if unit is not None and source is unit.text:
             self._parse_seen = {unit.path} if warm_seen is None else (set(warm_seen) | {unit.path})
             return self._tokens_for_unit(unit)
@@ -21644,9 +25607,12 @@ class Compiler:
         except ParseError as exc:
             origin = import_token.origin
             raise ParseError(f"{exc}\n  at {origin.path}:{origin.start_line}:{origin.start_column}", code="import-unresolved") from exc
+        if not support:
+            # Every import, loaded already or not (-W unused-import).
+            self._import_edges.append((importer, import_token, target, target_path))
         # An aliased import is its own: the same file may also be imported
         # plainly, or under another alias.
-        seen = self._parse_seen if alias is None else self.__dict__.setdefault("_alias_seen", set())
+        seen = self._parse_seen if alias is None else self._alias_seen
         seen_key: Any = target_path if alias is None else (target_path, alias)
         if seen_key in seen:
             return []
@@ -21670,7 +25636,9 @@ class Compiler:
         if alias is not None:
             if unit.frontend is not None:
                 raise ParseError(f"import ... as {alias}: {target_path} has a custom frontend", code="import-malformed")
-            unit = SourceUnit(unit.path, _alias_rename_text(unit.text, alias), unit.spans, unit.imports, None)
+            # The tokens of the file as written, then renamed: each keeps its
+            # place in the file.
+            return _alias_rename_tokens(self._tokens_for_unit(unit), unit.text, alias)
         return self._tokens_for_unit(unit)
 
     def _resolve_frontend_implementation(self, source_path: Path, target: str, origin: SourceOrigin) -> Path:
@@ -21821,8 +25789,15 @@ class Compiler:
         try:
             self.parser.file_spans = spans or []
             tokens = self._begin_parse_sources(source)
-            module = self.parser.parse(tokens, source)
+            with _CtLimits(*self.ct_limits):
+                module = self.parser.parse(tokens, source)
             self.parser._active_module = module
+            # The lints and --emit-ir see the definitions as parsed, before
+            # emission.
+            self.lint_diagnostics = self.run_lints(self.parser._warnings_enabled, self.parser._werror,
+                                                   program=entry_mode == "program")
+            if self.want_ir:
+                self.ir_text = self.render_ir()
             if render_preview:
                 self.last_transformed_source = _render_transformed_module_preview(
                     module,
@@ -21872,7 +25847,8 @@ class Compiler:
         self.parser.file_spans = spans or []
         try:
             tokens = self._begin_parse_sources(source)
-            module = self.parser.parse(tokens, source)
+            with _CtLimits(*self.ct_limits):
+                module = self.parser.parse(tokens, source)
             if render_preview:
                 self.last_transformed_source = _render_transformed_module_preview(
                     module,
@@ -21908,13 +25884,227 @@ class Compiler:
                     origin = _origin_from_location(op.loc)
                     key = (name, target, (origin.path, origin.start) if origin is not None else None)
                     if key not in found:
+                        guess = did_you_mean(target, (n for n, w in dictionary.words.items() if not w.compile_only))
                         found[key] = Diagnostic(
                             "error", f"'{name}' refers to unknown word '{target}'",
                             code="reference-unknown", primary=origin,
                             notes=["reported by --check-references; a word that is never emitted or run "
                                    "would otherwise compile"],
+                            helps=[f"did you mean '{guess}'?"] if guess else None,
                         )
         return list(found.values())
+
+    def run_lints(self, enabled: Set[str], werror: bool = False, *, program: bool = True) -> List[Diagnostic]:
+        """The lints (-W NAME, -W all, --lint), on the parsed definitions of
+        the program's own files (not the stdlib's), before emission.  Each
+        finding is a warning (an error under --Werror) coded warning-NAME."""
+        on = {name for name in _LINT_NAMES if "all" in enabled or name in enabled}
+        if not on:
+            return []
+        parser = self.parser
+        dictionary = self.dictionary
+        level = "error" if werror else "warning"
+        own = _own_file_predicate()
+
+        found: List[Diagnostic] = []
+
+        def report(name: str, message: str, loc: Optional[SourceLocation], length: int = 1) -> None:
+            origin = _origin_from_location(loc)
+            if origin is not None:
+                origin = SourceOrigin(origin.path, 0, 0, origin.start_line, origin.start_column, origin.end_line,
+                                      origin.start_column + max(1, length))
+            found.append(Diagnostic(level, message, code=f"warning-{name}", primary=origin))
+
+        def token_loc(token: Any) -> Optional[SourceLocation]:
+            if isinstance(token, Token):
+                return parser.location_for_token(token)
+            if isinstance(token, SourceOrigin) and token.path:
+                return _make_loc(Path(token.path), token.start_line, token.start_column - 1)
+            return None
+
+        def top_input_tag(word: Optional[Word]) -> str:
+            if word is None:
+                return ""
+            signature = getattr(word, "extern_signature", None)
+            if signature is not None:
+                args = list(signature[0])
+                if args and args[-1].replace(" ", "") in ("char*", "constchar*"):
+                    return "cstr"
+                return ""
+            definition = word.definition
+            tags = getattr(definition, "effect_tags", None)
+            return tags[0] if tags else ""
+
+        def top_output_tag(op: Op) -> Tuple[str, str]:
+            """The tag of what op leaves on top, and how to name the op."""
+            if op._opcode == OP_LITERAL and isinstance(op.data, str):
+                return "str", "a string literal"
+            if op._opcode == OP_WORD and isinstance(op.data, str):
+                word = dictionary.lookup(op.data)
+                tags = getattr(getattr(word, "definition", None), "effect_tags", None) if word is not None else None
+                if tags and tags[1]:
+                    return tags[1], f"'{op.data}'"
+            return "", ""
+
+        # Definitions in the order their names were first defined.
+        words = [(name, word) for name, word in dictionary.words.items()
+                 if isinstance(getattr(word, "definition", None), Definition)]
+        word_paths: Dict[str, str] = {}
+        for name, word in dictionary.words.items():
+            loc = token_loc(word.source_origin)
+            if loc is not None:
+                word_paths[name] = str(loc.path)
+        referenced: Set[str] = set()
+        for name, word in dictionary.words.items():
+            for definition in (getattr(word, "definition", None), getattr(getattr(word, "macro_def", None), "body", None)):
+                body = getattr(definition, "body", None)
+                if not isinstance(body, list):
+                    continue
+                for op in body:
+                    if op._opcode in (OP_WORD, OP_WORD_PTR) and isinstance(op.data, str) and op.data != name:
+                        referenced.add(op.data)
+
+        for name, word in words:
+            definition = word.definition
+            body = definition.body
+            if not own(word_paths.get(name)):
+                continue
+            branched = False
+            dead_after: Optional[str] = None
+            reported_dead = False
+            for index, op in enumerate(body):
+                kind = op._opcode
+                nxt = body[index + 1] if index + 1 < len(body) else None
+                if kind in (OP_LABEL, OP_FOR_END, OP_MATCH_SELECT, OP_MATCH_LEAVE):
+                    dead_after = None
+                    reported_dead = False
+                elif kind == OP_JUMP:
+                    pass
+                elif dead_after is not None and not reported_dead and "unreachable" in on:
+                    report("unreachable", f"unreachable code after '{dead_after}'", op.loc,
+                           len(op.data) if kind == OP_WORD and isinstance(op.data, str) else 1)
+                    reported_dead = True
+                if kind in (OP_BRANCH_ZERO, OP_JUMP, OP_FOR_BEGIN, OP_MATCH_SELECT, OP_RET):
+                    branched = True
+                if kind == OP_WORD and op.data == name and not branched and "self-recursion" in on:
+                    report("self-recursion", f"'{name}' calls itself before any branch or return: it never returns",
+                           op.loc, len(name))
+                if kind == OP_RET:
+                    dead_after = "ret"
+                    reported_dead = False
+                elif kind == OP_WORD and op.data in _LINT_EXIT_WORDS:
+                    dead_after = op.data
+                    reported_dead = False
+                if "idiom" in on and nxt is not None:
+                    if kind == OP_LITERAL and isinstance(op.data, int) and not isinstance(op.data, bool) \
+                            and nxt._opcode == OP_BRANCH_ZERO:
+                        if op.data == 0:
+                            report("idiom", "the condition is always false: what it guards never runs", op.loc)
+                        else:
+                            report("idiom", "the condition is always true (a loop that ends only by `break` "
+                                            "is `begin ... again`)", op.loc)
+                    elif kind == OP_WORD and nxt._opcode == OP_WORD and (op.data, nxt.data) in _LINT_NOOP_PAIRS:
+                        report("idiom", f"`{op.data} {nxt.data}` does nothing", op.loc, len(op.data))
+                    elif kind == OP_FOR_BEGIN and nxt._opcode == OP_FOR_END:
+                        report("idiom", "empty `for` body", op.loc, 3)
+                if "typed-effects" in on and nxt is not None and nxt._opcode == OP_WORD and isinstance(nxt.data, str):
+                    wanted = top_input_tag(dictionary.lookup(nxt.data))
+                    have, what = top_output_tag(op)
+                    if wanted and have and wanted != have:
+                        report("typed-effects", f"'{nxt.data}' takes {wanted} on top, but {what} leaves {have}",
+                               nxt.loc, len(nxt.data))
+                if "exit-code" in on and kind == OP_LITERAL and isinstance(op.data, int) \
+                        and not isinstance(op.data, bool) and not 0 <= op.data <= 255 \
+                        and ((nxt is None and name == "main")
+                             or (nxt is not None and nxt._opcode == OP_WORD and nxt.data == "exit")):
+                    report("exit-code", f"exit code {op.data} is truncated to {op.data & 255} by the kernel",
+                           op.loc, len(str(op.data)))
+            if name == "main" and program and "main-effect" in on and definition.effect_comment \
+                    and definition.stack_outputs is not None and definition.stack_outputs != 1:
+                report("main-effect", f"'main' is documented to leave {definition.stack_outputs} item(s): the "
+                                      "exit code is its top cell, 0 when it leaves nothing",
+                       token_loc(word.source_origin), 4)
+
+        lexeme_cache: Dict[Path, Set[str]] = {}
+        if "unused" in on and program:
+            own_lexemes = self._lint_own_lexemes(own, lexeme_cache)
+            for name, word in words:
+                if name == "main" or name in referenced or not own(word_paths.get(name)):
+                    continue
+                if word.immediate or word.compile_only or word.definition.immediate:
+                    continue
+                if name in own_lexemes:
+                    continue
+                report("unused", f"'{name}' is never used", token_loc(word.source_origin), 4)
+
+        if "unused-import" in on:
+            files_of: Dict[str, Set[str]] = {}
+            for name, path in word_paths.items():
+                files_of.setdefault(str(Path(path).resolve()), set()).add(name)
+            edges: Dict[str, List[str]] = {}
+            for importer, _token, _target, target_path in self._import_edges:
+                edges.setdefault(str(importer.resolve()), []).append(str(target_path))
+            for importer, token, target, target_path in self._import_edges:
+                if not own(importer):
+                    continue
+                closure: List[str] = []
+                pending = [str(target_path)]
+                while pending:
+                    item = pending.pop()
+                    if item in closure:
+                        continue
+                    closure.append(item)
+                    pending.extend(edges.get(item, ()))
+                defined: Set[str] = set()
+                for item in closure:
+                    defined |= files_of.get(item, set())
+                if not defined:
+                    continue
+                if defined & self._lint_file_lexemes(importer, lexeme_cache):
+                    continue
+                report("unused-import", f"nothing that the import of '{target}' defines is used in this file",
+                       token_loc(token), 6)
+        return found
+
+    def render_ir(self) -> str:
+        """--emit-ir: the op lists of the definitions in the program's own
+        files, as parsed (before inlining and code generation), by where
+        they are defined (file path, line, column)."""
+        own = _own_file_predicate()
+        out: List[str] = []
+        found: List[Tuple[str, int, int, str, Definition]] = []
+        for name, word in self.dictionary.words.items():
+            definition = getattr(word, "definition", None)
+            if not isinstance(definition, Definition) or not isinstance(word.source_origin, Token):
+                continue
+            loc = self.parser.location_for_token(word.source_origin)
+            if loc is None or not own(str(loc.path)):
+                continue
+            found.append((str(Path(loc.path).resolve()), loc.line, loc.column, name, definition))
+        found.sort(key=lambda item: (item[0].encode(), item[1], item[2], item[3].encode()))
+        for _path, _line, _column, name, definition in found:
+            out.append(f"word {name}")
+            out.extend(f"  {_ir_op_text(op)}" for op in definition.body)
+            out.append("end")
+        return "\n".join(out) + ("\n" if out else "")
+
+    def _lint_file_lexemes(self, path: Path, cache: Dict[Path, Set[str]]) -> Set[str]:
+        """The lexemes of a file's tokens (the macro and word names it uses)."""
+        key = path.resolve()
+        if key not in cache:
+            unit = self._units.get(key) or self._units.get(path)
+            cache[key] = {tok.lexeme for tok in self._tokens_for_unit(unit)} if unit is not None else set()
+        return cache[key]
+
+    def _lint_own_lexemes(self, own: Callable[[Any], bool], cache: Dict[Path, Set[str]]) -> Set[str]:
+        """The lexemes written more than once in the own files: a word's name
+        written only where it is defined is not used anywhere."""
+        counts: Dict[str, int] = {}
+        for path, unit in self._units.items():
+            if own(path):
+                for tok in self._tokens_for_unit(unit):
+                    counts[tok.lexeme] = counts.get(tok.lexeme, 0) + 1
+        return {lexeme for lexeme, count in counts.items() if count > 1}
 
     def compile_file(
         self,
@@ -22080,7 +26270,8 @@ class Compiler:
                 return str(path)
             return str(path) if relative.startswith("..") else relative
 
-        sys.stderr.write(
+        _notice(
+            sys.stderr,
             f"[warn] {shown(importing_file)}: `import {target}` finds {shown(found)}, next to it, which hides "
             f"{shown(hidden)}; rename the local file, or write `import ./{target}` if it is the one meant\n")
 
@@ -22226,8 +26417,8 @@ class Compiler:
             builder.push_from("rax")
             return
 
-        label_id = self._syscall_label_counter
-        self._syscall_label_counter += 1
+        label_id = self.assembler._syscall_label_counter
+        self.assembler._syscall_label_counter += 1
 
         def lbl(suffix: str) -> str:
             return f"syscall_{label_id}_{suffix}"
@@ -22436,7 +26627,10 @@ class Compiler:
                 file_line_no += 1
                 continue
 
-            if lstripped.startswith("flags") and (len(lstripped) == 5 or lstripped[5].isspace()):
+            # `flags "..."` (or `flags -x`): the directive; `flags` followed
+            # by anything else is code (a word or local named flags).
+            if (lstripped.startswith("flags") and len(lstripped) > 5 and lstripped[5].isspace()
+                    and lstripped[5:].lstrip()[:1] in ('"', "-")):
                 payload = lstripped[5:].strip()
                 self._apply_flags_directive(payload, path=path, line_no=file_line_no)
                 _out_append("")
@@ -22547,10 +26741,15 @@ class Compiler:
                     raise ParseError(f"cimport cannot read {header_path}: {exc}", code="cimport-unreadable") from exc
 
                 # Try running the C preprocessor for more accurate parsing
+                raw_header_text = header_text
                 header_text = self._preprocess_c_header(header_path, header_text)
 
-                extern_lines = _parse_c_header_externs(header_text)
-                struct_lines = _parse_c_header_structs(header_text)
+                # Below the program's own words (priority -1): a header's
+                # `free` or `abs` does not take over the stdlib's; `cimport
+                # ... as c` reaches them as c.free.
+                extern_lines = [f"priority -1 {line}" for line in _parse_c_header_externs(header_text)]
+                struct_lines = (_parse_c_header_structs(header_text)
+                                + _parse_c_header_consts(raw_header_text, header_text))
                 # `cimport "x.h" as c`: the header's functions and structs
                 # become c.NAME (each extern still calls its C function).
                 alias, remainder = _import_alias(remainder)
@@ -22558,25 +26757,26 @@ class Compiler:
                     renamed = _alias_rename_text("\n".join(extern_lines + struct_lines), alias)
                     extern_lines, struct_lines = renamed.split("\n") if renamed else [], []
 
-                # begin_segment_if_needed inline
-                if segment_start_global is None:
-                    segment_start_global = len(out_lines) + 1
-                    segment_start_local = file_line_no
+                # The lines before the cimport end their segment: the
+                # generated declarations each stand at the cimport line, and
+                # the file's own lines go on after them.
+                if segment_start_global is not None:
+                    _spans_append(_FileSpan(path=path, start_line=segment_start_global,
+                                            end_line=len(out_lines) + 1, local_start_line=segment_start_local))
+                    segment_start_global = None
                 source_line_no = file_line_no
                 # Replace the cimport line with the extracted extern + struct declarations
-                for ext_line in extern_lines:
+                for ext_line in [*extern_lines, *struct_lines, ""]:
                     _out_append(ext_line)
-                for st_line in struct_lines:
-                    _out_append(st_line)
-                _out_append("")  # blank line after externs
+                    _spans_append(_FileSpan(path=path, start_line=len(out_lines), end_line=len(out_lines) + 1,
+                                            local_start_line=source_line_no))
                 file_line_no += 1
 
                 # Keep optional trailing statements after cimport on the same line.
                 if remainder:
                     _out_append(remainder)
-                    if segment_start_global is None:
-                        segment_start_global = len(out_lines) + 1
-                        segment_start_local = source_line_no
+                    _spans_append(_FileSpan(path=path, start_line=len(out_lines), end_line=len(out_lines) + 1,
+                                            local_start_line=source_line_no))
                 continue
 
             # begin_segment_if_needed inline
@@ -22802,10 +27002,64 @@ class SourceGraphCache:
             return
 
 
+def _compiler_identity() -> str:
+    """The compiler source file's identity (size, mtime, inode)."""
+    try:
+        return ":".join(map(str, _file_identity(os.stat(__file__))))
+    except OSError:
+        return "0"
+
+
+def build_cache_dir(temp_dir: Path, kind: str) -> Path:
+    """The build cache's directory: L2_CACHE_DIR (shared between builds and
+    checkouts, e.g. a CI cache) or the temp dir's .l2cache."""
+    shared = os.environ.get("L2_CACHE_DIR")
+    return (Path(shared) if shared else temp_dir / ".l2cache") / kind
+
+
+def cache_limit_bytes() -> int:
+    """L2_CACHE_MAX_MB (default 512; 0: no limit) in bytes."""
+    try:
+        return max(0, int(os.environ.get("L2_CACHE_MAX_MB", "512"))) * 1024 * 1024
+    except ValueError:
+        return 512 * 1024 * 1024
+
+
+def prune_cache_dir(directory: Path, limit: int) -> None:
+    """Least recently used first: delete the files of a cache directory
+    until it holds at most 80% of `limit` bytes, once it holds more than it.
+    A hit touches what it reads, so recent use keeps an entry."""
+    if limit <= 0:
+        return
+    try:
+        entries = []
+        total = 0
+        with os.scandir(directory) as it:
+            for entry in it:
+                if entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    entries.append((st.st_mtime_ns, entry.name, st.st_size))
+                    total += st.st_size
+    except OSError:
+        return
+    if total <= limit:
+        return
+    entries.sort()
+    target = limit * 4 // 5
+    for _mtime, name, size in entries:
+        if total <= target:
+            break
+        try:
+            os.unlink(directory / name)
+            total -= size
+        except OSError:
+            pass
+
+
 class BuildCache:
     """Caches compilation artifacts keyed by source content and compiler flags."""
 
-    _FORMAT_VERSION = 3
+    _FORMAT_VERSION = 4
 
     def __init__(self, cache_dir: Path) -> None:
         self.cache_dir = cache_dir
@@ -22820,8 +27074,10 @@ class BuildCache:
         import hashlib
         return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
-    def _manifest_path(self, source: Path) -> Path:
-        key = self._hash_str(str(source.resolve()))
+    def _manifest_path(self, source: Path, fhash: str = "") -> Path:
+        # One entry per source and option set: switching options back and
+        # forth hits both.
+        key = self._hash_str(str(source.resolve()) + "\0" + fhash)
         return self.cache_dir / f"{key}.json"
 
     def flags_hash(
@@ -22860,8 +27116,8 @@ class BuildCache:
             "hash": self._hash_bytes(path.read_bytes()),
         }
 
-    def load_manifest(self, source: Path) -> Optional[dict]:
-        mp = self._manifest_path(source)
+    def load_manifest(self, source: Path, fhash: str = "") -> Optional[dict]:
+        mp = self._manifest_path(source, fhash)
         if not mp.exists():
             return None
         try:
@@ -22904,7 +27160,14 @@ class BuildCache:
         asm_path = self.cache_dir / f"{asm_hash}.asm"
         if not asm_path.exists():
             return None
-        return asm_path.read_text()
+        text = asm_path.read_text()
+        # Used now: the least recently used entries go first.
+        for path in (asm_path, self._manifest_path(Path(manifest.get("source", "")), manifest.get("flags_hash", ""))):
+            try:
+                os.utime(path)
+            except OSError:
+                pass
+        return text
 
     def save(
         self,
@@ -22915,6 +27178,7 @@ class BuildCache:
         has_ct_effects: bool = False,
         absent: Iterable[Path] = (),
         links: Optional[Dict[str, str]] = None,
+        libs: Tuple[bool, bool] = (False, False),
     ) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         files: Dict[str, dict] = {}
@@ -22935,9 +27199,12 @@ class BuildCache:
             "has_ct_effects": has_ct_effects,
             "absent": sorted(str(p) for p in absent),
             "links": dict(links or {}),
+            "libc": libs[0],
+            "libm": libs[1],
         }
         import json
-        _write_text_if_changed(self._manifest_path(source), json.dumps(manifest))
+        _write_text_if_changed(self._manifest_path(source, fhash), json.dumps(manifest))
+        prune_cache_dir(self.cache_dir, cache_limit_bytes())
 
     def clean(self) -> None:
         if self.cache_dir.exists():
@@ -22958,10 +27225,18 @@ def _which_exec(name: str) -> Optional[str]:
             return candidate
     return None
 
+class ToolNotFound(RuntimeError):
+    """An external tool (nasm, ld) is not on PATH."""
+
+    def __init__(self, tool: str) -> None:
+        super().__init__(f"{tool} not found")
+        self.tool = tool
+
+
 def _find_nasm() -> str:
     p = _which_exec("nasm")
     if not p:
-        raise RuntimeError("nasm not found")
+        raise ToolNotFound("nasm")
     return p
 
 def _find_linker() -> tuple:
@@ -22971,7 +27246,7 @@ def _find_linker() -> tuple:
     ld = _which_exec("ld")
     if ld:
         return ld, False
-    raise RuntimeError("No linker found")
+    raise ToolNotFound("ld")
 
 def _run_cmd(args: list) -> None:
     """Run a command using posix_spawn for lower overhead than subprocess."""
@@ -22987,13 +27262,1801 @@ def _run_cmd(args: list) -> None:
         raise subprocess.CalledProcessError(-os.WTERMSIG(status), args)
 
 
+# ---------------------------------------------------------------------------
+# Own assembler and ELF writer (--backend native|keystone, L2_BACKEND)
+# ---------------------------------------------------------------------------
+# The emitted NASM text is parsed here (sections, labels, %define, equ, data
+# directives, instructions), laid out with jumps as short as they can be, and
+# encoded by the native x86-64 encoder below or by keystone, one instruction
+# at a time; a static program becomes an ELF executable without nasm or ld.
+# A program this does not cover (externs, other artifacts, --debug) is built
+# with nasm and ld.
+
+class OwnAsmError(Exception):
+    """The own assembler cannot handle this text (the caller uses nasm)."""
+
+
+_X86_GPR_NAMES = (
+    ("rax", "eax", "ax", "al"), ("rcx", "ecx", "cx", "cl"), ("rdx", "edx", "dx", "dl"), ("rbx", "ebx", "bx", "bl"),
+    ("rsp", "esp", "sp", "spl"), ("rbp", "ebp", "bp", "bpl"), ("rsi", "esi", "si", "sil"), ("rdi", "edi", "di", "dil"),
+)
+_X86_REGISTERS: Dict[str, Tuple[str, int, int]] = {}
+for _num, _names in enumerate(_X86_GPR_NAMES):
+    for _size, _name in zip((8, 4, 2, 1), _names):
+        _X86_REGISTERS[_name] = ("gpr", _num, _size)
+for _num in range(8, 16):
+    for _size, _suffix in ((8, ""), (4, "d"), (2, "w"), (1, "b")):
+        _X86_REGISTERS[f"r{_num}{_suffix}"] = ("gpr", _num, _size)
+for _name, _num in (("ah", 4), ("ch", 5), ("dh", 6), ("bh", 7)):
+    _X86_REGISTERS[_name] = ("high8", _num, 1)
+for _num in range(16):
+    _X86_REGISTERS[f"xmm{_num}"] = ("xmm", _num, 16)
+
+_X86_SIZE_WORDS = {"byte": 1, "word": 2, "dword": 4, "qword": 8, "oword": 16, "tword": 10}
+_X86_CONDITIONS = {
+    "o": 0, "no": 1, "b": 2, "c": 2, "nae": 2, "ae": 3, "nb": 3, "nc": 3, "e": 4, "z": 4, "ne": 5, "nz": 5,
+    "be": 6, "na": 6, "a": 7, "nbe": 7, "s": 8, "ns": 9, "p": 10, "pe": 10, "np": 11, "po": 11,
+    "l": 12, "nge": 12, "ge": 13, "nl": 13, "le": 14, "ng": 14, "g": 15, "nle": 15,
+}
+# add/or/adc/sbb/and/sub/xor/cmp: the /digit of their immediate forms.
+_X86_ALU = {"add": 0, "or": 1, "adc": 2, "sbb": 3, "and": 4, "sub": 5, "xor": 6, "cmp": 7}
+_X86_SHIFTS = {"rol": 0, "ror": 1, "rcl": 2, "rcr": 3, "shl": 4, "sal": 4, "shr": 5, "sar": 7}
+_X86_UNARY = {"not": 2, "neg": 3, "mul": 4, "imul": 5, "div": 6, "idiv": 7}
+_X86_NO_OPERANDS = {
+    "ret": b"\xc3", "syscall": b"\x0f\x05", "cqo": b"\x48\x99", "cdq": b"\x99", "cdqe": b"\x48\x98",
+    "nop": b"\x90", "int3": b"\xcc", "hlt": b"\xf4", "leave": b"\xc9", "ud2": b"\x0f\x0b", "cld": b"\xfc",
+    "std": b"\xfd", "pause": b"\xf3\x90", "mfence": b"\x0f\xae\xf0", "lfence": b"\x0f\xae\xe8",
+    "sfence": b"\x0f\xae\xf8", "rdtsc": b"\x0f\x31", "cpuid": b"\x0f\xa2",
+    "movsb": b"\xa4", "movsq": b"\x48\xa5", "stosb": b"\xaa", "stosq": b"\x48\xab", "lodsb": b"\xac",
+    "cmpsb": b"\xa6", "scasb": b"\xae",
+}
+# SSE scalar double / packed ops: (prefix, opcode bytes after 0F).
+_X86_SSE = {
+    "addsd": (0xF2, 0x58), "subsd": (0xF2, 0x5C), "mulsd": (0xF2, 0x59), "divsd": (0xF2, 0x5E),
+    "sqrtsd": (0xF2, 0x51), "minsd": (0xF2, 0x5D), "maxsd": (0xF2, 0x5F),
+    "addss": (0xF3, 0x58), "subss": (0xF3, 0x5C), "mulss": (0xF3, 0x59), "divss": (0xF3, 0x5E),
+    "ucomisd": (0x66, 0x2E), "comisd": (0x66, 0x2F), "xorpd": (0x66, 0x57), "andpd": (0x66, 0x54),
+    "orpd": (0x66, 0x56), "andnpd": (0x66, 0x55), "xorps": (None, 0x57), "andps": (None, 0x54),
+    "cvtsd2ss": (0xF2, 0x5A), "cvtss2sd": (0xF3, 0x5A), "unpcklpd": (0x66, 0x14),
+}
+
+
+class _AsmOperand:
+    """An instruction operand: kind "reg", "high8", "xmm", "mem" or "imm";
+    size in bytes (0: not given); for memory a base, an index and scale, a
+    displacement (the immediate's number for "imm") and a label in it."""
+
+    __slots__ = ("kind", "size", "reg", "base", "index", "scale", "disp", "symbol", "rip", "strict")
+
+    def __init__(self, kind: str, size: int = 0, reg: int = 0, *, disp: int = 0, strict: bool = False) -> None:
+        self.kind = kind
+        self.size = size
+        self.reg = reg
+        self.base: Optional[int] = None
+        self.index: Optional[int] = None
+        self.scale = 1
+        self.disp = disp
+        self.symbol: Optional[str] = None
+        self.rip = False
+        self.strict = strict       # a size word was written before it
+
+
+def _asm_int(text: str) -> Optional[int]:
+    """An integer in NASM's notation, or None."""
+    t = text.strip().replace("_", "") if not text.strip().startswith(("'", '"', "`")) else text.strip()
+    if not t:
+        return None
+    if len(t) >= 3 and t[0] == t[-1] and t[0] in "'\"`":
+        data = t[1:-1].encode("latin-1", "replace")
+        return int.from_bytes(data[:8], "little") if data else 0
+    neg = t.startswith("-")
+    if neg or t.startswith("+"):
+        t = t[1:]
+    try:
+        if t[:2].lower() == "0x":
+            value = int(t[2:], 16)
+        elif t[:2].lower() == "0b":
+            value = int(t[2:], 2)
+        elif t[:2].lower() == "0o" or t[:2].lower() == "0q":
+            value = int(t[2:], 8)
+        elif t[-1:].lower() == "h" and t[:1].isdigit():
+            value = int(t[:-1], 16)
+        elif t.isdigit():
+            value = int(t, 10)
+        else:
+            return None
+    except ValueError:
+        return None
+    return -value if neg else value
+
+
+def _asm_split_operands(text: str) -> List[str]:
+    """Operands separated by commas outside brackets and quotes."""
+    out: List[str] = []
+    depth = 0
+    quote = ""
+    start = 0
+    for i, ch in enumerate(text):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            out.append(text[start:i].strip())
+            start = i + 1
+    tail = text[start:].strip()
+    if tail or out:
+        out.append(tail)
+    return out
+
+
+class _AsmExprParser:
+    """A NASM operand expression: terms of numbers, symbols and registers
+    (in brackets) joined by + and -, a term possibly scaled by *."""
+
+    def __init__(self, equs: Dict[str, int]) -> None:
+        self.equs = equs
+
+    def terms(self, text: str) -> List[Tuple[int, str]]:
+        """(sign, term) pairs."""
+        out: List[Tuple[int, str]] = []
+        sign = 1
+        current = ""
+        depth = 0
+        quote = ""
+        for ch in text:
+            if quote:
+                current += ch
+                if ch == quote:
+                    quote = ""
+                continue
+            if ch in "'\"`":
+                quote = ch
+                current += ch
+            elif ch == "(":
+                depth += 1
+                current += ch
+            elif ch == ")":
+                depth -= 1
+                current += ch
+            elif ch in "+-" and depth == 0 and current.strip():
+                out.append((sign, current.strip()))
+                current = ""
+                sign = 1 if ch == "+" else -1
+            elif ch in "+-" and depth == 0:
+                if ch == "-":
+                    sign = -sign
+            else:
+                current += ch
+        if current.strip():
+            out.append((sign, current.strip()))
+        return out
+
+    def value(self, term: str) -> Optional[int]:
+        """A constant term (a number, an equ, a product, a parenthesized sum)."""
+        term = term.strip()
+        if term.startswith("(") and term.endswith(")"):
+            total = 0
+            for sign, inner in self.terms(term[1:-1]):
+                v = self.value(inner)
+                if v is None:
+                    return None
+                total += sign * v
+            return total
+        if "*" in term:
+            product = 1
+            for factor in term.split("*"):
+                v = self.value(factor)
+                if v is None:
+                    return None
+                product *= v
+            return product
+        if "<<" in term:
+            left, right = term.split("<<", 1)
+            a, b = self.value(left), self.value(right)
+            return None if a is None or b is None else a << b
+        v = _asm_int(term)
+        if v is not None:
+            return v
+        if term in self.equs:
+            return self.equs[term]
+        return None
+
+
+def _asm_parse_operand(text: str, equs: Dict[str, int], scope: str, default_rel: bool) -> _AsmOperand:
+    text = text.strip()
+    low_text = text.lower()
+    if low_text.endswith(" wrt ..plt"):
+        # a call through the PLT: what the object's relocation for a call is anyway
+        text = text[:-len(" wrt ..plt")].rstrip()
+    elif " wrt " in low_text:
+        raise OwnAsmError(f"wrt in {text}")
+    size = 0
+    strict = False
+    while True:
+        word, _, rest = text.partition(" ")
+        low = word.lower()
+        if low in _X86_SIZE_WORDS and rest:
+            size = _X86_SIZE_WORDS[low]
+            strict = True
+            text = rest.strip()
+            continue
+        if low in ("short", "near", "strict", "ptr", "abs") and rest:
+            text = rest.strip()
+            continue
+        break
+    low = text.lower()
+    if low in _X86_REGISTERS:
+        kind, num, rsize = _X86_REGISTERS[low]
+        return _AsmOperand("reg" if kind == "gpr" else kind, rsize, num)
+    exprs = _AsmExprParser(equs)
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].strip()
+        op = _AsmOperand("mem", size, strict=strict)
+        word, _, rest = inner.partition(" ")
+        if word.lower() == "rel":
+            op.rip = True
+            inner = rest
+        elif word.lower() == "abs":
+            inner = rest
+        for sign, term in exprs.terms(inner):
+            low = term.lower().replace(" ", "")
+            if "*" in low:
+                a, b = low.split("*", 1)
+                reg, scale = (a, b) if a in _X86_REGISTERS else (b, a)
+                if reg in _X86_REGISTERS and _X86_REGISTERS[reg][0] == "gpr":
+                    s = exprs.value(scale)
+                    if s not in (1, 2, 3, 4, 5, 8, 9) or sign < 0 or op.index is not None:
+                        raise OwnAsmError(f"bad index in {text}")
+                    op.index, op.scale = _X86_REGISTERS[reg][1], s
+                    continue
+            if low in _X86_REGISTERS and _X86_REGISTERS[low][0] == "gpr" and _X86_REGISTERS[low][2] == 8:
+                if sign < 0:
+                    raise OwnAsmError(f"negative register in {text}")
+                if op.base is None:
+                    op.base = _X86_REGISTERS[low][1]
+                elif op.index is None:
+                    op.index = _X86_REGISTERS[low][1]
+                else:
+                    raise OwnAsmError(f"three registers in {text}")
+                continue
+            if low == "rip":
+                op.rip = True
+                continue
+            v = exprs.value(term)
+            if v is not None:
+                op.disp += sign * v
+                continue
+            if _asm_is_symbol(term) and op.symbol is None and sign > 0:
+                op.symbol = _asm_qualify(term, scope)
+                continue
+            raise OwnAsmError(f"cannot read the address {text}")
+        if op.symbol is not None and op.base is None and op.index is None and default_rel:
+            op.rip = True
+        if op.rip and (op.base is not None or op.index is not None):
+            raise OwnAsmError(f"rip with registers in {text}")
+        return op
+    op = _AsmOperand("imm", size, strict=strict)
+    for sign, term in exprs.terms(text):
+        v = exprs.value(term)
+        if v is not None:
+            op.disp += sign * v
+            continue
+        if _asm_is_symbol(term) and op.symbol is None and sign > 0:
+            op.symbol = _asm_qualify(term, scope)
+            continue
+        raise OwnAsmError(f"cannot read the operand {text}")
+    return op
+
+
+def _asm_is_symbol(term: str) -> bool:
+    return bool(term) and (term[0].isalpha() or term[0] in "_.$?@") and all(
+        ch.isalnum() or ch in "_.$?@#~" for ch in term[1:])
+
+
+_ASM_LABEL_DIFFERENCE_RE = re.compile(r"^\s*([.A-Za-z_$?][\w.$@?#~]*)\s*-\s*([.A-Za-z_$?][\w.$@?#~]*)\s*$")
+
+
+def _asm_qualify(name: str, scope: str) -> str:
+    """A label as NASM resolves it: .local belongs to the last non-local label."""
+    if name.startswith("$"):
+        name = name[1:]
+    if name.startswith(".") and not name.startswith(".."):
+        return scope + name
+    return name
+
+
+class _AsmItem:
+    """A line of a section: "insn", "data" ((size, value, label) items),
+    "align", "label" or "space" (reserved bytes)."""
+
+    __slots__ = ("kind", "text", "mnemonic", "operands", "prefixes", "data", "amount", "name", "long_jump", "seq")
+
+    # The items' order in the source (all sections): what NASM's first pass
+    # has seen when it reaches an item.
+    _next_seq = itertools.count()
+
+    def __init__(self, kind: str, *, text: str = "", mnemonic: str = "", operands: Optional[List[_AsmOperand]] = None,
+                 prefixes: Optional[List[str]] = None, data: Optional[List[Tuple[int, int, Optional[str]]]] = None,
+                 amount: int = 0, name: str = "") -> None:
+        self.seq = next(_AsmItem._next_seq)
+        self.kind = kind
+        self.text = text
+        self.mnemonic = mnemonic
+        self.operands = operands if operands is not None else []
+        self.prefixes = prefixes if prefixes is not None else []
+        self.data = data if data is not None else []
+        self.amount = amount
+        self.name = name
+        self.long_jump = False
+
+
+class AsmModule:
+    __slots__ = ("sections", "globals", "externs")
+
+    def __init__(self, sections: Dict[str, List[_AsmItem]], globals_: Set[str], externs: Set[str]) -> None:
+        self.sections = sections
+        self.globals = globals_
+        self.externs = externs
+
+
+def parse_nasm_module(text: str) -> AsmModule:
+    """The program an emitted NASM text describes (what the own assembler
+    needs of it: sections .text/.data/.bss, labels, data, instructions)."""
+    defines: Dict[str, str] = {}
+    equs: Dict[str, int] = {}
+    lines = []
+    for raw in text.splitlines():
+        line = _asm_strip_comment(raw).strip()
+        if not line:
+            continue
+        if line.startswith("%define "):
+            parts = line.split(None, 2)
+            if len(parts) < 3:
+                raise OwnAsmError(f"bad %define: {line}")
+            defines[parts[1]] = parts[2].strip()
+            continue
+        if line.startswith("%line"):
+            continue
+        if line.startswith("%"):
+            raise OwnAsmError(f"preprocessor directive {line.split()[0]}")
+        lines.append(line)
+    if defines:
+        pattern = re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(defines, key=len, reverse=True)) + r")\b")
+        lines = [pattern.sub(lambda m: defines[m.group(1)], line) for line in lines]
+    # equ constants first: NASM lets code use them before they are defined.
+    exprs = _AsmExprParser(equs)
+    for line in lines:
+        m = re.match(r"^([A-Za-z_.$?@][\w.$?@#~]*)\s*:?\s+equ\s+(.+)$", line, re.I)
+        if m:
+            v = exprs.value(m.group(2))
+            if v is None:
+                raise OwnAsmError(f"equ {line}")
+            equs[m.group(1)] = v
+    sections: Dict[str, List[_AsmItem]] = {".text": [], ".data": [], ".bss": []}
+    current = ".text"
+    globals_: Set[str] = set()
+    externs: Set[str] = set()
+    scope = ""
+    default_rel = False
+    for line in lines:
+        low = line.lower()
+        if re.match(r"^[A-Za-z_.$?@][\w.$?@#~]*\s*:?\s+equ\s+", line, re.I):
+            continue
+        word = low.split(None, 1)[0]
+        if word in ("section", "segment"):
+            name = line.split()[1]
+            if name.startswith(".note"):
+                current = ".note"
+                sections.setdefault(".note", [])
+                continue
+            if name not in sections:
+                raise OwnAsmError(f"section {name}")
+            current = name
+            continue
+        if word == "global":
+            for name in line.split(None, 1)[1].split(","):
+                globals_.add(name.strip().split(":")[0].strip())
+            continue
+        if word == "extern":
+            for name in line.split(None, 1)[1].split(","):
+                externs.add(name.strip().lstrip("$"))
+            continue
+        if word == "default":
+            default_rel = "rel" in low.split()[1:]
+            continue
+        if word == "bits":
+            if line.split()[1] != "64":
+                raise OwnAsmError("bits other than 64")
+            continue
+        # A label, perhaps followed by an instruction or a directive.
+        m = re.match(r"^([A-Za-z_.$?@][\w.$?@#~]*):(.*)$", line)
+        if m and not m.group(1).lower() in _X86_REGISTERS:
+            name = m.group(1).lstrip("$")
+            if not name.startswith("."):
+                scope = name
+            sections[current].append(_AsmItem("label", name=_asm_qualify(name, scope)))
+            line = m.group(2).strip()
+            if not line:
+                continue
+            low = line.lower()
+            word = low.split(None, 1)[0]
+        else:
+            # NASM also takes `name db ...` without a colon.
+            m = re.match(r"^([A-Za-z_.$?@][\w.$?@#~]*)\s+(db|dw|dd|dq|resb|resw|resd|resq|times)\b(.*)$", line, re.I)
+            if m:
+                name = m.group(1)
+                if not name.startswith("."):
+                    scope = name
+                sections[current].append(_AsmItem("label", name=_asm_qualify(name, scope)))
+                line = (m.group(2) + m.group(3)).strip()
+                low = line.lower()
+                word = low.split(None, 1)[0]
+        items = sections[current]
+        repeat = 1
+        if word == "times":
+            count_text, _, rest = line.split(None, 1)[1].partition(" ")
+            count = exprs.value(count_text)
+            if count is None:
+                raise OwnAsmError(f"times {count_text}")
+            repeat = count
+            line = rest.strip()
+            low = line.lower()
+            word = low.split(None, 1)[0]
+        if word in ("db", "dw", "dd", "dq"):
+            size = {"db": 1, "dw": 2, "dd": 4, "dq": 8}[word]
+            data: List[Tuple[int, int, Optional[str]]] = []
+            for part in _asm_split_operands(line[2:]):
+                if len(part) >= 2 and part[0] == part[-1] and part[0] in "'\"`" and size == 1:
+                    body = part[1:-1]
+                    if part[0] == "`":
+                        body = _asm_backquote(body)
+                    for byte in body.encode("latin-1", "replace"):
+                        data.append((1, byte, None))
+                    continue
+                difference = _ASM_LABEL_DIFFERENCE_RE.match(part)
+                if difference is not None:
+                    # `A - B`: the distance between two labels (a constant).
+                    data.append((size, 0, ("diff", _asm_qualify(difference.group(1), scope),
+                                           _asm_qualify(difference.group(2), scope))))
+                    continue
+                op = _asm_parse_operand(part, equs, scope, False)
+                if op.kind != "imm":
+                    raise OwnAsmError(f"data {part}")
+                data.append((size, op.disp, op.symbol))
+            for _ in range(repeat):
+                items.append(_AsmItem("data", data=list(data)))
+            continue
+        if word in ("resb", "resw", "resd", "resq"):
+            unit = {"resb": 1, "resw": 2, "resd": 4, "resq": 8}[word]
+            count = exprs.value(line.split(None, 1)[1])
+            if count is None:
+                raise OwnAsmError(f"{line}")
+            items.append(_AsmItem("space", amount=unit * count * repeat))
+            continue
+        if word == "align" or word == "alignb":
+            # `align` pads with NOPs in any section (as NASM), `alignb` with zeros.
+            amount = exprs.value(line.split(None, 1)[1].split(",")[0])
+            if amount is None or amount <= 0 or amount & (amount - 1):
+                raise OwnAsmError(f"{line}")
+            items.append(_AsmItem("align", amount=amount, name=word))
+            continue
+        if current != ".text":
+            raise OwnAsmError(f"instruction outside .text: {line}")
+        for _ in range(repeat):
+            items.append(_asm_parse_instruction(line, equs, scope, default_rel))
+    return AsmModule(sections, globals_, externs)
+
+
+def _asm_strip_comment(line: str) -> str:
+    quote = ""
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == ";":
+            return line[:i]
+    return line
+
+
+def _asm_backquote(body: str) -> str:
+    out = []
+    i = 0
+    escapes = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", "'": "'", '"': '"', "`": "`", "a": "\a",
+               "b": "\b", "f": "\f", "v": "\v", "e": "\x1b"}
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt == "x" and i + 3 < len(body) + 1:
+                out.append(chr(int(body[i + 2:i + 4], 16)))
+                i += 4
+                continue
+            out.append(escapes.get(nxt, nxt))
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _asm_parse_instruction(line: str, equs: Dict[str, int], scope: str, default_rel: bool) -> _AsmItem:
+    prefixes: List[str] = []
+    while True:
+        word, _, rest = line.partition(" ")
+        if word.lower() in ("rep", "repe", "repz", "repne", "repnz", "lock") and rest.strip():
+            prefixes.append(word.lower())
+            line = rest.strip()
+            continue
+        break
+    mnemonic, _, rest = line.partition(" ")
+    mnemonic = mnemonic.lower()
+    if mnemonic in ("rep", "repe", "repz", "repne", "repnz", "lock"):
+        prefixes.append(mnemonic)
+        mnemonic, _, rest = rest.strip().partition(" ")
+        mnemonic = mnemonic.lower()
+    operands = [_asm_parse_operand(part, equs, scope, default_rel) for part in _asm_split_operands(rest)] \
+        if rest.strip() else []
+    return _AsmItem("insn", text=line, mnemonic=mnemonic, operands=operands, prefixes=prefixes)
+
+
+class _X86Encoder:
+    """The native x86-64 encoder: the instruction forms NASM picks (the
+    shortest immediate and displacement, the accumulator forms, mov r32 for
+    a 64-bit register and a small unsigned constant)."""
+
+    def __init__(self, resolve: Callable[[str], Optional[int]]) -> None:
+        self.resolve = resolve
+
+    # -- helpers ---------------------------------------------------------
+
+    @staticmethod
+    def _fits8(v: int) -> bool:
+        return -128 <= v <= 127
+
+    @staticmethod
+    def _fits32(v: int) -> bool:
+        return -0x80000000 <= v <= 0x7FFFFFFF
+
+    @staticmethod
+    def _sized(value: int, size: int) -> int:
+        """value as a signed number of size bytes (a 32-bit 0xFFFFFFF5 is -11);
+        a 64-bit one stays as written."""
+        if size >= 8:
+            return value
+        bits = 8 * size
+        value &= (1 << bits) - 1
+        return value - (1 << bits) if value >> (bits - 1) else value
+
+    def _symbol_value(self, op: _AsmOperand) -> int:
+        if op.symbol is None:
+            return op.disp
+        value = self.resolve(op.symbol)
+        return (value if value is not None else 0) + op.disp
+
+    def _modrm(self, reg: int, rm: _AsmOperand, addr: int, tail: int) -> Tuple[int, bytes, int, int]:
+        """(REX bits, ModRM+SIB+displacement, REX.R, REX.B/X) for operand rm
+        with reg in the reg field; tail: bytes of the instruction after the
+        displacement (immediates), for a rip-relative displacement."""
+        rex = 0
+        if reg >= 8:
+            rex |= 4
+        if rm.kind in ("reg", "high8", "xmm"):
+            if rm.reg >= 8:
+                rex |= 1
+            return rex, bytes([0xC0 | ((reg & 7) << 3) | (rm.reg & 7)]), 0, 0
+        # memory
+        if rm.rip:
+            return rex, b"RIP" + bytes([(reg & 7) << 3 | 5]) + bytes([tail]), 0, 0
+        base, index, scale = rm.base, rm.index, rm.scale
+        disp = rm.disp if rm.symbol is None else None
+        # As NASM: an index alone, scaled by 1, 2, 3, 5 or 9, becomes a base
+        # (x*2 is x + x*1), which avoids the 32-bit displacement.
+        if base is None and index is not None:
+            if scale in (3, 5, 9):
+                base, scale = index, scale - 1
+            elif scale == 2:
+                base, scale = index, 1
+            elif scale == 1:
+                base, index = index, None
+        if scale not in _X86_SCALE:
+            raise OwnAsmError(f"scale {scale}")
+        if index == 4:
+            if base is None and scale == 1:
+                base, index = index, None
+            elif scale == 1 and base is not None and base != 4:
+                base, index = index, base
+            else:
+                raise OwnAsmError("rsp cannot be an index")
+        if base is None and index is None:
+            # absolute address: SIB with no base and no index
+            value = self._symbol_value(rm)
+            sib = 0x25
+            modrm = ((reg & 7) << 3) | 4
+            return rex, bytes([modrm, sib]) + (value & 0xFFFFFFFF).to_bytes(4, "little"), 0, 0
+        if index is not None and index >= 8:
+            rex |= 2
+        if base is not None and base >= 8:
+            rex |= 1
+        if rm.symbol is not None:
+            mod, dbytes = 2, (self._symbol_value(rm) & 0xFFFFFFFF).to_bytes(4, "little")
+        elif disp == 0 and (base is None or (base & 7) != 5):
+            mod, dbytes = 0, b""
+        elif self._fits8(disp) and base is not None:
+            mod, dbytes = 1, (disp & 0xFF).to_bytes(1, "little")
+        else:
+            mod, dbytes = 2, (disp & 0xFFFFFFFF).to_bytes(4, "little")
+        if base is None:
+            # index only: SIB with no base, disp32
+            mod = 0
+            dbytes = ((disp or 0) & 0xFFFFFFFF).to_bytes(4, "little") if rm.symbol is None else dbytes
+            sib = (_X86_SCALE[scale] << 6) | ((index & 7) << 3) | 5
+            return rex, bytes([((reg & 7) << 3) | 4, sib]) + dbytes, 0, 0
+        if index is None and (base & 7) != 4:
+            return rex, bytes([(mod << 6) | ((reg & 7) << 3) | (base & 7)]) + dbytes, 0, 0
+        sib_index = 4 if index is None else index & 7
+        sib = (_X86_SCALE[scale] << 6) | (sib_index << 3) | (base & 7)
+        return rex, bytes([(mod << 6) | ((reg & 7) << 3) | 4, sib]) + dbytes, 0, 0
+
+    def _emit(self, opcode: bytes, reg: int, rm: _AsmOperand, addr: int, *, w: bool = False, prefix: bytes = b"",
+              imm: bytes = b"", byte_regs: Sequence[_AsmOperand] = (), mandatory: bytes = b"") -> bytes:
+        rex, modrm, _, _ = self._modrm(reg, rm, addr, len(imm))
+        if w:
+            rex |= 8
+        need_rex = rex != 0
+        for op in byte_regs:
+            if op.kind == "reg" and op.size == 1 and 4 <= op.reg <= 7:
+                need_rex = True
+            if op.kind == "high8" and (rex or need_rex):
+                raise OwnAsmError("ah/bh/ch/dh with a REX prefix")
+        out = bytearray(prefix + mandatory)
+        if need_rex:
+            out.append(0x40 | rex)
+        out += opcode
+        if modrm[:3] == b"RIP":
+            # rip-relative: disp32 = target - end of instruction
+            modrm_byte = modrm[3]
+            length = len(out) + 1 + 4 + len(imm)
+            target = self._symbol_value(rm)
+            disp = target - (addr + length)
+            out.append(modrm_byte)
+            out += (disp & 0xFFFFFFFF).to_bytes(4, "little")
+        else:
+            out += modrm
+        out += imm
+        return bytes(out)
+
+    @staticmethod
+    def _size_prefix(size: int) -> bytes:
+        return b"\x66" if size == 2 else b""
+
+    def _imm_bytes(self, value: int, size: int) -> bytes:
+        return (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+
+    # -- instructions ----------------------------------------------------
+
+    def encode(self, item: _AsmItem, addr: int) -> bytes:
+        m = item.mnemonic
+        ops = item.operands
+        prefix = b""
+        for p in item.prefixes:
+            prefix += {"rep": b"\xf3", "repe": b"\xf3", "repz": b"\xf3", "repne": b"\xf2", "repnz": b"\xf2",
+                       "lock": b"\xf0"}[p]
+        if m in _X86_NO_OPERANDS and not ops:
+            return prefix + _X86_NO_OPERANDS[m]
+        # Displacements count from the end of the whole instruction.
+        addr += len(prefix)
+        if m == "ret" and len(ops) == 1 and ops[0].kind == "imm":
+            return b"\xc2" + self._imm_bytes(ops[0].disp, 2)
+        if m == "jmp" or m == "call" or (m.startswith("j") and m[1:] in _X86_CONDITIONS) or m in ("loop", "jrcxz"):
+            return prefix + self._branch(item, addr)
+        if m in _X86_ALU:
+            return prefix + self._alu(m, ops, addr)
+        if m == "mov":
+            return prefix + self._mov(ops, addr)
+        if m == "test":
+            return prefix + self._test(ops, addr)
+        if m == "lea":
+            dst, src = ops
+            return self._emit(b"\x8d", dst.reg, src, addr, w=dst.size == 8, prefix=self._size_prefix(dst.size))
+        if m in ("inc", "dec"):
+            (op,) = ops
+            size = self._op_size(op)
+            digit = 0 if m == "inc" else 1
+            return prefix + self._emit(b"\xfe" if size == 1 else b"\xff", digit, op, addr, w=size == 8,
+                                       prefix=self._size_prefix(size), byte_regs=[op])
+        if m in _X86_UNARY and len(ops) == 1:
+            (op,) = ops
+            size = self._op_size(op)
+            return prefix + self._emit(b"\xf6" if size == 1 else b"\xf7", _X86_UNARY[m], op, addr, w=size == 8,
+                                       prefix=self._size_prefix(size), byte_regs=[op])
+        if m == "imul":
+            return self._imul(ops, addr)
+        if m in _X86_SHIFTS:
+            return self._shift(m, ops, addr)
+        if m in ("movzx", "movsx"):
+            dst, src = ops
+            src_size = src.size or (1 if src.kind == "high8" else 0)
+            if src_size not in (1, 2):
+                raise OwnAsmError(f"{m} source size")
+            op2 = (0xB6 if m == "movzx" else 0xBE) + (1 if src_size == 2 else 0)
+            return self._emit(bytes([0x0F, op2]), dst.reg, src, addr, w=dst.size == 8,
+                              prefix=self._size_prefix(dst.size), byte_regs=[src])
+        if m == "movsxd":
+            dst, src = ops
+            return self._emit(b"\x63", dst.reg, src, addr, w=True)
+        if m.startswith("set") and m[3:] in _X86_CONDITIONS:
+            (op,) = ops
+            return self._emit(bytes([0x0F, 0x90 + _X86_CONDITIONS[m[3:]]]), 0, op, addr, byte_regs=[op])
+        if m.startswith("cmov") and m[4:] in _X86_CONDITIONS:
+            dst, src = ops
+            return self._emit(bytes([0x0F, 0x40 + _X86_CONDITIONS[m[4:]]]), dst.reg, src, addr, w=dst.size == 8,
+                              prefix=self._size_prefix(dst.size))
+        if m in ("push", "pop"):
+            (op,) = ops
+            if op.kind == "reg":
+                base = 0x50 if m == "push" else 0x58
+                return (b"\x41" if op.reg >= 8 else b"") + bytes([base + (op.reg & 7)])
+            if m == "push" and op.kind == "imm":
+                value = self._symbol_value(op)
+                if op.symbol is None and self._fits8(value):
+                    return b"\x6a" + self._imm_bytes(value, 1)
+                return b"\x68" + self._imm_bytes(value, 4)
+            return self._emit(b"\xff" if m == "push" else b"\x8f", 6 if m == "push" else 0, op, addr)
+        if m == "xchg":
+            a, b = ops
+            size = self._op_size(a, b)
+            if a.kind == "reg" and b.kind == "reg" and size != 1 and (a.reg == 0 or b.reg == 0):
+                other = b if a.reg == 0 else a
+                rex = (8 if size == 8 else 0) | (1 if other.reg >= 8 else 0)
+                return self._size_prefix(size) + (bytes([0x40 | rex]) if rex else b"") + bytes([0x90 + (other.reg & 7)])
+            reg, rm = (a, b) if a.kind == "reg" and b.kind == "mem" else (b, a)
+            return self._emit(b"\x86" if size == 1 else b"\x87", reg.reg, rm, addr, w=size == 8,
+                              prefix=self._size_prefix(size), byte_regs=[a, b])
+        if m in ("cmpxchg", "xadd"):
+            # `[lock] cmpxchg r/m, reg` and `[lock] xadd r/m, reg`
+            dst, src = ops
+            size = self._op_size(dst, src)
+            op2 = (0xB0 if m == "cmpxchg" else 0xC0) + (0 if size == 1 else 1)
+            return prefix + self._emit(bytes([0x0F, op2]), src.reg, dst, addr, w=size == 8,
+                                       prefix=self._size_prefix(size), byte_regs=[dst, src])
+        if m in ("movq", "movd"):
+            dst, src = ops
+            if dst.kind == "xmm" and src.kind in ("reg", "mem") and not (src.kind == "mem" and m == "movq"):
+                return self._emit(b"\x0f\x6e", dst.reg, src, addr, w=(m == "movq"), mandatory=b"\x66")
+            if src.kind == "xmm" and dst.kind == "reg":
+                return self._emit(b"\x0f\x7e", src.reg, dst, addr, w=(m == "movq"), mandatory=b"\x66")
+            if dst.kind == "xmm" and src.kind in ("xmm", "mem"):
+                return self._emit(b"\x0f\x7e", dst.reg, src, addr, mandatory=b"\xf3")
+            if src.kind == "xmm" and dst.kind == "mem":
+                return self._emit(b"\x0f\xd6", src.reg, dst, addr, mandatory=b"\x66")
+            raise OwnAsmError(f"{item.text}")
+        if m in ("movsd", "movss") and ops:
+            dst, src = ops
+            pfx = b"\xf2" if m == "movsd" else b"\xf3"
+            if dst.kind == "xmm":
+                return self._emit(b"\x0f\x10", dst.reg, src, addr, mandatory=pfx)
+            return self._emit(b"\x0f\x11", src.reg, dst, addr, mandatory=pfx)
+        if m in ("movapd", "movaps", "movupd", "movups"):
+            dst, src = ops
+            pfx = b"\x66" if m.endswith("pd") else b""
+            code = 0x28 if m.startswith("mova") else 0x10
+            if dst.kind == "xmm":
+                return self._emit(bytes([0x0F, code]), dst.reg, src, addr, mandatory=pfx)
+            return self._emit(bytes([0x0F, code + 1]), src.reg, dst, addr, mandatory=pfx)
+        if m in _X86_SSE:
+            dst, src = ops
+            pfx, code = _X86_SSE[m]
+            return self._emit(bytes([0x0F, code]), dst.reg, src, addr, mandatory=bytes([pfx]) if pfx else b"")
+        if m in ("cvtsi2sd", "cvtsi2ss"):
+            dst, src = ops
+            pfx = b"\xf2" if m == "cvtsi2sd" else b"\xf3"
+            return self._emit(b"\x0f\x2a", dst.reg, src, addr, w=self._op_size(src) == 8, mandatory=pfx)
+        if m in ("cvttsd2si", "cvtsd2si", "cvttss2si", "cvtss2si"):
+            dst, src = ops
+            pfx = b"\xf2" if "sd" in m else b"\xf3"
+            code = 0x2C if m.startswith("cvtt") else 0x2D
+            return self._emit(bytes([0x0F, code]), dst.reg, src, addr, w=dst.size == 8, mandatory=pfx)
+        if m in ("bswap",):
+            (op,) = ops
+            rex = (8 if op.size == 8 else 0) | (1 if op.reg >= 8 else 0)
+            return (bytes([0x40 | rex]) if rex else b"") + bytes([0x0F, 0xC8 + (op.reg & 7)])
+        if m in ("bt", "bts", "btr", "btc") and len(ops) == 2:
+            a, b = ops
+            digit = {"bt": 4, "bts": 5, "btr": 6, "btc": 7}[m]
+            size = self._op_size(a)
+            if b.kind == "imm":
+                return self._emit(b"\x0f\xba", digit, a, addr, w=size == 8, prefix=self._size_prefix(size),
+                                  imm=self._imm_bytes(b.disp, 1))
+            code = {"bt": 0xA3, "bts": 0xAB, "btr": 0xB3, "btc": 0xBB}[m]
+            return self._emit(bytes([0x0F, code]), b.reg, a, addr, w=size == 8, prefix=self._size_prefix(size))
+        if m in ("bsf", "bsr", "popcnt", "lzcnt", "tzcnt"):
+            dst, src = ops
+            pfx = b"\xf3" if m in ("popcnt", "lzcnt", "tzcnt") else b""
+            code = {"bsf": 0xBC, "bsr": 0xBD, "popcnt": 0xB8, "lzcnt": 0xBD, "tzcnt": 0xBC}[m]
+            return self._emit(bytes([0x0F, code]), dst.reg, src, addr, w=dst.size == 8,
+                              prefix=self._size_prefix(dst.size), mandatory=pfx)
+        raise OwnAsmError(f"the native encoder has no {m} ({item.text})")
+
+    def _op_size(self, *ops: _AsmOperand) -> int:
+        for op in ops:
+            if op.kind in ("reg", "high8") or (op.kind == "mem" and op.size):
+                return op.size
+        for op in ops:
+            if op.size:
+                return op.size
+        raise OwnAsmError("operation size not specified")
+
+    def _alu(self, m: str, ops: List[_AsmOperand], addr: int) -> bytes:
+        dst, src = ops
+        digit = _X86_ALU[m]
+        size = self._op_size(dst, src)
+        pfx = self._size_prefix(size)
+        if src.kind == "imm":
+            value = self._sized(self._symbol_value(src), size)
+            if size == 1:
+                if dst.kind == "reg" and dst.reg == 0:
+                    return bytes([digit * 8 + 4]) + self._imm_bytes(value, 1)
+                return self._emit(b"\x80", digit, dst, addr, imm=self._imm_bytes(value, 1), byte_regs=[dst])
+            if src.symbol is None and self._fits8(value) and not (src.strict and src.size > 1):
+                return self._emit(b"\x83", digit, dst, addr, w=size == 8, prefix=pfx, imm=self._imm_bytes(value, 1))
+            isize = 2 if size == 2 else 4
+            if dst.kind == "reg" and dst.reg == 0:
+                rex = b"\x48" if size == 8 else b""
+                return pfx + rex + bytes([digit * 8 + 5]) + self._imm_bytes(value, isize)
+            return self._emit(b"\x81", digit, dst, addr, w=size == 8, prefix=pfx, imm=self._imm_bytes(value, isize))
+        if src.kind in ("reg", "high8"):
+            code = digit * 8 + (0 if size == 1 else 1)
+            return self._emit(bytes([code]), src.reg, dst, addr, w=size == 8, prefix=pfx, byte_regs=[dst, src])
+        code = digit * 8 + (2 if size == 1 else 3)
+        return self._emit(bytes([code]), dst.reg, src, addr, w=size == 8, prefix=pfx, byte_regs=[dst])
+
+    def _test(self, ops: List[_AsmOperand], addr: int) -> bytes:
+        a, b = ops
+        size = self._op_size(a, b)
+        pfx = self._size_prefix(size)
+        if b.kind == "imm":
+            value = self._symbol_value(b)
+            if size == 1:
+                if a.kind == "reg" and a.reg == 0:
+                    return b"\xa8" + self._imm_bytes(value, 1)
+                return self._emit(b"\xf6", 0, a, addr, imm=self._imm_bytes(value, 1), byte_regs=[a])
+            isize = 2 if size == 2 else 4
+            if a.kind == "reg" and a.reg == 0:
+                return pfx + (b"\x48" if size == 8 else b"") + b"\xa9" + self._imm_bytes(value, isize)
+            return self._emit(b"\xf7", 0, a, addr, w=size == 8, prefix=pfx, imm=self._imm_bytes(value, isize))
+        reg, rm = (b, a) if b.kind in ("reg", "high8") else (a, b)
+        return self._emit(b"\x84" if size == 1 else b"\x85", reg.reg, rm, addr, w=size == 8, prefix=pfx,
+                          byte_regs=[a, b])
+
+    def _mov(self, ops: List[_AsmOperand], addr: int) -> bytes:
+        dst, src = ops
+        size = self._op_size(dst, src)
+        pfx = self._size_prefix(size)
+        if src.kind == "imm":
+            value = self._symbol_value(src)
+            if dst.kind in ("reg", "high8"):
+                if size == 8:
+                    if src.symbol is None and 0 <= value <= 0xFFFFFFFF:
+                        rex = b"\x41" if dst.reg >= 8 else b""
+                        return rex + bytes([0xB8 + (dst.reg & 7)]) + self._imm_bytes(value, 4)
+                    if src.symbol is None and self._fits32(value):
+                        return self._emit(b"\xc7", 0, dst, addr, w=True, imm=self._imm_bytes(value, 4))
+                    rex = 0x48 | (1 if dst.reg >= 8 else 0)
+                    return bytes([rex, 0xB8 + (dst.reg & 7)]) + self._imm_bytes(value, 8)
+                if size == 1:
+                    rex = b""
+                    if dst.kind == "reg" and (dst.reg >= 8 or 4 <= dst.reg <= 7):
+                        rex = bytes([0x40 | (1 if dst.reg >= 8 else 0)])
+                    return rex + bytes([0xB0 + (dst.reg & 7)]) + self._imm_bytes(value, 1)
+                rex = b"\x41" if dst.reg >= 8 else b""
+                return pfx + rex + bytes([0xB8 + (dst.reg & 7)]) + self._imm_bytes(value, size)
+            isize = min(size, 4)
+            return self._emit(b"\xc6" if size == 1 else b"\xc7", 0, dst, addr, w=size == 8, prefix=pfx,
+                              imm=self._imm_bytes(value, isize), byte_regs=[dst])
+        if src.kind in ("reg", "high8") and dst.kind in ("reg", "high8", "mem"):
+            return self._emit(b"\x88" if size == 1 else b"\x89", src.reg, dst, addr, w=size == 8, prefix=pfx,
+                              byte_regs=[dst, src])
+        if dst.kind in ("reg", "high8") and src.kind == "mem":
+            return self._emit(b"\x8a" if size == 1 else b"\x8b", dst.reg, src, addr, w=size == 8, prefix=pfx,
+                              byte_regs=[dst])
+        raise OwnAsmError("mov operands")
+
+    def _imul(self, ops: List[_AsmOperand], addr: int) -> bytes:
+        if len(ops) == 1:
+            (op,) = ops
+            size = self._op_size(op)
+            return self._emit(b"\xf6" if size == 1 else b"\xf7", 5, op, addr, w=size == 8,
+                              prefix=self._size_prefix(size), byte_regs=[op])
+        if len(ops) == 2 and ops[1].kind == "imm":
+            ops = [ops[0], ops[0], ops[1]]
+        if len(ops) == 2:
+            dst, src = ops
+            return self._emit(b"\x0f\xaf", dst.reg, src, addr, w=dst.size == 8, prefix=self._size_prefix(dst.size))
+        dst, src, imm = ops
+        value = self._sized(self._symbol_value(imm), dst.size)
+        if imm.symbol is None and self._fits8(value):
+            return self._emit(b"\x6b", dst.reg, src, addr, w=dst.size == 8, prefix=self._size_prefix(dst.size),
+                              imm=self._imm_bytes(value, 1))
+        return self._emit(b"\x69", dst.reg, src, addr, w=dst.size == 8, prefix=self._size_prefix(dst.size),
+                          imm=self._imm_bytes(value, 2 if dst.size == 2 else 4))
+
+    def _shift(self, m: str, ops: List[_AsmOperand], addr: int) -> bytes:
+        digit = _X86_SHIFTS[m]
+        dst = ops[0]
+        size = self._op_size(dst)
+        pfx = self._size_prefix(size)
+        count = ops[1] if len(ops) > 1 else _AsmOperand("imm", disp=1)
+        if count.kind in ("reg",) and count.reg == 1 and count.size == 1:
+            return self._emit(b"\xd2" if size == 1 else b"\xd3", digit, dst, addr, w=size == 8, prefix=pfx,
+                              byte_regs=[dst])
+        value = self._symbol_value(count)
+        if value == 1 and count.symbol is None:
+            return self._emit(b"\xd0" if size == 1 else b"\xd1", digit, dst, addr, w=size == 8, prefix=pfx,
+                              byte_regs=[dst])
+        return self._emit(b"\xc0" if size == 1 else b"\xc1", digit, dst, addr, w=size == 8, prefix=pfx,
+                          imm=self._imm_bytes(value, 1), byte_regs=[dst])
+
+    def _branch(self, item: _AsmItem, addr: int) -> bytes:
+        m = item.mnemonic
+        (target,) = item.operands
+        if target.kind != "imm":
+            # indirect: jmp/call r/m64
+            if m not in ("jmp", "call"):
+                raise OwnAsmError(f"{item.text}")
+            return self._emit(b"\xff", 4 if m == "jmp" else 2, target, addr)
+        dest = self._symbol_value(target)
+        if m == "call":
+            return b"\xe8" + self._imm_bytes(dest - (addr + 5), 4)
+        if m in ("loop", "jrcxz"):
+            rel = dest - (addr + 2)
+            if not self._fits8(rel) and target.symbol is not None and self.resolve(target.symbol) is not None:
+                raise OwnAsmError(f"{m} out of range")
+            return bytes([0xE2 if m == "loop" else 0xE3]) + self._imm_bytes(rel, 1)
+        known = target.symbol is None or self.resolve(target.symbol) is not None
+        short_rel = dest - (addr + 2)
+        if not item.long_jump and known and self._fits8(short_rel):
+            if m == "jmp":
+                return b"\xeb" + self._imm_bytes(short_rel, 1)
+            return bytes([0x70 + _X86_CONDITIONS[m[1:]]]) + self._imm_bytes(short_rel, 1)
+        if not known and not item.long_jump:
+            # not placed yet: short until the layout says otherwise
+            if m == "jmp":
+                return b"\xeb\x00"
+            return bytes([0x70 + _X86_CONDITIONS[m[1:]], 0])
+        if m == "jmp":
+            return b"\xe9" + self._imm_bytes(dest - (addr + 5), 4)
+        return bytes([0x0F, 0x80 + _X86_CONDITIONS[m[1:]]]) + self._imm_bytes(dest - (addr + 6), 4)
+
+
+_X86_SCALE = {1: 0, 2: 1, 4: 2, 8: 3}
+
+
+class _KeystoneEncoder:
+    """Instructions encoded by keystone, one at a time at their address,
+    with the labels they name replaced by their addresses."""
+
+    def __init__(self, resolve: Callable[[str], Optional[int]]) -> None:
+        if not _ensure_keystone():
+            raise OwnAsmError("keystone is not installed (pip install keystone-engine)")
+        self.resolve = resolve
+        self.ks = Ks(KS_ARCH_X86, KS_MODE_64)
+        self.cache: Dict[Tuple[str, int], bytes] = {}
+
+    def _operand_text(self, op: _AsmOperand, addr: int, branch: bool, next_ip: Optional[int] = None) -> str:
+        size_word = {1: "byte ptr ", 2: "word ptr ", 4: "dword ptr ", 8: "qword ptr ", 16: "xmmword ptr "}
+        if op.kind in ("reg", "high8"):
+            return _X86_REG_NAME[(op.kind, op.reg, op.size)]
+        if op.kind == "xmm":
+            return f"xmm{op.reg}"
+        value = op.disp
+        if op.symbol is not None:
+            resolved = self.resolve(op.symbol)
+            value += resolved if resolved is not None else addr
+        if op.kind == "imm":
+            return str(value)
+        parts = []
+        if op.rip:
+            # [rip + displacement]: keystone encodes an absolute [address]
+            # of a mov as rip-relative without subtracting the instruction's
+            # end, so the displacement is worked out here (next_ip: the
+            # instruction's end; None while its length is measured).
+            disp = 0 if next_ip is None else value - next_ip
+            return size_word.get(op.size, "") + (f"[rip + {disp}]" if disp >= 0 else f"[rip - {-disp}]")
+        if op.base is not None:
+            parts.append(_X86_REG_NAME[("reg", op.base, 8)])
+        if op.index is not None:
+            parts.append(f"{_X86_REG_NAME[('reg', op.index, 8)]}*{op.scale}")
+        if value or not parts:
+            parts.append(str(value))
+        text = " + ".join(parts).replace("+ -", "- ")
+        return size_word.get(op.size, "") + f"[{text}]"
+
+    def _text(self, item: _AsmItem, addr: int, next_ip: Optional[int]) -> str:
+        m = item.mnemonic
+        branch = m == "jmp" or m == "call" or (m.startswith("j") and m[1:] in _X86_CONDITIONS) or m == "loop"
+        operands = ", ".join(self._operand_text(op, addr, branch, next_ip) for op in item.operands)
+        return " ".join(item.prefixes + [m]) + (" " + operands if operands else "")
+
+    def encode(self, item: _AsmItem, addr: int) -> bytes:
+        text = self._text(item, addr, None)
+        if any(op.kind == "mem" and op.rip for op in item.operands):
+            # A rip-relative operand is always a disp32: the length with a
+            # zero displacement is the instruction's length.
+            length = len(self._assemble(text, addr))
+            text = self._text(item, addr, addr + length)
+        return self._assemble(text, addr)
+
+    def _assemble(self, text: str, addr: int) -> bytes:
+        key = (text, addr)
+        cached = self.cache.get(key)
+        if cached is not None:
+            return cached
+        try:
+            encoding, _ = self.ks.asm(text, addr)
+        except Exception as exc:  # keystone's KsError
+            raise OwnAsmError(f"keystone cannot assemble '{text}': {exc}")
+        out = bytes(encoding or b"")
+        if not out:
+            raise OwnAsmError(f"keystone gave no bytes for '{text}'")
+        self.cache[key] = out
+        return out
+
+
+_X86_REG_NAME: Dict[Tuple[str, int, int], str] = {
+    ("reg" if kind == "gpr" else kind, num, size): name for name, (kind, num, size) in _X86_REGISTERS.items()
+    if kind != "xmm"
+}
+
+
+class _AsmLayout:
+    __slots__ = ("text", "data", "bss_size", "text_addr", "data_addr", "bss_addr", "symbols")
+
+    def __init__(self, text: bytes, data: bytes, bss_size: int, text_addr: int, data_addr: int, bss_addr: int,
+                 symbols: Dict[str, int]) -> None:
+        self.text = text
+        self.data = data
+        self.bss_size = bss_size
+        self.text_addr = text_addr
+        self.data_addr = data_addr
+        self.bss_addr = bss_addr
+        self.symbols = symbols
+
+
+_ELF_BASE = 0x400000
+_ELF_PAGE = 0x1000
+
+
+def _nasm_jump_sizes(text_items: List[_AsmItem], data_items: List[_AsmItem], bss_items: List[_AsmItem],
+                     sizes: List[int], encode_size: Callable[[_AsmItem], int], text_addr: int) -> None:
+    """The sizes NASM's passes give the .text instructions (its jumps short
+    or near), as NASM 2.16 lays a module out:
+    - pass 1 goes through the source in order: a jump to a label not seen
+      yet is short (optimistic); one to a label seen already is short when
+      it reaches; an instruction whose [rel SYMBOL] names a symbol not seen
+      yet is one byte longer (NASM assumes an absolute address, which needs
+      a SIB byte);
+    - every later pass takes a label behind the instruction from this pass
+      and one ahead of it from the pass before, and sizes each jump by what
+      reaches, until a pass changes nothing.
+    So a jump can end near although a short one would reach, when an
+    earlier pass saw its target further away (as NASM's output has it)."""
+    defined_at: Dict[str, int] = {}
+    for item in (*text_items, *data_items, *bss_items):
+        if item.kind == "label":
+            defined_at.setdefault(item.name, item.seq)
+    jumps: Dict[int, Tuple[str, int, int]] = {}      # index -> (target, disp, near size)
+    pass1_extra = [0] * len(text_items)
+    for i, item in enumerate(text_items):
+        if item.kind != "insn":
+            continue
+        m = item.mnemonic
+        if (m == "jmp" or (m.startswith("j") and m[1:] in _X86_CONDITIONS)) and item.operands \
+                and item.operands[0].kind == "imm" and item.operands[0].symbol is not None \
+                and item.operands[0].symbol in defined_at and not item.long_jump:
+            jumps[i] = (item.operands[0].symbol, item.operands[0].disp, 5 if m == "jmp" else 6)
+            sizes[i] = 2
+            continue
+        sizes[i] = encode_size(item)
+        for op in item.operands:
+            if op.kind == "mem" and op.rip and op.symbol is not None and defined_at.get(op.symbol, -1) > item.seq:
+                pass1_extra[i] = 1
+                break
+    previous: Optional[Dict[str, int]] = None
+    previous_sizes: Optional[List[int]] = None
+    for pass_number in range(1, 200):
+        current: Dict[str, int] = {}
+        pass_sizes = list(sizes)
+        addr = text_addr
+        for i, item in enumerate(text_items):
+            if item.kind == "label":
+                current[item.name] = addr
+            elif item.kind == "align":
+                addr = (addr + item.amount - 1) & ~(item.amount - 1)
+            elif item.kind == "data":
+                addr += sum(size for size, _, _ in item.data)
+            elif item.kind == "space":
+                addr += item.amount
+            elif i in jumps:
+                target, disp, near = jumps[i]
+                where = current.get(target)
+                if where is None and previous is not None:
+                    where = previous.get(target)
+                if where is None:
+                    pass_sizes[i] = 2                   # not seen yet: optimistic
+                else:
+                    rel = where + disp - (addr + 2)
+                    pass_sizes[i] = 2 if -128 <= rel <= 127 else near
+                addr += pass_sizes[i]
+            else:
+                addr += pass_sizes[i] + (pass1_extra[i] if pass_number == 1 else 0)
+        if previous is not None and current == previous and pass_sizes == previous_sizes:
+            break
+        previous, previous_sizes = current, pass_sizes
+    else:
+        raise OwnAsmError("the layout does not settle")
+    for i in jumps:
+        sizes[i] = previous_sizes[i]
+        text_items[i].long_jump = previous_sizes[i] != 2
+
+
+def assemble_module(module: AsmModule, encoder_kind: str) -> _AsmLayout:
+    """Lay the module out and encode it: .text after the ELF and program
+    headers, .data on the next page, .bss after it."""
+    text_items = module.sections[".text"]
+    data_items = module.sections[".data"]
+    bss_items = module.sections[".bss"]
+    symbols: Dict[str, int] = {}
+
+    def resolve(name: str) -> Optional[int]:
+        return symbols.get(name)
+
+    encoder = _X86Encoder(resolve) if encoder_kind == "native" else _KeystoneEncoder(resolve)
+    header_size = 64 + 56 * 3
+    text_addr = _ELF_BASE + ((header_size + 15) & ~15)
+
+    def place_data(start: int) -> Tuple[int, int, int]:
+        """Labels of .data and .bss; returns (data end, bss start, bss end)."""
+        addr = start
+        for item in data_items:
+            if item.kind == "label":
+                symbols[item.name] = addr
+            elif item.kind == "align":
+                addr = (addr + item.amount - 1) & ~(item.amount - 1)
+            elif item.kind == "data":
+                addr += sum(size for size, _, _ in item.data)
+            elif item.kind == "space":
+                addr += item.amount
+        data_end = addr
+        bss_start = (addr + 15) & ~15
+        addr = bss_start
+        for item in bss_items:
+            if item.kind == "label":
+                symbols[item.name] = addr
+            elif item.kind == "align":
+                addr = (addr + item.amount - 1) & ~(item.amount - 1)
+            elif item.kind == "space":
+                addr += item.amount
+            elif item.kind == "data":
+                raise OwnAsmError("data in .bss")
+        return data_end, bss_start, addr
+
+    def place_text(sizes: List[int]) -> int:
+        addr = text_addr
+        for i, item in enumerate(text_items):
+            if item.kind == "label":
+                symbols[item.name] = addr
+            elif item.kind == "align":
+                addr = (addr + item.amount - 1) & ~(item.amount - 1)
+            elif item.kind == "data":
+                addr += sum(size for size, _, _ in item.data)
+            elif item.kind == "space":
+                addr += item.amount
+            else:
+                addr += sizes[i]
+        return addr
+
+    sizes = [0] * len(text_items)
+    if encoder_kind == "native":
+        _nasm_jump_sizes(text_items, data_items, bss_items, sizes, lambda item: len(encoder.encode(item, text_addr)),
+                         text_addr)
+    else:
+        # Keystone picks a jump's size itself: encode until the sizes settle
+        # (an instruction that gets shorter is padded with nops).
+        for i, item in enumerate(text_items):
+            if item.kind == "insn":
+                sizes[i] = 2
+        for _ in range(64):
+            place_text(sizes)
+            changed = False
+            addr = text_addr
+            for i, item in enumerate(text_items):
+                if item.kind == "label":
+                    if symbols.get(item.name) != addr:
+                        symbols[item.name] = addr
+                        changed = True
+                elif item.kind == "align":
+                    addr = (addr + item.amount - 1) & ~(item.amount - 1)
+                elif item.kind == "data":
+                    addr += sum(size for size, _, _ in item.data)
+                elif item.kind == "space":
+                    addr += item.amount
+                else:
+                    length = max(len(encoder.encode(item, addr)), sizes[i] if item.long_jump else 0)
+                    if length != sizes[i]:
+                        if length < sizes[i]:
+                            length = sizes[i]
+                        sizes[i] = length
+                        item.long_jump = True     # keeps its size from now on
+                        changed = True
+                    addr += length
+            if not changed:
+                break
+        else:
+            raise OwnAsmError("the layout does not settle")
+    text_end = place_text(sizes)
+    place_data(((text_end + _ELF_PAGE - 1) & ~(_ELF_PAGE - 1)) + _ELF_PAGE)
+    # Final encoding.
+    text = bytearray()
+    addr = text_addr
+    for i, item in enumerate(text_items):
+        if item.kind == "align":
+            pad = ((addr + item.amount - 1) & ~(item.amount - 1)) - addr
+            text += b"\x90" * pad
+            addr += pad
+        elif item.kind == "data":
+            text += _asm_data_bytes(item, symbols)
+            addr = text_addr + len(text)
+        elif item.kind == "space":
+            text += b"\0" * item.amount
+            addr += item.amount
+        elif item.kind == "insn":
+            encoded = encoder.encode(item, addr)
+            if len(encoded) < sizes[i]:
+                encoded += b"\x90" * (sizes[i] - len(encoded))
+            if len(encoded) != sizes[i]:
+                raise OwnAsmError(f"{item.text} changed size")
+            text += encoded
+            addr += len(encoded)
+    data_addr = ((text_addr + len(text) + _ELF_PAGE - 1) & ~(_ELF_PAGE - 1)) + _ELF_PAGE
+    data_end, bss_addr, bss_end = place_data(data_addr)
+    data = bytearray()
+    for item in data_items:
+        if item.kind == "align":
+            cur = data_addr + len(data)
+            data += (b"\x90" if item.name == "align" else b"\0") * (((cur + item.amount - 1) & ~(item.amount - 1)) - cur)
+        elif item.kind == "data":
+            data += _asm_data_bytes(item, symbols)
+        elif item.kind == "space":
+            data += b"\0" * item.amount
+    for name in module.globals:
+        if name not in symbols and name not in module.externs:
+            raise OwnAsmError(f"global {name} is not defined")
+    # Every label used must be here: an extern one needs a linker.
+    for item in text_items:
+        for op in item.operands:
+            if op.symbol is not None and op.symbol not in symbols:
+                raise OwnAsmError("extern functions" if op.symbol in module.externs else f"unknown label {op.symbol}")
+    return _AsmLayout(bytes(text), bytes(data), bss_end - bss_addr, text_addr, data_addr, bss_addr, symbols)
+
+
+def _asm_data_bytes(item: _AsmItem, symbols: Dict[str, int]) -> bytes:
+    out = bytearray()
+    for size, value, symbol in item.data:
+        if isinstance(symbol, tuple):
+            for name in symbol[1:]:
+                if name not in symbols:
+                    raise OwnAsmError(f"unknown label {name}")
+            value += symbols[symbol[1]] - symbols[symbol[2]]
+        elif symbol is not None:
+            if symbol not in symbols:
+                raise OwnAsmError(f"unknown label {symbol}")
+            value += symbols[symbol]
+        out += (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+    return bytes(out)
+
+
+def write_elf_executable(layout: _AsmLayout, entry: str, *, strip: bool = False) -> bytes:
+    """A static ELF64 executable: headers and .text in one R+X segment, .data
+    and .bss in an RW one, a non-executable stack; section headers and,
+    unless strip, a symbol table (for gdb, perf, objdump)."""
+    import struct
+    if entry not in layout.symbols:
+        raise OwnAsmError(f"no {entry}")
+    text_off = layout.text_addr - _ELF_BASE
+    text_end = text_off + len(layout.text)
+    data_off = layout.data_addr - _ELF_BASE - _ELF_PAGE
+    if data_off < text_end:
+        raise OwnAsmError("layout overlap")
+    image = bytearray(data_off + len(layout.data))
+    image[text_off:text_end] = layout.text
+    image[data_off:data_off + len(layout.data)] = layout.data
+    # Section names and (unless strip) symbols after the data.
+    shstr = b"\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0"
+    names = {".text": 1, ".data": 7, ".bss": 13, ".shstrtab": 18, ".symtab": 28, ".strtab": 36}
+    symtab = bytearray()
+    strtab = bytearray(b"\0")
+    local_count = 0
+    if not strip:
+        symtab += bytes(24)       # the null symbol
+        entries = []
+        for name, value in sorted(layout.symbols.items(), key=lambda kv: (kv[1], kv[0])):
+            if "." in name:
+                continue          # local labels stay out
+            if layout.text_addr <= value <= layout.text_addr + len(layout.text):
+                shndx = 1
+            elif layout.data_addr <= value < layout.data_addr + len(layout.data):
+                shndx = 2
+            else:
+                shndx = 3
+            entries.append((name == entry, name, value, shndx))
+        # Local symbols first, then the global entry point.
+        for is_entry, name, value, shndx in sorted(entries, key=lambda e: e[0]):
+            off = len(strtab)
+            strtab += name.encode() + b"\0"
+            symtab += struct.pack("<IBBHQQ", off, 0x10 if is_entry else 0x00, 0, shndx, value, 0)
+        local_count = 1 + sum(1 for e in entries if not e[0])
+    pos = len(image)
+    shstr_off = pos
+    image += shstr
+    symtab_off = strtab_off = 0
+    if not strip:
+        while len(image) % 8:
+            image.append(0)
+        symtab_off = len(image)
+        image += symtab
+        strtab_off = len(image)
+        image += strtab
+    while len(image) % 8:
+        image.append(0)
+    sh_off = len(image)
+    sections = [bytes(64)]
+
+    def section(name: str, type_: int, flags: int, addr: int, off: int, size: int, link: int = 0, info: int = 0,
+                align: int = 1, entsize: int = 0) -> bytes:
+        return struct.pack("<IIQQQQIIQQ", names[name], type_, flags, addr, off, size, link, info, align, entsize)
+
+    sections.append(section(".text", 1, 6, layout.text_addr, text_off, len(layout.text), align=16))
+    sections.append(section(".data", 1, 3, layout.data_addr, data_off, len(layout.data), align=8))
+    sections.append(section(".bss", 8, 3, layout.bss_addr, data_off + len(layout.data), layout.bss_size, align=16))
+    sections.append(section(".shstrtab", 3, 0, 0, shstr_off, len(shstr)))
+    if not strip:
+        sections.append(section(".symtab", 2, 0, 0, symtab_off, len(symtab), link=6, info=local_count, align=8,
+                                entsize=24))
+        sections.append(section(".strtab", 3, 0, 0, strtab_off, len(strtab)))
+    image += b"".join(sections)
+    shnum = len(sections)
+    memsz = layout.bss_addr + layout.bss_size - layout.data_addr
+    ehdr = struct.pack("<4sBBBBB7sHHIQQQIHHHHHH", b"\x7fELF", 2, 1, 1, 0, 0, bytes(7), 2, 0x3E, 1,
+                       layout.symbols[entry], 64, sh_off, 0, 64, 56, 3, 64, shnum, 4)
+    phdrs = struct.pack("<IIQQQQQQ", 1, 5, 0, _ELF_BASE, _ELF_BASE, text_end, text_end, _ELF_PAGE)
+    phdrs += struct.pack("<IIQQQQQQ", 1, 6, data_off, layout.data_addr, layout.data_addr, len(layout.data), memsz,
+                         _ELF_PAGE)
+    phdrs += struct.pack("<IIQQQQQQ", 0x6474E551, 6, 0, 0, 0, 0, 0, 16)   # PT_GNU_STACK, RW
+    image[0:64] = ehdr
+    image[64:64 + len(phdrs)] = phdrs
+    return bytes(image)
+
+
+class _AsmObject:
+    """A relocatable object's contents: section bytes, labels (section,
+    offset) and relocations (section, offset, type, symbol, addend)."""
+
+    __slots__ = ("text", "data", "bss_size", "labels", "relocations", "globals", "externs")
+
+    def __init__(self) -> None:
+        self.text = b""
+        self.data = b""
+        self.bss_size = 0
+        self.labels: Dict[str, Tuple[str, int]] = {}
+        self.relocations: List[Tuple[str, int, int, str, int]] = []
+        self.globals: Set[str] = set()
+        self.externs: Set[str] = set()
+
+
+_R_X86_64_64, _R_X86_64_PC32, _R_X86_64_PLT32, _R_X86_64_32, _R_X86_64_32S = 1, 2, 4, 10, 11
+
+
+def _asm_is_branch(mnemonic: str) -> bool:
+    return mnemonic in ("jmp", "call", "loop", "jrcxz") or (mnemonic.startswith("j") and mnemonic[1:] in _X86_CONDITIONS)
+
+
+def assemble_relocatable(module: AsmModule, encoder_kind: str) -> _AsmObject:
+    """The module as a relocatable object: each section from offset 0; a
+    jump within .text is resolved here, everything else that names a label
+    (absolute addresses, references to .data, .bss and externs) becomes a
+    relocation.  Instructions naming a label are encoded by the native
+    encoder (it places their fields), the others by encoder_kind."""
+    text_items = module.sections[".text"]
+    data_items = module.sections[".data"]
+    bss_items = module.sections[".bss"]
+    obj = _AsmObject()
+    obj.globals = set(module.globals)
+    obj.externs = set(module.externs)
+    text_labels: Dict[str, int] = {}
+    overrides: Dict[str, int] = {}
+
+    def resolve(name: str) -> Optional[int]:
+        if name in overrides:
+            return overrides[name]
+        return text_labels.get(name)
+
+    native = _X86Encoder(resolve)
+    other = native if encoder_kind == "native" else _KeystoneEncoder(resolve)
+
+    def encoder_for(item: _AsmItem):
+        return native if any(op.symbol is not None for op in item.operands) else other
+
+    def place(items: List[_AsmItem], section: str, sizes: Optional[List[int]] = None) -> int:
+        addr = 0
+        for i, item in enumerate(items):
+            if item.kind == "label":
+                obj.labels[item.name] = (section, addr)
+                if section == ".text":
+                    text_labels[item.name] = addr
+            elif item.kind == "align":
+                addr = (addr + item.amount - 1) & ~(item.amount - 1)
+            elif item.kind == "data":
+                addr += sum(size for size, _, _ in item.data)
+            elif item.kind == "space":
+                addr += item.amount
+            elif sizes is not None:
+                addr += sizes[i]
+        return addr
+
+    # Labels of every section first: a jump to anything not in .text is near.
+    place(data_items, ".data")
+    place(bss_items, ".bss")
+    sizes = [0] * len(text_items)
+    place(text_items, ".text", sizes)
+    for item in text_items:
+        if item.kind != "insn":
+            continue
+        m = item.mnemonic
+        if m == "jmp" or (m.startswith("j") and m[1:] in _X86_CONDITIONS):
+            op = item.operands[0] if item.operands else None
+            if op is not None and op.kind == "imm" and op.symbol is not None \
+                    and obj.labels.get(op.symbol, ("",))[0] != ".text":
+                item.long_jump = True
+    # The jumps within .text sized as NASM's passes size them.
+    _nasm_jump_sizes(text_items, data_items, bss_items, sizes, lambda item: len(encoder_for(item).encode(item, 0)), 0)
+    place(text_items, ".text", sizes)
+    text = bytearray()
+    for i, item in enumerate(text_items):
+        addr = len(text)
+        if item.kind == "align":
+            text += b"\x90" * (((addr + item.amount - 1) & ~(item.amount - 1)) - addr)
+        elif item.kind == "space":
+            text += b"\0" * item.amount
+        elif item.kind == "data":
+            text += _asm_object_data(obj, ".text", addr, item)
+        elif item.kind == "insn":
+            encoded = bytearray(encoder_for(item).encode(item, addr))
+            if len(encoded) < sizes[i]:
+                encoded += b"\x90" * (sizes[i] - len(encoded))
+            if len(encoded) != sizes[i]:
+                raise OwnAsmError(f"{item.text} changed size")
+            for symbol in dict.fromkeys(op.symbol for op in item.operands if op.symbol is not None):
+                _asm_relocate(obj, native, overrides, item, addr, symbol, encoded)
+            text += encoded
+    obj.text = bytes(text)
+    data = bytearray()
+    for item in data_items:
+        addr = len(data)
+        if item.kind == "align":
+            data += (b"\x90" if item.name == "align" else b"\0") * (((addr + item.amount - 1) & ~(item.amount - 1)) - addr)
+        elif item.kind == "space":
+            data += b"\0" * item.amount
+        elif item.kind == "data":
+            data += _asm_object_data(obj, ".data", addr, item)
+    obj.data = bytes(data)
+    obj.bss_size = place(bss_items, ".bss")
+    for name in obj.globals:
+        if name not in obj.labels and name not in obj.externs:
+            raise OwnAsmError(f"global {name} is not defined")
+    return obj
+
+
+def _asm_object_data(obj: _AsmObject, section: str, offset: int, item: _AsmItem) -> bytes:
+    out = bytearray()
+    for size, value, symbol in item.data:
+        if isinstance(symbol, tuple):
+            # Two labels of one section: a constant, no relocation.
+            first, second = obj.labels.get(symbol[1]), obj.labels.get(symbol[2])
+            if first is None or second is None or first[0] != second[0]:
+                raise OwnAsmError(f"{symbol[1]} - {symbol[2]} needs two labels of one section")
+            value += first[1] - second[1]
+            out += (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+            continue
+        if symbol is not None:
+            if symbol not in obj.labels and symbol not in obj.externs:
+                raise OwnAsmError(f"unknown label {symbol}")
+            if size not in (4, 8):
+                raise OwnAsmError(f"a label in a {size}-byte datum")
+            obj.relocations.append((section, offset + len(out), _R_X86_64_64 if size == 8 else _R_X86_64_32,
+                                    symbol, value))
+            value = 0
+        out += (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+    return bytes(out)
+
+
+def _asm_relocate(obj: _AsmObject, native: "_X86Encoder", overrides: Dict[str, int], item: _AsmItem, addr: int,
+                  symbol: str, encoded: bytearray) -> None:
+    """The relocation for symbol in an encoded instruction (none for a jump
+    within .text): its field is where the encoding changes when the symbol
+    moves by one."""
+    if symbol not in obj.labels and symbol not in obj.externs:
+        raise OwnAsmError(f"unknown label {symbol}")
+    op = next(o for o in item.operands if o.symbol == symbol)
+    in_text = obj.labels.get(symbol, ("",))[0] == ".text"
+    pc_relative = op.rip or (op.kind == "imm" and _asm_is_branch(item.mnemonic))
+    if pc_relative and in_text:
+        return
+    base = native.resolve(symbol)
+    overrides[symbol] = (base or 0) + 1
+    try:
+        moved = native.encode(item, addr)
+    finally:
+        del overrides[symbol]
+    diff = [i for i in range(min(len(moved), len(encoded))) if moved[i] != encoded[i]]
+    if not diff or len(moved) != len(encoded):
+        raise OwnAsmError(f"cannot place the label in {item.text}")
+    start = diff[0]
+    size = 8 if (item.mnemonic == "mov" and op.kind == "imm" and item.operands[0].kind == "reg"
+                 and item.operands[0].size == 8 and len(encoded) - start >= 8) else 4
+    field = int.from_bytes(bytes(encoded[start:start + size]), "little", signed=True)
+    if pc_relative:
+        # field = S + A - P with S as resolved (0 outside .text) and P the field
+        addend = field - ((base or 0) - (addr + start))
+        reloc = _R_X86_64_PLT32 if item.mnemonic in ("call", "jmp") or (
+            _asm_is_branch(item.mnemonic) and symbol in obj.externs) else _R_X86_64_PC32
+    else:
+        addend = field - (base or 0)
+        reloc = _R_X86_64_64 if size == 8 else _R_X86_64_32S
+    encoded[start:start + size] = bytes(size)
+    obj.relocations.append((".text", addr + start, reloc, symbol, addend))
+
+
+def write_elf_object(obj: _AsmObject) -> bytes:
+    """An ELF64 relocatable object of obj (as NASM writes one: section
+    symbols for the relocations of local labels, the labels as local
+    symbols, globals and externs last)."""
+    import struct
+    sections = [".text", ".data", ".bss"]
+    section_index = {".text": 1, ".data": 2, ".bss": 3}
+    strtab = bytearray(b"\0")
+    symtab = bytearray(bytes(24))
+    sym_index: Dict[str, int] = {}
+
+    def add_symbol(name: str, info: int, shndx: int, value: int) -> int:
+        off = 0
+        if name:
+            off = len(strtab)
+            strtab.extend(name.encode() + b"\0")
+        symtab.extend(struct.pack("<IBBHQQ", off, info, 0, shndx, value, 0))
+        return len(symtab) // 24 - 1
+
+    section_symbol = {name: add_symbol("", 3, section_index[name], 0) for name in sections}   # STT_SECTION
+    for name, (section, offset) in sorted(obj.labels.items(), key=lambda kv: (section_index[kv[1][0]], kv[1][1], kv[0])):
+        if name in obj.globals or "." in name:
+            continue
+        add_symbol(name, 0, section_index[section], offset)
+    first_global = len(symtab) // 24
+    for name in sorted(obj.globals):
+        if name in obj.labels:
+            section, offset = obj.labels[name]
+            sym_index[name] = add_symbol(name, 0x10, section_index[section], offset)
+    used = {symbol for _, _, _, symbol, _ in obj.relocations}
+    for name in sorted(obj.externs):
+        if name in used or name in obj.globals:
+            if name not in obj.labels:
+                sym_index[name] = add_symbol(name, 0x10, 0, 0)
+    rela: Dict[str, bytearray] = {".text": bytearray(), ".data": bytearray()}
+    for section, offset, rtype, symbol, addend in obj.relocations:
+        if symbol in obj.labels:
+            # a label defined here, global or not: its section's symbol
+            target_section, target_offset = obj.labels[symbol]
+            index = section_symbol[target_section]
+            addend += target_offset
+        else:
+            index = sym_index[symbol]
+        rela[section].extend(struct.pack("<QQq", offset, (index << 32) | rtype, addend))
+    shstr = bytearray(b"\0")
+    names: Dict[str, int] = {}
+    for name in (".text", ".data", ".bss", ".rela.text", ".rela.data", ".note.GNU-stack", ".symtab", ".strtab",
+                 ".shstrtab"):
+        names[name] = len(shstr)
+        shstr.extend(name.encode() + b"\0")
+    body = bytearray(bytes(64))
+    offsets: Dict[str, int] = {}
+
+    def put(name: str, data: bytes, align: int) -> None:
+        while len(body) % align:
+            body.append(0)
+        offsets[name] = len(body)
+        body.extend(data)
+
+    put(".text", obj.text, 16)
+    put(".data", obj.data, 16)
+    put(".rela.text", bytes(rela[".text"]), 8)
+    put(".rela.data", bytes(rela[".data"]), 8)
+    put(".symtab", bytes(symtab), 8)
+    put(".strtab", bytes(strtab), 1)
+    put(".shstrtab", bytes(shstr), 1)
+    while len(body) % 8:
+        body.append(0)
+    sh_off = len(body)
+
+    def header(name: str, type_: int, flags: int, off: int, size: int, link: int = 0, info: int = 0, align: int = 1,
+               entsize: int = 0) -> bytes:
+        return struct.pack("<IIQQQQIIQQ", names[name], type_, flags, 0, off, size, link, info, align, entsize)
+
+    headers = [bytes(64),
+               header(".text", 1, 6, offsets[".text"], len(obj.text), align=16),
+               header(".data", 1, 3, offsets[".data"], len(obj.data), align=16),
+               header(".bss", 8, 3, offsets[".data"] + len(obj.data), obj.bss_size, align=16),
+               header(".rela.text", 4, 0x40, offsets[".rela.text"], len(rela[".text"]), link=7, info=1, align=8,
+                      entsize=24),
+               header(".rela.data", 4, 0x40, offsets[".rela.data"], len(rela[".data"]), link=7, info=2, align=8,
+                      entsize=24),
+               header(".note.GNU-stack", 1, 0, offsets[".shstrtab"], 0),
+               header(".symtab", 2, 0, offsets[".symtab"], len(symtab), link=8, info=first_global, align=8, entsize=24),
+               header(".strtab", 3, 0, offsets[".strtab"], len(strtab)),
+               header(".shstrtab", 3, 0, offsets[".shstrtab"], len(shstr))]
+    body.extend(b"".join(headers))
+    ehdr = struct.pack("<4sBBBBB7sHHIQQQIHHHHHH", b"\x7fELF", 2, 1, 1, 0, 0, bytes(7), 1, 0x3E, 1, 0, 0, sh_off, 0,
+                       64, 0, 0, 64, len(headers), 9)
+    body[0:64] = ehdr
+    return bytes(body)
+
+
+def write_object_with_own_backend(asm_text: str, obj_path: Path, backend: str) -> None:
+    module = parse_nasm_module(asm_text)
+    image = write_elf_object(assemble_relocatable(module, backend))
+    tmp = obj_path.with_name(obj_path.name + ".tmp")
+    tmp.write_bytes(image)
+    os.replace(tmp, obj_path)
+
+
+# The runtime's symbols a compiled module (--artifact module) takes from the
+# program it is linked into.
+_MODULE_RUNTIME_SYMBOLS = ("sys_argc", "sys_argv", "dstack", "dstack_top", "rstack", "rstack_top", "print_buf",
+                           "print_buf_end", "persistent", "list_capture_sp", "list_capture_tmp", "list_capture_stack")
+
+
+def module_interface_words(root_text: str) -> List[Tuple[str, Optional[str]]]:
+    """(name, the effect comment just before it) of each word or :asm word
+    the module's own file defines."""
+    out: List[Tuple[str, Optional[str]]] = []
+    comment: Optional[str] = None
+    for raw in root_text.splitlines():
+        line = raw.strip()
+        if not line:
+            comment = None
+            continue
+        if line.startswith("#"):
+            comment = line
+            continue
+        tokens = line.split()
+        i = 0
+        while i < len(tokens) and tokens[i] in ("inline", "preserve"):
+            i += 1
+        if i < len(tokens) and tokens[i] == "priority":
+            i += 2
+        if i + 1 < len(tokens) and tokens[i] in ("word", ":asm"):
+            name = tokens[i + 1]
+            names = comment[1:].split(None, 1) if comment else []
+            out.append((name, comment if names and names[0] == name else None))
+        comment = None
+    return out
+
+
+def module_object_asm(asm_text: str, module: str, words: Sequence[Tuple[str, Optional[str]]]) \
+        -> Tuple[str, List[Tuple[str, str, Optional[str]]]]:
+    """A library's assembly as a module's object: the runtime's data comes
+    from the program (extern), only the module's own words are exported, as
+    l2m_<module>_<label>.  Returns the text and (name, exported label,
+    effect comment) of each exported word."""
+    lines = asm_text.split("\n")
+    defined = {line[:-1] for line in lines if line.endswith(":") and line[:1] not in (" ", "\t", ".", ";")}
+    tag = re.sub(r"[^A-Za-z0-9_]", "_", module)
+    exports: List[Tuple[str, str, Optional[str]]] = []
+    alias: Dict[str, str] = {}
+    for name, comment in words:
+        label = sanitize_label(name)
+        if label in defined and label not in alias:
+            alias[label] = f"l2m_{tag}_{label}"
+            exports.append((name, alias[label], comment))
+    layout = list(_RUNTIME_BSS_LAYOUT)
+    out = [f"extern {symbol}" for symbol in _MODULE_RUNTIME_SYMBOLS]
+    out += [f"global {exported}" for _, exported, _ in exports]
+    i = 0
+    in_bss = False
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        if stripped.startswith("section "):
+            in_bss = stripped.split()[1] == ".bss"
+        if in_bss and lines[i:i + len(layout)] == layout:
+            i += len(layout)
+            continue
+        if stripped.startswith("global ") or stripped in ("sys_argc: dq 0", "sys_argv: dq 0"):
+            i += 1
+            continue
+        if line.endswith(":") and line[:-1] in alias:
+            out.append(f"{alias[line[:-1]]}:")
+        out.append(line)
+        i += 1
+    return "\n".join(out), exports
+
+
+def module_interface_text(module: str, object_path: str, exports: Sequence[Tuple[str, str, Optional[str]]]) -> str:
+    """The .l2i file of a compiled module: L2 source a program imports to
+    call the module's words (each a call into the object) and link it."""
+    parts = [f"# Interface of the compiled module {module} (--artifact module): import it to",
+             "# call the module's words; the flags line links the module's object.",
+             f'flags "{object_path}"', ""]
+    for name, exported, comment in exports:
+        if comment:
+            parts.append(comment)
+        parts += [f":asm {name} {{", f"    extern {exported}", f"    call {exported}", "}", ";", ""]
+    return "\n".join(parts)
+
+
+def own_backend_unsupported(asm_text: str, *, artifact: str, libs: Sequence[str], debug: bool) -> Optional[str]:
+    """Why the own assembler cannot make this program's object (None: it
+    can; a program that needs no linker becomes an executable directly)."""
+    if debug:
+        return "--debug"
+    return None
+
+
+def _needs_linker(args: argparse.Namespace) -> bool:
+    """Whether the executable needs ld (or cc) even without libraries."""
+    return bool(getattr(args, "pie", False) or getattr(args, "libc", False))
+
+
+def build_with_own_backend(asm_text: str, output: Path, backend: str, *, strip: bool = False) -> None:
+    module = parse_nasm_module(asm_text)
+    layout = assemble_module(module, backend)
+    image = write_elf_executable(layout, "_start", strip=strip)
+    tmp = output.with_name(output.name + ".tmp")
+    tmp.write_bytes(image)
+    tmp.chmod(0o755)
+    os.replace(tmp, output)
+
+
+def backend_choice(cli_value: Optional[str]) -> str:
+    """--backend, else L2_BACKEND, else nasm."""
+    value = cli_value or os.environ.get("L2_BACKEND", "") or "nasm"
+    if value not in ("nasm", "keystone", "native"):
+        raise ValueError(f"unknown backend '{value}' (nasm, keystone or native)")
+    return value
+
+
 def run_nasm(asm_path: Path, obj_path: Path, debug: bool = False, asm_text: str = "") -> None:
     nasm = _find_nasm()
     cmd = [nasm, "-f", "elf64"]
     if debug:
         cmd.extend(["-g", "-F", "dwarf"])
-    cmd += ["-o", str(obj_path), str(asm_path)]
-    _run_cmd(cmd)
+        cmd += ["-o", str(obj_path), str(asm_path)]
+        _run_cmd(cmd)
+        return
+    # nasm runs in the assembly's directory with its bare name: the object's
+    # file symbol is then the same whatever the build directory (reproducible
+    # builds).
+    import subprocess
+    cmd += ["-o", str(Path(obj_path).resolve()), asm_path.name]
+    code = subprocess.run(cmd, cwd=str(asm_path.parent)).returncode
+    if code != 0:
+        raise subprocess.CalledProcessError(code, cmd)
 
 
 # -- Parallel assembly -------------------------------------------------------
@@ -23241,15 +29304,15 @@ def _run_nasm_parallel(asm_path: Path, obj_path: Path, asm_text: str) -> bool:
             src.write_text(text)
             fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             try:
-                pids.append(os.posix_spawn(nasm, [nasm, "-f", "elf64", "-o", str(obj), str(src)], os.environ,
-                                           file_actions=[(os.POSIX_SPAWN_DUP2, fd, 1),
-                                                         (os.POSIX_SPAWN_DUP2, fd, 2)]))
+                # In the part's directory, with its bare name (see run_nasm).
+                import subprocess
+                pids.append(subprocess.Popen([nasm, "-f", "elf64", "-o", str(obj.resolve()), src.name],
+                                             cwd=str(src.parent), stdout=fd, stderr=fd))
             finally:
                 os.close(fd)
         clean = True
-        for pid in pids:
-            _, status = os.waitpid(pid, 0)
-            if not (os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0):
+        for proc in pids:
+            if proc.wait() != 0:
                 clean = False
         if not clean or any(out.stat().st_size for out in part_out):
             return False
@@ -23272,8 +29335,45 @@ def _run_nasm_parallel(asm_path: Path, obj_path: Path, asm_text: str) -> bool:
                 pass
 
 
-def run_linker(obj_path: Path, exe_path: Path, debug: bool = False, libs=None, *, shared: bool = False):
+def _strip_mode(args: argparse.Namespace) -> str:
+    """How the executable is stripped: "small", "strip" or ""."""
+    if getattr(args, "small", False):
+        return "small"
+    return "strip" if getattr(args, "strip", False) else ""
+
+
+def run_linker(obj_path: Path, exe_path: Path, debug: bool = False, libs=None, *, shared: bool = False,
+               strip: str = "", pie: bool = False, libc: bool = False):
+    """Link obj_path.  strip "strip" drops the symbols (ld -s); "small" also
+    puts the ELF headers in the code's segment (-z noseparate-code): a
+    hello world is under 1 KB."""
     libs = libs or []
+    if libc and not shared:
+        # --libc: the C compiler driver links the C library and its startup.
+        cc = _which_exec("cc") or _which_exec("gcc")
+        if cc is None:
+            raise RuntimeError("--libc needs a C compiler (cc) to link")
+        cmd = [cc, "-pie" if pie else "-no-pie", "-o", str(exe_path), str(obj_path)]
+        for lib in libs:
+            lib = str(lib)
+            if not lib:
+                continue
+            if lib.startswith(("-L", "-l", "-Wl,")) or os.path.isabs(lib) or lib.startswith(("./", "../")):
+                cmd.append(lib)
+            elif ".so" in lib:
+                cmd.append(f"-l:{lib}")
+            elif os.path.sep in lib or lib.endswith((".a", ".o")):
+                cmd.append(lib)
+            else:
+                cmd.append(f"-l{lib}")
+        if debug:
+            cmd.append("-g")
+        if strip:
+            cmd.append("-s")
+        if strip == "small":
+            cmd.append("-Wl,-z,noseparate-code")
+        _run_cmd(cmd)
+        return
 
     linker, use_lld = _find_linker()
 
@@ -23290,7 +29390,9 @@ def run_linker(obj_path: Path, exe_path: Path, debug: bool = False, libs=None, *
         str(obj_path),
     ])
 
-    if not shared and not libs:
+    if pie and not shared:
+        cmd.extend(["-pie", "-dynamic-linker", "/lib64/ld-linux-x86-64.so.2"])
+    elif not shared and not libs:
         cmd.extend(["-nostdlib", "-static"])
 
     if libs:
@@ -23299,7 +29401,7 @@ def run_linker(obj_path: Path, exe_path: Path, debug: bool = False, libs=None, *
             not (str(lib).endswith(".a") or str(lib).endswith(".o"))
             for lib in libs if lib
         )
-        if not shared and needs_dynamic:
+        if not shared and needs_dynamic and not pie:
             cmd.extend([
                 "-dynamic-linker", "/lib64/ld-linux-x86-64.so.2",
             ])
@@ -23330,6 +29432,10 @@ def run_linker(obj_path: Path, exe_path: Path, debug: bool = False, libs=None, *
 
     if debug:
         cmd.append("-g")
+    if strip:
+        cmd.append("-s")
+    if strip == "small":
+        cmd.extend(["-z", "noseparate-code"])
 
     _run_cmd(cmd)
 
@@ -23636,6 +29742,9 @@ _RE_ASM_R12_OPERAND = re.compile(r"\[\s*r12\s*(?:([+-])\s*(\d+)\s*)?\]", re.IGNO
 _RE_ASM_R12_ADDRESS = re.compile(r"\[[^\]]*\br12\b[^\]]*\]", re.IGNORECASE)
 
 
+_RE_ASM_CALL_LINE = re.compile(r"^\s*call(\s|$)", re.IGNORECASE)
+
+
 def _asm_data_effect(body: str) -> Optional[Tuple[int, Optional[int]]]:
     """(net cells pushed, cells below the entry top it reads or writes) of
     an asm body that only moves r12 by constants on its one path; the
@@ -23647,6 +29756,8 @@ def _asm_data_effect(body: str) -> Optional[Tuple[int, Optional[int]]]:
     jumps = moves = False
     for line in body.splitlines():
         code = line.split(";", 1)[0]
+        if _RE_ASM_CALL_LINE.match(code):
+            return None           # a call can move r12 any way
         if _RE_ASM_JUMP.match(code):
             jumps = True
         m = _RE_ASM_R12_ADJUST.match(code) or _RE_ASM_R12_LEA.match(code)
@@ -23894,6 +30005,16 @@ def _data_stack_analysis(definitions: Sequence[Any], lookup: Callable[[str], Opt
                             return None
                         reach(argc + 2, depth)
                         state = (depth - argc - 1, lists)
+                    elif getattr(lookup(name), "extern_variadic", False):
+                        # `<args> <extra args> <count> NAME`: the literal
+                        # count of extra arguments is taken too
+                        prev = body[pc - 1] if pc else None
+                        if prev is None or prev._opcode != OP_LITERAL or type(prev.data) is not int:
+                            return None
+                        word = lookup(name)
+                        takes = word.extern_inputs + prev.data + 1
+                        reach(takes, depth)
+                        state = (depth + word.extern_outputs - takes, lists)
                     else:
                         effect = effect_of(name)
                         if effect is None:
@@ -23942,7 +30063,11 @@ def _data_stack_analysis(definitions: Sequence[Any], lookup: Callable[[str], Opt
                 elif kind == OP_RET:
                     exits.setdefault(depth, pc)
                     break
-                elif kind in (OP_MATCH_SELECT, OP_MATCH_LEAVE):
+                elif kind == OP_MATCH_SELECT:
+                    if not ct_values:
+                        check_match_guards(defn, op.data)
+                    return None
+                elif kind == OP_MATCH_LEAVE:
                     return None
                 else:
                     pc += 1
@@ -23960,12 +30085,66 @@ def _data_stack_analysis(definitions: Sequence[Any], lookup: Callable[[str], Opt
         compare(defn, net, needs[0])
         return net, needs[0]
 
+    def check_match_guards(defn: Any, spec: Any) -> None:
+        """A runtime match's `when` guards: each gets a copy of the value
+        (one cell, two for a string) and must leave one flag."""
+        cells = 1
+        for pattern, _label in spec.clauses:
+            for alternative in pattern.alternatives:
+                for element in alternative:
+                    if element[0] not in ("lit", "range", "wild"):
+                        return              # a compile-time pattern
+                    if element[0] == "lit" and str(element[1]).startswith('"'):
+                        cells = 2
+        for pattern, _label in spec.clauses:
+            if not pattern.guard:
+                continue
+            probe = _types.SimpleNamespace(name="\x01guard", body=list(pattern.guard))
+            effect = follow(probe)
+            problems.pop("\x01guard", None)
+            if not isinstance(effect, tuple) or effect[0] == 1 - cells:
+                continue
+            loc = getattr(pattern.guard[0], "loc", None)
+            line = loc.line if loc is not None else 0
+            problems[defn.name] = (
+                f"has a match guard (line {line}) that changes the stack by {effect[0]:+d}: it gets a copy of the value "
+                f"({cells} cell{'s' if cells != 1 else ''}) and must leave one flag (a change of {1 - cells:+d})")
+
     for defn in definitions:
         if isinstance(defn, (Definition, AsmDefinition)):
             effect_of(defn.name)
     exact = {name: (effect[0], effect[1]) for name, effect in effects.items()
              if name not in inexact and isinstance(effect, tuple)}
     return sorted(problems.items()), exact
+
+
+def _configure_runtime_checks(assembler: "Assembler", args: argparse.Namespace) -> None:
+    """--stack-size, --rstack-size and the runtime checks --debug turns on."""
+    for size in (args.stack_size, args.rstack_size):
+        if size < 4096 or size % 16:
+            raise SystemExit(f"[error] a stack size must be a multiple of 16 of at least 4096 (got {size})")
+    assembler.dstack_bytes = args.stack_size
+    assembler.rstack_bytes = args.rstack_size
+    debug = bool(args.debug)
+    assembler.stack_guard = bool(args.stack_guard) or debug
+    assembler.crash_handler = bool(args.crash_handler) or debug
+    assembler.check_dstack = bool(args.check_dstack) or debug
+    assembler.profile = bool(getattr(args, "profile", False))
+    assembler.coverage_points = CoveragePoints() if getattr(args, "coverage", False) else None
+    assembler.hot_words = _read_hot_words(getattr(args, "hot_words", None))
+    assembler.pie = bool(args.pie)
+    assembler.libc_main = bool(args.libc)
+    assembler.annotate_asm = bool(args.annotate_asm)
+
+
+def _inline_ops_limit(args: argparse.Namespace) -> int:
+    """The size (in ops) up to which words are inlined at their calls (none
+    under --check-rstack, which checks each word as it returns, or under
+    --leak-check, which reports the words that mapped memory)."""
+    if (args.fast_build or args.O0 or args.no_auto_inline or _rstack_check_requested(args)
+            or getattr(args, "leak_check", False)):
+        return 0
+    return AUTO_INLINE_OPS_O2 if args.O2 else AUTO_INLINE_OPS_O1
 
 
 def _rstack_check_requested(args: Any) -> bool:
@@ -24028,7 +30207,11 @@ class _CallSites:
             out = ""
         for line in out.splitlines():
             fields = line.split()
-            if len(fields) != 3 or fields[1] not in ("t", "T") or "." in fields[2]:
+            # Words and routines: not nasm's local labels (NAME.x), the
+            # compiler's branch labels (L_...) or a callback's entry point
+            # (l2cb_..., inside its NAME.cb word).
+            if (len(fields) != 3 or fields[1] not in ("t", "T") or "." in fields[2]
+                    or fields[2].startswith(("L_", "l2cb_"))):
                 continue
             label = fields[2]
             self.starts.append(int(fields[0], 16))
@@ -24403,7 +30586,7 @@ def _trace_syscalls(exe_path: Path, argv: Sequence[str], label_names: Optional[D
 
 
 def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bool = False,
-                   label_names: Optional[Dict[str, str]] = None,
+                   label_names: Optional[Dict[str, str]] = None, extra_libs: Sequence[str] = (),
                    ) -> Optional[Tuple[int, Optional["_MmapLedger"], Optional["_FdLedger"]]]:
     """Run the program `main` of a --ct-run-main / --script compile as native
     code: the same assembly (with `CT` reporting 1) built into a separate
@@ -24419,10 +30602,13 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
     labels to word names for the call sites).  Returns (exit status, mmap
     ledger, fd ledger; both None when not traced), or None when it cannot
     be built or traced here
-    (the caller then runs `main` in the VM, as L2_CT_RUN_VM=1 always does)."""
+    (the caller then runs `main` in the VM, as L2_CT_RUN_VM=1 always does).
+    `extra_libs` are linked too (a test's sibling NAME.c, built as a shared
+    library)."""
     if os.environ.get("L2_CT_RUN_VM", "").strip().lower() not in ("", "0", "false", "no"):
         return None
     import subprocess
+    run_libs = [*args.libs, *extra_libs]
     temp_dir = Path(args.temp_dir)
     stem = args.source.stem
     asm_path = temp_dir / f"{stem}.ctrun.asm"
@@ -24439,7 +30625,7 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
                 run_nasm(asm_path, obj_path, debug=args.debug)
         # A library file that changed (libl2.a rebuilt) means a relink.
         lib_parts = []
-        for lib in args.libs:
+        for lib in run_libs:
             lib_parts.append(f"lib={lib}")
             lib_file = Path(lib[3:] if lib.startswith("-l:") else lib).expanduser()
             if not lib.startswith("-") or lib.startswith("-l:"):
@@ -24457,11 +30643,11 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
                      or exe_path.stat().st_mtime < obj_path.stat().st_mtime)
         if need_link:
             exe_path.unlink(missing_ok=True)
-            run_linker(obj_path, exe_path, debug=args.debug, libs=args.libs)
+            run_linker(obj_path, exe_path, debug=args.debug, libs=run_libs)
             stamp_path.write_text(fingerprint)
         _CTRUN_BUILD.clear()
         _CTRUN_BUILD.update(asm=hashlib.sha256(run_asm.encode("utf-8")).hexdigest(), obj=obj_path,
-                            exe=exe_path, libs=list(args.libs), debug=bool(args.debug),
+                            exe=exe_path, libs=list(run_libs), debug=bool(args.debug),
                             flags=run_asm.count(_CT_FLAG_ON))
     except (subprocess.CalledProcessError, OSError, RuntimeError, SystemExit) as exc:
         if getattr(args, "verbose", 0) >= 1:
@@ -24503,6 +30689,98 @@ def _build_ct_sidecar_shared(source: Path, temp_dir: Path) -> Optional[Path]:
 # ---------------------------------------------------------------------------
 # § 19. REPL
 # ---------------------------------------------------------------------------
+
+def _repl_open_depth(text: str) -> int:
+    """How many definitions and blocks the REPL input leaves open (`word`,
+    `if`, `for`, `while`, `begin`, `with`, `match` against `end`/`again`;
+    `{` against `}`), ignoring comments and strings."""
+    depth = 0
+    for raw in text.split("\n"):
+        line = re.sub(r'"(?:[^"\\]|\\.)*"', '""', raw)
+        if "#" in line:
+            line = line[:line.index("#")]
+        for tok in line.split():
+            if tok in ("word", "if", "for", "while", "begin", "with", "match", "{"):
+                depth += 1
+            elif tok in ("end", "again", "}"):
+                depth -= 1
+    return depth
+
+
+def _repl_word_location(compiler: "Compiler", word: "Word") -> Optional[SourceLocation]:
+    origin = word.source_origin
+    if isinstance(origin, Token):
+        return compiler.parser.location_for_token(origin)
+    if isinstance(origin, SourceOrigin) and origin.path:
+        return _make_loc(Path(origin.path), origin.start_line, origin.start_column - 1)
+    return None
+
+
+def _repl_word_doc(compiler: "Compiler", word: "Word") -> str:
+    """The comment block above a word's definition (effect line included)."""
+    loc = _repl_word_location(compiler, word)
+    if loc is None:
+        return ""
+    try:
+        lines = Path(loc.path).read_text(encoding="utf-8", errors="replace").split("\n")
+    except OSError:
+        return ""
+    out: List[str] = []
+    index = loc.line - 2
+    while index >= 0 and lines[index].lstrip().startswith("#"):
+        out.append(lines[index].lstrip()[1:].strip())
+        index -= 1
+    return "\n".join(reversed(out))
+
+
+def _repl_word_effect(compiler: "Compiler", word: "Word") -> str:
+    if word.is_extern and word.extern_signature:
+        args, ret = word.extern_signature
+        return f"[{', '.join(args)}] -> [{ret}]  (C function)"
+    loc = _repl_word_location(compiler, word)
+    if loc is not None:
+        try:
+            text = Path(loc.path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        lines = text.split("\n")
+        start = sum(len(line) + 1 for line in lines[:loc.line - 1]) + loc.column
+        match = _stack_effect_comment_match(text, start) if text else None
+        if match is not None:
+            return f"[{match.group(1).strip()}] -> [{match.group(2).strip()}]"
+    definition = word.definition
+    ins = getattr(definition, "stack_inputs", None)
+    outs = getattr(definition, "stack_outputs", None)
+    if ins is not None or outs is not None:
+        return f"{ins if ins is not None else '?'} in -> {outs if outs is not None else '?'} out"
+    return f"no effect comment for '{word.name}'"
+
+
+def _repl_word_asm(source: str, include_paths: Sequence[Path], word_name: str, src_path: Path) -> str:
+    """The assembly of one word of the session (compiled with every word
+    kept), from its label to the next word's."""
+    try:
+        compiler = Compiler(include_paths=list(include_paths))
+        compiler.assembler.enable_dce = False
+        if not re.search(r"(?m)^\s*word\s+main\b", source):
+            source += "\nword main 0 end\n"
+        src_path.write_text(source)
+        emission = compiler.compile_file(src_path)
+        text = emission.snapshot()
+    except Exception as exc:          # noqa: BLE001 - shown to the user
+        return f"[repl] cannot compile the session: {exc}"
+    label = sanitize_label(word_name) + ":"
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        if line == label:
+            out = [line]
+            for follow in lines[index + 1:]:
+                if follow.startswith("w_") and follow.endswith(":") or follow.startswith("; __ORIGIN__"):
+                    break
+                out.append(follow)
+            return "\n".join(out).rstrip()
+    return f"[repl] '{word_name}' has no code of its own (an intrinsic, or inlined)"
+
 
 def run_repl(
     compiler: Compiler,
@@ -24799,6 +31077,9 @@ def run_repl(
             (":clear", "clear the data stack (keep definitions)"),
             (":words [filter]", "list defined words (optionally filtered)"),
             (":type <word>", "show word info / signature"),
+            (":doc <word>", "the documentation comment above the word's definition"),
+            (":effect <word>", "the word's stack effect"),
+            (":asm <word>", "the assembly the word compiles to"),
             (":show", "display current session source"),
             (":reset", "clear everything — fresh VM and dictionary"),
             (":load <file>", "load a source file into the session"),
@@ -24813,7 +31094,7 @@ def run_repl(
         print("  definitions (word/:asm/:py/extern/macro/struct) extend the session")
         print("  imports add to session imports")
         print("  other lines run immediately (values stay on the stack)")
-        print("  multiline: end lines with \\ to continue")
+        print("  multiline: a definition or block goes on until it is closed (or end lines with \\)")
 
     # -- Banner ---------------------------------------------------------------
     prompt = _c(_C_GREEN + _C_BOLD, "l2> ") if use_color else "l2> "
@@ -24858,6 +31139,26 @@ def run_repl(
                 _show_type(word_name)
             else:
                 print(_c(_C_RED, "[repl] usage: :type <word>"))
+            continue
+        if stripped.split(None, 1)[0] in (":doc", ":effect", ":asm"):
+            parts = stripped.split(None, 1)
+            if len(parts) < 2:
+                print(_c(_C_RED, f"[repl] usage: {parts[0]} <word>"))
+                continue
+            word_name = parts[1].strip()
+            word = compiler.dictionary.lookup(word_name)
+            if word is None:
+                print(_c(_C_RED, f"word '{word_name}' not found"))
+                continue
+            if parts[0] == ":doc":
+                doc = _repl_word_doc(compiler, word)
+                print(doc if doc else _c(_C_DIM, f"no documentation comment for '{word_name}'"))
+            elif parts[0] == ":effect":
+                print(_repl_word_effect(compiler, word))
+            else:
+                source = _repl_build_source(imports, user_defs_files, user_defs_repl, main_body, has_user_main,
+                                            force_synthetic=True)
+                print(_repl_word_asm(source, include_paths, word_name, src_path))
             continue
         if stripped == ":reset":
             imports = list(default_imports)
@@ -24967,9 +31268,13 @@ def run_repl(
         if not stripped:
             continue
 
-        # Multiline handling via trailing backslash
+        # Multiline handling via trailing backslash, or until every
+        # definition and block the input opened is closed.
         if line.endswith("\\"):
             pending_block.append(line[:-1])
+            continue
+        if _repl_open_depth("\n".join([*pending_block, line])) > 0:
+            pending_block.append(line)
             continue
 
         if pending_block:
@@ -25348,14 +31653,23 @@ def _parse_definition_metadata(target: str) -> Optional[List[Dict[str, Any]]]:
     rows: List[Dict[str, Any]] = []
     compiler = Compiler()
     text = f"import {_l2_string_literal(target)}\n"
+    # The parse is for the listing: the compiler's notes and whatever the
+    # file's compile-time code prints stay out of it.
+    import contextlib
+    import io
+    notices = _COMPILE_NOTICES[0]
+    sink = io.StringIO()
     try:
-        tokens = compiler.reader.tokenize(text, None, "<docs>")
-        compiler._parse_seen = set()
-        compiler.parser.file_spans = []
-        compiler.parser._warm_pause = True
-        compiler.parser.parse(tokens, text)
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            tokens = compiler.reader.tokenize(text, None, "<docs>")
+            compiler._parse_seen = set()
+            compiler.parser.file_spans = []
+            compiler.parser._warm_pause = True
+            compiler.parser.parse(tokens, text)
     except Exception:
         return None
+    finally:
+        _COMPILE_NOTICES[0] = notices
     dictionary = compiler.dictionary
     for name, (const_token, _name_token, value_token) in dictionary.pending_consts.items():
         origin = const_token.origin
@@ -25425,6 +31739,38 @@ def run_docs_explorer(
         )
     except Exception as exc:
         raise CompileError(f"docs mode failed: {exc}", code="tool-unavailable") from exc
+
+
+def run_docs_html(
+    path: Path,
+    *,
+    source: Optional[Path],
+    include_paths: Sequence[Path],
+    explicit_roots: Sequence[Path],
+    include_undocumented: bool = False,
+    include_private: bool = False,
+    include_tests: bool = False,
+) -> int:
+    """--docs-html: the docs index written as one HTML page."""
+    docs_helpers = _load_docs_helpers(warn=True)
+    if docs_helpers is None or not hasattr(docs_helpers, "write_docs_html"):
+        reason = _DOCS_HELPERS_ERROR or "docs.py has no write_docs_html"
+        raise CompileError(f"docs html unavailable: {reason}", code="tool-unavailable")
+    if hasattr(docs_helpers, "configure_definition_metadata"):
+        docs_helpers.configure_definition_metadata(_collect_definition_metadata)
+    payload, _root = docs_helpers.build_docs_payload(
+        source=source,
+        include_paths=include_paths,
+        explicit_roots=explicit_roots,
+        include_undocumented=include_undocumented,
+        include_private=include_private,
+        include_tests=include_tests,
+        ct_word_metadata_provider=_collect_ct_word_metadata,
+    )
+    docs_helpers.write_docs_html(path, payload)
+    counts = ", ".join(f"{tab} {payload[tab]['count']}" for tab in ("library", "language", "ct"))
+    print(f"[info] wrote {path} ({counts})")
+    return 0
 
 
 def run_docs_server(
@@ -26117,10 +32463,19 @@ def _run_integrity_assembler_semantic_checks(errors: List[str]) -> None:
             "required": ["ret"],
             "check": lambda text_blob: None if text_blob.count("\n    ret") >= 2 else "expected explicit ret plus function epilogue ret",
         },
+        {
+            # The stack cache writes a constant straight to its cell.
+            "name": "stack_cache_literal",
+            "nodes": [_make_literal_op(7), _make_literal_op(8)],
+            "required": ["mov qword [r12 - 8], 7", "mov qword [r12 - 16], 8", "sub r12, 16"],
+            "cache": True,
+        },
     ]
 
     for case in asm_cases:
         asm = Assembler(dictionary)
+        # The cases describe the emitter itself, without the stack cache.
+        asm.enable_peephole_optimization = bool(case.get("cache"))
         text: List[str] = []
         definition = Definition(name=f"__integrity_asm_case_{case['name']}", body=case["nodes"])
         try:
@@ -27110,7 +33465,7 @@ def _run_integrity_compiler_file_contract_checks(errors: List[str]) -> None:
             "if (strcmp(arg, \"--script\") == 0)",
             "ct_run_main = true;",
             "no_artifact = true;",
-            "usage: %s <source.sl> [-o output] [-D NAME] [-I dir] [-l lib] [--artifact exe|shared|static|obj] ",
+            "usage: %s SOURCE.sl [options] [-- program arguments]",
         ]
         for fragment in required_main_c_fragments:
             if fragment not in main_c_text:
@@ -27645,6 +34000,33 @@ def cli(
     *,
     event_observer: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> int:
+    """Run the compiler driver; returns the exit code."""
+    _DIAGNOSTICS_FORMAT[0] = "text"
+    _SARIF_RESULTS.clear()
+    import subprocess
+    try:
+        return _cli_run(argv, event_observer=event_observer)
+    except subprocess.CalledProcessError:
+        # nasm or ld failed: its own output says why (as l2c).
+        print("[error] command failed", file=sys.stderr)
+        return 1
+    except ToolNotFound as exc:
+        # As l2c, whose exec of the tool fails.
+        print(f"[error] failed to exec {exc.tool}: No such file or directory", file=sys.stderr)
+        print("[error] command failed", file=sys.stderr)
+        return 1
+    finally:
+        if _DIAGNOSTICS_FORMAT[0] == "sarif":
+            _write_sarif_log()
+        _DIAGNOSTICS_FORMAT[0] = "text"
+        _SARIF_RESULTS.clear()
+
+
+def _cli_run(
+    argv: Sequence[str],
+    *,
+    event_observer: Optional[Callable[[Dict[str, Any]], None]] = None,
+) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="L2 compiler driver")
     parser.add_argument(
@@ -27664,7 +34046,9 @@ def cli(
         type=Path,
         help="add import search path (repeatable)",
     )
-    parser.add_argument("--artifact", choices=["exe", "shared", "static", "obj"], default="exe", help="choose final artifact type")
+    parser.add_argument("--artifact", choices=["exe", "shared", "static", "obj", "module"], default="exe",
+                        help="choose final artifact type (module: an object and a NAME.l2i interface that programs "
+                             "import)")
     parser.add_argument(
         "--c-abi",
         "--sysv-wrappers",
@@ -27723,10 +34107,58 @@ def cli(
     parser.add_argument("--no-string-dedup", action="store_true", help="disable string literal deduplication in emitted data section")
     parser.add_argument("--no-asm-opt", action="store_true", help="disable post-emission assembly optimization pass")
     parser.add_argument("-O0", dest="O0", action="store_true", help="disable all optimizations")
-    parser.add_argument("-O2", dest="O2", action="store_true", help="fast mode: disable all optimizations and checks")
+    parser.add_argument("-O1", dest="O1", action="store_true", help="the default optimizations")
+    parser.add_argument("-O2", dest="O2", action="store_true",
+                        help="optimize harder: inline larger words (slower to compile, larger code)")
+    parser.add_argument("--backend", choices=("nasm", "keystone", "native"), default=None,
+                        help="how the assembly becomes an executable: nasm and ld (the default), or the own assembler "
+                             "and ELF writer with keystone or the native encoder (L2_BACKEND sets the default; "
+                             "programs with externs or libraries use nasm and ld)")
+    parser.add_argument("--emit-ir", action="store_true",
+                        help="print the op lists of the program's own definitions, as parsed, and exit")
+    parser.add_argument("--emit-tokens", action="store_true",
+                        help="print the tokens of the source file (LINE:COLUMN TOKEN) and exit")
+    parser.add_argument("--annotate-asm", action="store_true",
+                        help="put the source line of the code that follows in the assembly, as a comment "
+                             "(`; file.sl:12  dup *`)")
+    parser.add_argument("--pie", action="store_true",
+                        help="a position-independent executable (loaded at a random address; linked by ld with "
+                             "the dynamic loader)")
+    parser.add_argument("--libc", action="store_true",
+                        help="the C library starts the program (its main calls the L2 main) and is linked in: "
+                             "C functions, stdio buffers and atexit work as in a C program")
+    parser.add_argument("--stack-size", type=int, default=65536, metavar="BYTES",
+                        help="the data stack's size (default 65536)")
+    parser.add_argument("--rstack-size", type=int, default=65536, metavar="BYTES",
+                        help="the return stack's size (default 65536)")
+    parser.add_argument("--stack-guard", action="store_true",
+                        help="an inaccessible page below each stack: overflowing one stops the program (with --debug)")
+    parser.add_argument("--crash-handler", action="store_true",
+                        help="on a crash, print the signal, the word, the words on the stack and the data stack's "
+                             "depth (with --debug)")
+    parser.add_argument("--coverage", action="store_true",
+                        help="the program records the source lines it reaches in l2cov.out; OUTPUT.covmap lists "
+                             "them (tools/l2cov.py, l2 cov report it)")
+    parser.add_argument("--profile", action="store_true",
+                        help="the program samples where it runs every millisecond of CPU time into l2prof.out "
+                             "(tools/l2prof.py, l2 prof report it)")
+    parser.add_argument("--hot-words", metavar="FILE", default=None,
+                        help="the words FILE lists (one per line; l2prof.py --hot writes it) are inlined at their "
+                             "calls when up to 32 ops, as words called with a constant at -O2")
+    parser.add_argument("--check-dstack", action="store_true",
+                        help="each word checks that its data stack holds the inputs of its effect comment "
+                             "(with --debug)")
+    parser.add_argument("--align", action="store_true",
+                        help="start words and loop heads at 16-byte boundaries (larger code, sometimes faster)")
+    parser.add_argument("--strip", action="store_true", help="drop the symbol table from the executable (ld -s)")
+    parser.add_argument("--small", action="store_true",
+                        help="smallest executable: --strip, and the ELF headers share the code's segment")
+    parser.add_argument("--fast-build", action="store_true",
+                        help="compile as fast as possible: no optimizations and no checks")
     parser.add_argument("-v", "--verbose", type=int, default=0, metavar="LEVEL", help="verbosity level (1=summary+timing, 2=per-function/DCE, 3=full debug, 4=optimization detail)")
     parser.add_argument("--no-extern-type-check", action="store_true", help="disable extern function argument count checking")
-    parser.add_argument("--no-stack-check", action="store_true", help="disable stack underflow checking for builtins")
+    parser.add_argument("--no-stack-check", action="store_true",
+                        help="disable the stack-effect checker (its warnings of words' and call sites' stack effects)")
     parser.add_argument("--check-rstack", action="store_true",
                         help="make every word check that it returns with the return stack as it found it "
                              "(exits 134 naming the word otherwise; also L2_CHECK_RSTACK=1)")
@@ -27751,7 +34183,7 @@ def cli(
         help="rebuild the compile daemon's pre-parsed stdlib (otherwise rebuilt only when a stdlib file changes)",
     )
     parser.add_argument("--ct-run-main", action="store_true", help="run 'main' after parsing, as native code in a child process "
-                             "(L2_CT_RUN_VM=1: in the compile-time VM)")
+                             "(L2_CT_RUN_VM=1: in the compile-time VM); the compiler exits with its status")
     parser.add_argument(
         "--ct-argv",
         action="append",
@@ -27762,7 +34194,8 @@ def cli(
     parser.add_argument(
         "--leak-check",
         action="store_true",
-        help="run 'main' in CTVM, intercept mmap/munmap/mremap syscalls, and fail on leaked mappings",
+        help="run 'main' as native code traced with ptrace and fail on memory mappings and file descriptors "
+             "it leaves open, or releases without owning (implies --ct-run-main, writes no executable)",
     )
     parser.add_argument(
         "--source-embed",
@@ -27787,6 +34220,11 @@ def cli(
         "--docs-serve",
         action="store_true",
         help="serve docs as an interactive web app",
+    )
+    parser.add_argument(
+        "--docs-html",
+        metavar="PATH",
+        help="write the docs (the stdlib, the language and the compile-time words) as one self-contained HTML page",
     )
     parser.add_argument(
         "--docs-host",
@@ -27875,12 +34313,58 @@ def cli(
         action="append",
         default=[],
         metavar="NAME",
-        help="enable warning (e.g. -W redefine, -W stack-depth, -W all)",
+        help="enable a warning: redefine, a lint (" + ", ".join(_LINT_NAMES) + "), or all",
     )
     parser.add_argument(
         "--Werror",
         action="store_true",
         help="treat all warnings as errors",
+    )
+    parser.add_argument("--version", action="store_true", help="print the version and exit")
+    parser.add_argument("--watch", action="store_true",
+                        help="build, then build again whenever the source or an .sl file next to it (or under an "
+                             "-I directory) changes; Ctrl-C stops")
+    parser.add_argument("--ct-vm", choices=("python", "c"), default=None,
+                        help="the compile-time VM: python (default) or c, libl2's (the whole front end then runs in "
+                             "libl2, in this process; much faster for compile-time-heavy programs). L2_CT_VM sets "
+                             "it too")
+    parser.add_argument("--ct-profile", nargs="?", const="stderr", default=None, metavar="PATH",
+                        help="time each word compile-time code runs (calls included) and print the 50 slowest to "
+                             "stderr, stdout or a file")
+    parser.add_argument("--ct-break", action="append", default=[], metavar="NAME",
+                        help="each time compile-time code runs NAME, print the stack and the calls (repeatable)")
+    parser.add_argument("--ct-time-limit", type=int, default=DEFAULT_CT_TIME_LIMIT, metavar="SECONDS",
+                        help=f"time parsing and compile-time code may take (default: {DEFAULT_CT_TIME_LIMIT}; 0: none)")
+    parser.add_argument("--ct-memory-limit", type=int, default=DEFAULT_CT_MEMORY_LIMIT, metavar="MB",
+                        help=f"memory parsing and compile-time code may use (default: {DEFAULT_CT_MEMORY_LIMIT}; "
+                             "0: none)")
+    parser.add_argument("--max-expansions", type=_positive_int, default=DEFAULT_MAX_EXPANSIONS, metavar="N",
+                        help=f"macro expansions a compile may do (default: {DEFAULT_MAX_EXPANSIONS})")
+    parser.add_argument("--ct-max-depth", type=_positive_int, default=DEFAULT_CT_MAX_DEPTH, metavar="N",
+                        help=f"nested compile-time calls (default: {DEFAULT_CT_MAX_DEPTH})")
+    parser.add_argument(
+        "--explain",
+        metavar="CODE",
+        help="print what a diagnostic code means (as in error[CODE]) and exit",
+    )
+    parser.add_argument(
+        "--diagnostics-format",
+        choices=("text", "json", "sarif"),
+        default="text",
+        help="how errors and warnings are reported on stderr: text, json (one object per line, with "
+             "fix-its) or sarif (one SARIF 2.1.0 log at exit)",
+    )
+    parser.add_argument(
+        "--error-limit",
+        type=_positive_int,
+        default=20,
+        metavar="N",
+        help="stop after N errors (default: 20)",
+    )
+    parser.add_argument(
+        "--lint",
+        action="store_true",
+        help="enable every warning and lint (as -W all): " + ", ".join(_LINT_NAMES),
     )
 
     def _consume_unknown_link_tokens(raw_tokens: Sequence[str], *, strict_long_opts: bool) -> List[str]:
@@ -27948,8 +34432,31 @@ def cli(
             daemon_group.add_argument(flag, dest=dest, nargs=nargs, metavar=metavar, default=None,
                                       const="", help=text)
 
+    _COMPILE_NOTICES[0] = 0
+    # Everything after `--` is the program's own arguments (--run, --dbg,
+    # and the argv of main under --script / --ct-run-main).
+    argv = list(argv)
+    program_args: List[str] = []
+    if "--" in argv:
+        split = argv.index("--")
+        program_args = [str(tok) for tok in argv[split + 1:]]
+        argv = argv[:split]
+    # `--ct-argv VALUE` takes VALUE as it is, also one starting with `-`
+    # (argparse would read it as an option): joined as --ct-argv=VALUE.
+    joined: List[str] = []
+    index = 0
+    while index < len(argv):
+        if argv[index] == "--ct-argv" and index + 1 < len(argv):
+            joined.append(f"--ct-argv={argv[index + 1]}")
+            index += 2
+            continue
+        joined.append(argv[index])
+        index += 1
+    argv = joined
     # Parse known and unknown args to allow -l flags anywhere
     args, unknown = parser.parse_known_args(argv)
+    if program_args:
+        args.ct_argv = list(getattr(args, "ct_argv", None) or []) + program_args
     for name, value in vars(args).items():
         # --no-daemon means "in this process", which this already is.
         if name.startswith("_daemon") and name != "_daemon_off" and value not in (None, False):
@@ -27966,6 +34473,53 @@ def cli(
         if lib_tok not in args.libs:
             args.libs.append(lib_tok)
 
+    if args.version:
+        print(f"l2 {L2_VERSION} (main.py)")
+        return 0
+    ct_vm = args.ct_vm or os.environ.get("L2_CT_VM", "") or "python"
+    if ct_vm not in ("python", "c"):
+        parser.error(f"--ct-vm must be python or c, got {ct_vm!r}")
+    if ct_vm == "c" and args.source is not None and not args.repl:
+        return _compile_with_c_vm([a for a in argv if not (a == "--ct-vm" or a.startswith("--ct-vm="))
+                                   and not (a == "c" and argv[max(0, argv.index(a) - 1)] == "--ct-vm")])
+    if args.watch:
+        if args.source is None:
+            parser.error("--watch requires a source file")
+        rest = [a for a in argv if a != "--watch"]
+        return watch_and_rebuild([sys.executable, str(Path(__file__).resolve()), "--no-daemon", *rest], args.source,
+                                 [Path(p) for p in args.include_paths])
+    if args.diagnostics_format != "text":
+        _set_diagnostics_format(args.diagnostics_format)
+    if args.emit_tokens:
+        if args.source is None:
+            parser.error("--emit-tokens requires a source file")
+        try:
+            text = args.source.read_bytes().decode("utf-8")
+        except OSError as exc:
+            print(f"[error] cannot read {args.source}: {exc.strerror}", file=sys.stderr)
+            return 1
+        out = []
+        for tok in Reader().tokenize_text(text, str(args.source)):
+            origin = tok.origin
+            lexeme = tok.lexeme
+            if any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in lexeme):
+                lexeme = _ir_escape(lexeme)
+            out.append(f"{origin.start_line}:{origin.start_column}\t{lexeme}\n")
+        sys.stdout.write("".join(out))
+        return 0
+    if args.emit_ir:
+        args.no_artifact = True
+        args.no_cache = True
+    if args.explain is not None:
+        text = explain_text(args.explain)
+        if text is None:
+            guess = did_you_mean(args.explain, explain_codes())
+            print(f"error: unknown diagnostic code '{args.explain}'"
+                  + (f"; did you mean '{guess}'?" if guess else ""), file=sys.stderr)
+            return 2
+        sys.stdout.write(text)
+        return 0
+
     if args.script:
         args.no_artifact = True
         args.ct_run_main = True
@@ -27979,10 +34533,17 @@ def cli(
 
     if args.force:
         args.no_cache = True
+    ct_run_exit_code = 0      # main's exit status under --ct-run-main
+    if _OPT_DISABLED:
+        # Optimizer rules turned off: what the caches hold was built with them.
+        args.no_cache = True
+    if args.ct_break or args.macro_preview or args.macro_profile is not None or args.preview:
+        # Their output comes from compiling, which a cached build skips (as l2c).
+        args.no_cache = True
 
     source_graph_cache: Optional[SourceGraphCache] = None
     if not args.no_cache:
-        source_graph_cache = SourceGraphCache(args.temp_dir / ".l2cache" / "graphs")
+        source_graph_cache = SourceGraphCache(build_cache_dir(args.temp_dir, "graphs"))
 
     # Only allocate the event bus when an observer or stream actually wants
     # compiler events. The default CLI path is hot enough that this bookkeeping
@@ -28020,7 +34581,7 @@ def cli(
         parser.error("--macro-expansion-limit must be >= 1")
 
     artifact_kind = args.artifact
-    if args.O2:
+    if args.fast_build:
         folding_enabled = False
         peephole_enabled = False
         loop_unroll_enabled = False
@@ -28047,11 +34608,15 @@ def cli(
         string_deduplication_enabled = not args.no_string_dedup
         extern_type_check_enabled = not args.no_extern_type_check
         stack_check_enabled = not args.no_stack_check
+    inline_ops_limit = _inline_ops_limit(args)
     cfg_output: Optional[Path] = None
     verbosity: int = args.verbose
 
     if args.ct_run_main and artifact_kind != "exe":
         parser.error("--ct-run-main requires --artifact exe")
+    if args.libc and (args.leak_check or args.ct_run_main):
+        parser.error("--libc cannot be combined with --leak-check or --ct-run-main (they run the program "
+                     "from its own entry point)")
 
     if artifact_kind != "exe" and (args.run or args.dbg):
         parser.error("--run/--dbg are only available when --artifact exe is selected")
@@ -28060,17 +34625,50 @@ def cli(
         parser.error("--run/--dbg are not available with --no-artifact")
 
     if args.clean:
+        # The compiler's own build products and the kept scratch files stay.
+        keep = ("l2c", "libl2.a", "libl2.so", "libl2eval.a", "libl2eval.so", "scratch_backup")
         try:
             if args.temp_dir.exists():
                 import shutil
-                shutil.rmtree(args.temp_dir)
-                print(f"[info] removed {args.temp_dir}")
+                names = sorted(entry.name for entry in os.scandir(args.temp_dir) if entry.name not in keep)
+                for name in names:
+                    path = args.temp_dir / name
+                    if path.is_dir() and not path.is_symlink():
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+                kept = sum(1 for name in keep if os.path.lexists(args.temp_dir / name))
+                if kept:
+                    print(f"[info] removed {len(names)} entries from {args.temp_dir} (kept the compiler's own files)")
+                else:
+                    args.temp_dir.rmdir()
+                    print(f"[info] removed {args.temp_dir}")
             else:
                 print(f"[info] {args.temp_dir} does not exist")
         except Exception as exc:
             print(f"[error] failed to remove {args.temp_dir}: {exc}")
             return 1
         return 0
+
+    if args.docs_html:
+        try:
+            return run_docs_html(
+                Path(args.docs_html),
+                source=args.source,
+                include_paths=args.include_paths,
+                explicit_roots=args.docs_root,
+                include_undocumented=args.docs_all,
+                include_private=args.docs_all,
+                include_tests=args.docs_include_tests,
+            )
+        except CompileError as exc:
+            print(f"[error] {exc}", file=sys.stderr)
+            return 1
+
+    # The docs options on their own ask for the docs explorer.
+    if not args.docs and not args.docs_serve and (args.docs_query or args.docs_root
+                                                   or args.docs_all or args.docs_include_tests):
+        args.docs = True
 
     if args.docs and args.docs_serve:
         parser.error("--docs and --docs-serve are mutually exclusive")
@@ -28143,11 +34741,12 @@ def cli(
             "shared": Path(f"lib{stem}.so"),
             "static": Path(f"lib{stem}.a"),
             "obj": Path(f"{stem}.o"),
+            "module": Path(f"{stem}.o"),
         }
         args.output = default_outputs[artifact_kind]
         output_was_auto = True
 
-    if not args.repl and artifact_kind in {"static", "obj"} and args.libs:
+    if not args.repl and artifact_kind in {"static", "obj", "module"} and args.libs:
         print("[warn] --libs ignored for static/object outputs")
 
     def _new_cli_compiler() -> "Compiler":
@@ -28169,6 +34768,8 @@ def cli(
     else:
         compiler = _new_cli_compiler()
     # Warning configuration
+    if args.lint and "all" not in args.warnings:
+        args.warnings.append("all")
     warnings_set = set(args.warnings)
     werror = args.Werror
     # Support GCC-style -Werror (single dash, parsed as -W error)
@@ -28186,6 +34787,13 @@ def cli(
         compiler.assembler.enable_peephole_optimization = peephole_enabled
         compiler.assembler.enable_loop_unroll = loop_unroll_enabled
         compiler.assembler.enable_auto_inline = auto_inline_enabled
+        compiler.assembler.inline_ops_limit = inline_ops_limit
+        # --leak-check names the words on the way to a mapping: a call in
+        # tail position stays a call (a jump would leave its word out).
+        compiler.assembler.tail_calls = not args.leak_check
+        compiler.assembler.align_code = bool(getattr(args, "align", False))
+        _configure_runtime_checks(compiler.assembler, args)
+        compiler.want_ir = bool(args.emit_ir)
         compiler.assembler.enable_dce = not args.no_dce
         compiler.assembler.emit_word_table = bool(args.word_table)
         compiler.assembler.enable_string_deduplication = string_deduplication_enabled
@@ -28198,6 +34806,14 @@ def cli(
             compiler.assembler._need_cfg = True
         compiler.parser._warnings_enabled = warnings_set
         compiler.parser._werror = werror
+        compiler.parser._max_errors = args.error_limit
+        compiler.parser.max_expansions = args.max_expansions
+        compiler.parser.compile_time_vm.max_depth = args.ct_max_depth
+        compiler.ct_limits = (max(0, args.ct_time_limit), max(0, args.ct_memory_limit))
+        compiler.parser.compile_time_vm.profile = {} if args.ct_profile is not None else None
+        compiler.parser.compile_time_vm.break_words = set(args.ct_break)
+        if sys.getrecursionlimit() < 40 * args.ct_max_depth + 2000:
+            sys.setrecursionlimit(40 * args.ct_max_depth + 2000)
         compiler.parser.preview_trace_enabled = args.preview
         compiler.parser.set_macro_profile_enabled(args.macro_profile is not None)
         # --check-references also checks unused macros, so they are kept.
@@ -28237,6 +34853,15 @@ def cli(
             f"dce={int(not args.no_dce)}",
             f"word_table={int(bool(args.word_table))}",
             f"rstack_check={int(_rstack_check_requested(args))}",
+            f"inline_ops={inline_ops_limit}",
+            f"stacks={args.stack_size},{args.rstack_size}",
+            f"pie={int(bool(args.pie))},libc={int(bool(args.libc))}",
+            f"annotate={int(bool(args.annotate_asm))}",
+            f"checks={int(bool(args.stack_guard))}{int(bool(args.crash_handler))}{int(bool(args.check_dstack))}",
+            f"align={int(bool(getattr(args, 'align', False)))}",
+            f"profile={int(bool(getattr(args, 'profile', False)))}",
+            f"coverage={int(bool(getattr(args, 'coverage', False)))}",
+            f"hot={','.join(sorted(_read_hot_words(getattr(args, 'hot_words', None))))}",
         ])
         return cache.flags_hash(
             args.debug,
@@ -28250,6 +34875,8 @@ def cli(
             settings=settings,
         )
 
+    # Tokens of `flags` pragmas that compiler options took (not linker flags).
+    pragma_option_tokens: Set[str] = set()
     try:
         if args.repl:
             return run_repl(compiler, args.temp_dir, args.libs, debug=args.debug, initial_source=args.source)
@@ -28294,6 +34921,11 @@ def cli(
                         if lib_tok not in args.libs:
                             args.libs.append(lib_tok)
                             changed = True
+                    # A token the options took (`-o build/x`, `-O2`) is not a
+                    # linker flag; only what they left over is.
+                    leftover = set(src_unknown)
+                    pragma_option_tokens.update(t for t in compiler.source_cli_flags if t not in leftover)
+                    compiler.source_link_flags[:] = [t for t in compiler.source_link_flags if t in leftover]
 
                 for flag in compiler.source_link_flags:
                     if flag not in args.libs:
@@ -28339,8 +34971,8 @@ def cli(
         cache_enabled = not args.no_cache
         if cache_enabled:
             if compiler.source_graph_cache is None:
-                compiler.source_graph_cache = SourceGraphCache(args.temp_dir / ".l2cache" / "graphs")
-            cache = BuildCache(args.temp_dir / ".l2cache" / "asm")
+                compiler.source_graph_cache = SourceGraphCache(build_cache_dir(args.temp_dir, "graphs"))
+            cache = BuildCache(build_cache_dir(args.temp_dir, "asm"))
         else:
             compiler.source_graph_cache = None
             cache = None
@@ -28349,7 +34981,7 @@ def cli(
             parser.error("--macro-expansion-limit must be >= 1")
 
         artifact_kind = args.artifact
-        if args.O2:
+        if args.fast_build:
             folding_enabled = False
             peephole_enabled = False
             loop_unroll_enabled = False
@@ -28376,10 +35008,14 @@ def cli(
             string_deduplication_enabled = not args.no_string_dedup
             extern_type_check_enabled = not args.no_extern_type_check
             stack_check_enabled = not args.no_stack_check
+        inline_ops_limit = _inline_ops_limit(args)
         verbosity = args.verbose
 
         if args.ct_run_main and artifact_kind != "exe":
             parser.error("--ct-run-main requires --artifact exe")
+        if args.libc and (args.leak_check or args.ct_run_main):
+            parser.error("--libc cannot be combined with --leak-check or --ct-run-main (they run the program "
+                         "from its own entry point)")
         if artifact_kind != "exe" and (args.run or args.dbg):
             parser.error("--run/--dbg are only available when --artifact exe is selected")
         if args.no_artifact and (args.run or args.dbg):
@@ -28394,6 +35030,7 @@ def cli(
                 "shared": Path(f"lib{stem}.so"),
                 "static": Path(f"lib{stem}.a"),
                 "obj": Path(f"{stem}.o"),
+            "module": Path(f"{stem}.o"),
             }
             args.output = default_outputs[artifact_kind]
 
@@ -28418,6 +35055,13 @@ def cli(
         compiler.assembler.enable_peephole_optimization = peephole_enabled
         compiler.assembler.enable_loop_unroll = loop_unroll_enabled
         compiler.assembler.enable_auto_inline = auto_inline_enabled
+        compiler.assembler.inline_ops_limit = inline_ops_limit
+        # --leak-check names the words on the way to a mapping: a call in
+        # tail position stays a call (a jump would leave its word out).
+        compiler.assembler.tail_calls = not args.leak_check
+        compiler.assembler.align_code = bool(getattr(args, "align", False))
+        _configure_runtime_checks(compiler.assembler, args)
+        compiler.want_ir = bool(args.emit_ir)
         compiler.assembler.enable_dce = not args.no_dce
         compiler.assembler.emit_word_table = bool(args.word_table)
         compiler.assembler.enable_string_deduplication = string_deduplication_enabled
@@ -28427,6 +35071,8 @@ def cli(
         compiler.parser.compile_time_vm.rstack_check = _rstack_check_requested(args)
         compiler.assembler.verbosity = verbosity
 
+        if args.lint and "all" not in args.warnings:
+            args.warnings.append("all")
         warnings_set = set(args.warnings)
         werror = args.Werror
         if "error" in warnings_set:
@@ -28436,6 +35082,15 @@ def cli(
             warnings_set.add("all")
         compiler.parser._warnings_enabled = warnings_set
         compiler.parser._werror = werror
+        compiler.parser._max_errors = args.error_limit
+        compiler.parser.max_expansions = args.max_expansions
+        compiler.parser.compile_time_vm.max_depth = args.ct_max_depth
+        compiler.ct_limits = (max(0, args.ct_time_limit), max(0, args.ct_memory_limit))
+        compiler.parser.compile_time_vm.profile = {} if args.ct_profile is not None else None
+        compiler.parser.compile_time_vm.break_words = set(args.ct_break)
+        # Each nested compile-time call takes a few Python frames.
+        if sys.getrecursionlimit() < 40 * args.ct_max_depth + 2000:
+            sys.setrecursionlimit(40 * args.ct_max_depth + 2000)
         if warnings_set or werror:
             def _dict_warn_cb(name: str, priority: int) -> None:
                 compiler.parser._warn(
@@ -28478,6 +35133,8 @@ def cli(
         asm_text: Optional[str] = None
         fhash = ""
         cache_asm_hit = False
+        cached_libs = (False, False)
+        _LAST_BUILD_CACHE_HIT[0] = False
         # An event consumer must observe the compiler pipeline even when the
         # artifact cache is warm; otherwise an IDE sees an empty stream.
         # --source-embed needs this emission's selected-definition catalog.
@@ -28485,12 +35142,14 @@ def cli(
                 and args.dump_cfg is None and not args.preview and not args.source_embed
                 and not args.check_references):
             fhash = _build_cache_flags_hash()
-            manifest = cache.load_manifest(args.source)
+            manifest = cache.load_manifest(args.source, fhash)
             if manifest and cache.check_fresh(manifest, fhash):
                 cached = cache.get_cached_asm(manifest)
                 if cached is not None:
                     asm_text = cached
                     cache_asm_hit = True
+                    _LAST_BUILD_CACHE_HIT[0] = True
+                    cached_libs = (bool(manifest.get("libc")), bool(manifest.get("libm")))
                     if verbosity >= 1:
                         print(f"[v1] cache hit for {args.source}")
 
@@ -28522,6 +35181,9 @@ def cli(
             # Snapshot assembly text *before* ct-run-main JIT execution, which may
             # corrupt Python heap objects depending on memory layout.
             asm_text = emission.snapshot()
+            if compiler.assembler.coverage_points is not None and args.output is not None:
+                # The coverage points (tools/l2cov.py reads them with l2cov.out).
+                Path(f"{args.output}.covmap").write_text(compiler.assembler.coverage_points.covmap())
             if args.preview:
                 print("[preview] compile-time execution trace:")
                 trace_text = _render_preview_trace_events(compiler.parser.preview_trace_events).rstrip()
@@ -28541,13 +35203,19 @@ def cli(
                 print(f"[v1] compilation: {_compile_dt:.1f}ms")
                 print(f"[v1] assembly size: {len(asm_text)} bytes")
 
-            has_ct = bool(compiler.parser.compile_time_vm._ct_executed)
+            ct_vm = compiler.parser.compile_time_vm
+            has_ct = bool(ct_vm._ct_executed) or ct_vm.ct_volatile
+            for path in ct_vm.ct_inputs:
+                if path.is_file():
+                    compiler._loaded_files.add(path)
 
             if asm_post_opt_enabled:
                 use_asm_opt_cache = cache_enabled
                 asm_opt_key_path = args.temp_dir / f"{args.source.stem}.asmopt.key"
                 asm_opt_cache_path = args.temp_dir / f"{args.source.stem}.asmopt.asm"
-                asm_opt_cache_version = "v1"
+                # The optimizer is part of the compiler: a changed compiler
+                # (its file's identity) does not reuse an old result.
+                asm_opt_cache_version = "v2:" + _compiler_identity()
 
                 asm_digest: Optional[str] = None
                 try:
@@ -28601,15 +35269,30 @@ def cli(
                     for msg in asm_opt_pass_logs:
                         print(f"[v4] asm post-opt {msg}")
 
-            if cache and not args.ct_run_main:
+            # A compile that printed warnings or notes is not cached: a hit
+            # would not print them again.
+            noticed = _COMPILE_NOTICES[0] > 0 or any(
+                d.severity in ("warning", "note") for d in compiler.parser.diagnostics)
+            if cache and not args.ct_run_main and not noticed:
                 if not fhash:
                     fhash = _build_cache_flags_hash()
                 cache.save(args.source, compiler._loaded_files, fhash, asm_text, has_ct_effects=has_ct,
-                           absent=compiler._import_absent, links=compiler._import_links)
+                           absent=compiler._import_absent, links=compiler._import_links,
+                           libs=(bool(getattr(compiler.assembler, "uses_libc", False)),
+                                 bool(getattr(compiler.assembler, "uses_libm", False))))
+
+        # The C library (and libm) when the code calls C functions.
+        uses_libc, uses_libm = cached_libs if cache_asm_hit else (
+            bool(getattr(compiler.assembler, "uses_libc", False)), bool(getattr(compiler.assembler, "uses_libm", False)))
+        for flag, used in (("-lc", uses_libc), ("-lm", uses_libm)):
+            if used and flag not in args.libs:
+                args.libs.append(flag)
 
         # Merge source-level `flags ...` pragmas into effective linker flags.
         if compiler.source_link_flags:
             for flag in compiler.source_link_flags:
+                if flag in pragma_option_tokens:
+                    continue        # taken by a compiler option (`-o PATH`, `-O2`)
                 if flag not in args.libs:
                     args.libs.append(flag)
                 if flag not in ct_run_libs:
@@ -28618,6 +35301,8 @@ def cli(
         def _normalize_ct_runtime_libs(raw_libs: List[str]) -> List[str]:
             out: List[str] = []
             seen: Set[str] = set()
+            # A library of a -L directory is loaded from there (by its path).
+            search_dirs = [str(lib)[2:] for lib in raw_libs if str(lib).startswith("-L") and len(str(lib)) > 2]
             for lib in raw_libs:
                 token = str(lib).strip()
                 if not token:
@@ -28631,6 +35316,13 @@ def cli(
                     token = token[3:]
                 elif token.startswith("-l") and len(token) > 2:
                     token = token[2:]
+                if token and "/" not in token:
+                    file_name = token if (".so" in token or token.endswith(".a")) else f"lib{token}.so"
+                    for directory in search_dirs:
+                        candidate = os.path.join(directory, file_name)
+                        if os.path.exists(candidate):
+                            token = candidate
+                            break
                 if token and token not in seen:
                     out.append(token)
                     seen.add(token)
@@ -28706,16 +35398,26 @@ def cli(
                 # Already run by a `compile-time main` directive: not again
                 # (run_compile_time_word skips it too).
                 native_run = (0, _MmapLedger() if args.leak_check else None, None)
-            elif ct_sidecar is None:
-                # A sibling .c library is loaded into the VM, not linked.
+            else:
+                # A sibling .c library is linked into the run's executable.
                 run_text = asm_text
                 if args.source_embed:
                     run_text = _append_source_embed_to_asm(asm_text, compiler._last_loaded_source,
                                                            compiler.assembler.source_catalog)
                 label_names = ({sanitize_label(name): name for name in compiler.parser.dictionary.names()}
                                if args.leak_check else None)
+                # main runs natively: the same ct.execute events as a run in
+                # the VM (and as l2c's run).
+                bus = compiler.event_bus
+                run_began = time.perf_counter_ns()
+                if bus is not None and bus.wants("ct.execute.begin"):
+                    bus.publish("ct.execute.begin", {"word": ct_entry, "runtime_mode": True})
                 native_run = _ct_run_native(args, run_text, ct_runtime_argv, trace_mmap=args.leak_check,
-                                            label_names=label_names)
+                                            label_names=label_names,
+                                            extra_libs=[str(ct_sidecar)] if ct_sidecar is not None else ())
+                if native_run is not None and bus is not None and bus.wants("ct.execute.end"):
+                    bus.publish("ct.execute.end", {"word": ct_entry, "duration_ns": time.perf_counter_ns() - run_began,
+                                                   "runtime_mode": True})
             leak_ledger: Optional[_MmapLedger] = None
             fd_ledger: Optional[_FdLedger] = None
             if native_run is not None:
@@ -28766,8 +35468,7 @@ def cli(
             if key not in existing_keys and not unlocated_dup:
                 diags.append(exc_diag)
         if diags:
-            for diag in diags:
-                print(diag.format(color=use_color), file=sys.stderr)
+            _print_diagnostics(diags, use_color)
             error_count = sum(1 for d in diags if d.level == "error")
             warn_count = sum(1 for d in diags if d.level == "warning")
             summary_parts = []
@@ -28776,7 +35477,7 @@ def cli(
             if warn_count:
                 summary_parts.append(f"{warn_count} warning(s)")
             if summary_parts:
-                print(f"\n{' and '.join(summary_parts)} emitted", file=sys.stderr)
+                _print_diagnostic_summary(f"\n{' and '.join(summary_parts)} emitted")
         else:
             print(f"[error] {exc}", file=sys.stderr)
         return 1
@@ -28784,24 +35485,35 @@ def cli(
         print(f"[error] unexpected failure: {exc}", file=sys.stderr)
         return 1
 
+    if args.ct_profile is not None:
+        compiler.parser.compile_time_vm.profile_report(args.ct_profile)
+
+    if args.emit_ir:
+        sys.stdout.write(compiler.ir_text)
+        sys.stdout.flush()
+        return 0
+
+    lint_diagnostics = getattr(compiler, "lint_diagnostics", [])
+    if any(d.severity == "error" for d in lint_diagnostics):
+        _print_diagnostics(lint_diagnostics, _diagnostic_color_enabled())
+        _print_diagnostic_summary(f"\n{len(lint_diagnostics)} error(s) emitted")
+        return 1
+
     if args.check_references:
         reference_errors = compiler.check_references()
         if reference_errors:
-            use_color = _diagnostic_color_enabled()
-            for diag in reference_errors:
-                print(diag.format(color=use_color), file=sys.stderr)
-            print(f"\n{len(reference_errors)} error(s) emitted", file=sys.stderr)
+            _print_diagnostics(reference_errors, _diagnostic_color_enabled())
+            _print_diagnostic_summary(f"\n{len(reference_errors)} error(s) emitted")
             return 1
 
     # Print any warnings accumulated during successful compilation
     use_color = _diagnostic_color_enabled()
-    reported = [d for d in compiler.parser.diagnostics if d.severity in ("warning", "note")]
+    reported = [d for d in compiler.parser.diagnostics if d.severity in ("warning", "note")] + list(lint_diagnostics)
     if reported:
-        for diag in reported:
-            print(diag.format(color=use_color), file=sys.stderr)
+        _print_diagnostics(reported, use_color)
         warning_count = sum(1 for d in reported if d.severity == "warning")
         if warning_count:
-            print(f"\n{warning_count} warning(s) emitted", file=sys.stderr)
+            _print_diagnostic_summary(f"\n{warning_count} warning(s) emitted")
 
     if args.macro_profile is not None:
         _emit_macro_profile_report(compiler.parser, args.macro_profile)
@@ -28820,10 +35532,26 @@ def cli(
             header_path.write_text(c_header, encoding="utf-8")
             print(f"[info] wrote {header_path}")
 
+    module_exports: List[Tuple[str, str, Optional[str]]] = []
+    if artifact_kind == "module":
+        try:
+            root_text = args.source.read_text(encoding="utf-8")
+        except OSError:
+            root_text = ""
+        asm_text, module_exports = module_object_asm(asm_text, args.source.stem,
+                                                     module_interface_words(root_text))
+
+    if args.annotate_asm:
+        asm_text = annotate_asm(asm_text, keep_directives=bool(args.debug))
+
     # --- incremental: skip nasm if assembly unchanged ---
     asm_changed = _write_text_if_changed(asm_path, asm_text, force=args.force)
 
     if args.emit_asm:
+        if args.output is not None and str(args.output) == "-":
+            sys.stdout.write(asm_text)
+            sys.stdout.flush()
+            return 0
         if args.output is not None and not output_was_auto:
             # An explicit -o names the assembly file itself.
             if args.output.parent and not args.output.parent.exists():
@@ -28835,12 +35563,44 @@ def cli(
         return 0
 
     if args.no_artifact:
-        print("[info] skipped artifact generation (--no-artifact)")
+        if not args.script:
+            print("[info] skipped artifact generation (--no-artifact)")
         return ct_run_exit_code if args.ct_run_main else 0
 
+    # --- the own assembler (--backend keystone|native) ---
+    try:
+        backend = backend_choice(getattr(args, "backend", None))
+    except ValueError as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+    own_object = False
+    if backend != "nasm":
+        reason = own_backend_unsupported(asm_text, artifact=artifact_kind, libs=args.libs, debug=bool(args.debug))
+        if reason is None and artifact_kind == "exe" and not args.libs and not _needs_linker(args):
+            if args.output.parent and not args.output.parent.exists():
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                build_with_own_backend(asm_text, args.output, backend, strip=bool(_strip_mode(args)))
+            except OwnAsmError as exc:
+                if "extern" not in str(exc):
+                    reason = str(exc)
+            else:
+                print(f"[info] built {args.output}")
+                return _run_built_program(args, artifact_kind, program_args,
+                                          ct_run_exit_code if args.ct_run_main else 0)
+        if reason is None:
+            # An object from the own assembler; ld links it.
+            try:
+                write_object_with_own_backend(asm_text, obj_path, backend)
+                own_object = True
+            except OwnAsmError as exc:
+                reason = str(exc)
+        if reason is not None:
+            print(f"[info] backend {backend}: {reason}; using nasm")
+
     # --- incremental: skip nasm if .o newer than .asm ---
-    need_nasm = args.force or asm_changed or not obj_path.exists()
-    if not need_nasm:
+    need_nasm = (args.force or asm_changed or not obj_path.exists()) and not own_object
+    if not need_nasm and not own_object:
         try:
             need_nasm = obj_path.stat().st_mtime < asm_path.stat().st_mtime
         except OSError:
@@ -28867,6 +35627,10 @@ def cli(
         f"artifact={artifact_kind}",
         f"debug={int(bool(args.debug))}",
     ]
+    if _strip_mode(args):
+        link_fingerprint_parts.append(f"strip={_strip_mode(args)}")
+    if args.pie or args.libc:
+        link_fingerprint_parts.append(f"pie={int(bool(args.pie))},libc={int(bool(args.libc))}")
 
     def _lib_file_from_token(tok: str) -> Optional[Path]:
         if tok.startswith("-l:") and len(tok) > 3:
@@ -28905,12 +35669,17 @@ def cli(
         except OSError:
             need_link = True
 
-    if artifact_kind == "obj":
+    if artifact_kind in ("obj", "module"):
         dest = args.output
         if obj_path.resolve() != dest.resolve():
             if need_link:
                 import shutil
                 shutil.copy2(obj_path, dest)
+        if artifact_kind == "module":
+            interface = dest.with_suffix(".l2i")
+            _write_text_if_changed(interface, module_interface_text(args.source.stem, str(dest.resolve()),
+                                                                    module_exports), force=args.force)
+            print(f"[info] wrote {interface}")
     elif artifact_kind == "static":
         if need_link:
             build_static_library(obj_path, args.output)
@@ -28924,7 +35693,7 @@ def cli(
                 pass
             linked = None
             if reused_ctrun and artifact_kind == "exe" and _CTRUN_BUILD.get("libs") == list(args.libs) \
-                    and _CTRUN_BUILD.get("debug") == bool(args.debug):
+                    and _CTRUN_BUILD.get("debug") == bool(args.debug) and not _strip_mode(args):
                 linked = _ctrun_counterpart(asm_text, "exe")
             if linked is not None:
                 args.output.write_bytes(linked)
@@ -28936,6 +35705,9 @@ def cli(
                     debug=args.debug,
                     libs=args.libs,
                     shared=(artifact_kind == "shared"),
+                    strip=_strip_mode(args),
+                    pie=bool(getattr(args, "pie", False)),
+                    libc=bool(getattr(args, "libc", False)),
                 )
 
     if need_link:
@@ -28944,14 +35716,27 @@ def cli(
     else:
         print(f"[info] {args.output} is up to date")
 
+    return _run_built_program(args, artifact_kind, program_args, ct_run_exit_code if args.ct_run_main else 0)
+
+
+def _run_built_program(args: argparse.Namespace, artifact_kind: str, program_args: Sequence[str],
+                        ct_status: int = 0) -> int:
+    """--run / --dbg after a build; the compiler's exit status: the program
+    --run ran (when not 0), else main's under --ct-run-main (ct_status)."""
     if artifact_kind == "exe":
         import subprocess
         exe_path = Path(args.output).resolve()
+        sys.stdout.flush()
         if args.dbg:
-            subprocess.run(["gdb", str(exe_path)])
+            subprocess.run(["gdb", "--args", str(exe_path), *program_args])
         elif args.run:
-            subprocess.run([str(exe_path)])
-    return 0
+            # The program's exit status is the compiler's (128 + N when
+            # signal N ended it, as a shell reports it).
+            code = subprocess.run([str(exe_path), *program_args]).returncode
+            code = 128 - code if code < 0 else code
+            if code:
+                return code
+    return ct_status
 
 
 # ---------------------------------------------------------------------------
@@ -28968,6 +35753,8 @@ DAEMON_DEFAULT_IDLE_MINUTES = 30.0
 # memory grows past the limit is replaced after its job.
 DAEMON_WORKER_IDLE_SECONDS = float(os.environ.get("L2_DAEMON_WORKER_IDLE", "300"))
 DAEMON_WORKER_MAX_RSS = int(float(os.environ.get("L2_DAEMON_WORKER_MAX_RSS_MB", "1024")) * 1024 * 1024)
+# A worker is replaced after this many jobs (0: never), whatever its memory.
+DAEMON_WORKER_MAX_JOBS = int(os.environ.get("L2_DAEMON_WORKER_MAX_JOBS", "1000"))
 DAEMON_REQUEST_LOGS_KEPT = 200
 # Settings a daemon takes when it starts; reported by status so the client can
 # show where the running daemon differs (main._DAEMON_START_ENV).
@@ -29167,6 +35954,11 @@ def _run_cli_captured(
             stderr_file.close()
 
 
+# Whether the last compile reused the build cache's assembly (cli sets it;
+# a daemon job's child reports it to the worker, the worker to the daemon).
+_LAST_BUILD_CACHE_HIT = [False]
+_LAST_JOB_CACHE_HIT = [False]
+
 # Environment variables that apply to one compile: a daemon job runs with the
 # client's values (set or unset), as a compile without the daemon would.
 # main.py keeps the same list.
@@ -29181,16 +35973,31 @@ def _sanitize_job_env(raw: Any) -> Dict[str, Optional[str]]:
             if name in _DAEMON_JOB_ENV and (value is None or (isinstance(value, str) and "\x00" not in value))}
 
 
-def _apply_job_env(job_env: Dict[str, Optional[str]]) -> None:
-    """In a forked job: take the client's values.  When the cache settings
-    differ from the worker's, drop what the worker cached in memory and the
-    pack files it opened, as a fresh process would not have them."""
+def _sanitize_client_env(raw: Any) -> Optional[Dict[str, str]]:
+    """The client's whole environment, for the programs a job runs and the
+    compile-time code that reads it (None from an older client)."""
+    if not isinstance(raw, dict):
+        return None
+    return {name: value for name, value in raw.items()
+            if isinstance(name, str) and isinstance(value, str) and name and "=" not in name
+            and "\x00" not in name and "\x00" not in value}
+
+
+def _apply_job_env(job_env: Dict[str, Optional[str]], client_env: Optional[Dict[str, str]] = None) -> None:
+    """In a forked job: take the client's values (its whole environment,
+    when it sent it: what the program run by --ct-run-main, --script or
+    --leak-check sees).  When the cache settings differ from the worker's,
+    drop what the worker cached in memory and the pack files it opened, as a
+    fresh process would not have them."""
     before = (os.environ.get("L2_ASM_CACHE"), os.environ.get("L2_ASM_CACHE_DIR"))
     for name, value in job_env.items():
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
+    if client_env is not None:
+        os.environ.clear()
+        os.environ.update(client_env)
     if (os.environ.get("L2_ASM_CACHE"), os.environ.get("L2_ASM_CACHE_DIR")) != before:
         global _ASM_CODE_STORE, _PEEPHOLE_STORE
         _ASM_CODE_STORE = _CachePack()
@@ -29211,11 +36018,14 @@ def _run_cli_isolated(
     child_finished: Optional[Callable[[], None]] = None,
     job_env: Optional[Dict[str, Optional[str]]] = None,
     umask: Optional[int] = None,
+    client_env: Optional[Dict[str, str]] = None,
 ) -> Tuple[int, str, str]:
     """Run the canonical CLI in a forked child so native execution is contained."""
     import tempfile
 
-    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+    _LAST_JOB_CACHE_HIT[0] = False
+    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file, \
+            tempfile.TemporaryFile() as hit_file:
         sys.stdout.flush()
         sys.stderr.flush()
         child_pid = os.fork()
@@ -29223,8 +36033,8 @@ def _run_cli_isolated(
             try:
                 if tool_path is not None:
                     os.environ["PATH"] = tool_path
-                if job_env:
-                    _apply_job_env(job_env)
+                if job_env or client_env is not None:
+                    _apply_job_env(job_env or {}, client_env)
                 if umask is not None:
                     os.umask(umask)
                 os.setpgid(0, 0)
@@ -29236,6 +36046,8 @@ def _run_cli_isolated(
                     event_observer=event_observer,
                     output_files=(stdout_file, stderr_file),
                 )
+                if _LAST_BUILD_CACHE_HIT[0]:
+                    os.write(hit_file.fileno(), b"1")
             except BaseException:
                 import traceback
 
@@ -29268,8 +36080,10 @@ def _run_cli_isolated(
             code = 1
         stdout_file.seek(0)
         stderr_file.seek(0)
+        hit_file.seek(0)
         stdout_text = stdout_file.read().decode("utf-8", errors="replace")
         stderr_text = stderr_file.read().decode("utf-8", errors="replace")
+        _LAST_JOB_CACHE_HIT[0] = hit_file.read() == b"1"
         return code, stdout_text, stderr_text
 
 
@@ -29282,6 +36096,7 @@ class _DaemonCompilerWorker:
         self.started = time.time()
         self.last_used = self.started
         self.jobs = 0
+        self.last_cache_hit = False
         self.process = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), "--daemon-worker"],
             stdin=subprocess.PIPE,
@@ -29304,6 +36119,7 @@ class _DaemonCompilerWorker:
         cwd: Optional[str] = None,
         umask: Optional[int] = None,
         trusted_dirs: Optional[str] = None,
+        client_env: Optional[Dict[str, str]] = None,
     ) -> Tuple[int, str, str]:
         if self.process.poll() is not None or self.process.stdin is None or self.process.stdout is None:
             raise RuntimeError("compiler worker is not running")
@@ -29319,6 +36135,7 @@ class _DaemonCompilerWorker:
             "cwd": cwd,
             "umask": umask,
             "trusted_dirs": trusted_dirs,
+            "client_env": client_env,
         }
         self.process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
         self.process.stdin.flush()
@@ -29335,6 +36152,7 @@ class _DaemonCompilerWorker:
                     event_observer(record)
                 continue
             if kind == "result":
+                self.last_cache_hit = bool(message.get("cache_hit"))
                 return (
                     int(message.get("code", 1)),
                     str(message.get("stdout", "")),
@@ -29494,8 +36312,10 @@ def _daemon_worker_serve() -> int:
                 child_finished=_child_finished,
                 job_env=_sanitize_job_env(request.get("job_env")),
                 umask=umask if isinstance(umask, int) and 0 <= umask <= 0o777 else None,
+                client_env=_sanitize_client_env(request.get("client_env")),
             )
-            _send({"kind": "result", "code": code, "stdout": stdout_text, "stderr": stderr_text})
+            _send({"kind": "result", "code": code, "stdout": stdout_text, "stderr": stderr_text,
+                   "cache_hit": _LAST_JOB_CACHE_HIT[0]})
             if stopping:
                 break
     finally:
@@ -29548,6 +36368,9 @@ class _IntegratedCompilerDaemon:
         self._source_cache: "OrderedDict[str, Tuple[Tuple[int, int, int, int], str]]" = OrderedDict()
         self._source_cache_limit = 128
         self._cache_hits = 0
+        # Compiles the build cache answered (assembly reused) and the rest.
+        self._build_cache_hits = 0
+        self._build_cache_misses = 0
         self._cache_misses = 0
         self.reload_requested = threading.Event()
         self.stop_event = threading.Event()
@@ -29765,6 +36588,9 @@ class _IntegratedCompilerDaemon:
             if worker.process.poll() is None and not worker.retire and _process_rss(worker.process.pid) > DAEMON_WORKER_MAX_RSS:
                 self.log.info("worker %s over the memory limit; replacing it", worker.process.pid)
                 worker.retire = True
+            if not worker.retire and DAEMON_WORKER_MAX_JOBS and worker.jobs >= DAEMON_WORKER_MAX_JOBS:
+                self.log.info("worker %s ran %d jobs; replacing it", worker.process.pid, worker.jobs)
+                worker.retire = True
             worker.busy = False
             if worker.process.poll() is not None or worker.retire:
                 if worker in self._compiler_workers:
@@ -29874,6 +36700,7 @@ class _IntegratedCompilerDaemon:
         cwd: Optional[str] = None,
         umask: Optional[int] = None,
         trusted_dirs: Optional[str] = None,
+        client_env: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         req_id, began = uuid.uuid4().hex[:12], time.perf_counter_ns()
         for index, arg in enumerate(argv):
@@ -29908,6 +36735,7 @@ class _IntegratedCompilerDaemon:
                 cwd=cwd,
                 umask=umask,
                 trusted_dirs=trusted_dirs,
+                client_env=client_env,
             )
         except Exception as exc:
             # Infrastructure failure (worker crashed or was terminated), not a
@@ -29922,7 +36750,11 @@ class _IntegratedCompilerDaemon:
 
         result = {"ok": True, "code": return_code, "stdout": stdout, "stderr": stderr}
         stdout_text, stderr_text = result["stdout"], result["stderr"]
-        cache_hit = "[v1] cache hit for " in stdout_text
+        cache_hit = bool(getattr(worker, "last_cache_hit", False)) or "[v1] cache hit for " in stdout_text
+        if cache_hit:
+            self._build_cache_hits += 1
+        else:
+            self._build_cache_misses += 1
         record = {
             "id": req_id,
             "source": str(source_path or "<command>"),
@@ -29973,6 +36805,7 @@ class _IntegratedCompilerDaemon:
             "settings": self.settings(),
             "recent_compilations": list(self.history),
             "cache_stats": {"entries": len(self._source_cache), "hits": self._cache_hits, "misses": self._cache_misses, "bytes": cache_bytes},
+            "build_cache_stats": {"hits": self._build_cache_hits, "misses": self._build_cache_misses},
             "event_bus_stats": self.bus.stats(),
         }
 
@@ -30076,6 +36909,7 @@ class _IntegratedCompilerDaemon:
                 cwd,
                 umask,
                 trusted,
+                _sanitize_client_env(payload.get("client_env")),
             )
         finally:
             with self._lock:

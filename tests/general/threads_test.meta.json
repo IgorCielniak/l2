@@ -1,0 +1,4 @@
+{
+  "description": "OS threads made with clone(2) on stacks of their own, futex mutexes, condition variables and semaphores, atomics; native code only (the VMs cannot run threads)",
+  "native_only": true
+}

@@ -1,0 +1,114 @@
+{
+  "name": "l2",
+  "displayName": "L2",
+  "description": "L2 language support: highlighting, indentation, snippets and the L2 language server (l2 lsp)",
+  "version": "0.1.0",
+  "publisher": "l2-lang",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IgorCielniak/l2.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Formatters"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:l2"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "l2",
+        "aliases": [
+          "L2",
+          "l2"
+        ],
+        "extensions": [
+          ".sl"
+        ],
+        "firstLine": "^#!.*\\bl2\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "l2",
+        "scopeName": "source.l2",
+        "path": "./syntaxes/l2.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.asm": "asm"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "l2",
+        "path": "./snippets/l2.json"
+      }
+    ],
+    "configuration": {
+      "title": "L2",
+      "properties": {
+        "l2.serverCommand": {
+          "type": "string",
+          "default": "l2",
+          "description": "The l2 command (a path, or a name on the PATH); the extension runs it with l2.serverArgs as the language server."
+        },
+        "l2.serverArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "lsp"
+          ],
+          "description": "Arguments that start the language server."
+        },
+        "l2.enableLanguageServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the language server (diagnostics, hover, go-to-definition, completion, references, rename, formatting). Without it the extension only highlights and indents."
+        },
+        "l2.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log the messages between VS Code and the language server (Output: L2 Language Server)."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "l2.restartServer",
+        "title": "L2: Restart Language Server"
+      }
+    ],
+    "configurationDefaults": {
+      "[l2]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.wordBasedSuggestions": "off"
+      }
+    }
+  },
+  "scripts": {
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.0"
+  }
+}

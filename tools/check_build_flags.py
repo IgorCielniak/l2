@@ -211,7 +211,7 @@ def run_all() -> None:
     s.b("without -D", compiled=True, nasm=1, ld=1, out="110")
     s.b("-I extra dir", "-I", str(S), compiled=True, out="110")
     for flag in ("--no-stack-check", "--no-loop-unroll", "--no-extern-type-check", "--no-folding", "--no-peephole",
-                 "--no-auto-inline", "--no-string-dedup", "--no-asm-opt", "-O0", "-O2"):
+                 "--no-auto-inline", "--no-string-dedup", "--no-asm-opt", "-O0", "-O2", "--fast-build", "--align"):
         s.b(f"{flag}", flag, compiled=True, out="110")
         s.b(f"{flag} again", flag, compiled=False, nasm=0, ld=0, out="110")
     s.b("-W all", "-W", "all", compiled=True, out="110")

@@ -1,0 +1,55 @@
+/usr/lib/libc.so.6  base=libc.so.6 dir=/usr/lib ext=.6   stem=libc.so
+/usr/lib/           base=lib       dir=/usr   ext=     stem=lib
+usr                 base=usr       dir=.      ext=     stem=usr
+/usr                base=usr       dir=/      ext=     stem=usr
+/                   base=/         dir=/      ext=     stem=/
+a//b.txt            base=b.txt     dir=a      ext=.txt stem=b
+archive.tar.gz      base=archive.tar.gz dir=.      ext=.gz  stem=archive.tar
+.bashrc             base=.bashrc   dir=.      ext=     stem=.bashrc
+dir.d/file          base=file      dir=dir.d  ext=     stem=file
+a/..                base=..        dir=a      ext=     stem=..
+name.               base=name.     dir=.      ext=.    stem=name
+                    base=          dir=.      ext=     stem=
+[a/b]
+[a/b]
+[/b]
+[b]
+[a/]
+[/etc/passwd]
+0
+0
+-17
+exists=1 dir=1 file=0
+6
+7
+13
+1
+1
+exists=1 dir=0 file=1
+ok=1 len=13 hello
+ world
+-2
+0
+0
+1
+-17
+0
+-2
+a=0 b=1
+2 entries: b.txt x/
+9 entries: Beta _x alpha alpha2 b.txt b10 b2 x/ zeta
+listdir failed: -20
+listdir failed: -2
+ok=0 len=-2 addr=0
+-2
+-2
+0
+-2
+0
+0
+0
+0
+-2
+0
+0
+-36

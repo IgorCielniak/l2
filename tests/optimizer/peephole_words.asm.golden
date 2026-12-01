@@ -1,0 +1,321 @@
+w_w_2ddup_2ddrop:
+    ret
+w_w_2dswap_2dswap:
+    jmp w__2d
+
+w_w_2dover_2ddrop:
+    jmp w__2d
+
+w_w_2ddup_2dnip:
+    ret
+w_w_2d2dup_2d2drop:
+    jmp w__2d
+
+w_w_2d2swap_2d2swap:
+    call w__2d
+    call w__2d
+    jmp w__2d
+
+w_w_2drot_2drot_2drot:
+    call w__2d
+    jmp w__2d
+
+w_w_2drot_2d_2drot:
+    call w__2d
+    jmp w__2d
+
+w_w_2d_2drot_2drot:
+    call w__2d
+    jmp w__2d
+
+w_w_2ddrop_2ddrop:
+    jmp w__2drop
+
+w_w_2dover_2dover:
+    call w__2dup
+    call w__2d
+    call w__2d
+    jmp w__2d
+
+w_w_2dinc_2ddec:
+    ret
+w_w_2ddec_2dinc:
+    ret
+w_w_2dneg_2dneg:
+    ret
+w_w_2dbitnot_2dbitnot:
+    ret
+w_w_2dbnot_2dbnot:
+    ret
+w_w_2dabs_2dabs:
+    jmp w_abs
+
+w_w_2dswap_2ddrop:
+    jmp w_nip
+
+w_w_2dswap_2dover:
+    call w_tuck
+    call w__2d
+    jmp w__2d
+
+w_w_2dswap_2dnip:
+    jmp w_drop
+
+w_w_2dnip_2ddrop:
+    jmp w__2drop
+
+w_w_2dtuck_2ddrop:
+    call w_swap
+    jmp w__2d
+
+w_w_2dswap_2d_2b:
+    jmp w__2b
+
+w_w_2dswap_2d_2a:
+    jmp w__2a
+
+w_w_2dswap_2d_3d_3d:
+    jmp w__3d_3d
+
+w_w_2dswap_2d_21_3d:
+    jmp w__21_3d
+
+w_w_2dswap_2dband:
+    jmp w_band
+
+w_w_2dswap_2dbor:
+    jmp w_bor
+
+w_w_2dswap_2dbxor:
+    jmp w_bxor
+
+w_w_2dswap_2dand:
+    jmp w_and
+
+w_w_2dswap_2dor:
+    jmp w_or
+
+w_w_2dswap_2dmin:
+    jmp w_min
+
+w_w_2dswap_2dmax:
+    jmp w_max
+
+w_w_2ddup_2dbor:
+    ret
+w_w_2ddup_2dband:
+    ret
+w_w_2ddup_2dbxor:
+    call w_drop
+    ; push 0
+    sub r12, 8
+    mov qword [r12], 0
+    ret
+w_w_2ddup_2d_3d_3d:
+    call w_drop
+    ; push 1
+    sub r12, 8
+    mov qword [r12], 1
+    ret
+w_w_2ddup_2d_2d:
+    call w_drop
+    ; push 0
+    sub r12, 8
+    mov qword [r12], 0
+    ret
+w_a:
+    call w_argc
+    ; push 6
+    sub r12, 8
+    mov qword [r12], 6
+    jmp w__2b
+
+w_b:
+    call w_argc
+    ; push 2
+    sub r12, 8
+    mov qword [r12], 2
+    jmp w__2b
+
+w_c:
+    call w_argc
+    ; push 10
+    sub r12, 8
+    mov qword [r12], 10
+    jmp w__2b
+
+w_show:
+    call w_puti
+    ; push 32
+    sub r12, 8
+    mov qword [r12], 32
+    jmp w_putc
+
+w_main:
+    call w_a
+    call w_w_2ddup_2ddrop
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dswap
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dover_2ddrop
+    call w_show
+    call w_a
+    call w_w_2ddup_2dnip
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2d2dup_2d2drop
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_a
+    call w_w_2d2swap_2d2swap
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_w_2drot_2drot_2drot
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_w_2drot_2d_2drot
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_w_2d_2drot_2drot
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_w_2ddrop_2ddrop
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dover_2dover
+    call w_show
+    ; push 10
+    sub r12, 8
+    mov qword [r12], 10
+    call w_putc
+    call w_a
+    call w_w_2dinc_2ddec
+    call w_show
+    call w_a
+    call w_w_2ddec_2dinc
+    call w_show
+    call w_a
+    call w_w_2dneg_2dneg
+    call w_show
+    call w_a
+    call w_w_2dbitnot_2dbitnot
+    call w_show
+    call w_a
+    call w_w_2dbnot_2dbnot
+    call w_show
+    call w_a
+    call w_neg
+    call w_w_2dabs_2dabs
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2ddrop
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dover
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dnip
+    call w_show
+    call w_a
+    call w_b
+    call w_c
+    call w_w_2dnip_2ddrop
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dtuck_2ddrop
+    call w_show
+    ; push 10
+    sub r12, 8
+    mov qword [r12], 10
+    call w_putc
+    call w_a
+    call w_b
+    call w_w_2dswap_2d_2b
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2d_2a
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2d_3d_3d
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2d_21_3d
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dband
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dbor
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dbxor
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dand
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dor
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dmin
+    call w_show
+    call w_a
+    call w_b
+    call w_w_2dswap_2dmax
+    call w_show
+    ; push 10
+    sub r12, 8
+    mov qword [r12], 10
+    call w_putc
+    call w_a
+    call w_w_2ddup_2dbor
+    call w_show
+    call w_a
+    call w_w_2ddup_2dband
+    call w_show
+    call w_a
+    call w_w_2ddup_2dbxor
+    call w_show
+    call w_a
+    call w_w_2ddup_2d_3d_3d
+    call w_show
+    call w_a
+    call w_w_2ddup_2d_2d
+    call w_show
+    ; push 10
+    sub r12, 8
+    mov qword [r12], 10
+    call w_putc
+    ; push 0
+    sub r12, 8
+    mov qword [r12], 0
+    ret

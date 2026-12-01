@@ -1,0 +1,16 @@
+usage: copy [options] source target
+copy: error: unknown option --bogus
+usage: copy [options] source target
+copy: error: unknown option -x
+usage: copy [options] source target
+copy: error: unknown option -x
+usage: copy [options] source target
+copy: error: option needs a value: --mode
+usage: copy [options] source target
+copy: error: option needs a value: -m
+usage: copy [options] source target
+copy: error: option takes no value: --verbose
+usage: copy [options] source target
+copy: error: missing argument target
+usage: copy [options] source target
+copy: error: missing argument source

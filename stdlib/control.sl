@@ -3,6 +3,7 @@
 # if/else/for/while/do instead of the built-in Python parser behavior.
 
 #ct-if-open [*] -> [*]
+# Compile time: opens an if frame (a branch on zero to a new label).
 word ct-if-open
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -15,6 +16,7 @@ end
 compile-only
 
 #ct-if-open-with-end [* | end_label] -> [*]
+# Compile time: opens an if frame whose end is end_label (an else-if chain's).
 word ct-if-open-with-end
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -28,11 +30,13 @@ end
 compile-only
 
 #if-base [*] -> [*]
+# Compile time: `if` without the else-if chain handling.
 word if-base ct-if-open end
 immediate
 compile-only
 
 #if [*] -> [*]
+# Compile time: `if`, also continuing an else-if chain (`else ... if` on one line).
 word if
 	ct-control-depth 0 > if-base
 		ct-control-peek
@@ -56,6 +60,7 @@ immediate
 compile-only
 
 #else [*] -> [*]
+# Compile time: `else`: the if frame's taken branch jumps to its end.
 word else
 	ct-control-pop >r
 	r@ "end" ct-control-get? dup nil? if-base
@@ -73,6 +78,7 @@ immediate
 compile-only
 
 #for [*] -> [*]
+# Compile time: `for`: a counted loop over the count on top.
 word for
 	"for_loop" ct-label-new
 	"for_end" ct-label-new
@@ -95,6 +101,7 @@ immediate
 compile-only
 
 #while [*] -> [*]
+# Compile time: `while`: opens the loop's test, until `do`.
 word while
 	"begin" ct-label-new
 	"end" ct-label-new
@@ -108,6 +115,7 @@ immediate
 compile-only
 
 #do [*] -> [*]
+# Compile time: `do`: the loop runs while the test left a nonzero value.
 word do
 	ct-control-pop >r
 	r@ "end" ct-control-get? "branch_zero" swap ct-op-emit
@@ -123,6 +131,7 @@ immediate
 compile-only
 
 #block-opener [*] -> [*]
+# Compile time: makes the next word open a block that `end` closes.
 word block-opener
 	ct-parser-consume token-lexeme ct-parser-register-block-opener
 end
@@ -130,6 +139,7 @@ immediate
 compile-only
 
 #control-override [*] -> [*]
+# Compile time: makes the next word a control word the parser hands to its definition.
 word control-override
 	ct-parser-consume token-lexeme ct-control-register-override
 end

@@ -1,0 +1,17 @@
+(word_definition
+  name: (word) @name) @definition.function
+
+(asm_definition
+  name: (word) @name) @definition.function
+
+(macro_definition
+  name: (word) @name) @definition.macro
+
+(const_declaration
+  name: (word) @name) @definition.constant
+
+(struct_definition
+  name: (word) @name) @definition.class
+
+(compile_time
+  name: (word) @name) @reference.call

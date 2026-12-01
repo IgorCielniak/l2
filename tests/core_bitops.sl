@@ -20,7 +20,7 @@ word main
     0 1 4 clamp puti cr
     3 1 4 clamp puti cr
     time 0 > puti cr
-    1 mem swap !
+    1 srand
     rand puti cr
     0
 end

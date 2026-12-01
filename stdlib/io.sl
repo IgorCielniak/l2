@@ -3,11 +3,13 @@
 import linux.sl
 
 #read [*, fd, buf | len] -> [* | bytes_read] || [* | neg_errno]
+# The read system call: bytes read (0 at the end of the input), or a negative errno.
 word read
     syscall.read
 end
 
 #input [*, buf | len] -> [* | bytes_read] || [* | neg_errno]
+# Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
 word input
     with buf len in
         FD_STDIN buf @ len @ read
@@ -197,41 +199,8 @@ word write_all
     end
 end
 
-#read_file2 [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_read_or_neg_errno]
-word read_file2
-    with path path_len buf len in
-        path @ O_RDONLY 0 syscall.open
-        dup 0 < if
-        else
-            with fd in
-                fd @ buf @ len @ read_all
-                with count in
-                    fd @ syscall.close drop
-                    count @
-                end
-            end
-        end
-    end
-end
-
-#write_file2 [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_written_or_neg_errno]
-word write_file2
-    with path path_len buf len in
-        path @ 577 438 syscall.open
-        dup 0 < if
-        else
-            with fd in
-                fd @ buf @ len @ write_all
-                with count in
-                    fd @ syscall.close drop
-                    count @
-                end
-            end
-        end
-    end
-end
-
 #getc_buffer [*] -> [* | addr]
+# The one-byte buffer getc reads into (the print buffer's first byte).
 :asm getc_buffer {
     lea rax, [rel print_buf]
     sub r12, 8
@@ -240,7 +209,8 @@ end
 }
 ;
 
-#getc [*] -> [* | char] [* | neg_error]
+#getc [*] -> [* | char] || [* | eof]
+# The next byte of standard input, or -1 at the end of the input or on an error.
 word getc
     getc_buffer 1 input
     dup 1 == if
@@ -251,6 +221,7 @@ word getc
 end
 
 #geti [*] -> [* | integer]
+# Reads a decimal integer from standard input, an optional - first, up to the end of the line or input (other characters are skipped).
 word geti
     1 >r
     getc
@@ -278,90 +249,8 @@ word geti
     r> *
 end
 
-#print [* | x] -> [*]
-:asm print (effects string-io) {
-    mov rax, [r12]      ; len or int value
-    lea r8, [rel dstack_top]
-    lea r9, [r12 + 16]
-    cmp r9, r8
-    ja .print_int
-    mov rbx, [r12 + 8]  ; possible address
-    cmp rax, 0
-    jl .print_int
-    lea r8, [rel data_start]
-    lea r9, [rel data_end]
-    cmp rbx, r8
-    jl .print_int
-    cmp rbx, r9
-    jge .print_int
-    ; treat as string: (addr below len)
-    mov rdx, rax        ; len
-    mov rsi, rbx        ; addr
-    add r12, 16         ; pop len + addr
-    test rdx, rdx
-    jz .str_newline_only
-    mov rax, 1
-    mov rdi, 1
-    syscall
-.str_newline_only:
-    mov byte [rel print_buf], 10
-    mov rax, 1
-    mov rdi, 1
-    lea rsi, [rel print_buf]
-    mov rdx, 1
-    syscall
-    ret
-.print_int:
-    mov rax, [r12]
-    add r12, 8
-    mov rbx, rax
-    mov r8, 0
-    cmp rbx, 0
-    jge .abs
-    neg rbx
-    mov r8, 1
-.abs:
-    lea rsi, [rel print_buf_end]
-    dec rsi
-    mov rcx, 0
-    mov r10, 10
-    cmp rbx, 0
-    jne .digits
-    dec rsi
-    mov byte [rsi], '0'
-    inc rcx
-    jmp .sign
-.digits:
-.loop:
-    xor rdx, rdx
-    mov rax, rbx
-    div r10
-    add dl, '0'
-    dec rsi
-    mov [rsi], dl
-    inc rcx
-    mov rbx, rax
-    test rbx, rbx
-    jne .loop
-.sign:
-    cmp r8, 0
-    je .finish_digits
-    dec rsi
-    mov byte [rsi], '-'
-    inc rcx
-.finish_digits:
-    mov byte [rsi + rcx], 10
-    inc rcx
-    mov rax, 1
-    mov rdi, 1
-    mov rdx, rcx
-    mov r9, rsi
-    mov rsi, r9
-    syscall
-}
-;
-
 #write_buf [*, addr | len] -> [*]
+# Writes len bytes at addr to standard output.
 :asm write_buf (effects string-io) {
     mov rdx, [r12]        ; len
     mov rsi, [r12 + 8]    ; addr
@@ -374,6 +263,7 @@ end
 ;
 
 #ewrite_buf [*, addr | len] -> [*]
+# Writes len bytes at addr to standard error.
 :asm ewrite_buf (effects string-io) {
     mov rdx, [r12]        ; len
     mov rsi, [r12 + 8]    ; addr
@@ -386,6 +276,7 @@ end
 ;
 
 #putc [* | char] -> [*]
+# Writes one byte to standard output.
 :asm putc {
     mov rax, [r12]
     add r12, 8
@@ -400,6 +291,7 @@ end
 ;
 
 #puti [* | int] -> [*]
+# Writes a signed integer in decimal to standard output (no newline).
 :asm puti {
     mov rax, [r12]      ; get int
     add r12, 8          ; pop
@@ -412,7 +304,7 @@ end
 .puti_pos:
     lea rsi, [rel print_buf_end]
     mov rcx, 0
-    mov r10, 10
+    mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
     cmp rbx, 0
     jne .puti_digits
     dec rsi
@@ -421,14 +313,17 @@ end
     jmp .puti_sign
 .puti_digits:
 .puti_loop:
-    xor rdx, rdx
     mov rax, rbx
-    div r10
-    add dl, '0'
+    mul r10
+    shr rdx, 3          ; rdx = rbx / 10
+    lea rax, [rdx + rdx*4]
+    add rax, rax
+    sub rbx, rax        ; rbx = the last digit
+    add bl, '0'
     dec rsi
-    mov [rsi], dl
+    mov [rsi], bl
     inc rcx
-    mov rbx, rax
+    mov rbx, rdx
     test rbx, rbx
     jne .puti_loop
 .puti_sign:
@@ -447,12 +342,13 @@ end
 ;
 
 #putu [* | uint] -> [*]
+# Writes an unsigned integer in decimal to standard output (no newline).
 :asm putu {
     mov rbx, [r12]      ; get uint
     add r12, 8          ; pop
     lea rsi, [rel print_buf_end]
     mov rcx, 0
-    mov r10, 10
+    mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
     cmp rbx, 0
     jne .putu_digits
     dec rsi
@@ -461,14 +357,17 @@ end
     jmp .putu_done
 .putu_digits:
 .putu_loop:
-    xor rdx, rdx
     mov rax, rbx
-    div r10
-    add dl, '0'
+    mul r10
+    shr rdx, 3          ; rdx = rbx / 10
+    lea rax, [rdx + rdx*4]
+    add rax, rax
+    sub rbx, rax        ; rbx = the last digit
+    add bl, '0'
     dec rsi
-    mov [rsi], dl
+    mov [rsi], bl
     inc rcx
-    mov rbx, rax
+    mov rbx, rdx
     test rbx, rbx
     jne .putu_loop
 .putu_done:
@@ -480,10 +379,47 @@ end
 }
 ;
 
+#u>str [* | uint] -> [*, addr | len]
+# The decimal digits of an unsigned cell, in the print buffer: valid until
+# the next puti, putu or u>str.
+:asm u>str {
+    mov rbx, [r12]      ; get uint
+    lea rsi, [rel print_buf_end]
+    mov rcx, 0
+    mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
+    cmp rbx, 0
+    jne .ustr_loop
+    dec rsi
+    mov byte [rsi], '0'
+    inc rcx
+    jmp .ustr_done
+.ustr_loop:
+    mov rax, rbx
+    mul r10
+    shr rdx, 3          ; rdx = rbx / 10
+    lea rax, [rdx + rdx*4]
+    add rax, rax
+    sub rbx, rax        ; rbx = the last digit
+    add bl, '0'
+    dec rsi
+    mov [rsi], bl
+    inc rcx
+    mov rbx, rdx
+    test rbx, rbx
+    jne .ustr_loop
+.ustr_done:
+    mov [r12], rsi      ; addr
+    sub r12, 8
+    mov [r12], rcx      ; len
+}
+;
+
 #cr [*] -> [*]
+# Writes a newline to standard output.
 inline word cr 10 putc end
 
 #puts [*, addr | len] -> [*]
+# Writes len bytes at addr, then a newline, to standard output.
 inline word puts write_buf cr end
 
 #ecr [*] -> [*]

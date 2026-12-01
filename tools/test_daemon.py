@@ -67,6 +67,16 @@ class DaemonTests(unittest.TestCase):
                 )
                 self.assertEqual(start_override.get("code"), 0, start_override)
                 self.assertIn("hello world\n24\n", start_override.get("stdout", ""))
+                # A program run by a job sees the client's environment, not
+                # the worker's (nor a previous job's).
+                with tempfile.NamedTemporaryFile("w", suffix=".sl", dir=root, delete=False) as probe:
+                    probe.write('import stdlib.sl\nimport process.sl\n'
+                                'word main "L2_ENV_PROBE" getenv drop puts 0 end\n')
+                for value in ("first", "second"):
+                    env_result = daemon._run([probe.name, "--no-artifact", "--ct-run-main"], False, None,
+                                             client_env={**os.environ, "L2_ENV_PROBE": value})
+                    self.assertEqual(env_result.get("code"), 0, env_result)
+                    self.assertEqual(env_result.get("stdout", "").splitlines()[0], value)
                 after_start_override = daemon._run(["tests/general/hello.sl", "--no-artifact"], False, None)
                 self.assertEqual(after_start_override.get("code"), 0, after_start_override)
                 self.assertEqual(len(daemon._compiler_workers), 1)

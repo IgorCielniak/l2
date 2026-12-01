@@ -1,0 +1,122 @@
+{
+  "word definition": {
+    "prefix": "word",
+    "body": [
+      "#${1:name} [${2:*}] -> [${3:*}]",
+      "word ${1:name}",
+      "    $0",
+      "end"
+    ],
+    "description": "A word with its stack-effect comment"
+  },
+  "main": {
+    "prefix": "main",
+    "body": [
+      "import stdlib.sl",
+      "",
+      "word main",
+      "    $0",
+      "    0",
+      "end"
+    ],
+    "description": "A program's main word"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if",
+      "    $0",
+      "end"
+    ]
+  },
+  "if else": {
+    "prefix": "ifelse",
+    "body": [
+      "if",
+      "    $1",
+      "else",
+      "    $0",
+      "end"
+    ]
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for",
+      "    $0",
+      "end"
+    ],
+    "description": "Run the body N times (r@ is the counter)"
+  },
+  "while": {
+    "prefix": "while",
+    "body": [
+      "while ${1:dup 0 >} do",
+      "    $0",
+      "end"
+    ]
+  },
+  "begin again": {
+    "prefix": "begin",
+    "body": [
+      "begin",
+      "    $0",
+      "again"
+    ]
+  },
+  "with": {
+    "prefix": "with",
+    "body": [
+      "with ${1:a b} in",
+      "    $0",
+      "end"
+    ],
+    "description": "Pop the top values into named locals"
+  },
+  "match": {
+    "prefix": "match",
+    "body": [
+      "match",
+      "    [${1:0}] => $2",
+      "    [_] => $0",
+      "end"
+    ]
+  },
+  "macro": {
+    "prefix": "macro",
+    "body": [
+      "macro ${1:name} (${2:x})",
+      "    `$0` emit",
+      ";"
+    ]
+  },
+  "asm": {
+    "prefix": ":asm",
+    "body": [
+      ":asm ${1:name} {",
+      "    $0",
+      "} ;"
+    ]
+  },
+  "struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name}",
+      "    field ${2:x} ${3:8}",
+      "end"
+    ]
+  },
+  "extern": {
+    "prefix": "extern",
+    "body": [
+      "extern ${1:long} ${2:name}(${3:long n})"
+    ],
+    "description": "A C function with its signature"
+  },
+  "import": {
+    "prefix": "import",
+    "body": [
+      "import ${1:stdlib}.sl"
+    ]
+  }
+}

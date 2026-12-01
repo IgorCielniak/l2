@@ -1,0 +1,362 @@
+/**
+ * @file Tree-sitter grammar for L2, the stack language compiled to x86-64
+ * @license Apache-2.0
+ *
+ * The tokens follow the compiler's reader: a word is a run of characters
+ * other than whitespace, the quote characters, `#` and the separators
+ * ( ) [ ] { } ; , -- so `foo#bar` is the word foo and a comment, and `1+`
+ * or `2dup` are words, not numbers.
+ *
+ * Definitions and control structures nest.  Two things the compiler decides
+ * by line, which a context-free grammar cannot see, come from the external
+ * scanner (src/scanner.c):
+ *   - an `end` in column 0 always closes the definition it is in: blocks
+ *     still open there (a block opener the grammar does not know, a missing
+ *     `end`) are closed with it, so one mistake never spills into the next
+ *     definition;
+ *   - `else <condition> if` on one line continues an else-chain that a
+ *     single `end` closes (an `if` on a later line nests).
+ * L2 code can define its own syntax (macros, token hooks, block openers);
+ * the grammar knows the built-in forms and the stdlib's loop macros, and
+ * anything else is a plain word.
+ */
+
+/// <reference types="tree-sitter-cli/dsl" />
+// @ts-check
+
+// Characters that end a word (the compiler's separators, quotes, comments).
+const WORD_BODY = /[^\s#"'`()\[\]{};,]+/;
+
+module.exports = grammar({
+  name: 'l2',
+
+  word: $ => $.word,
+
+  extras: $ => [/\s/, $.effect_comment, $.comment],
+
+  externals: $ => [
+    $._definition_end,
+    $._implicit_end,
+    $._else_chain,
+    $._chain_if,
+    $._error_sentinel,
+  ],
+
+  rules: {
+    source_file: $ => repeat($._top_level_item),
+
+    _top_level_item: $ => choice(
+      $.word_definition,
+      $.asm_definition,
+      $.macro_definition,
+      $.struct_definition,
+      $.const_declaration,
+      $.import_statement,
+      $.cimport_statement,
+      $.extern_declaration,
+      $.callback_declaration,
+      $.preprocessor_directive,
+      $.flags_directive,
+      $.priority_directive,
+      $.compile_time,
+      $.modifier,
+      $._atom,
+      ']',
+      ';',
+    ),
+
+    // ----------------------------------------------------------------
+    // Definitions
+
+    // word NAME ... end
+    word_definition: $ => seq(
+      'word',
+      field('name', $.word),
+      repeat($._item),
+      $._closing_end,
+    ),
+
+    // :asm NAME [( effects ... )] { raw assembly } ;
+    asm_definition: $ => seq(
+      ':asm',
+      field('name', $.word),
+      optional(field('effects', $.asm_effects)),
+      '{',
+      optional(field('body', $.asm_body)),
+      '}',
+      ';',
+    ),
+
+    asm_effects: $ => seq('(', repeat($.word), ')'),
+
+    // The body is raw NASM: a `}` inside a `;` comment or a quoted string
+    // does not close it.
+    asm_body: _ => token(repeat1(choice(
+      /[^}"'`;]/,
+      /;[^\n]*/,
+      /"[^"\n]*"?/,
+      /'[^'\n]*'?/,
+      /`[^`\n]*`?/,
+    ))),
+
+    // macro NAME [(params)] body ;
+    // A `;` in the body (an argument to a macro that reads up to one)
+    // would be an item elsewhere; here it ends the definition.
+    macro_definition: $ => prec(1, seq(
+      'macro',
+      field('name', $.word),
+      optional(field('parameters', $.parameters)),
+      repeat($._item),
+      ';',
+    )),
+
+    // `(` right after a macro's name opens its parameter list, never a
+    // `(` word of the body.
+    parameters: $ => prec(1, seq('(', repeat($.word), ')')),
+
+    // struct NAME field x 8 ... end, cstruct / cunion NAME cfield x i64 ... end
+    struct_definition: $ => seq(
+      field('kind', choice('struct', 'cstruct', 'cunion')),
+      field('name', $.word),
+      repeat($.field_declaration),
+      $._closing_end,
+    ),
+
+    field_declaration: $ => seq(
+      choice('field', 'cfield'),
+      field('name', $.word),
+      repeat(choice($.word, $.number)),
+    ),
+
+    // const NAME VALUE
+    const_declaration: $ => seq(
+      'const',
+      field('name', $.word),
+      field('value', choice($.number, $.string, $.char, $.word, $.word_pointer)),
+    ),
+
+    // import path/to/file.sl [as alias]
+    import_statement: $ => seq(
+      'import',
+      field('path', choice(alias($.word, $.path), $.string)),
+      optional(seq('as', field('alias', $.word))),
+    ),
+
+    // cimport "header.h" [as alias]
+    cimport_statement: $ => seq(
+      'cimport',
+      field('path', $.string),
+      optional(seq('as', field('alias', $.word))),
+    ),
+
+    // extern NAME [IN OUT]   or   extern <C return type> NAME(<params>)
+    extern_declaration: $ => prec.right(seq(
+      'extern',
+      repeat1(choice($.word, $.number)),
+      optional($.c_parameters),
+    )),
+
+    // callback <C return type> NAME(<params>): NAME.cb is a C function pointer
+    callback_declaration: $ => seq(
+      'callback',
+      repeat1($.word),
+      $.c_parameters,
+    ),
+
+    c_parameters: $ => seq('(', repeat(choice($.word, $.number, ',')), ')'),
+
+    // Line-based directives the compiler handles before parsing.
+    preprocessor_directive: $ => choice(
+      seq(choice('ifdef', 'ifndef', 'define'), field('name', $.word)),
+      'elsedef',
+      'endif',
+    ),
+
+    flags_directive: $ => seq('flags', choice($.string, $.word)),
+
+    priority_directive: $ => seq('priority', choice($.number, $.word)),
+
+    compile_time: $ => seq('compile-time', field('name', $.word)),
+
+    // Written after a definition (`immediate`, `compile-only`, ...) or
+    // before one (`inline word`, `preserve word`).
+    modifier: _ => choice(
+      'immediate',
+      'compile-only',
+      'runtime',
+      'runtime-only',
+      'inline',
+      'preserve',
+      'noinline',
+    ),
+
+    // ----------------------------------------------------------------
+    // Code
+
+    _item: $ => choice(
+      $._atom,
+      $.if_block,
+      $.for_block,
+      $.while_block,
+      $.begin_block,
+      $.with_block,
+      $.match_block,
+      $.loop_block,
+      $.compile_time,
+      'break',
+      'continue',
+      'ret',
+      ']',
+      ';',
+    ),
+
+    _atom: $ => choice(
+      $.word,
+      $.number,
+      $.string,
+      $.char,
+      $.word_pointer,
+      $.splice,
+      $.quotation,
+      $.list,
+      '$(',
+      '(',
+      ')',
+      '{',
+      '}',
+      ',',
+    ),
+
+    // The `end` of a definition; one in column 0 comes from the scanner.
+    _closing_end: $ => choice('end', alias($._definition_end, 'end')),
+
+    // The `end` of a block; before a column-0 `end` the scanner closes the
+    // blocks still open without consuming anything.
+    _end: $ => choice('end', $._implicit_end),
+
+    if_block: $ => seq(
+      'if',
+      repeat($._item),
+      repeat(choice($.else_clause, $.else_if_clause)),
+      $._end,
+    ),
+
+    else_clause: $ => seq('else', repeat($._item)),
+
+    // else <condition> if <body>, the `if` on the line of the `else`
+    else_if_clause: $ => seq(
+      alias($._else_chain, 'else'),
+      repeat($._item),
+      alias($._chain_if, 'if'),
+      repeat($._item),
+    ),
+
+    for_block: $ => seq('for', repeat($._item), $._end),
+
+    while_block: $ => seq(
+      'while',
+      repeat($._item),
+      optional(seq('do', repeat($._item))),
+      $._end,
+    ),
+
+    begin_block: $ => seq('begin', repeat($._item), choice('again', $._implicit_end)),
+
+    // with a b c in ... end: locals
+    with_block: $ => seq(
+      'with',
+      repeat(field('local', $.word)),
+      'in',
+      repeat($._item),
+      $._end,
+    ),
+
+    // match [pattern] [when guard] => body ... end
+    match_block: $ => seq(
+      'match',
+      repeat(choice($.match_arm, $._item)),
+      $._end,
+    ),
+
+    match_arm: $ => seq(
+      field('pattern', alias($.list, $.pattern)),
+      optional($.guard),
+      '=>',
+    ),
+
+    guard: $ => seq('when', repeat($._item)),
+
+    // The stdlib's loop macros (arr.sl, gen.sl), closed by `end`.
+    loop_block: $ => seq(
+      choice('foreach', 'foreachwith', 'foreach_gen'),
+      repeat($._item),
+      $._end,
+    ),
+
+    // [ ... ]: a list literal, a match pattern, a BSS list
+    list: $ => seq('[', repeat(choice($._atom, ';')), ']'),
+
+    // `...`: tokens quoted as a compile-time Syntax value
+    quotation: $ => seq('`', repeat($._quoted_item), '`'),
+
+    _quoted_item: $ => choice(
+      $.word,
+      $.number,
+      $.string,
+      $.char,
+      $.word_pointer,
+      $.splice,
+      $.escaped_backtick,
+      // a quote in an assembler comment of a quoted :asm body
+      '\'',
+      '$(',
+      '(',
+      ')',
+      '[',
+      ']',
+      '{',
+      '}',
+      ';',
+      ',',
+    ),
+
+    escaped_backtick: _ => '\\`',
+
+    // ----------------------------------------------------------------
+    // Tokens
+
+    string: $ => seq(
+      '"',
+      repeat(choice($._string_content, $.escape_sequence)),
+      '"',
+    ),
+
+    _string_content: _ => token.immediate(prec(1, /[^"\\]+/)),
+
+    escape_sequence: _ => token.immediate(seq('\\', /(.|\r?\n)/)),
+
+    char: _ => token(seq(
+      '\'',
+      choice(/[^'\\\r\n]/, /\\x[0-9a-fA-F]{2}/, /\\[^\r\n]/),
+      '\'',
+    )),
+
+    // Decimal, 0x, 0b, 0o (with _ separators), floats; a sign is part of it.
+    number: _ => /[+-]?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][+-]?[0-9]+)?|\.[0-9][0-9_]*([eE][+-]?[0-9]+)?)/,
+
+    // $name, $name:kind -- a macro parameter or match binding
+    splice: _ => /\$[^\s#"'`()\[\]{};,]+/,
+
+    // &name -- a word pointer
+    word_pointer: _ => /&[^\s#"'`()\[\]{};,]+/,
+
+    // #name [inputs] -> [outputs]: a word's stack effect
+    effect_comment: _ => token(prec(1, /#[^\s#\[]+[ \t]+\[[^\n\r]*/)),
+
+    comment: _ => token(/#[^\n\r]*/),
+
+    // Anything else: a call, a local, a name.  Last, so that a number, a
+    // splice and a word pointer take precedence over it.
+    word: _ => WORD_BODY,
+  },
+});

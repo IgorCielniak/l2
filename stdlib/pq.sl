@@ -21,6 +21,8 @@ import stdlib.sl
 import hma.sl
 
 #pq_new [*] -> [* | pq]
+# A new, empty queue with room for 8 entries (it grows as needed); free
+# it with pq_free.
 word pq_new
     32 halloc
     dup 8 24 * halloc !
@@ -30,34 +32,46 @@ word pq_new
 end
 
 #pq_free [* | pq] -> [*]
+# Frees the queue and its entries.
 word pq_free
     dup @ hfree
     hfree
 end
 
 #pq_len [* | pq] -> [* | n]
+# The number of entries.
 word pq_len 8 + @ end
 
 #pq_empty [* | pq] -> [* | bool]
+# 1 when the queue has no entries, else 0.
 word pq_empty pq_len 0 == end
 
 #pq_entry [*, pq | i] -> [* | addr]
+# The address of entry i in heap order (entry 0 comes out next); i is
+# not checked.
 word pq_entry
     24 * swap @ +
 end
 
 # Entry fields.
+
 #pq_prio@ [* | entry] -> [* | prio]
+# The entry's priority.
 word pq_prio@ @ end
 #pq_seq@ [* | entry] -> [* | seq]
+# The entry's insertion number, which orders equal priorities.
 word pq_seq@ 8 + @ end
 #pq_value@ [* | entry] -> [* | value]
+# The entry's value.
 word pq_value@ 16 + @ end
 #pq_prio! [*, entry | prio] -> [*]
+# Sets the entry's priority; the heap order is not restored.
 word pq_prio! ! end
 #pq_seq! [*, entry | seq] -> [*]
+# Sets the entry's insertion number; the heap order is not restored.
 word pq_seq! swap 8 + swap ! end
 #pq_value! [*, entry | value] -> [*]
+# Sets the entry's value.
 word pq_value! swap 16 + swap ! end
 
 #pq_before [*, a | b] -> [* | bool]
@@ -73,6 +87,7 @@ word pq_before
 end
 
 #pq_swap_entries [*, a | b] -> [*]
+# Exchanges the contents of entries a and b.
 word pq_swap_entries
     with a b in
         0
@@ -87,6 +102,8 @@ word pq_swap_entries
 end
 
 #pq_sift_up [*, pq | i] -> [*]
+# Moves entry i toward the root while it comes out before its parent
+# (restores the heap order after a push).
 word pq_sift_up
     with q i in
         while i @ 0 > do
@@ -100,6 +117,8 @@ word pq_sift_up
 end
 
 #pq_sift_down [*, pq | i] -> [*]
+# Moves entry i down, swapping it with the child that comes out first,
+# while that child comes out before it (restores the order after a pop).
 word pq_sift_down
     with q i in
         while 1 do
@@ -117,6 +136,8 @@ word pq_sift_down
 end
 
 #pq_push [*, pq, priority | value] -> [* | pq]
+# Adds value with the given priority, doubling the entry array when it
+# is full; returns pq (the same address).
 word pq_push
     with q p v in
         q @ pq_len q @ 16 + @ >= if

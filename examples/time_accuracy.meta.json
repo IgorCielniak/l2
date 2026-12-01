@@ -1,6 +1,6 @@
 {
-  "description": "runnable smoke check for monotonic sleep timing",
+  "description": "one second of monotonic_ns around sleep_one_second: the measured nanoseconds, between 1.0 and 1.5 s",
   "run_example": true,
-  "stdout_regex": "^\\d+\\n?$",
+  "stdout_regex": "^1[0-4]\\d{8}\\n$",
   "runtime_timeout": 10
 }

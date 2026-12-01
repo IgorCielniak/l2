@@ -22,51 +22,63 @@ sized_global h_state 40
 # ---- State accessors ----
 
 #h_init_flag@ [*] -> [* | flag]
+# 1 once the heap is initialized (hinit), 0 before that and after
+# hshutdown.
 word h_init_flag@
     h_state @
 end
 
 #h_init_flag! [* | flag] -> [*]
+# Sets the initialized flag; nothing else changes.
 word h_init_flag!
     h_state swap !
 end
 
 #h_free_head@ [*] -> [* | block]
+# The first block of the free list, or 0 when the list is empty.
 word h_free_head@
     h_state 8 + @
 end
 
 #h_free_head! [* | block] -> [*]
+# Sets the first block of the free list.
 word h_free_head!
     h_state 8 + swap !
 end
 
 #h_regions@ [*] -> [* | region]
+# The newest node (base, size, next) of the list of mapped regions, or 0.
 word h_regions@
     h_state 16 + @
 end
 
 #h_regions! [* | region] -> [*]
+# Sets the first node of the region list.
 word h_regions!
     h_state 16 + swap !
 end
 
 #h_grow_size@ [*] -> [* | bytes]
+# The smallest region mapped when the heap grows (set by hinit).
 word h_grow_size@
     h_state 24 + @
 end
 
 #h_grow_size! [* | bytes] -> [*]
+# Sets the smallest region mapped when the heap grows.
 word h_grow_size!
     h_state 24 + swap !
 end
 
 #h_alloc_count@ [*] -> [* | count]
+# The number of live halloc allocations; when hfree brings it to 0 the
+# heap is shut down.
 word h_alloc_count@
     h_state 32 + @
 end
 
 #h_alloc_count! [* | count] -> [*]
+# Sets the live allocation count.
 word h_alloc_count!
     h_state 32 + swap !
 end

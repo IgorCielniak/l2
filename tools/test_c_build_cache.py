@@ -86,7 +86,8 @@ class CBuildCacheTests(unittest.TestCase):
         with_foo = self.build("-D", "FOO")
         self.assertFalse(self.hit(with_foo))
         self.assertEqual(self.run_exe(), "with FOO\n")
-        self.assertFalse(self.hit(self.build()))
+        # Each option set keeps its own entry: going back hits.
+        self.assertTrue(self.hit(self.build()))
         self.assertEqual(self.run_exe(), "inc helper\n")
         self.assertFalse(self.hit(self.build("-O0")))
         self.assertFalse(self.hit(self.build("--no-stack-check")))

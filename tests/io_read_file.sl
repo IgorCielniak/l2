@@ -22,9 +22,9 @@ word main
                 end
                 buffer @ swap write_buf
 
-                path @ path_len @ buffer @ size @ read_file2
+                path @ path_len @ buffer @ size @ read_file
                 dup 0 < if
-                    "read_file2 failed: " puts
+                    "read_file failed: " puts
                     puti
                     1 exit
                 end
@@ -43,7 +43,7 @@ word main
                     else
                         drop 1 exit
                     end
-                    missing @ missing_len @ buffer @ size @ read_file2
+                    missing @ missing_len @ buffer @ size @ read_file
                     dup 0 < if
                         drop
                     else

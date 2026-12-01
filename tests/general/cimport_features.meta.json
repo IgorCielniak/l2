@@ -1,0 +1,4 @@
+{
+  "description": "cimport: #define and enum constants, unions, bitfields, arrays, nested structs, function-pointer fields and parameters",
+  "libs": ["libc.so.6"]
+}

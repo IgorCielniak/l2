@@ -909,8 +909,9 @@ class CVmParityTests(unittest.TestCase):
         self.assertIn("word 'list-new' is compile-time only and cannot be used at runtime", result.stderr)
 
     def test_cimport_declarations_match(self) -> None:
-        # cimport turns a header into the same extern and cstruct lines in
-        # both compilers (main.c's parser is built into a small harness).
+        # cimport turns a header into the same extern, cstruct, cunion and
+        # const lines in both compilers (main.c's parser is built into a
+        # small harness).
         headers = [ROOT / "tests/general/cimport_structs.h"]
         headers += [Path("/usr/include") / name for name in ("math.h", "string.h", "stdio.h", "stdlib.h", "pthread.h")]
         headers += sorted((ROOT / "raylib").rglob("raylib.h"))[:1]
@@ -930,8 +931,10 @@ class CVmParityTests(unittest.TestCase):
                 if not header.exists():
                     continue
                 with self.subTest(header=str(header)):
-                    text = compiler._preprocess_c_header(header, header.read_text(errors="replace"))
-                    expected = l2_main._parse_c_header_externs(text) + l2_main._parse_c_header_structs(text)
+                    raw = header.read_text(errors="replace")
+                    text = compiler._preprocess_c_header(header, raw)
+                    expected = (l2_main._parse_c_header_externs(text) + l2_main._parse_c_header_structs(text)
+                                + l2_main._parse_c_header_consts(raw, text))
                     result = subprocess.run([str(exe), str(header)], capture_output=True, text=True)
                     self.assertEqual([line for line in result.stdout.splitlines() if line], expected)
 

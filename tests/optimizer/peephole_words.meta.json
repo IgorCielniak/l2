@@ -1,0 +1,6 @@
+{
+  "description": "the peephole rules, each pinned by its word's asm (the stack cache, which makes most of them free, is off with --no-auto-inline)",
+  "compile_args": [
+    "--no-auto-inline"
+  ]
+}

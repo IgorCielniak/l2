@@ -36,7 +36,7 @@ def sources(selected: list) -> list:
         return [Path(s).resolve() for s in selected]
     found = sorted((ROOT / "tools" / "leak_check_cases").glob("*.sl"))
     for source in sorted((ROOT / "tests").rglob("*.sl")):
-        if "build" in source.parts or not source.with_suffix(".expected").exists():
+        if "build" in source.relative_to(ROOT).parts or not source.with_suffix(".expected").exists():
             continue
         meta = meta_of(source)
         if (meta.get("compile_only") or meta.get("expect_compile_error") or meta.get("expected_exit", 0)

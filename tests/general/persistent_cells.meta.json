@@ -1,0 +1,4 @@
+{
+  "description": "rand in async tasks and try in a generator keep to their own cells of persistent; srand",
+  "native_only": true
+}

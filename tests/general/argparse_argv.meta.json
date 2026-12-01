@@ -1,0 +1,4 @@
+{
+  "description": "ap_parse on the program's real argv (no argument starts with '-': the Python compiler's --ct-argv option cannot take such a value)",
+  "args": ["3", "x y", "again"]
+}

@@ -1,0 +1,5 @@
+{
+  "description": "a glider on a 40x24 board; the suite runs 4 generations without pauses (any argument)",
+  "run_example": true,
+  "args": ["quick"]
+}

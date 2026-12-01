@@ -1,0 +1,5 @@
+{
+  "description": "narrow integer and float arguments of callbacks extended by their types, a float result narrowed; native code only (the VMs cannot hand C a word)",
+  "libs": ["libc.so.6"],
+  "native_only": true
+}

@@ -40,8 +40,12 @@ word get_cell
 end
 
 #frame_sleep [*] -> [*]
+# With an argument (`game_of_life quick`: what the test suite runs) a few
+# generations without the pause between them.
+word quick? argc 1 > end
+
 word frame_sleep
-    FRAME_DELAY_NS sleep_ns
+    quick? if else FRAME_DELAY_NS sleep_ns end
 end
 
 #set_cell [*, grid, x, y | value] -> [*]
@@ -188,7 +192,7 @@ word main
 
     term_enter
 
-    GENERATIONS for
+    quick? if 4 else GENERATIONS end for
         term_clear_home
         over print_board
         frame_sleep

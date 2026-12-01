@@ -1,0 +1,4 @@
+{
+  "description": "a struct named by its typedef passed and returned by value",
+  "libs": ["libc.so.6"]
+}

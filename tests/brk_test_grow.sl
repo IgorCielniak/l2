@@ -9,7 +9,10 @@ import stdlib/mem.sl
     mov [r12], rax
 } ;
 
+# Moving the program break up by a page: brk returns the new break, 4096
+# above the old one.
 word main
     brk_current dup puti cr
-    4096 + brk puti cr
+    dup 4096 + brk swap - puti cr
+    0
 end

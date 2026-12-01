@@ -27,6 +27,8 @@ end
 compile-only
 
 #macros-off [*] -> [*]
+# Until `macros-on`, compiles each macro name as a call to an ordinary
+# word of that name instead of expanding it.
 word macros-off
 	"macro-switch" ct-lang-exists? 0 == if
 		"macro-switch" ct-lang-create drop

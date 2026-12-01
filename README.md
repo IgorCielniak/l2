@@ -62,6 +62,7 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 **Optional:**
 
+- A C compiler (`cc`), to build `l2c` and the runtime library `libl2`.
 - `keystone-engine` is used by the runtime JIT path when available. The repo vendors a copy and the build script can fetch it automatically, so the JIT is available in typical local builds without a system-wide Keystone install.
 
 ### Your First L2 Program
@@ -72,9 +73,13 @@ Create `hello.sl`:
 import stdlib.sl
 
 word main
-  "Hello, World!\n" puts
+  "Hello, World!" puts      # puts ends the line
   0
 end
+```
+
+```output
+Hello, World!
 ```
 
 Compile and run:
@@ -84,12 +89,23 @@ python3 main.py hello.sl -o hello
 ./hello
 ```
 
+The second compiler, `l2c`, takes the same command line and builds the same
+program; it is written in C and needs a C compiler to build (see
+[l2c: the compiler in C](#l2c-the-compiler-in-c)):
+
+```bash
+bash tools/build_l2_lib.sh
+./build/l2c hello.sl -o hello
+```
+
 ### Running Tests & Examples
 
-Run the test suite:
+Run the test suite, with each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) for its
+modes and the full matrix):
 
 ```bash
 python3 test.py
+python3 test.py --compiler build/l2c
 ```
 
 Build and run examples:
@@ -125,9 +141,13 @@ end
 
 word main
   5 double
-  puti
+  puti cr       # cr: a newline
   0
 end
+```
+
+```output
+10
 ```
 
 #### Arithmetic, logic and bits
@@ -144,12 +164,17 @@ the CPU's divide error (SIGFPE), as in C; the compiler does not add checks.
 | `band` `bor` `bxor` | bitwise AND, OR, XOR |
 | `bnot` | bitwise complement |
 | `shl` `shr` `sar` | shift left, logical shift right, arithmetic shift right |
+| `rol` `ror` | rotate left, right |
+
+Shift and rotate counts are taken mod 64, as the CPU does (it uses the count's
+low 6 bits): `1 64 shl` is 1, not 0, and `1 65 shl` is 2. Constant folding gives
+the same results.
 
 ### Definitions & Control Flow
 
 Define reusable words with `word ... end`. Control flow uses `if`/`else`, counted `for` loops, `while ... do ... end`, and `begin ... again`; `break` leaves and `continue` restarts the innermost loop:
 
-```
+```l2
 import stdlib.sl
 
 word factorial
@@ -164,6 +189,10 @@ word main
   5 factorial puti cr   # prints: 120
   0
 end
+```
+
+```output
+120
 ```
 
 All definitions share one namespace across imported files. Defining a name
@@ -182,56 +211,112 @@ Compile-time code can inspect and change candidates with the
 
 ### Inline Assembly (`:asm` blocks)
 
-Drop into raw x86-64 when you need it:
+Drop into raw x86-64 when you need it. The body is NASM source (comments start
+with `;`), `r12` points at the top cell of the data stack, and the word pops its
+arguments by moving `r12`:
 
-```
+```l2
+import stdlib.sl
+
+#fast_memcpy [*, dst, src | len] -> [*]
 :asm fast_memcpy {
-    mov rsi, [r12]       # src
-    mov rdi, [r12 + 8]   # dst
-    mov rcx, [r12 + 16]  # size
+    mov rcx, [r12]        ; len (on top)
+    mov rsi, [r12 + 8]    ; src
+    mov rdi, [r12 + 16]   ; dst
+    add r12, 24           ; pop the three cells
     rep movsb
-};
-```
-
-### External C Functions
-
-Call C functions directly:
-
-```
-extern malloc 1 1         # takes 1 arg, returns 1 result
-extern free 1 0
+} ;
 
 word main
-  1024 malloc
-  free
+  16 alloc                  # dst
+  dup "hello" fast_memcpy   # copy the string's 5 bytes
+  dup 5 puts                # prints: hello
+  16 free
   0
 end
 ```
 
-In order to link with libc compile with `-lc` like this:
+```output
+hello
+```
+
+The [language reference](docs/reference.md#calling-convention) lists the registers an
+`:asm` body may use and what it must preserve.
+
+### External C Functions
+
+Call C functions directly. A declaration in C form says how each value is
+passed; the arguments are pushed in the C order (the last one on top), and a
+string literal ends with a NUL byte, so `"ff" drop` is a C string:
+
+```l2
+import stdlib.sl
+
+extern long labs(long n)
+extern long strtol(const char* s, char** end, int base)
+
+word main
+  -42 labs puti cr                 # prints: 42
+  "ff" drop 0 16 strtol puti cr    # prints: 255
+  0
+end
+```
+
+```output
+42
+255
+```
+
+The raw form gives only the number of arguments and results:
+
+```
+extern malloc 1 1         # takes 1 arg, returns 1 result
+```
+
+When the program calls a function declared in C form, the compiler links libc
+by itself (and libm when the function takes or returns a `double` or `float`).
+A program whose externs are all in the raw form needs `-lc`:
 
 ```
 python3 main.py file_name.sl -lc
 ```
 
+An extern has priority 1, above an ordinary word's 0, so it takes the place of
+an L2 word of the same name: `extern free 1 0` after `import stdlib.sl`
+replaces the stdlib's `free` (which unmaps L2 memory) everywhere, the stdlib's
+own uses included. `cimport "/usr/include/stdlib.h" as c` gives the C functions
+as `c.free`, `c.abs`, ... instead.
+
 ### Memory & Arrays
 
-Allocate and manipulate memory:
+Allocate and manipulate memory. `alloc` maps zeroed memory (an anonymous `mmap`),
+`!` and `@` store and load 8-byte cells, `c!` and `c@` single bytes, and `free`
+takes the address and the size that was allocated:
 
-```
+```l2
 import stdlib.sl
 
 word main
-  1000 alloc dup         # allocate, keep a copy
-  dup 0 + 42 !64         # store 42 at offset 0
-  dup 8 + 99 !64         # store 99 at offset 8
+  1000 alloc             # 1000 zeroed bytes
+  dup 42 !               # store the cell 42 at offset 0
+  dup 8 + 99 !           # store 99 at offset 8
+  dup 16 + 7 c!          # store the byte 7 at offset 16
 
-  dup 0 + @64 puti cr    # print 42
-  dup 8 + @64 puti cr    # print 99
+  dup @ puti cr          # prints: 42
+  dup 8 + @ puti cr      # prints: 99
+  dup 16 + c@ puti cr    # prints: 7
+  dup 24 + @ puti cr     # prints: 0
 
-  free
+  1000 free              # free takes the address and the size
   0
 end
+```
+
+```output
+42
+99
+7
+0
 ```
 
 ### Modules & Imports
@@ -251,6 +336,13 @@ Each file is imported once, at the point where the parser reaches its
 `import` line, so compile-time code that runs earlier (for example a
 tokenizer change) applies to files imported later.
 
+Imports are searched in the importing file's directory, then `.`, `./stdlib`, the `-I`
+paths, and finally the compiler's own directory and its `stdlib/`, so `import
+stdlib.sl` works from any directory. A file next to the importer therefore wins over a
+stdlib module of the same name; when that happens the compiler warns (`` `import async.sl`
+finds tests/async.sl, next to it, which hides stdlib/async.sl``). Write `import
+./async.sl` when the local file is the one meant.
+
 An import can put the file's names under a prefix:
 
 ```
@@ -266,6 +358,31 @@ still calls its C function (the part after the last dot), so `cimport ... as c`
 keeps a header's `puts` or `abs` from replacing the stdlib's. A file can be
 imported plainly and under an alias, or under several aliases.
 
+The stdlib's modules can be aliased too. Here `math.sl`, which `stdlib.sl` does
+not import, is reached only through `m.`:
+
+```l2
+import stdlib.sl
+import math.sl as m
+
+word main
+  2 10 m.ipow puti cr      # prints: 1024
+  12 18 m.gcd puti cr      # prints: 6
+  m.INT_MAX puti cr        # a constant of math.sl
+  0
+end
+```
+
+```output
+1024
+6
+9223372036854775807
+```
+
+Without a plain `import math.sl`, the bare name `ipow` is an unknown word. The
+files an aliased file imports are imported as usual, without the prefix (`math.sl`
+imports `stdlib.sl`, whose names stay unprefixed).
+
 ### Custom Frontends
 
 A file can hand its whole syntax to a frontend written in L2 by starting
@@ -278,8 +395,8 @@ frontend "libs/my_lang.sl" my-lang-parse
 The implementation is loaded once per compilation; its entry point (default
 `frontend-parse`, stack effect `text path -- tokens`) runs at compile time
 for each file that selects it and returns the canonical L2 tokens to parse.
-Imported files without a header use the importing file's frontend. Frontends
-are supported by the Python compiler only.
+Imported files without a header use the importing file's frontend. Both
+compilers support frontends.
 
 ---
 
@@ -596,13 +713,9 @@ compiler parses them: parameters, the `doc` metadata a library sets with
 python3 main.py source.sl [options] -o binary
 ```
 
-By default, `main.py` acts as a client and sends requests to a background
-compiler daemon. This keeps the compiler process warm and enables concurrent
-requests (for example, compile requests and future LSP/API requests).
-
 Common options:
 
-- `-o FILE`: Output executable name
+- `-o FILE`: Output executable name (default `a.out`)
 - `-l PATH`: Link against a library (`.so`, `.a`, or system lib like `c`)
 - `--check`: Parse and check without generating output
 - `--check-references`: Also report unknown words in every definition and macro, even
@@ -610,15 +723,105 @@ Common options:
   which keeps forward references working)
 - `--emit-asm`: Emit assembly (.asm file) without assembling/linking
 - `--no-artifact`: Skip final linking (useful with `--emit-asm`)
+- `-O0`, `-O1`, `-O2`, `--fast-build`: the optimization level (see
+  [Optimization levels](#optimization-levels))
 - `--force`: Rebuild everything (ignore cache)
 - `--force-stdlib`: Rebuild the daemon's pre-parsed stdlib (see below)
 - `--no-cache`: Skip compiler caches but allow tool-level incremental builds
 - `-v LEVEL`: Verbosity (1-3 for timing and diagnostics)
 - `--no-daemon`: Bypass the daemon for this invocation and run in-process
 
-Daemon mode is enabled by default. Set `L2_DAEMON=0` to disable it, or
-`L2_DAEMON=1` to enable it explicitly. `--daemon` requires the daemon: the compile
-fails instead of running in-process when the daemon cannot be used.
+`python3 main.py --help` lists every option.
+
+### l2c: the compiler in C
+
+L2 has two compilers for the same language: the Python compiler (`main.py`, with
+`l2_main.py`) and `l2c`, which is built from [main.c](main.c), the source of the
+runtime library too. For the same program and options both write byte-identical
+assembly, so the executables they build behave the same. Build `l2c` together with
+the library:
+
+```bash
+bash tools/build_l2_lib.sh     # build/l2c, build/libl2.a and build/libl2.so
+make                           # the same, through the Makefile
+```
+
+`l2c` compiles about ten times faster than the Python compiler:
+
+```bash
+./build/l2c program.sl -o program                       # an executable
+./build/l2c lib.sl --artifact shared --c-abi            # libLIB.so and LIB.h
+./build/l2c lib.sl --artifact static                    # libLIB.a (or: obj)
+./build/l2c program.sl --emit-asm -o program.asm
+```
+
+It takes the Python compiler's options (`./build/l2c --help`), with the same meaning,
+except those of the compile daemon (it has none, and starts in about a millisecond),
+`--ct-vm`, `--docs-html`, and the documentation server's (`--docs-serve`,
+`--docs-host`, `--docs-port`, `--docs-no-browser`, `--docs-root`, `--docs-all`,
+`--docs-include-tests`); `--no-daemon` and `--force-stdlib` are accepted and do
+nothing (`tools/test_c_flags.py` checks the options). `--docs` (with `--docs-query`),
+`--repl` and `--check-integrity` are in both.
+The `l2` command (`./l2 build`, `./l2 run`, ...) runs `main.py`; `L2_COMPILER=l2c`,
+or `--l2c` before a command's other options, makes it run `build/l2c`.
+
+As the Python compiler, it checks stack effects (`--no-stack-check`) and, with
+`--check-rstack`, the return stack (statically and at run time); optimizes (peephole
+rules, constant folding, unrolling of short constant loops, a stack cache that keeps values
+in registers within a word, inlining of small `:asm` words and of small words (`noinline`
+after a definition keeps it a call), tail calls, a pass over the assembly; `--no-peephole`,
+`--no-folding`, `--no-loop-unroll`, `--no-auto-inline`, `--no-asm-opt`, `-O0`, `-O2` for
+larger inlined words, `--fast-build` for none of it and no checks); reports errors and warnings with their
+code, location, source line, notes and help, going on after a parse error to report up to
+20 (`-W redefine`, `-W all`, `--Werror`); and runs a program under `--leak-check`, tracing
+its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`,
+`tools/c_stack_check_parity.py`, `tools/c_diagnostics_parity.py`,
+`tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
+compiler on the test suite, and `tools/c_asm_parity.py` compares the assembly.
+
+It keeps the Python compiler's build cache (in `<temp>/.l2cache/l2c`): an unchanged
+program with the same options is not compiled again (`-v 1` reports the hit), and nasm and
+the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
+rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
+A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
+event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
+`--no-events-json`) with the Python compiler's events and JSON form
+(`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
+`--macro-preview`, `--macro-profile`).  It looks for imports in `.`, `./stdlib`, the
+`-I` paths and then its own directory.
+
+### Optimization levels
+
+Both compilers have the same levels, and give the same code at each:
+
+| Level | What it does |
+|---|---|
+| `-O1` (the default) | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
+| `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code |
+| `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
+| `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
+
+`--fast-build` wins over `-O0`, and `-O0` over `-O2`. Words marked `inline` are
+inlined at every level, and a call right before a word returns becomes a jump at
+every level. A small `:asm` word is one of at most 8 instructions, without labels
+and without `rsp`. A `word` definition is not inlined automatically when `noinline`
+follows it, nor under `--check-rstack` (each word checks its own return) or
+`--leak-check` (the report names the words that mapped memory). The single passes
+can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
+`--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
+cache), `--no-asm-opt`. `--debug` keeps the stack cache off.
+
+### The compile daemon
+
+`main.py` does not compile in its own process: it sends each compile to a
+background daemon, which keeps the compiler loaded and a parsed copy of the stdlib
+in memory, so a compile does not pay for Python's start-up and the stdlib's parse.
+The first compile starts the daemon, and it exits by itself after 30 minutes without
+a compile. To stop it now, run `python3 main.py --daemon-stop` (`--daemon-kill`
+also ends the jobs that are running). To compile without it, pass `--no-daemon` for
+one compile, or set `L2_DAEMON=0` to turn it off (`L2_DAEMON=1` turns it on
+explicitly). `--daemon` requires the daemon: the compile fails instead of running
+in-process when the daemon cannot be used. `l2c` has no daemon.
 
 **One daemon per checkout.** `main.py` from any directory talks to the same daemon:
 it is found by the compiler checkout, the Python interpreter and an instance name, in
@@ -680,6 +883,8 @@ leading imports from those directories are pre-parsed too, so editing `main.sl` 
 the parsed project libraries until one of them changes. Only list directories whose
 compile-time code you trust, since it runs in the long-lived worker.
 
+### Running `main` while compiling, and the run-time checks
+
 `--ct-run-main` and `--script` run the program's `main` after parsing as native code.
 Compile-time code (macros, immediate and `compile-time` words, parser and output words)
 runs in the compile-time VM while parsing, as always; `main` is ordinary runtime code, so
@@ -687,7 +892,9 @@ it is built into a separate executable (`<temp-dir>/<name>.ctrun`, in which `CT`
 run as a child process with the compiler's stdin, stdout and stderr. Programs that switch
 native stacks (`stdlib/async.sl`) therefore work in these modes, `main` runs at full
 speed, and the run's exit status is the program's. A `main` already run by `compile-time
-main` is not run again.
+main` is not run again. The compile exits with that status (128 + N when signal N ended
+`main`, as a shell reports it): `--script` builds nothing more, `--ct-run-main` goes on to build
+the executable, and a failed build exits 1.
 
 `--leak-check` runs it the same way, traced with `ptrace`: every `mmap`, `munmap` and
 `mremap` system call the program's own code makes (whichever word or inline `:asm` makes
@@ -715,6 +922,19 @@ sites are only worked out for what the report shows. `L2_CT_RUN_VM=1` runs `main
 compile-time VM instead (all three modes); there `--leak-check` sees only the `mmap`,
 `munmap` and `mremap` words, and no descriptors.
 
+`--leak-check` implies `--ct-run-main` and writes no executable. The compile exits
+with status 1 when the check fails and with the program's own status when it passes;
+the summary lines go to stderr when the check fails and to stdout when it passes:
+
+```bash
+python3 main.py leaky.sl --leak-check        # or: ./build/l2c leaky.sl --leak-check
+echo $?                                      # 1 when something leaked
+```
+
+A `word` definition is not inlined into its callers under `--leak-check`, so the
+report names it.
+`--libc` cannot be combined with `--leak-check` or `--ct-run-main`.
+
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as it found it, two ways. While compiling, each word's paths are followed with their
 return stack depth (`>r`, `r>`, `rdrop`, `for` counters, `with` frames, and the net
@@ -731,30 +951,13 @@ A loop that moves a varying number of cells to the return stack and back in anot
 cannot be followed while compiling and is left to the run-time check. Words that use
 `jmp` are not checked.
 
-Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
-by its exact assembly text, so a changed definition always gets new code. The cache is
-kept in memory, in a pack file under `$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or
-`L2_ASM_CACHE_DIR`) shared by all compiler processes, and in each daemon worker, which
-loads keystone and the stdlib's code before forking a job. A compile whose code is all
-cached does not load keystone at all. The result of the post-emission assembly optimizer
-is cached the same way (by the exact assembly text, in a second pack file tied to the
-compiler's source), so compiling an unchanged program again skips that pass.
-Large executables are assembled by several nasm processes at once: whole word
-definitions that cannot fall through into each other are split into parts, labels used
-across parts get hidden aliases, and `ld -r` joins the parts into the usual object file.
-Anything unusual (nasm macros, alignment or data directives inside a word, exported
-labels, a part that fails or warns) assembles the file in one piece instead, so errors
-and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off. These variables, like
-`L2_ASM_CACHE`, are sent with each request, so a daemon compile uses the client's values.
-`L2_ASM_CACHE=0` turns both pack files off;
-`L2_NO_ASM_PREWARM=1` (when the daemon starts) turns off the worker's preparation.
-
-Imports are searched in the importing file's directory, then `.`, `./stdlib`, the `-I`
-paths, and finally the compiler's own directory and its `stdlib/`, so `import
-stdlib.sl` works from any directory. A file next to the importer therefore wins over a
-stdlib module of the same name; when that happens the compiler warns (`` `import async.sl`
-finds tests/async.sl, next to it, which hides stdlib/async.sl``). Write `import
-./async.sl` when the local file is the one meant.
+`L2_CHECK_RSTACK` set to anything but an empty string, `0`, `false` or `no` turns the
+check on in both compilers as the flag does, so a whole run can be checked without
+changing its command lines (`L2_CHECK_RSTACK=1 python3 test.py`). While it is on, no
+`word` is inlined automatically, since each word checks its own returns. Without the
+check, a word that leaves cells on the return stack still returns to its caller (return
+addresses are on the native stack, `rsp`, not on the return stack); the stray cells
+stay behind and upset the caller's `r@`, `r>` or `for` counter instead.
 
 ### Compiler events
 
@@ -867,6 +1070,24 @@ L2 has multi-layer caching to speed up recompilation:
 
 Use `--no-cache` to skip compiler caches (but keep NASM/linker incremental builds). Use `--force` to rebuild from scratch.
 
+Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
+by its exact assembly text, so a changed definition always gets new code. The cache is
+kept in memory, in a pack file under `$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or
+`L2_ASM_CACHE_DIR`) shared by all compiler processes, and in each daemon worker, which
+loads keystone and the stdlib's code before forking a job. A compile whose code is all
+cached does not load keystone at all. The result of the post-emission assembly optimizer
+is cached the same way (by the exact assembly text, in a second pack file tied to the
+compiler's source), so compiling an unchanged program again skips that pass.
+Large executables are assembled by several nasm processes at once: whole word
+definitions that cannot fall through into each other are split into parts, labels used
+across parts get hidden aliases, and `ld -r` joins the parts into the usual object file.
+Anything unusual (nasm macros, alignment or data directives inside a word, exported
+labels, a part that fails or warns) assembles the file in one piece instead, so errors
+and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off. These variables, like
+`L2_ASM_CACHE`, are sent with each request, so a daemon compile uses the client's values.
+`L2_ASM_CACHE=0` turns both pack files off;
+`L2_NO_ASM_PREWARM=1` (when the daemon starts) turns off the worker's preparation.
+
 Compile-time performance is tracked with `tools/bench_compile.py`. To compare this
 checkout against another one (for example a worktree of `main`), run an interleaved A/B:
 
@@ -909,10 +1130,19 @@ python3 main.py --docs
 
 # Serve in browser with search and tabs
 python3 main.py --docs-serve --docs-port 8018
+
+# Write it all as one self-contained HTML page
+python3 main.py --docs-html l2-docs.html
 ```
 
 ### Learning Resources
 
+- **Language reference**: [docs/reference.md](docs/reference.md): the lexical syntax, every
+  definition form and control word, the memory model, the calling convention and the
+  core runtime words
+- **Tutorials**: [writing a macro](docs/tutorials/macros.md), [a compile-time DSL](docs/tutorials/ct_dsl.md)
+  (how `libs/fn.sl` is built), [calling C](docs/tutorials/calling_c.md),
+  [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python
 - **Examples**: Start with [examples/](examples/) (Game of Life, Snake, eval_runtime)
 - **Tests**: Run `python3 test.py` to see the test suite
 - **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns
@@ -934,43 +1164,8 @@ compiler.
 in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
 compares with the compiled programs' output.
 
-The same compiler is also a program, `build/l2c` (built by `tools/build_l2_lib.sh`),
-which compiles about ten times faster than the Python compiler:
-
-```bash
-./build/l2c program.sl -o program                       # an executable
-./build/l2c lib.sl --artifact shared --c-abi            # libLIB.so and LIB.h
-./build/l2c lib.sl --artifact static                    # libLIB.a (or: obj)
-./build/l2c program.sl --emit-asm -o program.asm
-```
-
-As the Python compiler, it checks stack effects (`--no-stack-check`) and, with
-`--check-rstack`, the return stack (statically and at run time); optimizes (peephole
-rules, constant folding, unrolling of short constant loops, inlining of small `:asm` words,
-tail calls, a pass over the assembly; `--no-peephole`, `--no-folding`, `--no-loop-unroll`,
-`--no-auto-inline`, `--no-asm-opt`, `-O0`, `-O2`); reports errors and warnings with their
-code, location, source line, notes and help, going on after a parse error to report up to
-20 (`-W redefine`, `-W all`, `--Werror`); and runs a program under `--leak-check`, tracing
-its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`,
-`tools/c_stack_check_parity.py`, `tools/c_diagnostics_parity.py`,
-`tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
-compiler on the test suite.
-
-It keeps the Python compiler's build cache (in `<temp>/.l2cache/l2c`): an unchanged
-program with the same options is not compiled again (`-v 1` reports the hit), and nasm and
-the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
-rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
-A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
-event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
-`--no-events-json`) with the Python compiler's events and JSON form
-(`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
-`--macro-preview`, `--macro-profile`).  It takes the Python compiler's other flags too
-(`--debug`, `--run`, `--dbg`, `--check`, `--check-references`, `--dump-cfg`,
-`--source-embed`, `--word-table`, `--no-dce`, `--no-string-dedup`,
-`--no-extern-type-check`, `--macro-expansion-limit`, `--ct-argv`;
-`tools/test_c_flags.py`), and looks for imports in `.`, `./stdlib`, the `-I` paths and
-then its own directory.  It has no daemon (it starts in about a millisecond), and
-`--docs`, `--repl` and `--check-integrity` stay with `main.py`.
+The same compiler is also a program, `build/l2c`: see
+[l2c: the compiler in C](#l2c-the-compiler-in-c).
 
 Code run by `eval` and `eval_env` behaves as in a compiled program: a string literal is
 its address and length, `[ … ]` and `{ … }` lists are memory, `global` variables and the
@@ -1008,15 +1203,25 @@ etc.) works out of the box with **no system Keystone install required**
 download (JIT will then be disabled at runtime unless a system copy is
 already available).
 
+A C or Python host links `libl2.so`. `libl2.a` is meant for L2 programs
+(`-lbuild/libl2.a`, as in the examples below): it expects the runtime an L2 program
+brings (its stacks), so a C program cannot link it alone.
+
 ### Example: Call L2 from C
+
+The source is run as it is: its result is the integer it leaves on top (0 when it
+leaves nothing). Definitions are kept, but nothing calls them, so evaluating
+`word main 5 2 * end` defines `main` and returns 0.
 
 ```c
 #include "libs/l2.h"
 #include <stdio.h>
 
 int main(void) {
-    long result = l2_eval_cstr("word main 5 2 * end");
-    printf("5 * 2 = %ld\n", result);  // outputs: 10
+    int64_t result = 0;
+    if (l2_eval_ex("5 2 *", 5, &result) == L2_EVAL_STATUS_OK)
+        printf("5 * 2 = %lld\n", (long long)result);   // prints: 5 * 2 = 10
+    printf("%d\n", l2_eval_cstr("6 7 *"));             // the legacy API: prints 42
     return 0;
 }
 ```
@@ -1027,6 +1232,91 @@ Compile and link:
 cc -O2 program.c -I. -Lbuild -ll2 -Wl,-rpath,build -o program
 ./program
 ```
+
+A failing eval (an unknown word, a compile error, a failure while it runs) prints
+its diagnostic on stderr and returns `L2_EVAL_STATUS_ERROR` (`l2_eval` returns -1
+and `l2_eval_last_failed()` is nonzero); it does not end the host process.
+`l2_eval`, `l2_eval_ex` and `l2_eval_cstr` share one context: what one eval
+defines, the next one can use. The stack and arithmetic words work without an
+import; `puts` and the rest of the stdlib need `import stdlib.sl` in the source.
+
+### Contexts: `l2_ctx`
+
+An `l2_ctx` keeps definitions of its own. Its functions take one lock, so contexts
+can be used from any thread (their evals run one at a time). The other functions of
+[libs/l2.h](libs/l2.h) take no lock: call them from one thread, or hold a lock of
+your own around them.
+
+```c
+#include "libs/l2.h"
+#include <stdio.h>
+#include <string.h>
+
+static int64_t run(l2_ctx *ctx, const char *src) {
+    int64_t out = 0;
+    if (l2_ctx_eval(ctx, src, (long)strlen(src), &out) != L2_EVAL_STATUS_OK)
+        fprintf(stderr, "eval failed: %s\n", src);
+    return out;
+}
+
+int main(void) {
+    l2_ctx *a = l2_ctx_new();
+    l2_ctx *b = l2_ctx_new();
+    run(a, "import stdlib.sl\nword scale 10 * end");
+    run(b, "import stdlib.sl\nword scale 100 * end");
+    printf("a: %lld\n", (long long)run(a, "4 scale"));   // a: 40
+    printf("b: %lld\n", (long long)run(b, "4 scale"));   // b: 400
+
+    l2_ctx_set_sandbox(b, 1);
+    run(b, "60 syscall");                                // refused: eval-sandboxed
+    l2_ctx_free(a);
+    l2_ctx_free(b);
+    return 0;
+}
+```
+
+| Function | Does |
+|---|---|
+| `l2_ctx_new()` | a new, empty context (NULL when out of memory) |
+| `l2_ctx_eval(ctx, src, len, &out)` | as `l2_eval_ex`, in that context |
+| `l2_ctx_set_sandbox(ctx, on)` | refuse, outside the stdlib, `:asm` definitions, `extern`, `cimport`, C calls, `syscall`, `call` and `jmp` (the `eval-sandboxed` error) |
+| `l2_ctx_free(ctx)` | free the context (NULL is accepted) |
+
+The sandbox keeps eval'd code from reaching the system directly; it does not make
+memory access safe (`!` can still write anywhere).
+
+### From Python: `libs/l2.py`
+
+[libs/l2.py](libs/l2.py) wraps the contexts with `ctypes`. It loads the library
+named by its `library` argument, `$L2_LIB`, the checkout's `build/libl2.so`, or an
+installed `libl2`:
+
+```python
+import sys
+sys.path.insert(0, "libs")         # from the checkout's root
+import l2
+
+with l2.Context() as ctx:          # definitions stay between evals
+    ctx.eval("import stdlib.sl\nword sq dup * end")
+    print(ctx.eval("7 sq"))        # 49
+    try:
+        ctx.eval("nosuchword")
+    except l2.L2Error:             # the diagnostic went to stderr
+        print("failed")
+
+sandboxed = l2.Context(sandbox=True)
+try:
+    sandboxed.eval("60 syscall")
+except l2.L2Error:
+    print("refused")               # eval-sandboxed
+print(l2.eval("40 2 +"))           # one shared context: 42
+```
+
+`Context.eval` returns the integer left on top (0 for none) and raises `L2Error`
+when the eval fails; `close()` (or leaving the `with` block) frees the context.
+L2's output words write at once, and after each eval the bindings flush C's stdio
+buffers; Python buffers its own `print`s when stdout is not a terminal, so flush
+them (`flush=True`) before an eval that prints to keep the order.
 
 ### Example: Call C from L2
 
@@ -1169,10 +1459,14 @@ L2 is actively developed. Areas for contribution:
 To contribute:
 
 1. Fork or branch
-2. Make changes
-3. Test: `python3 test.py`
+2. Make changes, in both compilers
+3. Test: `python3 test.py`, `python3 test.py --compiler build/l2c`, and
+   `python3 run_test_matrix.py` for everything
 4. Check syntax: `python3 -m py_compile l2_main.py`
 5. Submit a PR with a clear description
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the test suite and its modes, the tools that
+compare the two compilers, the optimizer's tests, and what a change needs.
 
 ---
 

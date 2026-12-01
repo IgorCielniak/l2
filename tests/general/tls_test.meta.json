@@ -1,0 +1,4 @@
+{
+  "description": "TLS through OpenSSL: a self-signed server and verifying clients over a socketpair",
+  "libs": ["libssl.so.3", "libcrypto.so.3"]
+}

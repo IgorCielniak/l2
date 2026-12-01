@@ -2,11 +2,14 @@ import stdlib.sl
 import io.sl
 import linux.sl
 
-# dump takes the firts element from the stack
+# dump takes the first element from the stack
 # and prints that much consequent elements
 # from the stack while not modifying it
 
 #dump [* | n] -> [*]
+# Prints the top n cells of the data stack, top first, one per line, and
+# leaves the stack as it was.  Exactly n cells are printed, also past the
+# values on the stack.
 word dump
 	1 swap
 	for
@@ -30,7 +33,8 @@ word rdump
 end
 
 #fdump [* | n] -> [*]
-#dump the stack with additional formatting: [*, a, b | c]
+# Prints the top n cells on one line in stack effect notation, deepest
+# first, and leaves the stack as it was.
 word fdump
 	"[*" write_buf
 	dup
@@ -44,21 +48,17 @@ word fdump
 end
 
 #frdump [* | n] -> [*]
-#dump the return stack with additional formatting
+# Prints the top n return stack cells on one line in stack effect
+# notation, deepest first.
 word frdump
-	"[*, " write_buf
-	0 1 rot 1 -             # indexes 0 and 1 below the loop's n-1 ... 2
-	while dup 2 > do
-		dup rpick
-		puti
+	"[*" write_buf
+	dup
+	while dup 0 > do
+		dup 1 == if " | " write_buf else ", " write_buf end
+		dup 1 - rpick puti
 		1 -
-		", " write_buf
 	end
-	rpick puti
-	", " write_buf
-	rpick puti
-	" | " write_buf
-	rpick puti
+	2drop
 	"]\n" write_buf
 end
 
@@ -75,6 +75,8 @@ end
 ;
 
 #trace [*, args ... | ptr] -> [*, results ...]
+# Runs the word at ptr (as exec_word_ptr) and prints, on stdout, the stack
+# depth and every stack cell before and after it, then the change in depth.
 word trace
 	>r
 	depth >r
@@ -119,24 +121,30 @@ word trace
 end
 
 #int3 [*] -> [*]
+# Executes the int3 breakpoint instruction: a debugger stops here, and
+# without one the program dies of SIGTRAP.
 :asm int3 {
 	int3
 }
 ;
 
 #abort [*] -> [*]
+# Prints "abort" to stderr and exits with status 1.
 word abort
 	"abort" eputs
 	1 exit
 end
 
 #abort_msg [*, msg_addr | msg_len] -> [*]
+# Prints the message and a newline to stderr and exits with status 1.
 word abort_msg
 	eputs
 	1 exit
 end
 
 #assert [* | cond] -> [*]
+# Does nothing when cond is nonzero; otherwise prints "assertion failed"
+# to stderr and exits with status 1.
 word assert
 	if
 	else
@@ -145,6 +153,8 @@ word assert
 end
 
 #assert_msg [*, msg_addr, msg_len | cond] -> [*]
+# Drops the message when cond is nonzero; otherwise prints it to stderr
+# and exits with status 1.
 word assert_msg
 	if
 		2drop
@@ -176,14 +186,14 @@ word catch_runtime_error
 		else
 			# parent: wait for child and decode wait status
 			swap drop
-			mem 56 +
+			mem 48 +
 			0
 			0
 			syscall.wait4
 			dup 0 < if
 			else
 				drop
-				mem 56 + @
+				mem 48 + @
 				128 %
 			end
 		end

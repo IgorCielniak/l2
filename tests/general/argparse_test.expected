@@ -1,0 +1,98 @@
+usage: copy [options] source target
+
+Copies a file somewhere.
+
+positional arguments:
+  source                 the file to copy
+  target                 where to put it
+
+options:
+  -h, --help             show this help and exit
+  -v, --verbose          print each step
+      --force            overwrite the target
+  -m, --mode MODE        file mode
+  -l, --level LEVEL      compression level
+      --dry-run DRY_RUN  show what would happen
+status 0
+verbose count=1 value=1[]
+mode count=1 value=1[755]
+force count=0 value=0[]
+source count=1 value=1[src]
+target count=1 value=1[dst]
+positionals: src dst extra
+extra
+00
+00
+status 0
+verbose count=3 value=1[]
+mode count=1 value=1[644]
+dry-run count=1 value=1[]
+19
+0
+644
+no
+status 0
+force count=1 value=1[]
+verbose count=0 value=0[]
+mode count=0 value=0[]
+positionals: -v --mode x
+status 0
+verbose count=1 value=1[]
+mode count=1 value=1[600]
+status 0
+positionals: -5 -
+level count=1 value=1[-3]
+1-3
+status 0
+00
+0
+000
+15
+status 2: unknown option --bogus
+status 2: unknown option -x
+status 2: unknown option -x
+status 2: option needs a value: --mode
+status 2: option needs a value: -m
+status 2: option takes no value: --verbose
+status 2: missing argument target
+status 2: missing argument source
+missing argument source
+usage: copy [options] source target
+
+Copies a file somewhere.
+
+positional arguments:
+  source                 the file to copy
+  target                 where to put it
+
+options:
+  -h, --help             show this help and exit
+  -v, --verbose          print each step
+      --force            overwrite the target
+  -m, --mode MODE        file mode
+  -l, --level LEVEL      compression level
+      --dry-run DRY_RUN  show what would happen
+status 1
+usage: copy [options] source target
+
+Copies a file somewhere.
+
+positional arguments:
+  source                 the file to copy
+  target                 where to put it
+
+options:
+  -h, --help             show this help and exit
+  -v, --verbose          print each step
+      --force            overwrite the target
+  -m, --mode MODE        file mode
+  -l, --level LEVEL      compression level
+      --dry-run DRY_RUN  show what would happen
+status 1
+status 0
+positionals: one two
+usage: tool [options]
+
+options:
+  -h, --help  show this help and exit
+status 1

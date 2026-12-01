@@ -1,0 +1,31 @@
+; nvim-treesitter indentation: four spaces per block, as `l2 fmt` writes;
+; `else`, a `do` that starts a line and the closing `end` / `again` / `;`
+; sit at the level of the block's first line.
+
+[
+  (word_definition)
+  (macro_definition)
+  (struct_definition)
+  (if_block)
+  (for_block)
+  (while_block)
+  (begin_block)
+  (with_block)
+  (match_block)
+  (loop_block)
+] @indent.begin
+
+[
+  "end"
+  "again"
+] @indent.branch @indent.end
+
+[
+  "else"
+  "do"
+] @indent.branch
+
+(macro_definition
+  ";" @indent.branch @indent.end)
+
+(asm_body) @indent.auto

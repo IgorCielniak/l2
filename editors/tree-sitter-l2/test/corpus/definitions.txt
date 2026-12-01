@@ -1,0 +1,214 @@
+================================================================================
+Word definition
+================================================================================
+
+word main
+    1 2 + puti cr
+    0
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (number)
+    (number)
+    (word)
+    (word)
+    (word)
+    (number)))
+
+================================================================================
+Modifiers
+================================================================================
+
+inline word cr 10 putc end
+
+word helper 1 end
+immediate compile-only
+
+priority 2
+word p 2 end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (modifier)
+  (word_definition
+    name: (word)
+    (number)
+    (word))
+  (word_definition
+    name: (word)
+    (number))
+  (modifier)
+  (modifier)
+  (priority_directive
+    (number))
+  (word_definition
+    name: (word)
+    (number)))
+
+================================================================================
+Asm definition
+================================================================================
+
+:asm dup {
+    mov rax, [r12]   ; top } of stack
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (asm_definition
+    name: (word)
+    body: (asm_body)))
+
+================================================================================
+Asm definition with effects
+================================================================================
+
+:asm print (effects string-io) {
+    mov rax, 1
+}
+;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (asm_definition
+    name: (word)
+    effects: (asm_effects
+      (word)
+      (word))
+    body: (asm_body)))
+
+================================================================================
+Macro with parameters and quotation
+================================================================================
+
+macro double (n) `$n $n +` emit ;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (macro_definition
+    name: (word)
+    parameters: (parameters
+      (word))
+    (quotation
+      (splice)
+      (splice)
+      (word))
+    (word)))
+
+================================================================================
+Macro without parameters
+================================================================================
+
+macro answer `42` emit ;
+macro anchor () ;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (macro_definition
+    name: (word)
+    (quotation
+      (number))
+    (word))
+  (macro_definition
+    name: (word)
+    parameters: (parameters)))
+
+================================================================================
+Constant
+================================================================================
+
+const BUFFER_SIZE 4096
+const NEWLINE '\n'
+const GREETING "hi"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    name: (word)
+    value: (number))
+  (const_declaration
+    name: (word)
+    value: (char))
+  (const_declaration
+    name: (word)
+    value: (string)))
+
+================================================================================
+Struct
+================================================================================
+
+struct Point
+    field x 8
+    field y 8
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_definition
+    name: (word)
+    (field_declaration
+      name: (word)
+      (number))
+    (field_declaration
+      name: (word)
+      (number))))
+
+================================================================================
+C struct and union
+================================================================================
+
+cstruct Pair
+    cfield a i64
+    cfield name char 12
+end
+cunion U
+    cfield i i32
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_definition
+    name: (word)
+    (field_declaration
+      name: (word)
+      (word))
+    (field_declaration
+      name: (word)
+      (word)
+      (number)))
+  (struct_definition
+    name: (word)
+    (field_declaration
+      name: (word)
+      (word))))
+
+================================================================================
+Compile-time call
+================================================================================
+
+word build 1 drop end
+compile-time build
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (number)
+    (word))
+  (compile_time
+    name: (word)))

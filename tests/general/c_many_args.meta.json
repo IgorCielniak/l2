@@ -1,0 +1,4 @@
+{
+  "description": "C calls with stack-passed integer and double arguments; doubles in compile-time C calls",
+  "libs": ["libc.so.6", "m"]
+}

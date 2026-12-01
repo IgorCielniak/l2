@@ -1,0 +1,302 @@
+# sortedmap - an ordered map from keys to values (a skip list)
+#
+#   sm_new
+#   30 300 sm_set 10 100 sm_set 20 200 sm_set
+#   20 sm_get drop puti cr          # 200 (sm_get leaves the value and a found flag)
+#   &print_pair sm_each             # 10 100, 20 200, 30 300: in key order
+#   15 sm_lower sm_node_key ...     # the first entry with a key >= 15: 20
+#   20 sm_del drop
+#   sm_free
+#
+# Keys and values are cells.  Keys are ordered as signed integers, or by a
+# comparison word given to sm_new_cmp: it takes two keys a b and leaves a
+# number, negative when a sorts first, 0 when they are equal, positive
+# otherwise (so keys can be pointers to strings, records, ...).
+#
+# sm_set, sm_get, sm_del and the searches take O(log n) expected time.
+# Updates and queries leave the map below their result, as hashmap.sl's do.
+#
+# Entries are nodes, walked in key order with sm_first / sm_node_next (or
+# from sm_lower, sm_upper, sm_floor); a node is valid until its entry is
+# deleted.  sm_last finds the largest key.
+#
+# Map layout (232 bytes, hma.sl):
+#   [sm + 0]   number of entries
+#   [sm + 8]   comparison word (0: signed integer order)
+#   [sm + 16]  random state for node heights
+#   [sm + 24]  levels in use
+#   [sm + 32]  head node
+#   [sm + 40]  scratch: the last node before the key on each level
+# Node (hma.sl): key, value, height h, then h next-node cells (level 0 first).
+
+import stdlib.sl
+import hma.sl
+
+const SM_MAX_LEVEL 24
+const SM_SIZE 232
+
+#sm_count [* | sm] -> [* | n]
+# The number of entries.
+word sm_count @ end
+
+#sm_node_key [* | node] -> [* | key]
+# The key of an entry's node.
+word sm_node_key @ end
+
+#sm_node_value [* | node] -> [* | value]
+# The value of an entry's node.
+word sm_node_value 8 + @ end
+
+#sm_node_value! [*, node | value] -> [*]
+# Replaces the value of an entry's node.
+word sm_node_value! swap 8 + swap ! end
+
+#sm_node_next [* | node] -> [* | node]
+# The entry after node in key order, or 0.
+word sm_node_next 24 + @ end
+
+#sm_new_cmp [* | cmp] -> [* | sm]
+# An empty map ordered by the comparison word at cmp (0: signed integers).
+word sm_new_cmp
+    with cmp in
+        SM_SIZE halloc
+        dup SM_SIZE memzero
+        dup 8 + cmp @ !
+        dup 16 + 0x2545f4914f6cdd1d !
+        dup 24 + 1 !
+        SM_MAX_LEVEL 3 + 8 * halloc
+        dup SM_MAX_LEVEL 3 + 8 * memzero
+        dup 16 + SM_MAX_LEVEL !
+        over 32 + swap !
+    end
+end
+
+#sm_new [*] -> [* | sm]
+# An empty map with signed integer keys.
+word sm_new 0 sm_new_cmp end
+
+#__sm_cmp [*, a, b | sm] -> [* | n]
+# Compares two keys in the map's order.
+word __sm_cmp
+    8 + @ dup 0 == if
+        drop 2dup < if 2drop -1 else > end
+    else
+        call
+    end
+end
+
+#__sm_height [* | sm] -> [* | height]
+# A random node height: h with probability 3/4^h (xorshift64).
+word __sm_height
+    16 + dup @
+    dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor
+    tuck !
+    1 swap
+    while dup 3 band 0 == 2 pick SM_MAX_LEVEL < and do
+        2 shr swap 1 + swap
+    end
+    drop
+end
+
+#__sm_search [*, sm | key] -> [* | node]
+# Records the last node before key on each level in the map's scratch
+# cells, and leaves the first node whose key is >= key (or 0).
+word __sm_search
+    with s k in
+        s @ 32 + @ s @ 24 + @ 1 - with x lvl in
+            while lvl @ 0 >= do
+                begin
+                    x @ 24 + lvl @ 8 * + @
+                    dup 0 == if drop break end
+                    dup @ k @ s @ __sm_cmp 0 < not if drop break end
+                    x swap !
+                again
+                s @ 40 + lvl @ 8 * + x @ !
+                lvl lvl @ 1 - !
+            end
+            x @ 24 + @
+        end
+    end
+end
+
+#__sm_is_key [*, sm, node | key] -> [* | flag]
+# 1 when node is not 0 and holds key.
+word __sm_is_key
+    over 0 == if
+        drop 2drop 0
+    else
+        swap @ swap rot __sm_cmp 0 ==
+    end
+end
+
+#sm_set [*, sm, key | value] -> [* | sm]
+# Sets the value of key, adding the entry when the key is new.
+word sm_set
+    with s k v in
+        s @ k @ __sm_search
+        s @ over k @ __sm_is_key if
+            8 + v @ !
+        else
+            drop
+            s @ __sm_height with h in
+                # levels above the ones in use start at the head
+                h @ s @ 24 + @ > if
+                    s @ 24 + @ while dup h @ < do
+                        s @ 40 + over 8 * + s @ 32 + @ !
+                        1 +
+                    end drop
+                    s @ 24 + h @ !
+                end
+                h @ 3 + 8 * halloc with node in
+                    node @ k @ !
+                    node @ 8 + v @ !
+                    node @ 16 + h @ !
+                    0 while dup h @ < do
+                        # link the node after the recorded node on level i
+                        s @ 40 + over 8 * + @ 24 + over 8 * +
+                        node @ 24 + 2 pick 8 * + over @ !
+                        node @ !
+                        1 +
+                    end drop
+                end
+                s @ dup @ 1 + !
+            end
+        end
+        s @
+    end
+end
+
+#sm_get [*, sm | key] -> [*, sm, value | found]
+# The value of key and 1, or 0 0 when the key is absent.
+word sm_get
+    with s k in
+        s @ k @ __sm_search
+        s @ over k @ __sm_is_key if
+            s @ swap 8 + @ 1
+        else
+            drop s @ 0 0
+        end
+    end
+end
+
+#sm_has [*, sm | key] -> [*, sm | flag]
+# 1 when key has an entry, else 0.
+word sm_has
+    sm_get nip
+end
+
+#sm_del [*, sm | key] -> [*, sm | deleted]
+# Removes key's entry; deleted is 1 when there was one.
+word sm_del
+    with s k in
+        s @ k @ __sm_search
+        s @ over k @ __sm_is_key if
+            with node in
+                0 while dup node @ 16 + @ < do
+                    s @ 40 + over 8 * + @ 24 + over 8 * +
+                    node @ 24 + 2 pick 8 * + @ !
+                    1 +
+                end drop
+                node @ hfree
+            end
+            # drop the top levels that became empty
+            while s @ 24 + @ 1 > s @ 32 + @ 24 + s @ 24 + @ 1 - 8 * + @ 0 == and do
+                s @ 24 + dup @ 1 - !
+            end
+            s @ dup @ 1 - !
+            s @ 1
+        else
+            drop s @ 0
+        end
+    end
+end
+
+#sm_first [* | sm] -> [* | node]
+# The entry with the smallest key, or 0 when the map is empty.
+word sm_first 32 + @ 24 + @ end
+
+#sm_last [* | sm] -> [* | node]
+# The entry with the largest key, or 0 when the map is empty.
+word sm_last
+    with s in
+        s @ 32 + @ s @ 24 + @ 1 -
+        while dup 0 >= do
+            while over 24 + over 8 * + @ 0 != do
+                swap 24 + over 8 * + @ swap
+            end
+            1 -
+        end
+        drop
+        dup s @ 32 + @ == if drop 0 end
+    end
+end
+
+#sm_lower [*, sm | key] -> [* | node]
+# The first entry whose key is >= key, or 0.
+word sm_lower __sm_search end
+
+#sm_upper [*, sm | key] -> [* | node]
+# The first entry whose key is > key, or 0.
+word sm_upper
+    with s k in
+        s @ k @ __sm_search
+        s @ over k @ __sm_is_key if sm_node_next end
+    end
+end
+
+#sm_floor [*, sm | key] -> [* | node]
+# The last entry whose key is <= key, or 0.
+word sm_floor
+    with s k in
+        s @ k @ __sm_search
+        s @ over k @ __sm_is_key not if
+            drop s @ 40 + @
+            dup s @ 32 + @ == if drop 0 end
+        end
+    end
+end
+
+#sm_each [*, sm | fn] -> [*]
+# Calls the word at fn with each entry in key order: the key and the value
+# on top of the caller's stack, which fn takes.  fn may delete the entry it
+# was given, but no other, and must not add entries.
+word sm_each
+    with s fn in
+        s @ sm_first
+        while dup 0 != do
+            dup 24 + @ >r
+            dup @ swap 8 + @ fn @ call
+            r>
+        end
+        drop
+    end
+end
+
+#__sm_free_nodes [* | sm] -> [*]
+# Frees the node of every entry; the head node and the map are kept, still
+# pointing to the freed nodes.
+word __sm_free_nodes
+    sm_first
+    while dup 0 != do
+        dup 24 + @ swap hfree
+    end
+    drop
+end
+
+#sm_clear [* | sm] -> [* | sm]
+# Removes every entry.
+word sm_clear
+    dup __sm_free_nodes
+    dup 32 + @ 24 + SM_MAX_LEVEL 8 * memzero
+    dup 0 !
+    dup 24 + 1 !
+end
+
+#sm_free [* | sm] -> [*]
+# Frees the map, its entries and its head node (not what the keys or
+# values point to).
+word sm_free
+    dup __sm_free_nodes
+    dup 32 + @ hfree
+    hfree
+end

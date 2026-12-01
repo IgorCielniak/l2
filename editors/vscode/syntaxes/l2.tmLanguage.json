@@ -1,0 +1,732 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "L2",
+  "scopeName": "source.l2",
+  "fileTypes": [
+    "sl"
+  ],
+  "firstLineMatch": "^#!.*\\bl2\\b",
+  "patterns": [
+    {
+      "include": "#top-level"
+    }
+  ],
+  "repository": {
+    "top-level": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#asm-definition"
+        },
+        {
+          "include": "#definitions"
+        },
+        {
+          "include": "#declarations"
+        },
+        {
+          "include": "#directives"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "code": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#characters"
+        },
+        {
+          "include": "#quotation"
+        },
+        {
+          "include": "#with-locals"
+        },
+        {
+          "include": "#compile-time"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#word-pointer"
+        },
+        {
+          "include": "#splice"
+        },
+        {
+          "include": "#words"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "comment": "#name [inputs] -> [outputs]: a word's stack effect",
+          "match": "(#)([^\\s#\\[]+)([ \\t]+\\[.*)$",
+          "name": "comment.line.number-sign.effect.l2",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.l2"
+            },
+            "2": {
+              "name": "entity.name.function.l2"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "match": "->",
+                  "name": "keyword.operator.arrow.l2"
+                },
+                {
+                  "match": "\\.\\.\\.|[*|]",
+                  "name": "keyword.operator.effect.l2"
+                },
+                {
+                  "match": "[\\[\\],]",
+                  "name": "punctuation.separator.effect.l2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "(#).*$",
+          "name": "comment.line.number-sign.l2",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.l2"
+            }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "begin": "\"",
+      "end": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.l2"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.l2"
+        }
+      },
+      "name": "string.quoted.double.l2",
+      "patterns": [
+        {
+          "match": "\\\\[ntre0\\\"\\\\]",
+          "name": "constant.character.escape.l2"
+        },
+        {
+          "match": "\\\\.",
+          "name": "invalid.illegal.unknown-escape.l2"
+        }
+      ]
+    },
+    "characters": {
+      "match": "'(?:[^'\\\\]|\\\\x[0-9A-Fa-f]{2}|\\\\.)'",
+      "name": "constant.character.l2"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])[+-]?(?:[0-9][0-9_]*\\.[0-9_]*(?:[eE][+-]?[0-9]+)?|\\.[0-9][0-9_]*(?:[eE][+-]?[0-9]+)?|[0-9][0-9_]*[eE][+-]?[0-9]+)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "name": "constant.numeric.float.l2"
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])[+-]?(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "name": "constant.numeric.integer.l2"
+        }
+      ]
+    },
+    "quotation": {
+      "comment": "`...`: code quoted as a compile-time Syntax value",
+      "begin": "`",
+      "end": "`",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.quotation.begin.l2"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.quotation.end.l2"
+        }
+      },
+      "name": "meta.quotation.l2",
+      "patterns": [
+        {
+          "match": "\\\\`",
+          "name": "constant.character.escape.backtick.l2"
+        },
+        {
+          "match": "\\\\\\$[^\\s()\\[\\]{};,#\\\"'`]+",
+          "name": "constant.character.escape.splice.l2"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#characters"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#definition-keywords"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#word-pointer"
+        },
+        {
+          "include": "#splice"
+        },
+        {
+          "include": "#words"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "splice": {
+      "patterns": [
+        {
+          "match": "\\$\\(",
+          "name": "punctuation.section.embedded.begin.l2"
+        },
+        {
+          "match": "\\$[^\\s()\\[\\]{};,#\\\"'`]+",
+          "name": "variable.parameter.splice.l2"
+        }
+      ]
+    },
+    "word-pointer": {
+      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])&[^\\s()\\[\\]{};,#\\\"'`]+",
+      "name": "entity.name.function.pointer.l2"
+    },
+    "asm-definition": {
+      "comment": ":asm NAME [( effects )] { raw assembly } ;",
+      "begin": "(?:(?<![^\\s()\\[\\]{};,\\\"'`])(inline|preserve)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+)?(?<![^\\s()\\[\\]{};,\\\"'`])(:asm)(?![^\\s()\\[\\]{};,#\\\"'`])(?:\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.modifier.l2"
+        },
+        "2": {
+          "name": "storage.type.function.asm.l2"
+        },
+        "3": {
+          "name": "entity.name.function.l2"
+        }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.begin.l2"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.l2"
+            }
+          },
+          "patterns": [
+            {
+              "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+              "name": "entity.other.attribute-name.effect.l2"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.begin.l2"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.l2"
+            }
+          },
+          "contentName": "meta.embedded.block.asm source.asm",
+          "patterns": [
+            {
+              "include": "source.asm"
+            },
+            {
+              "include": "#asm-fallback"
+            }
+          ]
+        }
+      ]
+    },
+    "asm-fallback": {
+      "comment": "NASM basics, for when no assembly grammar is installed",
+      "patterns": [
+        {
+          "match": ";.*$",
+          "name": "comment.line.semicolon.asm.l2"
+        },
+        {
+          "match": "\"[^\"\\n]*\"?|\\'[^\\'\\n]*\\'?|`[^`\\n]*`?",
+          "name": "string.quoted.asm.l2"
+        },
+        {
+          "match": "^\\s*[A-Za-z_.$?@][\\w.$?@]*:",
+          "name": "entity.name.label.asm.l2"
+        },
+        {
+          "match": "\\b(?:r(?:[0-9]|1[0-5])[dwb]?|[re]?(?:ax|bx|cx|dx|si|di|sp|bp|ip)|[abcd][lh]|[sd]il|[sb]pl|xmm(?:[0-9]|1[0-5]))\\b",
+          "name": "variable.language.register.asm.l2"
+        },
+        {
+          "match": "\\b(?:0[xX][0-9A-Fa-f_]+|[0-9][0-9A-Fa-f_]*[hH]|[0-9][0-9_]*)\\b",
+          "name": "constant.numeric.asm.l2"
+        },
+        {
+          "match": "\\b(?:byte|word|dword|qword|rel|extern|global|section|db|dw|dd|dq|resb|resq|times|align)\\b",
+          "name": "storage.modifier.asm.l2"
+        },
+        {
+          "match": "^\\s*([a-z][a-z0-9]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.instruction.asm.l2"
+            }
+          }
+        }
+      ]
+    },
+    "definitions": {
+      "patterns": [
+        {
+          "comment": "word NAME",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(word)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.l2"
+            },
+            "2": {
+              "name": "entity.name.function.l2"
+            }
+          }
+        },
+        {
+          "comment": "macro NAME (params)",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(macro)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?:\\s*(\\()([^)]*)(\\)))?",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.macro.l2"
+            },
+            "2": {
+              "name": "entity.name.function.macro.l2"
+            },
+            "3": {
+              "name": "punctuation.section.parens.begin.l2"
+            },
+            "4": {
+              "patterns": [
+                {
+                  "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+                  "name": "variable.parameter.l2"
+                }
+              ]
+            },
+            "5": {
+              "name": "punctuation.section.parens.end.l2"
+            }
+          }
+        },
+        {
+          "comment": "struct / cstruct / cunion NAME",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(struct|cstruct|cunion)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.struct.l2"
+            },
+            "2": {
+              "name": "entity.name.type.struct.l2"
+            }
+          }
+        },
+        {
+          "comment": "field NAME SIZE, cfield NAME TYPE [COUNT]",
+          "match": "^\\s*(field|cfield)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)((?:[ \\t]+[^\\s()\\[\\]{};,#\\\"'`]+)*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.field.l2"
+            },
+            "2": {
+              "name": "variable.other.member.l2"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "include": "#numbers"
+                },
+                {
+                  "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+                  "name": "storage.type.l2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "comment": "const NAME VALUE",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(const)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.constant.l2"
+            },
+            "2": {
+              "name": "variable.other.constant.l2"
+            }
+          }
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "comment": "import path [as alias]",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(import)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?:\\s+(as)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.l2"
+            },
+            "2": {
+              "name": "string.unquoted.path.l2"
+            },
+            "3": {
+              "name": "keyword.control.import.l2"
+            },
+            "4": {
+              "name": "entity.name.namespace.l2"
+            }
+          }
+        },
+        {
+          "comment": "cimport \"header.h\" [as alias]",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(cimport)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+(\\\"[^\\\"]*\\\")(?:\\s+(as)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.l2"
+            },
+            "2": {
+              "name": "string.quoted.double.l2"
+            },
+            "3": {
+              "name": "keyword.control.import.l2"
+            },
+            "4": {
+              "name": "entity.name.namespace.l2"
+            }
+          }
+        },
+        {
+          "comment": "extern NAME [IN OUT]",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(extern)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=(?:[ \\t]+[0-9]+){0,2}[ \\t]*(?:#.*)?$)",
+          "captures": {
+            "1": {
+              "name": "storage.type.extern.l2"
+            },
+            "2": {
+              "name": "entity.name.function.l2"
+            }
+          }
+        },
+        {
+          "comment": "extern / callback <C type> NAME(<params>)",
+          "begin": "(?<![^\\s()\\[\\]{};,\\\"'`])(extern|callback)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.extern.l2"
+            }
+          },
+          "end": "(?<=\\))|(?=$|#)",
+          "patterns": [
+            {
+              "match": "([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s*\\()",
+              "name": "entity.name.function.l2"
+            },
+            {
+              "begin": "\\(",
+              "end": "\\)|(?=$)",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.parens.begin.l2"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.parens.end.l2"
+                }
+              },
+              "patterns": [
+                {
+                  "match": ",",
+                  "name": "punctuation.separator.parameter.l2"
+                },
+                {
+                  "match": "\\.\\.\\.",
+                  "name": "keyword.operator.variadic.l2"
+                },
+                {
+                  "include": "#numbers"
+                },
+                {
+                  "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+                  "name": "storage.type.c.l2"
+                }
+              ]
+            },
+            {
+              "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+              "name": "storage.type.c.l2"
+            }
+          ]
+        }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        {
+          "match": "^\\s*(ifdef|ifndef|define)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.l2"
+            },
+            "2": {
+              "name": "entity.name.constant.l2"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(elsedef|endif)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.l2"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(flags)(?=\\s+[\\\"-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(priority)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.l2"
+            }
+          }
+        }
+      ]
+    },
+    "compile-time": {
+      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(compile-time)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.l2"
+        },
+        "2": {
+          "name": "entity.name.function.l2"
+        }
+      }
+    },
+    "with-locals": {
+      "comment": "with a b c in",
+      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(with)(?![^\\s()\\[\\]{};,#\\\"'`])((?:\\s+(?!in(?![^\\s()\\[\\]{};,#\\\"'`]))[^\\s()\\[\\]{};,#\\\"'`]+)*)\\s+(in)(?![^\\s()\\[\\]{};,#\\\"'`])",
+      "captures": {
+        "1": {
+          "name": "keyword.control.l2"
+        },
+        "2": {
+          "patterns": [
+            {
+              "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+              "name": "variable.other.local.l2"
+            }
+          ]
+        },
+        "3": {
+          "name": "keyword.control.l2"
+        }
+      }
+    },
+    "definition-keywords": {
+      "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(word|:asm|macro|const|extern|callback|struct|cstruct|cunion|import|cimport)(?![^\\s()\\[\\]{};,#\\\"'`])",
+      "captures": {
+        "1": {
+          "name": "storage.type.l2"
+        }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(if|else)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.conditional.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(for|while|do|begin|again|break|continue|foreach|foreachwith|foreach_gen)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.loop.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(ret|exit)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.return.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(end|with|in|match|when)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(=>)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.arrow.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(label|goto|here|stack\\-effect|frontend|block\\-opener|on\\-event|emit\\-event|compile\\-time)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.l2"
+            }
+          }
+        }
+      ]
+    },
+    "words": {
+      "patterns": [
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])([^\\s()\\[\\]{};,#\\\"'`]+\\.cb)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.callback.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(CT|nil)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "constant.language.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(dup|drop|swap|over|rot|\\-rot|nip|tuck|pick|2dup|2drop|2swap|>r|r>|r@|rdrop|@|!|c@|c!|@64|!64|call|jmp|depth|emit|syscall)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "support.function.builtin.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(\\+|-|\\*|/|%|==|!=|<=|>=|<|>|=|and|or|not|band|bor|bxor|bnot|shl|shr|sar|neg|f\\+|f-|f\\*|f/)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.l2"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])([A-Z][A-Z0-9_]*)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "captures": {
+            "1": {
+              "name": "variable.other.constant.l2"
+            }
+          }
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": "[\\[\\]]",
+          "name": "punctuation.section.brackets.l2"
+        },
+        {
+          "match": "[()]",
+          "name": "punctuation.section.parens.l2"
+        },
+        {
+          "match": "[{}]",
+          "name": "punctuation.section.braces.l2"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.l2"
+        },
+        {
+          "match": ";",
+          "name": "punctuation.terminator.l2"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "l2",
+      "camelcase": "L2",
+      "scope": "source.l2",
+      "path": ".",
+      "file-types": [
+        "sl"
+      ],
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm",
+      "locals": "queries/locals.scm",
+      "tags": "queries/tags.scm",
+      "injection-regex": "^l2$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "Apache-2.0",
+    "description": "L2 grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "IgorCielniak"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/IgorCielniak/l2"
+    }
+  }
+}

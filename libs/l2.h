@@ -11,6 +11,26 @@
  * helpers.  The library now also provides runtime compilation, a compile
  * event bus, and other runtime helpers.  A backward-compatible shim
  * "l2eval.h" still forwards to this header.
+ *
+ * The contract
+ *
+ *   Results.  Eval results are 64-bit integers copied out to the caller
+ *   (l2_eval_ex, l2_ctx_eval); nothing the caller receives points into
+ *   libl2's memory except the functions l2_compile and l2_jit_from_asm
+ *   return, which stay valid until l2_release / l2_jit_release.
+ *
+ *   Errors.  A failing eval (a compile error, or a failure while it ran) is
+ *   reported on stderr in the compilers' diagnostic format and returns
+ *   L2_EVAL_STATUS_ERROR (l2_eval_ex, l2_ctx_eval) or -1 with
+ *   l2_eval_last_failed() nonzero (l2_eval).  It does not end the process.
+ *
+ *   State.  l2_eval / l2_eval_ex share one context: definitions an eval
+ *   makes stay for the next one.  An l2_ctx is a context of its own.
+ *
+ *   Threads.  The compiler's state is process-wide.  The l2_ctx functions
+ *   take one lock, so contexts may be used from any thread; their evals run
+ *   one at a time.  The other functions take no lock: call them from one
+ *   thread, or hold your own lock around them.
  */
 
 #ifdef __cplusplus
@@ -50,6 +70,36 @@ int l2_eval(const char *source, long source_len);
  * Convenience wrapper for null-terminated C strings.
  */
 int l2_eval_cstr(const char *source);
+
+/*
+ * Nonzero when the last l2_eval / l2_eval_cstr failed (a compile error or a
+ * failure while it ran): tells a failure apart from a result of -1.
+ */
+int l2_eval_last_failed(void);
+
+/*
+ * Contexts: each keeps its own definitions between evals.  The calls are
+ * thread-safe (one lock; evals run one at a time).
+ *
+ *   l2_ctx_new()                       a new, empty context (NULL when out of
+ *                                      memory); the stdlib is imported by the
+ *                                      source as usual (`import stdlib.sl`)
+ *   l2_ctx_eval(ctx, src, len, &out)   as l2_eval_ex, in that context
+ *   l2_ctx_set_sandbox(ctx, on)        refuse, in code outside the stdlib,
+ *                                      :asm definitions, extern, cimport, C
+ *                                      calls, syscall, call and jmp (the
+ *                                      eval-sandboxed error).  It keeps
+ *                                      eval'd code from reaching the system
+ *                                      directly; it does not make memory
+ *                                      access safe (`!` can still write
+ *                                      anywhere).
+ *   l2_ctx_free(ctx)                   the context goes (NULL is fine)
+ */
+typedef struct l2_ctx l2_ctx;
+l2_ctx *l2_ctx_new(void);
+l2_eval_status_t l2_ctx_eval(l2_ctx *ctx, const char *source, long source_len, int64_t *out_result);
+void l2_ctx_set_sandbox(l2_ctx *ctx, int on);
+void l2_ctx_free(l2_ctx *ctx);
 
 /*
  * Evaluate L2 source using the caller's data stack as input/output.

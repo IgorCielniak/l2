@@ -1,0 +1,4 @@
+{
+  "description": "jmp and an :asm body returning from the middle with inlining off",
+  "compile_args": ["--fast-build"]
+}

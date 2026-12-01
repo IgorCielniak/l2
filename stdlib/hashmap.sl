@@ -30,18 +30,24 @@ end
 # ── Accessors ─────────────────────────────────────────────────
 
 #hm_count [* | hm] -> [* | count]
+# The number of live entries.
 word hm_count @ end
 
 #hm_capacity [* | hm] -> [* | cap]
+# The number of slots (a power of 2).
 word hm_capacity 8 + @ end
 
 #hm_keys [* | hm] -> [* | ptr]
+# The address of the keys array, one cell per slot.
 word hm_keys 16 + @ end
 
 #hm_vals [* | hm] -> [* | ptr]
+# The address of the values array, one cell per slot.
 word hm_vals 24 + @ end
 
 #hm_flags [* | hm] -> [* | ptr]
+# The address of the flags array: one byte per slot, 0 empty, 1 live,
+# 2 tombstone.
 word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
@@ -255,7 +261,7 @@ word hm_set
     rdrop rdrop  # drop key, val
 end
 
-#hm_get [*, hm | key] -> [*, hm | val, found_flag]
+#hm_get [*, hm | key] -> [*, hm, val | found_flag]
 # Look up a key. Returns (val 1) if found, (0 0) if not.
 word hm_get
     over swap __hm_probe   # stack: [*, hm | slot, found]
@@ -304,4 +310,22 @@ word hm_clear
     dup 0 !  # count = 0
     dup hm_capacity
     over hm_flags __hm_bzero
+end
+
+#hm_each [*, hm | fn] -> [*]
+# Calls the word at fn with each live entry, in slot order: the key and
+# the value on top of the caller's stack, which fn takes (so it can
+# accumulate below them).  fn may delete entries but must not add any
+# (that can rehash the map).
+word hm_each
+    0 with hm fn i in
+        while i @ hm @ hm_capacity < do
+            hm @ hm_flags i @ + c@ 1 == if
+                hm @ hm_keys i @ 8 * + @
+                hm @ hm_vals i @ 8 * + @
+                fn @ call
+            end
+            i i @ 1 + !
+        end
+    end
 end

@@ -1,0 +1,527 @@
+# hash - hashes and checksums over bytes: FNV-1a 64, CRC-32, SHA-256, SipHash-2-4
+#
+#   "hello" fnv1a64 putu cr             # a fast 64-bit hash (not for adversarial keys)
+#   "123456789" crc32 putu cr           # 3421780262 (0xcbf43926), as zlib's crc32
+#   k0 k1 "key" siphash24               # a keyed 64-bit hash, safe against flooding
+#
+#   32 alloc with digest in
+#       "abc" digest @ sha256           # the 32-byte digest at digest
+#       digest @ 32 64 alloc hex_encode write_buf cr ...
+#   end
+#
+#   "abc" buf sha256_hex puts           # the 64 hex digits, written to buf (64 bytes)
+#
+# Streaming: every hash can be fed in pieces.
+#
+#   FNV1A64_INIT "hello " fnv1a64_update "world" fnv1a64_update    # = "hello world" fnv1a64
+#   0 "1234" crc32_update "56789" crc32_update                      # = "123456789" crc32
+#
+#   SHA256_CTX_SIZE alloc sha256_init
+#   "ab" sha256_update "c" sha256_update
+#   digest sha256_final                 # the digest of "abc"
+#
+# A SHA-256 context (SHA256_CTX_SIZE = 112 bytes, caller allocated):
+#   [ctx + 0]   the state: eight 32-bit words
+#   [ctx + 32]  bytes hashed so far
+#   [ctx + 40]  bytes waiting in the block buffer
+#   [ctx + 48]  the block buffer (64 bytes)
+#
+# Byte-order helpers: be32@ be32! be64@ be64! read and write big-endian
+# 32-bit and 64-bit values (network order).
+
+import stdlib.sl
+
+const FNV1A64_INIT 0xcbf29ce484222325
+const SHA256_CTX_SIZE 112
+const SHA256_DIGEST_SIZE 32
+
+#__hash_emit_data [*] -> [*]
+# Static data of this module: the SHA-256 round constants, and room for the
+# CRC-32 table (filled on first use) and the one-shot SHA-256 context.
+word __hash_emit_data
+    "align 16" ct-output-append-data
+    # the label and all its values on one line, the form the compile-time
+    # JIT of build/l2c (--script) can resolve
+    "l2_sha256_k: dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2" ct-output-append-data
+    "align 16" ct-output-append-data
+    "l2_crc32_table: times 256 dd 0" ct-output-append-data
+    "l2_sha256_tmp: times 144 db 0" ct-output-append-data
+end
+immediate compile-only
+
+__hash_emit_data
+
+# ── Byte order ────────────────────────────────────────────────
+
+#be32@ [* | addr] -> [* | x]
+# The big-endian 32-bit value at addr (zero-extended).
+:asm be32@ {
+    mov rax, [r12]
+    mov eax, [rax]
+    bswap eax
+    mov [r12], rax
+}
+;
+
+#be32! [*, addr | x] -> [*]
+# Stores the low 32 bits of x at addr, big-endian.
+:asm be32! {
+    mov rax, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 16
+    bswap eax
+    mov [rdi], eax
+}
+;
+
+#be64@ [* | addr] -> [* | x]
+# The big-endian 64-bit value at addr.
+:asm be64@ {
+    mov rax, [r12]
+    mov rax, [rax]
+    bswap rax
+    mov [r12], rax
+}
+;
+
+#be64! [*, addr | x] -> [*]
+# Stores x at addr, big-endian.
+:asm be64! {
+    mov rax, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 16
+    bswap rax
+    mov [rdi], rax
+}
+;
+
+# ── Hex ───────────────────────────────────────────────────────
+
+#hex_encode [*, src_addr, len | dst_addr] -> [*, dst_addr | hex_len]
+# Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
+# and leaves that string.
+:asm hex_encode {
+    mov rdi, [r12]         ; dst
+    mov rcx, [r12 + 8]     ; len
+    mov rsi, [r12 + 16]    ; src
+    mov [r12 + 16], rdi
+    lea rax, [rcx + rcx]
+    mov [r12 + 8], rax
+    add r12, 8
+    test rcx, rcx
+    jz .done
+.loop:
+    movzx eax, byte [rsi]
+    mov edx, eax
+    shr eax, 4             ; high nibble
+    and edx, 15            ; low nibble
+    cmp eax, 10
+    jb .high_digit
+    add eax, 39            ; 'a' - '0' - 10
+.high_digit:
+    add eax, 48
+    mov [rdi], al
+    cmp edx, 10
+    jb .low_digit
+    add edx, 39
+.low_digit:
+    add edx, 48
+    mov [rdi + 1], dl
+    inc rsi
+    add rdi, 2
+    dec rcx
+    jnz .loop
+.done:
+}
+;
+
+# ── FNV-1a ────────────────────────────────────────────────────
+
+#fnv1a64_update [*, hash, addr | len] -> [* | hash]
+# Feeds len more bytes into an FNV-1a hash (start from FNV1A64_INIT).
+:asm fnv1a64_update {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov rax, [r12 + 16]    ; hash
+    mov rdx, 0x100000001b3 ; the FNV prime
+    test rcx, rcx
+    jz .done
+.loop:
+    movzx ebx, byte [rsi]
+    xor rax, rbx
+    imul rax, rdx
+    inc rsi
+    dec rcx
+    jnz .loop
+.done:
+    add r12, 16
+    mov [r12], rax
+}
+;
+
+#fnv1a64 [*, addr | len] -> [* | hash]
+# The 64-bit FNV-1a hash of len bytes.
+word fnv1a64
+    FNV1A64_INIT -rot fnv1a64_update
+end
+
+# ── CRC-32 ────────────────────────────────────────────────────
+
+#crc32_update [*, crc, addr | len] -> [* | crc]
+# Feeds len more bytes into a CRC-32 (IEEE 802.3, as zlib's crc32): start
+# from 0, and the result of each call goes into the next.
+:asm crc32_update {
+    lea rdi, [rel l2_crc32_table]
+    mov eax, [rdi + 4]     ; entry 1 is nonzero once the table is built
+    test eax, eax
+    jnz .ready
+    xor ecx, ecx
+.build:
+    mov eax, ecx
+    mov edx, 8
+.bit:
+    shr eax, 1
+    jnc .no_xor
+    xor eax, 0xEDB88320
+.no_xor:
+    dec edx
+    jnz .bit
+    mov [rdi + rcx*4], eax
+    inc ecx
+    cmp ecx, 256
+    jb .build
+.ready:
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov eax, [r12 + 16]    ; crc
+    not eax
+    test rcx, rcx
+    jz .done
+.loop:
+    movzx edx, byte [rsi]
+    xor dl, al
+    shr eax, 8
+    xor eax, [rdi + rdx*4]
+    inc rsi
+    dec rcx
+    jnz .loop
+.done:
+    not eax
+    add r12, 16
+    mov [r12], rax
+}
+;
+
+#crc32 [*, addr | len] -> [* | crc]
+# The CRC-32 of len bytes, 0 .. 2^32-1.
+word crc32
+    0 -rot crc32_update
+end
+
+# ── SipHash-2-4 ───────────────────────────────────────────────
+
+#siphash24 [*, k0, k1, addr | len] -> [* | hash]
+# SipHash-2-4 of len bytes with the 128-bit key k0 k1 (k0 holds key bytes
+# 0..7 little-endian, k1 bytes 8..15).
+:asm siphash24 {
+    push r14
+    mov rdi, [r12]         ; len
+    mov rsi, [r12 + 8]     ; addr
+    mov r9, [r12 + 16]     ; k1
+    mov r8, [r12 + 24]     ; k0
+    mov r11, r9
+    mov r10, r8
+    mov rax, 0x736f6d6570736575
+    xor r8, rax            ; v0
+    mov rax, 0x646f72616e646f6d
+    xor r9, rax            ; v1
+    mov rax, 0x6c7967656e657261
+    xor r10, rax           ; v2
+    mov rax, 0x7465646279746573
+    xor r11, rax           ; v3
+    mov rcx, rdi
+    shr rcx, 3             ; whole 8-byte words
+    xor ebx, ebx           ; 0: words, 1: the last word, 2: finalization
+.next:
+    test rcx, rcx
+    jz .tail
+    mov rax, [rsi]
+    add rsi, 8
+    dec rcx
+    jmp .absorb
+.tail:
+    mov rax, rdi
+    shl rax, 56            ; the length's low byte in the top byte
+    mov rdx, rdi
+    and rdx, 7             ; bytes left
+.tail_byte:
+    test rdx, rdx
+    jz .tail_done
+    dec rdx
+    movzx r14, byte [rsi + rdx]
+    lea rcx, [rdx*8]
+    shl r14, cl
+    or rax, r14
+    jmp .tail_byte
+.tail_done:
+    mov ebx, 1
+.absorb:
+    xor r11, rax
+    mov edx, 2
+.round:
+    add r8, r9
+    rol r9, 13
+    xor r9, r8
+    rol r8, 32
+    add r10, r11
+    rol r11, 16
+    xor r11, r10
+    add r8, r11
+    rol r11, 21
+    xor r11, r8
+    add r10, r9
+    rol r9, 17
+    xor r9, r10
+    rol r10, 32
+    dec edx
+    jnz .round
+    cmp ebx, 2
+    je .final
+    xor r8, rax
+    test ebx, ebx
+    jz .next
+    xor r10, 0xff
+    mov ebx, 2
+    mov edx, 4
+    jmp .round
+.final:
+    mov rax, r8
+    xor rax, r9
+    xor rax, r10
+    xor rax, r11
+    add r12, 24
+    mov [r12], rax
+    pop r14
+}
+;
+
+# ── SHA-256 ───────────────────────────────────────────────────
+
+#sha256_init [* | ctx] -> [* | ctx]
+# Starts a new hash in the context.
+:asm sha256_init {
+    mov rdi, [r12]
+    mov dword [rdi], 0x6a09e667
+    mov dword [rdi + 4], 0xbb67ae85
+    mov dword [rdi + 8], 0x3c6ef372
+    mov dword [rdi + 12], 0xa54ff53a
+    mov dword [rdi + 16], 0x510e527f
+    mov dword [rdi + 20], 0x9b05688c
+    mov dword [rdi + 24], 0x1f83d9ab
+    mov dword [rdi + 28], 0x5be0cd19
+    mov qword [rdi + 32], 0
+    mov qword [rdi + 40], 0
+}
+;
+
+#sha256_compress [*, state | block] -> [*]
+# The SHA-256 compression function: mixes one 64-byte block into the eight
+# 32-bit words of state.
+:asm sha256_compress {
+    push rbp
+    push r14
+    push r15
+    sub rsp, 256           ; the message schedule W[0..63]
+    mov rdx, [r12]         ; block
+    xor esi, esi
+.load:
+    mov eax, [rdx + rsi*4]
+    bswap eax
+    mov [rsp + rsi*4], eax
+    inc esi
+    cmp esi, 16
+    jb .load
+.extend:
+    mov eax, [rsp + rsi*4 - 60]    ; W[i-15]
+    mov ecx, eax
+    ror ecx, 7
+    mov edx, eax
+    ror edx, 18
+    xor ecx, edx
+    shr eax, 3
+    xor ecx, eax                   ; s0
+    mov eax, [rsp + rsi*4 - 8]     ; W[i-2]
+    mov edx, eax
+    ror edx, 17
+    mov edi, eax
+    ror edi, 19
+    xor edx, edi
+    shr eax, 10
+    xor edx, eax                   ; s1
+    add ecx, edx
+    add ecx, [rsp + rsi*4 - 64]    ; W[i-16]
+    add ecx, [rsp + rsi*4 - 28]    ; W[i-7]
+    mov [rsp + rsi*4], ecx
+    inc esi
+    cmp esi, 64
+    jb .extend
+    mov rdi, [r12 + 8]     ; state
+    mov r8d, [rdi]         ; a
+    mov r9d, [rdi + 4]     ; b
+    mov r10d, [rdi + 8]    ; c
+    mov r11d, [rdi + 12]   ; d
+    mov r14d, [rdi + 16]   ; e
+    mov r15d, [rdi + 20]   ; f
+    mov ebx, [rdi + 24]    ; g
+    mov ebp, [rdi + 28]    ; h
+    lea rdi, [rel l2_sha256_k]
+    xor esi, esi
+.round:
+    mov ecx, r8d
+    ror ecx, 2
+    mov edx, r8d
+    ror edx, 13
+    xor ecx, edx
+    mov edx, r8d
+    ror edx, 22
+    xor ecx, edx           ; S0(a)
+    mov edx, r8d
+    xor edx, r9d
+    mov eax, r9d
+    xor eax, r10d
+    and edx, eax
+    xor edx, r9d           ; maj(a, b, c) = b ^ ((a ^ b) & (b ^ c))
+    add ecx, edx           ; T2
+    mov eax, r14d
+    ror eax, 6
+    mov edx, r14d
+    ror edx, 11
+    xor eax, edx
+    mov edx, r14d
+    ror edx, 25
+    xor eax, edx           ; S1(e)
+    mov edx, r15d
+    xor edx, ebx
+    and edx, r14d
+    xor edx, ebx           ; ch(e, f, g) = g ^ (e & (f ^ g))
+    add eax, edx
+    add eax, ebp
+    add eax, [rdi + rsi*4] ; K[i]
+    add eax, [rsp + rsi*4] ; W[i]: eax = T1
+    mov ebp, ebx           ; h = g
+    mov ebx, r15d          ; g = f
+    mov r15d, r14d         ; f = e
+    lea r14d, [r11 + rax]  ; e = d + T1
+    mov r11d, r10d         ; d = c
+    mov r10d, r9d          ; c = b
+    mov r9d, r8d           ; b = a
+    lea r8d, [rax + rcx]   ; a = T1 + T2
+    inc esi
+    cmp esi, 64
+    jb .round
+    mov rdi, [r12 + 8]
+    add [rdi], r8d
+    add [rdi + 4], r9d
+    add [rdi + 8], r10d
+    add [rdi + 12], r11d
+    add [rdi + 16], r14d
+    add [rdi + 20], r15d
+    add [rdi + 24], ebx
+    add [rdi + 28], ebp
+    add rsp, 256
+    pop r15
+    pop r14
+    pop rbp
+    add r12, 16
+}
+;
+
+#sha256_update [*, ctx, addr | len] -> [* | ctx]
+# Feeds len more bytes into the hash.
+word sha256_update
+    with ctx p n in
+        ctx @ 32 + dup @ n @ + !
+        while n @ 0 > do
+            ctx @ 40 + @ 0 == n @ 64 >= and if
+                # a whole block straight from the input
+                ctx @ p @ sha256_compress
+                p p @ 64 + !
+                n n @ 64 - !
+            else
+                64 ctx @ 40 + @ - n @ min with take in
+                    ctx @ 48 + ctx @ 40 + @ + p @ take @ memcpy 2drop
+                    ctx @ 40 + dup @ take @ + !
+                    p p @ take @ + !
+                    n n @ take @ - !
+                end
+                ctx @ 40 + @ 64 == if
+                    ctx @ dup 48 + sha256_compress
+                    ctx @ 40 + 0 !
+                end
+            end
+        end
+        ctx @
+    end
+end
+
+#__sha256_digest [*, ctx | out] -> [*]
+# Writes the state as the 32-byte big-endian digest.
+:asm __sha256_digest {
+    mov rdi, [r12]         ; out
+    mov rsi, [r12 + 8]     ; ctx
+    add r12, 16
+    xor ecx, ecx
+.loop:
+    mov eax, [rsi + rcx*4]
+    bswap eax
+    mov [rdi + rcx*4], eax
+    inc ecx
+    cmp ecx, 8
+    jb .loop
+}
+;
+
+#sha256_final [*, ctx | out] -> [*]
+# Finishes the hash and writes the 32-byte digest at out.  The context can
+# be started again with sha256_init.
+word sha256_final
+    with ctx out in
+        ctx @ 40 + @ with used in
+            # the 1 bit after the message, then zeros up to the length field
+            ctx @ 48 + used @ + 0x80 c!
+            used used @ 1 + !
+            used @ 56 > if
+                ctx @ 48 + used @ + 64 used @ - memzero
+                ctx @ dup 48 + sha256_compress
+                used 0 !
+            end
+            ctx @ 48 + used @ + 56 used @ - memzero
+            ctx @ 104 + ctx @ 32 + @ 8 * be64!
+            ctx @ dup 48 + sha256_compress
+        end
+        ctx @ out @ __sha256_digest
+    end
+end
+
+#__sha256_tmp [*] -> [* | addr]
+# The context used by sha256 and sha256_hex, followed by 32 bytes for a digest.
+:asm __sha256_tmp {
+    lea rax, [rel l2_sha256_tmp]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#sha256 [*, addr, len | out] -> [*]
+# Writes the 32-byte SHA-256 digest of len bytes at out.
+word sha256
+    >r __sha256_tmp sha256_init -rot sha256_update r> sha256_final
+end
+
+#sha256_hex [*, addr, len | out] -> [*, out | hex_len]
+# Writes the SHA-256 digest of len bytes at out as 64 lowercase hex digits,
+# and leaves that string.
+word sha256_hex
+    >r __sha256_tmp SHA256_CTX_SIZE + sha256
+    __sha256_tmp SHA256_CTX_SIZE + SHA256_DIGEST_SIZE r> hex_encode
+end

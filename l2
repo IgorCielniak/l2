@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""l2: one entry point for the L2 toolchain.
+
+    l2 build [OPTIONS] [FILE]        compile FILE, or the project (project.sl)
+    l2 run [OPTIONS] [FILE [ARGS]]   compile and run; what follows FILE goes to the program
+    l2 debug [OPTIONS] [FILE [ARGS]] build with --debug and run it in gdb (l2-stack, l2-bt, ...)
+    l2 cov [OPTIONS] [FILE [ARGS]]   build with --coverage, run, and report the lines and words that ran
+    l2 prof [OPTIONS] [FILE [ARGS]]  build with --profile, run, and report the busiest words
+                                     (l2prof.out stays; tools/l2prof.py --hot writes --hot-words input)
+    l2 check [OPTIONS] [FILE]        parse and compile without writing anything
+    l2 lint [OPTIONS] [FILE]         check with every lint on (--lint)
+    l2 asm [OPTIONS] [FILE]          print the assembly, with source lines (--annotate-asm)
+    l2 ir [OPTIONS] [FILE]           print the program's op lists (--emit-ir)
+    l2 tokens FILE                   print the file's tokens (--emit-tokens)
+    l2 test [PATH...]                run the project's tests (tests/*.sl against NAME.expected)
+    l2 new NAME                      create a project in the directory NAME
+    l2 fmt [--check] FILE...         format source files (4-space indentation)
+    l2 stack FILE WORD               the stack after each token of WORD (names from effect comments)
+    l2 lsp                           the language server (LSP on stdin/stdout) for editors
+    l2 docs [QUERY]                  the stdlib documentation explorer
+    l2 repl                          the interactive prompt
+    l2 explain CODE                  what a diagnostic code means
+    l2 clean                         remove the build directory's artifacts
+    l2 version                       print the version
+
+The project is the nearest project.sl in the current directory or a parent:
+an L2 file whose `flags` pragmas hold the build settings (`flags "-o
+build/app -O2"`) and whose imports are the program.  The Python compiler
+(main.py) builds by default; L2_COMPILER=l2c, or --l2c before the command's
+other options, uses build/l2c.  A file starting with `#!/usr/bin/env -S l2
+run` runs as a script.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MAIN = ROOT / "main.py"
+# The checkout's build/l2c, an installed l2c next to this script's link
+# (PREFIX/bin), or one on the PATH.
+L2C = ROOT / "build" / "l2c"
+if not L2C.exists():
+    beside = Path(sys.argv[0]).parent / "l2c"
+    L2C = beside if beside.exists() else Path(shutil.which("l2c") or L2C)
+
+
+def compiler_cmd(args: list) -> tuple:
+    """The compiler's command line and the arguments left after --l2c."""
+    use_c = os.environ.get("L2_COMPILER", "") in ("l2c", "c")
+    if "--l2c" in args:
+        use_c = True
+        args = [a for a in args if a != "--l2c"]
+    if use_c:
+        if not L2C.exists():
+            sys.exit(f"l2: {L2C} does not exist (build it with make)")
+        return [str(L2C)], args
+    return [sys.executable, str(MAIN)], args
+
+
+def find_project(start: Path) -> Path | None:
+    for directory in (start, *start.parents):
+        candidate = directory / "project.sl"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def split_file(args: list) -> tuple:
+    """(FILE or None, options before it, arguments after it)."""
+    for index, arg in enumerate(args):
+        if arg.endswith(".sl") and not arg.startswith("-"):
+            return arg, args[:index], args[index + 1:]
+    return None, args, []
+
+
+def source_or_project(args: list) -> tuple:
+    """The file to compile, the options, what follows the file, and the
+    directory to compile in (the project's, for a project build)."""
+    file, opts, rest = split_file(args)
+    if file is not None:
+        return file, opts, rest, None
+    project = find_project(Path.cwd())
+    if project is None:
+        sys.exit("l2: no FILE given and no project.sl in this directory or a parent (l2 new NAME makes one)")
+    return str(project), opts, rest, project.parent
+
+
+def run_cmd(cmd: list, cwd: Path | None = None) -> int:
+    try:
+        return subprocess.run(cmd, cwd=cwd).returncode
+    except KeyboardInterrupt:
+        return 130
+
+
+def cache_dir() -> Path:
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "l2" / "run"
+
+
+def build_for_run(compiler: list, file: str, opts: list, cwd: Path | None) -> Path | None:
+    """Compile FILE (a project's output where its flags say; a single file
+    into the user's cache, not next to it) and return the executable."""
+    cmd = compiler + [file, *opts]
+    if cwd is None and "-o" not in opts:
+        resolved = Path(file).resolve()
+        slot = cache_dir() / hashlib.sha256(str(resolved).encode()).hexdigest()[:16]
+        slot.mkdir(parents=True, exist_ok=True)
+        cmd += ["-o", str(slot / resolved.stem), "--temp-dir", str(slot / "build")]
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    sys.stderr.write(proc.stderr)
+    built = None
+    for line in proc.stdout.splitlines():
+        if line.startswith("[info] built "):
+            built = line[len("[info] built "):].strip()
+        elif line.startswith("[info] ") and line.endswith(" is up to date"):
+            built = line[len("[info] "):-len(" is up to date")].strip()
+        elif not line.startswith("[info] "):
+            print(line)
+    if proc.returncode != 0 or built is None:
+        if proc.returncode == 0:
+            sys.stdout.write(proc.stdout)
+        return None
+    path = Path(built)
+    return path if path.is_absolute() else (cwd or Path.cwd()) / path
+
+
+def cmd_run(args: list) -> int:
+    compiler, args = compiler_cmd(args)
+    file, opts, program_args, cwd = source_or_project(args)
+    if program_args[:1] == ["--"]:
+        program_args = program_args[1:]
+    exe = build_for_run(compiler, file, opts, cwd)
+    if exe is None:
+        return 1
+    sys.stdout.flush()
+    os.execv(str(exe), [str(exe), *program_args])
+    return 0
+
+
+def cmd_debug(args: list) -> int:
+    """Build with source line info and no optimization, and run gdb on it
+    with the L2 commands (tools/gdb/l2.py)."""
+    compiler, args = compiler_cmd(args)
+    file, opts, program_args, cwd = source_or_project(args)
+    if program_args[:1] == ["--"]:
+        program_args = program_args[1:]
+    exe = build_for_run(compiler, file, ["--debug", "-O0", *opts], cwd)
+    if exe is None:
+        return 1
+    script = ROOT / "tools" / "gdb" / "l2.py"
+    gdb = shutil.which("gdb")
+    if gdb is None:
+        sys.exit("l2 debug: gdb is not installed")
+    sys.stdout.flush()
+    os.execv(gdb, [gdb, "-q", "-ex", "set debuginfod enabled off", "-x", str(script), "--args", str(exe),
+                   *program_args])
+    return 0
+
+
+def cmd_cov(args: list) -> int:
+    """Build with --coverage, run the program (it writes l2cov.out here), and
+    print the coverage of its own files."""
+    compiler, args = compiler_cmd(args)
+    file, opts, program_args, cwd = source_or_project(args)
+    if program_args[:1] == ["--"]:
+        program_args = program_args[1:]
+    exe = build_for_run(compiler, file, ["--coverage", *opts], cwd)
+    if exe is None:
+        return 1
+    sys.stdout.flush()
+    code = run_cmd([str(exe), *program_args])
+    if code != 0:
+        print(f"l2 cov: the program exited with {code}")
+    return run_cmd([sys.executable, str(ROOT / "tools" / "l2cov.py"), str(exe), "l2cov.out"])
+
+
+def cmd_prof(args: list) -> int:
+    """Build with --profile, run the program (it writes l2prof.out here),
+    and print the profile."""
+    compiler, args = compiler_cmd(args)
+    file, opts, program_args, cwd = source_or_project(args)
+    if program_args[:1] == ["--"]:
+        program_args = program_args[1:]
+    exe = build_for_run(compiler, file, ["--profile", *opts], cwd)
+    if exe is None:
+        return 1
+    sys.stdout.flush()
+    code = run_cmd([str(exe), *program_args])
+    if code != 0:
+        print(f"l2 prof: the program exited with {code}")
+    return run_cmd([sys.executable, str(ROOT / "tools" / "l2prof.py"), str(exe), "l2prof.out"])
+
+
+def cmd_compile(args: list, extra: list) -> int:
+    compiler, args = compiler_cmd(args)
+    file, opts, rest, cwd = source_or_project(args)
+    return run_cmd(compiler + [file, *extra, *opts, *rest], cwd)
+
+
+def cmd_test(args: list) -> int:
+    compiler, args = compiler_cmd(args)
+    project = find_project(Path.cwd())
+    if not args and project is None and (Path.cwd() / "test.py").is_file():
+        # The L2 repository itself: its own test runner.
+        return run_cmd([sys.executable, "test.py"])
+    paths = [Path(a) for a in args] or ([project.parent / "tests"] if project else [Path("tests")])
+    files = []
+    for path in paths:
+        files.extend(sorted(path.glob("*.sl")) if path.is_dir() else [path])
+    if not files:
+        print("l2 test: no tests found")
+        return 1
+    failed = 0
+    for source in files:
+        exe = build_for_run(compiler, str(source), [], None)
+        if exe is None:
+            print(f"FAIL {source} (does not compile)")
+            failed += 1
+            continue
+        proc = subprocess.run([str(exe)], capture_output=True, text=True)
+        expected_path = source.with_suffix(".expected")
+        problem = None
+        if expected_path.exists():
+            if proc.stdout != expected_path.read_text():
+                problem = "output differs from " + expected_path.name
+        elif proc.returncode != 0:
+            problem = f"exit code {proc.returncode}"
+        if problem:
+            print(f"FAIL {source} ({problem})")
+            failed += 1
+        else:
+            print(f"PASS {source}")
+    print(f"{len(files) - failed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+PROJECT_SL = """# {name}: the build settings (flags pragmas) and the program's root.
+# `l2 build` compiles this file, `l2 run` builds and runs it.
+flags "-o build/{name}"
+import src/main.sl
+"""
+
+MAIN_SL = """import stdlib.sl
+
+#main [*] -> [* | code]
+word main
+    "Hello from {name}!" puts
+    0
+end
+"""
+
+TEST_SL = """import stdlib.sl
+
+# A test prints what tests/hello.expected holds (or exits 0 when there is
+# no .expected file).
+word main
+    2 3 + puti cr
+    0
+end
+"""
+
+
+def cmd_new(args: list) -> int:
+    if len(args) != 1:
+        sys.exit("usage: l2 new NAME")
+    target = Path(args[0])
+    if target.exists():
+        sys.exit(f"l2 new: {target} already exists")
+    name = target.name
+    (target / "src").mkdir(parents=True)
+    (target / "tests").mkdir()
+    (target / "project.sl").write_text(PROJECT_SL.format(name=name))
+    (target / "src" / "main.sl").write_text(MAIN_SL.format(name=name))
+    (target / "tests" / "hello.sl").write_text(TEST_SL)
+    (target / "tests" / "hello.expected").write_text("5\n")
+    (target / ".gitignore").write_text("build/\n")
+    print(f"created {target}: project.sl, src/main.sl, tests/hello.sl")
+    print(f"next: cd {target} && l2 run")
+    return 0
+
+
+def main(argv: list) -> int:
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    cmd, args = argv[0], argv[1:]
+    if cmd == "build":
+        return cmd_compile(args, [])
+    if cmd == "run":
+        return cmd_run(args)
+    if cmd == "debug":
+        return cmd_debug(args)
+    if cmd == "prof":
+        return cmd_prof(args)
+    if cmd == "cov":
+        return cmd_cov(args)
+    if cmd == "check":
+        return cmd_compile(args, ["--check"])
+    if cmd == "lint":
+        return cmd_compile(args, ["--lint", "--no-artifact"])
+    if cmd == "asm":
+        return cmd_compile(args, ["--emit-asm", "--annotate-asm", "-o", "-"])
+    if cmd == "ir":
+        return cmd_compile(args, ["--emit-ir"])
+    if cmd == "tokens":
+        return cmd_compile(args, ["--emit-tokens"])
+    if cmd == "test":
+        return cmd_test(args)
+    if cmd == "new":
+        return cmd_new(args)
+    if cmd == "fmt":
+        return run_cmd([sys.executable, str(ROOT / "tools" / "l2fmt.py"), *args])
+    if cmd == "stack":
+        if len(args) != 2:
+            sys.exit("usage: l2 stack FILE WORD")
+        return run_cmd([sys.executable, str(ROOT / "tools" / "l2lsp.py"), "--stack", *args])
+    if cmd == "lsp":
+        os.execv(sys.executable, [sys.executable, str(ROOT / "tools" / "l2lsp.py"), *args])
+    if cmd in ("docs", "repl", "explain", "clean", "version"):
+        compiler, args = compiler_cmd(args)
+        flag = {"docs": ["--docs"], "repl": ["--repl"], "explain": ["--explain"], "clean": ["--clean"],
+                "version": ["--version"]}[cmd]
+        if cmd == "docs" and args:
+            flag = ["--docs", "--docs-query", " ".join(args)]
+            args = []
+        return run_cmd(compiler + flag + args)
+    sys.stderr.write(f"l2: unknown command '{cmd}' (l2 help lists them)\n")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

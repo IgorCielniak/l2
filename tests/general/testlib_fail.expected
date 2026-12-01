@@ -1,0 +1,8 @@
+FAIL: two and two: expected 5, got 4
+FAIL: math: equal: expected anything but 3
+FAIL: math: strings: expected "abc", got "abd"
+FAIL: math: lengths: expected "abc", got "ab"
+FAIL: math: zero: expected true
+FAIL: minus five: expected false
+2 6
+2 passed, 6 failed

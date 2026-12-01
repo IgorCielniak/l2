@@ -7,6 +7,10 @@
 #   dup strbuf_str write_buf
 #   strbuf_free
 #
+# strbuf_detach hands the contents over as a string of its own (and frees
+# the rest of the buffer); such strings, and those the str, fmt, fs and
+# process libraries return, are freed with str_free.
+#
 # The append words leave the buffer on the stack, so calls chain.  The
 # buffer grows as needed (to at least twice its size), so the address
 # strbuf_str returns is valid only until the next append.
@@ -20,12 +24,15 @@ import stdlib.sl
 import hma.sl
 
 #strbuf_data@ [* | sb] -> [* | addr]
+# The address of the contents; it changes when the buffer grows.
 word strbuf_data@ @ end
 
 #strbuf_len@ [* | sb] -> [* | len]
+# The number of bytes in the buffer.
 word strbuf_len@ 8 + @ end
 
 #strbuf_cap@ [* | sb] -> [* | cap]
+# The number of bytes the buffer holds before it has to grow.
 word strbuf_cap@ 16 + @ end
 
 #strbuf_new [* | capacity] -> [* | sb]
@@ -41,9 +48,26 @@ word strbuf_new
 end
 
 #strbuf_free [* | sb] -> [*]
+# Frees the buffer and its contents.
 word strbuf_free
     dup strbuf_data@ hfree
     hfree
+end
+
+#strbuf_detach [* | sb] -> [*, addr | len]
+# The contents as a string of their own, NUL-terminated (the terminator is
+# not counted in len); the buffer itself is freed.  Free the string with
+# str_free.
+word strbuf_detach
+    0 strbuf_append_char
+    dup strbuf_data@ over strbuf_len@ 1 -
+    rot hfree
+end
+
+#str_free [*, addr | len] -> [*]
+# Frees a string from strbuf_detach (or a word built on it).
+word str_free
+    drop hfree
 end
 
 #strbuf_reset [* | sb] -> [* | sb]
@@ -77,6 +101,7 @@ word strbuf_reserve
 end
 
 #strbuf_append [*, sb, addr | len] -> [* | sb]
+# Appends the len bytes at addr, growing the buffer as needed.
 word strbuf_append
     with sb src n in
         sb @ n @ strbuf_reserve
@@ -86,6 +111,7 @@ word strbuf_append
 end
 
 #strbuf_append_char [*, sb | byte] -> [* | sb]
+# Appends one byte, growing the buffer as needed.
 word strbuf_append_char
     with sb c in
         sb @ 1 strbuf_reserve

@@ -16111,6 +16111,9 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
  * is emitted as at -O2. */
 
 static bool g_ir_enabled = false;   /* -O3 */
+/* The effects the stack-effect check found from the words' code (name ->
+ * Fx), kept for -O3's calls. */
+static StrMap g_fx_exact;
 static bool g_ir_dump = false;      /* --dump-ir */
 static bool g_ir_report = false;    /* --ir-report */
 static int g_ir_words = 0;          /* labels: each word's number */
@@ -16166,6 +16169,7 @@ typedef struct {
     IntVec rvals;
     int nlocals;
     IntVec locals;
+    IntVec frames;  /* the open `with` frames' sizes, outermost first (locals holds them all) */
     int off;        /* cells r12 moved since the word started (calls move it) */
     bool mem;       /* the cells below may differ from the word's start: read them from memory */
 } IrState;
@@ -16219,6 +16223,8 @@ static void ir_state_copy(IrState *dst, const IrState *src) {
     VEC_INIT(&dst->vals);
     VEC_INIT(&dst->rvals);
     VEC_INIT(&dst->locals);
+    VEC_INIT(&dst->frames);
+    for (size_t i = 0; i < src->frames.len; i++) VEC_PUSH(&dst->frames, src->frames.data[i]);
     for (size_t i = 0; i < src->vals.len; i++) VEC_PUSH(&dst->vals, src->vals.data[i]);
     for (size_t i = 0; i < src->rvals.len; i++) VEC_PUSH(&dst->rvals, src->rvals.data[i]);
     for (size_t i = 0; i < src->locals.len; i++) VEC_PUSH(&dst->locals, src->locals.data[i]);
@@ -16228,6 +16234,13 @@ static void ir_state_free(IrState *s) {
     VEC_FREE(&s->vals);
     VEC_FREE(&s->rvals);
     VEC_FREE(&s->locals);
+    VEC_FREE(&s->frames);
+}
+
+static bool ir_frames_same(const IrState *a, const IrState *c) {
+    if (a->nlocals != c->nlocals || a->frames.len != c->frames.len) return false;
+    for (size_t i = 0; i < a->frames.len; i++) if (a->frames.data[i] != c->frames.data[i]) return false;
+    return true;
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
@@ -16304,7 +16317,7 @@ static int ir_label_block(IrBuilder *b, const char *label) {
 static bool ir_edge_args(IrBuilder *b, const IrState *from, const IrState *to, IntVec *args) {
     int pad = to->base - from->base;
     if (pad < 0 || from->base - (int)from->vals.len != to->base - (int)to->vals.len || from->off != to->off
-        || from->rvals.len != to->rvals.len || from->nlocals != to->nlocals) return false;
+        || from->rvals.len != to->rvals.len || !ir_frames_same(from, to)) return false;
     for (int k = to->base - 1; k >= from->base; k--) VEC_PUSH(args, ir_cell(b, k));
     for (size_t i = 0; i < from->vals.len; i++) {
         if (IR_IS_LOCAL(from->vals.data[i])) return false;
@@ -16325,6 +16338,8 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     IrState s;
     s.base = base;
     s.nlocals = from->nlocals;
+    VEC_INIT(&s.frames);
+    for (size_t i = 0; i < from->frames.len; i++) VEC_PUSH(&s.frames, from->frames.data[i]);
     s.off = from->off;
     s.mem = from->mem || (t->label && strmap_get(&b->memmode, t->label));
     VEC_INIT(&s.vals);
@@ -16375,6 +16390,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
             s.base = 0;
             s.mem = true;
             s.nlocals = b->st.nlocals;
+            for (size_t i = 0; i < b->st.frames.len; i++) VEC_PUSH(&s.frames, b->st.frames.data[i]);
             for (size_t i = 0; i < b->st.rvals.len; i++) VEC_PUSH(&s.rvals, b->st.rvals.data[i]);
             for (size_t i = 0; i < b->st.locals.len; i++) VEC_PUSH(&s.locals, b->st.locals.data[i]);
             ir_block_state(b, blk, &s, 0);
@@ -16390,7 +16406,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
         }
     } else if (!t->flat) {
         if (ir_depth(&b->st) != ir_depth(&t->state) || b->st.rvals.len != t->state.rvals.len
-            || b->st.nlocals != t->state.nlocals) {
+            || !ir_frames_same(&b->st, &t->state)) {
             ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %zu "
                                   "and %zu, locals %d and %d)", t->label ? t->label : "a branch", ir_depth(&b->st),
                                   ir_depth(&t->state), b->st.rvals.len, t->state.rvals.len, b->st.nlocals,
@@ -16576,6 +16592,8 @@ static char *ir_label_word(Word *word);
 
 static bool fx_word_declared(Word *word, int *in, int *out);
 static bool fx_word_comment(Word *word, int *in, int *out);
+typedef struct Fx Fx;
+static bool fx_inferred(Fx *inf, int *in, int *out);
 
 /* Whether a word can be called from the SSA form: code of the program
  * (not C, not compile-time) whose effect comment says the cells it takes
@@ -16589,7 +16607,8 @@ static bool ir_callable(Word *word, int *in, int *out) {
     int x, y;
     if (!in) in = &x;
     if (!out) out = &y;
-    return fx_word_declared(word, in, out) || fx_word_comment(word, in, out);
+    return fx_word_declared(word, in, out) || fx_word_comment(word, in, out)
+           || fx_inferred((Fx *)strmap_get(&g_fx_exact, word->name), in, out);
 }
 
 /* The ops of body with the words it calls inlined where the SSA form
@@ -16795,30 +16814,35 @@ static void ir_call(IrBuilder *b, Word *word) {
 
 static void ir_word(IrBuilder *b, Word *word) {
     if (word->with_op == WITH_ENTER) {
-        if (b->st.nlocals >= 0) {
-            ir_fail(b, str_dup("nested `with` blocks"));
-            return;
-        }
-        b->st.nlocals = word->with_a;
-        b->st.locals.len = 0;
+        if (b->st.nlocals < 0) b->st.nlocals = 0;
+        VEC_PUSH(&b->st.frames, word->with_a);
+        b->st.nlocals += word->with_a;
         for (int i = 0; i < word->with_a; i++) VEC_PUSH(&b->st.locals, -1);
         return;
     }
     if (word->with_op == WITH_LEAVE) {
-        if (b->st.nlocals < 0) {
+        if (!b->st.frames.len) {
             ir_fail(b, str_dup("a `with` end without its start"));
             return;
         }
-        b->st.nlocals = -1;
-        b->st.locals.len = 0;
+        int size = b->st.frames.data[--b->st.frames.len];
+        b->st.locals.len -= (size_t)size;
+        b->st.nlocals = b->st.frames.len ? b->st.nlocals - size : -1;
         return;
     }
     if (word->with_op == WITH_CELL) {
-        if (word->with_a != 0 || b->st.nlocals < 0 || word->with_b >= b->st.nlocals) {
-            ir_fail(b, str_dup("a local of an outer `with` block"));
+        int level = word->with_a;
+        if (level < 0 || level >= (int)b->st.frames.len) {
+            ir_fail(b, str_dup("a local of a `with` block not open here"));
             return;
         }
-        ir_push(b, IR_LOCAL(word->with_b));
+        int f = (int)b->st.frames.len - 1 - level, start = 0;
+        for (int i = 0; i < f; i++) start += b->st.frames.data[i];
+        if (word->with_b >= b->st.frames.data[f]) {
+            ir_fail(b, str_dup("a local beyond its frame"));
+            return;
+        }
+        ir_push(b, IR_LOCAL(start + word->with_b));
         return;
     }
     char *pushed = ir_label_word(word);
@@ -20032,11 +20056,11 @@ static bool fx_asm_effect(const char *body, int *net, int *needs) {
 }
 
 typedef enum { FX_NONE, FX_EFFECT, FX_NORET } FxKind;
-typedef struct {
+struct Fx {
     FxKind kind;
     int net;
     int needs;   /* -1: not known */
-} Fx;
+};
 
 typedef struct {
     bool is_asm;
@@ -21911,6 +21935,10 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
             runtime[n++] = defs[i].def;
         }
         fx_check_call_sites(dict, runtime, n, &exact, emit_stack_check);
+        /* -O3 calls words by the effects found here */
+        for (size_t k = 0; k < exact.cap; k++) {
+            if (exact.keys && exact.keys[k]) strmap_set(&g_fx_exact, exact.keys[k], exact.values[k]);
+        }
         if (emit_stack_check) fx_check_ct_call_sites(dict, defs, count);
         free(runtime);
         if (reach) strmap_free(reach);

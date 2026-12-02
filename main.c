@@ -16357,6 +16357,8 @@ typedef struct {
     int nargs;
     /* call: the C function called (an extern), else NULL */
     Word *ext;
+    /* call: :asm code keeping to its cells: the cells it reads + 1 (0: any), and r12's move after it */
+    int reads, moves;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -17267,6 +17269,8 @@ static void ir_call(IrBuilder *b, Word *word) {
         }
         int call = ir_insn(b, IRK_CALL, -1, -1, base - n);
         b->values.data[call].asm_def = word->asm_def;
+        b->values.data[call].reads = in + 1;
+        b->values.data[call].moves = in - out;
         b->st.off += (base - n) + (in - out);
         b->st.vals.len = (size_t)keep;
         for (int j = out - 1; j >= 0; j--) ir_push(b, ir_insn(b, IRK_SLOAD, -1, -1, j));
@@ -19574,7 +19578,14 @@ static bool ir_put_read(IrBuilder *b, int blk, size_t i, int *seen, int *seen_po
                 case IRK_ADJ:
                     pos += (int)v->k;
                     break;
-                case IRK_CALL: case IRK_SYSCALL:
+                case IRK_CALL:
+                    if (!v->reads) return true;
+                    /* (code keeping to its cells: those of its arguments) */
+                    pos += (int)v->k;
+                    if (cell >= pos && cell < pos + v->reads - 1) return true;
+                    pos += v->moves;
+                    break;
+                case IRK_SYSCALL:
                     return true;
                 default:
                     break;

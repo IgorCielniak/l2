@@ -19336,6 +19336,7 @@ typedef struct {
     bool regmode;          /* a register body: arguments and results in registers */
     int pushed;            /* rbx and r14 kept by a register body that uses them (a mask) */
     int wrap;              /* ... and those kept around each call of a word on the stack */
+    int fused_load;        /* a load the block's fused test reads from memory itself, or -1 */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call */
@@ -20465,7 +20466,29 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     }
     /* A branch: the flags for the condition (cc true: then). */
     int cc;
-    if (fused_cmp) {
+    if (fused_cmp && L->fused_load >= 0) {
+        /* the test reads the loaded cell itself */
+        IrValue *c = &L->b->values.data[blk->cond];
+        int ld = L->fused_load;
+        char *mem = ir_address(L, &L->b->values.data[ld], "r15", "r11");
+        int other = c->a == ld ? c->b : c->a;
+        int64_t k;
+        if (c->kind == IRK_AND) {
+            ir_is_const(L->b, other, &k);
+            ir_emitf(L, "    test qword %s, %lld", mem, (long long)k);
+            cc = 1;   /* ne */
+        } else {
+            cc = (int)c->k;
+            if (c->b == ld) cc = ir_mirror[cc];     /* other cmp mem, as mem cmp other */
+            if (ir_is_const(L->b, other, &k) && ir_imm32(k)) {
+                ir_emitf(L, "    cmp qword %s, %lld", mem, (long long)k);
+            } else {
+                const char *x = ir_get(L, other, "r11");
+                ir_emitf(L, "    cmp %s, %s", mem, x);
+            }
+        }
+        free(mem);
+    } else if (fused_cmp) {
         IrValue *c = &L->b->values.data[blk->cond];
         int64_t k;
         if (c->kind == IRK_AND) {
@@ -20555,6 +20578,25 @@ static int ir_tail_call(IrLower *L, IrBlock *blk) {
 static void ir_save(IrLower *L, int v) {
     if (L->saved[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
         ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->saved[v] - 1), ir_regs[L->loc[v]]);
+}
+
+/* The load a block's fused test (its last instruction) reads and nothing
+ * else does, made just before it, with its address in registers: the test
+ * reads the memory itself.  -1 when none. */
+static int ir_fused_load(IrLower *L, IrBlock *blk) {
+    IrBuilder *b = L->b;
+    IrValue *c = &b->values.data[blk->cond];
+    size_t i = blk->insns.len - 1;
+    while (i > 0 && b->values.data[blk->insns.data[i - 1]].kind == IRK_CONST) i--;
+    if (i == 0) return -1;
+    int v = blk->insns.data[i - 1];
+    IrValue *ld = &b->values.data[v];
+    if (ld->kind != IRK_LOAD || L->uses[v] != 1 || (c->a != v && c->b != v) || c->a == c->b) return -1;
+    if (c->kind == IRK_AND && c->a != v && !ir_is_const(b, c->a, NULL)) return -1;
+    if (c->kind == IRK_AND && c->b != v && !ir_is_const(b, c->b, NULL)) return -1;
+    if (ld->a >= 0 && (!ir_has_loc(L, ld->a) || L->loc[ld->a] >= IR_SLOT)) return -1;
+    if (ld->c >= 0 && (!ir_has_loc(L, ld->c) || L->loc[ld->c] >= IR_SLOT)) return -1;
+    return v;
 }
 
 /* Whether a word is called on the stack (not a C function) in a loop: in
@@ -20674,11 +20716,13 @@ static void ir_lower(IrLower *L) {
             else if (cv->kind == IRK_AND && (ir_is_const(b, cv->a, &k) != ir_is_const(b, cv->b, &k)) && ir_imm32(k))
                 fused = true;
         }
+        L->fused_load = fused ? ir_fused_load(L, blk) : -1;
         for (size_t i = 0; i < blk->params.len; i++) ir_save(L, blk->params.data[i]);
         L->tail_call = ir_tail_call(L, blk);
         int pos = L->bstart[bi] + 2;
         for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
+            if (v == L->fused_load) continue;
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
             if (b->values.data[v].kind == IRK_CALL || b->values.data[v].kind == IRK_RCALL) {

@@ -16344,6 +16344,8 @@ typedef struct {
     /* syscall: its arguments (first to rdi), k its number */
     int args[6];
     int nargs;
+    /* call: the C function called (an extern), else NULL */
+    Word *ext;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16445,7 +16447,7 @@ static bool ir_frames_same(const IrState *a, const IrState *c) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16470,7 +16472,7 @@ static int ir_entry(IrBuilder *b, int k) {
     if (g_ir_regmode && k >= g_ir_reg_in) ir_fail(b, str_dup("reads below its arguments"));
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -16822,8 +16824,27 @@ static bool fx_inferred(Fx *inf, int *in, int *out);
 /* Whether a word can be called from the SSA form: code of the program
  * (not C, not compile-time) whose effect comment says the cells it takes
  * and leaves; the cells and the return stack are put in memory for it. */
+/* A C function's cells: its arguments in, its result (or none) out; false
+ * for a variadic one (its count is on the stack) or one of more results. */
+static bool ir_extern_effect(Word *word, int *in, int *out) {
+    if (!word->is_extern || word->extern_variadic) return false;
+    if (word->extern_ret_type) {
+        *in = word->extern_arg_count;
+        *out = strcmp(word->extern_ret_type, "void") ? 1 : 0;
+        return true;
+    }
+    if (word->extern_outputs > 1 || word->extern_inputs < 0) return false;
+    *in = word->extern_inputs;
+    *out = word->extern_outputs > 0 ? 1 : 0;
+    return true;
+}
+
 static bool ir_callable(Word *word, int *in, int *out) {
-    if (word->is_extern || word->compile_only || word->in_place || word->with_op != WITH_NONE) return false;
+    if (word->is_extern) {
+        int x, y;
+        return ir_extern_effect(word, in ? in : &x, out ? out : &y);
+    }
+    if (word->compile_only || word->in_place || word->with_op != WITH_NONE) return false;
     if (!word->definition && !word->asm_def) return false;
     static const char *const dynamic[] = {"jmp", "call", "ret", "syscall", NULL};
     for (size_t i = 0; dynamic[i]; i++) if (strcmp(word->name, dynamic[i]) == 0) return false;
@@ -17126,7 +17147,9 @@ static void ir_call(IrBuilder *b, Word *word) {
     int call = ir_insn(b, IRK_CALL, -1, -1, base - n);
     IrValue *cv = &b->values.data[call];
     cv->disp = m;
-    if (word->asm_def && !word->definition && (word->inline_def || asm_auto_inline_ok(word->asm_def))) {
+    if (word->is_extern) {
+        cv->ext = word;
+    } else if (word->asm_def && !word->definition && (word->inline_def || asm_auto_inline_ok(word->asm_def))) {
         cv->asm_def = word->asm_def;
     } else {
         cv->label = emit_word_label(b->ctx, word->name);
@@ -19862,7 +19885,10 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
             if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
-            else if (v == L->tail_call) {
+            else if (val->ext) {
+                L->b->ctx->pending_va = -1;
+                emit_extern_call(L->b->ctx, L->out, val->ext);
+            } else if (v == L->tail_call) {
                 ir_emit_frame_end(L);
                 ir_emitf(L, "    jmp %s", val->label);
             } else ir_emitf(L, "    call %s", val->label);
@@ -20323,7 +20349,7 @@ static int ir_tail_call(IrLower *L, IrBlock *blk) {
     if (!i) return -1;
     int c = blk->insns.data[i - 1];
     IrValue *call = &b->values.data[c];
-    if (call->kind == IRK_CALL && !call->asm_def && !call->disp && !L->regmode && !nres && !blk->ret_vals.len
+    if (call->kind == IRK_CALL && !call->asm_def && !call->ext && !call->disp && !L->regmode && !nres && !blk->ret_vals.len
         && blk->ret_base == 0 && blk->ret_mem) return c;
     if (call->kind == IRK_RCALL && L->regmode && !blk->ret_adj && nres == call->k && (int)blk->ret_vals.len == call->k) {
         /* the results returned in order, nothing else */

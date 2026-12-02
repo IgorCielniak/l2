@@ -1,0 +1,34 @@
+import stdlib.sl
+
+# C functions called from words in the SSA form (-O3): the stacks written
+# back for the call, values kept across it, results read back; a word with
+# a register body that calls one.
+
+extern long labs(long x)
+extern long atol(const char *s)
+extern void srandom(int seed)
+
+# a value living across two C calls
+#abs_sum [*, a | b] -> [* | c]
+word abs_sum
+    labs swap labs + 1000 *
+end noinline
+
+# a loop calling C, its counter and sum in registers
+#abs_loop [* | n] -> [* | s]
+word abs_loop
+    0 swap for r@ 5 - labs + end
+end noinline
+
+# a number read from a string by C, and a C function of no result
+#num_plus [*, s | n] -> [* | m]
+word num_plus
+    drop atol 7 srandom 100 +
+end noinline
+
+word main
+    -3 4 abs_sum puti cr
+    10 abs_loop puti cr
+    "12345" num_plus puti cr
+    0
+end

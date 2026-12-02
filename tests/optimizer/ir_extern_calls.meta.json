@@ -1,0 +1,1 @@
+{"description": "calls of C functions from words in the SSA form", "libs": ["libc.so.6"]}

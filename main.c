@@ -21080,6 +21080,18 @@ static void ir_builder_release(IrBuilder *b, OpVec *ops) {
 
 /* The SSA form of def, its passes run; false (b->fail says why, nothing
  * left to free) when it does not take def. */
+/* L2_IR_OFF="ir_gvn,ir_if_convert": passes left out (a testing switch) */
+static bool ir_pass_off(const char *name) {
+    const char *off = getenv("L2_IR_OFF");
+    if (!off || !*off) return false;
+    size_t n = strlen(name);
+    for (const char *at = off; (at = strstr(at, name)) != NULL; at += n)
+        if ((at == off || at[-1] == ',') && (at[n] == '\0' || at[n] == ',')) return true;
+    return false;
+}
+
+#define IR_PASS(f) do { if (!ir_pass_off(#f)) f(b); } while (0)
+
 static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec *ops) {
     memset(b, 0, sizeof *b);
     b->ctx = ctx;
@@ -21119,40 +21131,40 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
         return false;
     }
     ir_verify(b, def->name, "as built");
-    ir_rotate_loops(b);
-    ir_thread_jumps(b);
-    ir_if_convert(b);
-    ir_thread_jumps(b);
-    ir_merge_blocks(b);
-    ir_fold_known(b);
-    ir_thread_jumps(b);
-    ir_merge_blocks(b);
-    ir_fold_known(b);
-    ir_prune_unreachable(b);
-    ir_simplify_params(b);
-    ir_fold_known(b);
-    ir_simplify_flags(b);
-    ir_fuse_bounds(b);
-    ir_prune_unreachable(b);
-    ir_gvn(b);
+    IR_PASS(ir_rotate_loops);
+    IR_PASS(ir_thread_jumps);
+    IR_PASS(ir_if_convert);
+    IR_PASS(ir_thread_jumps);
+    IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_fold_known);
+    IR_PASS(ir_thread_jumps);
+    IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_fold_known);
+    IR_PASS(ir_prune_unreachable);
+    IR_PASS(ir_simplify_params);
+    IR_PASS(ir_fold_known);
+    IR_PASS(ir_simplify_flags);
+    IR_PASS(ir_fuse_bounds);
+    IR_PASS(ir_prune_unreachable);
+    IR_PASS(ir_gvn);
     for (int round = 0; round < 2; round++) {
-        ir_known_branches(b);
-        ir_thread_known(b);
-        ir_thread_jumps(b);
-        ir_merge_blocks(b);
-        ir_simplify_params(b);
-        ir_fold_known(b);
+        IR_PASS(ir_known_branches);
+        IR_PASS(ir_thread_known);
+        IR_PASS(ir_thread_jumps);
+        IR_PASS(ir_merge_blocks);
+        IR_PASS(ir_simplify_params);
+        IR_PASS(ir_fold_known);
     }
-    ir_merge_blocks(b);
-    ir_prune_unreachable(b);
+    IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_prune_unreachable);
     /* (choices the passes above left in reach of a cmov) */
-    ir_if_convert(b);
-    ir_thread_jumps(b);
-    ir_merge_blocks(b);
-    ir_split_branches(b);
-    ir_drop_same_puts(b);
-    ir_dup_returns(b);
-    ir_fold_addresses(b);
+    IR_PASS(ir_if_convert);
+    IR_PASS(ir_thread_jumps);
+    IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_split_branches);
+    IR_PASS(ir_drop_same_puts);
+    IR_PASS(ir_dup_returns);
+    IR_PASS(ir_fold_addresses);
     ir_verify(b, def->name, "after the passes");
     return true;
 }

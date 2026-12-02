@@ -20264,20 +20264,23 @@ static void ir_emit_div(IrLower *L, int v) {
     const char *d = ir_dest(L, v);
     int64_t k;
     if (ir_is_const(L->b, val->b, &k) && k >= 2 && ir_imm32(k)) {
-        char *x = ir_src(L, val->a, "r11");
-        ir_emitf(L, "    mov r11, %s", x);
+        /* the dividend worked on in the result's register (r11 when that
+         * is rax or rdx, which the steps use) */
+        const char *t = strcmp(d, "rax") == 0 || strcmp(d, "rdx") == 0 ? "r11" : d;
+        char *x = ir_src(L, val->a, "r15");
+        if (strcmp(x, t) != 0) ir_emitf(L, "    mov %s, %s", t, x);
         free(x);
         if ((k & (k - 1)) == 0) {
             int s = 0;
             while (((int64_t)1 << s) < k) s++;
-            ir_emitf(L, "    mov rax, r11");
+            ir_emitf(L, "    mov rax, %s", t);
             ir_emitf(L, "    sar rax, 63");
             ir_emitf(L, "    shr rax, %d", 64 - s);
-            ir_emitf(L, "    add rax, r11");
+            ir_emitf(L, "    add rax, %s", t);
             if (mod) {
                 ir_emitf(L, "    and rax, %lld", (long long)-k);
-                ir_emitf(L, "    sub r11, rax");
-                if (strcmp(d, "r11") != 0) ir_emitf(L, "    mov %s, r11", d);
+                ir_emitf(L, "    sub %s, rax", t);
+                if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
             } else {
                 ir_emitf(L, "    sar rax, %d", s);
                 ir_emitf(L, "    mov %s, rax", d);
@@ -20287,16 +20290,16 @@ static void ir_emit_div(IrLower *L, int v) {
             int shift;
             division_magic((uint64_t)k, &multiplier, &shift);
             ir_emitf(L, "    mov rax, %lld", (long long)multiplier);
-            ir_emitf(L, "    imul r11");
-            if (multiplier < 0) ir_emitf(L, "    add rdx, r11");
+            ir_emitf(L, "    imul %s", t);
+            if (multiplier < 0) ir_emitf(L, "    add rdx, %s", t);
             if (shift) ir_emitf(L, "    sar rdx, %d", shift);
-            ir_emitf(L, "    mov rax, r11");
+            ir_emitf(L, "    mov rax, %s", t);
             ir_emitf(L, "    shr rax, 63");
             ir_emitf(L, "    add rdx, rax");
             if (mod) {
                 ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
-                ir_emitf(L, "    sub r11, rax");
-                if (strcmp(d, "r11") != 0) ir_emitf(L, "    mov %s, r11", d);
+                ir_emitf(L, "    sub %s, rax", t);
+                if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
             } else {
                 ir_emitf(L, "    mov %s, rdx", d);
             }

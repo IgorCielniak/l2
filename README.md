@@ -808,9 +808,11 @@ stack values, return-stack values (`for` counters) and `with` locals become valu
 in registers, given out by linear scan over the whole word, across its branches
 and loops. Words of up to 64 operations are inlined into it (a word into itself
 once). On the form: value numbering, if-conversion to `cmov`, loop rotation,
-addressing modes, folding of constants, tests that the tests above them settle
-(dropped, and a way into a join whose test it settles goes straight past it), and
-bounds checks of one value fused. A call writes the stacks back to memory for the
+addressing modes (a global's cells read and written as `[rel label + offset]`),
+folding of constants, tests that the tests above them settle (dropped, and a way
+into a join whose test it settles goes straight past it), bounds checks of one
+value fused, and a branch on `a and b` or `a or b` of tests made a compare and a
+jump per test. A call writes the stacks back to memory for the
 word it calls (its effect comment, or what the stack-effect check found, says how
 many cells it takes and leaves), or for the C function it calls (an `extern`, not
 variadic). A word whose effect is known and whose code keeps within its own cells
@@ -818,7 +820,8 @@ also gets a register body: `-O3` callers pass its arguments in
 `rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
 and `r14`), and its usual entry moves the cells in and out for every other caller.
 Such a body may itself call words on the stack (it moves `r12` below its arguments
-for them), and its call in tail position is a jump. A word the form does not take
+for them, and keeps `rbx` and `r14` around each such call when it does not use them
+and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
 (dynamic calls such as `call` and `eval`, `pick` of a depth not known, variadic C
 functions, `match` on strings, list literals, a stack whose depth differs where
 code joins) is compiled as at `-O2`; `--ir-report` says which words went through the

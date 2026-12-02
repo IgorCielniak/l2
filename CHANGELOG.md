@@ -17,10 +17,13 @@ All notable changes to L2 are listed here, newest first.
   shape its code bears out) and whose code keeps within its own cells gets a register body
   that callers in -O3 code call with the arguments and results in registers (rdi rsi rdx
   rcx r8 r9 / rax rdx rcx rsi, rbx and r14 kept), its usual entry moving the cells in and
-  out (such a body may itself call words on the stack, and calls in tail position are
-  jumps); value numbering, if-conversion to cmov, loop rotation, loops aligned, bounds
-  checks of one value fused, tests settled by the tests above them dropped, and a way into
-  a join whose test it settles goes past the join; `--dump-ir` prints the form,
+  out (such a body may itself call words on the stack, keeping rbx and r14 around each
+  such call when it does not use them, and calls in tail position are jumps); value
+  numbering, if-conversion to cmov, loop rotation, loops aligned, bounds checks of one
+  value fused, tests settled by the tests above them dropped, a way into a join whose test
+  it settles goes past the join, a branch on `a and b` or `a or b` of tests split into a
+  compare and a jump per test, and a global's cells addressed as `[rel label + offset]`;
+  `--dump-ir` prints the form,
   `--ir-report` says which words took it or why not. `test.py --flags` passes compiler
   flags to every test.
 

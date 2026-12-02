@@ -19733,6 +19733,11 @@ typedef struct {
     int *ret_reg;          /* value -> the result register a register body's return gives it in, or -1 */
     StrVec stubs;          /* code of the edges' moves, after the word */
     int tail_call;         /* the call emitted as a jump (the last of its block, before a ret), -1 */
+    int frame_head;        /* the block the frame (rbx/r14 kept, slots) is made on the ways into, -1: at the start */
+    bool *in_frame;        /* block -> in the part of the body with the frame (frame_head's, blocks it dominates) */
+    bool frame_at_head;    /* ... made at frame_head's start (every way in agrees on what goes in rbx/r14/slots) */
+    bool *frame_defer;     /* frame_head's parameter -> moved in there, after the frame (not on the ways in) */
+    int cur_blk;           /* the block being emitted */
 } IrLower;
 
 static bool ir_has_loc(IrLower *L, int v) { return v >= 0 && L->loc[v] != IR_NOLOC; }
@@ -20588,6 +20593,7 @@ static void ir_emit_div(IrLower *L, int v) {
 #define IR_FROM_LOC(loc) (-1000 - (loc))
 static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int *values);
 static void ir_emit_frame_end(IrLower *L);
+static void ir_emit_frame_start(IrLower *L);
 
 /* A load's or store's memory operand: [base + index * scale + disp] or
  * [rel label + disp], the base and index put in the scratch registers given
@@ -20966,19 +20972,24 @@ static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int 
 
 /* The moves of an edge into its target's parameters, all at once. */
 static void ir_emit_moves(IrLower *L, IrEdge *edge) {
+    bool head = edge->target == L->frame_head;
+    if (head && !L->frame_at_head) ir_emit_frame_start(L);   /* (before the moves: rbx/r14 kept first) */
     IrBlock *t = &L->b->blocks[edge->target];
     int n = (int)edge->args.len;
     int *dst = ir_calloc((size_t)n + 1, sizeof(int));
     for (int i = 0; i < n; i++) dst[i] = ir_has_loc(L, t->params.data[i]) ? L->loc[t->params.data[i]] : IR_NOLOC;
+    for (int i = 0; head && L->frame_at_head && i < n; i++) if (L->frame_defer[i]) dst[i] = IR_NOLOC;
     ir_parallel_moves(L, n, dst, edge->args.data);
     free(dst);
 }
 
 static bool ir_edge_moves(IrLower *L, IrEdge *edge) {
+    bool head = edge->target == L->frame_head;
+    if (head && !L->frame_at_head) return true;     /* the frame made on the way */
     IrBlock *t = &L->b->blocks[edge->target];
     for (size_t i = 0; i < edge->args.len; i++) {
         int p = t->params.data[i], a = edge->args.data[i];
-        if (!ir_has_loc(L, p)) continue;
+        if (!ir_has_loc(L, p) || (head && L->frame_defer[i])) continue;
         if (ir_is_const(L->b, a, NULL)) return true;
         if (ir_has_loc(L, a) && L->loc[a] != L->loc[p]) return true;
     }
@@ -20987,7 +20998,14 @@ static bool ir_edge_moves(IrLower *L, IrEdge *edge) {
 
 static char *ir_block_label(IrLower *L, int blk) { return str_printf("L_ir%d_%d", L->word, blk); }
 
+static void ir_emit_frame_start(IrLower *L) {
+    if (L->pushed & (1 << 0)) ir_emitf(L, "    push rbx");
+    if (L->pushed & (1 << 7)) ir_emitf(L, "    push r14");
+    if (L->nslots) ir_emitf(L, "    sub rsp, %d", 8 * L->nslots);
+}
+
 static void ir_emit_frame_end(IrLower *L) {
+    if (L->frame_head >= 0 && !L->in_frame[L->cur_blk]) return;   /* (made only on the ways into its part) */
     if (L->nslots) ir_emitf(L, "    add rsp, %d", 8 * L->nslots);
     if (L->pushed & (1 << 7)) ir_emitf(L, "    pop r14");
     if (L->pushed & (1 << 0)) ir_emitf(L, "    pop rbx");
@@ -21396,10 +21414,8 @@ static void ir_lower(IrLower *L) {
             if (unused && !ir_stack_call_in_loop(b) && !ir_stack_calls_in_a_row(b)) L->wrap = unused;
             else L->pushed |= IR_CALLEE_SAVED;
         }
-        if (L->pushed & (1 << 0)) ir_emitf(L, "    push rbx");
-        if (L->pushed & (1 << 7)) ir_emitf(L, "    push r14");
     }
-    if (L->nslots) ir_emitf(L, "    sub rsp, %d", 8 * L->nslots);
+    if (L->frame_head < 0) ir_emit_frame_start(L);
     if (L->regmode) {
         /* the arguments, from their registers */
         int n = (int)b->entry.len, dst[8], src[8], m = 0;
@@ -21456,6 +21472,7 @@ static void ir_lower(IrLower *L) {
         int bi = b->order.data[oi];
         IrBlock *blk = &b->blocks[bi];
         if (ret_only[bi]) continue;
+        L->cur_blk = bi;
         char *label = ir_block_label(L, bi);
         if (loop_head[bi]) ir_emitf(L, "    align 16");
         ir_emitf(L, "%s:", label);
@@ -21472,6 +21489,22 @@ static void ir_lower(IrLower *L) {
                 fused = true;
         }
         L->fused_load = fused ? ir_fused_load(L, blk) : -1;
+        if (bi == L->frame_head && L->frame_at_head) {
+            /* the frame, then what goes in rbx/r14/slots (the same on every way in) */
+            ir_emit_frame_start(L);
+            IrEdge *first = NULL;
+            for (size_t oj = 0; oj < b->order.len && !first; oj++) {
+                IrBlock *t = &b->blocks[b->order.data[oj]];
+                if ((t->term == IRT_JUMP || t->term == IRT_BRANCH) && t->then_e.target == bi) first = &t->then_e;
+                else if (t->term == IRT_BRANCH && t->else_e.target == bi) first = &t->else_e;
+            }
+            int n = (int)blk->params.len;
+            int *dst = ir_calloc((size_t)n + 1, sizeof(int));
+            for (int i = 0; i < n; i++)
+                dst[i] = L->frame_defer[i] && ir_has_loc(L, blk->params.data[i]) ? L->loc[blk->params.data[i]] : IR_NOLOC;
+            ir_parallel_moves(L, n, dst, first->args.data);
+            free(dst);
+        }
         for (size_t i = 0; i < blk->params.len; i++) ir_save(L, blk->params.data[i]);
         L->tail_call = ir_tail_call(L, blk);
         int pos = L->bstart[bi] + 2;
@@ -21745,6 +21778,205 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     return true;
 }
 
+/* Whether an edge's target only returns (its return made on the edge). */
+static bool ir_block_ret_only(IrBlock *t) { return t->term == IRT_RET && !t->insns.len && t->ret_vals.len <= 64; }
+
+/* Shrink-wrapping a register body: when its calls are all in the part a
+ * block h other than the entry dominates (h not entered again from that
+ * part, which leaves it only by returning), the values made before h and
+ * read there become h's parameters (copies of their own, kept in rbx/r14 or
+ * slots across the calls: those made before keep to the other registers).
+ * The frame (rbx/r14 kept, slots) can then be made on the ways into h, the
+ * ways that return before it (a base case) without it.  in_frame gets the
+ * part; h, or -1. */
+static int ir_split_frame(IrBuilder *b, bool *in_frame) {
+    int entry = b->order.data[0];
+    IrDom d;
+    ir_dominators(b, &d);
+    int h = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        bool calls = false;
+        for (size_t i = 0; i < t->insns.len && !calls; i++) {
+            IrKind k = b->values.data[t->insns.data[i]].kind;
+            calls = k == IRK_CALL || k == IRK_RCALL;
+        }
+        if (!calls || d.rpo[bi] < 0) continue;
+        if (h < 0) h = bi;
+        else {
+            /* the nearest block dominating both */
+            int x = bi, y = h;
+            while (x != y) {
+                while (d.rpo[x] > d.rpo[y]) x = d.idom[x];
+                while (d.rpo[y] > d.rpo[x]) y = d.idom[y];
+            }
+            h = x;
+        }
+    }
+    for (; h >= 0 && h != entry; h = d.idom[h]) {
+        bool ok = true;
+        for (size_t k = 0; k < d.preds[h].len && ok; k++) if (ir_dominates(&d, h, d.preds[h].data[k])) ok = false;
+        for (size_t oi = 0; oi < b->order.len && ok; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *t = &b->blocks[bi];
+            if (!ir_dominates(&d, h, bi)) continue;
+            for (int e = 0; e < 2 && ok; e++) {
+                if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+                int to = e ? t->else_e.target : t->then_e.target;
+                if (!ir_dominates(&d, h, to) && !ir_block_ret_only(&b->blocks[to])) ok = false;
+            }
+        }
+        if (ok) break;
+    }
+    if (h < 0 || h == entry) {
+        ir_dom_free(b, &d);
+        return -1;
+    }
+    for (size_t oi = 0; oi < b->order.len; oi++) in_frame[b->order.data[oi]] = ir_dominates(&d, h, b->order.data[oi]);
+    ir_dom_free(b, &d);
+    /* where each value is made (entry values: the entry) */
+    size_t nv = b->values.len;
+    int *def = ir_calloc(nv + 1, sizeof(int));
+    for (size_t v = 0; v < nv; v++) def[v] = entry;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+        for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
+    }
+    int *copy = ir_calloc(nv + 1, sizeof(int));
+    for (size_t v = 0; v < nv; v++) copy[v] = -1;
+#define IR_COPY(x) do { int x_ = (x); \
+        if (x_ >= 0 && (size_t)x_ < nv && !in_frame[def[x_]] && b->values.data[x_].kind != IRK_CONST) { \
+            if (copy[x_] < 0) { \
+                IrBlock *hb = &b->blocks[h]; \
+                int q_ = ir_value(b, IRK_PARAM, -1, -1, (int64_t)hb->params.len); \
+                b->values.data[q_].block = h; \
+                VEC_PUSH(&hb->params, q_); \
+                copy[x_] = q_; \
+                for (size_t pj = 0; pj < b->order.len; pj++) { \
+                    IrBlock *pb = &b->blocks[b->order.data[pj]]; \
+                    if ((pb->term == IRT_JUMP || pb->term == IRT_BRANCH) && pb->then_e.target == h) VEC_PUSH(&pb->then_e.args, x_); \
+                    if (pb->term == IRT_BRANCH && pb->else_e.target == h) VEC_PUSH(&pb->else_e.args, x_); \
+                } \
+            } \
+            (x) = copy[x_]; \
+        } } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        if (!in_frame[bi]) continue;
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            int a = v->a, c = v->b, x = v->c, args[6];
+            for (int k = 0; k < v->nargs; k++) args[k] = v->args[k];
+            IR_COPY(a);
+            IR_COPY(c);
+            IR_COPY(x);
+            for (int k = 0; k < v->nargs; k++) IR_COPY(args[k]);
+            v = &b->values.data[t->insns.data[i]];
+            v->a = a;
+            v->b = c;
+            v->c = x;
+            for (int k = 0; k < v->nargs; k++) v->args[k] = args[k];
+        }
+        t = &b->blocks[bi];
+        if (t->term == IRT_BRANCH) IR_COPY(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_COPY(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_COPY(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_COPY(t->ret_vals.data[i]);
+    }
+#undef IR_COPY
+    free(def);
+    free(copy);
+    return h;
+}
+
+/* Whether the frame can be made on the ways into L->frame_head: no value
+ * read or made outside its part is in rbx, r14 or a slot. */
+static bool ir_frame_split_ok(IrLower *L) {
+    IrBuilder *b = L->b;
+#define IR_OUTSIDE(x) do { int x_ = (x); \
+        if (x_ >= 0 && ir_has_loc(L, x_) && (L->loc[x_] >= IR_SLOT || L->saved[x_] \
+            || (L->loc[x_] < IR_NREGS && (IR_CALLEE_SAVED & (1 << L->loc[x_]))))) return false; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        if (L->in_frame[bi]) continue;
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->params.len; i++) IR_OUTSIDE(t->params.data[i]);
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_OUTSIDE(t->insns.data[i]);
+            IR_OUTSIDE(v->a);
+            IR_OUTSIDE(v->b);
+            IR_OUTSIDE(v->c);
+            for (int k = 0; k < v->nargs; k++) IR_OUTSIDE(v->args[k]);
+        }
+        if (t->term == IRT_BRANCH) IR_OUTSIDE(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_OUTSIDE(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_OUTSIDE(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_OUTSIDE(t->ret_vals.data[i]);
+    }
+    for (size_t k = 0; k < b->entry.len; k++) IR_OUTSIDE(b->entry.data[k]);
+#undef IR_OUTSIDE
+    return true;
+}
+
+/* The source location of a value moved (a register or slot; a constant:
+ * IR_SLOT * 4 + its value's place, not a location; -2: nothing holds it). */
+static bool ir_same_source(IrLower *L, int a, int c) {
+    int64_t ka, kc;
+    bool ca = ir_is_const(L->b, a, &ka), cc = ir_is_const(L->b, c, &kc);
+    if (ca || cc) return ca && cc && ka == kc;
+    if (a == c) return true;
+    return ir_has_loc(L, a) && ir_has_loc(L, c) && L->loc[a] == L->loc[c];
+}
+
+/* Whether the frame can be made at frame_head's start: on every way in, each
+ * of its parameters in rbx, r14 or a slot gets a value from the same place
+ * (moved in there after the frame), and no other move of the way writes
+ * that place. */
+static bool ir_frame_at_head(IrLower *L) {
+    IrBuilder *b = L->b;
+    IrBlock *h = &b->blocks[L->frame_head];
+    size_t np = h->params.len;
+    L->frame_defer = ir_calloc(np + 1, sizeof(bool));
+    for (size_t i = 0; i < np; i++) {
+        int q = h->params.data[i];
+        L->frame_defer[i] = ir_has_loc(L, q) && (L->loc[q] >= IR_SLOT
+                                                 || (L->loc[q] < IR_NREGS && (IR_CALLEE_SAVED & (1 << L->loc[q]))));
+    }
+    IrEdge *first = NULL;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (int e = 0; e < 2; e++) {
+            if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+            IrEdge *edge = e ? &t->else_e : &t->then_e;
+            if (edge->target != L->frame_head) continue;
+            if (!first) first = edge;
+            for (size_t i = 0; i < np; i++) {
+                if (!L->frame_defer[i]) continue;
+                int a = edge->args.data[i];
+                if (!ir_same_source(L, a, first->args.data[i])) return false;
+                if (ir_is_const(b, a, NULL)) continue;
+                if (!ir_has_loc(L, a)) return false;
+                for (size_t j = 0; j < np; j++) {
+                    int q = h->params.data[j];
+                    if (!L->frame_defer[j] && ir_has_loc(L, q) && L->loc[q] == L->loc[a]) return false;
+                }
+            }
+        }
+    }
+    return first != NULL;
+}
+
 /* Registers and code for a built form (regmode: a register body, its
  * arguments and results in registers). */
 static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, bool regmode) {
@@ -21755,6 +21987,8 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.word = g_ir_words++;
     L.regmode = regmode;
     L.tail_call = -1;
+    L.in_frame = ir_calloc(b->nblocks + 1, sizeof(bool));
+    L.frame_head = regmode && !b->stack_calls ? ir_split_frame(b, L.in_frame) : -1;
     L.nvals = (int)b->values.len;
     L.loc = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     L.start = ir_calloc((size_t)L.nvals + 1, sizeof(int));
@@ -21800,6 +22034,8 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     }
     ir_intervals(&L);
     ir_allocate(&L);
+    if (L.frame_head >= 0 && !ir_frame_split_ok(&L)) L.frame_head = -1;
+    if (L.frame_head >= 0) L.frame_at_head = ir_frame_at_head(&L);
     L.rmw = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     ir_find_rmw(&L);
     L.lea = ir_calloc((size_t)L.nvals + 1, sizeof(int));
@@ -21828,6 +22064,8 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.rmw);
     free(L.lea);
     free(L.ret_reg);
+    free(L.in_frame);
+    free(L.frame_defer);
     VEC_FREE(&L.stubs);
 }
 

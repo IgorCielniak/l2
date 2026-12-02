@@ -1256,6 +1256,10 @@ class TestRunner:
                 timeout=timeout,
                 **_stdin_kwargs(stdin_data.encode("utf-8") if stdin_data is not None else None),
             )
+        except OSError as exc:
+            # the program is not there (or not runnable): the compile left none
+            return subprocess.CompletedProcess(args=runtime_cmd, returncode=127, stdout="",
+                                               stderr=f"<cannot run {runtime_cmd[0]}: {exc.strerror}>")
         except subprocess.TimeoutExpired as exc:
             stdout_text: str
             stderr_text: str

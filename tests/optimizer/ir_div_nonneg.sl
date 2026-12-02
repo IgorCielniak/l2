@@ -3,9 +3,10 @@ import stdlib.sl
 # Division and remainder by a constant of a dividend known to be 0 or more
 # in the SSA form (-O3): no rounding toward 0 to make (a mask with a sign
 # bit clear, a byte, a comparison, a shift right, a remainder of one, a
-# value every way in passes one, a for loop's count and it less 1); a
-# dividend that may be less than 0 keeps it (a loop's value its way in
-# does not test).
+# value every way in passes one, a for loop's count and it less 1, a
+# value a branch the block is reached by alone tests); a dividend that may
+# be less than 0 keeps it (a loop's value its way in does not test, a
+# branch testing it less than a value more than 0).
 
 #masked [* | x] -> [*, q | r]
 word masked 2147483647 band dup 1000000 / swap 1000000 % end noinline
@@ -38,6 +39,18 @@ word walk
     drop
 end noinline
 
+#guarded [* | x] -> [* | v]
+word guarded dup 0 >= if 10 / else drop -1 end end noinline
+
+#ge10 [* | x] -> [* | v]
+word ge10 dup 10 < if drop 0 else dup 10 % swap 4 / + end end noinline
+
+#below5 [* | x] -> [* | v]
+word below5 dup 5 < if 4 / else drop 0 end end noinline
+
+#nested_guard [*, x | f] -> [* | v]
+word nested_guard over 0 > if if 8 % else 3 / end else drop drop 0 end end noinline
+
 # may be less than 0: as it was
 #signed [*, x | y] -> [* | v]
 word signed bor 8 / end noinline
@@ -48,6 +61,7 @@ word main
     "zebra" drop byte puti 32 putc -1 shifted puti 32 putc 99999 shifted puti cr
     -1 rem_of_rem puti 32 putc 1000 1 joined puti 32 putc 1000 0 joined puti cr
     30 counts puti 32 putc 0 counts puti 32 putc -3 counts puti 32 putc 5 walk puti 32 putc -3 walk puti cr
+    47 guarded puti 32 putc -47 guarded puti 32 putc 9 ge10 puti 32 putc 47 ge10 puti 32 putc -7 below5 puti 32 putc 3 below5 puti 32 putc 29 1 nested_guard puti 32 putc 29 0 nested_guard puti 32 putc -29 1 nested_guard puti cr
     -64 1 signed puti 32 putc -63 0 signed puti 32 putc 64 0 signed puti cr
     0
 end

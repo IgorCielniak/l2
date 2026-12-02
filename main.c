@@ -20405,6 +20405,7 @@ typedef struct {
     bool frame_at_head;    /* ... made at frame_head's start (every way in agrees on what goes in rbx/r14/slots) */
     bool *frame_defer;     /* frame_head's parameter -> moved in there, after the frame (not on the ways in) */
     int cur_blk;           /* the block being emitted */
+    IrDom *dom;            /* the blocks' dominators, when asked for (ir_nonneg_here) */
 } IrLower;
 
 static bool ir_has_loc(IrLower *L, int v) { return v >= 0 && L->loc[v] != IR_NOLOC; }
@@ -21387,9 +21388,33 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
 static int g_ir_nn_budget;
 static int g_ir_assumed[8], g_ir_nassumed;
 static bool g_ir_assumed_pos[8];
-static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth);
-
 enum { IR_EDGE_NONNEG = 1, IR_EDGE_POS = 2, IR_EDGE_NONZERO = 4 };
+static IrDom *g_ir_ctx_dom;     /* (asked where block g_ir_ctx_blk runs: the branches that lead only there) */
+static int g_ir_ctx_blk;
+static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth);
+static int ir_edge_sign(IrBuilder *b, IrBlock *t, int e, int u);
+
+/* What the branches on the way to g_ir_ctx_blk tell of u's sign: each
+ * block dominating it reached by one edge of its only predecessor's
+ * branch. */
+static bool ir_ctx_sign(IrBuilder *b, int u, bool pos) {
+    IrDom *d = g_ir_ctx_dom;
+    int p = g_ir_ctx_blk;
+    for (int steps = 0; p >= 0 && d->rpo[p] >= 0 && steps < 64; steps++) {
+        if (d->preds[p].len == 1) {
+            int q = d->preds[p].data[0];
+            IrBlock *t = &b->blocks[q];
+            if (t->term == IRT_BRANCH && (t->then_e.target == p) != (t->else_e.target == p)) {
+                int f = ir_edge_sign(b, t, t->then_e.target == p ? 0 : 1, u);
+                if (pos ? (f & IR_EDGE_POS) : (f & (IR_EDGE_POS | IR_EDGE_NONNEG))) return true;
+            }
+        }
+        if (d->idom[p] == p) break;
+        p = d->idom[p];
+    }
+    return false;
+}
+
 
 /* What taking edge e (0 then, 1 else) of block t tells of u's sign. */
 static int ir_edge_sign(IrBuilder *b, IrBlock *t, int e, int u) {
@@ -21453,6 +21478,7 @@ static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth) {
     int64_t k;
     if (x->kind == IRK_CONST) return pos ? x->k > 0 : x->k >= 0;
     if (depth <= 0 || --g_ir_nn_budget < 0) return false;
+    if (g_ir_ctx_dom && ir_ctx_sign(b, v, pos)) return true;
     if (x->kind == IRK_PARAM) return ir_sign_param(b, v, pos, depth);
     if (x->kind == IRK_ADD || x->kind == IRK_SUB) {
         /* x - 1 of x more than 0 */
@@ -21502,6 +21528,19 @@ static bool ir_nonneg(IrBuilder *b, int v) {
     return ir_sign_at(b, v, false, 8);
 }
 
+/* ir_nonneg where the block being made runs. */
+static bool ir_nonneg_here(IrLower *L, int v) {
+    if (!L->dom) {
+        L->dom = ir_calloc(1, sizeof(IrDom));
+        ir_dominators(L->b, L->dom);
+    }
+    g_ir_ctx_dom = L->dom;
+    g_ir_ctx_blk = L->cur_blk;
+    bool r = ir_nonneg(L->b, v);
+    g_ir_ctx_dom = NULL;
+    return r;
+}
+
 static void ir_emit_div(IrLower *L, int v) {
     IrValue *val = &L->b->values.data[v];
     bool mod = val->kind == IRK_MOD;
@@ -21510,7 +21549,7 @@ static void ir_emit_div(IrLower *L, int v) {
     if (ir_is_const(L->b, val->b, &k) && k >= 2 && ir_imm32(k)) {
         /* the dividend read where it is (in r11 when it is in rax or rdx,
          * which the steps use, or a constant) */
-        bool pos = ir_nonneg(L->b, val->a);   /* (0 or more: no rounding toward 0 to make) */
+        bool pos = ir_nonneg_here(L, val->a);   /* (0 or more: no rounding toward 0 to make) */
         char *x = ir_src(L, val->a, "r11");
         if (!strcmp(x, "rax") || !strcmp(x, "rdx") || ir_is_const(L->b, val->a, NULL)) {
             if (strcmp(x, "r11") != 0) ir_emitf(L, "    mov r11, %s", x);
@@ -23360,6 +23399,10 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.late);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.store_before[v]);
     free(L.store_before);
+    if (L.dom) {
+        ir_dom_free(b, L.dom);
+        free(L.dom);
+    }
     free(L.ret_reg);
     free(L.in_frame);
     free(L.frame_defer);

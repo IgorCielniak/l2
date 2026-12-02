@@ -19294,6 +19294,52 @@ static int ir_repair_start(IrRepair *r, int blk) {
  * test alone and no call is on the ways between (values living across
  * one cost more).  The join is left its test alone, for ir_thread_known.
  * Not a loop's head. */
+static bool ir_value_reads(const IrValue *x, int u);
+
+/* Whether preds->data[i] is among those before it. */
+static bool ir_seen_before(IntVec *preds, size_t i) {
+    for (size_t k = 0; k < i; k++) if (preds->data[k] == preds->data[i]) return true;
+    return false;
+}
+
+/* Whether a join ji's operations on values made before it can be made in
+ * di, the block dominating it: the join is then its test alone, and no
+ * call is on the ways from di to it (the blocks reaching it back to di). */
+static bool ir_move_up_ok(IrBuilder *b, IrDom *d, int ji, int di, int *seen, int *work) {
+    IrBlock *j = &b->blocks[ji];
+    for (size_t i = 0; i < j->insns.len; i++) {
+        int x = j->insns.data[i];
+        IrKind k = b->values.data[x].kind;
+        if (k == IRK_CONST || (j->term == IRT_BRANCH && x == j->cond && i + 1 == j->insns.len)) continue;
+        if (k != IRK_ADD && k != IRK_SUB && k != IRK_AND && k != IRK_OR && k != IRK_XOR) return false;
+    }
+    static int stamp;
+    stamp++;
+    int nw = 0;
+    for (size_t i = 0; i < d->preds[ji].len; i++) {
+        int q = d->preds[ji].data[i];
+        if (q == di || seen[q] == stamp) continue;
+        seen[q] = stamp;
+        work[nw++] = q;
+    }
+    bool ok = true;
+    while (nw && ok) {
+        int q = work[--nw];
+        IrBlock *t = &b->blocks[q];
+        for (size_t i = 0; i < t->insns.len && ok; i++) {
+            IrKind k = b->values.data[t->insns.data[i]].kind;
+            if (k == IRK_CALL || k == IRK_RCALL || k == IRK_SYSCALL) ok = false;
+        }
+        for (size_t i = 0; i < d->preds[q].len; i++) {
+            int r = d->preds[q].data[i];
+            if (r == di || d->rpo[r] < 0 || seen[r] == stamp) continue;
+            seen[r] = stamp;
+            work[nw++] = r;
+        }
+    }
+    return ok;
+}
+
 static void ir_hoist_join_ops(IrBuilder *b) {
     IrDom d;
     ir_dominators(b, &d);
@@ -19308,6 +19354,7 @@ static void ir_hoist_join_ops(IrBuilder *b) {
         for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
     }
     size_t ndef = b->values.len;
+    int *seen = ir_calloc(b->nblocks + 1, sizeof(int)), *work = ir_calloc(b->nblocks + 1, sizeof(int));
     for (size_t oi = 1; oi < b->order.len; oi++) {
         int ji = b->order.data[oi];
         if (ji == entry || d.rpo[ji] < 0 || d.preds[ji].len < 2) continue;
@@ -19315,27 +19362,8 @@ static void ir_hoist_join_ops(IrBuilder *b) {
         for (size_t e = 0; e < d.preds[ji].len && !loop; e++) loop = ir_dominates(&d, ji, d.preds[ji].data[e]);
         if (loop) continue;
         /* (operations on values made before alone moved up: only when the join
-         * is then its test alone and no call is between) */
-        bool move_up = true;
-        {
-            IrBlock *j = &b->blocks[ji];
-            for (size_t i = 0; i < j->insns.len && move_up; i++) {
-                int x = j->insns.data[i];
-                IrKind k = b->values.data[x].kind;
-                if (k == IRK_CONST || (j->term == IRT_BRANCH && x == j->cond && i + 1 == j->insns.len)) continue;
-                if (k != IRK_ADD && k != IRK_SUB && k != IRK_AND && k != IRK_OR && k != IRK_XOR) move_up = false;
-            }
-            int di = d.idom[ji];
-            for (size_t oj = 0; oj < b->order.len && move_up; oj++) {
-                int bi = b->order.data[oj];
-                if (bi == ji || d.rpo[bi] < 0 || !ir_dominates(&d, di, bi) || ir_dominates(&d, ji, bi)) continue;
-                IrBlock *t = &b->blocks[bi];
-                for (size_t i = 0; i < t->insns.len && move_up; i++) {
-                    IrKind k = b->values.data[t->insns.data[i]].kind;
-                    if (k == IRK_CALL || k == IRK_RCALL || k == IRK_SYSCALL) move_up = false;
-                }
-            }
-        }
+         * is then its test alone and no call is between; asked when needed) */
+        int move_up = -1;
         for (;;) {
             IrBlock *j = &b->blocks[ji];
             size_t at = 0;
@@ -19363,7 +19391,12 @@ static void ir_hoist_join_ops(IrBuilder *b) {
             if (pa < 0 && pb < 0) {
                 /* made in the block dominating the join (before the test it ends with) */
                 int di = d.idom[ji];
-                if (!move_up || di == ji || di < 0) break;
+                if (di == ji || di < 0) break;
+                /* (not what the test reads: a way in knows nothing of it, and the
+                 * flags it sets are the test's) */
+                if (j->term == IRT_BRANCH && j->cond >= 0 && ir_value_reads(&b->values.data[j->cond], x)) break;
+                if (move_up < 0) move_up = ir_move_up_ok(b, &d, ji, di, seen, work);
+                if (!move_up) break;
                 IrBlock *dt = &b->blocks[di];
                 size_t pos = dt->insns.len;
                 if (dt->term == IRT_BRANCH && pos && dt->insns.data[pos - 1] == dt->cond) pos--;
@@ -19379,8 +19412,10 @@ static void ir_hoist_join_ops(IrBuilder *b) {
             }
             /* on each way in: a value it is already, or made where the way jumps */
             int ways = 0;
-            for (size_t oj = 0; oj < b->order.len && ok; oj++) {
-                IrBlock *q = &b->blocks[b->order.data[oj]];
+            for (size_t pj = 0; pj < d.preds[ji].len && ok; pj++) {
+                int qi = d.preds[ji].data[pj];
+                if (pj && ir_seen_before(&d.preds[ji], pj)) continue;
+                IrBlock *q = &b->blocks[qi];
                 for (int e = 0; e < 2 && ok; e++) {
                     if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
                     IrEdge *edge = e ? &q->else_e : &q->then_e;
@@ -19403,8 +19438,9 @@ static void ir_hoist_join_ops(IrBuilder *b) {
             int np = ir_value(b, IRK_PARAM, -1, -1, (int64_t)b->blocks[ji].params.len);
             b->values.data[np].block = ji;
             VEC_PUSH(&b->blocks[ji].params, np);
-            for (size_t oj = 0; oj < b->order.len; oj++) {
-                int qi = b->order.data[oj];
+            for (size_t pj = 0; pj < d.preds[ji].len; pj++) {
+                int qi = d.preds[ji].data[pj];
+                if (pj && ir_seen_before(&d.preds[ji], pj)) continue;
                 for (int e = 0; e < 2; e++) {
                     IrBlock *q = &b->blocks[qi];
                     if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
@@ -19438,6 +19474,8 @@ static void ir_hoist_join_ops(IrBuilder *b) {
         }
     }
     free(def);
+    free(seen);
+    free(work);
     ir_dom_free(b, &d);
 }
 

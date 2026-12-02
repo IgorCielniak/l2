@@ -18229,6 +18229,177 @@ static void ir_gvn(IrBuilder *b) {
     ir_dom_free(b, &d);
 }
 
+/* The outcomes a comparison's condition allows: less, equal, greater
+ * (bits 1, 2, 4), and its order: 0 either, 1 signed, 2 unsigned. */
+static const int ir_cond_set[10] = {2, 5, 1, 4, 3, 6, 1, 4, 3, 6};
+static const int ir_cond_order[10] = {0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
+
+/* -1 unknown, 0 false, 1 true: cond k on (lo..hi, signed) against c. */
+static int ir_range_decides(int k, int64_t lo, int64_t hi, int64_t c) {
+    if (lo > hi) return -1;
+    if (ir_cond_order[k] == 2) {
+        if (lo < 0 && hi >= 0) return -1;      /* across the sign: not one unsigned range */
+        uint64_t ul = (uint64_t)lo, uh = (uint64_t)hi, uc = (uint64_t)c;
+        switch (k) {
+            case 6: return uh < uc ? 1 : ul >= uc ? 0 : -1;
+            case 7: return ul > uc ? 1 : uh <= uc ? 0 : -1;
+            case 8: return uh <= uc ? 1 : ul > uc ? 0 : -1;
+            default: return ul >= uc ? 1 : uh < uc ? 0 : -1;
+        }
+    }
+    switch (k) {
+        case 0: return lo == c && hi == c ? 1 : c < lo || c > hi ? 0 : -1;
+        case 1: return lo == c && hi == c ? 0 : c < lo || c > hi ? 1 : -1;
+        case 2: return hi < c ? 1 : lo >= c ? 0 : -1;
+        case 3: return lo > c ? 1 : hi <= c ? 0 : -1;
+        case 4: return hi <= c ? 1 : lo > c ? 0 : -1;
+        default: return lo >= c ? 1 : hi < c ? 0 : -1;
+    }
+}
+
+/* What cond k against c (true) says of the value: lo..hi signed; false when nothing. */
+static bool ir_cond_range(int k, int64_t c, int64_t *lo, int64_t *hi) {
+    *lo = INT64_MIN;
+    *hi = INT64_MAX;
+    switch (k) {
+        case 0: *lo = *hi = c; return true;
+        case 2: if (c == INT64_MIN) return false; *hi = c - 1; return true;
+        case 3: if (c == INT64_MAX) return false; *lo = c + 1; return true;
+        case 4: *hi = c; return true;
+        case 5: *lo = c; return true;
+        case 6: if (c <= 0) return false; *lo = 0; *hi = c - 1; return true;     /* below c (0 up to it) */
+        case 8: if (c < 0) return false; *lo = 0; *hi = c; return true;
+        case 7: if (c >= -1) return false; *lo = c + 1; *hi = -1; return true;   /* above c (c the top half) */
+        case 9: if (c >= 0) return false; *lo = c; *hi = -1; return true;
+        default: return false;
+    }
+}
+
+/* -1 unknown, 0 false, 1 true: the comparison (a against bv by cond k;
+ * self its value, -1 for none) where facts (condition, outcome pairs)
+ * hold: the same condition, the same values compared (either way
+ * round), or ranges of a against constants. */
+static int ir_decide(IrBuilder *b, const IntVec *facts, int self, int a, int bv, int k) {
+    int64_t c2 = 0, lo = INT64_MIN, hi = INT64_MAX;
+    bool xconst = ir_is_const(b, bv, &c2);
+    for (size_t i = 0; i + 1 < facts->len; i += 2) {
+        int fc = facts->data[i];
+        bool outcome = facts->data[i + 1];
+        if (fc == self) return outcome;
+        IrValue *cp = &b->values.data[fc];
+        int k1, a1, b1;
+        int64_t c1 = 0;
+        bool b1const;
+        if (cp->kind == IRK_CMP) {
+            k1 = outcome ? (int)cp->k : ir_invert[cp->k];
+            a1 = cp->a;
+            b1 = cp->b;
+            b1const = ir_is_const(b, b1, &c1);
+        } else {
+            /* a branch on a value: it is 0 or it is not */
+            k1 = outcome ? 1 : 0;
+            a1 = fc;
+            b1 = -1;
+            b1const = true;
+        }
+        if (a1 == bv && b1 == a && b1 >= 0) {
+            k1 = ir_mirror[k1];
+            a1 = a;
+            b1 = bv;
+        }
+        if (a1 == a && (b1 == bv || (b1const && xconst && c1 == c2))) {
+            int r = ir_cond_set[k1], q = ir_cond_set[k];
+            int dr = ir_cond_order[k1], dq = ir_cond_order[k];
+            if (dr == dq || dr == 0 || dq == 0) {
+                if ((r & q) == r) return 1;
+                if (!(r & q)) return 0;
+            }
+        }
+        int64_t flo, fhi;
+        if (xconst && a1 == a && b1const && ir_cond_range(k1, c1, &flo, &fhi)) {
+            if (flo > lo) lo = flo;
+            if (fhi < hi) hi = fhi;
+            int r = ir_range_decides(k, lo, hi, c2);
+            if (r >= 0) return r;
+        }
+    }
+    return -1;
+}
+
+/* Tests the branches above them settle: a block reached only through one
+ * way out of a branch knows that branch's condition, so its comparisons
+ * and selections that follow from what it knows are constants and its
+ * branch on them jumps. */
+static void ir_known_branches(IrBuilder *b) {
+    IrDom d;
+    ir_dominators(b, &d);
+    int entry = b->order.data[0];
+    bool changed = false;
+    int *repl = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t i = 0; i < b->values.len; i++) repl[i] = -1;
+    IntVec facts;
+    VEC_INIT(&facts);
+    for (size_t oi = 0; oi < d.order.len; oi++) {
+        int xi = d.order.data[oi];
+        IrBlock *x = &b->blocks[xi];
+        facts.len = 0;
+        for (int y = xi; y != entry; y = d.idom[y]) {
+            int pi = d.idom[y];
+            if (pi < 0) break;
+            IrBlock *p = &b->blocks[pi];
+            if (p->term != IRT_BRANCH || p->cond < 0 || p->then_e.target == p->else_e.target
+                || d.preds[y].len != 1) continue;
+            int outcome = p->then_e.target == y ? 1 : p->else_e.target == y ? 0 : -1;
+            if (outcome < 0) continue;
+            VEC_PUSH(&facts, p->cond);
+            VEC_PUSH(&facts, outcome);
+        }
+        if (!facts.len) continue;
+        for (size_t i = 0; i < x->insns.len; i++) {
+            int id = x->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            if (v->kind != IRK_CMP && v->kind != IRK_SEL) continue;
+            int r = ir_decide(b, &facts, v->kind == IRK_CMP ? id : -1, v->a, v->b, (int)v->k);
+            if (r < 0) continue;
+            if (v->kind == IRK_SEL) repl[id] = r ? v->args[0] : v->args[1];
+            v->kind = IRK_CONST;
+            v->k = r;
+            v->a = v->b = v->c = -1;
+            v->nargs = 0;
+            changed = true;
+        }
+        if (x->term != IRT_BRANCH || x->cond < 0) continue;
+        IrValue *cx = &b->values.data[x->cond];
+        int known;
+        if (cx->kind == IRK_CONST) known = cx->k != 0;
+        else if (cx->kind == IRK_CMP) known = ir_decide(b, &facts, x->cond, cx->a, cx->b, (int)cx->k);
+        else {
+            known = -1;
+            for (size_t i = 0; i + 1 < facts.len; i += 2) if (facts.data[i] == x->cond) known = facts.data[i + 1];
+        }
+        if (known < 0) continue;
+        /* the way it takes is its jump */
+        if (known) {
+            VEC_FREE(&x->else_e.args);
+        } else {
+            VEC_FREE(&x->then_e.args);
+            x->then_e = x->else_e;
+        }
+        VEC_INIT(&x->else_e.args);
+        x->else_e.target = -1;
+        x->term = IRT_JUMP;
+        x->cond = -1;
+        changed = true;
+    }
+    VEC_FREE(&facts);
+    ir_dom_free(b, &d);
+    if (changed) {
+        ir_apply_repl(b, repl);
+        ir_prune_unreachable(b);
+    }
+    free(repl);
+}
+
 /* A loop whose head only tests (a few instructions, then a branch): the
  * blocks that jump back to it test a copy themselves, so each round takes
  * one branch.  Run on the form as built, where a block reads other
@@ -18377,6 +18548,9 @@ static void ir_prune_unreachable(IrBuilder *b) {
 static void ir_thread_jumps(IrBuilder *b) {
     for (int round = 0; round < 8; round++) {
         bool changed = false;
+        /* a block whose parameters code past its jump reads stays (the
+         * form after value numbering reads values across blocks) */
+        int *uses = ir_use_counts(b);
         for (size_t oi = 0; oi < b->order.len; oi++) {
             IrBlock *blk = &b->blocks[b->order.data[oi]];
             for (int e = 0; e < 2; e++) {
@@ -18385,6 +18559,13 @@ static void ir_thread_jumps(IrBuilder *b) {
                 IrBlock *mid = &b->blocks[edge->target];
                 if (edge->target == b->order.data[oi] || mid->insns.len || mid->term != IRT_JUMP
                     || mid->then_e.target == edge->target) continue;
+                bool read_past = false;
+                for (size_t i = 0; i < mid->params.len && !read_past; i++) {
+                    int p = mid->params.data[i], own = 0;
+                    for (size_t j = 0; j < mid->then_e.args.len; j++) own += mid->then_e.args.data[j] == p;
+                    read_past = uses[p] > own;
+                }
+                if (read_past) continue;
                 IntVec args;
                 VEC_INIT(&args);
                 for (size_t i = 0; i < mid->then_e.args.len; i++) {
@@ -18393,12 +18574,15 @@ static void ir_thread_jumps(IrBuilder *b) {
                     if (xv->kind == IRK_PARAM && xv->block == edge->target) x = edge->args.data[xv->k];
                     VEC_PUSH(&args, x);
                 }
+                for (size_t i = 0; i < edge->args.len; i++) uses[edge->args.data[i]]--;
+                for (size_t i = 0; i < args.len; i++) uses[args.data[i]]++;
                 VEC_FREE(&edge->args);
                 edge->args = args;
                 edge->target = mid->then_e.target;
                 changed = true;
             }
         }
+        free(uses);
         if (!changed) break;
     }
     ir_prune_unreachable(b);
@@ -19990,6 +20174,9 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_fuse_bounds(b);
     ir_prune_unreachable(b);
     ir_gvn(b);
+    ir_known_branches(b);
+    ir_thread_jumps(b);
+    ir_merge_blocks(b);
     ir_simplify_params(b);
     ir_fold_known(b);
     ir_prune_unreachable(b);

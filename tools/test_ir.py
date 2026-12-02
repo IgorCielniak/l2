@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Randomized check of l2c's -O3 SSA form: random words of plain stack code
 (shuffles, arithmetic, comparisons, constant shifts and divisions, pick,
-memory, the return stack, `with` locals, if/else, for, while and begin
-loops, small words inlined into them) print the same and exit the same
+memory, the return stack, `with` locals, if/else (tests inside tests of
+the same value), for, while and begin loops, small words inlined into
+them) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
 them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
@@ -32,6 +33,7 @@ UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]
 SHUFFLE = [("dup", 1, 1), ("drop", 1, -1), ("swap", 2, 0), ("over", 2, 1), ("rot", 3, 0), ("-rot", 3, 0),
            ("nip", 2, -1), ("tuck", 2, 1), ("2dup", 2, 2), ("2drop", 2, -2), ("2swap", 4, 0), ("2over", 4, 2)]
 CONSTANTS = [0, 1, 2, 3, 7, -1, -5, 13, 100, 2 ** 31, -(2 ** 33), 255, 2 ** 62]
+COMPARE = ["<", ">", "<=", ">=", "==", "!=", "u<", "u>", "u<=", "u>="]
 
 
 def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, helpers: int) -> str:
@@ -94,6 +96,15 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 out.append(f"0 while dup {rng.randint(0, 3)} < do >r {body} r> 1 + end drop")
             else:
                 out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end >r {body} r> again drop")
+        elif d >= 1 and nest < 2 and rng.random() < 0.4:
+            # tests of the top cell inside tests of it (some settled by the outer ones)
+            outer = rng.choice([-1, 0, 1, 5, 9, 10, 24, -(2 ** 63)])
+            near = rng.choice([outer, outer, outer - 1, outer + 1, rng.choice([-1, 0, 7, 24])])
+            inner = f"dup {near} {rng.choice(COMPARE)} if {gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers)} end"
+            other = gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers)
+            if rng.random() < 0.5:
+                inner = f"{inner} {other}"
+            out.append(f"dup {outer} {rng.choice(COMPARE)} if {inner} else {other} end")
         elif d >= 1 and nest < 2 and rng.random() < 0.5:
             # a flag of `c1 if c2 else 0 end` branched on at once
             out.append(f"dup 0 > if dup 50 < else 0 end if 1 + else 2 - end")

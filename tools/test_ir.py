@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c")))
+L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c"))).resolve()
 
 BINARY = ["+", "-", "*", "band", "bor", "bxor", "==", "!=", "<", ">", "<=", ">=", "min", "max"]
 UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]

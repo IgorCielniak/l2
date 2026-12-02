@@ -5,7 +5,9 @@
   byte-identical assembly at -O0, -O1 and -O2, and a sample of them, built
   by each compiler, prints the same and exits the same;
 * random token soup inside definitions: both report the same errors (codes,
-  messages, places) or both compile.
+  messages, places) or both compile;
+* random valid programs built by l2c at -O2 and at -O3 (its SSA form,
+  checked after each pass by L2_IR_VERIFY) print the same and exit the same.
 
 L2_FUZZ_ITERATIONS scales the counts; L2_FUZZ_SEED picks another seed."""
 
@@ -22,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c"))).resolve()
 sys.path.insert(0, str(ROOT / "tools"))
 
 import test_stack_cache  # noqa: E402
@@ -92,6 +94,37 @@ class DifferentialFuzz(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
             problems = [p for result in pool.map(one, sources) for p in result]
         self.assertEqual(problems, [])
+
+    def test_o3_behaves_as_o2(self) -> None:
+        rng = random.Random(SEED + 2)
+        sources = []
+        for index in range(ITERATIONS * 2):
+            path = self.dir / f"o{index}.sl"
+            path.write_text(test_stack_cache.gen_program(rng))
+            sources.append(path)
+        env = dict(os.environ, L2_IR_VERIFY="1")
+
+        def one(path: Path) -> list:
+            outs = []
+            for level in ("-O2", "-O3"):
+                exe = path.with_suffix("." + level[1:])
+                build = subprocess.run([str(L2C), str(path), "--no-cache", level, "-o", str(exe), "--temp-dir",
+                                        str(path) + level + ".t"], cwd=self.dir, capture_output=True, text=True,
+                                       timeout=120, env=env)
+                if build.returncode != 0:
+                    return [f"{path.name} {level}: did not build: {build.stderr[-300:]}"]
+                try:
+                    proc = run([str(exe)], self.dir, timeout=20)
+                    outs.append((proc.returncode, proc.stdout))
+                except subprocess.TimeoutExpired:
+                    outs.append(("timeout", ""))
+            if outs[0] != outs[1]:
+                return [f"{path.name}: -O2 {outs[0]!r} vs -O3 {outs[1]!r}"]
+            return []
+
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+            problems = [p for result in pool.map(one, sources) for p in result]
+        self.assertEqual(problems, [], "\n".join(problems[:10]))
 
     def test_same_diagnostics(self) -> None:
         rng = random.Random(SEED + 1)

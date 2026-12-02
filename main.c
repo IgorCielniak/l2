@@ -26194,11 +26194,16 @@ static void cleanup_eval_workdir(const char *work_dir) {
 }
 
 static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
-    char *argv[12];             /* nasm -f elf64 [-g -F dwarf] -o OBJ ASM NULL */
+    char *argv[16];             /* nasm -f elf64 --before X --before Y [-g -F dwarf] -o OBJ ASM NULL */
     int idx = 0;
     argv[idx++] = "nasm";
     argv[idx++] = "-f";
     argv[idx++] = "elf64";
+    /* `align` in code pads with long nops (as the own assembler) */
+    argv[idx++] = "--before";
+    argv[idx++] = "%use smartalign";
+    argv[idx++] = "--before";
+    argv[idx++] = "alignmode p6";
     if (debug) {
         argv[idx++] = "-g";
         argv[idx++] = "-F";
@@ -26224,6 +26229,30 @@ static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
     g_run_cmd_dir = NULL;
     free(obj_abs);
     free(dir);
+}
+
+/* An `align`'s padding in code, as NASM's smartalign (alignmode p6) makes
+ * it: nops of up to 8 bytes, or over 16 bytes a jump past one-byte nops. */
+static void asm_nop_fill(CBuf *out, int64_t pad) {
+    static const char *const nops[9] = {"", "\x90", "\x66\x90", "\x0f\x1f\x00", "\x0f\x1f\x40\x00", "\x0f\x1f\x44\x00\x00",
+                                        "\x66\x0f\x1f\x44\x00\x00", "\x0f\x1f\x80\x00\x00\x00\x00",
+                                        "\x0f\x1f\x84\x00\x00\x00\x00\x00"};
+    if (pad > 16) {
+        int64_t skip = pad - 2;
+        if (skip <= 127) {
+            char jmp[2] = {(char)0xEB, (char)skip};
+            cbuf_putn(out, jmp, 2);
+        } else {
+            skip = pad - 5;
+            char jmp[5] = {(char)0xE9, (char)(skip & 255), (char)((skip >> 8) & 255), (char)((skip >> 16) & 255),
+                           (char)((skip >> 24) & 255)};
+            cbuf_putn(out, jmp, 5);
+        }
+        for (int64_t k = 0; k < skip; k++) cbuf_putn(out, "\x90", 1);
+        return;
+    }
+    for (; pad >= 8; pad -= 8) cbuf_putn(out, nops[8], 8);
+    if (pad) cbuf_putn(out, nops[pad], (size_t)pad);
 }
 
 /* ---- Own assembler and ELF writer (--backend native|keystone) -------------
@@ -28210,7 +28239,7 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         AsmItem *item = &items->data[i];
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
-            for (int64_t k = 0; k < pad; k++) cbuf_putn(&out->text, "\x90", 1);
+            asm_nop_fill(&out->text, pad);
             addr += pad;
         } else if (item->kind == 'd') {
             asm_data_bytes(item, &out->symbols, &out->text);
@@ -28237,7 +28266,8 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
             int64_t cur = data_addr + (int64_t)out->data.len;
             int64_t pad = ((cur + item->amount - 1) & ~(item->amount - 1)) - cur;
             bool nops = item->name && !strcmp(item->name, "align");
-            for (int64_t k = 0; k < pad; k++) cbuf_putn(&out->data, nops ? "\x90" : "", 1);
+            if (nops) asm_nop_fill(&out->data, pad);
+            else for (int64_t k = 0; k < pad; k++) cbuf_putn(&out->data, "", 1);
         } else if (item->kind == 'd') {
             asm_data_bytes(item, &out->symbols, &out->data);
         } else if (item->kind == 's') {
@@ -28623,7 +28653,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         int64_t addr = (int64_t)obj->text.len;
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
-            for (int64_t k = 0; k < pad; k++) cbuf_putn(&obj->text, "\x90", 1);
+            asm_nop_fill(&obj->text, pad);
         } else if (item->kind == 's') {
             for (int64_t k = 0; k < item->amount; k++) cbuf_putn(&obj->text, "", 1);
         } else if (item->kind == 'd') {
@@ -28651,7 +28681,8 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         if (item->kind == 'a') {
             int64_t pad = ((addr + item->amount - 1) & ~(item->amount - 1)) - addr;
             bool nops = item->name && !strcmp(item->name, "align");
-            for (int64_t k = 0; k < pad; k++) cbuf_putn(&obj->data, nops ? "\x90" : "", 1);
+            if (nops) asm_nop_fill(&obj->data, pad);
+            else for (int64_t k = 0; k < pad; k++) cbuf_putn(&obj->data, "", 1);
         } else if (item->kind == 's') {
             for (int64_t k = 0; k < item->amount; k++) cbuf_putn(&obj->data, "", 1);
         } else if (item->kind == 'd') {

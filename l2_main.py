@@ -27418,6 +27418,23 @@ class OwnAsmError(Exception):
     """The own assembler cannot handle this text (the caller uses nasm)."""
 
 
+_NOPS = (b"", b"\x90", b"\x66\x90", b"\x0f\x1f\x00", b"\x0f\x1f\x40\x00", b"\x0f\x1f\x44\x00\x00",
+         b"\x66\x0f\x1f\x44\x00\x00", b"\x0f\x1f\x80\x00\x00\x00\x00", b"\x0f\x1f\x84\x00\x00\x00\x00\x00")
+
+
+def _nop_fill(pad: int) -> bytes:
+    """An `align`'s padding in code, as NASM's smartalign (alignmode p6)
+    makes it: nops of up to 8 bytes, or over 16 bytes a jump past one-byte
+    nops."""
+    if pad > 16:
+        skip = pad - 2
+        if skip <= 127:
+            return bytes([0xEB, skip]) + b"\x90" * skip
+        skip = pad - 5
+        return bytes([0xE9]) + skip.to_bytes(4, "little") + b"\x90" * skip
+    return _NOPS[8] * (pad // 8) + _NOPS[pad % 8]
+
+
 _X86_GPR_NAMES = (
     ("rax", "eax", "ax", "al"), ("rcx", "ecx", "cx", "cl"), ("rdx", "edx", "dx", "dl"), ("rbx", "ebx", "bx", "bl"),
     ("rsp", "esp", "sp", "spl"), ("rbp", "ebp", "bp", "bpl"), ("rsi", "esi", "si", "sil"), ("rdi", "edi", "di", "dil"),
@@ -28651,7 +28668,7 @@ def assemble_module(module: AsmModule, encoder_kind: str) -> _AsmLayout:
     for i, item in enumerate(text_items):
         if item.kind == "align":
             pad = ((addr + item.amount - 1) & ~(item.amount - 1)) - addr
-            text += b"\x90" * pad
+            text += _nop_fill(pad)
             addr += pad
         elif item.kind == "data":
             text += _asm_data_bytes(item, symbols)
@@ -28673,7 +28690,8 @@ def assemble_module(module: AsmModule, encoder_kind: str) -> _AsmLayout:
     for item in data_items:
         if item.kind == "align":
             cur = data_addr + len(data)
-            data += (b"\x90" if item.name == "align" else b"\0") * (((cur + item.amount - 1) & ~(item.amount - 1)) - cur)
+            pad = ((cur + item.amount - 1) & ~(item.amount - 1)) - cur
+            data += _nop_fill(pad) if item.name == "align" else b"\0" * pad
         elif item.kind == "data":
             data += _asm_data_bytes(item, symbols)
         elif item.kind == "space":
@@ -28874,7 +28892,7 @@ def assemble_relocatable(module: AsmModule, encoder_kind: str) -> _AsmObject:
     for i, item in enumerate(text_items):
         addr = len(text)
         if item.kind == "align":
-            text += b"\x90" * (((addr + item.amount - 1) & ~(item.amount - 1)) - addr)
+            text += _nop_fill(((addr + item.amount - 1) & ~(item.amount - 1)) - addr)
         elif item.kind == "space":
             text += b"\0" * item.amount
         elif item.kind == "data":
@@ -28893,7 +28911,8 @@ def assemble_relocatable(module: AsmModule, encoder_kind: str) -> _AsmObject:
     for item in data_items:
         addr = len(data)
         if item.kind == "align":
-            data += (b"\x90" if item.name == "align" else b"\0") * (((addr + item.amount - 1) & ~(item.amount - 1)) - addr)
+            pad = ((addr + item.amount - 1) & ~(item.amount - 1)) - addr
+            data += _nop_fill(pad) if item.name == "align" else b"\0" * pad
         elif item.kind == "space":
             data += b"\0" * item.amount
         elif item.kind == "data":
@@ -29183,9 +29202,13 @@ def backend_choice(cli_value: Optional[str]) -> str:
     return value
 
 
+# `align` in code pads with long nops (as the own assembler)
+_NASM_ALIGN = ("--before", "%use smartalign", "--before", "alignmode p6")
+
+
 def run_nasm(asm_path: Path, obj_path: Path, debug: bool = False, asm_text: str = "") -> None:
     nasm = _find_nasm()
-    cmd = [nasm, "-f", "elf64"]
+    cmd = [nasm, "-f", "elf64", *_NASM_ALIGN]
     if debug:
         cmd.extend(["-g", "-F", "dwarf"])
         cmd += ["-o", str(obj_path), str(asm_path)]
@@ -29448,7 +29471,7 @@ def _run_nasm_parallel(asm_path: Path, obj_path: Path, asm_text: str) -> bool:
             try:
                 # In the part's directory, with its bare name (see run_nasm).
                 import subprocess
-                pids.append(subprocess.Popen([nasm, "-f", "elf64", "-o", str(obj.resolve()), src.name],
+                pids.append(subprocess.Popen([nasm, "-f", "elf64", *_NASM_ALIGN, "-o", str(obj.resolve()), src.name],
                                              cwd=str(src.parent), stdout=fd, stderr=fd))
             finally:
                 os.close(fd)

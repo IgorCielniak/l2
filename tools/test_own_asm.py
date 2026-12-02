@@ -50,7 +50,7 @@ def nasm_text(asm: str, layout) -> bytes:
     """NASM's .text of asm with its sections where the own assembler put them."""
     with tempfile.TemporaryDirectory(prefix="l2-own-asm-") as tmp:
         src = Path(tmp) / "x.asm"
-        lines = ["bits 64"]
+        lines = ["bits 64", "%use smartalign", "alignmode p6"]     # (as the compilers run NASM)
         for line in asm.splitlines():
             stripped = line.strip()
             low = stripped.lower()
@@ -291,7 +291,8 @@ def compare_object(source: str) -> str:
         asm_path = Path(tmp) / "p.asm"
         asm_path.write_text(asm)
         nasm_obj = Path(tmp) / "nasm.o"
-        if subprocess.run(["nasm", "-f", "elf64", str(asm_path), "-o", str(nasm_obj)], capture_output=True).returncode:
+        if subprocess.run(["nasm", "-f", "elf64", *l2_main._NASM_ALIGN, str(asm_path), "-o", str(nasm_obj)],
+                          capture_output=True).returncode:
             return ""
         own_obj = Path(tmp) / "own.o"
         try:

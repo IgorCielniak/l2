@@ -21154,6 +21154,10 @@ static void ir_emit_binary(IrLower *L, int v) {
                && !ir_is_const(L->b, a, NULL) && L->loc[a] < IR_SLOT) {
         /* into another register: lea */
         ir_emitf(L, "    lea %s, [%s %c %lld]", d, ir_regs[L->loc[a]], k < 0 ? '-' : '+', (long long)(k < 0 ? -k : k));
+    } else if (val->kind == IRK_ADD && !ir_is_const(L->b, a, NULL) && !ir_is_const(L->b, c, NULL)
+               && L->loc[a] < IR_SLOT && L->loc[c] < IR_SLOT && !ir_in_reg(L, a, d) && !ir_in_reg(L, c, d)) {
+        /* two registers into a third: lea */
+        ir_emitf(L, "    lea %s, [%s + %s]", d, ir_regs[L->loc[a]], ir_regs[L->loc[c]]);
     } else if (ir_in_reg(L, a, d)) {
         char *s = ir_src(L, c, "r15");
         ir_emitf(L, "    %s %s, %s", op, d, s);

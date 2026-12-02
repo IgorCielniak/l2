@@ -39709,7 +39709,7 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
  * Up to ten rounds, until nothing changes: (A) no-ops, self moves and
  * trivial arithmetic go; (B) jumps to a `jmp` go straight to its target,
  * and a `jmp` to the next label goes; (C) code after an unconditional
- * jmp / ret / ud2 up to the next label goes; (D) `jcc L1; jmp L2; L1:`
+ * jmp / ret / ud2 up to the next label goes (an `align` stays); (D) `jcc L1; jmp L2; L1:`
  * becomes `jncc L2; L1:`; (E) of adjacent labels, an unreferenced one goes
  * and its users take the next.  Runs of blank lines are collapsed. */
 
@@ -40311,7 +40311,9 @@ static char *asm_optimize(const char *text) {
             if (!ao_is_code(lines.data[i])) continue;
             AoInsn insn;
             bool parsed = ao_parse(lines.data[i], &insn);
-            if (unreachable && parsed && on_unreachable) {
+            /* (an `align` pads for the label after it, reached by a jump) */
+            if (unreachable && parsed && on_unreachable && strcmp(insn.mnem, "align") != 0
+                && strcmp(insn.mnem, "alignb") != 0) {
                 ao_set(&lines, i, str_dup(""));
                 changed = true;
                 continue;

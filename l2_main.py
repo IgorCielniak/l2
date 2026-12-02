@@ -14121,7 +14121,8 @@ def _optimize_emitted_asm_text_uncached(
                 stage_c.append(ln)
                 continue
             parsed = _parse_cached(ln)
-            if unreachable and parsed is not None and on_unreachable:
+            # (an `align` pads for the label after it, reached by a jump)
+            if unreachable and parsed is not None and on_unreachable and parsed[0] not in ("align", "alignb"):
                 stage_c.append("")
                 stats["removed_unreachable_after_terminator"] += 1
                 changed = True

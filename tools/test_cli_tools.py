@@ -96,6 +96,19 @@ class CliToolTests(unittest.TestCase):
                 self.assertTrue(outputs[0], f"{name} {flags}")
                 self.assertEqual(outputs[0], outputs[1], f"{name} {flags}")
 
+    def test_align_after_a_return(self) -> None:
+        """--align aligns each word, also one after a word's `ret` (the pass
+        over the assembly takes code after a ret out, not an `align`)."""
+        (self.dir / "a.sl").write_text("import stdlib.sl\nword two 2 end noinline\nword three 3 end noinline\n"
+                                       "word main two three + puti cr 0 end\n")
+        for name, cmd in compilers():
+            proc = run(cmd + ["a.sl", "--align", "--emit-asm", "-o", "a.asm", "--no-cache"], self.dir)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            lines = [line.strip() for line in (self.dir / "a.asm").read_text().splitlines() if line.strip()]
+            for label in ("w_two:", "w_three:", "w_main:"):
+                at = lines.index(label)
+                self.assertEqual(lines[at - 1], "align 16", f"{name} {label}")
+
     def test_joined_library_path(self) -> None:
         """-lPATH (joined) links the library at PATH, as -l PATH does."""
         (self.dir / "two.c").write_text("long two(void) { return 2; }\n")

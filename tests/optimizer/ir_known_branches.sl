@@ -49,6 +49,22 @@ word settled_choice
     end
 end noinline
 
+# a walk down a list while the node is not 0: a node it stops on for its
+# size is not 0 (every way into the loop passes one that is not), so the
+# test of it after the loop goes
+#first_fit [*, list | size] -> [* | node]
+word first_fit
+    >r
+    while dup 0 != do
+        dup @ r@ >= if rdrop ret end
+        8 + @
+    end
+    rdrop
+end noinline
+
+#fit_or [*, list | size] -> [* | v]
+word fit_or first_fit dup 0 == if drop -1 else @ end end noinline
+
 word main
     -3 repeat_test puti 32 putc 4 repeat_test puti 32 putc 5 repeat_test puti 32 putc 9 repeat_test puti 32 putc 10 repeat_test puti cr
     1 2 mirrored puti 32 putc 2 1 mirrored puti 32 putc 2 2 mirrored puti cr
@@ -56,5 +72,14 @@ word main
     32 putc -9223372036854775807 1 - ranges puti 32 putc 9223372036854775807 ranges puti cr
     0 below8 puti 32 putc 7 below8 puti 32 putc 8 below8 puti 32 putc -1 below8 puti cr
     0 settled_choice puti 32 putc 5 settled_choice puti 32 putc -1 settled_choice puti cr
+    # nodes (size, next): 3 -> 9 -> 5
+    48 alloc with nodes in
+        nodes @ 3 !  nodes @ 8 + nodes @ 16 + !
+        nodes @ 16 + 9 !  nodes @ 24 + nodes @ 32 + !
+        nodes @ 32 + 5 !  nodes @ 40 + 0 !
+        nodes @ 4 fit_or puti 32 putc nodes @ 10 fit_or puti 32 putc
+        nodes @ 1 fit_or puti 32 putc 0 1 fit_or puti cr
+        nodes @ 48 free
+    end
     0
 end

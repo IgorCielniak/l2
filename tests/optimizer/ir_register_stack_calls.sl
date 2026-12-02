@@ -40,7 +40,18 @@ word rare_call over 0 < if 2dup mul_on_stack puti 32 putc end + end noinline
 #overwritten [*, a | b] -> [* | c]
 word overwritten dup 0 < if nip 5 swap mul_on_stack 1 + else + end end noinline
 
+# a value kept across several calls in a row, read after the last one
+# only, and between some of them
+#across_calls [*, a | b] -> [* | c]
+word across_calls
+    with a b in
+        1 2 mul_on_stack 3 mul_on_stack 4 mul_on_stack
+        a @ + 5 mul_on_stack 6 mul_on_stack b @ + a @ +
+    end
+end noinline
+
 word main
+    777 3 4 across_calls puti 32 putc -1 10 across_calls puti 32 putc puti cr
     777 -2 9 rare_call puti 32 putc 2 9 rare_call puti 32 putc puti cr
     777 4 -3 overwritten puti 32 putc 4 3 overwritten puti 32 putc puti cr
     777 3 4 5 scaled_sum puti 32 putc puti cr

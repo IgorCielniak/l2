@@ -18098,6 +18098,8 @@ typedef struct {
     int *rpo;           /* block -> its place in reverse postorder, -1 */
     int *idom;          /* block -> its immediate dominator (the entry: itself) */
     IntVec order;       /* the blocks in reverse postorder */
+    signed char *pnz;   /* value -> a parameter nonzero from every way in: 1, not known to be: 2, not asked: 0 */
+    size_t npnz;
 } IrDom;
 
 static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
@@ -18115,6 +18117,8 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
     d->preds = ir_calloc(nb + 1, sizeof(IntVec));
     d->rpo = ir_calloc(nb + 1, sizeof(int));
     d->idom = ir_calloc(nb + 1, sizeof(int));
+    d->npnz = b->values.len;
+    d->pnz = ir_calloc(d->npnz + 1, 1);
     for (size_t i = 0; i < nb; i++) {
         d->rpo[i] = -1;
         d->idom[i] = -1;
@@ -18170,6 +18174,7 @@ static void ir_dom_free(IrBuilder *b, IrDom *d) {
     free(d->preds);
     free(d->rpo);
     free(d->idom);
+    free(d->pnz);
     VEC_FREE(&d->order);
 }
 
@@ -18576,6 +18581,57 @@ static int ir_decide(IrBuilder *b, const IntVec *facts, int self, int a, int bv,
     return -1;
 }
 
+/* Whether arg, passed on the way out of q (which: 0 then, 1 else), is
+ * nonzero by how that way is taken: a branch on arg, on (arg and k), or on
+ * a comparison of arg with 0 that rules out equality. */
+static bool ir_edge_nonzero(IrBuilder *b, IrBlock *q, int which, int arg) {
+    int64_t k;
+    if (ir_is_const(b, arg, &k)) return k != 0;
+    if (q->term != IRT_BRANCH || q->cond < 0 || q->then_e.target == q->else_e.target) return false;
+    bool outcome = which == 0;
+    if (q->cond == arg) return outcome;
+    IrValue *c = &b->values.data[q->cond];
+    if (c->kind == IRK_AND) return outcome && (c->a == arg || c->b == arg);
+    if (c->kind != IRK_CMP) return false;
+    int kk = outcome ? (int)c->k : ir_invert[c->k];
+    int64_t z;
+    if ((c->a == arg && ir_is_const(b, c->b, &z) && z == 0) || (c->b == arg && ir_is_const(b, c->a, &z) && z == 0))
+        return !(ir_cond_set[kk] & 2);
+    return false;
+}
+
+/* Whether parameter idx of block y is nonzero on every way into y. */
+static bool ir_param_nonzero(IrBuilder *b, IrDom *d, int y, size_t idx) {
+    int p = b->blocks[y].params.data[idx];
+    signed char *memo = (size_t)p < d->npnz ? &d->pnz[p] : NULL;
+    if (memo && *memo) return *memo == 1;
+    bool ok = d->preds[y].len > 0;
+    for (size_t i = 0; i < d->preds[y].len && ok; i++) {
+        int qi = d->preds[y].data[i];
+        if (i && d->preds[y].data[i - 1] == qi) continue;
+        IrBlock *q = &b->blocks[qi];
+        for (int e = 0; e < 2 && ok; e++) {
+            if (q->term != IRT_BRANCH && (e || q->term != IRT_JUMP)) continue;
+            IrEdge *edge = e ? &q->else_e : &q->then_e;
+            if (edge->target != y) continue;
+            if (idx >= edge->args.len || !ir_edge_nonzero(b, q, e, edge->args.data[idx])) ok = false;
+        }
+    }
+    if (memo) *memo = ok ? 1 : 2;
+    return ok;
+}
+
+/* The facts block y's parameters bring: (p, 1), p nonzero, for each one
+ * nonzero on every way in. */
+static void ir_param_facts(IrBuilder *b, IrDom *d, int y, IntVec *facts) {
+    IrBlock *t = &b->blocks[y];
+    for (size_t i = 0; i < t->params.len; i++) {
+        if (!ir_param_nonzero(b, d, y, i)) continue;
+        VEC_PUSH(facts, t->params.data[i]);
+        VEC_PUSH(facts, 1);
+    }
+}
+
 /* Tests the branches above them settle: a block reached only through one
  * way out of a branch knows that branch's condition, so its comparisons
  * and selections that follow from what it knows are constants and its
@@ -18597,6 +18653,7 @@ static void ir_known_branches(IrBuilder *b) {
         if (x->term == IRT_BRANCH && x->cond >= 0) x->cond = ir_resolve(repl, x->cond);
         facts.len = 0;
         for (int y = xi; y != entry; y = d.idom[y]) {
+            ir_param_facts(b, &d, y, &facts);
             int pi = d.idom[y];
             if (pi < 0) break;
             IrBlock *p = &b->blocks[pi];
@@ -18662,6 +18719,7 @@ static void ir_block_facts(IrBuilder *b, IrDom *d, int x, IntVec *facts) {
     int entry = b->order.data[0];
     facts->len = 0;
     for (int y = x; y != entry; y = d->idom[y]) {
+        ir_param_facts(b, d, y, facts);
         int pi = d->idom[y];
         if (pi < 0) break;
         IrBlock *p = &b->blocks[pi];
@@ -20970,6 +21028,29 @@ static int ir_tail_call(IrLower *L, IrBlock *blk) {
     return -1;
 }
 
+/* Whether value x reads u (an operand or an argument). */
+static bool ir_value_reads(const IrValue *x, int u) {
+    if (x->a == u || x->b == u || x->c == u) return true;
+    for (int i = 0; i < x->nargs; i++) if (x->args[i] == u) return true;
+    return false;
+}
+
+/* Whether u, kept in a register across calls and read back after each, is
+ * read in blk from its instruction `from` on before a call it is read back
+ * after (the block's end counts as a read): when not, reading it back now
+ * is wasted. */
+static bool ir_read_before_reload(IrLower *L, IrBlock *blk, size_t from, int u) {
+    IrBuilder *b = L->b;
+    for (size_t j = from; j < blk->insns.len; j++) {
+        IrValue *x = &b->values.data[blk->insns.data[j]];
+        if (ir_value_reads(x, u)) return true;
+        if (blk->insns.data[j] == L->tail_call) return true;
+        if (x->kind == IRK_CALL && ir_clobbers(x) == IR_ALL_REGS) return false;
+        if (x->kind == IRK_RCALL && !(IR_CALLEE_SAVED & (1 << L->loc[u]))) return false;
+    }
+    return true;
+}
+
 /* A value living across a call in a register: stored to its slot when made. */
 static void ir_save(IrLower *L, int v) {
     if (L->saved[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
@@ -21115,6 +21196,19 @@ static bool ir_stack_call_in_loop(IrBuilder *b) {
     return found;
 }
 
+/* Whether a block makes two calls or more that may change rbx or r14. */
+static bool ir_stack_calls_in_a_row(IrBuilder *b) {
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        int calls = 0;
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            if (v->kind == IRK_CALL && (ir_clobbers(v) & IR_CALLEE_SAVED) && ++calls >= 2) return true;
+        }
+    }
+    return false;
+}
+
 static void ir_lower(IrLower *L) {
     IrBuilder *b = L->b;
     if (L->regmode) {
@@ -21124,10 +21218,11 @@ static void ir_lower(IrLower *L) {
         }
         /* A word called on the stack, or a C function's call (it keeps rsp
          * in r14), may change them: those not used here kept around each
-         * such call, when none is in a loop (else for the whole body). */
+         * such call, when none is in a loop and no block makes two (else
+         * for the whole body). */
         if (b->stack_calls) {
             int unused = IR_CALLEE_SAVED & ~L->pushed;
-            if (unused && !ir_stack_call_in_loop(b)) L->wrap = unused;
+            if (unused && !ir_stack_call_in_loop(b) && !ir_stack_calls_in_a_row(b)) L->wrap = unused;
             else L->pushed |= IR_CALLEE_SAVED;
         }
         if (L->pushed & (1 << 0)) ir_emitf(L, "    push rbx");
@@ -21221,7 +21316,8 @@ static void ir_lower(IrLower *L) {
                 bool reg_call = b->values.data[v].kind == IRK_RCALL;
                 for (size_t j = 0; j < saved_list.len; j++) {
                     int u = saved_list.data[j];
-                    if (ir_lives_across(L, u, pos) && !(reg_call && (IR_CALLEE_SAVED & (1 << L->loc[u]))))
+                    if (ir_lives_across(L, u, pos) && !(reg_call && (IR_CALLEE_SAVED & (1 << L->loc[u])))
+                        && ir_read_before_reload(L, blk, i + 1, u))
                         ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
                 }
             }

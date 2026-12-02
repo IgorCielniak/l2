@@ -39,6 +39,10 @@ All notable changes to L2 are listed here, newest first.
   deep: the VM runs on a stack of its own, mapped as it is used, and takes less
   of it per call, so over two million nested calls fit. Past that, it stops with
   a `ct-recursion-limit` error.
+- l2c's compile-time VM frees the label map and loop stacks of a word body it
+  ran (one with labels: if/else, loops, match) when the body returns. Each call
+  kept them, so a loop calling such a word a million times under `--ct-run-main`
+  took 2.1 GB of memory.
 
 ## 0.1.0
 

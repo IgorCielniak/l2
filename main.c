@@ -3078,6 +3078,13 @@ __attribute__((noinline)) static void ct_push_op_value(CompileTimeVM *vm, const 
     }
 }
 
+/* The node loop's label map and loop stacks, freed when it leaves. */
+static void ct_nodes_state_free(StrMap *labels, IntVec *begin_stack, IntVec *list_depths) {
+    strmap_free_keys(labels);
+    VEC_FREE(begin_stack);
+    VEC_FREE(list_depths);
+}
+
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
     StrMap labels;
     strmap_init(&labels);
@@ -3100,7 +3107,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
     size_t ip = 0;
     while (ip < nodes->len) {
         if (vm->exit_requested) {
-            return;
+            goto done;
         }
         Op node = nodes->data[ip];
         g_ct_op_loc = node.loc;
@@ -3143,6 +3150,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                  * (as the Python compiler's VM). */
                 Word *target = ct_word_ptr_target(vm->stack.data[vm->stack.len - 1].as.i64);
                 vm->stack.len--;
+                ct_nodes_state_free(&labels, &begin_stack, &list_depths);
                 ct_word_call(vm, target);
                 return;
             }
@@ -3189,7 +3197,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 if (vm->runtime_mode) {
                     vm->exit_requested = true;
                 }
-                return;
+                goto done;
             }
             Word *word = dictionary_lookup(vm->dictionary, name);
             if (!word) {
@@ -3353,10 +3361,12 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             continue;
         }
         if (node.kind == OP_RET) {
-            return;
+            goto done;
         }
         ip++;
     }
+done:
+    ct_nodes_state_free(&labels, &begin_stack, &list_depths);
 }
 
 static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out);

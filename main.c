@@ -689,6 +689,11 @@ typedef struct {
     /* the registers -O3 takes the body to change, for the body it read */
     const char *clobber_body;
     int clobber_mask;
+    /* -O3's reading of the body as code on registers (an IrAsmRegs, NULL:
+     * not that), for the body it read (rasm_body) and the effect */
+    const char *rasm_body;
+    int rasm_in, rasm_out;
+    void *rasm;
 } AsmDefinition;
 
 typedef enum {
@@ -16360,8 +16365,27 @@ typedef struct {
     Word *ext;
     /* call: :asm code keeping to its cells: the cells it reads + 1 (0: any), and r12's move after it */
     int reads, moves;
+    /* syscall: an :asm word's code on registers in its place (k unused) */
+    struct IrAsmRegs *rasm;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
+
+/* An :asm body put in place read as code on registers: it loads its
+ * argument cells into registers first, then runs code that leaves the
+ * stacks alone, then writes its result cells (from a register, or an
+ * argument's register not changed since) and moves r12 by its effect.
+ * In -O3's code the arguments go into those registers, the code between
+ * runs in place, and the results are the arguments or the register. */
+typedef struct IrAsmRegs {
+    int nargs;
+    int arg_cell[6];    /* the argument cells it loads (0: the top) */
+    int arg_reg[6];     /* the registers (ir_regs) they go into */
+    int out_from[16];   /* each result cell (0: the top): the argument cell it is, -1: the result register */
+    int out_reg;        /* the register its result is in (-1: none) */
+    char *code;         /* the instructions between, a line each */
+    int clobbers;       /* the registers it changes: the code's, the arguments' and the result's */
+} IrAsmRegs;
+static IrAsmRegs *ir_asm_regs(AsmDefinition *def, int in, int out);
 
 typedef struct {
     int target;
@@ -17248,6 +17272,27 @@ static bool ir_asm_contained(const char *body, int in, int out, bool called) {
     return moved == 8L * (in - out);
 }
 
+/* :asm code on registers (ir_asm_regs) in place: its arguments moved into
+ * its registers, its results the arguments it leaves or its register. */
+static void ir_rasm(IrBuilder *b, IrAsmRegs *ra, int in, int out) {
+    int vals[16], args[6];
+    for (int i = 0; i < in; i++) {
+        int v = ir_pop(b);
+        if (IR_IS_LOCAL(v)) {
+            ir_fail(b, str_dup("a local's address passed to a call"));
+            return;
+        }
+        vals[i] = v;    /* vals[0]: the top */
+    }
+    for (int i = 0; i < ra->nargs; i++) args[i] = vals[ra->arg_cell[i]];
+    int v = ir_insn(b, IRK_SYSCALL, -1, -1, 0);
+    IrValue *sv = &b->values.data[v];
+    sv->rasm = ra;
+    sv->nargs = ra->nargs;
+    for (int i = 0; i < ra->nargs; i++) sv->args[i] = args[i];
+    for (int i = out - 1; i >= 0; i--) ir_push(b, ra->out_from[i] >= 0 ? vals[ra->out_from[i]] : v);
+}
+
 static void ir_call(IrBuilder *b, Word *word) {
     IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
     if (rw && rw->in >= 0) {
@@ -17255,6 +17300,14 @@ static void ir_call(IrBuilder *b, Word *word) {
         return;
     }
     int in, out;
+    if (word->asm_def && !word->definition && !word->is_extern
+        && (word->inline_def || asm_auto_inline_ok(word->asm_def)) && ir_callable(word, &in, &out)) {
+        IrAsmRegs *ra = ir_asm_regs(word->asm_def, in, out);
+        if (ra) {
+            ir_rasm(b, ra, in, out);
+            return;
+        }
+    }
     if (g_ir_regmode && !b->stack_calls) {
         b->stack_calls = true;
         b->restart = true;
@@ -20228,14 +20281,15 @@ static int ir_reg_name_bit(const char *name, size_t n) {
  * one it names, and those its instructions change unnamed (rep movsb rcx
  * rsi rdi, syscall rax and rcx, ...).  All of them for a body with a
  * label, a jump, a call, push or pop, or an instruction not known here. */
-static int ir_asm_clobbers_read(const AsmDefinition *def) {
+static int ir_asm_text_clobbers(const char *p);
+static int ir_asm_clobbers_read(const AsmDefinition *def) { return def->body ? ir_asm_text_clobbers(def->body) : IR_ALL_REGS; }
+
+static int ir_asm_text_clobbers(const char *p) {
     static const char *const plain[] = {
         "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "add", "sub", "adc", "sbb", "and", "or", "xor", "not",
         "neg", "inc", "dec", "shl", "shr", "sar", "sal", "rol", "ror", "shld", "shrd", "test", "cmp", "bt", "bts",
         "btr", "btc", "bsf", "bsr", "lzcnt", "tzcnt", "popcnt", "bswap", "xchg", "xadd", "nop", "andn", "sarx",
         "shlx", "shrx", "rorx", "pdep", "pext", "blsi", "blsr", "bextr", "imul", NULL};
-    const char *p = def->body;
-    if (!p) return IR_ALL_REGS;
     int mask = 0;
     while (*p) {
         const char *eol = strchr(p, '\n');
@@ -20317,6 +20371,151 @@ static int ir_asm_clobbers(const AsmDefinition *def) {
     return d->clobber_mask;
 }
 
+/* The register of ir_regs a 64-bit name is: its index, -1. */
+static int ir_reg64(const char *name) {
+    for (int r = 0; r < IR_NREGS; r++) if (strcmp(ir_regs[r], name) == 0) return r;
+    return -1;
+}
+
+static IrAsmRegs *ir_asm_regs_read(const char *body, int in, int out) {
+    if (!body || in < 0 || out < 0 || in > 16 || out > 16) return NULL;
+    IrAsmRegs r;
+    memset(&r, 0, sizeof r);
+    r.out_reg = -1;
+    int holds[IR_NREGS];        /* register -> the argument cell it holds unchanged, -1 */
+    for (int i = 0; i < IR_NREGS; i++) holds[i] = -1;
+    enum { UNSET = -3, FROM_REG = -1 };
+    int cell[40];               /* cell + 16 (from the top at the start) -> what was written there */
+    for (int i = 0; i < 40; i++) cell[i] = UNSET;
+    long off = 0;               /* r12's move so far, in bytes */
+    int state = 0;              /* 0: loading the arguments, 1: the code between, 2: writing the results */
+    CBuf code = {0};
+    cbuf_puts(&code, "");
+    const char *p = body;
+    bool ok = true;
+    while (*p && ok) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char line[256], c[256];
+        size_t k = 0;
+        for (size_t i = 0; i < n && p[i] != ';'; i++) {
+            if (k + 1 >= sizeof line) {
+                ok = false;
+                break;
+            }
+            line[k++] = p[i];
+        }
+        p = eol ? eol + 1 : p + n;
+        if (!ok) break;
+        line[k] = 0;
+        while (k && isspace((unsigned char)line[k - 1])) line[--k] = 0;
+        char *a = line;
+        while (isspace((unsigned char)*a)) a++;
+        if (!*a || strcmp(a, "ret") == 0) continue;
+        /* compact: the mnemonic, a space, the operands without spaces (lower case) */
+        size_t ci = 0;
+        const char *t = a;
+        while (*t && !isspace((unsigned char)*t)) c[ci++] = (char)tolower((unsigned char)*t++);
+        if (*t) c[ci++] = ' ';
+        for (; *t; t++) if (!isspace((unsigned char)*t)) c[ci++] = (char)tolower((unsigned char)*t);
+        c[ci] = 0;
+        char reg[16];
+        long imm = 0;
+        int rn, end = 0;
+        /* (whole lines: %n where the pattern ends) */
+#define IR_WHOLE(...) (end = 0, sscanf(c, __VA_ARGS__, &end), end > 0 && c[end] == 0)
+        if ((IR_WHOLE("mov %15[a-z0-9],[r12]%n", reg) || IR_WHOLE("mov %15[a-z0-9],[r12+%li]%n", reg, &imm))
+            && (rn = ir_reg64(reg)) >= 0) {
+            /* an argument loaded */
+            long at = off + imm;
+            int ce = (int)(at / 8);
+            if (state != 0 || at % 8 || ce < 0 || ce >= in || cell[ce + 16] != UNSET || r.nargs >= 6) ok = false;
+            for (int i = 0; ok && i < r.nargs; i++) if (r.arg_reg[i] == rn) ok = false;
+            if (!ok) break;
+            r.arg_cell[r.nargs] = ce;
+            r.arg_reg[r.nargs++] = rn;
+            holds[rn] = ce;
+            continue;
+        }
+        if (IR_WHOLE("add r12,%li%n", &imm)) {
+            off += imm;
+            continue;
+        }
+        if (IR_WHOLE("sub r12,%li%n", &imm)) {
+            off -= imm;
+            continue;
+        }
+        imm = 0;
+        if ((IR_WHOLE("mov [r12],%15[a-z0-9]%n", reg) || IR_WHOLE("mov [r12+%li],%15[a-z0-9]%n", &imm, reg))
+            && (rn = ir_reg64(reg)) >= 0) {
+            /* a result cell written: an argument still in its register, or the result */
+            long at = off + imm;
+            int ce = (int)(at / 8);
+            if (at % 8 || ce < -16 || ce >= in || ce + 16 >= 40) {
+                ok = false;
+                break;
+            }
+            if (holds[rn] >= 0) {
+                cell[ce + 16] = holds[rn];
+            } else {
+                if (r.out_reg >= 0 && r.out_reg != rn) {
+                    ok = false;
+                    break;
+                }
+                r.out_reg = rn;
+                cell[ce + 16] = FROM_REG;
+                state = 2;
+            }
+            continue;
+        }
+        if (strstr(c, "r12") || strstr(c, "r13") || strstr(c, "rsp") || strstr(c, "esp") || strstr(c, "rbp")
+            || strstr(c, "ebp") || state == 2) {
+            ok = false;
+            break;
+        }
+        int m = ir_asm_text_clobbers(a);
+        if (m == IR_ALL_REGS || (m & IR_CALLEE_SAVED)) {
+            ok = false;
+            break;
+        }
+        for (int i = 0; i < IR_NREGS; i++) if (m & (1 << i)) holds[i] = -1;
+        r.clobbers |= m;
+        state = 1;
+        cbuf_puts(&code, a);
+        cbuf_puts(&code, "\n");
+    }
+#undef IR_WHOLE
+    if (ok && off != 8L * (in - out)) ok = false;
+    for (int i = 0; ok && i < out; i++) {
+        int ce = (int)(off / 8) + i;
+        int w = ce + 16 >= 0 && ce + 16 < 40 ? cell[ce + 16] : UNSET;
+        if (w == UNSET && ce >= 0 && ce < in) w = ce;
+        if (w == UNSET) ok = false;
+        r.out_from[i] = w;
+    }
+    if (!ok) {
+        free(code.data);
+        return NULL;
+    }
+    for (int i = 0; i < r.nargs; i++) r.clobbers |= 1 << r.arg_reg[i];
+    if (r.out_reg >= 0) r.clobbers |= 1 << r.out_reg;
+    r.code = code.data;
+    IrAsmRegs *out_r = xmalloc(sizeof *out_r);
+    *out_r = r;
+    return out_r;
+}
+
+/* -O3's reading of an :asm body as code on registers (ir_asm_regs_read), once a body. */
+static IrAsmRegs *ir_asm_regs(AsmDefinition *def, int in, int out) {
+    if (def->rasm_body != def->body || def->rasm_in != in || def->rasm_out != out) {
+        def->rasm = ir_asm_regs_read(def->body, in, out);
+        def->rasm_body = def->body;
+        def->rasm_in = in;
+        def->rasm_out = out;
+    }
+    return (IrAsmRegs *)def->rasm;
+}
+
 
 static int ir_clobbers(IrValue *v) {
     if (v->kind == IRK_CALL && v->asm_def && !v->ext)
@@ -20324,6 +20523,7 @@ static int ir_clobbers(IrValue *v) {
     if (v->kind == IRK_CALL) return IR_ALL_REGS;
     if (v->kind == IRK_RCALL) return IR_ALL_REGS & ~IR_CALLEE_SAVED;
     if (v->kind == IRK_DIV || v->kind == IRK_MOD) return (1 << 8) | (1 << 9);
+    if (v->kind == IRK_SYSCALL && v->rasm) return v->rasm->clobbers;
     if (v->kind == IRK_SYSCALL) {
         static const int argreg[6] = {3, 2, 9, 6, 4, 5};   /* rdi rsi rdx r10 r8 r9 */
         int mask = (1 << 8) | (1 << 1);
@@ -20643,6 +20843,8 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
     /* a register call's results where it leaves them; a register body's
      * arguments where they come */
     if (val->kind == IRK_RRES && *nhints < 8) hints[(*nhints)++] = ir_res_regs[val->k];
+    if (val->kind == IRK_SYSCALL && *nhints < 8 && (!val->rasm || val->rasm->out_reg >= 0))
+        hints[(*nhints)++] = val->rasm ? val->rasm->out_reg : IR_RAX;
     if (val->kind == IRK_ENTRY && L->regmode && val->k < 6 && *nhints < 8) hints[(*nhints)++] = ir_arg_regs[val->k];
     /* passed to a parameter allocated already (a loop head's): first, a move
      * on every way round the loop saved */
@@ -21200,6 +21402,25 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             return;
         }
         case IRK_SYSCALL: {
+            if (val->rasm) {
+                /* :asm code on registers: the arguments into its registers, its code, the result out of its */
+                IrAsmRegs *ra = val->rasm;
+                int dst[6];
+                for (int i = 0; i < val->nargs; i++) dst[i] = ra->arg_reg[i];
+                ir_parallel_moves(L, val->nargs, dst, val->args);
+                for (const char *q = ra->code; q && *q;) {
+                    const char *eol = strchr(q, '\n');
+                    size_t n = eol ? (size_t)(eol - q) : strlen(q);
+                    ir_emitf(L, "    %.*s", (int)n, q);
+                    q = eol ? eol + 1 : q + n;
+                }
+                if (ra->out_reg >= 0 && ir_has_loc(L, v)) {
+                    const char *d = ir_dest(L, v);
+                    if (strcmp(d, ir_regs[ra->out_reg]) != 0) ir_emitf(L, "    mov %s, %s", d, ir_regs[ra->out_reg]);
+                    ir_store_dest(L, v, d);
+                }
+                return;
+            }
             /* the arguments into rdi rsi rdx r10 r8 r9, the number into rax */
             static const int argreg[6] = {3, 2, 9, 6, 4, 5};
             int dst[6];
@@ -22471,6 +22692,13 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
         IrBlock *blk = &b->blocks[b->order.data[oi]];
         for (size_t i = 0; i < blk->insns.len; i++) {
             IrValue *iv = &b->values.data[blk->insns.data[i]];
+            if (iv->kind == IRK_SYSCALL) {
+                /* (a syscall's: rdi rsi rdx r10 r8 r9; :asm code's: its registers) */
+                static const int argreg[6] = {3, 2, 9, 6, 4, 5};
+                for (int x = 0; x < iv->nargs; x++)
+                    if (iv->args[x] >= 0) VEC_PUSH(&L.rcall_args[iv->args[x]], iv->rasm ? iv->rasm->arg_reg[x] : argreg[x]);
+                continue;
+            }
             if (iv->kind != IRK_RCALL) continue;
             for (int x = 0; x < iv->nargs; x++) if (iv->args[x] >= 0) VEC_PUSH(&L.rcall_args[iv->args[x]], ir_arg_regs[x]);
         }

@@ -12,7 +12,8 @@ call them with the stacks written back to memory, or in registers; every
 program also has an :asm word that is a call (it changes rbx and r14),
 one put in place that changes registers without naming them, two put in
 place that keep to their cells (their arguments written, the values
-below them kept in registers), a C function
+below them kept in registers), three put in place on registers (their
+arguments loaded first, their results written last), a C function
 (labs) and a word calling it, words that recurse, and one of two values in
 and two out.
 
@@ -129,6 +130,17 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 # :asm put in place that keeps to its cells: two values in, one out
                 out.append("csub")
                 d -= 1
+            elif rng.random() < 0.3:
+                # :asm put in place on registers: its arguments loaded first, its results written last
+                r = rng.random()
+                if r < 0.4 and d >= 3:
+                    out.append("rmix")
+                    d -= 1
+                elif r < 0.8:
+                    out.append("rret")
+                else:
+                    out.append("rnone")
+                    d -= 2
             else:
                 out.append("stk" if pick == helpers else f"h{pick}")
                 d -= 1
@@ -252,6 +264,36 @@ FIXED = """#stk [*, a | b] -> [* | c]
     lea rcx, [rax + 3]
     sub r12, 8
     mov [r12], rcx
+} ;
+
+#rmix [*, a, b | c] -> [*, x | y]
+:asm rmix {
+    mov rcx, [r12]
+    mov rdx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    mov [r12 + 16], rdx
+    add r12, 8
+    imul rcx, rdx
+    sub rcx, rsi
+    mov [r12], rcx
+} ;
+
+#rret [*, a | b] -> [*, c | d]
+:asm rret {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    cmp rax, rdx
+    setl al
+    movzx eax, al
+    mov [r12], rax
+} ;
+
+#rnone [*, a | b] -> [*]
+:asm rnone {
+    mov rax, [r12]
+    mov rcx, [r12 + 8]
+    add r12, 16
+    xor rax, rcx
 } ;
 
 extern long labs(long x)

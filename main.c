@@ -1461,6 +1461,7 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
         const char *matched_tok = NULL;
         for (size_t i = 0; i < tokenizer->reader->token_order.len; i++) {
             const char *tok = tokenizer->reader->token_order.data[i];
+            if (tok[0] != ch) continue;
             size_t tok_len = strlen(tok);
             if (tok_len == 0) {
                 continue;
@@ -39926,9 +39927,13 @@ static bool ao_parse(const char *line, AoInsn *out) {
     size_t len = strlen(a);
     while (len && isspace((unsigned char)a[len - 1])) a[--len] = 0;
     if (!len || *a == '%') return false;
-    if (!strncasecmp(a, "section ", 8) || !strncasecmp(a, "global ", 7) || !strncasecmp(a, "extern ", 7)) return false;
+    char c0 = (char)tolower((unsigned char)*a);
+    if ((c0 == 's' && !strncasecmp(a, "section ", 8)) || (c0 == 'g' && !strncasecmp(a, "global ", 7))
+        || (c0 == 'e' && !strncasecmp(a, "extern ", 7)))
+        return false;
+    /* (a label alone ends in ':') */
     char label[256];
-    if (ao_label_only(a, label, sizeof label)) return false;
+    if (a[len - 1] == ':' && ao_label_only(a, label, sizeof label)) return false;
     size_t m = strcspn(a, " \t");
     if (m >= sizeof out->mnem) return false;
     for (size_t i = 0; i < m; i++) out->mnem[i] = (char)tolower((unsigned char)a[i]);
@@ -40522,6 +40527,7 @@ static char *asm_optimize(const char *text) {
                     }
                     for (const char *q = insn.ops[o]; *q; q++) {
                         const char *start = NULL;
+                        if (*q != 'r' && *q != 'R') continue;
                         if (!strncasecmp(q, "rel", 3) && (q == insn.ops[o] || !isalnum((unsigned char)q[-1]))
                             && isspace((unsigned char)q[3])) {
                             start = q + 3;

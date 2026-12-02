@@ -683,6 +683,7 @@ typedef struct {
     int info_sc_op;
     int info_ir_known;
     char *info_ir_label;
+    int info_fold;           /* the constant folder's body for it, + 1; 0: none */
     /* the registers -O3 takes the body to change, for the body it read */
     const char *clobber_body;
     int clobber_mask;
@@ -1511,6 +1512,7 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
             bool token_hit = false;
             for (size_t i = 0; i < tokenizer->reader->token_order.len; i++) {
                 const char *tok = tokenizer->reader->token_order.data[i];
+                if (tok[0] != c) continue;
                 size_t tok_len = strlen(tok);
                 if (tok_len && idx + tok_len <= len && strncmp(src + idx, tok, tok_len) == 0) {
                     token_hit = true;
@@ -14009,7 +14011,8 @@ static const char *c_return_extension(const char *type) {
 static bool asm_gpr32(const char *op) {
     static const char *const regs[] = {"eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp",
                                        "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"};
-    for (size_t i = 0; i < ARRAY_LEN(regs); i++) if (strcmp(regs[i], op) == 0) return true;
+    if (op[0] != 'e' && op[0] != 'r') return false;
+    for (size_t i = 0; i < ARRAY_LEN(regs); i++) if (regs[i][0] == op[0] && strcmp(regs[i], op) == 0) return true;
     return false;
 }
 
@@ -17039,12 +17042,15 @@ static char *ir_label_word(Word *word) {
     return word->asm_def->info_ir_label ? str_dup(word->asm_def->info_ir_label) : NULL;
 }
 
+static int fold_body_index(const char *key);
+
 /* Read the body once (again when it was replaced). */
 static void asm_def_info(AsmDefinition *def) {
     if (def->info_body == def->body) return;
     def->info_body = def->body;
     def->info_inline_ok = asm_auto_inline_ok_read(def);
     char *key = asm_body_key(def->body);
+    def->info_fold = fold_body_index(key) + 1;
     size_t len = strlen(key);
     if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
     def->info_sc_op = sc_body_op(key);
@@ -24541,17 +24547,18 @@ static bool fold_lookup(Dictionary *dict, const char *name, FoldOp *op, int *ari
     }
     /* An extern of the name (a cimport'd C function) is called, not folded. */
     if (!word->asm_def || !word->asm_def->body || word->definition || word->is_extern) return false;
-    char *key = asm_body_key(word->asm_def->body);
-    bool found = false;
-    for (size_t i = 0; i < ARRAY_LEN(fold_bodies) && !found; i++) {
-        if (strcmp(fold_bodies[i].key, key) == 0) {
-            *op = fold_bodies[i].op;
-            *arity = fold_bodies[i].arity;
-            found = true;
-        }
-    }
-    free(key);
-    return found;
+    asm_def_info(word->asm_def);
+    int k = word->asm_def->info_fold - 1;
+    if (k < 0) return false;
+    *op = fold_bodies[k].op;
+    *arity = fold_bodies[k].arity;
+    return true;
+}
+
+/* The fold_bodies entry of a body's key, or -1. */
+static int fold_body_index(const char *key) {
+    for (size_t i = 0; i < ARRAY_LEN(fold_bodies); i++) if (strcmp(fold_bodies[i].key, key) == 0) return (int)i;
+    return -1;
 }
 
 static void fold_constants(Dictionary *dict, Definition *def) {
@@ -40090,7 +40097,8 @@ static const char *ao_reg_family(const char *name) {
 static bool ao_is_gpr64(const char *name) {
     static const char *const regs[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp",
                                        "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
-    for (size_t i = 0; i < ARRAY_LEN(regs); i++) if (strcmp(regs[i], name) == 0) return true;
+    if (name[0] != 'r') return false;
+    for (size_t i = 0; i < ARRAY_LEN(regs); i++) if (regs[i][1] == name[1] && strcmp(regs[i], name) == 0) return true;
     return false;
 }
 
@@ -40105,7 +40113,7 @@ static bool ao_dest_writer(const char *m) {
         "cmove", "cmovne", "cmovz", "cmovnz", "cmovl", "cmovle", "cmovg", "cmovge", "cmovb", "cmovbe", "cmova",
         "cmovae", "cmovs", "cmovns", "sete", "setne", "setz", "setnz", "setl", "setle", "setg", "setge", "setb",
         "setbe", "seta", "setae", "sets", "setns", "setc", "setnc", "seto", "setno", "pop"};
-    for (size_t i = 0; i < ARRAY_LEN(names); i++) if (strcmp(names[i], m) == 0) return true;
+    for (size_t i = 0; i < ARRAY_LEN(names); i++) if (names[i][0] == m[0] && strcmp(names[i], m) == 0) return true;
     return false;
 }
 
@@ -40412,7 +40420,7 @@ static char *asm_optimize(const char *text) {
             static const char *const cand[] = {"nop", "mov", "xchg", "lea", "add", "sub", "or", "xor", "shl", "shr",
                                                "sar", "imul", "mul", NULL};
             bool candidate = false;
-            for (size_t c = 0; cand[c] && !candidate; c++) candidate = strcmp(cand[c], hint) == 0;
+            for (size_t c = 0; cand[c] && !candidate; c++) candidate = cand[c][0] == hint[0] && strcmp(cand[c], hint) == 0;
             if (candidate && ao_parse(lines.data[i], &insn)) {
                 const char *m = insn.mnem;
                 if (strcmp(m, "nop") == 0) drop = on_nop;

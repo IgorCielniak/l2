@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Randomized check of l2c's -O3 SSA form: random words of plain stack code
 (shuffles, arithmetic, comparisons, constant shifts and divisions, pick,
-memory, the return stack, `with` locals, if/else (tests inside tests of
+memory (a global's cell, a block's cells and bytes at offsets known and
+not), the return stack, `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
 them) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
@@ -89,8 +90,34 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 out.append(f"v{cell} swap !")
                 d -= 1
         elif choice < 0.75:
-            # memory: a cell of the buffer the caller passes on the return stack's side
-            out.append("buf @ 1 + buf swap !")
+            r = rng.random()
+            if r < 0.25:
+                # memory: a cell of the buffer the caller passes on the return stack's side
+                out.append("buf @ 1 + buf swap !")
+            elif r < 0.62:
+                # the block's address kept: a cell read, another cell or a byte written (the same one at
+                # times), the first read again
+                o1 = 8 * rng.randrange(8)
+                o2 = rng.choice([o1, o1 + rng.randrange(8), 8 * rng.randrange(8)])
+                store = rng.choice(["!", "!", "c!"]) if o2 % 8 == 0 else "c!"
+                out.append(f"mem @ dup {o1} + @ over {o2} + {rng.choice([300, -2, 7])} {store} swap {o1} + @ +")
+                d += 1
+            elif r < 0.75:
+                # a cell or a byte of the block main allocates: at a fixed offset or one from the stack
+                if rng.random() < 0.7 or d < 1:
+                    out.append(f"mem @ {8 * rng.randrange(8)} + @" if rng.random() < 0.75
+                               else f"mem @ {rng.randrange(64)} + c@")
+                    d += 1
+                else:
+                    out.append("7 band 8 * mem @ + @")
+            elif d >= 1:
+                if rng.random() < 0.7:
+                    out.append(f"mem @ {8 * rng.randrange(8)} + swap !" if rng.random() < 0.75
+                               else f"mem @ {rng.randrange(64)} + swap c!")
+                    d -= 1
+                elif d >= 2:
+                    out.append("7 band 8 * mem @ + swap !")
+                    d -= 2
         elif choice < 0.78 and d >= 1:
             out.append(">r r@ r> +")
         elif choice < 0.82 and d >= 2:
@@ -243,7 +270,7 @@ word trec 255 band dup 0 > if 1 - trec else drop 5 end end
 def gen_program(rng: random.Random) -> str:
     cells = rng.randint(0, 3)
     helpers = rng.randint(0, 2)
-    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", "", FIXED]
+    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", "global mem", "", FIXED]
     global IN_PR
     IN_PR = True
     lines += ["#pr [*, a | b] -> [*, c | d]", f"word pr {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} end noinline", ""]
@@ -264,7 +291,10 @@ def gen_program(rng: random.Random) -> str:
     else:
         lines += [f"word body {block} end", ""]
     inits = " ".join(str(rng.randint(-9, 9)) for _ in range(cells))
-    lines += ["word main", f"    11 22 33 {inits} body", "    puti cr puti cr puti cr buf @ puti cr", "    0", "end"]
+    lines += ["word main", "    mem 64 alloc !",
+              "    0 8 for mem @ over 8 * + over 3 * 1 - ! 1 + end drop",
+              f"    11 22 33 {inits} body", "    puti cr puti cr puti cr buf @ puti cr",
+              "    0 8 for mem @ over 8 * + @ puti 32 putc 1 + end drop cr", "    0", "end"]
     return "\n".join(lines) + "\n"
 
 

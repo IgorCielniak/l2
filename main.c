@@ -623,6 +623,7 @@ typedef struct {
     size_t value_count;
     int64_t *values;
     int64_t *ct_storage;   /* the compile-time VM's copy of the storage */
+    char *ir_label;        /* its storage's label in code from the SSA form (made once) */
 } BssList;
 
 VEC_DECL(OpVec, Op);
@@ -14925,7 +14926,7 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
         case OP_BSS_LIST: {
             BssList *bss = (BssList *)op->data.ptr;
             char *label = str_printf("bss_list_%d", ctx->bss_list_counter++);
-            VEC_PUSH(&ctx->generated_bss, str_dup("align 16"));
+            VEC_PUSH(&ctx->generated_bss, str_dup("alignb 16"));
             VEC_PUSH(&ctx->generated_bss, str_printf("%s: resq %lld", label, (long long)bss->size + 1));
             emit_line(builder, "    ; bss list literal");
             emit_line(builder, str_printf("    lea rax, [rel %s]", label));
@@ -16425,6 +16426,7 @@ typedef struct {
      * stack do (kept over restarts) */
     bool stack_calls;
     Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
+    IntVec lists;           /* list literals open: the stack's depth at `[` and its block, in pairs */
 } IrBuilder;
 
 static void ir_fail(IrBuilder *b, char *why) {
@@ -17040,6 +17042,8 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 }
                 break;
             }
+            case OP_LIST_BEGIN: case OP_LIST_END: case OP_BSS_LIST:
+                break;
             default:
                 ir_fail(b, str_printf("an op it does not take (%d)", (int)op.kind));
                 return false;
@@ -17771,12 +17775,75 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
             case OP_RET:
                 ir_ret(b);
                 break;
+            case OP_BSS_LIST: {
+                /* its storage (one label for every copy: each run sets all
+                 * of it, as a word called would), the count and values set */
+                BssList *bss = (BssList *)op->data.ptr;
+                if (bss->size > 4096) {
+                    ir_fail(b, str_dup("a { } list too long"));
+                    break;
+                }
+                if (!bss->ir_label) {
+                    EmitContext *ctx = b->ctx;
+                    bss->ir_label = str_printf("bss_list_%d", ctx->bss_list_counter++);
+                    VEC_PUSH(&ctx->generated_bss, str_dup("alignb 16"));
+                    VEC_PUSH(&ctx->generated_bss, str_printf("%s: resq %lld", bss->ir_label, (long long)bss->size + 1));
+                }
+                int a = ir_insn(b, IRK_ADDR, -1, -1, 0);
+                b->values.data[a].label = bss->ir_label;
+                ir_insn(b, IRK_STORE, a, ir_const(b, bss->size), 0);
+                for (int64_t k = 0; k < bss->size; k++) {
+                    int v = ir_const(b, k < (int64_t)bss->value_count ? bss->values[k] : 0);
+                    ir_insn(b, IRK_STORE, ir_binary(b, IRK_ADD, a, ir_const(b, 8 + 8 * k)), v, 0);
+                }
+                ir_push(b, a);
+                break;
+            }
+            case OP_LIST_BEGIN:
+                /* the stack's depth here (its cells above the word's start) */
+                VEC_PUSH(&b->lists, (int)b->st.vals.len - b->st.base - b->st.off);
+                VEC_PUSH(&b->lists, b->cur);
+                break;
+            case OP_LIST_END: {
+                /* the values pushed since `[`, in a block of their own
+                 * (mmap'd: the count, then the values, the first pushed first) */
+                if (b->lists.len < 2 || b->lists.data[b->lists.len - 1] != b->cur) {
+                    ir_fail(b, str_dup("a list literal across a jump"));
+                    break;
+                }
+                int count = (int)b->st.vals.len - b->st.base - b->st.off - b->lists.data[b->lists.len - 2];
+                b->lists.len -= 2;
+                if (count < 0 || count > 512) {
+                    ir_fail(b, str_dup("a list literal of values not known"));
+                    break;
+                }
+                int *items = ir_calloc((size_t)count + 1, sizeof(int));
+                for (int i = count - 1; i >= 0 && !b->fail; i--) items[i] = ir_pop_value(b);
+                if (b->fail) {
+                    free(items);
+                    break;
+                }
+                static const int64_t mmap_args[6] = {0, 0, 3, 34, -1, 0};
+                int args[6];
+                for (int i = 0; i < 6; i++) args[i] = ir_const(b, i == 1 ? 8 * ((int64_t)count + 1) : mmap_args[i]);
+                int v = ir_insn(b, IRK_SYSCALL, -1, -1, 9);
+                b->values.data[v].nargs = 6;
+                for (int i = 0; i < 6; i++) b->values.data[v].args[i] = args[i];
+                int n = ir_const(b, count);
+                ir_insn(b, IRK_STORE, v, n, 0);
+                for (int i = 0; i < count; i++)
+                    ir_insn(b, IRK_STORE, ir_binary(b, IRK_ADD, v, ir_const(b, 8 + 8 * (int64_t)i)), items[i], 0);
+                free(items);
+                ir_push(b, v);
+                break;
+            }
             default:
                 ir_fail(b, str_printf("an op it does not take (%d)", (int)op->kind));
                 break;
         }
     }
     if (!b->fail && !b->restart && b->cur >= 0) ir_ret(b);
+    if (!b->fail && !b->restart && b->lists.len) ir_fail(b, str_dup("a list literal not closed"));
     if (b->fail || b->restart) return false;
     for (size_t i = 0; i < b->nblocks; i++) {
         if (!b->blocks[i].started && b->blocks[i].preds.len) {
@@ -18466,6 +18533,75 @@ static int ir_resolve(int *repl, int v) {
     return v;
 }
 
+static bool ir_pass_off(const char *name) {
+    const char *off = getenv("L2_IR_OFF");
+    if (!off || !*off) return false;
+    size_t n = strlen(name);
+    for (const char *at = off; (at = strstr(at, name)) != NULL; at += n)
+        if ((at == off || at[-1] == ',') && (at[n] == '\0' || at[n] == ',')) return true;
+    return false;
+}
+
+/* An address as a base plus a constant (*off): the base. */
+static int ir_addr_base(IrBuilder *b, int *repl, int a, int64_t *off) {
+    *off = 0;
+    for (int n = 0; n < 8 && a >= 0; n++) {
+        IrValue *x = &b->values.data[a];
+        int64_t k;
+        if (x->kind != IRK_ADD && x->kind != IRK_SUB) break;
+        int p = ir_resolve(repl, x->a), q = ir_resolve(repl, x->b);
+        if (ir_is_const(b, q, &k) && k > -((int64_t)1 << 40) && k < ((int64_t)1 << 40)) {
+            *off += x->kind == IRK_ADD ? k : -k;
+            a = p;
+        } else if (x->kind == IRK_ADD && ir_is_const(b, p, &k) && k > -((int64_t)1 << 40) && k < ((int64_t)1 << 40)) {
+            *off += k;
+            a = q;
+        } else {
+            break;
+        }
+    }
+    return a;
+}
+
+/* After a store: the loads (and values stored) known before it at bytes it
+ * does not write (the same base, other offsets) known after it too.  (Not
+ * a value stored that is the cell's own changed, as x + 1 into x's cell:
+ * kept, the change could not be made in memory.) */
+static void ir_gvn_keep_loads(IrBuilder *b, int *repl, IrValue *store, int64_t old, int64_t epoch, IrKey **table,
+                              size_t *len, size_t *cap) {
+    if (store->c >= 0 || *len > 8192 || ir_pass_off("ir_gvn_keep_loads")) return;
+    int64_t so;
+    int sb = ir_addr_base(b, repl, store->a, &so);
+    so += store->disp;
+    int64_t ssz = store->kind == IRK_STORE ? 8 : 1;
+    size_t n = *len;
+    for (size_t j = 0; j + 1 < n; j += 2) {
+        IrKey e = (*table)[j];
+        if (e.epoch != old || (e.kind != IRK_LOAD && e.kind != IRK_LOADB) || e.c >= 0) continue;
+        int64_t lo;
+        if (ir_addr_base(b, repl, e.a, &lo) != sb) continue;
+        lo += e.disp;
+        int64_t lsz = e.kind == IRK_LOAD ? 8 : 1;
+        if (!(so + ssz <= lo || lo + lsz <= so)) continue;
+        if (*len + 2 > *cap) {
+            *cap = *cap ? *cap * 2 : 64;
+            *table = xrealloc(*table, *cap * sizeof(IrKey));
+        }
+        IrKey value = (*table)[j + 1];
+        IrValue *sv = &b->values.data[value.a];
+        if (sv->kind == IRK_ADD || sv->kind == IRK_SUB || sv->kind == IRK_AND || sv->kind == IRK_OR
+            || sv->kind == IRK_XOR) {
+            int p = ir_resolve(repl, sv->a), q = ir_resolve(repl, sv->b);
+            IrValue *pv = p >= 0 ? &b->values.data[p] : NULL, *qv = q >= 0 ? &b->values.data[q] : NULL;
+            if ((pv && pv->kind == e.kind && ir_resolve(repl, pv->a) == e.a)
+                || (qv && qv->kind == e.kind && ir_resolve(repl, qv->a) == e.a)) continue;
+        }
+        e.epoch = epoch;
+        (*table)[(*len)++] = e;
+        (*table)[(*len)++] = value;
+    }
+}
+
 static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int *repl, IrKey **table, size_t *len,
                          size_t *cap, int64_t *epoch_end, int64_t *next_epoch) {
     size_t mark = *len;
@@ -18481,7 +18617,12 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
         v->c = ir_resolve(repl, v->c);
         for (int x = 0; x < v->nargs; x++) v->args[x] = ir_resolve(repl, v->args[x]);
         if (ir_writes_memory(v->kind)) {
+            int64_t old = epoch;
             epoch = (*next_epoch)++;
+            if (v->kind == IRK_STORE || v->kind == IRK_STOREB) {
+                ir_gvn_keep_loads(b, repl, v, old, epoch, table, len, cap);
+                v = &b->values.data[id];
+            }
             if (v->kind == IRK_STORE) {
                 /* a load of what was just stored (nothing written since): the value stored */
                 IrKey key;
@@ -21856,6 +21997,7 @@ static void ir_builder_free(IrBuilder *b) {
     VEC_FREE(&b->values);
     VEC_FREE(&b->order);
     VEC_FREE(&b->entry);
+    VEC_FREE(&b->lists);
     ir_state_free(&b->st);
     strmap_free(&b->labels);
 }
@@ -21930,14 +22072,6 @@ static void ir_builder_release(IrBuilder *b, OpVec *ops) {
 /* The SSA form of def, its passes run; false (b->fail says why, nothing
  * left to free) when it does not take def. */
 /* L2_IR_OFF="ir_gvn,ir_if_convert": passes left out (a testing switch) */
-static bool ir_pass_off(const char *name) {
-    const char *off = getenv("L2_IR_OFF");
-    if (!off || !*off) return false;
-    size_t n = strlen(name);
-    for (const char *at = off; (at = strstr(at, name)) != NULL; at += n)
-        if ((at == off || at[-1] == ',') && (at[n] == '\0' || at[n] == ',')) return true;
-    return false;
-}
 
 #define IR_PASS(f) do { if (!ir_pass_off(#f)) f(b); } while (0)
 
@@ -26639,7 +26773,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         }
     }
     if (!emit_library_mode && emit_crash_handler) {
-        VEC_PUSH(&emission.bss, str_dup("align 16"));
+        VEC_PUSH(&emission.bss, str_dup("alignb 16"));
         VEC_PUSH(&emission.bss, str_dup("__l2_crash_stack: resb 16384"));
     }
     if (!emit_library_mode && emit_profile) {

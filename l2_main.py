@@ -18116,7 +18116,7 @@ class Assembler:
                     guarded.append(line)
                 bss_lines = guarded
             if is_program and self.crash_handler:
-                bss_lines = list(bss_lines) + ["align 16", "__l2_crash_stack: resb 16384"]
+                bss_lines = list(bss_lines) + ["alignb 16", "__l2_crash_stack: resb 16384"]
             if is_program and self.profile:
                 bss_lines = list(bss_lines) + ["__l2_prof_fd: resq 1"]
             if is_program and self.coverage_points is not None:
@@ -18192,7 +18192,7 @@ class Assembler:
             raise CompileError("bss list size must be >= 0", code="emission-bss-list-invalid")
         label = f"bss_list_{self._generated_bss_counter}"
         self._generated_bss_counter += 1
-        self._generated_bss.append("align 16")
+        self._generated_bss.append("alignb 16")
         self._generated_bss.append(f"{label}: resq {size + 1}")
         return label
 

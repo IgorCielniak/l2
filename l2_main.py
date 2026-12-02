@@ -14721,6 +14721,9 @@ _X86_64_REGISTERS = frozenset({
 })
 
 
+_LABEL_SAFE_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
+
+
 def sanitize_label(name: str) -> str:
     # Keep the special `_start` label unchanged so the program entrypoint
     # remains a plain `_start` symbol expected by the linker.
@@ -14730,12 +14733,15 @@ def sanitize_label(name: str) -> str:
     cached = _sanitize_label_cache.get(name)
     if cached is not None:
         return cached
+    # ASCII letters, digits and `_` stay; every other byte of the name's
+    # UTF-8 (a non-ASCII letter too) is `_` and two hex digits, so a label
+    # is plain ASCII whatever the name.
     parts: List[str] = []
-    for ch in name:
-        if ch.isalnum() or ch == "_":
-            parts.append(ch)
+    for byte in name.encode("utf-8", errors="surrogatepass"):
+        if byte in _LABEL_SAFE_BYTES:
+            parts.append(chr(byte))
         else:
-            parts.append(f"_{ord(ch):02x}")
+            parts.append(f"_{byte:02x}")
     safe = "".join(parts) or "anon"
     if safe[0].isdigit():
         safe = "_" + safe
@@ -14746,6 +14752,15 @@ def sanitize_label(name: str) -> str:
     prefixed = f"w_{safe}"
     _sanitize_label_cache[name] = prefixed
     return prefixed
+
+
+def _c_abi_name(name: str) -> str:
+    """The C name of a word (its --c-abi wrapper is l2_NAME): each byte of
+    its UTF-8 other than an ASCII letter, digit or `_` as `_`, and a `_`
+    before a leading digit."""
+    safe = "".join(chr(byte) if byte in _LABEL_SAFE_BYTES else "_"
+                   for byte in name.encode("utf-8", errors="surrogatepass"))
+    return "_" + safe if safe[:1].isdigit() else safe
 
 
 # Auto-inline asm bodies with at most this many instructions (excl. ret/blanks).
@@ -19348,12 +19363,9 @@ class Assembler:
             "; -----------------------------------------------------------------------------",
         ]
         header_decls: List[str] = []
-        guard = re.sub(r'[^a-zA-Z0-9_]', '_', module_name).upper()
+        guard = _c_abi_name(module_name).upper()
         wrapper_symbols: Set[str] = set()
-        c_names = [re.sub(r'[^a-zA-Z0-9_]', '_', d.name) for d in targets]
-        for index, c_name in enumerate(c_names):
-            if c_name and c_name[0].isdigit():
-                c_names[index] = "_" + c_name
+        c_names = [_c_abi_name(d.name) for d in targets]
         c_name_counts: Dict[str, int] = {}
         for c_name in c_names:
             c_name_counts[c_name] = c_name_counts.get(c_name, 0) + 1
@@ -30249,8 +30261,9 @@ def _demangle_label(label: str) -> str:
     body = label[2:]
     if body.startswith("_") and len(body) > 1 and body[1].isdigit():
         body = body[1:]
-    return re.sub(r"_([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16))
-                  if not (chr(int(m.group(1), 16)).isalnum() or m.group(1) == "5f") else m.group(0), body)
+    raw = re.sub(rb"_([0-9a-f]{2})", lambda m: m.group(0) if int(m.group(1), 16) in _LABEL_SAFE_BYTES
+                 else bytes([int(m.group(1), 16)]), body.encode("utf-8"))
+    return raw.decode("utf-8", errors="replace")
 
 
 class _CallSites:

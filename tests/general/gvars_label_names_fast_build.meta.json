@@ -1,0 +1,4 @@
+{
+  "description": "globals named with a hyphen, punctuation, a leading digit and non-ASCII letters, with inlining off (each accessor is called by its label)",
+  "compile_args": ["--fast-build"]
+}

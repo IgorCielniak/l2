@@ -20,6 +20,20 @@ All notable changes to L2 are listed here, newest first.
   aligned; `--dump-ir` prints the form, `--ir-report` says which words took it or why
   not. `test.py --flags` passes compiler flags to every test.
 
+### Fixes
+
+- `global` and `sized_global` (`stdlib/gvars.sl`) take any word name: the data
+  label is made from the name as word labels are (`line-no` is
+  `line_2dno_global`). A hyphen or other punctuation used to go into the label
+  unchanged and break the build.
+- The Python compiler makes a non-ASCII word name into a label byte by byte, as
+  l2c does (`café` is `w_caf_c3_a9`, its `--c-abi` wrapper `l2_caf__`). It kept
+  the letters, so the two compilers' labels differed and a word that was called
+  rather than inlined could lose its definition.
+- l2c's compile-time VM leaves the values below an `:asm` word's operands as
+  they were (`"s" 1 2 and` keeps `"s"` a string), as the Python compiler does;
+  it read every string on the stack back as two integer cells.
+
 ## 0.1.0
 
 The first version: what L2 has, by area. Both compilers print it as their

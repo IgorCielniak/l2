@@ -23,7 +23,10 @@ _GOLDEN_NUMBERED_RE = re.compile(r"\b(L_[A-Za-z_]*?|str|flt)_(\d+)\b")
 
 def _word_label(name: str) -> str:
     """A word's asm label (the compilers' sanitize_label)."""
-    safe = "".join(ch if ch.isalnum() or ch == "_" else f"_{ord(ch):02x}" for ch in name)
+    safe = "".join(chr(b) if chr(b).isascii() and (chr(b).isalnum() or b == 0x5F) else f"_{b:02x}"
+                   for b in name.encode("utf-8"))
+    if safe[:1].isdigit():
+        safe = "_" + safe
     return "w_" + (safe or "anon")
 
 

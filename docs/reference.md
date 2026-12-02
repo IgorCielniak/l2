@@ -356,7 +356,9 @@ end
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
 variable, and `sized_global NAME BYTES`. Both start zeroed; `NAME` pushes the
-address. They are top-level forms.
+address. They are top-level forms. NAME can be any word name (`line-no`,
+`done?`, `café`): the variable's data label is NAME made into a label as word
+labels are (`line_2dno_global`).
 
 ```l2
 import stdlib.sl

@@ -44807,9 +44807,13 @@ run:;
     }
     uintptr_t base = (uintptr_t)(scratch + cap);
     uintptr_t sp = base;
+    /* value_cell[i]: the first cell (counted from the bottom) of value i. */
+    size_t values = vm->stack.len;
+    size_t *value_cell = (size_t *)xmalloc((values + 1) * sizeof(size_t));
     // Push bottom first so TOS ends up at [sp].
-    for (size_t i = 0; i < vm->stack.len; i++) {
+    for (size_t i = 0; i < values; i++) {
         CtValue *v = &vm->stack.data[i];
+        value_cell[i] = (base - sp) / 8;
         if (v->kind == CT_INT) {
             sp -= 8;
             *(uint64_t *)sp = (uint64_t)v->as.i64;
@@ -44829,6 +44833,9 @@ run:;
             *(uint64_t *)sp = ct_handle_for(v);
         }
     }
+    value_cell[values] = (base - sp) / 8;
+    uint64_t *snapshot = (uint64_t *)xmalloc((cells + 1) * sizeof(uint64_t));
+    memcpy(snapshot, (const void *)sp, cells * sizeof(uint64_t));
 
     /* eval_env and l2_compile's code take the caller's cells from here up. */
     uintptr_t saved_top = g_l2_eval_stack_top_override;
@@ -44837,15 +44844,36 @@ run:;
     g_l2_eval_stack_top_override = saved_top;
     if (new_sp > base || new_sp < (uintptr_t)scratch) {
         // Reject an invalid stack pointer without altering the CT stack.
+        free(snapshot);
+        free(value_cell);
         if (!persistent) free(scratch);
         return false;
     }
 
     size_t new_len = (base - new_sp) / 8;
-    vm->stack.len = 0;
+    /* Values at the bottom whose cells the code left as they were keep their
+     * kind, as in the Python compiler (a string below the operands of `and`
+     * stays a string); the cells from the first changed one up are read back
+     * as integers, or as the objects their handles stand for. */
+    size_t keep = 0;
+    while (keep < values && keep < vm->stack.len && value_cell[keep + 1] <= new_len) {
+        bool same = true;
+        for (size_t c = value_cell[keep]; c < value_cell[keep + 1]; c++) {
+            if (*(uint64_t *)(base - 8 * (c + 1)) != snapshot[cells - 1 - c]) {
+                same = false;
+                break;
+            }
+        }
+        if (!same) break;
+        keep++;
+    }
+    size_t first_cell = value_cell[keep];
+    free(snapshot);
+    free(value_cell);
+    vm->stack.len = keep;
     // Push bottom-first into the CT VM stack so TOS remains the same.
-    for (ssize_t i = (ssize_t)new_len - 1; i >= 0; i--) {
-        uint64_t cell = *(uint64_t *)(new_sp + (uintptr_t)(i * 8));
+    for (size_t c = first_cell; c < new_len; c++) {
+        uint64_t cell = *(uint64_t *)(base - 8 * (c + 1));
         CtValue object;
         if (ct_handle_lookup(cell, &object)) {
             ct_stack_push(&vm->stack, object);

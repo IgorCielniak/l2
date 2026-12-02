@@ -30,20 +30,21 @@ from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-_LABEL_ESCAPE = re.compile(r"_([0-9a-f]{2})")
+_LABEL_ESCAPE = re.compile(rb"_([0-9a-f]{2})")
 
 
 def word_name(symbol: str) -> str:
-    """The source name of a word label (w_NAME, other characters than
-    letters, digits and `_` written _XX), or the symbol itself."""
+    """The source name of a word label (w_NAME, the bytes of NAME's UTF-8
+    other than ASCII letters, digits and `_` written _XX), or the symbol
+    itself."""
     if not symbol.startswith("w_"):
         return symbol
 
-    def unescape(match: "re.Match[str]") -> str:
-        char = chr(int(match.group(1), 16))
-        return match.group(0) if char.isalnum() or char == "_" else char
+    def unescape(match: "re.Match[bytes]") -> bytes:
+        byte = int(match.group(1), 16)
+        return match.group(0) if byte < 0x80 and (chr(byte).isalnum() or byte == 0x5F) else bytes([byte])
 
-    return _LABEL_ESCAPE.sub(unescape, symbol[2:])
+    return _LABEL_ESCAPE.sub(unescape, symbol[2:].encode("utf-8")).decode("utf-8", errors="replace")
 
 
 def code_symbols(program: str) -> Tuple[List[int], List[str]]:

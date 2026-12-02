@@ -4,7 +4,8 @@ import stdlib.sl
 # SSA form (-O3): constant divisors (powers of two, negative ones, others)
 # and divisors known only when it runs, negative dividends, a remainder in
 # a block the quotient's dominates, across a call, and one before its
-# quotient (made on its own).
+# quotient (made on its own); remainders made in rax, a dividend a call
+# leaves in rax.
 
 #qr10 [* | x] -> [*, q | r]
 word qr10 dup 10 / swap 10 % end noinline
@@ -29,6 +30,18 @@ word digits dup 10 < if else dup 10 / digits swap 10 % + end end
 #rq [*, x | y] -> [*, r | q]
 word rq 2dup % rot rot / end noinline
 
+#m10 [* | x] -> [* | r]
+word m10 10 % end noinline
+
+#m8 [* | x] -> [* | r]
+word m8 8 % end noinline
+
+#id1 [* | x] -> [* | x]
+word id1 1 + end noinline
+
+#after_call [* | x] -> [* | v]
+word after_call id1 7 / id1 6 % end noinline
+
 word main
     1234 qr10 puti 32 putc puti 32 putc -1234 qr10 puti 32 putc puti cr
     29 qr8 puti 32 putc puti 32 putc -29 qr8 puti 32 putc puti cr
@@ -36,6 +49,7 @@ word main
     47 5 qr puti 32 putc puti 32 putc -47 5 qr puti 32 putc puti 32 putc 47 -5 qr puti 32 putc puti cr
     47 5 later puti 32 putc 12 5 later puti 32 putc -47 3 later puti cr
     987654321 digits puti 32 putc 7 digits puti cr
+    -1234 m10 puti 32 putc 1234 m10 puti 32 putc -29 m8 puti 32 putc 29 m8 puti 32 putc -100 after_call puti 32 putc 100 after_call puti cr
     47 5 rq puti 32 putc puti 32 putc -47 -5 rq puti 32 putc puti cr
     0
 end

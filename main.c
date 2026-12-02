@@ -21255,11 +21255,12 @@ static void ir_emit_binary(IrLower *L, int v) {
         if (m == 2) ir_emitf(L, "    lea %s, [%s + %s %c %lld]", d, r, r, sign, mag);
         else if (m == 4 || m == 8) ir_emitf(L, "    lea %s, [%s*%lld %c %lld]", d, r, (long long)m, sign, mag);
         else ir_emitf(L, "    lea %s, [%s + %s*%lld %c %lld]", d, r, r, (long long)(m - 1), sign, mag);
-    } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && (k == 2 || k == 3 || k == 5 || k == 9)
+    } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && (k == 2 || k == 3 || k == 4 || k == 5 || k == 8 || k == 9)
         && !ir_is_const(L->b, a, NULL)) {
-        /* x * 2, 3, 5, 9: lea (one cycle, not imul's three) */
+        /* x * 2, 3, 4, 5, 8, 9: lea (one cycle, not imul's three) */
         const char *x = ir_get(L, a, "r15");
         if (k == 2) ir_emitf(L, "    lea %s, [%s + %s]", d, x, x);
+        else if (k == 4 || k == 8) ir_emitf(L, "    lea %s, [%s*%lld]", d, x, (long long)k);
         else ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, x, (long long)(k - 1));
     } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k)) {
         char *s = ir_src(L, a, "r15");
@@ -21507,56 +21508,59 @@ static void ir_emit_div(IrLower *L, int v) {
     const char *d = ir_dest(L, v);
     int64_t k;
     if (ir_is_const(L->b, val->b, &k) && k >= 2 && ir_imm32(k)) {
-        /* the dividend worked on in the result's register (r11 when that
-         * is rax or rdx, which the steps use) */
-        const char *t = strcmp(d, "rax") == 0 || strcmp(d, "rdx") == 0 ? "r11" : d;
-        /* (a dividend 0 or more: no rounding toward 0 to make) */
-        bool pos = ir_nonneg(L->b, val->a);
-        char *x = ir_src(L, val->a, "r15");
-        if (strcmp(x, t) != 0) ir_emitf(L, "    mov %s, %s", t, x);
-        free(x);
+        /* the dividend read where it is (in r11 when it is in rax or rdx,
+         * which the steps use, or a constant) */
+        bool pos = ir_nonneg(L->b, val->a);   /* (0 or more: no rounding toward 0 to make) */
+        char *x = ir_src(L, val->a, "r11");
+        if (!strcmp(x, "rax") || !strcmp(x, "rdx") || ir_is_const(L->b, val->a, NULL)) {
+            if (strcmp(x, "r11") != 0) ir_emitf(L, "    mov r11, %s", x);
+            free(x);
+            x = str_dup("r11");
+        }
+        int s = 0;
+        while (((int64_t)1 << s) < k) s++;
+        const char *q = "rax";      /* (the quotient, the remainder's: what x less it is) */
         if ((k & (k - 1)) == 0 && pos) {
-            int s = 0;
-            while (((int64_t)1 << s) < k) s++;
-            if (mod) ir_emitf(L, "    and %s, %lld", t, (long long)(k - 1));
-            else ir_emitf(L, "    shr %s, %d", t, s);
-            if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
+            if (strcmp(d, x) != 0) ir_emitf(L, "    mov %s, %s", d, x);
+            if (mod) ir_emitf(L, "    and %s, %lld", d, (long long)(k - 1));
+            else ir_emitf(L, "    shr %s, %d", d, s);
+            q = NULL;
         } else if ((k & (k - 1)) == 0) {
-            int s = 0;
-            while (((int64_t)1 << s) < k) s++;
-            ir_emitf(L, "    mov rax, %s", t);
+            ir_emitf(L, "    mov rax, %s", x);
             ir_emitf(L, "    sar rax, 63");
             ir_emitf(L, "    shr rax, %d", 64 - s);
-            ir_emitf(L, "    add rax, %s", t);
-            if (mod) {
-                ir_emitf(L, "    and rax, %lld", (long long)-k);
-                ir_emitf(L, "    sub %s, rax", t);
-                if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
-            } else {
-                ir_emitf(L, "    sar rax, %d", s);
-                ir_emitf(L, "    mov %s, rax", d);
-            }
+            ir_emitf(L, "    add rax, %s", x);
+            if (mod) ir_emitf(L, "    and rax, %lld", (long long)-k);
+            else ir_emitf(L, "    sar rax, %d", s);
         } else {
             int64_t multiplier;
             int shift;
             division_magic((uint64_t)k, &multiplier, &shift);
             ir_emitf(L, "    mov rax, %lld", (long long)multiplier);
-            ir_emitf(L, "    imul %s", t);
-            if (multiplier < 0) ir_emitf(L, "    add rdx, %s", t);
+            ir_emitf(L, "    imul %s%s", x[0] == '[' ? "qword " : "", x);
+            if (multiplier < 0) ir_emitf(L, "    add rdx, %s", x);
             if (shift) ir_emitf(L, "    sar rdx, %d", shift);
             if (!pos) {
-                ir_emitf(L, "    mov rax, %s", t);
+                ir_emitf(L, "    mov rax, %s", x);
                 ir_emitf(L, "    shr rax, 63");
                 ir_emitf(L, "    add rdx, rax");
             }
-            if (mod) {
-                ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
-                ir_emitf(L, "    sub %s, rax", t);
-                if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
+            if (mod) ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
+            else q = "rdx";
+        }
+        if (q && !mod) {
+            if (strcmp(d, q) != 0) ir_emitf(L, "    mov %s, %s", d, q);
+        } else if (q) {
+            /* x less rax */
+            if (!strcmp(d, "rax")) {
+                ir_emitf(L, "    neg rax");
+                ir_emitf(L, "    add rax, %s", x);
             } else {
-                ir_emitf(L, "    mov %s, rdx", d);
+                if (strcmp(d, x) != 0) ir_emitf(L, "    mov %s, %s", d, x);
+                ir_emitf(L, "    sub %s, rax", d);
             }
         }
+        free(x);
         ir_store_dest(L, v, d);
         return;
     }

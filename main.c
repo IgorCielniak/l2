@@ -19359,7 +19359,111 @@ static bool ir_bitset_has(const uint64_t *set, int v) { return (set[v >> 6] >> (
  * r9 r10 r14 rax rdx): a call all, a division rax and rdx, a syscall rax,
  * rcx and its argument registers. */
 enum { IR_ALL_REGS = (1 << 10) - 1 };
+
+/* The register of ir_regs a name (of any width) is part of: its bit, 0 for
+ * registers not handed out. */
+static int ir_reg_name_bit(const char *name, size_t n) {
+    static const struct { const char *names[5]; int reg; } regs[] = {
+        {{"rbx", "ebx", "bx", "bl", "bh"}, 0}, {{"rcx", "ecx", "cx", "cl", "ch"}, 1},
+        {{"rsi", "esi", "si", "sil", NULL}, 2}, {{"rdi", "edi", "di", "dil", NULL}, 3},
+        {{"r8", "r8d", "r8w", "r8b", NULL}, 4}, {{"r9", "r9d", "r9w", "r9b", NULL}, 5},
+        {{"r10", "r10d", "r10w", "r10b", NULL}, 6}, {{"r14", "r14d", "r14w", "r14b", NULL}, 7},
+        {{"rax", "eax", "ax", "al", "ah"}, 8}, {{"rdx", "edx", "dx", "dl", "dh"}, 9},
+    };
+    for (size_t r = 0; r < sizeof regs / sizeof regs[0]; r++) {
+        for (int k = 0; k < 5 && regs[r].names[k]; k++) {
+            if (strlen(regs[r].names[k]) == n && strncasecmp(regs[r].names[k], name, n) == 0) return 1 << regs[r].reg;
+        }
+    }
+    return 0;
+}
+
+/* The registers (of ir_regs) an :asm body put in place may change: every
+ * one it names, and those its instructions change unnamed (rep movsb rcx
+ * rsi rdi, syscall rax and rcx, ...).  All of them for a body with a
+ * label, a jump, a call, push or pop, or an instruction not known here. */
+static int ir_asm_clobbers(const AsmDefinition *def) {
+    static const char *const plain[] = {
+        "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "add", "sub", "adc", "sbb", "and", "or", "xor", "not",
+        "neg", "inc", "dec", "shl", "shr", "sar", "sal", "rol", "ror", "shld", "shrd", "test", "cmp", "bt", "bts",
+        "btr", "btc", "bsf", "bsr", "lzcnt", "tzcnt", "popcnt", "bswap", "xchg", "xadd", "nop", "andn", "sarx",
+        "shlx", "shrx", "rorx", "pdep", "pext", "blsi", "blsr", "bextr", "imul", NULL};
+    const char *p = def->body;
+    if (!p) return IR_ALL_REGS;
+    int mask = 0;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        const char *semi = memchr(p, ';', len);
+        if (semi) len = (size_t)(semi - p);
+        const char *q = p, *end = p + len;
+        p = eol ? eol + 1 : p + strlen(p);
+        while (q < end && isspace((unsigned char)*q)) q++;
+        if (q == end) continue;
+        if (memchr(q, ':', (size_t)(end - q))) return IR_ALL_REGS;      /* a label */
+        /* the mnemonic (after a rep or lock prefix) */
+        const char *m = q;
+        while (q < end && isalnum((unsigned char)*q)) q++;
+        size_t mn = (size_t)(q - m);
+        bool rep = false;
+        if ((mn == 3 && strncasecmp(m, "rep", 3) == 0) || (mn == 4 && (strncasecmp(m, "repe", 4) == 0
+            || strncasecmp(m, "repz", 4) == 0 || strncasecmp(m, "lock", 4) == 0)) || (mn == 5
+            && (strncasecmp(m, "repne", 5) == 0 || strncasecmp(m, "repnz", 5) == 0))) {
+            rep = mn != 4 || strncasecmp(m, "lock", 4) != 0;
+            while (q < end && isspace((unsigned char)*q)) q++;
+            m = q;
+            while (q < end && isalnum((unsigned char)*q)) q++;
+            mn = (size_t)(q - m);
+        }
+        char mnem[16];
+        if (!mn || mn >= sizeof mnem) return IR_ALL_REGS;
+        for (size_t i = 0; i < mn; i++) mnem[i] = (char)tolower((unsigned char)m[i]);
+        mnem[mn] = 0;
+        bool known = false;
+        for (int i = 0; plain[i] && !known; i++) known = strcmp(mnem, plain[i]) == 0;
+        if (!known && (strncmp(mnem, "cmov", 4) == 0 || (strncmp(mnem, "set", 3) == 0 && mn > 3))) known = true;
+        /* the registers it changes without naming them */
+        static const struct { const char *m; int regs; } implicit[] = {
+            {"mul", (1 << 8) | (1 << 9)}, {"div", (1 << 8) | (1 << 9)}, {"idiv", (1 << 8) | (1 << 9)},
+            {"cqo", 1 << 9}, {"cdq", 1 << 9}, {"cwd", 1 << 9}, {"cdqe", 1 << 8}, {"cwde", 1 << 8},
+            {"cbw", 1 << 8}, {"syscall", (1 << 8) | (1 << 1)}, {"rdtsc", (1 << 8) | (1 << 9)},
+            {"rdtscp", (1 << 8) | (1 << 9) | (1 << 1)}, {"cpuid", (1 << 8) | (1 << 0) | (1 << 1) | (1 << 9)},
+            {"cmpxchg", 1 << 8},
+            {"movsb", (1 << 1) | (1 << 2) | (1 << 3)}, {"movsq", (1 << 1) | (1 << 2) | (1 << 3)},
+            {"stosb", (1 << 1) | (1 << 3)}, {"stosq", (1 << 1) | (1 << 3)},
+            {"lodsb", (1 << 1) | (1 << 2) | (1 << 8)}, {"lodsq", (1 << 1) | (1 << 2) | (1 << 8)},
+            {"scasb", (1 << 1) | (1 << 3)}, {"scasq", (1 << 1) | (1 << 3)},
+            {"cmpsb", (1 << 1) | (1 << 2) | (1 << 3)}, {"cmpsq", (1 << 1) | (1 << 2) | (1 << 3)},
+        };
+        for (size_t i = 0; i < sizeof implicit / sizeof implicit[0] && !known; i++) {
+            if (strcmp(mnem, implicit[i].m) == 0) {
+                known = true;
+                mask |= implicit[i].regs;
+            }
+        }
+        if (!known) return IR_ALL_REGS;
+        if (rep) mask |= 1 << 1;    /* the count */
+        /* every register named, as changed (a one-operand imul: rax and rdx) */
+        int operands = 0;
+        bool in_word = false;
+        for (const char *t = q; t < end; t++) {
+            if (*t == ',') operands++;
+            if (isalnum((unsigned char)*t) || *t == '_') {
+                if (in_word) continue;
+                in_word = true;
+                const char *w = t;
+                while (w < end && (isalnum((unsigned char)*w) || *w == '_')) w++;
+                mask |= ir_reg_name_bit(t, (size_t)(w - t));
+                if (operands == 0) operands = 1;
+            } else in_word = false;
+        }
+        if (strcmp(mnem, "imul") == 0 && operands <= 1) mask |= (1 << 8) | (1 << 9);
+    }
+    return mask;
+}
+
 static int ir_clobbers(IrValue *v) {
+    if (v->kind == IRK_CALL && v->asm_def && !v->ext) return ir_asm_clobbers(v->asm_def);
     if (v->kind == IRK_CALL) return IR_ALL_REGS;
     if (v->kind == IRK_RCALL) return IR_ALL_REGS & ~IR_CALLEE_SAVED;
     if (v->kind == IRK_DIV || v->kind == IRK_MOD) return (1 << 8) | (1 << 9);
@@ -19418,7 +19522,7 @@ static void ir_intervals(IrLower *L) {
             if (mask) {
                 VEC_PUSH(&L->clobber_at, pos);
                 VEC_PUSH(&L->clobber_mask, mask);
-                VEC_PUSH(&L->clobber_kind, iv->kind == IRK_CALL ? 1 : iv->kind == IRK_RCALL ? 2 : 0);
+                VEC_PUSH(&L->clobber_kind, iv->kind == IRK_CALL && mask == IR_ALL_REGS ? 1 : iv->kind == IRK_RCALL ? 2 : 0);
             }
             pos += 2;
         }
@@ -20058,7 +20162,7 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
-            bool wrap = L->wrap && !val->ext && v != L->tail_call;
+            bool wrap = L->wrap && !val->ext && v != L->tail_call && (ir_clobbers(val) & IR_CALLEE_SAVED);
             if (wrap && (L->wrap & (1 << 0))) ir_emitf(L, "    push rbx");
             if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    push r14");
             if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
@@ -20610,7 +20714,7 @@ static bool ir_stack_call_in_loop(IrBuilder *b) {
         bool calls = false;
         for (size_t i = 0; i < blk->insns.len && !calls; i++) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
-            calls = v->kind == IRK_CALL && !v->ext;
+            calls = v->kind == IRK_CALL && !v->ext && (ir_clobbers(v) & IR_CALLEE_SAVED);
         }
         for (size_t xi = 0; calls && xi < b->order.len && !found; xi++) {
             IrBlock *x = &b->blocks[b->order.data[xi]];
@@ -20725,7 +20829,8 @@ static void ir_lower(IrLower *L) {
             if (v == L->fused_load) continue;
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
-            if (b->values.data[v].kind == IRK_CALL || b->values.data[v].kind == IRK_RCALL) {
+            if ((b->values.data[v].kind == IRK_CALL && ir_clobbers(&b->values.data[v]) == IR_ALL_REGS)
+                || b->values.data[v].kind == IRK_RCALL) {
                 /* the values living across it in registers, read back (a
                  * register call keeps rbx and r14) */
                 bool reg_call = b->values.data[v].kind == IRK_RCALL;

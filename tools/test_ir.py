@@ -9,7 +9,8 @@ them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
 call them with the stacks written back to memory, or in registers; every
 program also has an :asm word that is a call (it changes rbx and r14),
-words that recurse, and one of two values in and two out.
+one put in place that changes registers without naming them, words that
+recurse, and one of two values in and two out.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
@@ -98,8 +99,8 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 out.append("stk" if pick == helpers else f"h{pick}")
                 d -= 1
         elif choice < 0.83 and d >= 1:
-            # recursion (bounded): one value in and out
-            out.append(rng.choice(["rec", "trec"]))
+            # recursion (bounded), or an :asm word put in place: one value in and out
+            out.append(rng.choice(["rec", "trec", "clob", "clob"]))
         elif choice < 0.87 and nest < 2 and d >= 1:
             inner = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
             if rng.random() < 0.3:
@@ -173,8 +174,10 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
 
 
 # Words every program has: an :asm word that is a call (it returns in the
-# middle) and changes rbx and r14, words that recurse (one through a tail
-# call), and a word of two values in and two out.
+# middle) and changes rbx and r14, one put in place that changes registers
+# it names and some it does not (syscall: rcx; a one-operand imul, cqo:
+# rdx), words that
+# recurse (one through a tail call), and a word of two values in and two out.
 FIXED = """#stk [*, a | b] -> [* | c]
 :asm stk {
     mov rax, [r12]
@@ -184,6 +187,18 @@ FIXED = """#stk [*, a | b] -> [* | c]
     mov r14, 9
     ret
     mov qword [r12], 0
+} ;
+
+#clob [* | a] -> [* | b]
+:asm clob {
+    mov rax, 39
+    syscall
+    mov rax, [r12]
+    mov rsi, rax
+    xor rsi, 85
+    imul rsi
+    cqo
+    mov [r12], rax
 } ;
 
 #rec [* | n] -> [* | m]

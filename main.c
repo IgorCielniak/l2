@@ -19335,6 +19335,7 @@ typedef struct {
     int *saved;            /* value -> its slot + 1 when it lives across a call in a register (0: not) */
     bool regmode;          /* a register body: arguments and results in registers */
     int pushed;            /* rbx and r14 kept by a register body that uses them (a mask) */
+    int wrap;              /* ... and those kept around each call of a word on the stack */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call */
@@ -20056,6 +20057,9 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
+            bool wrap = L->wrap && !val->ext && v != L->tail_call;
+            if (wrap && (L->wrap & (1 << 0))) ir_emitf(L, "    push rbx");
+            if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    push r14");
             if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
             else if (val->ext) {
                 L->b->ctx->pending_va = -1;
@@ -20064,6 +20068,8 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
                 ir_emit_frame_end(L);
                 ir_emitf(L, "    jmp %s", val->label);
             } else ir_emitf(L, "    call %s", val->label);
+            if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    pop r14");
+            if (wrap && (L->wrap & (1 << 0))) ir_emitf(L, "    pop rbx");
             return;
         }
         case IRK_RPOP:
@@ -20551,6 +20557,33 @@ static void ir_save(IrLower *L, int v) {
         ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->saved[v] - 1), ir_regs[L->loc[v]]);
 }
 
+/* Whether a word is called on the stack (not a C function) in a loop: in
+ * a block between a jump back and where it goes, in order. */
+static bool ir_stack_call_in_loop(IrBuilder *b) {
+    int *pos = ir_calloc(b->nblocks + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) pos[b->order.data[oi]] = (int)oi;
+    bool found = false;
+    for (size_t oi = 0; oi < b->order.len && !found; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        bool calls = false;
+        for (size_t i = 0; i < blk->insns.len && !calls; i++) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            calls = v->kind == IRK_CALL && !v->ext;
+        }
+        for (size_t xi = 0; calls && xi < b->order.len && !found; xi++) {
+            IrBlock *x = &b->blocks[b->order.data[xi]];
+            int succ[2], n = 0;
+            if (x->term == IRT_JUMP || x->term == IRT_BRANCH) succ[n++] = x->then_e.target;
+            if (x->term == IRT_BRANCH) succ[n++] = x->else_e.target;
+            for (int s = 0; s < n; s++) {
+                if (pos[succ[s]] <= (int)xi && pos[succ[s]] <= (int)oi && (int)oi <= (int)xi) found = true;
+            }
+        }
+    }
+    free(pos);
+    return found;
+}
+
 static void ir_lower(IrLower *L) {
     IrBuilder *b = L->b;
     if (L->regmode) {
@@ -20558,8 +20591,14 @@ static void ir_lower(IrLower *L) {
         for (int v = 0; v < L->nvals; v++) {
             if (ir_has_loc(L, v) && L->loc[v] < IR_NREGS && (IR_CALLEE_SAVED & (1 << L->loc[v]))) L->pushed |= 1 << L->loc[v];
         }
-        /* (a word called on the stack may change them) */
-        if (b->stack_calls) L->pushed |= IR_CALLEE_SAVED;
+        /* A word called on the stack may change them: those not used here
+         * kept around each such call, when none is in a loop (else for the
+         * whole body). */
+        if (b->stack_calls) {
+            int unused = IR_CALLEE_SAVED & ~L->pushed;
+            if (unused && !ir_stack_call_in_loop(b)) L->wrap = unused;
+            else L->pushed |= IR_CALLEE_SAVED;
+        }
         if (L->pushed & (1 << 0)) ir_emitf(L, "    push rbx");
         if (L->pushed & (1 << 7)) ir_emitf(L, "    push r14");
     }

@@ -18580,6 +18580,9 @@ static void ir_known_branches(IrBuilder *b) {
     for (size_t oi = 0; oi < d.order.len; oi++) {
         int xi = d.order.data[oi];
         IrBlock *x = &b->blocks[xi];
+        /* (a selection settled above is a constant that only stands in
+         * for the value it took until the end: reads go to that value) */
+        if (x->term == IRT_BRANCH && x->cond >= 0) x->cond = ir_resolve(repl, x->cond);
         facts.len = 0;
         for (int y = xi; y != entry; y = d.idom[y]) {
             int pi = d.idom[y];
@@ -18597,9 +18600,11 @@ static void ir_known_branches(IrBuilder *b) {
             int id = x->insns.data[i];
             IrValue *v = &b->values.data[id];
             if (v->kind != IRK_CMP && v->kind != IRK_SEL) continue;
+            v->a = ir_resolve(repl, v->a);
+            v->b = ir_resolve(repl, v->b);
             int r = ir_decide(b, &facts, v->kind == IRK_CMP ? id : -1, v->a, v->b, (int)v->k);
             if (r < 0) continue;
-            if (v->kind == IRK_SEL) repl[id] = r ? v->args[0] : v->args[1];
+            if (v->kind == IRK_SEL) repl[id] = ir_resolve(repl, r ? v->args[0] : v->args[1]);
             v->kind = IRK_CONST;
             v->k = r;
             v->a = v->b = v->c = -1;
@@ -18607,6 +18612,7 @@ static void ir_known_branches(IrBuilder *b) {
             changed = true;
         }
         if (x->term != IRT_BRANCH || x->cond < 0) continue;
+        x->cond = ir_resolve(repl, x->cond);
         IrValue *cx = &b->values.data[x->cond];
         int known;
         if (cx->kind == IRK_CONST) known = cx->k != 0;

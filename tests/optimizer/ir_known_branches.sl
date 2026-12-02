@@ -37,11 +37,24 @@ word below8
     end
 end noinline
 
+# a choice the test above settles (x is not -1: x stays x), and a branch
+# on what it chose: on x, not on which way the choice went
+#settled_choice [* | x] -> [* | v]
+word settled_choice
+    dup -1 > if
+        dup -1 == if 100 + end
+        if 1 else 2 end
+    else
+        drop 3
+    end
+end noinline
+
 word main
     -3 repeat_test puti 32 putc 4 repeat_test puti 32 putc 5 repeat_test puti 32 putc 9 repeat_test puti 32 putc 10 repeat_test puti cr
     1 2 mirrored puti 32 putc 2 1 mirrored puti 32 putc 2 2 mirrored puti cr
     -1 ranges puti 32 putc 0 ranges puti 32 putc 23 ranges puti 32 putc 24 ranges puti
     32 putc -9223372036854775807 1 - ranges puti 32 putc 9223372036854775807 ranges puti cr
     0 below8 puti 32 putc 7 below8 puti 32 putc 8 below8 puti 32 putc -1 below8 puti cr
+    0 settled_choice puti 32 putc 5 settled_choice puti 32 putc -1 settled_choice puti cr
     0
 end

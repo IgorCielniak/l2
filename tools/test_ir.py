@@ -106,10 +106,19 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             out.append(f"{rng.randint(0, 4)} for {body} r@ + end")
         elif choice < 0.95 and nest < 2:
             body = gen_block(rng, d, rng.randint(1, 5), nest + 1, cells, helpers)
-            if rng.random() < 0.5:
+            shape = rng.randrange(4)
+            if shape == 0:
                 out.append(f"0 while dup {rng.randint(0, 3)} < do >r {body} r> 1 + end drop")
-            else:
+            elif shape == 1:
                 out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end >r {body} r> again drop")
+            elif shape == 2:
+                # continue: the test at the head again, on a value made there
+                out.append(f"0 begin 1 + dup {rng.randint(1, 4)} > if break end "
+                           f"dup {rng.choice(['2 %', '3 band', '1 shr'])} if continue end >r {body} r> again drop")
+            else:
+                # a loop that runs while a flag is set (some ways clear it)
+                out.append(f"1 0 begin over 0 == if break end 1 + dup {rng.randint(1, 3)} > if nip 0 swap end "
+                           f">r >r {body} r> r> again 2drop")
         elif d >= 1 and nest < 2 and rng.random() < 0.4:
             # tests of the top cell inside tests of it (some settled by the outer ones)
             outer = rng.choice([-1, 0, 1, 5, 9, 10, 24, -(2 ** 63)])

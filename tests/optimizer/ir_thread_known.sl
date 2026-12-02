@@ -1,0 +1,67 @@
+import stdlib.sl
+
+# Joins that test what the ways into them settle: under -O3 a way whose
+# test is known goes straight to where the join's branch would take it.
+
+# a flag made by an if, then tested
+#twice_tested [*, a | b] -> [* | c]
+word twice_tested
+    over 10 < if 1 else 0 end
+    with a b flag in
+        flag @ if a @ 2 * else b @ 3 * end
+        flag @ if 7 + else 9 - end
+    end
+end noinline
+
+# the value tested is read again past the join
+#sign_scaled [* | x] -> [* | y]
+word sign_scaled
+    dup 0 < if neg 1 else 0 end
+    if 100 + else 3 * end
+end noinline
+
+# nested tests of the same value
+#classify [* | x] -> [* | c]
+word classify
+    dup 0 < if drop -1 else dup 100 > if drop 1 else drop 0 end end
+    dup 0 == if drop 50 end
+end noinline
+
+# a loop that runs while a flag is set: the ways that clear it leave
+#first_over [*, limit | n] -> [* | i]
+word first_over
+    0 1
+    with limit n i ok in
+        while ok @ i @ n @ < and do
+            i @ i @ * limit @ > if ok 0 ! else i i @ 1 + ! end
+        end
+        ok @ if -1 else i @ end
+    end
+end noinline
+
+# a join where one way's comparison is settled by a range above it
+#bucket [* | x] -> [* | b]
+word bucket
+    dup 0 >= over 8 < and if 1 else 0 end
+    swap 4 < if 10 else 20 end +
+end noinline
+
+word main
+    3 5 twice_tested puti cr
+    20 5 twice_tested puti cr
+    -7 sign_scaled puti cr
+    7 sign_scaled puti cr
+    0 sign_scaled puti cr
+    -4 classify puti cr
+    400 classify puti cr
+    50 classify puti cr
+    0 classify puti cr
+    50 10 first_over puti cr
+    50 5 first_over puti cr
+    1000 40 first_over puti cr
+    -3 bucket puti cr
+    2 bucket puti cr
+    6 bucket puti cr
+    9 bucket puti cr
+    0
+end

@@ -18581,6 +18581,209 @@ static void ir_known_branches(IrBuilder *b) {
     free(repl);
 }
 
+/* The conditions known in block x (a block reached only through one way
+ * out of a branch knows that branch's condition): condition, outcome pairs. */
+static void ir_block_facts(IrBuilder *b, IrDom *d, int x, IntVec *facts) {
+    int entry = b->order.data[0];
+    facts->len = 0;
+    for (int y = x; y != entry; y = d->idom[y]) {
+        int pi = d->idom[y];
+        if (pi < 0) break;
+        IrBlock *p = &b->blocks[pi];
+        if (p->term != IRT_BRANCH || p->cond < 0 || p->then_e.target == p->else_e.target || d->preds[y].len != 1) continue;
+        int outcome = p->then_e.target == y ? 1 : p->else_e.target == y ? 0 : -1;
+        if (outcome < 0) continue;
+        VEC_PUSH(facts, p->cond);
+        VEC_PUSH(facts, outcome);
+    }
+}
+
+/* Rewriting the reads of a join's parameter after a way into the join
+ * was made to go past it: in each block, the value it has there (a
+ * parameter of a block where ways with different values meet). */
+typedef struct {
+    IrBuilder *b;
+    IntVec *preds;          /* block -> incoming edges: block * 2 + which */
+    int join, param;        /* the join and its parameter */
+    int from, which, value; /* the way made to go past it, and what it passes for the parameter */
+    int *memo;              /* block -> the value at its start, -1 */
+    bool lost;              /* the entry reached (cannot be) */
+} IrRepair;
+
+static int ir_repair_start(IrRepair *r, int blk);
+
+static int ir_repair_edge(IrRepair *r, int from, int which) {
+    if (from == r->from && which == r->which) return r->value;
+    if (from == r->join) return r->param;
+    return ir_repair_start(r, from);
+}
+
+static int ir_repair_start(IrRepair *r, int blk) {
+    if (blk == r->join) return r->param;
+    if (r->memo[blk] >= 0) return r->memo[blk];
+    IntVec *in = &r->preds[blk];
+    if (!in->len) {
+        r->lost = true;
+        return r->param;
+    }
+    if (in->len == 1) {
+        int v = ir_repair_edge(r, in->data[0] / 2, in->data[0] % 2);
+        r->memo[blk] = v;
+        return v;
+    }
+    IrBuilder *b = r->b;
+    IrBlock *t = &b->blocks[blk];
+    int q = ir_value(b, IRK_PARAM, -1, -1, (int64_t)t->params.len);
+    b->values.data[q].block = blk;
+    VEC_PUSH(&b->blocks[blk].params, q);
+    r->memo[blk] = q;
+    for (size_t e = 0; e < r->preds[blk].len; e++) {
+        int code = r->preds[blk].data[e];
+        int v = ir_repair_edge(r, code / 2, code % 2);
+        IrBlock *pb = &b->blocks[code / 2];
+        VEC_PUSH(code % 2 ? &pb->else_e.args : &pb->then_e.args, v);
+    }
+    return q;
+}
+
+/* Ways into a join that tests (its branch on a comparison made there, or
+ * on a value) where the test is settled on that way (by the conditions
+ * known where it comes from, and the branch it takes there): the way goes
+ * to where the join's branch would, and the join's parameters read past
+ * it are rewritten (parameters where its ways and the new one meet). */
+static void ir_thread_known(IrBuilder *b) {
+    IntVec facts;
+    VEC_INIT(&facts);
+    for (int round = 0; round < 64; round++) {
+        IrDom d;
+        ir_dominators(b, &d);
+        int *uses = ir_use_counts(b);
+        int entry = b->order.data[0];
+        bool done = false;
+        for (size_t oi = 0; oi < b->order.len && !done; oi++) {
+            int ai = b->order.data[oi];
+            IrBlock *a = &b->blocks[ai];
+            if (a->term != IRT_JUMP && a->term != IRT_BRANCH) continue;
+            for (int which = 0; which < (a->term == IRT_BRANCH ? 2 : 1) && !done; which++) {
+                IrEdge *e = which ? &a->else_e : &a->then_e;
+                int ji = e->target;
+                IrBlock *j = &b->blocks[ji];
+                if (ji == entry || ji == ai || d.preds[ji].len < 2 || j->term != IRT_BRANCH || j->cond < 0
+                    || j->then_e.target == ji || j->else_e.target == ji) continue;
+                if (j->insns.len > 1 || (j->insns.len == 1 && (j->insns.data[0] != j->cond || uses[j->cond] != 1))) continue;
+                /* the test, with the join's parameters as this way passes them */
+                IrValue *c = &b->values.data[j->cond];
+                ir_block_facts(b, &d, ai, &facts);
+                if (a->term == IRT_BRANCH && a->then_e.target != a->else_e.target && a->cond >= 0) {
+                    VEC_PUSH(&facts, a->cond);
+                    VEC_PUSH(&facts, which ? 0 : 1);
+                }
+#define IR_ALONG(x) ((x) >= 0 && b->values.data[(x)].kind == IRK_PARAM && b->values.data[(x)].k < (int64_t)j->params.len \
+                            && j->params.data[b->values.data[(x)].k] == (x) ? e->args.data[b->values.data[(x)].k] : (x))
+                /* the comparison made in the join (its only instruction) */
+                bool in_join = j->insns.len == 1;
+                int known = -1;
+                int64_t x1, x2, r;
+                if (c->kind == IRK_CMP && in_join) {
+                    int ca = IR_ALONG(c->a), cb = IR_ALONG(c->b);
+                    if (ir_is_const(b, ca, &x1) && ir_is_const(b, cb, &x2) && ir_eval(IRK_CMP, x1, x2, c->k, &r)) known = r != 0;
+                    else known = ir_decide(b, &facts, -1, ca, cb, (int)c->k);
+                } else {
+                    /* (another value made in the join is made again on each way in) */
+                    if (in_join) continue;
+                    int v = IR_ALONG(j->cond);
+                    IrValue *cv = &b->values.data[v];
+                    if (cv->kind == IRK_CONST) known = cv->k != 0;
+                    else if (cv->kind == IRK_CMP) known = ir_decide(b, &facts, v, cv->a, cv->b, (int)cv->k);
+                    for (size_t i = 0; known < 0 && i + 1 < facts.len; i += 2) if (facts.data[i] == v) known = facts.data[i + 1];
+                }
+                if (known < 0) continue;
+                IrEdge *to = known ? &j->then_e : &j->else_e;
+                IntVec args;
+                VEC_INIT(&args);
+                for (size_t i = 0; i < to->args.len; i++) VEC_PUSH(&args, IR_ALONG(to->args.data[i]));
+                /* the parameters read past the join (not only by its own ways out) */
+                IntVec past, values;
+                VEC_INIT(&past);
+                VEC_INIT(&values);
+                for (size_t k = 0; k < j->params.len; k++) {
+                    int p = j->params.data[k], own = 0;
+                    for (size_t x = 0; x < j->then_e.args.len; x++) own += j->then_e.args.data[x] == p;
+                    for (size_t x = 0; x < j->else_e.args.len; x++) own += j->else_e.args.data[x] == p;
+                    if (in_join) own += (c->a == p) + (c->b == p);
+                    if (j->cond == p) own++;
+                    if (uses[p] > own) {
+                        VEC_PUSH(&past, p);
+                        VEC_PUSH(&values, e->args.data[k]);
+                    }
+                }
+#undef IR_ALONG
+                VEC_FREE(&e->args);
+                e->target = to->target;
+                e->args = args;
+                done = true;
+                if (past.len) {
+                    /* the edges as they are now */
+                    IntVec *preds = ir_calloc(b->nblocks + 1, sizeof(IntVec));
+                    for (size_t pj = 0; pj < b->order.len; pj++) {
+                        int bi = b->order.data[pj];
+                        IrBlock *pb = &b->blocks[bi];
+                        if (pb->term == IRT_JUMP || pb->term == IRT_BRANCH) VEC_PUSH(&preds[pb->then_e.target], bi * 2);
+                        if (pb->term == IRT_BRANCH) VEC_PUSH(&preds[pb->else_e.target], bi * 2 + 1);
+                    }
+                    for (size_t k = 0; k < past.len; k++) {
+                        IrRepair r = {b, preds, ji, past.data[k], ai, which, values.data[k], NULL, false};
+                        r.memo = ir_calloc(b->nblocks + 1, sizeof(int));
+                        for (size_t i = 0; i < b->nblocks; i++) r.memo[i] = -1;
+                        int p = past.data[k];
+                        size_t nvals = b->values.len;
+                        for (size_t pj = 0; pj < b->order.len; pj++) {
+                            int ui = b->order.data[pj];
+                            if (ui == ji) continue;
+                            IrBlock *u = &b->blocks[ui];
+#define IR_FIX(x) do { if ((x) == p) { int v_ = ir_repair_start(&r, ui); u = &b->blocks[ui]; (x) = v_; } } while (0)
+                            for (size_t i = 0; i < u->insns.len; i++) {
+                                IrValue *v = &b->values.data[u->insns.data[i]];
+                                if (v->a != p && v->b != p && v->c != p) {
+                                    bool arg = false;
+                                    for (int x = 0; x < v->nargs; x++) arg |= v->args[x] == p;
+                                    if (!arg) continue;
+                                }
+                                int now = ir_repair_start(&r, ui);
+                                u = &b->blocks[ui];
+                                v = &b->values.data[u->insns.data[i]];
+                                if (v->a == p) v->a = now;
+                                if (v->b == p) v->b = now;
+                                if (v->c == p) v->c = now;
+                                for (int x = 0; x < v->nargs; x++) if (v->args[x] == p) v->args[x] = now;
+                            }
+                            if (u->term == IRT_BRANCH) IR_FIX(u->cond);
+                            if (u->term == IRT_JUMP || u->term == IRT_BRANCH)
+                                for (size_t i = 0; i < u->then_e.args.len; i++) IR_FIX(u->then_e.args.data[i]);
+                            if (u->term == IRT_BRANCH)
+                                for (size_t i = 0; i < u->else_e.args.len; i++) IR_FIX(u->else_e.args.data[i]);
+                            if (u->term == IRT_RET)
+                                for (size_t i = 0; i < u->ret_vals.len; i++) IR_FIX(u->ret_vals.data[i]);
+#undef IR_FIX
+                        }
+                        (void)nvals;
+                        free(r.memo);
+                    }
+                    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&preds[i]);
+                    free(preds);
+                }
+                VEC_FREE(&past);
+                VEC_FREE(&values);
+            }
+        }
+        free(uses);
+        ir_dom_free(b, &d);
+        if (!done) break;
+        ir_prune_unreachable(b);
+    }
+    VEC_FREE(&facts);
+}
+
 /* A loop whose head only tests (a few instructions, then a branch): the
  * blocks that jump back to it test a copy themselves, so each round takes
  * one branch.  Run on the form as built, where a block reads other
@@ -20414,11 +20617,15 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_fuse_bounds(b);
     ir_prune_unreachable(b);
     ir_gvn(b);
-    ir_known_branches(b);
-    ir_thread_jumps(b);
+    for (int round = 0; round < 2; round++) {
+        ir_known_branches(b);
+        ir_thread_known(b);
+        ir_thread_jumps(b);
+        ir_merge_blocks(b);
+        ir_simplify_params(b);
+        ir_fold_known(b);
+    }
     ir_merge_blocks(b);
-    ir_simplify_params(b);
-    ir_fold_known(b);
     ir_prune_unreachable(b);
     ir_dup_returns(b);
     ir_fold_addresses(b);

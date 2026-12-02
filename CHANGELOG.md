@@ -12,13 +12,16 @@ All notable changes to L2 are listed here, newest first.
   store that may change it, a call or a label.
 - `-O3` (l2c only): words go through an SSA form, their stack values, return-stack values
   and `with` locals in registers (linear scan); a call (of a word whose effect comment gives
-  its cells) writes the stacks back to memory for it; a word whose code touches neither stack's
-  memory (its effect known, or for a word without a comment the first shape its code bears
-  out) gets a register body that callers in -O3 code call with the arguments and results in
-  registers (rdi rsi rdx rcx r8 r9 / rax rdx rcx rsi, rbx and r14 kept), its usual entry
-  moving the cells in and out; value numbering, if-conversion to cmov, loop rotation, loops
-  aligned; `--dump-ir` prints the form, `--ir-report` says which words took it or why
-  not. `test.py --flags` passes compiler flags to every test.
+  its cells) writes the stacks back to memory for it; a word whose effect is known (its
+  comment, or for a word without a comment the first shape its code bears out) and whose code
+  keeps within its own cells gets a register body that callers in -O3 code call with the
+  arguments and results in registers (rdi rsi rdx rcx r8 r9 / rax rdx rcx rsi, rbx and r14
+  kept), its usual entry moving the cells in and out (such a body may itself call words on
+  the stack, and calls in tail position are jumps); value numbering, if-conversion to cmov,
+  loop rotation, loops aligned, bounds checks of one value fused, tests settled by the
+  tests above them dropped, and a way into a join whose test it settles goes past the
+  join; `--dump-ir` prints the form, `--ir-report` says which words took it or why not.
+  `test.py --flags` passes compiler flags to every test.
 
 ### Fixes
 

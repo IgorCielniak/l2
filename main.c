@@ -19308,7 +19308,15 @@ static void ir_thread_known(IrBuilder *b) {
                 IrBlock *j = &b->blocks[ji];
                 if (ji == entry || ji == ai || d.preds[ji].len < 2 || j->term != IRT_BRANCH || j->cond < 0
                     || j->then_e.target == ji || j->else_e.target == ji) continue;
-                if (j->insns.len > 1 || (j->insns.len == 1 && (j->insns.data[0] != j->cond || uses[j->cond] != 1))) continue;
+                /* (its instructions: the test alone, values dropped aside) */
+                int made = 0, only = -1;
+                for (size_t i = 0; i < j->insns.len; i++) {
+                    int x = j->insns.data[i];
+                    if (b->values.data[x].kind == IRK_CONST && !uses[x]) continue;
+                    made++;
+                    only = x;
+                }
+                if (made > 1 || (made == 1 && (only != j->cond || uses[j->cond] != 1))) continue;
                 /* the test, with the join's parameters as this way passes them */
                 IrValue *c = &b->values.data[j->cond];
                 ir_block_facts(b, &d, ai, &facts);
@@ -19319,7 +19327,7 @@ static void ir_thread_known(IrBuilder *b) {
 #define IR_ALONG(x) ((x) >= 0 && b->values.data[(x)].kind == IRK_PARAM && b->values.data[(x)].k < (int64_t)j->params.len \
                             && j->params.data[b->values.data[(x)].k] == (x) ? e->args.data[b->values.data[(x)].k] : (x))
                 /* the comparison made in the join (its only instruction) */
-                bool in_join = j->insns.len == 1;
+                bool in_join = made == 1;
                 int known = -1;
                 int64_t x1, x2, r;
                 if (c->kind == IRK_CMP && in_join) {

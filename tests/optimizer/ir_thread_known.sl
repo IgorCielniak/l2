@@ -46,6 +46,27 @@ word bucket
     swap 4 < if 10 else 20 end +
 end noinline
 
+# a grid's cells read with bounds tests, the row's tested again at each
+# cell's join (the values dropped there aside)
+#grid_get [*, g, x | y] -> [* | v]
+word grid_get
+    dup 0 < if 2drop drop 0
+    else dup 3 >= if 2drop drop 0
+    else over 0 < if 2drop drop 0
+    else over 4 >= if 2drop drop 0
+    else 4 * + 8 * + @
+    end end end end
+end
+
+#row_sum [*, g, x | y] -> [* | s]
+word row_sum
+    with g x y in
+        g @ x @ 1 - y @ grid_get
+        g @ x @ y @ grid_get +
+        g @ x @ 1 + y @ grid_get +
+    end
+end noinline
+
 word main
     3 5 twice_tested puti cr
     20 5 twice_tested puti cr
@@ -63,5 +84,8 @@ word main
     2 bucket puti cr
     6 bucket puti cr
     9 bucket puti cr
+    96 alloc 12 for dup r@ 1 - 8 * + r@ ! end
+    dup 1 1 row_sum puti 32 putc dup 0 0 row_sum puti 32 putc dup 3 2 row_sum puti 32 putc dup 1 3 row_sum puti 32 putc
+    dup 2 -1 row_sum puti cr 96 free
     0
 end

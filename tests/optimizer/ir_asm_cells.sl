@@ -73,6 +73,31 @@ end noinline
 #rotated [*, a, b | c] -> [* | v]
 word rotated 7 >r rot_cells r> * - * end noinline
 
+# :asm put in place that changes most registers, values living across it:
+# they keep registers it changes (rbx and r14 taken), stored when made and
+# read back after it
+#clobber_most [* | a] -> [* | b]
+:asm clobber_most {
+    mov rcx, 1
+    mov rsi, 2
+    mov rdi, 3
+    mov r8, 4
+    mov r9, r10
+    xor rdx, rdx
+    xor rax, rax
+    add [r12], rcx
+}
+;
+
+#pressure [*, a, b | c] -> [* | v]
+word pressure
+    with a b c in
+        a @ 1 + b @ 2 * c @ 3 - a @ b @ * b @ c @ + a @ c @ bxor
+        a @ b @ + clobber_most
+        + + + + + + c @ *
+    end
+end noinline
+
 #below [*, x, y | z] -> [* | v]
 word below
     >r 2dup asm_sum r@ asm_pair asm_sum * + r> + swap -
@@ -89,5 +114,6 @@ word main
     5 6 one_way puti 32 putc -5 6 one_way puti cr
     "hello world" find_twice puti 32 putc "xyz" find_twice puti cr
     1 2 3 rotated puti cr
+    1 2 3 pressure puti 32 putc -5 7 11 pressure puti cr
     0
 end

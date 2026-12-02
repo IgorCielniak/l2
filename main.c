@@ -19862,7 +19862,10 @@ typedef struct {
     int *lea;              /* x * (2, 3, 4, 5, 8, 9) + k: the add, the product + 1; the product -1 */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
-    IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call */
+    IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call, 3 :asm
+                            * put in place or a syscall (a value living across in one of them
+                            * may keep it, read back after) */
+    IntVec clobber_val;    /* ... and the instruction */
     IntVec *passes;        /* value -> the parameters it is passed to */
     IntVec *rcall_args;    /* value -> the argument registers register calls take it in */
     int *ret_reg;          /* value -> the result register a register body's return gives it in, or -1 */
@@ -20062,7 +20065,9 @@ static void ir_intervals(IrLower *L) {
             if (mask) {
                 VEC_PUSH(&L->clobber_at, pos);
                 VEC_PUSH(&L->clobber_mask, mask);
-                VEC_PUSH(&L->clobber_kind, iv->kind == IRK_CALL && mask == IR_ALL_REGS ? 1 : iv->kind == IRK_RCALL ? 2 : 0);
+                VEC_PUSH(&L->clobber_kind, iv->kind == IRK_CALL && mask == IR_ALL_REGS ? 1 : iv->kind == IRK_RCALL ? 2
+                                           : iv->kind == IRK_CALL || iv->kind == IRK_SYSCALL ? 3 : 0);
+                VEC_PUSH(&L->clobber_val, v);
             }
             pos += 2;
         }
@@ -20267,11 +20272,16 @@ static bool ir_overlap(IrLower *L, int u, int v) {
     return false;
 }
 
+static bool ir_value_reads(const IrValue *x, int u);
+
 /* The registers a value living across instructions they take may not have
- * (calls aside: *across_call says whether it lives across one). */
-static int ir_forbidden(IrLower *L, int v, bool *across_call, bool *across_rcall) {
+ * (calls aside: *across_call says whether it lives across one; *soft gets
+ * those of :asm put in place and syscalls not reading it, which it may
+ * have if read back after them). */
+static int ir_forbidden(IrLower *L, int v, bool *across_call, bool *across_rcall, int *soft) {
     int mask = 0;
     *across_call = *across_rcall = false;
+    *soft = 0;
     IntVec *r = &L->ranges[v];
     for (size_t i = 0; i < L->clobber_at.len; i++) {
         int pos = L->clobber_at.data[i];
@@ -20279,6 +20289,8 @@ static int ir_forbidden(IrLower *L, int v, bool *across_call, bool *across_rcall
             if (r->data[k] < pos && r->data[k + 1] > pos) {
                 if (L->clobber_kind.data[i] == 1) *across_call = true;
                 else if (L->clobber_kind.data[i] == 2) *across_rcall = true;
+                else if (L->clobber_kind.data[i] == 3 && !ir_value_reads(&L->b->values.data[L->clobber_val.data[i]], v))
+                    *soft |= L->clobber_mask.data[i];
                 else mask |= L->clobber_mask.data[i];
                 break;
             }
@@ -20366,7 +20378,9 @@ static void ir_allocate(IrLower *L) {
         VEC_INIT(&live);
         for (size_t j = 0; j < active.len; j++) if (ir_overlap(L, active.data[j], v)) VEC_PUSH(&live, active.data[j]);
         bool across_call, across_rcall;
-        int forbid = ir_forbidden(L, v, &across_call, &across_rcall);
+        int soft;
+        int hard = ir_forbidden(L, v, &across_call, &across_rcall, &soft);
+        int forbid = hard | soft;
         bool taken[IR_NREGS] = {false};
         for (size_t j = 0; j < live.len; j++) {
             int r = L->loc[live.data[j]];
@@ -20395,6 +20409,14 @@ static void ir_allocate(IrLower *L) {
             int r = L->regmode ? body_order[i] : i;
             if (taken[r] || (forbid & (1 << r))) continue;
             reg = r;
+        }
+        /* none but those :asm put in place or syscalls change: one of them,
+         * stored when made and read back after them */
+        for (int i = 0; i < IR_NREGS && reg < 0 && soft; i++) {
+            int r = L->regmode ? body_order[i] : i;
+            if (taken[r] || (hard & (1 << r))) continue;
+            reg = r;
+            if (!L->saved[v]) L->saved[v] = 1 + L->nslots++;
         }
         if (reg >= 0) {
             L->loc[v] = reg;
@@ -21373,6 +21395,7 @@ static bool ir_read_before_reload(IrLower *L, IrBlock *blk, size_t from, int u) 
         if (blk->insns.data[j] == L->tail_call) return true;
         if (x->kind == IRK_CALL && ir_clobbers(x) == IR_ALL_REGS) return false;
         if (x->kind == IRK_RCALL && !(IR_CALLEE_SAVED & (1 << L->loc[u]))) return false;
+        if ((x->kind == IRK_CALL || x->kind == IRK_SYSCALL) && (ir_clobbers(x) & (1 << L->loc[u]))) return false;
     }
     return true;
 }
@@ -21650,15 +21673,15 @@ static void ir_lower(IrLower *L) {
             if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1) continue;
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
-            if ((b->values.data[v].kind == IRK_CALL && ir_clobbers(&b->values.data[v]) == IR_ALL_REGS)
-                || b->values.data[v].kind == IRK_RCALL) {
-                /* the values living across it in registers, read back (a
-                 * register call keeps rbx and r14) */
-                bool reg_call = b->values.data[v].kind == IRK_RCALL;
+            IrKind vk = b->values.data[v].kind;
+            int cm = vk == IRK_CALL || vk == IRK_RCALL || vk == IRK_SYSCALL ? ir_clobbers(&b->values.data[v]) : 0;
+            if (cm) {
+                /* the values living across it in registers it changes, read
+                 * back (a register call keeps rbx and r14; :asm put in place
+                 * and syscalls change those they name) */
                 for (size_t j = 0; j < saved_list.len; j++) {
                     int u = saved_list.data[j];
-                    if (ir_lives_across(L, u, pos) && !(reg_call && (IR_CALLEE_SAVED & (1 << L->loc[u])))
-                        && ir_read_before_reload(L, blk, i + 1, u))
+                    if (ir_lives_across(L, u, pos) && (cm & (1 << L->loc[u])) && ir_read_before_reload(L, blk, i + 1, u))
                         ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
                 }
             }
@@ -22191,6 +22214,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     VEC_FREE(&L.clobber_at);
     VEC_FREE(&L.clobber_mask);
     VEC_FREE(&L.clobber_kind);
+    VEC_FREE(&L.clobber_val);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.passes[v]);
     free(L.passes);
     for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.rcall_args[v]);

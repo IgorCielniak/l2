@@ -2717,7 +2717,9 @@ void l2_set_host_word_caller(L2HostWordCaller caller) {
     g_l2_host_word_caller = caller;
 }
 
-static bool ct_word_call_native(CompileTimeVM *vm, Word *word) {
+/* Not inlined into ct_word_call_body, whose frame is live in every nested
+ * call. */
+__attribute__((noinline)) static bool ct_word_call_native(CompileTimeVM *vm, Word *word) {
 #if defined(L2_HAVE_NATIVE_CALL)
     if (word->macro_body || word->macro_expansion || word->immediate || word->compile_only ||
         word->is_extern || word->ct_intrinsic || word->ct_definition || word->asm_def || word->ct_asm_def) {
@@ -2864,9 +2866,12 @@ static Word *ct_word_ptr_target(int64_t value) {
 }
 
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes);
-static int64_t ct_execute_event(CompileTimeVM *vm, const char *name, bool begin, int64_t started);
-static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec);
-static const char *ct_runtime_match_select(CompileTimeVM *vm, MatchSpec *spec);
+/* Not inlined into the node loop, whose frame stays small (see
+ * ct_execute_nodes). */
+__attribute__((noinline)) static int64_t ct_execute_event(CompileTimeVM *vm, const char *name, bool begin,
+                                                          int64_t started);
+__attribute__((noinline)) static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec);
+__attribute__((noinline)) static const char *ct_runtime_match_select(CompileTimeVM *vm, MatchSpec *spec);
 static bool py_int_literal(const char *t, int64_t *out);
 static void ct_match_leave(CompileTimeVM *vm);
 
@@ -2876,7 +2881,144 @@ static void ct_match_leave(CompileTimeVM *vm);
  * quotation and `emit` is a template, spliced without events). */
 static OpVec *g_ct_macro_body = NULL;
 
+/* The VM's own stack.  Each L2 call the VM runs nests C calls (the node
+ * loop, ct_word_call, ct_word_call_body), so a deep recursion in code it
+ * runs (compile-time code, and `main` under --ct-run-main, --script and
+ * eval) would overflow the thread's stack (8 MB by default).  The outermost
+ * node list runs on this mapping instead, and a node list that finds less
+ * than CT_VM_STACK_MARGIN of it left is an error.  The mapping is reserved,
+ * not committed (MAP_NORESERVE: pages are used as the recursion reaches
+ * them), and MAP_GROWSDOWN marks it as a stack, which RLIMIT_DATA
+ * (--ct-memory-limit) does not count. */
+#define CT_VM_STACK_BYTES ((size_t)1 << 30)
+#define CT_VM_STACK_MARGIN ((size_t)1 << 20)
+static char *g_ct_vm_stack;
+static size_t g_ct_vm_stack_size;
+/* Something runs on it: a VM entered from another stack (code that
+ * switched stacks itself) stays where it is. */
+static bool g_ct_vm_stack_busy;
+
+#if defined(__x86_64__) && !defined(__SANITIZE_ADDRESS__)
+/* Call fn(arg) with the stack pointer at `top` (16-byte aligned), then
+ * return on the caller's stack.  The CFI describes the frame by rbp, so a
+ * debugger's backtrace goes on past the switch. */
+void l2_call_on_stack(void (*fn)(void *), void *arg, void *top);
+__asm__(
+    ".text\n"
+    ".globl l2_call_on_stack\n"
+    ".hidden l2_call_on_stack\n"
+    ".type l2_call_on_stack, @function\n"
+    "l2_call_on_stack:\n"
+    "    .cfi_startproc\n"
+    "    pushq %rbp\n"
+    "    .cfi_def_cfa_offset 16\n"
+    "    .cfi_offset %rbp, -16\n"
+    "    movq %rsp, %rbp\n"
+    "    .cfi_def_cfa_register %rbp\n"
+    "    movq %rdx, %rsp\n"
+    "    movq %rdi, %rax\n"
+    "    movq %rsi, %rdi\n"
+    "    callq *%rax\n"
+    "    movq %rbp, %rsp\n"
+    "    popq %rbp\n"
+    "    .cfi_def_cfa %rsp, 8\n"
+    "    ret\n"
+    "    .cfi_endproc\n"
+    ".size l2_call_on_stack, .-l2_call_on_stack\n"
+);
+
+/* Map the VM's stack (once); false when it cannot be had. */
+static bool ct_vm_stack_ready(void) {
+    static bool tried;
+    if (g_ct_vm_stack) return true;
+    if (tried) return false;
+    tried = true;
+    /* Under a limit on the address space (ulimit -v), a quarter of it at
+     * most; a smaller one when it cannot be mapped. */
+    size_t size = CT_VM_STACK_BYTES;
+    struct rlimit as;
+    if (getrlimit(RLIMIT_AS, &as) == 0 && as.rlim_cur != RLIM_INFINITY) {
+        while (size > as.rlim_cur / 4 && size > 16 * CT_VM_STACK_MARGIN) size /= 2;
+    }
+    for (; size >= 16 * CT_VM_STACK_MARGIN; size /= 2) {
+        void *p = mmap(NULL, size, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK | MAP_GROWSDOWN, -1, 0);
+        if (p != MAP_FAILED) {
+            g_ct_vm_stack = (char *)p;
+            g_ct_vm_stack_size = size;
+            return true;
+        }
+    }
+    return false;
+}
+#else
+static void l2_call_on_stack(void (*fn)(void *), void *arg, void *top) {
+    (void)top;
+    fn(arg);
+}
+
+/* AddressSanitizer keeps its own account of the thread's stack: the VM
+ * stays on it there. */
+static bool ct_vm_stack_ready(void) {
+    return false;
+}
+#endif
+
+/* Nested calls that used up the VM's stack (see ct_execute_nodes). */
+static void ct_stack_exhausted(CompileTimeVM *vm) {
+    const char *name = vm->call_stack.len ? vm->call_stack.data[vm->call_stack.len - 1] : "?";
+    fprintf(stderr, "[error] [ct-recursion-limit] recursion is too deep: %zu nested calls, the last of '%s' "
+                    "(the compile-time VM's stack of %zu MB is full)\n",
+            vm->call_stack.len, name, g_ct_vm_stack_size >> 20);
+    exit(1);
+}
+
+typedef struct {
+    CompileTimeVM *vm;
+    OpVec *nodes;
+    jmp_buf *outer;
+    bool failed;
+} CtVmStackRun;
+
+static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes);
+
+/* The node list, on the VM's stack.  An error that would leave the VM (an
+ * exit() a guard catches) is caught here and passed on from the caller's
+ * stack, so no longjmp goes from one stack to the other. */
+static void ct_vm_stack_run(void *arg) {
+    CtVmStackRun *run = (CtVmStackRun *)arg;
+    jmp_buf relay;
+    if (run->outer) {
+        if (setjmp(relay) != 0) {
+            run->failed = true;
+            return;
+        }
+        g_l2_exit_guard = &relay;
+    }
+    ct_execute_nodes(run->vm, run->nodes);
+    g_l2_exit_guard = run->outer;
+}
+
+__attribute__((noinline)) static void ct_execute_nodes_on_vm_stack(CompileTimeVM *vm, OpVec *nodes) {
+    CtVmStackRun run = {vm, nodes, g_l2_exit_guard, false};
+    g_ct_vm_stack_busy = true;
+    l2_call_on_stack(ct_vm_stack_run, &run, g_ct_vm_stack + g_ct_vm_stack_size);
+    g_ct_vm_stack_busy = false;
+    if (run.failed) {
+        g_l2_exit_guard = NULL;     /* as l2_exit leaves it */
+        longjmp(*run.outer, 1);
+    }
+}
+
 static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
+    /* On the VM's stack: the room left; elsewhere: move to it. */
+    uintptr_t room = (uintptr_t)__builtin_frame_address(0) - (uintptr_t)g_ct_vm_stack;
+    if (room < g_ct_vm_stack_size) {
+        if (room < CT_VM_STACK_MARGIN) ct_stack_exhausted(vm);
+    } else if (!g_ct_vm_stack_busy && ct_vm_stack_ready()) {
+        ct_execute_nodes_on_vm_stack(vm, nodes);
+        return;
+    }
     size_t loops = vm->loop_remaining.len;
     ct_execute_nodes_body(vm, nodes);
     /* A loop left by `ret`: its counter goes when it is still on top of the
@@ -2892,6 +3034,49 @@ static void ct_execute_nodes(CompileTimeVM *vm, OpVec *nodes) {
 }
 
 static void ct_intrinsic_emit(CompileTimeVM *vm);
+
+/* The node loop's frame is live in every nested call, so it keeps no
+ * CtValue (they are large): the values it pushes and pops are made in
+ * these helpers' frames. */
+__attribute__((noinline)) static void ct_push_int(CtValueVec *stack, int64_t value) {
+    ct_stack_push(stack, ct_make_int(value));
+}
+
+__attribute__((noinline)) static bool ct_pop_flag(CompileTimeVM *vm) {
+    CtValue v = ct_pop(vm);
+    return v.kind == CT_INT && v.as.i64 != 0;
+}
+
+/* A string literal (in a running program its address and length), a
+ * quotation or a macro parameter's value. */
+__attribute__((noinline)) static void ct_push_op_value(CompileTimeVM *vm, const Op *node) {
+    if (node->kind == OP_SYNTAX) {
+        ct_stack_push(&vm->stack, ct_eval_quotation(vm, (QuoteTemplate *)node->data.ptr));
+    } else if (node->kind == OP_BINDING) {
+        CtValue value;
+        if (!ct_lookup_binding(vm, node->data.word, &value)) {
+            char msg[256];
+            snprintf(msg, sizeof(msg), "unbound '$%s'", node->data.word);
+            ct_trace_error(vm, msg);
+        }
+        ct_stack_push(&vm->stack, value);
+    } else if (vm->runtime_mode) {
+        char *text = ct_intern_string(node->data.str ? node->data.str : "");
+        size_t text_len = strlen(text);
+        if (memchr(text, STRING_NUL, text_len)) {
+            /* Its `\0`s as the program has them (a copy: the interned text
+             * is shared). */
+            char *bytes = (char *)xmalloc(text_len + 1);
+            for (size_t k = 0; k <= text_len; k++)
+                bytes[k] = (unsigned char)text[k] == STRING_NUL ? '\0' : text[k];
+            text = bytes;
+        }
+        ct_push_int(&vm->stack, (int64_t)(intptr_t)text);
+        ct_push_int(&vm->stack, (int64_t)text_len);
+    } else {
+        ct_stack_push(&vm->stack, ct_make_str(node->data.str));
+    }
+}
 
 static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
     StrMap labels;
@@ -2921,29 +3106,14 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
         g_ct_op_loc = node.loc;
         if (node.kind == OP_LITERAL) {
             if (node.lit_kind == LIT_INT) {
-                ct_stack_push(&vm->stack, ct_make_int(node.data.i64));
+                ct_push_int(&vm->stack, node.data.i64);
             } else if (node.lit_kind == LIT_FLOAT) {
                 /* A float is its IEEE-754 bit pattern, as at runtime. */
                 int64_t bits;
                 memcpy(&bits, &node.data.f64, sizeof(bits));
-                ct_stack_push(&vm->stack, ct_make_int(bits));
+                ct_push_int(&vm->stack, bits);
             } else if (node.lit_kind == LIT_STRING) {
-                if (vm->runtime_mode) {
-                    char *text = ct_intern_string(node.data.str ? node.data.str : "");
-                    size_t text_len = strlen(text);
-                    if (memchr(text, STRING_NUL, text_len)) {
-                        /* Its `\0`s as the program has them (a copy: the
-                         * interned text is shared). */
-                        char *bytes = (char *)xmalloc(text_len + 1);
-                        for (size_t k = 0; k <= text_len; k++)
-                            bytes[k] = (unsigned char)text[k] == STRING_NUL ? '\0' : text[k];
-                        text = bytes;
-                    }
-                    ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)text));
-                    ct_stack_push(&vm->stack, ct_make_int((int64_t)text_len));
-                } else {
-                    ct_stack_push(&vm->stack, ct_make_str(node.data.str));
-                }
+                ct_push_op_value(vm, &nodes->data[ip]);
             }
             ip++;
             continue;
@@ -2953,7 +3123,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             if (vm->runtime_mode && name[0] == 'g' && strcmp(name, "get_addr") == 0) {
                 /* The address of the next instruction: its index here, which
                  * `jmp` in the same word goes back to. */
-                ct_stack_push(&vm->stack, ct_make_int((int64_t)ip + 1));
+                ct_push_int(&vm->stack, (int64_t)ip + 1);
                 ip++;
                 continue;
             }
@@ -3037,33 +3207,17 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                         node.data.word);
                 exit(1);
             }
-            ct_stack_push(&vm->stack, ct_make_int(ct_word_ptr_handle(target)));
+            ct_push_int(&vm->stack, ct_word_ptr_handle(target));
             ip++;
             continue;
         }
-        if (node.kind == OP_SYNTAX) {
-            ct_stack_push(&vm->stack, ct_eval_quotation(vm, (QuoteTemplate *)node.data.ptr));
-            ip++;
-            continue;
-        }
-        if (node.kind == OP_BINDING) {
-            CtValue value;
-            if (!ct_lookup_binding(vm, node.data.word, &value)) {
-                char msg[256];
-                snprintf(msg, sizeof(msg), "unbound '$%s'", node.data.word);
-                ct_trace_error(vm, msg);
-            }
-            ct_stack_push(&vm->stack, value);
+        if (node.kind == OP_SYNTAX || node.kind == OP_BINDING) {
+            ct_push_op_value(vm, &nodes->data[ip]);
             ip++;
             continue;
         }
         if (node.kind == OP_BRANCH_ZERO) {
-            CtValue v = ct_pop(vm);
-            bool flag = false;
-            if (v.kind == CT_INT) {
-                flag = v.as.i64 != 0;
-            }
-            if (!flag) {
+            if (!ct_pop_flag(vm)) {
                 void *target = strmap_get(&labels, node.data.label);
                 if (!target) {
                     fprintf(stderr, "[error] [ct-control-flow-invalid] unknown label '%s' during compile-time execution\n", node.data.label);
@@ -3111,7 +3265,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             /* The counter is on the return stack, as in a compiled program
              * (`r@` in the body reads it). */
             VEC_PUSH(&vm->loop_rdepth, (int)vm->rstack.len);
-            ct_stack_push(&vm->rstack, ct_make_int(count));
+            ct_push_int(&vm->rstack, count);
             VEC_PUSH(&vm->loop_remaining, (int)count);
             VEC_PUSH(&vm->loop_begin, (int)ip);
             VEC_PUSH(&vm->loop_initial, (int)count);
@@ -3145,7 +3299,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 list[1 + k] = item.as.i64;
             }
             vm->stack.len = depth;
-            ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)list));
+            ct_push_int(&vm->stack, (int64_t)(intptr_t)list);
             ip++;
             continue;
         }
@@ -3158,7 +3312,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             for (size_t k = 0; k < bss->value_count; k++) {
                 bss->ct_storage[1 + k] = bss->values[k];
             }
-            ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)bss->ct_storage));
+            ct_push_int(&vm->stack, (int64_t)(intptr_t)bss->ct_storage);
             ip++;
             continue;
         }

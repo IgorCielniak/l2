@@ -33,6 +33,12 @@ All notable changes to L2 are listed here, newest first.
 - l2c's compile-time VM leaves the values below an `:asm` word's operands as
   they were (`"s" 1 2 and` keeps `"s"` a string), as the Python compiler does;
   it read every string on the stack back as two integer cells.
+- Deep recursion in code that the compile-time VM of l2c and libl2 runs (`main`
+  under `--ct-run-main` and `--script`, `eval`, compile-time words under a raised
+  `--ct-max-depth`) no longer ends in a segmentation fault a few thousand calls
+  deep: the VM runs on a stack of its own, mapped as it is used, and takes less
+  of it per call, so over two million nested calls fit. Past that, it stops with
+  a `ct-recursion-limit` error.
 
 ## 0.1.0
 

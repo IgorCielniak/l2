@@ -19295,7 +19295,15 @@ static void ir_fold_addresses(IrBuilder *b) {
                 disp += k;
                 base = -1;
             }
+            /* a label's address plus a displacement: [rel label + disp] */
+            const char *label = NULL;
+            if (base >= 0 && index < 0 && b->values.data[base].kind == IRK_ADDR) {
+                label = b->values.data[base].label;
+                if (--uses[base] == 0) ir_kill(b, base);
+                base = -1;
+            }
             val = &b->values.data[v];
+            val->label = label;
             val->a = base;
             val->c = index;
             val->scale = scale;
@@ -19985,10 +19993,15 @@ static void ir_emit_div(IrLower *L, int v) {
 static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int *values);
 static void ir_emit_frame_end(IrLower *L);
 
-/* A load's or store's memory operand: [base + index * scale + disp], the
- * base and index put in the scratch registers given when they are not in
- * registers. */
+/* A load's or store's memory operand: [base + index * scale + disp] or
+ * [rel label + disp], the base and index put in the scratch registers given
+ * when they are not in registers. */
 static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, const char *index_scratch) {
+    if (val->label && val->a < 0 && val->c < 0) {
+        if (!val->disp) return str_printf("[rel %s]", val->label);
+        return str_printf("[rel %s %c %lld]", val->label, val->disp < 0 ? '-' : '+',
+                          (long long)(val->disp < 0 ? -val->disp : val->disp));
+    }
     const char *base = val->a >= 0 ? ir_get(L, val->a, base_scratch) : NULL;
     const char *index = val->c >= 0 ? ir_get(L, val->c, index_scratch) : NULL;
     char text[160];
@@ -20639,6 +20652,9 @@ static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
             fprintf(stderr, "    v%d = %s", v, ir_kind_names[val->kind]);
             if (val->kind == IRK_CMP) fprintf(stderr, " %s", ir_cc[val->k]);
             if (val->kind == IRK_ADDR) fprintf(stderr, " %s", val->label);
+            if ((val->kind == IRK_LOAD || val->kind == IRK_LOADB || val->kind == IRK_STORE || val->kind == IRK_STOREB)
+                && val->label)
+                fprintf(stderr, " rel %s", val->label);
             /* a cell of either stack (from r12 or r13), or how far a call or adj moves r12 */
             if (val->kind == IRK_SLOAD || val->kind == IRK_PUT || val->kind == IRK_RLOAD || val->kind == IRK_RPUT
                 || val->kind == IRK_RPOP || val->kind == IRK_ADJ || val->kind == IRK_CALL)

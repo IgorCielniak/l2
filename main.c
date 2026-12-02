@@ -21258,6 +21258,56 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
     return cc;
 }
 
+/* Whether v is known to be 0 or more (as a signed value). */
+static int g_ir_nn_budget;
+static bool ir_nonneg_at(IrBuilder *b, int v, int depth) {
+    if (v < 0) return false;
+    IrValue *x = &b->values.data[v];
+    int64_t k;
+    if (x->kind == IRK_CONST) return x->k >= 0;
+    if (depth <= 0 || --g_ir_nn_budget < 0) return false;
+    switch (x->kind) {
+        case IRK_CMP: case IRK_LOADB:
+            return true;
+        case IRK_AND: case IRK_UMIN: case IRK_MAX:
+            return ir_nonneg_at(b, x->a, depth - 1) || ir_nonneg_at(b, x->b, depth - 1);
+        case IRK_OR: case IRK_XOR: case IRK_MIN:
+            return ir_nonneg_at(b, x->a, depth - 1) && ir_nonneg_at(b, x->b, depth - 1);
+        case IRK_SEL:
+            return ir_nonneg_at(b, x->args[0], depth - 1) && ir_nonneg_at(b, x->args[1], depth - 1);
+        case IRK_SHR:
+            return (ir_is_const(b, x->b, &k) && (k & 63) >= 1) || ir_nonneg_at(b, x->a, depth - 1);
+        case IRK_MOD:
+            return ir_nonneg_at(b, x->a, depth - 1);
+        case IRK_DIV:
+            return ir_is_const(b, x->b, &k) && k > 0 && ir_nonneg_at(b, x->a, depth - 1);
+        case IRK_PARAM: {
+            /* every way in passes one (none reaching back to it unasked) */
+            int blk = x->block;
+            int64_t idx = x->k;
+            bool any = false;
+            for (size_t oi = 0; oi < b->order.len; oi++) {
+                IrBlock *t = &b->blocks[b->order.data[oi]];
+                for (int e = 0; e < 2; e++) {
+                    if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+                    IrEdge *edge = e ? &t->else_e : &t->then_e;
+                    if (edge->target != blk || (size_t)idx >= edge->args.len) continue;
+                    if (edge->args.data[idx] == v || !ir_nonneg_at(b, edge->args.data[idx], depth - 1)) return false;
+                    any = true;
+                }
+            }
+            return any;
+        }
+        default:
+            return false;
+    }
+}
+
+static bool ir_nonneg(IrBuilder *b, int v) {
+    g_ir_nn_budget = 64;
+    return ir_nonneg_at(b, v, 6);
+}
+
 static void ir_emit_div(IrLower *L, int v) {
     IrValue *val = &L->b->values.data[v];
     bool mod = val->kind == IRK_MOD;
@@ -21267,10 +21317,18 @@ static void ir_emit_div(IrLower *L, int v) {
         /* the dividend worked on in the result's register (r11 when that
          * is rax or rdx, which the steps use) */
         const char *t = strcmp(d, "rax") == 0 || strcmp(d, "rdx") == 0 ? "r11" : d;
+        /* (a dividend 0 or more: no rounding toward 0 to make) */
+        bool pos = ir_nonneg(L->b, val->a);
         char *x = ir_src(L, val->a, "r15");
         if (strcmp(x, t) != 0) ir_emitf(L, "    mov %s, %s", t, x);
         free(x);
-        if ((k & (k - 1)) == 0) {
+        if ((k & (k - 1)) == 0 && pos) {
+            int s = 0;
+            while (((int64_t)1 << s) < k) s++;
+            if (mod) ir_emitf(L, "    and %s, %lld", t, (long long)(k - 1));
+            else ir_emitf(L, "    shr %s, %d", t, s);
+            if (strcmp(d, t) != 0) ir_emitf(L, "    mov %s, %s", d, t);
+        } else if ((k & (k - 1)) == 0) {
             int s = 0;
             while (((int64_t)1 << s) < k) s++;
             ir_emitf(L, "    mov rax, %s", t);
@@ -21293,9 +21351,11 @@ static void ir_emit_div(IrLower *L, int v) {
             ir_emitf(L, "    imul %s", t);
             if (multiplier < 0) ir_emitf(L, "    add rdx, %s", t);
             if (shift) ir_emitf(L, "    sar rdx, %d", shift);
-            ir_emitf(L, "    mov rax, %s", t);
-            ir_emitf(L, "    shr rax, 63");
-            ir_emitf(L, "    add rdx, rax");
+            if (!pos) {
+                ir_emitf(L, "    mov rax, %s", t);
+                ir_emitf(L, "    shr rax, 63");
+                ir_emitf(L, "    add rdx, rax");
+            }
             if (mod) {
                 ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
                 ir_emitf(L, "    sub %s, rax", t);

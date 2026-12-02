@@ -678,8 +678,7 @@ typedef struct {
     /* What the optimizers read from the body, for the body it was read
      * from (info_body): small enough to put in place; the stack cache's op
      * its code is; -O3's word it is; the label it pushes. */
-    const char *info_body;
-    uint64_t info_hash;      /* the body's text, hashed (a body may change in place) */
+    const char *info_body;   /* (NULL again where a body is replaced) */
     bool info_inline_ok;
     int info_sc_op;
     int info_ir_known;
@@ -12561,6 +12560,7 @@ static void ct_definition_set_asm(CompileTimeVM *vm, bool by_name) {
         ct_trace_error(vm, msg);
     }
     word->asm_def->body = source;
+    word->asm_def->info_body = NULL;      /* the optimizers read it again */
     word->asm_def->ct_jit_fn = NULL;      /* its code is made again */
     word->asm_def->ct_jit_gen = 0;
     ct_stack_push(&vm->stack, ct_make_int(1));
@@ -16837,13 +16837,10 @@ static char *ir_label_word(Word *word) {
     return word->asm_def->info_ir_label ? str_dup(word->asm_def->info_ir_label) : NULL;
 }
 
-/* Read the body once (again when it changed). */
+/* Read the body once (again when it was replaced). */
 static void asm_def_info(AsmDefinition *def) {
-    uint64_t hash = 1469598103934665603ull;
-    for (const unsigned char *c = (const unsigned char *)def->body; *c; c++) hash = (hash ^ *c) * 1099511628211ull;
-    if (def->info_body == def->body && def->info_hash == hash) return;
+    if (def->info_body == def->body) return;
     def->info_body = def->body;
-    def->info_hash = hash;
     def->info_inline_ok = asm_auto_inline_ok_read(def);
     char *key = asm_body_key(def->body);
     size_t len = strlen(key);
@@ -19777,19 +19774,20 @@ static void ir_emit_epilogue(IrLower *L) {
     ir_emitf(L, "    ret");
 }
 
-static void ir_emit_ret(IrLower *L, IrBlock *blk) {
+/* blk's return of vals (its ret_vals, or what an edge into it passes for them). */
+static void ir_emit_ret_vals(IrLower *L, IrBlock *blk, const int *vals) {
     int base = blk->ret_base, n = (int)blk->ret_vals.len;
     if (L->regmode) {
         /* the results into rax, rdx, rcx, rsi (bottom first) */
         int dst[4];
         for (int i = 0; i < n && i < 4; i++) dst[i] = ir_res_regs[i];
-        ir_parallel_moves(L, n, dst, blk->ret_vals.data);
+        ir_parallel_moves(L, n, dst, vals);
         if (blk->ret_adj) ir_emitf(L, "    add r12, %d", 8 * blk->ret_adj);
         ir_emit_epilogue(L);
         return;
     }
     for (int i = 0; i < n; i++) {
-        int v = blk->ret_vals.data[i], cell = base - 1 - i;
+        int v = vals[i], cell = base - 1 - i;
         IrValue *val = &L->b->values.data[v];
         if (!blk->ret_mem && val->kind == IRK_ENTRY && val->k == cell) continue;   /* there already */
         int64_t k;
@@ -19805,6 +19803,26 @@ static void ir_emit_ret(IrLower *L, IrBlock *blk) {
     ir_emit_epilogue(L);
 }
 
+static void ir_emit_ret(IrLower *L, IrBlock *blk) { ir_emit_ret_vals(L, blk, blk->ret_vals.data); }
+
+/* An edge into a block that only returns: its return, here. */
+static bool ir_edge_returns(IrLower *L, IrEdge *edge) {
+    IrBlock *t = &L->b->blocks[edge->target];
+    return t->term == IRT_RET && !t->insns.len && t->ret_vals.len <= 64;
+}
+
+static void ir_emit_edge_ret(IrLower *L, IrEdge *edge) {
+    IrBlock *t = &L->b->blocks[edge->target];
+    int vals[64];
+    for (size_t i = 0; i < t->ret_vals.len; i++) {
+        int x = t->ret_vals.data[i];
+        IrValue *xv = &L->b->values.data[x];
+        if (xv->kind == IRK_PARAM && xv->block == edge->target) x = edge->args.data[xv->k];
+        vals[i] = x;
+    }
+    ir_emit_ret_vals(L, t, vals);
+}
+
 /* A jump to the edge's target with its moves; a stub of them for a
  * conditional jump (its label returned). */
 static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
@@ -19814,10 +19832,14 @@ static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
     StrVec *text = L->out->text;
     VEC_PUSH(&L->stubs, str_printf("%s:", label));
     size_t before = text->len;
-    ir_emit_moves(L, edge);
-    char *target = ir_block_label(L, edge->target);
-    ir_emitf(L, "    jmp %s", target);
-    free(target);
+    if (ir_edge_returns(L, edge)) {
+        ir_emit_edge_ret(L, edge);
+    } else {
+        ir_emit_moves(L, edge);
+        char *target = ir_block_label(L, edge->target);
+        ir_emitf(L, "    jmp %s", target);
+        free(target);
+    }
     for (size_t i = before; i < text->len; i++) VEC_PUSH(&L->stubs, text->data[i]);
     text->len = before;
     return label;
@@ -19831,6 +19853,10 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
         return;
     }
     if (blk->term == IRT_JUMP) {
+        if (ir_edge_returns(L, &blk->then_e)) {
+            ir_emit_edge_ret(L, &blk->then_e);
+            return;
+        }
         ir_emit_moves(L, &blk->then_e);
         if (blk->then_e.target != next) {
             char *t = ir_block_label(L, blk->then_e.target);
@@ -19858,21 +19884,28 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
         cc = 1;   /* ne */
     }
     IrEdge *th = &blk->then_e, *el = &blk->else_e;
-    bool th_moves = ir_edge_moves(L, th), el_moves = ir_edge_moves(L, el);
+    bool th_ret = ir_edge_returns(L, th), el_ret = ir_edge_returns(L, el);
+    bool th_moves = th_ret || ir_edge_moves(L, th), el_moves = el_ret || ir_edge_moves(L, el);
     char *th_label = ir_block_label(L, th->target), *el_label = ir_block_label(L, el->target);
     if (th->target == next || (el->target == next && th_moves && !el_moves)) {
         /* fall into then (or jump to it after its moves) */
         char *to = el_moves ? ir_edge_stub(L, el, bi, 1) : str_dup(el_label);
         ir_emitf(L, "    j%s %s", ir_cc[ir_invert[cc]], to);
         free(to);
-        ir_emit_moves(L, th);
-        if (th->target != next) ir_emitf(L, "    jmp %s", th_label);
+        if (th_ret) ir_emit_edge_ret(L, th);
+        else {
+            ir_emit_moves(L, th);
+            if (th->target != next) ir_emitf(L, "    jmp %s", th_label);
+        }
     } else {
         char *to = th_moves ? ir_edge_stub(L, th, bi, 0) : str_dup(th_label);
         ir_emitf(L, "    j%s %s", ir_cc[cc], to);
         free(to);
-        ir_emit_moves(L, el);
-        if (el->target != next) ir_emitf(L, "    jmp %s", el_label);
+        if (el_ret) ir_emit_edge_ret(L, el);
+        else {
+            ir_emit_moves(L, el);
+            if (el->target != next) ir_emitf(L, "    jmp %s", el_label);
+        }
     }
     free(th_label);
     free(el_label);
@@ -19959,6 +19992,18 @@ static void ir_lower(IrLower *L) {
         if (L->saved[u] && ir_has_loc(L, u) && L->loc[u] < IR_SLOT) VEC_PUSH(&saved_list, u);
     }
     /* the blocks a later block jumps back to: loop heads, aligned */
+    /* Blocks that only return are not emitted: the edges into them return
+     * themselves (the entry excepted). */
+    bool *ret_only = ir_calloc(b->nblocks + 1, sizeof(bool));
+    for (size_t oi = 1; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        ret_only[b->order.data[oi]] = blk->term == IRT_RET && !blk->insns.len && blk->ret_vals.len <= 64;
+    }
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        size_t nx = oi + 1;
+        while (nx < b->order.len && ret_only[b->order.data[nx]]) nx++;
+        L->next[b->order.data[oi]] = nx < b->order.len ? b->order.data[nx] : -1;
+    }
     bool *loop_head = ir_calloc(b->nblocks + 1, sizeof(bool));
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *blk = &b->blocks[b->order.data[oi]];
@@ -19971,6 +20016,7 @@ static void ir_lower(IrLower *L) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         int bi = b->order.data[oi];
         IrBlock *blk = &b->blocks[bi];
+        if (ret_only[bi]) continue;
         char *label = ir_block_label(L, bi);
         if (loop_head[bi]) ir_emitf(L, "    align 16");
         ir_emitf(L, "%s:", label);
@@ -20003,6 +20049,7 @@ static void ir_lower(IrLower *L) {
     }
     for (size_t i = 0; i < L->stubs.len; i++) emit_line(L->out, L->stubs.data[i]);
     free(loop_head);
+    free(ret_only);
     VEC_FREE(&saved_list);
 }
 

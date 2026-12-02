@@ -30,7 +30,19 @@ word power 1 swap for over mul_on_stack end nip end noinline
 #combo [*, a | b] -> [* | c]
 word combo 2dup 3 scaled_sum >r 2dup pair + r> + -rot + + end noinline
 
+# a call on one way only: the other way writes no cells (none read there),
+# the cells the call reads are written on its way, the arguments' too
+#rare_call [*, a | b] -> [* | c]
+word rare_call over 0 < if 2dup mul_on_stack puti 32 putc end + end noinline
+
+# the cell of a written again before the call: what the call sees is the
+# new value
+#overwritten [*, a | b] -> [* | c]
+word overwritten dup 0 < if nip 5 swap mul_on_stack 1 + else + end end noinline
+
 word main
+    777 -2 9 rare_call puti 32 putc 2 9 rare_call puti 32 putc puti cr
+    777 4 -3 overwritten puti 32 putc 4 3 overwritten puti 32 putc puti cr
     777 3 4 5 scaled_sum puti 32 putc puti cr
     777 6 7 pair puti 32 putc puti 32 putc puti cr
     777 3 4 power puti 32 putc 2 0 power puti 32 putc puti cr

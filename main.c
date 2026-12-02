@@ -19176,6 +19176,98 @@ static void ir_drop_same_puts(IrBuilder *b) {
     }
 }
 
+/* Whether the data stack cell a PUT (insns[i] of blk) writes may be read
+ * after it: on some way on, a read of it, a call or a system call (they
+ * may read any cell) or a return of a word on the stack (its caller reads
+ * the cells) comes before the cell is written again. A register body's
+ * return gives its cells up. */
+static bool ir_put_read(IrBuilder *b, int blk, size_t i, int *seen, int *seen_pos, int epoch, IntVec *work) {
+    int cell = (int)b->values.data[b->blocks[blk].insns.data[i]].k;
+    work->len = 0;
+    VEC_PUSH(work, blk);
+    VEC_PUSH(work, (int)i + 1);
+    VEC_PUSH(work, 0);
+    while (work->len) {
+        int pos = work->data[--work->len], from = work->data[--work->len], bi = work->data[--work->len];
+        IrBlock *t = &b->blocks[bi];
+        bool written = false;
+        for (size_t j = (size_t)from; j < t->insns.len && !written; j++) {
+            IrValue *v = &b->values.data[t->insns.data[j]];
+            switch (v->kind) {
+                case IRK_SLOAD:
+                    if (pos + v->k == cell) return true;
+                    break;
+                case IRK_PUT:
+                    if (pos + v->k == cell) written = true;
+                    break;
+                case IRK_ADJ:
+                    pos += (int)v->k;
+                    break;
+                case IRK_CALL: case IRK_SYSCALL:
+                    return true;
+                default:
+                    break;
+            }
+        }
+        if (written) continue;
+        int next[2], n = 0;
+        if (t->term == IRT_RET) {
+            if (!g_ir_regmode) return true;
+        } else if (t->term == IRT_JUMP) {
+            next[n++] = t->then_e.target;
+        } else if (t->term == IRT_BRANCH) {
+            next[n++] = t->then_e.target;
+            next[n++] = t->else_e.target;
+        } else {
+            return true;
+        }
+        for (int e = 0; e < n; e++) {
+            int x = next[e];
+            if (x < 0) return true;
+            if (seen[x] == epoch) {
+                if (seen_pos[x] != pos) return true;
+                continue;
+            }
+            seen[x] = epoch;
+            seen_pos[x] = pos;
+            VEC_PUSH(work, x);
+            VEC_PUSH(work, 0);
+            VEC_PUSH(work, pos);
+        }
+    }
+    return false;
+}
+
+/* Stores to data stack cells nothing reads after them (as the arguments a
+ * register body writes to its cells for calls on ways it does not take). */
+static void ir_drop_dead_puts(IrBuilder *b) {
+    size_t nputs = 0;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) nputs += b->values.data[t->insns.data[i]].kind == IRK_PUT;
+    }
+    if (!nputs || nputs * b->order.len > 4000000) return;
+    int *seen = ir_calloc(b->nblocks + 1, sizeof(int));
+    int *seen_pos = ir_calloc(b->nblocks + 1, sizeof(int));
+    IntVec work;
+    VEC_INIT(&work);
+    int epoch = 0;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        size_t w = 0;
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            if (b->values.data[id].kind == IRK_PUT && !ir_put_read(b, bi, i, seen, seen_pos, ++epoch, &work)) continue;
+            t->insns.data[w++] = id;
+        }
+        t->insns.len = w;
+    }
+    VEC_FREE(&work);
+    free(seen);
+    free(seen_pos);
+}
+
 /* A jump to a block that only returns: the return itself, its values
  * read as the jump passes them (calls before it can then be jumps). */
 static void ir_dup_returns(IrBuilder *b) {
@@ -21163,6 +21255,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_merge_blocks);
     IR_PASS(ir_split_branches);
     IR_PASS(ir_drop_same_puts);
+    IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
     ir_verify(b, def->name, "after the passes");

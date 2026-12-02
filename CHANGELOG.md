@@ -26,6 +26,10 @@ All notable changes to L2 are listed here, newest first.
 
 ### Fixes
 
+- An `else ... if` on one line that one `end` per block turns into nested blocks
+  (`if a else b if c else d end e end`): an `else` of an inner block jumped to the
+  outermost block's `end`, past the code between the `end`s (`e`). It now jumps
+  to its own block's `end`, in both compilers.
 - `global` and `sized_global` (`stdlib/gvars.sl`) take any word name: the data
   label is made from the name as word labels are (`line-no` is
   `line_2dno_global`). A hyphen or other punctuation used to go into the label

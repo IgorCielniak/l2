@@ -33151,8 +33151,9 @@ static bool definition_keyword(const char *lexeme) {
            || strcmp(lexeme, "extern") == 0 || strcmp(lexeme, "inline") == 0;
 }
 
-/* `end`s from token `start` on that close blocks opened before it. */
-static int parser_free_end_count(Parser *parser, size_t start) {
+/* `end`s from token `start` on that close blocks opened before it (their
+ * token indexes pushed to at, when given). */
+static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     parser_tokenize_all(parser);
     Token *toks = parser->tokens.data;
     size_t n = parser->tokens.len;
@@ -33173,7 +33174,10 @@ static int parser_free_end_count(Parser *parser, size_t start) {
         if (strcmp(lx, "end") == 0) {
             else_chain_clear(&chain, depth);
             if (depth) depth--;
-            else free_ends++;
+            else {
+                free_ends++;
+                if (at) VEC_PUSH(at, (int)i);
+            }
         } else if (strcmp(lx, "if") == 0) {
             if (!else_chain_if_chains(&chain, depth, toks[i].line)) else_chain_clear(&chain, ++depth);
         } else if (strcmp(lx, "else") == 0) {
@@ -33220,21 +33224,69 @@ static bool parser_with_has_end(Parser *parser) {
     return false;
 }
 
-/* Split `levels` merged else frames back out below the chain's frame; they
- * share its end label, emitted by the outermost. */
-static void parser_unmerge_else_chain(Parser *parser, int levels) {
+/* The ops parser_emit_op appends to. */
+static OpVec *parser_emit_body(Parser *parser) {
+    if (parser->current_def) return &parser->current_def->body;
+    if (!parser->module.forms.len) return NULL;
+    Form *last = &parser->module.forms.data[parser->module.forms.len - 1];
+    Definition *prev = last->kind == FORM_DEF ? (Definition *)last->ptr : NULL;
+    return prev && prev->name && strcmp(prev->name, "<top>") == 0 ? &prev->body : NULL;
+}
+
+/* Split `levels` merged else frames back out below the chain's frame (ends
+ * lists the token indexes of the `end`s after this one that close them,
+ * innermost first).  The outermost keeps the chain's end label.  The
+ * others, and the chain's own frame, are blocks of their own: where code
+ * comes between a block's `end` and the next, the block's `else` jumps to
+ * a label of its own placed at its `end`, else to its parent's. */
+static void parser_unmerge_else_chain(Parser *parser, int levels, const IntVec *ends) {
     size_t top = parser->control_len - 1;
     char *end_label = parser->control_stack[top].end_label;
     int chain = parser->control_stack[top].chain;
+    OpVec *body = parser_emit_body(parser);
+    /* the chain's jumps to its end, one per `else`, outermost level first */
+    IntVec jumps;
+    VEC_INIT(&jumps);
+    for (size_t i = 0; body && end_label && i < body->len; i++) {
+        if (body->data[i].kind == OP_JUMP && body->data[i].data.label && strcmp(body->data[i].data.label, end_label) == 0)
+            VEC_PUSH(&jumps, (int)i);
+    }
+    /* block k's label (0 the outermost, levels the chain's own frame), and
+     * whether its `end` places it */
+    char **label = xmalloc((size_t)(levels + 1) * sizeof(char *));
+    bool *places = xmalloc((size_t)(levels + 1) * sizeof(bool));
+    label[0] = end_label;
+    places[0] = true;
+    for (int k = 1; k <= levels; k++) {
+        int level = chain - levels + k;
+        long at = k == levels ? (long)parser->pos - 1 : ends->data[levels - k - 1];
+        long parent_at = ends->data[levels - k];
+        label[k] = label[k - 1];
+        places[k] = false;
+        if (!body || level >= (int)jumps.len) continue;
+        if (parent_at != at + 1) {
+            label[k] = parser_new_label(parser, "if_end");
+            places[k] = true;
+        }
+        Op *jump = &body->data[jumps.data[level]];
+        if (strcmp(jump->data.label, label[k]) != 0) {
+            free(jump->data.label);
+            jump->data.label = str_dup(label[k]);
+        }
+    }
     parser->control_stack[top].end_label = NULL;
     parser->control_stack[top].chain = 0;
     __typeof__(parser->control_stack[0]) saved = parser->control_stack[top];
     parser->control_len--;
     for (int k = 0; k < levels; k++) {
         parser_push_control(parser, "else");
-        parser->control_stack[parser->control_len - 1].end_label = k == 0 ? end_label : NULL;
+        parser->control_stack[parser->control_len - 1].end_label = places[k] ? label[k] : NULL;
         parser->control_stack[parser->control_len - 1].chain = k == 0 ? chain - levels : 0;
     }
+    saved.end_label = places[levels] ? label[levels] : NULL;
+    free(label);
+    free(places);
+    VEC_FREE(&jumps);
     if (parser->control_len + 1 > parser->control_cap) {
         parser->control_cap = parser->control_cap * 2 + 16;
         parser->control_stack = xrealloc(parser->control_stack, parser->control_cap * sizeof(*parser->control_stack));
@@ -33269,16 +33321,19 @@ static void parser_flexible_end(Parser *parser) {
     int chain = parser->control_stack[parser->control_len - 1].chain;
     int free_after = -1;
     if (chain) {
-        free_after = parser_free_end_count(parser, parser->pos);
+        IntVec ends;
+        VEC_INIT(&ends);
+        free_after = parser_free_end_count(parser, parser->pos, &ends);
         int surplus = free_after - (in_definition ? 1 : 0) - (open_controls - 1);
         if (surplus > 0) {
             int levels = surplus < chain ? surplus : chain;
-            parser_unmerge_else_chain(parser, levels);
+            parser_unmerge_else_chain(parser, levels, &ends);
             open_controls += levels;
         }
+        VEC_FREE(&ends);
     }
     if (parser->control_len == 1) return;
-    if (free_after < 0) free_after = parser_free_end_count(parser, parser->pos);
+    if (free_after < 0) free_after = parser_free_end_count(parser, parser->pos, NULL);
     int later_ends = free_after - (in_definition ? 1 : 0);
     if (later_ends < 0) later_ends = 0;
     /* Close trailing if/else frames this `end` would otherwise leave open,

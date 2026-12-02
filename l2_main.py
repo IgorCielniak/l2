@@ -6787,9 +6787,10 @@ class Parser:
         for node in staged:
             self._append_op(node)
 
-    def _free_end_count(self, start_index: int) -> int:
+    def _free_end_count(self, start_index: int, at: Optional[List[int]] = None) -> int:
         """Number of `end` tokens from `start_index` on that close blocks
-        opened before `start_index`: ends of blocks opened inside the scanned
+        opened before `start_index` (their token indexes appended to `at`,
+        when given): ends of blocks opened inside the scanned
         range are matched to their openers and not counted.  The scan stops
         at the next top-level definition (a definition keyword in column 0)
         while inside a definition, at the `;` ending a macro body, and at the
@@ -6822,6 +6823,8 @@ class Parser:
                     depth -= 1
                 else:
                     free += 1
+                    if at is not None:
+                        at.append(idx)
             elif lexeme == "if":
                 if not chain.if_chains(depth, tok.line):
                     depth += 1
@@ -6836,28 +6839,56 @@ class Parser:
             idx += 1
         return free
 
-    def _unmerge_else_chain(self, levels: int) -> None:
+    def _unmerge_else_chain(self, levels: int, ends: List[int]) -> None:
         """Split `levels` enclosing `else` frames back out of the innermost
         frame of an `else ... if` chain (see _handle_builtin_if), so that
-        explicit `end`s close them one at a time.  All levels share one end
-        label, emitted by the outermost split-off frame."""
+        explicit `end`s close them one at a time (`ends` lists the token
+        indexes of the `end`s after this one that close them, innermost
+        first).  The outermost split-off frame keeps the chain's end label.
+        The others, and the chain's own frame, are blocks of their own: where
+        code comes between a block's `end` and the next, the block's `else`
+        jumps to a label of its own placed at its `end`, else to its
+        parent's."""
         top = self.control_stack[-1]
         end_label = top["end"]
         chain = top.get("chain", 0)
+        target = self.context_stack[-1]
+        ops = target.body if target.__class__ is Definition else target.forms
+        # the chain's jumps to its end, one per `else`, outermost level first
+        jumps = [op for op in ops if isinstance(op, Op) and op.op == "jump" and op.data == end_label]
+        # block k's label (0 the outermost, levels the chain's own frame), and
+        # whether its `end` places it
+        label = [end_label]
+        places = [True]
+        for k in range(1, levels + 1):
+            level = chain - levels + k
+            at = self.pos - 1 if k == levels else ends[levels - k - 1]
+            parent_at = ends[levels - k]
+            label.append(label[k - 1])
+            places.append(False)
+            if level >= len(jumps):
+                continue
+            if parent_at != at + 1:
+                label[k] = self._new_label("if_end")
+                places[k] = True
+            jumps[level].data = label[k]
+
         top["close_ops"] = [op for op in top["close_ops"]
                             if not (op.get("op") == "label" and op.get("data") == end_label)]
         top["chain"] = 0
         split: List[Dict[str, Any]] = []
         for index in range(levels):
-            outermost = index == 0
             split.append({
                 "type": "else",
-                "end": end_label,
-                "chain": chain - levels if outermost else 0,
-                "close_ops": [{"op": "label", "data": end_label}] if outermost else [],
+                "end": label[index],
+                "chain": chain - levels if index == 0 else 0,
+                "close_ops": [{"op": "label", "data": label[index]}] if places[index] else [],
                 "line": None,
                 "column": None,
             })
+        if places[levels]:
+            top["end"] = label[levels]
+            top["close_ops"].append({"op": "label", "data": label[levels]})
         self.control_stack[-1:-1] = split
 
     def _auto_close_if_else_frames(self, limit: int) -> int:
@@ -6895,11 +6926,12 @@ class Parser:
         chain = top.get("chain", 0) if isinstance(top, dict) else 0
         free_after: Optional[int] = None
         if chain:
-            free_after = self._free_end_count(self.pos)
+            ends: List[int] = []
+            free_after = self._free_end_count(self.pos, ends)
             surplus = free_after - (1 if in_definition else 0) - (open_controls - 1)
             if surplus > 0:
                 levels = min(surplus, chain)
-                self._unmerge_else_chain(levels)
+                self._unmerge_else_chain(levels, ends)
                 open_controls += levels
 
         # Common case: one open control frame, so this `end` must close it.

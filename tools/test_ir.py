@@ -4,8 +4,9 @@
 memory, the return stack, `with` locals, if/else, for, while and begin
 loops, small words inlined into them) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
-them do go through the SSA form (--ir-report).  Some helpers are not
-inlined: the words call them with the stacks written back to memory.
+them do go through the SSA form (--ir-report), checked by l2c as built and
+after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
+call them with the stacks written back to memory, or in registers.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
@@ -14,6 +15,7 @@ inlined: the words call them with the stacks written back to memory.
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import subprocess
 import sys
@@ -92,9 +94,20 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 out.append(f"0 while dup {rng.randint(0, 3)} < do >r {body} r> 1 + end drop")
             else:
                 out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end >r {body} r> again drop")
-        elif d >= 1 and nest < 2:
+        elif d >= 1 and nest < 2 and rng.random() < 0.5:
             # a flag of `c1 if c2 else 0 end` branched on at once
             out.append(f"dup 0 > if dup 50 < else 0 end if 1 + else 2 - end")
+        elif d >= 1 and nest < 2:
+            # a runtime match on the top cell: values, a range, a guard, a default
+            clauses = []
+            for pattern in rng.sample(["[0]", "[1 | 2]", "[3..9]", "[-5..-1]", "[100]", "[*] when 7 >"], 3):
+                clauses.append(f"{pattern} => {gen_block(rng, d - 1, rng.randint(1, 4), nest + 1, cells, helpers)}")
+            if rng.random() < 0.7:
+                clauses.append(f"[_] => {gen_block(rng, d - 1, rng.randint(1, 4), nest + 1, cells, helpers)}")
+            else:
+                clauses.append(f"[_] => {gen_block(rng, d - 1, 1, nest + 1, cells, helpers)}")
+            out.append("match " + " ".join(clauses) + " end")
+            d -= 1
     while d > depth:
         out.append(rng.choice(["+", "bxor", "drop", "nip", "-"]))
         d -= 1
@@ -128,8 +141,10 @@ def gen_program(rng: random.Random) -> str:
 
 
 def build_and_run(source: Path, exe: Path, flags: list) -> tuple:
+    # L2_IR_VERIFY: l2c checks the form as built and after its passes
+    env = dict(os.environ, L2_IR_VERIFY="1")
     build = subprocess.run([str(L2C), str(source), "-o", str(exe), "--no-cache", *flags],
-                           capture_output=True, text=True, cwd=ROOT)
+                           capture_output=True, text=True, cwd=ROOT, env=env)
     if build.returncode != 0:
         return ("build failed", build.stderr[-2000:]), build.stderr
     try:

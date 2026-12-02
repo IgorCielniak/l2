@@ -16683,6 +16683,21 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     op.kind = OP_JUMP;
                     op.data.label = str_printf("__ir_end%s", suffix);
                     break;
+                case OP_MATCH_SELECT: {
+                    /* a copy of the match with its labels renamed as the copy's */
+                    MatchSpec *spec = (MatchSpec *)op.data.ptr, *copy = (MatchSpec *)xmalloc(sizeof(MatchSpec));
+                    *copy = *spec;
+                    copy->clauses = (MatchClause *)xmalloc((spec->len + 1) * sizeof(MatchClause));
+                    for (size_t c = 0; c < spec->len; c++) {
+                        copy->clauses[c] = spec->clauses[c];
+                        if (spec->clauses[c].label) copy->clauses[c].label = str_printf("%s%s", spec->clauses[c].label, suffix);
+                    }
+                    copy->cap = spec->len;
+                    if (spec->default_label) copy->default_label = str_printf("%s%s", spec->default_label, suffix);
+                    if (spec->end_label) copy->end_label = str_printf("%s%s", spec->end_label, suffix);
+                    op.data.ptr = copy;
+                    break;
+                }
                 default:
                     break;
             }
@@ -16703,6 +16718,25 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
             case OP_LABEL: case OP_JUMP: case OP_BRANCH_ZERO: case OP_FOR_BEGIN: case OP_FOR_END:
             case OP_FOR_DROP: case OP_RET:
                 break;
+            case OP_MATCH_LEAVE:
+                continue;     /* nothing at run time */
+            case OP_MATCH_SELECT: {
+                /* a cell matched; guards of words and integers only */
+                RtMatchPlan plan = rt_match_plan(b->ctx->dictionary, (MatchSpec *)op.data.ptr);
+                bool ok = !plan.is_str;
+                for (size_t c = 0; c < plan.n && ok; c++) {
+                    OpVec *g = plan.clauses[c].guard;
+                    for (size_t k = 0; g && k < g->len && ok; k++) {
+                        Op *gop = &g->data[k];
+                        if (!(gop->kind == OP_WORD || (gop->kind == OP_LITERAL && gop->lit_kind == LIT_INT))) ok = false;
+                    }
+                }
+                if (!ok) {
+                    ir_fail(b, str_dup("a match on a string, or a guard with more than words"));
+                    return false;
+                }
+                break;
+            }
             case OP_WORD: {
                 Word *word = op.data.word ? dictionary_lookup(b->ctx->dictionary, op.data.word) : NULL;
                 if (!word || emit_word_undefined(word)) {
@@ -17143,6 +17177,88 @@ static void ir_word(IrBuilder *b, Word *word) {
     }
 }
 
+/* A branch on cond: nonzero to `then` with the cell on top dropped (when
+ * drop_then), zero to `otherwise` with it kept. */
+static void ir_branch_dropping(IrBuilder *b, int cond, int then, bool drop_then, int otherwise) {
+    IrBlock *cur = &b->blocks[b->cur];
+    cur->term = IRT_BRANCH;
+    cur->cond = cond;
+    int top = b->st.vals.data[b->st.vals.len - 1];
+    if (drop_then) b->st.vals.len--;
+    ir_link(b, 0, then);
+    if (drop_then) VEC_PUSH(&b->st.vals, top);
+    if (b->fail || b->restart) return;
+    ir_link(b, 1, otherwise);
+    b->cur = -1;
+}
+
+/* A runtime match on the cell on top: per clause its tests (a value, a
+ * range, anything), then its guard (words run on a copy of the cell), the
+ * cell dropped before its body; no clause: the default, or past the end.
+ * The cell stays on the stack while it is tested, so each block reads it
+ * as a parameter. */
+static void ir_match(IrBuilder *b, MatchSpec *spec) {
+    RtMatchPlan plan = rt_match_plan(b->ctx->dictionary, spec);
+    if (!b->st.vals.len) ir_push(b, ir_pop(b));     /* the cell on top, as a value */
+    if (IR_IS_LOCAL(b->st.vals.data[b->st.vals.len - 1])) {
+        ir_fail(b, str_dup("a match on a local's address"));
+        return;
+    }
+    const char *miss = spec->default_label ? spec->default_label : spec->end_label;
+    for (size_t c = 0; c < plan.n && !b->fail && !b->restart; c++) {
+        RtMatchClause *rc = &plan.clauses[c];
+        int body = ir_label_block(b, rc->label);
+        int hit = rc->guard ? ir_new_block(b, NULL) : body;
+        int skip = ir_new_block(b, NULL);
+        for (size_t k = 0; k < rc->n && b->cur >= 0 && !b->fail && !b->restart; k++) {
+            RtMatchTest *t = &rc->tests[k];
+            int v = b->st.vals.data[b->st.vals.len - 1];
+            if (t->kind == 3) {
+                if (!rc->guard) b->st.vals.len--;
+                ir_jump(b, hit);
+                break;
+            }
+            int cond;
+            if (t->kind == 0) {
+                cond = ir_compare(b, 0, v, ir_const(b, t->a));
+            } else {
+                /* lo <= v <= hi as (v - lo) <= (hi - lo), unsigned */
+                int d = ir_binary(b, IRK_SUB, v, ir_const(b, t->a));
+                cond = ir_compare(b, 8, d, ir_const(b, (int64_t)((uint64_t)t->b - (uint64_t)t->a)));
+            }
+            int next = ir_new_block(b, NULL);
+            ir_branch_dropping(b, cond, hit, !rc->guard, next);
+            if (!b->fail && !b->restart) ir_start(b, next);
+        }
+        if (b->cur >= 0 && !b->fail && !b->restart) ir_jump(b, skip);
+        if (rc->guard && !b->fail && !b->restart && b->blocks[hit].has_state) {
+            ir_start(b, hit);
+            ir_push(b, b->st.vals.data[b->st.vals.len - 1]);
+            OpVec *g = rc->guard;
+            for (size_t k = 0; k < g->len && !b->fail; k++) {
+                Op *gop = &g->data[k];
+                if (gop->kind == OP_LITERAL) ir_push(b, ir_const(b, gop->data.i64));
+                else ir_word(b, dictionary_lookup(b->ctx->dictionary, gop->data.word));
+            }
+            if (!b->fail) {
+                int flag = ir_pop_value(b);
+                if (!b->st.vals.len) {
+                    ir_fail(b, str_dup("a guard that takes the matched cell"));
+                    return;
+                }
+                ir_branch_dropping(b, flag, body, true, skip);
+            }
+        }
+        if (b->fail || b->restart) return;
+        if (!b->blocks[skip].has_state) return;    /* every value hits */
+        ir_start(b, skip);
+    }
+    if (b->cur >= 0 && !b->fail && !b->restart) {
+        b->st.vals.len--;
+        ir_jump(b, ir_label_block(b, miss));
+    }
+}
+
 /* The SSA form of ops (flattened); false with b->fail or b->restart. */
 static bool ir_build(IrBuilder *b, OpVec *ops) {
     b->cur = -1;
@@ -17270,6 +17386,9 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
             case OP_FOR_DROP:
                 if (!b->st.rvals.len) ir_fail(b, str_dup("a for loop's exit without its counter"));
                 else b->st.rvals.len--;
+                break;
+            case OP_MATCH_SELECT:
+                ir_match(b, (MatchSpec *)op->data.ptr);
                 break;
             case OP_RET:
                 ir_ret(b);
@@ -19489,6 +19608,63 @@ static void ir_builder_free(IrBuilder *b) {
 
 /* Emit def through the SSA form; false (nothing emitted) when its code is
  * not what the form takes. */
+/* L2_IR_VERIFY (a testing switch): every value a block reads is a
+ * constant, an entry cell, or made in a block that dominates it (earlier in
+ * the same block); every edge passes as many values as its target takes. */
+static void ir_verify(IrBuilder *b, const char *name, const char *stage) {
+    if (!getenv("L2_IR_VERIFY") || !b->order.len) return;
+    IrDom d;
+    ir_dominators(b, &d);
+    int *pos = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) pos[t->insns.data[i]] = (int)i + 1;
+    }
+    const char *bad = NULL;
+    int bad_value = -1, bad_block = -1;
+#define IR_CHECK(x, at) do { int x_ = (x); if (x_ >= 0 && !bad) { IrValue *d_ = &b->values.data[x_]; \
+        if (d_->kind != IRK_CONST && d_->kind != IRK_ENTRY) { \
+            int db_ = d_->block; \
+            if (d_->kind == IRK_PARAM ? !ir_dominates(&d, db_, bi) \
+                : (db_ == bi ? pos[x_] == 0 || pos[x_] > (at) : !ir_dominates(&d, db_, bi))) { \
+                bad = "a value read where its definition does not reach"; bad_value = x_; bad_block = bi; } } } } while (0)
+    for (size_t oi = 0; oi < b->order.len && !bad; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (d.rpo[bi] < 0) continue;
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            int at = (int)i;
+            IR_CHECK(v->a, at);
+            IR_CHECK(v->b, at);
+            IR_CHECK(v->c, at);
+            for (int x = 0; x < v->nargs; x++) IR_CHECK(v->args[x], at);
+        }
+        int end = (int)t->insns.len + 1;
+        if (t->term == IRT_BRANCH) IR_CHECK(t->cond, end);
+        for (int e = 0; e < 2 && !bad; e++) {
+            if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+            IrEdge *edge = e ? &t->else_e : &t->then_e;
+            if (edge->args.len != b->blocks[edge->target].params.len) {
+                bad = "an edge passes another number of values than its target takes";
+                bad_block = bi;
+            }
+            for (size_t i = 0; i < edge->args.len; i++) IR_CHECK(edge->args.data[i], end);
+        }
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_CHECK(t->ret_vals.data[i], end);
+    }
+#undef IR_CHECK
+    if (bad) {
+        fprintf(stderr, "[error] [internal-emitter] -O3 form of %s %s: %s (v%d in b%d)\n", name, stage, bad, bad_value,
+                bad_block);
+        ir_dump(b, name, NULL);
+        exit(1);
+    }
+    free(pos);
+    ir_dom_free(b, &d);
+}
+
 static void ir_builder_release(IrBuilder *b, OpVec *ops) {
     ir_builder_free(b);
     strmap_free(&b->minbase);
@@ -19530,6 +19706,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
         b->fail = keep;
         return false;
     }
+    ir_verify(b, def->name, "as built");
     ir_rotate_loops(b);
     ir_thread_jumps(b);
     ir_if_convert(b);
@@ -19548,6 +19725,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_fold_known(b);
     ir_prune_unreachable(b);
     ir_fold_addresses(b);
+    ir_verify(b, def->name, "after the passes");
     return true;
 }
 
@@ -19703,6 +19881,7 @@ static void ir_emit_register_body(EmitContext *ctx, Definition *def, FunctionEmi
  * memory; the set shrinks until every word in it calls only words in it. */
 static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *reach) {
     strmap_init(&g_ir_reg);
+    if (getenv("L2_IR_NO_REGISTER_CALLS")) return;     /* a testing switch */
     VEC_DECL(DefVec, Definition *);
     DefVec cands;
     VEC_INIT(&cands);

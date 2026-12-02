@@ -20879,6 +20879,10 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     }
     ir_merge_blocks(b);
     ir_prune_unreachable(b);
+    /* (choices the passes above left in reach of a cmov) */
+    ir_if_convert(b);
+    ir_thread_jumps(b);
+    ir_merge_blocks(b);
     ir_split_branches(b);
     ir_drop_same_puts(b);
     ir_dup_returns(b);

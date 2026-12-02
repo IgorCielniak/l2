@@ -16523,9 +16523,15 @@ static bool ir_edge_args(IrBuilder *b, const IrState *from, const IrState *to, I
     int pad = to->base - from->base;
     if (pad < 0 || from->base - (int)from->vals.len != to->base - (int)to->vals.len || from->off != to->off
         || from->rvals.len != to->rvals.len || !ir_frames_same(from, to)) return false;
+    for (int i = 0; i < pad; i++) if (IR_IS_LOCAL(to->vals.data[i])) return false;
     for (int k = to->base - 1; k >= from->base; k--) VEC_PUSH(args, ir_cell(b, k));
     for (size_t i = 0; i < from->vals.len; i++) {
-        if (IR_IS_LOCAL(from->vals.data[i])) return false;
+        /* a local's address: the same one on every way in (not a parameter) */
+        int there = to->vals.data[pad + i];
+        if (IR_IS_LOCAL(from->vals.data[i]) || IR_IS_LOCAL(there)) {
+            if (there != from->vals.data[i]) return false;
+            continue;
+        }
         VEC_PUSH(args, from->vals.data[i]);
     }
     for (size_t i = 0; i < from->rvals.len; i++) VEC_PUSH(args, from->rvals.data[i]);
@@ -16550,9 +16556,13 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     VEC_INIT(&s.vals);
     VEC_INIT(&s.rvals);
     VEC_INIT(&s.locals);
-    int nvals = (int)from->vals.len + (base - from->base);
+    int pad = base - from->base, nvals = (int)from->vals.len + pad;
     int index = 0;
     for (int i = 0; i < nvals; i++) {
+        if (i >= pad && IR_IS_LOCAL(from->vals.data[i - pad])) {
+            VEC_PUSH(&s.vals, from->vals.data[i - pad]);     /* a local's address stays one */
+            continue;
+        }
         int p = ir_value(b, IRK_PARAM, -1, -1, index++);
         b->values.data[p].block = blk;
         VEC_PUSH(&s.vals, p);

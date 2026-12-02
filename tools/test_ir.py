@@ -71,9 +71,16 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 d += delta
         elif choice < 0.72 and cells:
             cell = rng.randrange(cells)
-            if rng.random() < 0.5:
+            r = rng.random()
+            if r < 0.4:
                 out.append(f"v{cell} @")
                 d += 1
+            elif r < 0.6 and d >= 1 and nest < 2:
+                # a local's address kept on the stack across a test or a loop
+                if rng.random() < 0.5:
+                    out.append(f"v{cell} over 0 {rng.choice(COMPARE[:4])} if 7 else v{cell} @ 1 + end !")
+                else:
+                    out.append(f"v{cell} 0 {rng.randint(0, 3)} for r@ + end !")
             elif d >= 1:
                 out.append(f"v{cell} swap !")
                 d -= 1

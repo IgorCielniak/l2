@@ -675,6 +675,14 @@ typedef struct {
     int ct_jit_gen;
     StackEffect fx;
     int ct_required_depth;   /* asm_required_depth + 1; 0: not yet known */
+    /* What the optimizers read from the body, for the body it was read
+     * from (info_body): small enough to put in place; the stack cache's op
+     * its code is; -O3's word it is; the label it pushes. */
+    const char *info_body;
+    bool info_inline_ok;
+    int info_sc_op;
+    int info_ir_known;
+    char *info_ir_label;
 } AsmDefinition;
 
 typedef enum {
@@ -15894,18 +15902,16 @@ static char *asm_body_key(const char *body);
 static int sc_word_op(Word *word) {
     if (!word->asm_def || word->definition || !word->asm_def->body) return -1;
     if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return -1;
-    char *key = asm_body_key(word->asm_def->body);
-    size_t len = strlen(key);
-    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
-    int op = -1;
+    return word->asm_def->info_sc_op;
+}
+
+/* The stack cache's op of a body (by asm_body_key, a final `ret` left
+ * out), or -1. */
+static int sc_body_op(const char *key) {
     for (size_t i = 0; i < sizeof sc_bodies / sizeof sc_bodies[0]; i++) {
-        if (strcmp(sc_bodies[i].key, key) == 0) {
-            op = (int)sc_bodies[i].op;
-            break;
-        }
+        if (strcmp(sc_bodies[i].key, key) == 0) return (int)sc_bodies[i].op;
     }
-    free(key);
-    return op;
+    return -1;
 }
 
 /* Emit op through the stack cache of the word being emitted; false when
@@ -16109,6 +16115,9 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
  * each label a block whose parameters are what the stacks and the locals
  * hold there; registers are then handed out by linear scan.  Any other word
  * is emitted as at -O2. */
+
+static bool asm_auto_inline_ok_read(AsmDefinition *def);
+static void asm_def_info(AsmDefinition *def);
 
 static bool g_ir_enabled = false;   /* -O3 */
 /* The effects the stack-effect check found from the words' code (name ->
@@ -16613,17 +16622,17 @@ static const struct { const char *key; int word; } ir_known_bodies[] = {
     {"extern sys_argc\nmov rax, [rel sys_argc]\nsub r12, 8\nmov [r12], rax", IRW_ARGC},
 };
 
+static int ir_known_body(const char *key) {
+    for (size_t i = 0; i < sizeof ir_known_bodies / sizeof ir_known_bodies[0]; i++) {
+        if (strcmp(ir_known_bodies[i].key, key) == 0) return ir_known_bodies[i].word;
+    }
+    return IRW_NONE;
+}
+
 static int ir_known_word(Word *word) {
     if (!word->asm_def || word->definition || !word->asm_def->body) return IRW_NONE;
-    char *key = asm_body_key(word->asm_def->body);
-    size_t len = strlen(key);
-    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
-    int found = IRW_NONE;
-    for (size_t i = 0; i < sizeof ir_known_bodies / sizeof ir_known_bodies[0]; i++) {
-        if (strcmp(ir_known_bodies[i].key, key) == 0) found = ir_known_bodies[i].word;
-    }
-    free(key);
-    return found;
+    asm_def_info(word->asm_def);
+    return word->asm_def->info_ir_known;
 }
 
 static char *ir_label_word(Word *word);
@@ -16762,24 +16771,36 @@ static bool ao_label_char(char c);
 
 /* The label an :asm word pushes the address of (`lea rax, [rel L]`, then
  * the push: a `global`'s accessor, mem), or NULL. */
-static char *ir_label_word(Word *word) {
-    if (!word->asm_def || word->definition || !word->asm_def->body) return NULL;
-    if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return NULL;
-    char *key = asm_body_key(word->asm_def->body);
-    size_t len = strlen(key);
-    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
+static char *ir_body_label(const char *key) {
     const char *head = "lea rax, [rel ", *tail = "]\nsub r12, 8\nmov [r12], rax";
-    char *label = NULL;
-    size_t hl = strlen(head), tl = strlen(tail);
-    len = strlen(key);
+    size_t hl = strlen(head), tl = strlen(tail), len = strlen(key);
     if (len > hl + tl && strncmp(key, head, hl) == 0 && strcmp(key + len - tl, tail) == 0) {
         size_t n = len - hl - tl;
         bool plain = n > 0;
         for (size_t i = 0; i < n; i++) if (!ao_label_char(key[hl + i])) plain = false;
-        if (plain) label = ct_strndup(key + hl, n);
+        if (plain) return ct_strndup(key + hl, n);
     }
+    return NULL;
+}
+
+static char *ir_label_word(Word *word) {
+    if (!word->asm_def || word->definition || !word->asm_def->body) return NULL;
+    if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return NULL;
+    return word->asm_def->info_ir_label ? str_dup(word->asm_def->info_ir_label) : NULL;
+}
+
+/* Read the body once (again when it changed). */
+static void asm_def_info(AsmDefinition *def) {
+    if (def->info_body == def->body) return;
+    def->info_body = def->body;
+    def->info_inline_ok = asm_auto_inline_ok_read(def);
+    char *key = asm_body_key(def->body);
+    size_t len = strlen(key);
+    if (len >= 4 && strcmp(key + len - 4, "\nret") == 0) key[len - 4] = 0;
+    def->info_sc_op = sc_body_op(key);
+    def->info_ir_known = ir_known_body(key);
+    def->info_ir_label = ir_body_label(key);
     free(key);
-    return label;
 }
 
 static int ir_binary(IrBuilder *b, IrKind kind, int x, int y) {
@@ -17757,42 +17778,67 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
     *len = mark;
 }
 
+/* Every operand, condition, edge argument and result through repl
+ * (value -> its replacement, -1: none; chains followed). */
+static int ir_resolve(int *repl, int v);
+static void ir_apply_repl(IrBuilder *b, int *repl) {
+#define IR_R(x) do { (x) = ir_resolve(repl, (x)); } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_R(v->a);
+            IR_R(v->b);
+            IR_R(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_R(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_R(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_R(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_R(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_R(t->ret_vals.data[i]);
+    }
+#undef IR_R
+}
+
 /* A block parameter every way in passes the same value (or itself) is
  * that value: the parameter and its arguments go. */
 static void ir_simplify_params(IrBuilder *b) {
+    int *repl = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t i = 0; i < b->values.len; i++) repl[i] = -1;
+    IntVec *edges = ir_calloc(b->nblocks + 1, sizeof(IntVec));   /* block -> edges into it: block * 2 + which */
     for (int round = 0; round < 16; round++) {
         bool changed = false;
+        for (size_t i = 0; i < b->nblocks; i++) edges[i].len = 0;
+        for (size_t pj = 0; pj < b->order.len; pj++) {
+            int bi = b->order.data[pj];
+            IrBlock *pb = &b->blocks[bi];
+            if (pb->term == IRT_JUMP || pb->term == IRT_BRANCH) VEC_PUSH(&edges[pb->then_e.target], bi * 2);
+            if (pb->term == IRT_BRANCH) VEC_PUSH(&edges[pb->else_e.target], bi * 2 + 1);
+        }
         int entry = b->order.data[0];
         for (size_t oi = 0; oi < b->order.len; oi++) {
             int bi = b->order.data[oi];
             if (bi == entry) continue;
-            /* the edges into bi */
-            IntVec edges;   /* block * 2 + which */
-            VEC_INIT(&edges);
-            for (size_t pj = 0; pj < b->order.len; pj++) {
-                IrBlock *pb = &b->blocks[b->order.data[pj]];
-                if ((pb->term == IRT_JUMP || pb->term == IRT_BRANCH) && pb->then_e.target == bi)
-                    VEC_PUSH(&edges, b->order.data[pj] * 2);
-                if (pb->term == IRT_BRANCH && pb->else_e.target == bi) VEC_PUSH(&edges, b->order.data[pj] * 2 + 1);
-            }
             IrBlock *t = &b->blocks[bi];
+            IntVec *in = &edges[bi];
             for (size_t i = 0; i < t->params.len; i++) {
                 int p = t->params.data[i], same = -2;
-                for (size_t e = 0; e < edges.len && same != -3; e++) {
-                    IrBlock *pb = &b->blocks[edges.data[e] / 2];
-                    IrEdge *edge = edges.data[e] % 2 ? &pb->else_e : &pb->then_e;
-                    int a = edge->args.data[i];
+                for (size_t e = 0; e < in->len && same != -3; e++) {
+                    IrBlock *pb = &b->blocks[in->data[e] / 2];
+                    IrEdge *edge = in->data[e] % 2 ? &pb->else_e : &pb->then_e;
+                    int a = ir_resolve(repl, edge->args.data[i]);
                     if (a == p) continue;
                     if (same == -2) same = a;
                     else if (same != a) same = -3;
                 }
                 if (same < 0) continue;
-                /* p is `same`: its uses read it, and the parameter goes */
-                ir_substitute(b, p, same);
-                t = &b->blocks[bi];
-                for (size_t e = 0; e < edges.len; e++) {
-                    IrBlock *pb = &b->blocks[edges.data[e] / 2];
-                    IrEdge *edge = edges.data[e] % 2 ? &pb->else_e : &pb->then_e;
+                repl[p] = same;
+                for (size_t e = 0; e < in->len; e++) {
+                    IrBlock *pb = &b->blocks[in->data[e] / 2];
+                    IrEdge *edge = in->data[e] % 2 ? &pb->else_e : &pb->then_e;
                     for (size_t k = i; k + 1 < edge->args.len; k++) edge->args.data[k] = edge->args.data[k + 1];
                     edge->args.len--;
                 }
@@ -17804,10 +17850,13 @@ static void ir_simplify_params(IrBuilder *b) {
                 i--;
                 changed = true;
             }
-            VEC_FREE(&edges);
         }
         if (!changed) break;
     }
+    ir_apply_repl(b, repl);
+    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&edges[i]);
+    free(edges);
+    free(repl);
 }
 
 /* One value per constant number: operands that are equal constants are
@@ -18359,12 +18408,16 @@ static void ir_intervals(IrLower *L) {
             for (size_t i = 0; i < blk->ret_vals.len; i++) IR_USE_AT(blk->ret_vals.data[i]);
 #undef IR_USE_AT
         uint64_t *in = live_in + (size_t)bi * words, *out = live_out + (size_t)bi * words;
-        for (int v = 0; v < n; v++) {
-            if (ir_bitset_has(in, v)) {
+        for (int w = 0; w < words; w++) {
+            for (uint64_t bits = in[w]; bits; bits &= bits - 1) {
+                int v = w * 64 + __builtin_ctzll(bits);
                 if (L->start[v] > L->bstart[bi]) L->start[v] = L->bstart[bi];
                 if (L->end[v] < L->bstart[bi]) L->end[v] = L->bstart[bi];
             }
-            if (ir_bitset_has(out, v) && L->end[v] < L->bend[bi]) L->end[v] = L->bend[bi];
+            for (uint64_t bits = out[w]; bits; bits &= bits - 1) {
+                int v = w * 64 + __builtin_ctzll(bits);
+                if (L->end[v] < L->bend[bi]) L->end[v] = L->bend[bi];
+            }
         }
     }
     /* Where each value lives, block by block (holes where it is dead):
@@ -18383,10 +18436,15 @@ static void ir_intervals(IrLower *L) {
         if (seg_s[t_] < 0 && seg_e[t_] < 0) VEC_PUSH(&touched, t_); \
         if ((s_) >= 0 && (seg_s[t_] < 0 || (s_) < seg_s[t_])) seg_s[t_] = (s_); \
         if ((e_) > seg_e[t_]) seg_e[t_] = (e_); } } while (0)
-        for (int v = 0; v < n; v++) {
-            if (ir_bitset_has(in, v)) IR_TOUCH(v, b->values.data[v].kind == IRK_ENTRY && oi == 0 ? 0 : L->bstart[bi],
-                                               L->bstart[bi]);
-            if (ir_bitset_has(out, v)) IR_TOUCH(v, -1, L->bend[bi]);
+        for (int w = 0; w < words; w++) {
+            for (uint64_t bits = in[w]; bits; bits &= bits - 1) {
+                int v = w * 64 + __builtin_ctzll(bits);
+                IR_TOUCH(v, b->values.data[v].kind == IRK_ENTRY && oi == 0 ? 0 : L->bstart[bi], L->bstart[bi]);
+            }
+            for (uint64_t bits = out[w]; bits; bits &= bits - 1) {
+                int v = w * 64 + __builtin_ctzll(bits);
+                IR_TOUCH(v, -1, L->bend[bi]);
+            }
         }
         for (size_t i = 0; i < blk->params.len; i++) IR_TOUCH(blk->params.data[i], L->bstart[bi], L->bstart[bi]);
         int p = L->bstart[bi] + 2;
@@ -19301,6 +19359,12 @@ static void ir_lower(IrLower *L) {
             ir_save(L, v);
         }
     }
+    /* the values kept in registers across calls (read back after them) */
+    IntVec saved_list;
+    VEC_INIT(&saved_list);
+    for (int u = 0; u < L->nvals; u++) {
+        if (L->saved[u] && ir_has_loc(L, u) && L->loc[u] < IR_SLOT) VEC_PUSH(&saved_list, u);
+    }
     /* the blocks a later block jumps back to: loop heads, aligned */
     bool *loop_head = ir_calloc(b->nblocks + 1, sizeof(bool));
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -19308,7 +19372,7 @@ static void ir_lower(IrLower *L) {
         for (int e = 0; e < 2; e++) {
             if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH)) continue;
             int t = e ? blk->else_e.target : blk->then_e.target;
-            for (size_t oj = 0; oj <= oi; oj++) if (b->order.data[oj] == t) loop_head[t] = true;
+            if (L->bstart[t] <= L->bstart[b->order.data[oi]]) loop_head[t] = true;
         }
     }
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -19333,9 +19397,9 @@ static void ir_lower(IrLower *L) {
                 /* the values living across it in registers, read back (a
                  * register call keeps rbx and r14) */
                 bool reg_call = b->values.data[v].kind == IRK_RCALL;
-                for (int u = 0; u < L->nvals; u++) {
-                    if (L->saved[u] && ir_has_loc(L, u) && L->loc[u] < IR_SLOT && ir_lives_across(L, u, pos)
-                        && !(reg_call && (IR_CALLEE_SAVED & (1 << L->loc[u]))))
+                for (size_t j = 0; j < saved_list.len; j++) {
+                    int u = saved_list.data[j];
+                    if (ir_lives_across(L, u, pos) && !(reg_call && (IR_CALLEE_SAVED & (1 << L->loc[u]))))
                         ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
                 }
             }
@@ -19344,6 +19408,7 @@ static void ir_lower(IrLower *L) {
     }
     for (size_t i = 0; i < L->stubs.len; i++) emit_line(L->out, L->stubs.data[i]);
     free(loop_head);
+    VEC_FREE(&saved_list);
 }
 
 static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
@@ -19583,7 +19648,7 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
 
 /* Whether def builds as a register body taking `in` and leaving `out`:
  * it touches neither stack's memory (calls only register bodies). */
-static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out) {
+static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees) {
     bool saved_mode = g_ir_regmode;
     int saved_in = g_ir_reg_in, saved_out = g_ir_reg_out;
     g_ir_regmode = true;
@@ -19596,9 +19661,11 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
         for (size_t oi = 0; oi < b.order.len && ok; oi++) {
             IrBlock *t = &b.blocks[b.order.data[oi]];
             for (size_t i = 0; i < t->insns.len && ok; i++) {
-                IrKind k = b.values.data[t->insns.data[i]].kind;
+                IrValue *iv = &b.values.data[t->insns.data[i]];
+                IrKind k = iv->kind;
                 if (k == IRK_CALL || k == IRK_SLOAD || k == IRK_PUT || k == IRK_RPUT || k == IRK_RLOAD || k == IRK_RPOP
                     || k == IRK_ADJ) ok = false;
+                if (k == IRK_RCALL && callees) VEC_PUSH(callees, str_dup(iv->label));
             }
         }
         ir_builder_release(&b, &ops);
@@ -19657,16 +19724,53 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         strmap_set(&g_ir_reg, def->name, rw);
         VEC_PUSH(&cands, def);
     }
-    /* words with no effect known: the first shape their code bears out */
+    /* words with no effect known: the shape their code's returns give (one
+     * build), or for a word calling itself the first of a few shapes its
+     * code bears out */
     for (size_t i = 0; i < cands.len; i++) {
-        IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, cands.data[i]->name);
+        Definition *def = cands.data[i];
+        IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, def->name);
         if (rw->in >= 0) continue;
+        bool self = false;
+        for (size_t k = 0; k < def->body.len && !self; k++) {
+            Op *op = &def->body.data[k];
+            if (op->kind == OP_WORD && op->data.word && strcmp(op->data.word, def->name) == 0) self = true;
+        }
         bool found = false;
-        for (int in = 0; in <= 4 && !found; in++) {
+        if (!self) {
+            IrBuilder b;
+            OpVec ops;
+            if (ir_build_word(ctx, def, &b, &ops)) {
+                int in = -1, out = -1;
+                bool same = true;
+                for (size_t k = 0; k < b.entry.len; k++) if (b.entry.data[k] >= 0 && (int)k + 1 > in) in = (int)k + 1;
+                for (size_t oi = 0; oi < b.order.len; oi++) {
+                    IrBlock *t = &b.blocks[b.order.data[oi]];
+                    if (t->term == IRT_RET && t->ret_base > in) in = t->ret_base;
+                }
+                if (in < 0) in = 0;
+                for (size_t oi = 0; oi < b.order.len && same; oi++) {
+                    IrBlock *t = &b.blocks[b.order.data[oi]];
+                    if (t->term != IRT_RET) continue;
+                    int o = in - t->ret_base + (int)t->ret_vals.len;
+                    if (out < 0) out = o;
+                    else if (out != o) same = false;
+                }
+                ir_builder_release(&b, &ops);
+                if (same && out >= 0 && in <= 6 && out <= 4) {
+                    rw->in = in;
+                    rw->out = out;
+                    found = ir_register_body_ok(ctx, def, in, out, NULL);
+                }
+            } else {
+                free(b.fail);
+            }
+        }
+        for (int in = 0; self && in <= 4 && !found; in++) {
             for (int out = 0; out <= 3 && !found; out++) {
                 rw->in = in;
                 rw->out = out;
-                if (ir_register_body_ok(ctx, cands.data[i], in, out)) found = true;
+                if (ir_register_body_ok(ctx, def, in, out, NULL)) found = true;
             }
         }
         if (!found) {
@@ -19674,17 +19778,43 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
         }
     }
+    /* checked once each; again only those calling a word that left the set */
+    StrVec *callees = ir_calloc(cands.len + 1, sizeof(StrVec));
+    bool *recheck = ir_calloc(cands.len + 1, sizeof(bool));
+    for (size_t i = 0; i < cands.len; i++) recheck[i] = true;
     for (bool changed = true; changed;) {
         changed = false;
+        StrVec removed;
+        VEC_INIT(&removed);
         for (size_t i = 0; i < cands.len; i++) {
             IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, cands.data[i]->name);
-            if (!rw) continue;
-            if (!ir_register_body_ok(ctx, cands.data[i], rw->in, rw->out)) {
+            if (!rw || !recheck[i]) continue;
+            recheck[i] = false;
+            for (size_t k = 0; k < callees[i].len; k++) free(callees[i].data[k]);
+            callees[i].len = 0;
+            if (!ir_register_body_ok(ctx, cands.data[i], rw->in, rw->out, &callees[i])) {
                 strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
+                VEC_PUSH(&removed, str_printf("wr_%s", emit_word_label(ctx, cands.data[i]->name) + 2));
                 changed = true;
             }
         }
+        for (size_t i = 0; i < cands.len; i++) {
+            if (!strmap_get(&g_ir_reg, cands.data[i]->name)) continue;
+            for (size_t k = 0; k < callees[i].len && !recheck[i]; k++) {
+                for (size_t r = 0; r < removed.len && !recheck[i]; r++) {
+                    if (strcmp(callees[i].data[k], removed.data[r]) == 0) recheck[i] = true;
+                }
+            }
+        }
+        for (size_t r = 0; r < removed.len; r++) free(removed.data[r]);
+        VEC_FREE(&removed);
     }
+    for (size_t i = 0; i < cands.len; i++) {
+        for (size_t k = 0; k < callees[i].len; k++) free(callees[i].data[k]);
+        VEC_FREE(&callees[i]);
+    }
+    free(callees);
+    free(recheck);
     VEC_FREE(&cands);
 }
 
@@ -19857,7 +19987,16 @@ static size_t asm_label_prefix(const char *line, size_t n, size_t *start) {
     return e - a;
 }
 
+static bool asm_auto_inline_ok_read(AsmDefinition *def);
+static void asm_def_info(AsmDefinition *def);
+
 static bool asm_auto_inline_ok(AsmDefinition *def) {
+    if (!def || !def->body) return false;
+    asm_def_info(def);
+    return def->info_inline_ok;
+}
+
+static bool asm_auto_inline_ok_read(AsmDefinition *def) {
     if (!def || !def->body) return false;
     if (asm_returns_early(def->body)) return false;      /* its `ret` leaves the word: a copy would run on */
     int count = 0;

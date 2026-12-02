@@ -19441,6 +19441,7 @@ typedef struct {
     IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call */
     IntVec *passes;        /* value -> the parameters it is passed to */
     IntVec *rcall_args;    /* value -> the argument registers register calls take it in */
+    int *ret_reg;          /* value -> the result register a register body's return gives it in, or -1 */
     StrVec stubs;          /* code of the edges' moves, after the word */
     int tail_call;         /* the call emitted as a jump (the last of its block, before a ret), -1 */
 } IrLower;
@@ -19893,6 +19894,8 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
     }
     /* an argument of a register call: its register */
     for (size_t i = 0; i < L->rcall_args[v].len && *nhints < 8; i++) hints[(*nhints)++] = L->rcall_args[v].data[i];
+    /* a result of a register body: its register */
+    if (L->ret_reg[v] >= 0 && *nhints < 8) hints[(*nhints)++] = L->ret_reg[v];
 #undef IR_HINT
 }
 
@@ -21290,6 +21293,16 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
             for (int x = 0; x < iv->nargs; x++) if (iv->args[x] >= 0) VEC_PUSH(&L.rcall_args[iv->args[x]], ir_arg_regs[x]);
         }
     }
+    L.ret_reg = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    for (int v = 0; v < L.nvals; v++) L.ret_reg[v] = -1;
+    for (size_t oi = 0; regmode && oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        if (blk->term != IRT_RET) continue;
+        for (size_t i = 0; i < blk->ret_vals.len && i < 4; i++) {
+            int x = blk->ret_vals.data[i];
+            if (x >= 0 && L.ret_reg[x] < 0) L.ret_reg[x] = ir_res_regs[i];
+        }
+    }
     L.ranges = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     L.saved = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -21331,6 +21344,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.ranges);
     free(L.saved);
     free(L.rmw);
+    free(L.ret_reg);
     VEC_FREE(&L.stubs);
 }
 

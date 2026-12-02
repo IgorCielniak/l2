@@ -36,7 +36,9 @@ _LABEL_ESCAPE = re.compile(rb"_([0-9a-f]{2})")
 def word_name(symbol: str) -> str:
     """The source name of a word label (w_NAME, the bytes of NAME's UTF-8
     other than ASCII letters, digits and `_` written _XX), or the symbol
-    itself."""
+    itself; a register body wr_NAME (l2c -O3) is the word too."""
+    if symbol.startswith("wr_"):
+        symbol = "w_" + symbol[3:]
     if not symbol.startswith("w_"):
         return symbol
 

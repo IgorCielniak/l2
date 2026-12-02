@@ -87,7 +87,7 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 other = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
                 out.append(f"if {inner} else {other} end")
             d -= 1
-        elif choice < 0.91 and nest < 2:
+        elif choice < 0.91 and nest < 2 and d >= 1:
             body = gen_block(rng, d, rng.randint(1, 6), nest + 1, cells, helpers)
             out.append(f"{rng.randint(0, 4)} for {body} r@ + end")
         elif choice < 0.95 and nest < 2:
@@ -120,7 +120,8 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             out.append("match " + " ".join(clauses) + " end")
             d -= 1
     while d > depth:
-        out.append(rng.choice(["+", "bxor", "drop", "nip", "-"]))
+        # (two cells for the binary words: none below the block's own)
+        out.append(rng.choice(["+", "bxor", "drop", "nip", "-"]) if d >= 2 else "drop")
         d -= 1
     while d < depth:
         out.append("42")

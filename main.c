@@ -16218,6 +16218,7 @@ typedef struct {
     int ret_base;          /* ret: the data stack left */
     IntVec ret_vals;
     bool ret_mem;          /* ret: after a call (the cells are no longer the word's start's) */
+    int ret_adj;           /* ret of a register body: cells r12 goes back up */
     bool has_state, started;
     bool flat;             /* the data stack all in memory at entry (ways in write theirs back) */
     IrState state;         /* at entry: vals, rvals and locals are its params */
@@ -16240,6 +16241,10 @@ typedef struct {
     char *fail;
     bool restart;
     int expansions;
+    /* a register body that calls words on the stack: from its start r12
+     * is below its arguments' cells, which hold them, as a word's on the
+     * stack do (kept over restarts) */
+    bool stack_calls;
 } IrBuilder;
 
 static void ir_fail(IrBuilder *b, char *why) {
@@ -16312,6 +16317,7 @@ static int ir_entry(IrBuilder *b, int k) {
  * it had when the word started, or a read of it once a call ran. */
 static int ir_cell(IrBuilder *b, int k) {
     if (!b->st.mem) return ir_entry(b, k);
+    if (g_ir_regmode && k + b->st.off >= 0) ir_fail(b, str_dup("reads below its arguments"));
     return ir_insn(b, IRK_SLOAD, -1, -1, k);
 }
 
@@ -16573,16 +16579,19 @@ static void ir_ret(IrBuilder *b) {
     VEC_INIT(&cur->ret_vals);
     if (g_ir_regmode) {
         /* the cells of its arguments it left alone are results too */
-        if (b->st.base > g_ir_reg_in) {
+        /* the cells left down to the arguments' bottom (r12 there again) */
+        int bottom = b->stack_calls ? -b->st.off : g_ir_reg_in;
+        if (b->st.base > bottom) {
             ir_fail(b, str_dup("takes more than its arguments"));
             return;
         }
-        for (int k = g_ir_reg_in - 1; k >= b->st.base; k--) {
-            int e = ir_entry(b, k);
+        for (int k = bottom - 1; k >= b->st.base; k--) {
+            int e = ir_cell(b, k);
             cur = &b->blocks[b->cur];
             VEC_PUSH(&cur->ret_vals, e);
         }
         cur->ret_base = g_ir_reg_in;
+        cur->ret_adj = b->stack_calls ? -b->st.off : 0;
         if ((int)(cur->ret_vals.len + b->st.vals.len) != g_ir_reg_out) {
             ir_fail(b, str_dup("leaves another number of results"));
             return;
@@ -16926,16 +16935,22 @@ static void ir_call(IrBuilder *b, Word *word) {
         ir_rcall(b, word, rw);
         return;
     }
-    if (g_ir_regmode) {
-        ir_fail(b, str_printf("calls %s on the stack", word->name));
+    int in, out;
+    if (g_ir_regmode && !b->stack_calls) {
+        b->stack_calls = true;
+        b->restart = true;
         return;
     }
-    int in, out;
     if (!ir_callable(word, &in, &out)) {
         ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
         return;
     }
     int n = (int)b->st.vals.len, base = b->st.base, m = (int)b->st.rvals.len;
+    if (g_ir_regmode && b->st.off + (base - n) + in > 0) {
+        /* its arguments would reach the caller's cells */
+        ir_fail(b, str_dup("reads below its arguments"));
+        return;
+    }
     for (int i = 0; i < n; i++) {
         int v = b->st.vals.data[i];
         if (IR_IS_LOCAL(v)) {
@@ -17274,10 +17289,15 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
     b->blocks[entry].has_state = true;
     memset(&b->blocks[entry].state, 0, sizeof(IrState));
     b->blocks[entry].state.nlocals = -1;
+    if (g_ir_regmode && b->stack_calls) b->blocks[entry].state.off = -g_ir_reg_in;
     VEC_INIT(&b->st.vals);
     VEC_INIT(&b->st.rvals);
     VEC_INIT(&b->st.locals);
     ir_start(b, entry);
+    if (g_ir_regmode && b->stack_calls && g_ir_reg_in) {
+        ir_insn(b, IRK_ADJ, -1, -1, -g_ir_reg_in);
+        for (int k = 0; k < g_ir_reg_in; k++) ir_insn(b, IRK_PUT, ir_entry(b, k), -1, k);
+    }
     for (size_t i = 0; i < ops->len && !b->fail && !b->restart; i++) {
         Op *op = &ops->data[i];
         if (b->cur < 0) {
@@ -18501,6 +18521,7 @@ static void ir_merge_blocks(IrBuilder *b) {
             blk->ret_base = t->ret_base;
             blk->ret_vals = t->ret_vals;
             blk->ret_mem = t->ret_mem;
+            blk->ret_adj = t->ret_adj;
             VEC_INIT(&t->then_e.args);
             VEC_INIT(&t->else_e.args);
             VEC_INIT(&t->ret_vals);
@@ -18609,6 +18630,7 @@ static void ir_dup_returns(IrBuilder *b) {
         blk->term = IRT_RET;
         blk->ret_base = r->ret_base;
         blk->ret_mem = r->ret_mem;
+        blk->ret_adj = r->ret_adj;
         blk->ret_vals = vals;
     }
     ir_prune_unreachable(b);
@@ -19762,6 +19784,7 @@ static void ir_emit_ret(IrLower *L, IrBlock *blk) {
         int dst[4];
         for (int i = 0; i < n && i < 4; i++) dst[i] = ir_res_regs[i];
         ir_parallel_moves(L, n, dst, blk->ret_vals.data);
+        if (blk->ret_adj) ir_emitf(L, "    add r12, %d", 8 * blk->ret_adj);
         ir_emit_epilogue(L);
         return;
     }
@@ -19875,7 +19898,7 @@ static int ir_tail_call(IrLower *L, IrBlock *blk) {
     IrValue *call = &b->values.data[c];
     if (call->kind == IRK_CALL && !call->asm_def && !call->disp && !L->regmode && !nres && !blk->ret_vals.len
         && blk->ret_base == 0 && blk->ret_mem) return c;
-    if (call->kind == IRK_RCALL && L->regmode && nres == call->k && (int)blk->ret_vals.len == call->k) {
+    if (call->kind == IRK_RCALL && L->regmode && !blk->ret_adj && nres == call->k && (int)blk->ret_vals.len == call->k) {
         /* the results returned in order, nothing else */
         for (size_t r = 0; r < blk->ret_vals.len; r++) {
             IrValue *rv = &b->values.data[blk->ret_vals.data[r]];
@@ -19899,6 +19922,8 @@ static void ir_lower(IrLower *L) {
         for (int v = 0; v < L->nvals; v++) {
             if (ir_has_loc(L, v) && L->loc[v] < IR_NREGS && (IR_CALLEE_SAVED & (1 << L->loc[v]))) L->pushed |= 1 << L->loc[v];
         }
+        /* (a word called on the stack may change them) */
+        if (b->stack_calls) L->pushed |= IR_CALLEE_SAVED;
         if (L->pushed & (1 << 0)) ir_emitf(L, "    push rbx");
         if (L->pushed & (1 << 7)) ir_emitf(L, "    push r14");
     }
@@ -19995,6 +20020,10 @@ static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
             fprintf(stderr, "    v%d = %s", v, ir_kind_names[val->kind]);
             if (val->kind == IRK_CMP) fprintf(stderr, " %s", ir_cc[val->k]);
             if (val->kind == IRK_ADDR) fprintf(stderr, " %s", val->label);
+            /* a cell of either stack (from r12 or r13), or how far a call or adj moves r12 */
+            if (val->kind == IRK_SLOAD || val->kind == IRK_PUT || val->kind == IRK_RLOAD || val->kind == IRK_RPUT
+                || val->kind == IRK_RPOP || val->kind == IRK_ADJ || val->kind == IRK_CALL)
+                fprintf(stderr, " @%lld", (long long)val->k);
             if (val->c >= 0) fprintf(stderr, " + v%d * %d", val->c, val->scale);
             if (val->disp) fprintf(stderr, " + %lld", (long long)val->disp);
             for (int o = 0; o < 2; o++) {
@@ -20299,8 +20328,6 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
             for (size_t i = 0; i < t->insns.len && ok; i++) {
                 IrValue *iv = &b.values.data[t->insns.data[i]];
                 IrKind k = iv->kind;
-                if (k == IRK_CALL || k == IRK_SLOAD || k == IRK_PUT || k == IRK_RPUT || k == IRK_RLOAD || k == IRK_RPOP
-                    || k == IRK_ADJ) ok = false;
                 if (k == IRK_RCALL && callees) VEC_PUSH(callees, str_dup(iv->label));
             }
         }
@@ -38051,8 +38078,12 @@ static void lk_sites_load(LkSites *s) {
             s->names = (char **)xrealloc(s->names, cap * sizeof(char *));
         }
         s->starts[s->fn_len] = strtoull(addr, NULL, 16);
-        const char *known = s->label_names ? (const char *)strmap_get(s->label_names, label) : NULL;
-        s->names[s->fn_len++] = known ? str_dup(known) : lk_demangle(label);
+        /* a register body wr_NAME is the word w_NAME */
+        char word_label[904];
+        snprintf(word_label, sizeof word_label, "%s%s", strncmp(label, "wr_", 3) ? "" : "w_",
+                 strncmp(label, "wr_", 3) ? label : label + 3);
+        const char *known = s->label_names ? (const char *)strmap_get(s->label_names, word_label) : NULL;
+        s->names[s->fn_len++] = known ? str_dup(known) : lk_demangle(word_label);
     }
     pclose(nm);
 }

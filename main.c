@@ -18146,6 +18146,71 @@ static void ir_fuse_bounds(IrBuilder *b) {
 
 /* Instructions whose operands became constants (a parameter replaced by
  * what its one way in passes) are constants; branches on constants jump. */
+/* The low bits of v known to be 0 (64: v is 0), looking depth deep (and
+ * at most g_ir_lz_budget values). */
+static int g_ir_lz_budget;
+
+static int ir_low_zeros(IrBuilder *b, int v, int depth) {
+    if (v < 0) return 0;
+    IrValue *x = &b->values.data[v];
+    if (x->kind == IRK_CONST) return x->k ? __builtin_ctzll((unsigned long long)x->k) : 64;
+    if (depth <= 0 || --g_ir_lz_budget < 0) return 0;
+    int za, zb;
+    int64_t s;
+    switch (x->kind) {
+        case IRK_ADD: case IRK_SUB: case IRK_OR: case IRK_XOR: case IRK_MIN: case IRK_MAX: case IRK_UMIN: case IRK_UMAX:
+            za = ir_low_zeros(b, x->a, depth - 1);
+            if (!za) return 0;
+            zb = ir_low_zeros(b, x->b, depth - 1);
+            return za < zb ? za : zb;
+        case IRK_SEL:
+            za = ir_low_zeros(b, x->args[0], depth - 1);
+            if (!za) return 0;
+            zb = ir_low_zeros(b, x->args[1], depth - 1);
+            return za < zb ? za : zb;
+        case IRK_AND:
+            za = ir_low_zeros(b, x->a, depth - 1);
+            zb = ir_low_zeros(b, x->b, depth - 1);
+            return za > zb ? za : zb;
+        case IRK_MUL:
+            za = ir_low_zeros(b, x->a, depth - 1);
+            zb = ir_low_zeros(b, x->b, depth - 1);
+            return za + zb > 64 ? 64 : za + zb;
+        case IRK_NEG:
+            return ir_low_zeros(b, x->a, depth - 1);
+        case IRK_PARAM: {
+            /* the fewest of what the ways in pass (a loop's: 0, unless deep enough) */
+            int z = 64, blk = x->block;
+            int64_t idx = x->k;
+            for (size_t oi = 0; oi < b->order.len && z; oi++) {
+                IrBlock *t = &b->blocks[b->order.data[oi]];
+                for (int e = 0; e < 2 && z; e++) {
+                    if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+                    IrEdge *edge = e ? &t->else_e : &t->then_e;
+                    if (edge->target != blk || (size_t)idx >= edge->args.len) continue;
+                    int za = ir_low_zeros(b, edge->args.data[idx], depth - 1);
+                    if (za < z) z = za;
+                }
+            }
+            return z;
+        }
+        case IRK_SHL:
+            if (!ir_is_const(b, x->b, &s) || s < 0 || s > 63) return 0;
+            za = ir_low_zeros(b, x->a, depth - 1) + (int)s;
+            return za > 64 ? 64 : za;
+        default:
+            return 0;
+    }
+}
+
+/* Whether x and c is x: c's 0 bits are among x's low bits known to be 0. */
+static bool ir_and_keeps(IrBuilder *b, int x, int64_t c) {
+    uint64_t m = ~(uint64_t)c;
+    g_ir_lz_budget = 64;
+    int z = ir_low_zeros(b, x, 6);
+    return z >= 64 || (m >> z) == 0;
+}
+
 static void ir_fold_known(IrBuilder *b) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *t = &b->blocks[b->order.data[oi]];
@@ -18165,8 +18230,26 @@ static void ir_fold_known(IrBuilder *b) {
                 }
                 continue;
             }
-            /* x op k that is x: and with -1 (or with 1, of a flag), or, xor, add, sub and
-             * shifts by 0, mul by 1 */
+            /* (x or c) and k, c's bits outside k: x and k */
+            if (v->kind == IRK_AND) {
+                for (int side = 0; side < 2; side++) {
+                    int x = side ? v->b : v->a, kv = side ? v->a : v->b;
+                    int64_t k, c;
+                    if (x < 0 || !ir_is_const(b, kv, &k)) continue;
+                    IrValue *xv = &b->values.data[x];
+                    if (xv->kind != IRK_OR) continue;
+                    int y = -1;
+                    if (ir_is_const(b, xv->b, &c) && !(c & k)) y = xv->a;
+                    else if (ir_is_const(b, xv->a, &c) && !(c & k)) y = xv->b;
+                    if (y < 0) continue;
+                    if (side) v->b = y;
+                    else v->a = y;
+                    break;
+                }
+            }
+            /* x op k that is x: and with -1 (or with 1, of a flag; or with k
+             * whose 0 bits are x's low bits known to be 0), or, xor, add, sub
+             * and shifts by 0, mul by 1 */
             int same = -1;
             for (int side = 0; side < 2 && same < 0 && !unary && v->kind != IRK_CMP; side++) {
                 int x = side ? v->b : v->a, kv = side ? v->a : v->b;
@@ -18175,7 +18258,7 @@ static void ir_fold_known(IrBuilder *b) {
                 bool comm = v->kind == IRK_ADD || v->kind == IRK_AND || v->kind == IRK_OR || v->kind == IRK_XOR
                             || v->kind == IRK_MUL;
                 if (side && !comm) continue;
-                if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x))))
+                if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x)) || ir_and_keeps(b, x, c)))
                     || (c == 0 && (v->kind == IRK_ADD || v->kind == IRK_SUB || v->kind == IRK_OR || v->kind == IRK_XOR
                                    || v->kind == IRK_SHL || v->kind == IRK_SHR || v->kind == IRK_SAR))
                     || (c == 1 && v->kind == IRK_MUL)) same = x;

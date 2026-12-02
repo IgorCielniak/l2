@@ -19509,6 +19509,7 @@ typedef struct {
     int wrap;              /* ... and those kept around each call of a word on the stack */
     int fused_load;        /* a load the block's fused test reads from memory itself, or -1 */
     int *rmw;              /* a store of (its cell's load) op x: the op + 1; that load and op: -1 */
+    int *lea;              /* x * (2, 3, 4, 5, 8, 9) + k: the add, the product + 1; the product -1 */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call */
@@ -20149,7 +20150,33 @@ static void ir_emit_binary(IrLower *L, int v) {
         ir_store_dest(L, v, d);
         return;
     }
-    if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k)) {
+    if (L->lea[v] > 0) {
+        /* x * m + k in one lea */
+        IrValue *mv = &L->b->values.data[L->lea[v] - 1];
+        int64_t m = 0, add = 0;
+        int x;
+        if (mv->kind == IRK_SHL) {
+            x = mv->a;
+            ir_is_const(L->b, mv->b, &m);
+            m = (int64_t)1 << m;
+        } else {
+            x = ir_is_const(L->b, mv->b, &m) ? mv->a : mv->b;
+            if (x == mv->b) ir_is_const(L->b, mv->a, &m);
+        }
+        ir_is_const(L->b, c, &add);
+        const char *r = ir_regs[L->loc[x]];
+        char sign = add < 0 ? '-' : '+';
+        long long mag = add < 0 ? -(long long)add : (long long)add;
+        if (m == 2) ir_emitf(L, "    lea %s, [%s + %s %c %lld]", d, r, r, sign, mag);
+        else if (m == 4 || m == 8) ir_emitf(L, "    lea %s, [%s*%lld %c %lld]", d, r, (long long)m, sign, mag);
+        else ir_emitf(L, "    lea %s, [%s + %s*%lld %c %lld]", d, r, r, (long long)(m - 1), sign, mag);
+    } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && (k == 2 || k == 3 || k == 5 || k == 9)
+        && !ir_is_const(L->b, a, NULL)) {
+        /* x * 2, 3, 5, 9: lea (one cycle, not imul's three) */
+        const char *x = ir_get(L, a, "r15");
+        if (k == 2) ir_emitf(L, "    lea %s, [%s + %s]", d, x, x);
+        else ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, x, (long long)(k - 1));
+    } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k)) {
         char *s = ir_src(L, a, "r15");
         ir_emitf(L, "    imul %s, %s, %lld", d, s, (long long)k);
         free(s);
@@ -20492,6 +20519,16 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
         case IRK_SHL: case IRK_SHR: case IRK_SAR: {
             static const char *const ops[] = {"shl", "shr", "sar"};
             const char *d = ir_dest(L, v);
+            int sh = (int)(L->b->values.data[val->b].k & 63);
+            if (val->kind == IRK_SHL && sh >= 1 && sh <= 3 && !ir_in_reg(L, val->a, d)
+                && !ir_is_const(L->b, val->a, NULL) && L->loc[val->a] < IR_SLOT) {
+                /* into another register: lea */
+                const char *x = ir_regs[L->loc[val->a]];
+                if (sh == 1) ir_emitf(L, "    lea %s, [%s + %s]", d, x, x);
+                else ir_emitf(L, "    lea %s, [%s*%d]", d, x, 1 << sh);
+                ir_store_dest(L, v, d);
+                return;
+            }
             if (!ir_in_reg(L, val->a, d)) {
                 char *s = ir_src(L, val->a, "r15");
                 ir_emitf(L, "    mov %s, %s", d, s);
@@ -20988,6 +21025,48 @@ static void ir_find_rmw(IrLower *L) {
     }
 }
 
+/* x * (2, 3, 4, 5, 8, 9) + k (a product or a shift), the product read
+ * nowhere else and made just before the add (constants aside), x in a
+ * register: one lea (L->lea). */
+static void ir_find_lea(IrLower *L) {
+    IrBuilder *b = L->b;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 1; i < blk->insns.len; i++) {
+            int v = blk->insns.data[i];
+            IrValue *a = &b->values.data[v];
+            int64_t k, m;
+            if (a->kind != IRK_ADD || a->a < 0 || a->b < 0) continue;
+            int mul = ir_is_const(b, a->b, &k) ? a->a : ir_is_const(b, a->a, &k) ? a->b : -1;
+            if (mul < 0 || !ir_imm32(k) || L->uses[mul] != 1) continue;
+            IrValue *mv = &b->values.data[mul];
+            if ((mv->kind != IRK_MUL && mv->kind != IRK_SHL) || mv->a < 0 || mv->b < 0) continue;
+            int x;
+            if (mv->kind == IRK_SHL) {
+                x = ir_is_const(b, mv->b, &m) && m >= 1 && m <= 3 ? mv->a : -1;
+                m = (int64_t)1 << m;
+            } else {
+                x = ir_is_const(b, mv->b, &m) ? mv->a : ir_is_const(b, mv->a, &m) ? mv->b : -1;
+            }
+            if (x < 0 || (m != 2 && m != 3 && m != 4 && m != 5 && m != 8 && m != 9) || ir_is_const(b, x, NULL)) continue;
+            if (!ir_has_loc(L, x) || L->loc[x] >= IR_SLOT) continue;
+            size_t j = i;
+            bool next = false;
+            while (j > 0) {
+                int u = blk->insns.data[--j];
+                if (u == mul) {
+                    next = true;
+                    break;
+                }
+                if (b->values.data[u].kind != IRK_CONST) break;
+            }
+            if (!next) continue;
+            L->lea[mul] = -1;
+            L->lea[v] = mul + 1;
+        }
+    }
+}
+
 /* The load a block's fused test (its last instruction) reads and nothing
  * else does, made just before it, with its address in registers: the test
  * reads the memory itself.  -1 when none. */
@@ -21131,7 +21210,7 @@ static void ir_lower(IrLower *L) {
         int pos = L->bstart[bi] + 2;
         for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
-            if (v == L->fused_load || L->rmw[v] == -1) continue;
+            if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1) continue;
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
             if ((b->values.data[v].kind == IRK_CALL && ir_clobbers(&b->values.data[v]) == IR_ALL_REGS)
@@ -21455,6 +21534,8 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     ir_allocate(&L);
     L.rmw = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     ir_find_rmw(&L);
+    L.lea = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    ir_find_lea(&L);
     if (g_ir_dump) ir_dump(b, name, &L);
     if (g_ir_report) fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)\n", name,
                              regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots);
@@ -21477,6 +21558,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.ranges);
     free(L.saved);
     free(L.rmw);
+    free(L.lea);
     free(L.ret_reg);
     VEC_FREE(&L.stubs);
 }

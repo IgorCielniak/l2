@@ -18001,6 +18001,28 @@ static void ir_fold_known(IrBuilder *b) {
                 }
                 continue;
             }
+            /* x op k that is x: and with -1 (or with 1, of a flag), or, xor, add, sub and
+             * shifts by 0, mul by 1 */
+            int same = -1;
+            for (int side = 0; side < 2 && same < 0 && !unary && v->kind != IRK_CMP; side++) {
+                int x = side ? v->b : v->a, kv = side ? v->a : v->b;
+                int64_t c;
+                if (x < 0 || !ir_is_const(b, kv, &c)) continue;
+                bool comm = v->kind == IRK_ADD || v->kind == IRK_AND || v->kind == IRK_OR || v->kind == IRK_XOR
+                            || v->kind == IRK_MUL;
+                if (side && !comm) continue;
+                if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x))))
+                    || (c == 0 && (v->kind == IRK_ADD || v->kind == IRK_SUB || v->kind == IRK_OR || v->kind == IRK_XOR
+                                   || v->kind == IRK_SHL || v->kind == IRK_SHR || v->kind == IRK_SAR))
+                    || (c == 1 && v->kind == IRK_MUL)) same = x;
+            }
+            if (same >= 0) {
+                v->kind = IRK_CONST;    /* dropped; its uses read x */
+                v->a = v->b = v->c = -1;
+                ir_substitute(b, id, same);
+                t = &b->blocks[b->order.data[oi]];
+                continue;
+            }
             if (!ir_is_const(b, v->a, &p) || (!unary && !ir_is_const(b, v->b, &q))) continue;
             if (!ir_eval(v->kind, p, q, v->k, &r)) continue;
             v->kind = IRK_CONST;
@@ -19698,6 +19720,11 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
         cc = ir_mirror[cc];
     }
     const char *x = ir_get(L, a, "r11");
+    int64_t k;
+    if (ir_is_const(L->b, c, &k) && k == 0) {
+        ir_emitf(L, "    test %s, %s", x, x);     /* (the same flags, shorter) */
+        return cc;
+    }
     char *y = ir_src(L, c, "r15");
     ir_emitf(L, "    cmp %s, %s", x, y);
     free(y);

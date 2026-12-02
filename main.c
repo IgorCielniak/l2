@@ -19120,6 +19120,68 @@ static void ir_split_branch(IrBuilder *b, int xi, int *uses, IntVec *made) {
     }
 }
 
+/* A loop counting down by one while the count is above 0, from counts
+ * above 0 (a `for` loop): the count is 0 or more where it is tested, so the
+ * test is count != 0 (the zero flag its decrement leaves). */
+static void ir_count_loops(IrBuilder *b) {
+    int zero = ir_const(b, 0);
+    IrDom d;
+    ir_dominators(b, &d);
+    IntVec facts;
+    VEC_INIT(&facts);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (t->term != IRT_BRANCH || t->cond < 0 || t->then_e.target == t->else_e.target) continue;
+        IrValue *c = &b->values.data[t->cond];
+        int64_t k;
+        if (c->kind != IRK_CMP || c->k != 3 || c->a < 0 || !ir_is_const(b, c->b, &k) || k != 0) continue;
+        int x = c->a;
+        IrValue *xv = &b->values.data[x];
+        if (xv->kind != IRK_ADD) continue;
+        int p = -1;
+        if (ir_is_const(b, xv->b, &k) && k == -1) p = xv->a;
+        else if (ir_is_const(b, xv->a, &k) && k == -1) p = xv->b;
+        if (p < 0 || b->values.data[p].kind != IRK_PARAM) continue;
+        int h = b->values.data[p].block, at = (int)b->values.data[p].k;
+        /* every way into the loop's head passes a count above 0 for p: the
+         * way back when x > 0, the others when what they know says so */
+        bool ok = true, back = false;
+        for (size_t oj = 0; oj < b->order.len && ok; oj++) {
+            int qi = b->order.data[oj];
+            IrBlock *q = &b->blocks[qi];
+            for (int e = 0; e < 2 && ok; e++) {
+                if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
+                IrEdge *edge = e ? &q->else_e : &q->then_e;
+                if (edge->target != h) continue;
+                if ((size_t)at >= edge->args.len) {
+                    ok = false;
+                    break;
+                }
+                int a = edge->args.data[at];
+                if (qi == bi && e == 0 && a == x) {
+                    back = true;
+                    continue;
+                }
+                int64_t ka;
+                if (ir_is_const(b, a, &ka)) {
+                    if (ka < 1) ok = false;
+                    continue;
+                }
+                ir_block_facts(b, &d, qi, &facts);
+                if (q->term == IRT_BRANCH && q->cond >= 0 && q->then_e.target != q->else_e.target) {
+                    VEC_PUSH(&facts, q->cond);
+                    VEC_PUSH(&facts, e ? 0 : 1);
+                }
+                if (ir_decide(b, &facts, -1, a, zero, 3) != 1) ok = false;
+            }
+        }
+        if (ok && back) b->values.data[t->cond].k = 1;
+    }
+    VEC_FREE(&facts);
+    ir_dom_free(b, &d);
+}
+
 /* Branches on `a and b`, `a or b` and x == 0 split (ir_split_branch), the
  * blocks made placed after the block they come from. */
 static void ir_split_branches(IrBuilder *b) {
@@ -20128,6 +20190,27 @@ static void ir_emit_binary(IrLower *L, int v) {
     ir_store_dest(L, v, d);
 }
 
+/* Whether the flags the instruction just emitted left are those `test reg,
+ * reg` makes, for condition cc: and, or and xor of reg leave them all; add,
+ * sub, neg, inc and dec the zero flag (not the overflow flag a signed
+ * comparison reads). */
+static bool ir_flags_hold(IrLower *L, const char *reg, int cc) {
+    StrVec *text = L->out->text;
+    if (!text->len) return false;
+    const char *line = text->data[text->len - 1];
+    if (strncmp(line, "    ", 4) != 0) return false;
+    line += 4;
+    static const char *const logic[] = {"and ", "or ", "xor ", NULL};
+    static const char *const arith[] = {"add ", "sub ", "neg ", "inc ", "dec ", NULL};
+    size_t n = 0;
+    bool all = false;
+    for (int i = 0; logic[i] && !n; i++) if (strncmp(line, logic[i], strlen(logic[i])) == 0) n = strlen(logic[i]), all = true;
+    for (int i = 0; arith[i] && !n; i++) if (strncmp(line, arith[i], strlen(arith[i])) == 0) n = strlen(arith[i]);
+    if (!n || (!all && cc > 1)) return false;
+    size_t r = strlen(reg);
+    return strncmp(line + n, reg, r) == 0 && (line[n + r] == ',' || line[n + r] == '\0');
+}
+
 /* cmp of a and c for condition cc (mirrored when a is a constant); the
  * condition the flags then answer. */
 static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
@@ -20140,7 +20223,7 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
     const char *x = ir_get(L, a, "r11");
     int64_t k;
     if (ir_is_const(L->b, c, &k) && k == 0) {
-        ir_emitf(L, "    test %s, %s", x, x);     /* (the same flags, shorter) */
+        if (!ir_flags_hold(L, x, cc)) ir_emitf(L, "    test %s, %s", x, x);     /* (the same flags, shorter) */
         return cc;
     }
     char *y = ir_src(L, c, "r15");
@@ -20754,7 +20837,7 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
             ir_emitf(L, "    cmp qword [rsp + %d], 0", 8 * (L->loc[blk->cond] - IR_SLOT));
         } else {
             const char *r = ir_regs[L->loc[blk->cond]];
-            ir_emitf(L, "    test %s, %s", r, r);
+            if (!ir_flags_hold(L, r, 1)) ir_emitf(L, "    test %s, %s", r, r);
         }
         cc = 1;   /* ne */
     }
@@ -21276,6 +21359,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_if_convert);
     IR_PASS(ir_thread_jumps);
     IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_count_loops);
     IR_PASS(ir_split_branches);
     IR_PASS(ir_drop_same_puts);
     IR_PASS(ir_drop_dead_puts);

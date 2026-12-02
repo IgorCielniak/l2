@@ -17734,6 +17734,67 @@ static void ir_simplify_flags(IrBuilder *b) {
     free(repl);
 }
 
+static bool ir_edges_same(IrBuilder *b, IrEdge *x, IrEdge *y) {
+    if (x->target != y->target || x->args.len != y->args.len) return false;
+    for (size_t i = 0; i < x->args.len; i++) {
+        int p = x->args.data[i], q = y->args.data[i];
+        int64_t kp, kq;
+        if (p == q || (ir_is_const(b, p, &kp) && ir_is_const(b, q, &kq) && kp == kq)) continue;
+        return false;
+    }
+    return true;
+}
+
+/* y < 0 going one way and, after it, y >= n (n a constant, 0 or more)
+ * going the same way (same target, same values): one test, y >= n unsigned. */
+static void ir_fuse_bounds(IrBuilder *b) {
+    int *preds = ir_pred_counts(b);
+    int *uses = ir_use_counts(b);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int ai = b->order.data[oi];
+        IrBlock *a = &b->blocks[ai];
+        if (a->term != IRT_BRANCH || a->cond < 0) continue;
+        IrValue *c1 = &b->values.data[a->cond];
+        int64_t zero, n;
+        if (c1->kind != IRK_CMP || !ir_is_const(b, c1->b, &zero) || zero != 0 || uses[a->cond] != 1) continue;
+        if (c1->k != 2 && c1->k != 5) continue;     /* y < 0 or y >= 0 */
+        IrEdge *out1 = c1->k == 2 ? &a->then_e : &a->else_e;
+        int bi = c1->k == 2 ? a->else_e.target : a->then_e.target;
+        IrBlock *bb = &b->blocks[bi];
+        if (bi == ai || preds[bi] != 1 || bb->params.len || bb->insns.len != 1 || bb->term != IRT_BRANCH
+            || bb->cond != bb->insns.data[0]) continue;
+        IrValue *c2 = &b->values.data[bb->cond];
+        if (c2->kind != IRK_CMP || c2->a != c1->a || !ir_is_const(b, c2->b, &n) || n < 0) continue;
+        if (c2->k != 5 && c2->k != 2) continue;     /* y >= n or y < n */
+        IrEdge *out2 = c2->k == 5 ? &bb->then_e : &bb->else_e;
+        IrEdge *in2 = c2->k == 5 ? &bb->else_e : &bb->then_e;
+        if (!ir_edges_same(b, out1, out2)) continue;
+        /* a: y >= n unsigned goes out (then), else on as b went (b goes) */
+        bool was_lt = c1->k == 2;
+        IntVec in_args = in2->args;
+        int in_target = in2->target;
+        VEC_INIT(&in2->args);
+        in2->target = -1;
+        bb->term = IRT_NONE;
+        a = &b->blocks[ai];
+        if (was_lt) {
+            VEC_FREE(&a->else_e.args);
+        } else {
+            VEC_FREE(&a->then_e.args);
+            a->then_e = a->else_e;
+        }
+        a->else_e.target = in_target;
+        a->else_e.args = in_args;
+        c1 = &b->values.data[a->cond];
+        c1->k = 9;
+        c1->b = c2->b;
+        preds[bi] = 0;
+    }
+    free(preds);
+    free(uses);
+    ir_prune_unreachable(b);
+}
+
 /* Instructions whose operands became constants (a parameter replaced by
  * what its one way in passes) are constants; branches on constants jump. */
 static void ir_fold_known(IrBuilder *b) {
@@ -19848,6 +19909,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_simplify_params(b);
     ir_fold_known(b);
     ir_simplify_flags(b);
+    ir_fuse_bounds(b);
     ir_prune_unreachable(b);
     ir_gvn(b);
     ir_simplify_params(b);

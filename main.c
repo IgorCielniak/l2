@@ -16411,6 +16411,7 @@ typedef struct {
      * is below its arguments' cells, which hold them, as a word's on the
      * stack do (kept over restarts) */
     bool stack_calls;
+    Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
 } IrBuilder;
 
 static void ir_fail(IrBuilder *b, char *why) {
@@ -16831,9 +16832,6 @@ static bool fx_word_comment(Word *word, int *in, int *out);
 typedef struct Fx Fx;
 static bool fx_inferred(Fx *inf, int *in, int *out);
 
-/* Whether a word can be called from the SSA form: code of the program
- * (not C, not compile-time) whose effect comment says the cells it takes
- * and leaves; the cells and the return stack are put in memory for it. */
 /* A C function's cells: its arguments in, its result (or none) out; false
  * for a variadic one (its count is on the stack) or one of more results. */
 static bool ir_extern_effect(Word *word, int *in, int *out) {
@@ -16849,6 +16847,10 @@ static bool ir_extern_effect(Word *word, int *in, int *out) {
     return true;
 }
 
+/* Whether a word can be called from the SSA form: code of the program
+ * (not compile-time) whose effect comment says the cells it takes and
+ * leaves, or a C function; the cells and the return stack are put in
+ * memory for it. */
 static bool ir_callable(Word *word, int *in, int *out) {
     if (word->is_extern) {
         int x, y;
@@ -17531,7 +17533,7 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
                 break;
             }
             case OP_WORD:
-                ir_word(b, dictionary_lookup(b->ctx->dictionary, op->data.word));
+                ir_word(b, b->words ? b->words[i] : dictionary_lookup(b->ctx->dictionary, op->data.word));
                 break;
             case OP_LABEL: {
                 int blk = ir_label_block(b, op->data.label);
@@ -20644,6 +20646,11 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     VEC_PUSH(&stack, def->name);
     bool ok = ir_flatten(b, &def->body, ops, &stack, 0, NULL);
     VEC_FREE(&stack);
+    if (ok) {
+        b->words = ir_calloc(ops->len + 1, sizeof(Word *));
+        for (size_t i = 0; i < ops->len; i++)
+            if (ops->data[i].kind == OP_WORD) b->words[i] = dictionary_lookup(ctx->dictionary, ops->data[i].data.word);
+    }
     for (int attempt = 0; ok; attempt++) {
         strmap_init(&b->labels);
         ok = ir_build(b, ops);
@@ -20655,6 +20662,8 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
         b->restart = false;
         ok = true;
     }
+    free(b->words);
+    b->words = NULL;
     if (!ok) {
         if (!b->fail) b->fail = str_dup("the stacks do not settle");
         char *keep = b->fail;

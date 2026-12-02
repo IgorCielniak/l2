@@ -4,6 +4,9 @@ All notable changes to L2 are listed here, newest first.
 
 ## Unreleased
 
+- An `align` in code pads with long nops (at most two for 16 bytes), the same bytes
+  from NASM (run with smartalign, `alignmode p6`) and from the own assemblers, not up
+  to 15 one-byte nops that code falling into an aligned label ran one by one.
 - `N pick` with a constant N is a copy of the value N cells down, read where the stack
   cache has it (a register or the stack's cell), not a call through an index.
 - A flag made by `c1 if c2 else 0 end` and branched on at once (a `while` condition, an
@@ -23,13 +26,17 @@ All notable changes to L2 are listed here, newest first.
   value fused, tests settled by the tests above them dropped, a way into a join whose test
   it settles goes past the join, a branch on `a and b` or `a or b` of tests split into a
   compare and a jump per test, a global's cells addressed as `[rel label + offset]`, and
-  a cell loaded, changed and stored back changed in place (`add qword [mem], 1`);
+  a cell loaded, changed and stored back changed in place (`add qword [mem], 1`), and
+  data stack cells nothing reads after them not written;
   `--dump-ir` prints the form,
   `--ir-report` says which words took it or why not. `test.py --flags` passes compiler
   flags to every test.
 
 ### Fixes
 
+- `--align` aligns a word whose code follows another word's `ret`: the pass over the
+  assembly took an `align` after a `ret` or `jmp` out as code never reached (both
+  compilers).
 - An `else ... if` on one line that one `end` per block turns into nested blocks
   (`if a else b if c else d end e end`): an `else` of an inner block jumped to the
   outermost block's `end`, past the code between the `end`s (`e`). It now jumps

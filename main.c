@@ -19671,6 +19671,9 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
      * arguments where they come */
     if (val->kind == IRK_RRES && *nhints < 8) hints[(*nhints)++] = ir_res_regs[val->k];
     if (val->kind == IRK_ENTRY && L->regmode && val->k < 6 && *nhints < 8) hints[(*nhints)++] = ir_arg_regs[val->k];
+    /* passed to a parameter allocated already (a loop head's): first, a move
+     * on every way round the loop saved */
+    for (size_t i = 0; i < L->passes[v].len; i++) IR_HINT(L->passes[v].data[i]);
     if (val->kind == IRK_PARAM) {
         IrBlock *t = &b->blocks[val->block];
         for (size_t e = 0; e < t->preds.len; e++) {
@@ -19683,8 +19686,6 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
         if (val->kind == IRK_ADD || val->kind == IRK_MUL || val->kind == IRK_AND || val->kind == IRK_OR
             || val->kind == IRK_XOR) IR_HINT(val->b);
     }
-    /* passed to a parameter allocated already (a loop head's) */
-    for (size_t i = 0; i < L->passes[v].len; i++) IR_HINT(L->passes[v].data[i]);
     /* an argument of a register call: its register */
     for (size_t i = 0; i < L->rcall_args[v].len && *nhints < 8; i++) hints[(*nhints)++] = L->rcall_args[v].data[i];
 #undef IR_HINT
@@ -20486,7 +20487,10 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     bool th_ret = ir_edge_returns(L, th), el_ret = ir_edge_returns(L, el);
     bool th_moves = th_ret || ir_edge_moves(L, th), el_moves = el_ret || ir_edge_moves(L, el);
     char *th_label = ir_block_label(L, th->target), *el_label = ir_block_label(L, el->target);
-    if (th->target == next || (el->target == next && th_moves && !el_moves)) {
+    /* (a way back to a loop's head with nothing to move: the jump taken
+     * round the loop is the conditional one) */
+    bool el_back = !el_moves && el->target != next && L->bstart[el->target] <= L->bstart[bi];
+    if (th->target == next || (el->target == next && th_moves && !el_moves) || (el_back && th->target != next)) {
         /* fall into then (or jump to it after its moves) */
         char *to = el_moves ? ir_edge_stub(L, el, bi, 1) : str_dup(el_label);
         ir_emitf(L, "    j%s %s", ir_cc[ir_invert[cc]], to);

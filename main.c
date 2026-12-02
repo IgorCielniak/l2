@@ -18410,6 +18410,32 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
         }
         /* entries come in pairs: the key, then the value it stands for */
         int found = -1;
+        if (v->kind == IRK_MOD) {
+            /* a remainder after the quotient of the same operands: a - q * b
+             * (the division above did not trap: b is not 0) */
+            key.kind = IRK_DIV;
+            for (size_t j = 0; j + 1 < *len; j += 2) {
+                IrKey *e = &(*table)[j];
+                if (e->kind == key.kind && e->a == key.a && e->b == key.b && e->c == key.c && e->k == key.k
+                    && e->scale == key.scale && e->disp == key.disp && e->label == key.label && e->epoch == key.epoch
+                    && e->nargs == key.nargs && memcmp(e->args, key.args, sizeof key.args) == 0) found = (int)(*table)[j + 1].a;
+            }
+            key.kind = IRK_MOD;
+            if (found >= 0) {
+                int x = v->a, y = v->b;
+                int m = ir_value(b, IRK_MUL, found, y, 0);
+                b->values.data[m].block = blk;
+                VEC_PUSH(&t->insns, -1);
+                memmove(&t->insns.data[i + 1], &t->insns.data[i], (t->insns.len - 1 - i) * sizeof(int));
+                t->insns.data[i++] = m;
+                v = &b->values.data[id];
+                v->kind = IRK_SUB;
+                v->a = x;
+                v->b = m;
+                v->k = 0;
+                continue;
+            }
+        }
         for (size_t j = 0; j + 1 < *len; j += 2) {
             IrKey *e = &(*table)[j];
             if (e->kind == key.kind && e->a == key.a && e->b == key.b && e->c == key.c && e->k == key.k
@@ -18570,8 +18596,11 @@ static void ir_gvn(IrBuilder *b) {
     ir_dominators(b, &d);
     IntVec *children = ir_calloc(b->nblocks + 1, sizeof(IntVec));
     for (size_t i = 1; i < d.order.len; i++) VEC_PUSH(&children[d.idom[d.order.data[i]]], d.order.data[i]);
-    int *repl = ir_calloc(b->values.len + 1, sizeof(int));
-    for (size_t i = 0; i < b->values.len; i++) repl[i] = -1;
+    /* (room for the products a remainder after a quotient adds) */
+    size_t room = b->values.len;
+    for (size_t i = 0; i < b->values.len; i++) room += b->values.data[i].kind == IRK_MOD;
+    int *repl = ir_calloc(room + 1, sizeof(int));
+    for (size_t i = 0; i < room; i++) repl[i] = -1;
     int64_t *epoch_end = ir_calloc(b->nblocks + 1, sizeof(int64_t));
     int64_t next_epoch = 1;
     IrKey *table = NULL;

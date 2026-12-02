@@ -679,6 +679,7 @@ typedef struct {
      * from (info_body): small enough to put in place; the stack cache's op
      * its code is; -O3's word it is; the label it pushes. */
     const char *info_body;
+    uint64_t info_hash;      /* the body's text, hashed (a body may change in place) */
     bool info_inline_ok;
     int info_sc_op;
     int info_ir_known;
@@ -15898,10 +15899,13 @@ static void sc_init(StackCache *sc, FunctionEmitter *builder) {
 
 static char *asm_body_key(const char *body);
 
+static void asm_def_info(AsmDefinition *def);
+
 /* The stdlib word a word is, for the cache (by its body), or -1. */
 static int sc_word_op(Word *word) {
     if (!word->asm_def || word->definition || !word->asm_def->body) return -1;
     if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return -1;
+    asm_def_info(word->asm_def);
     return word->asm_def->info_sc_op;
 }
 
@@ -16820,13 +16824,17 @@ static char *ir_body_label(const char *key) {
 static char *ir_label_word(Word *word) {
     if (!word->asm_def || word->definition || !word->asm_def->body) return NULL;
     if (!(word->inline_def || asm_auto_inline_ok(word->asm_def))) return NULL;
+    asm_def_info(word->asm_def);
     return word->asm_def->info_ir_label ? str_dup(word->asm_def->info_ir_label) : NULL;
 }
 
 /* Read the body once (again when it changed). */
 static void asm_def_info(AsmDefinition *def) {
-    if (def->info_body == def->body) return;
+    uint64_t hash = 1469598103934665603ull;
+    for (const unsigned char *c = (const unsigned char *)def->body; *c; c++) hash = (hash ^ *c) * 1099511628211ull;
+    if (def->info_body == def->body && def->info_hash == hash) return;
     def->info_body = def->body;
+    def->info_hash = hash;
     def->info_inline_ok = asm_auto_inline_ok_read(def);
     char *key = asm_body_key(def->body);
     size_t len = strlen(key);

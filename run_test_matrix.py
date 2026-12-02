@@ -93,6 +93,8 @@ class TestMatrix:
             ("l2c -O3 runtime suite", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3"]),
             ("l2c -O3 native backend", ["env", "L2_BACKEND=native", self.python, "test.py", "--compiler", "build/l2c",
                                         "--flags=-O3"]),
+            # (no automatic inlining under --leak-check: the words call each other)
+            ("l2c -O3 leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3", "--leak-check"]),
             *[
                 (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
                 for path in python_tests

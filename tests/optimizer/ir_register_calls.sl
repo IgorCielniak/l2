@@ -3,7 +3,8 @@ import stdlib.sl
 # Words that l2c -O3 calls with their arguments and results in registers
 # (and the same words in every other build): recursion, mutual recursion,
 # several results, an argument cell left alone, a word with no effect
-# comment, calls through a pointer (the stack-convention entry).
+# comment, calls through a pointer (the stack-convention entry), tail
+# recursion.
 
 word fib dup 2 < if else dup 1 - fib swap 2 - fib + end end
 
@@ -30,6 +31,12 @@ word sum_to 0 swap for r@ + end end
 
 word apply_twice dup >r call r> call end
 
+# Tail recursion: at -O3 the last call of each way is a jump.
+#count_down [*, acc | n] -> [* | acc]
+word count_down dup 0 == if drop else swap 1 + swap 1 - count_down end end
+#to_seven [* | n] -> [* | seven]
+word to_seven dup 0 == if drop 7 else 1 - to_seven end end
+
 word main
     20 fib puti cr
     2 3 ack puti cr
@@ -38,5 +45,6 @@ word main
     7 8 keep_below puti 32 putc puti cr
     100 sum_to puti cr
     3 &fib apply_twice puti cr
+    0 50000 count_down puti 32 putc 50000 to_seven puti cr
     0
 end

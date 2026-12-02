@@ -17709,7 +17709,11 @@ static void ir_simplify_flags(IrBuilder *b) {
                 }
                 if (x->kind == IRK_CMP && y->kind == IRK_CMP && x->k == 5 && y->k == 4 && x->a == y->a
                     && ir_is_const(b, x->b, &lo) && ir_is_const(b, y->b, &hi) && lo <= hi) {
-                    int d = ir_value(b, IRK_ADD, x->a, ir_const(b, (int64_t)(0 - (uint64_t)lo)), 0);
+                    /* (making values may move the array: indexes only from here) */
+                    int xa = x->a;
+                    int neg_lo = ir_const(b, (int64_t)(0 - (uint64_t)lo));
+                    int span = ir_const(b, (int64_t)((uint64_t)hi - (uint64_t)lo));
+                    int d = ir_value(b, IRK_ADD, xa, neg_lo, 0);
                     b->values.data[d].block = b->order.data[oi];
                     t = &b->blocks[b->order.data[oi]];
                     /* the subtraction just before the and */
@@ -17720,7 +17724,7 @@ static void ir_simplify_flags(IrBuilder *b) {
                     v = &b->values.data[id];
                     v->kind = IRK_CMP;
                     v->a = d;
-                    v->b = ir_const(b, (int64_t)((uint64_t)hi - (uint64_t)lo));
+                    v->b = span;
                     v->k = 8;
                 }
             }
@@ -18400,6 +18404,32 @@ static void ir_thread_jumps(IrBuilder *b) {
     ir_prune_unreachable(b);
 }
 
+/* A jump to a block that only returns: the return itself, its values
+ * read as the jump passes them (calls before it can then be jumps). */
+static void ir_dup_returns(IrBuilder *b) {
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        if (blk->term != IRT_JUMP) continue;
+        IrBlock *r = &b->blocks[blk->then_e.target];
+        if (r->insns.len || r->term != IRT_RET || blk->then_e.target == b->order.data[oi]) continue;
+        IntVec vals;
+        VEC_INIT(&vals);
+        for (size_t i = 0; i < r->ret_vals.len; i++) {
+            int x = r->ret_vals.data[i];
+            IrValue *xv = &b->values.data[x];
+            if (xv->kind == IRK_PARAM && xv->block == blk->then_e.target) x = blk->then_e.args.data[xv->k];
+            VEC_PUSH(&vals, x);
+        }
+        VEC_FREE(&blk->then_e.args);
+        blk->then_e.target = -1;
+        blk->term = IRT_RET;
+        blk->ret_base = r->ret_base;
+        blk->ret_mem = r->ret_mem;
+        blk->ret_vals = vals;
+    }
+    ir_prune_unreachable(b);
+}
+
 /* Loads and stores take their address arithmetic into the instruction:
  * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
 static void ir_fold_addresses(IrBuilder *b) {
@@ -18536,6 +18566,7 @@ typedef struct {
     IntVec *passes;        /* value -> the parameters it is passed to */
     IntVec *rcall_args;    /* value -> the argument registers register calls take it in */
     StrVec stubs;          /* code of the edges' moves, after the word */
+    int tail_call;         /* the call emitted as a jump (the last of its block, before a ret), -1 */
 } IrLower;
 
 static bool ir_has_loc(IrLower *L, int v) { return v >= 0 && L->loc[v] != IR_NOLOC; }
@@ -19180,6 +19211,7 @@ static void ir_emit_div(IrLower *L, int v) {
 /* In ir_parallel_moves' values: the location loc itself. */
 #define IR_FROM_LOC(loc) (-1000 - (loc))
 static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int *values);
+static void ir_emit_frame_end(IrLower *L);
 
 /* A load's or store's memory operand: [base + index * scale + disp], the
  * base and index put in the scratch registers given when they are not in
@@ -19233,7 +19265,10 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
             if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
-            else ir_emitf(L, "    call %s", val->label);
+            else if (v == L->tail_call) {
+                ir_emit_frame_end(L);
+                ir_emitf(L, "    jmp %s", val->label);
+            } else ir_emitf(L, "    call %s", val->label);
             return;
         }
         case IRK_RPOP:
@@ -19248,6 +19283,12 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             int dst[6];
             for (int i = 0; i < val->nargs; i++) dst[i] = ir_arg_regs[i];
             ir_parallel_moves(L, val->nargs, dst, val->args);
+            if (v == L->tail_call) {
+                /* its results are this word's: theirs is the return */
+                ir_emit_frame_end(L);
+                ir_emitf(L, "    jmp %s", val->label);
+                return;
+            }
             ir_emitf(L, "    call %s", val->label);
             IrBlock *blk = &L->b->blocks[val->block];
             int rdst[4], rsrc[4], n = 0;
@@ -19519,10 +19560,14 @@ static bool ir_edge_moves(IrLower *L, IrEdge *edge) {
 
 static char *ir_block_label(IrLower *L, int blk) { return str_printf("L_ir%d_%d", L->word, blk); }
 
-static void ir_emit_epilogue(IrLower *L) {
+static void ir_emit_frame_end(IrLower *L) {
     if (L->nslots) ir_emitf(L, "    add rsp, %d", 8 * L->nslots);
     if (L->pushed & (1 << 7)) ir_emitf(L, "    pop r14");
     if (L->pushed & (1 << 0)) ir_emitf(L, "    pop rbx");
+}
+
+static void ir_emit_epilogue(IrLower *L) {
+    ir_emit_frame_end(L);
     ir_emitf(L, "    ret");
 }
 
@@ -19626,6 +19671,37 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     free(el_label);
 }
 
+/* A block's call that can be a jump: it ends the block (nothing but its
+ * results after it), the block returns, and what it returns is what the
+ * call left: the stacks as they are (a word on the stack), or the call's
+ * results in its registers (a register body calling one); -1 when none. */
+static int ir_tail_call(IrLower *L, IrBlock *blk) {
+    if (!emit_tail_calls || blk->term != IRT_RET || !blk->insns.len) return -1;
+    IrBuilder *b = L->b;
+    size_t i = blk->insns.len;
+    int nres = 0;
+    while (i > 0) {
+        IrValue *v = &b->values.data[blk->insns.data[i - 1]];
+        if (v->kind == IRK_RRES) nres++;
+        else if (!(v->kind == IRK_CONST && v->a < 0)) break;
+        i--;
+    }
+    if (!i) return -1;
+    int c = blk->insns.data[i - 1];
+    IrValue *call = &b->values.data[c];
+    if (call->kind == IRK_CALL && !call->asm_def && !call->disp && !L->regmode && !nres && !blk->ret_vals.len
+        && blk->ret_base == 0 && blk->ret_mem) return c;
+    if (call->kind == IRK_RCALL && L->regmode && nres == call->k && (int)blk->ret_vals.len == call->k) {
+        /* the results returned in order, nothing else */
+        for (size_t r = 0; r < blk->ret_vals.len; r++) {
+            IrValue *rv = &b->values.data[blk->ret_vals.data[r]];
+            if (rv->kind != IRK_RRES || rv->disp != c || rv->k != (int64_t)r) return -1;
+        }
+        return c;
+    }
+    return -1;
+}
+
 /* A value living across a call in a register: stored to its slot when made. */
 static void ir_save(IrLower *L, int v) {
     if (L->saved[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
@@ -19696,6 +19772,7 @@ static void ir_lower(IrLower *L) {
         if (blk->term == IRT_BRANCH && blk->insns.len && blk->insns.data[blk->insns.len - 1] == blk->cond
             && b->values.data[blk->cond].kind == IRK_CMP && L->uses[blk->cond] == 1) fused = true;
         for (size_t i = 0; i < blk->params.len; i++) ir_save(L, blk->params.data[i]);
+        L->tail_call = ir_tail_call(L, blk);
         int pos = L->bstart[bi] + 2;
         for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
@@ -19712,7 +19789,8 @@ static void ir_lower(IrLower *L) {
                 }
             }
         }
-        ir_emit_term(L, bi, fused);
+        if (L->tail_call < 0) ir_emit_term(L, bi, fused);
+        L->tail_call = -1;
     }
     for (size_t i = 0; i < L->stubs.len; i++) emit_line(L->out, L->stubs.data[i]);
     free(loop_head);
@@ -19915,6 +19993,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_simplify_params(b);
     ir_fold_known(b);
     ir_prune_unreachable(b);
+    ir_dup_returns(b);
     ir_fold_addresses(b);
     ir_verify(b, def->name, "after the passes");
     return true;
@@ -19929,6 +20008,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.out = out;
     L.word = g_ir_words++;
     L.regmode = regmode;
+    L.tail_call = -1;
     L.nvals = (int)b->values.len;
     L.loc = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     L.start = ir_calloc((size_t)L.nvals + 1, sizeof(int));

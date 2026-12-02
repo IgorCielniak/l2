@@ -55,6 +55,9 @@ All notable changes to L2 are listed here, newest first.
   those a generator or an async task runs) are not checked.
 - A failing `--check-dstack` or `--check-rstack` check ends the whole program
   with exit status 134, not only the thread it fails in.
+- `test.py` stops a test's program after 300 seconds by default
+  (`--runtime-timeout`, or the test's `runtime_timeout`): a program that hangs
+  fails its test instead of stopping the suite.
 
 ## 0.1.0
 

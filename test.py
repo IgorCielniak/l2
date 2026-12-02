@@ -1672,7 +1672,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="compile eligible non-example tests with compiler --script mode (compile-time execution, no runtime artifact)",
     )
-    parser.add_argument("--runtime-timeout", type=float, default=None, help="timeout in seconds for runtime execution")
+    parser.add_argument("--runtime-timeout", type=float, default=300,
+                        help="timeout in seconds for running a test's program (default 300; a test's runtime_timeout "
+                             "comes first), so a program that hangs fails rather than stopping the suite")
     parser.add_argument("--compiler", default=None,
                         help="the compiler to test: an executable such as build/l2c (default: main.py)")
     parser.add_argument("--flags", default="",

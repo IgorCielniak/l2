@@ -19684,6 +19684,12 @@ static void ir_split_branch(IrBuilder *b, int xi, int *uses, IntVec *made) {
     }
 }
 
+/* (asked where block g_ir_ctx_blk runs: the branches that lead only there
+ * tell of the values; a parameter's arguments where their ways in leave) */
+static IrDom *g_ir_ctx_dom;
+static int g_ir_ctx_blk;
+static bool ir_nonneg(IrBuilder *b, int v);
+
 /* A loop counting down by one while the count is above 0, from counts
  * above 0 (a `for` loop): the count is 0 or more where it is tested, so the
  * test is count != 0 (the zero flag its decrement leaves). */
@@ -19739,6 +19745,13 @@ static void ir_count_loops(IrBuilder *b) {
                 }
                 if (ir_decide(b, &facts, -1, a, zero, 3) != 1) ok = false;
             }
+        }
+        if (!(ok && back)) {
+            /* (or x is 0 or more where it is tested, from what the ways round tell) */
+            g_ir_ctx_dom = &d;
+            g_ir_ctx_blk = bi;
+            ok = back = ir_nonneg(b, x);
+            g_ir_ctx_dom = NULL;
         }
         if (ok && back) b->values.data[t->cond].k = 1;
     }
@@ -21389,8 +21402,6 @@ static int g_ir_nn_budget;
 static int g_ir_assumed[8], g_ir_nassumed;
 static bool g_ir_assumed_pos[8];
 enum { IR_EDGE_NONNEG = 1, IR_EDGE_POS = 2, IR_EDGE_NONZERO = 4 };
-static IrDom *g_ir_ctx_dom;     /* (asked where block g_ir_ctx_blk runs: the branches that lead only there) */
-static int g_ir_ctx_blk;
 static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth);
 static int ir_edge_sign(IrBuilder *b, IrBlock *t, int e, int u);
 
@@ -21448,6 +21459,7 @@ static bool ir_sign_param(IrBuilder *b, int v, bool pos, int depth) {
     if (g_ir_nassumed >= 8) return false;
     int blk = x->block;
     int64_t idx = x->k;
+    int ctx = g_ir_ctx_blk;
     for (int strong = 1; strong >= (pos ? 1 : 0); strong--) {
         g_ir_assumed[g_ir_nassumed] = v;
         g_ir_assumed_pos[g_ir_nassumed] = strong;
@@ -21455,6 +21467,8 @@ static bool ir_sign_param(IrBuilder *b, int v, bool pos, int depth) {
         bool any = false, ok = true;
         for (size_t oi = 0; oi < b->order.len && ok; oi++) {
             IrBlock *t = &b->blocks[b->order.data[oi]];
+            /* (an argument is what it is where its way in leaves, not where v is asked about) */
+            g_ir_ctx_blk = b->order.data[oi];
             for (int e = 0; e < 2 && ok; e++) {
                 if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
                 IrEdge *edge = e ? &t->else_e : &t->then_e;
@@ -21467,6 +21481,7 @@ static bool ir_sign_param(IrBuilder *b, int v, bool pos, int depth) {
             }
         }
         g_ir_nassumed--;
+        g_ir_ctx_blk = ctx;
         if (ok && any) return true;
     }
     return false;

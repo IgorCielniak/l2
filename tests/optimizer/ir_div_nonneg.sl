@@ -6,7 +6,9 @@ import stdlib.sl
 # value every way in passes one, a for loop's count and it less 1, a
 # value a branch the block is reached by alone tests); a dividend that may
 # be less than 0 keeps it (a loop's value its way in does not test, a
-# branch testing it less than a value more than 0).
+# branch testing it less than a value more than 0, a loop's value what a
+# branch tests of the value passed round the loop does not tell of: that
+# is the next one).
 
 #masked [* | x] -> [*, q | r]
 word masked 2147483647 band dup 1000000 / swap 1000000 % end noinline
@@ -28,6 +30,10 @@ word joined if 255 band else 15 band end 10 % end noinline
 
 #counts [* | n] -> [* | s]
 word counts 0 swap for r@ 7 % + r@ 1 - 4 / + end end noinline
+
+# its count read in a branch of the body, its way back through a join
+#counts_join [* | n] -> [* | s]
+word counts_join 0 swap for r@ 4 < if r@ 3 % + else r@ 1 + 2 / + end end end noinline
 
 #walk [* | x] -> [* | s]
 word walk
@@ -51,6 +57,20 @@ word below5 dup 5 < if 4 / else drop 0 end end noinline
 #nested_guard [*, x | f] -> [* | v]
 word nested_guard over 0 > if if 8 % else 3 / end else drop drop 0 end end noinline
 
+#flip [* | n] -> [* | s]
+word flip
+    0 7 rot
+    for
+        dup neg
+        dup 0 > if
+            over 4 /
+            >r rot r> + rot rot
+        end
+        nip
+    end
+    drop
+end noinline
+
 # may be less than 0: as it was
 #signed [*, x | y] -> [* | v]
 word signed bor 8 / end noinline
@@ -62,6 +82,7 @@ word main
     -1 rem_of_rem puti 32 putc 1000 1 joined puti 32 putc 1000 0 joined puti cr
     30 counts puti 32 putc 0 counts puti 32 putc -3 counts puti 32 putc 5 walk puti 32 putc -3 walk puti cr
     47 guarded puti 32 putc -47 guarded puti 32 putc 9 ge10 puti 32 putc 47 ge10 puti 32 putc -7 below5 puti 32 putc 3 below5 puti 32 putc 29 1 nested_guard puti 32 putc 29 0 nested_guard puti 32 putc -29 1 nested_guard puti cr
+    4 flip puti 32 putc 5 flip puti 32 putc 9 counts_join puti 32 putc 0 counts_join puti cr
     -64 1 signed puti 32 putc -63 0 signed puti 32 putc 64 0 signed puti cr
     0
 end

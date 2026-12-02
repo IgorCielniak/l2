@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Randomized check of l2c's -O3 SSA form: random words of plain stack code
-(shuffles, arithmetic, comparisons, constant shifts and divisions, pick,
+(shuffles, arithmetic, comparisons, constant shifts and divisions (some
+where branches tell the dividend's sign, or that of the value a loop
+passes round), pick,
 memory (a global's cell, a block's cells and bytes at offsets known and
 not), the return stack, `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
@@ -160,6 +162,17 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             # :asm put in place that keeps to its cells: one value in, two out
             out.append("cdup2")
             d += 1
+        elif choice < 0.85 and nest < 2 and d >= 1:
+            # divisions by constants where branches tell the dividend's sign, or where
+            # they tell that of the value passed round a loop (the next one, not this)
+            div = f"{rng.choice([2, 4, 8, 3, 10, -4, 7])} {rng.choice(['/', '%'])}"
+            test = f"{rng.choice([-3, -1, 0, 1, 4, 10])} {rng.choice(COMPARE)}"
+            if rng.random() < 0.5:
+                out.append(f"dup {test} if dup {div} + else dup {div} - end")
+            else:
+                step = rng.choice(["neg", "3 -", "1 +", "-3 *", "2 /", "5 swap -"])
+                out.append(f"{rng.choice([-9, -1, 0, 1, 7, 22])} {rng.randint(0, 5)} for "
+                           f"dup {step} dup {test} if over {div} >r rot r> + rot rot end nip end drop")
         elif choice < 0.87 and nest < 2 and d >= 1:
             inner = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
             if rng.random() < 0.3:

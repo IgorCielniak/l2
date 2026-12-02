@@ -808,7 +808,8 @@ stack values, return-stack values (`for` counters) and `with` locals become valu
 in registers, given out by linear scan over the whole word, across its branches
 and loops. Words of up to 64 operations are inlined into it (a word into itself
 once). On the form: value numbering, if-conversion to `cmov`, loop rotation,
-addressing modes (a global's cells read and written as `[rel label + offset]`),
+addressing modes (a global's cells read and written as `[rel label + offset]`, a
+cell loaded, changed and stored back changed in place: `add qword [mem], 1`),
 folding of constants, tests that the tests above them settle (dropped, and a way
 into a join whose test it settles goes straight past it), bounds checks of one
 value fused, and a branch on `a and b` or `a or b` of tests made a compare and a

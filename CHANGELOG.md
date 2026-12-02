@@ -22,7 +22,8 @@ All notable changes to L2 are listed here, newest first.
   numbering, if-conversion to cmov, loop rotation, loops aligned, bounds checks of one
   value fused, tests settled by the tests above them dropped, a way into a join whose test
   it settles goes past the join, a branch on `a and b` or `a or b` of tests split into a
-  compare and a jump per test, and a global's cells addressed as `[rel label + offset]`;
+  compare and a jump per test, a global's cells addressed as `[rel label + offset]`, and
+  a cell loaded, changed and stored back changed in place (`add qword [mem], 1`);
   `--dump-ir` prints the form,
   `--ir-report` says which words took it or why not. `test.py --flags` passes compiler
   flags to every test.

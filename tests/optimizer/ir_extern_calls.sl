@@ -26,8 +26,16 @@ word num_plus
     drop atol 7 srandom 100 +
 end noinline
 
+# values kept across a call of a word whose body calls C (in rbx and r14,
+# which that body gives back)
+#keep [*, a | b] -> [* | c]
+word keep
+    2dup 3 * swap 7 * 2swap abs_sum + +
+end noinline
+
 word main
     -3 4 abs_sum puti cr
+    -3 4 keep puti cr
     10 abs_loop puti cr
     "12345" num_plus puti cr
     0

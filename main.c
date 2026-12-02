@@ -20162,7 +20162,8 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
-            bool wrap = L->wrap && !val->ext && v != L->tail_call && (ir_clobbers(val) & IR_CALLEE_SAVED);
+            /* (a C function's call keeps rsp in r14 meanwhile) */
+            bool wrap = L->wrap && v != L->tail_call && (ir_clobbers(val) & IR_CALLEE_SAVED);
             if (wrap && (L->wrap & (1 << 0))) ir_emitf(L, "    push rbx");
             if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    push r14");
             if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
@@ -20703,8 +20704,9 @@ static int ir_fused_load(IrLower *L, IrBlock *blk) {
     return v;
 }
 
-/* Whether a word is called on the stack (not a C function) in a loop: in
- * a block between a jump back and where it goes, in order. */
+/* Whether a call that may change rbx or r14 (of a word on the stack, or of
+ * a C function: its call keeps rsp in r14) is in a loop: in a block between
+ * a jump back and where it goes, in order. */
 static bool ir_stack_call_in_loop(IrBuilder *b) {
     int *pos = ir_calloc(b->nblocks + 1, sizeof(int));
     for (size_t oi = 0; oi < b->order.len; oi++) pos[b->order.data[oi]] = (int)oi;
@@ -20714,7 +20716,7 @@ static bool ir_stack_call_in_loop(IrBuilder *b) {
         bool calls = false;
         for (size_t i = 0; i < blk->insns.len && !calls; i++) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
-            calls = v->kind == IRK_CALL && !v->ext && (ir_clobbers(v) & IR_CALLEE_SAVED);
+            calls = v->kind == IRK_CALL && (ir_clobbers(v) & IR_CALLEE_SAVED);
         }
         for (size_t xi = 0; calls && xi < b->order.len && !found; xi++) {
             IrBlock *x = &b->blocks[b->order.data[xi]];
@@ -20737,9 +20739,9 @@ static void ir_lower(IrLower *L) {
         for (int v = 0; v < L->nvals; v++) {
             if (ir_has_loc(L, v) && L->loc[v] < IR_NREGS && (IR_CALLEE_SAVED & (1 << L->loc[v]))) L->pushed |= 1 << L->loc[v];
         }
-        /* A word called on the stack may change them: those not used here
-         * kept around each such call, when none is in a loop (else for the
-         * whole body). */
+        /* A word called on the stack, or a C function's call (it keeps rsp
+         * in r14), may change them: those not used here kept around each
+         * such call, when none is in a loop (else for the whole body). */
         if (b->stack_calls) {
             int unused = IR_CALLEE_SAVED & ~L->pushed;
             if (unused && !ir_stack_call_in_loop(b)) L->wrap = unused;

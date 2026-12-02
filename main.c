@@ -22011,6 +22011,10 @@ static void ir_emit_edge_ret(IrLower *L, IrEdge *edge) {
  * conditional jump (its label returned). */
 static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
     char *label = str_printf("L_ir%d_%d_%d", L->word, from, which);
+    /* (made already: a loop head's code made again at a way back to it) */
+    size_t ln = strlen(label);
+    for (size_t i = 0; i < L->stubs.len; i++)
+        if (!strncmp(L->stubs.data[i], label, ln) && !strcmp(L->stubs.data[i] + ln, ":")) return label;
     /* The stub goes after the word: its lines are taken back out of the
      * text into L->stubs. */
     StrVec *text = L->out->text;
@@ -22028,28 +22032,88 @@ static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
     text->len = before;
     return label;
 }
+static void ir_save(IrLower *L, int v);
+static int ir_fused_load(IrLower *L, IrBlock *blk);
 
-static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
-    IrBlock *blk = &L->b->blocks[bi];
-    int next = L->next[bi];
-    if (blk->term == IRT_RET) {
-        ir_emit_ret(L, blk);
-        return;
+
+/* A branch on a comparison made just before, read nowhere else: the
+ * comparison's flags (on x and k: a test of x with k). */
+static bool ir_block_fused(IrLower *L, IrBlock *blk) {
+    IrBuilder *b = L->b;
+    if (blk->term != IRT_BRANCH || !blk->insns.len || blk->insns.data[blk->insns.len - 1] != blk->cond
+        || L->uses[blk->cond] != 1) return false;
+    IrValue *cv = &b->values.data[blk->cond];
+    int64_t k;
+    if (cv->kind == IRK_CMP) return true;
+    return cv->kind == IRK_AND && (ir_is_const(b, cv->a, &k) != ir_is_const(b, cv->b, &k)) && ir_imm32(k);
+}
+
+/* Whether a block's jump back to loop head h can be h's code made again
+ * (its test and branch, not a jump to them): h a branch of a few
+ * instructions and no calls, not where the frame is made, falling into
+ * the loop's body with nothing to move (the branch made again jumps
+ * there). */
+static bool ir_rotate_ok(IrLower *L, int bi, int h) {
+    IrBuilder *b = L->b;
+    IrBlock *hb = &b->blocks[h];
+    if (hb->term != IRT_BRANCH || h == bi || L->bstart[h] > L->bstart[bi] || h == L->frame_head
+        || h == b->order.data[0] || ir_pass_off("ir_rotate")) return false;
+    IrEdge *th = &hb->then_e, *el = &hb->else_e;
+    if (th->target == el->target || (th->target != L->next[h] && el->target != L->next[h])) return false;
+    IrEdge *body = th->target == L->next[h] ? th : el;
+    if (ir_edge_returns(L, body) || ir_edge_moves(L, body)) return false;
+    int n = 0;
+    for (size_t i = 0; i < hb->insns.len; i++) {
+        IrValue *x = &b->values.data[hb->insns.data[i]];
+        if (x->kind == IRK_CALL || x->kind == IRK_RCALL || x->kind == IRK_SYSCALL) return false;
+        if (x->kind != IRK_CONST && ++n > 4) return false;
     }
-    if (blk->term == IRT_JUMP) {
-        if (ir_edge_returns(L, &blk->then_e)) {
-            ir_emit_edge_ret(L, &blk->then_e);
-            return;
-        }
-        ir_emit_moves(L, &blk->then_e);
-        if (blk->then_e.target != next) {
-            char *t = ir_block_label(L, blk->then_e.target);
-            ir_emitf(L, "    jmp %s", t);
-            free(t);
-        }
-        return;
+    return true;
+}
+
+static int ir_emit_flags(IrLower *L, IrBlock *blk, bool fused_cmp);
+
+/* Block h's code made again where the block being made ends (falling into
+ * `next` after it). */
+static void ir_emit_again(IrLower *L, int h, int next) {
+    IrBlock *hb = &L->b->blocks[h];
+    int cur = L->cur_blk, fl = L->fused_load, tc = L->tail_call;
+    L->cur_blk = h;
+    L->tail_call = -1;
+    bool fused = ir_block_fused(L, hb);
+    L->fused_load = fused ? ir_fused_load(L, hb) : -1;
+    for (size_t i = 0; i < hb->params.len; i++) ir_save(L, hb->params.data[i]);
+    for (size_t i = 0; i < hb->insns.len; i++) {
+        int v = hb->insns.data[i];
+        if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1 || L->ldop[v] == -1) continue;
+        ir_emit_insn(L, v, fused && v == hb->cond);
+        if (!(fused && v == hb->cond)) ir_save(L, v);
     }
-    /* A branch: the flags for the condition (cc true: then). */
+    /* the branch: to the body (what h falls into), else the way out */
+    IrEdge *th = &hb->then_e, *el = &hb->else_e;
+    IrEdge *body = th->target == L->next[h] ? th : el, *other = body == th ? el : th;
+    int cc = ir_emit_flags(L, hb, fused);
+    char *label = ir_block_label(L, body->target);
+    ir_emitf(L, "    j%s %s", ir_cc[body == th ? cc : ir_invert[cc]], label);
+    free(label);
+    if (ir_edge_returns(L, other)) {
+        ir_emit_edge_ret(L, other);
+    } else {
+        ir_emit_moves(L, other);
+        if (other->target != next) {
+            label = ir_block_label(L, other->target);
+            ir_emitf(L, "    jmp %s", label);
+            free(label);
+        }
+    }
+    L->cur_blk = cur;
+    L->fused_load = fl;
+    L->tail_call = tc;
+}
+
+/* A branch's flags for its condition: the condition they answer (true:
+ * then). */
+static int ir_emit_flags(IrLower *L, IrBlock *blk, bool fused_cmp) {
     int cc;
     if (fused_cmp && L->fused_load >= 0) {
         /* the test reads the loaded cell itself */
@@ -22097,6 +22161,34 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
         }
         cc = 1;   /* ne */
     }
+    return cc;
+}
+
+static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
+    IrBlock *blk = &L->b->blocks[bi];
+    int next = L->next[bi];
+    if (blk->term == IRT_RET) {
+        ir_emit_ret(L, blk);
+        return;
+    }
+    if (blk->term == IRT_JUMP) {
+        if (ir_edge_returns(L, &blk->then_e)) {
+            ir_emit_edge_ret(L, &blk->then_e);
+            return;
+        }
+        ir_emit_moves(L, &blk->then_e);
+        if (blk->then_e.target != next && ir_rotate_ok(L, bi, blk->then_e.target)) {
+            ir_emit_again(L, blk->then_e.target, next);
+            return;
+        }
+        if (blk->then_e.target != next) {
+            char *t = ir_block_label(L, blk->then_e.target);
+            ir_emitf(L, "    jmp %s", t);
+            free(t);
+        }
+        return;
+    }
+    int cc = ir_emit_flags(L, blk, fused_cmp);
     IrEdge *th = &blk->then_e, *el = &blk->else_e;
     bool th_ret = ir_edge_returns(L, th), el_ret = ir_edge_returns(L, el);
     bool th_moves = th_ret || ir_edge_moves(L, th), el_moves = el_ret || ir_edge_moves(L, el);
@@ -22559,6 +22651,9 @@ static void ir_lower(IrLower *L) {
         for (int e = 0; e < 2; e++) {
             if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH)) continue;
             int t = e ? blk->else_e.target : blk->then_e.target;
+            /* (a jump back made into the head's code again: not) */
+            if (blk->term == IRT_JUMP && t != L->next[b->order.data[oi]] && !ir_edge_returns(L, &blk->then_e)
+                && ir_rotate_ok(L, b->order.data[oi], t)) continue;
             if (L->bstart[t] <= L->bstart[b->order.data[oi]]) loop_head[t] = true;
         }
     }
@@ -22571,17 +22666,7 @@ static void ir_lower(IrLower *L) {
         if (loop_head[bi]) ir_emitf(L, "    align 16");
         ir_emitf(L, "%s:", label);
         free(label);
-        /* A branch on a comparison made just before, read nowhere else:
-         * the comparison's flags (on x and k: a test of x with k). */
-        bool fused = false;
-        if (blk->term == IRT_BRANCH && blk->insns.len && blk->insns.data[blk->insns.len - 1] == blk->cond
-            && L->uses[blk->cond] == 1) {
-            IrValue *cv = &b->values.data[blk->cond];
-            int64_t k;
-            if (cv->kind == IRK_CMP) fused = true;
-            else if (cv->kind == IRK_AND && (ir_is_const(b, cv->a, &k) != ir_is_const(b, cv->b, &k)) && ir_imm32(k))
-                fused = true;
-        }
+        bool fused = ir_block_fused(L, blk);
         L->fused_load = fused ? ir_fused_load(L, blk) : -1;
         if (bi == L->frame_head && L->frame_at_head) {
             /* the frame, then what goes in rbx/r14/slots (the same on every way in) */

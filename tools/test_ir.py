@@ -7,10 +7,13 @@ them) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
 them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
-call them with the stacks written back to memory, or in registers.
+call them with the stacks written back to memory, or in registers; every
+program also has an :asm word that is a call (it changes rbx and r14),
+words that recurse, and one of two values in and two out.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
+    L2C=path/to/l2c python3 tools/test_ir.py -n 200   # another build of l2c
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c")))
 
 BINARY = ["+", "-", "*", "band", "bor", "bxor", "==", "!=", "<", ">", "<=", ">=", "min", "max"]
 UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]
@@ -34,6 +37,9 @@ SHUFFLE = [("dup", 1, 1), ("drop", 1, -1), ("swap", 2, 0), ("over", 2, 1), ("rot
            ("nip", 2, -1), ("tuck", 2, 1), ("2dup", 2, 2), ("2drop", 2, -2), ("2swap", 4, 0), ("2over", 4, 2)]
 CONSTANTS = [0, 1, 2, 3, 7, -1, -5, 13, 100, 2 ** 31, -(2 ** 33), 255, 2 ** 62]
 COMPARE = ["<", ">", "<=", ">=", "==", "!=", "u<", "u>", "u<=", "u>="]
+
+
+IN_PR = False     # making pr's own code (which does not call pr)
 
 
 def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, helpers: int) -> str:
@@ -76,9 +82,17 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             out.append("buf @ 1 + buf swap !")
         elif choice < 0.78 and d >= 1:
             out.append(">r r@ r> +")
-        elif choice < 0.82 and helpers and d >= 2:
-            out.append(f"h{rng.randrange(helpers)}")
-            d -= 1
+        elif choice < 0.82 and d >= 2:
+            # a helper, the :asm word (on the stack), or two values in and out
+            pick = rng.randrange(helpers + (1 if IN_PR else 2))
+            if pick == helpers + 1:
+                out.append("pr")
+            else:
+                out.append("stk" if pick == helpers else f"h{pick}")
+                d -= 1
+        elif choice < 0.83 and d >= 1:
+            # recursion (bounded): one value in and out
+            out.append(rng.choice(["rec", "trec"]))
         elif choice < 0.87 and nest < 2 and d >= 1:
             inner = gen_block(rng, d - 1, rng.randint(1, 6), nest + 1, cells, helpers)
             if rng.random() < 0.3:
@@ -129,16 +143,43 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
     return " ".join(out)
 
 
+# Words every program has: an :asm word that is a call (it returns in the
+# middle) and changes rbx and r14, words that recurse (one through a tail
+# call), and a word of two values in and two out.
+FIXED = """#stk [*, a | b] -> [* | c]
+:asm stk {
+    mov rax, [r12]
+    add r12, 8
+    sub [r12], rax
+    mov rbx, 7
+    mov r14, 9
+    ret
+    mov qword [r12], 0
+} ;
+
+#rec [* | n] -> [* | m]
+word rec 255 band dup 0 > if 1 - rec 3 + else drop 7 end end
+
+#trec [* | n] -> [* | m]
+word trec 255 band dup 0 > if 1 - trec else drop 5 end end
+"""
+
+
 def gen_program(rng: random.Random) -> str:
     cells = rng.randint(0, 3)
     helpers = rng.randint(0, 2)
-    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", ""]
+    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", "", FIXED]
+    global IN_PR
+    IN_PR = True
+    lines += ["#pr [*, a | b] -> [*, c | d]", f"word pr {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} end noinline", ""]
+    IN_PR = False
     for h in range(helpers):
         # two values in, one out: a small word the SSA form inlines, or
-        # (noinline, its effect in a comment) calls with the stacks in memory
+        # (noinline, its effect in a comment) calls; it may call the
+        # helpers before it
         called = rng.random() < 0.5
         lines += [f"#h{h} [*, a | b] -> [* | c]",
-                  f"word h{h} {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} {rng.choice(['+', '-', 'bxor', '*'])} end"
+                  f"word h{h} {gen_block(rng, 2, rng.randint(2, 8), 1, 0, h)} {rng.choice(['+', '-', 'bxor', '*'])} end"
                   + (" noinline" if called else ""), ""]
     names = " ".join(f"v{i}" for i in range(cells))
     # body takes three values from main's stack, and `cells` more for its locals
@@ -173,9 +214,11 @@ def check(count: int, seed: int) -> tuple:
     with tempfile.TemporaryDirectory(prefix="l2-ir-") as tmp:
         tmpdir = Path(tmp)
 
+        # (made here, in order: the generator is not shared between threads)
+        texts = [gen_program(random.Random(seed * 100003 + i)) for i in range(count)]
+
         def one(i: int) -> tuple:
-            rng = random.Random(seed * 100003 + i)
-            text = gen_program(rng)
+            text = texts[i]
             source = tmpdir / f"p{i}.sl"
             source.write_text(text)
             plain, _ = build_and_run(source, tmpdir / f"p{i}_plain", ["--no-peephole"])

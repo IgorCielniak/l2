@@ -88,10 +88,11 @@ class CliToolTests(unittest.TestCase):
                 for _ in range(2):
                     proc = run(cmd + ["m.sl", "-o", "m", "--temp-dir", "t", *flags], self.dir)
                     self.assertEqual(proc.returncode, 0, proc.stderr)
-                    # (a profile's timings vary: its names and counts are compared)
-                    outputs.append([" ".join(line.split()[:4]) if line.startswith("[macro-profile]") else line
-                                    for line in (proc.stdout + proc.stderr).splitlines()
-                                    if not line.startswith("[info]")])
+                    # (a profile's timings vary, and its order by them: its names
+                    # and counts are compared, in name order)
+                    lines = [line for line in (proc.stdout + proc.stderr).splitlines() if not line.startswith("[info]")]
+                    profile = sorted(" ".join(line.split()[:4]) for line in lines if line.startswith("[macro-profile]"))
+                    outputs.append([line for line in lines if not line.startswith("[macro-profile]")] + profile)
                 self.assertTrue(outputs[0], f"{name} {flags}")
                 self.assertEqual(outputs[0], outputs[1], f"{name} {flags}")
 

@@ -19030,6 +19030,105 @@ static void ir_thread_jumps(IrBuilder *b) {
     ir_prune_unreachable(b);
 }
 
+/* A copy of an edge (its arguments too). */
+static IrEdge ir_edge_copy(const IrEdge *e) {
+    IrEdge c;
+    c.target = e->target;
+    VEC_INIT(&c.args);
+    for (size_t i = 0; i < e->args.len; i++) VEC_PUSH(&c.args, e->args.data[i]);
+    return c;
+}
+
+/* Block x's branch, split while it is on a value made just before it (its
+ * last instruction, read nowhere else): on x == 0 or x != 0 it is a branch
+ * on x; on `a and b` of flags a branch on a, then (a block of its own) on
+ * b; on `a or b` a branch on a, then on b.  b's comparison moves into its
+ * block, so each test is a compare and a jump.  The blocks made are
+ * pushed to made. */
+static void ir_split_branch(IrBuilder *b, int xi, int *uses, IntVec *made) {
+    for (;;) {
+        IrBlock *x = &b->blocks[xi];
+        /* (constants are not code: none of them last) */
+        while (x->insns.len && b->values.data[x->insns.data[x->insns.len - 1]].kind == IRK_CONST
+               && x->insns.data[x->insns.len - 1] != x->cond) x->insns.len--;
+        if (x->term != IRT_BRANCH || x->cond < 0 || !x->insns.len || x->insns.data[x->insns.len - 1] != x->cond
+            || uses[x->cond] != 1 || x->then_e.target == x->else_e.target) return;
+        int c = x->cond;
+        IrValue *cv = &b->values.data[c];
+        int64_t k;
+        if (cv->kind == IRK_CMP && (cv->k == 0 || cv->k == 1) && ir_is_const(b, cv->b, &k) && k == 0
+            && cv->a >= 0 && !ir_is_const(b, cv->a, NULL)) {
+            x->cond = cv->a;
+            if (cv->k == 0) {
+                IrEdge t = x->then_e;
+                x->then_e = x->else_e;
+                x->else_e = t;
+            }
+            x->insns.len--;
+            ir_kill(b, c);
+            continue;
+        }
+        bool and = cv->kind == IRK_AND && ir_is_flag(b, cv->a) && ir_is_flag(b, cv->b);
+        if (!and && cv->kind != IRK_OR) return;
+        int first = cv->a, second = cv->b;
+        if (first < 0 || second < 0 || ir_is_const(b, first, NULL) || ir_is_const(b, second, NULL)) return;
+        x->insns.len--;
+        ir_kill(b, c);
+        int ni = ir_new_block(b, NULL);
+        x = &b->blocks[xi];
+        IrBlock *n = &b->blocks[ni];
+        n->term = IRT_BRANCH;
+        n->cond = second;
+        n->then_e = ir_edge_copy(&x->then_e);
+        n->else_e = ir_edge_copy(&x->else_e);
+        /* the second value's making goes with its test */
+        if (uses[second] == 1) {
+            for (size_t i = 0; i < x->insns.len; i++) {
+                if (x->insns.data[i] != second) continue;
+                IrKind kind = b->values.data[second].kind;
+                if (kind != IRK_CMP && kind != IRK_AND && kind != IRK_OR) break;
+                memmove(&x->insns.data[i], &x->insns.data[i + 1], (x->insns.len - i - 1) * sizeof(int));
+                x->insns.len--;
+                VEC_PUSH(&n->insns, second);
+                b->values.data[second].block = ni;
+                break;
+            }
+        }
+        IrEdge *to_n = and ? &x->then_e : &x->else_e;
+        VEC_FREE(&to_n->args);
+        to_n->target = ni;
+        VEC_INIT(&to_n->args);
+        x->cond = first;
+        VEC_PUSH(made, ni);
+    }
+}
+
+/* Branches on `a and b`, `a or b` and x == 0 split (ir_split_branch), the
+ * blocks made placed after the block they come from. */
+static void ir_split_branches(IrBuilder *b) {
+    int *uses = ir_use_counts(b);
+    IntVec order, stack, made;
+    VEC_INIT(&order);
+    VEC_INIT(&stack);
+    VEC_INIT(&made);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        VEC_PUSH(&stack, b->order.data[oi]);
+        while (stack.len) {
+            int xi = stack.data[--stack.len];
+            VEC_PUSH(&order, xi);
+            made.len = 0;
+            ir_split_branch(b, xi, uses, &made);
+            /* (made last is placed first: the way on falls through) */
+            for (size_t i = 0; i < made.len; i++) VEC_PUSH(&stack, made.data[i]);
+        }
+    }
+    VEC_FREE(&b->order);
+    b->order = order;
+    VEC_FREE(&stack);
+    VEC_FREE(&made);
+    free(uses);
+}
+
 /* Writes of a stack cell with the value it holds (read from it, or
  * written to it, since the last call, store or syscall in the block):
  * dropped. */
@@ -20740,6 +20839,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     }
     ir_merge_blocks(b);
     ir_prune_unreachable(b);
+    ir_split_branches(b);
     ir_drop_same_puts(b);
     ir_dup_returns(b);
     ir_fold_addresses(b);

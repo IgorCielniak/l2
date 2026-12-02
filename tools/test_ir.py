@@ -136,8 +136,21 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 inner = f"{inner} {other}"
             out.append(f"dup {outer} {rng.choice(COMPARE)} if {inner} else {other} end")
         elif d >= 1 and nest < 2 and rng.random() < 0.5:
-            # a flag of `c1 if c2 else 0 end` branched on at once
-            out.append(f"dup 0 > if dup 50 < else 0 end if 1 + else 2 - end")
+            # a flag of `c1 if c2 else 0 end`, or of tests and-ed and or-ed,
+            # branched on at once
+            c = lambda: f"{rng.choice(CONSTANTS[:9])} {rng.choice(COMPARE)}"
+            r = rng.random()
+            if r < 0.25:
+                out.append(f"dup 0 > if dup 50 < else 0 end if 1 + else 2 - end")
+            elif r < 0.5:
+                out.append(f"dup {c()} over {c()} {rng.choice(['and', 'or'])} if 1 + else 2 - end")
+            elif r < 0.75:
+                out.append(f"dup {c()} over {c()} {rng.choice(['and', 'or'])} over {c()} {rng.choice(['and', 'or'])}"
+                           f" {rng.choice(['not ', '0 == ', ''])}if 3 * else 5 - end")
+            else:
+                # (a bound on the count either way: at most 100 rounds)
+                bound = f"{rng.choice([0, 1, 2, 3, 7, 13, 100])} {rng.choice(['<', '<='])}"
+                out.append(f"0 while dup 4 < over {bound} {rng.choice(['and', 'or'])} do 1 + end +")
         elif d >= 1 and nest < 2:
             # a runtime match on the top cell: values, a range, a guard, a default
             clauses = []

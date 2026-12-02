@@ -223,8 +223,11 @@ class CliToolTests(unittest.TestCase):
                 source.write_text('import stdlib.sl\nword main 2 puti cr 0 end\n')
                 while time.time() < deadline:
                     time.sleep(0.3)
-                    if run([str(exe)], self.dir).stdout == "2\n":
-                        break
+                    try:
+                        if run([str(exe)], self.dir).stdout == "2\n":
+                            break
+                    except OSError:
+                        pass    # (caught while the watcher writes it again)
                 self.assertEqual(run([str(exe)], self.dir).stdout, "2\n", name)
             finally:
                 proc.terminate()

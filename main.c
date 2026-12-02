@@ -18224,6 +18224,26 @@ static void ir_fold_known(IrBuilder *b) {
             int64_t p = 0, q = 0, r;
             bool unary = v->kind == IRK_NEG || v->kind == IRK_BNOT || v->kind == IRK_ABS;
             if (v->kind == IRK_SEL) {
+                /* x < 0 ? -x : x (x <= 0; x > 0 ? x : -x, x >= 0): abs x */
+                int x = v->a, cc = (int)v->k;
+                int64_t z;
+                if (ir_is_const(b, x, &z) && z == 0) {
+                    x = v->b;
+                    cc = ir_mirror[cc];
+                    z = 1;
+                } else z = ir_is_const(b, v->b, &z) && z == 0;
+                if (z == 1 && x >= 0 && (cc == 2 || cc == 3 || cc == 4 || cc == 5)) {
+                    bool neg_first = cc == 2 || cc == 4;
+                    int nv = neg_first ? v->args[0] : v->args[1], same = neg_first ? v->args[1] : v->args[0];
+                    if (same == x && nv >= 0 && b->values.data[nv].kind == IRK_NEG && b->values.data[nv].a == x) {
+                        v->kind = IRK_ABS;
+                        v->a = x;
+                        v->b = v->c = -1;
+                        v->k = 0;
+                        v->nargs = 0;
+                        continue;
+                    }
+                }
                 if (ir_is_const(b, v->a, &p) && ir_is_const(b, v->b, &q) && ir_eval(IRK_CMP, p, q, v->k, &r)) {
                     int pick = r ? v->args[0] : v->args[1];
                     v->kind = IRK_CONST;    /* dropped; its uses read the value picked */

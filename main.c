@@ -683,6 +683,9 @@ typedef struct {
     int info_sc_op;
     int info_ir_known;
     char *info_ir_label;
+    /* the registers -O3 takes the body to change, for the body it read */
+    const char *clobber_body;
+    int clobber_mask;
 } AsmDefinition;
 
 typedef enum {
@@ -12725,6 +12728,7 @@ static void ct_definition_set_asm(CompileTimeVM *vm, bool by_name) {
     }
     word->asm_def->body = source;
     word->asm_def->info_body = NULL;      /* the optimizers read it again */
+    word->asm_def->clobber_body = NULL;
     word->asm_def->ct_jit_fn = NULL;      /* its code is made again */
     word->asm_def->ct_jit_gen = 0;
     ct_stack_push(&vm->stack, ct_make_int(1));
@@ -19482,7 +19486,7 @@ static int ir_reg_name_bit(const char *name, size_t n) {
  * one it names, and those its instructions change unnamed (rep movsb rcx
  * rsi rdi, syscall rax and rcx, ...).  All of them for a body with a
  * label, a jump, a call, push or pop, or an instruction not known here. */
-static int ir_asm_clobbers(const AsmDefinition *def) {
+static int ir_asm_clobbers_read(const AsmDefinition *def) {
     static const char *const plain[] = {
         "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "add", "sub", "adc", "sbb", "and", "or", "xor", "not",
         "neg", "inc", "dec", "shl", "shr", "sar", "sal", "rol", "ror", "shld", "shrd", "test", "cmp", "bt", "bts",
@@ -19560,6 +19564,15 @@ static int ir_asm_clobbers(const AsmDefinition *def) {
         if (strcmp(mnem, "imul") == 0 && operands <= 1) mask |= (1 << 8) | (1 << 9);
     }
     return mask;
+}
+
+static int ir_asm_clobbers(const AsmDefinition *def) {
+    AsmDefinition *d = (AsmDefinition *)def;
+    if (d->clobber_body != d->body || !d->body) {
+        d->clobber_mask = ir_asm_clobbers_read(def);
+        d->clobber_body = d->body;
+    }
+    return d->clobber_mask;
 }
 
 static int ir_clobbers(IrValue *v) {
@@ -40047,6 +40060,10 @@ static bool ao_stack_cell(const char *op, int64_t offset, int64_t *cell) {
 
 /* The 64-bit register of a register name (any size), or NULL. */
 static const char *ao_reg_family(const char *name) {
+    /* (no register name is longer than 4 letters, or starts other than so) */
+    char c = (char)tolower((unsigned char)name[0]);
+    if ((c != 'r' && c != 'e' && c != 'a' && c != 'b' && c != 'c' && c != 'd' && c != 's') || strlen(name) > 4)
+        return NULL;
     static const char *const fam[][5] = {
         {"rax", "eax", "ax", "al", "ah"}, {"rbx", "ebx", "bx", "bl", "bh"}, {"rcx", "ecx", "cx", "cl", "ch"},
         {"rdx", "edx", "dx", "dl", "dh"}, {"rsi", "esi", "si", "sil", NULL}, {"rdi", "edi", "di", "dil", NULL},
@@ -40075,6 +40092,8 @@ static bool ao_is_gpr64(const char *name) {
 /* Instructions whose only effect on registers is writing their first
  * operand (flags aside), and those writing no register. */
 static bool ao_dest_writer(const char *m) {
+    /* (each name starts with one of these) */
+    if (!m[0] || !strchr("mlasoxidrnbpct", m[0])) return false;
     static const char *const names[] = {
         "mov", "lea", "add", "sub", "and", "or", "xor", "adc", "sbb", "shl", "sal", "shr", "sar", "rol", "ror",
         "inc", "dec", "neg", "not", "movzx", "movsx", "movsxd", "bswap", "popcnt", "lzcnt", "tzcnt", "bsf", "bsr",

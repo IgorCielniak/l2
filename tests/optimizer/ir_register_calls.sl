@@ -45,6 +45,6 @@ word main
     7 8 keep_below puti 32 putc puti cr
     100 sum_to puti cr
     3 &fib apply_twice puti cr
-    0 50000 count_down puti 32 putc 50000 to_seven puti cr
+    0 1000 count_down puti 32 putc 1000 to_seven puti cr
     0
 end

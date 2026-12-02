@@ -16322,8 +16322,10 @@ static int g_ir_words = 0;          /* labels: each word's number */
 enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 64 };
 
 /* Conditions: e ne l g le ge (as sc_cc), then unsigned b a be ae. */
-static const char *const ir_cc[10] = {"e", "ne", "l", "g", "le", "ge", "b", "a", "be", "ae"};
-static const int ir_invert[10] = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+/* (s and ns, after them, only in the code: a value's sign by the flags of
+ * the instruction that made it) */
+static const char *const ir_cc[12] = {"e", "ne", "l", "g", "le", "ge", "b", "a", "be", "ae", "s", "ns"};
+static const int ir_invert[12] = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6, 11, 10};
 static const int ir_mirror[10] = {0, 1, 3, 2, 5, 4, 7, 6, 9, 8};
 
 typedef enum {
@@ -18215,6 +18217,7 @@ typedef struct {
     IntVec order;       /* the blocks in reverse postorder */
     signed char *pnz;   /* value -> a parameter nonzero from every way in: 1, not known to be: 2, not asked: 0 */
     size_t npnz;
+    int *repl;          /* (ir_known_branches: the values settled selections stand for, -1) */
 } IrDom;
 
 static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
@@ -18234,6 +18237,7 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
     d->idom = ir_calloc(nb + 1, sizeof(int));
     d->npnz = b->values.len;
     d->pnz = ir_calloc(d->npnz + 1, 1);
+    d->repl = NULL;
     for (size_t i = 0; i < nb; i++) {
         d->rpo[i] = -1;
         d->idom[i] = -1;
@@ -18698,21 +18702,28 @@ static int ir_decide(IrBuilder *b, const IntVec *facts, int self, int a, int bv,
 
 /* Whether arg, passed on the way out of q (which: 0 then, 1 else), is
  * nonzero by how that way is taken: a branch on arg, on (arg and k), or on
- * a comparison of arg with 0 that rules out equality. */
-static bool ir_edge_nonzero(IrBuilder *b, IrBlock *q, int which, int arg) {
+ * a comparison of arg with 0 that rules out equality.  (In
+ * ir_known_branches a selection settled there is a constant standing in for
+ * the value it took: the values are read through d->repl.) */
+static bool ir_edge_nonzero(IrBuilder *b, IrDom *d, IrBlock *q, int which, int arg) {
+#define IR_RES(x) (d->repl && (x) >= 0 ? ir_resolve(d->repl, (x)) : (x))
     int64_t k;
+    arg = IR_RES(arg);
     if (ir_is_const(b, arg, &k)) return k != 0;
     if (q->term != IRT_BRANCH || q->cond < 0 || q->then_e.target == q->else_e.target) return false;
     bool outcome = which == 0;
-    if (q->cond == arg) return outcome;
-    IrValue *c = &b->values.data[q->cond];
-    if (c->kind == IRK_AND) return outcome && (c->a == arg || c->b == arg);
+    int cond = IR_RES(q->cond);
+    if (cond == arg) return outcome;
+    IrValue *c = &b->values.data[cond];
+    if (c->kind == IRK_AND) return outcome && (IR_RES(c->a) == arg || IR_RES(c->b) == arg);
     if (c->kind != IRK_CMP) return false;
     int kk = outcome ? (int)c->k : ir_invert[c->k];
     int64_t z;
-    if ((c->a == arg && ir_is_const(b, c->b, &z) && z == 0) || (c->b == arg && ir_is_const(b, c->a, &z) && z == 0))
+    int ca = IR_RES(c->a), cb = IR_RES(c->b);
+    if ((ca == arg && ir_is_const(b, cb, &z) && z == 0) || (cb == arg && ir_is_const(b, ca, &z) && z == 0))
         return !(ir_cond_set[kk] & 2);
     return false;
+#undef IR_RES
 }
 
 /* Whether parameter idx of block y is nonzero on every way into y. */
@@ -18729,7 +18740,7 @@ static bool ir_param_nonzero(IrBuilder *b, IrDom *d, int y, size_t idx) {
             if (q->term != IRT_BRANCH && (e || q->term != IRT_JUMP)) continue;
             IrEdge *edge = e ? &q->else_e : &q->then_e;
             if (edge->target != y) continue;
-            if (idx >= edge->args.len || !ir_edge_nonzero(b, q, e, edge->args.data[idx])) ok = false;
+            if (idx >= edge->args.len || !ir_edge_nonzero(b, d, q, e, edge->args.data[idx])) ok = false;
         }
     }
     if (memo) *memo = ok ? 1 : 2;
@@ -18758,6 +18769,7 @@ static void ir_known_branches(IrBuilder *b) {
     bool changed = false;
     int *repl = ir_calloc(b->values.len + 1, sizeof(int));
     for (size_t i = 0; i < b->values.len; i++) repl[i] = -1;
+    d.repl = repl;
     IntVec facts;
     VEC_INIT(&facts);
     for (size_t oi = 0; oi < d.order.len; oi++) {
@@ -20450,7 +20462,10 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
     const char *x = ir_get(L, a, "r11");
     int64_t k;
     if (ir_is_const(L->b, c, &k) && k == 0) {
-        if (!ir_flags_hold(L, x, cc)) ir_emitf(L, "    test %s, %s", x, x);     /* (the same flags, shorter) */
+        if (ir_flags_hold(L, x, cc)) return cc;
+        /* x < 0, x >= 0: the sign flag the instruction that made x left */
+        if ((cc == 2 || cc == 5) && ir_flags_hold(L, x, 1)) return cc == 2 ? 10 : 11;
+        ir_emitf(L, "    test %s, %s", x, x);     /* (the same flags, shorter) */
         return cc;
     }
     char *y = ir_src(L, c, "r15");

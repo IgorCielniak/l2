@@ -49,6 +49,15 @@ word settled_choice
     end
 end noinline
 
+# a join's value that one way passes from a choice settled there (y > 0:
+# y >= 0, so y == 1, not the 1 the choice's outcome stands for): not known
+# to be nonzero, the branch on it stays
+#settled_join [* | y] -> [* | r]
+word settled_join
+    dup dup 0 > if dup 0 >= if 1 == end else bnot == 42 end
+    if 1 else 2 end +
+end noinline
+
 # a walk down a list while the node is not 0: a node it stops on for its
 # size is not 0 (every way into the loop passes one that is not), so the
 # test of it after the loop goes
@@ -72,6 +81,7 @@ word main
     32 putc -9223372036854775807 1 - ranges puti 32 putc 9223372036854775807 ranges puti cr
     0 below8 puti 32 putc 7 below8 puti 32 putc 8 below8 puti 32 putc -1 below8 puti cr
     0 settled_choice puti 32 putc 5 settled_choice puti 32 putc -1 settled_choice puti cr
+    5 settled_join puti 32 putc 1 settled_join puti 32 putc -3 settled_join puti cr
     # nodes (size, next): 3 -> 9 -> 5
     48 alloc with nodes in
         nodes @ 3 !  nodes @ 8 + nodes @ 16 + !

@@ -103,6 +103,15 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 store = rng.choice(["!", "!", "c!"]) if o2 % 8 == 0 else "c!"
                 out.append(f"mem @ dup {o1} + @ over {o2} + {rng.choice([300, -2, 7])} {store} swap {o1} + @ +")
                 d += 1
+            elif r < 0.68 and d >= 1:
+                # a for loop walking the block's cells (or bytes) by its count: summed, or written
+                n = rng.randint(0, 8)
+                if rng.random() < 0.5:
+                    out.append(f"{n} for mem @ r@ 1 - 8 * + @ + end" if rng.random() < 0.7
+                               else f"{n} for mem @ r@ 1 - + c@ + end")
+                else:
+                    out.append(f"{n} for mem @ r@ 1 - 8 * + over ! end" if rng.random() < 0.7
+                               else f"{n} for mem @ r@ 1 - + over c! end")
             elif r < 0.75:
                 # a cell or a byte of the block main allocates: at a fixed offset or one from the stack
                 if rng.random() < 0.7 or d < 1:

@@ -20202,6 +20202,61 @@ static void ir_fold_addresses(IrBuilder *b) {
     free(addr_uses);
 }
 
+/* A value a block's branch tests, another plus a constant, that the
+ * block's loads and stores after it take as their base or index: they
+ * take the other value (the constant into their displacement), and it is
+ * made last, the branch reading the flags its making leaves (a `for`
+ * loop's count indexing what it walks: no test of it). */
+static void ir_sink_counts(IrBuilder *b) {
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (t->term != IRT_BRANCH || t->cond < 0) continue;
+        int x = t->cond;
+        IrValue *xv = &b->values.data[x];
+        if (xv->block != bi || xv->kind != IRK_ADD) continue;
+        int64_t k;
+        int i;
+        if (ir_is_const(b, xv->b, &k)) i = xv->a;
+        else if (ir_is_const(b, xv->a, &k)) i = xv->b;
+        else continue;
+        if (i < 0 || ir_is_const(b, i, NULL) || !sc_imm32(k)) continue;
+        size_t pos = 0;
+        while (pos < t->insns.len && t->insns.data[pos] != x) pos++;
+        if (pos + 1 >= t->insns.len) continue;
+        bool ok = true, any = false;
+        for (size_t j = pos + 1; j < t->insns.len && ok; j++) {
+            IrValue *u = &b->values.data[t->insns.data[j]];
+            bool mem = u->kind == IRK_LOAD || u->kind == IRK_LOADB || u->kind == IRK_STORE || u->kind == IRK_STOREB;
+            bool la = u->a == x, lc = u->c == x;
+            if (mem) {
+                if ((u->kind == IRK_STORE || u->kind == IRK_STOREB) && u->b == x) ok = false;
+                int64_t nd = u->disp + (la ? k : 0) + (lc ? k * (u->scale ? u->scale : 1) : 0);
+                if ((la || lc) && !sc_imm32(nd)) ok = false;
+                any |= la || lc;
+                continue;
+            }
+            if (la || lc || u->b == x) ok = false;
+            for (int a = 0; a < u->nargs; a++) if (u->args[a] == x) ok = false;
+        }
+        if (!ok || !any) continue;
+        for (size_t j = pos + 1; j < t->insns.len; j++) {
+            IrValue *u = &b->values.data[t->insns.data[j]];
+            if (u->kind != IRK_LOAD && u->kind != IRK_LOADB && u->kind != IRK_STORE && u->kind != IRK_STOREB) continue;
+            if (u->a == x) {
+                u->a = i;
+                u->disp += k;
+            }
+            if (u->c == x) {
+                u->c = i;
+                u->disp += k * (u->scale ? u->scale : 1);
+            }
+        }
+        memmove(&t->insns.data[pos], &t->insns.data[pos + 1], (t->insns.len - pos - 1) * sizeof(int));
+        t->insns.data[t->insns.len - 1] = x;
+    }
+}
+
 /* ---- Registers for the SSA form: linear scan over the blocks in order ---- */
 
 /* The registers handed out (rax and rdx last: division takes them); r11
@@ -20227,6 +20282,7 @@ typedef struct {
     int fused_load;        /* a load the block's fused test reads from memory itself, or -1 */
     int *rmw;              /* a store of (its cell's load) op x: the op + 1; that load and op: -1 */
     int *lea;              /* x * (2, 3, 4, 5, 8, 9) + k: the add, the product + 1; the product -1 */
+    int *ldop;             /* an operation reading a load's memory itself: the operation, the load + 1; the load -1 */
     IntVec clobber_at;     /* positions of instructions that take registers ... */
     IntVec clobber_mask;   /* ... and which (bits of ir_regs) */
     IntVec clobber_kind;   /* ... and what: 0 an instruction, 1 a call, 2 a register call, 3 :asm
@@ -21029,6 +21085,7 @@ static void ir_store_dest(IrLower *L, int v, const char *reg) {
     if (ir_has_loc(L, v) && L->loc[v] >= IR_SLOT) ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->loc[v] - IR_SLOT), reg);
 }
 
+static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, const char *index_scratch);
 static void ir_emit_binary(IrLower *L, int v) {
     IrValue *val = &L->b->values.data[v];
     static const char *const ops[] = {[IRK_ADD] = "add", [IRK_SUB] = "sub", [IRK_MUL] = "imul", [IRK_AND] = "and",
@@ -21046,6 +21103,20 @@ static void ir_emit_binary(IrLower *L, int v) {
     int64_t ka, kc, r;
     if (ir_is_const(L->b, a, &ka) && ir_is_const(L->b, c, &kc) && ir_eval(val->kind, ka, kc, 0, &r)) {
         ir_emitf(L, "    mov %s, %lld", d, (long long)r);
+        ir_store_dest(L, v, d);
+        return;
+    }
+    if (L->ldop[v] > 0) {
+        /* the other operand into d, the operation on the cell */
+        int ld = L->ldop[v] - 1, other = val->a == ld ? val->b : val->a;
+        if (!ir_in_reg(L, other, d)) {
+            char *s = ir_src(L, other, "r15");
+            ir_emitf(L, "    mov %s, %s", d, s);
+            free(s);
+        }
+        char *addr = ir_address(L, &L->b->values.data[ld], "r15", "r11");
+        ir_emitf(L, "    %s %s, qword %s", op, d, addr);
+        free(addr);
         ir_store_dest(L, v, d);
         return;
     }
@@ -22033,6 +22104,45 @@ static void ir_find_lea(IrLower *L) {
     }
 }
 
+/* An add, sub, and, or, xor or mul whose operand (sub's second) is a
+ * cell's load made just before it (constants aside) that nothing else
+ * reads, its address in registers: the operation reads the memory itself
+ * (L->ldop).  Not when its register is one of the address's and the other
+ * operand is not in it already. */
+static void ir_find_ldop(IrLower *L) {
+    IrBuilder *b = L->b;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 1; i < blk->insns.len; i++) {
+            int v = blk->insns.data[i];
+            IrValue *op = &b->values.data[v];
+            if (op->kind != IRK_ADD && op->kind != IRK_SUB && op->kind != IRK_AND && op->kind != IRK_OR
+                && op->kind != IRK_XOR && op->kind != IRK_MUL) continue;
+            if (op->a < 0 || op->b < 0 || L->lea[v] || L->rmw[v] || !ir_has_loc(L, v) || L->loc[v] >= IR_SLOT) continue;
+            /* the instruction made before it */
+            size_t j = i;
+            int prev = -1;
+            while (j > 0) {
+                int u = blk->insns.data[--j];
+                if (b->values.data[u].kind != IRK_CONST) {
+                    prev = u;
+                    break;
+                }
+            }
+            if (prev < 0 || (prev != op->b && (prev != op->a || op->kind == IRK_SUB)) || op->a == op->b) continue;
+            IrValue *ld = &b->values.data[prev];
+            if (ld->kind != IRK_LOAD || L->uses[prev] != 1 || L->rmw[prev] || L->lea[prev]) continue;
+            if ((ld->a >= 0 && (!ir_has_loc(L, ld->a) || L->loc[ld->a] >= IR_SLOT))
+                || (ld->c >= 0 && (!ir_has_loc(L, ld->c) || L->loc[ld->c] >= IR_SLOT))) continue;
+            int other = prev == op->b ? op->a : op->b, d = L->loc[v];
+            bool in_d = !ir_is_const(b, other, NULL) && ir_has_loc(L, other) && L->loc[other] == d;
+            if (!in_d && ((ld->a >= 0 && L->loc[ld->a] == d) || (ld->c >= 0 && L->loc[ld->c] == d))) continue;
+            L->ldop[v] = prev + 1;
+            L->ldop[prev] = -1;
+        }
+    }
+}
+
 /* The load a block's fused test (its last instruction) reads and nothing
  * else does, made just before it, with its address in registers: the test
  * reads the memory itself.  -1 when none. */
@@ -22205,7 +22315,7 @@ static void ir_lower(IrLower *L) {
         int pos = L->bstart[bi] + 2;
         for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
-            if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1) continue;
+            if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1 || L->ldop[v] == -1) continue;
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
             IrKind vk = b->values.data[v].kind;
@@ -22462,6 +22572,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
+    IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);
     ir_verify(b, def->name, "after the passes");
     return true;
@@ -22736,6 +22847,8 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     ir_find_rmw(&L);
     L.lea = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     ir_find_lea(&L);
+    L.ldop = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    ir_find_ldop(&L);
     if (g_ir_dump) ir_dump(b, name, &L);
     if (g_ir_report) fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)\n", name,
                              regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots);
@@ -22760,6 +22873,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.saved);
     free(L.rmw);
     free(L.lea);
+    free(L.ldop);
     free(L.ret_reg);
     free(L.in_frame);
     free(L.frame_defer);

@@ -815,7 +815,7 @@ memory also gets a register body: `-O3` callers pass its arguments in
 `rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
 and `r14`), and its usual entry moves the cells in and out for every other
 caller. A word the form does not take (dynamic calls such as `call` and `eval`,
-`match`, list literals) is compiled as at `-O2`; `--ir-report` says which words
+`match` on strings, list literals) is compiled as at `-O2`; `--ir-report` says which words
 went through the form and why the others did not, and `--dump-ir` prints the form
 with the registers given out.
 

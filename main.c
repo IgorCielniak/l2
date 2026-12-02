@@ -21291,54 +21291,128 @@ static int ir_emit_cmp(IrLower *L, int a, int c, int cc) {
     return cc;
 }
 
-/* Whether v is known to be 0 or more (as a signed value). */
+/* Whether v is known to be 0 or more (as a signed value), or with pos
+ * more than 0.  A block's parameter: what every way in passes, given
+ * what the branch taking it tests (a for loop's count: more than 0, its
+ * way in taken when it is, its way back passing it less 1 when that is
+ * not 0), the parameter itself taken to be so while its ways in are
+ * looked at. */
 static int g_ir_nn_budget;
-static bool ir_nonneg_at(IrBuilder *b, int v, int depth) {
+static int g_ir_assumed[8], g_ir_nassumed;
+static bool g_ir_assumed_pos[8];
+static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth);
+
+enum { IR_EDGE_NONNEG = 1, IR_EDGE_POS = 2, IR_EDGE_NONZERO = 4 };
+
+/* What taking edge e (0 then, 1 else) of block t tells of u's sign. */
+static int ir_edge_sign(IrBuilder *b, IrBlock *t, int e, int u) {
+    if (t->term != IRT_BRANCH || t->cond < 0) return 0;
+    if (t->cond == u) return e ? IR_EDGE_NONNEG : IR_EDGE_NONZERO;
+    IrValue *c = &b->values.data[t->cond];
+    int64_t k;
+    if (c->kind != IRK_CMP || c->k < 0 || c->k >= 10) return 0;
+    int cc = (int)c->k;
+    if (c->a == u && ir_is_const(b, c->b, &k)) {
+    } else if (c->b == u && ir_is_const(b, c->a, &k)) {
+        cc = ir_mirror[cc];
+    } else {
+        return 0;
+    }
+    if (e) cc = ir_invert[cc];
+    switch (cc) {
+        case 0: return k > 0 ? IR_EDGE_POS | IR_EDGE_NONNEG : k == 0 ? IR_EDGE_NONNEG : 0;
+        case 1: return k == 0 ? IR_EDGE_NONZERO : 0;
+        case 3: return (k >= 0 ? IR_EDGE_POS : 0) | (k >= -1 ? IR_EDGE_NONNEG : 0);
+        case 5: return (k >= 1 ? IR_EDGE_POS : 0) | (k >= 0 ? IR_EDGE_NONNEG : 0);
+        case 6: return k >= 0 ? IR_EDGE_NONNEG : 0;     /* u below k as unsigned, k 0 or more */
+        case 8: return k >= 0 ? IR_EDGE_NONNEG : 0;
+        default: return 0;
+    }
+}
+
+static bool ir_sign_param(IrBuilder *b, int v, bool pos, int depth) {
+    IrValue *x = &b->values.data[v];
+    for (int i = 0; i < g_ir_nassumed; i++) if (g_ir_assumed[i] == v && (g_ir_assumed_pos[i] || !pos)) return true;
+    if (g_ir_nassumed >= 8) return false;
+    int blk = x->block;
+    int64_t idx = x->k;
+    for (int strong = 1; strong >= (pos ? 1 : 0); strong--) {
+        g_ir_assumed[g_ir_nassumed] = v;
+        g_ir_assumed_pos[g_ir_nassumed] = strong;
+        g_ir_nassumed++;
+        bool any = false, ok = true;
+        for (size_t oi = 0; oi < b->order.len && ok; oi++) {
+            IrBlock *t = &b->blocks[b->order.data[oi]];
+            for (int e = 0; e < 2 && ok; e++) {
+                if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+                IrEdge *edge = e ? &t->else_e : &t->then_e;
+                if (edge->target != blk || (size_t)idx >= edge->args.len) continue;
+                int u = edge->args.data[idx], f = ir_edge_sign(b, t, e, u);
+                any = true;
+                if (strong) ok = (f & IR_EDGE_POS) || ((f & IR_EDGE_NONZERO) && ir_sign_at(b, u, false, depth - 1))
+                                 || ir_sign_at(b, u, true, depth - 1);
+                else ok = (f & (IR_EDGE_POS | IR_EDGE_NONNEG)) || ir_sign_at(b, u, false, depth - 1);
+            }
+        }
+        g_ir_nassumed--;
+        if (ok && any) return true;
+    }
+    return false;
+}
+
+static bool ir_sign_at(IrBuilder *b, int v, bool pos, int depth) {
     if (v < 0) return false;
     IrValue *x = &b->values.data[v];
     int64_t k;
-    if (x->kind == IRK_CONST) return x->k >= 0;
+    if (x->kind == IRK_CONST) return pos ? x->k > 0 : x->k >= 0;
     if (depth <= 0 || --g_ir_nn_budget < 0) return false;
+    if (x->kind == IRK_PARAM) return ir_sign_param(b, v, pos, depth);
+    if (x->kind == IRK_ADD || x->kind == IRK_SUB) {
+        /* x - 1 of x more than 0 */
+        int64_t one = x->kind == IRK_ADD ? -1 : 1;
+        if (ir_is_const(b, x->b, &k) && k == one) return !pos && ir_sign_at(b, x->a, true, depth - 1);
+        if (x->kind == IRK_ADD && ir_is_const(b, x->a, &k) && k == -1) return !pos && ir_sign_at(b, x->b, true, depth - 1);
+        return false;
+    }
+    if (pos) {
+        switch (x->kind) {
+            case IRK_OR:
+                return ir_sign_at(b, x->a, false, depth - 1) && ir_sign_at(b, x->b, false, depth - 1)
+                       && (ir_sign_at(b, x->a, true, depth - 1) || ir_sign_at(b, x->b, true, depth - 1));
+            case IRK_MAX:
+                return ir_sign_at(b, x->a, true, depth - 1) || ir_sign_at(b, x->b, true, depth - 1);
+            case IRK_MIN: case IRK_UMIN:
+                return ir_sign_at(b, x->a, true, depth - 1) && ir_sign_at(b, x->b, true, depth - 1);
+            case IRK_SEL:
+                return ir_sign_at(b, x->args[0], true, depth - 1) && ir_sign_at(b, x->args[1], true, depth - 1);
+            default:
+                return false;
+        }
+    }
     switch (x->kind) {
         case IRK_CMP: case IRK_LOADB:
             return true;
         case IRK_AND: case IRK_UMIN: case IRK_MAX:
-            return ir_nonneg_at(b, x->a, depth - 1) || ir_nonneg_at(b, x->b, depth - 1);
+            return ir_sign_at(b, x->a, false, depth - 1) || ir_sign_at(b, x->b, false, depth - 1);
         case IRK_OR: case IRK_XOR: case IRK_MIN:
-            return ir_nonneg_at(b, x->a, depth - 1) && ir_nonneg_at(b, x->b, depth - 1);
+            return ir_sign_at(b, x->a, false, depth - 1) && ir_sign_at(b, x->b, false, depth - 1);
         case IRK_SEL:
-            return ir_nonneg_at(b, x->args[0], depth - 1) && ir_nonneg_at(b, x->args[1], depth - 1);
+            return ir_sign_at(b, x->args[0], false, depth - 1) && ir_sign_at(b, x->args[1], false, depth - 1);
         case IRK_SHR:
-            return (ir_is_const(b, x->b, &k) && (k & 63) >= 1) || ir_nonneg_at(b, x->a, depth - 1);
+            return (ir_is_const(b, x->b, &k) && (k & 63) >= 1) || ir_sign_at(b, x->a, false, depth - 1);
         case IRK_MOD:
-            return ir_nonneg_at(b, x->a, depth - 1);
+            return ir_sign_at(b, x->a, false, depth - 1);
         case IRK_DIV:
-            return ir_is_const(b, x->b, &k) && k > 0 && ir_nonneg_at(b, x->a, depth - 1);
-        case IRK_PARAM: {
-            /* every way in passes one (none reaching back to it unasked) */
-            int blk = x->block;
-            int64_t idx = x->k;
-            bool any = false;
-            for (size_t oi = 0; oi < b->order.len; oi++) {
-                IrBlock *t = &b->blocks[b->order.data[oi]];
-                for (int e = 0; e < 2; e++) {
-                    if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
-                    IrEdge *edge = e ? &t->else_e : &t->then_e;
-                    if (edge->target != blk || (size_t)idx >= edge->args.len) continue;
-                    if (edge->args.data[idx] == v || !ir_nonneg_at(b, edge->args.data[idx], depth - 1)) return false;
-                    any = true;
-                }
-            }
-            return any;
-        }
+            return ir_is_const(b, x->b, &k) && k > 0 && ir_sign_at(b, x->a, false, depth - 1);
         default:
             return false;
     }
 }
 
 static bool ir_nonneg(IrBuilder *b, int v) {
-    g_ir_nn_budget = 64;
-    return ir_nonneg_at(b, v, 6);
+    g_ir_nn_budget = 96;
+    g_ir_nassumed = 0;
+    return ir_sign_at(b, v, false, 8);
 }
 
 static void ir_emit_div(IrLower *L, int v) {

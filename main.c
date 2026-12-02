@@ -20303,6 +20303,8 @@ typedef struct {
     int nslots;
     IntVec *ranges;        /* value -> where it lives: [start, end] pairs, in order */
     int *saved;            /* value -> its slot + 1 when it lives across a call in a register (0: not) */
+    bool *late;            /* ... stored before the calls (store_before), not when made */
+    IntVec *store_before;  /* call -> the values stored to their slots before it */
     bool regmode;          /* a register body: arguments and results in registers */
     int pushed;            /* rbx and r14 kept by a register body that uses them (a mask) */
     int wrap;              /* ... and those kept around each call of a word on the stack */
@@ -22099,7 +22101,7 @@ static bool ir_read_before_reload(IrLower *L, IrBlock *blk, size_t from, int u) 
 
 /* A value living across a call in a register: stored to its slot when made. */
 static void ir_save(IrLower *L, int v) {
-    if (L->saved[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
+    if (L->saved[v] && !L->late[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
         ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->saved[v] - 1), ir_regs[L->loc[v]]);
 }
 
@@ -22282,6 +22284,118 @@ static bool ir_stack_call_in_loop(IrBuilder *b) {
 }
 
 /* Whether a block makes two calls or more that may change rbx or r14. */
+/* Values living across calls in registers stored before the calls (those
+ * no other such call dominates) rather than when made: when there are at
+ * most two such calls and none is in a loop the value is made outside of
+ * (a call on a way the value is made on but seldom taken costs nothing
+ * where it is not). */
+static void ir_find_late_saves(IrLower *L) {
+    IrBuilder *b = L->b;
+    size_t nb = b->nblocks;
+    if (nb > 400) return;
+    IrDom d;
+    ir_dominators(b, &d);
+    /* each value's block; the loops (a head, the blocks reaching back to it) */
+    int *def = ir_calloc((size_t)L->nvals + 1, sizeof(int));
+    for (int v = 0; v < L->nvals; v++) def[v] = -1;
+    for (size_t k = 0; k < b->entry.len; k++) if (b->entry.data[k] >= 0) def[b->entry.data[k]] = b->order.data[0];
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+        for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
+    }
+    IntVec heads;
+    VEC_INIT(&heads);
+    bool *body = NULL;      /* loop k's blocks: body[k * nb + block] */
+    int *work = ir_calloc(nb + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (int e = 0; e < 2; e++) {
+            if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+            int h = e ? t->else_e.target : t->then_e.target;
+            if (!ir_dominates(&d, h, bi)) continue;
+            size_t k = heads.len;
+            VEC_PUSH(&heads, h);
+            body = realloc(body, (k + 1) * nb * sizeof(bool));
+            if (!body) {
+                fprintf(stderr, "out of memory\n");
+                exit(1);
+            }
+            bool *in = body + k * nb;
+            memset(in, 0, nb * sizeof(bool));
+            in[h] = true;
+            int nw = 0;
+            if (!in[bi]) {
+                in[bi] = true;
+                work[nw++] = bi;
+            }
+            while (nw) {
+                int x = work[--nw];
+                for (size_t j = 0; j < d.preds[x].len; j++) {
+                    int y = d.preds[x].data[j];
+                    if (d.rpo[y] < 0 || in[y]) continue;
+                    in[y] = true;
+                    work[nw++] = y;
+                }
+            }
+        }
+    }
+    free(work);
+    /* the calls, their blocks and places */
+    IntVec calls, cblk, cidx;
+    VEC_INIT(&calls);
+    VEC_INIT(&cblk);
+    VEC_INIT(&cidx);
+    IntVec sites;
+    VEC_INIT(&sites);
+    for (int v = 0; v < L->nvals; v++) {
+        if (!L->saved[v] || !ir_has_loc(L, v) || L->loc[v] >= IR_SLOT || def[v] < 0) continue;
+        sites.len = 0;
+        bool ok = true;
+        for (size_t oi = 0; oi < b->order.len && ok; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *t = &b->blocks[bi];
+            int pos = L->bstart[bi] + 2;
+            for (size_t i = 0; i < t->insns.len && ok; i++, pos += 2) {
+                IrValue *x = &b->values.data[t->insns.data[i]];
+                if (x->kind != IRK_CALL && x->kind != IRK_RCALL && x->kind != IRK_SYSCALL) continue;
+                if (!(ir_clobbers(x) & (1 << L->loc[v])) || !ir_lives_across(L, v, pos)) continue;
+                for (size_t k = 0; k < heads.len && ok; k++)
+                    if (body[k * nb + bi] && !body[k * nb + def[v]]) ok = false;
+                /* (one before it in its block, or in a block dominating it, stores it) */
+                bool covered = false;
+                for (size_t j = 0; j < sites.len && !covered; j++) {
+                    int sb = cblk.data[sites.data[j]];
+                    covered = sb == bi || (sb != bi && ir_dominates(&d, sb, bi));
+                }
+                if (covered) continue;
+                VEC_PUSH(&calls, t->insns.data[i]);
+                VEC_PUSH(&cblk, bi);
+                VEC_PUSH(&cidx, (int)i);
+                VEC_PUSH(&sites, (int)calls.len - 1);
+            }
+        }
+        if (!ok || sites.len > 2 || !sites.len) {
+            calls.len -= sites.len;
+            cblk.len -= sites.len;
+            cidx.len -= sites.len;
+            continue;
+        }
+        L->late[v] = true;
+        for (size_t j = 0; j < sites.len; j++) VEC_PUSH(&L->store_before[calls.data[sites.data[j]]], v);
+    }
+    VEC_FREE(&sites);
+    VEC_FREE(&calls);
+    VEC_FREE(&cblk);
+    VEC_FREE(&cidx);
+    VEC_FREE(&heads);
+    free(body);
+    free(def);
+    ir_dom_free(b, &d);
+}
+
 static bool ir_stack_calls_in_a_row(IrBuilder *b) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *blk = &b->blocks[b->order.data[oi]];
@@ -22407,6 +22521,10 @@ static void ir_lower(IrLower *L) {
         for (size_t i = 0; i < blk->insns.len; i++, pos += 2) {
             int v = blk->insns.data[i];
             if (v == L->fused_load || L->rmw[v] == -1 || L->lea[v] == -1 || L->ldop[v] == -1) continue;
+            for (size_t j = 0; j < L->store_before[v].len; j++) {
+                int u = L->store_before[v].data[j];
+                ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->saved[u] - 1), ir_regs[L->loc[u]]);
+            }
             ir_emit_insn(L, v, fused && v == blk->cond);
             if (!(fused && v == blk->cond)) ir_save(L, v);
             IrKind vk = b->values.data[v].kind;
@@ -22940,6 +23058,9 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     ir_find_lea(&L);
     L.ldop = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     ir_find_ldop(&L);
+    L.late = ir_calloc((size_t)L.nvals + 1, sizeof(bool));
+    L.store_before = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
+    if (!ir_pass_off("ir_late_saves")) ir_find_late_saves(&L);
     if (g_ir_dump) ir_dump(b, name, &L);
     if (g_ir_report) fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)\n", name,
                              regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots);
@@ -22965,6 +23086,9 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.rmw);
     free(L.lea);
     free(L.ldop);
+    free(L.late);
+    for (int v = 0; v < L.nvals; v++) VEC_FREE(&L.store_before[v]);
+    free(L.store_before);
     free(L.ret_reg);
     free(L.in_frame);
     free(L.frame_defer);

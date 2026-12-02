@@ -19284,6 +19284,163 @@ static int ir_repair_start(IrRepair *r, int blk) {
     return q;
 }
 
+/* A join's first instructions that add, subtract, and, or or xor its
+ * parameters (and values made before it) made on the ways in instead,
+ * their results passed in a parameter: where a way passes 0 (or a
+ * constant) the operation is no instruction there (a sum of cells read
+ * where bounds allow, else 0), elsewhere a way in that jumps makes it.
+ * Such an operation on values made before the join alone is made in the
+ * block dominating it (before its test), when that leaves the join its
+ * test alone and no call is on the ways between (values living across
+ * one cost more).  The join is left its test alone, for ir_thread_known.
+ * Not a loop's head. */
+static void ir_hoist_join_ops(IrBuilder *b) {
+    IrDom d;
+    ir_dominators(b, &d);
+    int *def = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t x = 0; x < b->values.len; x++) def[x] = -1;
+    int entry = b->order.data[0];
+    for (size_t k = 0; k < b->entry.len; k++) if (b->entry.data[k] >= 0) def[b->entry.data[k]] = entry;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+        for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
+    }
+    size_t ndef = b->values.len;
+    for (size_t oi = 1; oi < b->order.len; oi++) {
+        int ji = b->order.data[oi];
+        if (ji == entry || d.rpo[ji] < 0 || d.preds[ji].len < 2) continue;
+        bool loop = false;
+        for (size_t e = 0; e < d.preds[ji].len && !loop; e++) loop = ir_dominates(&d, ji, d.preds[ji].data[e]);
+        if (loop) continue;
+        /* (operations on values made before alone moved up: only when the join
+         * is then its test alone and no call is between) */
+        bool move_up = true;
+        {
+            IrBlock *j = &b->blocks[ji];
+            for (size_t i = 0; i < j->insns.len && move_up; i++) {
+                int x = j->insns.data[i];
+                IrKind k = b->values.data[x].kind;
+                if (k == IRK_CONST || (j->term == IRT_BRANCH && x == j->cond && i + 1 == j->insns.len)) continue;
+                if (k != IRK_ADD && k != IRK_SUB && k != IRK_AND && k != IRK_OR && k != IRK_XOR) move_up = false;
+            }
+            int di = d.idom[ji];
+            for (size_t oj = 0; oj < b->order.len && move_up; oj++) {
+                int bi = b->order.data[oj];
+                if (bi == ji || d.rpo[bi] < 0 || !ir_dominates(&d, di, bi) || ir_dominates(&d, ji, bi)) continue;
+                IrBlock *t = &b->blocks[bi];
+                for (size_t i = 0; i < t->insns.len && move_up; i++) {
+                    IrKind k = b->values.data[t->insns.data[i]].kind;
+                    if (k == IRK_CALL || k == IRK_RCALL || k == IRK_SYSCALL) move_up = false;
+                }
+            }
+        }
+        for (;;) {
+            IrBlock *j = &b->blocks[ji];
+            size_t at = 0;
+            while (at < j->insns.len && b->values.data[j->insns.data[at]].kind == IRK_CONST) at++;
+            if (at >= j->insns.len) break;
+            int x = j->insns.data[at];
+            IrValue xv = b->values.data[x];
+            if ((xv.kind != IRK_ADD && xv.kind != IRK_SUB && xv.kind != IRK_AND && xv.kind != IRK_OR && xv.kind != IRK_XOR)
+                || xv.a < 0 || xv.b < 0 || (j->term == IRT_BRANCH && j->cond == x)) break;
+            /* its operands: the join's parameters (one at least) or values made before it */
+            int pa = -1, pb = -1;
+            bool ok = true;
+            for (int side = 0; side < 2 && ok; side++) {
+                int o = side ? xv.b : xv.a;
+                IrValue *ov = &b->values.data[o];
+                if (ov->kind == IRK_PARAM && (size_t)o < ndef && def[o] == ji) {
+                    if (side) pb = (int)ov->k;
+                    else pa = (int)ov->k;
+                } else if (ov->kind != IRK_CONST
+                           && ((size_t)o >= ndef || def[o] < 0 || def[o] == ji || !ir_dominates(&d, def[o], ji))) {
+                    ok = false;
+                }
+            }
+            if (!ok) break;
+            if (pa < 0 && pb < 0) {
+                /* made in the block dominating the join (before the test it ends with) */
+                int di = d.idom[ji];
+                if (!move_up || di == ji || di < 0) break;
+                IrBlock *dt = &b->blocks[di];
+                size_t pos = dt->insns.len;
+                if (dt->term == IRT_BRANCH && pos && dt->insns.data[pos - 1] == dt->cond) pos--;
+                VEC_PUSH(&dt->insns, 0);
+                memmove(&dt->insns.data[pos + 1], &dt->insns.data[pos], (dt->insns.len - 1 - pos) * sizeof(int));
+                dt->insns.data[pos] = x;
+                b->values.data[x].block = di;
+                if ((size_t)x < ndef) def[x] = di;
+                j = &b->blocks[ji];
+                memmove(&j->insns.data[at], &j->insns.data[at + 1], (j->insns.len - at - 1) * sizeof(int));
+                j->insns.len--;
+                continue;
+            }
+            /* on each way in: a value it is already, or made where the way jumps */
+            int ways = 0;
+            for (size_t oj = 0; oj < b->order.len && ok; oj++) {
+                IrBlock *q = &b->blocks[b->order.data[oj]];
+                for (int e = 0; e < 2 && ok; e++) {
+                    if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
+                    IrEdge *edge = e ? &q->else_e : &q->then_e;
+                    if (edge->target != ji) continue;
+                    if (edge->args.len != j->params.len) ok = false;
+                    else {
+                        int ta = pa >= 0 ? edge->args.data[pa] : xv.a, tb = pb >= 0 ? edge->args.data[pb] : xv.b;
+                        int64_t ka, kb;
+                        bool ca = ir_is_const(b, ta, &ka), cb = ir_is_const(b, tb, &kb);
+                        bool folds = (ca && cb) || (cb && kb == 0 && xv.kind != IRK_AND)
+                                     || (ca && ka == 0 && (xv.kind == IRK_ADD || xv.kind == IRK_OR || xv.kind == IRK_XOR))
+                                     || (xv.kind == IRK_AND && ((ca && (ka == 0 || ka == -1)) || (cb && (kb == 0 || kb == -1))));
+                        if (!folds && q->term != IRT_JUMP) ok = false;
+                        ways++;
+                    }
+                }
+            }
+            if (!ok || ways != (int)d.preds[ji].len) break;
+            /* (made from here on: values may move) */
+            int np = ir_value(b, IRK_PARAM, -1, -1, (int64_t)b->blocks[ji].params.len);
+            b->values.data[np].block = ji;
+            VEC_PUSH(&b->blocks[ji].params, np);
+            for (size_t oj = 0; oj < b->order.len; oj++) {
+                int qi = b->order.data[oj];
+                for (int e = 0; e < 2; e++) {
+                    IrBlock *q = &b->blocks[qi];
+                    if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
+                    IrEdge *edge = e ? &q->else_e : &q->then_e;
+                    if (edge->target != ji) continue;
+                    int ta = pa >= 0 ? edge->args.data[pa] : xv.a, tb = pb >= 0 ? edge->args.data[pb] : xv.b;
+                    int64_t ka, kb, r;
+                    bool ca = ir_is_const(b, ta, &ka), cb = ir_is_const(b, tb, &kb);
+                    int val;
+                    if (ca && cb && ir_eval(xv.kind, ka, kb, 0, &r)) val = ir_const(b, r);
+                    else if (cb && kb == 0 && xv.kind != IRK_AND) val = ta;
+                    else if (ca && ka == 0 && (xv.kind == IRK_ADD || xv.kind == IRK_OR || xv.kind == IRK_XOR)) val = tb;
+                    else if (xv.kind == IRK_AND && ((ca && ka == 0) || (cb && kb == 0))) val = ir_const(b, 0);
+                    else if (xv.kind == IRK_AND && ca && ka == -1) val = tb;
+                    else if (xv.kind == IRK_AND && cb && kb == -1) val = ta;
+                    else {
+                        val = ir_value(b, xv.kind, ta, tb, 0);
+                        b->values.data[val].block = qi;
+                        VEC_PUSH(&b->blocks[qi].insns, val);
+                    }
+                    q = &b->blocks[qi];
+                    edge = e ? &q->else_e : &q->then_e;
+                    VEC_PUSH(&edge->args, val);
+                }
+            }
+            /* the join reads the parameter; the operation goes */
+            ir_substitute(b, x, np);
+            j = &b->blocks[ji];
+            memmove(&j->insns.data[at], &j->insns.data[at + 1], (j->insns.len - at - 1) * sizeof(int));
+            j->insns.len--;
+        }
+    }
+    free(def);
+    ir_dom_free(b, &d);
+}
+
 /* Ways into a join that tests (its branch on a comparison made there, or
  * on a value) where the test is settled on that way (by the conditions
  * known where it comes from, and the branch it takes there): the way goes
@@ -23073,8 +23230,9 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_fuse_bounds);
     IR_PASS(ir_prune_unreachable);
     IR_PASS(ir_gvn);
-    for (int round = 0; round < 2; round++) {
+    for (int round = 0; round < 3; round++) {
         IR_PASS(ir_known_branches);
+        IR_PASS(ir_hoist_join_ops);
         IR_PASS(ir_thread_known);
         IR_PASS(ir_thread_jumps);
         IR_PASS(ir_merge_blocks);

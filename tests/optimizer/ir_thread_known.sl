@@ -67,6 +67,31 @@ word row_sum
     end
 end noinline
 
+# the 3x3 cells around one summed: each join adds what its ways in read
+# (made on them, where not 0) and tests the row again
+#around [*, g, x | y] -> [* | s]
+word around
+    with g x y in
+        g @ x @ 1 - y @ 1 - grid_get
+        g @ x @ y @ 1 - grid_get +
+        g @ x @ 1 + y @ 1 - grid_get +
+        g @ x @ 1 - y @ grid_get +
+        g @ x @ 1 + y @ grid_get +
+        g @ x @ 1 - y @ 1 + grid_get +
+        g @ x @ y @ 1 + grid_get +
+        g @ x @ 1 + y @ 1 + grid_get +
+    end
+end noinline
+
+# a join's sub, and, xor of what its ways in pass, then a test
+#mixed [*, a | b] -> [* | v]
+word mixed
+    over 0 > if 5 else over 3 * end
+    2 pick swap - over band 7 bxor
+    over 10 > if 100 + else 1 - end
+    nip nip
+end noinline
+
 word main
     3 5 twice_tested puti cr
     20 5 twice_tested puti cr
@@ -86,6 +111,8 @@ word main
     9 bucket puti cr
     96 alloc 12 for dup r@ 1 - 8 * + r@ ! end
     dup 1 1 row_sum puti 32 putc dup 0 0 row_sum puti 32 putc dup 3 2 row_sum puti 32 putc dup 1 3 row_sum puti 32 putc
-    dup 2 -1 row_sum puti cr 96 free
+    dup 2 -1 row_sum puti cr
+    dup 1 1 around puti 32 putc dup 0 0 around puti 32 putc dup 3 2 around puti 32 putc dup 5 5 around puti cr 96 free
+    4 20 mixed puti 32 putc -4 20 mixed puti 32 putc 4 3 mixed puti 32 putc -9 -9 mixed puti cr
     0
 end

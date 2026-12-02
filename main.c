@@ -20190,20 +20190,46 @@ static void ir_emit_binary(IrLower *L, int v) {
     ir_store_dest(L, v, d);
 }
 
-/* Whether the flags the instruction just emitted left are those `test reg,
- * reg` makes, for condition cc: and, or and xor of reg leave them all; add,
- * sub, neg, inc and dec the zero flag (not the overflow flag a signed
- * comparison reads). */
+static const char *ao_reg_family(const char *name);
+
+/* Whether the flags the instructions just emitted left are those `test reg,
+ * reg` makes, for condition cc: those of an and, or or xor of reg (all of
+ * them), or of an add, sub, neg, inc or dec of it (the zero flag: not the
+ * overflow flag a signed comparison reads), only moves that leave reg
+ * alone after it. */
 static bool ir_flags_hold(IrLower *L, const char *reg, int cc) {
     StrVec *text = L->out->text;
-    if (!text->len) return false;
-    const char *line = text->data[text->len - 1];
-    if (strncmp(line, "    ", 4) != 0) return false;
-    line += 4;
+    const char *line = NULL;
+    for (size_t back = 1; back <= 4 && back <= text->len; back++) {
+        const char *at = text->data[text->len - back];
+        if (strncmp(at, "    ", 4) != 0) return false;
+        at += 4;
+        size_t m = strcspn(at, " ");
+        bool move = (m == 3 && (!strncmp(at, "mov", 3) || !strncmp(at, "lea", 3)))
+                    || (m >= 5 && !strncmp(at, "movzx", 5)) || (m >= 5 && !strncmp(at, "movsx", 5));
+        if (!move) {
+            line = at;
+            break;
+        }
+        /* a move's destination: not reg (any of its widths) */
+        const char *dst = at + m;
+        while (*dst == ' ') dst++;
+        if (*dst != '[' && strncmp(dst, "byte ", 5) != 0 && strncmp(dst, "qword ", 6) != 0) {
+            size_t dn = strcspn(dst, ",");
+            char name[16];
+            if (dn >= sizeof name) return false;
+            memcpy(name, dst, dn);
+            name[dn] = 0;
+            const char *fam = ao_reg_family(name);
+            if (!fam || strcmp(fam, reg) == 0) return false;
+        }
+    }
+    if (!line) return false;
     static const char *const logic[] = {"and ", "or ", "xor ", NULL};
     static const char *const arith[] = {"add ", "sub ", "neg ", "inc ", "dec ", NULL};
     size_t n = 0;
     bool all = false;
+    if (strchr(line, ';')) return false;
     for (int i = 0; logic[i] && !n; i++) if (strncmp(line, logic[i], strlen(logic[i])) == 0) n = strlen(logic[i]), all = true;
     for (int i = 0; arith[i] && !n; i++) if (strncmp(line, arith[i], strlen(arith[i])) == 0) n = strlen(arith[i]);
     if (!n || (!all && cc > 1)) return false;

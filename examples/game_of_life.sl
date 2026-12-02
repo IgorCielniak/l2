@@ -196,7 +196,7 @@ word main
         term_clear_home
         over print_board
         frame_sleep
-        2dup step
+        step
         over over CELLS copy_qwords
     end
 

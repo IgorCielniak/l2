@@ -11,17 +11,18 @@ All notable changes to L2 are listed here, newest first.
 - A `with` local read again is the register its last read or store left it in, until a
   store that may change it, a call or a label.
 - `-O3` (l2c only): words go through an SSA form, their stack values, return-stack values
-  and `with` locals in registers (linear scan); a call (of a word whose effect comment gives
-  its cells, or of a C function not variadic) writes the stacks back to memory for it; a word whose effect is known (its
-  comment, or for a word without a comment the first shape its code bears out) and whose code
-  keeps within its own cells gets a register body that callers in -O3 code call with the
-  arguments and results in registers (rdi rsi rdx rcx r8 r9 / rax rdx rcx rsi, rbx and r14
-  kept), its usual entry moving the cells in and out (such a body may itself call words on
-  the stack, and calls in tail position are jumps); value numbering, if-conversion to cmov,
-  loop rotation, loops aligned, bounds checks of one value fused, tests settled by the
-  tests above them dropped, and a way into a join whose test it settles goes past the
-  join; `--dump-ir` prints the form, `--ir-report` says which words took it or why not.
-  `test.py --flags` passes compiler flags to every test.
+  and `with` locals in registers (linear scan); a call (of a word whose effect comment
+  gives its cells, or of a C function not variadic) writes the stacks back to memory for
+  it; a word whose effect is known (its comment, or for a word without a comment the first
+  shape its code bears out) and whose code keeps within its own cells gets a register body
+  that callers in -O3 code call with the arguments and results in registers (rdi rsi rdx
+  rcx r8 r9 / rax rdx rcx rsi, rbx and r14 kept), its usual entry moving the cells in and
+  out (such a body may itself call words on the stack, and calls in tail position are
+  jumps); value numbering, if-conversion to cmov, loop rotation, loops aligned, bounds
+  checks of one value fused, tests settled by the tests above them dropped, and a way into
+  a join whose test it settles goes past the join; `--dump-ir` prints the form,
+  `--ir-report` says which words took it or why not. `test.py --flags` passes compiler
+  flags to every test.
 
 ### Fixes
 
@@ -46,6 +47,14 @@ All notable changes to L2 are listed here, newest first.
   ran (one with labels: if/else, loops, match) when the body returns. Each call
   kept them, so a loop calling such a word a million times under `--ct-run-main`
   took 2.1 GB of memory.
+- A program that uses threads (`threads.sl`) no longer hangs when built with
+  `--check-dstack` or `--debug`. The data stack check measured every word
+  against the main thread's stack, so it failed in each thread, which ended
+  alone while the rest of the program waited for it. The check now bounds only
+  the main thread's data stack: the words a thread runs on its own stack (and
+  those a generator or an async task runs) are not checked.
+- A failing `--check-dstack` or `--check-rstack` check ends the whole program
+  with exit status 134, not only the thread it fails in.
 
 ## 0.1.0
 

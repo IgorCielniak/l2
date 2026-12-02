@@ -21043,15 +21043,21 @@ static void emit_definition(EmitContext *ctx, Definition *def) {
     char *fail = checked ? str_printf("%s__rstack_fail", label) : NULL;
     g_rstack_fail_label = fail;
     if (checked) emit_line(&builder, "    push r13");
-    /* --check-dstack: the cells its effect comment takes must be there. */
+    /* --check-dstack: the cells its effect comment takes must be there.  It
+     * bounds the main thread's data stack: rax is how far the inputs reach
+     * past dstack_top, less one, as an unsigned number, which is below
+     * DSTK_BYTES when they reach past it (by up to the stack's size).  On
+     * another data stack (a thread's or a generator's, mapped far from the
+     * main one) rax is larger, and the word runs unchecked. */
     bool dstack_checked = emit_check_dstack && strcmp(label, "_start") != 0;
     if (dstack_checked) {
         int needs = def->fx.has_in && def->fx.in > 0 ? def->fx.in : 0;
-        if (needs > 0) emit_line(&builder, str_printf("    lea rax, [r12 + %d]", 8 * needs));
-        else emit_line(&builder, "    mov rax, r12");
+        if (needs > 0) emit_line(&builder, str_printf("    lea rax, [r12 + %d]", 8 * needs - 1));
+        else emit_line(&builder, "    lea rax, [r12 - 1]");
         emit_line(&builder, "    lea rcx, [rel dstack_top]");
-        emit_line(&builder, "    cmp rax, rcx");
-        emit_line(&builder, str_printf("    ja %s__dstack_fail", label));
+        emit_line(&builder, "    sub rax, rcx");
+        emit_line(&builder, "    cmp rax, DSTK_BYTES");
+        emit_line(&builder, str_printf("    jb %s__dstack_fail", label));
     }
     StackCache cache;
     StackCache *outer_cache = g_stack_cache;
@@ -21776,6 +21782,9 @@ static const char *const rt_crash_handler_plain[] = {
     "    add rsp, 32",
     "    ret", NULL};
 
+/* --check-dstack: a word whose inputs are not all on the data stack calls
+ * this, its name after the call; it reports the word and ends the program,
+ * every thread of it, with 134 (exit_group). */
 static const char *const rt_dstack_fail_routine[] = {
     "__l2_dstack_fail:",
     "    mov rax, 1",
@@ -21796,7 +21805,7 @@ static const char *const rt_dstack_fail_routine[] = {
     "    mov rax, 1",
     "    mov rdi, 2",
     "    syscall",
-    "    mov rax, 60",
+    "    mov rax, 231",
     "    mov rdi, 134",
     "    syscall",
     "__l2_dstack_msg:",
@@ -25053,12 +25062,13 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         }
     }
     if (emit_rstack_check) {
-        /* Reports the word (its name follows the call) and exits 134. */
+        /* Reports the word (its name follows the call) and ends the program,
+         * every thread of it, with 134 (exit_group). */
         static const char *const routine[] = {
             "__l2_rstack_fail:", "    mov rax, 1", "    mov rdi, 2", "    lea rsi, [rel __l2_rstack_msg]",
             "    mov rdx, 37", "    syscall", "    pop rsi", "    mov rdx, rsi", ".scan:", "    cmp byte [rdx], 10",
             "    je .found", "    inc rdx", "    jmp .scan", ".found:", "    sub rdx, rsi", "    inc rdx",
-            "    mov rax, 1", "    mov rdi, 2", "    syscall", "    mov rax, 60", "    mov rdi, 134", "    syscall",
+            "    mov rax, 1", "    mov rdi, 2", "    syscall", "    mov rax, 231", "    mov rdi, 134", "    syscall",
             "__l2_rstack_msg:", NULL};
         for (size_t i = 0; routine[i]; i++) VEC_PUSH(&emission.text, str_dup(routine[i]));
         const char *message = "error: return stack changed by word: ";

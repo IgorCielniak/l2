@@ -63,7 +63,10 @@
 #
 # Under --leak-check only the main thread's system calls are recorded:
 # memory a thread maps must be unmapped by that same thread (or by the
-# main thread when the main thread mapped it).
+# main thread when the main thread mapped it).  --check-dstack (and
+# --debug) checks the words that run on the main thread's data stack; the
+# words a thread runs on its own stack are not checked.  A failing check
+# (--check-dstack, --check-rstack) ends the whole program, every thread.
 #
 # Thread layout (one mapping):
 #   [t +    0]  thread id while the thread runs, 0 once it has ended (the

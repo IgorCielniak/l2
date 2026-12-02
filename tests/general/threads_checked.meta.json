@@ -1,0 +1,5 @@
+{
+  "description": "threads under the run-time checks of --debug (--check-dstack, --stack-guard, --crash-handler): the data stack check leaves a thread's own stack alone, so main's waits for the threads end; native code only (the VMs cannot run threads)",
+  "compile_args": ["--check-dstack", "--stack-guard", "--crash-handler"],
+  "native_only": true
+}

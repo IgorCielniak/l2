@@ -3954,7 +3954,8 @@ def _crash_handler_data(words: Sequence[Tuple[str, str]]) -> List[str]:
 
 
 # --check-dstack: a word whose data stack has fewer cells than its effect
-# comment's inputs calls this, its name after the call.
+# comment's inputs calls this, its name after the call; it reports the word
+# and ends the program, every thread of it, with 134 (exit_group).
 _DSTACK_FAIL_ROUTINE: Tuple[str, ...] = (
     "__l2_dstack_fail:",
     "    mov rax, 1",
@@ -3975,7 +3976,7 @@ _DSTACK_FAIL_ROUTINE: Tuple[str, ...] = (
     "    mov rax, 1",
     "    mov rdi, 2",
     "    syscall",
-    "    mov rax, 60",
+    "    mov rax, 231",
     "    mov rdi, 134",
     "    syscall",
     "__l2_dstack_msg:",
@@ -18192,14 +18193,20 @@ class Assembler:
         self._rstack_fail_label = f"{label}__rstack_fail" if checked else None
         if checked:
             builder.emit("    push r13")
-        # --check-dstack: the cells its effect comment takes must be there.
+        # --check-dstack: the cells its effect comment takes must be there.  It
+        # bounds the main thread's data stack: rax is how far the inputs reach
+        # past dstack_top, less one, as an unsigned number, which is below
+        # DSTK_BYTES when they reach past it (by up to the stack's size).  On
+        # another data stack (a thread's or a generator's, mapped far from the
+        # main one) rax is larger, and the word runs unchecked.
         dstack_checked = self.check_dstack and isinstance(definition, Definition) and label != "_start"
         if dstack_checked:
             needs = definition.stack_inputs if isinstance(definition.stack_inputs, int) else 0
-            builder.emit(f"    lea rax, [r12 + {8 * needs}]" if needs > 0 else "    mov rax, r12")
+            builder.emit(f"    lea rax, [r12 + {8 * needs - 1}]" if needs > 0 else "    lea rax, [r12 - 1]")
             builder.emit("    lea rcx, [rel dstack_top]")
-            builder.emit("    cmp rax, rcx")
-            builder.emit(f"    ja {label}__dstack_fail")
+            builder.emit("    sub rax, rcx")
+            builder.emit("    cmp rax, DSTK_BYTES")
+            builder.emit(f"    jb {label}__dstack_fail")
         cache = None
         if (isinstance(definition, Definition) and self.enable_peephole_optimization and self.enable_auto_inline
                 and not debug and self.coverage_points is None):
@@ -18295,7 +18302,8 @@ class Assembler:
 
     @staticmethod
     def _rstack_fail_routine() -> List[str]:
-        """Reports the word (its name follows the call) and exits 134."""
+        """Reports the word (its name follows the call) and ends the program,
+        every thread of it, with 134 (exit_group)."""
         message = b"error: return stack changed by word: "
         return [
             "__l2_rstack_fail:",
@@ -18317,7 +18325,7 @@ class Assembler:
             "    mov rax, 1",
             "    mov rdi, 2",
             "    syscall",
-            "    mov rax, 60",
+            "    mov rax, 231",
             "    mov rdi, 134",
             "    syscall",
             "__l2_rstack_msg:",

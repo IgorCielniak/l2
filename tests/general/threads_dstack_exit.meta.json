@@ -1,0 +1,7 @@
+{
+  "description": "--check-dstack: a failing check in main ends the whole program (exit 134 naming the word) while a thread still sleeps; native code only (the VMs cannot run threads)",
+  "compile_args": ["--check-dstack"],
+  "native_only": true,
+  "expected_exit": 134,
+  "stderr_regex": "error: data stack underflow in word: takes2"
+}

@@ -18356,6 +18356,32 @@ static bool ir_and_keeps(IrBuilder *b, int x, int64_t c) {
     return z >= 64 || (m >> z) == 0;
 }
 
+/* A comparison x & -2^k >= y (or <, or unsigned) with y's low k bits
+ * known to be 0 is x >= y: rounding x down to a multiple of 2^k does not
+ * take it past y.  Either side. */
+static void ir_cmp_floor(IrBuilder *b, int *pa, int *pb, int cc) {
+    for (int side = 0; side < 2; side++) {
+        int c = side ? ir_mirror[cc] : cc;
+        if (c != 2 && c != 5 && c != 6 && c != 9) continue;
+        int *px = side ? pb : pa, y = side ? *pa : *pb;
+        if (*px < 0 || y < 0) continue;
+        IrValue *xv = &b->values.data[*px];
+        int64_t m;
+        if (xv->kind != IRK_AND) continue;
+        int x = xv->a;
+        if (!ir_is_const(b, xv->b, &m)) {
+            x = xv->b;
+            if (!ir_is_const(b, xv->a, &m)) continue;
+        }
+        if (m >= 0 || m == INT64_MIN || ((uint64_t)-m & ((uint64_t)-m - 1))) continue;
+        int k = __builtin_ctzll((uint64_t)-m);
+        g_ir_lz_budget = 64;
+        if (ir_low_zeros(b, y, 6) < k) continue;
+        *px = x;
+        return;
+    }
+}
+
 static void ir_fold_known(IrBuilder *b) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *t = &b->blocks[b->order.data[oi]];
@@ -18364,6 +18390,7 @@ static void ir_fold_known(IrBuilder *b) {
             IrValue *v = &b->values.data[id];
             int64_t p = 0, q = 0, r;
             bool unary = v->kind == IRK_NEG || v->kind == IRK_BNOT || v->kind == IRK_ABS;
+            if ((v->kind == IRK_CMP || v->kind == IRK_SEL) && v->k >= 0 && v->k < 10) ir_cmp_floor(b, &v->a, &v->b, (int)v->k);
             if (v->kind == IRK_SEL) {
                 /* x < 0 ? -x : x (x <= 0; x > 0 ? x : -x, x >= 0): abs x */
                 int x = v->a, cc = (int)v->k;

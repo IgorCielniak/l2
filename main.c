@@ -40081,7 +40081,8 @@ static const char *ao_reg_family(const char *name) {
         {"rdx", "edx", "dx", "dl", "dh"}, {"rsi", "esi", "si", "sil", NULL}, {"rdi", "edi", "di", "dil", NULL},
         {"rbp", "ebp", "bp", "bpl", NULL}, {"rsp", "esp", "sp", "spl", NULL}};
     for (size_t i = 0; i < ARRAY_LEN(fam); i++) {
-        for (int k = 0; k < 5; k++) if (fam[i][k] && strcasecmp(fam[i][k], name) == 0) return fam[i][0];
+        for (int k = 0; k < 5; k++)
+            if (fam[i][k] && fam[i][k][0] == c && strcasecmp(fam[i][k], name) == 0) return fam[i][0];
     }
     static const char *const high[] = {"r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"};
     for (size_t i = 0; i < ARRAY_LEN(high); i++) {

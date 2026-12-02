@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import difflib
+import fcntl
 import fnmatch
 import hashlib
 import importlib.util
@@ -1205,40 +1206,44 @@ class TestRunner:
         main_c = (self.root / "main.c").resolve()
 
         if not self._l2_ready:
-            needs_build = not lib_path.exists() or not so_path.exists()
-            if not needs_build:
-                try:
-                    main_mtime = main_c.stat().st_mtime_ns
-                    needs_build = (
-                        lib_path.stat().st_mtime_ns < main_mtime
-                        or so_path.stat().st_mtime_ns < main_mtime
-                    )
-                except OSError:
-                    needs_build = True
-
-            if needs_build:
-                if not self.l2_builder.exists():
-                    raise RuntimeError(f"missing l2 builder script: {self.l2_builder}")
-
-                cmd = ["bash", str(self.l2_builder)]
-                if self.args.verbose:
-                    print(f"{format_status('CMD', 'blue')} {quote_cmd(cmd)}")
-
-                proc = subprocess.run(
-                    cmd,
-                    cwd=self.root,
-                    capture_output=True,
-                    text=True,
-                    env=self._env_for(case),
-                )
-                if proc.returncode != 0:
-                    raise RuntimeError("failed to build l2 library:\n" + self._format_process_output(proc))
-
+            # (one runner at a time checks and builds them: runs side by side share build/)
+            lib_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(lib_path.parent / "libl2.lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self._build_l2_libs(case, lib_path, so_path, main_c)
             self._l2_ready = True
 
         if not lib_path.exists() or not so_path.exists():
             raise RuntimeError(f"l2 library missing after build: {lib_path}")
         return [str(lib_path), "c"]
+
+    def _build_l2_libs(self, case: TestCase, lib_path: Path, so_path: Path, main_c: Path) -> None:
+        needs_build = not lib_path.exists() or not so_path.exists()
+        if not needs_build:
+            try:
+                main_mtime = main_c.stat().st_mtime_ns
+                needs_build = (
+                    lib_path.stat().st_mtime_ns < main_mtime
+                    or so_path.stat().st_mtime_ns < main_mtime
+                )
+            except OSError:
+                needs_build = True
+        if not needs_build:
+            return
+        if not self.l2_builder.exists():
+            raise RuntimeError(f"missing l2 builder script: {self.l2_builder}")
+        cmd = ["bash", str(self.l2_builder)]
+        if self.args.verbose:
+            print(f"{format_status('CMD', 'blue')} {quote_cmd(cmd)}")
+        proc = subprocess.run(
+            cmd,
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            env=self._env_for(case),
+        )
+        if proc.returncode != 0:
+            raise RuntimeError("failed to build l2 library:\n" + self._format_process_output(proc))
 
     def _run_binary(self, case: TestCase) -> subprocess.CompletedProcess[str]:
         runtime_cmd = [self._runtime_entry(case), *case.runtime_args()]

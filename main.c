@@ -19859,86 +19859,177 @@ static void ir_dup_returns(IrBuilder *b) {
     ir_prune_unreachable(b);
 }
 
-/* Moves of r12 made later: into the next call's (the cells written and
- * read before it renumbered), a register body's return, or the blocks
- * after a block that only it leads to; two in a row one.  (Not past a
- * register call: the callee's stack cells are below r12.) */
-static void ir_sink_adjs(IrBuilder *b) {
-    int *npreds = ir_calloc(b->nblocks + 1, sizeof(int));
-    for (size_t oi = 0; oi < b->order.len; oi++) {
-        IrBlock *t = &b->blocks[b->order.data[oi]];
-        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) npreds[t->then_e.target]++;
-        if (t->term == IRT_BRANCH) npreds[t->else_e.target]++;
+/* The moves of r12 not made at the start of a block more than one way
+ * leads into (cells): what most of the ways in that are branches leave (a
+ * branch leaving another gets a block of its own for the move), else what
+ * most of them leave, a move left rather than none (the way that made its
+ * moves, at a call, makes this one too). */
+static int64_t ir_adj_at_join(IrBuilder *b, IrDom *dom, int bi, const int64_t *pend, const bool *done) {
+    IntVec *pr = &dom->preds[bi];
+    int64_t best = 0;
+    int best_n = -1;
+    for (int pass = 0; pass < 2 && best_n < 0; pass++) {
+        for (size_t i = 0; i < pr->len; i++) {
+            int p = pr->data[i];
+            IrBlock *pt = &b->blocks[p];
+            bool branch = pt->term == IRT_BRANCH && pt->then_e.target != pt->else_e.target;
+            if (!done[p] || (pass == 0 && !branch)) continue;
+            int n = 0;
+            for (size_t j = 0; j < pr->len; j++) {
+                int q = pr->data[j];
+                IrBlock *qt = &b->blocks[q];
+                bool qbranch = qt->term == IRT_BRANCH && qt->then_e.target != qt->else_e.target;
+                if (done[q] && (pass == 1 || qbranch) && pend[q] == pend[p]) n++;
+            }
+            if (n > best_n || (n == best_n && best == 0 && pend[p] != 0)) {
+                best_n = n;
+                best = pend[p];
+            }
+        }
     }
-    int entry = b->order.data[0];
-    for (size_t oi = 0; oi < b->order.len; oi++) {
-        int bi = b->order.data[oi];
+    return best;
+}
+
+static int ir_adj_value(IrBuilder *b, int blk, int64_t k) {
+    int x = ir_value(b, IRK_ADJ, -1, -1, k);
+    b->values.data[x].block = blk;
+    return x;
+}
+
+static void ir_insert_insn(IrBlock *t, size_t at, int id) {
+    VEC_PUSH(&t->insns, -1);
+    memmove(&t->insns.data[at + 1], &t->insns.data[at], (t->insns.len - 1 - at) * sizeof(int));
+    t->insns.data[at] = id;
+}
+
+/* Moves of r12 made later: into the next call's (the cells written and
+ * read before it renumbered), a register body's return, the blocks after;
+ * where ways join, made on the ways in that leave other moves than the one
+ * the join takes (ir_adj_at_join).  A move left in a block goes after the
+ * last cell renumbered.  (Not past a register call: the callee's stack
+ * cells are below r12.) */
+static void ir_sink_adjs(IrBuilder *b) {
+    if (!b->order.len) return;
+    IrDom dom;
+    ir_dominators(b, &dom);
+    size_t nb = b->nblocks;
+    int64_t *delta = ir_calloc(nb + 1, sizeof(int64_t));   /* block -> moves not made at its start */
+    int64_t *pend = ir_calloc(nb + 1, sizeof(int64_t));    /* block -> at its end */
+    size_t *at_end = ir_calloc(nb + 1, sizeof(size_t));
+    bool *done = ir_calloc(nb + 1, sizeof(bool));
+    IntVec out, stubs;      /* stubs: block, edge (0 then, 1 else), move: in threes */
+    VEC_INIT(&out);
+    VEC_INIT(&stubs);
+    for (size_t oi = 0; oi < dom.order.len; oi++) {
+        int bi = dom.order.data[oi];
+        int64_t d = oi ? ir_adj_at_join(b, &dom, bi, pend, done) : 0;
+        delta[bi] = d;
+        out.len = 0;
+        size_t at = 0;
         IrBlock *t = &b->blocks[bi];
-        int64_t d = 0;
-        int adj = -1;       /* the ADJ being moved (its value kept for where it lands) */
-        size_t w = 0, at = 0;   /* (where it goes when it stays in the block: after the cells renumbered) */
         for (size_t i = 0; i < t->insns.len; i++) {
             int id = t->insns.data[i];
             IrValue *v = &b->values.data[id];
             if (v->kind == IRK_ADJ) {
                 d += v->k;
-                if (adj < 0) {
-                    adj = id;
-                    at = w;
-                }
+                at = out.len;
                 continue;
             }
-            if (d && (v->kind == IRK_PUT || v->kind == IRK_SLOAD)) {
+            if (v->kind == IRK_PUT || v->kind == IRK_SLOAD) {
                 v->k += d;
-                at = w + 1;
-            } else if (d && v->kind == IRK_CALL) {
+                at = out.len + 1;
+            } else if (v->kind == IRK_CALL) {
                 v->k += d;
                 d = 0;
-                adj = -1;
-            } else if (adj >= 0 && v->kind == IRK_RCALL) {
+                at = out.len + 1;
+            } else if (v->kind == IRK_RCALL) {
                 /* r12 where it is to be before a register call */
-                if (d) {
-                    b->values.data[adj].k = d;
-                    t->insns.data[w++] = adj;
-                }
-                d = 0;
-                adj = -1;
-            }
-            t->insns.data[w++] = id;
-        }
-        t->insns.len = w;
-        if (!d) continue;
-        bool sunk = false;
-        if (t->term == IRT_RET && g_ir_regmode) {
-            t->ret_adj += (int)d;
-            sunk = true;
-        } else if (t->term == IRT_JUMP || t->term == IRT_BRANCH) {
-            int succ[2], n = 0;
-            succ[n++] = t->then_e.target;
-            if (t->term == IRT_BRANCH && t->else_e.target != t->then_e.target) succ[n++] = t->else_e.target;
-            bool ok = true;
-            for (int k = 0; k < n; k++) if (npreds[succ[k]] != 1 || succ[k] == entry || succ[k] == bi) ok = false;
-            for (int k = 0; ok && k < n; k++) {
-                /* (a copy for each: values are made once) */
-                int x = k ? ir_value(b, IRK_ADJ, -1, -1, d) : adj;
-                b->values.data[x].k = d;
-                b->values.data[x].block = succ[k];
-                IrBlock *st = &b->blocks[succ[k]];
-                VEC_PUSH(&st->insns, -1);
-                memmove(&st->insns.data[1], &st->insns.data[0], (st->insns.len - 1) * sizeof(int));
-                st->insns.data[0] = x;
+                if (d) VEC_PUSH(&out, ir_adj_value(b, bi, d));
                 t = &b->blocks[bi];
+                d = 0;
+                at = out.len + 1;
             }
-            sunk = ok;
+            VEC_PUSH(&out, id);
         }
-        if (!sunk) {
-            b->values.data[adj].k = d;
-            VEC_PUSH(&t->insns, -1);
-            memmove(&t->insns.data[at + 1], &t->insns.data[at], (t->insns.len - 1 - at) * sizeof(int));
-            t->insns.data[at] = adj;
+        t = &b->blocks[bi];
+        if (t->term == IRT_RET) {
+            if (g_ir_regmode) {
+                t->ret_adj += (int)d;
+            } else if (d) {
+                int x = ir_adj_value(b, bi, d);
+                VEC_PUSH(&out, -1);
+                memmove(&out.data[at + 1], &out.data[at], (out.len - 1 - at) * sizeof(int));
+                out.data[at] = x;
+            }
+            d = 0;
+        } else if (t->term == IRT_JUMP || t->term == IRT_BRANCH) {
+            /* a way back to a loop's head: the moves it takes */
+            int s0 = t->then_e.target, s1 = t->term == IRT_BRANCH ? t->else_e.target : s0;
+            if (done[s0] || done[s1]) {
+                int64_t want = done[s0] ? delta[s0] : delta[s1];
+                if (d != want) {
+                    int x = ir_adj_value(b, bi, d - want);
+                    VEC_PUSH(&out, -1);
+                    memmove(&out.data[at + 1], &out.data[at], (out.len - 1 - at) * sizeof(int));
+                    out.data[at] = x;
+                    at++;
+                    d = want;
+                }
+                if (s1 != s0 && done[s0] && done[s1] && delta[s1] != d) {
+                    VEC_PUSH(&stubs, bi);
+                    VEC_PUSH(&stubs, 1);
+                    VEC_PUSH(&stubs, (int)(d - delta[s1]));
+                }
+            }
+        }
+        t = &b->blocks[bi];
+        t->insns.len = 0;
+        for (size_t i = 0; i < out.len; i++) VEC_PUSH(&t->insns, out.data[i]);
+        pend[bi] = d;
+        at_end[bi] = at;
+        done[bi] = true;
+    }
+    /* the ways into a join that leave other moves than it takes */
+    for (size_t oi = 0; oi < dom.order.len; oi++) {
+        int bi = dom.order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (t->term != IRT_JUMP && t->term != IRT_BRANCH) continue;
+        int s0 = t->then_e.target, s1 = t->term == IRT_BRANCH ? t->else_e.target : s0;
+        if (s0 == s1) {
+            if (pend[bi] != delta[s0]) ir_insert_insn(t, at_end[bi], ir_adj_value(b, bi, pend[bi] - delta[s0]));
+            continue;
+        }
+        for (int e = 0; e < 2; e++) {
+            int s = e ? s1 : s0;
+            bool queued = false;
+            for (size_t q = 0; q < stubs.len; q += 3) if (stubs.data[q] == bi && stubs.data[q + 1] == e) queued = true;
+            if (!queued && pend[bi] != delta[s]) {
+                VEC_PUSH(&stubs, bi);
+                VEC_PUSH(&stubs, e);
+                VEC_PUSH(&stubs, (int)(pend[bi] - delta[s]));
+            }
         }
     }
-    free(npreds);
+    ir_dom_free(b, &dom);
+    /* a block for a move on a branch's way (placed last: the way taken least, likely) */
+    for (size_t q = 0; q < stubs.len; q += 3) {
+        int bi = stubs.data[q], e = stubs.data[q + 1];
+        int ni = ir_new_block(b, NULL);
+        IrBlock *t = &b->blocks[bi], *n = &b->blocks[ni];
+        IrEdge *edge = e ? &t->else_e : &t->then_e;
+        n->term = IRT_JUMP;
+        n->then_e = *edge;
+        edge->target = ni;
+        VEC_INIT(&edge->args);
+        VEC_PUSH(&n->insns, ir_adj_value(b, ni, stubs.data[q + 2]));
+        VEC_PUSH(&b->order, ni);
+    }
+    VEC_FREE(&out);
+    VEC_FREE(&stubs);
+    free(delta);
+    free(pend);
+    free(at_end);
+    free(done);
 }
 
 /* Loads and stores take their address arithmetic into the instruction:

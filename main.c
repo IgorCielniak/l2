@@ -17644,6 +17644,88 @@ static bool ir_eval(IrKind kind, int64_t p, int64_t q, int64_t cc, int64_t *out)
     }
 }
 
+static int ir_resolve(int *repl, int v);
+static void ir_apply_repl(IrBuilder *b, int *repl);
+
+/* Whether v is a flag (0 or 1): a comparison, or and/or of flags. */
+static bool ir_is_flag(IrBuilder *b, int v) {
+    if (v < 0) return false;
+    IrValue *x = &b->values.data[v];
+    if (x->kind == IRK_CMP) return true;
+    if (x->kind == IRK_CONST) return x->k == 0 || x->k == 1;
+    if (x->kind == IRK_AND || x->kind == IRK_OR) return ir_is_flag(b, x->a) && ir_is_flag(b, x->b);
+    return false;
+}
+
+/* Instructions that say less in more steps: a flag compared with 0 is the
+ * flag (or its opposite), x >= lo and x <= hi is (x - lo) <= (hi - lo)
+ * unsigned. */
+static void ir_simplify_flags(IrBuilder *b) {
+    size_t nrepl = b->values.len * 2 + 64;     /* the values made here too */
+    int *repl = ir_calloc(nrepl, sizeof(int));
+    for (size_t i = 0; i < nrepl; i++) repl[i] = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            if (v->a >= 0 && (size_t)v->a < nrepl) v->a = ir_resolve(repl, v->a);
+            if (v->b >= 0 && (size_t)v->b < nrepl) v->b = ir_resolve(repl, v->b);
+            int64_t k;
+            if (v->kind == IRK_CMP && (v->k == 0 || v->k == 1) && ir_is_const(b, v->b, &k) && k == 0
+                && ir_is_flag(b, v->a)) {
+                IrValue *f = &b->values.data[v->a];
+                if (v->k == 1) {
+                    /* flag != 0: the flag */
+                    if ((size_t)id < nrepl) {
+                        repl[id] = ir_resolve(repl, v->a);
+                        v->kind = IRK_CONST;
+                        v->k = 0;
+                        v->a = v->b = v->c = -1;
+                    }
+                } else if (f->kind == IRK_CMP) {
+                    /* flag == 0: the comparison's opposite */
+                    v->a = f->a;
+                    v->b = f->b;
+                    v->k = ir_invert[f->k];
+                }
+                continue;
+            }
+            if (v->kind == IRK_AND && v->a >= 0 && v->b >= 0) {
+                IrValue *x = &b->values.data[v->a], *y = &b->values.data[v->b];
+                int64_t lo, hi;
+                if (x->kind == IRK_CMP && y->kind == IRK_CMP && y->k == 5 && x->k == 4) {
+                    IrValue *tmp = x;
+                    x = y;
+                    y = tmp;
+                }
+                if (x->kind == IRK_CMP && y->kind == IRK_CMP && x->k == 5 && y->k == 4 && x->a == y->a
+                    && ir_is_const(b, x->b, &lo) && ir_is_const(b, y->b, &hi) && lo <= hi) {
+                    int d = ir_value(b, IRK_ADD, x->a, ir_const(b, (int64_t)(0 - (uint64_t)lo)), 0);
+                    b->values.data[d].block = b->order.data[oi];
+                    t = &b->blocks[b->order.data[oi]];
+                    /* the subtraction just before the and */
+                    VEC_PUSH(&t->insns, 0);
+                    for (size_t j = t->insns.len - 1; j > i; j--) t->insns.data[j] = t->insns.data[j - 1];
+                    t->insns.data[i] = d;
+                    i++;
+                    v = &b->values.data[id];
+                    v->kind = IRK_CMP;
+                    v->a = d;
+                    v->b = ir_const(b, (int64_t)((uint64_t)hi - (uint64_t)lo));
+                    v->k = 8;
+                }
+            }
+        }
+    }
+    /* (values made here are past the map's end: none of them is replaced) */
+    int *full = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t i = 0; i < b->values.len; i++) full[i] = i < nrepl ? repl[i] : -1;
+    ir_apply_repl(b, full);
+    free(full);
+    free(repl);
+}
+
 /* Instructions whose operands became constants (a parameter replaced by
  * what its one way in passes) are constants; branches on constants jump. */
 static void ir_fold_known(IrBuilder *b) {
@@ -17825,6 +17907,27 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
         for (int x = 0; x < v->nargs; x++) v->args[x] = ir_resolve(repl, v->args[x]);
         if (ir_writes_memory(v->kind)) {
             epoch = (*next_epoch)++;
+            if (v->kind == IRK_STORE) {
+                /* a load of what was just stored (nothing written since): the value stored */
+                IrKey key;
+                memset(&key, 0, sizeof key);
+                key.kind = IRK_LOAD;
+                key.a = v->a;
+                key.b = -1;
+                key.c = v->c;
+                key.scale = v->scale;
+                key.disp = v->disp;
+                key.epoch = epoch;
+                if (*len + 2 > *cap) {
+                    *cap = *cap ? *cap * 2 : 64;
+                    *table = xrealloc(*table, *cap * sizeof(IrKey));
+                }
+                (*table)[(*len)++] = key;
+                IrKey value;
+                memset(&value, 0, sizeof value);
+                value.a = v->b;
+                (*table)[(*len)++] = value;
+            }
             continue;
         }
         if (!ir_pure(v->kind) && !ir_reads_memory(v->kind)) continue;
@@ -17899,7 +18002,6 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
 
 /* Every operand, condition, edge argument and result through repl
  * (value -> its replacement, -1: none; chains followed). */
-static int ir_resolve(int *repl, int v);
 static void ir_apply_repl(IrBuilder *b, int *repl) {
 #define IR_R(x) do { (x) = ir_resolve(repl, (x)); } while (0)
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -18233,6 +18335,16 @@ static void ir_thread_jumps(IrBuilder *b) {
  * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
 static void ir_fold_addresses(IrBuilder *b) {
     int *uses = ir_use_counts(b);
+    /* the uses of each value as an address (a load's or store's a) */
+    int *addr_uses = ir_calloc(b->values.len + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            if ((v->kind == IRK_LOAD || v->kind == IRK_LOADB || v->kind == IRK_STORE || v->kind == IRK_STOREB) && v->a >= 0)
+                addr_uses[v->a]++;
+        }
+    }
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *blk = &b->blocks[b->order.data[oi]];
         for (size_t i = 0; i < blk->insns.len; i++) {
@@ -18246,14 +18358,21 @@ static void ir_fold_addresses(IrBuilder *b) {
             /* addr = x + constant (any number of them) */
             for (int guard = 0; guard < 4; guard++) {
                 IrValue *x = &b->values.data[base];
-                if (x->kind != IRK_ADD || uses[base] != 1) break;
+                /* (an add whose every use is an address goes into each) */
+                if (x->kind != IRK_ADD || (uses[base] != 1 && uses[base] != addr_uses[base])) break;
                 int other;
                 if (ir_is_const(b, x->b, &k)) other = x->a;
                 else if (ir_is_const(b, x->a, &k)) other = x->b;
                 else break;
                 if (!sc_imm32(disp + k)) break;
                 disp += k;
-                ir_kill(b, base);
+                if (uses[base] == 1) ir_kill(b, base);
+                else {
+                    uses[base]--;
+                    addr_uses[base]--;
+                    uses[other]++;
+                    addr_uses[other]++;
+                }
                 base = other;
             }
             /* base = p + q, one of them maybe q' << n (n <= 3) */
@@ -18318,6 +18437,7 @@ static void ir_fold_addresses(IrBuilder *b) {
         }
     }
     free(uses);
+    free(addr_uses);
 }
 
 /* ---- Registers for the SSA form: linear scan over the blocks in order ---- */
@@ -19719,6 +19839,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     ir_prune_unreachable(b);
     ir_simplify_params(b);
     ir_fold_known(b);
+    ir_simplify_flags(b);
     ir_prune_unreachable(b);
     ir_gvn(b);
     ir_simplify_params(b);

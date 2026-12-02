@@ -19875,6 +19875,12 @@ static void ir_emit_binary(IrLower *L, int v) {
             char *s = ir_src(L, a, "r15");
             ir_emitf(L, "    %s %s, %s", op, d, s);
             free(s);
+        } else if (val->kind == IRK_SUB) {
+            /* d = a - d is -d + a */
+            ir_emitf(L, "    neg %s", d);
+            char *s = ir_src(L, a, "r15");
+            ir_emitf(L, "    add %s, %s", d, s);
+            free(s);
         } else {
             ir_emitf(L, "    mov r15, %s", d);
             char *s = ir_src(L, a, "r11");
@@ -20454,7 +20460,15 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     int cc;
     if (fused_cmp) {
         IrValue *c = &L->b->values.data[blk->cond];
-        cc = ir_emit_cmp(L, c->a, c->b, (int)c->k);
+        int64_t k;
+        if (c->kind == IRK_AND) {
+            /* (x and k) != 0 */
+            bool kb = ir_is_const(L->b, c->b, &k);
+            if (!kb) ir_is_const(L->b, c->a, &k);
+            const char *x = ir_get(L, kb ? c->a : c->b, "r11");
+            ir_emitf(L, "    test %s, %lld", x, (long long)k);
+            cc = 1;   /* ne */
+        } else cc = ir_emit_cmp(L, c->a, c->b, (int)c->k);
     } else {
         int64_t k;
         if (ir_is_const(L->b, blk->cond, &k)) {
@@ -20607,10 +20621,16 @@ static void ir_lower(IrLower *L) {
         ir_emitf(L, "%s:", label);
         free(label);
         /* A branch on a comparison made just before, read nowhere else:
-         * the comparison's flags. */
+         * the comparison's flags (on x and k: a test of x with k). */
         bool fused = false;
         if (blk->term == IRT_BRANCH && blk->insns.len && blk->insns.data[blk->insns.len - 1] == blk->cond
-            && b->values.data[blk->cond].kind == IRK_CMP && L->uses[blk->cond] == 1) fused = true;
+            && L->uses[blk->cond] == 1) {
+            IrValue *cv = &b->values.data[blk->cond];
+            int64_t k;
+            if (cv->kind == IRK_CMP) fused = true;
+            else if (cv->kind == IRK_AND && (ir_is_const(b, cv->a, &k) != ir_is_const(b, cv->b, &k)) && ir_imm32(k))
+                fused = true;
+        }
         for (size_t i = 0; i < blk->params.len; i++) ir_save(L, blk->params.data[i]);
         L->tail_call = ir_tail_call(L, blk);
         int pos = L->bstart[bi] + 2;

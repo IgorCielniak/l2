@@ -19718,6 +19718,88 @@ static void ir_dup_returns(IrBuilder *b) {
     ir_prune_unreachable(b);
 }
 
+/* Moves of r12 made later: into the next call's (the cells written and
+ * read before it renumbered), a register body's return, or the blocks
+ * after a block that only it leads to; two in a row one.  (Not past a
+ * register call: the callee's stack cells are below r12.) */
+static void ir_sink_adjs(IrBuilder *b) {
+    int *npreds = ir_calloc(b->nblocks + 1, sizeof(int));
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) npreds[t->then_e.target]++;
+        if (t->term == IRT_BRANCH) npreds[t->else_e.target]++;
+    }
+    int entry = b->order.data[0];
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        int64_t d = 0;
+        int adj = -1;       /* the ADJ being moved (its value kept for where it lands) */
+        size_t w = 0, at = 0;   /* (where it goes when it stays in the block: after the cells renumbered) */
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            if (v->kind == IRK_ADJ) {
+                d += v->k;
+                if (adj < 0) {
+                    adj = id;
+                    at = w;
+                }
+                continue;
+            }
+            if (d && (v->kind == IRK_PUT || v->kind == IRK_SLOAD)) {
+                v->k += d;
+                at = w + 1;
+            } else if (d && v->kind == IRK_CALL) {
+                v->k += d;
+                d = 0;
+                adj = -1;
+            } else if (adj >= 0 && v->kind == IRK_RCALL) {
+                /* r12 where it is to be before a register call */
+                if (d) {
+                    b->values.data[adj].k = d;
+                    t->insns.data[w++] = adj;
+                }
+                d = 0;
+                adj = -1;
+            }
+            t->insns.data[w++] = id;
+        }
+        t->insns.len = w;
+        if (!d) continue;
+        bool sunk = false;
+        if (t->term == IRT_RET && g_ir_regmode) {
+            t->ret_adj += (int)d;
+            sunk = true;
+        } else if (t->term == IRT_JUMP || t->term == IRT_BRANCH) {
+            int succ[2], n = 0;
+            succ[n++] = t->then_e.target;
+            if (t->term == IRT_BRANCH && t->else_e.target != t->then_e.target) succ[n++] = t->else_e.target;
+            bool ok = true;
+            for (int k = 0; k < n; k++) if (npreds[succ[k]] != 1 || succ[k] == entry || succ[k] == bi) ok = false;
+            for (int k = 0; ok && k < n; k++) {
+                /* (a copy for each: values are made once) */
+                int x = k ? ir_value(b, IRK_ADJ, -1, -1, d) : adj;
+                b->values.data[x].k = d;
+                b->values.data[x].block = succ[k];
+                IrBlock *st = &b->blocks[succ[k]];
+                VEC_PUSH(&st->insns, -1);
+                memmove(&st->insns.data[1], &st->insns.data[0], (st->insns.len - 1) * sizeof(int));
+                st->insns.data[0] = x;
+                t = &b->blocks[bi];
+            }
+            sunk = ok;
+        }
+        if (!sunk) {
+            b->values.data[adj].k = d;
+            VEC_PUSH(&t->insns, -1);
+            memmove(&t->insns.data[at + 1], &t->insns.data[at], (t->insns.len - 1 - at) * sizeof(int));
+            t->insns.data[at] = adj;
+        }
+    }
+    free(npreds);
+}
+
 /* Loads and stores take their address arithmetic into the instruction:
  * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
 static void ir_fold_addresses(IrBuilder *b) {
@@ -21934,6 +22016,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
+    IR_PASS(ir_sink_adjs);
     ir_verify(b, def->name, "after the passes");
     return true;
 }

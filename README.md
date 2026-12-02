@@ -792,14 +792,32 @@ event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-
 
 ### Optimization levels
 
-Both compilers have the same levels, and give the same code at each:
+Both compilers have the same levels up to `-O2`, and give the same code at each:
 
 | Level | What it does |
 |---|---|
 | `-O1` (the default) | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
 | `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code |
+| `-O3` (l2c only) | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
 | `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
 | `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
+
+`-O3` is l2c's alone (`main.py` stops at `-O2`): `-O2`, and then each word goes
+through an SSA form (static single assignment) instead of the stack cache. Its
+stack values, return-stack values (`for` counters) and `with` locals become values
+in registers, given out by linear scan over the whole word, across its branches
+and loops. Words of up to 64 operations are inlined into it (a word into itself
+once). On the form: value numbering, if-conversion to `cmov`, loop rotation,
+addressing modes, folding of constants. A call writes the stacks back to memory
+for the word it calls (its effect comment, or what the stack-effect check found,
+says how many cells it takes and leaves). A word that touches neither stack's
+memory also gets a register body: `-O3` callers pass its arguments in
+`rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
+and `r14`), and its usual entry moves the cells in and out for every other
+caller. A word the form does not take (dynamic calls such as `call` and `eval`,
+`match`, list literals) is compiled as at `-O2`; `--ir-report` says which words
+went through the form and why the others did not, and `--dump-ir` prints the form
+with the registers given out.
 
 `--fast-build` wins over `-O0`, and `-O0` over `-O2`. Words marked `inline` are
 inlined at every level, and a call right before a word returns becomes a jump at

@@ -19030,6 +19030,47 @@ static void ir_thread_jumps(IrBuilder *b) {
     ir_prune_unreachable(b);
 }
 
+/* Writes of a stack cell with the value it holds (read from it, or
+ * written to it, since the last call, store or syscall in the block):
+ * dropped. */
+static void ir_drop_same_puts(IrBuilder *b) {
+    enum { SPAN = 64 };
+    int held[2 * SPAN];
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+        int64_t off = 0;     /* r12 here against the block's start, in cells */
+        size_t w = 0;
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            int64_t at = v->k + off + SPAN;
+            bool in = at >= 0 && at < 2 * SPAN;
+            switch (v->kind) {
+                case IRK_SLOAD:
+                    if (in) held[at] = id;
+                    break;
+                case IRK_PUT:
+                    if (in && held[at] == v->a) continue;     /* dropped */
+                    if (in) held[at] = v->a;
+                    else for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+                    break;
+                case IRK_ADJ:
+                    off += v->k;
+                    break;
+                case IRK_CALL: case IRK_RCALL: case IRK_SYSCALL: case IRK_STORE: case IRK_STOREB:
+                    for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+                    off = 0;
+                    break;
+                default:
+                    break;
+            }
+            t->insns.data[w++] = id;
+        }
+        t->insns.len = w;
+    }
+}
+
 /* A jump to a block that only returns: the return itself, its values
  * read as the jump passes them (calls before it can then be jumps). */
 static void ir_dup_returns(IrBuilder *b) {
@@ -20699,6 +20740,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     }
     ir_merge_blocks(b);
     ir_prune_unreachable(b);
+    ir_drop_same_puts(b);
     ir_dup_returns(b);
     ir_fold_addresses(b);
     ir_verify(b, def->name, "after the passes");

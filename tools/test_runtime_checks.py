@@ -3,7 +3,10 @@
 backends: --crash-handler names the signal, the word and its callers;
 --stack-guard turns a stack overflow into a crash it can name;
 --check-dstack stops a word whose data stack lacks the inputs of its effect
-comment; --debug turns all three on; --stack-size sets the data stack."""
+comment; --debug turns all three on; --stack-size sets the data stack.
+A library keeps the data stack checks of its words; --coverage needs a
+program.  In a thread (threads.sl) the crash handler runs on the thread's
+alternate signal stack and reports the thread's stacks."""
 
 from __future__ import annotations
 
@@ -89,6 +92,72 @@ class RuntimeCheckTests(unittest.TestCase):
                                       capture_output=True, text=True, cwd=ROOT)
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertIn("multiple of 16", proc.stderr)
+
+    def test_thread(self) -> None:
+        source = """import stdlib.sl
+import threads.sl
+word boom 0 0 / end noinline
+word grow 1 grow 0 end noinline
+word rgrow 1 >r rgrow r> end noinline
+word ngrow ngrow 0 end noinline
+word worker
+    dup 1 == if boom end
+    dup 2 == if grow end
+    dup 3 == if rgrow end
+    dup 4 == if ngrow end
+end
+word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
+"""
+        for cname, compiler in compilers():
+            with self.subTest(compiler=cname), tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                (tmp / "t.sl").write_text(source)
+                proc = subprocess.run(compiler + [str(tmp / "t.sl"), "-o", str(tmp / "t"), "--no-cache",
+                                                  "--crash-handler", "--stack-guard"],
+                                      capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                exe = tmp / "t"
+                rc, _, err = self.run_with(exe, ["a"])
+                self.assertEqual(rc, 136)
+                self.assertIn("error: arithmetic error in word boom\n  called from worker\n", err)
+                self.assertEqual(err.count("error:"), 1, err)
+                rc, _, err = self.run_with(exe, ["a", "b"])
+                self.assertEqual(rc, 139)
+                self.assertIn("(data stack overflow) in word grow", err)
+                self.assertIn("data stack: 8192 cells", err)   # the thread's 64 KiB
+                rc, _, err = self.run_with(exe, ["a", "b", "c"])
+                self.assertEqual(rc, 139)
+                self.assertIn("(return stack overflow or data stack underflow) in word rgrow", err)
+                rc, _, err = self.run_with(exe, ["a", "b", "c", "d"])
+                self.assertEqual(rc, 139)
+                self.assertIn("error: segmentation fault in word ngrow", err)
+
+    def test_library(self) -> None:
+        asm = {}
+        for cname, compiler in compilers():
+            for artifact in ("shared", "static", "obj"):
+                with self.subTest(compiler=cname, artifact=artifact), tempfile.TemporaryDirectory() as tmp:
+                    tmp = Path(tmp)
+                    src = tmp / "lib.sl"
+                    src.write_text("import stdlib.sl\n#add3 [*, a, b | c] -> [* | d]\nword add3 + + end\n")
+                    for flags in (["--check-dstack"], ["--debug"]):
+                        proc = subprocess.run(compiler + [str(src), "--artifact", artifact, "-o", str(tmp / "out"),
+                                                          "--no-cache", *flags], capture_output=True, text=True, cwd=ROOT)
+                        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    proc = subprocess.run(compiler + [str(src), "--artifact", artifact, "-o", str(tmp / "out"),
+                                                      "--no-cache", "--coverage"], capture_output=True, text=True,
+                                          cwd=ROOT)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("--coverage requires --artifact exe", proc.stderr)
+                    if artifact == "shared":
+                        proc = subprocess.run(compiler + [str(src), "--artifact", artifact, "--check-dstack",
+                                                          "--no-cache", "--emit-asm", "-o", str(tmp / "out.asm")],
+                                              capture_output=True, text=True, cwd=ROOT)
+                        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                        asm[cname] = (tmp / "out.asm").read_text()
+                        self.assertIn("__l2_dstack_fail:", asm[cname])
+        if len(asm) == 2:
+            self.assertEqual(asm["python"], asm["l2c"])
 
 
 if __name__ == "__main__":

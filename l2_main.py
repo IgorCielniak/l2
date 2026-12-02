@@ -3626,7 +3626,8 @@ _GUARD_PAGE_ROUTINE: Tuple[str, ...] = (
 # --profile: l2prof.out (in the working directory) gets the address the
 # program runs at, 8 bytes, every millisecond of its CPU time (SIGPROF from
 # an ITIMER_PROF timer; the handler reads the interrupted rip from its
-# ucontext).  tools/l2prof.py maps the addresses to words.
+# ucontext, and writes it from the interrupted thread's own stack).
+# tools/l2prof.py maps the addresses to words.
 _PROFILE_ROUTINE: Tuple[str, ...] = (
     "__l2_install_profiler:",
     "    lea rdi, [rel __l2_prof_path]",
@@ -3664,13 +3665,13 @@ _PROFILE_ROUTINE: Tuple[str, ...] = (
     "    mov rax, 15",
     "    syscall",
     "__l2_prof_handler:",
-    "    mov rax, [rdx + 168]",
-    "    mov [rel __l2_prof_sample], rax",
+    "    push qword [rdx + 168]",
     "    mov rdi, [rel __l2_prof_fd]",
-    "    lea rsi, [rel __l2_prof_sample]",
+    "    mov rsi, rsp",
     "    mov rdx, 8",
     "    mov rax, 1",
     "    syscall",
+    "    add rsp, 8",
     "    ret",
     "__l2_prof_path:",
     '    db "l2prof.out", 0',
@@ -3726,49 +3727,72 @@ def _read_hot_words(path: Optional[str]) -> Set[str]:
 
 # --crash-handler: SIGSEGV, SIGBUS, SIGFPE and SIGILL print what happened,
 # the word it happened in, the words found on the native stack and the data
-# stack's depth, then exit with 128 + the signal.
-_CRASH_INSTALL_ROUTINE: Tuple[str, ...] = (
-    "__l2_install_crash_handler:",
-    "    sub rsp, 24",
-    "    lea rax, [rel __l2_crash_stack]",
-    "    mov [rsp], rax",
-    "    mov qword [rsp + 8], 0",
-    "    mov qword [rsp + 16], 16384",
-    "    mov rdi, rsp",
-    "    xor esi, esi",
-    "    mov rax, 131",
-    "    syscall",
-    "    add rsp, 24",
-    "    sub rsp, 32",
-    "    lea rax, [rel __l2_crash]",
-    "    mov [rsp], rax",
-    "    mov rax, 0x8C000004",
-    "    mov [rsp + 8], rax",
-    "    lea rax, [rel __l2_crash_restorer]",
-    "    mov [rsp + 16], rax",
-    "    mov qword [rsp + 24], 0",
-    *[line for sig in (4, 7, 8, 11) for line in (
-        f"    mov rdi, {sig}",
-        "    mov rsi, rsp",
-        "    xor edx, edx",
-        "    mov r10, 8",
-        "    mov rax, 13",
+# stack's depth, then exit with 128 + the signal.  The handler runs on the
+# thread's alternate signal stack, which starts with what it knows of the
+# thread's stacks (0: nothing): the data stack's top and lowest address,
+# the start and end of the data and return stacks' guard regions, and the
+# native stack's top (the main thread's: __l2_crash_stack, its lowest
+# address 0 so that an overflow past the end still has a depth, its native
+# stack's top not known; threads.sl gives each thread an alternate stack
+# of its own).
+def _crash_install_routine(guard: bool) -> List[str]:
+    lines = [
+        "__l2_install_crash_handler:",
+        "    lea rax, [rel __l2_crash_stack]",
+        "    lea rcx, [rel dstack_top]",
+        "    mov [rax], rcx",
+    ]
+    if guard:
+        for at, label in ((16, "dstack_guard"), (32, "rstack_guard")):
+            lines += [f"    lea rcx, [rel {label}]", f"    mov [rax + {at}], rcx", "    add rcx, 8192",
+                      f"    mov [rax + {at + 8}], rcx"]
+    lines += [
+        "    sub rsp, 24",
+        "    mov [rsp], rax",
+        "    mov qword [rsp + 8], 0",
+        "    mov qword [rsp + 16], 16384",
+        "    mov rdi, rsp",
+        "    xor esi, esi",
+        "    mov rax, 131",
         "    syscall",
-    )],
-    "    add rsp, 32",
-    "    ret",
-    "__l2_crash_restorer:",
-    "    mov rax, 15",
-    "    syscall",
-)
+        "    add rsp, 24",
+        "    sub rsp, 32",
+        "    lea rax, [rel __l2_crash]",
+        "    mov [rsp], rax",
+        "    mov rax, 0x8C000004",
+        "    mov [rsp + 8], rax",
+        "    lea rax, [rel __l2_crash_restorer]",
+        "    mov [rsp + 16], rax",
+        "    mov qword [rsp + 24], 0",
+    ]
+    for sig in (4, 7, 8, 11):
+        lines += [f"    mov rdi, {sig}", "    mov rsi, rsp", "    xor edx, edx", "    mov r10, 8", "    mov rax, 13",
+                  "    syscall"]
+    lines += [
+        "    add rsp, 32",
+        "    ret",
+        "__l2_crash_restorer:",
+        "    mov rax, 15",
+        "    syscall",
+    ]
+    return lines
 
 
-def _crash_handler_routine(guard: bool) -> List[str]:
+def _crash_handler_routine() -> List[str]:
     lines = [
         "__l2_crash:",
         "    mov r14, rdi",
         "    mov r15, rsi",
         "    mov rbx, rdx",
+        # the alternate stack's start (sigaltstack): kept on the stack
+        "    sub rsp, 24",
+        "    xor edi, edi",
+        "    mov rsi, rsp",
+        "    mov rax, 131",
+        "    syscall",
+        "    pop rax",
+        "    add rsp, 16",
+        "    push rax",
         "    lea rsi, [rel __l2_crash_s_error]",
         "    mov rdx, 7",
         "    call __l2_crash_write",
@@ -3779,33 +3803,31 @@ def _crash_handler_routine(guard: bool) -> List[str]:
         lines += [f"    cmp r14, {sig}", f"    jne .not_{label}", f"    lea rsi, [rel __l2_crash_s_{label}]",
                   f"    mov rdx, {length}", f".not_{label}:"]
     lines += ["    call __l2_crash_write"]
-    if guard:
-        lines += [
-            "    cmp r14, 11",
-            "    jne .classified",
-            "    mov r8, [r15 + 16]",
-            "    lea r9, [rel dstack_guard]",
-            "    cmp r8, r9",
-            "    jb .not_dstack",
-            "    add r9, 8192",
-            "    cmp r8, r9",
-            "    jae .not_dstack",
-            "    lea rsi, [rel __l2_crash_s_doverflow]",
-            "    mov rdx, 22",
-            "    call __l2_crash_write",
-            "    jmp .classified",
-            ".not_dstack:",
-            "    lea r9, [rel rstack_guard]",
-            "    cmp r8, r9",
-            "    jb .classified",
-            "    add r9, 8192",
-            "    cmp r8, r9",
-            "    jae .classified",
-            "    lea rsi, [rel __l2_crash_s_roverflow]",
-            "    mov rdx, 48",
-            "    call __l2_crash_write",
-            ".classified:",
-        ]
+    lines += [
+        "    mov r9, [rsp]",
+        "    test r9, r9",
+        "    jz .classified",
+        "    cmp r14, 11",
+        "    jne .classified",
+        "    mov r8, [r15 + 16]",
+        "    cmp r8, [r9 + 16]",
+        "    jb .not_dstack",
+        "    cmp r8, [r9 + 24]",
+        "    jae .not_dstack",
+        "    lea rsi, [rel __l2_crash_s_doverflow]",
+        "    mov rdx, 22",
+        "    call __l2_crash_write",
+        "    jmp .classified",
+        ".not_dstack:",
+        "    cmp r8, [r9 + 32]",
+        "    jb .classified",
+        "    cmp r8, [r9 + 40]",
+        "    jae .classified",
+        "    lea rsi, [rel __l2_crash_s_roverflow]",
+        "    mov rdx, 48",
+        "    call __l2_crash_write",
+        ".classified:",
+    ]
     lines += [
         "    mov r8, [rbx + 168]",
         "    call __l2_crash_word",
@@ -3822,6 +3844,18 @@ def _crash_handler_routine(guard: bool) -> List[str]:
         ".backtrace:",
         "    mov r12, [rbx + 160]",
         "    mov r13, 32",
+        # (no further than the native stack's top, when it is known)
+        "    mov r9, [rsp]",
+        "    test r9, r9",
+        "    jz .bounded",
+        "    mov rax, [r9 + 48]",
+        "    test rax, rax",
+        "    jz .bounded",
+        "    sub rax, r12",
+        "    shr rax, 3",
+        "    cmp rax, r13",
+        "    cmovb r13, rax",
+        ".bounded:",
         "    xor ebp, ebp",
         ".scan:",
         "    test r13, r13",
@@ -3846,16 +3880,37 @@ def _crash_handler_routine(guard: bool) -> List[str]:
         "    dec r13",
         "    jmp .scan",
         ".depth:",
+        # (only for a data stack the alternate stack knows: r12 between its
+        # lowest address and two pages past its top)
+        "    mov r9, [rsp]",
+        "    test r9, r9",
+        "    jz .no_depth",
+        "    mov rax, [r9]",
+        "    test rax, rax",
+        "    jz .no_depth",
+        "    mov rcx, [rbx + 72]",
+        "    cmp rcx, [r9 + 8]",
+        "    jb .no_depth",
+        "    lea rdx, [rax + 8192]",
+        "    cmp rcx, rdx",
+        "    ja .no_depth",
+        "    sub rax, rcx",
+        "    sar rax, 3",
+        "    push rax",
         "    lea rsi, [rel __l2_crash_s_depth]",
         "    mov rdx, 13",
         "    call __l2_crash_write",
-        "    lea rax, [rel dstack_top]",
-        "    sub rax, [rbx + 72]",
-        "    sar rax, 3",
+        "    pop rax",
         "    call __l2_crash_num",
         "    lea rsi, [rel __l2_crash_s_cells]",
         "    mov rdx, 7",
         "    call __l2_crash_write",
+        "    jmp .exit",
+        ".no_depth:",
+        "    lea rsi, [rel __l2_crash_s_cells + 6]",
+        "    mov rdx, 1",
+        "    call __l2_crash_write",
+        ".exit:",
         "    mov rdi, r14",
         "    add rdi, 128",
         "    mov rax, 231",
@@ -18063,12 +18118,16 @@ class Assembler:
             if is_program and self.crash_handler:
                 bss_lines = list(bss_lines) + ["align 16", "__l2_crash_stack: resb 16384"]
             if is_program and self.profile:
-                bss_lines = list(bss_lines) + ["__l2_prof_fd: resq 1", "__l2_prof_sample: resq 1"]
+                bss_lines = list(bss_lines) + ["__l2_prof_fd: resq 1"]
             if is_program and self.coverage_points is not None:
                 bss_lines = list(bss_lines) + ["alignb 4096", f"__l2_cov: resb {self.coverage_points.size()}"]
             if is_program and (self.stack_guard or self.crash_handler or self.check_dstack or self.profile
                                or self.coverage_points is not None):
                 emission.text.extend(self._runtime_checks_routines())
+            elif not is_program and self.check_dstack:
+                # (a library's words check their stacks too; the rest is
+                # installed by a program's _start)
+                emission.text.extend(_DSTACK_FAIL_ROUTINE)
             if self._generated_bss:
                 bss_lines = list(bss_lines) + self._generated_bss
             if self.c_callbacks:
@@ -18324,8 +18383,8 @@ class Assembler:
         if self.check_dstack:
             lines += _DSTACK_FAIL_ROUTINE
         if self.crash_handler:
-            lines += _CRASH_INSTALL_ROUTINE
-            lines += _crash_handler_routine(self.stack_guard)
+            lines += _crash_install_routine(self.stack_guard)
+            lines += _crash_handler_routine()
         if self.profile:
             lines += _PROFILE_ROUTINE
         if self.coverage_points is not None:
@@ -24273,6 +24332,39 @@ _CT_FLAG_ON_BYTES = (0xCC3243545F464C47).to_bytes(8, "little")
 # is the same code with the flag off, so it is made from these files.
 _CTRUN_BUILD: Dict[str, Any] = {}
 
+_STEM_LOCKS = threading.local()
+
+
+def _lock_stem(temp_dir: Path, stem: str) -> None:
+    """Holds <temp>/<stem>.lock until _unlock_stems: compiles of sources of
+    one name in one temp dir (which share its .asm, .o and .ctrun files)
+    wait for each other instead of overwriting each other's files (l2c
+    takes the same lock)."""
+    held = getattr(_STEM_LOCKS, "held", None)
+    if held is None:
+        held = _STEM_LOCKS.held = {}
+    path = str(Path(temp_dir).resolve() / f"{stem}.lock")
+    if path in held:
+        return
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o644)
+    except OSError:
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+    except OSError:
+        os.close(fd)
+        return
+    held[path] = fd
+
+
+def _unlock_stems() -> None:
+    held = getattr(_STEM_LOCKS, "held", None)
+    if held:
+        for fd in held.values():
+            os.close(fd)
+        held.clear()
+
 
 def _ctrun_counterpart(asm_text: str, kind: str) -> Optional[bytes]:
     """The bytes of the last .ctrun object ("obj") or executable ("exe") with
@@ -24285,6 +24377,10 @@ def _ctrun_counterpart(asm_text: str, kind: str) -> Optional[bytes]:
     try:
         data = Path(build[kind]).read_bytes()
     except (OSError, KeyError):
+        return None
+    # (the file this compile built, not one a compile of another source of
+    # the same name wrote since)
+    if hashlib.sha256(data).hexdigest() != build.get(kind + "_sha256"):
         return None
     if data.count(_CT_FLAG_ON_BYTES) != build.get("flags") or _CT_FLAG_OFF_BYTES in data:
         return None
@@ -30784,6 +30880,7 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
     run_asm = asm_text.replace(_CT_FLAG_OFF, _CT_FLAG_ON)
     try:
         temp_dir.mkdir(parents=True, exist_ok=True)
+        _lock_stem(temp_dir, stem)
         changed = _write_text_if_changed(asm_path, run_asm, force=bool(getattr(args, "force", False)))
         need_nasm = changed or not obj_path.exists() or obj_path.stat().st_mtime < asm_path.stat().st_mtime
         if need_nasm:
@@ -30814,11 +30911,15 @@ def _ct_run_native(args: Any, asm_text: str, argv: Sequence[str], trace_mmap: bo
         _CTRUN_BUILD.clear()
         _CTRUN_BUILD.update(asm=hashlib.sha256(run_asm.encode("utf-8")).hexdigest(), obj=obj_path,
                             exe=exe_path, libs=list(run_libs), debug=bool(args.debug),
-                            flags=run_asm.count(_CT_FLAG_ON))
+                            flags=run_asm.count(_CT_FLAG_ON),
+                            obj_sha256=hashlib.sha256(obj_path.read_bytes()).hexdigest(),
+                            exe_sha256=hashlib.sha256(exe_path.read_bytes()).hexdigest())
     except (subprocess.CalledProcessError, OSError, RuntimeError, SystemExit) as exc:
         if getattr(args, "verbose", 0) >= 1:
             print(f"[v1] native compile-time run unavailable ({exc}); running main in the VM")
         return None
+    finally:
+        _unlock_stems()     # (not held while main runs)
     run_argv = [str(argv[0]) if argv else str(exe_path), *[str(a) for a in argv[1:]]]
     if trace_mmap:
         traced = _trace_syscalls(exe_path, run_argv, label_names)
@@ -34182,6 +34283,7 @@ def cli(
         print("[error] command failed", file=sys.stderr)
         return 1
     finally:
+        _unlock_stems()
         if _DIAGNOSTICS_FORMAT[0] == "sarif":
             _write_sarif_log()
         _DIAGNOSTICS_FORMAT[0] = "text"
@@ -34787,6 +34889,8 @@ def _cli_run(
 
     if args.ct_run_main and artifact_kind != "exe":
         parser.error("--ct-run-main requires --artifact exe")
+    if getattr(args, "coverage", False) and artifact_kind != "exe":
+        parser.error("--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)")
     if args.libc and (args.leak_check or args.ct_run_main):
         parser.error("--libc cannot be combined with --leak-check or --ct-run-main (they run the program "
                      "from its own entry point)")
@@ -35191,6 +35295,8 @@ def _cli_run(
 
         if args.ct_run_main and artifact_kind != "exe":
             parser.error("--ct-run-main requires --artifact exe")
+        if getattr(args, "coverage", False) and artifact_kind != "exe":
+            parser.error("--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)")
         if args.libc and (args.leak_check or args.ct_run_main):
             parser.error("--libc cannot be combined with --leak-check or --ct-run-main (they run the program "
                          "from its own entry point)")
@@ -35697,6 +35803,7 @@ def _cli_run(
         _emit_macro_profile_report(compiler.parser, args.macro_profile)
 
     args.temp_dir.mkdir(parents=True, exist_ok=True)
+    _lock_stem(args.temp_dir, args.source.stem)
     asm_path = args.temp_dir / (args.source.stem + ".asm")
     obj_path = args.temp_dir / (args.source.stem + ".o")
 
@@ -35901,6 +36008,7 @@ def _run_built_program(args: argparse.Namespace, artifact_kind: str, program_arg
                         ct_status: int = 0) -> int:
     """--run / --dbg after a build; the compiler's exit status: the program
     --run ran (when not 0), else main's under --ct-run-main (ct_status)."""
+    _unlock_stems()
     if artifact_kind == "exe":
         import subprocess
         exe_path = Path(args.output).resolve()

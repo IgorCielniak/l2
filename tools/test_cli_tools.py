@@ -207,6 +207,25 @@ class CliToolTests(unittest.TestCase):
         self.assertIn("[*, addr | len] -> [*]", proc.stdout)
         self.assertIn("w_sq:", proc.stdout)
 
+    def test_same_name_builds_at_once(self) -> None:
+        # Sources of one name share <temp>/<stem>.asm and .o: builds of them
+        # at once (by either compiler) wait for each other.
+        tools = compilers()
+        procs = []
+        for i in range(8):
+            d = self.dir / f"d{i}"
+            d.mkdir()
+            (d / "prog.sl").write_text(f"import stdlib.sl\nword main {i} puti cr 0 end\n")
+            cmd = tools[i % len(tools)][1]
+            env = dict(os.environ, NO_COLOR="1", XDG_CACHE_HOME=str(self.dir / ".cache"))
+            procs.append(subprocess.Popen(cmd + [f"d{i}/prog.sl", "--no-cache", "-o", f"d{i}/prog"], cwd=self.dir,
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env))
+        for i, proc in enumerate(procs):
+            out = proc.communicate(timeout=300)[0]
+            self.assertEqual(proc.returncode, 0, out)
+        for i in range(8):
+            self.assertEqual(run([str(self.dir / f"d{i}" / "prog")], self.dir).stdout, f"{i}\n")
+
     def test_watch(self) -> None:
         import time
         for name, cmd in compilers():

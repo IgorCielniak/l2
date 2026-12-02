@@ -16,7 +16,8 @@
 # (64 KiB), a return stack (64 KiB) and a native stack (256 KiB), in one
 # mapping with an inaccessible guard page below each stack, so an overflow
 # faults instead of overwriting the next one (thread_spawn_sized picks the
-# sizes).  The word starts with its argument on its data stack; the cell
+# sizes), and an alternate signal stack of its own (16 KiB) on which
+# --crash-handler reports a fault in the thread, its stack overflows too.  The word starts with its argument on its data stack; the cell
 # it leaves on top when it returns is the thread's result, which
 # thread_join hands back (0 when it leaves nothing).  `exit` in a thread
 # ends only that thread (its result is then 0); exit_process ends them all.
@@ -75,7 +76,12 @@
 #   [t +   24]  its result              [t + 32]  size of the mapping
 #   [t +   40]  data stack top          [t + 48]  return stack top
 #   [t +   56]  native stack top        [t + 64]  thread id (kept)
-#   [t + 4096]  guard page, native stack, guard page, return stack,
+#   [t + 4096]  alternate signal stack (16 KiB), starting with what the
+#               crash handler knows of the thread's stacks: the data
+#               stack's top and lowest address, the start and end of the
+#               data stack's guard page, then of the return stack's, and
+#               the native stack's top
+#   [t + 20480] guard page, native stack, guard page, return stack,
 #               guard page, data stack (up to the end of the mapping)
 
 import stdlib.sl
@@ -242,7 +248,8 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 
 #__thread_clone [* | t] -> [* | tid] || [* | neg_errno]
 # Starts the thread of block t: clone(2) onto its native stack, where the
-# child switches to its data and return stacks and runs the word.  When
+# child sets up its alternate signal stack, switches to its data and
+# return stacks and runs the word.  When
 # the word returns, the child keeps its result and ends with exit(2),
 # which clears the thread id and wakes thread_join.
 :asm __thread_clone {
@@ -261,6 +268,15 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     mov [r12], rax              ; the parent: tid or a negative errno
     jmp .out
 .child:
+    lea rax, [r15 + 4096]       ; its alternate signal stack (sigaltstack)
+    push 16384
+    push 0
+    push rax
+    mov rdi, rsp
+    xor esi, esi
+    mov eax, 131
+    syscall
+    add rsp, 24
     mov r12, [r15 + 40]         ; its data stack, with the argument
     sub r12, 8
     mov r13, [r15 + 48]         ; its return stack
@@ -306,12 +322,12 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 word thread_spawn_sized
     __thread_pages rot __thread_pages rot __thread_pages rot
     with fn arg ds rs ns in
-        ds @ rs @ + ns @ + 16384 + dup alloc
+        ds @ rs @ + ns @ + 32768 + dup alloc
         with size t in
             t @ 0 < if
                 t @
             else
-                t @ 8192 + ns @ +
+                t @ 24576 + ns @ +
                 dup 4096 + rs @ +
                 with ntop rtop in
                     t @ 8 + fn @ !
@@ -320,7 +336,15 @@ word thread_spawn_sized
                     t @ 40 + t @ size @ + !
                     t @ 48 + rtop @ !
                     t @ 56 + ntop @ !
-                    t @ 4096 + __thread_guard
+                    # what the crash handler knows of the stacks
+                    t @ 4096 + t @ size @ + !
+                    t @ 4104 + rtop @ !
+                    t @ 4112 + rtop @ !
+                    t @ 4120 + rtop @ 4096 + !
+                    t @ 4128 + ntop @ !
+                    t @ 4136 + ntop @ 4096 + !
+                    t @ 4144 + ntop @ !
+                    t @ 20480 + __thread_guard
                     ntop @ __thread_guard
                     rtop @ __thread_guard
                     t @ size @ + 8 - arg @ !

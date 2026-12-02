@@ -34,6 +34,19 @@ All notable changes to L2 are listed here, newest first.
 
 ### Fixes
 
+- Builds at once of sources with one name (`a/prog.sl`, `b/prog.sl`) from one directory
+  wait for each other (a lock, `<temp>/<stem>.lock`): they shared `build/prog.asm` and
+  `build/prog.o` and could link each other's code, or a broken executable (both
+  compilers).
+- A library (`--artifact shared`, `static`, `obj`, `module`) built with `--check-dstack`
+  or `--debug` links: the routine its checks call was left out. `--coverage` needs an
+  executable and says so.
+- `--crash-handler` in a thread (threads.sl): the thread has an alternate signal stack of
+  its own, so a fault there (a native stack overflow too) is reported; the data stack
+  depth and the data and return stack overflows are the thread's, not the main
+  thread's; and the native stack's callers are read no further than its top.
+- `--profile` writes each sample from the interrupted thread's own stack, not one cell
+  that threads shared.
 - `--align` aligns a word whose code follows another word's `ret`: the pass over the
   assembly took an `align` after a `ret` or `jmp` out as code never reached (both
   compilers).

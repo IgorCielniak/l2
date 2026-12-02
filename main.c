@@ -22,6 +22,7 @@
 #include <dirent.h>
 #include <ftw.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -22206,10 +22207,15 @@ static const char *const rt_guard_page_routine[] = {
     "    syscall",
     "    ret", NULL};
 
-static const char *const rt_crash_install_routine[] = {
+/* --crash-handler (the Python compiler's _crash_install_routine and
+ * _crash_handler_routine): the install routine with and without
+ * --stack-guard's regions, and the handler. */
+static const char *const rt_crash_install_plain[] = {
     "__l2_install_crash_handler:",
-    "    sub rsp, 24",
     "    lea rax, [rel __l2_crash_stack]",
+    "    lea rcx, [rel dstack_top]",
+    "    mov [rax], rcx",
+    "    sub rsp, 24",
     "    mov [rsp], rax",
     "    mov qword [rsp + 8], 0",
     "    mov qword [rsp + 16], 16384",
@@ -22254,13 +22260,83 @@ static const char *const rt_crash_install_routine[] = {
     "    ret",
     "__l2_crash_restorer:",
     "    mov rax, 15",
-    "    syscall", NULL};
+    "    syscall",
+    NULL};
 
-static const char *const rt_crash_handler_guarded[] = {
+static const char *const rt_crash_install_guarded[] = {
+    "__l2_install_crash_handler:",
+    "    lea rax, [rel __l2_crash_stack]",
+    "    lea rcx, [rel dstack_top]",
+    "    mov [rax], rcx",
+    "    lea rcx, [rel dstack_guard]",
+    "    mov [rax + 16], rcx",
+    "    add rcx, 8192",
+    "    mov [rax + 24], rcx",
+    "    lea rcx, [rel rstack_guard]",
+    "    mov [rax + 32], rcx",
+    "    add rcx, 8192",
+    "    mov [rax + 40], rcx",
+    "    sub rsp, 24",
+    "    mov [rsp], rax",
+    "    mov qword [rsp + 8], 0",
+    "    mov qword [rsp + 16], 16384",
+    "    mov rdi, rsp",
+    "    xor esi, esi",
+    "    mov rax, 131",
+    "    syscall",
+    "    add rsp, 24",
+    "    sub rsp, 32",
+    "    lea rax, [rel __l2_crash]",
+    "    mov [rsp], rax",
+    "    mov rax, 0x8C000004",
+    "    mov [rsp + 8], rax",
+    "    lea rax, [rel __l2_crash_restorer]",
+    "    mov [rsp + 16], rax",
+    "    mov qword [rsp + 24], 0",
+    "    mov rdi, 4",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov r10, 8",
+    "    mov rax, 13",
+    "    syscall",
+    "    mov rdi, 7",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov r10, 8",
+    "    mov rax, 13",
+    "    syscall",
+    "    mov rdi, 8",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov r10, 8",
+    "    mov rax, 13",
+    "    syscall",
+    "    mov rdi, 11",
+    "    mov rsi, rsp",
+    "    xor edx, edx",
+    "    mov r10, 8",
+    "    mov rax, 13",
+    "    syscall",
+    "    add rsp, 32",
+    "    ret",
+    "__l2_crash_restorer:",
+    "    mov rax, 15",
+    "    syscall",
+    NULL};
+
+static const char *const rt_crash_handler[] = {
     "__l2_crash:",
     "    mov r14, rdi",
     "    mov r15, rsi",
     "    mov rbx, rdx",
+    "    sub rsp, 24",
+    "    xor edi, edi",
+    "    mov rsi, rsp",
+    "    mov rax, 131",
+    "    syscall",
+    "    pop rax",
+    "    add rsp, 16",
+    "    push rax",
     "    lea rsi, [rel __l2_crash_s_error]",
     "    mov rdx, 7",
     "    call __l2_crash_write",
@@ -22287,25 +22363,24 @@ static const char *const rt_crash_handler_guarded[] = {
     "    mov rdx, 19",
     ".not_ill:",
     "    call __l2_crash_write",
+    "    mov r9, [rsp]",
+    "    test r9, r9",
+    "    jz .classified",
     "    cmp r14, 11",
     "    jne .classified",
     "    mov r8, [r15 + 16]",
-    "    lea r9, [rel dstack_guard]",
-    "    cmp r8, r9",
+    "    cmp r8, [r9 + 16]",
     "    jb .not_dstack",
-    "    add r9, 8192",
-    "    cmp r8, r9",
+    "    cmp r8, [r9 + 24]",
     "    jae .not_dstack",
     "    lea rsi, [rel __l2_crash_s_doverflow]",
     "    mov rdx, 22",
     "    call __l2_crash_write",
     "    jmp .classified",
     ".not_dstack:",
-    "    lea r9, [rel rstack_guard]",
-    "    cmp r8, r9",
+    "    cmp r8, [r9 + 32]",
     "    jb .classified",
-    "    add r9, 8192",
-    "    cmp r8, r9",
+    "    cmp r8, [r9 + 40]",
     "    jae .classified",
     "    lea rsi, [rel __l2_crash_s_roverflow]",
     "    mov rdx, 48",
@@ -22326,6 +22401,17 @@ static const char *const rt_crash_handler_guarded[] = {
     ".backtrace:",
     "    mov r12, [rbx + 160]",
     "    mov r13, 32",
+    "    mov r9, [rsp]",
+    "    test r9, r9",
+    "    jz .bounded",
+    "    mov rax, [r9 + 48]",
+    "    test rax, rax",
+    "    jz .bounded",
+    "    sub rax, r12",
+    "    shr rax, 3",
+    "    cmp rax, r13",
+    "    cmovb r13, rax",
+    ".bounded:",
     "    xor ebp, ebp",
     ".scan:",
     "    test r13, r13",
@@ -22350,16 +22436,35 @@ static const char *const rt_crash_handler_guarded[] = {
     "    dec r13",
     "    jmp .scan",
     ".depth:",
+    "    mov r9, [rsp]",
+    "    test r9, r9",
+    "    jz .no_depth",
+    "    mov rax, [r9]",
+    "    test rax, rax",
+    "    jz .no_depth",
+    "    mov rcx, [rbx + 72]",
+    "    cmp rcx, [r9 + 8]",
+    "    jb .no_depth",
+    "    lea rdx, [rax + 8192]",
+    "    cmp rcx, rdx",
+    "    ja .no_depth",
+    "    sub rax, rcx",
+    "    sar rax, 3",
+    "    push rax",
     "    lea rsi, [rel __l2_crash_s_depth]",
     "    mov rdx, 13",
     "    call __l2_crash_write",
-    "    lea rax, [rel dstack_top]",
-    "    sub rax, [rbx + 72]",
-    "    sar rax, 3",
+    "    pop rax",
     "    call __l2_crash_num",
     "    lea rsi, [rel __l2_crash_s_cells]",
     "    mov rdx, 7",
     "    call __l2_crash_write",
+    "    jmp .exit",
+    ".no_depth:",
+    "    lea rsi, [rel __l2_crash_s_cells + 6]",
+    "    mov rdx, 1",
+    "    call __l2_crash_write",
+    ".exit:",
     "    mov rdi, r14",
     "    add rdi, 128",
     "    mov rax, 231",
@@ -22417,146 +22522,8 @@ static const char *const rt_crash_handler_guarded[] = {
     "    mov rdx, rcx",
     "    call __l2_crash_write",
     "    add rsp, 32",
-    "    ret", NULL};
-
-static const char *const rt_crash_handler_plain[] = {
-    "__l2_crash:",
-    "    mov r14, rdi",
-    "    mov r15, rsi",
-    "    mov rbx, rdx",
-    "    lea rsi, [rel __l2_crash_s_error]",
-    "    mov rdx, 7",
-    "    call __l2_crash_write",
-    "    lea rsi, [rel __l2_crash_s_signal]",
-    "    mov rdx, 6",
-    "    cmp r14, 11",
-    "    jne .not_segv",
-    "    lea rsi, [rel __l2_crash_s_segv]",
-    "    mov rdx, 18",
-    ".not_segv:",
-    "    cmp r14, 7",
-    "    jne .not_bus",
-    "    lea rsi, [rel __l2_crash_s_bus]",
-    "    mov rdx, 9",
-    ".not_bus:",
-    "    cmp r14, 8",
-    "    jne .not_fpe",
-    "    lea rsi, [rel __l2_crash_s_fpe]",
-    "    mov rdx, 16",
-    ".not_fpe:",
-    "    cmp r14, 4",
-    "    jne .not_ill",
-    "    lea rsi, [rel __l2_crash_s_ill]",
-    "    mov rdx, 19",
-    ".not_ill:",
-    "    call __l2_crash_write",
-    "    mov r8, [rbx + 168]",
-    "    call __l2_crash_word",
-    "    test rdx, rdx",
-    "    jz .backtrace",
-    "    push rsi",
-    "    push rdx",
-    "    lea rsi, [rel __l2_crash_s_in]",
-    "    mov rdx, 9",
-    "    call __l2_crash_write",
-    "    pop rdx",
-    "    pop rsi",
-    "    call __l2_crash_write",
-    ".backtrace:",
-    "    mov r12, [rbx + 160]",
-    "    mov r13, 32",
-    "    xor ebp, ebp",
-    ".scan:",
-    "    test r13, r13",
-    "    jz .depth",
-    "    cmp rbp, 8",
-    "    jae .depth",
-    "    mov r8, [r12]",
-    "    call __l2_crash_word",
-    "    test rdx, rdx",
-    "    jz .next",
-    "    push rsi",
-    "    push rdx",
-    "    lea rsi, [rel __l2_crash_s_from]",
-    "    mov rdx, 15",
-    "    call __l2_crash_write",
-    "    pop rdx",
-    "    pop rsi",
-    "    call __l2_crash_write",
-    "    inc rbp",
-    ".next:",
-    "    add r12, 8",
-    "    dec r13",
-    "    jmp .scan",
-    ".depth:",
-    "    lea rsi, [rel __l2_crash_s_depth]",
-    "    mov rdx, 13",
-    "    call __l2_crash_write",
-    "    lea rax, [rel dstack_top]",
-    "    sub rax, [rbx + 72]",
-    "    sar rax, 3",
-    "    call __l2_crash_num",
-    "    lea rsi, [rel __l2_crash_s_cells]",
-    "    mov rdx, 7",
-    "    call __l2_crash_write",
-    "    mov rdi, r14",
-    "    add rdi, 128",
-    "    mov rax, 231",
-    "    syscall",
-    "__l2_crash_write:",
-    "    mov rax, 1",
-    "    mov rdi, 2",
-    "    syscall",
     "    ret",
-    "__l2_crash_word:",
-    "    xor edx, edx",
-    "    lea r9, [rel __l2_text_end]",
-    "    cmp r8, r9",
-    "    jae .done",
-    "    lea r10, [rel __l2_crash_words]",
-    "    mov rcx, [r10]",
-    "    add r10, 8",
-    ".loop:",
-    "    test rcx, rcx",
-    "    jz .done",
-    "    cmp r8, [r10]",
-    "    jb .done",
-    "    mov rsi, [r10 + 8]",
-    "    mov rdx, [r10 + 16]",
-    "    add r10, 24",
-    "    dec rcx",
-    "    jmp .loop",
-    ".done:",
-    "    ret",
-    "__l2_crash_num:",
-    "    sub rsp, 32",
-    "    lea rsi, [rsp + 32]",
-    "    xor ecx, ecx",
-    "    mov r9, rax",
-    "    test rax, rax",
-    "    jns .positive",
-    "    neg rax",
-    ".positive:",
-    "    mov r10, 10",
-    ".digit:",
-    "    xor edx, edx",
-    "    div r10",
-    "    add dl, 48",
-    "    dec rsi",
-    "    mov [rsi], dl",
-    "    inc rcx",
-    "    test rax, rax",
-    "    jnz .digit",
-    "    test r9, r9",
-    "    jns .write",
-    "    dec rsi",
-    "    mov byte [rsi], 45",
-    "    inc rcx",
-    ".write:",
-    "    mov rdx, rcx",
-    "    call __l2_crash_write",
-    "    add rsp, 32",
-    "    ret", NULL};
+    NULL};
 
 /* --check-dstack: a word whose inputs are not all on the data stack calls
  * this, its name after the call; it reports the word and ends the program,
@@ -22645,13 +22612,13 @@ static const char *const rt_profile_routine[] = {
     "    mov rax, 15",
     "    syscall",
     "__l2_prof_handler:",
-    "    mov rax, [rdx + 168]",
-    "    mov [rel __l2_prof_sample], rax",
+    "    push qword [rdx + 168]",
     "    mov rdi, [rel __l2_prof_fd]",
-    "    lea rsi, [rel __l2_prof_sample]",
+    "    mov rsi, rsp",
     "    mov rdx, 8",
     "    mov rax, 1",
     "    syscall",
+    "    add rsp, 8",
     "    ret",
     "__l2_prof_path:",
     "    db \"l2prof.out\", 0",
@@ -22662,9 +22629,9 @@ static const char *const rt_profile_routine[] = {
 static void emit_runtime_checks_routines(Emission *emission) {
     const char *const *groups[5] = {emit_stack_guard ? rt_guard_page_routine : NULL,
                                     emit_check_dstack ? rt_dstack_fail_routine : NULL,
-                                    emit_crash_handler ? rt_crash_install_routine : NULL,
-                                    emit_crash_handler ? (emit_stack_guard ? rt_crash_handler_guarded
-                                                                           : rt_crash_handler_plain) : NULL,
+                                    emit_crash_handler ? (emit_stack_guard ? rt_crash_install_guarded
+                                                                           : rt_crash_install_plain) : NULL,
+                                    emit_crash_handler ? rt_crash_handler : NULL,
                                     emit_profile ? rt_profile_routine : NULL};
     for (int g = 0; g < 5; g++) {
         if (!groups[g]) continue;
@@ -25865,6 +25832,10 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     if (!emit_library_mode && (emit_stack_guard || emit_crash_handler || emit_check_dstack || emit_profile
                                || emit_coverage)) {
         emit_runtime_checks_routines(&emission);
+    } else if (emit_library_mode && emit_check_dstack) {
+        /* (a library's words check their stacks too; the rest is installed
+         * by a program's _start) */
+        for (size_t i = 0; rt_dstack_fail_routine[i]; i++) VEC_PUSH(&emission.text, str_dup(rt_dstack_fail_routine[i]));
     }
     for (size_t i = 0; i < exported.len; i++) free(exported.data[i]);
     VEC_FREE(&exported);
@@ -25924,7 +25895,6 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     }
     if (!emit_library_mode && emit_profile) {
         VEC_PUSH(&emission.bss, str_dup("__l2_prof_fd: resq 1"));
-        VEC_PUSH(&emission.bss, str_dup("__l2_prof_sample: resq 1"));
     }
     if (!emit_library_mode && emit_coverage) {
         VEC_PUSH(&emission.bss, str_dup("alignb 4096"));
@@ -43269,6 +43239,31 @@ static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, c
     return !vm_failed;
 }
 
+/* <temp>/<stem>.lock, held from the first file of a build written there to
+ * the run of what it built: compiles of sources of one name in one temp dir
+ * (which share its .asm, .o and .ctrun files) wait for each other instead
+ * of overwriting each other's files (the Python compiler takes the same
+ * lock). */
+static int g_stem_lock_fd = -1;
+
+static void stem_lock(const char *temp_dir, const char *stem) {
+    if (g_stem_lock_fd >= 0) return;
+    char *path = str_printf("%s/%s.lock", temp_dir, stem);
+    int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    free(path);
+    if (fd < 0) return;
+    if (flock(fd, LOCK_EX) != 0) {
+        close(fd);
+        return;
+    }
+    g_stem_lock_fd = fd;
+}
+
+static void stem_unlock(void) {
+    if (g_stem_lock_fd >= 0) close(g_stem_lock_fd);
+    g_stem_lock_fd = -1;
+}
+
 static int cli_run_built(const char *output, bool run_after, bool dbg_after, int program_argc, char **program_argv,
                          int ct_status);
 
@@ -43736,6 +43731,10 @@ int l2_cli(int argc, char **argv) {
         fprintf(stderr, "[error] --ct-run-main requires --artifact exe\n");
         return 2;
     }
+    if (emit_coverage && strcmp(artifact, "exe") != 0) {
+        fprintf(stderr, "[error] --coverage requires --artifact exe (a program's start maps the counters to l2cov.out)\n");
+        return 2;
+    }
     l2_expansion_limit = macro_limit;
     emit_no_dce = no_dce;
     emit_no_string_dedup = no_string_dedup;
@@ -44158,6 +44157,7 @@ int l2_cli(int argc, char **argv) {
             memcpy(at, L2_CT_FLAG_ON, strlen(L2_CT_FLAG_ON));
         }
         mkdir(temp_dir, 0755);
+        stem_lock(temp_dir, stem);
         char *asm_path = str_printf("%s/%s.ctrun.asm", temp_dir, stem);
         char *obj_path = str_printf("%s/%s.ctrun.o", temp_dir, stem);
         char *exe_path = str_printf("%s/%s.ctrun", temp_dir, stem);
@@ -44182,6 +44182,7 @@ int l2_cli(int argc, char **argv) {
         char *argv0 = cli_run_argv0(explicit_output);
         char *run_argv[] = {argv0, NULL};
         bool issues = false;
+        stem_unlock();     /* (not held while the program runs) */
         int code = lk_run(exe_path, run_argv, &labels, &issues);
         if (code < 0) {
             fprintf(stderr, "[error] --leak-check: cannot trace the program here\n");
@@ -44352,6 +44353,7 @@ have_asm:
         own_try_object = own_reason == NULL;
     }
     mkdir_parents(temp_dir);
+    stem_lock(temp_dir, stem);
     const char *base = strrchr(output, '/');
     base = base ? base + 1 : output;
     /* As the Python compiler: the assembly and the object are named after
@@ -44426,6 +44428,7 @@ have_asm:
  * Python compiler's. */
 static int cli_run_built(const char *output, bool run_after, bool dbg_after, int program_argc, char **program_argv,
                          int ct_status) {
+    stem_unlock();
     if (run_after || dbg_after) {
         fflush(stdout);
         char *exe = realpath(output, NULL);

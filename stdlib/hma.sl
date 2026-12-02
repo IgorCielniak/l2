@@ -16,6 +16,16 @@ import gvars.sl
 #
 # halloc/hfree/hrealloc auto-initialize the heap.
 # Regions are automatically unmapped when completely freed.
+#
+# Region layout (one mapping, whole pages):
+#   [base + 0]   previous region in the list (0: the first)
+#   [base + 8]   next region (0: the last)
+#   [base + 16]  the region's size in bytes
+#   [base + 24]  prologue: an allocated block of 16 bytes
+#   [base + 40]  the blocks (the first one's payload 16-byte aligned)
+#   [base + size - 16]  epilogue: an allocated block of 16 bytes
+# The prologue and epilogue are the only blocks of 16 bytes, so a free block
+# between the two is its whole region.
 
 sized_global h_state 40
 
@@ -47,7 +57,7 @@ word h_free_head!
 end
 
 #h_regions@ [*] -> [* | region]
-# The newest node (base, size, next) of the list of mapped regions, or 0.
+# The newest of the mapped regions (its base), or 0.
 word h_regions@
     h_state 16 + @
 end
@@ -83,36 +93,21 @@ word h_alloc_count!
     h_state 32 + swap !
 end
 
-# ---- Region node accessors ----
+# ---- Region accessors ----
 
-# h_region_base@ [* | node] -> [* | base]
-word h_region_base@
+# h_region_prev@ [* | region] -> [* | prev]
+word h_region_prev@
     @
 end
 
-# h_region_size@ [* | node] -> [* | size]
-word h_region_size@
+# h_region_next@ [* | region] -> [* | next]
+word h_region_next@
     8 + @
 end
 
-# h_region_next@ [* | node] -> [* | next]
-word h_region_next@
+# h_region_size@ [* | region] -> [* | size]
+word h_region_size@
     16 + @
-end
-
-# h_region_base! [*, node | base] -> [*]
-word h_region_base!
-    !
-end
-
-# h_region_size! [*, node | size] -> [*]
-word h_region_size!
-    swap 8 + swap !
-end
-
-# h_region_next! [*, node | next] -> [*]
-word h_region_next!
-    swap 16 + swap !
 end
 
 # ---- Helpers ----
@@ -229,92 +224,52 @@ end
 
 # ---- Regions ----
 
-# h_region_add [* | size] -> [*]
-# Adds a new mmap region with prologue/epilogue sentinels.
+# h_region_add [* | bytes] -> [*]
+# Maps a region of bytes (whole pages, at least one; its one free block 56
+# bytes smaller) and puts it first in the region list (nothing when the
+# mapping fails).
 word h_region_add
     h_page_align
     dup 4096 < if drop 4096 end
-    dup >r
-    dup alloc              # stack: [size | base]
-    dup >r                 # save base for node creation
+    dup alloc
+    dup 0 < if drop drop ret end
+    with size base in
+        base @ 0 !
+        base @ 8 + h_regions@ !
+        base @ 16 + size @ !
+        h_regions@ dup 0 != if base @ ! else drop end
+        base @ h_regions!
+        base @ 24 + 16 1 h_block_set drop
+        base @ 40 + size @ 56 - 0 h_block_set h_free_list_insert
+        base @ size @ + 16 - 16 1 h_block_set drop
+    end
+end
 
-    # prologue (allocated, size=16)
-    dup 16 1 h_block_set drop
-
-    # main free block
-    dup 16 +               # free_block = base + 16
-    2 pick 32 -            # free_size = size - 32
-    0 h_block_set
-    dup h_free_list_insert drop
-
-    # epilogue (allocated, size=16)
-    over + 16 -            # epilogue_addr = base + size - 16
-    dup 16 1 h_block_set drop
-    drop                   # drop epilogue addr
-
-    drop                   # drop size
-
-    # region node
-    24 alloc dup >r
-    r@ 1 rpick h_region_base!
-    r@ 2 rpick h_region_size!
-    r@ h_regions@ h_region_next!
-    r@ h_regions!
-    drop
-    rdrop rdrop rdrop
+# h_unmap_region [* | region] -> [*]
+# Takes the region out of the list and unmaps it.
+word h_unmap_region
+    dup h_region_prev@ over h_region_next@
+    with r prev next in
+        prev @ 0 == if next @ h_regions! else prev @ 8 + next @ ! end
+        next @ 0 != if next @ prev @ ! end
+        r @ dup h_region_size@ free
+    end
 end
 
 # ---- Automatic Region Cleanup ----
 
 # h_should_unmap_region [*, block | block_size] -> [* | flag]
-# Check if a block spans an entire region. If yes, unmap and return 1.
-# Otherwise return 0 and block remains on stack.
+# Whether the free block is its region's only block (between its prologue
+# and its epilogue): then the region is unmapped and the result 1.
 word h_should_unmap_region
-    >r >r               # R: [block | block_size | original_R...]
-    
-    h_regions@
-    while dup 0 != do
-        dup >r          # R: [...| current_region]
-        
-        # Check: block == current.base+16 and block_size == current.size-32
-        # On return stack: current (0rpick), block (1rpick), block_size (2rpick)
-        0 rpick h_region_base@ 16 + 1 rpick == if
-            0 rpick h_region_size@ 32 - 2 rpick == if
-                # MATCH! This block spans entire region - unmap it
-                
-                # Unlink region from list
-                h_regions@ dup 0 rpick == if
-                    # Region is at head
-                    drop
-                    0 rpick h_region_next@ h_regions!
-                else
-                    # Find the previous region; it now links past current
-                    while dup h_region_next@ 0 rpick != do
-                        h_region_next@
-                    end
-                    0 rpick h_region_next@ h_region_next!
-                end
-                
-                # Unmap the region
-                0 rpick h_region_base@ over h_region_size@ free
-                # Free the region node (24 bytes)
-                0 rpick 24 free drop
-                
-                # Clean return stack and return 1
-                rdrop rdrop rdrop      # drop current, block_size, block
-                1
-                ret
-            end
+    over + @ 17 == if
+        dup 8 - @ 17 == if
+            40 - h_unmap_region
+            1
+            ret
         end
-        
-        rdrop          # drop current_region
-        h_region_next@
     end
-    
-    # No region matched - return 0 with block preserved on stack
-    drop
-    rdrop rdrop        # drop block_size and block from R
-    0
+    drop 0
 end
 
 # ---- Init / Shutdown ----
@@ -340,10 +295,8 @@ end
 word hshutdown
     h_regions@
     while dup 0 != do
-        dup h_region_next@ >r
-        dup h_region_base@ over h_region_size@ free
-        dup 24 free drop
-        r>
+        dup h_region_next@ swap
+        dup h_region_size@ free
     end
     drop
     0 h_regions!
@@ -361,8 +314,9 @@ word h_ensure_init
 end
 
 # h_grow [* | min_bytes] -> [*]
+# A new region with a free block of at least min_bytes.
 word h_grow
-    h_grow_size@ max
+    56 + h_grow_size@ max
     h_region_add
 end
 

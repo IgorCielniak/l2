@@ -34,6 +34,11 @@ All notable changes to L2 are listed here, newest first.
 
 ### Fixes
 
+- hma.sl: a block whose size with its 16 bytes is a whole number of pages (`2097136
+  halloc`) gets a region big enough for it (halloc returned 0); a region's list node is
+  in the region itself (one mapping per region, not two) and a block freed whole is
+  known for its region's only block without a walk of the region list (a JSON parse and
+  free in a loop a third faster).
 - Builds at once of sources with one name (`a/prog.sl`, `b/prog.sl`) from one directory
   wait for each other (a lock, `<temp>/<stem>.lock`): they shared `build/prog.asm` and
   `build/prog.o` and could link each other's code, or a broken executable (both

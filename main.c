@@ -20845,6 +20845,23 @@ static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out
 
 /* Whether def builds as a register body taking `in` and leaving `out`:
  * it touches neither stack's memory (calls only register bodies). */
+/* A word's register body as its last check built it (the set of register
+ * words it calls is the final one when the check is the last), lowered
+ * when the word is emitted: name -> IrBuilt. */
+typedef struct {
+    IrBuilder b;
+    OpVec ops;
+} IrBuilt;
+static StrMap g_ir_built;
+
+static void ir_built_drop(const char *name) {
+    IrBuilt *built = (IrBuilt *)strmap_get(&g_ir_built, name);
+    if (!built) return;
+    ir_builder_release(&built->b, &built->ops);
+    free(built);
+    strmap_set(&g_ir_built, name, NULL);
+}
+
 static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees) {
     bool saved_mode = g_ir_regmode;
     int saved_in = g_ir_reg_in, saved_out = g_ir_reg_out;
@@ -20863,9 +20880,14 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
                 if (k == IRK_RCALL && callees) VEC_PUSH(callees, str_dup(iv->label));
             }
         }
-        ir_builder_release(&b, &ops);
+        ir_built_drop(def->name);
+        IrBuilt *built = (IrBuilt *)xmalloc(sizeof(IrBuilt));
+        built->b = b;
+        built->ops = ops;
+        strmap_set(&g_ir_built, def->name, built);
     } else {
         free(b.fail);
+        ir_built_drop(def->name);
     }
     g_ir_regmode = saved_mode;
     g_ir_reg_in = saved_in;
@@ -20879,25 +20901,32 @@ static void ir_emit_register_body(EmitContext *ctx, Definition *def, FunctionEmi
     g_ir_regmode = true;
     g_ir_reg_in = rw->in;
     g_ir_reg_out = rw->out;
-    IrBuilder b;
-    OpVec ops;
-    bool ok = ir_build_word(ctx, def, &b, &ops);
-    if (!ok) {
-        fprintf(stderr, "[error] [internal-emitter] %s's register body: %s\n", def->name, b.fail);
-        exit(1);
+    IrBuilt *built = (IrBuilt *)strmap_get(&g_ir_built, def->name);
+    IrBuilt fresh;
+    if (!built) {
+        if (!ir_build_word(ctx, def, &fresh.b, &fresh.ops)) {
+            fprintf(stderr, "[error] [internal-emitter] %s's register body: %s\n", def->name, fresh.b.fail);
+            exit(1);
+        }
+        built = &fresh;
     }
     emit_line(out, str_printf("wr_%s:", emit_word_label(ctx, def->name) + 2));
-    ir_lower_word(&b, def->name, out, true);
-    ir_builder_release(&b, &ops);
+    ir_lower_word(&built->b, def->name, out, true);
+    if (built == &fresh) ir_builder_release(&fresh.b, &fresh.ops);
+    else ir_built_drop(def->name);
     g_ir_regmode = false;
 }
 
 /* Which words get register bodies: those whose effect is known (from the
  * stack-effect check, or, for a word without one, the first of a few
- * shapes its code bears out) and whose code then touches neither stack's
- * memory; the set shrinks until every word in it calls only words in it. */
+ * shapes its code bears out) and whose code then keeps within its own
+ * cells; the set shrinks until every word in it calls only words in it. */
 static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *reach) {
     strmap_init(&g_ir_reg);
+    for (size_t i = 0; g_ir_built.keys && i < g_ir_built.cap; i++)     /* (a build an earlier compile left) */
+        if (g_ir_built.keys[i]) ir_built_drop(g_ir_built.keys[i]);
+    strmap_free_keys(&g_ir_built);
+    strmap_init(&g_ir_built);
     if (getenv("L2_IR_NO_REGISTER_CALLS")) return;     /* a testing switch */
     VEC_DECL(DefVec, Definition *);
     DefVec cands;

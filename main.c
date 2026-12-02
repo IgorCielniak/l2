@@ -19772,6 +19772,82 @@ static void ir_split_branches(IrBuilder *b) {
     free(uses);
 }
 
+/* Reads of a stack cell whose value the block knows (written to it, or
+ * read from it, since the last call, store or syscall in the block): that
+ * value (a loop's test made again after a write of what it reads). */
+static void ir_forward_puts(IrBuilder *b) {
+    enum { SPAN = 64 };
+    int held[2 * SPAN];
+    int *repl = NULL;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+        int64_t off = 0;     /* r12 here against the block's start, in cells */
+        size_t w = 0;
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int id = t->insns.data[i];
+            IrValue *v = &b->values.data[id];
+            int64_t at = v->k + off + SPAN;
+            bool in = at >= 0 && at < 2 * SPAN;
+            switch (v->kind) {
+                case IRK_SLOAD:
+                    if (in && held[at] >= 0) {
+                        if (!repl) {
+                            repl = ir_calloc(b->values.len + 1, sizeof(int));
+                            for (size_t x = 0; x < b->values.len; x++) repl[x] = -1;
+                        }
+                        repl[id] = held[at];
+                        continue;     /* dropped */
+                    }
+                    if (in) held[at] = id;
+                    break;
+                case IRK_PUT:
+                    if (in) held[at] = v->a;
+                    else for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+                    break;
+                case IRK_ADJ:
+                    off += v->k;
+                    break;
+                case IRK_CALL: case IRK_RCALL: case IRK_SYSCALL: case IRK_STORE: case IRK_STOREB:
+                    for (int k = 0; k < 2 * SPAN; k++) held[k] = -1;
+                    off = 0;
+                    break;
+                default:
+                    break;
+            }
+            t->insns.data[w++] = id;
+        }
+        t->insns.len = w;
+    }
+    if (!repl) return;
+    /* (a value forwarded may be a read forwarded itself: its own) */
+    for (size_t x = 0; x < b->values.len; x++) {
+        int y = repl[x];
+        while (y >= 0 && repl[y] >= 0) y = repl[y];
+        repl[x] = y;
+    }
+#define IR_R(x) do { if ((x) >= 0 && repl[(x)] >= 0) (x) = repl[(x)]; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_R(v->a);
+            IR_R(v->b);
+            IR_R(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_R(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_R(t->cond);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->then_e.args.len; i++) IR_R(t->then_e.args.data[i]);
+        if (t->term == IRT_BRANCH)
+            for (size_t i = 0; i < t->else_e.args.len; i++) IR_R(t->else_e.args.data[i]);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_R(t->ret_vals.data[i]);
+    }
+#undef IR_R
+    free(repl);
+}
+
 /* Writes of a stack cell with the value it holds (read from it, or
  * written to it, since the last call, store or syscall in the block):
  * dropped. */
@@ -22922,6 +22998,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_fold_known);
     IR_PASS(ir_thread_jumps);
     IR_PASS(ir_merge_blocks);
+    IR_PASS(ir_forward_puts);
     IR_PASS(ir_fold_known);
     IR_PASS(ir_prune_unreachable);
     IR_PASS(ir_simplify_params);
@@ -22946,6 +23023,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_merge_blocks);
     IR_PASS(ir_count_loops);
     IR_PASS(ir_split_branches);
+    IR_PASS(ir_forward_puts);
     IR_PASS(ir_drop_same_puts);
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);

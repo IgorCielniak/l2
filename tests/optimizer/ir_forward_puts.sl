@@ -1,0 +1,33 @@
+import stdlib.sl
+
+# A read of a stack cell the block wrote (or read) since its last call,
+# store or syscall reads that value in the SSA form (-O3): a while loop
+# printing its count (its test made again after the count's write), two
+# cells, a cell read after the stack moved, and a store between (read
+# again).
+
+#count_down [* | n] -> [*]
+word count_down while dup 0 > do dup puti 32 putc 1 - end drop cr end
+
+#pairs [*, a | b] -> [*]
+word pairs
+    while over over < do over puti 45 putc dup puti 32 putc swap 2 + swap 1 + end
+    2drop cr
+end
+
+#moved [* | n] -> [*]
+word moved 0 swap while dup 0 > do dup puti 32 putc swap 1 + swap 3 - end drop puti cr end
+
+#stored [*, p | n] -> [*]
+word stored
+    while dup 0 > do over over ! over @ puti 32 putc 2 - end 2drop cr
+end
+
+word main
+    5 count_down
+    0 count_down
+    1 6 pairs
+    10 moved
+    8 alloc dup 7 stored 8 free
+    0
+end

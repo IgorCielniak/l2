@@ -20164,7 +20164,8 @@ static int ir_cmp_start_q(const void *x, const void *y) { return ir_cmp_start(x,
 
 /* The registers a value would best have (to make a move or a copy go):
  * a parameter its arguments', an argument its parameter's, a result its
- * first operand's. */
+ * first operand's, a call's argument or a body's result the register it
+ * goes in. */
 static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
     IrBuilder *b = L->b;
     *nhints = 0;
@@ -20178,6 +20179,13 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
     /* passed to a parameter allocated already (a loop head's): first, a move
      * on every way round the loop saved */
     for (size_t i = 0; i < L->passes[v].len; i++) IR_HINT(L->passes[v].data[i]);
+    /* an argument of a register call: its register (a move before the call
+     * saved, and a cycle of moves there if another argument takes it); a
+     * result of a register body: its register (before the operands': as
+     * cheap where the operation moves its first operand in, a move less
+     * where it does not) */
+    for (size_t i = 0; i < L->rcall_args[v].len && *nhints < 8; i++) hints[(*nhints)++] = L->rcall_args[v].data[i];
+    if (L->ret_reg[v] >= 0 && *nhints < 8) hints[(*nhints)++] = L->ret_reg[v];
     if (val->kind == IRK_PARAM) {
         IrBlock *t = &b->blocks[val->block];
         for (size_t e = 0; e < t->preds.len; e++) {
@@ -20190,10 +20198,6 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
         if (val->kind == IRK_ADD || val->kind == IRK_MUL || val->kind == IRK_AND || val->kind == IRK_OR
             || val->kind == IRK_XOR) IR_HINT(val->b);
     }
-    /* an argument of a register call: its register */
-    for (size_t i = 0; i < L->rcall_args[v].len && *nhints < 8; i++) hints[(*nhints)++] = L->rcall_args[v].data[i];
-    /* a result of a register body: its register */
-    if (L->ret_reg[v] >= 0 && *nhints < 8) hints[(*nhints)++] = L->ret_reg[v];
 #undef IR_HINT
 }
 
@@ -20772,16 +20776,22 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             ir_emit_div(L, v);
             return;
         case IRK_MIN: case IRK_MAX: case IRK_UMIN: case IRK_UMAX: {
-            /* a, replaced by b when b is the smaller (larger) */
+            /* a, replaced by b when b is the smaller (larger); b's register
+             * the result's: the other way round */
             static const char *const moves[] = {"cmovg", "cmovl", "cmova", "cmovb"};
             const char *d = ir_dest(L, v);
-            const char *y = ir_get(L, val->b, "r15");
+            int ka = val->a, kb = val->b;
+            if (ir_in_reg(L, kb, d) && !ir_in_reg(L, ka, d)) {
+                ka = val->b;
+                kb = val->a;
+            }
+            const char *y = ir_get(L, kb, "r15");
             if (strcmp(y, d) == 0) {
                 ir_emitf(L, "    mov r15, %s", y);
                 y = "r15";
             }
-            if (!ir_in_reg(L, val->a, d)) {
-                char *s = ir_src(L, val->a, "r11");
+            if (!ir_in_reg(L, ka, d)) {
+                char *s = ir_src(L, ka, "r11");
                 ir_emitf(L, "    mov %s, %s", d, s);
                 free(s);
             }
@@ -20791,14 +20801,16 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             return;
         }
         case IRK_ABS: {
+            /* -x, x again when that is negative (x kept: in its own register
+             * or r15) */
             const char *d = ir_dest(L, v);
             const char *x = ir_get(L, val->a, "r15");
-            if (strcmp(x, "r15") != 0) {
+            if (strcmp(x, d) == 0) {
                 ir_emitf(L, "    mov r15, %s", x);
-            }
-            if (strcmp(d, "r15") != 0) ir_emitf(L, "    mov %s, r15", d);
+                x = "r15";
+            } else ir_emitf(L, "    mov %s, %s", d, x);
             ir_emitf(L, "    neg %s", d);
-            ir_emitf(L, "    cmovl %s, r15", d);
+            ir_emitf(L, "    cmovl %s, %s", d, x);
             ir_store_dest(L, v, d);
             return;
         }

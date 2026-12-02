@@ -20321,6 +20321,7 @@ typedef struct {
     IntVec *passes;        /* value -> the parameters it is passed to */
     IntVec *rcall_args;    /* value -> the argument registers register calls take it in */
     int *ret_reg;          /* value -> the result register a register body's return gives it in, or -1 */
+    int *user;             /* value -> an operation made in its first operand's register reading it, or -1 */
     StrVec stubs;          /* code of the edges' moves, after the word */
     int tail_call;         /* the call emitted as a jump (the last of its block, before a ret), -1 */
     int frame_head;        /* the block the frame (rbx/r14 kept, slots) is made on the ways into, -1: at the start */
@@ -20952,6 +20953,15 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
         IR_HINT(val->a);
         if (val->kind == IRK_ADD || val->kind == IRK_MUL || val->kind == IRK_AND || val->kind == IRK_OR
             || val->kind == IRK_XOR) IR_HINT(val->b);
+    }
+    /* read only by an operation made in its register whose result goes in
+     * one (a call's argument, a body's result): that one (not a join's
+     * parameter, nor a value passed to one: the ways round a loop keep
+     * theirs) */
+    int u = L->uses[v] == 1 && val->kind != IRK_PARAM && !L->passes[v].len ? L->user[v] : -1;
+    if (u >= 0) {
+        for (size_t i = 0; i < L->rcall_args[u].len && *nhints < 8; i++) hints[(*nhints)++] = L->rcall_args[u].data[i];
+        if (L->ret_reg[u] >= 0 && *nhints < 8) hints[(*nhints)++] = L->ret_reg[u];
     }
 #undef IR_HINT
 }
@@ -23107,6 +23117,25 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
             if (x >= 0 && L.ret_reg[x] < 0) L.ret_reg[x] = ir_res_regs[i];
         }
     }
+    L.user = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    for (int v = 0; v < L.nvals; v++) L.user[v] = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            int u = blk->insns.data[i];
+            IrValue *iv = &b->values.data[u];
+            switch (iv->kind) {
+                case IRK_ADD: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_MUL:
+                    if (iv->b >= 0 && L.user[iv->b] < 0) L.user[iv->b] = u;
+                    /* fall through */
+                case IRK_SUB: case IRK_SHL: case IRK_SHR: case IRK_SAR: case IRK_NEG: case IRK_BNOT:
+                    if (iv->a >= 0 && L.user[iv->a] < 0) L.user[iv->a] = u;
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
     L.ranges = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     L.saved = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -23143,6 +23172,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     free(L.start);
     free(L.end);
     free(L.uses);
+    free(L.user);
     free(L.bstart);
     free(L.bend);
     free(L.next);

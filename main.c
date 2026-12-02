@@ -17169,8 +17169,11 @@ static void ir_rcall(IrBuilder *b, Word *word, IrRegWord *rw) {
  * of its in inputs and out outputs, that moves r12 only by adding or
  * subtracting constants, by in - out cells in all, and leaves the return
  * stack (r13) and rbp alone. */
-static bool ir_asm_contained(const char *body, int in, int out) {
+static bool ir_asm_contained(const char *body, int in, int out, bool called) {
     long moved = 0, lo = 8L * (in < out ? in - out : 0), hi = 8L * in;
+    /* (a word called: local labels, jumps to them and returns too, r12 not
+     * moved: its results in its arguments' cells) */
+    if (called && in != out) return false;
     const char *p = body ? body : "";
     while (*p) {
         const char *eol = strchr(p, '\n');
@@ -17188,12 +17191,25 @@ static bool ir_asm_contained(const char *body, int in, int out) {
         size_t al = strlen(a);
         while (al && isspace((unsigned char)a[al - 1])) a[--al] = 0;
         if (!al) continue;
+        if (called) {
+            if (a[0] == '.' && a[al - 1] == ':') continue;      /* a local label */
+            if (a[0] == 'j' || strncmp(a, "loop", 4) == 0) {
+                /* to a local label */
+                const char *t = a;
+                while (*t && !isspace((unsigned char)*t)) t++;
+                while (isspace((unsigned char)*t)) t++;
+                if (*t != '.' || strchr(t, ' ') || strchr(t, ',')) return false;
+                continue;
+            }
+            if (strcmp(a, "ret") == 0) continue;
+        }
         if (a[al - 1] == ':' || a[0] == 'j' || a[0] == '.' || a[0] == '%' || strncmp(a, "call", 4) == 0
             || strncmp(a, "ret", 3) == 0 || strncmp(a, "loop", 4) == 0)
             return false;
         if (strstr(a, "r13") || strstr(a, "rbp") || strstr(a, "ebp")) return false;
         long imm;
         char tail;
+        if (called && strstr(a, "r12") && !strchr(a, '[')) return false;
         if (sscanf(a, "add r12, %li %c", &imm, &tail) == 1) {
             moved += imm;
             continue;
@@ -17252,7 +17268,11 @@ static void ir_call(IrBuilder *b, Word *word) {
     }
     bool inl = word->asm_def && !word->definition && !word->is_extern
                && (word->inline_def || asm_auto_inline_ok(word->asm_def));
-    if (inl && ir_asm_contained(word->asm_def->body, in, out)) {
+    /* (or a word called whose code keeps to them: as much, the call
+     * changing only the registers its code names) */
+    bool called = !inl && word->asm_def && !word->definition && !word->is_extern
+                  && ir_asm_contained(word->asm_def->body, in, out, true);
+    if (called || (inl && ir_asm_contained(word->asm_def->body, in, out, false))) {
         /* :asm code that keeps to its own cells: only its arguments
          * written to their cells, the values below them and the return
          * stack's left where they are, its results read from theirs */
@@ -17269,6 +17289,7 @@ static void ir_call(IrBuilder *b, Word *word) {
         }
         int call = ir_insn(b, IRK_CALL, -1, -1, base - n);
         b->values.data[call].asm_def = word->asm_def;
+        if (called) b->values.data[call].label = emit_word_label(b->ctx, word->name);
         b->values.data[call].reads = in + 1;
         b->values.data[call].moves = in - out;
         b->st.off += (base - n) + (in - out);
@@ -19979,8 +20000,10 @@ static int ir_asm_clobbers(const AsmDefinition *def) {
     return d->clobber_mask;
 }
 
+
 static int ir_clobbers(IrValue *v) {
-    if (v->kind == IRK_CALL && v->asm_def && !v->ext) return ir_asm_clobbers(v->asm_def);
+    if (v->kind == IRK_CALL && v->asm_def && !v->ext)
+        return v->label ? IR_ALL_REGS : ir_asm_clobbers(v->asm_def);   /* (a word called: all of them) */
     if (v->kind == IRK_CALL) return IR_ALL_REGS;
     if (v->kind == IRK_RCALL) return IR_ALL_REGS & ~IR_CALLEE_SAVED;
     if (v->kind == IRK_DIV || v->kind == IRK_MOD) return (1 << 8) | (1 << 9);
@@ -20769,7 +20792,7 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             bool wrap = L->wrap && v != L->tail_call && (ir_clobbers(val) & IR_CALLEE_SAVED);
             if (wrap && (L->wrap & (1 << 0))) ir_emitf(L, "    push rbx");
             if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    push r14");
-            if (val->asm_def) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
+            if (val->asm_def && !val->label) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
             else if (val->ext) {
                 L->b->ctx->pending_va = -1;
                 emit_extern_call(L->b->ctx, L->out, val->ext);

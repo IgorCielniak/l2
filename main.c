@@ -16638,8 +16638,33 @@ static void ir_link(IrBuilder *b, int which, int blk) {
                                   t->state.nlocals));
             return;
         }
-        /* After a call on one way and not the other: the stack in memory
-         * there (the word again, the block made so from the start). */
+        /* After a call that moved r12 on one way and not the other, into a
+         * block not made yet (not a loop's head, whose calls would read
+         * back the cells it keeps in registers each round): r12 moved on
+         * this way to where the block has it (a block of its own), when the
+         * cells it passes over are taken already or above it. */
+        if (b->st.off != t->state.off && b->st.base >= t->state.off - b->st.off && !t->started) {
+            int d = t->state.off - b->st.off;
+            int via = ir_new_block(b, NULL);
+            ir_link(b, which, via);
+            if (b->fail || b->restart) return;
+            int saved_cur = b->cur;
+            IrState saved;
+            ir_state_copy(&saved, &b->st);
+            ir_start(b, via);
+            ir_insn(b, IRK_ADJ, -1, -1, d);
+            b->st.off += d;
+            b->st.base -= d;
+            b->st.mem = true;
+            b->blocks[via].term = IRT_JUMP;
+            ir_link(b, 0, blk);
+            b->cur = saved_cur;
+            ir_state_free(&b->st);
+            b->st = saved;
+            return;
+        }
+        /* Else the stack in memory there (the word again, the block made
+         * so from the start). */
         if (b->st.off != t->state.off) {
             if (!t->label) {
                 ir_fail(b, str_dup("a branch joins after a call on one way"));
@@ -17135,6 +17160,70 @@ static void ir_rcall(IrBuilder *b, Word *word, IrRegWord *rw) {
     }
 }
 
+/* Whether an :asm body keeps to its own cells: straight-line code whose
+ * data stack accesses are [r12], [r12 + k] or [r12 - k] within the cells
+ * of its in inputs and out outputs, that moves r12 only by adding or
+ * subtracting constants, by in - out cells in all, and leaves the return
+ * stack (r13) and rbp alone. */
+static bool ir_asm_contained(const char *body, int in, int out) {
+    long moved = 0, lo = 8L * (in < out ? in - out : 0), hi = 8L * in;
+    const char *p = body ? body : "";
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char line[256];
+        size_t k = 0;
+        for (size_t i = 0; i < n && p[i] != ';'; i++) {
+            if (k + 1 >= sizeof line) return false;
+            line[k++] = (char)tolower((unsigned char)p[i]);
+        }
+        line[k] = 0;
+        p = eol ? eol + 1 : p + n;
+        char *a = line;
+        while (isspace((unsigned char)*a)) a++;
+        size_t al = strlen(a);
+        while (al && isspace((unsigned char)a[al - 1])) a[--al] = 0;
+        if (!al) continue;
+        if (a[al - 1] == ':' || a[0] == 'j' || a[0] == '.' || a[0] == '%' || strncmp(a, "call", 4) == 0
+            || strncmp(a, "ret", 3) == 0 || strncmp(a, "loop", 4) == 0)
+            return false;
+        if (strstr(a, "r13") || strstr(a, "rbp") || strstr(a, "ebp")) return false;
+        long imm;
+        char tail;
+        if (sscanf(a, "add r12, %li %c", &imm, &tail) == 1) {
+            moved += imm;
+            continue;
+        }
+        if (sscanf(a, "sub r12, %li %c", &imm, &tail) == 1) {
+            moved -= imm;
+            continue;
+        }
+        for (char *r = strstr(a, "r12"); r; r = strstr(r + 3, "r12")) {
+            if (isalnum((unsigned char)r[3]) || r[3] == '_') return false;
+            const char *q = r;
+            while (q > a && isspace((unsigned char)q[-1])) q--;
+            if (q == a || q[-1] != '[') return false;
+            const char *t = r + 3;
+            while (isspace((unsigned char)*t)) t++;
+            long offset = 0;
+            if (*t == '+' || *t == '-') {
+                int sign = *t == '-' ? -1 : 1;
+                t++;
+                while (isspace((unsigned char)*t)) t++;
+                if (!isdigit((unsigned char)*t)) return false;
+                char *e;
+                offset = sign * strtol(t, &e, 0);
+                t = e;
+                while (isspace((unsigned char)*t)) t++;
+            }
+            if (*t != ']') return false;
+            long position = moved + offset;
+            if (position < lo || position >= hi) return false;
+        }
+    }
+    return moved == 8L * (in - out);
+}
+
 static void ir_call(IrBuilder *b, Word *word) {
     IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
     if (rw && rw->in >= 0) {
@@ -17155,6 +17244,32 @@ static void ir_call(IrBuilder *b, Word *word) {
     if (g_ir_regmode && b->st.off + (base - n) + in > 0) {
         /* its arguments would reach the caller's cells */
         ir_fail(b, str_dup("reads below its arguments"));
+        return;
+    }
+    bool inl = word->asm_def && !word->definition && !word->is_extern
+               && (word->inline_def || asm_auto_inline_ok(word->asm_def));
+    if (inl && ir_asm_contained(word->asm_def->body, in, out)) {
+        /* :asm code that keeps to its own cells: only its arguments
+         * written to their cells, the values below them and the return
+         * stack's left where they are, its results read from theirs */
+        int keep = n > in ? n - in : 0;
+        for (int i = keep; i < n; i++) {
+            int v = b->st.vals.data[i];
+            if (IR_IS_LOCAL(v)) {
+                ir_fail(b, str_dup("a local's address passed to a call"));
+                return;
+            }
+            IrValue *cell = &b->values.data[v];
+            if (!b->st.mem && cell->kind == IRK_ENTRY && cell->k == base - 1 - i) continue;
+            ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
+        }
+        int call = ir_insn(b, IRK_CALL, -1, -1, base - n);
+        b->values.data[call].asm_def = word->asm_def;
+        b->st.off += (base - n) + (in - out);
+        b->st.vals.len = (size_t)keep;
+        for (int j = out - 1; j >= 0; j--) ir_push(b, ir_insn(b, IRK_SLOAD, -1, -1, j));
+        b->st.base = keep + out;
+        b->st.mem = true;
         return;
     }
     for (int i = 0; i < n; i++) {

@@ -20231,8 +20231,10 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     chained: Dict[int, List[Token]] = {}
     split_ifs: Set[int] = set()
     # The blocks open, innermost last: whether each is a `begin` (closed by
-    # `again`: the parser counts no `end` for it).
+    # `again`: the parser counts no `end` for it), and whether each is an
+    # `if` (or its `else`).
     begins: List[bool] = []
+    ifs: List[bool] = []
     ctx_def = parser.context_stack[-1] if parser.context_stack else None
     in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
     outside_controls = sum(1 for entry in parser.control_stack
@@ -20244,11 +20246,32 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         if tok.lexeme == "end":
             if depth == 0:
                 break
+            # Fewer `end`s follow than the open blocks need (the `with` one
+            # of them, as l2c's parser has it): the parser closes the
+            # innermost `if`s (an else-chain too) without one
+            # (_handle_flexible_end; a chain is split only when there are
+            # more).  Each gets an `end` of its own here; when that leaves
+            # none of the body's blocks, this `end` is the `with`'s.
+            later = parser._free_end_count(parser.pos) - (1 if in_definition else 0)
+            missing = (outside_controls + 1 + depth - sum(begins)) - 1 - later
+            closed = 0
+            while missing > 0 and depth > 0 and ifs and ifs[-1]:
+                chained.pop(depth, None)
+                chain.on_close(depth)
+                depth -= 1
+                begins.pop()
+                ifs.pop()
+                body.append(_derive_token(tok, "end"))
+                missing -= 1
+                closed += 1
+            if closed and depth == 0:
+                break
             links = chained.pop(depth, None)
             chain.on_close(depth)
             depth -= 1
             if begins:
                 begins.pop()
+                ifs.pop()
             if links:
                 # As the parser will see it: the `with`'s own `end` is gone
                 # by then, and the `with` is no block of its own.
@@ -20260,6 +20283,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                         split_ifs.add(id(link))
                     depth += levels
                     begins.extend([False] * levels)
+                    ifs.extend([True] * levels)
             body.append(tok)
             continue
         if tok.lexeme == "if":
@@ -20268,6 +20292,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if not chain.if_chains(depth, tok.line):
                 depth += 1
                 begins.append(False)
+                ifs.append(True)
                 chain.on_open(depth)
             else:
                 chained.setdefault(depth, []).append(tok)
@@ -20278,9 +20303,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             depth -= 1  # closes a `begin`, which counted as an opener
             if begins:
                 begins.pop()
+                ifs.pop()
         elif tok.lexeme == "match" or tok.lexeme in parser.block_openers:
             depth += 1
             begins.append(tok.lexeme == "begin")
+            ifs.append(False)
             chain.on_open(depth)
         body.append(tok)
 

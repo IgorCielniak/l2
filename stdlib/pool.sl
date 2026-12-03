@@ -8,10 +8,12 @@
 #
 # pool_alloc and pool_release take O(1) time: a released object goes on a
 # free list (its first cell links the list) and is handed out again
-# first.  New objects are carved from chunks of about 32 objects (at least
-# 4096 bytes), mmap'ed as needed and unmapped only by pool_free.  Objects
-# are 8-byte aligned; their size is rounded up to a multiple of 8 (at
-# least 8).
+# first.  New objects are carved from chunks, mmap'ed as needed and
+# unmapped only by pool_free: the first holds about 32 objects (at least
+# 4096 bytes), each later one is twice the size of the one before, up to
+# 1 MiB (so a pool of n objects maps O(log n) chunks, not n / 32).
+# Objects are 8-byte aligned; their size is rounded up to a multiple of 8
+# (at least 8).
 #
 # The pool's header lives in its first chunk.  Chunk layout:
 #   [chunk + 0]   the previous chunk (0 for the first)
@@ -23,7 +25,7 @@
 #   [pool + 24]  next uncarved address in it
 #   [pool + 32]  end of that chunk
 #   [pool + 40]  objects handed out and not released
-#   [pool + 48]  chunk size
+#   [pool + 48]  size of the next chunk
 # The first object starts at first chunk + 72.
 
 import stdlib.sl
@@ -58,7 +60,8 @@ word pool_count 40 + @ end
 word pool_object_size 8 + @ end
 
 #__pool_grow [* | pool] -> [*]
-# Starts a new chunk to carve objects from.
+# Starts a new chunk to carve objects from; the one after it is twice as
+# large (up to 1 MiB, or this one's size when that is larger).
 word __pool_grow
     with p in
         p @ 48 + @ alloc
@@ -67,6 +70,7 @@ word __pool_grow
         p @ 16 + over !
         p @ 24 + over 16 + !
         p @ 32 + swap p @ 48 + @ + !
+        p @ 48 + @ dup 1048576 < if 2 * 1048576 min p @ 48 + swap ! else drop end
     end
 end
 

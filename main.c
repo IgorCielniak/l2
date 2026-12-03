@@ -37958,29 +37958,79 @@ static bool parser_with_has_end(Parser *parser) {
     parser_tokenize_all(parser);
     Token *toks = parser->tokens.data;
     size_t n = parser->tokens.len;
-    int depth = 0;
+    bool in_definition = parser->current_def && parser->current_def->terminator
+                         && strcmp(parser->current_def->terminator, "end") == 0;
+    int outside = 0;
+    for (size_t i = 0; i < parser->control_len; i++)
+        if (strcmp(parser->control_stack[i].type, "loop") != 0) outside++;
+    /* The blocks open, innermost last: whether each is a `begin` (closed by
+     * `again`: the parser counts no `end` for it).  By depth: the `if`s that
+     * continued an else-chain there (the parser splits a chain into nested
+     * blocks when more `end`s follow its `end` than the other open blocks
+     * need, and this scan must find the same `end` for the `with`). */
+    IntVec begin, links;
+    VEC_INIT(&begin);
+    VEC_INIT(&links);
+    int depth = 0, begins = 0;
+    bool found = false;
     ElseChain chain;
     else_chain_init(&chain);
+#define WITH_POP_BLOCK() do { if (begin.len) begins -= begin.data[--begin.len]; } while (0)
     for (size_t i = parser->pos; i < n; i++) {
         const char *lx = toks[i].lexeme;
         if (!lx) continue;
         if (strcmp(lx, "end") == 0) {
-            if (!depth) return true;
+            if (!depth) {
+                found = true;
+                break;
+            }
+            int linked = 0;
+            if (depth > 0 && (size_t)depth < links.len) {
+                linked = links.data[depth];
+                links.data[depth] = 0;
+            }
             else_chain_clear(&chain, depth);
             depth--;
+            WITH_POP_BLOCK();
+            if (linked) {
+                /* As the Python compiler's `with` (its own `end` gone by
+                 * then, no block of its own) */
+                int free_after = parser_free_end_count(parser, i + 1, NULL) - 1;
+                int surplus = free_after - (in_definition ? 1 : 0) - (outside + depth - begins);
+                int levels = surplus < linked ? surplus : linked;
+                for (int k = 0; k < levels; k++) {
+                    depth++;
+                    VEC_PUSH(&begin, 0);
+                }
+            }
         } else if (strcmp(lx, "if") == 0) {
-            if (!else_chain_if_chains(&chain, depth, toks[i].line)) else_chain_clear(&chain, ++depth);
+            if (else_chain_if_chains(&chain, depth, toks[i].line)) {
+                if (depth > 0) {
+                    while (links.len <= (size_t)depth) VEC_PUSH(&links, 0);
+                    links.data[depth]++;
+                }
+            } else {
+                else_chain_clear(&chain, ++depth);
+                VEC_PUSH(&begin, 0);
+            }
         } else if (strcmp(lx, "else") == 0) {
             else_chain_on_else(&chain, depth, toks[i].line);
         } else if (strcmp(lx, "again") == 0) {
             else_chain_clear(&chain, depth);
             depth--;
+            WITH_POP_BLOCK();
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
                    || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0) {
             else_chain_clear(&chain, ++depth);
+            int is_begin = strcmp(lx, "begin") == 0;
+            VEC_PUSH(&begin, is_begin);
+            begins += is_begin;
         }
     }
-    return false;
+#undef WITH_POP_BLOCK
+    VEC_FREE(&begin);
+    VEC_FREE(&links);
+    return found;
 }
 
 /* The ops parser_emit_op appends to. */

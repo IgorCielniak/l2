@@ -20197,6 +20197,9 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     # the same `end` for the `with` as the parser will.
     chained: Dict[int, List[Token]] = {}
     split_ifs: Set[int] = set()
+    # The blocks open, innermost last: whether each is a `begin` (closed by
+    # `again`: the parser counts no `end` for it).
+    begins: List[bool] = []
     ctx_def = parser.context_stack[-1] if parser.context_stack else None
     in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
     outside_controls = sum(1 for entry in parser.control_stack
@@ -20211,16 +20214,19 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             links = chained.pop(depth, None)
             chain.on_close(depth)
             depth -= 1
+            if begins:
+                begins.pop()
             if links:
                 # As the parser will see it: the `with`'s own `end` is gone
                 # by then, and the `with` is no block of its own.
                 free_after = parser._free_end_count(parser.pos) - 1
-                surplus = free_after - (1 if in_definition else 0) - (outside_controls + depth)
+                surplus = free_after - (1 if in_definition else 0) - (outside_controls + depth - sum(begins))
                 if surplus > 0:
                     levels = min(surplus, len(links))
                     for link in links[-levels:]:
                         split_ifs.add(id(link))
                     depth += levels
+                    begins.extend([False] * levels)
             body.append(tok)
             continue
         if tok.lexeme == "if":
@@ -20228,6 +20234,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             # shares the `end` of the branch before it.
             if not chain.if_chains(depth, tok.line):
                 depth += 1
+                begins.append(False)
                 chain.on_open(depth)
             else:
                 chained.setdefault(depth, []).append(tok)
@@ -20236,8 +20243,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         elif tok.lexeme == "again":
             chain.on_close(depth)
             depth -= 1  # closes a `begin`, which counted as an opener
+            if begins:
+                begins.pop()
         elif tok.lexeme == "match" or tok.lexeme in parser.block_openers:
             depth += 1
+            begins.append(tok.lexeme == "begin")
             chain.on_open(depth)
         body.append(tok)
 

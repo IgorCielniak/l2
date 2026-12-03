@@ -19836,8 +19836,10 @@ static void ir_hoist_common(IrBuilder *b) {
                 top = x;
             }
             IrBlock *tb = &b->blocks[top];
-            int keep = -1;          /* one made in that block already */
-            for (size_t m = first; m < e; m++) if (keys.data[m].blk == top) { keep = keys.data[m].v; break; }
+            int keep = -1;          /* one made in that block already (the first there) */
+            for (size_t i = 0; i < tb->insns.len && keep < 0; i++)
+                for (size_t m = first; m < e && keep < 0; m++)
+                    if (keys.data[m].blk == top && keys.data[m].v == tb->insns.data[i]) keep = keys.data[m].v;
             if (keep < 0) {
                 IrValue *fv = &b->values.data[keys.data[first].v];
                 int ops[3] = {fv->a, fv->b, fv->c};

@@ -1,0 +1,4 @@
+{
+  "description": "-O3 code hoisting keeps the first of a block's equal products (the folding of known values and if-conversion off)",
+  "env": {"L2_IR_OFF": "ir_fold_known,ir_if_convert"}
+}

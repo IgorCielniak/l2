@@ -20442,6 +20442,200 @@ static void ir_sink_adjs(IrBuilder *b) {
     free(done);
 }
 
+/* Whether two loads or stores name the same memory (base, index, scale,
+ * displacement, label). */
+static bool ir_same_addr(const IrValue *x, const IrValue *y) {
+    if (x->a != y->a || x->c != y->c || x->disp != y->disp || (x->c >= 0 && x->scale != y->scale)) return false;
+    if (!x->label || !y->label) return x->label == y->label;
+    return !strcmp(x->label, y->label);
+}
+
+/* Whether a store w may write bytes a load ld reads: not when both are at
+ * constant distances from one base (or one label) with no index, and the
+ * bytes do not meet. */
+static bool ir_may_alias(IrBuilder *b, int *norepl, const IrValue *w, const IrValue *ld) {
+    if (w->c >= 0 || ld->c >= 0) return true;
+    int64_t wo = w->disp, lo = ld->disp, o;
+    int wb = -1, lb = -1;
+    if (w->a >= 0) {
+        wb = ir_addr_base(b, norepl, w->a, &o);
+        wo += o;
+    }
+    if (ld->a >= 0) {
+        lb = ir_addr_base(b, norepl, ld->a, &o);
+        lo += o;
+    }
+    if (wb != lb) return true;
+    if (wb < 0 && (!w->label || !ld->label || strcmp(w->label, ld->label) != 0)) return true;
+    int64_t ws = w->kind == IRK_STORE ? 8 : 1, ls = ld->kind == IRK_LOAD ? 8 : 1;
+    return !(wo + ws <= lo || lo + ls <= wo);
+}
+
+/* The value the memory a load ld reads holds at the end of block q: a load
+ * of it or a store to it (of 8 bytes) with nothing that may write it after
+ * (in q, then back through the blocks q alone is reached from, a few);
+ * -1 when not known. */
+static int ir_load_known_at(IrBuilder *b, IrDom *d, int *norepl, int q, const IrValue *ld) {
+    for (int depth = 0; depth < 4; depth++) {
+        IrBlock *t = &b->blocks[q];
+        for (size_t i = t->insns.len; i-- > 0;) {
+            int v = t->insns.data[i];
+            IrValue *val = &b->values.data[v];
+            if (val->kind == ld->kind && ir_same_addr(val, ld)) return v;
+            if (val->kind == IRK_STORE && ld->kind == IRK_LOAD && ir_same_addr(val, ld)) return val->b;
+            if (!ir_writes_memory(val->kind)) continue;
+            if ((val->kind == IRK_STORE || val->kind == IRK_STOREB) && !ir_may_alias(b, norepl, val, ld)) continue;
+            return -1;
+        }
+        if (d->preds[q].len != 1 || d->rpo[d->preds[q].data[0]] < 0) return -1;
+        q = d->preds[q].data[0];
+    }
+    return -1;
+}
+
+/* Whether a load's one use reads it from memory itself once made (a
+ * comparison, or arithmetic on a value not a constant: cmp/op reg, [mem]). */
+static bool ir_load_fuses(IrBuilder *b, const int *uses, const int *user, int v) {
+    if (uses[v] != 1 || user[v] < 0) return false;
+    IrValue *u = &b->values.data[user[v]];
+    if (u->kind == IRK_CMP) return true;
+    if (u->kind != IRK_ADD && u->kind != IRK_SUB && u->kind != IRK_AND && u->kind != IRK_OR && u->kind != IRK_XOR
+        && u->kind != IRK_MUL) return false;
+    int other = u->a == v ? u->b : u->a;
+    return !ir_is_const(b, other, NULL);
+}
+
+/* A join's loads (before anything there writes memory) of memory whose
+ * value every way in knows (loaded or stored there, nothing writing it
+ * since) but at most one that jumps there: that way loads it, and the
+ * join takes it as a parameter (a buffer's length its append read before
+ * growing it: read again only after the growth's call).  Not a loop's
+ * head (a cell a loop changes in place stays in memory), not a load read
+ * from memory where it is used (or a value a way knows that is), not a
+ * value stored that is the cell's own changed. */
+static void ir_pre_loads(IrBuilder *b) {
+    if (b->nblocks > 400) return;
+    IrDom d;
+    ir_dominators(b, &d);
+    size_t nv = b->values.len;
+    int *uses = ir_use_counts(b), *user = ir_calloc(nv + 1, sizeof(int));
+    for (size_t x = 0; x <= nv; x++) user[x] = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int u = t->insns.data[i];
+            IrValue *uv = &b->values.data[u];
+            if (uv->a >= 0) user[uv->a] = u;
+            if (uv->b >= 0) user[uv->b] = u;
+        }
+    }
+    int *def = ir_calloc(nv + 1, sizeof(int)), *norepl = ir_calloc(nv + 1, sizeof(int));
+    for (size_t x = 0; x <= nv; x++) {
+        def[x] = -1;
+        norepl[x] = -1;
+    }
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+        for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
+    }
+    IntVec known;
+    VEC_INIT(&known);
+    for (size_t oi = 0; oi < d.order.len; oi++) {
+        int ji = d.order.data[oi];
+        if (d.preds[ji].len < 2) continue;
+        bool head = false;
+        for (size_t e = 0; e < d.preds[ji].len && !head; e++) head = ir_dominates(&d, ji, d.preds[ji].data[e]);
+        if (head) continue;
+        for (size_t at = 0; at < b->blocks[ji].insns.len; at++) {
+            int x = b->blocks[ji].insns.data[at];
+            IrValue xv = b->values.data[x];
+            if (ir_writes_memory(xv.kind)) break;
+            if (xv.kind != IRK_LOAD && xv.kind != IRK_LOADB) continue;
+            if ((size_t)x < nv && ir_load_fuses(b, uses, user, x)) continue;
+            /* its address made before the join */
+            bool ok = true;
+            int ops[2] = {xv.a, xv.c};
+            for (int k = 0; k < 2 && ok; k++) {
+                int o = ops[k];
+                if (o < 0 || ir_is_const(b, o, NULL)) continue;
+                if ((size_t)o < nv && def[o] < 0 && b->values.data[o].kind == IRK_ENTRY) continue;
+                if ((size_t)o >= nv || def[o] < 0 || def[o] == ji || !ir_dominates(&d, def[o], ji)) ok = false;
+            }
+            if (!ok) continue;
+            /* what each way in knows of it */
+            known.len = 0;
+            int missing = -1, nmissing = 0;
+            for (size_t e = 0; e < d.preds[ji].len && ok; e++) {
+                int q = d.preds[ji].data[e];
+                if (e && ir_seen_before(&d.preds[ji], e)) {
+                    VEC_PUSH(&known, known.data[0]);   /* (unused: looked up again below) */
+                    continue;
+                }
+                int v = d.rpo[q] < 0 ? -1 : ir_load_known_at(b, &d, norepl, q, &xv);
+                if (v >= 0 && (size_t)v < nv) {
+                    IrValue *kv = &b->values.data[v];
+                    if ((kv->kind == IRK_LOAD || kv->kind == IRK_LOADB) && ir_load_fuses(b, uses, user, v)) ok = false;
+                    /* (a cell's own changed: x + k stored back where x was read) */
+                    if (kv->kind == IRK_ADD || kv->kind == IRK_SUB || kv->kind == IRK_AND || kv->kind == IRK_OR
+                        || kv->kind == IRK_XOR) {
+                        for (int side = 0; side < 2; side++) {
+                            int o = side ? kv->b : kv->a;
+                            if (o >= 0 && b->values.data[o].kind == xv.kind && ir_same_addr(&b->values.data[o], &xv))
+                                ok = false;
+                        }
+                    }
+                }
+                if (v < 0) {
+                    nmissing++;
+                    missing = q;
+                    if (b->blocks[q].term != IRT_JUMP || q == ji || d.rpo[q] < 0) ok = false;
+                }
+                VEC_PUSH(&known, v);
+            }
+            if (!ok || nmissing > 1 || nmissing == (int)d.preds[ji].len) continue;
+            /* the way that does not know loads it */
+            int np = ir_value(b, IRK_PARAM, -1, -1, (int64_t)b->blocks[ji].params.len);
+            b->values.data[np].block = ji;
+            VEC_PUSH(&b->blocks[ji].params, np);
+            int made = -1;
+            if (missing >= 0) {
+                made = ir_value(b, xv.kind, xv.a, xv.b, xv.k);
+                IrValue *mv = &b->values.data[made];
+                mv->c = xv.c;
+                mv->scale = xv.scale;
+                mv->disp = xv.disp;
+                mv->label = xv.label;
+                mv->block = missing;
+                VEC_PUSH(&b->blocks[missing].insns, made);
+            }
+            for (size_t e = 0; e < d.preds[ji].len; e++) {
+                int q = d.preds[ji].data[e];
+                if (e && ir_seen_before(&d.preds[ji], e)) continue;
+                int v = q == missing ? made : known.data[e];
+                for (int w = 0; w < 2; w++) {
+                    IrBlock *qb = &b->blocks[q];
+                    if (qb->term == IRT_RET || qb->term == IRT_NONE || (w && qb->term != IRT_BRANCH)) continue;
+                    IrEdge *edge = w ? &qb->else_e : &qb->then_e;
+                    if (edge->target == ji) VEC_PUSH(&edge->args, v);
+                }
+            }
+            ir_substitute(b, x, np);
+            IrBlock *j = &b->blocks[ji];
+            memmove(&j->insns.data[at], &j->insns.data[at + 1], (j->insns.len - at - 1) * sizeof(int));
+            j->insns.len--;
+            at--;
+        }
+    }
+    VEC_FREE(&known);
+    free(def);
+    free(norepl);
+    free(uses);
+    free(user);
+    ir_dom_free(b, &d);
+}
+
 /* Loop-invariant code motion: in a loop with no calls, entered from one
  * block, the arithmetic on values made outside it (or on such arithmetic)
  * is made once before it: at the end of the block entering it when that
@@ -21969,7 +22163,8 @@ static void ir_emit_div(IrLower *L, int v) {
          * which the steps use, or a constant) */
         bool pos = ir_nonneg_here(L, val->a);   /* (0 or more: no rounding toward 0 to make) */
         char *x = ir_src(L, val->a, "r11");
-        if (!strcmp(x, "rax") || !strcmp(x, "rdx") || ir_is_const(L->b, val->a, NULL)) {
+        bool in_rax = !strcmp(x, "rax");    /* (a copy in r11, the dividend in rax still) */
+        if (in_rax || !strcmp(x, "rdx") || ir_is_const(L->b, val->a, NULL)) {
             if (strcmp(x, "r11") != 0) ir_emitf(L, "    mov r11, %s", x);
             free(x);
             x = str_dup("r11");
@@ -21983,7 +22178,7 @@ static void ir_emit_div(IrLower *L, int v) {
             else ir_emitf(L, "    shr %s, %d", d, s);
             q = NULL;
         } else if ((k & (k - 1)) == 0) {
-            ir_emitf(L, "    mov rax, %s", x);
+            if (!in_rax) ir_emitf(L, "    mov rax, %s", x);
             ir_emitf(L, "    sar rax, 63");
             ir_emitf(L, "    shr rax, %d", 64 - s);
             ir_emitf(L, "    add rax, %s", x);
@@ -23500,6 +23695,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
+    IR_PASS(ir_pre_loads);
     IR_PASS(ir_licm);
     IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);

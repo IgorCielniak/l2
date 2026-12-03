@@ -28692,7 +28692,10 @@ def assemble_module(module: AsmModule, encoder_kind: str) -> _AsmLayout:
             elif item.kind == "space":
                 addr += item.amount
         data_end = addr
-        bss_start = (addr + 15) & ~15
+        # .bss starts at its largest alignment (nasm raises a section's to an
+        # align or alignb in it, and ld places the section by it)
+        bss_align = max([16] + [item.amount for item in bss_items if item.kind == "align"])
+        bss_start = (addr + bss_align - 1) & ~(bss_align - 1)
         addr = bss_start
         for item in bss_items:
             if item.kind == "label":

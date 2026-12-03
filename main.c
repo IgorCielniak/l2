@@ -32382,7 +32382,12 @@ static void asm_place_data(AsmModule *mod, int64_t start, StrMap *symbols, int64
         else if (item->kind == 'd') addr += asm_data_size(item);
         else if (item->kind == 's') addr += item->amount;
     }
-    *bss_start = (addr + 15) & ~15;
+    /* .bss starts at its largest alignment (nasm raises a section's to an
+     * align or alignb in it, and ld places the section by it) */
+    int64_t bss_align = 16;
+    for (size_t i = 0; i < mod->bss.len; i++)
+        if (mod->bss.data[i].kind == 'a' && mod->bss.data[i].amount > bss_align) bss_align = mod->bss.data[i].amount;
+    *bss_start = (addr + bss_align - 1) & ~(bss_align - 1);
     addr = *bss_start;
     for (size_t i = 0; i < mod->bss.len; i++) {
         AsmItem *item = &mod->bss.data[i];
@@ -50069,6 +50074,34 @@ static void ct_data_reset(void) {
     }
 }
 
+/* The alignment an `align N` or `alignb N` line before a data line asks of
+ * its memory (0: none). */
+static size_t g_ct_data_align = 0;
+
+/* An `align N` or `alignb N` line's N, else 0. */
+static size_t ct_align_line(const char *line) {
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    size_t n = strncmp(p, "alignb", 6) == 0 ? 6 : strncmp(p, "align", 5) == 0 ? 5 : 0;
+    if (!n || !isspace((unsigned char)p[n])) return 0;
+    long a = strtol(p + n, NULL, 0);
+    return a > 1 && !(a & (a - 1)) ? (size_t)a : 0;
+}
+
+/* size bytes of zeroed memory at the alignment g_ct_data_align asks (16 at
+ * least). */
+static void *ct_data_calloc(size_t size) {
+    size_t align = g_ct_data_align > 16 ? g_ct_data_align : 16;
+    size_t total = (size + align - 1) / align * align;
+    void *mem = aligned_alloc(align, total ? total : align);
+    if (!mem) {
+        fprintf(stderr, "out of memory\n");
+        exit(1);
+    }
+    memset(mem, 0, total ? total : align);
+    return mem;
+}
+
 static void *ct_data_from_line(const char *line, const char *name) {
     size_t name_len = strlen(name);
     const char *p = line;
@@ -50100,7 +50133,7 @@ static void *ct_data_from_line(const char *line, const char *name) {
     if (reserve) {
         int64_t count = strtoll(p, NULL, 0);
         size_t size = (size_t)(count > 0 ? count : 0) * unit;
-        void *mem = calloc(1, size + 16);
+        void *mem = ct_data_calloc(size + 16);
         return ct_data_register(mem, size);
     }
     /* Initial values: comma-separated integers or "strings" (db). */
@@ -50125,7 +50158,7 @@ static void *ct_data_from_line(const char *line, const char *name) {
         len += unit;
     }
     size_t total = len * (size_t)(times > 0 ? times : 0);
-    uint8_t *mem = (uint8_t *)calloc(1, total + 16);
+    uint8_t *mem = (uint8_t *)ct_data_calloc(total + 16);
     for (int64_t k = 0; k < times; k++) {
         memcpy(mem + (size_t)k * len, bytes, len);
     }
@@ -50227,6 +50260,16 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
     for (int k = 0; k < 2; k++) {
         if (!sources[k]) continue;
         for (size_t i = 0; i < sources[k]->len; i++) {
+            /* (an align line before it aligns its memory) */
+            g_ct_data_align = i ? ct_align_line(sources[k]->data[i - 1]) : 0;
+            if (!g_ct_data_align && i > 1 && ct_align_line(sources[k]->data[i - 2])) {
+                /* `NAME:` alone on the line before the data */
+                const char *prev = sources[k]->data[i - 1];
+                while (*prev == ' ' || *prev == '\t') prev++;
+                size_t pl = strlen(prev);
+                while (pl && isspace((unsigned char)prev[pl - 1])) pl--;
+                if (pl && prev[pl - 1] == ':') g_ct_data_align = ct_align_line(sources[k]->data[i - 2]);
+            }
             void *mem = ct_data_from_line(sources[k]->data[i], name);
             if (!mem && i + 1 < sources[k]->len) {
                 /* `NAME:` on a line of its own labels the data line after it. */
@@ -50239,6 +50282,7 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
                 }
                 free(label);
             }
+            g_ct_data_align = 0;
             if (mem) {
                 strmap_set(&g_ct_symbols, name, mem);
                 return mem;
@@ -50254,6 +50298,11 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
 static char *g_ct_pending_data_label = NULL;   /* a `NAME:` line waiting for its data */
 
 static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
+    size_t align = ct_align_line(line);
+    if (align) {
+        g_ct_data_align = align;
+        return;
+    }
     const char *p = line;
     while (*p == ' ' || *p == '\t') p++;
     const char *colon = strchr(p, ':');
@@ -50292,6 +50341,7 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
             strmap_set(&g_ct_symbols, name, mem);
         }
     }
+    g_ct_data_align = 0;
     free(name);
 }
 

@@ -16584,7 +16584,9 @@ class Assembler:
         """Report code outside any definition at the form itself (an unknown
         defining word such as `global`, without its import, ends up here)."""
         node = form if isinstance(form, Op) else None
-        if node is not None and node._opcode == OP_WORD:
+        # (a compiler-internal word, as a quotation's `$( )` brackets: the
+        # form is the literal it belongs to)
+        if node is not None and node._opcode == OP_WORD and not str(node.data).startswith("\0"):
             name = str(node.data)
             module = self._TOP_LEVEL_WORD_MODULES.get(name)
             known = self._emit_words.get(name) is not None
@@ -20515,9 +20517,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             ifs.append(False)
             chain.on_open(depth)
             if tok.lexeme == "with":
-                # (an inner with's names, up to its `in`, are names)
+                # (an inner with's names, up to its `in`, are names: a
+                # reserved one is none, and its own error once parsed)
                 body.append(tok)
-                while not parser._eof() and parser.peek_token().lexeme != "in":
+                while (not parser._eof() and parser.peek_token().lexeme != "in"
+                       and parser.peek_token().lexeme not in _WITH_RESERVED_NAMES):
                     body.append(parser.next_token())
                 continue
         body.append(tok)
@@ -22410,9 +22414,11 @@ def _apply_body(vm: CompileTimeVM, word: str, candidate: Word, body_tokens: Synt
         raise ParseError(f"{word}: '{candidate.name}' is a {_definition_kind(candidate)} definition, not an L2 word",
                          code="definition-kind-invalid")
     staged, sink = _staging_parser(vm.parser)
-    tokens = [_derive_token(None, "word"), _derive_token(None, candidate.name)]
-    tokens += list(body_tokens.tokens) + [_derive_token(None, "end")]
-    staged.parse(tokens, "")
+    # (placed at the body's first token, as an error names it)
+    head = body_tokens.tokens[0] if body_tokens.tokens else None
+    tokens = [_derive_token(head, "word"), _derive_token(head, candidate.name)]
+    tokens += list(body_tokens.tokens) + [_derive_token(head, "end")]
+    _staged_parse(staged, tokens, "")
     if len(sink) != 1 or not isinstance(sink[0].definition, Definition):
         raise ParseError(f"{word}: the Syntax is not a valid word body", code="definition-source-invalid")
     new_body = sink[0].definition.body

@@ -1,0 +1,9 @@
+error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'do'
+  --> with_inner_with_reserved.sl:7:25
+    |
+  7 |         0 while dup 6 < { do
+    |                         ^
+    | = note: while parsing definition 'show'
+    | = note: inside 'while_open' block opened at 7:11
+
+1 error(s) emitted

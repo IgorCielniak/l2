@@ -1,0 +1,12 @@
+error[syntax-unterminated-quotation]: unterminated quotation: no closing backtick before end of input (opened at 7:1)
+  --> quotation_top_level.sl:7:1
+    |
+  7 | ` macro t$( $n x ) (x) 1 ;
+    | ^
+error[macro-signature-invalid]: invalid macro parameter name '$n' in macro 't$' at 7:13
+  --> quotation_top_level.sl:7:3
+    |
+  7 | ` macro t$( $n x ) (x) 1 ;
+    |   ^^^^^
+
+2 error(s) emitted

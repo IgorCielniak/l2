@@ -1,0 +1,10 @@
+error[match-pattern-invalid]: a match guard ('when') has no '=>'
+  --> match_guard_open_if.sl:8:5
+    |
+  8 |     end
+    |     ^^^
+    | = note: while parsing definition 'kind'
+    | = note: while parsing macro 'kind'
+    | = note: inside 'match' block opened at 6:5
+
+1 error(s) emitted

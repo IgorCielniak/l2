@@ -1,0 +1,14 @@
+error[parser-control-mismatch]: 'while' loop has no 'do': write 'while <condition> do <body> end'
+  --> ct_set_body_parse_error.sl:6:16
+    |
+  6 | word reg "rf" `1 while 2` ct-definition-set-body-by-name drop end
+    |                ^
+    | = note: a control keyword tried to close a different control frame
+    | = note: while parsing definition 'rf'
+    | = note: inside 'while_open' block opened at 6:18
+    | = note: compile-time stack: reg -> ct-definition-set-body-by-name
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+
+1 error(s) emitted

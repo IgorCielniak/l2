@@ -1,0 +1,4 @@
+error[parser-control-mismatch]: 'while' loop has no 'do': write 'while <condition> do <body> end'
+  --> <ct-definition-register-source>:1:19
+
+1 error(s) emitted

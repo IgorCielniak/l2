@@ -558,6 +558,7 @@ typedef struct {
     QuotePart *parts;
     size_t len;
     size_t unquotes;
+    SourceLocation *loc;    /* its opening backtick's (its op's place) */
 } QuoteTemplate;
 
 /* A `match` over the parser's input: each clause's pattern is a sequence of
@@ -4101,10 +4102,18 @@ static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
 }
 
 static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
+    /* A stack, list or map word called from compile-time code runs the
+     * built-in unless the definition is immediate (as the Python VM's fast
+     * path for them; a handler of that name runs its definition when its
+     * event calls it). */
+    bool node_call = g_ct_node_call;
+    g_ct_node_call = false;
+    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
     /* A stack built-in given fewer values than it takes (as the Python
      * compiler checks them). */
     int need_in, need_out;
-    if (!vm->runtime_mode && vm->stack.len < 3 && !word->definition
+    if (!vm->runtime_mode && vm->stack.len < 3
+        && (!word->definition || (fast && word->ct_intrinsic && !word->immediate && !word->compile_time_override))
         && builtin_effect_lookup(word->name, &need_in, &need_out)
         && vm->stack.len < (size_t)need_in) {
         VEC_PUSH(&vm->call_stack, str_dup(word->name));
@@ -4231,13 +4240,6 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     }
     /* (a running program runs a definition's own code: the built-in a
      * definition of the name inherits is compile-time code's) */
-    /* A stack, list or map word called from compile-time code runs the
-     * built-in unless the definition is immediate (as the Python VM's fast
-     * path for them; a handler of that name runs its definition when its
-     * event calls it). */
-    bool node_call = g_ct_node_call;
-    g_ct_node_call = false;
-    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
     bool prefer_def = (word->definition && (word->immediate || (word->compile_only && !fast)
                                             || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)));
     /* (an operator without its definition: unknown, as below) */
@@ -8799,7 +8801,12 @@ static void event_subs_drop_owner(int64_t owner);
 static CtValue word_record(Parser *parser, Word *word);
 static void event_publish_any(const char *name, CtValue payload);
 
+/* While a body is parsed for a candidate it replaces in place: its
+ * registration is no change of the name's candidates. */
+static int g_cand_events_silent;
+
 static bool cand_events_active(void) {
+    if (g_cand_events_silent) return false;
     return event_wanted("definition.candidates.changed") || event_wanted("definition.selection.changed");
 }
 
@@ -12667,7 +12674,7 @@ static Word *ct_pop_definition_target(CompileTimeVM *vm, const char *word, bool 
     CtValue v = ct_pop(vm);
     if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_DEFINITION) {
         char *msg = str_printf("%s expects a DefinitionHandle, got %s", word, ct_kind_name(v.kind));
-        g_pending_error_code = "ct-argument-type";
+        g_pending_error_code = "definition-argument-type";
         ct_trace_error(vm, msg);
     }
     return word_by_handle(vm->dictionary, v.as.i64);
@@ -12966,6 +12973,13 @@ static void ct_intrinsic_definition_set_asm(CompileTimeVM *vm) { ct_definition_s
 static void ct_intrinsic_definition_set_asm_by_name(CompileTimeVM *vm) { ct_definition_set_asm(vm, true); }
 
 /* Parse tokens with the parser on them alone (as `ct-macro-set` does). */
+/* While a definition is registered from source: no word.compile events. */
+static int g_quiet_word_compile;
+
+/* Set when a subparse's source left its definition open. */
+static bool g_subparse_unclosed = false;
+static void diag_context_notes(Parser *parser, StrVec *notes);
+
 static void parser_subparse(Parser *parser, TokenVec tokens) {
     if (!g_subparse_depth) {
         g_subparse_outer_token = parser->has_dispatch_token ? parser->dispatch_token : parser->last_token;
@@ -13001,7 +13015,12 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     parser->current_def = NULL;
     parser->control_len = 0;
     parser_run_loop(parser);
-    if (parser->current_def || parser->control_len) {
+    if (parser->current_def) {
+        g_subparse_unclosed = true;
+        fprintf(stderr, "[error] [parser-definition-unclosed] unclosed definition at EOF\n");
+        exit(1);
+    }
+    if (parser->control_len) {
         fprintf(stderr, "[error] [definition-source-invalid] the source does not end its definition\n");
         exit(1);
     }
@@ -13056,7 +13075,68 @@ static void ct_definition_set_body(CompileTimeVM *vm, bool by_name) {
     VEC_PUSH(&tokens, token_copy_with(&head, word->name));
     for (size_t i = 0; i < body.as.list->items.len; i++) VEC_PUSH(&tokens, body.as.list->items.data[i].as.token);
     VEC_PUSH(&tokens, token_copy_with(&head, "end"));
-    parser_subparse(vm->parser, tokens);
+    /* Staged, as the Python compiler's: no redefinition warning; an error
+     * of the body is reported at this call, where the body was read. */
+    Parser *parser = vm->parser;
+    int64_t old_handle = word->handle_id;
+    int handles_before = l2_handle_counter;
+    g_cand_register_quiet++;
+    g_quiet_word_compile++;
+    g_cand_events_silent++;
+    jmp_buf guard;
+    jmp_buf *outer = g_l2_exit_guard;
+    Definition *current = parser->current_def;
+    int subparse_depth = g_subparse_depth;
+    if (setjmp(guard) == 0) {
+        g_l2_exit_guard = &guard;
+        parser_subparse(parser, tokens);
+        g_l2_exit_guard = outer;
+    } else {
+        g_l2_exit_guard = outer;
+        g_subparse_depth = subparse_depth;
+        g_cand_register_quiet--;
+        g_quiet_word_compile--;
+        g_cand_events_silent--;
+        /* (where the body's parse stood: its notes, before the call stack;
+         * at the body's token) */
+        StrVec notes;
+        VEC_INIT(&notes);
+        Definition *failed = g_subparse_unclosed ? NULL : parser->current_def;
+        parser->current_def = failed;
+        diag_context_notes(parser, &notes);
+        for (size_t i = 0; i < notes.len; i++) fprintf(stderr, "[error] inner note: %s\n", notes.data[i]);
+        parser->current_def = current;
+        parser->control_len = 0;
+        g_subparse_unclosed = false;
+        if (parser->has_last_token) {
+            g_diag_at = parser->last_token;
+            g_diag_at_set = true;
+            g_error_token = parser->last_token;
+            g_error_token_set = true;
+        }
+        fprintf(stderr, "[error] compile-time call stack:\n");
+        for (size_t i = 0; i < vm->call_stack.len; i++) fprintf(stderr, "  - %s\n", vm->call_stack.data[i]);
+        exit(1);
+    }
+    g_cand_register_quiet--;
+    g_quiet_word_compile--;
+    g_cand_events_silent--;
+    /* The parse made a candidate of its own: its body goes to the one set
+     * (the same handle, as the Python compiler's), and it is dropped. */
+    CandList *cands = cand_list(vm->dictionary, old.name, false);
+    WordCand *target = old_handle ? cand_by_handle(vm->dictionary, old_handle, NULL, NULL) : NULL;
+    for (size_t i = 0; cands && target && i < cands->len; i++) {
+        if (cands->items[i].handle <= handles_before) continue;
+        Definition *parsed = cands->items[i].state->definition;
+        memmove(&cands->items[i], &cands->items[i + 1], (cands->len - i - 1) * sizeof(WordCand));
+        cands->len--;
+        target = cand_by_handle(vm->dictionary, old_handle, NULL, NULL);
+        target->state->definition = parsed;
+        Word *live = dictionary_lookup(vm->dictionary, old.name);
+        if (live && live->handle_id == old_handle) live->definition = parsed;
+        cand_select(parser, old.name);
+        break;
+    }
     Word *now = dictionary_lookup(vm->dictionary, old.name);
     if (now && now->definition) {
         now->definition->immediate = immediate;
@@ -13246,8 +13326,6 @@ static void ct_intrinsic_definition_prefer_l2(CompileTimeVM *vm) {
  * word and :asm definitions, parsed and registered now. */
 static long scan_to_block_close(TokenVec *tokens, size_t start, int depth);
 
-/* While a definition is registered from source: no word.compile events. */
-static int g_quiet_word_compile;
 
 static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     char *source = ct_strict_pop_string(vm, "ct-definition-register-source");
@@ -13261,12 +13339,15 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     while (tokenizer_next(&tokenizer, &tok)) VEC_PUSH(&tokens, tok);
     /* Validated before anything is registered (as the Python compiler): the
      * source holds only word and :asm definitions (and their modifiers). */
-    for (size_t i = 0; i < tokens.len; i++) {
+    bool scanned = true;
+    for (size_t i = 0; i < tokens.len && scanned; i++) {
         const char *lx = tokens.data[i].lexeme;
         bool ok = true;
         if (strcmp(lx, "word") == 0) {
             long close = scan_to_block_close(&tokens, i + 2, 1);
-            if (close < 0) ok = false;
+            /* (no `end` the scan finds, the parse's flexible ends aside: the
+             * parse tells, its error or code outside a definition) */
+            if (close < 0) scanned = false;
             else i = (size_t)close;
         } else if (strcmp(lx, ":asm") == 0) {
             size_t k = i + 1;
@@ -13310,6 +13391,13 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     }
     g_quiet_word_compile--;
     g_cand_register_quiet--;
+    for (size_t i = forms_before; i < parser->module.forms.len && !scanned; i++) {
+        Form *form = &parser->module.forms.data[i];
+        if (form->kind == FORM_DEF && !strcmp(((Definition *)form->ptr)->name, "<top>")) {
+            g_pending_error_code = "definition-source-invalid";
+            ct_trace_error(vm, "ct-definition-register-source source must contain only word or :asm definitions");
+        }
+    }
     CtList *handles = ct_list_new();
     for (size_t i = forms_before; i < parser->module.forms.len; i++) {
         Form *form = &parser->module.forms.data[i];
@@ -29676,7 +29764,9 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
             g_emit_loc = op->loc;
             g_emit_word = NULL;
             g_in_emission = true;
-            if (op->kind == OP_WORD && op->data.word) {
+            /* (a compiler-internal word, as a quotation's `$( )` brackets:
+             * the form is the literal it belongs to) */
+            if (op->kind == OP_WORD && op->data.word && op->data.word[0] != '\001') {
                 const char *name = op->data.word;
                 Word *known = dictionary_lookup(dict, name);
                 bool defined = known && !emit_word_undefined(known);
@@ -40491,7 +40581,10 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
     diag_print(code, message, where, &all, &helps);
     g_diag_errors++;
     if (publish) diag_publish_unrecoverable(code, category, phase, message, where);
-    bool go_on = (diag_recoverable(category) || g_diag_parse_error) && !g_in_emission;
+    /* (an unterminated quotation is the parser's error: it goes on after
+     * the backtick) */
+    bool go_on = (diag_recoverable(category) || g_diag_parse_error
+                  || (code && strcmp(code, "syntax-unterminated-quotation") == 0)) && !g_in_emission;
     g_diag_parse_error = false;
     free(message);
     free(code_given);
@@ -41347,7 +41440,9 @@ static void parser_run_loop_body(Parser *parser) {
             parser_finish_macro_body(parser);
             continue;
         }
-        if (parser->current_def && strcmp(token.lexeme, "`") == 0) {
+        if (strcmp(token.lexeme, "`") == 0) {
+            /* (outside a definition too: a top-level form, as the Python
+             * compiler's) */
             parser_parse_quotation(parser);
             continue;
         }
@@ -41406,6 +41501,11 @@ static void parser_run_loop_body(Parser *parser) {
             continue;
         }
         if (strcmp(token.lexeme, "word") == 0) {
+            if (parser_eof(parser)) {
+                fprintf(stderr, "[error] [parser-definition-name-missing] definition name missing after 'word' at %s\n",
+                        parser_token_at(parser, token));
+                exit(1);
+            }
             if (parser->current_def) {
                 /* (a macro's body included, which `;` ends) */
                 if (parser->macro_body.active) {
@@ -41504,6 +41604,7 @@ static void parser_run_loop_body(Parser *parser) {
                                 "']')\n");
                 exit(1);
             }
+        end_closes_frame:
             if (parser->control_len && parser->control_stack[parser->control_len - 1].frame) {
                 parser_close_ct_frame(parser);
                 continue;
@@ -41538,6 +41639,12 @@ static void parser_run_loop_body(Parser *parser) {
                     fprintf(stderr, "[error] [parser-control-mismatch] 'end' inside an unclosed '[' list literal "
                                     "(missing ']')\n");
                     exit(1);
+                }
+                /* (the `if`s it closed left a match or a compile-time
+                 * word's block: this `end` is its) */
+                if (parser->control_len && (parser->control_stack[parser->control_len - 1].frame
+                                            || parser->control_stack[parser->control_len - 1].match_spec)) {
+                    goto end_closes_frame;
                 }
             }
             if (parser->control_len) {
@@ -42345,6 +42452,7 @@ static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl) {
     Op op = {0};
     op.kind = OP_SYNTAX;
     op.data.ptr = tpl;
+    op.loc = tpl->loc;
     parser_emit_op(parser, op);
 }
 
@@ -42354,13 +42462,28 @@ static void parser_emit_syntax(Parser *parser, QuoteTemplate *tpl) {
  * compiler. */
 static void parser_parse_quotation(Parser *parser) {
     g_quote_parser = parser;
+    Token open = parser->last_token;
+    size_t start_pos = parser->pos;
     TokenVec inner;
     VEC_INIT(&inner);
     int depth = 0;
     for (;;) {
         Token tok = parser_next_token(parser);
         if (!tok.lexeme) {
-            fprintf(stderr, "[error] [syntax-unterminated-quotation] unterminated quotation\n");
+            g_diag_at = open;
+            g_diag_at_set = true;
+            /* (the event's span: the backtick through the input's end) */
+            g_error_token = open;
+            g_error_token_set = true;
+            if (parser->tokens.len) {
+                Token last = parser->tokens.data[parser->tokens.len - 1];
+                if (open.src && last.src == open.src && last.end > open.end) g_error_token.end = last.end;
+            }
+            fprintf(stderr, "[error] [syntax-unterminated-quotation] unterminated quotation: no closing backtick before "
+                            "end of input (opened at %s)\n", parser_token_at(parser, open));
+            /* (the parse goes on after the backtick, as the Python
+             * compiler's, which scanned for the end without reading) */
+            parser->pos = start_pos;
             exit(1);
         }
         if (depth == 0 && strcmp(tok.lexeme, "`") == 0) break;
@@ -42392,6 +42515,7 @@ static void parser_parse_quotation(Parser *parser) {
     tpl->parts = (QuotePart *)xmalloc((inner.len + 1) * sizeof(QuotePart));
     tpl->len = 0;
     tpl->unquotes = 0;
+    tpl->loc = location_for_token(parser, open);
     TokenVec injected;
     VEC_INIT(&injected);
     for (size_t i = 0; i < inner.len;) {

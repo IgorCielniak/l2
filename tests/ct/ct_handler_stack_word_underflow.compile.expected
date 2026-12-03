@@ -1,0 +1,13 @@
+[warn] redefining word dup (priority 0)
+error[ct-stack-underflow]: stack underflow in 'dup': needs 1 value(s), has 0
+  --> ct_handler_stack_word_underflow.sl:6:10
+    |
+  6 |     drop dup
+    |          ^
+    | = note: a compile-time word popped more values than were available
+    | = note: compile-time stack: fire -> ct-event-emit-object -> dup -> dup
+    |
+    = help: check the stack effect of preceding words
+    = help: add missing literals/values before this operation
+
+1 error(s) emitted

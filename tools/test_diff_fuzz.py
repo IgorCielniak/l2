@@ -52,15 +52,19 @@ def soup_program(rng: random.Random) -> str:
     return "import stdlib.sl\nword f " + " ".join(words) + " end\nword main f 0 end\n"
 
 
-def blocks_code(rng: random.Random, depth: int) -> str:
+def blocks_code(rng: random.Random, depth: int, in_loop: bool = False) -> str:
     """Code of nested blocks that leaves the stack as it found it (`v` a
-    local of the word's, when it has one)."""
+    local of the word's, when it has one); in a loop, a `break` or
+    `continue` may leave it from any depth."""
     out = []
     for _ in range(rng.randint(1, 3)):
         r = rng.random()
-        inner = lambda: blocks_code(rng, depth + 1)  # noqa: E731
+        inner = lambda loop=in_loop: blocks_code(rng, depth + 1, loop)  # noqa: E731
         if depth > 2 or r < 0.25:
-            out.append(rng.choice(["1 drop", "v @ drop", "2 3 + drop", "dup drop"]))
+            leaves = ["1 drop", "v @ drop", "2 3 + drop", "dup drop"]
+            if in_loop:
+                leaves += ["dup 2 == if continue end", "dup 3 > if break end"]
+            out.append(rng.choice(leaves))
         elif r < 0.45:
             # an else-chain: on one line or several, one `end` or one per
             # block (an `else` block on a line of its own: an `if` after the
@@ -74,11 +78,11 @@ def blocks_code(rng: random.Random, depth: int) -> str:
             ends = "end" if one_line and rng.random() < 0.5 else " ".join(["end"] * (links + 1))
             out.append((" " if one_line else "\n").join(parts) + " " + ends)
         elif r < 0.6:
-            out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end {inner()} again drop")
+            out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end {inner(True)} again drop")
         elif r < 0.72:
-            out.append(f"{rng.randint(0, 3)} for {inner()} end")
+            out.append(f"{rng.randint(0, 3)} for {inner(True)} end")
         elif r < 0.82:
-            out.append(f"0 while dup {rng.randint(1, 3)} < do 1 + {inner()} end drop")
+            out.append(f"0 while dup {rng.randint(1, 3)} < do 1 + {inner(True)} end drop")
         elif r < 0.92:
             out.append(f"5 with w in {inner()} w @ drop end")
         else:

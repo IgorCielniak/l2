@@ -16139,6 +16139,8 @@ static bool sc_emit_op(EmitContext *ctx, StackCache *sc, Op *op) {
             sc_emit(sc, "    add r13, 8");
             sc->rtop = -1;
             return true;
+        case OP_MATCH_LEAVE:
+            return true;        /* (no bindings in runtime code: nothing) */
         default:
             return false;
     }
@@ -42578,15 +42580,20 @@ static char *parser_frame_label(CtMap *frame, const char *key) {
  * `for`, `while ... do ... end` (control type "begin"), `begin ... again`
  * ("loop"), or a loop frame a control override pushed ("for", "while",
  * "begin" with its labels in the frame map), as the Python compiler.  The
- * frames of `with` blocks inside the loop are dropped first, and `break`
- * out of a `for` drops its counter. */
+ * frames of `with` blocks inside the loop are dropped first, then the
+ * match clauses inside it left (their bindings restored), and `break` out
+ * of a `for` drops its counter. */
 static void parser_loop_exit(Parser *parser, bool is_break) {
-    size_t withs = 0;
+    size_t withs = 0, matches = 0;
     for (size_t i = parser->control_len; i-- > 0;) {
         const char *type = parser->control_stack[i].type;
         CtMap *frame = parser->control_stack[i].frame;
         if (!frame && strcmp(type, "with") == 0) {
             withs++;
+            continue;
+        }
+        if (parser->control_stack[i].match_spec) {
+            matches++;
             continue;
         }
         bool is_for = strcmp(type, "for") == 0;
@@ -42599,6 +42606,11 @@ static void parser_loop_exit(Parser *parser, bool is_break) {
         }
         for (size_t k = 0; k < withs; k++) {
             parser_emit_word(parser, "__with_leave");
+        }
+        for (size_t k = 0; k < matches; k++) {
+            Op leave = {0};
+            leave.kind = OP_MATCH_LEAVE;
+            parser_emit_op(parser, leave);
         }
         Op op = {0};
         char *target = NULL;

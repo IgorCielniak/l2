@@ -18498,6 +18498,8 @@ class Assembler:
         if kind == OP_JUMP:
             cache.jump(str(node.data))
             return True
+        if kind == OP_MATCH_LEAVE:
+            return True         # (no bindings in runtime code: nothing)
         if kind == OP_FOR_DROP:
             cache.emit("    add r13, 8")
             cache.rtop = None

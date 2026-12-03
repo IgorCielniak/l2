@@ -6932,14 +6932,16 @@ class Parser:
                             if not (op.get("op") == "label" and op.get("data") == end_label)]
         top["chain"] = 0
         split: List[Dict[str, Any]] = []
+        # (opened, as a report names it, at the `end` that splits them)
+        here = self._last_token
         for index in range(levels):
             split.append({
                 "type": "else",
                 "end": label[index],
                 "chain": chain - levels if index == 0 else 0,
                 "close_ops": [{"op": "label", "data": label[index]}] if places[index] else [],
-                "line": None,
-                "column": None,
+                "line": here.line if here is not None else 0,
+                "column": here.column if here is not None else 0,
             })
         if places[levels]:
             top["end"] = label[levels]

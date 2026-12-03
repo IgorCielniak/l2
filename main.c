@@ -28854,6 +28854,10 @@ static bool opt_uses_return_stack(Dictionary *dict, OpVec *ops, size_t from, siz
         }
         Word *word = dictionary_lookup(dict, op->data.word);
         if (!word || strmap_has(seen, op->data.word)) continue;
+        /* (a `with` block's frame words move r13 but leave it as it was,
+         * and read no counter: as the Python compiler, which emits them in
+         * place, they are no use of the return stack here) */
+        if (word->with_op != WITH_NONE) continue;
         if (word->asm_def && !word->definition) {
             if (word->asm_def->body && strstr(word->asm_def->body, "r13")) return true;
         } else if (word->definition && word->inline_def) {

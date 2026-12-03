@@ -20086,11 +20086,18 @@ static int ir_cf_make(IrBuilder *b, int hi, IntVec *insns, IrKind kind, int x, i
     return v;
 }
 
+/* rep stos on registers: rdi the start, rcx the count, rax the value. */
+static IrAsmRegs g_ir_fill_bytes = {3, {0, 1, 2}, {3, 1, 8}, {0}, -1, "rep stosb", (1 << 3) | (1 << 1) | (1 << 8)};
+static IrAsmRegs g_ir_fill_cells = {3, {0, 1, 2}, {3, 1, 8}, {0}, -1, "rep stosq", (1 << 3) | (1 << 1) | (1 << 8)};
+
 /* A loop of one block counting down by one to 0 from a count n known to be
  * 1 or more (a `for` loop), whose values are all sums of the count,
  * constants, values made before it and its own running sums (s + count,
  * s + k, s + x), read after it only for their last values: those made from
- * n at once (n steps; the counts' sum n (n + 1) / 2), the loop gone. */
+ * n at once (n steps; the counts' sum n (n + 1) / 2), the loop gone.  A
+ * store of a value from before the loop to the byte (cell) at x + count
+ * (x + 8 count) or x - count in it as well: rep stos over those n bytes
+ * (cells; when n is not known to be small). */
 static void ir_close_loops(IrBuilder *b) {
     if (b->order.len < 2) return;
     int zero = ir_const(b, 0);
@@ -20164,6 +20171,7 @@ static void ir_close_loops(IrBuilder *b) {
         size_t nv = b->values.len;
         IrLin *lin = ir_calloc(nv + 1, sizeof(IrLin)), *step = ir_calloc(h->params.len + 1, sizeof(IrLin));
         bool *have = ir_calloc(nv + 1, sizeof(bool));
+        int fill = -1;
         for (size_t i = 0; i < h->params.len; i++) {
             int p = h->params.data[i];
             IrLin l = {0, 0, -1, -1};
@@ -20199,6 +20207,11 @@ static void ir_close_loops(IrBuilder *b) {
                         ok = true;
                     }
                     break;
+                case IRK_STORE:
+                case IRK_STOREB:
+                    ok = fill < 0 && val->c < 0 && !val->label;
+                    fill = v;
+                    continue;
                 default:
                     ok = false;
                     break;
@@ -20207,6 +20220,17 @@ static void ir_close_loops(IrBuilder *b) {
                 lin[v] = r;
                 have[v] = true;
             }
+        }
+        /* the store: to n bytes (cells) one after the other, of the same value */
+        IrLin fa = {0, 0, -1, -1}, fv = fa;
+        if (ok && fill >= 0) {
+            IrValue *fvv = &b->values.data[fill];
+            int64_t w = fvv->kind == IRK_STORE ? 8 : 1, kn;
+            ok = ir_lin_get(b, hi, lin, have, fvv->a, &fa) && ir_lin_get(b, hi, lin, have, fvv->b, &fv) && fa.acc < 0
+                 && (fa.kc == w || fa.kc == -w) && fv.acc < 0 && fv.kc == 0 && (fv.inv < 0 || fv.k0 == 0);
+            fa.k0 = (int64_t)((uint64_t)fa.k0 + (uint64_t)fvv->disp);
+            int na = only ? only->args.data[ic] : -1;
+            if (ways == 1 && ir_is_const(b, na, &kn) && kn * w < 64) ok = false;
         }
         /* the running sums: s + a step without others */
         for (size_t i = 0; i < h->params.len && ok; i++) {
@@ -20322,6 +20346,26 @@ static void ir_close_loops(IrBuilder *b) {
             if (inv >= 0) r = r < 0 ? inv : ir_cf_make(b, hi, &made, IRK_ADD, r, inv);
             r = r < 0 ? ir_const(b, k0) : ir_cf_make(b, hi, &made, IRK_ADD, r, ir_const(b, k0));
             ir_substitute(b, (int)v, r);
+        }
+        if (fill >= 0) {
+            /* from x + count's last (count 1) up, or x - count's first (count n) */
+            int64_t w = b->values.data[fill].kind == IRK_STORE ? 8 : 1;
+            int start = fa.inv >= 0 ? IR_MAPPED(fa.inv) : ir_const(b, 0);
+            if (fa.kc > 0) start = ir_cf_make(b, hi, &made, IRK_ADD, start, ir_const(b, (int64_t)((uint64_t)fa.k0 + (uint64_t)w)));
+            else {
+                start = ir_cf_make(b, hi, &made, IRK_ADD, start, ir_const(b, fa.k0));
+                start = ir_cf_make(b, hi, &made, IRK_SUB, start, ir_cf_make(b, hi, &made, IRK_MUL, n, ir_const(b, w)));
+            }
+            int val = fv.inv >= 0 ? IR_MAPPED(fv.inv) : ir_const(b, fv.k0);
+            int f = ir_value(b, IRK_SYSCALL, -1, -1, 0);
+            IrValue *sv = &b->values.data[f];
+            sv->block = hi;
+            sv->rasm = w == 8 ? &g_ir_fill_cells : &g_ir_fill_bytes;
+            sv->nargs = 3;
+            sv->args[0] = start;
+            sv->args[1] = n;
+            sv->args[2] = val;
+            VEC_PUSH(&made, f);
         }
 #undef IR_MAPPED
         free(full);

@@ -123,11 +123,23 @@ end
 # strbuf_append_digits [*, sb | n] -> [* | sb]
 # Appends a non-negative n in decimal.
 word strbuf_append_digits
-    dup 10 < if
-        48 + strbuf_append_char
-    else
-        over over 10 / strbuf_append_digits drop
-        10 % 48 + strbuf_append_char
+    # the number of digits (powers of 10 up to n: 19 at most), room for
+    # them all at once, then the digits from the last
+    1 10
+    while 2 pick over >= 2 pick 19 < and do
+        10 * swap 1 + swap
+    end
+    drop
+    with sb n d in
+        sb @ d @ strbuf_reserve
+        dup strbuf_data@ over strbuf_len@ + d @ +
+        n @ swap
+        d @ for
+            1 - swap dup 10 / tuck 10 * - 48 +
+            2 pick swap c! swap
+        end
+        2drop
+        dup 8 + over strbuf_len@ d @ + !
     end
 end
 

@@ -19059,6 +19059,10 @@ static void ir_gvn_keep_loads(IrBuilder *b, int *repl, IrValue *store, int64_t o
     }
 }
 
+/* value -> 1: a remainder by a constant (3 or more, not a power of 2) of
+ * operands a quotient also divides (set by ir_gvn) */
+static char *g_ir_gvn_mod_div;
+
 static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int *repl, IrKey **table, size_t *len,
                          size_t *cap, int64_t *epoch_end, int64_t *next_epoch) {
     size_t mark = *len;
@@ -19147,6 +19151,29 @@ static void ir_gvn_block(IrBuilder *b, IrDom *d, IntVec *children, int blk, int 
                     && e->nargs == key.nargs && memcmp(e->args, key.args, sizeof key.args) == 0) found = (int)(*table)[j + 1].a;
             }
             key.kind = IRK_MOD;
+            /* before the quotient: the quotient made here (the same steps,
+             * a remainder by such a constant being x - q * k), which the
+             * later one is then */
+            if (found < 0 && g_ir_gvn_mod_div && g_ir_gvn_mod_div[id]) {
+                int q = ir_value(b, IRK_DIV, v->a, v->b, 0);
+                b->values.data[q].block = blk;
+                VEC_PUSH(&t->insns, -1);
+                memmove(&t->insns.data[i + 1], &t->insns.data[i], (t->insns.len - 1 - i) * sizeof(int));
+                t->insns.data[i++] = q;
+                v = &b->values.data[id];
+                IrKey dkey = key;
+                dkey.kind = IRK_DIV;
+                if (*len + 2 > *cap) {
+                    *cap = *cap ? *cap * 2 : 64;
+                    *table = xrealloc(*table, *cap * sizeof(IrKey));
+                }
+                (*table)[(*len)++] = dkey;
+                IrKey dval;
+                memset(&dval, 0, sizeof dval);
+                dval.a = q;
+                (*table)[(*len)++] = dval;
+                found = q;
+            }
             if (found >= 0) {
                 int x = v->a, y = v->b;
                 int m = ir_value(b, IRK_MUL, found, y, 0);
@@ -19322,9 +19349,20 @@ static void ir_gvn(IrBuilder *b) {
     ir_dominators(b, &d);
     IntVec *children = ir_calloc(b->nblocks + 1, sizeof(IntVec));
     for (size_t i = 1; i < d.order.len; i++) VEC_PUSH(&children[d.idom[d.order.data[i]]], d.order.data[i]);
-    /* (room for the products a remainder after a quotient adds) */
+    /* (room for the quotients and products a remainder adds) */
     size_t room = b->values.len;
-    for (size_t i = 0; i < b->values.len; i++) room += b->values.data[i].kind == IRK_MOD;
+    for (size_t i = 0; i < b->values.len; i++) room += 2 * (b->values.data[i].kind == IRK_MOD);
+    char *mod_div = ir_calloc(b->values.len + 1, 1);
+    for (size_t i = 0; i < b->values.len; i++) {
+        IrValue *m = &b->values.data[i];
+        int64_t k;
+        if (m->kind != IRK_MOD || !ir_is_const(b, m->b, &k) || k < 3 || k > INT32_MAX || !(k & (k - 1))) continue;
+        for (size_t j = 0; j < b->values.len && !mod_div[i]; j++) {
+            IrValue *q = &b->values.data[j];
+            if (q->kind == IRK_DIV && q->a == m->a && q->b == m->b) mod_div[i] = 1;
+        }
+    }
+    g_ir_gvn_mod_div = mod_div;
     int *repl = ir_calloc(room + 1, sizeof(int));
     for (size_t i = 0; i < room; i++) repl[i] = -1;
     int64_t *epoch_end = ir_calloc(b->nblocks + 1, sizeof(int64_t));
@@ -19353,6 +19391,8 @@ static void ir_gvn(IrBuilder *b) {
     free(table);
     free(epoch_end);
     free(repl);
+    g_ir_gvn_mod_div = NULL;
+    free(mod_div);
     for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&children[i]);
     free(children);
     ir_dom_free(b, &d);

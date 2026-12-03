@@ -36929,16 +36929,40 @@ static bool try_parse_int(const char *lexeme, int64_t *out) {
     return parse_int_literal(lexeme, out, NULL);
 }
 
+/* A float literal as the Python compiler's float(): it starts with a
+ * digit, a sign or a '.', holds a '.' or an exponent, '_' only between
+ * digits; no hex floats; a value past the range is an infinity, one below
+ * it zero or a subnormal (no range error). */
 static bool try_parse_float(const char *lexeme, double *out) {
+    char first = lexeme[0];
+    if (!(isdigit((unsigned char)first) || first == '-' || first == '+' || first == '.')) return false;
     if (!strchr(lexeme, '.') && !strchr(lexeme, 'e') && !strchr(lexeme, 'E')) {
         return false;
     }
-    char *end = NULL;
-    errno = 0;
-    double val = strtod(lexeme, &end);
-    if (errno != 0 || !end || *end != '\0') {
-        return false;
+    size_t n = strlen(lexeme);
+    char *plain = (char *)xmalloc(n + 1);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = lexeme[i];
+        if (c == '_') {
+            if (!i || !isdigit((unsigned char)lexeme[i - 1]) || !isdigit((unsigned char)lexeme[i + 1])) {
+                free(plain);
+                return false;
+            }
+            continue;
+        }
+        if (c == 'x' || c == 'X' || c == 'p' || c == 'P') {      /* (strtod's hex floats) */
+            free(plain);
+            return false;
+        }
+        plain[k++] = c;
     }
+    plain[k] = 0;
+    char *end = NULL;
+    double val = strtod(plain, &end);
+    bool ok = end && end != plain && *end == '\0';
+    free(plain);
+    if (!ok) return false;
     *out = val;
     return true;
 }

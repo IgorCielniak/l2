@@ -16859,7 +16859,7 @@ static void *ir_calloc(size_t n, size_t size) {
 /* Stdlib :asm words the SSA form knows by their code (as asm_body_key
  * gives it, a final `ret` left out). */
 enum { IRW_NONE, IRW_MIN, IRW_MAX, IRW_UMIN, IRW_UMAX, IRW_ABS, IRW_AND, IRW_OR, IRW_ULT, IRW_UGT, IRW_ULE,
-       IRW_UGE, IRW_RPICK, IRW_4DUP, IRW_ARGC };
+       IRW_UGE, IRW_RPICK, IRW_4DUP, IRW_ARGC, IRW_RSWAP };
 #define IRW_COND(cmov) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\n" cmov " rbx, rax\nmov [r12], rbx"
 #define IRW_LOGIC(op) "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\n" \
     "movzx rcx, cl\nmovzx rdx, dl\n" op " rcx, rdx\nmov [r12], rcx"
@@ -16874,6 +16874,7 @@ static const struct { const char *key; int word; } ir_known_bodies[] = {
     {"mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\nsub r12, 8\nmov [r12], rdx\n"
      "sub r12, 8\nmov [r12], rcx\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax", IRW_4DUP},
     {"extern sys_argc\nmov rax, [rel sys_argc]\nsub r12, 8\nmov [r12], rax", IRW_ARGC},
+    {"mov rax, [r13]\nmov rbx, [r13 + 8]\nmov [r13], rbx\nmov [r13 + 8], rax", IRW_RSWAP},
 };
 
 static int ir_known_body(const char *key) {
@@ -17486,6 +17487,14 @@ static void ir_word(IrBuilder *b, Word *word) {
                     return;
                 }
                 ir_push(b, b->st.rvals.data[b->st.rvals.len - 1 - k]);
+                return;
+            }
+            case IRW_RSWAP: {
+                size_t n = b->st.rvals.len;
+                if (n < 2) break;       /* (the caller's cells: the code itself) */
+                int top = b->st.rvals.data[n - 1];
+                b->st.rvals.data[n - 1] = b->st.rvals.data[n - 2];
+                b->st.rvals.data[n - 2] = top;
                 return;
             }
             case IRW_4DUP: {

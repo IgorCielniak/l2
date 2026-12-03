@@ -4,7 +4,7 @@
 where branches tell the dividend's sign, or that of the value a loop
 passes round), pick,
 memory (a global's cell, a block's cells and bytes at offsets known and
-not), the return stack, `with` locals, if/else (tests inside tests of
+not), the return stack (rswap too), `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
 them, for loops whose last values have a closed form, fills of the
 block's cells and bytes) print the same and exit the same
@@ -132,7 +132,8 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                     out.append("7 band 8 * mem @ + swap !")
                     d -= 2
         elif choice < 0.78 and d >= 1:
-            out.append(">r r@ r> +")
+            # (the two cells swapped through the return stack, at times)
+            out.append(">r >r rswap r> r>" if d >= 2 and rng.random() < 0.3 else ">r r@ r> +")
         elif choice < 0.82 and d >= 2:
             # a helper, the :asm word (on the stack), or two values in and out
             pick = rng.randrange(helpers + (1 if IN_PR else 2))

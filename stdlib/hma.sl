@@ -15,12 +15,18 @@ import gvars.sl
 # Minimum free block size is 32 bytes (header+footer+prev+next).
 #
 # halloc/hfree/hrealloc auto-initialize the heap.
-# Regions are automatically unmapped when completely freed.
+# Regions are automatically unmapped when completely freed (but the spare,
+# below).
 #
 # The first region of up to 1 MiB (the default heap) is a static one in
 # .bss, not a mapping: a heap emptied (shut down) and used again, as a
 # loop allocating and freeing everything each round does, makes no system
 # calls for it.  Released, it is only marked free.
+#
+# A mapped region emptied while the heap lives (by hfree or hrealloc) is
+# kept, not unmapped: the spare, which the heap's next growth takes when it
+# is large enough (a loop allocating and freeing a large block maps it
+# once).  Of two such regions the larger is kept; hshutdown unmaps it.
 #
 # Region layout (one mapping, whole pages):
 #   [base + 0]   previous region in the list (0: the first)
@@ -32,7 +38,7 @@ import gvars.sl
 # The prologue and epilogue are the only blocks of 16 bytes, so a free block
 # between the two is its whole region.
 
-sized_global h_state 48
+sized_global h_state 56
 
 #__hma_reserve [*] -> [*]
 # The static region: 1 MiB in .bss (16-byte aligned, as a block payload is).
@@ -126,6 +132,18 @@ end
 # Sets whether the static region is in use.
 word h_static_used!
     h_state 40 + swap !
+end
+
+#h_spare@ [*] -> [* | region]
+# The emptied mapped region kept for the heap's next growth, or 0.
+word h_spare@
+    h_state 48 + @
+end
+
+#h_spare! [* | region] -> [*]
+# Sets the spare region.
+word h_spare!
+    h_state 48 + swap !
 end
 
 # ---- Region accessors ----
@@ -284,8 +302,13 @@ word h_region_add
         drop 1048576 __hma_static
         1 h_static_used!
     else
-        dup alloc
-        dup 0 < if drop drop ret end
+        h_spare@ dup 0 != if dup h_region_size@ 2 pick >= else 0 end if
+            nip dup h_region_size@ swap 0 h_spare!
+        else
+            drop
+            dup alloc
+            dup 0 < if drop drop ret end
+        end
     end
     with size base in
         base @ 0 !
@@ -309,14 +332,24 @@ word h_region_release
     end
 end
 
+# h_region_retire [* | region] -> [*]
+# An emptied region of the live heap: the spare (the larger of it and the
+# spare before, the other one unmapped), or marked free when static.
+word h_region_retire
+    dup __hma_static == if h_region_release ret end
+    h_spare@ dup 0 == if drop h_spare! ret end
+    over h_region_size@ over h_region_size@ > if swap end
+    h_spare! h_region_release
+end
+
 # h_unmap_region [* | region] -> [*]
-# Takes the region out of the list and unmaps it.
+# Takes the region out of the list and retires it (h_region_retire).
 word h_unmap_region
     dup h_region_prev@ over h_region_next@
     with r prev next in
         prev @ 0 == if next @ h_regions! else prev @ 8 + next @ ! end
         next @ 0 != if next @ prev @ ! end
-        r @ h_region_release
+        r @ h_region_retire
     end
 end
 
@@ -366,6 +399,8 @@ word hshutdown
         h_region_release
     end
     drop
+    h_spare@ dup 0 != if h_region_release else drop end
+    0 h_spare!
     0 h_regions!
     0 h_free_head!
     0 h_grow_size!

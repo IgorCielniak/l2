@@ -5723,6 +5723,9 @@ class Parser:
         # there continues no else-chain outside, a `[` starts no clause of a
         # `match` outside, and a closing word closes no block outside.
         self._with_top_tokens: Dict[int, Tuple[Token, Token]] = {}
+        # The `end`s a with expansion adds for the `if`s the parser closes
+        # without one: each closes exactly its block (no flexible-end count).
+        self._exact_end_tokens: Dict[int, Token] = {}
         self.control_overrides: Set[str] = set()
         self._warned_control_overrides: Set[str] = set()
         self._expansion_lexeme_pool: Dict[str, str] = {}
@@ -7177,7 +7180,9 @@ class Parser:
                         preserve_def = self._consume_pending_preserve()
                         _begin_definition(token, terminator="end", inline=inline_def, preserve=preserve_def)
                     elif kw == _PARSE_KW_END:
-                        if self.control_stack:
+                        if self.control_stack and self._exact_end_tokens.pop(id(token), None) is not None:
+                            self._handle_end_control()
+                        elif self.control_stack:
                             _handle_flexible_end(token)
                         elif _try_end_definition(token):
                             pass
@@ -8799,6 +8804,7 @@ class Parser:
         word, start_token = self.definition_stack.pop()
         if not self.definition_stack:
             self._with_top_tokens.clear()   # (no `with` block is open now)
+            self._exact_end_tokens.clear()
         ctx.immediate = word.immediate
         ctx.compile_only = word.compile_only
         ctx.runtime_only = word.runtime_only
@@ -20230,6 +20236,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     # the same `end` for the `with` as the parser will.
     chained: Dict[int, List[Token]] = {}
     split_ifs: Set[int] = set()
+    exact_ends: Set[int] = set()
     # The blocks open, innermost last: whether each is a `begin` (closed by
     # `again`: the parser counts no `end` for it), and whether each is an
     # `if` (or its `else`).
@@ -20262,6 +20269,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 begins.pop()
                 ifs.pop()
                 body.append(_derive_token(tok, "end"))
+                exact_ends.add(id(body[-1]))
                 missing -= 1
                 closed += 1
             if closed and depth == 0:
@@ -20394,6 +20402,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             _emit_lex(lex, tok)
             if top_mark:
                 parser._with_top_tokens[id(emitted_tokens[-1])] = (emitted_tokens[-1], in_token)
+            if id(tok) in exact_ends:
+                parser._exact_end_tokens[id(emitted_tokens[-1])] = emitted_tokens[-1]
         i += 1
     _emit_lex(parser.with_word("__with_leave"), template)
 

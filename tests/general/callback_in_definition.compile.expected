@@ -1,0 +1,8 @@
+error[parser-extern-invalid]: callback declarations must be top-level forms
+  --> callback_in_definition.sl:6:1
+    |
+  6 | callback long weigh(long a)
+    | ^^^^^^^^
+    | = note: while parsing definition 'weigh'
+
+1 error(s) emitted

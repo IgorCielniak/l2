@@ -38110,19 +38110,39 @@ static bool parser_with_has_end(Parser *parser) {
      * continued an else-chain there (the parser splits a chain into nested
      * blocks when more `end`s follow its `end` than the other open blocks
      * need, and this scan must find the same `end` for the `with`). */
-    IntVec begin, links;
+    IntVec begin, links, isif;
     VEC_INIT(&begin);
     VEC_INIT(&links);
+    VEC_INIT(&isif);     /* whether each open block is an `if` (or its `else`) */
     int depth = 0, begins = 0;
     bool found = false;
     ElseChain chain;
     else_chain_init(&chain);
-#define WITH_POP_BLOCK() do { if (begin.len) begins -= begin.data[--begin.len]; } while (0)
+#define WITH_POP_BLOCK() do { if (begin.len) { begins -= begin.data[--begin.len]; isif.len--; } } while (0)
     for (size_t i = parser->pos; i < n; i++) {
         const char *lx = toks[i].lexeme;
         if (!lx) continue;
         if (strcmp(lx, "end") == 0) {
             if (!depth) {
+                found = true;
+                break;
+            }
+            /* Fewer `end`s follow than the open blocks need (the `with`
+             * one of them): the parser closes the innermost `if`s (an
+             * else-chain too) without one; when that leaves none of the
+             * body's blocks, this `end` is the `with`'s. */
+            int later = parser_free_end_count(parser, i + 1, NULL) - (in_definition ? 1 : 0);
+            int missing = outside + 1 + depth - begins - 1 - later;
+            int closed = 0;
+            while (missing > 0 && depth > 0 && isif.len && isif.data[isif.len - 1]) {
+                if ((size_t)depth < links.len) links.data[depth] = 0;
+                else_chain_clear(&chain, depth);
+                depth--;
+                WITH_POP_BLOCK();
+                missing--;
+                closed++;
+            }
+            if (closed && !depth) {
                 found = true;
                 break;
             }
@@ -38141,6 +38161,7 @@ static bool parser_with_has_end(Parser *parser) {
                 int surplus = free_after - (in_definition ? 1 : 0) - (outside + depth - begins);
                 int levels = surplus < linked ? surplus : linked;
                 for (int k = 0; k < levels; k++) {
+                    VEC_PUSH(&isif, 1);
                     depth++;
                     VEC_PUSH(&begin, 0);
                 }
@@ -38154,6 +38175,7 @@ static bool parser_with_has_end(Parser *parser) {
             } else {
                 else_chain_clear(&chain, ++depth);
                 VEC_PUSH(&begin, 0);
+                VEC_PUSH(&isif, 1);
             }
         } else if (strcmp(lx, "else") == 0) {
             else_chain_on_else(&chain, depth, toks[i].line);
@@ -38166,12 +38188,14 @@ static bool parser_with_has_end(Parser *parser) {
             else_chain_clear(&chain, ++depth);
             int is_begin = strcmp(lx, "begin") == 0;
             VEC_PUSH(&begin, is_begin);
+            VEC_PUSH(&isif, 0);
             begins += is_begin;
         }
     }
 #undef WITH_POP_BLOCK
     VEC_FREE(&begin);
     VEC_FREE(&links);
+    VEC_FREE(&isif);
     return found;
 }
 
@@ -41260,6 +41284,16 @@ static void parser_run_loop_body(Parser *parser) {
             cand_flush_deferred();
             continue;
         }
+        if (strcmp(token.lexeme, "callback") == 0 && parser->current_def && !parser->macro_body.active) {
+            /* (an `end` missing before it: the signature is read, then
+             * refused, as in the Python compiler) */
+            sandbox_refuse(parser, token, "callback");
+            parser_parse_callback(parser, token);
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [parser-extern-invalid] callback declarations must be top-level forms\n");
+            exit(1);
+        }
         if (strcmp(token.lexeme, "callback") == 0 && !parser->current_def) {
             sandbox_refuse(parser, token, "callback");
             AsmDefinition *def = parser_parse_callback(parser, token);
@@ -43288,7 +43322,12 @@ static void parser_handle_token(Parser *parser, Token token) {
          * ct-parser-current sees it while the word runs). */
         parser->last_token = token;
         Word *word = dictionary_lookup(parser->dictionary, name.lexeme);
-        if (!word) {
+        /* A word whose only definition is the one being parsed (an `end`
+         * missing before this) is not defined yet, as in the Python
+         * compiler. */
+        bool unfinished = word && parser->current_def && word->definition == parser->current_def
+                          && !word->prev_definition && !word->prev_asm_def;
+        if (!word || unfinished) {
             fprintf(stderr, "[error] unknown word '%s' for compile-time\n", name.lexeme);
             exit(1);
         }

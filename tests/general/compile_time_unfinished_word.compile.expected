@@ -1,0 +1,8 @@
+error[ct-word-unavailable]: unknown word 'f' for compile-time
+  --> compile_time_unfinished_word.sl:6:1
+    |
+  6 | compile-time f
+    | ^^^^^^^^^^^^
+    | = note: while parsing definition 'f'
+
+1 error(s) emitted

@@ -22850,7 +22850,24 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
 #undef IR_HINT
 }
 
+/* L2_IR_REGS=n: values get but the first n registers they may take (more
+ * spills: a testing switch) */
+static int ir_stress_forbid(bool regmode) {
+    static int n = -2;
+    if (n == -2) {
+        const char *e = getenv("L2_IR_REGS");
+        n = e && *e ? atoi(e) : -1;
+    }
+    if (n < 0 || n >= IR_NREGS) return 0;
+    static const int plain[IR_NREGS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    static const int body[IR_NREGS] = {1, 2, 3, 4, 5, 6, 8, 9, 0, 7};
+    int mask = 0;
+    for (int i = n; i < IR_NREGS; i++) mask |= 1 << (regmode ? body : plain)[i];
+    return mask;
+}
+
 static void ir_allocate(IrLower *L) {
+    int stress = ir_stress_forbid(L->regmode);
     IntVec order;
     VEC_INIT(&order);
     for (int v = 0; v < L->nvals; v++) {
@@ -22874,7 +22891,7 @@ static void ir_allocate(IrLower *L) {
         for (size_t j = 0; j < active.len; j++) if (ir_overlap(L, active.data[j], v)) VEC_PUSH(&live, active.data[j]);
         bool across_call, across_rcall;
         int soft;
-        int hard = ir_forbidden(L, v, &across_call, &across_rcall, &soft);
+        int hard = ir_forbidden(L, v, &across_call, &across_rcall, &soft) | stress;
         int forbid = hard | soft;
         bool taken[IR_NREGS] = {false};
         for (size_t j = 0; j < live.len; j++) {

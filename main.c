@@ -17978,6 +17978,34 @@ static void ir_drop_unused(IrBuilder *b) {
         free(uses);
     }
 }
+static bool ir_value_reads(const IrValue *x, int u);
+static bool ir_writes_memory(IrKind k);
+
+/* A load one instruction later in its block reads (nothing that may write
+ * memory between) made just before it: an operation or test then reads
+ * the memory itself (ldop, fused loads), and the load's register is held
+ * no longer than it is needed. */
+static void ir_sink_loads(IrBuilder *b) {
+    int *uses = ir_use_counts(b);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = blk->insns.len; i-- > 0;) {
+            int v = blk->insns.data[i];
+            IrValue *val = &b->values.data[v];
+            if ((val->kind != IRK_LOAD && val->kind != IRK_LOADB) || uses[v] != 1) continue;
+            /* its reader in the block, nothing writing memory before it */
+            size_t j = i + 1;
+            for (; j < blk->insns.len; j++) {
+                IrValue *u = &b->values.data[blk->insns.data[j]];
+                if (ir_value_reads(u, v) || ir_writes_memory(u->kind)) break;
+            }
+            if (j >= blk->insns.len || !ir_value_reads(&b->values.data[blk->insns.data[j]], v) || j == i + 1) continue;
+            memmove(&blk->insns.data[i], &blk->insns.data[i + 1], (j - i - 1) * sizeof(int));
+            blk->insns.data[j - 1] = v;
+        }
+    }
+    free(uses);
+}
 
 /* Instructions an if-conversion may run on both ways: cheap, no memory, no traps. */
 static bool ir_speculable(IrValue *v) {
@@ -23746,6 +23774,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);
     IR_PASS(ir_drop_unused);
+    IR_PASS(ir_sink_loads);
     ir_verify(b, def->name, "after the passes");
     return true;
 }

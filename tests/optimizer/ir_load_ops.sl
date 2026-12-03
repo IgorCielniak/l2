@@ -27,6 +27,15 @@ word scaled dup @ 10 * swap 8 + @ 7 * < end noinline
 #scaled_sum [* | p] -> [* | v]
 word scaled_sum dup @ -3 * swap 16 + @ 1000 * + end noinline
 
+# the load made before other work its operation waits on: moved down to
+# it (a slot's address: the table's base read, the index scaled, added);
+# not past a store to memory
+#slot [*, t | i] -> [* | a]
+word slot swap 16 + @ swap 5 shl + end noinline
+
+#past_store [* | p] -> [* | v]
+word past_store dup @ over 8 + 9 ! swap 8 + @ + end noinline
+
 # the address from the operand's own value
 #self [* | p] -> [* | v]
 word self dup @ + end noinline
@@ -38,6 +47,7 @@ word main
     dup 30 cell_less puti 32 putc
     dup self over - puti 32 putc
     dup scaled puti 32 putc dup 8 + 200 ! dup scaled puti 32 putc dup scaled_sum puti cr
+    dup 3 slot puti 32 putc dup past_store puti 32 putc dup 8 + @ puti cr
     48 free
     0
 end

@@ -6,12 +6,15 @@
 #   [hm + 16]  keys_ptr  (qword)  — pointer to keys array  (cap * 8 bytes)
 #   [hm + 24]  vals_ptr  (qword)  — pointer to values array (cap * 8 bytes)
 #   [hm + 32]  flags_ptr (qword)  — pointer to flags array  (cap bytes, 0=empty 1=live 2=tombstone)
+#   [hm + 40]  tombstones (qword) — number of tombstone slots
 #
 # Keys and values are 64-bit integers. For string keys, store
 # a hash or pointer; the caller is responsible for hashing.
 #
 # Allocation: mmap; free: munmap.
-# Growth: doubles capacity when load factor exceeds 70%.
+# Growth: doubles capacity when load factor exceeds 70%; when live entries
+# and tombstones together exceed it, the map is rebuilt at its size (the
+# probe needs an empty slot to stop at).
 
 import mem.sl
 
@@ -62,8 +65,8 @@ word hm_new
 
     >r  # r0 = cap
 
-    # Allocate header (40 bytes)
-    40 alloc  # stack: [* | hm]
+    # Allocate header (48 bytes, zeroed: no tombstones)
+    48 alloc  # stack: [* | hm]
 
     # count = 0
     0 over swap !
@@ -91,7 +94,7 @@ word hm_free
     dup hm_keys r@ 8 * free
     dup hm_vals r@ 8 * free
     dup hm_flags r> free
-    40 free
+    48 free
 end
 
 # ── Core probe: find slot in assembly ─────────────────────────
@@ -181,50 +184,93 @@ end
 
 # ── Internal: rehash ──────────────────────────────────────────
 
+#__hm_move [*, dst | src] -> [*]
+# Inserts every live entry of the map src into the map dst (no tombstones,
+# none of src's keys in it, room for them all), in src's slot order, and
+# adds their number to dst's count.
+:asm __hm_move {
+    push rbx
+    push r14
+    mov rsi, [r12]          ; src
+    mov rdi, [r12 + 8]      ; dst
+    add r12, 16
+    mov r8, [rdi + 8]
+    dec r8                  ; dst mask
+    mov r9, [rdi + 16]      ; dst keys
+    mov r10, [rdi + 24]     ; dst vals
+    mov r11, [rdi + 32]     ; dst flags
+    mov rbx, rdi            ; dst
+    mov rdx, [rsi + 8]      ; src capacity
+    mov r14, [rsi + 32]     ; src flags
+    mov rdi, [rsi + 16]     ; src keys
+    mov rsi, [rsi + 24]     ; src vals
+    xor ecx, ecx            ; src slot
+.next:
+    cmp rcx, rdx
+    jae .done
+    cmp byte [r14 + rcx], 1
+    jne .skip
+    mov rax, [rdi + rcx*8]  ; the key, hashed as __hm_hash does
+    push rdx
+    push rcx
+    mov rcx, rax
+    shr rcx, 30
+    xor rax, rcx
+    mov rcx, 0xbf58476d1ce4e5b9
+    imul rax, rcx
+    mov rcx, rax
+    shr rcx, 27
+    xor rax, rcx
+    mov rcx, 0x94d049bb133111eb
+    imul rax, rcx
+    mov rcx, rax
+    shr rcx, 31
+    xor rax, rcx
+    and rax, r8
+.probe:
+    cmp byte [r11 + rax], 0
+    je .empty
+    inc rax
+    and rax, r8
+    jmp .probe
+.empty:
+    pop rcx
+    pop rdx
+    mov byte [r11 + rax], 1
+    push rdx
+    mov rdx, [rdi + rcx*8]
+    mov [r9 + rax*8], rdx
+    mov rdx, [rsi + rcx*8]
+    mov [r10 + rax*8], rdx
+    pop rdx
+    inc qword [rbx]
+.skip:
+    inc rcx
+    jmp .next
+.done:
+    pop r14
+    pop rbx
+} ;
+
+#__hm_resize [*, hm | cap] -> [* | hm]
+# Rebuilds the map with cap slots: a new map gets the live entries
+# (tombstones go), its arrays, count and tombstones are put in hm and its
+# header freed.
+word __hm_resize
+    hm_new                              # hm new
+    2dup swap __hm_move
+    over hm_capacity >r
+    over hm_keys r@ 8 * free
+    over hm_vals r@ 8 * free
+    over hm_flags r> free
+    2dup 48 memcpy 2drop
+    48 free
+end
+
 #__hm_rehash [* | hm] -> [* | hm]
-# Double capacity and re-insert all live entries.
-# Strategy: create a new map, insert live entries with hm_set,
-# then swap internals and free the temporary/new header.
+# Doubles the capacity.
 word __hm_rehash
-    dup hm_keys >r
-    dup hm_vals >r
-    dup hm_flags >r
-    dup hm_capacity >r
-
-    r@ 2 * hm_new
-    3 rpick 2 rpick 1 rpick
-
-    r@ for
-        dup c@ 1 == if
-            2 pick @
-            2 pick @
-            5 pick
-            -rot
-            hm_set
-            drop
-        end
-        rot 8 + -rot
-        swap 8 + swap
-        1 +
-    end
-
-    drop drop drop
-
-    3 rpick r@ 8 * free
-    2 rpick r@ 8 * free
-    1 rpick r@ free
-
-    dup @ 2 pick swap !
-    dup 8 + @ 2 pick 8 + swap !
-    dup 16 + @ 2 pick 16 + swap !
-    dup 24 + @ 2 pick 24 + swap !
-    dup 32 + @ 2 pick 32 + swap !
-
-    swap >r
-    40 free
-    r>
-
-    rdrop rdrop rdrop rdrop
+    dup hm_capacity 2 * __hm_resize
 end
 
 # ── Public API ────────────────────────────────────────────────
@@ -235,9 +281,14 @@ word hm_set
     >r >r   # r0 = val, r1 = key, stack: [* | hm]
     # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)
 
-    # Check load: count * 10 >= capacity * 7 → rehash
+    # Check load: count * 10 >= capacity * 7 → rehash; with the
+    # tombstones → rebuild at the same size
     dup hm_count 10 * over hm_capacity 7 * >= if
         __hm_rehash
+    else
+        dup hm_count over 40 + @ + 10 * over hm_capacity 7 * >= if
+            dup hm_capacity __hm_resize
+        end
     end
 
     # Probe for key (r@ = key, top of return stack)
@@ -250,8 +301,10 @@ word hm_set
     over hm_keys r@ 8 * + 1 rpick !
     # Store val at vals[slot]
     over hm_vals r@ 8 * + 2 rpick !
-    # Set flag = 1
-    over hm_flags r> + 1 c!
+    # Set flag = 1 (a tombstone taken: one fewer)
+    over hm_flags r> +
+    dup c@ 2 == if 2 pick 40 + dup @ 1 - ! end
+    1 c!
 
     # If found=0 (new entry), increment count
     0 == if
@@ -291,6 +344,7 @@ word hm_del
         # Set flag to tombstone (2)
         over hm_flags over + 2 c!
         drop               # drop slot
+        dup 40 + dup @ 1 + !
         # Decrement count
         dup @ 1 - over swap !
         1                  # stack: [*, hm | 1]
@@ -308,6 +362,7 @@ end
 # Remove all entries without freeing the map.
 word hm_clear
     dup 0 !  # count = 0
+    dup 40 + 0 !
     dup hm_capacity
     over hm_flags __hm_bzero
 end

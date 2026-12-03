@@ -17,6 +17,11 @@ import gvars.sl
 # halloc/hfree/hrealloc auto-initialize the heap.
 # Regions are automatically unmapped when completely freed.
 #
+# The first region of up to 1 MiB (the default heap) is a static one in
+# .bss, not a mapping: a heap emptied (shut down) and used again, as a
+# loop allocating and freeing everything each round does, makes no system
+# calls for it.  Released, it is only marked free.
+#
 # Region layout (one mapping, whole pages):
 #   [base + 0]   previous region in the list (0: the first)
 #   [base + 8]   next region (0: the last)
@@ -27,7 +32,25 @@ import gvars.sl
 # The prologue and epilogue are the only blocks of 16 bytes, so a free block
 # between the two is its whole region.
 
-sized_global h_state 40
+sized_global h_state 48
+
+#__hma_reserve [*] -> [*]
+# The static region: 1 MiB in .bss, page-aligned.
+word __hma_reserve
+    "alignb 4096" ct-output-append-bss
+    "hma_static_region: resb 1048576" ct-output-append-bss
+end
+immediate compile-only
+__hma_reserve
+
+#__hma_static [*] -> [* | addr]
+# The static region's address.
+:asm __hma_static {
+    lea rax, [rel hma_static_region]
+    sub r12, 8
+    mov [r12], rax
+}
+;
 
 # ---- State accessors ----
 
@@ -91,6 +114,18 @@ end
 # Sets the live allocation count.
 word h_alloc_count!
     h_state 32 + swap !
+end
+
+#h_static_used@ [*] -> [* | flag]
+# 1 while the static region is one of the heap's regions.
+word h_static_used@
+    h_state 40 + @
+end
+
+#h_static_used! [* | flag] -> [*]
+# Sets whether the static region is in use.
+word h_static_used!
+    h_state 40 + swap !
 end
 
 # ---- Region accessors ----
@@ -231,8 +266,13 @@ end
 word h_region_add
     h_page_align
     dup 4096 < if drop 4096 end
-    dup alloc
-    dup 0 < if drop drop ret end
+    dup 1048576 <= h_static_used@ 0 == and if
+        drop 1048576 __hma_static
+        1 h_static_used!
+    else
+        dup alloc
+        dup 0 < if drop drop ret end
+    end
     with size base in
         base @ 0 !
         base @ 8 + h_regions@ !
@@ -245,6 +285,16 @@ word h_region_add
     end
 end
 
+# h_region_release [* | region] -> [*]
+# Unmaps the region (the static one is marked free instead).
+word h_region_release
+    dup __hma_static == if
+        drop 0 h_static_used!
+    else
+        dup h_region_size@ free
+    end
+end
+
 # h_unmap_region [* | region] -> [*]
 # Takes the region out of the list and unmaps it.
 word h_unmap_region
@@ -252,7 +302,7 @@ word h_unmap_region
     with r prev next in
         prev @ 0 == if next @ h_regions! else prev @ 8 + next @ ! end
         next @ 0 != if next @ prev @ ! end
-        r @ dup h_region_size@ free
+        r @ h_region_release
     end
 end
 
@@ -282,6 +332,7 @@ word hinit
     0 h_grow_size!
     0 h_alloc_count!
     0 h_init_flag!
+    0 h_static_used!
     dup 0 <= if drop 1048576 end
     h_page_align
     dup 4096 < if drop 4096 end
@@ -296,7 +347,7 @@ word hshutdown
     h_regions@
     while dup 0 != do
         dup h_region_next@ swap
-        dup h_region_size@ free
+        h_region_release
     end
     drop
     0 h_regions!

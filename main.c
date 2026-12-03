@@ -686,9 +686,10 @@ typedef struct {
     int info_ir_known;
     char *info_ir_label;
     int info_fold;           /* the constant folder's body for it, + 1; 0: none */
-    /* the registers -O3 takes the body to change, for the body it read */
+    /* the registers -O3 takes the body to change, for the body it read
+     * (put in place; called: called_mask) */
     const char *clobber_body;
-    int clobber_mask;
+    int clobber_mask, called_mask;
     /* -O3's reading of the body as code on registers (an IrAsmRegs, NULL:
      * not that), for the body it read (rasm_body) and the effect */
     const char *rasm_body;
@@ -21540,11 +21541,13 @@ static int ir_reg_name_bit(const char *name, size_t n) {
 /* The registers (of ir_regs) an :asm body put in place may change: every
  * one it names, and those its instructions change unnamed (rep movsb rcx
  * rsi rdi, syscall rax and rcx, ...).  All of them for a body with a
- * label, a jump, a call, push or pop, or an instruction not known here. */
-static int ir_asm_text_clobbers(const char *p);
-static int ir_asm_clobbers_read(const AsmDefinition *def) { return def->body ? ir_asm_text_clobbers(def->body) : IR_ALL_REGS; }
+ * label, a jump, a call, push or pop, or an instruction not known here.
+ * Called (its own code, not put in place): its local labels (.name), jumps
+ * to them, ret, push and pop as well. */
+static int ir_asm_text_clobbers(const char *p, bool called);
+static int ir_asm_clobbers_read(const AsmDefinition *def) { return def->body ? ir_asm_text_clobbers(def->body, false) : IR_ALL_REGS; }
 
-static int ir_asm_text_clobbers(const char *p) {
+static int ir_asm_text_clobbers(const char *p, bool called) {
     static const char *const plain[] = {
         "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "add", "sub", "adc", "sbb", "and", "or", "xor", "not",
         "neg", "inc", "dec", "shl", "shr", "sar", "sal", "rol", "ror", "shld", "shrd", "test", "cmp", "bt", "bts",
@@ -21560,7 +21563,16 @@ static int ir_asm_text_clobbers(const char *p) {
         p = eol ? eol + 1 : p + strlen(p);
         while (q < end && isspace((unsigned char)*q)) q++;
         if (q == end) continue;
-        if (memchr(q, ':', (size_t)(end - q))) return IR_ALL_REGS;      /* a label */
+        const char *colon = memchr(q, ':', (size_t)(end - q));
+        if (colon) {
+            /* a label: a local one, alone or before an instruction, when called */
+            if (!called || *q != '.' || q + 1 == colon) return IR_ALL_REGS;
+            for (const char *t = q + 1; t < colon; t++)
+                if (!isalnum((unsigned char)*t) && *t != '_') return IR_ALL_REGS;
+            q = colon + 1;
+            while (q < end && isspace((unsigned char)*q)) q++;
+            if (q == end) continue;
+        }
         /* the mnemonic (after a rep or lock prefix) */
         const char *m = q;
         while (q < end && isalnum((unsigned char)*q)) q++;
@@ -21582,6 +21594,19 @@ static int ir_asm_text_clobbers(const char *p) {
         bool known = false;
         for (int i = 0; plain[i] && !known; i++) known = strcmp(mnem, plain[i]) == 0;
         if (!known && (strncmp(mnem, "cmov", 4) == 0 || (strncmp(mnem, "set", 3) == 0 && mn > 3))) known = true;
+        if (!known && called && !rep) {
+            if (strcmp(mnem, "ret") == 0 || strcmp(mnem, "push") == 0 || strcmp(mnem, "pop") == 0) known = true;
+            else if (mnem[0] == 'j' && strcmp(mnem, "jrcxz") != 0 && strcmp(mnem, "jecxz") != 0) {
+                /* a jump to a local label */
+                const char *t = q;
+                while (t < end && isspace((unsigned char)*t)) t++;
+                if (t == end || *t != '.') return IR_ALL_REGS;
+                for (t++; t < end && (isalnum((unsigned char)*t) || *t == '_'); t++) {}
+                while (t < end && isspace((unsigned char)*t)) t++;
+                if (t != end) return IR_ALL_REGS;
+                continue;
+            }
+        }
         /* the registers it changes without naming them */
         static const struct { const char *m; int regs; } implicit[] = {
             {"mul", (1 << 8) | (1 << 9)}, {"div", (1 << 8) | (1 << 9)}, {"idiv", (1 << 8) | (1 << 9)},
@@ -21626,9 +21651,16 @@ static int ir_asm_clobbers(const AsmDefinition *def) {
     AsmDefinition *d = (AsmDefinition *)def;
     if (d->clobber_body != d->body || !d->body) {
         d->clobber_mask = ir_asm_clobbers_read(def);
+        d->called_mask = def->body ? ir_asm_text_clobbers(def->body, true) : IR_ALL_REGS;
         d->clobber_body = d->body;
     }
     return d->clobber_mask;
+}
+
+/* ... the body called instead. */
+static int ir_asm_called_clobbers(const AsmDefinition *def) {
+    ir_asm_clobbers(def);
+    return def->called_mask;
 }
 
 /* The register of ir_regs a 64-bit name is: its index, -1. */
@@ -21733,7 +21765,7 @@ static IrAsmRegs *ir_asm_regs_read(const char *body, int in, int out) {
             ok = false;
             break;
         }
-        int m = ir_asm_text_clobbers(a);
+        int m = ir_asm_text_clobbers(a, false);
         if (m == IR_ALL_REGS || (m & IR_CALLEE_SAVED)) {
             ok = false;
             break;
@@ -21779,7 +21811,7 @@ static IrAsmRegs *ir_asm_regs(AsmDefinition *def, int in, int out) {
 
 static int ir_clobbers(IrValue *v) {
     if (v->kind == IRK_CALL && v->asm_def && !v->ext)
-        return v->label ? IR_ALL_REGS : ir_asm_clobbers(v->asm_def);   /* (a word called: all of them) */
+        return v->label ? ir_asm_called_clobbers(v->asm_def) : ir_asm_clobbers(v->asm_def);
     if (v->kind == IRK_CALL) return IR_ALL_REGS;
     if (v->kind == IRK_RCALL) return IR_ALL_REGS & ~IR_CALLEE_SAVED;
     if (v->kind == IRK_DIV || v->kind == IRK_MOD) return (1 << 8) | (1 << 9);

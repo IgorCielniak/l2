@@ -6,6 +6,7 @@ import linux.sl
 import time.sl
 import termios.sl
 import term.sl
+import bufio.sl
 
 macro WIDTH `20` emit ;
 macro HEIGHT `12` emit ;
@@ -199,12 +200,15 @@ word spawn_food
 end
 
 #draw_game [*, board, xs, ys | state] -> [*]
+# Into the stdout writer's buffer: a frame goes out in one write, not one
+# per cell.
 word draw_game
     with b xs ys s in
-        "Snake (WASD to steer, q to quit)" puts
-        "Score: " write_buf
-        s @ state_len@ 3 - puti
-        10 putc
+        bw_stdout
+        "Snake (WASD to steer, q to quit)" bw_line
+        "Score: " bw_write
+        s @ state_len@ 3 - bw_int
+        bw_cr
 
         xs @ drop
         ys @ drop
@@ -215,31 +219,34 @@ word draw_game
             while dup WIDTH < do
                 over s @ state_food_y@ == if
                     dup s @ state_food_x@ == if
-                        42 putc
+                        42
                     else
                         over WIDTH * over +
                         b @ swap 1 - arr_get
-                        if 111 putc else 46 putc end
+                        if 111 else 46 end
                     end
                 else
                     over WIDTH * over +
                     b @ swap 1 - arr_get
-                    if 111 putc else 46 putc end
+                    if 111 else 46 end
                 end
+                # bw x y byte
+                3 pick swap bw_char drop
                 1 +
             end
             drop
-            10 putc
+            over bw_cr drop
             1 +
         end
         drop
 
         s @ state_game_over@ if
-            "Game over!" puts
+            "Game over!" bw_line
         end
         s @ state_win@ if
-            "You win!" puts
+            "You win!" bw_line
         end
+        bw_flush drop
     end
 end
 

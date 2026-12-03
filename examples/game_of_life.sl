@@ -5,6 +5,7 @@ import stdlib/io.sl
 import stdlib/mem.sl
 import stdlib/time.sl
 import stdlib/term.sl
+import stdlib/bufio.sl
 
 #macro WIDTH `40` emit ;
 #macro HEIGHT `24` emit ;
@@ -71,8 +72,10 @@ word count_neighbors
 end
 
 #print_cell [* | state] -> [*]
+# Into the stdout writer's buffer: a frame goes out in one write, not one
+# per cell.
 word print_cell
-    if 35 putc else 46 putc end
+    bw_stdout swap if 35 else 46 end bw_char drop
 end
 
 #print_board [* | grid] -> [*]
@@ -88,12 +91,12 @@ word print_board
             1 +
         end
         drop
-        10 putc
+        bw_stdout bw_cr drop
         1 +
     end
     drop
     drop
-    10 putc
+    bw_stdout bw_cr bw_flush drop
 end
 
 #evolve [*, state | neighbors] -> [* | new_state]

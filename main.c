@@ -17944,6 +17944,39 @@ static void ir_kill(IrBuilder *b, int v) {
 
 static void ir_prune_unreachable(IrBuilder *b);
 
+/* Values nothing reads, made by instructions that do nothing else (no
+ * memory read that may fault, no division, no call): dropped, and what
+ * only they read with them (the uses later choices count are then the
+ * real ones: a load only a test reads is the test's operand). */
+static void ir_drop_unused(IrBuilder *b) {
+    for (bool changed = true; changed;) {
+        changed = false;
+        int *uses = ir_use_counts(b);
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            IrBlock *blk = &b->blocks[b->order.data[oi]];
+            for (size_t i = blk->insns.len; i-- > 0;) {
+                int v = blk->insns.data[i];
+                IrValue *val = &b->values.data[v];
+                if (uses[v]) continue;
+                switch (val->kind) {
+                    case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL:
+                    case IRK_SHR: case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_ADDR: case IRK_MIN:
+                    case IRK_MAX: case IRK_UMIN: case IRK_UMAX: case IRK_ABS: case IRK_SEL: case IRK_SLOAD: case IRK_RLOAD:
+                        break;
+                    default:
+                        continue;
+                }
+                if (val->a >= 0) uses[val->a]--;
+                if (val->b >= 0) uses[val->b]--;
+                if (val->c >= 0) uses[val->c]--;
+                ir_kill(b, v);
+                changed = true;
+            }
+        }
+        free(uses);
+    }
+}
+
 /* Instructions an if-conversion may run on both ways: cheap, no memory, no traps. */
 static bool ir_speculable(IrValue *v) {
     switch (v->kind) {
@@ -23292,6 +23325,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_fold_addresses);
     IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);
+    IR_PASS(ir_drop_unused);
     ir_verify(b, def->name, "after the passes");
     return true;
 }

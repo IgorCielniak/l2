@@ -24,6 +24,18 @@ word pick8 2dup 8 * swap -8 band swap >= if drop else nip end end noinline
 #ge4 [*, x | n] -> [* | f]
 word ge4 4 * swap -8 band swap >= end noinline
 
+# a first fit over a list of [size|flag, next] blocks: the masked size
+# goes when its test reads the header itself (the load then the test's)
+#first_fit [*, list | n] -> [* | block]
+word first_fit
+    8 * swap
+    begin
+        dup 0 == if nip break end
+        dup @ -2 band 2 pick >= if nip break end
+        8 + @
+    again
+end noinline
+
 # <= : as it was
 #le8 [*, x | n] -> [* | f]
 word le8 8 * swap -8 band swap <= end noinline
@@ -36,5 +48,10 @@ word main
     15 2 pick8 puti 32 putc 16 2 pick8 puti cr
     13 3 ge4 puti 12 3 ge4 puti 8 2 ge4 puti cr
     15 1 le8 puti 7 1 le8 puti 16 2 le8 puti cr
+    48 alloc
+    dup 17 ! dup 8 + over 16 + ! dup 16 + 24 ! dup 24 + over 32 + ! dup 32 + 41 ! dup 40 + 0 !
+    dup dup 2 first_fit swap - puti 32 putc dup dup 3 first_fit swap - puti 32 putc
+    dup dup 5 first_fit swap - puti 32 putc dup 6 first_fit puti cr
+    48 free
     0
 end

@@ -16426,6 +16426,7 @@ typedef struct {
     IntVec ret_vals;
     bool ret_mem;          /* ret: after a call (the cells are no longer the word's start's) */
     int ret_adj;           /* ret of a register body: cells r12 goes back up */
+    int ret_off;           /* ret: r12's offset in cells there (calls moved it) */
     bool has_state, started;
     bool flat;             /* the data stack all in memory at entry (ways in write theirs back) */
     IrState state;         /* at entry: vals, rvals and locals are its params */
@@ -16819,6 +16820,7 @@ static void ir_ret(IrBuilder *b) {
     cur->term = IRT_RET;
     cur->ret_base = b->st.base;
     cur->ret_mem = b->st.mem;
+    cur->ret_off = b->st.off;
     VEC_INIT(&cur->ret_vals);
     if (g_ir_regmode) {
         /* the cells of its arguments it left alone are results too */
@@ -20299,6 +20301,7 @@ static void ir_merge_blocks(IrBuilder *b) {
             blk->ret_vals = t->ret_vals;
             blk->ret_mem = t->ret_mem;
             blk->ret_adj = t->ret_adj;
+            blk->ret_off = t->ret_off;
             VEC_INIT(&t->then_e.args);
             VEC_INIT(&t->else_e.args);
             VEC_INIT(&t->ret_vals);
@@ -21308,6 +21311,7 @@ static void ir_dup_returns(IrBuilder *b) {
         blk->ret_base = r->ret_base;
         blk->ret_mem = r->ret_mem;
         blk->ret_adj = r->ret_adj;
+        blk->ret_off = r->ret_off;
         blk->ret_vals = vals;
     }
     ir_prune_unreachable(b);
@@ -25093,6 +25097,7 @@ static int ir_clone_block(IrBuilder *b, int src, int at) {
     t->ret_base = s->ret_base;
     t->ret_mem = s->ret_mem;
     t->ret_adj = s->ret_adj;
+    t->ret_off = s->ret_off;
     for (size_t i = 0; i < s->ret_vals.len; i++) {
         int x = s->ret_vals.data[i];
         IR_MAP(x);
@@ -25716,6 +25721,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             if (op->kind == OP_WORD && op->data.word && strcmp(op->data.word, def->name) == 0) self = true;
         }
         bool found = false;
+        char *built_why = NULL;
         if (!self) {
             IrBuilder b;
             OpVec ops;
@@ -25726,12 +25732,15 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
                 for (size_t oi = 0; oi < b.order.len; oi++) {
                     IrBlock *t = &b.blocks[b.order.data[oi]];
                     if (t->term == IRT_RET && t->ret_base > in) in = t->ret_base;
+                    /* (cells calls before it took: r12 moved up) */
+                    if (t->term == IRT_RET && t->ret_off > in) in = t->ret_off;
                 }
                 if (in < 0) in = 0;
                 for (size_t oi = 0; oi < b.order.len && same; oi++) {
                     IrBlock *t = &b.blocks[b.order.data[oi]];
                     if (t->term != IRT_RET) continue;
-                    int o = in - t->ret_base + (int)t->ret_vals.len;
+                    /* (the cells calls before it left below r12 too) */
+                    int o = in - t->ret_base + (int)t->ret_vals.len - t->ret_off;
                     if (out < 0) out = o;
                     else if (out != o) same = false;
                 }
@@ -25740,9 +25749,15 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
                     rw->in = in;
                     rw->out = out;
                     found = ir_register_body_ok(ctx, def, in, out, NULL);
+                    if (!found && g_ir_reg_fail) built_why = str_dup(g_ir_reg_fail);
+                } else if (!same) {
+                    built_why = str_dup("no effect comment, and its code's returns leave different cells");
+                } else {
+                    built_why = str_printf("no effect comment, and its code takes %d cells and leaves %d (6 and 4 at most)",
+                                           in, out);
                 }
             } else {
-                free(b.fail);
+                built_why = b.fail;
             }
         }
         for (int in = 0; self && in <= 4 && !found; in++) {
@@ -25755,10 +25770,10 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!found) {
             rw->in = rw->out = -1;
             strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
-            ir_reg_why(def->name, str_dup(self ? "calls itself, and no effect of a few cells bears out"
-                                               : "no effect comment, and its code's returns leave different cells"
-                                                 " (or more than 6 taken, 4 left)"));
+            ir_reg_why(def->name, built_why ? built_why : str_dup("calls itself, and no effect of a few cells bears out"));
+            built_why = NULL;
         }
+        free(built_why);
     }
     /* checked once each; again only those calling a word that left the set */
     StrVec *callees = ir_calloc(cands.len + 1, sizeof(StrVec));

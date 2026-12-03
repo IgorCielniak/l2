@@ -12080,6 +12080,11 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         ct_map_put(o, ct_str_key("end_line"), ct_make_int(g_emit_loc->line));
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_emit_loc->column + 1));
         ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
+    } else if (strcmp(category, "ct_execution_error") == 0 && !g_ct_op_loc && g_recovery_vm && g_recovery_vm->parser
+               && g_recovery_vm->parser->has_last_token) {
+        /* An error of an immediate word's own code: at the last token read
+         * (the input it took included), as the report. */
+        ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(&g_recovery_vm->parser->last_token));
     } else {
         ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(point && point->has_token ? &point->token
                                                                    : point && point->has_last ? &point->last : &none));

@@ -1644,7 +1644,7 @@ struct Parser {
         char *begin_label;
         char *loop_label;
         char *break_label;      /* a `for`'s `break` target (after its end), made at the first break */
-        SourceLocation *with_loc;   /* a `with`: where its frame code is (the `with` token) */
+        SourceLocation *with_loc;   /* a `with`: where its frame code is (its first name) */
         int line;
         int column;
         StrVec with_names;
@@ -42870,6 +42870,9 @@ static bool with_name_valid(const char *t) {
 static void parser_handle_with(Parser *parser, Token with_token) {
     StrVec names;
     VEC_INIT(&names);
+    /* The frame's code is placed at the first name (as the Python
+     * compiler's, whose tokens it derives from that name). */
+    Token first_name = with_token;
     bool closed = false;
     while (!parser_eof(parser)) {
         Token tok = parser_next_token(parser);
@@ -42886,6 +42889,7 @@ static void parser_handle_with(Parser *parser, Token with_token) {
             fprintf(stderr, "[error] [parser-with-invalid] duplicate variable name in 'with'\n");
             exit(1);
         }
+        if (!names.len) first_name = tok;
         VEC_PUSH(&names, str_dup(tok.lexeme));
     }
     if (!closed) {
@@ -42903,13 +42907,11 @@ static void parser_handle_with(Parser *parser, Token with_token) {
         fprintf(stderr, "[error] [parser-with-invalid] unterminated 'with' block (missing 'end')\n");
         exit(1);
     }
-    /* The frame's code is the `with`'s (as the Python compiler's tokens
-     * derived from it). */
     char *enter = str_printf("__with_enter_%zu", names.len);
     Op enter_op = {0};
     enter_op.kind = OP_WORD;
     enter_op.data.word = str_dup(parser_with_word(parser, enter));
-    enter_op.loc = location_for_token(parser, with_token);
+    enter_op.loc = location_for_token(parser, first_name);
     parser_emit_op(parser, enter_op);
     free(enter);
     parser_with_word(parser, "__with_leave");
@@ -42922,10 +42924,10 @@ static void parser_handle_with(Parser *parser, Token with_token) {
     VEC_INIT(&injected);
     for (size_t i = names.len; i-- > 0;) {
         char *cell = str_printf("__wl_0_%zu", i);
-        VEC_PUSH(&injected, token_copy_with(&with_token, parser_with_word(parser, cell)));
+        VEC_PUSH(&injected, token_copy_with(&first_name, parser_with_word(parser, cell)));
         free(cell);
-        VEC_PUSH(&injected, token_copy_with(&with_token, "swap"));
-        VEC_PUSH(&injected, token_copy_with(&with_token, "!"));
+        VEC_PUSH(&injected, token_copy_with(&first_name, "swap"));
+        VEC_PUSH(&injected, token_copy_with(&first_name, "!"));
     }
     parser_inject_tokens(parser, &injected);
     names.data = NULL;

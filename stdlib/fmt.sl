@@ -188,8 +188,11 @@ end
 # Appends the digits of the unsigned n in base, in upper case when upper
 # is nonzero.
 word __fmt_put_digits
-    if "0123456789ABCDEF" else "0123456789abcdef" end drop
-    with sb n base table in
+    # what a digit past 9 adds to its value: 'A' - 10 or 'a' - 10 (computed,
+    # not read from a string: at compile time a string literal is one
+    # value, not an address)
+    if 55 else 87 end
+    with sb n base letter in
         n @ base @ __fmt_ndigits
         with count in
             sb @ count @ strbuf_reserve drop
@@ -197,7 +200,7 @@ word __fmt_put_digits
             n @
             count @ for
                 swap 1 - swap
-                dup base @ u% table @ + c@
+                dup base @ u% dup 10 < if 48 + else letter @ + end
                 2 pick swap c!
                 base @ u/
             end

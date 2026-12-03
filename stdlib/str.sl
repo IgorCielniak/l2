@@ -377,7 +377,9 @@ word int>base
         stop @ n @
         begin
             swap 1 - swap
-            dup base @ u% "0123456789abcdefghijklmnopqrstuvwxyz" drop + c@
+            # (a digit computed, not read from a string: at compile time a
+            # string literal is one value, not an address)
+            dup base @ u% dup 10 < if 48 + else 87 + end
             2 pick swap c!
             base @ u/
             dup 0 == if break end

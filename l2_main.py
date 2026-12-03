@@ -224,6 +224,29 @@ class _CtLimits:
         return False
 
 
+# The Python recursion limit while the compile-time VM runs a program (main,
+# eval): deep enough for 100000 nested calls of an ordinary word.
+_CT_RUNTIME_RECURSION_LIMIT = 1_000_000
+
+
+def _with_frame_asm(name: str) -> List[str]:
+    """The code of a `with` frame word (`__with_enter_N`, `__with_leave`,
+    `__wl_D_K`, see Parser.with_word): rbp points at the current frame,
+    which holds the caller's rbp, and the cells are below it."""
+    if name == "__with_leave":
+        return ["    mov r13, rbp", "    mov rbp, [r13]", "    add r13, 8"]
+    if name.startswith("__with_enter_"):
+        count = int(name[len("__with_enter_"):])
+        return ["    sub r13, 8", "    mov [r13], rbp", "    mov rbp, r13", f"    sub r13, {8 * count}"]
+    depth_text, slot_text = name[len("__wl_"):].split("_")
+    depth, slot = int(depth_text), int(slot_text)
+    if depth == 0:
+        lines = [f"    lea rax, [rbp - {8 * (slot + 1)}]"]
+    else:
+        lines = ["    mov rax, rbp"] + ["    mov rax, [rax]"] * depth + [f"    lea rax, [rax - {8 * (slot + 1)}]"]
+    return lines + ["    sub r12, 8", "    mov [r12], rax"]
+
+
 def _ct_depth_error(depth: int, name: str) -> "ParseError":
     return ParseError(f"compile-time recursion is too deep: {depth} nested calls, the last of '{name}' "
                       "(--ct-max-depth raises the limit)", code="ct-recursion-limit")
@@ -3502,6 +3525,9 @@ _PARSE_LITERAL_NOT_LITERAL = object()
 _PARSE_LITERAL_CACHE: Dict[str, Any] = {}
 
 
+_object_setattr = object.__setattr__
+
+
 class Definition:
     __slots__ = ('name', 'body', 'immediate', 'compile_only', 'runtime_only', 'terminator', 'inline',
                  'preserve', 'stack_inputs', 'stack_outputs', 'effect_exact', 'effect_comment', '_label_positions',
@@ -3535,6 +3561,16 @@ class Definition:
         # The `:type` tags of the top input and output in the effect comment
         # (-W typed-effects).
         self.effect_tags = ("", "")
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        _object_setattr(self, name, value)
+        if name == "body":
+            # A new body (the optimizer's): what the compile-time VM worked
+            # out for the old one (label positions, resolved words) is stale.
+            _object_setattr(self, "_label_positions", None)
+            _object_setattr(self, "_for_pairs", None)
+            _object_setattr(self, "_words_resolved", False)
+            _object_setattr(self, "_merged_runs", None)
 
 
 class AsmDefinition:
@@ -6778,38 +6814,22 @@ class Parser:
         if self.dictionary.lookup(name) is not None:
             return name
         word = Word(name=name)
-        if name == "__with_leave":
-            def _emit(builder: FunctionEmitter) -> None:
-                builder.emit("    mov r13, rbp")
-                builder.emit("    mov rbp, [r13]")
-                builder.emit("    add r13, 8")
 
+        def _emit(builder: FunctionEmitter) -> None:
+            for line in _with_frame_asm(name):
+                builder.emit(line)
+
+        if name == "__with_leave":
             def _ct(vm: CompileTimeVM) -> None:
                 vm.with_frame_leave()
         elif name.startswith("__with_enter_"):
             count = int(name[len("__with_enter_"):])
-
-            def _emit(builder: FunctionEmitter, count: int = count) -> None:
-                builder.emit("    sub r13, 8")
-                builder.emit("    mov [r13], rbp")
-                builder.emit("    mov rbp, r13")
-                builder.emit(f"    sub r13, {8 * count}")
 
             def _ct(vm: CompileTimeVM, count: int = count) -> None:
                 vm.with_frame_enter(count)
         else:
             depth_text, slot_text = name[len("__wl_"):].split("_")
             depth, slot = int(depth_text), int(slot_text)
-
-            def _emit(builder: FunctionEmitter, depth: int = depth, slot: int = slot) -> None:
-                if depth == 0:
-                    builder.emit(f"    lea rax, [rbp - {8 * (slot + 1)}]")
-                else:
-                    builder.emit("    mov rax, rbp")
-                    for _ in range(depth):
-                        builder.emit("    mov rax, [rax]")
-                    builder.emit(f"    lea rax, [rax - {8 * (slot + 1)}]")
-                builder.push_from("rax")
 
             def _ct(vm: CompileTimeVM, depth: int = depth, slot: int = slot) -> None:
                 vm.push(vm.with_frame_cell(depth, slot))
@@ -9318,14 +9338,18 @@ class CTMemory:
 
     # -- allocation --------------------------------------------------------
 
-    def allocate(self, size: int) -> int:
-        """Allocate a zero-filled region, return its real address.
+    def allocate(self, size: int, align: int = 0) -> int:
+        """Allocate a zero-filled region, return its real address (a
+        multiple of align when it is above 16).
         Adds padding to mimic real mmap which always gives full pages."""
         if size <= 0:
             size = 1
-        buf = ctypes.create_string_buffer(size + 16)  # padding for null terminators
+        extra = align if align > 16 else 0
+        buf = ctypes.create_string_buffer(size + 16 + extra)  # padding for null terminators
         addr = ctypes.addressof(buf)
         self._buffers.append(buf)
+        if extra:
+            addr = (addr + align - 1) // align * align
         return addr
 
     def store_string(self, s: str) -> Tuple[int, int]:
@@ -9980,6 +10004,10 @@ class CompileTimeVM:
         self._ct_host_source_text: Optional[str] = None
         self._ct_host_source_buf: Optional[Any] = None
         self._ctypes_struct_cache: Dict[str, Any] = {}
+        # Words being compiled by _compile_raw_jit: the cell of each that
+        # will hold its address.
+        self._raw_jit_pending: Dict[str, int] = {}
+        self._raw_jit_done: List[str] = []
         self._in_fork_child: bool = False
         self.current_location: Optional[SourceLocation] = None
         # Coroutine JIT support: save buffer for callee-saved regs (lazily allocated)
@@ -10345,10 +10373,19 @@ class CompileTimeVM:
             "resz": 64,
         }
         pending_labels: List[str] = []
+        # The alignment an `align N` / `alignb N` line asks of the data after it.
+        align = 0
 
         for raw_line in data_lines:
             line = raw_line.split(";", 1)[0].strip()
             if not line:
+                continue
+            align_parts = line.split()
+            if align_parts[0].lower() in ("align", "alignb") and len(align_parts) >= 2:
+                parsed_align = self._parse_data_scalar(align_parts[1])
+                align = int(parsed_align) if parsed_align is not None else 0
+                if align < 2 or align & (align - 1):
+                    align = 0
                 continue
 
             labels, remainder = self._consume_data_labels(line)
@@ -10357,6 +10394,7 @@ class CompileTimeVM:
                     pending_labels.append(label_name)
             if not remainder:
                 continue
+            line_align, align = align, 0
 
             if not pending_labels:
                 continue
@@ -10411,7 +10449,7 @@ class CompileTimeVM:
                     count = 0
                 total = max(0, count * max(0, repeat_count))
                 # (zero-filled: nothing to write)
-                addr = self.memory.allocate(unit * total if total > 0 else unit)
+                addr = self.memory.allocate(unit * total if total > 0 else unit, line_align)
                 for name in target_labels:
                     self._bss_symbols[name] = addr
                 continue
@@ -10421,7 +10459,7 @@ class CompileTimeVM:
                 values = base_values * rep if rep > 0 else []
 
             byte_count = unit * len(values)
-            addr = self.memory.allocate(byte_count if byte_count > 0 else unit)
+            addr = self.memory.allocate(byte_count if byte_count > 0 else unit, line_align)
             for name in target_labels:
                 self._bss_symbols[name] = addr
 
@@ -10613,10 +10651,11 @@ class CompileTimeVM:
                 self._dlopen(lib_name)
             self._notify_eval_runtime_bridges()
 
-            # Deep word chains need extra Python stack depth.
-            old_limit = sys.getrecursionlimit()
-            if old_limit < 10000:
-                sys.setrecursionlimit(10000)
+            # Deep word chains need extra Python stack depth: about three
+            # frames a call, a few hundred thousand calls (l2c's VM stack
+            # takes some two million).
+            if sys.getrecursionlimit() < _CT_RUNTIME_RECURSION_LIMIT:
+                sys.setrecursionlimit(_CT_RUNTIME_RECURSION_LIMIT)
         else:
             self._reset_mmap_leak_tracker(False)
         try:
@@ -10709,9 +10748,8 @@ class CompileTimeVM:
                 self._dlopen(lib_name)
             self._notify_eval_runtime_bridges()
 
-            old_limit = sys.getrecursionlimit()
-            if old_limit < 10000:
-                sys.setrecursionlimit(10000)
+            if sys.getrecursionlimit() < _CT_RUNTIME_RECURSION_LIMIT:
+                sys.setrecursionlimit(_CT_RUNTIME_RECURSION_LIMIT)
             self._repl_initialized = True
             self._repl_libs = list(libs or [])
         else:
@@ -11052,7 +11090,16 @@ class CompileTimeVM:
                 "uint64_t": ctypes.c_uint64,
                 "size_t": ctypes.c_size_t,
                 "ssize_t": ctypes.c_ssize_t,
-                "char": ctypes.c_char,
+                # (integers: c_char would give bytes)
+                "char": ctypes.c_byte,
+                "signed char": ctypes.c_byte,
+                "unsigned char": ctypes.c_ubyte,
+                "bool": ctypes.c_bool,
+                "_Bool": ctypes.c_bool,
+                "short": ctypes.c_short,
+                "short int": ctypes.c_short,
+                "unsigned short": ctypes.c_ushort,
+                "unsigned short int": ctypes.c_ushort,
                 "char*": ctypes.c_void_p,
                 "void*": ctypes.c_void_p,
                 "double": ctypes.c_double,
@@ -11074,6 +11121,15 @@ class CompileTimeVM:
         self._ctypes_struct_cache[struct_name] = struct_cls
         return struct_cls
 
+    def _by_value_struct(self, type_name: Optional[str]) -> Optional[str]:
+        """The cstruct a C type passes by value (`struct Pt`, or a cstruct's
+        own name: `Vec` of a typedef'd struct), else None."""
+        if not type_name or type_name.endswith("*"):
+            return None
+        if type_name.startswith("struct "):
+            return type_name[len("struct "):].strip()
+        return type_name if type_name in self.parser.cstruct_layouts else None
+
     def _resolve_ctype(self, type_name: str) -> Any:
         """Map a C type name string to a ctypes type."""
         import ctypes
@@ -11086,6 +11142,9 @@ class CompileTimeVM:
         ctype_map = self._get_ctype_map()
         if t in ctype_map:
             return ctype_map[t]
+        # A cstruct's own name (a typedef'd struct, `Vec` for struct Vec).
+        if t in self.parser.cstruct_layouts:
+            return self._resolve_struct_ctype(t)
         # Default to c_long (64-bit on Linux x86-64)
         return ctypes.c_long
 
@@ -11217,17 +11276,18 @@ class CompileTimeVM:
 
         # Stack-ABI bridges: these words mutate the native stack pointer rather than
         # returning normal C values, so call the explicit compute helpers.
-        if name == "eval":
+        if name in ("eval", "eval_file"):
             source_len = int(self.pop())
             source_addr = int(self.pop())
-            bridge = self._dl_func_cache.get("__bridge_l2_eval_compute")
+            symbol = "l2_eval_compute" if name == "eval" else "l2_eval_file_compute"
+            bridge = self._dl_func_cache.get(f"__bridge_{symbol}")
             if bridge is None:
-                bridge = self._dlsym("l2_eval_compute")
+                bridge = self._dlsym(symbol)
                 if bridge is None:
-                    raise ParseError("extern 'eval' requires symbol 'l2_eval_compute'", code="ct-extern-unavailable")
+                    raise ParseError(f"extern '{name}' requires symbol '{symbol}'", code="ct-extern-unavailable")
                 bridge.restype = ctypes.c_uint64
                 bridge.argtypes = [ctypes.c_void_p, ctypes.c_longlong, ctypes.c_uint64]
-                self._dl_func_cache["__bridge_l2_eval_compute"] = bridge
+                self._dl_func_cache[f"__bridge_{symbol}"] = bridge
             self.r12 = int(bridge(source_addr, source_len, int(self.r12)))
             return
 
@@ -11341,9 +11401,8 @@ class CompileTimeVM:
                 raw_int = _to_i64(int(raw))
                 double_val = _get_struct().unpack("d", _get_struct().pack("q", raw_int))[0]
                 call_args.append(double_val)
-            elif arg_type is not None and arg_type.startswith("struct ") and not arg_type.endswith("*"):
-                struct_name = arg_type[len("struct "):].strip()
-                struct_ctype = self._resolve_struct_ctype(struct_name)
+            elif self._by_value_struct(arg_type) is not None:
+                struct_ctype = self._resolve_struct_ctype(self._by_value_struct(arg_type))
                 call_args.append(struct_ctype.from_address(int(raw)))
             elif isinstance(raw, str):
                 # A compile-time string: a NUL-terminated copy the VM keeps.
@@ -11354,14 +11413,16 @@ class CompileTimeVM:
                 call_args.append(int(raw))
 
         result = func(*call_args)
+        if result is None and func._ct_ret_type is not None:
+            result = 0      # (a NULL pointer: ctypes gives None)
 
         if outputs > 0 and result is not None:
             ret_type = _canonical_c_type_name(func._ct_signature[1]) if func._ct_signature else None
             if ret_type in ("float", "double"):
                 int_bits = _get_struct().unpack("q", _get_struct().pack("d", float(result)))[0]
                 self.push(int_bits)
-            elif ret_type is not None and ret_type.startswith("struct "):
-                struct_name = ret_type[len("struct "):].strip()
+            elif self._by_value_struct(ret_type) is not None:
+                struct_name = self._by_value_struct(ret_type)
                 layout = self.parser.cstruct_layouts.get(struct_name)
                 if layout is None:
                     raise ParseError(f"unknown cstruct '{struct_name}' used in extern return type", code="extern-type-invalid")
@@ -11517,6 +11578,13 @@ class CompileTimeVM:
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
             raise _rewrap_error(exc, CompileTimeError, notes=notes, default_code="ct-word-failed",
                                 fallback_origin=_origin_from_location(self.current_location)) from None
+        except RecursionError:
+            # The interpreter's own stack is full (runtime mode, which has no
+            # --ct-max-depth): an error of the program, as l2c's full stack.
+            raise CompileTimeError(
+                f"recursion is too deep: {len(self.call_stack)} nested calls, the last of '{word.name}' "
+                "(the compile-time VM's stack is full)", code="ct-recursion-limit",
+                origin=_origin_from_location(self.current_location)) from None
         except Exception as exc:
             stack_chain = " -> ".join(self.call_stack)
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
@@ -11717,6 +11785,21 @@ class CompileTimeVM:
         self._jit_code_pages.append((ptr, page_size))
         return ptr
 
+    def _word_pointer_address(self, word: Word) -> int:
+        """What `&word` pushes in runtime mode: the word's native code, or,
+        for a word that code cannot be made of here, an address of its own
+        that `call` and `jmp` (through the handle table) run in the VM."""
+        try:
+            return self._compile_raw_jit(word)
+        except ParseError as exc:
+            if exc.code != "ct-jit-failed":
+                raise
+        key = f"__raw_vm_{word.name}"
+        addr = self._jit_cache.get(key)
+        if addr is None:
+            addr = self._jit_cache[key] = self.memory.allocate(8)
+        return addr
+
     def _compile_raw_jit(self, word: Word) -> int:
         """Compile a word into executable memory without a wrapper.
 
@@ -11768,7 +11851,28 @@ class CompileTimeVM:
                 lines.append(f"    {line}")
             lines.append("    ret")
         elif isinstance(definition, Definition):
-            lines.extend(self._compile_raw_definition_lines(word, definition))
+            # A call of the word from inside itself (or from a word it calls)
+            # goes through a cell that gets its address when it is done.
+            pending = self._raw_jit_pending
+            slot = pending[word.name] = self.memory.allocate(8)
+            done = self._raw_jit_done
+            start = len(done)
+            try:
+                lines.extend(self._compile_raw_definition_lines(word, definition))
+            except BaseException:
+                # The words compiled meanwhile may call this one through its
+                # cell, which stays empty: they go too.
+                for key in done[start:]:
+                    self._jit_cache.pop(key, None)
+                del done[start:]
+                raise
+            finally:
+                del pending[word.name]
+            ptr = self._jit_assemble_page(lines, f"raw_{word.name}")
+            CTMemory.write_qword(slot, ptr)
+            self._jit_cache[cache_key] = ptr
+            done.append(cache_key)
+            return ptr
         else:
             raise ParseError(f"cannot raw-JIT word '{word.name}'", code="ct-jit-failed")
 
@@ -11893,6 +11997,10 @@ class CompileTimeVM:
                             lines.append(f"    {ln}")
                         if end_lbl is not None:
                             lines.append(f"{end_lbl}:")
+                elif isinstance(wd, Definition) and wref.name in self._raw_jit_pending:
+                    # (recursion: the word's address is in its cell by the time this runs)
+                    lines.append(f"    mov rax, {self._raw_jit_pending[wref.name]}")
+                    lines.append("    call [rax]")
                 elif isinstance(wd, Definition):
                     # Call standard JIT'd sub-definition via output buffer
                     ck = f"__defn_jit_{wref.name}"
@@ -11917,6 +12025,10 @@ class CompileTimeVM:
                     lines.append(f"    mov rax, {out2_addr}")
                     lines.append("    mov r12, [rax]")
                     lines.append("    mov r13, [rax + 8]")
+                elif wref.name.startswith(("__with_enter_", "__with_leave", "__wl_")):
+                    # A `with` frame, on the return stack as in compiled code
+                    # (rbp is the caller's again after the frame's leave).
+                    lines.extend(_with_frame_asm(wref.name))
                 else:
                     raise ParseError(f"raw JIT: unsupported word '{wref.name}'", code="ct-jit-failed")
             elif opc == OP_WORD_PTR:
@@ -11925,9 +12037,12 @@ class CompileTimeVM:
                 tw = self.dictionary.lookup(target_name)
                 if tw is None:
                     raise ParseError(f"raw JIT: unknown word '{target_name}'", code="ct-jit-failed")
-                raw_addr = self._compile_raw_jit(tw)
                 lines.append("    sub r12, 8")
-                lines.append(f"    mov rax, {raw_addr}")
+                if target_name in self._raw_jit_pending:
+                    lines.append(f"    mov rax, {self._raw_jit_pending[target_name]}")
+                    lines.append("    mov rax, [rax]")
+                else:
+                    lines.append(f"    mov rax, {self._compile_raw_jit(tw)}")
                 lines.append("    mov [r12], rax")
             elif opc == OP_FOR_BEGIN:
                 pair = for_map.get(idx)
@@ -11974,6 +12089,8 @@ class CompileTimeVM:
                 lines.append(f"{al}:")
             elif opc == OP_FOR_DROP:
                 lines.append("    add r13, 8")
+            elif opc == OP_RET:
+                lines.append("    ret")
             else:
                 raise ParseError(f"raw JIT: unsupported opcode {opc} in '{word.name}'", code="ct-jit-failed")
 
@@ -11990,6 +12107,8 @@ class CompileTimeVM:
         defn = word.definition
         if not isinstance(defn, Definition):
             return None
+        if self.rstack_check:
+            return None     # (the VM checks each word's return stack)
         # Guard against infinite recursion (recursive words)
         compiling = getattr(self, "_djit_compiling", None)
         if compiling is None:
@@ -13388,7 +13507,7 @@ class CompileTimeVM:
                         )
                     if _runtime_mode:
                         # Push native code address so asm can jmp/call it
-                        addr = self._compile_raw_jit(target_word)
+                        addr = self._word_pointer_address(target_word)
                         _push(addr)
                         # Store reverse mapping so _rt_jmp can resolve back to Word
                         self._handles.objects[addr] = target_word
@@ -13452,7 +13571,14 @@ class CompileTimeVM:
                         del self.stack[saved:]
                     count = len(items)
                     buf_size = (count + 1) * 8
-                    addr = self.memory.allocate(buf_size)
+                    if _runtime_mode:
+                        # mmap'd, as in compiled code (free unmaps it)
+                        addr = _ct_linux_syscall(9, 0, buf_size, 3, 34, -1, 0)
+                        if addr == -1:
+                            raise ParseError("list literal: out of memory", code="ct-memory-limit")
+                        self._track_syscall_mmap(addr=addr, length=buf_size, result=addr)
+                    else:
+                        addr = self.memory.allocate(buf_size)
                     CTMemory.write_qword(addr, count)
                     for idx_item, val in enumerate(items):
                         CTMemory.write_qword(addr + 8 + idx_item * 8, val)
@@ -23560,6 +23686,8 @@ def _ct_static_assert(vm: CompileTimeVM) -> None:
 
 def _rt_exit(vm: CompileTimeVM) -> None:
     code = vm.pop_int()
+    if vm._in_fork_child:
+        os._exit(code & 0xFF)
     raise _CTVMExit(code)
 
 
@@ -23796,8 +23924,40 @@ def _rt_syscall(vm: CompileTimeVM) -> None:
         vm._track_syscall_munmap(addr=out[5], length=out[6], result=out[9])
     elif out[4] == 25:
         vm._track_syscall_mremap(old_addr=out[5], old_size=out[6], new_size=out[7], result=out[9])
+    elif out[4] in (56, 57) and out[9] == 0:
+        # The child of the program's fork: a copy of the compiler too,
+        # which must not go on compiling when the program's child ends.
+        vm._in_fork_child = True
     if out[2] == 1:
+        if vm._in_fork_child:
+            os._exit(out[3] & 0xFF)
         raise _CTVMExit(out[3])
+
+
+def _ct_syscall(vm: CompileTimeVM) -> None:
+    """`syscall` in compile-time code (l2c runs the word natively there):
+    [*, args ..., count | nr] -> [* | result], the kernel's result (-errno
+    on failure).  exit / exit_group end the compiler with that status, as
+    in l2c."""
+    nr = vm.pop_int()
+    count = max(0, min(6, vm.pop_int()))
+    args = [vm.pop_int() for _ in range(count)][::-1]
+    if nr in (60, 231):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(args[0] & 0xFF if args else 0)
+    sys.stdout.flush()      # (output the program wrote before, in order)
+    result = _ct_linux_syscall(nr, *(_to_i64(a) for a in args))
+    if result == -1:
+        result = -ctypes.get_errno()
+    if nr == 9:
+        vm._track_syscall_mmap(addr=result, length=args[1] if len(args) > 1 else 0, result=result)
+    elif nr == 11:
+        vm._track_syscall_munmap(addr=args[0] if args else 0, length=args[1] if len(args) > 1 else 0, result=result)
+    elif nr == 25:
+        vm._track_syscall_mremap(old_addr=args[0] if args else 0, old_size=args[1] if len(args) > 1 else 0,
+                                 new_size=args[2] if len(args) > 2 else 0, result=result)
+    vm.push(result)
 
 
 def _compile_syscall_stub(vm: CompileTimeVM) -> Any:
@@ -23995,6 +24155,8 @@ def _register_runtime_intrinsics(dictionary: Dictionary) -> None:
     }
     for name, func in _RT_MAP.items():
         dictionary.set_baseline_handler(name, "runtime_intrinsic", func)
+    if dictionary.baseline("syscall").compile_time_intrinsic is None:
+        dictionary.set_baseline_handler("syscall", "compile_time_intrinsic", _ct_syscall)
 
 
 def _register_compile_time_primitives(dictionary: Dictionary) -> None:

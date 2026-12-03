@@ -181,7 +181,7 @@ word __bw_digits
             n @
             count @ for
                 swap 1 - swap
-                dup base @ u% "0123456789abcdef" drop + c@
+                dup base @ u% dup 10 < if 48 + else 87 + end
                 2 pick swap c!
                 base @ u/
             end

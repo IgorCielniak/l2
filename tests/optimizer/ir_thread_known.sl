@@ -92,6 +92,11 @@ word mixed
     nip nip
 end noinline
 
+# an operation of values made before the join, one of them the test the
+# block above it ends with: it stays in the join
+#reads_test [*, p, a | b] -> [* | c]
+word reads_test not neg 2dup if 3 pick 7 ! end drop bxor nip end noinline
+
 word main
     3 5 twice_tested puti cr
     20 5 twice_tested puti cr
@@ -114,5 +119,6 @@ word main
     dup 2 -1 row_sum puti cr
     dup 1 1 around puti 32 putc dup 0 0 around puti 32 putc dup 3 2 around puti 32 putc dup 5 5 around puti cr 96 free
     4 20 mixed puti 32 putc -4 20 mixed puti 32 putc 4 3 mixed puti 32 putc -9 -9 mixed puti cr
+    8 alloc dup 5 0 reads_test puti 32 putc dup @ puti 32 putc dup 0 ! dup 5 3 reads_test puti 32 putc dup @ puti cr 8 free
     0
 end

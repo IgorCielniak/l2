@@ -1,0 +1,5 @@
+{
+  "description": "a jump to a register in :asm: jumps to it are not threaded into it; -O3 callers keep their values as across a call (the compile-time JIT does not take [rel .label])",
+  "ct_run_main": false,
+  "native_only": true
+}

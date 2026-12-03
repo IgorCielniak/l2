@@ -19467,6 +19467,8 @@ static void ir_hoist_join_ops(IrBuilder *b) {
                 IrBlock *dt = &b->blocks[di];
                 size_t pos = dt->insns.len;
                 if (dt->term == IRT_BRANCH && pos && dt->insns.data[pos - 1] == dt->cond) pos--;
+                /* (before the test the block ends with: not when it reads that) */
+                if (pos < dt->insns.len && ir_value_reads(&b->values.data[x], dt->insns.data[pos])) break;
                 VEC_PUSH(&dt->insns, 0);
                 memmove(&dt->insns.data[pos + 1], &dt->insns.data[pos], (dt->insns.len - 1 - pos) * sizeof(int));
                 dt->insns.data[pos] = x;
@@ -43430,11 +43432,19 @@ static void ao_label_positions(StrVec *lines, StrMap *pos) {
     }
 }
 
+static bool ao_is_gpr64(const char *name);
+
+/* (a jump to a register is not followed; a chain that comes round again
+ * leaves the target as it was) */
 static const char *ao_resolve_chain(const char *target, StrVec *lines, StrMap *pos) {
     StrMap seen;
     strmap_init(&seen);
     const char *cur = target;
-    while (!strmap_has(&seen, cur)) {
+    for (;;) {
+        if (strmap_has(&seen, cur)) {
+            cur = target;
+            break;
+        }
         strmap_set(&seen, cur, (void *)1);
         size_t at = (size_t)(intptr_t)strmap_get(pos, cur);
         if (!at) break;
@@ -43442,7 +43452,7 @@ static const char *ao_resolve_chain(const char *target, StrVec *lines, StrMap *p
         if (nxt < 0) break;
         AoInsn insn;
         if (!ao_parse(lines->data[nxt], &insn) || strcmp(insn.mnem, "jmp") != 0 || insn.nops != 1
-            || !ao_label_name(insn.ops[0], strlen(insn.ops[0]))) break;
+            || !ao_label_name(insn.ops[0], strlen(insn.ops[0])) || ao_is_gpr64(insn.ops[0])) break;
         static char held[16][128];      /* the targets followed (a chain is short) */
         static int slot = 0;
         snprintf(held[slot], sizeof held[slot], "%s", insn.ops[0]);

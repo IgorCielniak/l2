@@ -14048,6 +14048,8 @@ def _optimize_emitted_asm_text_uncached(
         return refs
 
     def _resolve_jmp_chain(target: str, arr: Sequence[str], lbl_pos: Dict[str, int]) -> str:
+        # (a jump to a register is not followed; a chain that comes round
+        # again leaves the target as it was)
         seen: Set[str] = set()
         cur = target
         while cur not in seen:
@@ -14064,7 +14066,7 @@ def _optimize_emitted_asm_text_uncached(
             if parsed is None:
                 return cur
             mnem, ops = parsed
-            if mnem != "jmp" or len(ops) != 1 or not _ASM_LABEL_NAME_RE.match(ops[0]):
+            if mnem != "jmp" or len(ops) != 1 or not _ASM_LABEL_NAME_RE.match(ops[0]) or ops[0] in _ASM_GPR64:
                 return cur
             cur = ops[0]
         return target

@@ -2,11 +2,12 @@ import stdlib.sl
 
 # A `for` loop of one block whose values are sums of its count, constants,
 # values from before it and its own running sums is replaced by their last
-# values in the SSA form (-O3): the counts' sum (odd and even counts, one
-# that wraps), a constant step, a step read from before the loop, k times
-# the count, two sums at once, a count of 0 or less (the loop not run);
-# kept as a loop when a value is carried from the step before (prev), a
-# step is not a sum (x * 2) or the loop does more (a store of the count).
+# values in the SSA form (-O3): the counts' sum (odd and even counts), a
+# multiple of it that wraps, a constant step, a step read from before the
+# loop, k times the count, two sums at once, a count of 0 or less (the
+# loop not run); kept as a loop when a value is carried from the step
+# before (prev), a step is not a sum (x * 2) or the loop does more (a
+# store of the count).
 # A store of one value to the bytes or cells the count walks over becomes
 # rep stos: bytes at p + count - 1, cells at p + 8 count - 8, bytes at
 # p + 40 - count (going up), a value from before the loop, with a sum; a
@@ -15,6 +16,10 @@ import stdlib.sl
 
 #tri [* | n] -> [* | s]
 word tri 0 swap for r@ + end end noinline
+
+# (k times the counts' sum past 2^64: it wraps as the loop's does)
+#big [* | n] -> [* | s]
+word big 0 swap for r@ 1099511627776 * + end end noinline
 
 #steps [*, x | n] -> [* | s]
 word steps 5 swap for 7 + end end noinline
@@ -60,7 +65,7 @@ word show for dup c@ puti 32 putc 1 + end drop cr end noinline
 
 word main
     0 tri puti 32 putc 1 tri puti 32 putc 10 tri puti 32 putc 11 tri puti 32 putc -3 tri puti cr
-    4294967296 tri puti 32 putc 6074001000 tri puti cr
+    1048576 big puti 32 putc 999999 big puti cr
     0 steps puti 32 putc 9 steps puti 32 putc -1 steps puti cr
     100 -3 4 by puti 32 putc 100 -3 0 by puti cr
     5 lin puti 32 putc 1 lin puti cr

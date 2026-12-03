@@ -16,6 +16,10 @@ word masked 2147483647 band dup 1000000 / swap 1000000 % end noinline
 #pow2 [* | x] -> [*, q | r]
 word pow2 1023 band dup 16 / swap 16 % end noinline
 
+# (by 2^k: a shift or an and, rax and rdx free for the values across it)
+#across [*, a, b | x] -> [*, p | q]
+word across 1023 band dup 8 / swap 4 % rot * -rot + swap end noinline
+
 #byte [* | p] -> [* | v]
 word byte c@ 7 % end noinline
 
@@ -78,6 +82,7 @@ word signed bor 8 / end noinline
 word main
     -1 masked puti 32 putc puti 32 putc 123456789 masked puti 32 putc puti cr
     -1 pow2 puti 32 putc puti 32 putc 77 pow2 puti 32 putc puti cr
+    5 7 -1 across puti 32 putc puti 32 putc 5 7 77 across puti 32 putc puti cr
     "zebra" drop byte puti 32 putc -1 shifted puti 32 putc 99999 shifted puti cr
     -1 rem_of_rem puti 32 putc 1000 1 joined puti 32 putc 1000 0 joined puti cr
     30 counts puti 32 putc 0 counts puti 32 putc -3 counts puti 32 putc 5 walk puti 32 putc -3 walk puti cr

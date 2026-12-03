@@ -1,0 +1,8 @@
+error[parser-struct-invalid]: unterminated struct definition (missing 'end')
+  --> struct_unterminated.sl:6:5
+    |
+  6 |     struct
+    |     ^^^^^^
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

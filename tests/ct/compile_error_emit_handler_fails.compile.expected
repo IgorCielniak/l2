@@ -1,0 +1,14 @@
+error[emission-main-missing]: missing 'main' definition
+  --> compile_error_emit_handler_fails.sl:11:28
+     |
+  11 | word mian helper puti cr 0 end
+     |                            ^^^
+     | = note: error recovery retry limit (8) reached
+error[recovery-operation-unavailable]: ct-recovery-resume is only available while a recoverable error is being dispatched
+  --> compile_error_emit_handler_fails.sl:7:66
+    |
+  7 |     drop "word helper 42 end" ct-definition-register-source drop ct-recovery-resume drop
+    |                                                                  ^
+    | = note: compile-time stack: fixer -> ct-recovery-resume
+
+2 error(s) emitted

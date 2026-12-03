@@ -19503,7 +19503,7 @@ class Assembler:
         if word is None:
             self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word",
                                       helps=self._unknown_word_helps(name))
-        if word.compile_only:
+        if word.compile_only or _word_compile_time_builtin_only(word):
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
         if getattr(word, "inline", False) or self._auto_inline(word):
@@ -19539,7 +19539,7 @@ class Assembler:
         if word is None:
             self._raise_compile_error(f"unknown word '{name}'", code="emission-unknown-word",
                                       helps=self._unknown_word_helps(name))
-        if word.compile_only:
+        if word.compile_only or _word_compile_time_builtin_only(word):
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
 
@@ -21504,6 +21504,13 @@ _CT_VALUE_STACK_WORDS = {
     "-rot": _ct_minus_rot, "nip": _ct_nip, "tuck": _ct_tuck, "2dup": _ct_2dup, "2drop": _ct_2drop,
 }
 _CT_VALUE_STACK_INTRINSICS = frozenset(_CT_VALUE_STACK_WORDS.values())
+
+
+def _word_compile_time_builtin_only(word: "Word") -> bool:
+    """A built-in stack word no source defined (a program without the
+    stdlib): only compile-time code has it."""
+    return (word.compile_time_intrinsic is not None and word.definition is None and word.intrinsic is None
+            and not getattr(word, "is_extern", False) and word.macro is None and word.runtime_intrinsic is None)
 
 
 def is_ct_api_word(name: str, word: "Word") -> bool:

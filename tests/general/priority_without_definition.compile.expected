@@ -1,0 +1,10 @@
+error[parser-priority-invalid]: priority 5 must be followed by definition/extern
+  --> priority_without_definition.sl:4:12
+    |
+  4 | priority 5 again
+    |            ^^^^^
+    | = note: priority directives must be immediately followed by a definition
+    |
+    = help: place `word`, `:asm`, `:py`, or `extern` right after `priority`
+
+1 error(s) emitted

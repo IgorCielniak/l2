@@ -18115,6 +18115,8 @@ class Assembler:
             runtime_defs = [
                 defn for defn in runtime_defs
                 if not getattr(defn, "inline", False) or getattr(defn, "preserve", False)
+                # (the entry point is emitted inline or not)
+                or defn.name == "main"
             ]
 
             if self._need_cfg:

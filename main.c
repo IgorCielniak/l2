@@ -12214,13 +12214,17 @@ static void recovery_publish_error(CompileTimeVM *vm, CtMap *payload) {
         CtValue c = ct_map_get_or_nil(diag.as.map, "category");
         if (c.kind == CT_STR && c.as.str[0]) category = c.as.str;
     }
-    /* The handlers' own code does not move where the error is reported. */
+    /* The handlers' own code does not move where the error is reported;
+     * an error of theirs is no emission error. */
     SourceLocation *saved_op_loc = g_ct_op_loc;
+    bool in_emission = g_in_emission;
+    g_in_emission = false;
     char *name = str_printf("compiler.error.%s", category);
     ct_event_publish(vm, name, ct_make_map(payload), NULL);
     free(name);
     ct_event_publish(vm, "compiler.error", ct_make_map(payload), NULL);
     g_ct_op_loc = saved_op_loc;
+    g_in_emission = in_emission;
 }
 
 /* The open chain of `stage` ends: compile.recovery.end when it started. */
@@ -12253,13 +12257,15 @@ typedef struct {
     Token at;
     bool at_set;
     int line, column;
+    bool in_emission;
 } DiagPlace;
 
 static DiagPlace diag_place_save(void) {
-    return (DiagPlace){g_ct_op_loc, g_diag_at, g_diag_at_set, g_diag_line, g_diag_column};
+    return (DiagPlace){g_ct_op_loc, g_diag_at, g_diag_at_set, g_diag_line, g_diag_column, g_in_emission};
 }
 
 static void diag_place_restore(DiagPlace place) {
+    g_in_emission = place.in_emission;
     g_ct_op_loc = place.op_loc;
     g_diag_at = place.at;
     g_diag_at_set = place.at_set;
@@ -30036,8 +30042,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             if (!word || word->definition != def) {
                 continue;
             }
-            /* An inline word lives in its callers (unless preserved). */
-            if (def->inline_def && !def->preserve_def) continue;
+            /* An inline word lives in its callers (unless preserved; the
+             * entry point is emitted inline or not). */
+            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
@@ -30077,8 +30084,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             }
             /* The built-in syscall is emitted where it is used. */
             if (def == g_builtin_syscall_def && g_cli_diagnostics) continue;
-            /* An inline asm word lives in its callers (unless preserved). */
-            if (def->inline_def && !def->preserve_def) continue;
+            /* An inline asm word lives in its callers (unless preserved; the
+             * entry point is emitted inline or not). */
+            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
@@ -30313,6 +30321,8 @@ static Emission cli_emit_module(Parser *parser, Dictionary *dict, bool debug) {
         g_recovery_terminal_note = NULL;
         g_recovery_terminal_dispatch = false;
         if (g_cli_diagnostics) l2_capture_begin();     /* (a failing handler's error is reported) */
+        DiagPlace error_place = diag_place_save();
+        const char *error_code = g_pending_error_code, *error_raised = g_last_raised_code;
         if (setjmp(handler_guard) == 0) {
             g_l2_exit_guard = &handler_guard;
             selected = recovery_dispatch(parser->ct_vm, "emit", point, text, &note);
@@ -30335,12 +30345,29 @@ static Emission cli_emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 parser->last_token = at->last;
                 parser->has_last_token = true;
             }
+            /* Each error at its own place, with its own code: the handler's
+             * at its compile-time code (not an emission error). */
+            DiagPlace handler_place = diag_place_save();
+            const char *handler_code = g_pending_error_code, *handler_raised = g_last_raised_code;
             g_error_published = true;
-            if (g_recovery_terminal_dispatch) diag_report_text(parser, text, g_recovery_terminal_note);
+            if (g_recovery_terminal_dispatch) {
+                diag_place_restore(error_place);
+                g_pending_error_code = error_code;
+                g_last_raised_code = error_raised;
+                diag_report_text(parser, text, g_recovery_terminal_note);
+            }
             g_error_published = true;
+            diag_place_restore(handler_place);
+            g_pending_error_code = handler_code;
+            g_last_raised_code = handler_raised;
             diag_report_text(parser, handler_text, NULL);
             g_error_published = true;
-            if (!g_recovery_terminal_dispatch) diag_report_text(parser, text, NULL);
+            if (!g_recovery_terminal_dispatch) {
+                diag_place_restore(error_place);
+                g_pending_error_code = error_code;
+                g_last_raised_code = error_raised;
+                diag_report_text(parser, text, NULL);
+            }
             diag_finish();
             exit(1);
         }
@@ -41027,6 +41054,7 @@ static void parser_run_loop(Parser *parser) {
             g_recovery_terminal_note = NULL;
             g_recovery_terminal_dispatch = false;
             DiagPlace error_place = diag_place_save();
+            const char *error_code = g_pending_error_code, *error_raised = g_last_raised_code;
             if (setjmp(handler_guard) == 0) {
                 g_l2_exit_guard = &handler_guard;
                 selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
@@ -41046,16 +41074,23 @@ static void parser_run_loop(Parser *parser) {
                 g_error_published = true;
                 bool first = g_recovery_terminal_dispatch;
                 DiagPlace handler_place = diag_place_save();
+                const char *handler_code = g_pending_error_code, *handler_raised = g_last_raised_code;
                 if (first) {
                     diag_place_restore(error_place);
+                    g_pending_error_code = error_code;
+                    g_last_raised_code = error_raised;
                     diag_report_text(parser, text, g_recovery_terminal_note);
                     diag_place_restore(handler_place);
+                    g_pending_error_code = handler_code;
+                    g_last_raised_code = handler_raised;
                 }
                 g_error_published = true;
                 diag_report_text(parser, handler_text, NULL);
                 g_error_published = true;
                 if (!ct_failed && !first) {
                     diag_place_restore(error_place);
+                    g_pending_error_code = error_code;
+                    g_last_raised_code = error_raised;
                     diag_report_text(parser, text, NULL);
                 }
                 diag_finish();

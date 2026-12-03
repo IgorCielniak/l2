@@ -1,0 +1,10 @@
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> with_nested_if_without_end.sl:14:1
+     |
+  14 | end
+     | ^^^
+     | = note: a definition was opened but not closed before end-of-file
+     |
+     = help: add a matching `end` for the current definition
+
+1 error(s) emitted

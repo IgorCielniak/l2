@@ -20359,6 +20359,17 @@ def macro_compile_time(ctx: MacroContext) -> Optional[List[Op]]:
     return None
 
 
+# Forms whose next token is a name, not code (`struct ret`: no leave of the
+# `with` block before it).
+_WITH_NAME_TAKING_FORMS = frozenset({"struct", "cstruct", "cunion", "field", "word", "label", "goto", "const",
+                                     ":asm", ":py", "extern", "macro"})
+
+
+# Forms other than the parser's block openers that an `end` closes (a
+# struct's `end` is not the `with`'s).
+_WITH_END_BLOCKS = frozenset({"match", "struct", "cstruct", "cunion"})
+
+
 def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     parser = ctx.parser
 
@@ -20416,6 +20427,10 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             # none of the body's blocks, this `end` is the `with`'s.
             later = parser._free_end_count(parser.pos) - (1 if in_definition else 0)
             missing = (outside_controls + 1 + depth - sum(begins)) - 1 - later
+            if id(tok) in parser._exact_end_tokens:
+                # An `end` an enclosing `with` gave an `if` it closed: it
+                # closes exactly that block.
+                missing = 0
             closed = 0
             while missing > 0 and depth > 0 and ifs and ifs[-1]:
                 chained.pop(depth, None)
@@ -20467,13 +20482,14 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if begins:
                 begins.pop()
                 ifs.pop()
-        elif tok.lexeme == "match" or tok.lexeme in parser.block_openers:
+        elif tok.lexeme in _WITH_END_BLOCKS or tok.lexeme in parser.block_openers:
             depth += 1
             begins.append(tok.lexeme == "begin")
             ifs.append(False)
             chain.on_open(depth)
         body.append(tok)
 
+    with_end = tok
     emitted_tokens: List[Token] = []
 
     def _emit_lex(lex: str, src_tok: Optional[Token] = None) -> None:
@@ -20539,11 +20555,12 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         elif lex in ("while", "for", "begin"):
             blocks.append(("loop", ()))
             chain.on_open(len(blocks))
-        elif lex == "match" or lex in parser.block_openers:
+        elif lex in _WITH_END_BLOCKS or lex in parser.block_openers:
             blocks.append(("other", ()))
             chain.on_open(len(blocks))
-        elif lex in ("ret", "jmp") or (lex in ("break", "continue")
-                                       and not any(kind == "loop" for kind, _ in blocks)):
+        elif (lex in ("ret", "jmp") or (lex in ("break", "continue")
+                                        and not any(kind == "loop" for kind, _ in blocks))) \
+                and not (i and body[i - 1].lexeme in _WITH_NAME_TAKING_FORMS):
             # Leaves this block (and returns or jumps, or exits a loop that
             # encloses it): drop our frame first.  A nested block adds its
             # own leave in front of this one.
@@ -20560,7 +20577,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if id(tok) in exact_ends:
                 parser._exact_end_tokens[id(emitted_tokens[-1])] = emitted_tokens[-1]
         i += 1
-    _emit_lex(parser.with_word("__with_leave"), template)
+    # (at the block's `end`, as l2c's parser leaves the block there)
+    _emit_lex(parser.with_word("__with_leave"), with_end)
 
     ctx.inject_token_objects(emitted_tokens)
     return None

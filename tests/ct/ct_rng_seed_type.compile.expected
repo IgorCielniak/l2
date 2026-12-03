@@ -1,0 +1,8 @@
+error[ct-argument-type]: ct-rng-seed: seed must be an integer, got string
+  --> ct_rng_seed_type.sl:4:15
+    |
+  4 | word seed "x" ct-rng-seed end
+    |               ^
+    | = note: compile-time stack: seed -> ct-rng-seed
+
+1 error(s) emitted

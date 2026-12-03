@@ -8009,7 +8009,7 @@ static uint64_t rng_below(L2Rng *r, uint64_t n) {
 static int64_t ct_rng_pop_int(CompileTimeVM *vm, const char *word, const char *argument) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT) {
-        char *msg = str_printf("%s: %s must be an integer, got %s", word, argument, ct_kind_name(v.kind));
+        char *msg = str_printf("[ct-argument-type] %s: %s must be an integer, got %s", word, argument, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
     return v.as.i64;
@@ -15083,7 +15083,7 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
         case OP_WORD_PTR: {
             Word *target = dictionary_lookup(ctx->dictionary, op->data.word);
             if (!target) {
-                fprintf(stderr, "[error] unknown word '%s' referenced by pointer\n", op->data.word);
+                fprintf(stderr, "[error] unknown word '%s' during emission\n", op->data.word);
                 exit(1);
             }
             if (target->is_extern) {
@@ -39635,7 +39635,14 @@ static DiagWhere diag_where_token(Parser *parser, const Token *t) {
     DiagWhere w = {0};
     if (!parser || !t || !t->lexeme) return w;
     size_t n = strlen(t->lexeme);
-    return diag_where_loc(location_for_token(parser, *t), strchr(t->lexeme, '\n') ? 1 : (int)n);
+    bool multiline = strchr(t->lexeme, '\n') != NULL;
+    if (!t->src && t->place_src && t->place_end > t->place_start) {
+        /* A token copied from another: the span of the one it was copied
+         * from (as the Python compiler's origin). */
+        n = (size_t)(t->place_end - t->place_start);
+        multiline = memchr(t->place_src + t->place_start, '\n', n) != NULL;
+    }
+    return diag_where_loc(location_for_token(parser, *t), multiline ? 1 : (int)n);
 }
 
 /* Line `line` of the file, or NULL. */

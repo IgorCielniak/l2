@@ -1303,6 +1303,10 @@ def _rewrap_error(exc: BaseException, cls: type, *, notes: Sequence[str] = (),
     inner = getattr(exc, "diagnostic", None)
     if isinstance(inner, Diagnostic) and inner.code:
         changes: Dict[str, Any] = {}
+        if inner.code == "ct-recursion-limit":
+            # (its message names the depth and the word: a stack of a
+            # thousand calls is no note, as l2c's)
+            notes = tuple(note for note in notes if not note.startswith("compile-time stack: "))
         extra = tuple(note for note in notes if note not in inner.notes)
         if extra:
             changes["notes"] = inner.notes + extra
@@ -20423,11 +20427,23 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
     outside_controls = sum(1 for entry in parser.control_stack
                            if not (isinstance(entry, dict) and entry.get("type") == "begin"))
+    lists_open: List[Token] = []      # the `[` list literals open in the body
     while True:
         if parser._eof():
             raise ParseError("unterminated 'with' block (missing 'end')", code="parser-with-invalid")
         tok = parser.next_token()
+        if tok.lexeme == "[":
+            lists_open.append(tok)
+        elif tok.lexeme == "]" and lists_open:
+            lists_open.pop()
         if tok.lexeme == "end":
+            if lists_open:
+                # (as the parser reports it: no `end` closes a list literal)
+                # (its frame, for the report's place notes)
+                parser._push_control({"type": "list", "label": "", "line": lists_open[-1].line,
+                                      "column": lists_open[-1].column})
+                raise ParseError("'end' inside an unclosed '[' list literal (missing ']')",
+                                 code="parser-control-mismatch", origin=tok.origin)
             if depth == 0:
                 break
             # Fewer `end`s follow than the open blocks need (the `with` one

@@ -1,0 +1,8 @@
+error[parser-with-invalid]: unterminated 'with' block (missing 'end')
+  --> with_struct_unterminated.sl:6:7
+    |
+  6 |     1 with x in struct ret
+    |       ^^^^
+    | = note: while parsing definition 'f'
+
+1 error(s) emitted

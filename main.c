@@ -1805,6 +1805,11 @@ static int g_diag_max_errors = 20;   /* --error-limit */
 /* The op the compile-time VM runs and the one being emitted (with its
  * word), for the location of their errors. */
 static SourceLocation *g_ct_op_loc = NULL;
+
+/* Set while compile-time code calls a word of its body (not a word called
+ * on its own, as an event's handler). */
+static bool g_ct_node_call = false;
+
 /* Where each word on the compile-time call stack was called from (by
  * depth): an unknown word is reported at its caller's call site. */
 static SourceLocation **g_ct_call_sites = NULL;
@@ -2616,7 +2621,10 @@ static bool ct_try_asm_io(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def)
         fflush(stdout);
         return true;
     }
-    if (asm_def && asm_def->effect_string_io) {
+    /* The stdlib's string writers (string-io words of other names run
+     * their code, their strings as cells). */
+    if (asm_def && asm_def->effect_string_io
+        && (strcmp(word->name, "write_buf") == 0 || strcmp(word->name, "ewrite_buf") == 0)) {
         CtValue v = ct_pop(vm);
         if (v.kind == CT_STR) {
             FILE *out = stdout;
@@ -3257,7 +3265,9 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                 fprintf(stderr, "[error] unknown word '%s' during compile-time execution\n", name);
                 exit(1);
             }
+            g_ct_node_call = true;
             ct_word_call(vm, word);
+            g_ct_node_call = false;
             ip++;
             continue;
         }
@@ -4041,18 +4051,26 @@ static void ct_profile_report(void) {
 }
 
 static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
+    /* (kept for the body: the begin event's handlers call words too) */
+    bool node_call = g_ct_node_call;
+    g_ct_node_call = false;
     if (!l2_events_enabled || g_ct_execute_quiet || (!l2_event_sub_len && !g_event_stream) || word->macro_body
         || word->macro_expansion
-        || (word->ct_intrinsic && !word->compile_time_override && ct_fast_dispatch_name(word->name))
+        || (node_call && word->ct_intrinsic && !word->compile_time_override && !word->immediate
+            && ct_fast_dispatch_name(word->name))
         || emit_word_undefined(word)) {
+        g_ct_node_call = node_call;
         ct_word_call_body(vm, word);
         return;
     }
     bool begin = event_wanted("ct.execute.begin"), end = event_wanted("ct.execute.end");
     if (!begin && !end) {
+        g_ct_node_call = node_call;
         ct_word_call_body(vm, word);
         return;
     }
+    /* (a call past --ct-max-depth fails before its begin event) */
+    if (!vm->runtime_mode && vm->call_stack.len >= g_ct_max_depth) ct_depth_error(vm, word->name);
     if (begin) {
         CtMap *payload = ct_map_new();
         ct_map_put(payload, ct_str_key("word"), ct_make_str(word->name));
@@ -4060,6 +4078,7 @@ static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
         ct_event_publish(vm, "ct.execute.begin", ct_make_map(payload), NULL);
     }
     if (!end) {
+        g_ct_node_call = node_call;
         ct_word_call_body(vm, word);
         return;
     }
@@ -4071,6 +4090,7 @@ static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
     g_ct_exec_frames[depth].name = word->name;
     g_ct_exec_frames[depth].runtime_mode = vm->runtime_mode;
     clock_gettime(CLOCK_MONOTONIC, &g_ct_exec_frames[depth].started);
+    g_ct_node_call = node_call;
     ct_word_call_body(vm, word);
     /* A handler that resumed an error may have unwound past this frame. */
     if (g_ct_exec_len > depth) {
@@ -4211,7 +4231,14 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     }
     /* (a running program runs a definition's own code: the built-in a
      * definition of the name inherits is compile-time code's) */
-    bool prefer_def = (word->definition && (word->immediate || word->compile_only
+    /* A stack, list or map word called from compile-time code runs the
+     * built-in unless the definition is immediate (as the Python VM's fast
+     * path for them; a handler of that name runs its definition when its
+     * event calls it). */
+    bool node_call = g_ct_node_call;
+    g_ct_node_call = false;
+    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
+    bool prefer_def = (word->definition && (word->immediate || (word->compile_only && !fast)
                                             || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)));
     /* (an operator without its definition: unknown, as below) */
     bool bare = !vm->runtime_mode && ct_word_bare_operator(word);
@@ -38499,9 +38526,27 @@ static bool parser_with_has_end(Parser *parser) {
     ElseChain chain;
     else_chain_init(&chain);
 #define WITH_POP_BLOCK() do { if (begin.len) { begins -= begin.data[--begin.len]; isif.len--; } } while (0)
+    IntVec lists;        /* the `[` list literals open (their token indexes) */
+    VEC_INIT(&lists);
     for (size_t i = parser->pos; i < n; i++) {
         const char *lx = toks[i].lexeme;
         if (!lx) continue;
+        if (strcmp(lx, "[") == 0) VEC_PUSH(&lists, (int)i);
+        else if (strcmp(lx, "]") == 0 && lists.len) lists.len--;
+        if (strcmp(lx, "end") == 0 && lists.len) {
+            /* No `end` closes a list literal: reported at the `end` (as the
+             * Python compiler's `with` finds it), inside the list's frame. */
+            parser->last_token = toks[lists.data[lists.len - 1]];
+            parser->has_last_token = true;
+            parser_push_control(parser, "list");
+            parser->last_token = toks[i];
+            g_error_token = toks[i];
+            g_error_token_set = true;
+            g_diag_at = toks[i];
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')\n");
+            exit(1);
+        }
         if (strcmp(lx, "end") == 0) {
             if (!depth) {
                 found = true;
@@ -38564,7 +38609,9 @@ static bool parser_with_has_end(Parser *parser) {
             depth--;
             WITH_POP_BLOCK();
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
-                   || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0) {
+                   || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0
+                   || strcmp(lx, "struct") == 0 || strcmp(lx, "cstruct") == 0 || strcmp(lx, "cunion") == 0) {
+            /* (a struct's `end` is its own) */
             else_chain_clear(&chain, ++depth);
             int is_begin = strcmp(lx, "begin") == 0;
             VEC_PUSH(&begin, is_begin);
@@ -41662,17 +41709,52 @@ static void parser_run_loop_body(Parser *parser) {
             bool effect_string_io = false;
             Token brace = parser_next_token(parser);
             if (brace.lexeme && strcmp(brace.lexeme, "(") == 0) {
+                /* `( effects NAME ... )` (or `effect`), names separated by
+                 * spaces or commas, case and `_`/`-` ignored: string-io
+                 * (string, strings, strings-io) is the one effect. */
+                int count = 0, names = 0;
+                bool closed = false;
                 while (!parser_eof(parser)) {
                     Token meta = parser_next_token(parser);
-                    if (!meta.lexeme) {
-                        break;
-                    }
+                    if (!meta.lexeme) break;
                     if (strcmp(meta.lexeme, ")") == 0) {
+                        closed = true;
                         break;
                     }
-                    if (strcmp(meta.lexeme, "string-io") == 0) {
-                        effect_string_io = true;
+                    char *lower = str_dup(meta.lexeme);
+                    for (char *c = lower; *c; c++) {
+                        *c = (char)tolower((unsigned char)*c);
+                        if (*c == '_') *c = '-';
                     }
+                    if (count++ == 0) {
+                        if (strcmp(lower, "effect") != 0 && strcmp(lower, "effects") != 0) {
+                            fprintf(stderr, "[error] [parser-effect-clause-invalid] effect clause must start with 'effect' "
+                                            "or 'effects', got '%s'\n", meta.lexeme);
+                            exit(1);
+                        }
+                    } else if (strcmp(meta.lexeme, ",") != 0) {
+                        if (strcmp(lower, "string") && strcmp(lower, "strings") && strcmp(lower, "string-io")
+                            && strcmp(lower, "strings-io")) {
+                            fprintf(stderr, "[error] [parser-effect-clause-invalid] unknown effect '%s' at %s\n",
+                                    meta.lexeme, parser_token_at(parser, meta));
+                            exit(1);
+                        }
+                        effect_string_io = true;
+                        names++;
+                    }
+                    free(lower);
+                }
+                if (!closed) {
+                    fprintf(stderr, "[error] [parser-effect-clause-invalid] unterminated effect clause in asm definition\n");
+                    exit(1);
+                }
+                if (!count) {
+                    fprintf(stderr, "[error] [parser-effect-clause-invalid] effect clause must include 'effect' or 'effects'\n");
+                    exit(1);
+                }
+                if (!names) {
+                    fprintf(stderr, "[error] [parser-effect-clause-invalid] effect clause missing effect names\n");
+                    exit(1);
                 }
                 brace = parser_next_token(parser);
             }

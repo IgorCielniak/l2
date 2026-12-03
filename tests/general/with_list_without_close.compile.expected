@@ -1,0 +1,13 @@
+error[parser-control-mismatch]: 'end' inside an unclosed '[' list literal (missing ']')
+  --> with_list_without_close.sl:8:5
+    |
+  8 |     end
+    |     ^^^
+    | = note: a control keyword tried to close a different control frame
+    | = note: while parsing definition 'f'
+    | = note: inside 'list' block opened at 7:9
+    |
+    = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+    = help: check source location notes for where the block was opened
+
+1 error(s) emitted

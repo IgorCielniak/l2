@@ -1,0 +1,7 @@
+error[parser-effect-clause-invalid]: unknown effect 'break' at 5:22
+  --> asm_effect_unknown.sl:5:1
+    |
+  5 | :asm seven ( effects break string ) {
+    | ^^^^
+
+1 error(s) emitted

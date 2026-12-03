@@ -20028,6 +20028,331 @@ static void ir_count_loops(IrBuilder *b) {
     ir_dom_free(b, &d);
 }
 
+/* kc * count + k0 + inv + acc: a value in a counted loop (inv one made
+ * before the loop or not changed in it, acc one of the loop's running sums;
+ * -1 for none). */
+typedef struct {
+    int64_t kc, k0;
+    int inv, acc;
+} IrLin;
+
+static bool ir_lin_get(IrBuilder *b, int hi, const IrLin *lin, const bool *have, int v, IrLin *out) {
+    int64_t k;
+    IrLin l = {0, 0, -1, -1};
+    if (v < 0) return false;
+    if (ir_is_const(b, v, &k)) l.k0 = k;
+    else if (b->values.data[v].block == hi) {
+        if (!have[v]) return false;
+        l = lin[v];
+    } else l.inv = v;
+    *out = l;
+    return true;
+}
+
+/* x + y (sign 1) or x - y (sign -1, y a count's multiple and a constant). */
+static bool ir_lin_add(IrLin x, IrLin y, int sign, IrLin *out) {
+    if (sign < 0 && (y.inv >= 0 || y.acc >= 0)) return false;
+    if ((x.inv >= 0 && y.inv >= 0) || (x.acc >= 0 && y.acc >= 0)) return false;
+    uint64_t kc = (uint64_t)y.kc, k0 = (uint64_t)y.k0;
+    if (sign < 0) {
+        kc = 0 - kc;
+        k0 = 0 - k0;
+    }
+    out->kc = (int64_t)((uint64_t)x.kc + kc);
+    out->k0 = (int64_t)((uint64_t)x.k0 + k0);
+    out->inv = x.inv >= 0 ? x.inv : y.inv;
+    out->acc = x.acc >= 0 ? x.acc : y.acc;
+    return true;
+}
+
+/* x op y made at the end of insns (in block hi), or what it folds to. */
+static int ir_cf_make(IrBuilder *b, int hi, IntVec *insns, IrKind kind, int x, int y) {
+    int64_t p = 0, q = 0, r;
+    bool cx = ir_is_const(b, x, &p), cy = ir_is_const(b, y, &q);
+    if (cx && cy && ir_eval(kind, p, q, 0, &r)) return ir_const(b, r);
+    if (cx && !cy && (kind == IRK_ADD || kind == IRK_MUL || kind == IRK_AND)) {
+        int t = x;
+        x = y;
+        y = t;
+        q = p;
+        cy = true;
+    }
+    if (cy && q == 0 && (kind == IRK_ADD || kind == IRK_SUB || kind == IRK_SHR)) return x;
+    if (cy && q == 1 && kind == IRK_MUL) return x;
+    if (cy && q == 0 && (kind == IRK_MUL || kind == IRK_AND)) return ir_const(b, 0);
+    int v = ir_value(b, kind, x, y, 0);
+    b->values.data[v].block = hi;
+    VEC_PUSH(insns, v);
+    return v;
+}
+
+/* A loop of one block counting down by one to 0 from a count n known to be
+ * 1 or more (a `for` loop), whose values are all sums of the count,
+ * constants, values made before it and its own running sums (s + count,
+ * s + k, s + x), read after it only for their last values: those made from
+ * n at once (n steps; the counts' sum n (n + 1) / 2), the loop gone. */
+static void ir_close_loops(IrBuilder *b) {
+    if (b->order.len < 2) return;
+    int zero = ir_const(b, 0);
+    IrDom d;
+    ir_dominators(b, &d);
+    IntVec facts, made, np;
+    VEC_INIT(&facts);
+    VEC_INIT(&made);
+    VEC_INIT(&np);
+    bool changed = false;
+    for (size_t oi = 1; oi < b->order.len; oi++) {
+        int hi = b->order.data[oi];
+        IrBlock *h = &b->blocks[hi];
+        if (h->term != IRT_BRANCH || h->cond < 0) continue;
+        bool back_then = h->then_e.target == hi, back_else = h->else_e.target == hi;
+        if (back_then == back_else) continue;
+        int c = h->cond;
+        int64_t k;
+        IrValue *cv = &b->values.data[c];
+        if (cv->kind == IRK_CMP) {
+            if (cv->block != hi || !ir_is_const(b, cv->b, &k) || k != 0) continue;
+            if (!((cv->k == 1 && back_then) || (cv->k == 0 && back_else))) continue;
+            c = cv->a;
+        } else if (!back_then) continue;
+        if (c < 0) continue;
+        IrValue *xv = &b->values.data[c];
+        if (xv->kind != IRK_ADD || xv->block != hi) continue;
+        int pc = -1;
+        if (ir_is_const(b, xv->b, &k) && k == -1) pc = xv->a;
+        else if (ir_is_const(b, xv->a, &k) && k == -1) pc = xv->b;
+        if (pc < 0 || b->values.data[pc].kind != IRK_PARAM || b->values.data[pc].block != hi) continue;
+        int ic = (int)b->values.data[pc].k;
+        IrEdge *back = back_then ? &h->then_e : &h->else_e, *out = back_then ? &h->else_e : &h->then_e;
+        if (back->args.len != h->params.len || (size_t)ic >= h->params.len || h->params.data[ic] != pc
+            || back->args.data[ic] != c)
+            continue;
+        /* the count is 1 or more on every way in */
+        bool ok = true;
+        IrEdge *only = NULL;
+        int ways = 0;
+        for (size_t oj = 0; oj < b->order.len && ok; oj++) {
+            int qi = b->order.data[oj];
+            IrBlock *q = &b->blocks[qi];
+            for (int e = 0; e < 2 && ok; e++) {
+                if (q->term == IRT_RET || q->term == IRT_NONE || (e && q->term != IRT_BRANCH)) continue;
+                IrEdge *edge = e ? &q->else_e : &q->then_e;
+                if (edge->target != hi || edge == back) continue;
+                only = edge;
+                ways++;
+                if ((size_t)ic >= edge->args.len) {
+                    ok = false;
+                    break;
+                }
+                int a = edge->args.data[ic];
+                int64_t ka;
+                if (ir_is_const(b, a, &ka)) {
+                    if (ka < 1) ok = false;
+                    continue;
+                }
+                if (d.rpo[qi] < 0) continue;
+                ir_block_facts(b, &d, qi, &facts);
+                if (q->term == IRT_BRANCH && q->cond >= 0 && q->then_e.target != q->else_e.target) {
+                    VEC_PUSH(&facts, q->cond);
+                    VEC_PUSH(&facts, e ? 0 : 1);
+                }
+                if (ir_decide(b, &facts, -1, a, zero, 3) != 1) ok = false;
+            }
+        }
+        if (!ok || !ways) continue;
+        /* what each value is */
+        size_t nv = b->values.len;
+        IrLin *lin = ir_calloc(nv + 1, sizeof(IrLin)), *step = ir_calloc(h->params.len + 1, sizeof(IrLin));
+        bool *have = ir_calloc(nv + 1, sizeof(bool));
+        for (size_t i = 0; i < h->params.len; i++) {
+            int p = h->params.data[i];
+            IrLin l = {0, 0, -1, -1};
+            if (p == pc) l.kc = 1;
+            else if (back->args.data[i] == p) l.inv = p;
+            else l.acc = p;
+            lin[p] = l;
+            have[p] = true;
+        }
+        for (size_t i = 0; i < h->insns.len && ok; i++) {
+            int v = h->insns.data[i];
+            IrValue *val = &b->values.data[v];
+            if (val->kind == IRK_CONST || (v == h->cond && v != c)) continue;
+            IrLin x, y, r = {0, 0, -1, -1};
+            int64_t m;
+            switch (val->kind) {
+                case IRK_ADD:
+                case IRK_SUB:
+                    ok = ir_lin_get(b, hi, lin, have, val->a, &x) && ir_lin_get(b, hi, lin, have, val->b, &y)
+                         && ir_lin_add(x, y, val->kind == IRK_ADD ? 1 : -1, &r);
+                    break;
+                case IRK_MUL:
+                case IRK_SHL:
+                    ok = false;
+                    for (int side = 0; side < 2 && !ok; side++) {
+                        int o = side ? val->a : val->b, w = side ? val->b : val->a;
+                        if (side && val->kind == IRK_SHL) break;
+                        if (!ir_is_const(b, o, &m) || !ir_lin_get(b, hi, lin, have, w, &x) || x.inv >= 0 || x.acc >= 0)
+                            continue;
+                        if (val->kind == IRK_SHL) m = (int64_t)((uint64_t)1 << (m & 63));
+                        r.kc = (int64_t)((uint64_t)x.kc * (uint64_t)m);
+                        r.k0 = (int64_t)((uint64_t)x.k0 * (uint64_t)m);
+                        ok = true;
+                    }
+                    break;
+                default:
+                    ok = false;
+                    break;
+            }
+            if (ok) {
+                lin[v] = r;
+                have[v] = true;
+            }
+        }
+        /* the running sums: s + a step without others */
+        for (size_t i = 0; i < h->params.len && ok; i++) {
+            int p = h->params.data[i];
+            if (p == pc || lin[p].inv == p) continue;
+            IrLin l;
+            if (!ir_lin_get(b, hi, lin, have, back->args.data[i], &l) || l.acc != p) ok = false;
+            step[i] = l;
+        }
+        /* read after the loop: values it has the last of */
+        bool *needed = ir_calloc(nv + 1, sizeof(bool));
+        bool need_sum = false;
+#define IR_NEED(x) do { int t_ = (x); if (ok && t_ >= 0 && b->values.data[t_].block == hi \
+        && b->values.data[t_].kind != IRK_CONST) { if (!have[t_]) ok = false; else needed[t_] = true; } } while (0)
+        for (size_t oj = 0; oj < b->order.len && ok; oj++) {
+            int qi = b->order.data[oj];
+            if (qi == hi) continue;
+            IrBlock *q = &b->blocks[qi];
+            for (size_t i = 0; i < q->insns.len; i++) {
+                IrValue *v = &b->values.data[q->insns.data[i]];
+                IR_NEED(v->a);
+                IR_NEED(v->b);
+                IR_NEED(v->c);
+                for (int x = 0; x < v->nargs; x++) IR_NEED(v->args[x]);
+            }
+            if (q->term == IRT_BRANCH) IR_NEED(q->cond);
+            if (q->term == IRT_JUMP || q->term == IRT_BRANCH)
+                for (size_t i = 0; i < q->then_e.args.len; i++) IR_NEED(q->then_e.args.data[i]);
+            if (q->term == IRT_BRANCH)
+                for (size_t i = 0; i < q->else_e.args.len; i++) IR_NEED(q->else_e.args.data[i]);
+            if (q->term == IRT_RET)
+                for (size_t i = 0; i < q->ret_vals.len; i++) IR_NEED(q->ret_vals.data[i]);
+        }
+        for (size_t i = 0; i < out->args.len; i++) IR_NEED(out->args.data[i]);
+#undef IR_NEED
+        for (size_t v = 0; v < nv && ok; v++)
+            if (needed[v] && lin[v].acc >= 0 && step[b->values.data[lin[v].acc].k].kc) need_sum = true;
+        if (!ok) {
+            free(lin);
+            free(step);
+            free(have);
+            free(needed);
+            continue;
+        }
+        /* the last values, from the loop's arguments (those of its one way
+         * in, made where that way leaves, which runs before it) */
+        made.len = 0;
+        np.len = 0;
+        for (size_t i = 0; i < h->params.len; i++) {
+            int p = ir_value(b, IRK_PARAM, -1, -1, (int64_t)i);
+            b->values.data[p].block = hi;
+            VEC_PUSH(&np, p);
+        }
+        h = &b->blocks[hi];
+        IntVec from;
+        VEC_INIT(&from);
+        for (size_t i = 0; i < np.len; i++)
+            VEC_PUSH(&from, ways == 1 && i < only->args.len && only->args.data[i] >= 0 ? only->args.data[i] : np.data[i]);
+        int n = from.data[ic], n1 = -1, sum = -1;
+        if (need_sum) {
+            /* n (n + 1) / 2 as (n + e) / 2 * (n + 1 - e), e = n & 1 (no overflow) */
+            int64_t kn;
+            if (ir_is_const(b, n, &kn)) {
+                unsigned __int128 t = (unsigned __int128)(uint64_t)kn * ((uint64_t)kn + 1) / 2;
+                sum = ir_const(b, (int64_t)(uint64_t)t);
+            } else {
+                int e = ir_cf_make(b, hi, &made, IRK_AND, n, ir_const(b, 1));
+                int u = ir_cf_make(b, hi, &made, IRK_SHR, ir_cf_make(b, hi, &made, IRK_ADD, n, e), ir_const(b, 1));
+                int w = ir_cf_make(b, hi, &made, IRK_SUB, ir_cf_make(b, hi, &made, IRK_ADD, n, ir_const(b, 1)), e);
+                sum = ir_cf_make(b, hi, &made, IRK_MUL, u, w);
+            }
+        }
+        int *full = ir_calloc(h->params.len + 1, sizeof(int));
+        for (size_t i = 0; i < h->params.len; i++) full[i] = -1;
+#define IR_MAPPED(x) ((x) >= 0 && b->values.data[x].kind == IRK_PARAM && b->values.data[x].block == hi \
+        && (x) < (int)nv ? from.data[b->values.data[x].k] : (x))
+        for (size_t v = 0; v < nv; v++) {
+            if (!needed[v]) continue;
+            /* (the last count is 1; a running sum there has had the n - 1
+             * steps of counts n down to 2: its n steps less the last) */
+            IrLin l = lin[v];
+            int64_t k0 = (int64_t)((uint64_t)l.kc + (uint64_t)l.k0);
+            int inv = l.inv >= 0 ? IR_MAPPED(l.inv) : -1, r = -1;
+            if (l.acc >= 0) {
+                int j = (int)b->values.data[l.acc].k;
+                IrLin st = step[j];
+                if (full[j] < 0) {
+                    /* (t - x * -k for t + x * k, k < 0) */
+                    int t = from.data[j];
+                    for (int part = 0; part < 2; part++) {
+                        int64_t m = part ? st.k0 : st.kc;
+                        int x = part ? n : sum;
+                        if (!m) continue;
+                        bool down = m < 0 && m != INT64_MIN;
+                        int y = ir_cf_make(b, hi, &made, IRK_MUL, x, ir_const(b, down ? -m : m));
+                        t = ir_cf_make(b, hi, &made, down ? IRK_SUB : IRK_ADD, t, y);
+                    }
+                    full[j] = t;
+                }
+                r = full[j];
+                k0 = (int64_t)((uint64_t)k0 - (uint64_t)st.kc - (uint64_t)st.k0);
+                if (st.inv >= 0) {
+                    int si = IR_MAPPED(st.inv);
+                    if (si == inv) {
+                        r = ir_cf_make(b, hi, &made, IRK_ADD, r, ir_cf_make(b, hi, &made, IRK_MUL, n, si));
+                        inv = -1;
+                    } else {
+                        if (n1 < 0) n1 = ir_cf_make(b, hi, &made, IRK_ADD, n, ir_const(b, -1));
+                        r = ir_cf_make(b, hi, &made, IRK_ADD, r, ir_cf_make(b, hi, &made, IRK_MUL, n1, si));
+                    }
+                }
+            }
+            if (inv >= 0) r = r < 0 ? inv : ir_cf_make(b, hi, &made, IRK_ADD, r, inv);
+            r = r < 0 ? ir_const(b, k0) : ir_cf_make(b, hi, &made, IRK_ADD, r, ir_const(b, k0));
+            ir_substitute(b, (int)v, r);
+        }
+#undef IR_MAPPED
+        free(full);
+        VEC_FREE(&from);
+        h = &b->blocks[hi];
+        for (size_t i = 0; i < h->insns.len; i++) ir_kill(b, h->insns.data[i]);
+        for (size_t i = 0; i < h->params.len; i++) ir_kill(b, h->params.data[i]);
+        h->params.len = 0;
+        for (size_t i = 0; i < np.len; i++) VEC_PUSH(&h->params, np.data[i]);
+        h->insns.len = 0;
+        for (size_t i = 0; i < made.len; i++) VEC_PUSH(&h->insns, made.data[i]);
+        IrEdge keep = *out;
+        VEC_FREE(&back->args);
+        h->then_e = keep;
+        h->else_e.target = -1;
+        VEC_INIT(&h->else_e.args);
+        h->term = IRT_JUMP;
+        h->cond = -1;
+        changed = true;
+        free(lin);
+        free(step);
+        free(have);
+        free(needed);
+    }
+    VEC_FREE(&facts);
+    VEC_FREE(&made);
+    VEC_FREE(&np);
+    ir_dom_free(b, &d);
+    if (changed) ir_merge_blocks(b);
+}
+
 /* Branches on `a and b`, `a or b` and x == 0 split (ir_split_branch), the
  * blocks made placed after the block they come from. */
 static void ir_split_branches(IrBuilder *b) {
@@ -23875,6 +24200,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_thread_jumps);
     IR_PASS(ir_merge_blocks);
     IR_PASS(ir_count_loops);
+    IR_PASS(ir_close_loops);
     IR_PASS(ir_split_branches);
     IR_PASS(ir_forward_puts);
     IR_PASS(ir_drop_same_puts);

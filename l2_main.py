@@ -5716,6 +5716,10 @@ class Parser:
         self.source: str = ""
         self.control_stack: List[Dict[str, str]] = []
         self.block_openers: Set[str] = {"word", "with", "for", "while", "begin"}
+        # The `if`s a `with` block's expansion puts at its top level (by id,
+        # the token kept alive): an `if` there continues no else-chain
+        # outside the block, though no frame of the `with` stands between.
+        self._with_top_ifs: Dict[int, Token] = {}
         self.control_overrides: Set[str] = set()
         self._warned_control_overrides: Set[str] = set()
         self._expansion_lexeme_pool: Dict[str, str] = {}
@@ -7427,6 +7431,7 @@ class Parser:
                 top.get("type") == "else"
                 and isinstance(top.get("line"), int)
                 and top["line"] == token.line
+                and self._with_top_ifs.pop(id(token), None) is not token
             ):
                 # `else <cond> if` on one line continues an else-chain: the
                 # new `if` replaces the `else` frame and shares its end label
@@ -20276,6 +20281,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     while i < len(body):
         tok = body[i]
         lex = tok.lexeme
+        top_if = lex == "if" and not blocks
         if lex == "with":
             # A nested block: its header names are its own.
             inner: List[str] = []
@@ -20320,6 +20326,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             _emit_lex(parser.with_word(f"__wl_{depth}_{slot}"), tok)
         else:
             _emit_lex(lex, tok)
+            if top_if:
+                parser._with_top_ifs[id(emitted_tokens[-1])] = emitted_tokens[-1]
         i += 1
     _emit_lex(parser.with_word("__with_leave"), template)
 

@@ -20533,6 +20533,51 @@ static bool ir_load_fuses(IrBuilder *b, const int *uses, const int *user, int v)
     return !ir_is_const(b, other, NULL);
 }
 
+/* A store a later store in its block writes over (the same cell, or the
+ * same byte), nothing that may read it between (a load that may meet it,
+ * a call, a syscall, a read of the stacks): dropped. */
+static void ir_drop_dead_stores(IrBuilder *b) {
+    size_t nv = b->values.len;
+    int *norepl = ir_calloc(nv + 1, sizeof(int));
+    for (size_t x = 0; x <= nv; x++) norepl[x] = -1;
+    IntVec pending;
+    VEC_INIT(&pending);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        pending.len = 0;
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            int v = blk->insns.data[i];
+            IrValue *val = &b->values.data[v];
+            if (val->kind == IRK_STORE || val->kind == IRK_STOREB) {
+                /* an earlier store to the same memory, of the same width: dead */
+                for (size_t k = 0; k < pending.len; k++) {
+                    IrValue *pv = &b->values.data[pending.data[k]];
+                    if (pv->kind == val->kind && ir_same_addr(pv, val)) {
+                        ir_kill(b, pending.data[k]);
+                        pending.data[k] = pending.data[--pending.len];
+                        break;
+                    }
+                }
+                VEC_PUSH(&pending, v);
+                continue;
+            }
+            if (val->kind == IRK_LOAD || val->kind == IRK_LOADB) {
+                for (size_t k = 0; k < pending.len;) {
+                    if (ir_may_alias(b, norepl, &b->values.data[pending.data[k]], val))
+                        pending.data[k] = pending.data[--pending.len];
+                    else k++;
+                }
+                continue;
+            }
+            if (val->kind == IRK_CALL || val->kind == IRK_RCALL || val->kind == IRK_SYSCALL || val->kind == IRK_SLOAD
+                || val->kind == IRK_RLOAD || val->kind == IRK_RPOP || val->kind == IRK_ADJ)
+                pending.len = 0;
+        }
+    }
+    VEC_FREE(&pending);
+    free(norepl);
+}
+
 /* A join's loads (before anything there writes memory) of memory whose
  * value every way in knows (loaded or stored there, nothing writing it
  * since) but at most one that jumps there: that way loads it, and the
@@ -23836,6 +23881,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
+    IR_PASS(ir_drop_dead_stores);
     IR_PASS(ir_pre_loads);
     IR_PASS(ir_licm);
     IR_PASS(ir_sink_counts);

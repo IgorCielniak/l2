@@ -4114,7 +4114,7 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     /* A stack built-in given fewer values than it takes (as the Python
      * compiler checks them). */
     int need_in, need_out;
-    if (!vm->runtime_mode && vm->stack.len < 3
+    if (!vm->runtime_mode && vm->stack.len < 3 && !ct_word_bare_operator(word)
         && (!word->definition || (fast && word->ct_intrinsic && !word->immediate && !word->compile_time_override))
         && builtin_effect_lookup(word->name, &need_in, &need_out)
         && vm->stack.len < (size_t)need_in) {
@@ -15296,7 +15296,9 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             break;
         case OP_WORD_PTR: {
             Word *target = dictionary_lookup(ctx->dictionary, op->data.word);
-            if (!target) {
+            /* (a name only another word's code mentions has an entry, no
+             * definition) */
+            if (!target || (emit_word_undefined(target) && !target->intrinsic)) {
                 fprintf(stderr, "[error] unknown word '%s' during emission\n", op->data.word);
                 exit(1);
             }
@@ -42197,7 +42199,9 @@ static void parser_run_loop_body(Parser *parser) {
             parser->control_stack[parser->control_len - 1].end_label = end_label;
             continue;
         }
-        if (strcmp(token.lexeme, "match") == 0 && !dictionary_lookup(parser->dictionary, "match")) {
+        if (strcmp(token.lexeme, "match") == 0) {
+            /* (a word named `match` does not replace it: only a registered
+             * control override, handled above, as the Python compiler's) */
             /* `match [pattern] => body ... end`: the first clause whose
              * pattern fits the input that follows (read, not yet parsed)
              * runs, with its captures bound as $name. */

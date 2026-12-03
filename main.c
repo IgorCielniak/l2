@@ -21077,6 +21077,9 @@ typedef struct {
     bool *frame_defer;     /* frame_head's parameter -> moved in there, after the frame (not on the ways in) */
     int cur_blk;           /* the block being emitted */
     IrDom *dom;            /* the blocks' dominators, when asked for (ir_nonneg_here) */
+    int *slot_op;          /* an operation on a value kept across a call and the call's result: the value + 1 (read from its slot) */
+    int *no_reload;        /* a value kept across a call not read back after it (the call + 1): an operation reads its slot */
+    bool *res_in_place;    /* a call's result left in rax for the operation reading it */
 } IrLower;
 
 static bool ir_has_loc(IrLower *L, int v) { return v >= 0 && L->loc[v] != IR_NOLOC; }
@@ -22351,6 +22354,15 @@ static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, cons
 static void ir_emit_insn(IrLower *L, int v, bool fused) {
     IrValue *val = &L->b->values.data[v];
     if (fused) return;
+    if (L->slot_op && L->slot_op[v]) {
+        /* rax holds the call's result; the other operand is in its slot */
+        int x = L->slot_op[v] - 1;
+        static const char *const names[] = {[IRK_ADD] = "add", [IRK_SUB] = "sub", [IRK_AND] = "and", [IRK_OR] = "or",
+                                            [IRK_XOR] = "xor", [IRK_MUL] = "imul"};
+        ir_emitf(L, "    %s rax, qword [rsp + %d]", names[val->kind], 8 * (L->saved[x] - 1));
+        if (val->kind == IRK_SUB && val->a == x) ir_emitf(L, "    neg rax");
+        return;
+    }
     bool result = ir_has_result(val->kind);
     if (result && !ir_has_loc(L, v) && val->kind != IRK_DIV && val->kind != IRK_MOD && val->kind != IRK_LOAD
         && val->kind != IRK_LOADB && val->kind != IRK_SYSCALL && val->kind != IRK_RRES) return;     /* nothing reads it */
@@ -22416,7 +22428,8 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             for (size_t i = 0; i < blk->insns.len; i++) {
                 IrValue *r = &L->b->values.data[blk->insns.data[i]];
                 if (r->kind == IRK_RRES && r->disp == v && n < 4) {
-                    rdst[n] = ir_has_loc(L, blk->insns.data[i]) ? L->loc[blk->insns.data[i]] : IR_NOLOC;
+                    int ri = blk->insns.data[i];
+                    rdst[n] = ir_has_loc(L, ri) && !L->res_in_place[ri] ? L->loc[ri] : IR_NOLOC;
                     rsrc[n] = IR_FROM_LOC(ir_res_regs[r->k]);
                     n++;
                 }
@@ -23077,6 +23090,59 @@ static bool ir_read_before_reload(IrLower *L, IrBlock *blk, size_t from, int u) 
     return true;
 }
 
+/* Whether v's life where pos is ends there. */
+static bool ir_dies_at(IrLower *L, int v, int pos) {
+    IntVec *r = &L->ranges[v];
+    for (size_t k = 0; k < r->len; k += 2)
+        if (r->data[k] <= pos && r->data[k + 1] >= pos) return r->data[k + 1] == pos;
+    return false;
+}
+
+/* x op y just after a register call whose result y is (its only use), x
+ * kept across the call in a register the call changes and read nowhere
+ * after, the result in rax: op rax, [x's slot] (x not read back, y not
+ * moved out of rax).  Add, and, or, xor, mul, sub (x - y: then neg). */
+static void ir_find_slot_ops(IrLower *L) {
+    IrBuilder *b = L->b;
+    int rax = ir_res_regs[0];
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *blk = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            int c = blk->insns.data[i];
+            IrValue *cv = &b->values.data[c];
+            if (cv->kind != IRK_RCALL) continue;
+            /* its results, then the operation */
+            int y = -1;
+            bool clash = false;
+            size_t j = i + 1;
+            for (; j < blk->insns.len; j++) {
+                int r = blk->insns.data[j];
+                IrValue *rv = &b->values.data[r];
+                if (rv->kind == IRK_CONST) continue;
+                if (rv->kind != IRK_RRES || rv->disp != c) break;
+                if (rv->k == 0) y = r;
+                else if (ir_has_loc(L, r) && L->loc[r] == rax) clash = true;
+            }
+            if (y < 0 || clash || j >= blk->insns.len || L->uses[y] != 1) continue;
+            int w = blk->insns.data[j];
+            IrValue *wv = &b->values.data[w];
+            if (wv->kind != IRK_ADD && wv->kind != IRK_SUB && wv->kind != IRK_AND && wv->kind != IRK_OR
+                && wv->kind != IRK_XOR && wv->kind != IRK_MUL) continue;
+            if ((wv->a != y && wv->b != y) || wv->a == wv->b) continue;
+            int x = wv->a == y ? wv->b : wv->a;
+            if (x < 0 || ir_is_const(b, x, NULL) || !L->saved[x] || !ir_has_loc(L, x) || L->loc[x] >= IR_SLOT)
+                continue;
+            if (!(ir_clobbers(cv) & (1 << L->loc[x]))) continue;
+            if (!ir_has_loc(L, w) || L->loc[w] != rax || L->rmw[w] || L->lea[w] || L->ldop[w]) continue;
+            if (blk->term == IRT_BRANCH && blk->cond == w) continue;
+            if (!ir_dies_at(L, x, L->start[w])) continue;
+            L->slot_op[w] = x + 1;
+            L->no_reload[x] = c + 1;
+            L->res_in_place[y] = true;
+        }
+    }
+}
+
 /* A value living across a call in a register: stored to its slot when made. */
 static void ir_save(IrLower *L, int v) {
     if (L->saved[v] && !L->late[v] && ir_has_loc(L, v) && L->loc[v] < IR_SLOT)
@@ -23510,7 +23576,8 @@ static void ir_lower(IrLower *L) {
                  * and syscalls change those they name) */
                 for (size_t j = 0; j < saved_list.len; j++) {
                     int u = saved_list.data[j];
-                    if (ir_lives_across(L, u, pos) && (cm & (1 << L->loc[u])) && ir_read_before_reload(L, blk, i + 1, u))
+                    if (ir_lives_across(L, u, pos) && (cm & (1 << L->loc[u])) && ir_read_before_reload(L, blk, i + 1, u)
+                        && L->no_reload[u] != v + 1)
                         ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
                 }
             }
@@ -24072,10 +24139,17 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.late = ir_calloc((size_t)L.nvals + 1, sizeof(bool));
     L.store_before = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     if (!ir_pass_off("ir_late_saves")) ir_find_late_saves(&L);
+    L.slot_op = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    L.no_reload = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    L.res_in_place = ir_calloc((size_t)L.nvals + 1, sizeof(bool));
+    if (!ir_pass_off("ir_slot_ops")) ir_find_slot_ops(&L);
     if (g_ir_dump) ir_dump(b, name, &L);
     if (g_ir_report) fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)\n", name,
                              regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots);
     ir_lower(&L);
+    free(L.slot_op);
+    free(L.no_reload);
+    free(L.res_in_place);
     free(L.loc);
     free(L.start);
     free(L.end);

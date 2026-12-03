@@ -475,7 +475,9 @@ def check(count: int, seed: int) -> tuple:
         with ThreadPoolExecutor() as pool:
             for i, text, plain, fast, took in pool.map(one, range(count)):
                 compiled += took
-                if plain != fast:
+                # (a program neither build takes is a failure too: the
+                # generator writes valid programs)
+                if plain != fast or plain[0] == "build failed":
                     failures.append((i, text, plain, fast))
     return failures, compiled
 

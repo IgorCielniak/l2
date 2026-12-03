@@ -20798,6 +20798,27 @@ static void ir_licm(IrBuilder *b) {
     }
 }
 
+/* Whether v is x << n or x * 2^n (n <= 3) of a value x not a constant:
+ * x (*i) and 2^n (*s). */
+static bool ir_scaled(IrBuilder *b, int v, int *i, int *s) {
+    IrValue *x = &b->values.data[v];
+    int64_t k;
+    if (x->kind == IRK_SHL && ir_is_const(b, x->b, &k) && k >= 0 && k <= 3 && !ir_is_const(b, x->a, NULL)) {
+        *i = x->a;
+        *s = 1 << k;
+        return true;
+    }
+    if (x->kind != IRK_MUL) return false;
+    int other;
+    if (ir_is_const(b, x->b, &k)) other = x->a;
+    else if (ir_is_const(b, x->a, &k)) other = x->b;
+    else return false;
+    if ((k != 1 && k != 2 && k != 4 && k != 8) || ir_is_const(b, other, NULL)) return false;
+    *i = other;
+    *s = (int)k;
+    return true;
+}
+
 /* Loads and stores take their address arithmetic into the instruction:
  * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
 static void ir_fold_addresses(IrBuilder *b) {
@@ -20842,50 +20863,62 @@ static void ir_fold_addresses(IrBuilder *b) {
                 }
                 base = other;
             }
-            /* base = p + q, one of them maybe q' << n (n <= 3) */
+            /* base = p + q, one of them maybe q' << n or q' * 2^n (n <= 3); then
+             * the base's constants into the displacement.  (A scaling or an add
+             * read elsewhere too stays for those: the address reads what it
+             * reads.) */
             IrValue *x = &b->values.data[base];
-            if (x->kind == IRK_ADD && uses[base] == 1) {
-                int p = x->a, q = x->b;
-                int ip = -1, iq = -1, sp = 1, sq = 1;
-                IrValue *pv = &b->values.data[p], *qv = &b->values.data[q];
-                if (qv->kind == IRK_SHL && uses[q] == 1 && ir_is_const(b, qv->b, &k) && k >= 0 && k <= 3) {
-                    iq = qv->a;
-                    sq = 1 << k;
-                } else if (pv->kind == IRK_SHL && uses[p] == 1 && ir_is_const(b, pv->b, &k) && k >= 0 && k <= 3) {
-                    ip = pv->a;
-                    sp = 1 << k;
+            int ix, sx;
+            if (x->kind == IRK_ADD && uses[base] == 1 && !ir_is_const(b, x->a, NULL) && !ir_is_const(b, x->b, NULL)) {
+                int p = x->a, q = x->b, xi = base;
+                if (ir_scaled(b, q, &ix, &sx)) {
+                    index = ix;
+                    scale = sx;
+                    base = p;
+                    /* (the address reads ix in q's stead: q's own read of it goes with q) */
+                    if (--uses[q] == 0) ir_kill(b, q);
+                    else uses[ix]++;
+                } else if (ir_scaled(b, p, &ix, &sx)) {
+                    index = ix;
+                    scale = sx;
+                    base = q;
+                    if (--uses[p] == 0) ir_kill(b, p);
+                    else uses[ix]++;
+                } else {
+                    index = q;
+                    base = p;
                 }
-                if (!ir_is_const(b, p, NULL) && !ir_is_const(b, q, NULL)) {
-                    if (iq >= 0) {
-                        ir_kill(b, q);
-                        index = iq;
-                        scale = sq;
-                        base = p;
-                    } else if (ip >= 0) {
-                        ir_kill(b, p);
-                        index = ip;
-                        scale = sp;
-                        base = q;
-                    } else {
-                        index = q;
-                        base = p;
-                    }
-                    uses[x - b->values.data]--;
-                    ir_kill(b, (int)(x - b->values.data));
+                uses[xi]--;
+                ir_kill(b, xi);
+                for (int guard = 0; guard < 4; guard++) {
+                    IrValue *bx = &b->values.data[base];
+                    if (bx->kind != IRK_ADD) break;
+                    int other;
+                    if (ir_is_const(b, bx->b, &k)) other = bx->a;
+                    else if (ir_is_const(b, bx->a, &k)) other = bx->b;
+                    else break;
+                    if (!sc_imm32(disp + k)) break;
+                    disp += k;
+                    if (--uses[base] == 0) ir_kill(b, base);
+                    else uses[other]++;
+                    base = other;
                 }
-            } else if (x->kind == IRK_SHL && uses[base] == 1 && ir_is_const(b, x->b, &k) && k >= 0 && k <= 3) {
-                index = x->a;
-                scale = 1 << k;
-                ir_kill(b, base);
+            } else if (ir_scaled(b, base, &ix, &sx)) {
+                index = ix;
+                scale = sx;
+                if (--uses[base] == 0) ir_kill(b, base);
+                else uses[ix]++;
                 base = -1;
             }
-            /* index = i + constant: the constant times the scale into the displacement */
+            /* index = i + constant read nowhere else: the constant times the
+             * scale into the displacement (a count less one a loop reads as
+             * its next is left to ir_sink_counts) */
             for (int guard = 0; index >= 0 && guard < 4; guard++) {
-                IrValue *ix = &b->values.data[index];
-                if (ix->kind != IRK_ADD || uses[index] != 1) break;
+                IrValue *ixv = &b->values.data[index];
+                if (ixv->kind != IRK_ADD || uses[index] != 1) break;
                 int other;
-                if (ir_is_const(b, ix->b, &k)) other = ix->a;
-                else if (ir_is_const(b, ix->a, &k)) other = ix->b;
+                if (ir_is_const(b, ixv->b, &k)) other = ixv->a;
+                else if (ir_is_const(b, ixv->a, &k)) other = ixv->b;
                 else break;
                 if (!sc_imm32(k) || !sc_imm32(disp + k * scale)) break;
                 disp += k * scale;

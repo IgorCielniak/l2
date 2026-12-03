@@ -20370,12 +20370,18 @@ static void ir_close_loops(IrBuilder *b) {
 #undef IR_MAPPED
         free(full);
         VEC_FREE(&from);
+        /* (constants kept: read elsewhere too, perhaps) */
         h = &b->blocks[hi];
-        for (size_t i = 0; i < h->insns.len; i++) ir_kill(b, h->insns.data[i]);
+        size_t kept = 0;
+        for (size_t i = 0; i < h->insns.len; i++) {
+            int x = h->insns.data[i];
+            if (b->values.data[x].kind == IRK_CONST) h->insns.data[kept++] = x;
+            else ir_kill(b, x);
+        }
         for (size_t i = 0; i < h->params.len; i++) ir_kill(b, h->params.data[i]);
         h->params.len = 0;
         for (size_t i = 0; i < np.len; i++) VEC_PUSH(&h->params, np.data[i]);
-        h->insns.len = 0;
+        h->insns.len = kept;
         for (size_t i = 0; i < made.len; i++) VEC_PUSH(&h->insns, made.data[i]);
         IrEdge keep = *out;
         VEC_FREE(&back->args);
@@ -21484,9 +21490,12 @@ typedef struct {
     int *ret_reg;          /* value -> the result register a register body's return gives it in, or -1 */
     int *user;             /* value -> an operation made in its first operand's register reading it, or -1 */
     StrVec stubs;          /* code of the edges' moves, after the word */
+    StrVec placed;         /* labels of those put in place before their target instead */
     int tail_call;         /* the call emitted as a jump (the last of its block, before a ret), -1 */
-    int frame_head;        /* the block the frame (rbx/r14 kept, slots) is made on the ways into, -1: at the start */
-    bool *in_frame;        /* block -> in the part of the body with the frame (frame_head's, blocks it dominates) */
+    int frame_head;        /* a block the frame (rbx/r14 kept, slots) is made on the ways into, -1: at the start */
+    bool *is_head;         /* block -> one of those (the parts they dominate do not meet) */
+    int nheads;
+    bool *in_frame;        /* block -> in a part of the body with the frame (the blocks a head dominates) */
     bool frame_at_head;    /* ... made at frame_head's start (every way in agrees on what goes in rbx/r14/slots) */
     bool *frame_defer;     /* frame_head's parameter -> moved in there, after the frame (not on the ways in) */
     int cur_blk;           /* the block being emitted */
@@ -23143,7 +23152,7 @@ static void ir_parallel_moves(IrLower *L, int n, const int *dst_locs, const int 
 
 /* The moves of an edge into its target's parameters, all at once. */
 static void ir_emit_moves(IrLower *L, IrEdge *edge) {
-    bool head = edge->target == L->frame_head;
+    bool head = L->frame_head >= 0 && L->is_head[edge->target];
     if (head && !L->frame_at_head) ir_emit_frame_start(L);   /* (before the moves: rbx/r14 kept first) */
     IrBlock *t = &L->b->blocks[edge->target];
     int n = (int)edge->args.len;
@@ -23155,7 +23164,7 @@ static void ir_emit_moves(IrLower *L, IrEdge *edge) {
 }
 
 static bool ir_edge_moves(IrLower *L, IrEdge *edge) {
-    bool head = edge->target == L->frame_head;
+    bool head = L->frame_head >= 0 && L->is_head[edge->target];
     if (head && !L->frame_at_head) return true;     /* the frame made on the way */
     IrBlock *t = &L->b->blocks[edge->target];
     for (size_t i = 0; i < edge->args.len; i++) {
@@ -23244,6 +23253,7 @@ static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
     size_t ln = strlen(label);
     for (size_t i = 0; i < L->stubs.len; i++)
         if (!strncmp(L->stubs.data[i], label, ln) && !strcmp(L->stubs.data[i] + ln, ":")) return label;
+    for (size_t i = 0; i < L->placed.len; i++) if (!strcmp(L->placed.data[i], label)) return label;
     /* The stub goes after the word: its lines are taken back out of the
      * text into L->stubs. */
     StrVec *text = L->out->text;
@@ -23263,6 +23273,34 @@ static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
 }
 static void ir_save(IrLower *L, int v);
 static int ir_fused_load(IrLower *L, IrBlock *blk);
+
+/* A stub of moves ending in a jump to block bi, the code before bi not
+ * falling into it (a return or jump last): put in place before bi, its jump
+ * dropped (a frame made on a branch's way into a part, say). */
+static void ir_place_stub(IrLower *L, int bi) {
+    StrVec *text = L->out->text;
+    if (!text->len) return;
+    const char *last = text->data[text->len - 1];
+    if (strncmp(last, "    ret", 7) != 0 && strncmp(last, "    jmp ", 8) != 0) return;
+    char *target = ir_block_label(L, bi);
+    char *jmp = str_printf("    jmp %s", target);
+    free(target);
+    for (size_t st = 0; st < L->stubs.len;) {
+        size_t e = st + 1;
+        while (e < L->stubs.len && L->stubs.data[e][0] == ' ') e++;
+        if (e - st >= 2 && !strcmp(L->stubs.data[e - 1], jmp)) {
+            const char *lab = L->stubs.data[st];
+            VEC_PUSH(&L->placed, str_printf("%.*s", (int)strlen(lab) - 1, lab));
+            for (size_t i = st; i < e - 1; i++) VEC_PUSH(text, L->stubs.data[i]);
+            free(L->stubs.data[e - 1]);
+            memmove(&L->stubs.data[st], &L->stubs.data[e], (L->stubs.len - e) * sizeof(char *));
+            L->stubs.len -= e - st;
+            break;
+        }
+        st = e;
+    }
+    free(jmp);
+}
 
 
 /* A branch on a comparison made just before, read nowhere else: the
@@ -23285,7 +23323,7 @@ static bool ir_block_fused(IrLower *L, IrBlock *blk) {
 static bool ir_rotate_ok(IrLower *L, int bi, int h) {
     IrBuilder *b = L->b;
     IrBlock *hb = &b->blocks[h];
-    if (hb->term != IRT_BRANCH || h == bi || L->bstart[h] > L->bstart[bi] || h == L->frame_head
+    if (hb->term != IRT_BRANCH || h == bi || L->bstart[h] > L->bstart[bi] || (L->frame_head >= 0 && L->is_head[h])
         || h == b->order.data[0] || ir_pass_off("ir_rotate")) return false;
     IrEdge *th = &hb->then_e, *el = &hb->else_e;
     if (th->target == el->target || (th->target != L->next[h] && el->target != L->next[h])) return false;
@@ -23949,6 +23987,7 @@ static void ir_lower(IrLower *L) {
         if (ret_only[bi]) continue;
         L->cur_blk = bi;
         char *label = ir_block_label(L, bi);
+        ir_place_stub(L, bi);
         if (loop_head[bi]) ir_emitf(L, "    align 16");
         ir_emitf(L, "%s:", label);
         free(label);
@@ -23999,7 +24038,7 @@ static void ir_lower(IrLower *L) {
         if (L->tail_call < 0) ir_emit_term(L, bi, fused);
         L->tail_call = -1;
     }
-    for (size_t i = 0; i < L->stubs.len; i++) emit_line(L->out, L->stubs.data[i]);
+    for (size_t i = 0; i < L->stubs.len; i++) VEC_PUSH(L->out->text, L->stubs.data[i]);   /* (the text takes them) */
     free(loop_head);
     free(ret_only);
     VEC_FREE(&saved_list);
@@ -24265,20 +24304,121 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
 /* Whether an edge's target only returns (its return made on the edge). */
 static bool ir_block_ret_only(IrBlock *t) { return t->term == IRT_RET && !t->insns.len && t->ret_vals.len <= 64; }
 
-/* Shrink-wrapping a register body: when its calls are all in the part a
- * block h other than the entry dominates (h not entered again from that
- * part, which leaves it only by returning), the values made before h and
- * read there become h's parameters (copies of their own, kept in rbx/r14 or
- * slots across the calls: those made before keep to the other registers).
- * The frame (rbx/r14 kept, slots) can then be made on the ways into h, the
- * ways that return before it (a base case) without it.  in_frame gets the
- * part; h, or -1. */
-static int ir_split_frame(IrBuilder *b, bool *in_frame) {
+/* A block that returns (or jumps to a block that only returns) after a few
+ * instructions and no call: one that can be copied onto a way in from a
+ * part with the frame. */
+static bool ir_block_small_ret(IrBuilder *b, IrBlock *t) {
+    int n = 0;
+    for (size_t i = 0; i < t->insns.len; i++) n += b->values.data[t->insns.data[i]].kind != IRK_CONST;
+    if (n > 8 || t->insns.len > 32) return false;
+    if (t->term == IRT_JUMP) {
+        if (t->then_e.target < 0 || &b->blocks[t->then_e.target] == t || !ir_block_ret_only(&b->blocks[t->then_e.target]))
+            return false;
+    } else if (t->term != IRT_RET || t->ret_vals.len > 64) return false;
+    for (size_t i = 0; i < t->insns.len; i++) {
+        IrKind k = b->values.data[t->insns.data[i]].kind;
+        if (k == IRK_CALL || k == IRK_RCALL) return false;
+    }
+    return true;
+}
+
+/* A copy of block src (its own values made again), placed after block at. */
+static int ir_clone_block(IrBuilder *b, int src, int at) {
+    int nb = ir_new_block(b, NULL);
+    IntVec from, to;
+    VEC_INIT(&from);
+    VEC_INIT(&to);
+    IrBlock *s = &b->blocks[src];
+    for (size_t i = 0; i < s->params.len; i++) {
+        int q = ir_value(b, IRK_PARAM, -1, -1, (int64_t)i);
+        b->values.data[q].block = nb;
+        VEC_PUSH(&b->blocks[nb].params, q);
+        VEC_PUSH(&from, b->blocks[src].params.data[i]);
+        VEC_PUSH(&to, q);
+    }
+#define IR_MAP(x) do { for (size_t m_ = 0; m_ < from.len; m_++) if ((x) == from.data[m_]) { (x) = to.data[m_]; break; } } while (0)
+    for (size_t i = 0; i < b->blocks[src].insns.len; i++) {
+        int x = b->blocks[src].insns.data[i];
+        IrValue c = b->values.data[x];
+        c.block = nb;
+        IR_MAP(c.a);
+        IR_MAP(c.b);
+        IR_MAP(c.c);
+        for (int k = 0; k < c.nargs; k++) IR_MAP(c.args[k]);
+        VEC_PUSH(&b->values, c);
+        int y = (int)b->values.len - 1;
+        VEC_PUSH(&b->blocks[nb].insns, y);
+        VEC_PUSH(&from, x);
+        VEC_PUSH(&to, y);
+    }
+    s = &b->blocks[src];
+    IrBlock *t = &b->blocks[nb];
+    t->term = s->term;
+    t->ret_base = s->ret_base;
+    t->ret_mem = s->ret_mem;
+    t->ret_adj = s->ret_adj;
+    for (size_t i = 0; i < s->ret_vals.len; i++) {
+        int x = s->ret_vals.data[i];
+        IR_MAP(x);
+        VEC_PUSH(&t->ret_vals, x);
+    }
+    t->then_e.target = s->term == IRT_JUMP ? s->then_e.target : -1;
+    for (size_t i = 0; s->term == IRT_JUMP && i < s->then_e.args.len; i++) {
+        int x = s->then_e.args.data[i];
+        IR_MAP(x);
+        VEC_PUSH(&t->then_e.args, x);
+    }
+#undef IR_MAP
+    VEC_FREE(&from);
+    VEC_FREE(&to);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        if (b->order.data[oi] != at) continue;
+        VEC_PUSH(&b->order, -1);
+        memmove(&b->order.data[oi + 2], &b->order.data[oi + 1], (b->order.len - oi - 2) * sizeof(int));
+        b->order.data[oi + 1] = nb;
+        break;
+    }
+    return nb;
+}
+
+/* Whether the frame can be made on the ways into h: h is not the entry nor
+ * entered again from the part it dominates, which leaves it only by
+ * returning (a jump to a block that only returns, or to one that returns
+ * after a few instructions: copied onto the way). */
+static bool ir_frame_head_ok(IrBuilder *b, IrDom *d, int h) {
+    if (h < 0 || h == b->order.data[0]) return false;
+    for (size_t k = 0; k < d->preds[h].len; k++) if (ir_dominates(d, h, d->preds[h].data[k])) return false;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (!ir_dominates(d, h, bi)) continue;
+        for (int e = 0; e < 2; e++) {
+            if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+            int to = e ? t->else_e.target : t->then_e.target;
+            if (!ir_dominates(d, h, to) && !ir_block_ret_only(&b->blocks[to]) && !ir_block_small_ret(b, &b->blocks[to]))
+                return false;
+        }
+    }
+    return true;
+}
+
+/* Shrink-wrapping a register body: each call in the part a block h other
+ * than the entry dominates (the nearest such h to it the frame can be made
+ * on the ways into: ir_frame_head_ok; those parts do not meet), the values
+ * made before h and read there become h's parameters (copies of their own,
+ * kept in rbx/r14 or slots across the calls: those made before keep to the
+ * other registers).  The frame (rbx/r14 kept, slots) can then be made on
+ * the ways into each h, the ways that return without a call (a base case,
+ * a fast path) without it.  in_frame gets the parts, is_head their heads;
+ * one of them, or -1 (in_frame and is_head then all false). */
+static int ir_split_frame(IrBuilder *b, bool **in_frame_out, bool **is_head_out, int *nheads) {
     int entry = b->order.data[0];
     IrDom d;
     ir_dominators(b, &d);
-    int h = -1;
-    for (size_t oi = 0; oi < b->order.len; oi++) {
+    IntVec heads;
+    VEC_INIT(&heads);
+    bool fail = false;
+    for (size_t oi = 0; oi < b->order.len && !fail; oi++) {
         int bi = b->order.data[oi];
         IrBlock *t = &b->blocks[bi];
         bool calls = false;
@@ -24287,37 +24427,73 @@ static int ir_split_frame(IrBuilder *b, bool *in_frame) {
             calls = k == IRK_CALL || k == IRK_RCALL;
         }
         if (!calls || d.rpo[bi] < 0) continue;
-        if (h < 0) h = bi;
+        bool covered = false;
+        for (size_t k = 0; k < heads.len && !covered; k++) covered = ir_dominates(&d, heads.data[k], bi);
+        if (covered) continue;
+        int h = bi;
+        while (h >= 0 && h != entry && !ir_frame_head_ok(b, &d, h)) h = d.idom[h];
+        if (h < 0 || h == entry) fail = true;
         else {
-            /* the nearest block dominating both */
-            int x = bi, y = h;
-            while (x != y) {
-                while (d.rpo[x] > d.rpo[y]) x = d.idom[x];
-                while (d.rpo[y] > d.rpo[x]) y = d.idom[y];
-            }
-            h = x;
+            /* (heads it dominates: its part has theirs) */
+            size_t w = 0;
+            for (size_t k = 0; k < heads.len; k++) if (!ir_dominates(&d, h, heads.data[k])) heads.data[w++] = heads.data[k];
+            heads.len = w;
+            VEC_PUSH(&heads, h);
         }
     }
-    for (; h >= 0 && h != entry; h = d.idom[h]) {
-        bool ok = true;
-        for (size_t k = 0; k < d.preds[h].len && ok; k++) if (ir_dominates(&d, h, d.preds[h].data[k])) ok = false;
-        for (size_t oi = 0; oi < b->order.len && ok; oi++) {
-            int bi = b->order.data[oi];
-            IrBlock *t = &b->blocks[bi];
-            if (!ir_dominates(&d, h, bi)) continue;
-            for (int e = 0; e < 2 && ok; e++) {
-                if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
-                int to = e ? t->else_e.target : t->then_e.target;
-                if (!ir_dominates(&d, h, to) && !ir_block_ret_only(&b->blocks[to])) ok = false;
-            }
-        }
-        if (ok) break;
-    }
-    if (h < 0 || h == entry) {
+    if (fail || !heads.len) {
         ir_dom_free(b, &d);
+        VEC_FREE(&heads);
+        *in_frame_out = ir_calloc(b->nblocks + 1, sizeof(bool));
+        *is_head_out = ir_calloc(b->nblocks + 1, sizeof(bool));
+        *nheads = 0;
         return -1;
     }
-    for (size_t oi = 0; oi < b->order.len; oi++) in_frame[b->order.data[oi]] = ir_dominates(&d, h, b->order.data[oi]);
+    /* the blocks returning after a few instructions the parts leave to: a copy each way */
+    IntVec dup;     /* block, edge (0 then, 1 else): in twos */
+    VEC_INIT(&dup);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        int h = -1;
+        for (size_t k = 0; k < heads.len && h < 0; k++) if (ir_dominates(&d, heads.data[k], bi)) h = heads.data[k];
+        if (h < 0) continue;
+        for (int e = 0; e < 2; e++) {
+            if (t->term == IRT_RET || t->term == IRT_NONE || (e && t->term != IRT_BRANCH)) continue;
+            int to = e ? t->else_e.target : t->then_e.target;
+            if (ir_dominates(&d, h, to) || ir_block_ret_only(&b->blocks[to])) continue;
+            VEC_PUSH(&dup, bi);
+            VEC_PUSH(&dup, e);
+        }
+    }
+    for (size_t k = 0; k < dup.len; k += 2) {
+        int bi = dup.data[k], e = dup.data[k + 1];
+        int to = e ? b->blocks[bi].else_e.target : b->blocks[bi].then_e.target;
+        int nb = ir_clone_block(b, to, bi);
+        IrBlock *t = &b->blocks[bi];
+        if (e) t->else_e.target = nb;
+        else t->then_e.target = nb;
+    }
+    VEC_FREE(&dup);
+    ir_dom_free(b, &d);
+    ir_dominators(b, &d);
+    bool *in_frame = ir_calloc(b->nblocks + 1, sizeof(bool)), *is_head = ir_calloc(b->nblocks + 1, sizeof(bool));
+    int *region = ir_calloc(b->nblocks + 1, sizeof(int));
+    *in_frame_out = in_frame;
+    *is_head_out = is_head;
+    *nheads = (int)heads.len;
+    int h0 = heads.data[0];
+    for (size_t k = 0; k < heads.len; k++) is_head[heads.data[k]] = true;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        region[bi] = -1;
+        for (size_t k = 0; k < heads.len; k++) {
+            if (!ir_dominates(&d, heads.data[k], bi)) continue;
+            in_frame[bi] = true;
+            region[bi] = heads.data[k];
+        }
+    }
+    VEC_FREE(&heads);
     ir_dom_free(b, &d);
     /* where each value is made (entry values: the entry) */
     size_t nv = b->values.len;
@@ -24330,7 +24506,7 @@ static int ir_split_frame(IrBuilder *b, bool *in_frame) {
         for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
     }
     int *copy = ir_calloc(nv + 1, sizeof(int));
-    for (size_t v = 0; v < nv; v++) copy[v] = -1;
+    int h = -1;
 #define IR_COPY(x) do { int x_ = (x); \
         if (x_ >= 0 && (size_t)x_ < nv && !in_frame[def[x_]] && b->values.data[x_].kind != IRK_CONST) { \
             if (copy[x_] < 0) { \
@@ -24350,6 +24526,11 @@ static int ir_split_frame(IrBuilder *b, bool *in_frame) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         int bi = b->order.data[oi];
         if (!in_frame[bi]) continue;
+        if (region[bi] != h) {
+            /* (another part: its own copies) */
+            h = region[bi];
+            for (size_t v = 0; v < nv; v++) copy[v] = -1;
+        }
         IrBlock *t = &b->blocks[bi];
         for (size_t i = 0; i < t->insns.len; i++) {
             IrValue *v = &b->values.data[t->insns.data[i]];
@@ -24377,7 +24558,8 @@ static int ir_split_frame(IrBuilder *b, bool *in_frame) {
 #undef IR_COPY
     free(def);
     free(copy);
-    return h;
+    free(region);
+    return h0;
 }
 
 /* Whether the frame can be made on the ways into L->frame_head: no value
@@ -24432,6 +24614,7 @@ static bool ir_frame_at_head(IrLower *L) {
     IrBlock *h = &b->blocks[L->frame_head];
     size_t np = h->params.len;
     L->frame_defer = ir_calloc(np + 1, sizeof(bool));
+    if (L->nheads != 1) return false;
     for (size_t i = 0; i < np; i++) {
         int q = h->params.data[i];
         L->frame_defer[i] = ir_has_loc(L, q) && (L->loc[q] >= IR_SLOT
@@ -24471,8 +24654,13 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.word = g_ir_words++;
     L.regmode = regmode;
     L.tail_call = -1;
-    L.in_frame = ir_calloc(b->nblocks + 1, sizeof(bool));
-    L.frame_head = regmode && !b->stack_calls ? ir_split_frame(b, L.in_frame) : -1;
+    L.frame_head = -1;
+    if (regmode && !b->stack_calls && !ir_pass_off("ir_split_frame"))
+        L.frame_head = ir_split_frame(b, &L.in_frame, &L.is_head, &L.nheads);
+    else {
+        L.in_frame = ir_calloc(b->nblocks + 1, sizeof(bool));
+        L.is_head = ir_calloc(b->nblocks + 1, sizeof(bool));
+    }
     L.nvals = (int)b->values.len;
     L.loc = ir_calloc((size_t)L.nvals + 1, sizeof(int));
     L.start = ir_calloc((size_t)L.nvals + 1, sizeof(int));
@@ -24597,8 +24785,11 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     }
     free(L.ret_reg);
     free(L.in_frame);
+    free(L.is_head);
     free(L.frame_defer);
     VEC_FREE(&L.stubs);
+    for (size_t i = 0; i < L.placed.len; i++) free(L.placed.data[i]);
+    VEC_FREE(&L.placed);
 }
 
 static bool ir_skipped(const char *name) {

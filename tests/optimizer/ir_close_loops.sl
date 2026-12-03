@@ -10,7 +10,8 @@ import stdlib.sl
 # A store of one value to the bytes or cells the count walks over becomes
 # rep stos: bytes at p + count - 1, cells at p + 8 count - 8, bytes at
 # p + 40 - count (going up), a value from before the loop, with a sum; a
-# small known count stays a loop.
+# small known count stays a loop.  A constant the loop's code folded to,
+# read after the loop as well, keeps its value (sevens).
 
 #tri [* | n] -> [* | s]
 word tri 0 swap for r@ + end end noinline
@@ -51,6 +52,9 @@ word fill_sum 0 swap for over r@ + 3 c! r@ + end nip end noinline
 #fill_few [* | p] -> [*]
 word fill_few 3 for dup r@ + 9 c! end drop end noinline
 
+#sevens [* | x] -> [*, a, b | c]
+word sevens with v in v 7 ! 3 4 for 13 >r r@ r> + v @ min + r@ + end v @ 7 end end noinline
+
 #show [*, p | n] -> [*]
 word show for dup c@ puti 32 putc 1 + end drop cr end noinline
 
@@ -71,5 +75,6 @@ word main
     dup 64 0 memset_bytes dup 40 fill_sum puti cr dup 48 show
     dup 64 0 memset_bytes dup fill_few dup 6 show
     64 free
+    1 sevens puti 32 putc puti 32 putc puti cr
     0
 end

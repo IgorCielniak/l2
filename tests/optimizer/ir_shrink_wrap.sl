@@ -3,7 +3,10 @@ import stdlib.sl
 # Register bodies whose calls are all past a test: rbx/r14 are kept and
 # the slots made only on the ways into that part (a base case returns
 # without them), the values made before it copied there; callers keep
-# their values in rbx/r14 across the calls either way.
+# their values in rbx/r14 across the calls either way.  Parts apart from
+# each other get the frame each on their own ways in (a way between them
+# without it), a short block returning that a part leaves to copied onto
+# that way.
 
 #fibr [* | n] -> [* | f]
 word fibr dup 2 < if else dup 1 - fibr swap 2 - fibr + end end
@@ -50,6 +53,18 @@ word keep
     0 swap for r@ 7 % fibr + r@ many + end
 end noinline
 
+# two parts with calls: a base case calling on a rare way only, joining a
+# short tail that returns (copied), and the recursive part
+#digits [*, acc | n] -> [* | v]
+word digits
+    dup 10 < if
+        dup 7 == if swap fibr swap end
+        +
+    else
+        dup 10 % swap 10 / rot swap digits +
+    end
+end noinline
+
 word main
     20 fibr puti 32 putc 1 fibr puti 32 putc 0 fibr puti cr
     5 9 skip_then_sum puti 32 putc 5 0 skip_then_sum puti 32 putc 5 7 skip_then_sum puti cr
@@ -57,5 +72,6 @@ word main
     5 6 diff_ways puti 32 putc 2 1 diff_ways puti 32 putc -4 1 diff_ways puti 32 putc 11 9 diff_ways puti cr
     0 many puti 32 putc 5 many puti cr
     12 keep puti 32 putc 0 keep puti cr
+    5 3 digits puti 32 putc 5 7 digits puti 32 putc 0 1234 digits puti 32 putc 3 77 digits puti 32 putc 9 707 digits puti cr
     0
 end

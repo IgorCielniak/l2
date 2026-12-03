@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "an immediate word that took a token, then called an unknown word: reported at the token taken"
+}

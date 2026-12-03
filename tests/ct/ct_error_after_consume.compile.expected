@@ -1,0 +1,9 @@
+error[ct-word-unavailable]: unknown word 'nosuchword' during compile-time execution
+  --> ct_error_after_consume.sl:7:17
+    |
+  7 | word main probe 1 2 0 end
+    |                 ^
+    | = note: compile-time stack: probe
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

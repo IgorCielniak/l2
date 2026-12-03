@@ -10305,12 +10305,13 @@ class CompileTimeVM:
         return values if values else [0]
 
     def _materialize_custom_data_symbols(self) -> None:
-        """Populate the runtime symbol map from CT .data fragments."""
+        """Populate the runtime symbol map from CT .data and .bss fragments
+        (ct-output-append-data, -bss)."""
         if self.memory is None:
             return
-        if not self.parser.output_data:
+        if not self.parser.output_data and not self.parser.output_bss:
             return
-        data_lines = "\n".join(self.parser.output_data).splitlines()
+        data_lines = "\n".join([*(self.parser.output_data or ()), *(self.parser.output_bss or ())]).splitlines()
 
         unit_sizes = {
             "db": 1,
@@ -10395,8 +10396,12 @@ class CompileTimeVM:
                 count = int(parsed_count) if parsed_count is not None else 1
                 if count < 0:
                     count = 0
-                total = count * max(0, repeat_count)
-                values = [0] * max(0, total)
+                total = max(0, count * max(0, repeat_count))
+                # (zero-filled: nothing to write)
+                addr = self.memory.allocate(unit * total if total > 0 else unit)
+                for name in target_labels:
+                    self._bss_symbols[name] = addr
+                continue
             else:
                 base_values = self._parse_data_values(unit, operands)
                 rep = max(0, repeat_count)

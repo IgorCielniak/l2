@@ -39799,6 +39799,11 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
         /* An error raised while compile-time code ran: at the call it made
          * (ct-parser-error points at the input instead). */
         where = diag_where_loc(g_ct_op_loc, 1);
+    } else if (ct_error && parser && parser->has_last_token) {
+        /* (an error of compile-time code, the immediate word's own: at the
+         * last token read, the input it took included, as the Python
+         * compiler's _last_token) */
+        where = diag_where_token(parser, &parser->last_token);
     } else if (parser && parser->has_dispatch_token) {
         where = diag_where_token(parser, &parser->dispatch_token);
     } else if (parser && parser->has_last_token) {

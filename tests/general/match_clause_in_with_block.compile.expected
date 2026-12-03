@@ -1,7 +1,7 @@
 error[emission-unknown-word]: unknown word '=>'
   --> match_clause_in_with_block.sl:7:43
     |
-  7 |   1 match [0] => 5 with w in w @ drop [1] => 3 drop end [_] => end
+  7 |   0 match [0] => 5 with w in w @ drop [1] => 3 drop end [_] => end
     |                                           ^
     | = note: runtime emission could not resolve the referenced word
     | = note: while emitting 'main'

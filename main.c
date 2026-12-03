@@ -2700,8 +2700,13 @@ __asm__(
 
 /* The stacks a native call runs on: mapped pages of their own (never the
  * malloc heap, which a program may look at, as stdlib's is_brk_heap_addr). */
+/* A page of zeros follows the stack's top: code that reads past it (an
+ * :asm word given fewer cells than it takes) reads zeros, as a program
+ * reads the .bss after its stack, instead of faulting. */
+#define NATIVE_STACK_SLACK 4096
+
 static void *native_stack_alloc(size_t bytes) {
-    void *p = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void *p = mmap(NULL, bytes + NATIVE_STACK_SLACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED) {
         fprintf(stderr, "[error] cannot map a native stack: %s\n", strerror(errno));
         exit(1);
@@ -2710,7 +2715,7 @@ static void *native_stack_alloc(size_t bytes) {
 }
 
 static void native_stack_free(void *p, size_t bytes) {
-    munmap(p, bytes);
+    munmap(p, bytes + NATIVE_STACK_SLACK);
 }
 #define L2_NATIVE_RSTACK_CELLS (16 * 1024)
 

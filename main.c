@@ -16328,7 +16328,7 @@ static StrMap g_ir_reg_why;         /* --ir-report: why a word is not called wit
 static char *g_ir_reg_fail;         /* (why the last register body was not built) */
 static int g_ir_words = 0;          /* labels: each word's number */
 
-enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 64 };
+enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_INLINE_TOTAL = 2048, IR_MAX_RESTARTS = 64 };
 
 /* Conditions: e ne l g le ge (as sc_cc), then unsigned b a be ae. */
 /* (s and ns, after them, only in the code: a value's sign by the flags of
@@ -16449,6 +16449,7 @@ typedef struct {
     char *fail;
     bool restart;
     int expansions;
+    int inlined_ops;       /* the ops of the bodies inlined so far */
     /* a register body that calls words on the stack: from its start r12
      * is below its arguments' cells, which hold them, as a word's on the
      * stack do (kept over restarts) */
@@ -17032,8 +17033,10 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 if (ir_known_word(word) != IRW_NONE) break;
                 Definition *callee = word->definition;
                 /* (none but `inline` words when automatic inlining is off: --leak-check names the words) */
+                /* (and not past a total: a word inlining large words in large words in turn) */
                 bool small = callee && (word->inline_def || (emit_inline_ops && !word->noinline
-                                                             && (int)callee->body.len <= IR_INLINE_OPS));
+                                                             && (int)callee->body.len <= IR_INLINE_OPS
+                                                             && b->inlined_ops + (int)callee->body.len <= IR_INLINE_TOTAL));
                 /* a word inlined into itself once (each call then does two levels) */
                 int copies = 0;
                 for (size_t k = 0; k < stack->len; k++) if (strcmp(stack->data[k], word->name) == 0) copies++;
@@ -17047,6 +17050,8 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     OpVec copy;
                     VEC_INIT(&copy);
                     VEC_PUSH(stack, word->name);
+                    int inlined = b->inlined_ops;
+                    b->inlined_ops += (int)callee->body.len;
                     bool ok = ir_flatten(b, &callee->body, &copy, stack, depth + 1, inner);
                     stack->len--;
                     if (ok) {
@@ -17061,6 +17066,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                         continue;
                     }
                     VEC_FREE(&copy);
+                    b->inlined_ops = inlined;
                     if (!ir_callable(word, NULL, NULL)) return false;
                     free(b->fail);
                     b->fail = NULL;

@@ -2,7 +2,8 @@ import stdlib.sl
 
 # An operation on a cell's load nothing else reads, made just before it:
 # in the SSA form (-O3) it reads the memory itself (add, sub of the cell,
-# and, or, xor, mul); a cell less the value is not (sub's first operand).
+# and, or, xor, mul; a cell times a constant: imul d, [cell], k); a cell
+# less the value is not (sub's first operand).
 
 #ops [*, p | x] -> [* | v]
 word ops
@@ -19,6 +20,13 @@ end noinline
 #cell_less [*, p | x] -> [* | v]
 word cell_less over @ swap - nip end noinline
 
+# cells times constants, compared (a table's load against its room)
+#scaled [* | p] -> [* | f]
+word scaled dup @ 10 * swap 8 + @ 7 * < end noinline
+
+#scaled_sum [* | p] -> [* | v]
+word scaled_sum dup @ -3 * swap 16 + @ 1000 * + end noinline
+
 # the address from the operand's own value
 #self [* | p] -> [* | v]
 word self dup @ + end noinline
@@ -28,7 +36,8 @@ word main
     dup 100 !  dup 8 + 7 !  dup 16 + 255 !  dup 24 + 256 !  dup 32 + 3 !  dup 40 + -2 !
     dup 5 ops puti 32 putc
     dup 30 cell_less puti 32 putc
-    dup self over - puti cr
+    dup self over - puti 32 putc
+    dup scaled puti 32 putc dup 8 + 200 ! dup scaled puti 32 putc dup scaled_sum puti cr
     48 free
     0
 end

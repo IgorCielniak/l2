@@ -21835,6 +21835,15 @@ static void ir_emit_binary(IrLower *L, int v) {
     if (L->ldop[v] > 0) {
         /* the other operand into d, the operation on the cell */
         int ld = L->ldop[v] - 1, other = val->a == ld ? val->b : val->a;
+        int64_t m;
+        if (val->kind == IRK_MUL && ir_is_const(L->b, other, &m) && ir_imm32(m)) {
+            /* imul d, [cell], k */
+            char *addr = ir_address(L, &L->b->values.data[ld], "r15", "r11");
+            ir_emitf(L, "    imul %s, qword %s, %lld", d, addr, (long long)m);
+            free(addr);
+            ir_store_dest(L, v, d);
+            return;
+        }
         if (!ir_in_reg(L, other, d)) {
             char *s = ir_src(L, other, "r15");
             ir_emitf(L, "    mov %s, %s", d, s);
@@ -23109,7 +23118,8 @@ static void ir_find_lea(IrLower *L) {
  * cell's load made just before it (constants aside) that nothing else
  * reads, its address in registers: the operation reads the memory itself
  * (L->ldop).  Not when its register is one of the address's and the other
- * operand is not in it already. */
+ * operand is not in it already (a product with a constant is made at
+ * once: imul d, [cell], k). */
 static void ir_find_ldop(IrLower *L) {
     IrBuilder *b = L->b;
     for (size_t oi = 0; oi < b->order.len; oi++) {
@@ -23136,7 +23146,10 @@ static void ir_find_ldop(IrLower *L) {
             if ((ld->a >= 0 && (!ir_has_loc(L, ld->a) || L->loc[ld->a] >= IR_SLOT))
                 || (ld->c >= 0 && (!ir_has_loc(L, ld->c) || L->loc[ld->c] >= IR_SLOT))) continue;
             int other = prev == op->b ? op->a : op->b, d = L->loc[v];
+            int64_t m;
             bool in_d = !ir_is_const(b, other, NULL) && ir_has_loc(L, other) && L->loc[other] == d;
+            /* (imul d, [cell], k reads the cell before it writes d) */
+            if (op->kind == IRK_MUL && ir_is_const(b, other, &m) && ir_imm32(m)) in_d = true;
             if (!in_d && ((ld->a >= 0 && L->loc[ld->a] == d) || (ld->c >= 0 && L->loc[ld->c] == d))) continue;
             L->ldop[v] = prev + 1;
             L->ldop[prev] = -1;

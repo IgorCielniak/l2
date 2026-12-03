@@ -217,3 +217,31 @@ jobs:
       - name: Compare runtime speed with the base
         run: python3 tools/bench_runtime.py --ab ../l2-base -n 5 --max-regression 15
         timeout-minutes: 20
+
+  o3-bench:
+    # The programs of tools/bench/runtime built by l2c with -O3 (the SSA
+    # form) against the same built with -O2, runs interleaved: a program
+    # more than 10% slower with -O3 fails the job.
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm binutils build-essential
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Build l2c
+        run: make build/l2c
+
+      - name: Compare -O3 with -O2
+        run: python3 tools/bench_runtime.py --l2c --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10
+        timeout-minutes: 20

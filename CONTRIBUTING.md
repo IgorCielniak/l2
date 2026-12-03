@@ -176,6 +176,9 @@ with both compilers, and that they are what x86-64 gives.
 - `python3 tools/bench_compile.py --ab ../other-checkout` and
   `python3 tools/bench_runtime.py --ab ../other-checkout`: compile and run time
   against another checkout.
+- `python3 tools/bench_runtime.py --l2c --flags=-O3 --vs-flags=-O2`: the run time
+  of the programs `l2c -O3` builds against `-O2` (CI fails a program more than
+  10% slower with `-O3`).
 
 ## What a change needs
 

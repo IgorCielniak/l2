@@ -17309,6 +17309,14 @@ static void ir_call(IrBuilder *b, Word *word) {
             return;
         }
     }
+    /* :asm code on the return stack in a register body: the cells it
+     * reaches past the body's own are its caller's, which keeps them in
+     * registers */
+    if (g_ir_regmode && word->asm_def && !word->definition && word->asm_def->body
+        && strstr(word->asm_def->body, "r13")) {
+        ir_fail(b, str_printf("%s works on the return stack", word->name));
+        return;
+    }
     if (g_ir_regmode && !b->stack_calls) {
         b->stack_calls = true;
         b->restart = true;
@@ -17491,7 +17499,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             }
             case IRW_RSWAP: {
                 size_t n = b->st.rvals.len;
-                if (n < 2) break;       /* (the caller's cells: the code itself) */
+                if (n < 2) break;       /* (the caller's cells: the code itself, below) */
                 int top = b->st.rvals.data[n - 1];
                 b->st.rvals.data[n - 1] = b->st.rvals.data[n - 2];
                 b->st.rvals.data[n - 2] = top;
@@ -21512,7 +21520,8 @@ typedef struct {
     int cur_blk;           /* the block being emitted */
     IrDom *dom;            /* the blocks' dominators, when asked for (ir_nonneg_here) */
     int *slot_op;          /* an operation on a value kept across a call and the call's result: the value + 1 (read from its slot) */
-    bool *div_shift;       /* a division or remainder by 2^k of a value 0 or more: a shift or an and (rax, rdx left alone) */
+    unsigned char *div_shift;  /* a division or remainder by 2^k: 1 of a value 0 or more (a shift or an and: rax,
+                                  * rdx left alone), 2 of another (rdx left alone) */
     int *no_reload;        /* a value kept across a call not read back after it (the call + 1): an operation reads its slot */
     bool *res_in_place;    /* a call's result left in rax for the operation reading it */
 } IrLower;
@@ -21884,10 +21893,10 @@ static void ir_intervals(IrLower *L) {
             if ((iv->kind == IRK_DIV || iv->kind == IRK_MOD) && ir_is_const(b, iv->b, &dk) && dk >= 2 && dk <= INT32_MAX
                 && (dk & (dk - 1)) == 0) {
                 L->cur_blk = bi;
-                L->div_shift[v] = ir_nonneg_here(L, iv->a);
+                L->div_shift[v] = ir_nonneg_here(L, iv->a) ? 1 : 2;
                 iv = &b->values.data[v];
             }
-            int mask = L->div_shift[v] ? 0 : ir_clobbers(iv);
+            int mask = L->div_shift[v] == 1 ? 0 : L->div_shift[v] == 2 ? 1 << 8 : ir_clobbers(iv);
             if (mask) {
                 VEC_PUSH(&L->clobber_at, pos);
                 VEC_PUSH(&L->clobber_mask, mask);
@@ -22709,7 +22718,7 @@ static void ir_emit_div(IrLower *L, int v) {
     if (ir_is_const(L->b, val->b, &k) && k >= 2 && ir_imm32(k)) {
         /* the dividend read where it is (in r11 when it is in rax or rdx,
          * which the steps use, or a constant) */
-        bool pos = L->div_shift[v] || ir_nonneg_here(L, val->a);   /* (0 or more: no rounding toward 0 to make) */
+        bool pos = L->div_shift[v] == 1 || ir_nonneg_here(L, val->a);   /* (0 or more: no rounding toward 0 to make) */
         char *x = ir_src(L, val->a, "r11");
         bool in_rax = !strcmp(x, "rax");    /* (a copy in r11, the dividend in rax still) */
         if (in_rax || !strcmp(x, "rdx") || ir_is_const(L->b, val->a, NULL)) {
@@ -22726,12 +22735,16 @@ static void ir_emit_div(IrLower *L, int v) {
             else ir_emitf(L, "    shr %s, %d", d, s);
             q = NULL;
         } else if ((k & (k - 1)) == 0) {
-            if (!in_rax) ir_emitf(L, "    mov rax, %s", x);
-            ir_emitf(L, "    sar rax, 63");
-            ir_emitf(L, "    shr rax, %d", 64 - s);
-            ir_emitf(L, "    add rax, %s", x);
-            if (mod) ir_emitf(L, "    and rax, %lld", (long long)-k);
-            else ir_emitf(L, "    sar rax, %d", s);
+            /* (x + 2^s - 1 when x < 0, made in the quotient's register when
+             * that is not x's) */
+            const char *t = !mod && strcmp(d, x) != 0 ? d : "rax";
+            if (!(in_rax && !strcmp(t, "rax"))) ir_emitf(L, "    mov %s, %s", t, x);
+            if (s > 1) ir_emitf(L, "    sar %s, 63", t);
+            ir_emitf(L, "    shr %s, %d", t, 64 - s);
+            ir_emitf(L, "    add %s, %s", t, x);
+            if (mod) ir_emitf(L, "    and %s, %lld", t, (long long)-k);
+            else ir_emitf(L, "    sar %s, %d", t, s);
+            q = t;
         } else {
             int64_t multiplier;
             int shift;
@@ -24782,7 +24795,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
             }
         }
     }
-    L.div_shift = ir_calloc((size_t)L.nvals + 1, sizeof(bool));
+    L.div_shift = ir_calloc((size_t)L.nvals + 1, 1);
     ir_intervals(&L);
     ir_allocate(&L);
     if (L.frame_head >= 0 && !ir_frame_split_ok(&L)) L.frame_head = -1;

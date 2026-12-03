@@ -23972,6 +23972,7 @@ static char *ir_edge_stub(IrLower *L, IrEdge *edge, int from, int which) {
 }
 static void ir_save(IrLower *L, int v);
 static int ir_fused_load(IrLower *L, IrBlock *blk);
+static int ir_tested_load(IrLower *L, IrBlock *blk);
 
 /* A stub of moves ending in a jump to block bi, the code before bi not
  * falling into it (a return or jump last): put in place before bi, its jump
@@ -24047,7 +24048,7 @@ static void ir_emit_again(IrLower *L, int h, int next) {
     L->cur_blk = h;
     L->tail_call = -1;
     bool fused = ir_block_fused(L, hb);
-    L->fused_load = fused ? ir_fused_load(L, hb) : -1;
+    L->fused_load = fused ? ir_fused_load(L, hb) : ir_tested_load(L, hb);
     for (size_t i = 0; i < hb->params.len; i++) ir_save(L, hb->params.data[i]);
     for (size_t i = 0; i < hb->insns.len; i++) {
         int v = hb->insns.data[i];
@@ -24116,7 +24117,13 @@ static int ir_emit_flags(IrLower *L, IrBlock *blk, bool fused_cmp) {
         } else cc = ir_emit_cmp(L, c->a, c->b, (int)c->k);
     } else {
         int64_t k;
-        if (ir_is_const(L->b, blk->cond, &k)) {
+        if (L->fused_load >= 0 && L->fused_load == blk->cond) {
+            /* the loaded cell or byte compared with 0 where it is */
+            IrValue *ld = &L->b->values.data[blk->cond];
+            char *mem = ir_address(L, ld, "r15", "r11");
+            ir_emitf(L, "    cmp %s %s, 0", ld->kind == IRK_LOAD ? "qword" : "byte", mem);
+            free(mem);
+        } else if (ir_is_const(L->b, blk->cond, &k)) {
             ir_emitf(L, "    mov r11, %lld", (long long)k);
             ir_emitf(L, "    test r11, r11");
         } else if (L->loc[blk->cond] >= IR_SLOT) {
@@ -24454,6 +24461,24 @@ static int ir_fused_load(IrLower *L, IrBlock *blk) {
     return v;
 }
 
+/* The load (of a cell or a byte) a block's branch tests itself (not 0),
+ * nothing else reading it, its last instruction, its address in
+ * registers: the branch compares the memory with 0.  -1 when none. */
+static int ir_tested_load(IrLower *L, IrBlock *blk) {
+    IrBuilder *b = L->b;
+    if (blk->term != IRT_BRANCH || blk->cond < 0 || !blk->insns.len) return -1;
+    size_t i = blk->insns.len;
+    while (i > 0 && b->values.data[blk->insns.data[i - 1]].kind == IRK_CONST) i--;
+    if (i == 0 || blk->insns.data[i - 1] != blk->cond) return -1;
+    int v = blk->cond;
+    IrValue *ld = &b->values.data[v];
+    if ((ld->kind != IRK_LOAD && ld->kind != IRK_LOADB) || L->uses[v] != 1 || ld->label) return -1;
+    if (L->rmw[v] || L->lea[v] || L->ldop[v]) return -1;
+    if (ld->a >= 0 && (!ir_has_loc(L, ld->a) || L->loc[ld->a] >= IR_SLOT)) return -1;
+    if (ld->c >= 0 && (!ir_has_loc(L, ld->c) || L->loc[ld->c] >= IR_SLOT)) return -1;
+    return v;
+}
+
 /* Whether a call that may change rbx or r14 (of a word on the stack, or of
  * a C function: its call keeps rsp in r14) is in a loop: in a block between
  * a jump back and where it goes, in order. */
@@ -24691,7 +24716,7 @@ static void ir_lower(IrLower *L) {
         ir_emitf(L, "%s:", label);
         free(label);
         bool fused = ir_block_fused(L, blk);
-        L->fused_load = fused ? ir_fused_load(L, blk) : -1;
+        L->fused_load = fused ? ir_fused_load(L, blk) : ir_tested_load(L, blk);
         if (bi == L->frame_head && L->frame_at_head) {
             /* the frame, then what goes in rbx/r14/slots (the same on every way in) */
             ir_emit_frame_start(L);

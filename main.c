@@ -34645,6 +34645,37 @@ static bool import_is_separator(char c) {
 /* Reads an import path token at text[*pos]: a "quoted" path (for paths with
  * spaces; \" and \\ are escapes) or a bare one, up to whitespace.  Returns
  * the path, or NULL when there is none. */
+/* An import or cimport at the start of a line takes its target from the
+ * rest of that line, as the Python compiler's line directives: nothing
+ * there, or a quote not closed on it, is an error. */
+static void import_directive_target_check(const char *text, size_t n, size_t p, const char *keyword,
+                                          const char *span_path, int line) {
+    while (p < n && text[p] != '\n' && isspace((unsigned char)text[p])) p++;
+    const char *problem = NULL;
+    if (p >= n || text[p] == '\n') {
+        problem = "empty";
+    } else if (text[p] == '"') {
+        size_t q = p + 1;
+        while (q < n && text[q] != '"' && text[q] != '\n') q++;
+        if (q >= n || text[q] == '\n') problem = "unterminated quoted";
+    }
+    if (problem) {
+        char *abs = realpath(span_path, NULL);
+        fprintf(stderr, "[error] [preprocessor-directive-invalid] %s %s target in %s:%d\n", problem, keyword,
+                abs ? abs : span_path, line);
+        exit(1);
+    }
+}
+
+/* An import inside a line of a file is the parser's: when a non-empty
+ * string literal follows it (on any line), it is read here as well. */
+static bool import_inline_target_ok(const char *text, size_t n, size_t p) {
+    while (p < n && isspace((unsigned char)text[p])) p++;
+    size_t e = p;
+    while (e < n && !isspace((unsigned char)text[e])) e++;
+    return p < n && text[p] == '"' && e - p >= 3 && text[e - 1] == '"';
+}
+
 static char *import_read_path(const char *text, size_t n, size_t *pos) {
     size_t i = *pos;
     if (i >= n) {
@@ -34807,57 +34838,96 @@ void l2_cli_set_program(void) { g_l2c_program = true; }
 static StrMap g_flag_words_seen;
 static bool g_flag_words_ready = false;
 
+/* Splits s into words as Python's shlex.split (POSIX mode, no comments):
+ * '...' literal, "..." with \" and \\ escaped, a backslash outside quotes
+ * escaping any byte; an empty quoted word is kept.  false with *err on an
+ * unclosed quote or a trailing backslash. */
+static bool flags_shlex_split(const char *s, size_t n, StrVec *out, const char **err) {
+    size_t k = 0;
+    for (;;) {
+        while (k < n && (s[k] == ' ' || s[k] == '\t' || s[k] == '\r' || s[k] == '\n')) k++;
+        if (k >= n) return true;
+        char *w = (char *)xmalloc(n + 1);
+        size_t wl = 0;
+        while (k < n && !(s[k] == ' ' || s[k] == '\t' || s[k] == '\r' || s[k] == '\n')) {
+            char c = s[k++];
+            if (c == '\\') {
+                if (k >= n) { free(w); *err = "No escaped character"; return false; }
+                w[wl++] = s[k++];
+            } else if (c == '\'' || c == '"') {
+                for (;;) {
+                    if (k >= n) { free(w); *err = "No closing quotation"; return false; }
+                    char d = s[k++];
+                    if (d == c) break;
+                    if (c == '"' && d == '\\') {
+                        if (k >= n) { free(w); *err = "No escaped character"; return false; }
+                        if (s[k] != '"' && s[k] != '\\') w[wl++] = '\\';
+                        d = s[k++];
+                    }
+                    w[wl++] = d;
+                }
+            } else {
+                w[wl++] = c;
+            }
+        }
+        w[wl] = '\0';
+        VEC_PUSH(out, w);
+    }
+}
+
+/* `flags "..."`: its words, as the Python compiler's
+ * _apply_flags_directive: one shell-style word (a quoted bundle, split
+ * again when it holds whitespace). */
 static void import_apply_flags(const char *args, size_t len, const char *base_dir, StrVec *include_dirs,
                                const char *span_path, int line) {
+    char *abs = realpath(span_path, NULL);
+    const char *where = abs ? abs : span_path;
     StrVec words;
     VEC_INIT(&words);
-    /* Shell-style words; a quoted bundle is split again into its words. */
-    for (int pass = 0; pass < 2; pass++) {
-        StrVec next;
-        VEC_INIT(&next);
-        const char *p = pass == 0 ? args : NULL;
-        size_t sources = pass == 0 ? 1 : words.len;
-        for (size_t s = 0; s < sources; s++) {
-            const char *src = pass == 0 ? p : words.data[s];
-            size_t n = pass == 0 ? len : strlen(src);
-            size_t k = 0;
-            while (k < n) {
-                while (k < n && isspace((unsigned char)src[k])) k++;
-                if (k >= n) break;
-                char *w = (char *)xmalloc(n + 1);
-                size_t wl = 0;
-                while (k < n && !isspace((unsigned char)src[k])) {
-                    char c = src[k];
-                    if (c == '"' || c == '\'') {
-                        k++;
-                        while (k < n && src[k] != c) w[wl++] = src[k++];
-                        if (k < n) k++;
-                        continue;
-                    }
-                    if (c == '#' && wl == 0) { k = n; break; }
-                    w[wl++] = c;
-                    k++;
-                }
-                w[wl] = '\0';
-                if (wl) VEC_PUSH(&next, w); else free(w);
-            }
-        }
-        if (pass == 0) {
-            if (next.len != 1) {
-                fprintf(stderr, "[error] %s:%d: flags directive expects a single quoted string\n", span_path, line);
-                exit(1);
-            }
-        }
-        for (size_t s = 0; s < words.len; s++) free(words.data[s]);
-        VEC_FREE(&words);
-        words = next;
+    const char *err = NULL;
+    size_t lead = 0;
+    while (lead < len && isspace((unsigned char)args[lead])) lead++;
+    if (lead == len) {
+        fprintf(stderr, "[error] [preprocessor-flags-invalid] flags directive missing arguments at %s:%d\n", where, line);
+        exit(1);
     }
+    if (!flags_shlex_split(args, len, &words, &err)) {
+        fprintf(stderr, "[error] [preprocessor-flags-invalid] invalid flags directive at %s:%d: %s\n", where, line, err);
+        exit(1);
+    }
+    if (words.len > 1) {
+        fprintf(stderr, "[error] [preprocessor-flags-invalid] flags directive expects a single quoted string at %s:%d\n",
+                where, line);
+        exit(1);
+    }
+    if (words.len == 1 && strpbrk(words.data[0], " \t\r\n\v\f")) {
+        char *bundle = words.data[0];
+        words.len = 0;
+        if (!flags_shlex_split(bundle, strlen(bundle), &words, &err)) {
+            fprintf(stderr, "[error] [preprocessor-flags-invalid] invalid flags directive at %s:%d: %s\n", where, line, err);
+            exit(1);
+        }
+        free(bundle);
+    }
+    if (!words.len) {
+        fprintf(stderr, "[error] [preprocessor-flags-invalid] flags directive missing arguments at %s:%d\n", where, line);
+        exit(1);
+    }
+    for (size_t k = 0; k < words.len; k++) {
+        if ((!strcmp(words.data[k], "-I") || !strcmp(words.data[k], "--include")) && k + 1 >= words.len) {
+            fprintf(stderr, "[error] [preprocessor-flags-invalid] %s requires a path in flags directive at %s:%d\n",
+                    words.data[k], where, line);
+            exit(1);
+        }
+    }
+    free(abs);
     if (!g_flag_words_ready) {
         strmap_init(&g_flag_words_seen);
         g_flag_words_ready = true;
     }
     for (size_t k = 0; k < words.len; k++) {
         const char *w = words.data[k];
+        if (!*w) continue;        /* (flags "": nothing) */
         if (!strmap_has(&g_flag_words_seen, w)) {
             strmap_set(&g_flag_words_seen, w, (void *)1);
             g_flags_changed = true;
@@ -36349,7 +36419,9 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
             char *arg = pp_directive_arg(text, n, tok_end);
             bool needs_arg = text[tok] == 'i' || text[tok] == 'd';
             if (needs_arg && !arg) {
-                fprintf(stderr, "[error] [preprocessor-directive-invalid] %s:%d: %.*s missing symbol name\n", span_path, line, (int)word_len, text + tok);
+                char *abs = realpath(span_path, NULL);
+                fprintf(stderr, "[error] [preprocessor-directive-invalid] %.*s missing symbol name at %s:%d\n", (int)word_len,
+                        text + tok, abs ? abs : span_path, line);
                 exit(1);
             }
             if (text[tok] == 'i') {
@@ -36359,8 +36431,9 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
             } else if (text[tok] == 'd') {
                 pp_define(arg);
             } else if (!cond.len) {
-                fprintf(stderr, "[error] [preprocessor-directive-invalid] %s:%d: %.*s without matching ifdef/ifndef\n", span_path, line,
-                        (int)word_len, text + tok);
+                char *abs = realpath(span_path, NULL);
+                fprintf(stderr, "[error] [preprocessor-directive-invalid] %.*s without matching ifdef/ifndef at %s:%d\n",
+                        (int)word_len, text + tok, abs ? abs : span_path, line);
                 exit(1);
             } else if (text[tok + 1] == 'l') {
                 /* elsedef: switch branches, unless an enclosing one is off. */
@@ -36433,14 +36506,24 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
                 exit(1);
             }
             size_t p = i;
+            if (first_on_line && span_path[0] != '<') import_directive_target_check(text, n, p, "cimport", span_path, line);
             while (p < n && (text[p] == ' ' || text[p] == '\t')) p++;
             char *header = import_read_path(text, n, &p);
             if (!header) {
                 fprintf(stderr, "[error] [import-malformed] %s:%d: 'cimport' must be followed by a header path\n", span_path, line);
                 exit(1);
             }
+            g_resolve_importer = span_path[0] == '<' ? NULL : span_path;
             char *resolved = resolve_import(base_dir, header, include_dirs);
-            char *decls = resolved ? cimport_declarations(resolved) : NULL;
+            g_resolve_importer = NULL;
+            if (!resolved) {
+                char *importer = realpath(span_path, NULL);
+                fprintf(stderr, "[error] [import-unresolved] cannot import '%s' from %s\n", header,
+                        importer ? importer : span_path);
+                import_report_tried(base_dir, header, include_dirs);
+                exit(1);
+            }
+            char *decls = cimport_declarations(resolved);
             if (!decls) {
                 fprintf(stderr, "[error] [cimport-unreadable] cimport cannot read %s\n", header);
                 exit(1);
@@ -36477,6 +36560,15 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
         }
         size_t p = i;
         int path_line = line;
+        /* (Source with no file, eval's, takes an import anywhere, quoted or
+         * not.)  An import inside a line of a file with no string after it
+         * is left to the parser, which reports it. */
+        if (span_path[0] == '<') {
+        } else if (first_on_line) {
+            import_directive_target_check(text, n, p, "import", span_path, line);
+        } else if (!import_inline_target_ok(text, n, p)) {
+            continue;
+        }
         while (p < n && isspace((unsigned char)text[p])) {
             if (text[p] == '\n') {
                 path_line++;
@@ -36528,7 +36620,9 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
         seg_line = path_line;
     }
     if (cond.len) {
-        fprintf(stderr, "[error] [preprocessor-unterminated-conditional] %s: ifdef/ifndef without endif\n", span_path);
+        char *abs = realpath(span_path, NULL);
+        fprintf(stderr, "[error] [preprocessor-unterminated-conditional] unterminated ifdef/ifndef (%zu level(s) deep) in %s\n",
+                cond.len, abs ? abs : span_path);
         exit(1);
     }
     VEC_FREE(&cond);
@@ -37147,7 +37241,11 @@ static bool c_extern_prefix_token(const char *lex) {
 
 /* Join C type tokens into one type name: qualifiers dropped, words joined
  * by spaces, pointer stars appended (`const char *` -> "char*"). */
-static char *c_extern_type_name(char **parts, size_t count, int extra_stars) {
+/* The C type the parts spell (qualifiers dropped, stars counted).  With
+ * no type left: dflt (an extern's return type is int, as in old C), or
+ * an error when dflt is NULL (a parameter or a callback's return type),
+ * as the Python compiler's _normalize_c_type_tokens. */
+static char *c_extern_type_name(char **parts, size_t count, int extra_stars, const char *dflt) {
     size_t cap = 16;
     size_t len = 0;
     int stars = extra_stars;
@@ -37182,8 +37280,12 @@ static char *c_extern_type_name(char **parts, size_t count, int extra_stars) {
         out[len] = '\0';
     }
     if (len == 0) {
+        if (!dflt) {
+            fprintf(stderr, "[error] [parser-extern-invalid] expected C type before parameter name\n");
+            exit(1);
+        }
         free(out);
-        out = str_dup("long");
+        out = str_dup(dflt);
         len = strlen(out);
         cap = len + 1;
     }
@@ -37349,7 +37451,7 @@ static AsmDefinition *parser_parse_callback(Parser *parser, Token token) {
         ret_stars++;
     }
     char *name = str_dup(name_tok);
-    char *ret_type = c_extern_type_name(prefix.data, prefix.len - 1, ret_stars);
+    char *ret_type = c_extern_type_name(prefix.data, prefix.len - 1, ret_stars, NULL);
     VEC_FREE(&prefix);
     char **types = NULL;
     int count = 0, cap = 0;
@@ -37401,7 +37503,7 @@ static AsmDefinition *parser_parse_callback(Parser *parser, Token token) {
                 cap = cap ? cap * 2 : 4;
                 types = (char **)xrealloc(types, (size_t)cap * sizeof(char *));
             }
-            types[count++] = c_extern_type_name(parts.data, type_count, param_stars);
+            types[count++] = c_extern_type_name(parts.data, type_count, param_stars, NULL);
             VEC_FREE(&parts);
             if (closing) break;
         }
@@ -37469,7 +37571,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
         exit(1);
     }
     char *name = str_dup(name_tok);
-    char *ret_type = c_extern_type_name(prefix.data, prefix.len - 1, ret_stars);
+    char *ret_type = c_extern_type_name(prefix.data, prefix.len - 1, ret_stars, "int");
     VEC_FREE(&prefix);
 
     Word *word = extern_word_for(parser, name);
@@ -37540,7 +37642,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
                 param_stars = 0;
             }
         }
-        char *type = c_extern_type_name(parts.data, type_count, param_stars);
+        char *type = c_extern_type_name(parts.data, type_count, param_stars, NULL);
         VEC_FREE(&parts);
         if (word->extern_arg_count + 1 > cap) {
             cap = cap ? cap * 2 : 4;
@@ -42959,7 +43061,39 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
+    if (strcmp(token.lexeme, "import") == 0) {
+        /* (The imports with a path were read with the source; one left
+         * here has none.) */
+        Token next = parser_peek_token(parser);
+        SourceLocation *loc = location_for_token(parser, token);
+        const char *path = loc ? diag_absolute(loc->full_path ? loc->full_path : loc->path) : "?";
+        int line = loc ? loc->line : token.line, column = loc ? loc->column + 1 : token.column + 1;
+        g_diag_at = token;
+        g_diag_at_set = true;
+        if (!next.lexeme) {
+            fprintf(stderr, "[error] [import-malformed] 'import' must be followed by a string literal path at %s:%d:%d\n",
+                    path, line, column);
+        } else {
+            fprintf(stderr, "[error] [import-malformed] 'import' must be followed by a non-empty string literal path "
+                    "at %s:%d:%d, got '%s'\n", path, line, column, next.lexeme);
+        }
+        exit(1);
+    }
     if (strcmp(token.lexeme, "inline") == 0) {
+        Token next = parser_peek_token(parser);
+        if (!next.lexeme || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm") && strcmp(next.lexeme, "preserve"))) {
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or "
+                    "'preserve'\n");
+            exit(1);
+        }
+        if (parser->pending_inline_def) {
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [definition-modifier-invalid] duplicate 'inline' before definition\n");
+            exit(1);
+        }
         parser->pending_inline_def = true;
         return;
     }
@@ -42985,6 +43119,19 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
     if (strcmp(token.lexeme, "preserve") == 0) {
+        Token next = parser_peek_token(parser);
+        if (parser->pending_preserve_def) {
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [definition-modifier-invalid] duplicate 'preserve' before definition\n");
+            exit(1);
+        }
+        if (!next.lexeme || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm"))) {
+            g_diag_at = token;
+            g_diag_at_set = true;
+            fprintf(stderr, "[error] [definition-modifier-invalid] 'preserve' must be followed by 'word' or ':asm'\n");
+            exit(1);
+        }
         parser->pending_preserve_def = true;
         return;
     }

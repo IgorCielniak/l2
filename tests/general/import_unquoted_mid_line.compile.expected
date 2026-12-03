@@ -1,0 +1,7 @@
+error[import-malformed]: 'import' must be followed by a non-empty string literal path at import_unquoted_mid_line.sl:2:17, got 'stdlib.sl'
+  --> import_unquoted_mid_line.sl:2:17
+    |
+  2 | word main 0 end import stdlib.sl
+    |                 ^^^^^^
+
+1 error(s) emitted

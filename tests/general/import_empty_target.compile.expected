@@ -1,0 +1,3 @@
+error[preprocessor-directive-invalid]: empty import target in import_empty_target.sl:2
+
+1 error(s) emitted

@@ -1,0 +1,8 @@
+error[definition-modifier-invalid]: 'inline' must be followed by 'word', ':asm', or 'preserve'
+  --> inline_not_before_definition.sl:5:5
+    |
+  5 |     inline 1 puti cr
+    |     ^^^^^^
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

@@ -25690,6 +25690,17 @@ class Compiler:
             except ParseError:
                 pass  # the abort threshold; the original error is re-raised
 
+    def _publish_loader_error(self, exc: Exception, source: Path) -> None:
+        """_publish_compile_error for an error of the import walk, with no
+        token for its location: the parser's last token is one of an
+        earlier parse (the warm stdlib's)."""
+        saved = self.parser._last_token
+        self.parser._last_token = None
+        try:
+            self._publish_compile_error(exc, source)
+        finally:
+            self.parser._last_token = saved
+
     def _preview_focus(self) -> Optional[Set[str]]:
         """Definition names of the root file, for --preview rendering."""
         if self._preview_focus_names is None and self._preview_focus_path is not None:
@@ -26138,7 +26149,7 @@ class Compiler:
         try:
             source, spans = self._load_source_graph(path)
         except Exception as exc:
-            self._publish_compile_error(exc, path)
+            self._publish_loader_error(exc, path)
             raise
         if self.event_bus is not None:
             self.event_bus.publish("compile.begin", {"source": str(path), "bytes": len(source.encode("utf-8"))})
@@ -26419,7 +26430,7 @@ class Compiler:
         try:
             source, spans = self._load_source_graph(path)
         except Exception as exc:
-            self._publish_compile_error(exc, path)
+            self._publish_loader_error(exc, path)
             raise
         mod_name = module_name or path.stem
         return self.compile_source(
@@ -26435,7 +26446,11 @@ class Compiler:
     def collect_source_flags(self, path: Path) -> None:
         """Load source/import graph only to collect source-level pragma flags."""
         self._reset_source_flag_state()
-        self._load_source_graph(path)
+        try:
+            self._load_source_graph(path)
+        except Exception as exc:
+            self._publish_loader_error(exc, path)
+            raise
 
     def compile_preloaded(
         self,

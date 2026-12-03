@@ -7,7 +7,7 @@ memory (a global's cell, a block's cells and bytes at offsets known and
 not), the return stack (rswap too), `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
 them, for loops whose last values have a closed form, fills of the
-block's cells and bytes) print the same and exit the same
+block's cells and bytes and copies within it) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
 them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
@@ -219,9 +219,24 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             if rng.random() < 0.25:
                 # (the block is 8 cells)
                 n = rng.choice(["dup 7 band", "dup 7 band 1 +", "dup 3 max 8 min", str(rng.randint(1, 8))])
-                if rng.random() < 0.5:
+                r = rng.random()
+                if r < 0.2:
                     out.append(f"{n} for mem @ r@ 1 - 8 * + over ! end" if rng.random() < 0.7
                                else f"{n} for mem @ r@ 1 - + over c! end")
+                elif r < 0.35:
+                    # (the block's address read once, not again after each store)
+                    out.append(f"mem @ {n} for dup r@ 1 - 8 * + 2 pick ! end drop" if rng.random() < 0.7
+                               else f"mem @ {n} for dup r@ 1 - + 2 pick c! end drop")
+                elif r < 0.6:
+                    # a copy within the block going up (the ways overlapping too)
+                    if rng.random() < 0.6:
+                        src, dst = rng.randint(0, 4) * 8, rng.randint(0, 4) * 8
+                        out.append(f"dup 3 band mem @ swap dup for over {dst} + over r@ - 8 * + "
+                                   f"2 pick {src} + 2 pick r@ - 8 * + @ ! end 2drop")
+                    else:
+                        src, dst = rng.randint(0, 48), rng.randint(0, 48)
+                        out.append(f"dup 15 band mem @ swap dup for over {dst} + over r@ - + "
+                                   f"2 pick {src} + 2 pick r@ - + c@ c! end 2drop")
                 else:
                     out.append(f"{n} for mem @ 64 + r@ 8 * - over ! end" if rng.random() < 0.7
                                else f"{n} for mem @ r@ + 7 + over c! end")

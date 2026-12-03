@@ -20453,17 +20453,22 @@ static void ir_count_loops(IrBuilder *b) {
     ir_dom_free(b, &d);
 }
 
-/* kc * count + k0 + inv + acc: a value in a counted loop (inv one made
- * before the loop or not changed in it, acc one of the loop's running sums;
- * -1 for none). */
+/* kc * count + k0 + ki * inv + k2 * inv2 + acc: a value in a counted loop
+ * (inv and inv2 ones made before the loop or not changed in it, acc one of
+ * the loop's running sums; -1 for none). */
 typedef struct {
     int64_t kc, k0;
     int inv, acc;
+    int64_t ki;
+    int inv2;
+    int64_t k2;
 } IrLin;
+
+#define IR_LIN0 {0, 0, -1, -1, 1, -1, 0}
 
 static bool ir_lin_get(IrBuilder *b, int hi, const IrLin *lin, const bool *have, int v, IrLin *out) {
     int64_t k;
-    IrLin l = {0, 0, -1, -1};
+    IrLin l = IR_LIN0;
     if (v < 0) return false;
     if (ir_is_const(b, v, &k)) l.k0 = k;
     else if (b->values.data[v].block == hi) {
@@ -20474,20 +20479,99 @@ static bool ir_lin_get(IrBuilder *b, int hi, const IrLin *lin, const bool *have,
     return true;
 }
 
-/* x + y (sign 1) or x - y (sign -1, y a count's multiple and a constant). */
+/* x + y (sign 1) or x - y (sign -1, y without a running sum): two values
+ * from before the loop at most. */
 static bool ir_lin_add(IrLin x, IrLin y, int sign, IrLin *out) {
-    if (sign < 0 && (y.inv >= 0 || y.acc >= 0)) return false;
-    if ((x.inv >= 0 && y.inv >= 0) || (x.acc >= 0 && y.acc >= 0)) return false;
-    uint64_t kc = (uint64_t)y.kc, k0 = (uint64_t)y.k0;
-    if (sign < 0) {
-        kc = 0 - kc;
-        k0 = 0 - k0;
+    if (sign < 0 && y.acc >= 0) return false;
+    if (x.acc >= 0 && y.acc >= 0) return false;
+    uint64_t kc = (uint64_t)y.kc, k0 = (uint64_t)y.k0, m = sign < 0 ? (uint64_t)-1 : 1;
+    int vs[4] = {x.inv, x.inv2, y.inv, y.inv2};
+    uint64_t ks[4] = {(uint64_t)x.ki, (uint64_t)x.k2, m * (uint64_t)y.ki, m * (uint64_t)y.k2};
+    IrLin r = IR_LIN0;
+    int n = 0;
+    for (int i = 0; i < 4; i++) {
+        if (vs[i] < 0) continue;
+        for (int j = i + 1; j < 4; j++)
+            if (vs[j] == vs[i]) {
+                ks[i] += ks[j];
+                vs[j] = -1;
+            }
+        if (!ks[i]) continue;
+        if (n == 2) return false;
+        if (n++) {
+            r.inv2 = vs[i];
+            r.k2 = (int64_t)ks[i];
+        } else {
+            r.inv = vs[i];
+            r.ki = (int64_t)ks[i];
+        }
     }
-    out->kc = (int64_t)((uint64_t)x.kc + kc);
-    out->k0 = (int64_t)((uint64_t)x.k0 + k0);
-    out->inv = x.inv >= 0 ? x.inv : y.inv;
-    out->acc = x.acc >= 0 ? x.acc : y.acc;
+    r.kc = (int64_t)((uint64_t)x.kc + m * kc);
+    r.k0 = (int64_t)((uint64_t)x.k0 + m * k0);
+    r.acc = x.acc >= 0 ? x.acc : y.acc;
+    *out = r;
     return true;
+}
+
+/* x times k (x without a running sum). */
+static bool ir_lin_scale(IrLin x, int64_t k, IrLin *out) {
+    if (x.acc >= 0) return false;
+    uint64_t m = (uint64_t)k;
+    x.kc = (int64_t)((uint64_t)x.kc * m);
+    x.k0 = (int64_t)((uint64_t)x.k0 * m);
+    x.ki = (int64_t)((uint64_t)x.ki * m);
+    x.k2 = (int64_t)((uint64_t)x.k2 * m);
+    if (x.inv >= 0 && !x.ki) x.inv = -1;
+    if (x.inv2 >= 0 && !x.k2) x.inv2 = -1;
+    if (x.inv < 0 && x.inv2 >= 0) {
+        x.inv = x.inv2;
+        x.ki = x.k2;
+        x.inv2 = -1;
+        x.k2 = 0;
+    }
+    *out = x;
+    return true;
+}
+
+/* Whether a value from before the loop is in x once at most, by 1. */
+static bool ir_lin_plain(IrLin x) {
+    return x.inv2 < 0 && (x.inv < 0 || x.ki == 1);
+}
+
+/* A load's or store's address in a counted loop (its base's, its index's
+ * times its scale, its displacement). */
+static bool ir_addr_lin(IrBuilder *b, int hi, const IrLin *lin, const bool *have, int m, IrLin *out) {
+    IrValue *mv = &b->values.data[m];
+    IrLin la, lc = IR_LIN0;
+    if (mv->label || !ir_lin_get(b, hi, lin, have, mv->a, &la)) return false;
+    if (mv->c >= 0 && (!ir_lin_get(b, hi, lin, have, mv->c, &lc)
+                       || (mv->scale != 1 && !ir_lin_scale(lc, mv->scale, &lc)) || !ir_lin_add(la, lc, 1, &la)))
+        return false;
+    la.k0 = (int64_t)((uint64_t)la.k0 + (uint64_t)mv->disp);
+    *out = la;
+    return true;
+}
+
+/* x + the sum of ks[i] * vs[i] (vs -1: none) + k0, made at the end of
+ * insns (in block hi), the terms of one value as one. */
+static int ir_cf_make(IrBuilder *b, int hi, IntVec *insns, IrKind kind, int x, int y);
+static int ir_cf_sum(IrBuilder *b, int hi, IntVec *insns, int x, int *vs, int64_t *ks, int n, int64_t k0) {
+    for (int i = 0; i < n; i++) {
+        if (vs[i] < 0) continue;
+        for (int j = i + 1; j < n; j++)
+            if (vs[j] == vs[i]) {
+                ks[i] = (int64_t)((uint64_t)ks[i] + (uint64_t)ks[j]);
+                vs[j] = -1;
+            }
+        int64_t k = ks[i];
+        if (!k) continue;
+        if (k == 1) x = ir_cf_make(b, hi, insns, IRK_ADD, x, vs[i]);
+        else if (k == -1) x = ir_cf_make(b, hi, insns, IRK_SUB, x, vs[i]);
+        else if (k < 0 && k != INT64_MIN)
+            x = ir_cf_make(b, hi, insns, IRK_SUB, x, ir_cf_make(b, hi, insns, IRK_MUL, vs[i], ir_const(b, -k)));
+        else x = ir_cf_make(b, hi, insns, IRK_ADD, x, ir_cf_make(b, hi, insns, IRK_MUL, vs[i], ir_const(b, k)));
+    }
+    return ir_cf_make(b, hi, insns, IRK_ADD, x, ir_const(b, k0));
 }
 
 /* x op y made at the end of insns (in block hi), or what it folds to. */
@@ -20514,6 +20598,9 @@ static int ir_cf_make(IrBuilder *b, int hi, IntVec *insns, IrKind kind, int x, i
 /* rep stos on registers: rdi the start, rcx the count, rax the value. */
 static IrAsmRegs g_ir_fill_bytes = {3, {0, 1, 2}, {3, 1, 8}, {0}, -1, "rep stosb", (1 << 3) | (1 << 1) | (1 << 8)};
 static IrAsmRegs g_ir_fill_cells = {3, {0, 1, 2}, {3, 1, 8}, {0}, -1, "rep stosq", (1 << 3) | (1 << 1) | (1 << 8)};
+/* rep movs: rsi the source, rdi the destination, rcx the count. */
+static IrAsmRegs g_ir_copy_bytes = {3, {0, 1, 2}, {2, 3, 1}, {0}, -1, "rep movsb", (1 << 2) | (1 << 3) | (1 << 1)};
+static IrAsmRegs g_ir_copy_cells = {3, {0, 1, 2}, {2, 3, 1}, {0}, -1, "rep movsq", (1 << 2) | (1 << 3) | (1 << 1)};
 
 /* A loop of one block counting down by one to 0 from a count n known to be
  * 1 or more (a `for` loop), whose values are all sums of the count,
@@ -20522,7 +20609,9 @@ static IrAsmRegs g_ir_fill_cells = {3, {0, 1, 2}, {3, 1, 8}, {0}, -1, "rep stosq
  * n at once (n steps; the counts' sum n (n + 1) / 2), the loop gone.  A
  * store of a value from before the loop to the byte (cell) at x + count
  * (x + 8 count) or x - count in it as well: rep stos over those n bytes
- * (cells; when n is not known to be small). */
+ * (cells; when n is not known to be small); or of the byte (cell) a load
+ * in it reads, both going up a byte (cell) a round (x - count, or a
+ * running sum by 1 (8)): rep movs, in the same order. */
 static void ir_close_loops(IrBuilder *b) {
     if (b->order.len < 2) return;
     int zero = ir_const(b, 0);
@@ -20596,10 +20685,10 @@ static void ir_close_loops(IrBuilder *b) {
         size_t nv = b->values.len;
         IrLin *lin = ir_calloc(nv + 1, sizeof(IrLin)), *step = ir_calloc(h->params.len + 1, sizeof(IrLin));
         bool *have = ir_calloc(nv + 1, sizeof(bool));
-        int fill = -1;
+        int fill = -1, load = -1;
         for (size_t i = 0; i < h->params.len; i++) {
             int p = h->params.data[i];
-            IrLin l = {0, 0, -1, -1};
+            IrLin l = IR_LIN0;
             if (p == pc) l.kc = 1;
             else if (back->args.data[i] == p) l.inv = p;
             else l.acc = p;
@@ -20610,7 +20699,7 @@ static void ir_close_loops(IrBuilder *b) {
             int v = h->insns.data[i];
             IrValue *val = &b->values.data[v];
             if (val->kind == IRK_CONST || (v == h->cond && v != c)) continue;
-            IrLin x, y, r = {0, 0, -1, -1};
+            IrLin x, y, r = IR_LIN0;
             int64_t m;
             switch (val->kind) {
                 case IRK_ADD:
@@ -20624,18 +20713,20 @@ static void ir_close_loops(IrBuilder *b) {
                     for (int side = 0; side < 2 && !ok; side++) {
                         int o = side ? val->a : val->b, w = side ? val->b : val->a;
                         if (side && val->kind == IRK_SHL) break;
-                        if (!ir_is_const(b, o, &m) || !ir_lin_get(b, hi, lin, have, w, &x) || x.inv >= 0 || x.acc >= 0)
-                            continue;
+                        if (!ir_is_const(b, o, &m) || !ir_lin_get(b, hi, lin, have, w, &x)) continue;
                         if (val->kind == IRK_SHL) m = (int64_t)((uint64_t)1 << (m & 63));
-                        r.kc = (int64_t)((uint64_t)x.kc * (uint64_t)m);
-                        r.k0 = (int64_t)((uint64_t)x.k0 * (uint64_t)m);
-                        ok = true;
+                        ok = ir_lin_scale(x, m, &r);
                     }
                     break;
                 case IRK_STORE:
                 case IRK_STOREB:
-                    ok = fill < 0 && val->c < 0 && !val->label;
+                    ok = fill < 0 && !val->label;
                     fill = v;
+                    continue;
+                case IRK_LOAD:
+                case IRK_LOADB:
+                    ok = load < 0 && fill < 0 && !val->label;
+                    load = v;
                     continue;
                 default:
                     ok = false;
@@ -20647,13 +20738,18 @@ static void ir_close_loops(IrBuilder *b) {
             }
         }
         /* the store: to n bytes (cells) one after the other, of the same value */
-        IrLin fa = {0, 0, -1, -1}, fv = fa;
-        if (ok && fill >= 0) {
+        IrLin fv = IR_LIN0, fa = fv, ca = fv;
+        if (ok && load >= 0) {
+            /* (a copy: the value stored is the one loaded, of its width) */
+            IrValue *lv = &b->values.data[load];
+            ok = fill >= 0 && b->values.data[fill].b == load
+                 && (lv->kind == IRK_LOAD) == (b->values.data[fill].kind == IRK_STORE);
+        }
+        if (ok && fill >= 0 && load < 0) {
             IrValue *fvv = &b->values.data[fill];
             int64_t w = fvv->kind == IRK_STORE ? 8 : 1, kn;
-            ok = ir_lin_get(b, hi, lin, have, fvv->a, &fa) && ir_lin_get(b, hi, lin, have, fvv->b, &fv) && fa.acc < 0
-                 && (fa.kc == w || fa.kc == -w) && fv.acc < 0 && fv.kc == 0 && (fv.inv < 0 || fv.k0 == 0);
-            fa.k0 = (int64_t)((uint64_t)fa.k0 + (uint64_t)fvv->disp);
+            ok = ir_addr_lin(b, hi, lin, have, fill, &fa) && ir_lin_get(b, hi, lin, have, fvv->b, &fv) && fa.acc < 0
+                 && (fa.kc == w || fa.kc == -w) && fv.acc < 0 && fv.kc == 0 && ir_lin_plain(fv) && (fv.inv < 0 || fv.k0 == 0);
             int na = only ? only->args.data[ic] : -1;
             if (ways == 1 && ir_is_const(b, na, &kn) && kn * w < 64) ok = false;
         }
@@ -20662,8 +20758,27 @@ static void ir_close_loops(IrBuilder *b) {
             int p = h->params.data[i];
             if (p == pc || lin[p].inv == p) continue;
             IrLin l;
-            if (!ir_lin_get(b, hi, lin, have, back->args.data[i], &l) || l.acc != p) ok = false;
+            if (!ir_lin_get(b, hi, lin, have, back->args.data[i], &l) || l.acc != p || !ir_lin_plain(l)) ok = false;
             step[i] = l;
+        }
+        /* a copy: both addresses a byte (cell) up each round */
+        if (ok && load >= 0) {
+            int64_t w = b->values.data[load].kind == IRK_LOAD ? 8 : 1, kn;
+            for (int side = 0; side < 2 && ok; side++) {
+                IrLin l;
+                ok = ir_addr_lin(b, hi, lin, have, side ? fill : load, &l);
+                if (!ok) break;
+                if (l.acc >= 0) {
+                    IrLin st = step[b->values.data[l.acc].k];
+                    ok = l.kc == 0 && st.kc == 0 && st.inv < 0 && st.k0 == w;
+                } else {
+                    ok = l.kc == -w;
+                }
+                if (side) fa = l;
+                else ca = l;
+            }
+            int na = only ? only->args.data[ic] : -1;
+            if (ok && ways == 1 && ir_is_const(b, na, &kn) && kn * w < 64) ok = false;
         }
         /* read after the loop: values it has the last of */
         bool *needed = ir_calloc(nv + 1, sizeof(bool));
@@ -20691,8 +20806,10 @@ static void ir_close_loops(IrBuilder *b) {
         }
         for (size_t i = 0; i < out->args.len; i++) IR_NEED(out->args.data[i]);
 #undef IR_NEED
-        for (size_t v = 0; v < nv && ok; v++)
+        for (size_t v = 0; v < nv && ok; v++) {
+            if (needed[v] && !ir_lin_plain(lin[v])) ok = false;
             if (needed[v] && lin[v].acc >= 0 && step[b->values.data[lin[v].acc].k].kc) need_sum = true;
+        }
         if (!ok) {
             free(lin);
             free(step);
@@ -20772,15 +20889,33 @@ static void ir_close_loops(IrBuilder *b) {
             r = r < 0 ? ir_const(b, k0) : ir_cf_make(b, hi, &made, IRK_ADD, r, ir_const(b, k0));
             ir_substitute(b, (int)v, r);
         }
-        if (fill >= 0) {
+        if (load >= 0) {
+            /* from where each is in the first round (count n) */
+            int64_t w = b->values.data[load].kind == IRK_LOAD ? 8 : 1;
+            int at[2];
+            for (int side = 0; side < 2; side++) {
+                IrLin l = side ? fa : ca;
+                int x = l.acc >= 0 ? from.data[b->values.data[l.acc].k] : ir_const(b, 0);
+                int vs[3] = {l.inv >= 0 ? IR_MAPPED(l.inv) : -1, l.inv2 >= 0 ? IR_MAPPED(l.inv2) : -1, l.acc < 0 ? n : -1};
+                int64_t ks[3] = {l.ki, l.k2, -w};
+                at[side] = ir_cf_sum(b, hi, &made, x, vs, ks, 3, l.k0);
+            }
+            int f = ir_value(b, IRK_SYSCALL, -1, -1, 0);
+            IrValue *sv = &b->values.data[f];
+            sv->block = hi;
+            sv->rasm = w == 8 ? &g_ir_copy_cells : &g_ir_copy_bytes;
+            sv->nargs = 3;
+            sv->args[0] = at[0];
+            sv->args[1] = at[1];
+            sv->args[2] = n;
+            VEC_PUSH(&made, f);
+        } else if (fill >= 0) {
             /* from x + count's last (count 1) up, or x - count's first (count n) */
             int64_t w = b->values.data[fill].kind == IRK_STORE ? 8 : 1;
-            int start = fa.inv >= 0 ? IR_MAPPED(fa.inv) : ir_const(b, 0);
-            if (fa.kc > 0) start = ir_cf_make(b, hi, &made, IRK_ADD, start, ir_const(b, (int64_t)((uint64_t)fa.k0 + (uint64_t)w)));
-            else {
-                start = ir_cf_make(b, hi, &made, IRK_ADD, start, ir_const(b, fa.k0));
-                start = ir_cf_make(b, hi, &made, IRK_SUB, start, ir_cf_make(b, hi, &made, IRK_MUL, n, ir_const(b, w)));
-            }
+            int vs[3] = {fa.inv >= 0 ? IR_MAPPED(fa.inv) : -1, fa.inv2 >= 0 ? IR_MAPPED(fa.inv2) : -1, fa.kc > 0 ? -1 : n};
+            int64_t ks[3] = {fa.ki, fa.k2, -w};
+            int start = ir_cf_sum(b, hi, &made, ir_const(b, 0), vs, ks, 3,
+                                  fa.kc > 0 ? (int64_t)((uint64_t)fa.k0 + (uint64_t)w) : fa.k0);
             int val = fv.inv >= 0 ? IR_MAPPED(fv.inv) : ir_const(b, fv.k0);
             int f = ir_value(b, IRK_SYSCALL, -1, -1, 0);
             IrValue *sv = &b->values.data[f];

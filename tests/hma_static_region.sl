@@ -33,5 +33,12 @@ word main
     swap hfree h_static_used@ puti 32 putc
     8000 halloc dup in_static puti 32 putc h_static_used@ puti cr
     hfree hfree
+    # hinit with a heap in use: its blocks (in the static region) stay as
+    # they are, the new heap a mapping
+    100 halloc dup 12345 !
+    4096 hinit
+    100 halloc dup 777 ! dup in_static puti 32 putc
+    dup @ puti 32 putc swap @ puti cr
+    hfree                           # the new heap shuts down (unmapped)
     0
 end

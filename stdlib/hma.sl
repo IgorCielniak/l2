@@ -325,14 +325,16 @@ end
 # ---- Init / Shutdown ----
 
 # hinit [* | heap_bytes] -> [*]
+# A heap of its own: one in use before is let go of, its blocks left as
+# they are (the static region too, then: it stays theirs).
 word hinit
     # Reset state unconditionally to avoid stale persistent data.
+    h_init_flag@ 0 == if 0 h_static_used! end
     0 h_free_head!
     0 h_regions!
     0 h_grow_size!
     0 h_alloc_count!
     0 h_init_flag!
-    0 h_static_used!
     dup 0 <= if drop 1048576 end
     h_page_align
     dup 4096 < if drop 4096 end

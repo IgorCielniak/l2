@@ -186,6 +186,17 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 # (a value the passes do not know: labs of the least number is itself)
                 x = rng.choice(["-9223372036854775807 1 - labs", "-9223372036854775807 1 - labs", "5 labs", "-3"])
                 out.append(f"{x} dup 0 > if dup {div} + else dup -5 > if dup {div} - end end +")
+            elif r < 0.3:
+                # a remainder, then the quotient of the same operands (here, on
+                # a way below, or in a loop)
+                k = rng.choice([3, 7, 10, 1000000007, -7, 6])
+                r2 = rng.random()
+                if r2 < 0.4:
+                    out.append(f"dup {k} % swap {k} / +")
+                elif r2 < 0.7:
+                    out.append(f"dup {k} % over {test} if swap {k} / bxor else nip end")
+                else:
+                    out.append(f"0 swap {rng.randint(0, 4)} for dup {k} % rot + swap {k} / end +")
             elif r < 0.55:
                 out.append(f"dup {test} if dup {div} + else dup {div} - end")
             else:

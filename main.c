@@ -16669,12 +16669,11 @@ static void ir_link(IrBuilder *b, int which, int blk) {
                                   t->state.nlocals));
             return;
         }
-        /* After a call that moved r12 on one way and not the other, into a
-         * block not made yet (not a loop's head, whose calls would read
-         * back the cells it keeps in registers each round): r12 moved on
-         * this way to where the block has it (a block of its own), when the
-         * cells it passes over are taken already or above it. */
-        if (b->st.off != t->state.off && b->st.base >= t->state.off - b->st.off && !t->started) {
+        /* After a call that moved r12 on one way and not the other (a
+         * loop's head too: the cells it keeps in registers each round): r12
+         * moved on this way to where the block has it (a block of its own),
+         * when the cells it passes over are taken already or above it. */
+        if (b->st.off != t->state.off && b->st.base >= t->state.off - b->st.off) {
             int d = t->state.off - b->st.off;
             int via = ir_new_block(b, NULL);
             ir_link(b, which, via);

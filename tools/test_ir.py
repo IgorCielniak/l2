@@ -6,7 +6,8 @@ passes round), pick,
 memory (a global's cell, a block's cells and bytes at offsets known and
 not), the return stack, `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
-them) print the same and exit the same
+them, for loops whose last values have a closed form, fills of the
+block's cells and bytes) print the same and exit the same
 built with -O3 as without any optimization (--no-peephole), and most of
 them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
@@ -199,10 +200,34 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                 # a loop that runs while a flag is set (some ways clear it)
                 out.append(f"1 0 begin over 0 == if break end 1 + dup {rng.randint(1, 3)} > if nip 0 swap end "
                            f">r >r {body} r> r> again 2drop")
+        elif d >= 1 and nest < 2 and rng.random() < 0.12:
+            # for loops whose last values have a closed form (sums of the count, of
+            # invariants, of steps), the count from the stack (0 or more, 1 or more,
+            # at least 3) or a constant; or a fill of the block's cells or bytes
+            count = rng.choice(["dup 7 band", "dup 7 band 1 +", "dup 3 max 9 min", "dup 15 band 1 +",
+                                str(rng.choice([1, 2, 5, 1000, 100003]))])
+            if rng.random() < 0.25:
+                # (the block is 8 cells)
+                n = rng.choice(["dup 7 band", "dup 7 band 1 +", "dup 3 max 8 min", str(rng.randint(1, 8))])
+                if rng.random() < 0.5:
+                    out.append(f"{n} for mem @ r@ 1 - 8 * + over ! end" if rng.random() < 0.7
+                               else f"{n} for mem @ r@ 1 - + over c! end")
+                else:
+                    out.append(f"{n} for mem @ 64 + r@ 8 * - over ! end" if rng.random() < 0.7
+                               else f"{n} for mem @ r@ + 7 + over c! end")
+            else:
+                steps = ["r@ +", "r@ 3 * +", "r@ -", "7 +", "r@ 2 shl -", "r@ 1 - +", "r@ -5 * + 3 -", "r@ r@ + -"]
+                if rng.random() < 0.4:
+                    # two values carried round: the second a running sum of the count
+                    out.append(f"{count} 0 swap for {rng.choice(steps)} swap r@ + swap end +")
+                else:
+                    if d >= 2:
+                        steps += ["over +", "over r@ * +", "over -"]
+                    out.append(f"{count} for {rng.choice(steps)} end")
         elif d >= 1 and nest < 2 and rng.random() < 0.4:
             # tests of the top cell inside tests of it (some settled by the outer ones)
             outer = rng.choice([-1, 0, 1, 5, 9, 10, 24, -(2 ** 63)])
-            near = rng.choice([outer, outer, outer - 1, outer + 1, rng.choice([-1, 0, 7, 24])])
+            near = rng.choice([outer, outer, max(outer - 1, -(2 ** 63)), outer + 1, rng.choice([-1, 0, 7, 24])])
             inner = f"dup {near} {rng.choice(COMPARE)} if {gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers)} end"
             other = gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers)
             if rng.random() < 0.5:

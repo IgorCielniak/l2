@@ -243,6 +243,20 @@ word h_free_list_remove
     rdrop rdrop
 end
 
+# h_insert_merging [* | block] -> [*]
+# Puts a free block on the free list, merged with the block after it when
+# that one is free too (as the rest of a block shrunk in place may be).
+word h_insert_merging
+    dup dup h_block_size + dup h_block_alloc? 0 == if
+        dup h_free_list_remove
+        h_block_size over h_block_size +
+        0 h_block_set
+    else
+        drop
+    end
+    h_free_list_insert
+end
+
 # h_find_fit [* | size] -> [* | block_or_0]
 word h_find_fit
     >r
@@ -496,7 +510,7 @@ word hrealloc
             over 1 rpick +
             -rot swap >r
             0 h_block_set
-            h_free_list_insert
+            h_insert_merging
             r>
             1 rpick 1 h_block_set drop
         else

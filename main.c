@@ -12225,6 +12225,10 @@ static void recovery_finish_chain(CompileTimeVM *vm, const char *stage, const ch
  * the error stands; then *note is set when the retry limit ended it. */
 /* The note of the last terminal dispatch (its handlers may not return). */
 static char *g_recovery_terminal_note = NULL;
+/* Set when the last dispatch was the terminal one (the error stands): a
+ * handler failing there is reported after the error, one failing on a
+ * recoverable dispatch before it (as the Python compiler's). */
+static bool g_recovery_terminal_dispatch = false;
 
 static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int64_t point_id, const char *text,
                                        char **note) {
@@ -12237,6 +12241,7 @@ static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int
         if (recoverable) *note = str_printf("error recovery retry limit (%lld) reached",
                                             (long long)g_recovery_chain.limit);
         if (*note) g_recovery_terminal_note = *note;
+        g_recovery_terminal_dispatch = true;
         CtValue terminal = recovery_diagnostic(text, point, *note);
         g_recovery_chain.last_diag = terminal;
         CtMap *payload = ct_map_new();
@@ -30269,6 +30274,7 @@ static Emission cli_emit_module(Parser *parser, Dictionary *dict, bool debug) {
         RestorePoint *selected = NULL;
         jmp_buf handler_guard;
         g_recovery_terminal_note = NULL;
+        g_recovery_terminal_dispatch = false;
         if (g_cli_diagnostics) l2_capture_begin();     /* (a failing handler's error is reported) */
         if (setjmp(handler_guard) == 0) {
             g_l2_exit_guard = &handler_guard;
@@ -30293,9 +30299,11 @@ static Emission cli_emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 parser->has_last_token = true;
             }
             g_error_published = true;
-            diag_report_text(parser, text, g_recovery_terminal_note);
+            if (g_recovery_terminal_dispatch) diag_report_text(parser, text, g_recovery_terminal_note);
             g_error_published = true;
             diag_report_text(parser, handler_text, NULL);
+            g_error_published = true;
+            if (!g_recovery_terminal_dispatch) diag_report_text(parser, text, NULL);
             diag_finish();
             exit(1);
         }
@@ -40216,10 +40224,11 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
     }
     if (extra_note) VEC_PUSH(&all, str_dup(extra_note));
     for (size_t i = 0; i < related.len; i++) VEC_PUSH(&all, related.data[i]);
-    if (!g_error_published) diag_publish_unrecoverable(code, category, phase, message, where);
+    bool publish = !g_error_published;
     g_error_published = false;
     diag_print(code, message, where, &all, &helps);
     g_diag_errors++;
+    if (publish) diag_publish_unrecoverable(code, category, phase, message, where);
     bool go_on = (diag_recoverable(category) || g_diag_parse_error) && !g_in_emission;
     g_diag_parse_error = false;
     free(message);
@@ -40248,9 +40257,13 @@ static void diag_report(Parser *parser, const char *code, const char *message, c
             phase = l2_code_registry[i].phase;
         }
     }
-    diag_publish_unrecoverable(code, category, phase, message, where);
+    /* Reported, then published (as the Python compiler records it first:
+     * a handler failing on it is reported after it). */
     diag_print(code, message, where, &notes, &helps);
     g_diag_errors++;
+    g_diag_origin_always = true;        /* (the token's origin, also of one character) */
+    diag_publish_unrecoverable(code, category, phase, message, where);
+    g_diag_origin_always = false;
 }
 
 /* The errors reported: their count, and the compile fails. */
@@ -40930,6 +40943,7 @@ static void parser_run_loop(Parser *parser) {
             parser->run_depth = 1;
             jmp_buf handler_guard;
             g_recovery_terminal_note = NULL;
+            g_recovery_terminal_dispatch = false;
             if (setjmp(handler_guard) == 0) {
                 g_l2_exit_guard = &handler_guard;
                 selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
@@ -40947,9 +40961,12 @@ static void parser_run_loop(Parser *parser) {
                 /* (both were published as they were dispatched) */
                 recovery_finish_chain(parser->ct_vm, "parse", "error", g_recovery_chain.last_diag);
                 g_error_published = true;
-                if (!ct_failed) diag_report_text(parser, text, g_recovery_terminal_note);
+                bool first = g_recovery_terminal_dispatch;
+                if (!ct_failed && first) diag_report_text(parser, text, g_recovery_terminal_note);
                 g_error_published = true;
                 diag_report_text(parser, handler_text, NULL);
+                g_error_published = true;
+                if (!ct_failed && !first) diag_report_text(parser, text, NULL);
                 diag_finish();
                 exit(1);
             }
@@ -41826,9 +41843,24 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
     if (g_cli_diagnostics) {
         /* As the Python compiler: each open construct is reported. */
         Token at = {0};
-        if (parser->has_last_token) at = parser->last_token;
+        /* (the last token the parser's loop handled, as the Python
+         * compiler's; not one a form read past it, as a name) */
+        if (parser->has_dispatch_token) at = parser->dispatch_token;
+        else if (parser->has_last_token) at = parser->last_token;
         if (parser->macro_recording.active) {
             diag_report(parser, "parser-macro-unterminated", "unterminated macro definition", &at);
+        }
+        if (parser->macro_body.active) {
+            char *msg = str_printf("unterminated macro definition '%s' (missing ';')",
+                                   parser->macro_body.name ? parser->macro_body.name : "");
+            diag_report(parser, "parser-macro-unterminated", msg, &at);
+            free(msg);
+        }
+        if (parser->has_pending_priority) {
+            char *msg = str_printf("dangling priority %lld without following definition",
+                                   (long long)parser->pending_priority);
+            diag_report(parser, "parser-priority-invalid", msg, &at);
+            free(msg);
         }
         if (parser->current_def) diag_report(parser, "parser-definition-unclosed", "unclosed definition at EOF", &at);
         if (parser->control_len) diag_report(parser, "parser-control-unclosed", "unclosed control structure at EOF", &at);
@@ -43192,6 +43224,21 @@ static void parser_handle_with(Parser *parser, Token with_token) {
 static bool parser_run_pack_hooks(Parser *parser, Token token);
 static bool parser_try_rewrite(Parser *parser, int stage);
 
+/* The forms the Python compiler makes words of its dictionary (built-in
+ * macros): a definition of the name shadows the form, as any word. */
+static bool parser_builtin_word_shadowed(Parser *parser, const char *name) {
+    static const char *const forms[] = {"immediate", "compile-only", "runtime", "runtime-only", "inline", "preserve",
+                                        "noinline", "on-event", "emit-event", "label", "goto", "compile-time", "here",
+                                        "with", "macro", "struct", "cstruct", "cunion"};
+    bool form = false;
+    for (size_t i = 0; i < ARRAY_LEN(forms) && !form; i++) form = strcmp(name, forms[i]) == 0;
+    if (!form) return false;
+    Word *word = dictionary_lookup(parser->dictionary, name);
+    /* (one being defined is not a word yet) */
+    if (!word || (word->definition && word->definition == parser->current_def)) return false;
+    return word->definition || word->asm_def || word->macro_body || word->macro_expansion || word->is_extern;
+}
+
 static void parser_handle_token(Parser *parser, Token token) {
     if (parser->token_hook) {
         Word *hook = dictionary_lookup(parser->dictionary, parser->token_hook);
@@ -43210,6 +43257,8 @@ static void parser_handle_token(Parser *parser, Token token) {
             return;
         }
     }
+
+    if (parser_builtin_word_shadowed(parser, token.lexeme)) goto word_reference;
 
     if (strcmp(token.lexeme, "const") == 0) {
         /* `const NAME value` expands NAME to the single token `value`. */
@@ -43795,6 +43844,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
+word_reference:;
     int with_depth = 0, with_slot = 0;
     if (parser_find_with_local(parser, token.lexeme, &with_depth, &with_slot)) {
         /* A `with` local's name pushes its cell's address, like a global:

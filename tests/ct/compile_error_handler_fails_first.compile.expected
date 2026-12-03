@@ -1,0 +1,15 @@
+error[static-assertion-failed]: static assertion failed at compile_error_handler_fails_first.sl:6:12
+  --> compile_error_handler_fails_first.sl:6:12
+    |
+  6 |     drop 0 static-assert
+    |            ^
+    | = note: compile-time stack: observe -> static-assert
+    | = note: while parsing definition 'main'
+error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'two'
+  --> compile_error_handler_fails_first.sl:10:5
+     |
+  10 |     { 1 two }
+     |     ^
+     | = note: while parsing definition 'main'
+
+2 error(s) emitted

@@ -1,0 +1,17 @@
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> compile_error_handler_fails_at_eof.sl:10:5
+     |
+  10 |     0
+     |     ^
+     | = note: a definition was opened but not closed before end-of-file
+     |
+     = help: add a matching `end` for the current definition
+error[static-assertion-failed]: static assertion failed at compile_error_handler_fails_at_eof.sl:6:12
+  --> compile_error_handler_fails_at_eof.sl:6:12
+    |
+  6 |     drop 0 static-assert
+    |            ^
+    | = note: compile-time stack: observe -> static-assert
+    | = note: while parsing definition 'main'
+
+2 error(s) emitted

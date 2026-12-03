@@ -1,0 +1,18 @@
+error[parser-macro-unterminated]: unterminated macro definition 'twice' (missing ';')
+  --> macro_unterminated.sl:2:17
+    |
+  2 | macro twice dup +
+    |                 ^
+    | = note: macro declarations must end with ';'
+    |
+    = help: add ';' at the end of the macro body
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> macro_unterminated.sl:2:17
+    |
+  2 | macro twice dup +
+    |                 ^
+    | = note: a definition was opened but not closed before end-of-file
+    |
+    = help: add a matching `end` for the current definition
+
+2 error(s) emitted

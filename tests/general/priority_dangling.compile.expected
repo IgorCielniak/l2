@@ -1,0 +1,10 @@
+error[parser-priority-invalid]: dangling priority 4 without following definition
+  --> priority_dangling.sl:1:1
+    |
+  1 | priority 4
+    | ^^^^^^^^
+    | = note: priority directives must be immediately followed by a definition
+    |
+    = help: place `word`, `:asm`, `:py`, or `extern` right after `priority`
+
+1 error(s) emitted

@@ -16324,6 +16324,8 @@ static const int ir_res_regs[4] = {8, 9, 1, 2};          /* rax rdx rcx rsi */
 enum { IR_CALLEE_SAVED = (1 << 0) | (1 << 7) };          /* rbx r14 */
 static bool g_ir_dump = false;      /* --dump-ir */
 static bool g_ir_report = false;    /* --ir-report */
+static StrMap g_ir_reg_why;         /* --ir-report: why a word is not called with its arguments in registers */
+static char *g_ir_reg_fail;         /* (why the last register body was not built) */
 static int g_ir_words = 0;          /* labels: each word's number */
 
 enum { IR_INLINE_OPS = 64, IR_INLINE_DEPTH = 8, IR_MAX_RESTARTS = 64 };
@@ -23154,7 +23156,14 @@ static bool ir_flags_hold(IrLower *L, const char *reg, int cc) {
     for (int i = 0; arith[i] && !n; i++) if (strncmp(line, arith[i], strlen(arith[i])) == 0) n = strlen(arith[i]);
     if (!n || (!all && cc > 1)) return false;
     size_t r = strlen(reg);
-    return strncmp(line + n, reg, r) == 0 && (line[n + r] == ',' || line[n + r] == '\0');
+    if (strncmp(line + n, reg, r) != 0 || (line[n + r] != ',' && line[n + r] != '\0')) return false;
+    /* (not one of 0: the assembly's peephole drops it as doing nothing) */
+    if (line[n + r] == ',') {
+        const char *k = line + n + r + 1;
+        while (*k == ' ') k++;
+        if (!strcmp(k, "0") || !strcmp(k, "0x0")) return false;
+    }
+    return true;
 }
 
 /* cmp of a and c for condition cc (mirrored when a is a constant); the
@@ -25490,8 +25499,12 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.res_in_place = ir_calloc((size_t)L.nvals + 1, sizeof(bool));
     if (!ir_pass_off("ir_slot_ops")) ir_find_slot_ops(&L);
     if (g_ir_dump) ir_dump(b, name, &L);
-    if (g_ir_report) fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)\n", name,
-                             regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots);
+    if (g_ir_report) {
+        const char *why = regmode ? NULL : (const char *)strmap_get(&g_ir_reg_why, name);
+        fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)%s%s\n", name,
+                regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots,
+                why ? "; on the stack: " : "", why ? why : "");
+    }
     ir_lower(&L);
     free(L.div_shift);
     free(L.slot_op);
@@ -25605,7 +25618,8 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
         built->ops = ops;
         strmap_set(&g_ir_built, def->name, built);
     } else {
-        free(b.fail);
+        free(g_ir_reg_fail);
+        g_ir_reg_fail = b.fail;
         ir_built_drop(def->name);
     }
     g_ir_regmode = saved_mode;
@@ -25640,8 +25654,21 @@ static void ir_emit_register_body(EmitContext *ctx, Definition *def, FunctionEmi
  * stack-effect check, or, for a word without one, the first of a few
  * shapes its code bears out) and whose code then keeps within its own
  * cells; the set shrinks until every word in it calls only words in it. */
+static void ir_reg_why(const char *name, char *why) {
+    if (!g_ir_report) {
+        free(why);
+        return;
+    }
+    free(strmap_get(&g_ir_reg_why, name));
+    strmap_set(&g_ir_reg_why, name, why);
+}
+
 static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *reach) {
     strmap_init(&g_ir_reg);
+    for (size_t i = 0; g_ir_reg_why.keys && i < g_ir_reg_why.cap; i++)
+        if (g_ir_reg_why.keys[i]) free(g_ir_reg_why.values[i]);
+    strmap_free_keys(&g_ir_reg_why);
+    strmap_init(&g_ir_reg_why);
     if (g_ir_rs_reach_init) {           /* (an earlier compile's words) */
         for (size_t i = 0; i < g_ir_rs_reach.cap; i++) if (g_ir_rs_reach.keys[i]) free(g_ir_rs_reach.values[i]);
         strmap_free(&g_ir_rs_reach);
@@ -25666,7 +25693,10 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!word || word->definition != def || ir_skipped(def->name)) continue;
         int in, out;
         if (!ir_callable(word, &in, &out)) in = out = -1;
-        if (in > 6 || out > 4) continue;
+        if (in > 6 || out > 4) {
+            ir_reg_why(def->name, str_printf("takes %d cells and leaves %d (6 and 4 at most)", in, out));
+            continue;
+        }
         IrRegWord *rw = (IrRegWord *)xmalloc(sizeof(IrRegWord));
         rw->in = in;
         rw->out = out;
@@ -25725,6 +25755,9 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!found) {
             rw->in = rw->out = -1;
             strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
+            ir_reg_why(def->name, str_dup(self ? "calls itself, and no effect of a few cells bears out"
+                                               : "no effect comment, and its code's returns leave different cells"
+                                                 " (or more than 6 taken, 4 left)"));
         }
     }
     /* checked once each; again only those calling a word that left the set */
@@ -25742,6 +25775,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             for (size_t k = 0; k < callees[i].len; k++) free(callees[i].data[k]);
             callees[i].len = 0;
             if (!ir_register_body_ok(ctx, cands.data[i], rw->in, rw->out, &callees[i])) {
+                ir_reg_why(cands.data[i]->name, str_dup(g_ir_reg_fail ? g_ir_reg_fail : "?"));
                 strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
                 VEC_PUSH(&removed, str_printf("wr_%s", emit_word_label(ctx, cands.data[i]->name) + 2));
                 changed = true;

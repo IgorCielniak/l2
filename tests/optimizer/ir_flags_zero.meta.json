@@ -1,0 +1,4 @@
+{
+  "description": "-O3: a branch on an operation with 0 does not read flags the peephole drops with it (the folding of known values off)",
+  "env": {"L2_IR_OFF": "ir_fold_known"}
+}

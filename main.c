@@ -12061,6 +12061,11 @@ static void l2_error_code_of(const char *message, const char **code, const char 
  * text of its first "[error] " line. */
 static CtValue diag_line_column_origin(void);
 
+/* The token an error of a nested parse was raised at (its compiler.error
+ * event's place, not the restore point's of the parse around it). */
+static Token g_error_token;
+static bool g_error_token_set = false;
+
 /* The related records of an error's text: "raised by compile-time code
  * at: PATH:LINE:COLUMN" (a raised-by record at that point). */
 static CtValue recovery_related(const char *text) {
@@ -12186,10 +12191,13 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         /* An error of an immediate word's own code: at the last token read
          * (the input it took included), as the report. */
         ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(&g_recovery_vm->parser->last_token));
+    } else if (g_error_token_set) {
+        ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(&g_error_token));
     } else {
         ct_map_put(d, ct_str_key("primary"), ct_token_origin_value(point && point->has_token ? &point->token
                                                                    : point && point->has_last ? &point->last : &none));
     }
+    g_error_token_set = false;
     ct_map_put(d, ct_str_key("related"), recovery_related(text));
     free(message);
     return ct_make_map(d);
@@ -13336,6 +13344,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         g_cand_register_quiet = 1;
         jmp_buf guard;
         jmp_buf *outer = g_l2_exit_guard;
+        Definition *current = parser->current_def;
         if (setjmp(guard) == 0) {
             g_l2_exit_guard = &guard;
             parser_subparse(parser, def);
@@ -13344,6 +13353,19 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
             g_l2_exit_guard = outer;
             g_quiet_word_compile = quiet;
             g_cand_register_quiet = quiet_register;
+            /* The definition's error, then where it was being read: in this
+             * word, run by the definition around it (as the Python
+             * compiler's staging parse reports it). */
+            if (parser->current_def && parser->current_def != current) {
+                fprintf(stderr, "[error] inner note: while parsing definition '%s'\n", parser->current_def->name);
+            }
+            parser->current_def = current;
+            if (parser->has_last_token) {
+                g_error_token = parser->last_token;
+                g_error_token_set = true;
+            }
+            fprintf(stderr, "[error] compile-time call stack:\n");
+            for (size_t i = 0; i < vm->call_stack.len; i++) fprintf(stderr, "  - %s\n", vm->call_stack.data[i]);
             exit(1);
         }
         g_quiet_word_compile = quiet;
@@ -30031,6 +30053,17 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     if (g_ir_enabled && emit_peephole && emit_auto_inline && !ctx.debug && !emit_coverage && !emit_rstack_check
         && !emit_check_dstack) ir_plan_register_words(&ctx, parser, reach);
     size_t text_bytes = emission_text_bytes(&emission);
+    /* The words whose address is taken (`&name`): emitted inline or not. */
+    StrMap pointed;
+    strmap_init(&pointed);
+    for (size_t i = 0; i < parser->module.forms.len; i++) {
+        if (parser->module.forms.data[i].kind != FORM_DEF) continue;
+        Definition *def = (Definition *)parser->module.forms.data[i].ptr;
+        for (size_t k = 0; k < def->body.len; k++) {
+            Op *op = &def->body.data[k];
+            if (op->kind == OP_WORD_PTR && op->data.word) strmap_set(&pointed, op->data.word, (void *)1);
+        }
+    }
     for (size_t i = 0; i < parser->module.forms.len; i++) {
         Form form = parser->module.forms.data[i];
         if (form.kind == FORM_DEF) {
@@ -30043,8 +30076,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 continue;
             }
             /* An inline word lives in its callers (unless preserved; the
-             * entry point is emitted inline or not). */
-            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0) continue;
+             * entry point and a word whose address is taken are emitted). */
+            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
+                && !strmap_has(&pointed, def->name)) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
@@ -30085,8 +30119,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
             /* The built-in syscall is emitted where it is used. */
             if (def == g_builtin_syscall_def && g_cli_diagnostics) continue;
             /* An inline asm word lives in its callers (unless preserved; the
-             * entry point is emitted inline or not). */
-            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0) continue;
+             * entry point and a word whose address is taken are emitted). */
+            if (def->inline_def && !def->preserve_def && strcmp(def->name, "main") != 0
+                && !strmap_has(&pointed, def->name)) continue;
             if (emit_library_mode && !def->immediate) VEC_PUSH(&exported, str_dup(def->name));
             int64_t started = monotonic_ns();
             size_t block_start = emission.text.len;
@@ -40184,8 +40219,9 @@ static void diag_add_unique(StrVec *notes, char *note) {
  * parsing may go on. */
 static bool diag_report_text(Parser *parser, const char *text, const char *extra_note) {
     char *message = NULL;
-    StrVec notes, helps, stack;
+    StrVec notes, helps, stack, inner;
     VEC_INIT(&notes);
+    VEC_INIT(&inner);     /* "inner note: " lines: the error's own, before the stack */
     VEC_INIT(&helps);
     VEC_INIT(&stack);
     bool in_stack = false;
@@ -40223,6 +40259,8 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
             in_stack = true;
         } else if (strncmp(body, "note: ", 6) == 0) {
             diag_add_unique(&notes, str_dup(body + 6));
+        } else if (strncmp(body, "inner note: ", 12) == 0) {
+            diag_add_unique(&inner, str_dup(body + 12));
         } else if (!message) {
             message = str_dup(body);
         } else {
@@ -40311,6 +40349,7 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
             if (diag_help[i].help2) VEC_PUSH(&helps, str_dup(diag_help[i].help2));
         }
     }
+    for (size_t i = 0; i < inner.len; i++) VEC_PUSH(&all, inner.data[i]);
     if (stack.len) {
         char *joined = str_dup("compile-time stack: ");
         for (size_t i = 0; i < stack.len; i++) {

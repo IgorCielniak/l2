@@ -1,0 +1,10 @@
+error[parser-nested-definition]: 'word' inside the definition of 'b': nested definitions are not supported; is an 'end' missing before it, to close 'b'?
+  --> ct_predeclare_all_unclosed.sl:13:1
+     |
+  13 | word main
+     | ^^^^
+     | = note: while parsing definition 'b'
+     | = note: compile-time stack: ct-definition-predeclare-all
+     | = note: while parsing definition 'a'
+
+1 error(s) emitted

@@ -18112,11 +18112,14 @@ class Assembler:
                 for label in exported:
                     emission.text.append(f"global {label}")
 
+            # (the entry point and a word whose address is taken, `&name`,
+            # are emitted inline or not)
+            pointed = {node.data for defn in runtime_defs if isinstance(defn, Definition)
+                       for node in defn.body if node._opcode == OP_WORD_PTR}
             runtime_defs = [
                 defn for defn in runtime_defs
                 if not getattr(defn, "inline", False) or getattr(defn, "preserve", False)
-                # (the entry point is emitted inline or not)
-                or defn.name == "main"
+                or defn.name == "main" or defn.name in pointed
             ]
 
             if self._need_cfg:
@@ -20414,6 +20417,9 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
     outside_controls = sum(1 for entry in parser.control_stack
                            if not (isinstance(entry, dict) and entry.get("type") == "begin"))
+    # The local names of this block and of the blocks inside it: a local
+    # named as a form (`struct`) is the local there.
+    locals_seen = set(names)
     while True:
         if parser._eof():
             raise ParseError("unterminated 'with' block (missing 'end')", code="parser-with-invalid")
@@ -20484,11 +20490,19 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if begins:
                 begins.pop()
                 ifs.pop()
-        elif tok.lexeme in _WITH_END_BLOCKS or tok.lexeme in parser.block_openers:
+        elif ((tok.lexeme in _WITH_END_BLOCKS and tok.lexeme not in locals_seen)
+              or tok.lexeme in parser.block_openers):
             depth += 1
             begins.append(tok.lexeme == "begin")
             ifs.append(False)
             chain.on_open(depth)
+            if tok.lexeme == "with":
+                # (an inner with's names, up to its `in`, are names)
+                body.append(tok)
+                while not parser._eof() and parser.peek_token().lexeme != "in":
+                    body.append(parser.next_token())
+                    locals_seen.add(body[-1].lexeme)
+                continue
         body.append(tok)
 
     with_end = tok
@@ -20557,7 +20571,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         elif lex in ("while", "for", "begin"):
             blocks.append(("loop", ()))
             chain.on_open(len(blocks))
-        elif lex in _WITH_END_BLOCKS or lex in parser.block_openers:
+        elif (lex in _WITH_END_BLOCKS and lex not in locals_seen) or lex in parser.block_openers:
             blocks.append(("other", ()))
             chain.on_open(len(blocks))
         elif (lex in ("ret", "jmp") or (lex in ("break", "continue")
@@ -22578,7 +22592,15 @@ def _ct_definition_predeclare_all(vm: CompileTimeVM) -> None:
             scan_pos = end_pos + 1
             continue
         staged, sink = _staging_parser(parser)
-        fragment = staged.parse(tokens[scan_pos : end_pos + 1], parser.source)
+        try:
+            fragment = staged.parse(tokens[scan_pos : end_pos + 1], parser.source)
+        except ParseError:
+            # The definition's own error (the staging parser recorded it and
+            # raised only a count).
+            errors = [d for d in staged.diagnostics if d.severity == "error"]
+            if errors:
+                raise ParseError(errors[0].message, diagnostic=errors[0]) from None
+            raise
         if (len(fragment.forms) != 1 or not isinstance(fragment.forms[0], Definition)
                 or len(sink) != 1 or sink[0].definition is not fragment.forms[0]):
             raise ParseError(f"ct-definition-predeclare-all expected a regular word definition for '{name}'", code="parser-definition-scan-failed")

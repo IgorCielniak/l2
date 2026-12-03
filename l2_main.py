@@ -6936,7 +6936,8 @@ class Parser:
                             if not (op.get("op") == "label" and op.get("data") == end_label)]
         top["chain"] = 0
         split: List[Dict[str, Any]] = []
-        # (opened, as a report names it, at the `end` that splits them)
+        # (opened, as a report names it, at the `end` that splits them; no
+        # `if` continues them: they have no `else` line)
         here = self._last_token
         for index in range(levels):
             split.append({
@@ -6946,6 +6947,7 @@ class Parser:
                 "close_ops": [{"op": "label", "data": label[index]}] if places[index] else [],
                 "line": here.line if here is not None else 0,
                 "column": here.column if here is not None else 0,
+                "else_line": None,
             })
         if places[levels]:
             top["end"] = label[levels]
@@ -7427,10 +7429,11 @@ class Parser:
     def _handle_builtin_if(self, token: Token) -> None:
         if self.control_stack:
             top = self.control_stack[-1]
+            else_line = top.get("else_line", top.get("line"))
             if (
                 top.get("type") == "else"
-                and isinstance(top.get("line"), int)
-                and top["line"] == token.line
+                and isinstance(else_line, int)
+                and else_line == token.line
                 and self._with_top_ifs.pop(id(token), None) is not token
             ):
                 # `else <cond> if` on one line continues an else-chain: the

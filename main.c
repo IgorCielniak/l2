@@ -466,6 +466,8 @@ typedef struct {
  * diag_line > 0 replaces the line in that token's file (ct-parser-error-at). */
 static Token g_diag_at;
 static bool g_diag_at_set = false;
+/* A quotation's error found while parsing (the parse goes on after it). */
+static bool g_quote_parse_error = false;
 static int g_diag_line = 0, g_diag_column = 0;
 /* The error being reported is one of the parser's own (the Python
  * compiler's ParseError) whatever its code's category: the parse goes on
@@ -13479,7 +13481,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
     size_t scan = parser->pos;
     if (parser->current_def) {
         long close = scan_to_block_close(&parser->tokens, scan, 1 + (int)parser->control_len);
-        if (close < 0) ct_trace_error(vm, "ct-definition-predeclare-all could not find the end of the current word");
+        if (close < 0) ct_trace_error(vm, "[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of the current word");
         scan = (size_t)close + 1;
     }
     while (scan + 1 < parser->tokens.len) {
@@ -13490,7 +13492,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         const char *name = parser->tokens.data[scan + 1].lexeme;
         long close = scan_to_block_close(&parser->tokens, scan + 2, 1);
         if (close < 0) {
-            char *msg = str_printf("ct-definition-predeclare-all could not find the end of word '%s'", name);
+            char *msg = str_printf("[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of word '%s'", name);
             ct_trace_error(vm, msg);
         }
         if (strmap_has(&g_predeclared, name)) {
@@ -38518,6 +38520,13 @@ static bool parser_is_if_frame(Parser *parser, size_t index) {
            && (strcmp(type, "if") == 0 || strcmp(type, "elif") == 0 || strcmp(type, "else") == 0);
 }
 
+/* A frame compile-time code pushed, of type if or else (closed by a
+ * fewer-ends `end` as the built-in ones). */
+static bool parser_is_ct_if_frame(Parser *parser, size_t index) {
+    const char *type = parser->control_stack[index].type;
+    return parser->control_stack[index].frame && type && (strcmp(type, "if") == 0 || strcmp(type, "else") == 0);
+}
+
 static bool definition_keyword(const char *lexeme) {
     return strcmp(lexeme, "word") == 0 || strcmp(lexeme, ":asm") == 0 || strcmp(lexeme, ":py") == 0
            || strcmp(lexeme, "extern") == 0 || strcmp(lexeme, "inline") == 0;
@@ -38831,8 +38840,11 @@ static void parser_flexible_end(Parser *parser) {
     /* Close trailing if/else frames this `end` would otherwise leave open,
      * keeping the innermost for the `end` itself. */
     int to_close = open_controls - 1 - later_ends;
-    while (to_close > 0 && parser->control_len > 1 && parser_is_if_frame(parser, parser->control_len - 1)) {
-        parser_close_if_frame(parser);
+    while (to_close > 0 && parser->control_len > 1
+           && (parser_is_if_frame(parser, parser->control_len - 1)
+               || parser_is_ct_if_frame(parser, parser->control_len - 1))) {
+        if (parser->control_stack[parser->control_len - 1].frame) parser_close_ct_frame(parser);
+        else parser_close_if_frame(parser);
         to_close--;
     }
 }
@@ -40581,10 +40593,9 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
     diag_print(code, message, where, &all, &helps);
     g_diag_errors++;
     if (publish) diag_publish_unrecoverable(code, category, phase, message, where);
-    /* (an unterminated quotation is the parser's error: it goes on after
-     * the backtick) */
-    bool go_on = (diag_recoverable(category) || g_diag_parse_error
-                  || (code && strcmp(code, "syntax-unterminated-quotation") == 0)) && !g_in_emission;
+    /* (a quotation's error is the parser's: it goes on after the backtick) */
+    bool go_on = (diag_recoverable(category) || g_diag_parse_error || g_quote_parse_error) && !g_in_emission;
+    g_quote_parse_error = false;
     g_diag_parse_error = false;
     free(message);
     free(code_given);
@@ -41604,6 +41615,12 @@ static void parser_run_loop_body(Parser *parser) {
                                 "']')\n");
                 exit(1);
             }
+            /* (a compile-time word's if/else frame: fewer `end`s than the
+             * open blocks close it with the ones below, as a built-in `if`) */
+            if (parser->control_len && parser->control_stack[parser->control_len - 1].frame
+                && parser_is_ct_if_frame(parser, parser->control_len - 1)) {
+                parser_flexible_end(parser);
+            }
         end_closes_frame:
             if (parser->control_len && parser->control_stack[parser->control_len - 1].frame) {
                 parser_close_ct_frame(parser);
@@ -42162,7 +42179,7 @@ static void parser_run_loop_body(Parser *parser) {
             /* `match [pattern] => body ... end`: the first clause whose
              * pattern fits the input that follows (read, not yet parsed)
              * runs, with its captures bound as $name. */
-            if (!parser->current_def) parser_match_error(token, "'match' must be inside a definition");
+            /* (outside a definition too: a top-level form, as the Python compiler's) */
             MatchSpec *spec = (MatchSpec *)xmalloc(sizeof(MatchSpec));
             memset(spec, 0, sizeof(MatchSpec));
             spec->line = token.line;
@@ -42484,6 +42501,7 @@ static void parser_parse_quotation(Parser *parser) {
             /* (the parse goes on after the backtick, as the Python
              * compiler's, which scanned for the end without reading) */
             parser->pos = start_pos;
+            g_quote_parse_error = true;
             exit(1);
         }
         if (depth == 0 && strcmp(tok.lexeme, "`") == 0) break;
@@ -42506,8 +42524,20 @@ static void parser_parse_quotation(Parser *parser) {
         if (len && tok.lexeme[len - 1] == '$' && tok.lexeme[0] != '\\') {
             Token next = parser_peek_token(parser);
             if (next.lexeme && strcmp(next.lexeme, "(") == 0 && next.start == tok.end && next.end > 0) {
-                VEC_PUSH(&inner, parser_next_token(parser));
-                depth = 1;
+                /* (a `$(` no `)` closes is text: the quotation ends at its
+                 * next backtick, and building it reports the `$(`) */
+                parser_tokenize_all(parser);
+                int open_parens = 0;
+                bool closes = false;
+                for (size_t k = parser->pos; k < parser->tokens.len && !closes; k++) {
+                    const char *lx = parser->tokens.data[k].lexeme;
+                    if (strcmp(lx, "(") == 0) open_parens++;
+                    else if (strcmp(lx, ")") == 0 && --open_parens == 0) closes = true;
+                }
+                if (closes) {
+                    VEC_PUSH(&inner, parser_next_token(parser));
+                    depth = 1;
+                }
             }
         }
     }
@@ -42548,6 +42578,20 @@ static void parser_parse_quotation(Parser *parser) {
             for (; close < inner.len; close++) {
                 if (strcmp(inner.data[close].lexeme, "(") == 0) d++;
                 else if (strcmp(inner.data[close].lexeme, ")") == 0 && --d == 0) break;
+            }
+            if (close >= inner.len) {
+                /* (at the quotation; the parse goes on after its backtick,
+                 * as the Python compiler's) */
+                g_diag_at = open;
+                g_diag_at_set = true;
+                g_error_token = open;
+                g_error_token_set = true;
+                parser->last_token = open;
+                fprintf(stderr, "[error] [syntax-splice-invalid] unterminated '$(' in quotation at %s\n",
+                        parser_token_at(parser, *tok));
+                parser->pos = start_pos;
+                g_quote_parse_error = true;
+                exit(1);
             }
             size_t len = strlen(tok->lexeme);
             part->kind = 2;

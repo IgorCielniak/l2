@@ -1,0 +1,20 @@
+error[syntax-splice-invalid]: unterminated '$(' in quotation at 6:10
+  --> quotation_unquote_unclosed.sl:6:3
+    |
+  6 |   `macro times$( $n token-lexeme word (x) \` \$x $n * \` emit ;` emit
+    |   ^
+    | = note: while parsing definition 'def-scaled'
+    | = note: while parsing macro 'def-scaled'
+error[macro-signature-invalid]: invalid macro parameter name '$n' in macro 'times$' at 6:18
+  --> quotation_unquote_unclosed.sl:6:4
+    |
+  6 |   `macro times$( $n token-lexeme word (x) \` \$x $n * \` emit ;` emit
+    |    ^^^^^
+error[syntax-unterminated-quotation]: unterminated quotation: no closing backtick before end of input (opened at 6:64)
+  --> quotation_unquote_unclosed.sl:6:64
+    |
+  6 |   `macro times$( $n token-lexeme word (x) \` \$x $n * \` emit ;` emit
+    |                                                                ^
+    | = note: while parsing definition '('
+
+3 error(s) emitted

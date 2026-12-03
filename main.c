@@ -17940,6 +17940,7 @@ static void ir_kill(IrBuilder *b, int v) {
     val->kind = IRK_CONST;
     val->k = 0;
     val->a = val->b = val->c = -1;
+    val->nargs = 0;
 }
 
 static void ir_prune_unreachable(IrBuilder *b);
@@ -17969,6 +17970,7 @@ static void ir_drop_unused(IrBuilder *b) {
                 if (val->a >= 0) uses[val->a]--;
                 if (val->b >= 0) uses[val->b]--;
                 if (val->c >= 0) uses[val->c]--;
+                for (int x = 0; x < val->nargs; x++) if (val->args[x] >= 0) uses[val->args[x]]--;
                 ir_kill(b, v);
                 changed = true;
             }
@@ -18526,6 +18528,7 @@ typedef struct {
     signed char *pnz;   /* value -> a parameter nonzero from every way in: 1, not known to be: 2, not asked: 0 */
     size_t npnz;
     int *repl;          /* (ir_known_branches: the values settled selections stand for, -1) */
+    size_t nb;          /* the blocks there were (those made since are in none of the above) */
 } IrDom;
 
 static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
@@ -18540,6 +18543,7 @@ static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
 
 static void ir_dominators(IrBuilder *b, IrDom *d) {
     size_t nb = b->nblocks;
+    d->nb = nb;
     d->preds = ir_calloc(nb + 1, sizeof(IntVec));
     d->rpo = ir_calloc(nb + 1, sizeof(int));
     d->idom = ir_calloc(nb + 1, sizeof(int));
@@ -18597,7 +18601,8 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
 }
 
 static void ir_dom_free(IrBuilder *b, IrDom *d) {
-    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&d->preds[i]);
+    (void)b;
+    for (size_t i = 0; i < d->nb; i++) VEC_FREE(&d->preds[i]);
     free(d->preds);
     free(d->rpo);
     free(d->idom);
@@ -20435,6 +20440,168 @@ static void ir_sink_adjs(IrBuilder *b) {
     free(pend);
     free(at_end);
     free(done);
+}
+
+/* Loop-invariant code motion: in a loop with no calls, entered from one
+ * block, the arithmetic on values made outside it (or on such arithmetic)
+ * is made once before it: at the end of the block entering it when that
+ * jumps there, else in a block of its own on the way in.  Not a block's
+ * test (its flags are the branch's); at most a few a loop (each lives
+ * through it in a register).  Inner loops first; again (what an inner
+ * loop's moved may leave the outer one) until none moves. */
+static void ir_licm(IrBuilder *b) {
+    enum { MAX_HOIST = 4, MAX_ROUNDS = 3 };
+    if (b->nblocks > 400) return;
+    for (int round = 0; round < MAX_ROUNDS; round++) {
+        IrDom d;
+        ir_dominators(b, &d);
+        size_t nb = b->nblocks, nv = b->values.len;
+        int *def = ir_calloc(nv + 1, sizeof(int));
+        for (size_t x = 0; x < nv; x++) def[x] = -1;
+        int entry = b->order.data[0];
+        for (size_t k = 0; k < b->entry.len; k++) if (b->entry.data[k] >= 0) def[b->entry.data[k]] = entry;
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *t = &b->blocks[bi];
+            for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+            for (size_t i = 0; i < t->insns.len; i++) def[t->insns.data[i]] = bi;
+        }
+        bool *in_loop = ir_calloc(nb + 1, sizeof(bool)), *hoisted = ir_calloc(nv + 1, sizeof(bool));
+        bool *moved_now = ir_calloc(nv + 1, sizeof(bool));   /* (moved this round: left where it went) */
+        int *work = ir_calloc(nb + 1, sizeof(int));
+        bool changed = false;
+        /* (the dominators stay those before the round: blocks made on the ways
+         * into inner loops are in none looked at, what moved there stays
+         * where it was for the loops round them) */
+        for (size_t ri = d.order.len; ri-- > 0;) {
+            int h = d.order.data[ri];
+            if (h == entry) continue;
+            /* the loop: the blocks reaching a way back to h without passing it */
+            memset(in_loop, 0, (nb + 1) * sizeof(bool));
+            int nw = 0;
+            bool back = false;
+            in_loop[h] = true;
+            for (size_t e = 0; e < d.preds[h].len; e++) {
+                int q = d.preds[h].data[e];
+                if (d.rpo[q] < 0 || !ir_dominates(&d, h, q)) continue;
+                back = true;
+                if (in_loop[q]) continue;
+                in_loop[q] = true;
+                work[nw++] = q;
+            }
+            if (!back) continue;
+            while (nw) {
+                int q = work[--nw];
+                for (size_t e = 0; e < d.preds[q].len; e++) {
+                    int r = d.preds[q].data[e];
+                    if (d.rpo[r] < 0 || in_loop[r]) continue;
+                    in_loop[r] = true;
+                    work[nw++] = r;
+                }
+            }
+            /* one block outside enters it, by one way */
+            int pre = -1, ways = 0;
+            bool ok = true;
+            for (size_t e = 0; e < d.preds[h].len && ok; e++) {
+                int q = d.preds[h].data[e];
+                if (in_loop[q]) continue;
+                if (pre >= 0 && q != pre) ok = false;
+                pre = q;
+                ways++;
+            }
+            if (!ok || pre < 0 || ways != 1 || d.rpo[pre] < 0) continue;
+            /* no calls in it */
+            for (size_t oi = 0; oi < d.order.len && ok; oi++) {
+                int bi = d.order.data[oi];
+                if (!in_loop[bi]) continue;
+                IrBlock *t = &b->blocks[bi];
+                for (size_t i = 0; i < t->insns.len && ok; i++) {
+                    IrKind k = b->values.data[t->insns.data[i]].kind;
+                    if (k == IRK_CALL || k == IRK_RCALL || k == IRK_SYSCALL) ok = false;
+                }
+            }
+            if (!ok) continue;
+            IntVec moved;
+            VEC_INIT(&moved);
+            for (size_t oi = 0; oi < d.order.len && moved.len < MAX_HOIST; oi++) {
+                int bi = d.order.data[oi];
+                if (!in_loop[bi]) continue;
+                IrBlock *t = &b->blocks[bi];
+                for (size_t i = 0; i < t->insns.len && moved.len < MAX_HOIST; i++) {
+                    int v = t->insns.data[i];
+                    IrValue *val = &b->values.data[v];
+                    switch (val->kind) {
+                        case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL:
+                        case IRK_SHR: case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_MIN: case IRK_MAX:
+                        case IRK_UMIN: case IRK_UMAX: case IRK_ABS: case IRK_SEL:
+                            break;
+                        default:
+                            continue;
+                    }
+                    if ((t->term == IRT_BRANCH && t->cond == v) || ((size_t)v < nv && moved_now[v])) continue;
+                    bool inv = val->nargs <= 4;
+                    int ops[6] = {val->a, val->b, -1, -1, -1, -1}, nops = 2;
+                    for (int x = 0; x < val->nargs && inv; x++) ops[nops++] = val->args[x];
+                    for (int s2 = 0; s2 < nops && inv; s2++) {
+                        int o = ops[s2];
+                        if (o < 0 || ir_is_const(b, o, NULL) || ((size_t)o < nv && hoisted[o])) continue;
+                        if ((size_t)o < nv && def[o] < 0 && b->values.data[o].kind == IRK_ENTRY) continue;
+                        if ((size_t)o >= nv || def[o] < 0 || in_loop[def[o]]) inv = false;
+                    }
+                    if (val->c >= 0) inv = false;
+                    if (!inv) continue;
+                    hoisted[v] = true;
+                    VEC_PUSH(&moved, v);
+                }
+            }
+            if (!moved.len) {
+                VEC_FREE(&moved);
+                continue;
+            }
+            /* where they go: the block entering, or one on its way in */
+            int at = pre;
+            if (b->blocks[pre].term != IRT_JUMP) {
+                int ni = ir_new_block(b, NULL);
+                IrBlock *pb = &b->blocks[pre], *n = &b->blocks[ni];
+                IrEdge *edge = pb->then_e.target == h ? &pb->then_e : &pb->else_e;
+                n->term = IRT_JUMP;
+                n->then_e = ir_edge_copy(edge);
+                VEC_FREE(&edge->args);
+                VEC_INIT(&edge->args);
+                edge->target = ni;
+                /* placed just before the loop's head: it falls into it */
+                VEC_PUSH(&b->order, 0);
+                size_t hp = 0;
+                while (b->order.data[hp] != h) hp++;
+                memmove(&b->order.data[hp + 1], &b->order.data[hp], (b->order.len - 1 - hp) * sizeof(int));
+                b->order.data[hp] = ni;
+                at = ni;
+            }
+            for (size_t m = 0; m < moved.len; m++) {
+                int v = moved.data[m];
+                IrBlock *t = &b->blocks[def[v]];
+                for (size_t i = 0; i < t->insns.len; i++) {
+                    if (t->insns.data[i] != v) continue;
+                    memmove(&t->insns.data[i], &t->insns.data[i + 1], (t->insns.len - i - 1) * sizeof(int));
+                    t->insns.len--;
+                    break;
+                }
+                VEC_PUSH(&b->blocks[at].insns, v);
+                b->values.data[v].block = at;
+                hoisted[v] = false;
+                moved_now[v] = true;
+            }
+            VEC_FREE(&moved);
+            changed = true;
+        }
+        free(def);
+        free(in_loop);
+        free(hoisted);
+        free(moved_now);
+        free(work);
+        ir_dom_free(b, &d);
+        if (!changed) break;
+    }
 }
 
 /* Loads and stores take their address arithmetic into the instruction:
@@ -23182,12 +23349,22 @@ static void ir_verify(IrBuilder *b, const char *name, const char *stage) {
     IrDom d;
     ir_dominators(b, &d);
     int *pos = ir_calloc(b->values.len + 1, sizeof(int));
-    for (size_t oi = 0; oi < b->order.len; oi++) {
-        IrBlock *t = &b->blocks[b->order.data[oi]];
-        for (size_t i = 0; i < t->insns.len; i++) pos[t->insns.data[i]] = (int)i + 1;
-    }
     const char *bad = NULL;
     int bad_value = -1, bad_block = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            int x = t->insns.data[i];
+            IrValue *xv = &b->values.data[x];
+            if (!bad && xv->kind != IRK_CONST && (pos[x] || xv->block != bi)) {
+                bad = pos[x] ? "an instruction in two places" : "an instruction in a block it does not name";
+                bad_value = x;
+                bad_block = bi;
+            }
+            pos[x] = (int)i + 1;
+        }
+    }
 #define IR_CHECK(x, at) do { int x_ = (x); if (x_ >= 0 && !bad) { IrValue *d_ = &b->values.data[x_]; \
         if (d_->kind != IRK_CONST && d_->kind != IRK_ENTRY) { \
             int db_ = d_->block; \
@@ -23323,6 +23500,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_drop_dead_puts);
     IR_PASS(ir_dup_returns);
     IR_PASS(ir_fold_addresses);
+    IR_PASS(ir_licm);
     IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);
     IR_PASS(ir_drop_unused);

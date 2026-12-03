@@ -1,0 +1,8 @@
+error[parser-with-invalid]: invalid variable name in 'with'
+  --> with_name_struct.sl:7:13
+    |
+  7 |         1 2 with a struct in
+    |             ^^^^
+    | = note: while parsing definition 'nest'
+
+1 error(s) emitted

@@ -20370,6 +20370,12 @@ _WITH_NAME_TAKING_FORMS = frozenset({"struct", "cstruct", "cunion", "field", "wo
                                      ":asm", ":py", "extern", "macro"})
 
 
+# Names a with block cannot bind: the words that open, continue or close
+# blocks and forms, and those that leave them.
+_WITH_RESERVED_NAMES = frozenset({"end", "if", "else", "do", "while", "for", "begin", "again", "with", "match",
+                                  "word", "struct", "cstruct", "cunion", "ret", "jmp", "break", "continue"})
+
+
 # Forms other than the parser's block openers that an `end` closes (a
 # struct's `end` is not the `with`'s).
 _WITH_END_BLOCKS = frozenset({"match", "struct", "cstruct", "cunion"})
@@ -20389,7 +20395,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         if tok.lexeme == "in":
             in_token = tok
             break
-        if not _is_identifier(tok.lexeme):
+        if not _is_identifier(tok.lexeme) or tok.lexeme in _WITH_RESERVED_NAMES:
             raise ParseError("invalid variable name in 'with'", code="parser-with-invalid")
         if tok.lexeme in seen:
             raise ParseError("duplicate variable name in 'with'", code="parser-with-invalid")
@@ -20417,9 +20423,6 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     in_definition = isinstance(ctx_def, Definition) and ctx_def.terminator == "end"
     outside_controls = sum(1 for entry in parser.control_stack
                            if not (isinstance(entry, dict) and entry.get("type") == "begin"))
-    # The local names of this block and of the blocks inside it: a local
-    # named as a form (`struct`) is the local there.
-    locals_seen = set(names)
     while True:
         if parser._eof():
             raise ParseError("unterminated 'with' block (missing 'end')", code="parser-with-invalid")
@@ -20490,8 +20493,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if begins:
                 begins.pop()
                 ifs.pop()
-        elif ((tok.lexeme in _WITH_END_BLOCKS and tok.lexeme not in locals_seen)
-              or tok.lexeme in parser.block_openers):
+        elif tok.lexeme in _WITH_END_BLOCKS or tok.lexeme in parser.block_openers:
             depth += 1
             begins.append(tok.lexeme == "begin")
             ifs.append(False)
@@ -20501,7 +20503,6 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 body.append(tok)
                 while not parser._eof() and parser.peek_token().lexeme != "in":
                     body.append(parser.next_token())
-                    locals_seen.add(body[-1].lexeme)
                 continue
         body.append(tok)
 
@@ -20571,7 +20572,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         elif lex in ("while", "for", "begin"):
             blocks.append(("loop", ()))
             chain.on_open(len(blocks))
-        elif (lex in _WITH_END_BLOCKS and lex not in locals_seen) or lex in parser.block_openers:
+        elif lex in _WITH_END_BLOCKS or lex in parser.block_openers:
             blocks.append(("other", ()))
             chain.on_open(len(blocks))
         elif (lex in ("ret", "jmp") or (lex in ("break", "continue")
@@ -22263,6 +22264,19 @@ def _ct_definition_prefer_l2_by_name(vm: CompileTimeVM) -> None:
     _mark_prefer_l2(vm, "ct-definition-prefer-l2-by-name", vm.dictionary.selected(name))
 
 
+def _staged_parse(staged: Parser, tokens: Sequence[Token], source: str) -> Module:
+    """A staging parser's parse: an error of the definitions read is raised
+    as itself (the parser recorded it and raised only a count)."""
+    try:
+        return staged.parse(tokens, source)
+    except ParseError as exc:
+        if getattr(exc.diagnostic, "code", None) == "compilation-failed":
+            errors = [d for d in staged.diagnostics if d.severity == "error"]
+            if errors:
+                raise ParseError(errors[0].message, diagnostic=errors[0]) from None
+        raise
+
+
 def _staging_parser(parser: Parser) -> Tuple[Parser, List[Word]]:
     """A parser over the shared dictionary whose completed definitions are
     collected instead of registered."""
@@ -22420,7 +22434,7 @@ def _ct_definition_register_source(vm: CompileTimeVM) -> None:
         raise ParseError("ct-definition-register-source needs an active compilation", code="definition-source-invalid")
     staged, sink = _staging_parser(parser)
     tokens = parser.reader.tokenize(source, default_path="<ct-definition-register-source>")
-    fragment = staged.parse(tokens, source)
+    fragment = _staged_parse(staged, tokens, source)
     valid = (Definition, AsmDefinition)
     if (not all(isinstance(form, valid) for form in fragment.forms)
             or not all(isinstance(word.definition, valid) for word in sink)):
@@ -22592,15 +22606,7 @@ def _ct_definition_predeclare_all(vm: CompileTimeVM) -> None:
             scan_pos = end_pos + 1
             continue
         staged, sink = _staging_parser(parser)
-        try:
-            fragment = staged.parse(tokens[scan_pos : end_pos + 1], parser.source)
-        except ParseError:
-            # The definition's own error (the staging parser recorded it and
-            # raised only a count).
-            errors = [d for d in staged.diagnostics if d.severity == "error"]
-            if errors:
-                raise ParseError(errors[0].message, diagnostic=errors[0]) from None
-            raise
+        fragment = _staged_parse(staged, tokens[scan_pos : end_pos + 1], parser.source)
         if (len(fragment.forms) != 1 or not isinstance(fragment.forms[0], Definition)
                 or len(sink) != 1 or sink[0].definition is not fragment.forms[0]):
             raise ParseError(f"ct-definition-predeclare-all expected a regular word definition for '{name}'", code="parser-definition-scan-failed")

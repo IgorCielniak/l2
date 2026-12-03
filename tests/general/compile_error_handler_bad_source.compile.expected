@@ -1,0 +1,11 @@
+error[macro-signature-invalid]: macro definitions must be top-level forms
+  --> <ct-definition-register-source>:1:29
+error[ct-word-unavailable]: unknown word 'nested_missing_word' during compile-time execution
+  --> compile_error_handler_bad_source.sl:15:5
+     |
+  15 |     compile_time_caller
+     |     ^^^^^^^^^^^^^^^^^^^
+     | = note: compile-time stack: compile_time_caller
+     | = note: while parsing definition 'main'
+
+2 error(s) emitted

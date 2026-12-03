@@ -2148,7 +2148,20 @@ static char *sanitize_label(const char *name) {
 static char *path_basename(const char *path);
 static char *path_join(const char *a, const char *b);
 
+/* Set while an error of the parse of ct-definition-register-source's text
+ * is reported: its tokens are at that text's own name (as the Python
+ * compiler's staging parser reports them). */
+static bool g_register_source_error = false;
+
 static SourceLocation *location_for_token(Parser *parser, Token token) {
+    if (g_register_source_error && token.src_path && strcmp(token.src_path, "<ct-definition-register-source>") == 0) {
+        SourceLocation *loc = (SourceLocation *)xmalloc(sizeof(SourceLocation));
+        loc->path = str_dup(token.src_path);
+        loc->line = token.line;
+        loc->column = token.column;
+        loc->full_path = token.src_path;
+        return loc;
+    }
     if (token.src && token.src != parser->source && token.src_path && token.src_path[0] == '<') {
         /* Tokens of a string of code (ct-definition-register-source, a CT
          * tokenizer run): no file, as the Python compiler's "<source>". */
@@ -5679,13 +5692,17 @@ static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtLis
                     ct_list_push_token(out, copy);
                 }
             } else if (value.kind == CT_LIST) {
+                /* (a splice's error is at the last token read, as the
+                 * Python compiler's quotation, which has no place of its own) */
+                g_ct_op_loc = NULL;
                 char msg[256];
-                snprintf(msg, sizeof(msg), "'$%s' is repeated (bound by a $( )* group); splice it inside $( ... )*",
+                snprintf(msg, sizeof(msg), "[syntax-splice-invalid] '$%s' is repeated (bound by a $( )* group); splice it inside $( ... )*",
                          part->lexeme);
                 ct_trace_error(vm, msg);
             } else {
+                g_ct_op_loc = NULL;
                 char msg[256];
-                snprintf(msg, sizeof(msg), "'$%s' is a %s; only a token or syntax can be spliced",
+                snprintf(msg, sizeof(msg), "[syntax-splice-invalid] '$%s' is a %s; only a Token or Syntax can be spliced",
                          part->lexeme, ct_kind_name(value.kind));
                 ct_trace_error(vm, msg);
             }
@@ -12363,6 +12380,17 @@ static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int
     return selected;
 }
 
+/* The outermost subparse's place in the parse around it (an error of a
+ * handler's own parse gets its restore point there, as the Python
+ * compiler's staging parser leaves the parser's place alone). */
+static int g_subparse_depth = 0;
+/* Set when the outermost subparse failed: the error dispatched next (the
+ * handler's) is at its place too. */
+static bool g_subparse_failed = false;
+static Token g_subparse_outer_token;
+static bool g_subparse_outer_has_token;
+static size_t g_subparse_outer_pos;
+
 /* An error whose recovery continues in place (a failing event handler):
  * dispatched with a restore point of its own, the outer chain kept; true
  * when a handler resumed it. */
@@ -12377,7 +12405,13 @@ static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *
         && parser->has_dispatch_token) {
         current = &parser->dispatch_token;
     }
-    int64_t id = restore_point_add(stage, parser ? parser->pos : 0, current, current);
+    size_t pos = parser ? parser->pos : 0;
+    if (g_subparse_depth > 0 || g_subparse_failed) {
+        current = g_subparse_outer_has_token ? &g_subparse_outer_token : NULL;
+        pos = g_subparse_outer_pos;
+    }
+    g_subparse_failed = false;
+    int64_t id = restore_point_add(stage, pos, current, current);
     char *note = NULL;
     RestorePoint *selected = recovery_dispatch(vm, stage, id, text, &note);
     if (selected) recovery_finish_chain(vm, stage, "success", ct_make_nil());
@@ -12905,6 +12939,12 @@ static void ct_intrinsic_definition_set_asm_by_name(CompileTimeVM *vm) { ct_defi
 
 /* Parse tokens with the parser on them alone (as `ct-macro-set` does). */
 static void parser_subparse(Parser *parser, TokenVec tokens) {
+    if (!g_subparse_depth) {
+        g_subparse_outer_token = parser->has_dispatch_token ? parser->dispatch_token : parser->last_token;
+        g_subparse_outer_has_token = parser->has_dispatch_token || parser->has_last_token;
+        g_subparse_outer_pos = parser->pos;
+    }
+    g_subparse_depth++;
     TokenVec saved_tokens = parser->tokens;
     size_t saved_pos = parser->pos;
     bool saved_exhausted = parser->tokenizer_exhausted;
@@ -12951,6 +12991,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     parser->dispatch_token = saved_dispatch;
     parser->has_dispatch_token = saved_has_dispatch;
     parser->run_depth = saved_run_depth;
+    g_subparse_depth--;
 }
 
 /* ct-definition-set-body(-by-name) [*, target | syntax] -> [* | ok]: the
@@ -13220,14 +13261,23 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     g_cand_register_quiet++;
     jmp_buf guard;
     jmp_buf *outer = g_l2_exit_guard;
+    int subparse_depth = g_subparse_depth;
     if (setjmp(guard) == 0) {
         g_l2_exit_guard = &guard;
         parser_subparse(parser, tokens);
         g_l2_exit_guard = outer;
     } else {
         g_l2_exit_guard = outer;
+        g_subparse_depth = subparse_depth;
+        g_subparse_failed = !subparse_depth;
+        if (parser->has_dispatch_token || parser->has_last_token) {
+            /* (its event at the source's token being handled) */
+            g_error_token = parser->has_dispatch_token ? parser->dispatch_token : parser->last_token;
+            g_error_token_set = true;
+        }
         g_quiet_word_compile--;
         g_cand_register_quiet--;
+        g_register_source_error = true;
         exit(1);
     }
     g_quiet_word_compile--;
@@ -13345,12 +13395,14 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         jmp_buf guard;
         jmp_buf *outer = g_l2_exit_guard;
         Definition *current = parser->current_def;
+        int subparse_depth = g_subparse_depth;
         if (setjmp(guard) == 0) {
             g_l2_exit_guard = &guard;
             parser_subparse(parser, def);
             g_l2_exit_guard = outer;
         } else {
             g_l2_exit_guard = outer;
+            g_subparse_depth = subparse_depth;
             g_quiet_word_compile = quiet;
             g_cand_register_quiet = quiet_register;
             /* The definition's error, then where it was being read: in this
@@ -38679,8 +38731,14 @@ static void parser_mark_restore_point(Parser *parser) {
      * someone listens for errors. */
     Token next = parser_peek_token(parser);
     Token *token = next.lexeme ? &next : NULL;
-    int64_t point_id = restore_point_add("parse", parser->pos, token,
-                                         parser->has_last_token ? &parser->last_token : NULL);
+    Token *last = parser->has_last_token ? &parser->last_token : NULL;
+    size_t pos = parser->pos;
+    if (g_subparse_depth > 0) {
+        /* (a handler's own parse: at the place of the parse around it) */
+        token = last = g_subparse_outer_has_token ? &g_subparse_outer_token : NULL;
+        pos = g_subparse_outer_pos;
+    }
+    int64_t point_id = restore_point_add("parse", pos, token, last);
     g_ct_op_loc = NULL;
     g_diag_at_set = false;
     g_diag_line = 0;
@@ -40217,7 +40275,15 @@ static void diag_add_unique(StrVec *notes, char *note) {
  * leading "[code] " names the code), "compile-time call stack:" and its
  * "  - word" lines become a note, other error lines notes.  Returns whether
  * parsing may go on. */
+static bool diag_report_text_body(Parser *parser, const char *text, const char *extra_note);
+
 static bool diag_report_text(Parser *parser, const char *text, const char *extra_note) {
+    bool go_on = diag_report_text_body(parser, text, extra_note);
+    g_register_source_error = false;
+    return go_on;
+}
+
+static bool diag_report_text_body(Parser *parser, const char *text, const char *extra_note) {
     char *message = NULL;
     StrVec notes, helps, stack, inner;
     VEC_INIT(&notes);
@@ -41094,6 +41160,10 @@ static void parser_run_loop(Parser *parser) {
             g_recovery_terminal_dispatch = false;
             DiagPlace error_place = diag_place_save();
             const char *error_code = g_pending_error_code, *error_raised = g_last_raised_code;
+            /* (the parser's place too: a handler's own parse moves it) */
+            Token error_last = parser->last_token, error_dispatch = parser->dispatch_token;
+            bool error_has_last = parser->has_last_token, error_has_dispatch = parser->has_dispatch_token;
+            Definition *error_def = parser->current_def;
             if (setjmp(handler_guard) == 0) {
                 g_l2_exit_guard = &handler_guard;
                 selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
@@ -41126,10 +41196,15 @@ static void parser_run_loop(Parser *parser) {
                 g_error_published = true;
                 diag_report_text(parser, handler_text, NULL);
                 g_error_published = true;
-                if (!ct_failed && !first) {
+                if (!first) {
                     diag_place_restore(error_place);
                     g_pending_error_code = error_code;
                     g_last_raised_code = error_raised;
+                    parser->last_token = error_last;
+                    parser->has_last_token = error_has_last;
+                    parser->dispatch_token = error_dispatch;
+                    parser->has_dispatch_token = error_has_dispatch;
+                    parser->current_def = error_def;
                     diag_report_text(parser, text, NULL);
                 }
                 diag_finish();
@@ -42533,9 +42608,20 @@ static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) 
             if (g_l2_stderr_real) {
                 fflush(stderr);
                 const char *text = g_l2_capture_buf ? g_l2_capture_buf : "";
+                /* (the error's own line: not its call stack or notes) */
                 const char *last = NULL;
-                for (const char *p = strstr(text, "[error] "); p; p = strstr(p + 1, "[error] ")) last = p;
+                for (const char *p = strstr(text, "[error] "); p; p = strstr(p + 1, "[error] ")) {
+                    if (strncmp(p + 8, "compile-time call stack:", 24) != 0 && strncmp(p + 8, "note: ", 6) != 0
+                        && strncmp(p + 8, "inner note: ", 12) != 0) last = p;
+                }
                 if (last) message = ct_strndup(last + 8, strcspn(last + 8, "\n"));
+            }
+            /* "[code] message": the code it names */
+            if (message && message[0] == '[') {
+                const char *close = strstr(message, "] ");
+                if (close && !memchr(message, ' ', (size_t)(close - message))) {
+                    g_pending_error_code = ct_strndup(message + 1, (size_t)(close - message - 1));
+                }
             }
             l2_error_code_of(message ? message : "", &code, &category, &phase);
             g_pending_error_code = pending;
@@ -43305,6 +43391,18 @@ static void parser_loop_exit(Parser *parser, bool is_break) {
 /* A `with` variable name: a letter or `_`, then letters, digits and `_`
  * (bytes of a UTF-8 sequence count as letters), as the Python compiler's
  * _is_identifier. */
+/* Names a with block cannot bind: the words that open, continue or close
+ * blocks and forms, and those that leave them (as the Python compiler). */
+static bool with_name_reserved(const char *t) {
+    static const char *const names[] = {"end", "if", "else", "do", "while", "for", "begin", "again", "with",
+                                        "match", "word", "struct", "cstruct", "cunion", "ret", "jmp",
+                                        "break", "continue"};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        if (strcmp(t, names[i]) == 0) return true;
+    }
+    return false;
+}
+
 static bool with_name_valid(const char *t) {
     const unsigned char *c = (const unsigned char *)t;
     if (!*c || !(isalpha(*c) || *c == '_' || *c >= 0x80)) return false;
@@ -43328,7 +43426,7 @@ static void parser_handle_with(Parser *parser, Token with_token) {
             closed = true;
             break;
         }
-        if (!with_name_valid(tok.lexeme)) {
+        if (!with_name_valid(tok.lexeme) || with_name_reserved(tok.lexeme)) {
             fprintf(stderr, "[error] [parser-with-invalid] invalid variable name in 'with'\n");
             exit(1);
         }

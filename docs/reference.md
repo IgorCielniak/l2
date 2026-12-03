@@ -634,7 +634,10 @@ the address of its cell, as a global does: `x @` reads it and `x VALUE !` writes
 Each run of the block gets its own frame, so recursion, other words using the same
 names and async tasks each see their own locals; an inner block's name shadows an
 outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
-out of the block. The cells are valid only inside the block.
+out of the block. The cells are valid only inside the block. A name is an
+identifier other than the words that open, close or leave blocks and forms (`end`,
+`if`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `match`, `word`,
+`struct`, `cstruct`, `cunion`, `ret`, `jmp`, `break`, `continue`).
 
 ```l2
 import stdlib.sl

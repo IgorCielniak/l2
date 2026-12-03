@@ -1,0 +1,9 @@
+error[syntax-splice-invalid]: '$x' is repeated (bound by a $( )* group); splice it inside $( ... )*
+  --> macro_repetition_splice_outside.sl:11:17
+     |
+  11 |   sum-all 1 2 3 ; puti cr
+     |                 ^
+     | = note: compile-time stack: sum-all
+     | = note: while parsing definition 'main'
+
+1 error(s) emitted

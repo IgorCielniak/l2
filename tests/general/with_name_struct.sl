@@ -1,7 +1,7 @@
 import stdlib.sl
 
-# A with block naming a variable `struct`, inside another with block: the
-# name is no struct form (the outer block's `end` is found as written).
+# A with block cannot name a variable after a word that opens, closes or
+# leaves a block or form (`struct`, `end`, `ret`, ...).
 word nest
     with v in
         1 2 with a struct in

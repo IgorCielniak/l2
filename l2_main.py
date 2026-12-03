@@ -5716,10 +5716,13 @@ class Parser:
         self.source: str = ""
         self.control_stack: List[Dict[str, str]] = []
         self.block_openers: Set[str] = {"word", "with", "for", "while", "begin"}
-        # The `if`s a `with` block's expansion puts at its top level (by id,
-        # the token kept alive): an `if` there continues no else-chain
-        # outside the block, though no frame of the `with` stands between.
-        self._with_top_ifs: Dict[int, Token] = {}
+        # The `if`, `[` and closing (`else`, `again`, `do`, `]`) tokens a
+        # `with` block's expansion puts at its top level (by id: the token,
+        # kept alive, and the block's `in`).  No frame of the `with` stands
+        # between them and the blocks outside it, as l2c's does: an `if`
+        # there continues no else-chain outside, a `[` starts no clause of a
+        # `match` outside, and a closing word closes no block outside.
+        self._with_top_tokens: Dict[int, Tuple[Token, Token]] = {}
         self.control_overrides: Set[str] = set()
         self._warned_control_overrides: Set[str] = set()
         self._expansion_lexeme_pool: Dict[str, str] = {}
@@ -7156,7 +7159,7 @@ class Parser:
                 if lexeme == "[" and self.control_stack:
                     top = self.control_stack[-1]
                     if (top.__class__ is dict and top.get("type") == "match" and "guard" not in top
-                            and self._try_match_clause(token)):
+                            and not self._with_top_token(token) and self._try_match_clause(token)):
                         continue
                 if lexeme == "=>" and self.control_stack:
                     top = self.control_stack[-1]
@@ -7434,7 +7437,7 @@ class Parser:
                 top.get("type") == "else"
                 and isinstance(else_line, int)
                 and else_line == token.line
-                and self._with_top_ifs.pop(id(token), None) is not token
+                and not self._with_top_token(token)
             ):
                 # `else <cond> if` on one line continues an else-chain: the
                 # new `if` replaces the `else` frame and shares its end label
@@ -7474,6 +7477,12 @@ class Parser:
                 "column": token.column,
             }
         )
+
+    def _with_top_token(self, token: Token) -> Optional[Token]:
+        """The `in` of the `with` block whose top level token stands at (see
+        _with_top_tokens), or None."""
+        marked = self._with_top_tokens.pop(id(token), None)
+        return marked[1] if marked is not None and marked[0] is token else None
 
     def _handle_builtin_else(self, token: Token) -> None:
         entry = self._pop_control(("if",))
@@ -8642,6 +8651,10 @@ class Parser:
         tok = self._last_token
         keyword = tok.lexeme if tok is not None else "control word"
         wanted = " or ".join(f"'{_CONTROL_FRAME_OPENERS.get(kind, kind)}'" for kind in expected)
+        within = self._with_top_token(tok) if tok is not None else None
+        if within is not None:
+            raise ParseError(f"'{keyword}' needs an open {wanted}, but the innermost open block is 'with' "
+                             f"(opened at {within.line}:{within.column + 1})", code="parser-control-mismatch")
         if not self.control_stack:
             raise ParseError(f"'{keyword}' without a matching {wanted}", code="parser-control-underflow")
         entry = self.control_stack[-1]
@@ -8784,6 +8797,8 @@ class Parser:
                 code="parser-definition-terminator",
             )
         word, start_token = self.definition_stack.pop()
+        if not self.definition_stack:
+            self._with_top_tokens.clear()   # (no `with` block is open now)
         ctx.immediate = word.immediate
         ctx.compile_only = word.compile_only
         ctx.runtime_only = word.runtime_only
@@ -20188,6 +20203,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         tok = parser.next_token()
         template = template or tok
         if tok.lexeme == "in":
+            in_token = tok
             break
         if not _is_identifier(tok.lexeme):
             raise ParseError("invalid variable name in 'with'", code="parser-with-invalid")
@@ -20280,11 +20296,24 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     # ("other", ()) for anything else that `end` closes.
     blocks: List[Tuple[str, Tuple[str, ...]]] = []
     chain = _ElseChain()
+    lists = 0       # the lists open at the block's top level
     i = 0
     while i < len(body):
         tok = body[i]
         lex = tok.lexeme
-        top_if = lex == "if" and not blocks
+        top_mark = False
+        if not blocks:
+            # (a `]` closing a list opened here closes nothing outside)
+            if lex == "[":
+                lists += 1
+                top_mark = True
+            elif lex == "]":
+                if lists:
+                    lists -= 1
+                else:
+                    top_mark = True
+            else:
+                top_mark = lex in ("if", "else", "again", "do")
         if lex == "with":
             # A nested block: its header names are its own.
             inner: List[str] = []
@@ -20329,8 +20358,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             _emit_lex(parser.with_word(f"__wl_{depth}_{slot}"), tok)
         else:
             _emit_lex(lex, tok)
-            if top_if:
-                parser._with_top_ifs[id(emitted_tokens[-1])] = emitted_tokens[-1]
+            if top_mark:
+                parser._with_top_tokens[id(emitted_tokens[-1])] = (emitted_tokens[-1], in_token)
         i += 1
     _emit_lex(parser.with_word("__with_leave"), template)
 

@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "an else at the top of a with block, for an if outside it, is a control mismatch"
+}

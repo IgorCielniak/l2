@@ -6,6 +6,9 @@
   by each compiler, prints the same and exits the same;
 * random token soup inside definitions: both report the same errors (codes,
   messages, places) or both compile;
+* random nests of blocks (else-chains on one line or several, closed by one
+  `end` or one per block; `with` blocks, loops, `match`): what one compiler
+  takes the other takes too, with the same assembly;
 * random valid programs built by l2c at -O2 and at -O3 (its SSA form,
   checked after each pass by L2_IR_VERIFY) print the same and exit the same.
 
@@ -47,6 +50,46 @@ def run(cmd: list, cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess
 def soup_program(rng: random.Random) -> str:
     words = [rng.choice(SOUP) for _ in range(rng.randint(1, 14))]
     return "import stdlib.sl\nword f " + " ".join(words) + " end\nword main f 0 end\n"
+
+
+def blocks_code(rng: random.Random, depth: int) -> str:
+    """Code of nested blocks that leaves the stack as it found it (`v` a
+    local of the word's, when it has one)."""
+    out = []
+    for _ in range(rng.randint(1, 3)):
+        r = rng.random()
+        inner = lambda: blocks_code(rng, depth + 1)  # noqa: E731
+        if depth > 2 or r < 0.25:
+            out.append(rng.choice(["1 drop", "v @ drop", "2 3 + drop", "dup drop"]))
+        elif r < 0.45:
+            # an else-chain: on one line or several, one `end` or one per
+            # block (an `else` block on a line of its own: an `if` after the
+            # `else` on its line would continue the chain)
+            links = rng.randint(0, 2)
+            one_line = rng.random() < 0.6
+            parts = [f"{rng.randint(0, 2)} if {inner()}"]
+            parts += [f"else {rng.randint(0, 2)} if {inner()}" for _ in range(links)]
+            if rng.random() < 0.6:
+                parts.append(f"else\n{inner()}")
+            ends = "end" if one_line and rng.random() < 0.5 else " ".join(["end"] * (links + 1))
+            out.append((" " if one_line else "\n").join(parts) + " " + ends)
+        elif r < 0.6:
+            out.append(f"0 begin 1 + dup {rng.randint(1, 3)} > if break end {inner()} again drop")
+        elif r < 0.72:
+            out.append(f"{rng.randint(0, 3)} for {inner()} end")
+        elif r < 0.82:
+            out.append(f"0 while dup {rng.randint(1, 3)} < do 1 + {inner()} end drop")
+        elif r < 0.92:
+            out.append(f"5 with w in {inner()} w @ drop end")
+        else:
+            out.append(f"{rng.randint(0, 3)} match [0] => {inner()} [1 | 2] => {inner()} [_] => {inner()} end")
+    return " ".join(out)
+
+
+def blocks_program(rng: random.Random) -> str:
+    body = blocks_code(rng, 0)
+    body = f"with v in {body} end" if rng.random() < 0.7 else body.replace("v @", "7")
+    return f"import stdlib.sl\nword f\n    {body}\nend\nword main 3 f 0 end\n"
 
 
 @unittest.skipUnless(L2C.exists(), "no build/l2c")
@@ -143,6 +186,31 @@ class DifferentialFuzz(unittest.TestCase):
             py, c = report(PYTHON, path), report([str(L2C)], path)
             if py != c:
                 return [f"{path.name}: {path.read_text().splitlines()[1]}\n  python {py}\n  l2c    {c}"]
+            return []
+
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+            problems = [p for result in pool.map(one, sources) for p in result]
+        self.assertEqual(problems, [], "\n".join(problems[:10]))
+
+    def test_same_blocks(self) -> None:
+        rng = random.Random(SEED + 3)
+        sources = []
+        for index in range(ITERATIONS * 3):
+            path = self.dir / f"b{index}.sl"
+            path.write_text(blocks_program(rng))
+            sources.append(path)
+
+        def one(path: Path) -> list:
+            args = [str(path), "--no-cache", "--emit-asm", "-o", "-", "--temp-dir", str(path) + ".t"]
+            py, c = run(PYTHON + args, self.dir), run([str(L2C), *args], self.dir)
+            # (a program neither takes, the generator's nest being no valid
+            # one, is no finding)
+            if py.returncode and c.returncode:
+                return []
+            if (py.returncode, py.stdout) != (c.returncode, c.stdout):
+                what = "the assembly differs" if py.returncode == c.returncode else \
+                    f"python exits {py.returncode}, l2c {c.returncode}"
+                return [f"{path.name}: {what}"]
             return []
 
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:

@@ -39645,8 +39645,12 @@ static void diag_context_notes(Parser *parser, StrVec *notes) {
     if (parser->macro_body.active && parser->macro_body.name) {
         VEC_PUSH(notes, str_printf("while parsing macro '%s'", parser->macro_body.name));
     }
-    if (parser->control_len) {
-        size_t top = parser->control_len - 1;
+    /* (a `with` block is no control frame of the Python compiler's: the
+     * frame below it) */
+    size_t open = parser->control_len;
+    while (open && strcmp(parser->control_stack[open - 1].type, "with") == 0) open--;
+    if (open) {
+        size_t top = open - 1;
         const char *name = diag_frame_name(parser, top);
         if (parser->control_stack[top].line > 0) {
             Token at = {0};
@@ -39914,7 +39918,10 @@ static void parser_control_error(Parser *parser, const char *keyword, const char
     /* A `with` block is no control frame of the Python compiler's (its
      * `with` rewrites the block's tokens): the report names the frame below. */
     size_t open = parser->control_len;
-    while (open && strcmp(parser->control_stack[open - 1].type, "with") == 0) open--;
+    /* (but one at the top of a `with` block, closing a block outside it:
+     * the `with`, as the Python compiler's `with` marks such a word) */
+    bool in_with = open && !strcmp(parser->control_stack[open - 1].type, "with");
+    while (!in_with && open && strcmp(parser->control_stack[open - 1].type, "with") == 0) open--;
     if (!open) {
         fprintf(stderr, "[error] [parser-control-underflow] '%s' without a matching %s\n", keyword, wanted);
         exit(1);
@@ -39931,7 +39938,7 @@ static void parser_control_error(Parser *parser, const char *keyword, const char
     }
     /* The frame named by the keyword that opened it (Python's
      * _CONTROL_FRAME_OPENERS). */
-    const char *frame = diag_frame_name(parser, top);
+    const char *frame = in_with ? "with" : diag_frame_name(parser, top);
     const char *shown = !strcmp(frame, "while_open") ? "while" : !strcmp(frame, "while") ? "do"
                         : !strcmp(frame, "list") ? "[" : frame;
     fprintf(stderr, "[error] [parser-control-mismatch] '%s' needs an open %s, but the innermost open block is '%s'%s\n",

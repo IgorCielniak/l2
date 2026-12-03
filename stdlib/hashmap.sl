@@ -11,7 +11,9 @@
 # Keys and values are 64-bit integers. For string keys, store
 # a hash or pointer; the caller is responsible for hashing.
 #
-# Allocation: mmap; free: munmap.
+# Allocation: mmap; free: munmap.  The header is a mapping of its own (its
+# address stays when the map grows), the three arrays one mapping: the
+# values cap * 8 bytes after the keys, the flags cap * 16.
 # Growth: doubles capacity when load factor exceeds 70%; when live entries
 # and tombstones together exceed it, the map is rebuilt at its size (the
 # probe needs an empty slot to stop at).
@@ -55,6 +57,22 @@ word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
 
+#__hm_arrays [* | cap] -> [* | keys]
+# The arrays of cap slots, zeroed (by mmap).
+word __hm_arrays 17 * alloc end
+
+#__hm_set_arrays [*, hm, keys | cap] -> [* | hm]
+# Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
+word __hm_set_arrays
+    with hm a cap in
+        hm @ 8 + cap @ !
+        hm @ 16 + a @ !
+        hm @ 24 + a @ cap @ 8 * + !
+        hm @ 32 + a @ cap @ 16 * + !
+        hm @
+    end
+end
+
 #hm_new [* | cap_hint] -> [* | hm]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
 # Note: alloc uses mmap(MAP_ANONYMOUS) which returns zeroed pages.
@@ -62,38 +80,15 @@ word hm_new
     dup 8 < if drop 8 end
     # Round up to power of 2
     1 while 2dup swap < do 2 * end nip
-
-    >r  # r0 = cap
-
-    # Allocate header (48 bytes, zeroed: no tombstones)
-    48 alloc  # stack: [* | hm]
-
-    # count = 0
-    0 over swap !
-
-    # capacity
-    r@ over 8 + swap !
-
-    # keys array: cap * 8 (zeroed by mmap)
-    r@ 8 * alloc
-    over 16 + swap !
-
-    # vals array: cap * 8 (zeroed by mmap)
-    r@ 8 * alloc
-    over 24 + swap !
-
-    # flags array: cap bytes (zeroed by mmap)
-    r> alloc
-    over 32 + swap !
+    # the header (zeroed: no entries, no tombstones), then the arrays
+    48 alloc
+    over __hm_arrays rot __hm_set_arrays
 end
 
 #hm_free [* | hm] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
-    dup hm_capacity >r
-    dup hm_keys r@ 8 * free
-    dup hm_vals r@ 8 * free
-    dup hm_flags r> free
+    dup hm_keys over hm_capacity 17 * free
     48 free
 end
 
@@ -184,26 +179,24 @@ end
 
 # ── Internal: rehash ──────────────────────────────────────────
 
-#__hm_move [*, dst | src] -> [*]
-# Inserts every live entry of the map src into the map dst (no tombstones,
-# none of src's keys in it, room for them all), in src's slot order, and
-# adds their number to dst's count.
+#__hm_move [*, dst, keys | cap] -> [*]
+# Inserts every live entry of the arrays at keys (of cap slots, from
+# __hm_arrays) into the map dst (no tombstones, none of their keys in it,
+# room for them all), in slot order, and adds their number to dst's count.
 :asm __hm_move {
     push rbx
     push r14
-    mov rsi, [r12]          ; src
-    mov rdi, [r12 + 8]      ; dst
-    add r12, 16
-    mov r8, [rdi + 8]
+    mov rdx, [r12]          ; src capacity
+    mov rdi, [r12 + 8]      ; src keys
+    mov rbx, [r12 + 16]     ; dst
+    add r12, 24
+    mov r8, [rbx + 8]
     dec r8                  ; dst mask
-    mov r9, [rdi + 16]      ; dst keys
-    mov r10, [rdi + 24]     ; dst vals
-    mov r11, [rdi + 32]     ; dst flags
-    mov rbx, rdi            ; dst
-    mov rdx, [rsi + 8]      ; src capacity
-    mov r14, [rsi + 32]     ; src flags
-    mov rdi, [rsi + 16]     ; src keys
-    mov rsi, [rsi + 24]     ; src vals
+    mov r9, [rbx + 16]      ; dst keys
+    mov r10, [rbx + 24]     ; dst vals
+    mov r11, [rbx + 32]     ; dst flags
+    lea rsi, [rdi + rdx*8]  ; src vals
+    lea r14, [rsi + rdx*8]  ; src flags
     xor ecx, ecx            ; src slot
 .next:
     cmp rcx, rdx
@@ -253,18 +246,17 @@ end
 } ;
 
 #__hm_resize [*, hm | cap] -> [* | hm]
-# Rebuilds the map with cap slots: a new map gets the live entries
-# (tombstones go), its arrays, count and tombstones are put in hm and its
-# header freed.
+# Rebuilds the map with cap slots: new arrays get the live entries
+# (tombstones go) and the old ones are freed.
 word __hm_resize
-    hm_new                              # hm new
-    2dup swap __hm_move
-    over hm_capacity >r
-    over hm_keys r@ 8 * free
-    over hm_vals r@ 8 * free
-    over hm_flags r> free
-    2dup 48 memcpy 2drop
-    48 free
+    over hm_keys 2 pick hm_capacity
+    with hm cap old ocap in
+        hm @ cap @ __hm_arrays cap @ __hm_set_arrays
+        dup 0 !  40 + 0 !
+        hm @ old @ ocap @ __hm_move
+        old @ ocap @ 17 * free
+        hm @
+    end
 end
 
 #__hm_rehash [* | hm] -> [* | hm]

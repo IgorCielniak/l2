@@ -19629,6 +19629,206 @@ static bool ir_move_up_ok(IrBuilder *b, IrDom *d, int ji, int di, int *seen, int
     return ok;
 }
 
+/* Code hoisting: a multiplication, or a division or remainder by a
+ * constant, of the same operands made in blocks none of which is above the
+ * others (each on a way of its own: a grid's row times its width under the
+ * tests of each column), made once at the end of the nearest block above
+ * them all (its operands made there or above, not its test; a block in a
+ * loop only when they are in that loop too), the others its value.  (Not
+ * cheaper operations: what they save is less than the registers they hold
+ * from there on, and an add is often part of an address.) */
+typedef struct {
+    int kind, ac, bc, c, scale, v, blk, rpo;
+    int64_t a, b, k, disp;
+    const char *label;
+} IrHoistKey;
+
+static int ir_hoist_key_cmp(const void *p, const void *q) {
+    const IrHoistKey *x = p, *y = q;
+#define IR_HK(f) if (x->f != y->f) return x->f < y->f ? -1 : 1
+    IR_HK(kind); IR_HK(ac); IR_HK(a); IR_HK(bc); IR_HK(b); IR_HK(c); IR_HK(k); IR_HK(scale); IR_HK(disp);
+    if (x->label != y->label) return (uintptr_t)x->label < (uintptr_t)y->label ? -1 : 1;
+    IR_HK(rpo); IR_HK(v);
+#undef IR_HK
+    return 0;
+}
+
+static bool ir_hoist_same(const IrHoistKey *x, const IrHoistKey *y) {
+    return x->kind == y->kind && x->ac == y->ac && x->a == y->a && x->bc == y->bc && x->b == y->b && x->c == y->c
+           && x->k == y->k && x->scale == y->scale && x->disp == y->disp && x->label == y->label;
+}
+
+/* Whether block `to` is reached from block `from` (along one edge at least). */
+static bool ir_reaches(IrBuilder *b, int from, int to, bool *seen, int *work) {
+    memset(seen, 0, (b->nblocks + 1) * sizeof(bool));
+    int n = 0;
+    IrBlock *f = &b->blocks[from];
+    if (f->term == IRT_JUMP || f->term == IRT_BRANCH) work[n++] = f->then_e.target;
+    if (f->term == IRT_BRANCH) work[n++] = f->else_e.target;
+    while (n) {
+        int x = work[--n];
+        if (x == to) return true;
+        if (seen[x]) continue;
+        seen[x] = true;
+        IrBlock *t = &b->blocks[x];
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) work[n++] = t->then_e.target;
+        if (t->term == IRT_BRANCH) work[n++] = t->else_e.target;
+    }
+    return false;
+}
+
+static void ir_hoist_common(IrBuilder *b) {
+    if (b->order.len < 3) return;
+    IrDom d;
+    ir_dominators(b, &d);
+    size_t nv = b->values.len;
+    int *def = ir_calloc(nv + 1, sizeof(int));
+    for (size_t x = 0; x < nv; x++) def[x] = -1;
+    int entry = b->order.data[0];
+    for (size_t k = 0; k < b->entry.len; k++) if (b->entry.data[k] >= 0) def[b->entry.data[k]] = entry;
+    bool *seen = ir_calloc(b->nblocks + 1, sizeof(bool));
+    int *work = ir_calloc(4 * (b->nblocks + 1) + 2, sizeof(int));
+    for (int round = 0; round < 3; round++) {
+        VEC_DECL(HkVec, IrHoistKey);
+        HkVec keys;
+        VEC_INIT(&keys);
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            int bi = b->order.data[oi];
+            IrBlock *t = &b->blocks[bi];
+            for (size_t i = 0; i < t->params.len; i++) def[t->params.data[i]] = bi;
+            for (size_t i = 0; i < t->insns.len; i++) {
+                int v = t->insns.data[i];
+                def[v] = bi;
+                IrValue *val = &b->values.data[v];
+                if (d.rpo[bi] < 0) continue;
+                IrKind kd = val->kind;
+                int64_t dk;
+                if (kd != IRK_MUL && !((kd == IRK_DIV || kd == IRK_MOD) && ir_is_const(b, val->b, &dk) && dk != 0))
+                    continue;
+                IrHoistKey key;
+                memset(&key, 0, sizeof key);
+                key.kind = kd;
+                int ops[2] = {val->a, val->b};
+                int64_t ov[2];
+                int oc[2];
+                for (int o = 0; o < 2; o++) {
+                    int64_t kk;
+                    if (ops[o] < 0) { oc[o] = 2; ov[o] = 0; }
+                    else if (ir_is_const(b, ops[o], &kk)) { oc[o] = 1; ov[o] = kk; }
+                    else { oc[o] = 0; ov[o] = ops[o]; }
+                }
+                bool comm = kd == IRK_MUL;
+                int f = comm && (oc[0] > oc[1] || (oc[0] == oc[1] && ov[0] > ov[1])) ? 1 : 0;
+                key.ac = oc[f];
+                key.a = ov[f];
+                key.bc = oc[1 - f];
+                key.b = ov[1 - f];
+                key.c = val->c;
+                key.k = val->k;
+                key.scale = val->scale;
+                key.disp = val->disp;
+                key.label = val->label;
+                key.v = v;
+                key.blk = bi;
+                key.rpo = d.rpo[bi];
+                VEC_PUSH(&keys, key);
+            }
+        }
+        bool changed = false;
+        if (keys.len > 1) qsort(keys.data, keys.len, sizeof(IrHoistKey), ir_hoist_key_cmp);
+        for (size_t g = 0; g < keys.len;) {
+            size_t e = g + 1;
+            while (e < keys.len && ir_hoist_same(&keys.data[g], &keys.data[e])) e++;
+            size_t first = g;
+            g = e;
+            if (e - first < 2) continue;
+            /* the nearest block above them all */
+            int top = keys.data[first].blk;
+            for (size_t m = first + 1; m < e; m++) {
+                int x = top, y = keys.data[m].blk;
+                while (x != y) {
+                    while (d.rpo[x] > d.rpo[y]) x = d.idom[x];
+                    while (d.rpo[y] > d.rpo[x]) y = d.idom[y];
+                }
+                top = x;
+            }
+            IrBlock *tb = &b->blocks[top];
+            int keep = -1;          /* one made in that block already */
+            for (size_t m = first; m < e; m++) if (keys.data[m].blk == top) { keep = keys.data[m].v; break; }
+            if (keep < 0) {
+                IrValue *fv = &b->values.data[keys.data[first].v];
+                int ops[3] = {fv->a, fv->b, fv->c};
+                bool ok = true;
+                for (int o = 0; o < 3 && ok; o++) {
+                    int x = ops[o];
+                    if (x < 0 || ir_is_const(b, x, NULL)) continue;
+                    if (def[x] < 0 || !ir_dominates(&d, def[x], top)) ok = false;
+                    else if (def[x] == top && tb->term == IRT_BRANCH && x == tb->cond) ok = false;
+                }
+                /* (a block in a loop: they are in it too) */
+                if (ok && ir_reaches(b, top, top, seen, work))
+                    for (size_t m = first; m < e && ok; m++) ok = ir_reaches(b, keys.data[m].blk, top, seen, work);
+                /* (no call on the ways from there to them: the value would be
+                 * kept across it) */
+                if (ok) {
+                    memset(seen, 0, (b->nblocks + 1) * sizeof(bool));
+                    int n = 0, cap = 4 * (int)(b->nblocks + 1);
+                    for (size_t m = first; m < e && ok; m++) {
+                        int mb = keys.data[m].blk;
+                        IrBlock *t = &b->blocks[mb];
+                        for (size_t i = 0; i < t->insns.len && t->insns.data[i] != keys.data[m].v && ok; i++) {
+                            IrKind ck = b->values.data[t->insns.data[i]].kind;
+                            ok = ck != IRK_CALL && ck != IRK_RCALL && ck != IRK_SYSCALL;
+                        }
+                        for (size_t k = 0; k < d.preds[mb].len && n < cap; k++) work[n++] = d.preds[mb].data[k];
+                    }
+                    while (n && ok) {
+                        int x = work[--n];
+                        if (x == top || seen[x]) continue;
+                        seen[x] = true;
+                        IrBlock *t = &b->blocks[x];
+                        for (size_t i = 0; i < t->insns.len && ok; i++) {
+                            IrKind ck = b->values.data[t->insns.data[i]].kind;
+                            ok = ck != IRK_CALL && ck != IRK_RCALL && ck != IRK_SYSCALL;
+                        }
+                        for (size_t k = 0; k < d.preds[x].len && n < cap; k++) work[n++] = d.preds[x].data[k];
+                    }
+                }
+                if (!ok) continue;
+                keep = keys.data[first].v;
+                IrBlock *from = &b->blocks[keys.data[first].blk];
+                for (size_t i = 0; i < from->insns.len; i++) {
+                    if (from->insns.data[i] != keep) continue;
+                    memmove(&from->insns.data[i], &from->insns.data[i + 1], (from->insns.len - i - 1) * sizeof(int));
+                    from->insns.len--;
+                    break;
+                }
+                tb = &b->blocks[top];
+                size_t pos = tb->insns.len;
+                if (tb->term == IRT_BRANCH && pos && tb->insns.data[pos - 1] == tb->cond) pos--;
+                VEC_PUSH(&tb->insns, 0);
+                memmove(&tb->insns.data[pos + 1], &tb->insns.data[pos], (tb->insns.len - pos - 1) * sizeof(int));
+                tb->insns.data[pos] = keep;
+                b->values.data[keep].block = top;
+                def[keep] = top;
+            }
+            for (size_t m = first; m < e; m++) {
+                int v = keys.data[m].v;
+                if (v == keep) continue;
+                ir_substitute(b, v, keep);
+                ir_kill(b, v);
+            }
+            changed = true;
+        }
+        VEC_FREE(&keys);
+        if (!changed) break;
+    }
+    free(seen);
+    free(work);
+    free(def);
+    ir_dom_free(b, &d);
+}
+
 static void ir_hoist_join_ops(IrBuilder *b) {
     IrDom d;
     ir_dominators(b, &d);
@@ -24549,6 +24749,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     }
     IR_PASS(ir_merge_blocks);
     IR_PASS(ir_prune_unreachable);
+    IR_PASS(ir_hoist_common);
     /* (choices the passes above left in reach of a cmov) */
     IR_PASS(ir_if_convert);
     IR_PASS(ir_thread_jumps);

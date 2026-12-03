@@ -1,0 +1,8 @@
+error[ct-argument-type]: ct-op-emit: cannot build a 'label' op from a nil
+  --> ct_op_emit_data.sl:4:28
+    |
+  4 | word bad-label "label" nil ct-op-emit end
+    |                            ^
+    | = note: compile-time stack: bad-label -> ct-op-emit
+
+1 error(s) emitted

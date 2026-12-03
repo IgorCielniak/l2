@@ -6867,6 +6867,8 @@ class Parser:
         staged: List[Op] = []
         for index, descriptor in enumerate(close_ops or ()):
             problem = _close_op_problem(descriptor)
+            if problem is None:
+                problem = _op_data_problem(descriptor["op"], descriptor["data"])
             if problem is not None:
                 raise ParseError(f"'end' of a '{entry.get('type')}' frame: close_ops[{index}]: {problem}",
                                  code="parser-control-frame-invalid")
@@ -13568,6 +13570,8 @@ class CompileTimeVM:
                         self.r12 = saved
                     else:
                         items = self.stack[saved:]
+                        if not all(isinstance(item, int) for item in items):
+                            raise ParseError("list literal items must be integers", code="ct-argument-type")
                         del self.stack[saved:]
                     count = len(items)
                     buf_size = (count + 1) * 8
@@ -21375,10 +21379,28 @@ def _ct_control_add_close_op(vm: CompileTimeVM) -> None:
     vm.push(frame)
 
 
+def _op_data_problem(op: str, data: Any) -> Optional[str]:
+    """Why `data` cannot be the data of an `op` op (a label, jump or branch
+    names its label; a word or word_ptr its word; a for_begin or for_end
+    has its loop and end labels), or None."""
+    if op in ("label", "jump", "branch_zero"):
+        ok = isinstance(data, str)
+    elif op in ("word", "word_ptr"):
+        ok = isinstance(data, str) and data != ""
+    elif op in ("for_begin", "for_end"):
+        ok = isinstance(data, Mapping) and isinstance(data.get("loop"), str) and isinstance(data.get("end"), str)
+    else:
+        return None
+    return None if ok else f"cannot build a '{op}' op from a {_ct_type_name(data)}"
+
+
 def _ct_op_emit(vm: CompileTimeVM) -> None:
     """op data -- : appends an internal Op holding `data` by reference."""
     data = vm.pop()
     op = _ct_pop_nonempty(vm, "ct-op-emit", "op")
+    problem = _op_data_problem(op, data)
+    if problem is not None:
+        raise ParseError(f"ct-op-emit: {problem}", code="ct-argument-type")
     vm.parser.emit_node(_make_op(op, data))
 
 

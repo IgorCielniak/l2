@@ -1,0 +1,11 @@
+error[lexer-unterminated-string]: unterminated string literal
+  --> lexer_error_first.sl:6:12
+    |
+  6 | word other "unterminated end
+    |            ^
+    | = note: string literal started but was never closed
+    |
+    = help: add a closing double quote (")
+    = help: escape embedded quotes inside strings
+
+1 error(s) emitted

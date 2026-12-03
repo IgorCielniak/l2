@@ -1,0 +1,13 @@
+error[parser-unexpected-end]: unexpected 'end' at 3:1
+  --> macro_body_end.sl:3:1
+    |
+  3 | end
+    | ^^^
+    | = note: `end` must close an active definition or control block
+    | = note: while parsing definition 'twice'
+    | = note: while parsing macro 'twice'
+    |
+    = help: remove this `end` or add its matching opener earlier
+    = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+
+1 error(s) emitted

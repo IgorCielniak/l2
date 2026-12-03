@@ -1378,11 +1378,16 @@ static bool tokenizer_next_basic(Tokenizer *tokenizer, Token *out) {
                     return true;
                 }
             }
-            /* Where the string starts, for the report. */
+            /* Where the string starts, for the report (its origin: from
+             * there to the end of the text, as the Python compiler's). */
             memset(&g_diag_at, 0, sizeof g_diag_at);
             g_diag_at.lexeme = (char *)"\"";
             g_diag_at.line = token_line;
             g_diag_at.column = token_col;
+            g_diag_at.src = tokenizer->source;
+            g_diag_at.src_path = tokenizer->path;
+            g_diag_at.start = (int)start;
+            g_diag_at.end = (int)len;
             g_diag_at_set = true;
             fprintf(stderr, "[error] unterminated string literal\n");
             exit(1);
@@ -1767,6 +1772,7 @@ static CtValue g_pending_error_diag;
 /* The diagnostic code of the error being raised, when its raiser knows it
  * (ct-parser-error); otherwise it is told from the message. */
 static const char *g_pending_error_code;
+static const char *g_last_raised_code;
 
 /* The VM compile errors found outside it (emission) are dispatched on. */
 static CompileTimeVM *g_recovery_vm;
@@ -3069,7 +3075,10 @@ __attribute__((noinline)) static void ct_push_int(CtValueVec *stack, int64_t val
 
 __attribute__((noinline)) static bool ct_pop_flag(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
-    return v.kind == CT_INT && v.as.i64 != 0;
+    if (v.kind != CT_INT) {
+        ct_trace_error(vm, "[ct-control-flow-invalid] branch expects integer or boolean condition");
+    }
+    return v.as.i64 != 0;
 }
 
 /* A string literal (in a running program its address and length), a
@@ -3081,7 +3090,7 @@ __attribute__((noinline)) static void ct_push_op_value(CompileTimeVM *vm, const 
         CtValue value;
         if (!ct_lookup_binding(vm, node->data.word, &value)) {
             char msg[256];
-            snprintf(msg, sizeof(msg), "unbound '$%s'", node->data.word);
+            snprintf(msg, sizeof(msg), "[syntax-binding-unbound] unbound '$%s'", node->data.word);
             ct_trace_error(vm, msg);
         }
         ct_stack_push(&vm->stack, value);
@@ -3327,7 +3336,7 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             for (size_t k = 0; k < count; k++) {
                 CtValue item = vm->stack.data[depth + k];
                 if (item.kind != CT_INT) {
-                    ct_trace_error(vm, "list literal items must be integers");
+                    ct_trace_error(vm, "[ct-argument-type] list literal items must be integers");
                 }
                 list[1 + k] = item.as.i64;
             }
@@ -5853,7 +5862,8 @@ static bool ct_build_op(const char *name, CtValue data, Op *out) {
 static void ct_emit_built_op(CompileTimeVM *vm, const char *word, const char *name, CtValue data) {
     Op op;
     if (!ct_build_op(name, data, &op)) {
-        char *msg = str_printf("%s: cannot build a '%s' op from a %s", word, name, ct_kind_name(data.kind));
+        char *msg = str_printf("[ct-argument-type] %s: cannot build a '%s' op from a %s", word, name,
+                               ct_kind_name(data.kind));
         ct_trace_error(vm, msg);
         free(msg);
         return;
@@ -5992,7 +6002,7 @@ static void ct_intrinsic_control_push(CompileTimeVM *vm) {
 static void ct_intrinsic_control_pop(CompileTimeVM *vm) {
     Parser *parser = vm->parser;
     if (!parser->control_len) {
-        ct_trace_error(vm, "ct-control-pop: control stack underflow");
+        ct_trace_error(vm, "[parser-control-underflow] ct-control-pop: control stack underflow");
         return;
     }
     CtMap *frame = parser_control_frame_map(parser, parser->control_len - 1);
@@ -6072,7 +6082,8 @@ static void parser_close_ct_frame(Parser *parser) {
     CtValue close_ops = ct_map_get_or_nil(frame, "close_ops");
     const char *type = parser->control_stack[parser->control_len - 1].type;
     if (close_ops.kind != CT_NIL && close_ops.kind != CT_LIST) {
-        fprintf(stderr, "[error] 'end' of a '%s' frame: close_ops must be a list or nil\n", type);
+        fprintf(stderr, "[error] [parser-control-frame-invalid] control frame field 'close_ops' must be a list or nil, "
+                        "got %s\n", ct_kind_name(close_ops.kind));
         exit(1);
     }
     size_t count = close_ops.kind == CT_LIST ? close_ops.as.list->items.len : 0;
@@ -6082,7 +6093,13 @@ static void parser_close_ct_frame(Parser *parser) {
         CtValue name = descriptor.kind == CT_MAP ? ct_map_get_or_nil(descriptor.as.map, "op") : ct_make_nil();
         CtValue data = descriptor.kind == CT_MAP ? ct_map_get_or_nil(descriptor.as.map, "data") : ct_make_nil();
         if (name.kind != CT_STR || !ct_build_op(name.as.str, data, &staged[i])) {
-            fprintf(stderr, "[error] 'end' of a '%s' frame: close_ops[%zu] is not a usable op\n", type, i);
+            if (name.kind == CT_STR && name.as.str[0]) {
+                fprintf(stderr, "[error] [parser-control-frame-invalid] 'end' of a '%s' frame: close_ops[%zu]: cannot "
+                                "build a '%s' op from a %s\n", type, i, name.as.str, ct_kind_name(data.kind));
+            } else {
+                fprintf(stderr, "[error] [parser-control-frame-invalid] 'end' of a '%s' frame: close_ops[%zu] is not a "
+                                "usable op\n", type, i);
+            }
             exit(1);
         }
     }
@@ -11533,6 +11550,7 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
                 free(text);
                 continue;
             }
+            if (g_cli_diagnostics && !g_l2_stderr_real) l2_capture_begin();
             fputs(text, stderr);
             exit(1);
         }
@@ -11551,8 +11569,13 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         bool saved_mode = vm->runtime_mode;
         vm->runtime_mode = false;
         bool capturing = g_l2_stderr_real != NULL;
+        /* (a handler's error is captured, also when nothing may resume it:
+         * the report of the error it ends the compile with reads it) */
+        bool own_capture = !capturing && !recovery_listening();
         if (recovery_listening()) {
             l2_capture_flush();
+            l2_capture_begin();
+        } else if (own_capture) {
             l2_capture_begin();
         }
         char *text = NULL;
@@ -11565,12 +11588,19 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         }
         g_running_subs[g_running_len++] = snapshot[i].id;
         size_t exec_depth = g_ct_exec_len;
+        /* The code of the error being handled is not that of an error of
+         * the handler's own (kept for its report when the handler ends). */
+        const char *pending_code = g_pending_error_code, *raised_code = g_last_raised_code;
+        g_pending_error_code = g_last_raised_code = NULL;
         if (setjmp(guard) == 0) {
             g_l2_exit_guard = &guard;
             ct_stack_push(&vm->stack, ct_make_map(event));
             ct_word_call(vm, word);
             g_running_len = running_len;
             g_l2_exit_guard = outer;
+            g_pending_error_code = pending_code;
+            g_last_raised_code = raised_code;
+            if (own_capture) l2_capture_end();
             if (vm->stack.len != depth) {
                 text = str_printf("[error] event handler '%s' failed: stack effect must be 'event --', left %zu "
                                   "value(s)\n", snapshot[i].handler, vm->stack.len - depth);
@@ -11595,6 +11625,9 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
                 free(text);
                 continue;
             }
+            /* The compile ends with this error: reported as one (the outer
+             * guard reads what was captured). */
+            if (g_cli_diagnostics && !g_l2_stderr_real) l2_capture_begin();
             fputs(text, stderr);
             free(text);
             exit(1);
@@ -12091,6 +12124,21 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         ct_map_put(o, ct_str_key("end_line"), ct_make_int(g_emit_loc->line));
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_emit_loc->column + 1));
         ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
+    } else if ((strcmp(category, "ct_execution_error") == 0 || strcmp(category, "recovery_error") == 0) && g_ct_op_loc
+               && g_ct_op_loc->full_path) {
+        /* At the compile-time op that raised it (as the Python compiler's
+         * approximate origin of its location: no offsets). */
+        CtMap *o = ct_map_new();
+        char *full = realpath(g_ct_op_loc->full_path, NULL);
+        ct_map_put(o, ct_str_key("path"), ct_make_str(full ? full : g_ct_op_loc->full_path));
+        free(full);
+        ct_map_put(o, ct_str_key("start"), ct_make_int(0));
+        ct_map_put(o, ct_str_key("end"), ct_make_int(0));
+        ct_map_put(o, ct_str_key("start_line"), ct_make_int(g_ct_op_loc->line));
+        ct_map_put(o, ct_str_key("start_column"), ct_make_int(g_ct_op_loc->column + 1));
+        ct_map_put(o, ct_str_key("end_line"), ct_make_int(g_ct_op_loc->line));
+        ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_ct_op_loc->column + 1));
+        ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
     } else if (strcmp(category, "ct_execution_error") == 0 && !g_ct_op_loc && g_recovery_vm && g_recovery_vm->parser
                && g_recovery_vm->parser->has_last_token) {
         /* An error of an immediate word's own code: at the last token read
@@ -12149,6 +12197,9 @@ static void recovery_finish_chain(CompileTimeVM *vm, const char *stage, const ch
 /* Publish a compile error (its message in `text`) found at restore point
  * `point_id`.  Returns the restore point a handler resumed at, or NULL when
  * the error stands; then *note is set when the retry limit ended it. */
+/* The note of the last terminal dispatch (its handlers may not return). */
+static char *g_recovery_terminal_note = NULL;
+
 static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int64_t point_id, const char *text,
                                        char **note) {
     *note = NULL;
@@ -12159,6 +12210,7 @@ static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int
     if (chained && (!recoverable || g_recovery_chain.attempt >= g_recovery_chain.limit)) {
         if (recoverable) *note = str_printf("error recovery retry limit (%lld) reached",
                                             (long long)g_recovery_chain.limit);
+        if (*note) g_recovery_terminal_note = *note;
         CtValue terminal = recovery_diagnostic(text, point, *note);
         g_recovery_chain.last_diag = terminal;
         CtMap *payload = ct_map_new();
@@ -12236,7 +12288,13 @@ static bool recovery_continue(CompileTimeVM *vm, const char *stage, const char *
     __typeof__(g_recovery_chain) saved = g_recovery_chain;
     g_recovery_chain.active = false;
     Parser *parser = vm->parser;
+    /* At the token the parser was handling when a parse error is being
+     * dispatched (as the Python compiler's), else the last one read. */
     const Token *current = parser && parser->has_last_token ? &parser->last_token : NULL;
+    if (parser && saved.active && !strcmp(saved.stage, "parse")
+        && parser->has_dispatch_token) {
+        current = &parser->dispatch_token;
+    }
     int64_t id = restore_point_add(stage, parser ? parser->pos : 0, current, current);
     char *note = NULL;
     RestorePoint *selected = recovery_dispatch(vm, stage, id, text, &note);
@@ -12307,7 +12365,7 @@ static void ct_intrinsic_recovery_get(CompileTimeVM *vm) {
 static void ct_intrinsic_recovery_jump(CompileTimeVM *vm) {
     int64_t id = ct_pop_restore_point_id(vm, "ct-recovery-jump");
     if (!g_active_recovery.active) {
-        ct_trace_error(vm, "ct-recovery-jump is only available while a recoverable error is being dispatched");
+        ct_trace_error(vm, "[recovery-operation-unavailable] ct-recovery-jump is only available while a recoverable error is being dispatched");
     }
     RestorePoint *p = restore_point_find(id);
     if (!p || strcmp(p->stage, g_active_recovery.stage) != 0) {
@@ -12320,7 +12378,7 @@ static void ct_intrinsic_recovery_jump(CompileTimeVM *vm) {
 /* ct-recovery-resume [*] -> [* | 1] */
 static void ct_intrinsic_recovery_resume(CompileTimeVM *vm) {
     if (!g_active_recovery.active) {
-        ct_trace_error(vm, "ct-recovery-resume is only available while a recoverable error is being dispatched");
+        ct_trace_error(vm, "[recovery-operation-unavailable] ct-recovery-resume is only available while a recoverable error is being dispatched");
     }
     g_active_recovery.resume = true;
     ct_stack_push(&vm->stack, ct_make_int(1));
@@ -12773,16 +12831,26 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     size_t saved_defs = parser->definition_stack_len;
     Token saved_last = parser->last_token;
     bool saved_has_last = parser->has_last_token;
+    /* The blocks open around it are not the source's (its `end` closes its
+     * own definition): set aside while it is parsed. */
+    __typeof__(parser->control_stack[0]) *saved_frames = NULL;
+    if (saved_control) {
+        saved_frames = xmalloc(saved_control * sizeof(*saved_frames));
+        memcpy(saved_frames, parser->control_stack, saved_control * sizeof(*saved_frames));
+    }
     parser_enter_nested_tokens(parser);
     parser->tokens = tokens;
     parser->pos = 0;
     parser->tokenizer_exhausted = true;
     parser->current_def = NULL;
+    parser->control_len = 0;
     parser_run_loop(parser);
-    if (parser->current_def) {
+    if (parser->current_def || parser->control_len) {
         fprintf(stderr, "[error] [definition-source-invalid] the source does not end its definition\n");
         exit(1);
     }
+    if (saved_control) memcpy(parser->control_stack, saved_frames, saved_control * sizeof(*saved_frames));
+    free(saved_frames);
     parser->tokens = saved_tokens;
     parser->pos = saved_pos;
     parser->tokenizer_exhausted = saved_exhausted;
@@ -38040,6 +38108,17 @@ static bool parser_match_binds(Parser *parser, const char *name) {
     return false;
 }
 
+static bool with_name_valid(const char *t);
+
+/* Whether $name reads a binding here: in a macro body or a match clause. */
+static bool parser_binding_scope(Parser *parser) {
+    if (parser->macro_body.active) return true;
+    for (size_t f = parser->control_len; f > 0; f--) {
+        if (parser->control_stack[f - 1].match_spec) return true;
+    }
+    return false;
+}
+
 /* ---- `end` with if/else shorthand ------------------------------------- *
  * As in the Python compiler: when fewer `end`s follow than blocks are open,
  * trailing if/else blocks are closed implicitly (a shorthand `if` inside a
@@ -39343,6 +39422,7 @@ typedef struct {
     int line;
     int column;         /* 1-based; 0: none */
     int length;
+    bool to_end;        /* its origin spans to the end of the file */
 } DiagWhere;
 
 static const char *diag_absolute(const char *path) {
@@ -39636,6 +39716,29 @@ static CtValue diag_where_origin(DiagWhere where) {
         int column = where.column > 0 ? where.column : 1;
         bool spans = where.length > 1 || (g_diag_origin_always && where.length > 0);
         int end_column = spans ? column + where.length : column;
+        int end_line = where.line;
+        if (where.to_end) {
+            /* (an unterminated string: the rest of the text) */
+            char *src = read_text_file(where.path);
+            if (src) {
+                int64_t line = 1, offset = 0, col = 1;
+                for (const unsigned char *q = (const unsigned char *)src; *q; q++) {
+                    if (line == where.line && col == column) start = offset;
+                    if ((*q & 0xC0) != 0x80) offset++;
+                    if (*q == '\n') {
+                        line++;
+                        col = 1;
+                    } else if ((*q & 0xC0) != 0x80) {
+                        col++;
+                    }
+                }
+                end = offset;
+                end_line = (int)line;
+                end_column = (int)col;
+                free(src);
+            }
+            spans = false;
+        }
         if (spans) {
             char *src = read_text_file(where.path);
             if (src) {
@@ -39655,7 +39758,7 @@ static CtValue diag_where_origin(DiagWhere where) {
         ct_map_put(o, ct_str_key("end"), ct_make_int(end));
         ct_map_put(o, ct_str_key("start_line"), ct_make_int(where.line));
         ct_map_put(o, ct_str_key("start_column"), ct_make_int(column));
-        ct_map_put(o, ct_str_key("end_line"), ct_make_int(where.line));
+        ct_map_put(o, ct_str_key("end_line"), ct_make_int(end_line));
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(end_column));
         return ct_make_map(o);
     }
@@ -39945,6 +40048,7 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
     DiagWhere where = {0};
     if (g_diag_at_set) {
         where = diag_where_token(parser, &g_diag_at);
+        where.to_end = g_diag_at.end > g_diag_at.start && g_diag_at.lexeme && !strcmp(g_diag_at.lexeme, "\"");
         if (g_diag_line > 0) {
             where.line = g_diag_line;
             where.column = g_diag_column;
@@ -40008,12 +40112,12 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
         if (strncmp(notes.data[i], "raised by compile-time code at: ", 32) == 0) VEC_PUSH(&related, notes.data[i]);
         else VEC_PUSH(&all, notes.data[i]);
     }
-    if (extra_note) VEC_PUSH(&all, str_dup(extra_note));
     if (g_in_emission && g_emit_word) {
         VEC_PUSH(&all, str_printf("while emitting '%s'", g_emit_word));
     } else if (!(code && diag_code_from_tokenizer(code))) {
         diag_context_notes(parser, &all);
     }
+    if (extra_note) VEC_PUSH(&all, str_dup(extra_note));
     for (size_t i = 0; i < related.len; i++) VEC_PUSH(&all, related.data[i]);
     if (!g_error_published) diag_publish_unrecoverable(code, category, phase, message, where);
     g_error_published = false;
@@ -40727,7 +40831,31 @@ static void parser_run_loop(Parser *parser) {
              * runs are nested ones, which neither mark restore points nor
              * catch errors. */
             parser->run_depth = 1;
-            selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
+            jmp_buf handler_guard;
+            g_recovery_terminal_note = NULL;
+            if (setjmp(handler_guard) == 0) {
+                g_l2_exit_guard = &handler_guard;
+                selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
+                g_l2_exit_guard = outer;
+            } else {
+                /* A handler failed, which ends the compile: a parse error
+                 * is reported before the handler's (as the Python
+                 * compiler's, which reported it first). */
+                g_l2_exit_guard = outer;
+                char *handler_text = l2_capture_take();
+                if (!g_cli_diagnostics) {
+                    fputs(handler_text, stderr);
+                    exit(1);
+                }
+                /* (both were published as they were dispatched) */
+                recovery_finish_chain(parser->ct_vm, "parse", "error", g_recovery_chain.last_diag);
+                g_error_published = true;
+                if (!ct_failed) diag_report_text(parser, text, g_recovery_terminal_note);
+                g_error_published = true;
+                diag_report_text(parser, handler_text, NULL);
+                diag_finish();
+                exit(1);
+            }
             parser->run_depth = 0;
         }
         if (!selected && g_cli_diagnostics) {
@@ -40808,25 +40936,15 @@ static void parser_run_loop_body(Parser *parser) {
             parser_emit_syntax(parser, parser->pending_quotes[index]);
             continue;
         }
-        if (token.lexeme[0] == '$' && token.lexeme[1] && parser_match_binds(parser, token.lexeme + 1)) {
+        if (token.lexeme[0] == '$' && with_name_valid(token.lexeme + 1) && parser_binding_scope(parser)) {
+            /* Inside a macro body or a match clause every $name reads a
+             * binding (as the Python compiler's); an unbound one is an
+             * error when it runs. */
             Op op = {0};
             op.kind = OP_BINDING;
             op.data.word = str_dup(token.lexeme + 1);
             parser_emit_op(parser, op);
             continue;
-        }
-        if (parser->macro_body.active && token.lexeme[0] == '$' && token.lexeme[1]) {
-            bool bound = false;
-            for (int i = 0; i < parser->macro_body.param_count && !bound; i++) {
-                if (strcmp(token.lexeme + 1, parser->macro_body.params[i]) == 0) {
-                    Op op = {0};
-                    op.kind = OP_BINDING;
-                    op.data.word = str_dup(token.lexeme + 1);
-                    parser_emit_op(parser, op);
-                    bound = true;
-                }
-            }
-            if (bound) continue;
         }
         if (strcmp(token.lexeme, "{") == 0) {
             parser_handle_bss_list(parser, token);
@@ -40868,10 +40986,16 @@ static void parser_run_loop_body(Parser *parser) {
             continue;
         }
         if (strcmp(token.lexeme, "word") == 0) {
-            if (parser->current_def && !parser->macro_body.active) {
-                fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
-                        "supported; is an 'end' missing before it, to close '%s'?\n",
-                        parser->current_def->name, parser->current_def->name);
+            if (parser->current_def) {
+                /* (a macro's body included, which `;` ends) */
+                if (parser->macro_body.active) {
+                    fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
+                            "supported\n", parser->current_def->name);
+                } else {
+                    fprintf(stderr, "[error] 'word' inside the definition of '%s': nested definitions are not "
+                            "supported; is an 'end' missing before it, to close '%s'?\n",
+                            parser->current_def->name, parser->current_def->name);
+                }
                 exit(1);
             }
             Token name_tok = parser_next_token(parser);
@@ -41084,6 +41208,11 @@ static void parser_run_loop_body(Parser *parser) {
                     parser->control_len--;
                     continue;
                 }
+            }
+            if (parser->current_def && !parser->definition_stack_len) {
+                /* (a macro's body: its own blocks are closed above) */
+                fprintf(stderr, "[error] [parser-unexpected-end] unexpected 'end' at %s\n", parser_token_at(parser, token));
+                exit(1);
             }
             if (parser->current_def) {
                 Definition *def = parser->current_def;
@@ -41575,6 +41704,9 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
         parser->pending_preserve_def = false;
     }
 
+    /* All of the source's tokens first, as the Python compiler reads them:
+     * a lexer error anywhere comes before any parse error. */
+    if (g_cli_diagnostics) ensure_tokens(parser, SIZE_MAX - 1);
     parser_run_loop(parser);
     if (g_cli_diagnostics) {
         /* As the Python compiler: each open construct is reported. */

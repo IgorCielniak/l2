@@ -1,0 +1,10 @@
+error[parser-nested-definition]: 'word' inside the definition of 'each': nested definitions are not supported
+  --> macro_body_nested_word.sl:7:1
+    |
+  7 | word main 0 end
+    | ^^^^
+    | = note: while parsing definition 'each'
+    | = note: while parsing macro 'each'
+    | = note: inside 'while_open' block opened at 5:25
+
+1 error(s) emitted

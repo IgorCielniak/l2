@@ -1,0 +1,16 @@
+error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'two'
+  --> compile_error_handler_fails.sl:10:5
+     |
+  10 |     { 1 two }
+     |     ^
+     | = note: while parsing definition 'main'
+     | = note: error recovery retry limit (8) reached
+error[recovery-operation-unavailable]: ct-recovery-resume is only available while a recoverable error is being dispatched
+  --> compile_error_handler_fails.sl:6:10
+    |
+  6 |     drop ct-recovery-resume drop
+    |          ^
+    | = note: compile-time stack: observe -> ct-recovery-resume
+    | = note: while parsing definition 'main'
+
+2 error(s) emitted

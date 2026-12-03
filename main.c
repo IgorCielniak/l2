@@ -17294,6 +17294,214 @@ static void ir_rasm(IrBuilder *b, IrAsmRegs *ra, int in, int out) {
     for (int i = out - 1; i >= 0; i--) ir_push(b, ra->out_from[i] >= 0 ? vals[ra->out_from[i]] : v);
 }
 
+/* How far up the return stack a word called on the stack reaches: the most
+ * cells above where r13 is when it starts that it (or a word it calls)
+ * reads, writes or drops, its caller's; and the cells it leaves there (a
+ * word of one depth at each of its ends).  INT_MAX: not known (a jump,
+ * :asm code on the return stack the SSA form does not model, ways of
+ * different depths). */
+typedef struct { int reach, net; } IrRsReach;
+
+/* Whether :asm code may work on the return stack: it reads or writes
+ * through r13 or moves it (not: keeps it, or sets it to one kept, a switch
+ * of stacks), calls a label, or jumps to a label not its own.  (A call or
+ * jump through a register, to a word by its address, is taken to keep to
+ * its own cells.) */
+static bool ao_is_gpr64(const char *name);
+
+static bool ir_asm_rstack(const char *body) {
+    const char *p = body ? body : "";
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char line[256];
+        size_t k = 0;
+        for (size_t i = 0; i < n && p[i] != ';' && k + 1 < sizeof line; i++) line[k++] = (char)tolower((unsigned char)p[i]);
+        line[k] = 0;
+        p = eol ? eol + 1 : p + n;
+        const char *a = line;
+        while (isspace((unsigned char)*a)) a++;
+        size_t ml = strcspn(a, " \t");
+        if (strstr(line, "r13") && (strstr(line, "[r13") || ml != 3 || strncmp(a, "mov", 3) != 0)) return true;
+        const char *t = a + ml;
+        while (isspace((unsigned char)*t)) t++;
+        char op[16];
+        size_t ol = strcspn(t, " \t");
+        snprintf(op, sizeof op, "%.*s", (int)(ol < sizeof op ? ol : sizeof op - 1), t);
+        if (ml == 4 && !strncmp(a, "call", 4) && !ao_is_gpr64(op)) return true;
+        if (a[0] == 'j' && *t && *t != '.' && !ao_is_gpr64(op)) return true;
+    }
+    return false;
+}
+static StrMap g_ir_rs_reach;        /* word name -> IrRsReach * */
+static bool g_ir_rs_reach_init;
+static size_t fx_label_index(StrMap *labels, const char *label);
+
+static IrRsReach ir_rs_reach(Dictionary *dict, Word *w) {
+    IrRsReach unknown = {INT_MAX, 0}, none = {0, 0};
+    if (!w) return unknown;
+    if (w->is_extern) return none;
+    if (!g_ir_rs_reach_init) {
+        strmap_init(&g_ir_rs_reach);
+        g_ir_rs_reach_init = true;
+    }
+    IrRsReach *memo = (IrRsReach *)strmap_get(&g_ir_rs_reach, w->name);
+    if (memo) return *memo;
+    if (w->asm_def && !w->definition) {
+        const char *body = w->asm_def->body ? w->asm_def->body : "";
+        int sco = sc_word_op(w);
+        IrRsReach r = sco == SCO_TOR ? (IrRsReach){0, 1} : sco == SCO_FROMR || sco == SCO_RDROP ? (IrRsReach){1, -1}
+                    : sco == SCO_RFETCH ? (IrRsReach){1, 0} : ir_known_word(w) == IRW_RSWAP ? (IrRsReach){2, 0}
+                    : ir_asm_rstack(body) ? unknown : none;
+        memo = xmalloc(sizeof *memo);
+        *memo = r;
+        strmap_set(&g_ir_rs_reach, w->name, memo);
+        return r;
+    }
+    if (!w->definition) return unknown;
+    /* (while it is followed: a call of itself reaches no further than it,
+     * from a depth of 0 or more, and leaves nothing when it leaves nothing) */
+    memo = xmalloc(sizeof *memo);
+    *memo = none;
+    strmap_set(&g_ir_rs_reach, w->name, memo);
+    OpVec *body = &w->definition->body;
+    size_t n = body->len;
+    StrMap labels, loop_begin, loop_end;
+    strmap_init(&labels);
+    strmap_init(&loop_begin);
+    strmap_init(&loop_end);
+    for (size_t i = 0; i < n; i++) {
+        Op *op = &body->data[i];
+        if (op->kind == OP_LABEL && op->data.label) strmap_set(&labels, op->data.label, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_BEGIN && op->data.loop.loop)
+            strmap_set(&loop_begin, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+        if (op->kind == OP_FOR_END && op->data.loop.loop)
+            strmap_set(&loop_end, op->data.loop.loop, (void *)(intptr_t)(i + 1));
+    }
+    int *seen = (int *)xmalloc((n + 1) * sizeof(int));
+    for (size_t i = 0; i <= n; i++) seen[i] = INT_MIN;
+    typedef struct { size_t pc; int depth; IntVec frames; } Work;
+    VEC_DECL(WorkVec, Work);
+    WorkVec work;
+    VEC_INIT(&work);
+    Work first = {0, 0, {0}};
+    VEC_INIT(&first.frames);
+    VEC_PUSH(&work, first);
+    IrRsReach r = none;
+    bool known = true, exited = false;
+    int exit_depth = 0;
+    while (work.len && known) {
+        Work wk = work.data[--work.len];
+        size_t pc = wk.pc;
+        int depth = wk.depth;
+        IntVec frames = wk.frames;
+        for (;;) {
+            if (pc >= n || body->data[pc].kind == OP_RET) {
+                if (exited && exit_depth != depth) known = false;
+                exited = true;
+                exit_depth = depth;
+                break;
+            }
+            if (seen[pc] != INT_MIN) {
+                if (seen[pc] != depth) known = false;
+                break;
+            }
+            seen[pc] = depth;
+            Op *op = &body->data[pc];
+            int need = 0;
+            if (op->kind == OP_WORD) {
+                const char *name = op->data.word ? op->data.word : "";
+                int cells;
+                if (strcmp(name, "jmp") == 0) {
+                    known = false;
+                    break;
+                }
+                if (strncmp(name, "__with_enter_", 13) == 0 && sscanf(name + 13, "%d", &cells) == 1) {
+                    VEC_PUSH(&frames, depth);
+                    depth += cells + 1;
+                } else if (strcmp(name, "__with_leave") == 0) {
+                    if (frames.len) depth = frames.data[--frames.len];
+                } else if (strncmp(name, "__wl_", 5) != 0) {
+                    Word *callee = dictionary_lookup(dict, name);
+                    IrRsReach c = ir_rs_reach(dict, callee);
+                    Op *lit = pc ? &body->data[pc - 1] : NULL;
+                    if (callee && ir_known_word(callee) == IRW_RPICK && lit && lit->kind == OP_LITERAL
+                        && lit->lit_kind == LIT_INT && lit->data.i64 >= 0 && lit->data.i64 < 1000000)
+                        c = (IrRsReach){(int)lit->data.i64 + 1, 0};     /* (k rpick) */
+                    if (c.reach == INT_MAX || (callee == w && depth < 0)) {
+                        known = false;
+                        break;
+                    }
+                    need = c.reach;
+                    if (need - depth > r.reach) r.reach = need - depth;
+                    depth += c.net;
+                }
+                pc++;
+            } else if (op->kind == OP_FOR_BEGIN) {
+                size_t end = fx_label_index(&loop_end, op->data.loop.loop);
+                if (end) {
+                    Work more = {end, depth, {0}};
+                    VEC_INIT(&more.frames);
+                    for (size_t i = 0; i < frames.len; i++) VEC_PUSH(&more.frames, frames.data[i]);
+                    VEC_PUSH(&work, more);
+                }
+                depth++;
+                pc++;
+            } else if (op->kind == OP_FOR_END || op->kind == OP_BRANCH_ZERO) {
+                size_t t = op->kind == OP_FOR_END ? fx_label_index(&loop_begin, op->data.loop.loop)
+                                                  : fx_label_index(&labels, op->data.label);
+                if (op->kind == OP_BRANCH_ZERO) t = t ? t - 1 : 0;
+                if (t || op->kind == OP_BRANCH_ZERO) {
+                    if (op->kind == OP_BRANCH_ZERO && !fx_label_index(&labels, op->data.label)) {
+                        known = false;
+                        break;
+                    }
+                    Work more = {t, depth, {0}};
+                    VEC_INIT(&more.frames);
+                    for (size_t i = 0; i < frames.len; i++) VEC_PUSH(&more.frames, frames.data[i]);
+                    VEC_PUSH(&work, more);
+                }
+                if (op->kind == OP_FOR_END) depth--;
+                pc++;
+            } else if (op->kind == OP_FOR_DROP) {
+                need = 1;
+                if (need - depth > r.reach) r.reach = need - depth;
+                depth--;
+                pc++;
+            } else if (op->kind == OP_JUMP) {
+                size_t t = fx_label_index(&labels, op->data.label);
+                if (!t) {
+                    known = false;
+                    break;
+                }
+                pc = t - 1;
+            } else {
+                pc++;
+            }
+            if (-depth > r.reach) r.reach = -depth;
+        }
+        VEC_FREE(&frames);
+    }
+    for (size_t i = 0; i < work.len; i++) VEC_FREE(&work.data[i].frames);
+    VEC_FREE(&work);
+    free(seen);
+    strmap_free(&labels);
+    strmap_free(&loop_begin);
+    strmap_free(&loop_end);
+    r.net = exited ? exit_depth : 0;
+    if (!known) r = unknown;
+    memo = (IrRsReach *)strmap_get(&g_ir_rs_reach, w->name);
+    /* (a call of itself taken to leave nothing: so it must) */
+    if (r.net != 0 && r.reach != INT_MAX) {
+        bool self = false;
+        for (size_t i = 0; i < n && !self; i++)
+            self = body->data[i].kind == OP_WORD && body->data[i].data.word && !strcmp(body->data[i].data.word, w->name);
+        if (self) r = unknown;
+    }
+    *memo = r;
+    return r;
+}
+
 static void ir_call(IrBuilder *b, Word *word) {
     IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
     if (rw && rw->in >= 0) {
@@ -17309,14 +17517,6 @@ static void ir_call(IrBuilder *b, Word *word) {
             return;
         }
     }
-    /* :asm code on the return stack in a register body: the cells it
-     * reaches past the body's own are its caller's, which keeps them in
-     * registers */
-    if (g_ir_regmode && word->asm_def && !word->definition && word->asm_def->body
-        && strstr(word->asm_def->body, "r13")) {
-        ir_fail(b, str_printf("%s works on the return stack", word->name));
-        return;
-    }
     if (g_ir_regmode && !b->stack_calls) {
         b->stack_calls = true;
         b->restart = true;
@@ -17330,6 +17530,12 @@ static void ir_call(IrBuilder *b, Word *word) {
     if (g_ir_regmode && b->st.off + (base - n) + in > 0) {
         /* its arguments would reach the caller's cells */
         ir_fail(b, str_dup("reads below its arguments"));
+        return;
+    }
+    /* (a register body's caller keeps the cells of its return stack in
+     * registers: a word called on the stack keeps to the body's) */
+    if (g_ir_regmode && !word->is_extern && ir_rs_reach(b->ctx->dictionary, word).reach > m) {
+        ir_fail(b, str_printf("calls %s, which reaches past its return stack cells", word->name));
         return;
     }
     bool inl = word->asm_def && !word->definition && !word->is_extern
@@ -24966,6 +25172,11 @@ static void ir_emit_register_body(EmitContext *ctx, Definition *def, FunctionEmi
  * cells; the set shrinks until every word in it calls only words in it. */
 static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *reach) {
     strmap_init(&g_ir_reg);
+    if (g_ir_rs_reach_init) {           /* (an earlier compile's words) */
+        for (size_t i = 0; i < g_ir_rs_reach.cap; i++) if (g_ir_rs_reach.keys[i]) free(g_ir_rs_reach.values[i]);
+        strmap_free(&g_ir_rs_reach);
+        g_ir_rs_reach_init = false;
+    }
     for (size_t i = 0; g_ir_built.keys && i < g_ir_built.cap; i++)     /* (a build an earlier compile left) */
         if (g_ir_built.keys[i]) ir_built_drop(g_ir_built.keys[i]);
     strmap_free_keys(&g_ir_built);

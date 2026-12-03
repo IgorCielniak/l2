@@ -34383,11 +34383,21 @@ static void l2_imports_seen_reset(StrVec *include_dirs) {
     g_l2_include_dirs = include_dirs;
 }
 
+/* A file's key among those imported: its real path (a file reached by two
+ * paths, `stdlib.sl` and `../stdlib/stdlib.sl`, is one file, as in the
+ * Python compiler). */
+static char *import_key(const char *path) {
+    char *real = realpath(path, NULL);
+    return real ? real : str_dup(path);
+}
+
 static bool l2_import_seen(const char *path) {
     if (!g_l2_imports_seen_ready) l2_imports_seen_reset(g_l2_include_dirs);
-    if (strmap_has(&g_l2_imports_seen, path)) return true;
-    strmap_set(&g_l2_imports_seen, path, (void *)1);
-    return false;
+    char *key = import_key(path);
+    bool seen = strmap_has(&g_l2_imports_seen, key);
+    if (!seen) strmap_set(&g_l2_imports_seen, key, (void *)1);
+    free(key);
+    return seen;
 }
 
 static void frontend_header_error(const char *path, int line, const char *message) {
@@ -36518,11 +36528,14 @@ static void import_event(const char *name, const char *path) {
 }
 
 static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visited, FileSpanVec *spans, int *line_counter) {
-    if (strmap_has(visited, path)) {
+    char *key = import_key(path);
+    if (strmap_has(visited, key)) {
+        free(key);
         return str_dup("");
     }
-    strmap_set(visited, path, (void *)1);
-    if (g_l2_imports_seen_ready) strmap_set(&g_l2_imports_seen, path, (void *)1);
+    strmap_set(visited, key, (void *)1);
+    if (g_l2_imports_seen_ready) strmap_set(&g_l2_imports_seen, key, (void *)1);
+    free(key);
     bool events = import_events_first(path);
     if (events) import_event("import.begin", path);
     char *content = read_text_file(path);
@@ -36550,7 +36563,9 @@ static char *expand_imports(const char *path, StrVec *include_dirs, StrMap *visi
  * also be imported plainly, or under another alias. */
 static char *expand_imports_aliased(const char *path, const char *alias, StrVec *include_dirs, StrMap *visited,
                                     FileSpanVec *spans, int *line_counter) {
-    char *key = str_printf("%s\001as:%s", path, alias);
+    char *real = import_key(path);
+    char *key = str_printf("%s\001as:%s", real, alias);
+    free(real);
     if (strmap_has(visited, key)) {
         free(key);
         return str_dup("");

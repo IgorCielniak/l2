@@ -1,5 +1,5 @@
 import stdlib.sl
-import hashmap.sl
+import ../stdlib/hashmap.sl
 
 # Inserting and deleting new keys in turn fills a map with tombstones; a
 # probe stops only at an empty slot, so with none left an insert or a

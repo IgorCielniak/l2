@@ -35,9 +35,9 @@ import gvars.sl
 sized_global h_state 48
 
 #__hma_reserve [*] -> [*]
-# The static region: 1 MiB in .bss, page-aligned.
+# The static region: 1 MiB in .bss (16-byte aligned, as a block payload is).
 word __hma_reserve
-    "alignb 4096" ct-output-append-bss
+    "alignb 16" ct-output-append-bss
     "hma_static_region: resb 1048576" ct-output-append-bss
 end
 immediate compile-only

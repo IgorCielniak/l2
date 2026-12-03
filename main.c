@@ -464,6 +464,10 @@ typedef struct {
 static Token g_diag_at;
 static bool g_diag_at_set = false;
 static int g_diag_line = 0, g_diag_column = 0;
+/* The error being reported is one of the parser's own (the Python
+ * compiler's ParseError) whatever its code's category: the parse goes on
+ * after it (the next form) as after any parse error. */
+static bool g_diag_parse_error = false;
 
 /* One transformation applied to a token: its kind ("macro", "reader",
  * "grammar", "token-hook"), the macro/rule/hook name, the token that
@@ -660,6 +664,8 @@ typedef struct {
      * program. */
     size_t ct_depth;
     StackEffect fx;
+    /* The labels its `goto`s name: each must be a `label` of the body. */
+    StrVec gotos;
 } Definition;
 
 typedef struct {
@@ -40013,7 +40019,8 @@ static bool diag_report_text(Parser *parser, const char *text, const char *extra
     g_error_published = false;
     diag_print(code, message, where, &all, &helps);
     g_diag_errors++;
-    bool go_on = diag_recoverable(category) && !g_in_emission;
+    bool go_on = (diag_recoverable(category) || g_diag_parse_error) && !g_in_emission;
+    g_diag_parse_error = false;
     free(message);
     free(code_given);
     return go_on;
@@ -41080,6 +41087,21 @@ static void parser_run_loop_body(Parser *parser) {
             }
             if (parser->current_def) {
                 Definition *def = parser->current_def;
+                for (size_t g = 0; g < def->gotos.len; g++) {
+                    bool found = false;
+                    for (size_t k = 0; k < def->body.len && !found; k++) {
+                        found = def->body.data[k].kind == OP_LABEL && def->body.data[k].data.label
+                                && !strcmp(def->body.data[k].data.label, def->gotos.data[g]);
+                    }
+                    if (!found) {
+                        g_diag_at = token;
+                        g_diag_at_set = true;
+                        parser->current_def = NULL;     /* (the definition is over) */
+                        fprintf(stderr, "[error] [parser-label-invalid] 'goto %s' in '%s' has no 'label %s' in the "
+                                "definition\n", def->gotos.data[g], def->name, def->gotos.data[g]);
+                        exit(1);
+                    }
+                }
                 Word *word = parser->definition_stack[parser->definition_stack_len - 1];
                 def->immediate = word->immediate;
                 def->compile_only = word->compile_only;
@@ -43328,16 +43350,19 @@ static void parser_handle_token(Parser *parser, Token token) {
         bool unfinished = word && parser->current_def && word->definition == parser->current_def
                           && !word->prev_definition && !word->prev_asm_def;
         if (!word || unfinished) {
+            g_diag_parse_error = true;
             fprintf(stderr, "[error] unknown word '%s' for compile-time\n", name.lexeme);
             exit(1);
         }
         if (word->runtime_only) {
+            g_diag_parse_error = true;
             fprintf(stderr, "[error] word '%s' is runtime-only\n", name.lexeme);
             exit(1);
         }
         if (word->compile_only && parser->current_def) {
             /* Inside a definition the word would also be called at run
              * time; at the top level it only runs now. */
+            g_diag_parse_error = true;
             fprintf(stderr, "[error] [ct-word-unavailable] word '%s' is compile-time only\n", name.lexeme);
             exit(1);
         }
@@ -43437,6 +43462,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         op.kind = OP_JUMP;
         op.data.label = str_dup(name.lexeme);
         parser_emit_op(parser, op);
+        VEC_PUSH(&parser->current_def->gotos, str_dup(name.lexeme));
         return;
     }
 

@@ -5726,6 +5726,9 @@ class Parser:
         # The `end`s a with expansion adds for the `if`s the parser closes
         # without one: each closes exactly its block (no flexible-end count).
         self._exact_end_tokens: Dict[int, Token] = {}
+        # The labels each open definition's `goto`s name (by id): each must
+        # be a `label` of its body by its end.
+        self._goto_refs: Dict[int, List[str]] = {}
         self.control_overrides: Set[str] = set()
         self._warned_control_overrides: Set[str] = set()
         self._expansion_lexeme_pool: Dict[str, str] = {}
@@ -8801,6 +8804,10 @@ class Parser:
                 f"definition '{ctx.name}' expects terminator '{ctx.terminator}' but got '{token.lexeme}'",
                 code="parser-definition-terminator",
             )
+        for name in self._goto_refs.pop(id(ctx), ()):
+            if not any(node._opcode == OP_LABEL and node.data == name for node in ctx.body):
+                raise ParseError(f"'goto {name}' in '{ctx.name}' has no 'label {name}' in the definition",
+                                 code="parser-label-invalid")
         word, start_token = self.definition_stack.pop()
         if not self.definition_stack:
             self._with_top_tokens.clear()   # (no `with` block is open now)
@@ -16383,7 +16390,7 @@ class Assembler:
         self.event_bus = event_bus
         self._string_literals: Dict[str, Tuple[str, int]] = {}
         self._string_literal_counter: int = 0
-        self._float_literals: Dict[float, str] = {}
+        self._float_literals: Dict[str, str] = {}
         self._data_section: Optional[List[str]] = None
         self._inline_stack: List[str] = []
         self._inline_counter: int = 0
@@ -18263,15 +18270,14 @@ class Assembler:
         if self._data_section is None:
             raise CompileError("float literal emission requested without data section", code="internal-emitter")
         self._ensure_data_start()
-        if value in self._float_literals:
-            return self._float_literals[value]
-        label = f"flt_{len(self._float_literals)}"
-        # Use hex representation of double precision float
-        import struct
+        # By the bits: 0.0 and -0.0 are equal floats but distinct literals.
         hex_val = _get_struct().pack('>d', value).hex()
+        if hex_val in self._float_literals:
+            return self._float_literals[hex_val]
+        label = f"flt_{len(self._float_literals)}"
         # NASM expects hex starting with 0x
         self._data_section.append(f"{label}: dq 0x{hex_val}")
-        self._float_literals[value] = label
+        self._float_literals[hex_val] = label
         return label
 
     def _emit_definition(
@@ -20146,8 +20152,9 @@ def macro_goto(ctx: MacroContext) -> Optional[List[Op]]:
     name = tok.lexeme
     if not _is_identifier(name):
         raise ParseError(f"invalid label name '{name}'", code="parser-label-invalid")
-    _require_definition_context(parser, "goto")
+    definition = _require_definition_context(parser, "goto")
     parser.emit_node(_make_op("jump", name))
+    parser._goto_refs.setdefault(id(definition), []).append(name)
     return None
 
 

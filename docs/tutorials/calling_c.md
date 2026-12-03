@@ -161,9 +161,9 @@ An extern is a word like any other, and has priority 1, above an ordinary word's
 Declaring `extern free 1 0` or `extern long strlen(const char* s)` after
 `import stdlib.sl` replaces the stdlib's `free` or `strlen` everywhere, also inside
 the stdlib. And two declarations of the same C function are two candidates: the
-newer one wins, so a variadic `printf` declared after `import float.sl` replaces
-`float.sl`'s two-argument one, which `fputln` was written for. Give such
-declarations their own names with `cimport ... as`.
+newer one wins, so two headers or files declaring one function differently leave
+only the last declaration for every caller. Give such declarations their own
+names with `cimport ... as`.
 
 ## Reading a header: `cimport`
 

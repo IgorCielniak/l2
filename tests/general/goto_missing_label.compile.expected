@@ -1,0 +1,7 @@
+error[parser-label-invalid]: 'goto nowhere' in 'main' has no 'label nowhere' in the definition
+  --> goto_missing_label.sl:7:1
+    |
+  7 | end
+    | ^^^
+
+1 error(s) emitted

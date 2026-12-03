@@ -19714,7 +19714,8 @@ static bool ir_move_up_ok(IrBuilder *b, IrDom *d, int ji, int di, int *seen, int
  * them all (its operands made there or above, not its test; a block in a
  * loop only when they are in that loop too), the others its value.  (Not
  * cheaper operations: what they save is less than the registers they hold
- * from there on, and an add is often part of an address.) */
+ * from there on, and an add is often part of an address; not a division
+ * by -1, which traps on the least number where it was not made.) */
 typedef struct {
     int kind, ac, bc, c, scale, v, blk, rpo;
     int64_t a, b, k, disp;
@@ -19781,7 +19782,7 @@ static void ir_hoist_common(IrBuilder *b) {
                 if (d.rpo[bi] < 0) continue;
                 IrKind kd = val->kind;
                 int64_t dk;
-                if (kd != IRK_MUL && !((kd == IRK_DIV || kd == IRK_MOD) && ir_is_const(b, val->b, &dk) && dk != 0))
+                if (kd != IRK_MUL && !((kd == IRK_DIV || kd == IRK_MOD) && ir_is_const(b, val->b, &dk) && dk != 0 && dk != -1))
                     continue;
                 IrHoistKey key;
                 memset(&key, 0, sizeof key);

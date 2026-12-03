@@ -5,7 +5,8 @@ import stdlib.sl
 # another), under -O3 made once above them all: a row times the width
 # under a test of each column, a quotient on both ways of a test, in a
 # loop's body; not with a call on a way between (the value would be kept
-# across it), and not of the test the block above ends with.
+# across it), and not of the test the block above ends with; not a
+# division by -1 (the least number would trap on the way that made none).
 
 # three cells of a row, each read when its column is in the grid
 #row3 [*, g, x | y] -> [* | s]
@@ -31,6 +32,12 @@ word looped
         over r@ 3 band 0 == if r@ * 3 + else r@ * 5 - end +
     end
     nip
+end noinline
+
+# x / -1 on two ways, a third without it: called with the least number
+#negs [*, x | s] -> [* | v]
+word negs
+    dup 0 > if drop -1 / 1 + else dup 0 < if drop -1 / 2 + else drop 7 + end end
 end noinline
 
 #bump [* | x] -> [* | y]
@@ -59,6 +66,7 @@ word main
     200 free
     -100 split puti 32 putc 100 split puti 32 putc 0 split puti 32 putc -9223372036854775807 split puti cr
     7 9 looped puti 32 putc -3 1 looped puti 32 putc 5 0 looped puti cr
+    -9223372036854775807 1 - 0 negs puti 32 putc 5 1 negs puti 32 putc 5 -1 negs puti cr
     8 alloc
     dup 3 4 called puti 32 putc dup -3 4 called puti cr
     dup 3 4 of_test puti 32 putc dup 4 3 of_test puti cr

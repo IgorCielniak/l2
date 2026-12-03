@@ -2,7 +2,7 @@
 """Randomized check of l2c's -O3 SSA form: random words of plain stack code
 (shuffles, arithmetic, comparisons, constant shifts and divisions (some
 where branches tell the dividend's sign, or that of the value a loop
-passes round), pick,
+passes round; the same on two ways of three), pick,
 memory (a global's cell, a block's cells and bytes at offsets known and
 not), the return stack (rswap too), `with` locals, if/else (tests inside tests of
 the same value), for, while and begin loops, small words inlined into
@@ -178,7 +178,15 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
             # they tell that of the value passed round a loop (the next one, not this)
             div = f"{rng.choice([2, 4, 8, 3, 10, -4, 7])} {rng.choice(['/', '%'])}"
             test = f"{rng.choice([-3, -1, 0, 1, 4, 10])} {rng.choice(COMPARE)}"
-            if rng.random() < 0.5:
+            r = rng.random()
+            if r < 0.15:
+                # the same division on two ways of three (by -1 too: the least
+                # number taking the third, where none is made)
+                div = f"{rng.choice([-1, -1, 3, 10, -4])} {rng.choice(['/', '%'])}"
+                # (a value the passes do not know: labs of the least number is itself)
+                x = rng.choice(["-9223372036854775807 1 - labs", "-9223372036854775807 1 - labs", "5 labs", "-3"])
+                out.append(f"{x} dup 0 > if dup {div} + else dup -5 > if dup {div} - end end +")
+            elif r < 0.55:
                 out.append(f"dup {test} if dup {div} + else dup {div} - end")
             else:
                 step = rng.choice(["neg", "3 -", "1 +", "-3 *", "2 /", "5 swap -"])

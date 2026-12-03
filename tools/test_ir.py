@@ -12,8 +12,10 @@ built with -O3 as without any optimization (--no-peephole), and most of
 them do go through the SSA form (--ir-report), checked by l2c as built and
 after its passes (L2_IR_VERIFY).  Some helpers are not inlined: the words
 call them with the stacks written back to memory, or in registers; every
-program also has an :asm word that is a call (it changes rbx and r14),
-one put in place that changes registers without naming them, two put in
+program also has words that take the top cell of their caller's return
+stack (one pushed for them, a value left in its place), an :asm word
+that is a call (it changes rbx and r14), one put in place that changes
+registers without naming them, two put in
 place that keep to their cells (their arguments written, the values
 below them kept in registers), three put in place on registers (their
 arguments loaded first, their results written last), a C function
@@ -133,7 +135,14 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                     d -= 2
         elif choice < 0.78 and d >= 1:
             # (the two cells swapped through the return stack, at times)
-            out.append(">r >r rswap r> r>" if d >= 2 and rng.random() < 0.3 else ">r r@ r> +")
+            r = rng.random()
+            if d >= 2 and r < 0.3:
+                out.append(">r >r rswap r> r>")
+            elif r < 0.45:
+                # a word called that swaps the value with the one pushed here
+                out.append(f">r {rng.choice(CONSTANTS[:8])} {rng.choice(['pu', 'pu2'])} r> +")
+            else:
+                out.append(">r r@ r> +")
         elif choice < 0.82 and d >= 2:
             # a helper, the :asm word (on the stack), or two values in and out
             pick = rng.randrange(helpers + (1 if IN_PR else 2))
@@ -354,6 +363,15 @@ word rec 255 band dup 0 > if 1 - rec 3 + else drop 7 end end
 
 #trec [* | n] -> [* | m]
 word trec 255 band dup 0 > if 1 - trec else drop 5 end end
+
+# the caller's top return stack cell taken, the value left there in its
+# place (not one the SSA form builds: called on the stack), and a word
+# calling it
+#pu [* | x] -> [* | y]
+word pu r> swap >r end noinline
+
+#pu2 [* | x] -> [* | y]
+word pu2 pu 1 + end noinline
 """
 
 

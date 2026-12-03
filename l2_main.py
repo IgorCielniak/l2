@@ -247,6 +247,12 @@ def _with_frame_asm(name: str) -> List[str]:
     return lines + ["    sub r12, 8", "    mov [r12], rax"]
 
 
+def _ct_stack_chain(names: Sequence[str]) -> str:
+    """A compile-time stack note's words (compiler-internal ones, as a
+    quotation's `$( )` brackets, left out)."""
+    return " -> ".join(name for name in names if not name.startswith("\0"))
+
+
 def _ct_depth_error(depth: int, name: str) -> "ParseError":
     return ParseError(f"compile-time recursion is too deep: {depth} nested calls, the last of '{name}' "
                       "(--ct-max-depth raises the limit)", code="ct-recursion-limit")
@@ -1314,7 +1320,12 @@ def _rewrap_error(exc: BaseException, cls: type, *, notes: Sequence[str] = (),
             changes.update(primary=fallback_origin, path=Path(fallback_origin.path),
                            line=fallback_origin.start_line, column=fallback_origin.start_column)
         diag = inner.replace(**changes) if changes else inner
-        return cls(diag.message, diagnostic=diag)
+        wrapped = cls(diag.message, diagnostic=diag)
+        if getattr(exc, "l2_reported", False):
+            # (reported where it was dispatched, as a failing event handler:
+            # not again on its way out)
+            wrapped.l2_reported = True  # type: ignore[attr-defined]
+        return wrapped
     return cls(message if message is not None else (str(exc) or type(exc).__name__),
                code=default_code, notes=notes, origin=fallback_origin)
 
@@ -8393,6 +8404,9 @@ class Parser:
 
     def _try_parse_c_extern(self, first_token: Token, *, priority: int = 0) -> bool:
         saved_pos = self.pos
+        if not _c_type_prefix_token(first_token.lexeme):
+            # (a keyword is no return type: a legacy declaration, as l2c's)
+            return False
         prefix_tokens: List[str] = [first_token.lexeme]
 
         while True:
@@ -11465,12 +11479,12 @@ class CompileTimeVM:
         except (_CTVMJump, _CTVMExit):
             raise
         except ParseError as exc:
-            stack_chain = " -> ".join(self.call_stack)
+            stack_chain = _ct_stack_chain(self.call_stack)
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
             raise _rewrap_error(exc, CompileTimeError, notes=notes, default_code="ct-word-failed",
                                 fallback_origin=_origin_from_location(self.current_location)) from None
         except Exception as exc:
-            stack_chain = " -> ".join(self.call_stack)
+            stack_chain = _ct_stack_chain(self.call_stack)
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
             raise _rewrap_error(exc, CompileTimeError, notes=notes,
                                 message=f"compile-time failure in macro '{name}': {exc}",
@@ -11598,7 +11612,7 @@ class CompileTimeVM:
         except (_CTVMJump, _CTVMExit, _CTVMReturn):
             raise
         except ParseError as exc:
-            stack_chain = " -> ".join(self.call_stack)
+            stack_chain = _ct_stack_chain(self.call_stack)
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
             raise _rewrap_error(exc, CompileTimeError, notes=notes, default_code="ct-word-failed",
                                 fallback_origin=_origin_from_location(self.current_location)) from None
@@ -11610,7 +11624,7 @@ class CompileTimeVM:
                 "(the compile-time VM's stack is full)", code="ct-recursion-limit",
                 origin=_origin_from_location(self.current_location)) from None
         except Exception as exc:
-            stack_chain = " -> ".join(self.call_stack)
+            stack_chain = _ct_stack_chain(self.call_stack)
             notes = [f"compile-time stack: {stack_chain}"] if stack_chain else []
             raise _rewrap_error(exc, CompileTimeError, notes=notes,
                                 message=f"compile-time failure in '{word.name}': {exc}",
@@ -13251,14 +13265,14 @@ class CompileTimeVM:
                                     raise _rewrap_error(
                                         exc, CompileTimeError, default_code="ct-word-failed",
                                         fallback_origin=_origin_from_location(self.current_location),
-                                        notes=[f"compile-time stack: {' -> '.join(self.call_stack + [word.name])}"],
+                                        notes=[f"compile-time stack: {_ct_stack_chain(self.call_stack + [word.name])}"],
                                     ) from None
                                 except Exception as exc:
                                     self.call_stack.pop()
                                     raise _rewrap_error(
                                         exc, CompileTimeError,
                                         message=f"compile-time failure in '{word.name}': {exc}",
-                                        notes=[f"compile-time stack: {' -> '.join(self.call_stack + [word.name])}"],
+                                        notes=[f"compile-time stack: {_ct_stack_chain(self.call_stack + [word.name])}"],
                                     ) from None
                                 else:
                                     self.call_stack.pop()
@@ -20523,6 +20537,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 while (not parser._eof() and parser.peek_token().lexeme != "in"
                        and parser.peek_token().lexeme not in _WITH_RESERVED_NAMES):
                     body.append(parser.next_token())
+                continue
+            if tok.lexeme in ("struct", "cstruct", "cunion") and not parser._eof():
+                # (its name, whatever it is, closes nothing)
+                body.append(tok)
+                body.append(parser.next_token())
                 continue
         body.append(tok)
 

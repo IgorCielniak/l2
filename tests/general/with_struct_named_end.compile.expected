@@ -1,0 +1,8 @@
+error[parser-nested-definition]: 'word' inside the definition of 'f': nested definitions are not supported; is an 'end' missing before it, to close 'f'?
+  --> with_struct_named_end.sl:7:24
+    |
+  7 |     1 with v in struct end end end
+    |                        ^^^
+    | = note: while parsing definition 'f'
+
+1 error(s) emitted

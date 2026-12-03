@@ -1,0 +1,9 @@
+error[syntax-splice-invalid]: `$( … )` must leave one value: it may consume at most one value and must push one (net change 0 or +1), got +0
+  --> unquote_empty.sl:5:26
+    |
+  5 | macro scaled (x) `$x $(  ) *` emit ;
+    |                          ^
+    | = note: compile-time stack: scaled
+    | = note: while parsing definition 'main'
+
+1 error(s) emitted

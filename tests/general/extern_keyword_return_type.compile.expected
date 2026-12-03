@@ -1,0 +1,8 @@
+error[emission-top-level-form]: unknown word 'labs' outside a definition
+  --> extern_keyword_return_type.sl:5:12
+    |
+  5 | extern end labs(long n)
+    |            ^
+    | = note: only definitions (word, :asm, ...) may appear at the top level
+
+1 error(s) emitted

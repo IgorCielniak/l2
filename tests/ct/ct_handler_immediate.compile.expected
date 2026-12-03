@@ -1,0 +1,8 @@
+error[event-handler-failed]: event handler 'h' failed: word 'h' is immediate
+  --> ct_handler_immediate.sl:9:1
+    |
+  9 | compile-time fire
+    | ^^^^^^^^^^^^
+    | = note: event 'custom', subscription 1, dispatch index 1, handler 'h'
+
+1 error(s) emitted

@@ -5253,7 +5253,7 @@ static void ct_intrinsic_parser_inject(CompileTimeVM *vm) {
     CtList *list = ct_pop_list(vm);
     for (size_t i = 0; i < list->items.len; i++) {
         if (list->items.data[i].kind != CT_TOKEN) {
-            char *msg = str_printf("ct-parser-inject: element %zu is %s, expected token",
+            char *msg = str_printf("[ct-argument-type] ct-parser-inject: element %zu is %s, expected token",
                                    i, ct_kind_name(list->items.data[i].kind));
             ct_trace_error(vm, msg);
         }
@@ -5827,7 +5827,9 @@ static void ct_intrinsic_unquote_end(CompileTimeVM *vm) {
     int depth = vm->unquote_depths.len ? vm->unquote_depths.data[--vm->unquote_depths.len] : (int)vm->stack.len - 1;
     long left = (long)vm->stack.len - depth;
     if ((left != 0 && left != 1) || vm->stack.len == 0) {
-        ct_trace_error(vm, "`$( )` must leave one value: it may consume at most one value and must push one");
+        char *msg = str_printf("[syntax-splice-invalid] `$( \u2026 )` must leave one value: it may consume at most one "
+                               "value and must push one (net change 0 or +1), got %+ld", left);
+        ct_trace_error(vm, msg);
     }
     VEC_PUSH(&vm->unquote_values, ct_pop(vm));
 }
@@ -11629,9 +11631,17 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
         }
         index++;
         Word *word = dictionary_lookup(vm->dictionary, snapshot[i].handler);
-        if (!word) {
-            char *text = str_printf("[error] event handler '%s' failed: word '%s' is not defined\n",
-                                    snapshot[i].handler, snapshot[i].handler);
+        /* (a word that is no compile-time handler: as the Python compiler's,
+         * a runtime-only, macro or immediate one fails) */
+        const char *unfit = !word ? "not defined" : word->runtime_only ? "runtime-only"
+                            : (word->macro_body || word->macro_expansion) ? "a macro"
+                            : word->immediate ? "immediate" : NULL;
+        if (unfit) {
+            char *text = str_printf("[error] event handler '%s' failed: word '%s' is %s\n"
+                                    "[error] note: event '%s', subscription %d, dispatch index %zu, handler '%s'\n",
+                                    snapshot[i].handler, snapshot[i].handler, unfit, name, snapshot[i].id, index,
+                                    snapshot[i].handler);
+
             g_pending_error_code = "event-handler-failed";
             if (ct_event_handler_failed(vm, name, &snapshot[i], index, text)) {
                 free(text);
@@ -11690,7 +11700,9 @@ static void ct_event_publish(CompileTimeVM *vm, const char *name, CtValue payloa
             if (own_capture) l2_capture_end();
             if (vm->stack.len != depth) {
                 text = str_printf("[error] event handler '%s' failed: stack effect must be 'event --', left %zu "
-                                  "value(s)\n", snapshot[i].handler, vm->stack.len - depth);
+                                  "value(s)\n[error] note: event '%s', subscription %d, dispatch index %zu, handler '%s'\n",
+                                  snapshot[i].handler, vm->stack.len - depth, name, snapshot[i].id, index,
+                                  snapshot[i].handler);
                 g_pending_error_code = "event-handler-failed";
             }
         } else {
@@ -11878,6 +11890,7 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"is runtime-only", "ct-runtime-only-target", "ct_execution_error", "ct-execution"},
     {"could not be run at compile time", "ct-asm-failed", "ct_execution_error", "ct-execution"},
     {"expected integer on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
+    {"expected string on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {" expects ", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {"unexpected 'end'", "parser-unexpected-end", "parser_error", "parse"},
     {"parser-control-mismatch", "parser-control-mismatch", "parser_error", "parse"},
@@ -12226,7 +12239,10 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_emit_loc->column + 1));
         ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
     } else if ((strcmp(category, "ct_execution_error") == 0 || strcmp(category, "recovery_error") == 0
-                || strcmp(category, "rewrite_error") == 0) && g_ct_op_loc && g_ct_op_loc->full_path) {
+                || strcmp(category, "rewrite_error") == 0) && g_ct_op_loc && g_ct_op_loc->full_path
+               && strcmp(code, "event-handler-failed") != 0) {
+        /* (a handler that could not run, or left values: at the parser's
+         * place, as the Python compiler's, below) */
         /* At the compile-time op that raised it (as the Python compiler's
          * approximate origin of its location: no offsets). */
         CtMap *o = ct_map_new();
@@ -38716,6 +38732,10 @@ static bool parser_with_has_end(Parser *parser) {
             VEC_PUSH(&begin, is_begin);
             VEC_PUSH(&isif, 0);
             begins += is_begin;
+            /* (a struct's name, whatever it is, closes nothing) */
+            if (lx[0] == 's' || lx[0] == 'c') {
+                if (strcmp(lx, "struct") == 0 || strcmp(lx, "cstruct") == 0 || strcmp(lx, "cunion") == 0) i++;
+            }
         }
     }
 #undef WITH_POP_BLOCK
@@ -40568,8 +40588,10 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
     for (size_t i = 0; i < inner.len; i++) VEC_PUSH(&all, inner.data[i]);
     if (stack.len) {
         char *joined = str_dup("compile-time stack: ");
+        size_t shown = 0;
         for (size_t i = 0; i < stack.len; i++) {
-            char *more = str_printf("%s%s%s", joined, i ? " -> " : "", stack.data[i]);
+            if (stack.data[i][0] == '\001') continue;     /* (compiler-internal: a quotation's `$( )`) */
+            char *more = str_printf("%s%s%s", joined, shown++ ? " -> " : "", stack.data[i]);
             free(joined);
             joined = more;
         }
@@ -42607,7 +42629,7 @@ static void parser_parse_quotation(Parser *parser) {
             Token begin = token_copy_with(tok, L2_UNQUOTE_BEGIN);
             VEC_PUSH(&injected, begin);
             for (size_t k = i + 2; k < close; k++) VEC_PUSH(&injected, inner.data[k]);
-            VEC_PUSH(&injected, token_copy_with(tok, L2_UNQUOTE_END));
+            VEC_PUSH(&injected, token_copy_with(&inner.data[close], L2_UNQUOTE_END));
             tpl->unquotes++;
             i = after;
             continue;
@@ -42849,10 +42871,14 @@ static void parser_macro_expand_into(Parser *parser, Word *word, TokenVec *out) 
     int64_t started = g_macro_profile_on ? monotonic_ns() : 0;
     jmp_buf guard;
     jmp_buf *outer = g_l2_exit_guard;
+    size_t exec_depth = g_ct_exec_len;
     if (observed && outer) {
         if (setjmp(guard) != 0) {
-            /* The expansion failed: published, then the error goes on. */
+            /* The expansion failed: published, then the error goes on (the
+             * compile-time words it was running ended first, as the Python
+             * compiler's). */
             g_l2_exit_guard = outer;
+            ct_execute_unwind(parser->ct_vm, exec_depth);
             const char *pending = g_pending_error_code;
             const char *code = NULL, *category = NULL, *phase = NULL;
             char *message = NULL;

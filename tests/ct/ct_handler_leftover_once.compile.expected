@@ -1,0 +1,8 @@
+error[event-handler-failed]: event handler 'h' failed: stack effect must be 'event --', left 1 value(s)
+  --> ct_handler_leftover_once.sl:8:1
+    |
+  8 | compile-time fire
+    | ^^^^^^^^^^^^
+    | = note: event 'custom', subscription 1, dispatch index 1, handler 'h'
+
+1 error(s) emitted

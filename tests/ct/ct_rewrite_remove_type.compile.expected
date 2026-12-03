@@ -1,0 +1,8 @@
+error[rewrite-handle-invalid]: ct-rewrite-remove expects a RewriteHandle, got string
+  --> ct_rewrite_remove_type.sl:4:14
+    |
+  4 | word bad "x" ct-rewrite-remove end
+    |              ^
+    | = note: compile-time stack: bad -> ct-rewrite-remove
+
+1 error(s) emitted

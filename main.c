@@ -3872,13 +3872,14 @@ static bool builtin_effect_lookup(const char *name, int *in, int *out);
 static void ct_word_call_body(CompileTimeVM *vm, Word *word);
 static bool emit_word_undefined(Word *word);
 
-/* An arithmetic or comparison operator the compiler knows but no source
- * defined (a program without the stdlib): as the Python compiler, no word
- * of that name exists (compile-time code cannot call it; a constant
- * expression of it folds with the stdlib's meaning).  Eval'd code has
- * them. */
+/* An arithmetic or comparison operator, or a stack word, the compiler
+ * knows but no source defined (a program without the stdlib): as the
+ * Python compiler, no word of that name exists (compile-time code cannot
+ * call it; a constant expression of it folds with the stdlib's meaning).
+ * Eval'd code has them. */
 static bool ct_word_bare_operator(const Word *word) {
-    static const char *const names[] = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "not"};
+    static const char *const names[] = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "not",
+                                        "pick", ">r", "r>", "r@", "rdrop", "rpick", "rswap"};
     if (!word || g_l2_eval_depth || !word->ct_intrinsic || word->definition || word->asm_def || word->is_extern || word->intrinsic
         || word->macro_body || word->macro_expansion) {
         return false;
@@ -10055,7 +10056,7 @@ static bool rw_pop_flag(CompileTimeVM *vm, const char *word, const char *what) {
 static int64_t rw_pop_handle(CompileTimeVM *vm, const char *word) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_REWRITE) {
-        char *msg = str_printf("%s expects a RewriteHandle, got %s", word, ct_kind_name(v.kind));
+        char *msg = str_printf("[rewrite-handle-invalid] %s expects a RewriteHandle, got %s", word, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
     return v.as.i64;
@@ -10351,7 +10352,7 @@ static void ct_rw_rule_get(CompileTimeVM *vm, const char *prop) {
             ct_trace_error(vm, msg);
         }
     } else {
-        char *msg = str_printf("%s expects a RewriteHandle or a stage and rule name, got %s", word,
+        char *msg = str_printf("[rewrite-handle-invalid] %s expects a RewriteHandle or a stage and rule name, got %s", word,
                                ct_kind_name(target.kind));
         ct_trace_error(vm, msg);
     }
@@ -12188,8 +12189,8 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         ct_map_put(o, ct_str_key("end_line"), ct_make_int(g_emit_loc->line));
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_emit_loc->column + 1));
         ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
-    } else if ((strcmp(category, "ct_execution_error") == 0 || strcmp(category, "recovery_error") == 0) && g_ct_op_loc
-               && g_ct_op_loc->full_path) {
+    } else if ((strcmp(category, "ct_execution_error") == 0 || strcmp(category, "recovery_error") == 0
+                || strcmp(category, "rewrite_error") == 0) && g_ct_op_loc && g_ct_op_loc->full_path) {
         /* At the compile-time op that raised it (as the Python compiler's
          * approximate origin of its location: no offsets). */
         CtMap *o = ct_map_new();
@@ -12471,7 +12472,7 @@ static void ct_intrinsic_recovery_get(CompileTimeVM *vm) {
     int64_t id = ct_pop_restore_point_id(vm, "ct-recovery-get-restore-point");
     RestorePoint *p = restore_point_find(id);
     if (!p) {
-        char *msg = str_printf("unknown restore point %lld", (long long)id);
+        char *msg = str_printf("[recovery-restore-point-invalid] unknown restore point %lld", (long long)id);
         ct_trace_error(vm, msg);
     }
     ct_stack_push(&vm->stack, restore_point_value(p));
@@ -12485,7 +12486,7 @@ static void ct_intrinsic_recovery_jump(CompileTimeVM *vm) {
     }
     RestorePoint *p = restore_point_find(id);
     if (!p || strcmp(p->stage, g_active_recovery.stage) != 0) {
-        char *msg = str_printf("restore point %lld is not valid for this error", (long long)id);
+        char *msg = str_printf("[recovery-restore-point-invalid] restore point %lld is not valid for this error", (long long)id);
         ct_trace_error(vm, msg);
     }
     g_active_recovery.point_id = id;

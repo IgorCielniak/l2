@@ -1,0 +1,8 @@
+error[ct-word-unavailable]: unknown word 'pick' during compile-time execution
+  --> no_stdlib_ct_pick.sl:4:1
+    |
+  4 | compile-time check
+    | ^^^^^^^^^^^^
+    | = note: compile-time stack: check
+
+1 error(s) emitted

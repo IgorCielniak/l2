@@ -77,6 +77,7 @@ KNOWN_DIFFERENCES = {
     "tests/general/start_override": "eval calls main; there is no _start to override",
     # Eval'd code always has the arithmetic and comparison words.
     "tests/general/no_stdlib_ct_operator": "eval'd compile-time code has '>' without the stdlib",
+    "tests/general/no_stdlib_ct_pick": "eval'd compile-time code has 'pick' without the stdlib",
 }
 
 

@@ -18168,6 +18168,84 @@ static void ir_kill(IrBuilder *b, int v) {
 
 static void ir_prune_unreachable(IrBuilder *b);
 
+/* Block parameters nothing reads but the arguments of others nothing
+ * reads (a join's values the passes left with no reader, passed on to
+ * the next join): dropped, with their arguments (which then hold no
+ * register to the end of the ways in). */
+static void ir_drop_dead_params(IrBuilder *b) {
+    size_t nv = b->values.len;
+    bool *live = ir_calloc(nv + 1, sizeof(bool));
+#define IR_L(x) do { int x_ = (x); if (x_ >= 0) live[x_] = true; } while (0)
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        for (size_t i = 0; i < t->insns.len; i++) {
+            IrValue *v = &b->values.data[t->insns.data[i]];
+            IR_L(v->a);
+            IR_L(v->b);
+            IR_L(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_L(v->args[x]);
+        }
+        if (t->term == IRT_BRANCH) IR_L(t->cond);
+        if (t->term == IRT_RET)
+            for (size_t i = 0; i < t->ret_vals.len; i++) IR_L(t->ret_vals.data[i]);
+    }
+#undef IR_L
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            IrBlock *pb = &b->blocks[b->order.data[oi]];
+            for (int e = 0; e < 2; e++) {
+                IrEdge *edge = e ? &pb->else_e : &pb->then_e;
+                if (pb->term == IRT_RET || pb->term == IRT_NONE || (e && pb->term != IRT_BRANCH) || edge->target < 0)
+                    continue;
+                IrBlock *t = &b->blocks[edge->target];
+                for (size_t i = 0; i < edge->args.len && i < t->params.len; i++) {
+                    int a = edge->args.data[i];
+                    if (a >= 0 && live[t->params.data[i]] && !live[a]) {
+                        live[a] = true;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    int entry = b->order.data[0];
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *t = &b->blocks[bi];
+        if (bi == entry) continue;
+        bool any = false;
+        for (size_t i = 0; i < t->params.len && !any; i++) any = !live[t->params.data[i]];
+        if (!any) continue;
+        /* the arguments on each way in, then the parameters */
+        for (size_t pj = 0; pj < b->order.len; pj++) {
+            IrBlock *pb = &b->blocks[b->order.data[pj]];
+            for (int e = 0; e < 2; e++) {
+                IrEdge *edge = e ? &pb->else_e : &pb->then_e;
+                if (pb->term == IRT_RET || pb->term == IRT_NONE || (e && pb->term != IRT_BRANCH) || edge->target != bi)
+                    continue;
+                size_t k = 0;
+                for (size_t i = 0; i < edge->args.len; i++)
+                    if (i >= t->params.len || live[t->params.data[i]]) edge->args.data[k++] = edge->args.data[i];
+                edge->args.len = k;
+            }
+        }
+        size_t k = 0;
+        for (size_t i = 0; i < t->params.len; i++) {
+            int p = t->params.data[i];
+            if (live[p]) {
+                b->values.data[p].k = (int64_t)k;
+                t->params.data[k++] = p;
+            } else {
+                b->values.data[p].kind = IRK_CONST;    /* gone */
+                b->values.data[p].k = 0;
+            }
+        }
+        t->params.len = k;
+    }
+    free(live);
+}
+
 /* Values nothing reads, made by instructions that do nothing else (no
  * memory read that may fault, no division, no call): dropped, and what
  * only they read with them (the uses later choices count are then the
@@ -22711,6 +22789,21 @@ static void ir_hints(IrLower *L, int v, int *hints, int *nhints) {
     /* passed to a parameter allocated already (a loop head's): first, a move
      * on every way round the loop saved */
     for (size_t i = 0; i < L->passes[v].len; i++) IR_HINT(L->passes[v].data[i]);
+    /* (one not allocated yet: an operand passed to it on another way, a
+     * sum's join with the sum before: its register, as the parameter's) */
+    for (size_t i = 0; i < L->passes[v].len; i++) {
+        int q = L->passes[v].data[i];
+        if (ir_has_loc(L, q) || val->kind == IRK_PARAM) continue;
+        IrValue *qv = &b->values.data[q];
+        IrBlock *t = &b->blocks[qv->block];
+        for (size_t e = 0; e < t->preds.len; e++) {
+            IrBlock *pb = &b->blocks[t->preds.data[e] / 2];
+            IrEdge *edge = t->preds.data[e] % 2 ? &pb->else_e : &pb->then_e;
+            if ((size_t)qv->k >= edge->args.len) continue;
+            int o = edge->args.data[qv->k];
+            if (o != v && (o == val->a || o == val->b)) IR_HINT(o);
+        }
+    }
     /* an argument of a register call: its register (a move before the call
      * saved, and a cycle of moves there if another argument takes it); a
      * result of a register body: its register (before the operands': as
@@ -24902,6 +24995,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     IR_PASS(ir_licm);
     IR_PASS(ir_sink_counts);
     IR_PASS(ir_sink_adjs);
+    IR_PASS(ir_drop_dead_params);
     IR_PASS(ir_drop_unused);
     IR_PASS(ir_sink_loads);
     ir_verify(b, def->name, "after the passes");
@@ -25324,6 +25418,20 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     }
     L.ranges = ir_calloc((size_t)L.nvals + 1, sizeof(IntVec));
     L.saved = ir_calloc((size_t)L.nvals + 1, sizeof(int));
+    /* the ways into each block as the passes left them (those found while
+     * building it are not: a parameter's hints are its arguments') */
+    for (size_t i = 0; i < b->nblocks; i++) b->blocks[i].preds.len = 0;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *blk = &b->blocks[bi];
+        for (int e = 0; e < 2; e++) {
+            IrEdge *edge = e ? &blk->else_e : &blk->then_e;
+            if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH) || edge->target < 0)
+                continue;
+            VEC_PUSH(&b->blocks[edge->target].preds, bi * 2 + e);
+            blk = &b->blocks[bi];
+        }
+    }
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *blk = &b->blocks[b->order.data[oi]];
         for (int e = 0; e < 2; e++) {

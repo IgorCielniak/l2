@@ -6883,11 +6883,18 @@ class Parser:
         when given): ends of blocks opened inside the scanned
         range are matched to their openers and not counted.  The scan stops
         at the next top-level definition (a definition keyword in column 0)
-        while inside a definition, at the `;` ending a macro body, and at the
-        end of input; quotations are skipped.  An `if` on the same line as
-        the preceding `else` continues that else-chain and opens nothing."""
+        while inside a definition, at the `;` ending a macro body, at the
+        end of the file the scan starts in (an import's text may not be read
+        yet), and at the end of input; quotations are skipped.  An `if` on
+        the same line as the preceding `else` continues that else-chain and
+        opens nothing."""
         toks = self.tokens
         n = len(toks)
+        # The file of the start token (tokens of an expansion, which have
+        # no flattened coordinates of their own, are not checked).
+        start_map = toks[start_index]._srcmap if start_index < n else None
+        start_file = start_map.location(toks[start_index].line, 0) if start_map is not None else None
+        start_path = start_file[0] if start_file is not None else None
         ctx = self.context_stack[-1] if self.context_stack else None
         in_definition = isinstance(ctx, Definition)
         in_macro = in_definition and ctx.terminator == ";"
@@ -6899,6 +6906,12 @@ class Parser:
         while idx < n:
             tok = toks[idx]
             lexeme = tok.lexeme
+            if start_path is not None:
+                tok_map = tok._srcmap
+                if tok_map is not None:
+                    where = tok_map.location(tok.line, 0)
+                    if where is not None and where[0] != start_path:
+                        break
             if lexeme == "`":
                 close = idx + 1
                 while close < n and toks[close].lexeme != "`":
@@ -11525,7 +11538,12 @@ class CompileTimeVM:
                             ref.compile_time_intrinsic(self)
                             return
 
-            prefer_definition = word.compile_time_override or (isinstance(definition, Definition) and (word.immediate or word.compile_only))
+            # (a running program runs a definition's own code: the built-in
+            # a definition of the name inherits is compile-time code's)
+            prefer_definition = word.compile_time_override or (isinstance(definition, Definition) and (
+                word.immediate or word.compile_only
+                or (self.runtime_mode and "compile_time_intrinsic" in word.inherited
+                    and word.name != "__meta-runtime-source")))
             if (not prefer_definition and word.compile_time_intrinsic is not None
                     and not (self.runtime_mode and word.compile_time_intrinsic in _CT_VALUE_STACK_INTRINSICS)):
                 word.compile_time_intrinsic(self)

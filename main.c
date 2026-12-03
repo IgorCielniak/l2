@@ -184,6 +184,9 @@ uint64_t l2_invoke_trampoline(void *fn, uint64_t r12_in);
 // with l2_jit_release; set L2_KEYSTONE_PATH to select a library explicitly.
 int l2_ks_available(void);
 int l2_ks_assemble(const char *asm_src, uint8_t **out_buf, size_t *out_len);
+/* The last keystone failure: its error number and message. */
+static int g_ks_last_errno;
+static const char *g_ks_last_error;
 /* Like l2_ks_assemble, without the error message (for attempts that have a
  * fallback). */
 static bool g_ks_quiet = false;
@@ -2578,7 +2581,8 @@ static void ct_asm_unrunnable(CompileTimeVM *vm, Word *word) {
     }
     if (!msg) {
         msg = l2_ks_available()
-            ? str_printf("asm word '%s' could not be run at compile time: its body could not be JIT-compiled", word->name)
+            ? str_printf("[ct-asm-failed] asm word '%s' could not be run at compile time: its body could not be "
+                         "JIT-compiled", word->name)
             : str_printf("asm word '%s' cannot run at compile time: the Keystone assembler is not available "
                          "(set L2_KEYSTONE_PATH)", word->name);
     }
@@ -4191,7 +4195,10 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
             }
         }
     }
-    bool prefer_def = (word->definition && (word->immediate || word->compile_only));
+    /* (a running program runs a definition's own code: the built-in a
+     * definition of the name inherits is compile-time code's) */
+    bool prefer_def = (word->definition && (word->immediate || word->compile_only
+                                            || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)));
     /* (an operator without its definition: unknown, as below) */
     bool bare = !vm->runtime_mode && ct_word_bare_operator(word);
     if (!prefer_def && word->ct_intrinsic && !bare) {
@@ -12106,6 +12113,15 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
     size_t len = strcspn(start, "\n");
     /* A retry-limit note is one of its notes, not part of the message. */
     char *message = ct_strndup(start, len);
+    /* "[error+] " lines continue the message. */
+    for (const char *more = start + len; strncmp(more, "\n[error+] ", 10) == 0;) {
+        more += 10;
+        size_t more_len = strcspn(more, "\n");
+        char *joined = str_printf("%s\n%.*s", message, (int)more_len, more);
+        free(message);
+        message = joined;
+        more += more_len;
+    }
     /* As the printed diagnostic: "[code] message" gives its code, and the
      * emitter's own suffix goes. */
     const char *given = NULL;
@@ -12229,6 +12245,27 @@ static char *g_recovery_terminal_note = NULL;
  * handler failing there is reported after the error, one failing on a
  * recoverable dispatch before it (as the Python compiler's). */
 static bool g_recovery_terminal_dispatch = false;
+
+/* Where a report places an error (see diag_report_text): kept for an
+ * error whose handler fails, so each of the two is placed as it was. */
+typedef struct {
+    SourceLocation *op_loc;
+    Token at;
+    bool at_set;
+    int line, column;
+} DiagPlace;
+
+static DiagPlace diag_place_save(void) {
+    return (DiagPlace){g_ct_op_loc, g_diag_at, g_diag_at_set, g_diag_line, g_diag_column};
+}
+
+static void diag_place_restore(DiagPlace place) {
+    g_ct_op_loc = place.op_loc;
+    g_diag_at = place.at;
+    g_diag_at_set = place.at_set;
+    g_diag_line = place.line;
+    g_diag_column = place.column;
+}
 
 static RestorePoint *recovery_dispatch(CompileTimeVM *vm, const char *stage, int64_t point_id, const char *text,
                                        char **note) {
@@ -34983,18 +35020,6 @@ static bool pp_defined(const char *name) {
     return g_pp_defines_ready && strmap_has(&g_pp_defines, name);
 }
 
-/* The word after a directive on its line, or NULL. */
-static char *pp_directive_arg(const char *text, size_t n, size_t pos) {
-    while (pos < n && (text[pos] == ' ' || text[pos] == '\t')) pos++;
-    size_t start = pos;
-    while (pos < n && !isspace((unsigned char)text[pos]) && text[pos] != '#') pos++;
-    if (pos == start) return NULL;
-    char *arg = (char *)xmalloc(pos - start + 1);
-    memcpy(arg, text + start, pos - start);
-    arg[pos - start] = '\0';
-    return arg;
-}
-
 /* Expands `import PATH` wherever it appears as a token (not inside a
  * string, comment, character literal or backtick quotation): the file's
  * text, itself expanded, takes its place.  A file is included once.
@@ -36584,18 +36609,42 @@ static char *expand_imports_text(const char *text, const char *span_path, const 
         while (tok_end < n && !isspace((unsigned char)text[tok_end])) tok_end++;
         size_t word_len = tok_end - tok;
         bool directive = false;
+        char *arg = NULL;
         if (first_on_line) {
-            directive = (word_len == 5 && memcmp(text + tok, "ifdef", 5) == 0) ||
-                        (word_len == 6 && memcmp(text + tok, "ifndef", 6) == 0) ||
-                        (word_len == 7 && memcmp(text + tok, "elsedef", 7) == 0) ||
-                        (word_len == 5 && memcmp(text + tok, "endif", 5) == 0) ||
-                        (!inactive && word_len == 6 && memcmp(text + tok, "define", 6) == 0);
+            /* As the Python compiler reads the line (stripped): `ifdef NAME`,
+             * `ifndef NAME` and `define NAME` with a space after the word
+             * (NAME: the rest of the line; define's: its first word), and
+             * `elsedef` and `endif` alone on their line. */
+            size_t line_end = tok;
+            while (line_end < n && text[line_end] != '\n') line_end++;
+            size_t len = line_end - tok;
+            while (len && isspace((unsigned char)text[tok + len - 1])) len--;
+            const char *d = text + tok;
+            size_t word = 0;
+            if ((len >= 6 && !memcmp(d, "ifdef ", 6)) || (len == 5 && !memcmp(d, "ifdef", 5))) word = 5;
+            else if ((len >= 7 && !memcmp(d, "ifndef ", 7)) || (len == 6 && !memcmp(d, "ifndef", 6))) word = 6;
+            else if (len == 7 && !memcmp(d, "elsedef", 7)) word = 7;
+            else if (len == 5 && !memcmp(d, "endif", 5)) word = 5;
+            else if (!inactive && ((len >= 7 && !memcmp(d, "define ", 7)) || (len == 6 && !memcmp(d, "define", 6)))) {
+                word = 6;
+            }
+            directive = word != 0;
+            if (directive) {
+                word_len = word;
+                size_t a = word;
+                while (a < len && isspace((unsigned char)d[a])) a++;
+                size_t al = len - a;
+                if (d[0] == 'd') {
+                    al = 0;
+                    while (a + al < len && !isspace((unsigned char)d[a + al])) al++;
+                }
+                if (al) arg = ct_strndup(d + a, al);
+            }
         }
         if (directive) {
             if (!inactive) {
                 import_emit_segment(&parts, text, seg_start, tok, span_path, seg_line, spans, line_counter);
             }
-            char *arg = pp_directive_arg(text, n, tok_end);
             bool needs_arg = text[tok] == 'i' || text[tok] == 'd';
             if (needs_arg && !arg) {
                 char *abs = realpath(span_path, NULL);
@@ -38244,10 +38293,29 @@ static bool definition_keyword(const char *lexeme) {
 
 /* `end`s from token `start` on that close blocks opened before it (their
  * token indexes pushed to at, when given). */
+/* The file span of a combined-source line (-1: none). */
+static int parser_span_of_line(Parser *parser, int line) {
+    size_t lo = 0, hi = parser->file_spans.len;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        FileSpan *span = &parser->file_spans.data[mid];
+        if (line < span->start_line) hi = mid;
+        else if (line >= span->end_line) lo = mid + 1;
+        else return (int)mid;
+    }
+    return -1;
+}
+
 static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     parser_tokenize_all(parser);
     Token *toks = parser->tokens.data;
     size_t n = parser->tokens.len;
+    /* The scan reads the file it starts in (as the Python compiler, which
+     * reads an import's text when its parser reaches the import). */
+    int span_at = start < n && toks[start].src == parser->source && parser->file_spans.len
+                      ? parser_span_of_line(parser, toks[start].line) : -1;
+    const char *start_path = span_at >= 0 ? parser->file_spans.data[span_at].path : NULL;
+    int last_span = span_at;
     bool in_definition = parser->current_def != NULL;
     bool in_macro = parser->macro_body.active;
     int free_ends = 0, depth = 0;
@@ -38255,6 +38323,13 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     else_chain_init(&chain);
     for (size_t i = start; i < n; i++) {
         const char *lx = toks[i].lexeme;
+        if (start_path && toks[i].src == parser->source) {
+            int span = parser_span_of_line(parser, toks[i].line);
+            if (span >= 0 && span != last_span) {
+                last_span = span;
+                if (strcmp(parser->file_spans.data[span].path, start_path) != 0) break;
+            }
+        }
         if (strcmp(lx, "`") == 0) {
             size_t close = i + 1;
             while (close < n && strcmp(toks[close].lexeme, "`") != 0) close++;
@@ -40944,6 +41019,7 @@ static void parser_run_loop(Parser *parser) {
             jmp_buf handler_guard;
             g_recovery_terminal_note = NULL;
             g_recovery_terminal_dispatch = false;
+            DiagPlace error_place = diag_place_save();
             if (setjmp(handler_guard) == 0) {
                 g_l2_exit_guard = &handler_guard;
                 selected = recovery_dispatch(parser->ct_vm, "parse", g_parse_snapshot.point_id, text, &note);
@@ -40962,11 +41038,19 @@ static void parser_run_loop(Parser *parser) {
                 recovery_finish_chain(parser->ct_vm, "parse", "error", g_recovery_chain.last_diag);
                 g_error_published = true;
                 bool first = g_recovery_terminal_dispatch;
-                if (!ct_failed && first) diag_report_text(parser, text, g_recovery_terminal_note);
+                DiagPlace handler_place = diag_place_save();
+                if (first) {
+                    diag_place_restore(error_place);
+                    diag_report_text(parser, text, g_recovery_terminal_note);
+                    diag_place_restore(handler_place);
+                }
                 g_error_published = true;
                 diag_report_text(parser, handler_text, NULL);
                 g_error_published = true;
-                if (!ct_failed && !first) diag_report_text(parser, text, NULL);
+                if (!ct_failed && !first) {
+                    diag_place_restore(error_place);
+                    diag_report_text(parser, text, NULL);
+                }
                 diag_finish();
                 exit(1);
             }
@@ -41173,15 +41257,11 @@ static void parser_run_loop_body(Parser *parser) {
             word->runtime_only = false;
             word->definition = def;
             word->asm_def = NULL;
-            /* A word definition replaces a macro or built-in compile-time
-             * word of the same name (`emit` inside compile-time code stays
-             * the built-in; see ct_execute_nodes_body). */
-            /* The stdlib's runtime body of the internal source word keeps its
-             * compile-time intrinsic (as in the Python compiler). */
-            if (!word->shadowed && strcmp(word->name, "__meta-runtime-source") != 0) {
-                word->ct_intrinsic = NULL;
-                word->ct_only = false;
-            }
+            /* A word definition replaces a macro of the same name; a built-in
+             * compile-time word's code stays the name's (as the Python
+             * compiler's candidates inherit it): compile-time code runs it
+             * unless the definition is immediate or compile-only. */
+            word->ct_only = false;
             word->macro_body = NULL;
             word->macro_expansion = NULL;
             word->macro_tokens = NULL;
@@ -46295,7 +46375,23 @@ static char *root_unit_text(const char *path, StrVec *defines) {
         while (a + al < p + n && !isspace((unsigned char)a[al]) && a[al] != '#') al++;
         char *arg = ct_strndup(a, al);
         bool directive = true;
-        if ((wl == 5 && !memcmp(w, "ifdef", 5)) || (wl == 6 && !memcmp(w, "ifndef", 6))) {
+        /* (the directives as the preprocessor reads them: see expand_imports) */
+        size_t sl = (size_t)(p + n - w);
+        while (sl && isspace((unsigned char)w[sl - 1])) sl--;
+        bool cond_open = (sl >= 6 && !memcmp(w, "ifdef ", 6)) || (sl == 5 && !memcmp(w, "ifdef", 5))
+                         || (sl >= 7 && !memcmp(w, "ifndef ", 7)) || (sl == 6 && !memcmp(w, "ifndef", 6));
+        if (cond_open) {
+            free(arg);
+            size_t k = w[2] == 'n' ? 6 : 5;
+            while (k < sl && isspace((unsigned char)w[k])) k++;
+            arg = ct_strndup(w + k, sl - k);
+        }
+        if (!cond_open && ((wl == 5 && !memcmp(w, "ifdef", 5)) || (wl == 6 && !memcmp(w, "ifndef", 6)))) {
+            directive = false;
+        } else if ((wl == 7 && !memcmp(w, "elsedef", 7) && sl != 7) || (wl == 5 && !memcmp(w, "endif", 5) && sl != 5)
+                   || (wl == 6 && !memcmp(w, "define", 6) && sl > 6 && w[6] != ' ')) {
+            directive = false;
+        } else if (cond_open) {
             bool active = !inactive && (w[2] == 'n' ? !strmap_has(&defined, arg) : strmap_has(&defined, arg));
             VEC_PUSH(&cond, active ? 1 : 0);
             if (!active) inactive++;
@@ -50515,7 +50611,22 @@ static bool l2_ct_asm_is_jit_safe(const char *asm_text) {
 
 // Render a flat snippet with its entry point first, followed by JIT-safe
 // stdlib :asm definitions needed to resolve calls.
+static char *l2_ct_render_snippet_asm_body(const char *source, long source_len);
+
+/* (its parses end a stderr capture: the caller's is kept) */
 static char *l2_ct_render_snippet_asm(const char *source, long source_len) {
+    bool capturing = g_l2_stderr_real != NULL;
+    char *captured = capturing ? l2_capture_take() : NULL;
+    char *text = l2_ct_render_snippet_asm_body(source, source_len);
+    if (capturing) {
+        l2_capture_begin();
+        fputs(captured, stderr);
+        free(captured);
+    }
+    return text;
+}
+
+static char *l2_ct_render_snippet_asm_body(const char *source, long source_len) {
     l2_ct_jit_ctx_init_once();
     L2EvalContext *ctx = &g_l2_ct_jit_ctx;
 
@@ -50548,6 +50659,14 @@ static char *l2_ct_render_snippet_asm(const char *source, long source_len) {
         }
     }
     if (!snippet_def) return NULL;
+    /* A word only the program defines: not compiled here (the caller gives
+     * the error). */
+    for (size_t i = 0; i < snippet_def->body.len; i++) {
+        Op *op = &snippet_def->body.data[i];
+        if (op->kind != OP_WORD || !op->data.word) continue;
+        Word *word = dictionary_lookup(&ctx->dict, op->data.word);
+        if (!word || emit_word_undefined(word)) return NULL;
+    }
 
     Emission emission;
     emission_init(&emission);
@@ -51172,6 +51291,94 @@ static bool ct_handle_lookup(uint64_t cell, CtValue *out) {
     return true;
 }
 
+/* `text` with each `from` replaced by `to` (a new string). */
+static char *str_replace_all(const char *text, const char *from, const char *to) {
+    CBuf out = {0};
+    cbuf_puts(&out, "");
+    size_t from_len = strlen(from);
+    for (const char *p = text; *p;) {
+        const char *hit = strstr(p, from);
+        if (!hit) {
+            cbuf_puts(&out, p);
+            break;
+        }
+        cbuf_putn(&out, p, (size_t)(hit - p));
+        cbuf_puts(&out, to);
+        p = hit + from_len;
+    }
+    return out.data;
+}
+
+/* An :asm body the Python compiler's compile-time wrapper cannot assemble
+ * (a bad instruction): its error, with the text it assembled.  A body
+ * naming symbols (or calling words) is left to the other ways of running
+ * it. */
+static void ct_asm_check_assembles(CompileTimeVM *vm, const char *name, const char *body) {
+    static const char *const head[] = {"_ct_entry:", "push rbx", "push r12", "push r13", "push r14", "push r15",
+                                       "mov r12, rdi", "mov r13, rsi", "mov r14, rdx", "mov r15, rcx"};
+    static const char *const tail[] = {"_ct_save:", "mov [r14], r12", "mov [r15], r13", "pop r15", "pop r14",
+                                       "pop r13", "pop r12", "pop rbx", "ret"};
+    if (strstr(body, "rel ") || strstr(body, "rel[") || strstr(body, "extern ") || strstr(body, "call ")) return;
+    CBuf text = {0};
+    cbuf_puts(&text, "");
+    bool first = true;
+    for (size_t i = 0; i < ARRAY_LEN(head); i++) {
+        cbuf_puts(&text, first ? "" : "\n");
+        cbuf_puts(&text, head[i]);
+        first = false;
+    }
+    const char *p = body;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        char *line = ct_strndup(p, n);
+        char *semi = strchr(line, ';');
+        if (semi) *semi = 0;
+        char *start = line;
+        while (isspace((unsigned char)*start)) start++;
+        size_t len = strlen(start);
+        while (len && isspace((unsigned char)start[len - 1])) start[--len] = 0;
+        if (len) {
+            char *out = str_dup(strcmp(start, "ret") == 0 ? "jmp _ct_save" : start);
+            static const char *const sizes[] = {"qword", "dword", "word", "byte"};
+            for (size_t k = 0; k < ARRAY_LEN(sizes); k++) {
+                char *from = str_printf("%s [", sizes[k]);
+                char *to = str_printf("%s ptr [", sizes[k]);
+                char *next = str_replace_all(out, from, to);
+                free(out);
+                out = next;
+                free(from);
+                free(to);
+            }
+            cbuf_puts(&text, "\n");
+            cbuf_puts(&text, out);
+            free(out);
+        }
+        free(line);
+        p = eol ? eol + 1 : p + n;
+    }
+    for (size_t i = 0; i < ARRAY_LEN(tail); i++) {
+        cbuf_puts(&text, "\n");
+        cbuf_puts(&text, tail[i]);
+    }
+    uint8_t *bytes = NULL;
+    size_t len = 0;
+    g_ks_last_errno = 0;
+    int rc = l2_ks_assemble_quiet(text.data, &bytes, &len);
+    free(bytes);
+    if (rc != 0 && g_ks_last_errno > 0 && g_ks_last_errno != 144 /* KS_ERR_ASM_SYMBOL_MISSING */) {
+        /* (the further lines of the message as such) */
+        char *listing = str_replace_all(text.data, "\n", "\n[error+] ");
+        char *msg = str_printf("[ct-asm-failed] keystone failed for word '%s': %s\n[error+] --- asm ---\n[error+] %s\n"
+                               "[error+] --- end asm ---", name, g_ks_last_error ? g_ks_last_error : "unknown",
+                               listing);
+        free(listing);
+        free(text.data);
+        ct_trace_error(vm, msg);
+    }
+    free(text.data);
+}
+
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     if (!vm || !word || !word->name) return false;
     if (!asm_def || !asm_def->body) return false;
@@ -51198,6 +51405,8 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
         size_t len = 0;
         if (text && l2_ks_assemble_quiet(text, &bytes, &len) == 0 && bytes && len) {
             fn = l2_jit_install(bytes, len);
+        } else if (text) {
+            ct_asm_check_assembles(vm, word->name, asm_def->body);
         }
         free(bytes);
         free(text);
@@ -51684,6 +51893,8 @@ int l2_ks_assemble(const char *asm_src, uint8_t **out_buf, size_t *out_len) {
         int err = g_ks_state.errno_fn ? g_ks_state.errno_fn(g_ks_state.engine) : -1;
         const char *msg = (g_ks_state.strerror_fn && err >= 0)
                           ? g_ks_state.strerror_fn(err) : "unknown";
+        g_ks_last_errno = err;
+        g_ks_last_error = msg;
         if (!g_ks_quiet) {
             fprintf(stderr, "[error] l2_ks_assemble: keystone error %d: %s\n", err, msg);
         }

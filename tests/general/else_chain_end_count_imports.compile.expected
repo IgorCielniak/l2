@@ -1,0 +1,11 @@
+error[parser-unexpected-end]: unexpected 'end' at 8:5
+  --> else_chain_end_count_imports.sl:8:5
+    |
+  8 | foo end
+    |     ^^^
+    | = note: `end` must close an active definition or control block
+    |
+    = help: remove this `end` or add its matching opener earlier
+    = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+
+1 error(s) emitted

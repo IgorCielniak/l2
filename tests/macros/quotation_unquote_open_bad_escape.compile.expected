@@ -1,0 +1,36 @@
+error[syntax-splice-invalid]: unterminated '$(' in quotation at 14:39
+  --> quotation_unquote_open_bad_escape.sl:14:38
+     |
+  14 |     [ $( $k, =, $v:int ),+, end ] => `$( word $k $v end _ emit
+     |                                      ^
+     | = note: while parsing definition 'pairs'
+     | = note: while parsing macro 'pairs'
+     | = note: inside 'match' block opened at 13:3
+error[parser-unexpected-end]: unexpected 'end' at 15:3
+  --> quotation_unquote_open_bad_escape.sl:15:3
+     |
+  15 |   end
+     |   ^^^
+     | = note: `end` must close an active definition or control block
+     |
+     = help: remove this `end` or add its matching opener earlier
+     = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+error[parser-unexpected-end]: unexpected 'end' at 25:23
+  --> quotation_unquote_open_bad_escape.sl:25:23
+     |
+  25 | pairs a = 10 , b = 32 end
+     |                       ^^^
+     | = note: `end` must close an active definition or control block
+     |
+     = help: remove this `end` or add its matching opener earlier
+     = help: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> quotation_unquote_open_bad_escape.sl:32:1
+     |
+  32 | in
+     | ^^
+     | = note: a definition was opened but not closed before end-of-file
+     |
+     = help: add a matching `end` for the current definition
+
+4 error(s) emitted

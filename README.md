@@ -807,14 +807,18 @@ through an SSA form (static single assignment) instead of the stack cache. Its
 stack values, return-stack values (`for` counters) and `with` locals become values
 in registers, given out by linear scan over the whole word, across its branches
 and loops. Words of up to 64 operations are inlined into it (a word into itself
-once). On the form: value numbering, if-conversion to `cmov`, loop rotation,
+once), at most 2048 operations of inlined code a word. On the form: value numbering, if-conversion to `cmov`, loop rotation,
 addressing modes (a global's cells read and written as `[rel label + offset]`, a
 cell loaded, changed and stored back changed in place: `add qword [mem], 1`),
 stores to data stack cells that nothing reads after them dropped,
 folding of constants, tests that the tests above them settle (dropped, and a way
 into a join whose test it settles goes straight past it), bounds checks of one
-value fused, and a branch on `a and b` or `a or b` of tests made a compare and a
-jump per test. A call writes the stacks back to memory for the
+value fused, a branch on `a and b` or `a or b` of tests made a compare and a
+jump per test, loop-invariant code moved out of loops, counted loops of sums made
+into their closed forms and loops filling or copying memory into `rep stos` /
+`rep movs`, shrink-wrapping (a base case returns before the frame is made), and
+divisions by constants without the rounding fix-up where branches tell the
+dividend is 0 or more. A call writes the stacks back to memory for the
 word it calls (its effect comment, or what the stack-effect check found, says how
 many cells it takes and leaves), or for the C function it calls (an `extern`, not
 variadic). A word whose effect is known and whose code keeps within its own cells
@@ -825,8 +829,9 @@ Such a body may itself call words on the stack (it moves `r12` below its argumen
 for them, and keeps `rbx` and `r14` around each such call when it does not use them
 and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
 (dynamic calls such as `call` and `eval`, `pick` of a depth not known, variadic C
-functions, `match` on strings, list literals, a stack whose depth differs where
-code joins) is compiled as at `-O2`; `--ir-report` says which words went through the
+functions, `match` on strings or with guards of more than words, a stack whose depth
+differs where code joins) is compiled as at `-O2`, and so is every word under
+`--debug`, `--coverage`, `--check-dstack` or `--check-rstack`; `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.
 

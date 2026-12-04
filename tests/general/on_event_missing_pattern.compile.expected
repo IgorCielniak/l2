@@ -1,0 +1,7 @@
+error[parser-directive-invalid]: on-event requires an event pattern after the word definition
+  --> on_event_missing_pattern.sl:1:1
+    |
+  1 | on-event  {
+    | ^^^^^^^^
+
+1 error(s) emitted

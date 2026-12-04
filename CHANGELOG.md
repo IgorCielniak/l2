@@ -31,8 +31,77 @@ All notable changes to L2 are listed here, newest first.
   `--dump-ir` prints the form,
   `--ir-report` says which words took it or why not. `test.py --flags` passes compiler
   flags to every test.
+- `-O3` goes further: loop-invariant code motion; closed forms for counted loops of sums
+  (the loop gone) and `rep stos`/`rep movs` for loops filling or copying cells or
+  bytes; code hoisting of products and divisions made on several ways; loads known on
+  every way into a join taken as its parameter; dead stores dropped; shrink-wrapping
+  (a base case or fast path returns before the frame is made); facts from branches
+  (a value's sign, a value known nonzero) dropping the rounding of divisions by
+  constants and tests they settle; a remainder and quotient of the same operands from
+  one division; `:asm` words that keep to their cells read as code on registers (put
+  in place) or called with only the registers they name changed; `rswap` of the word's
+  own cells in registers; loads read from memory by the operation using them
+  (`add rax, [m]`, `imul r, [m], k`, `cmp qword [m], 0`); loop rotation; register
+  allocation hinting call arguments and results into their registers. Words are inlined
+  automatically up to 2048 operations a word. A word without an effect comment gets a
+  register body when its returns agree on one. `--ir-report` says why a word is not
+  called with its arguments in registers. `L2_IR_REGS=n` (testing) limits the registers
+  values may take.
+- stdlib: hma's first region (up to 1 MiB) is static storage in `.bss` and an emptied
+  region is kept as a spare for the next growth (a heap emptied and used again maps
+  nothing); hashmap's arrays are one mapping, a resize moves the entries in one pass,
+  and a map full of tombstones is rebuilt at its size; `strbuf_append_digits` writes
+  the digits at once; pool chunks double in size up to 1 MiB; `fput`/`fputln` (float.sl)
+  print printf's `%f` in L2 itself, byte-identical to glibc, so float programs link
+  statically.
+- examples: game_of_life and snake write each frame at once (bw_stdout), not a write per
+  cell.
+- Tools: the CI job o3-bench (each runtime benchmark built by l2c with `-O3` against
+  `-O2`, a program more than 10% slower fails); `tools/bench_runtime.py --vs-flags` and
+  `--compiler`; `tools/bench/runtime/json.sl`; `tools/test_diff_fuzz.py` fuzzes random
+  nests of blocks with `break`/`continue`; `test.py` builds the l2 library under a lock
+  (runs side by side).
 
 ### Fixes
+
+- `-O3`: a register body calling a word that reaches past the return stack cells the
+  body put there (`rswap` or `r>` of its caller's cells) is compiled on the stack (its
+  cells were left unswapped); code hoisting no longer leaves a division by -1 where it
+  traps, nor reads a product before it is made; a branch on `x ^ 0` reads its own flags;
+  a loop's closed form keeps the constants read after it.
+- The assembly pass's jump threading no longer follows a `jmp` to a register (a `jne` to
+  such a label became `jne rcx`), both compilers.
+- l2c read a file imported by two paths (`stdlib.sl` and `../stdlib/stdlib.sl`) twice,
+  its words redefined: imports are keyed by their real paths.
+- `.bss` with an `alignb` above 16 (`--coverage`'s counters) is laid out as nasm and ld
+  lay it out by the own assembler's ELF writer; l2c's compile-time memory for a data or
+  bss label keeps an `align` before it.
+- hashmap: an insert or a missing key's lookup in a map filled with tombstones never
+  ended. hma: `hinit` with a heap in use gave the new heap the static region over the
+  old heap's blocks; `hrealloc` shrinking in place left the rest unmerged beside a free
+  block.
+- A `with` block holding an else-chain split into blocks inside `begin ... again`, or
+  an `if` closed without an `end` of its own, is scanned for its `end` as the parser
+  reads it (both compilers).
+- `break`/`continue` out of a `match` clause leaves the clause's bindings at compile
+  time in l2c too.
+- An inline `main` is emitted, and the address of an inline word (`&name`) has a symbol
+  (nasm failed, both compilers).
+- The Python compile-time VM runs every test program (`--script`, `--ct-run-main` with
+  `L2_CT_RUN_VM=1`): the labels of `ct-output-append-bss` have addresses, among others.
+- l2c's native stacks (an `:asm` word run at compile time) have a page of zeros above
+  their top: code reading past it faulted the compiler at times.
+- l2c reads float literals as the Python compiler does (`1e-310`, `1e400`, `_` between
+  digits; no hex floats), and the Python compiler keeps `-0.0` and `0.0` apart.
+- A `goto` naming no label of its definition is `parser-label-invalid` in both
+  compilers.
+- The two compilers report the same errors, at the same places, with the same
+  compile-time events, for malformed programs found by mutation fuzzing: modifiers
+  (`inline`, `preserve`) not followed by a definition (an import line too), imports
+  and flags directives, unclosed definitions, `with` blocks and quotations, `$( ... )`
+  splices, `match` outside a definition, `set-body` and `register-source` errors,
+  failing or unfit event handlers (reported once, with their subscription), rewrite
+  rules, effect clauses of `:asm` words and compile-time recursion limits.
 
 - hma.sl: a block whose size with its 16 bytes is a whole number of pages (`2097136
   halloc`) gets a region big enough for it (halloc returned 0); a region's list node is

@@ -9498,8 +9498,37 @@ static RwPiece rw_parse_piece(CompileTimeVM *vm, const char *piece) {
     return out;
 }
 
+/* A value as Python's repr() shows it, for messages that name a bad
+ * argument as the Python compiler's (strings, integers, nil and lists of
+ * them; other kinds by their type name). */
+static char *ct_py_repr(CtValue v) {
+    switch (v.kind) {
+    case CT_NIL: return str_dup("None");
+    case CT_INT: return str_printf("%lld", (long long)v.as.i64);
+    case CT_STR: return py_repr(v.as.str ? v.as.str : "", v.as.str ? strlen(v.as.str) : 0);
+    case CT_LIST: {
+        char *out = str_dup("[");
+        for (size_t i = 0; i < v.as.list->items.len; i++) {
+            char *item = ct_py_repr(v.as.list->items.data[i]);
+            char *more = str_printf("%s%s%s", out, i ? ", " : "", item);
+            free(item);
+            free(out);
+            out = more;
+        }
+        char *done = str_printf("%s]", out);
+        free(out);
+        return done;
+    }
+    default: return str_dup(ct_kind_name(v.kind));
+    }
+}
+
+static StrVec rw_strings_of(CompileTimeVM *vm, CtValue v, const char *what);
 static StrVec rw_pop_strings(CompileTimeVM *vm, const char *what) {
-    CtValue v = ct_pop(vm);
+    return rw_strings_of(vm, ct_pop(vm), what);
+}
+
+static StrVec rw_strings_of(CompileTimeVM *vm, CtValue v, const char *what) {
     if (v.kind != CT_LIST) {
         char *msg = str_printf("rewrite %s must be a list of strings, got %s", what, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
@@ -10100,10 +10129,29 @@ static int64_t rw_pop_handle(CompileTimeVM *vm, const char *word) {
     return v.as.i64;
 }
 
+/* A rule's name, pattern and replacement, checked in that order (as the
+ * Python compiler's). */
+static const char *rw_pop_rule(CompileTimeVM *vm, const char *word, bool named, StrVec *pattern, StrVec *replacement) {
+    CtValue repl = ct_pop(vm);
+    CtValue pat = ct_pop(vm);
+    const char *name = NULL;
+    if (named) {
+        CtValue v = ct_pop(vm);
+        if (v.kind != CT_STR || !v.as.str[0]) {
+            char *shown = ct_py_repr(v);
+            char *msg = str_printf("[rewrite-name-invalid] %s: rule name must be a nonempty string, got %s", word, shown);
+            ct_trace_error(vm, msg);
+        }
+        name = v.as.str;
+    }
+    *pattern = rw_strings_of(vm, pat, "pattern");
+    *replacement = rw_strings_of(vm, repl, "replacement");
+    return name;
+}
+
 static void ct_rw_add(CompileTimeVM *vm, int stage, bool named, const char *word) {
-    StrVec replacement = rw_pop_strings(vm, "replacement");
-    StrVec pattern = rw_pop_strings(vm, "pattern");
-    const char *name = named ? rw_pop_name(vm, word, "rule name") : NULL;
+    StrVec replacement, pattern;
+    const char *name = rw_pop_rule(vm, word, named, &pattern, &replacement);
     ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_REWRITE, rw_register(vm, stage, name, pattern, replacement, NULL)));
 }
 
@@ -10117,9 +10165,8 @@ static void ct_intrinsic_rw_add_grammar_named(CompileTimeVM *vm) {
 }
 
 static void ct_lang_rw_add(CompileTimeVM *vm, int stage, const char *word) {
-    StrVec replacement = rw_pop_strings(vm, "replacement");
-    StrVec pattern = rw_pop_strings(vm, "pattern");
-    const char *name = rw_pop_name(vm, word, "rule name");
+    StrVec replacement, pattern;
+    const char *name = rw_pop_rule(vm, word, true, &pattern, &replacement);
     LangPack *pack = ct_pop_pack(vm, word);
     ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_REWRITE, rw_register(vm, stage, name, pattern, replacement, pack->name)));
 }
@@ -13378,10 +13425,9 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
                    && strcmp(lx, "compile-only") != 0 && strcmp(lx, "runtime") != 0) {
             ok = false;
         }
-        if (!ok) {
-            g_pending_error_code = "definition-source-invalid";
-            ct_trace_error(vm, "ct-definition-register-source source must contain only word or :asm definitions");
-        }
+        /* (the parse's own error comes first, as the Python compiler's,
+         * which parses the source before it looks at what it holds) */
+        if (!ok) scanned = false;
     }
     size_t forms_before = parser->module.forms.len;
     g_quiet_word_compile++;     /* registered, not compiled: no word.compile events (as in Python) */
@@ -13409,12 +13455,9 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
     }
     g_quiet_word_compile--;
     g_cand_register_quiet--;
-    for (size_t i = forms_before; i < parser->module.forms.len && !scanned; i++) {
-        Form *form = &parser->module.forms.data[i];
-        if (form->kind == FORM_DEF && !strcmp(((Definition *)form->ptr)->name, "<top>")) {
-            g_pending_error_code = "definition-source-invalid";
-            ct_trace_error(vm, "ct-definition-register-source source must contain only word or :asm definitions");
-        }
+    if (!scanned) {
+        g_pending_error_code = "definition-source-invalid";
+        ct_trace_error(vm, "ct-definition-register-source source must contain only word or :asm definitions");
     }
     CtList *handles = ct_list_new();
     for (size_t i = forms_before; i < parser->module.forms.len; i++) {
@@ -16699,9 +16742,10 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
  * saves r13 and checks it at each return (a word using `jmp` may leave for
  * good or loop within itself, which cannot be told apart: not checked). */
 /* ---- The SSA form (-O3, l2c only) ---------------------------------------
- * A word whose code, with the words it inlines, is plain stack code (the
- * words the stack cache models, integer literals, `with` locals, if/else,
- * loops, for loops) and calls nothing is compiled through an SSA form: the
+ * A word whose code, with the words it inlines, is stack code the form
+ * models (the words the stack cache models, literals, `with` locals,
+ * if/else, loops, for loops, match, calls of words and C functions whose
+ * effects are known) is compiled through an SSA form: the
  * data stack and the return stack become values, `with` locals variables,
  * each label a block whose parameters are what the stacks and the locals
  * hold there; registers are then handed out by linear scan.  Any other word
@@ -41647,6 +41691,23 @@ static void parser_run_loop_body(Parser *parser) {
             }
         end_closes_frame:
             if (parser->control_len && parser->control_stack[parser->control_len - 1].frame) {
+                /* (frames of the kinds `end` does not close, as the Python
+                 * compiler checks them: compile-time code's too) */
+                const char *ftype = parser->control_stack[parser->control_len - 1].type;
+                if (ftype && strcmp(ftype, "begin") == 0) {
+                    fprintf(stderr, "[error] [parser-control-mismatch] 'begin' loops close with 'again', not 'end'\n");
+                    exit(1);
+                }
+                if (ftype && strcmp(ftype, "while_open") == 0) {
+                    fprintf(stderr, "[error] [parser-control-mismatch] 'while' loop has no 'do': write "
+                                    "'while <condition> do <body> end'\n");
+                    exit(1);
+                }
+                if (ftype && strcmp(ftype, "list") == 0) {
+                    fprintf(stderr, "[error] [parser-control-mismatch] 'end' inside an unclosed '[' list literal "
+                                    "(missing ']')\n");
+                    exit(1);
+                }
                 parser_close_ct_frame(parser);
                 continue;
             }
@@ -42507,6 +42568,8 @@ static void parser_parse_quotation(Parser *parser) {
     g_quote_parser = parser;
     Token open = parser->last_token;
     size_t start_pos = parser->pos;
+    Token bad_escape = {0};
+    bool has_bad_escape = false;
     TokenVec inner;
     VEC_INIT(&inner);
     int depth = 0;
@@ -42531,14 +42594,12 @@ static void parser_parse_quotation(Parser *parser) {
             exit(1);
         }
         if (depth == 0 && strcmp(tok.lexeme, "`") == 0) break;
-        /* Escapes: \$name, \` and \\ only (as in the Python compiler). */
+        /* Escapes: \$name, \` and \\ only (as in the Python compiler; a
+         * bad one is reported after the `$( )` expressions are checked). */
         if (depth == 0 && tok.lexeme[0] == '\\' && strcmp(tok.lexeme, "\\`") != 0 && strcmp(tok.lexeme, "\\\\") != 0
-            && !(tok.lexeme[1] == '$' && tok.lexeme[2])) {
-            g_diag_at = tok;
-            g_diag_at_set = true;
-            fprintf(stderr, "[error] [syntax-escape-invalid] invalid escape '%s' in quotation at %s; only \\$name, "
-                            "\\` and \\\\ are allowed\n", tok.lexeme, parser_token_at(parser, tok));
-            exit(1);
+            && !(tok.lexeme[1] == '$' && tok.lexeme[2]) && !has_bad_escape) {
+            bad_escape = tok;
+            has_bad_escape = true;
         }
         VEC_PUSH(&inner, tok);
         if (depth > 0) {
@@ -42566,6 +42627,37 @@ static void parser_parse_quotation(Parser *parser) {
                 }
             }
         }
+    }
+    for (size_t i = 0; i < inner.len; i++) {
+        if (!quote_opens_unquote(&inner, i)) continue;
+        int d = 0;
+        size_t close = i + 1;
+        for (; close < inner.len; close++) {
+            if (strcmp(inner.data[close].lexeme, "(") == 0) d++;
+            else if (strcmp(inner.data[close].lexeme, ")") == 0 && --d == 0) break;
+        }
+        if (close >= inner.len) {
+            /* (at the quotation; the parse goes on after its backtick, as
+             * the Python compiler's) */
+            g_diag_at = open;
+            g_diag_at_set = true;
+            g_error_token = open;
+            g_error_token_set = true;
+            parser->last_token = open;
+            fprintf(stderr, "[error] [syntax-splice-invalid] unterminated '$(' in quotation at %s\n",
+                    parser_token_at(parser, inner.data[i]));
+            parser->pos = start_pos;
+            g_quote_parse_error = true;
+            exit(1);
+        }
+        i = close;
+    }
+    if (has_bad_escape) {
+        g_diag_at = bad_escape;
+        g_diag_at_set = true;
+        fprintf(stderr, "[error] [syntax-escape-invalid] invalid escape '%s' in quotation at %s; only \\$name, "
+                        "\\` and \\\\ are allowed\n", bad_escape.lexeme, parser_token_at(parser, bad_escape));
+        exit(1);
     }
     QuoteTemplate *tpl = (QuoteTemplate *)xmalloc(sizeof(QuoteTemplate));
     tpl->parts = (QuotePart *)xmalloc((inner.len + 1) * sizeof(QuotePart));
@@ -43982,7 +44074,16 @@ static void parser_handle_token(Parser *parser, Token token) {
     }
     if (strcmp(token.lexeme, "inline") == 0) {
         Token next = parser_peek_token(parser);
-        if (!next.lexeme || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm") && strcmp(next.lexeme, "preserve"))) {
+        /* An import's text is spliced in where it stands: 'inline' before
+         * an import line is followed by the import, not the imported
+         * file's first word. */
+        bool other_file = false;
+        if (next.lexeme && token.src == parser->source && next.src == parser->source && parser->file_spans.len) {
+            int at = parser_span_of_line(parser, token.line), nx = parser_span_of_line(parser, next.line);
+            other_file = at >= 0 && nx >= 0 && at != nx && parser->file_spans.data[nx].local_start_line == 1;
+        }
+        if (!next.lexeme || other_file
+            || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm") && strcmp(next.lexeme, "preserve"))) {
             g_diag_at = token;
             g_diag_at_set = true;
             fprintf(stderr, "[error] [definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or "
@@ -44061,7 +44162,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         Token pattern_tok = parser_next_token(parser);
         if (!pattern_tok.lexeme || (subscribe && (strcmp(pattern_tok.lexeme, "{") == 0
                                                   || strcmp(pattern_tok.lexeme, "where") == 0))) {
-            fprintf(stderr, "[error] %s\n", subscribe ? "on-event requires an event pattern after the word definition"
+            fprintf(stderr, "[error] [parser-directive-invalid] %s\n", subscribe ? "on-event requires an event pattern after the word definition"
                                                       : "emit-event requires a non-empty event name");
             exit(1);
         }
@@ -49146,6 +49247,13 @@ int l2_cli(int argc, char **argv) {
      * know about them. */
     const char *opt_disable = getenv("L2_OPT_DISABLE");
     if (opt_disable && *opt_disable) no_cache = true;
+    /* --dump-ir and --ir-report print what the compile does: a cached
+     * build would print nothing. The IR testing switches, too, change the
+     * code where the cache cannot see them. */
+    if (g_ir_dump || g_ir_report) no_cache = true;
+    static const char *const ir_switches[] = {"L2_IR_REGS", "L2_IR_OFF", "L2_IR_SKIP", "L2_IR_NO_REGISTER_CALLS", NULL};
+    for (int k = 0; ir_switches[k]; k++)
+        if (getenv(ir_switches[k])) no_cache = true;
     bool library = strcmp(artifact, "exe") != 0;
     /* As the Python compiler: --fast-build compiles fastest (no
      * optimizations, no checks), -O0 has no optimizations but inlining of

@@ -1,0 +1,8 @@
+error[rewrite-name-invalid]: ct-rewrite-add-grammar-named: rule name must be a nonempty string, got []
+  --> ct_rewrite_name_invalid.sl:6:3
+    |
+  6 |   ct-rewrite-add-grammar-named drop
+    |   ^
+    | = note: compile-time stack: setup -> ct-rewrite-add-grammar-named
+
+1 error(s) emitted

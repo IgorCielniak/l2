@@ -1,0 +1,15 @@
+[warn] default control structure (while) has been overridden; using custom implementation
+[warn] default control structure (for) has been overridden; using custom implementation
+error[parser-control-mismatch]: 'while' loop has no 'do': write 'while <condition> do <body> end'
+  --> control_while_open_end.sl:28:1
+     |
+  28 | end
+     | ^^^
+     | = note: a control keyword tried to close a different control frame
+     | = note: while parsing definition 'main'
+     | = note: inside 'while_open' block opened at 5:26
+     |
+     = help: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`
+     = help: check source location notes for where the block was opened
+
+1 error(s) emitted

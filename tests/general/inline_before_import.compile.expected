@@ -1,0 +1,7 @@
+error[definition-modifier-invalid]: 'inline' must be followed by 'word', ':asm', or 'preserve'
+  --> inline_before_import.sl:1:16
+    |
+  1 | extern foo 1 0 inline
+    |                ^^^^^^
+
+1 error(s) emitted

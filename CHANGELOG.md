@@ -95,6 +95,11 @@ All notable changes to L2 are listed here, newest first.
   digits; no hex floats), and the Python compiler keeps `-0.0` and `0.0` apart.
 - A `goto` naming no label of its definition is `parser-label-invalid` in both
   compilers.
+- `--docs-html` lists the compile-time words again (the page had none since `syscall`
+  became one: it had no example), and says so on stderr when it leaves them out.
+- A program's own definition of an operator or stack word (`word pick ... end`) is what
+  compile-time code calls in l2c too, not l2c's built-in for the name.
+- `--dump-ir` and `--ir-report` print on a cached build too (they printed nothing).
 - The two compilers report the same errors, at the same places, with the same
   compile-time events, for malformed programs found by mutation fuzzing: modifiers
   (`inline`, `preserve`) not followed by a definition (an import line too), imports

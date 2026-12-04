@@ -95,6 +95,7 @@ class DocsHtmlTests(unittest.TestCase):
             proc = subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", "--docs-html", str(page)],
                                   cwd=ROOT, capture_output=True, text=True, timeout=300)
             self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn("compile-time reference left out", proc.stderr)
             html = page.read_text(encoding="utf-8")
         match = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)
         self.assertIsNotNone(match)

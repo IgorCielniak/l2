@@ -6040,7 +6040,10 @@ def build_docs_payload(
                 for entry in attach_ct_entry_line_numbers(ct_full_text, raw_entries):
                     if isinstance(entry, dict):
                         ct_entries.append(_ct_entry_to_payload(entry))
-        except Exception:
+        except Exception as exc:
+            # The page is still written, but say why its compile-time
+            # reference is empty (a word without a curated example).
+            print(f"[warn] compile-time reference left out: {exc}", file=sys.stderr)
             ct_entries = []
 
     ct_entries.sort(key=lambda item: str(item.get("name", "")).lower())
@@ -7259,6 +7262,7 @@ _OVERVIEW_OVERRIDES.update({
 _EXAMPLE_OVERRIDES.update({
     "ct-event-stream-enabled?": "ct-event-stream-enabled? puti cr",
     "ct-event-stream-set-enabled": "0 ct-event-stream-set-enabled drop",
+    "syscall": '1 "hi\\n" 3 1 syscall drop',
 })
 
 

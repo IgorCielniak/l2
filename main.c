@@ -1655,7 +1655,6 @@ struct Parser {
         char *begin_label;
         char *loop_label;
         char *break_label;      /* a `for`'s `break` target (after its end), made at the first break */
-        SourceLocation *with_loc;   /* a `with`: where its frame code is (its first name) */
         int line;
         int column;
         StrVec with_names;
@@ -2222,7 +2221,6 @@ static void parser_push_control(Parser *parser, const char *type) {
     parser->control_stack[parser->control_len].begin_label = NULL;
     parser->control_stack[parser->control_len].loop_label = NULL;
     parser->control_stack[parser->control_len].break_label = NULL;
-    parser->control_stack[parser->control_len].with_loc = NULL;
     parser->control_stack[parser->control_len].line = parser->has_last_token ? parser->last_token.line : 0;
     parser->control_stack[parser->control_len].column = parser->has_last_token ? parser->last_token.column : 0;
     VEC_INIT(&parser->control_stack[parser->control_len].with_names);
@@ -3890,17 +3888,23 @@ static bool emit_word_undefined(Word *word);
  * Python compiler, no word of that name exists (compile-time code cannot
  * call it; a constant expression of it folds with the stdlib's meaning).
  * Eval'd code has them. */
-static bool ct_word_bare_operator(const Word *word) {
+/* The operators and stack words with a compile-time built-in in l2c alone
+ * (the Python compiler runs the stdlib's :asm words for them). */
+static bool ct_operator_name(const char *name) {
     static const char *const names[] = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "not",
                                         "pick", ">r", "r>", "r@", "rdrop", "rpick", "rswap"};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        if (strcmp(name, names[i]) == 0) return true;
+    }
+    return false;
+}
+
+static bool ct_word_bare_operator(const Word *word) {
     if (!word || g_l2_eval_depth || !word->ct_intrinsic || word->definition || word->asm_def || word->is_extern || word->intrinsic
         || word->macro_body || word->macro_expansion) {
         return false;
     }
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
-        if (strcmp(word->name, names[i]) == 0) return true;
-    }
-    return false;
+    return ct_operator_name(word->name);
 }
 /* --check-rstack: words check their return stack at each return. */
 static bool emit_rstack_check = false;
@@ -4242,8 +4246,11 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     }
     /* (a running program runs a definition's own code: the built-in a
      * definition of the name inherits is compile-time code's) */
+    /* (an operator's own definition too: its built-in is l2c's alone, the
+     * Python compiler has none for the definition to inherit) */
     bool prefer_def = (word->definition && (word->immediate || (word->compile_only && !fast)
-                                            || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)));
+                                            || (vm->runtime_mode && strcmp(word->name, "__meta-runtime-source") != 0)
+                                            || ct_operator_name(word->name)));
     /* (an operator without its definition: unknown, as below) */
     bool bare = !vm->runtime_mode && ct_word_bare_operator(word);
     if (!prefer_def && word->ct_intrinsic && !bare) {
@@ -12002,6 +12009,7 @@ static const struct { const char *code, *category, *phase; } l2_code_registry[] 
     {"ct-loop-index-unavailable", "ct_execution_error", "ct-execution"},
     {"ct-map-immutable", "ct_execution_error", "ct-execution"},
     {"ct-map-key-invalid", "ct_execution_error", "ct-execution"},
+    {"ct-memory-limit", "ct_execution_error", "ct-execution"},
     {"ct-parser-error-raised", "parser_error", "parse"},
     {"ct-recursion-limit", "ct_execution_error", "ct-execution"},
     {"ct-rstack-unbalanced", "ct_execution_error", "ct-execution"},
@@ -12009,6 +12017,7 @@ static const struct { const char *code, *category, *phase; } l2_code_registry[] 
     {"ct-runtime-only-target", "ct_execution_error", "ct-execution"},
     {"ct-stack-overflow", "ct_execution_error", "ct-execution"},
     {"ct-stack-underflow", "ct_execution_error", "ct-execution"},
+    {"ct-time-limit", "ct_execution_error", "ct-execution"},
     {"ct-word-failed", "ct_execution_error", "ct-execution"},
     {"ct-word-unavailable", "ct_execution_error", "ct-execution"},
     {"definition-argument-invalid", "definition_error", "definition"},
@@ -12734,7 +12743,14 @@ static CtValue word_record(Parser *parser, Word *word) {
 static Word *ct_pop_definition_target(CompileTimeVM *vm, const char *word, bool by_name) {
     if (by_name) {
         const char *name = ct_pop_definition_string(vm, word, "name");
-        return dictionary_lookup(vm->dictionary, name);
+        Word *found = dictionary_lookup(vm->dictionary, name);
+        /* A name only mentioned so far (an entry with nothing behind it)
+         * is no definition, as in the Python compiler. */
+        if (found && !found->definition && !found->asm_def && !found->is_extern && !found->macro_body
+            && !found->macro_expansion && !found->ct_intrinsic && !found->intrinsic && !found->ct_definition
+            && !found->ct_asm_def)
+            return NULL;
+        return found;
     }
     CtValue v = ct_pop(vm);
     if (v.kind != CT_HANDLE || v.sub != CT_HANDLE_DEFINITION) {
@@ -16943,7 +16959,7 @@ static bool ir_frames_same(const IrState *a, const IrState *c) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -16968,7 +16984,7 @@ static int ir_entry(IrBuilder *b, int k) {
     if (g_ir_regmode && k >= g_ir_reg_in) ir_fail(b, str_dup("reads below its arguments"));
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -39134,6 +39150,11 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "category: ct_execution_error, phase: ct-execution\n"
      "\n"
      "Code running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n"},
+    {"ct-memory-limit",
+     "ct-memory-limit\n"
+     "category: ct_execution_error, phase: ct-execution\n"
+     "\n"
+     "Parsing and the compile-time code it runs needed more memory than --ct-memory-limit allows (8192 MB by default), or compile-time code could not map the memory it asked for.\n"},
     {"ct-note-raised",
      "ct-note-raised\n"
      "kind: warning\n"
@@ -39177,6 +39198,11 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "note: a compile-time word popped more values than were available\n"
      "help: check the stack effect of preceding words\n"
      "help: add missing literals/values before this operation\n"},
+    {"ct-time-limit",
+     "ct-time-limit\n"
+     "category: ct_execution_error, phase: ct-execution\n"
+     "\n"
+     "Parsing and the compile-time code it runs took longer than --ct-time-limit allows: usually a compile-time loop that does not end.\n"},
     {"ct-warning-raised",
      "ct-warning-raised\n"
      "kind: warning\n"
@@ -41823,7 +41849,8 @@ static void parser_run_loop_body(Parser *parser) {
                     Op leave = {0};
                     leave.kind = OP_WORD;
                     leave.data.word = str_dup("__with_leave");
-                    leave.loc = parser->control_stack[parser->control_len - 1].with_loc;
+                    /* (at the block's `end`, as the Python compiler) */
+                    leave.loc = location_for_token(parser, token);
                     parser_emit_op(parser, leave);
                     StrVec *with_names = &parser->control_stack[parser->control_len - 1].with_names;
                     for (size_t i = 0; i < with_names->len; i++) {
@@ -43836,7 +43863,6 @@ static void parser_handle_with(Parser *parser, Token with_token) {
 
     parser_push_control(parser, "with");
     parser->control_stack[parser->control_len - 1].with_names = names;
-    parser->control_stack[parser->control_len - 1].with_loc = enter_op.loc;
     /* Fill the frame from the stack: the last name takes the top value. */
     TokenVec injected;
     VEC_INIT(&injected);

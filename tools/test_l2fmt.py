@@ -101,6 +101,10 @@ class FormatterTests(unittest.TestCase):
         self.assertGreater(len(files), 100)
         for path in files:
             text = path.read_text()
+            try:
+                tokens(text)
+            except Exception:
+                continue        # a test of a lexer error: no tokens to keep
             out = l2fmt.format_text(text)
             self.assertEqual(tokens(out), tokens(text), path)
             self.assertEqual(l2fmt.format_text(out), out, path)

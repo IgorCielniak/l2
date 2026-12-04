@@ -706,7 +706,7 @@ _register_codes("ct_execution_error", "ct-execution", (
     "ct-rstack-unbalanced",
     "ct-event-handler-invalid", "tokenizer-config-invalid", "py-definition-failed",
     "static-assertion-failed", "event-bus-disabled", "syntax-binding-unbound", "syntax-splice-invalid",
-    "emit-no-input",
+    "emit-no-input", "ct-time-limit", "ct-memory-limit",
 ))
 _register_codes("ct_diagnostic", "ct-diagnostic", ("ct-diagnostic-raised",))
 _register_codes("recovery_error", "recovery", (
@@ -910,6 +910,10 @@ _DIAGNOSTIC_EXPLAIN: Dict[str, str] = {
                       "call or jmp.  The stdlib's own words still work.",
     "ct-recursion-limit": "Compile-time code called itself, directly or not, more deeply than --ct-max-depth allows "
                           "(1000 nested calls by default): usually a recursive word or macro without a base case.",
+    "ct-time-limit": "Parsing and the compile-time code it runs took longer than --ct-time-limit allows: usually "
+                     "a compile-time loop that does not end.",
+    "ct-memory-limit": "Parsing and the compile-time code it runs needed more memory than --ct-memory-limit allows "
+                       "(8192 MB by default), or compile-time code could not map the memory it asked for.",
 }
 
 
@@ -22454,6 +22458,13 @@ def _apply_body(vm: CompileTimeVM, word: str, candidate: Word, body_tokens: Synt
         target.definition = replacement
 
     vm.dictionary.update(candidate, install)
+    # The new body takes the old one's place in the module (emitted where
+    # the word was defined, as in l2c).
+    forms = vm.parser.context_stack[0].forms if vm.parser.context_stack else []
+    for index, form in enumerate(forms):
+        if form is definition:
+            forms[index] = replacement
+            break
 
 
 def _ct_pop_body_syntax(vm: CompileTimeVM, word: str) -> Syntax:

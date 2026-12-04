@@ -1,0 +1,13 @@
+error[emission-unknown-word]: unknown word 'rf'
+  --> ct_set_body_by_name_mentioned.sl:9:11
+    |
+  9 | word main rf puti cr 0 end
+    |           ^
+    | = note: runtime emission could not resolve the referenced word
+    | = note: while emitting 'main'
+    |
+    = help: did you mean 'r>'?
+    = help: check spelling and ensure the word is defined/imported before use
+    = help: if this word is compile-time only, avoid calling it from runtime code
+
+1 error(s) emitted

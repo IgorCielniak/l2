@@ -23,7 +23,9 @@ PYTHON ?= python3
 BUILD := build
 ROOT := $(CURDIR)
 SHARE := $(PREFIX)/share/l2
-VERSION := $(shell sed -n 's/^#define L2_VERSION "\(.*\)"/\1/p' main.c)
+# No version numbers: the commit is the version (--version, libl2.pc, an
+# install's COMMIT file).
+VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so
 
@@ -110,6 +112,7 @@ install: $(BUILD)/install/l2c $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so
 	cp -r stdlib libs $(DESTDIR)$(SHARE)/
 	install -m 644 main.py l2_main.py l2_client.py docs.py $(DESTDIR)$(SHARE)/
 	install -m 755 l2 $(DESTDIR)$(SHARE)/l2
+	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
 	install -d $(DESTDIR)$(SHARE)/tools/gdb
 	install -m 644 tools/gdb/l2.py $(DESTDIR)$(SHARE)/tools/gdb/l2.py
 	install -m 755 tools/l2prof.py tools/l2cov.py tools/l2fmt.py tools/l2lsp.py $(DESTDIR)$(SHARE)/tools/

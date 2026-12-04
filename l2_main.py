@@ -2509,8 +2509,28 @@ def _make_loc(path: Path, line: int, column: int) -> SourceLocation:
 
 _READER_REGEX_CACHE: Dict[Tuple[str, ...], "re.Pattern[str]"] = {}
 
-# The language and toolchain version (both compilers print it with --version).
-L2_VERSION = "0.1.0"
+def l2_version() -> str:
+    """L2 has no version numbers: the toolchain is the commit it is built
+    from (both compilers print it with --version).  The checkout's HEAD
+    (with -dirty when files differ from it), else the COMMIT file an install
+    writes, else "unknown"."""
+    import subprocess
+    root = Path(__file__).resolve().parent
+
+    def git(*args: str) -> str:
+        try:
+            proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return proc.stdout.splitlines()[0].strip() if proc.returncode == 0 and proc.stdout.strip() else ""
+
+    head = git("rev-parse", "--short=12", "HEAD")
+    if head:
+        return head + ("-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
+    try:
+        return (root / "COMMIT").read_text().strip() or "unknown"
+    except OSError:
+        return "unknown"
 
 # The lints (off by default; -W NAME, -W all or --lint), in report order.
 _LINT_NAMES = ("self-recursion", "unreachable", "idiom", "typed-effects", "exit-code", "main-effect", "unused",
@@ -35181,7 +35201,7 @@ def _cli_run(
             args.libs.append(lib_tok)
 
     if args.version:
-        print(f"l2 {L2_VERSION} (main.py)")
+        print(f"l2 {l2_version()} (main.py)")
         return 0
     ct_vm = args.ct_vm or os.environ.get("L2_CT_VM", "") or "python"
     if ct_vm not in ("python", "c"):

@@ -1,9 +1,16 @@
 # Changelog
 
-All notable changes to L2 are listed here, newest first.
+All notable changes to L2 are listed here, newest first. L2 has no version
+numbers: a build is the commit it comes from, which both compilers print with
+`--version` (`l2 <commit> (l2c)`, with `-dirty` for a checkout with changes).
 
-## Unreleased
+## Since f7029d114386 (2026-12-01)
 
+- No version numbers: `--version` prints the commit a build comes from (both compilers,
+  `-dirty` with uncommitted changes; an install records it in `share/l2/COMMIT`), as do
+  the man pages, `libl2.pc` and the language server.
+- CI runs on Forgejo Actions (`.forgejo/workflows/test.yml`, containers on a `docker`
+  runner), with a job for `make warnings` added.
 - An `align` in code pads with long nops (at most two for 16 bytes), the same bytes
   from NASM (run with smartalign, `alignmode p6`) and from the own assemblers, not up
   to 15 one-byte nops that code falling into an aligned label ran one by one.
@@ -166,10 +173,9 @@ All notable changes to L2 are listed here, newest first.
   (`--runtime-timeout`, or the test's `runtime_timeout`): a program that hangs
   fails its test instead of stopping the suite.
 
-## 0.1.0
+## Up to f7029d114386 (2026-12-01)
 
-The first version: what L2 has, by area. Both compilers print it as their
-version (`python3 main.py --version`, `build/l2c --version`).
+What L2 had at that commit, by area.
 
 ### Language
 

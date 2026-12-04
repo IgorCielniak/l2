@@ -87,8 +87,8 @@ def main() -> int:
     import l2_main
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "man"
     (target / "man1").mkdir(parents=True, exist_ok=True)
-    (target / "man1" / "l2c.1").write_text(l2c_page(l2_main.L2_VERSION))
-    (target / "man1" / "l2.1").write_text(l2_page(l2_main.L2_VERSION))
+    (target / "man1" / "l2c.1").write_text(l2c_page(l2_main.l2_version()))
+    (target / "man1" / "l2.1").write_text(l2_page(l2_main.l2_version()))
     print(f"[info] wrote {target}/man1/l2c.1 and l2.1")
     return 0
 

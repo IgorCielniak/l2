@@ -14187,7 +14187,6 @@ static long emit_dstack_bytes = 65536, emit_rstack_bytes = 65536;
 static bool emit_pie = false, emit_libc_main = false;
 /* The language and toolchain version (both compilers print it with
  * --version). */
-#define L2_VERSION "0.1.0"
 /* --annotate-asm: the source line of the code that follows, as a comment. */
 static bool emit_annotate = false;
 static bool emit_stack_guard = false, emit_crash_handler = false, emit_check_dstack = false;
@@ -34771,6 +34770,61 @@ static char *l2_default_root_dir(void) {
     return str_dup(".");
 }
 
+/* One line of a shell command's output (its newline dropped), or NULL. */
+static char *shell_line(const char *cmd) {
+    FILE *pipe = popen(cmd, "r");
+    if (!pipe) return NULL;
+    char line[256];
+    bool got = fgets(line, sizeof line, pipe) != NULL;
+    pclose(pipe);
+    if (!got) return NULL;
+    line[strcspn(line, "\r\n")] = '\0';
+    return line[0] ? str_dup(line) : NULL;
+}
+
+/* L2 has no version numbers: the toolchain is the commit it is built from.
+ * The checkout's HEAD (with -dirty when files differ from it), else the
+ * COMMIT file an install writes, else "unknown" (as main.py's). */
+static char *l2_version(void) {
+    char *root = l2_default_root_dir();
+    CBuf quoted = {0};
+    cbuf_puts(&quoted, "'");
+    for (const char *c = root; *c; c++) {
+        if (*c == '\'') cbuf_puts(&quoted, "'\\''");
+        else cbuf_putn(&quoted, c, 1);
+    }
+    cbuf_puts(&quoted, "'");
+    char *cmd = str_printf("git -C %s rev-parse --short=12 HEAD 2>/dev/null", quoted.data);
+    char *head = shell_line(cmd);
+    free(cmd);
+    if (head) {
+        cmd = str_printf("git -C %s status --porcelain --untracked-files=no 2>/dev/null", quoted.data);
+        char *dirty = shell_line(cmd);
+        free(cmd);
+        if (dirty) {
+            char *marked = str_printf("%s-dirty", head);
+            free(head);
+            free(dirty);
+            head = marked;
+        }
+    } else {
+        char *path = str_printf("%s/COMMIT", root);
+        FILE *f = fopen(path, "r");
+        free(path);
+        if (f) {
+            char line[256];
+            if (fgets(line, sizeof line, f)) {
+                line[strcspn(line, "\r\n")] = '\0';
+                if (line[0]) head = str_dup(line);
+            }
+            fclose(f);
+        }
+    }
+    free(quoted.data);
+    free(root);
+    return head ? head : str_dup("unknown");
+}
+
 /* The file whose import is being resolved (its own name is skipped), or
  * NULL. */
 static const char *g_resolve_importer = NULL;
@@ -48944,7 +48998,9 @@ int l2_cli(int argc, char **argv) {
             continue;
         }
         if (strcmp(arg, "--version") == 0) {
-            printf("l2 %s (l2c)\n", L2_VERSION);
+            char *version = l2_version();
+            printf("l2 %s (l2c)\n", version);
+            free(version);
             return 0;
         }
         if (strcmp(arg, "--diagnostics-format") == 0 && i + 1 < argc) {

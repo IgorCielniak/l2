@@ -357,7 +357,7 @@ class Server:
             "renameProvider": True,
             "documentSymbolProvider": True,
             "documentFormattingProvider": True,
-        }, "serverInfo": {"name": "l2lsp", "version": "0.1.0"}}
+        }, "serverInfo": {"name": "l2lsp", "version": l2_main.l2_version()}}
 
     def did_change(self, uri: str, text: str) -> None:
         self.documents[uri] = text

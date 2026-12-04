@@ -8,6 +8,7 @@ run, test, shebang scripts)."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -59,9 +60,21 @@ class CliToolTests(unittest.TestCase):
         return outs[0]
 
     def test_version(self) -> None:
+        """--version prints the commit the toolchain is built from (no
+        version numbers): the same in both compilers."""
+        import subprocess
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                              text=True).stdout.strip()
+        versions = set()
         for name, cmd in compilers():
             proc = run(cmd + ["--version"], self.dir)
-            self.assertEqual(proc.stdout.strip(), f"l2 0.1.0 ({'main.py' if name == 'python' else 'l2c'})")
+            match = re.fullmatch(r"l2 (\S+) \((main\.py|l2c)\)", proc.stdout.strip())
+            self.assertIsNotNone(match, proc.stdout)
+            self.assertEqual(match.group(2), "main.py" if name == "python" else "l2c")
+            versions.add(match.group(1))
+            if head:
+                self.assertTrue(match.group(1).startswith(head), proc.stdout)
+        self.assertEqual(len(versions), 1, versions)
 
     def test_ct_run_main_status(self) -> None:
         """--ct-run-main exits with main's status (128 + N for signal N) and

@@ -279,8 +279,9 @@ class CliToolTests(unittest.TestCase):
             self.assertIn(expected, out)
 
     def test_l2_entry_point(self) -> None:
-        for flag in ([], ["--l2c"]) if L2C.exists() else ([],):
-            name = "demo" + ("_c" if flag else "")
+        # l2c by default (when built), the deprecated Python compiler, -O3
+        for flag in ([], ["--python"], ["--release"]) if L2C.exists() else ([],):
+            name = "demo" + (flag[0].replace("-", "_") if flag else "")
             proc = run([str(L2), "new", name], self.dir)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             project = self.dir / name

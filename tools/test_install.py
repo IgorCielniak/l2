@@ -37,7 +37,7 @@ class InstallTests(unittest.TestCase):
                                   text=True, timeout=300)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(subprocess.run([str(work / "p")], capture_output=True, text=True).stdout, "installed\n")
-            for flag in ([], ["--l2c"]):
+            for flag in ([], ["--python"]):
                 proc = subprocess.run([str(prefix / "bin" / "l2"), "run", *flag, "p.sl"], cwd=work,
                                       capture_output=True, text=True, timeout=300, env=env)
                 self.assertEqual((proc.returncode, proc.stdout), (0, "installed\n"), proc.stderr)

@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The Python compiler (`main.py`) is deprecated: `l2c` is the compiler. The Python one
+  stays as the reference the tests compare `l2c` with and gets no new features; it
+  says so on a terminal (`L2_NO_DEPRECATION=1` silences it). The `l2` command runs
+  `l2c` (`--python` or `L2_COMPILER=python` for `main.py`, which it also falls back to
+  without an `l2c`), and `l2 build --release` (`run`, ...) builds with `-O3`.
 - No version numbers: `--version` prints the commit a build comes from (both compilers,
   `-dirty` with uncommitted changes; an install records it in `share/l2/COMMIT`), as do
   the man pages, `libl2.pc` and the language server.

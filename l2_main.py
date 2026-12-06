@@ -34748,7 +34748,7 @@ def _cli_run(
     event_observer: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> int:
     import argparse
-    parser = argparse.ArgumentParser(description="L2 compiler driver")
+    parser = argparse.ArgumentParser(description="L2 compiler driver (deprecated: l2c, built by make, is the compiler; this one is kept as the reference the tests compare it with)")
     parser.add_argument(
         "source",
         type=Path,

@@ -25,10 +25,11 @@
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags "-o
-build/app -O2"`) and whose imports are the program.  The Python compiler
-(main.py) builds by default; L2_COMPILER=l2c, or --l2c before the command's
-other options, uses build/l2c.  A file starting with `#!/usr/bin/env -S l2
-run` runs as a script.
+build/app -O2"`) and whose imports are the program.  l2c (build/l2c, an
+installed one, or one on the PATH) builds; `--release` before the command's
+other options builds with -O3.  The Python compiler (main.py) is deprecated:
+--python (or L2_COMPILER=python) still uses it, and so does l2 when there is
+no l2c.  A file starting with `#!/usr/bin/env -S l2 run` runs as a script.
 """
 
 from __future__ import annotations
@@ -50,17 +51,36 @@ if not L2C.exists():
     L2C = beside if beside.exists() else Path(shutil.which("l2c") or L2C)
 
 
+def python_notice() -> None:
+    if sys.stderr.isatty() and not os.environ.get("L2_NO_DEPRECATION"):
+        sys.stderr.write("l2: note: the Python compiler (main.py) is deprecated; l2c is the compiler "
+                         "(make builds it)\n")
+
+
 def compiler_cmd(args: list) -> tuple:
-    """The compiler's command line and the arguments left after --l2c."""
-    use_c = os.environ.get("L2_COMPILER", "") in ("l2c", "c")
+    """The compiler's command line (l2c, or the deprecated main.py) and the
+    arguments left after the driver's own options (--l2c, --python,
+    --release: -O3, which only l2c has)."""
+    choice = os.environ.get("L2_COMPILER", "")
+    use_c = choice not in ("python", "py", "main.py")
+    explicit_c = choice in ("l2c", "c")
     if "--l2c" in args:
-        use_c = True
-        args = [a for a in args if a != "--l2c"]
-    if use_c:
-        if not L2C.exists():
+        use_c = explicit_c = True
+    if "--python" in args:
+        use_c = explicit_c = False
+    release = "--release" in args
+    args = [a for a in args if a not in ("--l2c", "--python", "--release")]
+    if use_c and not L2C.exists():
+        if explicit_c:
             sys.exit(f"l2: {L2C} does not exist (build it with make)")
-        return [str(L2C)], args
-    return [sys.executable, str(MAIN)], args
+        use_c = False
+    if use_c:
+        return [str(L2C)] + (["-O3"] if release else []), args
+    python_notice()
+    os.environ["L2_NO_DEPRECATION"] = "1"      # (said once, here)
+    if release:
+        sys.stderr.write("l2: note: --release builds with -O2 under the Python compiler (-O3 is l2c's)\n")
+    return [sys.executable, str(MAIN)] + (["-O2"] if release else []), args
 
 
 def find_project(start: Path) -> Path | None:

@@ -1,9 +1,13 @@
 # Contributing to L2
 
-L2 has two compilers for one language: the Python compiler (`main.py`, which
-drives `l2_main.py`) and `l2c`, built from `main.c` (which is also the runtime
-library `libl2`). Most changes touch both, and the test suite checks that they
-agree. This file says how to build, how to run the tests, and what a change needs.
+L2 has two compilers for one language: `l2c`, built from `main.c` (which is also
+the runtime library `libl2`), and the Python compiler (`main.py`, which drives
+`l2_main.py`). The Python compiler is **deprecated**: it is kept as the reference
+implementation, and the test suite still checks that the two agree (diagnostics,
+compile-time events, assembly up to `-O2`), so a change to the language or to
+`-O0`..`-O2` code still touches both; new features (`-O3` and what comes after) go
+into `l2c` alone. This file says how to build, how to run the tests, and what a
+change needs.
 
 ## Building
 

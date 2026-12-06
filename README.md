@@ -55,14 +55,14 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 **Required:**
 
-- Python 3.12+
+- A C compiler (`cc`), to build `l2c` (the compiler) and the runtime library `libl2`
+- Python 3.12+ (the `l2` command, the tools and the test runner)
 - NASM (Netwide Assembler)
 - GNU binutils (`ld`)
 - Linux x86-64
 
 **Optional:**
 
-- A C compiler (`cc`), to build `l2c` and the runtime library `libl2`.
 - `keystone-engine` is used by the runtime JIT path when available. The repo vendors a copy and the build script can fetch it automatically, so the JIT is available in typical local builds without a system-wide Keystone install.
 
 ### Your First L2 Program
@@ -82,21 +82,22 @@ end
 Hello, World!
 ```
 
-Compile and run:
+Build the compiler once (`make` writes `build/l2c`, `build/libl2.a` and
+`build/libl2.so`), then compile and run:
 
 ```bash
-python3 main.py hello.sl -o hello
-./hello
-```
-
-The second compiler, `l2c`, takes the same command line and builds the same
-program; it is written in C and needs a C compiler to build (see
-[l2c: the compiler in C](#l2c-the-compiler-in-c)):
-
-```bash
-bash tools/build_l2_lib.sh
+make
 ./build/l2c hello.sl -o hello
+./hello
+./l2 run hello.sl              # or: build and run in one step
+./l2 build --release hello.sl  # -O3, for a release build
 ```
+
+The Python compiler (`python3 main.py hello.sl -o hello`) takes the same command
+line and builds the same program, but it is **deprecated**: it stays in the
+repository as the reference implementation the tests compare `l2c` with, and gets
+no new features (`-O3` is `l2c`'s alone). See
+[l2c: the compiler in C](#l2c-the-compiler-in-c).
 
 ### Running Tests & Examples
 
@@ -104,23 +105,23 @@ Run the test suite, with each compiler (see [CONTRIBUTING.md](CONTRIBUTING.md) f
 modes and the full matrix):
 
 ```bash
-python3 test.py
 python3 test.py --compiler build/l2c
+python3 test.py                      # the deprecated Python compiler
 ```
 
 Build and run examples:
 
 ```bash
 # Conway's Game of Life
-python3 main.py examples/game_of_life.sl -o life
+./build/l2c examples/game_of_life.sl -o life
 ./life
 
 # Interactive Snake game
-python3 main.py examples/snake.sl -o snake
+./build/l2c examples/snake.sl -o snake
 ./snake
 
 # HTTP server on raw syscalls (http://127.0.0.1:8080, /shutdown stops it)
-python3 main.py examples/http_server.sl -o http_server
+./build/l2c examples/http_server.sl -o http_server
 ./http_server
 ```
 
@@ -710,7 +711,7 @@ compiler parses them: parameters, the `doc` metadata a library sets with
 ### Compiler Invocation
 
 ```bash
-python3 main.py source.sl [options] -o binary
+./build/l2c source.sl [options] -o binary
 ```
 
 Common options:
@@ -723,21 +724,24 @@ Common options:
   which keeps forward references working)
 - `--emit-asm`: Emit assembly (.asm file) without assembling/linking
 - `--no-artifact`: Skip final linking (useful with `--emit-asm`)
-- `-O0`, `-O1`, `-O2`, `--fast-build`: the optimization level (see
-  [Optimization levels](#optimization-levels))
+- `-O0`, `-O1`, `-O2`, `-O3`, `--fast-build`: the optimization level (see
+  [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
+  (`l2 build --release`)
 - `--force`: Rebuild everything (ignore cache)
 - `--force-stdlib`: Rebuild the daemon's pre-parsed stdlib (see below)
 - `--no-cache`: Skip compiler caches but allow tool-level incremental builds
 - `-v LEVEL`: Verbosity (1-3 for timing and diagnostics)
 - `--no-daemon`: Bypass the daemon for this invocation and run in-process
 
-`python3 main.py --help` lists every option.
+`./build/l2c --help` lists every option.
 
 ### l2c: the compiler in C
 
-L2 has two compilers for the same language: the Python compiler (`main.py`, with
-`l2_main.py`) and `l2c`, which is built from [main.c](main.c), the source of the
-runtime library too. For the same program and options both write byte-identical
+L2 has two compilers for the same language: `l2c`, which is built from
+[main.c](main.c), the source of the runtime library too, and the Python compiler
+(`main.py`, with `l2_main.py`). **The Python compiler is deprecated**: it is kept as
+the reference the tests compare `l2c` with (same diagnostics, same compile-time
+events, the same assembly up to `-O2`), and new work goes into `l2c`. For the same program and options both write byte-identical
 assembly, so the executables they build behave the same. Build `l2c` together with
 the library:
 
@@ -762,8 +766,10 @@ except those of the compile daemon (it has none, and starts in about a milliseco
 `--docs-include-tests`); `--no-daemon` and `--force-stdlib` are accepted and do
 nothing (`tools/test_c_flags.py` checks the options). `--docs` (with `--docs-query`),
 `--repl` and `--check-integrity` are in both.
-The `l2` command (`./l2 build`, `./l2 run`, ...) runs `main.py`; `L2_COMPILER=l2c`,
-or `--l2c` before a command's other options, makes it run `build/l2c`.
+The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
+one, or one on the `PATH`); `--release` before a command's other options adds `-O3`.
+`--python` (or `L2_COMPILER=python`) runs the deprecated `main.py` instead, as does `l2`
+when there is no `l2c`.
 
 As the Python compiler, it checks stack effects (`--no-stack-check`) and, with
 `--check-rstack`, the return stack (statically and at run time); optimizes (peephole

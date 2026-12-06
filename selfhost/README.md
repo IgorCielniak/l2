@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 6,400 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
+| `l2s.sl` | The larger compiler (about 8,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -63,8 +63,19 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 - **Structs:** `struct` with `field`, `cstruct` and `cunion` with `cfield` (C
   layouts, arrays, nested `struct NAME` fields), and the words l2c makes for them.
 - **Macros:** a macro whose body is a quotation it emits,
-  ``macro NAME (P ...) `... $P ...` emit ;``. The expansion is read as if it were
-  in the source.
+  ``macro NAME (P ...) `... $P ...` emit ;``, read as if the expansion were in the
+  source; and a macro whose body is code, run in the compiler (below).
+- **Compile-time code:** words marked `immediate` (run where the parser meets them)
+  or `compile-only`, macros of code, `$( CODE )` in quotations and `compile-time NAME`
+  run in a compile-time VM of l2s's own. A body is compiled to operations the first
+  time it runs. Its values are integers, strings, lists, tokens, Syntax (kept as its
+  text) and source cursors, and it has about 90 of l2c's built-ins: the stack words
+  and operators, strings (`string-append`, `string-split`, `try-string>int`, ...),
+  lists, tokens and Syntax (`token-with-lexeme`, `list>syntax`, `syntax-concat`,
+  ...), source cursors, `emit`, `ct-parser-consume`/`-peek`,
+  `ct-output-append-data`/`-bss`, `gensym` and `static-assert`. A built-in is chosen
+  over a word of its name as l2c chooses. With it, `gvars.sl`'s `global` and
+  `sized_global` and the stdlib's data-reserving words work.
 - **Control flow:** `if`/`else`/`end`, including else-if chains on one line and
   l2c's rules for more or fewer `end`s than blocks; `while ... do ... end`;
   `N for ... end` with `r@`; `begin ... again`; `break`, `continue`, `ret`;
@@ -96,7 +107,7 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 
 `l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
 a push that the next instruction pops. Its dictionary is a hash table. Built by
-itself, it compiles its own 6,400 lines in about 50 ms, and `hello.sl` with the
+itself, it compiles its own 8,500 lines in about 80 ms, and `hello.sl` with the
 stdlib in about 10 ms.
 
 ## How far it gets
@@ -104,23 +115,19 @@ stdlib in about 10 ms.
 - It compiles itself, and stage 1 and stage 2 are identical. Stage 0 built by
   `l2c` at any `-O` level, or by the Python compiler, writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
-  `utils.sl` and `linux.sl` unchanged. `hello.sl` works.
-- 157 of the repository's test programs compile with it and print what they should.
+  `utils.sl` and `linux.sl` unchanged, and every other stdlib file but `control.sl`.
+  `hello.sl` works.
+- 221 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
-Most of what is missing is L2's compile-time side. In the real language, `immediate`
-words, macros with code bodies, `compile-time` and the `ct-*` words run in a
-compile-time VM. Its values are strings, lists, maps, tokens and Syntax rather than
-raw cells. `l2s` has no such VM. It leaves compile-time definitions out of the
-program, and using one is an error.
-
-That is what blocks the rest of the stdlib and nearly all of the test programs it
-does not compile:
-- `global` in `gvars.sl` (most stdlib files import it) and the data-reserving words
-  (`float.sl`'s, `time.sl`'s, ...);
-- the DSLs: `control.sl`, `arr.sl`, `lambda.sl`, `meta.sl`, `macro_switch.sl`, ...
+Most of l2c's compile-time API: control frames and block openers (`control.sl`),
+`match` in compile-time code (pattern macros), maps, definitions and macros as
+values (`ct-definition-*`, `ct-macro-*`), rewrites and grammars (`meta.sl`),
+language packs, events, `ct-parser-inject` and the parser's positions, and calls of
+C functions or `:asm` words at compile time. A compile-time word that uses one of
+them is an error when it runs.
 
 Also missing: l2c's other command-line options (l2s writes assembly; `nasm` and `ld`
 make the program).

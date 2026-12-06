@@ -19,10 +19,15 @@
 #   const NAME VALUE            NAME stands for the token VALUE
 #   macro NAME (P ...) `...` emit ;
 #                               a macro of a quotation: $P in it stands
-#                               for the argument (a token or a quotation);
-#                               the other macros, and the words marked
-#                               immediate or compile-only, are compile-time
-#                               code: they are not taken
+#                               for the argument (a token or a quotation)
+#   macro NAME (P ...) CODE ;   a macro of code, run in the compiler (see
+#                               Compile-time code), as are the words marked
+#   immediate, compile-only     immediate (run where the parser meets them)
+#                               or compile-only, $( CODE ) in a quotation
+#   compile-time NAME           and compile-time; they have l2c's built-ins
+#                               for integers, strings, lists, tokens,
+#                               Syntax, source cursors, emit, the parser and
+#                               the output's data and bss
 #   inline word NAME ... end    a word whose body is compiled where it is
 #                               called
 #   inline :asm NAME { ... } ;  an :asm word copied where it is called
@@ -70,12 +75,12 @@ import prims.sl
 
 # ---- Memory ----------------------------------------------------------------
 #
-# 512 MiB at a fixed address (0x20000000), given pages as they are used:
+# 1 GiB at a fixed address (0x20000000), given pages as they are used:
 # the variables (a cell each) first, then the tables and buffers, each at
-# its MiB.
+# its MiB, and compile-time code's memory from 0x40000000.
 
 const base 0x20000000
-const heap_size 0x20000000
+const heap_size 0x40000000
 
 word heap-init
     base heap_size 3 0x104022 -1 0 sys-mmap
@@ -387,6 +392,65 @@ word scan-quoted
     end
 end
 
+# A quotation, up to its closing backtick: one inside its $( ) (with its
+# strings and quotations) does not close it
+word scan-quotation
+    adv
+    0 0
+    with depth inner in
+        begin
+            more not if
+                "unterminated literal" fail
+            end
+            peek '\\' == if
+                adv
+                more if
+                    adv
+                end
+                continue
+            end
+            peek '`' == if
+                adv
+                depth @ 0 == if
+                    ret
+                end
+                inner inner @ not !
+                continue
+            end
+            inner @ not depth @ 0 > and if
+                peek '"' == if
+                    adv
+                    while more if peek '"' != else 0 end do
+                        peek '\\' == if
+                            adv
+                        end
+                        more if
+                            adv
+                        end
+                    end
+                end
+                peek '(' == if
+                    depth depth @ 1 + !
+                end
+                peek ')' == if
+                    depth depth @ 1 - !
+                end
+            end
+            inner @ not peek '$' == and if
+                cur @ 1 + src-end @ < if
+                    cur @ 1 + c@ '(' == if
+                        depth depth @ 1 + !
+                        adv
+                    end
+                end
+            end
+            more if
+                adv
+            end
+        again
+    end
+end
+
 # The next token: tok and tok-len (0 at the file's end).  A string or a
 # character literal is one token, its quotes included.
 # start end --: text read next, the input after it read when it ends
@@ -429,7 +493,9 @@ word token
     tok cur @ !
     tok-line lineno @ !
     more if
-        peek '"' == peek '\'' == or peek '`' == or if
+        peek '`' == if
+            scan-quotation
+        else peek '"' == peek '\'' == or if
             peek scan-quoted
         else
             peek single? if
@@ -1612,7 +1678,7 @@ word call-entry
                 e @ expand-macro ret
             end
             kind @ 6 == if
-                "a compile-time word is not taken" fail-tok
+                e @ ct-use ret
             end
             kind @ 7 == if
                 e @ put-extern-call ret
@@ -1870,6 +1936,15 @@ word compile-token
     "]" tok= if put-list-end ret end
     "{" tok= if compile-bss-list ret end
     "CT" tok= if 0 push-value ret end
+    "compile-time" tok= if
+        compile-time-now
+        dup 32 + @ 6 != if
+            call-entry
+        else
+            drop
+        end
+        ret
+    end
     parse-number if push-value ret end
     drop
     leading-zero? if
@@ -2431,7 +2506,12 @@ word compile-macro
         params @ count @ !
         e @ 56 + params @ !
         e @ 32 + 6 !
-        tok @ c@ '`' == if
+        e @ tok @ tok-line @ ct-record-at
+        e @ 104 + @
+        dup 40 + params @ !
+        48 + 7 !
+        e @ 112 + 2 !
+        tok @ c@ '`' == tok @ tok-len @ has-splice? not and if
             e @ 40 + tok @ 1 + !
             e @ 48 + tok-len @ 2 - !
             token
@@ -2451,6 +2531,23 @@ word compile-macro
             token
         end
         e @ publish
+    end
+end
+
+# addr n -- flag: the quotation has a $( ) (then its macro is code)
+word has-splice?
+    with a n in
+        while n @ 1 > do
+            a @ c@ '\\' == if
+                a a @ 1 + ! n n @ 1 - !
+            else
+                a @ c@ '$' == a @ 1 + c@ '(' == and if
+                    1 ret
+                end
+            end
+            a a @ 1 + ! n n @ 1 - !
+        end
+        0
     end
 end
 
@@ -5904,6 +6001,1818 @@ word compile-cimport
     end
 end
 
+# ---- Compile-time code ------------------------------------------------------
+#
+# The words marked immediate or compile-only and the macros whose bodies
+# are code run in the compiler, as in l2c's compile-time VM.  A body is
+# compiled to operations the first time it runs (two cells each: the
+# operation and its argument, see ct-run), and they are run here.  A value
+# is two cells too, its kind and its payload:
+#
+#   0 an integer
+#   1 a string: the address of its record (length, bytes, a NUL)
+#   2 a list: length, capacity, the address of its values
+#   3 a token: its lexeme's record, its line, its file
+#   4 Syntax: the record of its text (emit reads it as the text of a macro
+#     expansion is read)
+#   5 a source cursor: its text's record, position (in code points), the
+#     byte there, its path's record
+#   6 the address of a local's value
+#   7 nil
+#
+# A word's place in the source (where its body starts, the input's end,
+# the line, the file, its operations once compiled, a macro's parameters,
+# and the token its body ends with: 0 end, 7 ;) is the record at 104 of
+# its entry; at 112 its flags: 1 immediate, 2 a macro of code, 4
+# compile-only.
+
+inline word ct-free 0x20000238 end      # compile-time memory's next byte
+inline word ct-sp 0x20000240 end        # the data stack (its next value),
+inline word ct-floor 0x20000248 end     # the bottom the code running sees,
+inline word ct-rp 0x20000250 end        # the return stack and the locals'
+inline word ct-lp 0x20000258 end        # frames
+inline word cg-base 0x20000260 end      # the body being compiled: its
+inline word cg-n 0x20000268 end         # operations and their number,
+inline word cg-nloc 0x20000270 end      # its locals' names and the first of
+inline word cg-locfloor 0x20000278 end  # them it sees, the cells of its
+inline word cg-slots 0x20000280 end     # frame and the ones taken, a
+inline word cg-slot 0x20000288 end      # macro's parameters (0: none),
+inline word cg-params 0x20000290 end
+inline word cg-else 0x20000298 end      # the line of the else whose block
+                                        # is read (-1: none),
+inline word cg-loop 0x200002a0 end      # the innermost loop (0 none, 1
+inline word cg-cont 0x200002a8 end      # while or begin, 2 for), where its
+inline word cg-nfix 0x200002b0 end      # continue goes and its breaks
+inline word cg-fixfloor 0x200002b8 end
+inline word cg-nsegs 0x200002c0 end     # a quotation's parts
+inline word ct-args 0x200002c8 end      # the running macro's arguments
+inline word ct-eb-n 0x200002d0 end      # the text emitted, not read yet,
+inline word ct-tb-n 0x200002d8 end      # text being made, and the lines
+inline word ct-data-n 0x200002e0 end    # for the output's data and bss
+inline word ct-bss-n 0x200002e8 end
+inline word ct-gensym 0x200002f0 end    # gensym's count
+inline word ct-eb-base 0x200002f8 end   # where the running word's emitted
+                                        # text starts
+
+inline word ct-heap 0x40000000 end      # values (256 MiB)
+inline word ct-stack 0x50000000 end
+inline word ct-rstack 0x50400000 end
+inline word ct-lstack 0x50800000 end
+inline word cg-tmp 0x50c00000 end       # bodies being compiled
+inline word cg-locs 0x51000000 end      # locals: name, length, cell
+inline word cg-fixes 0x51100000 end     # breaks to patch
+inline word cg-segs 0x51200000 end      # quotations' parts: kind, value
+inline word ct-eb 0x52000000 end
+inline word ct-tb 0x53000000 end
+inline word ct-data 0x54000000 end
+inline word ct-bss 0x55000000 end
+
+word ct-init
+    ct-free ct-heap !
+    ct-sp ct-stack ! ct-floor ct-stack !
+    ct-rp ct-rstack ! ct-lp ct-lstack !
+    cg-base cg-tmp !
+    cg-else -1 !
+end
+
+# n -- addr: n bytes of compile-time memory (kept)
+word ct-alloc
+    ct-free @ swap
+    7 + -8 band ct-free @ + ct-free swap !
+end
+
+# src dst n --
+word copy-bytes
+    with s d n in
+        0
+        while dup n @ < do
+            dup d @ + over s @ + c@ c!
+            1 +
+        end
+        drop
+    end
+end
+
+# addr n -- rec: a string's record
+word ct-str
+    with a n in
+        n @ 9 + ct-alloc
+        dup n @ !
+        a @ over 8 + n @ copy-bytes
+        dup 8 + n @ + 0 c!
+    end
+end
+
+# rec -- addr n
+word str-text dup 8 + swap @ end
+
+inline word val@ dup @ swap 8 + @ end
+
+# addr kind payload --
+word val!
+    with a k v in
+        a @ k @ !
+        a @ 8 + v @ !
+    end
+end
+
+# ---- Compile-time values
+
+# kind payload --
+word cpush
+    ct-sp @ ct-rstack >= if
+        "compile-time stack overflow" fail-tok
+    end
+    ct-sp @ rot rot val!
+    ct-sp ct-sp @ 16 + !
+end
+
+# -- kind payload
+word cpop
+    ct-sp @ 16 -
+    dup ct-floor @ < if
+        "compile-time stack underflow" fail-tok
+    end
+    ct-sp over !
+    val@
+end
+
+word cpush-int 0 swap cpush end
+
+# k --: "compile-time code: expected ..." for the kind k
+word ct-kind-error
+    match
+        [0] => "compile-time code: expected an integer"
+        [1] => "compile-time code: expected a string"
+        [2] => "compile-time code: expected a list"
+        [3] => "compile-time code: expected a token"
+        [4] => "compile-time code: expected Syntax"
+        [5] => "compile-time code: expected a source cursor"
+        [_] => "compile-time code: a value of the wrong kind"
+    end
+    fail-tok
+end
+
+# k -- payload: the top value, of kind k
+word cpop-kind
+    with k in
+        cpop swap k @ != if
+            k @ ct-kind-error
+        end
+    end
+end
+
+word cpop-int 0 cpop-kind end
+
+# -- flag: the top value as a condition (nil false, other values true)
+word cpop-flag
+    cpop swap
+    with v k in
+        k @ 0 == if
+            v @ 0 != ret
+        end
+        k @ 7 !=
+    end
+end
+
+# i -- addr: the value i places below the top (0: the top)
+word cslot
+    1 + 16 * ct-sp @ swap -
+    dup ct-floor @ < if
+        "compile-time stack underflow" fail-tok
+    end
+end
+
+# kind payload --
+word rpush
+    ct-rp @ rot rot val!
+    ct-rp ct-rp @ 16 + !
+end
+
+word rpop
+    ct-rp ct-rp @ 16 - !
+    ct-rp @ val@
+end
+
+# ---- Text being made (ct-tb, as a stack: a part starts where the text is)
+
+word tb-byte
+    ct-tb ct-tb-n @ + swap c!
+    ct-tb-n ct-tb-n @ 1 + !
+end
+
+# addr n --
+word tb-append
+    with a n in
+        a @ ct-tb ct-tb-n @ + n @ copy-bytes
+        ct-tb-n ct-tb-n @ n @ + !
+    end
+end
+
+word tb-udec
+    dup 9 > if
+        dup 10 / tb-udec
+    end
+    10 % '0' + tb-byte
+end
+
+word tb-dec
+    dup 0 < if
+        '-' tb-byte 0 swap -
+    end
+    tb-udec
+end
+
+# start -- rec: the text from start on, as a string record (the text is
+# taken back)
+word tb-take
+    with s in
+        ct-tb s @ + ct-tb-n @ s @ - ct-str
+        ct-tb-n s @ !
+    end
+end
+
+# kind payload --: the value's text: an integer in decimal, a string as
+# it is, a token's lexeme, Syntax's text, a list's values with spaces
+word ct-render
+    with k v in
+        k @ 0 == if
+            v @ tb-dec ret
+        end
+        k @ 1 == k @ 4 == or if
+            v @ str-text tb-append ret
+        end
+        k @ 3 == if
+            v @ @ str-text tb-append ret
+        end
+        k @ 2 == if
+            v @ @ for
+                v @ @ r@ - v @ 16 + @ swap 16 * + val@ ct-render
+                r@ 1 > if
+                    32 tb-byte
+                end
+            end
+            ret
+        end
+        k @ 7 == if
+            ret
+        end
+        "compile-time code: this value has no text" fail-tok
+    end
+end
+
+# kind payload -- addr n: the value's text, on the text being made (the
+# caller takes it back)
+word ct-text
+    ct-tb-n @
+    with k v s in
+        k @ v @ ct-render
+        ct-tb s @ + ct-tb-n @ s @ -
+    end
+end
+
+# ---- Lists
+
+# -- rec
+word list-make
+    24 ct-alloc
+    dup 0 !
+    dup 8 + 8 !
+    dup 16 + 128 ct-alloc !
+end
+
+# list kind payload --
+word list-push
+    with l k v in
+        l @ @ l @ 8 + @ == if
+            l @ 8 + @ 32 * ct-alloc
+            with nb in
+                l @ 16 + @ nb @ l @ @ 16 * copy-bytes
+                l @ 16 + nb @ !
+                l @ 8 + l @ 8 + @ 2 * !
+            end
+        end
+        l @ 16 + @ l @ @ 16 * + k @ v @ val!
+        l @ l @ @ 1 + !
+    end
+end
+
+# list i -- addr: value i's cells
+word list-at
+    with l i in
+        i @ 0 < i @ l @ @ >= or if
+            "compile-time code: a list index out of range" fail-tok
+        end
+        l @ 16 + @ i @ 16 * +
+    end
+end
+
+# ---- Tokens and Syntax
+
+# -- payload: the parser's token as a token value
+word tok-value
+    24 ct-alloc
+    dup tok @ tok-len @ ct-str !
+    dup 8 + tok-line @ !
+    dup 16 + file @ !
+end
+
+# rec -- list: Syntax's tokens (its text read as the source is)
+word syntax-tokens
+    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ list-make
+    with r oc oe ol omf ot otl otline l in
+        cur r @ 8 + ! src-end r @ 8 + r @ @ + ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            l @ 3 tok-value list-push
+        again
+        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
+        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+        l @
+    end
+end
+
+# ---- Source cursors
+
+# addr -- n: the length of the UTF-8 character there
+word utf8-len
+    c@
+    with c in
+        c @ 0xc0 < if
+            1 ret
+        end
+        c @ 0xe0 < if
+            2 ret
+        end
+        c @ 0xf0 < if
+            3 ret
+        end
+        4
+    end
+end
+
+# addr n -- count: the code points
+word cp-count
+    0
+    with a n c in
+        while n @ 0 > do
+            a @ utf8-len n @ min
+            with k in
+                a a @ k @ + !
+                n n @ k @ - !
+                c c @ 1 + !
+            end
+        end
+        c @
+    end
+end
+
+# addr n i -- offset: where code point i starts
+word cp-offset
+    0
+    with a n i off in
+        i @ for
+            off @ n @ < if
+                off off @ a @ off @ + utf8-len + !
+            end
+        end
+        off @ n @ min
+    end
+end
+
+# cursor -- flag
+word cursor-eof?
+    dup 16 + @ swap @ @ >=
+end
+
+# cursor -- cp: the code point at the cursor
+word cursor-cp
+    dup cursor-eof? if
+        "source-cursor: at the end of the source" fail-tok
+    end
+    dup @ 8 + swap 16 + @ + utf8-value
+end
+
+# ---- Compiling a body
+#
+# The operations (ct-run runs them):
+#
+#   1 N    push the integer N        9 I     push the address of local I
+#   2 V    push the value at V       10 I    push the macro's argument I
+#   3 E    call the word E           11 N    a quotation of N parts, the N
+#   4 B    run the built-in B                operations after it (12 a
+#   5 I    go to operation I                 string, 13 an argument, 14
+#   6 I    pop; if false, go to I            the code at I, its value)
+#   7      return                    15      the end of a part's code
+#   8 B*65536+N: pop N values into   16 I    for: pop the count; none, go
+#          locals B ... B+N-1                to I
+#                                    17 I    for's next turn: go to I
+
+# op arg --
+word cg-op
+    cg-base @ cg-n @ 16 * + rot rot val!
+    cg-n cg-n @ 1 + !
+end
+
+# i target --: operation i goes to target
+word cg-patch
+    swap 16 * cg-base @ + 8 + swap !
+end
+
+# The tokens up to the one that ends them; which it was: 0 end, 1 else,
+# 2 do, 3 again, 4 the input's end, 7 ;
+word ct-seq
+    begin
+        token
+        tok-len @ 0 == if
+            4 ret
+        end
+        "end" tok= if
+            0 ret
+        end
+        "else" tok= if
+            1 ret
+        end
+        "do" tok= if
+            2 ret
+        end
+        "again" tok= if
+            3 ret
+        end
+        ";" tok= if
+            7 ret
+        end
+        "if" tok= if
+            # (an if on the line of an else continues its chain: one end
+            # closes them)
+            tok-line @ cg-else @ == if
+                cg-else -1 !
+                ct-if
+                0 ret
+            end
+            ct-if
+            continue
+        end
+        ct-token
+    again
+end
+
+# ending wanted --
+word ct-expect
+    != if
+        "unexpected token in compile-time code" fail-tok
+    end
+end
+
+word ct-if
+    cg-else @ cg-n @
+    with old jz in
+        6 0 cg-op
+        cg-else -1 !
+        ct-seq
+        dup 1 == if
+            drop
+            cg-n @
+            with jp in
+                5 0 cg-op
+                jz @ cg-n @ cg-patch
+                cg-else tok-line @ !
+                ct-seq 0 ct-expect
+                jp @ cg-n @ cg-patch
+            end
+        else
+            0 ct-expect
+            jz @ cg-n @ cg-patch
+        end
+        cg-else old @ !
+    end
+end
+
+# kind -- (a loop's state saved): the loop starts
+word loop-enter
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @
+    with k ol oc of oe in
+        cg-loop k @ !
+        cg-fixfloor cg-nfix @ !
+        cg-else -1 !
+        ol @ oc @ of @ oe @
+    end
+end
+
+# (the state saved) --: its breaks go here, the loop ends
+word loop-leave
+    with ol oc of oe in
+        cg-nfix @ cg-fixfloor @ - for
+            cg-nfix @ r@ - 8 * cg-fixes + @ cg-n @ cg-patch
+        end
+        cg-nfix cg-fixfloor @ !
+        cg-loop ol @ ! cg-cont oc @ ! cg-fixfloor of @ ! cg-else oe @ !
+    end
+end
+
+word ct-while
+    1 loop-enter
+    cg-cont cg-n @ !
+    ct-seq 2 ct-expect
+    cg-n @
+    with jz in
+        6 0 cg-op
+        ct-seq 0 ct-expect
+        5 cg-cont @ cg-op
+        jz @ cg-n @ cg-patch
+    end
+    loop-leave
+end
+
+word ct-begin
+    1 loop-enter
+    cg-cont cg-n @ !
+    ct-seq 3 ct-expect
+    5 cg-cont @ cg-op
+    loop-leave
+end
+
+# for: pop the count (none: to its end), to the body; then each next
+# turn, back to the body or out
+word ct-for
+    2 loop-enter
+    cg-n @
+    with fs in
+        16 0 cg-op
+        5 fs @ 4 + cg-op
+        17 fs @ 4 + cg-op
+        5 0 cg-op
+        cg-cont fs @ 2 + !
+        ct-seq 0 ct-expect
+        5 fs @ 2 + cg-op
+        fs @ cg-n @ cg-patch
+        fs @ 3 + cg-n @ cg-patch
+    end
+    loop-leave
+end
+
+# id --: the number of a built-in
+word ct-builtin-op 4 swap cg-op end
+
+word ct-break
+    cg-loop @ 0 == if
+        "break outside a loop" fail-tok
+    end
+    cg-loop @ 2 == if
+        15 ct-builtin-op
+    end
+    cg-nfix @ 8 * cg-fixes + cg-n @ !
+    cg-nfix cg-nfix @ 1 + !
+    5 0 cg-op
+end
+
+word ct-continue
+    cg-loop @ 0 == if
+        "continue outside a loop" fail-tok
+    end
+    5 cg-cont @ cg-op
+end
+
+word ct-with
+    cg-nloc @ cg-slot @ 0
+    with onl os n in
+        begin
+            token
+            tok-len @ 0 == if
+                "with without in" fail
+            end
+            "in" tok= if
+                break
+            end
+            cg-nloc @ 32 * cg-locs +
+            dup tok @ !
+            dup 8 + tok-len @ !
+            16 + cg-slot @ n @ + !
+            cg-nloc cg-nloc @ 1 + !
+            n n @ 1 + !
+        again
+        8 os @ 65536 * n @ + cg-op
+        cg-slot os @ n @ + !
+        cg-slot @ cg-slots @ > if
+            cg-slots cg-slot @ !
+        end
+        cg-else @
+        cg-else -1 !
+        ct-seq 0 ct-expect
+        cg-else swap !
+        cg-nloc onl @ ! cg-slot os @ !
+    end
+end
+
+# -- slot: the token as a local of the body (-1: none)
+word ct-find-local
+    cg-nloc @
+    begin
+        1 -
+        dup cg-locfloor @ < if
+            drop -1 ret
+        end
+        dup 32 * cg-locs +
+        dup @ swap 8 + @ tok @ tok-len @ s= if
+            32 * cg-locs + 16 + @ ret
+        end
+    again
+end
+
+# addr n -- i: the macro parameter of that name (-1: none)
+word ct-find-param
+    with a n in
+        cg-params @ 0 == if
+            -1 ret
+        end
+        cg-params @ @ for
+            cg-params @ @ r@ -
+            with i in
+                cg-params @ 8 + i @ 16 * + dup @ swap 8 + @ a @ n @ s= if
+                    i @ ret
+                end
+            end
+        end
+        -1
+    end
+end
+
+# value-kind payload --: an operation pushing a constant value
+word ct-const-op
+    16 ct-alloc
+    with k v a in
+        a @ k @ v @ val!
+        2 a @ cg-op
+    end
+end
+
+word ct-token
+    tok @ c@ '"' == if
+        1 decode-string ct-str ct-const-op ret
+    end
+    tok @ c@ '\'' == if
+        1 char-value cg-op ret
+    end
+    tok @ c@ '`' == if
+        ct-quote ret
+    end
+    ct-find-local dup -1 != if
+        9 swap cg-op ret
+    end
+    drop
+    tok @ c@ '$' == tok-len @ 1 > and if
+        tok @ 1 + tok-len @ 1 - ct-find-param dup -1 != if
+            10 swap cg-op ret
+        end
+        drop
+    end
+    "while" tok= if ct-while ret end
+    "for" tok= if ct-for ret end
+    "begin" tok= if ct-begin ret end
+    "with" tok= if ct-with ret end
+    "break" tok= if ct-break ret end
+    "continue" tok= if ct-continue ret end
+    "ret" tok= if 7 0 cg-op ret end
+    "CT" tok= if 1 1 cg-op ret end
+    "match" tok= if
+        "match in compile-time code is not taken" fail-tok
+    end
+    parse-number if
+        1 swap cg-op ret
+    end
+    drop
+    parse-float if
+        1 swap cg-op ret
+    end
+    drop
+    find-word dup 0 != if
+        ct-word-ref ret
+    end
+    drop
+    tok @ tok-len @ ct-builtin-id dup 0 != if
+        ct-builtin-op ret
+    end
+    drop
+    "unknown word in compile-time code" fail-tok
+end
+
+# entry --: a word named in compile-time code
+word ct-word-ref
+    with e in
+        e @ 32 + @
+        with kind in
+            kind @ 1 == if
+                tok e @ 40 + @ ! tok-len e @ 48 + @ !
+                ct-token ret
+            end
+            kind @ 5 == if
+                e @ expand-macro ret
+            end
+            # (the built-in of the name runs, unless the word's own
+            # definition is preferred, as in l2c)
+            e @ @ e @ 8 + @ ct-builtin-id dup 0 != if
+                dup e @ prefer-def? not if
+                    ct-builtin-op ret
+                end
+            end
+            drop
+            kind @ 6 == if
+                e @ 112 + @ 2 band if
+                    e @ ct-expand-macro ret
+                end
+                e @ 112 + @ 1 band if
+                    e @ 0 ct-invoke ret
+                end
+            end
+        end
+        3 e @ cg-op
+    end
+end
+
+# id entry -- flag: the word's definition runs rather than the built-in id
+# (as l2c chooses: emit is always the built-in; a definition in L2 runs when
+# it is immediate, when it is an operator's (+, ==, pick, >r, ...), or when
+# it is compile-only and not a stack, list or nil word)
+word prefer-def?
+    with b e in
+        e @ 104 + @ 0 == b @ 115 == or if
+            0 ret
+        end
+        e @ 112 + @ 1 band if
+            1 ret
+        end
+        b @ 11 >= b @ 15 <= and b @ 20 >= b @ 30 <= and or b @ 33 == or if
+            1 ret
+        end
+        e @ 112 + @ 4 band if
+            b @ 10 <= b @ 70 >= b @ 84 <= and or b @ 120 == or b @ 121 == or not
+            ret
+        end
+        0
+    end
+end
+
+# kind value --: a part of the quotation being compiled
+word seg-push
+    cg-nsegs @ 16 * cg-segs + rot rot val!
+    cg-nsegs cg-nsegs @ 1 + !
+end
+
+# start --: the quotation's text since start, a part of it
+word seg-text
+    dup ct-tb-n @ < if
+        12 swap tb-take seg-push
+    else
+        drop
+    end
+end
+
+# addr n -- n': the length of $( ... )'s code, up to its )
+word splice-length
+    1 0
+    with a n depth i in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ '(' == if
+                    depth depth @ 1 + !
+                end
+                c @ ')' == if
+                    depth depth @ 1 - !
+                    depth @ 0 == if
+                        i @ ret
+                    end
+                end
+                c @ '`' == if
+                    i i @ 1 + !
+                    while i @ n @ < if a @ i @ + c@ '`' != else 0 end do
+                        a @ i @ + c@ '\\' == if
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                c @ '"' == if
+                    i i @ 1 + !
+                    while i @ n @ < if a @ i @ + c@ '"' != else 0 end do
+                        a @ i @ + c@ '\\' == if
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        "unterminated $( in a quotation" fail-tok
+    end
+end
+
+# addr n --: compiled as code (of a quotation's $( ))
+word ct-compile-text
+    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @
+    with a n oc oe ol omf ot otl otline in
+        cur a @ ! src-end a @ n @ + ! mfloor mdepth @ !
+        ct-seq 4 ct-expect
+        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
+        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+    end
+end
+
+# c -- flag: a byte that ends a token in a quotation
+word quote-sep?
+    dup space? over single? or swap '`' == or
+end
+
+# p q0 -- flag: p starts a token of the quotation starting at q0
+word starts-token?
+    with p q0 in
+        p @ q0 @ == if
+            1 ret
+        end
+        p @ 1 - c@ quote-sep?
+    end
+end
+
+# A quotation: its text, $NAME the argument of a macro's parameter (a
+# token of its own), $( CODE ) the value CODE leaves, \` \$ \\ the
+# character
+word ct-quote
+    tok @ 1 + tok-len @ 2 - cg-nsegs @ ct-tb-n @
+    with p n sfloor ts in
+        tok @ 1 +
+        with q0 in
+            begin
+                n @ 0 <= if
+                    break
+                end
+                p @ c@ '\\' == n @ 1 > and if
+                    p @ 1 + c@
+                    dup '`' == over '$' == or swap '\\' == or if
+                        p p @ 1 + ! n n @ 1 - !
+                    end
+                    p @ c@ tb-byte
+                    p p @ 1 + ! n n @ 1 - !
+                    continue
+                end
+                p @ c@ '$' == n @ 1 > and if
+                    p @ 1 + c@ '(' == if
+                        ts @ seg-text
+                        p @ 2 + n @ 2 - splice-length
+                        with k in
+                            cg-n @
+                            with jp in
+                                5 0 cg-op
+                                14 cg-n @ seg-push
+                                p @ 2 + k @ ct-compile-text
+                                15 0 cg-op
+                                jp @ cg-n @ cg-patch
+                            end
+                            p p @ k @ + 3 + ! n n @ k @ - 3 - !
+                            n @ 0 > if
+                                p @ c@ '*' == if
+                                    "$( )* repetition is not taken" fail-tok
+                                end
+                            end
+                        end
+                        continue
+                    end
+                    p @ q0 @ starts-token? if
+                        p @ 1 +
+                        with s in
+                            s @
+                            while dup p @ n @ + < if dup c@ quote-sep? not else 0 end do
+                                1 +
+                            end
+                            s @ -
+                            with k in
+                                s @ k @ ct-find-param
+                                dup -1 == if
+                                    "unknown macro parameter" s @ k @ file @ tok-line @ fail-at
+                                end
+                                ts @ seg-text
+                                13 swap seg-push
+                                p p @ k @ + 1 + ! n n @ k @ - 1 - !
+                            end
+                        end
+                        continue
+                    end
+                end
+                p @ c@ tb-byte
+                p p @ 1 + ! n n @ 1 - !
+            again
+        end
+        ts @ seg-text
+        11 cg-nsegs @ sfloor @ - cg-op
+        cg-nsegs @ sfloor @ - for
+            cg-nsegs @ r@ - 16 * cg-segs + val@ cg-op
+        end
+        cg-nsegs sfloor @ !
+    end
+end
+
+# rec -- code: the body compiled (once): its frame's cells, its number of
+# operations, the operations
+word ct-code
+    with r in
+        r @ 32 + @ 0 == if
+            r @ 32 + r @ ct-compile !
+        end
+        r @ 32 + @
+    end
+end
+
+word ct-compile
+    cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
+    cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
+    cg-loop @ cg-cont @ cg-fixfloor @
+    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off in
+        cg-base cg-base @ cg-n @ 16 * + ! cg-n 0 !
+        cg-locfloor cg-nloc @ ! cg-slots 0 ! cg-slot 0 !
+        cg-params r @ 40 + @ ! cg-else -1 ! cg-loop 0 !
+        cur r @ @ ! src-end r @ 8 + @ ! lineno r @ 16 + @ ! file r @ 24 + @ !
+        mfloor mdepth @ !
+        ct-seq r @ 48 + @ ct-expect
+        7 0 cg-op
+        cg-n @ 16 * 16 + ct-alloc
+        dup cg-slots @ !
+        dup 8 + cg-n @ !
+        cg-base @ over 16 + cg-n @ 16 * copy-bytes
+        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
+        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+        cg-base ob @ ! cg-n ocn @ ! cg-locfloor olf @ ! cg-slots osl @ ! cg-slot osn @ !
+        cg-params opa @ ! cg-else oel @ ! cg-loop olp @ ! cg-cont oct @ ! cg-fixfloor off @ !
+    end
+end
+
+# ---- Running compiled code
+
+# code fp ip --: the operations from ip on, until a return
+word ct-run
+    with cd fp ip in
+        begin
+            cd @ 16 + ip @ 16 * + val@
+            ip ip @ 1 + !
+            with op arg in
+                op @ match
+                    [1] => arg @ cpush-int
+                    [2] => arg @ val@ cpush
+                    [3] => arg @ ct-call
+                    [4] => arg @ ct-builtin
+                    [5] => ip arg @ !
+                    [6] => cpop-flag not if ip arg @ ! end
+                    [7] => ret
+                    [8] => fp @ arg @ ct-with-op
+                    [9] => 6 fp @ arg @ 16 * + cpush
+                    [10] => ct-args @ arg @ 16 * + val@ cpush
+                    [11] => cd @ fp @ ip @ arg @ ct-quote-run ip ip @ arg @ + !
+                    [15] => ret
+                    [16] => cpop-int dup 0 <= if drop ip arg @ ! else 0 swap rpush end
+                    [17] => ct-for-next if ip arg @ ! end
+                    [_] => "compile-time code: a bad operation" fail-tok
+                end
+            end
+        again
+    end
+end
+
+# fp arg --: values into the locals
+word ct-with-op
+    with fp arg in
+        arg @ 0xffff band for
+            fp @ arg @ 16 shr r@ 1 - + 16 * + cpop val!
+        end
+    end
+end
+
+# -- flag: for's count, one less; whether turns are left (else it is
+# dropped)
+word ct-for-next
+    ct-rp @ 8 - dup @ 1 -
+    dup 0 > if
+        ! 1
+    else
+        drop drop ct-rp ct-rp @ 16 - ! 0
+    end
+end
+
+# code fp ip n --: a quotation's parts: its Syntax
+word ct-quote-run
+    ct-tb-n @
+    with cd fp ip n ts in
+        n @ for
+            cd @ 16 + ip @ n @ + r@ - 16 * + val@
+            with sk sa in
+                sk @ 12 == if
+                    sa @ str-text tb-append
+                end
+                sk @ 13 == if
+                    ct-args @ sa @ 16 * + val@ ct-render
+                end
+                sk @ 14 == if
+                    cd @ fp @ sa @ ct-run
+                    cpop ct-render
+                end
+            end
+        end
+        4 ts @ tb-take cpush
+    end
+end
+
+# entry --: the word run (its body compiled the first time)
+word ct-call
+    with e in
+        e @ 104 + @ 0 == if
+            "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
+        end
+        e @ 104 + @ ct-code
+        ct-lp @ ct-rp @
+        with cd fp rp in
+            ct-lp fp @ cd @ @ 16 * + !
+            cd @ fp @ 0 ct-run
+            ct-lp fp @ ! ct-rp rp @ !
+        end
+    end
+end
+
+# from --: the text emitted since from, read next
+word ct-flush
+    with s in
+        ct-eb-n @ s @ > if
+            ct-eb s @ + ct-eb-n @ s @ - ct-str
+            ct-eb-n s @ !
+            str-text over + push-input
+        end
+    end
+end
+
+# entry args --: the word run where the parser is (a macro with its
+# arguments), on a stack of its own; what it emits is read next
+word ct-invoke
+    ct-floor @ ct-sp @ ct-eb-base @ ct-args @
+    with e args ofl osp oeb oargs in
+        ct-floor ct-sp @ !
+        ct-args args @ !
+        ct-eb-base ct-eb-n @ !
+        e @ ct-call
+        ct-eb-base @ ct-flush
+        ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
+    end
+end
+
+# entry --: a macro of code: its arguments (a token, or a quotation as
+# Syntax) and its body run
+word ct-expand-macro
+    with e in
+        e @ 56 + @ @ 16 * 16 + ct-alloc
+        with args in
+            e @ 56 + @ @ for
+                token
+                tok-len @ 0 == if
+                    "missing macro argument" fail
+                end
+                args @ e @ 56 + @ @ r@ - 16 * +
+                tok @ c@ '`' == if
+                    4 tok @ 1 + tok-len @ 2 - ct-str val!
+                else
+                    3 tok-value val!
+                end
+            end
+            e @ args @ ct-invoke
+        end
+    end
+end
+
+# The words of the compiler's dictionary: a definition of each at the
+# entry e (its body's record, at 104).
+# entry --: the body's place, as the token after the name starts it
+word ct-record cur @ lineno @ ct-record-at end
+
+# entry start line --
+word ct-record-at
+    56 ct-alloc
+    with e s l r in
+        r @ s @ !
+        r @ 8 + src-end @ !
+        r @ 16 + l @ !
+        r @ 24 + file @ !
+        e @ 104 + r @ !
+    end
+end
+
+# -- flag: the word being defined (its name read) ends with an end that
+# immediate or compile-only follows; then the input is after that end
+word ct-word-ahead?
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0
+    with c e l d t n tl seen ac ae al ad in
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
+            "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
+            "callback" tok= or "cimport" tok= or "priority" tok= or if
+                break
+            end
+            seen @ if
+                "immediate" tok= "compile-only" tok= or if
+                    cur ac @ ! src-end ae @ ! lineno al @ ! mdepth ad @ !
+                    1 ret
+                end
+            end
+            "end" tok= seen swap !
+            seen @ if
+                ac cur @ ! ae src-end @ ! al lineno @ ! ad mdepth @ !
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        0
+    end
+end
+
+# ---- Built-ins
+
+# addr n -- id: the built-in of that name (0: none)
+word ct-builtin-id
+    match
+        ["dup"] => 1 ["drop"] => 2 ["swap"] => 3 ["over"] => 4 ["rot"] => 5
+        ["-rot"] => 6 ["nip"] => 7 ["tuck"] => 8 ["2dup"] => 9 ["2drop"] => 10
+        ["pick"] => 11 [">r"] => 12 ["r>"] => 13 ["r@"] => 14 ["rdrop"] => 15
+        ["+"] => 20 ["-"] => 21 ["*"] => 22 ["/"] => 23 ["%"] => 24
+        ["=="] => 25 ["!="] => 26 ["<"] => 27 [">"] => 28 ["<="] => 29
+        [">="] => 30 ["and"] => 31 ["or"] => 32 ["not"] => 33 ["band"] => 34
+        ["bor"] => 35 ["shl"] => 36 ["shr"] => 37 ["neg"] => 38 ["abs"] => 39
+        ["min"] => 40 ["max"] => 41 ["@"] => 42 ["!"] => 43
+        ["string-append"] => 50 ["string-length"] => 51 ["string-equal?"] => 52
+        ["string-split"] => 53 ["string-starts-with?"] => 54 ["string-ends-with?"] => 55
+        ["string-contains?"] => 56 ["int>string"] => 57 ["try-string>int"] => 58
+        ["identifier?"] => 59 ["string-join"] => 60
+        ["list-new"] => 70 ["list-append"] => 71 ["list-get"] => 72 ["list-set"] => 73
+        ["list-length"] => 74 ["list-empty?"] => 75 ["list-pop"] => 76
+        ["list-pop-front"] => 77 ["list-peek-front"] => 78 ["list-push-front"] => 79
+        ["list-last"] => 80 ["list-clear"] => 81 ["list-reverse"] => 82
+        ["list-clone"] => 83 ["list-extend"] => 84
+        ["token-lexeme"] => 90 ["token-with-lexeme"] => 91 ["token-line"] => 92
+        ["token?"] => 93 ["list>syntax"] => 94 ["syntax>list"] => 95
+        ["syntax-concat"] => 96 ["syntax-length"] => 97
+        ["source-cursor-new"] => 100 ["source-cursor-peek"] => 101
+        ["source-cursor-eof?"] => 102 ["source-cursor-read"] => 103
+        ["source-cursor-pos"] => 104 ["source-cursor-slice"] => 105
+        ["source-cursor-set-pos"] => 106
+        ["ct-parser-consume"] => 110 ["ct-parser-peek"] => 111 ["ct-parser-eof?"] => 112
+        ["ct-output-append-data"] => 113 ["ct-output-append-bss"] => 114 ["emit"] => 115
+        ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
+        [_] => 0
+    end
+end
+
+# a value's copy pushed
+word cpush-at val@ cpush end
+
+# -- bk bp ak ap: the two top values
+word cpop2
+    cpop cpop
+    with bk bp ak ap in
+        bk @ bp @ ak @ ap @
+    end
+end
+
+# -- b a: two integers
+word cpop-ints cpop-int cpop-int end
+
+word b-swap
+    cpop2
+    with bk bp ak ap in
+        bk @ bp @ cpush ak @ ap @ cpush
+    end
+end
+
+word b-rot
+    cpop cpop cpop
+    with ck cp bk bp ak ap in
+        bk @ bp @ cpush ck @ cp @ cpush ak @ ap @ cpush
+    end
+end
+
+word b-unrot
+    cpop cpop cpop
+    with ck cp bk bp ak ap in
+        ck @ cp @ cpush ak @ ap @ cpush bk @ bp @ cpush
+    end
+end
+
+word b-tuck
+    cpop2
+    with bk bp ak ap in
+        bk @ bp @ cpush ak @ ap @ cpush bk @ bp @ cpush
+    end
+end
+
+# kind payload -- n: the cell a value is for ==: an integer itself, a
+# string its length
+word eq-cell
+    swap 1 == if
+        @
+    end
+end
+
+word b-eq
+    cpop2
+    with bk bp ak ap in
+        ak @ 0 == bk @ 0 == and if
+            ap @ bp @ == cpush-int ret
+        end
+        ak @ 1 == bk @ 1 == or if
+            ak @ ap @ eq-cell bk @ bp @ eq-cell == cpush-int ret
+        end
+        ct-tb-n @
+        with s in
+            ak @ ap @ ct-text bk @ bp @ ct-text s=
+            ct-tb-n s @ !
+            cpush-int
+        end
+    end
+end
+
+word b-div
+    cpop-ints
+    over 0 == if
+        "integer division by zero at compile time" fail-tok
+    end
+end
+
+# The value a local's address holds
+word b-fetch
+    6 cpop-kind cpush-at
+end
+
+word b-store
+    cpop 6 cpop-kind rot rot val!
+end
+
+# strings
+
+word cpop-text 1 cpop-kind str-text end
+
+word b-string-append
+    cpop-text cpop-text
+    ct-tb-n @
+    with ba bn aa an s in
+        aa @ an @ tb-append ba @ bn @ tb-append
+        1 s @ tb-take cpush
+    end
+end
+
+word b-string-split
+    cpop-text cpop-text list-make 0
+    with sa sn ta tn l i in
+        sn @ 0 == if
+            "string-split: the separator is empty" fail-tok
+        end
+        ta @
+        with st in
+            while i @ sn @ + tn @ <= do
+                ta @ i @ + sn @ sa @ sn @ s= if
+                    l @ 1 st @ ta @ i @ + st @ - ct-str list-push
+                    i i @ sn @ + !
+                    st ta @ i @ + !
+                else
+                    i i @ 1 + !
+                end
+            end
+            l @ 1 st @ ta @ tn @ + st @ - ct-str list-push
+        end
+        2 l @ cpush
+    end
+end
+
+# addr n prefix-addr prefix-n -- flag
+word starts-with?
+    with a n pa pn in
+        pn @ n @ > if
+            0 ret
+        end
+        a @ pn @ pa @ pn @ s=
+    end
+end
+
+word b-starts-with
+    cpop-text cpop-text 2swap-texts starts-with? cpush-int
+end
+
+# pa pn ta tn -- ta tn pa pn
+word 2swap-texts
+    with pa pn ta tn in
+        ta @ tn @ pa @ pn @
+    end
+end
+
+word b-ends-with
+    cpop-text cpop-text
+    with sa sn ta tn in
+        sn @ tn @ > if
+            0 cpush-int ret
+        end
+        ta @ tn @ + sn @ - sn @ sa @ sn @ s= cpush-int
+    end
+end
+
+word b-contains
+    cpop-text cpop-text 0
+    with sa sn ta tn i in
+        while i @ sn @ + tn @ <= do
+            ta @ i @ + sn @ sa @ sn @ s= if
+                1 cpush-int ret
+            end
+            i i @ 1 + !
+        end
+        0 cpush-int
+    end
+end
+
+word b-int-string
+    cpop-int ct-tb-n @
+    with v s in
+        v @ tb-dec
+        1 s @ tb-take cpush
+    end
+end
+
+word b-try-int
+    cpop-text tok @ tok-len @
+    with a n ot otl in
+        tok a @ ! tok-len n @ !
+        parse-number
+        tok ot @ ! tok-len otl @ !
+        swap cpush-int cpush-int
+    end
+end
+
+word b-identifier
+    cpop
+    with k v in
+        k @ 1 != if
+            0 cpush-int ret
+        end
+        v @ str-text
+        with a n in
+            n @ 0 == if
+                0 cpush-int ret
+            end
+            a @ c@ digit-value 10 < if
+                0 cpush-int ret
+            end
+            n @ for
+                a @ n @ + r@ - c@
+                with c in
+                    c @ alnum? c @ '_' == or not if
+                        0 cpush-int ret
+                    end
+                end
+            end
+            1 cpush-int
+        end
+    end
+end
+
+word b-string-join
+    cpop-text 2 cpop-kind ct-tb-n @
+    with sa sn l s in
+        l @ @ for
+            l @ l @ @ r@ - list-at val@
+            swap 1 != if
+                "string-join: a value that is not a string" fail-tok
+            end
+            str-text tb-append
+            r@ 1 > if
+                sa @ sn @ tb-append
+            end
+        end
+        1 s @ tb-take cpush
+    end
+end
+
+# lists
+
+word b-list-new 2 list-make cpush end
+
+word b-list-append
+    cpop 2 cpop-kind
+    with k v l in
+        l @ k @ v @ list-push
+        2 l @ cpush
+    end
+end
+
+word b-list-get
+    cpop-int 2 cpop-kind swap list-at cpush-at
+end
+
+word b-list-set
+    cpop cpop-int 2 cpop-kind
+    with k v i l in
+        l @ i @ list-at k @ v @ val!
+        2 l @ cpush
+    end
+end
+
+# list -- (the list) value found?: the last or first value taken
+word list-take
+    with l front in
+        2 l @ cpush
+        l @ @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        front @ if
+            l @ 0 list-at cpush-at
+            l @ 16 + @ 16 + l @ 16 + @ l @ @ 1 - 16 * copy-bytes
+        else
+            l @ l @ @ 1 - list-at cpush-at
+        end
+        l @ l @ @ 1 - !
+        1 cpush-int
+    end
+end
+
+word b-list-push-front
+    cpop 2 cpop-kind
+    with k v l in
+        l @ 7 0 list-push
+        l @ @ 1 - for
+            l @ r@ list-at
+            l @ r@ 1 - list-at val@ val!
+        end
+        l @ 0 list-at k @ v @ val!
+        2 l @ cpush
+    end
+end
+
+word b-list-reverse
+    2 cpop-kind 0
+    with l i in
+        while i @ l @ @ i @ - 1 - < do
+            l @ i @ list-at val@ l @ l @ @ i @ - 1 - list-at val@
+            l @ i @ list-at rot rot val!
+            l @ l @ @ i @ - 1 - list-at rot rot val!
+            i i @ 1 + !
+        end
+        2 l @ cpush
+    end
+end
+
+word b-list-extend
+    2 cpop-kind 2 cpop-kind
+    with src dst in
+        src @ @
+        with k in
+            k @ for
+                dst @ src @ k @ r@ - list-at val@ list-push
+            end
+        end
+        2 dst @ cpush
+    end
+end
+
+word b-list-clone
+    2 cpop-kind list-make
+    with src l in
+        src @ @ for
+            l @ src @ src @ @ r@ - list-at val@ list-push
+        end
+        2 l @ cpush
+    end
+end
+
+# tokens and Syntax
+
+word b-token-with-lexeme
+    1 cpop-kind 3 cpop-kind
+    with s t in
+        24 ct-alloc
+        dup s @ !
+        dup 8 + t @ 8 + @ !
+        dup 16 + t @ 16 + @ !
+        3 swap cpush
+    end
+end
+
+word b-list-syntax
+    2 cpop-kind ct-tb-n @
+    with l s in
+        l @ @ for
+            l @ l @ @ r@ - list-at val@
+            over 3 != if
+                "list>syntax: a value that is not a token" fail-tok
+            end
+            ct-render
+            r@ 1 > if
+                32 tb-byte
+            end
+        end
+        4 s @ tb-take cpush
+    end
+end
+
+# -- rec: Syntax (or a token, as Syntax)
+word cpop-syntax
+    cpop swap
+    with v k in
+        k @ 4 == if
+            v @ ret
+        end
+        k @ 3 == if
+            v @ @ ret
+        end
+        4 ct-kind-error 0
+    end
+end
+
+word b-syntax-concat
+    cpop-syntax cpop-syntax ct-tb-n @
+    with b a s in
+        a @ str-text tb-append 32 tb-byte b @ str-text tb-append
+        4 s @ tb-take cpush
+    end
+end
+
+# source cursors
+
+word b-cursor-new
+    1 cpop-kind 1 cpop-kind
+    with path text in
+        32 ct-alloc
+        dup text @ !
+        dup 8 + 0 !
+        dup 16 + 0 !
+        dup 24 + path @ !
+        5 swap cpush
+    end
+end
+
+# cursor --: one code point on
+word cursor-step
+    dup 8 + over 8 + @ 1 + !
+    dup 16 + @ over @ 8 + + utf8-len
+    over 16 + @ + over @ @ min
+    swap 16 + swap !
+end
+
+word b-cursor-read
+    5 cpop-kind
+    dup cursor-cp
+    with c cp in
+        c @ cursor-step
+        5 c @ cpush cp @ cpush-int
+    end
+end
+
+word b-cursor-slice
+    cpop-int cpop-int 5 cpop-kind
+    with e s c in
+        s @ 0 < s @ e @ > or if
+            "source-cursor-slice: a bad range" fail-tok
+        end
+        c @ @ str-text
+        with a n in
+            a @ n @ s @ cp-offset
+            a @ n @ e @ cp-offset
+            with from to in
+                1 a @ from @ + to @ from @ - ct-str cpush
+            end
+        end
+    end
+end
+
+word b-cursor-set-pos
+    cpop-int 5 cpop-kind
+    with i c in
+        c @ 8 + i @ !
+        c @ 16 + c @ @ str-text i @ cp-offset !
+        5 c @ cpush
+    end
+end
+
+# the parser
+
+word b-consume
+    ct-eb-base @ ct-flush
+    token
+    tok-len @ 0 == if
+        "ct-parser-consume: the end of the input" fail
+    end
+    3 tok-value cpush
+end
+
+word b-peek
+    ct-eb-base @ ct-flush
+    peek-token
+    with a n in
+        n @ 0 == if
+            7 0 cpush ret
+        end
+        tok @ tok-len @
+        with ot otl in
+            tok a @ ! tok-len n @ !
+            3 tok-value cpush
+            tok ot @ ! tok-len otl @ !
+        end
+    end
+end
+
+# base count-addr --: a line of the output's data or bss
+word ct-output-line
+    with b na in
+        cpop-text
+        with a n in
+            a @ b @ na @ @ + n @ copy-bytes
+            b @ na @ @ + n @ + '\n' c!
+            na @ na @ @ n @ + 1 + !
+        end
+    end
+end
+
+word b-emit
+    ct-tb-n @
+    with s in
+        cpop ct-render
+        ct-tb s @ + ct-eb ct-eb-n @ + ct-tb-n @ s @ - copy-bytes
+        ct-eb-n ct-eb-n @ ct-tb-n @ s @ - + !
+        ct-eb ct-eb-n @ + '\n' c!
+        ct-eb-n ct-eb-n @ 1 + !
+        ct-tb-n s @ !
+    end
+end
+
+word b-gensym
+    cpop-text ct-tb-n @
+    with a n s in
+        a @ n @ tb-append '_' tb-byte
+        ct-gensym ct-gensym @ 1 + !
+        ct-gensym @ tb-dec
+        1 s @ tb-take cpush
+    end
+end
+
+word b-static-assert
+    cpop-int 0 == if
+        "static assertion failed" fail-tok
+    end
+end
+
+# id --
+word ct-builtin
+    match
+        [1] => 0 cslot cpush-at
+        [2] => cpop drop drop
+        [3] => b-swap
+        [4] => 1 cslot cpush-at
+        [5] => b-rot
+        [6] => b-unrot
+        [7] => b-swap cpop drop drop
+        [8] => b-tuck
+        [9] => 1 cslot cpush-at 1 cslot cpush-at
+        [10] => cpop drop drop cpop drop drop
+        [11] => cpop-int cslot cpush-at
+        [12] => cpop rpush
+        [13] => rpop cpush
+        [14] => ct-rp @ 16 - cpush-at
+        [15] => rpop drop drop
+        [20] => cpop-ints + cpush-int
+        [21] => cpop-ints swap - cpush-int
+        [22] => cpop-ints * cpush-int
+        [23] => b-div swap / cpush-int
+        [24] => b-div swap % cpush-int
+        [25] => b-eq
+        [26] => b-eq cpop-int not cpush-int
+        [27] => cpop-ints > cpush-int
+        [28] => cpop-ints < cpush-int
+        [29] => cpop-ints >= cpush-int
+        [30] => cpop-ints <= cpush-int
+        [31] => cpop-flag cpop-flag and cpush-int
+        [32] => cpop-flag cpop-flag or cpush-int
+        [33] => cpop-flag not cpush-int
+        [34] => cpop-ints band cpush-int
+        [35] => cpop-ints bor cpush-int
+        [36] => cpop-ints swap shl cpush-int
+        [37] => cpop-ints swap shr cpush-int
+        [38] => cpop-int 0 swap - cpush-int
+        [39] => cpop-int dup 0 < if 0 swap - end cpush-int
+        [40] => cpop-ints min cpush-int
+        [41] => cpop-ints max cpush-int
+        [42] => b-fetch
+        [43] => b-store
+        [50] => b-string-append
+        [51] => cpop-text cp-count cpush-int
+        [52] => cpop-text cpop-text s= cpush-int
+        [53] => b-string-split
+        [54] => b-starts-with
+        [55] => b-ends-with
+        [56] => b-contains
+        [57] => b-int-string
+        [58] => b-try-int
+        [59] => b-identifier
+        [60] => b-string-join
+        [70] => b-list-new
+        [71] => b-list-append
+        [72] => b-list-get
+        [73] => b-list-set
+        [74] => 2 cpop-kind @ cpush-int
+        [75] => 2 cpop-kind @ 0 == cpush-int
+        [76] => 2 cpop-kind 0 list-take
+        [77] => 2 cpop-kind 1 list-take
+        [78] => 2 cpop-kind 0 list-at cpush-at
+        [79] => b-list-push-front
+        [80] => 2 cpop-kind dup @ 1 - list-at cpush-at
+        [81] => 2 cpop-kind dup 0 ! 2 swap cpush
+        [82] => b-list-reverse
+        [83] => b-list-clone
+        [84] => b-list-extend
+        [90] => 1 3 cpop-kind @ cpush
+        [91] => b-token-with-lexeme
+        [92] => 3 cpop-kind 8 + @ cpush-int
+        [93] => cpop drop 3 == cpush-int
+        [94] => b-list-syntax
+        [95] => 2 cpop-syntax syntax-tokens cpush
+        [96] => b-syntax-concat
+        [97] => cpop-syntax syntax-tokens @ cpush-int
+        [100] => b-cursor-new
+        [101] => 5 cpop-kind cursor-cp cpush-int
+        [102] => 5 cpop-kind cursor-eof? cpush-int
+        [103] => b-cursor-read
+        [104] => 5 cpop-kind 8 + @ cpush-int
+        [105] => b-cursor-slice
+        [106] => b-cursor-set-pos
+        [110] => b-consume
+        [111] => b-peek
+        [112] => ct-eb-base @ ct-flush peek-token nip 0 == cpush-int
+        [113] => ct-data ct-data-n ct-output-line
+        [114] => ct-bss ct-bss-n ct-output-line
+        [115] => b-emit
+        [120] => 7 0 cpush
+        [121] => cpop drop 7 == cpush-int
+        [122] => b-gensym
+        [123] => b-static-assert
+        [_] => "compile-time code: an unknown built-in" fail-tok
+    end
+end
+
+# entry --: a compile-time word met by the parser: a macro of code
+# expanded, an immediate word run
+word ct-use
+    with e in
+        e @ 112 + @ 2 band if
+            e @ ct-expand-macro ret
+        end
+        e @ 112 + @ 1 band if
+            e @ 0 ct-invoke ret
+        end
+        "a compile-only word used outside compile-time code" fail-tok
+    end
+end
+
+# (at compile-time NAME, at the top level) --: when NAME is the word just
+# defined and it uses words the program does not have (compile-time
+# words, as static-assert), it is taken out of the program: it runs in the
+# compiler only (l2c emits only the words main reaches)
+word ct-only-last
+    last-entry @ 0 == if
+        ret
+    end
+    peek-token find-name last-entry @ != if
+        ret
+    end
+    0
+    nrefs @ last-nrefs @ - for
+        nrefs @ r@ - refs entry
+        dup @ swap 8 + @ find-name 0 == if
+            drop 1
+        end
+    end
+    if
+        on last-on @ !
+        nrefs last-nrefs @ !
+        pushed -1 !
+        last-entry @ 32 + 6 !
+        last-entry @ 88 + -1 !
+        last-entry @ 112 + 4 !
+    end
+end
+
+# -- entry: compile-time NAME: the word run now
+word compile-time-now
+    token
+    find-word
+    dup 0 == if
+        "unknown word after compile-time" fail-tok
+    end
+    dup 0 ct-invoke
+end
+
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
@@ -5915,6 +7824,14 @@ word compile-word
     last-on on @ !
     last-nrefs nrefs @ !
     add-word last-entry over !
+    dup ct-record
+    # (a word followed by immediate or compile-only runs in the compiler:
+    # its body is not compiled into the program)
+    ct-word-ahead? if
+        32 + 6 !
+        last-entry @ publish
+        ret
+    end
     put-def-label
     wdepth 0 ! brk -1 ! floor 0 !
     check-regular
@@ -5954,6 +7871,7 @@ word compile-inline
     end
     wordno nwords @ !
     add-word
+    dup ct-record
     with e in
         e @ 32 + 2 !
         e @ 40 + cur @ !
@@ -5991,20 +7909,25 @@ word compile-asm
     "{" tok= not if
         "expected {" fail-tok
     end
-    cur @
-    while more if peek '}' != else 0 end do
-        peek ';' == if
-            while more if peek '\n' != else 0 end do
+    made-asm? if
+        asm-from-tokens
+    else
+        cur @
+        while more if peek '}' != else 0 end do
+            peek ';' == if
+                while more if peek '\n' != else 0 end do
+                    adv
+                end
+            else
                 adv
             end
-        else
-            adv
         end
+        more not if
+            "unterminated :asm body" fail
+        end
+        cur @ over -
+        adv
     end
-    more not if
-        "unterminated :asm body" fail
-    end
-    cur @ over -
     over over say
     with e a n in
         force-inline @ a @ n @ inlinable? or if
@@ -6013,12 +7936,92 @@ word compile-asm
         end
         e @
     end
-    adv
     token ";" tok= not if
         "expected ;" fail-tok
     end
     "    ret" say
     publish
+end
+
+# addr n -- flag: an instruction or directive that starts a line of an
+# :asm body made of tokens (or a label)
+word asm-starter?
+    over over + 1 - c@ ':' == if
+        drop drop 1 ret
+    end
+    match
+        ["mov"] => 1 ["movzx"] => 1 ["movsx"] => 1 ["movsxd"] => 1 ["lea"] => 1
+        ["push"] => 1 ["pop"] => 1 ["add"] => 1 ["sub"] => 1 ["imul"] => 1 ["mul"] => 1
+        ["idiv"] => 1 ["div"] => 1 ["and"] => 1 ["or"] => 1 ["xor"] => 1 ["not"] => 1
+        ["neg"] => 1 ["inc"] => 1 ["dec"] => 1 ["cmp"] => 1 ["test"] => 1 ["call"] => 1
+        ["jmp"] => 1 ["je"] => 1 ["jne"] => 1 ["jg"] => 1 ["jge"] => 1 ["jl"] => 1
+        ["jle"] => 1 ["ja"] => 1 ["jae"] => 1 ["jb"] => 1 ["jbe"] => 1 ["jnz"] => 1
+        ["jz"] => 1 ["ret"] => 1 ["syscall"] => 1 ["nop"] => 1 ["sal"] => 1 ["sar"] => 1
+        ["shl"] => 1 ["shr"] => 1 ["rol"] => 1 ["ror"] => 1 ["loop"] => 1 ["cld"] => 1
+        ["std"] => 1 ["cmpsb"] => 1 ["stosb"] => 1 ["lodsb"] => 1 ["rep"] => 1
+        ["repe"] => 1 ["repne"] => 1 ["section"] => 1 ["global"] => 1 ["extern"] => 1
+        ["db"] => 1 ["dw"] => 1 ["dd"] => 1 ["dq"] => 1 ["resb"] => 1 ["resw"] => 1
+        ["resd"] => 1 ["resq"] => 1
+        [_] => 0
+    end
+end
+
+# -- flag: the :asm body is text compile-time code made (emit), on one
+# line: then its tokens are put on lines (l2c takes the source's text when
+# the tokens have one)
+word made-asm?
+    cur @ ct-heap < cur @ ct-stack >= or if
+        0 ret
+    end
+    cur @
+    begin
+        dup src-end @ >= if
+            drop 0 ret
+        end
+        dup c@ '\n' == if
+            drop 0 ret
+        end
+        dup c@ '}' == if
+            drop 1 ret
+        end
+        1 +
+    again
+end
+
+# -- addr n: an :asm body read as tokens up to its } (a body made by a
+# macro, as l2c rebuilds one): a line for each instruction or label, no
+# space inside brackets or before a comma
+word asm-from-tokens
+    pool-free @ 1 0
+    with start ls prev in
+        begin
+            token
+            tok-len @ 0 == if
+                "unterminated :asm body" fail
+            end
+            "}" tok= if
+                break
+            end
+            ls @ not if
+                tok @ tok-len @ asm-starter? if
+                    '\n' pool-byte
+                else
+                    prev @ '[' == tok @ c@ ']' == or tok @ c@ ',' == or not if
+                        32 pool-byte
+                    end
+                end
+            end
+            tok @ tok-len @ pool-append
+            ls 0 !
+            prev tok @ tok-len @ + 1 - c@ !
+            tok @ c@ ';' == if
+                '\n' pool-byte
+                ls 1 !
+                prev 0 !
+            end
+        again
+        start @ pool-free @ start @ -
+    end
 end
 
 # fd -- flag: the file was read before (the same device and inode)
@@ -6249,8 +8252,15 @@ word compile-top
                 pushed -1 !
                 last-entry @ 32 + 6 !
                 last-entry @ 88 + -1 !
+                last-entry @ 112 +
+                dup @ "immediate" tok= if 1 else 4 end bor !
             end
             continue
+        end
+        "compile-time" tok= if
+            ct-only-last
+            last-entry 0 !
+            compile-time-now drop continue
         end
         last-entry 0 !
         "macro" tok= if
@@ -6291,6 +8301,9 @@ word compile-top
         find-word dup 0 != if
             dup 32 + @ 5 == if
                 expand-macro continue
+            end
+            dup 32 + @ 6 == if
+                ct-use continue
             end
         end
         drop
@@ -6435,12 +8448,14 @@ word epilogue
             "0" say
         end
     end
+    ct-data ct-data-n @ type
     "section .bss" say
     nbss @ for
         nbss @ r@ -
         "alignb 16" say
         "B" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
     end
+    ct-bss ct-bss-n @ type
     "dstack: resb 8388608" say
     "dstack_top:" say
     "rstack: resb 8388608" say
@@ -6464,6 +8479,7 @@ end
 
 word main
     heap-init
+    ct-init
     obuf code !
     src-free srcbuf !
     pool-free pool !

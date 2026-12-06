@@ -206,7 +206,75 @@ word newer
     5 chain-split putn sp 0 chain-split putn sp -5 chain-split putn cr
 end
 
+# compile-time code: a word the parser runs (data it reserves, a word it
+# defines, a value it emits), a macro of code with $( ), compile-time
+word reserve-cell
+    "ct_cell: dq 41" ct-output-append-data
+end
+immediate compile-only
+reserve-cell
+:asm ct-cell {
+    lea rax, [rel ct_cell]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+word mk-getter
+    ct-parser-consume ct-parser-consume token-lexeme try-string>int drop
+    `word get-$( over token-lexeme ) $( dup 2 * ) end` emit
+    drop drop
+end
+immediate compile-only
+mk-getter answer 21
+
+macro times (n)
+    $n token-lexeme "0" string-equal? if
+        `drop 0` emit
+    else
+        `$n *` emit
+    end
+;
+macro square-of (n) `$( $n token-lexeme try-string>int drop dup * )` emit ;
+
+word ct-sum
+    "3 4 5" " " string-split 0
+    with parts total in
+        parts @ list-length for
+            total parts @ r@ 1 - list-get try-string>int drop total @ + !
+        end
+        `$( total @ )` emit
+    end
+end
+immediate compile-only
+
+word count-cps
+    "héllo" "" source-cursor-new 0
+    with c n in
+        begin
+            c @ source-cursor-eof? if
+                break
+            end
+            c @ source-cursor-read drop drop
+            n n @ 1 + !
+        again
+        `$( n @ )` emit
+    end
+end
+immediate compile-only
+
+word check-ct
+    2 3 < static-assert
+    "a,b" "," string-split list-length 2 == static-assert
+end
+compile-time check-ct
+
+word ct-features
+    ct-cell @ putn sp get-answer putn sp 7 times 0 putn sp 7 times 6 putn sp
+    square-of 12 putn sp ct-sum putn sp count-cps putn cr
+end
+
 word main
+    ct-features
     newer
     5 fact putn sp 3 4 hyp2 putn sp 9 &sq call putn cr
     shadow

@@ -33,6 +33,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 - `selfhost/l2s.sl` reads literals and splits tokens as l2c does: a decimal with a
   leading zero and a character literal of more than one character are errors, `_`
   only between digits, and a word ends at a quote or a backtick.
+- `selfhost/l2s.sl` has a compile-time VM: `immediate` and `compile-only` words, macros
+  whose bodies are code, `$( )` in quotations and `compile-time` run in it (bodies
+  compiled to operations on first use; integers, strings, lists, tokens, Syntax and
+  source cursors; about 90 of l2c's built-ins, chosen over a word of the same name as
+  l2c chooses). It takes `gvars.sl` (`global`, `sized_global`) and the stdlib's
+  data-reserving words, so every stdlib file but `control.sl` compiles with it; an
+  `:asm` body that compile-time code emitted is put on lines from its tokens, as in
+  l2c. 221 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

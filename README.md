@@ -826,17 +826,22 @@ into their closed forms and loops filling or copying memory into `rep stos` /
 divisions by constants without the rounding fix-up where branches tell the
 dividend is 0 or more. A call writes the stacks back to memory for the
 word it calls (its effect comment, or what the stack-effect check found, says how
-many cells it takes and leaves), or for the C function it calls (an `extern`, not
-variadic). A word whose effect is known and whose code keeps within its own cells
+many cells it takes and leaves), or for the C function it calls (an `extern`; a
+variadic one with its count of extra arguments a constant). A call of a word whose
+effect is not known (`call` of an address, a word whose code leaves a number of cells
+not known, `pick` at a depth not known) writes them back too, and the code after it
+works where the call left `r12`, as at `-O2`. A `match` on a string compares the
+length, then the bytes eight at a time. A word whose effect is known and whose code keeps within its own cells
 also gets a register body: `-O3` callers pass its arguments in
 `rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
 and `r14`), and its usual entry moves the cells in and out for every other caller.
 Such a body may itself call words on the stack (it moves `r12` below its arguments
 for them, and keeps `rbx` and `r14` around each such call when it does not use them
 and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
-(dynamic calls such as `call` and `eval`, `pick` of a depth not known, variadic C
-functions, `match` on strings or with guards of more than words, a stack whose depth
-differs where code joins) is compiled as at `-O2`, and so is every word under
+(`jmp` and `ret` as words, a variadic C function whose count is not a constant, a
+`match` with guards of more than words or on strings of more than 256 bytes, a stack
+whose depth differs where code joins with no call of an unknown effect before) is
+compiled as at `-O2`, and so is every word under
 `--debug`, `--coverage`, `--check-dstack` or `--check-rstack`; `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.

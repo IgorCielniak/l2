@@ -20,7 +20,9 @@ place that keep to their cells (their arguments written, the values
 below them kept in registers), three put in place on registers (their
 arguments loaded first, their results written last), a C function
 (labs) and a word calling it, words that recurse, and one of two values in
-and two out.
+and two out.  Words call a word through its address (`call`: its effect
+not known to the SSA form), pick at a depth it does not know, call a
+variadic C function (snprintf) and match on strings.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
@@ -58,6 +60,29 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
     out = []
     d = depth
     for _ in range(size):
+        extra = rng.random()
+        if extra < 0.05 and d >= 2:
+            r = rng.random()
+            if r < 0.4:
+                # a call through a word's address (its effect not known to the SSA form)
+                out.append("&dsub call")
+                d -= 1
+            elif r < 0.7:
+                # pick at a depth the SSA form does not know
+                out.append(f"zero @ {rng.randrange(min(d, 6))} + pick")
+                d += 1
+            else:
+                # a variadic C function: the length snprintf would write
+                out.append('0 0 "%ld:%ld" drop 4 pick 4 pick 2 snprintf nip nip')
+                d -= 1
+            continue
+        if extra < 0.07 and d >= 1 and nest < 2:
+            # a runtime match on a string
+            s1, s2 = rng.sample(["ab", "xyz", "q", "a longer string!", "exactly8"], 2)
+            arms = [gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers) for _ in range(3)]
+            out.append(f'dup 1 band if "{s1}" else "{s2}" end match ["{s1}"] => {arms[0]} '
+                       f'["{s2}" | "zz"] => {arms[1]} [_] => {arms[2]} end')
+            continue
         choice = rng.random()
         if choice < 0.16 or d < 1:
             out.append(str(rng.choice(CONSTANTS)))
@@ -388,6 +413,10 @@ FIXED = """#stk [*, a | b] -> [* | c]
 } ;
 
 extern long labs(long x)
+extern int snprintf(char* buf, long size, const char* fmt, ...)
+
+#dsub [*, a | b] -> [* | c]
+word dsub - 3 + end noinline
 
 #cab [* | a] -> [* | b]
 word cab labs 3 + end noinline
@@ -412,7 +441,7 @@ word pu2 pu 1 + end noinline
 def gen_program(rng: random.Random) -> str:
     cells = rng.randint(0, 3)
     helpers = rng.randint(0, 2)
-    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", "global mem", "", FIXED]
+    lines = ["import stdlib.sl", "import gvars.sl", "", "global buf", "global mem", "global zero", "", FIXED]
     global IN_PR
     IN_PR = True
     lines += ["#pr [*, a | b] -> [*, c | d]", f"word pr {gen_block(rng, 2, rng.randint(2, 8), 1, 0, 0)} end noinline", ""]

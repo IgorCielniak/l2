@@ -16802,8 +16802,10 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
 /* ---- The SSA form (-O3, l2c only) ---------------------------------------
  * A word whose code, with the words it inlines, is stack code the form
  * models (the words the stack cache models, literals, `with` locals,
- * if/else, loops, for loops, match, calls of words and C functions whose
- * effects are known) is compiled through an SSA form: the
+ * if/else, loops, for loops, match (on strings too), calls of words and C
+ * functions (variadic ones too), and calls of words whose effect is not
+ * known, `call` of an address and pick at a depth not known among them:
+ * the stack in memory for them, as at -O2) is compiled through an SSA form: the
  * data stack and the return stack become values, `with` locals variables,
  * each label a block whose parameters are what the stacks and the locals
  * hold there; registers are then handed out by linear scan.  Any other word
@@ -16875,7 +16877,8 @@ typedef struct {
     int nargs;
     /* call: the C function called (an extern), else NULL */
     Word *ext;
-    /* call: :asm code keeping to its cells: the cells it reads + 1 (0: any), and r12's move after it */
+    /* call: :asm code keeping to its cells: the cells it reads + 1 (0: any), and r12's move after it;
+     * a variadic C function's call (reads 0): moves is its extra arguments + 1 */
     int reads, moves;
     /* syscall: an :asm word's code on registers in its place (k unused) */
     struct IrAsmRegs *rasm;
@@ -16919,6 +16922,11 @@ typedef struct {
     IntVec frames;  /* the open `with` frames' sizes, outermost first (locals holds them all) */
     int off;        /* cells r12 moved since the word started (calls move it) */
     bool mem;       /* the cells below may differ from the word's start: read them from memory */
+    /* where `off` counts from: 0 the word's start, else the call of a word
+     * whose effect is not known it came after (r12 anywhere then: where
+     * code joins, a way from another start takes the block's as its own,
+     * all its cells where r12 says, as code at -O2 has them) */
+    int dyn;
 } IrState;
 
 #define IR_LOCAL(k) (-2 - (k))
@@ -16963,6 +16971,11 @@ typedef struct {
      * is below its arguments' cells, which hold them, as a word's on the
      * stack do (kept over restarts) */
     bool stack_calls;
+    /* calls of words whose effect is not known (each a start for `off`):
+     * how many so far; whether there is one (the word's effect is then not
+     * known either) */
+    int dyn_count;
+    bool dynamic;
     Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
     IntVec lists;           /* list literals open: the stack's depth at `[` and its block, in pairs */
 } IrBuilder;
@@ -16977,6 +16990,7 @@ static void ir_state_copy(IrState *dst, const IrState *src) {
     dst->nlocals = src->nlocals;
     dst->off = src->off;
     dst->mem = src->mem;
+    dst->dyn = src->dyn;
     VEC_INIT(&dst->vals);
     VEC_INIT(&dst->rvals);
     VEC_INIT(&dst->locals);
@@ -17106,6 +17120,7 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     VEC_INIT(&s.frames);
     for (size_t i = 0; i < from->frames.len; i++) VEC_PUSH(&s.frames, from->frames.data[i]);
     s.off = from->off;
+    s.dyn = from->dyn;
     s.mem = from->mem || (t->label && strmap_get(&b->memmode, t->label));
     VEC_INIT(&s.vals);
     VEC_INIT(&s.rvals);
@@ -17150,12 +17165,19 @@ static int ir_depth(const IrState *s) { return (int)s->vals.len - s->base - s->o
  * the current state. */
 static void ir_link(IrBuilder *b, int which, int blk) {
     IrBlock *t = &b->blocks[blk];
+    if (t->has_state && b->st.dyn != t->state.dyn) {
+        /* a way from another start: the stack as deep as the block has it
+         * (its cells where r12 says) */
+        b->st.off = t->state.off + ((int)b->st.vals.len - b->st.base) - ((int)t->state.vals.len - t->state.base);
+        b->st.dyn = t->state.dyn;
+    }
     if (!t->has_state) {
         if (t->label && strmap_get(&b->flat, t->label)) {
             /* the stack all in memory there */
             IrState s;
             memset(&s, 0, sizeof s);
             s.off = b->st.off + b->st.base - (int)b->st.vals.len;
+            s.dyn = b->st.dyn;
             s.base = 0;
             s.mem = true;
             s.nlocals = b->st.nlocals;
@@ -17453,6 +17475,19 @@ static bool ir_callable(Word *word, int *in, int *out) {
            || fx_inferred((Fx *)strmap_get(&g_fx_exact, word->name), in, out);
 }
 
+/* Whether a word whose effect is not known can still be called from the
+ * SSA form (not in a register body): everything put in memory for it, and
+ * r12 where it leaves it (a word's `call` of an address, one whose code
+ * leaves a number of cells not known, a C function of more results). */
+static bool ir_dynamic_callable(Word *word) {
+    if (word->compile_only || word->in_place || word->with_op != WITH_NONE) return false;
+    if (word->is_extern) return word->extern_variadic;
+    if (!word->definition && !word->asm_def) return false;
+    static const char *const control[] = {"jmp", "ret", "syscall", NULL};
+    for (size_t i = 0; control[i]; i++) if (strcmp(word->name, control[i]) == 0) return false;
+    return !(word->asm_def && word->asm_def == g_builtin_syscall_def);
+}
+
 /* The ops of body with the words it calls inlined where the SSA form
  * takes them (labels renamed per copy, a copy's `ret` a jump to its end);
  * false (b->fail set) for code it does not take. */
@@ -17498,12 +17533,14 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     return false;
                 }
                 break;
-            case OP_WORD_PTR:
-                if (!op.data.word || !dictionary_lookup(b->ctx->dictionary, op.data.word)) {
+            case OP_WORD_PTR: {
+                Word *target = op.data.word ? dictionary_lookup(b->ctx->dictionary, op.data.word) : NULL;
+                if (!target || emit_word_undefined(target)) {
                     ir_fail(b, str_dup("a pointer to an unknown word"));
                     return false;
                 }
                 break;
+            }
             case OP_LABEL: case OP_JUMP: case OP_BRANCH_ZERO: case OP_FOR_BEGIN: case OP_FOR_END:
             case OP_FOR_DROP: case OP_RET:
                 break;
@@ -17512,8 +17549,13 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
             case OP_MATCH_SELECT: {
                 /* a cell matched; guards of words and integers only */
                 RtMatchPlan plan = rt_match_plan(b->ctx->dictionary, (MatchSpec *)op.data.ptr);
-                bool ok = !plan.is_str;
+                bool ok = true;
                 for (size_t c = 0; c < plan.n && ok; c++) {
+                    /* (on a string: its tests strings, of 256 bytes at most, or anything) */
+                    for (size_t k = 0; plan.is_str && k < plan.clauses[c].n && ok; k++) {
+                        RtMatchTest *t = &plan.clauses[c].tests[k];
+                        ok = t->kind == 3 || (t->kind == 2 && t->len <= 256);
+                    }
                     OpVec *g = plan.clauses[c].guard;
                     for (size_t k = 0; g && k < g->len && ok; k++) {
                         Op *gop = &g->data[k];
@@ -17521,7 +17563,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     }
                 }
                 if (!ok) {
-                    ir_fail(b, str_dup("a match on a string, or a guard with more than words"));
+                    ir_fail(b, str_dup("a match with a guard of more than words, or on a long string"));
                     return false;
                 }
                 break;
@@ -17580,7 +17622,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     free(b->fail);
                     b->fail = NULL;
                 }
-                if (!ir_callable(word, NULL, NULL)) {
+                if (!ir_callable(word, NULL, NULL) && !ir_dynamic_callable(word)) {
                     ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
                     return false;
                 }
@@ -18041,9 +18083,31 @@ static void ir_call(IrBuilder *b, Word *word) {
         b->restart = true;
         return;
     }
-    if (!ir_callable(word, &in, &out)) {
-        ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
-        return;
+    /* A variadic C function: its extra arguments' count on top, known. */
+    int va = -1;
+    if (word->is_extern && word->extern_variadic) {
+        int count = ir_pop_value(b);
+        int64_t extra;
+        if (!ir_is_const(b, count, &extra) || extra < 0 || extra > 64) {
+            ir_fail(b, str_printf("calls %s with a count of arguments not known", word->name));
+            return;
+        }
+        va = (int)extra;
+        in = (word->extern_ret_type ? word->extern_arg_count : word->extern_inputs) + va;
+        out = word->extern_ret_type ? (strcmp(word->extern_ret_type, "void") ? 1 : 0) : (word->extern_outputs > 0);
+    }
+    bool dynamic = false;
+    if (va < 0 && !ir_callable(word, &in, &out)) {
+        if (g_ir_regmode || !ir_dynamic_callable(word)) {
+            ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
+            return;
+        }
+        if (b->lists.len) {
+            ir_fail(b, str_printf("calls %s (its effect is not known) in a list literal", word->name));
+            return;
+        }
+        dynamic = true;
+        in = out = 0;
     }
     int n = (int)b->st.vals.len, base = b->st.base, m = (int)b->st.rvals.len;
     if (g_ir_regmode && b->st.off + (base - n) + in > 0) {
@@ -18061,9 +18125,9 @@ static void ir_call(IrBuilder *b, Word *word) {
                && (word->inline_def || asm_auto_inline_ok(word->asm_def));
     /* (or a word called whose code keeps to them: as much, the call
      * changing only the registers its code names) */
-    bool called = !inl && word->asm_def && !word->definition && !word->is_extern
+    bool called = !dynamic && !inl && word->asm_def && !word->definition && !word->is_extern
                   && ir_asm_contained(word->asm_def->body, in, out, true);
-    if (called || (inl && ir_asm_contained(word->asm_def->body, in, out, false))) {
+    if (called || (!dynamic && inl && ir_asm_contained(word->asm_def->body, in, out, false))) {
         /* :asm code that keeps to its own cells: only its arguments
          * written to their cells, the values below them and the return
          * stack's left where they are, its results read from theirs */
@@ -18106,6 +18170,7 @@ static void ir_call(IrBuilder *b, Word *word) {
     cv->disp = m;
     if (word->is_extern) {
         cv->ext = word;
+        if (va >= 0) cv->moves = va + 1;
     } else if (word->asm_def && !word->definition && (word->inline_def || asm_auto_inline_ok(word->asm_def))) {
         cv->asm_def = word->asm_def;
     } else {
@@ -18117,6 +18182,12 @@ static void ir_call(IrBuilder *b, Word *word) {
     b->st.base = 0;
     b->st.vals.len = 0;
     b->st.mem = true;
+    if (dynamic) {
+        /* r12 where the word left it: a start of its own */
+        b->st.off = 0;
+        b->st.dyn = ++b->dyn_count;
+        b->dynamic = true;
+    }
 }
 
 static void ir_word(IrBuilder *b, Word *word) {
@@ -18260,7 +18331,13 @@ static void ir_word(IrBuilder *b, Word *word) {
             int depth = ir_pop_value(b);
             int64_t k;
             if (!ir_is_const(b, depth, &k) || k < 0 || k > 4096) {
-                ir_fail(b, str_dup("pick with a depth not known"));
+                if (g_ir_regmode) {
+                    ir_fail(b, str_dup("pick with a depth not known"));
+                    return;
+                }
+                /* the word itself, its cells in memory */
+                ir_push(b, depth);
+                ir_call(b, word);
                 return;
             }
             if (k < (int64_t)b->st.vals.len) ir_push(b, b->st.vals.data[b->st.vals.len - 1 - k]);
@@ -18364,6 +18441,23 @@ static void ir_branch_dropping(IrBuilder *b, int cond, int then, bool drop_then,
     b->cur = -1;
 }
 
+/* ir_branch_dropping, the `drop` cells on top dropped on the way to `then`. */
+static void ir_branch_dropping_n(IrBuilder *b, int cond, int then, int drop, int otherwise) {
+    IrBlock *cur = &b->blocks[b->cur];
+    cur->term = IRT_BRANCH;
+    cur->cond = cond;
+    int top[2];
+    for (int i = 0; i < drop; i++) top[i] = b->st.vals.data[b->st.vals.len - drop + i];
+    b->st.vals.len -= (size_t)drop;
+    ir_link(b, 0, then);
+    for (int i = 0; i < drop; i++) VEC_PUSH(&b->st.vals, top[i]);
+    if (b->fail || b->restart) return;
+    ir_link(b, 1, otherwise);
+    b->cur = -1;
+}
+
+static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan);
+
 /* A runtime match on the cell on top: per clause its tests (a value, a
  * range, anything), then its guard (words run on a copy of the cell), the
  * cell dropped before its body; no clause: the default, or past the end.
@@ -18371,6 +18465,10 @@ static void ir_branch_dropping(IrBuilder *b, int cond, int then, bool drop_then,
  * as a parameter. */
 static void ir_match(IrBuilder *b, MatchSpec *spec) {
     RtMatchPlan plan = rt_match_plan(b->ctx->dictionary, spec);
+    if (plan.is_str) {
+        ir_match_string(b, spec, &plan);
+        return;
+    }
     if (!b->st.vals.len) ir_push(b, ir_pop(b));     /* the cell on top, as a value */
     if (IR_IS_LOCAL(b->st.vals.data[b->st.vals.len - 1])) {
         ir_fail(b, str_dup("a match on a local's address"));
@@ -18427,6 +18525,91 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
     }
     if (b->cur >= 0 && !b->fail && !b->restart) {
         b->st.vals.len--;
+        ir_jump(b, ir_label_block(b, miss));
+    }
+}
+
+/* A runtime match on a string (addr len on top): a test compares the
+ * length, then the bytes (eight at a time, then one at a time); a guard
+ * runs on a copy of both cells; both are dropped before a clause's body. */
+static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
+    int len = ir_pop(b), addr = ir_pop(b);
+    if (IR_IS_LOCAL(len) || IR_IS_LOCAL(addr)) {
+        ir_fail(b, str_dup("a match on a local's address"));
+        return;
+    }
+    ir_push(b, addr);
+    ir_push(b, len);
+    const char *miss = spec->default_label ? spec->default_label : spec->end_label;
+    for (size_t c = 0; c < plan->n && !b->fail && !b->restart; c++) {
+        RtMatchClause *rc = &plan->clauses[c];
+        int body = ir_label_block(b, rc->label);
+        int hit = rc->guard ? ir_new_block(b, NULL) : body;
+        int drop = rc->guard ? 0 : 2;
+        int skip = ir_new_block(b, NULL);
+        for (size_t k = 0; k < rc->n && b->cur >= 0 && !b->fail && !b->restart; k++) {
+            RtMatchTest *t = &rc->tests[k];
+            if (t->kind == 3) {
+                b->st.vals.len -= (size_t)drop;
+                ir_jump(b, hit);
+                break;
+            }
+            int next = ir_new_block(b, NULL);
+            int cond = ir_compare(b, 0, b->st.vals.data[b->st.vals.len - 1], ir_const(b, (int64_t)t->len));
+            if (!t->len) {
+                ir_branch_dropping_n(b, cond, hit, drop, next);
+                if (!b->fail && !b->restart) ir_start(b, next);
+                continue;
+            }
+            int bytes = ir_new_block(b, NULL);
+            ir_branch(b, cond, bytes, next);
+            if (b->fail || b->restart) return;
+            ir_start(b, bytes);
+            for (size_t at = 0; at < t->len && !b->fail && !b->restart;) {
+                size_t step = t->len - at >= 8 ? 8 : 1;
+                int64_t want = 0;
+                if (step == 8) memcpy(&want, t->str + at, 8);
+                else want = (unsigned char)t->str[at];
+                int where = ir_binary(b, IRK_ADD, b->st.vals.data[b->st.vals.len - 2], ir_const(b, (int64_t)at));
+                int got = ir_insn(b, step == 8 ? IRK_LOAD : IRK_LOADB, where, -1, 0);
+                int same = ir_compare(b, 0, got, ir_const(b, want));
+                at += step;
+                if (at >= t->len) {
+                    ir_branch_dropping_n(b, same, hit, drop, next);
+                } else {
+                    int more = ir_new_block(b, NULL);
+                    ir_branch(b, same, more, next);
+                    if (!b->fail && !b->restart) ir_start(b, more);
+                }
+            }
+            if (!b->fail && !b->restart) ir_start(b, next);
+        }
+        if (b->cur >= 0 && !b->fail && !b->restart) ir_jump(b, skip);
+        if (rc->guard && !b->fail && !b->restart && b->blocks[hit].has_state) {
+            ir_start(b, hit);
+            ir_push(b, b->st.vals.data[b->st.vals.len - 2]);
+            ir_push(b, b->st.vals.data[b->st.vals.len - 2]);
+            OpVec *g = rc->guard;
+            for (size_t k = 0; k < g->len && !b->fail; k++) {
+                Op *gop = &g->data[k];
+                if (gop->kind == OP_LITERAL) ir_push(b, ir_const(b, gop->data.i64));
+                else ir_word(b, dictionary_lookup(b->ctx->dictionary, gop->data.word));
+            }
+            if (!b->fail) {
+                int flag = ir_pop_value(b);
+                if (b->st.vals.len < 2) {
+                    ir_fail(b, str_dup("a guard that takes the matched cells"));
+                    return;
+                }
+                ir_branch_dropping_n(b, flag, body, 2, skip);
+            }
+        }
+        if (b->fail || b->restart) return;
+        if (!b->blocks[skip].has_state) return;    /* every value hits */
+        ir_start(b, skip);
+    }
+    if (b->cur >= 0 && !b->fail && !b->restart) {
+        b->st.vals.len -= 2;
         ir_jump(b, ir_label_block(b, miss));
     }
 }
@@ -24104,7 +24287,7 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             if (wrap && (L->wrap & (1 << 7))) ir_emitf(L, "    push r14");
             if (val->asm_def && !val->label) emit_asm_inline_from(L->b->ctx, L->out, val->asm_def, 0);
             else if (val->ext) {
-                L->b->ctx->pending_va = -1;
+                L->b->ctx->pending_va = val->moves ? val->moves - 1 : -1;
                 emit_extern_call(L->b->ctx, L->out, val->ext);
             } else if (v == L->tail_call) {
                 ir_emit_frame_end(L);
@@ -26299,7 +26482,10 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!self) {
             IrBuilder b;
             OpVec ops;
-            if (ir_build_word(ctx, def, &b, &ops)) {
+            if (ir_build_word(ctx, def, &b, &ops) && b.dynamic) {
+                built_why = str_dup("calls a word whose effect is not known");
+                ir_builder_release(&b, &ops);
+            } else if (!b.fail) {
                 int in = -1, out = -1;
                 bool same = true;
                 for (size_t k = 0; k < b.entry.len; k++) if (b.entry.data[k] >= 0 && (int)k + 1 > in) in = (int)k + 1;

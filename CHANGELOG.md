@@ -6,6 +6,17 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3` takes the words it left to `-O2` before: calls of words whose effect is not known
+  (`call` of an address, `pick` at a depth not known: the stacks in memory for them, the
+  code after them working where they left `r12`), variadic C functions (their count a
+  constant) and `match` on strings (the length, then the bytes eight at a time).
+- Compile-time code that reads or writes memory it may not (a bad pointer, a native stack
+  overflow) is a compile error, `ct-memory-fault`, in both compilers, not a crash.
+- The two compilers report the same for more malformed programs: an import line after a
+  definition keyword, `inline` or `preserve`; a stray word in a `flags` pragma (a library);
+  `eval_program` without its `extern`; an error inside a definition (the word stays as it
+  was: the Python compiler makes a word at its `end`); a word named as a macro (the macro
+  until the word's `end`); recovery after `const`, `macro` and `with` errors.
 - The Python compiler (`main.py`) is deprecated: `l2c` is the compiler. The Python one
   stays as the reference the tests compare `l2c` with and gets no new features; it
   says so on a terminal (`L2_NO_DEPRECATION=1` silences it). The `l2` command runs

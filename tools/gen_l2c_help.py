@@ -32,6 +32,12 @@ NOT_IN_L2C = {"--docs-root", "--docs-serve", "--docs-host", "--docs-port",
 
 
 def python_help() -> str:
+    import os
+    # argparse wraps to the terminal's width (COLUMNS) and colours its text
+    # when asked to: the generated text is the same everywhere.
+    os.environ["COLUMNS"] = "80"
+    os.environ["NO_COLOR"] = "1"
+    os.environ.pop("FORCE_COLOR", None)
     import l2_main
     out = io.StringIO()
     with contextlib.redirect_stdout(out):

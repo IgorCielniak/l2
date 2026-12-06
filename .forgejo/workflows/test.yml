@@ -21,10 +21,11 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
-    # bookworm: NASM 2.16.01, whose output the own assemblers reproduce byte
-    # for byte (tools/test_own_asm.py).
+    # trixie: NASM 2.16.03, whose output the own assemblers reproduce byte
+    # for byte (tools/test_own_asm.py; 2.16.01 encodes xchg reg, reg the
+    # other way round).
     container:
-      image: python:${{ matrix.python-version }}-bookworm
+      image: python:${{ matrix.python-version }}-trixie
 
     steps:
       - name: Install system dependencies
@@ -69,7 +70,7 @@ jobs:
     # main.c with -Wall -Wextra -Werror, as a library, a program and PIC.
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies
@@ -90,7 +91,7 @@ jobs:
     # one HTML page, kept as an artifact of each run.
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies
@@ -119,7 +120,7 @@ jobs:
     # runs the suite through it.
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies
@@ -158,7 +159,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies
@@ -193,7 +194,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies
@@ -226,7 +227,7 @@ jobs:
     # more than 10% slower with -O3 fails the job.
     runs-on: docker
     container:
-      image: python:3.14-bookworm
+      image: python:3.14-trixie
 
     steps:
       - name: Install dependencies

@@ -23607,7 +23607,7 @@ static void ir_allocate(IrLower *L) {
         if (ir_needs_loc(L, v)) VEC_PUSH(&order, v);
     }
     g_ir_sort_ctx = L;
-    qsort(order.data, order.len, sizeof(int), ir_cmp_start_q);
+    if (order.len) qsort(order.data, order.len, sizeof(int), ir_cmp_start_q);
     IntVec active;
     VEC_INIT(&active);
     for (size_t i = 0; i < order.len; i++) {
@@ -26032,12 +26032,13 @@ static int ir_split_frame(IrBuilder *b, bool **in_frame_out, bool **is_head_out,
         IrBlock *t = &b->blocks[bi];
         for (size_t i = 0; i < t->insns.len; i++) {
             IrValue *v = &b->values.data[t->insns.data[i]];
-            int a = v->a, c = v->b, x = v->c, args[6];
-            for (int k = 0; k < v->nargs; k++) args[k] = v->args[k];
+            /* (a copy made may move the values: v read again after) */
+            int a = v->a, c = v->b, x = v->c, args[6], nargs = v->nargs;
+            for (int k = 0; k < nargs; k++) args[k] = v->args[k];
             IR_COPY(a);
             IR_COPY(c);
             IR_COPY(x);
-            for (int k = 0; k < v->nargs; k++) IR_COPY(args[k]);
+            for (int k = 0; k < nargs; k++) IR_COPY(args[k]);
             v = &b->values.data[t->insns.data[i]];
             v->a = a;
             v->b = c;

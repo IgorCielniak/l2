@@ -12,6 +12,7 @@
 #   import PATH                 a file, once (next to the importing file, as
 #                               the path says, in stdlib/, in the -I
 #                               directories, next to l2s and in its stdlib/)
+#   import PATH as P            its names as P.NAME
 #   const NAME VALUE            NAME stands for the token VALUE
 #   macro NAME (P ...) `...` emit ;
 #                               a macro of a quotation: $P in it stands
@@ -28,7 +29,9 @@
 #                               a name's definition of the highest priority
 #                               is the one used, the newest on a tie, seen
 #                               from its end on (also by calls before it)
-#   extern ...                  a C function (see C functions)
+#   extern ...                  a C function (see C functions), structs
+#                               passed and returned by value
+#   callback RET NAME(...)      NAME.cb: a C function running the word
 #   struct, cstruct, cunion     layouts and the words for their fields
 #   if ... else ... end         an if on the line of an else continues its
 #                               chain, which one end closes; l2c's rules
@@ -41,6 +44,7 @@
 #   [ ... ]  { 1 2 }:N          lists: captured cells, or literals in .bss
 #   &NAME                       the address of a word (for call)
 #   42 -7 0xff 0b101 0o17 1_000 integers
+#   1.5 -2.5e-3 .5              floats (their bits; correctly rounded)
 #   'a' '\n' '\x41'             characters
 #   "text\n"                    strings: their address, then their length
 #   here, CT                    the place as a string; 0
@@ -137,6 +141,9 @@ inline word def-cur 0x20000198 end      # where the definition's body starts:
 inline word def-end 0x200001a0 end      # the input, its end, line and depth
 inline word def-line 0x200001a8 end
 inline word def-depth 0x200001b0 end
+inline word alias 0x200001b8 end        # the prefix of the import being read
+inline word alias-len 0x200001c0 end    # (0: none)
+inline word nanames 0x200001c8 end      # the names an aliased file defines
 inline word struct-name-len 0x20000150 end
 
 # The dictionary, of 128-byte entries (see Words), and tables of 64-byte
@@ -148,17 +155,22 @@ inline word refs 0x20800000 end         # name, length, file, line: a word used 
 inline word locals 0x20c00000 end       # name, length, depth, slot
 inline word strings 0x21000000 end      # address, length
 inline word files 0x21400000 end        # path, length, device, inode, the text's
-                                        # end and start
+                                        # end and start, the alias (address,
+                                        # length)
 inline word pool 0x22000000 end         # strings' bytes and paths
 inline word srcbuf 0x24000000 end       # the files' text
 inline word code 0x2c000000 end         # the output
 inline word errbuf 0x3c000000 end       # an error message
 inline word statbuf 0x3c100000 end      # a file's stat
-inline word ctypes 0x3c800000 end       # cstructs: name, length, size, alignment
+inline word ctypes 0x3c800000 end       # cstructs: name, length, size, alignment,
+                                        # their C classes (see eightbytes)
 inline word defs 0x3ca00000 end         # names given by define: name, length
 inline word conds 0x3cb00000 end        # the open ifdefs: whether each is active
 inline word ctl 0x3cc00000 end          # the blocks open: kind, merged
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
+inline word anames 0x3ce00000 end       # name, length, whether a struct's
+inline word big-m 0x3cf00000 end        # big integers for float literals: a
+inline word big-d 0x3cf10000 end        # count, then 32-bit limbs, low first
 inline word bss 0x3c900000 end          # { } lists: their number of cells
 inline word incs 0x3c700000 end         # -I directories: path (a / after it), length
 inline word xargs 0x3c600000 end        # an extern's parameters as they are read
@@ -417,10 +429,22 @@ word digit-value
     end
 end
 
+# d v radix -- flag: v * radix + d fits in 64 bits (v unsigned)
+word fits?
+    with d v radix in
+        radix @ 10 == if
+            v @ 0 < if 0 ret end
+            v @ 1844674407370955161 < if 1 ret end
+            v @ 1844674407370955161 == d @ 5 <= and ret
+        end
+        v @ 64 radix @ 2 == if 1 else radix @ 8 == if 3 else 4 end end - shr 0 ==
+    end
+end
+
 # -- value 1, or 0 0 when the token is not an integer
 word parse-number
-    tok @ tok-len @ 0 10 0 0
-    with p n neg radix v digits in
+    tok @ tok-len @ 0 10 0 0 0
+    with p n neg radix v digits big in
         n @ 1 > if
             p @ c@ '-' == if
                 neg 1 !
@@ -452,6 +476,9 @@ word parse-number
                 drop
             else
                 digit-value dup radix @ < if
+                    dup v @ radix @ fits? not if
+                        big 1 !
+                    end
                     v v @ radix @ * rot + !
                     digits digits @ 1 + !
                 else
@@ -463,12 +490,336 @@ word parse-number
         digits @ 0 == if
             0 0 ret
         end
+        # (-2^63 .. 2^64 - 1)
+        big @ neg @ v @ 0 < and v @ 1 63 shl != and or if
+            "an integer literal past 64 bits" fail-tok
+        end
         neg @ if
             0 v @ -
         else
             v @
         end
         1
+    end
+end
+
+# ---- Float literals --------------------------------------------------------
+#
+# A float literal is read as l2c reads it (strtod's decimal form, a '_'
+# only between digits) and rounded correctly: its digits make a big integer
+# M and its power of ten a big integer D (or a factor of M), and the
+# quotient of M by D, scaled to 55 bits, is found exactly; what is left
+# rounds it, half to even.
+
+# b i -- the address of limb i
+inline word limb 1 + 8 * + end
+
+# b --: no leading zero limbs
+word big-trim
+    with b in
+        while b @ @ 0 > if b @ b @ @ 1 - limb @ 0 == else 0 end do
+            b @ b @ @ 1 - !
+        end
+    end
+end
+
+# b v --: b = v (below 2^32)
+word big-set
+    with b v in
+        b @ 1 !
+        b @ 0 limb v @ !
+        b @ big-trim
+    end
+end
+
+# b m a --: b = b * m + a (m and a below 2^31)
+word big-mul-add
+    0
+    with b m carry i in
+        while i @ b @ @ < do
+            b @ i @ limb dup @ m @ * carry @ +
+            dup 32 shr carry swap !
+            0xffffffff band !
+            i i @ 1 + !
+        end
+        carry @ 0 != if
+            b @ b @ @ limb carry @ !
+            b @ b @ @ 1 + !
+        end
+    end
+end
+
+# b k --: b = b * 2^k
+word big-shl
+    with b k in
+        b @ big-trim
+        b @ @ 0 == if
+            ret
+        end
+        k @ 32 % 0 0
+        with bits carry i in
+            bits @ 0 > if
+                while i @ b @ @ < do
+                    b @ i @ limb dup @ bits @ shl carry @ bor
+                    dup 32 shr carry swap !
+                    0xffffffff band !
+                    i i @ 1 + !
+                end
+                carry @ 0 != if
+                    b @ b @ @ limb carry @ !
+                    b @ b @ @ 1 + !
+                end
+            end
+        end
+        k @ 32 /
+        with w in
+            w @ 0 > if
+                b @ @
+                with i in
+                    while i @ 0 > do
+                        i i @ 1 - !
+                        b @ i @ w @ + limb b @ i @ limb @ !
+                    end
+                end
+                w @ for
+                    b @ r@ 1 - limb 0 !
+                end
+                b @ b @ @ w @ + !
+            end
+        end
+    end
+end
+
+# b -- n: the length of b in bits
+word big-bits
+    dup big-trim
+    with b in
+        b @ @ 0 == if
+            0 ret
+        end
+        b @ @ 1 - 32 *
+        b @ b @ @ 1 - limb @
+        while dup 0 > do
+            1 shr swap 1 + swap
+        end
+        drop
+    end
+end
+
+# a b -- -1, 0 or 1: a compared with b
+word big-cmp
+    over big-trim dup big-trim
+    with a b in
+        a @ @ b @ @ < if -1 ret end
+        a @ @ b @ @ > if 1 ret end
+        a @ @
+        with i in
+            while i @ 0 > do
+                i i @ 1 - !
+                a @ i @ limb @ b @ i @ limb @
+                with x y in
+                    x @ y @ < if -1 ret end
+                    x @ y @ > if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
+# a b --: a = a - b (b not above a)
+word big-sub
+    0 0
+    with a b borrow i in
+        while i @ a @ @ < do
+            a @ i @ limb @
+            i @ b @ @ < if b @ i @ limb @ else 0 end -
+            borrow @ -
+            dup 0 < if
+                1 32 shl + borrow 1 !
+            else
+                borrow 0 !
+            end
+            a @ i @ limb swap !
+            i i @ 1 + !
+        end
+        a @ big-trim
+    end
+end
+
+# negative digits scale ev --  bits: the double nearest to digits (the
+# big integer at big-m) * 10^(scale + ev), with the sign
+word float-bits
+    with neg nsig scale ev in
+        scale @ ev @ +
+        0x7ff0000000000000
+        with x inf in
+            big-m big-bits 0 == if
+                0
+            else nsig @ x @ + 309 > if
+                inf @
+            else nsig @ x @ + -324 < if
+                0
+            else
+                big-d 1 big-set
+                x @ 0 > if
+                    x @ for big-m 10 0 big-mul-add end
+                end
+                x @ 0 < if
+                    0 x @ - for big-d 10 0 big-mul-add end
+                end
+                54 big-m big-bits big-d big-bits - -
+                0 0
+                with k q sticky in
+                    k @ 0 > if
+                        big-m k @ big-shl
+                    else
+                        big-d 0 k @ - big-shl
+                    end
+                    big-d 54 big-shl
+                    55 for
+                        q q @ 2 * !
+                        big-m big-d big-cmp 0 >= if
+                            big-m big-d big-sub
+                            q q @ 1 + !
+                        end
+                        big-m 1 big-shl
+                    end
+                    sticky big-m big-bits 0 != !
+                    q @ 1 54 shl >= if
+                        sticky sticky @ q @ 1 band or !
+                        q q @ 1 shr !
+                        k k @ 1 - !
+                    end
+                    # (below the normal range: fewer bits)
+                    k @ 1075 - 0 max
+                    with sh in
+                        sh @ 60 > if
+                            sticky sticky @ q @ 0 != or !
+                            q 0 !
+                        else
+                            sh @ for
+                                sticky sticky @ q @ 1 band or !
+                                q q @ 1 shr !
+                            end
+                        end
+                        k k @ sh @ - !
+                    end
+                    q @ 1 shr 1076 k @ -
+                    with m be in
+                        q @ 1 band sticky @ m @ 1 band or and if
+                            m m @ 1 + !
+                        end
+                        be @ 2047 >= if
+                            inf @
+                        else
+                            be @ 1 - 52 shl m @ + inf @ min
+                        end
+                    end
+                end
+            end
+            end
+            end
+        end
+        neg @ if
+            1 63 shl bor
+        end
+    end
+end
+
+# c -- flag
+inline word digit? dup '0' >= swap '9' <= and end
+
+# -- bits 1, or 0 0 when the token is not a float literal
+word parse-float
+    tok @ tok-len @ 0 0
+    with p n i neg in
+        n @ 0 == if
+            0 0 ret
+        end
+        p @ c@ dup digit? over '-' == or over '+' == or swap '.' == or not if
+            0 0 ret
+        end
+        big-m 0 !
+        p @ c@ '-' == p @ c@ '+' == or if
+            neg p @ c@ '-' == !
+            i 1 !
+        end
+        0 0 0 0 0 0 0 0 0
+        with point inexp eneg ev edig ndig nsig scale trunc in
+            while i @ n @ < do
+                p @ i @ + c@
+                with c in
+                    c @ digit? if
+                        c @ '0' -
+                        with d in
+                            inexp @ if
+                                ev @ 100000 < if
+                                    ev ev @ 10 * d @ + !
+                                end
+                                edig edig @ 1 + !
+                            else
+                                ndig ndig @ 1 + !
+                                nsig @ 800 < if
+                                    nsig @ 0 > d @ 0 != or if
+                                        nsig nsig @ 1 + !
+                                    end
+                                    big-m 10 d @ big-mul-add
+                                    point @ if
+                                        scale scale @ 1 - !
+                                    end
+                                else
+                                    point @ not if
+                                        scale scale @ 1 + !
+                                    end
+                                    d @ 0 != if
+                                        trunc 1 !
+                                    end
+                                end
+                            end
+                        end
+                    else c @ '_' == if
+                        i @ 0 > i @ 1 + n @ < and if
+                            p @ i @ + 1 - c@ digit? p @ i @ + 1 + c@ digit? and
+                        else
+                            0
+                        end
+                        not if
+                            0 0 ret
+                        end
+                    else c @ '.' == point @ not and inexp @ not and if
+                        point 1 !
+                    else c @ 'e' == c @ 'E' == or inexp @ not and ndig @ 0 > and if
+                        inexp 1 !
+                        i @ 1 + n @ < if
+                            p @ i @ + 1 + c@
+                            with sg in
+                                sg @ '-' == sg @ '+' == or if
+                                    eneg sg @ '-' == !
+                                    i i @ 1 + !
+                                end
+                            end
+                        end
+                    else
+                        0 0 ret
+                    end
+                    end
+                    end
+                    end
+                end
+                i i @ 1 + !
+            end
+            ndig @ 0 == point @ inexp @ or not or inexp @ edig @ 0 == and or if
+                0 0 ret
+            end
+            trunc @ if
+                big-m 10 1 big-mul-add
+                scale scale @ 1 - !
+                nsig nsig @ 1 + !
+            end
+            neg @ nsig @ scale @ eneg @ if 0 ev @ - else ev @ end float-bits
+            1
+        end
     end
 end
 
@@ -1374,6 +1725,8 @@ word compile-token
     "CT" tok= if 0 push-value ret end
     parse-number if push-value ret end
     drop
+    parse-float if push-value ret end
+    drop
     tok @ c@ '&' == tok-len @ 1 > and if word-pointer ret end
     defining @ 0 != if
         defining @ dup @ swap 8 + @ tok @ tok-len @ s= if
@@ -1658,7 +2011,9 @@ word compile-bss-list
                 char-value
             else
                 parse-number not if
-                    "only integer and character literals are taken in { }" fail-tok
+                    drop parse-float not if
+                        "only integer, float and character literals are taken in { }" fail-tok
+                    end
                 end
             end
             "    mov r11, " type put-hex nl
@@ -2061,9 +2416,19 @@ word type-code
         a @ n @ "bool" s= or a @ n @ "_Bool" s= or if 16 ret end
         n @ 7 >= if
             a @ 7 "struct " s= if
-                "a struct by value is not taken" fail
+                a @ 7 + n @ 7 - ctypes nctypes @ find-in
+                dup -1 == if
+                    "unknown cstruct in a C signature" fail-tok
+                end
+                100 + ret
             end
         end
+        # (a cstruct's own name)
+        a @ n @ ctypes nctypes @ find-in
+        dup -1 != if
+            100 + ret
+        end
+        drop
         1
     end
 end
@@ -2325,13 +2690,181 @@ word compile-extern
     end
 end
 
+# callback RET NAME(TYPE name, ...): NAME.cb pushes the address of a C
+# function of that signature which runs the word NAME on the program's
+# stacks (those its C call recorded, else the registers' less 512 bytes:
+# a signal handler's), as l2c's: the arguments pushed in C order (narrow
+# integers extended by their types, a float widened), the top cell
+# returned.
+
+# type -- the instruction extending a narrow integer (0 0 when none)
+word extension
+    dup 11 == if drop "movsxd rax, eax" ret end
+    dup 12 == if drop "mov eax, eax" ret end
+    dup 13 == if drop "movsx rax, ax" ret end
+    dup 14 == if drop "movzx eax, ax" ret end
+    dup 15 == if drop "movsx rax, al" ret end
+    16 == if "movzx eax, al" ret end
+    0 0
+end
+
+# name-addr name-len --: the label of a callback's C entry
+word put-cb-label "l2cb_" type put-name end
+
+word compile-callback
+    token
+    read-prefix
+    with pre np found in
+        found @ not np @ 2 < or if
+            "callback expects a C signature: TYPE NAME(...)" fail
+        end
+        pre @ np @ 1 - 16 * + dup @ swap 8 + @
+        0
+        with a k stars in
+            while k @ 0 > if a @ c@ '*' == else 0 end do
+                a a @ 1 + ! k k @ 1 - ! stars stars @ 1 + !
+            end
+            pre @ np @ 1 - stars @ -1 c-type
+            read-params
+            with result n variadic in
+                variadic @ if
+                    "a callback cannot be variadic" fail
+                end
+                result @ 100 >= if
+                    "a callback does not take a struct by value" fail
+                end
+                n @ for
+                    xargs r@ 1 - 8 * + @ 100 >= if
+                        "a callback does not take a struct by value" fail
+                    end
+                end
+                # (the label of the C entry is the word's own, l2cb_ before it)
+                a @ k @
+                with w wn in
+                    pool-free @
+                    a @ k @ pool-append ".cb" pool-str
+                    tok swap ! tok-len k @ 3 + !
+                    add-word
+                    with e in
+                        e @ put-def-label
+                        "    lea rax, [rel " type w @ wn @ put-cb-label "]" say
+                        "    sub r12, 8" say
+                        "    mov [r12], rax" say
+                        "    ret" say
+                        w @ wn @ put-cb-label ":" say
+                        "    push rbp" say
+                        "    mov rbp, rsp" say
+                        "    push rbx" say
+                        "    push r12" say
+                        "    push r13" say
+                        "    push r14" say
+                        "    push r15" say
+                        "    push qword [rel l2_c_stacks]" say
+                        "    push qword [rel l2_c_stacks + 8]" say
+                        "    sub rsp, 8" say
+                        "    mov rax, [rel l2_c_stacks]" say
+                        "    test rax, rax" say
+                        "    jz " type w @ wn @ put-cb-label "_stacks" say
+                        "    mov r12, rax" say
+                        "    mov r13, [rel l2_c_stacks + 8]" say
+                        w @ wn @ put-cb-label "_stacks:" say
+                        "    sub r12, 512" say
+                        "    sub r13, 512" say
+                        n @ 0 > if
+                            "    sub r12, " type n @ 8 * put-dec nl
+                        end
+                        0 0 0
+                        with gp xmm stacked in
+                            n @ for
+                                n @ r@ -
+                                with i in
+                                    xargs i @ 8 * + @
+                                    with ty in
+                                        ty @ 2 == ty @ 3 == or
+                                        with fp in
+                                            fp @ xmm @ 8 < and if
+                                                ty @ 3 == if
+                                                    "    cvtss2sd xmm" type xmm @ put-dec ", xmm" type xmm @ put-dec nl
+                                                end
+                                                "    movq rax, xmm" type xmm @ put-dec nl
+                                                xmm xmm @ 1 + !
+                                            else
+                                                fp @ not gp @ 6 < and if
+                                                    "    mov rax, " type gp @ put-int-reg nl
+                                                    gp gp @ 1 + !
+                                                else
+                                                    "    mov rax, [rbp + " type stacked @ 8 * 16 + put-dec "]" say
+                                                    stacked stacked @ 1 + !
+                                                    ty @ 3 == if
+                                                        "    movq xmm15, rax" say
+                                                        "    cvtss2sd xmm15, xmm15" say
+                                                        "    movq rax, xmm15" say
+                                                    end
+                                                end
+                                                ty @ extension
+                                                dup 0 > if
+                                                    "    " type say
+                                                else
+                                                    drop drop
+                                                end
+                                            end
+                                            "    mov [r12 + " type n @ 1 - i @ - 8 * put-dec "], rax" say
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        # (the word called as any call of it is)
+                        tok w @ ! tok-len wn @ ! tok-line lineno @ !
+                        add-ref
+                        "    call " type w @ wn @ put-name nl
+                        result @ 0 != if
+                            "    mov rax, [r12]" say
+                            result @ 2 == result @ 3 == or if
+                                "    movq xmm0, rax" say
+                            end
+                            result @ 3 == if
+                                "    cvtsd2ss xmm0, xmm0" say
+                            end
+                        end
+                        "    add rsp, 8" say
+                        "    pop qword [rel l2_c_stacks + 8]" say
+                        "    pop qword [rel l2_c_stacks]" say
+                        "    pop r15" say
+                        "    pop r14" say
+                        "    pop r13" say
+                        "    pop r12" say
+                        "    pop rbx" say
+                        "    pop rbp" say
+                        "    ret" say
+                        e @ publish
+                    end
+                end
+            end
+        end
+    end
+end
+
 # entry signature --: the entry an extern's
 word extern-entry
     with e sig in
         e @ 32 + 7 !
         e @ 40 + sig @ !
-        "extern $" type e @ @ e @ 8 + @ type nl
+        "extern $" type e @ put-symbol nl
         e @ publish
+    end
+end
+
+# entry --: an extern's C name: its name after the last dot (an aliased
+# extern's)
+word put-symbol
+    dup @ swap 8 + @
+    with a n in
+        n @
+        while dup 0 > if dup 1 - a @ + c@ '.' != else 0 end do
+            1 -
+        end
+        a @ over + n @ rot - type
     end
 end
 
@@ -2345,6 +2878,19 @@ word put-int-reg
     "r9" type
 end
 
+# size --: memory of that size (an anonymous mmap) at r15
+word put-mmap
+    "    xor rdi, rdi" say
+    "    mov rsi, " type put-dec nl
+    "    mov rdx, 3" say
+    "    mov r10, 34" say
+    "    mov r8, -1" say
+    "    xor r9, r9" say
+    "    mov rax, 9" say
+    "    syscall" say
+    "    mov r15, rax" say
+end
+
 # k --: the k-th cell of the stack, [r12 + 8k]
 word put-cell "[r12 + " type 8 * put-dec "]" type end
 
@@ -2353,7 +2899,7 @@ word put-extern-call
     dup 40 + @
     with e sig in
         sig @ 24 + @ if
-            "    call $" type e @ @ e @ 8 + @ type nl
+            "    call $" type e @ put-symbol nl
             ret
         end
         sig @ 8 + @
@@ -2365,12 +2911,20 @@ word put-extern-call
             pushed -1 !
             lit-val @ +
         end
-        0 0 0
-        with argc ints sses off in
+        0 0 0 sig @ @
+        with argc ints sses off result in
+            # (a struct result in memory: its address first)
+            result @ 100 >= if
+                result @ ctype-entry 32 + @ 0 < if
+                    ints 1 !
+                end
+            end
             # where each argument goes: xargs holds, for each, its
             # register's number or its offset, and whether it is in an xmm
-            # register (1), a float in one (2), on the stack (3), or a float
-            # there (4)
+            # register (1), a float in one (2), on the stack (3), a float
+            # there (4), a struct in registers (5: the first integer and
+            # xmm registers, the first in the low byte) or a struct on the
+            # stack (6)
             argc @ 64 > if
                 "too many arguments" fail-tok
             end
@@ -2384,6 +2938,29 @@ word put-extern-call
                     end
                     dup 2 == over 3 == or
                     with type sse in
+                        type @ 100 >= if
+                            type @ ctype-entry 0 0
+                            with ce ni nx in
+                                ce @ 32 + @ for
+                                    ce @ 40 + ce @ 32 + @ r@ - 8 * + @ 2 == if
+                                        nx nx @ 1 + !
+                                    else
+                                        ni ni @ 1 + !
+                                    end
+                                end
+                                ce @ 32 + @ 0 >= ints @ ni @ + 6 <= and sses @ nx @ + 8 <= and if
+                                    xargs i @ 16 * + ints @ sses @ 8 shl bor !
+                                    xargs i @ 16 * + 8 + 5 !
+                                    ints ints @ ni @ + !
+                                    sses sses @ nx @ + !
+                                else
+                                    xargs i @ 16 * + off @ !
+                                    xargs i @ 16 * + 8 + 6 !
+                                    off off @ ce @ 16 + @ 7 + 8 / 8 * + !
+                                end
+                            end
+                            continue
+                        end
                         sse @ if sses @ 8 < else ints @ 6 < end if
                             sse @ if
                                 sses @ type @ 3 == 2 1 rot if drop else nip end
@@ -2406,11 +2983,53 @@ word put-extern-call
             "    mov r14, rsp" say
             "    sub rsp, " type off @ 15 + put-dec nl
             "    and rsp, -16" say
+            result @ 100 >= if
+                result @ ctype-entry 16 + @ 1 max put-mmap
+                result @ ctype-entry 32 + @ 0 < if
+                    "    mov rdi, r15" say
+                end
+            end
             argc @ for
                 argc @ r@ -
                 with idx in
                     xargs argc @ 1 - idx @ - 16 * + dup @ swap 8 + @
-                    with where how in
+                    argc @ 1 - idx @ - dup sig @ 8 + @ < if 8 * sig @ 32 + + @ else drop 1 end
+                    with where how ty in
+                        how @ 5 == if
+                            "    mov rax, " type idx @ put-cell nl
+                            where @ 0xff band where @ 8 shr ty @ ctype-entry
+                            with gi xi ce in
+                                ce @ 32 + @ for
+                                    ce @ 32 + @ r@ -
+                                    with k in
+                                        ce @ 40 + k @ 8 * + @ 2 == if
+                                            "    movq xmm" type xi @ put-dec
+                                            xi xi @ 1 + !
+                                        else
+                                            "    mov " type gi @ put-int-reg
+                                            gi gi @ 1 + !
+                                        end
+                                        ", [rax + " type k @ 8 * put-dec "]" say
+                                    end
+                                end
+                            end
+                        end
+                        how @ 6 == if
+                            "    mov rax, " type idx @ put-cell nl
+                            ty @ ctype-entry 16 + @ 0
+                            with size done in
+                                while done @ 8 + size @ <= do
+                                    "    mov r11, [rax + " type done @ put-dec "]" say
+                                    "    mov qword [rsp + " type where @ put-dec " + " type done @ put-dec "], r11" say
+                                    done done @ 8 + !
+                                end
+                                while done @ size @ < do
+                                    "    mov r11b, byte [rax + " type done @ put-dec "]" say
+                                    "    mov byte [rsp + " type where @ put-dec " + " type done @ put-dec "], r11b" say
+                                    done done @ 1 + !
+                                end
+                            end
+                        end
                         how @ 0 == if
                             "    mov " type where @ put-int-reg ", " type idx @ put-cell nl
                         end
@@ -2421,7 +3040,7 @@ word put-extern-call
                                 "    cvtsd2ss xmm" type where @ put-dec ", xmm" type where @ put-dec nl
                             end
                         end
-                        how @ 3 >= if
+                        how @ 3 == how @ 4 == or if
                             "    mov rax, " type idx @ put-cell nl
                             how @ 4 == if
                                 "    movq xmm15, rax" say
@@ -2437,10 +3056,34 @@ word put-extern-call
                 "    add r12, " type argc @ 8 * put-dec nl
             end
             "    mov al, " type sses @ put-dec nl
-            "    call $" type e @ @ e @ 8 + @ type nl
+            # (the stacks, for a callback the function calls)
+            "    mov [rel l2_c_stacks], r12" say
+            "    mov [rel l2_c_stacks + 8], r13" say
+            "    call $" type e @ put-symbol nl
+            "    mov qword [rel l2_c_stacks], 0" say
             "    mov rsp, r14" say
-            sig @ @
-            with result in
+            result @ 100 >= if
+                result @ ctype-entry 0 0
+                with ce ri rx in
+                    ce @ 32 + @ for
+                        ce @ 32 + @ r@ -
+                        with k in
+                            ce @ 40 + k @ 8 * + @ 2 == if
+                                "    movq [r15 + " type k @ 8 * put-dec "], xmm" type rx @ put-dec nl
+                                rx rx @ 1 + !
+                            else
+                                "    mov [r15 + " type k @ 8 * put-dec "], " type
+                                ri @ if "rdx" else "rax" end type nl
+                                ri ri @ 1 + !
+                            end
+                        end
+                    end
+                end
+                "    sub r12, 8" say
+                "    mov [r12], r15" say
+                ret
+            end
+            begin
                 result @ 0 == if ret end
                 result @ 2 == result @ 3 == or if
                     result @ 3 == if
@@ -2457,9 +3100,50 @@ word put-extern-call
                 result @ 15 == if "    movsx rax, al" say end
                 result @ 16 == if "    movzx eax, al" say end
                 push-rax
-            end
+                break
+            again
         end
     end
+end
+
+# A cstruct passed or returned by value (a type of 100 + its index): its
+# eightbytes' classes, as l2c's (the SysV ABI's): ctypes' entry holds the
+# count of eightbytes in registers (-1: in memory) at 32 and each one's
+# class at 40 and 48: 0 none yet, 1 INTEGER, 2 SSE.
+
+# cur in -- class: the two merged
+word merge-class
+    with cur inc in
+        cur @ 0 == if inc @ ret end
+        cur @ inc @ == if cur @ ret end
+        cur @ 1 == inc @ 1 == or if 1 ret end
+        inc @
+    end
+end
+
+# entry chunk class --: merged into the entry's chunk (one past the second:
+# in memory)
+word add-class
+    with e k c in
+        k @ 1 > if
+            e @ 32 + -1 !
+            ret
+        end
+        e @ 40 + k @ 8 * +
+        dup @ c @ merge-class !
+    end
+end
+
+# type -- entry: a cstruct type's
+word ctype-entry 100 - ctypes entry end
+
+# type -- size
+word c-size
+    dup 100 >= if ctype-entry 16 + @ ret end
+    dup 2 == over 1 == or if drop 8 ret end
+    dup 3 == over 11 == or over 12 == or if drop 4 ret end
+    dup 13 == swap 14 == or if 2 ret end
+    1
 end
 
 # ---- Structs ---------------------------------------------------------------
@@ -2577,6 +3261,8 @@ word compile-cstruct
     struct-name tok @ ! struct-name-len tok-len @ !
     pool-free @ 0 1 0
     with union start off maxalign usize in
+        nctypes @ ctypes entry
+        dup 32 + 0 ! dup 40 + 0 ! 48 + 0 !
         begin
             token
             tok-len @ 0 == if
@@ -2591,24 +3277,26 @@ word compile-cstruct
             token
             tok @ tok-len @
             token
+            # (its class: a nested cstruct's index, -1 INTEGER, -2 SSE)
             "struct" tok= if
                 token
                 tok @ tok-len @ ctypes nctypes @ find-in
                 dup -1 == if
                     "unknown cstruct" fail-tok
                 end
-                ctypes entry dup 16 + @ swap 24 + @
+                dup ctypes entry dup 16 + @ swap 24 + @ rot
                 peek-token
                 with pa pn in
                     pn @ 0 > if pa @ c@ '*' == else 0 end if
-                        token drop drop 8 8
+                        token drop drop drop 8 8 -1
                     end
                 end
             else
                 tok @ tok-len @ cfield-size
-            end
-            over 0 <= if
-                "invalid cfield type" fail-tok
+                tok @ tok-len @ "float" s= tok @ tok-len @ "double" s= or
+                tok @ tok-len @ "f32" s= or tok @ tok-len @ "f64" s= or
+                tok-len @ 0 > if tok @ tok-len @ + 1 - c@ '*' != else 0 end and
+                if -2 else -1 end
             end
             1
             peek-token
@@ -2620,12 +3308,47 @@ word compile-cstruct
                     end
                 end
             end
-            with fa fn size align count in
+            with fa fn size align cls count in
+                size @ 0 <= if
+                    "invalid cfield type" fail-tok
+                end
                 union @ if
                     off 0 !
                 end
                 align @ 1 > if
                     off off @ align @ + 1 - align @ / align @ * !
+                end
+                # (the classes of its elements' eightbytes)
+                nctypes @ ctypes entry
+                with ce in
+                    count @ for
+                        off @ count @ r@ - size @ * +
+                        with at in
+                            cls @ 0 >= if
+                                cls @ ctypes entry
+                                with ne in
+                                    ne @ 32 + @ 0 < if
+                                        ce @ 32 + -1 !
+                                    else
+                                        ne @ 32 + @ for
+                                            ce @ at @ 8 / ne @ 32 + @ r@ - +
+                                            ne @ 40 + ne @ 32 + @ r@ - 8 * + @ add-class
+                                        end
+                                    end
+                                end
+                            else
+                                at @ 8 / at @ size @ + 1 - 8 /
+                                with first last in
+                                    cls @ -2 == first @ last @ != and if
+                                        ce @ 32 + -1 !
+                                    end
+                                    last @ first @ - 1 + for
+                                        ce @ last @ 1 + r@ - cls @ -2 == 2 1 rot if drop else nip end add-class
+                                    end
+                                end
+                            end
+                        end
+                    end
                 end
                 size size @ count @ * !
                 fa @ fn @ ".size" size @ gen-value
@@ -2651,7 +3374,18 @@ word compile-cstruct
             dup struct-name @ !
             dup 8 + struct-name-len @ !
             dup 16 + total @ !
-            24 + maxalign @ !
+            dup 24 + maxalign @ !
+            # (in memory past 16 bytes; else an eightbyte without a class
+            # is INTEGER)
+            total @ 16 > if
+                dup 32 + -1 !
+            end
+            dup 32 + @ 0 == if
+                dup 32 + total @ 7 + 8 / !
+                dup 40 + @ 0 == if dup 40 + 1 ! end
+                dup 48 + @ 0 == if dup 48 + 1 ! end
+            end
+            drop
             nctypes nctypes @ 1 + !
             "" ".size" total @ gen-value
             "" ".align" maxalign @ gen-value
@@ -2888,6 +3622,242 @@ word preprocess
     end
 end
 
+# ---- Import aliases --------------------------------------------------------
+#
+# import PATH as P: as l2c, the names the file defines (after word, :asm,
+# macro, const, struct, cstruct, cunion, global, sized_global, and an
+# extern's) become P.NAME in its text, and so do its references to them
+# (&NAME too, and the words of its structs, NAME.FIELD...).  The text is
+# read with l2c's rules for this: strings and character literals on one
+# line, comments, and ( ) { } [ ] ; , each a token.
+
+# c -- flag
+word alias-sep?
+    with c in
+        c @ '(' == c @ ')' == or c @ '{' == or c @ '}' == or
+        c @ ';' == or c @ ',' == or c @ '[' == or c @ ']' == or
+    end
+end
+
+# p e -- start end name?: the next token from p (start = end = e when there
+# is none)
+word alias-next
+    with p e in
+        begin
+            p @ e @ >= if
+                e @ e @ 0 ret
+            end
+            p @ c@
+            with c in
+                c @ '#' == if
+                    while p @ e @ < if p @ c@ '\n' != else 0 end do
+                        p p @ 1 + !
+                    end
+                    continue
+                end
+                c @ 33 < if
+                    p p @ 1 + !
+                    continue
+                end
+                c @ alias-sep? if
+                    p @ dup 1 + 0 ret
+                end
+                c @ '"' == c @ '\'' == or if
+                    p @ 1 +
+                    while dup e @ < if dup c@ c @ != over c@ '\n' != and else 0 end do
+                        dup c@ '\\' == if 2 + else 1 + end
+                    end
+                    dup e @ < if 1 + end
+                    e @ min
+                    p @ swap 0 ret
+                end
+                p @
+                while dup e @ < if
+                    dup c@ dup 32 > over alias-sep? not and over '"' != and swap '\'' != and
+                else
+                    0
+                end do
+                    1 +
+                end
+                p @ swap 1 ret
+            end
+        again
+    end
+end
+
+# addr n -- flag: a word that defines the name after it
+word alias-definer?
+    with a n in
+        a @ n @ "word" s= a @ n @ ":asm" s= or a @ n @ ":py" s= or a @ n @ "macro" s= or
+        a @ n @ "const" s= or a @ n @ "global" s= or a @ n @ "sized_global" s= or
+        a @ n @ alias-struct? or
+    end
+end
+
+word alias-struct?
+    with a n in
+        a @ n @ "struct" s= a @ n @ "cstruct" s= or a @ n @ "cunion" s= or
+    end
+end
+
+# addr n struct? --
+word add-aname
+    nanames @ anames entry
+    with a n st e in
+        e @ a @ !
+        e @ 8 + n @ !
+        e @ 16 + st @ !
+    end
+    nanames nanames @ 1 + !
+end
+
+# start end --: the names the text defines
+word alias-names
+    nanames 0 !
+    with p e in
+        begin
+            p @ e @ alias-next
+            with s t nm in
+                s @ e @ >= if
+                    break
+                end
+                p t @ !
+                nm @ if
+                    s @ t @ over - alias-definer? if
+                        p @ e @ alias-next
+                        with s2 t2 nm2 in
+                            nm2 @ if
+                                s2 @ t2 @ over - s @ t @ over - alias-struct? add-aname
+                            end
+                        end
+                    end
+                    s @ t @ over - "extern" s= if
+                        0 p @ 0
+                        with found q prev in
+                            # the token before a ( on the line
+                            begin
+                                q @ e @ alias-next
+                                with s3 t3 nm3 in
+                                    s3 @ e @ >= if break end
+                                    s3 @ t @ > if
+                                        t @ s3 @ over - 10 memchr? if break end
+                                    end
+                                    s3 @ t3 @ over - "(" s= if
+                                        prev @ if
+                                            found prev @ !
+                                        end
+                                        break
+                                    end
+                                    nm3 @ if s3 @ else 0 end prev swap !
+                                    t t3 @ !
+                                    q t3 @ !
+                                end
+                            again
+                            found @ if
+                                found @ dup e @ alias-next drop nip over - 0 add-aname
+                            else
+                                p @ e @ alias-next
+                                if
+                                    over - 0 add-aname
+                                else
+                                    drop drop
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        again
+    end
+end
+
+# addr n byte -- flag: the byte is in the bytes
+word memchr?
+    with a n b in
+        0
+        n @ for
+            a @ n @ + r@ - c@ b @ == or
+        end
+    end
+end
+
+# addr n -- flag: one of the file's names, or a word of one of its structs
+word alias-hit?
+    with a n in
+        nanames @ for
+            nanames @ r@ - anames entry
+            with e in
+                e @ @ e @ 8 + @
+                with ea en in
+                    ea @ en @ a @ n @ s= if
+                        1 ret
+                    end
+                    e @ 16 + @ n @ en @ 1 + > and if
+                        a @ en @ ea @ en @ s= a @ en @ + c@ '.' == and if
+                            1 ret
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# start end -- start' end': the text with the file's names as ALIAS.NAME,
+# written after it
+word alias-rename
+    over over alias-names
+    src-free @
+    with p e out in
+        p @
+        with last in
+            begin
+                p @ e @ alias-next
+                with s t nm in
+                    s @ e @ >= if
+                        break
+                    end
+                    p t @ !
+                    nm @ if
+                        s @ t @ over -
+                        with a n in
+                            a @ c@ '&' == n @ 1 > and
+                            with amp in
+                                amp @ if
+                                    a a @ 1 + ! n n @ 1 - !
+                                end
+                                a @ n @ alias-hit? if
+                                    last @ s @ over - src-append
+                                    amp @ if
+                                        "&" src-append
+                                    end
+                                    alias @ alias-len @ src-append
+                                    "." src-append
+                                    a @ n @ src-append
+                                    last t @ !
+                                end
+                            end
+                        end
+                    end
+                end
+            again
+            last @ e @ over - src-append
+        end
+        out @ src-free @
+    end
+end
+
+# addr n --: at src-free
+word src-append
+    with a n in
+        n @ for
+            src-free @ a @ n @ + r@ - c@ c!
+            src-free src-free @ 1 + !
+        end
+    end
+end
+
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
@@ -3012,7 +3982,8 @@ word imported?
     nfiles @ for
         nfiles @ r@ - files entry
         with e in
-            e @ 16 + @ statbuf @ == e @ 24 + @ statbuf 8 + @ == and or
+            e @ 16 + @ statbuf @ == e @ 24 + @ statbuf 8 + @ == and
+            e @ 48 + @ e @ 56 + @ alias @ alias-len @ s= and or
         end
     end
 end
@@ -3087,6 +4058,17 @@ word compile-import
     dup 0 < if
         "cannot open" fail-tok
     end
+    # as P, on the line
+    peek-token "as" s= if
+        tok-line @
+        token
+        tok-line @ == if
+            token
+            alias tok @ ! alias-len tok-len @ !
+        else
+            "import ... as on lines of their own is not taken" fail
+        end
+    end
     with a n fd in
         begin
             fd @ imported? if
@@ -3097,6 +4079,7 @@ word compile-import
             break
         again
     end
+    alias-len 0 !
 end
 
 # flags "OPTIONS": l2c's options; l2s takes the -I directories (next to the
@@ -3213,6 +4196,9 @@ word compile-top
         "flags" tok= if
             compile-flags continue
         end
+        "callback" tok= if
+            compile-callback continue
+        end
         "struct" tok= if
             compile-struct continue
         end
@@ -3287,6 +4273,8 @@ word compile-file
         dup 8 + n @ !
         dup 16 + statbuf @ !
         dup 24 + statbuf 8 + @ !
+        dup 48 + alias @ !
+        dup 56 + alias-len @ !
         nfiles nfiles @ 1 + !
         src-free @
         with rec start in
@@ -3302,6 +4290,11 @@ word compile-file
                 end
             again
             fd @ sys-close drop
+            alias-len @ 0 > if
+                start @ src-free @ alias-rename
+                drop start swap !
+                alias-len 0 !
+            end
             rec @ 32 + src-free @ !
             rec @ 40 + start @ !
             cur @ src-end @ lineno @ file @ mfloor @
@@ -3432,6 +4425,7 @@ word epilogue
     "list_capture_sp: resq 1" say
     "list_capture_tmp: resq 1" say
     "list_capture_stack: resq 1024" say
+    "l2_c_stacks: resq 2" say
 end
 
 word main

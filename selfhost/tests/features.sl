@@ -3,6 +3,7 @@
 import ../prims.sl
 import out.sl
 import ../tests/out.sl
+import out.sl as o
 
 # forward reference and recursion
 word fact
@@ -176,7 +177,24 @@ word chain-split
     dup 0 > if drop 1 else dup 0 == if drop 2 else drop 3 end 10 + end
 end
 
+# C functions: a struct returned by value, a callback
+cstruct Div cfield quot int cfield rem int end
+extern struct Div div(int num, int den)
+extern void qsort(void* base, long n, long size, void* cmp)
+word by-value @ swap @ swap - end
+callback int by-value(const void* a, const void* b)
+
+word c-calls
+    17 5 div dup Div.quot.offset + @ 0xffffffff band putn sp
+    Div.rem.offset + @ 0xffffffff band putn sp
+    { 5 3 9 1 }:4 dup 8 + 4 8 by-value.cb qsort
+    8 + 4 for dup @ putn 8 + end drop
+    sp 1.5 putn sp -0.1 putn sp 2.5e-3 putn sp 1_0.0e1_0 putn
+    o.cr
+end
+
 word newer
+    c-calls
     use-which putn sp which putn sp
     Pt.size putn sp Pair.size putn sp Pair.b.offset putn sp
     [ 1 2 3 + ] dup @ putn sp dup 8 + @ putn sp 16 + @ putn sp

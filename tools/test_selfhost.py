@@ -107,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "3 2 1359 4609434218613702656 -4631501856787818086 4567911030049346683 4771362005757984768",
     "2 2 16 16 8 2 1 5 3 8 0", "0 12 1020 97 1020 100 -1", "1 2 0 1", "1 2 3 1 12 13",
     "120 25 81", "1 10 2 11 1", "3 -1", "54321", "21 21 21 ", "5", "531", "321", "98654", "43",
     "255 5 15 1000000 -7 7 -1 -16", "65 10 65 39 92 233 0 34", 'tab\there "q" back\\slash', "multi", "line",
@@ -227,7 +228,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 147
+    PASSING = 148
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -285,6 +286,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             prims + "word main frob end\n": "l2s: err.sl:2: unknown word: frob\n",
             prims + "word main 1 if 2\n": "l2s: err.sl:3: unexpected end of file\n",
             prims + "word main break end\n": "l2s: err.sl:2: outside a loop: break\n",
+            prims + "word main 18446744073709551616 end\n":
+                "l2s: err.sl:2: an integer literal past 64 bits: 18446744073709551616\n",
             prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',
             "word f end\n": "l2s: no main\n",
             "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",

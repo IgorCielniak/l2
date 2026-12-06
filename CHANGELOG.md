@@ -22,6 +22,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   from its end on), words named as forms, l2c's `end` rules for else-if chains,
   `;` comments in `:asm` bodies, quoted import paths and imports from its own
   directory; its dictionary is a hash table. 147 test programs compile with it.
+- `selfhost/l2s.sl` takes float literals (correctly rounded with its own big-integer
+  arithmetic), structs passed to and returned from C functions by value (their SysV
+  classes as l2c's), `callback`, and `import ... as`; an integer literal past 64 bits
+  is an error, as in l2c.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 3,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin). |
+| `l2s.sl` | The larger compiler (about 4,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin). |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -42,16 +42,18 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 ## What `l2s.sl` takes
 
 - **Definitions:** `word NAME ... end`, `inline word`, `:asm NAME { ... } ;` (also
-  `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH`,
-  `priority N`. As in l2c, a name can be defined again: the definition of the
+  `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH` and
+  `import PATH as P` (the file's names as `P.NAME`), `priority N`. As in l2c, a name can be defined again: the definition of the
   highest priority is used, the newest on a tie, everywhere (calls before it too),
   and a definition is seen from its end on.
 - **C functions:** `extern NAME IN OUT`, `extern NAME` and the C form
   `extern RET NAME(TYPE name, ...)`, with l2c's calling sequence: integer and
   pointer arguments in registers, `double` and `float` in `xmm` registers, the rest
   on the stack, narrow results extended by their type, and variadic functions with
-  the count of their extra arguments last. A program that calls C is linked with
-  libc (see below). Structs passed by value are not taken.
+  the count of their extra arguments last. Structs (`struct NAME`, a `cstruct`) are
+  passed and returned by value, in registers by their SysV classes or in memory.
+  `callback RET NAME(...)` makes `NAME.cb`, a C function that runs the word. A
+  program that calls C is linked with libc (see below).
 - **Structs:** `struct` with `field`, `cstruct` and `cunion` with `cfield` (C
   layouts, arrays, nested `struct NAME` fields), and the words l2c makes for them.
 - **Macros:** a macro whose body is a quotation it emits,
@@ -67,6 +69,7 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
   named as a form (`with`, `if`, ...), which replace it where they are seen.
 - **Literals:**
   - integers: decimal, `0x`, `0b`, `0o`, with `_` separators;
+  - floats: `1.5`, `-2.5e-3`, `.5`, correctly rounded (big-integer arithmetic);
   - characters: `'a'`, `'\n'`, `'\x41'`, UTF-8;
   - strings with escapes, deduplicated as in L2;
   - lists: `[ ... ]` and `{ 1 2 3 }:N`.
@@ -87,8 +90,8 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 
 `l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
 a push that the next instruction pops. Its dictionary is a hash table. Built by
-itself, it compiles its own 3,500 lines in about 20 ms, and `hello.sl` with the
-stdlib in under 10 ms.
+itself, it compiles its own 4,500 lines in about 30 ms, and `hello.sl` with the
+stdlib in about 10 ms.
 
 ## How far it gets
 
@@ -96,7 +99,7 @@ stdlib in under 10 ms.
   `l2c` at any `-O` level, or by the Python compiler, writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged. `hello.sl` works.
-- 147 of the repository's test programs compile with it and print what they should.
+- 148 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
@@ -107,14 +110,13 @@ compile-time VM. Its values are strings, lists, maps, tokens and Syntax rather t
 raw cells. `l2s` has no such VM. It leaves compile-time definitions out of the
 program, and using one is an error.
 
-That is what blocks the rest of the stdlib:
-- `global` in `gvars.sl` (most stdlib files import it) and the data-reserving words;
+That is what blocks the rest of the stdlib and nearly all of the test programs it
+does not compile:
+- `global` in `gvars.sl` (most stdlib files import it) and the data-reserving words
+  (`float.sl`'s, `time.sl`'s, ...);
 - the DSLs: `control.sl`, `arr.sl`, `lambda.sl`, `meta.sl`, `macro_switch.sl`, ...
 
-Also missing:
-- floating-point literals;
-- structs passed to or returned from C functions by value, and `callback`;
-- `cimport`, `import ... as`, and l2c's command-line options.
+Also missing: `cimport` and l2c's command-line options.
 
 ## Tests
 

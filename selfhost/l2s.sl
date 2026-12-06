@@ -316,6 +316,13 @@ word adv
 end
 
 # c -- flag: a token of its own
+# c -- flag: white space (as C's isspace)
+word space?
+    with c in
+        c @ 32 == c @ 9 >= c @ 13 <= and or
+    end
+end
+
 word single?
     with c in
         c @ '(' == c @ ')' == or c @ '[' == or c @ ']' == or
@@ -334,12 +341,31 @@ word skip
                 adv
             end
         else
-            peek 32 > if
+            peek space? not if
                 break
             end
             adv
         end
     again
+end
+
+# -- flag: the next character goes on with a word (as in l2c, one ends at
+# white space, a comment, a quote, a backtick, \` and the one-character
+# tokens)
+word word-char?
+    peek space? if
+        0 ret
+    end
+    peek '#' == peek '"' == or peek '\'' == or peek '`' == or if
+        0 ret
+    end
+    peek single? if
+        0 ret
+    end
+    peek '\\' == cur @ 1 + src-end @ < and if
+        cur @ 1 + c@ '`' != ret
+    end
+    1
 end
 
 # up to the closing quote q, past escapes
@@ -409,7 +435,7 @@ word token
             peek single? if
                 adv
             else
-                while more if peek 32 > peek '#' != and peek single? not and else 0 end do
+                while more if word-char? else 0 end do
                     adv
                 end
             end
@@ -592,6 +618,32 @@ word leading-zero?
             i i @ 1 + !
         end
         1
+    end
+end
+
+# -- flag: the character literal's body is one UTF-8 character, an escape
+# of one character or \xHH
+word char-literal-ok?
+    tok @ 1 + tok-len @ 2 - 0
+    with b n count in
+        n @ 0 <= if
+            0 ret
+        end
+        b @ c@ '\\' == if
+            n @ 2 == if
+                1 ret
+            end
+            n @ 4 == b @ 1 + c@ 'x' == and if
+                b @ 2 + c@ digit-value 16 < b @ 3 + c@ digit-value 16 < and ret
+            end
+            0 ret
+        end
+        n @ for
+            b @ n @ + r@ - c@ 0xc0 band 0x80 != if
+                count count @ 1 + !
+            end
+        end
+        count @ 1 ==
     end
 end
 
@@ -955,6 +1007,9 @@ end
 
 # -- the value of the character literal
 word char-value
+    char-literal-ok? not if
+        "a character literal holds one character or one escape" fail-tok
+    end
     tok @ 1 + c@ '\\' != if
         tok @ 1 + utf8-value ret
     end

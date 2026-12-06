@@ -806,12 +806,13 @@ assembly with l2c's conventions (`r12` the data stack, `r13` the return stack).
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
   escapes and `#` comments; the source on stdin.
-- `selfhost/l2s.sl` adds `import`, `for` (with `r@`), `begin ... again`, `break`,
-  `continue`, `ret`, `with` locals, `&NAME` word pointers, words used before their
-  definition, characters (`'a'`, `'\n'`, `'\x41'`), string escapes, hex, binary and
-  octal integers with `_` separators, and errors that name the file and line. It
-  takes the file to compile as its argument (or reads stdin), and copies small `:asm`
-  words where they are called, as l2c does.
+- `selfhost/l2s.sl` adds `import`, `const`, `inline` words, `for` (with `r@`),
+  `begin ... again`, `break`, `continue`, `ret`, `label`/`goto`, `with` locals,
+  `&NAME` word pointers, words used before their definition, characters (`'a'`,
+  `'\n'`, `'\x41'`), string escapes, hex, binary and octal integers with `_`
+  separators, and errors that name the file and line. It takes the file to compile
+  as its argument (or reads stdin), and copies small `:asm` words where they are
+  called, as l2c does.
 
 ```bash
 cd selfhost

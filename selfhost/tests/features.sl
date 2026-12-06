@@ -80,6 +80,46 @@ line" puts cr
     "abc" drop "abc" drop == putn sp "abc" nip putn sp "" nip putn cr
 end
 
+const ten 10
+const greeting "hi\n"
+const plus +
+
+inline word twice 2 * end
+
+inline word clamp0
+    with v in
+        v @ 0 < if 0 else v @ end
+    end
+end
+
+# a name the caller binds too: the caller's is hidden here
+inline word tally
+    with n in
+        n @ 1 +
+    end
+end
+
+preserve word kept 1 end
+
+word plain 2 end noinline
+
+word goto-loop
+    0
+    label again
+    1 +
+    dup 3 < if goto again end
+    putn cr
+end
+
+word consts-and-inline
+    ten putn sp greeting puts
+    3 4 plus putn sp
+    21 twice putn sp
+    -5 clamp0 putn sp 7 clamp0 putn sp
+    100 with n in 5 tally putn sp n @ putn end cr
+    4 for r@ twice putn end sp kept plain + putn cr
+end
+
 word main
     5 fact putn sp 3 4 hyp2 putn sp 9 &sq call putn cr
     shadow
@@ -87,5 +127,7 @@ word main
     loops
     lits
     argc putn cr
+    goto-loop
+    consts-and-inline
     1 2 3 drop drop
 end

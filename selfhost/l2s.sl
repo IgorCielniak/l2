@@ -11,10 +11,15 @@
 #   :asm NAME { ... } ;         a word of assembly, its body copied as it is
 #   import PATH                 a file, once (next to the importing file, or
 #                               as the path says)
+#   const NAME VALUE            NAME stands for the token VALUE
+#   inline word NAME ... end    a word whose body is compiled where it is
+#                               called
+#   preserve, noinline          taken and ignored (every word is emitted,
+#                               and only inline words are copied)
 #   if ... else ... end         one end per if; an else-if chain on one
 #                               line is not taken
 #   while ... do ... end, N for ... end (r@ the count, N down to 1),
-#   begin ... again, break, continue, ret
+#   begin ... again, break, continue, ret, label NAME, goto NAME
 #   with A B ... in ... end     locals: a name pushes its cell's address
 #   &NAME                       the address of a word (for call)
 #   42 -7 0xff 0b101 0o17 1_000 integers
@@ -35,68 +40,71 @@ import prims.sl
 
 # ---- Memory ----------------------------------------------------------------
 #
-# 512 MiB at a fixed address, given pages as they are used.
+# 512 MiB at a fixed address (0x20000000), given pages as they are used:
+# the variables (a cell each) first, then the tables and buffers, each at
+# its MiB.
 
-word base 0x20000000 end
-
-# n -- address of the nth MiB
-word mib 1048576 * base + end
+const base 0x20000000
+const heap_size 0x20000000
 
 word heap-init
-    base 512 mib base - 3 0x104022 -1 0 sys-mmap
+    base heap_size 3 0x104022 -1 0 sys-mmap
     base != if
         2 "l2s: cannot map memory\n" sys-write drop
         1 exit
     end
 end
 
-# Variables: n -- the address of the nth.
-word var 8 * base + end
+inline word cur 0x20000000 end          # the next byte of the source
+inline word src-end 0x20000008 end      # the end of the current file's text
+inline word lineno 0x20000010 end       # the line cur is on
+inline word file 0x20000018 end         # the current file's entry
+inline word tok 0x20000020 end          # the token: its address and length
+inline word tok-len 0x20000028 end
+inline word tok-line 0x20000030 end
+inline word labels 0x20000038 end       # labels made so far
+inline word nwords 0x20000040 end       # the counts of the tables' entries
+inline word nrefs 0x20000048 end
+inline word nlocals 0x20000050 end
+inline word nstrings 0x20000058 end
+inline word nfiles 0x20000060 end
+inline word wdepth 0x20000068 end       # the with frames open in the word
+inline word brk 0x20000070 end          # the innermost loop's labels (-1: none)
+inline word cont 0x20000078 end
+inline word loop-depth 0x20000080 end   # wdepth at the innermost loop
+inline word src-free 0x20000088 end     # where the next file's text goes
+inline word pool-free 0x20000090 end    # where the next string's bytes go
+inline word obuf 0x20000098 end         # the output: its buffer and length
+inline word on 0x200000a0 end
+inline word pushed 0x200000a8 end       # the output's length after the last push
+inline word push-at 0x200000b0 end      # and before it
+inline word floor 0x200000b8 end        # the first local the code sees
+inline word wordno 0x200000c0 end       # the word being compiled
 
-word cur 0 var end          # the next byte of the source
-word src-end 1 var end      # the end of the current file's text
-word lineno 2 var end       # the line cur is on
-word file 3 var end         # the current file's entry
-word tok 4 var end          # the token: its address and length
-word tok-len 5 var end
-word tok-line 6 var end
-word labels 7 var end       # labels made so far
-word nwords 8 var end       # the counts of the tables' entries
-word nrefs 9 var end
-word nlocals 10 var end
-word nstrings 11 var end
-word nfiles 12 var end
-word wdepth 13 var end      # the with frames open in the word
-word brk 14 var end         # the innermost loop's labels (-1: none)
-word cont 15 var end
-word loop-depth 16 var end  # wdepth at the innermost loop
-word src-free 17 var end    # where the next file's text goes
-word pool-free 18 var end   # where the next string's bytes go
-word obuf 19 var end        # the output: its buffer and length
-word on 20 var end
-word pushed 21 var end      # the output's length after the last push
-word push-at 22 var end     # and before it
-
-# Tables of 32-byte entries.
-word dict 1 mib end         # name, length, and an :asm body to copy
-                            # where it is called: address, length
-word refs 2 mib end         # name, length, file, line: a word used before
-                            # its definition
-word locals 3 mib end       # name, length, depth, slot
-word strings 4 mib end      # address, length
-word files 5 mib end        # path, length, device, inode
-word pool 8 mib end         # strings' bytes and paths
-word srcbuf 64 mib end      # the files' text
-word code 192 mib end       # the output
-word errbuf 448 mib end     # an error message
-word statbuf 449 mib end    # a file's stat
+# Tables of 64-byte entries.
+inline word dict 0x20400000 end         # name, length; an :asm body to copy where it
+                                        # is called (address, length); the kind (1 a
+                                        # const, 2 an inline word, 3 one being copied,
+                                        # 4 a const being read) and its token or body
+                                        # (address and length, or address, line, file)
+inline word refs 0x20800000 end         # name, length, file, line: a word used before
+                                        # its definition
+inline word locals 0x20c00000 end       # name, length, depth, slot
+inline word strings 0x21000000 end      # address, length
+inline word files 0x21400000 end        # path, length, device, inode, the text's end
+inline word pool 0x22000000 end         # strings' bytes and paths
+inline word srcbuf 0x24000000 end       # the files' text
+inline word code 0x2c000000 end         # the output
+inline word errbuf 0x3c000000 end       # an error message
+inline word statbuf 0x3c100000 end      # a file's stat
+inline word scratch 0x3c200000 end      # the code of an inline word's definition
 
 # i table -- the address of entry i
-word entry swap 32 * + end
+inline word entry swap 64 * + end
 
 # ---- Output ----------------------------------------------------------------
 
-word emit
+inline word emit
     obuf @ on @ + swap c!
     on on @ 1 + !
 end
@@ -189,9 +197,9 @@ end
 
 # ---- Tokens ----------------------------------------------------------------
 
-word more cur @ src-end @ < end
+inline word more cur @ src-end @ < end
 
-word peek cur @ c@ end
+inline word peek cur @ c@ end
 
 word adv
     peek '\n' == if
@@ -466,7 +474,12 @@ end
 
 word find-word tok @ tok-len @ dict nwords @ find-in end
 
-word find-local tok @ tok-len @ locals nlocals @ find-in end
+word find-local
+    tok @ tok-len @ locals nlocals @ find-in
+    dup floor @ < if
+        drop -1
+    end
+end
 
 # -- entry: the token as a word
 word add-word
@@ -496,8 +509,12 @@ word check-refs
     nrefs @ for
         nrefs @ r@ - refs entry
         with e in
-            e @ @ e @ 8 + @ dict nwords @ find-in -1 == if
+            e @ @ e @ 8 + @ dict nwords @ find-in
+            dup -1 == if
                 "unknown word" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+            end
+            dict entry 32 + @ 0 != if
+                "used before its definition" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
             end
         end
     end
@@ -546,23 +563,29 @@ word alnum?
     end
 end
 
-# -- flag: the token can name a local: a letter or _, then letters, digits
-# and _ (any byte of a UTF-8 sequence counting as a letter)
+# extra -- flag: the token can name a local or a const: a letter or _, then
+# letters, digits, _ and the extra byte (any byte of a UTF-8 sequence
+# counting as a letter)
 word name?
     tok @ c@ dup alnum? swap '_' == or tok @ c@ 0x7f > or
     tok @ c@ digit-value 10 < not and
-    tok-len @ for
-        tok @ tok-len @ + r@ - c@
-        with c in
-            c @ alnum? c @ '_' == or c @ 0x7f > or and
+    swap
+    with extra in
+        tok-len @ for
+            tok @ tok-len @ + r@ - c@
+            with c in
+                c @ alnum? c @ '_' == or c @ 0x7f > or c @ extra @ == or and
+            end
         end
     end
 end
 
 # addr n --: a word's label, w_ and its name: letters and digits as they
 # are, _ as __, any other byte as _ and its two hex digits
-word put-name
-    "w_" type
+word put-name "w_" type put-mangled end
+
+# addr n --: the name in a label
+word put-mangled
     with a n in
         n @ for
             a @ n @ + r@ - c@
@@ -803,16 +826,54 @@ word inline-body
     end
 end
 
+# entry --: an inline word's body compiled here, where its definition is
+# (the caller's locals and loops hidden from it)
+word expand-inline
+    with e in
+        e @ 32 + @ 3 == if
+            "recursive inline word" fail-tok
+        end
+        e @ 32 + 3 !
+        cur @ src-end @ lineno @ file @ brk @ floor @
+        with oc oe ol of ob ofl in
+            cur e @ 40 + @ !
+            lineno e @ 48 + @ !
+            file e @ 56 + @ !
+            src-end file @ 32 + @ !
+            brk -1 !
+            floor nlocals @ !
+            compile-body expect-end
+            cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ !
+        end
+        e @ 32 + 2 !
+    end
+end
+
 word call-word
     find-word
     dup -1 == if
         drop add-ref
     else
-        dict entry 16 +
-        dup @ 0 != if
-            dup @ swap 8 + @ inline-body ret
+        dict entry
+        with e in
+            e @ 32 + @ 4 == if
+                "recursive const" fail-tok
+            end
+            e @ 32 + @ 1 == if
+                e @ 32 + 4 !
+                tok e @ 40 + @ !
+                tok-len e @ 48 + @ !
+                compile-token
+                e @ 32 + 1 !
+                ret
+            end
+            e @ 32 + @ 2 >= if
+                e @ expand-inline ret
+            end
+            e @ 16 + @ 0 != if
+                e @ 16 + @ e @ 24 + @ inline-body ret
+            end
         end
-        drop
     end
     "    call " type tok @ tok-len @ put-name nl
 end
@@ -820,8 +881,13 @@ end
 word word-pointer
     tok tok @ 1 + !
     tok-len tok-len @ 1 - !
-    find-word -1 == if
-        add-ref
+    find-word
+    dup -1 == if
+        drop add-ref
+    else
+        dict entry 32 + @ 0 != if
+            "a const or inline word has no address" fail-tok
+        end
     end
     "    lea rax, [rel " type tok @ tok-len @ put-name "]" say
     push-rax
@@ -940,7 +1006,7 @@ word compile-with
             "in" tok= if
                 break
             end
-            name? not if
+            '_' name? not if
                 "invalid name" fail-tok
             end
             nlocals @ locals entry
@@ -983,6 +1049,14 @@ word compile-token
         "    ret" say
         ret
     end
+    "label" tok= if
+        token "L" type wordno @ put-dec "_" type tok @ tok-len @ put-mangled ":" say
+        ret
+    end
+    "goto" tok= if
+        token "    jmp L" type wordno @ put-dec "_" type tok @ tok-len @ put-mangled nl
+        ret
+    end
     tok @ c@ '"' == if push-string ret end
     tok @ c@ '\'' == if char-value push-value ret end
     parse-number if push-value ret end
@@ -1012,11 +1086,56 @@ word compile-word
     tok-len @ 0 == if
         "word without a name" fail
     end
+    wordno nwords @ !
     add-word drop
     tok @ tok-len @ put-name ":" say
-    wdepth 0 ! brk -1 !
+    wdepth 0 ! brk -1 ! floor 0 !
     compile-body expect-end
     "    ret" say
+end
+
+word compile-const
+    token
+    tok-len @ 0 == if
+        "const without a name" fail
+    end
+    '.' name? not if
+        "invalid const name" fail-tok
+    end
+    add-word
+    token
+    tok-len @ 0 == if
+        "const without a value" fail
+    end
+    with e in
+        e @ 32 + 1 !
+        e @ 40 + tok @ !
+        e @ 48 + tok-len @ !
+    end
+end
+
+# The body is compiled here to check it and find its end, its code
+# dropped; each call compiles it again.
+word compile-inline
+    token
+    tok-len @ 0 == if
+        "word without a name" fail
+    end
+    wordno nwords @ !
+    add-word
+    with e in
+        e @ 32 + 2 !
+        e @ 40 + cur @ !
+        e @ 48 + lineno @ !
+        e @ 56 + file @ !
+        obuf @ on @ pushed @ push-at @
+        with ob oon op opa in
+            obuf scratch ! on 0 !
+            wdepth 0 ! brk -1 ! floor 0 !
+            compile-body expect-end
+            obuf ob @ ! on oon @ ! pushed op @ ! push-at opa @ !
+        end
+    end
 end
 
 word compile-asm
@@ -1130,7 +1249,20 @@ word compile-top
         "import" tok= if
             compile-import continue
         end
-        "expected word, :asm or import" fail-tok
+        "const" tok= if
+            compile-const continue
+        end
+        "inline" tok= if
+            token
+            "word" tok= not if
+                "expected word after inline" fail-tok
+            end
+            compile-inline continue
+        end
+        "noinline" tok= "preserve" tok= or if
+            continue
+        end
+        "expected word, :asm, import or const" fail-tok
     again
 end
 
@@ -1158,6 +1290,7 @@ word compile-file
                 end
             again
             fd @ sys-close drop
+            rec @ 32 + src-free @ !
             cur @ src-end @ lineno @ file @
             with oc oe ol of in
                 cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ !

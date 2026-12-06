@@ -2,9 +2,9 @@
 """The self-hosted compilers in selfhost/ compile themselves.
 
 selfhost/l2s_min.sl (the smallest: definitions, :asm, if/else, while,
-integers, strings; source on stdin) and selfhost/l2s.sl (with import, for,
-begin/again, break/continue/ret, with locals, word pointers, characters and
-escapes; the source file named):
+integers, strings; source on stdin) and selfhost/l2s.sl (with import, const,
+inline words, for, begin/again, break/continue/ret, label/goto, with locals,
+word pointers, characters and escapes; the source file named):
 
 * stage 0 (built by l2c) compiles the compiler to stage 1, stage 1 compiles
   it again, and the two assembly texts are the same;
@@ -104,7 +104,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
     "120 25 81", "1 10 2 11 1", "3 -1", "54321", "21 21 21 ", "5", "531", "321", "98654", "43",
     "255 5 15 1000000 -7 7 -1 -16", "65 10 65 39 92 233 0 34", 'tab\there "q" back\\slash', "multi", "line",
-    "1 3 0", "3"]).encode()
+    "1 3 0", "3", "3", "10 hi", "7 42 0 7 6 100", "8642 3"]).encode()
 
 
 class Bootstrap:
@@ -238,8 +238,13 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
             'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
             "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
-            "end\n": "l2s: err.sl:1: expected word, :asm or import: end\n",
+            "end\n": "l2s: err.sl:1: expected word, :asm, import or const: end\n",
             ":asm f { nop\n": "l2s: err.sl:1: unterminated :asm body\n",
+            "inline word f f end\n": "l2s: err.sl:1: recursive inline word: f\n",
+            "word main k end\nconst k 1\n": "l2s: err.sl:1: used before its definition: k\n",
+            "const k k\nword main k end\n": "l2s: err.sl:2: recursive const: k\n",
+            "const k 1\nword main &k end\n": "l2s: err.sl:2: a const or inline word has no address: k\n",
+            "const a-b 1\n": "l2s: err.sl:1: invalid const name: a-b\n",
         })
 
 

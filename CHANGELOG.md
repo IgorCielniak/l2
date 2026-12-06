@@ -26,6 +26,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   arithmetic), structs passed to and returned from C functions by value (their SysV
   classes as l2c's), `callback`, and `import ... as`; an integer literal past 64 bits
   is an error, as in l2c.
+- `selfhost/l2s.sl` takes `cimport` (the C preprocessor run by `sh`, then the header
+  read as l2c reads it: the same declarations for the system headers tried) and `-I`
+  and `-D` on its command line; tools/test_selfhost.py also runs the test programs
+  that need only libc and their C fixture: 157 of them compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

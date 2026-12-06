@@ -2,7 +2,7 @@
 # itself.  It reads a program (the file named, or stdin) and writes NASM
 # x86-64 assembly on stdout:
 #
-#     l2s prog.sl > prog.asm
+#     l2s [-I DIR] [-D NAME] prog.sl > prog.asm
 #     nasm -f elf64 prog.asm -o prog.o && ld prog.o -o prog
 #
 # The subset:
@@ -13,6 +13,9 @@
 #                               the path says, in stdlib/, in the -I
 #                               directories, next to l2s and in its stdlib/)
 #   import PATH as P            its names as P.NAME
+#   cimport "H.h" [as P]        a C header, through the C preprocessor: its
+#                               functions, structs, unions, enum constants
+#                               and integer #defines, as l2c reads them
 #   const NAME VALUE            NAME stands for the token VALUE
 #   macro NAME (P ...) `...` emit ;
 #                               a macro of a quotation: $P in it stands
@@ -48,7 +51,8 @@
 #   'a' '\n' '\x41'             characters
 #   "text\n"                    strings: their address, then their length
 #   here, CT                    the place as a string; 0
-#   ifdef, ifndef, elsedef, endif, define, flags "-I DIR -D NAME"
+#   ifdef, ifndef, elsedef, endif, define, flags "-I DIR -D NAME" (and
+#                               -I, -D on l2s's command line)
 #   # ...                       comments
 #
 # A program defines its primitives as :asm words: prims.sl has the
@@ -144,6 +148,19 @@ inline word def-depth 0x200001b0 end
 inline word alias 0x200001b8 end        # the prefix of the import being read
 inline word alias-len 0x200001c0 end    # (0: none)
 inline word nanames 0x200001c8 end      # the names an aliased file defines
+inline word cs-free 0x200001d0 end      # cimport: the scratch's next byte,
+inline word co-free 0x200001d8 end      # the declarations' next byte,
+inline word ntdefs 0x200001e0 end       # the counts of its maps and tables
+inline word ncenv 0x200001e8 end
+inline word ncknown 0x200001f0 end
+inline word ncemitted 0x200001f8 end
+inline word ndnames 0x20000200 end
+inline word nctoks 0x20000208 end
+inline word cpos 0x20000210 end         # a constant expression's next token
+inline word cfail 0x20000218 end        # and whether it failed
+inline word cunit-size 0x20000220 end   # a struct's run of bit-fields: the
+inline word cunit-bits 0x20000228 end   # unit's size and bits taken, and
+inline word cbits-no 0x20000230 end     # the number of the next _bitsN
 inline word struct-name-len 0x20000150 end
 
 # The dictionary, of 128-byte entries (see Words), and tables of 64-byte
@@ -169,6 +186,18 @@ inline word conds 0x3cb00000 end        # the open ifdefs: whether each is activ
 inline word ctl 0x3cc00000 end          # the blocks open: kind, merged
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
 inline word anames 0x3ce00000 end       # name, length, whether a struct's
+inline word cs-base 0x3d000000 end      # cimport: the scratch,
+inline word co-base 0x3f000000 end      # the declarations,
+inline word tdefs 0x3f800000 end        # the typedefs (name, type),
+inline word cenv 0x3f900000 end         # the constants' values,
+inline word cknown 0x3fa00000 end       # the structs by tag and name,
+inline word cemitted 0x3fb00000 end     # the consts written,
+inline word dnames 0x3fc00000 end       # the #defines in order,
+inline word ctoks 0x3fd00000 end        # an expression's tokens,
+inline word cwords 0x3fe00000 end       # a string's words,
+inline word cparts 0x3fe80000 end       # a list's parts,
+inline word cdecls 0x3ff00000 end       # a declaration's declarators
+inline word cdecls2 0x3ff80000 end
 inline word big-m 0x3cf00000 end        # big integers for float literals: a
 inline word big-d 0x3cf10000 end        # count, then 32-bit limbs, low first
 inline word bss 0x3c900000 end          # { } lists: their number of cells
@@ -2414,22 +2443,23 @@ word type-code
         a @ n @ "char" s= a @ n @ "signed char" s= or a @ n @ "int8_t" s= or a @ n @ "i8" s= or if 15 ret end
         a @ n @ "unsigned char" s= a @ n @ "uint8_t" s= or a @ n @ "u8" s= or
         a @ n @ "bool" s= or a @ n @ "_Bool" s= or if 16 ret end
-        n @ 7 >= if
-            a @ 7 "struct " s= if
-                a @ 7 + n @ 7 - ctypes nctypes @ find-in
-                dup -1 == if
-                    "unknown cstruct in a C signature" fail-tok
-                end
-                100 + ret
+        # (struct NAME, or another name, maybe a cstruct's: found when the
+        # function is called, as l2c finds it when it writes the call)
+        n @ 7 >= if a @ 7 "struct " s= else 0 end
+        with st in
+            st @ if
+                a a @ 7 + ! n n @ 7 - !
             end
+            # (a record of the name: its length, whether struct, its bytes;
+            # kept with the sources, as the pool is reused)
+            src-free @ 7 + -8 band src-free swap !
+            src-free @
+            dup n @ !
+            dup 8 + st @ !
+            src-free over 16 + !
+            a @ n @ src-append
+            0 swap -
         end
-        # (a cstruct's own name)
-        a @ n @ ctypes nctypes @ find-in
-        dup -1 != if
-            100 + ret
-        end
-        drop
-        1
     end
 end
 
@@ -2724,11 +2754,14 @@ word compile-callback
             while k @ 0 > if a @ c@ '*' == else 0 end do
                 a a @ 1 + ! k k @ 1 - ! stars stars @ 1 + !
             end
-            pre @ np @ 1 - stars @ -1 c-type
+            pre @ np @ 1 - stars @ -1 c-type c-resolve-type
             read-params
             with result n variadic in
                 variadic @ if
                     "a callback cannot be variadic" fail
+                end
+                n @ for
+                    xargs r@ 1 - 8 * + dup @ c-resolve-type !
                 end
                 result @ 100 >= if
                     "a callback does not take a struct by value" fail
@@ -2855,6 +2888,23 @@ word extern-entry
     end
 end
 
+# type -- type: a C type with its name found (see type-code)
+word c-resolve-type
+    dup 0 >= if ret end
+    0 swap -
+    with r in
+        r @ 16 + r @ @ ctypes nctypes @ find-in
+        dup -1 != if
+            100 + ret
+        end
+        drop
+        r @ 8 + @ if
+            "unknown cstruct in a C signature" fail-tok
+        end
+        1
+    end
+end
+
 # entry --: an extern's C name: its name after the last dot (an aliased
 # extern's)
 word put-symbol
@@ -2911,7 +2961,7 @@ word put-extern-call
             pushed -1 !
             lit-val @ +
         end
-        0 0 0 sig @ @
+        0 0 0 sig @ @ c-resolve-type
         with argc ints sses off result in
             # (a struct result in memory: its address first)
             result @ 100 >= if
@@ -2932,7 +2982,7 @@ word put-extern-call
                 argc @ r@ -
                 with i in
                     i @ sig @ 8 + @ < if
-                        sig @ 32 + i @ 8 * + @
+                        sig @ 32 + i @ 8 * + @ c-resolve-type
                     else
                         1
                     end
@@ -2993,7 +3043,7 @@ word put-extern-call
                 argc @ r@ -
                 with idx in
                     xargs argc @ 1 - idx @ - 16 * + dup @ swap 8 + @
-                    argc @ 1 - idx @ - dup sig @ 8 + @ < if 8 * sig @ 32 + + @ else drop 1 end
+                    argc @ 1 - idx @ - dup sig @ 8 + @ < if 8 * sig @ 32 + + @ c-resolve-type else drop 1 end
                     with where how ty in
                         how @ 5 == if
                             "    mov rax, " type idx @ put-cell nl
@@ -3858,6 +3908,1881 @@ word src-append
     end
 end
 
+# ---- C headers (cimport) ---------------------------------------------------
+#
+# cimport "header.h" [as P]: as l2c, the header through the C preprocessor
+# (cc -E, run by sh), then read the way l2c reads it: its functions as
+# C-form externs, its structs and unions as cstruct and cunion, the values
+# of its enums and of its own integer #defines as consts; the externs and
+# consts of priority -1.  The declarations are read in place of the line.
+# Strings here are addresses and lengths in a scratch area; maps are
+# tables of 32-byte entries (key, key length, value, value length), the
+# newest first.
+
+# c --
+word cs-byte
+    cs-free @ swap c!
+    cs-free cs-free @ 1 + !
+end
+
+# addr n --
+word cs-str
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ cs-byte
+        end
+    end
+end
+
+# n --: signed, in decimal
+word cs-dec
+    dup 0 < if
+        '-' cs-byte
+        dup 1 63 shl == if
+            drop "9223372036854775808" cs-str ret
+        end
+        0 swap -
+    end
+    dup 9 > if
+        dup 10 / cs-dec
+    end
+    10 % '0' + cs-byte
+end
+
+# start -- addr n: the string from start to the scratch's end
+word cs-done cs-free @ over - end
+
+# c -- flag
+word c-space?
+    dup 32 == over 9 >= rot 13 <= and or
+end
+
+# c -- flag: a letter, digit or _ (ASCII)
+word c-word?
+    dup alnum? swap '_' == or
+end
+
+# c -- flag: a letter or _
+word c-alpha?
+    dup alnum? over digit? not and swap '_' == or
+end
+
+# addr n i -- byte: 0 past the end
+word byte-at
+    with a n i in
+        i @ n @ < i @ 0 >= and if a @ i @ + c@ else 0 end
+    end
+end
+
+# addr n i c -- pos: the first c at i or after (-1: none)
+word find-byte
+    with a n i c in
+        while i @ n @ < do
+            a @ i @ + c@ c @ == if
+                i @ ret
+            end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+# addr n i pa pn -- pos: the first pa at i or after (-1: none)
+word find-str
+    with a n i pa pn in
+        while i @ pn @ + n @ <= do
+            a @ i @ + pn @ pa @ pn @ s= if
+                i @ ret
+            end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+# addr n pa pn -- flag: addr starts with pa
+word starts?
+    with a n pa pn in
+        n @ pn @ >= if a @ pn @ pa @ pn @ s= else 0 end
+    end
+end
+
+# addr n -- addr' n': without white space around it
+word c-trim
+    with a n in
+        while n @ 0 > if a @ c@ c-space? else 0 end do
+            a a @ 1 + ! n n @ 1 - !
+        end
+        while n @ 0 > if a @ n @ + 1 - c@ c-space? else 0 end do
+            n n @ 1 - !
+        end
+        a @ n @
+    end
+end
+
+# addr n -- flag: a C identifier (ASCII)
+word c-ident?
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ c-alpha? not if 0 ret end
+        n @ for
+            a @ n @ + r@ - c@ c-word? not if 0 ret end
+        end
+        1
+    end
+end
+
+# A map: a table of 32-byte entries and the address of its count.
+
+# table count-addr ka kn va vn --: added (found before the older ones)
+word map-set
+    with tb cnt ka kn va vn in
+        tb @ cnt @ @ 32 * +
+        with e in
+            e @ ka @ ! e @ 8 + kn @ ! e @ 16 + va @ ! e @ 24 + vn @ !
+        end
+        cnt @ cnt @ @ 1 + !
+    end
+end
+
+# table count ka kn -- entry: the newest of that key (0: none)
+word map-get
+    with tb cnt ka kn in
+        cnt @ @
+        while dup 0 > do
+            1 -
+            tb @ over 32 * +
+            with e in
+                e @ @ e @ 8 + @ ka @ kn @ s= if
+                    drop e @ ret
+                end
+            end
+        end
+        drop 0
+    end
+end
+
+# The words of a string split at spaces (and tabs), in the table cwords:
+# address and length each; -- count
+word split-words
+    0
+    with a n cnt in
+        0
+        with i in
+            while i @ n @ < do
+                while i @ n @ < if a @ i @ + c@ dup 32 == swap 9 == or else 0 end do
+                    i i @ 1 + !
+                end
+                i @ n @ < if
+                    i @
+                    while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do
+                        i i @ 1 + !
+                    end
+                    with s0 in
+                        cwords cnt @ 16 * + a @ s0 @ + !
+                        cwords cnt @ 16 * + 8 + i @ s0 @ - !
+                        cnt cnt @ 1 + !
+                    end
+                end
+            end
+        end
+        cnt @
+    end
+end
+
+# k -- addr n: the k-th word split
+word cword cwords swap 16 * + dup @ swap 8 + @ end
+
+# addr n dirlines -- addr' n': comments taken out, the lines that start
+# with # (with dirlines; else every # to the end of its line), lines
+# joined at a \ before their end, white space as single spaces
+word c-clean
+    cs-free @ 1 0
+    with a n dl start ls i in
+        while i @ n @ < do
+            a @ n @ i @ byte-at a @ n @ i @ 1 + byte-at
+            with c c2 in
+                c @ '/' == c2 @ '*' == and if
+                    a @ n @ i @ 2 + "*/" find-str
+                    dup 0 < if drop n @ else 2 + end i swap !
+                    ' ' cs-byte
+                    continue
+                end
+                c @ '/' == c2 @ '/' == and if
+                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do
+                        i i @ 1 + !
+                    end
+                    continue
+                end
+                c @ '#' == dl @ not ls @ or and if
+                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do
+                        i i @ 1 + !
+                    end
+                    continue
+                end
+                c @ '\\' == c2 @ '\n' == and if
+                    ' ' cs-byte
+                    i i @ 2 + !
+                    continue
+                end
+                c @ '\n' == if
+                    ls 1 !
+                else
+                    c @ c-space? not if
+                        ls 0 !
+                    end
+                end
+                c @ cs-byte
+                i i @ 1 + !
+            end
+        end
+        start @ cs-done
+        cs-free @ 0
+        with b bn out space in
+            bn @ for
+                b @ bn @ + r@ - c@
+                with c in
+                    c @ c-space? if
+                        space 1 !
+                    else
+                        space @ cs-free @ out @ > and if
+                            ' ' cs-byte
+                        end
+                        space 0 !
+                        c @ cs-byte
+                    end
+                end
+            end
+            space @ if
+                ' ' cs-byte
+            end
+            out @ cs-done
+        end
+    end
+end
+
+# addr n --: the typedefs of cleaned header text, in tdefs: `typedef TYPE
+# NAME;` (words and stars), `typedef struct ... { ... } NAME;` (struct
+# NAME) and `typedef R (*NAME)(...);` (void *)
+word c-typedefs
+    ntdefs 0 !
+    with a n in
+        a @ n @ 0 "typedef " find-str
+        with t in
+            while t @ 0 >= do
+                a @ n @ t @ ';' find-byte
+                t @ 8 +
+                with semi body in
+                    semi @ 0 < if
+                        break
+                    end
+                    # (a struct's body holds ;s: the typedef ends after its })
+                    a @ n @ body @ '{' find-byte
+                    with brace in
+                        brace @ 0 >= brace @ semi @ < and
+                        a @ body @ + n @ body @ - "struct" starts? a @ body @ + n @ body @ - "union" starts? or and if
+                            a @ n @ brace @ 1 + '}' find-byte
+                            a @ n @ brace @ 1 + '{' find-byte
+                            with close inner in
+                                close @ 0 >= inner @ 0 < inner @ close @ > or and if
+                                    a @ n @ close @ ';' find-byte
+                                    dup 0 >= if semi swap ! else drop end
+                                end
+                            end
+                        end
+                    end
+                    a @ body @ + semi @ body @ -
+                    with d dl in
+                        while dl @ 0 > if d @ dl @ + 1 - c@ ' ' == else 0 end do
+                            dl dl @ 1 - !
+                        end
+                        d @ dl @ 0 '{' find-byte 0 >=
+                        d @ dl @ 0 '(' find-byte 0 >=
+                        with hb hp in
+                            d @ dl @ "struct" starts? d @ dl @ "union" starts? or hb @ and if
+                                d @ dl @ 0 '{' find-byte
+                                with op in
+                                    d @ dl @ op @ 1 + '}' find-byte
+                                    with close in
+                                        close @ 0 >= if
+                                            d @ op @ + 1 + close @ op @ - 1 - 0 '{' find-byte 0 >=
+                                            d @ dl @ close @ 1 + '{' find-byte 0 >= or not if
+                                                close @ 1 +
+                                                while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+                                                dup
+                                                while d @ dl @ 2 pick byte-at c-word? do 1 + end
+                                                with nm nmend in
+                                                    nmend @
+                                                    while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+                                                    dl @ ==
+                                                    nmend @ nm @ > and
+                                                    d @ dl @ nm @ byte-at c-alpha? and if
+                                                        tdefs ntdefs d @ nm @ + nmend @ nm @ - map-get 0 == if
+                                                            cs-free @
+                                                            "struct " cs-str d @ nm @ + nmend @ nm @ - cs-str
+                                                            cs-done
+                                                            with va vn in
+                                                                tdefs ntdefs d @ nm @ + nmend @ nm @ - va @ vn @ map-set
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            else hp @ hb @ not and if
+                                # typedef R (*NAME)(params);
+                                d @ dl @ 0 '(' find-byte 1 +
+                                while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+                                d @ dl @ 2 pick byte-at '*' == if
+                                    1 +
+                                    while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+                                    dup
+                                    while d @ dl @ 2 pick byte-at c-word? do 1 + end
+                                    with q qe in
+                                        qe @
+                                        while d @ dl @ 2 pick byte-at ' ' == do 1 + end
+                                        with r in
+                                            qe @ q @ > d @ dl @ r @ byte-at ')' == and if
+                                                r r @ 1 + !
+                                                while d @ dl @ r @ byte-at ' ' == do r r @ 1 + ! end
+                                                d @ dl @ r @ byte-at '(' == dl @ r @ > and
+                                                d @ dl @ dl @ 1 - byte-at ')' == and if
+                                                    tdefs ntdefs d @ q @ + qe @ q @ - map-get 0 == if
+                                                        tdefs ntdefs d @ q @ + qe @ q @ - "void *" map-set
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                else
+                                    drop
+                                end
+                            else hb @ not hp @ not and if
+                                # typedef TYPE NAME; : the last word is the name
+                                dl @
+                                while dup 0 > if d @ over + 1 - c@ c-word? else 0 end do 1 - end
+                                with ns in
+                                    ns @ dl @ < ns @ 0 > and if d @ ns @ + c@ c-alpha? else 0 end if
+                                        d @ c@ c-alpha?
+                                        with ok in
+                                            ns @ for
+                                                d @ ns @ + r@ - c@
+                                                dup c-word? over ' ' == or swap '*' == or not if
+                                                    ok 0 !
+                                                end
+                                            end
+                                            ns @
+                                            while dup 0 > if d @ over + 1 - c@ ' ' == else 0 end do 1 - end
+                                            dup
+                                            while dup 0 > if d @ over + 1 - c@ '*' == else 0 end do 1 - end
+                                            with tl stars in
+                                                stars @ for
+                                                    d @ stars @ + r@ - c@ '*' == if
+                                                        ok 0 !
+                                                    end
+                                                end
+                                                ok @ tl @ 0 > and if
+                                                    tdefs ntdefs d @ ns @ + dl @ ns @ - d @ tl @ c-trim map-set
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            end
+                            end
+                        end
+                    end
+                end
+                a @ n @ t @ 1 + "typedef " find-str t swap !
+            end
+        end
+    end
+end
+
+# addr n -- addr' n' 1, or 0 0 0: a __name the header typedefs: its type
+# (followed through other typedefs; void * for a built-in like
+# __builtin_va_list); another __name is left out (0)
+word c-resolve
+    0
+    with a n seen in
+        while seen @ 16 < if tdefs ntdefs a @ n @ map-get else 0 end dup do
+            dup 16 + @ a swap ! 24 + @ n swap !
+            seen seen @ 1 + !
+        end
+        drop
+        seen @ 0 == if 0 0 0 ret end
+        a @ n @ "__" starts? if "void *" 1 ret end
+        a @ n @ 1
+    end
+end
+
+# addr n -- addr' n': GCC's extensions taken out: `__name((...))`, then
+# each `__name` (also in a word) but one the header typedefs, which
+# stands for its type
+word c-strip
+    cs-free @ 0
+    with a n start i in
+        while i @ n @ < do
+            a @ n @ i @ byte-at '_' == a @ n @ i @ 1 + byte-at '_' == and if
+                i @ 2 +
+                while dup n @ < if a @ over + c@ c-word? else 0 end do 1 + end
+                dup
+                while dup n @ < if a @ over + c@ ' ' == else 0 end do 1 + end
+                with j k in
+                    a @ n @ k @ byte-at '(' == a @ n @ k @ 1 + byte-at '(' == and if
+                        a @ n @ k @ 2 + ')' find-byte
+                        dup 0 >= if a @ n @ 2 pick 1 + byte-at ')' == else 0 end if
+                            2 + i swap !
+                            continue
+                        end
+                        drop
+                    end
+                    a @ i @ + j @ i @ - cs-str
+                    i j @ !
+                end
+                continue
+            end
+            a @ i @ + c@ cs-byte
+            i i @ 1 + !
+        end
+        start @ cs-done
+    end
+    over over c-typedefs
+    cs-free @ 0
+    with t m start i in
+        while i @ m @ < do
+            t @ m @ i @ byte-at '_' == t @ m @ i @ 1 + byte-at '_' == and if
+                i @ 2 +
+                while dup m @ < if t @ over + c@ c-word? else 0 end do 1 + end
+                dup
+                while dup m @ < if t @ over + c@ ' ' == else 0 end do 1 + end
+                with j k in
+                    t @ i @ + j @ i @ -
+                    with na nn in
+                        t @ m @ k @ byte-at '(' == tdefs ntdefs na @ nn @ map-get 0 == and if
+                            # (a function's name, __asprintf)
+                            na @ nn @ cs-str
+                        else
+                            na @ nn @ c-resolve if
+                                cs-str
+                            else
+                                drop drop
+                            end
+                        end
+                    end
+                    i j @ !
+                end
+                continue
+            end
+            t @ i @ + c@ cs-byte
+            i i @ 1 + !
+        end
+        start @ cs-done
+    end
+end
+
+# addr n -- flag: an API macro (as RLAPI: 3 or more uppercase letters,
+# digits and _), but FILE, DIR, EOF, NULL and BOOL
+word c-api-macro?
+    with a n in
+        n @ 3 < if 0 ret end
+        a @ c@ dup 'A' >= swap 'Z' <= and a @ c@ '_' == or not if 0 ret end
+        n @ 1 - for
+            a @ n @ + r@ - c@
+            with c in
+                c @ 'A' >= c @ 'Z' <= and c @ digit? or c @ '_' == or not if 0 ret end
+            end
+        end
+        a @ n @ "FILE" s= a @ n @ "DIR" s= or a @ n @ "EOF" s= or a @ n @ "NULL" s= or
+        a @ n @ "BOOL" s= or not
+    end
+end
+
+# ntoks stars -- addr n: a declaration's return type: its words but the
+# last (and extern, static, inline and API macros), the stars after them;
+# int for none
+word c-ret-type
+    cs-free @
+    with nt stars start in
+        nt @ 1 - 0 max
+        with cnt in
+            cnt @ for
+                cnt @ r@ - cword
+                with w wn in
+                    w @ wn @ "extern" s= w @ wn @ "static" s= or w @ wn @ "inline" s= or
+                    w @ wn @ c-api-macro? or not if
+                        cs-free @ start @ > if ' ' cs-byte end
+                        w @ wn @ cs-str
+                    end
+                end
+            end
+        end
+        stars @ 0 > if
+            ' ' cs-byte
+            stars @ for '*' cs-byte end
+        end
+        start @ cs-done c-trim
+        dup 0 == if
+            drop drop "int"
+        end
+    end
+end
+
+# The declarations are written at co-free.
+
+# c --
+word co-byte
+    co-free @ swap c!
+    co-free co-free @ 1 + !
+end
+
+# addr n --
+word co-str
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ co-byte
+        end
+    end
+end
+
+# n --: signed, in decimal
+word co-dec
+    dup 0 < if
+        '-' co-byte
+        dup 1 63 shl == if
+            drop "9223372036854775808" co-str ret
+        end
+        0 swap -
+    end
+    dup 9 > if
+        dup 10 / co-dec
+    end
+    10 % '0' + co-byte
+end
+
+# addr n --: "extern RET NAME(PARAMS[, ...])" for the declarations of
+# preprocessed header text: `RET NAME(PARAMS);`, then those with a
+# function-pointer parameter (see c-fnptr-externs)
+word c-externs
+    1 c-clean c-strip
+    0 0
+    with t n last p in
+        while p @ n @ < do
+            begin
+                t @ p @ + c@ '(' != if break end
+                t @ n @ p @ 1 + ')' find-byte
+                dup 0 < if
+                    drop n p swap ! break
+                end
+                dup 1 +
+                while t @ n @ 2 pick byte-at ' ' == do 1 + end
+                with q k in
+                    t @ n @ k @ byte-at ';' != if break end
+                    # (the run of word characters, spaces and stars before it)
+                    p @
+                    while dup last @ > if t @ over + 1 - c@ dup c-word? over ' ' == or swap '*' == or else 0 end do
+                        1 -
+                    end
+                    while dup p @ < if t @ over + c@ c-word? not else 0 end do 1 + end
+                    with s0 in
+                        p @ s0 @ - 2 < if break end
+                        last k @ 1 + !
+                        t @ s0 @ + p @ s0 @ - c-trim
+                        t @ p @ + 1 + q @ p @ - 1 - c-trim
+                        p k @ !
+                        with pa pn ra rn in
+                            ra @ rn @ 0 "..." find-str
+                            with dots in
+                                dots @ 0 >= if
+                                    dots @
+                                    with cut in
+                                        begin
+                                            cut @ 0 > if ra @ cut @ + 1 - c@ dup ' ' == swap ',' == or else 0 end
+                                            not if break end
+                                            ra @ cut @ + 1 - c@ ',' == if
+                                                cut cut @ 1 - ! break
+                                            end
+                                            cut cut @ 1 - !
+                                        again
+                                        while cut @ 0 > if ra @ cut @ + 1 - c@ ' ' == else 0 end do
+                                            cut cut @ 1 - !
+                                        end
+                                        rn cut @ !
+                                    end
+                                end
+                                pa @ pn @ split-words
+                                with nt in
+                                    nt @ 2 >= if 0 cword "typedef" s= not else 0 end if
+                                        nt @ 1 - cword 0
+                                        with la ln stars in
+                                            while stars @ ln @ < if la @ stars @ + c@ '*' == else 0 end do
+                                                stars stars @ 1 + !
+                                            end
+                                            la @ stars @ + ln @ stars @ - c-ident? if
+                                                "extern " co-str
+                                                nt @ stars @ c-ret-type co-str
+                                                ' ' co-byte
+                                                la @ stars @ + ln @ stars @ - co-str
+                                                '(' co-byte
+                                                rn @ 0 == ra @ rn @ "void" s= or if
+                                                    "void" co-str
+                                                else
+                                                    ra @ rn @ co-str
+                                                end
+                                                dots @ 0 >= if ", ..." co-str end
+                                                ")\n" co-str
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                break
+            again
+            p p @ 1 + !
+        end
+        t @ n @ c-fnptr-externs
+    end
+end
+
+# addr n --: the declarations with a function-pointer parameter (`void
+# qsort(void *, size_t, size_t, int (*)(const void *, const void *))`),
+# such a parameter a void *
+word c-fnptr-externs
+    0 0 0 0
+    with t n start paren brace i in
+        while i @ n @ < do
+            t @ i @ + c@
+            with ch in
+                ch @ '{' == if
+                    brace brace @ 1 + !
+                else ch @ '}' == if
+                    brace brace @ 1 - 0 max !
+                    brace @ 0 == if
+                        t @ start @ + i @ 1 + start @ - c-fnptr-decl
+                        start i @ 1 + !
+                    end
+                else ch @ '(' == if
+                    paren paren @ 1 + !
+                else ch @ ')' == if
+                    paren paren @ 1 - 0 max !
+                else ch @ ';' == paren @ 0 == and brace @ 0 == and if
+                    t @ start @ + i @ start @ - c-fnptr-decl
+                    start i @ 1 + !
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# addr n --: one declaration, for c-fnptr-externs
+word c-fnptr-decl
+    c-trim
+    with d dn in
+        d @ dn @ 0 '{' find-byte 0 >= d @ dn @ 0 '}' find-byte 0 >= or if ret end
+        d @ dn @ 0 '(' find-byte
+        with op in
+            op @ 0 < if ret end
+            op @ 1 +
+            while d @ dn @ 2 pick byte-at ' ' == do 1 + end
+            d @ dn @ rot byte-at '*' == if ret end
+            0 -1 op @
+            with depth close q in
+                while q @ dn @ < do
+                    d @ q @ + c@
+                    dup '(' == if
+                        depth depth @ 1 + !
+                    end
+                    ')' == if
+                        depth depth @ 1 - !
+                        depth @ 0 == if
+                            close q @ ! break
+                        end
+                    end
+                    q q @ 1 + !
+                end
+                close @ 0 < if ret end
+                close @ 1 +
+                with r in
+                    while r @ dn @ < do
+                        d @ r @ + c@ c-space? not if ret end
+                        r r @ 1 + !
+                    end
+                end
+                d @ op @ + 1 + close @ op @ - 1 -
+                with pa pn in
+                    pa @ pn @ 0 '(' find-byte 0 < if ret end
+                    d @ op @ split-words
+                    with nt in
+                        nt @ 2 < if ret end
+                        0 cword "typedef" s= if ret end
+                        nt @ 1 - cword 0
+                        with la ln stars in
+                            while stars @ ln @ < if la @ stars @ + c@ '*' == else 0 end do
+                                stars stars @ 1 + !
+                            end
+                            la @ stars @ + ln @ stars @ - c-ident? not if ret end
+                            # (the parameters, split at the commas outside parentheses)
+                            nt @ stars @ c-ret-type
+                            0 0 0 0
+                            with rta rtn pd ps np variadic in
+                                pn @ for
+                                    pn @ r@ - 
+                                    with j in
+                                        pa @ j @ + c@
+                                        dup '(' == if pd pd @ 1 + ! end
+                                        dup ')' == if pd pd @ 1 - ! end
+                                        ',' == pd @ 0 == and if
+                                            pa @ ps @ + j @ ps @ - c-trim cparts np @ 16 * + dup 8 + rot ! swap !
+                                            np np @ 1 + !
+                                            ps j @ 1 + !
+                                        end
+                                    end
+                                end
+                                pa @ ps @ + pn @ ps @ - c-trim cparts np @ 16 * + dup 8 + rot ! swap !
+                                np np @ 1 + !
+                                cparts np @ 1 - 16 * + dup @ swap 8 + @ "..." s= if
+                                    variadic 1 ! np np @ 1 - !
+                                end
+                                "extern " co-str rta @ rtn @ co-str ' ' co-byte
+                                la @ stars @ + ln @ stars @ - co-str '(' co-byte
+                                co-free @
+                                np @ for
+                                    np @ r@ -
+                                    with j in
+                                        j @ 0 > if ", " co-str end
+                                        cparts j @ 16 * + dup @ swap 8 + @
+                                        over over 0 '(' find-byte 0 >= if
+                                            drop drop "void *"
+                                        end
+                                        co-str
+                                    end
+                                end
+                                co-free @ == if "void" co-str end
+                                variadic @ if ", ..." co-str end
+                                ")\n" co-str
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---- C constant expressions (enums and #defines): as l2c's: literals
+# (decimal, 0x, 0b, 0 octal, u/l suffixes, characters), names with known
+# values, unary - + ~ !, the binary operators, parentheses and integer
+# casts; 64-bit arithmetic.  The tokens are in ctoks (kind 0 number, 1
+# name, 2 operator; its value, or its text's address and length).
+
+# addr n -- value 1, or 0 0
+word c-int-literal
+    with a n in
+        while n @ 0 > if a @ n @ + 1 - c@ dup 'u' == over 'U' == or over 'l' == or swap 'L' == or else 0 end do
+            n n @ 1 - !
+        end
+        n @ 0 == if 0 0 ret end
+        10 a @ n @
+        with base da dn in
+            n @ 2 >= if a @ c@ '0' == else 0 end
+            n @ 2 >= if a @ 1 + c@ else 0 end
+            with z c1 in
+                z @ c1 @ 'x' == c1 @ 'X' == or and if
+                    base 16 ! da a @ 2 + ! dn n @ 2 - !
+                else z @ c1 @ 'b' == c1 @ 'B' == or and if
+                    base 2 ! da a @ 2 + ! dn n @ 2 - !
+                else n @ 1 > a @ c@ '0' == and if
+                    base 8 ! da a @ 1 + ! dn n @ 1 - !
+                end
+            end
+            dn @ 0 == if 0 0 ret end
+            0
+            with v in
+                dn @ for
+                    da @ dn @ + r@ - c@ digit-value
+                    dup base @ >= if
+                        drop 0 0 ret
+                    end
+                    dup v @ base @ fits? not if
+                        drop 0 0 ret
+                    end
+                    v v @ base @ * rot + !
+                end
+                v @ 1
+            end
+        end
+    end
+end
+
+# kind value addr n --
+word ctok-push
+    nctoks @ 32 * ctoks +
+    with k v a n e in
+        e @ k @ ! e @ 8 + v @ ! e @ 16 + a @ ! e @ 24 + n @ !
+    end
+    nctoks nctoks @ 1 + !
+end
+
+# addr n -- flag: the expression's tokens
+word c-tokens
+    nctoks 0 !
+    0
+    with x len i in
+        while i @ len @ < do
+            x @ len @ i @ byte-at
+            with ch in
+                ch @ c-space? ch @ 0 != and if
+                    i i @ 1 + ! continue
+                end
+                ch @ digit? if
+                    i @
+                    while dup len @ < if x @ over + c@ c-word? else 0 end do 1 + end
+                    with j in
+                        x @ len @ j @ byte-at '.' == if 0 ret end
+                        x @ i @ + j @ i @ - c-int-literal not if drop 0 ret end
+                        0 swap 0 0 ctok-push
+                        i j @ !
+                    end
+                    continue
+                end
+                ch @ '\'' == if
+                    x @ len @ i @ 1 + byte-at '\\' == i @ 2 + len @ < and if
+                        x @ len @ i @ 2 + byte-at
+                        with esc in
+                            esc @ 'x' == if
+                                i @ 3 +
+                                while dup len @ < if x @ over + c@ digit-value 16 < else 0 end do 1 + end
+                                with j in
+                                    j @ i @ 3 + == j @ len @ >= or if 0 ret end
+                                    x @ j @ + c@ '\'' != if 0 ret end
+                                    0
+                                    j @ i @ 3 + - for
+                                        16 * x @ j @ + r@ - c@ digit-value +
+                                    end
+                                    0xff band
+                                    0 swap 0 0 ctok-push
+                                    i j @ 1 + !
+                                end
+                                continue
+                            end
+                            -1
+                            esc @ 'n' == if drop 10 end
+                            esc @ 't' == if drop 9 end
+                            esc @ 'r' == if drop 13 end
+                            esc @ '0' == if drop 0 end
+                            esc @ '\\' == if drop 92 end
+                            esc @ '\'' == if drop 39 end
+                            esc @ '"' == if drop 34 end
+                            esc @ 'a' == if drop 7 end
+                            esc @ 'b' == if drop 8 end
+                            esc @ 'f' == if drop 12 end
+                            esc @ 'v' == if drop 11 end
+                            with v in
+                                v @ 0 < if 0 ret end
+                                i @ 3 + len @ >= if 0 ret end
+                                x @ i @ 3 + + c@ '\'' != if 0 ret end
+                                0 v @ 0 0 ctok-push
+                                i i @ 4 + !
+                            end
+                        end
+                        continue
+                    end
+                    i @ 2 + len @ < if x @ i @ 2 + + c@ '\'' == x @ i @ 1 + + c@ 0x80 < and else 0 end if
+                        0 x @ i @ 1 + + c@ 0 0 ctok-push
+                        i i @ 3 + !
+                        continue
+                    end
+                    0 ret
+                end
+                ch @ c-alpha? if
+                    i @
+                    while dup len @ < if x @ over + c@ c-word? else 0 end do 1 + end
+                    with j in
+                        1 0 x @ i @ + j @ i @ - ctok-push
+                        i j @ !
+                    end
+                    continue
+                end
+                i @ 1 + len @ < if
+                    x @ i @ + 2
+                    with oa on2 in
+                        oa @ 2 "<<" s= oa @ 2 ">>" s= or oa @ 2 "<=" s= or oa @ 2 ">=" s= or
+                        oa @ 2 "==" s= or oa @ 2 "!=" s= or oa @ 2 "&&" s= or oa @ 2 "||" s= or if
+                            2 0 oa @ 2 ctok-push
+                            i i @ 2 + !
+                            continue
+                        end
+                    end
+                end
+                "+-*/%&|^~!()<>" 0 ch @ find-byte 0 >= ch @ 0 != and if
+                    2 0 x @ i @ + 1 ctok-push
+                    i i @ 1 + !
+                    continue
+                end
+                0 ret
+            end
+        end
+        1
+    end
+end
+
+# addr n -- prec: a binary operator's (0: none)
+word c-prec
+    with a n in
+        a @ n @ "||" s= if 1 ret end
+        a @ n @ "&&" s= if 2 ret end
+        a @ n @ "|" s= if 3 ret end
+        a @ n @ "^" s= if 4 ret end
+        a @ n @ "&" s= if 5 ret end
+        a @ n @ "==" s= a @ n @ "!=" s= or if 6 ret end
+        a @ n @ "<" s= a @ n @ ">" s= or a @ n @ "<=" s= or a @ n @ ">=" s= or if 7 ret end
+        a @ n @ "<<" s= a @ n @ ">>" s= or if 8 ret end
+        a @ n @ "+" s= a @ n @ "-" s= or if 9 ret end
+        a @ n @ "*" s= a @ n @ "/" s= or a @ n @ "%" s= or if 10 ret end
+        0
+    end
+end
+
+# i -- entry
+word ctok 32 * ctoks + end
+
+# addr n -- flag: the operator at cpos is this one
+word c-op-is?
+    with a n in
+        cpos @ nctoks @ < if
+            cpos @ ctok
+            with e in
+                e @ @ 2 == e @ 16 + @ e @ 24 + @ a @ n @ s= and
+            end
+        else
+            0
+        end
+    end
+end
+
+# addr n -- flag: a word of an integer cast
+word c-cast-word?
+    with a n in
+        a @ n @ "int" s= a @ n @ "long" s= or a @ n @ "short" s= or a @ n @ "char" s= or
+        a @ n @ "unsigned" s= or a @ n @ "signed" s= or a @ n @ "const" s= or a @ n @ "volatile" s= or
+        a @ n @ "float" s= or a @ n @ "double" s= or a @ n @ "void" s= or a @ n @ "_Bool" s= or
+        a @ n @ "bool" s= or
+        n @ 2 >= if a @ n @ + 2 - 2 "_t" s= else 0 end or
+    end
+end
+
+# -- value
+word c-unary
+    cfail @ cpos @ nctoks @ >= or if
+        cfail 1 ! 0 ret
+    end
+    cpos @ ctok
+    cpos cpos @ 1 + !
+    with e in
+        e @ @ 0 == if e @ 8 + @ ret end
+        e @ @ 1 == if
+            cenv ncenv e @ 16 + @ e @ 24 + @ map-get
+            dup 0 == if
+                cfail 1 ! ret
+            end
+            16 + @ ret
+        end
+        e @ 16 + @ e @ 24 + @
+        with oa on2 in
+            oa @ on2 @ "-" s= if 0 c-unary - ret end
+            oa @ on2 @ "+" s= if c-unary ret end
+            oa @ on2 @ "~" s= if c-unary -1 swap - ret end
+            oa @ on2 @ "!" s= if c-unary 0 == ret end
+            oa @ on2 @ "(" s= if
+                cpos @
+                while dup nctoks @ < if dup ctok dup @ 1 == if dup 16 + @ swap 24 + @ c-cast-word? else drop 0 end else 0 end do
+                    1 +
+                end
+                with close in
+                    close @ cpos @ > close @ nctoks @ < and if
+                        close @ ctok dup @ 2 == swap dup 16 + @ swap 24 + @ ")" s= and if
+                            cpos close @ 1 + !
+                            c-unary ret
+                        end
+                    end
+                end
+                1 c-binary
+                ")" c-op-is? not if
+                    cfail 1 ! drop 0 ret
+                end
+                cpos cpos @ 1 + !
+                ret
+            end
+        end
+        cfail 1 !
+        0
+    end
+end
+
+# a b -- a>>b, arithmetic
+word c-sar
+    with a b in
+        a @ 0 < if
+            -1 a @ - b @ shr -1 swap -
+        else
+            a @ b @ shr
+        end
+    end
+end
+
+# min -- value
+word c-binary
+    c-unary
+    with minp left in
+        begin
+            cfail @ not cpos @ nctoks @ < and if cpos @ ctok @ 2 == else 0 end not if break end
+            cpos @ ctok dup 16 + @ swap 24 + @
+            with oa on2 in
+                oa @ on2 @ c-prec
+                with prec in
+                    prec @ 0 == prec @ minp @ < or if break end
+                    cpos cpos @ 1 + !
+                    prec @ 1 + c-binary
+                    cfail @ if drop 0 ret end
+                    left @
+                    with b a in
+                        oa @ on2 @ "/" s= oa @ on2 @ "%" s= or if
+                            b @ 0 == if cfail 1 ! 0 ret end
+                            a @ 1 63 shl == b @ -1 == and if
+                                oa @ c@ '/' == if a @ else 0 end
+                            else
+                                oa @ c@ '/' == if a @ b @ / else a @ b @ % end
+                            end
+                            left swap !
+                        else oa @ on2 @ "<<" s= oa @ on2 @ ">>" s= or if
+                            b @ 0 < b @ 63 > or if cfail 1 ! 0 ret end
+                            oa @ c@ '<' == if a @ b @ shl else a @ b @ c-sar end
+                            left swap !
+                        else
+                            oa @ on2 @ "+" s= if a @ b @ + end
+                            oa @ on2 @ "-" s= if a @ b @ - end
+                            oa @ on2 @ "*" s= if a @ b @ * end
+                            oa @ on2 @ "&" s= if a @ b @ band end
+                            oa @ on2 @ "|" s= if a @ b @ bor end
+                            oa @ on2 @ "^" s= if a @ b @ bor a @ b @ band - end
+                            oa @ on2 @ "==" s= if a @ b @ == end
+                            oa @ on2 @ "!=" s= if a @ b @ != end
+                            oa @ on2 @ "<" s= if a @ b @ < end
+                            oa @ on2 @ ">" s= if a @ b @ > end
+                            oa @ on2 @ "<=" s= if a @ b @ <= end
+                            oa @ on2 @ ">=" s= if a @ b @ >= end
+                            oa @ on2 @ "&&" s= if a @ 0 != b @ 0 != and end
+                            oa @ on2 @ "||" s= if a @ 0 != b @ 0 != or end
+                            left swap !
+                        end
+                    end
+                end
+            end
+        again
+        left @
+    end
+end
+
+# addr n -- value 1, or 0 0: the expression's value (names from cenv)
+word c-eval
+    c-tokens not if 0 0 ret end
+    cpos 0 ! cfail 0 !
+    1 c-binary
+    cfail @ not cpos @ nctoks @ == and if
+        1
+    else
+        drop 0 0
+    end
+end
+
+# raw-addr raw-n --: the header's own object-like `#define NAME VALUE`s
+# with an integer value: in cenv, their names in order in dnames
+word c-define-values
+    ndnames 0 !
+    cs-free @ 0
+    with a n start i in
+        # (lines joined at a \ before their end)
+        while i @ n @ < do
+            a @ n @ i @ byte-at '\\' == a @ n @ i @ 1 + byte-at '\r' == and a @ n @ i @ 2 + byte-at '\n' == and if
+                ' ' cs-byte i i @ 3 + ! continue
+            end
+            a @ n @ i @ byte-at '\\' == a @ n @ i @ 1 + byte-at '\n' == and if
+                ' ' cs-byte i i @ 2 + ! continue
+            end
+            a @ i @ + c@ cs-byte
+            i i @ 1 + !
+        end
+        start @ cs-done
+        cs-free @ 0
+        with j jn start2 k in
+            # (comments taken out)
+            while k @ jn @ < do
+                j @ jn @ k @ byte-at '/' == j @ jn @ k @ 1 + byte-at '*' == and if
+                    j @ jn @ k @ 2 + "*/" find-str
+                    dup 0 >= if
+                        ' ' cs-byte 2 + k swap ! continue
+                    end
+                    drop
+                end
+                j @ k @ + c@ cs-byte
+                k k @ 1 + !
+            end
+            start2 @ cs-done
+            0
+            with t tn p in
+                while p @ tn @ <= do
+                    t @ tn @ p @ '\n' find-byte
+                    dup 0 < if drop tn @ end
+                    with eol in
+                        t @ p @ + eol @ p @ - c-define-line
+                        p eol @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n --: one line, for c-define-values
+word c-define-line
+    0
+    with a n q in
+        while a @ n @ q @ byte-at dup ' ' == swap 9 == or do q q @ 1 + ! end
+        a @ n @ q @ byte-at '#' != if ret end
+        q q @ 1 + !
+        while a @ n @ q @ byte-at dup ' ' == swap 9 == or do q q @ 1 + ! end
+        a @ q @ + n @ q @ - "define" starts? not if ret end
+        a @ n @ q @ 6 + byte-at dup ' ' == swap 9 == or not if ret end
+        q q @ 6 + !
+        while a @ n @ q @ byte-at dup ' ' == swap 9 == or do q q @ 1 + ! end
+        a @ n @ q @ byte-at c-alpha? not if ret end
+        q @
+        while a @ n @ q @ byte-at c-word? do q q @ 1 + ! end
+        a @ over + q @ rot -
+        with na nn in
+            a @ n @ q @ byte-at '(' == if ret end
+            a @ q @ + n @ q @ -
+            with ra rn in
+                ra @ rn @ 0 "//" find-str
+                dup 0 >= if rn swap ! else drop end
+                ra @ rn @ c-trim
+                with va vn in
+                    vn @ 0 > if cenv ncenv na @ nn @ map-get 0 == else 0 end if
+                        va @ vn @ c-eval if
+                            with v in
+                                cenv ncenv na @ nn @ v @ 0 map-set
+                                dnames ndnames @ 16 * + dup 8 + nn @ ! na @ !
+                                ndnames ndnames @ 1 + !
+                            end
+                        else
+                            drop
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n -- flag: a name cimport may make a const: not _x, not an L2
+# keyword or control word
+word c-const-name?
+    with a n in
+        a @ c@ '_' == if 0 ret end
+        a @ n @ ":asm" s= a @ n @ ":py" s= or a @ n @ "[" s= or a @ n @ "]" s= or
+        a @ n @ "callback" s= or a @ n @ "const" s= or a @ n @ "end" s= or a @ n @ "extern" s= or
+        a @ n @ "import" s= or a @ n @ "priority" s= or a @ n @ "ret" s= or a @ n @ "word" s= or
+        a @ n @ "{" s= or
+        a @ n @ "if" s= or a @ n @ "else" s= or a @ n @ "for" s= or a @ n @ "while" s= or
+        a @ n @ "do" s= or a @ n @ "begin" s= or a @ n @ "again" s= or a @ n @ "break" s= or
+        a @ n @ "continue" s= or a @ n @ "match" s= or
+        not
+    end
+end
+
+# addr n value --: "priority -1 const NAME VALUE", once a name
+word c-put-const
+    with a n v in
+        a @ n @ c-const-name? if
+            cemitted ncemitted a @ n @ map-get 0 == if
+                cemitted ncemitted a @ n @ 0 0 map-set
+                "priority -1 const " co-str a @ n @ co-str ' ' co-byte v @ co-dec '\n' co-byte
+            end
+        end
+    end
+end
+
+# raw-addr raw-n header-addr header-n --: the consts: the enums' values
+# (in the header and what it includes), then the header's own #defines
+word c-consts
+    ncenv 0 ! ncemitted 0 !
+    with ra rn ha hn in
+        ra @ rn @ c-define-values
+        ha @ hn @ 1 c-clean
+    end
+    0
+    with t n i in
+        while i @ 4 + n @ <= do
+            begin
+                t @ i @ + 4 "enum" s= not if break end
+                i @ 0 > if t @ i @ + 1 - c@ c-word? else 0 end if break end
+                i @ 4 +
+                with k in
+                    t @ n @ k @ byte-at ' ' == if k k @ 1 + ! end
+                    t @ n @ k @ byte-at c-alpha? if
+                        while t @ n @ k @ byte-at c-word? do k k @ 1 + ! end
+                    end
+                    t @ n @ k @ byte-at ' ' == if k k @ 1 + ! end
+                    t @ n @ k @ byte-at '{' != if break end
+                    k @ 1 +
+                    while t @ n @ 2 pick byte-at dup '}' != swap '{' != and over n @ < and do 1 + end
+                    with close in
+                        t @ n @ close @ byte-at '}' != if break end
+                        i close @ !
+                        t @ k @ + 1 + close @ k @ - 1 - c-enum-body
+                    end
+                end
+                break
+            again
+            i i @ 1 + !
+        end
+    end
+    ndnames @ for
+        dnames ndnames @ r@ - 16 * + dup @ swap 8 + @
+        with na nn in
+            na @ nn @ cenv ncenv na @ nn @ map-get 16 + @ c-put-const
+        end
+    end
+end
+
+# addr n --: an enum's body: its names and values
+word c-enum-body
+    1 0 0 0
+    with a n first known prev p in
+        begin
+            a @ n @ p @ ',' find-byte
+            dup 0 < if drop n @ end
+            with comma in
+                a @ p @ + comma @ p @ - c-trim
+                with ia in2 in
+                    in2 @ 0 > if
+                        ia @ in2 @ 0 '=' find-byte
+                        0
+                        with eq value in
+                            eq @ 0 >= if
+                                ia @ eq @ c-trim
+                                ia @ eq @ + 1 + in2 @ eq @ - 1 - c-eval
+                                if value swap ! 1 else drop 0 end known swap !
+                            else
+                                ia @ in2 @
+                                first @ if
+                                    known 1 ! value 0 !
+                                else known @ if
+                                    value prev @ 1 + !
+                                end
+                            end
+                            first 0 !
+                            prev value @ !
+                            with na nn in
+                                na @ nn @ c-ident? not if
+                                    known 0 !
+                                else known @ if
+                                    cenv ncenv na @ nn @ map-get 0 == if
+                                        cenv ncenv na @ nn @ value @ 0 map-set
+                                    end
+                                    na @ nn @ value @ c-put-const
+                                end
+                            end
+                        end
+                    end
+                end
+                comma @ n @ >= if break end
+                p comma @ 1 + !
+            end
+        again
+    end
+end
+
+# addr n -- addr' n': the cfield type of a C type ("ptr" for another)
+word c-field-type
+    with a n in
+        a @ n @ "char" s= a @ n @ "signed char" s= or a @ n @ "int8_t" s= or if "i8" ret end
+        a @ n @ "unsigned char" s= a @ n @ "uint8_t" s= or if "u8" ret end
+        a @ n @ "short" s= a @ n @ "short int" s= or a @ n @ "int16_t" s= or if "i16" ret end
+        a @ n @ "unsigned short" s= a @ n @ "uint16_t" s= or if "u16" ret end
+        a @ n @ "int" s= a @ n @ "int32_t" s= or if "i32" ret end
+        a @ n @ "unsigned int" s= a @ n @ "unsigned" s= or a @ n @ "uint32_t" s= or if "u32" ret end
+        a @ n @ "long" s= a @ n @ "long int" s= or a @ n @ "long long" s= or
+        a @ n @ "ssize_t" s= or a @ n @ "int64_t" s= or if "i64" ret end
+        a @ n @ "unsigned long" s= a @ n @ "unsigned long long" s= or a @ n @ "size_t" s= or
+        a @ n @ "uint64_t" s= or if "u64" ret end
+        a @ n @ "float" s= if "f32" ret end
+        a @ n @ "double" s= if "f64" ret end
+        "ptr"
+    end
+end
+
+# addr n -- flag
+word c-field-qualifier?
+    with a n in
+        a @ n @ "const" s= a @ n @ "volatile" s= or a @ n @ "static" s= or
+        a @ n @ "register" s= or a @ n @ "restrict" s= or a @ n @ "_Atomic" s= or
+    end
+end
+
+# from count -- addr n: words from..count-1 split, their qualifiers left
+# out, joined by spaces (in the scratch)
+word c-join-type
+    cs-free @
+    with from cnt start in
+        cnt @ from @ - 0 max for
+            cnt @ r@ - cword
+            with w wn in
+                w @ wn @ c-field-qualifier? not if
+                    cs-free @ start @ > if ' ' cs-byte end
+                    w @ wn @ cs-str
+                end
+            end
+        end
+        start @ cs-done
+    end
+end
+
+# addr n -- name-addr name-len 1, or 0 0 0: `( * name )` in a declaration
+# (a function pointer)
+word c-fnptr-name
+    0
+    with d n p in
+        begin
+            d @ n @ p @ '(' find-byte
+            dup 0 < if drop 0 0 0 ret end
+            dup p swap 1 + !
+            1 +
+            d @ n @ 2 pick byte-at ' ' == if 1 + end
+            d @ n @ 2 pick byte-at '*' != if drop continue end
+            1 +
+            d @ n @ 2 pick byte-at ' ' == if 1 + end
+            d @ n @ 2 pick byte-at c-alpha? not if drop continue end
+            dup
+            while d @ n @ 2 pick byte-at c-word? do 1 + end
+            with ns ne in
+                ne @
+                d @ n @ 2 pick byte-at ' ' == if 1 + end
+                d @ n @ rot byte-at ')' == if
+                    d @ ns @ + ne @ ns @ - 1 ret
+                end
+            end
+        again
+    end
+end
+
+# addr n -- pos: where a trailing run of [N] groups starts (-1: none)
+word c-array-suffix
+    0
+    with d n f in
+        begin
+            d @ n @ f @ '[' find-byte
+            dup 0 < if ret end
+            dup f swap 1 + !
+            dup 1 0
+            with first p ok groups in
+                while p @ n @ < do
+                    d @ p @ + c@ '[' != if ok 0 ! break end
+                    p @ 1 +
+                    while dup n @ < if d @ over + c@ dup '[' != swap ']' != and else 0 end do 1 + end
+                    dup n @ >= if drop ok 0 ! break end
+                    d @ over + c@ ']' != if drop ok 0 ! break end
+                    groups groups @ 1 + !
+                    1 + p swap !
+                    d @ n @ p @ byte-at ' ' == if p p @ 1 + ! end
+                end
+                ok @ groups @ 0 > and if first @ ret end
+            end
+        again
+    end
+end
+
+# addr n --: the declarations of a declaration with commas (int x, *y),
+# one each, in cdecls (address, length); -- count
+word c-split-declarators
+    with d n in
+        d @ n @ 0 ',' find-byte 0 < d @ n @ 0 '(' find-byte 0 >= or if
+            cdecls d @ ! cdecls 8 + n @ ! 1 ret
+        end
+        # (the parts, trimmed)
+        0 0
+        with np p in
+            begin
+                d @ n @ p @ ',' find-byte
+                dup 0 < if drop n @ end
+                with comma in
+                    d @ p @ + comma @ p @ - c-trim
+                    cparts np @ 16 * + dup 8 + rot ! swap !
+                    np np @ 1 + !
+                    comma @ n @ >= if break end
+                    p comma @ 1 + !
+                end
+            again
+            cparts dup @ swap 8 + @
+            with fa fn in
+                fa @ fn @ split-words
+                dup 2 < if
+                    drop cdecls d @ ! cdecls 8 + n @ ! 1 ret
+                end
+                0 swap 1 - c-join-words
+                with ba bn in
+                    cdecls fa @ ! cdecls 8 + fn @ !
+                    1
+                    np @ 1 - for
+                        np @ r@ -
+                        cparts swap 16 * + dup @ swap 8 + @
+                        with pa pn in
+                            pn @ 0 > if
+                                cs-free @
+                                ba @ bn @ cs-str ' ' cs-byte pa @ pn @ cs-str
+                                cs-done
+                                with ca cn in
+                                    dup 16 * cdecls + dup ca @ ! 8 + cn @ !
+                                    1 +
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# from count -- addr n: words from..count-1 split, joined by spaces
+word c-join-words
+    cs-free @
+    with from cnt start in
+        cnt @ from @ - 0 max for
+            cnt @ r@ - cword
+            cs-free @ start @ > if ' ' cs-byte end
+            cs-str
+        end
+        start @ cs-done
+    end
+end
+
+# addr n --: a struct's or union's fields as " cfield NAME TYPE" text (at
+# co-free)
+word c-struct-fields
+    cunit-size 0 ! cunit-bits 0 ! cbits-no 0 !
+    0
+    with b n p in
+        begin
+            b @ n @ p @ ';' find-byte
+            dup 0 < if drop n @ end
+            with semi in
+                b @ p @ + semi @ p @ - c-trim
+                c-split-declarators
+                # (cdecls is overwritten by nested calls: copied first)
+                with nd in
+                    nd @ for
+                        cdecls nd @ r@ - 16 * + dup @ swap 8 + @
+                        cdecls2 nd @ r@ - 16 * + dup 8 + rot ! swap !
+                    end
+                    nd @ for
+                        cdecls2 nd @ r@ - 16 * + dup @ swap 8 + @
+                        with d dn in
+                            dn @ 0 > if
+                                d @ dn @ c-field-decl
+                            end
+                        end
+                    end
+                end
+                semi @ n @ >= if break end
+                p semi @ 1 + !
+            end
+        again
+    end
+end
+
+# addr n --: one field's declaration, for c-struct-fields: bit-fields (a
+# _bitsN field for each run of them in one unit), function pointers
+# (ptr), arrays (a count), pointers, nested structs and scalars
+word c-field-decl
+    with d dn in
+        d @ dn @ c-fnptr-name if
+            cunit-size 0 !
+            " cfield " co-str co-str " ptr" co-str
+            ret
+        end
+        drop drop
+        d @ dn @ 0 ':' find-byte
+        with colon in
+            colon @ 0 >= if
+                d @ colon @ + 1 + dn @ colon @ - 1 - c-trim
+                with wa wn in
+                    wn @ 0 == if cunit-size 0 ! ret end
+                    0
+                    wn @ for
+                        wa @ wn @ + r@ - c@
+                        dup digit? not if
+                            drop drop cunit-size 0 ! ret
+                        end
+                        '0' - swap 10 * +
+                    end
+                end
+                d @ colon @ split-words
+                with width nt in
+                    nt @
+                    nt @ 1 > if nt @ 1 - cword c-ident? if 1 - end end
+                    0 swap c-join-type c-field-type
+                    over over "ptr" s= if drop drop "u32" end
+                    with la ln in
+                        4
+                        la @ ln @ "i8" s= la @ ln @ "u8" s= or if drop 1 end
+                        la @ ln @ "i16" s= la @ ln @ "u16" s= or if drop 2 end
+                        la @ ln @ "i64" s= la @ ln @ "u64" s= or if drop 8 end
+                        with size in
+                            size @ 4 == la @ ln @ "i32" s= not and la @ ln @ "u32" s= not and if
+                                la "u32" ln swap ! !
+                            end
+                            width @ 0 == if cunit-size 0 ! ret end
+                            cunit-size @ size @ == cunit-bits @ width @ + size @ 8 * <= and if
+                                cunit-bits cunit-bits @ width @ + !
+                                ret
+                            end
+                            " cfield _bits" co-str cbits-no @ co-dec ' ' co-byte la @ ln @ co-str
+                            cbits-no cbits-no @ 1 + !
+                            cunit-size size @ !
+                            cunit-bits width @ !
+                            ret
+                        end
+                    end
+                end
+            end
+        end
+        cunit-size 0 !
+        1 d @ dn @
+        with cnt da dl in
+            da @ dl @ c-array-suffix
+            with arr in
+                arr @ 0 >= if
+                    da @ arr @ + dl @ arr @ -
+                    da @ arr @ c-trim dl swap ! da swap !
+                    0 ncenv @
+                    with xa xn p saved in
+                        ncenv 0 !
+                        begin
+                            xa @ xn @ p @ '[' find-byte
+                            dup 0 < if drop break end
+                            xa @ xn @ 2 pick ']' find-byte
+                            with op close in
+                                xa @ op @ + 1 + close @ op @ - 1 - c-eval
+                                drop
+                                dup 0 <= if drop 0 end
+                                dup 0 == if
+                                    drop cnt 0 ! break
+                                end
+                                cnt @ * cnt swap !
+                                p op @ 1 + !
+                            end
+                        again
+                        ncenv saved @ !
+                    end
+                    cnt @ 0 == if ret end
+                end
+            end
+            da @ dl @ split-words
+            with nt in
+                nt @ 2 < if ret end
+                nt @ 1 - cword
+                while dup 0 > if over c@ '*' == else 0 end do 1 - swap 1 + swap end
+                with fa fn in
+                    fa @ fn @ c-ident? not if ret end
+                    da @ dl @ 0 '*' find-byte 0 >= if
+                        " cfield " co-str fa @ fn @ co-str " ptr" co-str
+                    else
+                        0 nt @ 1 - c-join-type
+                        # (its first word, but qualifiers)
+                        0 0
+                        with ta tn in
+                            nt @ 1 - for
+                                nt @ 1 - r@ - cword
+                                with w wn in
+                                    ta @ 0 == w @ wn @ c-field-qualifier? not and if
+                                        ta w @ ! tn wn @ !
+                                    end
+                                end
+                            end
+                            ta @ tn @
+                        end
+                        with ca cn ta tn in
+                            cknown ncknown ca @ cn @ map-get
+                            dup 0 != if
+                                " cfield " co-str fa @ fn @ co-str " struct " co-str
+                                dup 16 + @ swap 24 + @ co-str
+                            else
+                                drop
+                                ta @ tn @ "struct" s= ta @ tn @ "union" s= or not if
+                                    " cfield " co-str fa @ fn @ co-str ' ' co-byte
+                                    ca @ cn @ c-field-type co-str
+                                else
+                                    ret
+                                end
+                            end
+                        end
+                    end
+                    cnt @ 1 > if
+                        ' ' co-byte cnt @ co-dec
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n --: cstruct and cunion definitions for the header's structs and
+# unions with a body and a name (its typedef's, else its tag)
+word c-structs
+    0 c-clean
+    ncknown 0 !
+    0
+    with t n i in
+        while i @ 5 + n @ <= do
+            begin
+                i @ 6 + n @ <= if t @ i @ + 6 "struct" s= else 0 end
+                dup not if t @ i @ + 5 "union" s= else 0 end
+                with st un in
+                    st @ un @ or not if break end
+                    i @ st @ if 6 else 5 end +
+                    while t @ n @ 2 pick byte-at ' ' == do 1 + end
+                    dup
+                    while t @ n @ 2 pick byte-at c-word? do 1 + end
+                    with ts te in
+                        te @
+                        while t @ n @ 2 pick byte-at ' ' == do 1 + end
+                        with k in
+                            t @ n @ k @ byte-at '{' != if break end
+                            t @ n @ k @ 1 + '}' find-byte
+                            with close in
+                                close @ 0 < if break end
+                                close @ 1 +
+                                while t @ n @ 2 pick byte-at ' ' == do 1 + end
+                                dup
+                                while t @ n @ 2 pick byte-at c-word? do 1 + end
+                                with als ale in
+                                    ale @
+                                    while t @ n @ 2 pick byte-at ' ' == do 1 + end
+                                    with m in
+                                        t @ n @ m @ byte-at ';' != if break end
+                                        i m @ !
+                                        ale @ als @ > if t @ als @ + ale @ als @ - else t @ ts @ + te @ ts @ - end
+                                        with na nn in
+                                            nn @ 0 == if break end
+                                            na @ c@ '_' == if break end
+                                            co-free @
+                                            st @ if "cstruct " else "cunion " end co-str na @ nn @ co-str
+                                            co-free @
+                                            t @ k @ + 1 + close @ k @ - 1 - c-struct-fields
+                                            with mark fmark in
+                                                co-free @ fmark @ == if
+                                                    co-free mark @ !
+                                                else
+                                                    " end\n" co-str
+                                                    te @ ts @ > if
+                                                        cs-free @
+                                                        st @ if "struct " else "union " end cs-str
+                                                        t @ ts @ + te @ ts @ - cs-str
+                                                        cs-done
+                                                        with ka kn in
+                                                            cknown ncknown ka @ kn @ na @ nn @ map-set
+                                                        end
+                                                    end
+                                                    cknown ncknown na @ nn @ na @ nn @ map-set
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                break
+            again
+            i i @ 1 + !
+        end
+    end
+end
+
+# path-addr path-len raw-addr raw-n -- addr n: the header through the C
+# preprocessor (cc -E, by sh -c, as l2c runs it); the raw text when that
+# fails or gives nothing
+word c-preprocess
+    with pa pn ra rn in
+        # (the command, then sh's arguments, in the scratch)
+        cs-free @
+        "cc -E -P '-D__attribute__(x)=' -D__extension__= -D__restrict= '-D__asm__(x)=' '" cs-str
+        pa @ pn @ cs-str "' 2>/dev/null" cs-str 0 cs-byte
+        cs-free @ "sh" cs-str 0 cs-byte
+        cs-free @ "-c" cs-str 0 cs-byte
+        cs-free @ "/bin/sh" cs-str 0 cs-byte
+        cs-free @ 7 + -8 band cs-free swap !
+        cs-free @
+        with cmd sh0 c0 path args in
+            args @ sh0 @ !
+            args @ 8 + c0 @ !
+            args @ 16 + cmd @ !
+            args @ 24 + 0 !
+            cs-free args @ 32 + !
+            # pipe, fork; the child's output into the pipe
+            cs-free @ 1 22 syscall 0 < if ra @ rn @ ret end
+            cs-free @ @ dup 0xffffffff band swap 32 shr
+            cs-free cs-free @ 8 + !
+            with rfd wfd in
+                0 57 syscall
+                dup 0 == if
+                    drop
+                    wfd @ 1 2 33 syscall drop
+                    rfd @ 1 3 syscall drop
+                    wfd @ 1 3 syscall drop
+                    path @ args @ argv argc 1 + 8 * + 3 59 syscall drop
+                    127 1 60 syscall
+                end
+                with pid in
+                    wfd @ 1 3 syscall drop
+                    pid @ 0 < if
+                        rfd @ 1 3 syscall drop
+                        ra @ rn @ ret
+                    end
+                    cs-free @
+                    with start in
+                        begin
+                            rfd @ cs-free @ 1048576 sys-read
+                            dup 0 <= if drop break end
+                            cs-free @ + cs-free swap !
+                        again
+                        rfd @ 1 3 syscall drop
+                        cs-free @ 8 + -8 band
+                        dup 0 !
+                        pid @ swap 0 0 4 61 syscall drop
+                        cs-free @ 8 + -8 band @ 0xffffffff band
+                        start @ cs-done
+                        with status oa on in
+                            1
+                            on @ for
+                                oa @ on @ + r@ - c@ c-space? and
+                            end
+                            status @ 0 != or if
+                                ra @ rn @
+                            else
+                                oa @ on @
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The file to import or cimport (the token): -- path-addr path-len fd (fd
+# < 0 when it cannot be opened); looked for next to the importing file,
+# then as the path says, in stdlib/, in the -I directories, and next to
+# l2s and in its stdlib/
+word find-import
+    file @ @ file @ @ file @ 8 + @ dir-length open-at
+    dup 0 < if
+        drop drop drop "" open-at
+    end
+    dup 0 < if
+        drop drop drop "stdlib/" open-at
+    end
+    nincs @ 2 - for
+        dup 0 < if
+            drop drop drop
+            nincs @ r@ - incs entry dup @ swap 8 + @ open-at
+        end
+    end
+    2 for
+        dup 0 < if
+            drop drop drop
+            2 r@ - incs entry dup @ swap 8 + @ open-at
+        end
+    end
+end
+
+# cimport "header.h" [as P]
+word compile-cimport
+    token
+    tok-len @ 0 == if
+        "cimport without a header" fail
+    end
+    tok @ c@ '"' == if
+        tok tok @ 1 + !
+        tok-len tok-len @ 2 - !
+    end
+    find-import
+    dup 0 < if
+        "cannot open" fail-tok
+    end
+    cs-free cs-base !
+    co-free co-base !
+    with pa pn fd in
+        # (the header's text, read into the scratch)
+        cs-free @
+        begin
+            fd @ cs-free @ 1048576 sys-read
+            dup 0 <= if drop break end
+            cs-free @ + cs-free swap !
+        again
+        fd @ sys-close drop
+        cs-done
+        with ra rn in
+            pa @ pn @ ra @ rn @ c-preprocess
+            with ta tn in
+                ta @ tn @ c-externs
+                ta @ tn @ c-structs
+                ra @ rn @ ta @ tn @ c-consts
+                '\n' co-byte
+            end
+        end
+    end
+    # (the declarations, with the externs of priority -1, read next)
+    src-free @ co-base
+    with start p in
+        while p @ co-free @ < do
+            co-base co-free @ co-base - p @ co-base - '\n' find-byte
+            dup 0 < if drop co-free @ else co-base + 1 + end
+            with e in
+                p @ e @ p @ - "extern " starts? if
+                    "priority -1 " src-append
+                end
+                p @ e @ p @ - src-append
+                p e @ !
+            end
+        end
+        peek-token "as" s= if
+            tok-line @
+            token
+            tok-line @ == if
+                token
+                alias tok @ ! alias-len tok-len @ !
+                start @ src-free @ alias-rename
+                alias-len 0 !
+            else
+                "cimport ... as on lines of their own is not taken" fail
+            end
+        else
+            start @ src-free @
+        end
+        push-input
+    end
+end
+
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
@@ -4036,25 +5961,7 @@ word compile-import
         tok tok @ 1 + !
         tok-len tok-len @ 2 - !
     end
-    file @ @ file @ @ file @ 8 + @ dir-length open-at
-    dup 0 < if
-        drop drop drop "" open-at
-    end
-    dup 0 < if
-        drop drop drop "stdlib/" open-at
-    end
-    nincs @ 2 - for
-        dup 0 < if
-            drop drop drop
-            nincs @ r@ - incs entry dup @ swap 8 + @ open-at
-        end
-    end
-    2 for
-        dup 0 < if
-            drop drop drop
-            2 r@ - incs entry dup @ swap 8 + @ open-at
-        end
-    end
+    find-import
     dup 0 < if
         "cannot open" fail-tok
     end
@@ -4135,12 +6042,15 @@ word flags-text
     end
 end
 
-# addr n --: an -I directory, next to the file
+# addr n --: an -I directory, next to the file (a relative one; on the
+# command line, as it is)
 word add-inc
     pool-free @
     with a n start in
-        file @ @ file @ 8 + @ dir-length
-        file @ @ swap pool-append
+        file @ 0 != if a @ c@ '/' != else 0 end if
+            file @ @ file @ 8 + @ dir-length
+            file @ @ swap pool-append
+        end
         a @ n @ pool-append
         '/' pool-byte
         nincs @ incs entry
@@ -4198,6 +6108,9 @@ word compile-top
         end
         "callback" tok= if
             compile-callback continue
+        end
+        "cimport" tok= if
+            compile-cimport continue
         end
         "struct" tok= if
             compile-struct continue
@@ -4445,17 +6358,49 @@ word main
     "sys_argv: dq 0" say
     "section .text" say
     add-own-dirs
-    argc 1 > if
-        argv 8 + @ dup strlen
-        with a n in
-            a @ 0 0 sys-open
-            dup 0 < if
-                "cannot open the input" die
+    file 0 !
+    # l2s [-I DIR] [-D NAME] [FILE]
+    0 0 1
+    with input take i in
+        while i @ argc < do
+            argv i @ 8 * + @ dup strlen
+            over c@ '-' == over 2 >= and if over 1 + c@ else 0 end
+            with a n opt in
+                take @ 1 == if
+                    a @ n @ add-inc
+                    take 0 !
+                else take @ 2 == if
+                    a @ n @ add-define
+                    take 0 !
+                else opt @ 'I' == if
+                    n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
+                else opt @ 'D' == if
+                    n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
+                else opt @ 0 != if
+                    "unknown option (l2s takes -I DIR, -D NAME and a file)" die
+                else input @ 0 != if
+                    "more than one input file" die
+                else
+                    input a @ !
+                end
             end
-            a @ n @ rot compile-file
+            i i @ 1 + !
         end
-    else
-        "<stdin>" 0 compile-file
+        take @ 0 != if
+            "-I or -D without its argument" die
+        end
+        input @ 0 != if
+            input @ dup strlen
+            with a n in
+                a @ 0 0 sys-open
+                dup 0 < if
+                    "cannot open the input" die
+                end
+                a @ n @ rot compile-file
+            end
+        else
+            "<stdin>" 0 compile-file
+        end
     end
     check-refs
     "main" tok-len swap ! tok swap !

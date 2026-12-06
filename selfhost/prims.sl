@@ -28,6 +28,12 @@
     mov [r12], rax
 } ;
 
+:asm pick {
+    mov rcx, [r12]
+    mov rax, [r12 + rcx * 8 + 8]
+    mov [r12], rax
+} ;
+
 # a b c -- b c a
 :asm rot {
     mov rax, [r12]

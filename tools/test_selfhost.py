@@ -142,14 +142,15 @@ class Bootstrap:
         return subprocess.run([str(compiler)], input=source.read_text(encoding="utf-8"), capture_output=True,
                               text=True, timeout=60)
 
-    def link(self, asm: str, name: str, check: bool = True) -> Optional[Path]:
-        """Assembles and links; a program that calls C functions is linked
-        with libc (and libm).  Without check, None when ld fails."""
+    def link(self, asm: str, name: str, check: bool = True, objects: tuple[str, ...] = ()) -> Optional[Path]:
+        """Assembles and links (with the objects); a program that calls C
+        functions is linked with libc (and libm).  Without check, None when
+        ld fails."""
         path = self.tmp / f"{name}.asm"
         path.write_text(asm, encoding="utf-8")
         subprocess.run(["nasm", "-f", "elf64", str(path), "-o", str(self.tmp / f"{name}.o")], check=True)
         libc = ["-dynamic-linker", "/lib64/ld-linux-x86-64.so.2", "-lc", "-lm"] if "\nextern " in asm else []
-        linked = subprocess.run(["ld", str(self.tmp / f"{name}.o"), "-o", str(self.tmp / name)] + libc,
+        linked = subprocess.run(["ld", str(self.tmp / f"{name}.o"), *objects, "-o", str(self.tmp / name)] + libc,
                                 capture_output=not check)
         if linked.returncode != 0:
             if check:
@@ -228,7 +229,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 148
+    PASSING = 157
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -244,23 +245,32 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
     def test_suite_programs(self) -> None:
         """The tests/ programs l2s takes print what they should (the others
         use what it does not take yet); at least PASSING of them."""
-        skip = ("expect_compile_error", "compile_args", "args", "libs", "compile_only", "ct_run_main", "env",
+        skip = ("expect_compile_error", "compile_args", "args", "compile_only", "ct_run_main", "env",
                 "external_caller", "binary", "requires", "stdout_regex", "expected_events")
+        c_libs = {"libc.so.6", "libm.so.6", "c", "m"}
         passed, wrong = 0, []
         for source in sorted((ROOT / "tests").rglob("*.sl")):
             expected = source.with_suffix(".expected")
             meta = source.with_suffix(".meta.json")
             if "build" in source.relative_to(ROOT).parts or not expected.exists():
                 continue
-            if meta.exists() and any(key in json.loads(meta.read_text()) for key in skip):
+            config = json.loads(meta.read_text()) if meta.exists() else {}
+            if any(key in config for key in skip) or set(config.get("libs", [])) - c_libs:
                 continue
             result = subprocess.run([str(self.boot.stage1), str(source.relative_to(ROOT))], cwd=ROOT,
                                     capture_output=True, text=True, timeout=60)
             if result.returncode != 0:
                 continue
-            # (a program calling functions of a library besides libc is not
-            # linked: its library is l2c's)
-            program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout)
+            # (with its C fixture, as the test runner builds it; a program
+            # calling functions of a library besides libc is not linked:
+            # its library is l2c's)
+            objects: tuple[str, ...] = ()
+            fixture = source.with_suffix(".c")
+            if fixture.exists():
+                obj = self.boot.tmp / "fixture.o"
+                subprocess.run(["cc", "-O2", "-fno-stack-protector", "-c", str(fixture), "-o", str(obj)], check=True)
+                objects = (str(obj),)
+            program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout, objects=objects)
             if program is None:
                 continue
             stdin = source.with_suffix(".stdin")

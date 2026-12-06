@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 4,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin). |
+| `l2s.sl` | The larger compiler (about 6,400 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -43,7 +43,13 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 
 - **Definitions:** `word NAME ... end`, `inline word`, `:asm NAME { ... } ;` (also
   `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH` and
-  `import PATH as P` (the file's names as `P.NAME`), `priority N`. As in l2c, a name can be defined again: the definition of the
+  `import PATH as P` (the file's names as `P.NAME`), `priority N`.
+- **C headers:** `cimport "header.h"` (and `as P`) runs the C preprocessor (`cc -E`)
+  and reads the header the way l2c does: its functions become externs, its structs
+  and unions `cstruct` and `cunion`, its enum constants and integer `#define`s
+  consts. For the system headers tried (`stdio.h`, `stdlib.h`, `math.h`,
+  `pthread.h`, ...) the declarations are the same text as l2c's, and constant
+  expressions get the same 64-bit values. As in l2c, a name can be defined again: the definition of the
   highest priority is used, the newest on a tie, everywhere (calls before it too),
   and a definition is seen from its end on.
 - **C functions:** `extern NAME IN OUT`, `extern NAME` and the C form
@@ -74,7 +80,7 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
   - strings with escapes, deduplicated as in L2;
   - lists: `[ ... ]` and `{ 1 2 3 }:N`.
 - **Directives:** `ifdef`, `ifndef`, `elsedef`, `endif`, `define`, and
-  `flags "..."` (its `-I` and `-D` options).
+  `flags "..."` (its `-I` and `-D` options, which l2s also takes on its command line).
 - **Runtime:** the built-in `syscall`, `here`, `CT` (0), an `:asm _start` of the
   program's own, and l2c's runtime symbols (`print_buf`, `persistent`, ...).
 - **Errors:** they name the file and line, for example
@@ -90,7 +96,7 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 
 `l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
 a push that the next instruction pops. Its dictionary is a hash table. Built by
-itself, it compiles its own 4,500 lines in about 30 ms, and `hello.sl` with the
+itself, it compiles its own 6,400 lines in about 50 ms, and `hello.sl` with the
 stdlib in about 10 ms.
 
 ## How far it gets
@@ -99,7 +105,7 @@ stdlib in about 10 ms.
   `l2c` at any `-O` level, or by the Python compiler, writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged. `hello.sl` works.
-- 148 of the repository's test programs compile with it and print what they should.
+- 157 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
@@ -116,7 +122,8 @@ does not compile:
   (`float.sl`'s, `time.sl`'s, ...);
 - the DSLs: `control.sl`, `arr.sl`, `lambda.sl`, `meta.sl`, `macro_switch.sl`, ...
 
-Also missing: `cimport` and l2c's command-line options.
+Also missing: l2c's other command-line options (l2s writes assembly; `nasm` and `ld`
+make the program).
 
 ## Tests
 

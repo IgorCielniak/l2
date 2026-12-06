@@ -30,6 +30,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   read as l2c reads it: the same declarations for the system headers tried) and `-I`
   and `-D` on its command line; tools/test_selfhost.py also runs the test programs
   that need only libc and their C fixture: 157 of them compile with l2s.
+- `selfhost/l2s.sl` reads literals and splits tokens as l2c does: a decimal with a
+  leading zero and a character literal of more than one character are errors, `_`
+  only between digits, and a word ends at a quote or a backtick.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

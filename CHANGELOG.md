@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `selfhost/l2s.sl`: a compiler of a small subset of L2 (definitions, `:asm` words,
+  `if`/`else`, `while`, integers, strings, comments; no standard library) written in that
+  subset, which compiles itself to the same text (`tools/test_selfhost.py`).
+- A program without the standard library is not rewritten into words it does not define
+  (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
+  the peephole leaves such pairs as they are, in both compilers.
 - `-O3` takes the words it left to `-O2` before: calls of words whose effect is not known
   (`call` of an address, `pick` at a depth not known: the stacks in memory for them, the
   code after them working where they left `r12`), variadic C functions (their count a

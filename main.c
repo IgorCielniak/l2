@@ -29323,6 +29323,20 @@ static const char *const peephole_rules[][5] = {
     {"dup", "bxor", "=", "drop", "#0"}, {"dup", "==", "=", "drop", "#1"}, {"dup", "-", "=", "drop", "#0"},
 };
 
+/* A word a rewrite may put in: one the program has at run time (a
+ * program without the stdlib may not have `inc`, `2drop` or `not`). */
+static bool opt_word_usable(Dictionary *dict, const char *name) {
+    Word *w = dictionary_lookup(dict, name);
+    return w && !w->compile_only && !emit_word_undefined(w);
+}
+
+static bool opt_repl_usable(Dictionary *dict, const char *const *repl) {
+    for (size_t r = 0; r < 2 && repl[r]; r++) {
+        if (repl[r][0] != '#' && !opt_word_usable(dict, repl[r])) return false;
+    }
+    return true;
+}
+
 static void opt_push_repl(OpVec *out, const char *const *repl, SourceLocation *loc) {
     for (size_t r = 0; r < 2 && repl[r]; r++) {
         if (repl[r][0] == '#') VEC_PUSH(out, opt_int_op(strtoll(repl[r] + 1, NULL, 10), loc));
@@ -29405,7 +29419,7 @@ static bool fuse_and_branch(OpVec *nodes) {
     return done;
 }
 
-static void peephole_optimize(Definition *def) {
+static void peephole_optimize(Dictionary *dict, Definition *def) {
     OpVec nodes = def->body;
     if (!nodes.len) return;
     /* The rules L2_OPT_DISABLE turned off. */
@@ -29451,7 +29465,8 @@ static void peephole_optimize(Definition *def) {
                 bool done = false;
                 if (node->kind == OP_WORD && i + 1 < nodes.len && nodes.data[i + 1].kind == OP_WORD) {
                     for (size_t r = 0; r < ARRAY_LEN(peephole_rules); r++) {
-                        if (!word_off[r] && opt_is_word(node, peephole_rules[r][0]) && opt_is_word(&nodes.data[i + 1], peephole_rules[r][1])) {
+                        if (!word_off[r] && opt_is_word(node, peephole_rules[r][0]) && opt_is_word(&nodes.data[i + 1], peephole_rules[r][1])
+                            && (!peephole_rules[r][2] || opt_repl_usable(dict, &peephole_rules[r][3]))) {
                             if (peephole_rules[r][2]) opt_push_repl(&out, &peephole_rules[r][3], node->loc);
                             i += 2;
                             changed = done = true;
@@ -29512,11 +29527,14 @@ static void peephole_optimize(Definition *def) {
                         SourceLocation *loc = node->loc ? node->loc : b->loc;
                         bool done = false;
                         for (size_t r = 0; r < ARRAY_LEN(literal_rules) && !done; r++) {
-                            if (literal_off[r] || literal_rules[r].k != k || strcmp(literal_rules[r].word, w) != 0) continue;
+                            if (literal_off[r] || literal_rules[r].k != k || strcmp(literal_rules[r].word, w) != 0
+                                || !opt_repl_usable(dict, literal_rules[r].repl))
+                                continue;
                             opt_push_repl(&out, literal_rules[r].repl, loc);
                             done = true;
                         }
-                        if (!done && !pow2_off && strcmp(w, "*") == 0 && k > 1 && (k & (k - 1)) == 0) {
+                        if (!done && !pow2_off && strcmp(w, "*") == 0 && k > 1 && (k & (k - 1)) == 0
+                            && opt_word_usable(dict, "shl")) {
                             int bits = 0;
                             while ((INT64_C(1) << (bits + 1)) <= k && bits < 62) bits++;
                             VEC_PUSH(&out, opt_int_op(bits, loc));
@@ -30348,7 +30366,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
             for (size_t i = 0; i < count; i++) {
                 if (defs[i].is_asm || (early && !strmap_has(early, defs[i].def->name))) continue;
                 if (pass == 0) unroll_constant_loops(dict, defs[i].def);
-                else if (pass == 1) peephole_optimize(defs[i].def);
+                else if (pass == 1) peephole_optimize(dict, defs[i].def);
                 else fold_constants(dict, defs[i].def);
             }
             emit_pass_event("optimization.end", pass_names[pass]);
@@ -30365,7 +30383,7 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
                     OpVec before;
                     VEC_INIT(&before);
                     for (size_t k = 0; k < def->body.len; k++) VEC_PUSH(&before, def->body.data[k]);
-                    peephole_optimize(def);
+                    peephole_optimize(dict, def);
                     fold_constants(dict, def);
                     bool same = opt_bodies_same(&before, &def->body);
                     VEC_FREE(&before);

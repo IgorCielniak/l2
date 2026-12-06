@@ -796,6 +796,23 @@ event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-
 `--macro-preview`, `--macro-profile`).  It looks for imports in `.`, `./stdlib`, the
 `-I` paths and then its own directory.
 
+### A self-hosted compiler
+
+`selfhost/l2s.sl` is a compiler of a small subset of L2 written in that subset, which
+compiles itself.  The subset is `word NAME ... end`, `:asm NAME { ... } ;`, `if ...
+else ... end`, `while ... do ... end`, decimal integers, string literals without
+escapes and `#` comments; there is no standard library (a program defines its
+primitives as `:asm` words).  It reads a program on stdin and writes NASM assembly:
+
+```bash
+l2c selfhost/l2s.sl -o l2s                     # stage 0, built by l2c
+./l2s < selfhost/l2s.sl > l2s1.asm             # stage 1: l2s compiled by itself
+nasm -f elf64 l2s1.asm -o l2s1.o && ld l2s1.o -o l2s1
+./l2s1 < selfhost/l2s.sl | cmp - l2s1.asm      # stage 2: the same text
+```
+
+`tools/test_selfhost.py` checks this, with stage 0 built by each compiler and level.
+
 ### Optimization levels
 
 Both compilers have the same levels up to `-O2`, and give the same code at each:

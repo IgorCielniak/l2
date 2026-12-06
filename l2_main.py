@@ -17158,6 +17158,15 @@ class Assembler:
             else:
                 print(f"[v4]      {line[1:]}")
 
+    def _peephole_word_usable(self, name: str) -> bool:
+        """A word a rewrite may put in: one the program has at run time (a
+        program without the stdlib may not have `inc`, `2drop` or `not`)."""
+        word = self._emit_words.get(name)
+        return word is not None and not word.compile_only and not _word_compile_time_builtin_only(word)
+
+    def _peephole_repl_usable(self, repl: Sequence[str]) -> bool:
+        return all(r.startswith("literal_") or self._peephole_word_usable(r) for r in repl)
+
     def _peephole_optimize_definition(self, definition: Definition) -> None:
         nodes = definition.body
         if not nodes:
@@ -17202,7 +17211,7 @@ class Assembler:
                         if b._opcode == _OP_W and c._opcode == _OP_W:
                             pat3 = (word_name, b.data, c.data)
                             repl3 = all_rules.get(pat3)
-                            if repl3 is not None:
+                            if repl3 is not None and self._peephole_repl_usable(repl3):
                                 cost3 = int(_PEEPHOLE_RULE_COST.get(pat3, len(repl3)))
                                 best_repl = repl3
                                 best_pat = pat3
@@ -17214,7 +17223,7 @@ class Assembler:
                         if b._opcode == _OP_W:
                             pat2 = (word_name, b.data)
                             repl2 = all_rules.get(pat2)
-                            if repl2 is not None:
+                            if repl2 is not None and self._peephole_repl_usable(repl2):
                                 cost2 = int(_PEEPHOLE_RULE_COST.get(pat2, len(repl2)))
                                 if (
                                     best_repl is None
@@ -17305,6 +17314,8 @@ class Assembler:
                             w = b.data
                             base_loc = node.loc or b.loc
                             repl = literal_rules.get((k, w))
+                            if repl is not None and not self._peephole_repl_usable(repl):
+                                repl = None
                             if repl is not None:
                                 for r in repl:
                                     if r[:8] == "literal_":
@@ -17312,7 +17323,8 @@ class Assembler:
                                     else:
                                         _opt_a(_make_word_op(r, base_loc))
                                 idx += 2; changed = True; continue
-                            if w == "*" and k > 1 and (k & (k - 1)) == 0 and pow2_shift:
+                            if (w == "*" and k > 1 and (k & (k - 1)) == 0 and pow2_shift
+                                    and self._peephole_word_usable("shl")):
                                 _opt_a(_make_literal_op(k.bit_length() - 1, base_loc))
                                 _opt_a(_make_word_op("shl", base_loc))
                                 idx += 2; changed = True; continue

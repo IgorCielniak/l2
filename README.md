@@ -810,7 +810,8 @@ assembly with l2c's conventions (`r12` the data stack, `r13` the return stack).
   `continue`, `ret`, `with` locals, `&NAME` word pointers, words used before their
   definition, characters (`'a'`, `'\n'`, `'\x41'`), string escapes, hex, binary and
   octal integers with `_` separators, and errors that name the file and line. It
-  takes the file to compile as its argument (or reads stdin).
+  takes the file to compile as its argument (or reads stdin), and copies small `:asm`
+  words where they are called, as l2c does.
 
 ```bash
 cd selfhost

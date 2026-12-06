@@ -27,7 +27,9 @@
 # value it leaves on the stack, if any, is the exit code.  The code keeps
 # l2c's conventions: the data stack in r12, the return stack in r13, a
 # with block's frame on the return stack and in rbp, and sys_argc and
-# sys_argv set before main.
+# sys_argv set before main.  A small :asm word defined before a call is
+# copied there (as l2c does: up to 8 lines, no labels, no rsp), and a push
+# of a value followed by a pop of it is left out.
 
 import prims.sl
 
@@ -72,9 +74,12 @@ word src-free 17 var end    # where the next file's text goes
 word pool-free 18 var end   # where the next string's bytes go
 word obuf 19 var end        # the output: its buffer and length
 word on 20 var end
+word pushed 21 var end      # the output's length after the last push
+word push-at 22 var end     # and before it
 
 # Tables of 32-byte entries.
-word dict 1 mib end         # name, length, 1 for :asm
+word dict 1 mib end         # name, length, and an :asm body to copy
+                            # where it is called: address, length
 word refs 2 mib end         # name, length, file, line: a word used before
                             # its definition
 word locals 3 mib end       # name, length, depth, slot
@@ -463,17 +468,14 @@ word find-word tok @ tok-len @ dict nwords @ find-in end
 
 word find-local tok @ tok-len @ locals nlocals @ find-in end
 
-# kind --: the token as a word
+# -- entry: the token as a word
 word add-word
     find-word -1 != if
         "already defined" fail-tok
     end
     nwords @ dict entry
-    with kind e in
-        e @ tok @ !
-        e @ 8 + tok-len @ !
-        e @ 16 + kind @ !
-    end
+    dup tok @ !
+    dup 8 + tok-len @ !
     nwords nwords @ 1 + !
 end
 
@@ -511,14 +513,21 @@ word def-label put-label ":" say end
 
 word jump "    jmp " type put-label nl end
 
+# A push of rax right before is taken back instead (rax holds the value).
 word pop-rax
-    "    mov rax, [r12]" say
-    "    add r12, 8" say
+    on @ pushed @ == if
+        unpush
+    else
+        "    mov rax, [r12]" say
+        "    add r12, 8" say
+    end
 end
 
 word push-rax
+    push-at on @ !
     "    sub r12, 8" say
     "    mov [r12], rax" say
+    pushed on @ !
 end
 
 # label --: pop, and to the label when it was 0
@@ -634,9 +643,176 @@ word push-local
     end
 end
 
+# addr end -- the end of the line at addr (its newline, or end)
+word line-end
+    with p e in
+        while p @ e @ < if p @ c@ '\n' != else 0 end do
+            p p @ 1 + !
+        end
+        p @
+    end
+end
+
+# start end -- start' end': without the white space around
+word trim
+    with s e in
+        while s @ e @ < if s @ c@ 33 < else 0 end do
+            s s @ 1 + !
+        end
+        while e @ s @ > if e @ 1 - c@ 33 < else 0 end do
+            e e @ 1 - !
+        end
+        s @ e @
+    end
+end
+
+# start end -- flag (for a trimmed line)
+word ret-line? over - "ret" s= end
+
+word has-rsp?
+    with s e in
+        0
+        while s @ 3 + e @ <= do
+            s @ "rsp" drop 3 mem= or
+            s s @ 1 + !
+        end
+    end
+end
+
+# start end -- flag: the line starts with a label
+word label?
+    with s e in
+        while s @ e @ < if s @ c@ 32 > else 0 end do
+            s @ c@ ':' == if
+                1 ret
+            end
+            s s @ 1 + !
+        end
+        0
+    end
+end
+
+# addr n -- flag: an :asm body copied where it is called, as l2c's: up to
+# 8 lines of code, without labels, rsp, or a ret before its end
+word inlinable?
+    over + 0 0
+    with p e count rets in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @ q @ trim
+                with s t in
+                    t @ s @ > if
+                        s @ t @ ret-line? if
+                            rets rets @ 1 + !
+                        else
+                            rets @ 0 > if
+                                0 ret
+                            end
+                            s @ t @ label? s @ t @ has-rsp? or if
+                                0 ret
+                            end
+                            count count @ 1 + !
+                            count @ 8 > if
+                                0 ret
+                            end
+                        end
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+# p e -- s t next: the first line from p on that is not blank, trimmed,
+# and where the line after it starts (s = t = next = e when there is none)
+word code-line
+    with p e in
+        begin
+            p @ e @ >= if
+                e @ e @ e @ ret
+            end
+            p @ p @ e @ line-end
+            with q in
+                q @ trim
+                over over < if
+                    q @ e @ < if
+                        q @ 1 +
+                    else
+                        e @
+                    end
+                    ret
+                end
+                drop drop
+                p q @ 1 + !
+            end
+        again
+    end
+end
+
+# addr n -- addr' n' flag: whether the body's first two lines pop the top
+# into rax (addr' n': the rest of it, when they do)
+word pops-first?
+    over +
+    with a e in
+        a @ e @ code-line
+        with s t q in
+            s @ t @ over - "mov rax, [r12]" s= if
+                q @ e @ code-line
+                with s2 t2 q2 in
+                    s2 @ t2 @ over - "add r12, 8" s= if
+                        q2 @ e @ over - 1 ret
+                    end
+                end
+            end
+        end
+        a @ e @ over - 0
+    end
+end
+
+# The push just emitted taken back.
+word unpush
+    on push-at @ !
+    pushed -1 !
+end
+
+# addr n --: the body's lines, but blank ones and ret
+word inline-body
+    on @ pushed @ == if
+        pops-first? if
+            unpush
+        end
+    end
+    over +
+    with p e in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @ q @ trim
+                over over < if
+                    over over ret-line? not if
+                        p @ q @ p @ - say
+                    end
+                end
+                drop drop
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
 word call-word
-    find-word -1 == if
-        add-ref
+    find-word
+    dup -1 == if
+        drop add-ref
+    else
+        dict entry 16 +
+        dup @ 0 != if
+            dup @ swap 8 + @ inline-body ret
+        end
+        drop
     end
     "    call " type tok @ tok-len @ put-name nl
 end
@@ -836,7 +1012,7 @@ word compile-word
     tok-len @ 0 == if
         "word without a name" fail
     end
-    0 add-word
+    add-word drop
     tok @ tok-len @ put-name ":" say
     wdepth 0 ! brk -1 !
     compile-body expect-end
@@ -844,7 +1020,7 @@ word compile-word
 end
 
 word compile-asm
-    token 1 add-word
+    token add-word
     tok @ tok-len @ put-name ":" say
     token "{" tok= not if
         "expected {" fail-tok
@@ -856,7 +1032,14 @@ word compile-asm
     more not if
         "unterminated :asm body" fail
     end
-    cur @ over - say
+    cur @ over -
+    over over say
+    with e a n in
+        a @ n @ inlinable? if
+            e @ 16 + a @ !
+            e @ 24 + n @ !
+        end
+    end
     adv
     token ";" tok= not if
         "expected ;" fail-tok

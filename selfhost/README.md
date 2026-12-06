@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 8,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
+| `l2s.sl` | The larger compiler (about 11,000 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -78,8 +78,13 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
   `gensym` and `static-assert`, and definitions and macros as values
   (`ct-definition-exists?`, `-list-names`, `-asm-by-name`, `-body-by-name` for
   straight bodies, `-set-body-by-name`, `-prefer-l2-by-name`, `ct-macro-get-by-name`
-  and `-set-by-name`). A word that uses a compile-only word is compile-only itself (an
-  error where `main` would run it). `match` in compile-time code tests the input that
+  and `-set-by-name`), and blocks of its own: control frames (`ct-control-push`,
+  `-pop`, `-peek`, `-add-close-op`, ...) whose `end` places their operations
+  (`ct-op-emit`'s `label`, `jump`, `branch_zero`, `for_begin`, `for_end`, `word`,
+  `literal`), `break` and `continue` of such loops, and `ct-control-register-override`,
+  with which `control.sl` replaces `if`, `else`, `for`, `while` and `do`, in programs
+  and in compile-time code. A word that uses a compile-only word is compile-only
+  itself (an error where `main` would run it). `match` in compile-time code tests the input that
   follows, as in l2c: tokens, `*`, `$name` and `$name:TYPE` bindings, ranges,
   alternatives, `when` guards, `[_]` and `$( ... )*` groups (with a separator), and
   a quotation repeats `$( ... )*` once per value of a group's bindings. A built-in is chosen
@@ -116,7 +121,7 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 
 `l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
 a push that the next instruction pops. Its dictionary is a hash table. Built by
-itself, it compiles its own 8,500 lines in about 80 ms, and `hello.sl` with the
+itself, it compiles its own 11,000 lines in about 100 ms, and `hello.sl` with the
 stdlib in about 10 ms.
 
 ## How far it gets
@@ -124,15 +129,14 @@ stdlib in about 10 ms.
 - It compiles itself, and stage 1 and stage 2 are identical. Stage 0 built by
   `l2c` at any `-O` level, or by the Python compiler, writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
-  `utils.sl` and `linux.sl` unchanged, and every other stdlib file but `control.sl`.
+  `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 232 of the repository's test programs compile with it and print what they should.
+- 235 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
-Most of l2c's compile-time API: control frames and block openers (`control.sl`),
-the rest of `ct-definition-*` (handles, cloning, renaming, effects,
+Most of l2c's compile-time API: the rest of `ct-definition-*` (handles, cloning, renaming, effects,
 `predeclare-all`), rewrites and grammars (`meta.sl`),
 language packs, events and the parser's positions, and calls of
 C functions or `:asm` words at compile time. A compile-time word that uses one of

@@ -53,6 +53,12 @@ numbers: a build is the commit it comes from, which both compilers print with
   a quotation in Syntax is its backticks and its tokens, as in l2c, and a word that
   uses a compile-only word is compile-only itself: 232 test programs compile with
   l2s.
+- `selfhost/l2s.sl` runs compile-time code's control frames: `ct-control-*`,
+  `ct-label-new` and `ct-op-emit` in a word's body and in compile-time code (labels
+  placed when the code is compiled), `end` placing a frame's close ops with l2c's
+  rules for fewer `end`s, `break` and `continue` of such loops, and control overrides,
+  so `stdlib/control.sl` works; `exit` in compile-time code returns from the word:
+  235 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

@@ -142,6 +142,18 @@ inline word defining 0x20000168 end     # the inline word being defined (0: none
 inline word ctl-n 0x20000170 end        # the blocks open (see Blocks)
 inline word ctl-base 0x20000178 end     # the first of them the code sees
 inline word pending 0x20000180 end      # blocks more an end closes
+inline word ct-target 0x20000380 end    # where compile-time code's operations
+                                        # go (0 the program, 1 the code being
+                                        # compiled; see Control frames)
+inline word cgf-n 0x20000388 end        # its frames in the code being compiled,
+inline word cgf-floor 0x20000390 end    # the first of the body's,
+inline word cg-loopf 0x20000398 end     # the first inside its innermost loop
+inline word loop-ctl 0x200003a0 end     # the block of the innermost loop
+inline word blk-type 0x200003a8 end     # the next block's type (see ctl-type-name)
+inline word cg-nlab 0x200003b0 end      # labels of compile-time code being
+inline word cg-labfloor 0x200003b8 end  # compiled, and the operations going
+inline word cg-nlfix 0x200003c0 end     # to them
+inline word cg-lfixfloor 0x200003c8 end
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -190,6 +202,12 @@ inline word ctypes 0x3c800000 end       # cstructs: name, length, size, alignmen
 inline word defs 0x3ca00000 end         # names given by define: name, length
 inline word conds 0x3cb00000 end        # the open ifdefs: whether each is active
 inline word ctl 0x3cc00000 end          # the blocks open: kind, merged
+inline word ctl-fr 0x56100000 end       # and of each: compile-time code's frame
+                                        # (0: the compiler's block), type, line
+                                        # given, line, with frames, column
+inline word cgf 0x56200000 end          # frames in compile-time code: map, matches
+inline word cg-labs 0x56300000 end      # labels: name, operation (-1: not placed)
+inline word cg-lfix 0x56400000 end      # operations going to labels: index, label
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
 inline word anames 0x3ce00000 end       # name, length, whether a struct's
 inline word cs-base 0x3d000000 end      # cimport: the scratch,
@@ -1767,11 +1785,11 @@ word expect-end 0 expect end
 # continue-label break-label ending --: a loop's body, break and continue
 # going to the labels
 word loop-body
-    cont @ brk @ loop-depth @
-    with c b ending oc ob od in
-        cont c @ ! brk b @ ! loop-depth wdepth @ !
+    cont @ brk @ loop-depth @ loop-ctl @
+    with c b ending oc ob od olc in
+        cont c @ ! brk b @ ! loop-depth wdepth @ ! loop-ctl ctl-n @ !
         -1 ending @ 3 == if 3 else 2 end 0 block-body ending @ expect
-        cont oc @ ! brk ob @ ! loop-depth od @ !
+        cont oc @ ! brk ob @ ! loop-depth od @ ! loop-ctl olc @ !
     end
 end
 
@@ -1801,8 +1819,10 @@ word compile-while
     new-label new-label
     with top done in
         top @ def-label
+        blk-type 1 !
         -1 2 0 block-body 2 expect
         done @ branch
+        blk-type 1 !
         top @ done @ 0 loop-body
         top @ jump
         done @ def-label
@@ -1819,6 +1839,7 @@ word compile-for
         "    sub r13, 8" say
         "    mov [r13], rax" say
         top @ def-label
+        blk-type 2 !
         next @ out @ 0 loop-body
         next @ def-label
         "    dec qword [r13]" say
@@ -1833,6 +1854,7 @@ word compile-begin
     new-label new-label
     with top done in
         top @ def-label
+        blk-type 3 !
         top @ done @ 3 loop-body
         top @ jump
         done @ def-label
@@ -1884,6 +1906,7 @@ word compile-with
             "    mov [rbp - " type r@ 8 * put-dec "], rax" say
         end
         wdepth wdepth @ 1 + !
+        blk-type 4 !
         -1 2 0 block-body expect-end
         1 unwind
         wdepth wdepth @ 1 - !
@@ -1917,8 +1940,14 @@ word compile-token
     "begin" tok= if compile-begin ret end
     "with" tok= if compile-with ret end
     "match" tok= if compile-match ret end
-    "break" tok= if brk @ loop-jump ret end
-    "continue" tok= if cont @ loop-jump ret end
+    "break" tok= if
+        1 asm-frame-exit not if brk @ loop-jump end
+        ret
+    end
+    "continue" tok= if
+        0 asm-frame-exit not if cont @ loop-jump end
+        ret
+    end
     "ret" tok= if
         wdepth @ unwind
         "    ret" say
@@ -1967,7 +1996,16 @@ word compile-body
     begin
         token
         tok-len @ 0 == if 4 ret end
-        "end" tok= if end-rules 0 ret end
+        control-override? if continue end
+        "end" tok= if
+            end-rules
+            ctl-top-frame if
+                close-ctl-frame
+                settle if 0 ret end
+                continue
+            end
+            0 ret
+        end
         "else" tok= if 1 ret end
         "do" tok= if 2 ret end
         "again" tok= if 3 ret end
@@ -1980,10 +2018,7 @@ word compile-body
             chain-close 0 !
             0 ret
         end
-        pending @ 0 > if
-            pending pending @ 1 - !
-            0 ret
-        end
+        settle if 0 ret end
     again
 end
 
@@ -1998,9 +2033,20 @@ word block-body
         ctl-n @ 16 * ctl +
         dup kind @ !
         8 + merged @ !
+        ctl-n @ 48 * ctl-fr +
+        dup 0 !
+        dup 8 + blk-type @ !
+        dup 16 + line @ !
+        dup 24 + tok-line @ !
+        dup 32 + wdepth @ !
+        40 + tok-column !
+        blk-type 0 !
         ctl-n ctl-n @ 1 + !
         chain-line line @ !
         compile-body
+        ctl-top-frame if
+            "a block compile-time code opened is not closed" fail-tok
+        end
         chain-line old @ !
         ctl-n ctl-n @ 1 - !
         last-merged ctl-n @ 16 * ctl + 8 + @ !
@@ -2444,6 +2490,7 @@ word compile-match
                         "    mov rax, [r12]" say
                     end
                     push-rax
+                    blk-type 5 !
                     -1 2 0 block-body 6 expect
                     next @ branch
                 else
@@ -2452,6 +2499,7 @@ word compile-match
                     end
                 end
                 "    add r12, " type cells @ 8 * put-dec nl
+                blk-type 5 !
                 -1 2 0 block-body
                 done @ jump
                 next @ def-label
@@ -6493,11 +6541,15 @@ end
 # mt -- ending: (a [ that starts a pattern ends a clause's body when mt:
 # 8; => ends a guard: 9)
 word ct-seq-in
-    with mt in
+    cgf-n @
+    with mt sf in
         begin
             token
             tok-len @ 0 == if
                 4 ret
+            end
+            control-override? if
+                continue
             end
             "=>" tok= if
                 9 ret
@@ -6508,6 +6560,12 @@ word ct-seq-in
                 end
             end
             "end" tok= if
+                # (a frame compile-time code opened here is closed first)
+                cgf-n @ sf @ > if
+                    cgf-n cgf-n @ 1 - !
+                    cgf-n @ 16 * cgf + @ frame-close
+                    continue
+                end
                 0 ret
             end
             "else" tok= if
@@ -6571,18 +6629,20 @@ end
 
 # kind -- (a loop's state saved): the loop starts
 word loop-enter
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @ cg-loopm @
-    with k ol oc of oe om in
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @ cg-loopm @ cg-loopf @
+    with k ol oc of oe om olf in
         cg-loop k @ !
         cg-fixfloor cg-nfix @ !
         cg-else -1 !
         cg-loopm cg-mdepth @ !
-        ol @ oc @ of @ oe @ om @
+        cg-loopf cgf-n @ !
+        ol @ oc @ of @ oe @ om @ olf @
     end
 end
 
 # (the state saved) --: its breaks go here, the loop ends
 word loop-leave
+    cg-loopf swap !
     cg-loopm swap !
     with ol oc of oe in
         cg-nfix @ cg-fixfloor @ - for
@@ -6638,6 +6698,9 @@ end
 word ct-builtin-op 4 swap cg-op end
 
 word ct-break
+    1 cg-frame-exit if
+        ret
+    end
     cg-loop @ 0 == if
         "break outside a loop" fail-tok
     end
@@ -6651,6 +6714,9 @@ word ct-break
 end
 
 word ct-continue
+    0 cg-frame-exit if
+        ret
+    end
     cg-loop @ 0 == if
         "continue outside a loop" fail-tok
     end
@@ -6761,6 +6827,8 @@ word ct-token
     "break" tok= if ct-break ret end
     "continue" tok= if ct-continue ret end
     "ret" tok= if 7 0 cg-op ret end
+    # (exit returns from the word in compile-time code, as in l2c)
+    "exit" tok= if 7 0 cg-op ret end
     "CT" tok= if 1 1 cg-op ret end
     "match" tok= if
         ct-match ret
@@ -7243,7 +7311,26 @@ word ct-code
     end
 end
 
+# rec -- code: a body compiled (see ct-compile-body), with the control
+# frames and labels of compile-time code in it its own
 word ct-compile
+    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @
+    with r ot ocf olf olb olx in
+        ct-target 1 !
+        cgf-floor cgf-n @ ! cg-loopf cgf-n @ !
+        cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
+        r @ ct-compile-body
+        cgf-n @ cgf-floor @ > if
+            "a block compile-time code opened is not closed" fail-tok
+        end
+        dup cg-resolve
+        cg-nlab cg-labfloor @ ! cg-nlfix cg-lfixfloor @ !
+        ct-target ot @ ! cgf-floor ocf @ ! cg-loopf olf @ !
+        cg-labfloor olb @ ! cg-lfixfloor olx @ !
+    end
+end
+
+word ct-compile-body
     cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
     cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
     cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @
@@ -8289,6 +8376,761 @@ word leave-matches
     end
 end
 
+# ---- Control frames of compile-time code
+#
+# Compile-time code can open blocks of its own (stdlib/control.sl's if,
+# for, while, ...).  A frame is a map: its "type", the labels it uses and
+# "close_ops", the operations its end places (maps of "op" and "data").
+# In a word's body a frame is a block on the control stack (ctl-fr holds
+# it); in compile-time code being compiled, it is on cgf.  ct-target says
+# which: 0 the program, 1 the code being compiled.  The operations are
+# label, jump, branch_zero, for_begin, for_end, word and literal; a label
+# is a name (in the program, its label; in compile-time code, a place
+# found when the body is compiled).
+
+# addr n -- flag: a control word a definition can replace
+word override-name?
+    with a n in
+        a @ n @ "if" s= a @ n @ "else" s= or a @ n @ "for" s= or
+        a @ n @ "while" s= or a @ n @ "do" s= or
+    end
+end
+
+# -- flag: the token is a control word replaced by a definition (run here)
+word control-override?
+    tok @ tok-len @ override-name? not if
+        0 ret
+    end
+    find-word
+    dup 0 == if
+        ret
+    end
+    with e in
+        e @ 112 + @ 32 band 0 == if
+            0 ret
+        end
+        e @ 112 + @ 1 band 0 == if
+            "control override's handler is not immediate" fail-tok
+        end
+        e @ 0 ct-invoke
+        1
+    end
+end
+
+# map -- map': a copy (its keys and values lists new)
+word map-copy
+    16 ct-alloc
+    with m c in
+        c @ m @ @ list-copy !
+        c @ 8 + m @ 8 + @ list-copy !
+        c @
+    end
+end
+
+# map addr n kind payload --: the map's string key set
+word map-sput
+    with m a n k v in
+        m @ 1 a @ n @ ct-str k @ v @ map-put
+    end
+end
+
+# map -- addr n: a frame's type ("" when it has none)
+word frame-type
+    "type" map-lookup drop
+    with k v in
+        k @ 1 == if
+            v @ str-text ret
+        end
+        ""
+    end
+end
+
+# map -- k: 1 a for loop's frame, 2 a while's or a begin's, 0 another's
+word frame-loop-kind
+    frame-type
+    with a n in
+        a @ n @ "for" s= if
+            1 ret
+        end
+        a @ n @ "while" s= a @ n @ "begin" s= or if
+            2 ret
+        end
+        0
+    end
+end
+
+# addr n -- rec: a new label's name, L_<prefix>_<n>
+word label-new
+    ct-tb-n @
+    with a n s in
+        "L_" tb-append a @ n @ tb-append "_" tb-append new-label tb-dec
+        s @ tb-take
+    end
+end
+
+# list kind payload --: a value put first
+word list-front
+    with l k v in
+        l @ k @ v @ list-push
+        l @ @ 1 - 0 max
+        with j in
+            while j @ 0 > do
+                l @ 16 + @ j @ 16 * + dup 16 - val@ val!
+                j j @ 1 - !
+            end
+        end
+        l @ 16 + @ k @ v @ val!
+    end
+end
+
+# map -- list: the frame's close operations (a list made when it has none)
+word close-ops
+    with m in
+        m @ "close_ops" map-lookup drop
+        with k v in
+            k @ 2 == if
+                v @ ret
+            end
+            k @ 7 != if
+                "control frame field 'close_ops' must be a list or nil" fail-tok
+            end
+            list-make
+            with l in
+                m @ "close_ops" 2 l @ map-sput
+                l @
+            end
+        end
+    end
+end
+
+# map isbreak kind -- addr n: where a break or continue of a loop frame
+# goes: a for's label of its own (made the first time, placed by its end:
+# a continue's before its next turn, a break's after it), a while's or a
+# begin's end or begin
+word frame-target
+    with m isbreak fk in
+        fk @ 1 == if
+            m @ isbreak @ if "break" else "continue" end map-lookup drop
+            with k v in
+                k @ 1 == if
+                    v @ str-text ret
+                end
+            end
+            isbreak @ if "for_break" else "for_continue" end label-new
+            with r in
+                m @ isbreak @ if "break" else "continue" end 1 r @ map-sput
+                map-make
+                with d in
+                    d @ "op" 1 "label" ct-str map-sput
+                    d @ "data" 1 r @ map-sput
+                    m @ close-ops
+                    isbreak @ if
+                        8 d @ list-push
+                    else
+                        8 d @ list-front
+                    end
+                end
+                r @ str-text
+            end
+            ret
+        end
+        m @ isbreak @ if "end" else "begin" end map-lookup drop
+        with k v in
+            k @ 1 != if
+                "break or continue: the loop frame has no label to jump to" fail-tok
+            end
+            v @ str-text
+        end
+    end
+end
+
+# rec kind --: an operation that cannot be made of the data
+word op-kind-error
+    drop
+    "ct-op-emit: cannot build that op from its data" rot str-text file @ tok-line @ fail-at
+end
+
+# kind payload -- la ln ea en: a for_begin's or for_end's labels
+word loop-labels
+    with k v in
+        k @ 8 != if
+            "ct-op-emit: a for_begin or for_end op's data is a map of loop and end" fail-tok
+        end
+        v @ "loop" map-lookup drop v @ "end" map-lookup drop
+        with lk lv ek ev in
+            lk @ 1 != ek @ 1 != or if
+                "ct-op-emit: a for_begin or for_end op's data is a map of loop and end" fail-tok
+            end
+            lv @ str-text ev @ str-text
+        end
+    end
+end
+
+# rec kind payload --: an operation placed in the program
+word asm-emit-op
+    with r k v in
+        r @ str-text
+        with a n in
+            a @ n @ "label" s= a @ n @ "jump" s= or a @ n @ "branch_zero" s= or if
+                k @ 1 != if
+                    r @ k @ op-kind-error
+                end
+                a @ n @ "label" s= if
+                    v @ str-text type ":" say ret
+                end
+                a @ n @ "jump" s= if
+                    "    jmp " type v @ str-text type nl ret
+                end
+                pop-rax
+                "    test rax, rax" say
+                "    jz " type v @ str-text type nl
+                ret
+            end
+            a @ n @ "for_begin" s= a @ n @ "for_end" s= or if
+                k @ v @ loop-labels
+                with la ln ea en in
+                    a @ n @ "for_begin" s= if
+                        pop-rax
+                        "    cmp rax, 0" say
+                        "    jle " type ea @ en @ type nl
+                        "    sub r13, 8" say
+                        "    mov [r13], rax" say
+                        la @ ln @ type ":" say
+                        ret
+                    end
+                    "    mov rax, [r13]" say
+                    "    dec rax" say
+                    "    mov [r13], rax" say
+                    "    jg " type la @ ln @ type nl
+                    "    add r13, 8" say
+                    ea @ en @ type ":" say
+                end
+                ret
+            end
+            a @ n @ "word" s= if
+                k @ 1 != if
+                    r @ k @ op-kind-error
+                end
+                v @ @ 0 == if
+                    r @ k @ op-kind-error
+                end
+                tok @ tok-len @
+                with sa sn in
+                    tok v @ 8 + ! tok-len v @ @ !
+                    find-word dup 0 != if
+                        call-entry
+                    else
+                        drop
+                        add-ref
+                        "    call " type tok @ tok-len @ put-name nl
+                    end
+                    tok sa @ ! tok-len sn @ !
+                end
+                ret
+            end
+            a @ n @ "literal" s= if
+                k @ 0 == if
+                    v @ push-value ret
+                end
+                k @ 1 == if
+                    v @ str-text push-bytes ret
+                end
+                r @ k @ op-kind-error
+            end
+            "ct-op-emit: an op l2s does not take" a @ n @ file @ tok-line @ fail-at
+        end
+    end
+end
+
+# addr n -- i: the label of that name in the body being compiled
+word cg-label
+    with a n in
+        cg-labfloor @
+        with i in
+            while i @ cg-nlab @ < do
+                i @ 16 * cg-labs + @ str-text a @ n @ s= if
+                    i @ ret
+                end
+                i i @ 1 + !
+            end
+        end
+        cg-nlab @ 16 * cg-labs +
+        dup a @ n @ ct-str !
+        8 + -1 !
+        cg-nlab @
+        cg-nlab cg-nlab @ 1 + !
+    end
+end
+
+# i --: the label is here
+word cg-label-here
+    16 * cg-labs + 8 +
+    dup @ -1 != if
+        "a label placed twice in compile-time code" fail-tok
+    end
+    cg-n @ !
+end
+
+# op i --: an operation going to label i (5 jump, 6 branch, 16 and 17 a
+# for loop's)
+word cg-jump-to
+    with op li in
+        cg-nlfix @ 16 * cg-lfix +
+        dup cg-n @ !
+        8 + li @ !
+        cg-nlfix cg-nlfix @ 1 + !
+        op @ 0 cg-op
+    end
+end
+
+# code --: the operations going to labels pointed at them
+word cg-resolve
+    with c in
+        cg-nlfix @ cg-lfixfloor @ - for
+            cg-nlfix @ r@ - 16 * cg-lfix +
+            with f in
+                f @ 8 + @ 16 * cg-labs +
+                with lb in
+                    lb @ 8 + @ -1 == if
+                        "a label compile-time code jumps to is not placed"
+                        lb @ @ str-text file @ tok-line @ fail-at
+                    end
+                    c @ 16 + f @ @ 16 * + 8 + lb @ 8 + @ !
+                end
+            end
+        end
+    end
+end
+
+# rec kind payload --: an operation placed in the code being compiled
+word cg-emit-op
+    with r k v in
+        r @ str-text
+        with a n in
+            a @ n @ "label" s= a @ n @ "jump" s= or a @ n @ "branch_zero" s= or if
+                k @ 1 != if
+                    r @ k @ op-kind-error
+                end
+                v @ str-text cg-label
+                with li in
+                    a @ n @ "label" s= if
+                        li @ cg-label-here ret
+                    end
+                    a @ n @ "jump" s= if 5 else 6 end li @ cg-jump-to
+                end
+                ret
+            end
+            a @ n @ "for_begin" s= a @ n @ "for_end" s= or if
+                k @ v @ loop-labels
+                with la ln ea en in
+                    a @ n @ "for_begin" s= if
+                        16 ea @ en @ cg-label cg-jump-to
+                        la @ ln @ cg-label cg-label-here
+                        ret
+                    end
+                    17 la @ ln @ cg-label cg-jump-to
+                    ea @ en @ cg-label cg-label-here
+                end
+                ret
+            end
+            a @ n @ "word" s= if
+                k @ 1 != if
+                    r @ k @ op-kind-error
+                end
+                v @ @ 0 == if
+                    r @ k @ op-kind-error
+                end
+                tok @ tok-len @
+                with sa sn in
+                    tok v @ 8 + ! tok-len v @ @ !
+                    find-word dup 0 != if
+                        ct-word-ref
+                    else
+                        drop
+                        tok @ tok-len @ ct-builtin-id dup 0 == if
+                            "unknown word in compile-time code" fail-tok
+                        end
+                        ct-builtin-op
+                    end
+                    tok sa @ ! tok-len sn @ !
+                end
+                ret
+            end
+            a @ n @ "literal" s= if
+                k @ 0 == if
+                    1 v @ cg-op ret
+                end
+                k @ 1 == if
+                    1 v @ ct-const-op ret
+                end
+                r @ k @ op-kind-error
+            end
+            "ct-op-emit: an op l2s does not take" a @ n @ file @ tok-line @ fail-at
+        end
+    end
+end
+
+# rec kind payload --
+word emit-op
+    ct-target @ if
+        cg-emit-op ret
+    end
+    ctl-n @ 0 == if
+        "ct-op-emit: outside a definition" fail-tok
+    end
+    asm-emit-op
+end
+
+# kind payload --: a close operation placed
+word op-desc
+    swap 8 != if
+        "a frame's close op is not a usable op" fail-tok
+    end
+    with d in
+        d @ "op" map-lookup drop
+        with k v in
+            k @ 1 != if
+                "a frame's close op is not a usable op" fail-tok
+            end
+            v @ d @ "data" map-lookup drop emit-op
+        end
+    end
+end
+
+# map --: a frame's end: its close operations placed
+word frame-close
+    with m in
+        m @ frame-type
+        with ta tn in
+            ta @ tn @ "begin" s= if
+                "'begin' loops close with 'again', not 'end'" fail-tok
+            end
+            ta @ tn @ "while_open" s= if
+                "'while' loop has no 'do': write 'while <condition> do <body> end'" fail-tok
+            end
+        end
+        m @ "close_ops" map-lookup drop
+        with k l in
+            k @ 7 == if
+                ret
+            end
+            k @ 2 != if
+                "control frame field 'close_ops' must be a list or nil" fail-tok
+            end
+            0
+            with i in
+                while i @ l @ @ < do
+                    l @ i @ list-at val@ op-desc
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+# -- map|0: the innermost block of the body, when compile-time code opened it
+word ctl-top-frame
+    ctl-n @ ctl-base @ > if
+        ctl-n @ 1 - 48 * ctl-fr + @ ret
+    end
+    0
+end
+
+word close-ctl-frame
+    ctl-top-frame
+    ctl-n ctl-n @ 1 - !
+    frame-close
+end
+
+# -- flag: the blocks an end closes besides its own (see end-rules): those
+# compile-time code opened closed here; 1 when the body's own is one
+word settle
+    while pending @ 0 > do
+        pending pending @ 1 - !
+        ctl-top-frame 0 == if
+            1 ret
+        end
+        close-ctl-frame
+    end
+    0
+end
+
+# i -- addr n: the type of block i, as l2c names it
+word ctl-type-name
+    with i in
+        i @ 48 * ctl-fr + 8 + @
+        match
+            [1] => "begin"
+            [2] => "for"
+            [3] => "loop"
+            [4] => "with"
+            [5] => "match"
+            [_] =>
+                i @ 16 * ctl + @ 1 == if
+                    i @ 48 * ctl-fr + 16 + @ -1 == if
+                        "if" ret
+                    end
+                    "else" ret
+                end
+                "block"
+        end
+    end
+end
+
+# i -- map: block i, the compiler's own, as compile-time code sees it
+word builtin-frame
+    map-make
+    with i m in
+        m @ "type" 1 i @ ctl-type-name ct-str map-sput
+        m @ "line" 0 i @ 48 * ctl-fr + 24 + @ map-sput
+        m @ "column" 0 i @ 48 * ctl-fr + 40 + @ map-sput
+        m @
+    end
+end
+
+# map --: ct-control-push
+word frame-push
+    map-copy
+    with m in
+        m @ "line" map-lookup drop drop
+        m @ "column" map-lookup drop drop
+        with lk ck in
+            lk @ 0 != ck @ 0 != or if
+                m @ "line" 0 tok-line @ map-sput
+                m @ "column" 0 tok-column map-sput
+            end
+        end
+        ct-target @ if
+            cgf-n @ 16 * cgf +
+            dup m @ !
+            8 + cg-mdepth @ !
+            cgf-n cgf-n @ 1 + !
+            ret
+        end
+        ctl-n @ 0 == if
+            "ct-control-push: outside a definition" fail-tok
+        end
+        m @ frame-type
+        with ta tn in
+            ctl-n @ 16 * ctl +
+            dup ta @ tn @ "if" s= ta @ tn @ "else" s= or if 1 else 2 end !
+            8 + 0 !
+        end
+        ctl-n @ 48 * ctl-fr +
+        dup m @ !
+        dup 8 + 0 !
+        dup 16 + -1 !
+        dup 24 + m @ "line" map-lookup drop swap drop !
+        dup 32 + wdepth @ !
+        40 + m @ "column" map-lookup drop swap drop !
+        ctl-n ctl-n @ 1 + !
+    end
+end
+
+# -- map: ct-control-pop
+word frame-pop
+    ct-target @ if
+        cgf-n @ cgf-floor @ <= if
+            "ct-control-pop: control stack underflow" fail-tok
+        end
+        cgf-n cgf-n @ 1 - !
+        cgf-n @ 16 * cgf + @ map-copy ret
+    end
+    ctl-n @ ctl-base @ 1 + <= if
+        "ct-control-pop: control stack underflow" fail-tok
+    end
+    ctl-top-frame
+    dup 0 == if
+        "ct-control-pop: a block the compiler opened (compile-time code closes only its own)" fail-tok
+    end
+    ctl-n ctl-n @ 1 - !
+    map-copy
+end
+
+# -- kind payload: ct-control-peek
+word frame-peek
+    ct-target @ if
+        cgf-n @ cgf-floor @ <= if
+            7 0 ret
+        end
+        8 cgf-n @ 1 - 16 * cgf + @ map-copy ret
+    end
+    ctl-n @ ctl-base @ 1 + <= if
+        7 0 ret
+    end
+    ctl-top-frame
+    dup if
+        8 swap map-copy ret
+    end
+    drop
+    8 ctl-n @ 1 - builtin-frame
+end
+
+word frame-depth
+    ct-target @ if
+        cgf-n @ cgf-floor @ - ret
+    end
+    ctl-n @ ctl-base @ - 1 - 0 max
+end
+
+# isbreak -- flag: a break or continue of a loop compile-time code opened
+# in the program, when one is the innermost
+word asm-frame-exit
+    ctl-n @ brk @ 0 < if ctl-base @ else loop-ctl @ 1 + end
+    with isbreak i lo in
+        begin
+            i i @ 1 - !
+            i @ lo @ < if
+                0 ret
+            end
+            i @ 48 * ctl-fr + @
+            with fm in
+                fm @ if
+                    fm @ frame-loop-kind
+                    with fk in
+                        fk @ if
+                            wdepth @ i @ 48 * ctl-fr + 32 + @ - unwind
+                            fm @ isbreak @ fk @ frame-target
+                            with ta tn in
+                                isbreak @ fk @ 1 == and if
+                                    "    add r13, 8" say
+                                end
+                                "    jmp " type ta @ tn @ type nl
+                            end
+                            1 ret
+                        end
+                    end
+                end
+            end
+        again
+    end
+end
+
+# isbreak -- flag: the same in compile-time code being compiled
+word cg-frame-exit
+    cgf-n @
+    with isbreak i in
+        begin
+            i i @ 1 - !
+            i @ cg-loopf @ < if
+                0 ret
+            end
+            i @ 16 * cgf + @
+            with fm in
+                fm @ frame-loop-kind
+                with fk in
+                    fk @ if
+                        cg-mdepth @ i @ 16 * cgf + 8 + @ - for
+                            21 0 cg-op
+                        end
+                        fm @ isbreak @ fk @ frame-target
+                        with ta tn in
+                            isbreak @ fk @ 1 == and if
+                                15 ct-builtin-op
+                            end
+                            5 ta @ tn @ cg-label cg-jump-to
+                        end
+                        1 ret
+                    end
+                end
+            end
+        again
+    end
+end
+
+# The built-ins
+
+word b-frame-new
+    1 cpop-kind map-make
+    with r m in
+        m @ "type" 1 r @ map-sput
+        8 m @ cpush
+    end
+end
+
+word b-control-set
+    cpop 1 cpop-kind 8 cpop-kind
+    with vk vp key m in
+        m @ 1 key @ vk @ vp @ map-put
+        8 m @ cpush
+    end
+end
+
+# flag --: ct-control-get (with the flag) or ct-control-get?
+word b-control-get
+    1 cpop-kind 8 cpop-kind
+    with wantflag key m in
+        m @ key @ str-text map-lookup
+        wantflag @ if
+            rot rot cpush cpush-int
+        else
+            drop cpush
+        end
+    end
+end
+
+word b-add-close-op
+    cpop 1 cpop-kind 8 cpop-kind
+    with dk dp op m in
+        op @ @ 0 == if
+            "ct-control-add-close-op: op name must not be empty" fail-tok
+        end
+        map-make
+        with d in
+            d @ "op" 1 op @ map-sput
+            d @ "data" dk @ dp @ map-sput
+            m @ close-ops 8 d @ list-push
+        end
+        8 m @ cpush
+    end
+end
+
+word b-label-new
+    cpop-text label-new 1 swap cpush
+end
+
+word b-op-emit
+    cpop 1 cpop-kind
+    with dk dp r in
+        r @ @ 0 == if
+            "ct-op-emit: op name must not be empty" fail-tok
+        end
+        r @ dk @ dp @ emit-op
+    end
+end
+
+word b-block-opener
+    cpop-text swap drop 0 == if
+        "ct-parser-register-block-opener: op name must not be empty" fail-tok
+    end
+end
+
+# set --: ct-control-register-override (1) or -unregister-override (0)
+word b-override
+    cpop-text
+    with doset a n in
+        a @ n @ override-name? not if
+            "ct-control-register-override: only if, else, for, while, and do can be overridden"
+            a @ n @ file @ tok-line @ fail-at
+        end
+        a @ n @ find-name
+        with e in
+            e @ 0 == if
+                doset @ if
+                    "ct-control-register-override: no word of that name"
+                    a @ n @ file @ tok-line @ fail-at
+                end
+                ret
+            end
+            doset @ if
+                e @ 112 + dup @ 32 bor !
+            else
+                e @ 112 + dup @ dup 32 band - !
+            end
+        end
+    end
+end
+
 # ---- Running compiled code
 
 # code fp ip --: the operations from ip on, until a return
@@ -8533,6 +9375,12 @@ word ct-builtin-id
         ["ct-macro-set-by-name"] => 154 ["ct-definition-set-body-by-name"] => 155
         ["ct-definition-prefer-l2-by-name"] => 156 ["ct-definition-asm-by-name"] => 157
         ["ct-definition-body-by-name"] => 158
+        ["ct-control-frame-new"] => 160 ["ct-control-set"] => 161 ["ct-control-get"] => 162
+        ["ct-control-get?"] => 163 ["ct-control-add-close-op"] => 164 ["ct-control-push"] => 165
+        ["ct-control-pop"] => 166 ["ct-control-peek"] => 167 ["ct-control-depth"] => 168
+        ["ct-label-new"] => 169 ["ct-op-emit"] => 170 ["ct-parser-register-block-opener"] => 171
+        ["ct-control-register-override"] => 172 ["ct-control-unregister-override"] => 173
+        ["ct-parser-last-line"] => 174
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -9979,6 +10827,21 @@ word ct-builtin
         [156] => b-prefer-l2
         [157] => b-asm-by-name
         [158] => b-body-by-name
+        [160] => b-frame-new
+        [161] => b-control-set
+        [162] => 1 b-control-get
+        [163] => 0 b-control-get
+        [164] => b-add-close-op
+        [165] => 8 cpop-kind frame-push
+        [166] => 8 frame-pop cpush
+        [167] => frame-peek cpush
+        [168] => frame-depth cpush-int
+        [169] => b-label-new
+        [170] => b-op-emit
+        [171] => b-block-opener
+        [172] => 1 b-override
+        [173] => 0 b-override
+        [174] => tok-line @ cpush-int
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

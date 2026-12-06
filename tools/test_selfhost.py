@@ -107,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "1 14 111",
     "11762 15 40 2",
     "42 3 -1 1000 -2 6",
     "41 42 0 42 144 12 5",
@@ -232,7 +233,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 232
+    PASSING = 235
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -319,6 +320,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word f end\n": "l2s: no main\n",
             "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",
             "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
+            "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n":
+                "l2s: err.sl:3: ct-control-pop: a block the compiler opened (compile-time code closes only its own): p\n",
             'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
             "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
             "end\n": "l2s: err.sl:1: expected a definition: end\n",

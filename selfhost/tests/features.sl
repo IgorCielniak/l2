@@ -314,6 +314,40 @@ word ct-defs
 end
 immediate compile-only
 
+# blocks of compile-time code's own: unless (closed by end) and a counted
+# loop whose break and continue are its own
+word unless
+    "unless_end" ct-label-new
+    "literal" 0 ct-op-emit "word" "==" ct-op-emit
+    dup "branch_zero" swap ct-op-emit
+    "unless" ct-control-frame-new
+    swap "label" swap ct-control-add-close-op
+    ct-control-push
+end
+immediate compile-only
+
+word ntimes
+    "times_loop" ct-label-new "times_end" ct-label-new
+    map-new "loop" 3 pick map-set "end" 2 pick map-set
+    "for_begin" over ct-op-emit
+    "for" ct-control-frame-new
+    "end" 3 pick ct-control-set "loop" 4 pick ct-control-set
+    "for_end" rot ct-control-add-close-op
+    ct-control-push
+    drop drop
+end
+immediate compile-only
+
+word ct-depth ct-control-depth `$( )` emit end
+immediate compile-only
+
+word ct-frames
+    0 unless 1 putn sp end
+    5 unless 2 putn sp end
+    0 6 ntimes 1 + dup 4 == unless continue end 10 + dup 40 > unless break end end putn sp
+    3 ntimes ct-depth putn end cr
+end
+
 word ct-features2
     ct-defs putn sp twice-m 5 putn sp set-me putn sp asm-two putn cr
 end
@@ -326,6 +360,7 @@ word ct-features
 end
 
 word main
+    ct-frames
     ct-features2
     ct-features
     newer

@@ -298,6 +298,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             prims + "word main break end\n": "l2s: err.sl:2: outside a loop: break\n",
             prims + "word main 18446744073709551616 end\n":
                 "l2s: err.sl:2: an integer literal past 64 bits: 18446744073709551616\n",
+        prims + "word main 007 end\n":
+            "l2s: err.sl:2: an integer literal with a leading zero (write it without the zeros, or 0o for octal): 007\n",
             prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',
             "word f end\n": "l2s: no main\n",
             "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",

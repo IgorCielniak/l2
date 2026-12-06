@@ -43,15 +43,15 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 
 - **Definitions:** `word NAME ... end`, `inline word`, `:asm NAME { ... } ;` (also
   `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH` and
-  `import PATH as P` (the file's names as `P.NAME`), `priority N`.
+  `import PATH as P` (the file's names as `P.NAME`), `priority N`. As in l2c, a name
+  can be defined again: the definition of the highest priority is used, the newest on
+  a tie, everywhere (calls before it too), and a definition is seen from its end on.
 - **C headers:** `cimport "header.h"` (and `as P`) runs the C preprocessor (`cc -E`)
   and reads the header the way l2c does: its functions become externs, its structs
   and unions `cstruct` and `cunion`, its enum constants and integer `#define`s
   consts. For the system headers tried (`stdio.h`, `stdlib.h`, `math.h`,
   `pthread.h`, ...) the declarations are the same text as l2c's, and constant
-  expressions get the same 64-bit values. As in l2c, a name can be defined again: the definition of the
-  highest priority is used, the newest on a tie, everywhere (calls before it too),
-  and a definition is seen from its end on.
+  expressions get the same 64-bit values.
 - **C functions:** `extern NAME IN OUT`, `extern NAME` and the C form
   `extern RET NAME(TYPE name, ...)`, with l2c's calling sequence: integer and
   pointer arguments in registers, `double` and `float` in `xmm` registers, the rest

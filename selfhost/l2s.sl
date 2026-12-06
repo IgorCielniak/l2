@@ -470,10 +470,12 @@ word fits?
     end
 end
 
-# -- value 1, or 0 0 when the token is not an integer
+# -- value 1, or 0 0 when the token is not an integer (as l2c reads one: a
+# '_' only between digits, or once after the base's prefix; a decimal with
+# a leading zero is not one, "000" is)
 word parse-number
-    tok @ tok-len @ 0 10 0 0 0
-    with p n neg radix v digits big in
+    tok @ tok-len @ 0 10 0 0 0 1 1 0
+    with p n neg radix v digits big prev zero d0 in
         n @ 1 > if
             p @ c@ '-' == if
                 neg 1 !
@@ -483,7 +485,7 @@ word parse-number
             end
         end
         n @ 2 > p @ c@ '0' == and if
-            p @ 1 + c@
+            p @ 1 + c@ 32 bor
             with c in
                 c @ 'x' == if
                     radix 16 !
@@ -497,26 +499,43 @@ word parse-number
             end
             radix @ 10 != if
                 p p @ 2 + ! n n @ 2 - !
+                n @ 0 > if
+                    p @ c@ '_' == if
+                        p p @ 1 + ! n n @ 1 - !
+                    end
+                end
             end
         end
+        d0 p @ !
         n @ for
             p @ c@
-            dup '_' == digits @ 0 > radix @ 10 != or and if
+            dup '_' == if
                 drop
+                prev @ if
+                    0 0 ret
+                end
+                prev 1 !
             else
                 digit-value dup radix @ < if
+                    dup 0 != if
+                        zero 0 !
+                    end
                     dup v @ radix @ fits? not if
                         big 1 !
                     end
                     v v @ radix @ * rot + !
                     digits digits @ 1 + !
+                    prev 0 !
                 else
                     drop 0 0 ret
                 end
             end
             p p @ 1 + !
         end
-        digits @ 0 == if
+        digits @ 0 == prev @ or if
+            0 0 ret
+        end
+        radix @ 10 == d0 @ c@ '0' == and zero @ not and if
             0 0 ret
         end
         # (-2^63 .. 2^64 - 1)
@@ -527,6 +546,50 @@ word parse-number
             0 v @ -
         else
             v @
+        end
+        1
+    end
+end
+
+# -- flag: the token is a decimal integer with a leading zero ("007",
+# "-0_12"), which l2c does not take
+word leading-zero?
+    tok @ tok-len @ 0
+    with p n i in
+        n @ 0 > if
+            p @ c@ '-' == p @ c@ '+' == or if
+                i 1 !
+            end
+        end
+        i @ n @ < if
+            p @ i @ + c@ '0' != if
+                0 ret
+            end
+        else
+            0 ret
+        end
+        while i @ n @ < if p @ i @ + c@ '0' == else 0 end do
+            i i @ 1 + !
+        end
+        i @ n @ < if
+            p @ i @ + c@
+            with c in
+                c @ '1' < c @ '9' > or if
+                    0 ret
+                end
+            end
+        else
+            0 ret
+        end
+        i i @ 1 + !
+        while i @ n @ < do
+            p @ i @ + c@
+            with c in
+                c @ '_' != c @ '0' < c @ '9' > or and if
+                    0 ret
+                end
+            end
+            i i @ 1 + !
         end
         1
     end
@@ -1754,6 +1817,9 @@ word compile-token
     "CT" tok= if 0 push-value ret end
     parse-number if push-value ret end
     drop
+    leading-zero? if
+        "an integer literal with a leading zero (write it without the zeros, or 0o for octal)" fail-tok
+    end
     parse-float if push-value ret end
     drop
     tok @ c@ '&' == tok-len @ 1 > and if word-pointer ret end

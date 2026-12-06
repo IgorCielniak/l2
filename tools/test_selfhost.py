@@ -107,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "11762 15 40 2",
     "42 3 -1 1000 -2 6",
     "41 42 0 42 144 12 5",
     "3 2 1359 4609434218613702656 -4631501856787818086 4567911030049346683 4771362005757984768",
@@ -231,7 +232,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 226
+    PASSING = 232
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))

@@ -286,6 +286,38 @@ word ct-maps
 end
 immediate compile-only
 
+macro twice-m (x) `$x $x +` emit ;
+word set-me 1 end
+:asm asm-two {
+    mov qword [r12 - 8], 2
+    sub r12, 8
+} ;
+
+word ct-defs
+    "twice-m" ct-definition-exists? "no-such-word" ct-definition-exists? 2 * +
+    "twice-m" ct-macro-get-by-name drop
+    with acc m in
+        acc acc @ m @ "parameters" map-get drop list-length + !
+        acc acc @ m @ "body" map-get drop syntax-length 10 * + !
+        acc acc @ m @ "metadata" map-get drop map-length + !
+        "twice-m" map-new "metadata" map-new "k" 700 map-set map-set ct-macro-set-by-name drop
+        "twice-m" ct-macro-get-by-name drop "metadata" map-get drop "k" map-get drop
+        acc swap acc @ + !
+        "twice-m" map-new "body" `\`\$x 3 *\` emit` map-set ct-macro-set-by-name drop
+        "asm-two" ct-definition-asm-by-name drop string-length 0 >
+        acc swap 1000 * acc @ + !
+        "set-me" `40` ct-definition-set-body-by-name drop
+        "set-m" ct-definition-list-names-prefix list-length
+        acc swap 10000 * acc @ + !
+        `$( acc @ )` emit
+    end
+end
+immediate compile-only
+
+word ct-features2
+    ct-defs putn sp twice-m 5 putn sp set-me putn sp asm-two putn cr
+end
+
 word ct-features
     sum-of 1 , 2 , 39 ; putn sp sum-of "abc" putn sp sum-of k k putn sp
     sum-of big putn sp sum-of small putn sp ct-maps putn cr
@@ -294,6 +326,7 @@ word ct-features
 end
 
 word main
+    ct-features2
     ct-features
     newer
     5 fact putn sp 3 4 hyp2 putn sp 9 &sq call putn cr

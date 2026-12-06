@@ -75,7 +75,11 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
   `map-get`, `map-merge`, ...), tokens and Syntax (`token-with-lexeme`,
   `list>syntax`, `syntax-concat`, ...), source cursors, `emit`,
   `ct-parser-consume`/`-peek`/`-current`/`-inject`, `ct-output-append-data`/`-bss`,
-  `gensym` and `static-assert`. `match` in compile-time code tests the input that
+  `gensym` and `static-assert`, and definitions and macros as values
+  (`ct-definition-exists?`, `-list-names`, `-asm-by-name`, `-body-by-name` for
+  straight bodies, `-set-body-by-name`, `-prefer-l2-by-name`, `ct-macro-get-by-name`
+  and `-set-by-name`). A word that uses a compile-only word is compile-only itself (an
+  error where `main` would run it). `match` in compile-time code tests the input that
   follows, as in l2c: tokens, `*`, `$name` and `$name:TYPE` bindings, ranges,
   alternatives, `when` guards, `[_]` and `$( ... )*` groups (with a separator), and
   a quotation repeats `$( ... )*` once per value of a group's bindings. A built-in is chosen
@@ -122,14 +126,15 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file but `control.sl`.
   `hello.sl` works.
-- 226 of the repository's test programs compile with it and print what they should.
+- 232 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
 Most of l2c's compile-time API: control frames and block openers (`control.sl`),
-definitions and macros as values (`ct-definition-*`, `ct-macro-*`), rewrites and grammars (`meta.sl`),
-language packs, events, `ct-parser-inject` and the parser's positions, and calls of
+the rest of `ct-definition-*` (handles, cloning, renaming, effects,
+`predeclare-all`), rewrites and grammars (`meta.sl`),
+language packs, events and the parser's positions, and calls of
 C functions or `:asm` words at compile time. A compile-time word that uses one of
 them is an error when it runs.
 

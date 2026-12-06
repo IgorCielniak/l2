@@ -2505,6 +2505,15 @@ word compile-macro
             token
         end
         params @ count @ !
+        e @ params @ macro-body
+        e @ publish
+    end
+end
+
+# entry params --: a macro's body, from the token read on: a quotation
+# that it emits, or code (up to its ;)
+word macro-body
+    with e params in
         e @ 56 + params @ !
         e @ 32 + 6 !
         e @ tok @ tok-line @ ct-record-at
@@ -2520,7 +2529,6 @@ word compile-macro
                 token
                 ";" tok= if
                     e @ 32 + 5 !
-                    e @ publish
                     ret
                 end
             end
@@ -2534,7 +2542,6 @@ word compile-macro
             end
             token
         end
-        e @ publish
     end
 end
 
@@ -6350,6 +6357,12 @@ word tok-column
     end
 end
 
+# -- payload: a backtick token, where the parser's token is
+word bt-value
+    tok-value
+    dup "`" ct-str !
+end
+
 # rec -- list: Syntax's tokens (its text read as the source is)
 word syntax-tokens
     cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ list-make
@@ -6359,6 +6372,20 @@ word syntax-tokens
             token
             tok-len @ 0 == if
                 break
+            end
+            # (a quotation is its backticks and its tokens, as in l2c)
+            tok @ c@ '`' == tok-len @ 1 > and if
+                l @ 3 bt-value list-push
+                tok @ 1 + tok-len @ 2 - ct-str syntax-tokens
+                0
+                with inner i in
+                    while i @ inner @ @ < do
+                        l @ inner @ i @ list-at val@ list-push
+                        i i @ 1 + !
+                    end
+                end
+                l @ 3 bt-value list-push
+                continue
             end
             l @ 3 tok-value list-push
         again
@@ -6773,6 +6800,10 @@ word ct-word-ref
             # definition is preferred, as in l2c)
             e @ @ e @ 8 + @ ct-builtin-id dup 0 != if
                 dup e @ prefer-def? not if
+                    # (a definition of it may be preferred when it runs)
+                    e @ 104 + @ 0 != e @ 112 + @ 3 band 0 == and over 115 != and if
+                        32 shl e @ bor 25 swap cg-op ret
+                    end
                     ct-builtin-op ret
                 end
             end
@@ -6799,7 +6830,7 @@ word prefer-def?
         e @ 104 + @ 0 == b @ 115 == or if
             0 ret
         end
-        e @ 112 + @ 1 band if
+        e @ 112 + @ 9 band if
             1 ret
         end
         b @ 11 >= b @ 17 <= and b @ 20 >= b @ 30 <= and or b @ 33 == or if
@@ -7259,6 +7290,14 @@ inline word cg-mdepth 0x20000328 end    # the matches the body being
 inline word cg-loopm 0x20000330 end     # compiled is in (at its innermost
 inline word cg-mtop 0x20000338 end      # loop), whether a [ may start a
 inline word cg-npat 0x20000340 end      # clause, a pattern's tokens
+inline word in-rword 0x20000348 end     # a word's body is compiled into
+inline word ct-taint 0x20000350 end     # the program; it uses a
+inline word taint-name 0x20000358 end   # compile-only word (the first:
+inline word taint-len 0x20000360 end    # its name, file and line)
+inline word taint-file 0x20000368 end
+inline word taint-line 0x20000370 end
+inline word ct-pend-n 0x20000378 end    # definitions compile-time code made,
+inline word ct-pend 0x56000000 end      # read at the next top-level form
 
 inline word ct-binds 0x51300000 end     # name, kind, payload (32 bytes)
 inline word ct-saves 0x51400000 end     # the bindings before, the input's
@@ -8281,6 +8320,7 @@ word ct-run
                     [22] => m-fail
                     [23] => m-default
                     [24] => arg @ bind-value cpush
+                    [25] => arg @ ct-call-or-builtin
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -8488,6 +8528,11 @@ word ct-builtin-id
         ["ct-parser-consume"] => 110 ["ct-parser-peek"] => 111 ["ct-parser-eof?"] => 112
         ["ct-output-append-data"] => 113 ["ct-output-append-bss"] => 114 ["emit"] => 115
         ["ct-parser-current"] => 116 ["ct-parser-inject"] => 117 ["ct-parser-error"] => 118
+        ["ct-definition-exists?"] => 150 ["ct-definition-list-names"] => 151
+        ["ct-definition-list-names-prefix"] => 152 ["ct-macro-get-by-name"] => 153
+        ["ct-macro-set-by-name"] => 154 ["ct-definition-set-body-by-name"] => 155
+        ["ct-definition-prefer-l2-by-name"] => 156 ["ct-definition-asm-by-name"] => 157
+        ["ct-definition-body-by-name"] => 158
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -9183,6 +9228,432 @@ word b-inject
     end
 end
 
+# ---- Definitions and macros as values
+
+# a1 n1 a2 n2 -- flag: text 1 sorts before text 2 (by bytes)
+word text<
+    0
+    with a1 n1 a2 n2 i in
+        while i @ n1 @ < i @ n2 @ < and do
+            a1 @ i @ + c@ a2 @ i @ + c@
+            over over != if
+                < ret
+            end
+            drop drop
+            i i @ 1 + !
+        end
+        n1 @ n2 @ <
+    end
+end
+
+# list rec --: the string into the sorted list of strings
+word sorted-insert
+    with l s in
+        l @ 7 0 list-push
+        l @ @ 1 -
+        with i in
+            begin
+                i @ 0 == if
+                    break
+                end
+                l @ i @ 1 - list-at 8 + @ str-text s @ str-text text< if
+                    break
+                end
+                l @ i @ list-at l @ i @ 1 - list-at val@ val!
+                i i @ 1 - !
+            again
+            l @ i @ list-at 1 s @ val!
+        end
+    end
+end
+
+# prefix --: the names defined that start with it, sorted
+word b-def-names
+    cpop-text list-make 0
+    with pa pn l i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 80 + @ if
+                    e @ @ e @ 8 + @ pa @ pn @ starts-with? if
+                        l @ e @ @ e @ 8 + @ ct-str sorted-insert
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        2 l @ cpush
+    end
+end
+
+word b-def-exists
+    cpop-text
+    with a n in
+        a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or cpush-int
+    end
+end
+
+# entry -- flag: a macro (of a quotation or of code)
+word macro-entry?
+    with e in
+        e @ 32 + @ 5 == if
+            1 ret
+        end
+        e @ 32 + @ 6 == e @ 112 + @ 2 band 0 != and
+    end
+end
+
+# entry -- list: a macro's parameters' names
+word macro-param-list
+    56 + @ list-make 0
+    with pb l i in
+        while i @ pb @ @ < do
+            l @ 1 pb @ 8 + i @ 16 * + dup @ swap 8 + @ ct-str list-push
+            i i @ 1 + !
+        end
+        l @
+    end
+end
+
+# -- (the input's state, to put back with lex-leave)
+word lex-state
+    cur @ src-end @ lineno @ mdepth @ mfloor @ tok @ tok-len @ tok-line @
+end
+
+# rec --: the input made a record's text (its start, end and line), read
+# on its own
+word lex-record
+    with r in
+        cur r @ @ ! src-end r @ 8 + @ ! lineno r @ 16 + @ ! mfloor mdepth @ !
+    end
+end
+
+# (the input's state saved) --
+word lex-leave
+    with c e l d mf t n tl in
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ ! mfloor mf @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+    end
+end
+
+# entry -- rec: a macro's body text, up to its ;
+word macro-body-text
+    104 + @ lex-state
+    with r c e l d mf t n tl in
+        r @ lex-record
+        r @ @
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            ";" tok= if
+                break
+            end
+            "\\" tok= if
+                token
+            end
+        again
+        tok-len @ 0 == if
+            src-end @
+        else
+            tok @
+        end
+        over - ct-str
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+    end
+end
+
+# map addr n -- kind payload flag: the value of the map's string key
+word map-lookup
+    ct-str 1 swap
+    with m kk kp in
+        m @ kk @ kp @ map-find
+        dup 0 < if
+            drop 7 0 0 ret
+        end
+        m @ 8 + @ swap list-at val@ 1
+    end
+end
+
+word b-macro-get
+    cpop-text find-name
+    with e in
+        e @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        e @ macro-entry? not if
+            7 0 cpush 0 cpush-int ret
+        end
+        map-make
+        with m in
+            m @ 1 "parameters" ct-str 2 e @ macro-param-list map-put
+            m @ 1 "body" ct-str 4 e @ macro-body-text map-put
+            m @ 1 "metadata" ct-str
+            e @ 120 + @ dup 0 == if
+                drop map-make
+            end
+            8 swap deep-copy map-put
+            8 m @ cpush 1 cpush-int
+        end
+    end
+end
+
+# entry list rec --: the macro made again, of these parameters and body
+word macro-redefine
+    with e pl body in
+        pl @ @ 16 * 8 + ct-alloc
+        with pb in
+            pb @ pl @ @ !
+            0
+            with i in
+                while i @ pl @ @ < do
+                    pl @ i @ list-at val@ swap 1 != if
+                        "ct-macro-set-by-name: a parameter that is not a string" fail-tok
+                    end
+                    str-text pb @ 8 + i @ 16 * + rot rot val!
+                    i i @ 1 + !
+                end
+            end
+            ct-tb-n @
+            with s in
+                body @ str-text tb-append
+                " ;" tb-append
+                s @ tb-take
+            end
+            lex-state
+            with text c en l d mf t n tl in
+                cur text @ 8 + !
+                src-end text @ 8 + text @ @ + !
+                mfloor mdepth @ !
+                token
+                e @ pb @ macro-body
+                c @ en @ l @ d @ mf @ t @ n @ tl @ lex-leave
+            end
+        end
+    end
+end
+
+word b-macro-set
+    8 cpop-kind cpop-text find-name
+    with pm e in
+        e @ 0 == if
+            0 cpush-int ret
+        end
+        e @ macro-entry? not if
+            0 cpush-int ret
+        end
+        pm @ "metadata" map-lookup if
+            over 8 != if
+                "ct-macro-set-by-name: the metadata is not a map" fail-tok
+            end
+            deep-copy nip e @ 120 + swap !
+        else
+            drop drop
+        end
+        pm @ "parameters" map-lookup
+        pm @ "body" map-lookup
+        with pk pp hp bk bp hb in
+            hp @ hb @ or if
+                hp @ pk @ 2 != and if
+                    "ct-macro-set-by-name: the parameters are not a list" fail-tok
+                end
+                hb @ bk @ 4 != and if
+                    "ct-macro-set-by-name: the body is not Syntax" fail-tok
+                end
+                e @
+                hp @ if
+                    pp @
+                else
+                    e @ macro-param-list
+                end
+                hb @ if
+                    bp @
+                else
+                    e @ macro-body-text
+                end
+                macro-redefine
+            end
+        end
+        1 cpush-int
+    end
+end
+
+# name body --: a word's body set: its compile-time code now, and a new
+# definition of it (of its priority) read next
+word b-set-body
+    cpop-syntax cpop-text find-name
+    with body e in
+        e @ 0 == if
+            0 cpush-int ret
+        end
+        e @ macro-entry? if
+            e @ e @ macro-param-list body @ macro-redefine
+            1 cpush-int ret
+        end
+        ct-tb-n @
+        with s in
+            body @ str-text tb-append
+            " end" tb-append
+            s @ tb-take
+        end
+        with t in
+            e @ t @ 8 + tok-line @ ct-record-at
+            e @ 104 + @ 8 + t @ 8 + t @ @ + !
+        end
+        e @ 32 + @ 6 != if
+            ct-tb-n @
+            with s in
+                "priority " tb-append e @ 72 + @ tb-dec
+                e @ 32 + @ 2 == if
+                    " inline" tb-append
+                end
+                " word " tb-append e @ @ e @ 8 + @ tb-append 32 tb-byte
+                body @ str-text tb-append " end\n" tb-append
+                ct-tb s @ + ct-pend ct-pend-n @ + ct-tb-n @ s @ - copy-bytes
+                ct-pend-n ct-pend-n @ ct-tb-n @ s @ - + !
+                ct-tb-n s @ !
+            end
+        end
+        1 cpush-int
+    end
+end
+
+word b-prefer-l2
+    cpop-text find-name
+    dup 0 == if
+        cpush-int ret
+    end
+    112 + dup @ 8 bor !
+    1 cpush-int
+end
+
+word b-asm-by-name
+    cpop-text find-name
+    with e in
+        e @ 0 != if
+            e @ 112 + @ 16 band if
+                1 e @ 120 + @ cpush 1 cpush-int ret
+            end
+        end
+        7 0 cpush 0 cpush-int
+    end
+end
+
+# list name-addr name-n kind payload --
+word op-push
+    with l a n k v in
+        map-make
+        with m in
+            m @ 1 "op" ct-str 1 a @ n @ ct-str map-put
+            m @ 1 "data" ct-str k @ v @ map-put
+            l @ 8 m @ list-push
+        end
+    end
+end
+
+# -- flag: a token a body's operations here do not show (control flow, a
+# binding, a const or a macro: l2c's operations for them differ)
+word body-op-unknown?
+    tok @ tok-len @
+    match
+        ["if"] => 1 ["else"] => 1 ["while"] => 1 ["do"] => 1 ["for"] => 1
+        ["begin"] => 1 ["again"] => 1 ["break"] => 1 ["continue"] => 1 ["with"] => 1
+        ["in"] => 1 ["match"] => 1 ["label"] => 1 ["goto"] => 1 ["["] => 1 ["]"] => 1
+        ["{"] => 1 ["}"] => 1 ["end"] => 1
+        [_] => 0
+    end
+    dup if
+        ret
+    end
+    drop
+    tok @ c@ '$' == if
+        1 ret
+    end
+    find-word
+    dup 0 == if
+        ret
+    end
+    dup 32 + @ 1 == swap macro-entry? or
+end
+
+# The body's operations: a map of op and data each (for straight bodies)
+word b-body-by-name
+    cpop-text find-name
+    with e in
+        e @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        e @ 104 + @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        e @ 104 + @ lex-state list-make
+        with r c en l d mf t n tl ops in
+            r @ lex-record
+            begin
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                r @ 48 + @ 7 == ";" tok= and if
+                    break
+                end
+                r @ 48 + @ 0 == "end" tok= and if
+                    break
+                end
+                "\\" tok= if
+                    "ct-definition-body-by-name: this body is not taken" fail-tok
+                end
+                tok @ c@ '"' == if
+                    ops @ "literal" 1 decode-string ct-str op-push continue
+                end
+                tok @ c@ '\'' == if
+                    ops @ "literal" 0 char-value op-push continue
+                end
+                tok @ c@ '`' == if
+                    ops @ "syntax" 7 0 op-push continue
+                end
+                "ret" tok= if
+                    ops @ "ret" 7 0 op-push continue
+                end
+                tok @ c@ '&' == tok-len @ 1 > and if
+                    ops @ "word_ptr" 1 tok @ 1 + tok-len @ 1 - ct-str op-push continue
+                end
+                parse-number if
+                    with v in
+                        ops @ "literal" 0 v @ op-push
+                    end
+                    continue
+                end
+                drop
+                parse-float if
+                    drop ops @ "literal" 7 0 op-push continue
+                end
+                drop
+                body-op-unknown? if
+                    "ct-definition-body-by-name: control flow, bindings, consts and macros are not taken"
+                    fail-tok
+                end
+                ops @ "word" 1 tok @ tok-len @ ct-str op-push
+            again
+            c @ en @ l @ d @ mf @ t @ n @ tl @ lex-leave
+            2 ops @ cpush 1 cpush-int
+        end
+    end
+end
+
+# arg --: a word that has a built-in of its name: the one l2c would run now
+word ct-call-or-builtin
+    dup 32 shr swap 0xffffffff band
+    with id e in
+        id @ e @ prefer-def? if
+            e @ ct-call
+        else
+            id @ ct-builtin
+        end
+    end
+end
+
 word b-rpick
     cpop-int 1 + 16 * ct-rp @ swap -
     dup ct-rstack < if
@@ -9499,6 +9970,15 @@ word ct-builtin
         [139] => b-map-clone
         [140] => b-map-delete
         [141] => b-map-merge
+        [150] => b-def-exists
+        [151] => 1 0 0 ct-str cpush b-def-names
+        [152] => b-def-names
+        [153] => b-macro-get
+        [154] => b-macro-set
+        [155] => b-set-body
+        [156] => b-prefer-l2
+        [157] => b-asm-by-name
+        [158] => b-body-by-name
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -9512,6 +9992,14 @@ word ct-use
         end
         e @ 112 + @ 1 band if
             e @ 0 ct-invoke ret
+        end
+        in-rword @ if
+            ct-taint @ not if
+                taint-name tok @ ! taint-len tok-len @ !
+                taint-file file @ ! taint-line tok-line @ !
+            end
+            ct-taint 1 !
+            ret
         end
         "a compile-only word used outside compile-time code" fail-tok
     end
@@ -9577,8 +10065,24 @@ word compile-word
     put-def-label
     wdepth 0 ! brk -1 ! floor 0 !
     check-regular
+    in-rword 1 ! ct-taint 0 !
     -1 0 0 block-body expect-end
+    in-rword 0 !
     "    ret" say
+    # (a word that uses a compile-only word is compile-only too: l2c
+    # rejects it only where the program would run it)
+    ct-taint @ if
+        last-entry @ @ last-entry @ 8 + @ "main" s= if
+            "a compile-only word used outside compile-time code"
+            taint-name @ taint-len @ taint-file @ taint-line @ fail-at
+        end
+        on last-on @ !
+        nrefs last-nrefs @ !
+        pushed -1 !
+        last-entry @ 32 + 6 !
+        last-entry @ 88 + -1 !
+        last-entry @ 112 + 4 !
+    end
     last-entry @ publish
 end
 
@@ -9672,6 +10176,8 @@ word compile-asm
     end
     over over say
     with e a n in
+        e @ 120 + a @ n @ ct-str !
+        e @ 112 + dup @ 16 bor !
         force-inline @ a @ n @ inlinable? or if
             e @ 16 + a @ !
             e @ 24 + n @ !
@@ -9950,6 +10456,11 @@ end
 
 word compile-top
     begin
+        ct-pend-n @ 0 > if
+            ct-pend ct-pend-n @ ct-str
+            ct-pend-n 0 !
+            str-text over + push-input
+        end
         token
         tok-len @ 0 == if
             break

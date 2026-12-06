@@ -47,6 +47,12 @@ numbers: a build is the commit it comes from, which both compilers print with
   that follows (bindings with constraints, ranges, alternatives, guards, `[_]`,
   repetition groups) with `$( ... )*` repetition in quotations: 226 test programs
   compile with l2s.
+- `selfhost/l2s.sl` takes definitions and macros as values in compile-time code
+  (`ct-definition-exists?`, `-list-names`, `-asm-by-name`, `-body-by-name`,
+  `-set-body-by-name`, `-prefer-l2-by-name`, `ct-macro-get-by-name`, `-set-by-name`);
+  a quotation in Syntax is its backticks and its tokens, as in l2c, and a word that
+  uses a compile-only word is compile-only itself: 232 test programs compile with
+  l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

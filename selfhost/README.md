@@ -68,12 +68,17 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 - **Compile-time code:** words marked `immediate` (run where the parser meets them)
   or `compile-only`, macros of code, `$( CODE )` in quotations and `compile-time NAME`
   run in a compile-time VM of l2s's own. A body is compiled to operations the first
-  time it runs. Its values are integers, strings, lists, tokens, Syntax (kept as its
-  text) and source cursors, and it has about 90 of l2c's built-ins: the stack words
-  and operators, strings (`string-append`, `string-split`, `try-string>int`, ...),
-  lists, tokens and Syntax (`token-with-lexeme`, `list>syntax`, `syntax-concat`,
-  ...), source cursors, `emit`, `ct-parser-consume`/`-peek`,
-  `ct-output-append-data`/`-bss`, `gensym` and `static-assert`. A built-in is chosen
+  time it runs. Its values are integers, strings, lists, maps, tokens, Syntax (kept
+  as its text) and source cursors, and it has about 130 of l2c's built-ins: the stack
+  words and operators, strings (`string-append`, `string-split`, `string-replace`,
+  `try-string>int`, ...), lists and maps (`list-insert`, `list-slice`, `map-set`,
+  `map-get`, `map-merge`, ...), tokens and Syntax (`token-with-lexeme`,
+  `list>syntax`, `syntax-concat`, ...), source cursors, `emit`,
+  `ct-parser-consume`/`-peek`/`-current`/`-inject`, `ct-output-append-data`/`-bss`,
+  `gensym` and `static-assert`. `match` in compile-time code tests the input that
+  follows, as in l2c: tokens, `*`, `$name` and `$name:TYPE` bindings, ranges,
+  alternatives, `when` guards, `[_]` and `$( ... )*` groups (with a separator), and
+  a quotation repeats `$( ... )*` once per value of a group's bindings. A built-in is chosen
   over a word of its name as l2c chooses. With it, `gvars.sl`'s `global` and
   `sized_global` and the stdlib's data-reserving words work.
 - **Control flow:** `if`/`else`/`end`, including else-if chains on one line and
@@ -117,14 +122,13 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file but `control.sl`.
   `hello.sl` works.
-- 221 of the repository's test programs compile with it and print what they should.
+- 226 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
 Most of l2c's compile-time API: control frames and block openers (`control.sl`),
-`match` in compile-time code (pattern macros), maps, definitions and macros as
-values (`ct-definition-*`, `ct-macro-*`), rewrites and grammars (`meta.sl`),
+definitions and macros as values (`ct-definition-*`, `ct-macro-*`), rewrites and grammars (`meta.sl`),
 language packs, events, `ct-parser-inject` and the parser's positions, and calls of
 C functions or `:asm` words at compile time. A compile-time word that uses one of
 them is an error when it runs.

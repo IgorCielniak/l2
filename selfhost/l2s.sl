@@ -25,9 +25,10 @@
 #   immediate, compile-only     immediate (run where the parser meets them)
 #                               or compile-only, $( CODE ) in a quotation
 #   compile-time NAME           and compile-time; they have l2c's built-ins
-#                               for integers, strings, lists, tokens,
+#                               for integers, strings, lists, maps, tokens,
 #                               Syntax, source cursors, emit, the parser and
-#                               the output's data and bss
+#                               the output's data and bss, and match tests
+#                               the input that follows
 #   inline word NAME ... end    a word whose body is compiled where it is
 #                               called
 #   inline :asm NAME { ... } ;  an :asm word copied where it is called
@@ -2527,6 +2528,9 @@ word compile-macro
         while ";" tok= not do
             tok-len @ 0 == if
                 "unterminated macro" fail
+            end
+            "\\" tok= if
+                token
             end
             token
         end
@@ -6148,6 +6152,7 @@ word ct-kind-error
         [3] => "compile-time code: expected a token"
         [4] => "compile-time code: expected Syntax"
         [5] => "compile-time code: expected a source cursor"
+        [8] => "compile-time code: expected a map"
         [_] => "compile-time code: a value of the wrong kind"
     end
     fail-tok
@@ -6297,9 +6302,21 @@ word list-push
     end
 end
 
-# list i -- addr: value i's cells
+# list i -- i': an index from the end when it is negative
+word list-norm
+    with l i in
+        i @ 0 < if
+            i @ l @ @ +
+        else
+            i @
+        end
+    end
+end
+
+# list i -- addr: value i's cells (i from the end when it is negative)
 word list-at
     with l i in
+        i l @ i @ list-norm !
         i @ 0 < i @ l @ @ >= or if
             "compile-time code: a list index out of range" fail-tok
         end
@@ -6309,12 +6326,28 @@ end
 
 # ---- Tokens and Syntax
 
-# -- payload: the parser's token as a token value
+# -- payload: the parser's token as a token value: its lexeme's record,
+# line, file and column
 word tok-value
-    24 ct-alloc
+    32 ct-alloc
     dup tok @ tok-len @ ct-str !
     dup 8 + tok-line @ !
     dup 16 + file @ !
+    dup 24 + tok-column !
+end
+
+# -- n: the token's column, in code points from 1
+word tok-column
+    tok @ 0
+    with p c in
+        while c @ 4096 < if p @ 1 - c@ dup '\n' != swap 0 != and else 0 end do
+            p p @ 1 - !
+            p @ c@ 0xc0 band 0x80 != if
+                c c @ 1 + !
+            end
+        end
+        c @ 1 +
+    end
 end
 
 # rec -- list: Syntax's tokens (its text read as the source is)
@@ -6425,39 +6458,57 @@ end
 # The tokens up to the one that ends them; which it was: 0 end, 1 else,
 # 2 do, 3 again, 4 the input's end, 7 ;
 word ct-seq
-    begin
-        token
-        tok-len @ 0 == if
-            4 ret
-        end
-        "end" tok= if
-            0 ret
-        end
-        "else" tok= if
-            1 ret
-        end
-        "do" tok= if
-            2 ret
-        end
-        "again" tok= if
-            3 ret
-        end
-        ";" tok= if
-            7 ret
-        end
-        "if" tok= if
-            # (an if on the line of an else continues its chain: one end
-            # closes them)
-            tok-line @ cg-else @ == if
-                cg-else -1 !
-                ct-if
+    cg-mtop @
+    cg-mtop 0 !
+    ct-seq-in
+end
+
+# mt -- ending: (a [ that starts a pattern ends a clause's body when mt:
+# 8; => ends a guard: 9)
+word ct-seq-in
+    with mt in
+        begin
+            token
+            tok-len @ 0 == if
+                4 ret
+            end
+            "=>" tok= if
+                9 ret
+            end
+            mt @ "[" tok= and if
+                match-header? if
+                    8 ret
+                end
+            end
+            "end" tok= if
                 0 ret
             end
-            ct-if
-            continue
-        end
-        ct-token
-    again
+            "else" tok= if
+                1 ret
+            end
+            "do" tok= if
+                2 ret
+            end
+            "again" tok= if
+                3 ret
+            end
+            ";" tok= if
+                7 ret
+            end
+            "if" tok= if
+                # (an if on the line of an else continues its chain: one end
+                # closes them)
+                tok-line @ cg-else @ == if
+                    cg-else -1 !
+                    ct-if
+                    0 ret
+                end
+                ct-if
+                continue
+            end
+            ct-token
+        again
+    end
 end
 
 # ending wanted --
@@ -6493,17 +6544,19 @@ end
 
 # kind -- (a loop's state saved): the loop starts
 word loop-enter
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @
-    with k ol oc of oe in
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-else @ cg-loopm @
+    with k ol oc of oe om in
         cg-loop k @ !
         cg-fixfloor cg-nfix @ !
         cg-else -1 !
-        ol @ oc @ of @ oe @
+        cg-loopm cg-mdepth @ !
+        ol @ oc @ of @ oe @ om @
     end
 end
 
 # (the state saved) --: its breaks go here, the loop ends
 word loop-leave
+    cg-loopm swap !
     with ol oc of oe in
         cg-nfix @ cg-fixfloor @ - for
             cg-nfix @ r@ - 8 * cg-fixes + @ cg-n @ cg-patch
@@ -6561,6 +6614,7 @@ word ct-break
     cg-loop @ 0 == if
         "break outside a loop" fail-tok
     end
+    leave-matches
     cg-loop @ 2 == if
         15 ct-builtin-op
     end
@@ -6573,6 +6627,7 @@ word ct-continue
     cg-loop @ 0 == if
         "continue outside a loop" fail-tok
     end
+    leave-matches
     5 cg-cont @ cg-op
 end
 
@@ -6663,6 +6718,9 @@ word ct-token
         9 swap cg-op ret
     end
     drop
+    tok @ c@ '$' == tok-len @ 1 > and cg-mdepth @ 0 > and if
+        24 tok @ 1 + tok-len @ 1 - bind-ref cg-op ret
+    end
     tok @ c@ '$' == tok-len @ 1 > and if
         tok @ 1 + tok-len @ 1 - ct-find-param dup -1 != if
             10 swap cg-op ret
@@ -6678,7 +6736,7 @@ word ct-token
     "ret" tok= if 7 0 cg-op ret end
     "CT" tok= if 1 1 cg-op ret end
     "match" tok= if
-        "match in compile-time code is not taken" fail-tok
+        ct-match ret
     end
     parse-number if
         1 swap cg-op ret
@@ -6744,11 +6802,12 @@ word prefer-def?
         e @ 112 + @ 1 band if
             1 ret
         end
-        b @ 11 >= b @ 15 <= and b @ 20 >= b @ 30 <= and or b @ 33 == or if
+        b @ 11 >= b @ 17 <= and b @ 20 >= b @ 30 <= and or b @ 33 == or if
             1 ret
         end
         e @ 112 + @ 4 band if
-            b @ 10 <= b @ 70 >= b @ 84 <= and or b @ 120 == or b @ 121 == or not
+            b @ 10 <= b @ 70 >= b @ 89 <= and or b @ 99 == or b @ 120 == or b @ 121 == or
+            b @ 130 >= b @ 141 <= and or not
             ret
         end
         0
@@ -6862,6 +6921,16 @@ word ct-quote
                     p @ 1 + c@ '(' == if
                         ts @ seg-text
                         p @ 2 + n @ 2 - splice-length
+                        dup p @ + 3 + over n @ swap - 3 - rep-suffix
+                        dup 0 > if
+                            with k sep mn len in
+                                p @ 2 + k @ sep @ mn @ rep-seg
+                                p p @ k @ + 3 + len @ + !
+                                n n @ k @ - 3 - len @ - !
+                            end
+                            continue
+                        end
+                        drop drop drop
                         with k in
                             cg-n @
                             with jp in
@@ -6872,11 +6941,6 @@ word ct-quote
                                 jp @ cg-n @ cg-patch
                             end
                             p p @ k @ + 3 + ! n n @ k @ - 3 - !
-                            n @ 0 > if
-                                p @ c@ '*' == if
-                                    "$( )* repetition is not taken" fail-tok
-                                end
-                            end
                         end
                         continue
                     end
@@ -6889,12 +6953,16 @@ word ct-quote
                             end
                             s @ -
                             with k in
-                                s @ k @ ct-find-param
-                                dup -1 == if
-                                    "unknown macro parameter" s @ k @ file @ tok-line @ fail-at
-                                end
                                 ts @ seg-text
-                                13 swap seg-push
+                                cg-mdepth @ 0 > if
+                                    16 s @ k @ bind-ref seg-push
+                                else
+                                    s @ k @ ct-find-param
+                                    dup -1 == if
+                                        "unknown macro parameter" s @ k @ file @ tok-line @ fail-at
+                                    end
+                                    13 swap seg-push
+                                end
                                 p p @ k @ + 1 + ! n n @ k @ - 1 - !
                             end
                         end
@@ -6914,6 +6982,225 @@ word ct-quote
     end
 end
 
+# c -- min: * 0, + 1, else -1
+word star-char
+    with c in
+        c @ '*' == if
+            0 ret
+        end
+        c @ '+' == if
+            1 ret
+        end
+        -1
+    end
+end
+
+# addr n -- sep min len: what follows a $( )'s ): a repetition's * or +,
+# or a separator character and * or + (sep -1: none), the token ending
+# there; len 0: not a repetition
+word rep-suffix
+    with a n in
+        n @ 0 > if
+            a @ c@ star-char
+            dup 0 >= if
+                n @ 1 == a @ 1 + c@ quote-sep? or if
+                    -1 swap 1 ret
+                end
+            end
+            drop
+        end
+        n @ 1 > if
+            a @ c@ single? if
+                a @ 1 + c@ star-char
+                dup 0 >= if
+                    n @ 2 == a @ 2 + c@ quote-sep? or if
+                        a @ c@ swap 2 ret
+                    end
+                end
+                drop
+            end
+        end
+        -1 0 0
+    end
+end
+
+# addr k sep min --: a part repeating the text of $( ) (addr k)
+word rep-seg
+    32 ct-alloc
+    with a k sep mn r in
+        a @ k @ rep-parts
+        r @ 8 + swap !
+        r @ swap !
+        r @ 16 + sep @ !
+        r @ 24 + mn @ !
+        17 r @ seg-push
+    end
+end
+
+# addr n -- segs count: a repetition's parts: text, $NAME, repetitions
+word rep-parts
+    cg-nsegs @ ct-tb-n @
+    with p n sfloor ts in
+        p @
+        with q0 in
+            begin
+                n @ 0 <= if
+                    break
+                end
+                p @ c@ '\\' == n @ 1 > and if
+                    p @ 1 + c@
+                    dup '`' == over '$' == or swap '\\' == or if
+                        p p @ 1 + ! n n @ 1 - !
+                    end
+                    p @ c@ tb-byte
+                    p p @ 1 + ! n n @ 1 - !
+                    continue
+                end
+                p @ c@ '$' == n @ 1 > and if
+                    p @ 1 + c@ '(' == if
+                        p @ 2 + n @ 2 - splice-length
+                        with k in
+                            p @ k @ + 3 + n @ k @ - 3 - rep-suffix
+                            with sep mn len in
+                                len @ 0 == if
+                                    "$( CODE ) cannot be in a $( ... )* repetition" fail-tok
+                                end
+                                ts @ seg-text
+                                p @ 2 + k @ sep @ mn @ rep-seg
+                                p p @ k @ + 3 + len @ + !
+                                n n @ k @ - 3 - len @ - !
+                            end
+                        end
+                        continue
+                    end
+                    p @ q0 @ starts-token? if
+                        p @ 1 +
+                        with s in
+                            s @
+                            while dup p @ n @ + < if dup c@ quote-sep? not else 0 end do
+                                1 +
+                            end
+                            s @ -
+                            with k in
+                                ts @ seg-text
+                                16 s @ k @ bind-ref seg-push
+                                p p @ k @ + 1 + ! n n @ k @ - 1 - !
+                            end
+                        end
+                        continue
+                    end
+                end
+                p @ c@ tb-byte
+                p p @ 1 + ! n n @ 1 - !
+            again
+        end
+        ts @ seg-text
+        cg-nsegs @ sfloor @ - 16 * ct-alloc
+        with segs in
+            cg-segs sfloor @ 16 * + segs @ cg-nsegs @ sfloor @ - 16 * copy-bytes
+            segs @ cg-nsegs @ sfloor @ -
+            cg-nsegs sfloor @ !
+        end
+    end
+end
+
+# segs n list --: the names the parts' $NAME use (in repetitions too)
+word seg-names
+    with segs n l in
+        n @ for
+            segs @ n @ r@ - 16 * + val@
+            with sk sa in
+                sk @ 16 == if
+                    l @ 1 sa @ @ list-index 0 < if
+                        l @ 1 sa @ @ list-push
+                    end
+                end
+                sk @ 17 == if
+                    sa @ @ sa @ 8 + @ l @ seg-names
+                end
+            end
+        end
+    end
+end
+
+# segs n --: the parts' text, on the text being made
+word segs-render
+    with segs n in
+        n @ for
+            segs @ n @ r@ - 16 * + val@
+            with sk sa in
+                sk @ 12 == if
+                    sa @ str-text tb-append
+                end
+                sk @ 16 == if
+                    sa @ bind-value ct-render
+                end
+                sk @ 17 == if
+                    sa @ rep-render
+                end
+            end
+        end
+    end
+end
+
+# rec --: a repetition's text: its parts once per value of the names
+# bound to lists it uses, the separator between
+word rep-render
+    list-make list-make -1 0
+    with r names reps count i in
+        r @ @ r @ 8 + @ names @ seg-names
+        while i @ names @ @ < do
+            names @ i @ list-at 8 + @
+            dup str-text 0 bind-find
+            dup 0 != if
+                dup 8 + @ 2 == if
+                    16 + @
+                    count @ -1 == if
+                        count over @ !
+                    end
+                    dup @ count @ != if
+                        "$( ... )* repeats bindings of different lengths" fail-tok
+                    end
+                    reps @ rot rot list-push
+                else
+                    drop drop
+                end
+            else
+                drop drop
+            end
+            i i @ 1 + !
+        end
+        reps @ @ 0 == if
+            "$( ... )* repeats nothing: it uses no binding of a repetition group" fail-tok
+        end
+        count @ r @ 24 + @ < if
+            "$( ... )+ needs at least one repetition" fail-tok
+        end
+        0
+        with k in
+            while k @ count @ < do
+                k @ 0 > if
+                    32 tb-byte
+                    r @ 16 + @ 0 >= if
+                        r @ 16 + @ tb-byte 32 tb-byte
+                    end
+                end
+                ct-bind-n @ 0
+                with obn j in
+                    while j @ reps @ @ < do
+                        reps @ j @ list-at val@
+                        k @ list-at val@ bind-push
+                        j j @ 1 + !
+                    end
+                    r @ @ r @ 8 + @ segs-render
+                    ct-bind-n obn @ !
+                end
+                k k @ 1 + !
+            end
+        end
+    end
+end
+
 # rec -- code: the body compiled (once): its frame's cells, its number of
 # operations, the operations
 word ct-code
@@ -6928,8 +7215,9 @@ end
 word ct-compile
     cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
     cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
-    cg-loop @ cg-cont @ cg-fixfloor @
-    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off in
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @
+    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off omd olm omt in
+        cg-mdepth 0 ! cg-loopm 0 ! cg-mtop 0 !
         cg-base cg-base @ cg-n @ 16 * + ! cg-n 0 !
         cg-locfloor cg-nloc @ ! cg-slots 0 ! cg-slot 0 !
         cg-params r @ 40 + @ ! cg-else -1 ! cg-loop 0 !
@@ -6945,6 +7233,1020 @@ word ct-compile
         tok ot @ ! tok-len otl @ ! tok-line otline @ !
         cg-base ob @ ! cg-n ocn @ ! cg-locfloor olf @ ! cg-slots osl @ ! cg-slot osn @ !
         cg-params opa @ ! cg-else oel @ ! cg-loop olp @ ! cg-cont oct @ ! cg-fixfloor off @ !
+        cg-mdepth omd @ ! cg-loopm olm @ ! cg-mtop omt @ !
+    end
+end
+
+# ---- match in compile-time code
+#
+# A match tests the input that follows: the first clause whose pattern
+# fits the next values (a token, or a quotation as Syntax) takes them, and
+# its $NAME bindings are in force in its body.  A pattern is a record of
+# elements, 56 bytes each: its kind (0 a token, 1 *, 2 a binding, 3 a
+# repetition group, 4 a range), the token's text or the binding's name, a
+# binding's constraint (0 none, 1 any, 2 ident, 3 int, 4 float, 5 number,
+# 6 string, 7 char, 8 literal, 9 syntax), a range's ends or a group's
+# elements and their number, a group's separator and its least count.  A
+# clause is its alternatives' number, their (elements, number) pairs and
+# the operation its failure goes to.
+
+inline word ct-bind-n 0x20000300 end    # the bindings in force,
+inline word ct-save-n 0x20000308 end    # the clauses entered,
+inline word mi-n 0x20000310 end         # the values the match read and
+inline word mi-done 0x20000318 end      # whether the input ended there,
+inline word mt-floor 0x20000320 end     # the first binding the pattern sees,
+inline word cg-mdepth 0x20000328 end    # the matches the body being
+inline word cg-loopm 0x20000330 end     # compiled is in (at its innermost
+inline word cg-mtop 0x20000338 end      # loop), whether a [ may start a
+inline word cg-npat 0x20000340 end      # clause, a pattern's tokens
+
+inline word ct-binds 0x51300000 end     # name, kind, payload (32 bytes)
+inline word ct-saves 0x51400000 end     # the bindings before, the input's
+                                        # state after (64 bytes)
+inline word ct-mi 0x51500000 end        # a value, the input's state after
+                                        # it (80 bytes)
+inline word cg-pat 0x51600000 end       # address, length
+
+# addr --: the input's state (7 cells)
+word lex-save
+    with m in
+        m @ cur @ ! m @ 8 + src-end @ ! m @ 16 + lineno @ ! m @ 24 + mdepth @ !
+        m @ 32 + tok @ ! m @ 40 + tok-len @ ! m @ 48 + tok-line @ !
+    end
+end
+
+word lex-load
+    with m in
+        cur m @ @ ! src-end m @ 8 + @ ! lineno m @ 16 + @ ! mdepth m @ 24 + @ !
+        tok m @ 32 + @ ! tok-len m @ 40 + @ ! tok-line m @ 48 + @ !
+    end
+end
+
+# -- addr: a clause entered
+word save-push
+    ct-save-n @ 64 * ct-saves +
+    ct-save-n ct-save-n @ 1 + !
+end
+
+word save-top ct-save-n @ 1 - 64 * ct-saves + end
+
+# --: the innermost clause left, its bindings gone
+word m-leave
+    ct-save-n @ 0 > if
+        ct-bind-n save-top @ !
+        ct-save-n ct-save-n @ 1 - !
+    end
+end
+
+# name-rec kind payload --
+word bind-push
+    ct-bind-n @ 32 * ct-binds +
+    with r k v e in
+        e @ r @ !
+        e @ 8 + k @ v @ val!
+    end
+    ct-bind-n ct-bind-n @ 1 + !
+end
+
+# addr n floor -- entry: the newest binding of the name from floor on (0:
+# none)
+word bind-find
+    with a n fl in
+        ct-bind-n @
+        begin
+            1 -
+            dup fl @ < if
+                drop 0 ret
+            end
+            dup 32 * ct-binds +
+            dup @ str-text a @ n @ s= if
+                nip ret
+            end
+            drop
+        again
+    end
+end
+
+# addr n -- rec: $NAME in code: the name and its macro parameter (-1: none)
+word bind-ref
+    16 ct-alloc
+    with a n r in
+        r @ a @ n @ ct-str !
+        r @ 8 + a @ n @ ct-find-param !
+        r @
+    end
+end
+
+# rec -- kind payload: the binding's value, else the macro's argument
+word bind-value
+    with r in
+        r @ @ str-text 0 bind-find
+        dup 0 != if
+            8 + val@ ret
+        end
+        drop
+        r @ 8 + @ dup 0 >= if
+            16 * ct-args @ + val@ ret
+        end
+        drop
+        "compile-time code: an unbound name" r @ @ str-text file @ tok-line @ fail-at
+    end
+end
+
+# addr n -- rec: a quotation's text, \` \\ \$ read as the character
+word quote-text
+    ct-tb-n @
+    with a n s in
+        while n @ 0 > do
+            a @ c@ '\\' == n @ 1 > and if
+                a @ 1 + c@
+                dup '`' == over '\\' == or swap '$' == or if
+                    a a @ 1 + ! n n @ 1 - !
+                end
+            end
+            a @ c@ tb-byte
+            a a @ 1 + ! n n @ 1 - !
+        end
+        s @ tb-take
+    end
+end
+
+# --: the next input value read
+word mi-read
+    token
+    tok-len @ 0 == if
+        mi-done 1 ! ret
+    end
+    mi-n @ 80 * ct-mi +
+    with m in
+        tok @ c@ '`' == if
+            m @ 4 tok @ 1 + tok-len @ 2 - quote-text val!
+        else
+            m @ 3 tok-value val!
+        end
+        m @ 16 + lex-save
+    end
+    mi-n mi-n @ 1 + !
+end
+
+# i -- kind payload flag: input value i
+word mi-get
+    with i in
+        while i @ mi-n @ >= mi-done @ not and do
+            mi-read
+        end
+        i @ mi-n @ < if
+            i @ 80 * ct-mi + val@ 1
+        else
+            0 0 0
+        end
+    end
+end
+
+# addr n -- value flag: the text as an integer literal
+word text-int
+    tok @ tok-len @
+    with a n ot otl in
+        tok a @ ! tok-len n @ !
+        parse-number
+        tok ot @ ! tok-len otl @ !
+    end
+end
+
+word text-float
+    tok @ tok-len @
+    with a n ot otl in
+        tok a @ ! tok-len n @ !
+        parse-float
+        tok ot @ ! tok-len otl @ !
+    end
+end
+
+# addr n -- flag
+word ident-text?
+    with a n in
+        n @ 0 == if
+            0 ret
+        end
+        a @ c@ digit-value 10 < if
+            0 ret
+        end
+        n @ for
+            a @ n @ + r@ - c@
+            with c in
+                c @ alnum? c @ '_' == or c @ 0x80 >= or not if
+                    0 ret
+                end
+            end
+        end
+        1
+    end
+end
+
+# addr n c -- flag: the lexeme is of constraint c (2 to 8)
+word lexeme-kind?
+    with a n c in
+        c @ 2 == if
+            a @ n @ ident-text? ret
+        end
+        a @ n @ text-int nip
+        a @ n @ text-float nip over not and
+        n @ 2 >= if
+            a @ c@ '"' == a @ n @ + 1 - c@ '"' == and
+        else
+            0
+        end
+        n @ 3 >= if
+            a @ c@ '\'' == a @ n @ + 1 - c@ '\'' == and
+        else
+            0
+        end
+        with int flt str chr in
+            c @
+            match
+                [3] => int @
+                [4] => flt @
+                [5] => int @ flt @ or
+                [6] => str @
+                [7] => chr @
+                [_] => int @ flt @ or str @ or chr @ or
+            end
+        end
+    end
+end
+
+# kind payload c -- flag
+word fits-constraint?
+    with k v c in
+        c @ 2 < if
+            1 ret
+        end
+        c @ 9 == if
+            k @ 4 == ret
+        end
+        k @ 3 != if
+            0 ret
+        end
+        v @ @ str-text c @ lexeme-kind?
+    end
+end
+
+# addr n el -- flag: an integer in the range
+word range-fits?
+    with a n el in
+        a @ n @ text-int not if
+            drop 0 ret
+        end
+        dup el @ 24 + @ >= swap el @ 32 + @ <= and
+    end
+end
+
+# kind payload el -- flag: the value fits a token, * or a range
+word elem-fits?
+    with k v el in
+        el @ @ 1 == if
+            1 ret
+        end
+        k @ 3 != if
+            0 ret
+        end
+        el @ @ 0 == if
+            v @ @ str-text el @ 8 + @ str-text s= ret
+        end
+        v @ @ str-text el @ range-fits?
+    end
+end
+
+# elems n ei vi -- end flag: elements ei on fit the input from value vi;
+# their bindings are pushed (none when they do not fit)
+word match-seq
+    with es n ei vi in
+        ei @ n @ == if
+            vi @ 1 ret
+        end
+        es @ ei @ 56 * +
+        with el in
+            el @ @ 3 == if
+                es @ n @ ei @ vi @ el @ match-group ret
+            end
+            vi @ mi-get
+            with vk vp ok in
+                ok @ not if
+                    0 0 ret
+                end
+                el @ @ 2 == if
+                    es @ n @ ei @ vi @ el @ vk @ vp @ match-capture ret
+                end
+                vk @ vp @ el @ elem-fits? not if
+                    0 0 ret
+                end
+                es @ n @ ei @ 1 + vi @ 1 + match-seq
+            end
+        end
+    end
+end
+
+word match-capture
+    with es n ei vi el vk vp in
+        vk @ vp @ el @ 16 + @ fits-constraint? not if
+            0 0 ret
+        end
+        el @ 8 + @ str-text mt-floor @ bind-find
+        dup 0 != if
+            8 + val@ vk @ vp @ val-eq? not if
+                0 0 ret
+            end
+            es @ n @ ei @ 1 + vi @ 1 + match-seq ret
+        end
+        drop
+        ct-bind-n @
+        with obn in
+            el @ 8 + @ vk @ vp @ bind-push
+            es @ n @ ei @ 1 + vi @ 1 + match-seq
+            dup not if
+                ct-bind-n obn @ !
+            end
+        end
+    end
+end
+
+# el start sep? -- end flag: one turn of a group (after its separator when
+# sep?), its bindings pushed, seeing none before; no values is no turn
+word group-turn
+    with el start sep in
+        sep @ el @ 40 + @ 0 != and if
+            start @ mi-get
+            with sk sp ok in
+                ok @ sk @ 3 == and not if
+                    0 0 ret
+                end
+                sp @ @ str-text el @ 40 + @ str-text s= not if
+                    0 0 ret
+                end
+            end
+            start start @ 1 + !
+        end
+        mt-floor @
+        with of in
+            mt-floor ct-bind-n @ !
+            el @ 24 + @ el @ 32 + @ 0 start @ match-seq
+            mt-floor of @ !
+            with iend ok in
+                iend @ ok @ iend @ start @ != and
+            end
+        end
+    end
+end
+
+# obn -- block: the bindings from obn on: their number, then each
+word binds-block
+    with obn in
+        ct-bind-n @ obn @ -
+        dup 32 * 8 + ct-alloc
+        with k b in
+            b @ k @ !
+            obn @ 32 * ct-binds + b @ 8 + k @ 32 * copy-bytes
+            b @
+        end
+    end
+end
+
+# list elems n --: the names the elements bind, once each
+word names-into
+    0
+    with l es n i in
+        while i @ n @ < do
+            es @ i @ 56 * +
+            with el in
+                el @ @ 2 == if
+                    l @ 1 el @ 8 + @ list-index 0 < if
+                        l @ 1 el @ 8 + @ list-push
+                    end
+                end
+                el @ @ 3 == if
+                    l @ el @ 24 + @ el @ 32 + @ names-into
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# names -- flag: one of them is bound already
+word names-clash?
+    0
+    with l i in
+        while i @ l @ @ < do
+            l @ i @ list-at 8 + @ str-text mt-floor @ bind-find if
+                1 ret
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
+# block name-rec -- kind payload: the name's value in a group's turn (nil:
+# none)
+word block-find
+    with b nm in
+        b @ @ for
+            b @ 8 + b @ @ r@ - 32 * +
+            dup @ str-text nm @ str-text s= if
+                8 + val@ ret
+            end
+            drop
+        end
+        7 0
+    end
+end
+
+# names turns count --: each name bound to the list of its values in the
+# first count turns
+word bind-lists
+    0
+    with names its count k in
+        while k @ names @ @ < do
+            names @ k @ list-at 8 + @ list-make 0
+            with nm l it in
+                while it @ count @ < do
+                    l @ its @ it @ list-at 8 + @ nm @ block-find list-push
+                    it it @ 1 + !
+                end
+                nm @ 2 l @ bind-push
+            end
+            k k @ 1 + !
+        end
+    end
+end
+
+# elems n ei vi el -- end flag: a repetition group, as many turns as fit,
+# then fewer while the rest of the pattern does not fit
+word match-group
+    with es n ei vi el in
+        list-make vi @
+        with its pos in
+            begin
+                ct-bind-n @
+                with obn in
+                    el @ pos @ its @ @ 0 > group-turn
+                    with iend ok in
+                        ok @ if
+                            its @ iend @ obn @ binds-block list-push
+                            pos iend @ !
+                        end
+                        ct-bind-n obn @ !
+                        ok @
+                    end
+                end
+                not if
+                    break
+                end
+            again
+            list-make dup el @ 24 + @ el @ 32 + @ names-into
+            its @ @
+            with names count in
+                begin
+                    count @ el @ 48 + @ < if
+                        0 0 ret
+                    end
+                    names @ names-clash? if
+                        0 0 ret
+                    end
+                    ct-bind-n @
+                    with obn in
+                        names @ its @ count @ bind-lists
+                        count @ 0 == if
+                            vi @
+                        else
+                            its @ count @ 1 - list-at @
+                        end
+                        with after in
+                            es @ n @ ei @ 1 + after @ match-seq
+                            with e2 ok2 in
+                                ok2 @ if
+                                    e2 @ 1 ret
+                                end
+                            end
+                        end
+                        ct-bind-n obn @ !
+                    end
+                    count count @ 1 - !
+                again
+            end
+        end
+    end
+end
+
+# rec -- flag: a clause's pattern tried on the input, which stays where it
+# is; when it fits, the clause is entered: its bindings pushed, the input's
+# state after its values kept
+word m-try
+    ct-eb-base @ ct-flush
+    ct-bind-n @ mt-floor @ 0 0 0 ct-save-n @ 64 * ct-saves +
+    with r obn of ok fin i slot in
+        slot @ 8 + lex-save
+        mi-n 0 ! mi-done 0 !
+        while ok @ not i @ r @ @ < and do
+            ct-bind-n obn @ ! mt-floor obn @ !
+            r @ 8 + @ i @ 16 * + val@ 0 0 match-seq
+            ok swap ! fin swap !
+            i i @ 1 + !
+        end
+        mt-floor of @ !
+        slot @ 8 + lex-load
+        ok @ not if
+            ct-bind-n obn @ !
+            0 ret
+        end
+        slot @ obn @ !
+        fin @ 0 > if
+            fin @ 1 - 80 * ct-mi + 16 + slot @ 8 + 56 copy-bytes
+        end
+        ct-save-n ct-save-n @ 1 + !
+        1
+    end
+end
+
+# --: [_]'s clause entered
+word m-default
+    save-push
+    dup ct-bind-n @ !
+    8 + lex-save
+end
+
+word m-fail
+    ct-eb-base @ ct-flush
+    token
+    "no match clause fits the input, and there is no [_] default" fail-tok
+end
+
+# ---- Compiling a match
+
+# i --: the token into the pattern's tokens
+word pat-put
+    16 * cg-pat +
+    dup tok @ !
+    8 + tok-len @ !
+end
+
+# i -- addr n
+word pat-tok 16 * cg-pat + dup @ swap 8 + @ end
+
+# i j -- flag: token j starts where token i ends
+word adjacent?
+    swap pat-tok + swap pat-tok drop ==
+end
+
+# addr n -- min: * 0, + 1, else -1
+word star-plus?
+    with a n in
+        a @ n @ "*" s= if
+            0 ret
+        end
+        a @ n @ "+" s= if
+            1 ret
+        end
+        -1
+    end
+end
+
+# addr n -- id (0: unknown)
+word constraint-id
+    with a n in
+        a @ n @ "any" s= if 1 ret end
+        a @ n @ "ident" s= if 2 ret end
+        a @ n @ "int" s= if 3 ret end
+        a @ n @ "float" s= if 4 ret end
+        a @ n @ "number" s= if 5 ret end
+        a @ n @ "string" s= if 6 ret end
+        a @ n @ "char" s= if 7 ret end
+        a @ n @ "literal" s= if 8 ret end
+        a @ n @ "syntax" s= if 9 ret end
+        0
+    end
+end
+
+# el kind text-rec --
+word elem-set
+    with el k r in
+        el @ k @ !
+        el @ 8 + r @ !
+        el @ 16 + 0 !
+        el @ 40 + 0 !
+    end
+end
+
+# addr n -- value flag: one end of lo..hi (hex with 0x, else decimal)
+word range-end
+    0 0 10
+    with a n neg v base in
+        n @ 0 > if
+            a @ c@ '-' == if
+                neg 1 ! a a @ 1 + ! n n @ 1 - !
+            end
+        end
+        n @ 2 > if
+            a @ c@ '0' == a @ 1 + c@ 32 bor 'x' == and if
+                base 16 ! a a @ 2 + ! n n @ 2 - !
+            end
+        end
+        n @ 0 == if
+            0 0 ret
+        end
+        n @ for
+            a @ c@ digit-value
+            dup base @ >= if
+                drop 0 0 ret
+            end
+            v v @ base @ * rot + !
+            a a @ 1 + !
+        end
+        neg @ if
+            0 v @ -
+        else
+            v @
+        end
+        1
+    end
+end
+
+# addr n el -- flag: lo..hi, el made of it
+word parse-range
+    0 -1
+    with a n el i d in
+        while i @ 1 + n @ < do
+            a @ i @ + c@ '.' == a @ i @ + 1 + c@ '.' == and if
+                d @ 0 >= if
+                    0 ret
+                end
+                d i @ !
+                i i @ 1 + !
+            end
+            i i @ 1 + !
+        end
+        d @ 0 <= if
+            0 ret
+        end
+        d @ 2 + n @ >= if
+            0 ret
+        end
+        a @ d @ range-end not if
+            drop 0 ret
+        end
+        a @ d @ + 2 + n @ d @ - 2 - range-end not if
+            drop drop 0 ret
+        end
+        with lo hi in
+            lo @ hi @ > if
+                "an empty range (its start is past its end)" fail-tok
+            end
+            el @ 4 0 elem-set
+            el @ 24 + lo @ !
+            el @ 32 + hi @ !
+            1
+        end
+    end
+end
+
+# el addr n --: $NAME or $NAME:CONSTRAINT (without the $)
+word parse-capture
+    0
+    with el a n c in
+        n @ for
+            a @ n @ + r@ - c@ ':' == c @ 0 == and if
+                c a @ n @ + r@ - !
+            end
+        end
+        c @ 0 == if
+            el @ 2 a @ n @ ct-str elem-set
+        else
+            el @ 2 a @ c @ a @ - ct-str elem-set
+            c @ 1 + a @ n @ + c @ - 1 - constraint-id
+            dup 0 == if
+                "an unknown constraint (any, ident, int, float, number, string, char, literal, syntax)"
+                fail-tok
+            end
+            el @ 16 + swap !
+        end
+        el @ 8 + @ @ 0 == if
+            "a binding without a name" fail-tok
+        end
+    end
+end
+
+# first last el --: a group's elements
+word group-inner
+    with first last el in
+        first @ last @ parse-elems
+        el @ 32 + swap !
+        el @ 24 + swap !
+    end
+end
+
+# i last el -- i' (0: not a group): $( ... )* or $( ... )+, a separator
+# between the ) and the * or +
+word parse-group
+    with i last el in
+        i @ 1 + 0
+        with c depth in
+            while c @ last @ < do
+                c @ pat-tok "(" s= if
+                    depth depth @ 1 + !
+                end
+                c @ pat-tok ")" s= if
+                    depth depth @ 1 - !
+                    depth @ 0 == if
+                        break
+                    end
+                end
+                c c @ 1 + !
+            end
+            c @ 1 + last @ >= if
+                0 ret
+            end
+            c @ c @ 1 + adjacent? not if
+                0 ret
+            end
+            c @ 1 + pat-tok star-plus? dup 0 >= if
+                el @ 3 0 elem-set
+                el @ 48 + swap !
+                i @ 2 + c @ el @ group-inner
+                c @ 2 + ret
+            end
+            drop
+            c @ 2 + last @ < if
+                c @ 1 + c @ 2 + adjacent? if
+                    c @ 2 + pat-tok star-plus? dup 0 >= if
+                        el @ 3 0 elem-set
+                        el @ 48 + swap !
+                        el @ 40 + c @ 1 + pat-tok ct-str !
+                        i @ 2 + c @ el @ group-inner
+                        c @ 3 + ret
+                    end
+                    drop
+                end
+            end
+            0
+        end
+    end
+end
+
+# i last el -- i': the element at token i
+word parse-elem
+    with i last el in
+        i @ 1 + last @ < if
+            i @ pat-tok "$" s= i @ 1 + pat-tok "(" s= and if
+                i @ i @ 1 + adjacent? if
+                    i @ last @ el @ parse-group dup 0 > if
+                        ret
+                    end
+                    drop
+                end
+            end
+        end
+        i @ pat-tok
+        with a n in
+            a @ n @ "\\" s= if
+                i @ 1 + last @ >= if
+                    "a trailing \\ escapes nothing" fail-tok
+                end
+                el @ 0 i @ 1 + pat-tok ct-str elem-set
+                i @ 2 + ret
+            end
+            a @ c@ '\\' == if
+                el @ 0 a @ 1 + n @ 1 - ct-str elem-set
+                i @ 1 + ret
+            end
+            a @ n @ "*" s= if
+                el @ 1 0 elem-set
+                i @ 1 + ret
+            end
+            a @ n @ el @ parse-range if
+                i @ 1 + ret
+            end
+            a @ c@ '$' == n @ 1 > and if
+                el @ a @ 1 + n @ 1 - parse-capture
+                i @ 1 + ret
+            end
+            el @ 0 a @ n @ ct-str elem-set
+            i @ 1 +
+        end
+    end
+end
+
+# first last -- elems n: the elements of tokens first .. last-1, separated
+# by commas
+word parse-elems
+    over over swap - 56 * 56 + ct-alloc 0 1
+    with i last es cnt expect in
+        while i @ last @ < do
+            expect @ not if
+                i @ pat-tok "," s= not if
+                    "expected , between pattern elements" fail-tok
+                end
+                expect 1 !
+                i i @ 1 + !
+                continue
+            end
+            i @ pat-tok "," s= if
+                "an empty pattern element" fail-tok
+            end
+            i i @ last @ es @ cnt @ 56 * + parse-elem !
+            cnt cnt @ 1 + !
+            expect 0 !
+        end
+        cnt @ 0 == if
+            "a pattern must match at least one value" fail-tok
+        end
+        expect @ if
+            "a trailing , in a pattern" fail-tok
+        end
+        es @ cnt @
+    end
+end
+
+# i k depth -- flag: an alternative ends at token i
+word alt-end?
+    with i k depth in
+        i @ k @ == if
+            1 ret
+        end
+        i @ pat-tok "|" s= depth @ 0 == and
+    end
+end
+
+# k -- rec: a clause of the pattern's k tokens: its alternatives
+word pattern-alts
+    24 ct-alloc over 1 + 16 * ct-alloc 0 0 0
+    with k r alts start depth i in
+        r @ 0 !
+        r @ 8 + alts @ !
+        r @ 16 + -1 !
+        while i @ k @ <= do
+            i @ 1 + k @ < if
+                i @ pat-tok "\\" s= if
+                    i i @ 2 + !
+                    continue
+                end
+                i @ pat-tok "$" s= i @ 1 + pat-tok "(" s= and if
+                    i @ i @ 1 + adjacent? if
+                        depth depth @ 1 + !
+                    end
+                end
+            end
+            i @ k @ < if
+                i @ pat-tok drop c@ ')' == depth @ 0 > and if
+                    depth depth @ 1 - !
+                end
+            end
+            i @ k @ depth @ alt-end? if
+                i @ start @ == if
+                    "an empty alternative in a pattern" fail-tok
+                end
+                alts @ r @ @ 16 * + start @ i @ parse-elems val!
+                r @ r @ @ 1 + !
+                start i @ 1 + !
+            end
+            i i @ 1 + !
+        end
+        r @
+    end
+end
+
+# -- rec: the pattern after a [, up to its ] (0: the default, [_])
+word match-header
+    0
+    with k in
+        begin
+            token
+            tok-len @ 0 == if
+                "an unterminated pattern" fail
+            end
+            "]" tok= if
+                break
+            end
+            "\\" tok= if
+                k @ pat-put
+                k k @ 1 + !
+                token
+                tok-len @ 0 == if
+                    "an unterminated pattern" fail
+                end
+            end
+            k @ pat-put
+            k k @ 1 + !
+        again
+        k @ 0 == if
+            "a pattern must match at least one value" fail-tok
+        end
+        k @ 1 == if
+            0 pat-tok "_" s= if
+                0 ret
+            end
+        end
+        k @ pattern-alts
+    end
+end
+
+# -- flag: the tokens after a [ are a clause's pattern (a ] that => or
+# when follows)
+word match-header?
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0
+    with c e l d t n tl r in
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            "\\" tok= if
+                token
+                continue
+            end
+            "]" tok= if
+                token
+                "=>" tok= "when" tok= or r swap !
+                break
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        r @
+    end
+end
+
+# A match: per clause, its pattern tried (18, to the next clause when it
+# does not fit), its guard (19), the input taken (20), its body, the
+# clause left (21) and on to the end; [_] entered (23); no clause fitting
+# is an error (22)
+word ct-match
+    cg-mdepth cg-mdepth @ 1 + !
+    token
+    "[" tok= not if
+        "a match without a clause" fail-tok
+    end
+    0 -1 0
+    with prev chain dflt in
+        begin
+            dflt @ if
+                "the default clause [_] must be the last" fail-tok
+            end
+            match-header
+            with r in
+                token
+                prev @ if
+                    prev @ 16 + cg-n @ !
+                end
+                prev r @ !
+                r @ 0 == if
+                    "=>" tok= not if
+                        "expected => after [_]" fail-tok
+                    end
+                    dflt 1 !
+                    23 0 cg-op
+                else
+                    "=>" tok= "when" tok= or not if
+                        "expected => or when after a pattern" fail-tok
+                    end
+                    18 r @ cg-op
+                    "when" tok= if
+                        ct-seq 9 ct-expect
+                        19 r @ cg-op
+                    end
+                    20 0 cg-op
+                end
+            end
+            cg-mtop 1 !
+            ct-seq
+            21 0 cg-op
+            cg-n @ 5 chain @ cg-op chain swap !
+            dup 8 == if
+                drop continue
+            end
+            0 ct-expect
+            break
+        again
+        dflt @ not if
+            prev @ 16 + cg-n @ !
+            22 0 cg-op
+        end
+        chain @
+        begin
+            dup -1 == if
+                drop break
+            end
+            dup 16 * cg-base @ + 8 + @
+            swap cg-n @ cg-patch
+        again
+    end
+    cg-mdepth cg-mdepth @ 1 - !
+end
+
+# --: as many clauses left as the innermost loop is in (a break or
+# continue out of them)
+word leave-matches
+    cg-mdepth @ cg-loopm @ - for
+        21 0 cg-op
     end
 end
 
@@ -6972,6 +8274,13 @@ word ct-run
                     [15] => ret
                     [16] => cpop-int dup 0 <= if drop ip arg @ ! else 0 swap rpush end
                     [17] => ct-for-next if ip arg @ ! end
+                    [18] => arg @ m-try not if ip arg @ 16 + @ ! end
+                    [19] => cpop-flag not if m-leave ip arg @ 16 + @ ! end
+                    [20] => save-top 8 + lex-load
+                    [21] => m-leave
+                    [22] => m-fail
+                    [23] => m-default
+                    [24] => arg @ bind-value cpush
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -7016,6 +8325,12 @@ word ct-quote-run
                     cd @ fp @ sa @ ct-run
                     cpop ct-render
                 end
+                sk @ 16 == if
+                    sa @ bind-value ct-render
+                end
+                sk @ 17 == if
+                    sa @ rep-render
+                end
             end
         end
         4 ts @ tb-take cpush
@@ -7029,11 +8344,12 @@ word ct-call
             "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
         end
         e @ 104 + @ ct-code
-        ct-lp @ ct-rp @
-        with cd fp rp in
+        ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
+        with cd fp rp bn sn in
             ct-lp fp @ cd @ @ 16 * + !
             cd @ fp @ 0 ct-run
             ct-lp fp @ ! ct-rp rp @ !
+            ct-bind-n bn @ ! ct-save-n sn @ !
         end
     end
 end
@@ -7143,6 +8459,7 @@ word ct-builtin-id
         ["dup"] => 1 ["drop"] => 2 ["swap"] => 3 ["over"] => 4 ["rot"] => 5
         ["-rot"] => 6 ["nip"] => 7 ["tuck"] => 8 ["2dup"] => 9 ["2drop"] => 10
         ["pick"] => 11 [">r"] => 12 ["r>"] => 13 ["r@"] => 14 ["rdrop"] => 15
+        ["rpick"] => 16 ["rswap"] => 17
         ["+"] => 20 ["-"] => 21 ["*"] => 22 ["/"] => 23 ["%"] => 24
         ["=="] => 25 ["!="] => 26 ["<"] => 27 [">"] => 28 ["<="] => 29
         [">="] => 30 ["and"] => 31 ["or"] => 32 ["not"] => 33 ["band"] => 34
@@ -7151,22 +8468,31 @@ word ct-builtin-id
         ["string-append"] => 50 ["string-length"] => 51 ["string-equal?"] => 52
         ["string-split"] => 53 ["string-starts-with?"] => 54 ["string-ends-with?"] => 55
         ["string-contains?"] => 56 ["int>string"] => 57 ["try-string>int"] => 58
-        ["identifier?"] => 59 ["string-join"] => 60
+        ["identifier?"] => 59 ["string-join"] => 60 ["string-strip"] => 61
+        ["string-lower"] => 62 ["string-upper"] => 63 ["string-utf8-length"] => 64
+        ["string-replace"] => 65 ["lexeme"] => 66
         ["list-new"] => 70 ["list-append"] => 71 ["list-get"] => 72 ["list-set"] => 73
         ["list-length"] => 74 ["list-empty?"] => 75 ["list-pop"] => 76
         ["list-pop-front"] => 77 ["list-peek-front"] => 78 ["list-push-front"] => 79
         ["list-last"] => 80 ["list-clear"] => 81 ["list-reverse"] => 82
-        ["list-clone"] => 83 ["list-extend"] => 84
+        ["list-clone"] => 83 ["list-extend"] => 84 ["list-contains?"] => 85
+        ["list-find"] => 86 ["list-insert"] => 87 ["list-remove"] => 88
+        ["list-slice"] => 89 ["list-deep-clone"] => 99
         ["token-lexeme"] => 90 ["token-with-lexeme"] => 91 ["token-line"] => 92
         ["token?"] => 93 ["list>syntax"] => 94 ["syntax>list"] => 95
-        ["syntax-concat"] => 96 ["syntax-length"] => 97
+        ["syntax-concat"] => 96 ["syntax-length"] => 97 ["token-column"] => 98
         ["source-cursor-new"] => 100 ["source-cursor-peek"] => 101
         ["source-cursor-eof?"] => 102 ["source-cursor-read"] => 103
         ["source-cursor-pos"] => 104 ["source-cursor-slice"] => 105
         ["source-cursor-set-pos"] => 106
         ["ct-parser-consume"] => 110 ["ct-parser-peek"] => 111 ["ct-parser-eof?"] => 112
         ["ct-output-append-data"] => 113 ["ct-output-append-bss"] => 114 ["emit"] => 115
+        ["ct-parser-current"] => 116 ["ct-parser-inject"] => 117 ["ct-parser-error"] => 118
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
+        ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
+        ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
+        ["map-keys"] => 137 ["map-values"] => 138 ["map-clone"] => 139
+        ["map-delete"] => 140 ["map-merge"] => 141
         [_] => 0
     end
 end
@@ -7479,24 +8805,410 @@ word b-list-extend
 end
 
 word b-list-clone
-    2 cpop-kind list-make
-    with src l in
-        src @ @ for
-            l @ src @ src @ @ r@ - list-at val@ list-push
+    2 cpop-kind list-copy 2 swap cpush
+end
+
+# list -- list': a copy (the values themselves shared)
+word list-copy
+    list-make 0
+    with src l i in
+        while i @ src @ @ < do
+            l @ src @ i @ list-at val@ list-push
+            i i @ 1 + !
         end
+        l @
+    end
+end
+
+# list i --: value i taken out, the ones after it moved down
+word list-delete
+    with l i in
+        l @ 16 + @ i @ 16 * +
+        dup 16 + swap l @ @ i @ - 1 - 16 * copy-bytes
+        l @ l @ @ 1 - !
+    end
+end
+
+# ak ap bk bp -- flag: the values are equal, as l2c compares them in
+# list-find and a map's keys (strings and tokens by their text, lists and
+# maps by their values)
+word val-eq?
+    with ak ap bk bp in
+        ak @ bk @ != if
+            0 ret
+        end
+        ak @
+        match
+            [7] => 1
+            [1] => ap @ str-text bp @ str-text s=
+            [3] => ap @ @ str-text bp @ @ str-text s=
+            [4] => ap @ str-text bp @ str-text s=
+            [2] => ap @ bp @ list-eq?
+            [8] => ap @ bp @ map-eq?
+            [_] => ap @ bp @ ==
+        end
+    end
+end
+
+word list-eq?
+    0
+    with a b i in
+        a @ @ b @ @ != if
+            0 ret
+        end
+        while i @ a @ @ < do
+            a @ i @ list-at val@ b @ i @ list-at val@ val-eq? not if
+                0 ret
+            end
+            i i @ 1 + !
+        end
+        1
+    end
+end
+
+# list kind payload -- i: the first value equal to it, or -1
+word list-index
+    0
+    with l k v i in
+        while i @ l @ @ < do
+            l @ i @ list-at val@ k @ v @ val-eq? if
+                i @ ret
+            end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+# A map is its keys' list and its values' list, in the order the keys were
+# first set.
+
+word map-make
+    16 ct-alloc
+    dup list-make !
+    dup 8 + list-make !
+end
+
+# kind payload -- kind payload: a key (a string, an integer or nil)
+word map-key-check
+    over dup 0 == over 1 == or swap 7 == or not if
+        "compile-time code: a map's key is a string, an integer or nil" fail-tok
+    end
+end
+
+# map kind payload -- i: the key's index, or -1
+word map-find
+    rot @ rot rot list-index
+end
+
+# map kk kp vk vp --
+word map-put
+    with m kk kp vk vp in
+        m @ kk @ kp @ map-find
+        dup 0 >= if
+            m @ 8 + @ swap list-at vk @ vp @ val!
+        else
+            drop
+            m @ @ kk @ kp @ list-push
+            m @ 8 + @ vk @ vp @ list-push
+        end
+    end
+end
+
+word map-eq?
+    0
+    with a b i in
+        a @ @ @ b @ @ @ != if
+            0 ret
+        end
+        while i @ a @ @ @ < do
+            b @ a @ @ i @ list-at val@ map-find
+            dup 0 < if
+                drop 0 ret
+            end
+            b @ 8 + @ swap list-at val@ a @ 8 + @ i @ list-at val@ val-eq? not if
+                0 ret
+            end
+            i i @ 1 + !
+        end
+        1
+    end
+end
+
+word b-map-set
+    cpop cpop map-key-check 8 cpop-kind
+    with vk vp kk kp m in
+        m @ kk @ kp @ vk @ vp @ map-put
+        8 m @ cpush
+    end
+end
+
+word b-map-get
+    cpop map-key-check 8 cpop-kind
+    with kk kp m in
+        m @ kk @ kp @ map-find
+        dup 0 < if
+            drop 7 0 cpush 0 cpush-int ret
+        end
+        m @ 8 + @ swap list-at cpush-at 1 cpush-int
+    end
+end
+
+word b-map-has
+    cpop map-key-check 8 cpop-kind rot rot map-find 0 >= cpush-int
+end
+
+word b-map-delete
+    cpop map-key-check 8 cpop-kind
+    with kk kp m in
+        m @ kk @ kp @ map-find
+        with i in
+            i @ 0 >= if
+                m @ @ i @ list-delete
+                m @ 8 + @ i @ list-delete
+            end
+            8 m @ cpush i @ 0 >= cpush-int
+        end
+    end
+end
+
+word b-map-merge
+    8 cpop-kind 8 cpop-kind 0
+    with src dst i in
+        src @ dst @ != if
+            while i @ src @ @ @ < do
+                dst @ src @ @ i @ list-at val@ src @ 8 + @ i @ list-at val@ map-put
+                i i @ 1 + !
+            end
+        end
+        8 dst @ cpush
+    end
+end
+
+word b-map-clone
+    8 cpop-kind
+    16 ct-alloc
+    with m o in
+        o @ m @ @ list-copy !
+        o @ 8 + m @ 8 + @ list-copy !
+        8 o @ cpush
+    end
+end
+
+# list -- list': lists and maps in it copied too
+word list-deep
+    list-make 0
+    with l o i in
+        while i @ l @ @ < do
+            o @ l @ i @ list-at val@ deep-copy list-push
+            i i @ 1 + !
+        end
+        o @
+    end
+end
+
+# kind payload -- kind payload'
+word deep-copy
+    with k v in
+        k @ 2 == if
+            2 v @ list-deep ret
+        end
+        k @ 8 == if
+            16 ct-alloc
+            dup v @ @ list-copy !
+            dup 8 + v @ 8 + @ list-deep !
+            8 swap ret
+        end
+        k @ v @
+    end
+end
+
+word b-list-find
+    cpop 2 cpop-kind rot rot list-index
+    dup cpush-int 0 >= cpush-int
+end
+
+word b-list-insert
+    cpop cpop-int 2 cpop-kind
+    with k v i l in
+        i @ 0 < if
+            i i @ l @ @ + !
+        end
+        i @ 0 < i @ l @ @ > or if
+            "list-insert: an index out of range" fail-tok
+        end
+        l @ 7 0 list-push
+        l @ @ 1 - i @ - for
+            l @ i @ r@ + list-at
+            l @ i @ r@ + 1 - list-at val@ val!
+        end
+        l @ i @ list-at k @ v @ val!
         2 l @ cpush
     end
 end
+
+word b-list-remove
+    cpop-int 2 cpop-kind
+    with i l in
+        i l @ i @ list-norm !
+        l @ i @ list-at val@
+        l @ i @ list-delete
+        2 l @ cpush cpush
+    end
+end
+
+# i n -- i': a slice's bound (from the end when negative), inside the list
+word slice-bound
+    with i n in
+        i @ 0 < if
+            i i @ n @ + !
+            i @ 0 < if
+                i 0 !
+            end
+        end
+        i @ n @ min
+    end
+end
+
+word b-list-slice
+    cpop-int cpop-int 2 cpop-kind list-make
+    with e s l o in
+        s @ l @ @ slice-bound e @ l @ @ slice-bound
+        with from upto in
+            while from @ upto @ < do
+                o @ l @ from @ list-at val@ list-push
+                from from @ 1 + !
+            end
+        end
+        2 o @ cpush
+    end
+end
+
+# cp -- flag: white space, as l2c's string-strip takes it
+word ws-cp?
+    with c in
+        c @ 9 >= c @ 13 <= and c @ 32 == or c @ 0x85 == or c @ 0xa0 == or
+        c @ 0x1680 == or c @ 0x2000 >= c @ 0x200a <= and or c @ 0x2028 == or
+        c @ 0x2029 == or c @ 0x202f == or c @ 0x205f == or c @ 0x3000 == or
+    end
+end
+
+word b-string-strip
+    cpop-text
+    with a n in
+        a @ n @ +
+        with e in
+            while a @ e @ < if a @ utf8-value ws-cp? else 0 end do
+                a a @ a @ utf8-len + !
+            end
+            a @ a @
+            with p last in
+                while p @ e @ < do
+                    p @ utf8-value ws-cp? not
+                    p p @ p @ utf8-len + !
+                    if
+                        last p @ !
+                    end
+                end
+                1 a @ last @ a @ - ct-str cpush
+            end
+        end
+    end
+end
+
+# up --: string-upper (1) or string-lower (0), of ASCII letters
+word b-string-case
+    cpop-text ct-tb-n @
+    with up a n s in
+        n @ for
+            a @ n @ + r@ - c@
+            with c in
+                up @ c @ 'a' >= and c @ 'z' <= and if
+                    c c @ 32 - !
+                end
+                up @ not c @ 'A' >= and c @ 'Z' <= and if
+                    c c @ 32 + !
+                end
+                c @ tb-byte
+            end
+        end
+        1 s @ tb-take cpush
+    end
+end
+
+word b-string-replace
+    cpop-text cpop-text cpop-text ct-tb-n @ 0
+    with ra rn oa on ta tn s i in
+        on @ 0 == if
+            "string-replace: the text to replace is empty" fail-tok
+        end
+        while i @ tn @ < do
+            ta @ i @ + tn @ i @ - oa @ on @ starts-with? if
+                ra @ rn @ tb-append
+                i i @ on @ + !
+            else
+                ta @ i @ + c@ tb-byte
+                i i @ 1 + !
+            end
+        end
+        1 s @ tb-take cpush
+    end
+end
+
+word b-lexeme
+    cpop
+    with k v in
+        k @ 3 == if
+            1 v @ @ cpush ret
+        end
+        k @ 1 == if
+            1 v @ cpush ret
+        end
+        "lexeme: expected a token or a string" fail-tok
+    end
+end
+
+# list --: its tokens read next
+word b-inject
+    2 cpop-kind ct-tb-n @
+    with l s in
+        l @ @ for
+            l @ l @ @ r@ - list-at val@
+            over 3 != if
+                "ct-parser-inject: a value that is not a token" fail-tok
+            end
+            ct-render 32 tb-byte
+        end
+        s @ tb-take str-text over + push-input
+    end
+end
+
+word b-rpick
+    cpop-int 1 + 16 * ct-rp @ swap -
+    dup ct-rstack < if
+        "rpick: an index past the return stack" fail-tok
+    end
+    cpush-at
+end
+
+word b-rswap
+    rpop rpop
+    with bk bp ak ap in
+        bk @ bp @ rpush ak @ ap @ rpush
+    end
+end
+
 
 # tokens and Syntax
 
 word b-token-with-lexeme
     1 cpop-kind 3 cpop-kind
     with s t in
-        24 ct-alloc
+        32 ct-alloc
         dup s @ !
         dup 8 + t @ 8 + @ !
         dup 16 + t @ 16 + @ !
+        dup 24 + t @ 24 + @ !
         3 swap cpush
     end
 end
@@ -7682,6 +9394,8 @@ word ct-builtin
         [13] => rpop cpush
         [14] => ct-rp @ 16 - cpush-at
         [15] => rpop drop drop
+        [16] => b-rpick
+        [17] => b-rswap
         [20] => cpop-ints + cpush-int
         [21] => cpop-ints swap - cpush-int
         [22] => cpop-ints * cpush-int
@@ -7717,6 +9431,12 @@ word ct-builtin
         [58] => b-try-int
         [59] => b-identifier
         [60] => b-string-join
+        [61] => b-string-strip
+        [62] => 0 b-string-case
+        [63] => 1 b-string-case
+        [64] => 1 cpop-kind @ cpush-int
+        [65] => b-string-replace
+        [66] => b-lexeme
         [70] => b-list-new
         [71] => b-list-append
         [72] => b-list-get
@@ -7732,6 +9452,12 @@ word ct-builtin
         [82] => b-list-reverse
         [83] => b-list-clone
         [84] => b-list-extend
+        [85] => cpop 2 cpop-kind rot rot list-index 0 >= cpush-int
+        [86] => b-list-find
+        [87] => b-list-insert
+        [88] => b-list-remove
+        [89] => b-list-slice
+        [99] => 2 cpop-kind list-deep 2 swap cpush
         [90] => 1 3 cpop-kind @ cpush
         [91] => b-token-with-lexeme
         [92] => 3 cpop-kind 8 + @ cpush-int
@@ -7740,6 +9466,7 @@ word ct-builtin
         [95] => 2 cpop-syntax syntax-tokens cpush
         [96] => b-syntax-concat
         [97] => cpop-syntax syntax-tokens @ cpush-int
+        [98] => 3 cpop-kind 24 + @ cpush-int
         [100] => b-cursor-new
         [101] => 5 cpop-kind cursor-cp cpush-int
         [102] => 5 cpop-kind cursor-eof? cpush-int
@@ -7753,10 +9480,25 @@ word ct-builtin
         [113] => ct-data ct-data-n ct-output-line
         [114] => ct-bss ct-bss-n ct-output-line
         [115] => b-emit
+        [116] => 3 tok-value cpush
+        [117] => b-inject
+        [118] => cpop-text fail
         [120] => 7 0 cpush
         [121] => cpop drop 7 == cpush-int
         [122] => b-gensym
         [123] => b-static-assert
+        [130] => 8 map-make cpush
+        [131] => b-map-set
+        [132] => b-map-get
+        [133] => b-map-has
+        [134] => 8 cpop-kind @ @ cpush-int
+        [135] => 8 cpop-kind @ @ 0 == cpush-int
+        [136] => 8 cpop-kind dup @ 0 ! dup 8 + @ 0 ! 8 swap cpush
+        [137] => 2 8 cpop-kind @ list-copy cpush
+        [138] => 2 8 cpop-kind 8 + @ list-copy cpush
+        [139] => b-map-clone
+        [140] => b-map-delete
+        [141] => b-map-merge
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

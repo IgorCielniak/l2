@@ -107,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "42 3 -1 1000 -2 6",
     "41 42 0 42 144 12 5",
     "3 2 1359 4609434218613702656 -4631501856787818086 4567911030049346683 4771362005757984768",
     "2 2 16 16 8 2 1 5 3 8 0", "0 12 1020 97 1020 100 -1", "1 2 0 1", "1 2 3 1 12 13",
@@ -230,7 +231,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 221
+    PASSING = 226
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -309,6 +310,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word f frob end\nimmediate\nword main f end\n":
                 "l2s: err.sl:1: unknown word in compile-time code: frob\n",
             "word f drop end\nimmediate\nf\n": "l2s: err.sl:3: compile-time stack underflow: f\n",
+            "macro m match [ x ] => end ;\nword main m y end\n":
+                "l2s: err.sl:2: no match clause fits the input, and there is no [_] default: y\n",
             'word f "a" 1 string-append end\nimmediate\nf\n':
                 "l2s: err.sl:3: compile-time code: expected a string: f\n",
             prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',

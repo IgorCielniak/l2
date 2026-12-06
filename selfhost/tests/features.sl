@@ -268,7 +268,27 @@ word check-ct
 end
 compile-time check-ct
 
+macro sum-of
+    match
+        [ $( $x:int ),+, \; ] => `0 $( $x + )*` emit
+        [ $x:string ] => `$x swap drop` emit
+        [ $a, $a ] => `-1` emit
+        [ $x ] when $x token-lexeme "big" string-equal? => `1000` emit
+        [ * ] => `-2` emit
+    end
+;
+
+word ct-maps
+    map-new "a" 1 map-set 2 "b" map-set "a" 5 map-set
+    dup map-length swap "a" map-get drop +
+    list-new 3 list-append 1 0 list-insert 1 list-find drop +
+    `$( )` emit
+end
+immediate compile-only
+
 word ct-features
+    sum-of 1 , 2 , 39 ; putn sp sum-of "abc" putn sp sum-of k k putn sp
+    sum-of big putn sp sum-of small putn sp ct-maps putn cr
     ct-cell @ putn sp get-answer putn sp 7 times 0 putn sp 7 times 6 putn sp
     square-of 12 putn sp ct-sum putn sp count-cps putn cr
 end

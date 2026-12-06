@@ -41,6 +41,12 @@ numbers: a build is the commit it comes from, which both compilers print with
   data-reserving words, so every stdlib file but `control.sl` compiles with it; an
   `:asm` body that compile-time code emitted is put on lines from its tokens, as in
   l2c. 221 test programs compile with l2s.
+- `selfhost/l2s.sl`'s compile-time VM has maps, more of l2c's list and string words
+  (`list-insert`, `list-find`, `list-slice`, `string-replace`, `string-strip`, ...),
+  `ct-parser-current`/`-inject`/`-error`, token columns, and `match` over the input
+  that follows (bindings with constraints, ranges, alternatives, guards, `[_]`,
+  repetition groups) with `$( ... )*` repetition in quotations: 226 test programs
+  compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

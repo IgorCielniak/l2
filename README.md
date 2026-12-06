@@ -812,8 +812,9 @@ compiles with it.
 - `selfhost/l2s.sl` adds the rest of the runtime language and part of the
   compile-time side: `import`, `const`, macros (of a quotation, or of code with
   `$( )`), `immediate` and `compile-only` words run by a compile-time VM of its own
-  (strings, lists, tokens, Syntax, source cursors, `emit`, `ct-parser-consume`,
-  `ct-output-append-data`/`-bss`), `compile-time`, `inline` words, priorities and redefinitions,
+  (strings, lists, maps, tokens, Syntax, source cursors, `emit`, the parser's
+  input, `ct-output-append-data`/`-bss`), `match` over the input with `$( )*`
+  repetition in patterns and quotations, `compile-time`, `inline` words, priorities and redefinitions,
   `extern` C functions (structs by value too), `callback`, `struct`/`cstruct`/`cunion`,
   `import ... as`, `cimport`, float literals, else-if chains with l2c's
   `end` rules, `for`, `begin ... again`, `break`, `continue`, `ret`, `label`/`goto`,
@@ -821,8 +822,8 @@ compiles with it.
   escapes, hex, binary and octal integers, `ifdef`/`define`/`flags`, and errors
   that name the file and line. It takes the file to compile as its argument (or
   reads stdin), and copies small `:asm` words where they are called, as l2c does.
-  The rest of the compile-time API (control frames, rewrites, language packs, `match`
-  macros, maps, C calls at compile time) is not taken: 221 of the test programs
+  The rest of the compile-time API (control frames, rewrites, language packs,
+  definitions as values, C calls at compile time) is not taken: 226 of the test programs
   compile with it.
 
 ```bash

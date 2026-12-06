@@ -778,6 +778,10 @@ struct Word {
     AsmDefinition *asm_def;
     AsmDefinition *ct_asm_def;
     AsmDefinition *prev_asm_def;
+    /* While its definition is parsed: the word as it was before (put back
+     * when an error abandons the definition). */
+    struct Word *before_def;
+    bool def_created;           /* (that definition made the word) */
     MacroFn macro;
     IntrinsicEmitter intrinsic;
     CompileTimeIntrinsic ct_intrinsic;
@@ -2548,14 +2552,6 @@ static char *ct_pop_str(CompileTimeVM *vm) {
     return str_dup(v.as.str);
 }
 
-static CtList *ct_pop_list(CompileTimeVM *vm) {
-    CtValue v = ct_pop(vm);
-    if (v.kind != CT_LIST) {
-        ct_trace_error(vm, "expected list on compile-time stack");
-    }
-    return v.as.list;
-}
-
 static Token ct_pop_token(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind == CT_TOKEN) {
@@ -4107,7 +4103,49 @@ static void ct_word_call_events(CompileTimeVM *vm, Word *word) {
     }
 }
 
+/* Compile-time code reading or writing memory it may not (a bad pointer, a
+ * native stack overflow) faults in l2c's own process: SIGSEGV and SIGBUS
+ * are reported as a compile error while a compile-time word runs (the VM
+ * the last call went through, not running a program, with a word on its
+ * call stack), in the Python compiler's words; any other fault is l2c's
+ * own and crashes as it would. */
+#define CT_MEMORY_FAULT_MESSAGE                                                                          \
+    "error[ct-memory-fault]: compile-time code read or wrote memory it may not use (a bad address, or a " \
+    "native stack overflow)\n\n1 error(s) emitted\n"
+static CompileTimeVM *volatile g_ct_fault_vm = NULL;
+
+static void ct_fault_handler(int sig, siginfo_t *info, void *context) {
+    (void)info;
+    (void)context;
+    CompileTimeVM *vm = g_ct_fault_vm;
+    if (!vm || vm->runtime_mode || !vm->call_stack.len) {
+        signal(sig, SIG_DFL);       /* the fault again, as it would have been */
+        return;
+    }
+    l2_capture_end();               /* (the warnings written so far) */
+    ssize_t written = write(2, CT_MEMORY_FAULT_MESSAGE, sizeof CT_MEMORY_FAULT_MESSAGE - 1);
+    (void)written;
+    _exit(1);
+}
+
+static void ct_fault_handler_install(void) {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    static char alt_stack[64 * 1024];
+    stack_t ss = {.ss_sp = alt_stack, .ss_size = sizeof alt_stack, .ss_flags = 0};
+    sigaltstack(&ss, NULL);
+    struct sigaction act;
+    memset(&act, 0, sizeof act);
+    act.sa_sigaction = ct_fault_handler;
+    act.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&act.sa_mask);
+    sigaction(SIGSEGV, &act, NULL);
+    sigaction(SIGBUS, &act, NULL);
+}
+
 static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
+    g_ct_fault_vm = vm;
     /* A stack, list or map word called from compile-time code runs the
      * built-in unless the definition is immediate (as the Python VM's fast
      * path for them; a handler of that name runs its definition when its
@@ -5257,7 +5295,7 @@ static void ct_intrinsic_parser_eof(CompileTimeVM *vm) {
 }
 
 static void ct_intrinsic_parser_inject(CompileTimeVM *vm) {
-    CtList *list = ct_pop_list(vm);
+    CtList *list = ct_strict_pop_list(vm, "ct-parser-inject");
     for (size_t i = 0; i < list->items.len; i++) {
         if (list->items.data[i].kind != CT_TOKEN) {
             char *msg = str_printf("[ct-argument-type] ct-parser-inject: element %zu is %s, expected token",
@@ -8439,6 +8477,9 @@ static void ct_origin_field(CompileTimeVM *vm, const char *word, const char *key
  * origin}: one transformation that made a token. */
 
 static CtValue ct_word_origin_value(Word *word) {
+    /* (a macro a definition of its name replaces at its end: the macro's
+     * until then) */
+    if (word && word->before_def && (word->macro_body || word->macro_expansion)) word = word->before_def;
     if (!word || !word->has_def_token
         || (!word->def_token.src && !word->def_token.place_src && !word->def_token.origin)) return ct_make_nil();
     return ct_token_origin_value(&word->def_token);
@@ -12009,6 +12050,7 @@ static const struct { const char *code, *category, *phase; } l2_code_registry[] 
     {"ct-loop-index-unavailable", "ct_execution_error", "ct-execution"},
     {"ct-map-immutable", "ct_execution_error", "ct-execution"},
     {"ct-map-key-invalid", "ct_execution_error", "ct-execution"},
+    {"ct-memory-fault", "ct_execution_error", "ct-execution"},
     {"ct-memory-limit", "ct_execution_error", "ct-execution"},
     {"ct-parser-error-raised", "parser_error", "parse"},
     {"ct-recursion-limit", "ct_execution_error", "ct-execution"},
@@ -12740,16 +12782,18 @@ static CtValue word_record(Parser *parser, Word *word) {
 }
 
 /* The word a handle or (for -by-name words) a name names; NULL when gone. */
+/* A name only mentioned so far: an entry with nothing behind it, which
+ * the Python compiler's dictionary does not have. */
+static bool word_only_mentioned(const Word *w) {
+    return !w->definition && !w->asm_def && !w->is_extern && !w->macro_body && !w->macro_expansion && !w->ct_intrinsic
+           && !w->intrinsic && !w->ct_definition && !w->ct_asm_def;
+}
+
 static Word *ct_pop_definition_target(CompileTimeVM *vm, const char *word, bool by_name) {
     if (by_name) {
         const char *name = ct_pop_definition_string(vm, word, "name");
         Word *found = dictionary_lookup(vm->dictionary, name);
-        /* A name only mentioned so far (an entry with nothing behind it)
-         * is no definition, as in the Python compiler. */
-        if (found && !found->definition && !found->asm_def && !found->is_extern && !found->macro_body
-            && !found->macro_expansion && !found->ct_intrinsic && !found->intrinsic && !found->ct_definition
-            && !found->ct_asm_def)
-            return NULL;
+        if (found && word_only_mentioned(found)) return NULL;
         return found;
     }
     CtValue v = ct_pop(vm);
@@ -14102,7 +14146,6 @@ static void bootstrap_dictionary(Dictionary *dict, Parser *parser, CompileTimeVM
     register_ct_intrinsic(dict, "ct-output-clear-bss", ct_intrinsic_output_clear_bss);
     register_ct_intrinsic(dict, "ct-output-append-bss", ct_intrinsic_output_append_bss);
     register_ct_intrinsic(dict, "ct-output-set-bss", ct_intrinsic_output_set_bss);
-    register_ct_intrinsic(dict, "eval_program", ct_intrinsic_eval_program);
     register_ct_intrinsic(dict, "ct-definition-prefer-l2-by-name", ct_intrinsic_definition_prefer_l2_by_name_ev);
 
     Word *ct_word = dictionary_lookup(dict, "CT");
@@ -27331,7 +27374,7 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
             if (!have_labels) {
                 strmap_init(&by_label);
                 for (size_t i = 0; i < dict->words.cap; i++) {
-                    if (!dict->words.keys || !dict->words.keys[i]) continue;
+                    if (!dict->words.keys || !dict->words.keys[i] || !dict->words.values[i]) continue;
                     char *sanitized = sanitize_label(dict->words.keys[i]);
                     char *label = str_printf("w_%s", sanitized);
                     free(sanitized);
@@ -28670,7 +28713,7 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
                     }
                     int in, out;
                     Fx *inf = (Fx *)strmap_get(inferred, name);
-                    if (word->is_extern && word->extern_arg_types) {
+                    if (word->is_extern && word->extern_ret_type) {
                         in = word->extern_arg_count;
                         out = word->extern_ret_type && strcmp(word->extern_ret_type, "void") ? 1 : 0;
                         if (known_entry >= 0 && depth.depth < in) {
@@ -37938,6 +37981,11 @@ static Word *extern_word_for(Parser *parser, const char *name) {
         word->name = str_dup(name);
         dictionary_register(parser->dictionary, word);
     }
+    /* libl2's eval_program, declared by the program, runs in this process
+     * when compile-time code calls it (its source a compile-time string or
+     * a running program's address and length).  Undeclared it is an
+     * unknown word, as in the Python compiler. */
+    if (strcmp(name, "eval_program") == 0) word->ct_intrinsic = ct_intrinsic_eval_program;
     return word;
 }
 
@@ -38679,6 +38727,21 @@ static int parser_span_of_line(Parser *parser, int line) {
     return -1;
 }
 
+/* Whether an import line stands between two tokens of the source: its
+ * file's text spliced in where it was (the second token the imported
+ * file's first), or nothing when the file was read already (the second a
+ * later line of the first one's file).  The Python compiler reads the
+ * `import` token itself there. */
+static bool parser_import_between(Parser *parser, Token a, Token b) {
+    if (!a.lexeme || !b.lexeme || a.src != parser->source || b.src != parser->source || !parser->file_spans.len) {
+        return false;
+    }
+    int at = parser_span_of_line(parser, a.line), nx = parser_span_of_line(parser, b.line);
+    if (at < 0 || nx < 0 || at == nx) return false;
+    FileSpan *next = &parser->file_spans.data[nx];
+    return next->local_start_line == 1 || strcmp(next->path, parser->file_spans.data[at].path) == 0;
+}
+
 static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     parser_tokenize_all(parser);
     Token *toks = parser->tokens.data;
@@ -38734,6 +38797,8 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
 /* Whether the `end` of a `with` block follows (as the Python compiler's
  * `with` finds it: blocks opened inside are matched first, an `if` on the
  * line of an `else` continues its chain). */
+static bool with_name_reserved(const char *t);
+
 static bool parser_with_has_end(Parser *parser) {
     parser_tokenize_all(parser);
     Token *toks = parser->tokens.data;
@@ -38836,8 +38901,12 @@ static bool parser_with_has_end(Parser *parser) {
         } else if (strcmp(lx, "else") == 0) {
             else_chain_on_else(&chain, depth, toks[i].line);
         } else if (strcmp(lx, "again") == 0) {
-            else_chain_clear(&chain, depth);
-            depth--;
+            /* (one with no `begin` open in the body is the parser's error,
+             * not the end of the `with`'s blocks) */
+            if (depth > 0) {
+                else_chain_clear(&chain, depth);
+                depth--;
+            }
             WITH_POP_BLOCK();
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
                    || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0
@@ -38851,6 +38920,14 @@ static bool parser_with_has_end(Parser *parser) {
             /* (a struct's name, whatever it is, closes nothing) */
             if (lx[0] == 's' || lx[0] == 'c') {
                 if (strcmp(lx, "struct") == 0 || strcmp(lx, "cstruct") == 0 || strcmp(lx, "cunion") == 0) i++;
+            }
+            /* (an inner with's names, up to its `in`, are names: a reserved
+             * one is none, and its own error once parsed) */
+            if (strcmp(lx, "with") == 0) {
+                while (i + 1 < n && toks[i + 1].lexeme && strcmp(toks[i + 1].lexeme, "in") != 0
+                       && !with_name_reserved(toks[i + 1].lexeme)) {
+                    i++;
+                }
             }
         }
     }
@@ -39204,6 +39281,11 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "category: ct_execution_error, phase: ct-execution\n"
      "\n"
      "Code running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n"},
+    {"ct-memory-fault",
+     "ct-memory-fault\n"
+     "category: ct_execution_error, phase: ct-execution\n"
+     "\n"
+     "Compile-time code read or wrote memory it may not use: a bad address (a number used as a pointer, memory already freed) or a native stack overflow (deep recursion in :asm code).\n"},
     {"ct-memory-limit",
      "ct-memory-limit\n"
      "category: ct_execution_error, phase: ct-execution\n"
@@ -40861,8 +40943,8 @@ static void parser_skip_to_recovery_point(Parser *parser) {
         parser->tokenizer_exhausted = parser->outer_exhausted;
         parser->nested_tokens = 0;
     }
-    bool in_word = parser->current_def != NULL;
     bool in_macro = parser->macro_body.active || parser->macro_recording.active;
+    bool in_word = parser->current_def != NULL && !parser->macro_body.active;   /* (a macro body ends at `;`) */
     bool in_quotation = false;
     for (;;) {
         Token t = parser_peek_token(parser);
@@ -40874,6 +40956,12 @@ static void parser_skip_to_recovery_point(Parser *parser) {
             in_quotation = !in_quotation;
         } else if (in_quotation) {
             /* quoted code is data */
+        } else if (strcmp(lex, "\\") == 0) {
+            /* an escaped token (a match pattern's `\;`) ends nothing */
+            parser_next_token(parser);
+            Token escaped = parser_peek_token(parser);
+            if (escaped.lexeme && escaped.line == t.line && escaped.column == t.column + 1) parser_next_token(parser);
+            continue;
         } else if (is_resume) {
             break;                    /* the main loop picks the next form up */
         } else if (in_word) {
@@ -40886,6 +40974,21 @@ static void parser_skip_to_recovery_point(Parser *parser) {
             break;
         }
         parser_next_token(parser);
+    }
+    /* A definition an error abandoned is not made (as in the Python
+     * compiler, which registers a word at its end): its word is as it was. */
+    for (size_t i = parser->definition_stack_len; i-- > 0;) {
+        Word *word = parser->definition_stack[i];
+        if (!word->before_def) continue;
+        Word *before = word->before_def;
+        bool created = word->def_created;
+        *word = *before;
+        word->before_def = NULL;
+        word->def_created = false;
+        free(before);
+        if (created && dictionary_lookup(parser->dictionary, word->name) == word) {
+            strmap_set(&parser->dictionary->words, word->name, NULL);     /* (no such word) */
+        }
     }
     parser->control_len = 0;
     parser->current_def = NULL;
@@ -41677,6 +41780,11 @@ static void parser_run_loop_body(Parser *parser) {
                 }
                 exit(1);
             }
+            if (parser_import_between(parser, token, parser_peek_token(parser))) {
+                fprintf(stderr, "[error] [parser-definition-name-missing] definition name missing after 'word' at %s "
+                        "(an import line follows it)\n", parser_token_at(parser, token));
+                exit(1);
+            }
             Token name_tok = parser_next_token(parser);
             if (!name_tok.lexeme) {
                 fprintf(stderr, "[error] [parser-definition-name-missing] definition name missing after 'word' at %s\n",
@@ -41708,7 +41816,13 @@ static void parser_run_loop_body(Parser *parser) {
                 memset(word, 0, sizeof(Word));
                 word->name = str_dup(def->name);
                 dictionary_register(parser->dictionary, word);
+                word->def_created = true;
             }
+            free(word->before_def);
+            word->before_def = NULL;
+            Word *before = (Word *)xmalloc(sizeof(Word));
+            *before = *word;
+            word->before_def = before;
             word->priority = priority;
             word->prev_definition = word->definition;
             word->prev_asm_def = word->asm_def;
@@ -41725,9 +41839,8 @@ static void parser_run_loop_body(Parser *parser) {
              * compiler's candidates inherit it): compile-time code runs it
              * unless the definition is immediate or compile-only. */
             word->ct_only = false;
-            word->macro_body = NULL;
-            word->macro_expansion = NULL;
-            word->macro_tokens = NULL;
+            /* (a macro of the name stays one in the body: its `end` replaces
+             * it, as in the Python compiler) */
             word->inline_def = def->inline_def;
             /* Its own text, or where a quotation wrote it (no expansion frames);
              * an earlier definition's text does not carry over. */
@@ -41938,6 +42051,12 @@ static void parser_run_loop_body(Parser *parser) {
                     }
                 }
                 Word *word = parser->definition_stack[parser->definition_stack_len - 1];
+                free(word->before_def);
+                word->before_def = NULL;
+                word->def_created = false;
+                word->macro_body = NULL;
+                word->macro_expansion = NULL;
+                word->macro_tokens = NULL;
                 def->immediate = word->immediate;
                 def->compile_only = word->compile_only;
                 def->runtime_only = word->runtime_only;
@@ -41991,6 +42110,11 @@ static void parser_run_loop_body(Parser *parser) {
             bool preserve_def = parser->pending_preserve_def;
             parser->pending_inline_def = false;
             parser->pending_preserve_def = false;
+            if (parser_import_between(parser, token, parser_peek_token(parser))) {
+                fprintf(stderr, "[error] [parser-asm-invalid] definition name missing after ':asm' at %s (an import "
+                        "line follows it)\n", parser_token_at(parser, token));
+                exit(1);
+            }
             Token name_tok = parser_next_token(parser);
             if (!name_tok.lexeme) {
                 fprintf(stderr, "[error] definition name missing after ':asm'\n");
@@ -43978,19 +44102,28 @@ static void parser_handle_token(Parser *parser, Token token) {
             fprintf(stderr, "[error] [definition-const-invalid] 'const' must be a top-level form\n");
             exit(1);
         }
+        /* (an invalid one reads neither token: the next form may start
+         * there, as in the Python compiler) */
+        size_t name_pos = parser->pos;
         Token name = parser_next_token(parser);
         Token value = parser_next_token(parser);
         if (!name.lexeme || !value.lexeme) {
+            parser->pos = name_pos;
+            parser->last_token = token;
             fprintf(stderr, "[error] [definition-const-invalid] 'const' needs a name and a value: const NAME value\n");
             exit(1);
         }
         if (!const_name_valid(name.lexeme)) {
+            parser->pos = name_pos;
+            parser->last_token = token;
             g_diag_at = token;
             g_diag_at_set = true;
             fprintf(stderr, "[error] [definition-const-invalid] invalid const name '%s'\n", name.lexeme);
             exit(1);
         }
         if (strcmp(value.lexeme, "`") == 0 || strcmp(value.lexeme, ";") == 0 || is_parse_keyword(value.lexeme)) {
+            parser->pos = name_pos;
+            parser->last_token = token;
             g_diag_at = token;
             g_diag_at_set = true;
             fprintf(stderr, "[error] [definition-const-invalid] const '%s' needs a single-token value, got '%s'\n",
@@ -44024,13 +44157,24 @@ static void parser_handle_token(Parser *parser, Token token) {
         /* `macro name [(params)] body ;`: the body is compile-time code with
          * the parameters bound as $name; it ends at `;` at its own top level. */
         Token macro_token = token;
+        /* (checked before its name is read, as in the Python compiler: the
+         * next form may start there) */
+        if (parser->macro_body.active) {
+            fprintf(stderr, "[error] [macro-signature-invalid] nested macro definitions are not supported\n");
+            exit(1);
+        }
+        if (parser->current_def) {
+            fprintf(stderr, "[error] [macro-signature-invalid] macro definitions must be top-level forms\n");
+            exit(1);
+        }
+        if (parser_import_between(parser, token, parser_peek_token(parser))) {
+            fprintf(stderr, "[error] [macro-signature-invalid] macro name missing after 'macro' (an import line "
+                    "follows it)\n");
+            exit(1);
+        }
         Token name = parser_next_token(parser);
         if (!name.lexeme) {
             fprintf(stderr, "[error] [macro-signature-invalid] macro name missing after 'macro'\n");
-            exit(1);
-        }
-        if (parser->current_def || parser->macro_body.active) {
-            fprintf(stderr, "[error] [macro-signature-invalid] macro definitions must be top-level forms\n");
             exit(1);
         }
         char **params = NULL;
@@ -44157,11 +44301,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         /* An import's text is spliced in where it stands: 'inline' before
          * an import line is followed by the import, not the imported
          * file's first word. */
-        bool other_file = false;
-        if (next.lexeme && token.src == parser->source && next.src == parser->source && parser->file_spans.len) {
-            int at = parser_span_of_line(parser, token.line), nx = parser_span_of_line(parser, next.line);
-            other_file = at >= 0 && nx >= 0 && at != nx && parser->file_spans.data[nx].local_start_line == 1;
-        }
+        bool other_file = parser_import_between(parser, token, next);
         if (!next.lexeme || other_file
             || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm") && strcmp(next.lexeme, "preserve"))) {
             g_diag_at = token;
@@ -44208,7 +44348,8 @@ static void parser_handle_token(Parser *parser, Token token) {
             fprintf(stderr, "[error] [definition-modifier-invalid] duplicate 'preserve' before definition\n");
             exit(1);
         }
-        if (!next.lexeme || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm"))) {
+        if (!next.lexeme || parser_import_between(parser, token, next)
+            || (strcmp(next.lexeme, "word") && strcmp(next.lexeme, ":asm"))) {
             g_diag_at = token;
             g_diag_at_set = true;
             fprintf(stderr, "[error] [definition-modifier-invalid] 'preserve' must be followed by 'word' or ':asm'\n");
@@ -44375,7 +44516,7 @@ static void parser_handle_token(Parser *parser, Token token) {
          * compiler. */
         bool unfinished = word && parser->current_def && word->definition == parser->current_def
                           && !word->prev_definition && !word->prev_asm_def;
-        if (!word || unfinished) {
+        if (!word || unfinished || word_only_mentioned(word)) {
             g_diag_parse_error = true;
             fprintf(stderr, "[error] unknown word '%s' for compile-time\n", name.lexeme);
             exit(1);
@@ -47760,7 +47901,7 @@ static int cli_repl(void) {
                 StrVec names;
                 VEC_INIT(&names);
                 for (size_t i = 0; i < ctx->dict.words.cap; i++) {
-                    const char *k = ctx->dict.words.keys ? ctx->dict.words.keys[i] : NULL;
+                    const char *k = ctx->dict.words.keys && ctx->dict.words.values[i] ? ctx->dict.words.keys[i] : NULL;
                     if (k && (!arg[0] || strstr(k, arg)) && strncmp(k, "__", 2)) VEC_PUSH(&names, (char *)k);
                 }
                 qsort(names.data, names.len, sizeof(char *), fx_strcmp);
@@ -48797,6 +48938,7 @@ static void cli_sidecar_libs(const char *source, StrVec *libs) {
 }
 
 int l2_cli(int argc, char **argv) {
+    if (g_l2c_program) ct_fault_handler_install();
     const char *backend_flag = NULL;
     StrVec inputs;
     StrVec include_dirs;
@@ -48851,6 +48993,12 @@ int l2_cli(int argc, char **argv) {
             argc = i;
             break;
         }
+    }
+    /* argv[1 .. pragma_end) came from flags pragmas (the restart below). */
+    int pragma_end = 1;
+    if (getenv("L2C_PRAGMA_ARGS")) {
+        pragma_end = 1 + atoi(getenv("L2C_PRAGMA_ARGS"));
+        unsetenv("L2C_PRAGMA_ARGS");
     }
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -49194,6 +49342,15 @@ int l2_cli(int argc, char **argv) {
             size_t al = strlen(arg);
             if ((al > 2 && (!strcmp(arg + al - 2, ".o") || !strcmp(arg + al - 2, ".a"))) || strstr(arg, ".so")) {
                 if (!strvec_contains(&libs, arg)) VEC_PUSH(&libs, str_dup(arg));
+                continue;
+            }
+            /* Any other word of a flags pragma that no option takes is a
+             * library too, in the Python compiler (a source file comes from
+             * the command line only). */
+            if (i < pragma_end) {
+                char *lib = strchr(arg, '/') ? str_dup(arg) : str_printf("-l%s", arg);
+                if (!strvec_contains(&libs, lib)) VEC_PUSH(&libs, lib);
+                else free(lib);
                 continue;
             }
         }
@@ -49559,6 +49716,9 @@ int l2_cli(int argc, char **argv) {
      * program starts again with them. */
     if (g_l2c_program && g_pragma_args.len && !getenv("L2C_PRAGMA_APPLIED")) {
         setenv("L2C_PRAGMA_APPLIED", "1", 1);
+        char count[32];
+        snprintf(count, sizeof count, "%zu", g_pragma_args.len);
+        setenv("L2C_PRAGMA_ARGS", count, 1);
         char **next = (char **)xmalloc(((size_t)argc + program_argc + g_pragma_args.len + 3) * sizeof(char *));
         size_t m = 0;
         next[m++] = argv[0];

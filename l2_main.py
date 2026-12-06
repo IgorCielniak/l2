@@ -179,6 +179,75 @@ def _ct_limit_report(code: str, what: str, value: int, unit: str) -> None:
     os._exit(1)
 
 
+# Compile-time code reading or writing memory it may not (a bad pointer, a
+# native stack overflow) faults in the compiler's own process.  A native
+# SIGSEGV/SIGBUS handler reports it as l2c does and ends the compile, while
+# compile-time code may run (armed: not while the VM runs a program); any
+# other fault crashes as it would.  The handler is machine code (Python
+# cannot return from a fault): if [armed] then write(2, message) and
+# exit_group(1), else put back the default action and return (the fault
+# again).
+_CT_MEMORY_FAULT_MESSAGE = (b"error[ct-memory-fault]: compile-time code read or wrote memory it may not use "
+                            b"(a bad address, or a native stack overflow)\n\n1 error(s) emitted\n")
+_CT_FAULT_STATE: Dict[str, Any] = {}
+
+
+def _ct_fault_handler_install() -> None:
+    if _CT_FAULT_STATE or sys.platform != "linux" or os.uname().machine != "x86_64":
+        return
+    import ctypes
+    import mmap
+    import struct
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+    except OSError:
+        return
+    armed = ctypes.c_int(1)
+    message = _CT_MEMORY_FAULT_MESSAGE
+    code = bytearray()
+    code += b"\x48\xb8" + struct.pack("<Q", ctypes.addressof(armed))   # 0: mov rax, &armed
+    code += b"\x83\x38\x00"                                           # 10: cmp dword [rax], 0
+    code += b"\x74\x24"                                                # 13: je 51
+    code += b"\xb8\x01\x00\x00\x00"                                    # 15: mov eax, 1 (write)
+    code += b"\xbf\x02\x00\x00\x00"                                    # 20: mov edi, 2
+    code += b"\x48\x8d\x35\x4a\x00\x00\x00"                            # 25: lea rsi, [rip + 74] (106)
+    code += b"\xba" + struct.pack("<I", len(message))                   # 32: mov edx, len
+    code += b"\x0f\x05"                                                # 37: syscall
+    code += b"\xb8\xe7\x00\x00\x00"                                    # 39: mov eax, 231 (exit_group)
+    code += b"\xbf\x01\x00\x00\x00"                                    # 44: mov edi, 1
+    code += b"\x0f\x05"                                                # 49: syscall
+    code += b"\x48\x8d\x35\x10\x00\x00\x00"                            # 51: lea rsi, [rip + 16] (74)
+    code += b"\x31\xd2"                                                # 58: xor edx, edx
+    code += b"\x41\xba\x08\x00\x00\x00"                                # 60: mov r10d, 8
+    code += b"\xb8\x0d\x00\x00\x00"                                    # 66: mov eax, 13 (rt_sigaction)
+    code += b"\x0f\x05"                                                # 71: syscall (edi: the signal)
+    code += b"\xc3"                                                    # 73: ret
+    code += bytes(32)                                                  # 74: SIG_DFL's kernel sigaction
+    assert len(code) == 106
+    code += message
+    page = mmap.mmap(-1, len(code), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+    page.write(bytes(code))
+    handler = ctypes.addressof(ctypes.c_char.from_buffer(page))
+    alt_stack = ctypes.create_string_buffer(64 * 1024)
+    stack_t = struct.pack("<QiiQ", ctypes.addressof(alt_stack), 0, 0, len(alt_stack))
+    stack_buf = ctypes.create_string_buffer(stack_t, len(stack_t))
+    libc.sigaltstack(stack_buf, None)
+    sa_siginfo, sa_onstack = 4, 0x08000000
+    # glibc's struct sigaction: handler, 128-byte mask, int flags, restorer
+    act = ctypes.create_string_buffer(struct.pack("<Q128si4xQ", handler, bytes(128), sa_siginfo | sa_onstack, 0),
+                                      152)
+    import signal as _signal
+    for sig in (_signal.SIGSEGV, _signal.SIGBUS):
+        libc.sigaction(int(sig), act, None)
+    _CT_FAULT_STATE.update(armed=armed, page=page, alt_stack=alt_stack, stack=stack_buf, act=act)
+
+
+def _ct_fault_arm(on: bool) -> None:
+    armed = _CT_FAULT_STATE.get("armed")
+    if armed is not None:
+        armed.value = 1 if on else 0
+
+
 class _CtLimits:
     """--ct-time-limit and --ct-memory-limit around a parse (and the
     compile-time code it runs)."""
@@ -706,7 +775,7 @@ _register_codes("ct_execution_error", "ct-execution", (
     "ct-rstack-unbalanced",
     "ct-event-handler-invalid", "tokenizer-config-invalid", "py-definition-failed",
     "static-assertion-failed", "event-bus-disabled", "syntax-binding-unbound", "syntax-splice-invalid",
-    "emit-no-input", "ct-time-limit", "ct-memory-limit",
+    "emit-no-input", "ct-time-limit", "ct-memory-limit", "ct-memory-fault",
 ))
 _register_codes("ct_diagnostic", "ct-diagnostic", ("ct-diagnostic-raised",))
 _register_codes("recovery_error", "recovery", (
@@ -914,6 +983,8 @@ _DIAGNOSTIC_EXPLAIN: Dict[str, str] = {
                      "a compile-time loop that does not end.",
     "ct-memory-limit": "Parsing and the compile-time code it runs needed more memory than --ct-memory-limit allows "
                        "(8192 MB by default), or compile-time code could not map the memory it asked for.",
+    "ct-memory-fault": "Compile-time code read or wrote memory it may not use: a bad address (a number used as a "
+                       "pointer, memory already freed) or a native stack overflow (deep recursion in :asm code).",
 }
 
 
@@ -5801,6 +5872,10 @@ class Parser:
         # The `end`s a with expansion adds for the `if`s the parser closes
         # without one: each closes exactly its block (no flexible-end count).
         self._exact_end_tokens: Dict[int, Token] = {}
+        # The leave a with expansion puts where its `end` was, when that `end`
+        # began a line: l2c keeps the `end`, where recovery from an error in
+        # the definition stops (_skip_to_recovery_point).
+        self._with_line_end_leaves: Dict[int, Token] = {}
         # The labels each open definition's `goto`s name (by id): each must
         # be a `label` of its body by its end.
         self._goto_refs: Dict[int, List[str]] = {}
@@ -6389,10 +6464,13 @@ class Parser:
                 in_quotation = not in_quotation
             elif in_quotation:
                 pass  # quoted code is data, not the program's structure
+            elif lex == "\\" and self.pos + 1 < len(tokens) and tokens[self.pos + 1].line == tok.line \
+                    and tokens[self.pos + 1].column == tok.column + 1:
+                self.pos += 1  # an escaped token (a match pattern's `\;`) ends nothing
             elif lex in _RECOVERY_RESUME_KEYWORDS:
                 break  # Don't consume: the main loop picks the next form up
             elif in_word:
-                if lex == "end" and tok.column == 0:
+                if (lex == "end" or id(tok) in self._with_line_end_leaves) and tok.column == 0:
                     self.pos += 1
                     break
             elif lex == ";" or (lex == "end" and not in_macro):
@@ -6410,6 +6488,7 @@ class Parser:
         self._emit_anchor = None
         while self.definition_stack:
             self.definition_stack.pop()
+        self._with_line_end_leaves.clear()
         while len(self.context_stack) > 1:
             self.context_stack.pop()
         self.control_stack.clear()
@@ -7754,6 +7833,9 @@ class Parser:
             raise ParseError("macro definitions must be top-level forms", code="macro-signature-invalid")
         if self._eof():
             raise ParseError("macro name missing after 'macro'", code="macro-signature-invalid")
+        if self._import_line_follows(macro_token):
+            raise ParseError("macro name missing after 'macro' (an import line follows it)",
+                             code="macro-signature-invalid")
         name_token = self._consume()
         name = name_token.lexeme
         params: List[str] = []
@@ -8823,11 +8905,25 @@ class Parser:
         self._pending_preserve_definition = False
         return pending
 
+    def _import_line_follows(self, keyword: Token) -> bool:
+        """An import line right after a definition keyword: l2c reads the
+        imported file's text there (the `import` is no name)."""
+        if self._eof():
+            return False
+        following = self.tokens[self.pos]
+        return following.lexeme == "import" and following.line != keyword.line
+
     def _begin_definition(self, token: Token, terminator: str = "end", inline: bool = False,
                           preserve: bool = False) -> None:
         if self._eof():
             raise ParseError(
                 f"definition name missing after '{token.lexeme}' at {token.line}:{token.column + 1}",
+                code="parser-definition-name-missing",
+            )
+        if self._import_line_follows(token):
+            raise ParseError(
+                f"definition name missing after '{token.lexeme}' at {token.line}:{token.column + 1} "
+                "(an import line follows it)",
                 code="parser-definition-name-missing",
             )
         enclosing = self.context_stack[-1] if self.context_stack else None
@@ -8889,6 +8985,7 @@ class Parser:
         if not self.definition_stack:
             self._with_top_tokens.clear()   # (no `with` block is open now)
             self._exact_end_tokens.clear()
+            self._with_line_end_leaves.clear()
         ctx.immediate = word.immediate
         ctx.compile_only = word.compile_only
         ctx.runtime_only = word.runtime_only
@@ -8953,6 +9050,9 @@ class Parser:
     def _parse_asm_definition(self, token: Token) -> None:
         if self._eof():
             raise ParseError(f"definition name missing after ':asm' at {token.line}:{token.column + 1}", code="parser-asm-invalid")
+        if self._import_line_follows(token):
+            raise ParseError(f"definition name missing after ':asm' at {token.line}:{token.column + 1} (an import line "
+                             "follows it)", code="parser-asm-invalid")
         inline_def = self._consume_pending_inline()
         preserve_def = self._consume_pending_preserve()
         name_token = self._consume()
@@ -10640,6 +10740,7 @@ class CompileTimeVM:
         self._ensure_jit_out()
         prev_mode = self.runtime_mode
         self.runtime_mode = runtime_mode
+        _ct_fault_arm(not self.runtime_mode)
         exit_code = 0
         if runtime_mode:
             self._reset_mmap_leak_tracker(mmap_leak_check)
@@ -10725,6 +10826,7 @@ class CompileTimeVM:
             exit_code = int(getattr(exc, "code", 0)) & 0xFF
         finally:
             self.runtime_mode = prev_mode
+            _ct_fault_arm(not self.runtime_mode)
             # Clear JIT cache; code pages are libc mmap'd and we intentionally
             # leak them — the OS reclaims them at process exit.
             self._jit_cache.clear()
@@ -10751,6 +10853,7 @@ class CompileTimeVM:
         self._ensure_jit_out()
         prev_mode = self.runtime_mode
         self.runtime_mode = True
+        _ct_fault_arm(not self.runtime_mode)
 
         if not self._repl_initialized:
             persistent_size = _ct_persistent_size(self.parser)
@@ -10837,6 +10940,7 @@ class CompileTimeVM:
             pass
         finally:
             self.runtime_mode = prev_mode
+            _ct_fault_arm(not self.runtime_mode)
 
     def repl_stack_values(self) -> List[int]:
         """Return current native data stack contents (bottom to top)."""
@@ -20544,8 +20648,12 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         elif tok.lexeme == "else":
             chain.on_else(depth, tok.line)
         elif tok.lexeme == "again":
-            chain.on_close(depth)
-            depth -= 1  # closes a `begin`, which counted as an opener
+            # Closes a `begin`, which counted as an opener (one with none
+            # open in the body is the parser's error, not the end of the
+            # `with`'s blocks).
+            if depth > 0:
+                chain.on_close(depth)
+                depth -= 1
             if begins:
                 begins.pop()
                 ifs.pop()
@@ -20659,6 +20767,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         i += 1
     # (at the block's `end`, as l2c's parser leaves the block there)
     _emit_lex(parser.with_word("__with_leave"), with_end)
+    if with_end.column == 0:
+        parser._with_line_end_leaves[id(emitted_tokens[-1])] = emitted_tokens[-1]
 
     ctx.inject_token_objects(emitted_tokens)
     return None
@@ -34723,6 +34833,8 @@ def cli(
     _DIAGNOSTICS_FORMAT[0] = "text"
     _SARIF_RESULTS.clear()
     import subprocess
+    _ct_fault_handler_install()
+    _ct_fault_arm(True)
     try:
         return _cli_run(argv, event_observer=event_observer)
     except subprocess.CalledProcessError:
@@ -34735,6 +34847,7 @@ def cli(
         print("[error] command failed", file=sys.stderr)
         return 1
     finally:
+        _ct_fault_arm(False)
         _unlock_stems()
         if _DIAGNOSTICS_FORMAT[0] == "sarif":
             _write_sarif_log()

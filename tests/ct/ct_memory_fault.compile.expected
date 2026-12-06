@@ -1,0 +1,3 @@
+error[ct-memory-fault]: compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)
+
+1 error(s) emitted

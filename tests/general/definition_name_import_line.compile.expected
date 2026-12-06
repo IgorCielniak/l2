@@ -1,0 +1,7 @@
+error[parser-definition-name-missing]: definition name missing after 'word' at 1:1 (an import line follows it)
+  --> definition_name_import_line.sl:1:1
+    |
+  1 | word
+    | ^^^^
+
+1 error(s) emitted

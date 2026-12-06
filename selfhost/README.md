@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 1,700 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin). |
+| `l2s.sl` | The larger compiler (about 3,500 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin). |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -42,30 +42,53 @@ nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
 ## What `l2s.sl` takes
 
 - **Definitions:** `word NAME ... end`, `inline word`, `:asm NAME { ... } ;` (also
-  `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH`.
+  `inline :asm` and `(effects ...)`), `const NAME VALUE`, `import PATH`,
+  `priority N`. As in l2c, a name can be defined again: the definition of the
+  highest priority is used, the newest on a tie, everywhere (calls before it too),
+  and a definition is seen from its end on.
+- **C functions:** `extern NAME IN OUT`, `extern NAME` and the C form
+  `extern RET NAME(TYPE name, ...)`, with l2c's calling sequence: integer and
+  pointer arguments in registers, `double` and `float` in `xmm` registers, the rest
+  on the stack, narrow results extended by their type, and variadic functions with
+  the count of their extra arguments last. A program that calls C is linked with
+  libc (see below). Structs passed by value are not taken.
+- **Structs:** `struct` with `field`, `cstruct` and `cunion` with `cfield` (C
+  layouts, arrays, nested `struct NAME` fields), and the words l2c makes for them.
 - **Macros:** a macro whose body is a quotation it emits,
   ``macro NAME (P ...) `... $P ...` emit ;``. The expansion is read as if it were
   in the source.
-- **Control flow:** `if`/`else`/`end`, including else-if chains on one line;
-  `while ... do ... end`; `N for ... end` with `r@`; `begin ... again`; `break`,
-  `continue`, `ret`; `label`/`goto`.
+- **Control flow:** `if`/`else`/`end`, including else-if chains on one line and
+  l2c's rules for more or fewer `end`s than blocks; `while ... do ... end`;
+  `N for ... end` with `r@`; `begin ... again`; `break`, `continue`, `ret`;
+  `label`/`goto`; `match` (integers, characters, constants, strings, ranges,
+  alternatives, `*`, `_` and `when` guards).
 - **Locals:** `with A B ... in ... end`. A name pushes its cell's address, as in L2.
-- **Words:** `&NAME` word pointers, and words used before their definition.
+- **Words:** `&NAME` word pointers, words used before their definition, and words
+  named as a form (`with`, `if`, ...), which replace it where they are seen.
 - **Literals:**
   - integers: decimal, `0x`, `0b`, `0o`, with `_` separators;
   - characters: `'a'`, `'\n'`, `'\x41'`, UTF-8;
-  - strings with escapes, deduplicated as in L2.
-- **Runtime:** the built-in `syscall`, an `:asm _start` of the program's own, and
-  l2c's runtime symbols (`print_buf`, `persistent`, ...).
+  - strings with escapes, deduplicated as in L2;
+  - lists: `[ ... ]` and `{ 1 2 3 }:N`.
+- **Directives:** `ifdef`, `ifndef`, `elsedef`, `endif`, `define`, and
+  `flags "..."` (its `-I` and `-D` options).
+- **Runtime:** the built-in `syscall`, `here`, `CT` (0), an `:asm _start` of the
+  program's own, and l2c's runtime symbols (`print_buf`, `persistent`, ...).
 - **Errors:** they name the file and line, for example
   `l2s: err.sl:2: unknown word: frob`.
+
+A program that calls C functions is linked with libc:
+
+```bash
+ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
+```
 
 ## Performance
 
 `l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
-a push that the next instruction pops. Built by itself, it compiles its own 1,700
-lines in about 12 ms. l2c builds the same source into a program of about the same
-speed at `-O0`.
+a push that the next instruction pops. Its dictionary is a hash table. Built by
+itself, it compiles its own 3,500 lines in about 20 ms, and `hello.sl` with the
+stdlib in under 10 ms.
 
 ## How far it gets
 
@@ -73,7 +96,7 @@ speed at `-O0`.
   `l2c` at any `-O` level, or by the Python compiler, writes the same text.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged. `hello.sl` works.
-- 109 of the repository's test programs compile with it and print what they should.
+- 147 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
@@ -89,11 +112,9 @@ That is what blocks the rest of the stdlib:
 - the DSLs: `control.sl`, `arr.sl`, `lambda.sl`, `meta.sl`, `macro_switch.sl`, ...
 
 Also missing:
-- `extern` C functions, and linking with libc;
-- `struct`, `match`, list literals;
-- `ifdef`/`define`/`flags`/`cimport`, `here`, `CT`, floats;
-- l2c's `end`-counting rules for else-if chains (only the basic chain rule is
-  taken).
+- floating-point literals;
+- structs passed to or returned from C functions by value, and `callback`;
+- `cimport`, `import ... as`, and l2c's command-line options.
 
 ## Tests
 

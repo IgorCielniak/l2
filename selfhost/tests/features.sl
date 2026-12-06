@@ -120,7 +120,76 @@ word consts-and-inline
     4 for r@ twice putn end sp kept plain + putn cr
 end
 
+# a redefinition: used everywhere, also by the calls before it; one of a
+# lower priority is not
+word which 1 end
+word use-which which end
+word which 2 end
+priority -1 word which 3 end
+
+struct Pt
+    field x 8
+    field y 8
+end
+
+cstruct Pair
+    cfield a char
+    cfield b long
+end
+
+word classify
+    match
+        [0] => 0
+        [1 | 2] => 12
+        [10..20] => 1020
+        ['a'] => 97
+        [ten] => 10
+        [*] when 100 > => 100
+        [_] => -1
+    end
+end
+
+word greet
+    match
+        ["hi"] => 1
+        ["bye" | "ciao"] => 2
+        [_] => 0
+    end
+end
+
+define FEATURE
+ifdef FEATURE
+word feature 1 end
+elsedef
+word feature 0 end
+endif
+ifndef FEATURE
+word feature 9 end
+endif
+
+# an else-chain on one line, closed by one end; and with an end each
+word chain-one
+    dup 0 < if drop 1 else dup 0 == if drop 2 else drop 3 end
+end
+
+word chain-split
+    dup 0 > if drop 1 else dup 0 == if drop 2 else drop 3 end 10 + end
+end
+
+word newer
+    use-which putn sp which putn sp
+    Pt.size putn sp Pair.size putn sp Pair.b.offset putn sp
+    [ 1 2 3 + ] dup @ putn sp dup 8 + @ putn sp 16 + @ putn sp
+    { 7 8 }:3 dup @ putn sp dup 16 + @ putn sp 24 + @ putn cr
+    0 classify putn sp 2 classify putn sp 15 classify putn sp 'a' classify putn sp
+    10 classify putn sp 500 classify putn sp 50 classify putn cr
+    "hi" greet putn sp "ciao" greet putn sp "x" greet putn sp feature putn cr
+    -4 chain-one putn sp 0 chain-one putn sp 4 chain-one putn sp
+    5 chain-split putn sp 0 chain-split putn sp -5 chain-split putn cr
+end
+
 word main
+    newer
     5 fact putn sp 3 4 hyp2 putn sp 9 &sq call putn cr
     shadow
     3 early putn sp 20 early putn cr

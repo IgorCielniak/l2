@@ -349,6 +349,26 @@
     mov [r12], rax
 } ;
 
+# a b -- the smaller
+:asm min {
+    mov rax, [r12]
+    add r12, 8
+    mov rbx, [r12]
+    cmp rbx, rax
+    cmovg rbx, rax
+    mov [r12], rbx
+} ;
+
+# a b -- the larger
+:asm max {
+    mov rax, [r12]
+    add r12, 8
+    mov rbx, [r12]
+    cmp rbx, rax
+    cmovl rbx, rax
+    mov [r12], rbx
+} ;
+
 # addr len prot flags fd offset -- result
 :asm sys-mmap {
     mov r9, [r12]

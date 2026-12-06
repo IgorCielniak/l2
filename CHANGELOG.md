@@ -15,6 +15,13 @@ numbers: a build is the commit it comes from, which both compilers print with
   errors with file and line. It compiles the stdlib's `stdlib.sl` (macros of a quotation,
   else-if chains, the built-in `syscall`), with a copy of the stdlib in
   `selfhost/stdlib` for `selfhost/hello.sl`.
+- `selfhost/l2s.sl` takes more of the language: `extern` C functions (l2c's calling
+  sequence; programs linked with libc), `struct`/`cstruct`/`cunion`, runtime `match`,
+  `[ ... ]` and `{ ... }` lists, `ifdef`/`ifndef`/`elsedef`/`endif`/`define` and
+  `flags`, `here`, `CT`, priorities and redefinitions as in l2c (a definition seen
+  from its end on), words named as forms, l2c's `end` rules for else-if chains,
+  `;` comments in `:asm` bodies, quoted import paths and imports from its own
+  directory; its dictionary is a hash table. 147 test programs compile with it.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

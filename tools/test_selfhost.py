@@ -29,6 +29,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
@@ -106,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "2 2 16 16 8 2 1 5 3 8 0", "0 12 1020 97 1020 100 -1", "1 2 0 1", "1 2 3 1 12 13",
     "120 25 81", "1 10 2 11 1", "3 -1", "54321", "21 21 21 ", "5", "531", "321", "98654", "43",
     "255 5 15 1000000 -7 7 -1 -16", "65 10 65 39 92 233 0 34", 'tab\there "q" back\\slash', "multi", "line",
     "1 3 0", "3", "3", "10 hi", "7 42 0 7 6 100", "8642 3"]).encode()
@@ -139,11 +141,19 @@ class Bootstrap:
         return subprocess.run([str(compiler)], input=source.read_text(encoding="utf-8"), capture_output=True,
                               text=True, timeout=60)
 
-    def link(self, asm: str, name: str) -> Path:
+    def link(self, asm: str, name: str, check: bool = True) -> Optional[Path]:
+        """Assembles and links; a program that calls C functions is linked
+        with libc (and libm).  Without check, None when ld fails."""
         path = self.tmp / f"{name}.asm"
         path.write_text(asm, encoding="utf-8")
         subprocess.run(["nasm", "-f", "elf64", str(path), "-o", str(self.tmp / f"{name}.o")], check=True)
-        subprocess.run(["ld", str(self.tmp / f"{name}.o"), "-o", str(self.tmp / name)], check=True)
+        libc = ["-dynamic-linker", "/lib64/ld-linux-x86-64.so.2", "-lc", "-lm"] if "\nextern " in asm else []
+        linked = subprocess.run(["ld", str(self.tmp / f"{name}.o"), "-o", str(self.tmp / name)] + libc,
+                                capture_output=not check)
+        if linked.returncode != 0:
+            if check:
+                raise subprocess.CalledProcessError(linked.returncode, linked.args)
+            return None
         return self.tmp / name
 
 
@@ -217,7 +227,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 109
+    PASSING = 147
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -247,7 +257,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                     capture_output=True, text=True, timeout=60)
             if result.returncode != 0:
                 continue
-            program = self.boot.link(result.stdout, "suite")
+            # (a program calling functions of a library besides libc is not
+            # linked: its library is l2c's)
+            program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout)
+            if program is None:
+                continue
             stdin = source.with_suffix(".stdin")
             run = subprocess.run([str(program)], cwd=ROOT, capture_output=True, timeout=30,
                                  input=stdin.read_bytes() if stdin.exists() else b"")
@@ -272,7 +286,6 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             prims + "word main 1 if 2\n": "l2s: err.sl:3: unexpected end of file\n",
             prims + "word main break end\n": "l2s: err.sl:2: outside a loop: break\n",
             prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',
-            "word f end\nword f end\n": "l2s: err.sl:2: already defined: f\n",
             "word f end\n": "l2s: no main\n",
             "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",
             "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
@@ -283,7 +296,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "inline word f f end\n": "l2s: err.sl:1: recursive inline word: f\n",
             "word main k end\nconst k 1\n": "l2s: err.sl:1: used before its definition: k\n",
             "const k k\nword main k end\n": "l2s: err.sl:2: recursive const: k\n",
-            "const k 1\nword main &k end\n": "l2s: err.sl:2: a const or inline word has no address: k\n",
+            "const k 1\nword main &k end\n": "l2s: err.sl:2: a const, macro or compile-time word has no address: k\n",
             "const a-b 1\n": "l2s: err.sl:1: invalid const name: a-b\n",
         })
 

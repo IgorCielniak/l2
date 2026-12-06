@@ -809,14 +809,16 @@ compiles with it.
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
   escapes and `#` comments; the source on stdin.
-- `selfhost/l2s.sl` adds `import`, `const`, macros of a quotation, `inline` words,
-  else-if chains, `for` (with `r@`), `begin ... again`, `break`, `continue`, `ret`,
-  `label`/`goto`, `with` locals, `&NAME` word pointers, words used before their
-  definition, characters (`'a'`, `'\n'`, `'\x41'`), string escapes, hex, binary and
-  octal integers with `_` separators, and errors that name the file and line. It takes the file to compile
-  as its argument (or reads stdin), and copies small `:asm` words where they are
-  called, as l2c does. Compile-time code (other macros, `immediate` and
-  `compile-only` words) is not taken: 109 of the test programs compile with it.
+- `selfhost/l2s.sl` adds most of the language besides compile-time code: `import`,
+  `const`, macros of a quotation, `inline` words, priorities and redefinitions,
+  `extern` C functions, `struct`/`cstruct`/`cunion`, else-if chains with l2c's
+  `end` rules, `for`, `begin ... again`, `break`, `continue`, `ret`, `label`/`goto`,
+  `with` locals, `match`, list literals, `&NAME` word pointers, characters,
+  escapes, hex, binary and octal integers, `ifdef`/`define`/`flags`, and errors
+  that name the file and line. It takes the file to compile as its argument (or
+  reads stdin), and copies small `:asm` words where they are called, as l2c does.
+  Compile-time code (other macros, `immediate` and `compile-only` words) is not
+  taken: 147 of the test programs compile with it.
 
 ```bash
 cd selfhost

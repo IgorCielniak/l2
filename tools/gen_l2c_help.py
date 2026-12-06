@@ -38,7 +38,20 @@ def python_help() -> str:
     os.environ["COLUMNS"] = "80"
     os.environ["NO_COLOR"] = "1"
     os.environ.pop("FORCE_COLOR", None)
+    import argparse
     import l2_main
+
+    # An option with a short and a long name and a value: `-I, --include X`
+    # (Python 3.13 on); 3.12 writes `-I X, --include X`.  The same on all.
+    def invocation(self, action):
+        if not action.option_strings:
+            return " ".join(self._metavar_formatter(action, self._get_default_metavar_for_positional(action))(1))
+        if action.nargs == 0:
+            return ", ".join(action.option_strings)
+        return ", ".join(action.option_strings) + " " + self._format_args(
+            action, self._get_default_metavar_for_optional(action))
+
+    argparse.HelpFormatter._format_action_invocation = invocation
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         try:

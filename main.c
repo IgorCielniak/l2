@@ -16802,10 +16802,12 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
 /* ---- The SSA form (-O3, l2c only) ---------------------------------------
  * A word whose code, with the words it inlines, is stack code the form
  * models (the words the stack cache models, literals, `with` locals,
- * if/else, loops, for loops, match (on strings too), calls of words and C
- * functions (variadic ones too), and calls of words whose effect is not
- * known, `call` of an address and pick at a depth not known among them:
- * the stack in memory for them, as at -O2) is compiled through an SSA form: the
+ * if/else, loops, for loops, match (on strings too, guards of any code but
+ * a return), calls of words and C functions (variadic ones too), and calls
+ * of words whose effect is not known, `call` of an address and pick at a
+ * depth not known among them: the stack in memory for them, as at -O2, as
+ * at a join of ways at different depths; `jmp`, the caller's return stack
+ * cells, `with` locals whose addresses are taken) is compiled through an SSA form: the
  * data stack and the return stack become values, `with` locals variables,
  * each label a block whose parameters are what the stacks and the locals
  * hold there; registers are then handed out by linear scan.  Any other word
@@ -16852,13 +16854,13 @@ typedef enum {
     IRK_CONST, IRK_ENTRY, IRK_PARAM, IRK_ADD, IRK_SUB, IRK_MUL, IRK_AND, IRK_OR, IRK_XOR, IRK_SHL, IRK_SHR,
     IRK_SAR, IRK_NEG, IRK_BNOT, IRK_DIV, IRK_MOD, IRK_CMP, IRK_LOAD, IRK_LOADB, IRK_STORE, IRK_STOREB, IRK_ADDR,
     IRK_MIN, IRK_MAX, IRK_UMIN, IRK_UMAX, IRK_ABS, IRK_SLOAD, IRK_PUT, IRK_RPUT, IRK_CALL, IRK_RLOAD, IRK_RPOP,
-    IRK_ADJ, IRK_SYSCALL, IRK_SEL, IRK_RCALL, IRK_RRES
+    IRK_ADJ, IRK_SYSCALL, IRK_SEL, IRK_RCALL, IRK_RRES, IRK_FRAME
 } IrKind;
 
 static const char *const ir_kind_names[] = {"const", "entry", "param", "add", "sub", "mul", "and", "or", "xor",
                                             "shl", "shr", "sar", "neg", "bnot", "div", "mod", "cmp", "load",
                                             "loadb", "store", "storeb", "addr", "min", "max", "umin", "umax",
-                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj", "syscall", "sel", "rcall", "rres"};
+                                            "abs", "sload", "put", "rput", "call", "rload", "rpop", "adj", "syscall", "sel", "rcall", "rres", "frame"};
 
 typedef struct {
     IrKind kind;
@@ -16882,6 +16884,8 @@ typedef struct {
     int reads, moves;
     /* syscall: an :asm word's code on registers in its place (k unused) */
     struct IrAsmRegs *rasm;
+    /* call: `jmp` to the address a (the word ends there) */
+    bool jump;
 } IrValue;
 VEC_DECL(IrValueVec, IrValue);
 
@@ -16927,6 +16931,7 @@ typedef struct {
      * code joins, a way from another start takes the block's as its own,
      * all its cells where r12 says, as code at -O2 has them) */
     int dyn;
+    int roff;       /* cells of the caller's return stack taken (r13 moved up by as many) */
 } IrState;
 
 #define IR_LOCAL(k) (-2 - (k))
@@ -16960,6 +16965,8 @@ typedef struct {
     StrMap minbase;        /* label -> entry cells its block takes (after a restart) */
     StrMap memmode;        /* label -> its block reads the cells below from memory (after a restart) */
     StrMap flat;           /* label -> its block has the data stack all in memory (after a restart) */
+    StrMap dynjoin;        /* label -> the ways into its block leave the stack at depths that differ:
+                            * all in memory, r12 where each way leaves it (a start for `off`) */
     int cur;               /* the block being built, -1: unreachable code */
     IrState st;
     IntVec entry;          /* entry cell -> its value, -1 */
@@ -16976,9 +16983,28 @@ typedef struct {
      * known either) */
     int dyn_count;
     bool dynamic;
+    /* a `with` local's address is taken as a value: the locals in the
+     * frame's first slots, read and written through their addresses (kept
+     * over restarts); how many */
+    bool mem_locals;
+    int nframe_locals;
     Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
     IntVec lists;           /* list literals open: the stack's depth at `[` and its block, in pairs */
 } IrBuilder;
+
+static void ir_fail(IrBuilder *b, char *why);
+
+/* A local's address taken as a value (why: what with): the word again,
+ * its locals in memory. */
+static void ir_local_escapes(IrBuilder *b, char *why) {
+    if (!b->mem_locals) {
+        free(why);
+        b->mem_locals = true;
+        b->restart = true;
+        return;
+    }
+    ir_fail(b, why);
+}
 
 static void ir_fail(IrBuilder *b, char *why) {
     if (!b->fail) b->fail = why;
@@ -16991,6 +17017,7 @@ static void ir_state_copy(IrState *dst, const IrState *src) {
     dst->off = src->off;
     dst->mem = src->mem;
     dst->dyn = src->dyn;
+    dst->roff = src->roff;
     VEC_INIT(&dst->vals);
     VEC_INIT(&dst->rvals);
     VEC_INIT(&dst->locals);
@@ -17015,7 +17042,7 @@ static bool ir_frames_same(const IrState *a, const IrState *c) {
 }
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL};
+    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL, false};
     VEC_PUSH(&b->values, v);
     return (int)b->values.len - 1;
 }
@@ -17040,7 +17067,7 @@ static int ir_entry(IrBuilder *b, int k) {
     if (g_ir_regmode && k >= g_ir_reg_in) ir_fail(b, str_dup("reads below its arguments"));
     while ((int)b->entry.len <= k) VEC_PUSH(&b->entry, -1);
     if (b->entry.data[k] < 0) {
-        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL};
+        IrValue v = {IRK_ENTRY, 0, -1, -1, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL, false};
         VEC_PUSH(&b->values, v);
         b->entry.data[k] = (int)b->values.len - 1;
     }
@@ -17121,6 +17148,7 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     for (size_t i = 0; i < from->frames.len; i++) VEC_PUSH(&s.frames, from->frames.data[i]);
     s.off = from->off;
     s.dyn = from->dyn;
+    s.roff = from->roff;
     s.mem = from->mem || (t->label && strmap_get(&b->memmode, t->label));
     VEC_INIT(&s.vals);
     VEC_INIT(&s.rvals);
@@ -17165,12 +17193,7 @@ static int ir_depth(const IrState *s) { return (int)s->vals.len - s->base - s->o
  * the current state. */
 static void ir_link(IrBuilder *b, int which, int blk) {
     IrBlock *t = &b->blocks[blk];
-    if (t->has_state && b->st.dyn != t->state.dyn) {
-        /* a way from another start: the stack as deep as the block has it
-         * (its cells where r12 says) */
-        b->st.off = t->state.off + ((int)b->st.vals.len - b->st.base) - ((int)t->state.vals.len - t->state.base);
-        b->st.dyn = t->state.dyn;
-    }
+    bool made = !t->has_state;
     if (!t->has_state) {
         if (t->label && strmap_get(&b->flat, t->label)) {
             /* the stack all in memory there */
@@ -17178,6 +17201,12 @@ static void ir_link(IrBuilder *b, int which, int blk) {
             memset(&s, 0, sizeof s);
             s.off = b->st.off + b->st.base - (int)b->st.vals.len;
             s.dyn = b->st.dyn;
+            s.roff = b->st.roff;
+            if (strmap_get(&b->dynjoin, t->label)) {
+                s.off = 0;
+                s.dyn = ++b->dyn_count;
+                b->dynamic = true;
+            }
             s.base = 0;
             s.mem = true;
             s.nlocals = b->st.nlocals;
@@ -17195,13 +17224,29 @@ static void ir_link(IrBuilder *b, int which, int blk) {
             ir_block_state(b, blk, &b->st, base);
             t = &b->blocks[blk];
         }
-    } else if (!t->flat) {
+    }
+    if (b->st.dyn != t->state.dyn || (t->label && strmap_get(&b->dynjoin, t->label))) {
+        /* a way from another start: the stack as deep as the block has it
+         * (its cells where r12 says) */
+        b->st.off = t->state.off + ((int)b->st.vals.len - b->st.base) - ((int)t->state.vals.len - t->state.base);
+        b->st.dyn = t->state.dyn;
+    }
+    if (!made && !t->flat) {
+        if (ir_depth(&b->st) != ir_depth(&t->state) && b->st.rvals.len == t->state.rvals.len
+            && ir_frames_same(&b->st, &t->state) && t->label && !g_ir_regmode && !b->lists.len) {
+            /* depths that differ (a loop that leaves cells each round):
+             * the block's stack all in memory, a start of its own */
+            strmap_set(&b->flat, t->label, (void *)1);
+            strmap_set(&b->dynjoin, t->label, (void *)1);
+            b->restart = true;
+            return;
+        }
         if (ir_depth(&b->st) != ir_depth(&t->state) || b->st.rvals.len != t->state.rvals.len
-            || !ir_frames_same(&b->st, &t->state)) {
-            ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %zu "
-                                  "and %zu, locals %d and %d)", t->label ? t->label : "a branch", ir_depth(&b->st),
-                                  ir_depth(&t->state), b->st.rvals.len, t->state.rvals.len, b->st.nlocals,
-                                  t->state.nlocals));
+            || b->st.roff != t->state.roff || !ir_frames_same(&b->st, &t->state)) {
+            ir_fail(b, str_printf("the stacks or locals differ where code joins (%s: depth %d and %d, return stack %d "
+                                  "and %d, locals %d and %d)", t->label ? t->label : "a branch", ir_depth(&b->st),
+                                  ir_depth(&t->state), (int)b->st.rvals.len - b->st.roff,
+                                  (int)t->state.rvals.len - t->state.roff, b->st.nlocals, t->state.nlocals));
             return;
         }
         /* After a call that moved r12 on one way and not the other (a
@@ -17260,7 +17305,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
     t = &b->blocks[blk];
     if (t->flat && (b->st.base || b->st.vals.len)) {
         /* Write this way's values back on the way: a block of its own. */
-        if (ir_depth(&b->st) != ir_depth(&t->state)) {
+        if (ir_depth(&b->st) != ir_depth(&t->state) || b->st.roff != t->state.roff) {
             ir_fail(b, str_printf("the stack is not the same depth where code joins (%s)", t->label ? t->label : "?"));
             return;
         }
@@ -17276,7 +17321,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
         for (int i = 0; i < n; i++) {
             int v = b->st.vals.data[i];
             if (IR_IS_LOCAL(v)) {
-                ir_fail(b, str_dup("a local's address where code joins"));
+                ir_local_escapes(b, str_dup("a local's address where code joins"));
                 break;
             }
             ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
@@ -17341,9 +17386,24 @@ static void ir_branch(IrBuilder *b, int cond, int then, int otherwise) {
 
 static void ir_ret(IrBuilder *b) {
     IrBlock *cur = &b->blocks[b->cur];
-    if (b->st.rvals.len) {
+    if (b->st.rvals.len && (g_ir_regmode || b->st.nlocals >= 0)) {
         ir_fail(b, str_dup("leaves values on the return stack"));
         return;
+    }
+    if (b->st.rvals.len) {
+        /* (left for the caller, as at -O2) */
+        int m = (int)b->st.rvals.len;
+        for (int i = 0; i < m; i++) {
+            if (IR_IS_LOCAL(b->st.rvals.data[i])) {
+                ir_local_escapes(b, str_dup("leaves a local's address on the return stack"));
+                return;
+            }
+            ir_insn(b, IRK_RPUT, b->st.rvals.data[i], -1, -(i + 1));
+        }
+        ir_insn(b, IRK_RPOP, -1, -1, -m);
+        b->st.rvals.len = 0;
+        b->dynamic = true;
+        cur = &b->blocks[b->cur];
     }
     if (b->st.nlocals >= 0) {
         ir_fail(b, str_dup("returns inside a `with` block"));
@@ -17376,7 +17436,7 @@ static void ir_ret(IrBuilder *b) {
     }
     for (size_t i = 0; i < b->st.vals.len; i++) {
         if (IR_IS_LOCAL(b->st.vals.data[i])) {
-            ir_fail(b, str_dup("returns a local's address"));
+            ir_local_escapes(b, str_dup("returns a local's address"));
             return;
         }
         VEC_PUSH(&cur->ret_vals, b->st.vals.data[i]);
@@ -17547,24 +17607,34 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
             case OP_MATCH_LEAVE:
                 continue;     /* nothing at run time */
             case OP_MATCH_SELECT: {
-                /* a cell matched; guards of words and integers only */
-                RtMatchPlan plan = rt_match_plan(b->ctx->dictionary, (MatchSpec *)op.data.ptr);
-                bool ok = true;
-                for (size_t c = 0; c < plan.n && ok; c++) {
-                    /* (on a string: its tests strings, of 256 bytes at most, or anything) */
-                    for (size_t k = 0; plan.is_str && k < plan.clauses[c].n && ok; k++) {
-                        RtMatchTest *t = &plan.clauses[c].tests[k];
-                        ok = t->kind == 3 || (t->kind == 2 && t->len <= 256);
+                /* a cell matched; its guards' code flattened (in a copy of the match) */
+                MatchSpec *spec = (MatchSpec *)op.data.ptr;
+                bool guards = false;
+                for (size_t c = 0; c < spec->len; c++) if (spec->clauses[c].guard) guards = true;
+                if (guards) {
+                    MatchSpec *copy = (MatchSpec *)xmalloc(sizeof(MatchSpec));
+                    *copy = *spec;
+                    copy->clauses = (MatchClause *)xmalloc((spec->len + 1) * sizeof(MatchClause));
+                    copy->cap = spec->len;
+                    for (size_t c = 0; c < spec->len; c++) {
+                        copy->clauses[c] = spec->clauses[c];
+                        if (!spec->clauses[c].guard) continue;
+                        /* (a guard: no `ret` or `jmp` out of it) */
+                        OpVec *g = (OpVec *)spec->clauses[c].guard;
+                        for (size_t k = 0; k < g->len; k++) {
+                            Op *gop = &g->data[k];
+                            if (gop->kind == OP_RET || (gop->kind == OP_WORD && gop->data.word
+                                                        && strcmp(gop->data.word, "jmp") == 0)) {
+                                ir_fail(b, str_dup("a match with a guard that returns"));
+                                return false;
+                            }
+                        }
+                        OpVec *flat = (OpVec *)xmalloc(sizeof(OpVec));
+                        VEC_INIT(flat);
+                        if (!ir_flatten(b, (OpVec *)spec->clauses[c].guard, flat, stack, depth, suffix)) return false;
+                        copy->clauses[c].guard = flat;
                     }
-                    OpVec *g = plan.clauses[c].guard;
-                    for (size_t k = 0; g && k < g->len && ok; k++) {
-                        Op *gop = &g->data[k];
-                        if (!(gop->kind == OP_WORD || (gop->kind == OP_LITERAL && gop->lit_kind == LIT_INT))) ok = false;
-                    }
-                }
-                if (!ok) {
-                    ir_fail(b, str_dup("a match with a guard of more than words, or on a long string"));
-                    return false;
+                    op.data.ptr = spec = copy;
                 }
                 break;
             }
@@ -17576,6 +17646,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 }
                 if (word->with_op != WITH_NONE || sc_word_op(word) >= 0) break;
                 if (word->asm_def && word->asm_def == g_builtin_syscall_def && !word->definition) break;
+                if (word->in_place && strcmp(word->name, "CT") == 0) break;     /* (0 at run time) */
                 char *pushed = ir_label_word(word);
                 if (pushed) {
                     free(pushed);
@@ -17592,6 +17663,12 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 int copies = 0;
                 for (size_t k = 0; k < stack->len; k++) if (strcmp(stack->data[k], word->name) == 0) copies++;
                 bool self_once = copies == 1 && stack->len && strcmp(stack->data[0], word->name) == 0 && depth == 0;
+                /* (a word ending in a `jmp` is called, as at -O2: the jump ends
+                 * that word; an `inline` one's ends the caller there too) */
+                for (size_t k = 0; callee && small && !word->inline_def && k < callee->body.len; k++) {
+                    Op *jop = &callee->body.data[k];
+                    if (jop->kind == OP_WORD && jop->data.word && strcmp(jop->data.word, "jmp") == 0) small = false;
+                }
                 if (callee && !word->compile_only && !word->is_extern && !word->in_place && small
                     && depth < IR_INLINE_DEPTH && (!copies || self_once)) {
                     /* inlined, if its code is what the form takes */
@@ -17622,7 +17699,12 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     free(b->fail);
                     b->fail = NULL;
                 }
-                if (!ir_callable(word, NULL, NULL) && !ir_dynamic_callable(word)) {
+                if (strcmp(word->name, "get_addr") == 0) {
+                    /* (a `jmp` back there would find the registers as the code left them) */
+                    ir_fail(b, str_dup("takes the address of its own code (get_addr)"));
+                    return false;
+                }
+                if (!ir_callable(word, NULL, NULL) && !ir_dynamic_callable(word) && strcmp(word->name, "jmp") != 0) {
                     ir_fail(b, str_printf("calls %s (its effect is not known)", word->name));
                     return false;
                 }
@@ -17721,7 +17803,7 @@ static int ir_compare(IrBuilder *b, int cc, int x, int y) {
 static int ir_pop_value(IrBuilder *b) {
     int v = ir_pop(b);
     if (IR_IS_LOCAL(v)) {
-        ir_fail(b, str_dup("a local's address used as a value"));
+        ir_local_escapes(b, str_dup("a local's address used as a value"));
         return ir_const(b, 0);
     }
     return v;
@@ -17737,7 +17819,7 @@ static void ir_rcall(IrBuilder *b, Word *word, IrRegWord *rw) {
     for (int i = 0; i < rw->in; i++) {
         int v = ir_pop(b);
         if (IR_IS_LOCAL(v)) {
-            ir_fail(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, str_dup("a local's address passed to a call"));
             return;
         }
         args[i] = v;     /* args[0]: the top */
@@ -17841,7 +17923,7 @@ static void ir_rasm(IrBuilder *b, IrAsmRegs *ra, int in, int out) {
     for (int i = 0; i < in; i++) {
         int v = ir_pop(b);
         if (IR_IS_LOCAL(v)) {
-            ir_fail(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, str_dup("a local's address passed to a call"));
             return;
         }
         vals[i] = v;    /* vals[0]: the top */
@@ -18063,7 +18145,49 @@ static IrRsReach ir_rs_reach(Dictionary *dict, Word *w) {
     return r;
 }
 
+/* `jmp`: the stacks in memory, then a jump to the address on top (the
+ * word there returns to this word's caller). */
+static void ir_jump_word(IrBuilder *b) {
+    if (g_ir_regmode || b->lists.len || b->st.nlocals >= 0) {
+        ir_fail(b, str_dup(g_ir_regmode ? "calls jmp (its effect is not known)"
+                           : b->lists.len ? "jumps in a list literal" : "jumps inside a `with` block"));
+        return;
+    }
+    int addr = ir_pop_value(b);
+    if (IR_IS_LOCAL(addr)) {
+        ir_local_escapes(b, str_dup("jumps to a local's address"));
+        return;
+    }
+    int n = (int)b->st.vals.len, base = b->st.base, m = (int)b->st.rvals.len;
+    for (int i = 0; i < n; i++) {
+        int v = b->st.vals.data[i];
+        if (IR_IS_LOCAL(v)) {
+            ir_local_escapes(b, str_dup("a local's address passed to a call"));
+            return;
+        }
+        IrValue *cell = &b->values.data[v];
+        if (!b->st.mem && cell->kind == IRK_ENTRY && cell->k == base - 1 - i) continue;
+        ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
+    }
+    for (int i = 0; i < m; i++) ir_insn(b, IRK_RPUT, b->st.rvals.data[i], -1, -(i + 1));
+    int call = ir_insn(b, IRK_CALL, addr, -1, base - n);
+    b->values.data[call].disp = m;
+    b->values.data[call].jump = true;
+    IrBlock *cur = &b->blocks[b->cur];
+    cur->term = IRT_RET;
+    cur->ret_base = 0;
+    cur->ret_mem = true;
+    cur->ret_off = 0;
+    VEC_INIT(&cur->ret_vals);
+    b->dynamic = true;
+    b->cur = -1;
+}
+
 static void ir_call(IrBuilder *b, Word *word) {
+    if (strcmp(word->name, "jmp") == 0 && word->asm_def && !word->definition) {
+        ir_jump_word(b);
+        return;
+    }
     IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
     if (rw && rw->in >= 0) {
         ir_rcall(b, word, rw);
@@ -18135,7 +18259,7 @@ static void ir_call(IrBuilder *b, Word *word) {
         for (int i = keep; i < n; i++) {
             int v = b->st.vals.data[i];
             if (IR_IS_LOCAL(v)) {
-                ir_fail(b, str_dup("a local's address passed to a call"));
+                ir_local_escapes(b, str_dup("a local's address passed to a call"));
                 return;
             }
             IrValue *cell = &b->values.data[v];
@@ -18157,7 +18281,7 @@ static void ir_call(IrBuilder *b, Word *word) {
     for (int i = 0; i < n; i++) {
         int v = b->st.vals.data[i];
         if (IR_IS_LOCAL(v)) {
-            ir_fail(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, str_dup("a local's address passed to a call"));
             return;
         }
         IrValue *cell = &b->values.data[v];
@@ -18191,6 +18315,11 @@ static void ir_call(IrBuilder *b, Word *word) {
 }
 
 static void ir_word(IrBuilder *b, Word *word) {
+    if (word->in_place && strcmp(word->name, "CT") == 0) {
+        /* whether code runs at compile time: not at run time */
+        ir_push(b, ir_const(b, 0));
+        return;
+    }
     if (word->with_op == WITH_ENTER) {
         if (b->st.nlocals < 0) b->st.nlocals = 0;
         VEC_PUSH(&b->st.frames, word->with_a);
@@ -18220,7 +18349,13 @@ static void ir_word(IrBuilder *b, Word *word) {
             ir_fail(b, str_dup("a local beyond its frame"));
             return;
         }
-        ir_push(b, IR_LOCAL(start + word->with_b));
+        int k = start + word->with_b;
+        if (b->mem_locals) {
+            if (k >= b->nframe_locals) b->nframe_locals = k + 1;
+            ir_push(b, ir_insn(b, IRK_FRAME, -1, -1, k));
+            return;
+        }
+        ir_push(b, IR_LOCAL(k));
         return;
     }
     if (word->asm_def && word->asm_def == g_builtin_syscall_def && !word->definition) {
@@ -18286,6 +18421,17 @@ static void ir_word(IrBuilder *b, Word *word) {
             case IRW_RPICK: {
                 int depth = ir_pop_value(b);
                 int64_t k;
+                if (ir_is_const(b, depth, &k) && k >= (int64_t)b->st.rvals.len && k < 1000000 && !g_ir_regmode) {
+                    /* a cell of the caller's, where r13 is */
+                    ir_push(b, ir_insn(b, IRK_RLOAD, -1, -1, k - (int64_t)b->st.rvals.len));
+                    return;
+                }
+                if (!ir_is_const(b, depth, &k) && !g_ir_regmode) {
+                    /* a depth not known: the word itself, the return stack in memory for it */
+                    ir_push(b, depth);
+                    ir_call(b, word);
+                    return;
+                }
                 if (!ir_is_const(b, depth, &k) || k < 0 || k >= (int64_t)b->st.rvals.len) {
                     ir_fail(b, str_dup("rpick of a value not pushed here"));
                     return;
@@ -18351,10 +18497,6 @@ static void ir_word(IrBuilder *b, Word *word) {
             IrKind kind = op <= SCO_XOR ? kinds[op - SCO_ADD]
                         : op == SCO_SHL ? IRK_SHL : op == SCO_SHR ? IRK_SHR : op == SCO_SAR ? IRK_SAR
                         : op == SCO_DIV ? IRK_DIV : IRK_MOD;
-            if ((kind == IRK_SHL || kind == IRK_SHR || kind == IRK_SAR) && !ir_is_const(b, y, NULL)) {
-                ir_fail(b, str_dup("a shift by a count not known"));
-                return;
-            }
             ir_push(b, ir_binary(b, kind, x, y));
             return;
         }
@@ -18385,7 +18527,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             if (IR_IS_LOCAL(addr)) {
                 int k = -2 - addr;
                 if (op == SCO_CFETCH) {
-                    ir_fail(b, str_dup("a byte of a local"));
+                    ir_local_escapes(b, str_dup("a byte of a local"));
                     return;
                 }
                 int v = b->st.locals.data[k];
@@ -18399,7 +18541,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             int value = ir_pop_value(b), addr = ir_pop(b);
             if (IR_IS_LOCAL(addr)) {
                 if (op == SCO_CSTORE) {
-                    ir_fail(b, str_dup("a byte of a local"));
+                    ir_local_escapes(b, str_dup("a byte of a local"));
                     return;
                 }
                 b->st.locals.data[-2 - addr] = value;
@@ -18409,6 +18551,16 @@ static void ir_word(IrBuilder *b, Word *word) {
             return;
         }
         case SCO_RFETCH: case SCO_FROMR: case SCO_RDROP: {
+            if (!b->st.rvals.len && !g_ir_regmode) {
+                /* the caller's cell, where r13 is */
+                if (op != SCO_RDROP) ir_push(b, ir_insn(b, IRK_RLOAD, -1, -1, 0));
+                if (op != SCO_RFETCH) {
+                    ir_insn(b, IRK_RPOP, -1, -1, 1);
+                    b->st.roff++;
+                    b->dynamic = true;
+                }
+                return;
+            }
             if (!b->st.rvals.len) {
                 ir_fail(b, str_dup("reads the caller's return stack"));
                 return;
@@ -18457,6 +18609,8 @@ static void ir_branch_dropping_n(IrBuilder *b, int cond, int then, int drop, int
 }
 
 static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan);
+static void ir_push_op(IrBuilder *b, Op *op);
+static void ir_build_ops(IrBuilder *b, OpVec *ops, Word **words);
 
 /* A runtime match on the cell on top: per clause its tests (a value, a
  * range, anything), then its guard (words run on a copy of the cell), the
@@ -18471,7 +18625,7 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
     }
     if (!b->st.vals.len) ir_push(b, ir_pop(b));     /* the cell on top, as a value */
     if (IR_IS_LOCAL(b->st.vals.data[b->st.vals.len - 1])) {
-        ir_fail(b, str_dup("a match on a local's address"));
+        ir_local_escapes(b, str_dup("a match on a local's address"));
         return;
     }
     const char *miss = spec->default_label ? spec->default_label : spec->end_label;
@@ -18504,18 +18658,17 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
         if (rc->guard && !b->fail && !b->restart && b->blocks[hit].has_state) {
             ir_start(b, hit);
             ir_push(b, b->st.vals.data[b->st.vals.len - 1]);
+            int before = ir_depth(&b->st), dyn = b->st.dyn;
             OpVec *g = rc->guard;
-            for (size_t k = 0; k < g->len && !b->fail; k++) {
-                Op *gop = &g->data[k];
-                if (gop->kind == OP_LITERAL) ir_push(b, ir_const(b, gop->data.i64));
-                else ir_word(b, dictionary_lookup(b->ctx->dictionary, gop->data.word));
-            }
-            if (!b->fail) {
+            ir_build_ops(b, g, NULL);
+            if (!b->fail && !b->restart && b->cur < 0) ir_fail(b, str_dup("a guard that does not end"));
+            if (!b->fail && !b->restart) {
                 int flag = ir_pop_value(b);
-                if (!b->st.vals.len) {
-                    ir_fail(b, str_dup("a guard that takes the matched cell"));
+                if (ir_depth(&b->st) != before - 1 || b->st.dyn != dyn) {
+                    ir_fail(b, str_dup("a guard that does not leave the matched cell and a flag"));
                     return;
                 }
+                if (!b->st.vals.len) ir_push(b, ir_pop_value(b));     /* (in memory after a call) */
                 ir_branch_dropping(b, flag, body, true, skip);
             }
         }
@@ -18535,7 +18688,7 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
 static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
     int len = ir_pop(b), addr = ir_pop(b);
     if (IR_IS_LOCAL(len) || IR_IS_LOCAL(addr)) {
-        ir_fail(b, str_dup("a match on a local's address"));
+        ir_local_escapes(b, str_dup("a match on a local's address"));
         return;
     }
     ir_push(b, addr);
@@ -18565,6 +18718,26 @@ static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
             ir_branch(b, cond, bytes, next);
             if (b->fail || b->restart) return;
             ir_start(b, bytes);
+            if (t->len > 256) {
+                /* a long one: repe cmpsb against the literal */
+                static char code[] = "repe cmpsb\nsete al\nmovzx eax, al";
+                static IrAsmRegs cmp = {3, {0, 1, 2}, {2, 3, 1}, {-1}, 8, code,
+                                        (1 << 1) | (1 << 2) | (1 << 3) | (1 << 8)};   /* (rcx rsi rdi rax) */
+                int lit = ir_insn(b, IRK_ADDR, -1, -1, 0);
+                b->values.data[lit].label = emit_string_literal(b->ctx, t->str);
+                int count = ir_const(b, (int64_t)t->len);
+                int at = b->st.vals.data[b->st.vals.len - 2];
+                int v = ir_insn(b, IRK_SYSCALL, -1, -1, 0);
+                IrValue *sv = &b->values.data[v];
+                sv->rasm = &cmp;
+                sv->nargs = 3;
+                sv->args[0] = at;
+                sv->args[1] = lit;
+                sv->args[2] = count;
+                ir_branch_dropping_n(b, ir_compare(b, 1, v, ir_const(b, 0)), hit, drop, next);
+                if (!b->fail && !b->restart) ir_start(b, next);
+                continue;
+            }
             for (size_t at = 0; at < t->len && !b->fail && !b->restart;) {
                 size_t step = t->len - at >= 8 ? 8 : 1;
                 int64_t want = 0;
@@ -18589,17 +18762,21 @@ static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
             ir_start(b, hit);
             ir_push(b, b->st.vals.data[b->st.vals.len - 2]);
             ir_push(b, b->st.vals.data[b->st.vals.len - 2]);
+            int before = ir_depth(&b->st), dyn = b->st.dyn;
             OpVec *g = rc->guard;
-            for (size_t k = 0; k < g->len && !b->fail; k++) {
-                Op *gop = &g->data[k];
-                if (gop->kind == OP_LITERAL) ir_push(b, ir_const(b, gop->data.i64));
-                else ir_word(b, dictionary_lookup(b->ctx->dictionary, gop->data.word));
-            }
-            if (!b->fail) {
+            ir_build_ops(b, g, NULL);
+            if (!b->fail && !b->restart && b->cur < 0) ir_fail(b, str_dup("a guard that does not end"));
+            if (!b->fail && !b->restart) {
                 int flag = ir_pop_value(b);
-                if (b->st.vals.len < 2) {
-                    ir_fail(b, str_dup("a guard that takes the matched cells"));
+                if (ir_depth(&b->st) != before - 2 || b->st.dyn != dyn) {
+                    ir_fail(b, str_dup("a guard that does not leave the matched cells and a flag"));
                     return;
+                }
+                if (b->st.vals.len < 2) {
+                    /* (in memory after a call) */
+                    int len = ir_pop_value(b), addr = ir_pop_value(b);
+                    ir_push(b, addr);
+                    ir_push(b, len);
                 }
                 ir_branch_dropping_n(b, flag, body, 2, skip);
             }
@@ -18611,6 +18788,37 @@ static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
     if (b->cur >= 0 && !b->fail && !b->restart) {
         b->st.vals.len -= 2;
         ir_jump(b, ir_label_block(b, miss));
+    }
+}
+
+static void ir_build_ops(IrBuilder *b, OpVec *ops, Word **words);
+
+/* A literal or a word's address pushed; a word run (a guard's ops). */
+static void ir_push_op(IrBuilder *b, Op *op) {
+    if (op->kind == OP_WORD) {
+        ir_word(b, dictionary_lookup(b->ctx->dictionary, op->data.word));
+    } else if (op->kind == OP_WORD_PTR) {
+        Word *target = dictionary_lookup(b->ctx->dictionary, op->data.word);
+        int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
+        if (target->is_extern) {
+            emit_extern(b->ctx, target->name);
+            b->values.data[addr].label = target->name;
+        } else {
+            b->values.data[addr].label = emit_word_label(b->ctx, target->name);
+        }
+        ir_push(b, addr);
+    } else if (op->lit_kind == LIT_FLOAT) {
+        int64_t bits;
+        memcpy(&bits, &op->data.f64, sizeof bits);
+        ir_push(b, ir_const(b, bits));
+    } else if (op->lit_kind == LIT_STRING) {
+        /* its address and length, as the plain code pushes them */
+        int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
+        b->values.data[addr].label = emit_string_literal(b->ctx, op->data.str);
+        ir_push(b, addr);
+        ir_push(b, ir_const(b, (int64_t)strlen(op->data.str)));
+    } else {
+        ir_push(b, ir_const(b, op->data.i64));
     }
 }
 
@@ -18630,6 +18838,22 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
         ir_insn(b, IRK_ADJ, -1, -1, -g_ir_reg_in);
         for (int k = 0; k < g_ir_reg_in; k++) ir_insn(b, IRK_PUT, ir_entry(b, k), -1, k);
     }
+    ir_build_ops(b, ops, b->words);
+    if (!b->fail && !b->restart && b->cur >= 0) ir_ret(b);
+    if (!b->fail && !b->restart && b->lists.len) ir_fail(b, str_dup("a list literal not closed"));
+    if (b->fail || b->restart) return false;
+    for (size_t i = 0; i < b->nblocks; i++) {
+        if (!b->blocks[i].started && b->blocks[i].preds.len) {
+            ir_fail(b, str_printf("a jump to %s, which is not reached in order", b->blocks[i].label ? b->blocks[i].label : "?"));
+            return false;
+        }
+    }
+    return true;
+}
+
+/* ops (flattened) built from the current block on; words: the words they
+ * name, looked up (or NULL). */
+static void ir_build_ops(IrBuilder *b, OpVec *ops, Word **words) {
     for (size_t i = 0; i < ops->len && !b->fail && !b->restart; i++) {
         Op *op = &ops->data[i];
         if (b->cur < 0) {
@@ -18641,35 +18865,11 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
             continue;
         }
         switch (op->kind) {
-            case OP_LITERAL:
-                if (op->lit_kind == LIT_FLOAT) {
-                    int64_t bits;
-                    memcpy(&bits, &op->data.f64, sizeof bits);
-                    ir_push(b, ir_const(b, bits));
-                } else if (op->lit_kind == LIT_STRING) {
-                    /* its address and length, as the plain code pushes them */
-                    int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
-                    b->values.data[addr].label = emit_string_literal(b->ctx, op->data.str);
-                    ir_push(b, addr);
-                    ir_push(b, ir_const(b, (int64_t)strlen(op->data.str)));
-                } else {
-                    ir_push(b, ir_const(b, op->data.i64));
-                }
+            case OP_LITERAL: case OP_WORD_PTR:
+                ir_push_op(b, op);
                 break;
-            case OP_WORD_PTR: {
-                Word *target = dictionary_lookup(b->ctx->dictionary, op->data.word);
-                int addr = ir_insn(b, IRK_ADDR, -1, -1, 0);
-                if (target->is_extern) {
-                    emit_extern(b->ctx, target->name);
-                    b->values.data[addr].label = target->name;
-                } else {
-                    b->values.data[addr].label = emit_word_label(b->ctx, target->name);
-                }
-                ir_push(b, addr);
-                break;
-            }
             case OP_WORD:
-                ir_word(b, b->words ? b->words[i] : dictionary_lookup(b->ctx->dictionary, op->data.word));
+                ir_word(b, words ? words[i] : dictionary_lookup(b->ctx->dictionary, op->data.word));
                 break;
             case OP_LABEL: {
                 int blk = ir_label_block(b, op->data.label);
@@ -18820,16 +19020,6 @@ static bool ir_build(IrBuilder *b, OpVec *ops) {
                 break;
         }
     }
-    if (!b->fail && !b->restart && b->cur >= 0) ir_ret(b);
-    if (!b->fail && !b->restart && b->lists.len) ir_fail(b, str_dup("a list literal not closed"));
-    if (b->fail || b->restart) return false;
-    for (size_t i = 0; i < b->nblocks; i++) {
-        if (!b->blocks[i].started && b->blocks[i].preds.len) {
-            ir_fail(b, str_printf("a jump to %s, which is not reached in order", b->blocks[i].label ? b->blocks[i].label : "?"));
-            return false;
-        }
-    }
-    return true;
 }
 
 /* ---- Passes over the SSA form ---- */
@@ -18964,7 +19154,7 @@ static void ir_drop_unused(IrBuilder *b) {
                 if (uses[v]) continue;
                 switch (val->kind) {
                     case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL:
-                    case IRK_SHR: case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_ADDR: case IRK_MIN:
+                    case IRK_SHR: case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_ADDR: case IRK_FRAME: case IRK_MIN:
                     case IRK_MAX: case IRK_UMIN: case IRK_UMAX: case IRK_ABS: case IRK_SEL: case IRK_SLOAD: case IRK_RLOAD:
                         break;
                     default:
@@ -19015,7 +19205,7 @@ static bool ir_speculable(IrValue *v) {
     switch (v->kind) {
         case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL: case IRK_SHR:
         case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_MIN: case IRK_MAX: case IRK_UMIN:
-        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_CONST:
+        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_CONST: case IRK_FRAME:
             return true;
         default:
             return false;
@@ -19655,7 +19845,7 @@ static bool ir_pure(IrKind k) {
     switch (k) {
         case IRK_ADD: case IRK_SUB: case IRK_MUL: case IRK_AND: case IRK_OR: case IRK_XOR: case IRK_SHL: case IRK_SHR:
         case IRK_SAR: case IRK_NEG: case IRK_BNOT: case IRK_CMP: case IRK_MIN: case IRK_MAX: case IRK_UMIN:
-        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_SEL: case IRK_DIV: case IRK_MOD:
+        case IRK_UMAX: case IRK_ABS: case IRK_ADDR: case IRK_SEL: case IRK_DIV: case IRK_MOD: case IRK_FRAME:
             return true;
         default:
             return false;
@@ -24278,6 +24468,17 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             return;
         }
         case IRK_CALL: {
+            if (val->jump) {
+                /* the address in rax (before the frame goes), then the jump */
+                const char *x = ir_get(L, val->a, "rax");
+                if (strcmp(x, "rax") != 0) ir_emitf(L, "    mov rax, %s", x);
+                if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
+                if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
+                else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
+                ir_emit_frame_end(L);
+                ir_emitf(L, "    jmp rax");
+                return;
+            }
             if (val->disp) ir_emitf(L, "    sub r13, %lld", (long long)(8 * val->disp));
             if (val->k > 0) ir_emitf(L, "    add r12, %lld", (long long)(8 * val->k));
             else if (val->k < 0) ir_emitf(L, "    sub r12, %lld", (long long)(-8 * val->k));
@@ -24397,6 +24598,24 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
         case IRK_SHL: case IRK_SHR: case IRK_SAR: {
             static const char *const ops[] = {"shl", "shr", "sar"};
             const char *d = ir_dest(L, v);
+            if (!ir_is_const(L->b, val->b, NULL)) {
+                /* a count not known: shifted in r15 by cl, rcx kept in r11 */
+                char *x = ir_src(L, val->a, "r15");
+                if (strcmp(x, "r15") != 0) ir_emitf(L, "    mov r15, %s", x);
+                free(x);
+                bool in_rcx = ir_in_reg(L, val->b, "rcx");
+                if (!in_rcx) {
+                    char *c = ir_src(L, val->b, "rcx");
+                    ir_emitf(L, "    mov r11, rcx");
+                    ir_emitf(L, "    mov rcx, %s", c);
+                    free(c);
+                }
+                ir_emitf(L, "    %s r15, cl", ops[val->kind - IRK_SHL]);
+                if (!in_rcx) ir_emitf(L, "    mov rcx, r11");
+                ir_emitf(L, "    mov %s, r15", d);
+                ir_store_dest(L, v, d);
+                return;
+            }
             int sh = (int)(L->b->values.data[val->b].k & 63);
             if (val->kind == IRK_SHL && sh >= 1 && sh <= 3 && !ir_in_reg(L, val->a, d)
                 && !ir_is_const(L->b, val->a, NULL) && L->loc[val->a] < IR_SLOT) {
@@ -24473,6 +24692,13 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
         case IRK_ADDR: {
             const char *d = ir_dest(L, v);
             ir_emitf(L, "    lea %s, [rel %s]", d, val->label);
+            ir_store_dest(L, v, d);
+            return;
+        }
+        case IRK_FRAME: {
+            /* a `with` local kept in the frame: its slot's address */
+            const char *d = ir_dest(L, v);
+            ir_emitf(L, "    lea %s, [rsp + %lld]", d, (long long)(8 * val->k));
             ir_store_dest(L, v, d);
             return;
         }
@@ -24969,8 +25195,10 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
  * call left: the stacks as they are (a word on the stack), or the call's
  * results in its registers (a register body calling one); -1 when none. */
 static int ir_tail_call(IrLower *L, IrBlock *blk) {
-    if (!emit_tail_calls || blk->term != IRT_RET || !blk->insns.len) return -1;
     IrBuilder *b = L->b;
+    if (blk->term == IRT_RET && blk->insns.len && b->values.data[blk->insns.data[blk->insns.len - 1]].jump)
+        return blk->insns.data[blk->insns.len - 1];     /* (`jmp`: always) */
+    if (!emit_tail_calls || blk->term != IRT_RET || !blk->insns.len) return -1;
     size_t i = blk->insns.len;
     int nres = 0;
     while (i > 0) {
@@ -25146,8 +25374,9 @@ static void ir_find_lea(IrLower *L) {
             if ((mv->kind != IRK_MUL && mv->kind != IRK_SHL) || mv->a < 0 || mv->b < 0) continue;
             int x;
             if (mv->kind == IRK_SHL) {
+                /* (a count not known: no lea) */
                 x = ir_is_const(b, mv->b, &m) && m >= 1 && m <= 3 ? mv->a : -1;
-                m = (int64_t)1 << m;
+                m = x >= 0 ? (int64_t)1 << m : 0;
             } else {
                 x = ir_is_const(b, mv->b, &m) ? mv->a : ir_is_const(b, mv->a, &m) ? mv->b : -1;
             }
@@ -25558,7 +25787,7 @@ static void ir_dump(IrBuilder *b, const char *name, IrLower *L) {
                 fprintf(stderr, " rel %s", val->label);
             /* a cell of either stack (from r12 or r13), or how far a call or adj moves r12 */
             if (val->kind == IRK_SLOAD || val->kind == IRK_PUT || val->kind == IRK_RLOAD || val->kind == IRK_RPUT
-                || val->kind == IRK_RPOP || val->kind == IRK_ADJ || val->kind == IRK_CALL)
+                || val->kind == IRK_RPOP || val->kind == IRK_ADJ || val->kind == IRK_CALL || val->kind == IRK_FRAME)
                 fprintf(stderr, " @%lld", (long long)val->k);
             if (val->c >= 0) fprintf(stderr, " + v%d * %d", val->c, val->scale);
             if (val->disp) fprintf(stderr, " + %lld", (long long)val->disp);
@@ -25697,6 +25926,7 @@ static void ir_builder_release(IrBuilder *b, OpVec *ops) {
     strmap_free(&b->minbase);
     strmap_free(&b->memmode);
     strmap_free(&b->flat);
+    strmap_free(&b->dynjoin);
     VEC_FREE(ops);
 }
 
@@ -25712,6 +25942,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     strmap_init(&b->minbase);
     strmap_init(&b->memmode);
     strmap_init(&b->flat);
+    strmap_init(&b->dynjoin);
     VEC_INIT(ops);
     StrVec stack;
     VEC_INIT(&stack);
@@ -26154,7 +26385,9 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     L.regmode = regmode;
     L.tail_call = -1;
     L.frame_head = -1;
-    if (regmode && !b->stack_calls && !ir_pass_off("ir_split_frame"))
+    /* (the locals kept in the frame: its first slots, the frame made at the start) */
+    L.nslots = b->mem_locals ? b->nframe_locals : 0;
+    if (regmode && !b->stack_calls && !b->mem_locals && !ir_pass_off("ir_split_frame"))
         L.frame_head = ir_split_frame(b, &L.in_frame, &L.is_head, &L.nheads);
     else {
         L.in_frame = ir_calloc(b->nblocks + 1, sizeof(bool));
@@ -26265,7 +26498,7 @@ static void ir_lower_word(IrBuilder *b, const char *name, FunctionEmitter *out, 
     if (g_ir_report) {
         const char *why = regmode ? NULL : (const char *)strmap_get(&g_ir_reg_why, name);
         fprintf(stderr, "[ir] %s: compiled%s (%zu blocks, %zu values, %d spilled)%s%s\n", name,
-                regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots,
+                regmode ? " with its arguments in registers" : "", b->order.len, b->values.len, L.nslots - (b->mem_locals ? b->nframe_locals : 0),
                 why ? "; on the stack: " : "", why ? why : "");
     }
     ir_lower(&L);
@@ -26484,7 +26717,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             IrBuilder b;
             OpVec ops;
             if (ir_build_word(ctx, def, &b, &ops) && b.dynamic) {
-                built_why = str_dup("calls a word whose effect is not known");
+                built_why = str_dup("its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)");
                 ir_builder_release(&b, &ops);
             } else if (!b.fail) {
                 int in = -1, out = -1;
@@ -27545,6 +27778,20 @@ static StrMap *emit_reachable_words(Parser *parser, Dictionary *dict) {
     return reach;
 }
 
+/* The words ops name onto work (a match's guards too). */
+static void emit_reach_ops(OpVec *body, StrVec *work) {
+    for (size_t k = 0; k < body->len; k++) {
+        Op *op = &body->data[k];
+        if ((op->kind == OP_WORD || op->kind == OP_WORD_PTR) && op->data.word) {
+            VEC_PUSH(work, str_dup(op->data.word));
+        } else if (op->kind == OP_MATCH_SELECT && op->data.ptr) {
+            MatchSpec *spec = (MatchSpec *)op->data.ptr;
+            for (size_t c = 0; c < spec->len; c++)
+                if (spec->clauses[c].guard) emit_reach_ops((OpVec *)spec->clauses[c].guard, work);
+        }
+    }
+}
+
 /* Adds the words reached from those in `work` to `reach`. */
 static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
     StrVec work = *work_vec;
@@ -27581,15 +27828,7 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
         strmap_set(reach, name, (void *)1);
         free(name);
         if (!word) continue;
-        if (word->definition) {
-            OpVec *body = &word->definition->body;
-            for (size_t k = 0; k < body->len; k++) {
-                Op *op = &body->data[k];
-                if ((op->kind == OP_WORD || op->kind == OP_WORD_PTR) && op->data.word) {
-                    VEC_PUSH(&work, str_dup(op->data.word));
-                }
-            }
-        }
+        if (word->definition) emit_reach_ops(&word->definition->body, &work);
         if (word->asm_def && word->asm_def->body) {
             for (const char *c = strstr(word->asm_def->body, "call"); c; c = strstr(c + 4, "call")) {
                 if (c != word->asm_def->body && !isspace((unsigned char)c[-1])) continue;

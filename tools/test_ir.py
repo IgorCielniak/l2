@@ -21,8 +21,12 @@ below them kept in registers), three put in place on registers (their
 arguments loaded first, their results written last), a C function
 (labs) and a word calling it, words that recurse, and one of two values in
 and two out.  Words call a word through its address (`call`: its effect
-not known to the SSA form), pick at a depth it does not know, call a
-variadic C function (snprintf) and match on strings.
+not known to the SSA form), pick and rpick at a depth it does not know,
+call a variadic C function (snprintf), shift by counts not known, run
+loops that leave a cell each round, jump to a word (`jmp`), leave a cell
+on the return stack for their caller and take one of their caller's,
+match on strings (one longer than 256 bytes) and with guards of control
+flow, and pass a local's address to a word or store a byte of a local.
 
     python3 tools/test_ir.py                  # 150 programs, seed 1
     python3 tools/test_ir.py -n 1000 --seed 7 -v
@@ -61,24 +65,43 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
     d = depth
     for _ in range(size):
         extra = rng.random()
-        if extra < 0.05 and d >= 2:
+        if extra < 0.08 and d >= 2:
             r = rng.random()
-            if r < 0.4:
+            if r < 0.15:
                 # a call through a word's address (its effect not known to the SSA form)
                 out.append("&dsub call")
                 d -= 1
-            elif r < 0.7:
+            elif r < 0.3:
                 # pick at a depth the SSA form does not know
                 out.append(f"zero @ {rng.randrange(min(d, 6))} + pick")
                 d += 1
-            else:
+            elif r < 0.42:
                 # a variadic C function: the length snprintf would write
                 out.append('0 0 "%ld:%ld" drop 4 pick 4 pick 2 snprintf nip nip')
                 d -= 1
+            elif r < 0.56:
+                # a shift by a count not known
+                out.append(f"over 63 band {rng.choice(['shl', 'shr', 'sar'])}")
+            elif r < 0.68 and IN_PR is False:
+                # a loop that leaves a cell each round (depths that differ where it joins)
+                n = rng.randint(0, 3)
+                out.append(f"0 {n} for r@ 3 * end" + " +" * n)
+                d += 1
+            elif r < 0.78:
+                # a word ending in a jump to another
+                out.append("tj")
+                d -= 1
+            elif r < 0.9:
+                # rpick at a depth not known
+                out.append(">r >r zero @ 1 + rpick r> r>")
+                d += 1
+            else:
+                # a word leaving a cell on the return stack, one taking it back
+                out.append(f"{rng.choice(CONSTANTS[:8])} rl rt +")
             continue
         if extra < 0.07 and d >= 1 and nest < 2:
             # a runtime match on a string
-            s1, s2 = rng.sample(["ab", "xyz", "q", "a longer string!", "exactly8"], 2)
+            s1, s2 = rng.sample(["ab", "xyz", "q", "a longer string!", "exactly8", "L" * 300], 2)
             arms = [gen_block(rng, d, rng.randint(1, 3), nest + 1, cells, helpers) for _ in range(3)]
             out.append(f'dup 1 band if "{s1}" else "{s2}" end match ["{s1}"] => {arms[0]} '
                        f'["{s2}" | "zz"] => {arms[1]} [_] => {arms[2]} end')
@@ -117,6 +140,13 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
                     out.append(f"v{cell} over 0 {rng.choice(COMPARE[:4])} if 7 else v{cell} @ 1 + end !")
                 else:
                     out.append(f"v{cell} 0 {rng.randint(0, 3)} for r@ + end !")
+            elif r < 0.68:
+                # a local's address used as a value: passed to a word, a byte of it stored
+                if rng.random() < 0.5:
+                    out.append(f"v{cell} bumpp v{cell} @")
+                else:
+                    out.append(f"v{cell} {rng.choice(CONSTANTS[:8])} c! v{cell} @")
+                d += 1
             elif d >= 1:
                 out.append(f"v{cell} swap !")
                 d -= 1
@@ -321,7 +351,9 @@ def gen_block(rng: random.Random, depth: int, size: int, nest: int, cells: int, 
         elif d >= 1 and nest < 2:
             # a runtime match on the top cell: values, a range, a guard, a default
             clauses = []
-            for pattern in rng.sample(["[0]", "[1 | 2]", "[3..9]", "[-5..-1]", "[100]", "[*] when 7 >"], 3):
+            for pattern in rng.sample(["[0]", "[1 | 2]", "[3..9]", "[-5..-1]", "[100]", "[*] when 7 >",
+                                       "[*] when dup 0 < if drop 1 else 3 band 2 == end",
+                                       "[*] when 0 swap 3 for over + end nip 20 >"], 3):
                 clauses.append(f"{pattern} => {gen_block(rng, d - 1, rng.randint(1, 4), nest + 1, cells, helpers)}")
             if rng.random() < 0.7:
                 clauses.append(f"[_] => {gen_block(rng, d - 1, rng.randint(1, 4), nest + 1, cells, helpers)}")
@@ -418,6 +450,19 @@ extern int snprintf(char* buf, long size, const char* fmt, ...)
 #dsub [*, a | b] -> [* | c]
 word dsub - 3 + end noinline
 
+#bumpp [* | p] -> [*]
+word bumpp dup @ 5 + ! end noinline
+
+#tj [*, a | b] -> [* | c]
+word tj &dsub jmp end noinline
+
+# a cell left on the return stack, and taken back
+#rl [* | x] -> [*]
+word rl >r end noinline
+
+#rt [*] -> [* | x]
+word rt r> end noinline
+
 #cab [* | a] -> [* | b]
 word cab labs 3 + end noinline
 
@@ -504,9 +549,9 @@ def check(count: int, seed: int) -> tuple:
         with ThreadPoolExecutor() as pool:
             for i, text, plain, fast, took in pool.map(one, range(count)):
                 compiled += took
-                # (a program neither build takes is a failure too: the
-                # generator writes valid programs)
-                if plain != fast or plain[0] == "build failed":
+                # (a program neither build takes, or one that crashes, is a
+                # failure too: the generator writes valid programs)
+                if plain != fast or plain[0] in ("build failed", "timeout") or (isinstance(plain[0], int) and plain[0] < 0):
                     failures.append((i, text, plain, fast))
     return failures, compiled
 

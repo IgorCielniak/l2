@@ -9678,6 +9678,18 @@ def _remap_match_spec(spec: "_MatchSpec", remap: Callable[[str], str]) -> "_Matc
     return copy
 
 
+def _match_aware_refs(body: Sequence["Op"], refs: Set[str]) -> None:
+    """The words ops name, into refs (a match's guards too)."""
+    for node in body:
+        oc = node._opcode
+        if oc == OP_WORD or oc == OP_WORD_PTR:
+            refs.add(str(node.data))
+        elif oc == OP_MATCH_SELECT:
+            for pattern, _label in node.data.clauses:
+                if pattern.guard:
+                    _match_aware_refs(pattern.guard, refs)
+
+
 def _match_guard_labels(spec: "_MatchSpec") -> Set[str]:
     """The labels inside a match's guards."""
     found: Set[str] = set()
@@ -17910,15 +17922,10 @@ class Assembler:
 
     def _reachable_runtime_defs(self, runtime_defs: Sequence[Union[Definition, AsmDefinition]], extra_roots: Optional[Sequence[str]] = None) -> Set[str]:
         edges: Dict[str, Set[str]] = {}
-        _OP_W = OP_WORD
-        _OP_WP = OP_WORD_PTR
         for definition in runtime_defs:
             refs: Set[str] = set()
             if isinstance(definition, Definition):
-                for node in definition.body:
-                    oc = node._opcode
-                    if oc == _OP_W or oc == _OP_WP:
-                        refs.add(str(node.data))
+                _match_aware_refs(definition.body, refs)
             elif isinstance(definition, AsmDefinition):
                 # Collect obvious textual `call` targets from asm bodies so
                 # asm-defined entry points can create edges into the word

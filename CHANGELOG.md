@@ -10,6 +10,15 @@ numbers: a build is the commit it comes from, which both compilers print with
   (`call` of an address, `pick` at a depth not known: the stacks in memory for them, the
   code after them working where they left `r12`), variadic C functions (their count a
   constant) and `match` on strings (the length, then the bytes eight at a time).
+- `-O3` also takes shifts by counts not known, loops that leave cells each round (the
+  stack in memory at their head), `jmp` (a tail jump), `r>`/`r@`/`rpick` of the
+  caller's return stack cells and words that leave cells there, `rpick` at a depth not
+  known, `match` guards of any code but a return (words called, strings, control
+  flow), string patterns longer than 256 bytes, `with` locals whose addresses are
+  taken (kept in the frame) and `CT` (0 at run time). `tools/test_ir.py` generates all
+  of them, and counts a program that crashes as a failure.
+- A word named only inside a `match` guard is compiled into the program (the Python
+  compiler left it out: the link failed).
 - Compile-time code that reads or writes memory it may not (a bad pointer, a native stack
   overflow) is a compile error, `ct-memory-fault`, in both compilers, not a crash.
 - The two compilers report the same for more malformed programs: an import line after a

@@ -829,18 +829,25 @@ word it calls (its effect comment, or what the stack-effect check found, says ho
 many cells it takes and leaves), or for the C function it calls (an `extern`; a
 variadic one with its count of extra arguments a constant). A call of a word whose
 effect is not known (`call` of an address, a word whose code leaves a number of cells
-not known, `pick` at a depth not known) writes them back too, and the code after it
-works where the call left `r12`, as at `-O2`. A `match` on a string compares the
-length, then the bytes eight at a time. A word whose effect is known and whose code keeps within its own cells
+not known, `pick` or `rpick` at a depth not known) writes them back too, and the code
+after it works where the call left `r12`, as at `-O2`; so does the code after a join
+where the ways in leave the stack at different depths (a loop that leaves a cell each
+round). `jmp` writes the stacks back and jumps (a word ending in one is not inlined);
+`r>`, `r@` and `rpick` reach the caller's return stack cells where `r13` is, and a
+word may leave cells there. A shift by a count not known shifts by `cl`. A `match`
+on a string compares the length, then the bytes eight at a time (`repe cmpsb` for a
+pattern longer than 256 bytes); a guard may call words and hold any code but a return.
+A `with` local whose address is taken as a value (passed to a word, a byte of it
+stored) lives in the word's frame, read and written through its address. A word whose effect is known and whose code keeps within its own cells
 also gets a register body: `-O3` callers pass its arguments in
 `rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
 and `r14`), and its usual entry moves the cells in and out for every other caller.
 Such a body may itself call words on the stack (it moves `r12` below its arguments
 for them, and keeps `rbx` and `r14` around each such call when it does not use them
 and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
-(`jmp` and `ret` as words, a variadic C function whose count is not a constant, a
-`match` with guards of more than words or on strings of more than 256 bytes, a stack
-whose depth differs where code joins with no call of an unknown effect before) is
+(one that takes the address of its own code with `get_addr`, ways into a join with
+return stacks or `with` blocks that differ, a guard that returns, a list literal of
+a number of values not known, a syscall whose number or count is not known) is
 compiled as at `-O2`, and so is every word under
 `--debug`, `--coverage`, `--check-dstack` or `--check-rstack`; `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers

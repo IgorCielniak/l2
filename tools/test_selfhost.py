@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""selfhost/l2s.sl, the compiler of a small subset of L2 written in that
-subset, compiles itself:
+"""The self-hosted compilers in selfhost/ compile themselves.
 
-* stage 0 (l2s.sl built by l2c) compiles l2s.sl to stage 1, stage 1 compiles
+selfhost/l2s_min.sl (the smallest: definitions, :asm, if/else, while,
+integers, strings; source on stdin) and selfhost/l2s.sl (with import, for,
+begin/again, break/continue/ret, with locals, word pointers, characters and
+escapes; the source file named):
+
+* stage 0 (built by l2c) compiles the compiler to stage 1, stage 1 compiles
   it again, and the two assembly texts are the same;
 * stage 0 built by the Python compiler, and by l2c at -O0..-O3, writes the
   same text as well;
-* a program using all of the subset (if/else, while, recursion, strings,
-  negative numbers, comments, :asm) compiled by stage 1 runs as compiled by
-  l2c;
-* an unknown word and a program without main are errors (exit status 1).
+* programs compiled by stage 1 run as l2c builds them
+  (selfhost/tests/features.sl for l2s);
+* errors name the file and the line, and exit with status 1.
 
 Needs build/l2c, nasm and ld."""
 
@@ -25,9 +28,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
-SOURCE = ROOT / "selfhost" / "l2s.sl"
+SELFHOST = ROOT / "selfhost"
 
-SAMPLE = textwrap.dedent("""\
+MIN_SAMPLE = textwrap.dedent("""\
     :asm dup { mov rax, [r12]
      sub r12, 8
      mov [r12], rax } ;
@@ -98,23 +101,22 @@ SAMPLE = textwrap.dedent("""\
     end
 """)
 
+FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "120 25 81", "1 10 2 11 1", "3 -1", "54321", "21 21 21 ", "5", "531", "321", "98654", "43",
+    "255 5 15 1000000 -7 7 -1 -16", "65 10 65 39 92 233 0 34", 'tab\there "q" back\\slash', "multi", "line",
+    "1 3 0", "3"]).encode()
 
-@unittest.skipUnless(L2C.exists() and shutil.which("nasm") and shutil.which("ld"),
-                     "needs build/l2c, nasm and ld")
-class SelfHostTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls._dir = tempfile.TemporaryDirectory(prefix="l2s-")
-        cls.tmp = Path(cls._dir.name)
-        cls.stage0 = cls.build_l2(cls, [str(L2C)], "stage0")
-        cls.stage1_asm = cls.compile(cls, cls.stage0, SOURCE.read_text(encoding="utf-8")).stdout
-        cls.stage1 = cls.link(cls, cls.stage1_asm, "stage1")
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls._dir.cleanup()
+class Bootstrap:
+    """Stage 0 and stage 1 of a compiler in a temporary directory."""
 
-    def build_l2(self, compiler: list[str], name: str, source: Path = SOURCE, flags: tuple[str, ...] = ()) -> Path:
+    def __init__(self, tmp: Path, source: Path, by_path: bool) -> None:
+        self.tmp, self.source, self.by_path = tmp, source, by_path
+        self.stage0 = self.build_l2([str(L2C)], source, "stage0")
+        self.stage1_asm = self.compile(self.stage0, source).stdout
+        self.stage1 = self.link(self.stage1_asm, "stage1")
+
+    def build_l2(self, compiler: list[str], source: Path, name: str, flags: tuple[str, ...] = ()) -> Path:
         out = self.tmp / name
         proc = subprocess.run([*compiler, str(source), "--no-cache", *flags, "-o", str(out)], cwd=ROOT,
                               capture_output=True, text=True)
@@ -122,8 +124,16 @@ class SelfHostTests(unittest.TestCase):
             raise AssertionError(f"{' '.join(compiler)} {source.name} failed:\n{proc.stderr}")
         return out
 
-    def compile(self, l2s: Path, text: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(l2s)], input=text, capture_output=True, text=True, timeout=60)
+    def compile(self, compiler: Path, source: Path, text: str | None = None) -> subprocess.CompletedProcess:
+        """The compiler run on a file (its path given when the compiler takes
+        one, from source's directory) or on text (stdin)."""
+        if text is not None:
+            return subprocess.run([str(compiler)], input=text, capture_output=True, text=True, timeout=60)
+        if self.by_path:
+            return subprocess.run([str(compiler), source.name], cwd=source.parent, capture_output=True, text=True,
+                                  timeout=60)
+        return subprocess.run([str(compiler)], input=source.read_text(encoding="utf-8"), capture_output=True,
+                              text=True, timeout=60)
 
     def link(self, asm: str, name: str) -> Path:
         path = self.tmp / f"{name}.asm"
@@ -132,37 +142,105 @@ class SelfHostTests(unittest.TestCase):
         subprocess.run(["ld", str(self.tmp / f"{name}.o"), "-o", str(self.tmp / name)], check=True)
         return self.tmp / name
 
+
+class SelfHostChecks:
+    SOURCE: Path
+    BY_PATH: bool
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._dir = tempfile.TemporaryDirectory(prefix="l2s-")
+        cls.tmp = Path(cls._dir.name)
+        cls.boot = Bootstrap(cls.tmp, cls.SOURCE, cls.BY_PATH)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._dir.cleanup()
+
     def test_fixed_point(self) -> None:
-        stage2 = self.compile(self.stage1, SOURCE.read_text(encoding="utf-8"))
+        stage2 = self.boot.compile(self.boot.stage1, self.SOURCE)
         self.assertEqual(stage2.returncode, 0, stage2.stderr)
-        self.assertEqual(stage2.stdout, self.stage1_asm)
+        self.assertEqual(stage2.stdout, self.boot.stage1_asm)
 
     def test_stage0_builds_agree(self) -> None:
         builds = [([str(L2C)], (flag,)) for flag in ("-O0", "-O1", "-O2", "-O3")]
         builds.append(([sys.executable, str(ROOT / "main.py")], ()))
         for compiler, flags in builds:
             with self.subTest(compiler=compiler[-1], flags=flags):
-                stage0 = self.build_l2(compiler, "stage0" + "".join(flags).replace("-", "_"), flags=flags)
-                self.assertEqual(self.compile(stage0, SOURCE.read_text(encoding="utf-8")).stdout, self.stage1_asm)
+                name = "stage0" + "".join(flags).replace("-", "_") + ("_py" if len(compiler) > 1 else "")
+                stage0 = self.boot.build_l2(compiler, self.SOURCE, name, flags)
+                self.assertEqual(self.boot.compile(stage0, self.SOURCE).stdout, self.boot.stage1_asm)
+
+    def run_both(self, source: Path, text: str | None = None, args: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
+        """The program built by l2c and by stage 1: the same output and status."""
+        reference = subprocess.run([str(self.boot.build_l2([str(L2C)], source, source.stem + "_l2c")), *args],
+                                   capture_output=True)
+        result = self.boot.compile(self.boot.stage1, source, text)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        program = subprocess.run([str(self.boot.link(result.stdout, source.stem)), *args], capture_output=True)
+        self.assertEqual((program.stdout, program.returncode), (reference.stdout, reference.returncode))
+        return program
+
+    def errors(self, cases: dict[str, str]) -> None:
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                path = self.tmp / "err.sl"
+                path.write_text(text, encoding="utf-8")
+                result = self.boot.compile(self.boot.stage1, path)
+                self.assertEqual((result.returncode, result.stderr), (1, message))
+
+
+@unittest.skipUnless(L2C.exists() and shutil.which("nasm") and shutil.which("ld"),
+                     "needs build/l2c, nasm and ld")
+class MinimalTests(SelfHostChecks, unittest.TestCase):
+    SOURCE = SELFHOST / "l2s_min.sl"
+    BY_PATH = False
 
     def test_sample_program(self) -> None:
         source = self.tmp / "sample.sl"
-        source.write_text(SAMPLE, encoding="utf-8")
-        reference = subprocess.run([str(self.build_l2([str(L2C)], "sample_l2c", source))], capture_output=True)
-        result = self.compile(self.stage1, SAMPLE)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        program = subprocess.run([str(self.link(result.stdout, "sample"))], capture_output=True)
+        source.write_text(MIN_SAMPLE, encoding="utf-8")
+        program = self.run_both(source)
         self.assertEqual(program.stdout, b"five! is 120\n0123456\n# not a comment\n")
         self.assertEqual(program.returncode, 7)
-        self.assertEqual((program.stdout, program.returncode), (reference.stdout, reference.returncode))
 
     def test_errors(self) -> None:
-        unknown = self.compile(self.stage1, "word main frob end\n")
-        self.assertEqual(unknown.returncode, 1)
-        self.assertEqual(unknown.stderr, "l2s: unknown word: frob\n")
-        no_main = self.compile(self.stage1, ":asm nop { } ;\n")
-        self.assertEqual(no_main.returncode, 1)
-        self.assertEqual(no_main.stderr, "l2s: unknown word: main\n")
+        self.errors({"word main frob end\n": "l2s: unknown word: frob\n",
+                     ":asm nop { } ;\n": "l2s: unknown word: main\n"})
+
+
+@unittest.skipUnless(L2C.exists() and shutil.which("nasm") and shutil.which("ld"),
+                     "needs build/l2c, nasm and ld")
+class L2sTests(SelfHostChecks, unittest.TestCase):
+    SOURCE = SELFHOST / "l2s.sl"
+    BY_PATH = True
+
+    def test_features(self) -> None:
+        program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
+        self.assertEqual(program.stdout, FEATURES_OUTPUT)
+        self.assertEqual(program.returncode, 1)
+
+    def test_stdin(self) -> None:
+        result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        program = subprocess.run([str(self.boot.link(result.stdout, "stdin"))])
+        self.assertEqual(program.returncode, 3)
+
+    def test_errors(self) -> None:
+        prims = f"import {SELFHOST / 'prims.sl'}\n"
+        self.errors({
+            prims + "word main frob end\n": "l2s: err.sl:2: unknown word: frob\n",
+            prims + "word main 1 if 2\n": "l2s: err.sl:3: unexpected end of file\n",
+            prims + "word main break end\n": "l2s: err.sl:2: outside a loop: break\n",
+            prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',
+            "word f end\nword f end\n": "l2s: err.sl:2: already defined: f\n",
+            "word f end\n": "l2s: no main\n",
+            "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",
+            "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
+            'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
+            "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
+            "end\n": "l2s: err.sl:1: expected word, :asm or import: end\n",
+            ":asm f { nop\n": "l2s: err.sl:1: unterminated :asm body\n",
+        })
 
 
 if __name__ == "__main__":

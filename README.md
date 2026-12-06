@@ -796,22 +796,33 @@ event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-
 `--macro-preview`, `--macro-profile`).  It looks for imports in `.`, `./stdlib`, the
 `-I` paths and then its own directory.
 
-### A self-hosted compiler
+### Self-hosted compilers
 
-`selfhost/l2s.sl` is a compiler of a small subset of L2 written in that subset, which
-compiles itself.  The subset is `word NAME ... end`, `:asm NAME { ... } ;`, `if ...
-else ... end`, `while ... do ... end`, decimal integers, string literals without
-escapes and `#` comments; there is no standard library (a program defines its
-primitives as `:asm` words).  It reads a program on stdin and writes NASM assembly:
+`selfhost/` has two compilers of subsets of L2, each written in its own subset and
+compiling itself. Neither has a standard library: a program defines its primitives as
+`:asm` words, and `selfhost/prims.sl` has the stdlib's basic ones. Both write NASM
+assembly with l2c's conventions (`r12` the data stack, `r13` the return stack).
+
+- `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
+  `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
+  escapes and `#` comments; the source on stdin.
+- `selfhost/l2s.sl` adds `import`, `for` (with `r@`), `begin ... again`, `break`,
+  `continue`, `ret`, `with` locals, `&NAME` word pointers, words used before their
+  definition, characters (`'a'`, `'\n'`, `'\x41'`), string escapes, hex, binary and
+  octal integers with `_` separators, and errors that name the file and line. It
+  takes the file to compile as its argument (or reads stdin).
 
 ```bash
-l2c selfhost/l2s.sl -o l2s                     # stage 0, built by l2c
-./l2s < selfhost/l2s.sl > l2s1.asm             # stage 1: l2s compiled by itself
+cd selfhost
+l2c l2s.sl -o l2s                            # stage 0, built by l2c
+./l2s l2s.sl > l2s1.asm                      # stage 1: l2s compiled by itself
 nasm -f elf64 l2s1.asm -o l2s1.o && ld l2s1.o -o l2s1
-./l2s1 < selfhost/l2s.sl | cmp - l2s1.asm      # stage 2: the same text
+./l2s1 l2s.sl | cmp - l2s1.asm               # stage 2: the same text
 ```
 
-`tools/test_selfhost.py` checks this, with stage 0 built by each compiler and level.
+`tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
+compiler and level. It also checks that the programs stage 1 builds behave as l2c's
+builds of them (`selfhost/tests/features.sl`), and the error messages.
 
 ### Optimization levels
 

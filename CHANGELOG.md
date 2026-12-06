@@ -123,6 +123,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ### Fixes
 
+- The short type names `f32` and `f64` are `float` and `double` everywhere in a C
+  signature: l2c read an extern's result, a callback's arguments and result and a
+  compile-time C call's result as integers (and did not link libm for them), the
+  Python compiler a callback's.
 - l2c: a cimport'd `syscall` (`unistd.h`'s, priority -1) no longer takes the built-in
   `syscall`'s place, so the stdlib's `syscallN` words keep calling the kernel, as in the
   Python compiler.

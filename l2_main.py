@@ -15257,7 +15257,10 @@ def _callback_asm_body(target: str, arg_types: Sequence[str], ret_type: str) -> 
         lines.append(f"    sub r12, {8 * count}")
     int_regs = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
     gp = xmm = stacked = 0
+    # (by their canonical names: f32 is float, f64 double)
+    ret_type = _canonical_c_type_name(ret_type)
     for index, c_type in enumerate(arg_types):
+        c_type = _canonical_c_type_name(c_type)
         offset = 8 * (count - 1 - index)
         dest = f"[r12 + {offset}]" if offset else "[r12]"
         sse = c_type in ("double", "float")

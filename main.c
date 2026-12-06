@@ -3463,8 +3463,10 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
     ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)(cells + word->with_b)));
 }
 
+static bool c_type_is_float(const char *type);
+
 static bool ct_type_is_float(const char *type) {
-    return type && (strstr(type, "double") || strstr(type, "float"));
+    return c_type_is_float(type);
 }
 
 /* A SysV call with any arguments: the block holds the function, six
@@ -14376,10 +14378,20 @@ static bool inline_stack_has(StrVec *stack, const char *name) {
 }
 
 static bool is_float_type(const char *type) {
-    return type && (strcmp(type, "double") == 0 || strcmp(type, "float") == 0);
+    return c_type_is_float(type);
 }
 
 static char *c_type_canonical(const char *type);
+
+/* Whether a C type is float or double (`f32`, `f64` among them), by its
+ * canonical name as in the Python compiler. */
+static bool c_type_is_float(const char *type) {
+    if (!type) return false;
+    char *t = c_type_canonical(type);
+    bool fp = strcmp(t, "float") == 0 || strcmp(t, "double") == 0;
+    free(t);
+    return fp;
+}
 
 /* Whether a C type is float (single precision), as the Python compiler's
  * canonical name test. */
@@ -14636,9 +14648,9 @@ static void emit_extern_call(EmitContext *ctx, FunctionEmitter *builder, Word *w
     if (word->extern_ret_type) {
         g_emit_uses_libc = true;
         if (strcmp(word->name, "printf") != 0) {
-            bool fp = !strcmp(word->extern_ret_type, "double") || !strcmp(word->extern_ret_type, "float");
+            bool fp = c_type_is_float(word->extern_ret_type);
             for (int i = 0; i < word->extern_arg_count && !fp; i++) {
-                fp = !strcmp(word->extern_arg_types[i], "double") || !strcmp(word->extern_arg_types[i], "float");
+                fp = c_type_is_float(word->extern_arg_types[i]);
             }
             if (fp) g_emit_uses_libm = true;
         }
@@ -38471,8 +38483,8 @@ static char *callback_asm_body(const char *target, char **arg_types, int count, 
     for (int i = 0; i < count; i++) {
         int offset = 8 * (count - 1 - i);
         char *dest = offset ? str_printf("[r12 + %d]", offset) : str_dup("[r12]");
-        bool is_float = !strcmp(arg_types[i], "double") || !strcmp(arg_types[i], "float");
-        bool single = !strcmp(arg_types[i], "float");
+        bool is_float = c_type_is_float(arg_types[i]);
+        bool single = c_type_is_single(arg_types[i]);
         /* An int, short, char or bool argument: the bits above it are not
          * the caller's (the ABI leaves them undefined), so it is extended by
          * its type; a float becomes the double L2 works with. */
@@ -38501,8 +38513,8 @@ static char *callback_asm_body(const char *target, char **arg_types, int count, 
     free(call);
     if (strcmp(ret_type, "void") != 0) {
         cbuf_puts(&b, "    mov rax, [r12]\n");
-        if (!strcmp(ret_type, "double") || !strcmp(ret_type, "float")) cbuf_puts(&b, "    movq xmm0, rax\n");
-        if (!strcmp(ret_type, "float")) cbuf_puts(&b, "    cvtsd2ss xmm0, xmm0\n");
+        if (c_type_is_float(ret_type)) cbuf_puts(&b, "    movq xmm0, rax\n");
+        if (c_type_is_single(ret_type)) cbuf_puts(&b, "    cvtsd2ss xmm0, xmm0\n");
     }
     cbuf_puts(&b, "    add rsp, 8\n    pop qword [rel l2_c_stacks + 8]\n    pop qword [rel l2_c_stacks]\n"
                   "    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop rbx\n    pop rbp\n    ret\n");
@@ -38673,7 +38685,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
     word->extern_ret_type = ret_type;
     parser->uses_libc = true;
     bool is_printf = strcmp(name, "printf") == 0;
-    if (!is_printf && (strcmp(ret_type, "double") == 0 || strcmp(ret_type, "float") == 0)) {
+    if (!is_printf && c_type_is_float(ret_type)) {
         parser->uses_libm = true;
     }
     word->extern_arg_types = NULL;
@@ -38742,7 +38754,7 @@ static bool parser_parse_c_extern(Parser *parser, Token first) {
             word->extern_arg_types = xrealloc(word->extern_arg_types, (size_t)cap * sizeof(char *));
         }
         word->extern_arg_types[word->extern_arg_count++] = type;
-        if (!is_printf && (strcmp(type, "double") == 0 || strcmp(type, "float") == 0)) {
+        if (!is_printf && c_type_is_float(type)) {
             parser->uses_libm = true;
         }
         if (closing) {

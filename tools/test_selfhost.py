@@ -12,12 +12,16 @@ word pointers, characters and escapes; the source file named):
   same text as well;
 * programs compiled by stage 1 run as l2c builds them
   (selfhost/tests/features.sl for l2s);
-* errors name the file and the line, and exit with status 1.
+* errors name the file and the line, and exit with status 1;
+* l2s compiles selfhost/hello.sl with the copy of the stdlib in
+  selfhost/stdlib, and every test program of tests/ it takes (those without
+  compile flags) prints what the test expects.
 
 Needs build/l2c, nasm and ld."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -213,11 +217,47 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
+    PASSING = 109
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
         self.assertEqual(program.stdout, FEATURES_OUTPUT)
         self.assertEqual(program.returncode, 1)
+
+    def test_hello(self) -> None:
+        result = self.boot.compile(self.boot.stage1, SELFHOST / "hello.sl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        program = subprocess.run([str(self.boot.link(result.stdout, "hello"))], capture_output=True)
+        self.assertEqual((program.stdout, program.returncode), (b"hello\n", 0))
+
+    def test_suite_programs(self) -> None:
+        """The tests/ programs l2s takes print what they should (the others
+        use what it does not take yet); at least PASSING of them."""
+        skip = ("expect_compile_error", "compile_args", "args", "libs", "compile_only", "ct_run_main", "env",
+                "external_caller", "binary", "requires", "stdout_regex", "expected_events")
+        passed, wrong = 0, []
+        for source in sorted((ROOT / "tests").rglob("*.sl")):
+            expected = source.with_suffix(".expected")
+            meta = source.with_suffix(".meta.json")
+            if "build" in source.relative_to(ROOT).parts or not expected.exists():
+                continue
+            if meta.exists() and any(key in json.loads(meta.read_text()) for key in skip):
+                continue
+            result = subprocess.run([str(self.boot.stage1), str(source.relative_to(ROOT))], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                continue
+            program = self.boot.link(result.stdout, "suite")
+            stdin = source.with_suffix(".stdin")
+            run = subprocess.run([str(program)], cwd=ROOT, capture_output=True, timeout=30,
+                                 input=stdin.read_bytes() if stdin.exists() else b"")
+            actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
+            if actual == expected.read_text().replace("\r\n", "\n").rstrip("\n"):
+                passed += 1
+            else:
+                wrong.append(str(source.relative_to(ROOT)))
+        self.assertEqual(wrong, [])
+        self.assertGreaterEqual(passed, self.PASSING)
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
@@ -238,7 +278,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
             'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
             "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
-            "end\n": "l2s: err.sl:1: expected word, :asm, import or const: end\n",
+            "end\n": "l2s: err.sl:1: expected a definition: end\n",
             ":asm f { nop\n": "l2s: err.sl:1: unterminated :asm body\n",
             "inline word f f end\n": "l2s: err.sl:1: recursive inline word: f\n",
             "word main k end\nconst k 1\n": "l2s: err.sl:1: used before its definition: k\n",

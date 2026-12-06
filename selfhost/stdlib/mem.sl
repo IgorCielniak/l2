@@ -1,0 +1,365 @@
+import stdlib.sl
+
+#alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.
+word alloc
+    0      # addr hint (NULL)
+    swap   # size
+    3      # prot (PROT_READ | PROT_WRITE)
+    34     # flags (MAP_PRIVATE | MAP_ANON)
+    -1     # fd
+    0      # offset
+    mmap
+end
+
+#free [*, addr | size] -> [*]
+# Releases memory alloc gave (the same size).
+word free
+    munmap drop
+end
+
+#memcpy [*, dst_addr, src_addr | len] -> [*, dst_addr | len]
+# Copies len bytes from src to dst (rep movsb).  The regions must not
+# overlap; use memmove when they may.
+:asm memcpy {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; src
+    mov rdi, [r12 + 16]    ; dst
+    mov [r12 + 8], rcx     ; len over src: dst stays below it
+    add r12, 8
+    rep movsb
+}
+;
+
+#memmove [*, dst_addr, src_addr | len] -> [*]
+# Copies len bytes from src to dst; the regions may overlap.
+:asm memmove {
+    mov rcx, [r12]         ; len
+    mov rsi, [r12 + 8]     ; src
+    mov rdi, [r12 + 16]    ; dst
+    add r12, 24
+    cmp rdi, rsi
+    jbe .forward           ; dst at or below src: a forward copy is safe
+    lea rax, [rsi + rcx]
+    cmp rdi, rax
+    jae .forward           ; no overlap
+    lea rsi, [rsi + rcx - 1]
+    lea rdi, [rdi + rcx - 1]
+    std                    ; copy from the last byte down
+    rep movsb
+    cld
+    jmp .done
+.forward:
+    rep movsb
+.done:
+}
+;
+
+#memcmp [*, a_addr, b_addr | len] -> [* | n]
+# Compares len bytes (as unsigned bytes): 0 when they are equal, else the
+# difference of the first bytes that differ (negative when a sorts first).
+:asm memcmp {
+    mov rcx, [r12]         ; len
+    mov rdi, [r12 + 8]     ; b
+    mov rsi, [r12 + 16]    ; a
+    add r12, 16
+    xor eax, eax
+    test rcx, rcx
+    jz .done
+    repe cmpsb
+    je .done               ; every byte matched
+    movzx eax, byte [rsi - 1]
+    movzx edx, byte [rdi - 1]
+    sub rax, rdx
+.done:
+    mov [r12], rax
+}
+;
+
+#memeq [*, a_addr, b_addr | len] -> [* | flag]
+# 1 when the len bytes at a and b are the same.
+word memeq memcmp 0 == end
+
+
+#memset_bytes [*, addr, len | value] -> [*]
+# Sets len bytes at addr to the low byte of value (rep stosb).
+:asm memset_bytes {
+    mov rax, [r12]         ; value
+    mov rcx, [r12 + 8]     ; len
+    mov rdi, [r12 + 16]    ; addr
+    add r12, 24
+    rep stosb
+}
+;
+
+#memset [*, addr, len | value] -> [*]
+# Sets len bytes at addr to the low byte of value, as C's memset (the
+# same as memset_bytes).
+word memset memset_bytes end
+
+#memzero [*, addr | len] -> [*]
+# Sets len bytes at addr to 0.
+word memzero 0 memset_bytes end
+
+# for qword values, for byte by byte dumping see memdump_bytes
+#memdump [*, addr | len] -> [* | addr]
+word memdump
+    for
+        dup @ puti cr 8 +
+    end
+end
+
+#memdump_bytes [*, addr | len] -> [* | addr]
+# Prints the len bytes at addr in decimal, one per line; leaves addr + len.
+word memdump_bytes
+    for
+        dup c@ puti cr 1 +
+    end
+end
+
+#realloc [*, addr, old_len | new_len] -> [* | new_addr]
+# A new block of new_len bytes holding the old one's first bytes (as many as both have; old_len
+# bytes at addr), which is freed.
+word realloc
+    with addr old new in
+        new @ alloc
+        dup addr @ old @ new @ min memcpy 2drop
+        addr @ old @ free
+    end
+end
+
+#stack_pointer [*] -> [* | r12]
+# The data stack pointer (r12) as it was before this push.
+:asm stack_pointer {
+    mov rax, r12
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#get_stack_top [*] -> [* | r12]
+# The data stack pointer (r12) as it was before this push (eval_env's argument).
+:asm get_stack_top {
+    mov rax, r12
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#native_stack_pointer [*] -> [* | rsp]
+# The native (C) stack pointer, rsp.
+:asm native_stack_pointer {
+    mov rax, rsp
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#brk_current [*] -> [* | brk]
+# The program break (brk(0)).
+:asm brk_current {
+    xor rdi, rdi
+    mov rax, 12
+    syscall
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#stack_soft_limit_bytes [*] -> [* | bytes]
+# Exact program data-stack capacity (dstack..dstack_top).
+:asm stack_soft_limit_bytes {
+    lea rax, [rel dstack_top]
+    lea rbx, [rel dstack]
+    sub rax, rbx
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#native_stack_soft_limit_bytes [*] -> [* | bytes] || [* | neg_errno]
+# The soft limit of the native stack's size (getrlimit RLIMIT_STACK), or a negative errno.
+:asm native_stack_soft_limit_bytes {
+    sub rsp, 16
+    mov rax, 97             ; getrlimit
+    mov rdi, 3              ; RLIMIT_STACK
+    mov rsi, rsp
+    syscall
+    cmp rax, 0
+    jl .rlim_fail
+    mov rax, [rsp]
+    add rsp, 16
+    sub r12, 8
+    mov [r12], rax
+    ret
+.rlim_fail:
+    add rsp, 16
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#stack_bounds [*] -> [*, low | high]
+# The data stack's lowest address and its top (dstack .. dstack_top).
+:asm stack_bounds {
+    lea rax, [rel dstack]       ; low
+    lea rbx, [rel dstack_top]   ; high
+    sub r12, 8
+    mov [r12], rax
+    sub r12, 8
+    mov [r12], rbx
+}
+;
+
+#native_stack_bounds_estimate [*] -> [*, low | high]
+# An estimate of the native stack's range: rsp minus its soft limit (0 when unlimited) and rsp; 0 0 when
+# the limit cannot be read.
+:asm native_stack_bounds_estimate {
+    mov r15, rsp
+    sub rsp, 16
+    mov rax, 97
+    mov rdi, 3
+    mov rsi, rsp
+    syscall
+    cmp rax, 0
+    jl .fail
+
+    mov rcx, [rsp]          ; soft stack limit
+    add rsp, 16
+    mov rdx, r15            ; high
+    cmp rcx, -1             ; RLIM_INFINITY => unknown low bound
+    je .infinite
+    mov rax, rdx
+    sub rax, rcx            ; low estimate = high - soft_limit
+    jmp .push
+
+.infinite:
+    xor rax, rax
+    jmp .push
+
+.fail:
+    add rsp, 16
+    xor rax, rax
+    xor rdx, rdx
+
+.push:
+    sub r12, 8
+    mov [r12], rax
+    sub r12, 8
+    mov [r12], rdx
+}
+;
+
+#is_stack_addr [* | addr] -> [* | flag]
+# Exact check against L2 program data-stack allocation.
+:asm is_stack_addr {
+    mov rbx, [r12]          ; addr
+    add r12, 8
+
+    lea rcx, [rel dstack]       ; low
+    lea rdx, [rel dstack_top]   ; high
+
+    cmp rbx, rcx
+    jb .false
+    cmp rbx, rdx
+    ja .false
+
+    sub r12, 8
+    mov qword [r12], 1
+    ret
+
+.false:
+    sub r12, 8
+    mov qword [r12], 0
+}
+;
+
+#is_native_stack_addr [* | addr] -> [* | flag]
+# Uses RLIMIT_STACK, so this is a best-effort native stack check.
+:asm is_native_stack_addr {
+    mov rbx, [r12]          ; addr
+    add r12, 8
+
+    mov r15, rsp            ; high estimate
+    sub rsp, 16
+    mov rax, 97
+    mov rdi, 3
+    mov rsi, rsp
+    syscall
+    cmp rax, 0
+    jl .fail
+
+    mov rcx, [rsp]          ; soft stack limit
+    add rsp, 16
+    cmp rcx, -1
+    je .false
+
+    mov rdx, r15
+    sub rdx, rcx            ; low estimate
+
+    cmp rbx, rdx
+    jb .false
+    cmp rbx, r15
+    ja .false
+
+    sub r12, 8
+    mov qword [r12], 1
+    ret
+
+.fail:
+    add rsp, 16
+.false:
+    sub r12, 8
+    mov qword [r12], 0
+}
+;
+
+#is_brk_heap_addr [* | addr] -> [* | flag]
+# 1 if addr is in the brk heap (from the program's end to the current break), else 0.
+:asm is_brk_heap_addr {
+    mov rbx, [r12]
+    add r12, 8
+
+    ; brk(0) -> current program break
+    xor rdi, rdi
+    mov rax, 12
+    syscall
+    mov r14, rax
+
+    ; Place the floor above the runtime .bss area so data/return stacks and
+    ; static buffers are not misclassified as brk-heap addresses.
+    lea r15, [rel list_capture_stack]
+    add r15, 8192             ; list_capture_stack: resq 1024
+
+    cmp rbx, r15
+    jb .false
+    cmp rbx, r14
+    jae .false
+
+    sub r12, 8
+    mov qword [r12], 1
+    ret
+
+.false:
+    sub r12, 8
+    mov qword [r12], 0
+}
+;
+
+#is_mmap_addr [* | addr] -> [* | flag]
+# 1 if addr is above the program break and on neither stack (mapped memory), else 0.
+word is_mmap_addr
+    dup is_stack_addr if
+        drop 0
+    else
+        dup is_native_stack_addr if
+            drop 0
+        else
+            dup is_brk_heap_addr if
+                drop 0
+            else
+                brk_current >=
+            end
+        end
+    end
+end

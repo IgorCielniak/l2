@@ -1,0 +1,111 @@
+# pool - a pool of fixed-size objects with a free list
+#
+#   24 pool_new                     # objects of 24 bytes
+#   dup pool_alloc                  # an object (its contents are undefined)
+#   ...
+#   over swap pool_release          # gives it back for the next pool_alloc
+#   pool_free                       # unmaps every object at once
+#
+# pool_alloc and pool_release take O(1) time: a released object goes on a
+# free list (its first cell links the list) and is handed out again
+# first.  New objects are carved from chunks, mmap'ed as needed and
+# unmapped only by pool_free: the first holds about 32 objects (at least
+# 4096 bytes), each later one is twice the size of the one before, up to
+# 1 MiB (so a pool of n objects maps O(log n) chunks, not n / 32).
+# Objects are 8-byte aligned; their size is rounded up to a multiple of 8
+# (at least 8).
+#
+# The pool's header lives in its first chunk.  Chunk layout:
+#   [chunk + 0]   the previous chunk (0 for the first)
+#   [chunk + 8]   chunk size in bytes
+# Pool header (at first chunk + 16):
+#   [pool + 0]   free list: the first released object, or 0
+#   [pool + 8]   object size
+#   [pool + 16]  the newest chunk
+#   [pool + 24]  next uncarved address in it
+#   [pool + 32]  end of that chunk
+#   [pool + 40]  objects handed out and not released
+#   [pool + 48]  size of the next chunk
+# The first object starts at first chunk + 72.
+
+import stdlib.sl
+
+#pool_new [* | object_size] -> [* | pool]
+# A new pool of objects of object_size bytes (rounded up to a multiple of
+# 8, at least 8), its first chunk mapped; free it with pool_free.
+word pool_new
+    8 max 7 + -8 band
+    dup 32 * 72 + 4096 max 4095 + -4096 band
+    with osz cs in
+        cs @ alloc
+        dup 0 !
+        dup 8 + cs @ !
+        dup 16 + 0 !
+        dup 24 + osz @ !
+        dup 32 + over !
+        dup 40 + over 72 + !
+        dup 48 + over cs @ + !
+        dup 56 + 0 !
+        dup 64 + cs @ !
+        16 +
+    end
+end
+
+#pool_count [* | pool] -> [* | n]
+# Objects handed out and not released.
+word pool_count 40 + @ end
+
+#pool_object_size [* | pool] -> [* | bytes]
+# The size of each object (object_size rounded up to a multiple of 8).
+word pool_object_size 8 + @ end
+
+#__pool_grow [* | pool] -> [*]
+# Starts a new chunk to carve objects from; the one after it is twice as
+# large (up to 1 MiB, or this one's size when that is larger).
+word __pool_grow
+    with p in
+        p @ 48 + @ alloc
+        dup p @ 16 + @ !
+        dup 8 + p @ 48 + @ !
+        p @ 16 + over !
+        p @ 24 + over 16 + !
+        p @ 32 + swap p @ 48 + @ + !
+        p @ 48 + @ dup 1048576 < if 2 * 1048576 min p @ 48 + swap ! else drop end
+    end
+end
+
+#pool_alloc [* | pool] -> [* | addr]
+# An object: a released one when there is one, else a new one.
+word pool_alloc
+    with p in
+        p @ @ dup 0 != if
+            p @ over @ !
+        else
+            drop
+            p @ 24 + @ p @ 8 + @ + p @ 32 + @ u> if p @ __pool_grow end
+            p @ 24 + @
+            p @ 24 + over p @ 8 + @ + !
+        end
+        p @ 40 + dup @ 1 + !
+    end
+end
+
+#pool_release [*, pool | addr] -> [*]
+# Gives an object from pool_alloc back to the pool.
+word pool_release
+    with p a in
+        a @ p @ @ !
+        p @ a @ !
+        p @ 40 + dup @ 1 - !
+    end
+end
+
+#pool_free [* | pool] -> [*]
+# Unmaps the pool and all its objects.
+word pool_free
+    16 + @
+    while dup 0 != do
+        dup @ swap dup 8 + @ free
+    end
+    drop
+end

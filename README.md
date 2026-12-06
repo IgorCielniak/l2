@@ -799,20 +799,23 @@ event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-
 ### Self-hosted compilers
 
 `selfhost/` has two compilers of subsets of L2, each written in its own subset and
-compiling itself. Neither has a standard library: a program defines its primitives as
-`:asm` words, and `selfhost/prims.sl` has the stdlib's basic ones. Both write NASM
-assembly with l2c's conventions (`r12` the data stack, `r13` the return stack).
+compiling itself. They write NASM assembly with l2c's conventions (`r12` the data
+stack, `r13` the return stack). A program defines its primitives as `:asm` words
+(`selfhost/prims.sl` has the stdlib's basic ones), or, with `l2s.sl`, imports the
+stdlib's `stdlib.sl`: `selfhost/stdlib` is a copy of `stdlib/`, and `selfhost/hello.sl`
+compiles with it.
 
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
   escapes and `#` comments; the source on stdin.
-- `selfhost/l2s.sl` adds `import`, `const`, `inline` words, `for` (with `r@`),
-  `begin ... again`, `break`, `continue`, `ret`, `label`/`goto`, `with` locals,
-  `&NAME` word pointers, words used before their definition, characters (`'a'`,
-  `'\n'`, `'\x41'`), string escapes, hex, binary and octal integers with `_`
-  separators, and errors that name the file and line. It takes the file to compile
+- `selfhost/l2s.sl` adds `import`, `const`, macros of a quotation, `inline` words,
+  else-if chains, `for` (with `r@`), `begin ... again`, `break`, `continue`, `ret`,
+  `label`/`goto`, `with` locals, `&NAME` word pointers, words used before their
+  definition, characters (`'a'`, `'\n'`, `'\x41'`), string escapes, hex, binary and
+  octal integers with `_` separators, and errors that name the file and line. It takes the file to compile
   as its argument (or reads stdin), and copies small `:asm` words where they are
-  called, as l2c does.
+  called, as l2c does. Compile-time code (other macros, `immediate` and
+  `compile-only` words) is not taken: 109 of the test programs compile with it.
 
 ```bash
 cd selfhost
@@ -824,7 +827,8 @@ nasm -f elf64 l2s1.asm -o l2s1.o && ld l2s1.o -o l2s1
 
 `tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
 compiler and level. It also checks that the programs stage 1 builds behave as l2c's
-builds of them (`selfhost/tests/features.sl`), and the error messages.
+builds of them (`selfhost/tests/features.sl`, `selfhost/hello.sl` and the test
+programs l2s takes), and the error messages.
 
 ### Optimization levels
 

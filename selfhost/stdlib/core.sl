@@ -1,0 +1,945 @@
+#get_addr [*] -> [* | addr]
+# The address of the instruction after it (a later `jmp` to it goes back there).
+:asm get_addr {
+    mov rax, [rsp]
+    sub r12, 8
+    mov [r12], rax
+};
+
+#jmp [*, args ... | addr] -> [*, results ...]
+# Jumps to addr; the word there decides the effect.  Always inlined: the
+# word that uses it ends there (a tail jump), whatever the optimization.
+inline :asm jmp {
+    mov rax, [r12]
+    add r12, 8
+    jmp rax
+};
+
+#call [*, args ... | addr] -> [*, results ...]
+# Calls the word at addr: its effect is the call's.
+:asm call {
+    mov rax, [r12]
+    add r12, 8
+    call rax
+};
+
+# Reserve 64 bytes in .bss
+# persistent: resb 64
+# push the addr of it
+
+#mem [*] -> [* | ptr]
+# The address of the 64-byte `persistent` scratch area.  Its cells: 0 the async scheduler running
+# (async.sl), 8 rand's state, 48 catch_runtime_error's wait status (debug.sl), 56 the generator
+# running (gen.sl); 16 to 40 are free.
+:asm mem {
+    lea rax, [rel persistent]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#argc [*] -> [* | n]
+# The number of command-line arguments, the program's name included.
+:asm argc {
+    extern sys_argc
+    mov rax, [rel sys_argc]
+    sub r12, 8
+    mov [r12], rax
+    ret
+}
+;
+
+#argv [*] -> [* | ptr]
+# The address of the argument pointer array (argv[0] is the program's name).
+:asm argv {
+    extern sys_argv
+    mov rax, [rel sys_argv]
+    sub r12, 8
+    mov [r12], rax
+    ret
+}
+;
+
+#envp [*] -> [* | ptr]
+# The environment: a NULL-terminated array of "NAME=value" C strings, which
+# Linux places right after argv's terminating NULL.
+:asm envp {
+    extern sys_argc
+    extern sys_argv
+    mov rax, [rel sys_argc]
+    mov rcx, [rel sys_argv]
+    lea rax, [rcx + rax*8 + 8]
+    sub r12, 8
+    mov [r12], rax
+    ret
+}
+;
+
+#argv@ [* | n] -> [* | ptr]
+# The n-th argument's address, a NUL-terminated string (use strlen for its length).
+:asm argv@ {
+    extern sys_argv
+    mov rbx, [r12]      ; n
+    mov rax, [rel sys_argv]
+    mov rax, [rax + rbx*8]
+    mov [r12], rax
+    ret
+}
+;
+
+#c@ [* | addr] -> [* | byte]
+# The byte at addr, zero-extended.
+:asm c@ {
+    mov rax, [r12]         ; get address from stack
+    movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
+    mov [r12], rax         ; store result back on stack
+    ret
+}
+;
+
+#c! [*, addr | byte] -> [*]
+# Stores the low byte of byte at addr.
+:asm c! {
+    mov rax, [r12]         ; get byte value (TOS)
+    add r12, 8             ; pop byte
+    mov rbx, [r12]         ; get address (NOS)
+    add r12, 8             ; pop address
+    mov [rbx], al          ; store low byte at address
+    ret
+}
+;
+
+#r@ [*] -> [* | x]
+# A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
+:asm r@ {
+    mov rax, [r13]         ; get value from return stack
+    sub r12, 8             ; make room on data stack
+    mov [r12], rax         ; push value to data stack
+    ret
+}
+;
+
+#dup [* | x] -> [*, x | x]
+# Copies the top value.
+:asm dup {
+    mov rax, [r12]         ; get top of stack
+    sub r12, 8             ; make room
+    mov [r12], rax         ; duplicate value
+}
+;
+
+#drop [* | x] -> [*]
+# Discards the top value.
+:asm drop {
+    add r12, 8             ; remove top of stack
+}
+;
+
+#depth [*] -> [* | n]
+# The number of values on the data stack (before this one).
+:asm depth {
+    extern dstack_top
+    lea rax, [rel dstack_top]
+    sub rax, r12
+    shr rax, 3
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#over [*, x1 | x2] -> [*, x1, x2 | x1]
+# Copies the second value to the top.
+:asm over {
+    mov rax, [r12 + 8]     ; get second item
+    sub r12, 8              ; make room
+    mov [r12], rax          ; push copy
+}
+;
+
+#swap [*, x1 | x2] -> [*, x2 | x1]
+# Exchanges the top two values.
+:asm swap {
+    mov rax, [r12]         ; get top
+    mov rbx, [r12 + 8]     ; get second
+    mov [r12], rbx         ; swap
+    mov [r12 + 8], rax
+}
+;
+
+#rot [*, x1, x2 | x3] -> [*, x2, x3 | x1]
+# Brings the third value to the top.
+:asm rot {
+    mov rax, [r12]         ; x3 (top)
+    mov rbx, [r12 + 8]     ; x2
+    mov rcx, [r12 + 16]    ; x1 (bottom)
+    mov [r12], rcx         ; new top = x1
+    mov [r12 + 8], rax     ; new 2nd = x3
+    mov [r12 + 16], rbx    ; new 3rd = x2
+}
+;
+
+#-rot [*, x1, x2 | x3] -> [*, x3, x1 | x2]
+# Moves the top value under the next two (rot's inverse).
+:asm -rot {
+    mov rax, [r12]         ; x3 (top)
+    mov rbx, [r12 + 8]     ; x2
+    mov rcx, [r12 + 16]    ; x1 (bottom)
+    mov [r12], rbx         ; new top = x2
+    mov [r12 + 8], rcx     ; new 2nd = x1
+    mov [r12 + 16], rax    ; new 3rd = x3
+}
+;
+
+#nip [*, x1 | x2] -> [* | x2]
+# Discards the second value.
+:asm nip {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; drop lower
+    mov [r12], rax         ; keep original top
+}
+;
+
+#tuck [*, x1 | x2] -> [*, x2, x1 | x2]
+# Copies the top value under the second.
+:asm tuck {
+    mov rax, [r12]         ; x2 (top)
+    mov rbx, [r12 + 8]     ; x1
+    sub r12, 8             ; make room
+    mov [r12], rax         ; x2
+    mov [r12 + 8], rbx     ; x1
+    mov [r12 + 16], rax    ; x2
+}
+;
+
+#2dup [*, x1 | x2] -> [*, x1, x2, x1 | x2]
+# Copies the top two values.
+:asm 2dup {
+    mov rax, [r12]         ; b (top)
+    mov rbx, [r12 + 8]     ; a
+    sub r12, 8             ; make room
+    mov [r12], rbx         ; push a
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push b
+}
+;
+
+#3dup [*, x1, x2 | x3] -> [*, x1, x2, x3, x1, x2 | x3]
+# Copies the top three values.
+:asm 3dup {
+    mov rax, [r12]         ; c (top)
+    mov rbx, [r12 + 8]     ; b
+    mov rcx, [r12 + 16]    ; a
+    sub r12, 8             ; make room
+    mov [r12], rcx         ; push a
+    sub r12, 8             ; make room
+    mov [r12], rbx         ; push b
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push c
+}
+;
+
+#4dup [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1, x2, x3 | x4]
+# Copies the top four values.
+:asm 4dup {
+    mov rax, [r12]         ; d
+    mov rbx, [r12 + 8]     ; c
+    mov rcx, [r12 + 16]    ; b
+    mov rdx, [r12 + 24]    ; a
+    sub r12, 8             ; make room
+    mov [r12], rdx         ; push a
+    sub r12, 8             ; make room
+    mov [r12], rcx         ; push b
+    sub r12, 8             ; make room
+    mov [r12], rbx         ; push c
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push d
+}
+;
+
+#2drop [*, x1 | x2] -> [*]
+# Discards the top two values.
+:asm 2drop {
+    add r12, 16            ; remove two items
+}
+;
+
+#2swap [*, x1, x2, x3 | x4] -> [*, x3, x4, x1 | x2]
+# Exchanges the top two pairs.
+:asm 2swap {
+    mov rax, [r12]         ; d (top)
+    mov rbx, [r12 + 8]     ; c
+    mov rcx, [r12 + 16]    ; b
+    mov rdx, [r12 + 24]    ; a (bottom)
+    mov [r12], rcx         ; new top = b
+    mov [r12 + 8], rdx     ; new 2nd = a
+    mov [r12 + 16], rax    ; new 3rd = d
+    mov [r12 + 24], rbx    ; new 4th = c
+}
+;
+
+#2over [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1 | x2]
+# Copies the second pair to the top.
+:asm 2over {
+    mov rax, [r12 + 16]    ; b
+    mov rbx, [r12 + 24]    ; a
+    sub r12, 8             ; make room
+    mov [r12], rbx         ; push a
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push b
+}
+;
+
+#+ [*, x1 | x2] -> [* | x3]
+# x1 + x2, wrapping at 64 bits.
+:asm + {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    add qword [r12], rax   ; add to next
+}
+;
+
+#- [*, x1 | x2] -> [* | x3]
+# x1 - x2, wrapping at 64 bits.
+:asm - {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    sub qword [r12], rax   ; subtract from next
+}
+;
+
+#* [*, x1 | x2] -> [* | x3]
+# x1 * x2, wrapping at 64 bits.
+:asm * {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    imul qword [r12]       ; multiply
+    mov [r12], rax         ; store result
+}
+;
+
+#/ [*, x1 | x2] -> [* | x3]
+# x1 / x2 (signed), truncated toward zero; dividing by 0 traps (SIGFPE).
+:asm / {
+    mov rbx, [r12]         ; divisor
+    add r12, 8             ; pop
+    mov rax, [r12]         ; dividend
+    cqo                    ; sign-extend
+    idiv rbx               ; divide
+    mov [r12], rax         ; store quotient
+}
+;
+
+#% [*, x1 | x2] -> [* | x3]
+# The remainder of x1 / x2 (signed), with x1's sign; by 0 it traps (SIGFPE).
+:asm % {
+    mov rbx, [r12]         ; divisor
+    add r12, 8             ; pop
+    mov rax, [r12]         ; dividend
+    cqo                    ; sign-extend
+    idiv rbx               ; divide
+    mov [r12], rdx         ; store remainder
+}
+;
+
+#== [*, x1 | x2] -> [* | flag]
+# 1 if x1 equals x2, else 0.
+:asm == {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    sete bl                ; set if equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#!= [*, x1 | x2] -> [* | flag]
+# 1 if x1 differs from x2, else 0.
+:asm != {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setne bl               ; set if not equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#< [*, x1 | x2] -> [* | flag]
+# 1 if x1 < x2 (signed), else 0.
+:asm < {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setl bl                ; set if less
+    mov [r12], rbx         ; store flag
+}
+;
+
+#> [*, x1 | x2] -> [* | flag]
+# 1 if x1 > x2 (signed), else 0.
+:asm > {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setg bl                ; set if greater
+    mov [r12], rbx         ; store flag
+}
+;
+
+#<= [*, x1 | x2] -> [* | flag]
+# 1 if x1 <= x2 (signed), else 0.
+:asm <= {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setle bl               ; set if less or equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#>= [*, x1 | x2] -> [* | flag]
+# 1 if x1 >= x2 (signed), else 0.
+:asm >= {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setge bl               ; set if greater or equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#@ [* | addr] -> [* | x]
+# The 64-bit cell at addr.
+:asm @ {
+    mov rax, [r12]         ; get address
+    mov rax, [rax]         ; load value
+    mov [r12], rax         ; store on stack
+}
+;
+
+#! [*, addr | x] -> [*]
+# Stores the 64-bit cell x at addr.
+:asm ! {
+    mov rax, [r12]         ; get value (TOS)
+    add r12, 8             ; pop value
+    mov rbx, [r12]         ; get addr (NOS)
+    add r12, 8             ; pop addr
+    mov [rbx], rax         ; store value at address
+}
+;
+
+#mmap [*, addr, len, prot, flags, fd | offset] -> [* | result]
+# The mmap system call: the mapping's address, or a negative errno.
+:asm mmap {
+    mov r9, [r12]          ; offset
+    add r12, 8
+    mov r8, [r12]          ; fd
+    add r12, 8
+    mov r10, [r12]         ; flags
+    add r12, 8
+    mov rdx, [r12]         ; prot
+    add r12, 8
+    mov rsi, [r12]         ; len
+    add r12, 8
+    mov rdi, [r12]         ; addr
+    mov rax, 9             ; syscall: mmap
+    syscall
+    mov [r12], rax         ; the result, where addr was
+}
+;
+
+#munmap [*, addr | len] -> [* | res]
+# The munmap system call: 0, or a negative errno.
+:asm munmap {
+    mov rsi, [r12]         ; len
+    add r12, 8
+    mov rdi, [r12]         ; addr
+    add r12, 8
+    mov rax, 11            ; syscall: munmap
+    syscall
+    sub r12, 8
+    mov [r12], rax         ; return value
+}
+;
+
+#exit [* | code] -> [*]
+# Ends the process with code (the exit system call).
+:asm exit {
+    mov rdi, [r12]         ; exit code
+    add r12, 8
+    mov rax, 60            ; syscall: exit
+    syscall
+}
+;
+
+#and [*, x1 | x2] -> [* | flag]
+# Logical and: 1 if both are nonzero, else 0.
+:asm and {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    test rax, rax
+    setnz cl               ; 1 if nonzero
+    test rbx, rbx
+    setnz dl
+    movzx rcx, cl
+    movzx rdx, dl
+    and rcx, rdx           ; logical and
+    mov [r12], rcx         ; store flag
+}
+;
+
+#or [*, x1 | x2] -> [* | flag]
+# Logical or: 1 if either is nonzero, else 0.
+:asm or {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    test rax, rax
+    setnz cl               ; 1 if nonzero
+    test rbx, rbx
+    setnz dl
+    movzx rcx, cl
+    movzx rdx, dl
+    or rcx, rdx            ; logical or
+    mov [r12], rcx         ; store flag
+}
+;
+
+#not [* | x] -> [* | flag]
+# Logical not: 1 if x is 0, else 0.
+:asm not {
+    mov rax, [r12]         ; get value
+    test rax, rax
+    setz al                ; set if zero
+    movzx rax, al
+    mov [r12], rax         ; store flag
+}
+;
+
+#>r [* | x] -> [*]
+# Moves the top value to the return stack.
+:asm >r {
+    mov rax, [r12]         ; get value
+    add r12, 8             ; pop
+    sub r13, 8             ; make room on return stack
+    mov [r13], rax         ; push to return stack
+}
+;
+
+#r> [*] -> [* | x]
+# Moves the top of the return stack to the data stack.
+:asm r> {
+    mov rax, [r13]         ; get value from return stack
+    add r13, 8             ; pop return stack
+    sub r12, 8             ; make room on data stack
+    mov [r12], rax         ; push to data stack
+}
+;
+
+#rdrop [*] -> [*]
+# Discards the top of the return stack.
+:asm rdrop {
+    add r13, 8             ; pop return stack
+}
+;
+
+#rswap [*] -> [*]
+# Swaps the top two return stack cells.
+:asm rswap {
+    mov rax, [r13]         ; get top
+    mov rbx, [r13 + 8]     ; get second
+    mov [r13], rbx         ; swap
+    mov [r13 + 8], rax
+}
+;
+
+#pick [* | n] -> [* | x]
+# A copy of the value n cells down (0 pick is dup, 1 pick is over).
+:asm pick {
+    mov rcx, [r12]         ; get index
+    add r12, 8             ; pop
+    mov rax, [r12 + rcx * 8] ; get value at index
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push value
+}
+;
+
+#rpick [* | n] -> [* | x]
+# A copy of the return stack's value n cells down (0 rpick is r@).
+:asm rpick {
+    mov rcx, [r12]         ; get index
+    add r12, 8             ; pop
+    mov rax, [r13 + rcx * 8] ; get value from return stack
+    sub r12, 8             ; make room
+    mov [r12], rax         ; push value
+}
+;
+
+#neg [* | x] -> [* | -x]
+# -x, wrapping (the most negative value stays itself).
+:asm neg {
+    mov rax, [r12]   ; get value
+    neg rax          ; arithmetic negation
+    mov [r12], rax   ; store result
+}
+;
+
+#abs [* | x] -> [* | |x|]
+# |x| (the most negative value stays itself).
+:asm abs {
+    mov rax, [r12]   ; get value
+    test rax, rax    ; check sign
+    jge .done        ; keep if non-negative
+    neg rax          ; flip sign when negative
+.done:
+    mov [r12], rax   ; store result
+}
+;
+
+#bitnot [* | bool] -> [* | bool]
+# Flips a flag: 0 becomes 1, 1 becomes 0 (xor 1).
+:asm bitnot {
+    mov rax, [r12]   ; get value
+    xor rax, 1       ; flip lowest bit
+    mov [r12], rax   ; store result
+}
+;
+
+#band [*, x1 | x2] -> [* | x3]
+# Bitwise and.
+:asm band {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    and qword [r12], rax   ; bitwise and
+}
+;
+
+#bor [*, x1 | x2] -> [* | x3]
+# Bitwise or.
+:asm bor {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    or qword [r12], rax    ; bitwise or
+}
+;
+
+#bxor [*, x1 | x2] -> [* | x3]
+# Bitwise exclusive or.
+:asm bxor {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    xor qword [r12], rax   ; bitwise xor
+}
+;
+
+#bnot [* | x] -> [* | x]
+# Bitwise complement.
+:asm bnot {
+    not qword [r12]        ; bitwise not
+}
+;
+
+#shl [*, x1 | x2] -> [* | x3]
+# x1 shifted left by x2 bits.  Only the count's low 6 bits are used, as by
+# the CPU's shl: `1 64 shl` is 1 and `1 65 shl` is 2 (constant folding agrees).
+:asm shl {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    shl qword [r12], cl    ; logical left shift
+}
+;
+
+#sal [*, x1 | x2] -> [* | x3]
+# The same as shl.
+:asm sal {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    sal qword [r12], cl    ; arithmetic left shift (same as shl)
+}
+;
+
+#shr [*, x1 | x2] -> [* | x3]
+# x1 shifted right by x2 bits, zeros shifted in (x1 as unsigned); the count
+# is taken mod 64, as for shl.
+:asm shr {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    shr qword [r12], cl    ; logical right shift
+}
+;
+
+#sar [*, x1 | x2] -> [* | x3]
+# x1 shifted right by x2 bits, copies of the sign bit shifted in; the count
+# is taken mod 64, as for shl.
+:asm sar {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    sar qword [r12], cl    ; arithmetic right shift
+}
+;
+
+#rol [*, x1 | x2] -> [* | x3]
+# x1 rotated left by x2 bits (mod 64).
+:asm rol {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    rol qword [r12], cl    ; rotate left
+}
+;
+
+#ror [*, x1 | x2] -> [* | x3]
+# x1 rotated right by x2 bits (mod 64).
+:asm ror {
+    mov rcx, [r12]         ; shift count
+    add r12, 8             ; pop
+    ror qword [r12], cl    ; rotate right
+}
+;
+
+#inc [* | x] -> [* | x+1]
+# x + 1.
+:asm inc {
+    inc qword [r12]
+}
+;
+
+#dec [* | x] -> [* | x-1]
+# x - 1.
+:asm dec {
+    dec qword [r12]
+}
+;
+
+#min [*, x1 | x2] -> [* | x3]
+# The smaller of x1 and x2 (signed).
+:asm min {
+    mov rax, [r12]         ; x2
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; x1
+    cmp rbx, rax
+    cmovg rbx, rax         ; if x1 > x2, pick x2
+    mov [r12], rbx
+}
+;
+
+#max [*, x1 | x2] -> [* | x3]
+# The larger of x1 and x2 (signed).
+:asm max {
+    mov rax, [r12]         ; x2
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; x1
+    cmp rbx, rax
+    cmovl rbx, rax         ; if x1 < x2, pick x2
+    mov [r12], rbx
+}
+;
+
+# Unsigned arithmetic: the cells read as 0 .. 2^64-1 (-1 is the largest).
+# The compilers fold u< u> u<= u>= u/ u% umin umax on constants.
+
+#u< [*, x1 | x2] -> [* | flag]
+# 1 if x1 < x2 as unsigned numbers, else 0.
+:asm u< {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setb bl                ; set if below
+    mov [r12], rbx         ; store flag
+}
+;
+
+#u> [*, x1 | x2] -> [* | flag]
+# 1 if x1 > x2 as unsigned numbers, else 0.
+:asm u> {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    seta bl                ; set if above
+    mov [r12], rbx         ; store flag
+}
+;
+
+#u<= [*, x1 | x2] -> [* | flag]
+# 1 if x1 <= x2 as unsigned numbers, else 0.
+:asm u<= {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setbe bl               ; set if below or equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#u>= [*, x1 | x2] -> [* | flag]
+# 1 if x1 >= x2 as unsigned numbers, else 0.
+:asm u>= {
+    mov rax, [r12]         ; get top
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; get next
+    cmp rbx, rax           ; compare
+    mov rbx, 0
+    setae bl               ; set if above or equal
+    mov [r12], rbx         ; store flag
+}
+;
+
+#u/ [*, x1 | x2] -> [* | x3]
+# x1 / x2 as unsigned numbers; dividing by 0 traps (SIGFPE).
+:asm u/ {
+    mov rbx, [r12]         ; divisor
+    add r12, 8             ; pop
+    mov rax, [r12]         ; dividend
+    xor edx, edx           ; zero-extend
+    div rbx                ; divide
+    mov [r12], rax         ; store quotient
+}
+;
+
+#u% [*, x1 | x2] -> [* | x3]
+# The remainder of x1 / x2 as unsigned numbers; by 0 it traps (SIGFPE).
+:asm u% {
+    mov rbx, [r12]         ; divisor
+    add r12, 8             ; pop
+    mov rax, [r12]         ; dividend
+    xor edx, edx           ; zero-extend
+    div rbx                ; divide
+    mov [r12], rdx         ; store remainder
+}
+;
+
+#u/mod [*, x1 | x2] -> [*, rem | quot]
+# The remainder and the quotient of x1 / x2 as unsigned numbers.
+:asm u/mod {
+    mov rbx, [r12]         ; divisor
+    mov rax, [r12 + 8]     ; dividend
+    xor edx, edx           ; zero-extend
+    div rbx                ; divide
+    mov [r12 + 8], rdx     ; remainder
+    mov [r12], rax         ; quotient
+}
+;
+
+#um* [*, x1 | x2] -> [*, lo | hi]
+# The full 128-bit product: the low cell, then the high cell on top.
+:asm um* {
+    mov rax, [r12]         ; x2
+    mul qword [r12 + 8]    ; rdx:rax = x1 * x2
+    mov [r12 + 8], rax     ; low
+    mov [r12], rdx         ; high
+}
+;
+
+#umin [*, x1 | x2] -> [* | x3]
+# The smaller of x1 and x2 as unsigned numbers.
+:asm umin {
+    mov rax, [r12]         ; x2
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; x1
+    cmp rbx, rax
+    cmova rbx, rax         ; if x1 > x2 (unsigned), pick x2
+    mov [r12], rbx
+}
+;
+
+#umax [*, x1 | x2] -> [* | x3]
+# The larger of x1 and x2 as unsigned numbers.
+:asm umax {
+    mov rax, [r12]         ; x2
+    add r12, 8             ; pop
+    mov rbx, [r12]         ; x1
+    cmp rbx, rax
+    cmovb rbx, rax         ; if x1 < x2 (unsigned), pick x2
+    mov [r12], rbx
+}
+;
+
+#clamp [*, x, lo | hi] -> [* | y]
+# x limited to lo..hi (lo when x < lo, hi when x > hi; hi wins if lo > hi).
+:asm clamp {
+    mov rax, [r12]         ; hi
+    mov rbx, [r12 + 8]     ; lo
+    mov rcx, [r12 + 16]    ; x
+    cmp rcx, rbx
+    cmovl rcx, rbx         ; if x < lo -> lo
+    cmp rcx, rax
+    cmovg rcx, rax         ; if x > hi -> hi
+    mov [r12 + 16], rcx
+    add r12, 16            ; drop lo, hi
+}
+;
+
+#time [*] -> [* | t]
+# Seconds since the Unix epoch (the time system call).
+:asm time {
+    mov rax, 201           ; syscall: time
+    xor rdi, rdi
+    syscall
+    sub r12, 8
+    mov [r12], rax
+    ret
+}
+;
+
+#rand [*] -> [* | n]
+# A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
+# or by srand).
+:asm rand {
+    lea rbx, [rel persistent]
+    add rbx, 8             ; its state: persistent's second cell
+    mov rax, [rbx]         ; state
+    test rax, rax
+    jne .seeded
+    ; seed with time()
+    mov rax, 201           ; syscall: time
+    xor rdi, rdi
+    syscall
+    mov [rbx], rax
+.seeded:
+    mov rax, [rbx]
+    mov rcx, 1103515245
+    imul rax, rcx
+    add rax, 12345
+    mov [rbx], rax
+    shr rax, 16
+    and rax, 0x7fff
+    sub r12, 8
+    mov [r12], rax
+    ret
+}
+;
+
+#srand [* | seed] -> [*]
+# Sets rand's state: the same seed gives the same numbers (0: the next rand seeds it from the time).
+word srand mem 8 + swap ! end
+
+# stack-effect NAME INPUTS OUTPUTS
+# Declares a definition's stack effect in cells, for code that has no effect
+# comment (definitions generated by macros and DSLs such as fn).  The stack
+# checker then verifies calls to it and that its body leaves OUTPUTS cells.
+#stack-effect [*] -> [*]
+word stack-effect
+    ct-parser-consume token-lexeme
+    ct-parser-consume token-lexeme try-string>int drop
+    ct-parser-consume token-lexeme try-string>int drop
+    ct-definition-set-effect drop
+end
+immediate
+compile-only

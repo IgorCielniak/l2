@@ -12,12 +12,19 @@
 #   import PATH                 a file, once (next to the importing file, or
 #                               as the path says)
 #   const NAME VALUE            NAME stands for the token VALUE
+#   macro NAME (P ...) `...` emit ;
+#                               a macro of a quotation: $P in it stands
+#                               for the argument (a token or a quotation);
+#                               the other macros, and the words marked
+#                               immediate or compile-only, are compile-time
+#                               code: they are not taken
 #   inline word NAME ... end    a word whose body is compiled where it is
 #                               called
+#   inline :asm NAME { ... } ;  an :asm word copied where it is called
 #   preserve, noinline          taken and ignored (every word is emitted,
 #                               and only inline words are copied)
-#   if ... else ... end         one end per if; an else-if chain on one
-#                               line is not taken
+#   if ... else ... end         an if on the line of an else continues its
+#                               chain, which one end closes
 #   while ... do ... end, N for ... end (r@ the count, N down to 1),
 #   begin ... again, break, continue, ret, label NAME, goto NAME
 #   with A B ... in ... end     locals: a name pushes its cell's address
@@ -27,8 +34,11 @@
 #   "text\n"                    strings: their address, then their length
 #   # ...                       comments
 #
-# There is no standard library: a program defines its primitives as :asm
-# words (prims.sl has the stdlib's basic ones).  `main` runs first; the
+# A program defines its primitives as :asm words: prims.sl has the
+# stdlib's basic ones, and l2s compiles the stdlib's stdlib.sl (with its
+# imports) too.  An import is looked for next to the importing file, as
+# its path says, then in stdlib/.  syscall is built in, as in l2c, and an
+# :asm _start replaces the start l2s writes.  `main` runs first; the
 # value it leaves on the stack, if any, is the exit code.  The code keeps
 # l2c's conventions: the data stack in r12, the return stack in r13, a
 # with block's frame on the return stack and in rbp, and sys_argc and
@@ -80,13 +90,28 @@ inline word pushed 0x200000a8 end       # the output's length after the last pus
 inline word push-at 0x200000b0 end      # and before it
 inline word floor 0x200000b8 end        # the first local the code sees
 inline word wordno 0x200000c0 end       # the word being compiled
+inline word mdepth 0x200000c8 end       # macro expansions being read
+inline word mfloor 0x200000d0 end       # the first of them the file reads
+inline word last-on 0x200000d8 end      # the output's length before the last
+                                        # word, its refs and its entry (0: the
+                                        # last definition was no word)
+inline word last-nrefs 0x200000e0 end
+inline word last-entry 0x200000e8 end
+inline word force-inline 0x200000f0 end # an inline :asm being read
+inline word chain-line 0x200000f8 end   # the line of the else whose block is
+                                        # compiled (-1: in no else's block)
+inline word chain-close 0x20000100 end  # an if of an else-chain just ended
+inline word own-start 0x20000108 end    # the program has its own :asm _start
 
 # Tables of 64-byte entries.
 inline word dict 0x20400000 end         # name, length; an :asm body to copy where it
                                         # is called (address, length); the kind (1 a
                                         # const, 2 an inline word, 3 one being copied,
-                                        # 4 a const being read) and its token or body
-                                        # (address and length, or address, line, file)
+                                        # 4 a const being read, 5 a macro, 6 a
+                                        # compile-time word) and its token, body or
+                                        # text (address and length, or address,
+                                        # line, file, or address, length,
+                                        # parameters)
 inline word refs 0x20800000 end         # name, length, file, line: a word used before
                                         # its definition
 inline word locals 0x20c00000 end       # name, length, depth, slot
@@ -97,7 +122,8 @@ inline word srcbuf 0x24000000 end       # the files' text
 inline word code 0x2c000000 end         # the output
 inline word errbuf 0x3c000000 end       # an error message
 inline word statbuf 0x3c100000 end      # a file's stat
-inline word scratch 0x3c200000 end      # the code of an inline word's definition
+inline word mstack 0x3c300000 end       # the input under each macro expansion:
+                                        # cur, its end, the line
 
 # i table -- the address of entry i
 inline word entry swap 64 * + end
@@ -256,12 +282,47 @@ end
 
 # The next token: tok and tok-len (0 at the file's end).  A string or a
 # character literal is one token, its quotes included.
+# start end --: text read next, the input after it read when it ends
+word push-input
+    mdepth @ 1000 >= if
+        "macro expansion too deep" fail
+    end
+    mdepth @ mstack entry
+    with start e m in
+        m @ cur @ !
+        m @ 8 + src-end @ !
+        m @ 16 + lineno @ !
+        cur start @ !
+        src-end e @ !
+    end
+    mdepth mdepth @ 1 + !
+end
+
+word pop-input
+    mdepth mdepth @ 1 - !
+    mdepth @ mstack entry
+    with m in
+        cur m @ @ !
+        src-end m @ 8 + @ !
+        lineno m @ 16 + @ !
+    end
+end
+
 word token
-    skip
+    begin
+        skip
+        more if
+            break
+        end
+        mdepth @ mfloor @ <= if
+            break
+        end
+        pop-input
+    again
     tok cur @ !
     tok-line lineno @ !
     more if
-        peek '"' == peek '\'' == or if
+        peek '"' == peek '\'' == or peek '`' == or if
             peek scan-quoted
         else
             peek single? if
@@ -513,7 +574,8 @@ word check-refs
             dup -1 == if
                 "unknown word" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
             end
-            dict entry 32 + @ 0 != if
+            dict entry 32 + @
+            dup 1 == swap 5 == or if
                 "used before its definition" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
             end
         end
@@ -834,16 +896,17 @@ word expand-inline
             "recursive inline word" fail-tok
         end
         e @ 32 + 3 !
-        cur @ src-end @ lineno @ file @ brk @ floor @
-        with oc oe ol of ob ofl in
+        cur @ src-end @ lineno @ file @ brk @ floor @ mfloor @
+        with oc oe ol of ob ofl omf in
+            mfloor mdepth @ !
             cur e @ 40 + @ !
             lineno e @ 48 + @ !
             file e @ 56 + @ !
             src-end file @ 32 + @ !
             brk -1 !
             floor nlocals @ !
-            compile-body expect-end
-            cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ !
+            -1 block-body expect-end
+            cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
         end
         e @ 32 + 2 !
     end
@@ -866,6 +929,12 @@ word call-word
                 compile-token
                 e @ 32 + 1 !
                 ret
+            end
+            e @ 32 + @ 5 == if
+                e @ expand-macro ret
+            end
+            e @ 32 + @ 6 == if
+                "a compile-time word is not taken" fail-tok
             end
             e @ 32 + @ 2 >= if
                 e @ expand-inline ret
@@ -916,7 +985,7 @@ word loop-body
     cont @ brk @ loop-depth @
     with c b ending oc ob od in
         cont c @ ! brk b @ ! loop-depth wdepth @ !
-        compile-body ending @ expect
+        -1 block-body ending @ expect
         cont oc @ ! brk ob @ ! loop-depth od @ !
     end
 end
@@ -925,14 +994,14 @@ word compile-if
     new-label
     with no in
         no @ branch
-        compile-body
+        -1 block-body
         dup 1 == if
             drop
             new-label
             with done in
                 done @ jump
                 no @ def-label
-                compile-body expect-end
+                tok-line @ block-body expect-end
                 done @ def-label
             end
         else
@@ -946,7 +1015,7 @@ word compile-while
     new-label new-label
     with top done in
         top @ def-label
-        compile-body 2 expect
+        -1 block-body 2 expect
         done @ branch
         top @ done @ 0 loop-body
         top @ jump
@@ -1029,7 +1098,7 @@ word compile-with
             "    mov [rbp - " type r@ 8 * put-dec "], rax" say
         end
         wdepth wdepth @ 1 + !
-        compile-body expect-end
+        -1 block-body expect-end
         1 unwind
         wdepth wdepth @ 1 - !
         nlocals nlocals @ n @ - !
@@ -1037,7 +1106,16 @@ word compile-with
 end
 
 word compile-token
-    "if" tok= if compile-if ret end
+    "if" tok= if
+        tok-line @ chain-line @ == if
+            chain-line -1 !
+            compile-if
+            chain-close 1 !
+        else
+            compile-if
+        end
+        ret
+    end
     "while" tok= if compile-while ret end
     "for" tok= if compile-for ret end
     "begin" tok= if compile-begin ret end
@@ -1076,7 +1154,161 @@ word compile-body
         "do" tok= if 2 ret end
         "again" tok= if 3 ret end
         compile-token
+        chain-close @ if
+            chain-close 0 !
+            0 ret
+        end
     again
+end
+
+# line -- ending: a block's body; an if on the line given (an else's)
+# continues the else's chain, and the end of that if ends the block too
+word block-body
+    chain-line @
+    with line old in
+        chain-line line @ !
+        compile-body
+        chain-line old @ !
+    end
+end
+
+# ---- Macros ----------------------------------------------------------------
+#
+# A macro whose body is a quotation it emits: a call reads one token or
+# quotation for each parameter, and the quotation's text, $NAME standing
+# for the argument of that parameter, is read next.  The other macros'
+# bodies are compile-time code: they are skipped, and a use of one is an
+# error.
+
+# value --
+word pool-cell
+    pool-free @ swap !
+    pool-free pool-free @ 8 + !
+end
+
+word compile-macro
+    token
+    tok-len @ 0 == if
+        "macro without a name" fail
+    end
+    add-word
+    pool-free @ 0
+    with e params count in
+        0 pool-cell
+        token
+        "(" tok= if
+            begin
+                token
+                tok-len @ 0 == if
+                    "unterminated parameters" fail
+                end
+                ")" tok= if
+                    break
+                end
+                tok @ pool-cell tok-len @ pool-cell
+                count count @ 1 + !
+            again
+            token
+        end
+        params @ count @ !
+        e @ 56 + params @ !
+        e @ 32 + 6 !
+        tok @ c@ '`' == if
+            e @ 40 + tok @ 1 + !
+            e @ 48 + tok-len @ 2 - !
+            token
+            "emit" tok= if
+                token
+                ";" tok= if
+                    e @ 32 + 5 !
+                    ret
+                end
+            end
+        end
+        while ";" tok= not do
+            tok-len @ 0 == if
+                "unterminated macro" fail
+            end
+            token
+        end
+    end
+end
+
+# c -- flag: a byte of a parameter's name
+word name-byte?
+    with c in
+        c @ alnum? c @ '_' == or c @ 0x7f > or
+    end
+end
+
+# addr n params args --: the argument of the parameter named
+word put-argument
+    with a n params args in
+        params @ @ for
+            params @ @ r@ -
+            with i in
+                params @ 8 + i @ 16 * + dup @ swap 8 + @ a @ n @ s= if
+                    args @ i @ 16 * + dup @ swap 8 + @ pool-append
+                    ret
+                end
+            end
+        end
+        "unknown macro parameter" a @ n @ file @ tok-line @ fail-at
+    end
+end
+
+# entry --
+word expand-macro
+    with e in
+        e @ 56 + @ pool-free @
+        with params args in
+            params @ @ for
+                token
+                tok-len @ 0 == if
+                    "missing macro argument" fail
+                end
+                tok @ c@ '`' == if
+                    tok @ 1 + pool-cell tok-len @ 2 - pool-cell
+                else
+                    tok @ pool-cell tok-len @ pool-cell
+                end
+            end
+            e @ 40 + @ e @ 48 + @ pool-free @
+            with p n start in
+                while n @ 0 > do
+                    p @ c@
+                    with c in
+                        c @ '\\' == n @ 1 > and if
+                            p @ 1 + c@
+                            dup '`' == over '$' == or swap '\\' == or if
+                                p p @ 1 + ! n n @ 1 - !
+                            end
+                            p @ c@ pool-byte
+                            p p @ 1 + ! n n @ 1 - !
+                        else
+                            c @ '$' == if
+                                p p @ 1 + ! n n @ 1 - !
+                                p @ 0
+                                with s len in
+                                    while n @ 0 > if p @ c@ name-byte? else 0 end do
+                                        p p @ 1 + ! n n @ 1 - ! len len @ 1 + !
+                                    end
+                                    len @ 0 == if
+                                        "$( ) in a macro is not taken" fail-tok
+                                    end
+                                    s @ len @ params @ args @ put-argument
+                                end
+                            else
+                                c @ pool-byte
+                                p p @ 1 + ! n n @ 1 - !
+                            end
+                        end
+                    end
+                end
+                start @ pool-free @ push-input
+            end
+        end
+    end
 end
 
 # ---- Definitions and files -------------------------------------------------
@@ -1087,10 +1319,16 @@ word compile-word
         "word without a name" fail
     end
     wordno nwords @ !
-    add-word drop
+    last-on on @ !
+    last-nrefs nrefs @ !
+    add-word last-entry swap !
     tok @ tok-len @ put-name ":" say
+    # (main by its own name too, for an :asm _start that calls it)
+    "main" tok= if
+        "main:" say
+    end
     wdepth 0 ! brk -1 ! floor 0 !
-    compile-body expect-end
+    -1 block-body expect-end
     "    ret" say
 end
 
@@ -1114,8 +1352,9 @@ word compile-const
     end
 end
 
-# The body is compiled here to check it and find its end, its code
-# dropped; each call compiles it again.
+# The body is compiled here as a word's, for the calls before its
+# definition (l2c finds the words after the whole program is read); each
+# call after it compiles the body again.
 word compile-inline
     token
     tok-len @ 0 == if
@@ -1128,20 +1367,32 @@ word compile-inline
         e @ 40 + cur @ !
         e @ 48 + lineno @ !
         e @ 56 + file @ !
-        obuf @ on @ pushed @ push-at @
-        with ob oon op opa in
-            obuf scratch ! on 0 !
-            wdepth 0 ! brk -1 ! floor 0 !
-            compile-body expect-end
-            obuf ob @ ! on oon @ ! pushed op @ ! push-at opa @ !
-        end
+        e @ @ e @ 8 + @ put-name ":" say
+        wdepth 0 ! brk -1 ! floor 0 !
+        -1 block-body expect-end
+        "    ret" say
     end
 end
 
 word compile-asm
     token add-word
+    "_start" tok= if
+        own-start 1 !
+        "global _start" say
+        "_start:" say
+    end
     tok @ tok-len @ put-name ":" say
-    token "{" tok= not if
+    token
+    "(" tok= if
+        while ")" tok= not do
+            tok-len @ 0 == if
+                "unterminated effects" fail
+            end
+            token
+        end
+        token
+    end
+    "{" tok= not if
         "expected {" fail-tok
     end
     cur @
@@ -1154,7 +1405,7 @@ word compile-asm
     cur @ over -
     over over say
     with e a n in
-        a @ n @ inlinable? if
+        force-inline @ a @ n @ inlinable? or if
             e @ 16 + a @ !
             e @ 24 + n @ !
         end
@@ -1203,34 +1454,44 @@ word c-string
     end
 end
 
+# prefix-addr prefix-len -- path-addr path-len fd: the prefix and the
+# token, opened (fd < 0 when it cannot be)
+word open-at
+    pool-free @
+    with a n start in
+        a @ n @ pool-append
+        tok @ tok-len @ pool-append 0 pool-byte
+        start @ pool-free @ start @ - 1 -
+        over 0 0 sys-open
+    end
+end
+
+# The file is looked for next to the importing file, then as the path
+# says, then in stdlib/ (as l2c looks, but for -I and its own directory).
 word compile-import
     token
     tok-len @ 0 == if
         "import without a path" fail
     end
-    pool-free @
-    with start in
-        file @ @ file @ @ file @ 8 + @ dir-length pool-append
-        tok @ tok-len @ pool-append 0 pool-byte
-        start @ pool-free @ start @ - 1 -
+    file @ @ file @ @ file @ 8 + @ dir-length open-at
+    dup 0 < if
+        drop drop drop "" open-at
     end
-    with a n in
-        a @ 0 0 sys-open
-        dup 0 < if
-            drop
-            tok @ tok-len @ c-string n swap ! a swap !
-            a @ 0 0 sys-open
-            dup 0 < if
-                "cannot open" fail-tok
-            end
-        end
-        with fd in
+    dup 0 < if
+        drop drop drop "stdlib/" open-at
+    end
+    dup 0 < if
+        "cannot open" fail-tok
+    end
+    with a n fd in
+        begin
             fd @ imported? if
                 fd @ sys-close drop
             else
                 a @ n @ fd @ compile-file
             end
-        end
+            break
+        again
     end
 end
 
@@ -1252,17 +1513,46 @@ word compile-top
         "const" tok= if
             compile-const continue
         end
+        "immediate" tok= "compile-only" tok= or if
+            last-entry @ 0 != if
+                on last-on @ !
+                nrefs last-nrefs @ !
+                pushed -1 !
+                last-entry @ 32 + 6 !
+            end
+            continue
+        end
+        last-entry 0 !
+        "macro" tok= if
+            compile-macro continue
+        end
         "inline" tok= if
             token
+            ":asm" tok= if
+                force-inline 1 !
+                compile-asm
+                force-inline 0 !
+                continue
+            end
             "word" tok= not if
-                "expected word after inline" fail-tok
+                "expected word or :asm after inline" fail-tok
             end
             compile-inline continue
         end
-        "noinline" tok= "preserve" tok= or if
+        "noinline" tok= "preserve" tok= or "runtime-only" tok= or "runtime" tok= or if
             continue
         end
-        "expected word, :asm, import or const" fail-tok
+        "priority" tok= if
+            token continue
+        end
+        find-word dup -1 != if
+            dict entry
+            dup 32 + @ 5 == if
+                expand-macro continue
+            end
+        end
+        drop
+        "expected a definition" fail-tok
     again
 end
 
@@ -1291,19 +1581,65 @@ word compile-file
             again
             fd @ sys-close drop
             rec @ 32 + src-free @ !
-            cur @ src-end @ lineno @ file @
-            with oc oe ol of in
-                cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ !
+            cur @ src-end @ lineno @ file @ mfloor @
+            with oc oe ol of omf in
+                cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
                 compile-top
-                cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ !
+                cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
             end
         end
     end
 end
 
-# The program's start: argc and argv kept, the stacks set, main called, the
-# value it leaves the exit code.  Then the strings, and the stacks.
-word epilogue
+# The built-in syscall: [*, args ... , count | number] -> [* | result]
+word put-syscall
+    "w_syscall:" say
+    "    mov rax, [r12]" say
+    "    mov rcx, [r12 + 8]" say
+    "    add r12, 16" say
+    "    cmp rcx, 6" say
+    "    jle .args" say
+    "    mov rcx, 6" say
+    ".args:" say
+    "    cmp rcx, 6" say
+    "    jl .a5" say
+    "    mov r9, [r12]" say
+    "    add r12, 8" say
+    ".a5:" say
+    "    cmp rcx, 5" say
+    "    jl .a4" say
+    "    mov r8, [r12]" say
+    "    add r12, 8" say
+    ".a4:" say
+    "    cmp rcx, 4" say
+    "    jl .a3" say
+    "    mov r10, [r12]" say
+    "    add r12, 8" say
+    ".a3:" say
+    "    cmp rcx, 3" say
+    "    jl .a2" say
+    "    mov rdx, [r12]" say
+    "    add r12, 8" say
+    ".a2:" say
+    "    cmp rcx, 2" say
+    "    jl .a1" say
+    "    mov rsi, [r12]" say
+    "    add r12, 8" say
+    ".a1:" say
+    "    cmp rcx, 1" say
+    "    jl .call" say
+    "    mov rdi, [r12]" say
+    "    add r12, 8" say
+    ".call:" say
+    "    syscall" say
+    "    sub r12, 8" say
+    "    mov [r12], rax" say
+    "    ret" say
+end
+
+# The default start: argc and argv kept, the stacks set, main called, the
+# value it leaves the exit code.
+word put-start
     "global _start" say
     "_start:" say
     "    mov rdi, [rsp]" say
@@ -1321,9 +1657,16 @@ word epilogue
     ".exit:" say
     "    mov eax, 60" say
     "    syscall" say
+end
+
+# After the program's words: syscall, the start (unless the program has its
+# own), the strings, and the stacks and buffers l2c's runtime has.
+word epilogue
+    put-syscall
+    own-start @ not if
+        put-start
+    end
     "section .data" say
-    "sys_argc: dq 0" say
-    "sys_argv: dq 0" say
     nstrings @ for
         nstrings @ r@ -
         with k in
@@ -1342,6 +1685,20 @@ word epilogue
     "dstack_top:" say
     "rstack: resb 8388608" say
     "rstack_top:" say
+    "global print_buf" say
+    "global print_buf_end" say
+    "global persistent" say
+    "print_buf: resb 128" say
+    "print_buf_end:" say
+    "align 16" say
+    "persistent: resb 64" say
+    "global list_capture_sp" say
+    "global list_capture_tmp" say
+    "global list_capture_stack" say
+    "align 16" say
+    "list_capture_sp: resq 1" say
+    "list_capture_tmp: resq 1" say
+    "list_capture_stack: resq 1024" say
 end
 
 word main
@@ -1350,6 +1707,15 @@ word main
     src-free srcbuf !
     pool-free pool !
     brk -1 !
+    "syscall" tok-len swap ! tok swap !
+    add-word drop
+    # (first: an :asm body may name them extern, which nasm takes only
+    # after their definition)
+    "global sys_argc" say
+    "global sys_argv" say
+    "section .data" say
+    "sys_argc: dq 0" say
+    "sys_argv: dq 0" say
     "section .text" say
     argc 1 > if
         argv 8 + @ dup strlen

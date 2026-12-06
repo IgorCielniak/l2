@@ -1,0 +1,515 @@
+# str - string utilities
+#
+#   "key = value" "=" index_of                # 4
+#   "a,b,,c" 44 split_char                    # a string list: a b "" c
+#   dup 1 strlist_get puts  strlist_free      # b
+#   "a-b-c" "-" "+" replace                   # a new string: a+b+c
+#   2dup puts str_free
+#   "0x1F" parse_int                          # 31 1 (value, ok)
+#   255 int>hex puts                          # ff
+#   "héllo" utf8_count                        # 5 code points (6 bytes)
+#   "héllo"
+#   while dup 0 > do utf8_next puti cr end 2drop    # each code point
+#
+# Strings are addr len pairs.  The words that build a string (str_copy,
+# to_upper, to_lower, replace, join) return a new one, NUL-terminated:
+# free it with str_free.  split, split_char and the search words give
+# parts of their input.  int>str, int>hex and int>base write to a static
+# buffer that the next of these calls overwrites.
+#
+# A string list is a dynamic array (dyn_arr.sl) holding each string's
+# address and length: strlist_new, strlist_push, strlist_count,
+# strlist_get, strlist_free (which frees the list, not the strings).
+#
+# utils.sl has more: trim, ltrim, rtrim, is_space?, startswith, endswith,
+# streq, strcmp, find, rfind, indexof (a byte), splitby (fields on the
+# stack), toint? (strict decimal).
+
+import stdlib.sl
+import strbuf.sl
+import dyn_arr.sl
+
+# ---------------------------------------------------------------------------
+#  Bytes
+# ---------------------------------------------------------------------------
+
+#is_digit? [* | byte] -> [* | flag]
+# 1 for an ASCII digit 0-9, else 0.
+word is_digit? 48 - 10 u< end
+
+#is_upper? [* | byte] -> [* | flag]
+# 1 for an ASCII uppercase letter A-Z, else 0.
+word is_upper? 65 - 26 u< end
+
+#is_lower? [* | byte] -> [* | flag]
+# 1 for an ASCII lowercase letter a-z, else 0.
+word is_lower? 97 - 26 u< end
+
+#is_alpha? [* | byte] -> [* | flag]
+# An ASCII letter.
+word is_alpha? dup is_upper? swap is_lower? or end
+
+#is_alnum? [* | byte] -> [* | flag]
+# 1 for an ASCII letter or digit, else 0.
+word is_alnum? dup is_alpha? swap is_digit? or end
+
+#is_hex_digit? [* | byte] -> [* | flag]
+# 1 for 0-9, a-f or A-F, else 0.
+word is_hex_digit? dup is_digit? swap 32 bor 97 - 6 u< or end
+
+#char_upper [* | byte] -> [* | byte]
+# An ASCII lowercase letter in upper case; other bytes as they are.
+word char_upper dup is_lower? if 32 - end end
+
+#char_lower [* | byte] -> [* | byte]
+# An ASCII uppercase letter in lower case; other bytes as they are.
+word char_lower dup is_upper? if 32 + end end
+
+# ---------------------------------------------------------------------------
+#  Searching
+# ---------------------------------------------------------------------------
+
+#starts_with? [*, addr, len, prefix_addr | prefix_len] -> [* | flag]
+# 1 when the string begins with prefix, else 0 (utils.sl's startswith).
+word starts_with? startswith end
+
+#ends_with? [*, addr, len, suffix_addr | suffix_len] -> [* | flag]
+# 1 when the string ends with suffix, else 0 (utils.sl's endswith).
+word ends_with? endswith end
+
+#index_of_from [*, addr, len, sub_addr, sub_len | start] -> [* | index]
+# The index of the first occurrence of sub at or after start, or -1.  An
+# empty sub is found at start itself (when start is within the string).
+word index_of_from
+    with s n sub m start in
+        start @ 0 < start @ n @ > or if -1 ret end
+        m @ 0 == if start @ ret end
+        start @
+        begin
+            # the next place where sub's first byte occurs
+            s @ over + n @ 2 pick - sub @ c@ indexof
+            dup 0 < if 2drop -1 ret end
+            +
+            dup n @ m @ - > if drop -1 ret end
+            s @ over + m @ sub @ m @ prefix= if ret end
+            1 +
+        again
+    end
+end
+
+#index_of [*, addr, len, sub_addr | sub_len] -> [* | index]
+# The index of the first occurrence of sub, or -1 (0 for an empty sub).
+word index_of 0 index_of_from end
+
+#last_index_of [*, addr, len, sub_addr | sub_len] -> [* | index]
+# The index of the last occurrence of sub, or -1 (len for an empty sub).
+word last_index_of
+    with s n sub m in
+        m @ n @ > if -1 ret end
+        n @ m @ -
+        begin
+            dup 0 < if ret end
+            s @ over + m @ sub @ m @ prefix= if ret end
+            1 -
+        again
+    end
+end
+
+#contains? [*, addr, len, sub_addr | sub_len] -> [* | flag]
+# 1 when sub occurs in the string (an empty sub always does), else 0.
+word contains? index_of 0 >= end
+
+#count_of [*, addr, len, sub_addr | sub_len] -> [* | n]
+# The number of non-overlapping occurrences of sub (0 for an empty sub).
+word count_of
+    0 0 with s n sub m count pos in
+        m @ 0 == if 0 ret end
+        begin
+            s @ n @ sub @ m @ pos @ index_of_from
+            dup 0 < if drop count @ ret end
+            m @ + pos swap !
+            count count @ 1 + !
+        again
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  String lists, splitting and joining
+# ---------------------------------------------------------------------------
+
+#strlist_new [*] -> [* | sl]
+# An empty string list.
+word strlist_new 16 arr_new end
+
+#strlist_push [*, sl, addr | len] -> [* | sl]
+# Adds a string at the end (the list may move: use the one returned).
+word strlist_push >r arr_push r> arr_push end
+
+#strlist_count [* | sl] -> [* | n]
+# The number of strings in the list.
+word strlist_count arr_len 2 / end
+
+#strlist_get [*, sl | i] -> [*, addr | len]
+# String i, from 0.
+word strlist_get 2 * 2dup dyn_arr_get -rot 1 + dyn_arr_get end
+
+#strlist_free [* | sl] -> [*]
+# Frees the list (the strings it points to are not freed).
+word strlist_free dyn_arr_free end
+
+#split [*, addr, len, sep_addr | sep_len] -> [* | sl]
+# The parts of the string between occurrences of sep, as a string list of
+# parts of the string itself.  Empty parts are kept ("a,,b" gives a, "",
+# b); an empty sep gives the whole string as the only part.
+word split
+    0 with s n sep m pos in
+        strlist_new
+        m @ 0 == if s @ n @ strlist_push ret end
+        begin
+            s @ n @ sep @ m @ pos @ index_of_from
+            dup 0 < if
+                drop s @ pos @ + n @ pos @ - strlist_push ret
+            end
+            >r s @ pos @ + r@ pos @ - strlist_push
+            r> m @ + pos swap !
+        again
+    end
+end
+
+#split_char [*, addr, len | byte] -> [* | sl]
+# The parts of the string between occurrences of the byte (see split).
+word split_char
+    0 with s n c pos in
+        strlist_new
+        begin
+            s @ pos @ + n @ pos @ - c @ indexof
+            dup 0 < if
+                drop s @ pos @ + n @ pos @ - strlist_push ret
+            end
+            >r s @ pos @ + r@ strlist_push
+            r> pos @ + 1 + pos swap !
+        again
+    end
+end
+
+#join [*, sl, sep_addr | sep_len] -> [*, addr | len]
+# The strings of the list with sep between them, as a new string.
+word join
+    with sl sep m in
+        64 strbuf_new
+        sl @ strlist_count for
+            sl @ strlist_count r@ -
+            dup 0 > if swap sep @ m @ strbuf_append swap end
+            sl @ swap strlist_get strbuf_append
+        end
+        strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  New strings
+# ---------------------------------------------------------------------------
+
+#str_copy [*, addr | len] -> [*, addr | len]
+# A copy of the string (NUL-terminated); free it with str_free.
+word str_copy
+    dup 1 + strbuf_new -rot strbuf_append strbuf_detach
+end
+
+#to_upper! [*, addr | len] -> [*, addr | len]
+# Turns the ASCII letters of the string to upper case, in place.
+word to_upper!
+    2dup for dup c@ char_upper over swap c! 1 + end drop
+end
+
+#to_lower! [*, addr | len] -> [*, addr | len]
+# Turns the ASCII letters of the string to lower case, in place.
+word to_lower!
+    2dup for dup c@ char_lower over swap c! 1 + end drop
+end
+
+#to_upper [*, addr | len] -> [*, addr | len]
+# A copy of the string with its ASCII letters in upper case.
+word to_upper str_copy to_upper! end
+
+#to_lower [*, addr | len] -> [*, addr | len]
+# A copy of the string with its ASCII letters in lower case (free it with
+# str_free).
+word to_lower str_copy to_lower! end
+
+#replace [*, addr, len, old_addr, old_len, new_addr | new_len] -> [*, addr | len]
+# A copy of the string with every (non-overlapping) occurrence of old
+# replaced by new; an empty old replaces nothing.
+word replace
+    0 with s n old m new k pos in
+        n @ 16 + strbuf_new
+        m @ 0 > if
+            begin
+                s @ n @ old @ m @ pos @ index_of_from
+                dup 0 < if drop break end
+                >r s @ pos @ + r@ pos @ - strbuf_append
+                new @ k @ strbuf_append
+                r> m @ + pos swap !
+            again
+        end
+        s @ pos @ + n @ pos @ - strbuf_append
+        strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Numbers
+# ---------------------------------------------------------------------------
+
+#__digit_value [* | byte] -> [* | value]
+# 0-9 for digits, 10-35 for letters (either case), 99 for anything else.
+word __digit_value
+    dup is_digit? if 48 - ret end
+    dup is_alpha? if 32 bor 87 - ret end
+    drop 99
+end
+
+#parse_base [*, addr, len | base] -> [*, value | ok]
+# An unsigned number written in base 2 to 36 (letters in either case for
+# digits past 9).  ok is 0 (and value 0) when the string is empty, holds
+# anything but digits, or the number does not fit in 64 bits.
+word parse_base
+    0 with s n base v in
+        n @ 0 == base @ 2 < or base @ 36 > or if 0 0 ret end
+        n @ for
+            s @ n @ r@ - + c@ __digit_value
+            dup base @ >= if drop 0 0 rdrop ret end
+            # v * base + digit must fit in 64 bits
+            v @ base @ um* nip 0 != if drop 0 0 rdrop ret end
+            v @ base @ *
+            2dup + over u< if 2drop 0 0 rdrop ret end
+            + v swap !
+        end
+        v @ 1
+    end
+end
+
+#__base_prefix [*, addr | len] -> [*, addr, len | base]
+# Reads a 0x, 0b or 0o prefix (either case) followed by at least one more
+# byte: the rest of the string and its base, else the string and 10.
+word __base_prefix
+    dup 2 > if over c@ 48 == if
+        over 1 + c@ 32 bor
+        dup 120 == if
+            drop 16
+        else dup 98 == if
+            drop 2
+        else dup 111 == if
+            drop 8
+        else
+            drop 0
+        end
+        dup if >r 2 - swap 2 + swap r> ret end
+        drop
+    end end
+    10
+end
+
+#parse_int [*, addr | len] -> [*, value | ok]
+# An integer: an optional sign, then decimal digits, or 0x and hex digits,
+# 0b and binary digits, or 0o and octal digits.  A decimal number must fit
+# the signed 64-bit range; the others may use all 64 bits
+# (0xffffffffffffffff is -1).  ok is 0 (and value 0) for anything else.
+word parse_int
+    0 with s n negative in
+        n @ 0 > if
+            s @ c@ 45 == s @ c@ 43 == or if
+                s @ c@ 45 == negative swap !
+                s s @ 1 + ! n n @ 1 - !
+            end
+        end
+        s @ n @ __base_prefix
+        with base in
+            base @ parse_base
+            not if drop 0 0 ret end
+            base @ 10 == if
+                negative @ if
+                    dup 1 63 shl u> if drop 0 0 ret end
+                    neg
+                else
+                    dup 0 < if drop 0 0 ret end
+                end
+            else
+                negative @ if neg end
+            end
+            1
+        end
+    end
+end
+
+#parse_hex [*, addr | len] -> [*, value | ok]
+# Hexadecimal digits, with or without 0x in front, up to 64 bits.
+word parse_hex
+    dup 2 > if over c@ 48 == if over 1 + c@ 32 bor 120 == if
+        2 - swap 2 + swap
+    end end end
+    16 parse_base
+end
+
+# The buffer int>base writes to, in .bss.
+#__str_reserve [*] -> [*]
+word __str_reserve
+    "str_num_buf: resb 72" ct-output-append-bss
+end
+immediate compile-only
+__str_reserve
+
+#__str_num_buf [*] -> [* | addr]
+# The static 72-byte buffer int>str, int>hex and int>base write to.
+:asm __str_num_buf {
+    lea rax, [rel str_num_buf]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#int>base [*, n | base] -> [*, addr | len]
+# n as an unsigned number in base 2 to 36 (lowercase letters), in a static
+# buffer that the next int>str, int>hex or int>base call overwrites.
+word int>base
+    __str_num_buf 72 +
+    with n base stop in
+        stop @ n @
+        begin
+            swap 1 - swap
+            # (a digit computed, not read from a string: at compile time a
+            # string literal is one value, not an address)
+            dup base @ u% dup 10 < if 48 + else 87 + end
+            2 pick swap c!
+            base @ u/
+            dup 0 == if break end
+        again
+        drop
+        stop @ over -
+    end
+end
+
+#int>hex [* | n] -> [*, addr | len]
+# n in hexadecimal (unsigned, lowercase, no prefix), as int>base.
+word int>hex 16 int>base end
+
+#int>str [* | n] -> [*, addr | len]
+# n in signed decimal, as int>base.
+word int>str
+    dup 0 < if
+        neg 10 int>base
+        swap 1 - swap 1 +
+        over 45 c!
+    else
+        10 int>base
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  UTF-8
+# ---------------------------------------------------------------------------
+
+#utf8_decode [*, addr | len] -> [*, cp | size]
+# The code point the bytes start with and the number of bytes it takes.
+# A byte that does not start a well-formed sequence (a continuation byte,
+# an overlong form, a surrogate, a value past U+10FFFF, a sequence cut
+# short) gives U+FFFD (65533) and size 1; no bytes give -1 and 0.
+word utf8_decode
+    with s n in
+        n @ 0 == if -1 0 ret end
+        s @ c@
+        dup 128 < if 1 ret end
+        # the bits of the first byte, the length, the smallest value allowed
+        dup 224 band 192 == if
+            31 band 2 128
+        else dup 240 band 224 == if
+            15 band 3 2048
+        else dup 248 band 240 == if
+            7 band 4 65536
+        else
+            drop 65533 1 ret
+        end
+        with cp size least in
+            size @ n @ > if 65533 1 ret end
+            size @ 1 - for
+                s @ size @ r@ - + c@
+                dup 192 band 128 != if drop 65533 1 rdrop ret end
+                63 band cp @ 6 shl bor cp swap !
+            end
+            cp @ least @ < cp @ 1114111 > or
+            cp @ 55296 >= cp @ 57343 <= and or if 65533 1 ret end
+            cp @ size @
+        end
+    end
+end
+
+#utf8_next [*, addr | len] -> [*, addr, len | cp]
+# Decodes the first code point (see utf8_decode) and steps past it: the
+# rest of the string and the code point.
+word utf8_next
+    2dup utf8_decode
+    with cp size in
+        swap size @ + swap size @ -
+        cp @
+    end
+end
+
+#utf8_count [*, addr | len] -> [* | n]
+# The number of code points (each malformed byte counts as one).
+word utf8_count
+    0 -rot
+    while dup 0 > do utf8_next drop rot 1 + -rot end
+    2drop
+end
+
+#utf8_valid? [*, addr | len] -> [* | flag]
+# 1 when the bytes are well-formed UTF-8.
+word utf8_valid?
+    while dup 0 > do
+        2dup utf8_decode
+        with cp size in
+            cp @ 65533 == size @ 1 == and if 2drop 0 ret end
+            swap size @ + swap size @ -
+        end
+    end
+    2drop 1
+end
+
+#utf8_encode [*, buf | cp] -> [* | n]
+# Writes the code point as UTF-8 at buf (up to 4 bytes) and gives the
+# number of bytes; a value that is no code point (negative, a surrogate,
+# past U+10FFFF) is written as U+FFFD.
+word utf8_encode
+    with buf cp in
+        cp @ 0 < cp @ 1114111 > or cp @ 55296 >= cp @ 57343 <= and or if
+            cp 65533 !
+        end
+        cp @ 128 < if buf @ cp @ c! 1 ret end
+        cp @ 2048 < if
+            buf @ cp @ 6 shr 192 bor c!
+            buf @ 1 + cp @ 63 band 128 bor c!
+            2 ret
+        end
+        cp @ 65536 < if
+            buf @ cp @ 12 shr 224 bor c!
+            buf @ 1 + cp @ 6 shr 63 band 128 bor c!
+            buf @ 2 + cp @ 63 band 128 bor c!
+            3 ret
+        end
+        buf @ cp @ 18 shr 240 bor c!
+        buf @ 1 + cp @ 12 shr 63 band 128 bor c!
+        buf @ 2 + cp @ 6 shr 63 band 128 bor c!
+        buf @ 3 + cp @ 63 band 128 bor c!
+        4
+    end
+end
+
+#strbuf_append_utf8 [*, sb | cp] -> [* | sb]
+# Appends the code point as UTF-8.
+word strbuf_append_utf8
+    with sb cp in
+        sb @ 4 strbuf_reserve
+        dup strbuf_data@ over strbuf_len@ + cp @ utf8_encode
+        over strbuf_len@ + over 8 + swap !
+    end
+end

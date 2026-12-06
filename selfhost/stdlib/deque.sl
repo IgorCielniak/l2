@@ -1,0 +1,160 @@
+# deque - a double-ended queue of cells (growable ring buffer)
+#
+#   8 dq_new
+#   1 dq_push_back 2 dq_push_back 0 dq_push_front     # 0 1 2
+#   dup 1 dq_get puti cr                              # 1
+#   dq_pop_front puti cr                              # 0
+#   dq_pop_back puti cr                               # 2
+#   dup dq_len puti cr                                # 1
+#   &print_it dq_each                                 # front to back, [* | x]
+#   dq_free
+#
+# Pushes and pops at either end take O(1) time (amortized: the buffer
+# doubles when full), and so does indexing; index 0 is the front.  The
+# push words leave the deque on the stack, so calls chain.  Popping an
+# empty deque gives 0 (check dq_empty or dq_len first when 0 is a value).
+#
+# Layout (32 bytes, hma.sl):
+#   [dq + 0]   buffer address
+#   [dq + 8]   capacity, a power of two
+#   [dq + 16]  buffer index of the front element
+#   [dq + 24]  length
+
+import stdlib.sl
+import hma.sl
+
+#dq_len [* | dq] -> [* | n]
+# The number of elements.
+word dq_len 24 + @ end
+
+#dq_empty [* | dq] -> [* | flag]
+# 1 when the deque has no elements, else 0.
+word dq_empty 24 + @ 0 == end
+
+#dq_cap [* | dq] -> [* | cap]
+# The number of elements the buffer holds before it doubles (a power of
+# two).
+word dq_cap 8 + @ end
+
+#dq_new [* | cap_hint] -> [* | dq]
+# An empty deque with room for cap_hint cells (rounded up to a power of
+# two, at least 8).
+word dq_new
+    8 max
+    1 while 2dup swap < do 2 * end nip
+    with cap in
+        32 halloc
+        dup cap @ 8 * halloc !
+        dup 8 + cap @ !
+        dup 16 + 0 !
+        dup 24 + 0 !
+    end
+end
+
+#dq_free [* | dq] -> [*]
+# Frees the deque and its buffer.
+word dq_free
+    dup @ hfree
+    hfree
+end
+
+#__dq_slot [*, dq | i] -> [* | addr]
+# The address of element i (counted from the front).
+word __dq_slot
+    over 16 + @ + over 8 + @ 1 - band 8 * swap @ +
+end
+
+#__dq_grow [* | dq] -> [* | dq]
+# Doubles the buffer when it is full, moving the elements to its start.
+word __dq_grow
+    dup 24 + @ over 8 + @ == if
+        dup 8 + @ over 16 + @ over 2 * 8 * halloc
+        with q cap h nd in
+            # the front part runs to the end of the old buffer, the rest wrapped to its start
+            nd @ q @ @ h @ 8 * + cap @ h @ - 8 * memcpy 2drop
+            nd @ cap @ h @ - 8 * + q @ @ h @ 8 * memcpy 2drop
+            q @ @ hfree
+            q @ nd @ !
+            q @ 8 + cap @ 2 * !
+            q @ 16 + 0 !
+            q @
+        end
+    end
+end
+
+#dq_push_back [*, dq | x] -> [* | dq]
+# Adds x at the back, doubling the buffer when it is full.
+word dq_push_back
+    >r __dq_grow
+    dup dup 24 + @ __dq_slot r> !
+    dup 24 + dup @ 1 + !
+end
+
+#dq_push_front [*, dq | x] -> [* | dq]
+# Adds x at the front, doubling the buffer when it is full.
+word dq_push_front
+    >r __dq_grow
+    dup 16 + dup @ 1 - 2 pick 8 + @ 1 - band !
+    dup 0 __dq_slot r> !
+    dup 24 + dup @ 1 + !
+end
+
+#dq_pop_back [* | dq] -> [*, dq | x]
+# Removes and returns the last element (0 when the deque is empty).
+word dq_pop_back
+    dup 24 + @ 0 == if
+        0
+    else
+        dup 24 + dup @ 1 - !
+        dup dup 24 + @ __dq_slot @
+    end
+end
+
+#dq_pop_front [* | dq] -> [*, dq | x]
+# Removes and returns the first element (0 when the deque is empty).
+word dq_pop_front
+    dup 24 + @ 0 == if
+        0
+    else
+        dup 0 __dq_slot @ >r
+        dup 16 + dup @ 1 + 2 pick 8 + @ 1 - band !
+        dup 24 + dup @ 1 - !
+        r>
+    end
+end
+
+#dq_front [* | dq] -> [* | x]
+# The first element; the deque must not be empty.
+word dq_front 0 __dq_slot @ end
+
+#dq_back [* | dq] -> [* | x]
+# The last element; the deque must not be empty.
+word dq_back dup 24 + @ 1 - __dq_slot @ end
+
+#dq_get [*, dq | i] -> [* | x]
+# Element i, 0 <= i < length (not checked).
+word dq_get __dq_slot @ end
+
+#dq_set [*, dq, i | x] -> [*]
+# Replaces element i, 0 <= i < length (not checked).
+word dq_set -rot __dq_slot swap ! end
+
+#dq_clear [* | dq] -> [* | dq]
+# Removes every element, keeping the buffer.
+word dq_clear
+    dup 16 + 0 !
+    dup 24 + 0 !
+end
+
+#dq_each [*, dq | fn] -> [*]
+# Calls the word at fn with each element, front to back, on top of the
+# caller's stack; fn takes the element.  fn must not push or pop this
+# deque.
+word dq_each
+    0 with q fn i in
+        while i @ q @ 24 + @ < do
+            q @ i @ __dq_slot @ fn @ call
+            i i @ 1 + !
+        end
+    end
+end

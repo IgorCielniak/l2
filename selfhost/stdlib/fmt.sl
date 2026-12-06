@@ -1,0 +1,411 @@
+# fmt - printf-style formatting
+#
+# The arguments come first, in the order of their placeholders, and the
+# format string last, on top:
+#
+#   "disk" 73 "%s is %d%% full\n" printf       # disk is 73% full
+#   255 5 "%#x %04b\n" printf                   # 0xff 0101
+#   "id" 7 "[%-4s|%3d]" sprintf                 # a new string: [id  |  7]
+#   2dup puts str_free
+#
+#   64 strbuf_new  3 "%d items" strbuf_printf   # appends to a strbuf
+#   1 4096 bw_new  -1 "%u\n" bw_printf          # writes to a bufio writer
+#
+# How many arguments a call takes follows from the format: each placeholder
+# takes one cell, except %s, which takes the two cells of a string (addr
+# len), and %%, which takes none; a `*` width or precision takes one more
+# cell, before the value.  fmt_cells counts them.  The arguments are read
+# in place, so a format with more placeholders than arguments reads cells
+# below them.
+#
+# A placeholder is %, then flags, a width, a precision and the letter:
+#   %d %i  signed decimal          %u  unsigned decimal
+#   %x %X  hexadecimal (lower, upper case)   %o octal   %b binary
+#   %p     0x and hexadecimal      %c  one byte
+#   %s     a string (addr len)     %%  a percent sign
+# Flags: `-` aligns left within the width, `0` pads a number with zeros,
+# `+` or a space goes before a non-negative %d, `#` puts 0x, 0X, 0b or 0
+# before a nonzero %x, %X, %b or %o.  The width is a minimum (digits, or
+# `*`: a negative one aligns left).  A precision `.N` cuts a %s to at most N
+# bytes.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
+# Any other letter is copied with its %.
+
+import stdlib.sl
+import strbuf.sl
+import bufio.sl
+
+# ---------------------------------------------------------------------------
+#  Parsing a placeholder
+# ---------------------------------------------------------------------------
+
+#__fmt_at [*, fa, fl | i] -> [* | byte]
+# The byte at index i of the format, or -1 past its end.
+word __fmt_at
+    dup rot >= if 2drop -1 else + c@ end
+end
+
+#__fmt_flag_bit [* | byte] -> [* | bit]
+# The bit a flag character stands for: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#';
+# 0 for any other byte.
+word __fmt_flag_bit
+    match
+        ['-'] => 1
+        ['0'] => 2
+        ['+'] => 4
+        [' '] => 8
+        ['#'] => 16
+        [_] => 0
+    end
+end
+
+#__fmt_digit? [* | byte] -> [* | flag]
+# 1 when byte is an ASCII digit, else 0.
+word __fmt_digit? dup 48 >= swap 57 <= and end
+
+#__fmt_modifier? [* | byte] -> [* | flag]
+# The C length modifiers: h l L q j z t.
+word __fmt_modifier?
+    match
+        ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1
+        [_] => 0
+    end
+end
+
+#__fmt_parse [*, fa, fl | i] -> [*, next, conv, opts, width | prec]
+# Reads the placeholder whose text starts at index i, just after its '%':
+# the flags (a bit set: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#'), the width (0
+# when absent, -2 for '*'), the precision (-1 when absent, -2 for '*') and
+# the conversion letter (0 when the format ends first); next is the index
+# after the placeholder.
+word __fmt_parse
+    0 0 -1 with fa fl i opts width prec in
+        begin
+            fa @ fl @ i @ __fmt_at __fmt_flag_bit
+            dup 0 == if drop break end
+            opts @ bor opts swap !
+            i i @ 1 + !
+        again
+        fa @ fl @ i @ __fmt_at 42 == if
+            width -2 ! i i @ 1 + !
+        else
+            while fa @ fl @ i @ __fmt_at __fmt_digit? do
+                width @ 10 * fa @ fl @ i @ __fmt_at 48 - + width swap !
+                i i @ 1 + !
+            end
+        end
+        fa @ fl @ i @ __fmt_at 46 == if
+            i i @ 1 + !
+            fa @ fl @ i @ __fmt_at 42 == if
+                prec -2 ! i i @ 1 + !
+            else
+                prec 0 !
+                while fa @ fl @ i @ __fmt_at __fmt_digit? do
+                    prec @ 10 * fa @ fl @ i @ __fmt_at 48 - + prec swap !
+                    i i @ 1 + !
+                end
+            end
+        end
+        while fa @ fl @ i @ __fmt_at __fmt_modifier? do i i @ 1 + ! end
+        i @ fl @ < if
+            i @ 1 + fa @ i @ + c@
+        else
+            i @ 0
+        end
+        opts @ width @ prec @
+    end
+end
+
+#__fmt_conv_cells [* | conv] -> [* | cells]
+# The argument cells a conversion letter takes.
+word __fmt_conv_cells
+    match
+        ['s'] => 2
+        ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p' | 'c'] => 1
+        [_] => 0
+    end
+end
+
+#fmt_cells [*, fmt_addr | fmt_len] -> [* | n]
+# The number of argument cells the format takes.
+word fmt_cells
+    0 0 with fa fl i n in
+        while i @ fl @ < do
+            fa @ i @ + c@ 37 == if
+                fa @ fl @ i @ 1 + __fmt_parse
+                with next conv opts width prec in
+                    i next @ !
+                    width @ -2 == if n n @ 1 + ! end
+                    prec @ -2 == if n n @ 1 + ! end
+                    n n @ conv @ __fmt_conv_cells + !
+                end
+            else
+                i i @ 1 + !
+            end
+        end
+        n @
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Output pieces
+# ---------------------------------------------------------------------------
+
+#__fmt_repeat [*, sb, byte | count] -> [* | sb]
+# Appends count copies of byte.
+word __fmt_repeat
+    with b count in
+        count @ for b @ strbuf_append_char end
+    end
+end
+
+#__fmt_padded [*, sb, addr, len, opts | width] -> [* | sb]
+# Appends the string, padded with spaces to the width (on the right with
+# the '-' flag, else on the left).
+word __fmt_padded
+    with sb a len opts width in
+        width @ len @ - 0 max
+        with pad in
+            opts @ 1 band if
+                sb @ a @ len @ strbuf_append 32 pad @ __fmt_repeat
+            else
+                sb @ 32 pad @ __fmt_repeat a @ len @ strbuf_append
+            end
+        end
+    end
+end
+
+#__fmt_ndigits [*, n | base] -> [* | count]
+# The number of digits of the unsigned n in base.
+word __fmt_ndigits
+    1 -rot
+    with base in
+        while dup base @ u>= do base @ u/ swap 1 + swap end
+        drop
+    end
+end
+
+#__fmt_put_digits [*, sb, n, base | upper] -> [* | sb]
+# Appends the digits of the unsigned n in base, in upper case when upper
+# is nonzero.
+word __fmt_put_digits
+    # what a digit past 9 adds to its value: 'A' - 10 or 'a' - 10 (computed,
+    # not read from a string: at compile time a string literal is one
+    # value, not an address)
+    if 55 else 87 end
+    with sb n base letter in
+        n @ base @ __fmt_ndigits
+        with count in
+            sb @ count @ strbuf_reserve drop
+            sb @ strbuf_data@ sb @ strbuf_len@ + count @ +
+            n @
+            count @ for
+                swap 1 - swap
+                dup base @ u% dup 10 < if 48 + else letter @ + end
+                2 pick swap c!
+                base @ u/
+            end
+            2drop
+            sb @ 8 + sb @ strbuf_len@ count @ + !
+        end
+        sb @
+    end
+end
+
+#__fmt_base [* | conv] -> [* | base]
+# The number base of a conversion letter: 16 for x, X and p, 8 for o, 2
+# for b, else 10.
+word __fmt_base
+    match
+        ['x' | 'X' | 'p'] => 16
+        ['o'] => 8
+        ['b'] => 2
+        [_] => 10
+    end
+end
+
+#__fmt_prefix [*, conv, opts | n] -> [*, addr | len]
+# The text before the digits: 0x for %p, and with the '#' flag 0x, 0X, 0b
+# or 0 before a nonzero %x, %X, %b or %o.
+word __fmt_prefix
+    with conv opts n in
+        conv @ 112 == if
+            "0x"
+        else opts @ 16 band n @ 0 != and if
+            conv @ match
+                ['x'] => "0x"
+                ['X'] => "0X"
+                ['b'] => "0b"
+                ['o'] => "0"
+                [_] => ""
+            end
+        else
+            ""
+        end
+    end
+end
+
+#__fmt_number [*, sb, n, conv, opts | width] -> [* | sb]
+# Appends the number n for the conversion letter conv, with its sign or
+# prefix, padded to the width.
+word __fmt_number
+    with sb n conv opts width in
+        # the sign: '-' for a negative %d or %i (whose magnitude is then
+        # printed as unsigned, so the most negative number works), else '+'
+        # or ' ' when the flags ask for one, else none (0)
+        0
+        conv @ 100 == conv @ 105 == or if
+            n @ 0 < if
+                drop 45 n n @ neg !
+            else opts @ 4 band if
+                drop 43
+            else opts @ 8 band if
+                drop 32
+            end
+        end
+        conv @ opts @ n @ __fmt_prefix
+        conv @ __fmt_base
+        with sign pa pl base in
+            width @ n @ base @ __fmt_ndigits - pl @ - sign @ 0 != - 0 max
+            with pad in
+                opts @ 1 band not opts @ 2 band not and if
+                    sb @ 32 pad @ __fmt_repeat drop
+                end
+                sign @ if sb @ sign @ strbuf_append_char drop end
+                sb @ pa @ pl @ strbuf_append drop
+                opts @ 1 band not opts @ 2 band and if
+                    sb @ 48 pad @ __fmt_repeat drop
+                end
+                sb @ n @ base @ conv @ 88 == __fmt_put_digits drop
+                opts @ 1 band if
+                    sb @ 32 pad @ __fmt_repeat drop
+                end
+            end
+        end
+        sb @
+    end
+end
+
+#__fmt_char [*, sb, byte, opts | width] -> [* | sb]
+# Appends one byte, padded with spaces to the width.
+word __fmt_char
+    with sb b opts width in
+        width @ 1 - 0 max
+        with pad in
+            opts @ 1 band not if sb @ 32 pad @ __fmt_repeat drop end
+            sb @ b @ strbuf_append_char drop
+            opts @ 1 band if sb @ 32 pad @ __fmt_repeat drop end
+        end
+        sb @
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Formatting
+# ---------------------------------------------------------------------------
+
+#__fmt_arg [*, n, k | extra] -> [* | x]
+# Argument cell k (0 is the first, deepest one) of n, when `extra` cells
+# lie on top of the arguments.
+word __fmt_arg
+    -rot - 1 - + pick
+end
+
+#__fmt_into [*, args ..., fmt_addr, fmt_len | sb] -> [*]
+# Appends the formatted text to sb and drops the arguments.
+word __fmt_into
+    >r 2dup fmt_cells r> 0 0
+    with fa fl n sb i k in
+        while i @ fl @ < do
+            # the literal text up to the next '%', in one piece
+            fa @ i @ + fl @ i @ - 37 indexof
+            dup 0 < if drop fl @ i @ - end
+            dup 0 > if sb @ fa @ i @ + 2 pick strbuf_append drop end
+            i @ + i swap !
+            i @ fl @ < if
+                i @
+                fa @ fl @ i @ 1 + __fmt_parse
+                with start next conv opts width prec in
+                    i next @ !
+                    width @ -2 == if
+                        n @ k @ 0 __fmt_arg k k @ 1 + !
+                        dup 0 < if neg opts opts @ 1 bor ! end
+                        width swap !
+                    end
+                    prec @ -2 == if
+                        n @ k @ 0 __fmt_arg k k @ 1 + !
+                        prec swap !
+                    end
+                    conv @ match
+                        ['s'] =>
+                            n @ k @ 0 __fmt_arg
+                            n @ k @ 1 + 1 __fmt_arg
+                            k k @ 2 + !
+                            prec @ 0 >= if prec @ min end
+                            sb @ -rot opts @ width @ __fmt_padded drop
+                        ['c'] =>
+                            sb @ n @ k @ 1 __fmt_arg opts @ width @ __fmt_char drop
+                            k k @ 1 + !
+                        ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p'] =>
+                            sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ __fmt_number drop
+                            k k @ 1 + !
+                        ['%'] =>
+                            sb @ 37 strbuf_append_char drop
+                        [_] =>
+                            # unknown, or the format ended: copied as is
+                            sb @ fa @ start @ + next @ start @ - strbuf_append drop
+                    end
+                end
+            end
+        end
+        n @ for drop end
+    end
+end
+
+#strbuf_printf [*, sb, args ..., fmt_addr | fmt_len] -> [* | sb]
+# Appends the formatted text to the strbuf.
+word strbuf_printf
+    2dup fmt_cells 2 + pick
+    __fmt_into
+end
+
+#sprintf [*, args ..., fmt_addr | fmt_len] -> [*, addr | len]
+# The formatted text as a new string (NUL-terminated); free it with
+# str_free.
+word sprintf
+    64 strbuf_new dup >r __fmt_into r>
+    strbuf_detach
+end
+
+#dprintf [*, fd, args ..., fmt_addr | fmt_len] -> [*]
+# Writes the formatted text to the descriptor fd.
+word dprintf
+    64 strbuf_new dup >r __fmt_into r>
+    with fd sb in
+        fd @ sb @ strbuf_str write_all drop
+        sb @ strbuf_free
+    end
+end
+
+#printf [*, args ..., fmt_addr | fmt_len] -> [*]
+# Writes the formatted text to stdout.
+word printf
+    64 strbuf_new dup >r __fmt_into r>
+    dup strbuf_str 1 -rot write_all drop
+    strbuf_free
+end
+
+#eprintf [*, args ..., fmt_addr | fmt_len] -> [*]
+# Writes the formatted text to stderr.
+word eprintf
+    64 strbuf_new dup >r __fmt_into r>
+    dup strbuf_str 2 -rot write_all drop
+    strbuf_free
+end
+
+#bw_printf [*, bw, args ..., fmt_addr | fmt_len] -> [* | bw]
+# Appends the formatted text to a bufio writer.
+word bw_printf
+    64 strbuf_new dup >r __fmt_into r>
+    swap over strbuf_str bw_write
+    swap strbuf_free
+end

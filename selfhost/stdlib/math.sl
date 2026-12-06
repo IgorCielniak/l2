@@ -1,0 +1,375 @@
+# math - integer math: powers, gcd / lcm, square roots, saturating and
+# checked arithmetic, bit counts
+#
+#   2 10 ipow puti cr              # 1024
+#   12 18 gcd puti cr              # 6
+#   4 6 lcm puti cr                # 12
+#   99 isqrt puti cr               # 9
+#   INT_MAX 1 sat+ puti cr         # 9223372036854775807: clamped, no wrap
+#   INT_MAX 1 checked+ puti cr puti cr    # 1 (overflow), then the wrapped sum
+#   0xf0 popcount puti cr          # 4
+#   1 clz puti cr  8 ctz puti cr   # 63 3
+#
+# abs, min, max and clamp are in core.sl, the unsigned compares and
+# divisions (u< u/ u% um* ...) too.  Words whose comment says "unsigned"
+# read their cells as 0 .. 2^64-1.
+#
+# The bit counts use bsr / bsf (any x86-64), not lzcnt / tzcnt / popcnt.
+
+import stdlib.sl
+
+const INT_MAX 9223372036854775807
+const INT_MIN -9223372036854775808
+
+#signum [* | x] -> [* | sign]
+# -1, 0 or 1.
+word signum
+    dup 0 > swap 0 < -
+end
+
+#ipow [*, base | exp] -> [* | power]
+# base to the power exp, wrapping like *.  A negative exp gives the integer
+# part of 1 / base^-exp: 0, except for the bases 1 and -1.
+word ipow
+    with b e in
+        e @ 0 < if
+            b @ 1 == if
+                1
+            else
+                b @ -1 == if
+                    e @ 1 band if -1 else 1 end
+                else
+                    0
+                end
+            end
+        else
+            1
+            while e @ 0 > do
+                e @ 1 band if b @ * end
+                b b @ dup * !
+                e e @ 1 shr !
+            end
+        end
+    end
+end
+
+#gcd [*, a | b] -> [* | g]
+# The greatest common divisor of |a| and |b| (gcd 0 0 is 0).  The result is
+# unsigned: gcd of INT_MIN and 0 is 2^63.
+:asm gcd {
+    mov rax, [r12 + 8]     ; a
+    mov rcx, [r12]         ; b
+    add r12, 8
+    mov rdx, rax
+    neg rdx
+    cmovns rax, rdx        ; |a| (INT_MIN stays 2^63)
+    mov rdx, rcx
+    neg rdx
+    cmovns rcx, rdx        ; |b|
+.loop:
+    test rcx, rcx
+    jz .done
+    xor edx, edx
+    div rcx
+    mov rax, rcx
+    mov rcx, rdx
+    jmp .loop
+.done:
+    mov [r12], rax
+}
+;
+
+#lcm [*, a | b] -> [* | l]
+# The least common multiple of |a| and |b| (0 when either is 0), wrapping
+# when it does not fit.
+word lcm
+    with a b in
+        a @ b @ gcd dup 0 == if
+            drop 0
+        else
+            a @ abs swap u/ b @ abs *
+        end
+    end
+end
+
+#isqrt [* | n] -> [* | root]
+# The integer square root of unsigned n: the largest r with r*r <= n.
+:asm isqrt {
+    mov r8, [r12]          ; n
+    test r8, r8
+    jz .done               ; isqrt 0 is 0
+    bsr rcx, r8
+    shr ecx, 1
+    inc ecx
+    mov esi, 1
+    shl rsi, cl            ; a first guess above the root: 2^(floor(log2 n)/2 + 1)
+.loop:
+    mov rax, r8
+    xor edx, edx
+    div rsi
+    add rax, rsi
+    shr rax, 1             ; Newton: (x + n/x) / 2
+    cmp rax, rsi
+    jae .found             ; stops falling at the root
+    mov rsi, rax
+    jmp .loop
+.found:
+    mov [r12], rsi
+.done:
+}
+;
+
+# ── Saturating arithmetic: results clamped to the range ────────
+
+#sat+ [*, a | b] -> [* | c]
+# a + b clamped to INT_MIN .. INT_MAX.
+:asm sat+ {
+    mov rax, [r12]         ; b
+    add r12, 8
+    mov rcx, [r12]         ; a
+    add rcx, rax
+    jno .ok
+    mov rdx, [r12]
+    sar rdx, 63            ; -1 when a < 0
+    mov rcx, 0x7fffffffffffffff
+    xor rcx, rdx           ; INT_MAX, or INT_MIN when a < 0
+.ok:
+    mov [r12], rcx
+}
+;
+
+#sat- [*, a | b] -> [* | c]
+# a - b clamped to INT_MIN .. INT_MAX.
+:asm sat- {
+    mov rax, [r12]         ; b
+    add r12, 8
+    mov rcx, [r12]         ; a
+    sub rcx, rax
+    jno .ok
+    mov rdx, [r12]
+    sar rdx, 63            ; -1 when a < 0
+    mov rcx, 0x7fffffffffffffff
+    xor rcx, rdx
+.ok:
+    mov [r12], rcx
+}
+;
+
+#sat* [*, a | b] -> [* | c]
+# a * b clamped to INT_MIN .. INT_MAX.
+:asm sat* {
+    mov rax, [r12]         ; b
+    add r12, 8
+    mov rcx, [r12]         ; a
+    mov rdx, rcx
+    imul rcx, rax
+    jno .ok
+    xor rdx, rax
+    sar rdx, 63            ; -1 when the product is negative
+    mov rcx, 0x7fffffffffffffff
+    xor rcx, rdx
+.ok:
+    mov [r12], rcx
+}
+;
+
+#usat+ [*, a | b] -> [* | c]
+# Unsigned a + b, at most 2^64-1 (-1).
+:asm usat+ {
+    mov rax, [r12]
+    add r12, 8
+    add rax, [r12]
+    jnc .ok
+    mov rax, -1
+.ok:
+    mov [r12], rax
+}
+;
+
+#usat- [*, a | b] -> [* | c]
+# Unsigned a - b, at least 0.
+:asm usat- {
+    mov rax, [r12]         ; b
+    add r12, 8
+    mov rcx, [r12]         ; a
+    sub rcx, rax
+    jnc .ok
+    xor ecx, ecx
+.ok:
+    mov [r12], rcx
+}
+;
+
+#usat* [*, a | b] -> [* | c]
+# Unsigned a * b, at most 2^64-1 (-1).
+:asm usat* {
+    mov rax, [r12]
+    add r12, 8
+    mul qword [r12]
+    jno .ok
+    mov rax, -1
+.ok:
+    mov [r12], rax
+}
+;
+
+# ── Checked arithmetic: the wrapped result and an overflow flag ─
+
+#checked+ [*, a | b] -> [*, c | overflow]
+# a + b (wrapped) and 1 when the signed sum overflowed, else 0.
+:asm checked+ {
+    mov rax, [r12]
+    add [r12 + 8], rax
+    seto al
+    movzx eax, al
+    mov [r12], rax
+}
+;
+
+#checked- [*, a | b] -> [*, c | overflow]
+# a - b (wrapped) and 1 when the signed difference overflowed, else 0.
+:asm checked- {
+    mov rax, [r12]
+    sub [r12 + 8], rax
+    seto al
+    movzx eax, al
+    mov [r12], rax
+}
+;
+
+#checked* [*, a | b] -> [*, c | overflow]
+# a * b (wrapped) and 1 when the signed product overflowed, else 0.
+:asm checked* {
+    mov rcx, [r12 + 8]
+    imul rcx, [r12]
+    seto al
+    movzx eax, al
+    mov [r12 + 8], rcx
+    mov [r12], rax
+}
+;
+
+#uchecked+ [*, a | b] -> [*, c | overflow]
+# Unsigned a + b (wrapped) and 1 when it carried out of 64 bits.
+:asm uchecked+ {
+    mov rax, [r12]
+    add [r12 + 8], rax
+    setc al
+    movzx eax, al
+    mov [r12], rax
+}
+;
+
+#uchecked- [*, a | b] -> [*, c | overflow]
+# Unsigned a - b (wrapped) and 1 when b was larger than a.
+:asm uchecked- {
+    mov rax, [r12]
+    sub [r12 + 8], rax
+    setc al
+    movzx eax, al
+    mov [r12], rax
+}
+;
+
+#uchecked* [*, a | b] -> [*, c | overflow]
+# Unsigned a * b (wrapped) and 1 when the product needs more than 64 bits.
+:asm uchecked* {
+    mov rax, [r12]
+    mul qword [r12 + 8]
+    seto cl
+    movzx ecx, cl
+    mov [r12 + 8], rax
+    mov [r12], rcx
+}
+;
+
+# ── Bits ──────────────────────────────────────────────────────
+
+#popcount [* | x] -> [* | n]
+# The number of 1 bits.
+:asm popcount {
+    mov rax, [r12]
+    mov rdx, rax
+    shr rdx, 1
+    mov rcx, 0x5555555555555555
+    and rdx, rcx
+    sub rax, rdx           ; 2-bit counts
+    mov rcx, 0x3333333333333333
+    mov rdx, rax
+    shr rdx, 2
+    and rax, rcx
+    and rdx, rcx
+    add rax, rdx           ; 4-bit counts
+    mov rdx, rax
+    shr rdx, 4
+    add rax, rdx
+    mov rcx, 0x0f0f0f0f0f0f0f0f
+    and rax, rcx           ; byte counts
+    mov rcx, 0x0101010101010101
+    imul rax, rcx
+    shr rax, 56            ; their sum, in the top byte
+    mov [r12], rax
+}
+;
+
+#clz [* | x] -> [* | n]
+# The number of 0 bits above the highest 1 bit: 64 for 0.
+:asm clz {
+    mov rdx, [r12]
+    bsr rax, rdx
+    mov ecx, 127
+    cmovz eax, ecx         ; x = 0: 127 xor 63 is 64
+    xor eax, 63
+    mov [r12], rax
+}
+;
+
+#ctz [* | x] -> [* | n]
+# The number of 0 bits below the lowest 1 bit: 64 for 0.
+:asm ctz {
+    mov rdx, [r12]
+    bsf rax, rdx
+    mov ecx, 64
+    cmovz eax, ecx
+    mov [r12], rax
+}
+;
+
+#ilog2 [* | x] -> [* | n]
+# The position of the highest 1 bit of unsigned x (floor of log2 x), -1
+# for 0.
+:asm ilog2 {
+    mov rdx, [r12]
+    bsr rax, rdx
+    mov rcx, -1
+    cmovz rax, rcx
+    mov [r12], rax
+}
+;
+
+#is_pow2 [* | x] -> [* | flag]
+# 1 when unsigned x is a power of two (exactly one bit set).
+word is_pow2
+    dup 0 != swap dup 1 - band 0 == and
+end
+
+#next_pow2 [* | x] -> [* | p]
+# The smallest power of two >= unsigned x (1 for 0); 0 when that is 2^64.
+:asm next_pow2 {
+    mov rdx, [r12]
+    mov eax, 1
+    cmp rdx, 1
+    jbe .done
+    dec rdx
+    bsr rcx, rdx
+    inc ecx
+    cmp ecx, 64
+    je .too_big
+    shl rax, cl
+    jmp .done
+.too_big:
+    xor eax, eax
+.done:
+    mov [r12], rax
+}
+;

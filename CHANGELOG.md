@@ -12,7 +12,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   standard library). `l2s.sl` adds `import`, `const`, `inline` words, `for`,
   `begin`/`again`, `break`/`continue`/`ret`, `label`/`goto`, `with` locals, word
   pointers, forward references, characters, escapes, hex/binary/octal integers and
-  errors with file and line.
+  errors with file and line. It compiles the stdlib's `stdlib.sl` (macros of a quotation,
+  else-if chains, the built-in `syscall`), with a copy of the stdlib in
+  `selfhost/stdlib` for `selfhost/hello.sl`.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

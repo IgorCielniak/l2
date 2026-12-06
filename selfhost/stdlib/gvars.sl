@@ -1,0 +1,110 @@
+import stdlib.sl
+
+# A global's data label is made from its name the way the compilers make a
+# word's label: ASCII letters, digits and `_` stay, every other byte of the
+# name's UTF-8 becomes `_` and two hex digits, and a leading digit gets a `_`
+# in front; `_global` follows. So `counter` is `counter_global` and
+# `line-no` is `line_2dno_global`, a valid label for any word name.
+
+# gvars-hex [* | byte] -> [* | text]
+# `_` and the byte as two lowercase hex digits.
+word gvars-hex
+    "0 1 2 3 4 5 6 7 8 9 a b c d e f" " " string-split swap   # digits byte
+    2dup 16 / list-get "_" swap string-append       # digits byte "_h"
+    -rot 16 % list-get string-append
+end
+compile-only
+
+# gvars-escape [* | codepoint] -> [* | text]
+# The escapes of the code point's UTF-8 bytes.
+word gvars-escape
+    dup 0x80 < if
+        gvars-hex
+    else dup 0x800 < if
+        dup 64 / 0xc0 + gvars-hex
+        swap 64 % 0x80 + gvars-hex string-append
+    else dup 0x10000 < if
+        dup 4096 / 0xe0 + gvars-hex
+        over 64 / 64 % 0x80 + gvars-hex string-append
+        swap 64 % 0x80 + gvars-hex string-append
+    else
+        dup 262144 / 0xf0 + gvars-hex
+        over 4096 / 64 % 0x80 + gvars-hex string-append
+        over 64 / 64 % 0x80 + gvars-hex string-append
+        swap 64 % 0x80 + gvars-hex string-append
+    end
+end
+compile-only
+
+# gvars-digit? [* | codepoint] -> [* | flag]
+word gvars-digit?
+    dup '0' >= swap '9' <= and
+end
+compile-only
+
+# gvars-label-char? [* | codepoint] -> [* | flag]
+# An ASCII letter, digit or `_`: kept as it is in a label.
+word gvars-label-char?
+    dup gvars-digit?
+    over 'a' >= 2 pick 'z' <= and or
+    over 'A' >= 2 pick 'Z' <= and or
+    swap '_' == or
+end
+compile-only
+
+# gvars-label [* | name] -> [* | label]
+# The data label of the global named name.
+word gvars-label
+    "" source-cursor-new ""                          # cursor out
+    over source-cursor-peek gvars-digit? if "_" string-append end
+    while over source-cursor-eof? not do
+        swap source-cursor-read                      # out cursor codepoint
+        dup gvars-label-char? if
+            drop dup dup source-cursor-pos dup 1 - swap source-cursor-slice
+        else
+            gvars-escape
+        end                                          # out cursor piece
+        rot swap string-append                       # cursor out
+    end
+    nip "_global" string-append
+end
+compile-only
+
+# gvars-accessor [*, nameTok | label] -> [*]
+# Emits `:asm <name> { lea rax, [rel <label>] sub r12, 8 mov [r12], rax } ;`
+# The `:asm`, name, and label tokens are made from the user's name token,
+# so the definition is located at the user's declaration.
+word gvars-accessor
+    over swap token-with-lexeme             # nameTok labelTok
+    over ":asm" token-with-lexeme           # nameTok labelTok asmTok
+    list-new swap list-append 2 pick list-append list>syntax   # nameTok labelTok head
+    `{ lea rax, [rel` syntax-concat
+    swap list-new swap list-append list>syntax syntax-concat
+    `] sub r12, 8 mov [r12], rax } ;` syntax-concat
+    nip emit
+end
+compile-only
+
+# global <name>: an 8-byte zeroed variable; <name> pushes its address.
+#global [*] -> [*]
+word global
+    ct-parser-consume                       # nameTok
+    dup token-lexeme gvars-label            # nameTok label
+    dup ": dq 0" string-append ct-output-append-data
+    gvars-accessor
+end
+immediate
+compile-only
+
+# sized_global <name> <bytes>: a zeroed variable of <bytes> bytes.
+#sized_global [*] -> [*]
+word sized_global
+    ct-parser-consume                       # nameTok
+    dup token-lexeme gvars-label            # nameTok label
+    ct-parser-consume token-lexeme          # nameTok label size
+    over ": times " string-append swap string-append " db 0" string-append
+    ct-output-append-data
+    gvars-accessor
+end
+immediate
+compile-only

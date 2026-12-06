@@ -119,6 +119,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ### Fixes
 
+- l2c: a cimport'd `syscall` (`unistd.h`'s, priority -1) no longer takes the built-in
+  `syscall`'s place, so the stdlib's `syscallN` words keep calling the kernel, as in the
+  Python compiler.
 - `-O3`: a register body calling a word that reaches past the return stack cells the
   body put there (`rswap` or `r>` of its caller's cells) is compiled on the stack (its
   cells were left unswapped); code hoisting no longer leaves a division by -1 where it

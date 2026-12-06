@@ -1,0 +1,4 @@
+{
+  "description": "a cimport'd syscall (priority -1) under the built-in syscall",
+  "libs": ["libc.so.6"]
+}

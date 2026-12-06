@@ -8719,6 +8719,13 @@ static void cand_select(Parser *parser, const char *name) {
         return;
     }
     if (live && live->handle_id == best->handle) return;
+    /* The built-in `syscall` is the name's baseline (priority 0), as in the
+     * Python compiler: a candidate below it (a cimport'd `syscall`, priority
+     * -1) does not take its place. */
+    if (live && !live->handle_id && live->asm_def == g_builtin_syscall_def && !live->definition
+        && best->state->priority < live->priority) {
+        return;
+    }
     /* The word's state is the selected candidate's, changed since (flags
      * set after `end`): it goes back to that candidate first. */
     for (size_t i = 0; live && i < list->len; i++) {

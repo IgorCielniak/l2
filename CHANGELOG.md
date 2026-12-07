@@ -66,6 +66,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   depth limit's words; what compile-time code emits when `compile-time` runs it is
   read before the input it reads, and a word that uses a compile-time built-in is
   compile-only: `meta.sl` works, 236 test programs compile with l2s.
+- `selfhost/l2s.sl` has language packs (`ct-lang-*`: their token hooks by priority,
+  words and macros seen only while the pack is active, rewrites, metadata, resource
+  priorities, removal) and `ct-parser-set-token-hook`; `"word" NAME ct-op-emit` emits a call
+  even where NAME is a macro or a compile-time word, as in l2c, so `macro_switch.sl`
+  works: 237 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

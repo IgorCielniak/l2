@@ -348,6 +348,73 @@ word ct-frames
     3 ntimes ct-depth putn end cr
 end
 
+# Language packs: a pack's token hook, word and rewrite work only while it
+# is active; hooks by priority; metadata; a global token hook
+word pk-hook
+    dup token-lexeme "pk-ten" string-equal? if
+        drop "literal" 10 ct-op-emit 1
+    else
+        drop 0
+    end
+end
+compile-only
+
+word pk-hook2
+    dup token-lexeme "pk-ten" string-equal? if
+        drop "literal" 20 ct-op-emit 1
+    else
+        drop 0
+    end
+end
+compile-only
+
+word pk-word 300 end
+
+word pk-setup
+    "pk" ct-lang-create drop
+    "pk" "pk-hook" ct-lang-add-token-hook drop
+    "pk" "pk-hook2" ct-lang-add-token-hook -5 ct-lang-set-token-hook-priority drop
+    "pk" "pk-word" ct-lang-register-word drop
+    "pk" "pk-five" list-new "pk-five" list-append list-new "5" list-append
+    ct-lang-add-grammar-rewrite-named drop
+    "pk" map-new "v" 7 map-set ct-lang-set-meta drop
+    "pk" ct-lang-activate drop
+end
+compile-time pk-setup
+
+word pk-info
+    "pk" ct-lang-status drop
+    with st in
+        st @ "token_hooks" map-get drop list-length 1000 *
+        st @ "words" map-get drop list-length 100 * +
+        st @ "grammar_rewrites" map-get drop list-length 10 * +
+        st @ "active" map-get drop +
+    end
+    "pk" ct-lang-get-meta drop "v" map-get drop 10000 * +
+    ct-lang-list-active list-length 100000 * +
+    "pk" ct-lang-deactivate drop "pk-word" ct-definition-exists? 10000000 * +
+    "pk" ct-lang-activate drop "pk-word" ct-definition-exists? 100000000 * +
+    "pk" "pk-word" ct-lang-get-resource-priority drop 1000000 * +
+    int>string `$( )` emit
+end
+immediate compile-only
+
+word pk-features
+    pk-ten putn sp pk-five putn sp pk-word putn sp pk-info putn cr
+end
+
+# (the hooks disabled: the pack stays active)
+word pk-quiet
+    "pk" ct-lang-status drop "token_hooks" map-get drop
+    begin
+        dup list-length 0 == if
+            drop exit
+        end
+        list-pop-front drop "handle" map-get drop 0 ct-lang-set-token-hook-enabled drop
+    again
+end
+compile-time pk-quiet
+
 # Rewrites: a grammar rule with captures and a guard, a reader rule, and
 # the rules run on a list of lexemes
 word swap-args
@@ -397,6 +464,7 @@ word ct-features
 end
 
 word main
+    pk-features
     rw-features
     ct-frames
     ct-features2

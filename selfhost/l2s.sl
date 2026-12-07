@@ -182,6 +182,11 @@ inline word rw-spatches 0x200004a0 end
 inline word emit-direct 0x200004a8 end  # compile-time code runs for compile-time
 inline word next-direct 0x200004b0 end  # (see flush-direct)
 inline word exp-limit 0x200004b8 end    # ct-expansion-set-depth-limit's (0: 256)
+inline word lp-n 0x200004c0 end         # language packs (see Language packs),
+inline word hk-n 0x200004c8 end         # token hooks, the last hook's id,
+inline word hk-next 0x200004d0 end
+inline word hk-sp 0x200004d8 end        # the hooks being run,
+inline word tok-hook 0x200004e0 end     # ct-parser-set-token-hook's word (0: none)
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -239,6 +244,10 @@ inline word cg-lfix 0x56400000 end      # operations going to labels: index, lab
 inline word rw-rules 0x56500000 end     # rewrite rules, each stage's
 inline word rw-caps 0x56600000 end      # a match's captures: name, sequence?, start, count
 inline word tw 0x57000000 end           # tokens read ahead for rewrites
+inline word lp-tab 0x56700000 end       # language packs (48 bytes each)
+inline word hk-tab 0x56780000 end       # token hooks (48 bytes each)
+inline word hk-run 0x567c0000 end       # the hooks being run, in order
+inline word own-tab 0x56800000 end      # each definition's pack, 0 or -1
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
 inline word anames 0x3ce00000 end       # name, length, whether a struct's
 inline word cs-base 0x3d000000 end      # cimport: the scratch,
@@ -1712,6 +1721,10 @@ end
 # entry --: a call of the word (or what stands for it)
 word call-entry
     with e in
+        # (a pack's word: the program needs it seen at the end)
+        e @ own-of @ if
+            add-ref
+        end
         e @ 32 + @
         with kind in
             kind @ 4 == if
@@ -2601,6 +2614,7 @@ word compile-macro
         e @ params @ macro-body
         e @ 104 + @ dup if 64 + cur @ ! else drop end
         e @ publish
+        e @ 104 + @ dup if ct-eager else drop end
     end
 end
 
@@ -6267,6 +6281,7 @@ word ct-kind-error
         [5] => "compile-time code: expected a source cursor"
         [8] => "compile-time code: expected a map"
         [9] => "compile-time code: expected a rewrite handle"
+        [10] => "compile-time code: expected a token hook handle"
         [_] => "compile-time code: a value of the wrong kind"
     end
     fail-tok
@@ -8680,7 +8695,14 @@ word asm-emit-op
                 tok @ tok-len @
                 with sa sn in
                     tok v @ 8 + ! tok-len v @ @ !
+                    # (a call of the word of that name: a macro or a
+                    # compile-time word is not expanded or run)
                     find-word dup 0 != if
+                        dup 32 + @ dup 5 == swap 6 == or if
+                            drop 0
+                        end
+                    end
+                    dup 0 != if
                         call-entry
                     else
                         drop
@@ -9225,8 +9247,6 @@ word rw-arr 0x80000 * rw-rules + end
 # stage -- addr: their number
 word rw-n 8 * rw-nrules + end
 
-# name -- flag: the language pack is active
-word pack-active? drop 1 end
 
 word rw-init
     rw-ready @ if
@@ -9270,23 +9290,7 @@ end
 # addr n --: (fails)
 word rw-error 0 0 file @ tok-line @ fail-at end
 
-# addr n i -- c: the byte at i, 0 past the end
-word byte-at
-    with a n i in
-        i @ n @ >= if
-            0 ret
-        end
-        a @ i @ + c@
-    end
-end
-
 word c-digit? dup '0' >= swap '9' <= and end
-
-word c-alpha?
-    with c in
-        c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or
-    end
-end
 
 # addr n -- flag: $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
 # cp-name, cp-cons: whether it is $*, the name, the constraint or 0)
@@ -10227,20 +10231,43 @@ end
 # -- flag: the rules replaced the input at the token the parser read (it
 # reads again)
 word rewrite?
-    rw-total @ 0 == rw-off @ or if
+    rw-off @ tok-len @ 0 == or if
         0 ret
     end
-    tok-len @ 0 == if
-        0 ret
+    rw-total @ if
+        tw-start
+        0 rw-apply if
+            1 ret
+        end
+        tw 16 + lex-load
     end
-    tw-start
-    0 rw-apply if
-        1 ret
+    hk-n @ if
+        run-hooks if
+            1 ret
+        end
     end
-    1 rw-apply if
-        1 ret
+    rw-total @ if
+        tw-start
+        1 rw-apply if
+            1 ret
+        end
+        tw 16 + lex-load
     end
-    tw 16 + lex-load
+    tok-hook @ if
+        tok-hook @ str-text find-name
+        dup 0 == if
+            ct-tb-n @
+            with s in
+                "[token-hook-handler-invalid] unknown token hook '" tb-append tok-hook @ str-text tb-append
+                "'" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        drop
+        tok-hook @ hook-call if
+            1 ret
+        end
+    end
     0
 end
 
@@ -10294,10 +10321,14 @@ word rw-classify
                             e @ 32 + @
                             with k in
                                 k @ 2 == k @ 3 == or r @ 32 + @ 0 == or if
-                                    rw-total @ 0 == if
-                                        r @ 56 + -1 !
+                                    hooks-live? if
+                                        r @ 56 + -2 !
                                     else
-                                        r @ 56 + r @ rw-scan if -2 else -1 end !
+                                        rw-total @ 0 == if
+                                            r @ 56 + -1 !
+                                        else
+                                            r @ 56 + r @ rw-scan if -2 else -1 end !
+                                        end
                                     end
                                 end
                             end
@@ -10310,17 +10341,34 @@ word rw-classify
     end
 end
 
+# rec --: a compile-time body defined while token hooks are active,
+# compiled now: the hooks run on it as in l2c (which compiles it as it is
+# defined), not when it first runs
+word ct-eager
+    hooks-live? not if
+        drop ret
+    end
+    cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @
+    with r oc oe ol of od ot otl otline in
+        r @ ct-code drop
+        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mdepth od @ !
+        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+    end
+end
+
 # rec --: rewriting on or off for the body (an error when the rules in
 # force at its definition, changed since, would have changed it)
 word rw-for-record
     56 + @
     dup rw-epoch @ == if
+        # (with the packs and hooks as they were: the hooks run on it again,
+        # see ct-eager)
         drop rw-off 0 ! ret
     end
     -1 == if
         rw-off 1 ! ret
     end
-    "l2s cannot read this body: the rewrite rules in force at its definition, changed since, match in it"
+    "l2s cannot read this body: the rewrite rules or token hooks in force at its definition, changed since, would change it"
     fail-tok
 end
 
@@ -10390,9 +10438,12 @@ word cpop-handle
 end
 
 # stage named --
-word b-rw-add
+word b-rw-add 0 b-rw-add-own end
+
+# stage named pack? --: (a pack's: its name under the rule's)
+word b-rw-add-own
     rw-init
-    with st named in
+    with st named popack in
         cpop cpop
         with rk rv pk pv in
             0
@@ -10412,7 +10463,19 @@ word b-rw-add
             with nm in
                 pk @ pv @ "pattern" rw-strings rk @ rv @ "replacement" rw-strings
                 with pat rep in
-                    9 st @ nm @ pat @ rep @ 0 rw-register cpush
+                    popack @ if
+                        st @ if
+                            "ct-lang-add-grammar-rewrite-named"
+                        else
+                            "ct-lang-add-reader-rewrite-named"
+                        end
+                        cpop-pack
+                    else
+                        0
+                    end
+                    with own in
+                        9 st @ nm @ pat @ rep @ own @ rw-register cpush
+                    end
                 end
             end
         end
@@ -10473,17 +10536,21 @@ word b-rw-clear
 end
 
 # stage --: [{handle, name} ...] in registration order
-word b-rw-list
+word b-rw-list -1 rw-listing 2 swap cpush end
+
+# stage pack|-1 -- list: the stage's rules (the pack's; -1: all) as
+# [{handle, name} ...], in registration order
+word rw-listing
     rw-init
     list-make -1
-    with st l last in
+    with st own l last in
         begin
             0 0
             with best i in
                 while i @ st @ rw-n @ < do
                     st @ rw-arr i @ 8 * + @
                     with r in
-                        r @ 16 + @ last @ > if
+                        r @ 16 + @ last @ > own @ -1 == r @ 120 + @ own @ == or and if
                             best @ 0 == if
                                 best r @ !
                             else
@@ -10507,7 +10574,7 @@ word b-rw-list
                 last best @ 16 + @ !
             end
         again
-        2 l @ cpush
+        l @
     end
 end
 
@@ -10790,8 +10857,742 @@ word b-unregister
         e @ 32 + @ 1 == if
             0 cpush-int ret
         end
-        e @ 80 + 0 !
+        e @ own-of -1 !
+        e @ @ e @ 8 + @ reselect
         1 cpush-int
+    end
+end
+
+# ---- Language packs
+#
+# A pack (48 bytes): 0 its name, 8 whether it is active, 16 its metadata
+# (a map), 24 and 32 the names of the words and macros it owns and whether
+# each is a macro (lists), 40 whether it was removed.  A definition it owns
+# (own-tab: each definition's pack, 0 for none, -1 for one unregistered)
+# is seen only while it is active.  Its rewrites are its rules (see
+# Rewrites), and its token hooks (48 bytes: 0 the id, 8 the pack, 16 the
+# handler's name, 24 the priority, 32 whether it is enabled, 40 whether it
+# was removed) run on each token the parser dispatches, after the reader
+# rewrites: the highest priority (then the latest) first, until one takes
+# the token.  A handle of a hook is a value of kind 10 (its id).
+
+# entry -- addr: the definition's pack
+word own-of dict - 128 / 8 * own-tab + end
+
+# pack -- flag
+word pack-active?
+    dup 40 + @ if
+        drop 0 ret
+    end
+    8 + @
+end
+
+# entry -- flag: the definition can be seen (unowned, or its pack active)
+word entry-eligible?
+    own-of @
+    dup 0 == if
+        drop 1 ret
+    end
+    dup -1 == if
+        drop 0 ret
+    end
+    pack-active?
+end
+
+# addr n --: the name's definition seen chosen again: the eligible one of
+# the highest priority, then the newest
+word reselect
+    over over bucket @ 0
+    with a n e best in
+        while e @ 0 != do
+            e @ @ e @ 8 + @ a @ n @ s= if
+                e @ 80 + 0 !
+                e @ entry-eligible? if
+                    best @ 0 == if
+                        best e @ !
+                    else
+                        e @ 72 + @ best @ 72 + @ > if
+                            best e @ !
+                        end
+                    end
+                end
+            end
+            e e @ 64 + @ !
+        end
+        best @ if
+            best @ 80 + 1 !
+        end
+    end
+end
+
+# addr n pack -- entry|0: the pack's definition of the name
+word owned-entry
+    with a n p in
+        a @ n @ bucket @
+        with e in
+            while e @ 0 != do
+                e @ @ e @ 8 + @ a @ n @ s= e @ own-of @ p @ == and if
+                    e @ ret
+                end
+                e e @ 64 + @ !
+            end
+        end
+        0
+    end
+end
+
+# name -- pack|0
+word lang-find
+    0
+    with nm i in
+        while i @ lp-n @ < do
+            i @ 48 * lp-tab +
+            with p in
+                p @ 40 + @ 0 == if
+                    p @ @ str-text nm @ str-text s= if
+                        p @ ret
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
+# wa wn qa qn -- rec: a nonempty string ("WORD: WHAT must be a nonempty
+# string")
+word cpop-pack-name
+    cpop
+    with wa wn qa qn k v in
+        k @ 1 != v @ 0 == or if
+            1
+        else
+            v @ @ 0 ==
+        end
+        if
+            ct-tb-n @
+            with s in
+                wa @ wn @ tb-append ": " tb-append qa @ qn @ tb-append " must be a nonempty string" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        v @
+    end
+end
+
+# wa wn -- pack: a pack's name, of a pack that exists
+word cpop-pack
+    with wa wn in
+        wa @ wn @ "pack name" cpop-pack-name
+        dup lang-find
+        dup 0 == if
+            drop
+            ct-tb-n @
+            with nm s in
+                wa @ wn @ tb-append ": unknown language pack '" tb-append nm @ str-text tb-append "'" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        nip
+    end
+end
+
+word b-lang-create
+    "ct-lang-create" "pack name" cpop-pack-name
+    dup lang-find if
+        drop 0 cpush-int ret
+    end
+    lp-n @ 48 * lp-tab +
+    with nm p in
+        lp-n lp-n @ 1 + !
+        p @ nm @ ! p @ 8 + 0 ! p @ 16 + map-make ! p @ 24 + list-make ! p @ 32 + list-make !
+        p @ 40 + 0 !
+        1 cpush-int
+    end
+end
+
+# pack --: its definitions seen or not, as it is active or not
+word lang-show
+    24 + @ 0
+    with l i in
+        while i @ l @ @ < do
+            l @ i @ list-at 8 + @ str-text reselect
+            i i @ 1 + !
+        end
+    end
+end
+
+# wa wn flag --
+word b-lang-set-active
+    rw-init
+    with wa wn on in
+        wa @ wn @ cpop-pack
+        with p in
+            p @ 8 + @ on @ == if
+                0 cpush-int ret
+            end
+            rw-changed
+            p @ 8 + on @ !
+            p @ lang-show
+            1 cpush-int
+        end
+    end
+end
+
+# wa wn macro --: ct-lang-register-word / -macro: the pack owns the
+# definition seen of the name
+word b-lang-adopt
+    rw-init
+    with wa wn mac in
+        wa @ wn @ "resource name" cpop-pack-name wa @ wn @ cpop-pack
+        with nm p in
+            nm @ str-text find-name
+            with e in
+                e @ 0 == if
+                    0 cpush-int ret
+                end
+                e @ 32 + @ 5 == e @ 112 + @ 2 band 0 != or mac @ != if
+                    0 cpush-int ret
+                end
+                e @ own-of @ if
+                    0 cpush-int ret
+                end
+                rw-changed
+                nm @ str-text p @ owned-entry
+                dup if
+                    own-of -1 !
+                else
+                    drop
+                end
+                e @ own-of p @ !
+                p @ 24 + @ nm @ str-text list-index-text 0 < if
+                    p @ 24 + @ 1 nm @ list-push
+                    p @ 32 + @ 0 mac @ list-push
+                end
+                p @ 8 + @ not if
+                    nm @ str-text reselect
+                end
+                1 cpush-int
+            end
+        end
+    end
+end
+
+# list addr n -- i|-1: the string's index in a list of strings
+word list-index-text
+    0
+    with l a n i in
+        while i @ l @ @ < do
+            l @ i @ list-at 8 + @ str-text a @ n @ s= if
+                i @ ret
+            end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+word b-hook-add
+    rw-init
+    "ct-lang-add-token-hook" "handler name" cpop-pack-name "ct-lang-add-token-hook" cpop-pack
+    hk-n @ 48 * hk-tab +
+    with h p k in
+        rw-changed
+        hk-n hk-n @ 1 + !
+        hk-next hk-next @ 1 + !
+        k @ hk-next @ ! k @ 8 + p @ ! k @ 16 + h @ ! k @ 24 + 0 ! k @ 32 + 1 ! k @ 40 + 0 !
+        10 hk-next @ cpush
+    end
+end
+
+# id -- hook|0
+word hook-by-id
+    0
+    with id i in
+        while i @ hk-n @ < do
+            i @ 48 * hk-tab +
+            with k in
+                k @ @ id @ == k @ 40 + @ 0 == and k @ 8 + @ 40 + @ 0 == and if
+                    k @ ret
+                end
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
+# wa wn -- hook|0
+word cpop-hook
+    cpop
+    with wa wn k v in
+        k @ 10 != if
+            ct-tb-n @
+            with s in
+                wa @ wn @ tb-append " expects a TokenHookHandle" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        v @ hook-by-id
+    end
+end
+
+word b-hook-remove
+    rw-init
+    "ct-lang-remove-token-hook" cpop-hook
+    dup 0 == if
+        drop 0 cpush-int ret
+    end
+    rw-changed
+    40 + 1 !
+    1 cpush-int
+end
+
+# addr n --: ct-lang-set-token-hook-<prop>
+word b-hook-set
+    rw-init
+    with pa pn in
+        cpop
+        pa @ pn @ "priority" s= if
+            "ct-lang-set-token-hook-priority"
+        else
+            "ct-lang-set-token-hook-enabled"
+        end
+        cpop-hook
+        with vk vv k in
+            vk @ 0 != if
+                pa @ pn @ "priority" s= if
+                    "ct-lang-set-token-hook-priority: priority must be an integer" rw-error
+                end
+                "ct-lang-set-token-hook-enabled: enabled must be an integer or boolean" rw-error
+            end
+            k @ if
+                rw-changed
+                pa @ pn @ "priority" s= if
+                    k @ 24 + vv @ !
+                else
+                    k @ 32 + vv @ 0 != !
+                end
+            end
+            k @ 0 != cpush-int
+        end
+    end
+end
+
+# -- flag: a token hook would run
+word hooks-live?
+    tok-hook @ if
+        1 ret
+    end
+    0
+    with i in
+        while i @ hk-n @ < do
+            i @ 48 * hk-tab +
+            with k in
+                k @ 40 + @ 0 == k @ 32 + @ and if
+                    k @ 8 + @ pack-active? if
+                        1 ret
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    0
+end
+
+# a b -- flag: hook a runs before hook b
+word hook-before?
+    with a b in
+        a @ 24 + @ b @ 24 + @ != if
+            a @ 24 + @ b @ 24 + @ > ret
+        end
+        a @ @ b @ @ >
+    end
+end
+
+# name-rec -- flag: the hook (a word's name) run on the parser's token
+# (a quotation's: its backtick, as l2c reads it); true: it took the token
+word hook-call
+    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ tok @ tok-len @ tok-line @
+    with h ofl osp oeb oargs odir ot otl otline in
+        h @ str-text find-name
+        dup 0 == if
+            drop
+            ct-tb-n @
+            with s in
+                "[token-hook-handler-invalid] token hook '" tb-append h @ str-text tb-append
+                "' is not defined (on token '" tb-append tok @ tok-len @ tb-append "')" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        with e in
+            emit-direct 1 !
+            ct-floor ct-sp @ !
+            ct-args 0 !
+            ct-eb-base ct-eb-n @ !
+            tok @ c@ '`' == if
+                tok-len 1 !
+            end
+            3 tok-value cpush
+            tok-len otl @ !
+            e @ ct-call
+            ct-sp @ ct-floor @ 16 + != if
+                ct-tb-n @
+                with s in
+                    "[token-hook-handler-invalid] token hook '" tb-append h @ str-text tb-append
+                    "' must have the stack effect [* | token] -> [* | handled?]" tb-append
+                    s @ tb-take str-text rw-error
+                end
+            end
+            cpop nip 0 !=
+            ct-eb-base @ ct-flush
+            ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
+            emit-direct odir @ !
+            # (the token stays the parser's, when the hook read on)
+            tok ot @ ! tok-len otl @ ! tok-line otline @ !
+            with took in
+                took @ tok @ c@ '`' == and tok-len @ 1 > and if
+                    "l2s does not take a token hook that takes a quotation's backtick" rw-error
+                end
+                took @
+            end
+        end
+    end
+end
+
+# -- flag: the active packs' hooks run on the parser's token; true: one
+# took it
+word run-hooks
+    hk-sp @ 0
+    with base n in
+        base @ 0 == if
+            base hk-run !
+        end
+        0
+        with i in
+            while i @ hk-n @ < do
+                i @ 48 * hk-tab +
+                with k in
+                    k @ 40 + @ 0 == k @ 32 + @ and if
+                        k @ 8 + @ pack-active? if
+                            n @
+                            with j in
+                                while j @ 0 > if k @ base @ j @ 1 - 8 * + @ hook-before? else 0 end do
+                                    base @ j @ 8 * + base @ j @ 1 - 8 * + @ !
+                                    j j @ 1 - !
+                                end
+                                base @ j @ 8 * + k @ !
+                            end
+                            n n @ 1 + !
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        # (the handlers are taken now: hooks may change the packs)
+        0
+        with i in
+            while i @ n @ < do
+                base @ i @ 8 * + dup @ 16 + @ !
+                i i @ 1 + !
+            end
+        end
+        hk-sp base @ n @ 8 * + !
+        0
+        with i in
+            while i @ n @ < do
+                base @ i @ 8 * + @ hook-call if
+                    hk-sp base @ !
+                    1 ret
+                end
+                i i @ 1 + !
+            end
+        end
+        hk-sp base @ !
+        0
+    end
+end
+
+# flag --: ct-lang-list / -list-active
+word b-lang-list
+    list-make 0
+    with act l i in
+        while i @ lp-n @ < do
+            i @ 48 * lp-tab +
+            with p in
+                p @ 40 + @ 0 == act @ 0 == p @ 8 + @ or and if
+                    l @ p @ @ sorted-insert
+                end
+            end
+            i i @ 1 + !
+        end
+        2 l @ cpush
+    end
+end
+
+# kind payload -- flag: nil, an integer, a string, a list of these or a
+# map of strings to these
+word portable?
+    with k v in
+        k @ 7 == k @ 0 == or k @ 1 == or if
+            1 ret
+        end
+        k @ 2 == if
+            0
+            with i in
+                while i @ v @ @ < do
+                    v @ i @ list-at val@ portable? not if
+                        0 ret
+                    end
+                    i i @ 1 + !
+                end
+            end
+            1 ret
+        end
+        k @ 8 == if
+            v @ @ v @ 8 + @ 0
+            with ks vs i in
+                while i @ ks @ @ < do
+                    ks @ i @ list-at @ 1 != if
+                        0 ret
+                    end
+                    vs @ i @ list-at val@ portable? not if
+                        0 ret
+                    end
+                    i i @ 1 + !
+                end
+            end
+            1 ret
+        end
+        0
+    end
+end
+
+word b-lang-set-meta
+    cpop "ct-lang-set-meta" cpop-pack
+    with k v p in
+        k @ 7 == if
+            p @ 16 + map-make !
+        else
+            k @ 8 == if
+                k @ v @ portable?
+            else
+                0
+            end
+            not if
+                "ct-lang-set-meta: metadata must be a string-keyed map of portable CT data, or nil" rw-error
+            end
+            p @ 16 + k @ v @ deep-copy nip !
+        end
+        1 cpush-int
+    end
+end
+
+word b-lang-get-meta
+    "ct-lang-get-meta" "pack name" cpop-pack-name lang-find
+    dup 0 == if
+        drop 7 0 cpush 0 cpush-int ret
+    end
+    16 + @ 8 swap deep-copy cpush 1 cpush-int
+end
+
+word b-lang-status
+    "ct-lang-status" "pack name" cpop-pack-name lang-find
+    dup 0 == if
+        drop 7 0 cpush 0 cpush-int ret
+    end
+    map-make list-make hk-sp @ 0
+    with p m hl base n in
+        base @ 0 == if
+            base hk-run !
+        end
+        0
+        with i in
+            while i @ hk-n @ < do
+                i @ 48 * hk-tab +
+                with k in
+                    k @ 40 + @ 0 == k @ 8 + @ p @ == and if
+                        n @
+                        with j in
+                            while j @ 0 > if k @ base @ j @ 1 - 8 * + @ hook-before? else 0 end do
+                                base @ j @ 8 * + base @ j @ 1 - 8 * + @ !
+                                j j @ 1 - !
+                            end
+                            base @ j @ 8 * + k @ !
+                        end
+                        n n @ 1 + !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+        with i in
+            while i @ n @ < do
+                base @ i @ 8 * + @ map-make
+                with k h in
+                    h @ "handle" 10 k @ @ map-sput
+                    h @ "handler" 1 k @ 16 + @ map-sput
+                    h @ "priority" 0 k @ 24 + @ map-sput
+                    h @ "enabled?" 0 k @ 32 + @ map-sput
+                    h @ "active?" 0 k @ 32 + @ p @ 8 + @ and 0 != map-sput
+                    hl @ 8 h @ list-push
+                end
+                i i @ 1 + !
+            end
+        end
+        list-make list-make 0
+        with ws ms i in
+            while i @ p @ 24 + @ @ < do
+                p @ 32 + @ i @ list-at 8 + @ if ms else ws end @
+                1 p @ 24 + @ i @ list-at 8 + @ list-push
+                i i @ 1 + !
+            end
+            m @ "name" 1 p @ @ map-sput
+            m @ "active" 0 p @ 8 + @ map-sput
+            m @ "metadata" 8 p @ 16 + @ deep-copy map-sput
+            m @ "token_hooks" 2 hl @ map-sput
+            m @ "words" 2 ws @ map-sput
+            m @ "macros" 2 ms @ map-sput
+            m @ "reader_rewrites" 2 0 p @ rw-listing map-sput
+            m @ "grammar_rewrites" 2 1 p @ rw-listing map-sput
+        end
+        8 m @ cpush 1 cpush-int
+    end
+end
+
+word b-res-set-priority
+    cpop
+    "ct-lang-set-resource-priority" "resource name" cpop-pack-name
+    "ct-lang-set-resource-priority" cpop-pack
+    with k v nm p in
+        k @ 0 != if
+            "ct-lang-set-resource-priority: priority must be an integer" rw-error
+        end
+        nm @ str-text p @ owned-entry
+        with e in
+            e @ 0 == if
+                0 cpush-int ret
+            end
+            rw-changed
+            e @ 72 + v @ !
+            nm @ str-text reselect
+            1 cpush-int
+        end
+    end
+end
+
+word b-res-get-priority
+    "ct-lang-get-resource-priority" "resource name" cpop-pack-name
+    "ct-lang-get-resource-priority" cpop-pack
+    with nm p in
+        nm @ str-text p @ owned-entry
+        dup 0 == if
+            drop 7 0 cpush 0 cpush-int ret
+        end
+        72 + @ cpush-int 1 cpush-int
+    end
+end
+
+# pack i --: the pack's resource i given up
+word lang-drop-owned
+    with p i in
+        p @ 24 + @ i @ list-at 8 + @ str-text
+        with a n in
+            a @ n @ p @ owned-entry
+            dup if
+                own-of -1 !
+            else
+                drop
+            end
+            a @ n @ reselect
+        end
+        p @ 24 + @ i @ list-delete
+        p @ 32 + @ i @ list-delete
+    end
+end
+
+word b-res-unregister
+    rw-init
+    "ct-lang-unregister-resource" "resource name" cpop-pack-name
+    "ct-lang-unregister-resource" cpop-pack
+    with nm p in
+        p @ 24 + @ nm @ str-text list-index-text
+        with i in
+            i @ 0 < if
+                0 cpush-int ret
+            end
+            rw-changed
+            p @ i @ lang-drop-owned
+            1 cpush-int
+        end
+    end
+end
+
+word b-lang-remove
+    rw-init
+    "ct-lang-remove" "pack name" cpop-pack-name lang-find
+    dup 0 == if
+        drop 0 cpush-int ret
+    end
+    with p in
+        rw-changed
+        while p @ 24 + @ @ 0 > do
+            p @ 0 lang-drop-owned
+        end
+        0
+        with st in
+            while st @ 2 < do
+                0 0
+                with kept i in
+                    while i @ st @ rw-n @ < do
+                        st @ rw-arr i @ 8 * + @
+                        dup 120 + @ p @ != if
+                            st @ rw-arr kept @ 8 * + swap !
+                            kept kept @ 1 + !
+                        else
+                            drop
+                            rw-total rw-total @ 1 - !
+                        end
+                        i i @ 1 + !
+                    end
+                    st @ rw-n kept @ !
+                end
+                st st @ 1 + !
+            end
+        end
+        p @ 40 + 1 !
+        1 cpush-int
+    end
+end
+
+word b-set-token-hook
+    "ct-parser-set-token-hook" "hook name" cpop-pack-name
+    with h in
+        h @ str-text find-name
+        with e in
+            e @ 0 == if
+                ct-tb-n @
+                with s in
+                    "[token-hook-handler-invalid] ct-parser-set-token-hook: '" tb-append h @ str-text tb-append
+                    "' is not defined; a hook needs a word definition" tb-append
+                    s @ tb-take str-text rw-error
+                end
+            end
+            e @ 32 + @ 5 == e @ 112 + @ 2 band 0 != or if
+                ct-tb-n @
+                with s in
+                    "[token-hook-handler-invalid] ct-parser-set-token-hook: '" tb-append h @ str-text tb-append
+                    "' is a macro, not an ordinary word" tb-append
+                    s @ tb-take str-text rw-error
+                end
+            end
+        end
+        rw-changed
+        tok-hook h @ !
     end
 end
 
@@ -11075,6 +11876,16 @@ word ct-builtin-id
         ["ct-rewrite-rule-get-guard"] => 208 ["ct-definition-unregister-by-name"] => 209
         ["ct-parser-remaining"] => 210 ["ct-expansion-get-depth-limit"] => 211
         ["ct-expansion-set-depth-limit"] => 212
+        ["ct-lang-create"] => 213 ["ct-lang-exists?"] => 214 ["ct-lang-activate"] => 215
+        ["ct-lang-deactivate"] => 216 ["ct-lang-status"] => 217 ["ct-lang-register-macro"] => 218
+        ["ct-lang-register-word"] => 219 ["ct-lang-add-token-hook"] => 220
+        ["ct-lang-remove-token-hook"] => 221 ["ct-lang-add-grammar-rewrite-named"] => 222
+        ["ct-lang-add-reader-rewrite-named"] => 223 ["ct-lang-list"] => 224
+        ["ct-lang-list-active"] => 225 ["ct-lang-set-meta"] => 226 ["ct-lang-get-meta"] => 227
+        ["ct-lang-set-token-hook-priority"] => 228 ["ct-lang-set-token-hook-enabled"] => 229
+        ["ct-lang-set-resource-priority"] => 230 ["ct-lang-get-resource-priority"] => 231
+        ["ct-lang-unregister-resource"] => 232 ["ct-lang-remove"] => 233 ["ct-lang-active?"] => 234
+        ["ct-parser-set-token-hook"] => 235 ["ct-parser-clear-token-hook"] => 236
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -11832,7 +12643,21 @@ end
 word b-def-exists
     cpop-text
     with a n in
-        a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or cpush-int
+        a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or a @ n @ pack-owned? or cpush-int
+    end
+end
+
+# addr n -- flag: a definition of the name a pack owns (seen or not)
+word pack-owned?
+    over over bucket @
+    with a n e in
+        while e @ 0 != do
+            e @ @ e @ 8 + @ a @ n @ s= e @ own-of @ 0 > and if
+                1 ret
+            end
+            e e @ 64 + @ !
+        end
+        0
     end
 end
 
@@ -12554,6 +13379,30 @@ word ct-builtin
         [210] => b-remaining
         [211] => exp-limit @ dup 0 == if drop 256 end cpush-int
         [212] => b-exp-limit
+        [213] => b-lang-create
+        [214] => "ct-lang-exists?" "pack name" cpop-pack-name lang-find 0 != cpush-int
+        [215] => "ct-lang-activate" 1 b-lang-set-active
+        [216] => "ct-lang-deactivate" 0 b-lang-set-active
+        [217] => b-lang-status
+        [218] => "ct-lang-register-macro" 1 b-lang-adopt
+        [219] => "ct-lang-register-word" 0 b-lang-adopt
+        [220] => b-hook-add
+        [221] => b-hook-remove
+        [222] => 1 1 1 b-rw-add-own
+        [223] => 0 1 1 b-rw-add-own
+        [224] => 0 b-lang-list
+        [225] => 1 b-lang-list
+        [226] => b-lang-set-meta
+        [227] => b-lang-get-meta
+        [228] => "priority" b-hook-set
+        [229] => "enabled" b-hook-set
+        [230] => b-res-set-priority
+        [231] => b-res-get-priority
+        [232] => b-res-unregister
+        [233] => b-lang-remove
+        [234] => "ct-lang-active?" "pack name" cpop-pack-name lang-find dup if pack-active? end cpush-int
+        [235] => b-set-token-hook
+        [236] => rw-changed tok-hook 0 !
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -12637,6 +13486,7 @@ word compile-word
         32 + 6 !
         last-entry @ 104 + @ 64 + cur @ !
         last-entry @ publish
+        last-entry @ 104 + @ ct-eager
         ret
     end
     put-def-label

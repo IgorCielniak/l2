@@ -365,6 +365,17 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         expected = source.with_suffix(".expected").read_text().replace("\r\n", "\n").rstrip("\n")
         return run.returncode == config.get("expected_exit", 0) and actual == expected
 
+    def test_leak_check(self) -> None:
+        """--leak-check runs the program traced and reports what it leaves
+        mapped as l2c does (tests/ct/ctvm_leak_check_fail's report)."""
+        source = ROOT / "tests" / "ct" / "ctvm_leak_check_fail.sl"
+        result = subprocess.run([str(self.boot.stage1), "--leak-check", str(source.relative_to(ROOT))], cwd=ROOT,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = re.sub(r"0x[0-9a-f]+", "0x<addr>", result.stderr)
+        self.assertEqual(report, source.with_suffix(".compile.expected").read_text())
+        self.assertIn("[ctvm] fd leak check passed: leaked_fds=0 opened=0 closed=0 anomalies=0", result.stdout)
+
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
         self.assertEqual(result.returncode, 0, result.stderr)

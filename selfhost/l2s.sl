@@ -268,6 +268,29 @@ inline word hdr-n 0x200006d8 end        # length), for the header
 inline word pres 0x200006e0 end         # inline preserve read
 inline word opt-noart 0x200006e8 end    # --no-artifact: no output
 inline word opt-ctmain 0x200006f0 end   # --ct-run-main
+inline word opt-leak 0x200006f8 end      # --leak-check, and its ledgers
+inline word lk-mem 0x20000700 end        # (see lk-run)
+inline word lk-regs 0x20000708 end      
+inline word lk-scan 0x20000710 end      
+inline word lk-rng 0x20000718 end       
+inline word lk-nrng 0x20000720 end      
+inline word lk-file 0x20000728 end      
+inline word lk-mreg 0x20000730 end      
+inline word lk-nmreg 0x20000738 end     
+inline word lk-fds 0x20000740 end       
+inline word lk-nfds 0x20000748 end      
+inline word lk-inh 0x20000750 end       
+inline word lk-ninh 0x20000758 end      
+inline word lk-man 0x20000760 end       
+inline word lk-nman 0x20000768 end      
+inline word lk-fan 0x20000770 end       
+inline word lk-nfan 0x20000778 end      
+inline word lk-cnt 0x20000780 end       
+inline word lk-fn 0x20000788 end        
+inline word lk-fnn 0x20000790 end       
+inline word lk-grp 0x20000798 end       
+inline word lk-ngrp 0x200007a0 end      
+inline word lk-fdmode 0x200007a8 end    
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -1880,6 +1903,9 @@ word call-entry
         end
         e @ 16 + @ 0 != if
             e @ 16 + @ e @ 24 + @ inline-body ret
+        end
+        opt-leak @ if e @ 112 + @ 16 band e @ 88 + @ 0 >= and else 0 end if
+            "    call LA" type e @ dict - 128 / put-dec nl ret
         end
         "    call " type e @ @ e @ 8 + @ put-name nl
     end
@@ -12352,8 +12378,8 @@ word asm-init
     code-next asm-code-base !
     data-next asm-data-base !
     # (what compile-time code writes to stdout goes to stderr: stdout is
-    # the assembly's)
-    1 1 32 syscall
+    # the assembly's, unless none is written)
+    opt-noart @ opt-leak @ or if -1 else 1 1 32 syscall end
     dup 0 >= if
         out-fd swap !
         2 1 2 33 syscall drop
@@ -15248,7 +15274,7 @@ end
 # addr n --: an option starting with --
 word long-option
     long-option? not if
-        "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND, --c-abi, --emit-asm, --no-artifact and --ct-run-main, and a file)" die
+        "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND, --c-abi, --emit-asm, --no-artifact, --ct-run-main and --leak-check, and a file)" die
     end
 end
 
@@ -15264,6 +15290,7 @@ word long-option?
         a @ n @ "--c-abi" s= a @ n @ "--sysv-wrappers" s= or if opt-cabi 1 ! 1 ret end
         a @ n @ "--no-artifact" s= if opt-noart 1 ! 1 ret end
         a @ n @ "--ct-run-main" s= if opt-ctmain 1 ! 1 ret end
+        a @ n @ "--leak-check" s= if opt-leak 1 ! 1 ret end
         # (l2c's optimizer and cache, which l2s does without, and its
         # output as assembly, which l2s's is)
         a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or
@@ -16257,29 +16284,35 @@ word put-guard
     end
 end
 
+# --: the program assembled and linked, as 1 asm-tmp (for --ct-run-main
+# and --leak-check)
+word build-program
+    0 asm-tmp drop 0x241 0x180 sys-open
+    dup 0 < if
+        "cannot write the program to run" die
+    end
+    dup code on @ write-all
+    sys-close drop
+    ct-tb-n @
+    with s in
+        "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
+        "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+        ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
+        1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - sh-run
+        ct-tb-n s @ !
+        0 != if
+            "the program to run cannot be built (nasm, ld)" die
+        end
+    end
+end
+
 # fd -- status: --ct-run-main: the program assembled, linked and run, its
 # output to fd, as l2c runs main (in a process of its own, as the program
 # runs); its exit status
 word run-program
     with fd in
-        0 asm-tmp drop 0x241 0x180 sys-open
-        dup 0 < if
-            "--ct-run-main: cannot write the program" die
-        end
-        dup code on @ write-all
-        sys-close drop
-        ct-tb-n @
-        with s in
-            "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
-            "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-            ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
-            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - sh-run
-            ct-tb-n s @ !
-            0 != if
-                "--ct-run-main: the program cannot be built (nasm, ld)" die
-            end
-        end
+        build-program
         ct-tb-n @
         with s in
             "'" tb-append 1 asm-tmp tb-append "' >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
@@ -16287,6 +16320,1052 @@ word run-program
             ct-tb s @ + ct-tb-n @ s @ - sh-run
             ct-tb-n s @ !
             8 shr 255 band
+        end
+    end
+end
+
+# ---- --leak-check: the program run under ptrace, as l2c's lk_run --------
+# The system calls the program's own code makes (not its C library's) that
+# map memory or open descriptors are followed; at its end, the regions still
+# mapped and the descriptors still open (past 2) are reported with the words
+# that made them, as l2c reports them.
+
+# n -- addr: n bytes of zeros (ct-alloc's memory is fresh)
+word lk-alloc ct-alloc end
+
+# value --: as hex
+word tb-hex
+    dup 15 > if
+        dup 4 shr tb-hex
+    end
+    15 band hex-digit tb-byte
+end
+
+# addr -- n: the 2 and 4 bytes at addr, little-endian
+word u16@ dup c@ swap 1 + c@ 8 shl bor end
+word u32@ dup u16@ swap 2 + u16@ 16 shl bor end
+
+# addr -- flag: in the program's code (a range of lk-rng: start, end, file
+# offset)
+word lk-own?
+    with a in
+        lk-nrng @ for
+            lk-rng @ lk-nrng @ r@ - 24 * +
+            dup @ a @ <= swap 8 + @ a @ >= and if
+                1 ret
+            end
+        end
+        0
+    end
+end
+
+# --: the executable's code ranges, from its program headers, and its file
+# in memory (lk-file)
+word lk-load-exe
+    1 asm-tmp drop 0 0 sys-open
+    dup 0 < if
+        "--leak-check: cannot read the program" die
+    end
+    statbuf
+    with fd sb in
+        fd @ sb @ sys-fstat drop
+        sb @ 48 + @
+        with size in
+            size @ 8 + lk-alloc lk-file swap !
+            fd @ lk-file @ size @ read-full drop
+            fd @ sys-close drop
+        end
+    end
+    lk-file @
+    with f in
+        8 24 * lk-alloc lk-rng swap ! lk-nrng 0 !
+        f @ 32 + @ f @ 54 + u16@ f @ 56 + u16@
+        with phoff phsize phnum in
+            phnum @ for
+                f @ phoff @ + phnum @ r@ - phsize @ * +
+                with ph in
+                    ph @ u32@ 1 == ph @ 4 + u32@ 1 band and lk-nrng @ 8 < and if
+                        lk-rng @ lk-nrng @ 24 * +
+                        dup ph @ 16 + @ !
+                        dup 8 + ph @ 16 + @ ph @ 40 + @ + !
+                        16 + ph @ 8 + @ !
+                        lk-nrng lk-nrng @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr -- addr' flag: the bytes of the program's code at a run-time address,
+# in lk-file
+word lk-code
+    with a in
+        lk-nrng @ for
+            lk-rng @ lk-nrng @ r@ - 24 * +
+            with g in
+                g @ @ a @ <= a @ 5 + g @ 8 + @ <= and if
+                    lk-file @ g @ 16 + @ + a @ g @ @ - + 1 ret
+                end
+            end
+        end
+        0 0
+    end
+end
+
+# -- site: the call site of the system call stopped at: rip, then the
+# values of the 1024 bytes above rsp that are addresses in the program's
+# code (an array: its length, then them)
+word lk-site
+    lk-regs @
+    with rg in
+        lk-mem @ lk-scan @ 1024 rg @ 152 + @ 4 17 syscall
+        dup 0 < if drop 0 end 8 /
+        with words in
+            words @ 2 + 8 * lk-alloc
+            with s in
+                s @ 8 + rg @ 128 + @ !
+                1
+                with k in
+                    words @ for
+                        lk-scan @ words @ r@ - 8 * + @
+                        dup lk-own? if
+                            s @ k @ 1 + 8 * + swap !
+                            k k @ 1 + !
+                        else
+                            drop
+                        end
+                    end
+                    s @ k @ !
+                end
+                s @
+            end
+        end
+    end
+end
+
+# ---- The ledger of regions (start, length, site: 24 bytes each)
+
+# start len site --
+word lk-add
+    lk-nmreg @ 65536 >= if
+        "--leak-check: too many regions mapped" die
+    end
+    lk-mreg @ lk-nmreg @ 24 * +
+    with st ln si r in
+        r @ st @ ! r @ 8 + ln @ ! r @ 16 + si @ !
+    end
+    lk-nmreg lk-nmreg @ 1 + !
+end
+
+# lo length -- covered site: [lo, lo + length in pages) taken out of the
+# regions it overlaps (what is left of each kept); the bytes it covered,
+# and the site of the lowest region
+word lk-release
+    over swap 4095 + 4096 / 4096 * +
+    0 -1 0 0 lk-nmreg @
+    with lo hi covered first fsite i initial in
+        initial @ for
+            i @ lk-nmreg @ < if
+                lk-mreg @ i @ 24 * +
+                dup @ over 8 + @ over + rot 16 + @
+                with rs re rsite in
+                    rs @ hi @ >= re @ lo @ <= or if
+                        i i @ 1 + !
+                    else
+                        rs @ first @ < first @ -1 == or if
+                            first rs @ ! fsite rsite @ !
+                        end
+                        lk-mreg @ i @ 24 * + dup 24 + swap lk-nmreg @ i @ - 1 - 24 * copy-bytes
+                        lk-nmreg lk-nmreg @ 1 - !
+                        covered covered @ re @ hi @ min rs @ lo @ max - + !
+                        rs @ lo @ < if
+                            rs @ lo @ rs @ - rsite @ lk-add
+                        end
+                        re @ hi @ > if
+                            hi @ re @ hi @ - rsite @ lk-add
+                        end
+                    end
+                end
+            end
+        end
+        covered @ fsite @
+    end
+end
+
+# text-addr text-n site list count-var --: an anomaly (its text, site)
+word lk-anomaly
+    with ta tn si list cv in
+        cv @ @ 4096 < if
+            list @ cv @ @ 24 * +
+            dup ta @ ! dup 8 + tn @ ! 16 + si @ !
+            cv cv @ @ 1 + !
+        end
+    end
+end
+
+# start -- addr n: the text from start on (taken back)
+word lk-text
+    with s in
+        ct-tb s @ + ct-tb-n @ s @ - ct-str str-text
+        ct-tb-n s @ !
+    end
+end
+
+# length result site --
+word lk-mmap
+    lk-cnt @ dup @ 1 + !
+    with ln res si in
+        res @ 0 < ln @ 0 <= or if
+            ret
+        end
+        res @ ln @ lk-release drop drop
+        res @ ln @ si @ lk-add
+    end
+end
+
+# addr length result site --
+word lk-munmap
+    lk-cnt @ 8 + dup @ 1 + !
+    with ad ln res si in
+        res @ 0 != ln @ 0 <= or if
+            ret
+        end
+        ad @ ln @ lk-release drop 0 == if
+            ct-tb-n @
+            with s in
+                "munmap of 0x" tb-append ad @ tb-hex " (" tb-append ln @ tb-dec
+                " bytes), which the program did not map" tb-append
+                s @ lk-text si @ lk-man @ lk-nman lk-anomaly
+            end
+        end
+    end
+end
+
+# old len new-len result site --
+word lk-mremap
+    lk-cnt @ 16 + dup @ 1 + !
+    with old oln nln res si in
+        res @ 0 < if
+            ret
+        end
+        oln @ 0 <= nln @ 0 <= or if
+            ct-tb-n @
+            with s in
+                "mremap of 0x" tb-append old @ tb-hex " from " tb-append oln @ tb-dec " to " tb-append
+                nln @ tb-dec " bytes" tb-append
+                s @ lk-text si @ lk-man @ lk-nman lk-anomaly
+            end
+            ret
+        end
+        old @ oln @ lk-release
+        with covered at in
+            covered @ oln @ < if
+                ct-tb-n @
+                with s in
+                    "mremap of 0x" tb-append old @ tb-hex " (" tb-append oln @ tb-dec " bytes), which the program " tb-append
+                    covered @ 0 == if "did not map" else "mapped only in part" end tb-append
+                    s @ lk-text si @ lk-man @ lk-nman lk-anomaly
+                end
+            end
+            res @ nln @ lk-release drop drop
+            res @ nln @ at @ if at @ else si @ end lk-add
+        end
+    end
+end
+
+# ---- The ledger of descriptors (fd, how as addr and length, site: 32
+# bytes each), and those the program was started with (lk-inh)
+
+# fd --
+word lk-inh-drop
+    0
+    with fd k in
+        lk-ninh @ for
+            lk-inh @ lk-ninh @ r@ - 8 * + @
+            dup fd @ != if
+                lk-inh @ k @ 8 * + swap !
+                k k @ 1 + !
+            else
+                drop
+            end
+        end
+        lk-ninh k @ !
+    end
+end
+
+# fd -- index: in lk-fds (-1: not there)
+word lk-fd-index
+    with fd in
+        lk-nfds @ for
+            lk-nfds @ r@ -
+            dup 32 * lk-fds @ + @ fd @ == if
+                ret
+            end
+            drop
+        end
+        -1
+    end
+end
+
+# index --
+word lk-fd-remove
+    with i in
+        lk-fds @ i @ 32 * + dup 32 + swap lk-nfds @ i @ - 1 - 32 * copy-bytes
+        lk-nfds lk-nfds @ 1 - !
+    end
+end
+
+# fd how-addr how-n site --
+word lk-fd-open
+    with fd ha hn si in
+        fd @ 0 < if
+            ret
+        end
+        lk-cnt @ 24 + dup @ 1 + !
+        fd @ lk-inh-drop
+        fd @ lk-fd-index
+        dup 0 >= if lk-fd-remove else drop end
+        lk-nfds @ 16384 < if
+            lk-fds @ lk-nfds @ 32 * +
+            dup fd @ ! dup 8 + ha @ ! dup 16 + hn @ ! 24 + si @ !
+            lk-nfds lk-nfds @ 1 + !
+        end
+    end
+end
+
+# fd how-addr how-n site --
+word lk-fd-replace
+    with fd ha hn si in
+        fd @ 0 < if
+            ret
+        end
+        fd @ lk-fd-index
+        dup 0 >= if
+            lk-cnt @ 32 + dup @ 1 + !
+            lk-fd-remove
+        else
+            drop
+        end
+        fd @ ha @ hn @ si @ lk-fd-open
+    end
+end
+
+# fd result site --
+word lk-fd-close
+    with fd res si in
+        res @ -9 == if
+            ct-tb-n @
+            with s in
+                "close of fd " tb-append fd @ tb-dec ", which is not open (closed twice?)" tb-append
+                s @ lk-text si @ lk-fan @ lk-nfan lk-anomaly
+            end
+            ret
+        end
+        fd @ lk-fd-index
+        dup 0 >= if
+            lk-cnt @ 32 + dup @ 1 + !
+            lk-fd-remove
+        else
+            drop fd @ lk-inh-drop
+        end
+    end
+end
+
+# first last result --
+word lk-fd-close-range
+    with first last res in
+        res @ 0 != if
+            ret
+        end
+        0
+        with i in
+            while i @ lk-nfds @ < do
+                lk-fds @ i @ 32 * + @
+                dup first @ >= swap last @ <= and if
+                    lk-cnt @ 32 + dup @ 1 + !
+                    i @ lk-fd-remove
+                else
+                    i i @ 1 + !
+                end
+            end
+        end
+        0
+        with k in
+            lk-ninh @ for
+                lk-inh @ lk-ninh @ r@ - 8 * + @
+                dup first @ >= over last @ <= and not if
+                    lk-inh @ k @ 8 * + swap !
+                    k k @ 1 + !
+                else
+                    drop
+                end
+            end
+            lk-ninh k @ !
+        end
+    end
+end
+
+# nr -- addr n: the name of a call that opens a descriptor (0 0: none)
+word lk-opener
+    match
+        [2] => "open" [257] => "openat" [437] => "openat2" [85] => "creat" [41] => "socket"
+        [43] => "accept" [288] => "accept4" [32] => "dup" [213] => "epoll_create"
+        [291] => "epoll_create1" [284] => "eventfd" [290] => "eventfd2" [283] => "timerfd_create"
+        [282] => "signalfd" [289] => "signalfd4" [253] => "inotify_init" [294] => "inotify_init1"
+        [319] => "memfd_create" [300] => "fanotify_init" [323] => "userfaultfd"
+        [298] => "perf_event_open" [434] => "pidfd_open" [424] => "pidfd_getfd"
+        [_] => 0 0
+    end
+end
+
+# nr -- flag
+word lk-traced?
+    dup 9 == over 11 == or over 25 == or over 3 == or over 33 == or over 292 == or over 72 == or
+    over 436 == or over 22 == or over 293 == or over 53 == or
+    swap lk-opener drop 0 != or
+end
+
+# nr a0 a1 a2 a3 result site --: a call made, in the ledgers
+word lk-record
+    with nr a0 a1 a2 a3 res si in
+        nr @ 9 == if a1 @ res @ si @ lk-mmap ret end
+        nr @ 11 == if a0 @ a1 @ res @ si @ lk-munmap ret end
+        nr @ 25 == if a0 @ a1 @ a2 @ res @ si @ lk-mremap ret end
+        nr @ 3 == if a0 @ 0xffffffff band res @ si @ lk-fd-close ret end
+        nr @ 33 == if res @ "dup2" si @ lk-fd-replace ret end
+        nr @ 292 == if res @ "dup3" si @ lk-fd-replace ret end
+        nr @ 72 == if
+            a1 @ 0 == a1 @ 1030 == or if
+                res @ "fcntl F_DUPFD" si @ lk-fd-open
+            end
+            ret
+        end
+        nr @ 436 == if a0 @ a1 @ res @ lk-fd-close-range ret end
+        nr @ 22 == nr @ 293 == or nr @ 53 == or if
+            res @ 0 == lk-mem @ 0 >= and if
+                nr @ 53 == if a3 @ else a0 @ end
+                with at in
+                    lk-mem @ lk-scan @ 8 at @ 4 17 syscall 8 == if
+                        "socketpair"
+                        nr @ 293 == if drop drop "pipe2" end
+                        nr @ 22 == if drop drop "pipe" end
+                        with ha hn in
+                            lk-scan @ u32@ ha @ hn @ si @ lk-fd-open
+                            lk-scan @ 4 + u32@ ha @ hn @ si @ lk-fd-open
+                        end
+                    end
+                end
+            end
+            ret
+        end
+        nr @ lk-opener
+        dup 0 != if
+            with ha hn in
+                res @ ha @ hn @ si @ lk-fd-open
+            end
+        else
+            drop drop
+        end
+    end
+end
+
+# ---- Naming call sites: the program's functions (from nm), by address
+
+# addr n -- addr' n': a word's name from its label (l2s's w_ and a renamed
+# definition's R and a letter taken off, its escapes undone); another
+# label as it is
+word lk-demangle
+    with a n in
+        n @ 2 > if a @ 2 "w_" s= else 0 end
+        n @ 2 > if a @ c@ 'R' == a @ 1 + c@ dup 'a' >= swap 'Z' <= or and else 0 end or
+        not if
+            a @ n @ ret
+        end
+        pool-free @ 2
+        with start i in
+            while i @ n @ < do
+                a @ i @ + c@ '_' == i @ 1 + n @ < and if
+                    a @ i @ 1 + + c@ '_' == if
+                        '_' pool-byte i i @ 2 + !
+                    else
+                        i @ 2 + n @ < if
+                            a @ i @ 1 + + c@ hex-value 4 shl a @ i @ 2 + + c@ hex-value bor pool-byte
+                            i i @ 3 + !
+                        else
+                            '_' pool-byte i i @ 1 + !
+                        end
+                    end
+                else
+                    a @ i @ + c@ pool-byte i i @ 1 + !
+                end
+            end
+            start @ pool-free @ start @ -
+        end
+    end
+end
+
+# c -- value: a hex digit's
+word hex-value
+    dup '9' <= if
+        '0' - ret
+    end
+    dup 'a' >= if
+        'a' - 10 + ret
+    end
+    'A' - 10 +
+end
+
+# --: lk-fn: the program's functions, ascending (address, name address,
+# name length)
+word lk-load-names
+    lk-fnn 0 !
+    ct-tb-n @
+    with s in
+        "nm -n --defined-only '" tb-append 1 asm-tmp tb-append "' > '" tb-append 0 asm-tmp tb-append
+        "' 2>/dev/null" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - sh-run drop
+        ct-tb-n s @ !
+    end
+    0 asm-tmp drop 0 0 sys-open
+    dup 0 < if
+        drop ret
+    end
+    statbuf
+    with fd sb in
+        fd @ sb @ sys-fstat drop
+        sb @ 48 + @
+        with size in
+            size @ 8 + lk-alloc
+            with text in
+                fd @ text @ size @ read-full drop
+                fd @ sys-close drop
+                0 asm-tmp drop 1 87 syscall drop
+                size @ 64 / 2 + 24 * lk-alloc lk-fn swap !
+                text @ dup size @ +
+                with p e in
+                    while p @ e @ < do
+                        p @ e @ line-end
+                        with q in
+                            p @ q @ p @ - lk-nm-line
+                            p q @ 1 + !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n --: an nm line, "address type label": a function kept (t or T, not
+# a local label of nasm's, one of l2s's branch labels or a callback's entry)
+word lk-nm-line
+    with a n in
+        0 0
+        with v i in
+            while i @ n @ < if a @ i @ + c@ 32 != else 0 end do
+                v v @ 4 shl a @ i @ + c@ hex-value bor !
+                i i @ 1 + !
+            end
+            i i @ 1 + !
+            i @ n @ >= if
+                ret
+            end
+            a @ i @ + c@
+            with ty in
+                ty @ 't' != ty @ 'T' != and if
+                    ret
+                end
+            end
+            i i @ 2 + !
+            i @ n @ >= if
+                ret
+            end
+            a @ i @ + n @ i @ -
+            with la ln in
+                ln @ for
+                    la @ ln @ + r@ - c@ '.' == if
+                        ret
+                    end
+                end
+                la @ c@ 'L' == if
+                    ret
+                end
+                ln @ 5 >= if la @ 5 "l2cb_" s= else 0 end if
+                    ret
+                end
+                lk-fn @ lk-fnn @ 24 * +
+                dup v @ !
+                8 + la @ ln @ lk-demangle
+                with na nn in
+                    dup na @ ! 8 + nn @ !
+                end
+                lk-fnn lk-fnn @ 1 + !
+            end
+        end
+    end
+end
+
+# addr -- index: the function at addr (-1: before the first)
+word lk-function
+    0 lk-fnn @
+    with a lo hi in
+        while lo @ hi @ < do
+            lo @ hi @ + 2 /
+            dup 24 * lk-fn @ + @ a @ <= if
+                1 + lo swap !
+            else
+                hi swap !
+            end
+        end
+        lo @ 1 -
+    end
+end
+
+# index -- addr n
+word lk-fname 24 * lk-fn @ + 8 + dup @ swap 8 + @ end
+
+# site -- addr n: "word <- caller <- ..." ("" when unknown)
+word lk-resolve
+    with si in
+        si @ 0 == if "" ret end
+        si @ @ 0 == if "" ret end
+        lk-fnn @ -1 == if
+            lk-load-names
+        end
+        lk-fnn @ 0 == if "" ret end
+        si @ 8 + @ lk-function
+        dup 0 < if
+            drop "" ret
+        end
+        6 8 * lk-alloc 1
+        with cur frames n in
+            frames @ cur @ !
+            1 1
+            with i go in
+                while go @ if i @ si @ @ < else 0 end do
+                    n @ 6 >= if go 0 ! end
+                    go @ if
+                        frames @ n @ 1 - 8 * + @ lk-fname
+                        over over "main" s= rot rot "_start" s= or if go 0 ! end
+                    end
+                    go @ if
+                        si @ i @ 1 + 8 * + @
+                        with rt in
+                            rt @ 5 - lk-code
+                            if
+                                dup c@ 0xe8 == if
+                                    1 + u32@ dup 0x80000000 band if 0x100000000 - end rt @ +
+                                    lk-function frames @ n @ 1 - 8 * + @ == if
+                                        rt @ 1 - lk-function
+                                        dup 0 < if
+                                            drop go 0 !
+                                        else
+                                            frames @ n @ 8 * + swap !
+                                            n n @ 1 + !
+                                        end
+                                    end
+                                else
+                                    drop
+                                end
+                            else
+                                drop
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            ct-tb-n @ 1
+            with s first in
+                n @ for
+                    frames @ n @ r@ - 8 * + @ lk-fname
+                    over over "_start" s= if
+                        drop drop
+                    else
+                        first @ not if " <- " tb-append end
+                        tb-append
+                        first 0 !
+                    end
+                end
+                s @ lk-text
+            end
+        end
+    end
+end
+
+# ---- The report: lines grouped by (kind, call site), the biggest groups
+# first (group: kind addr, n, site addr, n, count, sum, first addr, first
+# size, fds list address, its count: 80 bytes)
+
+# kind-a kind-n site-a site-n -- group
+word lk-group
+    with ka kn sa sn in
+        lk-ngrp @ for
+            lk-grp @ lk-ngrp @ r@ - 80 * +
+            with g in
+                g @ @ g @ 8 + @ ka @ kn @ s= g @ 16 + @ g @ 24 + @ sa @ sn @ s= and if
+                    g @ ret
+                end
+            end
+        end
+        lk-grp @ lk-ngrp @ 80 * +
+        dup ka @ ! dup 8 + kn @ ! dup 16 + sa @ ! dup 24 + sn @ !
+        dup 64 + 4096 8 * lk-alloc !
+        lk-ngrp lk-ngrp @ 1 + !
+    end
+end
+
+# addr n fd --: the text written to fd
+word lk-write
+    rot rot write-all
+end
+
+# fd --: the groups' lines (fds: as descriptors), the 12 biggest
+word lk-print-details
+    with fd in
+        # (stable, by count, biggest first)
+        1
+        with i in
+            while i @ lk-ngrp @ < do
+                i @
+                with j in
+                    while j @ 0 > if lk-grp @ j @ 1 - 80 * + 32 + @ lk-grp @ j @ 80 * + 32 + @ < else 0 end do
+                        lk-grp @ j @ 1 - 80 * + lk-scan @ 80 copy-bytes
+                        lk-grp @ j @ 80 * + lk-grp @ j @ 1 - 80 * + 80 copy-bytes
+                        lk-scan @ lk-grp @ j @ 80 * + 80 copy-bytes
+                        j j @ 1 - !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        lk-ngrp @ 12 min for
+            lk-ngrp @ 12 min r@ - 80 * lk-grp @ +
+            ct-tb-n @
+            with g s in
+                g @ dup @ swap 8 + @
+                with ka kn in
+                    kn @ 8 >= if ka @ 8 "anomaly:" s= else 0 end if
+                        "[ctvm]   " tb-append ka @ 8 + kn @ 8 - tb-append
+                        g @ 32 + @ 1 > if " (x" tb-append g @ 32 + @ tb-dec ")" tb-append end
+                        g @ 24 + @ if ", in " tb-append g @ 16 + @ g @ 24 + @ tb-append end
+                    else
+                        lk-fdmode @ not if
+                            g @ 32 + @ 1 == if
+                                "[ctvm]   " tb-append g @ 56 + @ tb-dec " bytes at 0x" tb-append g @ 48 + @ tb-hex
+                                " still mapped" tb-append
+                            else
+                                "[ctvm]   " tb-append g @ 32 + @ tb-dec " regions, " tb-append g @ 40 + @ tb-dec
+                                " bytes still mapped" tb-append
+                            end
+                            g @ 24 + @ if ", mapped in " tb-append g @ 16 + @ g @ 24 + @ tb-append end
+                        else
+                            g @ 32 + @ 1 == if
+                                "[ctvm]   fd " tb-append g @ lk-fd-list " (" tb-append ka @ kn @ tb-append
+                                ") still open" tb-append
+                            else
+                                "[ctvm]   " tb-append g @ 32 + @ tb-dec " fds (" tb-append ka @ kn @ tb-append
+                                ": " tb-append g @ lk-fd-list ") still open" tb-append
+                            end
+                            g @ 24 + @ if ", opened in " tb-append g @ 16 + @ g @ 24 + @ tb-append end
+                        end
+                    end
+                end
+                "\n" tb-append
+                s @ lk-text fd @ lk-write
+            end
+        end
+        lk-ngrp @ 12 > if
+            ct-tb-n @
+            with s in
+                "[ctvm]   ... and " tb-append lk-ngrp @ 12 - tb-dec " more call sites\n" tb-append
+                s @ lk-text fd @ lk-write
+            end
+        end
+    end
+end
+
+# group --: its descriptors, 8 at most, ", " between
+word lk-fd-list
+    with g in
+        g @ 72 + @ 8 min for
+            g @ 72 + @ 8 min r@ -
+            dup 0 > if ", " tb-append end
+            8 * g @ 64 + @ + @ tb-dec
+        end
+        g @ 72 + @ 8 > if ", ..." tb-append end
+    end
+end
+
+# -- flag: the regions still mapped and the anomalies, reported (to stderr
+# when there are, else to stdout)
+word lk-report-maps
+    0
+    with bytes in
+        lk-nmreg @ for
+            bytes bytes @ lk-mreg @ lk-nmreg @ r@ - 24 * + 8 + @ + !
+        end
+        lk-nmreg @ 0 > lk-nman @ 0 > or
+        with issues in
+            issues @ if 2 else out-fd @ end
+            ct-tb-n @
+            with fd s in
+                "[ctvm] mmap leak check " tb-append issues @ if "failed" else "passed" end tb-append
+                ": leaked_regions=" tb-append lk-nmreg @ tb-dec " leaked_bytes=" tb-append bytes @ tb-dec
+                " mmap_calls=" tb-append lk-cnt @ @ tb-dec " munmap_calls=" tb-append lk-cnt @ 8 + @ tb-dec
+                " mremap_calls=" tb-append lk-cnt @ 16 + @ tb-dec " anomalies=" tb-append lk-nman @ tb-dec
+                "\n" tb-append
+                s @ lk-text fd @ lk-write
+                issues @ if
+                    lk-ngrp 0 ! lk-fdmode 0 !
+                    lk-nmreg @ for
+                        lk-mreg @ lk-nmreg @ r@ - 24 * +
+                        with r in
+                            "leak" r @ 16 + @ lk-resolve lk-group
+                            with g in
+                                g @ 32 + @ 0 == if
+                                    g @ 48 + r @ @ ! g @ 56 + r @ 8 + @ !
+                                end
+                                g @ 32 + dup @ 1 + !
+                                g @ 40 + dup @ r @ 8 + @ + !
+                            end
+                        end
+                    end
+                    lk-nman @ lk-man @ lk-group-anomalies
+                    fd @ lk-print-details
+                end
+            end
+            issues @
+        end
+    end
+end
+
+# count list --: anomalies into groups, as "anomaly:" and their text
+word lk-group-anomalies
+    with cnt list in
+        cnt @ for
+            list @ cnt @ r@ - 24 * +
+            ct-tb-n @
+            with an s in
+                "anomaly:" tb-append an @ @ an @ 8 + @ tb-append
+                s @ lk-text an @ 16 + @ lk-resolve lk-group
+                32 + dup @ 1 + !
+            end
+        end
+    end
+end
+
+# -- flag: the descriptors still open (past 2) and the anomalies, reported
+word lk-report-fds
+    0
+    with leaked in
+        lk-nfds @ for
+            lk-fds @ lk-nfds @ r@ - 32 * + @ 2 > if leaked leaked @ 1 + ! end
+        end
+        leaked @ 0 > lk-nfan @ 0 > or
+        with issues in
+            issues @ if 2 else out-fd @ end
+            ct-tb-n @
+            with fd s in
+                "[ctvm] fd leak check " tb-append issues @ if "failed" else "passed" end tb-append
+                ": leaked_fds=" tb-append leaked @ tb-dec " opened=" tb-append lk-cnt @ 24 + @ tb-dec
+                " closed=" tb-append lk-cnt @ 32 + @ tb-dec " anomalies=" tb-append lk-nfan @ tb-dec
+                "\n" tb-append
+                s @ lk-text fd @ lk-write
+                issues @ if
+                    # (by descriptor number)
+                    1
+                    with i in
+                        while i @ lk-nfds @ < do
+                            i @
+                            with j in
+                                while j @ 0 > if lk-fds @ j @ 1 - 32 * + @ lk-fds @ j @ 32 * + @ > else 0 end do
+                                    lk-fds @ j @ 1 - 32 * + lk-scan @ 32 copy-bytes
+                                    lk-fds @ j @ 32 * + lk-fds @ j @ 1 - 32 * + 32 copy-bytes
+                                    lk-scan @ lk-fds @ j @ 32 * + 32 copy-bytes
+                                    j j @ 1 - !
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    lk-ngrp 0 ! lk-fdmode 1 !
+                    lk-nfds @ for
+                        lk-fds @ lk-nfds @ r@ - 32 * +
+                        with f in
+                            f @ @ 2 > if
+                                f @ 8 + @ f @ 16 + @ f @ 24 + @ lk-resolve lk-group
+                                with g in
+                                    g @ 32 + dup @ 1 + !
+                                    g @ 72 + @ 4096 < if
+                                        g @ 64 + @ g @ 72 + @ 8 * + f @ @ !
+                                        g @ 72 + dup @ 1 + !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    lk-nfan @ lk-fan @ lk-group-anomalies
+                    fd @ lk-print-details
+                end
+            end
+            issues @
+        end
+    end
+end
+
+# -- addr: text from start (a string record's text, with a 0 after it)
+word lk-cstr lk-text drop end
+
+# pid --: the descriptors the program starts with (lk-inh), from /proc
+word lk-inherited
+    ct-tb-n @
+    with pid s in
+        "/proc/" tb-append pid @ tb-dec "/fd" tb-append
+        s @ lk-cstr 0x10000 0 sys-open
+    end
+    dup 0 < if
+        drop ret
+    end
+    4096 lk-alloc
+    with fd buf in
+        begin
+            fd @ buf @ 4096 3 217 syscall
+            dup 0 <= if
+                drop fd @ sys-close drop ret
+            end
+            0
+            with got at in
+                while at @ got @ < do
+                    buf @ at @ + 19 +
+                    with nm in
+                        nm @ c@ dup '0' >= swap '9' <= and lk-ninh @ 1024 < and if
+                            0
+                            with v in
+                                while nm @ c@ dup '0' >= swap '9' <= and do
+                                    v v @ 10 * nm @ c@ '0' - + !
+                                    nm nm @ 1 + !
+                                end
+                                lk-inh @ lk-ninh @ 8 * + v @ !
+                                lk-ninh lk-ninh @ 1 + !
+                            end
+                        end
+                    end
+                    at at @ buf @ at @ + 16 + u16@ + !
+                end
+            end
+        again
+    end
+end
+
+# -- status: --leak-check: the program built and run traced (its own code's
+# calls that map memory or open descriptors in the ledgers), then the
+# report; the program's exit status, or 1 when something is reported
+word lk-run
+    build-program
+    lk-load-exe
+    216 lk-alloc lk-regs swap !
+    1024 lk-alloc lk-scan swap !
+    65536 24 * lk-alloc lk-mreg swap ! lk-nmreg 0 !
+    16384 32 * lk-alloc lk-fds swap ! lk-nfds 0 !
+    1024 8 * lk-alloc lk-inh swap ! lk-ninh 0 !
+    4096 24 * lk-alloc lk-man swap ! lk-nman 0 !
+    4096 24 * lk-alloc lk-fan swap ! lk-nfan 0 !
+    48 lk-alloc lk-cnt swap !
+    4096 80 * lk-alloc lk-grp swap ! lk-ngrp 0 !
+    lk-fnn -1 !
+    lk-mem -1 !
+    # (the program's path, and its argv: the path alone)
+    1 asm-tmp
+    with pa pn in
+        pn @ 1 + lk-alloc
+        dup pa @ swap pn @ 1 + copy-bytes
+    end
+    24 lk-alloc 16 lk-alloc
+    with path args st in
+        args @ path @ ! args @ 8 + 0 !
+        0 57 syscall
+        dup 0 == if
+            drop
+            # (the program's stdout is l2s's)
+            out-fd @ 1 != if
+                out-fd @ 1 2 33 syscall drop
+            end
+            0 0 0 0 4 101 syscall drop
+            path @ args @ argv argc 1 + 8 * + 3 59 syscall drop
+            127 1 60 syscall
+        end
+        with pid in
+            pid @ 0 < if
+                "--leak-check: cannot trace the program here" die
+            end
+            pid @ st @ 0 0 4 61 syscall drop
+            st @ @ 0xff band 0x7f != if
+                "--leak-check: cannot trace the program here" die
+            end
+            0x4200 pid @ 0 0x100001 4 101 syscall drop
+            pid @ lk-inherited
+            ct-tb-n @
+            with s in
+                "/proc/" tb-append pid @ tb-dec "/mem" tb-append
+                s @ lk-cstr 0 0 sys-open lk-mem swap !
+            end
+            0 0 0 0 0 0 0 0 0 0 1
+            with incall pending pnr pa0 pa1 pa2 pa3 psite deliver code go in
+                while go @ do
+                    24 pid @ 0 deliver @ 4 101 syscall drop
+                    deliver 0 !
+                    pid @ st @ 0 0 4 61 syscall 0 < if
+                        go 0 !
+                    else
+                        st @ @ 0xffffffff band
+                        with sv in
+                            sv @ 0x7f band 0 == if
+                                code sv @ 8 shr 0xff band ! go 0 !
+                            end
+                            go @ if sv @ 0x7f band 0x7f != else 0 end if
+                                code sv @ 0x7f band 128 + ! go 0 !
+                            end
+                            go @ if
+                                sv @ 8 shr 0xff band
+                                with stop in
+                                    stop @ 0x85 != if
+                                        stop @ 5 != if deliver stop @ ! end
+                                    else
+                                        12 pid @ 0 lk-regs @ 4 101 syscall drop
+                                        lk-regs @
+                                        with rg in
+                                            incall @ not if
+                                                incall 1 !
+                                                rg @ 120 + @ lk-traced? rg @ 128 + @ lk-own? and if
+                                                    pending 1 !
+                                                    pnr rg @ 120 + @ !
+                                                    pa0 rg @ 112 + @ ! pa1 rg @ 104 + @ !
+                                                    pa2 rg @ 96 + @ ! pa3 rg @ 56 + @ !
+                                                    psite lk-site !
+                                                end
+                                            else
+                                                incall 0 !
+                                                pending @ if
+                                                    pending 0 !
+                                                    pnr @ pa0 @ pa1 @ pa2 @ pa3 @ rg @ 80 + @ psite @ lk-record
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                lk-mem @ 0 >= if
+                    lk-mem @ sys-close drop
+                end
+                lk-report-maps lk-report-fds or
+                1 asm-tmp drop 1 87 syscall drop
+                if 1 else code @ 0xff band end
+            end
         end
     end
 end
@@ -19092,7 +20171,14 @@ word compile-asm
         "global _start" say
         "_start:" say
     end
-    put-def-label
+    dup put-def-label
+    # (--leak-check: a label of this definition's own, which its calls use,
+    # nothing copied; a later definition of the name does not take it)
+    opt-leak @ if
+        "LA" type dict - 128 / put-dec ":" say
+    else
+        drop
+    end
     token
     "(" tok= if
         asm-effects
@@ -19127,7 +20213,8 @@ word compile-asm
         force-inline @ if
             e @ 112 + dup @ 128 bor !
         end
-        force-inline @ a @ n @ inlinable? or if
+        # (--leak-check names the words of call sites: none copied, as l2c)
+        force-inline @ a @ n @ inlinable? opt-leak @ not and or if
             e @ 16 + a @ !
             e @ 24 + n @ !
         end
@@ -19806,6 +20893,9 @@ word main
     end
     rename-labels
     epilogue
+    opt-leak @ if
+        lk-run ret
+    end
     out-fd @
     with stdout in
         opt-noart @ not if

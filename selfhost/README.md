@@ -165,7 +165,8 @@ data and bss (`global`, `ct-output-append-bss`, ...) and of l2c's runtime
 compile-time stack are passed as l2c passes them (a string as its address and
 length), and `@` and `!` at compile time read and write memory at an integer
 address. A fault in compile-time code is an error, not a crash. Once such code has
-run, what it writes to stdout goes to stderr, as stdout is the assembly's.
+run, what it writes to stdout goes to stderr, as stdout is the assembly's (with
+`--no-artifact` or `--leak-check`, which write none, it stays on stdout).
 
 C functions (`extern`) run at compile time too, called as a compiled program calls
 them, a string passed as the address of its text. l2s has no C library: its memory
@@ -200,9 +201,14 @@ it, as l2c runs `main`; its exit status is l2s's. `--no-artifact` writes no
 output, `--emit-asm` is what l2s does anyway, and a `flags` pragma's options
 apply as on the command line.
 
-l2c's other options (its optimizer's, `--leak-check`, `--preview`, profiling,
-coverage, debug information) are missing: l2s writes assembly, and `nasm` and
-`ld` make the program.
+`--leak-check` builds the program and runs it traced, as l2c does (`ptrace`,
+through system calls): the calls of the program's own code that map memory or
+open descriptors are kept, and what is left mapped or open at its end is
+reported with the words that did it, in l2c's words; its exit status is 1 then.
+
+l2c's other options (its optimizer's, `--preview`, profiling, coverage, debug
+information) are missing: l2s writes assembly, and `nasm` and `ld` make the
+program.
 
 ## Tests
 

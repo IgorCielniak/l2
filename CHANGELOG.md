@@ -128,6 +128,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   in a `flags` pragma; `--check-rstack` checks words run at compile time, and a
   compile-time `for` loop holds one cell of the return stack, as in l2c. Every
   test program that runs compiles with l2s and behaves as l2c's build (322).
+- `selfhost/l2s.sl` takes `--leak-check`: the program built and run under `ptrace`,
+  the regions its own code leaves mapped and the descriptors it leaves open reported
+  with their call sites as l2c reports them (the same report for the 250 test
+  programs compared). With `--leak-check` or `--no-artifact`, what compile-time code
+  and the program write to stdout stays on stdout.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

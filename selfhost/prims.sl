@@ -395,3 +395,38 @@
     mov eax, 60
     syscall
 } ;
+
+# code sp rp -- sp': the machine code at code run with sp as its data stack
+# (r12) and rp as its return stack (r13); the data stack it leaves
+:asm native-run {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    mov rcx, [r12 + 16]
+    add r12, 24
+    push r12
+    push r13
+    push r14
+    push r15
+    push rbp
+    push rbx
+    mov r12, rdx
+    mov r13, rax
+    call rcx
+    mov rax, r12
+    pop rbx
+    pop rbp
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+# A fault's handler (SIGSEGV, SIGBUS): l2s's word whose address is at
+# 0x20000568 runs, on the signal's stack (it does not return)
+:asm fault-entry {
+    and rsp, -16
+    mov rax, [0x20000568]
+    call rax
+} ;

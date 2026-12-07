@@ -194,6 +194,20 @@ inline word lab-x 0x20000500 end        # word's expansion's number (0: none)
 inline word lst-n 0x20000508 end        # list literals open: their blocks' depth
 inline word ct-pre-n 0x20000510 end     # the text preamble compile-time code made
 inline word bss-set 0x20000518 end      # its bss replaces the runtime's
+inline word asm-ready 0x20000520 end    # :asm words at compile time: the
+inline word code-next 0x20000528 end    # memory mapped, the next byte of
+inline word data-next 0x20000530 end    # their code and of their data, the
+inline word data-done 0x20000538 end    # output's data and bss placed there,
+inline word bss-done 0x20000540 end     # the output's replacements made and
+inline word out-gen 0x20000548 end      # their count when it was placed, the
+inline word placed-gen 0x20000550 end   # labels placed (name, address) and
+inline word nsyms 0x20000558 end        # the code made (entry, address)
+inline word njit 0x20000560 end
+inline word fault-word 0x20000568 end   # the word a fault runs (fault-entry)
+inline word nsubs 0x20000570 end        # events: the subscriptions, the last
+inline word sub-id 0x20000578 end       # one's number, events turned off
+inline word events-off 0x20000580 end
+inline word out-fd 0x20000588 end       # where the assembly is written
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -258,6 +272,13 @@ inline word own-tab 0x56800000 end      # each definition's pack, 0 or -1
 inline word labs 0x56a00000 end         # label or goto, name, length, line
 inline word lsts 0x56a80000 end         # (see lst-n)
 inline word ct-pre 0x56b00000 end       # (see ct-pre-n)
+inline word asm-syms 0x56b80000 end     # (see nsyms)
+inline word asm-jit 0x56bc0000 end      # (see njit)
+inline word asm-scr 0x56c00000 end      # a call's cells, a batch's labels
+inline word asm-cmd 0x56c80000 end      # a command and its arguments
+inline word fault-stack 0x56d00000 end  # the stack a fault is handled on
+inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
+                                        # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
 inline word anames 0x3ce00000 end       # name, length, whether a struct's
 inline word cs-base 0x3d000000 end      # cimport: the scratch,
@@ -7020,7 +7041,7 @@ word ct-late
                         drop
                     end
                 end
-                e @ 104 + @ 0 != e @ 32 + @ 5 != and if
+                e @ 104 + @ 0 != e @ 32 + @ 5 != and e @ 120 + @ 0 != or if
                     e @ ct-call ret
                 end
             end
@@ -11815,10 +11836,1194 @@ word ct-quote-run
     end
 end
 
+# ---- :asm words at compile time ----------------------------------------
+#
+# Their bodies are assembled by nasm (-f bin) at fixed addresses: the code
+# from 0x60000000, the labels of the output's data and bss (and of l2c's
+# runtime: dstack, rstack, print_buf, persistent, ...) from 0x61000000,
+# where they keep their values from one call to the next.
+
+inline word asm-code-base 0x60000000 end
+inline word asm-code-size 0x1000000 end
+inline word asm-data-base 0x61000000 end
+inline word asm-data-size 0x10000000 end
+
+# addr n sa sn -- flag: the text has sa sn in it
+word has-text?
+    with a n sa sn in
+        n @ sn @ - 1 + 0 max for
+            a @ n @ sn @ - 1 + r@ - + sn @ sa @ sn @ s= if
+                1 ret
+            end
+        end
+        0
+    end
+end
+
+# addr n -- addr': the text copied to addr, a 0 after it
+word cmd-str
+    with d a n in
+        a @ d @ n @ copy-bytes
+        d @ n @ + 0 c!
+        d @ n @ + 1 +
+    end
+end
+
+# addr n -- status: the command run by /bin/sh -c (its exit status)
+word sh-run
+    asm-cmd
+    with a n p in
+        p @ a @ n @ cmd-str
+        dup "/bin/sh" cmd-str
+        dup "sh" cmd-str
+        dup "-c" cmd-str
+        7 + -8 band
+        with path sh0 c0 args in
+            args @ sh0 @ !
+            args @ 8 + c0 @ !
+            args @ 16 + p @ !
+            args @ 24 + 0 !
+            0 57 syscall
+            dup 0 == if
+                drop
+                path @ args @ argv argc 1 + 8 * + 3 59 syscall drop
+                127 1 60 syscall
+            end
+            with pid in
+                pid @ 0 < if
+                    -1 ret
+                end
+                args @ 32 + dup 0 !
+                pid @ swap 0 0 4 61 syscall drop
+                args @ 32 + @ 0xffff band
+            end
+        end
+    end
+end
+
+# n -- addr n: a temporary file's path, ending ".s" (n 0) or ".bin" (1)
+word asm-tmp
+    asm-cmd 0x40000 +
+    with k p in
+        p @ "/tmp/l2s-ct-" cmd-str 1 -
+        ct-tb-n @
+        with q s in
+            0 39 syscall tb-dec
+            k @ if ".bin" else ".s" end tb-append
+            q @ ct-tb s @ + ct-tb-n @ s @ - cmd-str drop
+            ct-tb-n s @ !
+        end
+        0
+        with m in
+            while p @ m @ + c@ 0 != do
+                m m @ 1 + !
+            end
+            p @ m @
+        end
+    end
+end
+
+# addr n --: the text as nasm's input, assembled to the .bin file
+# -- flag: assembled
+word asm-nasm
+    with a n in
+        0 asm-tmp drop 0x241 0x180 sys-open
+        dup 0 < if
+            drop 0 ret
+        end
+        with fd in
+            a @ n @
+            with b m in
+                while m @ 0 > do
+                    fd @ b @ m @ sys-write
+                    dup 0 <= if
+                        drop fd @ sys-close drop 0 ret
+                    end
+                    with w in
+                        b b @ w @ + ! m m @ w @ - !
+                    end
+                end
+            end
+            fd @ sys-close drop
+        end
+        ct-tb-n @
+        with s in
+            "nasm -f bin -w-all -o '" tb-append 1 asm-tmp tb-append "' '" tb-append
+            0 asm-tmp tb-append "' >/dev/null 2>&1" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - sh-run
+            ct-tb-n s @ !
+        end
+        0 asm-tmp drop 1 87 syscall drop
+        0 ==
+    end
+end
+
+# addr cap -- n: the .bin file read to addr (n -1: it cannot be read, or
+# it is not less than cap)
+word asm-read
+    with d room in
+        1 asm-tmp drop 0 0 sys-open
+        dup 0 < if
+            drop -1 ret
+        end
+        0
+        with fd got in
+            begin
+                fd @ d @ got @ + room @ got @ - sys-read
+                dup 0 <= if
+                    drop break
+                end
+                got got @ rot + !
+                got @ room @ >= if
+                    break
+                end
+            again
+            fd @ sys-close drop
+            1 asm-tmp drop 1 87 syscall drop
+            got @ room @ >= if
+                -1 ret
+            end
+            got @
+        end
+    end
+end
+
+# addr n -- address: a label placed (0: none)
+word sym-find
+    with a n in
+        nsyms @ for
+            asm-syms nsyms @ r@ - 16 * +
+            dup @ str-text a @ n @ s= if
+                8 + @ ret
+            end
+            drop
+        end
+        0
+    end
+end
+
+# addr n address --: a label placed (again: its new place)
+word sym-add
+    with a n v in
+        nsyms @ for
+            asm-syms nsyms @ r@ - 16 * +
+            dup @ str-text a @ n @ s= if
+                8 + v @ ! ret
+            end
+            drop
+        end
+        asm-syms nsyms @ 16 * +
+        dup a @ n @ ct-str !
+        8 + v @ !
+        nsyms nsyms @ 1 + !
+    end
+end
+
+# addr n -- la ln: the label a line of data starts with (ln 0: none)
+word line-label
+    with a n in
+        0
+        with i in
+            while i @ n @ < if a @ i @ + c@ dup ' ' == swap '\t' == or else 0 end do
+                i i @ 1 + !
+            end
+            i @
+            with st in
+                while i @ n @ < if
+                    a @ i @ + c@
+                    dup c-alpha? over c-digit? or over '_' == or over '.' == or over '$' == or swap '?' == or
+                else 0 end do
+                    i i @ 1 + !
+                end
+                i @ st @ - 0 > i @ n @ < and if
+                    a @ i @ + c@ ':' == a @ st @ + c@ dup '.' != swap c-digit? not and and if
+                        a @ st @ + i @ st @ - ret
+                    end
+                end
+                0 0
+            end
+        end
+    end
+end
+
+# addr n -- flag: a line of data nasm's flat output does not take
+word line-skip?
+    with a n in
+        while n @ 0 > if a @ c@ dup ' ' == swap '\t' == or else 0 end do
+            a a @ 1 + ! n n @ 1 - !
+        end
+        n @ 7 >= if
+            a @ 7 "global " s= a @ 7 "extern " s= or if
+                1 ret
+            end
+        end
+        n @ 8 >= if
+            a @ 8 "section " s= ret
+        end
+        0
+    end
+end
+
+# start end --: the lines of text from start to end, in the batch made in
+# the text buffer, their labels after the batch's (in asm-scr: count, then
+# address and length each)
+word batch-lines
+    with p e in
+        while p @ e @ < do
+            p @
+            with q in
+                while q @ e @ < if q @ c@ '\n' != else 0 end do
+                    q q @ 1 + !
+                end
+                p @ q @ p @ -
+                with la ln in
+                    la @ ln @ line-skip? not if
+                        la @ ln @ line-label
+                        with xa xn in
+                            xn @ if
+                                asm-scr dup @ 16 * 8 + +
+                                dup xa @ ! 8 + xn @ !
+                                asm-scr asm-scr @ 1 + !
+                            end
+                        end
+                        la @ ln @ tb-append '\n' tb-byte
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+# start end --: the lines of text from start to end but extern lines
+word batch-text
+    with p e in
+        while p @ e @ < do
+            p @
+            with q in
+                while q @ e @ < if q @ c@ '\n' != else 0 end do
+                    q q @ 1 + !
+                end
+                p @ q @ p @ - line-extern? not if
+                    p @ q @ p @ - tb-append '\n' tb-byte
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+# addr n -- flag: an extern line
+word line-extern?
+    with a n in
+        while n @ 0 > if a @ c@ dup ' ' == swap '\t' == or else 0 end do
+            a a @ 1 + ! n n @ 1 - !
+        end
+        n @ 7 >= if
+            a @ 7 "extern " s= ret
+        end
+        0
+    end
+end
+
+# skip-batch --: "NAME equ ADDRESS" for each label placed (not those the
+# batch places again, when skip-batch)
+word put-equs
+    with sb in
+        nsyms @ for
+            asm-syms nsyms @ r@ - 16 * +
+            with y in
+                0
+                sb @ if
+                    asm-scr @ for
+                        asm-scr asm-scr @ r@ - 16 * 8 + +
+                        dup @ swap 8 + @ y @ @ str-text s= or
+                    end
+                end
+                not if
+                    y @ @ str-text tb-append " equ " tb-append y @ 8 + @ tb-dec '\n' tb-byte
+                end
+            end
+        end
+    end
+end
+
+# --: the output's data and bss lines not placed yet, placed in
+# compile-time memory (all of them again when compile-time code has
+# replaced or cleared them since)
+word asm-place
+    out-gen @ placed-gen @ != if
+        data-done 0 ! bss-done 0 ! placed-gen out-gen @ !
+        # (code made before has the old places)
+        njit 0 !
+    end
+    ct-data-n @ data-done @ > ct-bss-n @ bss-done @ > or not if
+        ret
+    end
+    ct-tb-n @
+    with s in
+        asm-scr 0 !
+        "bits 64\norg " tb-append data-next @ tb-dec '\n' tb-byte
+        ct-tb-n @
+        with lines in
+            ct-data data-done @ + ct-data ct-data-n @ + batch-lines
+            ct-bss bss-done @ + ct-bss ct-bss-n @ + batch-lines
+            "align 8\n" tb-append
+            asm-scr @ for
+                "dq " tb-append asm-scr asm-scr @ r@ - 16 * 8 + + dup @ swap 8 + @ tb-append '\n' tb-byte
+            end
+            # (the labels placed before, the lines' own not)
+            ct-tb lines @ + ct-tb-n @ lines @ - ct-str
+            ct-tb-n lines @ !
+            1 put-equs
+            str-text tb-append
+        end
+        ct-tb s @ + ct-tb-n @ s @ - asm-nasm not if
+            "the compile-time output's data or bss cannot be assembled by nasm" fail-tok
+        end
+        ct-tb-n s @ !
+        data-next @ asm-data-base asm-data-size + data-next @ - asm-read
+        dup 0 < if
+            "out of memory for the compile-time output's data and bss" fail-tok
+        end
+        with len in
+            asm-scr @ for
+                asm-scr asm-scr @ r@ - 16 * 8 + + dup @ swap 8 + @
+                data-next @ len @ + asm-scr @ 8 * - asm-scr @ r@ - 8 * + @
+                sym-add
+            end
+            data-next data-next @ len @ + 15 + -16 band !
+        end
+        data-done ct-data-n @ ! bss-done ct-bss-n @ !
+    end
+end
+
+# --: the memory mapped and l2c's runtime labels placed (once)
+word asm-init
+    asm-ready @ if
+        ret
+    end
+    asm-ready 1 !
+    asm-code-base asm-code-size 7 0x104022 -1 0 sys-mmap asm-code-base !=
+    asm-data-base asm-data-size 3 0x104022 -1 0 sys-mmap asm-data-base != or if
+        "cannot map memory for :asm words at compile time" fail-tok
+    end
+    code-next asm-code-base !
+    data-next asm-data-base !
+    # (what compile-time code writes to stdout goes to stderr: stdout is
+    # the assembly's)
+    1 1 32 syscall
+    dup 0 >= if
+        out-fd swap !
+        2 1 2 33 syscall drop
+    else
+        drop
+    end
+    # (the runtime's labels, in fresh memory: zeros)
+    data-next @
+    with d in
+        "dstack" d @ sym-add
+        "dstack_top" d @ 524288 + sym-add
+        "rstack" d @ 524288 + sym-add
+        "rstack_top" d @ 1048576 + sym-add
+        "print_buf" d @ 1048576 + sym-add
+        "print_buf_end" d @ 1048704 + sym-add
+        "persistent" d @ 1048704 + sym-add
+        "persistent_end" d @ 1048768 + sym-add
+        "list_capture_sp" d @ 1048768 + sym-add
+        "list_capture_tmp" d @ 1048776 + sym-add
+        "list_capture_stack" d @ 1048784 + sym-add
+        "sys_argc" d @ 1056976 + sym-add
+        "sys_argv" d @ 1056984 + sym-add
+        "l2_c_stacks" d @ 1056992 + sym-add
+        data-next d @ 1057008 + !
+    end
+end
+
+# entry -- code: the :asm word's code (made once; 0: it cannot run here)
+word asm-code
+    with e in
+        njit @ for
+            asm-jit njit @ r@ - 16 * +
+            dup @ e @ == if
+                8 + @ ret
+            end
+            drop
+        end
+        e @ 120 + @ str-text
+        with a n in
+            a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
+                0 ret
+            end
+            ct-tb-n @
+            with s in
+                "bits 64\norg " tb-append code-next @ tb-dec '\n' tb-byte
+                0 put-equs
+                "__l2s_word:\n" tb-append
+                # (its extern lines left out: the labels are placed)
+                a @ a @ n @ + batch-text
+                "\n    ret\n" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - asm-nasm
+                ct-tb-n s @ !
+                not if
+                    0 ret
+                end
+            end
+        end
+        code-next @ asm-code-base asm-code-size + code-next @ - asm-read
+        dup 0 < if
+            drop 0 ret
+        end
+        code-next @
+        with len c in
+            code-next c @ len @ + 15 + -16 band !
+            asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
+            njit njit @ 1 + !
+            c @
+        end
+    end
+end
+
+# vcell k top snap cells -- flag: the cells of value k are as they were
+word cells-same?
+    with vc k top snap ncell in
+        vc @ k @ 8 * + @
+        with c in
+            while c @ vc @ k @ 1 + 8 * + @ < do
+                top @ c @ 1 + 8 * - @ snap @ ncell @ 1 - c @ - 8 * + @ != if
+                    0 ret
+                end
+                c c @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+# entry --: the :asm word run on the compile-time stack's values, as runtime
+# cells (an integer, a string's address and length, nil 0, another value a
+# handle), read back as l2c reads them: the values below whose cells are as
+# they were keep their kinds, the cells from there up are integers or the
+# values their handles stand for
+word asm-run
+    with e in
+        asm-init asm-place
+        e @ asm-code
+        dup 0 == if
+            "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
+        end
+        "dstack" sym-find "dstack_top" sym-find "rstack_top" sym-find
+        ct-sp @ ct-floor @ - 16 /
+        asm-scr asm-scr 0x40000 +
+        with fn lo top rtop values vcell snap in
+            values @ 16000 > if
+                "too many values on the compile-time stack for an :asm word" fail-tok
+            end
+            top @ 0
+            with sp i in
+                while i @ values @ < do
+                    vcell @ i @ 8 * + top @ sp @ - 8 / !
+                    ct-floor @ i @ 16 * + val@
+                    with k v in
+                        k @ 1 == if
+                            sp sp @ 16 - !
+                            sp @ 8 + v @ 8 + !
+                            sp @ v @ @ !
+                        else
+                            sp sp @ 8 - !
+                            k @ 0 == if
+                                sp @ v @ !
+                            else
+                                k @ 7 == if
+                                    sp @ 0 !
+                                else
+                                    sp @ 0x4c32 48 shl k @ 32 shl bor v @ bor !
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+                vcell @ values @ 8 * + top @ sp @ - 8 / !
+                top @ sp @ - 8 /
+                with ncell in
+                    sp @ snap @ ncell @ 8 * copy-bytes
+                    fn @ sp @ rtop @ native-run
+                    dup top @ > over lo @ < or if
+                        "an :asm word at compile time left its data stack" e @ @ e @ 8 + @ file @ tok-line @ fail-at
+                    end
+                    top @ swap - 8 / 0
+                    with len keep in
+                        while
+                            keep @ values @ < if vcell @ keep @ 1 + 8 * + @ len @ <= else 0 end
+                            if vcell @ keep @ top @ snap @ ncell @ cells-same? else 0 end
+                        do
+                            keep keep @ 1 + !
+                        end
+                        ct-sp ct-floor @ keep @ 16 * + !
+                        vcell @ keep @ 8 * + @
+                        with c in
+                            while c @ len @ < do
+                                top @ c @ 1 + 8 * - @
+                                dup 48 shr 0x4c32 == if
+                                    dup 32 shr 0xffff band swap 0xffffffff band cpush
+                                else
+                                    cpush-int
+                                end
+                                c c @ 1 + !
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# --: a fault (a bad address, the native stack overflowing) in compile-time
+# code reported as an error, as l2c reports it
+word on-fault
+    ct-calls @ 0 > if
+        "compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)" 0 0 file @ tok-line @ fail-at
+    end
+    2 "l2s: internal error: a memory fault\n" sys-write drop
+    2 exit
+end
+
+# --: on-fault run on a fault, on a stack of its own
+word fault-init
+    fault-word &on-fault !
+    asm-scr
+    with a in
+        a @ fault-stack ! a @ 8 + 0 ! a @ 16 + 0x10000 !
+        a @ 0 2 131 syscall drop
+        # (SA_ONSTACK, SA_RESTORER: the handler does not return)
+        a @ &fault-entry ! a @ 8 + 0x0c000000 ! a @ 16 + &fault-entry ! a @ 24 + 0 !
+        11 a @ 0 8 4 13 syscall drop
+        7 a @ 0 8 4 13 syscall drop
+    end
+end
+
+# ---- repr: a value as compact JSON (map keys sorted), as l2c's ----------
+
+# n --: n as 4 hexadecimal digits
+word tb-hex4
+    4 for
+        dup r@ 1 - 4 * shr 15 band
+        dup 10 < if
+            '0' +
+        else
+            87 +
+        end
+        tb-byte
+    end
+    drop
+end
+
+# c --: a byte below 128 of a JSON string
+word tb-json-byte
+    with c in
+        c @ '"' == if
+            "\\\"" tb-append ret
+        end
+        c @ '\\' == if
+            "\\\\" tb-append ret
+        end
+        c @ '\n' == if
+            "\\n" tb-append ret
+        end
+        c @ '\r' == if
+            "\\r" tb-append ret
+        end
+        c @ '\t' == if
+            "\\t" tb-append ret
+        end
+        c @ 8 == if
+            "\\b" tb-append ret
+        end
+        c @ 12 == if
+            "\\f" tb-append ret
+        end
+        c @ 32 < if
+            "\\u" tb-append c @ tb-hex4 ret
+        end
+        c @ tb-byte
+    end
+end
+
+# addr n --: the text as a JSON string (other characters than ASCII as
+# \uXXXX, in two halves past U+FFFF)
+word tb-json
+    with a n in
+        '"' tb-byte
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                dup 0x80 < if
+                    tb-json-byte
+                    i i @ 1 + !
+                else
+                    # (its code point: the lead byte's bits, six of each next)
+                    dup 0xe0 < if
+                        31 band 2
+                    else
+                        dup 0xf0 < if
+                            15 band 3
+                        else
+                            7 band 4
+                        end
+                    end
+                    1
+                    with cp len j in
+                        while j @ len @ < if i @ j @ + n @ < else 0 end do
+                            cp cp @ 6 shl a @ i @ j @ + + c@ 63 band bor !
+                            j j @ 1 + !
+                        end
+                        cp @ 0x10000 >= if
+                            cp cp @ 0x10000 - !
+                            "\\u" tb-append cp @ 10 shr 0xd800 + tb-hex4
+                            "\\u" tb-append cp @ 1023 band 0xdc00 + tb-hex4
+                        else
+                            "\\u" tb-append cp @ tb-hex4
+                        end
+                        i i @ j @ + !
+                    end
+                end
+            end
+        end
+        '"' tb-byte
+    end
+end
+
+# addr n --: the text, made in the text buffer, as a JSON string
+word tb-json-made
+    with s in
+        s @ tb-take str-text tb-json
+    end
+end
+
+# kind payload -- rec: a map key's text (as Python's str shows it)
+word key-text
+    with k v in
+        k @ 1 == if
+            v @ ret
+        end
+        ct-tb-n @
+        with s in
+            k @ 0 == if
+                v @ tb-dec
+            else
+                "None" tb-append
+            end
+            s @ tb-take
+        end
+    end
+end
+
+# kind payload --
+word repr-value
+    with k v in
+        k @ 7 == if
+            "null" tb-append ret
+        end
+        k @ 0 == if
+            v @ tb-dec ret
+        end
+        k @ 1 == if
+            v @ str-text tb-json ret
+        end
+        k @ 3 == if
+            v @ @ str-text tb-json ret
+        end
+        k @ 4 == if
+            ct-tb-n @ '`' tb-byte v @ str-text tb-append '`' tb-byte tb-json-made ret
+        end
+        k @ 9 == k @ 10 == or if
+            ct-tb-n @
+            k @ 9 == if "<RewriteHandle " else "<TokenHookHandle " end tb-append
+            v @ tb-dec '>' tb-byte tb-json-made ret
+        end
+        k @ 2 == if
+            '[' tb-byte
+            0
+            with i in
+                while i @ v @ @ < do
+                    i @ if
+                        ',' tb-byte
+                    end
+                    v @ i @ list-at val@ repr-value
+                    i i @ 1 + !
+                end
+            end
+            ']' tb-byte ret
+        end
+        k @ 8 == if
+            v @ @ @ dup 16 * ct-alloc 0
+            with n ord i in
+                # (the keys' texts and indexes, sorted by text)
+                while i @ n @ < do
+                    v @ @ i @ list-at val@ key-text
+                    i @
+                    with kt ki in
+                        i @
+                        with j in
+                            while j @ 0 > if ord @ j @ 1 - 16 * + @ str-text kt @ str-text text< not else 0 end do
+                                ord @ j @ 16 * + ord @ j @ 1 - 16 * + move-entry
+                                j j @ 1 - !
+                            end
+                            ord @ j @ 16 * + kt @ !
+                            ord @ j @ 16 * + 8 + ki @ !
+                        end
+                    end
+                    i i @ 1 + !
+                end
+                '{' tb-byte
+                i 0 !
+                while i @ n @ < do
+                    i @ if
+                        ',' tb-byte
+                    end
+                    ord @ i @ 16 * + @ str-text tb-json ':' tb-byte
+                    v @ 8 + @ ord @ i @ 16 * + 8 + @ list-at val@ repr-value
+                    i i @ 1 + !
+                end
+                '}' tb-byte
+            end
+            ret
+        end
+        "null" tb-append
+    end
+end
+
+# dst src --: an entry of two cells moved
+word move-entry
+    with d sc in
+        sc @ @ d @ swap !
+        sc @ 8 + @ d @ 8 + swap !
+    end
+end
+
+word b-repr
+    ct-tb-n @
+    with s in
+        cpop repr-value
+        1 s @ tb-take cpush
+    end
+end
+
+# ---- Events --------------------------------------------------------------
+#
+# An event is a map {event, timestamp_ns, payload}; a subscription a word
+# run with each event whose name its pattern (* ? [...], as fnmatch's)
+# matches, given its own copy of the event.
+
+# pa pn sa sn -- flag: the name matches the pattern
+word glob?
+    with pa pn sa sn in
+        pn @ 0 == if
+            sn @ 0 == ret
+        end
+        pa @ c@ '*' == if
+            sn @ 1 + for
+                pa @ 1 + pn @ 1 - sa @ sn @ + r@ - 1 + r@ 1 - glob? if
+                    1 ret
+                end
+            end
+            0 ret
+        end
+        sn @ 0 == if
+            0 ret
+        end
+        pa @ c@ '[' == if
+            # (a set: its characters and ranges, ! or ^ for its complement)
+            1 0
+            with i neg in
+                i @ pn @ < if pa @ i @ + c@ dup '!' == swap '^' == or else 0 end if
+                    neg 1 ! i 2 !
+                end
+                0 i @
+                with hit j in
+                    while j @ pn @ < if pa @ j @ + c@ ']' != j @ i @ == or else 0 end do
+                        j @ 2 + pn @ < if pa @ j @ 1 + + c@ '-' == pa @ j @ 2 + + c@ ']' != and else 0 end if
+                            sa @ c@ pa @ j @ + c@ >= sa @ c@ pa @ j @ 2 + + c@ <= and if
+                                hit 1 !
+                            end
+                            j j @ 3 + !
+                        else
+                            sa @ c@ pa @ j @ + c@ == if
+                                hit 1 !
+                            end
+                            j j @ 1 + !
+                        end
+                    end
+                    j @ pn @ < if
+                        hit @ neg @ != if
+                            pa @ j @ + 1 + pn @ j @ - 1 - sa @ 1 + sn @ 1 - glob? ret
+                        end
+                        0 ret
+                    end
+                end
+            end
+        end
+        pa @ c@ '?' == pa @ c@ sa @ c@ == or if
+            pa @ 1 + pn @ 1 - sa @ 1 + sn @ 1 - glob? ret
+        end
+        0
+    end
+end
+
+# addr n -- map: an event's map, checked (the word's name in the error)
+word cpop-event
+    with wa wn in
+        cpop
+        with k v in
+            k @ 8 == if
+                v @ "event" map-lookup if
+                    drop 1 == if
+                        v @ "payload" map-lookup if
+                            drop 8 == if
+                                v @ ret
+                            end
+                        else
+                            drop drop
+                        end
+                    end
+                else
+                    drop drop
+                end
+            end
+            ct-tb-n @
+            with s in
+                wa @ wn @ tb-append " expects an event map with 'event' and 'payload'" tb-append
+                s @ tb-take str-text fail-tok
+            end
+            0
+        end
+    end
+end
+
+# kind payload flag --: a value and whether it was found (nil when not)
+word cpush-int-after
+    if
+        cpush 1 cpush-int
+    else
+        drop drop 7 0 cpush 0 cpush-int
+    end
+end
+
+# -- ns: the time, in nanoseconds
+word now-ns
+    asm-scr dup 0 swap 2 228 syscall drop
+    dup @ 1000000000 * swap 8 + @ +
+end
+
+word b-event-new
+    cpop
+    with k v in
+        k @ 1 != if 1 else v @ @ 0 == end if
+            "event-new: event name must be a non-empty string" fail-tok
+        end
+        map-make
+        dup "event" 1 v @ map-sput
+        dup "payload" 8 map-make map-sput
+        8 swap cpush
+    end
+end
+
+word b-event-payload-get
+    cpop map-key-check "event-payload-get" cpop-event
+    with kk kp m in
+        m @ "payload" map-lookup drop nip
+        kk @ kp @ map-find-value cpush-int-after
+    end
+end
+
+# map kind payload -- kind payload flag
+word map-find-value
+    with m kk kp in
+        m @ kk @ kp @ map-find
+        dup 0 < if
+            drop 7 0 0 ret
+        end
+        m @ 8 + @ swap list-at val@ 1
+    end
+end
+
+word b-event-payload-set
+    cpop cpop map-key-check "event-payload-set" cpop-event
+    with vk vp kk kp m in
+        m @ "payload" map-lookup drop nip kk @ kp @ vk @ vp @ map-put
+        8 m @ cpush
+    end
+end
+
+# -- handle: a subscription's handle ({event-subscription: number})
+word sub-handle
+    map-make dup "event-subscription" 0 sub-id @ map-sput
+end
+
+# pattern handler --: a subscription
+word subscribe
+    with p h in
+        subs nsubs @ 32 * +
+        sub-id sub-id @ 1 + !
+        dup sub-id @ !
+        dup 8 + p @ !
+        dup 16 + h @ !
+        24 + 0 !
+        nsubs nsubs @ 1 + !
+    end
+end
+
+word b-event-subscribe
+    cpop cpop cpop
+    with ok ov hk hv pk pv in
+        pk @ 1 != if 1 else pv @ @ 0 == end if
+            "ct-event-subscribe: pattern must be a non-empty string" fail-tok
+        end
+        hk @ 1 != if 1 else hv @ @ 0 == end if
+            "ct-event-subscribe: handler must be a non-empty word name" fail-tok
+        end
+        ok @ 7 != if
+            "ct-event-subscribe: owner must be nil or a DefinitionHandle (l2s takes nil)" fail-tok
+        end
+        events-off @ if
+            "[event-bus-disabled] ct-event-subscribe: events are disabled" fail-tok
+        end
+        pv @ hv @ subscribe
+        8 sub-handle cpush
+    end
+end
+
+word b-event-unsubscribe
+    cpop
+    with k v in
+        k @ 8 == if v @ "event-subscription" map-lookup else 0 end not if
+            "ct-event-unsubscribe expects an EventSubscriptionHandle" fail-tok
+        end
+        nip
+        with id in
+            nsubs @ for
+                subs nsubs @ r@ - 32 * +
+                dup @ id @ == over 24 + @ 0 == and if
+                    24 + 1 ! 1 cpush-int ret
+                end
+                drop
+            end
+            0 cpush-int
+        end
+    end
+end
+
+word b-event-emit
+    cpop cpop
+    with k v nk nv in
+        nk @ 1 != if 1 else nv @ @ 0 == end if
+            "ct-event-emit: event name must be a non-empty string" fail-tok
+        end
+        k @ 7 == if
+            k 8 ! v map-make !
+        end
+        k @ 8 != if
+            "ct-event-emit: payload must be a map or nil" fail-tok
+        end
+        events-off @ if
+            "[event-bus-disabled] ct-event-emit: events are disabled" fail-tok
+        end
+        nv @ str-text v @ ev-publish
+        1 cpush-int
+    end
+end
+
+word b-event-emit-object
+    "ct-event-emit-object" cpop-event
+    with m in
+        m @ @ @ for
+            m @ @ m @ @ @ r@ - list-at val@
+            with k v in
+                k @ 1 != if 1 else
+                    v @ str-text "event" s= v @ str-text "payload" s= or v @ str-text "timestamp_ns" s= or not
+                end if
+                    "ct-event-emit-object: events have only event, timestamp_ns, and payload" fail-tok
+                end
+            end
+        end
+        m @ "timestamp_ns" map-lookup if
+            drop 0 != if
+                "ct-event-emit-object: timestamp_ns must be an integer" fail-tok
+            end
+        else
+            drop drop
+        end
+        m @ "event" map-lookup drop nip
+        dup @ 0 == if
+            "ct-event-emit-object: event name must not be empty" fail-tok
+        end
+        events-off @ if
+            "[event-bus-disabled] ct-event-emit-object: events are disabled" fail-tok
+        end
+        str-text m @ "payload" map-lookup drop nip ev-publish
+        1 cpush-int
+    end
+end
+
+# addr n payload --: the event published: each subscription whose pattern
+# matches its name runs its handler with its own copy of it
+word ev-publish
+    with na nn pl in
+        events-off @ nsubs @ 0 == or if
+            ret
+        end
+        now-ns nsubs @ 0
+        with ts n i in
+            while i @ n @ < do
+                subs i @ 32 * +
+                with sb in
+                    sb @ 24 + @ 0 == if
+                        sb @ 8 + @ str-text na @ nn @ glob?
+                    else
+                        0
+                    end
+                    if
+                        sb @ 16 + @ str-text find-name
+                        with h in
+                            h @ 0 == if 1 else h @ 104 + @ 0 == h @ 120 + @ 0 == and end
+                            h @ if h @ 32 + @ 5 == h @ 112 + @ 3 band or or end
+                            if
+                                ct-tb-n @
+                                with s in
+                                    "event handler '" tb-append sb @ 16 + @ str-text tb-append
+                                    "' failed: word '" tb-append sb @ 16 + @ str-text tb-append
+                                    h @ 0 == if
+                                        "' is not defined"
+                                    else
+                                        h @ 112 + @ 1 band if "' is immediate" else "' is a macro or runtime-only" end
+                                    end
+                                    tb-append
+                                    s @ tb-take str-text fail-tok
+                                end
+                            end
+                            map-make
+                            dup "event" 1 na @ nn @ ct-str map-sput
+                            dup "timestamp_ns" 0 ts @ map-sput
+                            dup "payload" 8 pl @ deep-copy map-sput
+                            ct-sp @
+                            with ev depth in
+                                8 ev @ cpush
+                                h @ ct-call
+                                ct-sp @ depth @ != if
+                                    ct-tb-n @
+                                    with s in
+                                        "event handler '" tb-append sb @ 16 + @ str-text tb-append
+                                        "' failed: stack effect must be 'event --', left " tb-append
+                                        ct-sp @ depth @ - 16 / tb-dec " value(s)" tb-append
+                                        s @ tb-take str-text fail-tok
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# entry addr n --: word.compile.begin and compile published (a definition
+# starts, its name the token): its name, kind and place
+word publish-def
+    with e ka kn in
+        nsubs @ 0 == events-off @ or if
+            ret
+        end
+        map-make map-make
+        with pl loc in
+            pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+            pl @ "kind" 1 ka @ kn @ ct-str map-sput
+            ct-tb-n @
+            with s in
+                file @ @ c@ '/' != if
+                    s @ ct-tb + 4096 2 79 syscall 0 > if
+                        s @ ct-tb +
+                        0
+                        with p m in
+                            while p @ m @ + c@ 0 != do
+                                m m @ 1 + !
+                            end
+                            ct-tb-n s @ m @ + !
+                            '/' tb-byte
+                        end
+                    end
+                end
+                file @ @ file @ 8 + @ tb-append
+                loc @ "path" 1 s @ tb-take map-sput
+            end
+            loc @ "line" 0 tok-line @ map-sput
+            tok @
+            with p in
+                while p @ file @ 40 + @ > if p @ 1 - c@ '\n' != else 0 end do
+                    p p @ 1 - !
+                end
+                loc @ "column" 0 tok @ p @ - 1 + map-sput
+            end
+            pl @ "source_location" 8 loc @ map-sput
+            pl @ "phase" 1 "begin" ct-str map-sput
+            "word.compile.begin" pl @ ev-publish
+            "compile" pl @ ev-publish
+        end
+    end
+end
+
+# --: "on-event PATTERN" after a word's definition: the word, compile-only,
+# runs with the events the pattern matches
+word compile-on-event
+    last-entry @
+    with e in
+        e @ 0 == if
+            "[parser-directive-invalid] suffix 'on-event' requires a preceding word definition" fail-tok
+        end
+        token
+        tok-len @ 0 == "{" tok= or "where" tok= or if
+            "[parser-directive-invalid] on-event requires an event pattern after the word definition" fail-tok
+        end
+        e @ 112 + @ 1 band if
+            ct-tb-n @
+            with s in
+                "[definition-modifier-invalid] event listener '" tb-append e @ @ e @ 8 + @ tb-append
+                "' must be compile-only" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+        on last-on @ !
+        nrefs last-nrefs @ !
+        pushed -1 !
+        e @ 32 + 6 !
+        e @ 88 + -1 !
+        e @ 112 + dup @ 4 bor !
+        events-off @ if
+            "[event-bus-disabled] on-event: events are disabled" fail-tok
+        end
+        tok @ tok-len @
+        tok @ c@ '"' == tok-len @ 2 >= and if
+            # (a string literal: its text)
+            swap 1 + swap 2 -
+        end
+        dup 0 == if
+            "on-event requires a non-empty event pattern" fail-tok
+        end
+        ct-str e @ @ e @ 8 + @ ct-str subscribe
+    end
+end
+
 # entry --: the word run (its body compiled the first time)
 word ct-call
     with e in
         e @ 104 + @ 0 == if
+            e @ 120 + @ if
+                e @ asm-run ret
+            end
             "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
         end
         ct-calls @ 1000 >= if
@@ -11936,7 +13141,7 @@ word ct-word-ahead?
                 break
             end
             seen @ if
-                "immediate" tok= "compile-only" tok= or if
+                "immediate" tok= "compile-only" tok= or "on-event" tok= or if
                     cur ac @ ! src-end ae @ ! lineno al @ ! mdepth ad @ !
                     1 ret
                 end
@@ -12032,6 +13237,11 @@ word ct-builtin-id
         ["ct-output-clear-data"] => 241 ["ct-output-set-bss"] => 242 ["ct-output-clear-bss"] => 243
         ["syntax-get"] => 244 ["syntax-slice"] => 245 ["ct-parser-collect-until"] => 246
         ["ct-parser-collect-balanced"] => 247 ["ct-parser-expected"] => 248
+        ["event-new"] => 249 ["event-name"] => 250 ["event-payload"] => 251
+        ["event-payload-get"] => 252 ["event-payload-set"] => 253 ["event-timestamp"] => 254
+        ["ct-event-subscribe"] => 255 ["ct-event-unsubscribe"] => 256 ["ct-event-emit"] => 257
+        ["ct-event-emit-object"] => 258 ["ct-event-enabled?"] => 259 ["ct-event-set-enabled"] => 260
+        ["ct-event-stream-enabled?"] => 261 ["ct-event-stream-set-enabled"] => 262 ["repr"] => 263
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -12117,12 +13327,41 @@ word b-div
 end
 
 # The value a local's address holds
+# (a local's value, or a cell of memory at an integer address)
 word b-fetch
-    6 cpop-kind cpush-at
+    cpop swap
+    with v k in
+        k @ 0 == if
+            v @ @ cpush-int ret
+        end
+        k @ 6 != if
+            6 ct-kind-error
+        end
+        v @ cpush-at
+    end
 end
 
 word b-store
-    cpop 6 cpop-kind rot rot val!
+    cpop cpop
+    with k v ak a in
+        ak @ 0 == if
+            # (a string as its address, nil as 0, another value as its handle)
+            k @ 0 == if
+                a @ v @ ! ret
+            end
+            k @ 1 == if
+                a @ v @ 8 + ! ret
+            end
+            k @ 7 == if
+                a @ 0 ! ret
+            end
+            a @ 0x4c32 48 shl k @ 32 shl bor v @ bor ! ret
+        end
+        ak @ 6 != if
+            6 ct-kind-error
+        end
+        a @ k @ v @ val!
+    end
 end
 
 # strings
@@ -13350,19 +14589,6 @@ word b-syntax-get
     end
 end
 
-# i n -- i': a slice's bound, as l2c's (negative from the end, clamped)
-word slice-bound
-    with i n in
-        i @ 0 < if
-            i i @ n @ + !
-        end
-        i @ 0 < if
-            0 ret
-        end
-        i @ n @ min
-    end
-end
-
 # syntax-slice [*, syntax, start | end] -> [* | syntax]
 word b-syntax-slice
     cpop-int cpop-int cpop-syntax syntax-tokens list-make
@@ -13724,17 +14950,32 @@ word ct-builtin
         [235] => b-set-token-hook
         [236] => rw-changed tok-hook 0 !
         [237] => ct-pre ct-pre-n "ct-output-append-text-preamble" ct-output-lines
-        [238] => ct-pre-n 0 ! ct-pre ct-pre-n "ct-output-set-text-preamble" ct-output-lines
-        [239] => ct-pre-n 0 !
-        [240] => ct-data-n 0 ! ct-data ct-data-n "ct-output-set-data" ct-output-lines
-        [241] => ct-data-n 0 !
-        [242] => ct-bss-n 0 ! bss-set 1 ! ct-bss ct-bss-n "ct-output-set-bss" ct-output-lines
-        [243] => ct-bss-n 0 ! bss-set 1 !
+        [238] => out-gen out-gen @ 1 + ! ct-pre-n 0 ! ct-pre ct-pre-n "ct-output-set-text-preamble" ct-output-lines
+        [239] => out-gen out-gen @ 1 + ! ct-pre-n 0 !
+        [240] => out-gen out-gen @ 1 + ! ct-data-n 0 ! ct-data ct-data-n "ct-output-set-data" ct-output-lines
+        [241] => out-gen out-gen @ 1 + ! ct-data-n 0 !
+        [242] => out-gen out-gen @ 1 + ! ct-bss-n 0 ! bss-set 1 ! ct-bss ct-bss-n "ct-output-set-bss" ct-output-lines
+        [243] => out-gen out-gen @ 1 + ! ct-bss-n 0 ! bss-set 1 !
         [244] => b-syntax-get
         [245] => b-syntax-slice
         [246] => b-collect-until
         [247] => b-collect-balanced
         [248] => b-expected
+        [249] => b-event-new
+        [250] => "event-name" cpop-event "event" map-lookup drop cpush
+        [251] => "event-payload" cpop-event "payload" map-lookup drop cpush
+        [252] => b-event-payload-get
+        [253] => b-event-payload-set
+        [254] => "event-timestamp" cpop-event "timestamp_ns" map-lookup cpush-int-after
+        [255] => b-event-subscribe
+        [256] => b-event-unsubscribe
+        [257] => b-event-emit
+        [258] => b-event-emit-object
+        [259] => events-off @ not cpush-int
+        [260] => cpop-int events-off @ not cpush-int 0 == events-off swap !
+        [261] => 0 cpush-int
+        [262] => cpop drop drop 0 cpush-int
+        [263] => b-repr
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -13811,6 +15052,7 @@ word compile-word
     last-on on @ !
     last-nrefs nrefs @ !
     add-word last-entry over !
+    dup "regular" publish-def
     dup ct-record
     # (a word followed by immediate or compile-only runs in the compiler:
     # its body is not compiled into the program)
@@ -14049,6 +15291,7 @@ end
 
 word compile-asm
     token add-word dup
+    dup "asm" publish-def
     "_start" tok= if
         own-start 1 !
         "global _start" say
@@ -14434,6 +15677,9 @@ word compile-top
             end
             continue
         end
+        "on-event" tok= if
+            compile-on-event continue
+        end
         "compile-time" tok= if
             ct-only-last
             last-entry 0 !
@@ -14533,48 +15779,15 @@ word compile-file
 end
 
 # The built-in syscall: [*, args ... , count | number] -> [* | result]
+# -- addr n: the syscall word's body (the arguments, their count and the
+# call's number on the data stack)
+word syscall-body
+    "    mov rax, [r12]\n    mov rcx, [r12 + 8]\n    add r12, 16\n    cmp rcx, 6\n    jle .args\n    mov rcx, 6\n.args:\n    cmp rcx, 6\n    jl .a5\n    mov r9, [r12]\n    add r12, 8\n.a5:\n    cmp rcx, 5\n    jl .a4\n    mov r8, [r12]\n    add r12, 8\n.a4:\n    cmp rcx, 4\n    jl .a3\n    mov r10, [r12]\n    add r12, 8\n.a3:\n    cmp rcx, 3\n    jl .a2\n    mov rdx, [r12]\n    add r12, 8\n.a2:\n    cmp rcx, 2\n    jl .a1\n    mov rsi, [r12]\n    add r12, 8\n.a1:\n    cmp rcx, 1\n    jl .call\n    mov rdi, [r12]\n    add r12, 8\n.call:\n    syscall\n    sub r12, 8\n    mov [r12], rax"
+end
+
 word put-syscall
     "w_syscall:" say
-    "    mov rax, [r12]" say
-    "    mov rcx, [r12 + 8]" say
-    "    add r12, 16" say
-    "    cmp rcx, 6" say
-    "    jle .args" say
-    "    mov rcx, 6" say
-    ".args:" say
-    "    cmp rcx, 6" say
-    "    jl .a5" say
-    "    mov r9, [r12]" say
-    "    add r12, 8" say
-    ".a5:" say
-    "    cmp rcx, 5" say
-    "    jl .a4" say
-    "    mov r8, [r12]" say
-    "    add r12, 8" say
-    ".a4:" say
-    "    cmp rcx, 4" say
-    "    jl .a3" say
-    "    mov r10, [r12]" say
-    "    add r12, 8" say
-    ".a3:" say
-    "    cmp rcx, 3" say
-    "    jl .a2" say
-    "    mov rdx, [r12]" say
-    "    add r12, 8" say
-    ".a2:" say
-    "    cmp rcx, 2" say
-    "    jl .a1" say
-    "    mov rsi, [r12]" say
-    "    add r12, 8" say
-    ".a1:" say
-    "    cmp rcx, 1" say
-    "    jl .call" say
-    "    mov rdi, [r12]" say
-    "    add r12, 8" say
-    ".call:" say
-    "    syscall" say
-    "    sub r12, 8" say
-    "    mov [r12], rax" say
+    syscall-body say
     "    ret" say
 end
 
@@ -14657,7 +15870,6 @@ word epilogue
     "print_buf_end:" say
     "alignb 16" say
     "persistent: resb 64" say
-    "persistent_end:" say
     "global list_capture_sp" say
     "global list_capture_tmp" say
     "global list_capture_stack" say
@@ -14670,17 +15882,27 @@ end
 
 word main
     heap-init
+    out-fd 1 !
+    fault-init
     ct-init
     obuf code !
     src-free srcbuf !
     pool-free pool !
     brk -1 !
     "syscall" tok-len swap ! tok swap !
-    add-word publish
+    add-word
+    # (its body run by compile-time code too)
+    dup 120 + syscall-body ct-str !
+    publish
     # (first: an :asm body may name them extern, which nasm takes only
     # after their definition)
     "global sys_argc" say
     "global sys_argv" say
+    # (libl2's eval reads the program's stack, as l2c's runtime has it)
+    "global dstack" say
+    "global dstack_top" say
+    "global rstack" say
+    "global rstack_top" say
     "section .data" say
     "sys_argc: dq 0" say
     "sys_argv: dq 0" say
@@ -14737,6 +15959,6 @@ word main
     end
     rename-labels
     epilogue
-    1 code on @ write-all
+    out-fd @ code on @ write-all
     0
 end

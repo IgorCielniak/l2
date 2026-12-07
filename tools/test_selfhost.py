@@ -33,6 +33,7 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
+LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
 
 MIN_SAMPLE = textwrap.dedent("""\
@@ -235,7 +236,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 243
+    PASSING = 289
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -251,8 +252,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
     def test_suite_programs(self) -> None:
         """The tests/ programs l2s takes print what they should (the others
         use what it does not take yet); at least PASSING of them."""
-        skip = ("expect_compile_error", "compile_args", "args", "compile_only", "ct_run_main", "env",
-                "external_caller", "binary", "requires", "stdout_regex", "expected_events")
+        skip = ("expect_compile_error", "compile_only", "external_caller", "binary", "requires", "stdout_regex",
+                "expected_events")
+        # (options for l2c's optimizer and cache, which l2s does without,
+        # and -D, which it takes)
+        neutral = {"--no-cache", "--no-auto-inline", "--fast-build", "--no-dce"}
         c_libs = {"libc.so.6", "libm.so.6", "c", "m"}
         passed, wrong = 0, []
         for source in sorted((ROOT / "tests").rglob("*.sl")):
@@ -263,7 +267,18 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             config = json.loads(meta.read_text()) if meta.exists() else {}
             if any(key in config for key in skip) or set(config.get("libs", [])) - c_libs:
                 continue
-            result = subprocess.run([str(self.boot.stage1), str(source.relative_to(ROOT))], cwd=ROOT,
+            options, flags = [], list(config.get("compile_args", []))
+            while flags:
+                flag = flags.pop(0)
+                if flag == "-D" and flags:
+                    options += [flag, flags.pop(0)]
+                elif flag not in neutral:
+                    break
+            else:
+                flags = None
+            if flags is not None:
+                continue
+            result = subprocess.run([str(self.boot.stage1), *options, str(source.relative_to(ROOT))], cwd=ROOT,
                                     capture_output=True, text=True, timeout=60)
             if result.returncode != 0:
                 continue
@@ -276,11 +291,17 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 obj = self.boot.tmp / "fixture.o"
                 subprocess.run(["cc", "-O2", "-fno-stack-protector", "-c", str(fixture), "-o", str(obj)], check=True)
                 objects = (str(obj),)
+            # (a program calling libl2, eval_program and the like, with it,
+            # as the test runner links it)
+            if config.get("use_l2", config.get("use_l2eval")):
+                if not LIBL2.exists():
+                    continue
+                objects += (str(LIBL2),)
             program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout, objects=objects)
             if program is None:
                 continue
             stdin = source.with_suffix(".stdin")
-            run = subprocess.run([str(program)], cwd=ROOT, capture_output=True, timeout=30,
+            run = subprocess.run([str(program), *config.get("args", [])], cwd=ROOT, capture_output=True, timeout=30,
                                  input=stdin.read_bytes() if stdin.exists() else b"")
             actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
             if actual == expected.read_text().replace("\r\n", "\n").rstrip("\n"):

@@ -131,15 +131,29 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 243 of the repository's test programs compile with it and print what they should.
+- 289 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
 Some of l2c's compile-time API: the rest of `ct-definition-*` (handles, cloning, renaming, effects,
-`predeclare-all`), events and the parser's positions, and calls of
-C functions or `:asm` words at compile time. A compile-time word that uses one of
-them is an error when it runs.
+`predeclare-all`), the parser's positions, compile-error recovery (`compiler.error`
+and `ct-recovery-*`), and calls of C functions at compile time. A compile-time word
+that uses one of them is an error when it runs.
+
+Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
+`-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the
+`word.compile.begin` and `compile` events of each definition; `repr` gives l2c's
+JSON.
+
+`:asm` words (and `syscall`) run at compile time as in l2c: `nasm` assembles a body
+the first time it runs, into memory of l2s's own, where the labels of the output's
+data and bss (`global`, `ct-output-append-bss`, ...) and of l2c's runtime
+(`persistent`, `print_buf`, ...) keep their values between calls. The values on the
+compile-time stack are passed as l2c passes them (a string as its address and
+length), and `@` and `!` at compile time read and write memory at an integer
+address. A fault in compile-time code is an error, not a crash. Once such code has
+run, what it writes to stdout goes to stderr, as stdout is the assembly's.
 
 Rewrites (`ct-rewrite-*`, `meta.sl`) work as in l2c, with two limits that are errors:
 a match that takes a quotation (l2c reads it as its backticks and tokens), and a

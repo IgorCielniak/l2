@@ -82,6 +82,16 @@ numbers: a build is the commit it comes from, which both compilers print with
   `-expected`, the `ct-output-*` words that set and clear the data, bss and text
   preamble, and the `word_ptr` op; an inline word's labels are its own in each
   expansion: 243 test programs compile with l2s.
+- `selfhost/l2s.sl` runs `:asm` words and `syscall` at compile time, as l2c does:
+  `nasm` assembles a body into memory of l2s's own, where the labels of the output's
+  data and bss and of the runtime keep their values between calls; `@` and `!` at
+  compile time take an integer address, and a memory fault in compile-time code is
+  an error. Its programs export the runtime's stacks, as l2c's do, so programs
+  calling libl2 (`eval_program`, `eval_env`, `l2_compile`) work linked with it, and
+  `tools/test_selfhost.py` links them so and runs the tests whose options only steer
+  l2c's optimizer or cache. It has l2c's events (`on-event`, `ct-event-*`,
+  `event-*`, the `word.compile.begin` and `compile` events) and `repr`: 289 test
+  programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

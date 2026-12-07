@@ -131,7 +131,7 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 237 of the repository's test programs compile with it and print what they should.
+- 243 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
@@ -148,10 +148,10 @@ its definition would change, when the rules have changed since. A rewrite loop i
 caught by the step budget only.
 
 Language packs (`ct-lang-*`) and token hooks (`ct-parser-set-token-hook`) work as
-in l2c. A compile-time word or macro defined while hooks are active is compiled as
-it is defined, as l2c compiles every body; another body read later (a word run at
-compile time, an inline word) has the hooks run on it again, and reading it after
-the packs or hooks changed is an error.
+in l2c. Compile-time words and macros are compiled as they are defined, as in l2c
+(a word they name that is not defined yet is looked up when they run). Another
+body read later (a word run at compile time, an inline word) has the hooks run on
+it again, and reading it after the packs or hooks changed is an error.
 
 Also missing: l2c's other command-line options (l2s writes assembly; `nasm` and `ld`
 make the program).

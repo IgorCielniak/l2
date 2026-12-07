@@ -71,6 +71,17 @@ numbers: a build is the commit it comes from, which both compilers print with
   priorities, removal) and `ct-parser-set-token-hook`; `"word" NAME ct-op-emit` emits a call
   even where NAME is a macro or a compile-time word, as in l2c, so `macro_switch.sl`
   works: 237 test programs compile with l2s.
+- `selfhost/l2s.sl` compiles a compile-time word's or macro's body as it is defined,
+  as l2c does (a word not defined yet is looked up when the code runs), and rejects
+  more of what l2c rejects: compile-time recursion past 1000 calls, a `goto` without
+  its `label`, an unknown `:asm` effect, an `import` target on the next line or an
+  unquoted one inside a line, `end` inside an unclosed `[`, a reserved or repeated
+  `with` name, a word named like a control word, an operator at compile time
+  without its definition, and a repetition binding spliced outside `$( )*`; it adds
+  `syntax-get`, `syntax-slice`, `ct-parser-collect-until`, `-collect-balanced`,
+  `-expected`, the `ct-output-*` words that set and clear the data, bss and text
+  preamble, and the `word_ptr` op; an inline word's labels are its own in each
+  expansion: 243 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

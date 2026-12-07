@@ -235,7 +235,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 235
+    PASSING = 243
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -312,7 +312,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word f 1 end\ncompile-only\nword main f end\n":
                 "l2s: err.sl:3: a compile-only word used outside compile-time code: f\n",
             "word f frob end\nimmediate\nword main f end\n":
-                "l2s: err.sl:1: unknown word in compile-time code: frob\n",
+                "l2s: err.sl:3: unknown word in compile-time code: frob\n",
             "word f drop end\nimmediate\nf\n": "l2s: err.sl:3: compile-time stack underflow: f\n",
             "macro m match [ x ] => end ;\nword main m y end\n":
                 "l2s: err.sl:2: no match clause fits the input, and there is no [_] default: y\n",

@@ -131,8 +131,14 @@ stdlib in about 20 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- All 322 of the repository's test programs compile with it and print what they should.
-  None of the programs it accepts gives wrong output.
+- All 322 of the repository's test programs compile with it and print what they should,
+  and so do the programs of `extra_tests/` and `examples/` and the examples of
+  `README.md` and `docs/` shown with their output. None of the programs it accepts
+  gives wrong output, and it rejects every program l2c rejects among the test
+  programs and the cases under `tools/`.
+- Its labels are l2c's (the name's letters, digits and `_` kept, any other byte as `_`
+  and its two hex digits), so the assembly lines the tests' `*.asm.require` files ask
+  for are there.
 
 ## What it does not do (yet)
 
@@ -218,4 +224,5 @@ program.
 - that `tests/features.sl` behaves the same built by `l2s` and by `l2c`;
 - the error messages;
 - `hello.sl`;
-- the test programs `l2s` takes.
+- the programs of `tests/`, `extra_tests/` and `examples/` and the documentation
+  examples with an output, and the `*.asm.require` lines of the tests.

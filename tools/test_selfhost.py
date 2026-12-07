@@ -240,7 +240,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 322
+    PASSING = 333
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -254,8 +254,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual((program.stdout, program.returncode), (b"hello\n", 0))
 
     def test_suite_programs(self) -> None:
-        """The tests/ programs l2s takes print what they should (the others
-        use what it does not take yet); at least PASSING of them."""
+        """The programs of tests/, extra_tests/ and examples/ that have an
+        expected output print it built by l2s; at least PASSING of them."""
         skip = ("expect_compile_error", "compile_only")
         # (options for l2c's optimizer and cache, which l2s does without;
         # -D and the run-time checks and tables, which it takes)
@@ -272,7 +272,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         if keystone.exists():
             env.setdefault("L2_KEYSTONE_PATH", str(keystone))
         passed, wrong = 0, []
-        for source in sorted((ROOT / "tests").rglob("*.sl")):
+        sources = [*sorted((ROOT / "tests").rglob("*.sl")), *sorted((ROOT / "extra_tests").glob("*.sl")),
+                   *sorted((ROOT / "examples").glob("*.sl"))]
+        for source in sources:
             expected = source.with_suffix(".expected")
             meta = source.with_suffix(".meta.json")
             if "build" in source.relative_to(ROOT).parts or not expected.exists():
@@ -320,14 +322,23 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 if not LIBL2.exists():
                     continue
                 objects += (str(LIBL2),)
+            # (a library named by its path, as libl2 for the examples, is
+            # one of the objects)
+            objects += tuple(str(ROOT / lib) for lib in config.get("libs", [])
+                             if "/" in lib and str(ROOT / lib) not in objects)
             libs = tuple("-l:" + lib if lib.startswith("lib") else "-l" + lib
-                         for lib in config.get("libs", []) if lib not in c_libs)
+                         for lib in config.get("libs", []) if lib not in c_libs and "/" not in lib)
             program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout, objects=objects,
                                      libs=libs)
             if program is None:
                 continue
             stdin = source.with_suffix(".stdin")
-            run = subprocess.run([str(program), *config.get("args", [])], cwd=ROOT, capture_output=True, timeout=30,
+            # (its arguments from the meta file or a .args file, and the
+            # program name the test runner gives it)
+            args_file = source.with_suffix(".args")
+            args = args_file.read_text().split() if args_file.exists() else config.get("args", [])
+            run = subprocess.run([f"./build/{source.stem}", *args], executable=str(program), cwd=ROOT,
+                                 capture_output=True, timeout=30,
                                  input=stdin.read_bytes() if stdin.exists() else b"",
                                  env={**env, **config.get("env", {})})
             actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
@@ -344,6 +355,32 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 wrong.append(str(source.relative_to(ROOT)))
         self.assertEqual(wrong, [])
         self.assertGreaterEqual(passed, self.PASSING)
+
+    def test_doc_examples(self) -> None:
+        """The examples of README.md and docs/ shown with their output print
+        it built by l2s (found as the test runner finds them)."""
+        spec = importlib.util.spec_from_file_location("l2_test_runner", ROOT / "test.py")
+        runner = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = runner
+        spec.loader.exec_module(runner)
+        examples = runner._extract_documentation_examples(ROOT, ROOT / "main.py")
+        source = self.boot.tmp / "doc_example.sl"
+        checked, wrong = 0, []
+        for name, text, _ in examples:
+            expected = runner.README_EXPECTED_OUTPUT.get(text)
+            if expected is None:
+                continue
+            source.write_text(text, encoding="utf-8")
+            result = subprocess.run([str(self.boot.stage1), str(source)], cwd=ROOT, capture_output=True, text=True,
+                                    timeout=60)
+            program = self.boot.link(result.stdout, "doc", check=False) if result.returncode == 0 else None
+            run = subprocess.run([str(program)], cwd=ROOT, capture_output=True, timeout=30,
+                                 stdin=subprocess.DEVNULL) if program else None
+            if run is None or run.stdout.decode(errors="replace").rstrip("\n") != expected.rstrip("\n"):
+                wrong.append(name)
+            checked += 1
+        self.assertEqual(wrong, [])
+        self.assertGreater(checked, 0)
 
     def external_caller(self, source: Path, config: dict, options: list[str]) -> bool:
         """The library l2s builds (its assembly and C header by -o), linked
@@ -364,6 +401,26 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
         expected = source.with_suffix(".expected").read_text().replace("\r\n", "\n").rstrip("\n")
         return run.returncode == config.get("expected_exit", 0) and actual == expected
+
+    def test_asm_required(self) -> None:
+        """The assembly l2s writes for a test has what its *.asm.require
+        lists (a line, or re: and a regular expression), as l2c's has."""
+        for required in sorted((ROOT / "tests").rglob("*.asm.require")):
+            source = required.with_suffix("").with_suffix(".sl")
+            meta = source.with_suffix(".meta.json")
+            config = json.loads(meta.read_text()) if meta.exists() else {}
+            options = [flag for flag in config.get("compile_args", []) if flag != "--emit-asm"]
+            result = subprocess.run([str(self.boot.stage1), *options, str(source.relative_to(ROOT))], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for line in required.read_text().splitlines():
+                pattern = line.strip()
+                if not pattern or pattern.startswith("#"):
+                    continue
+                if pattern.startswith("re:"):
+                    self.assertRegex(result.stdout, re.compile(pattern[3:], re.MULTILINE), str(required))
+                else:
+                    self.assertIn(pattern, result.stdout, str(required))
 
     def test_leak_check(self) -> None:
         """--leak-check runs the program traced and reports what it leaves

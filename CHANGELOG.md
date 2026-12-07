@@ -133,6 +133,16 @@ numbers: a build is the commit it comes from, which both compilers print with
   with their call sites as l2c reports them (the same report for the 250 test
   programs compared). With `--leak-check` or `--no-artifact`, what compile-time code
   and the program write to stdout stays on stdout.
+- `selfhost/l2s.sl` names labels as l2c does, and builds the programs of `extra_tests/`
+  and `examples/` and the documentation examples as l2c does: an import never finds
+  the importing file itself, `identifier?` takes a token, `ct-definition-list-names`
+  lists the compile-time built-ins, a language pack's macro is not taken for a word
+  used before its definition, and `emit-event NAME` publishes an event. It rejects
+  what l2c rejects among the cases under `tools/`: `]` with no open `[`, a block
+  continued or closed across a list literal, invalid, reserved or repeated macro
+  parameters, `compile-time` of a compile-only word in a definition, `runtime` after
+  `compile-only` or `immediate` (and the reverse), an empty `match` range, an inline
+  `:asm` body that returns before its end, and handles in a macro's metadata.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

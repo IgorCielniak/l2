@@ -1575,20 +1575,24 @@ end
 # are, _ as __, any other byte as _ and its two hex digits
 word put-name "w_" type put-mangled end
 
-# addr n --: the name in a label
+# addr n --: the name in a label, as l2c writes it: letters, digits and _
+# as they are, another byte as _ and its two hex digits, _ before a digit
+# that starts it, a for no name
 word put-mangled
     with a n in
+        n @ 0 == if
+            "a" type ret
+        end
+        a @ c@ dup '0' >= swap '9' <= and if
+            "_" type
+        end
         n @ for
             a @ n @ + r@ - c@
             with c in
-                c @ alnum? if
+                c @ alnum? c @ '_' == or if
                     c @ emit
                 else
-                    c @ '_' == if
-                        "__" type
-                    else
-                        '_' emit c @ 4 shr hex-digit emit c @ 15 band hex-digit emit
-                    end
+                    '_' emit c @ 4 shr hex-digit emit c @ 15 band hex-digit emit
                 end
             end
         end
@@ -1871,9 +1875,12 @@ word call-entry
                 "    lea rsp, [rsp + 8]" say
             end
         end
-        # (a pack's word: the program needs it seen at the end)
+        # (a pack's word: the program needs it seen at the end; a macro or
+        # constant is expanded here)
         e @ own-of @ if
-            add-ref
+            e @ 32 + @ dup 1 != swap 5 != and if
+                add-ref
+            end
         end
         e @ 32 + @
         with kind in
@@ -2195,7 +2202,7 @@ word compile-token
     "{" tok= if compile-bss-list ret end
     "CT" tok= if 0 push-value ret end
     "compile-time" tok= if
-        compile-time-now
+        1 compile-time-now
         dup 32 + @ 6 != if
             call-entry
         else
@@ -2232,6 +2239,22 @@ word compile-token
     "    call " type tok @ tok-len @ put-name nl
 end
 
+# addr n --: the token (else, do, again, =>) continues a block of that
+# kind, opened outside a list literal still open: an error
+word in-list-check
+    lst-n @ if
+        lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
+            ct-tb-n @
+            with a n s in
+                "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open '" tb-append
+                a @ n @ tb-append "', but the innermost open block is '['" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+    end
+    drop drop
+end
+
 word compile-body
     begin
         token
@@ -2252,10 +2275,10 @@ word compile-body
             end
             0 ret
         end
-        "else" tok= if 1 ret end
-        "do" tok= if 2 ret end
-        "again" tok= if 3 ret end
-        "=>" tok= if 6 ret end
+        "else" tok= if "if" in-list-check 1 ret end
+        "do" tok= if "while" in-list-check 2 ret end
+        "again" tok= if "begin" in-list-check 3 ret end
+        "=>" tok= if "match" in-list-check 6 ret end
         "[" tok= if
             header-ahead? if 5 ret end
         end
@@ -2474,9 +2497,13 @@ word put-list-begin
 end
 
 word put-list-end
-    lst-n @ if
-        lst-n lst-n @ 1 - !
+    lst-n @ 0 == if
+        "[parser-control-underflow] ']' without a matching '['" fail-tok
     end
+    lst-n @ 1 - 8 * lsts + @ ctl-n @ != if
+        "[parser-control-mismatch] ']' needs an open '[', but a block opened in the list literal is still open" fail-tok
+    end
+    lst-n lst-n @ 1 - !
     new-label new-label
     with top done in
         "    mov rax, [rel list_capture_sp]" say
@@ -2648,15 +2675,23 @@ word number-test
             end
         end
         at @ 0 > if
+            tok-len at @ ! pattern-value
+            tok a @ at @ + 2 + ! tok-len n @ at @ - 2 - ! pattern-value
+            tok a @ ! tok-len n @ !
             new-label
-            with hit out in
-                tok-len at @ !
+            with hit lo hi out in
+                lo @ hi @ > if
+                    ct-tb-n @
+                    with s in
+                        "[match-pattern-invalid] empty range '" tb-append a @ n @ tb-append
+                        "' (its start is past its end)" tb-append
+                        s @ tb-take str-text fail-tok
+                    end
+                end
                 "    mov rax, [r12]" say
-                pattern-value put-cmp
+                lo @ put-cmp
                 "    jl " type out @ put-label nl
-                tok a @ at @ + 2 + !
-                tok-len n @ at @ - 2 - !
-                pattern-value put-cmp
+                hi @ put-cmp
                 "    jle " type hit @ put-label nl
                 out @ def-label
             end
@@ -2779,6 +2814,63 @@ word pool-cell
     pool-free pool-free @ 8 + !
 end
 
+# entry params count --: the token as a parameter of the macro: a name
+# (not starting with a digit or holding brackets, quotes or $), not a
+# reserved word, and not given before
+word macro-param-check
+    ct-tb-n @
+    with e params count s in
+        tok @ c@
+        with c in
+            c @ alpha? c @ '_' == or c @ 128 >= or not
+        end
+        tok @ tok-len @ "(){};,[]\"'`$" any-of? or if
+            "[macro-signature-invalid] invalid macro parameter name '" tb-append tok @ tok-len @ tb-append
+            "' in macro '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
+            s @ tb-take str-text fail-tok
+        end
+        "if" tok= "else" tok= or "for" tok= or "while" tok= or "do" tok= or "word" tok= or "with" tok= or
+        "begin" tok= or "end" tok= or "again" tok= or "continue" tok= or "break" tok= or "exit" tok= or
+        "get_addr" tok= or if
+            "[macro-signature-invalid] '" tb-append tok @ tok-len @ tb-append
+            "' is a reserved word and cannot be a parameter of macro '" tb-append e @ @ e @ 8 + @ tb-append
+            "'" tb-append
+            s @ tb-take str-text fail-tok
+        end
+        count @ for
+            params @ 8 + r@ 1 - 16 * + dup @ swap 8 + @ tok @ tok-len @ s= if
+                "[macro-signature-invalid] duplicate macro parameter '" tb-append tok @ tok-len @ tb-append
+                "' in macro '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+    end
+end
+
+# addr n set-addr set-n -- flag: a byte of the text is in the set
+word any-of?
+    with a n sa sn in
+        n @ for
+            sa @ sn @ a @ n @ + r@ - c@ byte-in? if
+                1 ret
+            end
+        end
+        0
+    end
+end
+
+# set-addr set-n byte -- flag
+word byte-in?
+    with sa sn b in
+        sn @ for
+            sa @ sn @ + r@ - c@ b @ == if
+                1 ret
+            end
+        end
+        0
+    end
+end
+
 word compile-macro
     token
     tok-len @ 0 == if
@@ -2798,6 +2890,7 @@ word compile-macro
                 ")" tok= if
                     break
                 end
+                e @ params @ count @ macro-param-check
                 tok @ pool-cell tok-len @ pool-cell
                 count count @ 1 + !
             again
@@ -6236,26 +6329,42 @@ end
 # The file to import or cimport (the token): -- path-addr path-len fd (fd
 # < 0 when it cannot be opened); looked for next to the importing file,
 # then as the path says, in stdlib/, in the -I directories, and next to
-# l2s and in its stdlib/
+# l2s and in its stdlib/; never the importing file itself (an import of
+# io.sl in a file io.sl means another, further along, as in l2c)
 word find-import
-    file @ @ file @ @ file @ 8 + @ dir-length open-at
+    file @ @ file @ @ file @ 8 + @ dir-length open-at not-self
     dup 0 < if
-        drop drop drop "" open-at
+        drop drop drop "" open-at not-self
     end
     dup 0 < if
-        drop drop drop "stdlib/" open-at
+        drop drop drop "stdlib/" open-at not-self
     end
     nincs @ 2 - for
         dup 0 < if
             drop drop drop
-            nincs @ r@ - incs entry dup @ swap 8 + @ open-at
+            nincs @ r@ - incs entry dup @ swap 8 + @ open-at not-self
         end
     end
     2 for
         dup 0 < if
             drop drop drop
-            2 r@ - incs entry dup @ swap 8 + @ open-at
+            2 r@ - incs entry dup @ swap 8 + @ open-at not-self
         end
+    end
+end
+
+# path-addr path-len fd -- path-addr path-len fd: the file opened, unless it
+# is the importing file (then closed: -1)
+word not-self
+    dup 0 < if
+        ret
+    end
+    file @ 0 == if
+        ret
+    end
+    dup statbuf sys-fstat drop
+    statbuf @ file @ 16 + @ == statbuf 8 + @ file @ 24 + @ == and if
+        sys-close drop -1
     end
 end
 
@@ -16772,29 +16881,34 @@ end
 
 # ---- Naming call sites: the program's functions (from nm), by address
 
-# addr n -- addr' n': a word's name from its label (l2s's w_ and a renamed
-# definition's R and a letter taken off, its escapes undone); another
-# label as it is
+# addr n -- addr' n': a word's name from its label, as l2c's lk_demangle
+# (w_, or a renamed definition's R and a letter, taken off; a _ before a
+# digit too; _ and two lowercase hex digits of a byte not a letter, digit or
+# _ undone); another label as it is
 word lk-demangle
     with a n in
         n @ 2 > if a @ 2 "w_" s= else 0 end
-        n @ 2 > if a @ c@ 'R' == a @ 1 + c@ dup 'a' >= swap 'Z' <= or and else 0 end or
+        n @ 2 > if a @ c@ 'R' == a @ 1 + c@ alpha? and else 0 end or
         not if
             a @ n @ ret
         end
         pool-free @ 2
         with start i in
+            i @ 1 + n @ < if a @ i @ + c@ '_' == a @ i @ 1 + + c@ dup '0' >= swap '9' <= and and else 0 end if
+                i i @ 1 + !
+            end
             while i @ n @ < do
-                a @ i @ + c@ '_' == i @ 1 + n @ < and if
-                    a @ i @ 1 + + c@ '_' == if
-                        '_' pool-byte i i @ 2 + !
+                i @ 2 + n @ < if
+                    a @ i @ + c@ '_' == a @ i @ 1 + + c@ lower-hex? and a @ i @ 2 + + c@ lower-hex? and
+                else
+                    0
+                end
+                if
+                    a @ i @ 1 + + c@ hex-value 4 shl a @ i @ 2 + + c@ hex-value bor
+                    dup alnum? over '_' == or if
+                        drop a @ i @ + c@ pool-byte i i @ 1 + !
                     else
-                        i @ 2 + n @ < if
-                            a @ i @ 1 + + c@ hex-value 4 shl a @ i @ 2 + + c@ hex-value bor pool-byte
-                            i i @ 3 + !
-                        else
-                            '_' pool-byte i i @ 1 + !
-                        end
+                        pool-byte i i @ 3 + !
                     end
                 else
                     a @ i @ + c@ pool-byte i i @ 1 + !
@@ -16803,6 +16917,16 @@ word lk-demangle
             start @ pool-free @ start @ -
         end
     end
+end
+
+# c -- flag: 0-9 or a-f
+word lower-hex?
+    dup '0' >= over '9' <= and swap dup 'a' >= swap 'f' <= and or
+end
+
+# c -- flag
+word alpha?
+    dup 'a' >= over 'z' <= and swap dup 'A' >= swap 'Z' <= and or
 end
 
 # c -- value: a hex digit's
@@ -17775,6 +17899,30 @@ word compile-on-event
     end
 end
 
+# --: "emit-event NAME": the event published, its payload the name's origin
+word compile-emit-event
+    token
+    tok-len @ 0 == if
+        "[parser-directive-invalid] emit-event requires a non-empty event name" fail-tok
+    end
+    events-off @ if
+        "[event-bus-disabled] emit-event: events are disabled" fail-tok
+    end
+    tok-value token-origin-map map-make
+    with o pl in
+        pl @ "source-origin" 8 o @ map-sput
+        tok @ tok-len @
+        tok @ c@ '"' == tok-len @ 2 >= and if
+            # (a string literal: its text)
+            swap 1 + swap 2 -
+        end
+        dup 0 == if
+            "emit-event requires a non-empty event name" fail-tok
+        end
+        pl @ ev-publish
+    end
+end
+
 # entry --: the word run (its body compiled the first time)
 word ct-call
     with e in
@@ -18278,6 +18426,10 @@ end
 word b-identifier
     cpop
     with k v in
+        # (a token: its lexeme)
+        k @ 3 == if
+            v v @ @ ! k 1 !
+        end
         k @ 1 != if
             0 cpush-int ret
         end
@@ -18603,6 +18755,29 @@ word list-deep
     end
 end
 
+# kind payload -- kind: of a handle in the value (9 rewrite, 10 token hook,
+# 11 definition; 0 none)
+word handle-kind-in
+    with k v in
+        k @ 9 >= k @ 11 <= and if
+            k @ ret
+        end
+        k @ 8 == if
+            2 v @ 8 + @ handle-kind-in ret
+        end
+        k @ 2 == if
+            v @ @ for
+                v @ v @ @ r@ - list-at dup @ swap 8 + @ handle-kind-in
+                dup if
+                    ret
+                end
+                drop
+            end
+        end
+        0
+    end
+end
+
 # kind payload -- kind payload'
 word deep-copy
     with k v in
@@ -18825,6 +19000,141 @@ word sorted-insert
     end
 end
 
+# prefix-addr prefix-n list --: the names of l2c's compile-time built-ins
+# (words of its dictionary, so listed by ct-definition-list-names) that start
+# with the prefix, into the sorted list
+word add-builtins
+    with pa pn l in
+        "CT __meta-runtime-source ct-control-add-close-op ct-control-depth " pa @ pn @ l @ add-builtin-names
+        "ct-control-frame-new ct-control-get ct-control-get? ct-control-peek " pa @ pn @ l @ add-builtin-names
+        "ct-control-pop ct-control-push ct-control-register-override ct-control-set " pa @ pn @ l @ add-builtin-names
+        "ct-control-unregister-override ct-definition-asm ct-definition-asm-by-name " pa @ pn @ l @ add-builtin-names
+        "ct-definition-body ct-definition-body-by-name ct-definition-candidates " pa @ pn @ l @ add-builtin-names
+        "ct-definition-clone ct-definition-clone-by-name ct-definition-effect " pa @ pn @ l @ add-builtin-names
+        "ct-definition-exists? ct-definition-get ct-definition-get-by-name " pa @ pn @ l @ add-builtin-names
+        "ct-definition-list-names ct-definition-list-names-prefix " pa @ pn @ l @ add-builtin-names
+        "ct-definition-predeclare-all ct-definition-prefer-l2 " pa @ pn @ l @ add-builtin-names
+        "ct-definition-prefer-l2-by-name ct-definition-register-source " pa @ pn @ l @ add-builtin-names
+        "ct-definition-rename ct-definition-rename-by-name ct-definition-set-asm " pa @ pn @ l @ add-builtin-names
+        "ct-definition-set-asm-by-name ct-definition-set-body " pa @ pn @ l @ add-builtin-names
+        "ct-definition-set-body-by-name ct-definition-set-effect " pa @ pn @ l @ add-builtin-names
+        "ct-definition-set-flags ct-definition-set-flags-by-name " pa @ pn @ l @ add-builtin-names
+        "ct-definition-set-priority ct-definition-set-priority-by-name " pa @ pn @ l @ add-builtin-names
+        "ct-definition-source ct-definition-source-by-name ct-definition-unregister " pa @ pn @ l @ add-builtin-names
+        "ct-definition-unregister-by-name ct-diagnostic-error " pa @ pn @ l @ add-builtin-names
+        "ct-diagnostic-error-at ct-diagnostic-list ct-diagnostic-note " pa @ pn @ l @ add-builtin-names
+        "ct-diagnostic-raise ct-diagnostic-warning ct-event-emit " pa @ pn @ l @ add-builtin-names
+        "ct-event-emit-object ct-event-enabled? ct-event-set-enabled " pa @ pn @ l @ add-builtin-names
+        "ct-event-stream-enabled? ct-event-stream-set-enabled ct-event-subscribe " pa @ pn @ l @ add-builtin-names
+        "ct-event-unsubscribe ct-expansion-get-depth-limit " pa @ pn @ l @ add-builtin-names
+        "ct-expansion-set-depth-limit ct-label-new ct-lang-activate ct-lang-active? " pa @ pn @ l @ add-builtin-names
+        "ct-lang-add-grammar-rewrite-named ct-lang-add-reader-rewrite-named " pa @ pn @ l @ add-builtin-names
+        "ct-lang-add-token-hook ct-lang-create ct-lang-deactivate ct-lang-exists? " pa @ pn @ l @ add-builtin-names
+        "ct-lang-get-meta ct-lang-get-resource-priority ct-lang-list " pa @ pn @ l @ add-builtin-names
+        "ct-lang-list-active ct-lang-register-macro ct-lang-register-word " pa @ pn @ l @ add-builtin-names
+        "ct-lang-remove ct-lang-remove-token-hook ct-lang-set-meta " pa @ pn @ l @ add-builtin-names
+        "ct-lang-set-resource-priority ct-lang-set-token-hook-enabled " pa @ pn @ l @ add-builtin-names
+        "ct-lang-set-token-hook-priority ct-lang-status ct-lang-unregister-resource " pa @ pn @ l @ add-builtin-names
+        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-set " pa @ pn @ l @ add-builtin-names
+        "ct-macro-set-by-name ct-op-emit ct-output-append-bss ct-output-append-data " pa @ pn @ l @ add-builtin-names
+        "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa @ pn @ l @ add-builtin-names
+        "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa @ pn @ l @ add-builtin-names
+        "ct-output-set-text-preamble ct-parser-checkpoint " pa @ pn @ l @ add-builtin-names
+        "ct-parser-clear-token-hook ct-parser-collect-balanced " pa @ pn @ l @ add-builtin-names
+        "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa @ pn @ l @ add-builtin-names
+        "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa @ pn @ l @ add-builtin-names
+        "ct-parser-inject ct-parser-last-line ct-parser-peek " pa @ pn @ l @ add-builtin-names
+        "ct-parser-register-block-opener ct-parser-remaining ct-parser-restore " pa @ pn @ l @ add-builtin-names
+        "ct-parser-session-begin ct-parser-session-commit " pa @ pn @ l @ add-builtin-names
+        "ct-parser-session-rollback ct-parser-set-pos ct-parser-set-token-hook " pa @ pn @ l @ add-builtin-names
+        "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa @ pn @ l @ add-builtin-names
+        "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa @ pn @ l @ add-builtin-names
+        "ct-recovery-list-restore-points ct-recovery-resume " pa @ pn @ l @ add-builtin-names
+        "ct-recovery-set-retry-limit ct-rewrite-add-grammar " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-add-grammar-named ct-rewrite-add-reader " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-add-reader-named ct-rewrite-clear-grammar " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-clear-loop-reports ct-rewrite-clear-reader ct-rewrite-dry-run " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-get-loop-reports ct-rewrite-get-max-steps " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-list-active-pipelines ct-rewrite-list-grammar " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-list-reader ct-rewrite-loop-detection? ct-rewrite-remove " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-rule-get-enabled ct-rewrite-rule-get-guard " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-rule-get-pipeline ct-rewrite-rule-get-priority " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-rule-set-enabled ct-rewrite-rule-set-guard " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-rule-set-pipeline ct-rewrite-rule-set-priority " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-run-on-list ct-rewrite-scope-pop ct-rewrite-scope-push " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-set-loop-detection ct-rewrite-set-max-steps " pa @ pn @ l @ add-builtin-names
+        "ct-rewrite-set-pipeline-active ct-rng-int ct-rng-range ct-rng-seed " pa @ pn @ l @ add-builtin-names
+        "ct-tokenizer-get-config ct-tokenizer-run ct-tokenizer-set-config " pa @ pn @ l @ add-builtin-names
+        "diagnostic-category diagnostic-code diagnostic-message diagnostic-new " pa @ pn @ l @ add-builtin-names
+        "diagnostic-phase diagnostic-primary diagnostic-related diagnostic-severity " pa @ pn @ l @ add-builtin-names
+        "emit event-name event-new event-payload event-payload-get " pa @ pn @ l @ add-builtin-names
+        "event-payload-set event-timestamp expansion-frame-call-site " pa @ pn @ l @ add-builtin-names
+        "expansion-frame-definition-origin expansion-frame-kind " pa @ pn @ l @ add-builtin-names
+        "expansion-frame-name gensym i identifier? int>string lexeme list-append " pa @ pn @ l @ add-builtin-names
+        "list-clear list-clone list-contains? list-deep-clone list-empty? " pa @ pn @ l @ add-builtin-names
+        "list-extend list-find list-get list-insert list-last list-length list-new " pa @ pn @ l @ add-builtin-names
+        "list-peek-front list-pop list-pop-front list-push-front list-remove " pa @ pn @ l @ add-builtin-names
+        "list-reverse list-set list-slice list>syntax map-clear map-clone " pa @ pn @ l @ add-builtin-names
+        "map-delete map-empty? map-get map-has? map-keys map-length map-merge " pa @ pn @ l @ add-builtin-names
+        "map-new map-set map-values nil nil? repr source-cursor-eof? " pa @ pn @ l @ add-builtin-names
+        "source-cursor-new source-cursor-peek source-cursor-pos source-cursor-read " pa @ pn @ l @ add-builtin-names
+        "source-cursor-set-pos source-cursor-slice source-cursor-span " pa @ pn @ l @ add-builtin-names
+        "source-origin-end source-origin-end-column source-origin-end-line " pa @ pn @ l @ add-builtin-names
+        "source-origin-path source-origin-start source-origin-start-column " pa @ pn @ l @ add-builtin-names
+        "source-origin-start-line static-assert string-append string-contains? " pa @ pn @ l @ add-builtin-names
+        "string-ends-with? string-equal? string-join string-length string-lower " pa @ pn @ l @ add-builtin-names
+        "string-replace string-split string-starts-with? string-strip string-upper " pa @ pn @ l @ add-builtin-names
+        "string-utf8-length syntax-concat syntax-get syntax-length syntax-slice " pa @ pn @ l @ add-builtin-names
+        "syntax>list token-column token-expansion-chain token-from-origin " pa @ pn @ l @ add-builtin-names
+        "token-lexeme token-line token-origin token-slice token-with-lexeme token? " pa @ pn @ l @ add-builtin-names
+        "try-string>int " pa @ pn @ l @ add-builtin-names
+    end
+end
+
+# addr n prefix-addr prefix-n list --: the names in the text (a space after
+# each) that start with the prefix and no definition has, into the list
+word add-builtin-names
+    with ta tn pa pn l in
+        0
+        with i in
+            while i @ tn @ < do
+                i @
+                with j in
+                    while ta @ j @ + c@ 32 != do
+                        j j @ 1 + !
+                    end
+                    ta @ i @ + j @ i @ -
+                    with na nn in
+                        na @ nn @ pa @ pn @ starts-with? if
+                            na @ nn @ defined-name? not if
+                                l @ na @ nn @ ct-str sorted-insert
+                            end
+                        end
+                    end
+                    i j @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+# addr n -- flag: a definition in force has the name
+word defined-name?
+    with a n in
+        nwords @ for
+            nwords @ r@ - 128 * dict +
+            dup 80 + @ if
+                dup @ swap 8 + @ a @ n @ s= if
+                    1 ret
+                end
+            else
+                drop
+            end
+        end
+        0
+    end
+end
+
 # prefix --: the names defined that start with it, sorted
 word b-def-names
     cpop-text list-make 0
@@ -18840,6 +19150,7 @@ word b-def-names
             end
             i i @ 1 + !
         end
+        pa @ pn @ l @ add-builtins
         2 l @ cpush
     end
 end
@@ -19020,6 +19331,16 @@ word b-macro-set
             over 8 != if
                 "ct-macro-set-by-name: the metadata is not a map" fail-tok
             end
+            over over handle-kind-in dup if
+                ct-tb-n @
+                with hk s in
+                    "[definition-argument-invalid] ct-macro-set-by-name: metadata cannot hold a " tb-append
+                    hk @ 9 == if "RewriteHandle" else hk @ 10 == if "TokenHookHandle" else "DefinitionHandle" end
+                    tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            drop
             deep-copy nip e @ 120 + swap !
         else
             drop drop
@@ -19896,12 +20217,22 @@ word ct-only-last
     end
 end
 
-# -- entry: compile-time NAME: the word run now
+# in-def -- entry: compile-time NAME: the word run now (in a definition,
+# where it is called at run time too, not a compile-only one)
 word compile-time-now
     token
     find-word
     dup 0 == if
         "unknown word after compile-time" fail-tok
+    end
+    swap if
+        dup 32 + @ 6 == over 112 + @ 1 band 0 == and if
+            ct-tb-n @
+            with s in
+                "[ct-word-unavailable] word '" tb-append tok @ tok-len @ tb-append "' is compile-time only" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
     end
     next-direct 1 !
     dup 0 ct-invoke
@@ -20163,6 +20494,51 @@ word asm-effects
     end
 end
 
+# addr n -- flag: an asm body has code after a line that is just ret
+# (comments after ; and blanks aside)
+word asm-returns-early?
+    0 0
+    with a n seen i in
+        while i @ n @ < do
+            i @
+            with j in
+                while j @ n @ < if a @ j @ + c@ dup '\n' != swap ';' != and else 0 end do
+                    j j @ 1 + !
+                end
+                a @ i @ + j @ i @ - trim-blanks
+                with ca cn in
+                    cn @ 0 > if
+                        seen @ if
+                            1 ret
+                        end
+                        ca @ cn @ "ret" s= if
+                            seen 1 !
+                        end
+                    end
+                end
+                while j @ n @ < if a @ j @ + c@ '\n' != else 0 end do
+                    j j @ 1 + !
+                end
+                i j @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# addr n -- addr n: without the blanks around it
+word trim-blanks
+    with a n in
+        while n @ 0 > if a @ c@ 32 <= else 0 end do
+            a a @ 1 + ! n n @ 1 - !
+        end
+        while n @ 0 > if a @ n @ + 1 - c@ 32 <= else 0 end do
+            n n @ 1 - !
+        end
+        a @ n @
+    end
+end
+
 word compile-asm
     token add-word dup
     dup "asm" publish-def
@@ -20212,6 +20588,14 @@ word compile-asm
         e @ 112 + dup @ 16 bor !
         force-inline @ if
             e @ 112 + dup @ 128 bor !
+            a @ n @ asm-returns-early? if
+                ct-tb-n @
+                with s in
+                    "[definition-modifier-invalid] inline :asm '" tb-append e @ @ e @ 8 + @ tb-append
+                    "' returns before the end of its body (an inlined copy would run on): remove `inline`" tb-append
+                    s @ tb-take str-text fail
+                end
+            end
         end
         # (--leak-check names the words of call sites: none copied, as l2c)
         force-inline @ a @ n @ inlinable? opt-leak @ not and or if
@@ -20556,6 +20940,9 @@ word compile-top
         end
         "immediate" tok= "compile-only" tok= or if
             last-entry @ 0 != if
+                last-entry @ 112 + @ 2048 band if
+                    "cannot be " last-entry @ "runtime-only" modifier-conflict
+                end
                 on last-on @ !
                 nrefs last-nrefs @ !
                 pushed -1 !
@@ -20569,10 +20956,28 @@ word compile-top
         "on-event" tok= if
             compile-on-event continue
         end
+        "emit-event" tok= if
+            compile-emit-event continue
+        end
         "compile-time" tok= if
             ct-only-last
             last-entry 0 !
-            compile-time-now drop continue
+            0 compile-time-now drop continue
+        end
+        "noinline" tok= "preserve" tok= or if
+            continue
+        end
+        "runtime-only" tok= "runtime" tok= or if
+            last-entry @ 0 != if
+                last-entry @ 112 + @ 1 band if
+                    "cannot be runtime-only" last-entry @ "immediate" modifier-conflict
+                end
+                last-entry @ 112 + @ 4 band if
+                    "cannot be runtime-only" last-entry @ "compile-only" modifier-conflict
+                end
+                last-entry @ 112 + dup @ 2048 bor !
+            end
+            continue
         end
         last-entry 0 !
         "macro" tok= if
@@ -20601,9 +21006,6 @@ word compile-top
             end
             compile-inline continue
         end
-        "noinline" tok= "preserve" tok= or "runtime-only" tok= or "runtime" tok= or if
-            continue
-        end
         "priority" tok= if
             token parse-number not if
                 "expected a priority" fail-tok
@@ -20622,6 +21024,20 @@ word compile-top
         drop
         "expected a definition" fail-tok
     again
+end
+
+# what-addr what-n entry is-addr is-n --: "word 'NAME' is IS and WHAT"
+# (WHAT "cannot be " for the modifier read): an error
+word modifier-conflict
+    ct-tb-n @
+    with wa wn e ia in2 s in
+        "[definition-modifier-invalid] word '" tb-append e @ @ e @ 8 + @ tb-append "' is " tb-append
+        ia @ in2 @ tb-append " and " tb-append wa @ wn @ tb-append
+        wn @ 10 == if
+            tok @ tok-len @ tb-append
+        end
+        s @ tb-take str-text fail-tok
+    end
 end
 
 # path-addr path-len fd --: the file's text read and compiled

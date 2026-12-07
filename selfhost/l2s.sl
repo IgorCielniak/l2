@@ -990,7 +990,8 @@ word fail-at
             rec-done @ not cn @ 0 > and if
                 rec-f f @ ! rec-ln ln @ !
                 dg-col @ dg-len @ dg-line @ dg-emit @ dg-xa @ dg-xn @ dg-fa @ dg-fn @ dg-nostack @ dg-noctx @
-                with c1 c2 c3 em xa1 xn1 fa1 fn1 ns1 nc1 in
+                dg-pa @ dg-pn @
+                with c1 c2 c3 em xa1 xn1 fa1 fn1 ns1 nc1 pa1 pn1 in
                     a @ n @ ct-str
                     dg-cats ca @ cn @ tab-find if 1 tab-field else 2drop "unclassified_error" end
                     with m ka kn in
@@ -999,7 +1000,7 @@ word fail-at
                             begin
                                 dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
                                 dg-xa xa1 @ ! dg-xn xn1 @ ! dg-fa fa1 @ ! dg-fn fn1 @ !
-                                dg-nostack ns1 @ ! dg-noctx nc1 @ !
+                                dg-nostack ns1 @ ! dg-noctx nc1 @ ! dg-pa pa1 @ ! dg-pn pn1 @ !
                                 m @ st @ ca @ cn @ ka @ kn @ recover not if
                                     break
                                 end
@@ -1008,7 +1009,7 @@ word fail-at
                     end
                     dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
                     dg-xa xa1 @ ! dg-xn xn1 @ ! dg-fa fa1 @ ! dg-fn fn1 @ !
-                    dg-nostack ns1 @ ! dg-noctx nc1 @ !
+                    dg-nostack ns1 @ ! dg-noctx nc1 @ ! dg-pa pa1 @ ! dg-pn pn1 @ !
                 end
             end
             rec-done 0 ! rec-f 0 !
@@ -1162,13 +1163,20 @@ word dg-coded
                     end
                     end
                 end
+                dg-pn @ if
+                    nt-n 0 ! hp-n 0 !
+                end
                 "error" ca @ cn @ ma @ mn @
-                f @ 0 != if f @ file-abs-path str-text else 0 0 end
+                dg-pn @ if
+                    dg-pa @ dg-pn @
+                else
+                    f @ 0 != if f @ file-abs-path str-text else 0 0 end
+                end
                 line @ col @ len @ dg-render
             end
             dg-errs dg-errs @ 1 + !
             # (what was set for this error, used by each report of it)
-            dg-col 0 ! dg-noctx 0 ! dg-xn 0 ! dg-fn 0 ! dg-nostack 0 !
+            dg-col 0 ! dg-noctx 0 ! dg-xn 0 ! dg-fn 0 ! dg-nostack 0 ! dg-pn 0 !
             ca @ cn @
     end
 end
@@ -2692,12 +2700,67 @@ word add-word
     end
 end
 
+# entry -- flag: an extern's (flag 0x20000)
+word extern?
+    dup 32 + @ 7 == swap 112 + @ 0x20000 band 0 != or
+end
+
+# entry --: a definition compile-time code made: the next of its name
+# replaces it without a notice (flag 0x10000)
+word quiet-def
+    112 + dup @ 0x10000 bor !
+end
+
+# old new --: a definition of a name defined before, told (as l2c tells it)
+word shadow-notice
+    ct-tb-n @
+    with old e s in
+        e @ 72 + @ old @ 72 + @
+        with now before in
+            # (none for a definition compile-time code made or gave a body,
+            # a cimport'd extern under a word, an extern declared again)
+            old @ 112 + @ e @ 112 + @ bor 0x10000 band tail-quiet @ or if
+                ret
+            end
+            now @ before @ < if e @ else now @ before @ > if old @ else 0 end end
+            with lo in
+                lo @ if
+                    lo @ extern? lo @ 72 + @ 0 < and if
+                        ret
+                    end
+                else
+                    old @ extern? e @ extern? and if
+                        ret
+                    end
+                end
+            end
+            now @ before @ > if
+                "[note] word " tb-append e @ @ e @ 8 + @ tb-append ": using priority " tb-append
+                now @ tb-dec " over " tb-append before @ tb-dec
+            else now @ before @ < if
+                "[note] word " tb-append e @ @ e @ 8 + @ tb-append ": priority " tb-append
+                now @ tb-dec " is below the selected priority " tb-append before @ tb-dec
+                "; retained as a shadowed candidate" tb-append
+            else
+                "[warn] redefining word " tb-append e @ @ e @ 8 + @ tb-append " (priority " tb-append
+                now @ tb-dec ")" tb-append
+            end end
+            '\n' tb-byte
+            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+    end
+end
+
 # entry --: the definition seen from now on, unless one of a higher
 # priority is
 word publish
     with e in
         e @ @ e @ 8 + @ find-name
         with old in
+            old @ 0 != if
+                old @ e @ shadow-notice
+            end
             old @ 0 != if
                 old @ 72 + @ e @ 72 + @ > if
                     ret
@@ -3267,6 +3330,12 @@ word eof-errors
     ltok-file @ 0 == if
         "unclosed definition at EOF" fail
     end
+    # (published to compiler.error's handlers, as terminal: one failing is
+    # reported after it)
+    ltok-at 2drop 2drop
+    rec-f ltok-file @ ! rec-ln ltok-line @ !
+    "unclosed definition at EOF" ct-str 1 "parser-definition-unclosed" "parser_error" rec-terminal
+    rec-f 0 !
     "unclosed definition at EOF" ltok-at dg-error 2drop
     ctl-n @ ctl-base @ 1 + > lst-n @ 0 > or if
         "[parser-control-unclosed] unclosed control structure at EOF" ltok-at dg-error 2drop
@@ -5239,6 +5308,7 @@ word extern-entry
         else
             "extern $" type e @ put-symbol nl
         end
+        e @ 112 + dup @ 0x20000 bor !
         e @ publish
     end
 end
@@ -8919,6 +8989,45 @@ word ct-builtin-op
     4 swap cg-op
 end
 
+# addr -- index: the place of a byte of the token's text, kept (ct-locs)
+word loc-at
+    tok @ tok-line @
+    with a p ln in
+        while p @ a @ < do
+            p @ c@ '\n' == if ln ln @ 1 + ! end
+            p p @ 1 + !
+        end
+        ct-nlocs @ 0 == if
+            ct-nlocs 1 !
+        end
+        ct-nlocs @ 40 * ct-locs +
+        with l in
+            l @ file @ ! l @ 8 + ln @ ! l @ 16 + a @ col-of !
+            l @ 24 + a @ ! l @ 32 + 1 !
+        end
+        ct-nlocs @
+        ct-nlocs ct-nlocs @ 1 + !
+    end
+end
+
+# left loc --: a `$( ... )` that did not leave one value (left: the values
+# it left), at its `)`
+word splice-error
+    40 * ct-locs +
+    with left l in
+        ct-tb-n @
+        with s in
+            "[syntax-splice-invalid] `$( " tb-append 0xe2 tb-byte 0x80 tb-byte 0xa6 tb-byte
+            " )` must leave one value: it may consume at most one " tb-append
+            "value and must push one (net change 0 or +1), got " tb-append
+            left @ 0 >= if '+' tb-byte end
+            left @ tb-dec
+            dg-col l @ 16 + @ ! dg-len 1 ! dg-line l @ 8 + @ !
+            s @ tb-take str-text 0 0 l @ @ l @ 8 + @ fail-at
+        end
+    end
+end
+
 # -- index: the token's place, kept (ct-locs)
 word loc-add
     ct-nlocs @ 0 == if
@@ -9326,7 +9435,7 @@ word ct-quote
                             cg-n @
                             with jp in
                                 5 0 cg-op
-                                14 cg-n @ seg-push
+                                14 p @ 2 + k @ + loc-at 32 shl cg-n @ bor seg-push
                                 p @ 2 + k @ ct-compile-text
                                 15 0 cg-op
                                 jp @ cg-n @ cg-patch
@@ -9709,9 +9818,9 @@ inline word pend-term 0x20000948 end    # as printed (pend-buf), and whether
 inline word pend-buf 0x5d200000 end     # the dispatch is terminal
 inline word cs-n 0x20000968 end         # frames in ct-cstack: a word's entry, or a
                                         # built-in's place (with bit 62)
-inline word rec-done 0x20000950 end
-inline word bi-depth 0x20000970 end
-inline word dg-nostack 0x20000978 end
+inline word rec-done 0x20000950 end      # the error was dispatched to handlers
+inline word bi-depth 0x20000970 end      # the stack's depth as the built-in running began
+inline word dg-nostack 0x20000978 end     # no compile-time stack note for the next error
 inline word dg-xa 0x20000980 end        # a note after the context's for the next error (text, length)
 inline word dg-xn 0x20000988 end
 inline word pr-tok 0x20000990 end       # the last priority directive (token, length, line, file)
@@ -9719,7 +9828,9 @@ inline word pr-len 0x20000998 end
 inline word pr-line 0x200009a0 end
 inline word pr-file 0x200009a8 end
 inline word dg-fa 0x200009b0 end        # the block note for the next error, when no block
-inline word dg-fn 0x200009b8 end        # the parser has open is its (text, length)   # no compile-time stack note for the next error     # the stack's depth as the built-in running began     # the error was dispatched to handlers
+inline word dg-fn 0x200009b8 end        # the parser has open is its (text, length)
+inline word dg-pa 0x200009c0 end        # the next error's place is in this text, not
+inline word dg-pn 0x200009c8 end        # a file: its name (alone, without notes)
 inline word rec-f 0x20000958 end        # and its place (file, line; 0: the
 inline word rec-ln 0x20000960 end       # token's)
 inline word irecs 0x5fe00000 end        # each word's first recursive inline call (as a taint)
@@ -10759,6 +10870,35 @@ word override-name?
     end
 end
 
+inline word ovr-told 0x200009d8 end     # the control words whose override was told (bits)
+
+# --: the override of the token's control word told, the first time (as
+# l2c tells it)
+word override-notice
+    0
+    begin
+        dup 5 == if break end
+        dup "if   else for  whiledo   " drop swap 5 * + 5
+        with i a n in
+            while n @ 0 > if a @ n @ + 1 - c@ ' ' == else 0 end do n n @ 1 - ! end
+            a @ n @ tok @ tok-len @ s= if
+                ovr-told @ 1 i @ shl band if ret end
+                ovr-told ovr-told @ 1 i @ shl bor !
+                ct-tb-n @
+                with s in
+                    "[warn] default control structure (" tb-append a @ n @ tb-append
+                    ") has been overridden; using custom implementation\n" tb-append
+                    2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                    ct-tb-n s @ !
+                end
+                ret
+            end
+            i @ 1 +
+        end
+    again
+    drop
+end
+
 # -- flag: the token is a control word replaced by a definition (run here)
 word control-override?
     tok @ tok-len @ override-name? not if
@@ -10775,6 +10915,7 @@ word control-override?
         e @ 112 + @ 1 band 0 == if
             "control override's handler is not immediate" fail-tok
         end
+        override-notice
         e @ 0 ct-invoke
         1
     end
@@ -13176,7 +13317,11 @@ end
 
 # --: the text compile-time code injected at the input's end, compiled
 # after the input
+inline word tail-quiet 0x200009d0 end   # the definitions compile-time code registered
+                                        # are being compiled
+
 word compile-tail
+    tail-quiet @ tail-quiet 1 !
     while tail-n @ 0 > do
         tail-n @ ct-alloc tail-n @
         with t n in
@@ -13187,6 +13332,7 @@ word compile-tail
             file 0 !
         end
     end
+    tail-quiet swap !
 end
 
 # --: ct-definition-unregister-by-name: the selected definition taken
@@ -14019,7 +14165,15 @@ word ct-quote-run
                     ct-args @ sa @ 16 * + val@ ct-render
                 end
                 sk @ 14 == if
-                    cd @ fp @ sa @ ct-run
+                    ct-sp @
+                    with d0 in
+                        cd @ fp @ sa @ 0xffffffff band ct-run
+                        ct-sp @ d0 @ - 16 /
+                        dup 0 != over 1 != and ct-sp @ ct-floor @ == or if
+                            sa @ 32 shr splice-error
+                        end
+                        drop
+                    end
                     cpop ct-render
                 end
                 sk @ 16 == if
@@ -14593,7 +14747,10 @@ end
 # code reported as an error, as l2c reports it
 word on-fault
     ct-calls @ 0 > if
-        "compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)" 0 0 file @ tok-line @ fail-at
+        # (with no place, as l2c's signal handler reports it)
+        dg-noctx 1 ! dg-nostack 1 ! dg-col 1 ! dg-len 1 ! dg-line 0 !
+        "[ct-memory-fault] compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)"
+        0 0 0 0 fail-at
     end
     2 "l2s: internal error: a memory fault\n" sys-write drop
     2 exit
@@ -15085,20 +15242,62 @@ end
 # definition, when the parser reaches it, takes its place
 word b-predeclare
     flush-direct
-    tok-count @ lex-state
-    with tc c e l d mf t n tl in
+    tok-count @ lex-state 0 0 0 0 0
+    with tc c e l d mf t n tl dp el eld da dn in
         begin
             token
             tok-len @ 0 == if
                 break
             end
             "word" tok= if
+                # (one inside a definition: that definition's `end` is
+                # missing, as l2c's parse of it finds)
+                dp @ 0 > if
+                    c @ e @ l @ d @ mf @ t @ n @ tl @
+                    tok @ col-of tok-len @ tok-line @
+                    with c2 e2 l2 d2 mf2 t2 n2 tl2 cc cl cln in
+                        ct-tb-n @
+                        with s in
+                            "[parser-nested-definition] 'word' inside the definition of '" tb-append
+                            da @ dn @ tb-append "': nested definitions are not supported; is an 'end' missing before it, to close '" tb-append
+                            da @ dn @ tb-append "'?" tb-append
+                            s @ tb-take
+                        end
+                        ct-tb-n @
+                        with m s in
+                            "while parsing definition '" tb-append da @ dn @ tb-append "'" tb-append
+                            s @ tb-take str-text note+
+                            c2 @ e2 @ l2 @ d2 @ mf2 @ t2 @ n2 @ tl2 @ lex-leave
+                            tok-count tc @ !
+                            dg-col cc @ ! dg-len cl @ ! dg-line cln @ !
+                            m @ str-text fail
+                        end
+                    end
+                end
                 token
                 tok-len @ 0 == if
                     break
                 end
+                da tok @ ! dn tok-len @ ! dp 1 ! eld 0 !
                 tok @ tok-len @ find-name 0 == control-word? not and if
-                    add-word dup ct-record publish
+                    add-word dup ct-record dup quiet-def publish
+                end
+                continue
+            end
+            dp @ 0 > if
+                # (blocks: an `if` on the line of an `else` of the block
+                # open continues its chain)
+                "if" tok= if
+                    tok-line @ el @ == dp @ eld @ == and not if dp dp @ 1 + ! end
+                else
+                    "while" tok= "for" tok= or "begin" tok= or "with" tok= or "match" tok= or if
+                        dp dp @ 1 + !
+                    end
+                end
+                "else" tok= if el tok-line @ ! eld dp @ ! end
+                "end" tok= "again" tok= or "until" tok= or if
+                    dp @ eld @ == if eld 0 ! end
+                    dp dp @ 1 - !
                 end
             end
         again
@@ -15503,12 +15702,19 @@ end
 
 # msg ca cn --: the error being dispatched, as it is printed if a handler
 # fails (pend-buf)
+inline word pend-da 0x200009f0 end      # the name an unknown word's report suggests
+inline word pend-dn 0x200009f8 end      # one for (text, length; 0: none)
+
 word pend-make
     dg-n @ dg-errs @ rec-term @ dg-col @ dg-len @ dg-line @ dg-emit @
     with m ca cn sn se st c1 c2 c3 em in
         ct-tb-n @
         with s in
             "[" tb-append ca @ cn @ tb-append "] " tb-append m @ str-text tb-append
+            pend-dn @ if
+                pend-da @ pend-dn @ did-you-mean
+                pend-dn 0 !
+            end
             s @ tb-take str-text 0 0
             rec-f @ if rec-f @ rec-ln @ else file @ tok-line @ end dg-error 2drop
         end
@@ -15526,7 +15732,13 @@ word rec-publish
         # (handlers run as l2c runs them, once the error has unwound: their
         # compile-time stack is their own)
         ct-cfloor cs-n @ ! ct-op-loc 0 !
-        pl @ ka @ rec-publish-all
+        # (and their errors at their own places)
+        dg-col @ dg-len @ dg-line @ dg-emit @
+        with c1 c2 c3 em in
+            dg-col 0 ! dg-emit 0 !
+            pl @ ka @ rec-publish-all
+            dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
+        end
         ct-cfloor fl @ ! ct-op-loc ol @ !
         pend-n 0 !
     end
@@ -15540,6 +15752,30 @@ word rec-publish-all
             s @ tb-take str-text pl @ ev-publish
         end
         "compiler.error" pl @ ev-publish
+    end
+end
+
+# msg stage ca cn ka kn --: an error no handler may resume, dispatched to
+# them (one failing reports it, then its own error)
+word rec-terminal
+    with m st ca cn ka kn in
+        nsubs @ 0 == events-off @ or if
+            ret
+        end
+        m @ st @ ca @ cn @ ka @ kn @ diag-make
+        ka @ kn @ ct-str
+        with d kat in
+            m @ ca @ cn @ pend-make pend-term 1 !
+            map-make
+            with pl in
+                pl @ "diagnostic" 8 d @ map-sput
+                pl @ "recoverable" 0 0 map-sput
+                pl @ "terminal" 0 1 map-sput
+                rec-done 1 !
+                pl @ kat @ rec-publish
+                rec-done 0 !
+            end
+        end
     end
 end
 
@@ -15702,11 +15938,103 @@ word b-diag-field
     end
 end
 
+# addr n --: the errors of a source given to ct-definition-register-source
+# its parse finds at once in l2c (blocks closed wrong, a definition in a
+# definition), at their place in it
+word rs-check
+    tok-count @ lex-state
+    with ta tn tc c e l d mf t n tl in
+        cur ta @ ! src-end ta @ tn @ + ! lineno 1 ! mfloor mdepth @ !
+        # (the blocks open: 1 a definition, 2 while before do, 3 begin, 4
+        # another block)
+        ct-tb-n @ 0
+        with sb k in
+            begin
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                0 0
+                with ma mn in
+                    k @ 0 == if
+                        "word" tok= if
+                            token 1 tb-byte k 1 !
+                        end
+                    else
+                        "while" tok= if 2 tb-byte k k @ 1 + ! end
+                        "begin" tok= if 3 tb-byte k k @ 1 + ! end
+                        "if" tok= "for" tok= or "with" tok= or "match" tok= or if
+                            4 tb-byte k k @ 1 + !
+                        end
+                        "do" tok= if
+                            ct-tb ct-tb-n @ + 1 - c@ 2 == if ct-tb ct-tb-n @ + 1 - 4 c! end
+                        end
+                        "again" tok= "until" tok= or if
+                            0 sb @
+                            with f i in
+                                while i @ ct-tb-n @ < do
+                                    ct-tb i @ + c@ 3 == if f 1 ! end
+                                    i i @ 1 + !
+                                end
+                                f @ if
+                                    ct-tb ct-tb-n @ + 1 - c@ 3 == if
+                                        ct-tb-n ct-tb-n @ 1 - ! k k @ 1 - !
+                                    end
+                                else
+                                    "again" tok= if
+                                        "[parser-control-underflow] 'again' without a matching 'begin'"
+                                    else
+                                        "[parser-control-underflow] 'until' without a matching 'begin'"
+                                    end
+                                    mn swap ! ma swap !
+                                end
+                            end
+                        end
+                        "macro" tok= if
+                            "[macro-signature-invalid] macro definitions must be top-level forms"
+                            mn swap ! ma swap !
+                        end
+                        ":asm" tok= if
+                            "[parser-asm-invalid] asm definitions must be top-level forms"
+                            mn swap ! ma swap !
+                        end
+                        "end" tok= if
+                            ct-tb ct-tb-n @ + 1 - c@ 2 == if
+                                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'"
+                                mn swap ! ma swap !
+                            else
+                                ct-tb-n ct-tb-n @ 1 - ! k k @ 1 - !
+                            end
+                        end
+                    end
+                    mn @ if
+                        ct-tb-n sb @ !
+                        c @ e @ l @ d @ mf @ t @ n @ tl @
+                        tok @ col-of tok-len @ tok-line @
+                        with c2 e2 l2 d2 mf2 t2 n2 tl2 cc cl cln in
+                            c2 @ e2 @ l2 @ d2 @ mf2 @ t2 @ n2 @ tl2 @ lex-leave
+                            tok-count tc @ !
+                            "<ct-definition-register-source>" dg-pn swap ! dg-pa swap !
+                            dg-col cc @ ! dg-len cl @ ! dg-line cln @ !
+                            dg-noctx 1 ! dg-nostack 1 !
+                            ma @ mn @ fail
+                        end
+                    end
+                end
+            again
+            ct-tb-n sb @ !
+        end
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count tc @ !
+    end
+end
+
 # ct-definition-register-source: the text's words defined (seen at once by
 # compile-time code), their code compiled after the input; their handles
 word b-register-source
     flush-direct
     cpop-text ct-str str-text
+    over over rs-check
     tok-count @ lex-state list-make
     with ta tn tc c e l d mf t n tl hs in
         cur ta @ ! src-end ta @ tn @ + ! lineno 1 ! mfloor mdepth @ !
@@ -15721,7 +16049,7 @@ word b-register-source
                     break
                 end
                 control-word? not if
-                    add-word dup ct-record dup publish
+                    add-word dup ct-record dup quiet-def dup publish
                     hs @ 11 rot list-push
                 end
             end
@@ -15772,7 +16100,11 @@ word ref-unknown
                 "unknown word '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
                 s @ tb-take
             end
-            2 "emission-unknown-word" "emission_error" recover not if
+            # (its report, made for the handlers too, at the call)
+            dg-emit e @ 40 + @ !
+            dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+            pend-da e @ @ ! pend-dn e @ 8 + @ !
+            2 "emission-unknown-word" "emission_error" recover pend-dn 0 ! not if
                 dg-emit e @ 40 + @ !
                 dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
                 ct-tb-n @
@@ -19791,6 +20123,28 @@ word b-event-emit-object
     end
 end
 
+inline word ev-na 0x200009e0 end        # the note of a handler's failure (text, length)
+inline word ev-nn 0x200009e8 end
+
+# name-addr name-n sub index --: the note of the handler's failure, made
+word ev-fail-note
+    ct-tb-n @
+    with na nn sb di s in
+        "event '" tb-append na @ nn @ tb-append "', subscription " tb-append sb @ @ tb-dec
+        ", dispatch index " tb-append di @ tb-dec ", handler '" tb-append
+        sb @ 16 + @ str-text tb-append "'" tb-append
+        s @ tb-take str-text ev-nn swap ! ev-na swap !
+    end
+end
+
+# msg-addr msg-n --: a handler failed: at the token dispatched, with the
+# note (and not the compile-time stack)
+word ev-fail
+    ev-na @ ev-nn @ dg-xn swap ! dg-xa swap !
+    dg-nostack 1 !
+    fail-at-dsp
+end
+
 # addr n payload --: the event published: each subscription whose pattern
 # matches its name runs its handler with its own copy of it
 word ev-publish
@@ -19798,8 +20152,8 @@ word ev-publish
         events-off @ nsubs @ 0 == or if
             ret
         end
-        now-ns nsubs @ 0
-        with ts n i in
+        now-ns nsubs @ 0 0
+        with ts n i di in
             while i @ n @ < do
                 subs i @ 32 * +
                 with sb in
@@ -19809,6 +20163,8 @@ word ev-publish
                         0
                     end
                     if
+                        di di @ 1 + !
+                        na @ nn @ sb @ di @ ev-fail-note
                         sb @ 16 + @ str-text find-name
                         with h in
                             h @ 0 == if 1 else h @ 104 + @ 0 == h @ 120 + @ 0 == and end
@@ -19816,7 +20172,7 @@ word ev-publish
                             if
                                 ct-tb-n @
                                 with s in
-                                    "event handler '" tb-append sb @ 16 + @ str-text tb-append
+                                    "[event-handler-failed] event handler '" tb-append sb @ 16 + @ str-text tb-append
                                     "' failed: word '" tb-append sb @ 16 + @ str-text tb-append
                                     h @ 0 == if
                                         "' is not defined"
@@ -19824,7 +20180,7 @@ word ev-publish
                                         h @ 112 + @ 1 band if "' is immediate" else "' is a macro or runtime-only" end
                                     end
                                     tb-append
-                                    s @ tb-take str-text fail-tok
+                                    s @ tb-take str-text ev-fail
                                 end
                             end
                             map-make
@@ -19838,10 +20194,11 @@ word ev-publish
                                 ct-sp @ depth @ != if
                                     ct-tb-n @
                                     with s in
-                                        "event handler '" tb-append sb @ 16 + @ str-text tb-append
+                                        "[event-handler-failed] event handler '" tb-append sb @ 16 + @ str-text tb-append
                                         "' failed: stack effect must be 'event --', left " tb-append
                                         ct-sp @ depth @ - 16 / tb-dec " value(s)" tb-append
-                                        s @ tb-take str-text fail-tok
+                                        na @ nn @ sb @ di @ ev-fail-note
+                                        s @ tb-take str-text ev-fail
                                     end
                                 end
                             end
@@ -21441,6 +21798,7 @@ word b-set-body
             e @ 104 + @ 8 + t @ 8 + t @ @ + !
         end
         e @ 32 + @ 6 != if
+            e @ 112 + dup @ 0x10000 bor !
             ct-tb-n @
             with s in
                 "priority " tb-append e @ 72 + @ tb-dec

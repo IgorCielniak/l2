@@ -31643,23 +31643,32 @@ static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
     }
     /* Without --debug nasm runs in the assembly's directory with its bare
      * name: the object's file symbol is then the same whatever the build
-     * directory (reproducible builds, as the Python compiler). */
-    char *obj_abs = NULL, *dir = NULL;
+     * directory (reproducible builds, as the Python compiler).  The object
+     * is written beside its place and renamed there: one cut short (the
+     * machine stopped) is never newer than the assembly, which a later
+     * build would trust and link. */
+    char *tmp = str_printf("%s.tmp", obj_path);
+    char *tmp_abs = NULL, *dir = NULL;
     const char *base = strrchr(asm_path, '/');
     if (!debug && base) {
         char *real = realpath(".", NULL);
-        obj_abs = obj_path[0] == '/' ? str_dup(obj_path) : str_printf("%s/%s", real ? real : ".", obj_path);
+        tmp_abs = tmp[0] == '/' ? str_dup(tmp) : str_printf("%s/%s", real ? real : ".", tmp);
         free(real);
         dir = ct_strndup(asm_path, (size_t)(base - asm_path));
     }
     argv[idx++] = "-o";
-    argv[idx++] = obj_abs ? obj_abs : (char *)obj_path;
+    argv[idx++] = tmp_abs ? tmp_abs : tmp;
     argv[idx++] = dir ? (char *)(base + 1) : (char *)asm_path;
     argv[idx++] = NULL;
     g_run_cmd_dir = dir;
     run_cmd(argv);
     g_run_cmd_dir = NULL;
-    free(obj_abs);
+    if (rename(tmp, obj_path) != 0) {
+        fprintf(stderr, "[error] cannot rename %s to %s: %s\n", tmp, obj_path, strerror(errno));
+        exit(1);
+    }
+    free(tmp_abs);
+    free(tmp);
     free(dir);
 }
 

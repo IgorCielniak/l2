@@ -290,7 +290,13 @@ inline word lk-fn 0x20000788 end
 inline word lk-fnn 0x20000790 end       
 inline word lk-grp 0x20000798 end       
 inline word lk-ngrp 0x200007a0 end      
-inline word lk-fdmode 0x200007a8 end    
+inline word lk-fdmode 0x200007a8 end
+inline word opt-asm 0x200007b0 end      # --emit-asm: the assembly written
+inline word opt-run 0x200007b8 end      # --run: the program run once built
+inline word art-kind 0x200007c0 end     # 0 exe, 1 shared, 2 static, 3 obj
+inline word run-from 0x200007c8 end     # the argument after --, or 0
+inline word in-path 0x200007d0 end      # the input file's path, or 0
+inline word asm-out 0x200007d8 end      # the assembly goes to stdout    
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -12488,7 +12494,7 @@ word asm-init
     data-next asm-data-base !
     # (what compile-time code writes to stdout goes to stderr: stdout is
     # the assembly's, unless none is written)
-    opt-noart @ opt-leak @ or if -1 else 1 1 32 syscall end
+    asm-out @ if 1 1 32 syscall else -1 end
     dup 0 >= if
         out-fd swap !
         2 1 2 33 syscall drop
@@ -15382,8 +15388,14 @@ end
 
 # addr n --: an option starting with --
 word long-option
-    long-option? not if
-        "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND, --c-abi, --emit-asm, --no-artifact, --ct-run-main and --leak-check, and a file)" die
+    with a n in
+        a @ n @ long-option? not if
+            ct-tb-n @
+            with s in
+                "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - die
+            end
+        end
     end
 end
 
@@ -15400,10 +15412,12 @@ word long-option?
         a @ n @ "--no-artifact" s= if opt-noart 1 ! 1 ret end
         a @ n @ "--ct-run-main" s= if opt-ctmain 1 ! 1 ret end
         a @ n @ "--leak-check" s= if opt-leak 1 ! 1 ret end
-        # (l2c's optimizer and cache, which l2s does without, and its
-        # output as assembly, which l2s's is)
+        a @ n @ "--emit-asm" s= if opt-asm 1 ! 1 ret end
+        a @ n @ "--run" s= if opt-run 1 ! 1 ret end
+        a @ n @ "--help" s= if usage end
+        # (l2c's optimizer and cache, which l2s does without)
         a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or
-        a @ n @ "--no-dce" s= or a @ n @ "--emit-asm" s= or if
+        a @ n @ "--no-dce" s= or if
             1 ret
         end
         0
@@ -16087,10 +16101,16 @@ end
 word set-artifact
     with a n in
         a @ n @ "exe" s= if
-            opt-lib 0 ! ret
+            opt-lib 0 ! art-kind 0 ! ret
         end
-        a @ n @ "shared" s= a @ n @ "static" s= or a @ n @ "obj" s= or a @ n @ "module" s= or if
-            opt-lib 1 ! ret
+        a @ n @ "shared" s= if
+            opt-lib 1 ! art-kind 1 ! ret
+        end
+        a @ n @ "static" s= if
+            opt-lib 1 ! art-kind 2 ! ret
+        end
+        a @ n @ "obj" s= a @ n @ "module" s= or if
+            opt-lib 1 ! art-kind 3 ! ret
         end
         "--artifact must be exe, shared, static, obj or module" die
     end
@@ -21214,6 +21234,289 @@ word epilogue
     "l2_c_stacks: resq 2" say
 end
 
+# --: the options, on stdout, and exit 0
+word usage
+    obuf errbuf ! on 0 !
+    "usage: l2s [options] [SOURCE.sl] [-- program arguments]" say
+    nl
+    "selfhost/l2s.sl: L2's compiler written in L2. It compiles SOURCE.sl (stdin" say
+    "without one) to NASM assembly and builds the program with nasm and ld." say
+    nl
+    "options:" say
+    "  -h, --help          show this help and exit" say
+    "  -o OUTPUT           output path: a.out, or libSTEM.so, libSTEM.a or STEM.o" say
+    "                      for --artifact shared, static and obj, or STEM.asm with" say
+    "                      --emit-asm; - writes the assembly to stdout" say
+    "  -I DIR              add an import search path (repeatable)" say
+    "  -D NAME             define NAME for ifdef/ifndef (repeatable)" say
+    "  -l LIB              link a library: -l m, -l libfoo.so, or a path" say
+    "  -L DIR, -Wl,OPT     passed to ld; FILE.o, FILE.a and FILE.so are linked" say
+    "  --artifact KIND     exe (default), shared, static, obj or module" say
+    "  --c-abi             SysV C wrappers for the words and a C header beside the" say
+    "                      output (with --artifact shared, static or obj)" say
+    "  --emit-asm          write the assembly and stop" say
+    "  --run               run the program once built, with the arguments after --" say
+    "                      (l2s exits with its status)" say
+    "  --no-artifact       compile only: write nothing" say
+    "  --ct-run-main       build and run the program, l2s's exit status its own" say
+    "  --leak-check        run the program under ptrace and report the memory it" say
+    "                      leaves mapped and the descriptors it leaves open" say
+    "  --check-rstack      check each word's return stack (at run and compile time)" say
+    "  --check-dstack      check each word's data stack inputs at run time" say
+    "  --stack-guard       a guard page below the data stack" say
+    "  --crash-handler     report a crash with the word it happened in" say
+    "  --word-table        emit l2_word_table (for libl2's eval)" say
+    "  --source-embed      embed the source in the program" say
+    "  --no-cache, --no-auto-inline, --fast-build, --no-dce" say
+    "                      l2c's, taken and ignored" say
+    nl
+    1 errbuf on @ write-all
+    0 exit
+end
+
+
+# addr n -- flag: a file the linker takes (.o, .a, or a .so)
+word link-file?
+    with a n in
+        n @ 2 > if
+            a @ n @ + 2 - 2 ".o" s= a @ n @ + 2 - 2 ".a" s= or if
+                1 ret
+            end
+        end
+        a @ n @ ".so" has-text?
+    end
+end
+
+# addr n --: in single quotes for sh, a space before it
+word tb-quoted
+    with a n in
+        " '" tb-append
+        n @ for
+            a @ n @ + r@ - c@
+            dup '\'' == if
+                drop "'\\''" tb-append
+            else
+                tb-byte
+            end
+        end
+        "'" tb-append
+    end
+end
+
+# addr n --: -l's argument, as l2c passes it to ld
+word tb-lib
+    with a n in
+        a @ n @ "/" has-text? if
+            a @ n @ tb-quoted ret
+        end
+        a @ n @ ".so" has-text? a @ n @ ".a" has-text? or if
+            " -l:" tb-append a @ n @ tb-append ret
+        end
+        " -l" tb-append a @ n @ tb-append
+    end
+end
+
+# --: the arguments for the linker (-l, -L, -Wl, and the files it takes)
+word tb-link-args
+    1 0
+    with i skip in
+        while i @ run-from @ if run-from @ 1 - else argc end < do
+            argv i @ 8 * + @ dup strlen
+            with a n in
+                skip @ if
+                    skip 0 !
+                else a @ n @ "-l" s= if
+                    i i @ 1 + !
+                    i @ argc < if
+                        argv i @ 8 * + @ dup strlen tb-lib
+                    end
+                else a @ n @ "-L" s= if
+                    i i @ 1 + !
+                    i @ argc < if
+                        " -L" tb-append argv i @ 8 * + @ dup strlen tb-append
+                    end
+                else a @ n @ "-l" starts-with? if
+                    a @ 2 + n @ 2 - tb-lib
+                else a @ n @ "-L" starts-with? a @ n @ "-Wl," starts-with? or if
+                    a @ n @ tb-quoted
+                else a @ n @ "-I" s= a @ n @ "-D" s= or a @ n @ "-o" s= or a @ n @ "--artifact" s= or if
+                    skip 1 !
+                else a @ c@ '-' != a @ n @ link-file? and if
+                    a @ n @ tb-quoted
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# -- addr n: the input's name without its directory and suffix ("a" for
+# stdin)
+word input-stem
+    in-path @ 0 == if
+        "a" ret
+    end
+    in-path @ dup strlen
+    with a n in
+        n @ 0
+        with e b in
+            n @
+            with j in
+                while j @ 0 > do
+                    a @ j @ 1 - + c@ '/' == if
+                        b j @ ! j 0 !
+                    else
+                        j j @ 1 - !
+                    end
+                end
+            end
+            n @
+            with j in
+                while j @ b @ 1 + > do
+                    a @ j @ 1 - + c@ '.' == if
+                        e j @ 1 - ! j b @ !
+                    else
+                        j j @ 1 - !
+                    end
+                end
+            end
+            a @ b @ + e @ b @ -
+        end
+    end
+end
+
+# --: out-path set to the output's default when -o is not given
+word default-output
+    out-path @ if
+        ret
+    end
+    pool-free @
+    opt-asm @ if
+        input-stem pool-str ".asm" pool-str
+    else art-kind @ 1 == if
+        "lib" pool-str input-stem pool-str ".so" pool-str
+    else art-kind @ 2 == if
+        "lib" pool-str input-stem pool-str ".a" pool-str
+    else art-kind @ 3 == if
+        input-stem pool-str ".o" pool-str
+    else
+        "a.out" pool-str
+    end
+    0 pool-byte
+    out-path swap !
+end
+
+# path --: the assembly written to the file (a C string)
+word write-code
+    0x241 420 sys-open
+    dup 0 < if
+        "cannot write the output" die
+    end
+    dup code on @ write-all
+    sys-close drop
+end
+
+# -- flag: the program calls C functions (then libc is linked)
+word uses-c?
+    code on @ "\nextern " has-text?
+end
+
+# --: the assembly written (--emit-asm), or the artifact built from it by
+# nasm and ld (or ar), as l2c builds it
+word write-output
+    default-output
+    opt-cabi @ asm-out @ not and if
+        write-c-header
+    end
+    asm-out @ if
+        out-fd @ code on @ write-all ret
+    end
+    opt-asm @ if
+        out-path @ write-code ret
+    end
+    0 asm-tmp drop write-code
+    out-path @ dup strlen
+    ct-tb-n @
+    with oa on2 s in
+        # (an object: nasm writes the output; otherwise a temporary one)
+        "nasm -f elf64 -o" tb-append
+        art-kind @ 3 == if
+            oa @ on2 @ tb-quoted
+        else
+            0 asm-tmp tb-quoted-o
+        end
+        0 asm-tmp tb-quoted " >&2 && " tb-append
+        art-kind @ 2 == if
+            "rm -f" tb-append oa @ on2 @ tb-quoted " && ar rcs" tb-append oa @ on2 @ tb-quoted
+            0 asm-tmp tb-quoted-o
+        end
+        art-kind @ 1 == if
+            "ld -shared -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
+            uses-c? if
+                " -lc -lm" tb-append
+            end
+            tb-link-args
+        end
+        art-kind @ 0 == if
+            "ld -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
+            ct-tb-n @
+            tb-link-args
+            with m in
+                uses-c? ct-tb-n @ m @ > or if
+                    " -dynamic-linker /lib64/ld-linux-x86-64.so.2" tb-append
+                end
+                uses-c? if
+                    " -lc -lm" tb-append
+                end
+            end
+        end
+        art-kind @ 3 == if
+            "true" tb-append
+        end
+        " >&2; s=$?; rm -f" tb-append 0 asm-tmp tb-quoted 0 asm-tmp tb-quoted-o "; exit $s" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - sh-run
+        ct-tb-n s @ !
+        0 != if
+            "the program cannot be built (nasm, ld)" die
+        end
+    end
+end
+
+# addr n --: the path with .o after it, quoted
+word tb-quoted-o
+    with a n in
+        " '" tb-append a @ n @ tb-append ".o'" tb-append
+    end
+end
+
+# -- status: --run: the program built run with the arguments after --, its
+# exit status
+word run-built
+    ct-tb-n @
+    with s in
+        out-path @ dup strlen
+        with a n in
+            a @ n @ "/" has-text? if
+                a @ n @ tb-quoted
+            else
+                " './" tb-append a @ n @ tb-append "'" tb-append
+            end
+        end
+        run-from @ if
+            run-from @
+            with i in
+                while i @ argc < do
+                    argv i @ 8 * + @ dup strlen tb-quoted
+                    i i @ 1 + !
+                end
+            end
+        end
+        ct-tb s @ + ct-tb-n @ s @ - sh-run
+        ct-tb-n s @ !
+        8 shr 255 band
+    end
+end
+
 word main
     heap-init
     out-fd 1 !
@@ -21245,14 +21548,21 @@ word main
     "section .text" say
     add-own-dirs
     file 0 !
-    # l2s [-I DIR] [-D NAME] [FILE]
+    # l2s [options] [FILE] [-- ARGS] (see usage)
     0 0 1
     with input take i in
         while i @ argc < do
             argv i @ 8 * + @ dup strlen
             over c@ '-' == over 2 >= and if over 1 + c@ else 0 end
             with a n opt in
-                take @ 1 == if
+                a @ n @ "--" s= take @ 0 == and if
+                    run-from i @ 1 + !
+                    i argc !
+                    continue
+                end
+                take @ 5 == if
+                    take 0 !
+                else take @ 1 == if
                     a @ n @ add-inc
                     take 0 !
                 else take @ 2 == if
@@ -21272,8 +21582,19 @@ word main
                     n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
                 else opt @ 'D' == if
                     n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
+                else opt @ 'l' == opt @ 'L' == or if
+                    # (for the linker: read again when it runs)
+                    n @ 2 == if take 5 ! end
+                else a @ n @ "-Wl," starts-with? if
+                else a @ n @ "-h" s= if
+                    usage
                 else opt @ 0 != if
-                    "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND and --c-abi, and a file)" die
+                    ct-tb-n @
+                    with s in
+                        "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
+                        ct-tb s @ + ct-tb-n @ s @ - die
+                    end
+                else a @ n @ link-file? if
                 else input @ 0 != if
                     "more than one input file" die
                 else
@@ -21283,7 +21604,12 @@ word main
             i i @ 1 + !
         end
         take @ 0 != if
-            "-I, -D, -o or --artifact without its argument" die
+            "-I, -D, -o, -l, -L or --artifact without its argument" die
+        end
+        input @ in-path swap !
+        # (stdout is the assembly's only when -o - asks for it)
+        opt-asm @ opt-noart @ not and out-path @ 0 != and if
+            out-path @ c@ '-' == out-path @ 1 + c@ 0 == and asm-out swap !
         end
         opt-cabi @ opt-lib @ not and if
             "--c-abi requires --artifact shared, static, or obj" die
@@ -21312,25 +21638,15 @@ word main
     opt-leak @ if
         lk-run ret
     end
-    out-fd @
-    with stdout in
-        opt-noart @ not if
-            out-path @ if
-                opt-cabi @ if
-                    write-c-header
-                end
-                out-path @ 0x241 420 sys-open
-                dup 0 < if
-                    "cannot write the output" die
-                end
-                out-fd swap !
-            end
-            out-fd @ code on @ write-all
-        end
-        # (the program's output is l2s's, unless that is the assembly)
-        opt-ctmain @ if
-            opt-noart @ out-path @ or if stdout @ else 2 end run-program ret
-        end
+    opt-noart @ not if
+        write-output
+    end
+    # (the program's output is l2s's, unless that is the assembly)
+    opt-ctmain @ if
+        asm-out @ if 2 else out-fd @ end run-program ret
+    end
+    opt-run @ opt-noart @ not and art-kind @ 0 == and opt-asm @ not and if
+        run-built ret
     end
     0
 end

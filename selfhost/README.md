@@ -11,13 +11,14 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 20,000 lines), which takes the language as l2c does. It takes the file to compile as its argument (or reads stdin), `-I DIR`, `-D NAME` and l2c's options for run-time checks and eval (below). |
+| `l2s.sl` | The larger compiler (about 20,000 lines), which takes the language as l2c does. It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does; `l2s --help` lists its options. |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
 
-Both compilers write NASM x86-64 assembly for Linux with the same conventions as `l2c`:
+Both compilers write NASM x86-64 assembly for Linux with the same conventions as `l2c`
+(`l2s.sl` then runs `nasm` and `ld` on it, unless `--emit-asm` asks for the assembly):
 - `r12` holds the data stack and `r13` the return stack;
 - a `with` block's frame lives on the return stack and in `rbp`;
 - `sys_argc` and `sys_argv` are set before `main` runs;
@@ -28,16 +29,38 @@ Both compilers write NASM x86-64 assembly for Linux with the same conventions as
 ```bash
 cd selfhost
 l2c l2s.sl -o l2s                            # stage 0, built by l2c
-./l2s l2s.sl > l2s1.asm                      # stage 1: l2s compiled by itself
-nasm -f elf64 l2s1.asm -o l2s1.o && ld l2s1.o -o l2s1
-./l2s1 l2s.sl | cmp - l2s1.asm               # stage 2: the same text, a fixed point
+./l2s l2s.sl -o l2s1                         # stage 1: l2s built by itself
+./l2s l2s.sl --emit-asm -o l2s1.asm          # stage 1's assembly
+./l2s1 l2s.sl --emit-asm -o - | cmp - l2s1.asm   # stage 2: the same text, a fixed point
 
-./l2s1 hello.sl > hello.asm                  # the stdlib, compiled by l2s
-nasm -f elf64 hello.asm -o hello.o && ld hello.o -o hello && ./hello
+./l2s1 hello.sl -o hello && ./hello          # the stdlib, compiled by l2s
+./l2s1 hello.sl --run                        # the same, built and run
 ```
 
-`l2s_min.sl` bootstraps the same way, reading its source on stdin
-(`./l2s_min < l2s_min.sl`).
+## Options
+
+As l2c's: `l2s [options] [SOURCE.sl] [-- program arguments]`. By default it
+builds an executable, `a.out` unless `-o` names the output, running `nasm` and
+`ld`; a program that calls C functions is linked with libc and libm.
+
+- `--emit-asm` writes the assembly instead (`STEM.asm`, or stdout with `-o -`).
+- `--artifact shared|static|obj|module` builds `libSTEM.so`, `libSTEM.a` (with
+  `ar`) or `STEM.o`; `--c-abi` adds C wrappers and a header beside the output.
+- `-l LIB` (`-l m`, `-l libfoo.so`, or a path), `-L DIR`, `-Wl,...` and `.o`, `.a`
+  and `.so` files go to the linker.
+- `--run` runs the program it built with the arguments after `--`, and exits with
+  its status.
+- `-I DIR`, `-D NAME`, and l2c's checks, tables and run options (below).
+- `-h`, `--help` lists them all.
+
+`l2s_min.sl` writes assembly only and bootstraps by hand, reading its source on
+stdin:
+
+```bash
+l2c l2s_min.sl -o l2s_min
+./l2s_min < l2s_min.sl > m1.asm && nasm -f elf64 m1.asm -o m1.o && ld m1.o -o m1
+./m1 < l2s_min.sl | cmp - m1.asm
+```
 
 ## What `l2s.sl` takes
 
@@ -201,11 +224,10 @@ stack-effect comment takes), `--stack-guard` (guard pages below the stacks) and
 libl2: its words' code by name, and its source with the definitions' text.
 `--artifact KIND` other than `exe` makes a library (no `_start`, no `main`
 needed), and `--c-abi` adds l2c's wrappers, `l2_NAME(argc, ...)` for each word,
-and their C header, written beside the output that `-o FILE` names
-(`ld -shared` makes the library). `--ct-run-main` builds the program and runs
-it, as l2c runs `main`; its exit status is l2s's. `--no-artifact` writes no
-output, `--emit-asm` is what l2s does anyway, and a `flags` pragma's options
-apply as on the command line.
+and their C header, written beside the output. `--ct-run-main` builds the
+program and runs it, as l2c runs `main`; its exit status is l2s's.
+`--no-artifact` writes no output, and a `flags` pragma's options apply as on the
+command line.
 
 `--leak-check` builds the program and runs it traced, as l2c does (`ptrace`,
 through system calls): the calls of the program's own code that map memory or
@@ -213,8 +235,7 @@ open descriptors are kept, and what is left mapped or open at its end is
 reported with the words that did it, in l2c's words; its exit status is 1 then.
 
 l2c's other options (its optimizer's, `--preview`, profiling, coverage, debug
-information) are missing: l2s writes assembly, and `nasm` and `ld` make the
-program.
+information, its other backends and `--repl`) are missing.
 
 ## Tests
 
@@ -226,3 +247,4 @@ program.
 - `hello.sl`;
 - the programs of `tests/`, `extra_tests/` and `examples/` and the documentation
   examples with an output, and the `*.asm.require` lines of the tests.
+- what l2s builds with nasm, ld and ar (a program, an object, libraries, `--run`).

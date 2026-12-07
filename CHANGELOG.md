@@ -133,6 +133,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   with their call sites as l2c reports them (the same report for the 250 test
   programs compared). With `--leak-check` or `--no-artifact`, what compile-time code
   and the program write to stdout stays on stdout.
+- `selfhost/l2s.sl` builds the program as l2c does, running `nasm` and `ld` (`a.out`
+  unless `-o` names it; `--artifact shared`, `static` and `obj` with `ld -shared`, `ar`
+  and `nasm`; `-l`, `-L`, `-Wl,` and object and library files for the linker); `--run`
+  runs it with the arguments after `--`, `--emit-asm` writes the assembly instead (to
+  stdout with `-o -`), and `-h`/`--help` lists the options.
 - `selfhost/l2s.sl` names labels as l2c does, and builds the programs of `extra_tests/`
   and `examples/` and the documentation examples as l2c does: an import never finds
   the importing file itself, `identifier?` takes a token, `ct-definition-list-names`

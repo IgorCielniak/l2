@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
 LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
+# (l2s.sl's options for its assembly on stdout, instead of the program)
+ASM_STDOUT = ["--emit-asm", "-o", "-"]
 
 MIN_SAMPLE = textwrap.dedent("""\
     :asm dup { mov rax, [r12]
@@ -143,12 +145,14 @@ class Bootstrap:
 
     def compile(self, compiler: Path, source: Path, text: str | None = None) -> subprocess.CompletedProcess:
         """The compiler run on a file (its path given when the compiler takes
-        one, from source's directory) or on text (stdin)."""
+        one, from source's directory) or on text (stdin): its assembly on
+        stdout (l2s.sl asked for it: it builds the program by default)."""
+        asm = ASM_STDOUT if self.by_path else []
         if text is not None:
-            return subprocess.run([str(compiler)], input=text, capture_output=True, text=True, timeout=60)
+            return subprocess.run([str(compiler), *asm], input=text, capture_output=True, text=True, timeout=60)
         if self.by_path:
-            return subprocess.run([str(compiler), source.name], cwd=source.parent, capture_output=True, text=True,
-                                  timeout=60)
+            return subprocess.run([str(compiler), *asm, source.name], cwd=source.parent, capture_output=True,
+                                  text=True, timeout=60)
         return subprocess.run([str(compiler)], input=source.read_text(encoding="utf-8"), capture_output=True,
                               text=True, timeout=60)
 
@@ -305,8 +309,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 else:
                     wrong.append(str(source.relative_to(ROOT)))
                 continue
-            result = subprocess.run([str(self.boot.stage1), *options, str(source.relative_to(ROOT))], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run([str(self.boot.stage1), *ASM_STDOUT, *options, str(source.relative_to(ROOT))],
+                                    cwd=ROOT, capture_output=True, text=True, timeout=60)
             if result.returncode != 0:
                 continue
             # (with its C fixture and libraries, as the test runner builds it)
@@ -371,8 +375,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             if expected is None:
                 continue
             source.write_text(text, encoding="utf-8")
-            result = subprocess.run([str(self.boot.stage1), str(source)], cwd=ROOT, capture_output=True, text=True,
-                                    timeout=60)
+            result = subprocess.run([str(self.boot.stage1), *ASM_STDOUT, str(source)], cwd=ROOT, capture_output=True,
+                                    text=True, timeout=60)
             program = self.boot.link(result.stdout, "doc", check=False) if result.returncode == 0 else None
             run = subprocess.run([str(program)], cwd=ROOT, capture_output=True, timeout=30,
                                  stdin=subprocess.DEVNULL) if program else None
@@ -383,15 +387,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertGreater(checked, 0)
 
     def external_caller(self, source: Path, config: dict, options: list[str]) -> bool:
-        """The library l2s builds (its assembly and C header by -o), linked
-        by ld -shared, called by the test's C program: what it prints."""
+        """The shared library l2s builds (and its C header beside it), called
+        by the test's C program: what it prints."""
         library = self.boot.tmp / config["binary"]
-        asm = library.with_suffix(".asm")
-        subprocess.run([str(self.boot.stage1), *options, "-o", str(asm), str(source.relative_to(ROOT))], cwd=ROOT,
+        subprocess.run([str(self.boot.stage1), *options, "-o", str(library), str(source.relative_to(ROOT))], cwd=ROOT,
                        check=True, timeout=60)
-        subprocess.run(["nasm", "-f", "elf64", str(asm), "-o", str(library.with_suffix(".o"))], check=True)
-        libc = ["-lc", "-lm"] if "\nextern " in asm.read_text() else []
-        subprocess.run(["ld", "-shared", str(library.with_suffix(".o")), "-o", str(library), *libc], check=True)
         caller = self.boot.tmp / "caller"
         name = library.stem[3:] if library.stem.startswith("lib") else library.stem
         subprocess.run(["cc", "-O2", "-I", str(self.boot.tmp), str(source.parent / config["external_caller"]),
@@ -410,8 +410,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             meta = source.with_suffix(".meta.json")
             config = json.loads(meta.read_text()) if meta.exists() else {}
             options = [flag for flag in config.get("compile_args", []) if flag != "--emit-asm"]
-            result = subprocess.run([str(self.boot.stage1), *options, str(source.relative_to(ROOT))], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run([str(self.boot.stage1), *ASM_STDOUT, *options, str(source.relative_to(ROOT))],
+                                    cwd=ROOT, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             for line in required.read_text().splitlines():
                 pattern = line.strip()
@@ -432,6 +432,35 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         report = re.sub(r"0x[0-9a-f]+", "0x<addr>", result.stderr)
         self.assertEqual(report, source.with_suffix(".compile.expected").read_text())
         self.assertIn("[ctvm] fd leak check passed: leaked_fds=0 opened=0 closed=0 anomalies=0", result.stdout)
+
+    def test_build(self) -> None:
+        """l2s builds what l2c builds, with nasm and ld (or ar): a program
+        (a.out by default, run by --run with the arguments after --), an
+        object, a static and a shared library, or the assembly."""
+        work = self.tmp / "build"
+        work.mkdir(exist_ok=True)
+        hello = work / "hello.sl"
+        hello.write_text("import stdlib.sl\nword main \"hello\" puts 0 end\n", encoding="utf-8")
+        args = work / "args.sl"
+        args.write_text("import stdlib.sl\nword main 1 argv@ dup strlen puts 2 argv@ dup strlen puts 5 end\n",
+                        encoding="utf-8")
+        for options, output in ((["hello.sl"], "a.out"), (["--artifact", "obj", "hello.sl"], "hello.o"),
+                                (["--artifact", "static", "hello.sl"], "libhello.a"),
+                                (["--artifact", "shared", "hello.sl"], "libhello.so"),
+                                (["--emit-asm", "hello.sl"], "hello.asm")):
+            with self.subTest(options=options):
+                result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), *options], cwd=work,
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((work / output).exists(), output)
+        program = subprocess.run([str(work / "a.out")], capture_output=True)
+        self.assertEqual((program.stdout, program.returncode), (b"hello\n", 0))
+        result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "args.sl", "-o", "args", "--run",
+                                 "--", "one", "it's"], cwd=work, capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.stdout, result.returncode), ("one\nit's\n", 5))
+        usage = subprocess.run([str(self.boot.stage1), "--help"], capture_output=True, text=True)
+        self.assertEqual(usage.returncode, 0)
+        self.assertIn("--emit-asm", usage.stdout)
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")

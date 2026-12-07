@@ -833,10 +833,15 @@ compiles with it.
 ```bash
 cd selfhost
 l2c l2s.sl -o l2s                            # stage 0, built by l2c
-./l2s l2s.sl > l2s1.asm                      # stage 1: l2s compiled by itself
-nasm -f elf64 l2s1.asm -o l2s1.o && ld l2s1.o -o l2s1
-./l2s1 l2s.sl | cmp - l2s1.asm               # stage 2: the same text
+./l2s l2s.sl -o l2s1                         # stage 1: l2s built by itself (nasm, ld)
+./l2s l2s.sl --emit-asm -o l2s1.asm          # stage 1's assembly
+./l2s1 l2s.sl --emit-asm -o - | cmp - l2s1.asm   # stage 2: the same text
 ```
+
+Like l2c, l2s builds the program itself, running `nasm` and `ld` (`a.out` unless
+`-o` names it; `--artifact` for an object or a library, `--run` to run it,
+`-l` for libraries); `--emit-asm` writes the assembly instead, to stdout with
+`-o -`. `l2s --help` lists its options.
 
 `tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
 compiler and level. It also checks that the programs stage 1 builds behave as l2c's

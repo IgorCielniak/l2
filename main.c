@@ -47555,13 +47555,21 @@ static int catalog_row_cmp(const void *a, const void *b) {
     return strcmp(((const CatalogRow *)a)->name, ((const CatalogRow *)b)->name);
 }
 
+/* The definition a name's catalog row shows: its selected candidate's (a
+ * cimport'd syscall kept under the built-in is the selected one, as in the
+ * Python compiler). */
+static Word *catalog_word(Dictionary *dict, Word *w) {
+    WordCand *held = w && w->held_handle ? cand_by_handle(dict, w->held_handle, NULL, NULL) : NULL;
+    return held ? held->state : w;
+}
+
 /* The catalog source_catalog_block embeds, in memory for a run in the VM. */
 static void source_catalog_install(Dictionary *dict) {
     StrMap *words = &dict->words;
     unsigned long long *catalog = (unsigned long long *)xmalloc((words->len * 4 + 1) * sizeof(unsigned long long));
     size_t n = 0;
     for (size_t i = 0; i < words->cap; i++) {
-        Word *w = words->keys && words->keys[i] ? (Word *)words->values[i] : NULL;
+        Word *w = catalog_word(dict, words->keys && words->keys[i] ? (Word *)words->values[i] : NULL);
         if (!(w && w->handle_id && w->source_text && w->source_text[0])) continue;
         unsigned long long *record = catalog + 1 + n * 4;
         record[0] = (unsigned long long)(uintptr_t)words->keys[i];
@@ -47580,7 +47588,7 @@ static void source_catalog_block(CBuf *b, Dictionary *dict) {
     CatalogRow *rows = (CatalogRow *)xmalloc((words->len + 1) * sizeof(CatalogRow));
     size_t n = 0;
     for (size_t i = 0; i < words->cap; i++) {
-        Word *w = words->keys && words->keys[i] ? (Word *)words->values[i] : NULL;
+        Word *w = catalog_word(dict, words->keys && words->keys[i] ? (Word *)words->values[i] : NULL);
         if (w && w->handle_id && w->source_text && w->source_text[0]) rows[n++] = (CatalogRow){words->keys[i], w->source_text};
     }
     qsort(rows, n, sizeof(CatalogRow), catalog_row_cmp);

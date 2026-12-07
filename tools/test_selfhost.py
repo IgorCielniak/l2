@@ -240,7 +240,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 321
+    PASSING = 322
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -256,12 +256,12 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
     def test_suite_programs(self) -> None:
         """The tests/ programs l2s takes print what they should (the others
         use what it does not take yet); at least PASSING of them."""
-        skip = ("expect_compile_error", "compile_only", "external_caller", "binary")
+        skip = ("expect_compile_error", "compile_only")
         # (options for l2c's optimizer and cache, which l2s does without;
         # -D and the run-time checks and tables, which it takes)
         neutral = {"--no-cache", "--no-auto-inline", "--fast-build", "--no-dce"}
         taken = {"--check-rstack", "--check-dstack", "--stack-guard", "--crash-handler", "--source-embed",
-                 "--word-table"}
+                 "--word-table", "--c-abi"}
         c_libs = {"libc.so.6", "libm.so.6", "c", "m"}
         # (libl2's keystone, as the test runner finds it)
         env = dict(os.environ)
@@ -285,7 +285,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             options, flags = [], list(config.get("compile_args", []))
             while flags:
                 flag = flags.pop(0)
-                if flag == "-D" and flags:
+                if flag in ("-D", "--artifact") and flags:
                     options += [flag, flags.pop(0)]
                 elif flag in taken:
                     options.append(flag)
@@ -294,6 +294,14 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             else:
                 flags = None
             if flags is not None:
+                continue
+            if "external_caller" in config:
+                # (a shared library, called by a C program, as the test
+                # runner builds them)
+                if self.external_caller(source, config, options):
+                    passed += 1
+                else:
+                    wrong.append(str(source.relative_to(ROOT)))
                 continue
             result = subprocess.run([str(self.boot.stage1), *options, str(source.relative_to(ROOT))], cwd=ROOT,
                                     capture_output=True, text=True, timeout=60)
@@ -336,6 +344,26 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 wrong.append(str(source.relative_to(ROOT)))
         self.assertEqual(wrong, [])
         self.assertGreaterEqual(passed, self.PASSING)
+
+    def external_caller(self, source: Path, config: dict, options: list[str]) -> bool:
+        """The library l2s builds (its assembly and C header by -o), linked
+        by ld -shared, called by the test's C program: what it prints."""
+        library = self.boot.tmp / config["binary"]
+        asm = library.with_suffix(".asm")
+        subprocess.run([str(self.boot.stage1), *options, "-o", str(asm), str(source.relative_to(ROOT))], cwd=ROOT,
+                       check=True, timeout=60)
+        subprocess.run(["nasm", "-f", "elf64", str(asm), "-o", str(library.with_suffix(".o"))], check=True)
+        libc = ["-lc", "-lm"] if "\nextern " in asm.read_text() else []
+        subprocess.run(["ld", "-shared", str(library.with_suffix(".o")), "-o", str(library), *libc], check=True)
+        caller = self.boot.tmp / "caller"
+        name = library.stem[3:] if library.stem.startswith("lib") else library.stem
+        subprocess.run(["cc", "-O2", "-I", str(self.boot.tmp), str(source.parent / config["external_caller"]),
+                        "-L", str(self.boot.tmp), f"-l{name}", f"-Wl,-rpath,{self.boot.tmp}", "-o", str(caller)],
+                       check=True)
+        run = subprocess.run([str(caller)], capture_output=True, timeout=30)
+        actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
+        expected = source.with_suffix(".expected").read_text().replace("\r\n", "\n").rstrip("\n")
+        return run.returncode == config.get("expected_exit", 0) and actual == expected
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")

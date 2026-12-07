@@ -120,6 +120,14 @@ numbers: a build is the commit it comes from, which both compilers print with
   `tools/test_selfhost.py` runs the test programs with these options, their
   libraries and keystone, and checks their exit codes and output patterns: 321 of
   the 322 test programs that run compile with l2s and behave as l2c's builds.
+- `selfhost/l2s.sl` builds libraries as l2c does: `--artifact` (a kind other than
+  `exe` has no `_start` and needs no `main`) and `--c-abi`, l2c's SysV wrappers
+  `l2_NAME(argc, ...)` of the words it exports and their C header (written beside
+  the output, which `-o FILE` names). It takes `--ct-run-main` (the program built
+  and run, its exit status l2s's), `--no-artifact`, `--emit-asm`, and l2c's options
+  in a `flags` pragma; `--check-rstack` checks words run at compile time, and a
+  compile-time `for` loop holds one cell of the return stack, as in l2c. Every
+  test program that runs compiles with l2s and behaves as l2c's build (322).
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

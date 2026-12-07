@@ -260,6 +260,14 @@ inline word rs-lab 0x20000698 end       # the labels of the failures)
 inline word ds-lab 0x200006a0 end
 inline word rs-used 0x200006a8 end      # a return stack check written
 inline word kw-addr 0x200006b0 end      # where the word's name is
+inline word opt-lib 0x200006b8 end      # a library (--artifact), --c-abi,
+inline word opt-cabi 0x200006c0 end     # -o's path
+inline word out-path 0x200006c8 end
+inline word hdr-names 0x200006d0 end    # the C wrappers' names (address,
+inline word hdr-n 0x200006d8 end        # length), for the header
+inline word pres 0x200006e0 end         # inline preserve read
+inline word opt-noart 0x200006e8 end    # --no-artifact: no output
+inline word opt-ctmain 0x200006f0 end   # --ct-run-main
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -341,6 +349,9 @@ inline word macro-ctx 0x56f70000 end    # the macros running (maps)
 inline word sessions 0x56f80000 end     # the parser sessions open
 inline word seps 0x56f90000 end         # the separators, as set, and
 inline word sep-order 0x56fa0000 end    # longest first
+inline word for-counts 0x56fb0000 end   # the count a compile-time for began
+                                        # with (plus 1; 0: another cell), a
+                                        # cell for each two of ct-rstack's
 inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
                                         # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
@@ -6479,7 +6490,17 @@ end
 # kind payload --
 word rpush
     ct-rp @ rot rot val!
+    ct-rp @ for-count 0 !
     ct-rp ct-rp @ 16 + !
+end
+
+# addr -- addr': the cell of for-counts for the return stack's cell at addr
+word for-count
+    ct-rstack - 2 /
+    dup 0x50000 >= if
+        "the compile-time return stack is too deep" fail-tok
+    end
+    for-counts +
 end
 
 word rpop
@@ -6945,7 +6966,7 @@ word ct-break
     end
     leave-matches
     cg-loop @ 2 == if
-        15 ct-builtin-op 15 ct-builtin-op
+        15 ct-builtin-op
     end
     cg-nfix @ 8 * cg-fixes + cg-n @ !
     cg-nfix cg-nfix @ 1 + !
@@ -9352,7 +9373,7 @@ word cg-frame-exit
                         fm @ isbreak @ fk @ frame-target
                         with ta tn in
                             isbreak @ fk @ 1 == and if
-                                15 ct-builtin-op 15 ct-builtin-op
+                                15 ct-builtin-op
                             end
                             5 ta @ tn @ cg-label cg-jump-to
                         end
@@ -11878,7 +11899,7 @@ word ct-run
                     [10] => ct-args @ arg @ 16 * + val@ cpush
                     [11] => cd @ fp @ ip @ arg @ ct-quote-run ip ip @ arg @ + !
                     [15] => ret
-                    [16] => cpop-int dup 0 <= if drop ip arg @ ! else dup 12 swap rpush 0 swap rpush end
+                    [16] => cpop-int dup 0 <= if drop ip arg @ ! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
                     [17] => ct-for-next if ip arg @ ! end
                     [18] => arg @ m-try not if ip arg @ 16 + @ ! end
                     [19] => cpop-flag not if m-leave ip arg @ 16 + @ ! end
@@ -11912,7 +11933,7 @@ word ct-for-next
     dup 0 > if
         ! 1
     else
-        drop drop ct-rp ct-rp @ 32 - ! 0
+        drop drop ct-rp ct-rp @ 16 - ! 0
     end
 end
 
@@ -14169,19 +14190,19 @@ word b-token-slice
     end
 end
 
-# i: the index of the innermost for loop's iteration (its count, kind 12,
-# under what is left)
+# i: the index of the innermost for loop's iteration (the count it began
+# with, less what is left)
 word b-loop-index
-    ct-rp @ 32 -
+    ct-rp @ 16 -
     dup ct-rstack < if
-        1
+        drop 0
     else
-        dup @ 12 !=
+        for-count @
     end
-    if
+    dup 0 == if
         "'i' used outside of a for loop" fail-tok
     end
-    8 + @ ct-rp @ 8 - @ - cpush-int
+    1 - ct-rp @ 8 - @ - cpush-int
 end
 
 # token-expansion-chain: l2s keeps no expansion frames (an empty list)
@@ -15226,19 +15247,30 @@ end
 
 # addr n --: an option starting with --
 word long-option
+    long-option? not if
+        "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND, --c-abi, --emit-asm, --no-artifact and --ct-run-main, and a file)" die
+    end
+end
+
+# addr n -- flag: an option starting with -- set, if l2s takes it
+word long-option?
     with a n in
-        a @ n @ "--check-rstack" s= if opt-rs 1 ! ret end
-        a @ n @ "--check-dstack" s= if opt-ds 1 ! ret end
-        a @ n @ "--stack-guard" s= if opt-sg 1 ! ret end
-        a @ n @ "--crash-handler" s= if opt-ch 1 ! ret end
-        a @ n @ "--source-embed" s= if opt-se 1 ! ret end
-        a @ n @ "--word-table" s= if opt-wt 1 ! ret end
-        # (l2c's optimizer and cache, which l2s does without)
+        a @ n @ "--check-rstack" s= if opt-rs 1 ! 1 ret end
+        a @ n @ "--check-dstack" s= if opt-ds 1 ! 1 ret end
+        a @ n @ "--stack-guard" s= if opt-sg 1 ! 1 ret end
+        a @ n @ "--crash-handler" s= if opt-ch 1 ! 1 ret end
+        a @ n @ "--source-embed" s= if opt-se 1 ! 1 ret end
+        a @ n @ "--word-table" s= if opt-wt 1 ! 1 ret end
+        a @ n @ "--c-abi" s= a @ n @ "--sysv-wrappers" s= or if opt-cabi 1 ! 1 ret end
+        a @ n @ "--no-artifact" s= if opt-noart 1 ! 1 ret end
+        a @ n @ "--ct-run-main" s= if opt-ctmain 1 ! 1 ret end
+        # (l2c's optimizer and cache, which l2s does without, and its
+        # output as assembly, which l2s's is)
         a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or
-        a @ n @ "--no-dce" s= or if
-            ret
+        a @ n @ "--no-dce" s= or a @ n @ "--emit-asm" s= or if
+            1 ret
         end
-        "unknown option (l2s takes -I DIR, -D NAME, --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table and a file)" die
+        0
     end
 end
 
@@ -15579,6 +15611,13 @@ word put-check-routines
     rs-used @ if
         rt-rstack-fail
     end
+    # (a library's words check their stacks too; the rest is a program's)
+    opt-lib @ if
+        opt-ds @ if
+            rt-dstack-fail
+        end
+        ret
+    end
     opt-sg @ if
         rt-guard-page
     end
@@ -15902,6 +15941,352 @@ word put-db32
                 nl
                 i i @ 32 + !
             end
+        end
+    end
+end
+
+# ---- Libraries (--artifact other than exe, --c-abi) ----------------------
+
+# addr n --: --artifact's kind (a library unless exe)
+word set-artifact
+    with a n in
+        a @ n @ "exe" s= if
+            opt-lib 0 ! ret
+        end
+        a @ n @ "shared" s= a @ n @ "static" s= or a @ n @ "obj" s= or a @ n @ "module" s= or if
+            opt-lib 1 ! ret
+        end
+        "--artifact must be exe, shared, static, obj or module" die
+    end
+end
+
+# addr n -- addr' n': the name as C takes it (a character it does not take
+# as _, and _ before a leading digit), in the pool
+word c-abi-name
+    pool-free @
+    with a n start in
+        n @ 0 > if a @ c@ dup '0' >= swap '9' <= and else 0 end if
+            '_' pool-byte
+        end
+        n @ for
+            a @ n @ + r@ - c@
+            dup c-ident-char? not if
+                drop '_'
+            end
+            pool-byte
+        end
+        start @ pool-free @ start @ -
+    end
+end
+
+# c -- flag
+word c-ident-char?
+    dup 'a' >= over 'z' <= and
+    over 'A' >= 2 pick 'Z' <= and or
+    over '0' >= 2 pick '9' <= and or
+    swap '_' == or
+end
+
+# -- arr n: the words a library exports, in the order of their code: the
+# definitions in force with code (an inline one only if preserved), not
+# immediate
+word exported-entries
+    coded-entries
+    0
+    with arr n0 n in
+        n0 @ for
+            arr @ n0 @ r@ - 8 * + @
+            with e in
+                e @ 80 + @
+                e @ 112 + @ 1 band not and
+                e @ 32 + @ 2 != e @ 112 + @ 128 band not and e @ 112 + @ 512 band or and
+                e @ 32 + @ 6 != and
+                if
+                    arr @ n @ 8 * + e @ !
+                    n n @ 1 + !
+                end
+            end
+        end
+        arr @ n @
+    end
+end
+
+# addr n --: the bytes as two hex digits each
+word put-hex-bytes
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@
+            dup 4 shr hex-digit emit 15 band hex-digit emit
+        end
+    end
+end
+
+# --: l2c's SysV wrapper of each exported word, l2_NAME(argc, ...), and
+# their C declarations (for the header)
+word put-sysv-wrappers
+    exported-entries
+    with arr n in
+        n @ 0 == if
+            ret
+        end
+        # (each name as C takes it)
+        n @ 16 * ct-alloc
+        with base in
+            n @ for
+                n @ r@ -
+                with i in
+                    arr @ i @ 8 * + @ dup @ swap 8 + @ c-abi-name
+                    base @ i @ 16 * + 8 + swap ! base @ i @ 16 * + swap !
+                end
+            end
+            n @ 16 * ct-alloc 0 hdr-n 0 !
+            with names nn in
+                "" say
+                "; -----------------------------------------------------------------------------" say
+                "; SysV C ABI Wrappers" say
+                "; -----------------------------------------------------------------------------" say
+                0
+                with i in
+                    while i @ n @ < do
+                        base @ i @ 16 * + dup @ swap 8 + @
+                        0
+                        with ba bn same in
+                            n @ for
+                                base @ n @ r@ - 16 * + dup @ swap 8 + @ ba @ bn @ s= if
+                                    same same @ 1 + !
+                                end
+                            end
+                            same @ 1 > if
+                                # (the name with its word's bytes in hex)
+                                pool-free @
+                                ba @ bn @ pool-append "__" pool-str
+                                arr @ i @ 8 * + @ dup @ swap 8 + @
+                                with wa wn in
+                                    wn @ for
+                                        wa @ wn @ + r@ - c@
+                                        dup 4 shr hex-digit pool-byte 15 band hex-digit pool-byte
+                                    end
+                                end
+                                pool-free @ over -
+                                with ca cn in
+                                    while
+                                        ca @ cn @ names @ nn @ name-in?
+                                        ca @ cn @ base @ n @ name-in? or
+                                    do
+                                        '_' pool-byte cn cn @ 1 + !
+                                    end
+                                    ca @ cn @
+                                end
+                            else
+                                ba @ bn @ names @ nn @ name-in? if
+                                    "a SysV wrapper's name collides with another's" die
+                                end
+                                ba @ bn @
+                            end
+                        end
+                        with ca cn in
+                            names @ nn @ 16 * + ca @ ! names @ nn @ 16 * + 8 + cn @ !
+                            nn nn @ 1 + !
+                            arr @ i @ 8 * + @ ca @ cn @ put-sysv-wrapper
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                hdr-names names @ !
+                hdr-n nn @ !
+            end
+        end
+    end
+end
+
+# addr n arr k -- flag: the name is one of the k (address, length) pairs
+word name-in?
+    with a n arr k in
+        k @ for
+            arr @ k @ r@ - 16 * + dup @ swap 8 + @ a @ n @ s= if
+                1 ret
+            end
+        end
+        0
+    end
+end
+
+# entry addr n --: l2_NAME: the arguments pushed, the word called, its top
+# returned
+word put-sysv-wrapper
+    with e ca cn in
+        "global l2_" type ca @ cn @ type nl
+        "l2_" type ca @ cn @ type ":" say
+        "    push rbp" say
+        "    mov rbp, rsp" say
+        "    push rbx" say
+        "    push r12" say
+        "    push r13" say
+        "    sub rsp, 56" say
+        "    mov [rbp - 80], rdi" say
+        "    mov [rbp - 72], rsi" say
+        "    mov [rbp - 64], rdx" say
+        "    mov [rbp - 56], rcx" say
+        "    mov [rbp - 48], r8" say
+        "    mov [rbp - 40], r9" say
+        "    lea r12, [rel dstack_top]" say
+        "    lea r13, [rel rstack_top]" say
+        "    xor ecx, ecx" say
+        ".l2_" type ca @ cn @ type "_args_loop:" say
+        "    cmp rcx, [rbp - 80]" say
+        "    jae .l2_" type ca @ cn @ type "_args_done" say
+        "    cmp rcx, 5" say
+        "    jae .l2_" type ca @ cn @ type "_stack_arg" say
+        "    mov rax, [rbp + rcx * 8 - 72]" say
+        "    jmp .l2_" type ca @ cn @ type "_push_arg" say
+        ".l2_" type ca @ cn @ type "_stack_arg:" say
+        "    mov rax, [rbp + rcx * 8 - 24]" say
+        ".l2_" type ca @ cn @ type "_push_arg:" say
+        "    sub r12, 8" say
+        "    mov [r12], rax" say
+        "    inc rcx" say
+        "    jmp .l2_" type ca @ cn @ type "_args_loop" say
+        ".l2_" type ca @ cn @ type "_args_done:" say
+        "    call " type e @ label-text type nl
+        "    mov rax, [r12]" say
+        "    add r12, 8" say
+        "    add rsp, 56" say
+        "    pop r13" say
+        "    pop r12" say
+        "    pop rbx" say
+        "    pop rbp" say
+        "    ret" say
+        "" say
+    end
+end
+
+# --: the C header of the wrappers, next to the output (its suffix .h)
+word write-c-header
+    out-path @ dup strlen
+    with pa pn in
+        pn @
+        with k in
+            # (the suffix after the last / goes)
+            pn @
+            with j in
+                while j @ 0 > if pa @ j @ 1 - + c@ '/' != else 0 end do
+                    j @ 1 - pa @ + c@ '.' == if
+                        k j @ 1 - !
+                        j 0 !
+                    else
+                        j j @ 1 - !
+                    end
+                end
+            end
+            pool-free @
+            pa @ k @ pool-append ".h" pool-str 0 pool-byte
+            with hp in
+                on @
+                with mark in
+                    "/* Auto-generated by L2 compiler with --c-abi. Do not edit. */" say
+                    "#ifndef L2_WRAPPERS_" type put-guard "_H" say
+                    "#define L2_WRAPPERS_" type put-guard "_H" say
+                    "" say
+                    "#include <stdint.h>" say
+                    "" say
+                    "#include <stddef.h>" say
+                    "" say
+                    "#ifdef __cplusplus" say
+                    "extern \"C\" {" say
+                    "#endif" say
+                    "" say
+                    hdr-n @ for
+                        hdr-names @ hdr-n @ r@ - 16 * +
+                        "int64_t l2_" type dup @ swap 8 + @ type "(size_t argc, ...);" say
+                    end
+                    "" say
+                    "#ifdef __cplusplus" say
+                    "}" say
+                    "#endif" say
+                    "" say
+                    "#endif /* L2_WRAPPERS_" type put-guard "_H */" say
+                    hp @ 0x241 420 sys-open
+                    dup 0 < if
+                        "cannot write the C header" die
+                    end
+                    dup obuf @ mark @ + on @ mark @ - write-all
+                    sys-close drop
+                    on mark @ !
+                end
+            end
+        end
+    end
+end
+
+# --: the input's stem, as C takes it, in capitals
+word put-guard
+    0 files entry dup @ swap 8 + @
+    with a n in
+        n @
+        with j in
+            while j @ 0 > if a @ j @ 1 - + c@ '/' != else 0 end do
+                j j @ 1 - !
+            end
+            a @ j @ + n @ j @ -
+        end
+    end
+    with a n in
+        n @
+        with k in
+            n @
+            with j in
+                while j @ 0 > do
+                    a @ j @ 1 - + c@ '.' == if
+                        k j @ 1 - ! j 0 !
+                    else
+                        j j @ 1 - !
+                    end
+                end
+            end
+            # (".x" keeps its dot: the stem is the whole name)
+            k @ 0 == if n @ k ! end
+            a @ k @ c-abi-name
+        end
+    end
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@
+            dup 'a' >= over 'z' <= and if 32 - end
+            emit
+        end
+    end
+end
+
+# fd -- status: --ct-run-main: the program assembled, linked and run, its
+# output to fd, as l2c runs main (in a process of its own, as the program
+# runs); its exit status
+word run-program
+    with fd in
+        0 asm-tmp drop 0x241 0x180 sys-open
+        dup 0 < if
+            "--ct-run-main: cannot write the program" die
+        end
+        dup code on @ write-all
+        sys-close drop
+        ct-tb-n @
+        with s in
+            "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
+            "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+            ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
+            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - sh-run
+            ct-tb-n s @ !
+            0 != if
+                "--ct-run-main: the program cannot be built (nasm, ld)" die
+            end
+        end
+        ct-tb-n @
+        with s in
+            "'" tb-append 1 asm-tmp tb-append "' >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
+            1 asm-tmp tb-append "'; exit $s" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - sh-run
+            ct-tb-n s @ !
+            8 shr 255 band
         end
     end
 end
@@ -16337,6 +16722,20 @@ word ct-call
         with cd fp rp bn sn in
             ct-lp fp @ cd @ @ 16 * + !
             cd @ fp @ 0 ct-run
+            # (--check-rstack: as l2c, a word run at compile time returns
+            # with the return stack as it found it)
+            opt-rs @ if ct-rp @ rp @ != else 0 end if
+                ct-rp @ rp @ - 16 /
+                ct-tb-n @
+                with ch s in
+                    "return stack changed by word '" tb-append e @ @ e @ 8 + @ tb-append "' (" tb-append
+                    ch @ 0 > if "+" tb-append end
+                    ch @ tb-dec " cells): it " tb-append
+                    ch @ 0 > if "leaves cells on" else "removes its caller's cells from" end tb-append
+                    " the return stack" tb-append
+                    s @ tb-take str-text 0 0 file @ tok-line @ fail-at
+                end
+            end
             ct-lp fp @ ! ct-rp rp @ !
             ct-bind-n bn @ ! ct-save-n sn @ !
         end
@@ -18514,6 +18913,10 @@ word compile-inline
     add-word
     dup ct-record
     with e in
+        pres @ if
+            e @ 112 + e @ 112 + @ 512 bor !
+            pres 0 !
+        end
         e @ 32 + 2 !
         e @ 40 + cur @ !
         e @ 48 + lineno @ !
@@ -18721,6 +19124,9 @@ word compile-asm
     with e a n in
         e @ 120 + a @ n @ ct-str !
         e @ 112 + dup @ 16 bor !
+        force-inline @ if
+            e @ 112 + dup @ 128 bor !
+        end
         force-inline @ a @ n @ inlinable? or if
             e @ 16 + a @ !
             e @ 24 + n @ !
@@ -18962,6 +19368,10 @@ word flags-text
                             w @ 2 + wn @ 2 - add-define
                         end
                     end
+                    # (l2c's options l2s takes, as on the command line)
+                    w @ 2 "--" s= if
+                        w @ wn @ long-option? drop
+                    end
                 else
                     take 0 !
                 end
@@ -19091,6 +19501,7 @@ word compile-top
             end
             "preserve" tok= if
                 token
+                pres 1 !
             end
             ":asm" tok= if
                 force-inline 1 !
@@ -19211,12 +19622,18 @@ end
 word epilogue
     put-aliases
     put-syscall
-    own-start @ if
-        # (main by that name, for the :asm _start, which calls it)
-        "main:" say
-        "    jmp w_main" say
+    opt-lib @ if
+        opt-cabi @ if
+            put-sysv-wrappers
+        end
     else
-        put-start
+        own-start @ if
+            # (main by that name, for the :asm _start, which calls it)
+            "main:" say
+            "    jmp w_main" say
+        else
+            put-start
+        end
     end
     put-check-routines
     "section .data" say
@@ -19234,7 +19651,7 @@ word epilogue
         end
     end
     ct-data ct-data-n @ type
-    opt-ch @ if
+    opt-ch @ opt-lib @ not and if
         put-crash-data
     end
     opt-wt @ if
@@ -19338,14 +19755,22 @@ word main
                 else take @ 2 == if
                     a @ n @ add-define
                     take 0 !
+                else take @ 3 == if
+                    a @ n @ set-artifact
+                    take 0 !
+                else take @ 4 == if
+                    out-path a @ !
+                    take 0 !
                 else opt @ '-' == if
-                    a @ n @ long-option
+                    a @ n @ "--artifact" s= if take 3 ! else a @ n @ long-option end
+                else opt @ 'o' == if
+                    n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 else opt @ 'I' == if
                     n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
                 else opt @ 'D' == if
                     n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
                 else opt @ 0 != if
-                    "unknown option (l2s takes -I DIR, -D NAME, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed and --word-table, and a file)" die
+                    "unknown option (l2s takes -I DIR, -D NAME, -o FILE, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table, --artifact KIND and --c-abi, and a file)" die
                 else input @ 0 != if
                     "more than one input file" die
                 else
@@ -19355,7 +19780,10 @@ word main
             i i @ 1 + !
         end
         take @ 0 != if
-            "-I or -D without its argument" die
+            "-I, -D, -o or --artifact without its argument" die
+        end
+        opt-cabi @ opt-lib @ not and if
+            "--c-abi requires --artifact shared, static, or obj" die
         end
         input @ 0 != if
             input @ dup strlen
@@ -19373,11 +19801,30 @@ word main
     compile-tail
     check-refs
     "main" tok-len swap ! tok swap !
-    find-word 0 == if
+    find-word 0 == opt-lib @ not and if
         "no main" die
     end
     rename-labels
     epilogue
-    out-fd @ code on @ write-all
+    out-fd @
+    with stdout in
+        opt-noart @ not if
+            out-path @ if
+                opt-cabi @ if
+                    write-c-header
+                end
+                out-path @ 0x241 420 sys-open
+                dup 0 < if
+                    "cannot write the output" die
+                end
+                out-fd swap !
+            end
+            out-fd @ code on @ write-all
+        end
+        # (the program's output is l2s's, unless that is the assembly)
+        opt-ctmain @ if
+            opt-noart @ out-path @ or if stdout @ else 2 end run-program ret
+        end
+    end
     0
 end

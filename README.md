@@ -827,7 +827,8 @@ compiles with it.
   It has every compile-time built-in of l2c (definition handles, events, recovery,
   C calls at compile time), and l2c's run-time checks (`--check-rstack`,
   `--check-dstack`, `--stack-guard`, `--crash-handler`) and eval tables
-  (`--word-table`, `--source-embed`): 321 of the test programs compile with it.
+  (`--word-table`, `--source-embed`), libraries with C wrappers (`--artifact`,
+  `--c-abi`) and `--ct-run-main`: every test program that runs compiles with it.
 
 ```bash
 cd selfhost

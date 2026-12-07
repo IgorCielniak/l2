@@ -21,7 +21,10 @@ Needs build/l2c, nasm and ld."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -149,14 +152,15 @@ class Bootstrap:
         return subprocess.run([str(compiler)], input=source.read_text(encoding="utf-8"), capture_output=True,
                               text=True, timeout=60)
 
-    def link(self, asm: str, name: str, check: bool = True, objects: tuple[str, ...] = ()) -> Optional[Path]:
+    def link(self, asm: str, name: str, check: bool = True, objects: tuple[str, ...] = (),
+             libs: tuple[str, ...] = ()) -> Optional[Path]:
         """Assembles and links (with the objects); a program that calls C
-        functions is linked with libc (and libm).  Without check, None when
-        ld fails."""
+        functions is linked with libc (and libm) and the libraries.  Without
+        check, None when ld fails."""
         path = self.tmp / f"{name}.asm"
         path.write_text(asm, encoding="utf-8")
         subprocess.run(["nasm", "-f", "elf64", str(path), "-o", str(self.tmp / f"{name}.o")], check=True)
-        libc = ["-dynamic-linker", "/lib64/ld-linux-x86-64.so.2", "-lc", "-lm"] if "\nextern " in asm else []
+        libc = ["-dynamic-linker", "/lib64/ld-linux-x86-64.so.2", "-lc", "-lm", *libs] if "\nextern " in asm else []
         linked = subprocess.run(["ld", str(self.tmp / f"{name}.o"), *objects, "-o", str(self.tmp / name)] + libc,
                                 capture_output=not check)
         if linked.returncode != 0:
@@ -236,7 +240,7 @@ class MinimalTests(SelfHostChecks, unittest.TestCase):
 class L2sTests(SelfHostChecks, unittest.TestCase):
     SOURCE = SELFHOST / "l2s.sl"
     BY_PATH = True
-    PASSING = 304
+    PASSING = 321
 
     def test_features(self) -> None:
         program = self.run_both(SELFHOST / "tests" / "features.sl", args=("a", "b"))
@@ -252,12 +256,21 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
     def test_suite_programs(self) -> None:
         """The tests/ programs l2s takes print what they should (the others
         use what it does not take yet); at least PASSING of them."""
-        skip = ("expect_compile_error", "compile_only", "external_caller", "binary", "requires", "stdout_regex",
-                "expected_events")
-        # (options for l2c's optimizer and cache, which l2s does without,
-        # and -D, which it takes)
+        skip = ("expect_compile_error", "compile_only", "external_caller", "binary")
+        # (options for l2c's optimizer and cache, which l2s does without;
+        # -D and the run-time checks and tables, which it takes)
         neutral = {"--no-cache", "--no-auto-inline", "--fast-build", "--no-dce"}
+        taken = {"--check-rstack", "--check-dstack", "--stack-guard", "--crash-handler", "--source-embed",
+                 "--word-table"}
         c_libs = {"libc.so.6", "libm.so.6", "c", "m"}
+        # (libl2's keystone, as the test runner finds it)
+        env = dict(os.environ)
+        keystone = ROOT / "tools" / "vendor" / "libkeystone.so"
+        spec = importlib.util.find_spec("keystone")
+        if not keystone.exists() and spec and spec.origin:
+            keystone = Path(spec.origin).parent / "libkeystone.so"
+        if keystone.exists():
+            env.setdefault("L2_KEYSTONE_PATH", str(keystone))
         passed, wrong = 0, []
         for source in sorted((ROOT / "tests").rglob("*.sl")):
             expected = source.with_suffix(".expected")
@@ -265,13 +278,17 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             if "build" in source.relative_to(ROOT).parts or not expected.exists():
                 continue
             config = json.loads(meta.read_text()) if meta.exists() else {}
-            if any(key in config for key in skip) or set(config.get("libs", [])) - c_libs:
+            if any(key in config for key in skip):
+                continue
+            if any(importlib.util.find_spec(module) is None for module in config.get("requires", [])):
                 continue
             options, flags = [], list(config.get("compile_args", []))
             while flags:
                 flag = flags.pop(0)
                 if flag == "-D" and flags:
                     options += [flag, flags.pop(0)]
+                elif flag in taken:
+                    options.append(flag)
                 elif flag not in neutral:
                     break
             else:
@@ -282,9 +299,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                     capture_output=True, text=True, timeout=60)
             if result.returncode != 0:
                 continue
-            # (with its C fixture, as the test runner builds it; a program
-            # calling functions of a library besides libc is not linked:
-            # its library is l2c's)
+            # (with its C fixture and libraries, as the test runner builds it)
             objects: tuple[str, ...] = ()
             fixture = source.with_suffix(".c")
             if fixture.exists():
@@ -297,14 +312,25 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 if not LIBL2.exists():
                     continue
                 objects += (str(LIBL2),)
-            program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout, objects=objects)
+            libs = tuple("-l:" + lib if lib.startswith("lib") else "-l" + lib
+                         for lib in config.get("libs", []) if lib not in c_libs)
+            program = self.boot.link(result.stdout, "suite", check="\nextern " not in result.stdout, objects=objects,
+                                     libs=libs)
             if program is None:
                 continue
             stdin = source.with_suffix(".stdin")
             run = subprocess.run([str(program), *config.get("args", [])], cwd=ROOT, capture_output=True, timeout=30,
-                                 input=stdin.read_bytes() if stdin.exists() else b"")
+                                 input=stdin.read_bytes() if stdin.exists() else b"",
+                                 env={**env, **config.get("env", {})})
             actual = run.stdout.decode(errors="replace").replace("\r\n", "\n").rstrip("\n")
-            if actual == expected.read_text().replace("\r\n", "\n").rstrip("\n"):
+            if "stdout_regex" in config:
+                ok = re.search(config["stdout_regex"], actual) is not None
+            else:
+                ok = actual == expected.read_text().replace("\r\n", "\n").rstrip("\n")
+            ok = ok and run.returncode == config.get("expected_exit", 0)
+            if "stderr_regex" in config:
+                ok = ok and re.search(config["stderr_regex"], run.stderr.decode(errors="replace")) is not None
+            if ok:
                 passed += 1
             else:
                 wrong.append(str(source.relative_to(ROOT)))

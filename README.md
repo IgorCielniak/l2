@@ -824,8 +824,10 @@ compiles with it.
   escapes, hex, binary and octal integers, `ifdef`/`define`/`flags`, and errors
   that name the file and line. It takes the file to compile as its argument (or
   reads stdin), and copies small `:asm` words where they are called, as l2c does.
-  The rest of the compile-time API (definition handles, events, C calls at compile
-  time) is not taken: 304 of the test programs compile with it.
+  It has every compile-time built-in of l2c (definition handles, events, recovery,
+  C calls at compile time), and l2c's run-time checks (`--check-rstack`,
+  `--check-dstack`, `--stack-guard`, `--crash-handler`) and eval tables
+  (`--word-table`, `--source-embed`): 321 of the test programs compile with it.
 
 ```bash
 cd selfhost

@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 13,000 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), and `-I DIR` and `-D NAME`. |
+| `l2s.sl` | The larger compiler (about 13,000 lines), growing toward the real language. It takes the file to compile as its argument (or reads stdin), `-I DIR`, `-D NAME` and l2c's options for run-time checks and eval (below). |
 | `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
@@ -131,7 +131,7 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 304 of the repository's test programs compile with it and print what they should.
+- 321 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
@@ -185,8 +185,16 @@ in l2c. Compile-time words and macros are compiled as they are defined, as in l2
 body read later (a word run at compile time, an inline word) has the hooks run on
 it again, and reading it after the packs or hooks changed is an error.
 
-Also missing: l2c's other command-line options (l2s writes assembly; `nasm` and `ld`
-make the program).
+l2s takes l2c's options for checks at run time and writes l2c's code for them:
+`--check-rstack` (a word whose return stack changed ends the program with 134,
+naming it), `--check-dstack` (a word called with fewer cells than its
+stack-effect comment takes), `--stack-guard` (guard pages below the stacks) and
+`--crash-handler` (a fault reported with the word and its callers). With
+`--word-table` and `--source-embed` the program has l2c's tables for `eval` in
+libl2: its words' code by name, and its source with the definitions' text.
+l2c's other options (its optimizer's, other outputs such as a
+shared library, profiling, coverage) are missing: l2s writes assembly, and `nasm`
+and `ld` make the program.
 
 ## Tests
 

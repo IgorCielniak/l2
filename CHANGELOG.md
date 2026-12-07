@@ -114,6 +114,12 @@ numbers: a build is the commit it comes from, which both compilers print with
   parser checkpoints, sessions, `ct-parser-slice` and `-tail`, `ct-macro-context`
   and the tokenizer's separators (`ct-tokenizer-*`), with the same output as
   l2c's: 304 test programs compile with l2s.
+- `selfhost/l2s.sl` takes l2c's `--check-rstack`, `--check-dstack` (the inputs of
+  a word's stack-effect comment), `--stack-guard`, `--crash-handler`,
+  `--word-table` and `--source-embed`, writing l2c's checks, routines and tables;
+  `tools/test_selfhost.py` runs the test programs with these options, their
+  libraries and keystone, and checks their exit codes and output patterns: 321 of
+  the 322 test programs that run compile with l2s and behave as l2c's builds.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

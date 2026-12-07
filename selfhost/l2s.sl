@@ -248,6 +248,18 @@ inline word nctx 0x20000638 end         # macros running (see macro-ctx)
 inline word nsess 0x20000640 end        # parser sessions open, and the last
 inline word sess-counter 0x20000648 end # id given
 inline word nseps 0x20000650 end        # separators set (-1: the default)
+inline word opt-rs 0x20000658 end       # --check-rstack, --check-dstack,
+inline word opt-ds 0x20000660 end       # --stack-guard, --crash-handler,
+inline word opt-sg 0x20000668 end       # --source-embed, --word-table
+inline word opt-ch 0x20000670 end
+inline word opt-se 0x20000678 end
+inline word opt-wt 0x20000680 end
+inline word rs-on 0x20000688 end        # the word being compiled checks its
+inline word ds-on 0x20000690 end        # return stack, its data stack (and
+inline word rs-lab 0x20000698 end       # the labels of the failures)
+inline word ds-lab 0x200006a0 end
+inline word rs-used 0x200006a8 end      # a return stack check written
+inline word kw-addr 0x200006b0 end      # where the word's name is
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -1819,6 +1831,12 @@ end
 # entry --: a call of the word (or what stands for it)
 word call-entry
     with e in
+        # (a tail jump leaves the word unchecked, as in l2c)
+        rs-on @ if
+            e @ @ e @ 8 + @ "jmp" s= if
+                "    lea rsp, [rsp + 8]" say
+            end
+        end
         # (a pack's word: the program needs it seen at the end)
         e @ own-of @ if
             add-ref
@@ -2120,6 +2138,7 @@ word compile-token
     end
     "ret" tok= if
         wdepth @ unwind
+        checks-ret
         "    ret" say
         ret
     end
@@ -3359,7 +3378,7 @@ word extern-entry
     with e sig in
         e @ 32 + 7 !
         e @ 40 + sig @ !
-        e @ @ e @ 8 + @ "l2_source_catalog_lookup" s= if
+        e @ @ e @ 8 + @ "l2_source_catalog_lookup" s= opt-se @ not and if
             # (l2c's runtime's: the program has no sources embedded, so
             # the lookup finds none: 0, and 0 at out_len)
             "l2_source_catalog_lookup:" say
@@ -15172,6 +15191,721 @@ word b-meta-source
     end
 end
 
+# ---- l2c's run-time checks (--check-rstack, --check-dstack, --stack-guard,
+# --crash-handler): its routines, as l2c writes them
+
+word rt-guard-page
+    "__l2_guard_page:\n    add rdi, 4095\n    and rdi, -4096\n    mov rsi, 4096\n    xor edx, edx\n    mov rax, 10\n    syscall\n    ret\n" type
+end
+
+word rt-crash-install-plain
+    "__l2_install_crash_handler:\n    lea rax, [rel __l2_crash_stack]\n    lea rcx, [rel dstack_top]\n    mov [rax], rcx\n    sub rsp, 24\n    mov [rsp], rax\n    mov qword [rsp + 8], 0\n    mov qword [rsp + 16], 16384\n    mov rdi, rsp\n    xor esi, esi\n    mov rax, 131\n    syscall\n    add rsp, 24\n    sub rsp, 32\n    lea rax, [rel __l2_crash]\n    mov [rsp], rax\n    mov rax, 0x8C000004\n    mov [rsp + 8], rax\n    lea rax, [rel __l2_crash_restorer]\n    mov [rsp + 16], rax\n    mov qword [rsp + 24], 0\n    mov rdi, 4\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 7\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 8\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 11\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    add rsp, 32\n    ret\n__l2_crash_restorer:\n    mov rax, 15\n    syscall\n" type
+end
+
+word rt-crash-install-guarded
+    "__l2_install_crash_handler:\n    lea rax, [rel __l2_crash_stack]\n    lea rcx, [rel dstack_top]\n    mov [rax], rcx\n    lea rcx, [rel dstack_guard]\n    mov [rax + 16], rcx\n    add rcx, 8192\n    mov [rax + 24], rcx\n    lea rcx, [rel rstack_guard]\n    mov [rax + 32], rcx\n    add rcx, 8192\n    mov [rax + 40], rcx\n    sub rsp, 24\n    mov [rsp], rax\n    mov qword [rsp + 8], 0\n    mov qword [rsp + 16], 16384\n    mov rdi, rsp\n    xor esi, esi\n    mov rax, 131\n    syscall\n    add rsp, 24\n    sub rsp, 32\n    lea rax, [rel __l2_crash]\n    mov [rsp], rax\n    mov rax, 0x8C000004\n    mov [rsp + 8], rax\n    lea rax, [rel __l2_crash_restorer]\n    mov [rsp + 16], rax\n    mov qword [rsp + 24], 0\n    mov rdi, 4\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 7\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 8\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    mov rdi, 11\n    mov rsi, rsp\n    xor edx, edx\n    mov r10, 8\n    mov rax, 13\n    syscall\n    add rsp, 32\n    ret\n__l2_crash_restorer:\n    mov rax, 15\n    syscall\n" type
+end
+
+word rt-crash-handler
+    "__l2_crash:\n    mov r14, rdi\n    mov r15, rsi\n    mov rbx, rdx\n    sub rsp, 24\n    xor edi, edi\n    mov rsi, rsp\n    mov rax, 131\n    syscall\n    pop rax\n    add rsp, 16\n    push rax\n    lea rsi, [rel __l2_crash_s_error]\n    mov rdx, 7\n    call __l2_crash_write\n    lea rsi, [rel __l2_crash_s_signal]\n    mov rdx, 6\n    cmp r14, 11\n    jne .not_segv\n    lea rsi, [rel __l2_crash_s_segv]\n    mov rdx, 18\n.not_segv:\n    cmp r14, 7\n    jne .not_bus\n    lea rsi, [rel __l2_crash_s_bus]\n    mov rdx, 9\n.not_bus:\n    cmp r14, 8\n    jne .not_fpe\n    lea rsi, [rel __l2_crash_s_fpe]\n    mov rdx, 16\n.not_fpe:\n    cmp r14, 4\n    jne .not_ill\n    lea rsi, [rel __l2_crash_s_ill]\n    mov rdx, 19\n.not_ill:\n    call __l2_crash_write\n    mov r9, [rsp]\n    test r9, r9\n    jz .classified\n    cmp r14, 11\n    jne .classified\n    mov r8, [r15 + 16]\n    cmp r8, [r9 + 16]\n    jb .not_dstack\n    cmp r8, [r9 + 24]\n    jae .not_dstack\n    lea rsi, [rel __l2_crash_s_doverflow]\n    mov rdx, 22\n    call __l2_crash_write\n    jmp .classified\n.not_dstack:\n    cmp r8, [r9 + 32]\n    jb .classified\n    cmp r8, [r9 + 40]\n    jae .classified\n    lea rsi, [rel __l2_crash_s_roverflow]\n    mov rdx, 48\n    call __l2_crash_write\n.classified:\n    mov r8, [rbx + 168]\n    call __l2_crash_word\n    test rdx, rdx\n    jz .backtrace\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_in]\n    mov rdx, 9\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n.backtrace:\n    mov r12, [rbx + 160]\n    mov r13, 32\n    mov r9, [rsp]\n    test r9, r9\n    jz .bounded\n    mov rax, [r9 + 48]\n    test rax, rax\n    jz .bounded\n    sub rax, r12\n    shr rax, 3\n    cmp rax, r13\n    cmovb r13, rax\n.bounded:\n    xor ebp, ebp\n.scan:\n    test r13, r13\n    jz .depth\n    cmp rbp, 8\n    jae .depth\n    mov r8, [r12]\n    call __l2_crash_word\n    test rdx, rdx\n    jz .next\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_from]\n    mov rdx, 15\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n    inc rbp\n.next:\n    add r12, 8\n    dec r13\n    jmp .scan\n.depth:\n    mov r9, [rsp]\n    test r9, r9\n    jz .no_depth\n    mov rax, [r9]\n    test rax, rax\n    jz .no_depth\n    mov rcx, [rbx + 72]\n    cmp rcx, [r9 + 8]\n    jb .no_depth\n    lea rdx, [rax + 8192]\n    cmp rcx, rdx\n    ja .no_depth\n    sub rax, rcx\n    sar rax, 3\n    push rax\n    lea rsi, [rel __l2_crash_s_depth]\n    mov rdx, 13\n    call __l2_crash_write\n    pop rax\n    call __l2_crash_num\n    lea rsi, [rel __l2_crash_s_cells]\n    mov rdx, 7\n    call __l2_crash_write\n    jmp .exit\n.no_depth:\n    lea rsi, [rel __l2_crash_s_cells + 6]\n    mov rdx, 1\n    call __l2_crash_write\n.exit:\n    mov rdi, r14\n    add rdi, 128\n    mov rax, 231\n    syscall\n__l2_crash_write:\n    mov rax, 1\n    mov rdi, 2\n    syscall\n    ret\n__l2_crash_word:\n    xor edx, edx\n    lea r9, [rel __l2_text_end]\n    cmp r8, r9\n    jae .done\n    lea r10, [rel __l2_crash_words]\n    mov rcx, [r10]\n    add r10, 8\n.loop:\n    test rcx, rcx\n    jz .done\n    cmp r8, [r10]\n    jb .done\n    mov rsi, [r10 + 8]\n    mov rdx, [r10 + 16]\n    add r10, 24\n    dec rcx\n    jmp .loop\n.done:\n    ret\n__l2_crash_num:\n    sub rsp, 32\n    lea rsi, [rsp + 32]\n    xor ecx, ecx\n    mov r9, rax\n    test rax, rax\n    jns .positive\n    neg rax\n.positive:\n    mov r10, 10\n.digit:\n    xor edx, edx\n    div r10\n    add dl, 48\n    dec rsi\n    mov [rsi], dl\n    inc rcx\n    test rax, rax\n    jnz .digit\n    test r9, r9\n    jns .write\n    dec rsi\n    mov byte [rsi], 45\n    inc rcx\n.write:\n    mov rdx, rcx\n    call __l2_crash_write\n    add rsp, 32\n    ret\n" type
+end
+
+word rt-dstack-fail
+    "__l2_dstack_fail:\n    mov rax, 1\n    mov rdi, 2\n    lea rsi, [rel __l2_dstack_msg]\n    mov rdx, 37\n    syscall\n    pop rsi\n    mov rdx, rsi\n.scan:\n    cmp byte [rdx], 10\n    je .found\n    inc rdx\n    jmp .scan\n.found:\n    sub rdx, rsi\n    inc rdx\n    mov rax, 1\n    mov rdi, 2\n    syscall\n    mov rax, 231\n    mov rdi, 134\n    syscall\n__l2_dstack_msg:\n    db 101, 114, 114, 111, 114, 58, 32, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 32, 117, 110, 100, 101, 114, 102, 108, 111, 119, 32, 105, 110, 32, 119, 111, 114, 100, 58, 32\n" type
+end
+
+word rt-crash-messages
+    "align 8\n__l2_crash_s_error: db 101, 114, 114, 111, 114, 58, 32\n__l2_crash_s_signal: db 115, 105, 103, 110, 97, 108\n__l2_crash_s_segv: db 115, 101, 103, 109, 101, 110, 116, 97, 116, 105, 111, 110, 32, 102, 97, 117, 108, 116\n__l2_crash_s_bus: db 98, 117, 115, 32, 101, 114, 114, 111, 114\n__l2_crash_s_fpe: db 97, 114, 105, 116, 104, 109, 101, 116, 105, 99, 32, 101, 114, 114, 111, 114\n__l2_crash_s_ill: db 105, 108, 108, 101, 103, 97, 108, 32, 105, 110, 115, 116, 114, 117, 99, 116, 105, 111, 110\n__l2_crash_s_doverflow: db 32, 40, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 32, 111, 118, 101, 114, 102, 108, 111, 119, 41\n__l2_crash_s_roverflow: db 32, 40, 114, 101, 116, 117, 114, 110, 32, 115, 116, 97, 99, 107, 32, 111, 118, 101, 114, 102, 108, 111, 119, 32, 111, 114, 32, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 32, 117, 110, 100, 101, 114, 102, 108, 111, 119, 41\n__l2_crash_s_in: db 32, 105, 110, 32, 119, 111, 114, 100, 32\n__l2_crash_s_from: db 10, 32, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114, 111, 109, 32\n__l2_crash_s_depth: db 10, 100, 97, 116, 97, 32, 115, 116, 97, 99, 107, 58, 32\n__l2_crash_s_cells: db 32, 99, 101, 108, 108, 115, 10\nalign 8\n" type
+end
+
+word rt-rstack-fail
+    "__l2_rstack_fail:\n    mov rax, 1\n    mov rdi, 2\n    lea rsi, [rel __l2_rstack_msg]\n    mov rdx, 37\n    syscall\n    pop rsi\n    mov rdx, rsi\n.scan:\n    cmp byte [rdx], 10\n    je .found\n    inc rdx\n    jmp .scan\n.found:\n    sub rdx, rsi\n    inc rdx\n    mov rax, 1\n    mov rdi, 2\n    syscall\n    mov rax, 231\n    mov rdi, 134\n    syscall\n__l2_rstack_msg:\n    db 101,114,114,111,114,58,32,114,101,116,117,114,110,32,115,116,97,99,107,32,99,104,97,110,103,101,100,32,98,121,32,119,111,114,100,58,32\n" type
+end
+
+# ---- l2c's options for checks at run time and for eval ----------------------
+
+# addr n --: an option starting with --
+word long-option
+    with a n in
+        a @ n @ "--check-rstack" s= if opt-rs 1 ! ret end
+        a @ n @ "--check-dstack" s= if opt-ds 1 ! ret end
+        a @ n @ "--stack-guard" s= if opt-sg 1 ! ret end
+        a @ n @ "--crash-handler" s= if opt-ch 1 ! ret end
+        a @ n @ "--source-embed" s= if opt-se 1 ! ret end
+        a @ n @ "--word-table" s= if opt-wt 1 ! ret end
+        # (l2c's optimizer and cache, which l2s does without)
+        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or
+        a @ n @ "--no-dce" s= or if
+            ret
+        end
+        "unknown option (l2s takes -I DIR, -D NAME, --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed, --word-table and a file)" die
+    end
+end
+
+# addr n -- in: the inputs a stack effect's side counts (-1: "...")
+word fx-side-count
+    0
+    with s n c in
+        0
+        with i in
+            while i @ 2 + n @ < do
+                s @ i @ + 3 "..." s= if
+                    -1 ret
+                end
+                i i @ 1 + !
+            end
+        end
+        0 0
+        with st i in
+            while i @ n @ <= do
+                i @ n @ == if 1 else s @ i @ + c@ dup ',' == swap '|' == or end if
+                    st @ i @
+                    with x y in
+                        while x @ y @ < if s @ x @ + c@ 32 <= else 0 end do
+                            x x @ 1 + !
+                        end
+                        while y @ x @ > if s @ y @ + 1 - c@ 32 <= else 0 end do
+                            y y @ 1 - !
+                        end
+                        y @ x @ > if
+                            y @ x @ - 1 == if s @ x @ + c@ '*' == else 0 end not if
+                                c c @ 1 + !
+                            end
+                        end
+                    end
+                    st i @ 1 + !
+                end
+                i i @ 1 + !
+            end
+        end
+        c @
+    end
+end
+
+# addr n -- in found: the inputs of a stack effect written in a line's
+# comment (after its first #), its sides in brackets around ->
+word fx-comment-line
+    with s n in
+        0
+        with h in
+            while h @ n @ < if s @ h @ + c@ '#' != else 0 end do
+                h h @ 1 + !
+            end
+            h @ n @ >= if
+                0 0 ret
+            end
+            h @ 1 +
+            with p in
+                while p @ n @ < do
+                    s @ p @ + c@ '[' == if
+                        p @ 1 +
+                        with cl in
+                            while cl @ n @ < if s @ cl @ + c@ ']' != else 0 end do
+                                cl cl @ 1 + !
+                            end
+                            cl @ n @ >= if
+                                0 0 ret
+                            end
+                            cl @ 1 +
+                            with q in
+                                while q @ n @ < if s @ q @ + c@ 32 <= else 0 end do
+                                    q q @ 1 + !
+                                end
+                                q @ 2 + n @ <= if s @ q @ + 2 "->" s= else 0 end if
+                                    q q @ 2 + !
+                                    while q @ n @ < if s @ q @ + c@ 32 <= else 0 end do
+                                        q q @ 1 + !
+                                    end
+                                    q @ n @ < if s @ q @ + c@ '[' == else 0 end if
+                                        q @ 1 +
+                                        with c2 in
+                                            while c2 @ n @ < if s @ c2 @ + c@ ']' != else 0 end do
+                                                c2 c2 @ 1 + !
+                                            end
+                                            c2 @ n @ < if
+                                                s @ p @ + 1 + cl @ p @ - 1 - fx-side-count 1 ret
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    p p @ 1 + !
+                end
+            end
+        end
+        0 0
+    end
+end
+
+# addr n -- flag: a line of definition modifiers (inline, preserve,
+# runtime, priority N)
+word fx-modifier-line?
+    0 0
+    with s n i items in
+        while i @ n @ < if s @ i @ + c@ 32 <= else 0 end do
+            i i @ 1 + !
+        end
+        while i @ n @ < do
+            0
+            with m in
+                s @ i @ + n @ i @ - "inline" text-starts? if i i @ 6 + ! m 1 ! end
+                m @ not if s @ i @ + n @ i @ - "preserve" text-starts? if i i @ 8 + ! m 1 ! end end
+                m @ not if s @ i @ + n @ i @ - "runtime" text-starts? if i i @ 7 + ! m 1 ! end end
+                m @ not if
+                    s @ i @ + n @ i @ - "priority" text-starts? if
+                        i @ 8 +
+                        with j in
+                            j @ n @ >= if 1 else s @ j @ + c@ 32 > end if
+                                0 ret
+                            end
+                            while j @ n @ < if s @ j @ + c@ 32 <= else 0 end do
+                                j j @ 1 + !
+                            end
+                            j @ n @ < if s @ j @ + c@ '-' == else 0 end if
+                                j j @ 1 + !
+                            end
+                            j @ n @ >= if 1 else s @ j @ + c@ dup '0' < swap '9' > or end if
+                                0 ret
+                            end
+                            while j @ n @ < if s @ j @ + c@ dup '0' >= swap '9' <= and else 0 end do
+                                j j @ 1 + !
+                            end
+                            i j @ !
+                        end
+                        m 1 !
+                    end
+                end
+                m @ not if
+                    0 ret
+                end
+            end
+            items items @ 1 + !
+            while i @ n @ < if s @ i @ + c@ 32 <= else 0 end do
+                i i @ 1 + !
+            end
+        end
+        items @ 0 >
+    end
+end
+
+# addr n p-addr p-n -- flag: the text starts with p
+word text-starts?
+    with a n pa pn in
+        pn @ n @ > if
+            0 ret
+        end
+        a @ pn @ pa @ pn @ s=
+    end
+end
+
+# addr n -- flag: a "#NAME [" header line
+word fx-header-line?
+    with s n in
+        0
+        with h in
+            while h @ n @ < if s @ h @ + c@ '#' != else 0 end do
+                h h @ 1 + !
+            end
+            h @ n @ >= if
+                0 ret
+            end
+            h @ 1 + dup
+            with q ns in
+                while q @ n @ < if s @ q @ + c@ dup 32 > over '#' != and swap '[' != and else 0 end do
+                    q q @ 1 + !
+                end
+                q @ ns @ == q @ n @ >= or if
+                    0 ret
+                end
+                s @ q @ + c@ dup 32 != swap 9 != and if
+                    0 ret
+                end
+                while q @ n @ < if s @ q @ + c@ dup 32 == swap 9 == or else 0 end do
+                    q q @ 1 + !
+                end
+                q @ n @ < if s @ q @ + c@ '[' == else 0 end
+            end
+        end
+    end
+end
+
+# kw -- needs: the inputs of the definition the keyword at kw starts, from
+# its effect comment (on its line or in the comment block above; 0: none)
+word fx-needs
+    file @
+    with kw f in
+        f @ 0 == if
+            0 ret
+        end
+        f @ 40 + @ f @ 32 + @
+        with lo hi in
+            kw @ lo @ < kw @ hi @ >= or if
+                0 ret
+            end
+            41 16 * ct-alloc 0 kw @ kw @
+            with ls cnt st en in
+                while st @ lo @ > if st @ 1 - c@ '\n' != else 0 end do
+                    st st @ 1 - !
+                end
+                while en @ hi @ < if en @ c@ '\n' != else 0 end do
+                    en en @ 1 + !
+                end
+                ls @ st @ ! ls @ 8 + en @ st @ - ! cnt 1 !
+                st @ 1
+                with cline go in
+                    while go @ if cline @ lo @ > cnt @ 40 < and else 0 end do
+                        cline @ 1 - dup
+                        with pe ps in
+                            while ps @ lo @ > if ps @ 1 - c@ '\n' != else 0 end do
+                                ps ps @ 1 - !
+                            end
+                            ps @
+                            with t in
+                                while t @ pe @ < if t @ c@ 32 <= else 0 end do
+                                    t t @ 1 + !
+                                end
+                                t @ pe @ >= if 1 else t @ c@ '#' != end if
+                                    cnt @ 1 == if ps @ pe @ ps @ - fx-modifier-line? else 0 end not if
+                                        go 0 !
+                                    end
+                                end
+                                go @ if
+                                    ls @ cnt @ 16 * + ps @ ! ls @ cnt @ 16 * + 8 + pe @ ps @ - !
+                                    cnt cnt @ 1 + !
+                                    cline ps @ !
+                                end
+                            end
+                        end
+                    end
+                end
+                2 for
+                    r@ 2 ==
+                    with hdr in
+                        cnt @ for
+                            ls @ cnt @ r@ - 16 * +
+                            dup @ swap 8 + @
+                            with a n in
+                                hdr @ if a @ n @ fx-header-line? else 1 end if
+                                    a @ n @ fx-comment-line if
+                                        dup 0 < if drop 0 end
+                                        ret
+                                    end
+                                    drop
+                                end
+                            end
+                        end
+                    end
+                end
+                0
+            end
+        end
+    end
+end
+
+# The checks at a word's start and its returns.
+
+# entry --: a word's checks on entry (its label written; kw-addr is where
+# its name is in the source)
+word checks-enter
+    with e in
+        e @ @ e @ 8 + @ "_start" s= if
+            ret
+        end
+        opt-rs @ if
+            "    push r13" say
+            rs-on 1 !
+            rs-lab new-label !
+        end
+        opt-ds @ if
+            kw-addr @ fx-needs
+            dup 0 > if
+                "    lea rax, [r12 + " type 8 * 1 - put-dec "]" say
+            else
+                drop "    lea rax, [r12 - 1]" say
+            end
+            "    lea rcx, [rel dstack_top]" say
+            "    sub rax, rcx" say
+            "    cmp rax, 8388608" say
+            ds-lab new-label !
+            "    jb L2DS" type ds-lab @ put-dec nl
+            ds-on 1 !
+        end
+    end
+end
+
+# --: a return from the word (with --check-rstack, its return stack checked)
+word checks-ret
+    rs-on @ if
+        "    cmp r13, [rsp]" say
+        "    jne L2RS" type rs-lab @ put-dec nl
+        "    lea rsp, [rsp + 8]" say
+    end
+end
+
+# entry --: after the word: where its failed checks go
+word checks-leave
+    with e in
+        rs-on @ if
+            "L2RS" type rs-lab @ put-dec ":" say
+            "    call __l2_rstack_fail" say
+            e @ put-name-db
+            rs-on 0 ! rs-used 1 !
+        end
+        ds-on @ if
+            "L2DS" type ds-lab @ put-dec ":" say
+            "    call __l2_dstack_fail" say
+            e @ put-name-db
+            ds-on 0 !
+        end
+    end
+end
+
+# entry --: "db" the name's bytes and 10
+word put-name-db
+    "    db " type
+    dup @ swap 8 + @
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ put-dec "," type
+        end
+    end
+    "10" say
+end
+
+# --: the routines of the checks, in the program's text
+word put-check-routines
+    rs-used @ if
+        rt-rstack-fail
+    end
+    opt-sg @ if
+        rt-guard-page
+    end
+    opt-ds @ if
+        rt-dstack-fail
+    end
+    opt-ch @ if
+        opt-sg @ if rt-crash-install-guarded else rt-crash-install-plain end
+        rt-crash-handler
+    end
+    opt-sg @ opt-ch @ or opt-ds @ or if
+        "__l2_text_end:" say
+    end
+end
+
+# --: at the start: the guard pages and the crash handler installed
+word put-start-checks
+    opt-sg @ if
+        "    lea rdi, [rel dstack_guard]" say
+        "    call __l2_guard_page" say
+        "    lea rdi, [rel rstack_guard]" say
+        "    call __l2_guard_page" say
+    end
+    opt-ch @ if
+        "    call __l2_install_crash_handler" say
+    end
+end
+
+# entry -- addr n: the text of the label written for the definition
+word label-text
+    obuf @ swap 88 + @ +
+    0
+    with p n in
+        while p @ n @ + c@ ':' != do
+            n n @ 1 + !
+        end
+        p @ n @
+    end
+end
+
+# -- arr n: the entries with code (their labels written), in the order of
+# their code
+word coded-entries
+    nwords @ 8 * ct-alloc 0
+    with arr n in
+        nwords @ for
+            nwords @ r@ - 128 * dict +
+            dup 88 + @ 0 >= if
+                arr @ n @ 8 * + swap !
+                n n @ 1 + !
+            else
+                drop
+            end
+        end
+        # (their code's order is their labels' order in the output)
+        1
+        with i in
+            while i @ n @ < do
+                i @
+                with j in
+                    while j @ 0 > if arr @ j @ 1 - 8 * + @ 88 + @ arr @ j @ 8 * + @ 88 + @ > else 0 end do
+                        arr @ j @ 1 - 8 * + @ arr @ j @ 8 * + @
+                        arr @ j @ 1 - 8 * + swap ! arr @ j @ 8 * + swap !
+                        j j @ 1 - !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        arr @ n @
+    end
+end
+
+# --: the crash handler's messages and its table of the words' code
+# (their labels, in order, and names)
+word put-crash-data
+    rt-crash-messages
+    coded-entries
+    0
+    with arr n0 n in
+        # (_start is last, its own)
+        n0 @ for
+            arr @ n0 @ r@ - 8 * + @
+            with e in
+                e @ @ e @ 8 + @ "_start" s= not if
+                    arr @ n @ 8 * + e @ !
+                    n n @ 1 + !
+                end
+            end
+        end
+        "__l2_crash_words:" say
+        "    dq " type n @ 1 + put-dec nl
+        n @ for
+            n @ r@ -
+            with i in
+                "    dq " type arr @ i @ 8 * + @ label-text type ", __l2_crash_n" type i @ put-dec
+                ", " type arr @ i @ 8 * + @ 8 + @ put-dec nl
+            end
+        end
+        "    dq _start, __l2_crash_n" type n @ put-dec ", 6" say
+        n @ for
+            n @ r@ -
+            with i in
+                "__l2_crash_n" type i @ put-dec ": " type
+                arr @ i @ 8 * + @ dup @ swap 8 + @ put-db-bytes
+            end
+        end
+        "__l2_crash_n" type n @ put-dec ": " type "_start" put-db-bytes
+    end
+end
+
+# addr n --: "db" the bytes
+word put-db-bytes
+    "db " type
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ put-dec
+            r@ 1 > if
+                ", " type
+            end
+        end
+    end
+    nl
+end
+
+# -- arr n: the definitions in force (one of each name, not _start), by name
+word live-entries
+    nwords @ 8 * ct-alloc 0
+    with arr n in
+        nwords @ for
+            nwords @ r@ - 128 * dict +
+            with e in
+                e @ 80 + @ e @ @ e @ 8 + @ "_start" s= not and if
+                    arr @ n @ 8 * + e @ !
+                    n n @ 1 + !
+                end
+            end
+        end
+        1
+        with j in
+            while j @ n @ < do
+                j @
+                with m in
+                    while m @ 0 > if
+                        arr @ m @ 8 * + @ dup @ swap 8 + @
+                        arr @ m @ 1 - 8 * + @ dup @ swap 8 + @
+                        text<
+                    else
+                        0
+                    end
+                    do
+                        arr @ m @ 1 - 8 * + @ arr @ m @ 8 * + @
+                        arr @ m @ 1 - 8 * + swap ! arr @ m @ 8 * + swap !
+                        m m @ 1 - !
+                    end
+                end
+                j j @ 1 + !
+            end
+        end
+        # (one of each name)
+        0 0
+        with i k in
+            while i @ n @ < do
+                k @ 0 == if
+                    1
+                else
+                    arr @ k @ 1 - 8 * + @ dup @ swap 8 + @ arr @ i @ 8 * + @ dup @ swap 8 + @ s= not
+                end
+                if
+                    arr @ k @ 8 * + arr @ i @ 8 * + @ !
+                    k k @ 1 + !
+                end
+                i i @ 1 + !
+            end
+            arr @ k @
+        end
+    end
+end
+
+# -- arr n: those of them with code
+word coded-live
+    live-entries
+    0
+    with arr n k in
+        n @ for
+            arr @ n @ r@ - 8 * + @
+            with e in
+                e @ 88 + @ 0 >= if
+                    arr @ k @ 8 * + e @ !
+                    k k @ 1 + !
+                end
+            end
+        end
+        arr @ k @
+    end
+end
+
+# --: l2_word_table: the count, then (name, its length, its code) by name
+word put-word-table
+    coded-live
+    with arr n in
+        "global l2_word_table" say
+        "align 8" say
+        "l2_word_table:" say
+        "    dq " type n @ put-dec nl
+        n @ for
+            n @ r@ -
+            with i in
+                "    dq l2_wtab_name_" type i @ put-dec ", " type arr @ i @ 8 * + @ 8 + @ put-dec
+                ", " type arr @ i @ 8 * + @ label-text type nl
+            end
+        end
+        n @ for
+            n @ r@ -
+            with i in
+                "l2_wtab_name_" type i @ put-dec ": " type
+                arr @ i @ 8 * + @ dup @ swap 8 + @ put-db-bytes0
+            end
+        end
+    end
+end
+
+# addr n --: "db" the bytes and 0
+word put-db-bytes0
+    "db " type
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ put-dec ", " type
+        end
+    end
+    "0" say
+end
+
+# --: --source-embed: the input's text (l2_source_embed) and the catalog of
+# the definitions' sources (l2_source_catalog)
+word put-source-embed
+    "section .data" say
+    "global l2_source_embed" say
+    "global l2_source_embed_len" say
+    "align 8" say
+    "l2_source_embed:" say
+    0 files entry
+    dup 40 + @ swap 32 + @ over -
+    with a n in
+        0
+        with i in
+            while i @ n @ <= do
+                "    db " type
+                i @
+                with k in
+                    while k @ i @ 16 + < k @ n @ <= and do
+                        k @ i @ > if ", " type end
+                        "0x" type
+                        k @ n @ < if a @ k @ + c@ else 0 end
+                        dup 4 shr hex-digit emit 15 band hex-digit emit
+                        k k @ 1 + !
+                    end
+                end
+                nl
+                i i @ 16 + !
+            end
+        end
+        "align 8" say
+        "l2_source_embed_len:" say
+        "    dq " type n @ put-dec nl
+    end
+    live-entries
+    with arr n in
+        n @ 8 * ct-alloc 0
+        with srcs k in
+            n @ for
+                arr @ n @ r@ - 8 * + @
+                dup def-source
+                dup if
+                    srcs @ k @ 8 * + swap !
+                    arr @ k @ 8 * + swap !
+                    k k @ 1 + !
+                else
+                    drop drop
+                end
+            end
+            "global l2_source_catalog" say
+            "align 8" say
+            "l2_source_catalog:" say
+            "    dq " type k @ put-dec nl
+            k @ for
+                k @ r@ -
+                with i in
+                    "    dq l2_srccat_name_" type i @ put-dec ", " type arr @ i @ 8 * + @ 8 + @ put-dec
+                    ", l2_srccat_src_" type i @ put-dec ", " type srcs @ i @ 8 * + @ @ put-dec nl
+                end
+            end
+            k @ for
+                k @ r@ -
+                with i in
+                    "l2_srccat_name_" type i @ put-dec ":" say
+                    arr @ i @ 8 * + @ dup @ swap 8 + @ put-db32
+                    "l2_srccat_src_" type i @ put-dec ":" say
+                    srcs @ i @ 8 * + @ str-text put-db32
+                end
+            end
+        end
+    end
+end
+
+# addr n --: the bytes and 0, 32 to a "db" line
+word put-db32
+    with a n in
+        0
+        with i in
+            while i @ n @ <= do
+                "    db " type
+                i @
+                with k in
+                    while k @ i @ 32 + < k @ n @ <= and do
+                        k @ i @ > if ", " type end
+                        k @ n @ < if a @ k @ + c@ else 0 end put-dec
+                        k k @ 1 + !
+                    end
+                end
+                nl
+                i i @ 32 + !
+            end
+        end
+    end
+end
+
 # ---- Events --------------------------------------------------------------
 #
 # An event is a map {event, timestamp_ns, payload}; a subscription a word
@@ -17702,6 +18436,7 @@ word compile-word
     tok-len @ 0 == if
         "word without a name" fail
     end
+    kw-addr tok @ !
     wordno nwords @ !
     last-on on @ !
     last-nrefs nrefs @ !
@@ -17718,6 +18453,7 @@ word compile-word
         ret
     end
     put-def-label
+    last-entry @ checks-enter
     wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
     check-regular
     in-rword 1 ! ct-taint 0 !
@@ -17725,7 +18461,9 @@ word compile-word
     last-entry @ lab-check
     last-entry @ 104 + @ 64 + cur @ !
     in-rword 0 !
+    checks-ret
     "    ret" say
+    last-entry @ checks-leave
     # (a word that uses a compile-only word is compile-only too: l2c
     # rejects it only where the program would run it)
     ct-taint @ if
@@ -18456,6 +19194,7 @@ word put-start
     "    mov [rel sys_argv], rsi" say
     "    lea r12, [rel dstack_top]" say
     "    lea r13, [rel rstack_top]" say
+    put-start-checks
     "    call w_main" say
     "    xor edi, edi" say
     "    lea rcx, [rel dstack_top]" say
@@ -18479,6 +19218,7 @@ word epilogue
     else
         put-start
     end
+    put-check-routines
     "section .data" say
     nstrings @ for
         nstrings @ r@ -
@@ -18494,6 +19234,15 @@ word epilogue
         end
     end
     ct-data ct-data-n @ type
+    opt-ch @ if
+        put-crash-data
+    end
+    opt-wt @ if
+        put-word-table
+    end
+    opt-se @ if
+        put-source-embed
+    end
     "section .bss" say
     nbss @ for
         nbss @ r@ -
@@ -18509,13 +19258,23 @@ word epilogue
         "section .bss" say
     end
     ct-bss ct-bss-n @ type
+    opt-ch @ if
+        "alignb 16" say
+        "__l2_crash_stack: resb 16384" say
+    end
     # (compile-time code's bss in place of the runtime's has its symbols)
     bss-set @ if
         "l2_c_stacks: resq 2" say
         ret
     end
+    opt-sg @ if
+        "dstack_guard: resb 8192" say
+    end
     "dstack: resb 8388608" say
     "dstack_top:" say
+    opt-sg @ if
+        "rstack_guard: resb 8192" say
+    end
     "rstack: resb 8388608" say
     "rstack_top:" say
     "global print_buf" say
@@ -18579,12 +19338,14 @@ word main
                 else take @ 2 == if
                     a @ n @ add-define
                     take 0 !
+                else opt @ '-' == if
+                    a @ n @ long-option
                 else opt @ 'I' == if
                     n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
                 else opt @ 'D' == if
                     n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
                 else opt @ 0 != if
-                    "unknown option (l2s takes -I DIR, -D NAME and a file)" die
+                    "unknown option (l2s takes -I DIR, -D NAME, l2c's --check-rstack, --check-dstack, --stack-guard, --crash-handler, --source-embed and --word-table, and a file)" die
                 else input @ 0 != if
                     "more than one input file" die
                 else

@@ -104,6 +104,11 @@
     add r12, 8
     or [r12], rax
 } ;
+:asm bxor {
+    mov rax, [r12]
+    add r12, 8
+    xor [r12], rax
+} ;
 
 # x n -- x shifted left (right) by n bits
 :asm shl {

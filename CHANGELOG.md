@@ -92,6 +92,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   l2c's optimizer or cache. It has l2c's events (`on-event`, `ct-event-*`,
   `event-*`, the `word.compile.begin` and `compile` events) and `repr`: 289 test
   programs compile with l2s.
+- `selfhost/l2s.sl` has `ct-definition-clone-by-name`, `-rename-by-name` and
+  `-predeclare-all`, `ct-parser-get-pos` and `-set-pos` (to the input's end, where
+  `ct-parser-inject` puts text compiled after the input, and back), so `lambda.sl`
+  works, and `ct-rng-seed`, `-int` and `-range` with l2c's numbers: 293 test
+  programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

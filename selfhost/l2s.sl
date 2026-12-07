@@ -208,6 +208,12 @@ inline word nsubs 0x20000570 end        # events: the subscriptions, the last
 inline word sub-id 0x20000578 end       # one's number, events turned off
 inline word events-off 0x20000580 end
 inline word out-fd 0x20000588 end       # where the assembly is written
+inline word tok-count 0x20000590 end    # the tokens read (the parser's
+inline word at-end 0x20000598 end       # position), injecting at the input's
+inline word tail-n 0x200005a0 end       # end, and the text injected there
+inline word rng-index 0x200005a8 end    # ct-rng-*: the state's next number,
+inline word rng-ready 0x200005b0 end    # seeded
+inline word nalias 0x200005b8 end       # names given to definitions' labels
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -277,6 +283,9 @@ inline word asm-jit 0x56bc0000 end      # (see njit)
 inline word asm-scr 0x56c00000 end      # a call's cells, a batch's labels
 inline word asm-cmd 0x56c80000 end      # a command and its arguments
 inline word fault-stack 0x56d00000 end  # the stack a fault is handled on
+inline word tail 0x56d20000 end         # (see tail-n)
+inline word mt-state 0x56f00000 end     # (see rng-index)
+inline word aliases 0x56f10000 end      # (see nalias): name, entry
 inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
                                         # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
@@ -598,6 +607,9 @@ word token
         end
     end
     tok-len cur @ tok @ - !
+    tok-len @ if
+        tok-count tok-count @ 1 + !
+    end
 end
 
 # a1 n1 a2 n2 -- flag
@@ -1381,7 +1393,8 @@ word rename-labels
     nwords @ for
         nwords @ r@ - 128 * dict +
         with e in
-            e @ 88 + @ 0 >= e @ 80 + @ not and if
+            # (a definition renamed by compile-time code: its label too)
+            e @ 88 + @ 0 >= e @ 80 + @ not e @ 112 + @ 64 band or and if
                 e @ 96 + @
                 with k in
                     k @ 52 >= if
@@ -6357,6 +6370,7 @@ word ct-kind-error
         [8] => "compile-time code: expected a map"
         [9] => "compile-time code: expected a rewrite handle"
         [10] => "compile-time code: expected a token hook handle"
+        [11] => "compile-time code: expected a definition handle"
         [_] => "compile-time code: a value of the wrong kind"
     end
     fail-tok
@@ -10977,10 +10991,13 @@ end
 
 # --: ct-parser-remaining: the tokens left (a quotation counted as l2c
 # reads it)
-word b-remaining
+word b-remaining remaining-count cpush-int end
+
+# -- n: the tokens left in the input (none of them read)
+word remaining-count
     flush-direct
-    lex-state 0
-    with c e l d mf t n tl cnt in
+    tok-count @ lex-state 0
+    with tc c e l d mf t n tl cnt in
         begin
             token
             tok-len @ 0 == if
@@ -10993,7 +11010,41 @@ word b-remaining
             end
         again
         c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
-        cnt @ cpush-int
+        tok-count tc @ !
+        cnt @
+    end
+end
+
+# ct-parser-set-pos [* | pos] -> [* | old-pos]: l2s moves to the input's
+# end (where ct-parser-inject puts text, compiled after the input) and back
+word b-set-pos
+    cpop-int tok-count @
+    with p old in
+        p @ old @ == if
+            at-end 0 !
+        else
+            p @ old @ remaining-count + == if
+                at-end 1 !
+            else
+                "ct-parser-set-pos: l2s moves only to the input's end and back" fail-tok
+            end
+        end
+        old @ cpush-int
+    end
+end
+
+# --: the text compile-time code injected at the input's end, compiled
+# after the input
+word compile-tail
+    while tail-n @ 0 > do
+        tail-n @ ct-alloc tail-n @
+        with t n in
+            tail t @ n @ copy-bytes
+            tail-n 0 ! at-end 0 !
+            cur t @ ! src-end t @ n @ + ! lineno 1 ! file 0 files entry ! mfloor mdepth @ !
+            compile-top
+            file 0 !
+        end
     end
 end
 
@@ -12544,6 +12595,9 @@ word repr-value
             k @ 9 == if "<RewriteHandle " else "<TokenHookHandle " end tb-append
             v @ tb-dec '>' tb-byte tb-json-made ret
         end
+        k @ 11 == if
+            ct-tb-n @ "<DefinitionHandle " tb-append v @ def-handle-id tb-dec '>' tb-byte tb-json-made ret
+        end
         k @ 2 == if
             '[' tb-byte
             0
@@ -12609,6 +12663,289 @@ word b-repr
     with s in
         cpop repr-value
         1 s @ tb-take cpush
+    end
+end
+
+# ---- ct-rng-*: Python's Mersenne Twister, as l2c's -------------------------
+
+# a b -- flag: a below b, as unsigned numbers
+word u-below
+    1 63 shl bxor swap 1 63 shl bxor swap <
+end
+
+# s --: the state from one 32-bit number
+word rng-genrand
+    mt-state swap !
+    1
+    with i in
+        while i @ 624 < do
+            mt-state i @ 1 - 8 * + @
+            dup 30 shr bxor 1812433253 * i @ + 0xffffffff band
+            mt-state i @ 8 * + swap !
+            i i @ 1 + !
+        end
+    end
+    rng-index 624 !
+end
+
+# key n --: the state from an array of 32-bit numbers
+word rng-by-array
+    19650218 rng-genrand
+    1 0
+    with key len i j in
+        624 len @ max for
+            mt-state i @ 1 - 8 * + @
+            dup 30 shr bxor 1664525 * mt-state i @ 8 * + @ bxor
+            key @ j @ 8 * + @ + j @ + 0xffffffff band
+            mt-state i @ 8 * + swap !
+            i i @ 1 + ! j j @ 1 + !
+            i @ 624 >= if
+                mt-state mt-state 623 8 * + @ ! i 1 !
+            end
+            j @ len @ >= if
+                j 0 !
+            end
+        end
+        623 for
+            mt-state i @ 1 - 8 * + @
+            dup 30 shr bxor 1566083941 * mt-state i @ 8 * + @ bxor
+            i @ - 0xffffffff band
+            mt-state i @ 8 * + swap !
+            i i @ 1 + !
+            i @ 624 >= if
+                mt-state mt-state 623 8 * + @ ! i 1 !
+            end
+        end
+        mt-state 0x80000000 !
+        rng-index 624 !
+    end
+end
+
+# seed --: as Python's random.seed(seed) for 0 <= seed < 2**64
+word rng-seed
+    asm-scr
+    with sd key in
+        key @ sd @ 0xffffffff band !
+        key @ 8 + sd @ 32 shr 0xffffffff band !
+        key @ key @ 8 + @ if 2 else 1 end rng-by-array
+        rng-ready 1 !
+    end
+end
+
+# -- n: the next 32 bits
+word rng-next
+    rng-ready @ not if
+        0x1A2B3C4D rng-seed
+    end
+    rng-index @ 624 >= if
+        0
+        with i in
+            while i @ 624 < do
+                mt-state i @ 8 * + @ 0x80000000 band
+                mt-state i @ 1 + 624 % 8 * + @ 0x7fffffff band bor
+                dup 1 shr swap 1 band if 0x9908b0df else 0 end bxor
+                mt-state i @ 397 + 624 % 8 * + @ bxor
+                mt-state i @ 8 * + swap !
+                i i @ 1 + !
+            end
+        end
+        rng-index 0 !
+    end
+    mt-state rng-index @ 8 * + @
+    rng-index rng-index @ 1 + !
+    dup 11 shr bxor
+    dup 7 shl 0x9d2c5680 band bxor
+    dup 15 shl 0xefc60000 band bxor
+    dup 18 shr bxor
+    0xffffffff band
+end
+
+# k -- n: k random bits (1 <= k <= 64)
+word rng-bits
+    dup 32 <= if
+        rng-next swap 32 swap - shr ret
+    end
+    rng-next swap rng-next swap 64 swap - shr 32 shl bor
+end
+
+# n -- m: a random number below n (unsigned, 1 <= n <= 2**63)
+word rng-below
+    0 over
+    with n k v in
+        while v @ 0 != do
+            k k @ 1 + ! v v @ 1 shr !
+        end
+        k @ rng-bits
+        begin
+            dup n @ u-below if
+                ret
+            end
+            drop k @ rng-bits
+        again
+    end
+end
+
+word b-rng-int
+    cpop-int
+    dup 0 <= if
+        "ct-rng-int: bound must be > 0" fail-tok
+    end
+    rng-below cpush-int
+end
+
+word b-rng-range
+    cpop-int cpop-int
+    with hi lo in
+        lo @ hi @ > if
+            "ct-rng-range: lo must be <= hi" fail-tok
+        end
+        hi @ lo @ - 1 +
+        dup 0 == over 1 63 shl swap u-below or if
+            "ct-rng-range: the range is wider than 2**63 (not supported by the C compiler)" fail-tok
+        end
+        rng-below lo @ + cpush-int
+    end
+end
+
+# ---- Cloning and renaming definitions ---------------------------------------
+
+# entry -- n: a definition's handle's number
+word def-handle-id dict - 128 / 1 + end
+
+# entry addr n --: a name for the entry's runtime label, from the end on
+word add-alias
+    with e a n in
+        aliases nalias @ 16 * +
+        dup a @ n @ ct-str !
+        8 + e @ !
+        nalias nalias @ 1 + !
+    end
+end
+
+# addr n -- entry: the entry, unlinked from its name's chain
+word unlink-entry
+    with e in
+        e @ @ e @ 8 + @ bucket
+        with b in
+            b @ @ e @ == if
+                b @ e @ 64 + @ ! ret
+            end
+            b @ @
+            with p in
+                while p @ 0 != do
+                    p @ 64 + @ e @ == if
+                        p @ 64 + e @ 64 + @ ! ret
+                    end
+                    p p @ 64 + @ !
+                end
+            end
+        end
+    end
+end
+
+# entry addr n --: the entry under a new name (at the head of its chain)
+word link-entry
+    with e a n in
+        e @ a @ n @ ct-str str-text drop !
+        e @ 8 + n @ !
+        a @ n @ bucket
+        with b in
+            e @ 64 + b @ @ !
+            b @ e @ !
+        end
+    end
+end
+
+# ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
+word b-clone
+    cpop-text cpop-text find-name
+    with na nn e in
+        e @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        nwords @ 128 * dict +
+        with c in
+            e @ c @ 128 copy-bytes
+            nwords nwords @ 1 + !
+            c @ na @ nn @ link-entry
+            c @ 88 + -1 !
+            c @ 80 + 0 !
+            c @ 96 + 0 !
+            na @ nn @ reselect
+            e @ 88 + @ 0 >= if
+                e @ na @ nn @ add-alias
+            end
+            11 c @ cpush 1 cpush-int
+        end
+    end
+end
+
+# ct-definition-rename-by-name [*, name | new-name] -> [* | ok]
+word b-rename
+    cpop-text cpop-text find-name
+    with na nn e in
+        e @ 0 == if
+            0 cpush-int ret
+        end
+        e @ @ e @ 8 + @
+        with oa on in
+            e @ unlink-entry
+            e @ na @ nn @ link-entry
+            oa @ on @ reselect
+            na @ nn @ reselect
+            e @ 88 + @ 0 >= if
+                # (its label, renamed at the end, under the new name too)
+                e @ 112 + dup @ 64 bor !
+                e @ na @ nn @ add-alias
+            end
+        end
+        1 cpush-int
+    end
+end
+
+# --: the aliases' labels (NAME equ the entry's label)
+word put-aliases
+    nalias @ for
+        aliases nalias @ r@ - 16 * +
+        with al in
+            al @ @ str-text put-name " equ " type
+            obuf @ al @ 8 + @ 88 + @ +
+            with p in
+                while p @ c@ ':' != do
+                    p @ c@ emit p p @ 1 + !
+                end
+            end
+            nl
+        end
+    end
+end
+
+# ---- ct-definition-predeclare-all -------------------------------------------
+
+# --: each word the input defines from here on, not defined yet, defined
+# now for compile-time code (its body compiled when it runs); its own
+# definition, when the parser reaches it, takes its place
+word b-predeclare
+    flush-direct
+    tok-count @ lex-state
+    with tc c e l d mf t n tl in
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            "word" tok= if
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                tok @ tok-len @ find-name 0 == control-word? not and if
+                    add-word dup ct-record publish
+                end
+            end
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count tc @ !
     end
 end
 
@@ -13242,6 +13579,10 @@ word ct-builtin-id
         ["ct-event-subscribe"] => 255 ["ct-event-unsubscribe"] => 256 ["ct-event-emit"] => 257
         ["ct-event-emit-object"] => 258 ["ct-event-enabled?"] => 259 ["ct-event-set-enabled"] => 260
         ["ct-event-stream-enabled?"] => 261 ["ct-event-stream-set-enabled"] => 262 ["repr"] => 263
+        ["ct-parser-get-pos"] => 264 ["ct-parser-set-pos"] => 265
+        ["ct-rng-seed"] => 266 ["ct-rng-int"] => 267 ["ct-rng-range"] => 268
+        ["ct-definition-clone-by-name"] => 269 ["ct-definition-rename-by-name"] => 270
+        ["ct-definition-predeclare-all"] => 271
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -13962,6 +14303,12 @@ word b-inject
                 "ct-parser-inject: a value that is not a token" fail-tok
             end
             ct-render 32 tb-byte
+        end
+        at-end @ if
+            ct-tb s @ + tail tail-n @ + ct-tb-n @ s @ - copy-bytes
+            tail-n tail-n @ ct-tb-n @ s @ - + !
+            ct-tb-n s @ !
+            ret
         end
         s @ tb-take str-text over + push-input
     end
@@ -14976,6 +15323,14 @@ word ct-builtin
         [261] => 0 cpush-int
         [262] => cpop drop drop 0 cpush-int
         [263] => b-repr
+        [264] => tok-count @ cpush-int
+        [265] => b-set-pos
+        [266] => cpop-int rng-seed
+        [267] => b-rng-int
+        [268] => b-rng-range
+        [269] => b-clone
+        [270] => b-rename
+        [271] => b-predeclare
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -15816,6 +16171,7 @@ end
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
 word epilogue
+    put-aliases
     put-syscall
     own-start @ if
         # (main by that name, for the :asm _start, which calls it)
@@ -15952,6 +16308,7 @@ word main
             "<stdin>" 0 compile-file
         end
     end
+    compile-tail
     check-refs
     "main" tok-len swap ! tok swap !
     find-word 0 == if

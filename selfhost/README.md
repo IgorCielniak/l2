@@ -131,20 +131,23 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 289 of the repository's test programs compile with it and print what they should.
+- 293 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
-Some of l2c's compile-time API: the rest of `ct-definition-*` (handles, cloning, renaming, effects,
-`predeclare-all`), the parser's positions, compile-error recovery (`compiler.error`
-and `ct-recovery-*`), and calls of C functions at compile time. A compile-time word
+Some of l2c's compile-time API: the rest of `ct-definition-*` (the words that
+take a definition's handle, effects), positions other than the input's end for
+`ct-parser-set-pos`, compile-error recovery (`compiler.error` and `ct-recovery-*`),
+and calls of C functions at compile time. A compile-time word
 that uses one of them is an error when it runs.
 
 Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
 `-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the
 `word.compile.begin` and `compile` events of each definition; `repr` gives l2c's
-JSON.
+JSON. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
+`ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
+does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.
 
 `:asm` words (and `syscall`) run at compile time as in l2c: `nasm` assembles a body
 the first time it runs, into memory of l2s's own, where the labels of the output's

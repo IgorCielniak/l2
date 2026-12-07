@@ -101,6 +101,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   memfd that a helper process linked with libc and libm maps at the same addresses,
   finding each function with `dlsym` and running the call l2s assembles: 297 test
   programs compile with l2s.
+- `selfhost/l2s.sl` recovers from an unknown word, in compile-time code or called
+  by a definition, as l2c does: `compiler.error` is published with the
+  diagnostic, restore points and the attempt, and a handler can register
+  definitions with `ct-definition-register-source` and resume (`ct-recovery-*`,
+  `diagnostic-*`), up to the retry limit: 303 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

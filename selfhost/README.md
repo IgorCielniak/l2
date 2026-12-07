@@ -131,16 +131,23 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 297 of the repository's test programs compile with it and print what they should.
+- 303 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
 Some of l2c's compile-time API: the rest of `ct-definition-*` (the words that
 take a definition's handle, effects), positions other than the input's end for
-`ct-parser-set-pos`, and compile-error recovery (`compiler.error` and
-`ct-recovery-*`). A compile-time word
-that uses one of them is an error when it runs.
+`ct-parser-set-pos`, the tokenizer, parser sessions and checkpoints, raising
+diagnostics, and token origins. A compile-time word that uses one of them is an
+error when it runs.
+
+Compile-error recovery works as in l2c for an unknown word, in compile-time code
+or called by a definition: it is published as `compiler.error` with its
+diagnostic, a handler can register definitions (`ct-definition-register-source`)
+and resume (`ct-recovery-*`), and the word is looked up again, up to the retry
+limit. A definition registered is seen by compile-time code at once, and its code
+is compiled after the input.
 
 Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
 `-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the

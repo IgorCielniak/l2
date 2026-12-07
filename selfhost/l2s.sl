@@ -232,6 +232,15 @@ inline word nalias 0x200005b8 end       # names given to definitions' labels
 inline word mem-fd 0x200005c0 end       # the memfd of l2s's memory (-1:
 inline word helper-in 0x200005c8 end    # private), the helper's replies and
 inline word helper-out 0x200005d0 end   # requests (see extern-run)
+inline word rec-limit 0x200005d8 end    # the retry limit of error recovery
+inline word rec-chain 0x200005e0 end    # the stage of a chain of attempts
+inline word rec-attempt 0x200005e8 end  # (0: none), its attempt and limit
+inline word rec-chain-limit 0x200005f0 end
+inline word rec-active 0x200005f8 end   # the stage of the error being
+inline word rec-resume 0x20000600 end   # dispatched (0: none), whether a
+inline word rec-point 0x20000608 end    # handler resumed, the point chosen
+inline word npoints 0x20000610 end      # restore points made, the last id
+inline word rec-next 0x20000618 end
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -306,6 +315,7 @@ inline word mt-state 0x56f00000 end     # (see rng-index)
 inline word aliases 0x56f10000 end      # (see nalias): name, entry
 inline word cap-buf 0x56f20000 end      # an extern's call, as text
 inline word helper-io 0x56f30000 end    # a request to the helper
+inline word rpoints 0x56f40000 end      # the last 64 restore points
 inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
                                         # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
@@ -1291,17 +1301,22 @@ end
 
 # The words used and never defined: an error.
 word check-refs
-    nrefs @ for
-        nrefs @ r@ - refs entry
-        with e in
-            e @ @ e @ 8 + @ find-name
-            dup 0 == if
-                "unknown word" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+    0
+    with i in
+        while i @ nrefs @ < do
+            i @ refs entry
+            with e in
+                e @ @ e @ 8 + @ find-name
+                dup 0 == if
+                    drop e @ ref-unknown
+                    e @ @ e @ 8 + @ find-name
+                end
+                32 + @
+                dup 1 == swap 5 == or if
+                    "used before its definition" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+                end
             end
-            32 + @
-            dup 1 == swap 5 == or if
-                "used before its definition" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
-            end
+            i i @ 1 + !
         end
     end
 end
@@ -7083,7 +7098,7 @@ word ct-late
                 b @ ct-builtin ret
             end
         end
-        "unknown word in compile-time code" nm @ str-text file @ tok-line @ fail-at
+        nm @ ct-unknown
     end
 end
 
@@ -13271,6 +13286,346 @@ word extern-run
     end
 end
 
+# ---- Compile-error recovery -------------------------------------------------
+#
+# As in l2c, an error a handler may repair (an unknown word in compile-time
+# code, or one a definition calls) is published as compiler.error (and
+# compiler.error.CATEGORY) while someone listens: the handler can register
+# definitions (ct-definition-register-source) and resume, and the word is
+# looked up again, until the retry limit of the chain of attempts.  A
+# definition registered gets a compile-time meaning at once and its code
+# after the input, as text ct-parser-inject puts there.
+
+# A restore point (48 bytes): its id, stage (1 parse, 2 emit), position,
+# lexeme, line and column.
+
+# stage -- addr n
+word rec-stage-name
+    1 == if
+        "parse"
+    else
+        "emit"
+    end
+end
+
+# stage -- id: a restore point at the token
+word point-add
+    rec-next @ 1 + tok-count @ 1 +
+    over over < if
+        swap
+    end
+    drop
+    rpoints npoints @ 63 band 48 * +
+    with st id p in
+        rec-next id @ !
+        p @ id @ !
+        p @ 8 + st @ !
+        p @ 16 + tok-count @ !
+        p @ 24 + tok @ tok-len @ ct-str !
+        p @ 32 + tok-line @ !
+        tok @
+        with q in
+            file @ 0 != if
+                while q @ file @ 40 + @ > if q @ 1 - c@ '\n' != else 0 end do
+                    q q @ 1 - !
+                end
+            end
+            p @ 40 + tok @ q @ - 1 + !
+        end
+        npoints npoints @ 1 + !
+        id @
+    end
+end
+
+# id -- point (0: none)
+word point-find
+    with id in
+        npoints @ 64 > if 64 else npoints @ end
+        for
+            rpoints npoints @ r@ - 63 band 48 * +
+            dup @ id @ == if
+                ret
+            end
+            drop
+        end
+        0
+    end
+end
+
+# point -- map
+word point-value
+    map-make
+    with p m in
+        m @ "id" 0 p @ @ map-sput
+        m @ "stage" 1 p @ 8 + @ rec-stage-name ct-str map-sput
+        m @ "pos" 0 p @ 16 + @ map-sput
+        m @ "lexeme" 1 p @ 24 + @ map-sput
+        m @ "line" 0 p @ 32 + @ map-sput
+        m @ "column" 0 p @ 40 + @ map-sput
+        m @
+    end
+end
+
+# -- map: the chain's attempt and limit
+word rec-progress
+    map-make
+    dup "attempt" 0 rec-attempt @ map-sput
+    dup "limit" 0 rec-chain-limit @ map-sput
+end
+
+# msg stage ca cn ka kn -- map: a diagnostic (msg: a string)
+word diag-make
+    map-make
+    with m st ca cn ka kn d in
+        d @ "diagnostic" 0 1 map-sput
+        d @ "severity" 1 "error" ct-str map-sput
+        d @ "code" 1 ca @ cn @ ct-str map-sput
+        d @ "category" 1 ka @ kn @ ct-str map-sput
+        d @ "phase" 1 st @ 1 == if "ct-execution" else "emit" end ct-str map-sput
+        d @ "message" 1 m @ map-sput
+        d @ "primary" 7 0 map-sput
+        d @ "related" 2 list-make map-sput
+        d @
+    end
+end
+
+# payload category --: compiler.error.CATEGORY and compiler.error
+word rec-publish
+    with pl ka in
+        ct-tb-n @
+        with s in
+            "compiler.error." tb-append ka @ str-text tb-append
+            s @ tb-take str-text pl @ ev-publish
+        end
+        "compiler.error" pl @ ev-publish
+    end
+end
+
+# msg stage ca cn ka kn -- flag: the error dispatched to handlers, and one
+# of them resumed (the caller tries again)
+word recover
+    with m st ca cn ka kn in
+        nsubs @ 0 == events-off @ or if
+            0 ret
+        end
+        m @ st @ ca @ cn @ ka @ kn @ diag-make
+        ka @ kn @ ct-str
+        with d kat in
+            rec-chain @ st @ == rec-active @ 0 == and if
+                rec-attempt @ rec-chain-limit @ >= if
+                    # (the retry limit reached: published as terminal)
+                    rec-chain 0 !
+                    map-make
+                    with pl in
+                        pl @ "diagnostic" 8 d @ map-sput
+                        pl @ "recoverable" 0 0 map-sput
+                        pl @ "terminal" 0 1 map-sput
+                        pl @ kat @ rec-publish
+                    end
+                    0 ret
+                end
+            else
+                rec-chain st @ ! rec-attempt 0 ! rec-chain-limit rec-limit @ !
+            end
+            rec-attempt rec-attempt @ 1 + !
+            st @ point-add
+            rec-active @ rec-resume @ rec-point @ map-make
+            with id sva svr svp pl in
+                pl @ "diagnostic" 8 d @ map-sput
+                pl @ "recoverable" 0 1 map-sput
+                pl @ "recovery" 8 rec-progress map-sput
+                pl @ "restore-point-id" 0 id @ map-sput
+                pl @ "restore-point" 8 id @ point-find point-value map-sput
+                rec-active st @ ! rec-resume 0 ! rec-point id @ !
+                pl @ kat @ rec-publish
+                rec-resume @
+                rec-active sva @ ! rec-resume svr @ ! rec-point svp @ !
+                dup not if
+                    rec-chain 0 !
+                end
+            end
+        end
+    end
+end
+
+# id word-addr word-n --: an integer restore-point id popped
+word cpop-point-id
+    with wa wn in
+        cpop
+        with k v in
+            k @ 0 != if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects an integer restore-point id, got " tb-append
+                    k @ match
+                        [0] => "int" [1] => "str" [2] => "list" [7] => "nil" [8] => "map"
+                        [_] => "a value of another kind"
+                    end
+                    tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            v @
+        end
+    end
+end
+
+word b-rec-list
+    list-make
+    with l in
+        npoints @ 64 > if 64 else npoints @ end
+        for
+            l @ 8 rpoints npoints @ r@ - 63 band 48 * + point-value list-push
+        end
+        2 l @ cpush
+    end
+end
+
+word b-rec-get
+    "ct-recovery-get-restore-point" cpop-point-id
+    dup point-find
+    with id p in
+        p @ 0 == if
+            ct-tb-n @
+            with s in
+                "[recovery-restore-point-invalid] unknown restore point " tb-append id @ tb-dec
+                s @ tb-take str-text fail-tok
+            end
+        end
+        8 p @ point-value cpush
+    end
+end
+
+word b-rec-jump
+    "ct-recovery-jump" cpop-point-id
+    dup point-find
+    with id p in
+        rec-active @ 0 == if
+            "[recovery-operation-unavailable] ct-recovery-jump is only available while a recoverable error is being dispatched" fail-tok
+        end
+        p @ 0 == if 1 else p @ 8 + @ rec-active @ != end if
+            ct-tb-n @
+            with s in
+                "[recovery-restore-point-invalid] restore point " tb-append id @ tb-dec
+                " is not valid for this error" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+        rec-point id @ !
+    end
+end
+
+word b-rec-resume
+    rec-active @ 0 == if
+        "[recovery-operation-unavailable] ct-recovery-resume is only available while a recoverable error is being dispatched" fail-tok
+    end
+    rec-resume 1 !
+    1 cpush-int
+end
+
+word b-rec-get-limit rec-limit @ cpush-int end
+
+word b-rec-set-limit
+    cpop
+    with k v in
+        k @ 0 != if 1 else v @ 1 < end if
+            "ct-recovery-set-retry-limit expects a positive integer" fail-tok
+        end
+        rec-limit @ cpush-int
+        rec-limit v @ !
+    end
+end
+
+# addr n --: diagnostic-FIELD: the field of a diagnostic (nil: none)
+word b-diag-field
+    with a n in
+        cpop
+        with k m in
+            k @ 8 != if
+                "a diagnostic-* word expects a diagnostic map" fail-tok
+            end
+            m @ a @ n @ map-lookup drop cpush
+        end
+    end
+end
+
+# ct-definition-register-source: the text's words defined (seen at once by
+# compile-time code), their code compiled after the input; their handles
+word b-register-source
+    flush-direct
+    cpop-text ct-str str-text
+    tok-count @ lex-state list-make
+    with ta tn tc c e l d mf t n tl hs in
+        cur ta @ ! src-end ta @ tn @ + ! lineno 1 ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            "word" tok= if
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                control-word? not if
+                    add-word dup ct-record dup publish
+                    hs @ 11 rot list-push
+                end
+            end
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count tc @ !
+        ta @ tail tail-n @ + tn @ copy-bytes
+        tail tail-n @ + tn @ + '\n' c!
+        tail-n tail-n @ tn @ + 1 + !
+        2 hs @ cpush
+    end
+end
+
+# name --: an unknown word in compile-time code, dispatched (see recover)
+# and looked up again when a handler resumes
+word ct-unknown
+    with nm in
+        ct-tb-n @
+        with s in
+            "unknown word '" tb-append nm @ str-text tb-append "' during compile-time execution" tb-append
+            s @ tb-take
+        end
+        1 "ct-word-unavailable" "ct_execution_error" recover if
+            nm @ str-text find-name 0 != if
+                rec-chain 0 !
+            end
+            nm @ ct-late ret
+        end
+        "unknown word in compile-time code" nm @ str-text file @ tok-line @ fail-at
+    end
+end
+
+# ref --: a word a definition calls that is not defined, dispatched (see
+# recover) and looked up again (the definitions registered compiled) when a
+# handler resumes
+word ref-unknown
+    with e in
+        begin
+            # (at the call: the place of the handlers' errors)
+            file e @ 16 + @ ! tok-line e @ 24 + @ !
+            tok e @ @ ! tok-len e @ 8 + @ !
+            ct-tb-n @
+            with s in
+                "unknown word '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
+                s @ tb-take
+            end
+            2 "emission-unknown-word" "emission_error" recover not if
+                "unknown word" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+            end
+            compile-tail
+            e @ @ e @ 8 + @ find-name 0 != if
+                rec-chain 0 ! file 0 ! ret
+            end
+        again
+    end
+end
+
 # ---- Events --------------------------------------------------------------
 #
 # An event is a map {event, timestamp_ns, payload}; a subscription a word
@@ -13908,6 +14263,12 @@ word ct-builtin-id
         ["ct-rng-seed"] => 266 ["ct-rng-int"] => 267 ["ct-rng-range"] => 268
         ["ct-definition-clone-by-name"] => 269 ["ct-definition-rename-by-name"] => 270
         ["ct-definition-predeclare-all"] => 271
+        ["ct-recovery-list-restore-points"] => 272 ["ct-recovery-get-restore-point"] => 273
+        ["ct-recovery-jump"] => 274 ["ct-recovery-resume"] => 275
+        ["ct-recovery-get-retry-limit"] => 276 ["ct-recovery-set-retry-limit"] => 277
+        ["diagnostic-severity"] => 278 ["diagnostic-code"] => 279 ["diagnostic-category"] => 280
+        ["diagnostic-phase"] => 281 ["diagnostic-message"] => 282 ["diagnostic-primary"] => 283
+        ["diagnostic-related"] => 284 ["ct-definition-register-source"] => 285
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -15656,6 +16017,12 @@ word ct-builtin
         [269] => b-clone
         [270] => b-rename
         [271] => b-predeclare
+        [272] => b-rec-list [273] => b-rec-get [274] => b-rec-jump [275] => b-rec-resume
+        [276] => b-rec-get-limit [277] => b-rec-set-limit
+        [278] => "severity" b-diag-field [279] => "code" b-diag-field
+        [280] => "category" b-diag-field [281] => "phase" b-diag-field
+        [282] => "message" b-diag-field [283] => "primary" b-diag-field
+        [284] => "related" b-diag-field [285] => b-register-source
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -16564,6 +16931,7 @@ end
 word main
     heap-init
     out-fd 1 !
+    rec-limit 8 !
     fault-init
     ct-init
     obuf code !

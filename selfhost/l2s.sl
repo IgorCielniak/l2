@@ -272,6 +272,7 @@ inline word opt-dsz 0x20000a08 end      # --stack-size, --rstack-size (0: 8 MiB)
 inline word opt-rsz 0x20000a10 end
 inline word opt-strip 0x20000a18 end    # --strip, --small: ld -s
 inline word opt-tokens 0x20000a30 end   # --emit-tokens
+inline word opt-dfmt 0x20000a48 end     # --diagnostics-format: 0 text, 1 json, 2 sarif
 inline word take-a 0x20000a20 end       # an option waiting for its value
 inline word take-n 0x20000a28 end
 inline word opt-ctmain 0x200006f0 end   # --ct-run-main
@@ -743,6 +744,239 @@ word dg-lines
     end
 end
 
+# ---- --diagnostics-format json and sarif: each diagnostic a record
+
+# addr n --: as a JSON string (UTF-8 kept), into the output
+word json-str
+    '"' emit
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@
+            with c in
+                c @ '"' == if "\\\"" type
+                else c @ '\\' == if "\\\\" type
+                else c @ '\n' == if "\\n" type
+                else c @ '\r' == if "\\r" type
+                else c @ '\t' == if "\\t" type
+                else c @ 8 == if "\\b" type
+                else c @ 12 == if "\\f" type
+                else c @ 32 < if
+                    "\\u00" type c @ 4 shr et-hex emit c @ 15 band et-hex emit
+                else
+                    c @ emit
+                end end end end end end end end
+            end
+        end
+    end
+    '"' emit
+end
+
+# addr n --: lines (each ending with a newline) as a JSON array of strings
+word json-lines
+    '[' emit
+    0
+    with b n first in
+        while n @ 0 > do
+            0
+            with k in
+                while b @ k @ + c@ '\n' != do k k @ 1 + ! end
+                first @ if ',' emit end first 1 !
+                b @ k @ json-str
+                b b @ k @ + 1 + ! n n @ k @ - 1 - !
+            end
+        end
+    end
+    ']' emit
+end
+
+# path-addr path-n line column --: the fixes of the helps a did-you-mean
+# gives, as l2c's: the name suggested in place of the text at the place
+# (up to white space), as "line column length replacement" lines in fx-buf
+word dg-fixes
+    fx-n 0 !
+    with pa pn line col in
+        pa @ pn @ line @ source-line not if
+            2drop ret
+        end
+        col @ 1 - 0
+        with sa sn i k in
+            i @ sn @ > if ret end
+            while i @ k @ + sn @ < if sa @ i @ + k @ + c@ c-space? not else 0 end do k k @ 1 + ! end
+            k @ 0 == if ret end
+            hp-buf hp-n @
+            with b n in
+                while n @ 0 > do
+                    0
+                    with j in
+                        while b @ j @ + c@ '\n' != do j j @ 1 + ! end
+                        j @ 17 >= if
+                            b @ 14 "did you mean '" s= b @ j @ + 2 - 2 "'?" s= and
+                        else 0 end
+                        if
+                            fx-buf fx-n @ + line @ !
+                            fx-buf fx-n @ + 8 + col @ !
+                            fx-buf fx-n @ + 16 + k @ !
+                            fx-buf fx-n @ + 24 + b @ 14 + !
+                            fx-buf fx-n @ + 32 + j @ 16 - !
+                            fx-n fx-n @ 40 + !
+                        end
+                        b b @ j @ + 1 + ! n n @ j @ - 1 - !
+                    end
+                end
+            end
+        end
+    end
+end
+
+inline word fx-n 0x20000a58 end         # the fixes (40 bytes each: line, column,
+inline word fx-buf 0x5d500000 end       # length, replacement, its length)
+
+# label code message path line column length --: dg-render's diagnostic
+# as a record: a JSON line in dg-buf (json), or a SARIF result kept for the
+# log (sarif)
+word dg-record
+    obuf @ on @
+    with la ln ca cn ma mn pa pn line col len sb so in
+        pn @ 0 > line @ 0 > and
+        with located in
+            located @ not if line 0 ! col 0 ! len 0 ! else
+                col @ 0 > if len len @ 1 max ! else len 0 ! end
+            end
+            fx-n 0 !
+            located @ if pa @ pn @ line @ col @ dg-fixes end
+            opt-dfmt @ 1 == if
+                obuf dg-buf ! on dg-n @ !
+                "{\"severity\":" type la @ ln @ json-str
+                ",\"code\":" type ca @ cn @ json-str
+                ",\"message\":" type ma @ mn @ json-str
+                ",\"path\":" type located @ if pa @ pn @ json-str else "null" type end
+                ",\"line\":" type line @ put-dec ",\"column\":" type col @ put-dec
+                ",\"length\":" type len @ put-dec
+                ",\"notes\":" type nt-buf nt-n @ json-lines
+                ",\"helps\":" type hp-buf hp-n @ json-lines
+                ",\"fixes\":[" type
+                0
+                with i in
+                    while i @ fx-n @ < do
+                        fx-buf i @ +
+                        with f in
+                            i @ if ',' emit end
+                            "{\"line\":" type f @ @ put-dec ",\"column\":" type f @ 8 + @ put-dec
+                            ",\"length\":" type f @ 16 + @ put-dec ",\"replacement\":" type
+                            f @ 24 + @ f @ 32 + @ json-str '}' emit
+                        end
+                        i i @ 40 + !
+                    end
+                end
+                "]}" say
+                dg-n on @ !
+            else
+                # (a line of dg-buf, as json's: sarif-log joins them)
+                obuf dg-buf ! on dg-n @ !
+                "{\"ruleId\":" type cn @ if ca @ cn @ else "l2" end json-str
+                ",\"level\":" type
+                la @ ln @ "error" s= if "error" else la @ ln @ "warning" s= if "warning" else "note" end end json-str
+                ",\"message\":{\"text\":" type ma @ mn @ json-str '}' emit
+                located @ if
+                    ",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" type pa @ pn @ json-str
+                    "},\"region\":{\"startLine\":" type line @ put-dec
+                    col @ if
+                        ",\"startColumn\":" type col @ put-dec ",\"endColumn\":" type col @ len @ + put-dec
+                    end
+                    "}}}]" type
+                end
+                fx-n @ if
+                    ",\"fixes\":[" type
+                    0
+                    with i in
+                        while i @ fx-n @ < do
+                            fx-buf i @ +
+                            with f in
+                                i @ if ',' emit end
+                                "{\"description\":{\"text\":" type
+                                ct-tb-n @
+                                with s in
+                                    f @ 32 + @ if
+                                        "replace with '" tb-append f @ 24 + @ f @ 32 + @ tb-append "'" tb-append
+                                    else
+                                        "delete" tb-append
+                                    end
+                                    ct-tb s @ + ct-tb-n @ s @ - json-str
+                                    ct-tb-n s @ !
+                                end
+                                "},\"artifactChanges\":[{\"artifactLocation\":{\"uri\":" type pa @ pn @ json-str
+                                "},\"replacements\":[{\"deletedRegion\":{\"startLine\":" type f @ @ put-dec
+                                ",\"startColumn\":" type f @ 8 + @ put-dec
+                                ",\"endColumn\":" type f @ 8 + @ f @ 16 + @ + put-dec
+                                "},\"insertedContent\":{\"text\":" type f @ 24 + @ f @ 32 + @ json-str
+                                "}}]}]}" type
+                            end
+                            i i @ 40 + !
+                        end
+                    end
+                    ']' emit
+                end
+                nt-n @ hp-n @ or if
+                    ",\"properties\":{\"notes\":" type nt-buf nt-n @ json-lines
+                    ",\"helps\":" type hp-buf hp-n @ json-lines '}' emit
+                end
+                '}' emit nl
+                dg-n on @ !
+            end
+        end
+        obuf sb @ ! on so @ !
+    end
+    nt-n 0 ! hp-n 0 !
+end
+
+# --: sarif's log, of the results kept, on stderr
+word sarif-log
+    opt-dfmt @ 2 != if ret end
+    obuf errbuf ! on 0 !
+    "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\"," type
+    "\"runs\":[{\"tool\":{\"driver\":{\"name\":\"l2\"}},\"results\":[" type
+    2 errbuf on @ write-all
+    # (the records, one a line in dg-buf, joined by commas)
+    obuf errbuf ! on 0 !
+    dg-buf dg-n @
+    with b n in
+        while n @ 0 > do
+            0
+            with k in
+                while b @ k @ + c@ '\n' != do k k @ 1 + ! end
+                b @ dg-buf > if ',' emit end
+                b @ k @ type
+                b b @ k @ + 1 + ! n n @ k @ - 1 - !
+            end
+        end
+    end
+    dg-n 0 !
+    "]}]}" say
+    2 errbuf on @ write-all
+    opt-dfmt 0 !
+end
+
+# severity-addr severity-n message-addr message-n --: a notice (of a
+# definition made again, a control word overridden) as a record
+word notice-record
+    with sa sn ma mn in
+        0 0 dg-n @ 0 0 0
+        with z1 z2 d0 l c n in
+            nt-n @ hp-n @
+            with nn hn in
+                nt-n 0 ! hp-n 0 !
+                sa @ sn @ 0 0 ma @ mn @ 0 0 0 0 0 dg-record
+                nt-n nn @ ! hp-n hn @ !
+            end
+            # (json: written now, as l2c writes it)
+            opt-dfmt @ 1 == if
+                2 dg-buf d0 @ + dg-n @ d0 @ - write-all
+                dg-n d0 @ !
+            end
+        end
+    end
+end
+
 # n -- digits
 word dec-width
     1 swap
@@ -804,6 +1038,9 @@ end
 # level-a level-n code-a code-n msg-a msg-n path-a path-n line col len --:
 # the diagnostic, with the notes and helps made, into dg-buf
 word dg-render
+    opt-dfmt @ if
+        dg-record ret
+    end
     obuf @ on @
     with la ln ca cn ma mn pa pn line col len sb so in
         obuf dg-buf ! on dg-n @ !
@@ -812,7 +1049,12 @@ word dg-render
             "[" type ca @ cn @ type "]" type
         end
         ": " type ma @ mn @ type nl
-        pn @ 0 > line @ 0 > and if
+        pn @ 0 > if pa @ c@ '<' == else 0 end if
+            # (a place in a text of compile-time code's: alone, as l2c's)
+            "  --> " type pa @ pn @ type ":" type line @ put-dec
+            col @ 0 > if ":" type col @ put-dec end
+            nl
+        else pn @ 0 > line @ 0 > and if
             "  --> " type pa @ pn @ type ":" type line @ put-dec
             col @ 0 > if
                 ":" type col @ put-dec
@@ -843,7 +1085,7 @@ word dg-render
         else
             nt-buf nt-n @ "= note: " 0 dg-lines
             hp-buf hp-n @ "help: " 0 dg-lines
-        end
+        end end
         dg-n on @ !
         obuf sb @ ! on so @ !
     end
@@ -852,8 +1094,21 @@ end
 
 # --: the diagnostics reported, their count, and exit 1
 word dg-finish
+    opt-dfmt @ 2 == if
+        sarif-log
+        dg-errs @ 0 > if 1 exit end
+        dg-warns 0 ! ret
+    end
     2 dg-buf dg-n @ write-all
     obuf errbuf ! on 0 !
+    # (records carry no count line; sarif's log is written at the end)
+    opt-dfmt @ if
+        dg-n 0 !
+        dg-errs @ 0 > if
+            sarif-log 1 exit
+        end
+        dg-warns 0 ! ret
+    end
     dg-errs @ 0 > if
         nl dg-errs @ put-dec
         dg-warns @ 0 > if
@@ -1224,9 +1479,6 @@ word dg-coded
                         end
                     end
                     end
-                end
-                dg-pn @ if
-                    nt-n 0 ! hp-n 0 !
                 end
                 "error" ca @ cn @ ma @ mn @
                 dg-pn @ if
@@ -2773,6 +3025,19 @@ word quiet-def
     112 + dup @ 0x10000 bor !
 end
 
+# addr n --: a notice ("[warn] TEXT" or "[note] TEXT", a newline after) on
+# stderr, or as a record
+word notice-out
+    with a n in
+        opt-dfmt @ if
+            a @ 7 "[warn] " s= if "warning" else "note" end
+            a @ 7 + n @ 8 - notice-record
+        else
+            2 a @ n @ write-all
+        end
+    end
+end
+
 # old new --: a definition of a name defined before, told (as l2c tells it)
 word shadow-notice
     ct-tb-n @
@@ -2808,7 +3073,7 @@ word shadow-notice
                 now @ tb-dec ")" tb-append
             end end
             '\n' tb-byte
-            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb s @ + ct-tb-n @ s @ - notice-out
             ct-tb-n s @ !
         end
     end
@@ -10958,7 +11223,7 @@ word override-notice
                 with s in
                     "[warn] default control structure (" tb-append a @ n @ tb-append
                     ") has been overridden; using custom implementation\n" tb-append
-                    2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                    ct-tb s @ + ct-tb-n @ s @ - notice-out
                     ct-tb-n s @ !
                 end
                 ret
@@ -14817,7 +15082,9 @@ end
 # code reported as an error, as l2c reports it
 word on-fault
     ct-calls @ 0 > if
-        # (with no place, as l2c's signal handler reports it)
+        # (with no place, as l2c's signal handler reports it: as text, the
+        # records kept dropped)
+        opt-dfmt @ if opt-dfmt 0 ! dg-n 0 ! end
         dg-noctx 1 ! dg-nostack 1 ! dg-col 1 ! dg-len 1 ! dg-line 0 !
         "[ct-memory-fault] compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)"
         0 0 0 0 fail-at
@@ -16017,8 +16284,8 @@ word rs-check
         cur ta @ ! src-end ta @ tn @ + ! lineno 1 ! mfloor mdepth @ !
         # (the blocks open: 1 a definition, 2 while before do, 3 begin, 4
         # another block)
-        ct-tb-n @ 0
-        with sb k in
+        ct-tb-n @ 0 0 0 0 0
+        with sb k da dn wl wc in
             begin
                 token
                 tok-len @ 0 == if
@@ -16028,10 +16295,10 @@ word rs-check
                 with ma mn in
                     k @ 0 == if
                         "word" tok= if
-                            token 1 tb-byte k 1 !
+                            token 1 tb-byte k 1 ! da tok @ ! dn tok-len @ !
                         end
                     else
-                        "while" tok= if 2 tb-byte k k @ 1 + ! end
+                        "while" tok= if 2 tb-byte k k @ 1 + ! wl tok-line @ ! wc tok @ col-of ! end
                         "begin" tok= if 3 tb-byte k k @ 1 + ! end
                         "if" tok= "for" tok= or "with" tok= or "match" tok= or if
                             4 tb-byte k k @ 1 + !
@@ -16082,6 +16349,20 @@ word rs-check
                         c @ e @ l @ d @ mf @ t @ n @ tl @
                         tok @ col-of tok-len @ tok-line @
                         with c2 e2 l2 d2 mf2 t2 n2 tl2 cc cl cln in
+                            # (the notes of l2c's parse of it: the definition, the
+                            # block open)
+                            ct-tb-n @
+                            with s in
+                                "while parsing definition '" tb-append da @ dn @ tb-append "'" tb-append
+                                s @ tb-take str-text note+
+                                ma @ mn @ "'while' loop" has-text? if
+                                    ct-tb-n @
+                                    with s2 in
+                                        "inside 'while_open' block opened at " tb-append wl @ tb-dec ":" tb-append wc @ tb-dec
+                                        s2 @ tb-take str-text note+
+                                    end
+                                end
+                            end
                             c2 @ e2 @ l2 @ d2 @ mf2 @ t2 @ n2 @ tl2 @ lex-leave
                             tok-count tc @ !
                             "<ct-definition-register-source>" dg-pn swap ! dg-pa swap !
@@ -17830,7 +18111,8 @@ word value-option?
         a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
         a @ n @ "--verbose" s= or a @ n @ "--temp-dir" s= or
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
-        a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or
+        a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
+        a @ n @ "--diagnostics-format" s= or
     end
 end
 
@@ -17855,6 +18137,17 @@ end
 word long-value
     with oa on va vn in
         oa @ on @ "--explain" s= if va @ vn @ explain end
+        oa @ on @ "--diagnostics-format" s= if
+            va @ vn @ "text" s= if opt-dfmt 0 ! ret end
+            va @ vn @ "json" s= if opt-dfmt 1 ! ret end
+            va @ vn @ "sarif" s= if opt-dfmt 2 ! ret end
+            ct-tb-n @
+            with s in
+                "argument --diagnostics-format: invalid choice: '" tb-append va @ vn @ tb-append
+                "' (choose from 'text', 'json', 'sarif')" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - die
+            end
+        end
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--ct-max-depth" s= if va @ vn @ option-count opt-ctdepth swap ! ret end
         oa @ on @ "--macro-expansion-limit" s= if va @ vn @ option-count exp-limit swap ! ret end
@@ -17882,6 +18175,7 @@ word long-option?
             1 "l2 selfhost (l2s)\n" sys-write drop 0 exit
         end
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
+        a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! 1 ret end
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
         a @ n @ "--strip" s= a @ n @ "--small" s= or if opt-strip 1 ! 1 ret end
@@ -18928,12 +19222,33 @@ end
 # fd -- status: --ct-run-main: the program assembled, linked and run, its
 # output to fd, as l2c runs main (in a process of its own, as the program
 # runs); its exit status
+# --: the --ct-argv arguments, for the program --ct-run-main runs
+word tb-ct-argv
+    1
+    with i in
+        while i @ run-from @ if run-from @ 1 - else argc end < do
+            argv i @ 8 * + @ dup strlen
+            with a n in
+                a @ n @ "--ct-argv" s= i @ 1 + argc < and if
+                    i i @ 1 + !
+                    argv i @ 8 * + @ dup strlen tb-quoted
+                else a @ n @ "--ct-argv=" starts-with? if
+                    a @ 10 + n @ 10 - tb-quoted
+                end end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 word run-program
     with fd in
         build-program
         ct-tb-n @
         with s in
-            "'" tb-append 1 asm-tmp tb-append "' >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
+            "'" tb-append 1 asm-tmp tb-append "'" tb-append
+            tb-ct-argv
+            " >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
             1 asm-tmp tb-append "'; exit $s" tb-append
             ct-tb s @ + ct-tb-n @ s @ - sh-run
             ct-tb-n s @ !
@@ -24462,6 +24777,9 @@ word usage
     "                      (l2s exits with its status)" say
     "  --no-artifact       compile only: write nothing" say
     "  --ct-run-main       build and run the program, l2s's exit status its own" say
+    "  --ct-argv ARG       an argument for the program --ct-run-main runs" say
+    "                      (repeatable)" say
+    "  --script            --no-artifact --ct-run-main" say
     "  --leak-check        run the program under ptrace and report the memory it" say
     "                      leaves mapped and the descriptors it leaves open" say
     "  --check-rstack      check each word's return stack (at run and compile time)" say
@@ -24480,6 +24798,10 @@ word usage
     "  --strip, --small    drop the symbol table from the executable (ld -s)" say
     "  --no-events         no compiler events: no handlers, no error recovery" say
     "  --version           print the version and exit" say
+    "  --diagnostics-format text|json|sarif" say
+    "                      how errors and warnings are reported on stderr: text," say
+    "                      json (one object per line, with fix-its) or sarif (one" say
+    "                      SARIF 2.1.0 log at exit)" say
     "  --explain CODE      print what a diagnostic code means (as in error[CODE])" say
     "                      and exit" say
     "  --emit-tokens       print the tokens of the source file (LINE:COLUMN TOKEN)" say
@@ -24890,6 +25212,7 @@ word main
     check-irecs
     rename-labels
     epilogue
+    sarif-log
     opt-leak @ if
         lk-run ret
     end

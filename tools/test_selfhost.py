@@ -463,9 +463,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertIn("--emit-asm", usage.stdout)
 
     def test_options(self) -> None:
-        """l2c's options l2s takes: --emit-tokens and --explain print what
-        l2c's print; --check writes nothing; the stacks' sizes, the limits
-        and --strip as l2c's; its optimizer's options taken and ignored."""
+        """l2c's options l2s takes: --emit-tokens, --explain and the errors
+        as records (--diagnostics-format json and sarif) as l2c's; --check
+        writes nothing; --script and --ct-argv; the stacks' sizes, the
+        limits and --strip as l2c's; its optimizer's options taken and
+        ignored."""
         sources = [*sorted((ROOT / "tests").rglob("*.sl")), *sorted((ROOT / "stdlib").glob("*.sl")), self.SOURCE]
         for source in sources:
             if "build" in source.relative_to(ROOT).parts:
@@ -496,7 +498,23 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 expected = subprocess.run([str(L2C), "--no-cache", *options], cwd=work, capture_output=True, text=True)
                 actual = subprocess.run([str(self.boot.stage1), *options], cwd=work, capture_output=True, text=True)
                 self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+        # (the errors as records, as l2c's)
+        for name in ("const_address_unknown", "compile_error_handler_bad_source"):
+            source = ROOT / "tests" / "general" / f"{name}.sl"
+            for form in ("json", "sarif"):
+                with self.subTest(diagnostics=(name, form)):
+                    command = ["--diagnostics-format", form, source.name, "-o", str(work / "x")]
+                    expected = subprocess.run([str(L2C), "--no-cache", *command], cwd=source.parent,
+                                              capture_output=True, text=True)
+                    actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), *command],
+                                            cwd=source.parent, capture_output=True, text=True)
+                    self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
         stdlib = ["-I", str(ROOT / "stdlib")]
+        (work / "argv.sl").write_text("import stdlib.sl\nword main argc puti cr 1 argv@ dup strlen puts 4 end\n",
+                                      encoding="utf-8")
+        result = subprocess.run([str(self.boot.stage1), *stdlib, "--script", "--ct-argv", "one", "--ct-argv=it's",
+                                 "argv.sl"], cwd=work, capture_output=True, text=True)
+        self.assertEqual((result.stdout, result.returncode), ("3\none\n", 4), result.stderr)
         result = subprocess.run([str(self.boot.stage1), *stdlib, "--check", "ok.sl"], cwd=work, capture_output=True,
                                 text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

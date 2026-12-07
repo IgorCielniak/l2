@@ -462,6 +462,55 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(usage.returncode, 0)
         self.assertIn("--emit-asm", usage.stdout)
 
+    def test_options(self) -> None:
+        """l2c's options l2s takes: --emit-tokens and --explain print what
+        l2c's print; --check writes nothing; the stacks' sizes, the limits
+        and --strip as l2c's; its optimizer's options taken and ignored."""
+        sources = [*sorted((ROOT / "tests").rglob("*.sl")), *sorted((ROOT / "stdlib").glob("*.sl")), self.SOURCE]
+        for source in sources:
+            if "build" in source.relative_to(ROOT).parts:
+                continue
+            with self.subTest(tokens=str(source.relative_to(ROOT))):
+                expected = subprocess.run([str(L2C), "--emit-tokens", str(source)], capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), "--emit-tokens", str(source)], capture_output=True,
+                                        text=True)
+                self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
+                                 (expected.stdout, expected.stderr, expected.returncode))
+        # (the codes of l2c's --explain table)
+        table = (ROOT / "main.c").read_text(encoding="utf-8").split("diag_explain[] = {", 1)[1].split("\n};", 1)[0]
+        codes = re.findall(r'^    \{"([a-z0-9-]+)",$', table, re.M)
+        self.assertGreater(len(codes), 100)
+        for code in [*codes, "parser-control-mismatc", "no-such-code"]:
+            with self.subTest(explain=code):
+                expected = subprocess.run([str(L2C), "--explain", code], capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), "--explain", code], capture_output=True, text=True)
+                self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
+                                 (expected.stdout, expected.stderr, expected.returncode))
+        work = self.tmp / "options"
+        work.mkdir(exist_ok=True)
+        (work / "deep.sl").write_text("word r r end\ncompile-time r\nword main 0 end\n", encoding="utf-8")
+        (work / "k.sl").write_text("const k k\nword main k 0 end\n", encoding="utf-8")
+        (work / "ok.sl").write_text("import stdlib.sl\nword main 1 2 + puti cr 0 end\n", encoding="utf-8")
+        for options in (["--ct-max-depth", "50", "deep.sl"], ["--macro-expansion-limit=10", "k.sl"]):
+            with self.subTest(options=options):
+                expected = subprocess.run([str(L2C), "--no-cache", *options], cwd=work, capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), *options], cwd=work, capture_output=True, text=True)
+                self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+        stdlib = ["-I", str(ROOT / "stdlib")]
+        result = subprocess.run([str(self.boot.stage1), *stdlib, "--check", "ok.sl"], cwd=work, capture_output=True,
+                                text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((work / "a.out").exists())
+        result = subprocess.run([str(self.boot.stage1), *stdlib, *ASM_STDOUT, "--stack-size", "4096",
+                                 "--rstack-size=8192", "ok.sl"], cwd=work, capture_output=True, text=True)
+        self.assertIn("dstack: resb 4096\n", result.stdout)
+        self.assertIn("rstack: resb 8192\n", result.stdout)
+        result = subprocess.run([str(self.boot.stage1), *stdlib, "-O3", "--no-peephole", "-v", "2", "--strip",
+                                 "--run", "ok.sl", "-o", "stripped"], cwd=work, capture_output=True, text=True)
+        self.assertEqual((result.stdout, result.returncode), ("3\n", 0), result.stderr)
+        symbols = subprocess.run(["nm", str(work / "stripped")], capture_output=True, text=True)
+        self.assertIn("no symbols", symbols.stderr)
+
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
         self.assertEqual(result.returncode, 0, result.stderr)

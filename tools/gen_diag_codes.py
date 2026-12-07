@@ -3,8 +3,9 @@
 (code -> category, phase) and the help (code -> hint, helps), each between
 its GENERATED markers.  An error the C compiler raises with a code
 ("[error] [code] message") then gets Python's category, phase and help.
+--explain's texts go into selfhost/l2s.sl too.
 
-    python3 tools/gen_diag_codes.py           # rewrite the tables in main.c
+    python3 tools/gen_diag_codes.py           # rewrite the tables in main.c and l2s.sl
     python3 tools/gen_diag_codes.py --check   # exit 1 when they are out of date
 """
 
@@ -22,6 +23,8 @@ HELP_BEGIN = "/* BEGIN GENERATED DIAGNOSTIC HELP (tools/gen_diag_codes.py) */"
 HELP_END = "/* END GENERATED DIAGNOSTIC HELP */"
 EXPLAIN_BEGIN = "/* BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py) */"
 EXPLAIN_END = "/* END GENERATED DIAGNOSTIC EXPLAIN */"
+L2S_BEGIN = "# BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py)"
+L2S_END = "# END GENERATED DIAGNOSTIC EXPLAIN"
 
 
 def c_string(text: str) -> str:
@@ -54,6 +57,17 @@ def explain_table() -> str:
                       *rows, "};", EXPLAIN_END])
 
 
+def l2s_explain() -> str:
+    """--explain's texts as an L2 string for selfhost/l2s.sl: each code's
+    after a line "~~~ CODE"."""
+    import l2_main
+    text = "".join(f"~~~ {code}\n" + l2_main.explain_text(code) for code in l2_main.explain_codes())
+    literal = '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return "\n".join([L2S_BEGIN,
+                      "# -- addr n: --explain's text of each code, after a line \"~~~ CODE\"",
+                      "word dg-explain", "    " + literal, "end", L2S_END])
+
+
 def table() -> str:
     import l2_main
     rows = [f'    {{"{code}", "{category}", "{phase}"}},'
@@ -72,14 +86,20 @@ def main() -> int:
     updated = updated[:start] + help_table() + updated[end:]
     start, end = updated.index(EXPLAIN_BEGIN), updated.index(EXPLAIN_END) + len(EXPLAIN_END)
     updated = updated[:start] + explain_table() + updated[end:]
+    l2s = ROOT / "selfhost" / "l2s.sl"
+    l2s_text = l2s.read_text(encoding="utf-8")
+    start, end = l2s_text.index(L2S_BEGIN), l2s_text.index(L2S_END) + len(L2S_END)
+    l2s_updated = l2s_text[:start] + l2s_explain() + l2s_text[end:]
     if "--check" in sys.argv[1:]:
-        if updated != text:
-            print("main.c's diagnostic code and help tables is out of date: run tools/gen_diag_codes.py")
+        if updated != text or l2s_updated != l2s_text:
+            print("main.c's or selfhost/l2s.sl's diagnostic tables are out of date: run tools/gen_diag_codes.py")
             return 1
-        print("main.c's diagnostic code and help tables is up to date")
+        print("main.c's and selfhost/l2s.sl's diagnostic tables are up to date")
         return 0
     if updated != text:
         path.write_text(updated, encoding="utf-8")
+    if l2s_updated != l2s_text:
+        l2s.write_text(l2s_updated, encoding="utf-8")
     return 0
 
 

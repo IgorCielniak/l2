@@ -131,16 +131,18 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 303 of the repository's test programs compile with it and print what they should.
+- 304 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
-Some of l2c's compile-time API: the rest of `ct-definition-*` (the words that
-take a definition's handle, effects), positions other than the input's end for
-`ct-parser-set-pos`, the tokenizer, parser sessions and checkpoints, raising
-diagnostics, and token origins. A compile-time word that uses one of them is an
-error when it runs.
+Every compile-time built-in of l2c is there, with these limits: l2s reads its
+input as it goes, so `ct-parser-set-pos`, `ct-parser-restore` and a session's
+rollback go back only to a position kept by `ct-parser-get-pos`, a checkpoint or
+a session (or to the current one, or the input's end); `token-expansion-chain`
+is empty, as l2s keeps no expansion frames; and `ct-definition-set-asm` changes
+what runs at compile time and the copies made after it, not code already
+written.
 
 Compile-error recovery works as in l2c for an unknown word, in compile-time code
 or called by a definition: it is published as `compiler.error` with its

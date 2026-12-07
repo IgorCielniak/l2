@@ -106,6 +106,14 @@ numbers: a build is the commit it comes from, which both compilers print with
   diagnostic, restore points and the attempt, and a handler can register
   definitions with `ct-definition-register-source` and resume (`ct-recovery-*`,
   `diagnostic-*`), up to the retry limit: 303 test programs compile with l2s.
+- `selfhost/l2s.sl` has every compile-time built-in of l2c: raising diagnostics
+  (`ct-diagnostic-*`, `diagnostic-new`), source origins (`token-origin`,
+  `token-from-origin`, `token-slice`, `source-origin-*`, `source-cursor-span`),
+  `i`, the `ct-definition-*` words that take a handle and `-get`, `-source`,
+  `-candidates`, `-set-priority`, `-set-flags`, `-set-asm` and the effects,
+  parser checkpoints, sessions, `ct-parser-slice` and `-tail`, `ct-macro-context`
+  and the tokenizer's separators (`ct-tokenizer-*`), with the same output as
+  l2c's: 304 test programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

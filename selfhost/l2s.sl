@@ -241,6 +241,13 @@ inline word rec-resume 0x20000600 end   # dispatched (0: none), whether a
 inline word rec-point 0x20000608 end    # handler resumed, the point chosen
 inline word npoints 0x20000610 end      # restore points made, the last id
 inline word rec-next 0x20000618 end
+inline word diag-list 0x20000620 end    # the warnings and notes raised
+inline word neffs 0x20000628 end        # stack effects declared (see effs)
+inline word nposs 0x20000630 end        # reader states kept (see poss)
+inline word nctx 0x20000638 end         # macros running (see macro-ctx)
+inline word nsess 0x20000640 end        # parser sessions open, and the last
+inline word sess-counter 0x20000648 end # id given
+inline word nseps 0x20000650 end        # separators set (-1: the default)
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -316,6 +323,12 @@ inline word aliases 0x56f10000 end      # (see nalias): name, entry
 inline word cap-buf 0x56f20000 end      # an extern's call, as text
 inline word helper-io 0x56f30000 end    # a request to the helper
 inline word rpoints 0x56f40000 end      # the last 64 restore points
+inline word effs 0x56f50000 end         # stack effects declared
+inline word poss 0x56f60000 end         # the last 256 reader states kept
+inline word macro-ctx 0x56f70000 end    # the macros running (maps)
+inline word sessions 0x56f80000 end     # the parser sessions open
+inline word seps 0x56f90000 end         # the separators, as set, and
+inline word sep-order 0x56fa0000 end    # longest first
 inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
                                         # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
@@ -493,7 +506,7 @@ word word-char?
     peek '#' == peek '"' == or peek '\'' == or peek '`' == or if
         0 ret
     end
-    peek single? if
+    sep-len if
         0 ret
     end
     peek '\\' == cur @ 1 + src-end @ < and if
@@ -627,9 +640,12 @@ word token
         else peek '"' == peek '\'' == or if
             peek scan-quoted
         else
-            peek single? if
-                adv
+            sep-len dup if
+                for
+                    adv
+                end
             else
+                drop
                 while more if word-char? else 0 end do
                     adv
                 end
@@ -6580,13 +6596,16 @@ end
 # ---- Tokens and Syntax
 
 # -- payload: the parser's token as a token value: its lexeme's record,
-# line, file and column
+# line, file and column, where its text is and its length (0: none), and
+# its origin (0: from its text)
 word tok-value
-    32 ct-alloc
+    56 ct-alloc
     dup tok @ tok-len @ ct-str !
     dup 8 + tok-line @ !
     dup 16 + file @ !
     dup 24 + tok-column !
+    dup 32 + tok @ !
+    dup 40 + tok-len @ !
 end
 
 # -- n: the token's column, in code points from 1
@@ -6907,7 +6926,7 @@ word ct-break
     end
     leave-matches
     cg-loop @ 2 == if
-        15 ct-builtin-op
+        15 ct-builtin-op 15 ct-builtin-op
     end
     cg-nfix @ 8 * cg-fixes + cg-n @ !
     cg-nfix cg-nfix @ 1 + !
@@ -9314,7 +9333,7 @@ word cg-frame-exit
                         fm @ isbreak @ fk @ frame-target
                         with ta tn in
                             isbreak @ fk @ 1 == and if
-                                15 ct-builtin-op
+                                15 ct-builtin-op 15 ct-builtin-op
                             end
                             5 ta @ tn @ cg-label cg-jump-to
                         end
@@ -11052,21 +11071,6 @@ end
 
 # ct-parser-set-pos [* | pos] -> [* | old-pos]: l2s moves to the input's
 # end (where ct-parser-inject puts text, compiled after the input) and back
-word b-set-pos
-    cpop-int tok-count @
-    with p old in
-        p @ old @ == if
-            at-end 0 !
-        else
-            p @ old @ remaining-count + == if
-                at-end 1 !
-            else
-                "ct-parser-set-pos: l2s moves only to the input's end and back" fail-tok
-            end
-        end
-        old @ cpush-int
-    end
-end
 
 # --: the text compile-time code injected at the input's end, compiled
 # after the input
@@ -11086,7 +11090,7 @@ end
 # --: ct-definition-unregister-by-name: the selected definition taken
 # away (the next of the name selected)
 word b-unregister
-    cpop-text find-name
+    cpop-target
     with e in
         e @ 0 == if
             0 cpush-int ret
@@ -11855,7 +11859,7 @@ word ct-run
                     [10] => ct-args @ arg @ 16 * + val@ cpush
                     [11] => cd @ fp @ ip @ arg @ ct-quote-run ip ip @ arg @ + !
                     [15] => ret
-                    [16] => cpop-int dup 0 <= if drop ip arg @ ! else 0 swap rpush end
+                    [16] => cpop-int dup 0 <= if drop ip arg @ ! else dup 12 swap rpush 0 swap rpush end
                     [17] => ct-for-next if ip arg @ ! end
                     [18] => arg @ m-try not if ip arg @ 16 + @ ! end
                     [19] => cpop-flag not if m-leave ip arg @ 16 + @ ! end
@@ -11889,7 +11893,7 @@ word ct-for-next
     dup 0 > if
         ! 1
     else
-        drop drop ct-rp ct-rp @ 16 - ! 0
+        drop drop ct-rp ct-rp @ 32 - ! 0
     end
 end
 
@@ -12904,7 +12908,7 @@ end
 
 # ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
 word b-clone
-    cpop-text cpop-text find-name
+    cpop-text rot cpop-target
     with na nn e in
         e @ 0 == if
             7 0 cpush 0 cpush-int ret
@@ -12928,7 +12932,7 @@ end
 
 # ct-definition-rename-by-name [*, name | new-name] -> [* | ok]
 word b-rename
-    cpop-text cpop-text find-name
+    cpop-text rot cpop-target
     with na nn e in
         e @ 0 == if
             0 cpush-int ret
@@ -13626,6 +13630,1548 @@ word ref-unknown
     end
 end
 
+# ---- Diagnostics raised by compile-time code --------------------------------
+
+# k --: the name of a value's kind, as l2c's messages give it
+word kind-text
+    match
+        [0] => "int" [1] => "str" [2] => "list" [3] => "token" [4] => "Syntax"
+        [5] => "SourceCursor" [7] => "nil" [8] => "map"
+        [_] => "a handle"
+    end
+end
+
+# word-addr word-n -- msg: a string popped (else an error naming the word)
+word cpop-string-for
+    with wa wn in
+        cpop
+        with k v in
+            k @ 1 != if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects a string, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            v @
+        end
+    end
+end
+
+# sev-addr sev-n code-addr code-n msg --: printed on stderr as
+# "SEV[CODE]: MSG" and recorded (ct-diagnostic-list)
+word diag-record
+    with sa sn ca cn m in
+        ct-tb-n @
+        with s in
+            sa @ sn @ tb-append "[" tb-append ca @ cn @ tb-append "]: " tb-append
+            m @ str-text tb-append '\n' tb-byte
+            2 ct-tb s @ + ct-tb-n @ s @ - sys-write drop
+            ct-tb-n s @ !
+        end
+        diag-list @ 0 == if
+            diag-list list-make !
+        end
+        map-make
+        with d in
+            d @ "severity" 1 sa @ sn @ ct-str map-sput
+            d @ "code" 1 ca @ cn @ ct-str map-sput
+            d @ "category" 7 0 map-sput
+            d @ "phase" 1 "ct-diagnostic" ct-str map-sput
+            d @ "message" 1 m @ map-sput
+            d @ "primary" 7 0 map-sput
+            d @ "related" 2 list-make map-sput
+            diag-list @ 8 d @ list-push
+        end
+    end
+end
+
+word b-diag-list
+    diag-list @ 0 == if
+        diag-list list-make !
+    end
+    2 diag-list @ deep-copy cpush
+end
+
+word b-diag-warning
+    "ct-diagnostic-warning" cpop-string-for
+    with m in
+        "warning" "ct-warning-raised" m @ diag-record
+    end
+end
+
+word b-diag-note
+    "ct-diagnostic-note" cpop-string-for
+    with m in
+        "note" "ct-note-raised" m @ diag-record
+    end
+end
+
+# word-addr word-n --: MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)"
+word b-error-at
+    with wa wn in
+        cpop cpop
+        with ck cv lk lv in
+            wa @ wn @ cpop-string-for
+            with m in
+                lk @ 0 != ck @ 0 != or if
+                    ct-tb-n @
+                    with s in
+                        wa @ wn @ tb-append ": line and column must be integers" tb-append
+                        s @ tb-take str-text fail-tok
+                    end
+                end
+                lv @ 1 < cv @ 1 < or if
+                    ct-tb-n @
+                    with s in
+                        wa @ wn @ tb-append ": line and column are 1-based" tb-append
+                        s @ tb-take str-text fail-tok
+                    end
+                end
+                ct-tb-n @
+                with s in
+                    m @ str-text tb-append " (at " tb-append lv @ tb-dec ":" tb-append cv @ tb-dec ")" tb-append
+                    s @ tb-take str-text fail
+                end
+            end
+        end
+    end
+end
+
+# map key-addr key-n -- flag: the map has the string key
+word map-has-key?
+    map-lookup nip nip
+end
+
+# word-addr word-n -- map: a Diagnostic popped
+word cpop-diag
+    with wa wn in
+        cpop
+        with k m in
+            k @ 8 == if
+                m @ "diagnostic" map-has-key?
+            else
+                0
+            end
+            not if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects a Diagnostic, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            m @
+        end
+    end
+end
+
+# map addr n -- payload: a string field's text record (0: not a string)
+word map-str-field
+    map-lookup drop
+    swap 1 == if
+        ret
+    end
+    drop 0
+end
+
+word b-diag-raise
+    "ct-diagnostic-raise" cpop-diag
+    with d in
+        d @ "severity" map-str-field
+        with sv in
+            sv @ 0 == if 1 else sv @ str-text "error" s= not end if
+                ct-tb-n @
+                with s in
+                    "ct-diagnostic-raise accepts only error Diagnostics, got a " tb-append
+                    sv @ if sv @ str-text tb-append end
+                    "; use ct-diagnostic-warning or ct-diagnostic-note" tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+        end
+        ct-tb-n @
+        with s in
+            "error[" tb-append d @ "code" map-str-field str-text tb-append "]: " tb-append
+            d @ "message" map-str-field str-text tb-append
+            s @ tb-take str-text fail
+        end
+    end
+end
+
+# addr n -- flag: a lowercase snake_case category
+word category-ok?
+    with a n in
+        n @ 0 == if
+            0 ret
+        end
+        a @ c@ dup 'a' >= swap 'z' <= and not if
+            0 ret
+        end
+        0 0
+        with i us in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ '_' == if
+                        us @ i @ n @ 1 - == or if
+                            0 ret
+                        end
+                        us 1 !
+                    else
+                        c @ 'a' >= c @ 'z' <= and c @ '0' >= c @ '9' <= and or not if
+                            0 ret
+                        end
+                        us 0 !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+# kind payload -- flag: a source origin (a map with path and start_line)
+word origin?
+    with k m in
+        k @ 8 == if
+            m @ "path" map-has-key? m @ "start_line" map-has-key? and
+        else
+            0
+        end
+    end
+end
+
+# addr n --: diagnostic-new's error
+word dn-fail
+    with a n in
+        ct-tb-n @
+        with s in
+            "diagnostic-new: " tb-append a @ n @ tb-append
+            s @ tb-take str-text fail-tok
+        end
+    end
+end
+
+word b-diag-new
+    cpop cpop cpop cpop cpop cpop cpop
+    with rk rv pk pv mk mv hk hv kk kv ck cv sk sv in
+        sk @ 1 == if
+            sv @ str-text "error" s= sv @ str-text "warning" s= or sv @ str-text "note" s= or
+        else
+            0
+        end
+        not if
+            "severity must be error, warning, or note" dn-fail
+        end
+        ck @ 1 != if 1 else cv @ @ 0 == end if
+            "code must be a non-empty string" dn-fail
+        end
+        sv @ str-text "error" s= if
+            kk @ 1 == if kv @ str-text category-ok? else 0 end not if
+                "an error needs a lowercase snake_case category" dn-fail
+            end
+        else
+            kk @ 7 != if
+                ct-tb-n @
+                with s in
+                    "a " tb-append sv @ str-text tb-append " must have category nil" tb-append
+                    s @ tb-take str-text dn-fail
+                end
+            end
+        end
+        hk @ 7 != if
+            hk @ 1 != if 1 else hv @ @ 0 == end if
+                "phase must be a non-empty string or nil" dn-fail
+            end
+        end
+        mk @ 1 != if
+            "message must be a string" dn-fail
+        end
+        pk @ pv @ origin? not if
+            "primary must be a SourceOrigin" dn-fail
+        end
+        rk @ 2 != if
+            "related must be a list" dn-fail
+        end
+        list-make
+        with recs in
+            rv @ @ for
+                rv @ rv @ @ r@ - list-at val@
+                with ik iv in
+                    ik @ 8 != if
+                        "a related record must be a map" dn-fail
+                    end
+                    iv @ @ @ for
+                        iv @ @ iv @ @ @ r@ - list-at val@
+                        with yk yv in
+                            yk @ 1 != if
+                                1
+                            else
+                                yv @ str-text "kind" s= yv @ str-text "message" s= or yv @ str-text "origin" s= or not
+                            end
+                            if
+                                "a related record has an unknown key" dn-fail
+                            end
+                        end
+                    end
+                    iv @ "kind" map-lookup
+                    with xk xv xf in
+                        xf @ if xk @ 1 == if xv @ @ 0 != else 0 end else 0 end not if
+                            "a related record needs a non-empty string 'kind'" dn-fail
+                        end
+                        iv @ "message" map-lookup
+                        with gk gv gf in
+                            gf @ if gk @ 1 != else 0 end if
+                                "a related 'message' must be a string" dn-fail
+                            end
+                            iv @ "origin" map-lookup
+                            with ok ov of in
+                                of @ if ok @ ov @ origin? else 0 end not if
+                                    "a related record needs a SourceOrigin 'origin'" dn-fail
+                                end
+                                map-make
+                                with rec in
+                                    rec @ "kind" xk @ xv @ map-sput
+                                    gf @ if
+                                        rec @ "message" gk @ gv @ map-sput
+                                    end
+                                    rec @ "origin" ok @ ov @ map-sput
+                                    recs @ 8 rec @ list-push
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            map-make
+            with d in
+                d @ "diagnostic" 0 1 map-sput
+                d @ "severity" sk @ sv @ map-sput
+                d @ "code" ck @ cv @ map-sput
+                d @ "category" kk @ kv @ map-sput
+                d @ "phase" hk @ hv @ map-sput
+                d @ "message" mk @ mv @ map-sput
+                d @ "primary" pk @ pv @ map-sput
+                d @ "related" 2 recs @ map-sput
+                8 d @ cpush
+            end
+        end
+    end
+end
+
+# ---- Source origins ---------------------------------------------------------
+#
+# As l2c's: a map of path, start and end (in code points from the text's
+# start), start_line, start_column, end_line and end_column.
+
+# file -- str: the file's path, absolute
+word file-abs-path
+    with f in
+        ct-tb-n @
+        with s in
+            f @ @ c@ '/' != if
+                s @ ct-tb + 4096 2 79 syscall 0 > if
+                    s @ ct-tb +
+                    0
+                    with p m in
+                        while p @ m @ + c@ 0 != do
+                            m m @ 1 + !
+                        end
+                        ct-tb-n s @ m @ + !
+                        '/' tb-byte
+                    end
+                end
+            end
+            f @ @ f @ 8 + @ tb-append
+            s @ tb-take
+        end
+    end
+end
+
+# text-addr path start end -- map: the origin of bytes start to end of
+# the text (a NUL ends it)
+word text-origin
+    0 0 1 1 1 1 0 1 1 0 0
+    with t path sb eb so eo sl sc el ec off ln col i done in
+        eb @ sb @ > if eb @ else sb @ end
+        with lim in
+            while done @ not if i @ lim @ <= else 0 end do
+                i @ sb @ == if
+                    so off @ ! sl ln @ ! sc col @ !
+                end
+                i @ eb @ == if
+                    eo off @ ! el ln @ ! ec col @ ! done 1 !
+                else
+                    t @ i @ + c@
+                    with c in
+                        c @ 0 == if
+                            done 1 !
+                        else
+                            c @ 0xc0 band 0x80 != if
+                                off off @ 1 + !
+                            end
+                            c @ '\n' == if
+                                ln ln @ 1 + ! col 1 !
+                            else
+                                c @ 0xc0 band 0x80 != if
+                                    col col @ 1 + !
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+        map-make
+        with m in
+            m @ "path" 1 path @ map-sput
+            m @ "start" 0 so @ map-sput
+            m @ "end" 0 eo @ map-sput
+            m @ "start_line" 0 sl @ map-sput
+            m @ "start_column" 0 sc @ map-sput
+            m @ "end_line" 0 el @ map-sput
+            m @ "end_column" 0 ec @ map-sput
+            m @
+        end
+    end
+end
+
+# token -- map: a token value's origin
+word token-origin-map
+    with tv in
+        tv @ 48 + @ if
+            tv @ 48 + @ ret
+        end
+        tv @ 16 + @ tv @ 32 + @
+        with f p in
+            f @ 0 != p @ 0 != and if
+                p @ f @ 40 + @ >= p @ f @ 32 + @ < and
+            else
+                0
+            end
+            if
+                f @ 40 + @ f @ file-abs-path p @ f @ 40 + @ - dup tv @ 40 + @ + text-origin
+            else
+                "" drop 0 "<eval>" ct-str 0 0 text-origin
+            end
+        end
+    end
+end
+
+word b-token-origin
+    3 cpop-kind token-origin-map 8 swap cpush
+end
+
+# token-from-origin [* | lexeme origin] -> [* | token]
+word b-token-from-origin
+    cpop cpop
+    with ok ov lk lv in
+        ok @ 8 == if
+            ov @ "start_line" map-has-key? ov @ "start_column" map-has-key? and
+            ov @ "start" map-has-key? and ov @ "end" map-has-key? and
+        else
+            0
+        end
+        not if
+            ct-tb-n @
+            with s in
+                "token-from-origin expects a SourceOrigin, got " tb-append ok @ kind-text tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+        lk @ 3 == if
+            lv lv @ @ !
+        else
+            lk @ 1 != if
+                ct-tb-n @
+                with s in
+                    "token-from-origin expects a lexeme string, got " tb-append lk @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+        end
+        lv @ @ 0 == if
+            "token-from-origin: lexeme must not be empty" fail-tok
+        end
+        56 ct-alloc
+        with tv in
+            tv @ lv @ !
+            tv @ 8 + ov @ "start_line" map-lookup drop nip !
+            tv @ 16 + file @ !
+            tv @ 24 + ov @ "start_column" map-lookup drop nip
+            dup 1 < if
+                drop 1
+            end
+            !
+            tv @ 32 + 0 ! tv @ 40 + 0 !
+            tv @ 48 + ov @ !
+            3 tv @ cpush
+        end
+    end
+end
+
+# token-slice [* | token start end] -> [* | token]: code points start to end
+word b-token-slice
+    cpop cpop 3 cpop-kind
+    with ek ev sk sv tv in
+        ek @ 0 != sk @ 0 != or if
+            "token-slice: start and end must be integers" fail-tok
+        end
+        tv @ @ str-text
+        with a n in
+            a @ n @ cp-count
+            with len in
+                sv @ 0 >= sv @ ev @ < and ev @ len @ <= and not if
+                    ct-tb-n @
+                    with s in
+                        "token-slice: [" tb-append sv @ tb-dec ", " tb-append ev @ tb-dec
+                        ") is not a non-empty range of '" tb-append a @ n @ tb-append "'" tb-append
+                        s @ tb-take str-text fail-tok
+                    end
+                end
+            end
+            a @ n @ sv @ cp-offset a @ n @ ev @ cp-offset
+            with from to in
+                56 ct-alloc
+                with pc in
+                    tv @ pc @ 56 copy-bytes
+                    pc @ a @ from @ + to @ from @ - ct-str !
+                    pc @ 24 + tv @ 24 + @ sv @ + !
+                    tv @ 32 + @ if
+                        pc @ 32 + tv @ 32 + @ from @ + !
+                        pc @ 40 + to @ from @ - !
+                    end
+                    3 pc @ cpush
+                end
+            end
+        end
+    end
+end
+
+# i: the index of the innermost for loop's iteration (its count, kind 12,
+# under what is left)
+word b-loop-index
+    ct-rp @ 32 -
+    dup ct-rstack < if
+        1
+    else
+        dup @ 12 !=
+    end
+    if
+        "'i' used outside of a for loop" fail-tok
+    end
+    8 + @ ct-rp @ 8 - @ - cpush-int
+end
+
+# token-expansion-chain: l2s keeps no expansion frames (an empty list)
+word b-token-chain
+    3 cpop-kind drop 2 list-make cpush
+end
+
+# addr n word-addr word-n --: a field of a source origin
+word b-origin-field
+    with ka kn wa wn in
+        cpop
+        with k m in
+            k @ 8 == if
+                m @ ka @ kn @ map-lookup
+            else
+                0 0 0
+            end
+            not if
+                drop drop
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects a source origin, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            cpush
+        end
+    end
+end
+
+# addr n word-addr word-n --: a field of an expansion frame
+word b-frame-field
+    with ka kn wa wn in
+        cpop
+        with k m in
+            k @ 8 == if
+                m @ "expansion-frame" map-has-key?
+            else
+                0
+            end
+            if
+                m @ ka @ kn @ map-lookup
+            else
+                0 0 0
+            end
+            not if
+                drop drop
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects an ExpansionFrame, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            cpush
+        end
+    end
+end
+
+# source-cursor-span [* | cursor start end] -> [* | origin]
+word b-cursor-span
+    cpop-int cpop-int 5 cpop-kind
+    with e s c in
+        s @ 0 < s @ e @ > or if
+            "source-cursor-span: a bad range" fail-tok
+        end
+        c @ @ str-text
+        with a n in
+            a @ c @ 24 + @ a @ n @ s @ cp-offset a @ n @ e @ cp-offset text-origin
+            8 swap cpush
+        end
+    end
+end
+
+# ---- Definitions by handle --------------------------------------------------
+#
+# A definition's handle (kind 11) is its entry.  The words of l2c that take
+# a handle or a name share their work: the flag given says which is popped.
+
+# flag -- entry: the target popped: a definition handle (the flag set) or
+# a name (its definition seen; 0: none)
+word cpop-target
+    if
+        11 cpop-kind
+    else
+        cpop-text find-name
+    end
+end
+
+# addr -- file: the file whose text the address is in (0: none)
+word addr-file
+    with a in
+        nfiles @ for
+            nfiles @ r@ - files entry
+            dup 40 + @ a @ <= over 32 + @ a @ > and if
+                ret
+            end
+            drop
+        end
+        0
+    end
+end
+
+# entry -- kind payload: the origin of the definition's name (nil: none)
+word def-origin
+    @
+    dup addr-file
+    with p f in
+        f @ 0 == if
+            7 0 ret
+        end
+        f @ 40 + @ f @ file-abs-path p @ f @ 40 + @ -
+        with base path st in
+            base @ st @ + 0
+            with q k in
+                while q @ base @ st @ + 4096 + < if q @ c@ 32 > else 0 end do
+                    q q @ 1 + ! k k @ 1 + !
+                end
+                base @ path @ st @ st @ k @ + text-origin
+            end
+        end
+        8 swap
+    end
+end
+
+# entry -- addr n: what l2c calls the definition's kind
+word def-kind-text
+    with e in
+        e @ 32 + @ 5 == e @ 112 + @ 2 band or if
+            "macro" ret
+        end
+        e @ 32 + @ 7 == if
+            "external" ret
+        end
+        e @ 112 + @ 16 band if
+            "assembly" ret
+        end
+        "l2"
+    end
+end
+
+# entry -- map: the definition's record (as ct-definition-get's)
+word def-record
+    map-make
+    with e m in
+        m @ "handle" 11 e @ map-sput
+        m @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+        e @ own-of @ 0 > if
+            m @ "owner" 1 e @ own-of @ @ map-sput
+        else
+            m @ "owner" 7 0 map-sput
+        end
+        m @ "eligible?" 0 e @ entry-eligible? 0 != map-sput
+        m @ "priority" 0 e @ 72 + @ map-sput
+        m @ "selected?" 0 e @ 80 + @ 0 != map-sput
+        m @ "kind" 1 e @ def-kind-text ct-str map-sput
+        m @ "immediate?" 0 e @ 112 + @ 1 band 0 != map-sput
+        m @ "compile-only?" 0 e @ 112 + @ 4 band 0 != map-sput
+        m @ "runtime-only?" 0 e @ 112 + @ 256 band 0 != map-sput
+        m @ "inline?" 0 e @ 32 + @ 2 == e @ 112 + @ 128 band 0 != or map-sput
+        m @ "preserve?" 0 e @ 112 + @ 512 band 0 != map-sput
+        m @ "prefer-l2?" 0 e @ 112 + @ 8 band 0 != map-sput
+        m @ "compile-time-intrinsic?" 0 0 map-sput
+        m @ "runtime-intrinsic?" 0 0 map-sput
+        m @ "emission-intrinsic?" 0 0 map-sput
+        m @ "source-origin" e @ def-origin map-sput
+        m @
+    end
+end
+
+# flag --: ct-definition-get(-by-name)
+word b-def-get
+    cpop-target
+    dup 0 == if
+        drop 7 0 cpush 0 cpush-int ret
+    end
+    def-record 8 swap cpush 1 cpush-int
+end
+
+# entry -- str: the definition's text, its first token to its end (0:
+# not known)
+word def-source
+    with e in
+        e @ 104 + @ 0 == if
+            0 ret
+        end
+        e @ 104 + @ 64 + @ 0 == if
+            0 ret
+        end
+        e @ @ dup addr-file
+        with p f in
+            f @ 0 == if
+                0 ret
+            end
+            # (back over the keyword)
+            p @ f @ 40 + @ back-token
+            dup e @ 104 + @ 64 + @ swap - ct-str
+        end
+    end
+end
+
+# addr floor -- addr': the start of the token before addr (not before floor)
+word back-token
+    with p fl in
+        while p @ fl @ > if p @ 1 - c@ 32 <= else 0 end do
+            p p @ 1 - !
+        end
+        while p @ fl @ > if p @ 1 - c@ 32 > else 0 end do
+            p p @ 1 - !
+        end
+        p @
+    end
+end
+
+# flag --: ct-definition-source(-by-name)
+word b-def-source
+    cpop-target
+    dup if
+        def-source
+    end
+    dup 0 == if
+        drop 7 0 cpush 0 cpush-int ret
+    end
+    1 swap cpush 1 cpush-int
+end
+
+# addr n -- count: the definitions of the name not taken away
+word def-count
+    over over bucket @ 0
+    with a n e c in
+        while e @ 0 != do
+            e @ @ e @ 8 + @ a @ n @ s= e @ own-of @ -1 != and if
+                c c @ 1 + !
+            end
+            e e @ 64 + @ !
+        end
+        c @
+    end
+end
+
+# word-addr word-n entry --: an error when a pack owns the definition
+word def-owned-check
+    with wa wn e in
+        e @ own-of @ 0 > if
+            ct-tb-n @
+            with s in
+                wa @ wn @ tb-append ": definition '" tb-append e @ @ e @ 8 + @ tb-append
+                "' is owned by language pack '" tb-append e @ own-of @ @ str-text tb-append
+                "'; use that pack's operations" tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+    end
+end
+
+# flag entry -- entry: a setter's target (by name: 0 unless the name has
+# one definition)
+word setter-target
+    with h e in
+        h @ not e @ 0 != and if
+            e @ @ e @ 8 + @ def-count 1 > if
+                0 ret
+            end
+        end
+        e @
+    end
+end
+
+# word-addr word-n flag --: ct-definition-set-priority(-by-name)
+word b-def-set-priority
+    with wa wn h in
+        cpop
+        with k v in
+            k @ 0 != if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append ": priority must be an integer" tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            h @ h @ cpop-target setter-target
+            with e in
+                e @ 0 == if
+                    0 cpush-int ret
+                end
+                wa @ wn @ e @ def-owned-check
+                e @ 72 + v @ !
+                e @ @ e @ 8 + @ reselect
+                1 cpush-int
+            end
+        end
+    end
+end
+
+# addr n -- bit: a definition flag's bit (0: not one)
+word def-flag-bit
+    with a n in
+        a @ n @ "immediate" s= if 1 ret end
+        a @ n @ "compile-only" s= if 4 ret end
+        a @ n @ "runtime-only" s= if 256 ret end
+        a @ n @ "inline" s= if 128 ret end
+        a @ n @ "preserve" s= if 512 ret end
+        0
+    end
+end
+
+# word-addr word-n flag --: ct-definition-set-flags(-by-name)
+word b-def-set-flags
+    with wa wn h in
+        cpop
+        with k m in
+            k @ 8 != if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects a flag map, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            m @ @ @ for
+                m @ @ m @ @ @ r@ - list-at val@
+                m @ 8 + @ m @ @ @ r@ - list-at val@
+                with yk yv xk xv in
+                    yk @ 1 == if yv @ str-text def-flag-bit else 0 end 0 == if
+                        ct-tb-n @
+                        with s in
+                            wa @ wn @ tb-append ": unknown definition flag '" tb-append
+                            yk @ 1 == if yv @ str-text tb-append end
+                            "'" tb-append
+                            s @ tb-take str-text fail-tok
+                        end
+                    end
+                    xk @ 0 != if
+                        ct-tb-n @
+                        with s in
+                            wa @ wn @ tb-append ": flag '" tb-append yv @ str-text tb-append
+                            "' expects an integer or boolean" tb-append
+                            s @ tb-take str-text fail-tok
+                        end
+                    end
+                end
+            end
+            h @ h @ cpop-target setter-target
+            with e in
+                e @ 0 == if
+                    0 cpush-int ret
+                end
+                m @ @ @ for
+                    m @ @ m @ @ @ r@ - list-at val@ nip str-text def-flag-bit
+                    m @ 8 + @ m @ @ @ r@ - list-at val@ nip
+                    with bit on in
+                        on @ if
+                            e @ 112 + dup @ bit @ bor !
+                        else
+                            e @ 112 + dup @ bit @ -1 bxor band !
+                        end
+                    end
+                end
+                1 cpush-int
+            end
+        end
+    end
+end
+
+# word-addr word-n flag --: ct-definition-set-asm(-by-name)
+word b-def-set-asm
+    with wa wn h in
+        wa @ wn @ cpop-string-for
+        h @ h @ cpop-target setter-target
+        with t e in
+            e @ 0 == if
+                0 cpush-int ret
+            end
+            e @ 112 + @ 16 band not if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append ": '" tb-append e @ @ e @ 8 + @ tb-append "' is a " tb-append
+                    e @ def-kind-text tb-append " definition, not assembly" tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            e @ 120 + t @ !
+            e @ 16 + @ if
+                t @ str-text
+                with ta tn in
+                    e @ 16 + ta @ ! e @ 24 + tn @ !
+                end
+            end
+            # (its code at compile time made again)
+            njit @ for
+                asm-jit njit @ r@ - 16 * +
+                dup @ e @ == if
+                    -1 !
+                else
+                    drop
+                end
+            end
+            1 cpush-int
+        end
+    end
+end
+
+# ct-definition-candidates [* | name] -> [* | records]: by priority, the
+# newest first
+word b-def-candidates
+    cpop-text list-make
+    with a n out in
+        a @ n @ def-count
+        dup 8 * ct-alloc
+        with cnt arr in
+            0 a @ n @ bucket @
+            with i e in
+                while e @ 0 != do
+                    e @ @ e @ 8 + @ a @ n @ s= e @ own-of @ -1 != and if
+                        arr @ i @ 8 * + e @ !
+                        i i @ 1 + !
+                    end
+                    e e @ 64 + @ !
+                end
+            end
+            cnt @ for
+                -1 0
+                with bi bp in
+                    cnt @ for
+                        cnt @ r@ -
+                        with j in
+                            arr @ j @ 8 * + @
+                            dup if
+                                72 + @
+                                bi @ 0 < if 1 else dup bp @ > end if
+                                    bp swap ! bi j @ !
+                                else
+                                    drop
+                                end
+                            else
+                                drop
+                            end
+                        end
+                    end
+                    out @ 8 arr @ bi @ 8 * + @ def-record list-push
+                    arr @ bi @ 8 * + 0 !
+                end
+            end
+        end
+        2 out @ cpush
+    end
+end
+
+# The stack effects declared (ct-definition-set-effect): entry, inputs,
+# outputs (-1: nil), 24 bytes each.
+
+# entry -- rec: its declared effect (0: none)
+word effect-of
+    with e in
+        neffs @ for
+            effs neffs @ r@ - 24 * +
+            dup @ e @ == if
+                ret
+            end
+            drop
+        end
+        0
+    end
+end
+
+# word-addr word-n -- n: an effect's count popped (nil: -1)
+word cpop-effect-count
+    with wa wn in
+        cpop
+        with k v in
+            k @ 7 == if
+                -1 ret
+            end
+            k @ 0 != if 1 else v @ 0 < end if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append ": an effect count must be a non-negative integer or nil" tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            v @
+        end
+    end
+end
+
+# entry -- flag: a word or an :asm word
+word def-has-code?
+    with e in
+        e @ 32 + @ dup 0 == swap 2 == or e @ 32 + @ 6 == or e @ 112 + @ 2 band not and
+    end
+end
+
+word b-def-set-effect
+    "ct-definition-set-effect" cpop-effect-count
+    "ct-definition-set-effect" cpop-effect-count
+    cpop-text find-name
+    with o i e in
+        e @ 0 == if 1 else e @ def-has-code? not end if
+            0 cpush-int ret
+        end
+        e @ effect-of
+        dup 0 == if
+            drop effs neffs @ 24 * + neffs neffs @ 1 + !
+        end
+        with r in
+            r @ e @ ! r @ 8 + i @ ! r @ 16 + o @ !
+        end
+        1 cpush-int
+    end
+end
+
+word b-def-effect
+    cpop-text find-name
+    with e in
+        e @ 0 == if 1 else e @ def-has-code? not end if
+            7 0 cpush 7 0 cpush 0 cpush-int ret
+        end
+        e @ effect-of
+        with r in
+            r @ 0 == if
+                7 0 cpush 7 0 cpush
+            else
+                r @ 8 + @ dup 0 < if drop 7 0 cpush else cpush-int end
+                r @ 16 + @ dup 0 < if drop 7 0 cpush else cpush-int end
+            end
+        end
+        1 cpush-int
+    end
+end
+
+# ---- Parser positions, checkpoints and sessions -----------------------------
+#
+# l2s reads its input as it goes: a position it can go back to is one whose
+# reader state was kept (ct-parser-get-pos, a checkpoint and a session keep
+# it), besides the current one and the input's end.  A state kept (96
+# bytes): the position, the reader's state (as lex-state) and at-end.
+
+# --: the reader's state kept, at its position
+word pos-save
+    poss nposs @ 255 band 96 * +
+    with p in
+        p @ tok-count @ !
+        lex-state
+        8 for
+            p @ r@ 8 * + swap !
+        end
+        p @ 72 + at-end @ !
+        nposs nposs @ 1 + !
+    end
+end
+
+# pos -- flag: the reader put back at that position (a state kept there)
+word pos-restore
+    nposs @ 1 - nposs @ 256 -
+    with q i lo in
+        while i @ 0 >= i @ lo @ > and do
+            poss i @ 255 band 96 * +
+            with p in
+                p @ @ q @ == if
+                    p @ 8 + @ p @ 16 + @ p @ 24 + @ p @ 32 + @ p @ 40 + @ p @ 48 + @ p @ 56 + @ p @ 64 + @
+                    lex-leave
+                    tok-count q @ !
+                    at-end p @ 72 + @ !
+                    1 ret
+                end
+            end
+            i i @ 1 - !
+        end
+        0
+    end
+end
+
+# word-addr word-n pos --: the reader moved to the position
+word pos-move
+    tok-count @
+    with wa wn q old in
+        q @ old @ == if
+            at-end 0 ! ret
+        end
+        q @ pos-restore if
+            ret
+        end
+        q @ old @ remaining-count + == if
+            at-end 1 ! ret
+        end
+        ct-tb-n @
+        with s in
+            wa @ wn @ tb-append ": l2s cannot move to position " tb-append q @ tb-dec
+            " (it goes back only to a position kept by ct-parser-get-pos, a checkpoint or a session)" tb-append
+            s @ tb-take str-text fail-tok
+        end
+    end
+end
+
+word b-get-pos
+    flush-direct pos-save tok-count @ cpush-int
+end
+
+word b-set-pos
+    cpop-int tok-count @
+    with p old in
+        "ct-parser-set-pos" p @ pos-move
+        old @ cpush-int
+    end
+end
+
+# -- kind payload: the token last read (nil: none)
+word last-token-value
+    tok-len @ 0 == if
+        7 0 ret
+    end
+    3 tok-value
+end
+
+word b-checkpoint
+    flush-direct pos-save
+    map-make
+    with m in
+        m @ "parser-checkpoint" 0 tok-count @ map-sput
+        m @ "last" last-token-value map-sput
+        8 m @ cpush
+    end
+end
+
+# word-addr word-n key-addr key-n type-addr type-n -- n: the integer of a
+# map's key, the map popped (else an error naming the word and the type)
+word cpop-map-int
+    with wa wn ka kn ta tn in
+        cpop
+        with k m in
+            k @ 8 == if
+                m @ ka @ kn @ map-lookup
+                with vk vv vf in
+                    vf @ vk @ 0 == and if
+                        vv @ ret
+                    end
+                end
+            end
+            ct-tb-n @
+            with s in
+                wa @ wn @ tb-append " expects a " tb-append ta @ tn @ tb-append ", got " tb-append
+                k @ kind-text tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+    end
+end
+
+word b-restore
+    flush-direct
+    "ct-parser-restore" "parser-checkpoint" "ParserCheckpoint" cpop-map-int
+    with q in
+        q @ tok-count @ remaining-count + > if
+            0 cpush-int ret
+        end
+        "ct-parser-restore" q @ pos-move
+        1 cpush-int
+    end
+end
+
+# Sessions (16 bytes): the id and the position at the start.
+
+word b-session-begin
+    flush-direct pos-save
+    sess-counter sess-counter @ 1 + !
+    sessions nsess @ 16 * +
+    dup sess-counter @ !
+    8 + tok-count @ !
+    nsess nsess @ 1 + !
+    map-make
+    dup "parser-session" 0 sess-counter @ map-sput
+    8 swap cpush
+end
+
+# word-addr word-n -- session: the session popped, if it is the innermost
+# (0: not)
+word cpop-session
+    "parser-session" "ParserSession" cpop-map-int
+    with id in
+        nsess @ 0 == if
+            0 ret
+        end
+        sessions nsess @ 1 - 16 * +
+        dup @ id @ != if
+            drop 0 ret
+        end
+        nsess nsess @ 1 - !
+    end
+end
+
+word b-session-commit
+    "ct-parser-session-commit" cpop-session 0 != cpush-int
+end
+
+word b-session-rollback
+    flush-direct
+    "ct-parser-session-rollback" cpop-session
+    dup 0 == if
+        cpush-int ret
+    end
+    "ct-parser-session-rollback" rot 8 + @ pos-move
+    1 cpush-int
+end
+
+# word-addr word-n -- pos: a position popped, inside the input
+word cpop-position
+    with wa wn in
+        cpop
+        with k v in
+            k @ 0 != if
+                ct-tb-n @
+                with s in
+                    wa @ wn @ tb-append " expects an integer position, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            tok-count @ remaining-count +
+            with total in
+                v @ 0 < v @ total @ > or if
+                    ct-tb-n @
+                    with s in
+                        wa @ wn @ tb-append ": position " tb-append v @ tb-dec
+                        " is outside the token stream [0, " tb-append total @ tb-dec "]" tb-append
+                        s @ tb-take str-text fail-tok
+                    end
+                end
+            end
+            v @
+        end
+    end
+end
+
+# lo hi -- list: the tokens from position lo to hi (the reader left where
+# it is)
+word tokens-between
+    flush-direct
+    tok-count @ lex-state at-end @ list-make
+    with lo hi tc c e l d mf t n tl ae out in
+        "ct-parser-slice" lo @ lo @ tc @ < if pos-move else drop drop drop end
+        # (past the tokens before lo)
+        while tok-count @ lo @ < do
+            token
+            tok-len @ 0 == if
+                break
+            end
+        end
+        while tok-count @ hi @ < do
+            token
+            tok-len @ 0 == if
+                break
+            end
+            out @ 3 tok-value list-push
+        end
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count tc @ ! at-end ae @ !
+        out @
+    end
+end
+
+word b-parser-slice
+    "ct-parser-slice" cpop-position "ct-parser-slice" cpop-position
+    over over > if
+        swap
+    end
+    tokens-between 2 swap cpush
+end
+
+word b-parser-tail
+    tok-count @ dup remaining-count + tokens-between 2 swap cpush
+end
+
+word b-unregister-opener
+    cpop
+    with k v in
+        k @ 1 != if 1 else v @ @ 0 == end if
+            "ct-parser-unregister-block-opener: name must be a non-empty string" fail-tok
+        end
+    end
+end
+
+# ---- Macro context ----------------------------------------------------------
+
+# entry --: a macro starts: its name, definition and call site (the token)
+word ctx-push
+    map-make
+    with e m in
+        m @ "macro" 1 e @ @ e @ 8 + @ ct-str map-sput
+        m @ "definition-origin" e @ def-origin map-sput
+        m @ "call-site" 8 tok-value token-origin-map map-sput
+        macro-ctx nctx @ 8 * + m @ !
+        nctx nctx @ 1 + !
+    end
+end
+
+word b-macro-context
+    nctx @ 0 == if
+        "ct-macro-context is only available while a macro body runs" fail-tok
+    end
+    list-make map-make
+    with tr out in
+        nctx @ for
+            tr @ 8 macro-ctx nctx @ r@ - 8 * + @ list-push
+        end
+        macro-ctx nctx @ 1 - 8 * + @
+        with cc in
+            out @ "macro" cc @ "macro" map-lookup drop map-sput
+            out @ "definition-origin" cc @ "definition-origin" map-lookup drop map-sput
+            out @ "call-site" cc @ "call-site" map-lookup drop map-sput
+        end
+        out @ "expansion-trace" 2 tr @ map-sput
+        8 out @ cpush
+    end
+end
+
+# ---- The tokenizer's separators ---------------------------------------------
+#
+# As l2c's: tokens of their own wherever they are (by default ( ) { } ; , [
+# ]), tried longest first.  nseps -1: the default ones.
+
+# -- n: the length of the separator at the input (0: none)
+word sep-len
+    nseps @ 0 < if
+        peek single? ret
+    end
+    nseps @ for
+        sep-order nseps @ r@ - 8 * + @ str-text
+        with a n in
+            cur @ n @ + src-end @ <= if
+                cur @ a @ n @ mem= if
+                    n @ ret
+                end
+            end
+        end
+    end
+    0
+end
+
+# -- list: the separators, as set
+word seps-list
+    list-make
+    nseps @ 0 < if
+        dup 1 "(" ct-str list-push dup 1 ")" ct-str list-push
+        dup 1 "{" ct-str list-push dup 1 "}" ct-str list-push
+        dup 1 ";" ct-str list-push dup 1 "," ct-str list-push
+        dup 1 "[" ct-str list-push dup 1 "]" ct-str list-push
+        ret
+    end
+    nseps @ for
+        dup 1 seps nseps @ r@ - 8 * + @ list-push
+    end
+end
+
+word b-tokenizer-get-config
+    map-make
+    dup "separators" 2 seps-list map-sput
+    8 swap cpush
+end
+
+# addr n --: ct-tokenizer-set-config's error
+word tsc-fail
+    with a n in
+        ct-tb-n @
+        with s in
+            "ct-tokenizer-set-config: " tb-append a @ n @ tb-append
+            s @ tb-take str-text fail-tok
+        end
+    end
+end
+
+word b-tokenizer-set-config
+    cpop
+    with k m in
+        k @ 8 != if
+            ct-tb-n @
+            with s in
+                "expected a map, got " tb-append k @ kind-text tb-append
+                s @ tb-take str-text tsc-fail
+            end
+        end
+        m @ @ @ for
+            m @ @ m @ @ @ r@ - list-at val@
+            with yk yv in
+                yk @ 1 == if yv @ str-text "separators" s= else 0 end not if
+                    ct-tb-n @
+                    with s in
+                        "unknown key '" tb-append yk @ 1 == if yv @ str-text tb-append end "'" tb-append
+                        s @ tb-take str-text tsc-fail
+                    end
+                end
+            end
+        end
+        m @ "separators" map-lookup not if
+            drop drop "missing required key 'separators'" tsc-fail
+        end
+        with lk lv in
+            lk @ 2 != if
+                ct-tb-n @
+                with s in
+                    "'separators' must be a list of strings, got " tb-append lk @ kind-text tb-append
+                    s @ tb-take str-text tsc-fail
+                end
+            end
+            0
+            with cnt in
+                lv @ @ for
+                    lv @ lv @ @ r@ - list-at val@
+                    lv @ @ r@ -
+                    with ik iv idx in
+                        ik @ 1 != if 1 else iv @ @ 0 == end if
+                            ct-tb-n @
+                            with s in
+                                "separator " tb-append idx @ tb-dec " must be a non-empty string" tb-append
+                                s @ tb-take str-text tsc-fail
+                            end
+                        end
+                        iv @ str-text
+                        with a n in
+                            n @ for
+                                a @ n @ + r@ - c@
+                                dup 32 <= over '"' == or over '\'' == or over '`' == or swap '#' == or if
+                                    ct-tb-n @
+                                    with s in
+                                        "separator '" tb-append a @ n @ tb-append
+                                        "' may not contain white space or any of \" ' ` #" tb-append
+                                        s @ tb-take str-text tsc-fail
+                                    end
+                                end
+                            end
+                            0
+                            with seen in
+                                cnt @ for
+                                    seps cnt @ r@ - 8 * + @ str-text a @ n @ s= if
+                                        seen 1 !
+                                    end
+                                end
+                                seen @ not if
+                                    seps cnt @ 8 * + iv @ !
+                                    cnt cnt @ 1 + !
+                                end
+                            end
+                        end
+                    end
+                end
+                nseps cnt @ !
+                # (tried longest first: a stable sort)
+                seps sep-order cnt @ 8 * copy-bytes
+                1
+                with i in
+                    while i @ cnt @ < do
+                        i @
+                        with j in
+                            while j @ 0 > if
+                                sep-order j @ 1 - 8 * + @ @ sep-order j @ 8 * + @ @ <
+                            else
+                                0
+                            end
+                            do
+                                sep-order j @ 1 - 8 * + @ sep-order j @ 8 * + @
+                                sep-order j @ 1 - 8 * + swap ! sep-order j @ 8 * + swap !
+                                j j @ 1 - !
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ct-tokenizer-run [*, text | path] -> [* | tokens]
+word b-tokenizer-run
+    "ct-tokenizer-run" cpop-string-for "ct-tokenizer-run" cpop-string-for
+    tok-count @ lex-state list-make
+    with path txt tc c e l d mf t n tl out in
+        txt @ str-text over + cur rot ! src-end swap ! lineno 1 ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            3 tok-value
+            with tv in
+                tv @ 48 + txt @ str-text drop path @ tok @ txt @ str-text drop - dup tok-len @ + text-origin !
+                tv @ 32 + 0 !
+                out @ 3 tv @ list-push
+            end
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        tok-count tc @ !
+        2 out @ cpush
+    end
+end
+
+# __meta-runtime-source [* | name] -> [*, source | length] ("" 0: none)
+word b-meta-source
+    "meta-runtime-get-source" cpop-string-for str-text find-name
+    with e in
+        e @ 0 != if
+            e @ def-has-code? if
+                e @ def-source
+                dup if
+                    1 over cpush @ cpush-int ret
+                end
+                drop
+            end
+        end
+        1 "" ct-str cpush 0 cpush-int
+    end
+end
+
 # ---- Events --------------------------------------------------------------
 #
 # An event is a map {event, timestamp_ns, payload}; a subscription a word
@@ -14118,7 +15664,9 @@ word ct-expand-macro
                     3 tok-value val!
                 end
             end
+            e @ ctx-push
             e @ args @ ct-invoke
+            nctx nctx @ 1 - !
         end
     end
 end
@@ -14269,6 +15817,32 @@ word ct-builtin-id
         ["diagnostic-severity"] => 278 ["diagnostic-code"] => 279 ["diagnostic-category"] => 280
         ["diagnostic-phase"] => 281 ["diagnostic-message"] => 282 ["diagnostic-primary"] => 283
         ["diagnostic-related"] => 284 ["ct-definition-register-source"] => 285
+        ["ct-diagnostic-error"] => 286 ["ct-diagnostic-error-at"] => 287 ["ct-parser-error-at"] => 288
+        ["ct-diagnostic-warning"] => 289 ["ct-diagnostic-note"] => 290 ["ct-diagnostic-list"] => 291
+        ["ct-diagnostic-raise"] => 292 ["diagnostic-new"] => 293 ["i"] => 294
+        ["token-origin"] => 295 ["token-from-origin"] => 296 ["token-slice"] => 297
+        ["token-expansion-chain"] => 298 ["source-origin-path"] => 299 ["source-origin-start"] => 300
+        ["source-origin-end"] => 301 ["source-origin-start-line"] => 302
+        ["source-origin-start-column"] => 303 ["source-origin-end-line"] => 304
+        ["source-origin-end-column"] => 305 ["expansion-frame-kind"] => 306
+        ["expansion-frame-name"] => 307 ["expansion-frame-call-site"] => 308
+        ["expansion-frame-definition-origin"] => 309 ["source-cursor-span"] => 310
+        ["ct-macro-get"] => 311 ["ct-macro-set"] => 312 ["ct-definition-set-body"] => 313
+        ["ct-definition-prefer-l2"] => 314 ["ct-definition-asm"] => 315 ["ct-definition-body"] => 316
+        ["ct-definition-clone"] => 317 ["ct-definition-rename"] => 318
+        ["ct-definition-unregister"] => 319 ["ct-definition-get"] => 320
+        ["ct-definition-get-by-name"] => 321 ["ct-definition-source"] => 322
+        ["ct-definition-source-by-name"] => 323 ["ct-definition-set-priority"] => 324
+        ["ct-definition-set-priority-by-name"] => 325 ["ct-definition-set-flags"] => 326
+        ["ct-definition-set-flags-by-name"] => 327 ["ct-definition-set-asm"] => 328
+        ["ct-definition-set-asm-by-name"] => 329 ["ct-definition-candidates"] => 330
+        ["ct-definition-effect"] => 331 ["ct-definition-set-effect"] => 332
+        ["ct-parser-checkpoint"] => 333 ["ct-parser-restore"] => 334
+        ["ct-parser-session-begin"] => 335 ["ct-parser-session-commit"] => 336
+        ["ct-parser-session-rollback"] => 337 ["ct-parser-slice"] => 338 ["ct-parser-tail"] => 339
+        ["ct-parser-unregister-block-opener"] => 340 ["ct-macro-context"] => 341
+        ["ct-tokenizer-get-config"] => 342 ["ct-tokenizer-set-config"] => 343
+        ["ct-tokenizer-run"] => 344 ["__meta-runtime-source"] => 345
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -15061,7 +16635,8 @@ end
 word b-def-exists
     cpop-text
     with a n in
-        a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or a @ n @ pack-owned? or cpush-int
+        a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or a @ n @ pack-owned? or
+        a @ n @ "CT" s= or cpush-int
     end
 end
 
@@ -15163,7 +16738,7 @@ word map-lookup
 end
 
 word b-macro-get
-    cpop-text find-name
+    cpop-target
     with e in
         e @ 0 == if
             7 0 cpush 0 cpush-int ret
@@ -15221,7 +16796,7 @@ word macro-redefine
 end
 
 word b-macro-set
-    8 cpop-kind cpop-text find-name
+    8 cpop-kind swap cpop-target
     with pm e in
         e @ 0 == if
             0 cpush-int ret
@@ -15268,7 +16843,7 @@ end
 # name body --: a word's body set: its compile-time code now, and a new
 # definition of it (of its priority) read next
 word b-set-body
-    cpop-syntax cpop-text find-name
+    cpop-syntax swap cpop-target
     with body e in
         e @ 0 == if
             0 cpush-int ret
@@ -15306,7 +16881,7 @@ word b-set-body
 end
 
 word b-prefer-l2
-    cpop-text find-name
+    cpop-target
     dup 0 == if
         cpush-int ret
     end
@@ -15315,7 +16890,7 @@ word b-prefer-l2
 end
 
 word b-asm-by-name
-    cpop-text find-name
+    cpop-target
     with e in
         e @ 0 != if
             e @ 112 + @ 16 band if
@@ -15365,7 +16940,7 @@ end
 
 # The body's operations: a map of op and data each (for straight bodies)
 word b-body-by-name
-    cpop-text find-name
+    cpop-target
     with e in
         e @ 0 == if
             7 0 cpush 0 cpush-int ret
@@ -15461,11 +17036,9 @@ end
 word b-token-with-lexeme
     1 cpop-kind 3 cpop-kind
     with s t in
-        32 ct-alloc
+        56 ct-alloc
+        dup t @ swap 56 copy-bytes
         dup s @ !
-        dup 8 + t @ 8 + @ !
-        dup 16 + t @ 16 + @ !
-        dup 24 + t @ 24 + @ !
         3 swap cpush
     end
 end
@@ -15904,12 +17477,12 @@ word ct-builtin
         [150] => b-def-exists
         [151] => 1 0 0 ct-str cpush b-def-names
         [152] => b-def-names
-        [153] => b-macro-get
-        [154] => b-macro-set
-        [155] => b-set-body
-        [156] => b-prefer-l2
-        [157] => b-asm-by-name
-        [158] => b-body-by-name
+        [153] => 0 b-macro-get
+        [154] => 0 b-macro-set
+        [155] => 0 b-set-body
+        [156] => 0 b-prefer-l2
+        [157] => 0 b-asm-by-name
+        [158] => 0 b-body-by-name
         [160] => b-frame-new
         [161] => b-control-set
         [162] => 1 b-control-get
@@ -15954,7 +17527,7 @@ word ct-builtin
         [206] => "enabled" b-rw-get
         [207] => "pipeline" b-rw-get
         [208] => "guard" b-rw-get
-        [209] => b-unregister
+        [209] => 0 b-unregister
         [210] => b-remaining
         [211] => exp-limit @ dup 0 == if drop 256 end cpush-int
         [212] => b-exp-limit
@@ -16009,13 +17582,13 @@ word ct-builtin
         [261] => 0 cpush-int
         [262] => cpop drop drop 0 cpush-int
         [263] => b-repr
-        [264] => tok-count @ cpush-int
+        [264] => b-get-pos
         [265] => b-set-pos
         [266] => cpop-int rng-seed
         [267] => b-rng-int
         [268] => b-rng-range
-        [269] => b-clone
-        [270] => b-rename
+        [269] => 0 b-clone
+        [270] => 0 b-rename
         [271] => b-predeclare
         [272] => b-rec-list [273] => b-rec-get [274] => b-rec-jump [275] => b-rec-resume
         [276] => b-rec-get-limit [277] => b-rec-set-limit
@@ -16023,6 +17596,40 @@ word ct-builtin
         [280] => "category" b-diag-field [281] => "phase" b-diag-field
         [282] => "message" b-diag-field [283] => "primary" b-diag-field
         [284] => "related" b-diag-field [285] => b-register-source
+        [286] => "ct-diagnostic-error" cpop-string-for str-text fail
+        [287] => "ct-diagnostic-error-at" b-error-at [288] => "ct-parser-error-at" b-error-at
+        [289] => b-diag-warning [290] => b-diag-note [291] => b-diag-list
+        [292] => b-diag-raise [293] => b-diag-new [294] => b-loop-index
+        [295] => b-token-origin [296] => b-token-from-origin [297] => b-token-slice
+        [298] => b-token-chain
+        [299] => "path" "source-origin-path" b-origin-field
+        [300] => "start" "source-origin-start" b-origin-field
+        [301] => "end" "source-origin-end" b-origin-field
+        [302] => "start_line" "source-origin-start-line" b-origin-field
+        [303] => "start_column" "source-origin-start-column" b-origin-field
+        [304] => "end_line" "source-origin-end-line" b-origin-field
+        [305] => "end_column" "source-origin-end-column" b-origin-field
+        [306] => "kind" "expansion-frame-kind" b-frame-field
+        [307] => "name" "expansion-frame-name" b-frame-field
+        [308] => "call-site" "expansion-frame-call-site" b-frame-field
+        [309] => "definition-origin" "expansion-frame-definition-origin" b-frame-field
+        [310] => b-cursor-span
+        [311] => 1 b-macro-get [312] => 1 b-macro-set [313] => 1 b-set-body
+        [314] => 1 b-prefer-l2 [315] => 1 b-asm-by-name [316] => 1 b-body-by-name
+        [317] => 1 b-clone [318] => 1 b-rename [319] => 1 b-unregister
+        [320] => 1 b-def-get [321] => 0 b-def-get [322] => 1 b-def-source [323] => 0 b-def-source
+        [324] => "ct-definition-set-priority" 1 b-def-set-priority
+        [325] => "ct-definition-set-priority-by-name" 0 b-def-set-priority
+        [326] => "ct-definition-set-flags" 1 b-def-set-flags
+        [327] => "ct-definition-set-flags-by-name" 0 b-def-set-flags
+        [328] => "ct-definition-set-asm" 1 b-def-set-asm
+        [329] => "ct-definition-set-asm-by-name" 0 b-def-set-asm
+        [330] => b-def-candidates [331] => b-def-effect [332] => b-def-set-effect
+        [333] => b-checkpoint [334] => b-restore [335] => b-session-begin
+        [336] => b-session-commit [337] => b-session-rollback [338] => b-parser-slice
+        [339] => b-parser-tail [340] => b-unregister-opener [341] => b-macro-context
+        [342] => b-tokenizer-get-config [343] => b-tokenizer-set-config
+        [344] => b-tokenizer-run [345] => b-meta-source
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -16932,6 +18539,7 @@ word main
     heap-init
     out-fd 1 !
     rec-limit 8 !
+    nseps -1 !
     fault-init
     ct-init
     obuf code !

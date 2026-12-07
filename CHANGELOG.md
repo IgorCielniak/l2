@@ -247,7 +247,8 @@ numbers: a build is the commit it comes from, which both compilers print with
   Python compiler a callback's.
 - l2c: a cimport'd `syscall` (`unistd.h`'s, priority -1) no longer takes the built-in
   `syscall`'s place, so the stdlib's `syscallN` words keep calling the kernel, as in the
-  Python compiler.
+  Python compiler. As there, the header's `syscall` is still the selected candidate (its
+  `extern` declared, `selected?` in its record) while calls stay the built-in's.
 - `-O3`: a register body calling a word that reaches past the return stack cells the
   body put there (`rswap` or `r>` of its caller's cells) is compiled on the stack (its
   cells were left unswapped); code hoisting no longer leaves a division by -1 where it

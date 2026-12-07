@@ -755,6 +755,10 @@ typedef void (*CompileTimeIntrinsic)(CompileTimeVM *vm);
 
 struct Word {
     char *name;
+    /* The built-in `syscall` kept under a cimport'd `syscall` (priority -1):
+     * that candidate's handle, selected as in the Python compiler (its extern
+     * declared) while calls stay the built-in's; 0 otherwise. */
+    int64_t held_handle;
     bool immediate;
     bool compile_only;
     bool runtime_only;
@@ -8726,6 +8730,7 @@ static void cand_select(Parser *parser, const char *name) {
      * -1) does not take its place. */
     if (live && !live->handle_id && live->asm_def == g_builtin_syscall_def && !live->definition
         && best->state->priority < live->priority) {
+        live->held_handle = best->handle;
         return;
     }
     /* The word's state is the selected candidate's, changed since (flags
@@ -8873,7 +8878,7 @@ static bool cand_events_active(void) {
 
 static int64_t cand_selected_handle(Parser *parser, const char *name) {
     Word *live = dictionary_lookup(parser->dictionary, name);
-    return live ? live->handle_id : 0;
+    return live ? (live->held_handle ? live->held_handle : live->handle_id) : 0;
 }
 
 static CtValue cand_handle_or_nil(int64_t handle) {
@@ -8890,7 +8895,8 @@ static CtValue cand_record(Parser *parser, int64_t handle) {
     ct_map_put(record.as.map, ct_str_key("handle"), ct_make_handle(CT_HANDLE_DEFINITION, handle));
     ct_map_put(record.as.map, ct_str_key("owner"), c->owner ? ct_make_str(c->owner) : ct_make_nil());
     ct_map_put(record.as.map, ct_str_key("eligible?"), ct_make_int(cand_eligible(parser, c)));
-    ct_map_put(record.as.map, ct_str_key("selected?"), ct_make_int(live && live->handle_id == handle));
+    ct_map_put(record.as.map, ct_str_key("selected?"),
+               ct_make_int(live && (live->held_handle ? live->held_handle : live->handle_id) == handle));
     return record;
 }
 
@@ -12870,7 +12876,9 @@ static void ct_intrinsic_definition_candidates(CompileTimeVM *vm) {
             ct_map_put(record.as.map, ct_str_key("owner"),
                        order[i]->owner ? ct_make_str(order[i]->owner) : ct_make_nil());
             ct_map_put(record.as.map, ct_str_key("eligible?"), ct_make_int(cand_eligible(vm->parser, order[i])));
-            ct_map_put(record.as.map, ct_str_key("selected?"), ct_make_int(word && word->handle_id == order[i]->handle));
+            ct_map_put(record.as.map, ct_str_key("selected?"),
+                       ct_make_int(word && (word->held_handle ? word->held_handle : word->handle_id)
+                                   == order[i]->handle));
             VEC_PUSH(&out->items, record);
         }
         free(order);
@@ -30742,6 +30750,10 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         for (size_t i = 0; i < dict->words.cap; i++) {
             Word *w = dict->words.keys && dict->words.keys[i] ? (Word *)dict->words.values[i] : NULL;
             if (w && w->is_extern) VEC_PUSH(&symbols, (char *)extern_symbol(w->name));
+            /* (a cimport'd syscall kept under the built-in: declared, as
+             * the Python compiler declares the candidate it selects) */
+            WordCand *held = w && w->held_handle ? cand_by_handle(dict, w->held_handle, NULL, NULL) : NULL;
+            if (held && held->state->is_extern) VEC_PUSH(&symbols, (char *)extern_symbol(w->name));
         }
         if (symbols.len) qsort(symbols.data, symbols.len, sizeof(char *), fx_strcmp);
         for (size_t i = 0; i < symbols.len; i++) {

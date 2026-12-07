@@ -107,6 +107,7 @@ MIN_SAMPLE = textwrap.dedent("""\
 """)
 
 FEATURES_OUTPUT = "".join(line + "\n" for line in [
+    "0 42 124 521",
     "1 14 111",
     "11762 15 40 2",
     "42 3 -1 1000 -2 6",
@@ -322,6 +323,13 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
             "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n":
                 "l2s: err.sl:3: ct-control-pop: a block the compiler opened (compile-time code closes only its own): p\n",
+            'word r list-new "five" list-append list-new "6" list-append ct-rewrite-add-grammar drop end\n'
+            "compile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n":
+                "l2s: err.sl:5: l2s cannot read this body: the rewrite rules in force at its definition, changed "
+                "since, match in it: g\n",
+            'word r list-new "q" list-append "*" list-append "z" list-append list-new ct-rewrite-add-grammar drop end\n'
+            "compile-time r\nword main q `x` z end\n":
+                "l2s: err.sl:3: l2s does not take a rewrite rule that would see a quotation\n",
             'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
             "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
             "end\n": "l2s: err.sl:1: expected a definition: end\n",

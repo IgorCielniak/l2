@@ -154,6 +154,34 @@ inline word cg-nlab 0x200003b0 end      # labels of compile-time code being
 inline word cg-labfloor 0x200003b8 end  # compiled, and the operations going
 inline word cg-nlfix 0x200003c0 end     # to them
 inline word cg-lfixfloor 0x200003c8 end
+inline word rw-epoch 0x200003d0 end     # rewrites (see Rewrites): the rules'
+inline word rw-nrules 0x200003d8 end    # changes, each stage's rules (2 cells),
+inline word rw-next 0x200003e8 end      # the last id, the names made,
+inline word rw-gen 0x200003f0 end
+inline word rw-pipes 0x200003f8 end     # each stage's active pipelines (2 cells),
+inline word rw-max 0x20000408 end       # the step budget,
+inline word rw-loopdet 0x20000410 end   # loop detection on,
+inline word rw-ready 0x20000418 end     # set up,
+inline word rw-count 0x20000420 end     # the steps taken,
+inline word rw-ncap 0x20000428 end      # the captures of a match,
+inline word tw-n 0x20000430 end         # the tokens read ahead, whether the
+inline word tw-eof 0x20000438 end       # input ended,
+inline word rw-off 0x20000440 end       # a body read without rewrites,
+inline word rw-scope 0x20000448 end     # the pipelines saved,
+inline word rw-total 0x20000450 end     # the rules,
+inline word rw-scanning 0x20000458 end  # a body searched for a match,
+inline word cp-var 0x20000460 end       # a capture's parts,
+inline word cp-name 0x20000468 end
+inline word cp-cons 0x20000470 end
+inline word rw-sim 0x20000478 end       # rewrites run on a list: the list,
+inline word rw-slist 0x20000480 end     # the place, the steps, their budget,
+inline word rw-spos 0x20000488 end      # the patches
+inline word rw-scount 0x20000490 end
+inline word rw-slimit 0x20000498 end
+inline word rw-spatches 0x200004a0 end
+inline word emit-direct 0x200004a8 end  # compile-time code runs for compile-time
+inline word next-direct 0x200004b0 end  # (see flush-direct)
+inline word exp-limit 0x200004b8 end    # ct-expansion-set-depth-limit's (0: 256)
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -208,6 +236,9 @@ inline word ctl-fr 0x56100000 end       # and of each: compile-time code's frame
 inline word cgf 0x56200000 end          # frames in compile-time code: map, matches
 inline word cg-labs 0x56300000 end      # labels: name, operation (-1: not placed)
 inline word cg-lfix 0x56400000 end      # operations going to labels: index, label
+inline word rw-rules 0x56500000 end     # rewrite rules, each stage's
+inline word rw-caps 0x56600000 end      # a match's captures: name, sequence?, start, count
+inline word tw 0x57000000 end           # tokens read ahead for rewrites
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
 inline word anames 0x3ce00000 end       # name, length, whether a struct's
 inline word cs-base 0x3d000000 end      # cimport: the scratch,
@@ -1657,8 +1688,9 @@ word expand-inline
         end
         e @ 32 + 3 !
         cur @ src-end @ lineno @ file @ brk @ floor @ mfloor @ ctl-base @ regular @
-        def-cur @ def-end @ def-line @ def-depth @
-        with oc oe ol of ob ofl omf ocb oreg odc ode odl odd in
+        def-cur @ def-end @ def-line @ def-depth @ rw-off @
+        with oc oe ol of ob ofl omf ocb oreg odc ode odl odd orw in
+            e @ 104 + @ dup if rw-for-record else drop end
             mfloor mdepth @ !
             ctl-base ctl-n @ !
             cur e @ 40 + @ !
@@ -1670,7 +1702,7 @@ word expand-inline
             check-regular
             -1 0 0 block-body expect-end
             cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
-            ctl-base ocb @ ! regular oreg @ !
+            ctl-base ocb @ ! regular oreg @ ! rw-off orw @ !
             def-cur odc @ ! def-end ode @ ! def-line odl @ ! def-depth odd @ !
         end
         e @ 32 + 2 !
@@ -1988,6 +2020,18 @@ word compile-token
             "recursive inline word" fail-tok
         end
     end
+    # (a compile-time built-in makes the word compile-only, as a
+    # compile-only word does)
+    in-rword @ if
+        tok @ tok-len @ ct-builtin-id 0 != if
+            ct-taint @ not if
+                taint-name tok @ ! taint-len tok-len @ !
+                taint-file file @ ! taint-line tok-line @ !
+            end
+            ct-taint 1 !
+            ret
+        end
+    end
     add-ref
     "    call " type tok @ tok-len @ put-name nl
 end
@@ -1996,6 +2040,7 @@ word compile-body
     begin
         token
         tok-len @ 0 == if 4 ret end
+        rewrite? if continue end
         control-override? if continue end
         "end" tok= if
             end-rules
@@ -2554,6 +2599,7 @@ word compile-macro
         end
         params @ count @ !
         e @ params @ macro-body
+        e @ 104 + @ dup if 64 + cur @ ! else drop end
         e @ publish
     end
 end
@@ -3160,7 +3206,19 @@ word extern-entry
     with e sig in
         e @ 32 + 7 !
         e @ 40 + sig @ !
-        "extern $" type e @ put-symbol nl
+        e @ @ e @ 8 + @ "l2_source_catalog_lookup" s= if
+            # (l2c's runtime's: the program has no sources embedded, so
+            # the lookup finds none: 0, and 0 at out_len)
+            "l2_source_catalog_lookup:" say
+            "    test rdx, rdx" say
+            "    jz .none" say
+            "    mov qword [rdx], 0" say
+            ".none:" say
+            "    xor eax, eax" say
+            "    ret" say
+        else
+            "extern $" type e @ put-symbol nl
+        end
         e @ publish
     end
 end
@@ -6208,6 +6266,7 @@ word ct-kind-error
         [4] => "compile-time code: expected Syntax"
         [5] => "compile-time code: expected a source cursor"
         [8] => "compile-time code: expected a map"
+        [9] => "compile-time code: expected a rewrite handle"
         [_] => "compile-time code: a value of the wrong kind"
     end
     fail-tok
@@ -6547,6 +6606,9 @@ word ct-seq-in
             token
             tok-len @ 0 == if
                 4 ret
+            end
+            rewrite? if
+                continue
             end
             control-override? if
                 continue
@@ -7314,8 +7376,9 @@ end
 # rec -- code: a body compiled (see ct-compile-body), with the control
 # frames and labels of compile-time code in it its own
 word ct-compile
-    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @
-    with r ot ocf olf olb olx in
+    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @
+    with r ot ocf olf olb olx orw in
+        r @ rw-for-record
         ct-target 1 !
         cgf-floor cgf-n @ ! cg-loopf cgf-n @ !
         cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
@@ -7326,7 +7389,7 @@ word ct-compile
         dup cg-resolve
         cg-nlab cg-labfloor @ ! cg-nlfix cg-lfixfloor @ !
         ct-target ot @ ! cgf-floor ocf @ ! cg-loopf olf @ !
-        cg-labfloor olb @ ! cg-lfixfloor olx @ !
+        cg-labfloor olb @ ! cg-lfixfloor olx @ ! rw-off orw @ !
     end
 end
 
@@ -7868,7 +7931,7 @@ end
 # is; when it fits, the clause is entered: its bindings pushed, the input's
 # state after its values kept
 word m-try
-    ct-eb-base @ ct-flush
+    flush-direct
     ct-bind-n @ mt-floor @ 0 0 0 ct-save-n @ 64 * ct-saves +
     with r obn of ok fin i slot in
         slot @ 8 + lex-save
@@ -7902,7 +7965,7 @@ word m-default
 end
 
 word m-fail
-    ct-eb-base @ ct-flush
+    flush-direct
     token
     "no match clause fits the input, and there is no [_] default" fail-tok
 end
@@ -9131,6 +9194,1607 @@ word b-override
     end
 end
 
+# ---- Rewrites
+#
+# Reader and grammar rewrites, as l2c's: a rule's pattern is matched on the
+# tokens from the one the parser dispatches (reader rules first, then
+# grammar rules), and the tokens it matched are replaced by its
+# replacement, read next.  A rule (a record of 144 bytes): 0 its id, 8 its
+# stage (0 reader, 1 grammar), 16 its order, 24 its name, 32 and 40 its
+# pattern and replacement (lists of strings, as given), 48 its elements
+# (56 bytes each: kind 0 a literal, 1 *, 2 a capture; its text or name; a
+# constraint as match's; negated; the least and the most it takes, -1 no
+# bound; whether a capture is a sequence) and 56 their number, 64 for each
+# element the least number of tokens the elements from it on take, 72 the
+# replacement's parts (16 bytes: 0 a literal, 1 a capture's token, 2 a
+# capture's tokens; the text or name) and 80 their number, 88 its
+# priority, 96 whether it is enabled, 104 its pipeline, 112 its guard (0:
+# none), 120 the language pack that owns it (0: none), 128 how often it
+# applied.  The rules of a stage are kept by priority, then order.  A
+# handle is a value of kind 9 (a rule's id).
+#
+# A body read later (a compile-time word's, an inline word's) is read with
+# the rules in force at its definition: when they change, the bodies
+# defined since the last change are searched for a match of them; with
+# none, a body is read without rewrites (its record's rule epoch -1), else
+# reading it is an error (-2).
+
+# stage -- addr: the stage's rules
+word rw-arr 0x80000 * rw-rules + end
+
+# stage -- addr: their number
+word rw-n 8 * rw-nrules + end
+
+# name -- flag: the language pack is active
+word pack-active? drop 1 end
+
+word rw-init
+    rw-ready @ if
+        ret
+    end
+    rw-ready 1 !
+    rw-max 100000 !
+    rw-loopdet 1 !
+    2
+    for
+        list-make
+        dup 1 "default" ct-str list-push
+        r@ 1 - 8 * rw-pipes + swap !
+    end
+end
+
+# --: the rules change: the bodies read later classified first
+word rw-changed
+    rw-init
+    rw-classify
+    rw-epoch rw-epoch @ 1 + !
+end
+
+# stage -- addr n
+word stage-name
+    if "grammar" else "reader" end
+end
+
+# addr n rule --: (fails) "STAGE rewrite 'NAME' (handle ID) MSG"
+word rw-fail
+    with ma mn r in
+        ct-tb-n @
+        with s in
+            r @ 8 + @ stage-name tb-append " rewrite '" tb-append r @ 24 + @ str-text tb-append
+            "' (handle " tb-append r @ @ tb-dec ") " tb-append ma @ mn @ tb-append
+            s @ tb-take str-text 0 0 file @ tok-line @ fail-at
+        end
+    end
+end
+
+# addr n --: (fails)
+word rw-error 0 0 file @ tok-line @ fail-at end
+
+# addr n i -- c: the byte at i, 0 past the end
+word byte-at
+    with a n i in
+        i @ n @ >= if
+            0 ret
+        end
+        a @ i @ + c@
+    end
+end
+
+word c-digit? dup '0' >= swap '9' <= and end
+
+word c-alpha?
+    with c in
+        c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or
+    end
+end
+
+# addr n -- flag: $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
+# cp-name, cp-cons: whether it is $*, the name, the constraint or 0)
+word capture-parts
+    1
+    with a n i in
+        cp-var 0 !
+        a @ n @ i @ byte-at '*' == if
+            cp-var 1 !
+            i i @ 1 + !
+        end
+        i @
+        with st in
+            a @ n @ i @ byte-at
+            with c in
+                c @ c-digit? if
+                    while a @ n @ i @ byte-at c-digit? do
+                        i i @ 1 + !
+                    end
+                else
+                    c @ c-alpha? c @ '_' == or not if
+                        0 ret
+                    end
+                    begin
+                        a @ n @ i @ byte-at
+                        with d in
+                            d @ c-alpha? d @ c-digit? or d @ '_' == or not if
+                                break
+                            end
+                        end
+                        i i @ 1 + !
+                    again
+                end
+            end
+            cp-name a @ st @ + i @ st @ - ct-str !
+            cp-cons 0 !
+            i @ n @ < if
+                a @ i @ + c@ ':' != if
+                    0 ret
+                end
+                cp-cons a @ i @ + 1 + n @ i @ - 1 - ct-str !
+            end
+            1
+        end
+    end
+end
+
+# c -- flag
+word quant? dup '?' == over '*' == or swap '+' == or end
+
+# el q --: the element's least and most count for its quantifier
+word quantify
+    with el q in
+        el @ 32 + 1 ! el @ 40 + 1 !
+        q @ '?' == if
+            el @ 32 + 0 !
+        end
+        q @ '*' == if
+            el @ 32 + 0 ! el @ 40 + -1 !
+        end
+        q @ '+' == if
+            el @ 40 + -1 !
+        end
+    end
+end
+
+# rec addr n --: (fails) the element is invalid
+word rw-bad-piece
+    with r ma mn in
+        ct-tb-n @
+        with s in
+            "invalid rewrite pattern element '" tb-append r @ str-text tb-append "': " tb-append
+            ma @ mn @ tb-append
+            s @ tb-take str-text rw-error
+        end
+    end
+end
+
+# rec el --: a pattern's element read
+word rw-parse-piece
+    with r el in
+        r @ str-text
+        with a n in
+            n @ 0 == if
+                r @ "pattern elements must be nonempty strings" rw-bad-piece
+            end
+            el @ 16 + 0 ! el @ 24 + 0 ! el @ 48 + 0 !
+            a @ c@ '!' == n @ 1 > and if
+                el @ 24 + 1 !
+                a a @ 1 + ! n n @ 1 - !
+            end
+            a @ c@ '\\' == if
+                n @ 1 == if
+                    r @ "an element of only '\\' is invalid" rw-bad-piece
+                end
+                el @ 0 ! el @ 8 + a @ 1 + n @ 1 - ct-str ! el @ 32 + 1 ! el @ 40 + 1 !
+                ret
+            end
+            a @ c@ '$' == n @ 1 > and if
+                0
+                with q in
+                    n @ 2 > if
+                        a @ n @ + 1 - c@ quant? if
+                            q a @ n @ + 1 - c@ !
+                            n n @ 1 - !
+                        end
+                    end
+                    a @ n @ capture-parts not if
+                        r @ "malformed capture; write '\\' before it to match the text literally" rw-bad-piece
+                    end
+                    cp-cons @ if
+                        cp-cons @ str-text constraint-id
+                        with cid in
+                            cid @ 9 == if
+                                r @ "the 'syntax' constraint is only valid in match patterns; rewrites see Tokens"
+                                rw-bad-piece
+                            end
+                            cid @ 0 == if
+                                r @ "unknown constraint; use one of any, char, float, ident, int, literal, number, string"
+                                rw-bad-piece
+                            end
+                            el @ 16 + cid @ !
+                        end
+                    end
+                    el @ 24 + @ if
+                        cp-var @ q @ 0 != or if
+                            r @ "negation cannot combine with a variadic capture or a quantifier" rw-bad-piece
+                        end
+                    end
+                    cp-var @ q @ 0 != and if
+                        r @ "a '$*' sequence capture cannot take a quantifier" rw-bad-piece
+                    end
+                    el @ 2 ! el @ 8 + cp-name @ !
+                    el @ 24 + @ if
+                        el @ 32 + 1 ! el @ 40 + 1 !
+                        ret
+                    end
+                    cp-var @ if
+                        el @ 32 + 0 ! el @ 40 + -1 ! el @ 48 + 1 !
+                        ret
+                    end
+                    el @ q @ quantify
+                    el @ 48 + q @ 0 != !
+                end
+                ret
+            end
+            a @ n @ "*" s= if
+                el @ 24 + @ if
+                    r @ "the wildcard '*' cannot be negated" rw-bad-piece
+                end
+                el @ 1 ! el @ 8 + "*" ct-str ! el @ 32 + 1 ! el @ 40 + 1 !
+                ret
+            end
+            0
+            with q in
+                n @ 1 > if
+                    a @ n @ + 1 - c@ quant? if
+                        q a @ n @ + 1 - c@ !
+                        n n @ 1 - !
+                        a @ n @ "*" s= if
+                            r @ "the wildcard '*' cannot take a quantifier; write '\\*' for a literal '*'" rw-bad-piece
+                        end
+                        el @ 24 + @ if
+                            r @ "negation cannot combine with a quantifier" rw-bad-piece
+                        end
+                    end
+                end
+                el @ 0 ! el @ 8 + a @ n @ ct-str !
+                el @ q @ quantify
+            end
+        end
+    end
+end
+
+# kind payload addr n -- list: a list of strings (copied; what it is, for
+# the message)
+word rw-strings
+    with k v wa wn in
+        k @ 2 != if
+            ct-tb-n @
+            with s in
+                "rewrite " tb-append wa @ wn @ tb-append " must be a list of strings" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        0
+        with i in
+            while i @ v @ @ < do
+                v @ i @ list-at @ 1 != if
+                    ct-tb-n @
+                    with s in
+                        "rewrite " tb-append wa @ wn @ tb-append
+                        " must be a list of strings, got another value in it" tb-append
+                        s @ tb-take str-text rw-error
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        v @ list-copy
+    end
+end
+
+# rule name-rec -- multi|-1: the shape of the capture of that name
+word rw-shape
+    -1
+    with r nm shape in
+        0
+        with i in
+            while i @ r @ 56 + @ < do
+                r @ 48 + @ i @ 56 * +
+                with el in
+                    el @ @ 2 == el @ 24 + @ 0 == and if
+                        el @ 8 + @ str-text nm @ str-text s= if
+                            shape el @ 48 + @ !
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        shape @
+    end
+end
+
+# rule --: (fails) when a capture's name binds two shapes
+word rw-check-shapes
+    with r in
+        0
+        with j in
+            while j @ r @ 56 + @ < do
+                r @ 48 + @ j @ 56 * +
+                with a in
+                    a @ @ 2 == a @ 24 + @ 0 == and if
+                        0
+                        with k in
+                            while k @ j @ < do
+                                r @ 48 + @ k @ 56 * +
+                                with b in
+                                    b @ @ 2 == b @ 24 + @ 0 == and if
+                                        a @ 8 + @ str-text b @ 8 + @ str-text s=
+                                        a @ 48 + @ b @ 48 + @ != and if
+                                            ct-tb-n @
+                                            with s in
+                                                "rewrite capture '" tb-append a @ 8 + @ str-text tb-append
+                                                "' mixes single-token and sequence shapes" tb-append
+                                                s @ tb-take str-text rw-error
+                                            end
+                                        end
+                                    end
+                                end
+                                k k @ 1 + !
+                            end
+                        end
+                    end
+                end
+                j j @ 1 + !
+            end
+        end
+    end
+end
+
+# rule rec p --: a replacement's element read
+word rw-parse-repl
+    with r t p in
+        t @ str-text
+        with a n in
+            n @ 0 == if
+                "rewrite replacement elements must be nonempty strings" rw-error
+            end
+            a @ c@ '\\' == if
+                n @ 1 == if
+                    "a replacement element of only '\\' is invalid" rw-error
+                end
+                p @ 0 ! p @ 8 + a @ 1 + n @ 1 - ct-str !
+                ret
+            end
+            a @ c@ '$' != n @ 1 == or if
+                p @ 0 ! p @ 8 + t @ !
+                ret
+            end
+            a @ n @ capture-parts cp-cons @ 0 == and not if
+                ct-tb-n @
+                with s in
+                    "invalid replacement reference '" tb-append a @ n @ tb-append
+                    "': references are '$name' or '$*name' without a constraint; write '\\" tb-append
+                    a @ n @ tb-append "' for the literal" tb-append
+                    s @ tb-take str-text rw-error
+                end
+            end
+            r @ cp-name @ rw-shape
+            with shape in
+                shape @ 0 < if
+                    ct-tb-n @
+                    with s in
+                        "replacement reference '" tb-append a @ n @ tb-append
+                        "' is not bound by the pattern" tb-append
+                        s @ tb-take str-text rw-error
+                    end
+                end
+                shape @ cp-var @ != if
+                    ct-tb-n @
+                    with s in
+                        "replacement reference '" tb-append a @ n @ tb-append
+                        cp-var @ if
+                            "' needs a sequence capture; it binds one token" tb-append
+                        else
+                            "' needs a single-token capture; it binds a sequence" tb-append
+                        end
+                        s @ tb-take str-text rw-error
+                    end
+                end
+                p @ cp-var @ if 2 else 1 end !
+                p @ 8 + cp-name @ !
+            end
+        end
+    end
+end
+
+# pattern replacement -- rule
+word rw-compile
+    144 ct-alloc
+    with pat rep r in
+        r @ 32 + pat @ ! r @ 40 + rep @ !
+        r @ 56 + pat @ @ !
+        r @ 48 + pat @ @ 1 max 56 * ct-alloc !
+        0 0
+        with total i in
+            while i @ pat @ @ < do
+                pat @ i @ list-at 8 + @ r @ 48 + @ i @ 56 * + rw-parse-piece
+                total total @ r @ 48 + @ i @ 56 * + 32 + @ + !
+                i i @ 1 + !
+            end
+            r @ rw-check-shapes
+            total @ 1 < if
+                "a rewrite pattern must match at least one token" rw-error
+            end
+        end
+        r @ 64 + pat @ @ 1 + 8 * ct-alloc !
+        r @ 64 + @ pat @ @ 8 * + 0 !
+        pat @ @
+        for
+            r @ 64 + @ r@ 1 - 8 * +
+            dup 8 + @ r @ 48 + @ r@ 1 - 56 * + 32 + @ + !
+        end
+        r @ 80 + rep @ @ !
+        r @ 72 + rep @ @ 1 max 16 * ct-alloc !
+        0
+        with i in
+            while i @ rep @ @ < do
+                r @ rep @ i @ list-at 8 + @ r @ 72 + @ i @ 16 * + rw-parse-repl
+                i i @ 1 + !
+            end
+        end
+        r @ 88 + 0 ! r @ 96 + 1 ! r @ 104 + "default" ct-str ! r @ 112 + 0 ! r @ 120 + 0 !
+        r @ 128 + 0 !
+        r @
+    end
+end
+
+# a b -- flag: rule a goes before rule b
+word rw-before?
+    with a b in
+        a @ 88 + @ b @ 88 + @ != if
+            a @ 88 + @ b @ 88 + @ > ret
+        end
+        a @ 16 + @ b @ 16 + @ <
+    end
+end
+
+# stage --: its rules by priority, then order
+word rw-sort
+    dup rw-arr swap rw-n @
+    with arr n in
+        1
+        with i in
+            while i @ n @ < do
+                arr @ i @ 8 * + @ i @
+                with x j in
+                    begin
+                        j @ 0 == if
+                            break
+                        end
+                        x @ arr @ j @ 1 - 8 * + @ rw-before? not if
+                            break
+                        end
+                        arr @ j @ 8 * + arr @ j @ 1 - 8 * + @ !
+                        j j @ 1 - !
+                    again
+                    arr @ j @ 8 * + x @ !
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# stage name|0 pattern replacement owner|0 -- id
+word rw-register
+    with st nm pat rep own in
+        rw-changed
+        pat @ rep @ rw-compile
+        with r in
+            r @ 8 + st @ !
+            rw-next rw-next @ 1 + !
+            r @ rw-next @ !
+            r @ 16 + rw-next @ !
+            nm @ 0 == if
+                ct-tb-n @
+                with s in
+                    st @ stage-name tb-append "-rewrite-" tb-append rw-gen @ tb-dec
+                    rw-gen rw-gen @ 1 + !
+                    nm s @ tb-take !
+                end
+            end
+            r @ 24 + nm @ !
+            r @ 120 + own @ !
+            st @ rw-arr st @ rw-n @ 8 * + r @ !
+            st @ rw-n dup @ 1 + !
+            rw-total rw-total @ 1 + !
+            st @ rw-sort
+            r @ @
+        end
+    end
+end
+
+# id -- rule|0
+word rw-resolve
+    with id in
+        0
+        with st in
+            while st @ 2 < do
+                0
+                with i in
+                    while i @ st @ rw-n @ < do
+                        st @ rw-arr i @ 8 * + @
+                        dup @ id @ == if
+                            ret
+                        end
+                        drop
+                        i i @ 1 + !
+                    end
+                end
+                st st @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# stage addr n -- flag: the pipeline is active
+word pipe-active?
+    with st a n in
+        st @ 8 * rw-pipes + @
+        0
+        with l i in
+            while i @ l @ @ < do
+                l @ i @ list-at 8 + @ str-text a @ n @ s= if
+                    1 ret
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# rule -- flag
+word rw-eligible?
+    with r in
+        r @ 96 + @ 0 == if
+            0 ret
+        end
+        r @ 8 + @ r @ 104 + @ str-text pipe-active? not if
+            0 ret
+        end
+        r @ 120 + @ 0 == if
+            1 ret
+        end
+        r @ 120 + @ pack-active?
+    end
+end
+
+# ---- Matching, on a window of the parser's tokens (tw: 80 bytes each,
+# the lexeme and the input's state after it)
+
+# --: the window starts at the parser's token
+word tw-start
+    tw dup tok @ ! dup 8 + tok-len @ ! 16 + lex-save
+    tw-n 1 ! tw-eof 0 !
+end
+
+# i -- flag: token i is there (read when it is needed)
+word tw-has
+    with i in
+        begin
+            i @ tw-n @ < if
+                1 ret
+            end
+            tw-eof @ if
+                0 ret
+            end
+            tw-n @ 1 - 80 * tw + 16 + lex-load
+            token
+            tok-len @ 0 == if
+                tw-eof 1 !
+                0 ret
+            end
+            tw-n @ 80 * tw +
+            dup tok @ ! dup 8 + tok-len @ ! 16 + lex-save
+            tw-n tw-n @ 1 + !
+        again
+    end
+end
+
+# n -- flag: at least n tokens
+word tw-avail?
+    dup 0 <= if
+        drop 1 ret
+    end
+    1 - tw-has
+end
+
+# i -- addr n
+word tw-lexeme 80 * tw + dup @ swap 8 + @ end
+
+# i j -- flag
+word tw-same tw-lexeme rot tw-lexeme s= end
+
+# el i -- flag: the element takes token i
+word rw-accepts
+    with el i in
+        i @ tw-lexeme
+        with a n in
+            # (l2c reads a quotation as its backticks and tokens: a match
+            # that takes one is an error, see rw-quoted)
+            a @ c@ '`' == rw-sim @ 0 == and if
+                el @ @ 0 == if
+                    el @ 8 + @ str-text drop c@ '`' == if
+                        "l2s does not take a rewrite rule that would see a quotation" rw-error
+                    end
+                    0 ret
+                end
+                el @ @ 1 == el @ 16 + @ 2 < or ret
+            end
+            el @ @ 0 == if
+                a @ n @ el @ 8 + @ str-text s= ret
+            end
+            el @ @ 1 == el @ 16 + @ 2 < or if
+                1 ret
+            end
+            a @ n @ el @ 16 + @ lexeme-kind?
+        end
+    end
+end
+
+# name -- i|-1: the capture of that name
+word cap-find
+    with nm in
+        0
+        with i in
+            while i @ rw-ncap @ < do
+                i @ 32 * rw-caps + @ str-text nm @ str-text s= if
+                    i @ ret
+                end
+                i i @ 1 + !
+            end
+        end
+        -1
+    end
+end
+
+# el pos count -- flag: the element's capture of those tokens (a name bound
+# again must take the same lexemes)
+word cap-bind
+    with el pos cnt in
+        el @ @ 2 != if
+            1 ret
+        end
+        el @ 8 + @ cap-find
+        with at in
+            at @ 0 >= if
+                at @ 32 * rw-caps +
+                with c in
+                    c @ 8 + @ if
+                        c @ 24 + @ cnt @ != if
+                            0 ret
+                        end
+                        0
+                        with k in
+                            while k @ cnt @ < do
+                                c @ 16 + @ k @ + pos @ k @ + tw-same not if
+                                    0 ret
+                                end
+                                k k @ 1 + !
+                            end
+                        end
+                        1 ret
+                    end
+                    c @ 16 + @ pos @ tw-same ret
+                end
+            end
+            rw-ncap @ 32 * rw-caps +
+            dup el @ 8 + @ !
+            dup 8 + el @ 48 + @ !
+            dup 16 + pos @ !
+            24 + cnt @ !
+            rw-ncap rw-ncap @ 1 + !
+            1
+        end
+    end
+end
+
+# rule i pos -- end flag: elements i on matched from token pos (a
+# repetition takes as many as it can first)
+word rw-step
+    with rule i pos in
+        i @ rule @ 56 + @ == if
+            pos @ 1 ret
+        end
+        rule @ 48 + @ i @ 56 * +
+        rule @ 64 + @ i @ 1 + 8 * + @
+        with el msuf in
+            pos @ el @ 32 + @ + msuf @ + tw-avail? not if
+                0 0 ret
+            end
+            el @ 24 + @ if
+                el @ pos @ rw-accepts if
+                    0 0 ret
+                end
+                rule @ i @ 1 + pos @ 1 + rw-step ret
+            end
+            0
+            with cnt in
+                begin
+                    el @ 40 + @ -1 != if
+                        cnt @ el @ 40 + @ >= if
+                            break
+                        end
+                    end
+                    pos @ cnt @ + msuf @ + 1 + tw-avail? not if
+                        break
+                    end
+                    el @ pos @ cnt @ + rw-accepts not if
+                        break
+                    end
+                    cnt cnt @ 1 + !
+                again
+                cnt @ el @ 32 + @ < if
+                    0 0 ret
+                end
+                while cnt @ el @ 32 + @ >= do
+                    rw-ncap @
+                    with saved in
+                        el @ pos @ cnt @ cap-bind if
+                            rule @ i @ 1 + pos @ cnt @ + rw-step if
+                                1 ret
+                            end
+                            drop
+                        end
+                        rw-ncap saved @ !
+                    end
+                    cnt cnt @ 1 - !
+                end
+                0 0
+            end
+        end
+    end
+end
+
+# a n --: a token of the replacement's text (it must read back as itself)
+word rw-put
+    with a n in
+        lex-state
+        cur a @ ! src-end a @ n @ + ! mfloor mdepth @ !
+        token
+        tok @ a @ == tok-len @ n @ == and
+        token tok-len @ 0 == and
+        with ok in
+            lex-leave
+            ok @ not if
+                "l2s does not take a rewrite's token that does not read back as one token" a @ n @
+                file @ tok-line @ fail-at
+            end
+        end
+        a @ n @ tb-append " " tb-append
+    end
+end
+
+# start end -- list: the window's tokens start to end, as strings
+word tw-strings
+    list-make
+    with a b l in
+        a @
+        with i in
+            while i @ b @ < do
+                l @ 1 i @ tw-lexeme ct-str list-push
+                i i @ 1 + !
+            end
+        end
+        l @
+    end
+end
+
+# rule -- list: the replacement's lexemes
+word rw-lexemes
+    list-make
+    with r out in
+        0
+        with i in
+            while i @ r @ 80 + @ < do
+                r @ 72 + @ i @ 16 * +
+                with p in
+                    p @ @ 0 == if
+                        out @ 1 p @ 8 + @ list-push
+                    else
+                        p @ 8 + @ cap-find 32 * rw-caps +
+                        with c in
+                            c @ 8 + @ if
+                                0
+                                with k in
+                                    while k @ c @ 24 + @ < do
+                                        out @ 1 c @ 16 + @ k @ + tw-lexeme ct-str list-push
+                                        k k @ 1 + !
+                                    end
+                                end
+                            else
+                                out @ 1 c @ 16 + @ tw-lexeme ct-str list-push
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        out @
+    end
+end
+
+# rule end -- flag: the rule's guard (none: 1) takes the match
+word guard-ok?
+    with r en in
+        r @ 112 + @ 0 == if
+            1 ret
+        end
+        r @ 112 + @ str-text find-name
+        dup 0 == if
+            "guard: the word is not defined" r @ rw-fail
+        end
+        map-make
+        with e m in
+            m @ "stage" 1 r @ 8 + @ stage-name ct-str map-sput
+            m @ "handle" 9 r @ @ map-sput
+            m @ "rule" 1 r @ 24 + @ map-sput
+            m @ "pattern" 2 r @ 32 + @ list-copy map-sput
+            m @ "replacement" 2 r @ 40 + @ list-copy map-sput
+            map-make
+            with cm in
+                0
+                with i in
+                    while i @ rw-ncap @ < do
+                        i @ 32 * rw-caps +
+                        with c in
+                            c @ 8 + @ if
+                                cm @ c @ @ str-text 2 c @ 16 + @ dup c @ 24 + @ + tw-strings map-sput
+                            else
+                                cm @ c @ @ str-text 1 c @ 16 + @ tw-lexeme ct-str map-sput
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                m @ "captures" 8 cm @ map-sput
+            end
+            ct-sp @
+            with sp0 in
+                8 m @ cpush
+                e @ ct-call
+                ct-sp @ sp0 @ 16 + != if
+                    "guard: stack effect must be 'payload -- applies?' with an integer or boolean result" r @ rw-fail
+                end
+                cpop swap 0 != if
+                    "guard: stack effect must be 'payload -- applies?' with an integer or boolean result" r @ rw-fail
+                end
+                0 !=
+            end
+        end
+    end
+end
+
+# count limit rule --: (fails) when the budget is spent
+word rw-budget
+    with cnt lim r in
+        cnt @ lim @ >= if
+            ct-tb-n @
+            with s in
+                "rewrite step budget (" tb-append lim @ tb-dec ") exhausted: " tb-append
+                r @ 8 + @ stage-name tb-append " rewrite '" tb-append r @ 24 + @ str-text tb-append
+                "' (handle " tb-append r @ @ tb-dec ") matched after " tb-append cnt @ tb-dec
+                " committed application(s)" tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+    end
+end
+
+# rule end --: the match taken: the tokens matched replaced in the input
+word rw-commit
+    with r en in
+        rw-count @ rw-max @ r @ rw-budget
+        rw-count rw-count @ 1 + !
+        r @ 128 + dup @ 1 + !
+        r @ rw-lexemes ct-tb-n @
+        with l s in
+            0
+            with i in
+                while i @ l @ @ < do
+                    l @ i @ list-at 8 + @ str-text rw-put
+                    i i @ 1 + !
+                end
+            end
+            s @ tb-take
+        end
+        en @ 1 - 80 * tw + 16 + lex-load
+        dup @ 0 > if
+            str-text over + push-input
+        else
+            drop
+        end
+    end
+end
+
+# rule end --: the same in a list of lexemes, the patch recorded
+word sim-commit
+    with r en in
+        rw-scount @ rw-slimit @ r @ rw-budget
+        rw-scount rw-scount @ 1 + !
+        r @ 128 + dup @ 1 + !
+        r @ rw-lexemes
+        with after in
+            map-make
+            with m in
+                m @ "stage" 1 r @ 8 + @ stage-name ct-str map-sput
+                m @ "handle" 9 r @ @ map-sput
+                m @ "rule" 1 r @ 24 + @ map-sput
+                m @ "start" 0 rw-spos @ map-sput
+                m @ "end" 0 rw-spos @ en @ + map-sput
+                m @ "before" 2 0 en @ tw-strings map-sput
+                m @ "after" 2 after @ list-copy map-sput
+                m @ "priority" 0 r @ 88 + @ map-sput
+                rw-spatches @ 8 m @ list-push
+            end
+            rw-slist @ list-make
+            with old new in
+                0
+                with i in
+                    while i @ rw-spos @ < do
+                        new @ old @ i @ list-at val@ list-push
+                        i i @ 1 + !
+                    end
+                end
+                0
+                with i in
+                    while i @ after @ @ < do
+                        new @ after @ i @ list-at val@ list-push
+                        i i @ 1 + !
+                    end
+                end
+                rw-spos @ en @ +
+                with i in
+                    while i @ old @ @ < do
+                        new @ old @ i @ list-at val@ list-push
+                        i i @ 1 + !
+                    end
+                end
+                rw-slist new @ !
+            end
+        end
+    end
+end
+
+# end --: (fails) when the tokens matched have a quotation
+word rw-quoted
+    rw-sim @ if
+        drop ret
+    end
+    0
+    with en i in
+        while i @ en @ < do
+            i @ tw-lexeme drop c@ '`' == if
+                "l2s does not take a rewrite rule that would see a quotation" rw-error
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# stage -- flag: a rule of the stage matched at the window's start (and
+# was applied)
+word rw-apply
+    with st in
+        0
+        with i in
+            while i @ st @ rw-n @ < do
+                st @ rw-arr i @ 8 * + @
+                with r in
+                    r @ rw-eligible? if
+                        r @ 64 + @ @ tw-avail? if
+                            rw-ncap 0 !
+                            r @ 0 0 rw-step if
+                                with en in
+                                    rw-scanning @ if
+                                        1 ret
+                                    end
+                                    en @ rw-quoted
+                                    r @ en @ guard-ok? if
+                                        rw-sim @ if
+                                            r @ en @ sim-commit
+                                        else
+                                            r @ en @ rw-commit
+                                        end
+                                        1 ret
+                                    end
+                                end
+                            else
+                                drop
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# -- flag: the rules replaced the input at the token the parser read (it
+# reads again)
+word rewrite?
+    rw-total @ 0 == rw-off @ or if
+        0 ret
+    end
+    tok-len @ 0 == if
+        0 ret
+    end
+    tw-start
+    0 rw-apply if
+        1 ret
+    end
+    1 rw-apply if
+        1 ret
+    end
+    tw 16 + lex-load
+    0
+end
+
+# rec -- flag: a rule in force matches in the body
+word rw-scan
+    lex-state
+    with r c e l d mf t n tl in
+        r @ lex-record
+        rw-scanning 1 !
+        0
+        with hit in
+            begin
+                token
+                tok-len @ 0 == if
+                    break
+                end
+                r @ 64 + @ 0 != if
+                    tok @ r @ 64 + @ >= if
+                        break
+                    end
+                end
+                tw-start
+                0 rw-apply if
+                    hit 1 ! break
+                end
+                1 rw-apply if
+                    hit 1 ! break
+                end
+                tw 16 + lex-load
+            again
+            rw-scanning 0 !
+            c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+            hit @
+        end
+    end
+end
+
+# The bodies defined since the last change of the rules that may be read
+# later (inline words', and those not compiled to operations yet: any word
+# can run at compile time), classified (see above)
+word rw-classify
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 104 + @
+                with r in
+                    r @ 0 != if
+                        r @ 56 + @ rw-epoch @ == if
+                            e @ 32 + @
+                            with k in
+                                k @ 2 == k @ 3 == or r @ 32 + @ 0 == or if
+                                    rw-total @ 0 == if
+                                        r @ 56 + -1 !
+                                    else
+                                        r @ 56 + r @ rw-scan if -2 else -1 end !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# rec --: rewriting on or off for the body (an error when the rules in
+# force at its definition, changed since, would have changed it)
+word rw-for-record
+    56 + @
+    dup rw-epoch @ == if
+        drop rw-off 0 ! ret
+    end
+    -1 == if
+        rw-off 1 ! ret
+    end
+    "l2s cannot read this body: the rewrite rules in force at its definition, changed since, match in it"
+    fail-tok
+end
+
+# --: the window: the list's lexemes from rw-spos on
+word sim-window
+    rw-slist @ rw-spos @
+    with l p in
+        0
+        with i in
+            while p @ i @ + l @ @ < do
+                i @ 80 * tw +
+                l @ p @ i @ + list-at 8 + @ str-text
+                with t ta tn in
+                    t @ ta @ ! t @ 8 + tn @ !
+                end
+                i i @ 1 + !
+            end
+            tw-n i @ !
+        end
+        tw-eof 1 !
+    end
+end
+
+# stage list limit --: ct-rewrite-run-on-list's result and patches
+word rw-simulate
+    with st l lim in
+        rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @
+        with osim ol op oc olim opat in
+            rw-sim 1 ! rw-slist l @ list-copy ! rw-spos 0 ! rw-scount 0 ! rw-slimit lim @ !
+            rw-spatches list-make !
+            while rw-spos @ rw-slist @ @ < do
+                sim-window
+                st @ rw-apply not if
+                    rw-spos rw-spos @ 1 + !
+                end
+            end
+            2 rw-slist @ cpush 2 rw-spatches @ cpush
+            rw-sim osim @ ! rw-slist ol @ ! rw-spos op @ ! rw-scount oc @ ! rw-slimit olim @ !
+            rw-spatches opat @ !
+        end
+    end
+end
+
+# ---- The built-ins
+
+# -- stage
+word cpop-stage
+    cpop
+    with k v in
+        k @ 1 == if
+            v @ str-text "reader" s= if
+                0 ret
+            end
+            v @ str-text "grammar" s= if
+                1 ret
+            end
+        end
+        "rewrite: stage must be \"reader\" or \"grammar\"" rw-error 0
+    end
+end
+
+# -- id
+word cpop-handle
+    cpop swap 9 != if
+        "[rewrite-handle-invalid] expected a RewriteHandle" rw-error
+    end
+end
+
+# stage named --
+word b-rw-add
+    rw-init
+    with st named in
+        cpop cpop
+        with rk rv pk pv in
+            0
+            named @ if
+                drop
+                cpop
+                with nk nv in
+                    nk @ 1 != if
+                        "[rewrite-name-invalid] rule name must be a nonempty string" rw-error
+                    end
+                    nv @ @ 0 == if
+                        "[rewrite-name-invalid] rule name must be a nonempty string" rw-error
+                    end
+                    nv @
+                end
+            end
+            with nm in
+                pk @ pv @ "pattern" rw-strings rk @ rv @ "replacement" rw-strings
+                with pat rep in
+                    9 st @ nm @ pat @ rep @ 0 rw-register cpush
+                end
+            end
+        end
+    end
+end
+
+word b-rw-remove
+    rw-init
+    cpop-handle
+    with id in
+        0
+        with st in
+            while st @ 2 < do
+                0
+                with i in
+                    while i @ st @ rw-n @ < do
+                        st @ rw-arr i @ 8 * + @ @ id @ == if
+                            rw-changed
+                            while i @ 1 + st @ rw-n @ < do
+                                st @ rw-arr i @ 8 * + st @ rw-arr i @ 1 + 8 * + @ !
+                                i i @ 1 + !
+                            end
+                            st @ rw-n dup @ 1 - !
+                            rw-total rw-total @ 1 - !
+                            1 cpush-int ret
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                st st @ 1 + !
+            end
+        end
+        0 cpush-int
+    end
+end
+
+# stage --: the rules no pack owns removed
+word b-rw-clear
+    rw-init
+    rw-changed
+    0 0 0
+    with st kept removed i in
+        while i @ st @ rw-n @ < do
+            st @ rw-arr i @ 8 * + @
+            dup 120 + @ if
+                st @ rw-arr kept @ 8 * + swap !
+                kept kept @ 1 + !
+            else
+                drop
+                removed removed @ 1 + !
+            end
+            i i @ 1 + !
+        end
+        st @ rw-n kept @ !
+        rw-total rw-total @ removed @ - !
+        removed @ cpush-int
+    end
+end
+
+# stage --: [{handle, name} ...] in registration order
+word b-rw-list
+    rw-init
+    list-make -1
+    with st l last in
+        begin
+            0 0
+            with best i in
+                while i @ st @ rw-n @ < do
+                    st @ rw-arr i @ 8 * + @
+                    with r in
+                        r @ 16 + @ last @ > if
+                            best @ 0 == if
+                                best r @ !
+                            else
+                                r @ 16 + @ best @ 16 + @ < if
+                                    best r @ !
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+                best @ 0 == if
+                    break
+                end
+                map-make
+                with m in
+                    m @ "handle" 9 best @ @ map-sput
+                    m @ "name" 1 best @ 24 + @ map-sput
+                    l @ 8 m @ list-push
+                end
+                last best @ 16 + @ !
+            end
+        again
+        2 l @ cpush
+    end
+end
+
+# addr n --: ct-rewrite-rule-set-<prop>
+word b-rw-set
+    rw-init
+    with pa pn in
+        cpop cpop-handle
+        with vk vv id in
+            pa @ pn @ "priority" s= vk @ 0 != and if
+                "ct-rewrite-rule-set-priority: priority must be an integer" rw-error
+            end
+            pa @ pn @ "enabled" s= vk @ 0 != and if
+                "ct-rewrite-rule-set-enabled: enabled must be an integer or boolean" rw-error
+            end
+            pa @ pn @ "pipeline" s= if
+                vk @ 1 != if
+                    "ct-rewrite-rule-set-pipeline: pipeline must be a nonempty string" rw-error
+                end
+                vv @ @ 0 == if
+                    "ct-rewrite-rule-set-pipeline: pipeline must be a nonempty string" rw-error
+                end
+            end
+            pa @ pn @ "guard" s= vk @ 7 != and if
+                vk @ 1 != if
+                    "ct-rewrite-rule-set-guard: guard must be nil or a nonempty handler name" rw-error
+                end
+                vv @ @ 0 == if
+                    "ct-rewrite-rule-set-guard: guard must be nil or a nonempty handler name" rw-error
+                end
+            end
+            id @ rw-resolve
+            with r in
+                r @ 0 == if
+                    0 cpush-int ret
+                end
+                rw-changed
+                pa @ pn @ "priority" s= if
+                    r @ 88 + vv @ !
+                    r @ 8 + @ rw-sort
+                end
+                pa @ pn @ "enabled" s= if
+                    r @ 96 + vv @ 0 != !
+                end
+                pa @ pn @ "pipeline" s= if
+                    r @ 104 + vv @ !
+                end
+                pa @ pn @ "guard" s= if
+                    r @ 112 + vk @ 7 == if 0 else vv @ end !
+                end
+                1 cpush-int
+            end
+        end
+    end
+end
+
+# addr n --: ct-rewrite-rule-get-<prop>
+word b-rw-get
+    rw-init
+    cpop 0
+    with pa pn tk tv r in
+        tk @ 9 == if
+            r tv @ rw-resolve !
+        else
+            tk @ 1 != if
+                "[rewrite-handle-invalid] expected a RewriteHandle or a stage and rule name" rw-error
+            end
+            tv @ @ 0 == if
+                "rule name must be nonempty" rw-error
+            end
+            cpop-stage 0 0
+            with st found i in
+                while i @ st @ rw-n @ < do
+                    st @ rw-arr i @ 8 * + @
+                    dup 24 + @ str-text tv @ str-text s= if
+                        r swap !
+                        found found @ 1 + !
+                    else
+                        drop
+                    end
+                    i i @ 1 + !
+                end
+                found @ 1 > if
+                    "rewrite name is ambiguous" tv @ str-text file @ tok-line @ fail-at
+                end
+            end
+        end
+        r @ 0 == if
+            7 0 cpush 0 cpush-int ret
+        end
+        pa @ pn @ "priority" s= if
+            r @ 88 + @ cpush-int
+        end
+        pa @ pn @ "enabled" s= if
+            r @ 96 + @ cpush-int
+        end
+        pa @ pn @ "pipeline" s= if
+            1 r @ 104 + @ cpush
+        end
+        pa @ pn @ "guard" s= if
+            r @ 112 + @ if 1 r @ 112 + @ else 7 0 end cpush
+        end
+        1 cpush-int
+    end
+end
+
+word b-rw-set-pipeline
+    rw-init
+    cpop-int 0 != 1 cpop-kind cpop-stage
+    with en nm st in
+        nm @ @ 0 == if
+            "ct-rewrite-set-pipeline-active: pipeline must be a nonempty string" rw-error
+        end
+        rw-changed
+        st @ 8 * rw-pipes + @
+        0
+        with l i in
+            while i @ l @ @ < do
+                l @ i @ list-at 8 + @ str-text nm @ str-text s= if
+                    en @ not if
+                        l @ i @ list-delete
+                    end
+                    ret
+                end
+                i i @ 1 + !
+            end
+            en @ if
+                l @ 1 nm @ list-push
+            end
+        end
+    end
+end
+
+word b-rw-pipelines
+    rw-init
+    cpop-stage 8 * rw-pipes + @
+    list-make 0
+    with src l i in
+        while i @ src @ @ < do
+            l @ src @ i @ list-at 8 + @ sorted-insert
+            i i @ 1 + !
+        end
+        2 l @ cpush
+    end
+end
+
+word b-rw-scope-push
+    rw-init
+    rw-scope @ 0 == if
+        rw-scope list-make !
+    end
+    rw-scope @ 2 rw-pipes @ list-copy list-push
+    rw-scope @ 2 rw-pipes 8 + @ list-copy list-push
+    rw-scope @ @ 2 / cpush-int
+end
+
+word b-rw-scope-pop
+    rw-init
+    rw-scope @ 0 == if
+        0 cpush-int ret
+    end
+    rw-scope @ @ 0 == if
+        0 cpush-int ret
+    end
+    rw-changed
+    rw-scope @
+    with l in
+        rw-pipes 8 + l @ l @ @ 1 - list-at 8 + @ !
+        rw-pipes l @ l @ @ 2 - list-at 8 + @ !
+        l @ l @ @ 2 - !
+    end
+    1 cpush-int
+end
+
+# haslimit --: ct-rewrite-run-on-list (0) or -dry-run (1)
+word b-rw-run
+    rw-init
+    with haslimit in
+        rw-max @
+        haslimit @ if
+            drop cpop-int
+            dup 0 < if
+                "ct-rewrite-dry-run: max_steps must be a nonnegative integer" rw-error
+            end
+        end
+        cpop "lexeme-list" rw-strings cpop-stage
+        with lim l st in
+            st @ l @ lim @ rw-simulate
+        end
+    end
+end
+
+# (l2s's own limit of nested expansions stays: the value is kept for
+# ct-expansion-get-depth-limit)
+word b-exp-limit
+    cpop-int
+    dup 1 < if
+        "ct-expansion-set-depth-limit expects a positive integer" rw-error
+    end
+    exp-limit swap !
+end
+
+word b-rw-max-steps
+    rw-init
+    cpop-int
+    dup 0 < if
+        "ct-rewrite-set-max-steps: limit must be a nonnegative integer" rw-error
+    end
+    rw-max swap !
+end
+
+# -- : ct-parser-peek: the token offset places on (as l2c reads a
+# quotation: its backticks and its tokens), or nil
+word b-peek
+    flush-direct
+    cpop-int
+    dup 0 < if
+        "ct-parser-peek: offset must not be negative" fail-tok
+    end
+    lex-state
+    with k c e l d mf t n tl in
+        begin
+            token
+            tok-len @ 0 == if
+                c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+                7 0 cpush ret
+            end
+            tok @ c@ '`' == tok-len @ 1 > and if
+                tok @ tok-len @ ct-str syntax-tokens
+                with q in
+                    k @ q @ @ < if
+                        q @ k @ list-at val@
+                        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+                        cpush ret
+                    end
+                    k k @ q @ @ - !
+                end
+            else
+                k @ 0 == if
+                    3 tok-value
+                    c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+                    cpush ret
+                end
+                k k @ 1 - !
+            end
+        again
+    end
+end
+
+# --: ct-parser-remaining: the tokens left (a quotation counted as l2c
+# reads it)
+word b-remaining
+    flush-direct
+    lex-state 0
+    with c e l d mf t n tl cnt in
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            tok @ c@ '`' == tok-len @ 1 > and if
+                cnt cnt @ tok @ tok-len @ ct-str syntax-tokens @ + !
+            else
+                cnt cnt @ 1 + !
+            end
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        cnt @ cpush-int
+    end
+end
+
+# --: ct-definition-unregister-by-name: the selected definition taken
+# away (the next of the name selected)
+word b-unregister
+    cpop-text find-name
+    with e in
+        e @ 0 == if
+            0 cpush-int ret
+        end
+        e @ 32 + @ 1 == if
+            0 cpush-int ret
+        end
+        e @ 80 + 0 !
+        1 cpush-int
+    end
+end
+
 # ---- Running compiled code
 
 # code fp ip --: the operations from ip on, until a return
@@ -9250,14 +10914,25 @@ end
 # entry args --: the word run where the parser is (a macro with its
 # arguments), on a stack of its own; what it emits is read next
 word ct-invoke
-    ct-floor @ ct-sp @ ct-eb-base @ ct-args @
-    with e args ofl osp oeb oargs in
+    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @
+    with e args ofl osp oeb oargs odir in
+        emit-direct next-direct @ ! next-direct 0 !
         ct-floor ct-sp @ !
         ct-args args @ !
         ct-eb-base ct-eb-n @ !
         e @ ct-call
         ct-eb-base @ ct-flush
         ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
+        emit-direct odir @ !
+    end
+end
+
+# --: what compile-time code emitted, read before what it reads of the
+# input, when it runs for compile-time (an immediate word's or a macro's
+# is read after it, as in l2c)
+word flush-direct
+    emit-direct @ if
+        ct-eb-base @ ct-flush
     end
 end
 
@@ -9291,8 +10966,10 @@ word ct-record cur @ lineno @ ct-record-at end
 
 # entry start line --
 word ct-record-at
-    56 ct-alloc
+    72 ct-alloc
     with e s l r in
+        r @ 56 + rw-epoch @ !
+        r @ 64 + 0 !
         r @ s @ !
         r @ 8 + src-end @ !
         r @ 16 + l @ !
@@ -9381,6 +11058,23 @@ word ct-builtin-id
         ["ct-label-new"] => 169 ["ct-op-emit"] => 170 ["ct-parser-register-block-opener"] => 171
         ["ct-control-register-override"] => 172 ["ct-control-unregister-override"] => 173
         ["ct-parser-last-line"] => 174
+        ["ct-rewrite-add-reader"] => 180 ["ct-rewrite-add-reader-named"] => 181
+        ["ct-rewrite-add-grammar"] => 182 ["ct-rewrite-add-grammar-named"] => 183
+        ["ct-rewrite-remove"] => 184 ["ct-rewrite-clear-reader"] => 185
+        ["ct-rewrite-clear-grammar"] => 186 ["ct-rewrite-list-reader"] => 187
+        ["ct-rewrite-list-grammar"] => 188 ["ct-rewrite-set-loop-detection"] => 189
+        ["ct-rewrite-loop-detection?"] => 190 ["ct-rewrite-get-loop-reports"] => 191
+        ["ct-rewrite-clear-loop-reports"] => 192 ["ct-rewrite-set-max-steps"] => 193
+        ["ct-rewrite-get-max-steps"] => 194 ["ct-rewrite-set-pipeline-active"] => 195
+        ["ct-rewrite-list-active-pipelines"] => 196 ["ct-rewrite-scope-push"] => 197
+        ["ct-rewrite-scope-pop"] => 198 ["ct-rewrite-run-on-list"] => 199
+        ["ct-rewrite-dry-run"] => 200 ["ct-rewrite-rule-set-priority"] => 201
+        ["ct-rewrite-rule-set-enabled"] => 202 ["ct-rewrite-rule-set-pipeline"] => 203
+        ["ct-rewrite-rule-set-guard"] => 204 ["ct-rewrite-rule-get-priority"] => 205
+        ["ct-rewrite-rule-get-enabled"] => 206 ["ct-rewrite-rule-get-pipeline"] => 207
+        ["ct-rewrite-rule-get-guard"] => 208 ["ct-definition-unregister-by-name"] => 209
+        ["ct-parser-remaining"] => 210 ["ct-expansion-get-depth-limit"] => 211
+        ["ct-expansion-set-depth-limit"] => 212
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -10063,6 +11757,7 @@ end
 
 # list --: its tokens read next
 word b-inject
+    flush-direct
     2 cpop-kind ct-tb-n @
     with l s in
         l @ @ for
@@ -10631,28 +12326,12 @@ end
 # the parser
 
 word b-consume
-    ct-eb-base @ ct-flush
+    flush-direct
     token
     tok-len @ 0 == if
         "ct-parser-consume: the end of the input" fail
     end
     3 tok-value cpush
-end
-
-word b-peek
-    ct-eb-base @ ct-flush
-    peek-token
-    with a n in
-        n @ 0 == if
-            7 0 cpush ret
-        end
-        tok @ tok-len @
-        with ot otl in
-            tok a @ ! tok-len n @ !
-            3 tok-value cpush
-            tok ot @ ! tok-len otl @ !
-        end
-    end
 end
 
 # base count-addr --: a line of the output's data or bss
@@ -10795,7 +12474,7 @@ word ct-builtin
         [106] => b-cursor-set-pos
         [110] => b-consume
         [111] => b-peek
-        [112] => ct-eb-base @ ct-flush peek-token nip 0 == cpush-int
+        [112] => flush-direct peek-token nip 0 == cpush-int
         [113] => ct-data ct-data-n ct-output-line
         [114] => ct-bss ct-bss-n ct-output-line
         [115] => b-emit
@@ -10842,6 +12521,39 @@ word ct-builtin
         [172] => 1 b-override
         [173] => 0 b-override
         [174] => tok-line @ cpush-int
+        [180] => 0 0 b-rw-add
+        [181] => 0 1 b-rw-add
+        [182] => 1 0 b-rw-add
+        [183] => 1 1 b-rw-add
+        [184] => b-rw-remove
+        [185] => 0 b-rw-clear
+        [186] => 1 b-rw-clear
+        [187] => 0 b-rw-list
+        [188] => 1 b-rw-list
+        [189] => rw-init rw-loopdet cpop-int 0 != !
+        [190] => rw-init rw-loopdet @ cpush-int
+        [191] => 2 list-make cpush
+        [192] => 0 cpush-int
+        [193] => b-rw-max-steps
+        [194] => rw-init rw-max @ cpush-int
+        [195] => b-rw-set-pipeline
+        [196] => b-rw-pipelines
+        [197] => b-rw-scope-push
+        [198] => b-rw-scope-pop
+        [199] => 0 b-rw-run
+        [200] => 1 b-rw-run
+        [201] => "priority" b-rw-set
+        [202] => "enabled" b-rw-set
+        [203] => "pipeline" b-rw-set
+        [204] => "guard" b-rw-set
+        [205] => "priority" b-rw-get
+        [206] => "enabled" b-rw-get
+        [207] => "pipeline" b-rw-get
+        [208] => "guard" b-rw-get
+        [209] => b-unregister
+        [210] => b-remaining
+        [211] => exp-limit @ dup 0 == if drop 256 end cpush-int
+        [212] => b-exp-limit
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -10903,6 +12615,7 @@ word compile-time-now
     dup 0 == if
         "unknown word after compile-time" fail-tok
     end
+    next-direct 1 !
     dup 0 ct-invoke
 end
 
@@ -10922,6 +12635,7 @@ word compile-word
     # its body is not compiled into the program)
     ct-word-ahead? if
         32 + 6 !
+        last-entry @ 104 + @ 64 + cur @ !
         last-entry @ publish
         ret
     end
@@ -10930,6 +12644,7 @@ word compile-word
     check-regular
     in-rword 1 ! ct-taint 0 !
     -1 0 0 block-body expect-end
+    last-entry @ 104 + @ 64 + cur @ !
     in-rword 0 !
     "    ret" say
     # (a word that uses a compile-only word is compile-only too: l2c
@@ -10991,6 +12706,7 @@ word compile-inline
         defining e @ !
         check-regular
         -1 0 0 block-body expect-end
+        e @ 104 + @ 64 + cur @ !
         defining 0 !
         "    ret" say
         e @ publish
@@ -11327,6 +13043,9 @@ word compile-top
         token
         tok-len @ 0 == if
             break
+        end
+        rewrite? if
+            continue
         end
         "word" tok= if
             compile-word continue

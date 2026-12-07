@@ -348,6 +348,43 @@ word ct-frames
     3 ntimes ct-depth putn end cr
 end
 
+# Rewrites: a grammar rule with captures and a guard, a reader rule, and
+# the rules run on a list of lexemes
+word swap-args
+    list-new "swapped" list-append "$a:int" list-append "$*rest" list-append "done" list-append
+    list-new "$*rest" list-append "$a" list-append
+    ct-rewrite-add-grammar drop
+    "triple" list-new "thrice" list-append "$x" list-append
+    list-new "$x" list-append "3" list-append "*" list-append
+    ct-rewrite-add-reader-named
+    dup 5 ct-rewrite-rule-set-priority drop
+    "small?" ct-rewrite-rule-set-guard drop
+end
+
+word small?
+    "captures" map-get drop "x" map-get drop try-string>int drop 100 <
+end
+
+compile-time swap-args
+
+word rw-count
+    "grammar" list-new "swapped" list-append "1" list-append "2" list-append "done" list-append
+    ct-rewrite-run-on-list list-length swap list-length 10 * +
+    "reader" "triple" ct-rewrite-rule-get-priority drop 100 * +
+    `$( )` emit
+end
+immediate compile-only
+
+word ct-parser-remaining-test
+    ct-parser-remaining int>string `$( )` emit
+end
+immediate compile-only
+
+word rw-features
+    swapped 1 2 3 done - - putn sp thrice 14 putn sp ct-parser-remaining-test putn sp rw-count putn cr
+end
+
+
 word ct-features2
     ct-defs putn sp twice-m 5 putn sp set-me putn sp asm-two putn cr
 end
@@ -360,6 +397,7 @@ word ct-features
 end
 
 word main
+    rw-features
     ct-frames
     ct-features2
     ct-features

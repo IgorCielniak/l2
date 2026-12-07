@@ -19779,6 +19779,10 @@ class Assembler:
         if getattr(word, "is_extern", False):
             builder.push_label(name)
             return
+        # (a compile-only word's code is not in the program)
+        if word.compile_only:
+            self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
+                                      code="emission-compile-only-word")
         builder.push_label(sanitize_label(name))
 
     def _emit_branch_zero(self, target: str, builder: FunctionEmitter) -> None:

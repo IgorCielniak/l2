@@ -1,0 +1,12 @@
+error[emission-compile-only-word]: word 'f' is compile-time only and cannot be used at runtime
+  --> compile_only_address.sl:7:11
+    |
+  7 | word main &f drop 0 end
+    |           ^
+    | = note: compile-time-only words cannot be emitted into runtime code
+    | = note: while emitting 'main'
+    |
+    = help: replace with a runtime word, or run the caller at compile time
+    = help: remove `compile-only` if runtime use is intended
+
+1 error(s) emitted

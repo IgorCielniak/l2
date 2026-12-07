@@ -468,30 +468,749 @@ word write-all
 end
 
 # ---- Errors ----------------------------------------------------------------
+#
+# Errors are reported as l2c reports them: "error[CODE]: MESSAGE", the place
+# with its source line and a caret under the token, notes and helps, all of
+# them at the end with their count.  A message may begin with "[CODE] " to
+# name its code; otherwise the code is found from the message, with l2c's
+# table.  An error of the parser (in l2c's categories parser_error,
+# macro_error, definition_error, import_error and preprocessor_error) does
+# not end the compile: the input is skipped to the next definition and
+# parsing goes on, up to 20 errors.
 
-# msg-addr msg-len extra-addr extra-len file line --: "l2s: FILE:LINE: MSG:
-# EXTRA" on stderr, and exit 1
-word fail-at
-    with ma mn xa xn f ln in
-        obuf errbuf ! on 0 !
-        "l2s: " type
-        f @ @ f @ 8 + @ type
-        ":" type ln @ put-dec ": " type
-        ma @ mn @ type
-        xn @ 0 > if
-            ": " type xa @ xn @ type
+inline word dg-buf 0x5c000000 end       # the diagnostics, as printed
+inline word nt-buf 0x5d000000 end       # the notes of the one being made,
+inline word hp-buf 0x5d100000 end       # and its helps (lines)
+inline word src-scr 0x5e000000 end      # a file read for its source line
+inline word dg-n 0x200007e0 end         # bytes in dg-buf
+inline word dg-errs 0x200007e8 end      # the errors and warnings reported
+inline word dg-warns 0x200007f0 end
+inline word jb 0x20000800 end           # the parser's place to go on from: its
+                                        # return address, rsp, r12, r13, rbp
+inline word jb-on 0x20000828 end        # whether one is set
+inline word nt-n 0x20000830 end
+inline word hp-n 0x20000838 end
+inline word cur-def 0x20000840 end      # the definition being parsed (entry)
+inline word cur-mac 0x20000848 end      # the macro being read: name, length
+inline word cur-mac-n 0x20000850 end
+inline word dg-emit 0x20000858 end      # the word being emitted (entry)
+inline word dg-col 0x20000860 end       # a place given: column (0: none),
+inline word dg-len 0x20000868 end       # caret length and line
+inline word dg-line 0x20000870 end
+inline word dg-noctx 0x20000878 end     # no parser notes for the next error
+inline word dg-max 0x20000880 end       # the errors after which the compile stops
+inline word open-line 0x20000888 end    # the place of the next block's opener,
+inline word open-col 0x20000890 end     # when not the token's (0: the token's)
+inline word ltok 0x20000898 end         # the token before the token: address,
+inline word ltok-len 0x200008a0 end     # length, line, file
+inline word ltok-line 0x200008a8 end
+inline word ltok-file 0x200008b0 end
+inline word tl-tok 0x200008b8 end       # the first token outside a definition
+inline word tl-len 0x200008c0 end       # that is no form: address, length,
+inline word tl-line 0x200008c8 end      # line, file and column
+inline word tl-file 0x200008d0 end
+inline word tl-col 0x200008d8 end
+inline word ncalls 0x200008e0 end       # calls (cl-tab): caller entry, name, length
+inline word cl-tab 0x5f000000 end
+inline word no-dce 0x200008e8 end       # --no-dce: every word emitted
+inline word dsp 0x200008f0 end          # the token the parser dispatched last
+inline word dsp-len 0x200008f8 end      # (l2c's: where an error with no place
+inline word dsp-line 0x20000900 end     # of its own is): address, length, line,
+inline word dsp-file 0x20000908 end     # file
+inline word reached 0x5f800000 end      # the words main reaches (a byte each)
+
+# -- 0, and 1 when jb-throw comes back to it
+:asm jb-set {
+    mov rcx, 0x20000800
+    mov rax, [rsp]
+    mov [rcx], rax
+    lea rax, [rsp + 8]
+    mov [rcx + 8], rax
+    mov [rcx + 16], r12
+    mov [rcx + 24], r13
+    mov [rcx + 32], rbp
+    sub r12, 8
+    mov qword [r12], 0
+} ;
+
+:asm jb-throw {
+    mov rcx, 0x20000800
+    mov r12, [rcx + 16]
+    mov r13, [rcx + 24]
+    mov rbp, [rcx + 32]
+    mov rsp, [rcx + 8]
+    sub r12, 8
+    mov qword [r12], 1
+    jmp [rcx]
+} ;
+
+# l2c's tables: a message's code (the first code whose text it contains),
+# a code's category, and a code's note and helps.
+word dg-needles
+    "unterminated string literal\tlexer-unterminated-string\ninteger division overflow or division by zero\tct-argument-invalid\nunclosed definition at EOF\tparser-definition-unclosed\n' without a matching '\tparser-control-underflow\n' outside a loop\tparser-loop-control-outside-loop\ndefinition name missing after\tparser-definition-name-missing\nunterminated macro definition\tparser-macro-unterminated\nduring emission\temission-unknown-word\ncompile-time only and cannot be used at runtime\temission-compile-only-word\nunknown word '\tct-word-unavailable\nhas no compile-time definition\tct-word-unavailable\nstack underflow\tct-stack-underflow\nis compile-time only and cannot be used at runtime\temission-compile-only-word\nstatic assertion failed\tstatic-assertion-failed\nused outside of a for loop\tct-loop-index-unavailable\nis runtime-only\tct-runtime-only-target\ncould not be run at compile time\tct-asm-failed\nexpected integer on compile-time stack\tct-argument-type\nexpected string on compile-time stack\tct-argument-type\n expects \tct-argument-type\nunexpected 'end'\tparser-unexpected-end\nparser-control-mismatch\tparser-control-mismatch\nparser-definition-name-missing\tparser-definition-name-missing\nparser-loop-control-outside-loop\tparser-loop-control-outside-loop\nparser-control-underflow\tparser-control-underflow\nparser-unexpected-end\tparser-unexpected-end\nmacro-signature-invalid\tmacro-signature-invalid\nlexer-unterminated-string\tlexer-unterminated-string\nparser-py-invalid\tparser-py-invalid\nmatch-pattern-invalid\tmatch-pattern-invalid\ndefinition-source-invalid\tdefinition-source-invalid\nct-runtime-only-target\tct-runtime-only-target\ndefinition-owned\tdefinition-owned\nevent-handler-failed\tevent-handler-failed\nevent-stream-output-failed\tevent-stream-output-failed\nmacro-expansion-limit\tmacro-expansion-limit\nemission-main-missing\temission-main-missing\nct-rstack-unbalanced\tct-rstack-unbalanced\nrewrite-expansion-limit\trewrite-expansion-limit\nreference-unknown\treference-unknown\nevent-bus-disabled\tevent-bus-disabled\nemission-op-unsupported\temission-op-unsupported\ntoken-hook-handler-invalid\ttoken-hook-handler-invalid\nexpects a RewriteHandle\trewrite-handle-invalid\nexpects a TokenHookHandle\tlanguage-pack-handle-invalid\nsyntax-escape-invalid\tsyntax-escape-invalid\nsyntax-binding-unbound\tsyntax-binding-unbound\nloops close with 'again'\tparser-control-mismatch\nparser-directive-invalid\tparser-directive-invalid\nemission-top-level-form\temission-top-level-form\nnested definitions are not supported\tparser-nested-definition\nunclosed control structure\tparser-control-unclosed\nnot enough macro parameters\tmacro-insufficient-arguments\n[frontend-header-invalid]\tfrontend-header-invalid\n[frontend-implementation-unavailable]\tfrontend-implementation-unavailable\n[frontend-entry-unavailable]\tfrontend-entry-unavailable\n[frontend-entry-failed]\tfrontend-entry-failed\n[frontend-invalid-result]\tfrontend-invalid-result\n[import-malformed]\timport-malformed\n[import-unresolved]\timport-unresolved\n"
+end
+
+word dg-cats
+    "cimport-unreadable\timport_error\timport\ncompilation-aborted\tcompilation_error\tcompile\ncompilation-failed\tcompilation_error\tcompile\nct-argument-invalid\tct_execution_error\tct-execution\nct-argument-type\tct_execution_error\tct-execution\nct-asm-failed\tct_execution_error\tct-execution\nct-collection-empty\tct_execution_error\tct-execution\nct-control-flow-invalid\tct_execution_error\tct-execution\nct-diagnostic-raised\tct_diagnostic\tct-diagnostic\nct-event-handler-invalid\tct_execution_error\tct-execution\nct-extern-unavailable\tct_execution_error\tct-execution\nct-index-out-of-range\tct_execution_error\tct-execution\nct-jit-failed\tct_execution_error\tct-execution\nct-loop-index-unavailable\tct_execution_error\tct-execution\nct-map-immutable\tct_execution_error\tct-execution\nct-map-key-invalid\tct_execution_error\tct-execution\nct-memory-fault\tct_execution_error\tct-execution\nct-memory-limit\tct_execution_error\tct-execution\nct-parser-error-raised\tparser_error\tparse\nct-recursion-limit\tct_execution_error\tct-execution\nct-rstack-unbalanced\tct_execution_error\tct-execution\nct-runtime-call-invalid\tct_execution_error\tct-execution\nct-runtime-only-target\tct_execution_error\tct-execution\nct-stack-overflow\tct_execution_error\tct-execution\nct-stack-underflow\tct_execution_error\tct-execution\nct-time-limit\tct_execution_error\tct-execution\nct-word-failed\tct_execution_error\tct-execution\nct-word-unavailable\tct_execution_error\tct-execution\ndefinition-argument-invalid\tdefinition_error\tdefinition\ndefinition-argument-type\tdefinition_error\tdefinition\ndefinition-const-invalid\tdefinition_error\tdefinition\ndefinition-flags-conflict\tdefinition_error\tdefinition\ndefinition-kind-invalid\tdefinition_error\tdefinition\ndefinition-modifier-invalid\tdefinition_error\tdefinition\ndefinition-owned\tdefinition_error\tdefinition\ndefinition-source-invalid\tdefinition_error\tdefinition\nemission-bss-list-invalid\temission_error\temit\nemission-compile-only-word\temission_error\temit\nemission-entry-mode-invalid\temission_error\temit\nemission-extern-signature\temission_error\temit\nemission-extern-variadic-count\temission_error\temit\nemission-inline-invalid\temission_error\temit\nemission-main-missing\temission_error\temit\nemission-op-unsupported\temission_error\temit\nemission-symbol-collision\temission_error\temit\nemission-top-level-form\temission_error\temit\nemission-unknown-word\temission_error\temit\nemit-no-input\tct_execution_error\tct-execution\neval-sandboxed\tct_execution_error\tct-execution\nevent-bus-disabled\tct_execution_error\tct-execution\nevent-handler-failed\trecovery_error\trecovery\nevent-stream-output-failed\tevent_stream_error\tevent-stream\nextern-type-invalid\tct_execution_error\tct-execution\nfrontend-entry-failed\tfrontend_error\tfrontend-entry\nfrontend-entry-unavailable\tfrontend_error\tfrontend-entry\nfrontend-header-invalid\tfrontend_error\tfrontend-header\nfrontend-implementation-unavailable\tfrontend_error\tfrontend-load\nfrontend-invalid-result\tfrontend_error\tfrontend-entry\nimport-malformed\timport_error\timport\nimport-unreadable\timport_error\timport\nimport-unresolved\timport_error\timport\nintegrity-check-failed\ttooling_error\ttooling\ninternal-ct-exception\tinternal_error\tinternal\ninternal-ct-vm\tinternal_error\tinternal\ninternal-emitter\tinternal_error\tinternal\ninternal-frontend-marker\tinternal_error\tinternal\ninternal-import-directive\tinternal_error\tinternal\ninternal-no-preloaded-source\tinternal_error\tinternal\ninternal-optimizer\tinternal_error\tinternal\ninternal-parser\tinternal_error\tinternal\nlanguage-pack-handle-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-invalid\tlanguage_pack_error\tlanguage-pack\nlanguage-pack-metadata-invalid\tlanguage_pack_error\tlanguage-pack-metadata\nlanguage-pack-unknown\tlanguage_pack_error\tlanguage-pack\nlexer-integer-out-of-range\tlexer_error\tparse\nlexer-invalid-char-literal\tlexer_error\ttokenize\nlexer-invalid-escape\tlexer_error\ttokenize\nlexer-unterminated-char\tlexer_error\ttokenize\nlexer-unterminated-string\tlexer_error\ttokenize\nmacro-body-invalid\tmacro_error\tmacro-definition\nmacro-context-unavailable\tmacro_error\tmacro-definition\nmacro-expansion-limit\tmacro_error\tmacro-expansion\nmacro-insufficient-arguments\tmacro_error\tmacro-arguments\nmacro-signature-invalid\tmacro_error\tmacro-expansion\nmatch-no-clause\tmacro_error\tmatch\nmatch-pattern-invalid\tmacro_error\tmatch\nmatch-runtime\temission_error\temit\nparser-asm-invalid\tparser_error\tparse\nparser-bss-list-invalid\tparser_error\tparse\nparser-control-frame-invalid\tparser_error\tparse\nparser-control-mismatch\tparser_error\tparse\nparser-control-unclosed\tparser_error\tparse\nparser-control-underflow\tparser_error\tparse\nparser-definition-name-missing\tparser_error\tparse\nparser-definition-scan-failed\tparser_error\tparse\nparser-definition-terminator\tparser_error\tparse\nparser-definition-unclosed\tparser_error\tparse\nparser-directive-invalid\tparser_error\tparse\nparser-effect-clause-invalid\tparser_error\tparse\nparser-extern-invalid\tparser_error\tparse\nparser-label-invalid\tparser_error\tparse\nparser-literal-invalid\tparser_error\tparse\nparser-loop-control-outside-loop\tparser_error\tparse\nparser-macro-unterminated\tparser_error\tparse\nparser-nested-definition\tparser_error\tparse\nparser-priority-invalid\tparser_error\tparse\nparser-py-invalid\tparser_error\tparse\nparser-struct-invalid\tparser_error\tparse\nparser-unexpected-end\tparser_error\tparse\nparser-unexpected-eof\tparser_error\tparse\nparser-with-invalid\tparser_error\tparse\nparser-word-pointer-invalid\tparser_error\tparse\npreprocessor-directive-invalid\tpreprocessor_error\tpreprocess\npreprocessor-flags-invalid\tpreprocessor_error\tpreprocess\npreprocessor-unterminated-conditional\tpreprocessor_error\tpreprocess\npy-definition-failed\tct_execution_error\tct-execution\nrecovery-module-removed\trecovery_error\trecovery\nrecovery-operation-unavailable\trecovery_error\trecovery\nrecovery-restore-point-invalid\trecovery_error\trecovery\nrecovery-retry-limit-exceeded\trecovery_error\trecovery\nreference-unknown\treference_error\tlint\nrewrite-control-invalid\trewrite_error\trewrite-control\nrewrite-expansion-limit\trewrite_error\trewrite-application\nrewrite-guard-failed\trewrite_error\trewrite-guard\nrewrite-handle-invalid\trewrite_error\trewrite-mutation\nrewrite-input-invalid\trewrite_error\trewrite-input\nrewrite-loop-detected\trewrite_error\trewrite-loop\nrewrite-max-steps\trewrite_error\trewrite-max-steps\nrewrite-mutation-invalid\trewrite_error\trewrite-mutation\nrewrite-name-invalid\trewrite_error\trewrite-registration\nrewrite-pattern-invalid\trewrite_error\trewrite-registration\nrewrite-query-ambiguous\trewrite_error\trewrite-query\nrewrite-query-invalid\trewrite_error\trewrite-query\nsource-cursor-eof\treader_error\tfrontend-source\nsource-cursor-invalid-argument\tfrontend_error\tfrontend-source\nstatic-assertion-failed\tct_execution_error\tct-execution\nsyntax-binding-unbound\tct_execution_error\tct-execution\nsyntax-escape-invalid\tlexer_error\tquotation\nsyntax-quotation-runtime\temission_error\temit\nsyntax-splice-invalid\tct_execution_error\tct-execution\nsyntax-unterminated-quotation\tlexer_error\tquotation\ntoken-hook-failed\tlexer_error\ttoken-hook\ntoken-hook-handler-invalid\tlexer_error\ttoken-hook\ntokenizer-config-invalid\tct_execution_error\tct-execution\ntool-unavailable\ttooling_error\ttooling\nwarning-exit-code\tpromoted_warning\twarning\nwarning-idiom\tpromoted_warning\twarning\nwarning-main-effect\tpromoted_warning\twarning\nwarning-redefine\tpromoted_warning\twarning\nwarning-self-recursion\tpromoted_warning\twarning\nwarning-typed-effects\tpromoted_warning\twarning\nwarning-unreachable\tpromoted_warning\twarning\nwarning-unused\tpromoted_warning\twarning\nwarning-unused-import\tpromoted_warning\twarning\n"
+end
+
+word dg-helps
+    "parser-unexpected-eof\tthe parser reached end-of-file before closing the current construct\tadd the missing closing token such as `end`, `;`, `}`, `)`, or `]`\t\nlexer-unterminated-string\tstring literal started but was never closed\tadd a closing double quote (\")\tescape embedded quotes inside strings\nparser-unexpected-end\t`end` must close an active definition or control block\tremove this `end` or add its matching opener earlier\tcheck nesting around `if`/`else`/`for`/`while`/`begin`/`word`\nparser-control-underflow\ta control keyword appeared without a matching opener\tensure `else` follows an `if`, and `do` follows `while`\tcheck that every control block starts before it is closed\nparser-control-mismatch\ta control keyword tried to close a different control frame\tverify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\tcheck source location notes for where the block was opened\nparser-macro-unterminated\tmacro declarations must end with ';'\tadd ';' at the end of the macro body\t\nparser-definition-unclosed\ta definition was opened but not closed before end-of-file\tadd a matching `end` for the current definition\t\nparser-control-unclosed\tcontrol-flow blocks must be explicitly closed\tadd missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\t\nparser-priority-invalid\tpriority directives must be immediately followed by a definition\tplace `word`, `:asm`, `:py`, or `extern` right after `priority`\t\nct-loop-index-unavailable\t`i` is only valid while executing an active `for ... end` loop body\tmove `i` into the body of a `for ... end` loop\tif you need a manual counter, track it in a variable\nct-stack-underflow\ta compile-time word popped more values than were available\tcheck the stack effect of preceding words\tadd missing literals/values before this operation\nemission-unknown-word\truntime emission could not resolve the referenced word\tcheck spelling and ensure the word is defined/imported before use\tif this word is compile-time only, avoid calling it from runtime code\nemission-compile-only-word\tcompile-time-only words cannot be emitted into runtime code\treplace with a runtime word, or run the caller at compile time\tremove `compile-only` if runtime use is intended\nemission-extern-variadic-count\tvariadic extern lowering requires an explicit literal variadic arg count\tpush a literal count before the variadic extern word\texample: `2 printf` means two extra variadic arguments\nemission-extern-signature\textern signature metadata does not match declared stack arity\talign extern type list length with declared input count\t\ninternal-emitter\tthe emitter encountered an IR node it cannot lower\tcheck preceding macro/rewrite output for malformed ops\t\ninternal-parser\tthe parser raised an unexpected internal exception\tre-run with a minimal reproduction and report this as a compiler bug\t\ninternal-ct-exception\tunexpected exception while executing compile-time code\tre-run with a reduced repro and report this as a compiler bug\t\n"
+end
+
+# tab-a tab-n i -- addr n: field i (from 0) of the line at tab-a (fields
+# separated by tabs)
+word tab-field
+    with a n i in
+        begin
+            i @ 0 == if
+                0
+                with k in
+                    while k @ n @ < if a @ k @ + c@ dup '\t' != swap '\n' != and else 0 end do
+                        k k @ 1 + !
+                    end
+                    a @ k @ ret
+                end
+            end
+            while n @ 0 > if a @ c@ '\t' != else 0 end do
+                a a @ 1 + ! n n @ 1 - !
+            end
+            a a @ 1 + ! n n @ 1 - !
+            i i @ 1 - !
+        again
+    end
+end
+
+# tab-a tab-n key-a key-n -- line-a line-n flag: the line whose first
+# field is the key
+word tab-find
+    with ta tn ka kn in
+        begin
+            tn @ 0 <= if
+                0 0 0 ret
+            end
+            0
+            with k in
+                while k @ tn @ < if ta @ k @ + c@ '\n' != else 0 end do
+                    k k @ 1 + !
+                end
+                ta @ k @ 0 tab-field ka @ kn @ s= if
+                    ta @ k @ 1 ret
+                end
+                ta ta @ k @ + 1 + !
+                tn tn @ k @ - 1 - !
+            end
+        again
+    end
+end
+
+# msg-a msg-n -- code-a code-n: the code of the first needle in the message
+# (0 0: none)
+word dg-code-of
+    dg-needles
+    with ma mn ta tn in
+        begin
+            tn @ 0 <= if
+                0 0 ret
+            end
+            0
+            with k in
+                while k @ tn @ < if ta @ k @ + c@ '\n' != else 0 end do
+                    k k @ 1 + !
+                end
+                ma @ mn @ ta @ k @ 0 tab-field has-text? if
+                    ta @ k @ 1 tab-field ret
+                end
+                ta ta @ k @ + 1 + !
+                tn tn @ k @ - 1 - !
+            end
+        again
+    end
+end
+
+# code-a code-n -- flag: an error parsing may go on after
+word dg-recoverable?
+    with ca cn in
+        dg-cats ca @ cn @ tab-find not if
+            2drop 0 ret
         end
-        nl
-        2 errbuf on @ write-all
+        1 tab-field
+        with a n in
+            a @ n @ "parser_error" s= a @ n @ "macro_error" s= or a @ n @ "definition_error" s= or
+            a @ n @ "import_error" s= or a @ n @ "preprocessor_error" s= or
+        end
+    end
+end
+
+# addr n --: a note of the error being made (one already there is not
+# repeated)
+word note+
+    with a n in
+        nt-buf nt-n @ a @ n @ has-text? if
+            ret
+        end
+        a @ nt-buf nt-n @ + n @ copy-bytes
+        nt-buf nt-n @ + n @ + '\n' c!
+        nt-n nt-n @ n @ + 1 + !
+    end
+end
+
+word help+
+    with a n in
+        a @ hp-buf hp-n @ + n @ copy-bytes
+        hp-buf hp-n @ + n @ + '\n' c!
+        hp-n hp-n @ n @ + 1 + !
+    end
+end
+
+# buf n prefix-a prefix-n pad --: each line of the buffer, after the prefix
+word dg-lines
+    with b n pa pn pad in
+        while n @ 0 > do
+            0
+            with k in
+                while b @ k @ + c@ '\n' != do
+                    k k @ 1 + !
+                end
+                "  " type pad @ for ' ' emit end
+                pa @ pn @ type b @ k @ type nl
+                b b @ k @ + 1 + !
+                n n @ k @ - 1 - !
+            end
+        end
+    end
+end
+
+# n -- digits
+word dec-width
+    1 swap
+    while dup 9 > do
+        10 / swap 1 + swap
+    end
+    drop
+end
+
+# path-a path-n line -- addr n flag: the line of the file (read again,
+# as l2c reads it)
+word source-line
+    with pa pn ln in
+        src-scr 0x800000 + pa @ pn @ cmd-str drop
+        src-scr 0x800000 + 0 0 sys-open
+        dup 0 < if
+            drop 0 0 0 ret
+        end
+        with fd in
+            src-scr 0
+            with p total in
+                begin
+                    fd @ p @ total @ + 1048576 sys-read
+                    dup 0 > if
+                        total swap total @ + !
+                    else
+                        drop break
+                    end
+                again
+                fd @ sys-close drop
+                p @ total @ + 0 c!
+                ln @ 1 - for
+                    while p @ c@ 0 != if p @ c@ '\n' != else 0 end do
+                        p p @ 1 + !
+                    end
+                    p @ c@ 0 == if
+                        0 0 0 ret
+                    end
+                    p p @ 1 + !
+                end
+                p @ c@ 0 == ln @ 1 > and if
+                    0 0 0 ret
+                end
+                0
+                with k in
+                    while p @ k @ + c@ dup 0 != swap '\n' != and do
+                        k k @ 1 + !
+                    end
+                    k @ 0 > if p @ k @ + 1 - c@ '\r' == else 0 end if
+                        k k @ 1 - !
+                    end
+                    p @ k @ 1
+                end
+            end
+        end
+    end
+end
+
+# level-a level-n code-a code-n msg-a msg-n path-a path-n line col len --:
+# the diagnostic, with the notes and helps made, into dg-buf
+word dg-render
+    obuf @ on @
+    with la ln ca cn ma mn pa pn line col len sb so in
+        obuf dg-buf ! on dg-n @ !
+        la @ ln @ type
+        cn @ 0 > if
+            "[" type ca @ cn @ type "]" type
+        end
+        ": " type ma @ mn @ type nl
+        pn @ 0 > line @ 0 > and if
+            "  --> " type pa @ pn @ type ":" type line @ put-dec
+            col @ 0 > if
+                ":" type col @ put-dec
+            end
+            nl
+            pa @ pn @ line @ source-line not if
+                2drop
+                nt-buf nt-n @ "= note: " 0 dg-lines
+                hp-buf hp-n @ "help: " 0 dg-lines
+            else
+                line @ dec-width
+                with sa sn pad in
+                    "  " type pad @ for ' ' emit end " |" say
+                    "  " type line @ put-dec " | " type sa @ sn @ type nl
+                    col @ 0 > if
+                        "  " type pad @ for ' ' emit end " | " type
+                        col @ 1 - for ' ' emit end
+                        len @ 1 max for '^' emit end
+                        nl
+                    end
+                    nt-buf nt-n @ " | = note: " pad @ dg-lines
+                    hp-n @ 0 > if
+                        "  " type pad @ for ' ' emit end " |" say
+                        hp-buf hp-n @ " = help: " pad @ dg-lines
+                    end
+                end
+            end
+        else
+            nt-buf nt-n @ "= note: " 0 dg-lines
+            hp-buf hp-n @ "help: " 0 dg-lines
+        end
+        dg-n on @ !
+        obuf sb @ ! on so @ !
+    end
+    nt-n 0 ! hp-n 0 !
+end
+
+# --: the diagnostics reported, their count, and exit 1
+word dg-finish
+    2 dg-buf dg-n @ write-all
+    obuf errbuf ! on 0 !
+    dg-errs @ 0 > if
+        nl dg-errs @ put-dec
+        dg-warns @ 0 > if
+            " error(s) and " type dg-warns @ put-dec " warning(s) emitted" say
+        else
+            " error(s) emitted" say
+        end
+    else
+        dg-warns @ 0 > if
+            nl dg-warns @ put-dec " warning(s) emitted" say
+        end
+    end
+    2 errbuf on @ write-all
+    dg-n 0 !
+    dg-errs @ 0 > if
         1 exit
+    end
+    dg-warns 0 !
+end
+
+# The control frame open innermost (a with block's is not one of l2c's):
+# "inside 'NAME' block opened at LINE:COLUMN"
+word frame-note
+    dg-fn @ if
+        dg-fa @ dg-fn @ note+ ret
+    end
+    # (a list literal opened in the innermost block: l2c's innermost)
+    lst-n @ if
+        lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
+            lst-n @ 1 - 16 * lstp +
+            ct-tb-n @
+            with p s in
+                "inside 'list' block opened at " tb-append p @ @ tb-dec ":" tb-append p @ 8 + @ tb-dec
+                s @ tb-take str-text note+
+            end
+            ret
+        end
+    end
+    ctl-n @
+    with i in
+        begin
+            i @ 0 <= if
+                ret
+            end
+            i @ 1 - 48 * ctl-fr + 8 + @ 4 == i @ 1 - 16 * ctl + @ 0 == or not if
+                break
+            end
+            i i @ 1 - !
+        again
+        i @ 1 - 48 * ctl-fr +
+        ct-tb-n @
+        with f s in
+            "inside '" tb-append
+            f @ 8 + @ dup 0 == if
+                drop f @ 16 + @ -1 == if "if" else "else" end
+            else
+                frame-name
+            end
+            tb-append
+            "' block opened at " tb-append f @ 24 + @ tb-dec ":" tb-append f @ 40 + @ tb-dec
+            s @ tb-take str-text note+
+        end
+    end
+end
+
+# block-type -- addr n
+word frame-name
+    match
+        [1] => "while" [2] => "for" [3] => "begin" [6] => "while_open" [5] => "match"
+        [_] => "if"
+    end
+end
+
+# --: "compile-time stack: A -> B", the compile-time words running
+word stack-note
+    dg-nostack @ if
+        ret
+    end
+    cs-n @ ct-cfloor @ > if
+        ct-tb-n @
+        with s in
+            "compile-time stack: " tb-append
+            ct-cfloor @ 0
+            with i shown in
+                while i @ cs-n @ < do
+                    i @ 8 * ct-cstack + @
+                    with fr in
+                        fr @ 0x4000000000000000 band if
+                            fr @ 0x3fffffffffffffff band
+                            dup if
+                                shown @ if " -> " tb-append end
+                                40 * ct-locs + dup 24 + @ swap 32 + @ tb-append
+                                shown 1 !
+                            else
+                                drop
+                            end
+                        else
+                            shown @ if " -> " tb-append end
+                            fr @ @ fr @ 8 + @ tb-append
+                            shown 1 !
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            s @ tb-take str-text note+
+        end
+    end
+end
+
+# code-addr code-n -- flag: an error at the built-in compile-time code
+# called (one of compile-time code, not one of ct-parser-*)
+word op-loc?
+    with ca cn in
+        ct-op-loc @ 0 == if
+            0 ret
+        end
+        ca @ cn @ ct-code? cs-n @ ct-cfloor @ > or not if
+            0 ret
+        end
+        cn @ 10 >= if ca @ 10 "ct-parser-" s= not else 1 end
+    end
+end
+
+# code-addr code-n -- flag: an error of compile-time code (its category
+# ct_execution_error or ct_diagnostic)
+word ct-code?
+    with ca cn in
+        cn @ 0 == if
+            ct-calls @ 0 > ret
+        end
+        dg-cats ca @ cn @ tab-find not if
+            2drop 0 ret
+        end
+        1 tab-field
+        with a n in
+            a @ n @ "ct_execution_error" s= a @ n @ "ct_diagnostic" s= or
+        end
+    end
+end
+
+# The parser's notes: the definition and the macro being read, the block
+# open
+word context-notes
+    ct-tb-n @
+    with s in
+        cur-def @ 0 != if
+            "while parsing definition '" tb-append cur-def @ @ cur-def @ 8 + @ tb-append "'" tb-append
+            s @ tb-take str-text note+
+        end
+        cur-mac-n @ 0 > if
+            "while parsing macro '" tb-append cur-mac @ cur-mac-n @ tb-append "'" tb-append
+            s @ tb-take str-text note+
+        end
+        dg-emit @ 0 != if
+            "while emitting '" tb-append dg-emit @ @ dg-emit @ 8 + @ tb-append "'" tb-append
+            s @ tb-take str-text note+
+        else
+            frame-note
+        end
+    end
+end
+
+# msg-addr msg-len extra-addr extra-len file line --: an error at the
+# file's line (with the token's column when it is on it), MSG or "MSG:
+# EXTRA"; the compile goes on after it when it may
+word fail-at
+    rec-f file @ ! rec-ln tok-line @ !
+    with ma mn xa xn f ln in
+        ma @ mn @ xa @ xn @ dg-split
+        with a n ca cn in
+            pend-n @ if
+                # (a handler failed: its error and the one dispatched, that
+                # first when the dispatch was terminal, as l2c reports them)
+                rec-term 0 !
+                dg-n @
+                with sn in
+                    a @ n @ ca @ cn @ f @ ln @ dg-coded 2drop
+                    pend-term @ if
+                        dg-buf sn @ + dg-buf 0x800000 + dg-n @ sn @ - copy-bytes
+                        pend-buf dg-buf sn @ + pend-n @ copy-bytes
+                        dg-buf 0x800000 + dg-buf sn @ + pend-n @ + dg-n @ sn @ - copy-bytes
+                        dg-n dg-n @ pend-n @ + !
+                    else
+                        pend-buf dg-buf dg-n @ + pend-n @ copy-bytes
+                        dg-n dg-n @ pend-n @ + !
+                    end
+                    dg-errs dg-errs @ 1 + !
+                    pend-n 0 !
+                    dg-finish
+                end
+            end
+            # (dispatched to compiler.error's handlers, as l2c dispatches the
+            # errors it catches: a handler resuming retries, as nothing
+            # changes the same error, up to the retry limit)
+            rec-done @ not cn @ 0 > and if
+                rec-f f @ ! rec-ln ln @ !
+                dg-col @ dg-len @ dg-line @ dg-emit @ dg-xa @ dg-xn @ dg-fa @ dg-fn @ dg-nostack @ dg-noctx @
+                with c1 c2 c3 em xa1 xn1 fa1 fn1 ns1 nc1 in
+                    a @ n @ ct-str
+                    dg-cats ca @ cn @ tab-find if 1 tab-field else 2drop "unclassified_error" end
+                    with m ka kn in
+                        ka @ kn @ "emission_error" s= if 2 else 1 end
+                        with st in
+                            begin
+                                dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
+                                dg-xa xa1 @ ! dg-xn xn1 @ ! dg-fa fa1 @ ! dg-fn fn1 @ !
+                                dg-nostack ns1 @ ! dg-noctx nc1 @ !
+                                m @ st @ ca @ cn @ ka @ kn @ recover not if
+                                    break
+                                end
+                            again
+                        end
+                    end
+                    dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
+                    dg-xa xa1 @ ! dg-xn xn1 @ ! dg-fa fa1 @ ! dg-fn fn1 @ !
+                    dg-nostack ns1 @ ! dg-noctx nc1 @ !
+                end
+            end
+            rec-done 0 ! rec-f 0 !
+            a @ n @ ca @ cn @ f @ ln @ dg-coded
+            with ca2 cn2 in
+                jb-on @ if ca2 @ cn2 @ dg-recoverable? ct-calls @ 0 == and else 0 end
+                dg-errs @ dg-max @ dup 0 == if drop 20 end < and if
+                    skip-to-recovery
+                    jb-throw
+                end
+                dg-finish
+            end
+        end
+    end
+end
+
+# msg-addr msg-len extra-addr extra-len file line -- code-addr code-n: the
+# error reported (the compile goes on)
+word dg-error
+    with f ln in
+        dg-split f @ ln @ dg-coded
+    end
+end
+
+# msg-addr msg-len extra-addr extra-len -- msg-addr msg-len code-addr
+# code-n: the message ("MSG: EXTRA"), and its code: the one it names
+# ("[CODE] MSG"), or the code of l2c's table for its text (none: 0 0)
+word dg-split
+    ct-tb-n @
+    with ma mn xa xn s in
+        xn @ 0 > if
+            ma @ mn @ tb-append ": " tb-append xa @ xn @ tb-append
+            s @ tb-take str-text
+            with ta tn in
+                ma ta @ ! mn tn @ !
+            end
+        end
+        0 0
+        with ca cn in
+            mn @ 3 > if ma @ c@ '[' == else 0 end if
+                1
+                with k in
+                    while k @ mn @ < if ma @ k @ + c@ dup ']' != swap ' ' != and else 0 end do
+                        k k @ 1 + !
+                    end
+                    k @ 1 + mn @ < if ma @ k @ + c@ ']' == ma @ k @ + 1 + c@ ' ' == and else 0 end if
+                        ca ma @ 1 + ! cn k @ 1 - !
+                        ma ma @ k @ + 2 + ! mn mn @ k @ - 2 - !
+                    end
+                end
+            end
+            cn @ 0 == if
+                ma @ mn @ dg-code-of
+                with ta tn in
+                    ca ta @ ! cn tn @ !
+                end
+            end
+            # (l2c names no code for an error no table lists)
+            ca @ cn @ "compile-error" s= if
+                cn 0 !
+            end
+            ma @ mn @ ca @ cn @
+        end
+    end
+end
+
+# msg-addr msg-len code-addr code-n file line -- code-addr code-n: the
+# error reported, its code known
+word dg-coded
+    with ma mn ca cn f ln in
+        cn @ 0 == if
+                nt-buf nt-buf 0x80000 + nt-n @ copy-bytes
+                nt-n @ nt-n 0 !
+                stack-note
+                with k in
+                    nt-buf 0x80000 + nt-buf nt-n @ + k @ copy-bytes
+                    nt-n nt-n @ k @ + !
+                end
+            end
+            cn @ 0 > if
+                dg-helps ca @ cn @ tab-find if
+                    with ha hn in
+                        # (the code's note first, then those given)
+                        nt-buf nt-buf 0x80000 + nt-n @ copy-bytes
+                        nt-n @ nt-n 0 !
+                        ha @ hn @ 1 tab-field note+
+                        stack-note
+                        with k in
+                            nt-buf 0x80000 + nt-buf nt-n @ + k @ copy-bytes
+                            nt-n nt-n @ k @ + !
+                        end
+                        ha @ hn @ 2 tab-field dup if help+ else 2drop end
+                        ha @ hn @ 3 tab-field dup if help+ else 2drop end
+                    end
+                else
+                    2drop
+                    nt-buf nt-buf 0x80000 + nt-n @ copy-bytes
+                    nt-n @ nt-n 0 !
+                    stack-note
+                    with k in
+                        nt-buf 0x80000 + nt-buf nt-n @ + k @ copy-bytes
+                        nt-n nt-n @ k @ + !
+                    end
+                end
+            end
+            dg-noctx @ not if
+                context-notes
+            end
+            rec-term @ if
+                ct-tb-n @
+                with s in
+                    "error recovery retry limit (" tb-append rec-term @ tb-dec ") reached" tb-append
+                    s @ tb-take str-text note+
+                end
+                rec-term 0 !
+            end
+            dg-xn @ if
+                dg-xa @ dg-xn @ note+
+            end
+            0 0 0
+            with col len line in
+                dg-col @ 0 > if
+                    col dg-col @ ! len dg-len @ ! line dg-line @ !
+                else
+                    ca @ cn @ op-loc? if
+                        # (an error of a built-in compile-time code called: at
+                        # the call)
+                        ct-op-loc @ 40 * ct-locs +
+                        with l in
+                            col l @ 16 + @ ! len 1 ! line l @ 8 + @ ! f l @ @ !
+                        end
+                    else
+                    line ln @ !
+                    tok @ tok-len @ tok-line @
+                    # (at the token dispatched, as l2c's, when the error is at
+                    # the token's place; an error of compile-time code at the
+                    # last token read)
+                    ln @ tok-line @ == f @ file @ == and dsp-file @ file @ == and dsp-len @ 0 > and
+                    ca @ cn @ ct-code? not and if
+                        drop drop drop dsp @ dsp-len @ dsp-line @ line dsp-line @ !
+                    end
+                    with ta tn tl in
+                        tl @ line @ == f @ file @ == and tn @ 0 > and if
+                            f @ 0 != if ta @ f @ 40 + @ >= ta @ f @ 32 + @ < and else 0 end if
+                                col ta @ col-of ! len tn @ !
+                                ta @ tn @ "\n" has-text? if
+                                    len 1 !
+                                end
+                            end
+                        end
+                    end
+                    end
+                end
+                "error" ca @ cn @ ma @ mn @
+                f @ 0 != if f @ file-abs-path str-text else 0 0 end
+                line @ col @ len @ dg-render
+            end
+            dg-errs dg-errs @ 1 + !
+            # (what was set for this error, used by each report of it)
+            dg-col 0 ! dg-noctx 0 ! dg-xn 0 ! dg-fn 0 ! dg-nostack 0 !
+            ca @ cn @
     end
 end
 
 # msg-addr msg-len --: at the token's line
 word fail 0 0 file @ tok-line @ fail-at end
 
-# msg-addr msg-len --: and the token
-word fail-tok tok @ tok-len @ file @ tok-line @ fail-at end
+# msg-addr msg-len --: at the token itself
+word fail-here
+    dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ !
+    tok @ tok-len @ "\n" has-text? if
+        dg-len 1 !
+    end
+    fail
+end
+
+# msg-addr msg-len --: at the token dispatched last, without the parser's
+# notes (as l2c's checks at the end of the input)
+word fail-dsp
+    dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
+    0 0 dsp-file @ dsp-line @ fail-at
+end
+
+# msg-addr msg-len --: an error at the token dispatched, in its context
+word fail-at-dsp
+    dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ !
+    0 0 dsp-file @ dsp-line @ fail-at
+end
+
+# --: the token is the one dispatched
+word disp-set
+    dsp tok @ ! dsp-len tok-len @ ! dsp-line tok-line @ ! dsp-file file @ !
+end
+
+# msg-addr msg-len --: and the token (": TOKEN" after the message, unless
+# it names its code)
+word fail-tok
+    over c@ '[' == ct-calls @ 0 > or if
+        fail ret
+    end
+    tok @ tok-len @ file @ tok-line @ fail-at
+end
 
 # msg-addr msg-len --: without a place
 word die
@@ -499,6 +1218,44 @@ word die
     "l2s: " type say
     2 errbuf on @ write-all
     1 exit
+end
+
+# After an error parsing may go on from: the input up to the next form
+# (as l2c's), the definitions open dropped
+word skip-to-recovery
+    cur-def @ 0 != cur-mac-n @ 0 == and cur-mac-n @ 0 >
+    with iw im in
+        begin
+            cur @ lineno @ mdepth @
+            token
+            tok-len @ 0 == if
+                drop drop drop break
+            end
+            with oc ol od in
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "macro" tok= or
+                "const" tok= or "import" tok= or "inline" tok= or "preserve" tok= or "priority" tok= or if
+                    mdepth @ od @ == if
+                        cur oc @ ! lineno ol @ !
+                    else
+                        tok @ tok @ tok-len @ + push-input
+                        cur tok @ !
+                    end
+                    break
+                end
+                iw @ if
+                    "end" tok= tok-column 1 == and if
+                        break
+                    end
+                else
+                    ";" tok= "end" tok= im @ not and or if
+                        break
+                    end
+                end
+            end
+        again
+    end
+    ctl-n 0 ! wdepth 0 ! cur-def 0 ! cur-mac-n 0 ! lst-n 0 ! in-rword 0 ! defining 0 !
+    chain-line -1 ! blk-type 0 ! prio-set 0 !
 end
 
 # ---- Tokens ----------------------------------------------------------------
@@ -580,9 +1337,91 @@ word scan-quoted
             end
         end
         more not if
+            q @ '"' == if
+                # (at its quote, as l2c's reader reports it, the source being
+                # read whole first)
+                dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
+                "unterminated string literal" fail
+            end
+            lexscan @ if
+                ret
+            end
             "unterminated literal" fail
         end
         adv
+    end
+end
+
+# --: the file read whole once, as l2c's reader reads it first: an
+# unterminated string is reported before the errors of the code before it
+# py? --: past an :asm (or :py) body's text, up to its `}` (`;` comments,
+# or `#` ones, run to the line's end)
+word raw-skip
+    if '#' else ';' end
+    with c in
+        while more if peek '}' != else 0 end do
+            peek c @ == if
+                while more if peek 10 != else 0 end do
+                    adv
+                end
+            else
+                adv
+            end
+        end
+    end
+end
+
+word lex-prescan
+    cur @ lineno @ tok @ tok-len @ tok-line @ tok-count @ ltok @ ltok-len @ ltok-line @ ltok-file @
+    with a b c d e f g h i j in
+        lexscan 1 !
+        0 0
+        with st py in
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            # (an :asm or :py body is text, not tokens: skipped)
+            st @ 0 == if
+                ":asm" tok= ":py" tok= or if
+                    st 1 ! py ":py" tok= !
+                    continue
+                end
+            end
+            st @ 1 == if
+                st 2 !
+                continue
+            end
+            st @ 2 == if
+                "(" tok= py @ not and if
+                    st 3 !
+                    continue
+                end
+                st 0 !
+                "{" tok= if
+                    py @ raw-skip
+                    continue
+                end
+            end
+            st @ 3 == if
+                ")" tok= if
+                    st 2 !
+                end
+                continue
+            end
+            tok @ c@ '\'' == tok-len @ 2 >= and if
+                tok @ tok-len @ + 1 - c@ '\'' == if
+                    char-literal-ok? not if
+                        lexscan 0 ! char-error
+                    end
+                end
+            end
+        again
+        end
+        lexscan 0 !
+        cur a @ ! lineno b @ ! tok c @ ! tok-len d @ ! tok-line e @ ! tok-count f @ !
+        ltok g @ ! ltok-len h @ ! ltok-line i @ ! ltok-file j @ !
     end
 end
 
@@ -594,6 +1433,9 @@ word scan-quotation
     with depth inner in
         begin
             more not if
+                lexscan @ if
+                    ret
+                end
                 "unterminated literal" fail
             end
             peek '\\' == if
@@ -674,6 +1516,9 @@ word pop-input
 end
 
 word token
+    tok-len @ 0 > if
+        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
+    end
     begin
         skip
         more if
@@ -832,7 +1677,12 @@ word parse-number
         end
         # (-2^63 .. 2^64 - 1)
         big @ neg @ v @ 0 < and v @ 1 63 shl != and or if
-            "an integer literal past 64 bits" fail-tok
+            ct-tb-n @
+            with s in
+                "[lexer-integer-out-of-range] integer literal '" tb-append tok @ tok-len @ tb-append
+                "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615)" tb-append
+                s @ tb-take str-text fail-tok
+            end
         end
         neg @ if
             0 v @ -
@@ -1271,10 +2121,83 @@ word utf8-value
     end
 end
 
+# --: the character literal is not one character or one escape (l2c's
+# tokenizer finds it: no context)
+word char-error
+    ct-tb-n @
+    with s in
+        "[lexer-invalid-char-literal] character literal " tb-append tok @ tok-len @ tb-pystr
+        " must contain exactly one character or one escape" tb-append
+        dg-noctx 1 !
+        s @ tb-take str-text fail-tok
+    end
+end
+
+# addr n char? --: the escape at addr (n bytes left) is none l2c takes (in a
+# character literal or a string)
+word escape-error
+    1
+    with a n ch k in
+        while k @ n @ < a @ k @ + c@ 0xc0 band 0x80 == and do
+            k k @ 1 + !
+        end
+        ct-tb-n @
+        with s in
+            ch @ if
+                "[lexer-invalid-escape] unsupported char escape '\\" tb-append a @ k @ tb-append "' at " tb-append
+            else
+                "[lexer-invalid-escape] unsupported escape sequence '\\" tb-append a @ k @ tb-append
+                "' in string literal at " tb-append
+            end
+            tb-tok-at
+            s @ tb-take str-text fail-tok
+        end
+    end
+end
+
+# addr n --: the text as Python's repr shows a string
+word tb-pystr
+    0 0
+    with a n sq dq in
+        n @ for
+            a @ r@ + 1 - c@
+            dup '\'' == if sq 1 ! end
+            '"' == if dq 1 ! end
+        end
+        sq @ dq @ not and if '"' else '\'' end
+        with q in
+            q @ tb-byte
+            0
+            with i in
+                while i @ n @ < do
+                    a @ i @ + c@
+                    with c in
+                        c @ '\\' == c @ q @ == or if
+                            '\\' tb-byte c @ tb-byte
+                        else
+                            c @ 10 == if
+                                "\\n" tb-append
+                            else
+                                c @ 9 == if
+                                    "\\t" tb-append
+                                else
+                                    c @ tb-byte
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            q @ tb-byte
+        end
+    end
+end
+
 # -- the value of the character literal
 word char-value
     char-literal-ok? not if
-        "a character literal holds one character or one escape" fail-tok
+        char-error
     end
     tok @ 1 + c@ '\\' != if
         tok @ 1 + utf8-value ret
@@ -1289,7 +2212,7 @@ word char-value
         end
         c @ escape
         dup 0 < if
-            "invalid escape" fail-tok
+            tok @ 2 + tok-len @ 3 - 1 escape-error
         end
     end
 end
@@ -1320,7 +2243,7 @@ word decode-string
                 p p @ 1 + ! n n @ 1 - !
                 p @ c@ escape
                 dup 0 < if
-                    "invalid escape" fail-tok
+                    p @ n @ 0 escape-error
                 end
             end
             pool-byte
@@ -1363,25 +2286,329 @@ word add-ref
         e @ 8 + tok-len @ !
         e @ 16 + file @ !
         e @ 24 + tok-line @ !
+        e @ 32 + tok-column !
+        e @ 40 + cur-def @ !
+        e @ 48 + 0 !
     end
     nrefs nrefs @ 1 + !
+    tok @ tok-len @ call-add
+end
+
+# addr n --: a call of the name by the definition being parsed
+word call-add
+    cur-def @ 0 == if
+        2drop ret
+    end
+    ncalls @ 24 * cl-tab +
+    with a n c in
+        c @ cur-def @ !
+        c @ 8 + a @ !
+        c @ 16 + n @ !
+    end
+    ncalls ncalls @ 1 + !
+end
+
+# a n b m limit -- distance: the optimal-string-alignment distance of the
+# two (a swap of neighbours counts 1), limit + 1 once it is known to be
+# more
+inline word osa-rows 0x5e900000 end
+word osa
+    with a n b m lim in
+        n @ m @ - dup 0 < if 0 swap - end lim @ > if
+            lim @ 1 + ret
+        end
+        osa-rows osa-rows 0x8000 + osa-rows 0x10000 + -1
+        with p2 p cr res in
+            m @ 1 + for
+                m @ 1 + r@ -
+                with j in
+                    p @ j @ 8 * + j @ !
+                end
+            end
+            1
+            with i in
+                while i @ n @ <= res @ 0 < and do
+                    cr @ i @ !
+                    i @
+                    with best in
+                        1
+                        with j in
+                            while j @ m @ <= do
+                                a @ i @ + 1 - c@ b @ j @ + 1 - c@ == if 0 else 1 end
+                                with cost in
+                                    p @ j @ 8 * + @ 1 +
+                                    cr @ j @ 1 - 8 * + @ 1 + min
+                                    p @ j @ 1 - 8 * + @ cost @ + min
+                                    i @ 1 > j @ 1 > and if
+                                        a @ i @ + 1 - c@ b @ j @ + 2 - c@ ==
+                                        a @ i @ + 2 - c@ b @ j @ + 1 - c@ == and if
+                                            p2 @ j @ 2 - 8 * + @ 1 + min
+                                        end
+                                    end
+                                    dup cr @ j @ 8 * + swap !
+                                    best @ min best swap !
+                                end
+                                j j @ 1 + !
+                            end
+                        end
+                        best @ lim @ > if
+                            res lim @ 1 + !
+                        end
+                    end
+                    p2 @ p @ cr @
+                    with t0 t1 t2 in
+                        p2 t1 @ ! p t2 @ ! cr t0 @ !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            res @ 0 < if
+                p @ m @ 8 * + @
+            else
+                res @
+            end
+        end
+    end
+end
+
+# addr n --: "did you mean 'NAME'?", of the runtime word closest to the
+# name (as l2c's did_you_mean: up to a third of its length away, 1 to 3
+# edits, the first in byte order of the closest)
+word did-you-mean
+    with a n in
+        n @ 3 / 1 max 3 min 0 0
+        with lim best bn in
+            lim @ 1 +
+            with bd in
+                0
+                with i in
+                    while i @ nwords @ < do
+                        i @ 128 * dict +
+                        with e in
+                            # (as l2c: any word seen but a compile-only one; one
+                            # only calling compile-time code is not)
+                            e @ 80 + @ if
+                                e @ 112 + @ 4 band if i @ 48 * taints + 40 + @ else 1 end
+                            else 0 end
+                            if e @ @ e @ 8 + @ a @ n @ s= not else 0 end
+                            if e @ 8 + @ 2 >= if e @ @ c@ '_' == e @ @ 1 + c@ '_' == and not else 1 end else 0 end
+                            if e @ @ e @ 8 + @ " " has-text? not else 0 end if
+                                a @ n @ e @ @ e @ 8 + @ lim @ osa
+                                with d in
+                                    d @ bd @ < if 1 else
+                                        d @ bd @ == bn @ 0 > and if
+                                            e @ @ e @ 8 + @ best @ bn @ s<
+                                        else 0 end
+                                    end
+                                    if
+                                        best e @ @ ! bn e @ 8 + @ ! bd d @ !
+                                    end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                bd @ lim @ <= if
+                    ct-tb-n @
+                    with s in
+                        "did you mean '" tb-append best @ bn @ tb-append "'?" tb-append
+                        s @ tb-take str-text help+
+                    end
+                end
+            end
+        end
+    end
+end
+
+# a n b m -- flag: the first before the second in byte order
+word s<
+    with a n b m in
+        0
+        with i in
+            while i @ n @ < i @ m @ < and do
+                a @ i @ + c@ b @ i @ + c@ != if
+                    a @ i @ + c@ b @ i @ + c@ < ret
+                end
+                i i @ 1 + !
+            end
+            n @ m @ <
+        end
+    end
+end
+
+# --: the words main reaches marked (every word, without main, in a
+# library, or with --no-dce)
+word mark-reached
+    reached nwords @ 0 fill-bytes
+    "main" find-name
+    with m in
+        m @ 0 == opt-lib @ or no-dce @ or if
+            reached nwords @ 1 fill-bytes ret
+        end
+        reached m @ dict - 128 / + 1 c!
+        1
+        with more in
+            while more @ do
+                more 0 !
+                0
+                with i in
+                    while i @ ncalls @ < do
+                        i @ 24 * cl-tab +
+                        with c in
+                            reached c @ @ dict - 128 / + c@ if
+                                c @ 8 + @ c @ 16 + @ find-name
+                                with t in
+                                    t @ 0 != if
+                                        reached t @ dict - 128 / + c@ not if
+                                            reached t @ dict - 128 / + 1 c!
+                                            more 1 !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+    end
 end
 
 # The words used and never defined: an error.
+# The words main reaches that use a compile-only word: an error (l2c's,
+# emitting them)
+# --: an inline word calls itself (the token) in the word being defined:
+# an error if the program runs that word (as l2c finds it, emitting it)
+word irec-add
+    cur-def @ 0 == if
+        ret
+    end
+    cur-def @ dict - 128 / 48 * irecs +
+    with t in
+        t @ 40 + @ not if
+            t @ tok @ ! t @ 8 + tok-len @ ! t @ 16 + file @ !
+            t @ 24 + tok-line @ ! t @ 32 + tok-column ! t @ 40 + 1 !
+        end
+    end
+end
+
+# entry -- entry: the word emitted with it (an inline word's: a word the
+# program runs that calls it, as l2c emits it there)
+word emit-owner
+    64
+    with e k in
+        while e @ 32 + @ 2 == k @ 0 > and do
+            k k @ 1 - !
+            # (a caller not inline first)
+            0 0 0
+            with j found cand in
+                while j @ ncalls @ < found @ not and do
+                    j @ 24 * cl-tab +
+                    with c in
+                        c @ 8 + @ c @ 16 + @ e @ @ e @ 8 + @ s=
+                        c @ @ dup 0 != if dict - 128 / reached + c@ else drop 0 end and
+                        c @ @ e @ != and if
+                            c @ @ 32 + @ 2 != if
+                                cand c @ @ ! found 1 !
+                            else
+                                cand @ 0 == if cand c @ @ ! end
+                            end
+                        end
+                    end
+                    j j @ 1 + !
+                end
+                cand @ 0 == if
+                    k 0 !
+                else
+                    e cand @ !
+                end
+            end
+        end
+        e @
+    end
+end
+
+word check-irecs
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 48 * irecs +
+            with t in
+                t @ 40 + @ if reached i @ + c@ else 0 end if
+                    ct-tb-n @
+                    with s in
+                        dg-emit i @ 128 * dict + emit-owner !
+                        dg-col t @ 32 + @ ! dg-len 1 ! dg-line t @ 24 + @ !
+                        "[emission-inline-invalid] recursive inline word '" tb-append t @ @ t @ 8 + @ tb-append
+                        "'" tb-append
+                        s @ tb-take str-text 0 0 t @ 16 + @ t @ 24 + @ fail-at
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+word check-taints
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 48 * taints +
+            with t in
+                t @ 40 + @ if reached i @ + c@ else 0 end if
+                    t @ @ t @ 8 + @ find-name
+                    with c in
+                        c @ 0 == if 1 else c @ dict - 128 / 48 * taints + 40 + @ not end if
+                            ct-tb-n @
+                            with s in
+                                dg-emit i @ 128 * dict + !
+                                dg-col t @ 32 + @ ! dg-len 1 ! dg-line t @ 24 + @ !
+                                "[emission-compile-only-word] word '" tb-append t @ @ t @ 8 + @ tb-append
+                                "' is compile-time only and cannot be used at runtime" tb-append
+                                s @ tb-take str-text 0 0 t @ 16 + @ t @ 24 + @ fail-at
+                            end
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 word check-refs
+    mark-reached
     0
     with i in
         while i @ nrefs @ < do
             i @ refs entry
             with e in
-                e @ @ e @ 8 + @ find-name
-                dup 0 == if
-                    drop e @ ref-unknown
+                e @ 40 + @ dup 0 == if drop 1 else dict - 128 / reached + c@ end
+                with rch in
+                    e @ 48 + @ 2 == rch @ and if
+                        dg-emit e @ 40 + @ !
+                        dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+                        ct-tb-n @
+                        with s in
+                            "[emission-compile-only-word] word '" tb-append e @ @ e @ 8 + @ tb-append
+                            "' is compile-time only and cannot be used at runtime" tb-append
+                            s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
+                        end
+                    end
+                    # (a const or macro named before its definition, or by
+                    # a pointer: an unknown word, as l2c finds it)
                     e @ @ e @ 8 + @ find-name
-                end
-                32 + @
-                dup 1 == swap 5 == or if
-                    "used before its definition" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+                    dup 0 != if
+                        32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or
+                    else
+                        drop 1
+                    end
+                    rch @ and if
+                        e @ ref-unknown
+                    end
                 end
             end
             i i @ 1 + !
@@ -1844,7 +3071,7 @@ end
 word expand-inline
     with e in
         e @ 32 + @ 3 == if
-            "recursive inline word" fail-tok
+            irec-add ret
         end
         e @ 32 + 3 !
         cur @ src-end @ lineno @ file @ brk @ floor @ mfloor @ ctl-base @ regular @
@@ -1875,6 +3102,7 @@ end
 # entry --: a call of the word (or what stands for it)
 word call-entry
     with e in
+        e @ @ e @ 8 + @ call-add
         # (a tail jump leaves the word unchecked, as in l2c)
         rs-on @ if
             e @ @ e @ 8 + @ "jmp" s= if
@@ -1891,7 +3119,16 @@ word call-entry
         e @ 32 + @
         with kind in
             kind @ 4 == if
-                "recursive const" fail-tok
+                # (l2c expands it until its depth limit)
+                ct-tb-n @
+                with s in
+                    "[macro-expansion-limit] expansion depth limit (256) exceeded while expanding '" tb-append
+                    e @ @ e @ 8 + @ tb-append "'" tb-append
+                    s @ tb-take str-text
+                    "during macro expansion depth 256" dg-xn swap ! dg-xa swap !
+                    dg-col e @ 40 + @ col-of ! dg-len 1 ! dg-line e @ 56 + @ 40 shr !
+                    0 0 e @ 56 + @ 0xffffffffff band dg-line @ fail-at
+                end
             end
             kind @ 1 == if
                 e @ 32 + 4 !
@@ -1959,16 +3196,43 @@ word pool-dec
     10 % '0' + pool-byte
 end
 
+# flag --: the pointer (the token, after its &) an error where main reaches
+# it (1 an unknown word, 2 a compile-only one)
+word ptr-ref
+    add-ref
+    nrefs @ 1 - refs entry
+    with f e in
+        e @ 32 + dup @ 1 - !
+        e @ 48 + f @ !
+    end
+end
+
 word word-pointer
     tok tok @ 1 + !
     tok-len tok-len @ 1 - !
     find-word
     dup 0 == if
         drop add-ref
+        # (at the &)
+        nrefs @ 1 - refs entry 32 + dup @ 1 - !
     else
-        32 + @
-        dup 1 == over 5 >= or swap 4 == or if
-            "a const, macro or compile-time word has no address" fail-tok
+        dup @ over 8 + @ call-add
+        dup 32 + @
+        with e k in
+            # (as l2c: a const's or macro's address is an unknown word, a
+            # compile-only word's an error, where the program would take it)
+            k @ 1 == k @ 4 == or k @ 5 == or if
+                1 ptr-ref
+            else
+                k @ 6 == if
+                    e @ 112 + @ 1 band if
+                        "a const, macro or compile-time word has no address" fail-tok
+                    end
+                    e @ dict - 128 / 48 * taints + 40 + @ not if
+                        2 ptr-ref
+                    end
+                end
+            end
         end
     end
     "    lea rax, [rel " type tok @ tok-len @ put-name "]" say
@@ -1981,13 +3245,98 @@ end
 # it was: 0 end, 1 else, 2 do, 3 again, 4 the file's end, 5 the [ of a
 # match clause, 6 =>.
 
-# ending wanted --
+# --: the file ended in a definition: what l2c reports (a `with` without
+# its `end` at the `with`; else the definition, and any blocks open in it,
+# at the last token)
+word eof-errors
+    ctl-base @ 1 +
+    with i in
+        while i @ ctl-n @ < do
+            i @ 48 * ctl-fr + 8 + @ 4 == if
+                i @ 48 * ctl-fr + 32 + @ 16 * wpos +
+                with w in
+                    ctl-n i @ !
+                    dg-col w @ 8 + @ ! dg-len 4 ! dg-line w @ @ !
+                    "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 ltok-file @ w @ @
+                    dg-error 2drop dg-finish
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    ltok-file @ 0 == if
+        "unclosed definition at EOF" fail
+    end
+    "unclosed definition at EOF" ltok-at dg-error 2drop
+    ctl-n @ ctl-base @ 1 + > lst-n @ 0 > or if
+        "[parser-control-unclosed] unclosed control structure at EOF" ltok-at dg-error 2drop
+    end
+    dg-finish
+end
+
+# ending wanted --: the ending a block wanted (its frame, just closed, at
+# ctl-n)
 word expect
-    != if
-        tok-len @ 0 == if
-            "unexpected end of file" fail
+    with ending wanted in
+        ending @ wanted @ == if
+            ret
+        end
+        ctl-n ctl-n @ 1 + !
+        ending @ 4 == if
+            eof-errors
+        end
+        ending @ 0 == if
+            wanted @ 2 == if
+                "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" fail-tok
+            end
+            wanted @ 3 == if
+                "[parser-control-mismatch] 'begin' loops close with 'again', not 'end'" fail-tok
+            end
+            wanted @ 6 == if
+                "[match-pattern-invalid] a match guard ('when') has no '=>'" fail-tok
+            end
+        end
+        ending @ 1 == if
+            "'if'" control-error
+        end
+        ending @ 2 == if
+            "'while'" control-error
+        end
+        ending @ 3 == if
+            "'begin'" control-error
         end
         "unexpected" fail-tok
+    end
+end
+
+# wanted-addr wanted-n --: the token, a keyword continuing a block, is not
+# in a block of its kind: the innermost open (as l2c's, a with block's only
+# when it is the innermost)
+word control-error
+    ctl-n @ 1 - ct-tb-n @
+    with wa wn i s in
+        i @ 48 * ctl-fr + 8 + @ 4 != if
+            while i @ 0 >= if i @ 48 * ctl-fr + 8 + @ 4 == else 0 end do
+                i i @ 1 - !
+            end
+        end
+        i @ 0 < if 1 else i @ 16 * ctl + @ 0 == end if
+            "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
+            wa @ wn @ tb-append
+            s @ tb-take str-text fail-tok
+        end
+        "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
+        wa @ wn @ tb-append ", but the innermost open block is '" tb-append
+        i @ 48 * ctl-fr + 8 + @
+        match
+            [1] => "do" [6] => "while" [2] => "for" [3] => "begin" [4] => "with" [5] => "match"
+            [_] =>
+                i @ 16 * ctl + 8 + @ drop
+                i @ 48 * ctl-fr + 16 + @ -1 == if "if" else "else" end
+        end
+        tb-append "' (opened at " tb-append
+        i @ 48 * ctl-fr + 24 + @ tb-dec ":" tb-append i @ 48 * ctl-fr + 40 + @ tb-dec ")" tb-append
+        s @ tb-take str-text fail-tok
     end
 end
 
@@ -2027,13 +3376,14 @@ word compile-if
 end
 
 word compile-while
-    new-label new-label
-    with top done in
+    new-label new-label tok-line @ tok-column
+    with top done wl wc in
         top @ def-label
-        blk-type 1 !
+        blk-type 6 !
         -1 2 0 block-body 2 expect
         done @ branch
         blk-type 1 !
+        open-line wl @ ! open-col wc @ !
         top @ done @ 0 loop-body
         top @ jump
         done @ def-label
@@ -2075,7 +3425,11 @@ end
 # label --: to a loop's label, leaving the with frames opened inside it
 word loop-jump
     brk @ 0 < if
-        "outside a loop" fail-tok
+        ct-tb-n @
+        with s in
+            "[parser-loop-control-outside-loop] '" tb-append tok @ tok-len @ tb-append "' outside a loop at " tb-append
+            tb-tok-at s @ tb-take str-text fail
+        end
     end
     wdepth @ loop-depth @ - unwind
     jump
@@ -2095,9 +3449,200 @@ end
 
 # The frame: the old rbp, then a cell for each name, the last name's
 # taking the top of the stack.
+# The `with` scan's state, by block depth: the line of an `else` there (-1
+# none), whether the block is a `begin`, whether an `if`, and the `if`s an
+# else-chain continued there
+inline word ws-else wpos 0x1000 + end
+inline word ws-begin wpos 0x2000 + end
+inline word ws-isif wpos 0x3000 + end
+inline word ws-links wpos 0x4000 + end
+inline word fe-else wpos 0x5000 + end
+inline word ws-slot wpos 0x6000 + end
+
+# in-def -- n: the `end`s from the next token on that close blocks opened
+# before it (as l2c counts them: up to a definition at a line's start)
+word ws-free-ends
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0
+    with indef c e l d t n tl depth free in
+        fe-else -1 !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            indef @ tok-column 1 == and if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                    break
+                end
+            end
+            "end" tok= if
+                depth @ 8 * fe-else + -1 !
+                depth @ if depth depth @ 1 - ! else free free @ 1 + ! end
+                continue
+            end
+            "if" tok= if
+                depth @ 8 * fe-else + @ tok-line @ != if
+                    depth depth @ 1 + ! depth @ 8 * fe-else + -1 !
+                end
+                continue
+            end
+            "else" tok= if
+                depth @ 8 * fe-else + tok-line @ !
+                continue
+            end
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+                depth depth @ 1 + ! depth @ 8 * fe-else + -1 !
+                continue
+            end
+            ";" tok= cur-mac-n @ 0 > and depth @ 0 == and if
+                break
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        free @
+    end
+end
+
+# depth-addr begins-addr --: the block at the scan's depth closed (its
+# state dropped)
+word ws-pop
+    with da ba in
+        da @ @ 8 * ws-else + -1 !
+        da @ @ 0 > if
+            ba @ ba @ @ da @ @ 8 * ws-begin + @ - !
+            da @ da @ @ 1 - !
+        end
+    end
+end
+
+# line column --: the `with` there (its names read) has its `end` ahead,
+# as l2c looks for it before reading its block (else its error, at the
+# `with`): blocks opened after it are closed by theirs (an `if` on the line
+# of an `else` goes on that block; an `end` with fewer after it than the
+# blocks open need closes the `if`s first), a struct's `end` its own
+word with-end-check
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 cur-mac-n @ 0 ==
+    with wl wc c e l d t n tl depth begins lists found outside indef in
+        # (the blocks open around it, but `begin` loops, and its lists)
+        ctl-base @ 1 +
+        with i in
+            while i @ ctl-n @ < do
+                i @ 48 * ctl-fr + 8 + @ 3 != if
+                    outside outside @ 1 + !
+                end
+                i i @ 1 + !
+            end
+        end
+        outside outside @ lst-n @ + !
+        ws-else -1 ! ws-links 0 !
+        begin
+            token
+            tok-len @ 0 == if
+                break
+            end
+            "[" tok= if
+                lists lists @ 1 + !
+            end
+            "]" tok= lists @ 0 > and if
+                lists lists @ 1 - !
+            end
+            "end" tok= if
+                # (one in a list: the parser's error, where it reads it)
+                depth @ 0 == lists @ 0 > or if
+                    found 1 ! break
+                end
+                indef @ ws-free-ends indef @ -
+                with later in
+                    outside @ 1 + depth @ + begins @ - 1 - later @ - 0
+                    with missing closed in
+                        while missing @ 0 > if depth @ 0 > if depth @ 8 * ws-isif + @ else 0 end else 0 end do
+                            depth @ 8 * ws-links + 0 !
+                            depth begins ws-pop
+                            missing missing @ 1 - ! closed closed @ 1 + !
+                        end
+                        closed @ depth @ 0 == and if
+                            found 1 ! break
+                        end
+                    end
+                end
+                depth @ 0 > if depth @ 8 * ws-links + @ else 0 end
+                with linked in
+                    depth @ 8 * ws-links + 0 !
+                    depth begins ws-pop
+                    linked @ if
+                        indef @ ws-free-ends 1 - indef @ - outside @ depth @ + begins @ - -
+                        linked @ min
+                        for
+                            depth depth @ 1 + !
+                            depth @ 8 * ws-isif + 1 ! depth @ 8 * ws-begin + 0 !
+                            depth @ 8 * ws-else + -1 ! depth @ 8 * ws-links + 0 !
+                        end
+                    end
+                end
+                continue
+            end
+            "if" tok= if
+                depth @ 8 * ws-else + @ tok-line @ == if
+                    depth @ 0 > if
+                        depth @ 8 * ws-links + dup @ 1 + !
+                    end
+                else
+                    depth depth @ 1 + !
+                    depth @ 8 * ws-else + -1 ! depth @ 8 * ws-begin + 0 !
+                    depth @ 8 * ws-isif + 1 ! depth @ 8 * ws-links + 0 !
+                end
+                continue
+            end
+            "else" tok= if
+                depth @ 8 * ws-else + tok-line @ !
+                continue
+            end
+            "again" tok= if
+                depth begins ws-pop
+                continue
+            end
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or "begin" tok= or
+            "struct" tok= or "cstruct" tok= or "cunion" tok= or if
+                depth depth @ 1 + !
+                "begin" tok= if 1 else 0 end
+                with b in
+                    depth @ 8 * ws-else + -1 ! depth @ 8 * ws-begin + b @ !
+                    depth @ 8 * ws-isif + 0 ! depth @ 8 * ws-links + 0 !
+                    begins begins @ b @ + !
+                end
+                "with" tok= if
+                    # (its names, up to its `in` or a reserved word)
+                    begin
+                        ws-slot lex-save
+                        token
+                        tok-len @ 0 == "in" tok= or if
+                            ws-slot lex-load break
+                        end
+                        with-reserved? if
+                            ws-slot lex-load break
+                        end
+                    again
+                else
+                    "struct" tok= "cstruct" tok= or "cunion" tok= or if
+                        token
+                    end
+                end
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        found @ not if
+            dg-col wc @ ! dg-len 4 ! dg-line wl @ !
+            "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 file @ wl @
+            dg-error 2drop dg-finish
+        end
+    end
+end
+
 word compile-with
-    0
-    with n in
+    0 tok-line @ tok-column
+    with n wl wc in
         begin
             token
             tok-len @ 0 == if
@@ -2107,7 +3652,7 @@ word compile-with
                 break
             end
             '_' name? not with-reserved? or if
-                "invalid name" fail-tok
+                "[parser-with-invalid] invalid variable name in 'with'" fail
             end
             n @ for
                 nlocals @ r@ - locals entry
@@ -2126,6 +3671,7 @@ word compile-with
         n @ 0 == if
             "with without names" fail
         end
+        wl @ wc @ with-end-check
         "    sub r13, 8" say
         "    mov [r13], rbp" say
         "    mov rbp, r13" say
@@ -2135,6 +3681,11 @@ word compile-with
             "    mov [rbp - " type r@ 8 * put-dec "], rax" say
         end
         wdepth wdepth @ 1 + !
+        # (where the `with` is, for an error at it)
+        wdepth @ 16 * wpos +
+        with w in
+            w @ wl @ ! w @ 8 + wc @ !
+        end
         blk-type 4 !
         -1 2 0 block-body expect-end
         1 unwind
@@ -2156,6 +3707,7 @@ word compile-token
     tok @ c@ '\'' == if char-value push-value ret end
     find-local dup -1 != if push-local ret end
     drop
+    body-form? if ret end
     # (a control word is one whatever is defined of its name, as in l2c)
     control-word? not if
         find-word dup 0 != if call-entry ret end
@@ -2219,14 +3771,19 @@ word compile-token
     parse-number if push-value ret end
     drop
     leading-zero? if
-        "an integer literal with a leading zero (write it without the zeros, or 0o for octal)" fail-tok
+        ct-tb-n @
+        with s in
+            "[parser-literal-invalid] integer literal '" tb-append tok @ tok-len @ tb-append
+            "' has a leading zero; write it without the zeros, or use 0o for octal" tb-append
+            s @ tb-take str-text fail-tok
+        end
     end
     parse-float if push-value ret end
     drop
     tok @ c@ '&' == tok-len @ 1 > and if word-pointer ret end
     defining @ 0 != if
         defining @ dup @ swap 8 + @ tok @ tok-len @ s= if
-            "recursive inline word" fail-tok
+            irec-add ret
         end
     end
     # (a compile-time built-in makes the word compile-only, as a
@@ -2235,7 +3792,7 @@ word compile-token
         tok @ tok-len @ ct-builtin-id 0 != if
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
-                taint-file file @ ! taint-line tok-line @ !
+                taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
             end
             ct-taint 1 !
             ret
@@ -2261,16 +3818,46 @@ word in-list-check
     drop drop
 end
 
+# --: a priority not followed by a definition (the token) is an error
+word prio-check
+    prio-set @ tok-len @ 0 > and if
+        "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or "preserve" tok= or
+        "priority" tok= or "macro" tok= or "const" tok= or not if
+            prio-set 0 !
+            ct-tb-n @
+            with s in
+                "[parser-priority-invalid] priority " tb-append prio @ tb-dec
+                " must be followed by definition/extern" tb-append
+                s @ tb-take str-text fail
+            end
+        end
+    end
+end
+
+# -- flag: the innermost block open is a match's
+word in-match-block?
+    ctl-n @ ctl-base @ > if
+        ctl-n @ 1 - 48 * ctl-fr + 8 + @ 5 ==
+    else
+        0
+    end
+end
+
 word compile-body
     begin
         token
+        disp-set
+        prio-check
+        ":py" tok= if
+            body-form? drop
+        end
         tok-len @ 0 == if 4 ret end
         rewrite? if continue end
         control-override? if continue end
         "end" tok= if
             lst-n @ if
                 lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
-                    "'end' inside an unclosed '[' list literal (missing ']')" fail-tok
+                    "[parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')" fail
                 end
             end
             end-rules
@@ -2284,9 +3871,13 @@ word compile-body
         "else" tok= if "if" in-list-check 1 ret end
         "do" tok= if "while" in-list-check 2 ret end
         "again" tok= if "begin" in-list-check 3 ret end
-        "=>" tok= if "match" in-list-check 6 ret end
-        "[" tok= if
-            header-ahead? if 5 ret end
+        # (a clause's `[pattern] =>` only in the match's own block, as l2c
+        # reads it: in a block inside it, a list literal and a word)
+        in-match-block? if
+            "=>" tok= if "match" in-list-check 6 ret end
+            "[" tok= if
+                header-ahead? if 5 ret end
+            end
         end
         compile-token
         chain-close @ if
@@ -2312,9 +3903,10 @@ word block-body
         dup 0 !
         dup 8 + blk-type @ !
         dup 16 + line @ !
-        dup 24 + tok-line @ !
+        dup 24 + open-line @ if open-line @ else tok-line @ end !
         dup 32 + wdepth @ !
-        40 + tok-column !
+        40 + open-col @ if open-col @ else tok-column end !
+        open-line 0 ! open-col 0 !
         blk-type 0 !
         ctl-n ctl-n @ 1 + !
         chain-line line @ !
@@ -2494,6 +4086,7 @@ end
 
 word put-list-begin
     lst-n @ 8 * lsts + ctl-n @ !
+    lst-n @ 16 * lstp + dup tok-line @ ! 8 + tok-column !
     lst-n lst-n @ 1 + !
     "    mov rax, [rel list_capture_sp]" say
     "    lea rdx, [rel list_capture_stack]" say
@@ -2568,7 +4161,12 @@ word compile-bss-list
             else
                 parse-number not if
                     drop parse-float not if
-                        "only integer, float and character literals are taken in { }" fail-tok
+                        ct-tb-n @
+                        with s in
+                            "[parser-bss-list-invalid] only int/char literals are allowed in '{}' lists; got '" tb-append
+                            tok @ tok-len @ tb-append "'" tb-append
+                            s @ tb-take str-text fail
+                        end
                     end
                 end
             end
@@ -2733,7 +4331,16 @@ word compile-match
             ret
         end
         "[" tok= not if
-            "expected [ after match" fail-tok
+            # (the match block is open, as l2c's frame)
+            ctl-n @ 16 * ctl + 2 !
+            ctl-n @ 48 * ctl-fr +
+            dup 8 + 5 ! dup 24 + dsp-line @ ! 40 + dsp @ col-of !
+            ctl-n ctl-n @ 1 + !
+            ct-tb-n @
+            with s in
+                "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
+                tb-dsp-at s @ tb-take str-text fail
+            end
         end
         begin
             new-label new-label
@@ -2935,16 +4542,121 @@ word macro-body
                 end
             end
         end
-        while ";" tok= not do
-            tok-len @ 0 == if
-                "unterminated macro" fail
-            end
-            "\\" tok= if
+        # (read as l2c reads it, a definition of the macro's name: its ; at
+        # the level of its blocks)
+        cur-def e @ ! cur-mac e @ @ ! cur-mac-n e @ 8 + @ !
+        0 0 0 -1
+        with depth eline lists guard in
+            begin
+                disp-set
+                tok-len @ 0 == if
+                    ct-tb-n @
+                    with s in
+                        "[parser-macro-unterminated] unterminated macro definition '" tb-append e @ @ e @ 8 + @ tb-append
+                        "' (missing ';')" tb-append
+                        s @ tb-take str-text ltok-at dg-error 2drop
+                    end
+                    "unclosed definition at EOF" ltok-at dg-error 2drop
+                    dg-finish
+                end
+                ";" tok= depth @ 0 == and if
+                    break
+                end
+                "[" tok= if
+                    lists lists @ 1 + !
+                end
+                "]" tok= lists @ 0 > and if
+                    lists lists @ 1 - !
+                end
+                "end" tok= lists @ 0 == and if
+                    depth @ 0 == if
+                        ct-tb-n @
+                        with s in
+                            "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                            s @ tb-take str-text fail
+                        end
+                    end
+                    # (a match guard's `when` with no `=>` before it)
+                    guard @ 0 >= if
+                        guard @ mb-note
+                        "[match-pattern-invalid] a match guard ('when') has no '=>'" fail
+                    end
+                    depth depth @ 1 - !
+                end
+                "word" tok= lists @ 0 == and if
+                    depth @ mb-note
+                    nested-def-error
+                end
+                "do" tok= lists @ 0 == and depth @ 0 > and if
+                    depth @ 24 * mb-blocks + 16 + 2 !
+                end
+                "when" tok= lists @ 0 == and if
+                    guard depth @ !
+                end
+                "=>" tok= depth @ guard @ == and if
+                    guard -1 !
+                end
+                "again" tok= depth @ 0 > and lists @ 0 == and if
+                    depth depth @ 1 - !
+                end
+                "else" tok= if
+                    eline tok-line @ !
+                end
+                "if" tok= tok-line @ eline @ == and not lists @ 0 == and
+                "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or and if
+                    depth depth @ 1 + !
+                    depth @ 24 * mb-blocks +
+                    with b in
+                        b @ tok-line @ ! b @ 8 + tok-column !
+                        b @ 16 +
+                        "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
+                        "begin" tok= if 5 else "with" tok= if 6 else 7 end end end end end !
+                    end
+                end
+                "\\" tok= if
+                    token
+                end
                 token
+            again
+        end
+        cur-def 0 ! cur-mac-n 0 !
+    end
+end
+
+# The blocks open in a macro's body as it is read, by depth (from 1): line,
+# column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
+# match)
+inline word mb-blocks wpos 0x7000 + end
+
+# depth --: the next error's block note: the innermost of those blocks but
+# a `with`
+word mb-note
+    with d in
+        while d @ 0 > if d @ 24 * mb-blocks + 16 + @ 6 == else 0 end do
+            d d @ 1 - !
+        end
+        d @ 0 > if
+            d @ 24 * mb-blocks +
+            ct-tb-n @
+            with b s in
+                "inside '" tb-append
+                b @ 16 + @ match
+                    [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
+                    [_] => "match"
+                end
+                tb-append "' block opened at " tb-append b @ @ tb-dec ":" tb-append b @ 8 + @ tb-dec
+                s @ tb-take str-text dg-fn swap ! dg-fa swap !
             end
-            token
         end
     end
+end
+
+# msg-addr msg-len -- msg-addr msg-len 0 0 file line: an error at the token
+# before the token (the last one read, at the end of the input), without
+# the parser's notes
+word ltok-at
+    dg-col ltok @ col-of ! dg-len ltok-len @ ! dg-line ltok-line @ ! dg-noctx 1 !
+    0 0 ltok-file @ ltok-line @
 end
 
 # addr n -- flag: the quotation has a $( ) (then its macro is code)
@@ -6386,7 +8098,7 @@ word compile-cimport
     end
     find-import
     dup 0 < if
-        "cannot open" fail-tok
+        import-unresolved
     end
     cs-free cs-base !
     co-free co-base !
@@ -6522,6 +8234,15 @@ word ct-alloc
     7 + -8 band ct-free @ + ct-free swap !
 end
 
+# addr n byte --
+word fill-bytes
+    with a n b in
+        n @ for
+            a @ n @ + r@ - b @ c!
+        end
+    end
+end
+
 # src dst n --
 word copy-bytes
     with s d n in
@@ -6572,7 +8293,7 @@ end
 word cpop
     ct-sp @ 16 -
     dup ct-floor @ < if
-        "compile-time stack underflow" fail-tok
+        underflow
     end
     ct-sp over !
     val@
@@ -6580,29 +8301,40 @@ end
 
 word cpush-int 0 swap cpush end
 
-# k --: "compile-time code: expected ..." for the kind k
+# kind payload k --: the value popped is not of the kind k (l2c's words:
+# an integer popped, else "WORD expects ..., got KIND")
 word ct-kind-error
-    match
-        [0] => "compile-time code: expected an integer"
-        [1] => "compile-time code: expected a string"
-        [2] => "compile-time code: expected a list"
-        [3] => "compile-time code: expected a token"
-        [4] => "compile-time code: expected Syntax"
-        [5] => "compile-time code: expected a source cursor"
-        [8] => "compile-time code: expected a map"
-        [9] => "compile-time code: expected a rewrite handle"
-        [10] => "compile-time code: expected a token hook handle"
-        [11] => "compile-time code: expected a definition handle"
-        [_] => "compile-time code: a value of the wrong kind"
+    ct-tb-n @
+    with gk gv k s in
+        k @ 0 == if
+            "[ct-argument-type] expected integer on compile-time stack (got " tb-append gk @ kind-text tb-append
+            gk @ 1 == gk @ 3 == or if
+                ": " tb-append gk @ 3 == if gv @ @ else gv @ end str-text tb-append
+            end
+            ")" tb-append
+        else
+            "[ct-argument-type] " tb-append tb-top-frame " expects " tb-append
+            k @ match
+                [1] => "a string" [2] => "a list" [3] => "a token" [4] => "Syntax" [5] => "a source cursor"
+                [8] => "a map" [9] => "a RewriteHandle" [10] => "a TokenHookHandle"
+                [11] => "a definition handle"
+                [_] => "another kind of value"
+            end
+            tb-append ", got " tb-append gk @ kind-text tb-append
+        end
+        s @ tb-take str-text fail
     end
-    fail-tok
 end
 
 # k -- payload: the top value, of kind k
 word cpop-kind
     with k in
-        cpop swap k @ != if
-            k @ ct-kind-error
+        cpop
+        with gk gv in
+            gk @ k @ != if
+                gk @ gv @ k @ ct-kind-error
+            end
+            gv @
         end
     end
 end
@@ -6624,7 +8356,88 @@ end
 word cslot
     1 + 16 * ct-sp @ swap -
     dup ct-floor @ < if
-        "compile-time stack underflow" fail-tok
+        underflow
+    end
+end
+
+# --: compile-time code popped more than the stack holds (as l2c words it:
+# a stack built-in's need, else the stack empty, of the word running)
+word underflow
+    ct-tb-n @
+    with s in
+        "stack underflow in '" tb-append tb-top-frame "': " tb-append
+        cs-n @ 0 > if cs-n @ 1 - 8 * ct-cstack + @ 0x4000000000000000 band else 0 end if
+            cs-n @ 1 - 8 * ct-cstack + @ 0x3fffffffffffffff band 40 * ct-locs + dup 24 + @ swap 32 + @
+            stack-need dup 0 >= if
+                "needs " tb-append tb-dec " value(s), has " tb-append bi-depth @ tb-dec
+                s @ tb-take str-text fail
+            end
+            drop
+        end
+        "the stack is empty" tb-append
+        s @ tb-take str-text fail
+    end
+end
+
+# addr n -- in: the values a stack built-in takes (-1: not one)
+word stack-need
+    with a n in
+        a @ n @ "dup" s= a @ n @ "drop" s= or a @ n @ "not" s= or a @ n @ "neg" s= or
+        a @ n @ "@" s= or a @ n @ "@8" s= or a @ n @ "@16" s= or a @ n @ "@32" s= or if
+            1 ret
+        end
+        a @ n @ "rot" s= if
+            3 ret
+        end
+        a @ n @ "swap" s= a @ n @ "over" s= or a @ n @ "nip" s= or a @ n @ "tuck" s= or
+        a @ n @ "+" s= or a @ n @ "-" s= or a @ n @ "*" s= or a @ n @ "/" s= or a @ n @ "mod" s= or
+        a @ n @ "=" s= or a @ n @ "!=" s= or a @ n @ "<" s= or a @ n @ ">" s= or a @ n @ "<=" s= or
+        a @ n @ ">=" s= or a @ n @ "and" s= or a @ n @ "or" s= or a @ n @ "xor" s= or a @ n @ "shl" s= or
+        a @ n @ "shr" s= or a @ n @ "!" s= or a @ n @ "!8" s= or a @ n @ "!16" s= or a @ n @ "!32" s= or if
+            2 ret
+        end
+        -1
+    end
+end
+
+# kind payload --: the value as Python's repr shows it (as l2c's messages)
+word py-repr
+    with k v in
+        k @ 7 == if "None" tb-append ret end
+        k @ 0 == if v @ tb-dec ret end
+        k @ 1 == if
+            "'" tb-append v @ str-text tb-append "'" tb-append ret
+        end
+        k @ 2 == if
+            "[" tb-append
+            0
+            with i in
+                while i @ v @ @ < do
+                    i @ 0 > if ", " tb-append end
+                    v @ 16 + @ i @ 16 * + val@ py-repr
+                    i i @ 1 + !
+                end
+            end
+            "]" tb-append ret
+        end
+        k @ kind-text tb-append
+    end
+end
+
+# --: the name of the innermost word or built-in running at compile time
+word tb-top-frame
+    cs-n @ 0 == if
+        "?" tb-append ret
+    end
+    cs-n @ 1 - 8 * ct-cstack + @
+    dup 0x4000000000000000 band if
+        0x3fffffffffffffff band dup if
+            40 * ct-locs + dup 24 + @ swap 32 + @ tb-append
+        else
+            drop "?" tb-append
+        end
+    else
+        dup @ swap 8 + @ tb-append
     end
 end
 
@@ -6790,8 +8603,11 @@ word tok-value
 end
 
 # -- n: the token's column, in code points from 1
-word tok-column
-    tok @ 0
+word tok-column tok @ col-of end
+
+# addr -- column: of the byte at addr on its line (from 1, in code points)
+word col-of
+    0
     with p c in
         while c @ 4096 < if p @ 1 - c@ dup '\n' != swap 0 != and else 0 end do
             p p @ 1 - !
@@ -7096,7 +8912,26 @@ word ct-for
 end
 
 # id --: the number of a built-in
-word ct-builtin-op 4 swap cg-op end
+word ct-builtin-op
+    dup tok @ tok-len @ ct-builtin-id == if
+        loc-add 16 shl bor
+    end
+    4 swap cg-op
+end
+
+# -- index: the token's place, kept (ct-locs)
+word loc-add
+    ct-nlocs @ 0 == if
+        ct-nlocs 1 !
+    end
+    ct-nlocs @ 40 * ct-locs +
+    with l in
+        l @ file @ ! l @ 8 + tok-line @ ! l @ 16 + tok-column !
+        l @ 24 + tok @ ! l @ 32 + tok-len @ !
+    end
+    ct-nlocs @
+    ct-nlocs ct-nlocs @ 1 + !
+end
 
 word ct-break
     1 cg-frame-exit if
@@ -7320,6 +9155,9 @@ word ct-word-ref
                 dup e @ prefer-def? not if
                     # (a definition of it may be preferred when it runs)
                     e @ 104 + @ 0 != e @ 112 + @ 3 band 0 == and over 115 != and if
+                        dup tok @ tok-len @ ct-builtin-id == if
+                            loc-add 16 shl bor
+                        end
                         32 shl e @ bor 25 swap cg-op ret
                     end
                     ct-builtin-op ret
@@ -7335,7 +9173,11 @@ word ct-word-ref
                 end
             end
         end
-        3 e @ cg-op
+        3 e @
+        e @ @ e @ 8 + @ tok @ tok-len @ s= if
+            loc-add 32 shl bor
+        end
+        cg-op
     end
 end
 
@@ -7700,7 +9542,7 @@ word splice-value
         k @ 2 == r @ @ str-text 0 bind-find 0 != and if
             ct-tb-n @
             with s in
-                "'$" tb-append r @ @ str-text tb-append
+                "[syntax-splice-invalid] '$" tb-append r @ @ str-text tb-append
                 "' is repeated (bound by a $( )* group); splice it inside $( ... )*" tb-append
                 s @ tb-take str-text rw-error
             end
@@ -7851,6 +9693,41 @@ inline word taint-name 0x20000358 end   # compile-only word (the first:
 inline word taint-len 0x20000360 end    # its name, file and line)
 inline word taint-file 0x20000368 end
 inline word taint-line 0x20000370 end
+inline word taint-col 0x20000910 end
+inline word lexscan 0x20000918 end      # the file read ahead for its strings
+inline word ct-cstack 0x5fb00000 end    # the compile-time words running (entries)
+inline word rec-term 0x20000920 end     # the retry limit a recovery reached (0: none)
+inline word ct-locs 0x5fc00000 end      # places of built-ins' calls in compiled
+                                        # compile-time code: file, line,
+                                        # column, name, length (40 bytes)
+inline word ct-nlocs 0x20000928 end
+inline word ct-op-loc 0x20000930 end    # the built-in running: its place (0: none)
+inline word ct-cfloor 0x20000938 end    # the words of ct-cstack the stack note shows
+                                        # from (handlers run on their own)
+inline word pend-n 0x20000940 end       # an error being dispatched to handlers,
+inline word pend-term 0x20000948 end    # as printed (pend-buf), and whether
+inline word pend-buf 0x5d200000 end     # the dispatch is terminal
+inline word cs-n 0x20000968 end         # frames in ct-cstack: a word's entry, or a
+                                        # built-in's place (with bit 62)
+inline word rec-done 0x20000950 end
+inline word bi-depth 0x20000970 end
+inline word dg-nostack 0x20000978 end
+inline word dg-xa 0x20000980 end        # a note after the context's for the next error (text, length)
+inline word dg-xn 0x20000988 end
+inline word pr-tok 0x20000990 end       # the last priority directive (token, length, line, file)
+inline word pr-len 0x20000998 end
+inline word pr-line 0x200009a0 end
+inline word pr-file 0x200009a8 end
+inline word dg-fa 0x200009b0 end        # the block note for the next error, when no block
+inline word dg-fn 0x200009b8 end        # the parser has open is its (text, length)   # no compile-time stack note for the next error     # the stack's depth as the built-in running began     # the error was dispatched to handlers
+inline word rec-f 0x20000958 end        # and its place (file, line; 0: the
+inline word rec-ln 0x20000960 end       # token's)
+inline word irecs 0x5fe00000 end        # each word's first recursive inline call (as a taint)
+inline word wpos 0x5ff00000 end         # each depth's `with`: its line and column
+inline word lstp 0x5ff08000 end         # each list literal open: its line and column
+inline word taints 0x5fa00000 end       # each word's first compile-only word
+                                        # (48 bytes): name, length, file,
+                                        # line, column, whether it has one
 inline word ct-pend-n 0x20000378 end    # definitions compile-time code made,
 inline word ct-pend 0x56000000 end      # read at the next top-level form
 
@@ -8371,8 +10248,25 @@ end
 
 word m-fail
     flush-direct
-    token
-    "no match clause fits the input, and there is no [_] default" fail-tok
+    ct-tb-n @ 0 64 ct-alloc
+    with s k ls in
+        # (the input read is put back: recovery goes on from where it was)
+        ls @ lex-save
+        "[match-no-clause] no match clause fits the input (" tb-append
+        while k @ 4 < do
+            token
+            tok-len @ 0 == if
+                break
+            end
+            k @ if " " tb-append end
+            tok @ c@ '`' == if "`...`" else tok @ tok-len @ end tb-append
+            k k @ 1 + !
+        end
+        k @ 0 == if "end of input" tb-append end
+        ") and there is no '[_]' default" tb-append
+        ls @ lex-load
+        s @ tb-take str-text fail
+    end
 end
 
 # ---- Compiling a match
@@ -8775,12 +10669,13 @@ end
 # is an error (22)
 word ct-match
     cg-mdepth cg-mdepth @ 1 + !
+    loc-add
     token
     "[" tok= not if
         "a match without a clause" fail-tok
     end
     0 -1 0
-    with prev chain dflt in
+    with ml prev chain dflt in
         begin
             dflt @ if
                 "the default clause [_] must be the last" fail-tok
@@ -8822,7 +10717,7 @@ word ct-match
         again
         dflt @ not if
             prev @ 16 + cg-n @ !
-            22 0 cg-op
+            22 ml @ cg-op
         end
         chain @
         begin
@@ -9014,8 +10909,12 @@ end
 
 # rec kind --: an operation that cannot be made of the data
 word op-kind-error
-    drop
-    "ct-op-emit: cannot build that op from its data" rot str-text file @ tok-line @ fail-at
+    ct-tb-n @
+    with r k s in
+        "[ct-argument-type] ct-op-emit: cannot build a '" tb-append r @ str-text tb-append "' op from a " tb-append
+        k @ kind-text tb-append
+        s @ tb-take str-text fail
+    end
 end
 
 # kind payload -- la ln ea en: a for_begin's or for_end's labels
@@ -9263,6 +11162,16 @@ word emit-op
     ct-target @ if
         cg-emit-op ret
     end
+    # (the op is built first, as l2c builds it)
+    with r k v in
+        r @ str-text
+        with a n in
+            a @ n @ "label" s= a @ n @ "jump" s= or a @ n @ "branch_zero" s= or k @ 1 != and if
+                r @ k @ op-kind-error
+            end
+        end
+        r @ k @ v @
+    end
     ctl-n @ 0 == if
         "ct-op-emit: outside a definition" fail-tok
     end
@@ -9349,6 +11258,7 @@ word ctl-type-name
         i @ 48 * ctl-fr + 8 + @
         match
             [1] => "begin"
+            [6] => "begin"
             [2] => "for"
             [3] => "loop"
             [4] => "with"
@@ -10832,8 +12742,17 @@ end
 
 # -- id
 word cpop-handle
-    cpop swap 9 != if
-        "[rewrite-handle-invalid] expected a RewriteHandle" rw-error
+    cpop swap
+    with v k in
+        k @ 9 != if
+            ct-tb-n @
+            with s in
+                "[rewrite-handle-invalid] " tb-append tb-top-frame " expects a RewriteHandle, got " tb-append
+                k @ kind-text tb-append
+                s @ tb-take str-text rw-error
+            end
+        end
+        v @
     end
 end
 
@@ -10851,11 +12770,13 @@ word b-rw-add-own
                 drop
                 cpop
                 with nk nv in
-                    nk @ 1 != if
-                        "[rewrite-name-invalid] rule name must be a nonempty string" rw-error
-                    end
-                    nv @ @ 0 == if
-                        "[rewrite-name-invalid] rule name must be a nonempty string" rw-error
+                    nk @ 1 != if 1 else nv @ @ 0 == end if
+                        ct-tb-n @
+                        with s in
+                            "[rewrite-name-invalid] " tb-append tb-top-frame
+                            ": rule name must be a nonempty string, got " tb-append nk @ nv @ py-repr
+                            s @ tb-take str-text rw-error
+                        end
                     end
                     nv @
                 end
@@ -12030,8 +13951,14 @@ word ct-run
                 op @ match
                     [1] => arg @ cpush-int
                     [2] => arg @ val@ cpush
-                    [3] => arg @ ct-call
-                    [4] => arg @ ct-builtin
+                    [3] =>
+                        ct-op-loc @
+                        with ol in
+                            ct-op-loc arg @ 32 shr !
+                            arg @ 0xffffffff band ct-call
+                            ct-op-loc ol @ !
+                        end
+                    [4] => arg @ 0xffff band arg @ 16 shr builtin-at
                     [5] => ip arg @ !
                     [6] => cpop-flag not if ip arg @ ! end
                     [7] => ret
@@ -12046,7 +13973,7 @@ word ct-run
                     [19] => cpop-flag not if m-leave ip arg @ 16 + @ ! end
                     [20] => save-top 8 + lex-load
                     [21] => m-leave
-                    [22] => m-fail
+                    [22] => ct-op-loc arg @ ! m-fail
                     [23] => m-default
                     [24] => arg @ bind-value cpush
                     [25] => arg @ ct-call-or-builtin
@@ -13566,7 +15493,7 @@ word diag-make
         d @ "severity" 1 "error" ct-str map-sput
         d @ "code" 1 ca @ cn @ ct-str map-sput
         d @ "category" 1 ka @ kn @ ct-str map-sput
-        d @ "phase" 1 st @ 1 == if "ct-execution" else "emit" end ct-str map-sput
+        d @ "phase" 1 dg-cats ca @ cn @ tab-find if 2 tab-field else 2drop "unclassified" end ct-str map-sput
         d @ "message" 1 m @ map-sput
         d @ "primary" 7 0 map-sput
         d @ "related" 2 list-make map-sput
@@ -13574,8 +15501,38 @@ word diag-make
     end
 end
 
+# msg ca cn --: the error being dispatched, as it is printed if a handler
+# fails (pend-buf)
+word pend-make
+    dg-n @ dg-errs @ rec-term @ dg-col @ dg-len @ dg-line @ dg-emit @
+    with m ca cn sn se st c1 c2 c3 em in
+        ct-tb-n @
+        with s in
+            "[" tb-append ca @ cn @ tb-append "] " tb-append m @ str-text tb-append
+            s @ tb-take str-text 0 0
+            rec-f @ if rec-f @ rec-ln @ else file @ tok-line @ end dg-error 2drop
+        end
+        dg-buf sn @ + pend-buf dg-n @ sn @ - copy-bytes
+        pend-n dg-n @ sn @ - !
+        dg-n sn @ ! dg-errs se @ ! rec-term st @ !
+        dg-col c1 @ ! dg-len c2 @ ! dg-line c3 @ ! dg-emit em @ !
+    end
+end
+
 # payload category --: compiler.error.CATEGORY and compiler.error
 word rec-publish
+    ct-cfloor @ ct-op-loc @
+    with pl ka fl ol in
+        # (handlers run as l2c runs them, once the error has unwound: their
+        # compile-time stack is their own)
+        ct-cfloor cs-n @ ! ct-op-loc 0 !
+        pl @ ka @ rec-publish-all
+        ct-cfloor fl @ ! ct-op-loc ol @ !
+        pend-n 0 !
+    end
+end
+
+word rec-publish-all
     with pl ka in
         ct-tb-n @
         with s in
@@ -13589,6 +15546,14 @@ end
 # msg stage ca cn ka kn -- flag: the error dispatched to handlers, and one
 # of them resumed (the caller tries again)
 word recover
+    rec-done 1 !
+    recover-dispatch
+    dup if
+        rec-done 0 !
+    end
+end
+
+word recover-dispatch
     with m st ca cn ka kn in
         nsubs @ 0 == events-off @ or if
             0 ret
@@ -13599,7 +15564,9 @@ word recover
             rec-chain @ st @ == rec-active @ 0 == and if
                 rec-attempt @ rec-chain-limit @ >= if
                     # (the retry limit reached: published as terminal)
+                    rec-term rec-chain-limit @ !
                     rec-chain 0 !
+                    m @ ca @ cn @ pend-make pend-term 1 !
                     map-make
                     with pl in
                         pl @ "diagnostic" 8 d @ map-sput
@@ -13622,6 +15589,7 @@ word recover
                 pl @ "restore-point-id" 0 id @ map-sput
                 pl @ "restore-point" 8 id @ point-find point-value map-sput
                 rec-active st @ ! rec-resume 0 ! rec-point id @ !
+                m @ ca @ cn @ pend-make pend-term 0 !
                 pl @ kat @ rec-publish
                 rec-resume @
                 rec-active sva @ ! rec-resume svr @ ! rec-point svp @ !
@@ -13782,7 +15750,11 @@ word ct-unknown
             end
             nm @ ct-late ret
         end
-        "unknown word in compile-time code" nm @ str-text file @ tok-line @ fail-at
+        ct-tb-n @
+        with s in
+            "[ct-word-unavailable] unknown word '" tb-append nm @ str-text tb-append "' during compile-time execution" tb-append
+            s @ tb-take str-text fail
+        end
     end
 end
 
@@ -13801,7 +15773,14 @@ word ref-unknown
                 s @ tb-take
             end
             2 "emission-unknown-word" "emission_error" recover not if
-                "unknown word" e @ @ e @ 8 + @ e @ 16 + @ e @ 24 + @ fail-at
+                dg-emit e @ 40 + @ !
+                dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+                ct-tb-n @
+                with s in
+                    "[emission-unknown-word] unknown word '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
+                    e @ @ e @ 8 + @ did-you-mean
+                    s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
+                end
             end
             compile-tail
             e @ @ e @ 8 + @ find-name 0 != if
@@ -13816,9 +15795,9 @@ end
 # k --: the name of a value's kind, as l2c's messages give it
 word kind-text
     match
-        [0] => "int" [1] => "str" [2] => "list" [3] => "token" [4] => "Syntax"
-        [5] => "SourceCursor" [7] => "nil" [8] => "map"
-        [_] => "a handle"
+        [0] => "integer" [1] => "string" [2] => "list" [3] => "token" [4] => "syntax"
+        [7] => "nil" [8] => "map"
+        [_] => "handle"
     end
 end
 
@@ -13888,6 +15867,37 @@ word b-diag-note
     end
 end
 
+# file line column -- n: the length of the word at that place of the file
+# (up to white space; at least 1)
+word word-len-at
+    with f ln c in
+        f @ @ f @ 8 + @ ln @ source-line if
+            c @ 1 - 0
+            with a n i k in
+                while i @ n @ < if a @ i @ + c@ c-space? not else 0 end do
+                    i i @ 1 + ! k k @ 1 + !
+                end
+                k @ 1 max
+            end
+        else
+            2drop 1
+        end
+    end
+end
+
+# --: the next error's last note: where the compile-time code raising it is
+word raised-note
+    ct-op-loc @ if
+        ct-op-loc @ 40 * ct-locs +
+        ct-tb-n @
+        with l s in
+            "raised by compile-time code at: " tb-append l @ @ file-abs-path str-text tb-append ":" tb-append
+            l @ 8 + @ tb-dec ":" tb-append l @ 16 + @ tb-dec
+            s @ tb-take str-text dg-xn swap ! dg-xa swap !
+        end
+    end
+end
+
 # word-addr word-n --: MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)"
 word b-error-at
     with wa wn in
@@ -13907,6 +15917,17 @@ word b-error-at
                     with s in
                         wa @ wn @ tb-append ": line and column are 1-based" tb-append
                         s @ tb-take str-text fail-tok
+                    end
+                end
+                # (at that line and column of the file parsed, the last
+                # token's length marked)
+                wa @ wn @ "ct-parser-error-at" s= if
+                    raised-note
+                    dg-col cv @ ! dg-len file @ lv @ cv @ word-len-at ! dg-line lv @ !
+                    ct-tb-n @
+                    with s in
+                        "[ct-parser-error-raised] " tb-append m @ str-text tb-append
+                        s @ tb-take str-text 0 0 file @ lv @ fail-at
                     end
                 end
                 ct-tb-n @
@@ -15416,8 +17437,8 @@ word long-option?
         a @ n @ "--run" s= if opt-run 1 ! 1 ret end
         a @ n @ "--help" s= if usage end
         # (l2c's optimizer and cache, which l2s does without)
-        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or
-        a @ n @ "--no-dce" s= or if
+        a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
+        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or if
             1 ret
         end
         0
@@ -17883,12 +19904,12 @@ end
 word compile-on-event
     last-entry @
     with e in
-        e @ 0 == if
-            "[parser-directive-invalid] suffix 'on-event' requires a preceding word definition" fail-tok
-        end
         token
         tok-len @ 0 == "{" tok= or "where" tok= or if
-            "[parser-directive-invalid] on-event requires an event pattern after the word definition" fail-tok
+            "[parser-directive-invalid] on-event requires an event pattern after the word definition" fail
+        end
+        e @ 0 == if
+            "[parser-directive-invalid] suffix 'on-event' requires a preceding word definition" fail
         end
         e @ 112 + @ 1 band if
             ct-tb-n @
@@ -17958,11 +19979,14 @@ word ct-call
         ct-calls @ 1000 >= if
             ct-tb-n @
             with s in
-                "compile-time recursion is too deep: 1000 nested calls, the last of '" tb-append
-                e @ @ e @ 8 + @ tb-append "'" tb-append
+                "[ct-recursion-limit] compile-time recursion is too deep: 1000 nested calls, the last of '" tb-append
+                e @ @ e @ 8 + @ tb-append "' (--ct-max-depth raises the limit)" tb-append
+                dg-nostack 1 !
                 s @ tb-take str-text 0 0 file @ tok-line @ fail-at
             end
         end
+        cs-n @ 8 * ct-cstack + e @ !
+        cs-n cs-n @ 1 + !
         ct-calls ct-calls @ 1 + !
         e @ 104 + @ ct-code
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
@@ -17975,7 +19999,7 @@ word ct-call
                 ct-rp @ rp @ - 16 /
                 ct-tb-n @
                 with ch s in
-                    "return stack changed by word '" tb-append e @ @ e @ 8 + @ tb-append "' (" tb-append
+                    "[ct-rstack-unbalanced] return stack changed by word '" tb-append e @ @ e @ 8 + @ tb-append "' (" tb-append
                     ch @ 0 > if "+" tb-append end
                     ch @ tb-dec " cells): it " tb-append
                     ch @ 0 > if "leaves cells on" else "removes its caller's cells from" end tb-append
@@ -17987,6 +20011,7 @@ word ct-call
             ct-bind-n bn @ ! ct-save-n sn @ !
         end
         ct-calls ct-calls @ 1 - !
+        cs-n cs-n @ 1 - !
     end
 end
 
@@ -18316,7 +20341,7 @@ word b-fetch
             v @ @ cpush-int ret
         end
         k @ 6 != if
-            6 ct-kind-error
+            k @ v @ 6 ct-kind-error
         end
         v @ cpush-at
     end
@@ -18339,7 +20364,7 @@ word b-store
             a @ 0x4c32 48 shl k @ 32 shl bor v @ bor ! ret
         end
         ak @ 6 != if
-            6 ct-kind-error
+            ak @ a @ 6 ct-kind-error
         end
         a @ k @ v @ val!
     end
@@ -19558,13 +21583,28 @@ end
 
 # arg --: a word that has a built-in of its name: the one l2c would run now
 word ct-call-or-builtin
-    dup 32 shr swap 0xffffffff band
-    with id e in
+    dup 32 shr 0xffff band over 48 shr rot 0xffffffff band
+    with id loc e in
         id @ e @ prefer-def? if
             e @ ct-call
         else
-            id @ ct-builtin
+            id @ loc @ builtin-at
         end
+    end
+end
+
+# id loc --: the built-in run, called from compiled code at the place loc
+# (ct-locs; 0: none): a frame of the compile-time stack while it runs
+word builtin-at
+    ct-op-loc @
+    with id loc ol in
+        ct-op-loc loc @ !
+        bi-depth ct-sp @ ct-floor @ - 16 / !
+        cs-n @ 8 * ct-cstack + loc @ 0x4000000000000000 bor !
+        cs-n cs-n @ 1 + !
+        id @ ct-builtin
+        cs-n cs-n @ 1 - !
+        ct-op-loc ol @ !
     end
 end
 
@@ -19623,7 +21663,7 @@ word cpop-syntax
         k @ 3 == if
             v @ @ ret
         end
-        4 ct-kind-error 0
+        k @ v @ 4 ct-kind-error 0
     end
 end
 
@@ -19900,7 +21940,18 @@ end
 
 word b-static-assert
     cpop-int 0 == if
-        "static assertion failed" fail-tok
+        ct-tb-n @
+        with s in
+            "static assertion failed" tb-append
+            ct-op-loc @ if
+                ct-op-loc @ 40 * ct-locs +
+                with l in
+                    " at " tb-append l @ @ file-abs-path str-text tb-append ":" tb-append
+                    l @ 8 + @ tb-dec ":" tb-append l @ 16 + @ tb-dec
+                end
+            end
+            s @ tb-take str-text fail
+        end
     end
 end
 
@@ -20010,7 +22061,15 @@ word ct-builtin
         [115] => b-emit
         [116] => 3 tok-value cpush
         [117] => b-inject
-        [118] => cpop-text fail
+        [118] =>
+            cpop-text
+            raised-note
+            dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ !
+            ct-tb-n @
+            with a n s in
+                "[ct-parser-error-raised] " tb-append a @ n @ tb-append
+                s @ tb-take str-text 0 0 dsp-file @ dsp-line @ fail-at
+            end
         [120] => 7 0 cpush
         [121] => cpop drop 7 == cpush-int
         [122] => b-gensym
@@ -20137,7 +22196,15 @@ word ct-builtin
         [263] => b-repr
         [264] => b-get-pos
         [265] => b-set-pos
-        [266] => cpop-int rng-seed
+        [266] =>
+            cpop swap dup 0 != if
+                ct-tb-n @
+                with v k s in
+                    "[ct-argument-type] ct-rng-seed: seed must be an integer, got " tb-append k @ kind-text tb-append
+                    s @ tb-take str-text fail
+                end
+            end
+            drop rng-seed
         [267] => b-rng-int
         [268] => b-rng-range
         [269] => 0 b-clone
@@ -20200,7 +22267,7 @@ word ct-use
         in-rword @ if
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
-                taint-file file @ ! taint-line tok-line @ !
+                taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
             end
             ct-taint 1 !
             ret
@@ -20243,7 +22310,11 @@ word compile-time-now
     token
     find-word
     dup 0 == if
-        "unknown word after compile-time" fail-tok
+        ct-tb-n @
+        with s in
+            "[ct-word-unavailable] unknown word '" tb-append tok @ tok-len @ tb-append "' for compile-time" tb-append
+            s @ tb-take str-text fail-at-dsp
+        end
     end
     swap if
         dup 32 + @ 6 == over 112 + @ 1 band 0 == and if
@@ -20255,15 +22326,36 @@ word compile-time-now
         end
     end
     next-direct 1 !
-    dup 0 ct-invoke
+    # (the input is the directive while the word runs, as l2c's)
+    tok @ tok-len @ tok-line @
+    with e ta tn tl in
+        tok dsp @ ! tok-len dsp-len @ ! tok-line dsp-line @ !
+        e @ 0 ct-invoke
+        tok ta @ ! tok-len tn @ ! tok-line tl @ !
+        e @
+    end
 end
 
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
-    token
-    tok-len @ 0 == if
-        "word without a name" fail
+    tok @ tok-line @ token
+    with wa wl in
+        tok-len @ 0 == if
+            ct-tb-n @
+            with s in
+                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-dsp-at
+                s @ tb-take str-text fail
+            end
+        end
+        "import" tok= tok-line @ wl @ > and tok @ first-on-line? and if
+            ct-tb-n @
+            with s in
+                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-dsp-at
+                " (an import line follows it)" tb-append
+                s @ tb-take str-text fail
+            end
+        end
     end
     kw-addr tok @ !
     wordno nwords @ !
@@ -20286,7 +22378,9 @@ word compile-word
     wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
     check-regular
     in-rword 1 ! ct-taint 0 !
+    cur-def last-entry @ !
     -1 0 0 block-body expect-end
+    cur-def 0 !
     last-entry @ lab-check
     last-entry @ 104 + @ 64 + cur @ !
     in-rword 0 !
@@ -20296,9 +22390,10 @@ word compile-word
     # (a word that uses a compile-only word is compile-only too: l2c
     # rejects it only where the program would run it)
     ct-taint @ if
-        last-entry @ @ last-entry @ 8 + @ "main" s= if
-            "a compile-only word used outside compile-time code"
-            taint-name @ taint-len @ taint-file @ taint-line @ fail-at
+        last-entry @ dict - 128 / 48 * taints +
+        with t in
+            t @ taint-name @ ! t @ 8 + taint-len @ ! t @ 16 + taint-file @ !
+            t @ 24 + taint-line @ ! t @ 32 + taint-col @ ! t @ 40 + 1 !
         end
         on last-on @ !
         nrefs last-nrefs @ !
@@ -20313,20 +22408,26 @@ end
 word compile-const
     token
     tok-len @ 0 == if
-        "const without a name" fail
+        "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
     end
     '.' name? not if
-        "invalid const name" fail-tok
+        ct-tb-n @
+        with s in
+            "[definition-const-invalid] invalid const name '" tb-append tok @ tok-len @ tb-append "'" tb-append
+            s @ tb-take str-text fail-dsp
+        end
     end
     add-word
     token
     tok-len @ 0 == if
-        "const without a value" fail
+        "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
     end
     with e in
         e @ 32 + 1 !
         e @ 40 + tok @ !
         e @ 48 + tok-len @ !
+        # (the value's place: its file, line above bit 40)
+        e @ 56 + tok-line @ 40 shl file @ bor !
         e @ publish
     end
 end
@@ -20355,7 +22456,9 @@ word compile-inline
         wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         defining e @ !
         check-regular
+        cur-def e @ !
         -1 0 0 block-body expect-end
+        cur-def 0 !
         e @ lab-check
         e @ 104 + @ 64 + cur @ !
         defining 0 !
@@ -20441,13 +22544,126 @@ word lab-check
                             "[parser-label-invalid] 'goto " tb-append g @ 8 + @ g @ 16 + @ tb-append
                             "' in '" tb-append e @ @ e @ 8 + @ tb-append "' has no 'label " tb-append
                             g @ 8 + @ g @ 16 + @ tb-append "' in the definition" tb-append
-                            s @ tb-take str-text 0 0 file @ g @ 24 + @ fail-at
+                            s @ tb-take str-text fail-here
                         end
                     end
                 end
             end
         end
     end
+end
+
+# --: a struct in a definition: read as l2c reads it, then the error of the
+# definitions it makes there
+word struct-in-def
+    peek-token nip 0 == if
+        "[parser-struct-invalid] struct name missing after 'struct'" fail
+    end
+    token
+    tok @ tok-len @ tok-line @ tok-column
+    with na nn nl nc in
+        begin
+            token
+            tok-len @ 0 == if
+                "[parser-struct-invalid] unterminated struct definition (missing 'end')" fail-at-dsp
+            end
+            "end" tok= if
+                break
+            end
+            "field" tok= not if
+                ct-tb-n @
+                with s in
+                    "[parser-struct-invalid] expected 'field' or 'end' in struct '" tb-append na @ nn @ tb-append
+                    "' definition" tb-append
+                    s @ tb-take str-text fail
+                end
+            end
+            peek-token nip 0 == if
+                "[parser-struct-invalid] field name missing in struct definition" fail
+            end
+            token
+            tok @ tok-len @
+            with fa fn in
+                peek-token nip 0 == if
+                    ct-tb-n @
+                    with s in
+                        "[parser-struct-invalid] field size missing for '" tb-append fa @ fn @ tb-append "'" tb-append
+                        s @ tb-take str-text fail
+                    end
+                end
+            end
+            token
+            parse-number nip not if
+                ct-tb-n @
+                with s in
+                    "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
+                    "' in struct '" tb-append na @ nn @ tb-append "'" tb-append
+                    s @ tb-take str-text fail
+                end
+            end
+        again
+        # (its words' definitions, at its name)
+        tok na @ ! tok-len nn @ ! tok-line nl @ !
+        dg-col nc @ ! dg-len nn @ ! dg-line nl @ !
+        nested-def-error
+    end
+end
+
+# --: 'word' in a definition: l2c's error
+word nested-def-error
+    ct-tb-n @ cur-def @
+    with s d in
+        "[parser-nested-definition] 'word' inside the definition of '" tb-append d @ @ d @ 8 + @ tb-append
+        "': nested definitions are not supported" tb-append
+        cur-mac-n @ 0 == if
+            "; is an 'end' missing before it, to close '" tb-append d @ @ d @ 8 + @ tb-append "'?" tb-append
+        end
+        s @ tb-take str-text dg-col @ if 0 0 file @ tok-line @ fail-at else fail end
+    end
+end
+
+# -- flag: a form of the top level read in a definition (as l2c, which
+# reads them anywhere): an error, after the form is read as l2c reads it
+word body-form?
+    "struct" tok= if
+        struct-in-def
+    end
+    "word" tok= if
+        peek-token nip 0 == if
+            ct-tb-n @
+            with s in
+                "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-tok-at
+                s @ tb-take str-text fail
+            end
+        end
+        nested-def-error
+    end
+    "inline" tok= if
+        "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
+    end
+    "macro" tok= if
+        "[macro-signature-invalid] macro definitions must be top-level forms" fail
+    end
+    ":py" tok= if
+        ct-tb-n @
+        with s in
+            "[parser-py-invalid] `:py` definitions are not part of L2 at " tb-append tb-tok-at
+            ": write the word in L2 (compile-only words, macros and the compile-time API)" tb-append
+            s @ tb-take str-text fail
+        end
+    end
+    "callback" tok= ":asm" tok= or if
+        tok @ tok-len @ tok-line @ tok-column
+        with ta tn tl tc in
+            "callback" tok= if compile-callback else compile-asm end
+            dg-col tc @ ! dg-len tn @ ! dg-line tl @ !
+            ta @ tn @ "callback" s= if
+                "[parser-extern-invalid] callback declarations must be top-level forms" 0 0 file @ tl @ fail-at
+            end
+            "[parser-asm-invalid] asm definitions must be top-level forms" 0 0 file @ tl @ fail-at
+        end
+    end
+    0
 end
 
 # addr n addr2 n2 -- flag: the same name, case and _ against - ignored
@@ -20498,7 +22714,12 @@ word asm-effects
                 "," tok= not if
                     tok @ tok-len @ "string" effect= tok @ tok-len @ "strings" effect= or
                     tok @ tok-len @ "string-io" effect= or tok @ tok-len @ "strings-io" effect= or not if
-                        "[parser-effect-clause-invalid] unknown effect" fail-tok
+                        ct-tb-n @
+                        with s in
+                            "[parser-effect-clause-invalid] unknown effect '" tb-append tok @ tok-len @ tb-append
+                            "' at " tb-append tb-tok-at
+                            s @ tb-take str-text fail
+                        end
                     end
                     names names @ 1 + !
                 end
@@ -20597,7 +22818,7 @@ word compile-asm
             end
         end
         more not if
-            "unterminated :asm body" fail
+            "[parser-asm-invalid] missing '}' to terminate asm body" fail
         end
         cur @ over -
         adv
@@ -20685,7 +22906,7 @@ word asm-from-tokens
         begin
             token
             tok-len @ 0 == if
-                "unterminated :asm body" fail
+                "[parser-asm-invalid] missing '}' to terminate asm body" fail
             end
             "}" tok= if
                 break
@@ -20762,6 +22983,81 @@ word open-at
     end
 end
 
+# --: the import (the token) is found nowhere: l2c's report, with each
+# place looked
+word import-unresolved
+    ct-tb-n @ 0
+    with s nt in
+        "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append
+        file @ file-abs-path str-text tb-append "\ntried:" tb-append
+        tok @ c@ '/' == if
+            "\n  - " tb-append tok @ tok-len @ tb-append
+        else
+            file @ @ file @ @ file @ 8 + @ dir-length tried+
+            "" tried+ "stdlib/" tried+
+            2
+            with i in
+                while i @ nincs @ < do
+                    i @ incs entry dup @ swap 8 + @ tried+
+                    i i @ 1 + !
+                end
+            end
+            0 incs entry dup @ swap 8 + @ tried+
+            1 incs entry dup @ swap 8 + @ tried+
+        end
+        s @ tb-take str-text 0 0 0 0 fail-at
+    end
+end
+
+# dir-addr dir-len --: "\n  - PATH" for the token in the directory (the
+# path made absolute), unless an earlier line has it
+word tried+
+    ct-tb-n @
+    with da dn s in
+        "\n  - " tb-append
+        ct-tb-n @
+        with p in
+            da @ c@ '/' != dn @ 0 == or if
+                ct-tb ct-tb-n @ + 4096 2 79 syscall 0 > if
+                    0
+                    with m in
+                        while ct-tb ct-tb-n @ + m @ + c@ 0 != do
+                            m m @ 1 + !
+                        end
+                        ct-tb-n ct-tb-n @ m @ + !
+                    end
+                end
+                "/" tb-append
+            end
+            da @ dn @ tb-append
+            dn @ 0 > if
+                da @ dn @ + 1 - c@ '/' != if "/" tb-append end
+            end
+            tok @ tok-len @ tb-append
+            # (a line already there: this one dropped)
+            ct-tb p @ + ct-tb-n @ p @ -
+            with la ln in
+                ct-tb 0
+                with b j in
+                    while j @ s @ ln @ - <= do
+                        b @ j @ + ln @ la @ ln @ s= j @ 0 > and if
+                            b @ j @ + 1 - c@ ' ' != if
+                                0
+                            else
+                                j @ ln @ + s @ == if 1 else b @ j @ + ln @ + c@ 10 == end
+                            end
+                            if
+                                ct-tb-n s @ ! ret
+                            end
+                        end
+                        j j @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The file is looked for next to the importing file, then as the path
 # says, then in stdlib/ (as l2c looks, but for -I and its own directory).
 word compile-import
@@ -20771,11 +23067,22 @@ word compile-import
         # one inside a line a quoted path)
         it @ first-on-line? if
             tok-len @ 0 == tok-line @ il @ != or if
-                "[preprocessor-directive-invalid] empty import target" 0 0 file @ il @ fail-at
+                ct-tb-n @
+                with s in
+                    "[preprocessor-directive-invalid] empty import target in " tb-append
+                    file @ file-abs-path str-text tb-append ":" tb-append il @ tb-dec
+                    s @ tb-take str-text 0 0 0 il @ fail-at
+                end
             end
         else
             tok-len @ 3 < tok @ c@ '"' != or if
-                "[import-malformed] 'import' must be followed by a non-empty string literal path, got" fail-tok
+                ct-tb-n @
+                with s in
+                    "[import-malformed] 'import' must be followed by a non-empty string literal path at " tb-append
+                    file @ file-abs-path str-text tb-append ":" tb-append tb-dsp-at ", got '" tb-append
+                    tok @ tok-len @ tb-append "'" tb-append
+                    s @ tb-take str-text fail
+                end
             end
         end
     end
@@ -20788,7 +23095,7 @@ word compile-import
     end
     find-import
     dup 0 < if
-        "cannot open" fail-tok
+        import-unresolved
     end
     # as P, on the line
     peek-token "as" s= if
@@ -20911,7 +23218,19 @@ word add-own-dirs
     end
 end
 
+# The forms of the input, an error the parser may go on after skipping to
+# the next one
 word compile-top
+    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @
+    with j0 j1 j2 j3 j4 j5 in
+        jb-on 1 !
+        jb-set drop
+        compile-forms
+        jb j0 @ ! jb 8 + j1 @ ! jb 16 + j2 @ ! jb 24 + j3 @ ! jb 32 + j4 @ ! jb-on j5 @ !
+    end
+end
+
+word compile-forms
     begin
         ct-pend-n @ 0 > if
             ct-pend ct-pend-n @ ct-str
@@ -20919,9 +23238,11 @@ word compile-top
             str-text over + push-input
         end
         token
+        disp-set
         tok-len @ 0 == if
             break
         end
+        prio-check
         rewrite? if
             continue
         end
@@ -20930,6 +23251,9 @@ word compile-top
         end
         ":asm" tok= if
             compile-asm continue
+        end
+        ":py" tok= if
+            body-form? drop continue
         end
         "import" tok= if
             compile-import continue
@@ -21022,11 +23346,12 @@ word compile-top
                 continue
             end
             "word" tok= not if
-                "expected word or :asm after inline" fail-tok
+                "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
             end
             compile-inline continue
         end
         "priority" tok= if
+            pr-tok dsp @ ! pr-len dsp-len @ ! pr-line dsp-line @ ! pr-file dsp-file @ !
             token parse-number not if
                 "expected a priority" fail-tok
             end
@@ -21042,8 +23367,57 @@ word compile-top
             end
         end
         drop
-        "expected a definition" fail-tok
+        "end" tok= if
+            ct-tb-n @
+            with s in
+                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                s @ tb-take str-text fail-tok
+            end
+        end
+        top-form
     again
+end
+
+# --: "LINE:COLUMN" of the token
+word tb-tok-at tok-line @ tb-dec ":" tb-append tok-column tb-dec end
+
+# --: and of the token dispatched
+word tb-dsp-at dsp-line @ tb-dec ":" tb-append dsp @ col-of tb-dec end
+
+# A token outside a definition that is no form: as l2c, an error of the
+# emission (the first, reported once the input is read)
+word top-form
+    tl-file @ 0 == if
+        tl-tok tok @ ! tl-len tok-len @ ! tl-line tok-line @ ! tl-file file @ ! tl-col tok-column !
+    end
+end
+
+# --: the error of a token outside a definition, if one was read
+word top-form-check
+    tl-file @ 0 != if
+        ct-tb-n @
+        with s in
+            tok tl-tok @ ! tok-len tl-len @ !
+            "[emission-top-level-form] " tb-append
+            tok @ c@ '"' == parse-number nip or parse-float nip or if
+                "top-level literals or word references are not supported yet" tb-append
+            else
+                find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
+                find-word 0 != if "' used outside a definition" else "' outside a definition" end tb-append
+            end
+            "global" tok= "sized_global" tok= or find-word 0 == and if
+                ct-tb-n @
+                with t in
+                    "'" tb-append tok @ tok-len @ tb-append "' is defined in gvars.sl: add `import gvars.sl`" tb-append
+                    t @ tb-take str-text note+
+                end
+            else
+                "only definitions (word, :asm, ...) may appear at the top level" note+
+            end
+            dg-col tl-col @ ! dg-len 1 ! dg-line tl-line @ ! dg-noctx 1 !
+            s @ tb-take str-text 0 0 tl-file @ tl-line @ fail-at
+        end
+    end
 end
 
 # what-addr what-n entry is-addr is-n --: "word 'NAME' is IS and WHAT"
@@ -21097,6 +23471,7 @@ word compile-file
             with oc oe ol of omf in
                 cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
                 start @ src-free @ preprocess
+                lex-prescan
                 compile-top
                 cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
             end
@@ -21628,11 +24003,30 @@ word main
         end
     end
     compile-tail
-    check-refs
+    prio-set @ if
+        ct-tb-n @
+        with s in
+            "[parser-priority-invalid] dangling priority " tb-append prio @ tb-dec
+            " without following definition" tb-append
+            dsp pr-tok @ ! dsp-len pr-len @ ! dsp-line pr-line @ ! dsp-file pr-file @ !
+            s @ tb-take str-text fail-dsp
+        end
+    end
+    dg-errs @ 0 > if
+        dg-finish
+    end
+    top-form-check
+    # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !
     find-word 0 == opt-lib @ not and if
-        "no main" die
+        ltok-file @ 0 == if
+            "[emission-main-missing] missing 'main' definition" fail
+        end
+        "[emission-main-missing] missing 'main' definition" ltok-at fail-at
     end
+    check-refs
+    check-taints
+    check-irecs
     rename-labels
     epilogue
     opt-leak @ if

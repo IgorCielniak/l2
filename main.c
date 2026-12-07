@@ -15426,8 +15426,16 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             Word *target = dictionary_lookup(ctx->dictionary, op->data.word);
             /* (a name only another word's code mentions has an entry, no
              * definition) */
-            if (!target || (emit_word_undefined(target) && !target->intrinsic)) {
+            /* (a macro, a const among them, has no code to point at, as in
+             * the Python compiler) */
+            if (!target || (emit_word_undefined(target) && !target->intrinsic) || target->macro_body
+                || target->macro_expansion) {
                 fprintf(stderr, "[error] unknown word '%s' during emission\n", op->data.word);
+                exit(1);
+            }
+            /* (a compile-only word's code is not in the program) */
+            if (!target->is_extern && target->compile_only) {
+                fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", target->name);
                 exit(1);
             }
             if (target->is_extern) {
@@ -17622,7 +17630,8 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 break;
             case OP_WORD_PTR: {
                 Word *target = op.data.word ? dictionary_lookup(b->ctx->dictionary, op.data.word) : NULL;
-                if (!target || emit_word_undefined(target)) {
+                if (!target || emit_word_undefined(target) || target->macro_body || target->macro_expansion
+                    || (!target->is_extern && target->compile_only)) {
                     ir_fail(b, str_dup("a pointer to an unknown word"));
                     return false;
                 }
@@ -17696,8 +17705,10 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     Op *jop = &callee->body.data[k];
                     if (jop->kind == OP_WORD && jop->data.word && strcmp(jop->data.word, "jmp") == 0) small = false;
                 }
+                /* (an `inline` word has no code of its own: it is inlined
+                 * past the depth too, or the word is not built) */
                 if (callee && !word->compile_only && !word->is_extern && !word->in_place && small
-                    && depth < IR_INLINE_DEPTH && (!copies || self_once)) {
+                    && (depth < IR_INLINE_DEPTH || word->inline_def) && (!copies || self_once)) {
                     /* inlined, if its code is what the form takes */
                     char *inner = str_printf("__ir%d", b->expansions++);
                     bool has_ret = false;
@@ -17725,6 +17736,10 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     if (!ir_callable(word, NULL, NULL)) return false;
                     free(b->fail);
                     b->fail = NULL;
+                }
+                if (word->inline_def && callee && !(callee->preserve_def)) {
+                    ir_fail(b, str_printf("calls the inline word %s, not inlined", word->name));
+                    return false;
                 }
                 if (strcmp(word->name, "get_addr") == 0) {
                     /* (a `jmp` back there would find the registers as the code left them) */

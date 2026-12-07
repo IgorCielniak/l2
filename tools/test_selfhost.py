@@ -469,51 +469,84 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(program.returncode, 3)
 
     def test_errors(self) -> None:
+        """Programs l2c rejects: l2s's report is l2c's (the same words, codes,
+        places, notes and helps)."""
         prims = f"import {SELFHOST / 'prims.sl'}\n"
+        texts = [
+            prims + "word main frob end\n",
+            prims + "word main 1 if 2\n",
+            prims + "word main break end\n",
+            prims + "word main 18446744073709551616 end\n",
+            prims + "word main 'ab' end\n",
+            prims + "word main 007 end\n",
+            prims + 'word main "a\\q" end\n',
+            prims + "word main '\\q' end\n",
+            "word f 1 end\ncompile-only\nword main f end\n",
+            "word f 1 end\ncompile-only\nword main &f end\n",
+            "word f frob end\nimmediate\nword main f end\n",
+            "word f drop end\nimmediate\nf\n",
+            "macro m match [ x ] => end ;\nword main m y end\n",
+            'word f "a" 1 string-append end\nimmediate\nf\n',
+            "word f end\n",
+            "word main with 1x in end end\n",
+            "word main 1 with x in x\n",
+            "word main 1 [ 2\n",
+            'word w 1 end\nword s "p" ct-lang-create drop "p" "w" ct-lang-register-word drop end\n'
+            "compile-time s\nword main w end\n",
+            'word main "abc\n',
+            "word main 1 do end\n",
+            "end\n",
+            ":asm f { nop\n",
+            "inline word f f end\n",
+            "inline word f f end\nword main f end\n",
+            "inline word f f end\nword g f end\nword main g end\n",
+            "word main k end\nconst k 1\n",
+            "const k k\nword main k end\n",
+            "const k 1\nword main &k end\n",
+            "const a-b 1\n",
+            "const k\n",
+        ]
+        for text in texts:
+            with self.subTest(text=text):
+                path = self.tmp / "err.sl"
+                path.write_text(text, encoding="utf-8")
+                result = self.boot.compile(self.boot.stage1, path)
+                reference = subprocess.run([str(L2C), "--no-cache", "-o", str(self.tmp / "err"), path.name],
+                                           cwd=self.tmp, capture_output=True, text=True, timeout=60)
+                self.assertEqual(reference.returncode, 1, reference.stderr)
+                self.assertEqual((result.returncode, result.stderr), (1, reference.stderr))
+        # (an import found nowhere: the places l2s looks in, its own
+        # directory's among them)
+        path = self.tmp / "err.sl"
+        path.write_text("import nothere.sl\n", encoding="utf-8")
+        result = self.boot.compile(self.boot.stage1, path)
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.startswith(
+            f"error[import-unresolved]: cannot import 'nothere.sl' from {path}\ntried:\n  - {self.tmp}/nothere.sl\n"
+            f"  - {self.tmp}/stdlib/nothere.sl\n"), result.stderr)
+        # What l2s does not take
+        where = f"{self.tmp}/err.sl"
         self.errors({
-            prims + "word main frob end\n": "l2s: err.sl:2: unknown word: frob\n",
-            prims + "word main 1 if 2\n": "l2s: err.sl:3: unexpected end of file\n",
-            prims + "word main break end\n": "l2s: err.sl:2: outside a loop: break\n",
-            prims + "word main 18446744073709551616 end\n":
-                "l2s: err.sl:2: an integer literal past 64 bits: 18446744073709551616\n",
-            prims + "word main 'ab' end\n":
-                "l2s: err.sl:2: a character literal holds one character or one escape: 'ab'\n",
-            prims + "word main 007 end\n":
-                "l2s: err.sl:2: an integer literal with a leading zero (write it without the zeros, or 0o for octal): "
-                "007\n",
-            "word f 1 end\ncompile-only\nword main f end\n":
-                "l2s: err.sl:3: a compile-only word used outside compile-time code: f\n",
-            "word f frob end\nimmediate\nword main f end\n":
-                "l2s: err.sl:3: unknown word in compile-time code: frob\n",
-            "word f drop end\nimmediate\nf\n": "l2s: err.sl:3: compile-time stack underflow: f\n",
-            "macro m match [ x ] => end ;\nword main m y end\n":
-                "l2s: err.sl:2: no match clause fits the input, and there is no [_] default: y\n",
-            'word f "a" 1 string-append end\nimmediate\nf\n':
-                "l2s: err.sl:3: compile-time code: expected a string: f\n",
-            prims + 'word main "a\\q" end\n': 'l2s: err.sl:2: invalid escape: "a\\q"\n',
-            "word f end\n": "l2s: no main\n",
-            "import nothere.sl\n": "l2s: err.sl:1: cannot open: nothere.sl\n",
-            "word main with 1x in end end\n": "l2s: err.sl:1: invalid name: 1x\n",
             "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n":
-                "l2s: err.sl:3: ct-control-pop: a block the compiler opened (compile-time code closes only its own): p\n",
+                "error: ct-control-pop: a block the compiler opened (compile-time code closes only its own)\n"
+                f"  --> {where}:1:8\n    |\n  1 | word p ct-control-pop drop end\n    |        ^\n"
+                "    | = note: compile-time stack: p -> ct-control-pop\n"
+                "    | = note: while parsing definition 'main'\n    | = note: inside 'if' block opened at 3:13\n"
+                "\n1 error(s) emitted\n",
             'word r list-new "five" list-append list-new "6" list-append ct-rewrite-add-grammar drop end\n'
             "compile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n":
-                "l2s: err.sl:5: l2s cannot read this body: the rewrite rules or token hooks in force at its "
-                "definition, changed since, would change it: g\n",
+                "error: l2s cannot read this body: the rewrite rules or token hooks in force at its definition, "
+                f"changed since, would change it\n  --> {where}:5:1\n    |\n  5 | compile-time g\n"
+                "    | ^^^^^^^^^^^^\n    | = note: compile-time stack: g\n\n1 error(s) emitted\n",
             'word r list-new "q" list-append "*" list-append "z" list-append list-new ct-rewrite-add-grammar drop end\n'
             "compile-time r\nword main q `x` z end\n":
-                "l2s: err.sl:3: l2s does not take a rewrite rule that would see a quotation\n",
-            'word w 1 end\nword s "p" ct-lang-create drop "p" "w" ct-lang-register-word drop end\n'
-            "compile-time s\nword main w end\n": "l2s: err.sl:4: unknown word: w\n",
-            'word main "abc\n': "l2s: err.sl:1: unterminated literal\n",
-            "word main 1 do end\n": "l2s: err.sl:1: unexpected: do\n",
-            "end\n": "l2s: err.sl:1: expected a definition: end\n",
-            ":asm f { nop\n": "l2s: err.sl:1: unterminated :asm body\n",
-            "inline word f f end\n": "l2s: err.sl:1: recursive inline word: f\n",
-            "word main k end\nconst k 1\n": "l2s: err.sl:1: used before its definition: k\n",
-            "const k k\nword main k end\n": "l2s: err.sl:2: recursive const: k\n",
-            "const k 1\nword main &k end\n": "l2s: err.sl:2: a const, macro or compile-time word has no address: k\n",
-            "const a-b 1\n": "l2s: err.sl:1: invalid const name: a-b\n",
+                f"error: l2s does not take a rewrite rule that would see a quotation\n  --> {where}:3:11\n    |\n"
+                "  3 | word main q `x` z end\n    |           ^\n    | = note: while parsing definition 'main'\n"
+                "\n1 error(s) emitted\n",
+            "word f 1 end\nimmediate\nword main &f drop end\n":
+                f"error: a const, macro or compile-time word has no address: f\n  --> {where}:3:11\n    |\n"
+                "  3 | word main &f drop end\n    |           ^^\n    | = note: while parsing definition 'main'\n"
+                "\n1 error(s) emitted\n",
         })
 
 

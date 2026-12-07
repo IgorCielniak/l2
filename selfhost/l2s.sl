@@ -84,11 +84,26 @@ const base 0x20000000
 const heap_size 0x40000000
 
 word heap-init
+    # (shared through a memfd, for the helper calling C functions at
+    # compile time; private when it cannot be)
+    # (mem-fd, 0x200005c0, is in that memory)
+    argv @ 1 2 319 syscall
+    with fd in
+        fd @ 0 >= if
+            fd @ 0x51000000 2 77 syscall 0 == if
+                base heap_size 3 0x100001 fd @ 0 sys-mmap base == if
+                    0x200005c0 fd @ ! ret
+                end
+            end
+            fd @ 1 3 syscall drop
+        end
+    end
     base heap_size 3 0x104022 -1 0 sys-mmap
     base != if
         2 "l2s: cannot map memory\n" sys-write drop
         1 exit
     end
+    0x200005c0 -1 !
 end
 
 inline word cur 0x20000000 end          # the next byte of the source
@@ -214,6 +229,9 @@ inline word tail-n 0x200005a0 end       # end, and the text injected there
 inline word rng-index 0x200005a8 end    # ct-rng-*: the state's next number,
 inline word rng-ready 0x200005b0 end    # seeded
 inline word nalias 0x200005b8 end       # names given to definitions' labels
+inline word mem-fd 0x200005c0 end       # the memfd of l2s's memory (-1:
+inline word helper-in 0x200005c8 end    # private), the helper's replies and
+inline word helper-out 0x200005d0 end   # requests (see extern-run)
 inline word last-merged 0x20000188 end  # the last block closed was an if
                                         # merged into an else-chain
 inline word regular 0x20000190 end      # the definition has an end for each
@@ -286,6 +304,8 @@ inline word fault-stack 0x56d00000 end  # the stack a fault is handled on
 inline word tail 0x56d20000 end         # (see tail-n)
 inline word mt-state 0x56f00000 end     # (see rng-index)
 inline word aliases 0x56f10000 end      # (see nalias): name, entry
+inline word cap-buf 0x56f20000 end      # an extern's call, as text
+inline word helper-io 0x56f30000 end    # a request to the helper
 inline word subs 0x56d10000 end         # (see nsubs): number, pattern,
                                         # handler, removed
 inline word marks 0x3cd00000 end        # free-ends' else lines, by depth
@@ -7055,7 +7075,7 @@ word ct-late
                         drop
                     end
                 end
-                e @ 104 + @ 0 != e @ 32 + @ 5 != and e @ 120 + @ 0 != or if
+                e @ 104 + @ 0 != e @ 32 + @ 5 != and e @ 120 + @ 0 != or e @ 32 + @ 7 == or if
                     e @ ct-call ret
                 end
             end
@@ -12255,9 +12275,20 @@ word asm-init
         ret
     end
     asm-ready 1 !
-    asm-code-base asm-code-size 7 0x104022 -1 0 sys-mmap asm-code-base !=
-    asm-data-base asm-data-size 3 0x104022 -1 0 sys-mmap asm-data-base != or if
-        "cannot map memory for :asm words at compile time" fail-tok
+    # (in the memfd, for the helper calling C functions, when it can be)
+    mem-fd @ 0 >= if
+        asm-code-base asm-code-size 7 0x100001 mem-fd @ 0x40000000 sys-mmap asm-code-base !=
+        asm-data-base asm-data-size 3 0x100001 mem-fd @ 0x41000000 sys-mmap asm-data-base != or if
+            asm-code-base asm-code-size 2 11 syscall drop
+            asm-data-base asm-data-size 2 11 syscall drop
+            mem-fd -1 !
+        end
+    end
+    mem-fd @ 0 < if
+        asm-code-base asm-code-size 7 0x104022 -1 0 sys-mmap asm-code-base !=
+        asm-data-base asm-data-size 3 0x104022 -1 0 sys-mmap asm-data-base != or if
+            "cannot map memory for :asm words at compile time" fail-tok
+        end
     end
     code-next asm-code-base !
     data-next asm-data-base !
@@ -12949,6 +12980,297 @@ word b-predeclare
     end
 end
 
+# ---- C functions at compile time --------------------------------------------
+#
+# l2s has no C library: a helper process linked with it (built by nasm and
+# ld the first time) maps l2s's memory (a memfd, at the same addresses),
+# finds a function with dlsym and runs the code l2s makes to call it, as a
+# compiled program calls it.
+
+# the helper, in assembly: memory mapped from fd 3, requests read from fd
+# 4 (op, then three numbers; op 1: dlsym of the name at the first, op 2:
+# the code at the first run with r12 and r13 the next two), replies (a
+# number) written to fd 5
+word helper-text
+    "bits 64\ndefault rel\nglobal _start\nextern dlsym\nsection .bss\nbuf: resq 4\nsection .text\n_start:\n    and rsp, -16\n    mov rdi, 0x20000000\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    mov rdi, 0x60000000\n    mov rsi, 0x1000000\n    mov rdx, 7\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x40000000\n    mov eax, 9\n    syscall\n    mov rdi, 0x61000000\n    mov rsi, 0x10000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x41000000\n    mov eax, 9\n    syscall\n    mov qword [buf], 1\n.reply:\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 8\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n"
+end
+
+# fd addr n -- flag: n bytes read (all of them)
+word read-full
+    with fd a n in
+        while n @ 0 > do
+            fd @ a @ n @ sys-read
+            dup 0 <= if
+                drop 0 ret
+            end
+            with got in
+                a a @ got @ + ! n n @ got @ - !
+            end
+        end
+        1
+    end
+end
+
+# op x y z -- reply: a request to the helper and its reply
+word helper-ask
+    helper-io
+    with op x y z b in
+        b @ op @ ! b @ 8 + x @ ! b @ 16 + y @ ! b @ 24 + z @ !
+        helper-out @ b @ 32 write-all
+        helper-in @ b @ 8 read-full not if
+            "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
+        end
+        b @ @
+    end
+end
+
+# --: the helper running (built and started the first time)
+word helper-init
+    helper-in @ if
+        ret
+    end
+    mem-fd @ 0 < if
+        "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
+    end
+    asm-init
+    # (its source, as the .s file; built beside it)
+    helper-text asm-nasm-src not if
+        "cannot call C functions at compile time: cannot write the helper" fail-tok
+    end
+    ct-tb-n @
+    with s in
+        "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
+        "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+        ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >/dev/null 2>&1; s=$?; rm -f '" tb-append
+        1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - sh-run
+        ct-tb-n s @ !
+        0 != if
+            "cannot call C functions at compile time: the helper cannot be built (nasm, ld, libc)" fail-tok
+        end
+    end
+    # (two pipes: requests, replies)
+    # (close-on-exec: the helper has only its own ends, as 3, 4 and 5,
+    # and sees the end of its requests when l2s ends)
+    helper-io
+    with b in
+        b @ 0x80000 2 293 syscall drop
+        b @ 8 + 0x80000 2 293 syscall drop
+        b @ @ 0xffffffff band b @ @ 32 shr b @ 8 + @ 0xffffffff band b @ 8 + @ 32 shr
+        with qr qw pr pw in
+            1 asm-tmp drop asm-cmd
+            with path args in
+                args @ path @ ! args @ 8 + 0 !
+                0 57 syscall
+                dup 0 == if
+                    drop
+                    mem-fd @ 100 2 33 syscall drop
+                    qr @ 101 2 33 syscall drop
+                    pw @ 102 2 33 syscall drop
+                    100 3 2 33 syscall drop
+                    101 4 2 33 syscall drop
+                    102 5 2 33 syscall drop
+                    path @ args @ argv argc 1 + 8 * + 3 59 syscall drop
+                    127 1 60 syscall
+                end
+                0 < if
+                    "cannot call C functions at compile time: cannot start the helper" fail-tok
+                end
+            end
+            qr @ sys-close drop pw @ sys-close drop
+            helper-out qw @ ! helper-in pr @ !
+            # (ready: its memory mapped; its file no longer needed)
+            pr @ b @ 8 read-full not if
+                "cannot call C functions at compile time: the helper did not start" fail-tok
+            end
+            1 asm-tmp drop 1 87 syscall drop
+        end
+    end
+end
+
+# addr n -- flag: the text written to the .s file
+word asm-nasm-src
+    with a n in
+        0 asm-tmp drop 0x241 0x180 sys-open
+        dup 0 < if
+            drop 0 ret
+        end
+        with fd in
+            fd @ a @ n @ write-all
+            fd @ sys-close drop
+        end
+        1
+    end
+end
+
+# entry extra -- code: the code calling the extern (its arguments on the
+# data stack, as a compiled program calls it; extra: a variadic one's
+# count of extra arguments)
+word extern-code
+    with e x in
+        # (its text as a call in a word, made in a buffer of its own)
+        obuf @ on @ pushed @ lit-at @ lit-end @ lit-val @
+        with ob o pu la le lv in
+            obuf cap-buf ! on 0 ! pushed -1 !
+            lit-at 0 ! lit-end 0 ! lit-val x @ !
+            e @ put-extern-call
+            cap-buf on @ ct-str
+            obuf ob @ ! on o @ ! pushed pu @ ! lit-at la @ ! lit-end le @ ! lit-val lv @ !
+        end
+        # (the function's address, found by the helper, in a cell)
+        data-next @ dup 16 + data-next swap !
+        with txt slot in
+            ct-tb-n @
+            with s in
+                e @ put-symbol-tb
+                0 tb-byte
+                1 s @ ct-tb + 0 0 helper-ask
+                ct-tb-n s @ !
+            end
+            dup 0 == if
+                ct-tb-n @
+                with s in
+                    "extern '" tb-append e @ @ e @ 8 + @ tb-append "' is not a function in this process" tb-append
+                    s @ tb-take str-text fail-tok
+                end
+            end
+            slot @ swap !
+            ct-tb-n @
+            with s in
+                "bits 64\norg " tb-append code-next @ tb-dec '\n' tb-byte
+                0 put-equs
+                "__l2s_word:\n" tb-append
+                txt @ str-text
+                with p e2 in
+                    e2 p @ e2 @ + !
+                    while p @ e2 @ < do
+                        p @
+                        with q in
+                            while q @ e2 @ < if q @ c@ '\n' != else 0 end do
+                                q q @ 1 + !
+                            end
+                            q @ p @ - 10 >= if p @ 10 "    call $" s= else 0 end if
+                                "    call qword [" tb-append slot @ tb-dec "]\n" tb-append
+                            else
+                                p @ q @ p @ - tb-append '\n' tb-byte
+                            end
+                            p q @ 1 + !
+                        end
+                    end
+                end
+                "    ret\n" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - asm-nasm
+                ct-tb-n s @ !
+                not if
+                    "an extern's call at compile time cannot be assembled" fail-tok
+                end
+            end
+        end
+        code-next @ asm-code-base asm-code-size + code-next @ - asm-read
+        dup 0 < if
+            "out of memory for code at compile time" fail-tok
+        end
+        code-next @
+        with len c in
+            code-next c @ len @ + 15 + -16 band !
+            c @
+        end
+    end
+end
+
+# entry extra -- code: extern-code, made once for each
+word extern-code-once
+    over over 32 shl +
+    with e x key in
+        njit @ for
+            asm-jit njit @ r@ - 16 * +
+            dup @ key @ == if
+                8 + @ ret
+            end
+            drop
+        end
+        e @ x @ extern-code
+        asm-jit njit @ 16 * + dup key @ ! 8 + over !
+        njit njit @ 1 + !
+    end
+end
+
+# entry --: the extern's C name, in the text buffer
+word put-symbol-tb
+    dup @ swap 8 + @
+    with a n in
+        n @
+        while dup 0 > if dup 1 - a @ + c@ '.' != else 0 end do
+            1 -
+        end
+        a @ over + n @ rot - tb-append
+    end
+end
+
+# entry --: the extern called at compile time, as l2c calls it: a string
+# (or a token) as the address of its text, nil as 0
+word extern-run
+    dup 40 + @
+    with e sig in
+        helper-init asm-place
+        0
+        sig @ 16 + @ if
+            drop cpop-int
+            dup 0 < if
+                "a variadic extern's argument count must not be negative" fail-tok
+            end
+        end
+        with x in
+            sig @ 24 + @ if 0 else sig @ 8 + @ end x @ +
+            e @ x @ extern-code-once
+            "dstack_top" sym-find "rstack_top" sym-find
+            with argc fn top rtop in
+                ct-sp @ ct-floor @ - 16 / argc @ < if
+                    "compile-time stack underflow" fail-tok
+                end
+                top @ argc @ 8 * -
+                with sp in
+                    argc @ for
+                        sp @ argc @ r@ - 8 * +
+                        cpop
+                        with k v in
+                            k @ 0 == if
+                                v @ !
+                            else
+                                k @ 1 == if
+                                    v @ 8 + !
+                                else
+                                    k @ 3 == if
+                                        v @ @ 8 + !
+                                    else
+                                        k @ 7 == if
+                                            0 !
+                                        else
+                                            drop "an extern takes an integer or a string at compile time" fail-tok
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    2 fn @ sp @ rtop @ helper-ask
+                    dup top @ > if
+                        "an extern at compile time left its data stack" fail-tok
+                    end
+                    with nsp in
+                        top @ nsp @ - 8 /
+                        with nres in
+                            nres @ for
+                                top @ nres @ r@ - 1 + 8 * - @ cpush-int
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 # ---- Events --------------------------------------------------------------
 #
 # An event is a map {event, timestamp_ns, payload}; a subscription a word
@@ -13360,6 +13682,9 @@ word ct-call
         e @ 104 + @ 0 == if
             e @ 120 + @ if
                 e @ asm-run ret
+            end
+            e @ 32 + @ 7 == if
+                e @ extern-run ret
             end
             "cannot run at compile time" e @ @ e @ 8 + @ file @ tok-line @ fail-at
         end

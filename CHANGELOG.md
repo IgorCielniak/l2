@@ -97,6 +97,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   `ct-parser-inject` puts text compiled after the input, and back), so `lambda.sl`
   works, and `ct-rng-seed`, `-int` and `-range` with l2c's numbers: 293 test
   programs compile with l2s.
+- `selfhost/l2s.sl` calls C functions at compile time, as l2c does: its memory is a
+  memfd that a helper process linked with libc and libm maps at the same addresses,
+  finding each function with `dlsym` and running the call l2s assembles: 297 test
+  programs compile with l2s.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

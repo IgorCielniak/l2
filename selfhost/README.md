@@ -131,15 +131,15 @@ stdlib in about 10 ms.
 - It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
   `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
-- 293 of the repository's test programs compile with it and print what they should.
+- 297 of the repository's test programs compile with it and print what they should.
   None of the programs it accepts gives wrong output.
 
 ## What it does not do (yet)
 
 Some of l2c's compile-time API: the rest of `ct-definition-*` (the words that
 take a definition's handle, effects), positions other than the input's end for
-`ct-parser-set-pos`, compile-error recovery (`compiler.error` and `ct-recovery-*`),
-and calls of C functions at compile time. A compile-time word
+`ct-parser-set-pos`, and compile-error recovery (`compiler.error` and
+`ct-recovery-*`). A compile-time word
 that uses one of them is an error when it runs.
 
 Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
@@ -157,6 +157,12 @@ compile-time stack are passed as l2c passes them (a string as its address and
 length), and `@` and `!` at compile time read and write memory at an integer
 address. A fault in compile-time code is an error, not a crash. Once such code has
 run, what it writes to stdout goes to stderr, as stdout is the assembly's.
+
+C functions (`extern`) run at compile time too, called as a compiled program calls
+them, a string passed as the address of its text. l2s has no C library: its memory
+is a memfd, and a helper process linked with libc and libm (built by `nasm` and `ld`
+the first time a C function runs) maps it at the same addresses, finds the function
+with `dlsym` and runs the call l2s assembles.
 
 Rewrites (`ct-rewrite-*`, `meta.sl`) work as in l2c, with two limits that are errors:
 a match that takes a quotation (l2c reads it as its backticks and tokens), and a

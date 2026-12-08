@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import unittest
 from pathlib import Path
 from typing import Optional
@@ -702,6 +703,27 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
                              (expected.stdout, expected.stderr, expected.returncode))
 
+    def test_repl(self) -> None:
+        """--repl: definitions and the stack's values stay between inputs, a
+        definition goes on until it is closed, the commands answer as l2c's
+        (:doc and :effect from the stdlib beside l2s); an input that fails
+        is reported, the stack emptied and the definitions before it kept;
+        :quit and the end of the input leave."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copy(self.boot.stage1, tmp / "l2s")
+        (tmp / "stdlib").symlink_to(ROOT / "stdlib")
+        session = ("1 2 +\n:stack\nword sq dup * end\n5 sq\n:stack\n\"hi\" puts\nword two\n  2\nend\ntwo\n"
+                   ":stack\n:clear\n:stack\n:effect puti\n:doc puti\n:doc nosuch\n:words sq\n:bogus\n:help\n")
+        for tail in ("", ":quit\n:stack\n", "frobnicate\n:stack\n4 sq\n:stack\n"):
+            with self.subTest(tail=tail):
+                runs = []
+                for command in ([str(L2C), "--repl"], [str(tmp / "l2s"), "--repl"]):
+                    result = subprocess.run(command, cwd=tmp, input=session + tail, capture_output=True, text=True,
+                                            timeout=120)
+                    runs.append((result.stdout.replace("(l2s)", "(l2c)"), result.returncode, bool(result.stderr)))
+                self.assertEqual(runs[1], runs[0])
+
     def test_ct_break_profile(self) -> None:
         """--ct-break NAME reports the stack and the calls each time
         compile-time code runs NAME, and --ct-profile the calls and time of
@@ -801,6 +823,86 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         actual = subprocess.run([stage1, *own, "fib.sl", "--coverage", "--artifact", "obj", "-o", str(tmp / "x.o")],
                                 cwd=ROOT / "tests", capture_output=True, text=True)
         self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+
+    def test_profile(self) -> None:
+        """--profile: the program samples where it runs to l2prof.out, and
+        tools/l2prof.py names the words (l2s's branch labels are skipped as
+        l2c's are); --hot-words FILE is read as l2c reads it."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        (tmp / "busy.sl").write_text("import stdlib/stdlib.sl\n"
+                                     "word spin 0 200000000 for 1 + end end\n"
+                                     "word main spin puti cr 0 end\n")
+        subprocess.run([stage1, *own, "busy.sl", "--profile", "-o", "busy"], cwd=tmp, capture_output=True, check=True)
+        run = subprocess.run([str(tmp / "busy")], cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(run.stdout, "200000000\n")
+        report = subprocess.run([sys.executable, str(ROOT / "tools" / "l2prof.py"), str(tmp / "busy"),
+                                 str(tmp / "l2prof.out")], capture_output=True, text=True).stdout
+        rows = [line.split() for line in report.splitlines()[2:] if line.strip()]
+        self.assertTrue(rows)
+        self.assertEqual(rows[0][2], "spin")
+        self.assertFalse([row for row in rows if row[2].startswith("L")])
+        (tmp / "hot.txt").write_text("# hot\nspin\n")
+        for words in ("hot.txt", "missing.txt"):
+            with self.subTest(words=words):
+                expected = subprocess.run([str(L2C), "--no-cache", "busy.sl", "--hot-words", words, "-o", "h"],
+                                          cwd=tmp, capture_output=True, text=True)
+                actual = subprocess.run([stage1, *own, "busy.sl", "--hot-words", words, "-o", "h"], cwd=tmp,
+                                        capture_output=True, text=True)
+                self.assertEqual((actual.returncode, actual.stderr.count("[error]")),
+                                 (expected.returncode, expected.stderr.count("[error]")))
+                if expected.returncode:
+                    self.assertEqual(actual.stderr, expected.stderr)
+
+    def test_watch(self) -> None:
+        """--watch builds, then builds again each time a .sl file under the
+        source's directory or an -I directory changes (its build and hidden
+        directories left out), with l2c's messages and count of files."""
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        logs = []
+        for command in ([str(L2C), "--no-cache", *own], [stage1, *own]):
+            tmp = Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, tmp, True)
+            for sub in ("sub", "build", ".hidden"):
+                (tmp / sub).mkdir()
+                (tmp / sub / "x.sl").write_text("")
+            (tmp / "a.sl").write_text("import stdlib/stdlib.sl\nword main 7 puti cr 0 end\n")
+            watcher = subprocess.Popen([*command, "a.sl", "--watch", "-o", "prog"], cwd=tmp,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            self.addCleanup(watcher.kill)
+            # (a watcher that hangs is stopped: its readline then ends)
+            timer = threading.Timer(180, watcher.kill)
+            timer.start()
+            self.addCleanup(timer.cancel)
+            lines = []
+
+            def until(text: str) -> None:
+                while True:
+                    line = watcher.stdout.readline()
+                    self.assertTrue(line, f"--watch stopped before {text!r}: {lines}")
+                    if line.startswith("[watch]"):
+                        lines.append(line.rstrip("\n"))
+                    if text in line:
+                        return
+
+            until("watching")
+            for changed in ("build/x.sl", ".hidden/x.sl", "sub/x.sl"):
+                (tmp / changed).write_text("# changed\n")
+            until("changed")
+            until("watching")
+            with open(tmp / "a.sl", "a") as source:
+                source.write("# more\n")
+            until("changed")
+            until("watching")
+            watcher.kill()
+            watcher.wait()
+            watcher.stdout.close()
+            logs.append(lines)
+        self.assertEqual(logs[1], logs[0])
+        self.assertIn("[watch] sub/x.sl changed; building again", logs[0])
 
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a

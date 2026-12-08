@@ -308,9 +308,18 @@ source root), `--docs-query` those whose name or comment holds the query.
 runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.
 
-l2c's other options (`--preview`, `--emit-ir`, `--dump-cfg`, `--profile`,
-`--hot-words`, its other backends and its IR, `--repl` and
-`--watch`) are missing.
+`--profile` builds a program that samples where it runs to `l2prof.out`
+(`tools/l2prof.py` reports it); `--hot-words FILE` is read as l2c reads it, but
+l2s inlines only inline words. `--watch` builds, then builds again each time a
+`.sl` file under the source's directory or an `-I` directory changes. `--repl`
+is an interactive prompt on compile-time code: definitions and the stack's
+values stay between inputs, and l2c's commands (`:stack`, `:clear`, `:words`,
+`:doc`, `:effect`, `:quit`) answer as l2c's. Each input runs in a child
+process that carries on as the prompt; when the input fails, its parent (as
+it was before it) carries on with the stack emptied.
+
+l2c's other options (`--preview`, `--emit-ir`, `--dump-cfg`, its other
+backends and its IR) are missing.
 
 ## Tests
 

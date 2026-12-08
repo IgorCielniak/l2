@@ -87,8 +87,12 @@ word heap-init
     # (shared through a memfd, for the helper calling C functions at
     # compile time; private when it cannot be)
     # (mem-fd, 0x200005c0, is in that memory)
+    # (--repl: private, each input's process a copy of the prompt's)
+    0
+    argc for argv argc r@ - 8 * + @ dup strlen "--repl" s= or end
     argv @ 1 2 319 syscall
-    with fd in
+    with repl fd in
+        fd @ 0 >= repl @ and if fd @ 1 3 syscall drop fd -1 ! end
         fd @ 0 >= if
             fd @ 0x51000000 2 77 syscall 0 == if
                 base heap_size 3 0x100001 fd @ 0 sys-mmap base == if
@@ -951,6 +955,239 @@ word clean-temp
             end
             0 exit
         end
+    end
+end
+
+# ---- --watch: build again each time a followed file changes ---------------
+
+# a n -- p: a C string of the bytes
+word c-copy
+    with a n in
+        n @ 1 + ct-alloc
+        with p in
+            a @ p @ n @ copy-bytes
+            p @ n @ + 0 c!
+            p @
+        end
+    end
+end
+
+# a n --: bytes added to the snapshot being taken
+word ws-add
+    with a n in
+        ws-n @ n @ + 8388608 < if
+            a @ ws-buf @ ws-n @ + n @ copy-bytes
+            ws-n ws-n @ n @ + !
+        end
+    end
+end
+
+# p --: the snapshot's line of a file: its path and its time (seconds and
+# nanoseconds)
+word ws-file
+    144 ct-alloc
+    with p st in
+        p @ st @ 2 6 syscall 0 < if ret end
+        ct-tb-n @
+        with s in
+            p @ dup strlen tb-append ' ' tb-byte st @ 88 + @ tb-dec '.' tb-byte
+            st @ 96 + @ 100000000
+            with ns d in
+                9 for
+                    ns @ d @ / 10 % '0' + tb-byte
+                    d d @ 10 / !
+                end
+            end
+            '\n' tb-byte
+            ct-tb s @ + ct-tb-n @ s @ - ws-add
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# p --: the .sl files under the directory p (not through links; its build
+# and hidden directories left out), as l2c follows them
+word ws-walk
+    with p in
+        p @ 0x10000 0 sys-open
+        dup 0 < if drop ret end
+        32768 ct-alloc
+        with fd buf in
+            begin
+                fd @ buf @ 32768 3 217 syscall
+                dup 0 > not if drop break end
+                0
+                with got off in
+                    while off @ got @ < do
+                        buf @ off @ +
+                        with d in
+                            d @ 19 + dup strlen
+                            with na nn in
+                                na @ nn @ "." s= na @ nn @ ".." s= or not if
+                                    p @ na @ nn @ path-in
+                                    with q in
+                                        d @ 18 + c@ 4 == if
+                                            na @ c@ '.' == na @ nn @ "build" s= or not if q @ ws-walk end
+                                        else d @ 18 + c@ 8 == if
+                                            nn @ 3 > if na @ nn @ + 3 - 3 ".sl" s= else 0 end if q @ ws-file end
+                                        end end
+                                    end
+                                end
+                            end
+                            off off @ d @ 16 + @ 0xffff band + !
+                        end
+                    end
+                end
+            again
+            fd @ sys-close drop
+        end
+    end
+end
+
+# src buf -- n: the snapshot (in buf) of the files followed: those under the
+# source's directory and the -I directories, and the source
+word ws-take
+    ct-free @
+    with src buf mark in
+        ws-buf buf @ ! ws-n 0 !
+        src @ str-text
+        with a n in
+            n @ for
+                a @ r@ 1 - + c@ '/' == if a @ r@ 1 - c-copy ws-walk break end
+            end
+        end
+        nincs @ 2 > if
+            nincs @ 2 - for
+                nincs @ r@ - incs entry dup @ swap 8 + @ c-copy ws-walk
+            end
+        end
+        ws-buf @ ws-n @ src @ str-text ct-tb-n @
+        with sa sn pa pn s in
+            pa @ pn @ tb-append ' ' tb-byte
+            sa @ sn @ ct-tb s @ + ct-tb-n @ s @ - has-text? not if
+                ct-tb-n s @ !
+                src @ str-text c-copy ws-file
+            end
+            ct-tb-n s @ !
+        end
+        ct-free mark @ !
+        ws-n @
+    end
+end
+
+# a n b m -- a2 n2: the path of the first line of a (a snapshot) not in b
+# (0 0: none)
+word ws-changed
+    with a n b m in
+        0
+        with i in
+            while i @ n @ < do
+                i @
+                while dup n @ < if a @ over + c@ '\n' != else 0 end do 1 + end
+                with e in
+                    b @ m @ a @ i @ + e @ i @ - 1 + has-text? not if
+                        a @ i @ + e @ i @ -
+                        with la ln in
+                            ln @ for
+                                la @ r@ 1 - + c@ ' ' == if la @ r@ 1 - ret end
+                            end
+                            la @ ln @ ret
+                        end
+                    end
+                    i e @ 1 + !
+                end
+            end
+        end
+        0 0
+    end
+end
+
+# --: --watch: the build (l2s again, without --watch), then again each time
+# a followed file changes, until interrupted, as l2c's
+word watch-run
+    in-path @ dup strlen
+    with ia il in
+        ct-tb-n @
+        with s in
+            ia @ c@ '/' != if
+                s @ ct-tb + 4096 2 79 syscall 0 > if
+                    while ct-tb ct-tb-n @ + c@ 0 != do ct-tb-n ct-tb-n @ 1 + ! end
+                    '/' tb-byte
+                end
+            end
+            ia @ il @ tb-append
+            s @ tb-take norm-path
+        end
+    end
+    8388608 ct-alloc 8388608 ct-alloc
+    argc 1 + 8 * ct-alloc 0 "/proc/self/exe" c-copy 4096 ct-alloc 16 ct-alloc
+    with src seen now cv k exe cwd ts in
+        argc for
+            argv argc r@ - 8 * + @
+            dup dup strlen "--watch" s= if drop else cv @ k @ 8 * + swap ! k k @ 1 + ! end
+        end
+        cv @ k @ 8 * + 0 !
+        cwd @ 4096 2 79 syscall drop
+        begin
+            src @ seen @ ws-take
+            with sn in
+                0
+                sn @ for seen @ sn @ r@ - + c@ '\n' == if 1 + end end
+                with files in
+                    0 57 syscall
+                    dup 0 == if
+                        drop exe @ cv @ argv argc 1 + 8 * + 3 59 syscall drop
+                        127 1 60 syscall
+                    end
+                    ts @ 0 !
+                    ts @ 2 0 0 4 61 syscall drop
+                    ts @ @ 0xffff band
+                    dup 0x7f band 0 == if 8 shr 255 band else 0x7f band 128 + end
+                    ct-tb-n @
+                    with code s in
+                        code @ 0 == if "[watch] built; watching " tb-append else
+                            "[watch] failed (" tb-append code @ tb-dec "); watching " tb-append
+                        end
+                        files @ tb-dec " file(s)\n" tb-append
+                        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+                        ct-tb-n s @ !
+                    end
+                    0 0
+                    with ca cn in
+                        begin
+                            ts @ 0 ! ts @ 8 + 300000000 !
+                            ts @ 0 2 35 syscall drop
+                            src @ now @ ws-take
+                            with nn in
+                                nn @ sn @ != if 1 else
+                                    now @ nn @ seen @ sn @ s= not
+                                end
+                                if
+                                    now @ nn @ seen @ sn @ ws-changed
+                                    dup 0 == if 2drop seen @ sn @ now @ nn @ ws-changed end
+                                    cn swap ! ca swap !
+                                end
+                            end
+                            ca @ if break end
+                        again
+                        ct-tb-n @
+                        with s in
+                            cwd @ dup strlen
+                            with da dn in
+                                cn @ dn @ > if
+                                    ca @ dn @ da @ dn @ s= ca @ dn @ + c@ '/' == and if
+                                        ca ca @ dn @ + 1 + ! cn cn @ dn @ - 1 - !
+                                    end
+                                end
+                            end
+                            "[watch] " tb-append ca @ cn @ tb-append " changed; building again\n" tb-append
+                            1 ct-tb s @ + ct-tb-n @ s @ - write-all
+                            ct-tb-n s @ !
+                        end
+                    end
+                end
+            end
+        again
     end
 end
 
@@ -6934,8 +7171,9 @@ word put-def-label
     end
 end
 
-# The labels of the definitions not seen: w_ becomes R and a letter for
-# each earlier definition of the name.
+# The labels of the definitions not seen: w_ becomes ? and a letter for
+# each earlier definition of the name (? first: never a register's or an
+# instruction's name, as Rax and Ret were).
 word rename-labels
     nwords @ for
         nwords @ r@ - 128 * dict +
@@ -6948,7 +7186,7 @@ word rename-labels
                         "too many definitions of a name" die
                     end
                     obuf @ e @ 88 + @ +
-                    dup 'R' c!
+                    dup '?' c!
                     1 + k @ 26 < if
                         k @ 'a' +
                     else
@@ -6965,7 +7203,7 @@ end
 
 word new-label labels @ dup 1 + labels swap ! end
 
-word put-label "L" type put-dec end
+word put-label "L_" type put-dec end
 
 word def-label put-label ":" say end
 
@@ -9109,6 +9347,12 @@ inline word cv-def 0x20000db8 end       # file, line)
 inline word cv-file 0x20000dc0 end
 inline word cv-line 0x20000dc8 end
 inline word cv-kept 0x20000dd0 end      # the points of words main reaches
+inline word opt-prof 0x20000dd8 end     # --profile
+inline word opt-watch 0x20000de0 end    # --watch, and the snapshot being
+inline word ws-buf 0x20000de8 end       # taken of the files it follows
+inline word ws-n 0x20000df0 end
+inline word opt-repl 0x20000df8 end     # --repl, and its inputs run so far
+inline word repl-n 0x20000e00 end
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -22724,7 +22968,7 @@ word value-option?
         a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
         a @ n @ "--verbose" s= or a @ n @ "--temp-dir" s= or a @ n @ "--docs-query" s= or
-        a @ n @ "--ct-break" s= or
+        a @ n @ "--ct-break" s= or a @ n @ "--hot-words" s= or
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
@@ -22769,6 +23013,14 @@ word long-value
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
+        # (l2c inlines the words it lists; l2s inlines only inline words)
+        oa @ on @ "--hot-words" s= if
+            va @ file-read drop 0 == if
+                2 "[error] --hot-words: cannot read " write-all 2 va @ vn @ write-all 2 "\n" write-all
+                1 exit
+            end
+            ret
+        end
         oa @ on @ "--ct-break" s= if
             ct-breaks @ 0 == if list-make ct-breaks swap ! end
             ct-breaks @ 1 va @ vn @ ct-str list-push ret
@@ -22806,6 +23058,9 @@ word long-option?
         a @ n @ "--pie" s= if opt-pie 1 ! 1 ret end
         a @ n @ "--debug" s= if opt-debug 1 ! 1 ret end
         a @ n @ "--coverage" s= if opt-cov 1 ! 1 ret end
+        a @ n @ "--profile" s= if opt-prof 1 ! 1 ret end
+        a @ n @ "--watch" s= if opt-watch 1 ! 1 ret end
+        a @ n @ "--repl" s= if opt-repl 1 ! 1 ret end
         a @ n @ "--dbg" s= if opt-dbg 1 ! 1 ret end
         a @ n @ "--docs" s= if docs-option end
         a @ n @ "--docs-html" s= a @ n @ "--docs-serve" s= or if
@@ -23197,6 +23452,7 @@ word put-check-routines
         rt-rstack-fail
     end
     opt-cov @ opt-lib @ not and if put-coverage-routine end
+    opt-prof @ opt-lib @ not and if put-profile-routine end
     # (a library's words check their stacks too; the rest is a program's)
     opt-lib @ if
         opt-ds @ if
@@ -23233,6 +23489,60 @@ word put-start-checks
     opt-cov @ if
         "    call __l2_install_coverage" say
     end
+    opt-prof @ if
+        "    call __l2_install_profiler" say
+    end
+end
+
+# --: --profile's start: l2prof.out gets the address the program runs at
+# (8 bytes) each millisecond of its CPU time (a SIGPROF timer), as l2c's
+word put-profile-routine
+    "__l2_install_profiler:" say
+    "    lea rdi, [rel __l2_prof_path]" say
+    "    mov rsi, 577" say
+    "    mov rdx, 420" say
+    "    mov rax, 2" say
+    "    syscall" say
+    "    mov [rel __l2_prof_fd], rax" say
+    "    sub rsp, 32" say
+    "    lea rax, [rel __l2_prof_handler]" say
+    "    mov [rsp], rax" say
+    "    mov rax, 0x14000004" say
+    "    mov [rsp + 8], rax" say
+    "    lea rax, [rel __l2_prof_restorer]" say
+    "    mov [rsp + 16], rax" say
+    "    mov qword [rsp + 24], 0" say
+    "    mov rdi, 27" say
+    "    mov rsi, rsp" say
+    "    xor edx, edx" say
+    "    mov r10, 8" say
+    "    mov rax, 13" say
+    "    syscall" say
+    "    mov qword [rsp], 0" say
+    "    mov qword [rsp + 8], 1000" say
+    "    mov qword [rsp + 16], 0" say
+    "    mov qword [rsp + 24], 1000" say
+    "    mov rdi, 2" say
+    "    mov rsi, rsp" say
+    "    xor edx, edx" say
+    "    mov rax, 38" say
+    "    syscall" say
+    "    add rsp, 32" say
+    "    ret" say
+    "__l2_prof_restorer:" say
+    "    mov rax, 15" say
+    "    syscall" say
+    "__l2_prof_handler:" say
+    "    push qword [rdx + 168]" say
+    "    mov rdi, [rel __l2_prof_fd]" say
+    "    mov rsi, rsp" say
+    "    mov rdx, 8" say
+    "    mov rax, 1" say
+    "    syscall" say
+    "    add rsp, 8" say
+    "    ret" say
+    "__l2_prof_path:" say
+    "    db \"l2prof.out\", 0" say
 end
 
 # -- n: the bytes of --coverage's counters (whole pages; one more for the
@@ -24452,13 +24762,13 @@ end
 # ---- Naming call sites: the program's functions (from nm), by address
 
 # addr n -- addr' n': a word's name from its label, as l2c's lk_demangle
-# (w_, or a renamed definition's R and a letter, taken off; a _ before a
+# (w_, or a renamed definition's ? and a letter, taken off; a _ before a
 # digit too; _ and two lowercase hex digits of a byte not a letter, digit or
 # _ undone); another label as it is
 word lk-demangle
     with a n in
         n @ 2 > if a @ 2 "w_" s= else 0 end
-        n @ 2 > if a @ c@ 'R' == a @ 1 + c@ alpha? and else 0 end or
+        n @ 2 > if a @ c@ '?' == a @ 1 + c@ alpha? and else 0 end or
         not if
             a @ n @ ret
         end
@@ -28093,6 +28403,422 @@ word compile-time-now
     end
 end
 
+# ---- --repl: an interactive prompt on compile-time code --------------------
+
+# --: compile-time code's stack, as l2c prints it: [1 "text" <value>]
+word tb-ct-values
+    '[' tb-byte
+    ct-sp @ ct-stack - 16 /
+    with nv in
+        nv @ for
+            nv @ r@ -
+            with i in
+                i @ if ' ' tb-byte end
+                ct-stack i @ 16 * +
+                with v in
+                    v @ @ 0 == if v @ 8 + @ tb-dec else
+                    v @ @ 1 == if '"' tb-byte v @ 8 + @ str-text tb-append '"' tb-byte else
+                        "<value>" tb-append
+                    end end
+                end
+            end
+        end
+    end
+    ']' tb-byte
+end
+
+# a n --: text to stdout
+word out-text
+    with a n in 1 a @ n @ write-all end
+end
+
+# a n name-a name-n --: source text compiled as a file of that name
+word compile-text
+    with a n na nn in
+        nfiles @ files entry
+        dup na @ ! dup 8 + nn @ ! dup 16 + 0 ! dup 24 + 0 ! dup 48 + 0 ! dup 56 + 0 !
+        nfiles nfiles @ 1 + !
+        src-free @
+        with rec start in
+            a @ start @ n @ copy-bytes
+            src-free src-free @ n @ + !
+            rec @ 32 + src-free @ !
+            rec @ 40 + start @ !
+            cur @ src-end @ lineno @ file @ mfloor @
+            with oc oe ol of omf in
+                cur start @ ! src-end src-free @ ! lineno 1 ! file rec @ ! mfloor mdepth @ !
+                start @ src-free @ preprocess
+                lex-prescan
+                compile-top
+                cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
+            end
+        end
+        dg-errs @ 0 > if dg-finish end
+    end
+end
+
+# a n -- depth: the definitions and blocks the text leaves open, as l2c
+# counts them
+word repl-depth
+    0 0 0 0
+    with a n depth ins ts i in
+        while i @ n @ <= do
+            i @ n @ < if a @ i @ + c@ else 0 end
+            with c in
+                c @ 0 == c @ ' ' == or c @ '\n' == or c @ '\t' == or c @ '\r' == or
+                ins @ not c @ '#' == and if
+                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                    drop 1
+                    c 0 !
+                end
+                c @ '"' == if
+                    i @ 0 == if 1 else a @ i @ + 1 - c@ '\\' != end if ins ins @ not ! end
+                end
+                ins @ or if
+                    i @ ts @ > if
+                        a @ ts @ + i @ ts @ -
+                        with ta tn in
+                            ta @ tn @ "word" s= ta @ tn @ "if" s= or ta @ tn @ "for" s= or ta @ tn @ "while" s= or
+                            ta @ tn @ "begin" s= or ta @ tn @ "with" s= or ta @ tn @ "match" s= or ta @ tn @ "{" s= or
+                            if depth depth @ 1 + ! else
+                                ta @ tn @ "end" s= ta @ tn @ "again" s= or ta @ tn @ "}" s= or if
+                                    depth depth @ 1 - !
+                                end
+                            end
+                        end
+                    end
+                    ts i @ 1 + !
+                end
+            end
+            i i @ 1 + !
+        end
+        depth @
+    end
+end
+
+# line-a line-n key-a key-n name-a name-n -- flag: the line defines the
+# name with the keyword (a space, a tab or the line's end after it)
+word def-line?
+    with la ll ka kn wa wn in
+        ll @ kn @ wn @ + < if 0 ret end
+        la @ kn @ ka @ kn @ s= not if 0 ret end
+        la @ kn @ + wn @ wa @ wn @ s= not if 0 ret end
+        ll @ kn @ wn @ + == if 1 ret end
+        la @ kn @ wn @ + + c@ dup ' ' == swap '\t' == or
+    end
+end
+
+# name-a name-n -- path line: where the stdlib defines the word (its word,
+# :asm or macro line; 0 0: nowhere)
+word repl-find
+    0 0
+    with wa wn rp rl in
+        1 incs entry dup @ swap 8 + @
+        list-make
+        with da dn files in
+            dn @ ct-alloc
+            with p in
+                da @ p @ dn @ 1 - copy-bytes
+                p @ dn @ + 1 - 0 c!
+                p @ files @ sl-files
+            end
+            files @ sort-strings
+            files @ @ for
+                rp @ 0 == if
+                    files @ files @ @ r@ - list-text drop
+                    with path in
+                        path @ file-read 0 0
+                        with ta tn i ln in
+                            while i @ tn @ < rp @ 0 == and do
+                                i @
+                                while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                                with e in
+                                    ln ln @ 1 + !
+                                    ta @ i @ + e @ i @ -
+                                    with la ll in
+                                        la @ ll @ "inline word " wa @ wn @ def-line?
+                                        la @ ll @ "word " wa @ wn @ def-line? or
+                                        la @ ll @ ":asm " wa @ wn @ def-line? or
+                                        la @ ll @ "macro " wa @ wn @ def-line? or
+                                        if rp path @ ! rl ln @ ! end
+                                    end
+                                    i e @ 1 + !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        rp @ rl @
+    end
+end
+
+# cmd-a cmd-n word-a word-n --: :doc (the comment lines above the
+# definition, nearest first, as l2c's) or :effect (its [...] -> [...])
+word repl-doc
+    with ca cn wa wn in
+        wa @ wn @ find-name 0 == if
+            "word '" out-text wa @ wn @ out-text "' not found\n" out-text ret
+        end
+        wa @ wn @ repl-find
+        with path dl in
+            path @ 0 == if "no source for '" out-text wa @ wn @ out-text "'\n" out-text ret end
+            path @ file-read
+            with ta tn in
+                # (the starts of the lines before the definition's)
+                dl @ 8 * ct-alloc 0 0
+                with starts k i in
+                    while k @ dl @ < i @ tn @ < and do
+                        starts @ k @ 8 * + i @ !
+                        k k @ 1 + !
+                        while i @ tn @ < if ta @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                        i i @ 1 + !
+                    end
+                    ca @ cn @ ":effect" s= 0 0
+                    with eff found stop in
+                        dl @ 1 - for
+                            stop @ not if
+                                starts @ r@ 1 - 8 * + @
+                                dup
+                                while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                                over - swap ta @ + swap
+                                with la ll in
+                                    while ll @ 0 > if la @ c@ dup ' ' == swap '\t' == or else 0 end do
+                                        la la @ 1 + ! ll ll @ 1 - !
+                                    end
+                                    ll @ 0 == if 1 else la @ c@ '#' != end if
+                                        stop 1 !
+                                    else
+                                        la la @ 1 + ! ll ll @ 1 - !
+                                        eff @ if
+                                            0
+                                            ll @ for la @ ll @ + r@ - c@ '[' == over 0 == and if drop ll @ r@ - 1 + end end
+                                            with b in
+                                                b @ if
+                                                    la @ b @ 1 - + ll @ b @ - 1 +
+                                                    with ba bn in
+                                                        ba @ bn @ "->" has-text? if
+                                                            ba @ bn @ out-text "\n" out-text
+                                                            found 1 ! stop 1 !
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        else
+                                            while ll @ 0 > if la @ c@ ' ' == else 0 end do la la @ 1 + ! ll ll @ 1 - ! end
+                                            la @ ll @ out-text "\n" out-text
+                                            found 1 !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        found @ not if
+                            "no " out-text ca @ 1 + cn @ 1 - out-text " comment for '" out-text
+                            wa @ wn @ out-text "'\n" out-text
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# a n --: :words [filter]: the defined words' names, sorted
+word repl-words
+    list-make
+    with fa fn l in
+        nwords @ for
+            nwords @ r@ - 128 * dict +
+            with e in
+                e @ @ e @ 8 + @
+                with na nn in
+                    nn @ 0 > nn @ 2 < if 1 else na @ 2 "__" s= not end and
+                    fn @ 0 == if 1 else na @ nn @ fa @ fn @ has-text? end and
+                    e @ 80 + @ and if
+                        l @ 1 na @ nn @ ct-str list-push
+                    end
+                end
+            end
+        end
+        l @ sort-strings
+        ct-tb-n @ 0 0
+        with s pa pn in
+            l @ @ for
+                l @ l @ @ r@ - list-text
+                with na nn in
+                    na @ nn @ pa @ pn @ s= not if
+                        ct-tb-n @ s @ > if ' ' tb-byte end
+                        na @ nn @ tb-append
+                        pa na @ ! pn nn @ !
+                    end
+                end
+            end
+            '\n' tb-byte
+            ct-tb s @ + ct-tb-n @ s @ - out-text
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# a n --: an input that is L2: definitions compiled; the rest run as a
+# word, on the stack the earlier inputs left
+word repl-eval
+    with a n in
+        0
+        with i in
+            while i @ n @ < if a @ i @ + c@ dup ' ' == over '\t' == or swap '\n' == or else 0 end do i i @ 1 + ! end
+            i @
+            while dup n @ < if a @ over + c@ dup ' ' == over '\t' == or swap '\n' == or not else 0 end do 1 + end
+            i @ - a @ i @ + swap
+        end
+        with fa fn in
+            fa @ fn @ "word" s= fa @ fn @ "inline" s= or fa @ fn @ ":asm" s= or fa @ fn @ "macro" s= or
+            fa @ fn @ "import" s= or fa @ fn @ "const" s= or fa @ fn @ "extern" s= or fa @ fn @ "struct" s= or
+            fa @ fn @ "variable" s= or fa @ fn @ "flags" s= or fa @ fn @ "callback" s= or
+            if
+                a @ n @ "<repl>" compile-text ret
+            end
+        end
+        repl-n repl-n @ 1 + !
+        ct-tb-n @
+        with s in
+            "__repl_" tb-append repl-n @ tb-dec
+            s @ tb-take
+        end
+        ct-tb-n @
+        with nm s in
+            "word " tb-append nm @ str-text tb-append '\n' tb-byte a @ n @ tb-append "\nend\n" tb-append
+            s @ tb-take str-text "<repl>" compile-text
+            nm @ str-text find-name
+            with e in
+                e @ if
+                    ct-floor @ ct-args @ ct-eb-base @ emit-direct @
+                    with ofl oargs oeb odir in
+                        ct-floor ct-stack !
+                        ct-args 0 ! emit-direct 0 !
+                        ct-eb-base ct-eb-n @ !
+                        e @ ct-call
+                        ct-eb-n ct-eb-base @ !
+                        ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ ! emit-direct odir @ !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# -- a n: a line of stdin, without its end (n -1: none left); read a byte
+# at a time, so an input a failed child read is read again by its parent
+word repl-line
+    ct-tb-n @ 0
+    with s got in
+        begin
+            0 ct-tb ct-tb-n @ + 1 sys-read
+            1 < if
+                got @ not if ct-tb-n s @ ! 0 -1 ret end
+                break
+            end
+            got 1 !
+            ct-tb ct-tb-n @ + c@ '\n' == if break end
+            ct-tb-n ct-tb-n @ 1 + !
+        again
+        s @ tb-take str-text
+        while dup 0 > if over over + 1 - c@ '\r' == else 0 end do 1 - end
+    end
+end
+
+# --: --repl: the prompt, as l2c's: definitions and the stack's values stay
+# between inputs, a definition or block goes on until it is closed.  Each
+# input runs in a child process that goes on as the prompt when it
+# succeeds; when it fails (an error ends l2s) its parent, as it was before
+# the input, goes on.
+word repl-run
+    "import stdlib.sl\n" "<repl>" compile-text
+    "[repl] L2 interactive (l2s) - :help lists the commands, :quit leaves\n" out-text
+    ct-tb-n @ 0 0
+    with s pa pn in
+        begin
+            pn @ if "... " else "l2> " end out-text
+            repl-line
+            with la ln in
+                ln @ 0 < if "\n" out-text 0 exit end
+                0
+                while dup ln @ < if la @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                with t in
+                    pn @ 0 == t @ ln @ < and if la @ t @ + c@ ':' == else 0 end if
+                        la @ t @ + ln @ t @ -
+                        with ca cn in
+                            0
+                            while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or not else 0 end do 1 + end
+                            with cl in
+                                cl @
+                                while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or else 0 end do 1 + end
+                                dup
+                                while dup cn @ < if ca @ over + c@ dup ' ' == swap '\t' == or not else 0 end do 1 + end
+                                over - swap ca @ + swap
+                                with aa an in
+                                    ca @ cl @ ":quit" s= ca @ cl @ ":q" s= or if 0 exit end
+                                    ca @ cl @ ":help" s= if
+                                        "  :stack           the values on the stack\n  :clear           empty the stack\n" out-text
+                                        "  :words [filter]  the defined words\n  :doc <word>      its documentation comment\n" out-text
+                                        "  :effect <word>   its stack effect\n  :quit | :q       leave\n" out-text
+                                        "  anything else is L2: definitions stay, values stay on the stack\n" out-text
+                                    else ca @ cl @ ":stack" s= if
+                                        ct-tb-n @
+                                        with q in
+                                            tb-ct-values '\n' tb-byte
+                                            ct-tb q @ + ct-tb-n @ q @ - out-text
+                                            ct-tb-n q @ !
+                                        end
+                                    else ca @ cl @ ":clear" s= if
+                                        ct-sp ct-stack !
+                                    else ca @ cl @ ":words" s= if
+                                        aa @ an @ repl-words
+                                    else ca @ cl @ ":doc" s= ca @ cl @ ":effect" s= or if
+                                        ca @ cl @ aa @ an @ repl-doc
+                                    else
+                                        "[repl] unknown command " out-text ca @ cl @ out-text " (:help lists them)\n" out-text
+                                    end end end end end
+                                end
+                            end
+                        end
+                    else
+                        # (the pending input: its own buffer, past the builder's)
+                        pa @ 0 == if 1048576 ct-alloc pa swap ! end
+                        pn @ ln @ + 1 + 1048576 < if
+                            la @ pa @ pn @ + ln @ copy-bytes
+                            pa @ pn @ + ln @ + '\n' c!
+                            pn pn @ ln @ + 1 + !
+                        end
+                        pa @ pn @ repl-depth 0 > not if
+                            0 57 syscall
+                            dup 0 == if
+                                drop
+                                pa @ pn @ repl-eval
+                                pn 0 !
+                            else
+                                # (the parent waits: the child's end is the
+                                # REPL's; its failure, this input's)
+                                16 ct-alloc
+                                with pid st in
+                                    st @ 0 !
+                                    pid @ st @ 0 0 4 61 syscall drop
+                                    st @ @ 0x7f band 0 == st @ @ 8 shr 255 band 0 == and if 0 exit end
+                                    # (the input failed: the stack emptied, as l2c's)
+                                    ct-sp ct-stack !
+                                    pn 0 !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        again
+    end
+end
+
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
@@ -28259,9 +28985,9 @@ end
 # expansion: one of its own)
 word put-user-label
     lab-x @ if
-        "LX" type lab-x @ put-dec
+        "L_X" type lab-x @ put-dec
     else
-        "L" type wordno @ put-dec
+        "L_" type wordno @ put-dec
     end
     "_" type tok @ tok-len @ put-mangled
 end
@@ -29743,6 +30469,9 @@ word epilogue
         "alignb 16" say
         "__l2_crash_stack: resb 16384" say
     end
+    opt-prof @ opt-lib @ not and if
+        "__l2_prof_fd: resq 1" say
+    end
     opt-cov @ opt-lib @ not and if
         "alignb 4096" say
         "__l2_cov: resb " type cov-size put-dec nl
@@ -29832,6 +30561,14 @@ word usage
     "  --coverage          the program records the source lines it reaches in" say
     "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py," say
     "                      l2 cov report it)" say
+    "  --profile           the program samples where it runs each millisecond of" say
+    "                      its CPU time to l2prof.out (tools/l2prof.py reports it)" say
+    "  --repl              an interactive prompt: definitions and the values left" say
+    "                      on the stack stay between inputs (:help in it)" say
+    "  --watch             build, then build again each time a .sl file under the" say
+    "                      source's directory or an -I directory changes" say
+    "  --hot-words FILE    accepted for l2c's profile-guided inlining (l2s inlines" say
+    "                      only inline words); FILE must be readable" say
     "  --pie               a position-independent executable (loaded at a random" say
     "                      address; linked by ld with the dynamic loader)" say
     "  --libc              the C library starts the program (its main calls the" say
@@ -30279,6 +31016,8 @@ word main
             "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
         end
         input @ in-path swap !
+        opt-watch @ input @ 0 != and if watch-run end
+        opt-repl @ if repl-run end
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if
             out-path @ c@ '-' == out-path @ 1 + c@ 0 == and asm-out swap !

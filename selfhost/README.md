@@ -219,15 +219,18 @@ graph before the parse (its ifdef, define and flags lines read as it reads
 them), `word.compile.begin`, `compile` and `word.compile.end` of each word and
 `:asm` word, `definition.candidates.changed` and `definition.selection.changed`
 as a definition is registered (a const at its first use, as l2c's macro) and as
-the macros never expanded are unregistered after the parse, `rewrite.applied`,
+the macros never expanded are unregistered after the parse, `macro.expansion`
+of each expansion of a macro, a const or a macro of code (its tokens with
+their origins and expansion frames), `rewrite.applied`,
 `compiler.error`, `compile.begin`, the optimization passes' markers,
 `dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
 reachable, so they agree with `-O0`) and `compile.end`; `repr` gives l2c's
 JSON.  `--events-stream PATH` writes each event as l2c's JSON line,
 `--events-filter` limits them, `ct-event-stream-enabled?` and `-set-enabled`
-pause it.  l2c's `macro.expansion`, `ct.execute.*`,
-`compile.diagnostic` and `emit.section` events are not published, the tokens'
-expansion chains are empty, and a definition compile-time code or a macro
+pause it.  l2c's `ct.execute.*`,
+`compile.diagnostic` and `emit.section` events are not published, a token's
+expansion chain has only its innermost macro's frame, the tokens a macro of
+code emits have no origin, and a definition compile-time code or a macro
 generates has no source origin. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
 `ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
 does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.

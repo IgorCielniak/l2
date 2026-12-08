@@ -597,7 +597,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         """--events-stream writes l2c's events: the import graph's walk, the
         parse's (each definition
         begun, ended and registered, a const at its first use, the unused
-        macros unregistered after the parse, rewrites, errors) and
+        macros unregistered after the parse, macro expansions, rewrites,
+        errors) and
         compile.begin and compile.end, as tools/c_events_parity.py compares
         them (no timestamps, durations or handle ids), and with -O0 (no
         optimizer to make words reachable) dce.eliminate; --events-filter
@@ -607,7 +608,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         events = {"import.begin", "import.end", "word.compile.begin", "compile", "word.compile.end",
                   "definition.candidates.changed",
                   "definition.selection.changed", "compile.begin", "compile.end", "rewrite.applied",
-                  "compiler.error"}
+                  "compiler.error", "macro.expansion"}
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         (tmp / "defs.sl").write_text(textwrap.dedent("""\
@@ -652,7 +653,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 (tmp, ["defs.sl", "--events-filter", "compile.*, definition.selection.*"], None),
                 (ROOT / "tests" / "general", ["flags_pragma.sl"], {"import.begin", "import.end"}),
                 (ROOT / "tests" / "general", ["define_directive.sl"], {"import.begin", "import.end"}),
-                (ROOT / "tests" / "general", ["import_empty_target.sl"], {"import.begin", "import.end"})]
+                (ROOT / "tests" / "general", ["import_empty_target.sl"], {"import.begin", "import.end"}),
+                (ROOT / "tests" / "ct", ["ct_number_to_text.sl"], {"macro.expansion"})]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)

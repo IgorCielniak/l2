@@ -2622,7 +2622,9 @@ end
 # token --
 word ev-json-token
     with v in
-        "{\"expansion_chain\":[],\"kind\":\"Token\",\"lexeme\":" tb-append
+        "{\"expansion_chain\":[" tb-append
+        v @ xm-frame-of dup if 8 swap ev-json else drop end
+        "],\"kind\":\"Token\",\"lexeme\":" tb-append
         v @ @ str-text tb-json
         ",\"origin\":" tb-append v @ token-origin-map ev-json-origin
         '}' tb-byte
@@ -2635,6 +2637,15 @@ word ev-json-map
         m @ "path" map-has-key? m @ "start_line" map-has-key? and if m @ ev-json-origin ret end
         m @ "event-subscription" map-lookup 2 pick 0 == and if
             nip "{\"id\":" tb-append tb-dec ",\"kind\":\"EventSubscriptionHandle\"}" tb-append ret
+        end
+        drop drop
+        m @ "expansion-frame" map-lookup 2 pick 0 == and if
+            drop drop
+            "{\"call_site\":" tb-append m @ "call-site" ev-json-field
+            ",\"definition_origin\":" tb-append m @ "definition-origin" ev-json-field
+            ",\"frame_kind\":" tb-append m @ "kind" ev-json-field
+            ",\"kind\":\"ExpansionFrame\",\"name\":" tb-append m @ "name" ev-json-field
+            '}' tb-byte ret
         end
         drop drop
         m @ "parser-checkpoint" map-lookup 2 pick 0 == and if
@@ -6865,6 +6876,9 @@ word call-entry
             end
             kind @ 1 == if
                 e @ const-announce
+                "macro.expansion" ev-wanted? if
+                    e @ tok @ tok-len @ e @ 40 + @ dup e @ 48 + @ + macro-event
+                end
                 e @ 32 + 4 !
                 tok e @ 40 + @ !
                 tok-len e @ 48 + @ !
@@ -8495,7 +8509,7 @@ word put-argument
             params @ @ r@ -
             with i in
                 params @ 8 + i @ 16 * + dup @ swap 8 + @ a @ n @ s= if
-                    args @ i @ 16 * + dup @ swap 8 + @ pool-append
+                    args @ i @ 16 * + dup @ swap 8 + @ over over xm-note pool-append
                     ret
                 end
             end
@@ -8509,8 +8523,9 @@ word expand-macro
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
-        e @ 56 + @ pool-free @
-        with params args in
+        "macro.expansion" ev-wanted? xm-on swap !
+        e @ 56 + @ pool-free @ tok @ tok-len @
+        with params args ta tn in
             params @ @ for
                 token
                 tok-len @ 0 == if
@@ -8532,6 +8547,7 @@ word expand-macro
                             dup '`' == over '$' == or swap '\\' == or if
                                 p p @ 1 + ! n n @ 1 - !
                             end
+                            p @ 1 xm-note
                             p @ c@ pool-byte
                             p p @ 1 + ! n n @ 1 - !
                         else
@@ -8548,15 +8564,186 @@ word expand-macro
                                     s @ len @ params @ args @ put-argument
                                 end
                             else
+                                p @ 1 xm-note
                                 c @ pool-byte
                                 p p @ 1 + ! n n @ 1 - !
                             end
                         end
                     end
                 end
+                xm-on @ if
+                    xm-on 0 !
+                    e @ ta @ tn @ start @ pool-free @ macro-event
+                end
                 start @ pool-free @ push-input
             end
         end
+    end
+end
+
+# ---- macro.expansion -------------------------------------------------------
+# As l2c's: each expansion of a macro of text is told with the macro's name,
+# the place it was called, and the tokens it gave, each with its origin
+# (the place in the source its text came from: the macro's body, or the
+# argument given) and its expansion frame.  While the event is wanted, the
+# bytes an expansion copies into the pool are mapped to where they came
+# from.
+
+inline word xm-tab 0x20000cc0 end       # the pool's copied runs: start,
+inline word xm-n 0x20000cc8 end         # length, source (24 bytes each)
+inline word xm-on 0x20000cd0 end        # an expansion being mapped
+inline word xm-ch 0x20000cd8 end        # tokens' frames: token, frame (16
+inline word xm-chn 0x20000ce0 end       # bytes each)
+inline word xm-ct 0x20000ce8 end        # a macro of code about to run: its
+inline word xm-ta 0x20000cf0 end        # entry and the token that called it
+inline word xm-tn 0x20000cf8 end
+
+# src n --: the next n bytes the pool takes are copied from src
+word xm-note
+    xm-on @ 0 == if drop drop ret end
+    with s n in
+        xm-tab @ 0 == if 65536 24 * ct-alloc xm-tab swap ! end
+        xm-n @ if
+            xm-tab @ xm-n @ 1 - 24 * +
+            with t in
+                t @ @ t @ 8 + @ + pool-free @ == t @ 16 + @ t @ 8 + @ + s @ == and if
+                    t @ 8 + t @ 8 + @ n @ + ! ret
+                end
+            end
+        end
+        xm-n @ 65536 < if
+            xm-tab @ xm-n @ 24 * +
+            with t in t @ pool-free @ ! t @ 8 + n @ ! t @ 16 + s @ ! end
+            xm-n xm-n @ 1 + !
+        end
+    end
+end
+
+# addr -- addr: where the byte was copied from, through each expansion
+word xm-src
+    with a in
+        64
+        with k in
+            while k @ 0 > if a @ pool >= a @ pool-free @ < and else 0 end do
+                k k @ 1 - !
+                0
+                with hit in
+                    xm-n @ for
+                        hit @ 0 == if
+                            xm-tab @ r@ 1 - 24 * +
+                            with t in
+                                a @ t @ @ >= a @ t @ @ t @ 8 + @ + < and if
+                                    hit 1 !
+                                    a t @ 16 + @ a @ t @ @ - + !
+                                end
+                            end
+                        end
+                    end
+                    hit @ 0 == if k 0 ! end
+                end
+            end
+        end
+        a @
+    end
+end
+
+# addr n -- kind payload: the origin of the text (where its bytes came
+# from; nil when that is in no file)
+word xm-origin
+    with a n in
+        a @ xm-src
+        dup addr-file
+        with s f in
+            f @ 0 == if 7 0 ret end
+            f @ 40 + @ f @ file-abs-path norm-path s @ f @ 40 + @ - dup n @ + text-origin
+            8 swap
+        end
+    end
+end
+
+# token -- frame: a macro token's expansion frame (0: none)
+word xm-frame-of
+    with v in
+        xm-chn @ for
+            xm-ch @ r@ 1 - 16 * +
+            dup @ v @ == if 8 + @ ret end
+            drop
+        end
+        0
+    end
+end
+
+# token frame --
+word xm-frame-add
+    with v fr in
+        xm-ch @ 0 == if 65536 16 * ct-alloc xm-ch swap ! end
+        xm-chn @ 65536 < if
+            xm-ch @ xm-chn @ 16 * +
+            with t in t @ v @ ! t @ 8 + fr @ ! end
+            xm-chn xm-chn @ 1 + !
+        end
+    end
+end
+
+# entry trig-addr trig-n start end --: macro.expansion published, the
+# expansion's text start to end
+word macro-event
+    with e ta tn s en in
+        map-make
+        with fr in
+            fr @ "expansion-frame" 0 1 map-sput
+            fr @ "kind" 1 "macro" ct-str map-sput
+            fr @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+            fr @ "call-site" ta @ tn @ xm-origin map-sput
+            fr @ "definition-origin" e @ def-origin map-sput
+            # (its tokens, read as the parser reads them)
+            list-make
+            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ tok-count @
+            ltok @ ltok-len @ ltok-line @ ltok-file @
+            with l oc oe ol omf ot otl otline otc lt ltl ltln ltf in
+                cur s @ ! src-end en @ ! mfloor mdepth @ !
+                begin
+                    token
+                    tok-len @ 0 == if break end
+                    tok-value
+                    with v in
+                        tok @ tok-len @ xm-origin
+                        over 8 == if nip v @ 48 + swap ! else drop drop end
+                        v @ fr @ xm-frame-add
+                        l @ 3 v @ list-push
+                    end
+                again
+                cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
+                tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+                ltok lt @ ! ltok-len ltl @ ! ltok-line ltln @ ! ltok-file ltf @ !
+                map-make
+                with pl in
+                    pl @ "macro" 1 e @ @ e @ 8 + @ ct-str map-sput
+                    pl @ "call-site" ta @ tn @ xm-origin map-sput
+                    pl @ "depth" 0 0 map-sput
+                    pl @ "attempt" 0 1 map-sput
+                    pl @ "status" 1 "success" ct-str map-sput
+                    pl @ "tokens" 2 l @ map-sput
+                    "macro.expansion" pl @ ev-publish
+                end
+            end
+        end
+    end
+end
+
+# addr n -- flag: someone takes the event (the stream or a subscription)
+word ev-wanted?
+    with a n in
+        ev-quiet? if 0 ret end
+        ct-target @ if 0 ret end
+        a @ n @ evs-takes? if 1 ret end
+        nsubs @ for
+            subs nsubs @ r@ - 32 * +
+            with sb in
+                sb @ 24 + @ 0 == if sb @ 8 + @ str-text a @ n @ glob? if 1 ret end end
+            end
+        end
+        0
     end
 end
 
@@ -24584,14 +24771,33 @@ end
 # entry args --: the word run where the parser is (a macro with its
 # arguments), on a stack of its own; what it emits is read next
 word ct-invoke
-    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @
-    with e args ofl osp oeb oargs odir in
+    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @
+    xm-ct 0 !
+    with e args ofl osp oeb oargs odir xe xa xn in
         emit-direct next-direct @ ! next-direct 0 !
         ct-floor ct-sp @ !
         ct-args args @ !
         ct-eb-base ct-eb-n @ !
         e @ ct-call
-        ct-eb-base @ ct-flush
+        xe @ e @ == if
+            # (macro.expansion: the tokens it emitted)
+            ct-eb-base @
+            with s in
+                ct-eb-n @ s @ > if
+                    ct-eb s @ + ct-eb-n @ s @ - ct-str
+                    ct-eb-n s @ !
+                    str-text over +
+                    with a en in
+                        e @ xa @ xn @ a @ en @ macro-event
+                        a @ en @ push-input
+                    end
+                else
+                    e @ xa @ xn @ 0 0 macro-event
+                end
+            end
+        else
+            ct-eb-base @ ct-flush
+        end
         ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
         emit-direct odir @ !
     end
@@ -24612,8 +24818,8 @@ word ct-expand-macro
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
-        e @ 56 + @ @ 16 * 16 + ct-alloc
-        with args in
+        e @ 56 + @ @ 16 * 16 + ct-alloc tok @ tok-len @
+        with args ta tn in
             e @ 56 + @ @ for
                 token
                 tok-len @ 0 == if
@@ -24627,6 +24833,9 @@ word ct-expand-macro
                 end
             end
             e @ ctx-push
+            "macro.expansion" ev-wanted? if
+                xm-ct e @ ! xm-ta ta @ ! xm-tn tn @ !
+            end
             e @ args @ ct-invoke
             nctx nctx @ 1 - !
         end

@@ -15154,7 +15154,9 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
         fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", word->name);
         exit(1);
     }
-    if ((word->inline_def || emit_auto_inline_word(word, inline_stack)) && word->definition) {
+    /* (an extern that took over an inline word's name is called: the word's
+     * body is the shadowed definition's) */
+    if ((word->inline_def || emit_auto_inline_word(word, inline_stack)) && word->definition && !word->is_extern) {
         if (inline_stack_has(inline_stack, word->name)) {
             fprintf(stderr, "[error] [emission-inline-invalid] recursive inline word '%s'\n", word->name);
             exit(1);
@@ -16703,7 +16705,7 @@ static bool sc_keeps(EmitContext *ctx, Op *op) {
     if (op->kind != OP_WORD) return false;
     Word *word = dictionary_lookup(ctx->dictionary, op->data.word);
     return word && !emit_word_undefined(word) && (word->inline_def || emit_auto_inline_word(word, g_emit_inline_stack))
-           && word->definition && !word->compile_only;
+           && word->definition && !word->compile_only && !word->is_extern;
 }
 
 /* line's code without its comment, whitespace runs as one space (as the

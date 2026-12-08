@@ -822,6 +822,25 @@ word annotate-here
                 ct-tb-n s @ !
             end
         end
+        # (--coverage: a byte set at each place of a word's code, the place
+        # recorded for the .covmap)
+        opt-cov @ if
+            cur-def @ cv-def @ == f @ cv-file @ == and tok-line @ cv-line @ == and not if
+                cv-def cur-def @ ! cv-file f @ ! cv-line tok-line @ !
+                cv-tab @ 0 == if 262144 32 * ct-alloc cv-tab swap ! end
+                cv-n @ 262144 < if
+                    cv-tab @ cv-n @ 32 * +
+                    with t in
+                        t @ f @ file-abs-path norm-path !
+                        t @ 8 + tok-line @ !
+                        t @ 16 + cur-def @ !
+                    end
+                    # (its byte's place given once the words main reaches are known)
+                    "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+                    cv-n cv-n @ 1 + !
+                end
+            end
+        end
         opt-annot @ 0 == if ret end
         f @ an-file @ == tok-line @ an-line @ == and if ret end
         an-file f @ ! an-line tok-line @ !
@@ -7953,7 +7972,7 @@ word control-word?
 end
 
 word compile-token
-    opt-annot @ opt-debug @ or if annotate-here end
+    opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
     tok @ c@ '"' == if 2 lg-op0 push-string ret end
     tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
     find-local dup -1 != if 3 "__wl_0_0" lg-op push-local ret end
@@ -8126,8 +8145,9 @@ word compile-body
                 end
             end
             end-rules
-            # (the code that closes a block is its end's line)
-            opt-annot @ opt-debug @ or if annotate-here end
+            # (the code that closes a block is its end's line; a word's
+            # return is not given one)
+            opt-annot @ opt-debug @ or opt-cov @ or ctl-n @ 1 - 16 * ctl + @ 0 != and if annotate-here end
             ctl-top-frame if
                 close-ctl-frame
                 settle if 0 ret end
@@ -9082,6 +9102,13 @@ inline word ctp-n 0x20000d80 end        # its rows: name (addr, length), calls,
 inline word ctp-tab 0x20000d88 end      # time (32 bytes each)
 inline word opt-debug 0x20000d90 end    # --debug
 inline word opt-dbg 0x20000d98 end      # --dbg
+inline word opt-cov 0x20000da0 end      # --coverage: the points recorded
+inline word cv-n 0x20000da8 end         # (path, line, word: 24 bytes each),
+inline word cv-tab 0x20000db0 end       # and the place recorded last (word,
+inline word cv-def 0x20000db8 end       # file, line)
+inline word cv-file 0x20000dc0 end
+inline word cv-line 0x20000dc8 end
+inline word cv-kept 0x20000dd0 end      # the points of words main reaches
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -22778,6 +22805,7 @@ word long-option?
         a @ n @ "--annotate-asm" s= if opt-annot 1 ! 1 ret end
         a @ n @ "--pie" s= if opt-pie 1 ! 1 ret end
         a @ n @ "--debug" s= if opt-debug 1 ! 1 ret end
+        a @ n @ "--coverage" s= if opt-cov 1 ! 1 ret end
         a @ n @ "--dbg" s= if opt-dbg 1 ! 1 ret end
         a @ n @ "--docs" s= if docs-option end
         a @ n @ "--docs-html" s= a @ n @ "--docs-serve" s= or if
@@ -23168,6 +23196,7 @@ word put-check-routines
     rs-used @ if
         rt-rstack-fail
     end
+    opt-cov @ opt-lib @ not and if put-coverage-routine end
     # (a library's words check their stacks too; the rest is a program's)
     opt-lib @ if
         opt-ds @ if
@@ -23200,6 +23229,99 @@ word put-start-checks
     end
     opt-ch @ if
         "    call __l2_install_crash_handler" say
+    end
+    opt-cov @ if
+        "    call __l2_install_coverage" say
+    end
+end
+
+# -- n: the bytes of --coverage's counters (whole pages; one more for the
+# points of the words main does not reach)
+word cov-size cv-kept @ 1 + 4095 + 4096 / 1 max 4096 * end
+
+# --: each point's byte: in order, those of the words main reaches (the
+# others, left out of the .covmap as l2c leaves the words out, share the
+# byte after them)
+word cov-places
+    mark-reached
+    0
+    with k in
+        cv-n @ for
+            cv-tab @ cv-n @ r@ - 32 * +
+            with t in
+                t @ 16 + @ dict - 128 / reached + c@ if
+                    t @ 24 + k @ ! k k @ 1 + !
+                else
+                    t @ 24 + -1 !
+                end
+            end
+        end
+        cv-kept k @ !
+    end
+    cv-n @ for
+        cv-n @ r@ -
+        with i in
+            "__l2_cv" type i @ put-dec " equ " type
+            cv-tab @ i @ 32 * + 24 + @ dup 0 < if drop cv-kept @ end put-dec nl
+        end
+    end
+end
+
+# --: --coverage's start: l2cov.out made the size of the counters and
+# mapped over them, as l2c's
+word put-coverage-routine
+    cov-places
+    "__l2_install_coverage:" say
+    "    lea rdi, [rel __l2_cov_path]" say
+    "    mov rsi, 578" say
+    "    mov rdx, 420" say
+    "    mov rax, 2" say
+    "    syscall" say
+    "    test rax, rax" say
+    "    js __l2_install_coverage_done" say
+    "    push rax" say
+    "    mov rdi, rax" say
+    "    mov rsi, " type cov-size put-dec nl
+    "    mov rax, 77" say
+    "    syscall" say
+    "    lea rdi, [rel __l2_cov]" say
+    "    mov rsi, " type cov-size put-dec nl
+    "    mov rdx, 3" say
+    "    mov r10, 17" say
+    "    mov r8, [rsp]" say
+    "    xor r9d, r9d" say
+    "    mov rax, 9" say
+    "    syscall" say
+    "    pop rdi" say
+    "    mov rax, 3" say
+    "    syscall" say
+    "__l2_install_coverage_done:" say
+    "    ret" say
+    "__l2_cov_path:" say
+    "    db \"l2cov.out\", 0" say
+end
+
+# --: OUTPUT.covmap: --coverage's points (path, line, word a line)
+word write-covmap
+    ct-tb-n @
+    with s in
+        cv-n @ for
+            cv-tab @ cv-n @ r@ - 32 * +
+            with t in
+                t @ 24 + @ 0 >= if
+                    t @ @ str-text tb-append '\t' tb-byte t @ 8 + @ tb-dec '\t' tb-byte
+                    t @ 16 + @ dup @ swap 8 + @ tb-append '\n' tb-byte
+                end
+            end
+        end
+        out-path @ dup strlen ".covmap" ct-tb-n @
+        with oa on2 xa xn d in
+            oa @ on2 @ tb-append xa @ xn @ tb-append 0 tb-byte
+            ct-tb d @ + 0x241 420 sys-open
+            dup 0 < if drop "cannot write the coverage map" die end
+            dup ct-tb s @ + d @ s @ - write-all sys-close drop
+        end
+        ct-tb-n s @ !
     end
 end
 
@@ -29621,6 +29743,10 @@ word epilogue
         "alignb 16" say
         "__l2_crash_stack: resb 16384" say
     end
+    opt-cov @ opt-lib @ not and if
+        "alignb 4096" say
+        "__l2_cov: resb " type cov-size put-dec nl
+    end
     # (compile-time code's bss in place of the runtime's has its symbols)
     bss-set @ if
         "l2_c_stacks: resq 2" say
@@ -29703,6 +29829,9 @@ word usage
     "  --debug             compile with debug information (DWARF: the source line" say
     "                      of each word's code, for gdb)" say
     "  --dbg               launch gdb on the built program after the build" say
+    "  --coverage          the program records the source lines it reaches in" say
+    "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py," say
+    "                      l2 cov report it)" say
     "  --pie               a position-independent executable (loaded at a random" say
     "                      address; linked by ld with the dynamic loader)" say
     "  --libc              the C library starts the program (its main calls the" say
@@ -30137,6 +30266,9 @@ word main
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
         end
         opt-clean @ if clean-temp end
+        opt-cov @ art-kind @ 0 != and if
+            "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt
+        end
         art-kind @ 0 != opt-run @ opt-dbg @ or and if
             "--run/--dbg are only available when --artifact exe is selected" die-opt
         end
@@ -30219,6 +30351,7 @@ word main
     end
     opt-noart @ not if
         write-output
+        opt-cov @ if write-covmap end
     end
     # (the program's output is l2s's, unless that is the assembly)
     opt-ctmain @ if

@@ -298,6 +298,10 @@ library starts (a C `main` runs the L2 main, `cc` links it), as l2c does.
 
 `--debug` builds the program with DWARF line information (nasm's `%line` at the
 code of each source line, `nasm -g -F dwarf`) and `--dbg` runs it under gdb.
+`--coverage` builds a program that records the source lines it reaches in
+`l2cov.out` (its counters mapped over the file) and writes `OUTPUT.covmap`, the
+points, for `tools/l2cov.py`; code l2c's inliner copies into another word is
+that word's lines there.
 `--docs` lists the documented words of the stdlib beside l2s (l2c's: of its
 source root), `--docs-query` those whose name or comment holds the query.
 `--ct-break NAME` reports the stack and the calls each time compile-time code
@@ -305,7 +309,7 @@ runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.
 
 l2c's other options (`--preview`, `--emit-ir`, `--dump-cfg`, `--profile`,
-`--coverage`, `--hot-words`, its other backends and its IR, `--repl` and
+`--hot-words`, its other backends and its IR, `--repl` and
 `--watch`) are missing.
 
 ## Tests

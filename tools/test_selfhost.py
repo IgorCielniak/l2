@@ -772,6 +772,36 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
 
+    def test_coverage(self) -> None:
+        """--coverage: the program maps its counters over l2cov.out and
+        OUTPUT.covmap lists the points (a program's source lines as l2c's,
+        its inliner aside), so tools/l2cov.py reports it the same; refused
+        without an executable, as l2c refuses it."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        reports = {}
+        for command, name in (([str(L2C), "--no-cache"], "c"), ([stage1, *own], "s")):
+            subprocess.run([*command, str(ROOT / "tests" / "fib.sl"), "--coverage", "-o", str(tmp / name)], cwd=tmp,
+                           capture_output=True, check=True)
+            (tmp / "l2cov.out").unlink(missing_ok=True)
+            run = subprocess.run([str(tmp / name)], cwd=tmp, capture_output=True)
+            self.assertEqual(run.returncode, 0)
+            self.assertTrue((tmp / "l2cov.out").exists())
+            reports[name] = subprocess.run([sys.executable, str(ROOT / "tools" / "l2cov.py"), str(tmp / name),
+                                            str(tmp / "l2cov.out")], capture_output=True, text=True).stdout
+            points = (tmp / f"{name}.covmap").read_text().splitlines()
+            reports[name + "points"] = sorted({row for row in points if "/tests/fib.sl" in row})
+        self.assertIn("lines", reports["c"])
+        self.assertEqual(reports["s"], reports["c"])
+        self.assertEqual(reports["spoints"], reports["cpoints"])
+        expected = subprocess.run([str(L2C), "--no-cache", "fib.sl", "--coverage", "--artifact", "obj", "-o",
+                                   str(tmp / "x.o")], cwd=ROOT / "tests", capture_output=True, text=True)
+        actual = subprocess.run([stage1, *own, "fib.sl", "--coverage", "--artifact", "obj", "-o", str(tmp / "x.o")],
+                                cwd=ROOT / "tests", capture_output=True, text=True)
+        self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
         const, a macro of code) as l2c's, and --macro-profile reports each

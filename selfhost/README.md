@@ -292,9 +292,12 @@ merges lines it has more of them); `--check-integrity` checks l2s's own tables
 (each diagnostic code registered once and explained); `--clean` removes the
 temp directory (`build`, or `--temp-dir`) as l2c does, its own files kept.
 
-l2c's other options (`--preview`, profiling, coverage, debug information,
-`--pie` and `--libc`, its other backends, `--repl` and `--watch`) are
-missing.
+`--pie` builds a position-independent executable (C functions called through
+the PLT, linked by `ld -pie` with the dynamic loader) and `--libc` one the C
+library starts (a C `main` runs the L2 main, `cc` links it), as l2c does.
+
+l2c's other options (`--preview`, profiling, coverage, debug information, its
+other backends, `--repl` and `--watch`) are missing.
 
 ## Tests
 

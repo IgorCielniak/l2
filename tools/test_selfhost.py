@@ -647,6 +647,40 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             built[len(built)] = subprocess.run([str(out)], capture_output=True).stdout
         self.assertEqual(built[0], built[1])
 
+    def test_pie_libc(self) -> None:
+        """--pie builds a position-independent executable and --libc one the
+        C library starts (its stdio flushed at the exit), each running as
+        l2c's; a C function chosen over a word of its name is called where
+        the word's earlier callers call it, and a library calls C functions
+        through the PLT."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "c.sl").write_text("import stdlib.sl\nextern int puts(char* s)\nextern long strlen(char* s)\n"
+                                  "word main \"hi\" drop puts drop \"abc\" drop strlen puti cr 0 end\n")
+        stage1 = str(self.boot.stage1)
+        programs = [(tmp, "c.sl"), (ROOT / "tests", "fib.sl"), (ROOT / "examples", "game_of_life.sl")]
+        for cwd, name in programs:
+            for options in ([], ["--pie"], ["--libc"], ["--libc", "--pie"]):
+                with self.subTest(program=name, options=options):
+                    runs = []
+                    for compiler, extra in ((str(L2C), ["--no-cache"]),
+                                            (stage1, ["-I", str(ROOT), "-I", str(ROOT / "stdlib")])):
+                        out = tmp / f"p{len(runs)}"
+                        subprocess.run([compiler, *extra, name, *options, "-o", str(out)], cwd=cwd,
+                                       capture_output=True, check=True)
+                        kind = subprocess.run(["file", "-b", str(out)], capture_output=True, text=True).stdout
+                        result = subprocess.run([str(out)], cwd=cwd, capture_output=True, timeout=30)
+                        runs.append((result.stdout, result.returncode, "pie executable" in kind))
+                    self.assertEqual(runs[1], runs[0])
+        library = subprocess.run([stage1, "-I", str(ROOT / "stdlib"), "c.sl", "--artifact", "shared", "-o",
+                                  str(tmp / "libc1.so")], cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(library.returncode, 0, library.stderr)
+        result = subprocess.run([stage1, "-I", str(ROOT / "stdlib"), "c.sl", "--libc", "--ct-run-main"], cwd=tmp,
+                                capture_output=True, text=True)
+        expected = subprocess.run([str(L2C), "c.sl", "--libc", "--ct-run-main"], cwd=tmp, capture_output=True,
+                                  text=True)
+        self.assertEqual((result.stderr, result.returncode), (expected.stderr, expected.returncode))
+
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
         const, a macro of code) as l2c's, and --macro-profile reports each

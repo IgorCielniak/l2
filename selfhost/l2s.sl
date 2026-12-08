@@ -8860,6 +8860,8 @@ inline word opt-tmp 0x20000d38 end      # --temp-dir (a C string; 0: build)
 inline word opt-annot 0x20000d40 end    # --annotate-asm
 inline word an-file 0x20000d48 end      # the place annotated last (file entry,
 inline word an-line 0x20000d50 end      # line)
+inline word opt-pie 0x20000d58 end      # --pie
+inline word opt-libc 0x20000d60 end     # --libc
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -9742,11 +9744,19 @@ end
 word put-cell "[r12 + " type 8 * put-dec "]" type end
 
 # entry --: a call of the extern
+# entry --: the call of a C function (through the PLT in a library or a
+# position-independent executable)
+word put-c-call
+    "    call $" type put-symbol
+    opt-lib @ opt-pie @ or if " wrt ..plt" type end
+    nl
+end
+
 word put-extern-call
     dup 40 + @
     with e sig in
         sig @ 24 + @ if
-            "    call $" type e @ put-symbol nl
+            e @ put-c-call
             ret
         end
         sig @ 8 + @
@@ -9906,7 +9916,7 @@ word put-extern-call
             # (the stacks, for a callback the function calls)
             "    mov [rel l2_c_stacks], r12" say
             "    mov [rel l2_c_stacks + 8], r13" say
-            "    call $" type e @ put-symbol nl
+            e @ put-c-call
             "    mov qword [rel l2_c_stacks], 0" say
             "    mov rsp, r14" say
             result @ 100 >= if
@@ -19834,6 +19844,25 @@ word put-aliases
     end
 end
 
+# --: a C function chosen over earlier words of its name (a higher
+# priority): the code that called them by their label calls the function,
+# as in l2c (l2s calls a C function where it is used, so it has no label)
+word put-extern-labels
+    nwords @ for
+        nwords @ r@ - 128 * dict +
+        with e in
+            e @ 32 + @ 7 == e @ 80 + @ and e @ 96 + @ 0 > and if
+                e @ 40 + @ 16 + @ 0 == if
+                    e @ @ e @ 8 + @ put-name ":" say
+                    pushed -1 !
+                    e @ put-extern-call
+                    "    ret" say
+                end
+            end
+        end
+    end
+end
+
 # ---- ct-definition-predeclare-all -------------------------------------------
 
 # --: each word the input defines from here on, not defined yet, defined
@@ -22522,6 +22551,8 @@ word long-option?
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
         a @ n @ "--clean" s= if opt-clean 1 ! 1 ret end
         a @ n @ "--annotate-asm" s= if opt-annot 1 ! 1 ret end
+        a @ n @ "--pie" s= if opt-pie 1 ! 1 ret end
+        a @ n @ "--libc" s= if opt-libc 1 ! 1 ret end
         a @ n @ "--check-integrity" s= if check-integrity end
         a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end
         a @ n @ "--check-references" s= if opt-chkref 1 ! 1 ret end
@@ -29110,10 +29141,45 @@ word put-start
     "    syscall" say
 end
 
+# --libc: the C library starts the program; its main runs the L2 main
+# and returns the value it leaves, as l2c's
+word put-libc-main
+    "global main" say
+    "main:" say
+    "    push rbx" say
+    "    push rbp" say
+    "    push r12" say
+    "    push r13" say
+    "    push r14" say
+    "    push r15" say
+    "    sub rsp, 8" say
+    "    mov [rel sys_argc], rdi" say
+    "    mov [rel sys_argv], rsi" say
+    "    lea r12, [rel dstack_top]" say
+    "    lea r13, [rel rstack_top]" say
+    put-start-checks
+    "    call w_main" say
+    "    mov rax, 0" say
+    "    lea rcx, [rel dstack_top]" say
+    "    cmp r12, rcx" say
+    "    je .no_exit_value" say
+    "    mov rax, [r12]" say
+    ".no_exit_value:" say
+    "    add rsp, 8" say
+    "    pop r15" say
+    "    pop r14" say
+    "    pop r13" say
+    "    pop r12" say
+    "    pop rbp" say
+    "    pop rbx" say
+    "    ret" say
+end
+
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
 word epilogue
     put-aliases
+    put-extern-labels
     put-syscall
     opt-lib @ if
         opt-cabi @ if
@@ -29124,9 +29190,11 @@ word epilogue
             # (main by that name, for the :asm _start, which calls it)
             "main:" say
             "    jmp w_main" say
+        else opt-libc @ if
+            put-libc-main
         else
             put-start
-        end
+        end end
     end
     put-check-routines
     "section .data" say
@@ -29248,6 +29316,11 @@ word usage
     "  --Werror            treat all warnings as errors" say
     "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
     "  --clean             remove the temp directory (--temp-dir, build) and exit" say
+    "  --pie               a position-independent executable (loaded at a random" say
+    "                      address; linked by ld with the dynamic loader)" say
+    "  --libc              the C library starts the program (its main calls the" say
+    "                      L2 main) and is linked in: C functions, stdio buffers" say
+    "                      and atexit work as in a C program" say
     "  --annotate-asm      put the source line of the code that follows in the" say
     "                      assembly, as a comment (`; file.sl:12 dup *`)" say
     "  --check-references  report every unknown word in all definitions" say
@@ -29479,20 +29552,28 @@ word write-output
             end
             tb-link-args
         end
-        art-kind @ 0 == if
+        art-kind @ 0 == opt-libc @ and if
+            # (--libc: the C compiler links it, with libc's start)
+            "cc -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
+            opt-pie @ if " -pie" else " -no-pie" end tb-append
+            opt-strip @ if " -s" tb-append end
+            tb-link-args
+            " -lm" tb-append
+        else art-kind @ 0 == if
             "ld -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
             opt-strip @ if " -s" tb-append end
+            opt-pie @ if " -pie" tb-append end
             ct-tb-n @
             tb-link-args
             with m in
-                uses-c? ct-tb-n @ m @ > or if
+                uses-c? ct-tb-n @ m @ > or opt-pie @ or if
                     " -dynamic-linker /lib64/ld-linux-x86-64.so.2" tb-append
                 end
                 uses-c? if
                     " -lc -lm" tb-append
                 end
             end
-        end
+        end end
         art-kind @ 3 == if
             "true" tb-append
         end
@@ -29655,6 +29736,9 @@ word main
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
         end
         opt-clean @ if clean-temp end
+        opt-libc @ opt-leak @ opt-ctmain @ or and if
+            "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
+        end
         input @ in-path swap !
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if

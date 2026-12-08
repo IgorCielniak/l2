@@ -744,6 +744,920 @@ word dg-lines
     end
 end
 
+# ---- Lints ------------------------------------------------------------------
+#
+# As l2c's, off by default (-W NAME, -W all, --lint), in its order: the
+# definitions of the program's own files (not the stdlib's) are checked by
+# their ops, logged while they compile.  An op is 48 bytes: its kind (0
+# another, 1 an integer literal, 2 a string literal, 3 a word, 4 a branch
+# taken on 0, 5 a jump, 6 a label, 7 a for's start, 8 its end, 9 ret, 10 a
+# match's choice of clause, 11 a clause's end, 12 a word's address), its
+# value or name (address, length), line, column and file.  Of each
+# dictionary entry the table of definitions holds 64 bytes: the address of
+# the keyword starting it, its file, its ops' first and end (addresses in
+# the log), its line, whether its ops are logged, whether its keyword is in
+# its file's text, and where it is reported (the keyword, or for the words
+# of a struct, the struct's name).
+
+inline word lint-on 0x20000a60 end      # the lints on, a bit each (lint-bit)
+inline word opt-werror 0x20000a68 end   # --Werror
+inline word lg-n 0x20000a70 end         # the log's bytes
+inline word lg-mute 0x20000a78 end      # > 0: a body copied (a const's, an inline word's)
+inline word lg-on 0x20000a80 end        # a definition of the program's is logged
+inline word fx-ok 0x20000a88 end        # an effect comment was read (fx-read): the outputs'
+inline word fx-out 0x20000a90 end       # count (-1: varying), the tags of the inputs' top
+inline word fx-ina 0x20000a98 end       # and of the outputs' (address, length; 0 0: none)
+inline word fx-inn 0x20000aa0 end
+inline word fx-outa 0x20000aa8 end
+inline word fx-outn 0x20000ab0 end
+inline word warn-redef 0x20000ab8 end   # -W redefine (-W all, --lint)
+inline word nedges 0x20000ac0 end       # the imports (edges)
+inline word lw-tab 0x5d600000 end
+inline word own-c 0x5d300000 end        # of each file: 0 not known, 1 the stdlib's, 2 the program's
+inline word edges 0x5d310000 end        # importer, line, column, target (address, length),
+                                        # file imported: 48 bytes each
+inline word lg-buf 0x5d800000 end
+
+# addr n -- bit: a lint's (0: none of that name)
+word lint-bit
+    with a n in
+        a @ n @ "self-recursion" s= if 1 ret end
+        a @ n @ "unreachable" s= if 2 ret end
+        a @ n @ "idiom" s= if 4 ret end
+        a @ n @ "typed-effects" s= if 8 ret end
+        a @ n @ "exit-code" s= if 16 ret end
+        a @ n @ "main-effect" s= if 32 ret end
+        a @ n @ "unused" s= if 64 ret end
+        a @ n @ "unused-import" s= if 128 ret end
+        0
+    end
+end
+
+# addr n --: -W NAME
+word warn-option
+    with a n in
+        a @ n @ "redefine" s= a @ n @ "all" s= or if warn-redef 1 ! end
+        a @ n @ "all" s= if
+            lint-on 255 !
+        else
+            lint-on lint-on @ a @ n @ lint-bit bor !
+        end
+    end
+end
+
+word lint? lint-on @ band 0 != end
+
+# entry -- rec: its record in the table of definitions
+word lw-rec dict - 128 / 64 * lw-tab + end
+
+# kind a n line column --: an op logged
+word lg-at
+    with k a n l c in
+        lg-on @ lg-mute @ 0 == and lg-n @ 0x7fffc0 < and if
+            lg-buf lg-n @ +
+            with r in
+                r @ k @ ! r @ 8 + a @ ! r @ 16 + n @ ! r @ 24 + l @ ! r @ 32 + c @ ! r @ 40 + file @ !
+            end
+            lg-n lg-n @ 48 + !
+        end
+    end
+end
+
+# kind a n --: an op at the token
+word lg-op tok-line @ tok-column lg-at end
+
+# kind --: an op of no value at the token
+word lg-op0 0 0 lg-op end
+
+# entry --: a word called (not a macro, const or compile-time word)
+word lg-call
+    32 + @
+    with k in
+        k @ 1 == k @ 4 == or k @ 5 == or k @ 6 == or not if
+            3 tok @ tok-len @ lg-op
+        end
+    end
+end
+
+# entry --: a const's value (its token), as a literal at its definition
+word lg-const
+    with e in
+        lg-on @ lg-mute @ 0 == and if
+            tok @ c@ '"' == if
+                2 0 0
+            else
+                parse-number if 1 swap else drop 0 0 end 0
+            end
+            e @ 56 + @ 40 shr tok-column file @
+            with k v n l c f in
+                file e @ 56 + @ 0xffffffffff band !
+                k @ v @ n @ l @ c @ lg-at
+                file f @ !
+            end
+        end
+    end
+end
+
+# file -- flag: one of the program's own (not in a directory named stdlib,
+# as l2c's stdlib)
+word own-file?
+    with f in
+        f @ 0 == if 0 ret end
+        f @ @ c@ '<' == if 0 ret end
+        f @ files - 64 / own-c +
+        with oc in
+            oc @ c@ if oc @ c@ 2 == ret end
+            f @ file-abs-path str-text "/stdlib/" has-text? if 1 else 2 end
+            oc over c!
+            2 ==
+        end
+    end
+end
+
+# entry --: the definition's place in the table: the keyword before its
+# name (the token) and its file
+word lw-note
+    lw-rec
+    with r in
+        r @ 0 ! r @ 8 + file @ ! r @ 40 + 0 ! r @ 48 + 0 ! r @ 56 + 0 !
+        file @ if
+            tok @ file @ 40 + @ > tok @ file @ 32 + @ < and
+            with intext in
+                # (the keyword: the token before the name, in a text the
+                # compiler made too, up to a NUL)
+                tok @ tok-line @ intext @ if file @ 40 + @ else tok @ 256 - end
+                with p l st in
+                    while p @ st @ > if p @ 1 - c@ dup c-space? swap 0 != and else 0 end do
+                        p p @ 1 - ! p @ c@ '\n' == if l l @ 1 - ! end
+                    end
+                    while p @ st @ > if p @ 1 - c@ dup c-space? not swap 0 != and else 0 end do p p @ 1 - ! end
+                    r @ p @ !
+                    intext @ if
+                        r @ 32 + l @ ! r @ 48 + 1 ! r @ 56 + p @ !
+                    else gen-at @ if tok @ gen-at 24 + @ >= tok @ gen-at 32 + @ < and else 0 end if
+                        r @ 8 + gen-at 8 + @ ! r @ 32 + gen-at 16 + @ ! r @ 56 + gen-at @ !
+                    end end
+                end
+            end
+        end
+    end
+end
+
+# entry -- saved: its ops logged from here when it is the program's
+word lg-begin
+    lg-on @ lg-mute @
+    with e on mu in
+        lg-mute 0 !
+        # (a definition of a text the compiler made, not in a file, is
+        # not: l2c places it where the text came from)
+        lint-on @ if file @ own-file? e @ lw-rec 56 + @ 0 != and else 0 end opt-chkref @ or lg-on swap !
+        e @ lw-rec 16 + lg-buf lg-n @ + !
+        on @ mu @ 16 shl bor
+    end
+end
+
+# entry saved --: its ops' end
+word lg-end
+    with e sv in
+        lg-on @ if
+            e @ lw-rec
+            with r in
+                r @ 24 + lg-buf lg-n @ + !
+                r @ 40 + 1 !
+            end
+        end
+        lg-on sv @ 0xffff band ! lg-mute sv @ 16 shr !
+    end
+end
+
+# addr n bit --: the side of an effect ([...]) counted: -1 varying (a ...),
+# else its items (separated by , or |, other than *)
+word fx-count
+    with a n in
+        0
+        with i in
+            while i @ 2 + n @ < do
+                a @ i @ + 3 "..." s= if -1 ret end
+                i i @ 1 + !
+            end
+        end
+        0 0
+        with k st in
+            0
+            with i in
+                while i @ n @ <= do
+                    i @ n @ == if 1 else a @ i @ + c@ dup ',' == swap '|' == or end if
+                        a @ st @ + i @ st @ - fx-trim
+                        with ta tn in
+                            tn @ 0 > if tn @ 1 == if ta @ c@ '*' == else 0 end not else 0 end if k k @ 1 + ! end
+                        end
+                        st i @ 1 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            k @
+        end
+    end
+end
+
+# addr n -- addr n: without the white space around it
+word fx-trim
+    with a n in
+        while n @ 0 > if a @ c@ c-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        while n @ 0 > if a @ n @ + 1 - c@ c-space? else 0 end do n n @ 1 - ! end
+        a @ n @
+    end
+end
+
+# addr n -- addr n: the :type of a side's top item ([* | s:cstr] gives
+# cstr; 0 0: none)
+word fx-tag
+    with a n in
+        0 0 0
+        with ta tn st in
+            0
+            with i in
+                while i @ n @ <= do
+                    i @ n @ == if 1 else a @ i @ + c@ dup ',' == swap '|' == or end if
+                        a @ st @ + i @ st @ - fx-trim
+                        with xa xn in
+                            xn @ 0 > if xn @ 1 == if xa @ c@ '*' == else 0 end not else 0 end if
+                                ta xa @ ! tn xn @ !
+                            end
+                        end
+                        st i @ 1 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            tn @ 0 == if 0 0 ret end
+            0
+            with i in
+                while i @ 2 + tn @ < do
+                    ta @ i @ + 3 "..." s= if 0 0 ret end
+                    i i @ 1 + !
+                end
+            end
+            0
+            with i in
+                while i @ tn @ < if ta @ i @ + c@ ':' != else 0 end do i i @ 1 + ! end
+                i @ tn @ == if 0 0 ret end
+                ta @ i @ + 1 + tn @ i @ - 1 - fx-trim
+                dup 0 == if drop drop 0 0 end
+            end
+        end
+    end
+end
+
+# addr n -- flag: the line's comment (after its first #) documents an effect, the
+# inputs and outputs in brackets, an arrow between them
+# (fx-ok and the rest set)
+word fx-line
+    with a n in
+        0
+        with i in
+            while i @ n @ < if a @ i @ + c@ '#' != else 0 end do i i @ 1 + ! end
+            i @ n @ == if 0 ret end
+            i i @ 1 + !
+            while i @ n @ < do
+                a @ i @ + c@ '[' == if
+                    i @ 1 +
+                    with j in
+                        while j @ n @ < if a @ j @ + c@ ']' != else 0 end do j j @ 1 + ! end
+                        j @ n @ == if 0 ret end
+                        j @ 1 +
+                        with q in
+                            while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                            n @ q @ - 2 >= if a @ q @ + 2 "->" s= else 0 end if
+                                q q @ 2 + !
+                                while q @ n @ < if a @ q @ + c@ c-space? else 0 end do q q @ 1 + ! end
+                                q @ n @ < if a @ q @ + c@ '[' == else 0 end if
+                                    q @ 1 +
+                                    with k in
+                                        while k @ n @ < if a @ k @ + c@ ']' != else 0 end do k k @ 1 + ! end
+                                        k @ n @ < if
+                                            fx-ok 1 !
+                                            a @ q @ + 1 + k @ q @ - 1 - fx-count fx-out swap !
+                                            a @ i @ + 1 + j @ i @ - 1 - fx-tag fx-inn swap ! fx-ina swap !
+                                            a @ q @ + 1 + k @ q @ - 1 - fx-tag fx-outn swap ! fx-outa swap !
+                                            1 ret
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+            0
+        end
+    end
+end
+
+# addr n -- flag: a line of definition modifiers (inline, preserve,
+# runtime, priority N), which may sit between a comment and its definition
+word fx-modifiers?
+    with a n in
+        0 0
+        with i items in
+            while i @ n @ < if a @ i @ + c@ c-space? else 0 end do i i @ 1 + ! end
+            while i @ n @ < do
+                0
+                with m in
+                    n @ i @ - 6 >= if a @ i @ + 6 "inline" s= else 0 end if i i @ 6 + ! m 1 ! end
+                    m @ not if n @ i @ - 8 >= if a @ i @ + 8 "preserve" s= else 0 end if i i @ 8 + ! m 1 ! end end
+                    m @ not if n @ i @ - 7 >= if a @ i @ + 7 "runtime" s= else 0 end if i i @ 7 + ! m 1 ! end end
+                    m @ not if n @ i @ - 8 >= if a @ i @ + 8 "priority" s= else 0 end if
+                        i @ 8 +
+                        with j in
+                            j @ n @ >= if 0 ret end
+                            a @ j @ + c@ c-space? not if 0 ret end
+                            while j @ n @ < if a @ j @ + c@ c-space? else 0 end do j j @ 1 + ! end
+                            j @ n @ < if a @ j @ + c@ '-' == else 0 end if j j @ 1 + ! end
+                            j @ n @ >= if 0 ret end
+                            a @ j @ + c@ digit-value 10 < not if 0 ret end
+                            while j @ n @ < if a @ j @ + c@ digit-value 10 < else 0 end do j j @ 1 + ! end
+                            i j @ ! m 1 !
+                        end
+                    end end
+                    m @ not if 0 ret end
+                    items items @ 1 + !
+                    while i @ n @ < if a @ i @ + c@ c-space? else 0 end do i i @ 1 + ! end
+                end
+            end
+            items @ 0 >
+        end
+    end
+end
+
+# entry --: the effect comment of the definition, on its keyword's
+# line or in the comment block just above it (fx-ok 0: none)
+word fx-read
+    fx-ok 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+    dup lw-rec
+    with e r in
+        r @ @ 0 == r @ 48 + @ 0 == or if ret end
+        r @ 8 + @ 40 + @ r @ @
+        with st kw in
+            # (the name after the keyword)
+            kw @
+            with p in
+                while p @ c@ c-space? not if p @ c@ 0 != else 0 end do p p @ 1 + ! end
+                while p @ c@ c-space? do p p @ 1 + ! end
+                p @ e @ 8 + @ e @ @ e @ 8 + @ s= not if ret end
+            end
+            # (the lines: starts and lengths, the keyword's first, at fx-lines)
+            kw @
+            with ls in
+                while ls @ st @ > if ls @ 1 - c@ '\n' != else 0 end do ls ls @ 1 - ! end
+                kw @
+                with le in
+                    while le @ c@ '\n' != if le @ c@ 0 != else 0 end do le le @ 1 + ! end
+                    fx-lines ls @ ! fx-lines 8 + le @ ls @ - !
+                end
+                1
+                with cnt in
+                    while ls @ st @ > cnt @ 40 < and do
+                        ls @ 1 -
+                        with pe in
+                            pe @
+                            with ps in
+                                while ps @ st @ > if ps @ 1 - c@ '\n' != else 0 end do ps ps @ 1 - ! end
+                                ps @
+                                with t in
+                                    while t @ pe @ < if t @ c@ c-space? else 0 end do t t @ 1 + ! end
+                                    t @ pe @ >= if 1 else t @ c@ '#' != end if
+                                        cnt @ 1 == if ps @ pe @ ps @ - fx-modifiers? else 0 end if
+                                            fx-lines cnt @ 16 * + ps @ ! fx-lines cnt @ 16 * + 8 + pe @ ps @ - !
+                                            cnt cnt @ 1 + ! ls ps @ !
+                                        else
+                                            ls st @ !
+                                        end
+                                    else
+                                        fx-lines cnt @ 16 * + ps @ ! fx-lines cnt @ 16 * + 8 + pe @ ps @ - !
+                                        cnt cnt @ 1 + ! ls ps @ !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    # (a #name [...] -> [...] header first, another comment line
+                    # when there is none)
+                    1
+                    with hdr in
+                        while hdr @ 0 >= do
+                            0
+                            with i in
+                                while i @ cnt @ < do
+                                    fx-lines i @ 16 * + dup @ swap 8 + @
+                                    with la ln in
+                                        hdr @ if la @ ln @ fx-header? else 1 end if
+                                            la @ ln @ fx-line if ret end
+                                        end
+                                    end
+                                    i i @ 1 + !
+                                end
+                            end
+                            hdr hdr @ 1 - !
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+inline word fx-lines 0x5d360000 end     # fx-read's lines (start, length)
+
+# addr n -- flag: a #NAME [ header line
+word fx-header?
+    with a n in
+        0
+        with i in
+            while i @ n @ < if a @ i @ + c@ '#' != else 0 end do i i @ 1 + ! end
+            i @ n @ == if 0 ret end
+            i i @ 1 + !
+            i @
+            with q0 in
+                while i @ n @ < if a @ i @ + c@ dup c-space? not over '#' != and swap '[' != and else 0 end do
+                    i i @ 1 + !
+                end
+                i @ q0 @ == i @ n @ >= or if 0 ret end
+                a @ i @ + c@ dup ' ' == swap '\t' == or not if 0 ret end
+                while i @ n @ < if a @ i @ + c@ dup ' ' == swap '\t' == or else 0 end do i i @ 1 + ! end
+                i @ n @ < if a @ i @ + c@ '[' == else 0 end
+            end
+        end
+    end
+end
+
+# entry -- addr n: the tag a word takes on top (0 0: none): cstr for a C
+# function whose last argument is a char pointer, else its effect comment's
+word in-tag
+    dup 0 == if drop 0 0 ret end
+    dup 32 + @ 7 == if extern-cstr? if "cstr" else 0 0 end ret end
+    fx-read fx-ok @ if fx-ina @ fx-inn @ else 0 0 end
+end
+
+# entry -- addr n: the tag a word leaves on top (0 0: none)
+word out-tag
+    dup 0 == if drop 0 0 ret end
+    dup 32 + @ 7 == if drop 0 0 ret end
+    fx-read fx-ok @ if fx-outa @ fx-outn @ else 0 0 end
+end
+
+# entry -- flag: an extern whose last argument is char * (or const char *)
+word extern-cstr?
+    lw-rec @
+    with p in
+        p @ 0 == if 0 ret end
+        # (its declaration, from the keyword to the ) on its line)
+        while p @ c@ '(' != if p @ c@ '\n' != p @ c@ 0 != and else 0 end do p p @ 1 + ! end
+        p @ c@ '(' != if 0 ret end
+        p @ 1 +
+        with q in
+            while q @ c@ ')' != if q @ c@ '\n' != q @ c@ 0 != and else 0 end do q q @ 1 + ! end
+            q @ c@ ')' != if 0 ret end
+            # (the last parameter, its name taken off)
+            q @
+            with st in
+                while st @ p @ > if st @ 1 - c@ ',' != st @ 1 - c@ '(' != and else 0 end do st st @ 1 - ! end
+                st @ q @ st @ - fx-trim
+                with a n in
+                    n @ 0 == if 0 ret end
+                    a @ n @ + 1 - c@ '*' != if
+                        while n @ 0 > if a @ n @ + 1 - c@ dup alnum? swap '_' == or else 0 end do n n @ 1 - ! end
+                    end
+                    ct-tb-n @
+                    with s in
+                        n @ for
+                            a @ n @ + r@ - c@ dup ' ' != over '\t' != and if tb-byte else drop end
+                        end
+                        ct-tb s @ + ct-tb-n @ s @ -
+                        with ta tn in
+                            ta @ tn @ "char*" s= ta @ tn @ "constchar*" s= or
+                        end
+                        ct-tb-n s @ !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# name-addr name-n message-addr message-n file line column length --: a
+# lint's report (an error with --Werror)
+# rec -- column: of a definition's keyword (1 when not known)
+word lw-col
+    56 + @ dup if col-of else drop 1 end
+end
+
+word lint-report
+    with na nn ma mn f l c n in
+        ct-tb-n @
+        with s in
+            "warning-" tb-append na @ nn @ tb-append
+            s @ tb-take str-text
+        end
+        ma @ mn @
+        f @ file-abs-path str-text
+        with ca cn ma2 mn2 pa pn in
+            opt-werror @ if "error" else "warning" end ca @ cn @ ma2 @ mn2 @ pa @ pn @ l @ c @ n @ 1 max dg-render
+        end
+        opt-werror @ if dg-errs dg-errs @ 1 + ! else dg-warns dg-warns @ 1 + ! end
+    end
+end
+
+# name-addr name-n op length --: a lint's report at an op (ct-tb from s on
+# holds the message)
+word lint-at-op
+    with na nn o n in
+        na @ nn @ lint-s @ tb-take str-text o @ 40 + @ o @ 24 + @ o @ 32 + @ n @ lint-report
+    end
+end
+
+inline word lint-s 0x20000ac8 end       # where the message being made starts in ct-tb
+
+# addr n -- flag: a word after which a path does not go on
+word exit-word?
+    with a n in
+        a @ n @ "exit" s= a @ n @ "die" s= or a @ n @ "abort" s= or a @ n @ "abort_msg" s= or
+    end
+end
+
+# n -- digits: of its decimal form (a - counting)
+word dec-len
+    dup 0 < if 0 swap - dec-width 1 + else dec-width end
+end
+
+# entry --: the lints on its ops (the seen definition of its name)
+word lint-word
+    dup lw-rec
+    with e r in
+        r @ 16 + @ r @ 24 + @ 0 0 0 0
+        with p q da dn rep br in
+            while p @ q @ < do
+                p @ @ p @ p @ 48 + q @ < if p @ 48 + else 0 end
+                with k o x in
+                    k @ 6 == k @ 8 == or k @ 10 == or k @ 11 == or if
+                        da 0 ! rep 0 !
+                    else k @ 5 != if
+                        da @ if rep @ not 2 lint? and else 0 end if
+                            ct-tb-n @ lint-s swap !
+                            "unreachable code after '" tb-append da @ dn @ tb-append "'" tb-append
+                            "unreachable" o @ k @ 3 == if o @ 16 + @ else 1 end lint-at-op
+                            rep 1 !
+                        end
+                    end end
+                    k @ 4 == k @ 5 == or k @ 7 == or k @ 10 == or k @ 9 == or if br 1 ! end
+                    k @ 3 == if
+                        o @ 8 + @ o @ 16 + @ e @ @ e @ 8 + @ s= br @ not and 1 lint? and if
+                            ct-tb-n @ lint-s swap !
+                            "'" tb-append e @ @ e @ 8 + @ tb-append
+                            "' calls itself before any branch or return: it never returns" tb-append
+                            "self-recursion" o @ e @ 8 + @ lint-at-op
+                        end
+                    end
+                    k @ 9 == if
+                        "ret" dn swap ! da swap ! rep 0 !
+                    else k @ 3 == if o @ 8 + @ o @ 16 + @ exit-word? else 0 end if
+                        da o @ 8 + @ ! dn o @ 16 + @ ! rep 0 !
+                    end end
+                    4 lint? x @ 0 != and if
+                        k @ 1 == x @ @ 4 == and if
+                            ct-tb-n @ lint-s swap !
+                            o @ 8 + @ 0 == if
+                                "the condition is always false: what it guards never runs" tb-append
+                            else
+                                "the condition is always true (a loop that ends only by `break` is `begin ... again`)" tb-append
+                            end
+                            "idiom" o @ 1 lint-at-op
+                        else k @ 3 == x @ @ 3 == and if
+                            o @ 8 + @ o @ 16 + @ x @ 8 + @ x @ 16 + @
+                            with a1 n1 a2 n2 in
+                                a1 @ n1 @ "dup" s= a2 @ n2 @ "drop" s= and
+                                a1 @ n1 @ "swap" s= a2 @ n2 @ "swap" s= and or if
+                                    ct-tb-n @ lint-s swap !
+                                    "`" tb-append a1 @ n1 @ tb-append " " tb-append a2 @ n2 @ tb-append
+                                    "` does nothing" tb-append
+                                    "idiom" o @ n1 @ lint-at-op
+                                end
+                            end
+                        else k @ 7 == x @ @ 8 == and if
+                            ct-tb-n @ lint-s swap !
+                            "empty `for` body" tb-append
+                            "idiom" o @ 3 lint-at-op
+                        end end end
+                    end
+                    8 lint? x @ 0 != and if x @ @ 3 == else 0 end if
+                        x @ 8 + @ x @ 16 + @ find-name in-tag
+                        k @ 2 == if
+                            "str" "a string literal"
+                        else k @ 3 == if
+                            o @ 8 + @ o @ 16 + @ find-name out-tag 0 0
+                        else
+                            0 0 0 0
+                        end end
+                        with wa wn ha hn ta tn in
+                            wn @ 0 > hn @ 0 > and if wa @ wn @ ha @ hn @ s= not else 0 end if
+                                ct-tb-n @ lint-s swap !
+                                "'" tb-append x @ 8 + @ x @ 16 + @ tb-append "' takes " tb-append
+                                wa @ wn @ tb-append " on top, but " tb-append
+                                tn @ 0 > if
+                                    ta @ tn @ tb-append
+                                else
+                                    "'" tb-append o @ 8 + @ o @ 16 + @ tb-append "'" tb-append
+                                end
+                                " leaves " tb-append ha @ hn @ tb-append
+                                "typed-effects" x @ x @ 16 + @ lint-at-op
+                            end
+                        end
+                    end
+                    16 lint? k @ 1 == and if o @ 8 + @ dup 0 < swap 255 > or else 0 end if
+                        x @ 0 == if e @ @ e @ 8 + @ "main" s= opt-lib @ not and
+                        else x @ @ 3 == if x @ 8 + @ x @ 16 + @ "exit" s= else 0 end end
+                        if
+                            ct-tb-n @ lint-s swap !
+                            "exit code " tb-append o @ 8 + @ tb-dec " is truncated to " tb-append
+                            o @ 8 + @ 255 band tb-dec " by the kernel" tb-append
+                            "exit-code" o @ o @ 8 + @ dec-len lint-at-op
+                        end
+                    end
+                end
+                p p @ 48 + !
+            end
+        end
+        e @ @ e @ 8 + @ "main" s= opt-lib @ not and 32 lint? and if
+            e @ fx-read
+            fx-ok @ if fx-out @ 0 >= fx-out @ 1 != and else 0 end if
+                ct-tb-n @ lint-s swap !
+                "'main' is documented to leave " tb-append fx-out @ tb-dec
+                " item(s): the exit code is its top cell, 0 when it leaves nothing" tb-append
+                "main-effect" lint-s @ tb-take str-text r @ 8 + @ r @ 32 + @ r @ lw-col 4 lint-report
+            end
+        end
+    end
+end
+
+# entry -- flag: its ops are logged, and it is of a file of the program's
+# own, written there
+word lint-own?
+    lw-rec
+    with r in
+        r @ 40 + @ if r @ 8 + @ own-file? r @ 56 + @ 0 != and else 0 end
+    end
+end
+
+# --: --check-references: the words named in the definitions (each, run or
+# not) that are not defined are errors, as l2c reports them (the
+# diagnostics before them dropped)
+word check-references
+    opt-chkref @ not if ret end
+    dg-n 0 ! dg-warns 0 !
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name
+                    with s in
+                        s @ if s @ lw-rec 40 + @ else 0 end if s @ refs-of end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    dg-errs @ if dg-finish end
+end
+
+# entry --: the unknown words its ops name
+word refs-of
+    dup lw-rec
+    with e r in
+        r @ 16 + @
+        with p in
+            while p @ r @ 24 + @ < do
+                p @ @ dup 3 == swap 12 == or if
+                    p @ 8 + @ p @ 16 + @
+                    with a n in
+                        # (not l2s's names of a with's words, nor CT, the
+                        # compile-time built-ins and quotations, words in l2c)
+                        a @ n @ "exit" s= a @ n @ "get_addr" s= or a @ n @ "CT" s= or
+                        n @ 4 >= if a @ 4 "__wl" s= else 0 end or
+                        n @ 7 >= if a @ 7 "__with_" s= else 0 end or
+                        a @ n @ ct-builtin-id 0 != or a @ c@ '`' == or
+                        not if a @ n @ find-name 0 == else 0 end if
+                            ct-tb-n @
+                            with s in
+                                "'" tb-append e @ @ e @ 8 + @ tb-append "' refers to unknown word '" tb-append
+                                a @ n @ tb-append "'" tb-append
+                                s @ tb-take str-text
+                            end
+                            "reported by --check-references; a word that is never emitted or run would otherwise compile"
+                            note+
+                            a @ n @ did-you-mean
+                            p @ 40 + @ file-abs-path str-text
+                            with ma mn pa pn in
+                                "error" "reference-unknown" ma @ mn @ pa @ pn @ p @ 24 + @ p @ 32 + @ 1 dg-render
+                            end
+                            dg-errs dg-errs @ 1 + !
+                        end
+                    end
+                end
+                p p @ 48 + !
+            end
+        end
+    end
+end
+
+inline word opt-chkref 0x20000b60 end   # --check-references
+
+# file name-addr name-n -- count: the tokens of that text in the file
+word count-lexeme
+    lex-state
+    with f na nn c e l d mf t n tl in
+        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
+        0
+        with k in
+            begin
+                token
+                tok-len @ 0 == if break end
+                tok @ tok-len @ na @ nn @ s= if k k @ 1 + ! end
+            again
+            c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+            k @
+        end
+    end
+end
+
+# entry -- flag: a word or its address named in another definition's ops
+word lint-referenced?
+    dup lw-rec
+    with e r in
+        lg-buf
+        with p in
+            while p @ lg-buf lg-n @ + < do
+                p @ r @ 16 + @ >= p @ r @ 24 + @ < and r @ 40 + @ and not if
+                    p @ @ dup 3 == swap 12 == or if
+                        p @ 8 + @ p @ 16 + @ e @ @ e @ 8 + @ s= if 1 ret end
+                    end
+                end
+                p p @ 48 + !
+            end
+        end
+        0
+    end
+end
+
+# --: the lints on the definitions of the program's files, in the order
+# their names were first defined, then those of the unused words and imports
+word run-lints
+    lint-on @ 0 == if ret end
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name
+                    with s in
+                        s @ if s @ lint-own? else 0 end if s @ lint-word end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    64 lint? opt-lib @ not and if
+        0
+        with i in
+            while i @ nwords @ < do
+                i @ 128 * dict +
+                with e in
+                    e @ 96 + @ 0 == if
+                        e @ @ e @ 8 + @ find-name
+                        with s in
+                            s @ if s @ lint-own? else 0 end if
+                                s @ @ s @ 8 + @ "main" s= not if s @ lint-referenced? not else 0 end if
+                                    0
+                                    with k in
+                                        nfiles @ for
+                                            nfiles @ r@ - files entry
+                                            dup own-file? if
+                                                s @ @ s @ 8 + @ count-lexeme k k @ rot + !
+                                            else
+                                                drop
+                                            end
+                                        end
+                                        k @ 1 <= if
+                                            s @ lw-rec
+                                            with r in
+                                                ct-tb-n @ lint-s swap !
+                                                "'" tb-append s @ @ s @ 8 + @ tb-append "' is never used" tb-append
+                                                "unused" lint-s @ tb-take str-text
+                                                r @ 8 + @ r @ 32 + @ r @ lw-col 4 lint-report
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+    128 lint? if lint-imports end
+end
+
+inline word closure 0x5d370000 end      # lint-imports: the files an import reaches (a byte each)
+
+# --: unused-import: an import of the program's whose files (it and those
+# it imports) define nothing the importing file names
+word lint-imports
+    0
+    with ei in
+        while ei @ nedges @ < do
+            ei @ 48 * edges +
+            with g in
+                g @ @ own-file? if
+                    closure nfiles @ 0 fill-bytes
+                    g @ 40 + @ files - 64 / closure + 1 c!
+                    # (the files the files reached import, until none is new)
+                    1
+                    with more in
+                        while more @ do
+                            more 0 !
+                            0
+                            with j in
+                                while j @ nedges @ < do
+                                    j @ 48 * edges +
+                                    with h in
+                                        h @ @ files - 64 / closure + c@
+                                        h @ 40 + @ files - 64 / closure + c@ 0 == and if
+                                            h @ 40 + @ files - 64 / closure + 1 c! more 1 !
+                                        end
+                                    end
+                                    j j @ 1 + !
+                                end
+                            end
+                        end
+                    end
+                    0
+                    with defines in
+                        0
+                        with i in
+                            while i @ nwords @ < do
+                                i @ 128 * dict +
+                                with e in
+                                    e @ 80 + @ if e @ lw-rec 8 + @ else 0 end
+                                    dup if files - 64 / closure + c@ end if defines 1 ! end
+                                end
+                                i i @ 1 + !
+                            end
+                        end
+                        defines @ if g @ @ g @ lint-uses? not else 0 end if
+                            ct-tb-n @ lint-s swap !
+                            "nothing that the import of '" tb-append g @ 24 + @ g @ 32 + @ tb-append
+                            "' defines is used in this file" tb-append
+                            "unused-import" lint-s @ tb-take str-text g @ @ g @ 8 + @ g @ 16 + @ 6 lint-report
+                        end
+                    end
+                end
+            end
+            ei ei @ 1 + !
+        end
+    end
+end
+
+# file edge -- flag: a token of the file names a word defined in a file the
+# import reaches (closure)
+word lint-uses?
+    drop
+    lex-state
+    with f c e l d mf t n tl in
+        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
+        0
+        with k in
+            begin
+                token
+                tok-len @ 0 == if break end
+                tok @ tok-len @ find-name
+                dup if lw-rec 8 + @ end
+                dup if files - 64 / closure + c@ end
+                if k 1 ! break end
+            again
+            c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+            k @
+        end
+    end
+end
+
 # ---- --diagnostics-format json and sarif: each diagnostic a record
 
 # addr n --: as a JSON string (UTF-8 kept), into the output
@@ -791,7 +1705,8 @@ end
 
 # path-addr path-n line column --: the fixes of the helps a did-you-mean
 # gives, as l2c's: the name suggested in place of the text at the place
-# (up to white space), as "line column length replacement" lines in fx-buf
+# (up to white space); and of an idiom lint's `A B` that does nothing, the
+# two words deleted (fx-buf: line, column, length, replacement)
 word dg-fixes
     fx-n 0 !
     with pa pn line col in
@@ -801,6 +1716,9 @@ word dg-fixes
         col @ 1 - 0
         with sa sn i k in
             i @ sn @ > if ret end
+            fx-ca @ fx-cn @ "warning-idiom" s= if fx-ma @ c@ '`' == else 0 end if
+                sa @ i @ + sn @ i @ - line @ col @ idiom-fix
+            end
             while i @ k @ + sn @ < if sa @ i @ + k @ + c@ c-space? not else 0 end do k k @ 1 + ! end
             k @ 0 == if ret end
             hp-buf hp-n @
@@ -828,6 +1746,53 @@ word dg-fixes
     end
 end
 
+inline word fx-ca 0x20000af0 end        # the diagnostic dg-fixes gives the fixes
+inline word fx-cn 0x20000af8 end        # of: its code and message
+inline word fx-ma 0x20000b00 end
+inline word fx-mn 0x20000b08 end
+
+# rest-addr rest-n line column --: the fix of an idiom lint's "`A B` does
+# nothing" when the line has A and B there (fx-ma, fx-mn the message)
+word idiom-fix
+    with ra rn line col in
+        fx-ma @ 1 + fx-mn @ 1 -
+        with ma mn in
+            0
+            with sp in
+                while sp @ mn @ < if ma @ sp @ + c@ ' ' != else 0 end do sp sp @ 1 + ! end
+                sp @ mn @ >= if ret end
+                sp @ 1 +
+                with t in
+                    while t @ mn @ < if ma @ t @ + c@ '`' != else 0 end do t t @ 1 + ! end
+                    t @ mn @ >= if ret end
+                    ma @ t @ + mn @ t @ - "` does nothing" s= not if ret end
+                    sp @ t @ sp @ - 1 -
+                    with la lb in
+                        rn @ la @ < if ret end
+                        ra @ la @ ma @ la @ s= not if ret end
+                        la @
+                        with gap in
+                            while gap @ rn @ < if ra @ gap @ + c@ dup ' ' == swap '\t' == or else 0 end do
+                                gap gap @ 1 + !
+                            end
+                            gap @ la @ > rn @ gap @ - lb @ >= and if
+                                ra @ gap @ + lb @ ma @ sp @ + 1 + lb @ s= if
+                                    fx-buf fx-n @ + line @ !
+                                    fx-buf fx-n @ + 8 + col @ !
+                                    fx-buf fx-n @ + 16 + gap @ lb @ + !
+                                    fx-buf fx-n @ + 24 + 0 !
+                                    fx-buf fx-n @ + 32 + 0 !
+                                    fx-n fx-n @ 40 + !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 inline word fx-n 0x20000a58 end         # the fixes (40 bytes each: line, column,
 inline word fx-buf 0x5d500000 end       # length, replacement, its length)
 
@@ -843,6 +1808,7 @@ word dg-record
                 col @ 0 > if len len @ 1 max ! else len 0 ! end
             end
             fx-n 0 !
+            fx-ca ca @ ! fx-cn cn @ ! fx-ma ma @ ! fx-mn mn @ !
             located @ if pa @ pn @ line @ col @ dg-fixes end
             opt-dfmt @ 1 == if
                 obuf dg-buf ! on dg-n @ !
@@ -3010,6 +3976,7 @@ word add-word
             e @ 96 + count @ !
         end
         nwords nwords @ 1 + !
+        e @ lw-note
         e @
     end
 end
@@ -3068,10 +4035,22 @@ word shadow-notice
                 "[note] word " tb-append e @ @ e @ 8 + @ tb-append ": priority " tb-append
                 now @ tb-dec " is below the selected priority " tb-append before @ tb-dec
                 "; retained as a shadowed candidate" tb-append
+            else warn-redef @ opt-werror @ or if
+                # (-W redefine, --Werror: a diagnostic at the definition's
+                # end, the token)
+                "redefining word " tb-append e @ @ e @ 8 + @ tb-append " (priority " tb-append
+                now @ tb-dec ")" tb-append
+                s @ tb-take str-text
+                rd-tok @ if rd-line @ rd-tok @ col-of rd-len @ else tok-line @ tok-column tok-len @ end
+                with ma mn l c n in
+                    "redefine" ma @ mn @ file @ l @ c @ n @ lint-report
+                end
+                rd-tok 0 !
+                ret
             else
                 "[warn] redefining word " tb-append e @ @ e @ 8 + @ tb-append " (priority " tb-append
                 now @ tb-dec ")" tb-append
-            end end
+            end end end
             '\n' tb-byte
             ct-tb s @ + ct-tb-n @ s @ - notice-out
             ct-tb-n s @ !
@@ -3532,7 +4511,10 @@ word call-entry
                 e @ 32 + 4 !
                 tok e @ 40 + @ !
                 tok-len e @ 48 + @ !
+                e @ lg-const
+                lg-mute lg-mute @ 1 + !
                 compile-token
+                lg-mute lg-mute @ 1 - !
                 e @ 32 + 1 !
                 ret
             end
@@ -3546,7 +4528,10 @@ word call-entry
                 e @ put-extern-call ret
             end
             kind @ 2 >= if
-                e @ expand-inline ret
+                lg-mute lg-mute @ 1 + !
+                e @ expand-inline
+                lg-mute lg-mute @ 1 - !
+                ret
             end
         end
         e @ 16 + @ 0 != if
@@ -3761,19 +4746,23 @@ end
 word compile-if
     new-label
     with merged no in
+        4 lg-op0
         no @ branch
         -1 1 merged @ block-body
         dup 1 == if
             drop
             new-label
             with done in
+                5 lg-op0 6 lg-op0
                 done @ jump
                 no @ def-label
                 tok-line @ 1 merged @ block-body expect-end
+                last-merged @ not if 6 lg-op0 end
                 done @ def-label
             end
         else
             expect-end
+            last-merged @ not if 6 lg-op0 end
             no @ def-label
         end
     end
@@ -3782,13 +4771,16 @@ end
 word compile-while
     new-label new-label tok-line @ tok-column
     with top done wl wc in
+        6 lg-op0
         top @ def-label
         blk-type 6 !
         -1 2 0 block-body 2 expect
+        4 lg-op0
         done @ branch
         blk-type 1 !
         open-line wl @ ! open-col wc @ !
         top @ done @ 0 loop-body
+        5 lg-op0 6 lg-op0
         top @ jump
         done @ def-label
     end
@@ -3798,6 +4790,7 @@ end
 word compile-for
     new-label new-label new-label new-label
     with top next out done in
+        7 lg-op0
         pop-rax
         "    cmp rax, 0" say
         "    jle " type done @ put-label nl
@@ -3806,6 +4799,7 @@ word compile-for
         top @ def-label
         blk-type 2 !
         next @ out @ 0 loop-body
+        8 lg-op0
         next @ def-label
         "    dec qword [r13]" say
         "    jg " type top @ put-label nl
@@ -3818,9 +4812,11 @@ end
 word compile-begin
     new-label new-label
     with top done in
+        6 lg-op0
         top @ def-label
         blk-type 3 !
         top @ done @ 3 loop-body
+        5 lg-op0 6 lg-op0
         top @ jump
         done @ def-label
     end
@@ -4076,6 +5072,8 @@ word compile-with
             "with without names" fail
         end
         wl @ wc @ with-end-check
+        3 "__with_enter_" lg-op
+        n @ 3 * for 0 lg-op0 end
         "    sub r13, 8" say
         "    mov [r13], rbp" say
         "    mov rbp, r13" say
@@ -4092,6 +5090,7 @@ word compile-with
         end
         blk-type 4 !
         -1 2 0 block-body expect-end
+        3 "__with_leave" lg-op
         1 unwind
         wdepth wdepth @ 1 - !
         nlocals nlocals @ n @ - !
@@ -4107,14 +5106,14 @@ word control-word?
 end
 
 word compile-token
-    tok @ c@ '"' == if push-string ret end
-    tok @ c@ '\'' == if char-value push-value ret end
-    find-local dup -1 != if push-local ret end
+    tok @ c@ '"' == if 2 lg-op0 push-string ret end
+    tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
+    find-local dup -1 != if 3 "__wl_0_0" lg-op push-local ret end
     drop
     body-form? if ret end
     # (a control word is one whatever is defined of its name, as in l2c)
     control-word? not if
-        find-word dup 0 != if call-entry ret end
+        find-word dup 0 != if dup lg-call call-entry ret end
         drop
     end
     "if" tok= if
@@ -4135,34 +5134,40 @@ word compile-token
     "with" tok= if compile-with ret end
     "match" tok= if compile-match ret end
     "break" tok= if
+        5 lg-op0
         1 asm-frame-exit not if brk @ loop-jump end
         ret
     end
     "continue" tok= if
+        5 lg-op0
         0 asm-frame-exit not if cont @ loop-jump end
         ret
     end
     "ret" tok= if
+        wdepth @ if 3 "__with_leave" lg-op end
+        9 lg-op0
         wdepth @ unwind
         checks-ret
         "    ret" say
         ret
     end
     "label" tok= if
+        6 lg-op0
         token 0 lab-note
         put-user-label ":" say
         ret
     end
     "goto" tok= if
+        5 lg-op0
         token 1 lab-note
         "    jmp " type put-user-label nl
         ret
     end
-    "here" tok= if put-here ret end
-    "[" tok= if put-list-begin ret end
-    "]" tok= if put-list-end ret end
-    "{" tok= if compile-bss-list ret end
-    "CT" tok= if 0 push-value ret end
+    "here" tok= if 2 lg-op0 put-here ret end
+    "[" tok= if 0 lg-op0 put-list-begin ret end
+    "]" tok= if 0 lg-op0 put-list-end ret end
+    "{" tok= if 0 lg-op0 compile-bss-list ret end
+    "CT" tok= if 3 tok @ tok-len @ lg-op 0 push-value ret end
     "compile-time" tok= if
         1 compile-time-now
         dup 32 + @ 6 != if
@@ -4172,7 +5177,7 @@ word compile-token
         end
         ret
     end
-    parse-number if push-value ret end
+    parse-number if dup 1 swap 0 lg-op push-value ret end
     drop
     leading-zero? if
         ct-tb-n @
@@ -4182,18 +5187,19 @@ word compile-token
             s @ tb-take str-text fail-tok
         end
     end
-    parse-float if push-value ret end
+    parse-float if 0 lg-op0 push-value ret end
     drop
-    tok @ c@ '&' == tok-len @ 1 > and if word-pointer ret end
+    tok @ c@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
     defining @ 0 != if
         defining @ dup @ swap 8 + @ tok @ tok-len @ s= if
-            irec-add ret
+            3 tok @ tok-len @ lg-op irec-add ret
         end
     end
     # (a compile-time built-in makes the word compile-only, as a
     # compile-only word does)
     in-rword @ if
         tok @ tok-len @ ct-builtin-id 0 != if
+            3 tok @ tok-len @ lg-op
             ct-taint @ not if
                 taint-name tok @ ! taint-len tok-len @ !
                 taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
@@ -4202,6 +5208,7 @@ word compile-token
             ret
         end
     end
+    3 tok @ tok-len @ lg-op
     add-ref
     "    call " type tok @ tok-len @ put-name nl
 end
@@ -4729,6 +5736,7 @@ end
 word compile-match
     new-label 0
     with done cells in
+        10 lg-op0
         token
         "end" tok= if
             "    add r12, 8" say
@@ -4794,16 +5802,22 @@ word compile-match
                     end
                     push-rax
                     blk-type 5 !
+                    # (a guard's code is not in the definition's ops, as
+                    # l2c keeps it)
+                    lg-mute lg-mute @ 1 + !
                     -1 2 0 block-body 6 expect
+                    lg-mute lg-mute @ 1 - !
                     next @ branch
                 else
                     "=>" tok= not if
                         "expected => or when" fail-tok
                     end
                 end
+                6 lg-op0
                 "    add r12, " type cells @ 8 * put-dec nl
                 blk-type 5 !
                 -1 2 0 block-body
+                11 lg-op0 5 lg-op0
                 done @ jump
                 next @ def-label
                 dup 0 == if
@@ -4812,6 +5826,7 @@ word compile-match
                 5 expect
             end
         again
+        6 lg-op0
         "    add r12, " type cells @ 8 * put-dec nl
         done @ def-label
     end
@@ -6005,8 +7020,9 @@ word compile-struct
         "struct without a name" fail
     end
     struct-name tok @ ! struct-name-len tok-len @ !
-    pool-free @ 0
-    with start off in
+    gen-place
+    0 0
+    with off nf in
         begin
             token
             tok-len @ 0 == if
@@ -6024,16 +7040,53 @@ word compile-struct
                 "invalid field size" fail-tok
             end
             with fa fn size in
-                fa @ fn @ ".size" size @ gen-value
-                fa @ fn @ ".offset" off @ gen-value
-                fa @ fn @ gen-access
+                nf @ 24 * sfields +
+                with r in
+                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ !
+                end
+                nf nf @ 1 + !
                 off off @ size @ + !
             end
         again
-        "" ".size" off @ gen-value
-        start @ pool-free @ push-input
+        # (the struct's size first, then each field's words, as l2c's)
+        pool-free @
+        with start in
+            "" ".size" off @ gen-value
+            off 0 !
+            nf @ for
+                nf @ r@ - 24 * sfields +
+                with r in
+                    r @ @ r @ 8 + @ ".size" r @ 16 + @ gen-value
+                    r @ @ r @ 8 + @ ".offset" off @ gen-value
+                    r @ @ r @ 8 + @ gen-access
+                    off off @ r @ 16 + @ + !
+                end
+            end
+            gen-at 24 + start @ ! gen-at 32 + pool-free @ !
+            start @ pool-free @ push-input
+        end
     end
 end
+
+# --: the words of a struct are made at its name (the token, when it is in
+# its file), as l2c's
+word gen-place
+    file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 0 end if
+        gen-at tok @ ! gen-at 8 + file @ ! gen-at 16 + tok-line @ !
+    end
+end
+
+inline word cimp-q 0x20000b28 end
+inline word rd-tok 0x20000b30 end       # the end of a compile-time word read ahead
+inline word rd-len 0x20000b38 end       # (its address, length and line), where its
+inline word rd-line 0x20000b40 end      # definition again is told
+inline word et-a 0x20000b48 end         # ct-word-ahead?: the last end
+inline word et-n 0x20000b50 end
+inline word et-l 0x20000b58 end       # the header's name of the last cimport
+inline word sfields 0x5d340000 end      # a struct's fields: name (address, length), size
+inline word gen-at 0x5d348000 end       # where the words of text the compiler makes are
+                                        # (a struct's name): address, file, line, and
+                                        # the text (start, end)
 
 # addr n -- size alignment: of a cfield's type (one token)
 word cfield-size
@@ -6069,6 +7122,10 @@ word compile-cstruct
         "cstruct without a name" fail
     end
     struct-name tok @ ! struct-name-len tok-len @ !
+    gen-place
+    file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 0 end not cimp-q @ 0 != and if
+        gen-at cimp-q @ ! dup if gen-at cimp-q @ 1 - ! end
+    end
     pool-free @ 0 1 0
     with union start off maxalign usize in
         nctypes @ ctypes entry
@@ -6197,10 +7254,17 @@ word compile-cstruct
             end
             drop
             nctypes nctypes @ 1 + !
-            "" ".size" total @ gen-value
-            "" ".align" maxalign @ gen-value
+            # (its size and alignment read first, then its fields' words,
+            # as l2c makes them)
+            pool-free @
+            with fend in
+                "" ".size" total @ gen-value
+                "" ".align" maxalign @ gen-value
+                gen-at 24 + start @ ! gen-at 32 + pool-free @ !
+                start @ fend @ push-input
+                fend @ pool-free @ push-input
+            end
         end
-        start @ pool-free @ push-input
     end
 end
 
@@ -8456,6 +9520,7 @@ end
 # io.sl in a file io.sl means another, further along, as in l2c)
 word find-import
     file @ @ file @ @ file @ 8 + @ dir-length open-at not-self
+    dup 0 >= if dup shadow-check end
     dup 0 < if
         drop drop drop "" open-at not-self
     end
@@ -8473,6 +9538,117 @@ word find-import
             drop drop drop
             2 r@ - incs entry dup @ swap 8 + @ open-at not-self
         end
+    end
+end
+
+# fd --: the import (the token) found next to its file: an include
+# directory's file of that name, another, is hidden by it, told once for
+# each file and name (as l2c tells it)
+word shadow-check
+    tok @ c@ '/' == if drop ret end
+    tok-len @ 2 >= if tok @ 2 "./" s= else 0 end if drop ret end
+    tok-len @ 3 >= if tok @ 3 "../" s= else 0 end if drop ret end
+    file @ 0 == if drop ret end
+    file @ @ c@ '<' == if drop ret end
+    dup statbuf sys-fstat drop
+    statbuf @ statbuf 8 + @
+    with fd dev ino in
+        # (told before)
+        nshadows @ for
+            nshadows @ r@ - 24 * shadows +
+            with h in
+                h @ @ file @ == h @ 8 + @ h @ 16 + @ tok @ tok-len @ s= and if ret end
+            end
+        end
+        0
+        with i in
+            while i @ nincs @ < do
+                i @ 0 == if "" else i @ 1 == if "stdlib/" else
+                    i @ nincs @ < if i @ incs entry dup @ swap 8 + @ else 0 0 end
+                end end
+                # (the include directories as find-import looks in them: "",
+                # stdlib/, the -I ones, then l2s's own two)
+                i @ 2 >= if drop drop i @ shadow-dir end
+                open-at nip nip
+                with fd2 in
+                    fd2 @ 0 >= if
+                        fd2 @ statbuf sys-fstat drop
+                        statbuf @ dev @ != statbuf 8 + @ ino @ != or if
+                            nshadows @ 24 * shadows +
+                            with h in
+                                h @ file @ ! h @ 8 + tok @ ! h @ 16 + tok-len @ !
+                            end
+                            nshadows nshadows @ 1 + !
+                            ct-tb-n @
+                            with s in
+                                "[warn] " tb-append
+                                file @ @ c@ '/' != input-dirless @ and file @ main-file @ != and if "./" tb-append end
+                                file @ @ file @ 8 + @ tb-shown
+                                ": `import " tb-append tok @ tok-len @ tb-append "` finds " tb-append
+                                fd @ tb-real-path ", next to it, which hides " tb-append
+                                fd2 @ tb-real-path "; rename the local file, or write `import ./" tb-append
+                                tok @ tok-len @ tb-append "` if it is the one meant\n" tb-append
+                                ct-tb s @ + ct-tb-n @ s @ - notice-out
+                                ct-tb-n s @ !
+                            end
+                            fd2 @ sys-close drop
+                            ret
+                        end
+                        fd2 @ sys-close drop
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# i -- addr n: the i-th include directory find-import looks in after ""
+# and stdlib/ (the -I ones, then l2s's own two)
+word shadow-dir
+    dup nincs @ < if
+        incs entry dup @ swap 8 + @
+    else
+        nincs @ - incs entry dup @ swap 8 + @
+    end
+end
+
+inline word nshadows 0x20000b10 end     # the imports told hiding another file
+inline word shadows 0x5d350000 end      # (file, name address, length)
+inline word input-dirless 0x20000b18 end # the input file's path has no /
+inline word main-file 0x20000b20 end    # the input file's entry
+
+# fd --: the real path of the open file, shown as l2c shows it (relative
+# to the working directory when it is in it), into ct-tb
+word tb-real-path
+    ct-tb-n @
+    with fd s in
+        "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
+        ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
+        with n in
+            ct-tb-n s @ !
+            n @ 0 > if ct-tb s @ + 8192 + n @ tb-shown end
+        end
+    end
+end
+
+# addr n --: a path, relative to the working directory when it is in it,
+# into ct-tb
+word tb-shown
+    with a n in
+        ct-tb ct-tb-n @ + 16384 +
+        with c in
+            c @ 4096 2 79 syscall 0 > if
+                0
+                with k in
+                    while c @ k @ + c@ 0 != do k k @ 1 + ! end
+                    n @ k @ > if a @ k @ c @ k @ s= a @ k @ + c@ '/' == and else 0 end if
+                        a @ k @ + 1 + n @ k @ - 1 - tb-append ret
+                    end
+                end
+            end
+        end
+        a @ n @ tb-append
     end
 end
 
@@ -8497,6 +9673,9 @@ word compile-cimport
     tok-len @ 0 == if
         "cimport without a header" fail
     end
+    # (what it declares is made at the header's name; a union at the byte
+    # before it, as l2c places them)
+    gen-at tok @ ! gen-at 8 + file @ ! gen-at 16 + tok-line @ ! cimp-q tok @ !
     tok @ c@ '"' == if
         tok tok @ 1 + !
         tok-len tok-len @ 2 - !
@@ -11633,6 +12812,29 @@ word cg-emit-op
     end
 end
 
+# rec kind payload --: an op compile-time code emits, logged
+word lg-ct-op
+    with r k v in
+        r @ str-text
+        with a n in
+            a @ n @ "branch_zero" s= if 4 lg-op0 ret end
+            a @ n @ "jump" s= if 5 lg-op0 ret end
+            a @ n @ "label" s= if 6 lg-op0 ret end
+            a @ n @ "for_begin" s= if 7 lg-op0 ret end
+            a @ n @ "for_end" s= if 8 lg-op0 ret end
+            a @ n @ "ret" s= if 9 lg-op0 ret end
+            a @ n @ "literal" s= if
+                k @ 0 == if 1 v @ 0 lg-op ret end
+                k @ 1 == if 2 lg-op0 ret end
+                0 lg-op0 ret
+            end
+            a @ n @ "word" s= k @ 1 == and if 3 v @ str-text lg-op ret end
+            a @ n @ "word_ptr" s= k @ 1 == and if 12 v @ str-text lg-op ret end
+            0 lg-op0
+        end
+    end
+end
+
 # rec kind payload --
 word emit-op
     ct-target @ if
@@ -11646,6 +12848,7 @@ word emit-op
                 r @ k @ op-kind-error
             end
         end
+        r @ k @ v @ lg-ct-op
         r @ k @ v @
     end
     ctl-n @ 0 == if
@@ -12892,6 +14095,9 @@ word rw-commit
         rw-count @ rw-max @ r @ rw-budget
         rw-count rw-count @ 1 + !
         r @ 128 + dup @ 1 + !
+        nsubs @ 0 > events-off @ not and if
+            r @ r @ rw-lexemes en @ rw-applied
+        end
         r @ rw-lexemes ct-tb-n @
         with l s in
             0
@@ -12908,6 +14114,33 @@ word rw-commit
             str-text over + push-input
         else
             drop
+        end
+    end
+end
+
+# rule after end --: a rewrite the parser applied, published
+# (rewrite.applied, as l2c's: its stage, handle, rule, the tokens before and
+# after, its priority, and where its first token is)
+word rw-applied
+    with r after en in
+        map-make
+        with m in
+            m @ "stage" 1 r @ 8 + @ stage-name ct-str map-sput
+            m @ "handle" 9 r @ @ map-sput
+            m @ "rule" 1 r @ 24 + @ map-sput
+            m @ "start" 0 0 map-sput
+            m @ "end" 0 en @ map-sput
+            m @ "before" 2 0 en @ tw-strings map-sput
+            m @ "after" 2 after @ list-copy map-sput
+            m @ "priority" 0 r @ 88 + @ map-sput
+            0 tw-lexeme file @
+            with a n f in
+                f @ if a @ f @ 40 + @ >= a @ f @ 32 + @ < and else 0 end if
+                    m @ "source-origin" 8
+                    f @ 40 + @ f @ file-abs-path a @ f @ 40 + @ - dup n @ + text-origin map-sput
+                end
+            end
+            "rewrite.applied" m @ ev-publish
         end
     end
 end
@@ -16505,13 +17738,20 @@ end
 # "SEV[CODE]: MSG" and recorded (ct-diagnostic-list)
 word diag-record
     with sa sn ca cn m in
-        ct-tb-n @
-        with s in
-            sa @ sn @ tb-append "[" tb-append ca @ cn @ tb-append "]: " tb-append
-            m @ str-text tb-append '\n' tb-byte
-            2 ct-tb s @ + ct-tb-n @ s @ - sys-write drop
-            ct-tb-n s @ !
+        # (as l2c reports it: at the compile-time op running, in the
+        # diagnostics told at the end; a warning counted)
+        ct-op-loc @ if
+            ct-op-loc @ 40 * ct-locs +
+            with l in
+                l @ @ file-abs-path str-text
+                with pa pn in
+                    sa @ sn @ ca @ cn @ m @ str-text pa @ pn @ l @ 8 + @ l @ 16 + @ 1 dg-render
+                end
+            end
+        else
+            sa @ sn @ ca @ cn @ m @ str-text 0 0 0 0 0 dg-render
         end
+        sa @ sn @ "warning" s= if dg-warns dg-warns @ 1 + ! end
         diag-list @ 0 == if
             diag-list list-make !
         end
@@ -18137,6 +19377,7 @@ end
 word long-value
     with oa on va vn in
         oa @ on @ "--explain" s= if va @ vn @ explain end
+        oa @ on @ "-W" s= if va @ vn @ warn-option ret end
         oa @ on @ "--diagnostics-format" s= if
             va @ vn @ "text" s= if opt-dfmt 0 ! ret end
             va @ vn @ "json" s= if opt-dfmt 1 ! ret end
@@ -18175,6 +19416,9 @@ word long-option?
             1 "l2 selfhost (l2s)\n" sys-write drop 0 exit
         end
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
+        a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end
+        a @ n @ "--check-references" s= if opt-chkref 1 ! 1 ret end
+        a @ n @ "--Werror" s= if opt-werror 1 ! 1 ret end
         a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! 1 ret end
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
@@ -20927,12 +22171,14 @@ word ct-word-ahead?
             seen @ if
                 "immediate" tok= "compile-only" tok= or "on-event" tok= or if
                     cur ac @ ! src-end ae @ ! lineno al @ ! mdepth ad @ !
+                    rd-tok et-a @ ! rd-len et-n @ ! rd-line et-l @ !
                     1 ret
                 end
             end
             "end" tok= seen swap !
             seen @ if
                 ac cur @ ! ae src-end @ ! al lineno @ ! ad mdepth @ !
+                et-a tok @ ! et-n tok-len @ ! et-l tok-line @ !
             end
         again
         cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
@@ -23184,7 +24430,7 @@ word compile-word
     ct-word-ahead? if
         32 + 6 !
         last-entry @ 104 + @ 64 + cur @ !
-        last-entry @ publish
+        last-entry @ publish rd-tok 0 !
         last-entry @ 104 + @ ct-eager
         ret
     end
@@ -23198,7 +24444,9 @@ word compile-word
     cur-def last-entry @ !
     check-regular
     in-rword 1 ! ct-taint 0 !
+    last-entry @ lg-begin
     -1 0 0 block-body expect-end
+    last-entry @ swap lg-end
     cur-def swap !
     last-entry @ lab-check
     last-entry @ 104 + @ 64 + cur @ !
@@ -23277,7 +24525,9 @@ word compile-inline
         cur-def @
         cur-def e @ !
         check-regular
+        e @ lg-begin
         -1 0 0 block-body expect-end
+        e @ swap lg-end
         cur-def swap !
         e @ lab-check
         e @ 104 + @ 64 + cur @ !
@@ -23883,6 +25133,12 @@ end
 word compile-import
     tok @ tok-line @ token
     with it il in
+        imp-line il @ !
+        it @
+        with b in
+            while b @ file @ 40 + @ > if b @ 1 - c@ '\n' != else 0 end do b b @ 1 - ! end
+            imp-col it @ b @ - 1 + !
+        end
         # (as l2c: an import first on its line takes the rest of the line,
         # one inside a line a quoted path)
         it @ first-on-line? if
@@ -23913,6 +25169,7 @@ word compile-import
         tok tok @ 1 + !
         tok-len tok-len @ 2 - !
     end
+    imp-ta tok @ ! imp-tn tok-len @ !
     find-import
     dup 0 < if
         import-unresolved
@@ -23929,16 +25186,44 @@ word compile-import
         end
     end
     with a n fd in
-        begin
-            fd @ imported? if
-                fd @ sys-close drop
-            else
-                a @ n @ fd @ compile-file
-            end
-            break
-        again
+        # (the import, for the lints: the file it is in, its place, its
+        # target and the file it reads)
+        nedges @ 48 * edges +
+        with g in
+            g @ file @ ! g @ 8 + imp-line @ ! g @ 16 + imp-col @ !
+            g @ 24 + imp-ta @ ! g @ 32 + imp-tn @ ! g @ 40 + 0 !
+            nedges nedges @ 1 + !
+            begin
+                fd @ imported? if
+                    fd @ imported-file g @ 40 + swap !
+                    fd @ sys-close drop
+                else
+                    g @ 40 + nfiles @ files entry !
+                    a @ n @ fd @ compile-file
+                end
+                break
+            again
+        end
     end
     alias-len 0 !
+end
+
+inline word imp-line 0x20000ad0 end     # the import being read: its line and
+inline word imp-col 0x20000ad8 end      # column (bytes from 1), its target
+inline word imp-ta 0x20000ae0 end
+inline word imp-tn 0x20000ae8 end
+
+# fd -- file: the file read before that is the one open
+word imported-file
+    statbuf sys-fstat drop
+    0
+    nfiles @ for
+        nfiles @ r@ - files entry
+        with e in
+            e @ 16 + @ statbuf @ == e @ 24 + @ statbuf 8 + @ == and
+            e @ 48 + @ e @ 56 + @ alias @ alias-len @ s= and if drop e @ end
+        end
+    end
 end
 
 # flags "OPTIONS": l2c's options; l2s takes the -I directories (next to the
@@ -24590,13 +25875,12 @@ word compile-file
         with rec start in
             begin
                 fd @ src-free @ 1048576 sys-read
+                # (a file that cannot be read, a directory, is an empty
+                # text, as l2c reads it)
                 dup 0 > if
                     src-free @ + src-free swap !
                 else
-                    0 < if
-                        "cannot read" a @ n @ rec @ 0 fail-at
-                    end
-                    break
+                    drop break
                 end
             again
             fd @ sys-close drop
@@ -25142,8 +26426,10 @@ word main
                 else a @ n @ "-Wl," starts-with? if
                 else a @ n @ "-h" s= if
                     usage
-                else a @ n @ "-v" s= if
+                else a @ n @ "-v" s= a @ n @ "-W" s= or if
                     take 6 ! take-a a @ ! take-n n @ !
+                else opt @ 'W' == if
+                    a @ 2 + n @ 2 - warn-option
                 else opt @ 'O' == n @ 3 == and if
                     # (l2c's optimizer levels: l2s does without)
                 else opt @ 0 != if
@@ -25179,6 +26465,8 @@ word main
                 dup 0 < if
                     "cannot open the input" die
                 end
+                main-file nfiles @ files entry !
+                input-dirless a @ n @ "/" has-text? not !
                 a @ n @ rot compile-file
             end
         else
@@ -25212,6 +26500,11 @@ word main
     check-irecs
     rename-labels
     epilogue
+    run-lints
+    check-references
+    dg-warns @ dg-errs @ or dg-n @ 0 > or if
+        obuf @ on @ dg-finish on swap ! obuf swap !
+    end
     sarif-log
     opt-leak @ if
         lk-run ret

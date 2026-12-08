@@ -529,6 +529,39 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         symbols = subprocess.run(["nm", str(work / "stripped")], capture_output=True, text=True)
         self.assertIn("no symbols", symbols.stderr)
 
+    def test_lints(self) -> None:
+        """-W NAME, -W all, --lint, --Werror and --check-references: l2s reports
+        what l2c's lints report, in each format, and the warnings compile-time
+        code raises."""
+        cases = ROOT / "tools" / "diagnostic_cases"
+        env = dict(os.environ, NO_COLOR="1")
+        runs = [(cases, ["lints.sl", "--lint"]), (cases, ["lints.sl", "-W", "all", "--diagnostics-format", "json"]),
+                (cases, ["lints.sl", "-W", "idiom", "--diagnostics-format", "json"]),
+                (cases, ["lints.sl", "-W", "unused", "--Werror"]),
+                (cases, ["lints.sl", "--lint", "--diagnostics-format", "sarif"]),
+                (cases, ["did_you_mean.sl", "--diagnostics-format", "json"]),
+                (ROOT / "tools" / "lint_cases", ["main.sl", "--lint", "--diagnostics-format", "json"]),
+                (ROOT / "tests" / "ct", ["ct_handler_named_stack_word.sl", "-W", "redefine"]),
+                (ROOT / "tests" / "ct", ["meta_more_test.sl"]),
+                (ROOT / "tests" / "general", ["cimport_features.sl", "--lint"]),
+                (ROOT / "tests" / "general", ["custom_control_structures.sl", "--lint"]),
+                (ROOT / "tests" / "general", ["match_guard_word_only.sl", "--lint"]),
+                (ROOT / "tests", ["alloc.sl", "--lint"]),
+                (ROOT / "tests" / "ct", ["meta_test.sl", "--check-references"]),
+                (ROOT / "tests" / "macros", ["quotation_unquote.sl", "--check-references", "--lint"])]
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "refs.sl").write_text("import stdlib.sl\nword f dupp frob &mian end\nword main 0 end\n")
+        runs += [(tmp, ["refs.sl", "--check-references"]),
+                 (tmp, ["refs.sl", "--check-references", "--diagnostics-format", "json"])]
+        for cwd, args in runs:
+            with self.subTest(args=args):
+                expected = subprocess.run([str(L2C), "--no-cache", "--no-artifact", *args], cwd=cwd,
+                                          capture_output=True, text=True, env=env)
+                actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"),
+                                         "--no-artifact", *args], cwd=cwd, capture_output=True, text=True, env=env)
+                self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -58,6 +58,14 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   compiler's events off.
 - `--diagnostics-format json|sarif` reports the errors and notices as records,
   as l2c's (a JSON object a line, with fix-its, or one SARIF log at the end).
+- l2c's lints: `-W NAME` (self-recursion, unreachable, idiom, typed-effects,
+  exit-code, main-effect, unused, unused-import, redefine), `-W all` and
+  `--lint` report what l2c's report, on the definitions of the program's own
+  files (not those of a directory named `stdlib`); `--Werror` makes them
+  errors.  The words compile-time code runs (immediate, compile-only, an event's
+  handler) are not linted, nor the definitions a macro's text makes.
+- `--check-references` reports the unknown words every definition names, run
+  or not, as l2c's.
 - `--script` is `--no-artifact --ct-run-main`; `--ct-argv ARG` gives the program
   it runs an argument.
 - `--emit-tokens` prints the source file's tokens and `--explain CODE` what a
@@ -248,9 +256,9 @@ through system calls): the calls of the program's own code that map memory or
 open descriptors are kept, and what is left mapped or open at its end is
 reported with the words that did it, in l2c's words; its exit status is 1 then.
 
-l2c's other options (`--preview`, the warnings and lints, the event stream,
-profiling, coverage, debug information, `--pie` and `--libc`, its other backends,
-`--repl` and `--watch`) are missing.
+l2c's other options (`--preview`, its stack effect and return stack warnings,
+the event stream, profiling, coverage, debug information, `--pie` and `--libc`,
+its other backends, `--repl` and `--watch`) are missing.
 
 ## Tests
 
@@ -265,4 +273,5 @@ profiling, coverage, debug information, `--pie` and `--libc`, its other backends
 - what l2s builds with nasm, ld and ar (a program, an object, libraries, `--run`).
 - l2c's options l2s takes: `--emit-tokens`, `--explain` and
   `--diagnostics-format` print what l2c's print, and the limits, the stacks'
-  sizes, `--check`, `--script`, `--ct-argv` and `--strip`.
+  sizes, `--check`, `--script`, `--ct-argv` and `--strip`;
+- the lints, in each format, as l2c's.

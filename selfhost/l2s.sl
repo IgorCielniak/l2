@@ -5970,6 +5970,335 @@ word compile-begin-event
     end
 end
 
+# ---- import.begin and import.end --------------------------------------------
+# As l2c's (and the Python compiler's): before the parse, the import graph
+# is walked as its preprocessor reads the files (their ifdef, ifndef,
+# elsedef, endif and define lines, comments and strings), each file once:
+# import.begin as a file is entered and import.end as it is left, with its
+# path and its depth.  Only the event stream takes them (no handler is
+# subscribed yet).
+
+inline word isc-n 0x20000c98 end        # the files walked: count, and their
+inline word isc-tab 0x20000ca0 end      # device and inode (16 bytes each)
+inline word isc-depth 0x20000ca8 end    # the depth of the file being walked
+inline word isc-stop 0x20000cb0 end     # an import line l2c's preprocessor rejects
+                                        # was met: the walk stops there
+inline word isc-flags 0x20000cb8 end    # a flags line was met
+
+# c -- flag: a character the preprocessor takes as a separator
+word isc-sep?
+    with c in
+        c @ '(' == c @ ')' == or c @ '{' == or c @ '}' == or c @ ';' == or
+        c @ ',' == or c @ '[' == or c @ ']' == or
+    end
+end
+
+# c -- flag
+word isc-space? dup 32 == over 9 == or over 10 == or over 13 == or over 11 == or swap 12 == or end
+
+# dir-addr dir-n path-addr path-n -- addr n fd: an import's file found as
+# find-import finds it (fd below 0: none)
+word isc-find
+    tok @ tok-len @
+    with da dn pa pn ot on in
+        tok pa @ ! tok-len pn @ !
+        da @ dn @ open-at
+        dup 0 < if drop drop drop "" open-at end
+        dup 0 < if drop drop drop "stdlib/" open-at end
+        nincs @ 2 - for
+            dup 0 < if
+                drop drop drop
+                nincs @ r@ - incs entry dup @ swap 8 + @ open-at
+            end
+        end
+        2 for
+            dup 0 < if
+                drop drop drop
+                2 r@ - incs entry dup @ swap 8 + @ open-at
+            end
+        end
+        tok ot @ ! tok-len on @ !
+    end
+end
+
+# addr n depth payload --: an import event's payload (its path, depth)
+word isc-payload
+    with a n d pl in
+        pl @ "path" 1 a @ n @ abs-path-str map-sput
+        pl @ "depth" 0 d @ map-sput
+    end
+end
+
+# addr n fd --: the file walked (once), its events published
+word isc-file
+    with a n fd in
+        fd @ statbuf sys-fstat drop
+        statbuf @ statbuf 8 + @ statbuf 48 + @
+        with dev ino size in
+            isc-n @ for
+                isc-tab @ r@ 1 - 16 * +
+                with t in
+                    t @ @ dev @ == t @ 8 + @ ino @ == and if
+                        fd @ sys-close drop ret
+                    end
+                end
+            end
+            isc-n @ 4096 < if
+                isc-tab @ isc-n @ 16 * +
+                with t in t @ dev @ ! t @ 8 + ino @ ! end
+                isc-n isc-n @ 1 + !
+            end
+            map-make
+            with pl in
+                a @ n @ isc-depth @ pl @ isc-payload
+                "import.begin" pl @ ev-publish
+            end
+            size @ 1 + ct-alloc 0
+            with buf got in
+                while got @ size @ < do
+                    fd @ buf @ got @ + size @ got @ - sys-read
+                    dup 1 < if drop size got @ ! else got got @ rot + ! end
+                end
+                fd @ sys-close drop
+                isc-depth isc-depth @ 1 + !
+                buf @ got @ a @ n @ isc-text
+                isc-depth isc-depth @ 1 - !
+            end
+            isc-stop @ if ret end
+            map-make
+            with pl in
+                a @ n @ isc-depth @ pl @ isc-payload
+                pl @ "resolved_path" 1 a @ n @ abs-path-str map-sput
+                "import.end" pl @ ev-publish
+            end
+        end
+    end
+end
+
+# text n path-addr path-n --: a file's text walked
+word isc-text
+    64 8 * ct-alloc
+    with t n pa pn conds in
+        0 1 0 0
+        with i ls nc inactive in
+            while i @ n @ < isc-stop @ 0 == and do
+                t @ i @ + c@
+                with c in
+                    c @ '\n' == if
+                        i i @ 1 + ! ls 1 !
+                    else c @ isc-space? inactive @ 0 == c @ isc-sep? and or if
+                        i i @ 1 + !
+                        ls @ c @ isc-space? and ls swap !
+                    else
+                        ls @ i @ 0 0
+                        with first tk wd dirv in
+                            ls 0 !
+                            first @ if
+                                # (the line, stripped: a directive?)
+                                tk @
+                                while dup n @ < if t @ over + c@ '\n' != else 0 end do 1 + end
+                                tk @ -
+                                with len in
+                                    while len @ 0 > if t @ tk @ + len @ + 1 - c@ isc-space? else 0 end do len len @ 1 - ! end
+                                    t @ tk @ +
+                                    with d in
+                                        len @ 6 >= if d @ 6 "ifdef " s= else 0 end len @ 5 == if d @ 5 "ifdef" s= else 0 end or if
+                                            wd 5 !
+                                        else len @ 7 >= if d @ 7 "ifndef " s= else 0 end len @ 6 == if d @ 6 "ifndef" s= else 0 end or if
+                                            wd 6 !
+                                        else len @ 7 == if d @ 7 "elsedef" s= else 0 end if
+                                            wd 7 !
+                                        else len @ 5 == if d @ 5 "endif" s= else 0 end if
+                                            wd 5 !
+                                        else inactive @ 0 == len @ 7 >= if d @ 7 "define " s= else 0 end len @ 6 == if d @ 6 "define" s= else 0 end or and if
+                                            wd 6 !
+                                        end end end end end
+                                        wd @ if
+                                            dirv 1 !
+                                            wd @
+                                            while dup len @ < if d @ over + c@ isc-space? else 0 end do 1 + end
+                                            len @ over -
+                                            with as al in
+                                                d @ c@ 'd' == if
+                                                    al 0 !
+                                                    while as @ al @ + len @ < if d @ as @ al @ + + c@ isc-space? not else 0 end do al al @ 1 + ! end
+                                                end
+                                                d @ c@ 'i' == if
+                                                    inactive @ 0 == if
+                                                        d @ as @ + al @ defined?
+                                                        d @ 2 + c@ 'n' == if not end
+                                                    else 0 end
+                                                    with active in
+                                                        nc @ 64 < if conds @ nc @ 8 * + active @ ! end
+                                                        nc nc @ 1 + !
+                                                        active @ not if inactive inactive @ 1 + ! end
+                                                    end
+                                                else d @ c@ 'd' == if
+                                                    al @ if d @ as @ + al @ add-define end
+                                                else nc @ 0 > if
+                                                    d @ 1 + c@ 'l' == if
+                                                        conds @ nc @ 1 - 8 * + @
+                                                        with was in
+                                                            inactive @ was @ if 0 else 1 end == if
+                                                                conds @ nc @ 1 - 8 * + was @ not !
+                                                                was @ if inactive inactive @ 1 + ! else inactive inactive @ 1 - ! end
+                                                            end
+                                                        end
+                                                    else
+                                                        nc nc @ 1 - !
+                                                        conds @ nc @ 8 * + @ not if inactive inactive @ 1 - ! end
+                                                    end
+                                                end end end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            dirv @ inactive @ or c @ '#' == or if
+                                # (a directive, a line left out, a comment: to the line's end)
+                                while i @ n @ < if t @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                            else c @ '"' == c @ '`' == or c @ '\'' == or if
+                                i i @ 1 + !
+                                while i @ n @ < if t @ i @ + c@ c @ != else 0 end do
+                                    t @ i @ + c@ '\\' == i @ 1 + n @ < and if i i @ 1 + ! end
+                                    i i @ 1 + !
+                                end
+                                i i @ 1 + !
+                            else
+                                while i @ n @ < if t @ i @ + c@ dup isc-space? swap isc-sep? or not else 0 end do i i @ 1 + ! end
+                                # (an import or cimport first on its line: its target on
+                                # that line, else l2c's preprocessor stops)
+                                first @ i @ tk @ - 6 == if t @ tk @ + 6 "import" s= else 0 end
+                                i @ tk @ - 7 == if t @ tk @ + 7 "cimport" s= else 0 end or and if
+                                    i @
+                                    while dup n @ < if t @ over + c@ dup '\n' != swap isc-space? and else 0 end do 1 + end
+                                    dup n @ >= if drop isc-stop 1 ! else
+                                        t @ over + c@ '\n' == if drop isc-stop 1 ! else
+                                            t @ over + c@ '"' == if
+                                                1 +
+                                                while dup n @ < if t @ over + c@ dup '"' != swap '\n' != and else 0 end do 1 + end
+                                                dup n @ >= if drop isc-stop 1 ! else t @ swap + c@ '\n' == if isc-stop 1 ! end end
+                                            else drop end
+                                        end
+                                    end
+                                end
+                                # (flags "OPTIONS" first on its line: its -I directories
+                                # for the imports after it)
+                                first @ i @ tk @ - 5 == and if t @ tk @ + 5 "flags" s= else 0 end if
+                                    i @
+                                    while dup n @ < if t @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                                    with fp in
+                                        fp @ i @ > fp @ n @ < and if
+                                            t @ fp @ + c@ '"' == if
+                                                isc-flags 1 !
+                                                t @ n @ fp @ isc-path drop flags-text
+                                            else t @ fp @ + c@ '-' == if
+                                                isc-flags 1 !
+                                                fp @
+                                                while dup n @ < if t @ over + c@ '\n' != else 0 end do 1 + end
+                                                fp @ - t @ fp @ + swap flags-text
+                                            end end
+                                        end
+                                    end
+                                end
+                                isc-stop @ 0 == i @ tk @ - 6 == and if t @ tk @ + 6 "import" s= else 0 end if
+                                    first @ if 1 else
+                                        # (inside a line: a quoted path only)
+                                        i @
+                                        while dup n @ < if t @ over + c@ isc-space? else 0 end do 1 + end
+                                        dup
+                                        while dup n @ < if t @ over + c@ isc-space? not else 0 end do 1 + end
+                                        with ps pe in
+                                            ps @ n @ < if t @ ps @ + c@ '"' == pe @ ps @ - 3 >= and t @ pe @ + 1 - c@ '"' == and else 0 end
+                                        end
+                                    end
+                                    if
+                                        i @
+                                        while dup n @ < if t @ over + c@ isc-space? else 0 end do 1 + end
+                                        with p in
+                                            t @ n @ p @ isc-path
+                                            with ia in0 p2 in
+                                                p2 @ 0 >= if
+                                                    p p2 @ !
+                                                    pa @ pa @ pn @ dir-length ia @ in0 @ isc-find
+                                                    with fa fn ffd in
+                                                        ffd @ 0 >= if
+                                                            # (as P: the alias)
+                                                            p @
+                                                            while dup n @ < if t @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                                                            dup 2 + n @ < if
+                                                                t @ over + 2 "as" s= t @ over + 2 + c@ dup 32 == swap 9 == or and
+                                                            else 0 end
+                                                            if
+                                                                2 +
+                                                                while dup n @ < if t @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                                                                while dup n @ < if t @ over + c@ dup isc-space? swap isc-sep? or not else 0 end do 1 + end
+                                                                p swap !
+                                                            else drop end
+                                                            fa @ fn @ ffd @ isc-file
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            i p @ !
+                                        end
+                                    end
+                                end
+                            end end
+                        end
+                    end end
+                end
+            end
+        end
+    end
+end
+
+# text n p -- addr n p2: the import's path at p (a quoted one, its escapes
+# read, or one up to whitespace), and where it ends (-1: none)
+word isc-path
+    with t n p in
+        p @ n @ >= if 0 0 -1 ret end
+        t @ p @ + c@ '"' == if
+            n @ ct-alloc 0 p @ 1 +
+            with buf k q in
+                while q @ n @ < if t @ q @ + c@ '"' != else 0 end do
+                    t @ q @ + c@ '\\' == q @ 1 + n @ < and if q q @ 1 + ! end
+                    buf @ k @ + t @ q @ + c@ c!
+                    k k @ 1 + ! q q @ 1 + !
+                end
+                q @ n @ >= if 0 0 -1 ret end
+                buf @ k @ q @ 1 +
+            end
+        else
+            p @
+            while dup n @ < if t @ over + c@ isc-space? not else 0 end do 1 + end
+            t @ p @ + over p @ - rot
+        end
+    end
+end
+
+# addr n --: the import graph walked from the input (its path), when the
+# event stream takes its events
+word import-events
+    with a n in
+        "import.begin" evs-takes? "import.end" evs-takes? or not if ret end
+        4096 16 * ct-alloc isc-tab swap !
+        ndefs @ nincs @
+        with nd ni in
+            a @ 0 0 sys-open
+            dup 0 >= if a @ n @ rot isc-file else drop end
+            # (with flags lines, walked again, as l2c walks it)
+            isc-flags @ isc-stop @ not and if
+                isc-n 0 !
+                a @ 0 0 sys-open
+                dup 0 >= if a @ n @ rot isc-file else drop end
+            end
+            # (its define and flags lines are the parser's to read)
+            ndefs nd @ ! nincs ni @ !
+        end
+    end
+end
+
 # --: after the parse, as l2c's: a macro never expanded, the only
 # definition of its name and of no pack, is unregistered (its events told)
 word drop-unused-macros
@@ -28664,6 +28993,7 @@ word main
                 end
                 main-file nfiles @ files entry !
                 input-dirless a @ n @ "/" has-text? not !
+                a @ n @ import-events
                 a @ n @ 2 pick compile-begin-event
                 a @ n @ rot compile-file
             end

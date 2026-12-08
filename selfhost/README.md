@@ -214,7 +214,9 @@ is compiled after the input.
 
 Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
 `-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the compiler's
-events: `word.compile.begin`, `compile` and `word.compile.end` of each word and
+events: `import.begin` and `import.end` as l2c's preprocessor walks the import
+graph before the parse (its ifdef, define and flags lines read as it reads
+them), `word.compile.begin`, `compile` and `word.compile.end` of each word and
 `:asm` word, `definition.candidates.changed` and `definition.selection.changed`
 as a definition is registered (a const at its first use, as l2c's macro) and as
 the macros never expanded are unregistered after the parse, `rewrite.applied`,
@@ -223,7 +225,7 @@ the macros never expanded are unregistered after the parse, `rewrite.applied`,
 reachable, so they agree with `-O0`) and `compile.end`; `repr` gives l2c's
 JSON.  `--events-stream PATH` writes each event as l2c's JSON line,
 `--events-filter` limits them, `ct-event-stream-enabled?` and `-set-enabled`
-pause it.  l2c's `import.*`, `macro.expansion`, `ct.execute.*`,
+pause it.  l2c's `macro.expansion`, `ct.execute.*`,
 `compile.diagnostic` and `emit.section` events are not published, the tokens'
 expansion chains are empty, and a definition compile-time code or a macro
 generates has no source origin. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,

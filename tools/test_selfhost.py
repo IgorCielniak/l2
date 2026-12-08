@@ -594,7 +594,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertEqual(actual.stdout.splitlines(), checks)
 
     def test_event_stream(self) -> None:
-        """--events-stream writes l2c's events: the parse's (each definition
+        """--events-stream writes l2c's events: the import graph's walk, the
+        parse's (each definition
         begun, ended and registered, a const at its first use, the unused
         macros unregistered after the parse, rewrites, errors) and
         compile.begin and compile.end, as tools/c_events_parity.py compares
@@ -603,7 +604,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         limits it; its options' errors are l2c's."""
         sys.path.insert(0, str(ROOT / "tools"))
         from c_events_parity import _clean
-        events = {"word.compile.begin", "compile", "word.compile.end", "definition.candidates.changed",
+        events = {"import.begin", "import.end", "word.compile.begin", "compile", "word.compile.end",
+                  "definition.candidates.changed",
                   "definition.selection.changed", "compile.begin", "compile.end", "rewrite.applied",
                   "compiler.error"}
         tmp = Path(tempfile.mkdtemp())
@@ -647,7 +649,10 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 (tmp, ["defs.sl"], events),
                 (tmp, ["defs.sl", "-O0"], events | {"dce.eliminate"}),
                 (ROOT / "examples", ["game_of_life.sl", "-O0"], {"dce.eliminate", "compile.begin", "compile.end"}),
-                (tmp, ["defs.sl", "--events-filter", "compile.*, definition.selection.*"], None)]
+                (tmp, ["defs.sl", "--events-filter", "compile.*, definition.selection.*"], None),
+                (ROOT / "tests" / "general", ["flags_pragma.sl"], {"import.begin", "import.end"}),
+                (ROOT / "tests" / "general", ["define_directive.sl"], {"import.begin", "import.end"}),
+                (ROOT / "tests" / "general", ["import_empty_target.sl"], {"import.begin", "import.end"})]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)

@@ -681,6 +681,97 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                   text=True)
         self.assertEqual((result.stderr, result.returncode), (expected.stderr, expected.returncode))
 
+    def test_docs(self) -> None:
+        """--docs lists the words of the stdlib beside l2s (l2c's: of its
+        source root) a `#name [...] -> [...]` comment documents, as l2c's,
+        --docs-query only those whose name or comment holds the query;
+        --docs-html is the Python compiler's, as l2c says."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copy(self.boot.stage1, tmp / "l2s")
+        (tmp / "stdlib").symlink_to(ROOT / "stdlib")
+        for extra in ([], ["--docs-query", "list"], ["--docs-query", "nothing such"]):
+            with self.subTest(extra=extra):
+                expected = subprocess.run([str(L2C), "--docs", *extra], capture_output=True, text=True)
+                actual = subprocess.run([str(tmp / "l2s"), "--docs", *extra], capture_output=True, text=True)
+                self.assertEqual((actual.stdout.replace(str(tmp / "stdlib"), str(ROOT / "stdlib")), actual.stderr,
+                                  actual.returncode), (expected.stdout, expected.stderr, expected.returncode))
+        for option in ("--docs-html", "--docs-serve"):
+            expected = subprocess.run([str(L2C), option, "x.html"], capture_output=True, text=True)
+            actual = subprocess.run([str(tmp / "l2s"), option, "x.html"], capture_output=True, text=True)
+            self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
+                             (expected.stdout, expected.stderr, expected.returncode))
+
+    def test_ct_break_profile(self) -> None:
+        """--ct-break NAME reports the stack and the calls each time
+        compile-time code runs NAME, and --ct-profile the calls and time of
+        each word it runs (to stderr, stdout or a file; the times and the
+        order they decide are the clock's), as l2c's."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cwd = ROOT / "tests" / "ct"
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        args = ["ct_store_values.sl", "--no-artifact", "--ct-break", "ct-store-set", "--ct-break", "__ct-store-save"]
+        expected = subprocess.run([str(L2C), *args, "--no-cache"], cwd=cwd, capture_output=True, text=True)
+        actual = subprocess.run([stage1, *own, *args], cwd=cwd, capture_output=True, text=True)
+        self.assertEqual(actual.stderr, expected.stderr)
+
+        def rows(text: str) -> list[tuple[str, ...]]:
+            lines = text.splitlines()
+            head = [line for line in lines if line.startswith("[ct-profile]") or line.startswith("     calls")]
+            body = sorted((line.split()[0], line.split()[2]) for line in lines
+                          if line[:10].strip().isdigit() and len(line.split()) == 3)
+            return head + body
+
+        for where in ([], ["stdout"], [str(tmp / "p.txt")]):
+            with self.subTest(where=where):
+                runs = []
+                for command in ([str(L2C), "--no-cache"], [stage1, *own]):
+                    result = subprocess.run([*command, "--ct-profile", *where, "ct_store_values.sl", "--no-artifact"],
+                                            cwd=cwd, capture_output=True, text=True)
+                    written = (tmp / "p.txt").read_text() if where and where[0] != "stdout" else ""
+                    runs.append((rows(result.stderr), rows(result.stdout), rows(written), result.returncode))
+                self.assertEqual(runs[1], runs[0])
+
+    def test_debug(self) -> None:
+        """--debug builds the program with DWARF line information (the
+        source lines of its words' code, as l2c's), the program the same;
+        --dbg runs it under gdb; --run and --dbg fail as l2c's without an
+        executable."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        tests = ROOT / "tests"
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        lines = {}
+        for command, name in (([str(L2C), "--no-cache"], "c"), ([stage1, *own], "s")):
+            subprocess.run([*command, "fib.sl", "--debug", "-o", str(tmp / name)], cwd=tests, capture_output=True,
+                           check=True)
+            dwarf = subprocess.run(["objdump", "--dwarf=decodedline", str(tmp / name)], capture_output=True,
+                                   text=True).stdout
+            lines[name] = {int(row.split()[1]) for row in dwarf.splitlines()
+                           if row.split() and row.split()[0].endswith("fib.sl") and len(row.split()) > 2}
+        self.assertTrue(lines["c"])
+        self.assertLessEqual(lines["c"], lines["s"])
+        plain = subprocess.run([stage1, *own, "fib.sl", "-o", str(tmp / "p")], cwd=tests, capture_output=True)
+        self.assertEqual(plain.returncode, 0)
+        self.assertEqual(subprocess.run([str(tmp / "s")], capture_output=True).stdout,
+                         subprocess.run([str(tmp / "p")], capture_output=True).stdout)
+        if shutil.which("gdb"):
+            run = subprocess.run([stage1, *own, "fib.sl", "--dbg", "-o", str(tmp / "g")], cwd=tests, input="run\n",
+                                 capture_output=True, text=True, timeout=120)
+            self.assertIn("numbers printed from the fibonaci sequence", run.stdout)
+            self.assertEqual(run.returncode, 0)
+        for extra in (["--dbg", "--no-artifact"], ["--run", "--no-artifact"], ["--run", "--artifact", "obj"],
+                      ["--dbg", "--artifact", "static"]):
+            with self.subTest(extra=extra):
+                expected = subprocess.run([str(L2C), "--no-cache", "fib.sl", *extra, "-o", str(tmp / "x")], cwd=tests,
+                                          capture_output=True, text=True)
+                actual = subprocess.run([stage1, *own, "fib.sl", *extra, "-o", str(tmp / "x")], cwd=tests,
+                                        capture_output=True, text=True)
+                self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
         const, a macro of code) as l2c's, and --macro-profile reports each

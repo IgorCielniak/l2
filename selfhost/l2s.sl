@@ -812,6 +812,17 @@ word annotate-here
     tok @ addr-file
     with f in
         f @ 0 == if ret end
+        # (--debug: nasm's %line for the debug information, at each token)
+        opt-debug @ if
+            ct-tb-n @
+            with s in
+                "%line " tb-append tok-line @ tb-dec "+0 \"" tb-append
+                f @ file-abs-path norm-path str-text tb-append '"' tb-byte
+                ct-tb s @ + ct-tb-n @ s @ - say
+                ct-tb-n s @ !
+            end
+        end
+        opt-annot @ 0 == if ret end
         f @ an-file @ == tok-line @ an-line @ == and if ret end
         an-file f @ ! an-line tok-line @ !
         # (the line: from the token back and on to its ends)
@@ -921,6 +932,206 @@ word clean-temp
             end
             0 exit
         end
+    end
+end
+
+# ---- --docs: the stdlib's documented words, as l2c lists them --------------
+
+# path -- addr n: a file's text (0 0: it cannot be read)
+word file-read
+    with p in
+        p @ 0 0 sys-open
+        dup 0 < if drop 0 0 ret end
+        dup statbuf sys-fstat drop
+        statbuf 48 + @ dup 1 + ct-alloc 0
+        with fd size buf got in
+            while got @ size @ < do
+                fd @ buf @ got @ + size @ got @ - sys-read
+                dup 1 < if drop size got @ ! else got got @ rot + ! end
+            end
+            fd @ sys-close drop
+            buf @ got @
+        end
+    end
+end
+
+# list --: the strings sorted (byte order)
+word sort-strings
+    with l in
+        l @ @ for
+            l @ @ r@ -
+            with i in
+                while i @ 0 > if
+                    l @ i @ list-text l @ i @ 1 - list-text s<
+                else 0 end do
+                    l @ 16 + @ i @ 16 * +
+                    with b in
+                        b @ 8 + @ b @ 8 - @
+                        b @ 8 + swap ! b @ 8 - swap !
+                    end
+                    i i @ 1 - !
+                end
+            end
+        end
+    end
+end
+
+# dir list --: the .sl files under the directory (paths) added
+word sl-files
+    with d l in
+        d @ dir-names
+        with names in
+            names @ @ for
+                names @ names @ @ r@ - list-text
+                with a n in
+                    d @ a @ n @ path-in
+                    with q in
+                        q @ lstat-dir? if
+                            q @ l @ sl-files
+                        else n @ 3 >= if a @ n @ + 3 - 3 ".sl" s= else 0 end if
+                            l @ 1 q @ dup strlen ct-str list-push
+                        end end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The state of --docs as it reads a file (a record): the effect of the
+# comment above (address, length; 0: none), the name it documents, where
+# the comment's other lines start in ct-tb, the entries shown, the file's
+# path, the line, and the query.
+inline word ds-ea 0 + end
+inline word ds-en 8 + end
+inline word ds-na 16 + end
+inline word ds-nn 24 + end
+inline word ds-doc 32 + end
+inline word ds-shown 40 + end
+inline word ds-path 48 + end
+inline word ds-line 56 + end
+inline word ds-qa 64 + end
+inline word ds-qn 72 + end
+
+# row-addr row-n state --: a line of a file read for --docs
+word docs-line
+    with ra rn st in
+        rn @ 0 > if ra @ c@ '#' == else 0 end if
+            rn @ 1 > if ra @ 1 + c@ ' ' != else 0 end
+            ra @ rn @ "[" has-text? and ra @ rn @ "->" has-text? and st @ ds-en @ 0 == and if
+                # (#name [...] -> [...]: the name up to a space, the effect from [)
+                st @ ds-na ra @ 1 + !
+                0
+                while dup rn @ 1 - < if ra @ 1 + over + c@ ' ' != else 0 end do 1 + end
+                st @ ds-nn swap !
+                ra @
+                while dup c@ '[' != do 1 + end
+                dup st @ ds-ea swap ! ra @ rn @ + swap - st @ ds-en swap !
+            else
+                ra @ rn @ tb-append '\n' tb-byte
+            end
+            ret
+        end
+        # (a definition: inline word, word, :asm or macro, then its name)
+        ra @ rn @
+        while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
+        0 0
+        with t tl ka kn in
+            t @ tl @ "inline word " starts-with? if ka t @ 12 + ! kn tl @ 12 - ! else
+            t @ tl @ "word " starts-with? if ka t @ 5 + ! kn tl @ 5 - ! else
+            t @ tl @ ":asm " starts-with? if ka t @ 5 + ! kn tl @ 5 - ! else
+            t @ tl @ "macro " starts-with? if ka t @ 6 + ! kn tl @ 6 - ! end end end end
+            ka @ if
+                while kn @ 0 > if ka @ c@ isc-space? else 0 end do ka ka @ 1 + ! kn kn @ 1 - ! end
+                0
+                while dup kn @ < if ka @ over + c@ isc-space? not else 0 end do 1 + end
+                kn swap !
+            end
+            kn @ 0 > st @ ds-en @ 0 > and if
+                ka @ kn @ st @ ds-na @ st @ ds-nn @ s=
+                st @ ds-qn @ 0 ==
+                ka @ kn @ st @ ds-qa @ st @ ds-qn @ has-text? or
+                ct-tb st @ ds-doc @ + ct-tb-n @ st @ ds-doc @ - st @ ds-qa @ st @ ds-qn @ has-text? or
+                and if
+                    ct-tb-n @
+                    with s in
+                        ka @ kn @ tb-append
+                        24 kn @ - 0 max for ' ' tb-byte end
+                        ' ' tb-byte st @ ds-ea @ st @ ds-en @ tb-append
+                        "  [" tb-append st @ ds-path @ dup strlen tb-append ':' tb-byte
+                        st @ ds-line @ tb-dec "]\n" tb-append
+                        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+                        ct-tb-n s @ !
+                    end
+                    st @ ds-shown dup @ 1 + !
+                end
+            end
+        end
+        # (anything else ends the comment)
+        st @ ds-en 0 ! st @ ds-nn 0 ! ct-tb-n st @ ds-doc @ !
+    end
+end
+
+# q-addr q-n --: --docs: each word of the stdlib (l2s's own) a `#name [...]
+# -> [...]` comment documents, whose name or comment holds the query: its
+# name, effect and place; then their count; exit
+word docs-list
+    80 ct-alloc
+    with qa qn st in
+        st @ 80 0 fill-bytes
+        st @ ds-qa qa @ ! st @ ds-qn qn @ !
+        1 incs entry dup @ swap 8 + @
+        list-make
+        with da dn files in
+            # (the directory without its / for its files' paths)
+            dn @ ct-alloc
+            with p in
+                da @ p @ dn @ 1 - copy-bytes
+                p @ dn @ + 1 - 0 c!
+                p @ files @ sl-files
+            end
+            files @ sort-strings
+            files @ @ for
+                files @ files @ @ r@ - list-text drop
+                with path in
+                    st @ ds-path path @ ! st @ ds-line 0 !
+                    st @ ds-en 0 ! st @ ds-nn 0 ! st @ ds-doc ct-tb-n @ !
+                    path @ file-read 0
+                    with ta tn i in
+                        while i @ tn @ < do
+                            i @
+                            while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                            with e in
+                                st @ ds-line dup @ 1 + !
+                                ta @ i @ + e @ i @ - st @ docs-line
+                                i e @ 1 + !
+                            end
+                        end
+                    end
+                    ct-tb-n st @ ds-doc @ !
+                end
+            end
+        end
+        ct-tb-n @
+        with s in
+            "[info] docs entries: " tb-append st @ ds-shown @ tb-dec '\n' tb-byte
+            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        end
+        0 exit
+    end
+end
+
+# --: --docs, with the query --docs-query gives (the last)
+word docs-option
+    0 0 1
+    with qa qn i in
+        while i @ 1 + argc < do
+            argv i @ 8 * + @ dup strlen "--docs-query" s= if
+                argv i @ 1 + 8 * + @ dup strlen qn swap ! qa swap !
+            end
+            i i @ 1 + !
+        end
+        qa @ qn @ docs-list
     end
 end
 
@@ -7742,7 +7953,7 @@ word control-word?
 end
 
 word compile-token
-    opt-annot @ if annotate-here end
+    opt-annot @ opt-debug @ or if annotate-here end
     tok @ c@ '"' == if 2 lg-op0 push-string ret end
     tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
     find-local dup -1 != if 3 "__wl_0_0" lg-op push-local ret end
@@ -7915,6 +8126,8 @@ word compile-body
                 end
             end
             end-rules
+            # (the code that closes a block is its end's line)
+            opt-annot @ opt-debug @ or if annotate-here end
             ctl-top-frame if
                 close-ctl-frame
                 settle if 0 ret end
@@ -8862,6 +9075,13 @@ inline word an-file 0x20000d48 end      # the place annotated last (file entry,
 inline word an-line 0x20000d50 end      # line)
 inline word opt-pie 0x20000d58 end      # --pie
 inline word opt-libc 0x20000d60 end     # --libc
+inline word ct-breaks 0x20000d68 end    # --ct-break's names (a list; 0: none)
+inline word ctp-on 0x20000d70 end       # --ct-profile, and its destination (a
+inline word ctp-to 0x20000d78 end       # C string; 0: stderr)
+inline word ctp-n 0x20000d80 end        # its rows: name (addr, length), calls,
+inline word ctp-tab 0x20000d88 end      # time (32 bytes each)
+inline word opt-debug 0x20000d90 end    # --debug
+inline word opt-dbg 0x20000d98 end      # --dbg
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -22476,7 +22696,8 @@ word value-option?
         a @ n @ "--error-limit" s= a @ n @ "--ct-max-depth" s= or
         a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
-        a @ n @ "--verbose" s= or a @ n @ "--temp-dir" s= or
+        a @ n @ "--verbose" s= or a @ n @ "--temp-dir" s= or a @ n @ "--docs-query" s= or
+        a @ n @ "--ct-break" s= or
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
@@ -22521,6 +22742,10 @@ word long-value
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
+        oa @ on @ "--ct-break" s= if
+            ct-breaks @ 0 == if list-make ct-breaks swap ! end
+            ct-breaks @ 1 va @ vn @ ct-str list-push ret
+        end
         oa @ on @ "--macro-profile" s= if mprof-to va @ ! mprof-ton vn @ ! ret end
         oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
         oa @ on @ "--ct-max-depth" s= if va @ vn @ option-count opt-ctdepth swap ! ret end
@@ -22552,6 +22777,17 @@ word long-option?
         a @ n @ "--clean" s= if opt-clean 1 ! 1 ret end
         a @ n @ "--annotate-asm" s= if opt-annot 1 ! 1 ret end
         a @ n @ "--pie" s= if opt-pie 1 ! 1 ret end
+        a @ n @ "--debug" s= if opt-debug 1 ! 1 ret end
+        a @ n @ "--dbg" s= if opt-dbg 1 ! 1 ret end
+        a @ n @ "--docs" s= if docs-option end
+        a @ n @ "--docs-html" s= a @ n @ "--docs-serve" s= or if
+            ct-tb-n @
+            with s in
+                "[error] " tb-append a @ n @ tb-append " is only in the Python compiler: run python main.py " tb-append
+                a @ n @ tb-append '\n' tb-byte
+                2 ct-tb s @ + ct-tb-n @ s @ - write-all 2 exit
+            end
+        end
         a @ n @ "--libc" s= if opt-libc 1 ! 1 ret end
         a @ n @ "--check-integrity" s= if check-integrity end
         a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end
@@ -25191,7 +25427,152 @@ word ct-max-depth
     opt-ctdepth @ dup 0 == if drop 1000 end
 end
 
+# entry --: a word run by compile-time code: --ct-break's report before
+# it, --ct-profile's time of it (not a macro's)
 word ct-call
+    with e in
+        ct-breaks @ if e @ ct-break-check end
+        ctp-on @ e @ 112 + @ 2 band 0 == and if
+            now-ns e @ ct-call-body now-ns swap - e @ ctp-add
+        else
+            e @ ct-call-body
+        end
+    end
+end
+
+# entry --: --ct-break NAME: when the word is one, the stack and the calls
+word ct-break-check
+    with e in
+        0
+        ct-breaks @ @ for
+            ct-breaks @ ct-breaks @ @ r@ - list-text e @ @ e @ 8 + @ s= or
+        end
+        not if ret end
+        ct-tb-n @
+        with s in
+            "[ct-break] " tb-append e @ @ e @ 8 + @ tb-append ": stack [" tb-append
+            ct-sp @ ct-stack - 16 /
+            with nv in
+                nv @ for
+                    nv @ r@ -
+                    with i in
+                        i @ if ' ' tb-byte end
+                        ct-stack i @ 16 * +
+                        with v in
+                            v @ @ 0 == if v @ 8 + @ tb-dec else
+                            v @ @ 1 == if '"' tb-byte v @ 8 + @ str-text tb-append '"' tb-byte else
+                                "<value>" tb-append
+                            end end
+                        end
+                    end
+                end
+            end
+            "] calls " tb-append
+            cs-n @ for
+                cs-n @ r@ - 8 * ct-cstack + @
+                with f in
+                    f @ 1 62 shl band 0 == if f @ @ f @ 8 + @ tb-append " -> " tb-append end
+                end
+            end
+            e @ @ e @ 8 + @ tb-append '\n' tb-byte
+            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# ns entry --: --ct-profile's row of the word
+word ctp-add
+    with ns e in
+        ctp-tab @ 0 == if 4096 32 * ct-alloc ctp-tab swap ! end
+        0
+        ctp-n @ for
+            dup 0 == if
+                ctp-tab @ r@ 1 - 32 * +
+                dup @ over 8 + @ e @ @ e @ 8 + @ s= if nip else drop end
+            end
+        end
+        dup 0 == ctp-n @ 4096 < and if
+            drop ctp-tab @ ctp-n @ 32 * +
+            dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + 0 ! dup 24 + 0 !
+            ctp-n ctp-n @ 1 + !
+        end
+        with r in
+            r @ if
+                r @ 16 + dup @ 1 + !
+                r @ 24 + dup @ ns @ + !
+            end
+        end
+    end
+end
+
+# k w --: spaces to pad k characters to w columns
+word tb-pad
+    with k w in
+        w @ k @ - 0 max for ' ' tb-byte end
+    end
+end
+
+# --: --ct-profile's report: the 50 words with the most time (calls
+# included)
+word ctp-report
+    ctp-on @ 0 == if ret end
+    # (sorted: time down, then the name)
+    ctp-n @ for
+        ctp-n @ r@ -
+        with i in
+            i @ 1 + ctp-n @ < if
+                ctp-n @ i @ - 1 - for
+                    ctp-n @ r@ -
+                    with j in
+                        ctp-tab @ i @ 32 * + ctp-tab @ j @ 32 * +
+                        with a b in
+                            b @ 24 + @ a @ 24 + @ >
+                            b @ 24 + @ a @ 24 + @ == b @ @ b @ 8 + @ a @ @ a @ 8 + @ s< and or
+                            if
+                                4 for
+                                    a @ r@ 1 - 8 * + @ b @ r@ 1 - 8 * + @
+                                    a @ r@ 1 - 8 * + swap ! b @ r@ 1 - 8 * + swap !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    ct-tb-n @
+    with s in
+        "[ct-profile] compile-time words by total time (calls included)\n" tb-append
+        "     calls     total ms  word\n" tb-append
+        ctp-n @ 50 min
+        with rows in
+            rows @ for
+                ctp-tab @ rows @ r@ - 32 * +
+                with r in
+                    r @ 16 + @ dup dec-len 10 tb-pad tb-dec ' ' tb-byte
+                    r @ 24 + @ 1000 div-round
+                    dup 1000 / dec-len 4 + 12 tb-pad
+                    3 tb-fixed
+                    "  " tb-append r @ @ r @ 8 + @ tb-append '\n' tb-byte
+                end
+            end
+        end
+        ctp-to @
+        with to in
+            to @ 0 == if 2 else
+            to @ dup strlen "stderr" s= if 2 else
+            to @ dup strlen "stdout" s= if 1 else
+                to @ 0x241 420 sys-open dup 0 < if drop 2 end
+            end end end
+            dup ct-tb s @ + ct-tb-n @ s @ - write-all
+            dup 2 > if sys-close drop else drop end
+        end
+        ct-tb-n s @ !
+    end
+end
+
+word ct-call-body
     with e in
         e @ 104 + @ 0 == if
             e @ 120 + @ if
@@ -29314,8 +29695,14 @@ word usage
     "                      main-effect, unused, unused-import), or all" say
     "  --lint              every warning and lint (as -W all)" say
     "  --Werror            treat all warnings as errors" say
+    "  --docs              list the documented words of l2s's stdlib (a `#name" say
+    "                      [...] -> [...]` comment above them) and exit" say
+    "  --docs-query Q      only those whose name or comment holds Q" say
     "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
     "  --clean             remove the temp directory (--temp-dir, build) and exit" say
+    "  --debug             compile with debug information (DWARF: the source line" say
+    "                      of each word's code, for gdb)" say
+    "  --dbg               launch gdb on the built program after the build" say
     "  --pie               a position-independent executable (loaded at a random" say
     "                      address; linked by ld with the dynamic loader)" say
     "  --libc              the C library starts the program (its main calls the" say
@@ -29343,6 +29730,10 @@ word usage
     "                      --events-stream writes" say
     "  --no-events-json    no event stream (handlers and recovery stay on)" say
     "  --macro-preview     each macro expansion printed to stderr as it is read" say
+    "  --ct-profile [PATH] time each word compile-time code runs (calls included)" say
+    "                      and print the 50 slowest to stderr, stdout or a file" say
+    "  --ct-break NAME     each time compile-time code runs NAME, print the stack" say
+    "                      and the calls (repeatable)" say
     "  --macro-profile [PATH]" say
     "                      each macro's expansions, tokens and time after the" say
     "                      compile, to stderr (the default), stdout (- or" say
@@ -29534,7 +29925,9 @@ word write-output
     ct-tb-n @
     with oa on2 s in
         # (an object: nasm writes the output; otherwise a temporary one)
-        "nasm -f elf64 -o" tb-append
+        "nasm -f elf64" tb-append
+        opt-debug @ if " -g -F dwarf" tb-append end
+        " -o" tb-append
         art-kind @ 3 == if
             oa @ on2 @ tb-quoted
         else
@@ -29598,6 +29991,7 @@ end
 word run-built
     ct-tb-n @
     with s in
+        opt-dbg @ if "gdb --args" tb-append end
         out-path @ dup strlen
         with a n in
             a @ n @ "/" has-text? if
@@ -29662,6 +30056,8 @@ word main
             with a n opt in
                 # (--macro-profile's value: the next argument, unless an option)
                 take @ 7 == a @ c@ '-' == and if take 0 ! end
+                # (--ct-profile's: the next argument, unless an option or a .sl file)
+                take @ 8 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
                 a @ n @ "--" s= take @ 0 == and if
                     run-from i @ 1 + !
                     i argc !
@@ -29671,6 +30067,9 @@ word main
                     take 0 !
                 else take @ 7 == if
                     mprof-to a @ ! mprof-ton n @ !
+                    take 0 !
+                else take @ 8 == if
+                    ctp-to a @ !
                     take 0 !
                 else take @ 6 == if
                     take-a @ take-n @ a @ n @ long-value
@@ -29692,11 +30091,13 @@ word main
                         take 3 !
                     else a @ n @ "--macro-profile" s= if
                         mprof-to "stderr" mprof-ton swap ! ! take 7 !
+                    else a @ n @ "--ct-profile" s= if
+                        ctp-on 1 ! take 8 !
                     else a @ n @ value-option? if
                         take 6 ! take-a a @ ! take-n n @ !
                     else
                         a @ n @ long-option
-                    end end end
+                    end end end end
                 else opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 else opt @ 'I' == if
@@ -29732,10 +30133,16 @@ word main
             end
             i i @ 1 + !
         end
-        take @ 0 != take @ 7 != and if
+        take @ 0 != take @ 7 != and take @ 8 != and if
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
         end
         opt-clean @ if clean-temp end
+        art-kind @ 0 != opt-run @ opt-dbg @ or and if
+            "--run/--dbg are only available when --artifact exe is selected" die-opt
+        end
+        opt-noart @ opt-run @ opt-dbg @ or and if
+            "--run/--dbg are not available with --no-artifact" die-opt
+        end
         opt-libc @ opt-leak @ opt-ctmain @ or and if
             "--libc cannot be combined with --leak-check or --ct-run-main (they run the program from its own entry point)" die-opt
         end
@@ -29778,6 +30185,7 @@ word main
     dg-errs @ 0 > if
         dg-finish
     end
+    ctp-report
     top-form-check
     drop-unused-macros
     # (as l2c: main looked for before the words are emitted)
@@ -29816,8 +30224,11 @@ word main
     opt-ctmain @ if
         asm-out @ if 2 else out-fd @ end run-program ret
     end
-    opt-run @ opt-noart @ not and art-kind @ 0 == and opt-asm @ not and if
-        run-built ret
+    opt-run @ opt-dbg @ or opt-noart @ not and art-kind @ 0 == and opt-asm @ not and if
+        run-built
+        # (--dbg alone: the compile's status, as l2c's)
+        opt-run @ not if drop 0 end
+        ret
     end
     0
 end

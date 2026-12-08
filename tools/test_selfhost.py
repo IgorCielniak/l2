@@ -593,6 +593,77 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                           if line.startswith(("[stack-check]", "[extern-type-check]"))]
                 self.assertEqual(actual.stdout.splitlines(), checks)
 
+    def test_event_stream(self) -> None:
+        """--events-stream writes l2c's events: the parse's (each definition
+        begun, ended and registered, a const at its first use, the unused
+        macros unregistered after the parse, rewrites, errors) and
+        compile.begin and compile.end, as tools/c_events_parity.py compares
+        them (no timestamps, durations or handle ids), and with -O0 (no
+        optimizer to make words reachable) dce.eliminate; --events-filter
+        limits it; its options' errors are l2c's."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        from c_events_parity import _clean
+        events = {"word.compile.begin", "compile", "word.compile.end", "definition.candidates.changed",
+                  "definition.selection.changed", "compile.begin", "compile.end", "rewrite.applied",
+                  "compiler.error"}
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "defs.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            const K 3
+            const UNUSED 4
+            inline word twice dup + end
+            word helper K twice end
+            word probe 1 end compile-only
+            macro unused_macro 0 ;
+            macro used_macro 2 ;
+            :asm raw { nop } ;
+            word main helper used_macro + drop 0 end
+            """))
+
+        def stream(compiler: list, cwd: Path, args: list, out: Path, names: Optional[set]) -> list:
+            subprocess.run([*compiler, *args, "--no-artifact", "--events-stream", str(out)], cwd=cwd,
+                           capture_output=True, text=True)
+            rows, emitting = [], False
+            for line in out.read_text().splitlines():
+                row = json.loads(line)
+                name = row["event"]
+                if name in ("optimization.begin", "dce.eliminate", "emit.section", "compile.end"):
+                    emitting = True
+                if (names is not None and name not in names) or (emitting and name == "word.compile.end"):
+                    continue
+                payload = _clean(row["payload"])
+                payload.pop("size_bytes", None)
+                if name == "rewrite.applied":
+                    payload.pop("start", None)
+                    payload.pop("end", None)
+                rows.append((name, payload))
+            return rows
+
+        l2s = [str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        runs = [(ROOT / "tests", ["fib.sl"], events), (ROOT / "tests" / "general", ["with_frames.sl"], events),
+                (ROOT / "tests" / "ct", ["event_handler.sl"], events),
+                (ROOT / "tests" / "ct", ["event_objects.sl"], events),
+                (tmp, ["defs.sl"], events),
+                (tmp, ["defs.sl", "-O0"], events | {"dce.eliminate"}),
+                (ROOT / "examples", ["game_of_life.sl", "-O0"], {"dce.eliminate", "compile.begin", "compile.end"}),
+                (tmp, ["defs.sl", "--events-filter", "compile.*, definition.selection.*"], None)]
+        for cwd, args, names in runs:
+            with self.subTest(args=args):
+                expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
+                actual = stream(l2s, cwd, args, tmp / "s.jsonl", names)
+                self.assertTrue(expected)
+                self.assertEqual(actual, expected)
+        for args in (["--events-filter", "x"], ["--events-stream", str(tmp / "e.jsonl"), "--no-events"],
+                     ["--events-stream", str(tmp / "e.jsonl"), "--no-events-json"],
+                     ["--events-stream", str(tmp / "missing" / "e.jsonl")]):
+            with self.subTest(args=args):
+                expected = subprocess.run([str(L2C), "--no-cache", "defs.sl", *args], cwd=tmp, capture_output=True,
+                                          text=True)
+                actual = subprocess.run([*l2s, "defs.sl", *args], cwd=tmp, capture_output=True, text=True)
+                self.assertEqual((actual.returncode, actual.stderr.split(":")[0]),
+                                 (expected.returncode, expected.stderr.split(":")[0]))
+
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -2552,6 +2552,282 @@ end
 # ("[stack-check] warning: ...", "[extern-type-check] warning: ...").
 
 inline word opt-noext 0x20000c00 end    # --no-extern-type-check, --fast-build
+# ---- The event stream (--events-stream) -------------------------------------
+# As l2c's: each event published is a line of JSON, {"event", "payload",
+# "timestamp_ns"} with sorted keys, written before the handlers run;
+# --events-filter limits it to the events matching one of its patterns.
+# Compiler values are typed objects ({"kind": "Token", ...}); a map with keys
+# that are not all strings is {"kind": "Map", "entries": [[k, v]...]}.
+
+inline word evs-fd 0x20000c08 end       # the stream's descriptor (0: none)
+inline word evs-fa 0x20000c10 end       # --events-filter's patterns (0: none)
+inline word evs-fn 0x20000c18 end
+inline word evs-off 0x20000c20 end      # paused (ct-event-stream-set-enabled)
+inline word evs-pa 0x20000c28 end       # --events-stream's path (0: none)
+inline word noev-json 0x20000c30 end    # --no-events-json
+
+# -- flag: no one takes events (none on, or no subscription and no stream)
+word ev-quiet?
+    events-off @ if 1 ret end
+    nsubs @ 0 == evs-fd @ 0 == evs-off @ or and
+end
+
+# addr n -- flag: the event goes to the stream
+word evs-takes?
+    with a n in
+        evs-fd @ 0 == evs-off @ or if 0 ret end
+        evs-fa @ 0 == if 1 ret end
+        evs-fa @ evs-fn @
+        with p pn in
+            while pn @ 0 > do
+                while pn @ 0 > if p @ c@ 32 <= else 0 end do p p @ 1 + ! pn pn @ 1 - ! end
+                p @
+                while pn @ 0 > if p @ c@ ',' != else 0 end do p p @ 1 + ! pn pn @ 1 - ! end
+                p @ over -
+                with q qn in
+                    while qn @ 0 > if q @ qn @ + 1 - c@ 32 <= else 0 end do qn qn @ 1 - ! end
+                    qn @ 0 > if
+                        q @ qn @ ct-str str-text a @ n @ glob? if 1 ret end
+                    end
+                end
+                pn @ 0 > if p p @ 1 + ! pn pn @ 1 - ! end
+            end
+        end
+        0
+    end
+end
+
+# map addr n --: the map's field as JSON (null when it has none)
+word ev-json-field
+    map-lookup if ev-json else drop drop "null" tb-append end
+end
+
+# key-addr key-n --: an object's key, then its colon
+word ev-key tb-json ':' tb-byte end
+
+# map --: an origin's fields
+word ev-json-origin
+    with m in
+        "{\"end\":" tb-append m @ "end" ev-json-field
+        ",\"end_column\":" tb-append m @ "end_column" ev-json-field
+        ",\"end_line\":" tb-append m @ "end_line" ev-json-field
+        ",\"kind\":\"SourceOrigin\",\"path\":" tb-append m @ "path" ev-json-field
+        ",\"start\":" tb-append m @ "start" ev-json-field
+        ",\"start_column\":" tb-append m @ "start_column" ev-json-field
+        ",\"start_line\":" tb-append m @ "start_line" ev-json-field
+        '}' tb-byte
+    end
+end
+
+# token --
+word ev-json-token
+    with v in
+        "{\"expansion_chain\":[],\"kind\":\"Token\",\"lexeme\":" tb-append
+        v @ @ str-text tb-json
+        ",\"origin\":" tb-append v @ token-origin-map ev-json-origin
+        '}' tb-byte
+    end
+end
+
+# map --
+word ev-json-map
+    with m in
+        m @ "path" map-has-key? m @ "start_line" map-has-key? and if m @ ev-json-origin ret end
+        m @ "event-subscription" map-lookup 2 pick 0 == and if
+            nip "{\"id\":" tb-append tb-dec ",\"kind\":\"EventSubscriptionHandle\"}" tb-append ret
+        end
+        drop drop
+        m @ "parser-checkpoint" map-lookup 2 pick 0 == and if
+            nip "{\"kind\":\"ParserCheckpoint\",\"pos\":" tb-append tb-dec '}' tb-byte ret
+        end
+        drop drop
+        m @ "diagnostic" map-lookup if over 0 == else 0 end nip nip if
+            "{\"category\":" tb-append m @ "category" ev-json-field
+            ",\"code\":" tb-append m @ "code" ev-json-field
+            ",\"kind\":\"Diagnostic\",\"message\":" tb-append m @ "message" ev-json-field
+            ",\"phase\":" tb-append m @ "phase" ev-json-field
+            ",\"primary\":" tb-append m @ "primary" ev-json-field
+            ",\"related\":[" tb-append
+            m @ "related" map-lookup if
+                over 2 == if
+                    nip 0
+                    with l i in
+                        while i @ l @ @ < do
+                            l @ i @ list-at val@
+                            with rk rv in
+                                rk @ 8 == if
+                                    i @ if ',' tb-byte end
+                                    "{\"kind\":" tb-append rv @ "kind" ev-json-field
+                                    rv @ "message" map-lookup if
+                                        ",\"message\":" tb-append ev-json
+                                    else drop drop end
+                                    ",\"origin\":" tb-append rv @ "origin" ev-json-field
+                                    '}' tb-byte
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                else drop drop end
+            else drop drop end
+            "],\"severity\":" tb-append m @ "severity" ev-json-field
+            '}' tb-byte ret
+        end
+        m @ @ @ 1
+        with n strs in
+            n @ for
+                m @ @ r@ 1 - list-at @ 1 != if strs 0 ! end
+            end
+            strs @ if
+                # (the keys sorted)
+                n @ 8 * ct-alloc 0
+                with ord i in
+                    while i @ n @ < do
+                        i @
+                        with j in
+                            while j @ 0 > if
+                                m @ @ i @ list-at 8 + @ str-text
+                                m @ @ ord @ j @ 1 - 8 * + @ list-at 8 + @ str-text text<
+                            else 0 end do
+                                ord @ j @ 8 * + ord @ j @ 1 - 8 * + @ !
+                                j j @ 1 - !
+                            end
+                            ord @ j @ 8 * + i @ !
+                        end
+                        i i @ 1 + !
+                    end
+                    '{' tb-byte
+                    i 0 !
+                    while i @ n @ < do
+                        i @ if ',' tb-byte end
+                        m @ @ ord @ i @ 8 * + @ list-at 8 + @ str-text
+                        with ka kn in
+                            ka @ kn @ ev-key
+                            m @ 8 + @ ord @ i @ 8 * + @ list-at val@
+                            # (the flags of an error's event: l2c's booleans)
+                            over 0 == ka @ kn @ "recoverable" s= ka @ kn @ "terminal" s= or and if
+                                nip if "true" else "false" end tb-append
+                            else
+                                ev-json
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                    '}' tb-byte
+                end
+            else
+                "{\"entries\":[" tb-append
+                0
+                with i in
+                    while i @ n @ < do
+                        i @ if ',' tb-byte end
+                        '[' tb-byte m @ @ i @ list-at val@ ev-json ',' tb-byte
+                        m @ 8 + @ i @ list-at val@ ev-json ']' tb-byte
+                        i i @ 1 + !
+                    end
+                end
+                "],\"kind\":\"Map\"}" tb-append
+            end
+        end
+    end
+end
+
+# kind payload --: a value as JSON, appended to the text buffer
+word ev-json
+    with k v in
+        k @ 7 == if "null" tb-append ret end
+        k @ 0 == if v @ tb-dec ret end
+        k @ 1 == if v @ str-text tb-json ret end
+        k @ 3 == if v @ ev-json-token ret end
+        k @ 4 == if
+            "{\"kind\":\"Syntax\",\"tokens\":[]}" tb-append ret
+        end
+        k @ 2 == if
+            '[' tb-byte
+            0
+            with i in
+                while i @ v @ @ < do
+                    i @ if ',' tb-byte end
+                    v @ i @ list-at val@ ev-json
+                    i i @ 1 + !
+                end
+            end
+            ']' tb-byte ret
+        end
+        k @ 8 == if v @ ev-json-map ret end
+        "{\"id\":" tb-append
+        k @ 11 == if v @ def-handle-id else v @ end tb-dec
+        ",\"kind\":\"" tb-append
+        k @ 9 == if "RewriteHandle" else k @ 10 == if "TokenHookHandle" else "DefinitionHandle" end end
+        tb-append "\"}" tb-append
+    end
+end
+
+# ct-event-stream-set-enabled [* | flag] -> [* | previous]
+word b-event-stream-set-enabled
+    cpop
+    with k v in
+        k @ 0 != if
+            "ct-event-stream-set-enabled expects an integer or boolean" fail-tok
+        end
+        evs-fd @ 0 == events-off @ or if
+            v @ if
+                "[event-bus-disabled] ct-event-stream-set-enabled: no event stream is configured (use --events-stream PATH; not with --no-events or --no-events-json)" fail-tok
+            end
+            0 cpush-int ret
+        end
+        evs-off @ not cpush-int
+        evs-off v @ 0 == !
+    end
+end
+
+# addr n --: an error of the options, as l2c's ("[error] ..."), exit 2
+word die-opt
+    with a n in
+        2 "[error] " write-all 2 a @ n @ write-all 2 "\n" write-all
+        2 exit
+    end
+end
+
+# --: --events-stream's file opened (after the options are read)
+word events-stream-open
+    events-off @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events" die-opt end
+    noev-json @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events-json" die-opt end
+    evs-fa @ 0 != evs-pa @ 0 == and if "--events-filter needs --events-stream" die-opt end
+    evs-pa @ 0 == if ret end
+    evs-pa @ 0x241 0x1b6 sys-open
+    dup 0 < if
+        0 swap -
+        ct-tb-n @
+        with err s in
+            "cannot open --events-stream '" tb-append evs-pa @ dup strlen tb-append "': " tb-append
+            err @
+            match
+                [2] => "No such file or directory" [13] => "Permission denied" [20] => "Not a directory"
+                [21] => "Is a directory" [30] => "Read-only file system"
+                [_] => "Input/output error"
+            end
+            tb-append
+            ct-tb s @ + ct-tb-n @ s @ - die-opt
+        end
+    end
+    evs-fd swap !
+end
+
+# addr n payload ts --: the event's line written to the stream
+word evs-write
+    with a n pl ts in
+        ct-tb-n @
+        with s in
+            "{\"event\":" tb-append a @ n @ tb-json
+            ",\"payload\":" tb-append 8 pl @ ev-json
+            ",\"timestamp_ns\":" tb-append ts @ tb-dec "}\n" tb-append
+            evs-fd @ ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+    end
+end
+
 
 # addr n -- in out flag: a stack built-in's effect
 word builtin-effect
@@ -3909,6 +4185,7 @@ word dg-coded
                     end
                     end
                 end
+                pl-f f @ ! pl-pa dg-pa @ ! pl-pn dg-pn @ ! pl-line line @ ! pl-col col @ ! pl-len len @ !
                 "error" ca @ cn @ ma @ mn @
                 dg-pn @ if
                     dg-pa @ dg-pn @
@@ -5521,9 +5798,296 @@ word shadow-notice
     end
 end
 
+inline word wce-a 0x20000c38 end        # the kind of the definition ending
+inline word wce-n 0x20000c40 end        # (word.compile.end; 0: none)
+inline word wce-k 0x20000c60 end        # (a word's end being published)
+inline word pub-quiet 0x20000c48 end    # the next publish tells no one (a const)
+
 # entry --: the definition seen from now on, unless one of a higher
-# priority is
+# priority is, and its events published (as l2c's: word.compile.end for a
+# word or an :asm word ending, then definition.candidates.changed and
+# definition.selection.changed when what the name selects changed)
 word publish
+    ev-quiet? pub-quiet @ or if wce-a 0 ! pub-quiet 0 ! publish-sel ret end
+    with e in
+        e @ @ e @ 8 + @ find-name
+        e @ publish-sel
+        e @ @ e @ 8 + @ find-name
+        e @ rot rot publish-events
+    end
+end
+
+inline word opt-nopass 0x20000c50 end   # the optimization passes turned off
+                                        # (1 loop-unroll, 2 peephole, 4 constant-fold)
+
+# addr n -- str: a path made absolute (the working directory before it)
+# and without its . and .. parts, as realpath gives it (links not followed)
+word abs-path-str
+    16 ct-alloc
+    with a n r in
+        r @ a @ ! r @ 8 + n @ !
+        r @ file-abs-path norm-path
+    end
+end
+
+# str -- str: an absolute path without its . and .. parts and doubled /
+word norm-path
+    str-text ct-tb-n @
+    with a n s in
+        0
+        with i in
+            while i @ n @ < do
+                # (a part: from i to the next /)
+                while i @ n @ < if a @ i @ + c@ '/' == else 0 end do i i @ 1 + ! end
+                i @
+                while i @ n @ < if a @ i @ + c@ '/' != else 0 end do i i @ 1 + ! end
+                i @ over -
+                with ps pn in
+                    pn @ 0 == a @ ps @ + pn @ "." s= or if
+                    else a @ ps @ + pn @ ".." s= if
+                        # (back to the / before the last part)
+                        while ct-tb-n @ s @ > if ct-tb ct-tb-n @ + 1 - c@ '/' != else 0 end do
+                            ct-tb-n ct-tb-n @ 1 - !
+                        end
+                        ct-tb-n @ s @ > if ct-tb-n ct-tb-n @ 1 - ! end
+                    else
+                        '/' tb-byte a @ ps @ + pn @ tb-append
+                    end end
+                end
+            end
+        end
+        ct-tb-n @ s @ == if '/' tb-byte end
+        s @ tb-take
+    end
+end
+
+# name-addr name-n pass-addr pass-n --: an optimization pass's event
+word pass-event
+    map-make
+    with a n pa pn pl in
+        pl @ "pass" 1 pa @ pn @ ct-str map-sput
+        a @ n @ pl @ ev-publish
+    end
+end
+
+# --: the events as the emission begins (as l2c's): its optimization
+# passes', then dce.eliminate for each runtime definition main does not
+# reach
+word emission-events
+    ev-quiet? if ret end
+    opt-nopass @ 1 band 0 == if
+        "optimization.begin" "loop-unroll" pass-event "optimization.end" "loop-unroll" pass-event
+    end
+    opt-nopass @ 2 band 0 == if
+        "optimization.begin" "peephole" pass-event "optimization.end" "peephole" pass-event
+    end
+    opt-nopass @ 4 band 0 == if
+        "optimization.begin" "constant-fold" pass-event "optimization.end" "constant-fold" pass-event
+    end
+    "main" find-name 0 == opt-lib @ or no-dce @ or if ret end
+    mark-reached
+    # (from 1: not the built-in syscall)
+    1
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 32 + @
+                with k in
+                    k @ 1 != k @ 4 != and k @ 5 != and k @ 6 != and k @ 7 != and
+                    e @ 112 + @ 0x20004 band 0 == and e @ 80 + @ 0 != and reached i @ + c@ 0 == and
+                    e @ @ e @ 8 + @ "main" s= not and if
+                        map-make
+                        with pl in
+                            pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                            pl @ "reason" 1 "unreachable" ct-str map-sput
+                            "dce.eliminate" pl @ ev-publish
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# --: compile.end, the program emitted (its source, the stem of its name
+# and the assembly's size)
+word compile-end-event
+    ev-quiet? dg-errs @ 0 > or if ret end
+    map-make
+    with pl in
+        in-path @ 0 == if
+            pl @ "source" 1 "<stdin>" ct-str map-sput
+            pl @ "output_artifact" 1 "<stdin>" ct-str map-sput
+        else
+            in-path @ dup strlen
+            with a n in
+                pl @ "source" 1 a @ n @ abs-path-str map-sput
+                a @ n @
+                with b bn in
+                    n @ for
+                        a @ r@ 1 - + c@ '/' == b @ a @ == and if
+                            b a @ r@ + ! bn n @ r@ - !
+                        end
+                    end
+                    bn @
+                    with m in
+                        bn @ for
+                            b @ r@ 1 - + c@ '.' == m @ bn @ == and r@ 1 > and if m r@ 1 - ! end
+                        end
+                        pl @ "output_artifact" 1 b @ m @ ct-str map-sput
+                    end
+                end
+            end
+        end
+        pl @ "size_bytes" 0 on @ map-sput
+        "compile.end" pl @ ev-publish
+    end
+end
+
+# --: compile.begin, as the root file's parse begins (its path, and its
+# size as l2c counts it: each line ending in a newline)
+word compile-begin-event
+    with a n fd in
+        ev-quiet? if ret end
+        map-make
+        with pl in
+            pl @ "source" 1 a @ n @ abs-path-str map-sput
+            fd @ statbuf sys-fstat drop
+            statbuf 48 + @
+            with sz in
+                sz @ 0 > if
+                    fd @ sz @ 1 - 0 3 8 syscall drop
+                    fd @ statbuf 1 sys-read drop
+                    fd @ 0 0 3 8 syscall drop
+                    statbuf c@ '\n' != if sz sz @ 1 + ! end
+                end
+                pl @ "bytes" 0 sz @ map-sput
+            end
+            "compile.begin" pl @ ev-publish
+        end
+    end
+end
+
+# --: after the parse, as l2c's: a macro never expanded, the only
+# definition of its name and of no pack, is unregistered (its events told)
+word drop-unused-macros
+    ev-quiet? opt-chkref @ or if ret end
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 32 + @ 5 == e @ 32 + @ 6 == e @ 112 + @ 2 band 0 != and or
+                e @ 80 + @ 0 != and e @ 112 + @ 0x80000 band 0 == and
+                e @ 96 + @ 0 == and e @ own-of @ 0 == and if
+                    0
+                    e @ @ e @ 8 + @ bucket @
+                    with k p in
+                        while p @ 0 != do
+                            p @ @ p @ 8 + @ e @ @ e @ 8 + @ s= if k k @ 1 + ! end
+                            p p @ 64 + @ !
+                        end
+                        k @ 1 == if
+                            e @ def-record
+                            with rec in
+                                e @ 80 + 0 !
+                                map-make
+                                with pl in
+                                    pl @ "operation" 1 "unregister" ct-str map-sput
+                                    pl @ "candidate" 11 e @ map-sput
+                                    pl @ "candidate-before" 8 rec @ map-sput
+                                    pl @ "candidate-after" 7 0 map-sput
+                                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                                    pl @ "previous-selected" 11 e @ map-sput
+                                    pl @ "selected" 7 0 map-sput
+                                    "definition.candidates.changed" pl @ ev-publish
+                                end
+                                map-make
+                                with pl in
+                                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                                    pl @ "previous-handle" 11 e @ map-sput
+                                    pl @ "selected-handle" 7 0 map-sput
+                                    pl @ "cause" 1 "unregister" ct-str map-sput
+                                    "definition.selection.changed" pl @ ev-publish
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# entry --: a const used the first time: registered then (as l2c does,
+# as a macro)
+word const-announce
+    with e in
+        e @ 112 + @ 0x40000 band if ret end
+        e @ 112 + dup @ 0x40000 bor !
+        ev-quiet? if ret end
+        e @ 0 e @ publish-events
+    end
+end
+
+# entry prev cur --: the events of a definition registered, the name's
+# selected definition before and after
+word publish-events
+    with e prev cur in
+        begin
+            wce-k wce-a @ !
+            wce-a @ if
+                map-make
+                with pl in
+                    pl @ "duration_ns" 0 0 map-sput
+                    pl @ "kind" 1 wce-a @ wce-n @ ct-str map-sput
+                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                    pl @ "size_bytes" 0 0 map-sput
+                    wce-a 0 !
+                    "word.compile.end" pl @ ev-publish
+                end
+            end
+            map-make
+            with pl in
+                pl @ "operation" 1 "register" ct-str map-sput
+                pl @ "candidate" 11 e @ map-sput
+                pl @ "candidate-before" 7 0 map-sput
+                # (a word's record as its end registers it: compile-only
+                # only by a modifier after it, as in l2c)
+                wce-k @ if
+                    e @ 112 + @
+                    with fl in
+                        e @ 112 + fl @ -5 band !
+                        pl @ "candidate-after" 8 e @ def-record map-sput
+                        e @ 112 + fl @ !
+                    end
+                else
+                    pl @ "candidate-after" 8 e @ def-record map-sput
+                end
+                pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                prev @ if pl @ "previous-selected" 11 prev @ map-sput else pl @ "previous-selected" 7 0 map-sput end
+                cur @ if pl @ "selected" 11 cur @ map-sput else pl @ "selected" 7 0 map-sput end
+                "definition.candidates.changed" pl @ ev-publish
+            end
+            prev @ cur @ != if
+                map-make
+                with pl in
+                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                    prev @ if pl @ "previous-handle" 11 prev @ map-sput else pl @ "previous-handle" 7 0 map-sput end
+                    cur @ if pl @ "selected-handle" 11 cur @ map-sput else pl @ "selected-handle" 7 0 map-sput end
+                    pl @ "cause" 1 "register" ct-str map-sput
+                    "definition.selection.changed" pl @ ev-publish
+                end
+            end
+            break
+        again
+    end
+end
+
+word publish-sel
     with e in
         e @ @ e @ 8 + @ find-name
         with old in
@@ -5971,6 +6535,7 @@ word call-entry
                 end
             end
             kind @ 1 == if
+                e @ const-announce
                 e @ 32 + 4 !
                 tok e @ 40 + @ !
                 tok-len e @ 48 + @ !
@@ -7613,6 +8178,8 @@ end
 # entry --
 word expand-macro
     with e in
+        # (expanded: kept after the parse)
+        e @ 112 + dup @ 0x80000 bor !
         e @ 56 + @ pool-free @
         with params args in
             params @ @ for
@@ -15594,7 +16161,7 @@ word rw-commit
         rw-count @ rw-max @ r @ rw-budget
         rw-count rw-count @ 1 + !
         r @ 128 + dup @ 1 + !
-        nsubs @ 0 > events-off @ not and if
+        ev-quiet? not if
             r @ r @ rw-lexemes en @ rw-applied
         end
         r @ rw-lexemes ct-tb-n @
@@ -18712,6 +19279,10 @@ word point-add
             end
             p @ 40 + tok @ q @ - 1 + !
         end
+        # (the emission's: at no token, as l2c's)
+        st @ 1 != if
+            p @ 24 + "" ct-str ! p @ 32 + 0 ! p @ 40 + 1 !
+        end
         npoints npoints @ 1 + !
         id @
     end
@@ -18741,7 +19312,7 @@ word point-value
         m @ "pos" 0 p @ 16 + @ map-sput
         m @ "lexeme" 1 p @ 24 + @ map-sput
         m @ "line" 0 p @ 32 + @ map-sput
-        m @ "column" 0 p @ 40 + @ map-sput
+        m @ "column" 0 p @ 40 + @ 1 - map-sput
         m @
     end
 end
@@ -18751,6 +19322,52 @@ word rec-progress
     map-make
     dup "attempt" 0 rec-attempt @ map-sput
     dup "limit" 0 rec-chain-limit @ map-sput
+end
+
+inline word pl-f 0x20000c68 end         # the place of the error reported last:
+inline word pl-pa 0x20000c70 end        # its file, the path given instead
+inline word pl-pn 0x20000c78 end        # (0: none), its line, column and
+inline word pl-line 0x20000c80 end      # length
+inline word pl-col 0x20000c88 end
+inline word pl-len 0x20000c90 end
+
+# diagnostic always --: its primary origin, the place of the error reported
+# last (as l2c's: spanning its token when it is longer than a character, or
+# always, and then with the offsets of its code points)
+word diag-primary
+    with d always in
+        pl-line @ 0 <= pl-f @ 0 == pl-pn @ 0 == and or if ret end
+        map-make
+        pl-col @ 0 > if pl-col @ else 1 end
+        with o col in
+            pl-len @ 1 > always @ pl-len @ 0 > and or
+            with spans in
+                o @ "path" 1
+                pl-pn @ if pl-pa @ pl-pn @ ct-str else pl-f @ file-abs-path norm-path end map-sput
+                o @ "start_line" 0 pl-line @ map-sput
+                o @ "end_line" 0 pl-line @ map-sput
+                o @ "start_column" 0 col @ map-sput
+                o @ "end_column" 0 col @ spans @ if pl-len @ + end map-sput
+                0
+                with start in
+                    spans @ pl-f @ 0 != and if
+                        pl-f @ 40 + @ 1 0
+                        with q l off in
+                            while l @ pl-line @ < if q @ pl-f @ 32 + @ < else 0 end do
+                                q @ c@ 0xc0 band 0x80 != if off off @ 1 + ! end
+                                q @ c@ '\n' == if l l @ 1 + ! end
+                                q q @ 1 + !
+                            end
+                            start off @ col @ + 1 - !
+                        end
+                    end
+                    o @ "start" 0 start @ map-sput
+                    o @ "end" 0 start @ spans @ pl-f @ 0 != and if pl-len @ + end map-sput
+                end
+            end
+            d @ "primary" 8 o @ map-sput
+        end
+    end
 end
 
 # msg stage ca cn ka kn -- map: a diagnostic (msg: a string)
@@ -18828,18 +19445,18 @@ end
 # them (one failing reports it, then its own error)
 word rec-terminal
     with m st ca cn ka kn in
-        nsubs @ 0 == events-off @ or if
+        ev-quiet? if
             ret
         end
         m @ st @ ca @ cn @ ka @ kn @ diag-make
         ka @ kn @ ct-str
         with d kat in
             m @ ca @ cn @ pend-make pend-term 1 !
+            d @ 1 diag-primary
             map-make
             with pl in
                 pl @ "diagnostic" 8 d @ map-sput
                 pl @ "recoverable" 0 0 map-sput
-                pl @ "terminal" 0 1 map-sput
                 rec-done 1 !
                 pl @ kat @ rec-publish
                 rec-done 0 !
@@ -18860,7 +19477,7 @@ end
 
 word recover-dispatch
     with m st ca cn ka kn in
-        nsubs @ 0 == events-off @ or if
+        ev-quiet? if
             0 ret
         end
         m @ st @ ca @ cn @ ka @ kn @ diag-make
@@ -18872,6 +19489,7 @@ word recover-dispatch
                     rec-term rec-chain-limit @ !
                     rec-chain 0 !
                     m @ ca @ cn @ pend-make pend-term 1 !
+                    d @ 1 diag-primary
                     map-make
                     with pl in
                         pl @ "diagnostic" 8 d @ map-sput
@@ -18895,6 +19513,7 @@ word recover-dispatch
                 pl @ "restore-point" 8 id @ point-find point-value map-sput
                 rec-active st @ ! rec-resume 0 ! rec-point id @ !
                 m @ ca @ cn @ pend-make pend-term 0 !
+                d @ 0 diag-primary
                 pl @ kat @ rec-publish
                 rec-resume @
                 rec-active sva @ ! rec-resume svr @ ! rec-point svp @ !
@@ -19891,13 +20510,30 @@ end
 
 # entry -- kind payload: the origin of the definition's name (nil: none)
 word def-origin
+    dup 32 + @ 7 == swap
     @
     dup addr-file
-    with p f in
+    with ext p f in
         f @ 0 == if
             7 0 ret
         end
-        f @ 40 + @ f @ file-abs-path p @ f @ 40 + @ -
+        # (as l2c's: the place of the keyword the name follows, word,
+        # :asm or macro; an extern's, its line's first word)
+        p @ 1 -
+        with q in
+            while q @ f @ 40 + @ >= if q @ c@ 33 < else 0 end do q q @ 1 - ! end
+            q @ f @ 40 + @ >= if
+                while q @ f @ 40 + @ >= if q @ c@ 32 > else 0 end do q q @ 1 - ! end
+                p q @ 1 + !
+                ext @ if
+                    while q @ f @ 40 + @ >= if q @ c@ '\n' != else 0 end do
+                        q @ c@ 32 > if p q @ ! end
+                        q q @ 1 - !
+                    end
+                end
+            end
+        end
+        f @ 40 + @ f @ file-abs-path norm-path p @ f @ 40 + @ -
         with base path st in
             base @ st @ + 0
             with q k in
@@ -19914,7 +20550,7 @@ end
 # entry -- addr n: what l2c calls the definition's kind
 word def-kind-text
     with e in
-        e @ 32 + @ 5 == e @ 112 + @ 2 band or if
+        e @ 32 + @ 5 == e @ 112 + @ 2 band or e @ 32 + @ 1 == or if
             "macro" ret
         end
         e @ 32 + @ 7 == if
@@ -20852,6 +21488,7 @@ word value-option?
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
+        a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or a @ n @ "--events-ring" s= or
     end
 end
 
@@ -20889,6 +21526,8 @@ word long-value
             end
         end
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
+        oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
+        oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
         oa @ on @ "--ct-max-depth" s= if va @ vn @ option-count opt-ctdepth swap ! ret end
         oa @ on @ "--macro-expansion-limit" s= if va @ vn @ option-count exp-limit swap ! ret end
         oa @ on @ "--stack-size" s= if va @ vn @ option-count opt-dsz swap ! ret end
@@ -20921,6 +21560,7 @@ word long-option?
         a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! 1 ret end
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
+        a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
         a @ n @ "--strip" s= a @ n @ "--small" s= or if opt-strip 1 ! 1 ret end
         a @ n @ "--check-rstack" s= if opt-rs 1 ! 1 ret end
         a @ n @ "--check-dstack" s= if opt-ds 1 ! 1 ret end
@@ -20940,10 +21580,12 @@ word long-option?
         a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or if
             1 ret
         end
-        a @ n @ "--fast-build" s= if opt-nofx 1 ! opt-noext 1 ! 1 ret end
-        a @ n @ "--no-peephole" s= a @ n @ "--no-folding" s= or a @ n @ "--no-loop-unroll" s= or
-        a @ n @ "--no-string-dedup" s= or a @ n @ "--no-asm-opt" s= or a @ n @ "--force" s= or
-        a @ n @ "--align" s= or a @ n @ "--no-events-json" s= or if
+        a @ n @ "--fast-build" s= if opt-nofx 1 ! opt-noext 1 ! opt-nopass 7 ! 1 ret end
+        a @ n @ "--no-loop-unroll" s= if opt-nopass dup @ 1 bor ! 1 ret end
+        a @ n @ "--no-peephole" s= if opt-nopass dup @ 2 bor ! 1 ret end
+        a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
+        a @ n @ "--no-string-dedup" s= a @ n @ "--no-asm-opt" s= or a @ n @ "--force" s= or
+        a @ n @ "--align" s= or if
             1 ret
         end
         a @ n @ "--no-stack-check" s= if opt-nofx 1 ! 1 ret end
@@ -23345,11 +23987,12 @@ end
 # matches its name runs its handler with its own copy of it
 word ev-publish
     with na nn pl in
-        events-off @ nsubs @ 0 == or if
+        ev-quiet? if
             ret
         end
         now-ns nsubs @ 0 0
         with ts n i di in
+            na @ nn @ evs-takes? if na @ nn @ pl @ ts @ evs-write end
             while i @ n @ < do
                 subs i @ 32 * +
                 with sb in
@@ -23411,7 +24054,7 @@ end
 # starts, its name the token): its name, kind and place
 word publish-def
     with e ka kn in
-        nsubs @ 0 == events-off @ or if
+        ev-quiet? if
             ret
         end
         map-make map-make
@@ -23434,21 +24077,45 @@ word publish-def
                     end
                 end
                 file @ @ file @ 8 + @ tb-append
-                loc @ "path" 1 s @ tb-take map-sput
+                loc @ "path" 1 s @ tb-take norm-path map-sput
             end
             loc @ "line" 0 tok-line @ map-sput
-            tok @
-            with p in
-                while p @ file @ 40 + @ > if p @ 1 - c@ '\n' != else 0 end do
-                    p p @ 1 - !
-                end
-                loc @ "column" 0 tok @ p @ - 1 + map-sput
-            end
+            loc @ "column" 0 tok-src-column map-sput
             pl @ "source_location" 8 loc @ map-sput
             pl @ "phase" 1 "begin" ct-str map-sput
             "word.compile.begin" pl @ ev-publish
             "compile" pl @ ev-publish
         end
+    end
+end
+
+# -- column: the token's column on its line of the source, from 0 (one a
+# macro's expansion gave: where its text is on the line it is read at, as
+# a macro's argument is)
+word tok-src-column
+    file @ 40 + @ file @ 32 + @
+    with fs fe in
+        tok @ fs @ >= tok @ fe @ < and if tok-column 1 - ret end
+        # (the line's start)
+        fs @ 1
+        with p l in
+            while l @ tok-line @ < if p @ fe @ < else 0 end do
+                p @ c@ '\n' == if l l @ 1 + ! end
+                p p @ 1 + !
+            end
+            p @
+            with q in
+                while q @ tok-len @ + fe @ <= if q @ c@ '\n' != else 0 end do
+                    q @ tok-len @ tok @ tok-len @ s=
+                    q @ p @ == if 1 else q @ 1 - c@ 33 < end and
+                    q @ tok-len @ + dup fe @ < if c@ 33 < else drop 1 end and if
+                        q @ p @ - ret
+                    end
+                    q q @ 1 + !
+                end
+            end
+        end
+        tok-column 1 -
     end
 end
 
@@ -23614,6 +24281,8 @@ end
 # Syntax) and its body run
 word ct-expand-macro
     with e in
+        # (expanded: kept after the parse)
+        e @ 112 + dup @ 0x80000 bor !
         e @ 56 + @ @ 16 * 16 + ct-alloc
         with args in
             e @ 56 + @ @ for
@@ -25753,8 +26422,8 @@ word ct-builtin
         [258] => b-event-emit-object
         [259] => events-off @ not cpush-int
         [260] => cpop-int events-off @ not cpush-int 0 == events-off swap !
-        [261] => 0 cpush-int
-        [262] => cpop drop drop 0 cpush-int
+        [261] => evs-fd @ 0 != events-off @ not and evs-off @ not and cpush-int
+        [262] => b-event-stream-set-enabled
         [263] => b-repr
         [264] => b-get-pos
         [265] => b-set-pos
@@ -25931,6 +26600,7 @@ word compile-word
     ct-word-ahead? if
         32 + 6 !
         last-entry @ 104 + @ 64 + cur @ !
+        "regular" wce-n swap ! wce-a swap !
         last-entry @ publish rd-tok 0 !
         last-entry @ 104 + @ ct-eager
         ret
@@ -25970,6 +26640,7 @@ word compile-word
         last-entry @ 88 + -1 !
         last-entry @ 112 + 4 !
     end
+    "regular" wce-n swap ! wce-a swap !
     last-entry @ publish
 end
 
@@ -25996,6 +26667,7 @@ word compile-const
         e @ 48 + tok-len @ !
         # (the value's place: its file, line above bit 40)
         e @ 56 + tok-line @ 40 shl file @ bor !
+        pub-quiet 1 !
         e @ publish
     end
 end
@@ -26010,6 +26682,7 @@ word compile-inline
     end
     wordno nwords @ !
     add-word
+    dup "regular" publish-def
     dup ct-record
     with e in
         pres @ if
@@ -26034,6 +26707,7 @@ word compile-inline
         e @ 104 + @ 64 + cur @ !
         defining 0 !
         "    ret" say
+        "regular" wce-n swap ! wce-a swap !
         e @ publish
     end
 end
@@ -26420,6 +27094,7 @@ word compile-asm
         "expected ;" fail-tok
     end
     "    ret" say
+    "asm" wce-n swap ! wce-a swap !
     publish
 end
 
@@ -27592,6 +28267,12 @@ word usage
     "                      the data and return stacks' sizes (default: 8 MiB)" say
     "  --strip, --small    drop the symbol table from the executable (ld -s)" say
     "  --no-events         no compiler events: no handlers, no error recovery" say
+    "  --events-stream PATH" say
+    "                      write the compiler's events as JSON lines to PATH" say
+    "  --events-filter PATTERNS" say
+    "                      comma-separated event name patterns limiting what" say
+    "                      --events-stream writes" say
+    "  --no-events-json    no event stream (handlers and recovery stay on)" say
     "  --version           print the version and exit" say
     "  --diagnostics-format text|json|sarif" say
     "                      how errors and warnings are reported on stderr: text," say
@@ -27605,7 +28286,7 @@ word usage
     "  --fast-build        no checks (l2c's: no optimizations either)" say
     "  -O0..-O3, --no-cache, --no-auto-inline, --no-peephole," say
     "  --no-folding, --no-loop-unroll, --no-string-dedup, --no-asm-opt, --force," say
-    "  --align, --no-events-json, -v/--verbose N, --temp-dir DIR," say
+    "  --align, --events-ring N, -v/--verbose N, --temp-dir DIR," say
     "  --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
     "                      l2c's (its optimizer, cache and budgets), taken and" say
     "                      ignored" say
@@ -27944,7 +28625,9 @@ word main
                 else opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
                 else opt @ 'O' == n @ 3 == and if
-                    # (l2c's optimizer levels: l2s does without)
+                    # (l2c's optimizer levels: l2s does without; -O0 tells
+                    # of no optimization pass)
+                    a @ 2 + c@ '0' == if opt-nopass 7 ! end
                 else opt @ 0 != if
                     ct-tb-n @
                     with s in
@@ -27971,6 +28654,7 @@ word main
         opt-cabi @ opt-lib @ not and if
             "--c-abi requires --artifact shared, static, or obj" die
         end
+        events-stream-open
         input @ 0 != if
             input @ dup strlen
             with a n in
@@ -27980,6 +28664,7 @@ word main
                 end
                 main-file nfiles @ files entry !
                 input-dirless a @ n @ "/" has-text? not !
+                a @ n @ 2 pick compile-begin-event
                 a @ n @ rot compile-file
             end
         else
@@ -28000,6 +28685,7 @@ word main
         dg-finish
     end
     top-form-check
+    drop-unused-macros
     # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !
     find-word 0 == opt-lib @ not and if
@@ -28012,11 +28698,13 @@ word main
     rstack-check
     fx-analyse
     call-sites
+    emission-events
     check-refs
     check-taints
     check-irecs
     rename-labels
     epilogue
+    compile-end-event
     run-lints
     check-references
     dg-warns @ dg-errs @ or dg-n @ 0 > or if

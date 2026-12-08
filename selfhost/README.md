@@ -213,9 +213,20 @@ limit. A definition registered is seen by compile-time code at once, and its cod
 is compiled after the input.
 
 Events work as in l2c: `on-event PATTERN` after a definition, `ct-event-subscribe`,
-`-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the
-`word.compile.begin` and `compile` events of each definition; `repr` gives l2c's
-JSON. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
+`-unsubscribe`, `-emit`, `-emit-object`, the `event-*` words, and the compiler's
+events: `word.compile.begin`, `compile` and `word.compile.end` of each word and
+`:asm` word, `definition.candidates.changed` and `definition.selection.changed`
+as a definition is registered (a const at its first use, as l2c's macro) and as
+the macros never expanded are unregistered after the parse, `rewrite.applied`,
+`compiler.error`, `compile.begin`, the optimization passes' markers,
+`dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
+reachable, so they agree with `-O0`) and `compile.end`; `repr` gives l2c's
+JSON.  `--events-stream PATH` writes each event as l2c's JSON line,
+`--events-filter` limits them, `ct-event-stream-enabled?` and `-set-enabled`
+pause it.  l2c's `import.*`, `macro.expansion`, `ct.execute.*`,
+`compile.diagnostic` and `emit.section` events are not published, the tokens'
+expansion chains are empty, and a definition compile-time code or a macro
+generates has no source origin. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
 `ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
 does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.
 
@@ -266,9 +277,9 @@ through system calls): the calls of the program's own code that map memory or
 open descriptors are kept, and what is left mapped or open at its end is
 reported with the words that did it, in l2c's words; its exit status is 1 then.
 
-l2c's other options (`--preview`, the event stream, profiling, coverage,
-debug information, `--pie` and `--libc`, its other backends, `--repl` and
-`--watch`) are missing.
+l2c's other options (`--preview`, profiling, coverage, debug information,
+`--pie` and `--libc`, its other backends, `--repl` and `--watch`) are
+missing.
 
 ## Tests
 

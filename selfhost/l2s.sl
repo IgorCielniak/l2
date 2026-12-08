@@ -766,6 +766,7 @@ inline word lg-mute 0x20000a78 end      # > 0: a body copied (a const's, an inli
 inline word lg-on 0x20000a80 end        # a definition of the program's is logged
 inline word fx-ok 0x20000a88 end        # an effect comment was read (fx-read): the outputs'
 inline word fx-out 0x20000a90 end       # count (-1: varying), the tags of the inputs' top
+inline word fx-in 0x20000be0 end        # (the inputs' count)
 inline word fx-ina 0x20000a98 end       # and of the outputs' (address, length; 0 0: none)
 inline word fx-inn 0x20000aa0 end
 inline word fx-outa 0x20000aa8 end
@@ -776,7 +777,17 @@ inline word lw-tab 0x5d600000 end
 inline word own-c 0x5d300000 end        # of each file: 0 not known, 1 the stdlib's, 2 the program's
 inline word edges 0x5d310000 end        # importer, line, column, target (address, length),
                                         # file imported: 48 bytes each
-inline word lg-buf 0x5d800000 end
+inline word lg-buf 0x5a000000 end      # (32 MiB, past the tokens read ahead)
+inline word lg-pend 0x5d4f0000 end      # labels not logged: the next one logged is theirs
+inline word lg-npend 0x20000b68 end
+inline word lg-start 0x20000b70 end     # where the definition's ops begin
+inline word lg-fo 0x20000b78 end        # the innermost loop's end when it is a for (else -1),
+inline word lg-fb 0x20000b80 end        # and whether a break and a continue went to it
+inline word lg-fc 0x20000b88 end
+inline word lg-gn 0x20000be8 end        # the guards' ops: from 24 MiB into the log
+inline word lg-lim 0x20000bf0 end       # where the ops being logged must end
+inline word lg-mt 0x5d4e0000 end        # matches: the cells tested, the first and last
+inline word lg-mtn 0x20000bf8 end       # guard (each: the next, its ops' start and end)
 
 # addr n -- bit: a lint's (0: none of that name)
 word lint-bit
@@ -813,12 +824,13 @@ word lw-rec dict - 128 / 64 * lw-tab + end
 # kind a n line column --: an op logged
 word lg-at
     with k a n l c in
-        lg-on @ lg-mute @ 0 == and lg-n @ 0x7fffc0 < and if
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
             lg-buf lg-n @ +
             with r in
                 r @ k @ ! r @ 8 + a @ ! r @ 16 + n @ ! r @ 24 + l @ ! r @ 32 + c @ ! r @ 40 + file @ !
             end
             lg-n lg-n @ 48 + !
+            k @ 6 == n @ 0 == and if a @ lg-unpend end
         end
     end
 end
@@ -826,14 +838,94 @@ end
 # kind a n --: an op at the token
 word lg-op tok-line @ tok-column lg-at end
 
+# kind label --: an op going to a label of the compiler's (or placing it)
+word lg-lab 0 lg-op end
+
+# label --: a label not logged (an else-chain's if's end, the chain's):
+# the ops going to it go to the next label logged
+word lg-skip
+    lg-on @ lg-mute @ 0 == and if
+        lg-npend @ 8 * lg-pend + swap !
+        lg-npend lg-npend @ 1 + !
+    else
+        drop
+    end
+end
+
+# label --: the labels skipped are this one
+word lg-unpend
+    with to in
+        0
+        with i in
+            while i @ lg-npend @ < do
+                i @ 8 * lg-pend + @
+                with from in
+                    lg-start @
+                    with p in
+                        while p @ lg-buf lg-n @ + < do
+                            p @ @ dup 4 == swap 5 == or p @ 16 + @ 0 == and p @ 8 + @ from @ == and if
+                                p @ 8 + to @ !
+                            end
+                            p p @ 48 + !
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        lg-npend 0 !
+    end
+end
+
+# label merged --: an if's end label placed.  The ifs of an else-chain
+# end at its first one's end label; one taken out of the chain (an end of
+# its own) has its own, unless its parent's end follows right after (as
+# l2c's)
+word lg-if-end
+    with l m in
+        m @ if
+            last-merged @ if 1 else peek-token "end" s= end
+        else 0 end
+        if l @ lg-skip else 6 l @ lg-lab end
+    end
+end
+
+# match --: a guard read, its ops logged apart (from 24 MiB into the log)
+# and kept with the match
+word lg-guard
+    lg-n @ lg-start @ lg-npend @ lg-lim @
+    with m sn ss sp sl in
+        lg-n lg-gn @ 0x1800000 max ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim 0x1ffffc0 !
+        lg-n @
+        with gs in
+            -1 2 0 block-body 6 expect
+            lg-mtn @ 24 * lg-mt +
+            with g in
+                g @ 0 ! g @ 8 + gs @ ! g @ 16 + lg-n @ !
+                lg-mtn lg-mtn @ 3 + !
+                m @ 8 + @ 0 == if m @ 8 + g @ ! else m @ 16 + @ g @ ! end
+                m @ 16 + g @ !
+            end
+            lg-gn lg-n @ !
+        end
+        lg-n sn @ ! lg-start ss @ ! lg-npend sp @ ! lg-lim sl @ !
+    end
+end
+
+# n --: __with_leave, once for each of n frames
+word lg-leaves
+    for 3 "__with_leave" lg-op end
+end
+
 # kind --: an op of no value at the token
 word lg-op0 0 0 lg-op end
 
-# entry --: a word called (not a macro, const or compile-time word)
+# entry --: a word called (not a macro, a const, or an immediate word or macro run
+# while the definition is read)
 word lg-call
-    32 + @
-    with k in
-        k @ 1 == k @ 4 == or k @ 5 == or k @ 6 == or not if
+    dup 112 + @ 3 band swap 32 + @
+    with imm k in
+        k @ 1 == k @ 4 == or k @ 5 == or k @ 6 == imm @ and or not if
             3 tok @ tok-len @ lg-op
         end
     end
@@ -845,9 +937,11 @@ word lg-const
         lg-on @ lg-mute @ 0 == and if
             tok @ c@ '"' == if
                 2 0 0
+            else tok @ c@ '\'' == if
+                1 char-value 0
             else
-                parse-number if 1 swap else drop 0 0 end 0
-            end
+                parse-number if 1 swap else drop 16 0 end 0
+            end end
             e @ 56 + @ 40 shr tok-column file @
             with k v n l c f in
                 file e @ 56 + @ 0xffffffffff band !
@@ -910,8 +1004,9 @@ word lg-begin
         lg-mute 0 !
         # (a definition of a text the compiler made, not in a file, is
         # not: l2c places it where the text came from)
-        lint-on @ if file @ own-file? e @ lw-rec 56 + @ 0 != and else 0 end opt-chkref @ or lg-on swap !
+        lg-on 1 ! lg-npend 0 !
         e @ lw-rec 16 + lg-buf lg-n @ + !
+        lg-start lg-buf lg-n @ + !
         on @ mu @ 16 shl bor
     end
 end
@@ -1038,6 +1133,7 @@ word fx-line
                                         while k @ n @ < if a @ k @ + c@ ']' != else 0 end do k k @ 1 + ! end
                                         k @ n @ < if
                                             fx-ok 1 !
+                                            a @ i @ + 1 + j @ i @ - 1 - fx-count fx-in swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-count fx-out swap !
                                             a @ i @ + 1 + j @ i @ - 1 - fx-tag fx-inn swap ! fx-ina swap !
                                             a @ q @ + 1 + k @ q @ - 1 - fx-tag fx-outn swap ! fx-outa swap !
@@ -1095,7 +1191,7 @@ end
 # entry --: the effect comment of the definition, on its keyword's
 # line or in the comment block just above it (fx-ok 0: none)
 word fx-read
-    fx-ok 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
+    fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
     dup lw-rec
     with e r in
         r @ @ 0 == r @ 48 + @ 0 == or if ret end
@@ -1290,6 +1386,1373 @@ end
 # n -- digits: of its decimal form (a - counting)
 word dec-len
     dup 0 < if 0 swap - dec-width 1 + else dec-width end
+end
+
+# ---- The stack effect check ------------------------------------------------
+# As l2c's: every definition's data stack effect is followed without running
+# it, on its ops (the log): each path through it with its depth (literals,
+# the words it calls, each with its own effect, for counts, branch
+# conditions, list literals); every path must leave the same depth, which
+# must be what its [...] -> [...] comment (or a declared effect) says, and
+# a word may not reach deeper than the inputs its comment lists.  An :asm
+# word's effect is read from its add/sub of r12 and its [r12 + N] operands,
+# a compile-time built-in's from the compile-time reference.  Problems are
+# warnings ("warning: stack effect: word 'NAME' ...").
+
+inline word fx-tab 0x5d800000 end       # of each definition (64 bytes): computed, kind
+                                        # (0 none, 1 an effect, 2 no return), net, needs
+                                        # (-1 not known), busy, inexact, note (a string)
+inline word fx-taint 0x5d4f8000 end     # the definitions followed: one taken from a
+                                        # comment or a busy one used (a cell each)
+inline word fx-scr 0x5da00000 end       # each definition's work (to 0x5e000000)
+inline word fx-sp 0x20000b98 end        # the work's free memory
+inline word fx-td 0x20000ba0 end        # the definitions followed (fx-taint)
+inline word opt-nofx 0x20000ba8 end     # --no-stack-check, --fast-build
+inline word fd-c 0x20000bb0 end         # a definition's effect: a comment, inputs and
+inline word fd-hi 0x20000bb8 end        # outputs given, their counts, declared
+inline word fd-ho 0x20000bc0 end        # (ct-definition-set-effect)
+inline word fd-in 0x20000bc8 end
+inline word fd-out 0x20000bd0 end
+inline word fd-x 0x20000bd8 end
+
+word fx-rec dict - 128 / 64 * fx-tab + end
+
+# entry --: its effect (fd-*), from its comment and a declared one
+word fx-decl
+    dup fx-read
+    fd-c fx-ok @ ! fd-hi fx-ok @ if fx-in @ 0 >= else 0 end ! fd-ho fx-ok @ if fx-out @ 0 >= else 0 end !
+    fd-in fd-hi @ if fx-in @ else 0 end ! fd-out fd-ho @ if fx-out @ else 0 end ! fd-x 0 !
+    effect-of
+    with r in
+        r @ if
+            fd-hi r @ 8 + @ 0 >= ! fd-ho r @ 16 + @ 0 >= !
+            fd-in r @ 8 + @ 0 max ! fd-out r @ 16 + @ 0 max !
+            fd-x fd-hi @ fd-ho @ and !
+        end
+    end
+end
+
+# entry -- kind net needs: its declared (or commented) effect, none when it
+# does not give both sides
+word fx-declared
+    fx-decl
+    fd-hi @ fd-ho @ and if 1 fd-out @ fd-in @ - fd-in @ else 0 0 -1 end
+end
+
+# entry -- flag: its comment says its effect varies (a ... side)
+word fx-varying?
+    fx-decl fd-c @ fd-hi @ fd-ho @ and not and
+end
+
+# n --: as %+d
+word tb-sdec
+    dup 0 >= if "+" tb-append end tb-dec
+end
+
+# entry rec --: a problem of the definition (the last one kept)
+word fx-problem
+    swap fx-rec 48 + swap !
+end
+
+# entry net needs --: the effect found against the one its comment gives
+word fx-compare
+    with e net needs in
+        e @ fx-decl
+        fd-hi @ fd-ho @ and not if ret end
+        fd-out @ fd-in @ -
+        with expected in
+            fd-x @ if "declares" else "has the comment" end
+            with ha hn in
+                expected @ net @ != if
+                    ct-tb-n @
+                    with s in
+                        ha @ hn @ tb-append " [" tb-append fd-in @ tb-dec " in] -> [" tb-append fd-out @ tb-dec
+                        " out] (net " tb-append expected @ tb-sdec ") but its net effect is " tb-append net @ tb-sdec
+                        e @ s @ tb-take fx-problem
+                    end
+                    ret
+                end
+                needs @ 0 >= needs @ fd-in @ > and if
+                    ct-tb-n @
+                    with s in
+                        ha @ hn @ tb-append " [" tb-append fd-in @ tb-dec " in] but reads " tb-append needs @ tb-dec
+                        " cells below its entry (it uses values its caller did not pass)" tb-append
+                        e @ s @ tb-take fx-problem
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n -- flag: a word that does not return
+word fx-noret?
+    with a n in
+        a @ n @ "exit" s= a @ n @ "ct-parser-error" s= or a @ n @ "ct-parser-error-at" s= or
+        a @ n @ "ct-diagnostic-raise" s= or a @ n @ "ct-recovery-jump" s= or a @ n @ "ct-diagnostic-error" s= or
+        a @ n @ "ct-diagnostic-error-at" s= or a @ n @ "die" s= or a @ n @ "abort" s= or
+    end
+end
+
+# addr n word-addr word-n -- flag: the text starts with the word (not
+# followed by a letter, digit or _)
+word fx-word-at?
+    with a n ca cn in
+        n @ cn @ < if 0 ret end
+        a @ cn @ ca @ cn @ s= not if 0 ret end
+        n @ cn @ == if 1 ret end
+        a @ cn @ + c@ dup alnum? swap '_' == or not
+    end
+end
+
+# addr n -- addr n: past the white space
+word fx-skip
+    with a n in
+        while n @ 0 > if a @ c@ c-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        a @ n @
+    end
+end
+
+# addr n -- value addr n ok: a decimal number (strtol's: its digits)
+word fx-num
+    with a n in
+        n @ 0 == if 0 a @ n @ 0 ret end
+        a @ c@ digit-value 10 < not if 0 a @ n @ 0 ret end
+        0
+        with v in
+            while n @ 0 > if a @ c@ digit-value 10 < else 0 end do
+                v v @ 10 * a @ c@ '0' - + ! a a @ 1 + ! n n @ 1 - !
+            end
+            v @ a @ n @ 1
+        end
+    end
+end
+
+inline word fx-line-buf 0x5d4fc000 end  # an :asm line, lowercase
+
+# addr n -- net needs ok: the effect of an :asm body that only moves r12 by
+# constants on its one path (needs -1: an address not a constant offset of
+# r12); not ok when it sets r12 another way, calls, or branches around its
+# moves
+word fx-asm-effect
+    0 0 1 0 0
+    with p left cells need nk jumps moves in
+        while left @ 0 > do
+            # (the line, up to a ;, lowercase)
+            0
+            with ln in
+                while ln @ left @ < if p @ ln @ + c@ '\n' != else 0 end do ln ln @ 1 + ! end
+                0
+                with cn in
+                    while cn @ ln @ < if p @ cn @ + c@ ';' != cn @ 511 < and else 0 end do
+                        p @ cn @ + c@ dup 'A' >= over 'Z' <= and if 32 + end
+                        fx-line-buf cn @ + swap c!
+                        cn cn @ 1 + !
+                    end
+                    ln @ left @ < if ln ln @ 1 + ! end
+                    p p @ ln @ + ! left left @ ln @ - !
+                    fx-line-buf cn @ fx-skip
+                    with s sn in
+                        s @ 0
+                        with m ml in
+                            while ml @ sn @ < if s @ ml @ + c@ alnum? else 0 end do ml ml @ 1 + ! end
+                            ml @ sn @ < if s @ ml @ + c@ c-space? else 0 end
+                            with ws in
+                                ml @ 4 == if m @ 4 "call" s= ws @ ml @ sn @ == or and else 0 end if 0 0 0 ret end
+                                ml @ 2 >= if m @ c@ 'j' == ws @ and else 0 end if
+                                    1
+                                    with all in
+                                        ml @ for m @ r@ 1 - + c@ alpha? not if all 0 ! end end
+                                        all @ if jumps 1 ! end
+                                    end
+                                end
+                                s @ ml @ + sn @ ml @ - fx-skip
+                                with a an in
+                                    ws @ if a @ an @ "r12" fx-word-at? else 0 end
+                                    with r12 in
+                                        r12 @ ml @ 3 == and if
+                                            m @ 3 "add" s= m @ 3 "sub" s= or m @ 3 "lea" s= or
+                                        else 0 end
+                                        if
+                                            a @ 3 + an @ 3 - fx-skip
+                                            with q qn in
+                                                qn @ 0 > if q @ c@ ',' == else 0 end if
+                                                    q @ 1 + qn @ 1 - fx-skip qn swap ! q swap !
+                                                    0 0 0
+                                                    with pops ok amount in
+                                                        m @ c@ 'l' != if
+                                                            q @ qn @ fx-num
+                                                            with v ea en vok in
+                                                                vok @ if
+                                                                    ea @ en @ fx-skip nip 0 == ok swap !
+                                                                    amount v @ ! pops m @ c@ 'a' == !
+                                                                end
+                                                            end
+                                                        else
+                                                            qn @ 0 > if q @ c@ '[' == else 0 end if
+                                                                q @ 1 + qn @ 1 - fx-skip
+                                                                with b bn in
+                                                                    bn @ 3 >= if b @ 3 "r12" s= else 0 end if
+                                                                        b @ 3 + bn @ 3 - fx-skip
+                                                                        with c cl in
+                                                                            cl @ 0 > if c @ c@ dup '+' == swap '-' == or else 0 end if
+                                                                                pops c @ c@ '+' == !
+                                                                                c @ 1 + cl @ 1 - fx-skip fx-num
+                                                                                with v ea en vok in
+                                                                                    vok @ if
+                                                                                        ea @ en @ fx-skip
+                                                                                        with d dn in
+                                                                                            dn @ 0 > if d @ c@ ']' == else 0 end if
+                                                                                                d @ 1 + dn @ 1 - fx-skip nip 0 == ok swap !
+                                                                                                amount v @ !
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                        ok @ if
+                                                            amount @ 8 % if 0 0 0 ret end
+                                                            pops @ if cells cells @ amount @ 8 / - ! else cells cells @ amount @ 8 / + ! end
+                                                            moves 1 !
+                                                            1
+                                                        else 0 end
+                                                    end
+                                                else 0 end
+                                            end
+                                        else 0 end
+                                        not if
+                                            r12 @ if
+                                                ml @ 4 >= if m @ 4 "cmov" s= else 0 end
+                                                m @ ml @ "mov" s= or m @ ml @ "lea" s= or m @ ml @ "xchg" s= or m @ ml @ "pop" s= or
+                                                m @ ml @ "add" s= or m @ ml @ "sub" s= or m @ ml @ "inc" s= or m @ ml @ "dec" s= or
+                                                m @ ml @ "and" s= or m @ ml @ "or" s= or m @ ml @ "xor" s= or
+                                                if 0 0 0 ret end
+                                            end
+                                            nk @ if fx-line-buf cn @ cells @ need fx-asm-reads nk swap ! end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        jumps @ moves @ and if 0 0 0 ret end
+        cells @ nk @ if need @ else -1 end 1
+    end
+end
+
+# addr n cells need-addr -- flag: the line's [r12 +- N] operands read (the
+# deepest kept at need), not known (0) when one is another address of r12
+word fx-asm-reads
+    with a n cells need in
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ '[' == if
+                    i @ 1 +
+                    with j in
+                        while j @ n @ < if a @ j @ + c@ ']' != else 0 end do j j @ 1 + ! end
+                        j @ n @ >= if 1 ret end
+                        0
+                        with uses in
+                            i @
+                            with r in
+                                while r @ 3 + j @ <= do
+                                    a @ r @ + 3 "r12" s= if
+                                        r @ i @ == if 1 else a @ r @ + 1 - c@ dup alnum? swap '_' == or not end
+                                        a @ r @ + 3 + c@ dup alnum? swap '_' == or not and if uses 1 ! end
+                                    end
+                                    r r @ 1 + !
+                                end
+                            end
+                            uses @ if
+                                a @ i @ + 1 + j @ i @ - 1 - fx-skip
+                                with q qn in
+                                    0 qn @ 3 >= if q @ 3 "r12" s= else 0 end
+                                    with offset plain in
+                                        plain @ if
+                                            q @ 3 + qn @ 3 - fx-skip qn swap ! q swap !
+                                            qn @ 0 > if q @ c@ dup '+' == swap '-' == or else 0 end if
+                                                q @ c@ '-' == if -1 else 1 end
+                                                with sign in
+                                                    q @ 1 + qn @ 1 - fx-skip fx-num
+                                                    with v ea en vok in
+                                                        vok @ if
+                                                            offset v @ sign @ * !
+                                                            ea @ en @ fx-skip qn swap ! q swap !
+                                                        else
+                                                            plain 0 !
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            plain plain @ qn @ 0 == and !
+                                        end
+                                        plain @ not offset @ 8 % 0 != or if 0 ret end
+                                        offset @ 8 / 1 + cells @ -
+                                        dup need @ @ > if need @ swap ! else drop end
+                                    end
+                                end
+                            end
+                        end
+                        i j @ !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+# op op -- flag: the same label (one of the compiler's, a number, or one
+# named)
+word fx-same-label
+    with o p in
+        o @ 16 + @ 0 == p @ 16 + @ 0 == and if o @ 8 + @ p @ 8 + @ == ret end
+        o @ 16 + @ 0 == p @ 16 + @ 0 == or if 0 ret end
+        o @ 8 + @ o @ 16 + @ p @ 8 + @ p @ 16 + @ s=
+    end
+end
+
+# ops n i kind -- index+1: the op of that kind with the label (or loop) of
+# op i (0: none)
+word fx-find
+    with ops n i k in
+        ops @ i @ 48 * +
+        with o in
+            0
+            with j in
+                while j @ n @ < do
+                    ops @ j @ 48 * +
+                    with p in
+                        p @ @ k @ == if o @ p @ fx-same-label else 0 end if j @ 1 + ret end
+                    end
+                    j j @ 1 + !
+                end
+            end
+            0
+        end
+    end
+end
+
+# addr n -- e: the definition of a name, 0 when none
+word fx-entry find-name end
+
+# addr n -- kind net needs taint: the effect of the word named (taint: taken
+# from a comment, a compile-time built-in's or one being followed)
+word fx-effect-of
+    with a n in
+        a @ n @ fx-entry
+        with e in
+            e @ 0 == if
+                a @ n @ fx-noret? if 2 0 -1 0 ret end
+                a @ n @ ct-effect if
+                    with i o in 1 o @ i @ - i @ 1 end ret
+                end
+                0 0 -1 0 ret
+            end
+            e @ 32 + @ 7 == if
+                e @ 40 + @
+                with sig in
+                    sig @ 8 + @ sig @ @ 0 != if 1 else 0 end
+                    with i o in 1 o @ i @ - i @ 0 end
+                end
+                ret
+            end
+            e @ fx-rec
+            with r in
+                r @ @ if r @ 8 + @ r @ 16 + @ r @ 24 + @ r @ 40 + @ r @ 32 + @ or ret end
+                r @ 32 + @ if e @ fx-declared 1 ret end
+                e @ 112 + @ 16 band if
+                    e @ fx-varying? not if e @ 120 + @ str-text fx-asm-effect else 0 0 0 end
+                    if
+                        with net needs in
+                            e @ net @ needs @ fx-compare
+                            r @ 1 ! r @ 8 + 1 ! r @ 16 + net @ ! r @ 24 + needs @ !
+                        end
+                    else
+                        drop drop
+                        r @ 40 + 1 !
+                        e @ fx-declared r @ 24 + swap ! r @ 16 + swap ! r @ 8 + swap ! r @ 1 !
+                    end
+                    r @ 8 + @ r @ 16 + @ r @ 24 + @ r @ 40 + @ ret
+                end
+                e @ lw-rec 40 + @ not if
+                    # (a definition l2s does not log: its comment's)
+                    e @ fx-declared 1 ret
+                end
+                r @ 32 + 1 !
+                fx-td @ 8 * fx-taint + e @ 112 + @ 5 band 0 != !
+                fx-td fx-td @ 1 + !
+                e @ fx-follow
+                r @ 32 + 0 !
+                fx-td fx-td @ 1 - !
+                with k net needs in
+                    fx-td @ 8 * fx-taint + @ k @ 0 == or if r @ 40 + 1 ! end
+                    k @ 0 == if e @ fx-declared else k @ net @ needs @ end
+                    r @ 24 + swap ! r @ 16 + swap ! r @ 8 + swap ! r @ 1 !
+                end
+                r @ 8 + @ r @ 16 + @ r @ 24 + @ r @ 40 + @
+            end
+        end
+    end
+end
+
+# ops pc -- text: where op pc is ("its end", "line N")
+word fx-where
+    with ops pc n in
+        pc @ n @ >= if "its end" ret end
+        ct-tb-n @
+        with s in
+            "line " tb-append ops @ pc @ 48 * + 24 + @ tb-dec
+            s @ tb-take str-text
+        end
+    end
+end
+
+# cn at nk need --: a call reaching cn cells below the depth at (needs)
+word fx-reach
+    with cn at nk need in
+        nk @ @ if
+            cn @ 0 < if nk @ 0 ! ret end
+            cn @ at @ - need @ @ > if need @ cn @ at @ - ! end
+        end
+    end
+end
+
+# dep pc exits nex --: a return at that depth (once each)
+word fx-exit
+    with dep pc ex nex in
+        nex @ @
+        with k in
+            k @ for
+                ex @ r@ 1 - 16 * + @ dep @ == if ret end
+            end
+            k @ 64 < if
+                ex @ k @ 16 * + dep @ ! ex @ k @ 16 * + 8 + pc @ !
+                nex @ k @ 1 + !
+            end
+        end
+    end
+end
+
+# entry -- kind net needs: its paths followed (kind 0: given up, or a
+# problem found)
+word fx-follow
+    dup lw-rec dup 16 + @ swap 24 + @ over - 48 / fx-follow-ops
+end
+
+# entry ops n -- kind net needs: the paths of the ops followed (entry 0: a
+# match guard's, its problems not told)
+word fx-follow-ops
+    with e ops n in
+        fx-sp @
+        e @ if e @ 112 + @ 5 band 0 != else 0 end
+        e @ if e @ fx-varying? else 0 end
+        with base ct vary in
+            # (the work's memory: targets, heads, seen, depths, the paths to
+            # follow, list nodes, exits)
+            base @
+            base @ n @ 8 * +
+            dup n @ 2 + + 7 + -8 band
+            dup n @ 1 + + 7 + -8 band
+            dup n @ 1 + 8 * +
+            dup n @ 2 + 24 * +
+            dup n @ 1 + 16 * +
+            dup 64 16 * +
+            with tgt heads seen sdep work nodes ex top in
+                top @ 0x5e000000 >= if 0 0 -1 ret end
+                fx-sp top @ !
+                heads @ n @ 2 + 0 fill-bytes
+                seen @ n @ 1 + 0 fill-bytes
+                # (where each branch goes)
+                0
+                with i in
+                    while i @ n @ < do
+                        ops @ i @ 48 * + @
+                        with k in
+                            k @ 4 == k @ 5 == or if ops @ n @ i @ 6 fx-find
+                            else k @ 7 == if ops @ n @ i @ 8 fx-find
+                            else k @ 8 == if ops @ n @ i @ 7 fx-find
+                            else 0 end end end
+                            tgt @ i @ 8 * + swap !
+                            k @ 7 == if heads @ i @ 1 + + 1 c! end
+                            k @ 4 == k @ 5 == or if
+                                tgt @ i @ 8 * + @
+                                with t in
+                                    t @ if t @ 1 - i @ <= else 0 end if heads @ t @ 1 - + 1 c! end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                0 0 1 0 0 0 0 0
+                with nw nex nk need note gave nn result in
+                    work @ 0 ! work @ 8 + 0 ! work @ 16 + 0 ! nw 1 !
+                    while nw @ 0 > gave @ not and do
+                        nw nw @ 1 - !
+                        work @ nw @ 24 * + dup @ over 8 + @ rot 16 + @
+                        with pc depth lists in
+                            begin
+                                pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
+                                seen @ pc @ + c@ if
+                                    sdep @ pc @ 8 * + @ depth @ != if
+                                        heads @ pc @ + c@ vary @ or if gave 1 ! break end
+                                        note @ 0 == if
+                                            ct-tb-n @
+                                            with s in
+                                                "leaves the stack " tb-append sdep @ pc @ 8 * + @ tb-sdec " on one path and " tb-append
+                                                depth @ tb-sdec " on another where they meet (" tb-append
+                                                ops @ pc @ n @ fx-where tb-append ")" tb-append
+                                                note s @ tb-take !
+                                            end
+                                        end
+                                    end
+                                    break
+                                end
+                                seen @ pc @ + 1 c!
+                                sdep @ pc @ 8 * + depth @ !
+                                ops @ pc @ 48 * +
+                                with o in
+                                    o @ @
+                                    with k in
+                                        k @ 1 == k @ 12 == or k @ 16 == or if depth depth @ 1 + ! pc pc @ 1 + ! continue end
+                                        k @ 2 == if depth depth @ ct @ if 1 else 2 end + ! pc pc @ 1 + ! continue end
+                                        k @ 13 == if
+                                            nodes @ nn @ 16 * + dup depth @ ! 8 + lists @ !
+                                            lists nodes @ nn @ 16 * + ! nn nn @ 1 + !
+                                            pc pc @ 1 + ! continue
+                                        end
+                                        k @ 14 == if
+                                            lists @ if depth lists @ @ 1 + ! lists lists @ 8 + @ ! end
+                                            pc pc @ 1 + ! continue
+                                        end
+                                        k @ 3 == if
+                                            o @ 8 + @ o @ 16 + @
+                                            with a an in
+                                                a @ c@ '`' == if depth depth @ 1 + ! pc pc @ 1 + ! continue end
+                                                a @ an @ "jmp" s= if gave 1 ! break end
+                                                a @ an @ fx-noret? if break end
+                                                an @ 5 >= if a @ 5 "__wl_" s= else 0 end if
+                                                    depth depth @ 1 + ! pc pc @ 1 + ! continue
+                                                end
+                                                an @ 7 >= if a @ 7 "__with_" s= else 0 end if pc pc @ 1 + ! continue end
+                                                a @ an @ "syscall" s= if
+                                                    pc @ 1 >= if o @ 48 - else 0 end pc @ 2 >= if o @ 96 - else 0 end 0 0
+                                                    with b1 b2 known argc in
+                                                        pc @ 3 >= if
+                                                            b1 @ @ 3 == if b1 @ 8 + @ b1 @ 16 + @ "___linux_swap" s= else 0 end
+                                                            b2 @ @ 1 == and
+                                                        else 0 end
+                                                        if
+                                                            argc b2 @ 8 + @ ! known 1 !
+                                                        else pc @ 2 >= if b1 @ @ dup 1 == swap 2 == or b2 @ @ 1 == and else 0 end if
+                                                            argc b2 @ 8 + @ ! known 1 !
+                                                        end end
+                                                        known @ not if gave 1 ! break end
+                                                        argc @ 2 + depth @ nk need fx-reach
+                                                        depth depth @ argc @ 1 + - !
+                                                    end
+                                                    pc pc @ 1 + ! continue
+                                                end
+                                                a @ an @ fx-entry
+                                                with ce in
+                                                    ce @ if ce @ 32 + @ 7 == else 0 end if ce @ 40 + @ 16 + @ else 0 end
+                                                end
+                                                if
+                                                    pc @ 1 >= if o @ 48 - else 0 end
+                                                    with b1 in
+                                                        b1 @ if b1 @ @ 1 == else 0 end not if gave 1 ! break end
+                                                        a @ an @ fx-effect-of drop
+                                                        with ek enet eneeds in
+                                                            eneeds @ b1 @ 8 + @ + 1 +
+                                                            with takes in
+                                                                takes @ depth @ nk need fx-reach
+                                                                depth depth @ enet @ + eneeds @ + takes @ - !
+                                                            end
+                                                        end
+                                                    end
+                                                    pc pc @ 1 + ! continue
+                                                end
+                                                a @ an @ fx-effect-of
+                                                with ek enet eneeds etaint in
+                                                    ek @ 0 == if gave 1 ! break end
+                                                    etaint @ if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                    ek @ 2 == if break end
+                                                    eneeds @ depth @ nk need fx-reach
+                                                    depth depth @ enet @ + !
+                                                end
+                                                pc pc @ 1 + ! continue
+                                            end
+                                        end
+                                        k @ 4 == if
+                                            1 depth @ nk need fx-reach
+                                            depth depth @ 1 - !
+                                            tgt @ pc @ 8 * + @
+                                            pc @ if o @ 48 - @ 1 == else 0 end
+                                            with t cst in
+                                                cst @ if o @ 48 - 8 + @ 0 != else 0 end if
+                                                    pc pc @ 1 + !
+                                                else cst @ if
+                                                    t @ 0 == if gave 1 ! break end
+                                                    pc t @ 1 - !
+                                                else
+                                                    t @ if
+                                                        work @ nw @ 24 * + dup t @ 1 - ! dup 8 + depth @ ! 16 + lists @ !
+                                                        nw nw @ 1 + !
+                                                    end
+                                                    pc pc @ 1 + !
+                                                end end
+                                            end
+                                            continue
+                                        end
+                                        k @ 7 == k @ 8 == or if
+                                            k @ 7 == if 1 depth @ nk need fx-reach depth depth @ 1 - ! end
+                                            tgt @ pc @ 8 * + @
+                                            with t in
+                                                t @ if
+                                                    work @ nw @ 24 * + dup t @ ! dup 8 + depth @ ! 16 + lists @ !
+                                                    nw nw @ 1 + !
+                                                end
+                                            end
+                                            pc pc @ 1 + ! continue
+                                        end
+                                        k @ 5 == if
+                                            tgt @ pc @ 8 * + @
+                                            with t in
+                                                t @ 0 == if gave 1 ! break end
+                                                pc t @ 1 - !
+                                            end
+                                            continue
+                                        end
+                                        k @ 9 == if depth @ pc @ ex @ nex fx-exit break end
+                                        k @ 10 == if
+                                            ct @ not e @ 0 != and o @ 8 + @ 0 != and if e @ o @ 8 + @ fx-guards end
+                                        end
+                                        k @ 10 == k @ 11 == or if gave 1 ! break end
+                                        pc pc @ 1 + !
+                                    end
+                                end
+                            again
+                        end
+                    end
+                    fx-sp base @ !
+                    gave @ if 0 0 -1 ret end
+                    note @ 0 == nex @ 1 > and vary @ not and if
+                        # (sorted by depth)
+                        1
+                        with i in
+                            while i @ nex @ < do
+                                i @
+                                with j in
+                                    while j @ 0 > if ex @ j @ 1 - 16 * + @ ex @ j @ 16 * + @ > else 0 end do
+                                        ex @ j @ 16 * + ex @ j @ 1 - 16 * +
+                                        with x y in
+                                            x @ @ x @ 8 + @ y @ @ y @ 8 + @
+                                            with xd xp yd yp in
+                                                x @ yd @ ! x @ 8 + yp @ ! y @ xd @ ! y @ 8 + xp @ !
+                                            end
+                                        end
+                                        j j @ 1 - !
+                                    end
+                                end
+                                i i @ 1 + !
+                            end
+                        end
+                        ct-tb-n @
+                        with s in
+                            "returns with different stack effects: " tb-append
+                            0
+                            with i in
+                                while i @ nex @ < do
+                                    i @ if ", " tb-append end
+                                    ex @ i @ 16 * + @ tb-sdec " (at " tb-append
+                                    ops @ ex @ i @ 16 * + 8 + @ n @ fx-where tb-append ")" tb-append
+                                    i i @ 1 + !
+                                end
+                            end
+                            note s @ tb-take !
+                        end
+                    end
+                    note @ if e @ if e @ note @ fx-problem end 0 0 -1 ret end
+                    nex @ 0 == if 2 0 -1 ret end
+                    nex @ 1 == if
+                        e @ if e @ ex @ @ nk @ if need @ else -1 end fx-compare end
+                        1 ex @ @ nk @ if need @ else -1 end ret
+                    end
+                    0 0 -1
+                end
+            end
+        end
+    end
+end
+
+# entry match --: a runtime match's when guards: each gets a copy of the
+# value (one cell, two for a string) and must leave one flag
+word fx-guards
+    with e m in
+        m @ @ 2 == if 2 else 1 end
+        with cells in
+            m @ 8 + @
+            with g in
+                while g @ do
+                    g @ 8 + @ g @ 16 + @
+                    with gs ge in
+                        ge @ gs @ > if
+                            0 lg-buf gs @ + ge @ gs @ - 48 / fx-follow-ops
+                            with k net needs in
+                                k @ 1 == net @ 1 cells @ - != and if
+                                    ct-tb-n @
+                                    with s in
+                                        "has a match guard (line " tb-append lg-buf gs @ + 24 + @ tb-dec
+                                        ") that changes the stack by " tb-append net @ tb-sdec
+                                        ": it gets a copy of the value (" tb-append cells @ tb-dec
+                                        cells @ 1 != if " cells" else " cell" end tb-append
+                                        ") and must leave one flag (a change of " tb-append 1 cells @ - tb-sdec ")" tb-append
+                                        e @ s @ tb-take fx-problem
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    g g @ @ !
+                end
+            end
+        end
+    end
+end
+
+# addr n --: a notice beginning "warning: " (a newline after), on stderr
+# or as a record
+word fx-notice
+    with a n in
+        opt-dfmt @ if
+            "warning" a @ 9 + n @ 10 - notice-record
+        else
+            2 a @ n @ write-all
+        end
+    end
+end
+
+# --: the check, on the definitions selected, in the order they were
+# made; its problems told, in the order of their names
+word fx-analyse
+    opt-nofx @ if ret end
+    fx-sp fx-scr ! fx-td 0 !
+    fx-tab nwords @ 64 * 0 fill-bytes
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ 112 + @ 16 band or if
+                            e @ @ e @ 8 + @ fx-effect-of drop drop drop drop
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    "warning: stack effect: word '" 48 fx-report
+end
+
+# ---- The return stack check (--check-rstack) -------------------------------
+# As l2c's: each word's return stack depth followed on its ops (>r, r>,
+# rdrop, for counters, with frames, and the words it calls, each with its
+# own net effect); a word must return with the depth it started with on
+# every path.  A word that uses jmp, or calls one whose effect is not known
+# (a stack switch), is not checked.  Its records are fx-tab's (computed,
+# effect, being followed, note), before the stack effect check uses them.
+
+# addr n -- cells: the return stack cells an :asm body pushes, moving r13
+# only by add or sub of constants (-1000000000: not known)
+word rs-asm-effect
+    0
+    with p left cells in
+        while left @ 0 > do
+            0
+            with ln in
+                while ln @ left @ < if p @ ln @ + c@ '\n' != else 0 end do ln ln @ 1 + ! end
+                ln @ 511 min
+                with cn in
+                    cn @ for
+                        p @ cn @ r@ - + c@ dup 'A' >= over 'Z' <= and if 32 + end
+                        fx-line-buf cn @ r@ - + swap c!
+                    end
+                    ln @ left @ < if ln ln @ 1 + ! end
+                    p p @ ln @ + ! left left @ ln @ - !
+                    fx-line-buf cn @ fx-skip
+                    with a an in
+                        0
+                        with ml in
+                            while ml @ an @ < if a @ ml @ + c@ dup ' ' != swap '\t' != and else 0 end do ml ml @ 1 + ! end
+                            a @ ml @ + an @ ml @ - fx-skip
+                            with b bn in
+                                bn @ 3 >= if b @ 3 "r13" s= else 0 end
+                                if bn @ 3 == if 1 else b @ 3 + c@ alnum? not end else 0 end
+                                if
+                                    b @ 3 + bn @ 3 - fx-skip
+                                    with c cl in
+                                        cl @ 0 > if c @ c@ ',' == else 0 end if
+                                            ml @ 3 == if a @ 3 "mov" s= a @ 3 "lea" s= or a @ 3 "pop" s= or else 0 end
+                                            ml @ 4 == if a @ 4 "xchg" s= else 0 end or
+                                            ml @ 4 >= if a @ 4 "cmov" s= else 0 end or
+                                            if -1000000000 ret end
+                                            ml @ 3 == if a @ 3 "add" s= a @ 3 "sub" s= or else 0 end if
+                                                c @ 1 + cl @ 1 - fx-skip fx-num
+                                                with v ea en ok in
+                                                    ok @ if
+                                                        ea @ en @ fx-skip
+                                                        with d dn in
+                                                            dn @ 0 == if 1 else d @ c@ ';' == end
+                                                        end
+                                                        if
+                                                            v @ 8 % if -1000000000 ret end
+                                                            a @ c@ 's' == if cells cells @ v @ 8 / + ! else cells cells @ v @ 8 / - ! end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        cells @
+    end
+end
+
+# addr n -- cells: a word's net return stack effect (-1000000000 not known,
+# -999999999 it does not return)
+word rs-effect-of
+    with a n in
+        a @ n @ fx-entry
+        with e in
+            e @ 0 == if
+                a @ n @ ct-builtin-id 0 != a @ n @ "CT" s= or if 0 else -1000000000 end ret
+            end
+            e @ 32 + @ 7 == if 0 ret end
+            e @ fx-rec
+            with r in
+                r @ @ if r @ 8 + @ ret end
+                r @ 16 + @ if 0 ret end
+                e @ 112 + @ 16 band if
+                    e @ 120 + @ str-text rs-asm-effect
+                else
+                    e @ lw-rec 40 + @ if
+                        r @ 16 + 1 !
+                        e @ rs-follow
+                        r @ 16 + 0 !
+                    else 0 end
+                end
+                r @ 8 + over ! r @ 1 !
+            end
+        end
+    end
+end
+
+# entry -- cells: its paths followed
+word rs-follow
+    dup lw-rec
+    with e lr in
+        lr @ 16 + @ lr @ 24 + @ over - 48 /
+        fx-sp @
+        with ops n base in
+            base @
+            base @ n @ 8 * +
+            dup n @ 2 + + 7 + -8 band
+            dup n @ 1 + + 7 + -8 band
+            dup n @ 1 + 8 * +
+            dup n @ 2 + 2 * 24 * +
+            dup n @ 1 + 16 * +
+            dup 64 16 * +
+            with tgt heads seen sdep work nodes ex top in
+                top @ 0x5e000000 >= if 0 ret end
+                fx-sp top @ !
+                heads @ n @ 2 + 0 fill-bytes
+                seen @ n @ 1 + 0 fill-bytes
+                0
+                with i in
+                    while i @ n @ < do
+                        ops @ i @ 48 * + @
+                        with k in
+                            k @ 4 == k @ 5 == or if ops @ n @ i @ 6 fx-find
+                            else k @ 7 == if ops @ n @ i @ 8 fx-find
+                            else k @ 8 == if ops @ n @ i @ 7 fx-find
+                            else 0 end end end
+                            tgt @ i @ 8 * + swap !
+                            k @ 7 == if heads @ i @ 1 + + 1 c! end
+                            k @ 4 == k @ 5 == or if
+                                tgt @ i @ 8 * + @
+                                with t in
+                                    t @ if t @ 1 - i @ <= else 0 end if heads @ t @ 1 - + 1 c! end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                0 0 0 0 0 0
+                with nw nex note result done nn in
+                    work @ 0 ! work @ 8 + 0 ! work @ 16 + 0 ! nw 1 !
+                    while nw @ 0 > done @ not and do
+                        nw nw @ 1 - !
+                        work @ nw @ 24 * + dup @ over 8 + @ rot 16 + @
+                        with pc depth frames in
+                            begin
+                                pc @ n @ >= if depth @ pc @ ex @ nex fx-exit break end
+                                seen @ pc @ + c@ if
+                                    sdep @ pc @ 8 * + @ depth @ != if
+                                        heads @ pc @ + c@ if result 0 ! done 1 ! note 0 ! break end
+                                        note @ 0 == if
+                                            ct-tb-n @
+                                            with s in
+                                                "two paths reach op " tb-append pc @ tb-dec " with return stack depths " tb-append
+                                                sdep @ pc @ 8 * + @ tb-dec " and " tb-append depth @ tb-dec
+                                                " (a loop or branch pushes or pops without undoing it)" tb-append
+                                                note s @ tb-take !
+                                            end
+                                        end
+                                    end
+                                    break
+                                end
+                                seen @ pc @ + 1 c!
+                                sdep @ pc @ 8 * + depth @ !
+                                ops @ pc @ 48 * +
+                                with o in
+                                    o @ @
+                                    with k in
+                                        k @ 3 == if
+                                            o @ 8 + @ o @ 16 + @
+                                            with a an in
+                                                a @ c@ '`' == if pc pc @ 1 + ! continue end
+                                                a @ an @ "jmp" s= if result -1000000000 ! done 1 ! break end
+                                                a @ an @ "exit" s= a @ an @ "ct-parser-error" s= or a @ an @ "ct-parser-error-at" s= or
+                                                a @ an @ "ct-diagnostic-raise" s= or a @ an @ "ct-recovery-jump" s= or if break end
+                                                an @ 13 > if a @ 13 "__with_enter_" s= else 0 end if
+                                                    a @ 13 + an @ 13 - fx-num drop drop drop
+                                                    with cells in
+                                                        nodes @ nn @ 16 * + dup depth @ ! 8 + frames @ !
+                                                        frames nodes @ nn @ 16 * + ! nn nn @ 1 + !
+                                                        depth depth @ cells @ + 1 + !
+                                                    end
+                                                    pc pc @ 1 + ! continue
+                                                end
+                                                a @ an @ "__with_leave" s= if
+                                                    frames @ if depth frames @ @ ! frames frames @ 8 + @ ! end
+                                                    pc pc @ 1 + ! continue
+                                                end
+                                                an @ 5 >= if a @ 5 "__wl_" s= else 0 end if pc pc @ 1 + ! continue end
+                                                a @ an @ rs-effect-of
+                                                with ef in
+                                                    ef @ -1000000000 == if result ef @ ! done 1 ! break end
+                                                    ef @ -999999999 == if break end
+                                                    depth depth @ ef @ + !
+                                                end
+                                                pc pc @ 1 + ! continue
+                                            end
+                                        end
+                                        k @ 7 == k @ 8 == or if
+                                            tgt @ pc @ 8 * + @
+                                            with t in
+                                                t @ if
+                                                    work @ nw @ 24 * + dup t @ ! dup 8 + depth @ ! 16 + frames @ !
+                                                    nw nw @ 1 + !
+                                                end
+                                            end
+                                            k @ 7 == if depth depth @ 1 + ! else depth depth @ 1 - ! end
+                                            pc pc @ 1 + ! continue
+                                        end
+                                        k @ 15 == if depth depth @ 1 - ! pc pc @ 1 + ! continue end
+                                        k @ 4 == if
+                                            tgt @ pc @ 8 * + @
+                                            with t in
+                                                t @ if
+                                                    work @ nw @ 24 * + dup t @ 1 - ! dup 8 + depth @ ! 16 + frames @ !
+                                                    nw nw @ 1 + !
+                                                end
+                                            end
+                                            pc pc @ 1 + ! continue
+                                        end
+                                        k @ 5 == if
+                                            tgt @ pc @ 8 * + @
+                                            with t in
+                                                t @ 0 == if result -1000000000 ! done 1 ! break end
+                                                pc t @ 1 - !
+                                            end
+                                            continue
+                                        end
+                                        k @ 9 == if depth @ pc @ ex @ nex fx-exit break end
+                                        pc pc @ 1 + !
+                                    end
+                                end
+                            again
+                        end
+                    end
+                    fx-sp base @ !
+                    done @ if result @ ret end
+                    e @ @ e @ 8 + @
+                    with na nl in
+                        na @ nl @ ">r" s= na @ nl @ "r>" s= or na @ nl @ "r@" s= or na @ nl @ "rdrop" s= or
+                        na @ nl @ "rswap" s= or na @ nl @ "rpick" s= or na @ nl @ "2>r" s= or na @ nl @ "2r>" s= or
+                        na @ nl @ "2rdrop" s= or na @ nl @ "rover" s= or
+                    end
+                    with rword in
+                        note @ 0 == nex @ 1 > and if
+                            1
+                            with i in
+                                while i @ nex @ < do
+                                    i @
+                                    with j in
+                                        while j @ 0 > if ex @ j @ 1 - 16 * + @ ex @ j @ 16 * + @ > else 0 end do
+                                            ex @ j @ 16 * + ex @ j @ 1 - 16 * +
+                                            with x y in
+                                                x @ @ x @ 8 + @ y @ @ y @ 8 + @
+                                                with xd xp yd yp in
+                                                    x @ yd @ ! x @ 8 + yp @ ! y @ xd @ ! y @ 8 + xp @ !
+                                                end
+                                            end
+                                            j j @ 1 - !
+                                        end
+                                    end
+                                    i i @ 1 + !
+                                end
+                            end
+                            ct-tb-n @
+                            with s in
+                                "returns with different return stack depths on different paths: " tb-append
+                                0
+                                with i in
+                                    while i @ nex @ < do
+                                        i @ if ", " tb-append end
+                                        ex @ i @ 16 * + @ tb-sdec " cells" tb-append
+                                        ex @ i @ 16 * + 8 + @ n @ < if " (at a ret)" else " (at its end)" end tb-append
+                                        i i @ 1 + !
+                                    end
+                                end
+                                note s @ tb-take !
+                            end
+                        else note @ 0 == nex @ 1 == and ex @ @ 0 != and rword @ not and if
+                            ct-tb-n @
+                            with s in
+                                ex @ @ 0 > if
+                                    "leaves " tb-append ex @ @ tb-dec " extra cells on the return stack" tb-append
+                                else
+                                    "removes " tb-append 0 ex @ @ - tb-dec " cells of its caller's from the return stack" tb-append
+                                end
+                                note s @ tb-take !
+                            end
+                        end end
+                    end
+                    note @ if e @ fx-rec 24 + note @ ! 0 ret end
+                    nex @ 0 == if -999999999 ret end
+                    ex @ @
+                    1
+                    with m i in
+                        while i @ nex @ < do
+                            ex @ i @ 16 * + @ m @ < if m ex @ i @ 16 * + @ ! end
+                            i i @ 1 + !
+                        end
+                        m @
+                    end
+                end
+            end
+        end
+    end
+end
+
+# --: the check (--check-rstack), on the definitions selected, its problems
+# told in the order of their names
+word rstack-check
+    opt-rs @ not if ret end
+    fx-sp fx-scr !
+    fx-tab nwords @ 64 * 0 fill-bytes
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 96 + @ 0 == if
+                    e @ @ e @ 8 + @ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ 112 + @ 16 band not and if
+                            e @ @ e @ 8 + @ rs-effect-of drop
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    "warning: return stack: word '" 24 fx-report
+end
+
+# prefix-addr prefix-n note-offset --: the definitions with a note (at that
+# offset of their fx-tab record), in the order of their names, each
+# "PREFIXNAME' NOTE"
+word fx-report
+    with pa pn off in
+        0
+        with last in
+            begin
+                0
+                with best in
+                    0
+                    with i in
+                        while i @ nwords @ < do
+                            i @ 128 * dict +
+                            with e in
+                                e @ fx-rec off @ + @ if
+                                    last @ if e @ @ e @ 8 + @ last @ @ last @ 8 + @ s< not
+                                        e @ @ e @ 8 + @ last @ @ last @ 8 + @ s= not and else 1 end
+                                    best @ if e @ @ e @ 8 + @ best @ @ best @ 8 + @ s< else 1 end and if
+                                        best e @ !
+                                    end
+                                end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    best @ 0 == if break end
+                    ct-tb-n @
+                    with s in
+                        pa @ pn @ tb-append best @ @ best @ 8 + @ tb-append "' " tb-append
+                        best @ fx-rec off @ + @ str-text tb-append "\n" tb-append
+                        s @ tb-take str-text fx-notice
+                    end
+                    last best @ !
+                end
+            again
+        end
+    end
+end
+
+# ---- The call-site checks ----------------------------------------------------
+# As l2c's, after the stack effect check: underflowing calls in the runtime
+# words main reaches (a string literal is two cells), from main's empty
+# stack or the inputs a comment lists, with each callee's effect from the
+# stack built-ins, a declared effect, the effect the check found from its
+# code alone, or its comment; and C functions given too few arguments.  A
+# declared effect's outputs are checked at the end.  Warnings on stdout
+# ("[stack-check] warning: ...", "[extern-type-check] warning: ...").
+
+inline word opt-noext 0x20000c00 end    # --no-extern-type-check, --fast-build
+
+# addr n -- in out flag: a stack built-in's effect
+word builtin-effect
+    with a n in
+        a @ n @ "dup" s= if 1 2 1 ret end a @ n @ "drop" s= if 1 0 1 ret end
+        a @ n @ "swap" s= if 2 2 1 ret end a @ n @ "over" s= if 2 3 1 ret end
+        a @ n @ "rot" s= if 3 3 1 ret end a @ n @ "nip" s= if 2 1 1 ret end
+        a @ n @ "tuck" s= if 2 3 1 ret end
+        a @ n @ "not" s= a @ n @ "neg" s= or a @ n @ "@" s= or a @ n @ "@8" s= or
+        a @ n @ "@16" s= or a @ n @ "@32" s= or if 1 1 1 ret end
+        a @ n @ "!" s= a @ n @ "!8" s= or a @ n @ "!16" s= or a @ n @ "!32" s= or if 2 0 1 ret end
+        a @ n @ "+" s= a @ n @ "-" s= or a @ n @ "*" s= or a @ n @ "/" s= or a @ n @ "mod" s= or
+        a @ n @ "=" s= or a @ n @ "!=" s= or a @ n @ "<" s= or a @ n @ ">" s= or a @ n @ "<=" s= or
+        a @ n @ ">=" s= or a @ n @ "and" s= or a @ n @ "or" s= or a @ n @ "xor" s= or
+        a @ n @ "shl" s= or a @ n @ "shr" s= or if 2 1 1 ret end
+        0 0 0
+    end
+end
+
+# entry -- flag: an extern given a C declaration (NAME(...))
+word extern-c?
+    lw-rec @
+    with p in
+        p @ 0 == if 0 ret end
+        while p @ c@ '(' != if p @ c@ '\n' != p @ c@ 0 != and else 0 end do p p @ 1 + ! end
+        p @ c@ '(' ==
+    end
+end
+
+# entry -- in out flag: the effect a call of the word is checked with
+word callee-effect
+    with e in
+        e @ @ e @ 8 + @ builtin-effect dup if ret end drop drop drop
+        e @ 32 + @ 7 == if 0 0 0 ret end
+        e @ fx-decl
+        fd-x @ if fd-in @ fd-out @ 1 ret end
+        e @ fx-rec
+        with r in
+            opt-nofx @ not r @ @ 0 != and r @ 8 + @ 1 == and r @ 40 + @ 0 == and if
+                r @ 24 + @ 0 max r @ 16 + @ 0 swap - max
+                dup r @ 16 + @ + 1 ret
+            end
+        end
+        e @ 112 + @ 5 band 0 == fd-hi @ fd-ho @ and and if fd-in @ fd-out @ 1 ret end
+        0 0 0
+    end
+end
+
+# n -- addr n: "s" unless n is 1
+word plural-s 1 != if "s" else "" end end
+
+# --: the check
+word call-sites
+    opt-nofx @ opt-noext @ and if ret end
+    mark-reached
+    ct-tb-n @ 0
+    with sx nx in
+        # (the extern issues first: their text from sx, the stack's after)
+        0
+        with pass in
+            while pass @ 2 < do
+                0
+                with i in
+                    while i @ nwords @ < do
+                        i @ 128 * dict +
+                        with e in
+                            e @ 96 + @ 0 == if e @ @ e @ 8 + @ find-name e @ == else 0 end
+                            if e @ lw-rec 40 + @ e @ 112 + @ 4 band 0 == and reached i @ + c@ 0 != and else 0 end
+                            if e @ pass @ call-sites-of end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                pass pass @ 1 + !
+            end
+        end
+        ct-tb-n @ sx @ > if
+            1 ct-tb sx @ + ct-tb-n @ sx @ - write-all
+        end
+        ct-tb-n sx @ !
+    end
+end
+
+# entry pass --: the issues of one definition (pass 0 its extern calls',
+# 1 the stack's), appended to ct-tb
+word call-sites-of
+    over fx-decl
+    with e pass in
+        fd-hi @ if fd-in @ else e @ @ e @ 8 + @ "main" s= if 0 else -1 end end
+        fd-x @ fd-ho @ and fd-out @
+    with known declared dout in
+        e @ lw-rec dup 16 + @ swap 24 + @
+        fx-scr 1 known @ 0 max
+        with p q lst dk d in
+            while p @ q @ < do
+                p @ @
+                with k in
+                    k @ 13 == if
+                        lst @ dk @ ! lst @ 8 + d @ ! lst lst @ 16 + !
+                    else k @ 14 == if
+                        lst @ fx-scr > if
+                            lst lst @ 16 - !
+                            lst @ @ dk @ and if d lst @ 8 + @ 1 + ! else dk 0 ! end
+                        else
+                            dk 0 !
+                        end
+                    else dk @ if
+                        k @ 1 == k @ 12 == or k @ 16 == or if d d @ 1 + ! end
+                        k @ 2 == if d d @ 2 + ! end
+                        k @ 10 == k @ 4 == or k @ 5 == or k @ 6 == or k @ 7 == or k @ 8 == or if dk 0 ! end
+                        k @ 3 == if
+                            p @ 8 + @ p @ 16 + @
+                            with a n in
+                                a @ c@ '`' == if
+                                    d d @ 1 + !
+                                else
+                                    a @ n @ find-name
+                                    with ce in
+                                        ce @ 0 == if
+                                            dk 0 !
+                                        else ce @ 32 + @ 7 == if ce @ extern-c? else 0 end if
+                                            ce @ 40 + @
+                                            with sig in
+                                                sig @ 8 + @ sig @ @ 0 != if 1 else 0 end
+                                                with ci co in
+                                                    known @ 0 >= d @ ci @ < and pass @ 0 == and opt-noext @ not and if
+                                                        "[extern-type-check] warning: in '" tb-append e @ @ e @ 8 + @ tb-append
+                                                        "': extern '" tb-append a @ n @ tb-append "' expects " tb-append
+                                                        ci @ tb-dec " argument" tb-append ci @ plural-s tb-append
+                                                        ", but only " tb-append d @ tb-dec " value" tb-append d @ plural-s tb-append
+                                                        " on the stack\n" tb-append
+                                                    end
+                                                    d d @ co @ + ci @ - !
+                                                end
+                                            end
+                                        else
+                                            ce @ callee-effect
+                                            with ci co ok in
+                                                ok @ if
+                                                    known @ 0 >= d @ ci @ < and if
+                                                        pass @ 1 == opt-nofx @ not and if
+                                                            "[stack-check] warning: in '" tb-append e @ @ e @ 8 + @ tb-append
+                                                            "': '" tb-append a @ n @ tb-append "' needs " tb-append ci @ tb-dec
+                                                            " value" tb-append ci @ plural-s tb-append ", but only " tb-append
+                                                            d @ tb-dec " on the stack\n" tb-append
+                                                        end
+                                                        dk 0 !
+                                                    else
+                                                        d d @ co @ + ci @ - !
+                                                    end
+                                                else
+                                                    dk 0 !
+                                                end
+                                            end
+                                        end end
+                                    end
+                                end
+                            end
+                        end
+                    end end end
+                end
+                p p @ 48 + !
+            end
+            pass @ 1 == opt-nofx @ not and declared @ and dk @ and known @ 0 >= and d @ dout @ != and if
+                "[stack-check] warning: '" tb-append e @ @ e @ 8 + @ tb-append "' declares " tb-append dout @ tb-dec
+                " output" tb-append dout @ plural-s tb-append " but leaves " tb-append d @ tb-dec "\n" tb-append
+            end
+        end
+    end
+    end
+end
+
+# BEGIN GENERATED CT EFFECTS (tools/gen_diag_codes.py)
+# -- addr n: the compile-time built-ins' effects, a line "NAME IN OUT" each
+word ct-effects
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+end
+# END GENERATED CT EFFECTS
+
+# addr n -- in out flag: a compile-time built-in's effect (flag 0: none)
+word ct-effect
+    ct-effects
+    with a n t tn in
+        while tn @ 0 > do
+            0
+            with i in
+                while i @ tn @ < if t @ i @ + c@ ' ' != else 0 end do i i @ 1 + ! end
+                t @ i @ a @ n @ s=
+                t t @ i @ + 1 + ! tn tn @ i @ - 1 - !
+                t @ tn @ fx-num
+                with v1 a1 n1 ok1 in
+                    a1 @ 1 + n1 @ 1 - fx-num
+                    with v2 a2 n2 ok2 in
+                        t a2 @ 1 + ! tn n2 @ 1 - !
+                        if v1 @ v2 @ 1 ret end
+                    end
+                end
+            end
+        end
+        0 0 0
+    end
 end
 
 # entry --: the lints on its ops (the seen definition of its name)
@@ -4746,23 +6209,23 @@ end
 word compile-if
     new-label
     with merged no in
-        4 lg-op0
+        4 no @ lg-lab
         no @ branch
         -1 1 merged @ block-body
         dup 1 == if
             drop
             new-label
             with done in
-                5 lg-op0 6 lg-op0
+                5 done @ lg-lab 6 no @ lg-lab
                 done @ jump
                 no @ def-label
                 tok-line @ 1 merged @ block-body expect-end
-                last-merged @ not if 6 lg-op0 end
+                done @ merged @ lg-if-end
                 done @ def-label
             end
         else
             expect-end
-            last-merged @ not if 6 lg-op0 end
+            6 no @ lg-lab
             no @ def-label
         end
     end
@@ -4770,17 +6233,20 @@ end
 
 word compile-while
     new-label new-label tok-line @ tok-column
-    with top done wl wc in
-        6 lg-op0
+    lg-fo @
+    with top done wl wc ofo in
+        6 top @ lg-lab
         top @ def-label
         blk-type 6 !
         -1 2 0 block-body 2 expect
-        4 lg-op0
+        4 done @ lg-lab
         done @ branch
         blk-type 1 !
         open-line wl @ ! open-col wc @ !
+        lg-fo -1 !
         top @ done @ 0 loop-body
-        5 lg-op0 6 lg-op0
+        lg-fo ofo @ !
+        5 top @ lg-lab 6 done @ lg-lab
         top @ jump
         done @ def-label
     end
@@ -4789,8 +6255,10 @@ end
 # The count on the return stack, from N down to 1.
 word compile-for
     new-label new-label new-label new-label
-    with top next out done in
-        7 lg-op0
+    lg-fo @ lg-fb @ lg-fc @
+    with top next out done ofo ofb ofc in
+        7 top @ lg-lab
+        lg-fo out @ ! lg-fb 0 ! lg-fc 0 !
         pop-rax
         "    cmp rax, 0" say
         "    jle " type done @ put-label nl
@@ -4799,7 +6267,10 @@ word compile-for
         top @ def-label
         blk-type 2 !
         next @ out @ 0 loop-body
-        8 lg-op0
+        lg-fc @ if 6 next @ lg-lab end
+        8 top @ lg-lab
+        lg-fb @ if 6 out @ lg-lab end
+        lg-fo ofo @ ! lg-fb ofb @ ! lg-fc ofc @ !
         next @ def-label
         "    dec qword [r13]" say
         "    jg " type top @ put-label nl
@@ -4811,12 +6282,15 @@ end
 
 word compile-begin
     new-label new-label
-    with top done in
-        6 lg-op0
+    lg-fo @
+    with top done ofo in
+        6 top @ lg-lab
         top @ def-label
         blk-type 3 !
+        lg-fo -1 !
         top @ done @ 3 loop-body
-        5 lg-op0 6 lg-op0
+        lg-fo ofo @ !
+        5 top @ lg-lab 6 done @ lg-lab
         top @ jump
         done @ def-label
     end
@@ -5072,8 +6546,11 @@ word compile-with
             "with without names" fail
         end
         wl @ wc @ with-end-check
-        3 "__with_enter_" lg-op
-        n @ 3 * for 0 lg-op0 end
+        ct-tb-n @
+        with s in
+            "__with_enter_" tb-append n @ tb-dec 3 s @ tb-take str-text lg-op
+        end
+        n @ for 3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op end
         "    sub r13, 8" say
         "    mov [r13], rbp" say
         "    mov rbp, r13" say
@@ -5134,17 +6611,25 @@ word compile-token
     "with" tok= if compile-with ret end
     "match" tok= if compile-match ret end
     "break" tok= if
-        5 lg-op0
+        brk @ 0 >= if
+            wdepth @ loop-depth @ - lg-leaves
+            brk @ lg-fo @ == if 15 lg-op0 lg-fb 1 ! end
+            5 brk @ lg-lab
+        end
         1 asm-frame-exit not if brk @ loop-jump end
         ret
     end
     "continue" tok= if
-        5 lg-op0
+        brk @ 0 >= if
+            wdepth @ loop-depth @ - lg-leaves
+            brk @ lg-fo @ == if lg-fc 1 ! end
+            5 cont @ lg-lab
+        end
         0 asm-frame-exit not if cont @ loop-jump end
         ret
     end
     "ret" tok= if
-        wdepth @ if 3 "__with_leave" lg-op end
+        wdepth @ lg-leaves
         9 lg-op0
         wdepth @ unwind
         checks-ret
@@ -5152,21 +6637,19 @@ word compile-token
         ret
     end
     "label" tok= if
-        6 lg-op0
-        token 0 lab-note
+        token 6 tok @ tok-len @ lg-op 0 lab-note
         put-user-label ":" say
         ret
     end
     "goto" tok= if
-        5 lg-op0
-        token 1 lab-note
+        token 5 tok @ tok-len @ lg-op 1 lab-note
         "    jmp " type put-user-label nl
         ret
     end
     "here" tok= if 2 lg-op0 put-here ret end
-    "[" tok= if 0 lg-op0 put-list-begin ret end
-    "]" tok= if 0 lg-op0 put-list-end ret end
-    "{" tok= if 0 lg-op0 compile-bss-list ret end
+    "[" tok= if 13 lg-op0 put-list-begin ret end
+    "]" tok= if 14 lg-op0 put-list-end ret end
+    "{" tok= if 16 lg-op0 compile-bss-list ret end
     "CT" tok= if 3 tok @ tok-len @ lg-op 0 push-value ret end
     "compile-time" tok= if
         1 compile-time-now
@@ -5187,7 +6670,7 @@ word compile-token
             s @ tb-take str-text fail-tok
         end
     end
-    parse-float if 0 lg-op0 push-value ret end
+    parse-float if 16 lg-op0 push-value ret end
     drop
     tok @ c@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
     defining @ 0 != if
@@ -5735,8 +7218,12 @@ end
 
 word compile-match
     new-label 0
-    with done cells in
-        10 lg-op0
+    lg-on @ lg-mute @ 0 == and if lg-mtn @ 24 * lg-mt + else 0 end
+    with done cells mrec in
+        mrec @ if
+            mrec @ 0 ! mrec @ 8 + 0 ! mrec @ 16 + 0 ! lg-mtn lg-mtn @ 3 + !
+        end
+        10 mrec @ lg-lab
         token
         "end" tok= if
             "    add r12, 8" say
@@ -5802,22 +7289,26 @@ word compile-match
                     end
                     push-rax
                     blk-type 5 !
-                    # (a guard's code is not in the definition's ops, as
-                    # l2c keeps it)
-                    lg-mute lg-mute @ 1 + !
-                    -1 2 0 block-body 6 expect
-                    lg-mute lg-mute @ 1 - !
+                    # (a guard's code is not in the definition's ops: as
+                    # l2c keeps it, its own, the match's)
+                    mrec @ if
+                        mrec @ lg-guard
+                    else
+                        lg-mute lg-mute @ 1 + !
+                        -1 2 0 block-body 6 expect
+                        lg-mute lg-mute @ 1 - !
+                    end
                     next @ branch
                 else
                     "=>" tok= not if
                         "expected => or when" fail-tok
                     end
                 end
-                6 lg-op0
+                6 hit @ lg-lab
                 "    add r12, " type cells @ 8 * put-dec nl
                 blk-type 5 !
                 -1 2 0 block-body
-                11 lg-op0 5 lg-op0
+                11 lg-op0 5 done @ lg-lab
                 done @ jump
                 next @ def-label
                 dup 0 == if
@@ -5826,7 +7317,8 @@ word compile-match
                 5 expect
             end
         again
-        6 lg-op0
+        mrec @ if mrec @ cells @ ! end
+        6 done @ lg-lab
         "    add r12, " type cells @ 8 * put-dec nl
         done @ def-label
     end
@@ -10069,6 +11561,10 @@ word tb-udec
 end
 
 word tb-dec
+    # (the most negative number has no positive one)
+    dup 1 63 shl == if
+        drop "-9223372036854775808" tb-append ret
+    end
     dup 0 < if
         '-' tb-byte 0 swap -
     end
@@ -12817,11 +14313,14 @@ word lg-ct-op
     with r k v in
         r @ str-text
         with a n in
-            a @ n @ "branch_zero" s= if 4 lg-op0 ret end
-            a @ n @ "jump" s= if 5 lg-op0 ret end
-            a @ n @ "label" s= if 6 lg-op0 ret end
-            a @ n @ "for_begin" s= if 7 lg-op0 ret end
-            a @ n @ "for_end" s= if 8 lg-op0 ret end
+            a @ n @ "branch_zero" s= if 4 v @ str-text lg-op ret end
+            a @ n @ "jump" s= if 5 v @ str-text lg-op ret end
+            a @ n @ "label" s= if 6 v @ str-text lg-op ret end
+            a @ n @ "for_begin" s= if 7 k @ v @ loop-labels 2drop lg-op ret end
+            a @ n @ "for_end" s= if 8 k @ v @ loop-labels 2drop lg-op ret end
+            a @ n @ "for_drop" s= if 15 lg-op0 ret end
+            a @ n @ "list_begin" s= if 13 lg-op0 ret end
+            a @ n @ "list_end" s= if 14 lg-op0 ret end
             a @ n @ "ret" s= if 9 lg-op0 ret end
             a @ n @ "literal" s= if
                 k @ 0 == if 1 v @ 0 lg-op ret end
@@ -19438,15 +20937,17 @@ word long-option?
         a @ n @ "--help" s= if usage end
         # (l2c's optimizer and cache, which l2s does without)
         a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
-        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or a @ n @ "--fast-build" s= or if
+        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or if
             1 ret
         end
+        a @ n @ "--fast-build" s= if opt-nofx 1 ! opt-noext 1 ! 1 ret end
         a @ n @ "--no-peephole" s= a @ n @ "--no-folding" s= or a @ n @ "--no-loop-unroll" s= or
         a @ n @ "--no-string-dedup" s= or a @ n @ "--no-asm-opt" s= or a @ n @ "--force" s= or
-        a @ n @ "--align" s= or a @ n @ "--no-extern-type-check" s= or a @ n @ "--no-events-json" s= or
-        a @ n @ "--no-stack-check" s= or if
+        a @ n @ "--align" s= or a @ n @ "--no-events-json" s= or if
             1 ret
         end
+        a @ n @ "--no-stack-check" s= if opt-nofx 1 ! 1 ret end
+        a @ n @ "--no-extern-type-check" s= if opt-noext 1 ! 1 ret end
         0
     end
 end
@@ -26073,6 +27574,16 @@ word usage
     "  --word-table        emit l2_word_table (for libl2's eval)" say
     "  --source-embed      embed the source in the program" say
     "  --check             validate the source: parse and compile, write nothing" say
+    "  -W NAME             enable a warning: redefine, a lint (self-recursion," say
+    "                      unreachable, idiom, typed-effects, exit-code," say
+    "                      main-effect, unused, unused-import), or all" say
+    "  --lint              every warning and lint (as -W all)" say
+    "  --Werror            treat all warnings as errors" say
+    "  --check-references  report every unknown word in all definitions" say
+    "  --no-stack-check    no stack effect check (its warnings of words' and" say
+    "                      call sites' stack effects)" say
+    "  --no-extern-type-check" say
+    "                      no check of the arguments C functions are given" say
     "  --error-limit N     stop after N errors (default: 20)" say
     "  --ct-max-depth N    nested compile-time calls (default: 1000)" say
     "  --macro-expansion-limit N" say
@@ -26090,11 +27601,12 @@ word usage
     "                      and exit" say
     "  --emit-tokens       print the tokens of the source file (LINE:COLUMN TOKEN)" say
     "                      and exit" say
-    "  -O0..-O3, --no-cache, --no-auto-inline, --fast-build, --no-dce," say
-    "  --no-peephole, --no-folding, --no-loop-unroll, --no-string-dedup," say
-    "  --no-asm-opt, --no-stack-check, --force, --align, --no-extern-type-check," say
-    "  --no-events-json, -v/--verbose N, --temp-dir DIR, --ct-time-limit S," say
-    "  --ct-memory-limit MB, --max-expansions N" say
+    "  --no-dce            emit every word, even ones main never reaches" say
+    "  --fast-build        no checks (l2c's: no optimizations either)" say
+    "  -O0..-O3, --no-cache, --no-auto-inline, --no-peephole," say
+    "  --no-folding, --no-loop-unroll, --no-string-dedup, --no-asm-opt, --force," say
+    "  --align, --no-events-json, -v/--verbose N, --temp-dir DIR," say
+    "  --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
     "                      l2c's (its optimizer, cache and budgets), taken and" say
     "                      ignored" say
     nl
@@ -26348,6 +27860,7 @@ end
 
 word main
     heap-init
+    lg-lim 0x1800000 !
     out-fd 1 !
     rec-limit 8 !
     nseps -1 !
@@ -26495,6 +28008,10 @@ word main
         end
         "[emission-main-missing] missing 'main' definition" ltok-at fail-at
     end
+    # (the stack checks as l2c's emission begins: before its errors)
+    rstack-check
+    fx-analyse
+    call-sites
     check-refs
     check-taints
     check-irecs

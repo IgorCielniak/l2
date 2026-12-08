@@ -66,6 +66,16 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   handler) are not linted, nor the definitions a macro's text makes.
 - `--check-references` reports the unknown words every definition names, run
   or not, as l2c's.
+- l2c's stack checks: every definition's data stack effect is followed on its
+  operations (its paths, the effects of the words it calls, an `:asm` word's
+  read from its moves of r12, the compile-time built-ins' from the reference
+  `tools/gen_diag_codes.py` writes into l2s.sl) and checked against its
+  `[...] -> [...]` comment, a declared effect and its match guards, as l2c
+  warns (`--no-stack-check` and `--fast-build` turn it off); `--check-rstack`
+  checks the return stack too.  Then the calls of the words `main` reaches
+  that take more values than are there, and C functions given too few
+  arguments, are told on stdout, as l2c's (`--no-extern-type-check` turns the
+  latter off).  The words compile-time code runs are not followed.
 - `--script` is `--no-artifact --ct-run-main`; `--ct-argv ARG` gives the program
   it runs an argument.
 - `--emit-tokens` prints the source file's tokens and `--explain CODE` what a
@@ -256,9 +266,9 @@ through system calls): the calls of the program's own code that map memory or
 open descriptors are kept, and what is left mapped or open at its end is
 reported with the words that did it, in l2c's words; its exit status is 1 then.
 
-l2c's other options (`--preview`, its stack effect and return stack warnings,
-the event stream, profiling, coverage, debug information, `--pie` and `--libc`,
-its other backends, `--repl` and `--watch`) are missing.
+l2c's other options (`--preview`, the event stream, profiling, coverage,
+debug information, `--pie` and `--libc`, its other backends, `--repl` and
+`--watch`) are missing.
 
 ## Tests
 
@@ -274,4 +284,4 @@ its other backends, `--repl` and `--watch`) are missing.
 - l2c's options l2s takes: `--emit-tokens`, `--explain` and
   `--diagnostics-format` print what l2c's print, and the limits, the stacks'
   sizes, `--check`, `--script`, `--ct-argv` and `--strip`;
-- the lints, in each format, as l2c's.
+- the lints and the stack checks, in each format, as l2c's.

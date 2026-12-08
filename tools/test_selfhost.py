@@ -562,6 +562,37 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                          "--no-artifact", *args], cwd=cwd, capture_output=True, text=True, env=env)
                 self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
 
+    def test_stack_checks(self) -> None:
+        """The stack effect check (always on), --check-rstack's return stack
+        check and the call-site checks (on stdout) warn as l2c's: on the
+        cases written to be warned about (not the compile-time words', which
+        l2s does not follow), in each format, and before an error of the
+        emission."""
+        cases = ROOT / "tools" / "stack_check_cases"
+        env = dict(os.environ, NO_COLOR="1")
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "first.sl").write_text("import stdlib.sl\n# bad [* | a] -> [*]\nword bad dup end\nword main frob 0 end\n")
+        runs = [(cases, [p.name, *extra]) for p in sorted(cases.glob("*.sl")) if p.name != "effects_compile_time.sl"
+                for extra in ([], ["--check-rstack"])]
+        runs += [(cases, ["effects_definitions.sl", "--diagnostics-format", "json"]),
+                 (cases, ["effects_return_stack.sl", "--check-rstack", "--diagnostics-format", "sarif"]),
+                 (cases, ["effects_definitions.sl", "--no-stack-check"]),
+                 (cases, ["effects_externs.sl", "--no-extern-type-check"]),
+                 (cases, ["effects_externs.sl", "--fast-build"]),
+                 (ROOT / "tests" / "general", ["rstack_check.sl", "--check-rstack"]),
+                 (tmp, ["first.sl"])]
+        for cwd, args in runs:
+            with self.subTest(args=args):
+                expected = subprocess.run([str(L2C), "--no-cache", "--no-artifact", *args], cwd=cwd,
+                                          capture_output=True, text=True, env=env)
+                actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"),
+                                         "--no-artifact", *args], cwd=cwd, capture_output=True, text=True, env=env)
+                self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
+                checks = [line for line in expected.stdout.splitlines()
+                          if line.startswith(("[stack-check]", "[extern-type-check]"))]
+                self.assertEqual(actual.stdout.splitlines(), checks)
+
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")
         self.assertEqual(result.returncode, 0, result.stderr)

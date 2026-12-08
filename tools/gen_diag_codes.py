@@ -3,7 +3,8 @@
 (code -> category, phase) and the help (code -> hint, helps), each between
 its GENERATED markers.  An error the C compiler raises with a code
 ("[error] [code] message") then gets Python's category, phase and help.
---explain's texts go into selfhost/l2s.sl too.
+--explain's texts go into selfhost/l2s.sl too, and the compile-time
+built-ins' effects (for its stack check).
 
     python3 tools/gen_diag_codes.py           # rewrite the tables in main.c and l2s.sl
     python3 tools/gen_diag_codes.py --check   # exit 1 when they are out of date
@@ -25,6 +26,8 @@ EXPLAIN_BEGIN = "/* BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py)
 EXPLAIN_END = "/* END GENERATED DIAGNOSTIC EXPLAIN */"
 L2S_BEGIN = "# BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py)"
 L2S_END = "# END GENERATED DIAGNOSTIC EXPLAIN"
+L2S_FX_BEGIN = "# BEGIN GENERATED CT EFFECTS (tools/gen_diag_codes.py)"
+L2S_FX_END = "# END GENERATED CT EFFECTS"
 
 
 def c_string(text: str) -> str:
@@ -68,6 +71,28 @@ def l2s_explain() -> str:
                       "word dg-explain", "    " + literal, "end", L2S_END])
 
 
+def l2s_ct_effects() -> str:
+    """The compile-time built-ins' documented effects (main.c's
+    ct_effect_table) as an L2 string for selfhost/l2s.sl's stack check: a
+    line "NAME IN OUT" each."""
+    import l2_main
+    effects = {name: effect for name, effect in l2_main._ct_intrinsic_effects().items()
+               if not name.startswith("\0") and None not in effect}
+    text = "".join(f"{name} {i} {o}\n" for name, (i, o) in sorted(effects.items()))
+    literal = '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return "\n".join([L2S_FX_BEGIN,
+                      "# -- addr n: the compile-time built-ins' effects, a line \"NAME IN OUT\" each",
+                      "word ct-effects", "    " + literal, "end", L2S_FX_END])
+
+
+def l2s_tables(l2s_text: str) -> str:
+    """selfhost/l2s.sl with its generated tables brought up to date."""
+    start, end = l2s_text.index(L2S_BEGIN), l2s_text.index(L2S_END) + len(L2S_END)
+    l2s_text = l2s_text[:start] + l2s_explain() + l2s_text[end:]
+    start, end = l2s_text.index(L2S_FX_BEGIN), l2s_text.index(L2S_FX_END) + len(L2S_FX_END)
+    return l2s_text[:start] + l2s_ct_effects() + l2s_text[end:]
+
+
 def table() -> str:
     import l2_main
     rows = [f'    {{"{code}", "{category}", "{phase}"}},'
@@ -88,8 +113,7 @@ def main() -> int:
     updated = updated[:start] + explain_table() + updated[end:]
     l2s = ROOT / "selfhost" / "l2s.sl"
     l2s_text = l2s.read_text(encoding="utf-8")
-    start, end = l2s_text.index(L2S_BEGIN), l2s_text.index(L2S_END) + len(L2S_END)
-    l2s_updated = l2s_text[:start] + l2s_explain() + l2s_text[end:]
+    l2s_updated = l2s_tables(l2s_text)
     if "--check" in sys.argv[1:]:
         if updated != text or l2s_updated != l2s_text:
             print("main.c's or selfhost/l2s.sl's diagnostic tables are out of date: run tools/gen_diag_codes.py")

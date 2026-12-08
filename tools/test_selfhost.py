@@ -593,6 +593,60 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                           if line.startswith(("[stack-check]", "[extern-type-check]"))]
                 self.assertEqual(actual.stdout.splitlines(), checks)
 
+    def test_housekeeping_options(self) -> None:
+        """--check-integrity checks l2s's own tables and says ok as l2c;
+        --clean removes the temp directory (--temp-dir, build) as l2c does,
+        the compiler's own files kept; --annotate-asm puts each source line
+        the code comes from before it as l2c's comment, the program the
+        same (l2c's optimizer merges some lines' code, so its comments are a
+        subset of l2s's)."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        stage1 = str(self.boot.stage1)
+        for compiler in (str(L2C), stage1):
+            result = subprocess.run([compiler, "--check-integrity"], capture_output=True, text=True)
+            self.assertEqual((result.stdout, result.stderr, result.returncode), ("ok\n", "", 0))
+
+        def layout(root: Path) -> None:
+            for name in ("build/sub/deep/c", "build/a", "kept/build/l2c", "kept/build/x/y", "t/elsewhere/z"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("x")
+
+        def tree(root: Path) -> list[str]:
+            return sorted(str(p.relative_to(root)) for p in root.rglob("*"))
+
+        for compiler, where in ((str(L2C), tmp / "c"), (stage1, tmp / "s")):
+            layout(where)
+        outputs = {}
+        for compiler, where in ((str(L2C), tmp / "c"), (stage1, tmp / "s")):
+            runs = [(where, ["--clean"]), (where, ["--clean"]), (where / "kept", ["--clean"]),
+                    (where / "t", ["--temp-dir", "elsewhere", "--clean"]), (where / "t", ["--clean", "--temp-dir", "none"])]
+            outputs[compiler] = [subprocess.run([compiler, *args], cwd=cwd, capture_output=True, text=True)
+                                 for cwd, args in runs]
+            outputs[compiler] = [(r.stdout, r.stderr, r.returncode) for r in outputs[compiler]] + [tree(where)]
+        self.assertEqual(outputs[stage1], outputs[str(L2C)])
+
+        tests = ROOT / "tests"
+        comments = {}
+        for compiler, extra in ((str(L2C), ["--no-cache"]), (stage1, ["-I", str(ROOT), "-I", str(ROOT / "stdlib")])):
+            asm = tmp / f"fib{len(comments)}.asm"
+            subprocess.run([compiler, *extra, "fib.sl", "--emit-asm", "--annotate-asm", "-o", str(asm)], cwd=tests,
+                           capture_output=True, check=True)
+            comments[compiler] = [line for line in asm.read_text().splitlines() if line.startswith("    ; fib.sl:")]
+        source = (tests / "fib.sl").read_text().splitlines()
+        for line in comments[stage1]:
+            place, _, text = line[len("    ; "):].partition("  ")
+            self.assertEqual(text, source[int(place.split(":")[1]) - 1].strip())
+        self.assertLessEqual(set(comments[str(L2C)]), set(comments[stage1]))
+        self.assertEqual(comments[stage1], sorted(set(comments[stage1]), key=comments[stage1].index))
+        built = {}
+        for options in ([], ["--annotate-asm"]):
+            out = tmp / f"fib{len(built)}"
+            subprocess.run([stage1, "-I", str(ROOT), "-I", str(ROOT / "stdlib"), "fib.sl", *options, "-o", str(out)],
+                           cwd=tests, capture_output=True, check=True)
+            built[len(built)] = subprocess.run([str(out)], capture_output=True).stdout
+        self.assertEqual(built[0], built[1])
+
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
         const, a macro of code) as l2c's, and --macro-profile reports each

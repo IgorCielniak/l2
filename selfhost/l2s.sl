@@ -667,6 +667,263 @@ word tab-find
     end
 end
 
+# --: --check-integrity: l2s's own tables hold what its code relies on
+# (each diagnostic code registered once, --explain knows each), as l2c's
+word check-integrity
+    0 dg-cats
+    with bad ta tn in
+        begin
+            tn @ 0 <= if break end
+            0
+            with k in
+                while k @ tn @ < if ta @ k @ + c@ '\n' != else 0 end do k k @ 1 + ! end
+                ta @ k @ 0 tab-field
+                with ca cn in
+                    # (registered again further on?)
+                    ta @ k @ + tn @ k @ -
+                    with ra rn in
+                        while rn @ 0 > do
+                            ra ra @ 1 + ! rn rn @ 1 - !
+                            0
+                            with j in
+                                while j @ rn @ < if ra @ j @ + c@ '\n' != else 0 end do j j @ 1 + ! end
+                                ra @ j @ 0 tab-field ca @ cn @ s= if
+                                    ct-tb-n @
+                                    with s in
+                                        "[integrity] code '" tb-append ca @ cn @ tb-append "' is registered twice\n" tb-append
+                                        2 ct-tb s @ + ct-tb-n @ s @ - write-all ct-tb-n s @ !
+                                    end
+                                    bad bad @ 1 + !
+                                end
+                                ra ra @ j @ + ! rn rn @ j @ - !
+                            end
+                        end
+                    end
+                    ct-tb-n @
+                    with s in
+                        "~~~ " tb-append ca @ cn @ tb-append '\n' tb-byte
+                        dg-explain ct-tb s @ + ct-tb-n @ s @ - has-text? not if
+                            ct-tb-n s @ !
+                            "[integrity] --explain does not know '" tb-append ca @ cn @ tb-append "'\n" tb-append
+                            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                            bad bad @ 1 + !
+                        end
+                        ct-tb-n s @ !
+                    end
+                end
+                ta ta @ k @ + 1 + ! tn tn @ k @ - 1 - !
+            end
+        again
+        bad @ if 1 exit end
+        1 "ok\n" sys-write drop 0 exit
+    end
+end
+
+# errno -- addr n: the system's text of an error
+word errno-text
+    match
+        [2] => "No such file or directory" [13] => "Permission denied" [20] => "Not a directory"
+        [21] => "Is a directory" [30] => "Read-only file system" [16] => "Device or resource busy"
+        [39] => "Directory not empty" [1] => "Operation not permitted"
+        [_] => "Input/output error"
+    end
+end
+
+# ---- --clean: the temp directory removed, as l2c removes it -----------------
+
+# path err --: "[error] failed to remove PATH: REASON", exit 1
+word clean-fail
+    ct-tb-n @
+    with p e s in
+        "[error] failed to remove " tb-append p @ dup strlen tb-append ": " tb-append
+        0 e @ - errno-text tb-append '\n' tb-byte
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        1 exit
+    end
+end
+
+# dir-path name-addr name-n -- path: the path of a name in a directory (a C
+# string)
+word path-in
+    with d a n in
+        d @ strlen
+        with dn in
+            dn @ n @ + 2 + ct-alloc
+            with p in
+                d @ p @ dn @ copy-bytes
+                p @ dn @ + '/' c!
+                a @ p @ dn @ + 1 + n @ copy-bytes
+                p @ dn @ + 1 + n @ + 0 c!
+                p @
+            end
+        end
+    end
+end
+
+# path -- flag: a directory (not followed through a link)
+word lstat-dir?
+    144 ct-alloc
+    with p st in
+        p @ st @ 2 6 syscall 0 < if 0 ret end
+        st @ 24 + @ 0xf000 band 0x4000 ==
+    end
+end
+
+# path -- list: the names in the directory (strings), but . and ..
+word dir-names
+    list-make
+    with p l in
+        p @ 0x10000 0 sys-open
+        dup 0 < if p @ swap clean-fail end
+        32768 ct-alloc
+        with fd buf in
+            begin
+                fd @ buf @ 32768 3 217 syscall
+                dup 0 < if p @ swap clean-fail end
+                dup 0 == if drop break end
+                0
+                with got off in
+                    while off @ got @ < do
+                        buf @ off @ +
+                        with d in
+                            d @ 19 + dup strlen
+                            with na nn in
+                                na @ nn @ "." s= na @ nn @ ".." s= or not if
+                                    l @ 1 na @ nn @ ct-str list-push
+                                end
+                            end
+                            off off @ d @ 16 + @ 0xffff band + !
+                        end
+                    end
+                end
+            again
+            fd @ sys-close drop
+        end
+        l @
+    end
+end
+
+# --: --annotate-asm: the source line of the token, as a comment before the
+# code it makes, when the place changes (as l2c's, its path from the
+# working directory when it is under it; none for compile-time code or
+# text an expansion made)
+word annotate-here
+    ct-target @ lg-mute @ or cur-def @ 0 == or defining @ or if ret end
+    tok @ addr-file
+    with f in
+        f @ 0 == if ret end
+        f @ an-file @ == tok-line @ an-line @ == and if ret end
+        an-file f @ ! an-line tok-line @ !
+        # (the line: from the token back and on to its ends)
+        tok @ tok @
+        while dup f @ 40 + @ > if dup 1 - c@ '\n' != else 0 end do 1 - end
+        swap
+        while dup f @ 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
+        over -
+        with la ln in
+            while ln @ 0 > if la @ c@ dup 32 == swap 9 == or else 0 end do la la @ 1 + ! ln ln @ 1 - ! end
+            while ln @ 0 > if la @ ln @ + 1 - c@ dup 32 == over 9 == or swap 13 == or else 0 end do ln ln @ 1 - ! end
+            ct-tb-n @
+            with s in
+                "    ; " tb-append
+                f @ file-abs-path norm-path str-text
+                256 ct-alloc
+                with pa pn cw in
+                    cw @ 256 2 79 syscall 0 > if
+                        cw @ dup strlen
+                        with ca cn in
+                            pn @ cn @ > if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
+                                pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
+                            end
+                        end
+                    end
+                    pa @ pn @ tb-append
+                end
+                ':' tb-byte tok-line @ tb-dec
+                ln @ if "  " tb-append la @ ln @ tb-append end
+                ct-tb s @ + ct-tb-n @ s @ - say
+                ct-tb-n s @ !
+            end
+        end
+    end
+end
+
+# list i -- addr n: a string of a list
+word list-text 16 * swap 16 + @ + 8 + @ str-text end
+
+# path --: what the directory holds removed, then it
+word rm-tree
+    with p in
+        p @ dir-names
+        with l in
+            l @ @ for
+                l @ l @ @ r@ - list-text p @ rot rot path-in
+                with q in
+                    q @ lstat-dir? if q @ rm-tree else
+                        q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                    end
+                end
+            end
+        end
+        p @ 1 84 syscall dup 0 < if p @ swap clean-fail end drop
+    end
+end
+
+# addr n -- flag: a file of l2c's own that --clean keeps
+word clean-kept?
+    with a n in
+        a @ n @ "l2c" s= a @ n @ "libl2.a" s= or a @ n @ "libl2.so" s= or
+        a @ n @ "libl2eval.a" s= or a @ n @ "libl2eval.so" s= or a @ n @ "scratch_backup" s= or
+    end
+end
+
+# --: --clean: the temp directory's entries removed (l2c's own files kept),
+# then the directory, if it is empty; exit
+word clean-temp
+    opt-tmp @ dup 0 == if drop "build" c-string drop end
+    144 ct-alloc
+    with d st in
+        d @ st @ 2 4 syscall 0 < if
+            ct-tb-n @
+            with s in
+                "[info] " tb-append d @ dup strlen tb-append " does not exist\n" tb-append
+                1 ct-tb s @ + ct-tb-n @ s @ - write-all
+            end
+            0 exit
+        end
+        d @ dir-names list-make 0
+        with all l kept in
+            all @ @ for
+                all @ all @ @ r@ - list-text
+                with a n in
+                    a @ n @ clean-kept? if kept kept @ 1 + ! else l @ 1 a @ n @ ct-str list-push end
+                end
+            end
+            l @ @ for
+                l @ l @ @ r@ - list-text d @ rot rot path-in
+                with q in
+                    q @ lstat-dir? if q @ rm-tree else
+                        q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                    end
+                end
+            end
+            ct-tb-n @
+            with s in
+                kept @ if
+                    "[info] removed " tb-append l @ @ tb-dec " entries from " tb-append d @ dup strlen tb-append
+                    " (kept the compiler's own files)\n" tb-append
+                else d @ 1 84 syscall 0 == if
+                    "[info] removed " tb-append d @ dup strlen tb-append '\n' tb-byte
+                else
+                    "[info] removed " tb-append l @ @ tb-dec " entries from " tb-append d @ dup strlen tb-append '\n' tb-byte
+                end end
+                1 ct-tb s @ + ct-tb-n @ s @ - write-all
+            end
+            0 exit
+        end
+    end
+end
+
 # msg-a msg-n -- code-a code-n: the code of the first needle in the message
 # (0 0: none)
 word dg-code-of
@@ -2812,13 +3069,7 @@ word events-stream-open
         ct-tb-n @
         with err s in
             "cannot open --events-stream '" tb-append evs-pa @ dup strlen tb-append "': " tb-append
-            err @
-            match
-                [2] => "No such file or directory" [13] => "Permission denied" [20] => "Not a directory"
-                [21] => "Is a directory" [30] => "Read-only file system"
-                [_] => "Input/output error"
-            end
-            tb-append
+            err @ errno-text tb-append
             ct-tb s @ + ct-tb-n @ s @ - die-opt
         end
     end
@@ -7491,6 +7742,7 @@ word control-word?
 end
 
 word compile-token
+    opt-annot @ if annotate-here end
     tok @ c@ '"' == if 2 lg-op0 push-string ret end
     tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
     find-local dup -1 != if 3 "__wl_0_0" lg-op push-local ret end
@@ -8603,6 +8855,11 @@ inline word mprof-ton 0x20000d10 end    # length; 0: none)
 inline word mprof-n 0x20000d18 end      # its rows: name (addr, length), calls,
 inline word mprof-tab 0x20000d20 end    # tokens, total and longest time (48 bytes)
 inline word xm-t0 0x20000d28 end        # when the macro of code to run began
+inline word opt-clean 0x20000d30 end    # --clean
+inline word opt-tmp 0x20000d38 end      # --temp-dir (a C string; 0: build)
+inline word opt-annot 0x20000d40 end    # --annotate-asm
+inline word an-file 0x20000d48 end      # the place annotated last (file entry,
+inline word an-line 0x20000d50 end      # line)
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -22234,6 +22491,7 @@ word long-value
         end
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
+        oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
         oa @ on @ "--macro-profile" s= if mprof-to va @ ! mprof-ton vn @ ! ret end
         oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
         oa @ on @ "--ct-max-depth" s= if va @ vn @ option-count opt-ctdepth swap ! ret end
@@ -22262,6 +22520,9 @@ word long-option?
             1 "l2 selfhost (l2s)\n" sys-write drop 0 exit
         end
         a @ n @ "--check" s= if opt-noart 1 ! 1 ret end
+        a @ n @ "--clean" s= if opt-clean 1 ! 1 ret end
+        a @ n @ "--annotate-asm" s= if opt-annot 1 ! 1 ret end
+        a @ n @ "--check-integrity" s= if check-integrity end
         a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end
         a @ n @ "--check-references" s= if opt-chkref 1 ! 1 ret end
         a @ n @ "--Werror" s= if opt-werror 1 ! 1 ret end
@@ -28985,6 +29246,10 @@ word usage
     "                      main-effect, unused, unused-import), or all" say
     "  --lint              every warning and lint (as -W all)" say
     "  --Werror            treat all warnings as errors" say
+    "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
+    "  --clean             remove the temp directory (--temp-dir, build) and exit" say
+    "  --annotate-asm      put the source line of the code that follows in the" say
+    "                      assembly, as a comment (`; file.sl:12 dup *`)" say
     "  --check-references  report every unknown word in all definitions" say
     "  --no-stack-check    no stack effect check (its warnings of words' and" say
     "                      call sites' stack effects)" say
@@ -29389,6 +29654,7 @@ word main
         take @ 0 != take @ 7 != and if
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
         end
+        opt-clean @ if clean-temp end
         input @ in-path swap !
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if

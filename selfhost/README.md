@@ -286,6 +286,12 @@ reported with the words that did it, in l2c's words; its exit status is 1 then.
 [PATH]` each macro's expansions, tokens and time after the compile (to stderr,
 stdout or a file); l2c's rewrite previews are not printed.
 
+`--annotate-asm` puts the source line of the code that follows in the assembly
+as a comment, as l2c does (l2s's code is its own, so where l2c's optimizer
+merges lines it has more of them); `--check-integrity` checks l2s's own tables
+(each diagnostic code registered once and explained); `--clean` removes the
+temp directory (`build`, or `--temp-dir`) as l2c does, its own files kept.
+
 l2c's other options (`--preview`, profiling, coverage, debug information,
 `--pie` and `--libc`, its other backends, `--repl` and `--watch`) are
 missing.

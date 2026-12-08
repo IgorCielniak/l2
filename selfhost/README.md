@@ -222,13 +222,22 @@ as a definition is registered (a const at its first use, as l2c's macro) and as
 the macros never expanded are unregistered after the parse, `macro.expansion`
 of each expansion of a macro, a const or a macro of code (its tokens with
 their origins and expansion frames), `rewrite.applied`,
-`compiler.error`, `compile.begin`, the optimization passes' markers,
+`compiler.error`, `compile.recovery.start` and `compile.recovery.end` around a
+chain a handler resumed (its success at the next top-level form, as l2c's
+restore points find it), `ct.execute.begin` and `ct.execute.end` of each word
+compile-time code runs (not a macro, nor a stack, list or map built-in l2c runs
+on its fast path; with l2c's hidden words of `with` frames and quotation
+unquotes, `main` run by `--ct-run-main`, and the ends an error unwinds before
+it is dispatched, begun again when a handler resumes in place),
+`compile.begin`, the optimization passes' markers,
 `dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
 reachable, so they agree with `-O0`) and `compile.end`; `repr` gives l2c's
 JSON.  `--events-stream PATH` writes each event as l2c's JSON line,
 `--events-filter` limits them, `ct-event-stream-enabled?` and `-set-enabled`
-pause it.  l2c's `ct.execute.*`,
-`compile.diagnostic` and `emit.section` events are not published, a token's
+pause it.  `compile.diagnostic` is published for a warning or a note
+compile-time code raises.  l2c's `emit.section` events (the size of its own
+assembly of each word) are not published, l2c runs immediate words inside a compile-only definition as it
+reads it (l2s when the definition runs), a token's
 expansion chain has only its innermost macro's frame, the tokens a macro of
 code emits have no origin, and a definition compile-time code or a macro
 generates has no source origin. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,

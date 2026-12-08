@@ -3440,7 +3440,8 @@ word ev-json-map
                             ka @ kn @ ev-key
                             m @ 8 + @ ord @ i @ 8 * + @ list-at val@
                             # (the flags of an error's event: l2c's booleans)
-                            over 0 == ka @ kn @ "recoverable" s= ka @ kn @ "terminal" s= or and if
+                            over 0 == ka @ kn @ "recoverable" s= ka @ kn @ "terminal" s= or
+                            ka @ kn @ "runtime_mode" s= or and if
                                 nip if "true" else "false" end tb-append
                             else
                                 ev-json
@@ -4712,6 +4713,8 @@ end
 word fail-at
     rec-f file @ ! rec-ln tok-line @ !
     with ma mn xa xn f ln in
+        # (the words compile-time code runs end: the error unwinds them)
+        ct-exec-unwind
         ma @ mn @ xa @ xn @ dg-split
         with a n ca cn in
             pend-n @ if
@@ -9353,6 +9356,20 @@ inline word ws-buf 0x20000de8 end       # taken of the files it follows
 inline word ws-n 0x20000df0 end
 inline word opt-repl 0x20000df8 end     # --repl, and its inputs run so far
 inline word repl-n 0x20000e00 end
+inline word cx-n 0x20000e08 end         # the words whose ct.execute.end is to
+inline word cx-tab 0x20000e10 end       # come: name, length, start (24 bytes)
+inline word cx-sv-n 0x20000e18 end      # those an error unwound last (to begin
+inline word cx-sv 0x20000e20 end        # again when a handler resumes in place)
+inline word rec-started 0x20000e28 end  # compile.recovery.start published for
+inline word rec-diag 0x20000e30 end     # the chain, its last diagnostic, the
+inline word rec-retrying 0x20000e38 end # retried form read (as l2c's marks), an
+inline word rec-endp 0x20000e40 end     # end due at the next form (its attempt
+inline word rec-end-att 0x20000e48 end  # and limit)
+inline word rec-end-lim 0x20000e50 end
+inline word cx-rt 0x20000e60 end        # ct.execute's runtime_mode (main run by
+                                        # --ct-run-main)
+inline word cg-wdepth 0x20000e58 end    # the with blocks open in the code
+                                        # being compiled (l2c's frames)
 
 # -- flag: an expansion is told (the event, --macro-preview,
 # --macro-profile), not while compile-time code reads a word again
@@ -14124,11 +14141,14 @@ word ct-with
             cg-nloc @ 32 * cg-locs +
             dup tok @ !
             dup 8 + tok-len @ !
+            # (its frame, l2c's: the with blocks open with it, its cell)
+            dup 24 + cg-wdepth @ 1 + 65536 * n @ + !
             16 + cg-slot @ n @ + !
             cg-nloc cg-nloc @ 1 + !
             n n @ 1 + !
         again
         8 os @ 65536 * n @ + cg-op
+        cg-wdepth cg-wdepth @ 1 + !
         cg-slot os @ n @ + !
         cg-slot @ cg-slots @ > if
             cg-slots cg-slot @ !
@@ -14137,11 +14157,15 @@ word ct-with
         cg-else -1 !
         ct-seq 0 ct-expect
         cg-else swap !
+        # (l2c's frame leaves: its event)
+        27 0 cg-op
+        cg-wdepth cg-wdepth @ 1 - !
         cg-nloc onl @ ! cg-slot os @ !
     end
 end
 
-# -- slot: the token as a local of the body (-1: none)
+# -- slot: the token as a local of the body (-1: none); l2c's frame of it
+# (the with blocks out, 16 bits on, and its cell, 32 on) with it
 word ct-find-local
     cg-nloc @
     begin
@@ -14151,7 +14175,11 @@ word ct-find-local
         end
         dup 32 * cg-locs +
         dup @ swap 8 + @ tok @ tok-len @ s= if
-            32 * cg-locs + 16 + @ ret
+            32 * cg-locs +
+            dup 16 + @ swap 24 + @
+            dup 65536 / cg-wdepth @ swap - 0 max 0xffff band 16 shl
+            swap 0xffff band 32 shl bor bor
+            ret
         end
     again
 end
@@ -14215,7 +14243,8 @@ word ct-token
     "ret" tok= if 7 0 cg-op ret end
     # (exit returns from the word in compile-time code, as in l2c)
     "exit" tok= if 7 0 cg-op ret end
-    "CT" tok= if 1 1 cg-op ret end
+    # (1, run as l2c's CT word: its ct.execute events)
+    "CT" tok= if 28 0 cg-op ret end
     "match" tok= if
         ct-match ret
     end
@@ -19206,8 +19235,12 @@ word ct-run
                     [5] => ip arg @ !
                     [6] => cpop-flag not if ip arg @ ! end
                     [7] => ret
-                    [8] => fp @ arg @ ct-with-op
-                    [9] => 6 fp @ arg @ 16 * + cpush
+                    [8] =>
+                        ct-exec-wanted? if arg @ 0xffff band ct-enter-events end
+                        fp @ arg @ ct-with-op
+                    [9] =>
+                        ct-exec-wanted? if arg @ ct-wl-event end
+                        6 fp @ arg @ 0xffff band 16 * + cpush
                     [10] => ct-args @ arg @ 16 * + val@ cpush
                     [11] => cd @ fp @ ip @ arg @ ct-quote-run ip ip @ arg @ + !
                     [15] => ret
@@ -19222,10 +19255,44 @@ word ct-run
                     [24] => arg @ bind-value cpush
                     [25] => arg @ ct-call-or-builtin
                     [26] => arg @ ct-late
+                    [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
+                    [28] =>
+                        ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
         again
+    end
+end
+
+# n --: l2c's with: __with_enter_N, then each cell set from the stack (its
+# __wl_0_K, swap and !), the last first
+word ct-enter-events
+    with n in
+        ct-tb-n @
+        with s in
+            "__with_enter_" tb-append n @ tb-dec
+            s @ tb-take str-text ct-exec-begin ct-exec-end
+        end
+        n @ for
+            r@ 1 - ct-tb-n @
+            with k s in
+                "__wl_0_" tb-append k @ tb-dec
+                s @ tb-take str-text ct-exec-begin ct-exec-end
+            end
+            "!" find-name if "!" ct-exec-begin ct-exec-end end
+        end
+    end
+end
+
+# arg --: a local read: l2c's __wl_D_K
+word ct-wl-event
+    with arg in
+        ct-tb-n @
+        with s in
+            "__wl_" tb-append arg @ 16 shr 0xffff band tb-dec '_' tb-byte arg @ 32 shr tb-dec
+            s @ tb-take str-text ct-exec-begin ct-exec-end
+        end
     end
 end
 
@@ -19263,9 +19330,24 @@ word ct-quote-run
                     ct-args @ sa @ 16 * + val@ ct-render
                 end
                 sk @ 14 == if
+                    # (l2c runs its unquote-begin word here: its events)
+                    ct-exec-wanted? if
+                        ct-tb-n @
+                        with us in
+                            1 tb-byte "unquote-begin" tb-append
+                            us @ tb-take str-text ct-exec-begin ct-exec-end
+                        end
+                    end
                     ct-sp @
                     with d0 in
                         cd @ fp @ sa @ 0xffffffff band ct-run
+                        ct-exec-wanted? if
+                            ct-tb-n @
+                            with us in
+                                1 tb-byte "unquote-end" tb-append
+                                us @ tb-take str-text ct-exec-begin ct-exec-end
+                            end
+                        end
                         ct-sp @ d0 @ - 16 /
                         dup 0 != over 1 != and ct-sp @ ct-floor @ == or if
                             sa @ 32 shr splice-error
@@ -20952,6 +21034,9 @@ end
 # of them resumed (the caller tries again)
 word recover
     rec-done 1 !
+    # (the words compile-time code runs end before an error is dispatched,
+    # as l2c unwinds them)
+    ct-exec-unwind
     recover-dispatch
     dup if
         rec-done 0 !
@@ -20980,12 +21065,15 @@ word recover-dispatch
                         pl @ "terminal" 0 1 map-sput
                         pl @ kat @ rec-publish
                     end
+                    rec-started @ if "error" d @ rec-attempt @ rec-chain-limit @ rec-end-publish end
                     0 ret
                 end
             else
                 rec-chain st @ ! rec-attempt 0 ! rec-chain-limit rec-limit @ !
+                rec-started 0 !
             end
             rec-attempt rec-attempt @ 1 + !
+            rec-diag d @ !
             st @ point-add
             rec-active @ rec-resume @ rec-point @ map-make
             with id sva svr svp pl in
@@ -21001,7 +21089,19 @@ word recover-dispatch
                 rec-resume @
                 rec-active sva @ ! rec-resume svr @ ! rec-point svp @ !
                 dup not if
+                    rec-started @ if "error" d @ rec-attempt @ rec-chain-limit @ rec-end-publish end
                     rec-chain 0 !
+                else
+                    rec-started @ not if
+                        map-make
+                        with sp in
+                            sp @ "diagnostic" 8 d @ map-sput
+                            sp @ "recovery" 8 rec-progress map-sput
+                            "compile.recovery.start" sp @ ev-publish
+                        end
+                        rec-started 1 !
+                    end
+                    rec-retrying 0 !
                 end
             end
         end
@@ -21258,7 +21358,12 @@ word ct-unknown
             s @ tb-take
         end
         1 "ct-word-unavailable" "ct_execution_error" recover if
+            ct-exec-rebegin
             nm @ str-text find-name 0 != if
+                # (the chain succeeds when the form it is in is read)
+                rec-started @ if
+                    rec-endp 1 ! rec-end-att rec-attempt @ ! rec-end-lim rec-chain-limit @ !
+                end
                 rec-chain 0 !
             end
             nm @ ct-late ret
@@ -21301,6 +21406,7 @@ word ref-unknown
             end
             compile-tail
             e @ @ e @ 8 + @ find-name 0 != if
+                rec-started @ if "success" 0 rec-attempt @ rec-chain-limit @ rec-end-publish end
                 rec-chain 0 ! file 0 ! ret
             end
         again
@@ -21366,6 +21472,37 @@ word diag-record
             d @ "primary" 7 0 map-sput
             d @ "related" 2 list-make map-sput
             diag-list @ 8 d @ list-push
+        end
+        # (compile.diagnostic {diagnostic}, as l2c publishes a warning or
+        # a note: at the op's place, its column alone)
+        "compile.diagnostic" ev-wanted? if
+            map-make map-make
+            with pl d in
+                d @ "diagnostic" 0 1 map-sput
+                d @ "severity" 1 sa @ sn @ ct-str map-sput
+                d @ "code" 1 ca @ cn @ ct-str map-sput
+                d @ "category" 7 0 map-sput
+                d @ "phase" 1 "ct-diagnostic" ct-str map-sput
+                d @ "message" 1 m @ map-sput
+                ct-op-loc @ if
+                    ct-op-loc @ 40 * ct-locs + map-make
+                    with l o in
+                        o @ "path" 1 l @ @ file-abs-path norm-path map-sput
+                        o @ "start" 0 0 map-sput
+                        o @ "end" 0 0 map-sput
+                        o @ "start_line" 0 l @ 8 + @ map-sput
+                        o @ "start_column" 0 l @ 16 + @ map-sput
+                        o @ "end_line" 0 l @ 8 + @ map-sput
+                        o @ "end_column" 0 l @ 16 + @ map-sput
+                        d @ "primary" 8 o @ map-sput
+                    end
+                else
+                    d @ "primary" 7 0 map-sput
+                end
+                d @ "related" 2 list-make map-sput
+                pl @ "diagnostic" 8 d @ map-sput
+                "compile.diagnostic" pl @ ev-publish
+            end
         end
     end
 end
@@ -22968,7 +23105,7 @@ word value-option?
         a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--stack-size" s= or a @ n @ "--rstack-size" s= or
         a @ n @ "--verbose" s= or a @ n @ "--temp-dir" s= or a @ n @ "--docs-query" s= or
-        a @ n @ "--ct-break" s= or a @ n @ "--hot-words" s= or
+        a @ n @ "--ct-break" s= or a @ n @ "--hot-words" s= or a @ n @ "--backend" s= or
         a @ n @ "--ct-time-limit" s= or a @ n @ "--ct-memory-limit" s= or
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
@@ -23013,6 +23150,15 @@ word long-value
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
+        # (l2c's choice of its assembler: l2s's is always nasm and ld)
+        oa @ on @ "--backend" s= if
+            va @ vn @ "nasm" s= va @ vn @ "keystone" s= or va @ vn @ "native" s= or not if
+                2 "[error] argument --backend: invalid choice: '" write-all 2 va @ vn @ write-all
+                2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
+                2 exit
+            end
+            ret
+        end
         # (l2c inlines the words it lists; l2s inlines only inline words)
         oa @ on @ "--hot-words" s= if
             va @ file-read drop 0 == if
@@ -24306,7 +24452,13 @@ word run-program
             tb-ct-argv
             " >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
             1 asm-tmp tb-append "'; exit $s" tb-append
+            # (main runs as the program: one ct.execute pair, runtime mode,
+            # as l2c's)
+            cx-rt 1 !
+            ct-exec-wanted? if "main" ct-exec-begin else -1 end
             ct-tb s @ + ct-tb-n @ s @ - sh-run
+            swap dup 0 >= if ct-exec-end else drop end
+            cx-rt 0 !
             ct-tb-n s @ !
             8 shr 255 band
         end
@@ -25863,7 +26015,20 @@ end
 # it, --ct-profile's time of it (not a macro's)
 word ct-call
     with e in
-        ct-breaks @ if e @ ct-break-check end
+        ct-breaks @ if e @ @ e @ 8 + @ ct-break-check end
+        e @ 112 + @ 2 band 0 == e @ 32 + @ 5 != and ct-exec-wanted? and if
+            e @ @ e @ 8 + @ ct-exec-begin
+            e @ ct-call-timed
+            ct-exec-end
+            ret
+        end
+        e @ ct-call-timed
+    end
+end
+
+# entry --: the word run, its time counted for --ct-profile (not a macro's)
+word ct-call-timed
+    with e in
         ctp-on @ e @ 112 + @ 2 band 0 == and if
             now-ns e @ ct-call-body now-ns swap - e @ ctp-add
         else
@@ -25872,17 +26037,181 @@ word ct-call
     end
 end
 
-# entry --: --ct-break NAME: when the word is one, the stack and the calls
+# -- flag: ct.execute.begin or ct.execute.end has a taker
+word ct-exec-wanted?
+    ev-quiet? if 0 ret end
+    "ct.execute.begin" evs-takes? "ct.execute.end" evs-takes? or if 1 ret end
+    nsubs @ for
+        subs nsubs @ r@ - 32 * +
+        with sb in
+            sb @ 24 + @ 0 == if
+                sb @ 8 + @ str-text "ct.execute.begin" glob?
+                sb @ 8 + @ str-text "ct.execute.end" glob? or
+                if 1 ret end
+            end
+        end
+    end
+    0
+end
+
+# a n -- depth: ct.execute.begin {word, runtime_mode} of a word compile-time
+# code runs; its end is to come (the frames' depth before it)
+word ct-exec-begin
+    with a n in
+        map-make
+        with pl in
+            pl @ "word" 1 a @ n @ ct-str map-sput
+            pl @ "runtime_mode" 0 cx-rt @ map-sput
+            "ct.execute.begin" pl @ ev-publish
+        end
+        cx-tab @ 0 == if 4096 24 * ct-alloc cx-tab swap ! end
+        cx-n @
+        dup 4096 < if
+            dup 24 * cx-tab @ +
+            dup a @ ! dup 8 + n @ ! 16 + now-ns !
+            cx-n cx-n @ 1 + !
+        end
+    end
+end
+
+# depth --: ct.execute.end {word, runtime_mode, duration_ns} of the word
+# begun at depth, unless an error published it
+word ct-exec-end
+    with d in
+        cx-n @ d @ > if
+            cx-n d @ !
+            d @ 24 * cx-tab @ + ct-exec-end-of
+        end
+    end
+end
+
+# frame --
+word ct-exec-end-of
+    with f in
+        map-make
+        with pl in
+            pl @ "word" 1 f @ @ f @ 8 + @ ct-str map-sput
+            pl @ "runtime_mode" 0 cx-rt @ map-sput
+            pl @ "duration_ns" 0 now-ns f @ 16 + @ - map-sput
+            "ct.execute.end" pl @ ev-publish
+        end
+    end
+end
+
+# --: an error unwound the words compile-time code runs: their ends,
+# innermost first, before it is dispatched (as l2c's); kept to begin again
+word ct-exec-unwind
+    cx-n @ 0 == if ret end
+    cx-sv @ 0 == if 4096 24 * ct-alloc cx-sv swap ! end
+    cx-tab @ cx-sv @ cx-n @ 24 * copy-bytes
+    cx-sv-n cx-n @ !
+    while cx-n @ 0 > do
+        cx-n cx-n @ 1 - !
+        cx-n @ 24 * cx-tab @ + ct-exec-end-of
+    end
+end
+
+# --: a handler resumed where the error was: the words it unwound begin
+# again, outermost first (l2c runs them again from the restore point)
+word ct-exec-rebegin
+    cx-sv-n @ 0 == if ret end
+    cx-sv-n @ for
+        cx-sv @ cx-sv-n @ r@ - 24 * +
+        dup @ swap 8 + @ ct-exec-begin drop
+    end
+    cx-sv-n 0 !
+end
+
+# outcome-a outcome-n terminal attempt limit --: compile.recovery.end
+# {diagnostic, recovery, outcome[, terminal-diagnostic]}
+word rec-end-publish
+    with oa on t at lim in
+        map-make
+        with pl in
+            pl @ "diagnostic" 8 rec-diag @ map-sput
+            map-make
+            with rm in
+                rm @ "attempt" 0 at @ map-sput
+                rm @ "limit" 0 lim @ map-sput
+                pl @ "recovery" 8 rm @ map-sput
+            end
+            pl @ "outcome" 1 oa @ on @ ct-str map-sput
+            t @ if pl @ "terminal-diagnostic" 8 t @ map-sput end
+            "compile.recovery.end" pl @ ev-publish
+        end
+        rec-started 0 !
+    end
+end
+
+# --: a top-level form begins (l2c's restore-point mark): after a handler
+# resumed, the retried form went through: the chain succeeded
+word rec-mark
+    rec-endp @ if
+        rec-endp 0 !
+        "success" 0 rec-end-att @ rec-end-lim @ rec-end-publish
+        ret
+    end
+    rec-chain @ 1 == rec-started @ and if
+        rec-retrying @ if
+            "success" 0 rec-attempt @ rec-chain-limit @ rec-end-publish
+            rec-chain 0 !
+        else
+            rec-retrying 1 !
+        end
+    end
+end
+
+# a n -- flag: a built-in l2c runs on its fast path, without ct.execute
+# events (the stack words, the plain list and map words), or an operator no
+# definition gives (l2c's bare operator: no events either)
+word ct-exec-quiet?
+    with a n in
+        a @ n @ "dup" s= a @ n @ "drop" s= or a @ n @ "swap" s= or a @ n @ "over" s= or
+        a @ n @ "rot" s= or a @ n @ "-rot" s= or a @ n @ "nip" s= or a @ n @ "tuck" s= or
+        a @ n @ "2dup" s= or a @ n @ "2drop" s= or a @ n @ "nil" s= or a @ n @ "nil?" s= or
+        if 1 ret end
+        n @ 5 > if a @ 5 "list-" s= else 0 end if
+            a @ 5 + n @ 5 -
+            with b m in
+                b @ m @ "new" s= b @ m @ "clone" s= or b @ m @ "deep-clone" s= or b @ m @ "append" s= or
+                b @ m @ "pop" s= or b @ m @ "pop-front" s= or b @ m @ "peek-front" s= or
+                b @ m @ "push-front" s= or b @ m @ "reverse" s= or b @ m @ "length" s= or
+                b @ m @ "empty?" s= or b @ m @ "get" s= or b @ m @ "set" s= or b @ m @ "clear" s= or
+                b @ m @ "extend" s= or b @ m @ "last" s= or b @ m @ "insert" s= or b @ m @ "remove" s= or
+                b @ m @ "slice" s= or b @ m @ "find" s= or b @ m @ "contains?" s= or
+                if 1 ret end
+            end
+        end
+        n @ 4 > if a @ 4 "map-" s= else 0 end if
+            a @ 4 + n @ 4 -
+            with b m in
+                b @ m @ "new" s= b @ m @ "set" s= or b @ m @ "get" s= or b @ m @ "has?" s= or
+                b @ m @ "delete" s= or b @ m @ "clear" s= or b @ m @ "length" s= or b @ m @ "empty?" s= or
+                b @ m @ "keys" s= or b @ m @ "values" s= or b @ m @ "clone" s= or b @ m @ "merge" s= or
+                if 1 ret end
+            end
+        end
+        a @ n @ "+" s= a @ n @ "-" s= or a @ n @ "*" s= or a @ n @ "/" s= or a @ n @ "%" s= or
+        a @ n @ "==" s= or a @ n @ "!=" s= or a @ n @ "<" s= or a @ n @ "<=" s= or a @ n @ ">" s= or
+        a @ n @ ">=" s= or a @ n @ "not" s= or a @ n @ "pick" s= or a @ n @ ">r" s= or a @ n @ "r>" s= or
+        a @ n @ "r@" s= or a @ n @ "rdrop" s= or a @ n @ "rpick" s= or a @ n @ "rswap" s= or
+        if a @ n @ find-name 0 == ret end
+        0
+    end
+end
+
+# a n --: --ct-break NAME: when the word (or built-in) is one, the stack
+# and the calls
 word ct-break-check
-    with e in
+    with ea en in
         0
         ct-breaks @ @ for
-            ct-breaks @ ct-breaks @ @ r@ - list-text e @ @ e @ 8 + @ s= or
+            ct-breaks @ ct-breaks @ @ r@ - list-text ea @ en @ s= or
         end
         not if ret end
         ct-tb-n @
         with s in
-            "[ct-break] " tb-append e @ @ e @ 8 + @ tb-append ": stack [" tb-append
+            "[ct-break] " tb-append ea @ en @ tb-append ": stack [" tb-append
             ct-sp @ ct-stack - 16 /
             with nv in
                 nv @ for
@@ -25906,7 +26235,7 @@ word ct-break-check
                     f @ 1 62 shl band 0 == if f @ @ f @ 8 + @ tb-append " -> " tb-append end
                 end
             end
-            e @ @ e @ 8 + @ tb-append '\n' tb-byte
+            ea @ en @ tb-append '\n' tb-byte
             2 ct-tb s @ + ct-tb-n @ s @ - write-all
             ct-tb-n s @ !
         end
@@ -27663,6 +27992,27 @@ end
 # id loc --: the built-in run, called from compiled code at the place loc
 # (ct-locs; 0: none): a frame of the compile-time stack while it runs
 word builtin-at
+    ct-op-loc @
+    with id loc ol in
+        # (--ct-break and ct.execute events: by the name it was called by)
+        loc @ ct-breaks @ ct-exec-wanted? or and if
+            loc @ 40 * ct-locs + dup 24 + @ swap 32 + @
+            with ba bn in
+                ct-breaks @ if ba @ bn @ ct-break-check end
+                ba @ bn @ ct-exec-quiet? not ct-exec-wanted? and if
+                    ba @ bn @ ct-exec-begin
+                    id @ loc @ builtin-run
+                    ct-exec-end
+                    ret
+                end
+            end
+        end
+        id @ loc @ builtin-run
+    end
+end
+
+# id loc --: builtin-at's run
+word builtin-run
     ct-op-loc @
     with id loc ol in
         ct-op-loc loc @ !
@@ -29765,6 +30115,7 @@ end
 
 word compile-forms
     begin
+        rec-mark
         ct-pend-n @ 0 > if
             ct-pend ct-pend-n @ ct-str
             ct-pend-n 0 !
@@ -30567,6 +30918,8 @@ word usage
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
+    "  --backend NAME      nasm, keystone or native, as l2c takes it (l2s always" say
+    "                      assembles with nasm and links with ld)" say
     "  --hot-words FILE    accepted for l2c's profile-guided inlining (l2s inlines" say
     "                      only inline words); FILE must be readable" say
     "  --pie               a position-independent executable (loaded at a random" say

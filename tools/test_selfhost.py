@@ -703,6 +703,26 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             self.assertEqual((actual.stdout, actual.stderr, actual.returncode),
                              (expected.stdout, expected.stderr, expected.returncode))
 
+    def test_backend(self) -> None:
+        """--backend takes l2c's choices (l2s builds with nasm and ld
+        whichever it is) and refuses another as l2c refuses it."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        for choice in ("nasm", "keystone", "native", "bogus"):
+            with self.subTest(choice=choice):
+                expected = subprocess.run([str(L2C), "--no-cache", "fib.sl", "--backend", choice, "-o",
+                                           str(tmp / "c")], cwd=ROOT / "tests", capture_output=True, text=True)
+                actual = subprocess.run([stage1, *own, "fib.sl", "--backend", choice, "-o", str(tmp / "s")],
+                                        cwd=ROOT / "tests", capture_output=True, text=True)
+                self.assertEqual(actual.returncode, expected.returncode)
+                if expected.returncode:
+                    self.assertEqual(actual.stderr, expected.stderr)
+                else:
+                    self.assertEqual(subprocess.run([str(tmp / "s")], capture_output=True).stdout,
+                                     subprocess.run([str(tmp / "c")], capture_output=True).stdout)
+
     def test_repl(self) -> None:
         """--repl: definitions and the stack's values stay between inputs, a
         definition goes on until it is closed, the commands answer as l2c's
@@ -950,7 +970,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         errors) and
         compile.begin and compile.end, as tools/c_events_parity.py compares
         them (no timestamps, durations or handle ids), and with -O0 (no
-        optimizer to make words reachable) dce.eliminate; --events-filter
+        optimizer to make words reachable) dce.eliminate, the words
+        compile-time code runs (ct.execute.*) and the recoveries
+        (compile.recovery.*); --events-filter
         limits it; its options' errors are l2c's."""
         sys.path.insert(0, str(ROOT / "tools"))
         from c_events_parity import _clean
@@ -1004,6 +1026,22 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 (ROOT / "tests" / "general", ["define_directive.sl"], {"import.begin", "import.end"}),
                 (ROOT / "tests" / "general", ["import_empty_target.sl"], {"import.begin", "import.end"}),
                 (ROOT / "tests" / "ct", ["ct_number_to_text.sl"], {"macro.expansion"})]
+        # (the words compile-time code runs, its with frames, quotations'
+        # unquotes, main run by --ct-run-main, and the errors that unwind
+        # them and the recoveries that run them again)
+        ct_runs = {"ct.execute.begin", "ct.execute.end"}
+        recovery = ct_runs | {"compile.recovery.start", "compile.recovery.end"}
+        runs += [(ROOT / "tests" / "ct", ["ct_store_values.sl"], ct_runs),
+                 (ROOT / "tests" / "general", ["foreach_test.sl"], ct_runs),
+                 (ROOT / "tests" / "ct", ["ct_halloc.sl"], ct_runs),
+                 (ROOT / "tests" / "ct", ["flags_ct_run_main.sl"], ct_runs),
+                 (ROOT / "tests" / "macros", ["unquote_empty.sl"], ct_runs),
+                 (ROOT / "tests" / "ct", ["source_retrieval.sl"], ct_runs),
+                 (ROOT / "tests" / "ct", ["compile_error_recovery_parse.sl"], recovery),
+                 (ROOT / "tests" / "ct", ["compile_error_retry_limit.sl"], recovery),
+                 (ROOT / "tests" / "ct", ["compile_error_handler_fails_at_eof.sl"], recovery),
+                 (ROOT / "tests" / "general", ["compile_error_handler_bad_source.sl"], recovery),
+                 (ROOT / "tests" / "ct", ["meta_more_test.sl"], {"compile.diagnostic"})]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)

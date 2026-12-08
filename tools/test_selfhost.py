@@ -1008,6 +1008,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                     continue
                 payload = _clean(row["payload"])
                 payload.pop("size_bytes", None)
+                payload.pop("bytes_appended", None)
                 if name == "rewrite.applied":
                     payload.pop("start", None)
                     payload.pop("end", None)
@@ -1042,6 +1043,25 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                  (ROOT / "tests" / "ct", ["compile_error_handler_fails_at_eof.sl"], recovery),
                  (ROOT / "tests" / "general", ["compile_error_handler_bad_source.sl"], recovery),
                  (ROOT / "tests" / "ct", ["meta_more_test.sl"], {"compile.diagnostic"})]
+        # (the definitions a struct, a cimport, an aliased import, a macro's
+        # expansion and compile-time code make, with l2c's origins; the
+        # root file's size as l2c holds it; the words emitted)
+        definitions = {"word.compile.begin", "definition.candidates.changed", "definition.selection.changed",
+                       "compile.begin"}
+        runs = [(ROOT / "extra_tests", ["c_extern_structs.sl", "-O0"], definitions),
+                (ROOT / "tests" / "general", ["cimport_structs.sl", "-O0"], definitions),
+                (ROOT / "tests" / "general", ["cimport_system_headers.sl", "-O0"], definitions),
+                (ROOT / "tests" / "general", ["cimport_builtin_syscall.sl", "-O0"], definitions),
+                (ROOT / "tests" / "general", ["import_alias.sl"], None),
+                (ROOT / "tests", ["defer_test.sl"], definitions),
+                (ROOT / "tests" / "ct", ["meta_test.sl"], definitions),
+                (ROOT / "tests" / "macros", ["macro_engine_superpowers.sl"], definitions),
+                (ROOT / "tests" / "ct", ["meta_rewrite_superpowers.sl"], definitions),
+                (ROOT / "tests" / "general", ["ifdef.sl"], {"compile.begin"}),
+                (ROOT / "tests" / "general", ["flags_pragma.sl"], {"compile.begin"}),
+                (ROOT / "tests" / "general", ["builtin_form_shadowed.sl", "-O0"], {"dce.eliminate"}),
+                (ROOT / "tests" / "general", ["callback_narrow.sl", "-O0"], {"dce.eliminate"}),
+                (ROOT / "tests", ["fib.sl", "-O0"], {"emit.section", "word.compile.end"})] + runs
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
@@ -1057,6 +1077,27 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 actual = subprocess.run([*l2s, "defs.sl", *args], cwd=tmp, capture_output=True, text=True)
                 self.assertEqual((actual.returncode, actual.stderr.split(":")[0]),
                                  (expected.returncode, expected.stderr.split(":")[0]))
+
+    def test_compile_error_suite(self) -> None:
+        """The suite's programs l2c rejects: l2s's report is the one their
+        .compile.expected file holds (with the places l2c's error recovery
+        goes on from), but for those l2s does not take."""
+        others = {"ct_asm_invalid_instruction",     # (keystone's message)
+                  "ct_set_body_parse_error",        # (a body l2s reads after the code that set it)
+                  "ctvm_leak_check_fail"}           # (test_leak_check)
+        for meta in sorted((ROOT / "tests").glob("**/*.meta.json")):
+            info = json.loads(meta.read_text())
+            source = meta.with_name(meta.name.replace(".meta.json", ".sl"))
+            expected = source.with_suffix(".compile.expected")
+            if not info.get("expect_compile_error") or not expected.exists() or source.stem in others:
+                continue
+            with self.subTest(source=source.stem):
+                result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"),
+                                         source.name, *info.get("compile_args", []), "--no-artifact"],
+                                        cwd=source.parent, capture_output=True, text=True, timeout=120)
+                report = result.stderr.replace(f"{source.parent}/", "").replace(f"{ROOT}/", "")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(report.strip(), expected.read_text().strip())
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")

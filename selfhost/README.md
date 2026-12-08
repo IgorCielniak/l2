@@ -229,18 +229,29 @@ compile-time code runs (not a macro, nor a stack, list or map built-in l2c runs
 on its fast path; with l2c's hidden words of `with` frames and quotation
 unquotes, `main` run by `--ct-run-main`, and the ends an error unwinds before
 it is dispatched, begun again when a handler resumes in place),
-`compile.begin`, the optimization passes' markers,
+`compile.begin` (with the bytes of l2c's text of the input: its preprocessor
+lines and a `cimport`'s declarations), the optimization passes' markers,
 `dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
-reachable, so they agree with `-O0`) and `compile.end`; `repr` gives l2c's
-JSON.  `--events-stream PATH` writes each event as l2c's JSON line,
-`--events-filter` limits them, `ct-event-stream-enabled?` and `-set-enabled`
-pause it.  `compile.diagnostic` is published for a warning or a note
-compile-time code raises.  l2c's `emit.section` events (the size of its own
-assembly of each word) are not published, l2c runs immediate words inside a compile-only definition as it
-reads it (l2s when the definition runs), a token's
-expansion chain has only its innermost macro's frame, the tokens a macro of
-code emits have no origin, and a definition compile-time code or a macro
-generates has no source origin. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
+reachable, so they agree with `-O0`), `emit.section` and `word.compile.end` of
+each word emitted, in l2c's order (a word compile-time code registered at its
+registration, a struct's words, an inline word kept by `preserve` or whose
+address is taken; the sizes are those of l2s's assembly), stopped at a word
+that cannot be emitted and begun again when a handler resumes its error, and
+`compile.end`; `repr` gives l2c's JSON.  `--events-stream PATH` writes each
+event as l2c's JSON line, `--events-filter` limits them,
+`ct-event-stream-enabled?` and `-set-enabled` pause it.  `compile.diagnostic`
+is published for a warning or a note compile-time code raises.  An error is
+published at l2c's place and restore point (the token the parser dispatched,
+the outermost `with` block whose end its scan finds missing, the end of the
+input), with l2c's related places (the compile-time code that raised it); an
+error an event handler raises names the handler and is dispatched to the other
+handlers once, and a handler failing ends the recovery chain with an error.
+A quotation left open, or a `$(` in it, is reported as l2c reports it and the
+parse goes on after it.  Definitions a struct, a `cimport`, an aliased import or
+a macro generates have l2c's origins.  A token's expansion chain has only its
+innermost macro's frame, a value a macro of code emits (not a token of its
+input) has no origin, and a handler resuming an error an event handler raised
+does not go on with the dispatch, as l2c does. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
 `ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
 does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.
 

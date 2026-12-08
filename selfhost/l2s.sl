@@ -6876,8 +6876,8 @@ word call-entry
             end
             kind @ 1 == if
                 e @ const-announce
-                "macro.expansion" ev-wanted? if
-                    e @ tok @ tok-len @ e @ 40 + @ dup e @ 48 + @ + macro-event
+                xm-want? if
+                    e @ tok @ tok-len @ e @ 40 + @ dup e @ 48 + @ + now-ns macro-event
                 end
                 e @ 32 + 4 !
                 tok e @ 40 + @ !
@@ -8523,9 +8523,9 @@ word expand-macro
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
-        "macro.expansion" ev-wanted? xm-on swap !
-        e @ 56 + @ pool-free @ tok @ tok-len @
-        with params args ta tn in
+        xm-want? xm-on swap !
+        e @ 56 + @ pool-free @ tok @ tok-len @ now-ns
+        with params args ta tn t0 in
             params @ @ for
                 token
                 tok-len @ 0 == if
@@ -8573,7 +8573,7 @@ word expand-macro
                 end
                 xm-on @ if
                     xm-on 0 !
-                    e @ ta @ tn @ start @ pool-free @ macro-event
+                    e @ ta @ tn @ start @ pool-free @ t0 @ macro-event
                 end
                 start @ pool-free @ push-input
             end
@@ -8597,6 +8597,68 @@ inline word xm-chn 0x20000ce0 end       # bytes each)
 inline word xm-ct 0x20000ce8 end        # a macro of code about to run: its
 inline word xm-ta 0x20000cf0 end        # entry and the token that called it
 inline word xm-tn 0x20000cf8 end
+inline word opt-mprev 0x20000d00 end    # --macro-preview
+inline word mprof-to 0x20000d08 end     # --macro-profile's destination (addr,
+inline word mprof-ton 0x20000d10 end    # length; 0: none)
+inline word mprof-n 0x20000d18 end      # its rows: name (addr, length), calls,
+inline word mprof-tab 0x20000d20 end    # tokens, total and longest time (48 bytes)
+inline word xm-t0 0x20000d28 end        # when the macro of code to run began
+
+# -- flag: an expansion is told (the event, --macro-preview,
+# --macro-profile), not while compile-time code reads a word again
+word xm-want?
+    ct-target @ if 0 ret end
+    opt-mprev @ mprof-to @ or if 1 ret end
+    "macro.expansion" ev-wanted?
+end
+
+# entry tokens ns --: --macro-profile's row of the macro
+word mprof-add
+    with e k ns in
+        mprof-tab @ 0 == if 4096 48 * ct-alloc mprof-tab swap ! end
+        0
+        mprof-n @ for
+            dup 0 == if
+                mprof-tab @ r@ 1 - 48 * +
+                dup @ over 8 + @ e @ @ e @ 8 + @ s= if nip else drop end
+            end
+        end
+        dup 0 == mprof-n @ 4096 < and if
+            drop mprof-tab @ mprof-n @ 48 * +
+            dup e @ @ ! dup 8 + e @ 8 + @ !
+            dup 16 + 0 ! dup 24 + 0 ! dup 32 + 0 ! dup 40 + 0 !
+            mprof-n mprof-n @ 1 + !
+        end
+        with r in
+            r @ if
+                r @ 16 + dup @ 1 + !
+                r @ 24 + dup @ k @ + !
+                r @ 32 + dup @ ns @ + !
+                r @ 40 + @ ns @ < if r @ 40 + ns @ ! end
+            end
+        end
+    end
+end
+
+# x d --: x / 10^d with d decimals (x >= 0)
+word tb-fixed
+    with x d in
+        1 d @ for 10 * end
+        dup x @ swap %
+        with m f in
+            x @ m @ / tb-dec '.' tb-byte
+            d @ for
+                m m @ 10 / !
+                f @ m @ / tb-dec
+                f f @ m @ % !
+            end
+        end
+    end
+end
+
+# n q --: round(n / q)
+word div-round with n q in n @ q @ 2 / + q @ / end end
+
 
 # src n --: the next n bytes the pool takes are copied from src
 word xm-note
@@ -8685,10 +8747,10 @@ word xm-frame-add
     end
 end
 
-# entry trig-addr trig-n start end --: macro.expansion published, the
-# expansion's text start to end
+# entry trig-addr trig-n start end t0 --: the expansion told (macro.expansion,
+# --macro-preview, --macro-profile), its text start to end, begun at t0
 word macro-event
-    with e ta tn s en in
+    with e ta tn s en t0 in
         map-make
         with fr in
             fr @ "expansion-frame" 0 1 map-sput
@@ -8713,6 +8775,8 @@ word macro-event
                         l @ 3 v @ list-push
                     end
                 again
+                mprof-to @ if e @ l @ @ now-ns t0 @ - mprof-add end
+                opt-mprev @ if l @ ta @ tn @ e @ macro-preview end
                 cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
                 tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
                 ltok lt @ ! ltok-len ltl @ ! ltok-line ltln @ ! ltok-file ltf @ !
@@ -8724,10 +8788,136 @@ word macro-event
                     pl @ "attempt" 0 1 map-sput
                     pl @ "status" 1 "success" ct-str map-sput
                     pl @ "tokens" 2 l @ map-sput
-                    "macro.expansion" pl @ ev-publish
+                    "macro.expansion" ev-wanted? if "macro.expansion" pl @ ev-publish end
                 end
             end
         end
+    end
+end
+
+# list trig-addr trig-n entry --: --macro-preview's lines of an expansion
+word macro-preview
+    ct-tb-n @
+    with l ta tn e s in
+        "[macro-preview] " tb-append e @ @ e @ 8 + @ tb-append " at " tb-append
+        ta @ tn @ xm-origin
+        over 8 == if
+            nip
+            with o in
+                o @ "path" map-lookup drop nip str-text tb-append ':' tb-byte
+                o @ "start_line" map-lookup drop nip tb-dec ':' tb-byte
+                o @ "start_column" map-lookup drop nip tb-dec
+            end
+        else
+            drop drop tok-line @ tb-dec ':' tb-byte ta @ col-of tb-dec
+        end
+        "\n  expand: " tb-append
+        ct-tb-n @
+        with x in
+            l @ @ for
+                l @ @ r@ - 
+                with i in
+                    i @ if ' ' tb-byte end
+                    l @ 16 + @ i @ 16 * + 8 + @ @ str-text tb-append
+                end
+            end
+            ct-tb-n @ x @ - 240 > if
+                ct-tb-n x @ 237 + ! "..." tb-append
+            end
+        end
+        '\n' tb-byte
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
+# a n b m -- flag: the same, ignoring the case of ASCII letters
+word s-ieq?
+    with a n b m in
+        n @ m @ != if 0 ret end
+        n @ for
+            a @ r@ 1 - + c@ dup 'A' >= over 'Z' <= and if 32 + end
+            b @ r@ 1 - + c@ dup 'A' >= over 'Z' <= and if 32 + end
+            != if 0 ret end
+        end
+        1
+    end
+end
+
+# data n path-addr path-n --: --macro-profile's report written to the file
+word mprof-write
+    with d dn pa pn in
+        pa @ pn @ c-string drop 0x241 420 sys-open
+        dup 0 < if drop "cannot write the macro profile" die end
+        dup d @ dn @ write-all sys-close drop
+        ct-tb-n @
+        with s in
+            "[info] wrote macro profile to " tb-append pa @ pn @ tb-append '\n' tb-byte
+            1 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# --: --macro-profile's report (the macros by their expansions, their time,
+# their name)
+word mprof-report
+    mprof-to @ 0 == if ret end
+    # (sorted: calls, then time, down; then the name)
+    mprof-n @ for
+        mprof-n @ r@ -
+        with i in
+            i @ 1 + mprof-n @ < if
+                mprof-n @ i @ - 1 - for
+                    mprof-n @ r@ - 
+                    with j in
+                        mprof-tab @ i @ 48 * + mprof-tab @ j @ 48 * +
+                        with a b in
+                            b @ 16 + @ a @ 16 + @ >
+                            b @ 16 + @ a @ 16 + @ == b @ 32 + @ a @ 32 + @ > and or
+                            b @ 16 + @ a @ 16 + @ == b @ 32 + @ a @ 32 + @ == and
+                            b @ @ b @ 8 + @ a @ @ a @ 8 + @ s< and or
+                            if
+                                6 for
+                                    a @ r@ 1 - 8 * + @ b @ r@ 1 - 8 * + @
+                                    a @ r@ 1 - 8 * + swap ! b @ r@ 1 - 8 * + swap !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    ct-tb-n @
+    with s in
+        mprof-n @ 0 == if
+            "[macro-profile] no macro expansions recorded" tb-append
+        else
+            "[macro-profile] name calls tokens total-ms avg-us max-us" tb-append
+            mprof-n @ for
+                mprof-tab @ mprof-n @ r@ - 48 * +
+                with r in
+                    "\n[macro-profile] " tb-append r @ @ r @ 8 + @ tb-append ' ' tb-byte
+                    r @ 16 + @ tb-dec ' ' tb-byte r @ 24 + @ tb-dec ' ' tb-byte
+                    r @ 32 + @ 1000 div-round 3 tb-fixed ' ' tb-byte
+                    r @ 32 + @ r @ 16 + @ 10 * div-round 2 tb-fixed ' ' tb-byte
+                    r @ 40 + @ 10 div-round 2 tb-fixed
+                end
+            end
+        end
+        '\n' tb-byte
+        mprof-to @ mprof-ton @
+        with a n in
+            a @ n @ "stderr" s-ieq? n @ 0 == or if
+                2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            else a @ n @ "-" s= a @ n @ "stdout" s-ieq? or if
+                1 ct-tb s @ + ct-tb-n @ s @ - write-all
+            else
+                ct-tb s @ + ct-tb-n @ s @ - a @ n @ mprof-write
+            end end
+        end
+        ct-tb-n s @ !
     end
 end
 
@@ -22005,6 +22195,7 @@ word value-option?
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
         a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or a @ n @ "--events-ring" s= or
+        a @ n @ "--macro-profile" s= or
     end
 end
 
@@ -22043,6 +22234,7 @@ word long-value
         end
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
+        oa @ on @ "--macro-profile" s= if mprof-to va @ ! mprof-ton vn @ ! ret end
         oa @ on @ "--events-filter" s= if evs-fa va @ ! evs-fn vn @ ! ret end
         oa @ on @ "--ct-max-depth" s= if va @ vn @ option-count opt-ctdepth swap ! ret end
         oa @ on @ "--macro-expansion-limit" s= if va @ vn @ option-count exp-limit swap ! ret end
@@ -22077,6 +22269,7 @@ word long-option?
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
         a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
+        a @ n @ "--macro-preview" s= if opt-mprev 1 ! 1 ret end
         a @ n @ "--strip" s= a @ n @ "--small" s= or if opt-strip 1 ! 1 ret end
         a @ n @ "--check-rstack" s= if opt-rs 1 ! 1 ret end
         a @ n @ "--check-dstack" s= if opt-ds 1 ! 1 ret end
@@ -24771,9 +24964,9 @@ end
 # entry args --: the word run where the parser is (a macro with its
 # arguments), on a stack of its own; what it emits is read next
 word ct-invoke
-    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @
+    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
     xm-ct 0 !
-    with e args ofl osp oeb oargs odir xe xa xn in
+    with e args ofl osp oeb oargs odir xe xa xn xt in
         emit-direct next-direct @ ! next-direct 0 !
         ct-floor ct-sp @ !
         ct-args args @ !
@@ -24788,11 +24981,11 @@ word ct-invoke
                     ct-eb-n s @ !
                     str-text over +
                     with a en in
-                        e @ xa @ xn @ a @ en @ macro-event
+                        e @ xa @ xn @ a @ en @ xt @ macro-event
                         a @ en @ push-input
                     end
                 else
-                    e @ xa @ xn @ 0 0 macro-event
+                    e @ xa @ xn @ 0 0 xt @ macro-event
                 end
             end
         else
@@ -24833,8 +25026,8 @@ word ct-expand-macro
                 end
             end
             e @ ctx-push
-            "macro.expansion" ev-wanted? if
-                xm-ct e @ ! xm-ta ta @ ! xm-tn tn @ !
+            xm-want? if
+                xm-ct e @ ! xm-ta ta @ ! xm-tn tn @ ! xm-t0 now-ns !
             end
             e @ args @ ct-invoke
             nctx nctx @ 1 - !
@@ -28811,6 +29004,11 @@ word usage
     "                      comma-separated event name patterns limiting what" say
     "                      --events-stream writes" say
     "  --no-events-json    no event stream (handlers and recovery stay on)" say
+    "  --macro-preview     each macro expansion printed to stderr as it is read" say
+    "  --macro-profile [PATH]" say
+    "                      each macro's expansions, tokens and time after the" say
+    "                      compile, to stderr (the default), stdout (- or" say
+    "                      stdout) or a file" say
     "  --version           print the version and exit" say
     "  --diagnostics-format text|json|sarif" say
     "                      how errors and warnings are reported on stderr: text," say
@@ -29116,12 +29314,17 @@ word main
             argv i @ 8 * + @ dup strlen
             over c@ '-' == over 2 >= and if over 1 + c@ else 0 end
             with a n opt in
+                # (--macro-profile's value: the next argument, unless an option)
+                take @ 7 == a @ c@ '-' == and if take 0 ! end
                 a @ n @ "--" s= take @ 0 == and if
                     run-from i @ 1 + !
                     i argc !
                     continue
                 end
                 take @ 5 == if
+                    take 0 !
+                else take @ 7 == if
+                    mprof-to a @ ! mprof-ton n @ !
                     take 0 !
                 else take @ 6 == if
                     take-a @ take-n @ a @ n @ long-value
@@ -29141,11 +29344,13 @@ word main
                 else opt @ '-' == if
                     a @ n @ "--artifact" s= if
                         take 3 !
+                    else a @ n @ "--macro-profile" s= if
+                        mprof-to "stderr" mprof-ton swap ! ! take 7 !
                     else a @ n @ value-option? if
                         take 6 ! take-a a @ ! take-n n @ !
                     else
                         a @ n @ long-option
-                    end end
+                    end end end
                 else opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 else opt @ 'I' == if
@@ -29181,7 +29386,7 @@ word main
             end
             i i @ 1 + !
         end
-        take @ 0 != if
+        take @ 0 != take @ 7 != and if
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
         end
         input @ in-path swap !
@@ -29250,6 +29455,7 @@ word main
         obuf @ on @ dg-finish on swap ! obuf swap !
     end
     sarif-log
+    mprof-report
     opt-leak @ if
         lk-run ret
     end

@@ -593,6 +593,44 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                           if line.startswith(("[stack-check]", "[extern-type-check]"))]
                 self.assertEqual(actual.stdout.splitlines(), checks)
 
+    def test_macro_preview(self) -> None:
+        """--macro-preview prints each macro expansion (a macro of text, a
+        const, a macro of code) as l2c's, and --macro-profile reports each
+        macro's expansions and tokens (stderr, stdout or a file; its times
+        and the order of rows its times decide are the clock's)."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+
+        def preview(text: str) -> list[str]:
+            return [line for line in text.splitlines() if not line.startswith(("[warn]", "[info]"))]
+
+        def profile(text: str) -> tuple[str, list[str]]:
+            rows = [line.rsplit(" ", 3)[0] for line in text.splitlines() if line.startswith("[macro-profile]")]
+            return (rows[0], sorted(rows[1:])) if rows else ("", [])
+
+        runs = [(ROOT / "tests", "fib.sl"), (ROOT / "tests" / "ct", "ct_store_values.sl"),
+                (ROOT / "tests" / "macros", "macro_variadic_args.sl"), (ROOT / "tests" / "macros", "match_alternatives.sl")]
+        for cwd, name in runs:
+            with self.subTest(program=name):
+                expected = subprocess.run([str(L2C), name, "--no-cache", "--no-artifact", "--macro-preview"], cwd=cwd,
+                                          capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), name,
+                                         "--no-artifact", "--macro-preview"], cwd=cwd, capture_output=True, text=True)
+                self.assertEqual(preview(actual.stderr), preview(expected.stderr))
+                for where in ([], ["stdout"], [str(tmp / "p.txt")]):
+                    expected = subprocess.run([str(L2C), name, "--no-cache", "--no-artifact", "--macro-profile", *where],
+                                              cwd=cwd, capture_output=True, text=True)
+                    expected_file = (tmp / "p.txt").read_text() if where and where[0] != "stdout" else ""
+                    actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), name,
+                                             "--no-artifact", "--macro-profile", *where], cwd=cwd, capture_output=True,
+                                            text=True)
+                    actual_file = (tmp / "p.txt").read_text() if where and where[0] != "stdout" else ""
+                    for exp, act in ((expected.stderr, actual.stderr), (expected.stdout, actual.stdout),
+                                     (expected_file, actual_file)):
+                        self.assertEqual(profile(act), profile(exp))
+                    self.assertEqual("[info] wrote macro profile to" in actual.stdout,
+                                     "[info] wrote macro profile to" in expected.stdout)
+
     def test_event_stream(self) -> None:
         """--events-stream writes l2c's events: the import graph's walk, the
         parse's (each definition

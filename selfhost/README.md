@@ -282,6 +282,10 @@ through system calls): the calls of the program's own code that map memory or
 open descriptors are kept, and what is left mapped or open at its end is
 reported with the words that did it, in l2c's words; its exit status is 1 then.
 
+`--macro-preview` prints each macro expansion as l2c does, and `--macro-profile
+[PATH]` each macro's expansions, tokens and time after the compile (to stderr,
+stdout or a file); l2c's rewrite previews are not printed.
+
 l2c's other options (`--preview`, profiling, coverage, debug information,
 `--pie` and `--libc`, its other backends, `--repl` and `--watch`) are
 missing.

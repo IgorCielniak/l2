@@ -965,6 +965,26 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                     self.assertEqual("[info] wrote macro profile to" in actual.stdout,
                                      "[info] wrote macro profile to" in expected.stdout)
 
+    def test_preview(self) -> None:
+        """--preview prints l2c's report: the compile-time code the parse ran
+        (a compile-time word, the immediate words a macro and the stdlib
+        run) and the transformed source; a flags pragma turns it on as
+        --preview does."""
+        runs = [((ROOT / "tests" / "ct", "ct_store_values.sl"), ["--preview"]),
+                ((ROOT / "tests" / "macros", "macro_variadic_args.sl"), ["--preview"]),
+                ((ROOT / "tests" / "general", "flags_preview.sl"), [])]
+        for (cwd, name), flags in runs:
+            with self.subTest(program=name):
+                expected = subprocess.run([str(L2C), name, "--no-cache", "--no-artifact", *flags], cwd=cwd,
+                                          capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), name,
+                                         "--no-artifact", *flags], cwd=cwd, capture_output=True, text=True)
+                self.assertIn("[preview] end", expected.stdout)
+                self.assertEqual(actual.stdout, expected.stdout)
+                self.assertEqual([line for line in actual.stderr.splitlines() if not line.startswith("[warn]")],
+                                 [line for line in expected.stderr.splitlines() if not line.startswith("[warn]")])
+                self.assertEqual(actual.returncode, expected.returncode)
+
     def test_event_stream(self) -> None:
         """--events-stream writes l2c's events: the import graph's walk, the
         parse's (each definition

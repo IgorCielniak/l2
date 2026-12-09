@@ -14898,9 +14898,11 @@ static void emit_syscall_inline(FunctionEmitter *builder) {
     int64_t argc = -1, nr = 0;
     bool known = false;
     if (emit_pop_preceding_literal(builder, &nr)) {
-        if (emit_pop_preceding_literal(builder, &argc) && argc >= 0 && argc <= 6) known = true;
+        bool got_argc = emit_pop_preceding_literal(builder, &argc);
+        if (got_argc && argc >= 0 && argc <= 6) known = true;
         else {
-            if (argc != -1) emit_push_literal(builder, argc);
+            /* (a count taken out of range goes back, -1 too) */
+            if (got_argc) emit_push_literal(builder, argc);
             emit_push_literal(builder, nr);
         }
     }

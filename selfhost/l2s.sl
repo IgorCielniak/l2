@@ -9350,10 +9350,10 @@ word push-bytes
 end
 
 # addr n -- k: the string's label number, S<k> (its bytes, a NUL after
-# them, are written once)
+# them, are written once; with --no-string-dedup each literal has its own)
 word string-index
     with a n in
-        nstrings @
+        opt-nodedup @ if 0 else nstrings @ end
         with k in
             begin
                 k k @ 1 - !
@@ -10444,7 +10444,7 @@ word compile-token
         ret
     end
     "here" tok= if pool-free @ put-here pv-here-text 2 lg-op0 ret end
-    "[" tok= if -1 12 pv-name 13 lg-op0 put-list-begin ret end
+    "[" tok= if 13 pv-lab @ 0 lg-op -1 12 pv-name put-list-begin ret end
     "]" tok= if 14 lg-op0 put-list-end ret end
     "{" tok= if
         opt-prev @ if pv-bss-list else 16 lg-op0 compile-bss-list end
@@ -28111,6 +28111,7 @@ word long-option?
         a @ n @ "--no-peephole" s= if opt-nopass dup @ 2 bor ! 1 ret end
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
         a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
+        a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
         a @ n @ "--force" s= a @ n @ "--align" s= or if
             1 ret
@@ -36671,7 +36672,8 @@ word tb-pv-float
                     pv-dg pv-dg 64 + rc @ copy-bytes
                     p 17 !
                 end
-                rc @ rexp @ p @ tb-pv-g
+                # (--emit-ir: as Python's repr, positional up to 1e16)
+                rc @ rexp @ opt-ir @ if 16 else p @ end tb-pv-g
             end
         end
     end
@@ -37482,6 +37484,235 @@ word pv-print
         "[preview] end\n" tb-append
         1 ct-tb s @ + ct-tb-n @ s @ - write-all
         ct-tb-n s @ !
+    end
+end
+
+# ---- --emit-ir: the definitions' ops, as l2c prints them --------------------
+#
+# l2c prints its definitions' ops once the program is read, before its
+# passes and its emission, and builds nothing.  l2s prints the ops it logs
+# for --preview (they are l2c's: its labels' names, its with frames' words).
+
+inline :asm opt-ir { lea rax, [rel l2s_vars + 0x22e8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # --emit-ir
+
+# addr n --: a string literal's text as --preview has it (\\, \" and \n
+# escaped already), in double quotes, escaped as l2c's
+word tb-ir-escaped
+    with a n in
+        '"' tb-byte
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ '\\' == i @ 1 + n @ < and if
+                        c @ tb-byte a @ i @ + 1 + c@ tb-byte i i @ 1 + !
+                    else c @ '\t' == if "\\t" tb-append else
+                    c @ '\r' == if "\\r" tb-append else
+                    c @ 0xff == if "\\x00" tb-append else
+                    c @ 32 < c @ 127 == or if
+                        "\\x" tb-append
+                        c @ 4 shr "0123456789abcdef" drop + c@ tb-byte
+                        c @ 15 band "0123456789abcdef" drop + c@ tb-byte
+                    else
+                        c @ tb-byte
+                    end end end end end
+                end
+                i i @ 1 + !
+            end
+        end
+        '"' tb-byte
+    end
+end
+
+# text --: a string literal's text (as --preview has it: in double quotes),
+# escaped as l2c's
+word tb-ir-string
+    dup if
+        str-text
+        with sa sn in
+            sn @ 2 >= if sa @ c@ '"' == else 0 end
+            if sa @ 1 + sn @ 2 - tb-ir-escaped else sa @ sn @ tb-append end
+        end
+    else
+        drop "\"\"" tb-append
+    end
+end
+
+# text --: a float literal's op (a list of the bss: l2c's bss_list_literal)
+word tb-ir-literal
+    dup if
+        str-text
+        over c@ '{' == if 2drop "bss_list_literal" tb-append ret end
+        "literal " tb-append tb-append
+    else
+        drop "literal" tb-append
+    end
+end
+
+# rec -- l: the label number l2c's list_begin before this list_end took
+# (its definition's ops from start)
+word ir-list-label
+    with r start in
+        0
+        with depth in
+            r @ 48 -
+            with p in
+                while p @ start @ >= do
+                    p @ @ 14 == if depth depth @ 1 + ! end
+                    p @ @ 13 == if
+                        depth @ 0 == if p @ 8 + @ ret end
+                        depth depth @ 1 - !
+                    end
+                    p p @ 48 - !
+                end
+            end
+        end
+        -1
+    end
+end
+
+# rec start --: an op logged, as l2c's --emit-ir writes it
+word tb-ir-op
+    over lg-buf - 48 /
+    with r start i in
+        i @ pv-sidec @ < if pv-side @ i @ 8 * + @ else 0 end
+        r @ 8 + @ r @ 16 + @
+        with side a n in
+            r @ @
+            match
+                [1] => "literal " tb-append a @ tb-dec
+                [2] => "literal " tb-append side @ tb-ir-string
+                [3] => "word " tb-append side @ if side @ str-text else a @ n @ end tb-append
+                [4] => "branch_zero " tb-append a @ n @ tb-pv-target
+                [5] => "jump " tb-append a @ n @ tb-pv-target
+                [6] => "label " tb-append a @ n @ tb-pv-target
+                [7] => "for_begin " tb-append a @ n @ tb-ir-loop
+                [8] => "for_end " tb-append a @ n @ tb-ir-loop
+                [9] => "ret" tb-append
+                [10] => "match_select" tb-append
+                [11] => "match_leave" tb-append
+                [12] => "word_ptr " tb-append a @ n @ tb-append
+                [13] => "list_begin L_list_" tb-append a @ tb-dec
+                [14] => "list_end L_list_" tb-append r @ start @ ir-list-label tb-dec
+                [15] => "for_drop" tb-append
+                [16] => side @ tb-ir-literal
+                [_] => "other" tb-append
+            end
+        end
+    end
+end
+
+# addr n --: a for loop's labels as l2c's --emit-ir writes them (its end
+# label taken right after its loop label)
+word tb-ir-loop
+    with a n in
+        n @ if
+            a @ n @ tb-append ' ' tb-byte a @ n @ tb-append
+        else
+            a @ tb-pv-label ' ' tb-byte
+            a @ 0 >= a @ pv-lmc @ < and if pv-lm @ a @ 8 * + @ else 0 end
+            with v in
+                v @ if "L_for_end_" tb-append v @ 0xffffffff band 1 + tb-dec else "L_?" tb-append end
+            end
+        end
+    end
+end
+
+# e1 e2 -- flag: e1's definition comes before e2's (its file's path, then
+# its place in the file)
+word ir-before?
+    over over lw-rec swap lw-rec
+    with e1 e2 r2 r1 in
+        r1 @ 8 + @ r2 @ 8 + @ == if
+            r1 @ @ r2 @ @ != if r1 @ @ r2 @ @ < ret end
+            # (one place: by name)
+            e1 @ @ e1 @ 8 + @ e2 @ @ e2 @ 8 + @
+            with a1 n1 a2 n2 in
+                0
+                with i in
+                    while i @ n1 @ < i @ n2 @ < and do
+                        a1 @ i @ + c@ a2 @ i @ + c@ != if a1 @ i @ + c@ a2 @ i @ + c@ < ret end
+                        i i @ 1 + !
+                    end
+                end
+                n1 @ n2 @ < ret
+            end
+        end
+        r1 @ 8 + @ dup if file-abs-path str-text else drop 0 0 end
+        r2 @ 8 + @ dup if file-abs-path str-text else drop 0 0 end
+        with a1 n1 a2 n2 in
+            0
+            with i in
+                while i @ n1 @ < i @ n2 @ < and do
+                    a1 @ i @ + c@ a2 @ i @ + c@ != if a1 @ i @ + c@ a2 @ i @ + c@ < ret end
+                    i i @ 1 + !
+                end
+            end
+            n1 @ n2 @ <
+        end
+    end
+end
+
+# --: the words of the program's own files (the definition of each name
+# that is seen, its ops logged), in the order of their places, their ops as
+# l2c's --emit-ir prints them, on stdout
+word ir-print
+    pv-fmn @ 8 * 8 + halloc 0
+    with es ne in
+        0
+        with i in
+            while i @ pv-fmn @ < do
+                pv-fm @ i @ 16 * + @
+                with e in
+                    e @ 32 + @ 0 == e @ 32 + @ 2 == or e @ 112 + @ 16 band 0 == and
+                    if e @ lw-rec 8 + @ own-file? else 0 end
+                    if e @ @ e @ 8 + @ find-name e @ == else 0 end
+                    if e @ lw-rec 40 + @ else 0 end
+                    if
+                        # (in order: an insertion)
+                        ne @
+                        with j in
+                            while j @ 0 > if e @ es @ j @ 1 - 8 * + @ ir-before? else 0 end do
+                                es @ j @ 8 * + es @ j @ 1 - 8 * + @ !
+                                j j @ 1 - !
+                            end
+                            es @ j @ 8 * + e @ !
+                        end
+                        ne ne @ 1 + !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        ct-tb-n @
+        with s in
+            0
+            with i in
+                while i @ ne @ < do
+                    es @ i @ 8 * + @
+                    dup lw-rec
+                    with e r in
+                        "word " tb-append e @ @ e @ 8 + @ tb-append '\n' tb-byte
+                        r @ 16 + @
+                        with p in
+                            while p @ r @ 24 + @ < do
+                                "  " tb-append p @ r @ 16 + @ tb-ir-op '\n' tb-byte
+                                p p @ 48 + !
+                            end
+                        end
+                        "end\n" tb-append
+                    end
+                    i i @ 1 + !
+                end
+            end
+            1 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+        es @ hfree
     end
 end
 
@@ -45541,12 +45772,13 @@ word usage
     "                      and exit" say
     "  --no-dce            emit every word, even ones main never reaches" say
     "  --fast-build        no checks (l2c's: no optimizations either)" say
-    "  -O0..-O3, --no-cache, --no-auto-inline, --no-peephole," say
-    "  --no-folding, --no-loop-unroll, --no-string-dedup, --no-asm-opt, --force," say
-    "  --align, --events-ring N, -v/--verbose N, --temp-dir DIR," say
-    "  --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
-    "                      l2c's (its optimizer, cache and budgets), taken and" say
-    "                      ignored" say
+    "  --emit-ir           print the ops of the program's definitions and exit" say
+    "  -O0..-O3, --no-auto-inline, --no-peephole, --no-folding, --no-loop-unroll," say
+    "  --no-string-dedup, --no-asm-opt" say
+    "                      l2c's optimizer's (not its stack cache; -O3 is -O2)" say
+    "  --no-cache, --force, --align, --dump-cfg, --events-ring N, -v/--verbose N," say
+    "  --temp-dir DIR, --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
+    "                      l2c's (its cache and budgets), taken and ignored" say
     nl
     1 errbuf on @ write-all
     0 exit
@@ -45915,6 +46147,8 @@ word main
                 take @ 7 == a @ c@ '-' == and if take 0 ! end
                 # (--ct-profile's: the next argument, unless an option or a .sl file)
                 take @ 8 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
+                # (--dump-cfg's too, taken and ignored)
+                take @ 9 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
                 a @ n @ "--" s= take @ 0 == and if
                     run-from i @ 1 + !
                     i argc !
@@ -45927,6 +46161,8 @@ word main
                     take 0 !
                 else take @ 8 == if
                     ctp-to a @ !
+                    take 0 !
+                else take @ 9 == if
                     take 0 !
                 else take @ 6 == if
                     take-a @ take-n @ a @ n @ long-value
@@ -45950,11 +46186,14 @@ word main
                         mprof-to "stderr" mprof-ton swap ! ! take 7 !
                     else a @ n @ "--ct-profile" s= if
                         ctp-on 1 ! take 8 !
+                    else a @ n @ "--dump-cfg" s= if
+                        take 9 !
+                    else a @ n @ "--dump-cfg=" starts-with? if
                     else a @ n @ value-option? if
                         take 6 ! take-a a @ ! take-n n @ !
                     else
                         a @ n @ long-option
-                    end end end end
+                    end end end end end end
                 else opt @ 'o' == if
                     n @ 2 == if take 4 ! else out-path a @ 2 + ! end
                 else opt @ 'I' == if
@@ -45991,7 +46230,7 @@ word main
             end
             i i @ 1 + !
         end
-        take @ 0 != take @ 7 != and take @ 8 != and if
+        take @ 0 != take @ 7 != and take @ 8 != and take @ 9 != and if
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" l2s-die
         end
         opt-clean @ if clean-temp end
@@ -46065,6 +46304,8 @@ word main
     drop-unused-macros
     const-refs-announce
     top-form-check
+    # (--emit-ir: the ops printed once the program is read, nothing built)
+    opt-ir @ if ir-print 0 ret end
     # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !
     find-word 0 == opt-lib @ not and if

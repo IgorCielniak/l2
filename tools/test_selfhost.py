@@ -1078,6 +1078,75 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                     self.assertEqual("[info] wrote macro profile to" in actual.stdout,
                                      "[info] wrote macro profile to" in expected.stdout)
 
+    def test_optimizer(self) -> None:
+        """l2c's optimizer: the asm snapshots of the peephole's tests are
+        l2c's expected files (the passes over the ops, the copies of small
+        words, the pass over the code written, l2c's label names), the
+        switches and L2_OPT_DISABLE turn its parts off, and --emit-ir prints
+        the ops as l2c's does."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        from golden_asm import golden_word_asm
+        for name in ("peephole_words", "peephole_literals"):
+            source = ROOT / "tests" / "optimizer" / f"{name}.sl"
+            meta = source.with_suffix(".meta.json")
+            flags = json.loads(meta.read_text())["compile_args"] if meta.exists() else []
+            with self.subTest(snapshot=name):
+                result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), *ASM_STDOUT,
+                                         str(source.name), *flags], cwd=source.parent, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(golden_word_asm(result.stdout, source.read_text()),
+                                 source.with_suffix(".asm.golden").read_text())
+        work = self.tmp / "optimizer"
+        work.mkdir(exist_ok=True)
+        (work / "opt.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            word sq dup * end
+            word sum3 0 3 for r@ + end end
+            word f 1.5 drop 0.1 drop "a\\tb" drop 2 3 + drop 1 if 2 else 3 end drop &sq drop end
+            word g with a b in a @ b @ + end end
+            word h 5 match [1] => 2 [_] => 3 end end
+            word k [ 1 2 ] drop begin 1 again end
+            word w while 1 do 2 drop end 3 for break end end
+            word tw 3 sq puti end
+            word main 3 sq puti cr sum3 puti cr tw cr 0 end
+            """), encoding="utf-8")
+        stdlib = ["-I", str(ROOT / "stdlib")]
+        outputs = {}
+        for options in ([], ["-O0"], ["-O2"], ["--no-peephole"], ["--no-auto-inline"], ["--no-asm-opt"],
+                        ["--no-loop-unroll", "--no-folding"], ["--no-string-dedup"]):
+            with self.subTest(options=options):
+                result = subprocess.run([str(self.boot.stage1), *stdlib, *ASM_STDOUT, "opt.sl", *options],
+                                        cwd=work, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                outputs[" ".join(options)] = result.stdout
+                result = subprocess.run([str(self.boot.stage1), *stdlib, "--run", "opt.sl", "-o", "opt", *options],
+                                        cwd=work, capture_output=True, text=True)
+                self.assertEqual(result.stdout.splitlines()[-3:], ["9", "6", "9"], result.stderr)
+        def body(text: str, word: str) -> str:
+            return text.split(f"\nw_{word}:\n", 1)[1].split("\nw_", 1)[0]
+
+        # (a jmp in tail position, as l2c's at each level, and the copy of
+        # sq, not at -O0)
+        self.assertIn("    jmp w_puti", body(outputs[""], "tw"))
+        self.assertIn("    jmp w_puti", body(outputs["-O0"], "tw"))
+        self.assertNotIn("call w_sq", body(outputs[""], "main"))
+        self.assertIn("call w_sq", body(outputs["-O0"], "main"))
+        self.assertNotEqual(outputs[""], outputs["--no-asm-opt"])
+        env = dict(os.environ, L2_OPT_DISABLE="asm nop,asm self-move,asm trivial-arith,asm thread-jumps,"
+                   "asm jump-to-next,asm unreachable,asm invert-branch,asm label-collapse,asm forward-loads,"
+                   "asm dead-stores,asm blank-runs")
+        result = subprocess.run([str(self.boot.stage1), *stdlib, *ASM_STDOUT, "opt.sl"], cwd=work,
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.stdout, outputs["--no-asm-opt"])
+        for cwd, name in ((work, "opt.sl"), (ROOT / "tests" / "optimizer", "codegen.sl"),
+                          (ROOT / "tests" / "general", "else_if_chains.sl"),
+                          (ROOT / "tests" / "general", "str_test.sl")):
+            with self.subTest(ir=name):
+                expected = subprocess.run([str(L2C), name, "--emit-ir"], cwd=cwd, capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), *stdlib, "-I", str(ROOT), name, "--emit-ir"],
+                                        cwd=cwd, capture_output=True, text=True)
+                self.assertEqual((actual.stdout, actual.returncode), (expected.stdout, expected.returncode))
+
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
         (a compile-time word, the immediate words a macro and the stdlib

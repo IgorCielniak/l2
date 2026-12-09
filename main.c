@@ -49314,7 +49314,9 @@ static bool cli_run_main(CompileTimeVM *vm, Dictionary *dict, StrVec *ct_argv, c
     }
     /* main runs in a child process, as the Python compiler runs it natively:
      * the program's exit (a syscall), a crash or an abort ends the program,
-     * not the compile.  Its exit status is the program's. */
+     * not the compile.  Its exit status is the program's.  Its stderr is
+     * the real one, not the compile's capture of its own messages. */
+    l2_capture_end();
     fflush(NULL);
     /* A failure of the VM itself (an error it reports, then exit()) is a
      * compile error, unlike the program's own exit (the exit syscall, or

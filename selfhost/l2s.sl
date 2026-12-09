@@ -386,6 +386,9 @@ inline word hdr-names 0x200006d0 end    # the C wrappers' names (address,
 inline word hdr-n 0x200006d8 end        # length), for the header
 inline word pres 0x200006e0 end         # inline preserve read
 inline word opt-noart 0x200006e8 end    # --no-artifact: no output
+inline word opt-script 0x200017c0 end   # --script (no [info] line for it)
+inline word info-built 0x200017c8 end   # the [info] built line waits for
+                                        # the program --ct-run-main runs
 inline word opt-ctdepth 0x20000a00 end  # --ct-max-depth (0: 1000)
 inline word opt-dsz 0x20000a08 end      # --stack-size, --rstack-size (0: 8 MiB)
 inline word opt-rsz 0x20000a10 end
@@ -396,6 +399,7 @@ inline word take-a 0x20000a20 end       # an option waiting for its value
 inline word take-n 0x20000a28 end
 inline word opt-ctmain 0x200006f0 end   # --ct-run-main
 inline word opt-leak 0x200006f8 end      # --leak-check, and its ledgers
+inline word lk-issues 0x200017d0 end    # the leak check found leaks
 inline word lk-mem 0x20000700 end        # (see lk-run)
 inline word lk-regs 0x20000708 end      
 inline word lk-scan 0x20000710 end      
@@ -22736,10 +22740,12 @@ word ks-find
             i @ incs entry
             with d in
                 2 for
-                    ct-tb-n @
-                    with s in
+                    # (the loop's count taken before with, whose frame
+                    # r@ would see)
+                    r@ ct-tb-n @
+                    with up s in
                         d @ @ d @ 8 + @ tb-append
-                        r@ 1 == if "../" tb-append end
+                        up @ 1 == if "../" tb-append end
                         "tools/vendor/libkeystone.a" tb-append
                         0 tb-byte
                         ks-lib @ -1 == if
@@ -25866,7 +25872,7 @@ word long-option?
         a @ n @ "--lint" s= if warn-redef 1 ! lint-on 255 ! 1 ret end
         a @ n @ "--check-references" s= if opt-chkref 1 ! 1 ret end
         a @ n @ "--Werror" s= if opt-werror 1 ! 1 ret end
-        a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! 1 ret end
+        a @ n @ "--script" s= if opt-noart 1 ! opt-ctmain 1 ! opt-script 1 ! 1 ret end
         a @ n @ "--emit-tokens" s= if opt-tokens 1 ! 1 ret end
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
         a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
@@ -26997,6 +27003,7 @@ word write-c-header
                     dup obuf @ mark @ + on @ mark @ - write-all
                     sys-close drop
                     on mark @ !
+                    "wrote " hp @ dup strlen info-line
                 end
             end
         end
@@ -28163,6 +28170,7 @@ word lk-run
                     lk-mem @ sys-close drop
                 end
                 lk-report-maps lk-report-fds or
+                dup lk-issues swap !
                 1 asm-tmp drop 1 87 syscall drop
                 if 1 else code @ 0xff band end
             end
@@ -34355,6 +34363,55 @@ end
 
 # --: the assembly written (--emit-asm), or the artifact built from it by
 # nasm and ld (or ar), as l2c builds it
+# --: the assembly also written to <temp-dir>/<stem>.asm (the directory
+# made as needed), as l2c leaves it there for every build
+word write-temp-asm
+    opt-tmp @ dup 0 == if drop "build" c-string drop end
+    dup strlen
+    pool-free @
+    with ta tn start in
+        # (each directory of the path made, as l2c's mkdir_parents)
+        tn @ for
+            ta @ tn @ r@ - + c@ '/' == tn @ r@ - 0 > and if
+                ta @ tn @ r@ - pool-append 0 pool-byte
+                start @ 0x1ed 2 83 syscall drop
+                pool-free start @ !
+            end
+        end
+        ta @ 0x1ed 2 83 syscall drop
+        ta @ tn @ pool-append "/" pool-str input-stem pool-str ".asm" pool-str 0 pool-byte
+        start @ 0x241 420 sys-open
+        dup 0 >= if
+            dup code on @ write-all
+            sys-close drop
+        else
+            drop
+        end
+    end
+end
+
+# a n a2 n2 --: "[info] " a n a2 n2 on a line of stdout, as l2c's
+word info-line
+    ct-tb-n @
+    with a n a2 n2 s in
+        "[info] " tb-append a @ n @ tb-append a2 @ n2 @ tb-append '\n' tb-byte
+        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
+# --: l2c's line for an output built, now or (--ct-run-main) once the
+# program has run
+word info-built-line
+    "built " out-path @ dup strlen info-line
+end
+
+word info-skipped
+    opt-script @ not if
+        "skipped artifact generation (--no-artifact)" 0 0 info-line
+    end
+end
+
 word write-output
     default-output
     opt-cabi @ asm-out @ not and if
@@ -34363,8 +34420,10 @@ word write-output
     asm-out @ if
         out-fd @ code on @ write-all ret
     end
+    write-temp-asm
     opt-asm @ if
-        out-path @ write-code ret
+        out-path @ write-code
+        "wrote " out-path @ dup strlen info-line ret
     end
     0 asm-tmp drop write-code
     out-path @ dup strlen
@@ -34423,6 +34482,7 @@ word write-output
             "the program cannot be built (nasm, ld)" l2s-die
         end
     end
+    opt-ctmain @ if info-built 1 ! else info-built-line end
 end
 
 # addr n --: the path with .o after it, quoted
@@ -34680,7 +34740,10 @@ word main
     sarif-log
     mprof-report
     opt-leak @ if
-        lk-run ret
+        lk-run
+        # (as l2c: no line when the check found leaks)
+        lk-issues @ not if info-skipped end
+        ret
     end
     opt-noart @ not if
         write-output
@@ -34688,8 +34751,12 @@ word main
     end
     # (the program's output is l2s's, unless that is the assembly)
     opt-ctmain @ if
-        asm-out @ if 2 else out-fd @ end run-program ret
+        asm-out @ if 2 else out-fd @ end run-program
+        info-built @ if info-built-line end
+        opt-noart @ if info-skipped end
+        ret
     end
+    opt-noart @ if info-skipped end
     opt-run @ opt-dbg @ or opt-noart @ not and art-kind @ 0 == and opt-asm @ not and if
         run-built
         # (--dbg alone: the compile's status, as l2c's)

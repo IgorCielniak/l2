@@ -25243,6 +25243,9 @@ static int ir_tail_call(IrLower *L, IrBlock *blk) {
     if (blk->term == IRT_RET && blk->insns.len && b->values.data[blk->insns.data[blk->insns.len - 1]].jump)
         return blk->insns.data[blk->insns.len - 1];     /* (`jmp`: always) */
     if (!emit_tail_calls || blk->term != IRT_RET || !blk->insns.len) return -1;
+    /* (locals kept in the frame have their addresses taken: the callee may
+     * read them, and a jump would free the frame first) */
+    if (b->mem_locals && b->nframe_locals) return -1;
     size_t i = blk->insns.len;
     int nres = 0;
     while (i > 0) {

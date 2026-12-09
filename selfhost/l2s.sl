@@ -38996,6 +38996,9 @@ word rt-weak opt-lib @ if ":weak" type end nl end
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
 word epilogue
+    # (--debug: code the compiler makes is <generated>, as l2c's: the source
+    # file's line sequence ends with its words)
+    opt-debug @ if "%line 1+1 \"<generated>\"" say end
     put-aliases
     put-extern-labels
     dict dce-named? if put-syscall end

@@ -94,9 +94,9 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   `tools/gen_diag_codes.py`); `--emit-ir` prints the ops of the definitions of
   the program's own files as l2c's does, once the program is read, and builds
   nothing; `--version` prints l2s's version.
-- The optimizer is l2c's, but for its stack cache and its SSA pass (`-O3` is
-  `-O2`): in a plain build (not `--debug`, `--coverage`, `--annotate-asm`,
-  `--profile`, `--leak-check`, `--check-rstack` or `--check-dstack`) each
+- The optimizer is l2c's, but for its stack cache: in a plain build (not
+  `--debug`, `--coverage`, `--annotate-asm`, `--profile`, `--leak-check`,
+  `--check-rstack` or `--check-dstack`) each
   definition's body is kept as a list of ops and its code is written from them
   once the program is read, after l2c's passes over them in l2c's order and
   with its limits (a `for` loop of a constant count up to 8 rounds unrolled,
@@ -115,6 +115,20 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   names, so `tools/test_optimizer_mutation.py --compiler PATH` runs on l2s.
   Without the stack cache (or with `--no-peephole` or `--no-auto-inline`) the
   code of each op is l2c's code of it with the cache off.
+- `-O3` adds l2c's SSA form, as l2c's: in a plain build with the peephole and
+  the copies of small words on, each definition goes through it (a word whose
+  stack effect it knows takes its arguments and gives its results in
+  registers, called from the others with them), else its code is the ops'
+  as at `-O2`; `--ir-report` says for each what came of it and `--dump-ir`
+  prints the form, and l2c's testing switches (`L2_IR_OFF`, `L2_IR_SKIP`,
+  `L2_IR_REGS`, `L2_IR_NO_REGISTER_CALLS`, `L2_IR_VERIFY`) are taken.  Its
+  code is main.c's, translated into L2 by `tools/gen_l2s_ssa.py`
+  (`selfhost/l2s_ssa_c.sl`, generated: run the tool after changing main.c's
+  SSA section, with pycparser installed), with l2c's structures made from
+  l2s's dictionary and ops by `selfhost/l2s_ssa.sl`.  A definition with code
+  l2s writes as text (a list literal, a `match`, a word's address, a C call)
+  keeps the ops' code, and words l2c would not emit (l2s emits every word) are
+  compiled as well.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   and `--dump-cfg` are taken and ignored.
 - `-h`, `--help` lists them all.

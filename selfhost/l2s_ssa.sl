@@ -1,0 +1,1288 @@
+# l2s's SSA form (-O3): l2c's pass over each definition's ops into a
+# graph of values in SSA form, its passes over that graph, the allocation
+# of registers and the code written from it, with the words called with
+# their arguments in registers (wr_NAME).  The pass is l2c's own code
+# (main.c's "The SSA form" through "Code for the SSA form"), translated
+# into L2 by tools/c2l2.py: l2s_ssa_c.sl, which is not edited by hand.
+# This file is the C world that code sees: its memory model, the C library
+# it calls, and l2c's structures (Word, Definition, Op, EmitContext ...)
+# made from l2s's dictionary and ops.
+#
+# The memory model of the translated code: every scalar is a cell (8
+# bytes, a char 1), a struct a field per cell; scalar locals are a with
+# frame's cells, struct and array locals are on a stack of their own
+# (cstk), globals in a block of memory (cglob).  A 32-bit int is kept
+# sign-extended in its cell (sx32 where C narrows).
+
+inline :asm cstk { lea rax, [rel l2s_vars + 0x3400]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the struct and array locals' stack (its top)
+inline :asm cglob { lea rax, [rel l2s_vars + 0x3408]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the translated code's globals
+inline :asm tx-stk { lea rax, [rel l2s_vars + 0x3410]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the texts being formatted (24 bytes each:
+inline :asm tx-n { lea rax, [rel l2s_vars + 0x3418]
+    sub r12, 8
+    mov [r12], rax
+} ;       # address, length, room), how many
+inline :asm ssa-ctx { lea rax, [rel l2s_vars + 0x3420]
+    sub r12, 8
+    mov [r12], rax
+} ;    # l2c's EmitContext, the Dictionary, the
+inline :asm ssa-dict { lea rax, [rel l2s_vars + 0x3428]
+    sub r12, 8
+    mov [r12], rax
+} ;   # Parser (the definitions), the builder
+inline :asm ssa-parser { lea rax, [rel l2s_vars + 0x3430]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ssa-builder { lea rax, [rel l2s_vars + 0x3438]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ssa-bad { lea rax, [rel l2s_vars + 0x3440]
+    sub r12, 8
+    mov [r12], rax
+} ;    # a word the form cannot take was met: the
+                                        # definition's code is l2s's own
+inline :asm ssa-strs { lea rax, [rel l2s_vars + 0x3448]
+    sub r12, 8
+    mov [r12], rax
+} ;   # each string literal's label (C string), by
+                                        # its number; the room
+inline :asm ssa-scap { lea rax, [rel l2s_vars + 0x3458]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm opt-o3 { lea rax, [rel l2s_vars + 0x3460]
+    sub r12, 8
+    mov [r12], rax
+} ;     # -O3: the SSA form
+inline :asm ssa-ready { lea rax, [rel l2s_vars + 0x3468]
+    sub r12, 8
+    mov [r12], rax
+} ;  # its structures made
+inline :asm ssa-alias { lea rax, [rel l2s_vars + 0x3470]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the definition's merged labels: pairs of label and the one it is
+inline :asm ssa-nalias { lea rax, [rel l2s_vars + 0x3488]
+    sub r12, 8
+    mov [r12], rax
+} ; # their count
+inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the C world's heap: its free blocks by size class,
+inline :asm ca-cur { lea rax, [rel l2s_vars + 0x34b0]
+    sub r12, 8
+    mov [r12], rax
+} ;     # where the next block is carved from the chunk, the
+inline :asm ca-end { lea rax, [rel l2s_vars + 0x34b8]
+    sub r12, 8
+    mov [r12], rax
+} ;     # chunk's end
+inline :asm opt-irrep { lea rax, [rel l2s_vars + 0x3478]
+    sub r12, 8
+    mov [r12], rax
+} ;  # --ir-report: each definition's fate on stderr
+inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480]
+    sub r12, 8
+    mov [r12], rax
+} ; # --dump-ir: the form of each on stderr
+
+# ---- The C model's own operations ------------------------------------------
+
+inline :asm sx8 {
+    movsx rax, byte [r12]
+    mov [r12], rax
+} ;
+inline :asm sx32 {
+    movsxd rax, dword [r12]
+    mov [r12], rax
+} ;
+inline :asm zx32 {
+    mov eax, dword [r12]
+    mov [r12], rax
+} ;
+# x -- n: its trailing zero bits (x not 0)
+inline :asm ctz64 {
+    bsf rax, [r12]
+    mov [r12], rax
+} ;
+
+# n -- (n n + 1) / 2 of n as 64 bits (C's through 128 bits)
+word c-tri_u128
+    dup 1 band if dup 1 + 1 shr * else dup 1 shr swap 1 + * end
+end
+
+# ---- The C library ---------------------------------------------------------
+
+# The C world's heap: a block of up to 1008 bytes is taken from a free list
+# of its size class (16-byte steps, its head included) or carved from a
+# chunk of 1 MiB, and freed onto its list; a larger one is the stdlib's
+# (halloc's, which looks its free list through for each: the form's many
+# small blocks made and freed would make it slow).  The cell before a block
+# holds its class (0: halloc's, its size in the cell before).
+
+# n -- p: n bytes, 16-byte aligned
+word ca-alloc
+    dup 1008 <= if
+        15 + 4 shr 1 +
+        ca-bins @ 0 == if 66 8 * halloc dup 66 8 * 0 fill-bytes ca-bins swap ! end
+        with c in
+            ca-bins @ c @ 8 * + @
+            dup if
+                dup @ ca-bins @ c @ 8 * + swap !
+                ret
+            end
+            drop
+            ca-cur @ c @ 16 * + ca-end @ > if
+                1048592 halloc
+                dup 1048592 + ca-end swap !
+                15 + -16 band ca-cur swap !
+            end
+            ca-cur @
+            dup 8 + c @ !
+            dup c @ 16 * + ca-cur swap !
+            16 +
+        end
+        ret
+    end
+    dup 16 + halloc
+    dup rot !
+    dup 8 + 0 !
+    16 +
+end
+
+# p --
+word ca-free
+    dup 8 - @
+    dup 0 == if drop 16 - hfree ret end
+    with p c in
+        p @ ca-bins @ c @ 8 * + @ !
+        ca-bins @ c @ 8 * + p @ !
+    end
+end
+
+# p n -- p': p's block made n bytes (p itself when it has the room)
+word ca-realloc
+    over 0 == if nip ca-alloc ret end
+    over 8 - @ dup 0 == if drop over 16 - @ else 16 * 16 - end
+    with p n cap in
+        n @ cap @ <= if p @ ret end
+        n @ ca-alloc
+        dup p @ cap @ memmove
+        p @ ca-free
+    end
+end
+
+# size -- p
+word c-xmalloc dup 0 == if drop 8 end ca-alloc end
+# p size -- p
+word c-xrealloc
+    over 0 == if nip c-xmalloc ret end
+    dup 0 == if drop 8 end ca-realloc
+end
+word c-realloc c-xrealloc end
+# p --
+word c-free dup 0 == if drop ret end ca-free end
+# code --
+word c-exit exit end
+
+# p c n -- p (C's memset)
+word c-memset
+    with p c n in
+        p @ n @ c @ fill-bytes
+        p @
+    end
+end
+# d s n -- d
+word c-memcpy
+    with d s n in
+        d @ s @ n @ memmove
+        d @
+    end
+end
+word c-memmove c-memcpy end
+
+# a b n -- r
+word c-memcmp
+    with a b n in
+        0
+        while dup n @ < do
+            a @ over + c@ b @ 2 pick + c@ -
+            dup 0 != if nip ret end
+            drop 1 +
+        end
+        drop 0
+    end
+end
+
+# p c n -- q (0: none)
+word c-memchr
+    with p c n in
+        0
+        while dup n @ < do
+            p @ over + c@ c @ 255 band == if p @ + ret end
+            1 +
+        end
+        drop 0
+    end
+end
+
+# s -- n
+word c-strlen
+    dup
+    while dup c@ 0 != do 1 + end
+    swap -
+end
+
+# a b -- r
+word c-strcmp
+    with a b in
+        begin
+            a @ c@ b @ c@
+            over over != if - ret end
+            drop 0 == if 0 ret end
+            a a @ 1 + ! b b @ 1 + !
+        again
+    end
+end
+
+# a b n -- r
+word c-strncmp
+    with a b n in
+        0
+        while dup n @ < do
+            a @ over + c@ b @ 2 pick + c@
+            over over != if - nip ret end
+            drop 0 == if drop 0 ret end
+            1 +
+        end
+        drop 0
+    end
+end
+
+# c -- c
+word c-tolower dup 'A' >= over 'Z' <= and if 32 + end end
+
+# a b n -- r
+word c-strncasecmp
+    with a b n in
+        0
+        while dup n @ < do
+            a @ over + c@ c-tolower b @ 2 pick + c@ c-tolower
+            over over != if - nip ret end
+            drop 0 == if drop 0 ret end
+            1 +
+        end
+        drop 0
+    end
+end
+# a b -- r
+word c-strncasecmp_all 0x7fffffffffffffff c-strncasecmp end
+
+# s c -- p (0: none; the NUL found for c 0)
+word c-strchr
+    with s c in
+        s @
+        begin
+            dup c@ c @ 255 band == if ret end
+            dup c@ 0 == if drop 0 ret end
+            1 +
+        again
+    end
+end
+
+# s t -- p (0: none)
+word c-strstr
+    with s t in
+        t @ c-strlen
+        with n in
+            s @
+            begin
+                dup t @ n @ c-strncmp 0 == if ret end
+                dup c@ 0 == if drop 0 ret end
+                1 +
+            again
+        end
+    end
+end
+
+# s reject -- n
+word c-strcspn
+    with s r in
+        0
+        while s @ over + c@ dup 0 != if r @ swap c-strchr 0 == else drop 0 end do 1 + end
+    end
+end
+
+word c-isspace dup 32 == swap dup 9 >= swap 13 <= and or end
+word c-isdigit dup '0' >= swap '9' <= and end
+word c-isalpha 32 bor dup 'a' >= swap 'z' <= and end
+word c-isalnum dup c-isdigit swap c-isalpha or end
+
+# c base -- digit (-1: not one)
+word c-digit
+    with c b in
+        c @ c-isdigit if c @ '0' - else
+            c @ c-isalpha if c @ 32 bor 'a' - 10 + else -1 end
+        end
+        dup b @ >= if drop -1 end
+    end
+end
+
+# s endp base -- n (C's strtol, without its overflow)
+word c-strtol
+    with s e b in
+        s @
+        while dup c@ c-isspace do 1 + end
+        0
+        with p neg in
+            p @ c@ '-' == if neg 1 ! p p @ 1 + ! else p @ c@ '+' == if p p @ 1 + ! end end
+            b @ 0 == b @ 16 == or if
+                p @ c@ '0' == p @ 1 + c@ 32 bor 'x' == and p @ 2 + c@ 16 c-digit 0 >= and if
+                    p p @ 2 + ! b 16 !
+                end
+            end
+            b @ 0 == if p @ c@ '0' == if 8 else 10 end b swap ! end
+            0 p @
+            with v q in
+                while q @ c@ b @ c-digit dup 0 >= if v @ b @ * + v swap ! 1 else drop 0 end do
+                    q q @ 1 + !
+                end
+                e @ if e @ q @ p @ == if s @ else q @ end ! end
+                v @ neg @ if 0 swap - end
+            end
+        end
+    end
+end
+# s -- n
+word c-atoi 0 10 c-strtol end
+
+# name -- value (0: none)
+word c-getenv dup c-strlen oa-getenv end
+
+# base n size cmp --: C's qsort (stable: a merge sort)
+word c-qsort
+    with base n size cmp in
+        n @ 2 < if ret end
+        n @ size @ * ca-alloc
+        with tmp in
+            1
+            with w in
+                while w @ n @ < do
+                    0
+                    with lo in
+                        while lo @ n @ < do
+                            lo @ w @ + n @ min lo @ w @ 2 * + n @ min
+                            with mid hi in
+                                lo @ mid @ 0 0
+                                with i j k x in
+                                    i lo @ ! j mid @ ! k lo @ !
+                                    while k @ hi @ < do
+                                        i @ mid @ < if
+                                            j @ hi @ < if
+                                                base @ i @ size @ * + base @ j @ size @ * + cmp @ call sx32 0 <=
+                                            else 1 end
+                                        else 0 end
+                                        if
+                                            tmp @ k @ size @ * + base @ i @ size @ * + size @ memmove
+                                            i i @ 1 + !
+                                        else
+                                            tmp @ k @ size @ * + base @ j @ size @ * + size @ memmove
+                                            j j @ 1 + !
+                                        end
+                                        k k @ 1 + !
+                                    end
+                                end
+                            end
+                            lo lo @ w @ 2 * + !
+                        end
+                    end
+                    base @ tmp @ n @ size @ * memmove
+                    w w @ 2 * !
+                end
+            end
+            tmp @ ca-free
+        end
+    end
+end
+
+# ---- vectors (l2c's VEC_*: data, len, cap) ---------------------------------
+
+# v size --: room for one more element of size bytes
+word vec-room
+    with v s in
+        v @ 8 + @ v @ 16 + @ < if ret end
+        v @ 16 + @ 2 * 8 max
+        with c in
+            v @ @ if v @ @ c @ s @ * ca-realloc else c @ s @ * ca-alloc end
+            dup 0 == if "out of memory" l2s-die end
+            v @ swap !
+            v @ 16 + c @ !
+        end
+    end
+end
+# v x --
+word vec-push
+    over 8 vec-room
+    over dup @ swap 8 + @ 8 * + swap !
+    8 + dup @ 1 + !
+end
+# v x --
+word vec-push-byte
+    over 1 vec-room
+    over dup @ swap 8 + @ + swap c!
+    8 + dup @ 1 + !
+end
+# v src size --
+word vec-push-agg
+    with v s n in
+        v @ n @ vec-room
+        v @ @ v @ 8 + @ n @ * + s @ n @ memmove
+        v @ 8 + dup @ 1 + !
+    end
+end
+# v --
+word vec-init dup 0 ! dup 8 + 0 ! 16 + 0 ! end
+# v --
+word vec-free dup @ c-free vec-init end
+
+# ---- Formatted text (printf's) --------------------------------------------
+# A text is begun (tx-begin), parts appended, and taken (as a C string, into
+# a buffer, written to a file or emitted as a line); texts nest (a part's
+# value may format one of its own).
+
+# -- the text being made
+word tx-top tx-stk @ tx-n @ 1 - 24 * + end
+
+word tx-begin
+    tx-stk @ 0 == if tx-stk 64 24 * ca-alloc ! tx-stk @ 64 24 * 0 fill-bytes end
+    tx-n @ 64 >= if "texts formatted inside each other too deep" l2s-die end
+    tx-n tx-n @ 1 + !
+    tx-top 8 + 0 !
+end
+
+# a n --
+word tx-append
+    tx-top
+    with a n t in
+        t @ 8 + @ n @ + t @ 16 + @ > if
+            t @ 8 + @ n @ + 2 * 64 max
+            with c in
+                t @ @ if t @ @ c @ ca-realloc else c @ ca-alloc end
+                t @ swap !
+                t @ 16 + c @ !
+            end
+        end
+        t @ @ t @ 8 + @ + a @ n @ memmove
+        t @ 8 + dup @ n @ + !
+    end
+end
+
+# c --
+word tx-char
+    with c in
+        c tx-top drop 1 tx-append
+    end
+end
+
+# u --: in decimal, unsigned
+word tx-uint
+    dup 10 u< if '0' + tx-char ret end
+    dup 10 u/ tx-uint 10 u% '0' + tx-char
+end
+# n --
+word tx-int
+    dup 0 < if '-' tx-char 0 swap - end
+    tx-uint
+end
+# u --: in hex (lower case)
+word tx-hex
+    dup 16 u< if hex-digit tx-char ret end
+    dup 4 shr tx-hex 15 band hex-digit tx-char
+end
+# s --: a C string ((null) for 0)
+word tx-cstr
+    dup 0 == if drop "(null)" tx-append ret end
+    dup c-strlen tx-append
+end
+
+# -- s: the text as a C string
+word tx-string
+    tx-top
+    with t in
+        t @ 8 + @ 1 + ca-alloc
+        dup t @ @ t @ 8 + @ memmove
+        dup t @ 8 + @ + 0 c!
+    end
+    tx-n tx-n @ 1 - !
+end
+# buf size -- n: as snprintf
+word tx-into
+    tx-top
+    with b s t in
+        s @ 0 > if
+            b @ t @ @ t @ 8 + @ s @ 1 - min memmove
+            b @ t @ 8 + @ s @ 1 - min + 0 c!
+        end
+        t @ 8 + @
+    end
+    tx-n tx-n @ 1 - !
+end
+# f -- n: as fprintf (f: 1 stdout, else stderr)
+word tx-write
+    tx-top
+    with f t in
+        f @ 1 == if 1 else 2 end t @ @ t @ 8 + @ write-all
+        t @ 8 + @
+    end
+    tx-n tx-n @ 1 - !
+end
+
+# ---- sscanf ----------------------------------------------------------------
+# Of the conversions l2c's code uses: %d, %li (with C's prefixes: 0x, 0),
+# %c, %N[set] (ranges as a-z), %n, and the format's spaces (any white space,
+# none too) and other bytes (themselves).
+
+# s fmt args ... n -- count (-1: the input ended before the first)
+word c-sscanf
+    with n in
+        n @ 8 * 8 + ca-alloc
+        with args in
+            n @ for
+                args @ r@ 1 - 8 * + swap !
+            end
+            args @
+        end
+    end
+    0 0 0 0 0 0 0 0 0 0
+    with s f args ai count failed p width conv ss se d k in
+        p s @ !
+        begin
+            f @ c@ 0 == if break end
+            f @ c@ c-isspace if
+                while p @ c@ c-isspace do p p @ 1 + ! end
+                f f @ 1 + !
+                continue
+            end
+            f @ c@ '%' != if
+                p @ c@ f @ c@ != if break end
+                p p @ 1 + ! f f @ 1 + !
+                continue
+            end
+            f f @ 1 + !
+            width 0 !
+            while f @ c@ c-isdigit do width width @ 10 * f @ c@ '0' - + ! f f @ 1 + ! end
+            while f @ c@ 'l' == f @ c@ 'h' == or do f f @ 1 + ! end
+            conv f @ c@ !
+            f f @ 1 + !
+            conv @ 'n' == if
+                args @ ai @ 8 * + @ p @ s @ - !
+                ai ai @ 1 + !
+                continue
+            end
+            p @ c@ 0 == if count @ 0 == if count -1 ! end break end
+            conv @ 'c' == if
+                args @ ai @ 8 * + @ p @ c@ c!
+                p p @ 1 + ! ai ai @ 1 + ! count count @ 1 + !
+                continue
+            end
+            conv @ 'd' == conv @ 'i' == or if
+                d p @ !
+                p @ p conv @ 'd' == if 10 else 0 end c-strtol
+                p @ d @ == if drop break end
+                args @ ai @ 8 * + @ swap !
+                ai ai @ 1 + ! count count @ 1 + !
+                continue
+            end
+            conv @ '[' != if break end
+            ss f @ !
+            while f @ c@ ']' != do f f @ 1 + ! end
+            se f @ !
+            f f @ 1 + !
+            d args @ ai @ 8 * + @ !
+            k 0 !
+            while
+                width @ 0 == k @ width @ < or if p @ c@ ss @ se @ c-in-set else 0 end
+            do
+                d @ k @ + p @ c@ c!
+                p p @ 1 + ! k k @ 1 + !
+            end
+            k @ 0 == if break end
+            d @ k @ + 0 c!
+            ai ai @ 1 + ! count count @ 1 + !
+        again
+        args @ ca-free
+        count @
+    end
+end
+
+# c set end -- flag: c is in the set [set, end) (ranges as a-z)
+word c-in-set
+    with c s e in
+        c @ 0 == if 0 ret end
+        while s @ e @ < do
+            s @ 2 + e @ < if s @ 1 + c@ '-' == else 0 end if
+                c @ s @ c@ >= c @ s @ 2 + c@ <= and if 1 ret end
+                s s @ 3 + !
+            else
+                s @ c@ c @ == if 1 ret end
+                s s @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# ---- l2c's structures, made from l2s's ------------------------------------
+
+# addr n -- s: a C string of the bytes (a copy)
+word c-str-of
+    with a n in
+        n @ 1 + ca-alloc
+        dup a @ n @ memmove
+        dup n @ + 0 c!
+    end
+end
+
+# s -- s: a copy of a C string
+word c-str-of-cstr dup c-strlen c-str-of end
+
+# size -- p: zeroed memory
+word c-zalloc dup ca-alloc dup rot 0 fill-bytes end
+
+# entry -- s: its name as a C string
+word ssa-name dup @ swap 8 + @ c-str-of end
+
+# entry fx --: a StackEffect of the entry's declared (or commented) effect
+word ssa-fx
+    with e fx in
+        e @ fx-decl
+        fx @ StackEffect.comment + fd-c @ !
+        fx @ StackEffect.exact + fd-x @ !
+        fx @ StackEffect.has_in + fd-hi @ !
+        fx @ StackEffect.has_out + fd-ho @ !
+        fx @ StackEffect.in + fd-in @ !
+        fx @ StackEffect.out + fd-out @ !
+    end
+end
+
+# k -- s: string literal k's bytes as the C string l2c's op holds (a NUL
+# as 0xff), after a header of a mark and k (so its label is found again)
+word ssa-string
+    with k in
+        k @ strings entry dup @ swap 8 + @
+        with a n in
+            n @ 17 + ca-alloc
+            with h in
+                h @ 0x5353415f4c495431 !
+                h @ 8 + k @ !
+                h @ 16 + a @ n @ memmove
+                h @ 16 + n @ + 0 c!
+                h @ 16 +
+            end
+            0
+            with s i in
+                while i @ n @ < do
+                    s @ i @ + c@ 0 == if s @ i @ + 255 c! end
+                    i i @ 1 + !
+                end
+                s @
+            end
+        end
+    end
+end
+
+# n -- n': the label n stands for (itself unless merged into a later one)
+word ssa-unalias
+    0
+    with l i in
+        while i @ ssa-nalias @ < do
+            ssa-alias @ i @ 16 * + @ l @ == if
+                ssa-alias @ i @ 16 * + 8 + @ ret
+            end
+            i i @ 1 + !
+        end
+        l @
+    end
+end
+
+# n -- s: label n's name ("L" and the number of the label it stands for;
+# not l2c's names, which two of l2s's labels can share)
+word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
+
+# p n --: the labels of ops p (n of them) that l2c's parser does not have,
+# merged into the label that follows (an if's end label in an else-chain
+# that ends at the chain's own: l2s's label unnamed in l2c's names)
+word ssa-aliases
+    with p n in
+        ssa-nalias 0 !
+        ssa-alias @ dup if ca-free else drop end
+        n @ 16 * 16 + ca-alloc ssa-alias swap !
+        n @ 1 -
+        with i in
+            while i @ 0 > do
+                p @ i @ 1 - 32 * +
+                with o in
+                    o @ @ 10 == if p @ i @ 32 * + @ 10 == else 0 end if
+                        o @ 8 + @
+                        with l in
+                            l @ 0 >= l @ pv-lmc @ < and if pv-lm @ l @ 8 * + @ else 0 end 0 == if
+                                ssa-alias @ ssa-nalias @ 16 * + l @ !
+                                ssa-alias @ ssa-nalias @ 16 * + 8 + p @ i @ 32 * + 8 + @ ssa-unalias !
+                                ssa-nalias ssa-nalias @ 1 + !
+                            end
+                        end
+                    end
+                end
+                i i @ 1 - !
+            end
+        end
+    end
+end
+
+# o def -- flag: rc op o as an l2c op pushed on the definition's body (0:
+# one the form does not take)
+word ssa-op
+    with o def in
+        o @ @ Op.size c-zalloc
+        with k op in
+            k @ 4 == k @ 15 == or if op @ ca-free 1 ret end
+            k @ 3 == if
+                op @ Op.kind + 0 !
+                op @ Op.lit_kind + o @ 24 + @ 2 == if 1 else 0 end !
+                op @ Op.data + o @ 8 + @ !
+            else k @ 16 == if
+                op @ Op.kind + 0 !
+                op @ Op.lit_kind + 2 !
+                op @ Op.data + o @ 8 + @ ssa-string !
+            else k @ 7 == if
+                op @ Op.kind + 1 !
+                op @ Op.data + o @ 8 + @ o @ 16 + @ c-str-of !
+            else k @ 17 == if
+                op @ Op.kind + 1 !
+                op @ Op.data + tx-begin "__wl_" tx-append o @ 8 + @ tx-int "_" tx-append o @ 16 + @ tx-int tx-string !
+            else k @ 18 == if
+                op @ Op.kind + 1 !
+                op @ Op.data + tx-begin "__with_enter_" tx-append o @ 8 + @ tx-int tx-string !
+            else k @ 19 == if
+                op @ Op.kind + 1 !
+                op @ Op.data + "__with_leave" c-str-of !
+            else k @ 8 == if
+                op @ Op.kind + 2 !
+                op @ Op.data + o @ 8 + @ ssa-label !
+            else k @ 9 == if
+                op @ Op.kind + 3 !
+                op @ Op.data + o @ 8 + @ ssa-label !
+            else k @ 10 == if
+                o @ 8 + @ dup ssa-unalias != if op @ ca-free 1 ret end
+                op @ Op.kind + 4 !
+                op @ Op.data + o @ 8 + @ ssa-label !
+            else k @ 11 == k @ 12 == or if
+                op @ Op.kind + k @ 11 == if 5 else 6 end !
+                op @ Op.data + o @ 8 + @ ssa-label !
+                op @ Op.data + 8 + o @ 16 + @ ssa-label !
+            else k @ 13 == if
+                op @ Op.kind + 7 !
+            else k @ 14 == if
+                op @ Op.kind + 11 !
+            else
+                op @ ca-free 0 ret
+            end end end end end end end end end end end end
+            def @ Definition.body + op @ Op.size vec-push-agg
+            op @ ca-free
+            1
+        end
+    end
+end
+
+# entry -- Definition: the definition of a word of code, its ops l2c's
+word ssa-def-make
+    Definition.size c-zalloc
+    with e d in
+        d @ Definition.name + e @ ssa-name !
+        d @ Definition.l2s_entry + e @ !
+        e @ 112 + @
+        with f in
+            d @ Definition.immediate + f @ 1 band 0 != !
+            d @ Definition.compile_only + f @ 4 band 0 != !
+            d @ Definition.preserve_def + f @ 512 band 0 != !
+        end
+        d @ Definition.inline_def + e @ 32 + @ 2 == !
+        e @ d @ Definition.fx + ssa-fx
+        e @ rc-rec dup @ swap 8 + @
+        with p n in
+            # (the definition's label first)
+            n @ 0 == if 1 else p @ @ 4 != end if
+                d @ Definition.l2s_refused + 100 !
+            end
+            p @ n @ ssa-aliases
+            0
+            with i in
+                while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
+                    p @ i @ 32 * + d @ ssa-op not if
+                        # (the kind of the op, plus 1: the reason given)
+                        d @ Definition.l2s_refused + p @ i @ 32 * + @ 1 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+        d @
+    end
+end
+
+# entry -- AsmDefinition
+word ssa-asm-make
+    AsmDefinition.size c-zalloc
+    with e d in
+        d @ AsmDefinition.name + e @ ssa-name !
+        d @ AsmDefinition.l2s_entry + e @ !
+        d @ AsmDefinition.body + e @ 120 + @ dup if 8 + else drop "" drop end !
+        e @ 112 + @
+        with f in
+            d @ AsmDefinition.immediate + f @ 1 band 0 != !
+            d @ AsmDefinition.compile_only + f @ 4 band 0 != !
+            d @ AsmDefinition.inline_def + f @ 128 band 0 != !
+            d @ AsmDefinition.preserve_def + f @ 512 band 0 != !
+        end
+        e @ d @ AsmDefinition.fx + ssa-fx
+        d @
+    end
+end
+
+# addr n prefix-addr prefix-n -- flag
+word ssa-starts?
+    with a n pa pn in
+        pn @ n @ > if 0 ret end
+        a @ pn @ pa @ pn @ s=
+    end
+end
+
+# s -- n flag: the decimal number at s, and whether one was there
+word ssa-num
+    0 0
+    with s v k in
+        while s @ k @ + c@ c-isdigit do v v @ 10 * s @ k @ + c@ '0' - + ! k k @ 1 + ! end
+        v @ k @ 0 >
+    end
+end
+
+# name word -- flag: the word made for one of l2c's with words (their names
+# l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL)
+word ssa-with-word
+    0 0 0
+    with s w a n body in
+        s @ a swap !
+        n s @ c-strlen !
+        a @ n @ "__with_leave" s= if
+            w @ Word.with_op + 2 !
+            body "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop !
+        else a @ n @ "__with_enter_" ssa-starts? if
+            a @ 13 + ssa-num not if drop 0 ret end
+            w @ Word.with_op + 1 !
+            w @ Word.with_a + over !
+            tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
+            body tx-string !
+        else a @ n @ "__wl_" ssa-starts? if
+            a @ 5 + ssa-num not if drop 0 ret end
+            w @ Word.with_a + over !
+            a @ 5 +
+            while dup c@ '_' != do 1 + end
+            1 + ssa-num not if 2drop 0 ret end
+            w @ Word.with_b + over !
+            w @ Word.with_op + 3 !
+            with lv q in
+                tx-begin
+                lv @ 0 == if
+                    "    lea rax, [rbp - " tx-append
+                else
+                    "    mov rax, rbp\n" tx-append
+                    lv @ for "    mov rax, [rax]\n" tx-append end
+                    "    lea rax, [rax - " tx-append
+                end
+                q @ 1 + 8 * tx-int "]\n    sub r12, 8\n    mov [r12], rax\n" tx-append
+                body tx-string !
+            end
+        else
+            0 ret
+        end end end
+        AsmDefinition.size c-zalloc
+        dup AsmDefinition.name + s @ !
+        dup AsmDefinition.body + body @ !
+        w @ Word.asm_def + swap !
+        1
+    end
+end
+
+# dict name -- Word: l2c's dictionary_lookup (a name not known: a word the
+# form refuses)
+word c-dictionary_lookup
+    nip
+    ssa-dict @ over strmap_get dup if nip ret end drop
+    c-str-of-cstr
+    Word.size c-zalloc
+    with s w in
+        w @ Word.name + s @ !
+        ssa-dict @ s @ w @ strmap_set
+        s @ dup c-strlen find-name
+        with e in
+            e @ 0 == if
+                s @ w @ ssa-with-word not if w @ Word.l2s_refused + 1 ! end
+                w @ ret
+            end
+            w @ Word.l2s_entry + e @ !
+            e @ 112 + @ e @ 32 + @
+            with f k in
+                w @ Word.immediate + f @ 1 band 0 != !
+                w @ Word.compile_only + f @ 4 band 0 != !
+                w @ Word.noinline + f @ 0x40000000 band 0 != !
+                e @ extern? if
+                    e @ 40 + @
+                    with sig in
+                        sig @ 24 + @ if w @ Word.l2s_refused + 1 ! w @ ret end
+                        w @ Word.is_extern + 1 !
+                        w @ Word.extern_ret_type + sig @ @ 0 == if "void" else "long" end drop !
+                        w @ Word.extern_arg_count + sig @ 8 + @ !
+                        w @ Word.extern_inputs + sig @ 8 + @ !
+                        w @ Word.extern_outputs + sig @ @ 0 != !
+                        w @ Word.extern_variadic + sig @ 16 + @ 0 != !
+                    end
+                    w @ ret
+                end
+                e @ dict == s @ "syscall" drop c-strcmp 0 == and if
+                    w @ Word.asm_def + g_builtin_syscall_def @ !
+                    w @ ret
+                end
+                k @ 0 == f @ 16 band 0 != and if
+                    w @ Word.asm_def + e @ ssa-asm-make !
+                    w @ Word.inline_def + f @ 128 band 0 != !
+                    w @ ret
+                end
+                k @ 0 == k @ 2 == or if
+                    w @ Word.definition + e @ ssa-def-make !
+                    w @ Word.inline_def + k @ 2 == !
+                    w @ ret
+                end
+                w @ Word.l2s_refused + 1 !
+                w @
+            end
+        end
+    end
+end
+
+# ctx name -- label: l2c's emit_word_label (w_ and the name mangled as
+# l2s's labels are)
+word c-emit_word_label
+    nip
+    tx-begin "w_" tx-append
+    dup c-strlen 0
+    with a n i in
+        n @ 0 == if "a" tx-append tx-string ret end
+        a @ c@ c-isdigit if "_" tx-append end
+        while i @ n @ < do
+            a @ i @ + c@
+            dup alnum? over '_' == or if
+                tx-char
+            else
+                '_' tx-char dup 4 shr hex-digit tx-char 15 band hex-digit tx-char
+            end
+            i i @ 1 + !
+        end
+    end
+    tx-string
+end
+
+# ctx s -- label: a string literal's label (S and its number)
+word c-emit_string_literal
+    nip
+    with s in
+        s @ 16 - @ 0x5353415f4c495431 != if
+            ssa-bad 1 ! "S0" drop ret
+        end
+        s @ 8 - @
+        with k in
+            # (one label string for each literal, as l2c's: its form takes
+            # two addresses of one literal for one value)
+            k @ ssa-scap @ >= if
+                k @ 1 + 2 * 256 max
+                with c in
+                    ssa-strs @ if ssa-strs @ c @ 8 * ca-realloc else c @ 8 * ca-alloc end
+                    ssa-strs swap !
+                    ssa-strs @ ssa-scap @ 8 * + c @ ssa-scap @ - 8 * 0 fill-bytes
+                    ssa-scap c @ !
+                end
+            end
+            ssa-strs @ k @ 8 * + @ dup if ret end
+            drop tx-begin "S" tx-append k @ tx-int tx-string
+            dup ssa-strs @ k @ 8 * + swap !
+        end
+    end
+end
+
+# builder line --: the line kept in the builder's text (the form reads
+# back what it wrote), written out once the definition's code is done
+word c-emit_line c-str-of-cstr swap FunctionEmitter.text + @ swap vec-push end
+
+# builder from --: the output written since from (by l2s's own code) moved
+# into the builder's lines
+word ssa-capture
+    with bld from in
+        obuf @ from @ +
+        with p in
+            while p @ obuf @ on @ + < do
+                p @ obuf @ on @ + line-end
+                with q in
+                    bld @ FunctionEmitter.text + @ p @ q @ p @ - c-str-of vec-push
+                    p q @ 1 + !
+                end
+            end
+        end
+        on from @ !
+    end
+end
+
+# builder --: its lines written out
+word ssa-flush
+    FunctionEmitter.text + @
+    with t in
+        0
+        while dup t @ 8 + @ < do
+            t @ @ over 8 * + @ ssa-say
+            1 +
+        end
+        drop
+        t @ 8 + 0 !
+    end
+end
+
+# ctx name --: (l2s declares its externs where they are defined)
+word c-emit_extern 2drop end
+
+# ctx builder word --: the call of a C function, its arguments on the
+# data stack (a variadic one's count of extra arguments in the context's
+# pending_va, as the literal l2s's call takes back)
+word c-emit_extern_call
+    with ctx bld w in
+        w @ Word.l2s_entry + @
+        dup 40 + @ 16 + @ if
+            lit-end on @ ! lit-at on @ ! lit-val ctx @ EmitContext.pending_va + @ !
+        end
+        on @ swap put-extern-call
+        bld @ swap ssa-capture
+    end
+end
+
+# ctx builder def skip --: an :asm word's body copied
+word c-emit_asm_inline_from
+    with ctx bld d skip in
+        on @
+        d @ AsmDefinition.l2s_entry + @
+        dup if
+            rc-asm-copy
+        else
+            drop
+            d @ AsmDefinition.body + @
+            begin
+                dup c@ 0 == if drop break end
+                dup
+                while dup c@ dup 0 != swap '\n' != and do 1 + end
+                over over swap - rot swap type nl
+                dup c@ if 1 + end
+            again
+        end
+        bld @ swap ssa-capture
+    end
+end
+
+word c-ct_word_bare_operator drop 0 end
+word c-rt_match_plan_of "l2s: a runtime match in the SSA form" l2s-die end
+
+# ---- The form at work: each definition's code -----------------------------
+
+# -- flag: the SSA form writes the definitions' code: -O3 of an optimized
+# plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline, the
+# debug build, coverage or the stack checks)
+word ssa-on?
+    opt-o3 @ not if 0 ret end
+    opt-o0 @ opt-noai @ or if 0 ret end
+    opt-nopass @ 2 band if 0 ret end
+    opt-debug @ opt-cov @ or opt-rs @ or opt-ds @ or if 0 ret end
+    rc-plain?
+end
+
+# s --: a line of the output
+word ssa-say dup c-strlen type nl end
+
+# --: the C world and l2c's structures made, the effects found by the stack
+# check given (l2c's g_fx_exact), the words called with their arguments in
+# registers chosen
+word ssa-setup
+    ssa-ready @ if ret end
+    ssa-ready 1 !
+    cstk 8388608 ca-alloc !
+    cglob-init
+    EmitContext.size c-zalloc ssa-ctx swap !
+    StrMap.size c-zalloc ssa-dict swap !
+    ssa-dict @ strmap_init
+    ssa-ctx @ EmitContext.dictionary + ssa-dict @ !
+    Parser.size c-zalloc ssa-parser swap !
+    ssa-parser @ Parser.dictionary + ssa-dict @ !
+    FunctionEmitter.size c-zalloc ssa-builder swap !
+    ssa-builder @ FunctionEmitter.text + 24 c-zalloc !
+    emit_inline_ops rc-inline-ops !
+    emit_tail_calls opt-leak @ not !
+    emit_no_string_dedup opt-nodedup @ !
+    g_ir_enabled 1 !
+    g_ir_report opt-irrep @ !
+    g_ir_dump opt-irdump @ !
+    stdout 1 !
+    # (l2c's built-in syscall: l2s's first word)
+    AsmDefinition.size c-zalloc
+    dup AsmDefinition.name + "syscall" drop !
+    dup AsmDefinition.body + dict 120 + @ 8 + !
+    g_builtin_syscall_def swap !
+    g_fx_exact strmap_init
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 80 + @ opt-nofx @ not and if
+                    e @ fx-rec
+                    with r in
+                        r @ @ 0 != r @ 8 + @ 1 == and r @ 40 + @ 0 == and if
+                            Fx.size c-zalloc
+                            dup Fx.kind + 1 !
+                            dup Fx.net + r @ 16 + @ !
+                            dup Fx.needs + r @ 24 + @ !
+                            g_fx_exact e @ ssa-name rot strmap_set
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+        # (the definitions written, in their order: l2c's forms)
+        i 0 !
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 80 + @ e @ 88 + @ 0 >= and e @ extern? not and if
+                    ssa-dict @ e @ ssa-name c-dictionary_lookup
+                    with w in
+                        w @ Word.l2s_entry + @ e @ == if
+                            w @ Word.definition + @ if
+                                Form.size c-zalloc
+                                dup Form.kind + 0 !
+                                dup Form.ptr + w @ Word.definition + @ !
+                                ssa-parser @ Parser.module + over Form.size vec-push-agg
+                                ca-free
+                            else w @ Word.asm_def + @ if
+                                Form.size c-zalloc
+                                dup Form.kind + 1 !
+                                dup Form.ptr + w @ Word.asm_def + @ !
+                                ssa-parser @ Parser.module + over Form.size vec-push-agg
+                                ca-free
+                            end end
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
+end
+
+# rw lab --: a word with a register body: its cells moved into the
+# registers, its body called, its results put back (as l2c's)
+word ssa-reg-stub
+    with rw lab in
+        0
+        with k in
+            while k @ rw @ IrRegWord.in + @ < do
+                tx-begin "    mov " tx-append
+                k @ 0 == if "rdi" else k @ 1 == if "rsi" else k @ 2 == if "rdx" else k @ 3 == if "rcx"
+                else k @ 4 == if "r8" else "r9" end end end end end tx-append
+                ", [r12 + " tx-append k @ 8 * tx-int "]" tx-append tx-string ssa-say
+                k k @ 1 + !
+            end
+            tx-begin "    call wr_" tx-append lab @ 2 + tx-cstr tx-string ssa-say
+            k 0 !
+            while k @ rw @ IrRegWord.out + @ < do
+                tx-begin "    mov [r12 + " tx-append rw @ IrRegWord.in + @ 1 - k @ - 8 * tx-int "], " tx-append
+                k @ 0 == if "rax" else k @ 1 == if "rdx" else k @ 2 == if "rcx" else "rsi" end end end tx-append
+                tx-string ssa-say
+                k k @ 1 + !
+            end
+            rw @ IrRegWord.in + @ rw @ IrRegWord.out + @ -
+            dup 0 > if tx-begin "    add r12, " tx-append dup 8 * tx-int tx-string ssa-say end
+            dup 0 < if tx-begin "    sub r12, " tx-append dup 0 swap - 8 * tx-int tx-string ssa-say end
+            drop
+            "    ret" say
+        end
+    end
+end
+
+# entry -- flag: the definition's code written by the SSA form, and the
+# pass over it (0: nothing written, the form does not take it)
+word ssa-emit
+    ssa-setup
+    on @ 0 0 0
+    with e o0 w d rw in
+        e @ @ e @ 8 + @ "_start" s= if 0 ret end
+        ssa-dict @ e @ ssa-name c-dictionary_lookup w swap !
+        w @ Word.definition + @ d swap !
+        d @ 0 == if 0 ret end
+        d @ Definition.l2s_entry + @ e @ != if 0 ret end
+        # (one l2s keeps: only its fate told, with --ir-report)
+        d @ Definition.l2s_refused + @ if
+            g_ir_report @ if
+                ssa-ctx @ d @ ssa-builder @ ir_emit_word drop
+                ssa-builder @ ssa-flush on o0 @ !
+            end
+            0 ret
+        end
+        # (its label: the first op)
+        e @ rc-rec @ rc-emit-op
+        ssa-bad 0 !
+        g_ir_reg d @ Definition.name + @ strmap_get rw swap !
+        rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
+            rw @ ssa-ctx @ d @ Definition.name + @ c-emit_word_label ssa-reg-stub
+            1
+        else
+            ssa-ctx @ d @ ssa-builder @ ir_emit_word
+            ssa-builder @ ssa-flush
+        end
+        ssa-bad @ if drop 0 end
+        not if on o0 @ ! 0 ret end
+        o0 @ ao-region
+        rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
+            on @
+            ssa-ctx @ d @ ssa-builder @ ir_emit_register_body
+            ssa-builder @ ssa-flush
+            ssa-bad @ if "l2s: a register body the SSA form could not write" l2s-die end
+            ao-region
+        end
+        1
+    end
+end
+
+# entry --: a definition's code (its ops' or, -O3, the SSA form's) and the
+# pass over it
+word rc-slot
+    ssa-on? if dup ssa-emit if drop ret end end
+    on @ swap rc-emit ao-region
+end
+
+import l2s_ssa_c.sl

@@ -28831,6 +28831,8 @@ word long-option?
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
         a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
         a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
+        a @ n @ "--ir-report" s= if opt-irrep 1 ! 1 ret end
+        a @ n @ "--dump-ir" s= if opt-irdump 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
         a @ n @ "--force" s= a @ n @ "--align" s= or if
             1 ret
@@ -41106,7 +41108,7 @@ word rc-assemble
             rc-slots @ i @ 24 * +
             with s in
                 code prev @ + s @ @ prev @ - put-bytes
-                s @ 16 + @ dup 88 + @ 0 >= if on @ swap rc-emit ao-region else drop end
+                s @ 16 + @ dup 88 + @ 0 >= if rc-slot else drop end
                 prev s @ 8 + @ !
             end
             i i @ 1 + !
@@ -46735,7 +46737,11 @@ word usage
     "  --emit-ir           print the ops of the program's definitions and exit" say
     "  -O0..-O3, --no-auto-inline, --no-peephole, --no-folding, --no-loop-unroll," say
     "  --no-string-dedup, --no-asm-opt" say
-    "                      l2c's optimizer's (not its stack cache; -O3 is -O2)" say
+    "                      l2c's optimizer's (not its stack cache; -O3 its SSA form)" say
+    "  --dump-ir           -O3: print each word's SSA form, with the registers given" say
+    "                      to its values" say
+    "  --ir-report         -O3: say for each word whether it went through the SSA" say
+    "                      form, or why not" say
     "  --no-cache, --force, --align, --dump-cfg, --events-ring N, -v/--verbose N," say
     "  --temp-dir DIR, --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
     "                      l2c's (its cache and budgets), taken and ignored" say
@@ -47177,10 +47183,10 @@ word main
                 else opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
                 else opt @ 'O' == n @ 3 == and if
-                    # (l2c's optimizer levels; -O3's SSA form is l2c's
-                    # alone: here -O2)
+                    # (l2c's optimizer levels; -O3: -O2 and the SSA form)
                     a @ 2 + c@ '0' == if opt-nopass 7 ! opt-o0 1 ! end
                     a @ 2 + c@ '2' == a @ 2 + c@ '3' == or if opt-o2 1 ! end
+                    a @ 2 + c@ '3' == if opt-o3 1 ! end
                 else opt @ 0 != if
                     ct-tb-n @
                     with s in
@@ -47337,3 +47343,6 @@ word main
     end
     0
 end
+
+# -O3's SSA form (l2c's, translated)
+import l2s_ssa.sl

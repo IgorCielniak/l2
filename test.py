@@ -1232,6 +1232,7 @@ class TestRunner:
             with open(lib_path.parent / "libl2s.lock", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 sources = [self.root / "selfhost" / "libl2s.sl", self.root / "selfhost" / "l2s.sl",
+                           self.root / "selfhost" / "l2s_ssa.sl", self.root / "selfhost" / "l2s_ssa_c.sl",
                            self.root / "selfhost" / "l2s"]
                 newest = max((p.stat().st_mtime_ns for p in sources if p.exists()), default=0)
                 stale = not lib_path.exists() or not so_path.exists() or min(

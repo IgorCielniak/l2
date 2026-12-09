@@ -5472,7 +5472,7 @@ word call-sites
                             e @ 96 + @ 0 == if e @ @ e @ 8 + @ find-name e @ == else 0 end
                             # (a word made compile-only by a compile-only word in
                             # it is checked: a runtime word, as l2c's)
-                            if e @ lw-rec 40 + @ e @ 112 + @ 4 band 0 == i @ 48 * taints + 40 + @ 1 == or and reached i @ + c@ 0 != and else 0 end
+                            if e @ lw-rec 40 + @ e @ 112 + @ 4 band 0 == i @ 48 * taints + 40 + @ 1 == or e @ 112 + @ 0x4000000 band 0 != or and reached i @ + c@ 0 != and else 0 end
                             if e @ pass @ call-sites-of end
                         end
                         i i @ 1 + !
@@ -18115,12 +18115,12 @@ word ct-token
     end
     drop
     tok @ c@ '$' == tok-len @ 1 > and cg-mdepth @ 0 > and if
-        "binding" pv-cop-add
+        pv-cop-binding
         24 tok @ 1 + tok-len @ 1 - bind-ref cg-op ret
     end
     tok @ c@ '$' == tok-len @ 1 > and if
         tok @ 1 + tok-len @ 1 - ct-find-param dup -1 != if
-            "binding" pv-cop-add
+            pv-cop-binding
             10 swap cg-op ret
         end
         drop
@@ -37252,6 +37252,24 @@ word pv-clab
     pv-lab @ dup 1 + pv-lab swap !
 end
 
+# --: a binding's line of the body's ops (with --preview): "binding", then
+# after a byte 2 its name (--emit-ir's; the preview's line ends before it)
+word pv-cop-binding
+    opt-prev @ pv-c? and if
+        ct-tb-n @ "binding" tb-append 2 tb-byte tok @ 1 + tok-len @ 1 - tb-append pv-cop-made
+    end
+end
+
+# addr n -- addr n': a line of a body's ops as the preview shows it (up to
+# a byte 2)
+word pv-visible
+    0
+    with a n i in
+        while i @ n @ < if a @ i @ + c@ 2 != else 0 end do i i @ 1 + ! end
+        a @ i @
+    end
+end
+
 # addr n --: a line of the body's ops (with --preview)
 word pv-cop-add
     with a n in
@@ -37909,7 +37927,7 @@ word tb-pv-emitted-text
                     with st in
                         i @ 12 < if
                             "     - " tb-append
-                            pv-cop @ st @ + p @ st @ -
+                            pv-cop @ st @ + p @ st @ - pv-visible
                             with a n in
                                 a @ c@
                                 with c in
@@ -38244,7 +38262,7 @@ word tb-pv-word
                         i @
                         while a @ i @ + c@ '\n' != do i i @ 1 + ! end
                         with st in
-                            "    " tb-append a @ st @ + i @ st @ - tb-append '\n' tb-byte
+                            "    " tb-append a @ st @ + i @ st @ - pv-visible tb-append '\n' tb-byte
                         end
                         i i @ 1 + !
                     end
@@ -38421,7 +38439,14 @@ word tb-ir-op
                 [1] => "literal " tb-append a @ tb-dec
                 [2] => "literal " tb-append side @ tb-ir-string
                 [3] => a @ c@ '`' == if
-                           "syntax" tb-append
+                           # (a quotation: its $( )s' code, then syntax)
+                           side @ if
+                               ct-tb-n ct-tb-n @ 2 - !
+                               side @ tb-ir-ct-text
+                               ct-tb-n ct-tb-n @ 1 - !
+                           else
+                               "syntax" tb-append
+                           end
                        else
                            "word " tb-append side @ if side @ str-text else a @ n @ end tb-append
                        end
@@ -38528,13 +38553,37 @@ word ir-starts?
     end
 end
 
+# addr n -- flag: a number's text (an integer's or a float's), not a word's
+# that starts with a digit (2dup)
+word ir-number-text?
+    with a n in
+        a @ c@ c-digit? a @ c@ '-' == n @ 1 > and if a @ 1 + c@ c-digit? else 0 end or not if 0 ret end
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ c-digit? c @ '.' == or c @ 'e' == or c @ 'E' == or c @ '-' == or c @ '+' == or
+                    not if 0 ret end
+                end
+                i i @ 1 + !
+            end
+        end
+        1
+    end
+end
+
 # addr n --: a line of the ops --preview took of a compile-time body, as
 # l2c's --emit-ir writes the op
 word tb-ir-ct-line
     with a n in
+        while n @ 0 > if a @ c@ 32 == else 0 end do a a @ 1 + ! n n @ 1 - ! end
         n @ 0 == if ret end
-        a @ c@ c-digit? a @ c@ '-' == n @ 1 > and if a @ 1 + c@ c-digit? else 0 end or
-        a @ c@ '"' == or if
+        # (an internal marker: l2c's <name>)
+        a @ c@ 1 == if
+            "  word <" tb-append a @ 1 + n @ 1 - tb-append ">\n" tb-append ret
+        end
+        a @ n @ ir-number-text? a @ c@ '"' == or if
             "  literal " tb-append a @ n @ tb-append '\n' tb-byte ret
         end
         a @ c@ '&' == n @ 1 > and if
@@ -38560,6 +38609,9 @@ word tb-ir-ct-line
         a @ n @ "syntax" s= or a @ n @ "binding" s= or if
             "  " tb-append a @ n @ tb-append '\n' tb-byte ret
         end
+        a @ n @ "binding" ir-starts? n @ 8 > and if a @ 7 + c@ 2 == else 0 end if
+            "  binding " tb-append a @ 8 + n @ 8 - tb-append '\n' tb-byte ret
+        end
         a @ n @ "[" s= if "  list_begin\n" tb-append ret end
         a @ n @ "]" s= if "  list_end\n" tb-append ret end
         "  word " tb-append a @ n @ tb-append '\n' tb-byte
@@ -38581,6 +38633,46 @@ word tb-ir-ct-text
                 i i @ 1 + !
             end
             a @ st @ + n @ st @ - tb-ir-ct-line
+        end
+    end
+end
+
+# entry -- flag: a definition l2c places in the program's own files: one in
+# a file's text, or made from a place in one; one compile-time code emitted
+# or registered is placed at its keyword's origin (the stdlib's quotation
+# that emitted it, or no file for a text ct-definition-register-source read)
+word ir-own-def?
+    dup lw-rec dup 48 + @ swap 56 + @ or if drop 1 ret end
+    def-origin
+    with k m in
+        k @ 8 != if 1 ret end
+        m @ "path" map-lookup
+        with vk vp found in
+            found @ not vk @ 0 == or if 1 ret end
+            vp @ str-text
+            with a n in
+                n @ 0 > if a @ c@ '<' == else 0 end if 0 ret end
+                a @ n @ "/stdlib/" has-text? not
+            end
+        end
+    end
+end
+
+# entry -- key: a definition's place (ir-key); one compile-time code emitted
+# (not in a file's text, nor made from a place in one) at its keyword's
+# origin, as l2c's
+word ir-def-key
+    dup lw-rec dup 48 + @ swap 56 + @ or if lw-rec ir-key ret end
+    dup def-origin
+    with e k m in
+        k @ 8 != if e @ lw-rec ir-key ret end
+        m @ "start_line" map-lookup
+        with lk lv lf in
+            m @ "start_column" map-lookup
+            with ck cv cf in
+                lf @ cf @ and not if e @ lw-rec ir-key ret end
+                lv @ 12 shl cv @ 4095 min bor
+            end
         end
     end
 end
@@ -38657,12 +38749,11 @@ word ir-print
                     e @ 32 + @ 0 == e @ 32 + @ 2 == or
                     e @ 32 + @ 6 == if
                         e @ dict - 128 / 48 * taints + 40 + @ 1 == or
+                        e @ 112 + @ 0x4000000 band 0 != or
                         pv-fm @ i @ 16 * + 8 + @ 0 != or
                     end
                     e @ 112 + @ 16 band 0 == and
-                    # (not a text ct-definition-register-source read: l2c's
-                    # place of it is no file's)
-                    if e @ lw-rec 8 + @ own-file? e @ lw-rec @ dup if rs-region 0 == else drop 1 end and else 0 end
+                    if e @ lw-rec 8 + @ own-file? e @ ir-own-def? and else 0 end
                     # (the selected definition of its name; a C function
                     # that took over its name leaves it the name's, as l2c's)
                     if e @ @ e @ 8 + @ find-name dup e @ == swap dup if 32 + @ 7 == else drop 0 end or else 0 end
@@ -38672,7 +38763,7 @@ word ir-print
                     if
                         e @ 32 + @ 6 == if pv-fm @ i @ 16 * + 8 + @ else 0 end
                         e @ dict - 128 / 8 * ir-cts @ + swap !
-                        e @ lw-rec ir-key e @ dict - 128 / 8 * ir-keys @ + swap !
+                        e @ ir-def-key e @ dict - 128 / 8 * ir-keys @ + swap !
                         # (in order: an insertion)
                         ne @
                         with j in

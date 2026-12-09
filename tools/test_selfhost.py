@@ -1176,19 +1176,22 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertEqual((actual.stdout, actual.returncode), (expected.stdout, expected.returncode))
 
     def test_emit_ir(self) -> None:
-        """--emit-ir prints l2c's ops for every program of tests/general and
-        tests/optimizer (its words in l2c's order: a struct's and a
-        cimport's by place then name, a file imported twice by line; the
-        words compile-time code runs too; nothing when emission fails), and
-        --dump-cfg, l2c's alone, is an unknown option."""
-        for folder in ("general", "optimizer"):
-            for source in sorted((ROOT / "tests" / folder).glob("*.sl")):
-                with self.subTest(ir=f"{folder}/{source.name}"):
-                    expected = subprocess.run([str(L2C), str(source), "--emit-ir"], cwd=ROOT,
-                                              capture_output=True, text=True, timeout=60)
-                    actual = subprocess.run([str(self.boot.stage1), str(source), "--emit-ir"], cwd=ROOT,
-                                            capture_output=True, text=True, timeout=60)
-                    self.assertEqual(actual.stdout, expected.stdout)
+        """--emit-ir prints l2c's ops for every program of tests/, extra_tests/,
+        examples/ and docs/ (its words in l2c's order: a struct's and a
+        cimport's by place then name, a file imported twice by line, a word
+        compile-time code emitted at its keyword's origin; the words
+        compile-time code runs too, their quotations' $( ) code and their
+        bindings; nothing when emission fails), and --dump-cfg, l2c's alone,
+        is an unknown option."""
+        sources = [path for folder in ("tests", "extra_tests", "examples", "docs")
+                   for path in sorted((ROOT / folder).rglob("*.sl")) if "build" not in path.parts]
+        for source in sources:
+            with self.subTest(ir=str(source.relative_to(ROOT))):
+                expected = subprocess.run([str(L2C), str(source), "--emit-ir"], cwd=ROOT,
+                                          capture_output=True, text=True, timeout=60)
+                actual = subprocess.run([str(self.boot.stage1), str(source), "--emit-ir"], cwd=ROOT,
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(actual.stdout, expected.stdout)
         result = subprocess.run([str(self.boot.stage1), "--dump-cfg", str(ROOT / "selfhost" / "hello.sl")],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)

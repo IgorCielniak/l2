@@ -83,4 +83,10 @@ FAIL code that does not fail (tests/general/testlib_failures.sl:73)
       expected the code to exit with status 2
       the code exited with status 3
 
-1 passed, 13 failed, 1 xpassed (seed 3)
+FAIL a part that should not be there (tests/general/testlib_failures.sl:78)
+  tests/general/testlib_failures.sl:79: assert-not-contains failed
+      "hello world" "lo wo" assert-not-contains
+          text: "hello world"
+          part: "lo wo"
+
+1 passed, 14 failed, 1 xpassed (seed 3)

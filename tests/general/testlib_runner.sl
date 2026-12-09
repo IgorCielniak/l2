@@ -25,6 +25,7 @@ test "strings and bytes"
     "abc" "abc" assert-str=
     "abc" "abd" assert-str!=
     "hello world" "lo wo" assert-contains
+    "hello world" "low" assert-not-contains
     "hello" "he" assert-starts-with
     "hello" "llo" assert-ends-with
     "limit=42" "^\\w+=\\d+$" assert-match

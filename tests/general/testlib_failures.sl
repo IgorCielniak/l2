@@ -74,3 +74,7 @@ test "code that does not fail"
     assert-raises ( 1 drop )
     2 assert-exits ( 3 exit )
 end
+
+test "a part that should not be there"
+    "hello world" "lo wo" assert-not-contains
+end

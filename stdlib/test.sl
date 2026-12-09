@@ -67,7 +67,8 @@
 # fails when one of its checks failed):
 #   a b assert=   assert!=  assert<  assert<=  assert>  assert>=
 #   flag assert-true   flag assert-false   x lo hi assert-in-range
-#   s1 s2 assert-str=  assert-str!=  assert-contains  assert-starts-with
+#   s1 s2 assert-str=  assert-str!=  assert-contains  assert-not-contains
+#   assert-starts-with
 #   assert-ends-with   s pattern assert-match (a regular expression)
 #   a b len assert-mem=   x y eps assert-float~ (doubles, |x - y| <= eps)
 #   "text" assert-stdout ( CODE )   "text" assert-stderr ( CODE )
@@ -846,6 +847,11 @@ immediate compile-only
 #assert-contains [*] -> [*]
 # `text part assert-contains`: part occurs in text.
 word assert-contains "__l2t_contains" __l2t-check end
+immediate compile-only
+
+#assert-not-contains [*] -> [*]
+# `text part assert-not-contains`: part does not occur in text.
+word assert-not-contains "__l2t_not_contains" __l2t-check end
 immediate compile-only
 
 #assert-starts-with [*] -> [*]
@@ -1657,6 +1663,15 @@ word __l2t_contains
     with s sn p pn la ll ea el in
         s @ sn @ p @ pn @ find 0 >= s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-contains" "part" __l2t_str2
+    end
+end
+
+#__l2t_not_contains [*, text, text_len, part, part_len, loc, loc_len, expr | expr_len] -> [*]
+# assert-not-contains.
+word __l2t_not_contains
+    with s sn p pn la ll ea el in
+        s @ sn @ p @ pn @ find 0 < s @ sn @ p @ pn @ la @ ll @ ea @ el @
+        "assert-not-contains" "part" __l2t_str2
     end
 end
 

@@ -707,8 +707,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                              (expected.stdout, expected.stderr, expected.returncode))
 
     def test_backend(self) -> None:
-        """--backend takes l2c's choices (l2s builds with nasm and ld
-        whichever it is) and refuses another as l2c refuses it."""
+        """--backend takes l2c's choices (keystone's builds with nasm, as
+        l2s has no keystone encoder) and refuses another as l2c refuses
+        it."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         stage1 = str(self.boot.stage1)
@@ -725,6 +726,81 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 else:
                     self.assertEqual(subprocess.run([str(tmp / "s")], capture_output=True).stdout,
                                      subprocess.run([str(tmp / "c")], capture_output=True).stdout)
+
+    def test_native_backend(self) -> None:
+        """--backend native (or L2_BACKEND=native): l2s's own assembler
+        writes a static program itself, and the object ld links for a
+        program calling C functions or for --artifact obj, shared or
+        static; the programs run as nasm's do, and an object's .text,
+        .data, .bss size and relocations are nasm's.  What it does not take
+        goes to nasm with l2c's line saying why."""
+        work = self.tmp / "native"
+        work.mkdir(exist_ok=True)
+        stage1 = str(self.boot.stage1)
+        own = ["-I", str(ROOT), "-I", str(ROOT / "stdlib")]
+        clean = {key: value for key, value in os.environ.items() if key != "L2_BACKEND"}
+
+        def build(source: Path, out: Path, *options: str, env: dict | None = None) -> str:
+            result = subprocess.run([stage1, *own, str(source), *options, "-o", str(out)], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=120, env=env or clean)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        def section(obj: Path, name: str) -> bytes:
+            dump = work / "section.bin"
+            subprocess.run(["objcopy", "-O", "binary", f"--only-section={name}", str(obj), str(dump)], check=True)
+            return dump.read_bytes()
+
+        def layout(obj: Path) -> tuple:
+            sections = subprocess.run(["readelf", "-SW", str(obj)], capture_output=True, text=True).stdout
+            bss = [line.split("]", 1)[1].split()[4] for line in sections.splitlines() if " .bss " in line]
+            relocs = subprocess.run(["readelf", "-rW", str(obj)], capture_output=True, text=True).stdout
+            return bss, [line.split()[:3:2] for line in relocs.splitlines() if " R_X86_64_" in line]
+
+        programs = [ROOT / "tests" / name for name in ("fib.sl", "alloc.sl", "general/hash_test.sl",
+                                                        "general/threads_test.sl", "general/extern_implicit_int.sl")]
+        programs.append(SELFHOST / "tests" / "features.sl")
+        for source in programs:
+            with self.subTest(program=source.name):
+                stem = source.stem
+                self.assertEqual(build(source, work / f"{stem}.nasm"), f"[info] built {work / stem}.nasm\n")
+                out = build(source, work / f"{stem}.own", "--backend", "native")
+                self.assertEqual(out, f"[info] built {work / stem}.own\n")
+                runs = [subprocess.run([str(work / f"{stem}.{kind}"), "a", "b"], capture_output=True, timeout=30)
+                        for kind in ("nasm", "own")]
+                self.assertEqual((runs[1].stdout, runs[1].returncode), (runs[0].stdout, runs[0].returncode))
+                build(source, work / f"{stem}.nasm.o", "--artifact", "obj")
+                build(source, work / f"{stem}.own.o", "--artifact", "obj", env={**clean, "L2_BACKEND": "native"})
+                for name in (".text", ".data"):
+                    self.assertEqual(section(work / f"{stem}.own.o", name), section(work / f"{stem}.nasm.o", name))
+                self.assertEqual(layout(work / f"{stem}.own.o"), layout(work / f"{stem}.nasm.o"))
+        # (a library, linked from the own object)
+        hello = SELFHOST / "hello.sl"
+        build(hello, work / "libhello.so", "--artifact", "shared", "--backend", "native")
+        build(hello, work / "libhello.a", "--artifact", "static", "--backend", "native")
+        self.assertIn(b"w_main", subprocess.run(["nm", str(work / "libhello.a")], capture_output=True).stdout)
+        # (what goes to nasm, and why)
+        out = build(hello, work / "dbg", "--backend", "native", "--debug")
+        self.assertEqual(out.splitlines()[0], "[info] backend native: --debug; using nasm")
+        out = build(hello, work / "ks", "--backend", "keystone")
+        self.assertEqual(out.splitlines()[0], "[info] backend keystone: l2s has no keystone encoder; using nasm")
+        odd = work / "odd.sl"
+        odd.write_text(":asm odd { fsqrt } ;\nword main odd 0 end\n", encoding="utf-8")
+        out = build(odd, work / "odd", "--backend", "native")
+        self.assertEqual(out.splitlines()[0], "[info] backend native: the native encoder has no fsqrt (fsqrt); "
+                                              "using nasm")
+        bad = subprocess.run([stage1, *own, str(hello), "-o", str(work / "bad")], capture_output=True, text=True,
+                             env={**clean, "L2_BACKEND": "bogus"})
+        self.assertEqual((bad.stderr, bad.returncode), ("[error] unknown backend 'bogus' (nasm, keystone or native)\n",
+                                                        1))
+        # (l2s itself, a fixed point through its own assembler)
+        first = build(self.SOURCE, work / "l2s_own", "--backend", "native")
+        self.assertEqual(first, f"[info] built {work / 'l2s_own'}\n")
+        build(self.SOURCE, work / "l2s_own2", "--backend", "native", env=clean)
+        again = subprocess.run([str(work / "l2s_own2"), *own, str(self.SOURCE), "--backend", "native", "-o",
+                                str(work / "l2s_own3")], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual((work / "l2s_own3").read_bytes(), (work / "l2s_own2").read_bytes())
 
     def test_repl(self) -> None:
         """--repl: definitions and the stack's values stay between inputs, a

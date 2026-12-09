@@ -5,6 +5,9 @@
 #     l2s [-I DIR] [-D NAME] prog.sl > prog.asm
 #     nasm -f elf64 prog.asm -o prog.o && ld prog.o -o prog
 #
+# (with --backend native its own assembler, a port of l2c's, writes the
+# program or the object in place of nasm: see "The own assembler")
+#
 # The subset:
 #
 #   word NAME ... end           a word; words may call words defined later
@@ -73,6 +76,7 @@
 # of it is left out.
 
 import stdlib.sl
+import hma.sl
 
 # ---- The primitives the stdlib lacks -------------------------------------------
 
@@ -25800,13 +25804,18 @@ word long-value
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
-        # (l2c's choice of its assembler: l2s's is always nasm and ld)
+        # (l2c's choice of its assembler: nasm, or the own one, oa-step)
         oa @ on @ "--backend" s= if
-            va @ vn @ "nasm" s= va @ vn @ "keystone" s= or va @ vn @ "native" s= or not if
-                2 "[error] argument --backend: invalid choice: '" write-all 2 va @ vn @ write-all
-                2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
-                2 exit
-            end
+            va @ vn @ "nasm" s= if opt-backend 1 ! ret end
+            va @ vn @ "keystone" s= if opt-backend 2 ! ret end
+            va @ vn @ "native" s= if opt-backend 3 ! ret end
+            2 "[error] argument --backend: invalid choice: '" write-all 2 va @ vn @ write-all
+            2 "' (choose from 'nasm', 'keystone', 'native')\n" write-all
+            2 exit
+        end
+        # (-v N: the own assembler's times on stderr from 1 on)
+        oa @ on @ "-v" s= oa @ on @ "--verbose" s= or if
+            vn @ 0 > if va @ c@ '0' - opt-verbose swap ! end
             ret
         end
         # (l2c inlines the words it lists; l2s inlines only inline words)
@@ -34094,6 +34103,3753 @@ word epilogue
     "l2_c_stacks: resq 2" say
 end
 
+# ---- The own assembler and ELF writer (--backend native) -------------------
+#
+# A port of l2c's (main.c, "Own assembler and ELF writer"): the assembly l2s
+# wrote is read again (sections, labels, %define, equ, data directives,
+# instructions), its jumps made as short as NASM's passes make them, and its
+# instructions encoded as l2c's native encoder encodes them.  A static
+# program becomes an ELF executable without nasm or ld; any other (externs,
+# --artifact obj, static or shared, --libc, -l) a relocatable object that
+# ld or ar then takes.  What it does not cover goes to nasm, with l2c's
+# "[info] backend native: WHY; using nasm" line: an instruction it cannot
+# encode is a reason to, never wrong bytes.
+#
+# Unlike l2c's, which encodes an instruction again for each pass and each
+# label in it, an instruction is encoded once, as it is read: its bytes go
+# to .text's bytes, and the fields its labels fill are kept as fixups
+# (absolute, pc-relative, a datum, the difference of two labels), filled
+# once the layout has placed the labels, or made relocations in an object.
+# .text's items are runs of such bytes, jumps (sized by the layout), labels,
+# alignments and space; .data's bytes and .bss's size are laid out as they
+# are read.  Its buffers are the heap's (halloc), freed when it is done.
+
+inline word oa-why 0x20001900 end       # why the own assembler cannot build
+                                        # the program (a C string; 0: it can)
+inline word oa-obj 0x20001918 end       # 1: a relocatable object is made
+inline word oa-sect 0x20001920 end      # the section read: 1 .text, 2 .data, 3 .bss
+inline word oa-defrel 0x20001928 end    # `default rel`
+inline word oa-seq 0x20001930 end       # the items read so far, in all
+                                        # sections (l2c's seq)
+inline word oa-scope 0x20001938 end     # the last non-local label (-1: none)
+inline word oa-nequ 0x20001940 end      # the equ constants
+# Buffers: three cells each, the address, the bytes used and the room.
+inline word oa-syms 0x20001948 end      # symbols, 64 bytes each (see oa-sym-look)
+inline word oa-names 0x20001970 end     # their names
+inline word oa-items 0x20001988 end     # .text's items, 32 bytes each (see oa-item)
+inline word oa-tb 0x200019a0 end        # .text's bytes as read
+inline word oa-db 0x200019b8 end        # .data's bytes
+inline word oa-bssn 0x200019d0 end      # .bss's size and its largest alignment
+inline word oa-bssal 0x200019d8 end
+inline word oa-tfx 0x200019e0 end       # fixups in .text and in .data, 32 bytes
+inline word oa-dfx 0x200019f8 end       # each (see oa-fix)
+inline word oa-defs 0x20001a10 end      # %defines: name and value (address,
+                                        # length), 32 bytes each
+inline word oa-lbuf 0x20001a28 end      # a line with its %defines replaced
+inline word oa-img 0x20001a40 end       # the file written
+inline word oa-obuf 0x20001a58 end      # an object's .text
+inline word oa-rt 0x20001a70 end        # an object's relocations in .text and
+inline word oa-rd 0x20001a88 end        # .data: offset, type, symbol, addend
+inline word oa-ids 0x20001aa0 end       # symbols to sort, and the sort's room
+inline word oa-tmp 0x20001ab8 end
+inline word oa-symtab 0x20001ad0 end    # the ELF symbol table and its strings
+inline word oa-strtab 0x20001ae8 end
+inline word oa-hash 0x20001b00 end      # the symbols' hash table (ids + 1), its mask
+inline word oa-hmask 0x20001b08 end
+inline word oa-ops 0x20001b10 end       # the operands read (80 bytes each: kind,
+                                        # size, reg, base, index, scale,
+                                        # displacement, symbol (-1: none), rip,
+                                        # whether a size was written)
+inline word oa-mtab 0x20001b18 end      # mnemonics, directives and size words by
+inline word oa-rtab 0x20001b20 end      # name, registers by name (see oa-key)
+inline word oa-cls 0x20001b28 end       # each byte's classes (see oa-init)
+inline word oa-dst 0x20001b30 end       # where data goes: its bytes' buffer and
+inline word oa-fxv 0x20001b38 end       # its fixups'
+inline word oa-eqa 0x20001b40 end       # an equ's value (address, length)
+inline word oa-eqn 0x20001b48 end
+inline word oa-rawa 0x20001b50 end      # the operand read (address, length)
+inline word oa-rawn 0x20001b58 end
+inline word oa-ia 0x20001b60 end        # the instruction read (address, length),
+inline word oa-in 0x20001b68 end
+inline word oa-mn 0x20001b70 end        # its mnemonic's class and parameter,
+inline word oa-ikey 0x20001b78 end      # its mnemonic's key,
+inline word oa-nops 0x20001b80 end      # its operands,
+inline word oa-ipfx 0x20001b88 end      # its prefixes' bytes and their count,
+inline word oa-ipfxn 0x20001b90 end
+inline word oa-iflags 0x20001b98 end    # its fixups' flags (2 call or jmp, 4 a branch)
+inline word oa-isjump 0x20001ba0 end    # it became a jump item
+inline word e-opc 0x20001ba8 end        # oa-emit's opcode (bytes, the first
+inline word e-opn 0x20001bb0 end        # lowest) and its length, ModRM's reg,
+inline word e-reg 0x20001bb8 end        # the r/m operand, REX.W, the operand
+inline word e-rm 0x20001bc0 end         # size prefix (0x66 or 0), a mandatory
+inline word e-w 0x20001bc8 end          # prefix (0: none), the immediate's
+inline word e-pfx 0x20001bd0 end        # size (0: none), value, label (-1:
+inline word e-mand 0x20001bd8 end       # none) and its addend, and the byte
+inline word e-imms 0x20001be0 end       # registers to check (0: none)
+inline word e-immv 0x20001be8 end
+inline word e-immsym 0x20001bf0 end
+inline word e-immadd 0x20001bf8 end
+inline word e-b1 0x20001c00 end
+inline word e-b2 0x20001c08 end
+inline word m-mode 0x20001c10 end       # the r/m operand: 0 a register, 1
+inline word m-modrm 0x20001c18 end      # rip-relative, 2 memory; ModRM, SIB
+inline word m-sib 0x20001c20 end        # (-1: none), the displacement's size
+inline word m-dsz 0x20001c28 end        # and value, and whether a label
+inline word m-dval 0x20001c30 end       # fills it
+inline word m-dsym 0x20001c38 end
+inline word oa-taddr 0x20001c40 end     # .text's address and end, .data's
+inline word oa-tend 0x20001c48 end      # address, .bss's
+inline word oa-daddr 0x20001c50 end
+inline word oa-baddr 0x20001c58 end
+inline word oa-times 0x20001c60 end     # the phases' times (ns): start, parse,
+                                        # layout, encode, write (5 cells)
+inline word opt-backend 0x20001c88 end  # --backend: 0 not given, 1 nasm,
+                                        # 2 keystone, 3 native
+inline word opt-verbose 0x20001c90 end  # -v, --verbose
+inline word oa-hasequ 0x20001c98 end    # a line looks like an equ
+
+inline word o0 oa-ops @ end
+inline word o1 oa-ops @ 80 + end
+inline word o2 oa-ops @ 160 + end
+
+# ---- Buffers and failure
+
+# var size --: the buffer at var made, empty, with room for size bytes
+word oa-buf
+    with v size in
+        size @ halloc
+        dup 0 == if "out of memory" l2s-die end
+        v @ swap !
+        v @ 8 + 0 !
+        v @ 16 + size @ !
+    end
+end
+
+# var --: the buffer at var freed
+word oa-unbuf
+    dup @ dup if hfree else drop end
+    dup 0 ! dup 8 + 0 ! 16 + 0 !
+end
+
+# var need --: room for need more bytes (and 8 to spare) in the buffer at
+# var, which doubles as it grows
+word oa-room
+    with v need in
+        v @ 8 + @ need @ + 8 + v @ 16 + @ > if
+            v @ 16 + @ 2 * v @ 8 + @ need @ + 64 + max
+            with cap in
+                v @ @ cap @ hrealloc
+                dup 0 == if "out of memory" l2s-die end
+                v @ swap !
+                v @ 16 + cap @ !
+            end
+        end
+    end
+end
+
+# var a n --: the bytes appended to the buffer at var
+word oa-put
+    with v a n in
+        v @ n @ oa-room
+        v @ @ v @ 8 + @ + a @ n @ memcpy 2drop
+        v @ 8 + dup @ n @ + !
+    end
+end
+
+# var n --: n zero bytes appended to the buffer at var
+word oa-zeros
+    with v n in
+        v @ n @ oa-room
+        v @ @ v @ 8 + @ + n @ 0 memset_bytes
+        v @ 8 + dup @ n @ + !
+    end
+end
+
+# a n a2 n2 --: the own assembler cannot build the program: why (the first
+# reason given is kept, in the pool)
+word oa-fail2
+    oa-why @ if 2drop 2drop ret end
+    pool-free @ >r
+    2swap pool-str pool-str 0 pool-byte
+    oa-why r> !
+end
+
+# a n --
+word oa-fail 0 0 oa-fail2 end
+
+# a n --: the reason, then the operand read
+word oa-fail-raw oa-rawa @ oa-rawn @ oa-fail2 end
+
+# id -- a n: a symbol's name
+word oa-name
+    64 * oa-syms @ +
+    dup @ oa-names @ + swap 8 + @
+end
+
+# ---- Scanning (the hot loops, in assembly)
+
+# byte --: a byte of .text's bytes
+:asm oa-b {
+    mov rax, [r12]
+    add r12, 8
+    mov rcx, [0x200019a8]
+    mov rdx, [0x200019a0]
+    mov [rdx + rcx], al
+    inc rcx
+    mov [0x200019a8], rcx
+} ;
+
+# value size --: the value's low size bytes (1, 2, 4 or 8) in .text's bytes,
+# little-endian (8 are stored: oa-room leaves 8 to spare)
+:asm oa-imm {
+    mov rcx, [r12]
+    mov rax, [r12 + 8]
+    add r12, 16
+    mov rdx, [0x200019a0]
+    add rdx, [0x200019a8]
+    mov [rdx], rax
+    add [0x200019a8], rcx
+} ;
+
+# value size --: the same in the buffer at oa-dst
+:asm oa-dimm {
+    mov rcx, [r12]
+    mov rax, [r12 + 8]
+    add r12, 16
+    mov rsi, [0x20001b30]
+    mov rdx, [rsi]
+    add rdx, [rsi + 8]
+    mov [rdx], rax
+    add [rsi + 8], rcx
+} ;
+
+# addr value size --: the value's low size bytes at addr, little-endian
+:asm oa-store {
+    mov rcx, [r12]
+    mov rax, [r12 + 8]
+    mov rdi, [r12 + 16]
+    add r12, 24
+.next:
+    test rcx, rcx
+    jz .done
+    mov [rdi], al
+    shr rax, 8
+    inc rdi
+    dec rcx
+    jmp .next
+.done:
+} ;
+
+# p end -- next a n: the line at p (up to a newline or end), its comment
+# (from a ; outside quotes) left out and the space around it; next is
+# where the next line starts
+:asm oa-next-line {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    sub r12, 8
+    mov r9, [0x20001b28]
+    mov rdi, rsi
+    xor ecx, ecx
+    mov r8, -1
+.scan:
+    cmp rdi, rdx
+    jae .eol
+    movzx eax, byte [rdi]
+    cmp al, 10
+    je .eol
+    test ecx, ecx
+    jnz .inq
+    cmp al, 59
+    je .comment
+    cmp al, 39
+    je .q
+    cmp al, 34
+    je .q
+    cmp al, 96
+    je .q
+    inc rdi
+    jmp .scan
+.q:
+    mov ecx, eax
+    inc rdi
+    jmp .scan
+.inq:
+    cmp eax, ecx
+    jne .inq2
+    xor ecx, ecx
+.inq2:
+    inc rdi
+    jmp .scan
+.comment:
+    mov r8, rdi
+.c2:
+    inc rdi
+    cmp rdi, rdx
+    jae .eol
+    cmp byte [rdi], 10
+    jne .c2
+.eol:
+    mov r10, rdi
+    cmp rdi, rdx
+    jae .last
+    inc r10
+.last:
+    mov [r12 + 16], r10
+    cmp r8, -1
+    je .lt
+    mov rdi, r8
+.lt:
+    cmp rsi, rdi
+    jae .tr
+    movzx eax, byte [rsi]
+    test byte [r9 + rax], 4
+    jz .tr
+    inc rsi
+    jmp .lt
+.tr:
+    cmp rdi, rsi
+    jbe .out
+    movzx eax, byte [rdi - 1]
+    test byte [r9 + rax], 4
+    jz .out
+    dec rdi
+    jmp .tr
+.out:
+    mov [r12 + 8], rsi
+    sub rdi, rsi
+    mov [r12], rdi
+} ;
+
+# a n -- a' n': the text without the space around it (C's isspace)
+:asm oa-trim {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    mov r9, [0x20001b28]
+    lea rdi, [rsi + rcx]
+.lt:
+    cmp rsi, rdi
+    jae .tr
+    movzx eax, byte [rsi]
+    test byte [r9 + rax], 4
+    jz .tr
+    inc rsi
+    jmp .lt
+.tr:
+    cmp rdi, rsi
+    jbe .out
+    movzx eax, byte [rdi - 1]
+    test byte [r9 + rax], 4
+    jz .out
+    dec rdi
+    jmp .tr
+.out:
+    mov [r12 + 8], rsi
+    sub rdi, rsi
+    mov [r12], rdi
+} ;
+
+# p e -- p' a n: the text up to the next comma outside brackets and quotes
+# (trimmed), and where the text after that comma starts (e + 1 after the
+# last), as l2c's asm_split_operands splits it
+:asm oa-part {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    sub r12, 8
+    mov rdi, rsi
+    xor ecx, ecx
+    xor r8d, r8d
+.scan:
+    cmp rdi, rdx
+    jae .end
+    movzx eax, byte [rdi]
+    test ecx, ecx
+    jz .noq
+    cmp eax, ecx
+    jne .adv
+    xor ecx, ecx
+    jmp .adv
+.noq:
+    cmp al, 44
+    jne .q1
+    test r8, r8
+    jz .end
+    jmp .adv
+.q1:
+    cmp al, 39
+    je .setq
+    cmp al, 34
+    je .setq
+    cmp al, 96
+    je .setq
+    cmp al, 91
+    jne .q2
+    inc r8
+    jmp .adv
+.q2:
+    cmp al, 93
+    jne .adv
+    dec r8
+    jmp .adv
+.setq:
+    mov ecx, eax
+.adv:
+    inc rdi
+    jmp .scan
+.end:
+    lea rax, [rdi + 1]
+    mov [r12 + 16], rax
+    mov r9, [0x20001b28]
+.lt:
+    cmp rsi, rdi
+    jae .tr
+    movzx eax, byte [rsi]
+    test byte [r9 + rax], 4
+    jz .tr
+    inc rsi
+    jmp .lt
+.tr:
+    cmp rdi, rsi
+    jbe .out
+    movzx eax, byte [rdi - 1]
+    test byte [r9 + rax], 4
+    jz .out
+    dec rdi
+    jmp .tr
+.out:
+    mov [r12 + 8], rsi
+    sub rdi, rsi
+    mov [r12], rdi
+} ;
+
+# p e -- p' sign a n: the next term of a sum (l2c's asm_terms): its sign
+# (the + and - before it), its text (trimmed; n -1 when there is none) and
+# where the text after it starts (at the + or - that ends it)
+:asm oa-term {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    sub r12, 16
+    mov r9, [0x20001b28]
+    mov r10, 1
+.lead:
+    cmp rsi, rdx
+    jae .none
+    movzx eax, byte [rsi]
+    test byte [r9 + rax], 4
+    jnz .lskip
+    cmp al, 43
+    je .lskip
+    cmp al, 45
+    jne .start
+    neg r10
+.lskip:
+    inc rsi
+    jmp .lead
+.none:
+    mov [r12 + 24], rsi
+    mov [r12 + 16], r10
+    mov [r12 + 8], rsi
+    mov qword [r12], -1
+    jmp .done
+.start:
+    mov rdi, rsi
+    xor ecx, ecx
+    xor r8d, r8d
+.scan:
+    cmp rdi, rdx
+    jae .end
+    movzx eax, byte [rdi]
+    test ecx, ecx
+    jz .nq
+    cmp eax, ecx
+    jne .adv
+    xor ecx, ecx
+    jmp .adv
+.nq:
+    cmp al, 39
+    je .sq
+    cmp al, 34
+    je .sq
+    cmp al, 96
+    je .sq
+    cmp al, 40
+    je .open
+    cmp al, 41
+    je .close
+    cmp al, 43
+    je .op
+    cmp al, 45
+    jne .adv
+.op:
+    test r8, r8
+    jz .end
+    jmp .adv
+.open:
+    inc r8
+    jmp .adv
+.close:
+    dec r8
+    jmp .adv
+.sq:
+    mov ecx, eax
+.adv:
+    inc rdi
+    jmp .scan
+.end:
+    mov [r12 + 24], rdi
+    mov [r12 + 16], r10
+.tr:
+    cmp rdi, rsi
+    jbe .out
+    movzx eax, byte [rdi - 1]
+    test byte [r9 + rax], 4
+    jz .out
+    dec rdi
+    jmp .tr
+.out:
+    mov [r12 + 8], rsi
+    sub rdi, rsi
+    mov [r12], rdi
+.done:
+} ;
+
+# a n -- k: the length of the text before its first space or tab
+:asm oa-wordlen {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jae .done
+    movzx edx, byte [rsi + rax]
+    cmp dl, 32
+    je .done
+    cmp dl, 9
+    je .done
+    inc rax
+    jmp .next
+.done:
+    mov [r12], rax
+} ;
+
+# a n -- k: the length of the text before its first space
+:asm oa-splen {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jae .done
+    cmp byte [rsi + rax], 32
+    je .done
+    inc rax
+    jmp .next
+.done:
+    mov [r12], rax
+} ;
+
+# a n c -- i: where the byte c first is in the text (-1: nowhere)
+:asm oa-chr {
+    mov rdx, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jae .none
+    cmp [rsi + rax], dl
+    je .done
+    inc rax
+    jmp .next
+.none:
+    mov rax, -1
+.done:
+    mov [r12], rax
+} ;
+
+# a e -- a': past the spaces and tabs at a
+:asm oa-skipsp {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+.next:
+    cmp rsi, rdx
+    jae .done
+    movzx eax, byte [rsi]
+    cmp al, 32
+    je .skip
+    cmp al, 9
+    jne .done
+.skip:
+    inc rsi
+    jmp .next
+.done:
+    mov [r12], rsi
+} ;
+
+# a e -- a': past the spaces at a
+:asm oa-skip1 {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+.next:
+    cmp rsi, rdx
+    jae .done
+    cmp byte [rsi], 32
+    jne .done
+    inc rsi
+    jmp .next
+.done:
+    mov [r12], rsi
+} ;
+
+# a n -- k: the length of the label at the text's start (l2c's
+# asm_label_start; 0: none)
+:asm oa-identlen {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    mov rdi, [0x20001b28]
+    xor eax, eax
+    test rcx, rcx
+    jz .done
+    movzx edx, byte [rsi]
+    test byte [rdi + rdx], 1
+    jz .done
+    inc rax
+.next:
+    cmp rax, rcx
+    jae .done
+    movzx edx, byte [rsi + rax]
+    test byte [rdi + rdx], 2
+    jz .done
+    inc rax
+    jmp .next
+.done:
+    mov [r12], rax
+} ;
+
+# a n -- flag: the text is a symbol (l2c's asm_is_symbol)
+word oa-symbol?
+    2dup oa-identlen over == swap 0 > and nip
+end
+
+# a n -- key: the text lowercased, 7 bits a byte, the first byte lowest (0:
+# more than 9 bytes, or one not ASCII): mnemonics, registers, directives
+:asm oa-key {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    xor eax, eax
+    cmp rcx, 9
+    ja .none
+    test rcx, rcx
+    jz .done
+.next:
+    movzx edx, byte [rsi + rcx - 1]
+    test dl, dl
+    js .none
+    lea edi, [rdx - 65]
+    cmp edi, 25
+    ja .keep
+    or edx, 32
+.keep:
+    shl rax, 7
+    or rax, rdx
+    dec rcx
+    jnz .next
+    jmp .done
+.none:
+    xor eax, eax
+.done:
+    mov [r12], rax
+} ;
+
+# a n -- key: the same, its spaces left out (l2c reads an address's terms so)
+:asm oa-keyns {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    xor eax, eax
+    xor r8d, r8d
+    test rcx, rcx
+    jz .done
+.next:
+    movzx edx, byte [rsi + rcx - 1]
+    cmp dl, 32
+    je .skip
+    test dl, dl
+    js .none
+    inc r8
+    cmp r8, 9
+    ja .none
+    lea edi, [rdx - 65]
+    cmp edi, 25
+    ja .keep
+    or edx, 32
+.keep:
+    shl rax, 7
+    or rax, rdx
+.skip:
+    dec rcx
+    jnz .next
+    jmp .done
+.none:
+    xor eax, eax
+.done:
+    mov [r12], rax
+} ;
+
+# key table -- value: the value of the key in a table of 1024 (key, value)
+# pairs (0: none)
+:asm oa-tab-get {
+    mov rdi, [r12]
+    mov rax, [r12 + 8]
+    add r12, 8
+    mov rcx, rax
+    imul rcx, rcx, 0x5bd1e995
+    shr rcx, 20
+    and ecx, 1023
+.probe:
+    mov rsi, rcx
+    shl rsi, 4
+    mov rdx, [rdi + rsi]
+    test rdx, rdx
+    jz .none
+    cmp rdx, rax
+    je .found
+    inc ecx
+    and ecx, 1023
+    jmp .probe
+.found:
+    mov rax, [rdi + rsi + 8]
+    jmp .done
+.none:
+    xor eax, eax
+.done:
+    mov [r12], rax
+} ;
+
+# key value table --
+word oa-tab-put
+    with k v t in
+        k @ 0x5bd1e995 * 20 shr 1023 band
+        begin
+            dup 16 * t @ + @ 0 == if break end
+            1 + 1023 band
+        again
+        16 * t @ +
+        dup k @ ! 8 + v @ !
+    end
+end
+
+# h a n -- h': the hash continued over the bytes (h * 31 + byte)
+:asm oa-strhash {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    mov rax, [r12 + 16]
+    add r12, 16
+    test rcx, rcx
+    jz .done
+.next:
+    imul rax, rax, 31
+    movzx edx, byte [rsi]
+    add rax, rdx
+    inc rsi
+    dec rcx
+    jnz .next
+.done:
+    mov [r12], rax
+} ;
+
+# a n base -- value ok: the text as a number of that base (every byte one
+# of its digits, at least one)
+:asm oa-digits {
+    mov r8, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 8
+    xor eax, eax
+    test rcx, rcx
+    jz .bad
+.next:
+    movzx edx, byte [rsi]
+    lea edi, [rdx - 48]
+    cmp edi, 9
+    jbe .have
+    or edx, 32
+    lea edi, [rdx - 87]
+    cmp edi, 10
+    jb .bad
+.have:
+    cmp rdi, r8
+    jae .bad
+    imul rax, r8
+    add rax, rdi
+    inc rsi
+    dec rcx
+    jnz .next
+    mov [r12 + 8], rax
+    mov qword [r12], 1
+    jmp .done
+.bad:
+    mov qword [r12 + 8], 0
+    mov qword [r12], 0
+.done:
+} ;
+
+# a n b m -- flag: the text b m is in the text a n
+:asm oa-find {
+    mov r8, [r12]
+    mov rdi, [r12 + 8]
+    mov rcx, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 24
+    xor eax, eax
+    test r8, r8
+    jz .yes
+    sub rcx, r8
+    jl .done
+.outer:
+    xor edx, edx
+.inner:
+    movzx r9d, byte [rsi + rdx]
+    cmp r9b, [rdi + rdx]
+    jne .miss
+    inc rdx
+    cmp rdx, r8
+    jb .inner
+.yes:
+    mov eax, 1
+    jmp .done
+.miss:
+    inc rsi
+    dec rcx
+    jge .outer
+.done:
+    mov [r12], rax
+} ;
+
+# a b n -- c: the n bytes at a against those at b (-1, 0, 1, unsigned)
+:asm oa-memcmp {
+    mov rcx, [r12]
+    mov rdi, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+.next:
+    test rcx, rcx
+    jz .done
+    movzx edx, byte [rsi]
+    movzx r8d, byte [rdi]
+    cmp edx, r8d
+    jb .less
+    ja .more
+    inc rsi
+    inc rdi
+    dec rcx
+    jmp .next
+.less:
+    mov rax, -1
+    jmp .done
+.more:
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
+# -- ns: the monotonic clock
+word oa-now
+    1 oa-cls @ 256 + 2 228 syscall drop
+    oa-cls @ 256 + @ 1000000000 * oa-cls @ 264 + @ +
+end
+
+
+# ---- Tables: mnemonics, directives and size words; registers
+#
+# A mnemonic's value is its class (the low byte) and a parameter: 1 one of
+# no operands (its bytes and their count, << 24), 2 jmp, 3 jcc (the
+# condition), 4 call, 5 loop and jrcxz (the opcode), 7 the ALU's (ModRM's
+# digit), 8 mov, 9 test, 10 lea, 11 inc and dec, 12 not, neg, mul, div,
+# idiv, 13 imul, 14 shifts and rotates, 15 movzx and movsx, 16 movsxd, 17
+# setcc, 18 cmovcc, 19 push and pop, 20 xchg, 21 cmpxchg and xadd, 22 movq
+# and movd, 23 movsd and movss, 24 movapd, movaps, movupd, movups, 25 the
+# SSE operations (prefix << 8 | opcode), 26 cvtsi2sd and cvtsi2ss, 27 the
+# conversions to integers, 28 bswap, 29 bt, bts, btr, btc, 30 bsf, bsr,
+# popcnt, lzcnt, tzcnt; 100 section, segment, 101 global, 102 extern, 103
+# default, 104 bits, 105 times, 106 db, dw, dd, dq (the size), 107 resb,
+# resw, resd, resq (the unit), 108 align and alignb (1: NOPs), 110 a prefix
+# (rep, lock: its byte), 120 a size word (the size), 121 short, near,
+# strict, ptr and abs.  A register's value: its kind ('r', 'h' ah to bh,
+# 'x'), number << 8 and size << 16.
+
+# a n value --
+word oa-mn! -rot oa-key swap oa-mtab @ oa-tab-put end
+
+# a n kind num size --
+word oa-reg!
+    16 shl swap 8 shl bor bor
+    -rot oa-key swap oa-rtab @ oa-tab-put
+end
+
+# a n code --: a condition's jcc, setcc and cmovcc
+word oa-cond!
+    with a n c in
+        a @ n @ oa-key
+        with k in
+            "j" oa-key k @ 7 shl bor c @ 8 shl 3 bor oa-mtab @ oa-tab-put
+            "set" oa-key k @ 21 shl bor c @ 8 shl 17 bor oa-mtab @ oa-tab-put
+            "cmov" oa-key k @ 28 shl bor c @ 8 shl 18 bor oa-mtab @ oa-tab-put
+        end
+    end
+end
+
+# a n bytes count --: a mnemonic of no operands
+word oa-none! 24 shl bor 8 shl 1 bor oa-mn! end
+
+# a n r8 r16 r32 r64 num --: a general register's four names
+word oa-gpr!
+    with a1 n1 a2 n2 a3 n3 a4 n4 num in
+        a1 @ n1 @ 'r' num @ 1 oa-reg!
+        a2 @ n2 @ 'r' num @ 2 oa-reg!
+        a3 @ n3 @ 'r' num @ 4 oa-reg!
+        a4 @ n4 @ 'r' num @ 8 oa-reg!
+    end
+end
+
+# --: the tables made (once) and the classes of bytes: 1 a label's first
+# byte (a letter, _ . $ ? @), 2 a label's (and digits, # ~), 4 space (C's
+# isspace), 8 a %define's name (letters, digits, _), 16 the first of a
+# label in a difference (a letter, _ . $ ?)
+word oa-init
+    oa-mtab @ if ret end
+    512 halloc dup 512 0 memset_bytes oa-cls swap !
+    256 for
+        256 r@ -
+        with c in
+            0
+            c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or
+            with alpha in
+                alpha @ c @ '_' == or c @ '.' == or c @ '$' == or c @ '?' == or c @ '@' == or if 1 bor end
+                alpha @ c @ '0' >= c @ '9' <= and or c @ '_' == or c @ '.' == or c @ '$' == or
+                c @ '?' == or c @ '@' == or c @ '#' == or c @ '~' == or if 2 bor end
+                c @ 32 == c @ 9 >= c @ 13 <= and or if 4 bor end
+                alpha @ c @ '0' >= c @ '9' <= and or c @ '_' == or if 8 bor end
+                alpha @ c @ '_' == or c @ '.' == or c @ '$' == or c @ '?' == or if 16 bor end
+            end
+            oa-cls @ c @ + swap c!
+        end
+    end
+    16384 halloc dup 16384 0 memset_bytes oa-mtab swap !
+    16384 halloc dup 16384 0 memset_bytes oa-rtab swap !
+    # (the operands: three of an instruction, one of a datum)
+    320 halloc dup 320 0 memset_bytes oa-ops swap !
+    "ret" 0xc3 1 oa-none! "syscall" 0x050f 2 oa-none! "cqo" 0x9948 2 oa-none!
+    "cdq" 0x99 1 oa-none! "cdqe" 0x9848 2 oa-none! "nop" 0x90 1 oa-none!
+    "int3" 0xcc 1 oa-none! "hlt" 0xf4 1 oa-none! "leave" 0xc9 1 oa-none!
+    "ud2" 0x0b0f 2 oa-none! "cld" 0xfc 1 oa-none! "std" 0xfd 1 oa-none!
+    "pause" 0x90f3 2 oa-none! "mfence" 0xf0ae0f 3 oa-none! "lfence" 0xe8ae0f 3 oa-none!
+    "sfence" 0xf8ae0f 3 oa-none! "rdtsc" 0x310f 2 oa-none! "cpuid" 0xa20f 2 oa-none!
+    "movsb" 0xa4 1 oa-none! "movsq" 0xa548 2 oa-none! "stosb" 0xaa 1 oa-none!
+    "stosq" 0xab48 2 oa-none! "lodsb" 0xac 1 oa-none! "cmpsb" 0xa6 1 oa-none!
+    "scasb" 0xae 1 oa-none!
+    "jmp" 2 oa-mn! "call" 4 oa-mn! "loop" 0xe205 oa-mn! "jrcxz" 0xe305 oa-mn!
+    "o" 0 oa-cond! "no" 1 oa-cond! "b" 2 oa-cond! "c" 2 oa-cond! "nae" 2 oa-cond!
+    "ae" 3 oa-cond! "nb" 3 oa-cond! "nc" 3 oa-cond! "e" 4 oa-cond! "z" 4 oa-cond!
+    "ne" 5 oa-cond! "nz" 5 oa-cond! "be" 6 oa-cond! "na" 6 oa-cond! "a" 7 oa-cond!
+    "nbe" 7 oa-cond! "s" 8 oa-cond! "ns" 9 oa-cond! "p" 10 oa-cond! "pe" 10 oa-cond!
+    "np" 11 oa-cond! "po" 11 oa-cond! "l" 12 oa-cond! "nge" 12 oa-cond!
+    "ge" 13 oa-cond! "nl" 13 oa-cond! "le" 14 oa-cond! "ng" 14 oa-cond!
+    "g" 15 oa-cond! "nle" 15 oa-cond!
+    "add" 0x007 oa-mn! "or" 0x107 oa-mn! "adc" 0x207 oa-mn! "sbb" 0x307 oa-mn!
+    "and" 0x407 oa-mn! "sub" 0x507 oa-mn! "xor" 0x607 oa-mn! "cmp" 0x707 oa-mn!
+    "mov" 8 oa-mn! "test" 9 oa-mn! "lea" 10 oa-mn! "inc" 0x00b oa-mn! "dec" 0x10b oa-mn!
+    "not" 0x20c oa-mn! "neg" 0x30c oa-mn! "mul" 0x40c oa-mn! "div" 0x60c oa-mn!
+    "idiv" 0x70c oa-mn! "imul" 13 oa-mn!
+    "rol" 0x00e oa-mn! "ror" 0x10e oa-mn! "rcl" 0x20e oa-mn! "rcr" 0x30e oa-mn!
+    "shl" 0x40e oa-mn! "sal" 0x40e oa-mn! "shr" 0x50e oa-mn! "sar" 0x70e oa-mn!
+    "movzx" 0xb60f oa-mn! "movsx" 0xbe0f oa-mn! "movsxd" 16 oa-mn!
+    "push" 0x113 oa-mn! "pop" 0x013 oa-mn! "xchg" 20 oa-mn!
+    "cmpxchg" 0xb015 oa-mn! "xadd" 0xc015 oa-mn! "movq" 0x116 oa-mn! "movd" 0x016 oa-mn!
+    "movsd" 0xf217 oa-mn! "movss" 0xf317 oa-mn!
+    "movapd" 0x12818 oa-mn! "movaps" 0x02818 oa-mn! "movupd" 0x11018 oa-mn! "movups" 0x01018 oa-mn!
+    "addsd" 0xf25819 oa-mn! "subsd" 0xf25c19 oa-mn! "mulsd" 0xf25919 oa-mn!
+    "divsd" 0xf25e19 oa-mn! "sqrtsd" 0xf25119 oa-mn! "minsd" 0xf25d19 oa-mn!
+    "maxsd" 0xf25f19 oa-mn! "addss" 0xf35819 oa-mn! "subss" 0xf35c19 oa-mn!
+    "mulss" 0xf35919 oa-mn! "divss" 0xf35e19 oa-mn! "ucomisd" 0x662e19 oa-mn!
+    "comisd" 0x662f19 oa-mn! "xorpd" 0x665719 oa-mn! "andpd" 0x665419 oa-mn!
+    "orpd" 0x665619 oa-mn! "andnpd" 0x665519 oa-mn! "xorps" 0x005719 oa-mn!
+    "andps" 0x005419 oa-mn! "cvtsd2ss" 0xf25a19 oa-mn! "cvtss2sd" 0xf35a19 oa-mn!
+    "unpcklpd" 0x661419 oa-mn!
+    "cvtsi2sd" 0xf21a oa-mn! "cvtsi2ss" 0xf31a oa-mn!
+    "cvttsd2si" 0xf22c1b oa-mn! "cvtsd2si" 0xf22d1b oa-mn!
+    "cvttss2si" 0xf32c1b oa-mn! "cvtss2si" 0xf32d1b oa-mn!
+    "bswap" 28 oa-mn!
+    "bt" 0xa3041d oa-mn! "bts" 0xab051d oa-mn! "btr" 0xb3061d oa-mn! "btc" 0xbb071d oa-mn!
+    "bsf" 0x00bc1e oa-mn! "bsr" 0x00bd1e oa-mn! "popcnt" 0x01b81e oa-mn!
+    "lzcnt" 0x01bd1e oa-mn! "tzcnt" 0x01bc1e oa-mn!
+    "section" 100 oa-mn! "segment" 100 oa-mn! "global" 101 oa-mn! "extern" 102 oa-mn!
+    "default" 103 oa-mn! "bits" 104 oa-mn! "times" 105 oa-mn!
+    "db" 0x16a oa-mn! "dw" 0x26a oa-mn! "dd" 0x46a oa-mn! "dq" 0x86a oa-mn!
+    "resb" 0x16b oa-mn! "resw" 0x26b oa-mn! "resd" 0x46b oa-mn! "resq" 0x86b oa-mn!
+    "align" 0x16c oa-mn! "alignb" 0x06c oa-mn!
+    "rep" 0xf36e oa-mn! "repe" 0xf36e oa-mn! "repz" 0xf36e oa-mn!
+    "repne" 0xf26e oa-mn! "repnz" 0xf26e oa-mn! "lock" 0xf06e oa-mn!
+    "byte" 0x178 oa-mn! "word" 0x278 oa-mn! "dword" 0x478 oa-mn! "qword" 0x878 oa-mn!
+    "oword" 0x1078 oa-mn! "tword" 0xa78 oa-mn!
+    "short" 121 oa-mn! "near" 121 oa-mn! "strict" 121 oa-mn! "ptr" 121 oa-mn! "abs" 121 oa-mn!
+    "al" "ax" "eax" "rax" 0 oa-gpr! "cl" "cx" "ecx" "rcx" 1 oa-gpr!
+    "dl" "dx" "edx" "rdx" 2 oa-gpr! "bl" "bx" "ebx" "rbx" 3 oa-gpr!
+    "spl" "sp" "esp" "rsp" 4 oa-gpr! "bpl" "bp" "ebp" "rbp" 5 oa-gpr!
+    "sil" "si" "esi" "rsi" 6 oa-gpr! "dil" "di" "edi" "rdi" 7 oa-gpr!
+    "r8b" "r8w" "r8d" "r8" 8 oa-gpr! "r9b" "r9w" "r9d" "r9" 9 oa-gpr!
+    "r10b" "r10w" "r10d" "r10" 10 oa-gpr! "r11b" "r11w" "r11d" "r11" 11 oa-gpr!
+    "r12b" "r12w" "r12d" "r12" 12 oa-gpr! "r13b" "r13w" "r13d" "r13" 13 oa-gpr!
+    "r14b" "r14w" "r14d" "r14" 14 oa-gpr! "r15b" "r15w" "r15d" "r15" 15 oa-gpr!
+    "ah" 'h' 4 1 oa-reg! "ch" 'h' 5 1 oa-reg! "dh" 'h' 6 1 oa-reg! "bh" 'h' 7 1 oa-reg!
+    "xmm0" 'x' 0 16 oa-reg! "xmm1" 'x' 1 16 oa-reg! "xmm2" 'x' 2 16 oa-reg!
+    "xmm3" 'x' 3 16 oa-reg! "xmm4" 'x' 4 16 oa-reg! "xmm5" 'x' 5 16 oa-reg!
+    "xmm6" 'x' 6 16 oa-reg! "xmm7" 'x' 7 16 oa-reg! "xmm8" 'x' 8 16 oa-reg!
+    "xmm9" 'x' 9 16 oa-reg! "xmm10" 'x' 10 16 oa-reg! "xmm11" 'x' 11 16 oa-reg!
+    "xmm12" 'x' 12 16 oa-reg! "xmm13" 'x' 13 16 oa-reg! "xmm14" 'x' 14 16 oa-reg!
+    "xmm15" 'x' 15 16 oa-reg!
+end
+
+# ---- Symbols
+#
+# A symbol: its name (an offset in oa-names, a length), its hash, flags (1
+# a label defined, 2 global, 4 extern, 8 an equ, 16 a relocation names it),
+# its section (1 .text, 2 .data, 3 .bss), its value (the offset in its
+# section; in .text the layout's address), the seq of its label (l2c's
+# defined_at), and an equ's value (or, writing an object, its index in the
+# symbol table).
+
+# --: the hash table, its size doubled, the symbols put in it again
+word oa-rehash
+    oa-hash @ hfree
+    oa-hmask @ 1 + 2 *
+    dup 8 * halloc dup 0 == if "out of memory" l2s-die end
+    dup 2 pick 8 * 0 memset_bytes oa-hash swap !
+    1 - oa-hmask swap !
+    oa-syms 8 + @ 64 /
+    with n in
+        0
+        while dup n @ < do
+            dup 64 * oa-syms @ + 16 + @ 0x9e3779b1 * 16 shr oa-hmask @ band
+            begin
+                dup 8 * oa-hash @ + @ 0 == if break end
+                1 + oa-hmask @ band
+            again
+            8 * oa-hash @ + over 1 + !
+            1 +
+        end
+        drop
+    end
+end
+
+# a1 n1 a2 n2 create -- id: the symbol named by the two texts one after the
+# other (a local label's scope and name, or nothing and a name); -1 when
+# there is none and create is 0
+word oa-sym-look
+    with a1 n1 a2 n2 cr in
+        5381 a1 @ n1 @ oa-strhash a2 @ n2 @ oa-strhash
+        dup 0x9e3779b1 * 16 shr oa-hmask @ band
+        with h i in
+            begin
+                oa-hash @ i @ 8 * + @
+                dup 0 == if drop break end
+                1 -
+                dup 64 * oa-syms @ +
+                dup 16 + @ h @ == over 8 + @ n1 @ n2 @ + == and if
+                    @ oa-names @ +
+                    dup a1 @ n1 @ mem= swap n1 @ + a2 @ n2 @ mem= and if ret end
+                else
+                    drop
+                end
+                drop
+                i i @ 1 + oa-hmask @ band !
+            again
+            cr @ not if -1 ret end
+            oa-syms 8 + @ 64 /
+            with id in
+                oa-syms 64 oa-room
+                oa-names n1 @ n2 @ + oa-room
+                oa-syms @ id @ 64 * +
+                with e in
+                    e @ oa-names 8 + @ !
+                    e @ 8 + n1 @ n2 @ + !
+                    e @ 16 + h @ !
+                    e @ 24 + 0 !
+                    e @ 32 + 0 !
+                    e @ 40 + -1 !
+                    e @ 48 + -1 !
+                    e @ 56 + 0 !
+                end
+                oa-names a1 @ n1 @ oa-put
+                oa-names a2 @ n2 @ oa-put
+                oa-syms 8 + dup @ 64 + !
+                oa-hash @ i @ 8 * + id @ 1 + !
+                oa-syms 8 + @ 64 / 2 * oa-hmask @ > if oa-rehash end
+                id @
+            end
+        end
+    end
+end
+
+# a n -- id: the symbol of a label named in the code: a local one (.name)
+# is the last non-local label's (l2c's asm_qualify), $ before it left out
+word oa-qsym
+    over c@ '$' == if 1 - swap 1 + swap end
+    with a n in
+        n @ 1 >= if
+            a @ c@ '.' == if
+                n @ 2 < if 1 else a @ 1 + c@ '.' != end
+                oa-scope @ 0 >= and if
+                    # (room first: the scope's name is in oa-names)
+                    oa-names oa-scope @ 64 * oa-syms @ + 8 + @ n @ + oa-room
+                    oa-scope @ oa-name a @ n @ 1 oa-sym-look ret
+                end
+            end
+        end
+        0 0 a @ n @ 1 oa-sym-look
+    end
+end
+
+# id -- e: the symbol's entry
+inline word oa-sym@ 64 * oa-syms @ + end
+
+# ---- Numbers and operands (l2c's asm_int, asm_value, asm_parse_operand)
+
+# v ok neg -- v' ok
+word oa-negif
+    if swap 0 swap - swap end
+end
+
+# a n -- a' n': the text without its underscores (in the line buffer's
+# spare room: a number is short)
+word oa-nounder
+    oa-cls @ 272 +
+    with a n d in
+        0 0
+        with k i in
+            while i @ n @ < k @ 95 < and do
+                a @ i @ + c@ dup '_' != if d @ k @ + swap c! k k @ 1 + ! else drop end
+                i i @ 1 + !
+            end
+            d @ k @
+        end
+    end
+end
+
+# a n -- value ok: an integer in NASM's notation (l2c's asm_int)
+word oa-int
+    oa-trim
+    with a n in
+        n @ 0 == if 0 0 ret end
+        a @ c@
+        with c0 in
+            n @ 3 >= c0 @ 39 == c0 @ 34 == or c0 @ 96 == or and if
+                a @ n @ + 1 - c@ c0 @ == if
+                    0 1
+                    with v i in
+                        while i @ 1 + n @ < i @ 8 <= and do
+                            v v @ a @ i @ + c@ i @ 1 - 8 * shl bor !
+                            i i @ 1 + !
+                        end
+                        v @ 1
+                    end
+                    ret
+                end
+            end
+            # (quickly: not a number)
+            c0 @ '0' >= c0 @ '9' <= and c0 @ '-' == or c0 @ '+' == or c0 @ '_' == or not if 0 0 ret end
+        end
+        a @ n @ '_' oa-chr 0 >= if a @ n @ oa-nounder n swap ! a swap ! end
+        0
+        with neg in
+            n @ 0 > if
+                a @ c@ dup '-' == swap '+' == or if
+                    neg a @ c@ '-' == ! a a @ 1 + ! n n @ 1 - !
+                end
+            end
+            n @ 0 == if 0 0 ret end
+            a @ c@ '0' == n @ 2 >= and if
+                a @ 1 + c@ 32 bor
+                dup 'x' == if drop a @ 2 + n @ 2 - 16 oa-digits neg @ oa-negif ret end
+                dup 'b' == if drop a @ 2 + n @ 2 - 2 oa-digits neg @ oa-negif ret end
+                dup 'o' == swap 'q' == or if a @ 2 + n @ 2 - 8 oa-digits neg @ oa-negif ret end
+            end
+            n @ 1 > a @ n @ + 1 - c@ 32 bor 'h' == and a @ c@ '0' >= and a @ c@ '9' <= and if
+                a @ n @ 1 - 16 oa-digits neg @ oa-negif ret
+            end
+            a @ n @ 10 oa-digits neg @ oa-negif
+        end
+    end
+end
+
+# a n -- value ok: an equ's value
+word oa-equ-get
+    oa-nequ @ 0 == if 2drop 0 0 ret end
+    0 0 2swap 0 oa-sym-look
+    dup 0 < if drop 0 0 ret end
+    oa-sym@ dup 24 + @ 8 band if 56 + @ 1 else drop 0 0 end
+end
+
+# a n -- value ok: the terms of a sum, each a constant
+word oa-sum
+    over +
+    0 1
+    with p e total ok in
+        0
+        begin
+            p @ e @ oa-term
+            dup 0 < if 2drop 2drop break end
+            with s ta tn in
+                p swap !
+                1 +
+                ta @ tn @ oa-value if
+                    s @ * total @ + total swap !
+                else
+                    drop ok 0 !
+                end
+            end
+        again
+        0 > ok @ and total @ swap
+    end
+end
+
+# a n -- value ok: the factors of a product (l2c splits at each *, empty
+# ones left out)
+word oa-product
+    over +
+    1 1
+    with p e prod ok in
+        begin
+            p @ e @ >= if break end
+            p @ e @ p @ - '*' oa-chr
+            dup 0 < if drop e @ p @ - end
+            with k in
+                k @ 0 > if
+                    p @ k @ oa-value if prod @ * prod swap ! else drop ok 0 ! end
+                end
+                p p @ k @ + 1 + !
+            end
+        again
+        prod @ ok @
+    end
+end
+
+# a n -- i: where "<<" first is (-1: nowhere)
+word oa-shlpos
+    with a n in
+        0
+        while dup 1 + n @ < do
+            a @ over + c@ '<' == a @ 2 pick + 1 + c@ '<' == and if ret end
+            1 +
+        end
+        drop -1
+    end
+end
+
+# a n -- value ok: a constant term (l2c's asm_value): a number, an equ, a
+# product, a shift, a sum in parentheses
+word oa-value
+    oa-trim
+    with a n in
+        n @ 0 == if 0 0 ret end
+        n @ 2 >= if
+            a @ c@ '(' == a @ n @ + 1 - c@ ')' == and if
+                a @ 1 + n @ 2 - oa-sum ret
+            end
+        end
+        a @ c@ dup 39 != over 34 != and swap 96 != and if
+            a @ n @ '*' oa-chr 0 >= if a @ n @ oa-product ret end
+        end
+        a @ n @ oa-shlpos
+        dup 0 >= if
+            with s in
+                a @ s @ oa-value
+                a @ s @ + 2 + n @ s @ - 2 - oa-value
+                with x okx y oky in
+                    okx @ oky @ and if x @ y @ shl 1 else 0 0 end
+                end
+            end
+            ret
+        end
+        drop
+        a @ n @ oa-int dup if ret end
+        2drop
+        a @ n @ oa-equ-get
+    end
+end
+
+# op --: an operand cleared
+word oa-op-clear
+    dup 0 ! dup 8 + 0 ! dup 16 + 0 ! dup 24 + -1 ! dup 32 + -1 !
+    dup 40 + 1 ! dup 48 + 0 ! dup 56 + -1 ! dup 64 + 0 ! 72 + 0 !
+end
+
+# key -- v: a size word's size (0: short, near, strict, ptr, abs; -1: not one)
+word oa-sizekind
+    oa-mtab @ oa-tab-get
+    dup 0xff band 120 == if 8 shr ret end
+    0xff band 121 == if 0 else -1 end
+end
+
+# a n op -- a' n': the operand after its size words (the size set)
+word oa-sizewords
+    with a n op in
+        begin
+            a @ n @ oa-splen
+            dup 16 >= over n @ >= or if drop a @ n @ ret end
+            a @ over + a @ n @ + oa-skip1
+            dup a @ n @ + >= if 2drop a @ n @ ret end
+            swap a @ swap oa-key
+            oa-sizekind
+            dup 0 < if 2drop a @ n @ ret end
+            dup if op @ 8 + over ! op @ 72 + 1 ! end
+            drop
+            a @ n @ + over - n swap !
+            a swap !
+        again
+    end
+end
+
+# a n op --: an operand's term in brackets, with its sign
+word oa-mterm
+    with a n s op in
+        a @ n @ '*' oa-chr
+        dup 0 >= if
+            with st in
+                a @ st @ oa-keyns oa-rtab @ oa-tab-get
+                a @ st @ + 1 + n @ st @ - 1 -
+                with ra ba bn in
+                    ra @ if
+                        ra @ ba @ bn @
+                    else
+                        ba @ bn @ oa-keyns oa-rtab @ oa-tab-get a @ st @
+                    end
+                    with rv sa sn in
+                        rv @ 0xff band 'r' == if
+                            sa @ sn @ oa-value
+                            with v ok in
+                                ok @ v @ 1 == v @ 2 == or v @ 3 == or v @ 4 == or v @ 5 == or
+                                v @ 8 == or v @ 9 == or and s @ 0 > and op @ 32 + @ 0 < and not if
+                                    "bad index in " oa-fail-raw ret
+                                end
+                                op @ 32 + rv @ 8 shr 0xff band !
+                                op @ 40 + v @ !
+                                ret
+                            end
+                        end
+                    end
+                end
+            end
+        else
+            drop
+        end
+        a @ n @ oa-keyns
+        dup oa-rtab @ oa-tab-get
+        dup 0xff band 'r' == over 16 shr 8 == and if
+            nip 8 shr 0xff band
+            s @ 0 < if drop "negative register in " oa-fail-raw ret end
+            op @ 24 + @ 0 < if op @ 24 + swap ! ret end
+            op @ 32 + @ 0 < if op @ 32 + swap ! ret end
+            drop "three registers in " oa-fail-raw ret
+        end
+        drop
+        "rip" oa-key == if op @ 64 + 1 ! ret end
+        a @ n @ oa-value if s @ * op @ 48 + dup @ rot + ! ret end
+        drop
+        a @ n @ oa-symbol? op @ 56 + @ 0 < and s @ 0 > and if
+            op @ 56 + a @ n @ oa-qsym ! ret
+        end
+        "cannot read the address " oa-fail-raw
+    end
+end
+
+# a n op --: a memory operand (the text in its brackets)
+word oa-mem
+    with a n op in
+        op @ 'm' !
+        a @ n @ oa-trim n swap ! a swap !
+        n @ 4 >= if
+            a @ 3 + c@ 32 == if
+                a @ 3 oa-key
+                dup "rel" oa-key == if op @ 64 + 1 ! a a @ 4 + ! n n @ 4 - ! end
+                "abs" oa-key == if a a @ 4 + ! n n @ 4 - ! end
+            end
+        end
+        a @ a @ n @ +
+        with p e in
+            begin
+                p @ e @ oa-term
+                dup 0 < if 2drop 2drop break end
+                with s ta tn in
+                    p swap !
+                    ta @ tn @ s @ op @ oa-mterm
+                end
+            again
+        end
+        op @ 56 + @ 0 >= op @ 24 + @ 0 < and op @ 32 + @ 0 < and oa-defrel @ and if op @ 64 + 1 ! end
+        op @ 64 + @ op @ 24 + @ 0 >= op @ 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
+    end
+end
+
+# a n op --: an immediate operand's terms
+word oa-iterms
+    with a n op in
+        a @ a @ n @ +
+        with p e in
+            begin
+                p @ e @ oa-term
+                dup 0 < if 2drop 2drop break end
+                with s ta tn in
+                    p swap !
+                    ta @ tn @ oa-value if
+                        s @ * op @ 48 + dup @ rot + !
+                    else
+                        drop
+                        ta @ tn @ oa-symbol? op @ 56 + @ 0 < and s @ 0 > and if
+                            op @ 56 + ta @ tn @ oa-qsym !
+                        else
+                            "cannot read the operand " oa-fail-raw
+                        end
+                    end
+                end
+            again
+        end
+    end
+end
+
+# a n op --: an operand read (l2c's asm_parse_operand; the text is trimmed)
+word oa-operand
+    with a n op in
+        oa-rawa a @ ! oa-rawn n @ !
+        op @ oa-op-clear
+        a @ n @ op @ oa-sizewords n swap ! a swap !
+        a @ n @ oa-key oa-rtab @ oa-tab-get
+        dup if
+            op @ over 0xff band !
+            op @ 16 + over 8 shr 0xff band !
+            op @ 8 + swap 16 shr !
+            ret
+        end
+        drop
+        n @ 2 >= if
+            a @ c@ '[' == a @ n @ + 1 - c@ ']' == and if
+                a @ 1 + n @ 2 - op @ oa-mem ret
+            end
+        end
+        op @ 'i' !
+        a @ n @ op @ oa-iterms
+    end
+end
+
+
+# ---- Items, fixups
+#
+# A .text item (32 bytes): its kind and three cells: 1 bytes (offset in
+# oa-tb, length, its fixups: the first's offset in oa-tfx | their bytes <<
+# 32; the kind's cell has the instructions in it whose [rel LABEL] names a
+# label read later << 8, l2c's one byte more in NASM's first pass), 2 a
+# jump (its label, displacement, and the condition + 1 (0: jmp) | its
+# size << 8 | long << 16 | sized by the layout << 17), 3 a label (its
+# symbol), 4 an alignment (amount, 1 for NOPs), 5 space (amount).
+#
+# A fixup (32 bytes): the offset of its field (in oa-tb or oa-db), its
+# label (-1: none), its addend, and its kind | size << 8 | flags << 16 |
+# dist << 24 | aux << 32.  Kinds: 1 absolute (label + addend), 2
+# pc-relative (label + addend - the end of the instruction, dist bytes after
+# the field), 3 a datum (label + addend), 4 a difference (addend + label -
+# the label aux).  Flags: 1 a [rel LABEL] (aux: the instruction's seq), 2 in
+# a call or jmp, 4 in a branch.
+
+# kind a b c --: an item of .text
+word oa-item
+    oa-items 32 oa-room
+    oa-items @ oa-items 8 + @ +
+    with k a b c e in
+        e @ k @ ! e @ 8 + a @ ! e @ 16 + b @ ! e @ 24 + c @ !
+    end
+    oa-items 8 + dup @ 32 + !
+end
+
+# pos sym addend info var --: a fixup in the list at var
+word oa-fix
+    with p s a i v in
+        v @ 32 oa-room
+        v @ @ v @ 8 + @ +
+        dup p @ !
+        dup 8 + s @ !
+        dup 16 + a @ !
+        24 + i @ !
+        v @ 8 + dup @ 32 + !
+    end
+end
+
+# sym addend kind size dist rip --: a fixup of the instruction's field at
+# the end of .text's bytes
+word oa-ifix
+    with s a k z d r in
+        oa-tb 8 + @ s @ a @
+        k @ z @ 8 shl bor oa-iflags @ r @ bor 16 shl bor d @ 24 shl bor
+        r @ if oa-seq @ 32 shl bor end
+        oa-tfx oa-fix
+    end
+end
+
+# s0 f0 --: .text's bytes from s0 on (their fixups from f0 on) an item, or
+# a part of the item of bytes before them
+word oa-blob
+    with s0 f0 in
+        oa-tb 8 + @ s0 @ - oa-tfx 8 + @ f0 @ -
+        with len fl in
+            len @ 0 == fl @ 0 == and if ret end
+            oa-items 8 + @ 0 > if
+                oa-items @ oa-items 8 + @ + 32 -
+                dup @ 0xff band 1 == if
+                    dup 16 + dup @ len @ + !
+                    24 + dup @ fl @ 32 shl + !
+                    ret
+                end
+                drop
+            end
+            1 s0 @ len @ f0 @ fl @ 32 shl bor oa-item
+        end
+    end
+end
+
+# id --: the label defined here, in the section read
+word oa-label
+    dup oa-sym@
+    with id e in
+        e @ 24 + @ 1 band if "a label defined twice: " id @ oa-name oa-fail2 ret end
+        e @ 24 + dup @ 1 bor !
+        e @ 32 + oa-sect @ !
+        e @ 48 + oa-seq @ !
+        oa-sect @ 2 == if e @ 40 + oa-db 8 + @ ! end
+        oa-sect @ 3 == if e @ 40 + oa-bssn @ ! end
+        oa-sect @ 1 == if 3 id @ 0 0 oa-item end
+        oa-seq oa-seq @ 1 + !
+    end
+end
+
+# ---- The native encoder (l2c's asm_encode_native)
+
+# v -- flag
+word oa-fits8 dup -128 >= swap 127 <= and end
+word oa-fits32 dup -2147483648 >= swap 2147483647 <= and end
+
+# v size -- v': the value as a signed number of size bytes (l2c's asm_sized)
+word oa-sized
+    dup 8 >= if drop ret end
+    64 swap 8 * -
+    with k in k @ shl k @ sar end
+end
+
+# scale -- bits (-1: not a scale)
+word oa-scalebits
+    dup 1 == if drop 0 ret end
+    dup 2 == if drop 1 ret end
+    dup 4 == if drop 2 ret end
+    8 == if 3 else -1 end
+end
+
+# op -- flag: its size counts first (a register, or memory with a size)
+word oa-sized?
+    dup @ dup 'r' == swap 'h' == or if drop 1 ret end
+    dup @ 'm' == swap 8 + @ 0 != and
+end
+
+# a b -- size: the operation's size (l2c's asm_op_size; b may be 0)
+word oa-opsize
+    with a b in
+        a @ oa-sized? if a @ 8 + @ ret end
+        b @ if b @ oa-sized? if b @ 8 + @ ret end end
+        a @ 8 + @ if a @ 8 + @ ret end
+        b @ if b @ 8 + @ if b @ 8 + @ ret end end
+        "operation size not specified" oa-fail 8
+    end
+end
+
+# --: oa-emit's settings cleared
+word oa-e0
+    e-pfx 0 ! e-mand 0 ! e-imms 0 ! e-immsym -1 ! e-b1 0 ! e-b2 0 ! e-w 0 !
+end
+
+# op value size --: the immediate oa-emit writes after the operands
+word oa-setimm
+    e-imms swap ! e-immv swap !
+    dup 56 + @ e-immsym swap ! 48 + @ e-immadd swap !
+end
+
+# op value size --: an immediate written now: its label's field a fixup
+word oa-immfield
+    with op v z in
+        op @ 56 + @ 0 >= if
+            op @ 56 + @ op @ 48 + @ 1 z @ 0 0 oa-ifix 0 z @ oa-imm
+        else
+            v @ z @ oa-imm
+        end
+    end
+end
+
+# op rex needvar --: a byte register of the operation: spl to dil need a
+# REX prefix, ah to bh cannot have one
+word oa-bytereg
+    with op rex need in
+        op @ @ 'r' == op @ 8 + @ 1 == and op @ 16 + @ 4 >= and op @ 16 + @ 7 <= and if need 1 ! end
+        op @ @ 'h' == rex @ need @ or and if "ah/bh/ch/dh with a REX prefix" oa-fail end
+    end
+end
+
+# rex rm reg -- rex': a memory operand's ModRM, SIB and displacement (in
+# m-modrm, m-sib, m-dsz, m-dval, m-dsym)
+word oa-memform
+    with rex rm reg in
+        rm @ 24 + @ rm @ 32 + @ rm @ 40 + @ rm @ 56 + @ 0 >= rm @ 48 + @
+        with base index scale hs disp in
+            base @ 0 < index @ 0 >= and if
+                scale @ 3 == scale @ 5 == or scale @ 9 == or if
+                    base index @ ! scale scale @ 1 - !
+                else
+                    scale @ 2 == if
+                        base index @ ! scale 1 !
+                    else
+                        scale @ 1 == if base index @ ! index -1 ! end
+                    end
+                end
+            end
+            scale @ oa-scalebits 0 < if "scale" oa-fail rex @ ret end
+            index @ 4 == if
+                base @ 0 < scale @ 1 == and if
+                    base 4 ! index -1 !
+                else
+                    scale @ 1 == base @ 0 >= and base @ 4 != and if
+                        base @ index @ base swap ! index swap !
+                    else
+                        "rsp cannot be an index" oa-fail rex @ ret
+                    end
+                end
+            end
+            m-sib -1 ! m-dsym 0 ! m-dsz 0 ! m-dval disp @ !
+            base @ 0 < index @ 0 < and if
+                m-modrm reg @ 7 band 3 shl 4 bor !
+                m-sib 0x25 !
+                m-dsym hs @ ! m-dsz 4 !
+                rex @ ret
+            end
+            index @ 8 >= if rex rex @ 2 bor ! end
+            base @ 8 >= if rex rex @ 1 bor ! end
+            2
+            hs @ not if
+                disp @ 0 == base @ 0 < base @ 7 band 5 != or and if
+                    drop 0
+                else
+                    disp @ oa-fits8 base @ 0 >= and if drop 1 end
+                end
+            end
+            with mod in
+                mod @ 1 == if m-dsz 1 ! end
+                mod @ 2 == if m-dsz 4 ! m-dsym hs @ ! end
+                base @ 0 < if
+                    m-dsz 4 ! m-dsym hs @ !
+                    m-modrm reg @ 7 band 3 shl 4 bor !
+                    m-sib scale @ oa-scalebits 6 shl index @ 7 band 3 shl bor 5 bor !
+                else
+                    index @ 0 < base @ 7 band 4 != and if
+                        m-modrm mod @ 6 shl reg @ 7 band 3 shl bor base @ 7 band bor !
+                    else
+                        m-modrm mod @ 6 shl reg @ 7 band 3 shl bor 4 bor !
+                        m-sib scale @ oa-scalebits 6 shl index @ 0 < if 4 else index @ 7 band end
+                        3 shl bor base @ 7 band bor !
+                    end
+                end
+            end
+            rex @
+        end
+    end
+end
+
+# --: the operation set up in e-* encoded (l2c's asm_emit): prefixes, REX,
+# the opcode, ModRM (SIB, displacement) and the immediate
+word oa-emit
+    e-rm @ e-reg @
+    with rm reg in
+        reg @ 8 >= if 4 else 0 end
+        with rex in
+            rm @ @ dup 'r' == over 'h' == or swap 'x' == or if
+                rm @ 16 + @ 8 >= if rex rex @ 1 bor ! end
+                m-mode 0 !
+                m-modrm 0xc0 reg @ 7 band 3 shl bor rm @ 16 + @ 7 band bor !
+            else
+                rm @ 64 + @ if
+                    m-mode 1 !
+                else
+                    m-mode 2 !
+                    rex @ rm @ reg @ oa-memform rex swap !
+                end
+            end
+            e-w @ if rex rex @ 8 bor ! end
+            rex @ 0 !=
+            with need in
+                e-b1 @ if e-b1 @ rex @ need oa-bytereg end
+                e-b2 @ if e-b2 @ rex @ need oa-bytereg end
+                e-pfx @ if e-pfx @ oa-b end
+                e-mand @ if e-mand @ oa-b end
+                need @ if rex @ 0x40 bor oa-b end
+                e-opc @ e-opn @ oa-imm
+                m-mode @ 1 == if
+                    reg @ 7 band 3 shl 5 bor oa-b
+                    rm @ 56 + @ rm @ 48 + @ 2 4 4 e-imms @ + 1 oa-ifix
+                    0 4 oa-imm
+                else
+                    m-modrm @ oa-b
+                    m-mode @ 2 == if
+                        m-sib @ 0 >= if m-sib @ oa-b end
+                        m-dsym @ if
+                            rm @ 56 + @ rm @ 48 + @ 1 4 0 0 oa-ifix 0 4 oa-imm
+                        else
+                            m-dsz @ if m-dval @ m-dsz @ oa-imm end
+                        end
+                    end
+                end
+                e-imms @ if
+                    e-immsym @ 0 >= if
+                        e-immsym @ e-immadd @ 1 e-imms @ 0 0 oa-ifix 0 e-imms @ oa-imm
+                    else
+                        e-immv @ e-imms @ oa-imm
+                    end
+                end
+            end
+        end
+    end
+end
+
+# opcode n reg rm w --: oa-emit with these (the opcode's first byte lowest)
+word oa-em
+    e-w swap ! e-rm swap ! e-reg swap ! e-opn swap ! e-opc swap !
+    oa-emit
+end
+
+# size --: 0x66 before an operation of 2 bytes
+word oa-szpfx 2 == if e-pfx 0x66 ! end end
+
+# --: the encoder has no such instruction
+word oa-no
+    ct-tb-n @
+    with s in
+        "the native encoder has no " tb-append oa-ia @ oa-ia @ oa-in @ oa-splen tb-append
+        " (" tb-append oa-ia @ oa-in @ tb-append ")" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - oa-fail
+        ct-tb-n s @ !
+    end
+end
+
+# a n --: the reason, then the instruction's text
+word oa-fail-text oa-ia @ oa-in @ oa-fail2 end
+
+# digit --: add, or, adc, sbb, and, sub, xor, cmp
+word oa-alu
+    o0 o1 2dup oa-opsize
+    with digit dst src size in
+        size @ oa-szpfx
+        src @ @ 'i' == if
+            src @ 48 + @ size @ oa-sized
+            with value in
+                size @ 1 == if
+                    dst @ @ 'r' == dst @ 16 + @ 0 == and if
+                        digit @ 8 * 4 + oa-b src @ value @ 1 oa-immfield ret
+                    end
+                    src @ value @ 1 oa-setimm e-b1 dst @ !
+                    0x80 1 digit @ dst @ 0 oa-em ret
+                end
+                src @ 56 + @ 0 < value @ oa-fits8 and src @ 72 + @ src @ 8 + @ 1 > and not and if
+                    src @ value @ 1 oa-setimm
+                    0x83 1 digit @ dst @ size @ 8 == oa-em ret
+                end
+                size @ 2 == if 2 else 4 end
+                with isize in
+                    dst @ @ 'r' == dst @ 16 + @ 0 == and if
+                        size @ 2 == if 0x66 oa-b end
+                        size @ 8 == if 0x48 oa-b end
+                        digit @ 8 * 5 + oa-b
+                        src @ value @ isize @ oa-immfield ret
+                    end
+                    src @ value @ isize @ oa-setimm
+                    0x81 1 digit @ dst @ size @ 8 == oa-em
+                end
+            end
+            ret
+        end
+        src @ @ dup 'r' == swap 'h' == or if
+            e-b1 dst @ ! e-b2 src @ !
+            digit @ 8 * size @ 1 == if 0 else 1 end + 1 src @ 16 + @ dst @ size @ 8 == oa-em ret
+        end
+        e-b1 dst @ !
+        digit @ 8 * size @ 1 == if 2 else 3 end + 1 dst @ 16 + @ src @ size @ 8 == oa-em
+    end
+end
+
+word oa-mov
+    o0 o1 2dup oa-opsize
+    with dst src size in
+        size @ oa-szpfx
+        src @ @ 'i' == if
+            src @ 48 + @ src @ 56 + @ dst @ 16 + @
+            with value sym r in
+                dst @ @ dup 'r' == swap 'h' == or if
+                    size @ 8 == if
+                        sym @ 0 < value @ 0 >= and value @ 0xffffffff <= and if
+                            r @ 8 >= if 0x41 oa-b end
+                            0xb8 r @ 7 band + oa-b value @ 4 oa-imm ret
+                        end
+                        sym @ 0 < value @ oa-fits32 and if
+                            src @ value @ 4 oa-setimm
+                            0xc7 1 0 dst @ 1 oa-em ret
+                        end
+                        0x48 r @ 8 >= if 1 bor end oa-b
+                        0xb8 r @ 7 band + oa-b
+                        src @ value @ 8 oa-immfield ret
+                    end
+                    size @ 1 == if
+                        dst @ @ 'r' == r @ 4 >= and if
+                            0x40 r @ 8 >= if 1 bor end oa-b
+                        end
+                        0xb0 r @ 7 band + oa-b src @ value @ 1 oa-immfield ret
+                    end
+                    size @ 2 == if 0x66 oa-b end
+                    r @ 8 >= if 0x41 oa-b end
+                    0xb8 r @ 7 band + oa-b src @ value @ size @ oa-immfield ret
+                end
+                src @ value @ size @ 4 min oa-setimm
+                e-b1 dst @ !
+                size @ 1 == if 0xc6 1 0 dst @ 0 oa-em ret end
+                0xc7 1 0 dst @ size @ 8 == oa-em ret
+            end
+        end
+        src @ @ dup 'r' == swap 'h' == or
+        dst @ @ dup 'r' == over 'h' == or swap 'm' == or and if
+            e-b1 dst @ ! e-b2 src @ !
+            size @ 1 == if
+                0x88 1 src @ 16 + @ dst @ 0 oa-em
+            else
+                0x89 1 src @ 16 + @ dst @ size @ 8 == oa-em
+            end
+            ret
+        end
+        dst @ @ dup 'r' == swap 'h' == or src @ @ 'm' == and if
+            e-b1 dst @ !
+            size @ 1 == if
+                0x8a 1 dst @ 16 + @ src @ 0 oa-em
+            else
+                0x8b 1 dst @ 16 + @ src @ size @ 8 == oa-em
+            end
+            ret
+        end
+        "mov operands" oa-fail
+    end
+end
+
+word oa-test
+    o0 o1 2dup oa-opsize
+    with a b size in
+        size @ oa-szpfx
+        b @ @ 'i' == if
+            b @ 48 + @
+            with value in
+                size @ 1 == if
+                    a @ @ 'r' == a @ 16 + @ 0 == and if 0xa8 oa-b b @ value @ 1 oa-immfield ret end
+                    b @ value @ 1 oa-setimm e-b1 a @ !
+                    0xf6 1 0 a @ 0 oa-em ret
+                end
+                size @ 2 == if 2 else 4 end
+                with isize in
+                    a @ @ 'r' == a @ 16 + @ 0 == and if
+                        size @ 2 == if 0x66 oa-b end
+                        size @ 8 == if 0x48 oa-b end
+                        0xa9 oa-b b @ value @ isize @ oa-immfield ret
+                    end
+                    b @ value @ isize @ oa-setimm
+                    0xf7 1 0 a @ size @ 8 == oa-em
+                end
+            end
+            ret
+        end
+        b @ @ dup 'r' == swap 'h' == or if b @ a @ else a @ b @ end
+        with reg rm in
+            e-b1 a @ ! e-b2 b @ !
+            size @ 1 == if
+                0x84 1 reg @ 16 + @ rm @ 0 oa-em
+            else
+                0x85 1 reg @ 16 + @ rm @ size @ 8 == oa-em
+            end
+        end
+    end
+end
+
+# opcode-byte digit --: inc, dec, not, neg, mul, imul, div, idiv of one
+# operand (0xfe or 0xf6, the next for more than a byte)
+word oa-unary
+    o0 0 oa-opsize
+    with code digit size in
+        e-b1 o0 !
+        size @ 1 == if
+            code @ 1 digit @ o0 0 oa-em
+        else
+            size @ oa-szpfx
+            code @ 1 + 1 digit @ o0 size @ 8 == oa-em
+        end
+    end
+end
+
+word oa-imul
+    oa-nops @ 1 == if 0xf6 5 oa-unary ret end
+    oa-nops @ 2 == o1 @ 'i' == and if
+        o2 o1 80 memcpy 2drop
+        o1 o0 80 memcpy 2drop
+        oa-nops 3 !
+    end
+    o0 8 + @ oa-szpfx
+    oa-nops @ 2 == if
+        0xaf0f 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+    end
+    oa-nops @ 3 == if
+        o2 48 + @ o0 8 + @ oa-sized
+        with value in
+            o2 56 + @ 0 < value @ oa-fits8 and if
+                o2 value @ 1 oa-setimm
+                0x6b 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+            else
+                o2 value @ o0 8 + @ 2 == if 2 else 4 end oa-setimm
+                0x69 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+            end
+        end
+        ret
+    end
+    oa-no
+end
+
+# digit --: rol, ror, rcl, rcr, shl, sal, shr, sar
+word oa-shift
+    o0 0 oa-opsize
+    with digit size in
+        size @ oa-szpfx
+        e-b1 o0 !
+        oa-nops @ 1 > if
+            o1 @ 'r' == o1 16 + @ 1 == and o1 8 + @ 1 == and if
+                size @ 1 == if 0xd2 else 0xd3 end 1 digit @ o0 size @ 8 == oa-em ret
+            end
+            o1 48 + @ 1 == o1 56 + @ 0 < and not if
+                o1 o1 48 + @ 1 oa-setimm
+                size @ 1 == if 0xc0 else 0xc1 end 1 digit @ o0 size @ 8 == oa-em ret
+            end
+        end
+        size @ 1 == if 0xd0 else 0xd1 end 1 digit @ o0 size @ 8 == oa-em
+    end
+end
+
+# code --: movzx, movsx
+word oa-movx
+    o1 8 + @ dup 0 == if drop o1 @ 'h' == if 1 else 0 end end
+    with code ssz in
+        ssz @ 1 != ssz @ 2 != and if "movzx/movsx source size" oa-fail ret end
+        e-b1 o1 !
+        o0 8 + @ oa-szpfx
+        code @ ssz @ 2 == if 1 else 0 end + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+    end
+end
+
+# push --: push (1) or pop (0)
+word oa-pushpop
+    with push in
+        o0 @ 'r' == if
+            o0 16 + @ 8 >= if 0x41 oa-b end
+            push @ if 0x50 else 0x58 end o0 16 + @ 7 band + oa-b ret
+        end
+        push @ o0 @ 'i' == and if
+            o0 56 + @ 0 < o0 48 + @ oa-fits8 and if
+                0x6a oa-b o0 48 + @ 1 oa-imm
+            else
+                0x68 oa-b o0 o0 48 + @ 4 oa-immfield
+            end
+            ret
+        end
+        push @ if 0xff 1 6 o0 0 oa-em else 0x8f 1 0 o0 0 oa-em end
+    end
+end
+
+word oa-xchg
+    o0 o1 2dup oa-opsize
+    with a b size in
+        a @ @ 'r' == b @ @ 'r' == and size @ 1 != and a @ 16 + @ 0 == b @ 16 + @ 0 == or and if
+            a @ 16 + @ 0 == if b @ else a @ end 16 + @
+            with r in
+                size @ 2 == if 0x66 oa-b end
+                size @ 8 == if 8 else 0 end
+                r @ 8 >= if 1 bor end
+                dup if 0x40 bor oa-b else drop end
+                0x90 r @ 7 band + oa-b
+            end
+            ret
+        end
+        a @ @ 'r' == b @ @ 'm' == and if a @ b @ else b @ a @ end
+        with reg rm in
+            e-b1 a @ ! e-b2 b @ !
+            size @ oa-szpfx
+            size @ 1 == if
+                0x86 1 reg @ 16 + @ rm @ 0 oa-em
+            else
+                0x87 1 reg @ 16 + @ rm @ size @ 8 == oa-em
+            end
+        end
+    end
+end
+
+# code --: cmpxchg, xadd
+word oa-xop
+    o0 o1 oa-opsize
+    with code size in
+        e-b1 o0 ! e-b2 o1 !
+        size @ oa-szpfx
+        code @ size @ 1 == if 0 else 1 end + 8 shl 0x0f bor 2 o1 16 + @ o0 size @ 8 == oa-em
+    end
+end
+
+# q --: movq (1), movd (0)
+word oa-movqd
+    with q in
+        o0 @ 'x' == o1 @ dup 'r' == swap 'm' == or and o1 @ 'm' == q @ and not and if
+            e-mand 0x66 ! 0x6e0f 2 o0 16 + @ o1 q @ oa-em ret
+        end
+        o1 @ 'x' == o0 @ 'r' == and if
+            e-mand 0x66 ! 0x7e0f 2 o1 16 + @ o0 q @ oa-em ret
+        end
+        o0 @ 'x' == o1 @ dup 'x' == swap 'm' == or and if
+            e-mand 0xf3 ! 0x7e0f 2 o0 16 + @ o1 0 oa-em ret
+        end
+        o1 @ 'x' == o0 @ 'm' == and if
+            e-mand 0x66 ! 0xd60f 2 o1 16 + @ o0 0 oa-em ret
+        end
+        "" oa-fail-text
+    end
+end
+
+# --: a jmp or jcc to a label, an item the layout sizes
+word oa-jump
+    with cc in
+        oa-ipfxn @ if "a prefix on a jump: " oa-fail-text ret end
+        o0 56 + @ 0 < if "a jump to a number: " oa-fail-text ret end
+        2 o0 56 + @ o0 48 + @ cc @ 1 + 2 8 shl bor oa-item
+        oa-isjump 1 !
+    end
+end
+
+# class param --: jmp, jcc, call, loop, jrcxz
+word oa-branch
+    with c p in
+        oa-nops @ 0 == if oa-no ret end
+        o0 @ 'i' != if
+            c @ 2 == c @ 4 == or not if "" oa-fail-text ret end
+            0xff 1 c @ 2 == if 4 else 2 end o0 0 oa-em ret
+        end
+        c @ 4 == if 0xe8 oa-b o0 56 + @ o0 48 + @ 2 4 4 0 oa-ifix 0 4 oa-imm ret end
+        c @ 5 == if p @ oa-b o0 56 + @ o0 48 + @ 2 1 1 0 oa-ifix 0 1 oa-imm ret end
+        c @ 2 == if -1 else p @ end oa-jump
+    end
+end
+
+# --: the instruction's prefixes
+word oa-pfx-out oa-ipfxn @ if oa-ipfx @ oa-ipfxn @ oa-imm end end
+
+# --: the instruction read encoded into .text's bytes and fixups (or made a
+# jump item)
+word oa-encode1
+    oa-e0
+    oa-mn @ 0xff band oa-mn @ 8 shr oa-nops @
+    with c p n in
+        c @ 1 == if
+            n @ 0 == if oa-pfx-out p @ 0xffffff band p @ 24 shr oa-imm ret end
+            oa-ikey @ "ret" oa-key == n @ 1 == and o0 @ 'i' == and if
+                0xc2 oa-b o0 48 + @ 2 oa-imm ret
+            end
+            oa-no ret
+        end
+        oa-pfx-out
+        c @ 8 == if n @ 2 == if oa-mov ret end oa-no ret end
+        c @ 7 == if n @ 2 == if p @ oa-alu ret end oa-no ret end
+        c @ 10 == if
+            n @ 2 == if o0 8 + @ oa-szpfx 0x8d 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret end
+            oa-no ret
+        end
+        c @ 5 <= if c @ 2 >= if c @ p @ oa-branch ret end end
+        c @ 9 == if n @ 2 == if oa-test ret end oa-no ret end
+        c @ 17 == if
+            n @ 1 == if e-b1 o0 ! p @ 0x90 + 8 shl 0x0f bor 2 0 o0 0 oa-em ret end
+            oa-no ret
+        end
+        c @ 15 == if n @ 2 == if p @ oa-movx ret end oa-no ret end
+        c @ 11 == if n @ 1 == if 0xfe p @ oa-unary ret end oa-no ret end
+        c @ 12 == if n @ 1 == if 0xf6 p @ oa-unary ret end oa-no ret end
+        c @ 13 == if oa-imul ret end
+        c @ 14 == if n @ 1 >= if p @ oa-shift ret end oa-no ret end
+        c @ 18 == if
+            n @ 2 == if
+                o0 8 + @ oa-szpfx p @ 0x40 + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+            end
+            oa-no ret
+        end
+        c @ 19 == if n @ 1 == if p @ oa-pushpop ret end oa-no ret end
+        c @ 16 == if n @ 2 == if 0x63 1 o0 16 + @ o1 1 oa-em ret end oa-no ret end
+        c @ 20 == if n @ 2 == if oa-xchg ret end oa-no ret end
+        c @ 21 == if n @ 2 == if p @ oa-xop ret end oa-no ret end
+        c @ 22 == if n @ 2 == if p @ oa-movqd ret end oa-no ret end
+        c @ 23 == if
+            n @ 2 == if
+                e-mand p @ !
+                o0 @ 'x' == if
+                    0x100f 2 o0 16 + @ o1 0 oa-em
+                else
+                    0x110f 2 o1 16 + @ o0 0 oa-em
+                end
+                ret
+            end
+            oa-no ret
+        end
+        c @ 24 == if
+            n @ 2 == if
+                p @ 8 shr if e-mand 0x66 ! end
+                o0 @ 'x' == if
+                    p @ 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em
+                else
+                    p @ 0xff band 1 + 8 shl 0x0f bor 2 o1 16 + @ o0 0 oa-em
+                end
+                ret
+            end
+            oa-no ret
+        end
+        c @ 25 == if
+            n @ 2 == if
+                e-mand p @ 8 shr !
+                p @ 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em ret
+            end
+            oa-no ret
+        end
+        c @ 26 == if
+            n @ 2 == if
+                e-mand p @ !
+                0x2a0f 2 o0 16 + @ o1 o1 0 oa-opsize 8 == oa-em ret
+            end
+            oa-no ret
+        end
+        c @ 27 == if
+            n @ 2 == if
+                e-mand p @ 8 shr !
+                p @ 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+            end
+            oa-no ret
+        end
+        c @ 28 == if
+            n @ 1 == if
+                o0 8 + @ 8 == if 8 else 0 end
+                o0 16 + @ 8 >= if 1 bor end
+                dup if 0x40 bor oa-b else drop end
+                0x0f oa-b 0xc8 o0 16 + @ 7 band + oa-b ret
+            end
+            oa-no ret
+        end
+        c @ 29 == if
+            n @ 2 == if
+                o0 0 oa-opsize
+                with size in
+                    size @ oa-szpfx
+                    o1 @ 'i' == if
+                        e-imms 1 ! e-immv o1 48 + @ !
+                        0xba0f 2 p @ 0xff band o0 size @ 8 == oa-em
+                    else
+                        p @ 8 shr 8 shl 0x0f bor 2 o1 16 + @ o0 size @ 8 == oa-em
+                    end
+                end
+                ret
+            end
+            oa-no ret
+        end
+        c @ 30 == if
+            n @ 2 == if
+                o0 8 + @ oa-szpfx
+                p @ 8 shr if e-mand 0xf3 ! end
+                p @ 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+            end
+            oa-no ret
+        end
+        oa-no
+    end
+end
+
+# a n --: an instruction (its prefixes, mnemonic and operands) read and
+# encoded
+word oa-instr
+    oa-ipfx 0 ! oa-ipfxn 0 !
+    with a n in
+        # (rep, repe, repz, repne, repnz, lock before it)
+        begin
+            a @ n @ oa-splen
+            dup n @ >= if drop break end
+            a @ over oa-key oa-mtab @ oa-tab-get
+            dup 0xff band 110 != if 2drop break end
+            8 shr swap a @ + a @ n @ + oa-skip1
+            dup a @ n @ + >= if 2drop break end
+            with pb r in
+                oa-ipfxn @ 4 < if
+                    oa-ipfx oa-ipfx @ pb @ oa-ipfxn @ 8 * shl bor !
+                    oa-ipfxn oa-ipfxn @ 1 + !
+                end
+                n a @ n @ + r @ - ! a r @ !
+            end
+        again
+        oa-ia a @ ! oa-in n @ !
+        a @ n @ oa-splen
+        with k in
+            k @ 16 >= if "instruction " a @ n @ oa-fail2 ret end
+            a @ k @ oa-key dup oa-ikey swap ! oa-mtab @ oa-tab-get oa-mn swap !
+            oa-mn @ 0xff band dup 0 == swap 100 >= or if oa-no ret end
+            oa-mn @ 0xff band
+            with cl in
+                0
+                cl @ 2 == cl @ 4 == or if drop 6 end
+                cl @ 3 == cl @ 5 == or if drop 4 end
+                oa-iflags swap !
+                # (call $NAME wrt ..plt, as l2s writes a C function's call
+                # in a library: its call is through the PLT anyway)
+                cl @ 2 == cl @ 4 == or n @ k @ 10 + > and if
+                    a @ n @ + 10 - " wrt ..plt" mem= if n n @ 10 - ! end
+                end
+            end
+            0
+            k @ n @ < if
+                a @ k @ + 1 + a @ n @ +
+                with p e in
+                    p @ e @ p @ - oa-trim nip 0 > if
+                        while p @ e @ <= do
+                            p @ e @ oa-part
+                            with pa pn in
+                                p swap !
+                                dup 3 < if
+                                    dup 80 * oa-ops @ + pa @ pn @ rot oa-operand
+                                end
+                                1 +
+                            end
+                        end
+                    end
+                end
+            end
+            3 min oa-nops swap !
+        end
+        oa-why @ if ret end
+        oa-tb 64 oa-room
+        oa-isjump 0 !
+        oa-tb 8 + @ oa-tfx 8 + @
+        with s0 f0 in
+            oa-encode1
+            oa-isjump @ not if s0 @ f0 @ oa-blob end
+        end
+        oa-seq oa-seq @ 1 + !
+    end
+end
+
+
+# ---- Directives and data
+
+# a e -- a': past the space (C's isspace) at a
+word oa-skipws
+    with p e in
+        while p @ e @ < if p @ c@ oa-cls @ + c@ 4 band else 0 end do p p @ 1 + ! end
+        p @
+    end
+end
+
+# k -- v: NASM's NOP of k bytes (1 to 8), little-endian
+word oa-nopv
+    dup 1 == if drop 0x90 ret end
+    dup 2 == if drop 0x9066 ret end
+    dup 3 == if drop 0x001f0f ret end
+    dup 4 == if drop 0x00401f0f ret end
+    dup 5 == if drop 0x0000441f0f ret end
+    dup 6 == if drop 0x0000441f0f66 ret end
+    7 == if 0x00000000801f0f else 0x841f0f end
+end
+
+# addr pad --: an align's padding in code, as NASM's smartalign makes it
+# (l2c's asm_nop_fill): NOPs of up to 8 bytes, or over 16 a jump past
+# one-byte NOPs
+word oa-nops-at
+    with p pad in
+        pad @ 16 > if
+            pad @ 2 - 127 <= if
+                p @ 0xeb c! p @ 1 + pad @ 2 - c!
+                p @ 2 + pad @ 2 - 0x90 memset_bytes
+            else
+                p @ 0xe9 c! p @ 1 + pad @ 5 - 4 oa-store
+                p @ 5 + pad @ 5 - 0x90 memset_bytes
+            end
+            ret
+        end
+        while pad @ 0 > do
+            pad @ 8 min
+            with k in
+                p @ k @ oa-nopv k @ oa-store
+                p p @ k @ + ! pad pad @ k @ - !
+            end
+        end
+    end
+end
+
+# var pad --: an align's padding in data: one-byte NOPs, as NASM pads a
+# section that is not code (l2c's asm_nop_fill pads it as code)
+word oa-nops-data
+    with v pad in
+        v @ pad @ oa-room
+        v @ @ v @ 8 + @ + pad @ 0x90 memset_bytes
+        v @ 8 + dup @ pad @ + !
+    end
+end
+
+# c -- v: a hexadecimal digit's value (-1: not one)
+word oa-hexval
+    dup '0' >= over '9' <= and if '0' - ret end
+    32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 end
+end
+
+# c -- byte: the byte a backslash and c stand for in a `string`
+word oa-escape
+    dup 'n' == if drop 10 ret end
+    dup 't' == if drop 9 ret end
+    dup 'r' == if drop 13 ret end
+    dup '0' == if drop 0 ret end
+    dup 'a' == if drop 7 ret end
+    dup 'b' == if drop 8 ret end
+    dup 'f' == if drop 12 ret end
+    dup 'v' == if drop 11 ret end
+    dup 'e' == if drop 27 ret end
+end
+
+# a n --: a `string`'s bytes, its escapes read (l2c's asm_backquote)
+word oa-bq
+    with a n in
+        oa-dst @ n @ oa-room
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with ch in
+                    ch @ '\\' == i @ 1 + n @ < and if
+                        a @ i @ + 1 + c@
+                        with nx in
+                            nx @ 'x' == i @ 2 + n @ < and if
+                                a @ i @ + 2 + c@ oa-hexval
+                                dup 0 >= if
+                                    i @ 3 + n @ < if a @ i @ + 3 + c@ oa-hexval else -1 end
+                                    dup 0 >= if swap 16 * + else drop end
+                                else
+                                    drop 0
+                                end
+                                1 oa-dimm
+                                i i @ 4 + !
+                            else
+                                nx @ oa-escape 1 oa-dimm
+                                i i @ 2 + !
+                            end
+                        end
+                    else
+                        ch @ 1 oa-dimm
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# a n size -- flag: a datum `A - B` of two labels (l2c's
+# asm_label_difference), its fixup made
+word oa-labdiff
+    with a n size in
+        n @ 0 == if 0 ret end
+        a @ c@ oa-cls @ + c@ 16 band 0 == if 0 ret end
+        a @ n @ oa-identlen a @ n @ +
+        with la e in
+            a @ la @ + e @ oa-skipws
+            dup e @ >= if drop 0 ret end
+            dup c@ '-' != if drop 0 ret end
+            1 + e @ oa-skipws
+            dup e @ >= if drop 0 ret end
+            dup c@ oa-cls @ + c@ 16 band 0 == if drop 0 ret end
+            dup e @ over - oa-identlen
+            with b lb in
+                b @ lb @ + e @ != if 0 ret end
+                a @ la @ oa-qsym b @ lb @ oa-qsym
+                with sa sb in
+                    oa-dst @ 8 + @ sa @ 0 4 size @ 8 shl bor sb @ 32 shl bor oa-fxv @ oa-fix
+                    0 size @ oa-dimm
+                end
+            end
+        end
+        1
+    end
+end
+
+# a n size --: a datum of db, dw, dd or dq
+word oa-datum
+    with a n size in
+        oa-dst @ 16 oa-room
+        n @ 2 >= size @ 1 == and if
+            a @ c@ dup 39 == over 34 == or swap 96 == or a @ n @ + 1 - c@ a @ c@ == and if
+                a @ c@ 96 == if a @ 1 + n @ 2 - oa-bq else oa-dst @ a @ 1 + n @ 2 - oa-put end
+                ret
+            end
+        end
+        a @ n @ size @ oa-labdiff if ret end
+        # (a decimal number, quickly)
+        a @ n @ 10 oa-digits if size @ oa-dimm ret end
+        drop
+        oa-ops @ 240 +
+        with op in
+            a @ n @ op @ oa-operand
+            op @ @ 'i' != if "data " a @ n @ oa-fail2 ret end
+            op @ 56 + @ 0 >= if
+                oa-dst @ 8 + @ op @ 56 + @ op @ 48 + @ 3 size @ 8 shl bor oa-fxv @ oa-fix
+                0 size @ oa-dimm
+            else
+                op @ 48 + @ size @ oa-dimm
+            end
+        end
+    end
+end
+
+# d0 f0 rep --: the bytes from d0 on (and fixups from f0 on) of oa-dst
+# (oa-fxv) there rep times (times)
+word oa-repeat
+    with d0 f0 rep in
+        rep @ 1 <= if
+            rep @ 1 < if oa-dst @ 8 + d0 @ ! oa-fxv @ 8 + f0 @ ! end
+            ret
+        end
+        oa-dst @ 8 + @ d0 @ - oa-fxv @ 8 + @ f0 @ - 1
+        with dl fl r in
+            oa-dst @ dl @ rep @ * oa-room
+            oa-fxv @ fl @ rep @ * oa-room
+            while r @ rep @ < do
+                oa-dst @ @ oa-dst @ 8 + @ + oa-dst @ @ d0 @ + dl @ memcpy 2drop
+                oa-dst @ 8 + dup @ dl @ + !
+                f0 @
+                with f in
+                    while f @ f0 @ fl @ + < do
+                        oa-fxv @ @ f @ +
+                        with x in
+                            x @ @ r @ dl @ * + x @ 8 + @ x @ 16 + @ x @ 24 + @ oa-fxv @ oa-fix
+                        end
+                        f f @ 32 + !
+                    end
+                end
+                r r @ 1 + !
+            end
+        end
+    end
+end
+
+# a n size rep --: db, dw, dd, dq (the text after the directive)
+word oa-data
+    with a n size rep in
+        oa-sect @ 3 == if "data in .bss" oa-fail ret end
+        oa-sect @ 1 == if oa-tb oa-tfx else oa-db oa-dfx end oa-fxv swap ! oa-dst swap !
+        oa-dst @ 8 + @ oa-fxv @ 8 + @
+        with d0 f0 in
+            a @ n @ oa-trim nip 0 > if
+                a @ a @ n @ +
+                with p e in
+                    while p @ e @ <= do
+                        p @ e @ oa-part
+                        with pa pn in
+                            p swap !
+                            pa @ pn @ size @ oa-datum
+                        end
+                    end
+                end
+            end
+            d0 @ f0 @ rep @ oa-repeat
+            oa-sect @ 1 == if d0 @ f0 @ oa-blob end
+            oa-seq oa-seq @ rep @ 0 max + !
+        end
+    end
+end
+
+# amount --: resb, resw, resd, resq
+word oa-space
+    with amt in
+        oa-sect @ 1 == if 5 amt @ 0 0 oa-item end
+        oa-sect @ 2 == if oa-db amt @ 0 max oa-zeros end
+        oa-sect @ 3 == if oa-bssn dup @ amt @ + ! end
+        oa-seq oa-seq @ 1 + !
+    end
+end
+
+# amount nops --: align (NOPs), alignb (zeros)
+word oa-align
+    with amt nop in
+        oa-sect @ 1 == if 4 amt @ nop @ 0 oa-item end
+        oa-sect @ 2 == if
+            oa-db 8 + @ dup amt @ 1 - + amt @ neg band swap -
+            nop @ if oa-db swap oa-nops-data else oa-db swap oa-zeros end
+        end
+        oa-sect @ 3 == if
+            oa-bssn dup @ amt @ 1 - + amt @ neg band !
+            amt @ oa-bssal @ > if oa-bssal amt @ ! end
+        end
+        oa-seq oa-seq @ 1 + !
+    end
+end
+
+# a e --: section NAME
+word oa-section
+    dup -rot oa-skipws swap
+    with p e in
+        p @
+        while dup e @ < if dup c@ oa-cls @ + c@ 4 band 0 == else 0 end do 1 + end
+        p @ -
+        with n in
+            n @ 0 == if "section" oa-fail ret end
+            n @ 5 >= if p @ ".note" mem= if ret end end
+            p @ n @ ".text" s= if oa-sect 1 ! ret end
+            p @ n @ ".data" s= if oa-sect 2 ! ret end
+            p @ n @ ".bss" s= if oa-sect 3 ! ret end
+            "section " p @ n @ oa-fail2
+        end
+    end
+end
+
+# a e flag --: global (2) or extern (4) NAME, ...
+word oa-names-dir
+    with p e fl in
+        while p @ e @ <= do
+            p @ e @ p @ - ',' oa-chr
+            dup 0 < if drop e @ p @ - end
+            p @ swap
+            with q k in
+                q @ k @ oa-trim
+                2dup ':' oa-chr dup 0 >= if nip else drop end oa-trim
+                fl @ 4 == if over c@ '$' == if 1 - swap 1 + swap end end
+                dup 0 > if
+                    0 0 2swap 1 oa-sym-look oa-sym@ 24 + dup @ fl @ bor !
+                else
+                    2drop
+                end
+                p q @ k @ + 1 + !
+            end
+        end
+    end
+end
+
+# a e -- flag: rel and not nrel in the text (default rel)
+word oa-default
+    over - 2dup "rel" oa-find -rot "nrel" oa-find not and
+end
+
+# a e --: bits N, only 64
+word oa-bits
+    dup -rot oa-skipws swap
+    with p e in
+        0
+        while p @ e @ < if p @ c@ dup '0' >= swap '9' <= and else 0 end do
+            10 * p @ c@ '0' - + p p @ 1 + !
+        end
+        64 != if "bits other than 64" oa-fail end
+    end
+end
+
+# a n -- nl: the length of the name of an equ (NAME[:] equ VALUE; 0: not
+# one), its value's text at oa-eqa and oa-eqn
+word oa-equ
+    with a n in
+        a @ n @ oa-identlen
+        dup 0 == if ret end
+        a @ over +
+        dup a @ n @ + < if dup c@ ':' == if 1 + end end
+        a @ n @ + oa-skipsp
+        a @ n @ + over -
+        with nl q r in
+            r @ 4 < if 0 ret end
+            q @ 3 + c@ dup 32 == swap 9 == or not if 0 ret end
+            q @ 3 oa-key "equ" oa-key != if 0 ret end
+            oa-eqa q @ 4 + ! oa-eqn r @ 4 - !
+            nl @
+        end
+    end
+end
+
+# id --: the label's symbol the scope of local labels after it
+word oa-scope! oa-scope swap ! end
+
+# a n --: a line of the assembly read (l2c's asm_parse_module, its loop)
+word oa-stmt
+    with a n in
+        a @ n @ oa-equ if ret end
+        a @ n @ oa-wordlen
+        with wl in
+            a @ wl @ oa-key oa-mtab @ oa-tab-get 0xff band
+            a @ wl @ + a @ n @ +
+            with c r e in
+                c @ 100 == if r @ e @ oa-section ret end
+                c @ 101 == if r @ e @ 2 oa-names-dir ret end
+                c @ 102 == if r @ e @ 4 oa-names-dir ret end
+                c @ 103 == if r @ e @ oa-default oa-defrel swap ! ret end
+                c @ 104 == if r @ e @ oa-bits ret end
+            end
+        end
+        # (a label, and what follows it)
+        a @ n @ oa-identlen
+        with nl in
+            nl @ 0 > nl @ n @ < and if
+                a @ nl @ + c@ ':' == if
+                    a @ nl @ over c@ '$' == if 1 - swap 1 + swap end
+                    2dup oa-key oa-rtab @ oa-tab-get 0 == if
+                        over c@ '.' != if
+                            oa-qsym dup oa-scope! oa-label
+                        else
+                            oa-qsym oa-label
+                        end
+                        a @ nl @ + 1 + a @ n @ + oa-skipsp
+                        a @ n @ + over -
+                        dup 0 == if 2drop ret end
+                        n swap ! a swap !
+                    else
+                        2drop
+                    end
+                else
+                    a @ nl @ + c@ dup 32 == swap 9 == or if
+                        a @ nl @ + a @ n @ + oa-skipsp
+                        a @ n @ + over - 2dup oa-wordlen
+                        with q qn qw in
+                            q @ qw @ oa-key oa-mtab @ oa-tab-get 0xff band
+                            dup 105 == over 106 == or swap 107 == or if
+                                a @ nl @ oa-qsym
+                                a @ c@ '.' != if dup oa-scope! end
+                                oa-label
+                                a q @ ! n qn @ !
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        oa-why @ if ret end
+        1
+        with rep in
+            a @ n @ oa-wordlen
+            a @ over oa-key oa-mtab @ oa-tab-get
+            with wl v in
+                v @ 0xff band 105 == if
+                    a @ 5 + a @ n @ + oa-skip1
+                    dup
+                    while dup a @ n @ + < if dup c@ oa-cls @ + c@ 4 band 0 == else 0 end do 1 + end
+                    with q qe in
+                        q @ qe @ q @ - oa-value not if drop "times " q @ qe @ q @ - oa-fail2 ret end
+                        rep swap !
+                        qe @ a @ n @ + oa-skip1
+                        a @ n @ + over - n swap ! a swap !
+                    end
+                    a @ n @ oa-wordlen wl swap !
+                    a @ wl @ oa-key oa-mtab @ oa-tab-get v swap !
+                end
+                v @ 0xff band 106 == if a @ 2 + n @ 2 - v @ 8 shr rep @ oa-data ret end
+                v @ 0xff band 107 == if
+                    a @ 4 + n @ 4 - oa-value not if drop "" a @ n @ oa-fail2 ret end
+                    v @ 8 shr * rep @ * oa-space ret
+                end
+                v @ 0xff band 108 == if
+                    a @ wl @ + n @ wl @ - 2dup ',' oa-chr dup 0 >= if nip else drop end
+                    oa-value
+                    with amt ok in
+                        ok @ amt @ 0 > and amt @ amt @ 1 - band 0 == and not if "" a @ n @ oa-fail2 ret end
+                        amt @ v @ 8 shr oa-align
+                    end
+                    ret
+                end
+            end
+            oa-sect @ 1 != if "instruction outside .text: " a @ n @ oa-fail2 ret end
+            while rep @ 0 > do
+                a @ n @ oa-instr
+                oa-why @ if ret end
+                rep rep @ 1 - !
+            end
+        end
+    end
+end
+
+# a n -- a' n': the line with its %defines' names replaced by their values
+# (whole words; of two of a name, the last)
+word oa-subst
+    with a n in
+        0
+        oa-defs @ oa-defs 8 + @ +
+        oa-defs @
+        while dup 2 pick < do
+            dup @ over 8 + @ a @ n @ 2swap oa-find if rot drop 1 -rot end
+            32 +
+        end
+        2drop
+        not if a @ n @ ret end
+        oa-lbuf 8 + 0 !
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@ oa-cls @ + c@ 8 band if
+                    i @
+                    while dup n @ < if a @ over + c@ oa-cls @ + c@ 8 band else 0 end do 1 + end
+                    with j in
+                        a @ i @ + j @ i @ - 0 0
+                        oa-defs @ oa-defs 8 + @ +
+                        oa-defs @
+                        with wa wn ra rn de d in
+                            while d @ de @ < do
+                                d @ 8 + @ wn @ == if
+                                    d @ @ wa @ wn @ mem= if ra d @ 16 + @ ! rn d @ 24 + @ ! end
+                                end
+                                d d @ 32 + !
+                            end
+                            ra @ if oa-lbuf ra @ rn @ oa-put else oa-lbuf wa @ wn @ oa-put end
+                        end
+                        i j @ !
+                    end
+                else
+                    oa-lbuf a @ i @ + 1 oa-put
+                    i i @ 1 + !
+                end
+            end
+        end
+        oa-lbuf @ oa-lbuf 8 + @
+    end
+end
+
+# a n --: a %define, %line or another preprocessor line (before the rest)
+word oa-pre
+    with a n in
+        n @ 8 >= if
+            a @ "%define " drop 8 mem= if
+                a @ 8 + a @ n @ + oa-skipsp
+                dup
+                while dup a @ n @ + < if dup c@ oa-cls @ + c@ 4 band 0 == else 0 end do 1 + end
+                with na nb in
+                    nb @ a @ n @ + >= if "bad %define: " a @ n @ oa-fail2 ret end
+                    oa-defs 32 oa-room
+                    oa-defs @ oa-defs 8 + @ +
+                    dup na @ ! dup 8 + nb @ na @ - !
+                    nb @ a @ n @ + nb @ - oa-trim rot dup 24 + rot ! 16 + swap !
+                    oa-defs 8 + dup @ 32 + !
+                end
+                ret
+            end
+        end
+        n @ 5 >= if a @ "%line" drop 5 mem= if ret end end
+        "preprocessor directive " a @ n @ oa-fail2
+    end
+end
+
+# p end -- next a n: the next line that is not empty (n 0 at the end)
+word oa-line
+    with p e in
+        begin
+            p @ e @ >= if p @ p @ 0 ret end
+            p @ e @ oa-next-line
+            dup if ret end
+            2drop p swap !
+        again
+    end
+end
+
+# a n --: the assembly read: %defines first, then equs (NASM lets code use
+# them before they are defined), then the rest
+word oa-parse
+    with a n in
+        a @ a @ n @ +
+        with p e in
+            begin
+                p @ e @ oa-line
+                dup 0 == if 2drop drop break end
+                rot p swap !
+                over c@ '%' == if
+                    oa-pre
+                    oa-why @ if ret end
+                else
+                    oa-equ if oa-hasequ 1 ! end
+                end
+            again
+        end
+        oa-hasequ @ oa-defs 8 + @ or if
+            a @ a @ n @ +
+            with p e in
+                begin
+                    p @ e @ oa-line
+                    dup 0 == if 2drop drop break end
+                    rot p swap !
+                    over c@ '%' == if
+                        2drop
+                    else
+                        oa-defs 8 + @ if oa-subst end
+                        2dup oa-equ
+                        dup if
+                            with la ln nl in
+                                oa-eqa @ oa-eqn @ oa-value not if drop "equ " la @ ln @ oa-fail2 ret end
+                                0 0 la @ nl @ 1 oa-sym-look oa-sym@
+                                dup 24 + dup @ 8 bor ! 56 + swap !
+                                oa-nequ oa-nequ @ 1 + !
+                            end
+                        else
+                            drop 2drop
+                        end
+                    end
+                again
+            end
+        end
+        a @ a @ n @ +
+        with p e in
+            begin
+                p @ e @ oa-line
+                dup 0 == if 2drop drop break end
+                rot p swap !
+                over c@ '%' == if
+                    2drop
+                else
+                    oa-defs 8 + @ if oa-subst end
+                    oa-stmt
+                    oa-why @ if ret end
+                end
+            again
+        end
+    end
+end
+
+
+# ---- Layout (l2c's asm_nasm_jump_sizes)
+
+inline word oa-pbase 0x20001ca0 end     # the section written: in memory,
+inline word oa-paddr 0x20001ca8 end     # its address, its relocations' buffer
+inline word oa-rvar 0x20001cb0 end
+inline word oa-sortm 0x20001cb8 end     # the order oa-sort sorts by
+inline word oa-npass 0x20001cc0 end     # the layout's passes
+
+# --: the jumps of .text sized as NASM's passes size them: in the first, in
+# source order, a jump to a label not seen yet short and an instruction
+# whose [rel LABEL] names a label read later one byte longer; in each later
+# one a label behind from this pass, one ahead from the pass before, until
+# nothing changes (oa-tend: where .text ends).  In an object, a jump to a
+# label not in .text is long (a relocation).  A change travels only so far
+# down the code in a pass, so a large program takes many (l2s's own
+# assembly some 300): l2c gives up after 200 and leaves it to nasm, l2s
+# goes on, as NASM does, up to 20000.
+word oa-layout
+    oa-items @ dup oa-items 8 + @ +
+    with it ie in
+        while it @ ie @ < do
+            it @ @ 0xff band
+            dup 1 == if
+                0
+                it @ 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
+                with f fe in
+                    while f @ fe @ < do
+                        f @ 24 + @ 16 shr 1 band f @ 8 + @ 0 >= and if
+                            f @ 8 + @ oa-sym@
+                            dup 24 + @ 1 band if
+                                48 + @ f @ 24 + @ 32 shr > if 1 + end
+                            else
+                                drop
+                            end
+                        end
+                        f f @ 32 + !
+                    end
+                end
+                8 shl 1 bor it @ swap !
+            end
+            dup 3 == if it @ 8 + @ oa-sym@ 40 + -1 ! end
+            dup 2 == if
+                it @ 8 + @ oa-sym@ it @ 24 + @
+                with e c in
+                    oa-obj @ e @ 32 + @ 1 != and e @ 24 + @ 1 band 0 == or if
+                        c @ 0xff band 0x10000 bor c @ 0xff band if 6 else 5 end 8 shl bor c swap !
+                    else
+                        e @ 24 + @ 1 band if c c @ 0x20000 bor ! end
+                    end
+                    oa-obj @ not e @ 24 + @ 1 band 0 == and if c c @ 0xff band 2 8 shl bor ! end
+                    it @ 24 + c @ !
+                end
+            end
+            drop
+            it it @ 32 + !
+        end
+    end
+    1
+    with pass in
+        begin
+            pass @ 20000 >= if "the layout does not settle" oa-fail ret end
+            oa-items @ dup oa-items 8 + @ + oa-taddr @ 0
+            with it ie addr ch in
+                while it @ ie @ < do
+                    it @ @
+                    with c0 in
+                        c0 @ 0xff band
+                        dup 1 == if
+                            addr @ it @ 16 + @ + pass @ 1 == if c0 @ 8 shr + end addr swap !
+                        end
+                        dup 3 == if
+                            it @ 8 + @ oa-sym@ 40 +
+                            dup @ addr @ != if ch 1 ! end
+                            addr @ !
+                        end
+                        dup 2 == if
+                            it @ 24 + @
+                            with c in
+                                c @ 8 shr 0xff band
+                                c @ 0x20000 band if
+                                    drop 2
+                                    it @ 8 + @ oa-sym@
+                                    with e in
+                                        e @ 32 + @ 1 == e @ 40 + @ 0 >= and if
+                                            e @ 40 + @ it @ 16 + @ + addr @ 2 + - oa-fits8 not if
+                                                drop c @ 0xff band if 6 else 5 end
+                                            end
+                                        end
+                                    end
+                                    dup c @ 8 shr 0xff band != if
+                                        ch 1 !
+                                        it @ 24 + c @ 0xff band c @ 0x30000 band bor 2 pick 8 shl bor !
+                                    end
+                                end
+                                addr @ + addr swap !
+                            end
+                        end
+                        dup 4 == if addr addr @ it @ 8 + @ 1 - + it @ 8 + @ neg band ! end
+                        dup 5 == if addr addr @ it @ 8 + @ + ! end
+                        drop
+                    end
+                    it it @ 32 + !
+                end
+                pass @ 1 > ch @ not and if oa-tend addr @ ! oa-npass pass @ ! ret end
+            end
+            pass pass @ 1 + !
+        again
+    end
+end
+
+# id -- addr: a label's address (in an object its offset in its section;
+# -1: not a label)
+word oa-addr
+    oa-sym@ dup 24 + @ 1 band 0 == if drop -1 ret end
+    dup 40 + @ swap 32 + @
+    dup 1 == if drop ret end
+    oa-obj @ if drop ret end
+    2 == if oa-daddr @ + else oa-baddr @ + end
+end
+
+# a n a2 n2 a3 n3 --: the reason in three parts
+word oa-fail3
+    ct-tb-n @
+    with a n a2 n2 a3 n3 s in
+        a @ n @ tb-append a2 @ n2 @ tb-append a3 @ n3 @ tb-append
+        ct-tb s @ + ct-tb-n @ s @ - oa-fail
+        ct-tb-n s @ !
+    end
+end
+
+# id --: the label is not known
+word oa-unknown "unknown label " rot oa-name oa-fail2 end
+
+# off type sym addend --: a relocation in the section written
+word oa-reloc
+    with o t s a in
+        s @ oa-sym@ 24 + dup @ 16 bor !
+        oa-rvar @ 32 oa-room
+        oa-rvar @ @ oa-rvar @ 8 + @ +
+        dup o @ ! dup 8 + t @ ! dup 16 + s @ ! 24 + a @ !
+        oa-rvar @ 8 + dup @ 32 + !
+    end
+end
+
+# f off --: the fixup f, its field off bytes into the section written,
+# filled; in an object, a relocation made (but for a pc-relative field and a
+# label of .text)
+word oa-patch
+    with f off in
+        f @ 24 + @
+        with info in
+            info @ 0xff band info @ 8 shr 0xff band info @ 16 shr 0xff band info @ 24 shr 0xff band
+            info @ 32 shr f @ 8 + @ f @ 16 + @ oa-pbase @ off @ + oa-paddr @ off @ +
+            with k z fl d aux s a m p in
+                k @ 4 == if
+                    s @ oa-addr aux @ oa-addr
+                    with va vb in
+                        va @ 0 < if s @ oa-unknown ret end
+                        vb @ 0 < if aux @ oa-unknown ret end
+                        oa-obj @ if
+                            s @ oa-sym@ 32 + @ aux @ oa-sym@ 32 + @ != if
+                                s @ oa-name " - " aux @ oa-name oa-fail3
+                                "needs two labels of one section" oa-why @ 0 == if oa-fail else 2drop end
+                                ret
+                            end
+                        end
+                        m @ a @ va @ + vb @ - z @ oa-store
+                    end
+                    ret
+                end
+                s @ 0 < if m @ a @ z @ oa-store ret end
+                s @ oa-addr s @ oa-sym@ 24 + @
+                with sv sf in
+                    oa-obj @ not if
+                        k @ 3 == sv @ 0 < and if s @ oa-unknown ret end
+                        sv @ 0 < if sv 0 ! end
+                        k @ 2 == if
+                            sv @ a @ + p @ d @ + -
+                            z @ 1 == s @ 0 >= and sf @ 1 band and if
+                                dup oa-fits8 not if drop "a loop or jrcxz out of range" oa-fail ret end
+                            end
+                            m @ swap z @ oa-store ret
+                        end
+                        m @ sv @ a @ + z @ oa-store ret
+                    end
+                    # (an object)
+                    k @ 2 == if
+                        sf @ 1 band s @ oa-sym@ 32 + @ 1 == and if
+                            sv @ a @ + p @ d @ + -
+                            z @ 1 == if dup oa-fits8 not if drop "a loop or jrcxz out of range" oa-fail ret end end
+                            m @ swap z @ oa-store ret
+                        end
+                    end
+                    sf @ 5 band 0 == if s @ oa-unknown ret end
+                    k @ 2 == if
+                        z @ 4 != if "a label in a short branch" oa-fail ret end
+                        p @ fl @ 2 band fl @ 4 band sf @ 4 band and or if 4 else 2 end s @ a @ d @ - oa-reloc ret
+                    end
+                    k @ 3 == if
+                        z @ 4 != z @ 8 != and if "a label in a datum of other than 4 or 8 bytes" oa-fail ret end
+                        p @ z @ 8 == if 1 else 10 end s @ a @ oa-reloc ret
+                    end
+                    z @ 4 != z @ 8 != and if "a label in a field of other than 4 or 8 bytes" oa-fail ret end
+                    p @ z @ 8 == if 1 else 11 end s @ a @ oa-reloc
+                end
+            end
+        end
+    end
+end
+
+# m it o --: a jump item's bytes at m (o bytes into .text)
+word oa-jump-out
+    with m it o in
+        it @ 24 + @ it @ 8 + @ it @ 16 + @
+        with c s disp in
+            c @ 8 shr 0xff band c @ 0xff band 1 - oa-taddr @ o @ + s @ oa-addr s @ oa-sym@
+            with size cc p sv e in
+                oa-obj @ if e @ 32 + @ 1 == sv @ 0 >= and else sv @ 0 >= end
+                with known in
+                    size @ 2 == if
+                        known @ if sv @ disp @ + p @ 2 + - else 0 end
+                        dup oa-fits8 not if drop "a jump changed size" oa-fail ret end
+                        m @ cc @ 0 < if 0xeb else 0x70 cc @ + end c!
+                        m @ 1 + swap c!
+                        ret
+                    end
+                    size @ 5 == if
+                        m @ 0xe9 c! 1
+                    else
+                        m @ 0x0f c! m @ 1 + 0x80 cc @ + c! 2
+                    end
+                    with fo in
+                        known @ if
+                            m @ fo @ + sv @ disp @ + p @ size @ + - 4 oa-store ret
+                        end
+                        oa-obj @ not if ret end
+                        e @ 24 + @ 5 band 0 == if s @ oa-unknown ret end
+                        p @ fo @ + cc @ 0 < e @ 24 + @ 4 band or if 4 else 2 end s @ disp @ 4 - oa-reloc
+                    end
+                end
+            end
+        end
+    end
+end
+
+# base --: .text's bytes written at base (in memory; oa-taddr its address):
+# jumps encoded, alignments padded, fixups filled
+word oa-emit-text
+    with base in
+        oa-pbase base @ ! oa-paddr oa-taddr @ ! oa-rvar oa-rt !
+        oa-items @ dup oa-items 8 + @ + 0
+        with it ie o in
+            while it @ ie @ < do
+                it @ @ 0xff band
+                dup 1 == if
+                    base @ o @ + oa-tb @ it @ 8 + @ + it @ 16 + @ memcpy 2drop
+                    it @ 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
+                    with f fe in
+                        while f @ fe @ < do
+                            f @ dup @ o @ + it @ 8 + @ - oa-patch
+                            f f @ 32 + !
+                        end
+                    end
+                    o o @ it @ 16 + @ + !
+                end
+                dup 2 == if
+                    base @ o @ + it @ o @ oa-jump-out
+                    o o @ it @ 24 + @ 8 shr 0xff band + !
+                end
+                dup 4 == if
+                    o @ oa-taddr @ + dup it @ 8 + @ 1 - + it @ 8 + @ neg band swap -
+                    base @ o @ + over oa-nops-at
+                    o @ + o swap !
+                end
+                dup 5 == if o o @ it @ 8 + @ + ! end
+                drop
+                oa-why @ if ret end
+                it it @ 32 + !
+            end
+        end
+    end
+end
+
+# base --: .data's bytes written at base (oa-daddr its address), fixups filled
+word oa-emit-data
+    with base in
+        oa-pbase base @ ! oa-paddr oa-daddr @ ! oa-rvar oa-rd !
+        base @ oa-db @ oa-db 8 + @ memcpy 2drop
+        oa-dfx @ dup oa-dfx 8 + @ +
+        with f fe in
+            while f @ fe @ < do
+                f @ dup @ oa-patch
+                oa-why @ if ret end
+                f f @ 32 + !
+            end
+        end
+    end
+end
+
+# --: every global a label or an extern
+word oa-check-globals
+    oa-syms @ dup oa-syms 8 + @ +
+    with e ee in
+        while e @ ee @ < do
+            e @ 24 + @ dup 2 band swap 5 band 0 == and if
+                "global " e @ @ oa-names @ + e @ 8 + @ " is not defined" oa-fail3 ret
+            end
+            e e @ 64 + !
+        end
+    end
+end
+
+# id --: an instruction's label that is not one (an extern: the program
+# needs the linker)
+word oa-check-sym
+    dup 0 < if drop ret end
+    dup oa-sym@ 24 + @
+    dup 1 band if 2drop ret end
+    4 band if drop "extern functions" oa-fail ret end
+    oa-unknown
+end
+
+# --: the labels the instructions name all labels (l2c's last check)
+word oa-check-operands
+    oa-items @ dup oa-items 8 + @ +
+    with it ie in
+        while it @ ie @ < do
+            it @ @ 0xff band
+            dup 1 == if
+                it @ 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
+                with f fe in
+                    while f @ fe @ < do
+                        f @ 24 + @ 0xff band 3 < if f @ 8 + @ oa-check-sym end
+                        f f @ 32 + !
+                    end
+                end
+            end
+            2 == if it @ 8 + @ oa-check-sym end
+            oa-why @ if ret end
+            it it @ 32 + !
+        end
+    end
+end
+
+# ---- Sorting symbols, writing ELF
+
+# x y -- c: two symbols' order (-1, 0, 1): by address and name (oa-sortm
+# 0), by section, offset and name (1), by name (2)
+word oa-cmp
+    with x y in
+        oa-sortm @ 0 == if
+            x @ oa-addr y @ oa-addr 2dup != if < if -1 else 1 end ret end 2drop
+        end
+        oa-sortm @ 1 == if
+            x @ oa-sym@ 32 + @ y @ oa-sym@ 32 + @ 2dup != if < if -1 else 1 end ret end 2drop
+            x @ oa-sym@ 40 + @ y @ oa-sym@ 40 + @ 2dup != if < if -1 else 1 end ret end 2drop
+        end
+        x @ oa-name y @ oa-name
+        with xa xn ya yn in
+            xa @ ya @ xn @ yn @ min oa-memcmp
+            dup if ret end
+            drop
+            xn @ yn @ < if -1 ret end
+            xn @ yn @ > if 1 else 0 end
+        end
+    end
+end
+
+# n --: the n symbols at oa-ids sorted (a merge sort, oa-tmp its room)
+word oa-sort
+    with n in
+        oa-tmp n @ 8 * oa-room
+        1
+        with w in
+            while w @ n @ < do
+                0
+                with lo in
+                    while lo @ n @ < do
+                        lo @ w @ + n @ min lo @ w @ 2 * + n @ min
+                        with mid hi in
+                            lo @ mid @ lo @
+                            with i j k in
+                                while k @ hi @ < do
+                                    j @ hi @ >= if
+                                        1
+                                    else
+                                        i @ mid @ < if
+                                            oa-ids @ i @ 8 * + @ oa-ids @ j @ 8 * + @ oa-cmp 0 <=
+                                        else
+                                            0
+                                        end
+                                    end
+                                    if
+                                        oa-tmp @ k @ 8 * + oa-ids @ i @ 8 * + @ ! i i @ 1 + !
+                                    else
+                                        oa-tmp @ k @ 8 * + oa-ids @ j @ 8 * + @ ! j j @ 1 + !
+                                    end
+                                    k k @ 1 + !
+                                end
+                            end
+                        end
+                        lo lo @ w @ 2 * + !
+                    end
+                end
+                oa-ids @ oa-tmp @ n @ 8 * memcpy 2drop
+                w w @ 2 * !
+            end
+        end
+    end
+end
+
+# test -- n: the symbols that pass the test (a word: id -- flag) at
+# oa-ids, in the order of their ids
+word oa-collect
+    with t in
+        oa-ids 8 + 0 !
+        oa-syms 8 + @ 64 /
+        0
+        with n id in
+            while id @ n @ < do
+                id @ t @ call if
+                    oa-ids 8 oa-room
+                    oa-ids @ oa-ids 8 + @ + id @ !
+                    oa-ids 8 + dup @ 8 + !
+                end
+                id id @ 1 + !
+            end
+        end
+        oa-ids 8 + @ 8 /
+    end
+end
+
+# id -- flag: a label without a dot in its name
+word oa-plain-label?
+    dup oa-sym@ 24 + @ 1 band if oa-name '.' oa-chr 0 < else drop 0 end
+end
+
+# id -- flag: such a label, not global
+word oa-local-label?
+    dup oa-plain-label? swap oa-sym@ 24 + @ 2 band 0 == and
+end
+
+# id -- flag: a global label
+word oa-global-label?
+    oa-sym@ 24 + @ 3 band 3 ==
+end
+
+# id -- flag: an extern not defined that a relocation names (or global)
+word oa-used-extern?
+    oa-sym@ 24 + @ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
+end
+
+# v n --: n bytes of the value at the end of the image
+word oa-le
+    with v n in
+        oa-img n @ oa-room
+        oa-img @ oa-img 8 + @ + v @ n @ oa-store
+        oa-img 8 + dup @ n @ + !
+    end
+end
+
+# var v n --: the same in another buffer
+word oa-le-in
+    with b v n in
+        b @ n @ oa-room
+        b @ @ b @ 8 + @ + v @ n @ oa-store
+        b @ 8 + dup @ n @ + !
+    end
+end
+
+# name-a name-n info shndx value --: a symbol in oa-symtab (its name in
+# oa-strtab)
+word oa-put-sym
+    with a n info sh v in
+        n @ if oa-strtab 8 + @ else 0 end
+        n @ if oa-strtab a @ n @ oa-put oa-strtab 0 1 oa-le-in end
+        oa-symtab swap 4 oa-le-in
+        oa-symtab info @ 1 oa-le-in oa-symtab 0 1 oa-le-in
+        oa-symtab sh @ 2 oa-le-in oa-symtab v @ 8 oa-le-in oa-symtab 0 8 oa-le-in
+    end
+end
+
+# n --: the image padded to a multiple of n bytes
+word oa-pad
+    with n in
+        while oa-img 8 + @ n @ % 0 != do 0 1 oa-le end
+    end
+end
+
+# name type flags addr off size link info align entsize --: a section header
+word oa-shdr
+    with nm ty fl ad of sz ln inf al es in
+        nm @ 4 oa-le ty @ 4 oa-le fl @ 8 oa-le ad @ 8 oa-le of @ 8 oa-le
+        sz @ 8 oa-le ln @ 4 oa-le inf @ 4 oa-le al @ 8 oa-le es @ 8 oa-le
+    end
+end
+
+# --: the ELF header's first 16 bytes and type at the image's start
+word oa-elf-ident
+    0x464c457f 4 oa-le 2 1 oa-le 1 1 oa-le 1 1 oa-le 0 1 oa-le 0 1 oa-le 0 7 oa-le
+end
+
+# strip --: the static executable (l2c's asm_write_elf) in oa-img; .text and
+# .data are laid out at oa-taddr and oa-daddr
+word oa-write-exe
+    with strip in
+        0 0 "_start" 0 oa-sym-look
+        dup 0 < if drop "no _start" oa-fail ret end
+        dup oa-sym@ 24 + @ 1 band 0 == if drop "no _start" oa-fail ret end
+        oa-taddr @ 0x400000 - oa-tend @ 0x400000 - oa-daddr @ 0x401000 - oa-db 8 + @
+        with start toff tend doff dlen in
+            # (the image: .text and .data in place, then the tables)
+            oa-img doff @ dlen @ + 4096 + oa-buf
+            oa-img doff @ dlen @ + oa-zeros
+            oa-img @ toff @ + oa-emit-text
+            oa-why @ if ret end
+            oa-img @ doff @ + oa-emit-data
+            oa-why @ if ret end
+            oa-check-globals oa-why @ if ret end
+            oa-check-operands oa-why @ if ret end
+            oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
+            oa-strtab 0 1 oa-le-in
+            0
+            strip @ not if
+                oa-symtab 24 oa-zeros
+                oa-sortm 0 !
+                &oa-plain-label? oa-collect
+                dup oa-sort
+                0
+                with n i in
+                    while i @ n @ < do
+                        oa-ids @ i @ 8 * + @
+                        dup start @ != if
+                            dup oa-addr
+                            dup oa-taddr @ >= over oa-tend @ <= and if 1 else
+                                dup oa-daddr @ >= over oa-daddr @ dlen @ + < and if 2 else 3 end
+                            end
+                            nip
+                            with id sh in
+                                id @ oa-name 0 sh @ id @ oa-addr oa-put-sym
+                            end
+                            1 +
+                        else
+                            drop
+                        end
+                        i i @ 1 + !
+                    end
+                end
+                start @ oa-name 0x10 1 start @ oa-addr oa-put-sym
+                1 +
+            end
+            with nlocal in
+                oa-img 8 + @
+                "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-img -rot oa-put
+                0 0
+                strip @ not if
+                    drop drop
+                    8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
+                    oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
+                end
+                8 oa-pad
+                oa-img 8 + @
+                with shs symo stro sho in
+                    0 0 0 0 0 0 0 0 0 0 oa-shdr
+                    1 1 6 oa-taddr @ toff @ tend @ toff @ - 0 0 16 0 oa-shdr
+                    7 1 3 oa-daddr @ doff @ dlen @ 0 0 8 0 oa-shdr
+                    13 8 3 oa-baddr @ doff @ dlen @ + oa-bssn @ 0 0 16 0 oa-shdr
+                    18 3 0 0 shs @ 44 0 0 1 0 oa-shdr
+                    strip @ not if
+                        28 2 0 0 symo @ oa-symtab 8 + @ 6 nlocal @ 8 24 oa-shdr
+                        36 3 0 0 stro @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
+                    end
+                    # (the header and program headers, over the image's start)
+                    oa-img 8 + @
+                    with total in
+                        oa-img 8 + 0 !
+                        oa-elf-ident
+                        2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start @ oa-addr 8 oa-le 64 8 oa-le sho @ 8 oa-le
+                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip @ if 5 else 7 end 2 oa-le
+                        4 2 oa-le
+                        1 4 oa-le 5 4 oa-le 0 8 oa-le 0x400000 8 oa-le 0x400000 8 oa-le
+                        tend @ 8 oa-le tend @ 8 oa-le 0x1000 8 oa-le
+                        1 4 oa-le 6 4 oa-le doff @ 8 oa-le oa-daddr @ 8 oa-le oa-daddr @ 8 oa-le
+                        dlen @ 8 oa-le oa-baddr @ oa-bssn @ + oa-daddr @ - 8 oa-le 0x1000 8 oa-le
+                        0x6474e551 4 oa-le 6 4 oa-le 0 8 oa-le 0 8 oa-le 0 8 oa-le
+                        0 8 oa-le 0 8 oa-le 16 8 oa-le
+                        oa-img 8 + total @ !
+                    end
+                end
+            end
+        end
+    end
+end
+
+# id -- flag: a defined global
+word oa-def-global? oa-global-label? end
+
+# --: the relocatable object (l2c's asm_write_object) in oa-img
+word oa-write-obj
+    oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
+    oa-strtab 0 1 oa-le-in
+    oa-symtab 24 oa-zeros
+    0 0 3 1 0 oa-put-sym 0 0 3 2 0 oa-put-sym 0 0 3 3 0 oa-put-sym
+    oa-sortm 1 !
+    &oa-local-label? oa-collect dup oa-sort
+    0
+    with n i in
+        while i @ n @ < do
+            oa-ids @ i @ 8 * + @
+            dup oa-name 0 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+            i i @ 1 + !
+        end
+    end
+    oa-symtab 8 + @ 24 /
+    with first in
+        oa-sortm 2 !
+        &oa-def-global? oa-collect dup oa-sort
+        0
+        with n i in
+            while i @ n @ < do
+                oa-ids @ i @ 8 * + @
+                dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
+                dup oa-name 0x10 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+                i i @ 1 + !
+            end
+        end
+        &oa-used-extern? oa-collect dup oa-sort
+        0
+        with n i in
+            while i @ n @ < do
+                oa-ids @ i @ 8 * + @
+                dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
+                oa-name 0x10 0 0 oa-put-sym
+                i i @ 1 + !
+            end
+        end
+        # (the relocations: a label's by its section's symbol)
+        oa-ids 8 + 0 ! oa-tmp 8 + 0 !
+        oa-rt @ oa-rt 8 + @ oa-ids oa-relas
+        oa-rd @ oa-rd 8 + @ oa-tmp oa-relas
+        oa-img oa-obuf 8 + @ oa-db 8 + @ + 4096 + oa-buf
+        oa-img 64 oa-zeros
+        16 oa-pad oa-img 8 + @ oa-img oa-obuf @ oa-obuf 8 + @ oa-put
+        16 oa-pad oa-img 8 + @ oa-img oa-db @ oa-db 8 + @ oa-put
+        8 oa-pad oa-img 8 + @ oa-img oa-ids @ oa-ids 8 + @ oa-put
+        8 oa-pad oa-img 8 + @ oa-img oa-tmp @ oa-tmp 8 + @ oa-put
+        8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
+        oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
+        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0" oa-put
+        8 oa-pad oa-img 8 + @
+        with otext odata ort ord osym ostr oshs sho in
+            0 0 0 0 0 0 0 0 0 0 oa-shdr
+            1 1 6 0 otext @ oa-obuf 8 + @ 0 0 16 0 oa-shdr
+            7 1 3 0 odata @ oa-db 8 + @ 0 0 16 0 oa-shdr
+            13 8 3 0 odata @ oa-db 8 + @ + oa-bssn @ 0 0 16 0 oa-shdr
+            18 4 0x40 0 ort @ oa-ids 8 + @ 7 1 8 24 oa-shdr
+            29 4 0x40 0 ord @ oa-tmp 8 + @ 7 2 8 24 oa-shdr
+            40 1 0 0 oshs @ 0 0 0 1 0 oa-shdr
+            56 2 0 0 osym @ oa-symtab 8 + @ 8 first @ 8 24 oa-shdr
+            64 3 0 0 ostr @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
+            72 3 0 0 oshs @ 82 0 0 1 0 oa-shdr
+            oa-img 8 + @
+            with total in
+                oa-img 8 + 0 !
+                oa-elf-ident
+                1 2 oa-le 0x3e 2 oa-le 1 4 oa-le 0 8 oa-le 0 8 oa-le sho @ 8 oa-le
+                0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le 10 2 oa-le 9 2 oa-le
+                oa-img 8 + total @ !
+            end
+        end
+    end
+end
+
+# a n var --: relocations (32 bytes each) as ELF's Rela entries at the end
+# of the buffer
+word oa-relas
+    with a n b in
+        a @ a @ n @ +
+        with r re in
+            while r @ re @ < do
+                r @ 16 + @ oa-sym@
+                with e in
+                    b @ r @ @ 8 oa-le-in
+                    e @ 24 + @ 1 band if
+                        b @ e @ 32 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
+                        b @ r @ 24 + @ e @ 40 + @ + 8 oa-le-in
+                    else
+                        b @ e @ 48 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
+                        b @ r @ 24 + @ 8 oa-le-in
+                    end
+                end
+                r r @ 32 + !
+            end
+        end
+    end
+end
+
+
+# ---- Building: an executable or an object, as l2c's own_asm_build and
+# own_asm_object
+
+# --: the buffers made empty, the symbols none
+word oa-reset
+    oa-init
+    oa-syms 65536 oa-buf oa-names 65536 oa-buf oa-items 262144 oa-buf
+    oa-tb 262144 oa-buf oa-db 65536 oa-buf oa-tfx 65536 oa-buf oa-dfx 4096 oa-buf
+    oa-defs 1024 oa-buf oa-lbuf 4096 oa-buf oa-rt 4096 oa-buf oa-rd 4096 oa-buf
+    oa-ids 4096 oa-buf oa-tmp 4096 oa-buf
+    32768 halloc dup 0 == if "out of memory" l2s-die end
+    dup 32768 0 memset_bytes oa-hash swap !
+    oa-hmask 4095 !
+    oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
+    oa-bssn 0 ! oa-bssal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
+end
+
+# --: the buffers freed (l2s may build again: --watch)
+word oa-free
+    oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
+    oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
+    oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf
+    oa-symtab oa-unbuf oa-strtab oa-unbuf
+    oa-hash @ dup if hfree else drop end
+    oa-hash 0 !
+end
+
+# a n obj -- flag: the assembly read and its .text laid out (at the address
+# l2c's executable puts it, or at 0 in an object), .data and .bss placed
+# after it; 0: it cannot be (why at oa-why)
+word oa-assemble
+    with a n ob in
+        oa-reset
+        oa-obj ob @ !
+        oa-times oa-now !
+        a @ n @ oa-parse
+        oa-why @ if 0 ret end
+        oa-times 8 + oa-now !
+        ob @ if 0 else 0x4000f0 end oa-taddr swap !
+        oa-layout
+        oa-why @ if 0 ret end
+        ob @ not if
+            oa-tend @ 4095 + -4096 band 4096 + oa-daddr swap !
+            oa-daddr @ oa-db 8 + @ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
+        end
+        oa-times 16 + oa-now !
+        1
+    end
+end
+
+# a n path mode --: the bytes written to path (a C string) through
+# path.tmp, renamed over it; 0: why at oa-why
+word oa-write-file
+    with a n path mode in
+        pool-free @
+        path @ dup strlen pool-append ".tmp" pool-str 0 pool-byte
+        with tmp in
+            tmp @ 0x241 mode @ sys-open
+            dup 0 < if drop "cannot write " tmp @ dup strlen oa-fail2 ret end
+            dup a @ n @ write-all
+            sys-close drop
+            # (chmod, as l2c's fopen and chmod leave it, whatever the umask)
+            mode @ 420 != if tmp @ mode @ 2 90 syscall drop end
+            tmp @ path @ 2 82 syscall drop
+        end
+    end
+end
+
+# path --: the directories of the path made (l2c's mkdir_parents of the
+# output's directory)
+word oa-mkdirs
+    dup strlen pool-free @
+    with pa pn start in
+        pn @ for
+            pa @ pn @ r@ - + c@ '/' == pn @ r@ - 0 > and if
+                pa @ pn @ r@ - pool-append 0 pool-byte
+                start @ 0x1ed 2 83 syscall drop
+                pool-free start @ !
+            end
+        end
+    end
+end
+
+# a n path strip -- flag: the static executable built (l2c's own_asm_build)
+word oa-build-exe
+    with a n path strip in
+        a @ n @ 0 oa-assemble not if 0 ret end
+        strip @ oa-write-exe
+        oa-why @ if 0 ret end
+        oa-times 24 + oa-now !
+        path @ oa-mkdirs
+        oa-img @ oa-img 8 + @ path @ 493 oa-write-file
+        oa-times 32 + oa-now !
+        oa-why @ not
+    end
+end
+
+# a n path -- flag: the relocatable object written (l2c's own_asm_object)
+word oa-build-obj
+    with a n path in
+        a @ n @ 1 oa-assemble not if 0 ret end
+        oa-obuf oa-tend @ 64 + oa-buf
+        oa-obuf oa-tend @ oa-zeros
+        oa-obuf @ oa-emit-text
+        oa-why @ if 0 ret end
+        oa-db @ oa-emit-data
+        oa-why @ if 0 ret end
+        oa-check-globals
+        oa-why @ if 0 ret end
+        oa-write-obj
+        oa-times 24 + oa-now !
+        oa-img @ oa-img 8 + @ path @ 420 oa-write-file
+        oa-times 32 + oa-now !
+        oa-why @ not
+    end
+end
+
+# ns --: as l2c's [v1] times, in ms with two decimals
+word oa-tb-ms
+    10000 / dup 100 / tb-dec '.' tb-byte
+    100 % dup 10 < if '0' tb-byte end tb-dec "ms" tb-append
+end
+
+# --: -v's line of the own assembler's phases on stderr
+word oa-times-line
+    opt-verbose @ 1 < if ret end
+    ct-tb-n @
+    with s in
+        "[v1] backend native: parse and encode " tb-append oa-times 8 + @ oa-times @ - oa-tb-ms
+        ", layout " tb-append oa-times 16 + @ oa-times 8 + @ - oa-tb-ms
+        " (" tb-append oa-npass @ tb-dec " passes)" tb-append
+        ", fixups and ELF " tb-append oa-times 24 + @ oa-times 16 + @ - oa-tb-ms
+        ", write " tb-append oa-times 32 + @ oa-times 24 + @ - oa-tb-ms
+        '\n' tb-byte
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
+# a n -- value: the environment's value of the name (a C string; 0: none)
+word oa-getenv
+    with a n in
+        argv argc 1 + 8 * +
+        begin
+            dup @ dup 0 == if nip ret end
+            dup n @ + c@ '=' == if
+                dup a @ n @ mem= if nip n @ + 1 + ret end
+            end
+            drop 8 +
+        again
+    end
+end
+
+# -- k: the backend (1 nasm, 2 keystone, 3 native): --backend's, else
+# L2_BACKEND's, else nasm; another name in L2_BACKEND is l2c's error
+word oa-backend
+    opt-backend @ if opt-backend @ ret end
+    "L2_BACKEND" oa-getenv
+    dup 0 == if drop 1 ret end
+    dup c@ 0 == if drop 1 ret end
+    dup dup strlen
+    with v a n in
+        a @ n @ "nasm" s= if 1 ret end
+        a @ n @ "keystone" s= if 2 ret end
+        a @ n @ "native" s= if 3 ret end
+        2 "[error] unknown backend '" write-all 2 a @ n @ write-all
+        2 "' (nasm, keystone or native)\n" write-all
+        1 exit
+    end
+end
+
+# -- flag: arguments for the linker (-l, -L, files) on the command line
+word oa-user-libs?
+    ct-tb-n @
+    with s in
+        tb-link-args
+        ct-tb-n @ s @ >
+        ct-tb-n s @ !
+    end
+end
+
+# obj-path -- k: the own assembler's step of a build (l2c's): 0 nasm
+# assembles, 1 the object is at obj-path (the output for --artifact obj),
+# 2 the executable is built
+word oa-step
+    oa-backend
+    with op bk in
+        bk @ 1 == if 0 ret end
+        0 0 1
+        with ra rn try in
+            opt-debug @ if ra "--debug" rn swap ! ! try 0 ! end
+            bk @ 2 == if
+                rn @ 0 == if ra "l2s has no keystone encoder" rn swap ! ! try 0 ! end
+            end
+            try @ art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
+                code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-free 2 ret end
+                oa-why @ dup strlen "extern" oa-find not if
+                    ra oa-why @ ! rn oa-why @ strlen ! try 0 !
+                end
+            end
+            try @ if
+                oa-free
+                code on @ op @ oa-build-obj if oa-times-line oa-free 1 ret end
+                ra oa-why @ ! rn oa-why @ strlen !
+            end
+            oa-free
+            ct-tb-n @
+            with s in
+                "backend " tb-append
+                bk @ 2 == if "keystone" else "native" end tb-append
+                ": " tb-append ra @ rn @ tb-append "; using nasm" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - 0 0 info-line
+                ct-tb-n s @ !
+            end
+            0
+        end
+    end
+end
+
+
 # --: the options, on stdout, and exit 0
 word usage
     obuf errbuf ! on 0 !
@@ -34153,8 +37909,12 @@ word usage
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
-    "  --backend NAME      nasm, keystone or native, as l2c takes it (l2s always" say
-    "                      assembles with nasm and links with ld)" say
+    "  --backend NAME      nasm (the default), native or keystone; L2_BACKEND" say
+    "                      when not given.  native: l2s's own assembler (l2c's" say
+    "                      native encoder) writes a static executable itself, any" say
+    "                      other build an object that ld or ar takes; what it" say
+    "                      cannot assemble goes to nasm, with a line saying why" say
+    "                      (keystone always does: l2s has no keystone encoder)" say
     "  --hot-words FILE    accepted for l2c's profile-guided inlining (l2s inlines" say
     "                      only inline words); FILE must be readable" say
     "  --pie               a position-independent executable (loaded at a random" say
@@ -34426,19 +38186,32 @@ word write-output
         "wrote " out-path @ dup strlen info-line ret
     end
     0 asm-tmp drop write-code
+    # (the own assembler, --backend native: the executable, or the object
+    # nasm would write)
+    pool-free @
+    art-kind @ 3 == if out-path @ dup strlen pool-append else 0 asm-tmp pool-append ".o" pool-str end
+    0 pool-byte
+    oa-step
+    dup 2 == if
+        drop 0 asm-tmp drop 1 87 syscall drop
+        opt-ctmain @ if info-built 1 ! else info-built-line end
+        ret
+    end
     out-path @ dup strlen
     ct-tb-n @
-    with oa on2 s in
+    with own oa on2 s in
         # (an object: nasm writes the output; otherwise a temporary one)
-        "nasm -f elf64" tb-append
-        opt-debug @ if " -g -F dwarf" tb-append end
-        " -o" tb-append
-        art-kind @ 3 == if
-            oa @ on2 @ tb-quoted
-        else
-            0 asm-tmp tb-quoted-o
+        own @ not if
+            "nasm -f elf64" tb-append
+            opt-debug @ if " -g -F dwarf" tb-append end
+            " -o" tb-append
+            art-kind @ 3 == if
+                oa @ on2 @ tb-quoted
+            else
+                0 asm-tmp tb-quoted-o
+            end
+            0 asm-tmp tb-quoted " >&2 && " tb-append
         end
-        0 asm-tmp tb-quoted " >&2 && " tb-append
         art-kind @ 2 == if
             "rm -f" tb-append oa @ on2 @ tb-quoted " && ar rcs" tb-append oa @ on2 @ tb-quoted
             0 asm-tmp tb-quoted-o

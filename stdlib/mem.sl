@@ -78,7 +78,17 @@ end
 
 #memeq [*, a_addr, b_addr | len] -> [* | flag]
 # 1 when the len bytes at a and b are the same.
-word memeq memcmp 0 == end
+:asm memeq {
+    mov rcx, [r12]         ; len
+    mov rdi, [r12 + 8]     ; b
+    mov rsi, [r12 + 16]    ; a
+    add r12, 16
+    xor eax, eax           ; (ZF set: len 0 is equal)
+    repe cmpsb
+    sete al
+    mov [r12], rax
+}
+;
 
 
 #memset_bytes [*, addr, len | value] -> [*]

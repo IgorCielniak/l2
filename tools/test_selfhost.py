@@ -809,6 +809,36 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual((work / "l2s_own3").read_bytes(), (work / "l2s_own2").read_bytes())
 
+    def test_pie_self(self) -> None:
+        """l2s built as a PIE (its variables rip-relative, its tables in a
+        region at an address the kernel gives) builds the same l2s and runs
+        C functions and :asm words at compile time."""
+        work = self.tmp / "pie"
+        work.mkdir(exist_ok=True)
+        own = ["-I", str(SELFHOST), "-I", str(SELFHOST / "stdlib")]
+        clean = {key: value for key, value in os.environ.items() if key != "L2_BACKEND"}
+
+        def run(compiler: Path, *args: str) -> subprocess.CompletedProcess:
+            return subprocess.run([str(compiler), *args], cwd=ROOT, capture_output=True, text=True, timeout=180,
+                                  env=clean)
+
+        pie = work / "l2s_pie"
+        result = run(self.boot.stage1, *own, str(self.SOURCE), "--pie", "--backend", "native", "-o", str(pie))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        header = subprocess.run(["readelf", "-h", str(pie)], capture_output=True, text=True).stdout
+        self.assertIn("DYN", header)
+        for compiler, out in ((self.boot.stage1, work / "by_exec"), (pie, work / "by_pie")):
+            result = run(compiler, *own, str(self.SOURCE), "--backend", "native", "-o", str(out))
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((work / "by_pie").read_bytes(), (work / "by_exec").read_bytes())
+        for name in ("ct/ct_extern_libm.sl", "ct/ct_halloc.sl", "ct/ct_globals.sl"):
+            with self.subTest(program=name):
+                source = ROOT / "tests" / name
+                result = run(pie, str(source), "-o", str(work / "prog"))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                ran = subprocess.run([str(work / "prog")], capture_output=True, text=True, timeout=30)
+                self.assertEqual(ran.stdout, source.with_suffix(".expected").read_text(encoding="utf-8"))
+
     def test_repl(self) -> None:
         """--repl: definitions and the stack's values stay between inputs, a
         definition goes on until it is closed, the commands answer as l2c's

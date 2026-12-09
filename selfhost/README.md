@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib (and the few primitives the stdlib lacks: raw system calls, `mem=`, and the entry points of compiled code it runs). It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does, or with its own assembler (`--backend native`); `l2s --help` lists its options. |
+| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib, its system calls the stdlib's `syscall.NAME` words (its own `:asm` words are the entry points of the code it runs and its assembler's hot loops), and it needs no fixed addresses: it runs as a PIE too. It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does, or with its own assembler (`--backend native`); `l2s --help` lists its options. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged: what `l2s.sl` and `hello.sl` import. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -306,7 +306,8 @@ run, what it writes to stdout goes to stderr, as stdout is the assembly's (with
 C functions (`extern`) run at compile time too, called as a compiled program calls
 them, a string passed as the address of its text. l2s has no C library: its memory
 is a memfd, and a helper process linked with libc and libm maps it at the same
-addresses, finds the function with `dlsym` and runs the call l2s assembles. The
+address (l2s asks the kernel for 0x20000000, and takes another when that is
+taken), finds the function with `dlsym` and runs the call l2s assembles. The
 helper is built by `nasm` and `ld` (or `cc` with keystone) the first time it is
 needed and kept in l2s's cache directory (`$XDG_CACHE_HOME/l2s`, else
 `~/.cache/l2s`), named by a hash of its source and of the keystone linked, so later

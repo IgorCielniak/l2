@@ -116,7 +116,7 @@ import process.sl
 #   word main
 #       "math" test_group
 #       2 2 + 4 "two and two" assert_eq
-#       "abc" 2 "ab" "prefix" assert_str_eq
+#       "abc" drop 2 "ab" "prefix" assert_str_eq
 #       5 0 > "positive" assert_true
 #       test_summary            # prints "3 passed, 0 failed"; leaves the exit status
 #   end

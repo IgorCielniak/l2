@@ -1175,6 +1175,25 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                         cwd=cwd, capture_output=True, text=True)
                 self.assertEqual((actual.stdout, actual.returncode), (expected.stdout, expected.returncode))
 
+    def test_emit_ir(self) -> None:
+        """--emit-ir prints l2c's ops for every program of tests/general and
+        tests/optimizer (its words in l2c's order: a struct's and a
+        cimport's by place then name, a file imported twice by line; the
+        words compile-time code runs too; nothing when emission fails), and
+        --dump-cfg, l2c's alone, is an unknown option."""
+        for folder in ("general", "optimizer"):
+            for source in sorted((ROOT / "tests" / folder).glob("*.sl")):
+                with self.subTest(ir=f"{folder}/{source.name}"):
+                    expected = subprocess.run([str(L2C), str(source), "--emit-ir"], cwd=ROOT,
+                                              capture_output=True, text=True, timeout=60)
+                    actual = subprocess.run([str(self.boot.stage1), str(source), "--emit-ir"], cwd=ROOT,
+                                            capture_output=True, text=True, timeout=60)
+                    self.assertEqual(actual.stdout, expected.stdout)
+        result = subprocess.run([str(self.boot.stage1), "--dump-cfg", str(ROOT / "selfhost" / "hello.sl")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown option: --dump-cfg", result.stderr)
+
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
         (a compile-time word, the immediate words a macro and the stdlib

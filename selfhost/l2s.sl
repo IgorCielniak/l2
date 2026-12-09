@@ -1416,6 +1416,16 @@ word dg-code-of
 end
 
 # code-a code-n -- flag: an error parsing may go on after
+# code-addr code-n -- flag: an error of compile-time code
+word dg-ct-exec?
+    with ca cn in
+        dg-cats ca @ cn @ tab-find not if
+            2drop 0 ret
+        end
+        1 tab-field "ct_execution_error" s=
+    end
+end
+
 word dg-recoverable?
     with ca cn in
         dg-cats ca @ cn @ tab-find not if
@@ -3346,9 +3356,9 @@ end
 # token --
 word ev-json-token
     with v in
-        "{\"expansion_chain\":[" tb-append
-        v @ xm-frame-of dup if 8 swap ev-json else drop end
-        "],\"kind\":\"Token\",\"lexeme\":" tb-append
+        "{\"expansion_chain\":" tb-append
+        v @ xm-frame-of dup if 2 swap ev-json else drop "[]" tb-append end
+        ",\"kind\":\"Token\",\"lexeme\":" tb-append
         v @ @ str-text tb-json
         ",\"origin\":" tb-append v @ token-origin-map ev-json-origin
         '}' tb-byte
@@ -4738,6 +4748,7 @@ word fail-at
         ct-exec-unwind
         ma @ mn @ xa @ xn @ dg-split
         with a n ca cn in
+            ca @ cn @ xa-fail
             # (one an event handler raises, compiler.error's handlers
             # among them, is dispatched to the others, as l2c's: once)
             rec-done @ ev-sb @ 0 != and cn @ 0 > and if
@@ -4799,7 +4810,10 @@ word fail-at
                     dg-nostack ns1 @ ! dg-noctx nc1 @ ! dg-pa pa1 @ ! dg-pn pn1 @ !
                 end
             end
-            rec-done 0 ! rec-f 0 !
+            # (and then the code that published the event its handler
+            # failed in ends)
+            ev-sb @ if ev-sb @ ev-sb 0 ! ct-exec-unwind ev-sb swap ! end
+            rec-done 0 ! rec-f 0 ! pe-a 0 !
             a @ n @ ca @ cn @ f @ ln @ dg-coded
             with ca2 cn2 in
                 jb-on @ if ca2 @ cn2 @ dg-recoverable? qerr @ or ct-calls @ 0 == and else 0 end
@@ -4915,11 +4929,13 @@ word dg-coded
                 dg-xa @ dg-xn @ note+
             end
             0 0 0
+            pl-op 0 !
             with col len line in
                 dg-col @ 0 > if
                     col dg-col @ ! len dg-len @ ! line dg-line @ !
                 else
                     ca @ cn @ op-loc? if
+                        pl-op 1 !
                         # (an error of a built-in compile-time code called: at
                         # the call)
                         ct-op-loc @ 40 * ct-locs +
@@ -5016,12 +5032,25 @@ end
 word skip-to-recovery
     lexscan @ lexscan 1 !
     cur-def @ 0 != cur-mac-n @ 0 == and cur-mac-n @ 0 >
-    with ols iw im in
+    # (an :asm or :py header being read: its body is text, one token to
+    # l2c's tokenizer, skipped whole)
+    ":asm" tok= ":py" tok= or ":py" tok=
+    with ols iw im hs py in
         begin
             cur @ lineno @ mdepth @
             token
             tok-len @ 0 == if
                 drop drop drop break
+            end
+            hs @ 1 == if hs 2 ! drop drop drop continue end
+            hs @ 2 == if
+                "(" tok= py @ not and if hs 3 ! drop drop drop continue end
+                hs 0 !
+                "{" tok= if py @ raw-skip drop drop drop continue end
+            end
+            hs @ 3 == if
+                ")" tok= if hs 2 ! end
+                drop drop drop continue
             end
             with oc ol od in
                 "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "macro" tok= or
@@ -5134,8 +5163,15 @@ word scan-quoted
             q @ '"' == if
                 # (at its quote, as l2c's reader reports it, the source being
                 # read whole first)
+                # (an error of the tokenizer: no handler resumes it, and its
+                # place spans the literal to the input's end, as l2c's)
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
-                "unterminated string literal" fail
+                rec-f file @ ! rec-ln tok-line @ ! pe-a cur @ !
+                "unterminated string literal" ct-str 1 "lexer-unterminated-string" "lexer_error" rec-terminal
+                rec-f 0 ! pe-a 0 !
+                dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
+                "unterminated string literal" 0 0 file @ tok-line @ dg-error 2drop
+                dg-finish
             end
             lexscan @ if
                 ret
@@ -5271,6 +5307,14 @@ word scan-quotation
                 with s in
                     "[syntax-unterminated-quotation] unterminated quotation: no closing backtick before end of input (opened at " tb-append
                     tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
+                    # (at its backtick, l2c's token, which spans the input
+                    # to its last token)
+                    dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+                    src-end @
+                    with q in
+                        while q @ tok @ > if q @ 1 - c@ 32 <= else 0 end do q q @ 1 - ! end
+                        pe-a q @ !
+                    end
                     quote-resume
                     s @ tb-take str-text fail
                 end
@@ -5299,6 +5343,9 @@ word scan-quotation
                                 end
                                 ":" tb-append b @ col-of tb-dec
                             end
+                            # (at the quotation's token, l2c's: its backtick)
+                            dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+                            pe-a tok @ 1 + !
                             quote-resume
                             s @ tb-take str-text fail
                         end
@@ -6487,6 +6534,25 @@ word check-taints
     end
 end
 
+# --: the consts named by a pointer, registered as l2c's parse ends (its
+# lookup of them)
+word const-refs-announce
+    ev-quiet? if ret end
+    0
+    with i in
+        while i @ nrefs @ < do
+            i @ refs entry
+            with e in
+                e @ 48 + @ 1 == if
+                    e @ @ e @ 8 + @ find-name
+                    dup 0 != if dup 32 + @ 1 == else 0 end if const-announce else drop end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 word check-refs
     mark-reached
     0
@@ -6814,11 +6880,19 @@ word emit-word-events
     ev-quiet? if ret end
     "emit.section" ev-wanted? "word.compile.end" ev-wanted? or not if ret end
     mark-reached
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict + 112 + dup @ -33554433 band !
+            i i @ 1 + !
+        end
+    end
     1
     with i in
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
+                e @ rg-emit-before
                 # (l2c's emission stops at a word it cannot emit: its error)
                 reached i @ + c@ if e @ word-fails? else 0 end if
                     ret
@@ -6834,6 +6908,12 @@ word emit-word-events
                             s @ e @ > if s @ 112 + @ 0x2000000 band 0 == else 0 end if
                                 s @ emit-word-event
                                 s @ 112 + dup @ 0x2000000 bor !
+                            else
+                                # (its code not compiled yet: an error stops
+                                # the compile before it is)
+                                s @ e @ == reached i @ + c@ 0 != and e @ 32 + @ 0 == and if
+                                    e @ 0 emit-events-of
+                                end
                             end
                         end
                     else
@@ -6899,22 +6979,88 @@ word emit-word-event
                     j @ 128 * dict + 88 + @ dup at @ > if nip j nwords @ ! else drop j j @ 1 + ! end
                 end
                 at @ 0 < if drop 0 else at @ - end
-                map-make
-                with sz pl in
-                    pl @ "section" 1 "text" ct-str map-sput
-                    pl @ "word" 1 e @ @ e @ 8 + @ ct-str map-sput
-                    pl @ "bytes_appended" 0 sz @ map-sput
-                    "emit.section" pl @ ev-publish
-                end
-                map-make
-                with pl in
-                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
-                    pl @ "kind" 1 e @ 112 + @ 0x200010 band if "asm" else "regular" end ct-str map-sput
-                    pl @ "duration_ns" 0 0 map-sput
-                    pl @ "size_bytes" 0 0 map-sput
-                    "word.compile.end" pl @ ev-publish
+                e @ swap emit-events-of
+            end
+        end
+    end
+end
+
+# entry --: a definition compile-time code registered while another was
+# being read: l2c's is before it (l2c registers a definition at its end)
+word rg-note
+    with r in
+        cur-def @ if
+            rg-tab @ 0 == if 64 16 * ct-alloc rg-tab swap ! end
+            rg-n @ 64 < if
+                rg-tab @ rg-n @ 16 * +
+                with q in q @ r @ ! q @ 8 + cur-def @ ! end
+                rg-n rg-n @ 1 + !
+            end
+        end
+    end
+end
+
+# entry -- flag: a registered definition registered again after it
+word rg-superseded?
+    dup dict - 128 / 1 +
+    with r j in
+        while j @ nwords @ < do
+            j @ 128 * dict +
+            with x in
+                x @ 80 + @ 0 == x @ 112 + @ 0x10000 band 0 != and
+                x @ @ x @ 8 + @ r @ @ r @ 8 + @ s= and if 1 ret end
+            end
+            j j @ 1 + !
+        end
+        0
+    end
+end
+
+# entry --: the events of the definitions registered while it was read
+# (see rg-note), before its own
+word rg-emit-before
+    0
+    with e i in
+        while i @ rg-n @ < do
+            rg-tab @ i @ 16 * +
+            with q in
+                q @ 8 + @ e @ == if q @ @ rg-superseded? not else 0 end if
+                    q @ @ dup @ swap 8 + @ find-name q @ @
+                    with s r in
+                        s @ if reached s @ dict - 128 / + c@ else 0 end
+                        s @ 112 + @ 0x2000000 band 0 == and if
+                            s @ r @ > if
+                                s @ emit-word-event
+                            else
+                                r @ 32 + @ 0 == if r @ 0 emit-events-of end
+                            end
+                            s @ 112 + dup @ 0x2000000 bor !
+                        end
+                    end
                 end
             end
+            i i @ 1 + !
+        end
+    end
+end
+
+# entry size --: emit.section and word.compile.end of the word emitted
+word emit-events-of
+    with e sz in
+        map-make
+        with pl in
+            pl @ "section" 1 "text" ct-str map-sput
+            pl @ "word" 1 e @ @ e @ 8 + @ ct-str map-sput
+            pl @ "bytes_appended" 0 sz @ map-sput
+            "emit.section" pl @ ev-publish
+        end
+        map-make
+        with pl in
+            pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+            pl @ "kind" 1 e @ 112 + @ 0x200010 band if "asm" else "regular" end ct-str map-sput
+            pl @ "duration_ns" 0 0 map-sput
+            pl @ "size_bytes" 0 0 map-sput
+            "word.compile.end" pl @ ev-publish
         end
     end
 end
@@ -7079,6 +7225,8 @@ word root-text-size
             while ar @ al @ + le @ < if ar @ al @ + c@ dup 32 > swap '#' != and else 0 end do al al @ 1 + ! end
             sl le @ w @ - !
             while sl @ 0 > if w @ sl @ + 1 - c@ 33 < else 0 end do sl sl @ 1 - ! end
+            # (an import with no target: l2c's preprocessor fails on it)
+            inactive @ 0 == sl @ 6 == and if w @ 6 "import" s= if pp-empty 1 ! end end
             dir 1 !
             sl @ 6 >= if w @ 6 "ifdef " s= else 0 end sl @ 5 == if w @ 5 "ifdef" s= else 0 end or
             sl @ 7 >= if w @ 7 "ifndef " s= else 0 end or sl @ 6 == if w @ 6 "ifndef" s= else 0 end or
@@ -7168,7 +7316,7 @@ word compile-begin-event
                 fd @ 0 0 3 8 syscall drop
                 pl @ "bytes" 0 a @ n @ buf @ sz @ root-text-size map-sput
             end
-            "compile.begin" pl @ ev-publish
+            pp-empty @ not if "compile.begin" pl @ ev-publish end
         end
     end
 end
@@ -8227,6 +8375,10 @@ word eof-errors
                 with w in
                     ctl-n i @ !
                     dg-col w @ 8 + @ ! dg-len 4 ! dg-line w @ @ !
+                    rec-f ltok-file @ ! rec-ln w @ @ !
+                    "unterminated 'with' block (missing 'end')" ct-str 1 "parser-with-invalid" "parser_error" rec-terminal
+                    rec-f 0 !
+                    dg-col w @ 8 + @ ! dg-len 4 ! dg-line w @ @ !
                     "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 ltok-file @ w @ @
                     dg-error 2drop dg-finish
                 end
@@ -8632,6 +8784,12 @@ word with-end-check
         tok t @ ! tok-len n @ ! tok-line tl @ !
         found @ not if
             dg-col wc @ ! dg-len 4 ! dg-line wl @ !
+            # (dispatched to compiler.error's handlers, at the `with`, as
+            # l2c's)
+            rec-f file @ ! rec-ln wl @ !
+            "unterminated 'with' block (missing 'end')" ct-str 1 "parser-with-invalid" "parser_error" recover drop
+            rec-f 0 ! rec-done 0 ! pend-n 0 !
+            dg-col wc @ ! dg-len 4 ! dg-line wl @ !
             "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 file @ wl @
             dg-error 2drop dg-finish
         end
@@ -8882,6 +9040,9 @@ end
 
 word compile-body
     begin
+        # (l2c marks each token the parser reads: a chain a handler resumed
+        # in place succeeds at the next)
+        rec-endp @ ct-target @ 0 == and if rec-mark end
         token
         disp-set
         prio-check
@@ -9624,8 +9785,19 @@ word macro-body
                     with s in
                         "[parser-macro-unterminated] unterminated macro definition '" tb-append e @ @ e @ 8 + @ tb-append
                         "' (missing ';')" tb-append
-                        s @ tb-take str-text ltok-at dg-error 2drop
+                        s @ tb-take str-text
+                        # (published to compiler.error's handlers, as
+                        # terminal, as l2c's)
+                        ltok-at 2drop 2drop
+                        rec-f ltok-file @ ! rec-ln ltok-line @ !
+                        over 28 + over 28 - ct-str 1 "parser-macro-unterminated" "parser_error" rec-terminal
+                        rec-f 0 !
+                        ltok-at dg-error 2drop
                     end
+                    ltok-at 2drop 2drop
+                    rec-f ltok-file @ ! rec-ln ltok-line @ !
+                    "unclosed definition at EOF" ct-str 1 "parser-definition-unclosed" "parser_error" rec-terminal
+                    rec-f 0 !
                     "unclosed definition at EOF" ltok-at dg-error 2drop
                     dg-finish
                 end
@@ -9782,6 +9954,7 @@ word expand-macro
         xm-want? dup xm-pub swap ! "definition.candidates.changed" ev-wanted? or "word.compile.begin" ev-wanted? or xm-on swap !
         e @ 56 + @ pool-free @ tok @ tok-len @ now-ns
         with params args ta tn t0 in
+            xa-n @ e @ ta @ tn @ xa-push
             params @ @ for
                 token
                 tok-len @ 0 == if
@@ -9799,11 +9972,14 @@ word expand-macro
                     p @ c@
                     with c in
                         c @ '\\' == n @ 1 > and if
+                            # (the character escaped is at its escape, as
+                            # l2c's)
+                            p @
                             p @ 1 + c@
                             dup '`' == over '$' == or swap '\\' == or if
                                 p p @ 1 + ! n n @ 1 - !
                             end
-                            p @ 1 xm-note
+                            1 xm-note
                             p @ c@ pool-byte
                             p p @ 1 + ! n n @ 1 - !
                         else
@@ -9827,6 +10003,7 @@ word expand-macro
                         end
                     end
                 end
+                xa-n swap !
                 xm-on @ if
                     xm-on 0 !
                     xm-pub @ if e @ ta @ tn @ start @ pool-free @ t0 @ macro-event end
@@ -10018,17 +10195,212 @@ word any-origin
             dup 8 + @ 0 == if 16 + @ token-origin-map 8 swap ret end
         end
         drop
+        # (a token compile-time code made, its text copied since: its own
+        # origin)
+        a @ addr-token dup if token-origin-map 8 swap ret end
+        drop
         a @ addr-place
         with f p in
             f @ 0 == if 7 0 ret end
-            # (the token there: what the text came from; a quotation's
-            # closing backtick not in it)
-            p @ 0
-            with q k in
-                while q @ f @ 32 + @ < if q @ c@ dup 32 > swap '`' != and else 0 end do q q @ 1 + ! k k @ 1 + ! end
+            # (the token there: its length where its last byte came from,
+            # when that is in the same text; an escape's character is at
+            # its escape)
+            n @ 1 max
+            with k in
+                a @ n @ + 1 - addr-place
+                with f2 p2 in
+                    f2 @ f @ == p2 @ p @ >= and p2 @ p @ - n @ 2 * < and if
+                        p2 @ c@ '\\' == if p2 p2 @ 1 + ! end
+                        k p2 @ p @ - 1 + !
+                    end
+                end
                 f @ 40 + @ f @ file-abs-path norm-path p @ f @ 40 + @ - dup k @ + text-origin
             end
             8 swap
+        end
+    end
+end
+
+# list frame --: the tokens of the text read, with their origins and the
+# frame (a quotation as its backticks and its tokens, as l2c's)
+word xm-tokens
+    0 0 0
+    with l fr hs py qa in
+        begin
+            # (an :asm body: a ; comment one token to the line's end, as
+            # l2c's tokenizer reads a quotation's)
+            qa @ if
+                while more if peek space? else 0 end do adv end
+                more if peek ';' == else 0 end if
+                    tok-len @ 0 > if
+                        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
+                    end
+                    tok cur @ ! tok-line lineno @ !
+                    while more if peek '\n' != else 0 end do adv end
+                    tok-len cur @ tok @ - !
+                    l @ fr @ xm-push
+                    continue
+                end
+            end
+            token
+            tok-len @ 0 == if break end
+            qa @ if
+                "}" tok= if qa 0 ! end
+            else
+                hs @ 1 == if
+                    hs 2 !
+                else hs @ 2 == if
+                    "(" tok= py @ not and if
+                        hs 3 !
+                    else ":asm" tok= ":py" tok= or if
+                        hs 1 ! py ":py" tok= !
+                    else
+                        hs 0 !
+                        "{" tok= py @ not and if qa 1 ! end
+                    end end
+                else hs @ 3 == if
+                    ")" tok= if hs 2 ! end
+                else
+                    ":asm" tok= ":py" tok= or if hs 1 ! py ":py" tok= ! end
+                end end end
+            end
+            tok @ c@ '`' == tok-len @ 1 > and if
+                tok @ tok-len @ cur @ src-end @
+                with qa qn oc oe in
+                    l @ fr @ qa @ xm-tick
+                    cur qa @ 1 + ! src-end qa @ qn @ + 1 - !
+                    l @ fr @ xm-tokens
+                    cur oc @ ! src-end oe @ !
+                    l @ fr @ qa @ qn @ + 1 - xm-tick
+                end
+                continue
+            end
+            l @ fr @ xm-push
+        again
+    end
+end
+
+# list frame --: the token read, with its origin and its expansion chain
+# (the frame, after the chain of the token of an expansion its text was
+# copied from: outermost first, as l2c's)
+word xm-push
+    tok-value
+    with l fr v in
+        tok @ tok-len @ any-origin
+        over 8 == if nip v @ 48 + swap ! else drop drop end
+        v @ fr @ tok @ tok-len @ xm-chain
+        l @ 3 v @ list-push
+    end
+end
+
+# token frame addr n --: the token's expansion chain: the frame after the
+# chain of the token of an expansion its text (n bytes at addr) was copied
+# from; noted for the expansions it is copied into
+word xm-chain
+    list-make
+    with v fr a n ch in
+        a @ xm-prev-chain
+        with pc in
+            pc @ if
+                0
+                with i in
+                    while i @ pc @ @ < do
+                        ch @ pc @ i @ list-at val@ list-push
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+        ch @ 8 fr @ list-push
+        v @ ch @ xm-frame-add
+        xm-tk @ 0 == if 65536 24 * ct-alloc xm-tk swap ! end
+        xm-tkn @ 65536 < if
+            xm-tk @ xm-tkn @ 24 * +
+            with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
+            xm-tkn xm-tkn @ 1 + !
+        end
+    end
+end
+
+inline word xm-tk 0x20000fd8 end        # the tokens of the expansions told:
+inline word xm-tkn 0x20000fe0 end       # address, length, chain (24 bytes)
+
+# addr -- addr2 flag: the address the pool's byte there was copied from
+word xm-step
+    xm-n @ 0
+    with a i hit in
+        while i @ 0 > hit @ 0 == and do
+            i i @ 1 - !
+            xm-tab @ i @ 24 * +
+            with t in
+                a @ t @ @ >= a @ t @ @ t @ 8 + @ + < and if
+                    a t @ 16 + @ a @ t @ @ - + ! hit 1 !
+                end
+            end
+        end
+        a @ hit @
+    end
+end
+
+# addr -- chain|0: the chain of the token of an expansion told the text
+# there was copied from
+word xm-tk-find
+    xm-tkn @
+    with a i in
+        while i @ 0 > do
+            i i @ 1 - !
+            xm-tk @ i @ 24 * +
+            with q in
+                a @ q @ @ >= a @ q @ @ q @ 8 + @ + < and if q @ 16 + @ ret end
+            end
+        end
+        0
+    end
+end
+
+# addr -- chain|0: the expansion chain the text there had before (its
+# copies followed back, as addr-place follows them)
+word xm-prev-chain
+    xm-tk @ 0 == if drop 0 ret end
+    16
+    with a k in
+        while k @ 0 > do
+            k k @ 1 - !
+            a @ in-cimp? if 0 ret end
+            a @ addr-file if 0 ret end
+            ao-tab @ if a @ ao-find else 0 end
+            dup if
+                with r in
+                    r @ 8 + @ 0 == if r @ 16 + @ xm-frame-of ret end
+                    a r @ 16 + @ a @ r @ @ - + !
+                end
+            else
+                drop
+                a @ pool >= a @ pool-free @ < and not if 0 ret end
+                a @ xm-step not if drop 0 ret end
+                a swap !
+            end
+            a @ xm-tk-find dup if ret end
+            drop
+        end
+        0
+    end
+end
+
+# list frame addr --: a quotation's backtick there
+word xm-tick
+    with l fr a in
+        tok @ tok-len @
+        with ot on in
+            tok a @ ! tok-len 1 !
+            bt-value
+            with v in
+                a @ 1 any-origin
+                over 8 == if nip v @ 48 + swap ! else drop drop end
+                v @ fr @ a @ 1 xm-chain
+                l @ 3 v @ list-push
+            end
+            tok ot @ ! tok-len on @ !
         end
     end
 end
@@ -10041,13 +10413,20 @@ word xm-origin
         dup addr-file
         with s f in
             f @ 0 == if 7 0 ret end
+            # (its length there: an escape's character is at its escape)
+            n @ 0 > if
+                a @ n @ + 1 - xm-src
+                dup c@ '\\' == if 1 + end
+                dup s @ >= over s @ n @ + 2 * < and if s @ - 1 + n swap ! else drop end
+            end
             f @ 40 + @ f @ file-abs-path norm-path s @ f @ 40 + @ - dup n @ + text-origin
             8 swap
         end
     end
 end
 
-# token -- frame: a macro token's expansion frame (0: none)
+# token -- chain: a macro token's expansion chain (a list of frames; 0:
+# none)
 word xm-frame-of
     with v in
         xm-chn @ for
@@ -10088,17 +10467,7 @@ word macro-event
             ltok @ ltok-len @ ltok-line @ ltok-file @
             with l oc oe ol omf ot otl otline otc lt ltl ltln ltf in
                 cur s @ ! src-end en @ ! mfloor mdepth @ !
-                begin
-                    token
-                    tok-len @ 0 == if break end
-                    tok-value
-                    with v in
-                        tok @ tok-len @ any-origin
-                        over 8 == if nip v @ 48 + swap ! else drop drop end
-                        v @ fr @ xm-frame-add
-                        l @ 3 v @ list-push
-                    end
-                again
+                l @ fr @ xm-tokens
                 mprof-to @ if e @ l @ @ now-ns t0 @ - mprof-add end
                 opt-mprev @ if l @ ta @ tn @ e @ macro-preview end
                 cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
@@ -10113,6 +10482,55 @@ word macro-event
                     pl @ "status" 1 "success" ct-str map-sput
                     pl @ "tokens" 2 l @ map-sput
                     "macro.expansion" ev-wanted? if "macro.expansion" pl @ ev-publish end
+                end
+            end
+        end
+    end
+end
+
+# entry trig-addr trig-n --: an expansion begun (told failed when an error
+# unwinds it)
+word xa-push
+    xa-tab @ 0 == if 64 24 * ct-alloc xa-tab swap ! end
+    xa-n @ 64 < if
+        xa-tab @ xa-n @ 24 * +
+        with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
+        xa-n xa-n @ 1 + !
+    else
+        drop drop drop
+    end
+end
+
+# code-addr code-n --: the expansions an error unwinds told failed,
+# innermost first, as l2c's (macro.expansion {status failed, code, phase})
+word xa-fail
+    with ca cn in
+        while xa-n @ 0 > do
+            xa-n xa-n @ 1 - !
+            "macro.expansion" ev-wanted? if
+                xa-tab @ xa-n @ 24 * +
+                with q in
+                    map-make
+                    with pl in
+                        pl @ "macro" 1 q @ @ dup @ swap 8 + @ ct-str map-sput
+                        pl @ "call-site" q @ 8 + @ q @ 16 + @ any-origin map-sput
+                        pl @ "depth" 0 0 map-sput
+                        pl @ "attempt" 0 1 map-sput
+                        pl @ "status" 1 "failed" ct-str map-sput
+                        cn @ if
+                            pl @ "code" 1 ca @ cn @ ct-str map-sput
+                            dg-cats ca @ cn @ tab-find if
+                                2 tab-field
+                                with pa pn in pl @ "phase" 1 pa @ pn @ ct-str map-sput end
+                            else
+                                2drop pl @ "phase" 7 0 map-sput
+                            end
+                        else
+                            pl @ "code" 7 0 map-sput
+                            pl @ "phase" 7 0 map-sput
+                        end
+                        "macro.expansion" pl @ ev-publish
+                    end
                 end
             end
         end
@@ -10622,6 +11040,8 @@ word compile-callback
                         "a callback does not take a struct by value" fail
                     end
                 end
+                # (only read, inside a definition: refused then, as l2c's)
+                cb-only @ if ret end
                 # (the label of the C entry is the word's own, l2cb_ before it)
                 a @ k @
                 with w wn in
@@ -14563,6 +14983,7 @@ end
 word bt-value
     tok-value
     dup "`" ct-str !
+    dup 40 + 1 !
 end
 
 # rec addr -- addr'|0: where the byte of a Syntax's text at addr came
@@ -14592,9 +15013,13 @@ end
 # payload rec --: the token read from a Syntax's text at the place its
 # bytes came from (as l2c's tokens of a Syntax keep their origins)
 word syn-place
-    over 32 + @ syn-map
-    with v a in
+    over 32 + @ over over syn-map
+    with v r ta a in
         a @ 0 == if ret end
+        # (its length there: an escape's character is at its escape)
+        r @ ta @ v @ 40 + @ + 1 - syn-map
+        dup if dup c@ '\\' == if 1 + end end
+        dup a @ >= if a @ - 1 + v @ 40 + swap ! else drop end
         a @ addr-place
         with f p in
             f @ 0 == if ret end
@@ -14605,20 +15030,37 @@ word syn-place
     end
 end
 
-# rec addr n -- rec2: a Syntax of the text there, its records the source's
-# when the text came from it whole
+# rec addr n -- rec2: a Syntax of the text there (a part of the Syntax's
+# text), its records those of the part
 word syn-sub
     over over ct-str
     with r a n r2 in
-        n @ 0 > if
-            r @ a @ syn-map r @ a @ n @ + 1 - syn-map
-            with s e in
-                s @ 0 != e @ s @ n @ + 1 - == and if
-                    o-init so-obn @
-                    with b in
-                        0 1 s @ n @ ob-add
-                        r2 @ b @ ob-take
+        r @ so-get
+        with recs in
+            recs @ if
+                a @ r @ 8 + - o-init so-obn @
+                with o b in
+                    recs @ @ for
+                        recs @ 8 + recs @ @ r@ - 32 * +
+                        with q in
+                            # (a run: the part of it inside)
+                            q @ 8 + @ 1 == if
+                                q @ @ o @ max q @ @ q @ 24 + @ + o @ n @ + min
+                                with s e in
+                                    s @ e @ < if
+                                        s @ o @ - 1 q @ 16 + @ s @ q @ @ - + e @ s @ - ob-add
+                                    end
+                                end
+                            end
+                            # (a token inside)
+                            q @ 8 + @ 0 == if
+                                q @ @ o @ >= q @ @ o @ n @ + < and if
+                                    q @ @ o @ - 0 q @ 16 + @ q @ 24 + @ ob-add
+                                end
+                            end
+                        end
                     end
+                    r2 @ b @ ob-take
                 end
             end
         end
@@ -15309,7 +15751,7 @@ word seg-text
         qs-src 0 ! qs-rn 0 !
         12 swap seg-push
     else
-        drop
+        drop qs-src 0 ! qs-rn 0 !
     end
 end
 
@@ -15322,7 +15764,7 @@ inline word qs-runs 0x20001100 end
 # end --: the run read, to the text's offset end
 word qs-run-flush
     with e in
-        qs-src @ if e @ qs-off @ > qs-rn @ 16 < and else 0 end if
+        qs-src @ if e @ qs-off @ > qs-rn @ 64 < and else 0 end if
             qs-runs qs-rn @ 24 * +
             with q in q @ qs-off @ ! q @ 8 + qs-src @ ! q @ 16 + e @ qs-off @ - ! end
             qs-rn qs-rn @ 1 + !
@@ -15402,6 +15844,7 @@ end
 # token of its own), $( CODE ) the value CODE leaves, \` \$ \\ the
 # character
 word ct-quote
+    qs-src 0 ! qs-rn 0 !
     tok @ 1 + tok-len @ 2 - cg-nsegs @ ct-tb-n @
     with p n sfloor ts in
         tok @ 1 +
@@ -15413,10 +15856,16 @@ word ct-quote
                 p @ c@ '\\' == n @ 1 > and if
                     p @ 1 + c@
                     dup '`' == over '$' == or swap '\\' == or if
-                        # (a run ends: the character escaped is the next's)
+                        # (a run of its own: the character escaped is at
+                        # its escape, as l2c's; the next run after it)
+                        ct-tb-n @ ts @ - qs-run-flush
+                        qs-src p @ ! qs-off ct-tb-n @ ts @ - !
+                        p p @ 1 + ! n n @ 1 - !
+                        p @ c@ tb-byte
                         ct-tb-n @ ts @ - qs-run-flush
                         p p @ 1 + ! n n @ 1 - !
                         qs-src p @ ! qs-off ct-tb-n @ ts @ - !
+                        continue
                     end
                     p @ c@ tb-byte
                     p p @ 1 + ! n n @ 1 - !
@@ -15545,6 +15994,7 @@ end
 
 # addr n -- segs count: a repetition's parts: text, $NAME, repetitions
 word rep-parts
+    qs-src 0 ! qs-rn 0 !
     cg-nsegs @ ct-tb-n @
     with p n sfloor ts in
         p @
@@ -15556,7 +16006,15 @@ word rep-parts
                 p @ c@ '\\' == n @ 1 > and if
                     p @ 1 + c@
                     dup '`' == over '$' == or swap '\\' == or if
+                        # (as ct-quote's: the character escaped at its escape)
+                        ct-tb-n @ ts @ - qs-run-flush
+                        qs-src p @ ! qs-off ct-tb-n @ ts @ - !
                         p p @ 1 + ! n n @ 1 - !
+                        p @ c@ tb-byte
+                        ct-tb-n @ ts @ - qs-run-flush
+                        p p @ 1 + ! n n @ 1 - !
+                        qs-src p @ ! qs-off ct-tb-n @ ts @ - !
+                        continue
                     end
                     p @ c@ tb-byte
                     p p @ 1 + ! n n @ 1 - !
@@ -15596,6 +16054,7 @@ word rep-parts
                         continue
                     end
                 end
+                ct-tb-n @ ts @ == if qs-src p @ ! qs-off 0 ! qs-rn 0 ! end
                 p @ c@ tb-byte
                 p p @ 1 + ! n n @ 1 - !
             again
@@ -15636,6 +16095,7 @@ word segs-render
             segs @ n @ r@ - 16 * + val@
             with sk sa in
                 sk @ 12 == if
+                    4 sa @ ro-note
                     sa @ str-text tb-append
                 end
                 sk @ 16 == if
@@ -18628,11 +19088,31 @@ word rw-commit
             end
             s @ tb-take
         end
+        # (its first token: the first matched one's origin, as l2c's
+        # tokens keep it)
+        0 tw-lexeme any-origin
         en @ 1 - 80 * tw + 16 + lex-load
+        rot
         dup @ 0 > if
-            str-text over + push-input
+            str-text
+            with k v a n in
+                k @ 8 == xm-want? "rewrite.applied" ev-wanted? or and if
+                    o-init
+                    ao-n @ o-max < if
+                        56 ct-alloc
+                        with t in
+                            t @ 56 0 fill-bytes
+                            t @ 32 + a @ ! t @ 40 + n @ ! t @ 48 + v @ !
+                            ao-n @ 32 * ao-tab @ +
+                            with q in q @ a @ ! q @ 8 + 0 ! q @ 16 + t @ ! q @ 24 + n @ ! end
+                            ao-n ao-n @ 1 + !
+                        end
+                    end
+                end
+                a @ a @ n @ + push-input
+            end
         else
-            drop
+            drop drop drop
         end
     end
 end
@@ -18657,6 +19137,14 @@ word rw-applied
                 f @ if a @ f @ 40 + @ >= a @ f @ 32 + @ < and else 0 end if
                     m @ "source-origin" 8
                     f @ 40 + @ f @ file-abs-path a @ f @ 40 + @ - dup n @ + text-origin map-sput
+                else
+                    # (a token a rewrite gave: its origin)
+                    a @ ao-find dup if dup 8 + @ 0 == else 0 end if
+                        16 + @ token-origin-map
+                        with om in m @ "source-origin" 8 om @ map-sput end
+                    else
+                        drop
+                    end
                 end
             end
             "rewrite.applied" m @ ev-publish
@@ -19408,12 +19896,15 @@ inline word tail-quiet 0x200009d0 end   # the definitions compile-time code regi
                                         # are being compiled
 
 word compile-tail
+    # (the input's last token kept: l2c reads the definitions apart)
+    ltok @ ltok-len @ ltok-line @ ltok-file @
     tail-quiet @ tail-quiet 1 !
     while tail-n @ 0 > do
         tail-n @ ct-alloc tail-n @
         with t n in
             tail t @ n @ copy-bytes
             tail t @ n @ rs-moved
+            tr-tab @ if t @ 0 tr-add tr-n 0 ! end
             tail-n 0 ! at-end 0 !
             cur t @ ! src-end t @ n @ + ! lineno 1 ! file 0 files entry ! mfloor mdepth @ !
             compile-top
@@ -19421,6 +19912,7 @@ word compile-tail
         end
     end
     tail-quiet swap !
+    ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
 
 # --: ct-definition-unregister-by-name: the selected definition taken
@@ -19669,6 +20161,14 @@ word b-lang-adopt
                     0 cpush-int ret
                 end
                 rw-changed
+                # (its events, as l2c's: its owner changed)
+                "definition.candidates.changed" ev-wanted? "definition.selection.changed" ev-wanted? or if
+                    e @ def-record
+                else
+                    0
+                end
+                nm @ str-text find-name
+                with before prev in
                 nm @ str-text p @ owned-entry
                 dup if
                     own-of -1 !
@@ -19682,6 +20182,10 @@ word b-lang-adopt
                 end
                 p @ 8 + @ not if
                     nm @ str-text reselect
+                end
+                before @ if
+                    e @ before @ e @ def-record prev @ nm @ str-text find-name update-events
+                end
                 end
                 1 cpush-int
             end
@@ -19846,8 +20350,26 @@ word hook-call
                 tok-len 1 !
             end
             3 tok-value cpush
+            # (the expansion frame of the tokens it gives, as l2c's)
+            hk-frame @
+            xm-want? if
+                map-make
+                with fr in
+                    fr @ "expansion-frame" 0 1 map-sput
+                    fr @ "kind" 1 "token-hook" ct-str map-sput
+                    fr @ "name" 1 h @ str-text ct-str map-sput
+                    fr @ "call-site" tok @ tok-len @ any-origin map-sput
+                    fr @ "definition-origin" 7 0 map-sput
+                    fr @
+                end
+            else
+                0
+            end
+            hk-frame swap !
             tok-len otl @ !
             e @ ct-call
+            hk-frame @ swap hk-frame swap !
+            with hf in
             ct-sp @ ct-floor @ 16 + != if
                 ct-tb-n @
                 with s in
@@ -19857,7 +20379,21 @@ word hook-call
                 end
             end
             cpop nip 0 !=
+            ct-eb-n @ ct-eb-base @ >
             ct-eb-base @ ct-flush
+            # (the text it emitted: its tokens' frame)
+            hf @ and if
+                list-make dup 8 hf @ list-push
+                with ch in
+                    xm-tk @ 0 == if 65536 24 * ct-alloc xm-tk swap ! end
+                    xm-tkn @ 65536 < if
+                        xm-tk @ xm-tkn @ 24 * +
+                        with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
+                        xm-tkn xm-tkn @ 1 + !
+                    end
+                end
+            end
+            end
             ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
             emit-direct odir @ !
             # (the token stays the parser's, when the hook read on)
@@ -20958,6 +21494,8 @@ word on-fault
         # records kept dropped)
         opt-dfmt @ if opt-dfmt 0 ! dg-n 0 ! end
         dg-noctx 1 ! dg-nostack 1 ! dg-col 1 ! dg-len 1 ! dg-line 0 !
+        # (and no events after it: l2c's handler exits there)
+        events-off 1 ! cx-n 0 ! xa-n 0 !
         "[ct-memory-fault] compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)"
         0 0 0 0 fail-at
     end
@@ -21380,6 +21918,61 @@ word link-entry
     end
 end
 
+# map key-addr key-n entry --: the definition's handle (nil: none)
+word map-handle
+    with m ka kn e in
+        e @ if m @ ka @ kn @ 11 e @ map-sput else m @ ka @ kn @ 7 0 map-sput end
+    end
+end
+
+# addr n prev cur cause-addr cause-n --: definition.selection.changed,
+# when what the name selects changed
+word sel-event
+    with a n prev cur ca cn in
+        prev @ cur @ == "definition.selection.changed" ev-wanted? not or if ret end
+        map-make
+        with pl in
+            pl @ "name" 1 a @ n @ ct-str map-sput
+            pl @ "previous-handle" prev @ map-handle
+            pl @ "selected-handle" cur @ map-handle
+            pl @ "cause" 1 ca @ cn @ ct-str map-sput
+            "definition.selection.changed" pl @ ev-publish
+        end
+    end
+end
+
+# The places of the names of definitions cloned or renamed (their names
+# new text): entry, the name's address in the source (16 bytes each)
+inline word na-tab 0x20000fe8 end
+inline word na-n 0x20000ff0 end
+
+# entry addr --: the definition's name is at addr in the source
+word name-at-add
+    with e a in
+        na-tab @ 0 == if 4096 16 * ct-alloc na-tab swap ! end
+        na-n @ 4096 < if
+            na-tab @ na-n @ 16 * +
+            with q in q @ e @ ! q @ 8 + a @ ! end
+            na-n na-n @ 1 + !
+        end
+    end
+end
+
+# entry -- addr: where the definition's name is in the source
+word def-name-at
+    na-n @
+    with e i in
+        while i @ 0 > do
+            i i @ 1 - !
+            na-tab @ i @ 16 * +
+            with q in
+                q @ @ e @ == if q @ 8 + @ ret end
+            end
+        end
+        e @ @
+    end
+end
+
 # ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
 word b-clone
     cpop-text rot cpop-target
@@ -21387,17 +21980,37 @@ word b-clone
         e @ 0 == if
             7 0 cpush 0 cpush-int ret
         end
-        nwords @ 128 * dict +
-        with c in
+        nwords @ 128 * dict + na @ nn @ find-name
+        with c pv in
             e @ c @ 128 copy-bytes
             nwords nwords @ 1 + !
             c @ na @ nn @ link-entry
             c @ 88 + -1 !
             c @ 80 + 0 !
             c @ 96 + 0 !
+            # (its place its original's)
+            c @ e @ def-name-at name-at-add
             na @ nn @ reselect
             e @ 88 + @ 0 >= if
                 e @ na @ nn @ add-alias
+            end
+            # (its events, as l2c's)
+            na @ nn @ find-name
+            with cur in
+                "definition.candidates.changed" ev-wanted? if
+                    map-make
+                    with pl in
+                        pl @ "operation" 1 "clone" ct-str map-sput
+                        pl @ "candidate" 11 c @ map-sput
+                        pl @ "candidate-before" 7 0 map-sput
+                        pl @ "candidate-after" 8 c @ def-record map-sput
+                        pl @ "name" 1 na @ nn @ ct-str map-sput
+                        pl @ "previous-selected" pv @ map-handle
+                        pl @ "selected" cur @ map-handle
+                        "definition.candidates.changed" pl @ ev-publish
+                    end
+                end
+                na @ nn @ pv @ cur @ "clone" sel-event
             end
             11 c @ cpush 1 cpush-int
         end
@@ -21412,7 +22025,11 @@ word b-rename
             0 cpush-int ret
         end
         e @ @ e @ 8 + @
-        with oa on in
+        over over find-name na @ nn @ find-name
+        "definition.candidates.changed" ev-wanted? if e @ def-record else 0 end
+        # (its place the old name's still)
+        e @ e @ def-name-at name-at-add
+        with oa on op np before in
             e @ unlink-entry
             e @ na @ nn @ link-entry
             oa @ on @ reselect
@@ -21421,6 +22038,28 @@ word b-rename
                 # (its label, renamed at the end, under the new name too)
                 e @ 112 + dup @ 64 bor !
                 e @ na @ nn @ add-alias
+            end
+            # (its events, as l2c's)
+            oa @ on @ find-name na @ nn @ find-name
+            with os ns in
+                before @ if
+                    map-make
+                    with pl in
+                        pl @ "operation" 1 "rename" ct-str map-sput
+                        pl @ "candidate" 11 e @ map-sput
+                        pl @ "candidate-before" 8 before @ map-sput
+                        pl @ "candidate-after" 8 e @ def-record map-sput
+                        pl @ "old-name" 1 oa @ on @ ct-str map-sput
+                        pl @ "new-name" 1 na @ nn @ ct-str map-sput
+                        pl @ "old-previous-selected" op @ map-handle
+                        pl @ "old-selected" os @ map-handle
+                        pl @ "new-previous-selected" np @ map-handle
+                        pl @ "new-selected" ns @ map-handle
+                        "definition.candidates.changed" pl @ ev-publish
+                    end
+                end
+                oa @ on @ op @ os @ "rename" sel-event
+                na @ nn @ np @ ns @ "rename" sel-event
             end
         end
         1 cpush-int
@@ -21887,14 +22526,28 @@ word point-add
             # (a struct's words in a definition: l2c's parse of them
             # dispatches their `word`, at the struct's name)
             "word" tok @ tok-line @ file @
+        else st @ 3 == parse-done @ and pd-tok 24 + @ 0 != and if
+            # (an event handler's after the parse: at the input's last
+            # token, as l2c's)
+            pd-tok @ pd-tok 8 + @ over pd-tok 16 + @ pd-tok 24 + @
         else dsp-len @ 0 == ltok-file @ 0 != and if
             # (at the end of the input: its last token, as l2c's)
             ltok @ ltok-len @ over ltok-line @ ltok-file @
         else
             dsp-file @ if dsp @ dsp-len @ over dsp-line @ dsp-file @ else tok @ tok-len @ over tok-line @ file @ end
-        end end end
+        end end end end
         wtop-use 0 !
         with la ln da dl df in
+            # (a token of an expansion: at the place its text came from, as
+            # l2c's tokens keep theirs)
+            df @ if da @ df @ 40 + @ >= da @ df @ 32 + @ < and else 0 end not da @ 0 != and if
+                da @ addr-place
+                with f2 p2 in
+                    f2 @ if
+                        df f2 @ ! da p2 @ ! dl f2 @ p2 @ file-line-of !
+                    end
+                end
+            end
             p @ 24 + la @ ln @ ct-str !
             p @ 32 + dl @ !
             da @
@@ -22016,7 +22669,7 @@ word diag-primary
         map-make
         pl-col @ 0 > if pl-col @ else 1 end
         with o col in
-            pl-len @ 1 > always @ pl-len @ 0 > and or
+            pl-len @ 1 > always @ pl-len @ 0 > and or pe-a @ 0 != or
             with spans in
                 o @ "path" 1
                 pl-pn @ if pl-pa @ pl-pn @ ct-str else pl-f @ file-abs-path norm-path end map-sput
@@ -22039,6 +22692,20 @@ word diag-primary
                     end
                     o @ "start" 0 start @ map-sput
                     o @ "end" 0 start @ spans @ pl-f @ 0 != and if pl-len @ + end map-sput
+                    # (one that spans to a place of its own: its end there)
+                    pe-a @ pl-f @ 0 != and if
+                        pl-f @ 40 + @ 1 1 0
+                        with q l c off in
+                            while q @ pe-a @ < do
+                                q @ c@ 0xc0 band 0x80 != if off off @ 1 + ! c c @ 1 + ! end
+                                q @ c@ '\n' == if l l @ 1 + ! c 1 ! end
+                                q q @ 1 + !
+                            end
+                            o @ "end" 0 off @ map-sput
+                            o @ "end_line" 0 l @ map-sput
+                            o @ "end_column" 0 c @ map-sput
+                        end
+                    end
                 end
             end
             d @ "primary" 8 o @ map-sput
@@ -22054,7 +22721,14 @@ word diag-make
         d @ "severity" 1 "error" ct-str map-sput
         d @ "code" 1 ca @ cn @ ct-str map-sput
         d @ "category" 1 ka @ kn @ ct-str map-sput
-        d @ "phase" 1 dg-cats ca @ cn @ tab-find if 2 tab-field else 2drop "unclassified" end ct-str map-sput
+        # (l2c's table of messages names a handler's failure's phase)
+        d @ "phase" 1
+        ca @ cn @ "event-handler-failed" s= if
+            "event-dispatch"
+        else
+            dg-cats ca @ cn @ tab-find if 2 tab-field else 2drop "unclassified" end
+        end
+        ct-str map-sput
         d @ "message" 1 m @ map-sput
         d @ "primary" 7 0 map-sput
         d @ "related" 2 list-make map-sput
@@ -22146,8 +22820,9 @@ end
 word recover
     rec-done 1 !
     # (the words compile-time code runs end before an error is dispatched,
-    # as l2c unwinds them)
+    # as l2c unwinds them, and the expansions it is in fail)
     ct-exec-unwind
+    3 pick 3 pick xa-fail
     recover-dispatch
     dup if
         rec-done 0 !
@@ -22170,7 +22845,8 @@ word recover-dispatch
                     rec-term rec-chain-limit @ !
                     rec-chain 0 !
                     m @ ca @ cn @ pend-make pend-term 1 !
-                    d @ 1 diag-primary
+                    # (an emission error's at the op emitted, as l2c's)
+                    d @ ka @ kn @ "emission_error" s= not diag-primary
                     map-make
                     with pl in
                         pl @ "diagnostic" 8 d @ map-sput
@@ -22202,7 +22878,10 @@ word recover-dispatch
                 m @ ca @ cn @ pend-make pend-term 0 !
                 # (a parser's error: at its token, of one character too, as
                 # l2c's)
-                d @ pl-at @ ca @ cn @ dg-recoverable? or diag-primary
+                # (a compile-time error not at an op of compile-time code:
+                # at the last token read, as l2c's)
+                d @ pl-at @ ca @ cn @ dg-recoverable? or
+                ca @ cn @ dg-ct-exec? pl-op @ not and dg-col @ 0 == and or diag-primary
                 pl-at 0 !
                 pl @ kat @ rec-publish
                 rec-resume @
@@ -22339,6 +23018,10 @@ word rs-check
         # another block)
         ct-tb-n @ 0 0 0 0 0
         with sb k da dn wl wc in
+            # (a body given to ct-definition-set-body: inside its definition)
+            rs-sb @ if
+                1 tb-byte k 1 ! da rs-sb @ @ ! dn rs-sb @ 8 + @ !
+            end
             begin
                 token
                 tok-len @ 0 == if
@@ -22351,7 +23034,10 @@ word rs-check
                             token 1 tb-byte k 1 ! da tok @ ! dn tok-len @ !
                         end
                     else
-                        "while" tok= if 2 tb-byte k k @ 1 + ! wl tok-line @ ! wc tok @ col-of ! end
+                        "while" tok= if
+                            2 tb-byte k k @ 1 + ! wl tok-line @ ! wc tok @ col-of !
+                            rs-sb @ if tok @ addr-place with f p in f @ if wl f @ p @ file-line-of ! wc p @ col-of ! end end end
+                        end
                         "begin" tok= if 3 tb-byte k k @ 1 + ! end
                         "if" tok= "for" tok= or "with" tok= or "match" tok= or if
                             4 tb-byte k k @ 1 + !
@@ -22418,6 +23104,24 @@ word rs-check
                             end
                             c2 @ e2 @ l2 @ d2 @ mf2 @ t2 @ n2 @ tl2 @ lex-leave
                             tok-count tc @ !
+                            rs-sb @ if
+                                # (at the body's first token, as l2c's parse of
+                                # it, with the compile-time stack)
+                                ta @
+                                with q in
+                                    while q @ ta @ tn @ + < if q @ c@ 33 < else 0 end do q q @ 1 + ! end
+                                    q @ addr-place
+                                    with f p in
+                                        rs-sb 0 !
+                                        f @ if
+                                            dg-col p @ col-of ! dg-len 1 ! dg-line f @ p @ file-line-of !
+                                            # (the stack after the parse's notes, as l2c's)
+                                            stack-note dg-nostack 1 !
+                                            ma @ mn @ 0 0 f @ dg-line @ fail-at
+                                        end
+                                    end
+                                end
+                            end
                             "<ct-definition-register-source>" dg-pn swap ! dg-pa swap !
                             dg-col cc @ ! dg-len cl @ ! dg-line cln @ !
                             dg-noctx 1 ! dg-nostack 1 !
@@ -22455,6 +23159,7 @@ word b-register-source
                 end
                 control-word? not if
                     add-word dup ct-record dup quiet-def dup publish
+                    dup rg-note
                     hs @ 11 rot list-push
                 end
             end
@@ -22532,6 +23237,8 @@ word ref-unknown
                 rec-started @ if "success" 0 rec-attempt @ rec-chain-limit @ rec-end-publish end
                 rec-chain 0 ! file 0 ! ret
             end
+            # (still unknown: l2c's emission begins again, to it)
+            emission-events
         again
     end
 end
@@ -23368,7 +24075,7 @@ word def-origin
         so-get dup addr-file 1 rot rot
     else
         dup 32 + @ 7 == swap
-        @
+        def-name-at
         dup addr-file
     end
     with ext p f in
@@ -23480,8 +24187,14 @@ end
 # entry -- flag: a definition compile-time code registered, compiled
 # again after the input (l2c's stands: no events of it again)
 word rs-again?
+    dup @ dup sb-pa @ >= swap sb-pe @ < and if drop 1 ret end
     tail-quiet @ if @ rs-region 0 != else drop 0 end
 end
+
+# The text a body set by compile-time code is read again from (its
+# definition's events published at the change, as l2c's)
+inline word sb-pa 0x20000fb8 end
+inline word sb-pe 0x20000fc0 end
 
 # addr -- start|0: the start of the text ct-definition-register-source
 # read that holds the address
@@ -27227,10 +27940,10 @@ word ev-publish
                         na @ nn @ sb @ di @ ev-fail-note
                         # (an error while it runs is the handler's: l2c
                         # dispatches it with the handler named)
-                        ev-sb @ ev-di @ ev-cna @ ev-cnn @
-                        ev-sb sb @ ! ev-di di @ ! ev-cna na @ ! ev-cnn nn @ !
+                        ev-sb @ ev-di @ ev-cna @ ev-cnn @ ev-cx @
+                        ev-sb sb @ ! ev-di di @ ! ev-cna na @ ! ev-cnn nn @ ! ev-cx cx-n @ !
                         sb @ 16 + @ str-text find-name
-                        with s1 s2 s3 s4 h in
+                        with s1 s2 s3 s4 s5 h in
                             h @ 0 == if 1 else h @ 104 + @ 0 == h @ 120 + @ 0 == and end
                             h @ if h @ 32 + @ 5 == h @ 112 + @ 3 band or or end
                             if
@@ -27266,7 +27979,7 @@ word ev-publish
                                     end
                                 end
                             end
-                            ev-sb s1 @ ! ev-di s2 @ ! ev-cna s3 @ ! ev-cnn s4 @ !
+                            ev-sb s1 @ ! ev-di s2 @ ! ev-cna s3 @ ! ev-cnn s4 @ ! ev-cx s5 @ !
                         end
                     end
                 end
@@ -27316,6 +28029,36 @@ word addr-place
     end
 end
 
+# addr -- token|0: the token compile-time code made whose text the bytes
+# there were copied from (from its start), as addr-place follows them
+word addr-token
+    8
+    with a k in
+        while k @ 0 > do
+            k k @ 1 - !
+            a @ in-cimp? if 0 ret end
+            a @ addr-file if 0 ret end
+            gen-at @ if a @ gen-at 24 + @ >= a @ gen-at 32 + @ < and else 0 end if 0 ret end
+            a @ ao-find dup if
+                with r in
+                    r @ 8 + @ 0 == if r @ 16 + @ ret end
+                    a r @ 16 + @ a @ r @ @ - + !
+                end
+            else
+                drop
+                a @ pool >= a @ pool-free @ < and if
+                    a @ xm-src
+                    dup a @ == if drop 0 ret end
+                    a swap !
+                else
+                    0 ret
+                end
+            end
+        end
+        0
+    end
+end
+
 # file addr -- line: the line of the byte in the file's text (from 1)
 word file-line-of
     with f a in
@@ -27340,7 +28083,25 @@ word publish-def
         # (where the name came from, when the compiler or compile-time code
         # made its text)
         file @ tok-line @ tok-src-column
-        file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 1 end not if
+        # (a token compile-time code injected: where it came from)
+        0
+        ao-tab @ if tok @ ao-find else 0 end
+        dup if dup 8 + @ 0 == else 0 end if
+            16 + @
+            with v in
+                v @ 16 + @ v @ 32 + @
+                with f p in
+                    f @ 0 != p @ 0 != and if
+                        p @ f @ 40 + @ >= p @ f @ 32 + @ < and if
+                            drop drop drop drop f @ f @ p @ file-line-of p @ col-of 1 - 1
+                        end
+                    end
+                end
+            end
+        else
+            drop
+        end
+        if 1 else file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 1 end end not if
             tok @ addr-place
             with pf pa in
                 pf @ if
@@ -27486,7 +28247,8 @@ end
 word ct-call
     with e in
         ct-breaks @ if e @ @ e @ 8 + @ ct-break-check end
-        e @ 112 + @ 2 band 0 == e @ 32 + @ 5 != and ct-exec-wanted? and if
+        # (a call past --ct-max-depth fails before its begin event, as l2c's)
+        e @ 112 + @ 2 band 0 == e @ 32 + @ 5 != and ct-exec-wanted? and ct-calls @ ct-max-depth < and if
             e @ @ e @ 8 + @ ct-exec-begin
             e @ ct-call-timed
             ct-exec-end
@@ -27507,9 +28269,33 @@ word ct-call-timed
     end
 end
 
+inline word ct-reread 0x20001708 end    # a word's body read again to run it
+inline word xa-tab 0x20001718 end       # the macro expansions under way
+inline word xa-n 0x20001720 end
+inline word pp-empty 0x200017a0 end     # the root file has an import with no
+                                        # target
+inline word rs-sb 0x200017a8 end        # the entry whose body rs-check reads
+inline word pe-a 0x20001798 end         # the end of the error's place (0: its
+                                        # length's)
+inline word cb-only 0x20001790 end      # a callback's signature only read
+inline word asm-nt 0x20001778 end       # an :asm definition's name token
+inline word parse-done 0x20001748 end   # the input read (the program emitted)
+inline word pd-tok 0x20001750 end       # its last token: addr, length, line, file
+inline word rg-tab 0x20001738 end       # definitions registered while others
+inline word rg-n 0x20001740 end         # were read: (entry, the other)
+inline word ev-cx 0x20001730 end        # the words compile-time code ran when
+                                        # the event handler running began
+inline word pl-op 0x20001728 end        # the error reported is at an op of
+                                        # compile-time code
+inline word hk-frame 0x20001710 end     # the expansion frame of a token hook
+                                        # running (0: none)
+
 # -- flag: ct.execute.begin or ct.execute.end has a taker
 word ct-exec-wanted?
     ev-quiet? if 0 ret end
+    # (not while compile-time code reads a word again: its rewrites' code
+    # ran when the parser read it, as l2c's)
+    ct-reread @ if 0 ret end
     "ct.execute.begin" evs-takes? "ct.execute.end" evs-takes? or if 1 ret end
     nsubs @ for
         subs nsubs @ r@ - 32 * +
@@ -27571,13 +28357,19 @@ end
 # --: an error unwound the words compile-time code runs: their ends,
 # innermost first, before it is dispatched (as l2c's); kept to begin again
 word ct-exec-unwind
-    cx-n @ 0 == if ret end
-    cx-sv @ 0 == if 4096 24 * ct-alloc cx-sv swap ! end
-    cx-tab @ cx-sv @ cx-n @ 24 * copy-bytes
-    cx-sv-n cx-n @ !
-    while cx-n @ 0 > do
-        cx-n cx-n @ 1 - !
-        cx-n @ 24 * cx-tab @ + ct-exec-end-of
+    # (an event handler's error: its own words, as l2c dispatches it with
+    # the code that published the event running)
+    ev-sb @ if ev-cx @ else 0 end
+    with fl in
+        cx-n @ fl @ > if
+            cx-sv @ 0 == if 4096 24 * ct-alloc cx-sv swap ! end
+            cx-tab @ fl @ 24 * + cx-sv @ cx-n @ fl @ - 24 * copy-bytes
+            cx-sv-n cx-n @ fl @ - !
+            while cx-n @ fl @ > do
+                cx-n cx-n @ 1 - !
+                cx-n @ 24 * cx-tab @ + ct-exec-end-of
+            end
+        end
     end
 end
 
@@ -27827,7 +28619,7 @@ word ct-call-body
         cs-n @ 8 * ct-cstack + e @ !
         cs-n cs-n @ 1 + !
         ct-calls ct-calls @ 1 + !
-        e @ 104 + @ ct-code
+        ct-reread @ ct-reread 1 ! e @ 104 + @ ct-code swap ct-reread swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         with cd fp rp bn sn in
             ct-lp fp @ cd @ @ 16 * + !
@@ -27876,7 +28668,10 @@ word ct-invoke
         ct-floor ct-sp @ !
         ct-args args @ !
         ct-eb-base ct-eb-n @ !
+        xa-n @
+        xe @ e @ == if e @ xa @ xn @ xa-push end
         e @ ct-call
+        xa-n swap !
         xe @ e @ == if
             # (macro.expansion: the tokens it emitted)
             ct-eb-base @
@@ -28499,6 +29294,8 @@ end
 # ak ap bk bp -- flag: the values are equal, as l2c compares them in
 # list-find and a map's keys (strings and tokens by their text, lists and
 # maps by their values)
+inline word vq-strict 0x20000ff8 end    # tokens equal only from the same place
+
 word val-eq?
     with ak ap bk bp in
         ak @ bk @ != if
@@ -28509,6 +29306,8 @@ word val-eq?
             [7] => 1
             [1] => ap @ str-text bp @ str-text s=
             [3] => ap @ @ str-text bp @ @ str-text s=
+                   # (strictly: from the same place too, as l2c's)
+                   vq-strict @ if ap @ 32 + @ bp @ 32 + @ == ap @ 40 + @ bp @ 40 + @ == and and end
             [4] => ap @ str-text bp @ str-text s=
             [2] => ap @ bp @ list-eq?
             [8] => ap @ bp @ map-eq?
@@ -28860,23 +29659,88 @@ end
 
 # list --: its tokens read next
 word b-inject
-    flush-direct
-    2 cpop-kind ct-tb-n @
-    with l s in
+    flush-direct o-init
+    2 cpop-kind ct-tb-n @ tr-n @
+    with l s r0 in
         l @ @ for
             l @ l @ @ r@ - list-at val@
             over 3 != if
                 "ct-parser-inject: a value that is not a token" fail-tok
             end
-            ct-render 32 tb-byte
+            # (each token's place: its origin, as l2c's tokens keep theirs)
+            ct-tb-n @ s @ - over
+            with o v in
+                # (a token hook's: its frame after its chain)
+                hk-frame @ if
+                    v @ xm-frame-of list-make
+                    with pc ch in
+                        pc @ if
+                            0
+                            with i in
+                                while i @ pc @ @ < do
+                                    ch @ pc @ i @ list-at val@ list-push
+                                    i i @ 1 + !
+                                end
+                            end
+                        end
+                        ch @ 8 hk-frame @ list-push
+                        v @ ch @ xm-frame-add
+                    end
+                end
+                ct-render
+                tr-tab @ 0 == if o-max 32 * ct-alloc tr-tab swap ! end
+                tr-n @ o-max < if
+                    tr-tab @ tr-n @ 32 * +
+                    with q in
+                        q @ o @ ! q @ 8 + 0 ! q @ 16 + v @ ! q @ 24 + ct-tb-n @ s @ - o @ - !
+                    end
+                    tr-n tr-n @ 1 + !
+                end
+            end
+            32 tb-byte
         end
         at-end @ if
+            # (their places from the tail's start)
+            r0 @
+            with i in
+                while i @ tr-n @ < do
+                    tr-tab @ i @ 32 * + dup @ tail-n @ + !
+                    i i @ 1 + !
+                end
+            end
             ct-tb s @ + tail tail-n @ + ct-tb-n @ s @ - copy-bytes
             tail-n tail-n @ ct-tb-n @ s @ - + !
             ct-tb-n s @ !
             ret
         end
-        s @ tb-take str-text over + push-input
+        s @ tb-take str-text
+        over r0 @ tr-add
+        tr-n r0 @ !
+        over + push-input
+    end
+end
+
+# The places of the tokens compile-time code injected (offset, 0, token,
+# length: 32 bytes each), from the text's start, until the text is read
+inline word tr-tab 0x20000fc8 end
+inline word tr-n 0x20000fd0 end
+
+# text from --: the places noted from from on are the text's, by address
+word tr-add
+    with t i in
+        while i @ tr-n @ < do
+            tr-tab @ i @ 32 * +
+            with q in
+                ao-n @ o-max < if
+                    ao-n @ 32 * ao-tab @ +
+                    with a in
+                        a @ t @ q @ @ + ! a @ 8 + 0 ! a @ 16 + q @ 16 + @ ! a @ 24 + q @ 24 + @ !
+                    end
+                    ao-n ao-n @ 1 + !
+                end
+            end
+            i i @ 1 + !
+        end
     end
 end
 
@@ -29162,8 +30026,40 @@ word macro-body-text
         else
             tok @
         end
-        over - ct-str
+        over -
+        # (a Syntax whose tokens are where the body's are)
+        with bs bl in
+            bs @ bl @ ct-str
+            o-init so-obn @
+            with rr b in
+                0 1 bs @ bl @ ob-add
+                rr @ b @ ob-take
+                rr @
+            end
+        end
         c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+    end
+end
+
+# rec addr --: the Syntax's records, of its text copied to addr
+word syn-ao
+    swap so-get
+    with a s in
+        s @ 0 == if ret end
+        o-init
+        s @ @ for
+            s @ 8 + s @ @ r@ - 32 * +
+            with q in
+                ao-n @ o-max < if
+                    ao-n @ 32 * ao-tab @ +
+                    with t in
+                        t @ a @ q @ @ + ! t @ 8 + q @ 8 + @ !
+                        t @ 16 + q @ 16 + @ ! t @ 24 + q @ 24 + @ !
+                    end
+                    ao-n ao-n @ 1 + !
+                end
+            end
+        end
     end
 end
 
@@ -29224,6 +30120,8 @@ word macro-redefine
                 " ;" tb-append
                 s @ tb-take
             end
+            # (its tokens where the body's came from)
+            body @ over 8 + syn-ao
             lex-state
             with text c en l d mf t n tl in
                 cur text @ 8 + !
@@ -29238,7 +30136,17 @@ word macro-redefine
 end
 
 word b-macro-set
-    8 cpop-kind swap cpop-target
+    8 cpop-kind swap
+    if
+        11 cpop-kind
+    else
+        # (by name: only a sole candidate no language pack owns, as l2c's)
+        cpop-text over over def-count 1 != if
+            2drop 0
+        else
+            find-name dup if dup own-of @ 0 > if drop 0 end end
+        end
+    end
     with pm e in
         e @ 0 == if
             0 cpush-int ret
@@ -29311,6 +30219,12 @@ word b-set-body
             s @ tb-take
         end
         with t in
+            # (its blocks checked now, as l2c parses it: an error at the
+            # body)
+            body @ t @ 8 + syn-ao
+            rs-sb e @ !
+            t @ 8 + t @ @ rs-check
+            rs-sb 0 !
             e @ t @ 8 + tok-line @ ct-record-at
             e @ 104 + @ 8 + t @ 8 + t @ @ + !
         end
@@ -29468,6 +30382,20 @@ word ct-call-or-builtin
     end
 end
 
+# -- flag: the word compile-time code runs is compile-only and its body one
+# call (of the built-in being called): l2c runs the built-in directly, with
+# no events of its own
+word one-call-word?
+    cs-n @ 0 == if 0 ret end
+    cs-n @ 1 - 8 * ct-cstack + @
+    with e in
+        e @ 112 + @ 5 band 4 != if 0 ret end
+        e @ 104 + @ dup 0 == if drop 0 ret end
+        32 + @ dup 0 == if drop 0 ret end
+        8 + @ 2 ==
+    end
+end
+
 # id loc --: the built-in run, called from compiled code at the place loc
 # (ct-locs; 0: none): a frame of the compile-time stack while it runs
 word builtin-at
@@ -29478,7 +30406,7 @@ word builtin-at
             loc @ 40 * ct-locs + dup 24 + @ swap 32 + @
             with ba bn in
                 ct-breaks @ if ba @ bn @ ct-break-check end
-                ba @ bn @ ct-exec-quiet? not ct-exec-wanted? and if
+                ba @ bn @ ct-exec-quiet? not ct-exec-wanted? and one-call-word? not and if
                     ba @ bn @ ct-exec-begin
                     id @ loc @ builtin-run
                     ct-exec-end
@@ -29511,10 +30439,7 @@ word macro-state
     map-make
     with e m in
         m @ "parameters" 2 e @ macro-param-list map-sput
-        e @ macro-body-text
-        with r in
-            m @ "body" 1 r @ @ r @ 8 + @ over - ct-str map-sput
-        end
+        m @ "body" 1 e @ macro-body-text map-sput
         m @ "metadata" 8 e @ 120 + @ dup 0 == if drop map-make end map-sput
         m @
     end
@@ -29563,34 +30488,38 @@ word builtin-cand
                 # (a macro set to what it was: nothing changed)
                 ct-ms @ if
                     e @ macro-entry? if
-                        8 ct-ms @ 8 e @ macro-state val-eq? if ret end
+                        vq-strict 1 !
+                        8 ct-ms @ 8 e @ macro-state val-eq?
+                        vq-strict 0 !
+                        if ret end
                     end
                 end
-                "definition.candidates.changed" ev-wanted? if
-                    map-make
-                    with pl in
-                        pl @ "operation" 1 "update" ct-str map-sput
-                        pl @ "candidate" 11 e @ map-sput
-                        pl @ "candidate-before" 8 before @ map-sput
-                        pl @ "candidate-after" 8 after @ map-sput
-                        pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
-                        prev @ if pl @ "previous-selected" 11 prev @ map-sput else pl @ "previous-selected" 7 0 map-sput end
-                        cur @ if pl @ "selected" 11 cur @ map-sput else pl @ "selected" 7 0 map-sput end
-                        "definition.candidates.changed" pl @ ev-publish
-                    end
-                end
-                prev @ cur @ != "definition.selection.changed" ev-wanted? and if
-                    map-make
-                    with pl in
-                        pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
-                        prev @ if pl @ "previous-handle" 11 prev @ map-sput else pl @ "previous-handle" 7 0 map-sput end
-                        cur @ if pl @ "selected-handle" 11 cur @ map-sput else pl @ "selected-handle" 7 0 map-sput end
-                        pl @ "cause" 1 "update" ct-str map-sput
-                        "definition.selection.changed" pl @ ev-publish
-                    end
-                end
+                e @ before @ after @ prev @ cur @ update-events
             end
         end
+    end
+end
+
+# entry before after prev cur --: definition.candidates.changed {operation
+# "update"} of the definition changed (its records before and after, what
+# its name selected before and selects now) and definition.selection.changed
+# when that changed, as l2c's
+word update-events
+    with e before after prev cur in
+        "definition.candidates.changed" ev-wanted? if
+            map-make
+            with pl in
+                pl @ "operation" 1 "update" ct-str map-sput
+                pl @ "candidate" 11 e @ map-sput
+                pl @ "candidate-before" 8 before @ map-sput
+                pl @ "candidate-after" 8 after @ map-sput
+                pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                pl @ "previous-selected" prev @ map-handle
+                pl @ "selected" cur @ map-handle
+                "definition.candidates.changed" pl @ ev-publish
+            end
+        end
+        e @ @ e @ 8 + @ prev @ cur @ "update" sel-event
     end
 end
 
@@ -30310,11 +31239,19 @@ end
 word compile-time-now
     token
     find-word
+    # (its errors the parser's: it goes on after them, as l2c's)
     dup 0 == if
         ct-tb-n @
         with s in
             "[ct-word-unavailable] unknown word '" tb-append tok @ tok-len @ tb-append "' for compile-time" tb-append
-            s @ tb-take str-text fail-at-dsp
+            qerr 1 ! s @ tb-take str-text fail-at-dsp
+        end
+    end
+    dup 112 + @ 2048 band if
+        ct-tb-n @
+        with s in
+            "[ct-runtime-only-target] word '" tb-append tok @ tok-len @ tb-append "' is runtime-only" tb-append
+            qerr 1 ! s @ tb-take str-text fail-at-dsp
         end
     end
     swap if
@@ -30322,7 +31259,7 @@ word compile-time-now
             ct-tb-n @
             with s in
                 "[ct-word-unavailable] word '" tb-append tok @ tok-len @ tb-append "' is compile-time only" tb-append
-                s @ tb-take str-text fail-tok
+                qerr 1 ! s @ tb-take str-text fail-at-dsp
             end
         end
     end
@@ -30756,8 +31693,8 @@ end
 # ---- Definitions and files -------------------------------------------------
 
 word compile-word
-    tok @ tok-line @ token
-    with wa wl in
+    tok @ tok-line @ cur @ src-end @ lineno @ mdepth @ token
+    with wa wl c0 e0 l0 d0 in
         tok-len @ 0 == if
             ct-tb-n @
             with s in
@@ -30770,6 +31707,8 @@ word compile-word
             with s in
                 "[parser-definition-name-missing] definition name missing after 'word' at " tb-append tb-dsp-at
                 " (an import line follows it)" tb-append
+                # (the import not read: the parser goes on at it, as l2c's)
+                cur c0 @ ! src-end e0 @ ! lineno l0 @ ! mdepth d0 @ !
                 s @ tb-take str-text fail
             end
         end
@@ -31129,7 +32068,7 @@ word body-form?
     "callback" tok= ":asm" tok= or if
         tok @ tok-len @ tok-line @ tok-column
         with ta tn tl tc in
-            "callback" tok= if compile-callback else compile-asm end
+            "callback" tok= if cb-only 1 ! compile-callback cb-only 0 ! else compile-asm end
             dg-col tc @ ! dg-len tn @ ! dg-line tl @ !
             ta @ tn @ "callback" s= if
                 "[parser-extern-invalid] callback declarations must be top-level forms" 0 0 file @ tl @ fail-at
@@ -31257,7 +32196,8 @@ end
 word compile-asm
     token add-word dup
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
-    dup "asm" publish-def
+    # (published after its effect clause, as l2c's: at its name)
+    asm-nt tok @ ! asm-nt 8 + tok-len @ ! asm-nt 16 + tok-line @ !
     "_start" tok= if
         own-start 1 !
         "global _start" say
@@ -31275,6 +32215,12 @@ word compile-asm
     "(" tok= if
         asm-effects
         token
+    end
+    tok @ tok-len @ tok-line @
+    with ot on ol in
+        tok asm-nt @ ! tok-len asm-nt 8 + @ ! tok-line asm-nt 16 + @ !
+        dup "asm" publish-def
+        tok ot @ ! tok-len on @ ! tok-line ol @ !
     end
     "{" tok= not if
         "expected {" fail-tok
@@ -31553,7 +32499,13 @@ word compile-import
                 with s in
                     "[preprocessor-directive-invalid] empty import target in " tb-append
                     file @ file-abs-path str-text tb-append ":" tb-append il @ tb-dec
-                    s @ tb-take str-text 0 0 0 il @ fail-at
+                    s @ tb-take str-text
+                    # (an error of l2c's preprocessor: no handler resumes
+                    # it, and it is at no token)
+                    file @ file 0 !
+                    2 pick 33 + 2 pick 33 - ct-str 1 "preprocessor-directive-invalid" "preprocessor_error" rec-terminal
+                    file swap !
+                    0 0 0 il @ dg-error 2drop dg-finish
                 end
             end
         else
@@ -31729,6 +32681,26 @@ word add-own-dirs
     end
 end
 
+# msg-addr msg-len --: an error at the token read last (not the one the
+# parser dispatched)
+word tok-fail
+    dg-col tok @ col-of ! dg-len tok-len @ ! dg-line tok-line @ !
+    0 0 file @ tok-line @ fail-at
+end
+
+# --: 'preserve' (the token) followed by a definition, as l2c checks it
+word preserve-check
+    pres @ if
+        "[definition-modifier-invalid] duplicate 'preserve' before definition" tok-fail
+    end
+    peek-token
+    with pa pn in
+        pa @ pn @ "word" s= pa @ pn @ ":asm" s= or not if
+            "[definition-modifier-invalid] 'preserve' must be followed by 'word' or ':asm'" tok-fail
+        end
+    end
+end
+
 # The forms of the input, an error the parser may go on after skipping to
 # the next one
 word compile-top
@@ -31747,7 +32719,7 @@ word compile-forms
         ct-pend-n @ 0 > if
             ct-pend ct-pend-n @ ct-str
             ct-pend-n 0 !
-            str-text over + push-input
+            str-text over + sb-pa 2 pick ! sb-pe over ! push-input
         end
         token
         disp-set
@@ -31780,7 +32752,7 @@ word compile-forms
             compile-flags continue
         end
         "callback" tok= if
-            compile-callback continue
+            cb-only 0 ! compile-callback continue
         end
         "cimport" tok= if
             compile-cimport continue
@@ -31825,6 +32797,7 @@ word compile-forms
         end
         # (the next definition kept whole, as l2c's flag)
         "preserve" tok= if
+            preserve-check
             pres 1 ! continue
         end
         "runtime-only" tok= "runtime" tok= or if
@@ -31844,6 +32817,13 @@ word compile-forms
             compile-macro continue
         end
         "inline" tok= if
+            # (the next token looked at, not read, as l2c's)
+            peek-token
+            with pa pn in
+                pa @ pn @ "word" s= pa @ pn @ ":asm" s= or pa @ pn @ "preserve" s= or not if
+                    "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
+                end
+            end
             token
             ":asm" tok= if
                 force-inline 1 !
@@ -31852,6 +32832,7 @@ word compile-forms
                 continue
             end
             "preserve" tok= if
+                preserve-check
                 token
                 pres 1 !
             end
@@ -31926,7 +32907,8 @@ word top-form-check
                     q @ 1 + tl-tok @ tl-len @ + < if tl-col q @ col-of ! end
                 end
             end
-            tok @ c@ '"' == tok @ c@ '`' == or tl-op @ or parse-number nip or parse-float nip or if
+            # (`here` too: l2c's literal of its place)
+            tok @ c@ '"' == tok @ c@ '`' == or tl-op @ or parse-number nip or parse-float nip or "here" tok= or if
                 "top-level literals or word references are not supported yet" tb-append
             else
                 find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
@@ -33061,10 +34043,13 @@ word main
     dg-errs @ 0 > if
         dg-finish
     end
+    parse-done 1 !
+    pd-tok ltok @ ! pd-tok 8 + ltok-len @ ! pd-tok 16 + ltok-line @ ! pd-tok 24 + ltok-file @ !
     ctp-report
     # (l2c's parse ends with the macros never expanded unregistered; its
     # emission finds the forms at the top level)
     drop-unused-macros
+    const-refs-announce
     top-form-check
     # (as l2c: main looked for before the words are emitted)
     "main" tok-len swap ! tok swap !

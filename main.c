@@ -43775,6 +43775,13 @@ static void parser_macro_expand_body(Parser *parser, Word *word, TokenVec *out, 
         vm->emit_out = out;
         if (!vm->runtime_mode && vm->call_stack.len >= g_ct_max_depth) ct_depth_error(vm, word->name);
         VEC_PUSH(&vm->call_stack, word->name);
+        /* (no compile-time op calls it: an error of a word its code calls
+         * is at the input, not at a stale call site) */
+        if (vm->call_stack.len > g_ct_call_sites_cap) {
+            g_ct_call_sites_cap = vm->call_stack.len * 2 + 16;
+            g_ct_call_sites = (SourceLocation **)xrealloc(g_ct_call_sites, g_ct_call_sites_cap * sizeof(*g_ct_call_sites));
+        }
+        g_ct_call_sites[vm->call_stack.len - 1] = NULL;
         if (parser->macro_ctx_len == parser->macro_ctx_cap) {
             parser->macro_ctx_cap = parser->macro_ctx_cap ? parser->macro_ctx_cap * 2 : 4;
             parser->macro_ctx = xrealloc(parser->macro_ctx, parser->macro_ctx_cap * sizeof(*parser->macro_ctx));

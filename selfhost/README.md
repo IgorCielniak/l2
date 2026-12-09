@@ -201,7 +201,7 @@ Every compile-time built-in of l2c is there, with these limits: l2s reads its
 input as it goes, so `ct-parser-set-pos`, `ct-parser-restore` and a session's
 rollback go back only to a position kept by `ct-parser-get-pos`, a checkpoint or
 a session (or to the current one, or the input's end); `token-expansion-chain`
-is empty, as l2s keeps no expansion frames; and `ct-definition-set-asm` changes
+is empty (l2s keeps a token's expansion frames for the events only); and `ct-definition-set-asm` changes
 what runs at compile time and the copies made after it, not code already
 written.
 
@@ -218,7 +218,8 @@ events: `import.begin` and `import.end` as l2c's preprocessor walks the import
 graph before the parse (its ifdef, define and flags lines read as it reads
 them), `word.compile.begin`, `compile` and `word.compile.end` of each word and
 `:asm` word, `definition.candidates.changed` and `definition.selection.changed`
-as a definition is registered (a const at its first use, as l2c's macro) and as
+as a definition is registered (a const at its first use, as l2c's macro, or
+as the parse ends when only a pointer names it) and as
 the macros never expanded are unregistered after the parse, `macro.expansion`
 of each expansion of a macro, a const or a macro of code (its tokens with
 their origins and expansion frames), `rewrite.applied`,
@@ -243,15 +244,21 @@ event as l2c's JSON line, `--events-filter` limits them,
 is published for a warning or a note compile-time code raises.  An error is
 published at l2c's place and restore point (the token the parser dispatched,
 the outermost `with` block whose end its scan finds missing, the end of the
-input), with l2c's related places (the compile-time code that raised it); an
+input; a token of an expansion where its text came from), with l2c's related places (the compile-time code that raised it); an
 error an event handler raises names the handler and is dispatched to the other
 handlers once, and a handler failing ends the recovery chain with an error.
+An import with no target is l2c's preprocessor error, before `compile.begin`;
+a body `ct-definition-set-body` gives that does not parse is an error at once,
+at the body, with the compile-time stack that set it; `here` outside a
+definition is l2c's top-level literal.
 A quotation left open, or a `$(` in it, is reported as l2c reports it and the
 parse goes on after it.  Definitions a struct, a `cimport`, an aliased import or
-a macro generates have l2c's origins.  A token's expansion chain has only its
-innermost macro's frame, a value a macro of code emits (not a token of its
-input) has no origin, and a handler resuming an error an event handler raised
-does not go on with the dispatch, as l2c does. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
+a macro generates have l2c's origins, and so does the first token a rewrite gives
+(the first it matched) and a token's expansion chain (each macro's and token
+hook's frame, outermost first).  At `-O0` every event of the repository's
+programs is l2c's, but for a compile-time `:asm` body the assembler rejects:
+l2s's error is that the word cannot run at compile time, where l2c's is
+keystone's. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
 `ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
 does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.
 

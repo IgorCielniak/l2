@@ -1062,6 +1062,17 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 (ROOT / "tests" / "general", ["builtin_form_shadowed.sl", "-O0"], {"dce.eliminate"}),
                 (ROOT / "tests" / "general", ["callback_narrow.sl", "-O0"], {"dce.eliminate"}),
                 (ROOT / "tests", ["fib.sl", "-O0"], {"emit.section", "word.compile.end"})] + runs
+        # (every event: errors at their places and restore points, a
+        # rewrite's token's origin, a const named by a pointer, an import
+        # with no target, a body set at compile time that does not parse,
+        # the handlers' errors and the recoveries)
+        runs += [(ROOT / path.parent, [path.name, "-O0"], None) for path in map(Path, (
+            "tests/ct/meta_more_test.sl", "tests/general/const_address_unknown.sl",
+            "tests/general/import_empty_target.sl", "tests/general/import_helpers/eval_file_prog.sl",
+            "tests/general/fn_typecheck_fail.sl", "tests/ct/ct_set_body_parse_error.sl",
+            "tests/ct/compile_error_recovery_in_block.sl", "tests/ct/ct_handler_immediate.sl",
+            "tests/ct/ct_handler_leftover_once.sl", "tests/macros/macro_variadic_args.sl",
+            "tests/macros/quotation_unquote_unclosed.sl", "extra_tests/fn_dsl_test.sl"))]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
@@ -1083,7 +1094,6 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         .compile.expected file holds (with the places l2c's error recovery
         goes on from), but for those l2s does not take."""
         others = {"ct_asm_invalid_instruction",     # (keystone's message)
-                  "ct_set_body_parse_error",        # (a body l2s reads after the code that set it)
                   "ctvm_leak_check_fail"}           # (test_leak_check)
         for meta in sorted((ROOT / "tests").glob("**/*.meta.json")):
             info = json.loads(meta.read_text())

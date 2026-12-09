@@ -11,7 +11,7 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib (and the few primitives the stdlib lacks: raw system calls, `mem=`, and the entry points of compiled code it runs). It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does; `l2s --help` lists its options. |
+| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib (and the few primitives the stdlib lacks: raw system calls, `mem=`, and the entry points of compiled code it runs). It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does, or with its own assembler (`--backend native`); `l2s --help` lists its options. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged: what `l2s.sl` and `hello.sl` import. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -49,6 +49,15 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   and `.so` files go to the linker.
 - `--run` runs the program it built with the arguments after `--`, and exits with
   its status.
+- `--backend native` (or `L2_BACKEND=native` when `--backend` is not given)
+  assembles with l2s's own assembler and ELF writer, a port of l2c's (its
+  native encoder, not keystone): a program that needs no linker becomes an
+  executable without `nasm` or `ld`, and any other (one calling C functions,
+  `--artifact obj|shared|static`, `--libc`, `--pie`, `-l`) an object that `ld`
+  or `ar` then takes. What it does not take goes to `nasm`, with l2c's line
+  `[info] backend native: WHY; using nasm` (`--debug`, an instruction its
+  encoder lacks; `--backend keystone` always, l2s having no keystone encoder).
+  `-v 1` prints its phases' times.
 - `-I DIR`, `-D NAME`, and l2c's checks, tables and run options (below).
 - `--check` compiles without writing anything; `--error-limit N`,
   `--ct-max-depth N` and `--macro-expansion-limit N` set l2c's limits;
@@ -175,7 +184,18 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 `l2s.sl` copies small `:asm` words into their callers (without their comments), as
 `l2c` does, and leaves out a push that the next instruction pops. Its dictionary is
 a hash table. Built by itself, it writes the assembly of its own 34,000 lines in
-about 4 s; `nasm` then takes about two minutes to assemble it.
+about 4 s; `nasm` then takes about three minutes to assemble it, its jumps
+taking some 220 passes to settle.
+
+With `--backend native` the whole build takes about 5 s, the own assembler
+0.9 s of it: reading and encoding the 8.4 MB of assembly 0.52 s, the 222
+passes of the layout 0.36 s, the fixups and the ELF file 0.02 s (l2s built by
+l2c: 2.4 s in all, 0.5 s of it the assembler's). Each
+instruction is encoded once, as it is read; the fields its labels fill are
+kept as fixups, filled once the layout has placed the labels. The labels are
+in a hash table, and the layout's passes go over runs of bytes, jumps and
+labels, not over the instructions. l2c's own assembler gives up after 200
+passes (and builds `l2s.sl` with `nasm`); l2s goes on, as NASM does.
 
 ## How far it gets
 
@@ -189,6 +209,12 @@ about 4 s; `nasm` then takes about two minutes to assemble it.
   `README.md` and `docs/` shown with their output. None of the programs it accepts
   gives wrong output, and it rejects every program l2c rejects among the test
   programs and the cases under `tools/`.
+- Built with `--backend native`, every test program it compiles runs as the
+  `nasm` build does, and the object of each (and of `l2s.sl`) has nasm's
+  `.text` and `.data` bytes, `.bss` size and relocations (offsets and types).
+  `.data`'s `align` padding is NASM's one-byte NOPs, where l2c's own
+  assembler pads it as code. l2s builds itself with it, to the same fixed
+  point.
 - Its labels are l2c's (the name's letters, digits and `_` kept, any other byte as `_`
   and its two hex digits), so the assembly lines the tests' `*.asm.require` files ask
   for are there.
@@ -371,6 +397,9 @@ backends and its IR) are missing.
 - the programs of `tests/`, `extra_tests/` and `examples/` and the documentation
   examples with an output, and the `*.asm.require` lines of the tests.
 - what l2s builds with nasm, ld and ar (a program, an object, libraries, `--run`).
+- `--backend native`: programs built with the own assembler run as nasm's, their
+  objects have nasm's sections and relocations, the cases that go to nasm say
+  why, and l2s builds itself with it.
 - l2c's options l2s takes: `--emit-tokens`, `--explain` and
   `--diagnostics-format` print what l2c's print, and the limits, the stacks'
   sizes, `--check`, `--script`, `--ct-argv` and `--strip`;

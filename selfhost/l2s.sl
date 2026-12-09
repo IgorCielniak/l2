@@ -10274,7 +10274,9 @@ word call-entry
                 e @ ct-use ret
             end
             kind @ 7 == if
-                e @ put-extern-call rc-st? if 23 0 0 rc-put end ret
+                # (its text noted for -O3's SSA form: the call it is)
+                rc-st? if on @ e @ put-extern-call e @ ssa-ext-note 23 0 0 rc-put ret end
+                e @ put-extern-call ret
             end
             kind @ 2 >= if
                 # (copied where the program is written, from its ops)
@@ -28975,6 +28977,8 @@ word long-option?
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
         a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
         a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
+        a @ n @ "--ir-report" s= if opt-irrep 1 ! 1 ret end
+        a @ n @ "--dump-ir" s= if opt-irdump 1 ! 1 ret end
         a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
         a @ n @ "--force" s= a @ n @ "--align" s= or if
             1 ret
@@ -43256,7 +43260,7 @@ word rc-assemble-at
                     code prev @ + s @ @ prev @ - put-bytes
                     s @ 16 + @ dup 88 + @ 0 >= if
                         blocks @ if dup on @ dce-block-begin end
-                        on @ swap rc-emit ao-region
+                        rc-slot
                         blocks @ if dce-block-end end
                     else
                         drop
@@ -43771,12 +43775,20 @@ word dce-label-char?
 end
 
 # addr n --: a name in the code: the block of the word it labels kept
-# (w_ and its name, or a --leak-check LA and its number)
+# (w_ and its name, wr_ and it, or a --leak-check LA and its number)
 word dce-name
     with a n in
         n @ 3 < if ret end
         a @ c@ 'w' == a @ 1 + c@ '_' == and if
             a @ n @ dce-look dce-keep ret
+        end
+        # (-O3's register body, wr_ and the name: written in its word's
+        # block, after the stub)
+        a @ c@ 'w' == a @ 1 + c@ 'r' == and a @ 2 + c@ '_' == and if
+            a @ 1 + 'w' c!
+            a @ 1 + n @ 1 - dce-look
+            a @ 1 + 'r' c!
+            dce-keep ret
         end
         opt-leak @ a @ c@ 'L' == and a @ 1 + c@ 'A' == and if
             0 2
@@ -49422,11 +49434,23 @@ word oa-getenv
         argv argc 1 + 8 * +
         begin
             dup @ dup 0 == if nip ret end
-            dup n @ + c@ '=' == if
-                dup a @ n @ memeq if nip n @ + 1 + ret end
-            end
+            dup a @ n @ env-named? if nip n @ + 1 + ret end
             drop 8 +
         again
+    end
+end
+
+# var a n -- flag: the variable (NAME=value) is named by the n bytes at a
+# (its bytes read up to the first that differs: a variable shorter than
+# the name may end the stack's memory)
+word env-named?
+    with v a n in
+        0
+        while dup n @ < do
+            v @ over + c@ a @ 2 pick + c@ != if drop 0 ret end
+            1 +
+        end
+        v @ swap + c@ '=' ==
     end
 end
 
@@ -49624,7 +49648,11 @@ word usage
     "  --emit-ir           print the ops of the program's definitions and exit" say
     "  -O0..-O3, --no-auto-inline, --no-peephole, --no-folding, --no-loop-unroll," say
     "  --no-string-dedup, --no-asm-opt" say
-    "                      l2c's optimizer's (not its stack cache; -O3 is -O2)" say
+    "                      l2c's optimizer's (its stack cache too; -O3 its SSA form)" say
+    "  --dump-ir           -O3: print each word's SSA form, with the registers given" say
+    "                      to its values" say
+    "  --ir-report         -O3: say for each word whether it went through the SSA" say
+    "                      form, or why not" say
     "  --no-cache, --force, --align, --events-ring N, -v/--verbose N," say
     "  --temp-dir DIR, --ct-time-limit S, --ct-memory-limit MB, --max-expansions N" say
     "                      l2c's (its cache and budgets), taken and ignored" say
@@ -50059,10 +50087,10 @@ word main
                 else opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
                 else opt @ 'O' == n @ 3 == and if
-                    # (l2c's optimizer levels; -O3's SSA form is l2c's
-                    # alone: here -O2)
+                    # (l2c's optimizer levels; -O3: -O2 and the SSA form)
                     a @ 2 + c@ '0' == if opt-nopass 7 ! opt-o0 1 ! end
                     a @ 2 + c@ '2' == a @ 2 + c@ '3' == or if opt-o2 1 ! end
+                    a @ 2 + c@ '3' == if opt-o3 1 ! end
                 else opt @ 0 != if
                     ct-tb-n @
                     with s in
@@ -50232,3 +50260,6 @@ word main
     end
     0
 end
+
+# -O3's SSA form (l2c's, translated)
+import l2s_ssa.sl

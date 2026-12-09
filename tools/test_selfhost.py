@@ -1378,6 +1378,108 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         for options in ("-O0", "--no-peephole", "--no-auto-inline"):
             self.assertNotIn("r10", plain[options]["w_count_2din_2drange"])
 
+    def test_ssa_form(self) -> None:
+        """-O3: l2c's SSA form (main.c's, translated by tools/gen_l2s_ssa.py):
+        the code of the words of l2c's tests of it is l2c's, word for word
+        (branch labels and string literals renumbered), under its testing
+        switches too (L2_IR_OFF, L2_IR_REGS, L2_IR_SKIP,
+        L2_IR_NO_REGISTER_CALLS, L2_IR_VERIFY), --ir-report tells what
+        l2c's tells of them, the programs run as l2c's builds, and the
+        translation is main.c's (when pycparser is installed)."""
+        word_re = re.compile(r"(?m)^\s*(?:inline\s+)?(?:word|:asm)\s+(\S+)")
+        numbered = re.compile(r"\b(L_[A-Za-z_]*?|str|flt|S)_?(\d+)\b")
+
+        def label(name: str) -> str:
+            safe = "".join(chr(b) if chr(b).isascii() and (chr(b).isalnum() or b == 0x5F) else f"_{b:02x}"
+                           for b in name.encode("utf-8"))
+            return "_" + safe if safe[:1].isdigit() else safe
+
+        def words(asm: str, source: str) -> dict:
+            """The w_ and wr_ blocks of the source's words, their labels
+            numbered in order (each block on its own)."""
+            wanted = {label(n) for n in word_re.findall(source)}
+            blocks: dict = {}
+            cur = None
+            for line in asm.splitlines():
+                if line and not line[0].isspace():
+                    head = line.split(":", 1)[0] if line.rstrip().endswith(":") else None
+                    if head is not None and head.startswith(("w_", "wr_")):
+                        cur = head if head.split("_", 1)[1] in wanted else None
+                        if cur:
+                            blocks[cur] = []
+                        continue
+                    if head is None or not head.startswith(("L_", ".")):
+                        cur = None
+                if cur:
+                    blocks[cur].append(line.rstrip())
+            for name, lines in blocks.items():
+                numbers: dict = {}
+
+                def renumber(m: "re.Match[str]") -> str:
+                    kind = "str" if m.group(1) in ("str", "S") else m.group(1)
+                    key = (kind, m.group(1), m.group(2))
+                    if key not in numbers:
+                        numbers[key] = sum(1 for k in numbers if k[0] == kind)
+                    return f"{kind}#{numbers[key]}"
+                # (the form's labels, L_irN_..., by the word's number N)
+                blocks[name] = "\n".join(numbered.sub(renumber, re.sub(r"\bL_ir\d+_", "L_ir_", line))
+                                         for line in lines)
+            return blocks
+
+        stdlib = ["-I", str(ROOT / "stdlib")]
+        programs = ["ir_bounds", "ir_close_loops", "ir_cmp_floor", "ir_copy_loops", "ir_count_loops", "ir_dead_stores",
+                    "ir_div_nonneg", "ir_divmod", "ir_fold_addr", "ir_forward_puts", "ir_hoist_common",
+                    "ir_known_branches", "ir_late_saves", "ir_lea_arith", "ir_licm", "ir_load_ops", "ir_low_bits",
+                    "ir_memory_ops", "ir_minmax_regs", "ir_mod_div", "ir_pre_loads", "ir_rotate", "ir_rswap",
+                    "ir_shrink_wrap", "ir_sign_flags", "ir_sink_adj", "ir_sink_counts", "ir_slot_ops",
+                    "ir_thread_known", "ir_asm_regs"]
+        cwd = ROOT / "tests" / "optimizer"
+        for name in programs:
+            source = cwd / f"{name}.sl"
+            text = source.read_text()
+            with self.subTest(program=name):
+                expected = subprocess.run([str(L2C), source.name, "--no-cache", "-O3", "--ir-report", *ASM_STDOUT],
+                                          cwd=cwd, capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), *stdlib, source.name, "-O3", "--ir-report",
+                                         *ASM_STDOUT], cwd=cwd, capture_output=True, text=True)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                exp, act = words(expected.stdout, text), words(actual.stdout, text)
+                self.assertTrue(exp)
+                for word in sorted(set(exp) & set(act)):
+                    self.assertEqual(act[word], exp[word], word)
+                own = {n for n in word_re.findall(text)}
+                report = [line for line in expected.stderr.splitlines()
+                          if line.startswith("[ir] ") and line[5:].split(":", 1)[0] in own]
+                self.assertTrue(report)
+                self.assertLessEqual(set(report), set(actual.stderr.splitlines()))
+                run = subprocess.run([str(self.boot.stage1), *stdlib, source.name, "-O3", "--run", "-o",
+                                      str(self.tmp / f"{name}_o3")], cwd=cwd, capture_output=True, text=True)
+                output = "".join(line + "\n" for line in run.stdout.splitlines() if not line.startswith("[info]"))
+                self.assertEqual(output, source.with_suffix(".expected").read_text(), run.stderr)
+        for env in ({"L2_IR_OFF": "ir_rotate,ir_late_saves,ir_slot_ops,ir_split_frame,ir_gvn_keep_loads"},
+                    {"L2_IR_REGS": "3"}, {"L2_IR_NO_REGISTER_CALLS": "1"}, {"L2_IR_SKIP": "ack,is_even"},
+                    {"L2_IR_VERIFY": "1"}):
+            for name in ("ir_rotate", "ir_late_saves", "ir_register_calls"):
+                source = cwd / f"{name}.sl"
+                with self.subTest(env=env, program=name):
+                    full = dict(os.environ, **env)
+                    expected = subprocess.run([str(L2C), source.name, "--no-cache", "-O3", "--ir-report",
+                                               *ASM_STDOUT], cwd=cwd, capture_output=True, text=True, env=full)
+                    actual = subprocess.run([str(self.boot.stage1), *stdlib, source.name, "-O3", "--ir-report",
+                                             *ASM_STDOUT], cwd=cwd, capture_output=True, text=True, env=full)
+                    self.assertEqual(actual.returncode, 0, actual.stderr)
+                    # (the words l2c's form compiled: their code is the form's)
+                    compiled = {label(m) for m in re.findall(r"(?m)^\[ir\] (\S+): compiled", expected.stderr)}
+                    exp, act = words(expected.stdout, source.read_text()), words(actual.stdout, source.read_text())
+                    checked = [w for w in sorted(set(exp) & set(act)) if w.split("_", 1)[1] in compiled]
+                    self.assertTrue(checked)
+                    for word in checked:
+                        self.assertEqual(act[word], exp[word], word)
+        if importlib.util.find_spec("pycparser"):
+            result = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_l2s_ssa.py"), "--check"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
         (a compile-time word, the immediate words a macro and the stdlib

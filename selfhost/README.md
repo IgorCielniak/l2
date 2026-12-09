@@ -96,13 +96,12 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   `tests/`, `extra_tests/`, `examples/` and `docs/`), once the program is read and its
   emission finds no errors, and builds nothing; `--version` prints l2s's
   version.
-- The optimizer is l2c's, but for its SSA pass (`-O3` is `-O2`): in a plain
-  build (not `--debug`, `--coverage`, `--annotate-asm`,
-  `--profile`, `--leak-check`, `--check-rstack` or `--check-dstack`) each
-  definition's body is kept as a list of ops and its code is written from them
-  once the program is read, after l2c's passes over them in l2c's order and
-  with its limits (a `for` loop of a constant count up to 8 rounds unrolled,
-  the peephole's rules, literals folded into the word after them, then up to
+- The optimizer is l2c's: in a plain build (not `--debug`, `--coverage`,
+  `--annotate-asm`, `--profile`, `--leak-check`, `--check-rstack` or
+  `--check-dstack`) each definition's body is kept as a list of ops and its
+  code is written from them once the program is read, after l2c's passes
+  over them in l2c's order and with its limits (a `for` loop of a constant
+  count up to 8 rounds unrolled, the peephole's rules, literals folded into the word after them, then up to
   8 rounds of the peephole and the folding per definition); a word of at most
   6 ops (16 under `-O2`) and a small `:asm` word are copied into their callers
   (`noinline` keeps a word a call), and a call in tail position is a `jmp`.
@@ -153,6 +152,20 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   address too; `main` and `_start` are no roots), as `libl2s` is built.
   A program built with `--word-table` has the words `main` reaches in its
   table, as l2c's: eval'd code calls the others when they are `preserve`.
+- `-O3` adds l2c's SSA form, as l2c's: in a plain build with the peephole and
+  the copies of small words on, each definition goes through it (a word whose
+  stack effect it knows takes its arguments and gives its results in
+  registers, called from the others with them), else its code is the ops'
+  as at `-O2`; `--ir-report` says for each what came of it and `--dump-ir`
+  prints the form, and l2c's testing switches (`L2_IR_OFF`, `L2_IR_SKIP`,
+  `L2_IR_REGS`, `L2_IR_NO_REGISTER_CALLS`, `L2_IR_VERIFY`) are taken.  Its
+  code is main.c's, translated into L2 by `tools/gen_l2s_ssa.py`
+  (`selfhost/l2s_ssa_c.sl`, generated: run the tool after changing main.c's
+  SSA section, with pycparser installed), with l2c's structures made from
+  l2s's dictionary and ops by `selfhost/l2s_ssa.sl` (a list literal, a
+  word's address and a C call, which l2s writes as text, read back as l2c's
+  ops).  A definition with other code l2s writes as text (a `match`, a `{ }`
+  list, a label or `goto`, `here`) keeps the ops' code.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   are taken and ignored; `--dump-cfg` is l2c's alone (l2s refuses it).
 - `-h`, `--help` lists them all.

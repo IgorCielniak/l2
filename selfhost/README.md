@@ -279,9 +279,12 @@ run, what it writes to stdout goes to stderr, as stdout is the assembly's (with
 
 C functions (`extern`) run at compile time too, called as a compiled program calls
 them, a string passed as the address of its text. l2s has no C library: its memory
-is a memfd, and a helper process linked with libc and libm (built by `nasm` and `ld`
-the first time a C function runs) maps it at the same addresses, finds the function
-with `dlsym` and runs the call l2s assembles.
+is a memfd, and a helper process linked with libc and libm maps it at the same
+addresses, finds the function with `dlsym` and runs the call l2s assembles. The
+helper is built by `nasm` and `ld` (or `cc` with keystone) the first time it is
+needed and kept in l2s's cache directory (`$XDG_CACHE_HOME/l2s`, else
+`~/.cache/l2s`), named by a hash of its source and of the keystone linked, so later
+compiles start it at once.
 
 Rewrites (`ct-rewrite-*`, `meta.sl`) work as in l2c, with two limits that are errors:
 a match that takes a quotation (l2c reads it as its backticks and tokens), and a
@@ -305,9 +308,13 @@ libl2: its words' code by name, and its source with the definitions' text.
 `--artifact KIND` other than `exe` makes a library (no `_start`, no `main`
 needed), and `--c-abi` adds l2c's wrappers, `l2_NAME(argc, ...)` for each word,
 and their C header, written beside the output. `--ct-run-main` builds the
-program and runs it, as l2c runs `main`; its exit status is l2s's.
-`--no-artifact` writes no output, and a `flags` pragma's options apply as on the
-command line.
+program, linked as a build links it (its `-l` libraries and archives, libl2 for
+eval), and runs it, as l2c runs `main`: its `argv[0]` is l2c's name for it, the
+output's path; it is not run again when a `compile-time` directive ran it; its exit
+status is l2s's. `--no-artifact` writes no output, and a `flags` pragma's options
+apply as on the command line. l2s prints l2c's `[info]` lines (`built`, `wrote`,
+`skipped artifact generation`) and, as l2c, leaves the program's assembly at
+`<temp-dir>/<stem>.asm` (`build/` unless `--temp-dir`).
 
 `--leak-check` builds the program and runs it traced, as l2c does (`ptrace`,
 through system calls): the calls of the program's own code that map memory or

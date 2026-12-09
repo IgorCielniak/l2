@@ -387,6 +387,10 @@ inline word hdr-n 0x200006d8 end        # length), for the header
 inline word pres 0x200006e0 end         # inline preserve read
 inline word opt-noart 0x200006e8 end    # --no-artifact: no output
 inline word opt-script 0x200017c0 end   # --script (no [info] line for it)
+inline word helper-bin 0x200017e0 end   # the helper's executable (a C string)
+inline word helper-tmp 0x200017e8 end   # it is a temporary file (not cached)
+inline word ct-ran-entry 0x200017d8 end # the definition a compile-time
+                                        # directive ran last
 inline word info-built 0x200017c8 end   # the [info] built line waits for
                                         # the program --ct-run-main runs
 inline word opt-ctdepth 0x20000a00 end  # --ct-max-depth (0: 1000)
@@ -22809,6 +22813,83 @@ word read-full
     end
 end
 
+# a n -- addr: the value of the environment variable named a n (a C
+# string), 0 when it is not set
+word env-value
+    argv argc 1 + 8 * +
+    with a n e in
+        0
+        begin
+            e @ @ dup 0 == if drop break end
+            dup a @ n @ mem= over n @ + c@ '=' == and if
+                n @ + 1 + nip break
+            end
+            drop
+            e e @ 8 + !
+        again
+    end
+end
+
+# h a n -- h': FNV-1a over the bytes
+word fnv-bytes
+    with a n in
+        n @ for
+            a @ n @ + r@ - c@ bxor 0x100000001b3 *
+        end
+    end
+end
+
+# addr n -- path|0: where the helper whose source is addr n is kept between
+# runs (a C string): l2s's cache directory ($XDG_CACHE_HOME/l2s, else
+# $HOME/.cache/l2s), the file named by a hash of the source and of the
+# static keystone linked (its path, size and time); 0 when there is no
+# such directory (it is made as needed)
+word helper-cache-path
+    with a n in
+        0xcbf29ce484222325 a @ n @ fnv-bytes
+        ks-on @ if
+            ks-lib @ str-text
+            with ka kn in
+                ka @ kn @ fnv-bytes
+                pool-free @ ka @ kn @ pool-append 0 pool-byte
+                144 ct-alloc
+                with path st in
+                    path @ st @ 2 4 syscall 0 == if
+                        st @ 48 + @ bxor 0x100000001b3 *
+                        st @ 88 + @ bxor 0x100000001b3 *
+                        st @ 96 + @ bxor 0x100000001b3 *
+                    end
+                    pool-free path @ !
+                end
+            end
+        end
+        pool-free @
+        with h start in
+            "XDG_CACHE_HOME" env-value dup if dup c@ 0 == if drop 0 end end
+            dup if
+                dup strlen pool-append
+            else
+                drop "HOME" env-value dup 0 == if
+                    drop 0 ret
+                end
+                dup strlen pool-append "/.cache" pool-str
+            end
+            # (each directory made, as needed)
+            0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
+            "/l2s" pool-str 0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
+            "/helper-" pool-str
+            ct-tb-n @
+            with s in
+                h @ 48 shr tb-hex4 h @ 32 shr tb-hex4 h @ 16 shr tb-hex4 h @ tb-hex4
+                ct-tb s @ + ct-tb-n @ s @ - pool-append
+                ct-tb-n s @ !
+            end
+            0 pool-byte
+            start @
+        end
+    end
+end
+
 # op x y z -- reply: a request to the helper and its reply
 word helper-ask
     helper-io
@@ -22835,8 +22916,14 @@ word helper-init
     # when that fails)
     ks-find ks-on swap !
     begin
+        # (kept from an earlier run when its source and keystone are the
+        # same)
+        ks-on @ helper-text 2dup helper-cache-path helper-bin swap !
+        helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
+            2drop break
+        end
         # (its source, as the .s file; built beside it)
-        ks-on @ helper-text asm-nasm-src not if
+        asm-nasm-src not if
             "cannot call C functions at compile time: cannot write the helper" fail-tok
         end
         ct-tb-n @
@@ -22857,7 +22944,35 @@ word helper-init
             ct-tb-n s @ !
         end
         dup 0 == if
-            drop break
+            drop
+            # (into the cache: copied beside its name, then renamed, so that
+            # another l2s sees it complete or not at all)
+            helper-bin @ if
+                helper-bin @ dup strlen pool-free @
+                with ca cn start in
+                    ca @ cn @ pool-append "." pool-str
+                    ct-tb-n @
+                    with s in
+                        0 39 syscall tb-dec
+                        ct-tb s @ + ct-tb-n @ s @ - pool-append
+                        ct-tb-n s @ !
+                    end
+                    pool-free @ start @ -
+                    with pn in
+                        ct-tb-n @
+                        with s in
+                            "cp" tb-append 1 asm-tmp tb-quoted start @ pn @ tb-quoted
+                            " && mv -f" tb-append start @ pn @ tb-quoted ca @ cn @ tb-quoted
+                            " >/dev/null 2>&1 || rm -f" tb-append start @ pn @ tb-quoted
+                            ct-tb s @ + ct-tb-n @ s @ - sh-run
+                            ct-tb-n s @ !
+                        end
+                    end
+                    0 != if helper-bin 0 ! end
+                    pool-free start @ !
+                end
+            end
+            break
         end
         drop
         ks-on @ not if
@@ -22865,6 +22980,12 @@ word helper-init
         end
         ks-on 0 !
     again
+    helper-bin @ 0 == if
+        1 asm-tmp drop helper-bin swap ! helper-tmp 1 !
+    else
+        helper-tmp 0 !
+        1 asm-tmp drop 1 87 syscall drop
+    end
     # (two pipes: requests, replies)
     # (close-on-exec: the helper has only its own ends, as 3, 4 and 5,
     # and sees the end of its requests when l2s ends)
@@ -22874,7 +22995,7 @@ word helper-init
         b @ 8 + 0x80000 2 293 syscall drop
         b @ @ 0xffffffff band b @ @ 32 shr b @ 8 + @ 0xffffffff band b @ 8 + @ 32 shr
         with qr qw pr pw in
-            1 asm-tmp drop asm-cmd
+            helper-bin @ asm-cmd
             with path args in
                 args @ path @ ! args @ 8 + 0 !
                 0 57 syscall
@@ -22899,7 +23020,7 @@ word helper-init
             pr @ b @ 8 read-full not if
                 "cannot call C functions at compile time: the helper did not start" fail-tok
             end
-            1 asm-tmp drop 1 87 syscall drop
+            helper-tmp @ if helper-bin @ 1 87 syscall drop end
         end
     end
 end
@@ -27062,7 +27183,9 @@ word build-program
     with s in
         "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
         "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-        ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
+        # (linked as the program is: its -l libraries, archives and objects)
+        ".o'" tb-append tb-link-args
+        " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
         1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
         ct-tb s @ + ct-tb-n @ s @ - sh-run
         ct-tb-n s @ !
@@ -27094,24 +27217,109 @@ word tb-ct-argv
     end
 end
 
+# -- addr: the program's argv[0] (a C string), as l2c's cli_run_argv0
+# names it: the output's path (a.out when none was given), ./ before a
+# relative one, and one under the working directory relative to it
+word run-argv0
+    out-path @ dup 0 == if drop "a.out" c-string drop end
+    dup strlen
+    pool-free @
+    with a n start in
+        a @ c@ '/' == if
+            # (the working directory read past the pool's end, the name
+            # made after it)
+            start @ 0x1000 + 4096 2 79 syscall drop
+            start @ 0x1000 + dup strlen
+            with ca cn in
+                cn @ 0 > n @ cn @ 1 + > and if
+                    a @ ca @ cn @ mem= a @ cn @ + c@ '/' == and
+                else 0 end
+                if
+                    "./" pool-str a @ cn @ + 1 + n @ cn @ - 1 - pool-append 0 pool-byte
+                    start @
+                else
+                    a @
+                end
+            end
+        else a @ n @ "../" starts-with? a @ n @ "./" starts-with? or if
+            a @
+        else
+            "./" pool-str a @ n @ pool-append 0 pool-byte
+            start @
+        end end
+    end
+end
+
+# dst -- n: the --ct-argv arguments (C strings) stored at dst, their count
+word ct-argv-list
+    1 0
+    with dst i k in
+        while i @ run-from @ if run-from @ 1 - else argc end < do
+            argv i @ 8 * + @ dup strlen
+            with a n in
+                a @ n @ "--ct-argv" s= i @ 1 + argc < and if
+                    i i @ 1 + !
+                    dst @ k @ 8 * + argv i @ 8 * + @ !
+                    k k @ 1 + !
+                else a @ n @ "--ct-argv=" starts-with? if
+                    dst @ k @ 8 * + a @ 10 + !
+                    k k @ 1 + !
+                end end
+            end
+            i i @ 1 + !
+        end
+        k @
+    end
+end
+
+# -- entry: the definition the program starts at (its own _start when it
+# defines one, else main)
+word run-entry
+    "_start" tok-len swap ! tok swap !
+    find-word dup 0 == if
+        drop "main" tok-len swap ! tok swap ! find-word
+    end
+end
+
+# fd -- status: the program built and run, its output to fd, as l2c runs
+# main (argv[0] l2c's name for it, then the --ct-argv arguments); not run
+# when a compile-time directive ran its start already, as l2c's
 word run-program
     with fd in
+        run-entry dup 0 != swap ct-ran-entry @ == and if
+            0 ret
+        end
         build-program
-        ct-tb-n @
-        with s in
-            "'" tb-append 1 asm-tmp tb-append "'" tb-append
-            tb-ct-argv
-            " >&" tb-append fd @ tb-dec "; s=$?; rm -f '" tb-append
-            1 asm-tmp tb-append "'; exit $s" tb-append
+        asm-cmd 0x80000 + 1 asm-tmp drop
+        with av bin in
+            av @ run-argv0 !
+            av @ 8 + ct-argv-list
+            av @ swap 1 + 8 * + 0 !
             # (main runs as the program: one ct.execute pair, runtime mode,
             # as l2c's)
             cx-rt 1 !
             ct-exec-wanted? if "main" ct-exec-begin else -1 end
-            ct-tb s @ + ct-tb-n @ s @ - sh-run
+            0 57 syscall
+            dup 0 == if
+                drop
+                fd @ 1 != if fd @ 1 2 33 syscall drop end
+                bin @ av @ argv argc 1 + 8 * + 3 59 syscall drop
+                127 1 60 syscall
+            end
+            with pid in
+                0
+                pid @ 0 >= if
+                    drop av @ 0x7f8 + dup 0 !
+                    pid @ swap 0 0 4 61 syscall drop
+                    av @ 0x7f8 + @
+                    # (a signal's status as the shell reports it: 128 + its
+                    # number)
+                    dup 0x7f band if 0x7f band 128 + else 8 shr 255 band end
+                end
+            end
             swap dup 0 >= if ct-exec-end else drop end
             cx-rt 0 !
-            ct-tb-n s @ !
-            8 shr 255 band
+            bin @ 1 87 syscall drop
         end
     end
 end
@@ -33400,7 +33608,9 @@ word compile-forms
         "compile-time" tok= if
             ct-only-last
             last-entry 0 !
-            0 compile-time-now drop continue
+            # (the one a directive ran last, as l2c's flag: --ct-run-main
+            # does not run main again)
+            0 compile-time-now ct-ran-entry swap ! continue
         end
         "noinline" tok= if
             continue
@@ -34740,6 +34950,13 @@ word main
     sarif-log
     mprof-report
     opt-leak @ if
+        # (main run already by a compile-time directive: not again, and a
+        # report of nothing, as l2c's)
+        run-entry dup 0 != swap ct-ran-entry @ == and if
+            "[ctvm] mmap leak check passed: leaked_regions=0 leaked_bytes=0 mmap_calls=0 munmap_calls=0 mremap_calls=0 anomalies=0\n"
+            with a n in 1 a @ n @ write-all end
+            info-skipped 0 ret
+        end
         lk-run
         # (as l2c: no line when the check found leaks)
         lk-issues @ not if info-skipped end

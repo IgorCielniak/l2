@@ -461,7 +461,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual((program.stdout, program.returncode), (b"hello\n", 0))
         result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "args.sl", "-o", "args", "--run",
                                  "--", "one", "it's"], cwd=work, capture_output=True, text=True, timeout=60)
-        self.assertEqual((result.stdout, result.returncode), ("one\nit's\n", 5))
+        # (l2c's line for the build, then the program's output)
+        self.assertEqual((result.stdout, result.returncode), ("[info] built args\none\nit's\n", 5))
         usage = subprocess.run([str(self.boot.stage1), "--help"], capture_output=True, text=True)
         self.assertEqual(usage.returncode, 0)
         self.assertIn("--emit-asm", usage.stdout)
@@ -529,7 +530,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertIn("rstack: resb 8192\n", result.stdout)
         result = subprocess.run([str(self.boot.stage1), *stdlib, "-O3", "--no-peephole", "-v", "2", "--strip",
                                  "--run", "ok.sl", "-o", "stripped"], cwd=work, capture_output=True, text=True)
-        self.assertEqual((result.stdout, result.returncode), ("3\n", 0), result.stderr)
+        self.assertEqual((result.stdout, result.returncode), ("[info] built stripped\n3\n", 0), result.stderr)
         symbols = subprocess.run(["nm", str(work / "stripped")], capture_output=True, text=True)
         self.assertIn("no symbols", symbols.stderr)
 
@@ -594,7 +595,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                          "--no-artifact", *args], cwd=cwd, capture_output=True, text=True, env=env)
                 self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
                 checks = [line for line in expected.stdout.splitlines()
-                          if line.startswith(("[stack-check]", "[extern-type-check]"))]
+                          if line.startswith(("[stack-check]", "[extern-type-check]",
+                                              "[info] skipped artifact generation"))]
                 self.assertEqual(actual.stdout.splitlines(), checks)
 
     def test_housekeeping_options(self) -> None:
@@ -1147,12 +1149,66 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         (fake / "nasm").chmod(0o755)
         expected = subprocess.run([str(L2C), "--no-cache", "ks.sl", "--no-artifact"], cwd=self.tmp,
                                   capture_output=True, text=True)
+        # (a cache of its own: the helper built here, its one nasm run)
         actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), "ks.sl",
                                  "--no-artifact"], cwd=self.tmp, capture_output=True, text=True,
-                                env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"})
+                                env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}",
+                                     "XDG_CACHE_HOME": str(self.tmp / "ks-cache")})
         self.assertIn("note[ct-note-raised]: 49", expected.stderr)
         self.assertEqual((actual.returncode, actual.stderr), (expected.returncode, expected.stderr))
         self.assertEqual(len(log.read_text().splitlines()), 1, log.read_text())
+
+    def test_ct_run_modes(self) -> None:
+        """--script, --ct-run-main and --leak-check as l2c's: the program's
+        argv[0] l2c's name for it, main not run again when a compile-time
+        directive ran it, the program linked with its libraries (a C
+        library given with -l), and l2c's [info] lines."""
+        fixture = self.tmp / "ctrun"
+        fixture.mkdir(exist_ok=True)
+        (fixture / "add.c").write_text("long add3(long a, long b, long c) { return a + b + c; }\n")
+        # (a shared library: l2c's compile-time VM loads it)
+        subprocess.run(["cc", "-shared", "-fPIC", "add.c", "-o", "libadd.so"], cwd=fixture, check=True)
+        (fixture / "c.sl").write_text("import stdlib.sl\nextern long add3(long a, long b, long c)\n"
+                                      "word main 1 2 3 add3 puti cr 0 end\n")
+        runs = [(ROOT, ["extra_tests/args.sl", "--script", "--ct-argv", "foo"]),
+                (ROOT, ["extra_tests/args.sl", "--ct-run-main", "--ct-argv", "foo", "-o", str(fixture / "args")]),
+                (ROOT, ["extra_tests/ct_test.sl", "--script"]),
+                (ROOT, ["extra_tests/ct_test.sl", "--ct-run-main", "--no-artifact"]),
+                (ROOT, ["extra_tests/ct_test.sl", "--leak-check"]),
+                (fixture, ["c.sl", "--script", "-l", str(fixture / "libadd.so")])]
+        for cwd, args in runs:
+            with self.subTest(args=args):
+                expected = subprocess.run([str(L2C), "--no-cache", *args], cwd=cwd, capture_output=True, text=True)
+                actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), *args],
+                                        cwd=cwd, capture_output=True, text=True)
+                self.assertEqual((actual.stdout, actual.returncode), (expected.stdout, expected.returncode),
+                                 actual.stderr)
+
+    def test_helper_cache(self) -> None:
+        """The helper calling C functions at compile time is built once and
+        kept in l2s's cache directory ($XDG_CACHE_HOME/l2s): a second
+        compile runs no nasm."""
+        work = self.tmp / "hcache"
+        work.mkdir(exist_ok=True)
+        (work / "c.sl").write_text("import stdlib.sl\nextern long labs(long x)\n"
+                                   "word show -7 labs int>string ct-diagnostic-note end\n"
+                                   "compile-time show\nword main 0 end\n")
+        log = work / "nasm.log"
+        fake = work / "bin"
+        fake.mkdir(exist_ok=True)
+        nasm = shutil.which("nasm")
+        (fake / "nasm").write_text(f'#!/bin/sh\necho "$*" >> {log}\nexec {nasm} "$@"\n')
+        (fake / "nasm").chmod(0o755)
+        env = {**os.environ, "XDG_CACHE_HOME": str(work / "cache"), "PATH": f"{fake}:{os.environ['PATH']}"}
+        for round_ in range(2):
+            result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), "c.sl",
+                                     "--no-artifact"], cwd=work, capture_output=True, text=True, env=env)
+            self.assertIn("note[ct-note-raised]: 7", result.stderr)
+        # (the helper's build is its elf64 assembly; each call's code is
+        # assembled on its own)
+        builds = [line for line in log.read_text().splitlines() if "elf64" in line]
+        self.assertEqual(len(builds), 1, log.read_text())
+        self.assertEqual(len(list((work / "cache" / "l2s").glob("helper-*"))), 1)
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")

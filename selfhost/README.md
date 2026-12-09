@@ -115,6 +115,13 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   names, so `tools/test_optimizer_mutation.py --compiler PATH` runs on l2s.
   Without the stack cache (or with `--no-peephole` or `--no-auto-inline`) the
   code of each op is l2c's code of it with the cache off.
+- Dead code is left out as l2c leaves it out, in every build: only the words
+  `main` reaches (and the program's own `_start` and the `preserve` words),
+  through the calls of their bodies as the optimizer leaves them, the words
+  they point to and the names after `call` in `:asm` bodies, are written; of
+  those, a word nothing names any more (every call of it copied inline) is
+  dropped too.  `--no-dce` writes every word; so do a library (`--artifact
+  shared|static|obj`) and a program without `main`.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   and `--dump-cfg` are taken and ignored.
 - `-h`, `--help` lists them all.
@@ -322,8 +329,8 @@ unquotes, `main` run by `--ct-run-main`, and the ends an error unwinds before
 it is dispatched, begun again when a handler resumes in place),
 `compile.begin` (with the bytes of l2c's text of the input: its preprocessor
 lines and a `cimport`'s declarations), the optimization passes' markers,
-`dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
-reachable, so they agree with `-O0`), `emit.section` and `word.compile.end` of
+`dce.eliminate` (the words main does not reach, once the optimizer's passes
+have run, as l2c's), `emit.section` and `word.compile.end` of
 each word emitted, in l2c's order (a word compile-time code registered at its
 registration, a struct's words, an inline word kept by `preserve` or whose
 address is taken; the sizes are those of l2s's assembly), stopped at a word

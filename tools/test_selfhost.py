@@ -1175,6 +1175,71 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                         cwd=cwd, capture_output=True, text=True)
                 self.assertEqual((actual.stdout, actual.returncode), (expected.stdout, expected.returncode))
 
+    def test_dce(self) -> None:
+        """Dead code is left out as l2c leaves it out: a word main does not
+        reach is not written (nor one every call of which was copied
+        inline), a word reached (called, through a word pointer, by an
+        :asm body's call, kept by preserve) is; --no-dce keeps every word;
+        the words written are l2c's and dce.eliminate names those left out,
+        after the optimizer's passes, as l2c's."""
+        work = self.tmp / "dce"
+        work.mkdir(exist_ok=True)
+        (work / "dce.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            word unused 1 2 + puti cr end
+            word unused_too unused end
+            word used 40 + end noinline
+            word tiny 1 + end
+            word pointed 7 end
+            word asm_called 5 end
+            :asm calls_it {
+                call w_asm_called
+            } ;
+            preserve word kept 3 end
+            word main 2 used tiny puti cr &pointed call puti cr calls_it puti cr 0 end
+            """), encoding="utf-8")
+        stdlib = ["-I", str(ROOT / "stdlib")]
+        labels = re.compile(r"^(w_\S+):", re.M)
+
+        def words(compiler: list, *options: str, cwd: Path = work, name: str = "dce.sl") -> set:
+            result = subprocess.run([*compiler, *ASM_STDOUT, name, *options], cwd=cwd, capture_output=True,
+                                    text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return set(labels.findall(result.stdout))
+
+        l2s = [str(self.boot.stage1), *stdlib]
+        written = words(l2s)
+        for name in ("main", "used", "pointed", "asm_called", "kept"):
+            self.assertIn(f"w_{name}", written)
+        for name in ("unused", "unused_too", "tiny", "calls_it"):
+            self.assertNotIn(f"w_{name}", written)
+        self.assertEqual(written, words([str(L2C), "--no-cache"]))
+        every = words(l2s, "--no-dce")
+        self.assertTrue({"w_unused", "w_unused_too", "w_tiny"} <= every)
+        result = subprocess.run([*l2s, "--run", "dce.sl", "-o", "dce"], cwd=work, capture_output=True, text=True)
+        self.assertEqual(result.stdout.splitlines()[-3:], ["43", "7", "5"], result.stderr)
+        # (the words of test programs: l2c's)
+        for cwd, name in ((ROOT / "tests", "hashmap.sl"), (ROOT / "tests" / "general", "callback_narrow.sl"),
+                          (ROOT / "tests" / "general", "inline_preserve.sl"),
+                          (ROOT / "tests" / "optimizer", "peephole_words.sl"),
+                          (ROOT / "tests" / "general", "else_if_chains.sl")):
+            with self.subTest(words=name):
+                expected = words([str(L2C), "--no-cache"], cwd=cwd, name=name)
+                actual = words([*l2s, "-I", str(ROOT)], cwd=cwd, name=name)
+                self.assertEqual(actual - {"w_syscall"}, expected - {"w_syscall"})
+
+        def eliminated(compiler: list, cwd: Path, name: str) -> list:
+            out = work / "dce.jsonl"
+            subprocess.run([*compiler, name, "--no-artifact", "--events-stream", str(out), "--events-filter",
+                            "dce.*"], cwd=cwd, capture_output=True, text=True)
+            return [json.loads(line)["payload"] for line in out.read_text().splitlines()]
+
+        for cwd, name in ((work, "dce.sl"), (ROOT / "tests", "core_bitops.sl"), (ROOT / "tests", "arr_dynamic.sl")):
+            with self.subTest(events=name):
+                expected = eliminated([str(L2C), "--no-cache"], cwd, name)
+                self.assertTrue(expected)
+                self.assertEqual(eliminated([*l2s, "-I", str(ROOT)], cwd, name), expected)
+
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
         (a compile-time word, the immediate words a macro and the stdlib

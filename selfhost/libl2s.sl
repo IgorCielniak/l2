@@ -63,7 +63,7 @@ end
 compile-only
 compile-time lib-ext-decl
 
-:asm lib-ext-externs {
+preserve :asm lib-ext-externs {
     extern dlsym:weak
     extern l2_word_table:weak
     extern l2_source_embed:weak
@@ -1210,7 +1210,9 @@ end
 # with the program's own stacks.  The C functions take the lock (one eval
 # at a time, from any thread; again by the thread holding it), set up
 # stacks of the library's own unless an eval is running (a nested one runs
-# on the stacks it is called on), and call the L2 words.
+# on the stacks it is called on), and call the L2 words.  They are the
+# library's roots (preserve): built with --library-dce, it has the words
+# they reach, not l2s's command line.
 
 # a n target mode -- sp, from C: the lock taken, depth counted
 word cevalc
@@ -1226,7 +1228,7 @@ word ctxevalc
     ev-depth ev-depth @ 1 - !
 end
 
-:asm lib-c-entries {
+preserve :asm lib-c-entries {
     ret
 
 ; the lock: recursive, by thread id (rax, rcx and r11 changed)

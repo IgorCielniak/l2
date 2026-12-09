@@ -26,5 +26,7 @@ build() {
     if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" >&2 || true; fi
     return $status
 }
-build --artifact static --extern-runtime -o "$out/libl2s.a"
-build --artifact shared -l c -o "$out/libl2s.so"
+# (--library-dce: the words the C and L2 entry points reach, not l2s's
+# command line)
+build --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
+build --artifact shared -l c --library-dce -o "$out/libl2s.so"

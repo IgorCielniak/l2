@@ -1482,7 +1482,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
 
     def test_eval_library(self) -> None:
-        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh):
+        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh
+        with --library-dce: what its entries reach, not l2s's command line):
         stdlib/eval.sl's words in a program l2s links it into (the results on
         the caller's stack, the program's words and the eval's called both
         ways, definitions kept, an error returned, an eval in eval'd code,
@@ -1495,6 +1496,14 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr)
         # (the stdlib's exit under the library's own is no news)
         self.assertNotIn("[note]", built.stderr)
+        # (built with --library-dce: the words its entries reach, not l2s's
+        # command line, so smaller than l2s)
+        symbols = subprocess.run(["nm", str(lib / "libl2s.so")], capture_output=True, text=True, check=True).stdout
+        names = {line.split()[-1] for line in symbols.splitlines() if line.split()[-1].startswith("w_")}
+        self.assertIn("w_cevalc", names)
+        self.assertIn("w_libjit", names)
+        self.assertNotIn("w_main", names)
+        self.assertLess((lib / "libl2s.so").stat().st_size, self.boot.stage1.stat().st_size * 9 // 10)
         (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             import eval.sl

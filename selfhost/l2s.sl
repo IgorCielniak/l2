@@ -8676,7 +8676,7 @@ word emission-pass-events
     opt-nopass @ 4 band 0 == if
         "optimization.begin" "constant-fold" pass-event "optimization.end" "constant-fold" pass-event
     end
-    "main" find-name 0 == opt-lib @ or no-dce @ or if ret end
+    dce-on? not if ret end
     mark-reached
     # (from 1: not the built-in syscall)
     1
@@ -28781,6 +28781,7 @@ word long-option?
         a @ n @ "--run" s= if opt-run 1 ! 1 ret end
         a @ n @ "--help" s= if usage end
         a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
+        a @ n @ "--library-dce" s= if opt-libdce 1 ! 1 ret end
         a @ n @ "--extern-runtime" s= if opt-rtx 1 ! 1 ret end
         a @ n @ "--no-cache" s= if
             1 ret
@@ -41207,6 +41208,11 @@ inline :asm ct-keep-out { lea rax, [rel l2s_vars + 0x2998]
     mov [r12], rax
 } ;  # the next macro ct-invoke runs adds its
                                         # output to the running macro's
+inline :asm opt-libdce { lea rax, [rel l2s_vars + 0x29a0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # --library-dce: a library's dead code left
+                                        # out (its roots its preserve words)
 inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980]
     sub r12, 8
     mov [r12], rax
@@ -41217,10 +41223,15 @@ inline :asm dce-ran { lea rax, [rel l2s_vars + 0x2988]
 } ;      # syscall's, a C function's) named (a byte
                                         # an entry), when drop-unused ran
 
-# -- flag: words are left out (main defined; not a library, not --no-dce)
+# -- flag: words are left out (main defined, not a library; or a library
+# built with --library-dce; not --no-dce)
 word dce-on?
-    "main" find-name 0 != opt-lib @ not and no-dce @ not and
+    "main" find-name 0 != opt-lib @ not and dce-lib? or no-dce @ not and
 end
+
+# -- flag: a library built with --library-dce: its words those its preserve
+# words reach (main and _start no roots)
+word dce-lib? opt-lib @ opt-libdce @ and end
 
 # entry -- flag: marked reached now (not before): its calls followed later
 word reach-push
@@ -41317,6 +41328,7 @@ end
 # addr n --: the words an :asm body calls: the name after each `call` (a
 # space before and after it), as l2c's walk reads it
 word reach-asm
+    dce-lib? if reach-asm-labels ret end
     0
     with a n i in
         while i @ 4 + n @ < do
@@ -41338,6 +41350,27 @@ word reach-asm
                 end
             end
             i i @ 1 + !
+        end
+    end
+end
+
+# a n --: (a library built with --library-dce) the words of each w_ label
+# the body names, called or not (an entry's lea of a word's address)
+word reach-asm-labels
+    0
+    with a n i in
+        while i @ 2 + n @ < do
+            a @ i @ + 2 "w_" s=
+            i @ 0 == if 1 else a @ i @ + 1 - c@ dce-label-char? not end and if
+                i @
+                with q in
+                    while q @ n @ < if a @ q @ + c@ dce-label-char? else 0 end do q q @ 1 + ! end
+                    a @ i @ + q @ i @ - reach-name
+                    i q @ !
+                end
+            else
+                i i @ 1 + !
+            end
         end
     end
 end
@@ -41402,9 +41435,11 @@ word mark-reached
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
-    "main" find-name reach-push drop
-    # (a _start of the program's own is one too)
-    "_start" find-name dup if reach-push drop else drop end
+    dce-lib? not if
+        "main" find-name reach-push drop
+        # (a _start of the program's own is one too)
+        "_start" find-name dup if reach-push drop else drop end
+    end
     # (and the words kept whole, preserve: l2c's walk starts at them too)
     0
     with i in
@@ -41722,7 +41757,7 @@ word drop-unused
             i @ 128 * dict +
             with e in
                 e @ dce-block-of if
-                    e @ @ e @ 8 + @ "main" s= e @ @ e @ 8 + @ "_start" s= or
+                    e @ @ e @ 8 + @ "main" s= e @ @ e @ 8 + @ "_start" s= or dce-lib? not and
                     e @ 112 + @ 512 band 0 != or if e @ dce-keep end
                 end
             end
@@ -47434,6 +47469,7 @@ word usage
     "  --emit-tokens       print the tokens of the source file (LINE:COLUMN TOKEN)" say
     "                      and exit" say
     "  --no-dce            emit every word, even ones main never reaches" say
+    "  --library-dce       a library: emit only the words its preserve words reach" say
     "  --extern-runtime    a library's runtime labels (stacks, print_buf, ...) are" say
     "                      the program's that links it (extern), not its own" say
     "  --fast-build        no checks (l2c's: no optimizations either)" say

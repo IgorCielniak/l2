@@ -5,6 +5,7 @@
 #   "ls" cmd_new "-l" cmd_arg "/tmp" cmd_arg # a command (found in PATH)
 #   dup cmd_run                              # its exit code
 #   dup cmd_output                           # addr len code: its stdout
+#   dup cmd_capture                          # out len err len code: both
 #   cmd_free
 #
 #   "echo $HOME | wc -c" run_shell           # through /bin/sh -c
@@ -19,8 +20,8 @@
 # execve, waitpid) return what the system calls return.
 #
 # A command keeps copies of its program name and arguments; the name is
-# looked up in PATH when it has no '/'.  Output captured with cmd_output
-# or shell_output is a new string: free it with str_free.
+# looked up in PATH when it has no '/'.  Output captured with cmd_output,
+# cmd_capture or shell_output is a new string: free it with str_free.
 #
 # Command layout (16 bytes):
 #   [cmd + 0]  the program name and the arguments (a strbuf, each string
@@ -240,17 +241,19 @@ word __cmd_path
     end
 end
 
-#__cmd_fork [*, cmd, in_fd | out_fd] -> [* | pid]
-# Starts the command: in the child, in_fd and out_fd (when not -1) become
-# its stdin and stdout.  The child's pid, or a negative errno.
-word __cmd_fork
-    with cmd in_fd out_fd in
+#__cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
+# Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
+# become its stdin, stdout and stderr.  The child's pid, or a negative
+# errno.
+word __cmd_fork3
+    with cmd in_fd out_fd err_fd in
         cmd @ __cmd_path cmd @ __cmd_argv
         with path argv in
             fork
             dup 0 == if
                 in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
                 out_fd @ 0 >= if out_fd @ 1 syscall.dup2 drop end
+                err_fd @ 0 >= if err_fd @ 2 syscall.dup2 drop end
                 path @ argv @ envp execve drop
                 127 exit
             end
@@ -259,6 +262,10 @@ word __cmd_fork
         end
     end
 end
+
+#__cmd_fork [*, cmd, in_fd | out_fd] -> [* | pid]
+# __cmd_fork3 keeping the program's stderr.
+word __cmd_fork -1 __cmd_fork3 end
 
 #__proc_pipe [* | slot] -> [*, read_fd | write_fd]
 # A pipe whose ends are closed on exec (slot 0 or 1 of the scratch
@@ -342,6 +349,41 @@ word cmd_output
             out_r @ __proc_read_all strbuf_detach
             out_r @ syscall.close drop
             rot wait_code
+        end
+    end
+end
+
+#cmd_capture [* | cmd] -> [*, out_addr, out_len, err_addr, err_len | code]
+# Runs the command with its stdout and its stderr captured: each as a new
+# string (free them with str_free) and the exit code.  On failure both
+# strings are empty and the code a negative errno.  The stderr goes to an
+# anonymous file read back when the command ends, so a command writing much
+# to both never blocks.
+word cmd_capture
+    "l2-stderr" drop 1 syscall.memfd_create
+    dup 0 < if
+        nip >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
+    end
+    0 __proc_pipe over 0 < if
+        drop swap syscall.close drop nip
+        >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
+    end
+    with cmd err out_r out_w in
+        cmd @ -1 out_w @ err @ __cmd_fork3
+        out_w @ syscall.close drop
+        dup 0 < if
+            out_r @ syscall.close drop
+            err @ syscall.close drop
+            >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
+        end
+        out_r @ __proc_read_all strbuf_detach
+        out_r @ syscall.close drop
+        2 pick wait_code
+        with pid a n code in
+            err @ 0 0 syscall.lseek drop
+            err @ __proc_read_all strbuf_detach
+            err @ syscall.close drop
+            with b m in a @ n @ b @ m @ code @ end
         end
     end
 end

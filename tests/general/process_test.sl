@@ -55,6 +55,13 @@ word main
     "printf" cmd_new "%s-%s" cmd_arg "a" cmd_arg "b" cmd_arg dup cmd_output
     puti 32 putc 2dup show str_free cmd_free
     "no-such-program-l2" cmd_new dup cmd_output puti 32 putc 2dup show str_free cmd_free
+    # stdout and stderr apart, and more stderr than a pipe holds
+    "sh" cmd_new "-c" cmd_arg "echo out; echo err >&2; exit 4" cmd_arg dup cmd_capture
+    puti 32 putc 2dup show str_free 2dup show str_free cmd_free
+    "sh" cmd_new "-c" cmd_arg "head -c 200000 /dev/zero >&2; echo done" cmd_arg dup cmd_capture
+    puti 32 putc dup puti 32 putc str_free 2dup show str_free cmd_free
+    "no-such-program-l2" cmd_new dup cmd_capture
+    puti 32 putc 2dup show str_free 2dup show str_free cmd_free
 
     # both pipes: the child upper-cases what it reads
     "tr" cmd_new "a-z" cmd_arg "A-Z" cmd_arg dup cmd_spawn_pipes

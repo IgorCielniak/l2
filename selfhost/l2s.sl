@@ -9226,11 +9226,21 @@ end
 
 word new-label labels @ dup 1 + labels swap ! end
 
-word put-label "L_" type put-dec end
+word put-label
+    "L_" type put-dec
+    # (an inline word's copy: its labels its own)
+    rc-sfx @ 0 > if "__inl" type rc-sfx @ 1 - put-dec end
+end
 
-word def-label put-label ":" say end
+word def-label
+    rc-st? if 10 swap 0 rc-put ret end
+    put-label ":" say
+end
 
-word jump "    jmp " type put-label nl end
+word jump
+    rc-st? if 9 swap 0 rc-put ret end
+    "    jmp " type put-label nl
+end
 
 # A push of rax right before is taken back instead (rax holds the value).
 word pop-rax
@@ -9253,6 +9263,7 @@ end
 
 # label --: pop, and to the label when it was 0
 word branch
+    rc-st? if 8 swap 0 rc-put ret end
     pop-rax
     "    test rax, rax" say
     "    jz " type put-label nl
@@ -9332,6 +9343,7 @@ word push-string decode-string push-bytes end
 # addr n --: a string of those bytes (a NUL after them)
 word push-bytes
     over over string-index
+    rc-st? if rot drop 16 swap rot rc-put ret end
     "    lea rax, [rel S" type put-dec "]" say
     push-rax
     push-value drop
@@ -9365,6 +9377,7 @@ end
 
 # n --: leave n with frames
 word unwind
+    rc-st? if for 19 0 0 rc-put end ret end
     for
         "    mov r13, rbp" say
         "    mov rbp, [r13]" say
@@ -9376,6 +9389,7 @@ end
 word push-local
     locals entry
     with e in
+        rc-st? if 17 wdepth @ e @ 16 + @ - e @ 24 + @ rc-put ret end
         wdepth @ e @ 16 + @ -
         dup 0 == if
             drop
@@ -9686,12 +9700,24 @@ word call-entry
                 e @ put-extern-call ret
             end
             kind @ 2 >= if
+                # (copied where the program is written, from its ops)
+                kind @ 2 == if rc-st? if e @ rc-inline-ok? else 0 end else 0 end if
+                    e @ rc-word
+                    rc-mute rc-mute @ 1 + !
+                    lg-mute lg-mute @ 1 + !
+                    e @ expand-inline
+                    lg-mute lg-mute @ 1 - !
+                    rc-mute rc-mute @ 1 - !
+                    rc-mark on @ !
+                    ret
+                end
                 lg-mute lg-mute @ 1 + !
                 e @ expand-inline
                 lg-mute lg-mute @ 1 - !
                 ret
             end
         end
+        rc-st? if e @ rc-word ret end
         e @ 16 + @ 0 != if
             e @ 16 + @ e @ 24 + @ inline-body ret
         end
@@ -9965,6 +9991,17 @@ word compile-for
         top @ 3 pv-name -1 4 pv-name
         7 top @ lg-lab
         lg-fo out @ ! lg-fb 0 ! lg-fc 0 !
+        rc-st? if
+            11 top @ done @ rc-put
+            blk-type 2 !
+            next @ out @ 0 loop-body
+            lg-fc @ if 6 next @ lg-lab next @ def-label end
+            8 top @ lg-lab
+            12 top @ done @ rc-put
+            lg-fb @ if 6 out @ lg-lab out @ def-label end
+            lg-fo ofo @ ! lg-fb ofb @ ! lg-fc ofc @ !
+            ret
+        end
         pop-rax
         "    cmp rax, 0" say
         "    jle " type done @ put-label nl
@@ -10287,13 +10324,20 @@ word compile-with
             end
             3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
         end
-        "    sub r13, 8" say
-        "    mov [r13], rbp" say
-        "    mov rbp, r13" say
-        "    sub r13, " type n @ 8 * put-dec nl
-        n @ for
-            pop-rax
-            "    mov [rbp - " type r@ 8 * put-dec "], rax" say
+        rc-st? if
+            18 n @ 0 rc-put
+            n @ for
+                17 0 r@ 1 - rc-put 7 "swap" rc-put 7 "!" rc-put
+            end
+        else
+            "    sub r13, 8" say
+            "    mov [r13], rbp" say
+            "    mov rbp, r13" say
+            "    sub r13, " type n @ 8 * put-dec nl
+            n @ for
+                pop-rax
+                "    mov [rbp - " type r@ 8 * put-dec "], rax" say
+            end
         end
         wdepth wdepth @ 1 + !
         # (where the `with` is, for an error at it)
@@ -10357,7 +10401,15 @@ word compile-token
             brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
             5 brk @ lg-lab
         end
-        1 asm-frame-exit not if brk @ loop-jump end
+        1 asm-frame-exit not if
+            # (out of a for loop: its counter dropped, then the jump past
+            # its end, as l2c's)
+            rc-st? if brk @ 0 >= if brk @ lg-fo @ == else 0 end else 0 end if
+                wdepth @ loop-depth @ - unwind 13 0 0 rc-put brk @ jump
+            else
+                brk @ loop-jump
+            end
+        end
         ret
     end
     "continue" tok= if
@@ -10373,6 +10425,7 @@ word compile-token
         wdepth @ lg-leaves
         9 lg-op0
         wdepth @ unwind
+        rc-st? if 14 0 0 rc-put ret end
         checks-ret
         "    ret" say
         ret
@@ -10418,7 +10471,10 @@ word compile-token
     end
     parse-float if
         opt-prev @ if tok @ tok-len @ pv-float-text pv-pend-set end
-        16 lg-op0 push-value ret
+        16 lg-op0
+        # (a float: not an integer the optimizer takes)
+        rc-st? if 3 swap 0 rc-put rc-mute @ not if rc-ops @ rc-n @ 1 - 32 * + 24 + 2 ! end ret end
+        push-value ret
     end
     drop
     tok @ c@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
@@ -10447,6 +10503,7 @@ word compile-token
     end
     3 tok @ tok-len @ lg-op
     add-ref
+    rc-st? if 7 tok @ tok-len @ rc-name rc-put ret end
     "    call " type tok @ tok-len @ put-name nl
 end
 
@@ -28038,15 +28095,19 @@ word long-option?
         a @ n @ "--help" s= if usage end
         # (l2c's optimizer and cache, which l2s does without)
         a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
-        a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or if
+        a @ n @ "--no-cache" s= if
             1 ret
         end
-        a @ n @ "--fast-build" s= if opt-nofx 1 ! opt-noext 1 ! opt-nopass 7 ! 1 ret end
+        a @ n @ "--no-auto-inline" s= if opt-noai 1 ! 1 ret end
+        a @ n @ "--fast-build" s= if
+            opt-nofx 1 ! opt-noext 1 ! opt-nopass 7 ! opt-o0 1 ! opt-noai 1 ! 1 ret
+        end
         a @ n @ "--no-loop-unroll" s= if opt-nopass dup @ 1 bor ! 1 ret end
         a @ n @ "--no-peephole" s= if opt-nopass dup @ 2 bor ! 1 ret end
         a @ n @ "--no-folding" s= if opt-nopass dup @ 4 bor ! 1 ret end
-        a @ n @ "--no-string-dedup" s= a @ n @ "--no-asm-opt" s= or a @ n @ "--force" s= or
-        a @ n @ "--align" s= or if
+        a @ n @ "--no-asm-opt" s= if opt-noasm 1 ! 1 ret end
+        a @ n @ "--no-string-dedup" s= if opt-nodedup 1 ! 1 ret end
+        a @ n @ "--force" s= a @ n @ "--align" s= or if
             1 ret
         end
         a @ n @ "--no-stack-check" s= if opt-nofx 1 ! 1 ret end
@@ -34685,8 +34746,10 @@ word compile-word
     last-entry @ lab-check
     last-entry @ 104 + @ 64 + cur @ !
     in-rword 0 !
-    checks-ret
-    "    ret" say
+    rc-st? if 15 0 0 rc-put else
+        checks-ret
+        "    ret" say
+    end
     last-entry @ checks-leave
     rc-end
     # (a word that uses a compile-only word is compile-only too: l2c
@@ -34801,7 +34864,7 @@ word compile-inline
         e @ lab-check
         e @ 104 + @ 64 + cur @ !
         defining 0 !
-        "    ret" say
+        rc-st? if 15 0 0 rc-put else "    ret" say end
         rc-end
         "regular" wce-n swap ! wce-a swap !
         e @ 0 pv-form
@@ -37964,6 +38027,28 @@ end
 #   4 E       the label of definition E
 #   5 E       definition E, read while this one was: its code here
 #   6 A N     an :asm body copied here (its address and length)
+#   7 A N     a call of the word named by the N bytes at A (the word of
+#             that name once the program is read: a word called, an
+#             :asm body or an inline word's ops copied)
+#   8 L       a jump to label L when the value it pops is 0
+#   9 L       a jump to label L
+#  10 L       label L
+#  11 L E     a for loop's start (L its loop's label, E past its end)
+#  12 L E     a for loop's end
+#  13         a for loop's counter dropped (a break out of it)
+#  14         ret
+#  15         the body's end: its return
+#  16 K N     string S<K> of N bytes pushed (its address, then N)
+#  17 D K     the address of cell K of the with frame D frames out
+#  18 N       a with frame of N cells entered
+#  19         a with frame left
+#
+# (an op 3's fourth value is 2 for a float's bits)
+#
+# Ops 7 to 15 are made in a plain build (not --debug, --coverage,
+# --annotate-asm, --profile, --leak-check, --check-rstack or
+# --check-dstack, whose code is the parse's): then a word's body is
+# what l2c's is, and its code is written from it as l2c writes it.
 #
 # While a definition is read, the text its body writes still goes to the
 # parse's output (code), and the ops say what of it goes where.  The
@@ -38029,12 +38114,366 @@ inline :asm rc-off { lea rax, [rel l2s_vars + 0x2068]
     sub r12, 8
     mov [r12], rax
 } ;      # the ops are not made (code written)
+inline :asm rc-st { lea rax, [rel l2s_vars + 0x2070]
+    sub r12, 8
+    mov [r12], rax
+} ;       # ops 7 to 15 made (a plain build)
+inline :asm rc-mute { lea rax, [rel l2s_vars + 0x2078]
+    sub r12, 8
+    mov [r12], rax
+} ;     # no ops made (an inline word's text read again)
+inline :asm rc-sfx { lea rax, [rel l2s_vars + 0x2080]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the inline copy being written, plus 1 (0: none)
+inline :asm rc-inl { lea rax, [rel l2s_vars + 0x2088]
+    sub r12, 8
+    mov [r12], rax
+} ;      # inline copies written so far
+inline :asm rc-istk { lea rax, [rel l2s_vars + 0x2090]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the inline words being copied (64 at most),
+inline :asm rc-isp { lea rax, [rel l2s_vars + 0x2098]
+    sub r12, 8
+    mov [r12], rax
+} ;      # how many
+inline :asm rc-ep { lea rax, [rel l2s_vars + 0x20a0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the body being written: its ops,
+inline :asm rc-en { lea rax, [rel l2s_vars + 0x20a8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # their count,
+inline :asm rc-ei { lea rax, [rel l2s_vars + 0x20b0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the op being written
+inline :asm rc-dep { lea rax, [rel l2s_vars + 0x20b8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # inline copies around it
+
+inline :asm opt-o0 { lea rax, [rel l2s_vars + 0x20c0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # -O0 (or --fast-build): no optimization
+inline :asm opt-o2 { lea rax, [rel l2s_vars + 0x20c8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # -O2: larger words inlined
+inline :asm opt-noai { lea rax, [rel l2s_vars + 0x20d0]
+    sub r12, 8
+    mov [r12], rax
+} ;    # --no-auto-inline
+inline :asm opt-noasm { lea rax, [rel l2s_vars + 0x20d8]
+    sub r12, 8
+    mov [r12], rax
+} ;   # --no-asm-opt
+inline :asm opt-nodedup { lea rax, [rel l2s_vars + 0x20e0]
+    sub r12, 8
+    mov [r12], rax
+} ; # --no-string-dedup
+inline :asm rc-info { lea rax, [rel l2s_vars + 0x20e8]
+    sub r12, 8
+    mov [r12], rax
+} ;     # what each :asm word's body is (by entry
+inline :asm rc-icap { lea rax, [rel l2s_vars + 0x20f0]
+    sub r12, 8
+    mov [r12], rax
+} ;     # number, 8 bytes each), and the table's capacity
 
 # -- flag: a definition's text is being made into ops
 word rc? rc-cur @ 0 != if obuf @ code == else 0 end end
 
+# -- flag: ops 7 to 15 are made
+word rc-st? rc? if rc-st @ else 0 end end
+
+# -- flag: a plain build (its words' code written from their ops)
+word rc-plain?
+    opt-debug @ opt-cov @ or opt-annot @ or opt-prof @ or opt-leak @ or opt-rs @ or opt-ds @ or not
+end
+
+# -- flag: :asm words copied into their callers when small (not
+# --no-auto-inline)
+word rc-auto? opt-noai @ not end
+
+# -- flag: the stack cache writes the code (not -O0, --no-peephole or
+# --no-auto-inline)
+word rc-cache? rc-st @ if opt-nopass @ 2 band 0 == opt-noai @ not and else 0 end end
+
+# n --: in decimal, signed
+word put-sdec
+    dup 0 < if
+        dup 0x8000000000000000 == if drop "-9223372036854775808" type ret end
+        "-" type neg
+    end
+    put-dec
+end
+
+# v --: pushed, as l2c writes it without the stack cache
+word rc-lit
+    "    ; push " type dup put-sdec nl
+    "    sub r12, 8" say
+    dup -2147483648 >= over 2147483647 <= and if
+        "    mov qword [r12], " type put-sdec nl
+    else
+        "    mov rax, " type put-sdec nl
+        "    mov [r12], rax" say
+    end
+end
+
+# addr n -- flag: an :asm body's line starts with a label (name:)
+word rc-label-line?
+    trim-blanks
+    with a n in
+        0
+        with i in
+            while i @ n @ < if
+                a @ i @ + c@
+                with c in c @ alnum? c @ '_' == or c @ '.' == or c @ '$' == or c @ '@' == or end
+            else 0 end do
+                i i @ 1 + !
+            end
+            i @ 0 > i @ n @ < and if a @ i @ + c@ ':' == else 0 end
+        end
+    end
+end
+
+# entry -- flag: its :asm body is copied into its callers when small (as
+# l2c's: no ret before its end, no label, nothing of rsp, up to 8 lines
+# but ret)
+word rc-asm-small?
+    dup 120 + @ 0 == if drop 0 ret end
+    120 + @ str-text
+    with a n in
+        a @ n @ asm-returns-early? if 0 ret end
+        a @ n @ + a @ 0
+        with e p count in
+            while p @ e @ < do
+                p @ e @ line-end
+                with q in
+                    p @ q @ trim-span
+                    with s t in
+                        t @ s @ > if s @ t @ ret-line? not else 0 end if
+                            s @ t @ s @ - rc-label-line? if 0 ret end
+                            s @ t @ has-rsp? if 0 ret end
+                            count count @ 1 + !
+                            count @ 8 > if 0 ret end
+                        end
+                    end
+                    p q @ 1 + !
+                end
+            end
+        end
+        1
+    end
+end
+
+# entry -- info: what its body is (computed once): 2 copied into its
+# callers when small
+word rc-ainfo
+    dup dict - 128 /
+    with e i in
+        i @ rc-icap @ >= if
+            i @ 1024 + rc-icap @ 2 * max
+            with c in
+                rc-info rc-info @ c @ 8 * hrealloc !
+                rc-info @ rc-icap @ 8 * + c @ rc-icap @ - 8 * 0 fill-bytes
+                rc-icap c @ !
+            end
+        end
+        rc-info @ i @ 8 * +
+        with r in
+            r @ @ 1 band not if
+                e @ rc-asm-small? if 2 else 0 end 1 bor
+                r @ swap !
+            end
+            r @ @
+        end
+    end
+end
+
+# entry -- flag: an :asm word copied into its callers (inline, or small)
+word rc-asm-inline?
+    dup 112 + @ 16 band not if drop 0 ret end
+    dup 112 + @ 128 band if drop 1 ret end
+    rc-auto? if rc-ainfo 2 band 0 != else drop 0 end
+end
+
+# addr n --: a line of an :asm body copied, as l2c copies it (the names
+# of words after call and global as their labels, an extern of the
+# runtime's label a comment)
+word rc-asm-line
+    with a n in
+        a @ n @ "call " has-text? a @ n @ "global " has-text? or a @ n @ "extern " has-text? or not if
+            a @ n @ type nl ret
+        end
+        a @ n @ trim-blanks
+        with ta tn in
+            tn @ 7 > if ta @ 7 "extern " s= else 0 end if
+                ta @ 7 + tn @ 7 - trim-blanks
+                with na nn in
+                    na @ nn @ rc-runtime-symbol? if
+                        a @ ta @ a @ - type "; extern " type na @ nn @ type " (defined by the runtime)" say
+                        ret
+                    end
+                end
+            end
+        end
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + n @ i @ - rc-keyword
+                dup 0 > if
+                    with k in
+                        a @ i @ + k @ type
+                        i i @ k @ + !
+                        # (the name after it)
+                        i @
+                        with j in
+                            while j @ n @ < if a @ j @ + c@ dup alnum? swap '_' == or else 0 end do j j @ 1 + ! end
+                            a @ i @ + j @ i @ - rc-word-ref
+                            i j @ !
+                        end
+                    end
+                else
+                    drop
+                    a @ i @ + 1 type
+                    i i @ 1 + !
+                end
+            end
+        end
+        nl
+    end
+end
+
+# addr n -- k: at a keyword (call, global or extern, after no letter,
+# digit or _, then blanks and a name's first letter or _): the length up
+# to that name, else 0
+word rc-keyword
+    with a n in
+        a @ c@ 'c' == if 4 else a @ c@ 'g' == if 6 else a @ c@ 'e' == if 6 else 0 end end end
+        with k in
+            k @ 0 == k @ n @ >= or if 0 ret end
+            a @ k @ "call" s= a @ k @ "global" s= or a @ k @ "extern" s= or not if 0 ret end
+            a @ 1 - c@ dup alnum? swap '_' == or if 0 ret end
+            k @
+            with j in
+                while j @ n @ < if a @ j @ + c@ dup ' ' == swap '\t' == or else 0 end do j j @ 1 + ! end
+                j @ k @ == j @ n @ >= or if 0 ret end
+                a @ j @ + c@ dup alpha? swap '_' == or not if 0 ret end
+                j @
+            end
+        end
+    end
+end
+
+# addr n --: a name in an :asm line: a word's label (not an extern's or a
+# register's), else as written
+word rc-word-ref
+    with a n in
+        a @ n @ find-name
+        with e in
+            e @ if e @ extern? not a @ n @ rc-register? not and else 0 end if
+                a @ n @ put-name
+            else
+                a @ n @ type
+            end
+        end
+    end
+end
+
+# addr n -- flag: an x86 register's name (any case)
+word rc-register?
+    with a n in
+        n @ 1 < n @ 4 > or if 0 ret end
+        ct-tb-n @
+        with s in
+            n @ for
+                a @ n @ + r@ - c@
+                dup 'A' >= over 'Z' <= and if 32 + end
+                tb-byte
+            end
+            ct-tb s @ + n @
+            with b m in
+                " rax eax ax al ah rbx ebx bx bl bh rcx ecx cx cl ch rdx edx dx dl dh rsi esi si sil rdi edi di dil rbp ebp bp bpl rsp esp sp spl r8 r8d r8w r8b r9 r9d r9w r9b r10 r10d r10w r10b r11 r11d r11w r11b r12 r12d r12w r12b r13 r13d r13w r13b r14 r14d r14w r14b r15 r15d r15w r15b rip "
+                with ra rn in
+                    ct-tb-n s @ !
+                    ' ' tb-byte b @ m @ tb-append ' ' tb-byte
+                    ra @ rn @ ct-tb s @ + m @ 2 + has-text?
+                    ct-tb-n s @ !
+                end
+            end
+        end
+    end
+end
+
+# addr n -- flag: a label of the runtime's (an extern of it is a comment)
+word rc-runtime-symbol?
+    with a n in
+        a @ n @ "sys_argc" s= a @ n @ "sys_argv" s= or a @ n @ "dstack" s= or a @ n @ "dstack_top" s= or
+        a @ n @ "rstack" s= or a @ n @ "rstack_top" s= or a @ n @ "print_buf" s= or a @ n @ "print_buf_end" s= or
+        a @ n @ "persistent" s= or a @ n @ "list_capture_sp" s= or a @ n @ "list_capture_tmp" s= or
+        a @ n @ "list_capture_stack" s= or a @ n @ "data_start" s= or a @ n @ "data_end" s= or
+    end
+end
+
+# entry --: its :asm body in place, as l2c copies it (no ret, no blank
+# line)
+word rc-asm-copy
+    120 + @ str-text over +
+    with p e in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @ q @ trim-span
+                with s t in
+                    t @ s @ > if s @ t @ ret-line? not else 0 end if
+                        q @ p @ -
+                        dup 0 > if p @ over + 1 - c@ 13 == if 1 - end end
+                        p @ swap rc-asm-line
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+# entry --: a call of the word (of its name once the program is read; of
+# this one when that is compile-time code)
+word rc-word
+    with e in
+        7 e @ @ e @ 8 + @ rc-put
+        rc-mute @ not if rc-ops @ rc-n @ 1 - 32 * + 24 + e @ ! end
+    end
+end
+
+# op -- entry|0: the word an op 7 calls
+word rc-callee
+    dup 8 + @ over 16 + @ find-name
+    with o e in
+        e @ if
+            e @ 112 + @ 4 band e @ 32 + @ dup 1 == over 4 == or over 5 == or swap 6 == or or
+            o @ 24 + @ 0 != and if o @ 24 + @ else e @ end
+        else
+            o @ 24 + @
+        end
+    end
+end
+
+# addr n -- addr n: a copy of the name, kept
+word rc-name
+    with a n in
+        n @ 1 max halloc dup a @ n @ memmove n @
+    end
+end
+
 # kind a b --: an op at the end of the list
 word rc-add
+    rc-mute @ if drop drop drop ret end
     rc-n @ rc-cap @ >= if
         rc-cap rc-cap @ 2 * !
         rc-ops rc-ops @ rc-cap @ 32 * hrealloc !
@@ -38048,6 +38487,7 @@ end
 
 # --: the text written since the last op, an op of its own
 word rc-flush
+    rc-mute @ if rc-mark on @ ! ret end
     on @ rc-mark @ < if rc-mark on @ ! end
     on @ rc-mark @ > if
         0 rc-mark @ on @ rc-mark @ - rc-add
@@ -38085,6 +38525,7 @@ word rc-begin
             rc-sp rc-sp @ 1 + !
         else
             rc-start on @ !
+            rc-st rc-plain? !
         end
         rc-ops 64 32 * halloc ! rc-n 0 ! rc-cap 64 !
         rc-cur e @ !
@@ -38160,18 +38601,137 @@ end
 
 # entry --: its code, from its ops
 word rc-emit
-    rc-rec dup @ swap 8 + @ 0
-    with p n i in
-        while i @ n @ < do
-            p @ i @ 32 * + rc-emit-op
-            i i @ 1 + !
+    rc-rec dup @ swap 8 + @
+    rc-ep @ rc-en @ rc-ei @ rc-dep @
+    with p n sp sn si sd in
+        rc-ep p @ ! rc-en n @ ! rc-ei 0 ! rc-dep 0 !
+        while rc-ei @ n @ < do
+            p @ rc-ei @ 32 * + rc-emit-op
+            rc-ei rc-ei @ 1 + !
         end
+        rc-ep sp @ ! rc-en sn @ ! rc-ei si @ ! rc-dep sd @ !
+    end
+end
+
+# entry -- flag: an inline word copied from its ops: they are made, and
+# have no text naming a label (which a copy would repeat)
+word rc-inline-ok?
+    dup 32 + @ 2 != if drop 0 ret end
+    rc-rec dup @ swap 8 + @
+    with p n in
+        n @ 0 == if 0 ret end
+        n @ for
+            p @ r@ 1 - 32 * +
+            with o in
+                o @ @ 5 == if 0 ret end
+                o @ @ 0 == if
+                    code o @ 8 + @ + o @ 16 + @ "L_" has-text? if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+
+# entry -- flag: being copied (an inline word in its own copy)
+word rc-copying?
+    rc-isp @
+    with e k in
+        while k @ 0 > do
+            k k @ 1 - !
+            rc-istk @ k @ 8 * + @ e @ == if 1 ret end
+        end
+        0
+    end
+end
+
+# entry --: an inline word's ops in place of its call, its labels its own
+word rc-expand
+    rc-istk @ 0 == if rc-istk 64 8 * halloc ! end
+    rc-isp @ 64 >= if "inline words copied into each other too deep" l2s-die end
+    rc-sfx @
+    with e ss in
+        rc-istk @ rc-isp @ 8 * + e @ !
+        rc-isp rc-isp @ 1 + !
+        rc-inl rc-inl @ 1 + ! rc-sfx rc-inl @ !
+        rc-dep rc-dep @ 1 + !
+        e @ rc-rec dup @ swap 8 + @ 0
+        with p n i in
+            while i @ n @ < do
+                p @ i @ 32 * +
+                dup @ dup 4 == swap 15 == or if drop else rc-emit-op end
+                i i @ 1 + !
+            end
+        end
+        rc-dep rc-dep @ 1 - !
+        rc-sfx ss @ !
+        rc-isp rc-isp @ 1 - !
+    end
+end
+
+# -- flag: the word called by the op being written is the body's last
+# code (what follows it, through labels and jumps, is a return): a jump
+# to it in place of the call, as l2c's
+word rc-tail?
+    rc-dep @ if 0 ret end
+    rc-ei @ 1 + 0
+    with j hops in
+        begin
+            while j @ rc-en @ < if rc-ep @ j @ 32 * + @ 10 == else 0 end do j j @ 1 + ! end
+            j @ rc-en @ >= if 1 ret end
+            rc-ep @ j @ 32 * + @
+            with k in
+                k @ 14 == k @ 15 == or if 1 ret end
+                k @ 9 != if 0 ret end
+            end
+            hops hops @ 1 + !
+            hops @ rc-en @ > if 0 ret end
+            rc-ep @ j @ 32 * + 8 + @ 0
+            with t q in
+                while q @ rc-en @ < if
+                    rc-ep @ q @ 32 * + dup @ 10 == swap 8 + @ t @ == and not
+                else 0 end do
+                    q q @ 1 + !
+                end
+                q @ rc-en @ >= if 0 ret end
+                j q @ 1 + !
+            end
+        again
+    end
+end
+
+# op --: a word's call
+word rc-call
+    dup 8 + @ over 16 + @ rot rc-callee
+    with a n e in
+        e @ if
+            e @ 32 + @ 2 == if
+                e @ rc-copying? not if e @ rc-inline-ok? else 0 end if
+                    e @ rc-expand ret
+                end
+            end
+            e @ 32 + @ 0 == if e @ rc-asm-inline? else 0 end if
+                rc-cache? e @ 16 + @ 0 != and if
+                    e @ 16 + @ e @ 24 + @ inline-body ret
+                end
+                e @ rc-asm-copy ret
+            end
+            e @ 32 + @ 0 == e @ 32 + @ 2 == or rc-tail? and if
+                "    jmp " type a @ n @ put-name nl
+                rc-ei @ 1 + rc-en @ < if
+                    rc-ep @ rc-ei @ 1 + 32 * + @ 14 == if rc-ei rc-ei @ 1 + ! end
+                end
+                ret
+            end
+        end
+        "    call " type a @ n @ put-name nl
     end
 end
 
 # -- flag: the integer pushed last is the code written last: taken back (a
 # variadic C function's count of extra arguments)
 word lit-taken?
+    rc? rc-mute @ and if 1 ret end
     rc? if
         rc-last dup if dup @ 3 == else 0 end if
             drop rc-n rc-n @ 1 - ! 1
@@ -38200,13 +38760,87 @@ word rc-emit-op
         k @ 0 == if code o @ 8 + @ + o @ 16 + @ put-bytes ret end
         k @ 1 == if push-rax ret end
         k @ 2 == if pop-rax ret end
-        k @ 3 == if o @ 8 + @ push-value ret end
+        k @ 3 == if rc-cache? if o @ 8 + @ push-value else o @ 8 + @ rc-lit end ret end
         k @ 4 == if o @ 8 + @ put-def-label ret end
         k @ 5 == if
             o @ 8 + @ dup 88 + @ 0 >= if rc-emit else drop end
             ret
         end
         k @ 6 == if o @ 8 + @ o @ 16 + @ inline-body ret end
+        k @ 7 == if o @ rc-call ret end
+        k @ 8 == if
+            rc-cache? if pop-rax else
+                "    mov rax, [r12]" say
+                "    add r12, 8" say
+            end
+            "    test rax, rax" say
+            "    jz " type o @ 8 + @ put-label nl
+            ret
+        end
+        k @ 9 == if o @ 8 + @ jump ret end
+        k @ 10 == if o @ 8 + @ def-label ret end
+        k @ 11 == if
+            rc-cache? if pop-rax else
+                "    mov rax, [r12]" say
+                "    add r12, 8" say
+            end
+            "    cmp rax, 0" say
+            "    jle " type o @ 16 + @ put-label nl
+            "    sub r13, 8" say
+            "    mov [r13], rax" say
+            o @ 8 + @ def-label
+            ret
+        end
+        k @ 12 == if
+            "    mov rax, [r13]" say
+            "    dec rax" say
+            "    mov [r13], rax" say
+            "    jg " type o @ 8 + @ put-label nl
+            "    add r13, 8" say
+            o @ 16 + @ def-label
+            ret
+        end
+        k @ 13 == if "    add r13, 8" say ret end
+        k @ 16 == if
+            rc-cache? if
+                "    lea rax, [rel S" type o @ 8 + @ put-dec "]" say
+                push-rax o @ 16 + @ push-value ret
+            end
+            "    ; push S" type o @ 8 + @ put-dec nl
+            "    sub r12, 8" say
+            "    lea rax, [rel S" type o @ 8 + @ put-dec "]" say
+            "    mov [r12], rax" say
+            o @ 16 + @ rc-lit
+            ret
+        end
+        k @ 17 == if
+            o @ 8 + @ dup 0 == if
+                drop "    lea rax, [rbp - " type
+            else
+                "    mov rax, rbp" say
+                for "    mov rax, [rax]" say end
+                "    lea rax, [rax - " type
+            end
+            o @ 16 + @ 1 + 8 * put-dec "]" say
+            rc-cache? if push-rax ret end
+            "    sub r12, 8" say
+            "    mov [r12], rax" say
+            ret
+        end
+        k @ 18 == if
+            "    sub r13, 8" say
+            "    mov [r13], rbp" say
+            "    mov rbp, r13" say
+            "    sub r13, " type o @ 8 + @ 8 * put-dec nl
+            ret
+        end
+        k @ 19 == if
+            "    mov r13, rbp" say
+            "    mov rbp, [r13]" say
+            "    add r13, 8" say
+            ret
+        end
+        k @ 14 == k @ 15 == or if "    ret" say ret end
     end
 end
 
@@ -42764,9 +43398,10 @@ word main
                 else opt @ 'W' == if
                     a @ 2 + n @ 2 - warn-option
                 else opt @ 'O' == n @ 3 == and if
-                    # (l2c's optimizer levels: l2s does without; -O0 tells
-                    # of no optimization pass)
-                    a @ 2 + c@ '0' == if opt-nopass 7 ! end
+                    # (l2c's optimizer levels; -O3's SSA form is l2c's
+                    # alone: here -O2)
+                    a @ 2 + c@ '0' == if opt-nopass 7 ! opt-o0 1 ! end
+                    a @ 2 + c@ '2' == a @ 2 + c@ '3' == or if opt-o2 1 ! end
                 else opt @ 0 != if
                     ct-tb-n @
                     with s in

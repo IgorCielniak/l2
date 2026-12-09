@@ -852,7 +852,7 @@ word ev-epilogue
     nbss @ m-nbss @ - for
         nbss @ r@ -
         "alignb 16" say
-        "B" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
+        "bss_list_" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
     end
     # (the runtime's sizes, for code that names them: a %define makes the
     # assembler read each line for it)

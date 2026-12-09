@@ -1293,6 +1293,91 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertTrue(expected)
                 self.assertEqual(eliminated([*l2s, "-I", str(ROOT)], cwd, name), expected)
 
+    def test_stack_cache(self) -> None:
+        """A plain build's code is l2c's, its stack cache's (values in
+        registers and constants, loop heads, the builtin syscall in place,
+        else-chains to their first if's end, lists, floats from their data):
+        each word the program defines and both emit is l2c's word for word
+        (labels and data numbered in order), with the options that turn
+        the cache off (-O0, --no-peephole, --no-auto-inline) and the
+        others."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        from golden_asm import golden_word_asm
+        numbered = re.compile(r"\b(L_[A-Za-z_]*?|str|flt|syscall|bss_list)_(\d+)(?=\b|_)|__(inl|unr)(\d+)")
+
+        def words(text: str, source: str) -> dict:
+            text = re.sub(r"\bS(\d+)\b", r"str_\1", text)     # (l2s's string labels)
+            out: dict = {}
+            name = None
+            for line in golden_word_asm(text, source).splitlines():
+                if line.startswith("w_") and line.endswith(":"):
+                    name = line[:-1]
+                    out[name] = []
+                elif name:
+                    out[name].append(line)
+            for name, lines in out.items():
+                numbers: dict = {}
+
+                def renumber(m: "re.Match[str]") -> str:
+                    key = (m.group(1) or m.group(3), m.group(2) or m.group(4))
+                    numbers.setdefault(key, sum(1 for k in numbers if k[0] == key[0]))
+                    return f"{m.group(1)}_{numbers[key]}" if m.group(1) else f"__{m.group(3)}{numbers[key]}"
+                out[name] = "\n".join(numbered.sub(renumber, line) for line in lines)
+            return out
+
+        work = self.tmp / "stack_cache"
+        work.mkdir(exist_ok=True)
+        # (the builtin syscall with literals before it: a count out of
+        # [0, 6] stays on the stack for the code that clamps it, -1 too)
+        (work / "sys.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            word main
+                -1 39 syscall 0 > puti cr
+                0 0 0 0 0 0 7 39 syscall 0 > puti cr
+                0 39 syscall 0 > puti cr
+                39 0 swap syscall 0 > puti cr
+                depth puti cr
+                0
+            end
+            """), encoding="utf-8")
+        for compiler in (L2C, self.boot.stage1):
+            with self.subTest(syscall=compiler.name):
+                result = subprocess.run([str(compiler), "-I", str(ROOT / "stdlib"), "sys.sl", "-o", "sys"], cwd=work,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run = subprocess.run([str(work / "sys")], capture_output=True, text=True)
+                self.assertEqual(run.stdout, "1\n1\n1\n1\n0\n")
+        programs = ["tests/optimizer/codegen.sl", "tests/optimizer/peephole_words.sl",
+                    "tests/optimizer/peephole_literals.sl", "tests/general/else_if_chains.sl",
+                    "tests/general/unsigned.sl", str(work / "sys.sl"),
+                    "tests/general/cimport_builtin_syscall.sl", "tests/general/bss_list_literal.sl",
+                    "tests/optimizer/ir_list_literals.sl", "tests/general/extern_float.sl",
+                    "tests/general/callbacks.sl", "tests/general/inline_word_pointer.sl"]
+        plain = {}
+        for options in ([], ["-O0"], ["-O2"], ["--no-peephole"], ["--no-auto-inline"], ["--no-asm-opt"]):
+            for program in programs:
+                path = ROOT / program
+                with self.subTest(program=program, options=options):
+                    expected = subprocess.run([str(L2C), "-I", str(ROOT / "stdlib"), path.name, *ASM_STDOUT,
+                                               *options], cwd=path.parent,
+                                              capture_output=True, text=True)
+                    actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "-I", str(ROOT),
+                                             path.name, *ASM_STDOUT, *options], cwd=path.parent, capture_output=True,
+                                            text=True)
+                    self.assertEqual(actual.returncode, 0, actual.stderr)
+                    want = words(expected.stdout, path.read_text())
+                    got = words(actual.stdout, path.read_text())
+                    common = sorted(set(want) & set(got))
+                    self.assertGreater(len(common), 0)
+                    for name in common:
+                        self.assertEqual(got[name], want[name], f"{program} {name} {options}")
+                    if program == programs[0]:
+                        plain[" ".join(options)] = got
+        # (the cache's registers in a plain build: not with it off)
+        self.assertIn("r10", plain[""]["w_count_2din_2drange"])
+        for options in ("-O0", "--no-peephole", "--no-auto-inline"):
+            self.assertNotIn("r10", plain[options]["w_count_2din_2drange"])
+
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
         (a compile-time word, the immediate words a macro and the stdlib

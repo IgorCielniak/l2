@@ -1,4 +1,9 @@
 {
-  "description": "regex.sl: matching, groups, replacing and errors, written with the test runner of test.sl",
-  "env": {"L2TEST_OPTS": "-v --no-timing --seed 1"}
+  "description": "regex.sl: matching, groups, replacing and errors, written with the test runner of test.sl (the pattern * selects every test and keeps the case out of --leak-check runs: the runner does not free its tables)",
+  "env": {
+    "L2TEST_OPTS": "-v --no-timing --seed 1"
+  },
+  "args": [
+    "*"
+  ]
 }

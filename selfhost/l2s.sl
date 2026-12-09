@@ -9227,7 +9227,7 @@ end
 word new-label labels @ dup 1 + labels swap ! end
 
 word put-label
-    "L_" type put-dec
+    rc-lname
     # (an inline word's copy: its labels its own)
     rc-sfx @ 0 > if "__inl" type rc-sfx @ 1 - put-dec end
 end
@@ -35805,6 +35805,8 @@ word compile-forms
             0 compile-time-now ct-ran-entry swap ! continue
         end
         "noinline" tok= if
+            # (not copied into its callers by the optimizer)
+            last-entry @ if last-entry @ 112 + dup @ 0x40000000 bor ! end
             continue
         end
         # (the next definition kept whole, as l2c's flag)
@@ -38702,7 +38704,7 @@ end
 
 # op --: a word's call
 word rc-call
-    dup 8 + @ over 16 + @ rot rc-callee
+    dup 8 + @ over 16 + @ rot rc-res
     with a n e in
         e @ if
             e @ 32 + @ 2 == if
@@ -38716,7 +38718,8 @@ word rc-call
                 end
                 e @ rc-asm-copy ret
             end
-            e @ 32 + @ 0 == e @ 32 + @ 2 == or rc-tail? and if
+            e @ rc-auto-inline? if e @ rc-expand ret end
+            e @ 32 + @ 0 == rc-tail? and if
                 "    jmp " type a @ n @ put-name nl
                 rc-ei @ 1 + rc-en @ < if
                     rc-ep @ rc-ei @ 1 + 32 * + @ 14 == if rc-ei rc-ei @ 1 + ! end
@@ -38844,11 +38847,1159 @@ word rc-emit-op
     end
 end
 
+# ---- The optimizer: l2c's passes over the ops
+#
+# On the definitions the program reaches, before their code is written,
+# in l2c's order and with its limits: constant for loops of up to 8 rounds
+# unrolled, the peephole rules (shuffles that cancel or merge, identities
+# of a literal and a word, a flag of `if ... else 0 end` branched on, code
+# after a jump), integers folded through stdlib :asm operations, then the
+# peephole and the folding again while they change the body (8 rounds at
+# most).  L2_OPT_DISABLE names rules to leave out, as l2c's.
+
+inline :asm rc-nm { lea rax, [rel l2s_vars + 0x20f8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the names the rules name (id -> addr, length)
+inline :asm rc-pp { lea rax, [rel l2s_vars + 0x2100]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the word rule of a pair of names' ids
+inline :asm rc-rules { lea rax, [rel l2s_vars + 0x2108]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the word rules (48 bytes each)
+inline :asm rc-lrules { lea rax, [rel l2s_vars + 0x2110]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the literal rules (48 bytes each), how many:
+inline :asm rc-nlr { lea rax, [rel l2s_vars + 0x2118]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm rc-use { lea rax, [rel l2s_vars + 0x2120]
+    sub r12, 8
+    mov [r12], rax
+} ;      # each name's word, when a rewrite may put it in
+inline :asm rc-ob { lea rax, [rel l2s_vars + 0x2128]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the ops a pass makes: address,
+inline :asm rc-on { lea rax, [rel l2s_vars + 0x2130]
+    sub r12, 8
+    mov [r12], rax
+} ;       # count, capacity
+inline :asm rc-ocap { lea rax, [rel l2s_vars + 0x2138]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm rc-wp { lea rax, [rel l2s_vars + 0x2140]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the ops a pass reads: address,
+inline :asm rc-wn { lea rax, [rel l2s_vars + 0x2148]
+    sub r12, 8
+    mov [r12], rax
+} ;       # count, capacity
+inline :asm rc-wcap { lea rax, [rel l2s_vars + 0x2150]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm rc-unr { lea rax, [rel l2s_vars + 0x2158]
+    sub r12, 8
+    mov [r12], rax
+} ;      # loops unrolled so far
+inline :asm rc-lsfx { lea rax, [rel l2s_vars + 0x2160]
+    sub r12, 8
+    mov [r12], rax
+} ;     # a label of an unrolled copy: the label it copies
+inline :asm rc-lcap { lea rax, [rel l2s_vars + 0x2168]
+    sub r12, 8
+    mov [r12], rax
+} ;     # and the copy (by label, 16 bytes each), capacity
+inline :asm rc-off3 { lea rax, [rel l2s_vars + 0x2170]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the other rules off (bits: 1 rot rot rot,
+# 2 lit dup, 4 lit drop, 8 lit lit 2drop, 16 lit lit swap, 32 2^n *, 64
+# dead ops after jump, 128 and-branch)
+inline :asm rc-chg { lea rax, [rel l2s_vars + 0x2178]
+    sub r12, 8
+    mov [r12], rax
+} ;      # a pass changed the body
+
+# The names: an id each, from 1.
+word rc-names
+    "dup drop swap over nip 2dup 2drop 2swap rot -rot inc dec neg bitnot bnot abs tuck + * == != band bor bxor and or min max - / % shl shr not sar >r r> r@ rdrop rswap rpick 2>r 2r> 2rdrop rover jmp call ret < <= > >= "
+end
+
+# addr n -- id|0
+word rc-name-id
+    with a n in
+        rc-names 0 1
+        with s l i id in
+            begin
+                l @ 0 <= if 0 ret end
+                0
+                with k in
+                    while s @ k @ + c@ ' ' != do k k @ 1 + ! end
+                    s @ k @ a @ n @ s= if id @ ret end
+                    s s @ k @ + 1 + ! l l @ k @ - 1 - ! id id @ 1 + !
+                end
+            again
+        end
+    end
+end
+
+# addr n --: L2_OPT_DISABLE names the rule
+word rc-rule-off?
+    "L2_OPT_DISABLE" env-value
+    with a n v in
+        v @ 0 == if 0 ret end
+        v @ dup strlen
+        with p len in
+            begin
+                0
+                with k in
+                    while k @ len @ < if p @ k @ + c@ ',' != else 0 end do k k @ 1 + ! end
+                    p @ k @ trim-blanks a @ n @ s= if 1 ret end
+                    k @ len @ >= if 0 ret end
+                    p p @ k @ + 1 + ! len len @ k @ - 1 - !
+                end
+            again
+        end
+    end
+end
+
+# rec w1 w2 r1 r2 --: a rule's names (ids) and replacement (ids, or
+# 1000 plus an integer), off when L2_OPT_DISABLE names it
+word rc-rule-set
+    with r w1 w2 r1 r2 in
+        r @ w1 @ ! r @ 8 + w2 @ ! r @ 16 + r1 @ ! r @ 24 + r2 @ !
+    end
+end
+
+# id --: the name's text
+word rc-nm-text 16 * rc-nm @ + dup @ swap 8 + @ end
+
+# addr n w1n w2n r1 r2 eq --: a word rule (eq: it has a replacement)
+word rc-wrule
+    with w1a w1n w2a w2n r1 r2 eq in
+        rc-rules @ rc-nlr @ 48 * +
+        with r in
+            r @ w1a @ w1n @ rc-name-id w2a @ w2n @ rc-name-id r1 @ r2 @ rc-rule-set
+            r @ 32 + eq @ !
+            ct-tb-n @
+            with s in
+                w1a @ w1n @ tb-append ' ' tb-byte w2a @ w2n @ tb-append
+                ct-tb s @ + ct-tb-n @ s @ - rc-rule-off? r @ 40 + swap !
+                ct-tb-n s @ !
+            end
+            rc-pp @ r @ @ 64 * r @ 8 + @ + + rc-nlr @ 1 + c!
+        end
+        rc-nlr rc-nlr @ 1 + !
+    end
+end
+
+# addr n -- id: a replacement word's id
+word rw rc-name-id end
+
+# k addr n r1 r2 --: a literal rule
+word rc-lrule
+    with k wa wn r1 r2 in
+        rc-lrules @ rc-nlr @ 48 * +
+        with r in
+            r @ k @ wa @ wn @ rc-name-id r1 @ r2 @ rc-rule-set
+            ct-tb-n @
+            with s in
+                k @ tb-dec ' ' tb-byte wa @ wn @ tb-append
+                ct-tb s @ + ct-tb-n @ s @ - rc-rule-off? r @ 40 + swap !
+                ct-tb-n s @ !
+            end
+        end
+        rc-nlr rc-nlr @ 1 + !
+    end
+end
+
+
+# --: the rules, each name's word (when usable), the rules turned off
+word rc-opt-init
+    rc-nm @ if ret end
+    rc-nm 64 16 * halloc !
+    rc-nm @ 64 16 * 0 fill-bytes
+    rc-names 1
+    with s l i in
+        while l @ 0 > do
+            0
+            with k in
+                while s @ k @ + c@ ' ' != do k k @ 1 + ! end
+                rc-nm @ i @ 16 * + s @ ! rc-nm @ i @ 16 * + 8 + k @ !
+                s s @ k @ + 1 + ! l l @ k @ - 1 - ! i i @ 1 + !
+            end
+        end
+    end
+    rc-use 64 8 * halloc !
+    rc-use @ 64 8 * 0 fill-bytes
+    1
+    with i in
+        while i @ 64 < do
+            rc-nm @ i @ 16 * + @ if
+                i @ rc-nm-text find-name
+                with e in
+                    e @ if e @ 112 + @ 4 band 0 == e @ 32 + @ 6 != and else 0 end if
+                        rc-use @ i @ 8 * + e @ !
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    rc-pp 64 64 * halloc !
+    rc-pp @ 64 64 * 0 fill-bytes
+    rc-rules 40 48 * halloc !
+    rc-nlr 0 !
+    "dup" "drop" 0 0 0 rc-wrule "swap" "swap" 0 0 0 rc-wrule "over" "drop" 0 0 0 rc-wrule
+    "dup" "nip" 0 0 0 rc-wrule "2dup" "2drop" 0 0 0 rc-wrule "2swap" "2swap" 0 0 0 rc-wrule
+    "rot" "-rot" 0 0 0 rc-wrule "-rot" "rot" 0 0 0 rc-wrule
+    "drop" "drop" "2drop" rw 0 1 rc-wrule "over" "over" "2dup" rw 0 1 rc-wrule
+    "inc" "dec" 0 0 0 rc-wrule "dec" "inc" 0 0 0 rc-wrule "neg" "neg" 0 0 0 rc-wrule
+    "bitnot" "bitnot" 0 0 0 rc-wrule "bnot" "bnot" 0 0 0 rc-wrule "abs" "abs" "abs" rw 0 1 rc-wrule
+    "swap" "drop" "nip" rw 0 1 rc-wrule "swap" "over" "tuck" rw 0 1 rc-wrule "swap" "nip" "drop" rw 0 1 rc-wrule
+    "nip" "drop" "2drop" rw 0 1 rc-wrule "tuck" "drop" "swap" rw 0 1 rc-wrule
+    "swap" "+" "+" rw 0 1 rc-wrule "swap" "*" "*" rw 0 1 rc-wrule "swap" "==" "==" rw 0 1 rc-wrule
+    "swap" "!=" "!=" rw 0 1 rc-wrule "swap" "band" "band" rw 0 1 rc-wrule "swap" "bor" "bor" rw 0 1 rc-wrule
+    "swap" "bxor" "bxor" rw 0 1 rc-wrule "swap" "and" "and" rw 0 1 rc-wrule "swap" "or" "or" rw 0 1 rc-wrule
+    "swap" "min" "min" rw 0 1 rc-wrule "swap" "max" "max" rw 0 1 rc-wrule
+    "dup" "bor" 0 0 0 rc-wrule "dup" "band" 0 0 0 rc-wrule
+    "dup" "bxor" "drop" rw 1000 1 rc-wrule "dup" "==" "drop" rw 1001 1 rc-wrule "dup" "-" "drop" rw 1000 1 rc-wrule
+    rc-lrules 24 48 * halloc !
+    rc-nlr 0 !
+    0 "+" 0 0 rc-lrule 0 "-" 0 0 rc-lrule 1 "*" 0 0 rc-lrule 1 "/" 0 0 rc-lrule
+    0 "*" "drop" rw 1000 rc-lrule -1 "*" "neg" rw 0 rc-lrule
+    0 "band" "drop" rw 1000 rc-lrule -1 "band" 0 0 rc-lrule
+    -1 "bor" "drop" rw 999 rc-lrule 0 "bor" 0 0 rc-lrule
+    0 "bxor" 0 0 rc-lrule
+    1 "%" "drop" rw 1000 rc-lrule
+    0 "==" "not" rw 0 rc-lrule
+    0 "shl" 0 0 rc-lrule 0 "shr" 0 0 rc-lrule 0 "sar" 0 0 rc-lrule
+    1 "+" "inc" rw 0 rc-lrule -1 "+" "dec" rw 0 rc-lrule 1 "-" "dec" rw 0 rc-lrule -1 "-" "inc" rw 0 rc-lrule
+    0
+    "rot rot rot" rc-rule-off? if 1 bor end
+    "lit dup" rc-rule-off? if 2 bor end
+    "lit drop" rc-rule-off? if 4 bor end
+    "lit lit 2drop" rc-rule-off? if 8 bor end
+    "lit lit swap" rc-rule-off? if 16 bor end
+    "2^n *" rc-rule-off? if 32 bor end
+    "dead ops after jump" rc-rule-off? if 64 bor end
+    "and-branch" rc-rule-off? if 128 bor end
+    rc-off3 swap !
+end
+
+# bit -- flag: that rule is on
+word rc-on3? rc-off3 @ band 0 == end
+
+# entry -- rec: its record in the table of what each word's body is
+word rc-irec
+    dict - 128 /
+    with i in
+        i @ rc-icap @ >= if
+            i @ 1024 + rc-icap @ 2 * max
+            with c in
+                rc-info rc-info @ c @ 8 * hrealloc !
+                rc-info @ rc-icap @ 8 * + c @ rc-icap @ - 8 * 0 fill-bytes
+                rc-icap c @ !
+            end
+        end
+        rc-info @ i @ 8 * +
+    end
+end
+
+# entry -- id: its name's id (0: none the rules name)
+word rc-enid
+    dup rc-irec
+    with e r in
+        r @ @ 4 band not if
+            r @ r @ @ e @ @ e @ 8 + @ rc-name-id 8 shl bor 4 bor !
+        end
+        r @ @ 8 shr 255 band
+    end
+end
+
+# op -- entry|0: the word an op 7 calls, found once
+word rc-res
+    dup 24 + @ dup 62 shr 1 == if nip 0x3fffffffffffffff band ret end
+    drop
+    dup rc-callee
+    with o e in
+        o @ 24 + e @ 0x4000000000000000 bor !
+        e @
+    end
+end
+
+# i -- addr: op i of the ops a pass reads
+word rc-op 32 * rc-wp @ + end
+
+# i -- id: op i's name's id when it calls a word (else 0)
+word rc-ni
+    dup rc-wn @ >= if drop 0 ret end
+    rc-op dup @ 7 == if rc-res dup if rc-enid else drop 0 end else drop 0 end
+end
+
+# --: no ops made yet
+word rc-out-reset
+    rc-on 0 !
+end
+
+# kind a b c --: an op made
+word rc-out4
+    rc-on @ rc-ocap @ >= if
+        rc-ocap rc-ocap @ 2 * 256 max !
+        rc-ob rc-ob @ rc-ocap @ 32 * hrealloc !
+    end
+    rc-ob @ rc-on @ 32 * +
+    with k a b c p in
+        p @ k @ ! p @ 8 + a @ ! p @ 16 + b @ ! p @ 24 + c @ !
+    end
+    rc-on rc-on @ 1 + !
+end
+
+# op --: a copy of it made
+word rc-out
+    dup @ over 8 + @ 2 pick 16 + @ 3 pick 24 + @ rc-out4 drop
+end
+
+# item --: a replacement's word (an id) or integer (1000 plus it)
+word rc-out-item
+    dup 0 == if drop ret end
+    dup 500 > if 1000 - 3 swap 0 0 rc-out4 ret end
+    dup rc-nm-text rot rc-use @ swap 8 * + @ 0x4000000000000000 bor
+    with a n c in 7 a @ n @ c @ rc-out4 end
+end
+
+# r1 r2 -- flag: the replacement's words are the program's
+word rc-usable?
+    with r1 r2 in
+        r1 @ dup 0 > swap 500 < and if rc-use @ r1 @ 8 * + @ 0 == if 0 ret end end
+        r2 @ dup 0 > swap 500 < and if rc-use @ r2 @ 8 * + @ 0 == if 0 ret end end
+        1
+    end
+end
+
+# --: the ops made are the ops read next (the buffers swapped)
+word rc-turn
+    rc-wp @ rc-wcap @
+    rc-ob @ rc-wp swap ! rc-on @ rc-wn swap ! rc-ocap @ rc-wcap swap !
+    rc-ocap swap ! rc-ob swap !
+    rc-on 0 !
+end
+
+# The peephole's word patterns, while they change the body.
+word rc-pp-words
+    1
+    with changed in
+        while changed @ do
+            changed 0 !
+            rc-out-reset
+            0
+            with i in
+                while i @ rc-wn @ < do
+                    i @ rc-ni
+                    with a in
+                        a @ 9 == if 1 rc-on3? if i @ 1 + rc-ni 9 == i @ 2 + rc-ni 9 == and else 0 end else 0 end if
+                            i i @ 3 + ! changed 1 ! continue
+                        end
+                        a @ if
+                            a @ 64 * i @ 1 + rc-ni + rc-pp @ + c@
+                            dup if
+                                1 - 48 * rc-rules @ +
+                                with r in
+                                    r @ 40 + @ not if
+                                        r @ 32 + @ if r @ 16 + @ r @ 24 + @ rc-usable? else 1 end
+                                    else 0 end
+                                    if
+                                        r @ 32 + @ if r @ 16 + @ rc-out-item r @ 24 + @ rc-out-item end
+                                        i i @ 2 + ! changed 1 ! continue
+                                    end
+                                end
+                            else
+                                drop
+                            end
+                        end
+                        i @ rc-op rc-out
+                        i i @ 1 + !
+                    end
+                end
+            end
+            changed @ if rc-chg 1 ! end
+            rc-turn
+        end
+    end
+end
+
+# k id -- rule|0: the literal rule of an integer and a word
+word rc-lrule-of
+    with k w in
+        0
+        with i in
+            while i @ rc-nlr @ < do
+                rc-lrules @ i @ 48 * +
+                with r in
+                    r @ @ k @ == r @ 8 + @ w @ == and r @ 40 + @ not and if
+                        r @ 16 + @ r @ 24 + @ rc-usable? if r @ ret end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# The peephole's literal rules, while they change the body.
+word rc-pp-lits
+    1
+    with changed in
+        while changed @ do
+            changed 0 !
+            rc-out-reset
+            0
+            with i in
+                while i @ rc-wn @ < do
+                    i @ rc-op
+                    with o in
+                        o @ @ 3 == i @ 1 + rc-wn @ < and if
+                            i @ 1 + rc-op
+                            with b in
+                                i @ 1 + rc-ni
+                                with bn in
+                                    bn @ 1 == 2 rc-on3? and if
+                                        o @ rc-out o @ rc-out i i @ 2 + ! changed 1 ! continue
+                                    end
+                                    bn @ 2 == 4 rc-on3? and if
+                                        i i @ 2 + ! changed 1 ! continue
+                                    end
+                                    b @ @ 3 == i @ 2 + rc-wn @ < and if
+                                        i @ 2 + rc-ni
+                                        with cn in
+                                            cn @ 7 == 8 rc-on3? and if
+                                                i i @ 3 + ! changed 1 ! continue
+                                            end
+                                            cn @ 3 == 16 rc-on3? and if
+                                                b @ rc-out o @ rc-out i i @ 3 + ! changed 1 ! continue
+                                            end
+                                        end
+                                    end
+                                    o @ 24 + @ 2 != b @ @ 7 == and bn @ and if
+                                        o @ 8 + @ bn @ rc-lrule-of
+                                        dup if
+                                            dup 16 + @ rc-out-item 24 + @ rc-out-item
+                                            i i @ 2 + ! changed 1 ! continue
+                                        end
+                                        drop
+                                        o @ 8 + @
+                                        with k in
+                                            bn @ 19 == 32 rc-on3? and k @ 1 > and if k @ k @ 1 - band 0 == else 0 end
+                                            if rc-use @ 32 8 * + @ 0 != else 0 end
+                                            if
+                                                0
+                                                with bits in
+                                                    while 1 bits @ 1 + shl k @ <= bits @ 62 < and do bits bits @ 1 + ! end
+                                                    3 bits @ 0 0 rc-out4 32 rc-out-item
+                                                end
+                                                i i @ 2 + ! changed 1 ! continue
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        o @ rc-out
+                        i i @ 1 + !
+                    end
+                end
+            end
+            changed @ if rc-chg 1 ! end
+            rc-turn
+        end
+    end
+end
+
+# label -- count: the jumps (and jumps when 0) to it
+word rc-refs
+    0
+    with l c in
+        rc-wn @ for
+            rc-wn @ r@ - rc-op
+            with o in
+                o @ @ dup 8 == swap 9 == or if o @ 8 + @ l @ == if c c @ 1 + ! end end
+            end
+        end
+        c @
+    end
+end
+
+# -- flag: `branch_zero Lf, c2..., jump Le, Lf:, 0, Le:, branch_zero Lx`
+# (nothing else reaching Lf or Le) as `branch_zero Lx, c2...,
+# branch_zero Lx`: the first such place
+word rc-and-branch
+    0
+    with j in
+        while j @ 4 + rc-wn @ < do
+            j @ rc-op
+            with jo in
+                jo @ @ 9 == if
+                    j @ 1 + rc-op j @ 2 + rc-op j @ 3 + rc-op j @ 4 + rc-op
+                    with lf z le t in
+                        lf @ @ 10 == z @ @ 3 == and z @ 24 + @ 2 != and z @ 8 + @ 0 == and
+                        le @ @ 10 == and le @ 8 + @ jo @ 8 + @ == and t @ @ 8 == and
+                        lf @ 8 + @ le @ 8 + @ != and
+                        if lf @ 8 + @ rc-refs 1 == le @ 8 + @ rc-refs 1 == and else 0 end
+                        if
+                            j @
+                            with i in
+                                begin
+                                    i @ 0 == if break end
+                                    i i @ 1 - !
+                                    i @ rc-op dup @ 8 == swap 8 + @ lf @ 8 + @ == and if
+                                        i @ rc-op 8 + t @ 8 + @ !
+                                        jo @ t @ 32 memmove
+                                        rc-wp @ j @ 1 + 32 * + rc-wp @ j @ 5 + 32 * + rc-wn @ j @ - 5 - 32 * memmove
+                                        rc-wn rc-wn @ 4 - !
+                                        1 ret
+                                    end
+                                again
+                            end
+                        end
+                    end
+                end
+            end
+            j j @ 1 + !
+        end
+        0
+    end
+end
+
+# --: code after a jump, up to a label (a for loop's start or end kept,
+# and the ops whose text the parse wrote)
+word rc-dead
+    rc-out-reset
+    0 0
+    with i dead in
+        while i @ rc-wn @ < do
+            i @ rc-op
+            with o in
+                o @ @
+                with k in
+                    dead @ if
+                        k @ 10 == k @ 11 == or k @ 12 == or k @ 15 == or k @ 7 < k @ 3 != and or if
+                            dead 0 ! o @ rc-out
+                        else
+                            rc-chg 1 !
+                        end
+                    else
+                        o @ rc-out
+                        k @ 9 == if dead 1 ! end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    rc-turn
+end
+
+# --: the peephole (l2c's peephole_optimize)
+word rc-peephole
+    1
+    with any in
+        while any @ do
+            any 0 !
+            rc-chg @
+            rc-chg 0 !
+            rc-pp-words
+            rc-pp-lits
+            128 rc-on3? if rc-and-branch if rc-chg 1 ! end end
+            64 rc-on3? if rc-dead end
+            rc-chg @ any swap !
+            rc-chg @ or rc-chg swap !
+        end
+    end
+end
+
+# addr n -- info: the fold op (plus 1) and arity (times 256) of an :asm
+# body's key (l2c's fold_bodies), 0 for none
+word rc-fold-key
+    with a n in
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" s= if 513 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" s= if 514 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" s= if 515 ret end
+        a @ n @ "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" s= if 516 ret end
+        a @ n @ "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" s= if 517 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" s= if 518 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" s= if 519 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" s= if 520 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" s= if 521 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" s= if 522 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" s= if 523 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nand rcx, rdx\nmov [r12], rcx" s= if 524 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nor rcx, rdx\nmov [r12], rcx" s= if 525 ret end
+        a @ n @ "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" s= if 270 ret end
+        a @ n @ "mov rax, [r12]\nneg rax\nmov [r12], rax" s= if 271 ret end
+        a @ n @ "mov rax, [r12]\ntest rax, rax\njge .done\nneg rax\n.done:\nmov [r12], rax" s= if 272 ret end
+        a @ n @ "mov rax, [r12]\nxor rax, 1\nmov [r12], rax" s= if 273 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" s= if 530 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" s= if 531 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" s= if 532 ret end
+        a @ n @ "not qword [r12]" s= if 277 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" s= if 534 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" s= if 534 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" s= if 535 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" s= if 536 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" s= if 537 ret end
+        a @ n @ "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" s= if 538 ret end
+        a @ n @ "inc qword [r12]" s= if 283 ret end
+        a @ n @ "dec qword [r12]" s= if 284 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" s= if 541 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovl rbx, rax\nmov [r12], rbx" s= if 542 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetb bl\nmov [r12], rbx" s= if 544 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nseta bl\nmov [r12], rbx" s= if 545 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetbe bl\nmov [r12], rbx" s= if 546 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetae bl\nmov [r12], rbx" s= if 547 ret end
+        a @ n @ "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rax" s= if 548 ret end
+        a @ n @ "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rdx" s= if 549 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmova rbx, rax\nmov [r12], rbx" s= if 550 ret end
+        a @ n @ "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovb rbx, rax\nmov [r12], rbx" s= if 551 ret end
+        a @ n @ "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\ncmp rcx, rbx\ncmovl rcx, rbx\ncmp rcx, rax\ncmovg rcx, rax\nmov [r12 + 16], rcx\nadd r12, 16" s= if 799 ret end
+        0
+    end
+end
+
+
+# addr n --: an :asm body's key, into ct-tb (l2c's asm_body_key: each
+# line's code up to a ;, its blanks one space, no blank line)
+word rc-body-key
+    over +
+    with p e in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                ct-tb-n @ 0 0
+                with ls sp sc in
+                    p @
+                    with c in
+                        while c @ q @ < do
+                            c @ c@ ';' == if break end
+                            c @ c@ dup 33 < swap 0 != and c @ c@ 0 == or if
+                                ct-tb-n @ ls @ > sp swap !
+                            else
+                                sp @ if ' ' tb-byte end
+                                sp 0 !
+                                c @ c@ tb-byte
+                            end
+                            c c @ 1 + !
+                        end
+                    end
+                    ct-tb-n @ ls @ > if '\n' tb-byte end
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+# entry -- info: its :asm body's fold op (plus 1) and arity (times 256),
+# found once (0: none)
+word rc-efold
+    dup rc-irec
+    with e r in
+        r @ @ 8 band not if
+            0
+            e @ 112 + @ 16 band e @ 32 + @ 0 == and e @ 120 + @ 0 != and e @ extern? not and if
+                drop
+                ct-tb-n @
+                with s in
+                    e @ 120 + @ str-text rc-body-key
+                    ct-tb-n @ s @ > if ct-tb ct-tb-n @ 1 - + c@ '\n' == if ct-tb-n ct-tb-n @ 1 - ! end end
+                    ct-tb s @ + ct-tb-n @ s @ - rc-fold-key
+                    ct-tb-n s @ !
+                end
+            end
+            16 shl r @ @ bor 8 bor r @ swap !
+        end
+        r @ @ 16 shr 0xffff band
+    end
+end
+
+# op -- info: the fold op (plus 1) and arity (times 256) of the word an op
+# 7 calls, 0 for none
+word rc-fold-of
+    dup rc-res
+    with o e in
+        e @ 0 == if
+            o @ 8 + @ o @ 16 + @ rc-name-id
+            with id in
+                id @ 18 == if 1 512 + ret end
+                id @ 29 == if 2 512 + ret end
+                id @ 19 == if 3 512 + ret end
+                id @ 30 == if 4 512 + ret end
+                id @ 31 == if 5 512 + ret end
+                id @ 20 == if 6 512 + ret end
+                id @ 21 == if 7 512 + ret end
+                id @ 49 == if 8 512 + ret end
+                id @ 51 == if 9 512 + ret end
+                id @ 50 == if 10 512 + ret end
+                id @ 52 == if 11 512 + ret end
+                id @ 34 == if 14 256 + ret end
+            end
+            0 ret
+        end
+        e @ rc-efold
+    end
+end
+
+# a b -- a' b': unsigned order as signed
+word rc-unsigned 0x8000000000000000 bxor swap 0x8000000000000000 bxor swap end
+
+# a b c op -- result flag: an operation of integers (l2c's fold_compute;
+# 0 0 when it traps)
+word rc-compute
+    with a b c op in
+        op @ 0 == if a @ b @ + 1 ret end
+        op @ 1 == if a @ b @ - 1 ret end
+        op @ 2 == if a @ b @ * 1 ret end
+        op @ 3 == op @ 4 == or if
+            b @ 0 == a @ 0x8000000000000000 == b @ -1 == and or if 0 0 ret end
+            op @ 3 == if a @ b @ / else a @ b @ % end 1 ret
+        end
+        op @ 5 == if a @ b @ == 1 ret end
+        op @ 6 == if a @ b @ != 1 ret end
+        op @ 7 == if a @ b @ < 1 ret end
+        op @ 8 == if a @ b @ > 1 ret end
+        op @ 9 == if a @ b @ <= 1 ret end
+        op @ 10 == if a @ b @ >= 1 ret end
+        op @ 11 == if a @ 0 != b @ 0 != and 1 ret end
+        op @ 12 == if a @ 0 != b @ 0 != or 1 ret end
+        op @ 13 == if a @ 0 == 1 ret end
+        op @ 14 == if 0 a @ - 1 ret end
+        op @ 15 == if a @ 0 < if 0 a @ - else a @ end 1 ret end
+        op @ 16 == if a @ 1 bxor 1 ret end
+        op @ 17 == if a @ b @ band 1 ret end
+        op @ 18 == if a @ b @ bor 1 ret end
+        op @ 19 == if a @ b @ bxor 1 ret end
+        op @ 20 == if a @ -1 bxor 1 ret end
+        op @ 21 == if a @ b @ 63 band shl 1 ret end
+        op @ 22 == if a @ b @ 63 band shr 1 ret end
+        op @ 23 == if a @ b @ 63 band sar 1 ret end
+        op @ 24 == op @ 25 == or if
+            b @ 63 band
+            with s in
+                s @ 0 == if a @ 1 ret end
+                op @ 24 == if a @ s @ shl a @ 64 s @ - shr bor else a @ s @ shr a @ 64 s @ - shl bor end 1 ret
+            end
+        end
+        op @ 26 == if a @ 1 + 1 ret end
+        op @ 27 == if a @ 1 - 1 ret end
+        op @ 28 == if a @ b @ min 1 ret end
+        op @ 29 == if a @ b @ max 1 ret end
+        op @ 30 == if a @ b @ max c @ min 1 ret end
+        op @ 31 == if a @ b @ rc-unsigned < 1 ret end
+        op @ 32 == if a @ b @ rc-unsigned > 1 ret end
+        op @ 33 == if a @ b @ rc-unsigned <= 1 ret end
+        op @ 34 == if a @ b @ rc-unsigned >= 1 ret end
+        op @ 35 == op @ 36 == or if
+            # (a negative operand, as a large unsigned one, is left to the
+            # program)
+            b @ 0 <= a @ 0 < or if 0 0 ret end
+            op @ 35 == if a @ b @ / else a @ b @ % end 1 ret
+        end
+        op @ 37 == if a @ b @ rc-unsigned < if a @ else b @ end 1 ret end
+        op @ 38 == if a @ b @ rc-unsigned > if a @ else b @ end 1 ret end
+        0 0
+    end
+end
+
+# --: integers folded through the stdlib's :asm operations (l2c's
+# fold_constants)
+word rc-fold
+    rc-out-reset
+    0
+    with i in
+        while i @ rc-wn @ < do
+            i @ rc-op rc-out
+            begin
+                rc-on @ 0 == if break end
+                rc-ob @ rc-on @ 1 - 32 * +
+                with last in
+                    last @ @ 7 != if break end
+                    last @ rc-fold-of
+                    dup 0 == if drop break end
+                    dup 8 shr swap 255 band 1 -
+                    with ar op in
+                        ar @ 1 < rc-on @ ar @ 1 + < or if break end
+                        rc-ob @ rc-on @ 1 - ar @ - 32 * +
+                        with v in
+                            1
+                            ar @ for
+                                v @ ar @ r@ - 32 * +
+                                with x in x @ @ 3 == x @ 24 + @ 2 != and and end
+                            end
+                            not if break end
+                            v @ 8 + @
+                            ar @ 1 > if v @ 40 + @ else 0 end
+                            ar @ 2 > if v @ 72 + @ else 0 end
+                            op @ rc-compute
+                            not if drop break end
+                            rc-on rc-on @ ar @ 1 + - !
+                            3 swap 0 0 rc-out4
+                            rc-chg 1 !
+                        end
+                    end
+                end
+            again
+            i i @ 1 + !
+        end
+    end
+    rc-turn
+end
+
+# p n depth -- flag: ops that use the return stack (its words, an :asm
+# word's body naming r13, an inline word's ops that do)
+word rc-rstack-ops
+    with p n d in
+        0
+        with i in
+            while i @ n @ < do
+                p @ i @ 32 * +
+                with o in
+                    o @ @ 7 == if
+                        o @ rc-res
+                        with e in
+                            o @ 8 + @ o @ 16 + @ rc-name-id dup 36 >= swap 45 <= and if 1 ret end
+                            e @ if
+                                e @ 112 + @ 16 band e @ 32 + @ 0 == and if
+                                    e @ 120 + @ if e @ 120 + @ str-text "r13" has-text? if 1 ret end end
+                                end
+                                e @ 32 + @ 2 == d @ 16 < and if
+                                    e @ rc-rec dup @ swap 8 + @ d @ 1 + rc-rstack-ops if 1 ret end
+                                end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# label -- label': a label of an unrolled copy (copy k of loop u)
+word rc-unr-label
+    new-label
+    with l u k m in
+        m @ rc-lcap @ >= if
+            m @ 4096 + rc-lcap @ 2 * max
+            with c in
+                rc-lsfx rc-lsfx @ c @ 24 * hrealloc !
+                rc-lsfx @ rc-lcap @ 24 * + c @ rc-lcap @ - 24 * 0 fill-bytes
+                rc-lcap c @ !
+            end
+        end
+        rc-lsfx @ m @ 24 * +
+        with r in r @ l @ 1 + ! r @ 8 + u @ ! r @ 16 + k @ ! end
+        m @
+    end
+end
+
+# n --: a label's name
+word rc-lname
+    dup rc-lcap @ < if
+        dup 24 * rc-lsfx @ + dup @ if
+            with n r in
+                r @ @ 1 - rc-lname "__unr" type r @ 8 + @ put-dec "_" type r @ 16 + @ put-dec
+            end
+            ret
+        end
+        drop
+    end
+    "L_" type put-dec
+end
+
+# map n label -- label': the label's copy (labels not in the map: as they
+# are)
+word rc-map-label
+    with m n l in
+        n @ for
+            m @ r@ 1 - 16 * +
+            dup @ l @ == if 8 + @ ret end
+            drop
+        end
+        l @
+    end
+end
+
+# --: constant for loops of up to 8 rounds unrolled (l2c's
+# unroll_constant_loops)
+word rc-unroll
+    rc-wn @
+    with n in
+        n @ 1 max 8 * halloc n @ 1 max 8 * halloc 0 0
+        with pair stk sp any in
+            0
+            with i in
+                while i @ n @ < do
+                    pair @ i @ 8 * + -1 !
+                    i @ rc-op @ 11 == if stk @ sp @ 8 * + i @ ! sp sp @ 1 + ! end
+                    i @ rc-op @ 12 == sp @ 0 > and if
+                        sp sp @ 1 - !
+                        stk @ sp @ 8 * + @
+                        with b in pair @ b @ 8 * + i @ ! pair @ i @ 8 * + b @ ! end
+                        any 1 !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            stk @ hfree
+            any @ not if pair @ hfree ret end
+            rc-out-reset
+            0 -1
+            with i last in
+                while i @ n @ < do
+                    i @ rc-op
+                    with o in
+                        o @ @ 11 == i @ 0 > and if pair @ i @ 8 * + @ -1 != else 0 end if
+                            i @ 1 - rc-op
+                            last @ i @ 1 - ==
+                            with pv plast in
+                                pv @ @ 3 == pv @ 24 + @ 2 != and if
+                                    pv @ 8 + @ pair @ i @ 8 * + @
+                                    with count stop in
+                                        count @ 0 <= if
+                                            plast @ if rc-on rc-on @ 1 - ! end
+                                            i stop @ 1 + ! rc-chg 1 ! continue
+                                        end
+                                        0 0
+                                        with breaks raw in
+                                            i @ 1 + stop @ over - 0 max
+                                            with k m in
+                                                m @ for
+                                                    k @ m @ + r@ - rc-op @
+                                                    with ok in
+                                                        ok @ 13 == if breaks 1 ! end
+                                                        ok @ 7 < ok @ 3 != and if raw 1 ! end
+                                                    end
+                                                end
+                                            end
+                                            count @ 8 <= breaks @ not and raw @ not and if
+                                                rc-wp @ i @ 1 + 32 * + stop @ i @ - 1 - 0 rc-rstack-ops not
+                                            else 0 end
+                                            if
+                                                plast @ if rc-on rc-on @ 1 - ! end
+                                                # (the labels of the body: renamed in each copy)
+                                                stop @ i @ - 2 * 1 max 16 * halloc 0
+                                                with map nm in
+                                                    i @ 1 +
+                                                    with k in
+                                                        while k @ stop @ < do
+                                                            k @ rc-op
+                                                            with q in
+                                                                q @ @ 10 == if map @ nm @ 16 * + q @ 8 + @ ! nm nm @ 1 + ! end
+                                                                q @ @ 11 == q @ @ 12 == or if
+                                                                    map @ nm @ 16 * + q @ 8 + @ ! nm nm @ 1 + !
+                                                                    map @ nm @ 16 * + q @ 16 + @ ! nm nm @ 1 + !
+                                                                end
+                                                            end
+                                                            k k @ 1 + !
+                                                        end
+                                                    end
+                                                    0
+                                                    with copy in
+                                                        while copy @ count @ < do
+                                                            nm @ for
+                                                                map @ r@ 1 - 16 * +
+                                                                dup @ rc-unr @ copy @ rc-unr-label swap 8 + swap !
+                                                            end
+                                                            i @ 1 +
+                                                            with k in
+                                                                while k @ stop @ < do
+                                                                    k @ rc-op rc-out
+                                                                    rc-ob @ rc-on @ 1 - 32 * +
+                                                                    with q in
+                                                                        q @ @ dup 8 == over 9 == or swap 10 == or if
+                                                                            q @ 8 + map @ nm @ q @ 8 + @ rc-map-label !
+                                                                        end
+                                                                        q @ @ dup 11 == swap 12 == or if
+                                                                            q @ 8 + map @ nm @ q @ 8 + @ rc-map-label !
+                                                                            q @ 16 + map @ nm @ q @ 16 + @ rc-map-label !
+                                                                        end
+                                                                    end
+                                                                    k k @ 1 + !
+                                                                end
+                                                            end
+                                                            copy copy @ 1 + !
+                                                        end
+                                                    end
+                                                    map @ hfree
+                                                end
+                                                last -1 !
+                                                rc-unr rc-unr @ 1 + !
+                                                i stop @ 1 + ! rc-chg 1 ! continue
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        o @ rc-out
+                        last i @ !
+                        i i @ 1 + !
+                    end
+                end
+            end
+            pair @ hfree
+            rc-turn
+        end
+    end
+end
+
+# entry --: its ops, the ops the passes read
+word rc-load
+    rc-rec dup @ swap 8 + @
+    with p n in
+        n @ rc-wcap @ > if
+            rc-wp @ if rc-wp @ hfree end
+            rc-wcap n @ 2 * 64 max ! rc-wp rc-wcap @ 32 * halloc !
+        end
+        rc-wp @ p @ n @ 32 * memmove
+        rc-wn n @ !
+    end
+end
+
+# entry --: its ops, the passes' (when they changed them)
+word rc-save
+    rc-rec
+    with r in
+        r @ @ if r @ @ hfree end
+        r @ rc-wn @ 1 max 32 * halloc dup rc-wp @ rc-wn @ 32 * memmove !
+        r @ 8 + rc-wn @ !
+    end
+end
+
+# entry -- flag: its ops are optimized (a runtime word the program
+# reaches, not an :asm one)
+word rc-opt?
+    dup rc-rec 8 + @ 0 == if drop 0 ret end
+    dup 112 + @ 16 band if drop 0 ret end
+    dup 32 + @ dup 0 == swap 2 == or not if drop 0 ret end
+    reached swap dict - 128 / + c@ 0 !=
+end
+
+# pass --: one pass (0 unroll, 1 peephole, 2 folding) over each word
+word rc-pass-all
+    0
+    with pass i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ rc-opt? if
+                    e @ rc-load rc-chg 0 !
+                    pass @ 0 == if rc-unroll end
+                    pass @ 1 == if rc-peephole end
+                    pass @ 2 == if rc-fold end
+                    rc-chg @ if e @ rc-save end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# --: the optimizer's passes over the ops of the words the program reaches
+word rc-optimize
+    rc-st @ not if ret end
+    opt-nopass @ 7 band 7 == if ret end
+    rc-opt-init
+    mark-reached
+    opt-nopass @ 1 band 0 == if 0 rc-pass-all end
+    opt-nopass @ 2 band 0 == if 1 rc-pass-all end
+    opt-nopass @ 4 band 0 == if 2 rc-pass-all end
+    opt-nopass @ 6 band 0 == if
+        0
+        with i in
+            while i @ nwords @ < do
+                i @ 128 * dict +
+                with e in
+                    e @ rc-opt? if
+                        e @ rc-load
+                        0 0
+                        with round any in
+                            while round @ 8 < do
+                                rc-chg 0 !
+                                rc-peephole rc-fold
+                                rc-chg @ not if break end
+                                any 1 !
+                                round round @ 1 + !
+                            end
+                            any @ if e @ rc-save end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# -- n: the most ops of a word copied into its callers (0: none)
+word rc-inline-ops
+    opt-o0 @ opt-noai @ or opt-rs @ or opt-leak @ or if 0 ret end
+    opt-o2 @ if 16 else 6 end
+end
+
+# entry -- flag: a small word copied into its callers (as l2c's
+# auto-inlining: up to rc-inline-ops ops of plain code, not noinline)
+word rc-auto-inline?
+    dup 32 + @ 0 != if drop 0 ret end
+    dup 112 + @ 0x40000014 band if drop 0 ret end
+    rc-inline-ops
+    with e lim in
+        lim @ 0 == if 0 ret end
+        e @ rc-copying? if 0 ret end
+        e @ rc-rec dup @ swap 8 + @ 0
+        with p n c in
+            n @ 0 == if 0 ret end
+            0
+            with i in
+                while i @ n @ < do
+                    p @ i @ 32 * +
+                    with o in
+                        o @ @
+                        with k in
+                            k @ 4 == k @ 15 == or not if
+                                c c @ 1 + !
+                                c @ lim @ > if 0 ret end
+                                k @ 7 == if
+                                    o @ 8 + @ o @ 16 + @ rc-name-id dup 46 >= swap 48 <= and if 0 ret end
+                                else
+                                    k @ 3 == k @ 8 >= k @ 13 <= and or k @ 16 >= k @ 19 <= and or not if 0 ret end
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            1
+        end
+    end
+end
+
 # --: the program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
 # place)
 word rc-assemble
     rc-off @ if ret end
+    rc-optimize
     rc-off 1 !
     on @ 4095 + -4096 band on @ 0 0
     with fb stop prev i in

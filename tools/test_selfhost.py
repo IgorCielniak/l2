@@ -1456,8 +1456,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         stdlib/eval.sl's words in a program l2s links it into (the results on
         the caller's stack, the program's words and the eval's called both
         ways, definitions kept, an error returned, an eval in eval'd code,
-        evals from two threads), and libl2's C API (contexts, the sandbox,
-        threads) in libl2s.so."""
+        evals from two threads), eval'd code optimized (folded, words copied
+        inline, across evals) with the results of the code as written, and
+        libl2's C API (contexts, the sandbox, threads) in libl2s.so."""
         lib = self.tmp / "libl2s"
         built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh")], cwd=ROOT, capture_output=True,
                                text=True, env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
@@ -1526,6 +1527,41 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             self.assertIn("<eval>:1:3", run.stderr)
             self.assertNotIn("[warn]", run.stderr, option)
             self.assertNotIn("[note]", run.stderr, option)
+        # (eval'd code goes through l2s's optimizer: its words folded and
+        # copied into the code after them, an earlier eval's too, and the
+        # results those of the code as written)
+        (self.tmp / "evopt.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            import eval.sl
+
+            word main
+                "word sq2 dup * end 9 sq2 1 +" eval drop puti cr
+                "word f 1 2 + swap drop end 5 f" eval drop puti cr
+                "6 sq2" eval drop puti cr
+                "word fact dup 1 > if dup 1 - fact * end end 10 fact" eval drop puti cr
+                "word cnt 0 swap for 1 + end end 1000 cnt" eval drop puti cr
+                "word m match [1] => 10 [2] => 20 [_] => 30 end end 2 m" eval drop puti cr
+                "word w with a b in a @ b @ - end end 50 8 w" eval drop puti cr
+                "word sq2 1 + end 9 sq2" eval drop puti cr
+                "word bad nosuch end" eval puti cr
+                "word bad 5 end bad" eval drop puti cr
+                "word g 7 end g" eval drop puti cr
+                0
+            end
+            """))
+        compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evopt.sl", "--source-embed",
+                                   "-o", "evopt"], cwd=self.tmp, capture_output=True, text=True, env=env)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        run = subprocess.run([str(self.tmp / "evopt")], capture_output=True, text=True, timeout=120,
+                             env={**os.environ, "L2S_EVAL_ASM": "1"})
+        self.assertEqual((run.returncode, run.stdout.split()),
+                         (0, ["82", "3", "36", "3628800", "1000", "20", "42", "10", "0", "5", "7"]))
+
+        def eval_word(name: str) -> str:
+            return run.stderr.split(f"\nw_{name}:\n", 1)[1].split("\nw_", 1)[0].split("\nsection", 1)[0]
+        self.assertEqual(eval_word("f").split(), ["mov", "rax,", "0x0000000000000003", "mov", "[r12],", "rax", "ret"])
+        self.assertNotIn("w_sq2", eval_word("__l2s_top_1"))
+        self.assertNotIn("w_sq2", eval_word("__l2s_top_3"))
         exe = self.tmp / "ctx_threads"
         subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"), f"-I{ROOT / 'libs'}",
                         str(lib / "libl2s.so"), f"-Wl,-rpath,{lib}", "-ldl", "-lpthread"], check=True)

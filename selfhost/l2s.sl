@@ -9674,8 +9674,12 @@ end
 # The labels of the definitions not seen: w_ becomes ? and a letter for
 # each earlier definition of the name (? first: never a register's or an
 # instruction's name, as Rax and Ret were).
-word rename-labels
-    nwords @ for
+word rename-labels 0 rename-labels-from end
+
+# i --: those of the definitions from entry i on (the library's eval: the
+# text's)
+word rename-labels-from
+    nwords @ swap - 0 max for
         nwords @ r@ - 128 * dict +
         with e in
             # (a definition renamed by compile-time code: its label too)
@@ -36657,9 +36661,12 @@ word top-run
         last-entry @ lab-check
         last-entry @ 104 + @ 64 + cur @ !
         in-rword 0 !
-        checks-ret
-        "    ret" say
+        rc-st? if 15 0 0 rc-put else
+            checks-ret
+            "    ret" say
+        end
         last-entry @ checks-leave
+        rc-end
         # (a compile-only word it uses: an error once the text is read)
         ct-taint @ if
             last-entry @ dict - 128 / 48 * taints +
@@ -40957,7 +40964,7 @@ end
 
 # pass --: one pass (0 unroll, 1 peephole, 2 folding) over each word
 word rc-pass-all
-    0
+    rc-from @
     with pass i in
         while i @ nwords @ < do
             i @ 128 * dict +
@@ -40985,7 +40992,7 @@ word rc-optimize
     opt-nopass @ 2 band 0 == if 1 rc-pass-all end
     opt-nopass @ 4 band 0 == if 2 rc-pass-all end
     opt-nopass @ 6 band 0 == if
-        0
+        rc-from @
         with i in
             while i @ nwords @ < do
                 i @ 128 * dict +
@@ -41059,34 +41066,40 @@ end
 # the code of the definition's ops (written after it, then moved to its
 # place); a definition the program does not reach is left out (see
 # mark-reached), and each one written is a block drop-unused reads
-word rc-assemble
-    rc-off @ if ret end
+word rc-assemble 0 rc-assemble-at end
+
+# start --: that of the output from start on (the library's eval: the
+# text's, its definitions from rc-from on)
+word rc-assemble-at
+    rc-off @ if drop ret end
     rc-optimize
     rc-off 1 !
     # (the optimizer's rewrites may call words the parse did not)
-    mark-reached
-    dce-unreached
-    dce-reset
-    on @ 4095 + -4096 band on @ 0 0
-    with fb stop prev i in
-        obuf code fb @ + ! on 0 !
-        while i @ rc-ns @ < do
-            rc-slots @ i @ 24 * +
-            with s in
-                code prev @ + s @ @ prev @ - put-bytes
-                s @ 16 + @ dup 88 + @ 0 >= if
-                    dup on @ dce-block-begin
-                    on @ swap rc-emit ao-region
-                    dce-block-end
-                else
-                    drop
+    dce-on? dup if mark-reached dce-unreached dce-reset else dce-nb 0 ! end
+    on @ 4095 + -4096 band on @
+    with start blocks fb stop in
+        # (written from fb on, at the offsets it will have from start)
+        obuf code fb @ + start @ - ! on start @ !
+        start @ 0
+        with prev i in
+            while i @ rc-ns @ < do
+                rc-slots @ i @ 24 * +
+                with s in
+                    code prev @ + s @ @ prev @ - put-bytes
+                    s @ 16 + @ dup 88 + @ 0 >= if
+                        blocks @ if dup on @ dce-block-begin end
+                        on @ swap rc-emit ao-region
+                        blocks @ if dce-block-end end
+                    else
+                        drop
+                    end
+                    prev s @ 8 + @ !
                 end
-                prev s @ 8 + @ !
+                i i @ 1 + !
             end
-            i i @ 1 + !
+            code prev @ + stop @ prev @ - put-bytes
         end
-        code prev @ + stop @ prev @ - put-bytes
-        code code fb @ + on @ memmove
+        code start @ + code fb @ + on @ start @ - memmove
         obuf code !
     end
 end
@@ -41160,6 +41173,11 @@ inline :asm dce-wn { lea rax, [rel l2s_vars + 0x2978]
     sub r12, 8
     mov [r12], rax
 } ;       # yet, how many
+inline :asm rc-from { lea rax, [rel l2s_vars + 0x2990]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the first entry the optimizer's passes
+                                        # read (the library's eval: the text's)
 inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980]
     sub r12, 8
     mov [r12], rax
@@ -43510,9 +43528,15 @@ inline word o2 oa-ops @ 160 + end
 
 # ---- Buffers and failure
 
-# var size --: the buffer at var made, empty, with room for size bytes
+# var size --: the buffer at var made, empty, with room for size bytes (one
+# kept from the last assembly, as the library's evals keep theirs, emptied
+# when it has the room)
 word oa-buf
     with v size in
+        v @ @ if
+            v @ 16 + @ size @ >= if v @ 8 + 0 ! ret end
+            v @ @ hfree
+        end
         size @ halloc
         dup 0 == if "out of memory" l2s-die end
         v @ swap !
@@ -46970,7 +46994,11 @@ word oa-reset
     oa-tb 262144 oa-buf oa-db 65536 oa-buf oa-tfx 65536 oa-buf oa-dfx 4096 oa-buf
     oa-defs 1024 oa-buf oa-lbuf 4096 oa-buf oa-rt 4096 oa-buf oa-rd 4096 oa-buf
     oa-ids 4096 oa-buf oa-tmp 4096 oa-buf
-    32768 halloc dup 0 == if "out of memory" l2s-die end
+    # (a table kept from the last assembly emptied, unless it grew)
+    oa-hash @ if oa-hmask @ 4095 != if oa-hash @ hfree oa-hash 0 ! end end
+    oa-hash @ dup 0 == if
+        drop 32768 halloc dup 0 == if "out of memory" l2s-die end
+    end
     dup 32768 0 memset_bytes oa-hash swap !
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !

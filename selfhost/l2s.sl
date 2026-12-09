@@ -9992,6 +9992,8 @@ word compile-for
         7 top @ lg-lab
         lg-fo out @ ! lg-fb 0 ! lg-fc 0 !
         rc-st? if
+            # (its end label: l2c's for_end, taken with its loop label)
+            done @ 4 rc-name-label
             11 top @ done @ rc-put
             blk-type 2 !
             next @ out @ 0 loop-body
@@ -10088,7 +10090,8 @@ word ws-free-ends
             tok-len @ 0 == if
                 break
             end
-            indef @ tok-column 1 == and if
+            # (column 1: the byte before the token starts its line)
+            indef @ if tok @ 1 - c@ dup '\n' == swap 0 == or else 0 end if
                 "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
                     break
                 end
@@ -11071,6 +11074,8 @@ word compile-match
         begin
             new-label new-label
             with hit next in
+                # (named now: its tests' text names it before l2c takes it)
+                hit @ 9 rc-name-label
                 begin
                     token
                     tok-len @ 0 == if
@@ -36092,12 +36097,22 @@ word pv-prefix
     end
 end
 
+# label id --: the kind of a plain build's label (its name's, as l2c's)
+word rc-name-label
+    with l p in
+        rc-st? lg-mute @ 0 == and l @ 0 >= and if
+            pv-lm pv-lmc l @ pv-ensure
+            pv-lm @ l @ 8 * + p @ 32 shl !
+        end
+    end
+end
+
 # label id --: a label l2c's parser takes now (its count goes on; not for a
 # body read again), which names l2s's label (-1: none) with --preview
 word pv-name
     with l p in
         lg-mute @ 0 == if
-            opt-prev @ l @ 0 >= and if
+            opt-prev @ rc-st? or l @ 0 >= and if
                 pv-lm pv-lmc l @ pv-ensure
                 pv-lm @ l @ 8 * + p @ 32 shl pv-lab @ bor !
             end
@@ -39722,6 +39737,14 @@ word rc-lname
         end
         drop
     end
+    # (a plain build's labels named as l2c's: L_KIND_N)
+    rc-st @ if
+        dup pv-lmc @ < if
+            dup 8 * pv-lm @ + @ 32 shr
+            dup if "L_" type pv-prefix type "_" type put-dec ret end
+            drop
+        end
+    end
     "L_" type put-dec
 end
 
@@ -40008,7 +40031,7 @@ word rc-assemble
             rc-slots @ i @ 24 * +
             with s in
                 code prev @ + s @ @ prev @ - put-bytes
-                s @ 16 + @ dup 88 + @ 0 >= if rc-emit else drop end
+                s @ 16 + @ dup 88 + @ 0 >= if on @ swap rc-emit ao-region else drop end
                 prev s @ 8 + @ !
             end
             i i @ 1 + !
@@ -40016,6 +40039,1406 @@ word rc-assemble
         code prev @ + stop @ prev @ - put-bytes
         code code fb @ + on @ memmove
         obuf code !
+    end
+end
+
+# ---- The pass over the code written (as l2c's) ------------------------------
+#
+# Over each definition's code once it is written (not -O0, --fast-build or
+# --no-asm-opt), up to ten rounds until nothing changes: (A) no-ops, self
+# moves and trivial arithmetic go; (B) jumps to a jmp go to its target, and
+# a jmp to the next label goes; (C) code after jmp, ret or ud2 up to the
+# next label goes (an align stays); (D) `jcc L1; jmp L2; L1:` becomes
+# `jncc L2; L1:`; (E) of adjacent labels, one nothing names goes and its
+# users take the next; (F) a load of a data stack cell a register holds
+# becomes a move from it (or goes); (G) a store to a cell stored again
+# before anything reads it goes.  Runs of blank lines become one.
+# L2_OPT_DISABLE names the rules to leave out ("asm nop", ...), as l2c's.
+# Only a definition's own labels (L_...) may go: a word's label stays.
+
+inline :asm ao-l { lea rax, [rel l2s_vars + 0x2180]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the lines (address, length: 16 bytes
+inline :asm ao-ln { lea rax, [rel l2s_vars + 0x2188]
+    sub r12, 8
+    mov [r12], rax
+} ;  # each), how many, the room
+inline :asm ao-lcap { lea rax, [rel l2s_vars + 0x2190]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-a { lea rax, [rel l2s_vars + 0x2198]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the lines rewritten: their text, its
+inline :asm ao-an { lea rax, [rel l2s_vars + 0x21a0]
+    sub r12, 8
+    mov [r12], rax
+} ;  # length and room
+inline :asm ao-acap { lea rax, [rel l2s_vars + 0x21a8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-cur { lea rax, [rel l2s_vars + 0x21b0]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the record of the line read (ao-rec)
+inline :asm ao-pc { lea rax, [rel l2s_vars + 0x21b8]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the lines' records (256 bytes each)
+inline :asm ao-cell-k { lea rax, [rel l2s_vars + 0x21c0]
+    sub r12, 8
+    mov [r12], rax
+} ;  # a data stack cell's offset read
+inline :asm ao-chg { lea rax, [rel l2s_vars + 0x2260]
+    sub r12, 8
+    mov [r12], rax
+} ;  # a rule changed the code
+inline :asm ao-labs { lea rax, [rel l2s_vars + 0x2268]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the labels (name, its length, its line:
+inline :asm ao-labn { lea rax, [rel l2s_vars + 0x2270]
+    sub r12, 8
+    mov [r12], rax
+} ;  # 24 bytes each), how many, the room
+inline :asm ao-labcap { lea rax, [rel l2s_vars + 0x2278]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-cells { lea rax, [rel l2s_vars + 0x2280]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the data stack cells registers hold (F:
+inline :asm ao-celln { lea rax, [rel l2s_vars + 0x2288]
+    sub r12, 8
+    mov [r12], rax
+} ;  # cell, how many, the registers; G: cell,
+inline :asm ao-offs { lea rax, [rel l2s_vars + 0x2290]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the rules off (bits; 1 << 62: read)
+inline :asm ao-off { lea rax, [rel l2s_vars + 0x2298]
+    sub r12, 8
+    mov [r12], rax
+} ;  # r12's offset from where the run began
+# (in the line's record: the mnemonic's length, the mnemonic in lower
+# case, the operands' count and each's address and length, 8 at most)
+inline :asm ao-mn { mov rax, [rel l2s_vars + 0x21b0]
+    add rax, 8
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-mb { mov rax, [rel l2s_vars + 0x21b0]
+    add rax, 16
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-nops { mov rax, [rel l2s_vars + 0x21b0]
+    add rax, 48
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ao-ops { mov rax, [rel l2s_vars + 0x21b0]
+    add rax, 56
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+
+# bit -- flag: the rule is on (1 nop, 2 self-move, 4 trivial-arith, 8
+# thread-jumps, 16 jump-to-next, 32 unreachable, 64 invert-branch, 128
+# label-collapse, 256 forward-loads, 512 dead-stores, 1024 blank-runs)
+word ao-on?
+    ao-offs @ 0x4000000000000000 band 0 == if
+        0x4000000000000000
+        "asm nop" rc-rule-off? if 1 bor end
+        "asm self-move" rc-rule-off? if 2 bor end
+        "asm trivial-arith" rc-rule-off? if 4 bor end
+        "asm thread-jumps" rc-rule-off? if 8 bor end
+        "asm jump-to-next" rc-rule-off? if 16 bor end
+        "asm unreachable" rc-rule-off? if 32 bor end
+        "asm invert-branch" rc-rule-off? if 64 bor end
+        "asm label-collapse" rc-rule-off? if 128 bor end
+        "asm forward-loads" rc-rule-off? if 256 bor end
+        "asm dead-stores" rc-rule-off? if 512 bor end
+        "asm blank-runs" rc-rule-off? if 1024 bor end
+        ao-offs swap !
+    end
+    ao-offs @ band 0 ==
+end
+
+# c -- flag
+word ao-space? dup 32 == over 9 >= rot 13 <= band bor end
+# c -- c': lower case
+word ao-lc dup 'A' >= over 'Z' <= band if 32 + end end
+# c -- flag
+word ao-label-char?
+    dup '0' >= over '9' <= band
+    over 'a' >= 2 pick 'z' <= band bor
+    over 'A' >= 2 pick 'Z' <= band bor
+    over '_' == bor over '.' == bor over '$' == bor swap '@' == bor
+end
+
+# addr n -- addr' n': without the blanks around
+word ao-trim
+    with a n in
+        while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        while n @ 0 > if a @ n @ + 1 - c@ ao-space? else 0 end do n n @ 1 - ! end
+        a @ n @
+    end
+end
+
+# addr n -- flag: a label's name
+word ao-label-name?
+    with a n in
+        n @ 0 == if 0 ret end
+        n @ for a @ n @ + r@ - c@ ao-label-char? not if 0 ret end end
+        1
+    end
+end
+
+# addr n -- la ln flag: a label alone on the line
+word ao-label-only
+    ao-trim
+    with a n in
+        n @ 2 < if 0 0 0 ret end
+        a @ n @ + 1 - c@ ':' != if 0 0 0 ret end
+        a @ n @ 1 - ao-label-name? not if 0 0 0 ret end
+        a @ n @ 1 - 1
+    end
+end
+
+# i -- addr n: line i
+word ao-line 16 * ao-l @ + dup @ swap 8 + @ end
+
+# i -- flag: line i is a label alone
+word ao-label? ao-class 1 == end
+
+# i -- flag: line i is code (not blank, not a comment)
+word ao-code-line? ao-class 4 != end
+
+# i -- rec: line i's record (what is known of it: 0 not read, 1 a label
+# alone, 2 an instruction, 3 other code, 4 blank or a comment; the
+# instruction's mnemonic and operands and what the rules ask of them)
+word ao-rec 256 * ao-pc @ + end
+
+# i -- k: what line i is (as its record has it, read when it was not)
+word ao-class
+    dup ao-rec dup @ dup if nip nip ret end
+    drop
+    ao-cur @ over ao-cur swap !
+    rot ao-line
+    with r cur a n in
+        a @ n @ ao-label-only nip nip if 1 else
+            a @ n @ ao-parse if ao-facts 2 else
+                a @ n @ ao-code? if 3 else 4 end
+            end
+        end
+        dup r @ swap !
+        ao-cur cur @ !
+    end
+end
+
+# addr n -- flag: code (not blank, not a comment)
+word ao-code?
+    with a n in
+        while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        n @ 0 > if a @ c@ ';' != else 0 end
+    end
+end
+
+# i addr n --: line i's text
+word ao-set
+    with i a n in
+        ao-l @ i @ 16 * + dup a @ ! 8 + n @ !
+        i @ ao-rec 0 !
+        ao-chg 1 !
+    end
+end
+
+# i --: line i blank
+word ao-blank "" ao-set end
+
+# addr n --: text onto ct-tb (the caller takes ct-tb-n back)
+word ao-hold
+    with a n in
+        ct-tb ct-tb-n @ + a @ n @ memmove
+        ct-tb-n ct-tb-n @ n @ + !
+    end
+end
+
+# n --: a cell onto ct-tb
+word tb-qword
+    ct-tb ct-tb-n @ + swap !
+    ct-tb-n ct-tb-n @ 8 + !
+end
+
+# addr n -- addr' n' flag: text kept for a rewritten line (0: no room)
+word ao-keep
+    with a n in
+        ao-an @ n @ + ao-acap @ > if 0 0 0 ret end
+        ao-a @ ao-an @ + dup a @ n @ memmove
+        ao-an ao-an @ n @ + !
+        n @ 1
+    end
+end
+
+# i -- addr n: operand i of the instruction read
+word ao-op 16 * ao-ops + dup @ swap 8 + @ end
+
+# addr n -- flag: the mnemonic read is that
+word ao-m? ao-mb ao-mn @ s= end
+
+# i addr n -- flag: operand i is that
+word ao-op? with i a n in i @ ao-op a @ n @ s= end end
+
+# addr n word wn -- flag: the text starts with the word (in any case)
+word ao-prefix?
+    with a n w wn in
+        n @ wn @ < if 0 ret end
+        wn @ for a @ wn @ + r@ - c@ ao-lc w @ wn @ + r@ - c@ != if 0 ret end end
+        1
+    end
+end
+
+
+
+# addr n -- flag: an instruction (not a directive, label or comment): its
+# mnemonic and operands read
+word ao-parse
+    with a n in
+        0
+        with k in
+            while k @ n @ < if a @ k @ + c@ ';' != else 0 end do k k @ 1 + ! end
+            k @ 512 >= if 0 ret end
+            a @ k @ ao-trim n swap ! a swap !
+        end
+        n @ 0 == if 0 ret end
+        a @ c@ '%' == if 0 ret end
+        a @ n @ "section " ao-prefix? if 0 ret end
+        a @ n @ "global " ao-prefix? if 0 ret end
+        a @ n @ "extern " ao-prefix? if 0 ret end
+        a @ n @ + 1 - c@ ':' == if a @ n @ 1 - ao-label-name? if 0 ret end end
+        0
+        with m in
+            while m @ n @ < if a @ m @ + c@ dup 32 != swap 9 != band else 0 end do m m @ 1 + ! end
+            m @ 32 >= if 0 ret end
+            m @ for
+                ao-mb m @ + r@ - a @ m @ + r@ - c@ ao-lc c!
+            end
+            ao-mn m @ !
+            ao-nops 0 !
+            a @ m @ + n @ m @ -
+            with p l in
+                begin
+                    while l @ 0 > if p @ c@ dup 32 == over 9 == bor swap ',' == bor else 0 end do p p @ 1 + ! l l @ 1 - ! end
+                    l @ 0 == if break end
+                    0
+                    with e in
+                        while e @ l @ < if p @ e @ + c@ ',' != else 0 end do e e @ 1 + ! end
+                        e @
+                        with t in
+                            while t @ 0 > if p @ t @ + 1 - c@ ao-space? else 0 end do t t @ 1 - ! end
+                            t @ 0 > if
+                                ao-nops @ 8 >= t @ 128 >= or if 0 ret end
+                                ao-ops ao-nops @ 16 * + dup p @ ! 8 + t @ !
+                                ao-nops ao-nops @ 1 + !
+                            end
+                        end
+                        p p @ e @ + ! l l @ e @ - !
+                    end
+                again
+            end
+        end
+        1
+    end
+end
+
+# i -- flag: line i is an instruction (the current one)
+word ao-parse-line dup ao-class 2 == swap ao-rec ao-cur swap ! end
+
+# ma mn oa on i -- flag: line i as `mnemonic operand`, its indent kept (0:
+# no room for it)
+word ao-render
+    with ma mn oa on i in
+        i @ ao-line drop 0
+        with la ind in
+            while la @ ind @ + c@ dup 32 == swap 9 == or do ind ind @ 1 + ! end
+            ct-tb-n @
+            with s in
+                ind @ 0 == if "    " ao-hold else la @ ind @ ao-hold end
+                ma @ mn @ ao-hold " " ao-hold oa @ on @ ao-hold
+                ct-tb s @ + ct-tb-n @ s @ - ao-keep
+                ct-tb-n s @ !
+                with ra rn ok in
+                    ok @ if i @ ra @ rn @ ao-set end
+                    ok @
+                end
+            end
+        end
+    end
+end
+
+# i -- j: the first line of code from i on (-1: none)
+word ao-next-code
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-code-line? if i @ ret end
+            i i @ 1 + !
+        end
+        -1
+    end
+end
+
+# r -- addr n: a 64-bit register's name (0 rax ... 15 r15)
+word ao-reg-name
+    match
+        [0] => "rax" [1] => "rbx" [2] => "rcx" [3] => "rdx" [4] => "rsi" [5] => "rdi"
+        [6] => "rbp" [7] => "rsp" [8] => "r8" [9] => "r9" [10] => "r10" [11] => "r11"
+        [12] => "r12" [13] => "r13" [14] => "r14" [_] => "r15"
+    end
+end
+
+# addr n lc -- k: the bytes of a name of at most 8, in lower case when lc
+# is 1, as a number (0: a longer name)
+word ao-key
+    with a n lc in
+        n @ 8 > n @ 0 == or if 0 ret end
+        0
+        n @ for
+            8 shl a @ r@ 1 - + c@ lc @ if ao-lc end bor
+        end
+    end
+end
+
+# k -- v: the facts of a mnemonic of at most 8 letters, by its bytes (as
+# ao-facts has them: its id, 256 when it only writes its first operand's
+# register, 512 when it writes none)
+word ao-mnem-facts
+    match
+        [29794] => 512 [29295] => 261 [6513761] => 256 [6579297] => 259
+        [6581857] => 256 [6714210] => 256 [7500642] => 256 [7368035] => 512
+        [6514020] => 256 [6516329] => 256 [7368042] => 14 [6382956] => 258
+        [7761773] => 257 [7107949] => 11 [6776174] => 256 [7368558] => 524
+        [7630702] => 256 [7368560] => 256 [7628146] => 15 [7106418] => 256
+        [7499634] => 256 [7102835] => 256 [7496051] => 265 [6447731] => 256
+        [7104627] => 263 [7497843] => 264 [6452595] => 260 [3302517] => 16
+        [7499640] => 262 [1819635049] => 10 [1752397168] => 512
+        [1635018099] => 256 [1651795315] => 256 [1668572531] => 256
+        [1702126963] => 256 [1735681395] => 256 [1819567475] => 256
+        [1869899123] => 256 [1937007987] => 256 [2054448499] => 256
+        [1953719668] => 512 [1734894456] => 13 [474181364833] => 17
+        [482671555426] => 256 [418598841699] => 256 [422893808995] => 256
+        [435778710883] => 256 [444368645475] => 256 [465843481955] => 256
+        [495908253027] => 256 [525973024099] => 256 [500068219500] => 256
+        [517333217133] => 256 [517450657645] => 256 [435426714995] => 256
+        [435443492211] => 256 [435527378291] => 256 [435611264371] => 256
+        [427054884211] => 256 [435644818803] => 256 [478594491763] => 256
+        [495774360947] => 256 [525839132019] => 256 [500068219508] => 256
+        [108226320886881] => 18 [111469273247075] => 256
+        [111473568214371] => 256 [111495043050851] => 256
+        [111516517887331] => 256 [111525107821923] => 256
+        [126918270610787] => 256 [134614852005219] => 256
+        [110468495994733] => 256 [128017463537520] => 256
+        [_] => 0
+    end
+end
+
+# k -- r: the 64-bit register (0 rax ... 15 r15) of a register's name of
+# any size, by its bytes in lower case (-1: none)
+word ao-reg-family
+    match
+        [26721] => 0 [27745] => 0 [30817] => 0 [7889253] => 0 [7889266] => 0
+        [26722] => 1 [27746] => 1 [30818] => 1 [7889509] => 1 [7889522] => 1
+        [26723] => 2 [27747] => 2 [30819] => 2 [7889765] => 2 [7889778] => 2
+        [26724] => 3 [27748] => 3 [30820] => 3 [7890021] => 3 [7890034] => 3
+        [26995] => 4 [6910821] => 4 [6910834] => 4 [7104883] => 4 [26980] => 5
+        [7104868] => 5 [6906981] => 5 [6906994] => 5 [28770] => 6
+        [7106658] => 6 [7365221] => 6 [7365234] => 6 [28787] => 7
+        [7369573] => 7 [7369586] => 7 [7106675] => 7 [14450] => 8
+        [6436978] => 8 [6568050] => 8 [7813234] => 8 [14706] => 9
+        [6437234] => 9 [6568306] => 9 [7813490] => 9 [3158386] => 10
+        [1647325554] => 10 [1680879986] => 10 [1999647090] => 10
+        [3223922] => 11 [1647391090] => 11 [1680945522] => 11
+        [1999712626] => 11 [3289458] => 12 [1647456626] => 12
+        [1681011058] => 12 [1999778162] => 12 [3354994] => 13
+        [1647522162] => 13 [1681076594] => 13 [1999843698] => 13
+        [3420530] => 14 [1647587698] => 14 [1681142130] => 14
+        [1999909234] => 14 [3486066] => 15 [1647653234] => 15
+        [1681207666] => 15 [1999974770] => 15
+        [_] => -1
+    end
+end
+
+# k -- r: the register of a 64-bit register's name, by its bytes (-1:
+# none)
+word ao-reg64
+    match
+        [7889266] => 0 [7889522] => 1 [7889778] => 2 [7890034] => 3
+        [6910834] => 4 [6906994] => 5 [7365234] => 6 [7369586] => 7
+        [14450] => 8 [14706] => 9 [3158386] => 10 [3223922] => 11
+        [3289458] => 12 [3354994] => 13 [3420530] => 14 [3486066] => 15
+        [_] => -1
+    end
+end
+
+# k -- flag: a 32-bit register's name, by its bytes (a write clears the
+# upper half)
+word ao-reg32?
+    match
+        [7889253] => 1 [7889509] => 1 [7889765] => 1 [7890021] => 1
+        [6910821] => 1 [6906981] => 1 [7365221] => 1 [7369573] => 1
+        [6568050] => 1 [6568306] => 1 [1680879986] => 1 [1680945522] => 1
+        [1681011058] => 1 [1681076594] => 1 [1681142130] => 1
+        [1681207666] => 1
+        [_] => 0
+    end
+end
+
+
+# addr n -- r: the register of a 64-bit register's name (lower case), -1
+# for none
+word ao-gpr64 0 ao-key ao-reg64 end
+
+# addr n -- flag
+word ao-gpr64? ao-gpr64 0 >= end
+
+# addr n -- flag: a 32-bit register's name (a write clears the upper half)
+word ao-gpr32? 0 ao-key ao-reg32? end
+
+# addr n -- r: the 64-bit register (0 rax ... 15 r15) of a register's name
+# of any size and case, -1 for none
+word ao-family dup 4 > if 2drop -1 ret end 1 ao-key ao-reg-family end
+
+# addr n c -- flag: the byte is in the text
+word ao-has?
+    with a n c in
+        n @ for a @ n @ + r@ - c@ c @ == if 1 ret end end
+        0
+    end
+end
+
+# addr n -- addr' n': without the blanks before
+word ao-ltrim
+    with a n in
+        while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        a @ n @
+    end
+end
+
+# addr n -- k flag: [r12], [r12 + k] or [r12 - k] (qword or no size)
+word ao-stack-cell
+    with a n in
+        a @ n @ "qword" ao-prefix? if n @ 6 >= if a @ 5 + c@ ao-space? else 0 end else 0 end if
+            a @ 5 + n @ 5 - ao-ltrim n swap ! a swap !
+        end
+        n @ 1 < if 0 0 ret end
+        a @ c@ '[' != if 0 0 ret end
+        a @ 1 + n @ 1 - ao-ltrim n swap ! a swap !
+        a @ n @ "r12" ao-prefix? not if 0 0 ret end
+        a @ 3 + n @ 3 - ao-ltrim n swap ! a swap !
+        0
+        with k in
+            n @ 0 > if a @ c@ dup '+' == swap '-' == or else 0 end if
+                a @ c@
+                with sign in
+                    a @ 1 + n @ 1 - ao-ltrim n swap ! a swap !
+                    n @ 0 == if 0 0 ret end
+                    a @ c@ dup '0' < swap '9' > or if 0 0 ret end
+                    while n @ 0 > if a @ c@ dup '0' >= swap '9' <= and else 0 end do
+                        k k @ 10 * a @ c@ '0' - + ! a a @ 1 + ! n n @ 1 - !
+                    end
+                    sign @ '-' == if k 0 k @ - ! end
+                end
+            end
+            a @ n @ ao-ltrim n swap ! a swap !
+            n @ 1 != if 0 0 ret end
+            a @ c@ ']' != if 0 0 ret end
+            k @ 1
+        end
+    end
+end
+
+# addr n -- s: 0 no memory operand, 1 one not a data stack cell, 2 a cell
+# (its offset: ao-cell-k)
+word ao-mem-kind
+    over over '[' ao-has? not if 2drop 0 ret end
+    ao-stack-cell if ao-cell-k swap ! 2 else drop 1 end
+end
+
+# addr n -- v: the digits' value (-1: not digits only)
+word ao-digits
+    0
+    with a n v in
+        n @ 0 == if -1 ret end
+        n @ for
+            a @ n @ + r@ - c@
+            dup '0' < over '9' > or if drop -1 ret end
+            '0' - v v @ 10 * rot + !
+        end
+        v @
+    end
+end
+
+# The facts the rules ask of the instruction read (into its record): the
+# mnemonic's id (1 mov, 2 lea, 3 add, 4 sub, 5 or, 6 xor, 7 shl, 8 shr, 9
+# sar, 10 imul, 11 mul, 12 nop, 13 xchg, 14 jmp, 15 ret, 16 ud2, 17 align,
+# 18 alignb; 256: it only writes its first operand's register, 512: it
+# writes none, 1024: a jump, 2048: a lea naming r12), the first operand's
+# register (and 64-bit register), the second's 64-bit register, what
+# memory the first two name, the second's value (digits only).
+word ao-facts
+    ao-mn @ 8 <= if
+        ao-mb ao-mn @ 0 ao-key ao-mnem-facts
+    else
+        "prefetcht0" ao-m? "prefetchnta" ao-m? bor if 512 else 0 end
+    end
+    ao-jump-mnem? if 1024 bor end
+    dup 255 band 2 == ao-nops @ 1 > and if
+        0
+        ao-nops @ 1 - for ao-nops @ r@ - ao-op ao-names-r12? bor end
+        if 2048 bor end
+    end
+    ao-cur @ 184 + swap !
+    ao-cur @
+    with r in
+        ao-nops @ 0 > if 0 ao-op ao-family 0 ao-op ao-gpr64 0 ao-op ao-mem-kind else -1 -1 0 end
+        r @ 224 + swap ! r @ 200 + swap ! r @ 192 + swap !
+        r @ 216 + ao-cell-k @ !
+        ao-nops @ 1 > if 1 ao-op ao-gpr64 1 ao-op ao-mem-kind 1 ao-op ao-digits else -1 0 -1 end
+        r @ 248 + swap ! r @ 240 + swap ! r @ 208 + swap !
+        r @ 232 + ao-cell-k @ !
+    end
+end
+
+# -- v: the instruction's facts (as ao-facts has them)
+word ao-mid ao-cur @ 184 + @ end
+word ao-id ao-mid 255 band end
+word ao-dw? ao-mid 256 band 0 != end
+word ao-nw? ao-mid 512 band 0 != end
+word ao-fam0 ao-cur @ 192 + @ end
+word ao-g0 ao-cur @ 200 + @ end
+word ao-g1 ao-cur @ 208 + @ end
+# i -- s: what memory operand i (0 or 1) names (see ao-mem-kind)
+word ao-mk 16 * ao-cur @ + 224 + @ end
+# i -- cell: the data stack cell operand i (0 or 1) names
+word ao-cell 16 * ao-cur @ + 216 + @ ao-off @ + end
+word ao-imm1 ao-cur @ 248 + @ end
+
+# -- flag: `add r12, K` or `sub r12, K` read: r12's offset moved by it
+word ao-r12-move?
+    ao-id dup 3 == swap 4 == or ao-nops @ 2 == and not if 0 ret end
+    ao-g0 12 != ao-imm1 0 < or if 0 ret end
+    ao-id 3 == if ao-off ao-off @ ao-imm1 + ! else ao-off ao-off @ ao-imm1 - ! end
+    1
+end
+
+# The labels of the lines (for B).
+word ao-label-table
+    ao-labn 0 !
+    0
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-line ao-label-only if
+                ao-labn @ ao-labcap @ >= if
+                    ao-labcap ao-labcap @ 2 * 64 max !
+                    ao-labs @ if ao-labs @ ao-labcap @ 24 * hrealloc else ao-labcap @ 24 * halloc end
+                    ao-labs swap !
+                end
+                ao-labs @ ao-labn @ 24 * +
+                with na nn r in r @ na @ ! r @ 8 + nn @ ! r @ 16 + i @ ! end
+                ao-labn ao-labn @ 1 + !
+            else
+                2drop
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# addr n -- i: the line of that label (-1: none)
+word ao-label-at
+    with a n in
+        ao-labn @ for
+            ao-labs @ ao-labn @ r@ - 24 * +
+            dup 8 + @ n @ == if dup @ n @ a @ n @ s= if 16 + @ ret end end
+            drop
+        end
+        -1
+    end
+end
+
+# addr n -- addr' n': where a jump to that label ends up, through jmps (a
+# chain that comes round again: the label as it was)
+word ao-resolve
+    with ta tn in
+        ta @ tn @ 0
+        with ca cn hops in
+            begin
+                hops @ 64 >= if ta @ tn @ ret end
+                hops hops @ 1 + !
+                ca @ cn @ ao-label-at
+                dup 0 < if drop break end
+                1 + ao-next-code
+                dup 0 < if drop break end
+                ao-parse-line not if break end
+                ao-id 14 == ao-nops @ 1 == and not if break end
+                0 ao-op ao-label-name? not if break end
+                ao-g0 0 >= if break end
+                0 ao-op cn swap ! ca swap !
+                ca @ cn @ ta @ tn @ s= if break end
+            again
+            ca @ cn @
+        end
+    end
+end
+
+# addr n -- addr' n': a conditional jump's opposite (0 0: none)
+word ao-invert
+    with a n in
+        a @ n @ "je" s= if "jne" ret end a @ n @ "jne" s= if "je" ret end
+        a @ n @ "jz" s= if "jnz" ret end a @ n @ "jnz" s= if "jz" ret end
+        a @ n @ "jg" s= if "jle" ret end a @ n @ "jge" s= if "jl" ret end
+        a @ n @ "jl" s= if "jge" ret end a @ n @ "jle" s= if "jg" ret end
+        a @ n @ "ja" s= if "jbe" ret end a @ n @ "jae" s= if "jb" ret end
+        a @ n @ "jb" s= if "jae" ret end a @ n @ "jbe" s= if "ja" ret end
+        a @ n @ "jo" s= if "jno" ret end a @ n @ "jno" s= if "jo" ret end
+        a @ n @ "js" s= if "jns" ret end a @ n @ "jns" s= if "js" ret end
+        a @ n @ "jp" s= if "jnp" ret end a @ n @ "jnp" s= if "jp" ret end
+        0 0
+    end
+end
+
+# -- flag: the mnemonic read is a jump (j and letters)
+word ao-jump-mnem?
+    ao-mn @ 2 < if 0 ret end
+    ao-mb c@ 'j' != if 0 ret end
+    ao-mn @ 1 - for
+        ao-mb ao-mn @ + r@ - c@ ao-lc dup 'a' < swap 'z' > or if 0 ret end
+    end
+    1
+end
+
+
+
+# -- flag: the instruction read is `lea r, [r]`
+word ao-lea-self?
+    1 ao-op 1 - swap 1 + swap ao-ltrim
+    with ia ilen in
+        0
+        with l in
+            while l @ ilen @ < if ia @ l @ + c@ ao-label-char? else 0 end do l l @ 1 + ! end
+            l @ 0 == if 0 ret end
+            ia @ l @ + ilen @ l @ - ao-ltrim "]" s=
+            0 ao-op ia @ l @ s= and
+        end
+    end
+end
+
+# -- flag: the instruction read goes (A)
+word ao-a-drop?
+    ao-id
+    with id in
+        id @ 1 < id @ 13 > or if 0 ret end
+        id @ 12 == if 1 ao-on? ret end
+        ao-nops @ 1 >= if 0 ao-op ao-gpr32? if 0 ret end end
+        id @ 1 == id @ 13 == or ao-nops @ 2 == and if
+            0 ao-op 1 ao-op s= if 2 ao-on? ret end
+        end
+        id @ 2 == ao-nops @ 2 == and if
+            1 ao-op drop c@ '[' == if
+                2 ao-on? if ao-lea-self? ret end
+                0 ret
+            end
+        end
+        id @ 3 >= id @ 9 <= and ao-nops @ 2 == and if
+            1 "0" ao-op? 1 "0x0" ao-op? or if 4 ao-on? ret end
+        end
+        id @ 10 == id @ 11 == or ao-nops @ 2 == and if
+            1 "1" ao-op? 1 "0x1" ao-op? or if 4 ao-on? ret end
+        end
+        0
+    end
+end
+
+# A: no-ops, self moves, trivial arithmetic (their lines go).
+word ao-rule-a
+    0 0
+    with i k in
+        while i @ ao-ln @ < do
+            i @ ao-parse-line if ao-a-drop? else 0 end
+            if
+                ao-chg 1 !
+            else
+                k @ i @ != if
+                    ao-l @ k @ 16 * + ao-l @ i @ 16 * + 16 memmove
+                    k @ ao-rec i @ ao-rec 256 memmove
+                end
+                k k @ 1 + !
+            end
+            i i @ 1 + !
+        end
+        ao-ln k @ !
+    end
+end
+
+# B: jumps threaded through jmps, a jmp to the next label gone.
+word ao-rule-b
+    ao-label-table
+    0
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-parse-line if ao-mid 1024 band 0 != ao-nops @ 1 == and else 0 end
+            if 0 ao-op ao-label-name? else 0 end
+            if
+                ao-id 14 ==
+                ct-tb-n @
+                with isj s in
+                    # (the mnemonic and target kept: a parse reads over them)
+                    ao-mb ao-mn @ ao-hold 0 ao-op ao-hold
+                    ct-tb s @ + ao-mn @ ct-tb s @ + ao-mn @ + 0 ao-op nip
+                    with ma mn oa on in
+                        8 ao-on? if oa @ on @ ao-resolve else oa @ on @ end
+                        with ta tn in
+                            ta @ tn @ oa @ on @ s= not if
+                                ma @ mn @ ta @ tn @ i @ ao-render drop
+                            end
+                            isj @ if 16 ao-on? else 0 end if
+                                i @ 1 + ao-next-code
+                                dup 0 >= if
+                                    ao-line ao-label-only if ta @ tn @ s= if i @ ao-blank end else 2drop end
+                                else
+                                    drop
+                                end
+                            end
+                        end
+                    end
+                    ct-tb-n s @ !
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# C: code after jmp, ret or ud2, up to the next label.
+word ao-rule-c
+    0 0
+    with i dead in
+        while i @ ao-ln @ < do
+            i @ ao-label? if dead 0 ! end
+            i @ ao-code-line? if
+                i @ ao-parse-line
+                with parsed in
+                    dead @ parsed @ and if 32 ao-on? ao-id 17 < and else 0 end if
+                        i @ ao-blank
+                    else
+                        parsed @ if ao-id dup 14 >= swap 16 <= and if dead 1 ! end end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# D: `jcc L1; jmp L2; L1:` as `jncc L2; L1:`.
+word ao-rule-d
+    64 ao-on? not if ret end
+    0
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-parse-line if ao-mb c@ 'j' == ao-id 14 != and else 0 end
+            if ao-mb ao-mn @ ao-invert nip 0 > ao-nops @ 1 == and else 0 end
+            if 0 ao-op ao-label-name? else 0 end
+            if
+                ct-tb-n @
+                with s in
+                    ao-mb ao-mn @ ao-invert ao-hold 0 ao-op ao-hold
+                    ao-mb ao-mn @ ao-invert nip 0 ao-op nip
+                    with vn ln in
+                        ct-tb s @ + ct-tb s @ + vn @ +
+                        with va la in
+                            i @ 1 + ao-next-code
+                            with j in
+                                j @ 0 >= if j @ ao-parse-line else 0 end
+                                if ao-id 14 == ao-nops @ 1 == and else 0 end
+                                if
+                                    j @ 1 + ao-next-code
+                                    with k2 in
+                                        k2 @ 0 >= if k2 @ ao-line ao-label-only if la @ ln @ s= else 2drop 0 end else 0 end
+                                        if
+                                            va @ vn @ 0 ao-op i @ ao-render if
+                                                j @ ao-blank
+                                                i k2 @ !
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    ct-tb-n s @ !
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# addr n -- flag: a label of the definition's own (L_...), which only its
+# code names
+word ao-own-label?
+    with a n in n @ 2 > if a @ c@ 'L' == a @ 1 + c@ '_' == and else 0 end end
+end
+
+# addr n --: a name onto ct-tb (16 bytes: its address and length)
+word ao-hold-name swap tb-qword tb-qword end
+
+# addr n names count -- flag: the name is among them (16 bytes each)
+word ao-named?
+    with a n r c in
+        c @ for
+            r @ c @ r@ - 16 * +
+            dup 8 + @ n @ == if dup @ n @ a @ n @ s= if drop 1 ret end end
+            drop
+        end
+        0
+    end
+end
+
+# addr n aliases count -- addr' n': the label an alias maps to (0 0: none;
+# 32 bytes each: its name, the next's)
+word ao-alias
+    with a n t c in
+        c @ for
+            t @ c @ r@ - 32 * +
+            dup 8 + @ n @ == if dup @ n @ a @ n @ s= if dup 16 + @ swap 24 + @ ret end end
+            drop
+        end
+        0 0
+    end
+end
+
+# oa on -- count: the labels an operand names (it, or after rel or rip +)
+# onto ct-tb
+word ao-refs-of
+    with oa on in
+        oa @ on @ ao-label-name? if oa @ on @ ao-hold-name 1 ret end
+        0 0
+        with q cnt in
+            while q @ 3 + on @ <= do
+                oa @ q @ + c@ ao-lc 'r' ==
+                if q @ 0 == if 1 else oa @ q @ + 1 - c@ alnum? not end else 0 end
+                if
+                    0
+                    oa @ q @ + on @ q @ - "rel" ao-prefix?
+                    if q @ 3 + on @ < if oa @ q @ + 3 + c@ ao-space? else 0 end else 0 end
+                    if drop q @ 3 + 1 + end
+                    dup 0 == if
+                        oa @ q @ + on @ q @ - "rip" ao-prefix? if
+                            q @ 3 +
+                            with r in
+                                while r @ on @ < if oa @ r @ + c@ ao-space? else 0 end do r r @ 1 + ! end
+                                r @ on @ < if oa @ r @ + c@ '+' == else 0 end if drop r @ 1 + 1 + end
+                            end
+                        end
+                    end
+                    dup if
+                        1 -
+                        with st in
+                            while st @ on @ < if oa @ st @ + c@ ao-space? else 0 end do st st @ 1 + ! end
+                            0
+                            with l in
+                                while st @ l @ + on @ < if oa @ st @ + l @ + c@ ao-label-char? else 0 end do l l @ 1 + ! end
+                                l @ if oa @ st @ + l @ ao-hold-name cnt cnt @ 1 + ! end
+                            end
+                        end
+                    else
+                        drop
+                    end
+                end
+                q q @ 1 + !
+            end
+            cnt @
+        end
+    end
+end
+
+# E: of adjacent labels, one nothing names goes (its users take the next).
+word ao-rule-e
+    0 0 0
+    with i adj pend in
+        while i @ ao-ln @ < adj @ 0 == and do
+            i @ ao-label? if
+                pend @ if adj 1 ! end pend 1 !
+            else
+                i @ ao-code-line? if pend 0 ! end
+            end
+            i i @ 1 + !
+        end
+        adj @ if 128 ao-on? else 0 end not if ret end
+    end
+    ct-tb-n @ 0
+    with s nref in
+        # (the labels named)
+        0
+        with i in
+            while i @ ao-ln @ < do
+                i @ ao-parse-line if
+                    ao-nops @ for
+                        ao-nops @ r@ - ao-op ao-refs-of nref nref @ rot + !
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        # (an alias for each label that goes: its name, the next's)
+        ct-tb-n @ 0
+        with as na in
+            0
+            with i in
+                while i @ ao-ln @ < do
+                    i @ ao-line ao-label-only
+                    with sa sn ok in
+                        ok @ if
+                            i @ 1 +
+                            with j in
+                                while j @ ao-ln @ < if j @ ao-code-line? not else 0 end do j j @ 1 + ! end
+                                j @ ao-ln @ < if
+                                    j @ ao-line ao-label-only
+                                    with da dn dok in
+                                        dok @ if
+                                            sa @ sn @ ao-own-label? if
+                                                sa @ sn @ ct-tb s @ + nref @ ao-named? not
+                                            else 0 end
+                                            if
+                                                sa @ sn @ ao-hold-name da @ dn @ ao-hold-name na na @ 1 + !
+                                                i @ ao-blank
+                                            end
+                                        end
+                                    end
+                                end
+                                i j @ !
+                            end
+                        else
+                            i i @ 1 + !
+                        end
+                    end
+                end
+            end
+            na @ if
+                0
+                with i in
+                    while i @ ao-ln @ < do
+                        i @ ao-parse-line if
+                            ao-nops @ 1 == if 0 ao-op ao-label-name? else 0 end if
+                                0 ao-op 0
+                                with ma mn hops in
+                                    begin
+                                        hops @ 64 >= if break end
+                                        ma @ mn @ ct-tb as @ + na @ ao-alias
+                                        with xa xn in
+                                            xa @ 0 == if break end
+                                            ma xa @ ! mn xn @ !
+                                        end
+                                        hops hops @ 1 + !
+                                    again
+                                    ma @ mn @ 0 ao-op s= not if
+                                        ct-tb-n @
+                                        with s2 in
+                                            ao-mb ao-mn @ ao-hold
+                                            ct-tb s2 @ + ao-mn @ ma @ mn @ i @ ao-render drop
+                                            ct-tb-n s2 @ !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+        ct-tb-n s @ !
+    end
+end
+
+# The cells held forgotten, r12's offset 0 again.
+word ao-cells-reset ao-off 0 ! ao-celln 0 ! end
+
+# cell -- rec|0: the cell's record
+word ao-cell-find
+    with c in
+        ao-celln @ for
+            ao-cells @ ao-celln @ r@ - 32 * +
+            dup @ c @ == if ret end
+            drop
+        end
+        0
+    end
+end
+
+# rec --: a cell's record gone
+word ao-cell-remove
+    dup dup 32 + ao-cells @ ao-celln @ 32 * + 2 pick 32 + - memmove
+    drop
+    ao-celln ao-celln @ 1 - !
+end
+
+# cell --: no register holds it
+word ao-cell-drop ao-cell-find dup if ao-cell-remove else drop end end
+
+# cell -- rec: the cell's record, made when there is none (0: no room)
+word ao-cell-rec
+    with c in
+        c @ ao-cell-find dup if ret end
+        drop
+        ao-celln @ 256 >= if 0 ret end
+        ao-cells @ ao-celln @ 32 * + dup c @ ! dup 8 + 0 !
+        ao-celln ao-celln @ 1 + !
+    end
+end
+
+# cell reg --: only that register holds it
+word ao-cell-set
+    with c r in
+        c @ ao-cell-rec
+        dup if dup 8 + 1 ! 16 + r @ c! else drop end
+    end
+end
+
+# reg --: what it held forgotten
+word ao-forget
+    with r in
+        0
+        with i in
+            while i @ ao-celln @ < do
+                ao-cells @ i @ 32 * +
+                with c in
+                    0 0
+                    with k j in
+                        while j @ c @ 8 + @ < do
+                            c @ 16 + j @ + c@
+                            dup r @ != if c @ 16 + k @ + swap c! k k @ 1 + ! else drop end
+                            j j @ 1 + !
+                        end
+                        c @ 8 + k @ !
+                        k @ 0 == if c @ ao-cell-remove else i i @ 1 + ! end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n -- r: a 64-bit register other than r12 and rsp (-1: not one)
+word ao-plain-reg ao-gpr64 dup 12 == over 7 == or if drop -1 end end
+
+# rec dst i --: a load of the cell into dst (line i), the cell held by a
+# register: a move from it, or nothing when dst holds it
+word ao-forward
+    with c dst i in
+        0 0
+        with same j in
+            while j @ c @ 8 + @ < do
+                c @ 16 + j @ + c@ dst @ == if same 1 ! end
+                j j @ 1 + !
+            end
+            same @ if i @ ao-blank ret end
+        end
+        c @ @
+        ct-tb-n @
+        with cell s in
+            dst @ ao-reg-name ao-hold ", " ao-hold c @ 16 + c@ ao-reg-name ao-hold
+            "mov" ct-tb s @ + ct-tb-n @ s @ - i @ ao-render drop
+            ct-tb-n s @ !
+            dst @ ao-forget
+            cell @ ao-cell-find
+            dup if
+                dup 8 + @ 16 < if dup 16 + over 8 + @ + dst @ c! dup 8 + dup @ 1 + ! end
+            end
+            drop
+        end
+    end
+end
+
+# i --: F's view of line i
+word ao-f-line
+    with i in
+        i @ ao-parse-line not if
+            i @ ao-code-line? if ao-cells-reset end ret
+        end
+        ao-r12-move? if ret end
+        ao-id 1 == ao-nops @ 2 == and if ao-g0 dup 12 == over 7 == or if drop -1 end else -1 end
+        dup 0 >= if 1 ao-mk 2 == else 0 end
+        with dst ok in
+            ok @ if
+                1 ao-cell
+                with cell in
+                    cell @ ao-cell-find
+                    dup if dup 8 + @ 0 > else 0 end if dst @ i @ ao-forward ret end
+                    drop
+                    dst @ ao-forget
+                    cell @ dst @ ao-cell-set
+                    ret
+                end
+            end
+        end
+        ao-dw? not if ao-nw? not if ao-cells-reset end ret end
+        ao-fam0
+        with fam in
+            fam @ 0 >= if
+                fam @ 12 == if ao-cells-reset ret end
+                fam @ ao-forget ret
+            end
+        end
+        0 ao-mk
+        with mk in
+            mk @ 0 == if ao-cells-reset ret end
+            mk @ 1 == if ao-celln 0 ! ret end
+        end
+        0 ao-cell
+        ao-id 1 == ao-nops @ 2 == and if ao-g1 dup 12 == over 7 == or if drop -1 end else -1 end
+        dup 0 >= if ao-cell-set else drop ao-cell-drop end
+    end
+end
+
+# F: loads of data stack cells a register holds.
+word ao-rule-f
+    256 ao-on? not if ret end
+    ao-cells-reset
+    0
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-f-line
+            i i @ 1 + !
+        end
+    end
+end
+
+# addr n -- flag: an operand naming r12 (in any case)
+word ao-names-r12?
+    with oa on in
+        0
+        with q in
+            while q @ 3 + on @ <= do
+                oa @ q @ + on @ q @ - "r12" ao-prefix? if 1 ret end
+                q q @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+# i --: G's view of line i
+word ao-g-line
+    with i in
+        i @ ao-parse-line not if
+            i @ ao-code-line? if ao-cells-reset end ret
+        end
+        ao-r12-move? if ret end
+        ao-dw? not ao-nw? not and if ao-cells-reset ret end
+        ao-dw? ao-nops @ 0 > and if ao-fam0 12 == if ao-cells-reset ret end end
+        ao-id 1 == ao-nops @ 2 == and if
+            1 ao-mk 0 == if ao-g1 0 >= 0 ao-op "qword" ao-prefix? or else 0 end
+        else 0 end
+        if 0 ao-mk 2 == else 0 end
+        if
+            0 ao-cell
+            with cell in
+                cell @ ao-cell-find
+                dup if
+                    dup 16 + @ ao-blank
+                    16 + i @ !
+                else
+                    drop
+                    cell @ ao-cell-rec dup if 16 + i @ ! else drop end
+                end
+            end
+            ret
+        end
+        ao-id 2 == if
+            ao-mid 2048 band if ao-celln 0 ! end
+            ret
+        end
+        ao-nops @ for
+            ao-nops @ r@ -
+            with o in
+                o @ 2 < if
+                    o @ ao-mk
+                    dup 2 == if drop o @ ao-cell ao-cell-drop else 1 == if ao-celln 0 ! end end
+                else
+                    o @ ao-op ao-mem-kind
+                    dup 2 == if drop ao-cell-k @ ao-off @ + ao-cell-drop else 1 == if ao-celln 0 ! end end
+                end
+            end
+        end
+    end
+end
+
+# G: stores to data stack cells stored again before anything reads them.
+word ao-rule-g
+    512 ao-on? not if ret end
+    ao-cells-reset
+    0
+    with i in
+        while i @ ao-ln @ < do
+            i @ ao-g-line
+            i i @ 1 + !
+        end
+    end
+end
+
+# addr n -- flag: the first word is a data directive (db, resq, equ, ...),
+# which stays on its label's line
+word ao-data-word?
+    with a n in
+        0
+        with k in
+            while k @ n @ < if a @ k @ + c@ ao-space? not else 0 end do k k @ 1 + ! end
+            k @ 0 == k @ 6 > or if 0 ret end
+            ct-tb-n @
+            with s in
+                k @ for a @ k @ + r@ - c@ ao-lc tb-byte end
+                ct-tb s @ + k @
+                ct-tb-n s @ !
+            end
+        end
+        with w m in
+            w @ m @ "db" s= w @ m @ "dw" s= or w @ m @ "dd" s= or w @ m @ "dq" s= or w @ m @ "dt" s= or
+            w @ m @ "do" s= or w @ m @ "dy" s= or w @ m @ "dz" s= or w @ m @ "resb" s= or w @ m @ "resw" s= or
+            w @ m @ "resd" s= or w @ m @ "resq" s= or w @ m @ "rest" s= or w @ m @ "reso" s= or
+            w @ m @ "resy" s= or w @ m @ "resz" s= or w @ m @ "equ" s= or w @ m @ "times" s= or
+            w @ m @ "incbin" s= or
+        end
+    end
+end
+
+# addr n --: a line read (ao-l has room for it)
+word ao-push-line
+    with a n in
+        ao-l @ ao-ln @ 16 * + dup a @ ! 8 + n @ !
+        ao-ln @ ao-rec 0 !
+        ao-ln ao-ln @ 1 + !
+    end
+end
+
+# addr n -- flag: `label: code` (or `label: ; comment`) as two lines, the
+# label alone on the first (0: not such a line)
+word ao-split-line
+    with a n in
+        a @ n @ ':' ao-has? not if 0 ret end
+        0
+        with st in
+            while st @ n @ < if a @ st @ + c@ ao-space? else 0 end do st st @ 1 + ! end
+            st @
+            with e in
+                while e @ n @ < if a @ e @ + c@ ao-label-char? else 0 end do e e @ 1 + ! end
+                e @ st @ > e @ n @ < and if a @ e @ + c@ ':' == else 0 end not if 0 ret end
+                e @ 1 +
+                with r in
+                    while r @ n @ < if a @ r @ + c@ ao-space? else 0 end do r r @ 1 + ! end
+                    r @ n @ >= if 0 ret end
+                    a @ r @ + c@ ';' != if a @ r @ + n @ r @ - ao-data-word? if 0 ret end end
+                    n @
+                    with t in
+                        while t @ r @ > if a @ t @ + 1 - c@ ao-space? else 0 end do t t @ 1 - ! end
+                        ct-tb-n @
+                        with s in
+                            "    " ao-hold a @ r @ + t @ r @ - ao-hold
+                            ct-tb s @ + ct-tb-n @ s @ - ao-keep
+                            ct-tb-n s @ !
+                            with xa xn ok in
+                                ok @ not if 0 ret end
+                                a @ e @ 1 + ao-push-line
+                                xa @ xn @ ao-push-line
+                                1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# addr n --: a line of the region
+word ao-add-line
+    ao-ln @ 2 + ao-lcap @ > if
+        ao-lcap ao-lcap @ 2 * 1024 max !
+        ao-l @ if ao-l @ ao-lcap @ 16 * hrealloc else ao-lcap @ 16 * halloc end
+        ao-l swap !
+        ao-pc @ if ao-pc @ ao-lcap @ 256 * hrealloc else ao-lcap @ 256 * halloc end
+        ao-pc swap !
+    end
+    over over ao-split-line if 2drop else ao-push-line end
+end
+
+# start --: the pass over the output from start to its end (a definition's
+# code)
+word ao-region
+    opt-o0 @ opt-noasm @ or if drop ret end
+    obuf @ swap + obuf @ on @ +
+    with p e in
+        p @ e @ >= if ret end
+        ao-ln 0 !
+        e @ p @ - 2 * 65536 +
+        dup ao-acap @ > if
+            ao-a @ if ao-a @ hfree end
+            ao-acap over ! dup halloc ao-a swap !
+        end
+        drop
+        ao-an 0 !
+        ao-cells @ 0 == if ao-cells 256 32 * halloc ! end
+        p @
+        with q in
+            while q @ e @ < do
+                q @ e @ line-end
+                with t in
+                    q @ t @ q @ - ao-add-line
+                    q t @ 1 + !
+                end
+            end
+        end
+        0
+        with round in
+            while round @ 10 < do
+                ao-chg 0 !
+                ao-rule-a ao-rule-b ao-rule-c ao-rule-d ao-rule-e ao-rule-f ao-rule-g
+                ao-chg @ 0 == if break end
+                round round @ 1 + !
+            end
+        end
+        # (written back, a run of blank lines one)
+        p @ obuf @ -
+        with dst in
+            0 0
+            with i blank in
+                ct-tb-n @
+                with s in
+                    while i @ ao-ln @ < do
+                        i @ ao-line
+                        with a n in
+                            a @ n @ ao-code? not if a @ n @ ao-trim nip 0 == else 0 end if
+                                blank blank @ 1 + !
+                                blank @ 1 > if 1024 ao-on? else 0 end not if a @ n @ ao-hold "\n" ao-hold end
+                            else
+                                blank 0 !
+                                a @ n @ ao-hold "\n" ao-hold
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                    obuf @ dst @ + ct-tb s @ + ct-tb-n @ s @ - memmove
+                    on dst @ ct-tb-n @ s @ - + !
+                    ct-tb-n s @ !
+                end
+            end
+        end
     end
 end
 

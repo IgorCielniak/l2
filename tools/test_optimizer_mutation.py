@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mutation testing of the optimizer: every rule must be pinned by a test.
 
-    test_optimizer_mutation.py [--compiler python|l2c|both] [RULE...]
+    test_optimizer_mutation.py [--compiler python|l2c|both|PATH] [RULE...]
 
 For each rule of the peephole passes and the asm text pass (their names:
 l2_main.OPT_RULE_NAMES), the programs with an .asm.golden file are compiled
@@ -10,6 +10,10 @@ the asm of some program's words (tools/golden_asm.py) then differs from its
 golden file.  Without any rule turned off every program must match its
 golden file (run `python3 test.py --update` after a deliberate codegen
 change).  Exits 1 when a rule is not covered, listing it.
+
+--compiler PATH runs another compiler of l2c's command line (such as
+selfhost's l2s): a program it does not compile to its golden file is
+listed, and the rules are then tried on the programs it does.
 """
 
 from __future__ import annotations
@@ -49,8 +53,10 @@ def word_asm(compiler: str, source: Path, disabled: str, tmp: Path) -> Optional[
     out = tmp / f"{key}.asm"
     if compiler == "python":
         cmd = [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
-    else:
+    elif compiler == "l2c":
         cmd = [str(ROOT / "build" / "l2c")]
+    else:
+        cmd = [str(Path(compiler).resolve())]
     cmd += [str(source), "--no-cache", "--emit-asm", "-o", str(out), "--temp-dir", str(tmp / key),
             *compile_flags(source)]
     env = dict(os.environ)
@@ -73,8 +79,9 @@ def run(compiler: str, rules: Sequence[str], programs: Sequence[Path], tmp: Path
             if text != golden[program]:
                 problems.append(f"{program.relative_to(ROOT)}: does not match its .asm.golden "
                                 f"(update it with test.py --update)")
-        if problems:
+        if problems and compiler in ("python", "l2c"):
             return problems, []
+        programs = [p for p, text in zip(programs, base) if text == golden[p]]
         jobs = [(rule, program) for rule in rules for program in programs]
         results = list(pool.map(lambda job: word_asm(compiler, job[1], job[0], tmp), jobs))
     changed: Dict[str, bool] = {rule: False for rule in rules}
@@ -86,7 +93,8 @@ def run(compiler: str, rules: Sequence[str], programs: Sequence[Path], tmp: Path
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--compiler", choices=("python", "l2c", "both"), default="both")
+    parser.add_argument("--compiler", default="both",
+                        help="python, l2c, both, or the path of a compiler of l2c's command line")
     parser.add_argument("rules", nargs="*", help="only these rules (default: all)")
     args = parser.parse_args(argv)
     import l2_main
@@ -108,7 +116,8 @@ def main(argv: Sequence[str]) -> int:
                 print(f"{compiler}: {problem}")
             if problems:
                 failed = True
-                continue
+                if compiler in ("python", "l2c"):
+                    continue
             print(f"{compiler}: {len(rules) - len(uncovered)}/{len(rules)} rules covered by "
                   f"{len(programs)} golden programs")
             for rule in uncovered:

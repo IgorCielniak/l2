@@ -40699,10 +40699,8 @@ word rc-compute
         op @ 33 == if a @ b @ rc-unsigned <= 1 ret end
         op @ 34 == if a @ b @ rc-unsigned >= 1 ret end
         op @ 35 == op @ 36 == or if
-            # (a negative operand, as a large unsigned one, is left to the
-            # program)
-            b @ 0 <= a @ 0 < or if 0 0 ret end
-            op @ 35 == if a @ b @ / else a @ b @ % end 1 ret
+            b @ 0 == if 0 0 ret end
+            op @ 35 == if a @ b @ u/ else a @ b @ u% end 1 ret
         end
         op @ 37 == if a @ b @ rc-unsigned < if a @ else b @ end 1 ret end
         op @ 38 == if a @ b @ rc-unsigned > if a @ else b @ end 1 ret end
@@ -44339,8 +44337,8 @@ end
 # REX prefix, ah to bh cannot have one
 word oa-bytereg
     with op rex need in
-        op @ @ 'r' == op @ 8 + @ 1 == and op @ 16 + @ 4 >= and op @ 16 + @ 7 <= and if need 1 ! end
-        op @ @ 'h' == rex @ need @ or and if "ah/bh/ch/dh with a REX prefix" oa-fail end
+        op @ @ 'r' == op @ 8 + @ 1 == and op @ 16 + @ 4 >= and op @ 16 + @ 7 <= and if need @ 1 ! end
+        op @ @ 'h' == rex @ need @ @ or and if "ah/bh/ch/dh with a REX prefix" oa-fail end
     end
 end
 
@@ -46524,11 +46522,23 @@ word oa-getenv
         argv argc 1 + 8 * +
         begin
             dup @ dup 0 == if nip ret end
-            dup n @ + c@ '=' == if
-                dup a @ n @ memeq if nip n @ + 1 + ret end
-            end
+            dup a @ n @ env-named? if nip n @ + 1 + ret end
             drop 8 +
         again
+    end
+end
+
+# var a n -- flag: the variable (NAME=value) is named by the n bytes at a
+# (its bytes read up to the first that differs: a variable shorter than
+# the name may end the stack's memory)
+word env-named?
+    with v a n in
+        0
+        while dup n @ < do
+            v @ over + c@ a @ 2 pick + c@ != if drop 0 ret end
+            1 +
+        end
+        v @ swap + c@ '=' ==
     end
 end
 

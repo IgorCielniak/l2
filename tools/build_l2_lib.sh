@@ -38,8 +38,15 @@ cc -O2 -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"${ROOT_DIR}\" -c "${ROOT_DIR}/ma
 cc -shared -o "${BUILD_DIR}/libl2.so" "${BUILD_DIR}/l2_shared.o" -ldl
 
 # main.c's compiler as a program (tools/c_compile_parity.py compares what it
-# builds with the Python compiler's programs).
-cc -O2 -rdynamic -o "${BUILD_DIR}/l2c" "${ROOT_DIR}/tools/l2c_main.c" "${BUILD_DIR}/l2_shared.o" -ldl -lm
+# builds with the Python compiler's programs), with keystone linked in when
+# tools/build_keystone_static.sh has built tools/vendor/libkeystone.a (as the
+# Makefile links it: main.c refers to its functions weakly).
+KS_LINK=()
+if [[ -f "${VENDOR_DIR}/libkeystone.a" ]]; then
+    KS_LINK=(-Wl,-u,ks_open,-u,ks_close,-u,ks_asm,-u,ks_free,-u,ks_errno,-u,ks_strerror,-u,ks_option
+             "${VENDOR_DIR}/libkeystone.a" -lstdc++)
+fi
+cc -O2 -rdynamic -o "${BUILD_DIR}/l2c" "${ROOT_DIR}/tools/l2c_main.c" "${BUILD_DIR}/l2_shared.o" "${KS_LINK[@]}" -ldl -lm
 
 # Backwards-compat symlinks so consumers that still reference libl2eval
 # continue to link successfully.

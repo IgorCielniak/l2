@@ -27,6 +27,13 @@ SHARE := $(PREFIX)/share/l2
 # install's COMMIT file).
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
+# Keystone linked into l2c when tools/build_keystone_static.sh has built
+# it (the ks_* functions pulled in by name: main.c refers to them weakly,
+# and libl2 loads libkeystone.so instead).
+KS_STATIC := $(wildcard tools/vendor/libkeystone.a)
+KS_UNDEF := -Wl,-u,ks_open,-u,ks_close,-u,ks_asm,-u,ks_free,-u,ks_errno,-u,ks_strerror,-u,ks_option
+KS_LINK := $(if $(KS_STATIC),$(KS_UNDEF) $(KS_STATIC) -lstdc++)
+
 all: $(BUILD)/l2c $(BUILD)/libl2.a $(BUILD)/libl2.so
 
 $(BUILD):
@@ -45,8 +52,8 @@ $(BUILD)/libl2.a: $(BUILD)/l2_static.o
 	rm -f $@
 	ar rcs $@ $<
 
-$(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o
-	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o -ldl -lm
+$(BUILD)/l2c: tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_STATIC)
+	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/l2_shared.o $(KS_LINK) -ldl -lm
 
 # The installed build looks for the stdlib in $(SHARE), compiled in: the
 # stamp holds it and changes with PREFIX, so another prefix rebuilds it.
@@ -69,8 +76,8 @@ $(BUILD)/install/libl2.a: $(BUILD)/install/l2_static.o
 	rm -f $@
 	ar rcs $@ $<
 
-$(BUILD)/install/l2c: tools/l2c_main.c $(BUILD)/install/l2_shared.o
-	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/install/l2_shared.o -ldl -lm
+$(BUILD)/install/l2c: tools/l2c_main.c $(BUILD)/install/l2_shared.o $(KS_STATIC)
+	$(CC) $(CFLAGS) -rdynamic -o $@ tools/l2c_main.c $(BUILD)/install/l2_shared.o $(KS_LINK) -ldl -lm
 
 $(BUILD)/install/libl2.pc: $(BUILD)/install/share.stamp
 	mkdir -p $(BUILD)/install
@@ -86,7 +93,7 @@ asan: | $(BUILD)
 	$(CC) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fPIC -DL2_AS_LIBRARY \
 	    -DL2_SOURCE_ROOT=\"$(ROOT)\" -c main.c -o $(BUILD)/asan/l2_shared.o
 	$(CC) -O1 -g -fsanitize=address,undefined -rdynamic -o $(BUILD)/asan/l2c tools/l2c_main.c \
-	    $(BUILD)/asan/l2_shared.o -ldl -lm
+	    $(BUILD)/asan/l2_shared.o $(KS_LINK) -ldl -lm
 
 warnings:
 	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only main.c

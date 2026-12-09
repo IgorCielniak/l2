@@ -39,6 +39,9 @@ ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
 LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
+# keystone as a static library (tools/build_keystone_static.sh): l2c links it,
+# and l2s (finding it through -I ROOT) links it into its helper
+KEYSTONE_A = ROOT / "tools" / "vendor" / "libkeystone.a"
 # (l2s.sl's options for its assembly on stdout, instead of the program)
 ASM_STDOUT = ["--emit-asm", "-o", "-"]
 
@@ -1072,7 +1075,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "tests/general/fn_typecheck_fail.sl", "tests/ct/ct_set_body_parse_error.sl",
             "tests/ct/compile_error_recovery_in_block.sl", "tests/ct/ct_handler_immediate.sl",
             "tests/ct/ct_handler_leftover_once.sl", "tests/macros/macro_variadic_args.sl",
-            "tests/macros/quotation_unquote_unclosed.sl", "extra_tests/fn_dsl_test.sl"))]
+            "tests/macros/quotation_unquote_unclosed.sl", "extra_tests/fn_dsl_test.sl",
+            *(("tests/ct/ct_asm_invalid_instruction.sl",) if KEYSTONE_A.exists() else ())))]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
@@ -1093,8 +1097,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         """The suite's programs l2c rejects: l2s's report is the one their
         .compile.expected file holds (with the places l2c's error recovery
         goes on from), but for those l2s does not take."""
-        others = {"ct_asm_invalid_instruction",     # (keystone's message)
-                  "ctvm_leak_check_fail"}           # (test_leak_check)
+        others = {"ctvm_leak_check_fail"}           # (test_leak_check)
+        if not KEYSTONE_A.exists():
+            others.add("ct_asm_invalid_instruction")    # (keystone's message)
         for meta in sorted((ROOT / "tests").glob("**/*.meta.json")):
             info = json.loads(meta.read_text())
             source = meta.with_name(meta.name.replace(".meta.json", ".sl"))
@@ -1108,6 +1113,46 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 report = result.stderr.replace(f"{source.parent}/", "").replace(f"{ROOT}/", "")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(report.strip(), expected.read_text().strip())
+
+    def test_ct_asm_keystone(self) -> None:
+        """With the static keystone, l2s assembles the :asm words compile-time
+        code runs as l2c does (the text l2c gives keystone: [rel X] places
+        resolved, `SIZE [` as `SIZE ptr [`): the same values, and nasm runs
+        only to build the helper."""
+        if not KEYSTONE_A.exists():
+            self.skipTest("no tools/vendor/libkeystone.a (tools/build_keystone_static.sh)")
+        (self.tmp / "ks.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            :asm twice {
+                mov rax, [r12]   ; the top
+                add rax, rax
+                mov qword [r12], rax
+            } ;
+            :asm keep {
+                lea rax, [rel persistent]
+                mov qword [rax], 7
+                mov rbx, [rel persistent + 0]
+                mov [r12], rbx
+            } ;
+            word k 21 twice 5 keep + end
+            word show k int>string ct-diagnostic-note end
+            compile-time show
+            word main 0 end
+            """))
+        fake = self.tmp / "fakebin"
+        fake.mkdir(exist_ok=True)
+        log = self.tmp / "nasm.log"
+        nasm = shutil.which("nasm")
+        (fake / "nasm").write_text(f'#!/bin/sh\necho "$*" >> {log}\nexec {nasm} "$@"\n')
+        (fake / "nasm").chmod(0o755)
+        expected = subprocess.run([str(L2C), "--no-cache", "ks.sl", "--no-artifact"], cwd=self.tmp,
+                                  capture_output=True, text=True)
+        actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT), "-I", str(ROOT / "stdlib"), "ks.sl",
+                                 "--no-artifact"], cwd=self.tmp, capture_output=True, text=True,
+                                env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"})
+        self.assertIn("note[ct-note-raised]: 49", expected.stderr)
+        self.assertEqual((actual.returncode, actual.stderr), (expected.returncode, expected.stderr))
+        self.assertEqual(len(log.read_text().splitlines()), 1, log.read_text())
 
     def test_stdin(self) -> None:
         result = self.boot.compile(self.boot.stage1, self.SOURCE, ":asm nop { } ;\nword main nop 3 end\n")

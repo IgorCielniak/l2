@@ -19,7 +19,11 @@ make                           # the same through the Makefile
 ```
 
 The script also fetches a prebuilt `libkeystone.so` into `tools/vendor/` (set
-`L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`. Other Makefile
+`L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`.
+`tools/build_keystone_static.sh` builds keystone from its source as
+`tools/vendor/libkeystone.a` (cmake and ninja come from a temporary virtualenv
+when they are missing); with it, both builds link keystone into `l2c`, which then
+loads no library to assemble, and `selfhost/l2s` links it into its helper. Other Makefile
 targets:
 
 | Target | Does |

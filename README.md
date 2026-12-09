@@ -1306,6 +1306,13 @@ etc.) works out of the box with **no system Keystone install required**
 download (JIT will then be disabled at runtime unless a system copy is
 already available).
 
+`tools/build_keystone_static.sh` builds keystone as a static library,
+`tools/vendor/libkeystone.a` (from its source; keystone is GPLv2, so it is
+built locally, not kept in the repository). When it is there, the build script
+and `make` link it into `l2c`, which then uses it before looking for
+`libkeystone.so` (`L2_KEYSTONE_PATH` still overrides it); `libl2` keeps loading
+the shared library.
+
 A C or Python host links `libl2.so`. `libl2.a` is meant for L2 programs
 (`-lbuild/libl2.a`, as in the examples below): it expects the runtime an L2 program
 brings (its stacks), so a C program cannot link it alone.

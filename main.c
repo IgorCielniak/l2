@@ -53042,6 +53042,20 @@ typedef struct {
 
 static l2_ks_state_t g_ks_state = {0};
 
+/* Keystone linked in (tools/build_keystone_static.sh builds
+ * tools/vendor/libkeystone.a, which the Makefile links into l2c): its
+ * functions, used before any library is looked for.  Weak, so a build
+ * without it (libl2, which programs link) finds them null and loads the
+ * shared library instead. */
+extern int ks_open(l2_ks_arch_t arch, int mode, l2_ks_engine_t **ks) __attribute__((weak));
+extern int ks_close(l2_ks_engine_t *ks) __attribute__((weak));
+extern int ks_asm(l2_ks_engine_t *ks, const char *string, uint64_t address, unsigned char **encoding,
+                  size_t *encoding_size, size_t *stat_count) __attribute__((weak));
+extern void ks_free(unsigned char *p) __attribute__((weak));
+extern int ks_errno(l2_ks_engine_t *ks) __attribute__((weak));
+extern const char *ks_strerror(int err) __attribute__((weak));
+extern int ks_option(l2_ks_engine_t *ks, int type, size_t value) __attribute__((weak));
+
 static const char *l2_ks_lib_candidates[] = {
     /* system fallbacks: use whatever the loader finds on default paths */
     "libkeystone.so.0",
@@ -53122,6 +53136,22 @@ static int l2_ks_init_probe(void) {
 
     const char *env_path = getenv("L2_KEYSTONE_PATH");
     void *h = NULL;
+    if ((!env_path || !*env_path) && ks_open && ks_close && ks_asm && ks_free) {
+        g_ks_state.open_fn     = ks_open;
+        g_ks_state.close_fn    = ks_close;
+        g_ks_state.asm_fn      = ks_asm;
+        g_ks_state.free_fn     = ks_free;
+        g_ks_state.errno_fn    = ks_errno;
+        g_ks_state.strerror_fn = ks_strerror;
+        g_ks_state.option_fn   = ks_option;
+        if (ks_open(L2_KS_ARCH_X86, L2_KS_MODE_64, &g_ks_state.engine) == 0 && g_ks_state.engine) {
+            g_ks_state.available = 1;
+            return 1;
+        }
+        fprintf(stderr, "[warn] l2_jit: ks_open of the linked keystone failed\n");
+        memset(&g_ks_state, 0, sizeof(g_ks_state));
+        g_ks_state.probed = 1;
+    }
     if (env_path && *env_path) {
         h = dlopen(env_path, RTLD_NOW | RTLD_LOCAL);
         if (!h) {

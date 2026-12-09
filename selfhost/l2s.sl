@@ -21495,6 +21495,379 @@ word asm-init
     end
 end
 
+inline word ks-lib 0x200017b0 end       # the static keystone (a string; 0: not
+                                        # looked for, -1: none)
+inline word ks-on 0x200017b8 end        # the helper assembles with keystone
+
+# ---- :asm words at compile time through keystone -----------------------------
+#
+# l2c assembles the :asm body compile-time code runs with keystone (linked
+# into it, or loaded); l2s does too when tools/vendor/libkeystone.a is found
+# (ks-find): its helper is linked with it and writes the bytes into l2s's
+# memory, where they run.  The text is l2c's: the extern lines left out,
+# each [rel X] replaced by X's address, `SIZE [` as `SIZE ptr [`, comments
+# left out, and a ret after it.  A body keystone does not take that way (a
+# symbol it does not know, a call) is assembled by nasm, as without
+# keystone; one with an instruction keystone rejects is l2c's error.
+
+# k -- addr n: a size's name (5 qword, 4 dword, 3 word, 2 byte, 1 tword)
+word ks-size-name
+    match
+        [5] => "qword" [4] => "dword" [3] => "word" [2] => "byte" [_] => "tword"
+    end
+end
+
+# k -- addr n: a scratch register (9 r11 .. 1 rbx, l2c's order)
+word ks-reg
+    match
+        [9] => "r11" [8] => "r10" [7] => "r9" [6] => "r8" [5] => "rsi" [4] => "rdi"
+        [3] => "rdx" [2] => "rcx" [_] => "rbx"
+    end
+end
+
+# addr end -- n: the number written there, as strtoll reads it (a sign,
+# 0x hexadecimal, a leading 0 octal)
+word ks-int
+    0 1 10
+    with p e v sg base in
+        while p @ e @ < if p @ c@ 32 == else 0 end do p p @ 1 + ! end
+        p @ e @ < if p @ c@ '-' == else 0 end if
+            sg -1 ! p p @ 1 + !
+        else
+            p @ e @ < if p @ c@ '+' == else 0 end if p p @ 1 + ! end
+        end
+        p @ 1 + e @ < if p @ c@ '0' == p @ 1 + c@ 32 bor 'x' == and else 0 end if
+            base 16 ! p p @ 2 + !
+        else
+            p @ e @ < if p @ c@ '0' == else 0 end if base 8 ! end
+        end
+        begin
+            p @ e @ >= if break end
+            p @ c@
+            with c in
+                c @ '0' >= c @ '9' <= and if
+                    c @ '0' -
+                else
+                    c @ 32 bor 'a' >= c @ 32 bor 'f' <= and if c @ 32 bor 'a' - 10 + else 99 end
+                end
+            end
+            dup base @ >= if drop break end
+            v @ base @ * + v swap !
+            p p @ 1 + !
+        again
+        v @ sg @ *
+    end
+end
+
+# addr n -- addr' n': the first of l2c's scratch registers the line does
+# not name (0 0: none)
+word ks-scratch
+    with a n in
+        0 0
+        9 for
+            dup 0 == if
+                a @ n @ r@ ks-reg has-text? not if drop drop r@ ks-reg end
+            end
+        end
+    end
+end
+
+# start end -- flag: the line put in the text being made, its [rel X] (if
+# it has one before its comment) as l2c resolves it: `lea R, [rel X]` as
+# `mov R, ADDRESS`, another instruction through a scratch register pushed
+# around it (0: X is not known, or no register is free)
+word ks-rel-line
+    0 0
+    with p q rel cm in
+        p @
+        with c in
+            while c @ q @ < do
+                cm @ 0 == if c @ c@ ';' == if cm c @ ! end end
+                rel @ 0 == if c @ 5 + q @ <= if c @ 5 "[rel " s= if rel c @ ! end end end
+                c c @ 1 + !
+            end
+        end
+        rel @ 0 == if 1 else cm @ if rel @ cm @ > else 0 end end if
+            p @ q @ p @ - tb-append "\n" tb-append 1 ret
+        end
+        rel @ 5 + rel @ 0 0 0
+        with x cl ss se off in
+            while cl @ q @ < if cl @ c@ ']' != else 0 end do cl cl @ 1 + ! end
+            cl @ q @ >= if 0 ret end
+            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
+            ss x @ !
+            while x @ cl @ < if x @ c@ 32 != x @ c@ '+' != and x @ c@ '-' != and else 0 end do x x @ 1 + ! end
+            se x @ !
+            while x @ cl @ < if x @ c@ 32 == else 0 end do x x @ 1 + ! end
+            x @ cl @ < if x @ c@ '+' == x @ c@ '-' == or else 0 end if
+                x @ c@ '-' ==
+                x @ 1 + cl @ ks-int
+                swap if 0 swap - end off swap !
+            end
+            ss @ se @ ss @ - sym-find
+            dup 0 == if drop 0 ret end
+            off @ +
+            with v in
+                p @
+                with t in
+                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
+                    q @ t @ - 4 >= if t @ 3 "lea" s= t @ 3 + c@ dup 32 == swap 9 == or and else 0 end if
+                        t @ 3 +
+                        with r in
+                            while r @ q @ < if r @ c@ 32 == r @ c@ 9 == or else 0 end do r r @ 1 + ! end
+                            r @
+                            with cm2 in
+                                while cm2 @ q @ < if cm2 @ c@ ',' != else 0 end do cm2 cm2 @ 1 + ! end
+                                cm2 @ q @ >= if 0 ret end
+                                "    mov " tb-append r @ cm2 @ r @ - tb-append ", 0x" tb-append v @ tb-hex "\n" tb-append
+                            end
+                        end
+                    else
+                        p @ q @ p @ - ks-scratch
+                        dup 0 == if drop drop 0 ret end
+                        with sa sn in
+                            "    push " tb-append sa @ sn @ tb-append "\n    mov " tb-append sa @ sn @ tb-append
+                            ", 0x" tb-append v @ tb-hex "\n" tb-append
+                            p @ rel @ p @ - tb-append "[" tb-append sa @ sn @ tb-append "]" tb-append
+                            cl @ 1 + q @ cl @ 1 + - tb-append
+                            "\n    pop " tb-append sa @ sn @ tb-append "\n" tb-append
+                        end
+                    end
+                end
+            end
+            1
+        end
+    end
+end
+
+# addr n -- flag: the body as l2c gives it to keystone, put in the text
+# being made: its extern lines left out, its [rel X] places resolved (0:
+# one cannot be)
+word ks-body
+    over + 1
+    with p e ok in
+        while p @ e @ < ok @ and do
+            p @ e @ line-end
+            with q in
+                p @
+                with t in
+                    while t @ q @ < if t @ c@ 32 == t @ c@ 9 == or else 0 end do t t @ 1 + ! end
+                    q @ t @ - 7 >= if t @ 7 "extern " s= else 0 end not if
+                        p @ q @ ks-rel-line ok swap !
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+        ok @
+    end
+end
+
+# addr m -- n: the size name at addr that l2c writes `SIZE ptr [` for (one
+# a space, then blanks and a [, follow), its length (0: none)
+word ks-size-at
+    0
+    with p m res in
+        5 for
+            res @ 0 == if
+                r@ ks-size-name
+                with sa sl in
+                    m @ sl @ 1 + >= if p @ sl @ sa @ sl @ s= else 0 end if
+                        p @ sl @ + c@ 32 == if
+                            p @ sl @ + 1 +
+                            with k in
+                                while k @ p @ m @ + < if k @ c@ 32 == else 0 end do k k @ 1 + ! end
+                                k @ p @ m @ + < if k @ c@ '[' == else 0 end if res sl @ ! end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        res @
+    end
+end
+
+# addr n -- addr' n': the text as l2c's intelize makes it, put in the text
+# being made: comments left out, `SIZE [` as `SIZE ptr [`
+word ks-intel
+    ct-tb-n @ 0
+    with a n s i in
+        while i @ n @ < do
+            a @ i @ + c@
+            with c in
+                c @ ';' == if
+                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                else
+                    a @ i @ + n @ i @ - ks-size-at
+                    dup 0 > i @ 0 == if 1 else a @ i @ + 1 - c@ dup 32 == over 9 == or swap '\n' == or end and if
+                        with sl in
+                            a @ i @ + sl @ tb-append " ptr" tb-append
+                            i i @ sl @ + !
+                        end
+                    else
+                        drop c @ tb-byte i i @ 1 + !
+                    end
+                end
+            end
+        end
+        ct-tb s @ + ct-tb-n @ s @ -
+    end
+end
+
+# addr n base dest -- n: the text assembled by keystone at the address
+# base, its bytes written to dest (their count; 0: none; minus keystone's
+# error number, its message written to dest)
+word ks-asm
+    with a n b d in
+        ct-tb-n @
+        with s in
+            a @ n @ tb-append 0 tb-byte
+            3 ct-tb s @ + b @ d @ helper-ask
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# -- flag: keystone there to assemble (the helper running, linked with it)
+word ks-ready?
+    ks-find not if 0 ret end
+    mem-fd @ 0 < if 0 ret end
+    helper-init
+    ks-on @
+end
+
+# start end --: a line of l2c's listing of the body (`SIZE [` as `SIZE ptr
+# [`)
+word ks-ptr-line
+    with p e in
+        while p @ e @ < do
+            0
+            4 for
+                dup 0 == if
+                    r@ 1 + ks-size-name
+                    with sa sl in
+                        e @ p @ - sl @ 2 + >= if
+                            p @ sl @ sa @ sl @ s= p @ sl @ + c@ 32 == and p @ sl @ + 1 + c@ '[' == and
+                        else
+                            0
+                        end
+                        if drop sl @ end
+                    end
+                end
+            end
+            dup if
+                with sl in
+                    p @ sl @ tb-append " ptr [" tb-append p p @ sl @ 2 + + !
+                end
+            else
+                drop p @ c@ tb-byte p p @ 1 + !
+            end
+        end
+    end
+end
+
+# addr n entry --: an :asm body keystone does not assemble, checked as l2c
+# checks it (in its compile-time wrapper): an instruction it rejects is
+# l2c's error, with the text it assembled (a body naming symbols or
+# calling words is left to nasm)
+word ks-check
+    with a n e in
+        a @ n @ "rel " has-text? a @ n @ "rel[" has-text? or
+        a @ n @ "extern " has-text? or a @ n @ "call " has-text? or if
+            ret
+        end
+        ct-tb-n @
+        with s in
+            "_ct_entry:\npush rbx\npush r12\npush r13\npush r14\npush r15\nmov r12, rdi\nmov r13, rsi\nmov r14, rdx\nmov r15, rcx" tb-append
+            a @ a @ n @ +
+            with p en in
+                while p @ en @ < do
+                    p @ en @ line-end
+                    with q in
+                        p @
+                        with c in
+                            while c @ q @ < if c @ c@ ';' != else 0 end do c c @ 1 + ! end
+                            p @ c @ trim-span
+                            with ls le in
+                                le @ ls @ > if
+                                    "\n" tb-append
+                                    le @ ls @ - 3 == if ls @ 3 "ret" s= else 0 end if
+                                        "jmp _ct_save" tb-append
+                                    else
+                                        ls @ le @ ks-ptr-line
+                                    end
+                                end
+                            end
+                        end
+                        p q @ 1 + !
+                    end
+                end
+            end
+            "\n_ct_save:\nmov [r14], r12\nmov [r15], r13\npop r15\npop r14\npop r13\npop r12\npop rbx\nret" tb-append
+            ct-tb s @ + ct-tb-n @ s @ -
+            with ta tn in
+                ta @ tn @ 0 asm-cmd 0x100000 + ks-asm
+                dup 0 < if 0 swap - else drop 0 end
+                with err in
+                    err @ 0 > err @ 144 != and if
+                        ct-tb-n @
+                        with s2 in
+                            "[ct-asm-failed] keystone failed for word '" tb-append e @ @ e @ 8 + @ tb-append
+                            "': " tb-append asm-cmd 0x100000 + dup strlen tb-append
+                            "\n--- asm ---\n" tb-append ta @ tn @ tb-append "\n--- end asm ---" tb-append
+                            # (raised in the word, as l2c's: on the compile-time stack)
+                            cs-n @ 8 * ct-cstack + e @ !
+                            cs-n cs-n @ 1 + !
+                            s2 @ tb-take str-text 0 0 file @ tok-line @ fail-at
+                            cs-n cs-n @ 1 - !
+                        end
+                    end
+                end
+            end
+            ct-tb-n s @ !
+        end
+    end
+end
+
+# entry -- code: the :asm word's code assembled by keystone, as l2c's (0:
+# no keystone, or it does not assemble the body as l2c gives it)
+word ks-code
+    with e in
+        ks-ready? not if 0 ret end
+        code-next @ 0x10000 + asm-code-base asm-code-size + > if 0 ret end
+        e @ 120 + @ str-text
+        ct-tb-n @ 0
+        with a n s code in
+            a @ n @ ks-body if
+                ct-tb s @ + ct-tb-n @ s @ -
+                with ra rn in
+                    ra @ rn @ "[rel " has-text? ra @ rn @ "extern " has-text? or
+                    ra @ rn @ "section " has-text? or ra @ rn @ "[abs " has-text? or not if
+                        "\nret\n" tb-append
+                        ra @ ct-tb-n @ s @ - ks-intel
+                        code-next @ code-next @ ks-asm
+                        dup 0 > if
+                            code-next @
+                            with len c in
+                                code-next c @ len @ + 15 + -16 band !
+                                asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
+                                njit njit @ 1 + !
+                                code c @ !
+                            end
+                        else
+                            drop
+                        end
+                    end
+                end
+            end
+            ct-tb-n s @ !
+            code @ 0 == if a @ n @ e @ ks-check end
+            code @
+        end
+    end
+end
+
 # entry -- code: the :asm word's code (made once; 0: it cannot run here)
 word asm-code
     with e in
@@ -21505,6 +21878,7 @@ word asm-code
             end
             drop
         end
+        e @ ks-code dup if ret end drop
         e @ 120 + @ str-text
         with a n in
             a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
@@ -22347,12 +22721,70 @@ end
 # finds a function with dlsym and runs the code l2s makes to call it, as a
 # compiled program calls it.
 
-# the helper, in assembly: memory mapped from fd 3, requests read from fd
-# 4 (op, then three numbers; op 1: dlsym of the name at the first, op 2:
-# the code at the first run with r12 and r13 the next two), replies (a
-# number) written to fd 5
+# -- flag: tools/vendor/libkeystone.a (tools/build_keystone_static.sh
+# builds it) found in the directory of l2s or of an import (an -I one), or
+# the one above it: then l2s's helper is linked with it, and compile-time
+# :asm words are assembled by keystone, as l2c's are
+word ks-find
+    ks-lib @ 0 != if
+        ks-lib @ -1 != ret
+    end
+    ks-lib -1 !
+    0
+    with i in
+        while i @ nincs @ < do
+            i @ incs entry
+            with d in
+                2 for
+                    ct-tb-n @
+                    with s in
+                        d @ @ d @ 8 + @ tb-append
+                        r@ 1 == if "../" tb-append end
+                        "tools/vendor/libkeystone.a" tb-append
+                        0 tb-byte
+                        ks-lib @ -1 == if
+                            ct-tb s @ + 0 2 21 syscall 0 == if
+                                ks-lib ct-tb s @ + ct-tb-n @ s @ - 1 - ct-str !
+                            end
+                        end
+                        ct-tb-n s @ !
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    ks-lib @ -1 !=
+end
+
+# ks -- addr n: the helper, in assembly: memory mapped from fd 3, requests
+# read from fd 4 (op, then three numbers; op 1: dlsym of the name at the
+# first, op 2: the code at the first run with r12 and r13 the next two, op
+# 3: the NUL-terminated text at the first assembled by keystone at the
+# address the second, its bytes written to the third: their count, 0 when
+# there are none, or minus keystone's error number, its message written
+# there), replies (a number) written to fd 5.  With keystone (ks) it is
+# linked with libc's start, which runs keystone's constructors; without it
+# op 3 replies -1.
 word helper-text
-    "bits 64\ndefault rel\nglobal _start\nextern dlsym\nsection .bss\nbuf: resq 4\nsection .text\n_start:\n    and rsp, -16\n    mov rdi, 0x20000000\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    mov rdi, 0x60000000\n    mov rsi, 0x1000000\n    mov rdx, 7\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x40000000\n    mov eax, 9\n    syscall\n    mov rdi, 0x61000000\n    mov rsi, 0x10000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x41000000\n    mov eax, 9\n    syscall\n    mov qword [buf], 1\n.reply:\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 8\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n"
+    ct-tb-n @
+    with ks s in
+        "bits 64\ndefault rel\nextern dlsym\n" tb-append
+        ks @ if
+            "global main\nextern ks_open\nextern ks_asm\nextern ks_free\nextern ks_errno\nextern ks_strerror\n" tb-append
+        else
+            "global _start\n" tb-append
+        end
+        "section .bss\nbuf: resq 4\nksh: resq 1\nksenc: resq 1\nkssz: resq 1\nkscnt: resq 1\nsection .text\n" tb-append
+        ks @ if "main:\n" else "_start:\n" end tb-append
+        "    and rsp, -16\n    mov rdi, 0x20000000\n    mov rsi, 0x40000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    xor r9, r9\n    mov eax, 9\n    syscall\n    mov rdi, 0x60000000\n    mov rsi, 0x1000000\n    mov rdx, 7\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x40000000\n    mov eax, 9\n    syscall\n    mov rdi, 0x61000000\n    mov rsi, 0x10000000\n    mov rdx, 3\n    mov r10, 0x11\n    mov r8, 3\n    mov r9, 0x41000000\n    mov eax, 9\n    syscall\n    mov qword [buf], 1\n.reply:\n    mov edi, 5\n    lea rsi, [buf]\n    mov edx, 8\n    mov eax, 1\n    syscall\n    mov edi, 4\n    lea rsi, [buf]\n    mov edx, 32\n    xor eax, eax\n    syscall\n    cmp rax, 32\n    jne .exit\n    cmp qword [buf], 3\n    je .ks\n    cmp qword [buf], 1\n    je .sym\n    mov rcx, [buf + 8]\n    mov r12, [buf + 16]\n    mov r13, [buf + 24]\n    call rcx\n    mov [buf], r12\n    jmp .reply\n.sym:\n    xor edi, edi\n    mov rsi, [buf + 8]\n    call dlsym wrt ..plt\n    mov [buf], rax\n    jmp .reply\n.exit:\n    mov eax, 60\n    xor edi, edi\n    syscall\n" tb-append
+        ks @ if
+            ".ks:\n    cmp qword [ksh], 0\n    jne .ksgo\n    mov edi, 4\n    mov esi, 8\n    lea rdx, [ksh]\n    call ks_open wrt ..plt\n    test eax, eax\n    jz .ksgo\n    mov qword [buf], -100000\n    jmp .reply\n.ksgo:\n    mov rdi, [ksh]\n    mov rsi, [buf + 8]\n    mov rdx, [buf + 16]\n    lea rcx, [ksenc]\n    lea r8, [kssz]\n    lea r9, [kscnt]\n    call ks_asm wrt ..plt\n    test eax, eax\n    jnz .kserr\n    mov rcx, [kssz]\n    mov rsi, [ksenc]\n    test rsi, rsi\n    jz .ksnone\n    cmp rcx, 0x10000\n    ja .ksbig\n    mov rdi, [buf + 24]\n    rep movsb\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov rax, [kssz]\n    mov [buf], rax\n    jmp .reply\n.ksbig:\n    mov rdi, [ksenc]\n    call ks_free wrt ..plt\n    mov qword [buf], -100001\n    jmp .reply\n.ksnone:\n    mov qword [buf], 0\n    jmp .reply\n.kserr:\n    mov rdi, [ksh]\n    call ks_errno wrt ..plt\n    movsxd rax, eax\n    mov [kscnt], rax\n    mov edi, eax\n    call ks_strerror wrt ..plt\n    mov rsi, rax\n    mov rdi, [buf + 24]\n.kscp:\n    mov al, [rsi]\n    mov [rdi], al\n    inc rsi\n    inc rdi\n    test al, al\n    jnz .kscp\n    mov rax, [kscnt]\n    neg rax\n    mov [buf], rax\n    jmp .reply\n" tb-append
+        else
+            ".ks:\n    mov qword [buf], -1\n    jmp .reply\n" tb-append
+        end
+        s @ tb-take str-text
+    end
 end
 
 # fd addr n -- flag: n bytes read (all of them)
@@ -22393,22 +22825,40 @@ word helper-init
         "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
     end
     asm-init
-    # (its source, as the .s file; built beside it)
-    helper-text asm-nasm-src not if
-        "cannot call C functions at compile time: cannot write the helper" fail-tok
-    end
-    ct-tb-n @
-    with s in
-        "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
-        "' && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-        ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >/dev/null 2>&1; s=$?; rm -f '" tb-append
-        1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
-        ct-tb s @ + ct-tb-n @ s @ - sh-run
-        ct-tb-n s @ !
-        0 != if
+    # (with keystone when it is found: linked by cc with it, and without it
+    # when that fails)
+    ks-find ks-on swap !
+    begin
+        # (its source, as the .s file; built beside it)
+        ks-on @ helper-text asm-nasm-src not if
+            "cannot call C functions at compile time: cannot write the helper" fail-tok
+        end
+        ct-tb-n @
+        with s in
+            "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'" tb-append
+            ks-on @ if
+                # (position-independent: its heap then is far above l2s's
+                # memory, which it maps at fixed addresses)
+                " && cc -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+                ".o' '" tb-append ks-lib @ str-text tb-append "' -lstdc++ -lm" tb-append
+            else
+                " && ld -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+                ".o' -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm" tb-append
+            end
+            " >/dev/null 2>&1; s=$?; rm -f '" tb-append
+            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - sh-run
+            ct-tb-n s @ !
+        end
+        dup 0 == if
+            drop break
+        end
+        drop
+        ks-on @ not if
             "cannot call C functions at compile time: the helper cannot be built (nasm, ld, libc)" fail-tok
         end
-    end
+        ks-on 0 !
+    again
     # (two pipes: requests, replies)
     # (close-on-exec: the helper has only its own ends, as 3, 4 and 5,
     # and sees the end of its requests when l2s ends)

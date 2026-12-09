@@ -12059,8 +12059,11 @@ word put-argument
     end
 end
 
-# entry --
-word expand-macro
+# entry --: a macro of text expanded: its text read next
+word expand-macro macro-text push-input end
+
+# entry -- start end: its arguments read, the text it gives (in the pool)
+word macro-text
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
@@ -12123,7 +12126,7 @@ word expand-macro
                     xm-on 0 !
                     xm-pub @ if e @ ta @ tn @ start @ pool-free @ t0 @ macro-event end
                 end
-                start @ pool-free @ push-input
+                start @ pool-free @
             end
         end
     end
@@ -17644,6 +17647,8 @@ end
 #   8 B*65536+N: pop N values into   16 I    for: pop the count; none, go
 #          locals B ... B+N-1                to I
 #                                    17 I    for's next turn: go to I
+#                                    29 E    run the macro E (in a
+#                                            macro's body)
 
 # op arg --
 word cg-op
@@ -18195,20 +18200,10 @@ word ct-word-ref
                 ct-token ret
             end
             kind @ 5 == if
-                # (in a macro's body, one of no parameters runs when the
-                # body does, adding its text to the body's output, as
-                # l2c's: its quotation emitted)
-                cg-params @ 0 != e @ 56 + @ @ 0 == and if
-                    tok @ tok-len @
-                    with ta tn in
-                        tok e @ 40 + @ 1 - ! tok-len e @ 48 + @ 2 + !
-                        ct-token
-                        tok "emit" drop ! tok-len 4 !
-                        ct-token
-                        tok ta @ ! tok-len tn @ !
-                    end
-                    ret
-                end
+                # (in a macro's body it runs when the body does, reading
+                # its arguments from the input then and adding its text to
+                # the body's output, as l2c's)
+                cg-params @ 0 != if 29 e @ dict - cg-op ret end
                 e @ expand-macro ret
             end
             # (the built-in of the name runs, unless the word's own
@@ -18228,6 +18223,8 @@ word ct-word-ref
             drop
             kind @ 6 == if
                 e @ 112 + @ 2 band if
+                    # (a macro of code in a macro's body: run with it)
+                    cg-params @ 0 != if 29 e @ dict - cg-op ret end
                     e @ ct-expand-macro ret
                 end
                 e @ 112 + @ 1 band if
@@ -23554,6 +23551,7 @@ word ct-run
                     [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
+                    [29] => arg @ dict + macro-run
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -32321,8 +32319,9 @@ end
 # arguments), on a stack of its own; what it emits is read next
 word ct-invoke
     ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
-    xm-ct 0 !
-    with e args ofl osp oeb oargs odir xe xa xn xt in
+    ct-keep-out @
+    xm-ct 0 ! ct-keep-out 0 !
+    with e args ofl osp oeb oargs odir xe xa xn xt keep in
         emit-direct next-direct @ ! next-direct 0 !
         ct-floor ct-sp @ !
         ct-args args @ !
@@ -32335,25 +32334,32 @@ word ct-invoke
         dup if pv-stack pv-after swap ! end
         pv-snap swap !
         xa-n swap !
-        xe @ e @ == if
-            # (macro.expansion: the tokens it emitted)
-            ct-eb-base @
-            with s in
-                ct-eb-n @ s @ > if
-                    ct-eb s @ + ct-eb-n @ s @ - ct-str
-                    s @ ct-eb-n @ 2 pick 8 + eo-read
-                    ct-eb-n s @ !
-                    str-text over +
-                    with a en in
-                        e @ xa @ xn @ a @ en @ xt @ macro-event
-                        a @ en @ push-input
+        # (a macro run by a running macro's body: what it emitted is that
+        # one's output, told where it is)
+        keep @ xe @ e @ == and if
+            e @ xa @ xn @ ct-eb ct-eb-base @ + ct-eb ct-eb-n @ + xt @ macro-event
+        end
+        keep @ not if
+            xe @ e @ == if
+                # (macro.expansion: the tokens it emitted)
+                ct-eb-base @
+                with s in
+                    ct-eb-n @ s @ > if
+                        ct-eb s @ + ct-eb-n @ s @ - ct-str
+                        s @ ct-eb-n @ 2 pick 8 + eo-read
+                        ct-eb-n s @ !
+                        str-text over +
+                        with a en in
+                            e @ xa @ xn @ a @ en @ xt @ macro-event
+                            a @ en @ push-input
+                        end
+                    else
+                        e @ xa @ xn @ 0 0 xt @ macro-event
                     end
-                else
-                    e @ xa @ xn @ 0 0 xt @ macro-event
                 end
+            else
+                ct-eb-base @ ct-flush
             end
-        else
-            ct-eb-base @ ct-flush
         end
         ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
         emit-direct odir @ !
@@ -32404,6 +32410,24 @@ word ct-expand-macro
             nctx nctx @ 1 - !
         end
     end
+end
+
+# entry --: a macro named in a macro's body, run when the body runs (as
+# l2c's): its arguments read from the input then, and what it gives added
+# to the running macro's output
+word macro-run
+    dup 32 + @ 5 == if
+        macro-text
+        with s e in
+            s @ ct-eb ct-eb-n @ + e @ s @ - copy-bytes
+            ct-eb-n ct-eb-n @ e @ s @ - + !
+            ct-eb ct-eb-n @ + '\n' c!
+            ct-eb-n ct-eb-n @ 1 + !
+        end
+        ret
+    end
+    ct-keep-out 1 !
+    ct-expand-macro
 end
 
 # The words of the compiler's dictionary: a definition of each at the
@@ -41178,6 +41202,11 @@ inline :asm rc-from { lea rax, [rel l2s_vars + 0x2990]
     mov [r12], rax
 } ;      # the first entry the optimizer's passes
                                         # read (the library's eval: the text's)
+inline :asm ct-keep-out { lea rax, [rel l2s_vars + 0x2998]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the next macro ct-invoke runs adds its
+                                        # output to the running macro's
 inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980]
     sub r12, 8
     mov [r12], rax

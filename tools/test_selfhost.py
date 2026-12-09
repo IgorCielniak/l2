@@ -1070,7 +1070,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
 
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
-        const, a macro of code) as l2c's, and --macro-profile reports each
+        const, a macro of code, one named in a macro's body, which runs with
+        it) as l2c's, and --macro-profile reports each
         macro's expansions and tokens (stderr, stdout or a file; its times
         and the order of rows its times decide are the clock's)."""
         tmp = Path(tempfile.mkdtemp())
@@ -1105,6 +1106,35 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                         self.assertEqual(profile(act), profile(exp))
                     self.assertEqual("[info] wrote macro profile to" in actual.stdout,
                                      "[info] wrote macro profile to" in expected.stdout)
+        # (a macro named in a macro's body runs when the body does, as l2c's:
+        # its arguments read from the input then, its text the body's output)
+        (tmp / "nested.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            macro pair (a b) `$a $b +` emit ;
+            macro gen0 () `100` emit ;
+            macro gen1 (x) `$x 1000 +` emit ;
+            macro dbl (x) 0 drop `$x $x +` emit ;
+            macro cm0 () 0 drop `200` emit `1 +` emit ;
+            macro outer1 () pair ;
+            macro outer2 () gen0 `5 +` emit ;
+            macro outer3 () gen1 ;
+            macro outer4 () dbl ;
+            macro outer5 () cm0 `5 +` emit ;
+            macro outer6 () 1 if pair end ;
+            macro outer7 () `1` emit dbl `+` emit ;
+            word main
+                outer1 3 4 puti cr outer2 puti cr outer3 7 puti cr outer4 5 puti cr
+                outer5 puti cr outer6 6 7 puti cr outer7 8 puti cr 0
+            end
+            """))
+        expected = subprocess.run([str(L2C), "nested.sl", "--no-cache", "--macro-preview", "-o", "nested_c"], cwd=tmp,
+                                  capture_output=True, text=True)
+        actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "nested.sl", "--macro-preview",
+                                 "-o", "nested_s"], cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(preview(actual.stderr), preview(expected.stderr))
+        runs = [subprocess.run([str(tmp / exe)], capture_output=True, text=True).stdout for exe in ("nested_c", "nested_s")]
+        self.assertEqual(runs[1].split(), ["7", "105", "1007", "10", "206", "13", "17"])
+        self.assertEqual(runs[1], runs[0])
 
     def test_optimizer(self) -> None:
         """l2c's optimizer: the asm snapshots of the peephole's tests are

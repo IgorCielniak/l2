@@ -160,7 +160,10 @@ l2c l2s_min.sl -o l2s_min
   layouts, arrays, nested `struct NAME` fields), and the words l2c makes for them.
 - **Macros:** a macro whose body is a quotation it emits,
   ``macro NAME (P ...) `... $P ...` emit ;``, read as if the expansion were in the
-  source; and a macro whose body is code, run in the compiler (below).
+  source; and a macro whose body is code, run in the compiler (below). A macro
+  named in a macro's body runs when that body does, as l2c's: its arguments
+  are read from the input then, and what it gives is the running macro's
+  output.
 - **Compile-time code:** words marked `immediate` (run where the parser meets them)
   or `compile-only`, macros of code, `$( CODE )` in quotations and `compile-time NAME`
   run in a compile-time VM of l2s's own. A body is compiled to operations the first

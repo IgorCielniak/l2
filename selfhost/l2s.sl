@@ -10244,6 +10244,8 @@ word call-entry
                 e @ ct-use ret
             end
             kind @ 7 == if
+                # (its text noted for -O3's SSA form: the call it is)
+                rc-st? if on @ e @ put-extern-call e @ ssa-ext-note ret end
                 e @ put-extern-call ret
             end
             kind @ 2 >= if

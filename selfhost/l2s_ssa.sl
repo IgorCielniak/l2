@@ -76,6 +76,18 @@ inline :asm ssa-nalias { lea rax, [rel l2s_vars + 0x3488]
     sub r12, 8
     mov [r12], rax
 } ; # their count
+inline :asm ssa-ext { lea rax, [rel l2s_vars + 0x3490]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the C calls l2s wrote as text: where in the code, the
+inline :asm ssa-next { lea rax, [rel l2s_vars + 0x3498]
+    sub r12, 8
+    mov [r12], rax
+} ;   # function, the count a variadic one took, its text and
+inline :asm ssa-extcap { lea rax, [rel l2s_vars + 0x34a0]
+    sub r12, 8
+    mov [r12], rax
+} ; # whether its result is pushed (48 bytes each), how many, the room
 inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8]
     sub r12, 8
     mov [r12], rax
@@ -805,6 +817,214 @@ word ssa-op
     end
 end
 
+# ---- code l2s writes as text, as l2c's ops ---------------------------------
+# A list literal's [ and ] and a word's address are text in l2s's ops (with
+# labels and the push of rax between): the text read back, as l2c's
+# OP_LIST_BEGIN, OP_LIST_END and OP_WORD_PTR.
+
+# a n -- a' n' flag: the text starts with a list literal's [ (skipped)
+word ssa-list-begin?
+    over over
+    "    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
+    with pa pn in
+        pa @ pn @ starts-with? if pn @ - swap pn @ + swap 1 else 0 end
+    end
+end
+
+# the texts of a list literal's ]: before its loop, its loop, after it
+word ssa-le-a
+    "    mov rax, [rel list_capture_sp]\n    dec rax\n    mov [rel list_capture_sp], rax\n    lea r11, [rel list_capture_stack]\n    mov rbx, [r11 + rax*8]\n    mov rcx, rbx\n    sub rcx, r12\n    shr rcx, 3\n    mov [rel list_capture_tmp], rcx\n    mov rsi, rcx\n    inc rsi\n    shl rsi, 3\n    xor rdi, rdi\n    mov rdx, 3\n    mov r10, 34\n    mov r8, -1\n    xor r9, r9\n    mov rax, 9\n    syscall\n    mov rdx, [rel list_capture_tmp]\n    mov [rax], rdx\n    xor rcx, rcx\n"
+end
+word ssa-le-b
+    "\n    mov r8, rdx\n    dec r8\n    sub r8, rcx\n    shl r8, 3\n    mov r9, [r12 + r8]\n    mov [rax + 8 + rcx*8], r9\n    inc rcx\n"
+end
+
+# o -- a n: a text op's text
+word ssa-text dup 8 + @ code + swap 16 + @ end
+
+# p i n a n' -- flag: the text (a n') ends ops p's i'th, and a list
+# literal's ] is it and the ops after (its loop's labels and jump, the
+# push of the list)
+word ssa-list-end?
+    with p i n a m in
+        a @ m @ ssa-le-a s= not if 0 ret end
+        i @ 6 + n @ >= if 0 ret end
+        p @ i @ 32 * +
+        with o in
+            o @ 32 + @ 10 != if 0 ret end
+            o @ 64 + @ 0 != if 0 ret end
+            o @ 96 + @ 9 != if 0 ret end
+            o @ 128 + @ 10 != if 0 ret end
+            o @ 160 + @ 0 != if 0 ret end
+            o @ 192 + @ 1 != if 0 ret end
+            o @ 32 + 8 + @ o @ 96 + 8 + @ != if 0 ret end
+            o @ 160 + ssa-text "    mov r12, rbx\n" s= not if 0 ret end
+            o @ 64 + ssa-text
+            with b bn in
+                b @ bn @ "    cmp rcx, rdx\n    je " starts-with? not if 0 ret end
+                # (the je's label: up to the line's end)
+                24
+                with k in
+                    while k @ bn @ < if b @ k @ + c@ '\n' != else 0 end do k k @ 1 + ! end
+                    b @ k @ + bn @ k @ - ssa-le-b s=
+                end
+            end
+        end
+    end
+end
+
+# c -- v: a lower case hex digit's value, -1 for another byte
+word ssa-hex-value
+    dup '0' >= over '9' <= and if '0' - ret end
+    dup 'a' >= over 'f' <= and if 'a' - 10 + ret end
+    drop -1
+end
+
+# a n -- entry|0: the word a label (w_ and its name mangled) names
+word ssa-label-word
+    with a n in
+        a @ n @ "w_" starts-with? not if 0 ret end
+        a a @ 2 + ! n n @ 2 - !
+        # (each _ and two hex digits as its byte, else the label as it is)
+        n @ 1 + ca-alloc 0 0
+        with s k j in
+            while j @ n @ < do
+                a @ j @ + c@ '_' == j @ 2 + n @ < and if
+                    a @ j @ + 1 + c@ ssa-hex-value a @ j @ + 2 + c@ ssa-hex-value
+                    with h l in
+                        h @ 0 >= l @ 0 >= and if
+                            s @ k @ + h @ 4 shl l @ bor c!
+                            k k @ 1 + ! j j @ 3 + !
+                        else
+                            s @ k @ + '_' c! k k @ 1 + ! j j @ 1 + !
+                        end
+                    end
+                else
+                    s @ k @ + a @ j @ + c@ c! k k @ 1 + ! j j @ 1 + !
+                end
+            end
+            s @ k @ find-name
+            dup 0 == if drop a @ n @ find-name end
+            s @ ca-free
+        end
+    end
+end
+
+# kind def -- op: an op of the kind pushed on the definition's body (its
+# data set after)
+word ssa-push-kind
+    with k def in
+        Op.size c-zalloc
+        dup Op.kind + k @ !
+        def @ Definition.body + over Op.size vec-push-agg
+        ca-free
+        def @ Definition.body + @ def @ Definition.body + 8 + @ 1 - Op.size * +
+    end
+end
+
+# start entry --: a C call written as text since start, noted (with the
+# count of a variadic call's extra arguments, which l2s's ops do not keep)
+word ssa-ext-note
+    with s e in
+        ssa-next @ ssa-extcap @ >= if
+            ssa-extcap @ 2 * 64 max
+            with c in
+                ssa-ext @ if ssa-ext @ c @ 48 * ca-realloc else c @ 48 * ca-alloc end
+                ssa-ext swap !
+                ssa-extcap c @ !
+            end
+        end
+        ssa-ext @ ssa-next @ 48 * +
+        with r in
+            r @ s @ !
+            r @ 8 + on @ s @ - !
+            r @ 16 + e @ !
+            r @ 24 + e @ 40 + @ 16 + @ if lit-val @ else -1 end !
+            r @ 32 + code s @ + on @ s @ - c-str-of !
+            # (its result pushed: the text ended by the push's op)
+            r @ 40 + rc-mark @ on @ == !
+        end
+        ssa-next ssa-next @ 1 + !
+    end
+end
+
+# a n -- rec|0: the C call noted whose text the text (a n) starts with,
+# where it was written
+word ssa-ext-at
+    with a n in
+        ssa-next @
+        with i in
+            while i @ 0 > do
+                i i @ 1 - !
+                ssa-ext @ i @ 48 * +
+                with r in
+                    code r @ @ + a @ == r @ 8 + @ n @ <= and if
+                        a @ r @ 8 + @ r @ 32 + @ r @ 8 + @ s= if r @ ret end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# p i n def -- i': the text op p's i'th (and the ops after it it takes) as
+# l2c's ops, the index of the next; -1 for text the form does not take
+word ssa-text-ops
+    with p i n def in
+        p @ i @ 32 * + ssa-text
+        with a m in
+            begin
+                m @ 0 == if i @ 1 + ret end
+                a @ m @ ssa-list-begin? if
+                    m swap ! a swap !
+                    9 def @ ssa-push-kind drop
+                    continue
+                end
+                drop drop
+                p @ i @ n @ a @ m @ ssa-list-end? if
+                    10 def @ ssa-push-kind drop
+                    i @ 7 + ret
+                end
+                # (a C function's call)
+                a @ m @ ssa-ext-at
+                dup if
+                    with r in
+                        r @ 24 + @ 0 >= if
+                            0 def @ ssa-push-kind Op.data + r @ 24 + @ !
+                        end
+                        1 def @ ssa-push-kind Op.data + r @ 16 + @ ssa-name !
+                        a a @ r @ 8 + @ + ! m m @ r @ 8 + @ - !
+                        # (the push of its result: the op after the text)
+                        r @ 40 + @ if
+                            m @ 0 != if -1 ret end
+                            i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 1 == else 0 end not if -1 ret end
+                            i @ 2 + ret
+                        end
+                    end
+                    continue
+                end
+                drop
+                # (a word's address: the whole text, the push of it next)
+                a @ m @ "    lea rax, [rel " starts-with? m @ 19 > and if
+                    a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
+                    i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 1 == else 0 end and if
+                        a @ 18 + m @ 20 - ssa-label-word
+                        with e in
+                            e @ 0 == if -1 ret end
+                            # (a C function's address: l2s's code of it its own)
+                            e @ 112 + @ 0x20000 band if -1 ret end
+                            14 def @ ssa-push-kind Op.data + e @ ssa-name !
+                            i @ 2 + ret
+                        end
+                    end
+                end
+                -1 ret
+            again
+        end
+    end
+end
+
 # entry -- Definition: the definition of a word of code, its ops l2c's
 word ssa-def-make
     Definition.size c-zalloc
@@ -829,11 +1049,16 @@ word ssa-def-make
             0
             with i in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
-                    p @ i @ 32 * + d @ ssa-op not if
-                        # (the kind of the op, plus 1: the reason given)
-                        d @ Definition.l2s_refused + p @ i @ 32 * + @ 1 + !
+                    p @ i @ 32 * + @ 0 == if
+                        p @ i @ n @ d @ ssa-text-ops
+                        dup 0 < if drop d @ Definition.l2s_refused + 1 ! else i swap ! end
+                    else
+                        p @ i @ 32 * + d @ ssa-op not if
+                            # (the kind of the op, plus 1: the reason given)
+                            d @ Definition.l2s_refused + p @ i @ 32 * + @ 1 + !
+                        end
+                        i i @ 1 + !
                     end
-                    i i @ 1 + !
                 end
             end
         end

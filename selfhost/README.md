@@ -125,10 +125,11 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   code is main.c's, translated into L2 by `tools/gen_l2s_ssa.py`
   (`selfhost/l2s_ssa_c.sl`, generated: run the tool after changing main.c's
   SSA section, with pycparser installed), with l2c's structures made from
-  l2s's dictionary and ops by `selfhost/l2s_ssa.sl`.  A definition with code
-  l2s writes as text (a list literal, a `match`, a word's address, a C call)
-  keeps the ops' code, and words l2c would not emit (l2s emits every word) are
-  compiled as well.
+  l2s's dictionary and ops by `selfhost/l2s_ssa.sl` (a list literal, a
+  word's address and a C call, which l2s writes as text, read back as l2c's
+  ops).  A definition with other code l2s writes as text (a `match`, a `{ }`
+  list, a label or `goto`, `here`) keeps the ops' code, and words l2c would
+  not emit (l2s emits every word) are compiled as well.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   and `--dump-cfg` are taken and ignored.
 - `-h`, `--help` lists them all.

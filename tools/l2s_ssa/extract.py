@@ -113,7 +113,7 @@ parts.append("uint64_t tri_u128(uint64_t n);\n")
 # (l2s: a definition whose ops are not all the form's, and a word it does
 # not take, refused as the form refuses what it cannot build)
 sec = sec.replace("    bool ok = ir_flatten(b, &def->body, ops, &stack, 0, NULL);",
-                  "    if (def->l2s_refused) b->fail = str_dup(def->l2s_refused == 1 ? \"l2s: code it writes as text (a list, a match, a word's address)\"\n"
+                  "    if (def->l2s_refused) b->fail = str_dup(def->l2s_refused == 1 ? \"l2s: code it writes as text (a match, a { } list, a label or goto, here)\"\n"
                   "        : def->l2s_refused == 6 ? \"l2s: a definition inside it\" : def->l2s_refused == 7 ? \"l2s: an asm body inside it\"\n"
                   "        : \"l2s: ops the form does not take\");\n"
                   "    bool ok = !def->l2s_refused && ir_flatten(b, &def->body, ops, &stack, 0, NULL);")

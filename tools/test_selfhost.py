@@ -1265,10 +1265,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                     actual = subprocess.run([str(self.boot.stage1), *stdlib, source.name, "-O3", "--ir-report",
                                              *ASM_STDOUT], cwd=cwd, capture_output=True, text=True, env=full)
                     self.assertEqual(actual.returncode, 0, actual.stderr)
-                    # (the words both forms compiled, l2s's refusing code it writes
-                    # as text: their code is the form's)
-                    compiled = ({label(m) for m in re.findall(r"(?m)^\[ir\] (\S+): compiled", expected.stderr)}
-                                & {label(m) for m in re.findall(r"(?m)^\[ir\] (\S+): compiled", actual.stderr)})
+                    # (the words l2c's form compiled: their code is the form's)
+                    compiled = {label(m) for m in re.findall(r"(?m)^\[ir\] (\S+): compiled", expected.stderr)}
                     exp, act = words(expected.stdout, source.read_text()), words(actual.stdout, source.read_text())
                     checked = [w for w in sorted(set(exp) & set(act)) if w.split("_", 1)[1] in compiled]
                     self.assertTrue(checked)

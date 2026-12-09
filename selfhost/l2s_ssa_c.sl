@@ -14450,7 +14450,7 @@ word ir_build_word
         fp__ @ vec-init
         fp__ @ def @ @ vec-push
         def @ 184 + @ if
-            b @ 416 + def @ 184 + @ 1 == if "l2s: code it writes as text (a list, a match, a word's address)" drop else def @ 184 + @ 6 == if "l2s: a definition inside it" drop else def @ 184 + @ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end end end str_dup !
+            b @ 416 + def @ 184 + @ 1 == if "l2s: code it writes as text (a match, a { } list, a label or goto, here)" drop else def @ 184 + @ 6 == if "l2s: a definition inside it" drop else def @ 184 + @ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end end end str_dup !
         end
         ok def @ 184 + @ not if b @ def @ 8 + ops @ fp__ @ 0 0 ir_flatten 0 != else 0 end !
         fp__ @ vec-free

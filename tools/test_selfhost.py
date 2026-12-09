@@ -39,9 +39,6 @@ ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
 LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
-# keystone as a static library (tools/build_keystone_static.sh): l2c links it,
-# and l2s (finding it through -I ROOT) links it into its helper
-KEYSTONE_A = ROOT / "tools" / "vendor" / "libkeystone.a"
 # (l2s.sl's options for its assembly on stdout, instead of the program)
 ASM_STDOUT = ["--emit-asm", "-o", "-"]
 
@@ -1212,7 +1209,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "tests/ct/compile_error_recovery_in_block.sl", "tests/ct/ct_handler_immediate.sl",
             "tests/ct/ct_handler_leftover_once.sl", "tests/macros/macro_variadic_args.sl",
             "tests/macros/quotation_unquote_unclosed.sl", "extra_tests/fn_dsl_test.sl",
-            *(("tests/ct/ct_asm_invalid_instruction.sl",) if KEYSTONE_A.exists() else ())))]
+            "tests/ct/ct_asm_invalid_instruction.sl"))]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
@@ -1234,8 +1231,6 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         .compile.expected file holds (with the places l2c's error recovery
         goes on from), but for those l2s does not take."""
         others = {"ctvm_leak_check_fail"}           # (test_leak_check)
-        if not KEYSTONE_A.exists():
-            others.add("ct_asm_invalid_instruction")    # (keystone's message)
         for meta in sorted((ROOT / "tests").glob("**/*.meta.json")):
             info = json.loads(meta.read_text())
             source = meta.with_name(meta.name.replace(".meta.json", ".sl"))
@@ -1250,13 +1245,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(report.strip(), expected.read_text().strip())
 
-    def test_ct_asm_keystone(self) -> None:
-        """With the static keystone, l2s assembles the :asm words compile-time
-        code runs as l2c does (the text l2c gives keystone: [rel X] places
-        resolved, `SIZE [` as `SIZE ptr [`): the same values, and nasm runs
-        only to build the helper."""
-        if not KEYSTONE_A.exists():
-            self.skipTest("no tools/vendor/libkeystone.a (tools/build_keystone_static.sh)")
+    def test_ct_asm_own(self) -> None:
+        """l2s assembles the :asm words compile-time code runs with its own
+        assembler first, as l2c does (keystone and nasm after it): the same
+        values as l2c's, the labels of l2c's runtime at their places in
+        compile-time memory, and no nasm run (nor a helper built)."""
         (self.tmp / "ks.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             :asm twice {
@@ -1290,7 +1283,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                      "XDG_CACHE_HOME": str(self.tmp / "ks-cache")})
         self.assertIn("note[ct-note-raised]: 49", expected.stderr)
         self.assertEqual((actual.returncode, actual.stderr), (expected.returncode, expected.stderr))
-        self.assertEqual(len(log.read_text().splitlines()), 1, log.read_text())
+        self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
 
     def test_ct_run_modes(self) -> None:
         """--script, --ct-run-main and --leak-check as l2c's: the program's

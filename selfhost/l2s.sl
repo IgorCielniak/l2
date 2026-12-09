@@ -23363,6 +23363,37 @@ word put-equs
     end
 end
 
+# -- flag: the output's data and bss lines not placed yet, placed in
+# compile-time memory by the own assembler (0: it does not take them)
+word asm-place-own
+    ct-tb-n @
+    with s in
+        asm-scr 0 !
+        "section .data\n" tb-append
+        ct-data data-done @ + ct-data ct-data-n @ + batch-lines
+        "section .bss\n" tb-append
+        ct-bss bss-done @ + ct-bss ct-bss-n @ + batch-lines
+        oa-resolver @ &ct-label-at oa-resolver swap !
+        with ores in
+            ct-tb s @ + ct-tb-n @ s @ - data-next @ data-next @
+            asm-data-base asm-data-size + data-next @ - oa-flat
+            oa-resolver ores @ !
+        end
+        ct-tb-n s @ !
+        dup 0 == if oa-free ret end
+        with len in
+            asm-scr @ for
+                asm-scr asm-scr @ r@ - 16 * 8 + + dup @ swap 8 + @
+                2dup 0 0 2swap 0 oa-sym-look
+                dup 0 < if drop 2drop else oa-addr sym-add end
+            end
+            oa-free
+            data-next data-next @ len @ + 15 + -16 band !
+            1
+        end
+    end
+end
+
 # --: the output's data and bss lines not placed yet, placed in
 # compile-time memory (all of them again when compile-time code has
 # replaced or cleared them since)
@@ -23373,6 +23404,10 @@ word asm-place
         njit 0 !
     end
     ct-data-n @ data-done @ > ct-bss-n @ bss-done @ > or not if
+        ret
+    end
+    asm-place-own if
+        data-done ct-data-n @ ! bss-done ct-bss-n @ !
         ret
     end
     ct-tb-n @
@@ -23730,11 +23765,12 @@ word ks-ptr-line
     end
 end
 
-# addr n entry --: an :asm body keystone does not assemble, checked as l2c
-# checks it (in its compile-time wrapper): an instruction it rejects is
-# l2c's error, with the text it assembled (a body naming symbols or
-# calling words is left to nasm)
-word ks-check
+# addr n entry --: an :asm body neither the own assembler nor keystone
+# assembles, checked as l2c checks it (in its compile-time wrapper): an
+# instruction the own assembler (its native encoder) rejects is l2c's error,
+# with the text it assembled (a body naming symbols or calling words is left
+# to nasm)
+word own-check
     with a n e in
         a @ n @ "rel " has-text? a @ n @ "rel[" has-text? or
         a @ n @ "extern " has-text? or a @ n @ "call " has-text? or if
@@ -23758,7 +23794,7 @@ word ks-check
                                     le @ ls @ - 3 == if ls @ 3 "ret" s= else 0 end if
                                         "jmp _ct_save" tb-append
                                     else
-                                        ls @ le @ ks-ptr-line
+                                        ls @ le @ ls @ - tb-append
                                     end
                                 end
                             end
@@ -23770,14 +23806,21 @@ word ks-check
             "\n_ct_save:\nmov [r14], r12\nmov [r15], r13\npop r15\npop r14\npop r13\npop r12\npop rbx\nret" tb-append
             ct-tb s @ + ct-tb-n @ s @ -
             with ta tn in
-                ta @ tn @ 0 asm-cmd 0x100000 + ks-asm
-                dup 0 < if 0 swap - else drop 0 end
-                with err in
-                    err @ 0 > err @ 144 != and if
+                65536 halloc
+                with scr in
+                    ta @ tn @ 0 scr @ 65536 oa-flat
+                    scr @ hfree
+                end
+                0 == oa-why @ 0 != and if
+                    oa-why @ dup strlen "unknown label " starts-with? oa-why @ dup strlen "extern functions" s= or not
+                else 0 end
+                oa-why @ oa-free
+                with bad why in
+                    bad @ if
                         ct-tb-n @
                         with s2 in
-                            "[ct-asm-failed] keystone failed for word '" tb-append e @ @ e @ 8 + @ tb-append
-                            "': " tb-append asm-cmd 0x100000 + dup strlen tb-append
+                            "[ct-asm-failed] the own assembler failed for word '" tb-append e @ @ e @ 8 + @ tb-append
+                            "': " tb-append why @ dup strlen tb-append
                             "\n--- asm ---\n" tb-append ta @ tn @ tb-append "\n--- end asm ---" tb-append
                             # (raised in the word, as l2c's: on the compile-time stack)
                             cs-n @ 8 * ct-cstack + e @ !
@@ -23825,13 +23868,55 @@ word ks-code
                 end
             end
             ct-tb-n s @ !
-            code @ 0 == if a @ n @ e @ ks-check end
             code @
         end
     end
 end
 
-# entry -- code: the :asm word's code (made once; 0: it cannot run here)
+# a n -- address flag: a label's place in compile-time memory (for the own
+# assembler)
+word ct-label-at
+    sym-find dup 0 !=
+end
+
+# entry -- code: the :asm word's code assembled by the own assembler (0: it
+# does not take the body)
+word own-code
+    with e in
+        e @ 120 + @ str-text
+        with a n in
+            a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
+                0 ret
+            end
+            ct-tb-n @
+            with s in
+                "default rel\n__l2s_word:\n" tb-append
+                a @ a @ n @ + batch-text
+                "\n    ret\n" tb-append
+                oa-resolver @ &ct-label-at oa-resolver swap !
+                with ores in
+                    ct-tb s @ + ct-tb-n @ s @ - code-next @ code-next @
+                    asm-code-base asm-code-size + code-next @ - oa-flat
+                    oa-resolver ores @ !
+                end
+                oa-free
+                ct-tb-n s @ !
+                dup 0 == if ret end
+                code-next @
+                with len c in
+                    code-next c @ len @ + 15 + -16 band !
+                    asm-jit njit @ 16 * + dup e @ ! 8 + c @ !
+                    njit njit @ 1 + !
+                    c @
+                end
+            end
+        end
+    end
+end
+
+# entry -- code: the :asm word's code (made once; 0: it cannot run here):
+# assembled by the own assembler, else keystone, else nasm (an instruction
+# the first two reject being l2c's error)
 word asm-code
     with e in
         njit @ for
@@ -23841,7 +23926,9 @@ word asm-code
             end
             drop
         end
+        e @ own-code dup if ret end drop
         e @ ks-code dup if ret end drop
+        e @ 120 + @ str-text e @ own-check
         e @ 120 + @ str-text
         with a n in
             a @ n @ "section " has-text? a @ n @ "[abs " has-text? or if
@@ -41042,7 +41129,7 @@ word oa-layout
             dup 2 == if
                 it @ 8 + @ oa-sym@ it @ 24 + @
                 with e c in
-                    oa-obj @ e @ 32 + @ 1 != and e @ 24 + @ 1 band 0 == or if
+                    oa-obj @ oa-inmem @ or e @ 32 + @ 1 != and e @ 24 + @ 1 band 0 == or if
                         c @ 0xff band 0x10000 bor c @ 0xff band if 6 else 5 end 8 shl bor c swap !
                     else
                         e @ 24 + @ 1 band if c c @ 0x20000 bor ! end
@@ -41114,6 +41201,7 @@ word oa-addr
     oa-sym@ dup 24 + @ 1 band 0 == if drop -1 ret end
     dup 40 + @ swap 32 + @
     dup 1 == if drop ret end
+    dup 4 == if drop ret end
     oa-obj @ if drop ret end
     2 == if oa-daddr @ + else oa-baddr @ + end
 end
@@ -41179,6 +41267,9 @@ word oa-patch
                             z @ 1 == s @ 0 >= and sf @ 1 band and if
                                 dup oa-fits8 not if drop "a loop or jrcxz out of range" oa-fail ret end
                             end
+                            oa-inmem @ z @ 4 == and if
+                                dup oa-fits32 not if drop "label " s @ oa-name oa-fail2 ret end
+                            end
                             m @ swap z @ oa-store ret
                         end
                         m @ sv @ a @ + z @ oa-store ret
@@ -41231,7 +41322,9 @@ word oa-jump-out
                     end
                     with fo in
                         known @ if
-                            m @ fo @ + sv @ disp @ + p @ size @ + - 4 oa-store ret
+                            sv @ disp @ + p @ size @ + -
+                            oa-inmem @ if dup oa-fits32 not if drop "label " s @ oa-name oa-fail2 ret end end
+                            m @ fo @ + swap 4 oa-store ret
                         end
                         oa-obj @ not if ret end
                         e @ 24 + @ 5 band 0 == if s @ oa-unknown ret end
@@ -41810,6 +41903,74 @@ word oa-build-obj
         oa-img @ oa-img 8 + @ path @ 420 oa-write-file
         oa-times 32 + oa-now !
         oa-why @ not
+    end
+end
+
+inline :asm oa-inmem { lea rax, [rel l2s_vars + 0x2800]
+    sub r12, 8
+    mov [r12], rax
+} ;       # 1: the text is assembled into memory
+inline :asm oa-resolver { lea rax, [rel l2s_vars + 0x2808]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the word giving the address of a label
+                                        # the text does not define (a n --
+                                        # address flag; 0: none)
+
+# --: the labels the text names but does not define, given the addresses
+# oa-resolver finds for them (absolute: their section 4)
+word oa-flat-resolve
+    oa-resolver @ 0 == if ret end
+    oa-syms @ dup oa-syms 8 + @ +
+    with e ee in
+        while e @ ee @ < do
+            e @ 24 + @ 9 band 0 == if
+                e @ @ oa-names @ + e @ 8 + @ oa-resolver @ call
+                if
+                    e @ 40 + swap !
+                    e @ 32 + 4 !
+                    e @ 24 + dup @ 1 bor !
+                else
+                    drop
+                end
+            end
+            e e @ 64 + !
+        end
+    end
+end
+
+# a n org dest room -- len: the text assembled into memory (l2s's in-memory
+# encode entry): its .text laid out at the address org, its .data after it
+# (16-aligned) and its .bss after that, their bytes written at dest (the
+# bss as zeros), at most room of them; the labels it does not define are
+# oa-resolver's.  len: the bytes the three take (0: the text cannot be
+# assembled, why at oa-why).  The buffers stay until oa-free.
+word oa-flat
+    with a n org dest room in
+        oa-reset
+        oa-inmem 1 !
+        oa-obj 0 !
+        a @ n @ oa-parse
+        oa-why @ if oa-inmem 0 ! 0 ret end
+        oa-flat-resolve
+        oa-taddr org @ !
+        oa-layout
+        oa-why @ if oa-inmem 0 ! 0 ret end
+        oa-daddr oa-tend @ 15 + -16 band !
+        oa-daddr @ oa-db 8 + @ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
+        oa-baddr @ oa-bssn @ + org @ -
+        with total in
+            total @ room @ > if "out of room for the code" oa-fail oa-inmem 0 ! 0 ret end
+            oa-check-operands
+            oa-why @ if oa-inmem 0 ! 0 ret end
+            dest @ oa-emit-text
+            oa-why @ if oa-inmem 0 ! 0 ret end
+            dest @ oa-daddr @ org @ - + oa-emit-data
+            oa-why @ if oa-inmem 0 ! 0 ret end
+            dest @ oa-baddr @ org @ - + oa-bssn @ 0 memset_bytes
+            oa-inmem 0 !
+            total @
+        end
     end
 end
 

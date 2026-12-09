@@ -1173,6 +1173,13 @@ L2 has multi-layer caching to speed up recompilation:
 
 Use `--no-cache` to skip compiler caches (but keep NASM/linker incremental builds). Use `--force` to rebuild from scratch.
 
+l2c assembles the body of an `:asm` word compile-time code runs with its own assembler
+(the native encoder of `--backend native`) first, then with keystone; an instruction
+the own assembler rejects, in a body keystone does not take either, is the error
+`[ct-asm-failed] the own assembler failed for word 'NAME': ...` (the encoder's reason,
+then the body as the compile-time wrapper gives it). The self-hosted compiler
+(`selfhost/l2s`) assembles them the same way, with the same error.
+
 Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
 by its exact assembly text, so a changed definition always gets new code. The cache is
 kept in memory, in a pack file under `$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or

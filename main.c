@@ -33654,6 +33654,10 @@ static int64_t asm_object_size(AsmItem *item, void *ctx) {
     return (int64_t)asm_object_encode(c->enc, item, 0, c->keystone).n;
 }
 
+/* Where asm_assemble lays .text out when it is not an executable's (-1: the
+ * executable's place); see own_asm_flat. */
+static int64_t g_asm_flat_addr = -1;
+
 /* Lay the module out and encode it (as the Python compiler's assemble_module). */
 static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     memset(out, 0, sizeof *out);
@@ -33661,7 +33665,7 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     AsmEncoder enc = {&out->symbols, NULL};
     AsmItemVec *items = &mod->text;
     int64_t header_size = 64 + 56 * 3;
-    int64_t text_addr = ELF_BASE + ((header_size + 15) & ~15);
+    int64_t text_addr = g_asm_flat_addr >= 0 ? g_asm_flat_addr : ELF_BASE + ((header_size + 15) & ~15);
     int64_t *sizes = (int64_t *)calloc(items->len + 1, sizeof(int64_t));
     int64_t bss_start, bss_end;
     if (!keystone) {
@@ -33944,6 +33948,36 @@ static bool own_asm_build(const char *asm_text, const char *output, bool keyston
     return true;
 }
 
+/* The text assembled by the own assembler (its native encoder) at the address
+ * addr, its code only (no data or bss): its bytes in a malloc'd buffer.  On
+ * failure false, with *why the reason (an instruction the encoder has no
+ * encoding for, an unknown label, ...). */
+static bool own_asm_flat(const char *asm_text, int64_t addr, uint8_t **out, size_t *out_len, const char **why) {
+    jmp_buf guard;
+    jmp_buf *outer = g_own_asm_fail;
+    g_own_asm_fail = &guard;
+    static AsmModule mod;
+    static AsmLayout layout;
+    if (setjmp(guard) != 0) {
+        g_own_asm_fail = outer;
+        g_asm_flat_addr = -1;
+        *why = g_own_asm_why;
+        return false;
+    }
+    asm_parse_module(asm_text, &mod);
+    if (mod.data.len || mod.bss.len) own_asm_fail("section");
+    g_asm_flat_addr = addr;
+    asm_assemble(&mod, false, &layout);
+    g_asm_flat_addr = -1;
+    g_own_asm_fail = outer;
+    *out_len = layout.text.len;
+    *out = (uint8_t *)xmalloc(layout.text.len + 1);
+    if (layout.text.len) memcpy(*out, layout.text.data, layout.text.len);
+    free(layout.text.data);
+    free(layout.data.data);
+    strmap_free(&layout.symbols);
+    return true;
+}
 
 /* ---- relocatable objects (as the Python compiler's assemble_relocatable
  * and write_elf_object) ---- */
@@ -52635,10 +52669,11 @@ static char *str_replace_all(const char *text, const char *from, const char *to)
     return out.data;
 }
 
-/* An :asm body the Python compiler's compile-time wrapper cannot assemble
- * (a bad instruction): its error, with the text it assembled.  A body
- * naming symbols (or calling words) is left to the other ways of running
- * it. */
+/* An :asm body no way of running it at compile time could assemble: when the
+ * own assembler (its native encoder) rejects an instruction of it, wrapped as
+ * the Python compiler's compile-time wrapper wraps it, its error, with the
+ * text it assembled.  A body naming symbols (or calling words) is left to the
+ * other ways of running it. */
 static void ct_asm_check_assembles(CompileTimeVM *vm, const char *name, const char *body) {
     static const char *const head[] = {"_ct_entry:", "push rbx", "push r12", "push r13", "push r14", "push r15",
                                        "mov r12, rdi", "mov r13, rsi", "mov r14, rdx", "mov r15, rcx"};
@@ -52665,20 +52700,8 @@ static void ct_asm_check_assembles(CompileTimeVM *vm, const char *name, const ch
         size_t len = strlen(start);
         while (len && isspace((unsigned char)start[len - 1])) start[--len] = 0;
         if (len) {
-            char *out = str_dup(strcmp(start, "ret") == 0 ? "jmp _ct_save" : start);
-            static const char *const sizes[] = {"qword", "dword", "word", "byte"};
-            for (size_t k = 0; k < ARRAY_LEN(sizes); k++) {
-                char *from = str_printf("%s [", sizes[k]);
-                char *to = str_printf("%s ptr [", sizes[k]);
-                char *next = str_replace_all(out, from, to);
-                free(out);
-                out = next;
-                free(from);
-                free(to);
-            }
             cbuf_puts(&text, "\n");
-            cbuf_puts(&text, out);
-            free(out);
+            cbuf_puts(&text, strcmp(start, "ret") == 0 ? "jmp _ct_save" : start);
         }
         free(line);
         p = eol ? eol + 1 : p + n;
@@ -52689,15 +52712,14 @@ static void ct_asm_check_assembles(CompileTimeVM *vm, const char *name, const ch
     }
     uint8_t *bytes = NULL;
     size_t len = 0;
-    g_ks_last_errno = 0;
-    int rc = l2_ks_assemble_quiet(text.data, &bytes, &len);
+    const char *why = NULL;
+    bool ok = own_asm_flat(text.data, 0, &bytes, &len, &why);
     free(bytes);
-    if (rc != 0 && g_ks_last_errno > 0 && g_ks_last_errno != 144 /* KS_ERR_ASM_SYMBOL_MISSING */) {
+    if (!ok && strncmp(why, "unknown label ", 14) != 0 && strcmp(why, "extern functions") != 0) {
         /* (the further lines of the message as such) */
         char *listing = str_replace_all(text.data, "\n", "\n[error+] ");
-        char *msg = str_printf("[ct-asm-failed] keystone failed for word '%s': %s\n[error+] --- asm ---\n[error+] %s\n"
-                               "[error+] --- end asm ---", name, g_ks_last_error ? g_ks_last_error : "unknown",
-                               listing);
+        char *msg = str_printf("[ct-asm-failed] the own assembler failed for word '%s': %s\n[error+] --- asm ---\n"
+                               "[error+] %s\n[error+] --- end asm ---", name, why, listing);
         free(listing);
         free(text.data);
         ct_trace_error(vm, msg);
@@ -52726,16 +52748,27 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
         // Assemble the body itself as a function (the trampoline sets r12
         // and calls it).  A body that calls other words cannot be assembled
         // alone; then compile a call in the primed stdlib context instead.
-        char *text = l2_ct_asm_intelize(str_printf("%s\nret\n", body));
+        // The own assembler first, then keystone; a body neither takes is
+        // checked (the own assembler's error for an instruction it rejects).
+        char *own_text = str_printf("%s\nret\n", body);
         uint8_t *bytes = NULL;
         size_t len = 0;
-        if (text && l2_ks_assemble_quiet(text, &bytes, &len) == 0 && bytes && len) {
-            fn = l2_jit_install(bytes, len);
-        } else if (text) {
-            ct_asm_check_assembles(vm, word->name, asm_def->body);
-        }
+        const char *why = NULL;
+        if (own_asm_flat(own_text, 0, &bytes, &len, &why) && len) fn = l2_jit_install(bytes, len);
+        free(own_text);
         free(bytes);
-        free(text);
+        bytes = NULL;
+        len = 0;
+        if (!fn) {
+            char *text = l2_ct_asm_intelize(str_printf("%s\nret\n", body));
+            if (text && l2_ks_assemble_quiet(text, &bytes, &len) == 0 && bytes && len) {
+                fn = l2_jit_install(bytes, len);
+            } else if (text) {
+                ct_asm_check_assembles(vm, word->name, asm_def->body);
+            }
+            free(bytes);
+            free(text);
+        }
         if (!fn) {
             void *page = NULL;
             size_t sz = 0;

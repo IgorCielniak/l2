@@ -1,0 +1,30 @@
+error[ct-asm-failed]: keystone failed for word 'bad': Invalid mnemonic (KS_ERR_ASM_MNEMONICFAIL)
+--- asm ---
+_ct_entry:
+push rbx
+push r12
+push r13
+push r14
+push r15
+mov r12, rdi
+mov r13, rsi
+mov r14, rdx
+mov r15, rcx
+dup r12, 8
+_ct_save:
+mov [r14], r12
+mov [r15], r13
+pop r15
+pop r14
+pop r13
+pop r12
+pop rbx
+ret
+--- end asm ---
+  --> ct_asm_invalid_instruction.sl:10:10
+     |
+  10 | word run bad end
+     |          ^
+     | = note: compile-time stack: run -> bad
+
+1 error(s) emitted

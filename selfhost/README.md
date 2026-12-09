@@ -280,21 +280,25 @@ parse goes on after it.  Definitions a struct, a `cimport`, an aliased import or
 a macro generates have l2c's origins, and so does the first token a rewrite gives
 (the first it matched) and a token's expansion chain (each macro's and token
 hook's frame, outermost first).  At `-O0` every event of the repository's
-programs is l2c's (with the static keystone; without it, a compile-time `:asm`
-body the assembler rejects is an error that the word cannot run at compile time,
-where l2c's is keystone's). `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
+programs is l2c's. `ct-definition-clone-by-name`, `-rename-by-name` and `-predeclare-all`,
 `ct-parser-get-pos` and `-set-pos` to the input's end and back (what `lambda.sl`
 does), and `ct-rng-seed`, `-int` and `-range` (the same numbers as l2c's) work too.
 
 `:asm` words (and `syscall`) run at compile time as in l2c, natively, assembled the
-first time they run into memory of l2s's own. With keystone as a static library
-(`tools/vendor/libkeystone.a`, which `tools/build_keystone_static.sh` builds; looked
-for beside l2s, in an `-I` directory, or the directory above either), l2s links it into
-the helper that also calls C functions (below) and assembles a body as l2c does: the
-text l2c gives keystone (`[rel X]` replaced by X's address, `SIZE [` as `SIZE ptr [`),
-and an instruction keystone rejects is l2c's error with its listing. A body keystone
-does not take that way (a symbol it does not know, a call), and every body when
-keystone is not there, is assembled by `nasm`. In l2s's memory the labels of the
+first time they run into memory of l2s's own, as l2c assembles them: by the own
+assembler first (its in-memory entry, `oa-flat`: the text laid out at an address,
+the labels it does not define given by compile-time memory), then by keystone, then
+by `nasm`. An instruction the own assembler rejects, in a body keystone does not take
+either, is l2c's error (`[ct-asm-failed] the own assembler failed for word ...`, with
+the native encoder's reason and the body as l2c's compile-time wrapper gives it). With
+keystone as a static library (`tools/vendor/libkeystone.a`, which
+`tools/build_keystone_static.sh` builds; looked for beside l2s, in an `-I` directory,
+or the directory above either), l2s links it into the helper that also calls C
+functions (below) and gives it the text l2c gives keystone (`[rel X]` replaced by X's
+address, `SIZE [` as `SIZE ptr [`). A body neither takes (a symbol keystone does not
+know, a call) is assembled by `nasm`. The output's data and bss lines compile-time
+code adds are placed by the own assembler too (by `nasm` when it does not take
+them). In l2s's memory the labels of the
 output's data and bss (`global`, `ct-output-append-bss`, ...) and of l2c's runtime
 (`persistent`, `print_buf`, ...) keep their values between calls. The values on the
 compile-time stack are passed as l2c passes them (a string as its address and

@@ -638,13 +638,17 @@ class TestRunner:
             ):
                 # Allow opt-in runnable examples without fixture files.
                 config.smoke_run = True
+        compile_expected = source.with_suffix(".compile.expected")
+        if self.compiler is None and source.with_suffix(".py.compile.expected").exists():
+            # The Python compiler's own text, where it differs from l2c's.
+            compile_expected = source.with_suffix(".py.compile.expected")
         return TestCase(
             name=relative,
             source=source,
             binary_stub=source.stem,
             expected_stdout=source.with_suffix(".expected"),
             expected_stderr=source.with_suffix(".stderr"),
-            compile_expected=source.with_suffix(".compile.expected"),
+            compile_expected=compile_expected,
             asm_forbid=source.with_suffix(".asm.forbid"),
             asm_require=source.with_suffix(".asm.require"),
             asm_golden=source.with_suffix(".asm.golden"),

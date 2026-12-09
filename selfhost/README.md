@@ -94,8 +94,8 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   `tools/gen_diag_codes.py`); `--emit-ir` prints the ops of the definitions of
   the program's own files as l2c's does, once the program is read, and builds
   nothing; `--version` prints l2s's version.
-- The optimizer is l2c's, but for its stack cache and its SSA pass (`-O3` is
-  `-O2`): in a plain build (not `--debug`, `--coverage`, `--annotate-asm`,
+- The optimizer is l2c's, but for its SSA pass (`-O3` is `-O2`): in a plain
+  build (not `--debug`, `--coverage`, `--annotate-asm`,
   `--profile`, `--leak-check`, `--check-rstack` or `--check-dstack`) each
   definition's body is kept as a list of ops and its code is written from them
   once the program is read, after l2c's passes over them in l2c's order and
@@ -104,6 +104,22 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   8 rounds of the peephole and the folding per definition); a word of at most
   6 ops (16 under `-O2`) and a small `:asm` word are copied into their callers
   (`noinline` keeps a word a call), and a call in tail position is a `jmp`.
+  The code of the ops is written through l2c's stack cache: the stdlib's
+  stack words, arithmetic, comparisons, shifts, division by a constant, memory
+  access, the return stack and `with` cells work on values held in registers,
+  constants, frame addresses and cells not read yet, written back (in l2c's
+  register order) before what the cache does not model (a call, text of a
+  construct of its own) and at labels and jumps; a branch on a comparison is
+  its `cmp` and jump, a loop's head keeps the top cell in `r10` (and a `for`
+  loop's counter in `r9`), and an `:asm` body that pops first takes the top
+  value in its register.  The builtin `syscall` is
+  written in place as l2c's (with its count and number literals before it,
+  only the registers it takes; else the count clamped), a variadic C
+  function's constants are pushed as literals, an else-chain's branches jump
+  to its first `if`'s end, and lists, `{ }` lists, floats (from `flt_N` data),
+  word addresses, C calls and callbacks are l2c's code; a word calling a C
+  function or taking a word's address is copied into its callers when small,
+  as l2c's.
   Then l2c's pass over the code written runs on each definition's code (no-ops,
   jump threading, code after a jump, inverted branches, merged labels, data
   stack loads forwarded and dead stores dropped).  A plain build's labels are
@@ -113,8 +129,16 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   `--no-loop-unroll`, `--no-folding`, `--no-auto-inline`, `--no-asm-opt` and
   `--no-string-dedup` each its part; `L2_OPT_DISABLE` turns rules off by l2c's
   names, so `tools/test_optimizer_mutation.py --compiler PATH` runs on l2s.
-  Without the stack cache (or with `--no-peephole` or `--no-auto-inline`) the
-  code of each op is l2c's code of it with the cache off.
+  The cache is on where l2c's is: not with `-O0`, `--fast-build`,
+  `--no-peephole` or `--no-auto-inline`, nor in the builds above that are not
+  plain; there the code of each op is l2c's code of it with the cache off.
+  Where l2s's code still differs from l2c's: l2s writes every word, l2c only
+  those the program reaches; a `match` is tested clause by clause before each
+  body (l2c tests them all first, or through a jump table); `label` and
+  `goto` are text the cache writes the stack back around (l2c's are labels
+  of its own, a loop head among them), with names of their own; the pass over
+  the code written runs on each definition's code, so a jump to a word whose
+  code is a jump goes to that word (l2c's runs on all of it and goes on).
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   and `--dump-cfg` are taken and ignored.
 - `-h`, `--help` lists them all.
@@ -487,3 +511,6 @@ IR) are missing.
   `--diagnostics-format` print what l2c's print, and the limits, the stacks'
   sizes, `--check`, `--script`, `--ct-argv` and `--strip`;
 - the lints and the stack checks, in each format, as l2c's.
+- the stack cache (`test_stack_cache`): the words of the optimizer's and other
+  tests' programs are l2c's code, with each option that turns it off and the
+  others; the builtin `syscall`'s literals.

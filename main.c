@@ -33912,6 +33912,34 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
     free(head.data);
 }
 
+/* The own assembler's image written to path through path.tmp, renamed over
+ * it, or to path itself when path.tmp cannot be made (a device's directory:
+ * -o /dev/null); exec makes it executable.  False (why set) when it cannot
+ * be written. */
+static bool own_asm_write_out(const char *path, const CBuf *image, bool exec, const char **why) {
+    char *tmp = str_printf("%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    bool direct = false;
+    if (!f) {
+        f = fopen(path, "wb");
+        direct = true;
+    }
+    if (!f || fwrite(image->data, 1, image->len, f) != image->len) {
+        if (f) fclose(f);
+        snprintf(g_own_asm_why, sizeof g_own_asm_why, "cannot write %s", tmp);
+        *why = g_own_asm_why;
+        free(tmp);
+        return false;
+    }
+    fclose(f);
+    if (!direct) {
+        if (exec) chmod(tmp, 0755);
+        rename(tmp, path);
+    }
+    free(tmp);
+    return true;
+}
+
 /* Build output from asm_text with the own assembler; false (why set) when
  * it cannot (the caller uses nasm and ld). */
 static bool own_asm_build(const char *asm_text, const char *output, bool keystone, bool strip, const char **why) {
@@ -33931,19 +33959,7 @@ static bool own_asm_build(const char *asm_text, const char *output, bool keyston
     memset(&image, 0, sizeof image);
     asm_write_elf(&layout, "_start", strip, &image);
     g_own_asm_fail = outer;
-    char *tmp = str_printf("%s.tmp", output);
-    FILE *f = fopen(tmp, "wb");
-    if (!f || fwrite(image.data, 1, image.len, f) != image.len) {
-        if (f) fclose(f);
-        snprintf(g_own_asm_why, sizeof g_own_asm_why, "cannot write %s", tmp);
-        *why = g_own_asm_why;
-        free(tmp);
-        return false;
-    }
-    fclose(f);
-    chmod(tmp, 0755);
-    rename(tmp, output);
-    free(tmp);
+    if (!own_asm_write_out(output, &image, true, why)) return false;
     free(image.data);
     return true;
 }
@@ -34391,18 +34407,7 @@ static bool own_asm_object(const char *asm_text, const char *obj_path, bool keys
     memset(&image, 0, sizeof image);
     asm_write_object(&obj, &image);
     g_own_asm_fail = outer;
-    char *tmp = str_printf("%s.tmp", obj_path);
-    FILE *f = fopen(tmp, "wb");
-    if (!f || fwrite(image.data, 1, image.len, f) != image.len) {
-        if (f) fclose(f);
-        snprintf(g_own_asm_why, sizeof g_own_asm_why, "cannot write %s", tmp);
-        *why = g_own_asm_why;
-        free(tmp);
-        return false;
-    }
-    fclose(f);
-    rename(tmp, obj_path);
-    free(tmp);
+    if (!own_asm_write_out(obj_path, &image, false, why)) return false;
     free(image.data);
     return true;
 }

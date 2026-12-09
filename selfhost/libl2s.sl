@@ -549,6 +549,9 @@ word lib-init
     lib-ready 1 !
     lib-heap-init
     lg-lim 0x1800000 !
+    # (an eval's code written as it is read: l2s's op lists and their
+    # passes are a whole program's, run once it is read)
+    rc-off 1 !
     out-fd 1 !
     rec-limit 8 !
     nseps -1 !

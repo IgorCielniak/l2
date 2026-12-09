@@ -741,8 +741,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         clean = {key: value for key, value in os.environ.items() if key != "L2_BACKEND"}
 
         def build(source: Path, out: Path, *options: str, env: dict | None = None) -> str:
-            result = subprocess.run([stage1, *own, str(source), *options, "-o", str(out)], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=120, env=env or clean)
+            # (selfhost/tests/ with selfhost's stdlib, from its directory, as test_features builds it)
+            mine = source.parent == SELFHOST / "tests"
+            result = subprocess.run([stage1, *([] if mine else own), str(source), *options, "-o", str(out)],
+                                    cwd=source.parent if mine else ROOT, capture_output=True, text=True,
+                                    timeout=120, env=env or clean)
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout
 
@@ -769,6 +772,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 runs = [subprocess.run([str(work / f"{stem}.{kind}"), "a", "b"], capture_output=True, timeout=30)
                         for kind in ("nasm", "own")]
                 self.assertEqual((runs[1].stdout, runs[1].returncode), (runs[0].stdout, runs[0].returncode))
+                if stem == "features":
+                    continue        # (its compile-only words are not a library's)
                 build(source, work / f"{stem}.nasm.o", "--artifact", "obj")
                 build(source, work / f"{stem}.own.o", "--artifact", "obj", env={**clean, "L2_BACKEND": "native"})
                 for name in (".text", ".data"):

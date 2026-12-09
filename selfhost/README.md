@@ -184,12 +184,13 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 `l2s.sl` copies small `:asm` words into their callers (without their comments), as
 `l2c` does, and leaves out a push that the next instruction pops. Its dictionary is
 a hash table. Built by itself, it writes the assembly of its own 34,000 lines in
-about 2 s; `nasm` then takes about three minutes to assemble it, its jumps
+about 4 s; `nasm` then takes about three minutes to assemble it, its jumps
 taking some 220 passes to settle.
 
-With `--backend native` the whole build takes about 3 s, the own assembler
-about half a second of it (reading and encoding 8.4 MB of assembly 0.36 s, the
-222 passes of the layout 0.15 s, the fixups and the ELF file 0.02 s). Each
+With `--backend native` the whole build takes about 5 s, the own assembler
+0.9 s of it: reading and encoding the 8.4 MB of assembly 0.52 s, the 222
+passes of the layout 0.36 s, the fixups and the ELF file 0.02 s (l2s built by
+l2c: 2.4 s in all, 0.5 s of it the assembler's). Each
 instruction is encoded once, as it is read; the fields its labels fill are
 kept as fixups, filled once the layout has placed the labels. The labels are
 in a hash table, and the layout's passes go over runs of bytes, jumps and

@@ -6328,14 +6328,15 @@ word find-local
 end
 
 # The token as a word used before its definition.
+# (its place where its text came from, as l2c's token keeps its origin)
 word add-ref
-    nrefs @ refs entry
-    with e in
+    tok-place nrefs @ refs entry
+    with l c f e in
         e @ tok @ !
         e @ 8 + tok-len @ !
-        e @ 16 + file @ !
-        e @ 24 + tok-line @ !
-        e @ 32 + tok-column !
+        e @ 16 + f @ !
+        e @ 24 + l @ !
+        e @ 32 + c @ 1 + !
         e @ 40 + cur-def @ !
         e @ 48 + 0 !
     end
@@ -10146,9 +10147,9 @@ word expand-macro
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
-        # (its text mapped for macro.expansion, and for the origins of the
-        # definitions in it)
-        xm-want? dup xm-pub swap ! "definition.candidates.changed" ev-wanted? or "word.compile.begin" ev-wanted? or xm-on swap !
+        # (its text mapped: the place of each token in it is where its
+        # bytes came from, as l2c's tokens keep their origins)
+        xm-want? xm-pub swap ! xm-on 1 !
         e @ 56 + @ pool-free @ tok @ tok-len @ now-ns
         with params args ta tn t0 in
             xa-n @ e @ ta @ tn @ xa-push
@@ -34801,7 +34802,7 @@ end
 # --preview, its event (the tokens it read, the stack, the ops it added)
 word imm-run
     opt-prev @ lg-mute @ 0 == and not if 0 ct-invoke ret end
-    pv-stack cur @ mdepth @ lg-n @ lg-on @ pv-tok-place pv-copn @ 256 halloc
+    pv-stack cur @ mdepth @ lg-n @ lg-on @ tok-place pv-copn @ 256 halloc
     with e before c0 d0 n0 lo l c f cn lv in
         # (the inputs it may read, its own and up to 15 under it: where
         # each is, where it ends)
@@ -34857,10 +34858,10 @@ word imm-run
     end
 end
 
-# -- line col file: the token's place, as l2c's preview gives it (one
-# compile-time code injected or the compiler made: where its text came
-# from)
-word pv-tok-place
+# -- line col file: the token's place, as l2c's token keeps it (one
+# compile-time code injected, a macro expanded or the compiler made: where
+# its text came from)
+word tok-place
     file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 0 end if
         tok-line @ tok-column 1 - file @ ret
     end
@@ -34875,7 +34876,7 @@ end
 # with --preview its event
 word pv-predeclare
     opt-prev @ lg-mute @ 0 == and not if predeclare-now ret end
-    pv-stack pv-tok-place
+    pv-stack tok-place
     with before l c f in
         predeclare-now
         ct-tb-n @

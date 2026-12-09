@@ -1055,7 +1055,10 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         --preview does."""
         runs = [((ROOT / "tests" / "ct", "ct_store_values.sl"), ["--preview"]),
                 ((ROOT / "tests" / "macros", "macro_variadic_args.sl"), ["--preview"]),
-                ((ROOT / "tests" / "general", "flags_preview.sl"), [])]
+                ((ROOT / "tests" / "general", "flags_preview.sl"), []),
+                # (a DSL's rewrites and macros: the tokens read through the
+                # inputs under an expansion, the places the macros' text gives)
+                ((ROOT / "extra_tests", "fn_dsl_test.sl"), ["--preview"])]
         for (cwd, name), flags in runs:
             with self.subTest(program=name):
                 expected = subprocess.run([str(L2C), name, "--no-cache", "--no-artifact", *flags], cwd=cwd,
@@ -1354,6 +1357,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "const k 1\nword main &k end\n",
             "const a-b 1\n",
             "const k\n",
+            # (a word a macro's text gives: at its place in the macro)
+            "macro m `nosuchword` emit ;\nword main m 0 end\n",
+            "macro m ( ) `1 nosuchword` emit ;\nword main\n   m 0 end\n",
         ]
         for text in texts:
             with self.subTest(text=text):

@@ -1,4 +1,5 @@
-# hash - hashes and checksums over bytes: FNV-1a 64, CRC-32, SHA-256, SipHash-2-4
+# hash - hashes and checksums over bytes: FNV-1a 64, CRC-32, SHA-256, SHA-1,
+# SipHash-2-4
 #
 #   "hello" fnv1a64 putu cr             # a fast 64-bit hash (not for adversarial keys)
 #   "123456789" crc32 putu cr           # 3421780262 (0xcbf43926), as zlib's crc32
@@ -10,6 +11,7 @@
 #   end
 #
 #   "abc" buf sha256_hex puts           # the 64 hex digits, written to buf (64 bytes)
+#   "abc" buf sha1_hex puts             # SHA-1's 40 (sha1, sha1_init, ... as for SHA-256)
 #
 # Streaming: every hash can be fed in pieces.
 #
@@ -524,4 +526,201 @@ end
 word sha256_hex
     >r __sha256_tmp SHA256_CTX_SIZE + sha256
     __sha256_tmp SHA256_CTX_SIZE + SHA256_DIGEST_SIZE r> hex_encode
+end
+
+# ── SHA-1 ─────────────────────────────────────────────────────
+# Not for security (collisions are known): for names and checks that other
+# tools compute with SHA-1, such as git's object ids.  A SHA-1 context has
+# the layout of a SHA-256 one (SHA1_CTX_SIZE = 112 bytes), its state the
+# first five words.
+
+#sha1_init [* | ctx] -> [* | ctx]
+# Starts a new SHA-1 hash in the context.
+:asm sha1_init {
+    mov rdi, [r12]
+    mov dword [rdi], 0x67452301
+    mov dword [rdi + 4], 0xefcdab89
+    mov dword [rdi + 8], 0x98badcfe
+    mov dword [rdi + 12], 0x10325476
+    mov dword [rdi + 16], 0xc3d2e1f0
+    mov qword [rdi + 32], 0
+    mov qword [rdi + 40], 0
+}
+;
+
+#sha1_compress [*, state | block] -> [*]
+# The SHA-1 compression function: mixes one 64-byte block into the five
+# 32-bit words of state.
+:asm sha1_compress {
+    push rbx
+    mov rsi, [r12]          ; block
+    mov rdi, [r12 + 8]      ; state
+    add r12, 16
+    sub rsp, 320            ; the message schedule, 80 words
+    xor ecx, ecx
+.load:
+    mov eax, [rsi + rcx*4]
+    bswap eax
+    mov [rsp + rcx*4], eax
+    inc ecx
+    cmp ecx, 16
+    jb .load
+.expand:
+    mov eax, [rsp + rcx*4 - 12]
+    xor eax, [rsp + rcx*4 - 32]
+    xor eax, [rsp + rcx*4 - 56]
+    xor eax, [rsp + rcx*4 - 64]
+    rol eax, 1
+    mov [rsp + rcx*4], eax
+    inc ecx
+    cmp ecx, 80
+    jb .expand
+    mov r8d, [rdi]          ; a
+    mov r9d, [rdi + 4]      ; b
+    mov r10d, [rdi + 8]     ; c
+    mov r11d, [rdi + 12]    ; d
+    mov ebx, [rdi + 16]     ; e
+    xor ecx, ecx
+.round:
+    cmp ecx, 20
+    jb .choose
+    cmp ecx, 40
+    jb .parity
+    cmp ecx, 60
+    jb .majority
+    mov eax, r9d
+    xor eax, r10d
+    xor eax, r11d
+    mov edx, 0xca62c1d6
+    jmp .mix
+.choose:
+    mov eax, r9d
+    and eax, r10d
+    mov edx, r9d
+    not edx
+    and edx, r11d
+    or eax, edx
+    mov edx, 0x5a827999
+    jmp .mix
+.parity:
+    mov eax, r9d
+    xor eax, r10d
+    xor eax, r11d
+    mov edx, 0x6ed9eba1
+    jmp .mix
+.majority:
+    mov eax, r9d
+    and eax, r10d
+    mov edx, r9d
+    and edx, r11d
+    or eax, edx
+    mov edx, r10d
+    and edx, r11d
+    or eax, edx
+    mov edx, 0x8f1bbcdc
+.mix:
+    add eax, edx
+    add eax, ebx
+    add eax, [rsp + rcx*4]
+    mov edx, r8d
+    rol edx, 5
+    add eax, edx
+    mov ebx, r11d
+    mov r11d, r10d
+    mov r10d, r9d
+    rol r10d, 30
+    mov r9d, r8d
+    mov r8d, eax
+    inc ecx
+    cmp ecx, 80
+    jb .round
+    add [rdi], r8d
+    add [rdi + 4], r9d
+    add [rdi + 8], r10d
+    add [rdi + 12], r11d
+    add [rdi + 16], ebx
+    add rsp, 320
+    pop rbx
+}
+;
+
+const SHA1_CTX_SIZE 112
+const SHA1_DIGEST_SIZE 20
+
+#sha1_update [*, ctx, addr | len] -> [* | ctx]
+# Feeds len more bytes into the SHA-1 hash.
+word sha1_update
+    with ctx p n in
+        ctx @ 32 + dup @ n @ + !
+        while n @ 0 > do
+            ctx @ 40 + @ 0 == n @ 64 >= and if
+                ctx @ p @ sha1_compress
+                p p @ 64 + !
+                n n @ 64 - !
+            else
+                64 ctx @ 40 + @ - n @ min with take in
+                    ctx @ 48 + ctx @ 40 + @ + p @ take @ memcpy 2drop
+                    ctx @ 40 + dup @ take @ + !
+                    p p @ take @ + !
+                    n n @ take @ - !
+                end
+                ctx @ 40 + @ 64 == if
+                    ctx @ dup 48 + sha1_compress
+                    ctx @ 40 + 0 !
+                end
+            end
+        end
+        ctx @
+    end
+end
+
+#__sha1_digest [*, ctx | out] -> [*]
+# Writes the state as the 20-byte big-endian digest.
+:asm __sha1_digest {
+    mov rdi, [r12]         ; out
+    mov rsi, [r12 + 8]     ; ctx
+    add r12, 16
+    xor ecx, ecx
+.loop:
+    mov eax, [rsi + rcx*4]
+    bswap eax
+    mov [rdi + rcx*4], eax
+    inc ecx
+    cmp ecx, 5
+    jb .loop
+}
+;
+
+#sha1_final [*, ctx | out] -> [*]
+# Finishes the SHA-1 hash and writes the 20-byte digest at out.
+word sha1_final
+    with ctx out in
+        ctx @ 40 + @ with used in
+            ctx @ 48 + used @ + 0x80 c!
+            used used @ 1 + !
+            used @ 56 > if
+                ctx @ 48 + used @ + 64 used @ - memzero
+                ctx @ dup 48 + sha1_compress
+                used 0 !
+            end
+            ctx @ 48 + used @ + 56 used @ - memzero
+            ctx @ 104 + ctx @ 32 + @ 8 * be64!
+            ctx @ dup 48 + sha1_compress
+        end
+        ctx @ out @ __sha1_digest
+    end
+end
+
+#sha1 [*, addr, len | out] -> [*]
+# Writes the 20-byte SHA-1 digest of len bytes at out.
+word sha1
+    >r __sha256_tmp sha1_init -rot sha1_update r> sha1_final
+end
+
+#sha1_hex [*, addr, len | out] -> [*, out | hex_len]
+# Writes the SHA-1 digest of len bytes at out as 40 lowercase hex digits,
+# and leaves that string.
+word sha1_hex
+    >r __sha256_tmp SHA1_CTX_SIZE + sha1
+    __sha256_tmp SHA1_CTX_SIZE + SHA1_DIGEST_SIZE r> hex_encode
 end

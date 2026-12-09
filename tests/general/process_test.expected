@@ -18,6 +18,14 @@ code 0 [hello two words
 ]
 0 [a-b]
 127 []
+4 [err
+]
+[out
+]
+0 200000 [done
+]
+127 []
+[]
 13
 HELLO, PIPES
 0

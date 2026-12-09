@@ -1,0 +1,4 @@
+{
+  "description": "regex.sl: matching, groups, replacing and errors, written with the test runner of test.sl",
+  "env": {"L2TEST_OPTS": "-v --no-timing --seed 1"}
+}

@@ -109,6 +109,28 @@ python3 test.py --compiler build/l2c
 python3 test.py                      # the deprecated Python compiler
 ```
 
+`tools/l2test.sl` is the same runner written in L2. It runs the cases several at a
+time, in a process each:
+
+```bash
+tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c
+```
+
+Unit tests for your own L2 code use `stdlib/test.sl`. You declare tests at the top
+level with `test "name" ... end`, and the program runs them in parallel:
+
+```l2
+import stdlib.sl
+import test.sl
+
+test "adds numbers"
+    2 2 + 4 assert=
+end
+```
+
+See [the testing tutorial](docs/tutorials/testing.md) for suites, fixtures, tables
+of inputs, properties and reports for CI.
+
 Build and run examples:
 
 ```bash
@@ -1252,7 +1274,8 @@ python3 main.py --docs-html l2-docs.html
   core runtime words
 - **Tutorials**: [writing a macro](docs/tutorials/macros.md), [a compile-time DSL](docs/tutorials/ct_dsl.md)
   (how `libs/fn.sl` is built), [calling C](docs/tutorials/calling_c.md),
-  [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python
+  [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python,
+  [testing](docs/tutorials/testing.md) with `stdlib/test.sl`
 - **Examples**: Start with [examples/](examples/) (Game of Life, Snake, eval_runtime)
 - **Tests**: Run `python3 test.py` to see the test suite
 - **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns

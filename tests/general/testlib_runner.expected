@@ -1,0 +1,18 @@
+PASS  integers
+PASS  strings and bytes
+PASS  floats
+PASS  output
+PASS  code that fails
+PASS  buffers/starts empty
+PASS  buffers/appends
+PASS  doubles (1 2)
+PASS  doubles (0 0)
+PASS  doubles (-3 -6)
+PASS  addition commutes
+PASS  a string's length is in its range
+SKIP  skipped: not on this machine
+XFAIL expected to fail: a known bug
+TODO  not written yet
+SKIP  skips itself: nothing to do
+
+12 passed, 2 skipped, 1 xfailed, 1 todo (seed 7)

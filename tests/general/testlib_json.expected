@@ -1,0 +1,8 @@
+{"tests": [
+  {"id": "math/adds", "name": "adds", "suite": "math", "file": "tests/general/import_helpers/testlib_report_cases.sl", "line": 10, "status": "passed", "duration_ms": 0.000, "checks": 1, "message": "", "stdout": "", "stderr": ""},
+  {"id": "math/compares", "name": "compares", "suite": "math", "file": "tests/general/import_helpers/testlib_report_cases.sl", "line": 14, "status": "failed", "duration_ms": 0.000, "checks": 1, "message": "tests/general/import_helpers/testlib_report_cases.sl:15: assert-str= failed\n    \"a<b & \\\"c\\\"\" \"a<b & \\\"d\\\"\" assert-str=\n    expected: \"a<b & \\\"d\\\"\"\n      actual: \"a<b & \\\"c\\\"\"\n                       ^ at byte 7\n", "stdout": "", "stderr": ""},
+  {"id": "fetches", "name": "fetches", "suite": "", "file": "tests/general/import_helpers/testlib_report_cases.sl", "line": 21, "status": "skipped", "duration_ms": 0.000, "checks": 0, "message": "no network", "stdout": "", "stderr": ""},
+  {"id": "plans", "name": "plans", "suite": "", "file": "tests/general/import_helpers/testlib_report_cases.sl", "line": 25, "status": "todo", "duration_ms": 0.000, "checks": 1, "message": "tests/general/import_helpers/testlib_report_cases.sl:27: assert-true failed\n    0 assert-true\n    expected a true (nonzero) value, got 0\n", "stdout": "written\n", "stderr": ""}
+ ],
+ "summary": {"total": 4, "passed": 1, "failed": 1, "skipped": 1, "xfailed": 0, "xpassed": 0, "todo": 1, "not_run": 0, "duration_ms": 0.000},
+ "seed": 1, "jobs": 2}

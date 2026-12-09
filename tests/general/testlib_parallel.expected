@@ -1,0 +1,11 @@
+PASS  meeting/first
+PASS  meeting/second
+PASS  meeting/third
+PASS  meeting/fourth
+PASS  meeting/fifth
+FAIL  meeting/sixth (and crashes)
+
+FAIL meeting/sixth (and crashes) (tests/general/testlib_parallel.sl:37)
+  tests/general/testlib_parallel.sl:37: the test crashed: signal 11 (SIGSEGV)
+
+5 passed, 1 failed

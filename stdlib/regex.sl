@@ -1,0 +1,955 @@
+# regex - regular expressions (a backtracking matcher)
+#
+#   "^(\\w+)=(\\d+)$" REGEX_MULTILINE regex_compile    # re, or 0 (see regex_error)
+#   dup "x=1\nlimit=42\n" regex_search if
+#       dup 2 regex_group ...                         # start end of the digits
+#   end
+#   regex_free
+#
+#   "limit=42" "=\\d+$" regex_matches?                # 1
+#
+# The syntax is Python's re module's, on bytes:
+#   .            any byte but a newline (any byte with REGEX_DOTALL)
+#   [abc] [a-z] [^...]   a set of bytes (escapes and \d \w \s inside)
+#   \d \w \s     a digit, a word byte (letter, digit, _), white space;
+#   \D \W \S     their complements
+#   \b \B        a word boundary, not one; \A \Z the start, the end
+#   \n \t \r \f \v \0 \xHH   those bytes; \ before any other byte: the byte
+#   ^ $          the start and the end (before a final newline too), or of
+#                any line with REGEX_MULTILINE
+#   (...)        a group (numbered from 1 by its "("); (?:...) one without a
+#                number; (?i) (?m) (?s) at the start set REGEX_ICASE,
+#                REGEX_MULTILINE, REGEX_DOTALL
+#   a|b          either
+#   * + ? {n} {n,} {,m} {n,m}   repetition, greedy; followed by ? lazy
+#
+# Matching backtracks, as Python's does; a repetition whose part matches
+# nothing stops repeating.  A search gives up (finds nothing) after 50
+# million steps.  A compiled regex is not for two threads at once.
+
+import stdlib.sl
+import hma.sl
+import strbuf.sl
+
+const REGEX_ICASE 1
+const REGEX_MULTILINE 2
+const REGEX_DOTALL 4
+
+# Instructions (3 cells: the operation and its two operands) and the nodes
+# of a parsed pattern share the numbers of the operations that match a byte
+# or a position.
+const __RE_CHAR 0
+const __RE_ANY 1
+const __RE_ANYNL 2
+const __RE_CLASS 3
+const __RE_SPLIT 4
+const __RE_JMP 5
+const __RE_SAVE 6
+const __RE_MATCH 7
+const __RE_BOL 8
+const __RE_EOL 9
+const __RE_WORDB 10
+const __RE_NWORDB 11
+const __RE_STRBEG 12
+const __RE_STREND 13
+const __RE_PROGRESS 14
+const __RE_CAT 20
+const __RE_ALT 21
+const __RE_REP 22
+const __RE_GROUP 23
+const __RE_EMPTY 24
+
+# A compiled regex (heap allocated, 10 cells):
+#   [re +  0]  the instructions
+#   [re +  8]  their number
+#   [re + 16]  the number of groups, the whole match (group 0) included
+#   [re + 24]  the number of capture cells (2 per group, then 1 for each
+#              repetition that has to check its progress)
+#   [re + 32]  the capture cells
+#   [re + 40]  the backtracking stack (2 cells an entry)
+#   [re + 48]  its capacity in entries
+#   [re + 56]  how a match can start: 0 anywhere, 1 with the byte at
+#              [re + 64], 2 at the start of a line, 3 at the start only
+
+global __re_p
+global __re_n
+global __re_i
+global __re_flags
+global __re_ng
+global __re_nreg
+global __re_err
+global __re_errlen
+global __re_prog
+global __re_nprog
+global __re_cap
+global __re_set
+
+global __rx_prog
+global __rx_caps
+global __rx_ncaps
+global __rx_stk
+global __rx_scap
+global __rx_top
+global __rx_t
+global __rx_n
+global __rx_pc
+global __rx_sp
+global __rx_steps
+
+#regex_error [*] -> [*, addr | len]
+# Why the last regex_compile failed (an empty string when it did not).
+word regex_error __re_err @ __re_errlen @ end
+
+#__re_fail [*, addr | len] -> [*]
+# Records the first mistake found in the pattern.
+word __re_fail
+    __re_errlen @ 0 == if __re_errlen swap ! __re_err swap ! else 2drop end
+end
+
+#__re_isdigit [* | c] -> [* | flag]
+word __re_isdigit dup '0' >= swap '9' <= and end
+
+#__re_isalpha [* | c] -> [* | flag]
+word __re_isalpha 32 bor dup 'a' >= swap 'z' <= and end
+
+#__re_isword [* | c] -> [* | flag]
+# Whether c is a letter, a digit or "_" (-1, no byte, is not).
+word __re_isword
+    dup '_' == if drop 1 ret end
+    dup __re_isdigit if drop 1 ret end
+    __re_isalpha
+end
+
+#__re_isspace [* | c] -> [* | flag]
+word __re_isspace dup 32 == swap dup 9 >= swap 13 <= and or end
+
+# ---------------------------------------------------------------------------
+#  Parsing
+# ---------------------------------------------------------------------------
+
+#__re_node [*, kind, a | b] -> [* | node]
+# A node of the parsed pattern (5 cells: kind a b c d).
+word __re_node
+    with k a b in
+        40 halloc
+        dup k @ ! dup 8 + a @ ! dup 16 + b @ ! dup 24 + 0 ! dup 32 + 0 !
+    end
+end
+
+#__re_empty [*] -> [* | node]
+word __re_empty __RE_EMPTY 0 0 __re_node end
+
+#__re_free_node [* | node] -> [*]
+# Frees a parsed pattern (each instruction has a copy of its set).
+word __re_free_node
+    dup 0 == if drop ret end
+    dup @ dup __RE_CAT == swap __RE_ALT == or if
+        dup 8 + @ __re_free_node dup 16 + @ __re_free_node
+    end
+    dup @ dup __RE_REP == swap __RE_GROUP == or if dup 8 + @ __re_free_node end
+    dup @ __RE_CLASS == if dup 8 + @ hfree end
+    hfree
+end
+
+#__re_peek [*] -> [* | c]
+# The next byte of the pattern, -1 at its end or after a mistake.
+word __re_peek
+    __re_errlen @ 0 > __re_i @ __re_n @ >= or if -1 ret end
+    __re_p @ __re_i @ + c@
+end
+
+#__re_peek2 [*] -> [* | c]
+# The byte after the next one, or -1.
+word __re_peek2
+    __re_errlen @ 0 > __re_i @ 1 + __re_n @ >= or if -1 ret end
+    __re_p @ __re_i @ + 1 + c@
+end
+
+#__re_adv [*] -> [*]
+word __re_adv __re_i dup @ 1 + ! end
+
+#__re_next [*] -> [* | c]
+# Takes the next byte (-1 at the end).
+word __re_next __re_peek __re_adv end
+
+#__re_newset [*] -> [* | set]
+# An empty set of bytes (256 flags).
+word __re_newset 256 halloc dup 256 memzero end
+
+#__re_set_add1 [* | c] -> [*]
+# Adds a byte to the set being built (and its other case with
+# REGEX_ICASE).
+word __re_set_add1
+    dup __re_set @ + 1 c!
+    __re_flags @ REGEX_ICASE band if
+        dup __re_isalpha if dup 32 bxor __re_set @ + 1 c! end
+    end
+    drop
+end
+
+#__re_set_range [*, lo | hi] -> [*]
+# Adds the bytes from lo to hi.
+word __re_set_range
+    with lo hi in
+        lo @ while dup hi @ <= do dup __re_set_add1 1 + end drop
+    end
+end
+
+#__re_class_escape? [* | c] -> [* | flag]
+# Whether \c stands for a set: d D w W s S.
+word __re_class_escape?
+    32 bor dup 'd' == over 'w' == or swap 's' == or
+end
+
+#__re_esc_has [*, e | b] -> [* | flag]
+# Whether the byte b is in the set of \e.
+word __re_esc_has
+    with e b in
+        e @ 32 bor
+        dup 'd' == if drop b @ __re_isdigit else
+            'w' == if b @ __re_isword else b @ __re_isspace end
+        end
+        e @ 'a' < if not end
+    end
+end
+
+#__re_add_escape [* | e] -> [*]
+# Adds the bytes of \e to the set being built.
+word __re_add_escape
+    with e in
+        0 while dup 256 < do
+            e @ over __re_esc_has if dup __re_set @ + 1 c! end
+            1 +
+        end drop
+    end
+end
+
+#__re_hexval [* | c] -> [* | v]
+# The value of a hexadecimal digit, or -1.
+word __re_hexval
+    dup __re_isdigit if '0' - ret end
+    32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + ret end
+    drop -1
+end
+
+#__re_escape_char [* | c] -> [* | byte]
+# The byte \c stands for (c after the backslash, taken).
+word __re_escape_char
+    dup 'n' == if drop 10 ret end
+    dup 't' == if drop 9 ret end
+    dup 'r' == if drop 13 ret end
+    dup 'f' == if drop 12 ret end
+    dup 'v' == if drop 11 ret end
+    dup 'a' == if drop 7 ret end
+    dup '0' == if drop 0 ret end
+    dup 'x' == if
+        drop
+        __re_peek __re_hexval __re_peek2 __re_hexval
+        2dup 0 >= swap 0 >= and if __re_adv __re_adv swap 16 * + ret end
+        2drop "bad escape \\x" __re_fail 0 ret
+    end
+end
+
+#__re_lit [* | c] -> [* | node]
+# A node matching the byte (either case with REGEX_ICASE).
+word __re_lit
+    __re_flags @ REGEX_ICASE band over __re_isalpha and if
+        __re_newset __re_set swap !
+        __re_set_add1
+        __RE_CLASS __re_set @ 0 __re_node ret
+    end
+    __RE_CHAR swap 0 __re_node
+end
+
+#__re_class_atom [*] -> [* | c]
+# A byte of a set ([...]); \d and the like give -2 - the letter.
+word __re_class_atom
+    __re_next
+    dup '\\' == if
+        drop __re_next
+        dup -1 == if ret end
+        dup __re_class_escape? if 2 + neg ret end
+        __re_escape_char
+    end
+end
+
+#__re_class_item [*] -> [*]
+# Adds a byte, a range or \d and the like to the set being built.
+word __re_class_item
+    __re_class_atom
+    dup -1 == if drop "unterminated character set" __re_fail ret end
+    dup 0 < if neg 2 - __re_add_escape ret end
+    __re_peek '-' == __re_peek2 ']' != and __re_peek2 -1 != and if
+        __re_adv __re_class_atom
+        dup 0 < if 2drop "bad character range" __re_fail ret end
+        2dup > if 2drop "bad character range" __re_fail ret end
+        __re_set_range
+    else
+        dup __re_set_range
+    end
+end
+
+#__re_class [*] -> [* | node]
+# A set of bytes: [...] (the "[" taken).
+word __re_class
+    __re_newset __re_set swap !
+    0
+    __re_peek '^' == if __re_adv drop 1 end
+    __re_peek ']' == if __re_adv ']' __re_set_add1 end
+    begin
+        __re_peek
+        dup -1 == if drop "unterminated character set" __re_fail break end
+        ']' == if __re_adv break end
+        __re_class_item
+    again
+    if
+        0 while dup 256 < do
+            __re_set @ over + dup c@ 1 bxor c!
+            1 +
+        end drop
+    end
+    __RE_CLASS __re_set @ 0 __re_node
+end
+
+#__re_escape [*] -> [* | node]
+# What follows a backslash (taken).
+word __re_escape
+    __re_next
+    dup -1 == if drop "bad escape (end of pattern)" __re_fail __re_empty ret end
+    dup 'b' == if drop __RE_WORDB 0 0 __re_node ret end
+    dup 'B' == if drop __RE_NWORDB 0 0 __re_node ret end
+    dup 'A' == if drop __RE_STRBEG 0 0 __re_node ret end
+    dup 'Z' == over 'z' == or if drop __RE_STREND 0 0 __re_node ret end
+    dup __re_class_escape? if
+        __re_newset __re_set swap ! __re_add_escape
+        __RE_CLASS __re_set @ 0 __re_node ret
+    end
+    __re_escape_char __re_lit
+end
+
+#__re_flagbit [* | c] -> [* | bit]
+# The flag of an inline flag letter (0 for another byte).
+word __re_flagbit
+    dup 'i' == if drop REGEX_ICASE ret end
+    dup 'm' == if drop REGEX_MULTILINE ret end
+    dup 's' == if drop REGEX_DOTALL ret end
+    drop 0
+end
+
+#__re_close [* | node] -> [* | node]
+# Takes the ")" closing a group.
+word __re_close
+    __re_peek ')' == if __re_adv else "missing ), unterminated subpattern" __re_fail end
+end
+
+#__re_group [*] -> [* | node]
+# A group (the "(" taken).
+word __re_group
+    __re_peek '?' == if
+        __re_adv
+        __re_peek ':' == if __re_adv __re_alt __re_close ret end
+        0
+        begin
+            __re_peek __re_flagbit dup 0 == if drop break end
+            bor __re_adv
+        again
+        __re_peek ')' == over 0 != and if
+            __re_adv __re_flags @ bor __re_flags swap ! __re_empty ret
+        end
+        drop "unsupported group syntax after (?" __re_fail __re_empty ret
+    end
+    __re_ng @ __re_ng dup @ 1 + !
+    with idx in
+        __re_alt __re_close
+        __RE_GROUP swap idx @ __re_node
+    end
+end
+
+#__re_atom [*] -> [* | node]
+# A byte, a set, a group, an anchor or an escape.
+word __re_atom
+    __re_next
+    dup '(' == if drop __re_group ret end
+    dup '[' == if drop __re_class ret end
+    dup '.' == if
+        drop __re_flags @ REGEX_DOTALL band if __RE_ANYNL else __RE_ANY end 0 0 __re_node ret
+    end
+    dup '^' == if drop __RE_BOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
+    dup '$' == if drop __RE_EOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
+    dup '\\' == if drop __re_escape ret end
+    dup '*' == over '+' == or over '?' == or if drop "nothing to repeat" __re_fail __re_empty ret end
+    dup -1 == if drop __re_empty ret end
+    __re_lit
+end
+
+#__re_digits [*] -> [*, value | count]
+# A decimal number in the pattern and its number of digits.
+word __re_digits
+    0 0
+    begin
+        __re_peek dup __re_isdigit not if drop ret end
+        '0' - rot 10 * + swap 1 + __re_adv
+    again
+end
+
+#__re_brace [*] -> [*, min, max | ok]
+# A repetition {n}, {n,}, {,m} or {n,m} (at the "{"); not one, the "{" is
+# a byte of its own.
+word __re_brace
+    __re_i @
+    with save in
+        __re_adv
+        __re_digits
+        with lo nlo in
+            __re_peek '}' == nlo @ 0 > and if __re_adv lo @ lo @ 1 ret end
+            __re_peek ',' == if
+                __re_adv __re_digits
+                with hi nhi in
+                    __re_peek '}' == if
+                        __re_adv
+                        lo @ nhi @ 0 > if hi @ else -1 end 1 ret
+                    end
+                end
+            end
+        end
+        save @ __re_i swap !
+        0 0 0
+    end
+end
+
+#__re_quantifier [*] -> [*, min, max | ok]
+# A repetition at the cursor, if any (max -1: no limit).
+word __re_quantifier
+    __re_peek
+    dup '*' == if drop __re_adv 0 -1 1 ret end
+    dup '+' == if drop __re_adv 1 -1 1 ret end
+    dup '?' == if drop __re_adv 0 1 1 ret end
+    '{' == if __re_brace ret end
+    0 0 0
+end
+
+#__re_rep [*, node, min | max] -> [* | node]
+# The node repeated (lazily when a "?" follows).
+word __re_rep
+    with nd lo hi in
+        hi @ 0 >= hi @ lo @ < and if "min repeat greater than max repeat" __re_fail end
+        lo @ 1000 > hi @ 1000 > or if "repetition count too large (over 1000)" __re_fail end
+        __RE_REP nd @ lo @ __re_node
+        dup 24 + hi @ !
+        __re_peek '?' == if __re_adv dup 32 + 1 ! end
+    end
+end
+
+#__re_quant [*] -> [* | node]
+# An atom and its repetitions.
+word __re_quant
+    __re_atom
+    begin
+        __re_quantifier
+        not if 2drop ret end
+        __re_rep
+    again
+end
+
+#__re_cat [*] -> [* | node]
+# Atoms one after another, up to a "|" or ")".
+word __re_cat
+    __re_empty
+    begin
+        __re_peek dup -1 == over '|' == or swap ')' == or if ret end
+        __re_quant
+        over @ __RE_EMPTY == if swap hfree else __RE_CAT -rot __re_node end
+    again
+end
+
+#__re_alt [*] -> [* | node]
+# Alternatives.
+word __re_alt
+    __re_cat
+    begin
+        __re_peek '|' != if ret end
+        __re_adv
+        __re_cat __RE_ALT -rot __re_node
+    again
+end
+
+# ---------------------------------------------------------------------------
+#  Code
+# ---------------------------------------------------------------------------
+
+#__re_emit [*, op, a | b] -> [* | index]
+# Adds an instruction.
+word __re_emit
+    __re_nprog @ __re_cap @ >= if
+        __re_cap @ 2 * dup __re_cap swap ! 24 * __re_prog @ swap hrealloc __re_prog swap !
+    end
+    __re_nprog @ 24 * __re_prog @ +
+    with op a b ins in
+        ins @ op @ ! ins @ 8 + a @ ! ins @ 16 + b @ !
+    end
+    __re_nprog @ dup 1 + __re_nprog swap !
+end
+
+#__re_ins [* | index] -> [* | addr]
+word __re_ins 24 * __re_prog @ + end
+
+#__re_patch_split [*, split, out | lazy] -> [*]
+# Points a SPLIT at the instruction after it and at out (out first when
+# lazy).
+word __re_patch_split
+    with s out lazy in
+        s @ __re_ins
+        lazy @ if
+            dup 8 + out @ ! 16 + s @ 1 + !
+        else
+            dup 8 + s @ 1 + ! 16 + out @ !
+        end
+    end
+end
+
+#__re_nullable [* | node] -> [* | flag]
+# Whether the node can match nothing.
+word __re_nullable
+    dup @
+    with nd k in
+        k @ __RE_CHAR == k @ __RE_ANY == or k @ __RE_ANYNL == or k @ __RE_CLASS == or if 0 ret end
+        k @ __RE_CAT == if nd @ 8 + @ __re_nullable nd @ 16 + @ __re_nullable and ret end
+        k @ __RE_ALT == if nd @ 8 + @ __re_nullable nd @ 16 + @ __re_nullable or ret end
+        k @ __RE_REP == if
+            nd @ 16 + @ 0 == if 1 ret end
+            nd @ 8 + @ __re_nullable ret
+        end
+        k @ __RE_GROUP == if nd @ 8 + @ __re_nullable ret end
+        1
+    end
+end
+
+#__re_gen_rep [* | node] -> [*]
+# A repetition's instructions.
+word __re_gen_rep
+    dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @
+    with nd child lo hi lazy in
+        lo @ for child @ __re_gen end
+        hi @ -1 == if
+            child @ __re_nullable if
+                __re_ng @ 2 * __re_nreg @ + __re_nreg dup @ 1 + !
+            else
+                -1
+            end
+            __RE_SPLIT 0 0 __re_emit
+            with reg s in
+                reg @ 0 >= if __RE_SAVE reg @ 0 __re_emit drop end
+                child @ __re_gen
+                reg @ 0 >= if __RE_PROGRESS reg @ 0 __re_emit drop end
+                __RE_JMP s @ 0 __re_emit drop
+                s @ __re_nprog @ lazy @ __re_patch_split
+            end
+            ret
+        end
+        hi @ lo @ - dup 0 > if
+            dup 8 * halloc
+            with cnt arr in
+                0 while dup cnt @ < do
+                    __RE_SPLIT 0 0 __re_emit
+                    arr @ 2 pick 8 * + swap !
+                    child @ __re_gen
+                    1 +
+                end drop
+                0 while dup cnt @ < do
+                    arr @ over 8 * + @ __re_nprog @ lazy @ __re_patch_split
+                    1 +
+                end drop
+                arr @ hfree
+            end
+        else
+            drop
+        end
+    end
+end
+
+#__re_gen [* | node] -> [*]
+# A node's instructions.
+word __re_gen
+    dup @
+    with nd k in
+        k @ __RE_CLASS == if
+            __RE_CLASS 256 halloc dup nd @ 8 + @ 256 memcpy 2drop 0 __re_emit drop ret
+        end
+        k @ __RE_CAT < if k @ nd @ 8 + @ 0 __re_emit drop ret end
+        k @ __RE_CAT == if nd @ 8 + @ __re_gen nd @ 16 + @ __re_gen ret end
+        k @ __RE_ALT == if
+            __RE_SPLIT 0 0 __re_emit
+            with s in
+                s @ __re_ins 8 + __re_nprog @ !
+                nd @ 8 + @ __re_gen
+                __RE_JMP 0 0 __re_emit
+                with j in
+                    s @ __re_ins 16 + __re_nprog @ !
+                    nd @ 16 + @ __re_gen
+                    j @ __re_ins 8 + __re_nprog @ !
+                end
+            end
+            ret
+        end
+        k @ __RE_GROUP == if
+            __RE_SAVE nd @ 16 + @ 2 * 0 __re_emit drop
+            nd @ 8 + @ __re_gen
+            __RE_SAVE nd @ 16 + @ 2 * 1 + 0 __re_emit drop
+            ret
+        end
+        k @ __RE_REP == if nd @ __re_gen_rep end
+    end
+end
+
+#__re_start_kind [* | re] -> [*]
+# How a match of the regex can start (for skipping positions in a search).
+word __re_start_kind
+    with re in
+        1
+        while dup __re_ins @ __RE_SAVE == do 1 + end
+        __re_ins dup @
+        dup __RE_CHAR == if drop 8 + @ re @ 64 + swap ! re @ 56 + 1 ! ret end
+        __RE_BOL == if
+            8 + @ if 2 else 3 end re @ 56 + swap ! ret
+        end
+        drop
+        re @ 56 + 0 !
+    end
+end
+
+#regex_compile [*, pattern, pattern_len | flags] -> [* | re]
+# Compiles a pattern; flags: REGEX_ICASE, REGEX_MULTILINE, REGEX_DOTALL
+# (or 0).  The result is 0 when the pattern is wrong (regex_error says
+# why); free a regex with regex_free.
+word regex_compile
+    __re_flags swap ! __re_n swap ! __re_p swap !
+    0 __re_i swap ! 1 __re_ng swap ! 0 __re_nreg swap ! 0 __re_errlen swap ! 0 __re_err swap !
+    __re_alt
+    __re_i @ __re_n @ < __re_errlen @ 0 == and if "unbalanced parenthesis" __re_fail end
+    __re_errlen @ if __re_free_node 0 ret end
+    64 __re_cap swap ! 64 24 * halloc __re_prog swap ! 0 __re_nprog swap !
+    __RE_SAVE 0 0 __re_emit drop
+    dup __re_gen
+    __re_free_node
+    __RE_SAVE 1 0 __re_emit drop
+    __RE_MATCH 0 0 __re_emit drop
+    80 halloc
+    dup __re_prog @ !
+    dup 8 + __re_nprog @ !
+    dup 16 + __re_ng @ !
+    dup 24 + __re_ng @ 2 * __re_nreg @ + !
+    dup 32 + over 24 + @ 8 * halloc !
+    dup 48 + 256 !
+    dup 40 + 256 16 * halloc !
+    dup __re_start_kind
+end
+
+#regex_free [* | re] -> [*]
+# Frees a compiled regex (0 is ignored).
+word regex_free
+    dup 0 == if drop ret end
+    with re in
+        0 while dup re @ 8 + @ < do
+            dup 24 * re @ @ +
+            dup @ __RE_CLASS == if 8 + @ hfree else drop end
+            1 +
+        end drop
+        re @ @ hfree re @ 32 + @ hfree re @ 40 + @ hfree re @ hfree
+    end
+end
+
+#regex_groups [* | re] -> [* | n]
+# The number of groups, the whole match (group 0) included.
+word regex_groups 16 + @ end
+
+#regex_group [*, re | i] -> [*, start | end]
+# Where group i of the last match starts and ends (-1 -1 when it took no
+# part in it).  Group 0 is the whole match.
+word regex_group
+    over 16 + @ over <= over 0 < or if 2drop -1 -1 ret end
+    2 * 8 * swap 32 + @ + dup @ swap 8 + @
+end
+
+# ---------------------------------------------------------------------------
+#  Matching
+# ---------------------------------------------------------------------------
+
+#__rx_push [*, x | y] -> [*]
+# Pushes an entry on the backtracking stack.
+word __rx_push
+    __rx_top @ __rx_scap @ >= if
+        __rx_scap @ 2 * dup __rx_scap swap ! 16 * __rx_stk @ swap hrealloc __rx_stk swap !
+    end
+    __rx_top @ 16 * __rx_stk @ +
+    tuck 8 + swap ! swap !
+    __rx_top dup @ 1 + !
+end
+
+#__rx_cur [*] -> [* | c]
+# The byte at the position, -1 at the end.
+word __rx_cur
+    __rx_sp @ __rx_n @ < if __rx_t @ __rx_sp @ + c@ else -1 end
+end
+
+#__rx_prev [*] -> [* | c]
+# The byte before the position, -1 at the start.
+word __rx_prev
+    __rx_sp @ 0 > if __rx_t @ __rx_sp @ + 1 - c@ else -1 end
+end
+
+#__rx_adv [* | ok] -> [* | r]
+# A byte matched (1, on to the next instruction and byte) or not (0).
+word __rx_adv
+    if __rx_pc dup @ 1 + ! __rx_sp dup @ 1 + ! 1 else 0 end
+end
+
+#__rx_zw [* | ok] -> [* | r]
+# A position matched (1, on to the next instruction) or not (0).
+word __rx_zw
+    if __rx_pc dup @ 1 + ! 1 else 0 end
+end
+
+#__rx_step [*] -> [* | r]
+# Runs an instruction: 0 it failed, 1 go on, 2 the regex matched.
+word __rx_step
+    __rx_prog @ __rx_pc @ 24 * +
+    dup 8 + @ over 16 + @ rot @
+    with a b op in
+        op @ match
+            [__RE_CHAR] => __rx_cur a @ == __rx_adv
+            [__RE_ANY] => __rx_cur dup 0 >= swap 10 != and __rx_adv
+            [__RE_ANYNL] => __rx_cur 0 >= __rx_adv
+            [__RE_CLASS] => __rx_cur dup 0 >= if a @ + c@ else drop 0 end __rx_adv
+            [__RE_SPLIT] => b @ __rx_sp @ __rx_push a @ __rx_pc swap ! 1
+            [__RE_JMP] => a @ __rx_pc swap ! 1
+            [__RE_SAVE] =>
+                a @ 1 + neg __rx_caps @ a @ 8 * + @ __rx_push
+                __rx_caps @ a @ 8 * + __rx_sp @ !
+                1 __rx_zw
+            [__RE_MATCH] => 2
+            [__RE_BOL] => __rx_sp @ 0 == a @ if __rx_prev 10 == or end __rx_zw
+            [__RE_EOL] =>
+                __rx_sp @ __rx_n @ == if
+                    1
+                else
+                    a @ if __rx_cur 10 == else __rx_sp @ 1 + __rx_n @ == __rx_cur 10 == and end
+                end
+                __rx_zw
+            [__RE_WORDB] => __rx_prev __re_isword __rx_cur __re_isword != __rx_zw
+            [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
+            [__RE_STRBEG] => __rx_sp @ 0 == __rx_zw
+            [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
+            [__RE_PROGRESS] => __rx_caps @ a @ 8 * + @ __rx_sp @ != __rx_zw
+            [_] => 0
+        end
+    end
+end
+
+#__rx_backtrack [*] -> [* | ok]
+# Resumes at the last choice left (undoing the captures made since); 0
+# when there is none.
+word __rx_backtrack
+    begin
+        __rx_top @ 0 == if 0 ret end
+        __rx_top dup @ 1 - !
+        __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
+        over 0 < if
+            swap neg 1 - 8 * __rx_caps @ + swap !
+        else
+            __rx_sp swap ! __rx_pc swap ! 1 ret
+        end
+    again
+end
+
+#__rx_exec [* | start] -> [* | matched]
+# Tries a match at the position.
+word __rx_exec
+    __rx_sp swap ! 0 __rx_pc swap ! 0 __rx_top swap !
+    __rx_ncaps @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
+    begin
+        __rx_steps dup @ 1 + !
+        __rx_steps @ 50000000 > if 0 ret end
+        __rx_step
+        dup 1 == if
+            drop
+        else
+            2 == if 1 ret end
+            __rx_backtrack not if 0 ret end
+        end
+    again
+end
+
+#__re_memchr [*, addr, len | byte] -> [* | index]
+# The index of the first occurrence of the byte, or -1.
+:asm __re_memchr {
+    mov rax, [r12]
+    mov rcx, [r12 + 8]
+    mov rdi, [r12 + 16]
+    add r12, 16
+    mov rdx, rdi
+    test rcx, rcx
+    jz .none
+    repne scasb
+    jne .none
+    sub rdi, rdx
+    dec rdi
+    mov [r12], rdi
+    jmp .done
+.none:
+    mov qword [r12], -1
+.done:
+}
+;
+
+#__rx_skip [*, re | pos] -> [* | pos]
+# The first position from pos where a match can start (past the end when
+# none can).
+word __rx_skip
+    with re p in
+        re @ 56 + @
+        dup 0 == if drop p @ ret end
+        dup 3 == if drop p @ 0 == if 0 else __rx_n @ 1 + end ret end
+        p @ __rx_n @ >= if drop p @ ret end
+        1 == if
+            __rx_t @ p @ + __rx_n @ p @ - re @ 64 + @ __re_memchr
+            dup 0 < if drop __rx_n @ 1 + else p @ + end
+        else
+            p @ 0 == if 0 ret end
+            __rx_t @ p @ + 1 - c@ 10 == if p @ ret end
+            __rx_t @ p @ + __rx_n @ p @ - 10 __re_memchr
+            dup 0 < if drop __rx_n @ 1 + else p @ + 1 + end
+        end
+    end
+end
+
+#regex_search_from [*, re, text, text_len | start] -> [* | found]
+# Searches the text from the position start for the first match (see
+# regex_group for where it is).
+word regex_search_from
+    with re t n st in
+        re @ @ __rx_prog swap !
+        re @ 32 + @ __rx_caps swap !
+        re @ 24 + @ __rx_ncaps swap !
+        re @ 40 + @ __rx_stk swap !
+        re @ 48 + @ __rx_scap swap !
+        t @ __rx_t swap ! n @ __rx_n swap !
+        0 __rx_steps swap !
+        0
+        st @
+        begin
+            re @ swap __rx_skip
+            dup n @ > if drop break end
+            dup __rx_exec if drop drop 1 break end
+            1 +
+        again
+        re @ 40 + __rx_stk @ !
+        re @ 48 + __rx_scap @ !
+    end
+end
+
+#regex_search [*, re, text | text_len] -> [* | found]
+# Searches the text for the first match.
+word regex_search 0 regex_search_from end
+
+#regex_fullmatch [*, re, text | text_len] -> [* | found]
+# Whether the regex matches the whole text (its first match from the start
+# that ends at the end; with backtracking that ends early, an anchored
+# pattern "\A(?:...)\Z" is exact).
+word regex_fullmatch
+    2 pick 2 pick 2 pick regex_search if
+        nip swap 0 regex_group rot == swap 0 == and
+    else
+        2drop drop 0
+    end
+end
+
+#regex_matches? [*, text, text_len, pattern | pattern_len] -> [* | flag]
+# Whether the pattern (compiled with no flags) matches somewhere in the
+# text; a wrong pattern matches nothing.
+word regex_matches?
+    0 regex_compile
+    dup 0 == if nip nip ret end
+    with re in
+        re @ -rot regex_search
+        re @ regex_free
+    end
+end
+
+#__re_repl_group [*, sb, re, text | g] -> [* | sb]
+# Appends group g of the last match.
+word __re_repl_group
+    with sb re t g in
+        sb @
+        re @ g @ regex_group over 0 >= if over - t @ rot + swap strbuf_append else 2drop end
+    end
+end
+
+#__re_expand [*, sb, re, text, repl | repl_len] -> [* | sb]
+# Appends the replacement of the last match.
+word __re_expand
+    0
+    with sb re t r rn i in
+        begin
+            i @ rn @ >= if break end
+            r @ i @ + c@ i @ 1 + i swap !
+            dup '\\' == i @ rn @ < and if
+                drop r @ i @ + c@ i @ 1 + i swap !
+                dup __re_isdigit if
+                    '0' - >r sb @ re @ t @ r> __re_repl_group drop
+                else
+                    dup 'g' == if
+                        drop 0
+                        i @ rn @ < if
+                            r @ i @ + c@ '<' == if
+                                i @ 1 + i swap !
+                                while i @ rn @ < if r @ i @ + c@ __re_isdigit else 0 end do
+                                    10 * r @ i @ + c@ '0' - + i @ 1 + i swap !
+                                end
+                                i @ rn @ < if i @ 1 + i swap ! end
+                            end
+                        end
+                        >r sb @ re @ t @ r> __re_repl_group drop
+                    else
+                        dup 'n' == if drop 10 end
+                        dup 't' == if drop 9 end
+                        sb @ swap strbuf_append_char drop
+                    end
+                end
+            else
+                sb @ swap strbuf_append_char drop
+            end
+        again
+        sb @
+    end
+end
+
+#regex_replace [*, re, text, text_len, repl | repl_len] -> [*, addr | len]
+# A new string (free it with str_free): the text with every match replaced
+# by repl, where \1 ... \9 and \g<N> stand for a group, \n and \t for a
+# newline and a tab, \\ for a backslash.  After a match of nothing the
+# next byte is kept and the search goes on after it.
+word regex_replace
+    with re t n r rn in
+        n @ 16 + strbuf_new
+        0
+        with sb pos in
+            begin
+                pos @ n @ > if break end
+                re @ t @ n @ pos @ regex_search_from not if break end
+                re @ 0 regex_group
+                with ms me in
+                    sb @ t @ pos @ + ms @ pos @ - strbuf_append drop
+                    sb @ re @ t @ r @ rn @ __re_expand drop
+                    me @ ms @ == if
+                        me @ n @ < if sb @ t @ me @ + c@ strbuf_append_char drop end
+                        me @ 1 + pos swap !
+                    else
+                        me @ pos swap !
+                    end
+                end
+            again
+            pos @ n @ < if sb @ t @ pos @ + n @ pos @ - strbuf_append drop end
+            sb @ strbuf_detach
+        end
+    end
+end

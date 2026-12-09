@@ -2854,387 +2854,387 @@ const syscall.uprobe.argc 0
 
 macro syscall.pidfd_send_signal `
     424
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.pidfd_send_signal.num 424
-const syscall.pidfd_send_signal.argc 0
+const syscall.pidfd_send_signal.argc 4
 
 macro syscall.io_uring_setup `
     425
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.io_uring_setup.num 425
-const syscall.io_uring_setup.argc 0
+const syscall.io_uring_setup.argc 2
 
 macro syscall.io_uring_enter `
     426
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.io_uring_enter.num 426
-const syscall.io_uring_enter.argc 0
+const syscall.io_uring_enter.argc 6
 
 macro syscall.io_uring_register `
     427
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.io_uring_register.num 427
-const syscall.io_uring_register.argc 0
+const syscall.io_uring_register.argc 4
 
 macro syscall.open_tree `
     428
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.open_tree.num 428
-const syscall.open_tree.argc 0
+const syscall.open_tree.argc 3
 
 macro syscall.move_mount `
     429
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.move_mount.num 429
-const syscall.move_mount.argc 0
+const syscall.move_mount.argc 5
 
 macro syscall.fsopen `
     430
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.fsopen.num 430
-const syscall.fsopen.argc 0
+const syscall.fsopen.argc 2
 
 macro syscall.fsconfig `
     431
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.fsconfig.num 431
-const syscall.fsconfig.argc 0
+const syscall.fsconfig.argc 5
 
 macro syscall.fsmount `
     432
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.fsmount.num 432
-const syscall.fsmount.argc 0
+const syscall.fsmount.argc 3
 
 macro syscall.fspick `
     433
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.fspick.num 433
-const syscall.fspick.argc 0
+const syscall.fspick.argc 3
 
 macro syscall.pidfd_open `
     434
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.pidfd_open.num 434
-const syscall.pidfd_open.argc 0
+const syscall.pidfd_open.argc 2
 
 macro syscall.clone3 `
     435
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.clone3.num 435
-const syscall.clone3.argc 0
+const syscall.clone3.argc 2
 
 macro syscall.close_range `
     436
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.close_range.num 436
-const syscall.close_range.argc 0
+const syscall.close_range.argc 3
 
 macro syscall.openat2 `
     437
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.openat2.num 437
-const syscall.openat2.argc 0
+const syscall.openat2.argc 4
 
 macro syscall.pidfd_getfd `
     438
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.pidfd_getfd.num 438
-const syscall.pidfd_getfd.argc 0
+const syscall.pidfd_getfd.argc 3
 
 macro syscall.faccessat2 `
     439
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.faccessat2.num 439
-const syscall.faccessat2.argc 0
+const syscall.faccessat2.argc 4
 
 macro syscall.process_madvise `
     440
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.process_madvise.num 440
-const syscall.process_madvise.argc 0
+const syscall.process_madvise.argc 5
 
 macro syscall.epoll_pwait2 `
     441
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.epoll_pwait2.num 441
-const syscall.epoll_pwait2.argc 0
+const syscall.epoll_pwait2.argc 6
 
 macro syscall.mount_setattr `
     442
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.mount_setattr.num 442
-const syscall.mount_setattr.argc 0
+const syscall.mount_setattr.argc 5
 
 macro syscall.quotactl_fd `
     443
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.quotactl_fd.num 443
-const syscall.quotactl_fd.argc 0
+const syscall.quotactl_fd.argc 4
 
 macro syscall.landlock_create_ruleset `
     444
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.landlock_create_ruleset.num 444
-const syscall.landlock_create_ruleset.argc 0
+const syscall.landlock_create_ruleset.argc 3
 
 macro syscall.landlock_add_rule `
     445
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.landlock_add_rule.num 445
-const syscall.landlock_add_rule.argc 0
+const syscall.landlock_add_rule.argc 4
 
 macro syscall.landlock_restrict_self `
     446
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.landlock_restrict_self.num 446
-const syscall.landlock_restrict_self.argc 0
+const syscall.landlock_restrict_self.argc 2
 
 macro syscall.memfd_secret `
     447
-    syscall0
+    syscall1
 ` emit ;
 
 const syscall.memfd_secret.num 447
-const syscall.memfd_secret.argc 0
+const syscall.memfd_secret.argc 1
 
 macro syscall.process_mrelease `
     448
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.process_mrelease.num 448
-const syscall.process_mrelease.argc 0
+const syscall.process_mrelease.argc 2
 
 macro syscall.futex_waitv `
     449
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.futex_waitv.num 449
-const syscall.futex_waitv.argc 0
+const syscall.futex_waitv.argc 5
 
 macro syscall.set_mempolicy_home_node `
     450
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.set_mempolicy_home_node.num 450
-const syscall.set_mempolicy_home_node.argc 0
+const syscall.set_mempolicy_home_node.argc 4
 
 macro syscall.cachestat `
     451
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.cachestat.num 451
-const syscall.cachestat.argc 0
+const syscall.cachestat.argc 4
 
 macro syscall.fchmodat2 `
     452
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.fchmodat2.num 452
-const syscall.fchmodat2.argc 0
+const syscall.fchmodat2.argc 4
 
 macro syscall.map_shadow_stack `
     453
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.map_shadow_stack.num 453
-const syscall.map_shadow_stack.argc 0
+const syscall.map_shadow_stack.argc 3
 
 macro syscall.futex_wake `
     454
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.futex_wake.num 454
-const syscall.futex_wake.argc 0
+const syscall.futex_wake.argc 4
 
 macro syscall.futex_wait `
     455
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.futex_wait.num 455
-const syscall.futex_wait.argc 0
+const syscall.futex_wait.argc 6
 
 macro syscall.futex_requeue `
     456
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.futex_requeue.num 456
-const syscall.futex_requeue.argc 0
+const syscall.futex_requeue.argc 4
 
 macro syscall.statmount `
     457
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.statmount.num 457
-const syscall.statmount.argc 0
+const syscall.statmount.argc 4
 
 macro syscall.listmount `
     458
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.listmount.num 458
-const syscall.listmount.argc 0
+const syscall.listmount.argc 4
 
 macro syscall.lsm_get_self_attr `
     459
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.lsm_get_self_attr.num 459
-const syscall.lsm_get_self_attr.argc 0
+const syscall.lsm_get_self_attr.argc 4
 
 macro syscall.lsm_set_self_attr `
     460
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.lsm_set_self_attr.num 460
-const syscall.lsm_set_self_attr.argc 0
+const syscall.lsm_set_self_attr.argc 4
 
 macro syscall.lsm_list_modules `
     461
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.lsm_list_modules.num 461
-const syscall.lsm_list_modules.argc 0
+const syscall.lsm_list_modules.argc 3
 
 macro syscall.mseal `
     462
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.mseal.num 462
-const syscall.mseal.argc 0
+const syscall.mseal.argc 3
 
 macro syscall.setxattrat `
     463
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.setxattrat.num 463
-const syscall.setxattrat.argc 0
+const syscall.setxattrat.argc 6
 
 macro syscall.getxattrat `
     464
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.getxattrat.num 464
-const syscall.getxattrat.argc 0
+const syscall.getxattrat.argc 6
 
 macro syscall.listxattrat `
     465
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.listxattrat.num 465
-const syscall.listxattrat.argc 0
+const syscall.listxattrat.argc 5
 
 macro syscall.removexattrat `
     466
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.removexattrat.num 466
-const syscall.removexattrat.argc 0
+const syscall.removexattrat.argc 4
 
 macro syscall.open_tree_attr `
     467
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.open_tree_attr.num 467
-const syscall.open_tree_attr.argc 0
+const syscall.open_tree_attr.argc 5
 
 macro syscall.file_getattr `
     468
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.file_getattr.num 468
-const syscall.file_getattr.argc 0
+const syscall.file_getattr.argc 5
 
 macro syscall.file_setattr `
     469
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.file_setattr.num 469
-const syscall.file_setattr.argc 0
+const syscall.file_setattr.argc 5
 
 macro syscall.listns `
     470
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.listns.num 470
-const syscall.listns.argc 0
+const syscall.listns.argc 4
 
 macro syscall.compat_sys_rt_sigaction `
     512
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_rt_sigaction.num 512
-const syscall.compat_sys_rt_sigaction.argc 0
+const syscall.compat_sys_rt_sigaction.argc 4
 
 macro syscall.compat_sys_x32_rt_sigreturn `
     513
@@ -3246,208 +3246,208 @@ const syscall.compat_sys_x32_rt_sigreturn.argc 0
 
 macro syscall.compat_sys_ioctl `
     514
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_ioctl.num 514
-const syscall.compat_sys_ioctl.argc 0
+const syscall.compat_sys_ioctl.argc 3
 
 macro syscall.compat_sys_recvfrom `
     517
-    syscall0
+    syscall6
 ` emit ;
 
 const syscall.compat_sys_recvfrom.num 517
-const syscall.compat_sys_recvfrom.argc 0
+const syscall.compat_sys_recvfrom.argc 6
 
 macro syscall.compat_sys_sendmsg `
     518
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_sendmsg.num 518
-const syscall.compat_sys_sendmsg.argc 0
+const syscall.compat_sys_sendmsg.argc 3
 
 macro syscall.compat_sys_recvmsg `
     519
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_recvmsg.num 519
-const syscall.compat_sys_recvmsg.argc 0
+const syscall.compat_sys_recvmsg.argc 3
 
 macro syscall.compat_sys_execve `
     520
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_execve.num 520
-const syscall.compat_sys_execve.argc 0
+const syscall.compat_sys_execve.argc 3
 
 macro syscall.compat_sys_ptrace `
     521
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_ptrace.num 521
-const syscall.compat_sys_ptrace.argc 0
+const syscall.compat_sys_ptrace.argc 4
 
 macro syscall.compat_sys_rt_sigpending `
     522
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.compat_sys_rt_sigpending.num 522
-const syscall.compat_sys_rt_sigpending.argc 0
+const syscall.compat_sys_rt_sigpending.argc 2
 
 macro syscall.compat_sys_rt_sigtimedwait_time64 `
     523
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_rt_sigtimedwait_time64.num 523
-const syscall.compat_sys_rt_sigtimedwait_time64.argc 0
+const syscall.compat_sys_rt_sigtimedwait_time64.argc 4
 
 macro syscall.compat_sys_rt_sigqueueinfo `
     524
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_rt_sigqueueinfo.num 524
-const syscall.compat_sys_rt_sigqueueinfo.argc 0
+const syscall.compat_sys_rt_sigqueueinfo.argc 3
 
 macro syscall.compat_sys_sigaltstack `
     525
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.compat_sys_sigaltstack.num 525
-const syscall.compat_sys_sigaltstack.argc 0
+const syscall.compat_sys_sigaltstack.argc 2
 
 macro syscall.compat_sys_timer_create `
     526
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_timer_create.num 526
-const syscall.compat_sys_timer_create.argc 0
+const syscall.compat_sys_timer_create.argc 3
 
 macro syscall.compat_sys_mq_notify `
     527
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.compat_sys_mq_notify.num 527
-const syscall.compat_sys_mq_notify.argc 0
+const syscall.compat_sys_mq_notify.argc 2
 
 macro syscall.compat_sys_kexec_load `
     528
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_kexec_load.num 528
-const syscall.compat_sys_kexec_load.argc 0
+const syscall.compat_sys_kexec_load.argc 4
 
 macro syscall.compat_sys_waitid `
     529
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.compat_sys_waitid.num 529
-const syscall.compat_sys_waitid.argc 0
+const syscall.compat_sys_waitid.argc 5
 
 macro syscall.compat_sys_set_robust_list `
     530
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.compat_sys_set_robust_list.num 530
-const syscall.compat_sys_set_robust_list.argc 0
+const syscall.compat_sys_set_robust_list.argc 2
 
 macro syscall.compat_sys_get_robust_list `
     531
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_get_robust_list.num 531
-const syscall.compat_sys_get_robust_list.argc 0
+const syscall.compat_sys_get_robust_list.argc 3
 
 macro syscall.compat_sys_preadv64 `
     534
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_preadv64.num 534
-const syscall.compat_sys_preadv64.argc 0
+const syscall.compat_sys_preadv64.argc 4
 
 macro syscall.compat_sys_pwritev64 `
     535
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_pwritev64.num 535
-const syscall.compat_sys_pwritev64.argc 0
+const syscall.compat_sys_pwritev64.argc 4
 
 macro syscall.compat_sys_rt_tgsigqueueinfo `
     536
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_rt_tgsigqueueinfo.num 536
-const syscall.compat_sys_rt_tgsigqueueinfo.argc 0
+const syscall.compat_sys_rt_tgsigqueueinfo.argc 4
 
 macro syscall.compat_sys_recvmmsg_time64 `
     537
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.compat_sys_recvmmsg_time64.num 537
-const syscall.compat_sys_recvmmsg_time64.argc 0
+const syscall.compat_sys_recvmmsg_time64.argc 5
 
 macro syscall.compat_sys_sendmmsg `
     538
-    syscall0
+    syscall4
 ` emit ;
 
 const syscall.compat_sys_sendmmsg.num 538
-const syscall.compat_sys_sendmmsg.argc 0
+const syscall.compat_sys_sendmmsg.argc 4
 
 macro syscall.compat_sys_io_setup `
     543
-    syscall0
+    syscall2
 ` emit ;
 
 const syscall.compat_sys_io_setup.num 543
-const syscall.compat_sys_io_setup.argc 0
+const syscall.compat_sys_io_setup.argc 2
 
 macro syscall.compat_sys_io_submit `
     544
-    syscall0
+    syscall3
 ` emit ;
 
 const syscall.compat_sys_io_submit.num 544
-const syscall.compat_sys_io_submit.argc 0
+const syscall.compat_sys_io_submit.argc 3
 
 macro syscall.compat_sys_execveat `
     545
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.compat_sys_execveat.num 545
-const syscall.compat_sys_execveat.argc 0
+const syscall.compat_sys_execveat.argc 5
 
 macro syscall.compat_sys_preadv64v2 `
     546
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.compat_sys_preadv64v2.num 546
-const syscall.compat_sys_preadv64v2.argc 0
+const syscall.compat_sys_preadv64v2.argc 5
 
 macro syscall.compat_sys_pwritev64v2 `
     547
-    syscall0
+    syscall5
 ` emit ;
 
 const syscall.compat_sys_pwritev64v2.num 547
-const syscall.compat_sys_pwritev64v2.argc 0
+const syscall.compat_sys_pwritev64v2.argc 5

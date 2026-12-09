@@ -92,6 +92,24 @@ Each mode also takes `--compiler build/l2c`. With `l2c`, `--ct-run-main` and
 switching between native stacks, callbacks) say `"native_only": true` in their
 `.meta.json`.
 
+### The runner in L2: `tools/l2test.sl`
+
+`tools/l2test.sl` runs the same cases with the same files, checks, options and
+messages. It is written in L2 and runs the cases several at a time, in a process each
+(`-j N`, the CPUs by default):
+
+```bash
+tools/l2tests/run.sh tools/l2test.sl -- --compiler build/l2c   # build it, then run it
+build/l2tests/l2test --compiler selfhost/l2s_eval --ct-run-main general/
+build/l2tests/l2test --compiler build/l2c --durations 10       # and the 10 slowest cases
+```
+
+Differences from `test.py`:
+
+- A diff is its own line diff.
+- Regular expressions go through `stdlib/regex.sl`.
+- The summary ends with the run's time.
+
 ### The full matrix
 
 ```bash
@@ -102,11 +120,32 @@ python3 run_test_matrix.py --list    # the suites and their commands
 
 It runs the integrity check (`python3 main.py --check-integrity`) and the build
 of `l2c` and `libl2` first, then every `test.py` mode above with both compilers
-and every tracked `tools/test_*.py` (and other `test_*.py` files) in parallel, each
+and every tracked `tools/test_*.py` (and other `test_*.py` files) and
+`tools/l2tests/test_*.sl` in parallel, the corpus through `tools/l2test.sl`, each
 `test.py` suite in a build directory of its own (`build/matrix/NAME`, removed when
 it passes), and last, alone, the suites that measure time. It prints a table and
 exits 1 when a suite fails; `-v` prints every suite's output, `--timeout` limits
 each suite (1800 s by default). Run it before you consider a change done.
+
+### Suites written in L2
+
+`tools/l2tests/test_*.sl` are suites written with `stdlib/test.sl` (see
+[the testing tutorial](docs/tutorials/testing.md)). `tools/l2tests/support.sl`
+gives them:
+
+- the compilers as commands;
+- a run's exit code, stdout and stderr;
+- a scratch directory for each test.
+
+`tools/l2tests/run.sh` builds them with `build/l2c` and runs them:
+
+```bash
+tools/l2tests/run.sh                                        # every suite
+tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v -j 4  # one suite, a line per test
+```
+
+A new suite that tests the compilers from the outside belongs here rather than in
+Python.
 
 ## Comparing the two compilers
 

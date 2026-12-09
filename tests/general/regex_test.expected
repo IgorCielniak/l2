@@ -1,0 +1,32 @@
+PASS  matching/matches ("hello world" "wor")
+PASS  matching/matches ("abc123" "\\d+$")
+PASS  matching/matches ("x=42\n" "^x=\\d{2}\\n$")
+PASS  matching/matches ("hello\nworld" "(?m)^wor")
+PASS  matching/matches ("Hello" "(?i)hello")
+PASS  matching/matches ("ab" "a|b|c")
+PASS  matching/matches ("xyz" "[^a-c]{3}")
+PASS  matching/matches ("foo" "fo{2,}")
+PASS  matching/matches ("aXb" "a.b")
+PASS  matching/matches ("a\nb" "(?s)a.b")
+PASS  matching/matches ("    call w_dup_top\n" "call\\s+w_dup_top\\b")
+PASS  matching/matches ("a-b" "\\Aa\\W")
+PASS  matching/does not match ("hello world" "^wor")
+PASS  matching/does not match ("abc" "\\d")
+PASS  matching/does not match ("foo" "fo{3,}")
+PASS  matching/does not match ("a\nb" "a.b")
+PASS  matching/does not match ("aaa" "(a*)*b")
+PASS  matching/does not match ("    call w_dup_top2\n" "call\\s+w_dup_top\\b")
+PASS  matching/does not match ("ab" "[")
+PASS  matching/does not match ("ab" "(a")
+PASS  matching/anchors before a final newline
+PASS  groups/numbers groups by their parenthesis
+PASS  groups/repetition is greedy, or lazy with ?
+PASS  groups/a group that took no part
+PASS  groups/searches from a position
+PASS  groups/fullmatch takes the whole text
+PASS  replacing/replaces every match, with groups
+PASS  replacing/a match of nothing keeps the next byte
+PASS  errors/a wrong pattern says why
+PASS  an escaped string matches itself, whole
+
+30 passed (seed 1)

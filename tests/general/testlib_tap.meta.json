@@ -1,0 +1,5 @@
+{
+  "description": "the tap report of the test runner of test.sl",
+  "env": {"L2TEST_OPTS": "--tap --no-timing -j 2 --seed 1"},
+  "expected_exit": 1
+}

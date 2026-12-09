@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="testlib_junit" tests="4" failures="1" skipped="2" time="0.000">
+  <testsuite name="math" tests="2" failures="1" errors="0" skipped="0" time="0.000">
+    <testcase classname="math" name="adds" file="tests/general/import_helpers/testlib_report_cases.sl" line="10" time="0.000">
+    </testcase>
+    <testcase classname="math" name="compares" file="tests/general/import_helpers/testlib_report_cases.sl" line="14" time="0.000">
+      <failure message="tests/general/import_helpers/testlib_report_cases.sl:15: assert-str= failed">tests/general/import_helpers/testlib_report_cases.sl:15: assert-str= failed
+    &quot;a&lt;b &amp; \&quot;c\&quot;&quot; &quot;a&lt;b &amp; \&quot;d\&quot;&quot; assert-str=
+    expected: &quot;a&lt;b &amp; \&quot;d\&quot;&quot;
+      actual: &quot;a&lt;b &amp; \&quot;c\&quot;&quot;
+                       ^ at byte 7
+</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="testlib_junit" tests="2" failures="0" errors="0" skipped="2" time="0.000">
+    <testcase classname="testlib_junit" name="fetches" file="tests/general/import_helpers/testlib_report_cases.sl" line="21" time="0.000">
+      <skipped message="skipped: no network"/>
+    </testcase>
+    <testcase classname="testlib_junit" name="plans" file="tests/general/import_helpers/testlib_report_cases.sl" line="25" time="0.000">
+      <skipped message="todo"/>
+      <system-out>written
+</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

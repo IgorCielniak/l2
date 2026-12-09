@@ -351,6 +351,15 @@ reported with the words that did it, in l2c's words; its exit status is 1 then.
 [PATH]` each macro's expansions, tokens and time after the compile (to stderr,
 stdout or a file); l2c's rewrite previews are not printed.
 
+`--preview` (or a `flags` pragma naming it) prints l2c's report after the
+parse: each compile-time word, immediate word and compile-time definition the
+parse ran, with the tokens it read, the compile-time stack before and after
+and the ops it added, then the root file's definitions as ops (labels numbered
+as l2c's parser numbers them) and the output compile-time code made. The
+`$( )` code of a quotation in a word compiled for the program is listed by
+its tokens (a literal as its value), not compiled again, so a block inside it
+is its words rather than l2c's labels and jumps.
+
 `--annotate-asm` puts the source line of the code that follows in the assembly
 as a comment, as l2c does (l2s's code is its own, so where l2c's optimizer
 merges lines it has more of them); `--check-integrity` checks l2s's own tables
@@ -383,8 +392,8 @@ values stay between inputs, and l2c's commands (`:stack`, `:clear`, `:words`,
 process that carries on as the prompt; when the input fails, its parent (as
 it was before it) carries on with the stack emptied.
 
-l2c's other options (`--preview`, `--emit-ir`, `--dump-cfg`, its other
-backends and its IR) are missing.
+l2c's other options (`--emit-ir`, `--dump-cfg`, its other backends and its
+IR) are missing.
 
 ## Tests
 

@@ -1686,6 +1686,8 @@ word lw-rec dict - 128 / 64 * lw-tab + end
 word lg-at
     with k a n l c in
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
+            # (--preview: the op's text, when its record lacks it)
+            opt-prev @ if pv-side-set end
             lg-buf lg-n @ +
             with r in
                 r @ k @ ! r @ 8 + a @ ! r @ 16 + n @ ! r @ 24 + l @ ! r @ 32 + c @ ! r @ 40 + file @ !
@@ -1693,6 +1695,7 @@ word lg-at
             lg-n lg-n @ 48 + !
             k @ 6 == n @ 0 == and if a @ lg-unpend end
         end
+        pv-pend 0 !
     end
 end
 
@@ -1747,7 +1750,7 @@ word lg-if-end
         m @ if
             last-merged @ if 1 else peek-token "end" s= end
         else 0 end
-        if l @ lg-skip else 6 l @ lg-lab end
+        if l @ lg-skip else m @ if l @ pv-chain-name end 6 l @ lg-lab end
     end
 end
 
@@ -1797,11 +1800,12 @@ word lg-const
     with e in
         lg-on @ lg-mute @ 0 == and if
             tok @ c@ '"' == if
+                opt-prev @ if tok @ tok-len @ pv-string-text pv-pend-set end
                 2 0 0
             else tok @ c@ '\'' == if
                 1 char-value 0
             else
-                parse-number if 1 swap else drop 16 0 end 0
+                parse-number if 1 swap else drop opt-prev @ if pv-const-text end 16 0 end 0
             end end
             e @ 56 + @ 40 shr tok-column file @
             with k v n l c f in
@@ -8646,6 +8650,7 @@ end
 word compile-if
     new-label
     with merged no in
+        no @ 1 pv-name
         4 no @ lg-lab
         no @ branch
         -1 1 merged @ block-body
@@ -8653,6 +8658,8 @@ word compile-if
             drop
             new-label
             with done in
+                # (l2c's chain ends at its first if's end label)
+                merged @ not if done @ 2 pv-name end
                 5 done @ lg-lab 6 no @ lg-lab
                 done @ jump
                 no @ def-label
@@ -8672,6 +8679,7 @@ word compile-while
     new-label new-label tok-line @ tok-column
     lg-fo @
     with top done wl wc ofo in
+        top @ 5 pv-name done @ 6 pv-name
         6 top @ lg-lab
         top @ def-label
         blk-type 6 !
@@ -8694,6 +8702,7 @@ word compile-for
     new-label new-label new-label new-label
     lg-fo @ lg-fb @ lg-fc @
     with top next out done ofo ofb ofc in
+        top @ 3 pv-name -1 4 pv-name
         7 top @ lg-lab
         lg-fo out @ ! lg-fb 0 ! lg-fc 0 !
         pop-rax
@@ -8721,6 +8730,7 @@ word compile-begin
     new-label new-label
     lg-fo @
     with top done ofo in
+        top @ 5 pv-name done @ 7 pv-name
         6 top @ lg-lab
         top @ def-label
         blk-type 3 !
@@ -9004,7 +9014,13 @@ word compile-with
         with s in
             "__with_enter_" tb-append n @ tb-dec 3 s @ tb-take str-text lg-op
         end
-        n @ for 3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op end
+        n @ for
+            # (l2c's cells, the last name's first: __wl_0_K)
+            opt-prev @ if
+                ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
+            end
+            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+        end
         "    sub r13, 8" say
         "    mov [r13], rbp" say
         "    mov rbp, r13" say
@@ -9038,9 +9054,13 @@ end
 
 word compile-token
     opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
-    tok @ c@ '"' == if 2 lg-op0 push-string ret end
+    tok @ c@ '"' == if
+        opt-prev @ if tok @ tok-len @ pv-string-text pv-pend-set end
+        2 lg-op0 push-string ret
+    end
     tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
-    find-local dup -1 != if 3 "__wl_0_0" lg-op push-local ret end
+    tok @ c@ '`' == tok-len @ 1 > and opt-prev @ and if tok @ tok-len @ pv-quote-text pv-pend-set end
+    find-local dup -1 != if dup pv-local-text 3 "__wl_0_0" lg-op push-local ret end
     drop
     body-form? if ret end
     # (a control word is one whatever is defined of its name, as in l2c)
@@ -9068,7 +9088,7 @@ word compile-token
     "break" tok= if
         brk @ 0 >= if
             wdepth @ loop-depth @ - lg-leaves
-            brk @ lg-fo @ == if 15 lg-op0 lg-fb 1 ! end
+            brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
             5 brk @ lg-lab
         end
         1 asm-frame-exit not if brk @ loop-jump end
@@ -9077,7 +9097,7 @@ word compile-token
     "continue" tok= if
         brk @ 0 >= if
             wdepth @ loop-depth @ - lg-leaves
-            brk @ lg-fo @ == if lg-fc 1 ! end
+            brk @ lg-fo @ == if lg-fc @ not if cont @ 11 pv-name end lg-fc 1 ! end
             5 cont @ lg-lab
         end
         0 asm-frame-exit not if cont @ loop-jump end
@@ -9101,13 +9121,18 @@ word compile-token
         "    jmp " type put-user-label nl
         ret
     end
-    "here" tok= if 2 lg-op0 put-here ret end
-    "[" tok= if 13 lg-op0 put-list-begin ret end
+    "here" tok= if pool-free @ put-here pv-here-text 2 lg-op0 ret end
+    "[" tok= if -1 12 pv-name 13 lg-op0 put-list-begin ret end
     "]" tok= if 14 lg-op0 put-list-end ret end
-    "{" tok= if 16 lg-op0 compile-bss-list ret end
+    "{" tok= if
+        opt-prev @ if pv-bss-list else 16 lg-op0 compile-bss-list end
+        ret
+    end
     "CT" tok= if 3 tok @ tok-len @ lg-op 0 push-value ret end
     "compile-time" tok= if
         1 compile-time-now
+        # (l2c's op of the word, after it ran)
+        opt-prev @ if 3 tok @ tok-len @ lg-op end
         dup 32 + @ 6 != if
             call-entry
         else
@@ -9125,7 +9150,10 @@ word compile-token
             s @ tb-take str-text fail-tok
         end
     end
-    parse-float if 16 lg-op0 push-value ret end
+    parse-float if
+        opt-prev @ if tok @ tok-len @ pv-float-text pv-pend-set end
+        16 lg-op0 push-value ret
+    end
     drop
     tok @ c@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
     defining @ 0 != if
@@ -9138,7 +9166,7 @@ word compile-token
     # (ct-definition-predeclare-all is immediate, as l2c's: it runs as the
     # parser reads it)
     tok @ tok-len @ "ct-definition-predeclare-all" s= if
-        predeclare-now ret
+        pv-predeclare ret
     end
     in-rword @ if
         tok @ tok-len @ ct-builtin-id 0 != if
@@ -9415,6 +9443,7 @@ word end-rules
                         drop chain @
                     end
                     with levels in
+                        opt-prev @ if levels @ pv-chain-reserve end
                         levels @ for
                             levels @ r@ - ctl-n @ 1 - swap - 16 * ctl + 8 + 0 !
                         end
@@ -9533,6 +9562,8 @@ word compile-bss-list
                     end
                 end
             end
+            # (--preview: the value in its op's text)
+            opt-prev @ if 32 tb-byte dup tb-dec end
             "    mov r11, " type put-hex nl
             "    mov qword [rax + " type count @ 1 + 8 * put-dec "], r11" say
             count count @ 1 + !
@@ -9554,6 +9585,9 @@ word compile-bss-list
             end
         end
         with size in
+            opt-prev @ if
+                " }" tb-append size @ count @ != if " :" tb-append size @ tb-dec end
+            end
             "    mov qword [rax], " type size @ put-dec nl
             size @ count @ - for
                 "    mov qword [rax + " type size @ r@ - 1 + 8 * put-dec "], 0" say
@@ -9689,6 +9723,7 @@ word compile-match
     new-label 0
     lg-on @ lg-mute @ 0 == and if lg-mtn @ 24 * lg-mt + else 0 end
     with done cells mrec in
+        done @ 8 pv-name
         mrec @ if
             mrec @ 0 ! mrec @ 8 + 0 ! mrec @ 16 + 0 ! lg-mtn lg-mtn @ 3 + !
         end
@@ -9773,6 +9808,7 @@ word compile-match
                         "expected => or when" fail-tok
                     end
                 end
+                hit @ 9 pv-name
                 6 hit @ lg-lab
                 "    add r12, " type cells @ 8 * put-dec nl
                 blk-type 5 !
@@ -9906,7 +9942,7 @@ word compile-macro
         e @ 104 + @ dup if 64 + cur @ ! else drop end
         e @ publish
         e @ 32 + @ 6 == if
-            e @ 104 + @ ct-eager
+            e @ 104 + @ pv-eager drop
         end
     end
 end
@@ -15409,10 +15445,10 @@ word ct-seq-in
                 # closes them)
                 tok-line @ cg-else @ == if
                     cg-else -1 !
-                    ct-if
+                    1 ct-if
                     0 ret
                 end
-                ct-if
+                0 ct-if
                 continue
             end
             ct-token
@@ -15427,25 +15463,34 @@ word ct-expect
     end
 end
 
+# merged --: an if (merged: one continuing an else-chain, which ends at
+# the chain's end label, as l2c's)
 word ct-if
-    cg-else @ cg-n @
-    with old jz in
+    cg-else @ cg-n @ pv-c? if pv-clab else -1 end pv-cchain @
+    with merged old jz f och in
+        "branch_zero" 1 f @ pv-cop-lab
         6 0 cg-op
         cg-else -1 !
         ct-seq
         dup 1 == if
             drop
+            merged @ if och @ 1 - else pv-c? if pv-clab else -1 end end
             cg-n @
-            with jp in
+            with e jp in
+                "jump" 2 e @ pv-cop-lab "label" 1 f @ pv-cop-lab
                 5 0 cg-op
                 jz @ cg-n @ cg-patch
                 cg-else tok-line @ !
+                pv-cchain e @ 1 + !
                 ct-seq 0 ct-expect
+                pv-cchain och @ !
                 jp @ cg-n @ cg-patch
+                merged @ not if "label" 2 e @ pv-cop-lab end
             end
         else
             0 ct-expect
             jz @ cg-n @ cg-patch
+            "label" 1 f @ pv-cop-lab
         end
         cg-else old @ !
     end
@@ -15478,9 +15523,12 @@ word loop-leave
 end
 
 word ct-while
+    1 pv-cloop-enter
+    "label" 5 pv-cb @ pv-cop-lab
     1 loop-enter
     cg-cont cg-n @ !
     ct-seq 2 ct-expect
+    "branch_zero" 6 pv-ce @ pv-cop-lab
     cg-n @
     with jz in
         6 0 cg-op
@@ -15488,20 +15536,28 @@ word ct-while
         5 cg-cont @ cg-op
         jz @ cg-n @ cg-patch
     end
+    "jump" 5 pv-cb @ pv-cop-lab "label" 6 pv-ce @ pv-cop-lab
     loop-leave
+    pv-cloop-leave
 end
 
 word ct-begin
+    2 pv-cloop-enter
+    "label" 5 pv-cb @ pv-cop-lab
     1 loop-enter
     cg-cont cg-n @ !
     ct-seq 3 ct-expect
     5 cg-cont @ cg-op
+    "jump" 5 pv-cb @ pv-cop-lab "label" 7 pv-ce @ pv-cop-lab
     loop-leave
+    pv-cloop-leave
 end
 
 # for: pop the count (none: to its end), to the body; then each next
 # turn, back to the body or out
 word ct-for
+    3 pv-cloop-enter
+    "for_begin" pv-cb @ pv-cop-for
     2 loop-enter
     cg-n @
     with fs in
@@ -15515,7 +15571,11 @@ word ct-for
         fs @ cg-n @ cg-patch
         fs @ 3 + cg-n @ cg-patch
     end
+    pv-cfc @ 0 >= if "label" 11 pv-cfc @ pv-cop-lab end
+    "for_end" pv-cb @ pv-cop-for
+    pv-cfb @ 0 >= if "label" 10 pv-cfb @ pv-cop-lab end
     loop-leave
+    pv-cloop-leave
 end
 
 # id --: the number of a built-in
@@ -15602,6 +15662,7 @@ word ct-break
     cg-loop @ 0 == if
         "break outside a loop" fail-tok
     end
+    1 pv-cop-exit
     leave-matches
     cg-loop @ 2 == if
         15 ct-builtin-op
@@ -15618,6 +15679,7 @@ word ct-continue
     cg-loop @ 0 == if
         "continue outside a loop" fail-tok
     end
+    0 pv-cop-exit
     leave-matches
     5 cg-cont @ cg-op
 end
@@ -15642,6 +15704,13 @@ word ct-with
             cg-nloc cg-nloc @ 1 + !
             n n @ 1 + !
         again
+        opt-prev @ pv-c? and if
+            ct-tb-n @ "__with_enter_" tb-append n @ tb-dec pv-cop-made
+            n @ for
+                ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec pv-cop-made
+                "swap" pv-cop-add "!" pv-cop-add
+            end
+        end
         8 os @ 65536 * n @ + cg-op
         cg-wdepth cg-wdepth @ 1 + !
         cg-slot os @ n @ + !
@@ -15652,6 +15721,7 @@ word ct-with
         cg-else -1 !
         ct-seq 0 ct-expect
         cg-else swap !
+        "__with_leave" pv-cop-add
         # (l2c's frame leaves: its event)
         27 0 cg-op
         cg-wdepth cg-wdepth @ 1 - !
@@ -15708,23 +15778,31 @@ end
 
 word ct-token
     tok @ c@ '"' == if
+        opt-prev @ pv-c? and if tok @ tok-len @ pv-string-text str-text pv-cop-add end
         1 decode-string ct-str ct-const-op ret
     end
     tok @ c@ '\'' == if
+        opt-prev @ pv-c? and if ct-tb-n @ char-value tb-dec pv-cop-made end
         1 char-value cg-op ret
     end
     tok @ c@ '`' == if
-        ct-quote ret
+        ct-quote "syntax" pv-cop-add ret
     end
     ct-find-local dup -1 != if
+        opt-prev @ pv-c? and if
+            ct-tb-n @ "__wl_" tb-append over 16 shr 0xffff band tb-dec '_' tb-byte
+            over 32 shr 0xffff band tb-dec pv-cop-made
+        end
         9 swap cg-op ret
     end
     drop
     tok @ c@ '$' == tok-len @ 1 > and cg-mdepth @ 0 > and if
+        "binding" pv-cop-add
         24 tok @ 1 + tok-len @ 1 - bind-ref cg-op ret
     end
     tok @ c@ '$' == tok-len @ 1 > and if
         tok @ 1 + tok-len @ 1 - ct-find-param dup -1 != if
+            "binding" pv-cop-add
             10 swap cg-op ret
         end
         drop
@@ -15735,26 +15813,32 @@ word ct-token
     "with" tok= if ct-with ret end
     "break" tok= if ct-break ret end
     "continue" tok= if ct-continue ret end
-    "ret" tok= if 7 0 cg-op ret end
+    "ret" tok= if cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op ret end
     # (exit returns from the word in compile-time code, as in l2c)
-    "exit" tok= if 7 0 cg-op ret end
+    "exit" tok= if "exit" pv-cop-add 7 0 cg-op ret end
     # (1, run as l2c's CT word: its ct.execute events)
-    "CT" tok= if 28 0 cg-op ret end
+    "CT" tok= if "CT" pv-cop-add 28 0 cg-op ret end
     "match" tok= if
         ct-match ret
     end
     parse-number if
+        opt-prev @ pv-c? and if ct-tb-n @ over tb-dec pv-cop-made end
         1 swap cg-op ret
     end
     drop
     parse-float if
+        opt-prev @ pv-c? and if tok @ tok-len @ pv-float-text str-text pv-cop-add end
         1 swap cg-op ret
     end
     drop
+    # (l2c's parser takes a label for a list)
+    "[" tok= pv-c? and if pv-clab drop end
     find-word dup 0 != if
+        dup pv-cop-ref
         ct-word-ref ret
     end
     drop
+    tok @ tok-len @ ct-builtin-id 271 != if tok @ tok-len @ pv-cop-add end
     # (an operator's built-in stands for the program's definition of it, as
     # in l2c: without one there is none)
     # (immediate: run as the parser reads the definition, not part of the
@@ -15769,6 +15853,21 @@ word ct-token
     drop
     # (found when it runs, as in l2c)
     26 tok @ tok-len @ ct-str cg-op
+end
+
+# entry --: a word the body names, its op (a const's, a macro's and an
+# immediate word's are what they give, if anything)
+word pv-cop-ref
+    with e in
+        opt-prev @ pv-c? and if
+            e @ 32 + @
+            with k in
+                k @ 1 == k @ 5 == or if ret end
+                k @ 6 == if e @ 112 + @ 3 band if ret end end
+                tok @ tok-len @ pv-cop-add
+            end
+        end
+    end
 end
 
 # addr n -- flag: an operator or return-stack word
@@ -15849,7 +15948,7 @@ word ct-word-ref
                     e @ ct-expand-macro ret
                 end
                 e @ 112 + @ 1 band if
-                    e @ 0 ct-invoke ret
+                    e @ imm-run ret
                 end
             end
         end
@@ -16051,7 +16150,9 @@ word ct-quote
                             with jp in
                                 5 0 cg-op
                                 14 p @ 2 + k @ + loc-at 32 shl cg-n @ bor seg-push
+                                0 pv-cop-unquote
                                 p @ 2 + k @ ct-compile-text
+                                1 pv-cop-unquote
                                 15 0 cg-op
                                 jp @ cg-n @ cg-patch
                             end
@@ -17425,8 +17526,12 @@ word ct-match
     "[" tok= not if
         "a match without a clause" fail-tok
     end
+    # (l2c's parser: the match's end label, then one per clause after its
+    # guard; the guard is not among the ops)
+    pv-c? if pv-clab else -1 end
+    "match_select" pv-cop-add
     0 -1 0
-    with ml prev chain dflt in
+    with ml pe prev chain dflt in
         begin
             dflt @ if
                 "the default clause [_] must be the last" fail-tok
@@ -17450,14 +17555,20 @@ word ct-match
                     end
                     18 r @ cg-op
                     "when" tok= if
-                        ct-seq 9 ct-expect
+                        pv-copn @
+                        with gn in
+                            ct-seq 9 ct-expect
+                            pv-c? if pv-copn gn @ ! end
+                        end
                         19 r @ cg-op
                     end
                     20 0 cg-op
                 end
             end
+            "label" 9 pv-c? if pv-clab else -1 end pv-cop-lab
             cg-mtop 1 !
             ct-seq
+            "match_leave" pv-cop-add "jump" 8 pe @ pv-cop-lab
             21 0 cg-op
             cg-n @ 5 chain @ cg-op chain swap !
             dup 8 == if
@@ -17478,6 +17589,7 @@ word ct-match
             dup 16 * cg-base @ + 8 + @
             swap cg-n @ cg-patch
         again
+        "label" 8 pe @ pv-cop-lab
     end
     cg-mdepth cg-mdepth @ 1 - !
 end
@@ -17556,7 +17668,7 @@ word control-override?
             "control override's handler is not immediate" fail-tok
         end
         override-notice
-        e @ 0 ct-invoke
+        e @ imm-run
         1
     end
 end
@@ -17607,7 +17719,8 @@ end
 word label-new
     ct-tb-n @
     with a n s in
-        "L_" tb-append a @ n @ tb-append "_" tb-append new-label tb-dec
+        # (numbered as l2c's parser numbers its labels)
+        "L_" tb-append a @ n @ tb-append "_" tb-append pv-lab @ dup 1 + pv-lab swap ! tb-dec
         s @ tb-take
     end
 end
@@ -17873,6 +17986,7 @@ end
 # rec kind payload --: an operation placed in the code being compiled
 word cg-emit-op
     with r k v in
+        opt-prev @ pv-c? and if r @ k @ v @ pv-ct-op-text str-text pv-cop-add end
         r @ str-text
         with a n in
             a @ n @ "label" s= a @ n @ "jump" s= or a @ n @ "branch_zero" s= or if
@@ -17941,6 +18055,7 @@ end
 # rec kind payload --: an op compile-time code emits, logged
 word lg-ct-op
     with r k v in
+        opt-prev @ if r @ k @ v @ pv-ct-op-text pv-pend-set end
         r @ str-text
         with a n in
             a @ n @ "branch_zero" s= if 4 v @ str-text lg-op ret end
@@ -26007,6 +26122,7 @@ word long-option?
         a @ n @ "--no-events" s= if events-off 1 ! 1 ret end
         a @ n @ "--no-events-json" s= if noev-json 1 ! 1 ret end
         a @ n @ "--macro-preview" s= if opt-mprev 1 ! 1 ret end
+        a @ n @ "--preview" s= if opt-prev 1 ! 1 ret end
         a @ n @ "--strip" s= a @ n @ "--small" s= or if opt-strip 1 ! 1 ret end
         a @ n @ "--check-rstack" s= if opt-rs 1 ! 1 ret end
         a @ n @ "--check-dstack" s= if opt-ds 1 ! 1 ret end
@@ -29494,7 +29610,11 @@ word ct-invoke
         ct-eb-base ct-eb-n @ !
         xa-n @
         xe @ e @ == if e @ xa @ xn @ xa-push end
+        # (--preview: the stack the word leaves, for its event)
+        pv-snap @ pv-snap 0 !
         e @ ct-call
+        dup if pv-stack pv-after swap ! end
+        pv-snap swap !
         xa-n swap !
         xe @ e @ == if
             # (macro.expansion: the tokens it emitted)
@@ -32015,7 +32135,7 @@ word ct-use
             e @ ct-expand-macro ret
         end
         e @ 112 + @ 1 band if
-            e @ 0 ct-invoke ret
+            e @ imm-run ret
         end
         in-rword @ if
             ct-taint @ not if
@@ -32078,7 +32198,7 @@ word compile-time-now
             qerr 1 ! s @ tb-take str-text fail-at-dsp
         end
     end
-    swap if
+    swap dup pv-indef swap ! if
         dup 32 + @ 6 == over 112 + @ 1 band 0 == and if
             ct-tb-n @
             with s in
@@ -32092,7 +32212,7 @@ word compile-time-now
     tok @ tok-len @ tok-line @
     with e ta tn tl in
         tok dsp @ ! tok-len dsp-len @ ! tok-line dsp-line @ !
-        e @ 0 ct-invoke
+        e @ ta @ tn @ tl @ pv-ct-run
         tok ta @ ! tok-len tn @ ! tok-line tl @ !
         e @
     end
@@ -32557,8 +32677,9 @@ word compile-word
         # run before the definition ends)
         rd-tok @ rd-len @ rd-line @ ct-reading @
         ct-reading last-entry @ 104 + @ !
-        last-entry @ 104 + @ ct-eager
+        last-entry @ 104 + @ pv-eager >r
         ct-reading swap ! rd-line swap ! rd-len swap ! rd-tok swap !
+        last-entry @ r> pv-form
         last-entry @ publish rd-tok 0 !
         ret
     end
@@ -32603,6 +32724,7 @@ word compile-word
         last-entry @ 112 + 4 !
     end
     "regular" wce-n swap ! wce-a swap !
+    last-entry @ 0 pv-form
     last-entry @ publish
 end
 
@@ -32699,6 +32821,7 @@ word compile-inline
         defining 0 !
         "    ret" say
         "regular" wce-n swap ! wce-a swap !
+        e @ 0 pv-form
         e @ publish
     end
 end
@@ -33098,6 +33221,7 @@ word compile-asm
     end
     "    ret" say
     "asm" wce-n swap ! wce-a swap !
+    dup 1 pv-form
     publish
 end
 
@@ -33773,6 +33897,1422 @@ word modifier-conflict
 end
 
 # path-addr path-len fd --: the file's text read and compiled
+# ---- --preview: the compile-time code the parse ran and the source it left
+#
+# As l2c's: a trace of each `compile-time WORD` and immediate word the parse
+# ran (the tokens it read, the compile-time stack before and after, the ops
+# it added), then the root file's definitions as their ops, on stdout after
+# the compile.  The ops are those the lints read (see Lints), with the text
+# of an op whose record lacks it (a string or float literal, a { } list, a
+# with block's cell) kept beside the log, and l2s's labels named as l2c's
+# parser names its own: L_PREFIX_N, N its count of labels, which pv-lab
+# keeps as l2c's parser takes them (ct-label-new's too).
+
+inline word opt-prev 0x20001800 end     # --preview
+inline word pv-tr 0x20001808 end        # the trace: its text (halloc'd), length
+inline word pv-trn 0x20001810 end       # and capacity
+inline word pv-trc 0x20001818 end
+inline word pv-ev 0x20001820 end        # the trace's events
+inline word pv-lab 0x20001828 end       # l2c's count of labels
+inline word pv-lm 0x20001830 end        # l2c's name of each label of l2s's (prefix
+inline word pv-lmc 0x20001838 end       # << 32 | count; 0: none), its cells
+inline word pv-side 0x20001840 end      # the text of each op logged (a string
+inline word pv-sidec 0x20001848 end     # record; 0: the op's own), its cells
+inline word pv-pend 0x20001850 end      # the text of the next op logged (0: none)
+inline word pv-fm 0x20001858 end        # the definitions in l2c's order of its
+inline word pv-fmc 0x20001860 end       # forms (entry, 1 for :asm: two cells
+inline word pv-fmn 0x20001868 end       # each), its cells and their number
+inline word pv-snap 0x20001870 end      # set: ct-invoke keeps the compile-time
+inline word pv-after 0x20001878 end     # stack its word leaves (its text)
+inline word pv-fo 0x20001880 end        # the names the root file defines
+inline word pv-foc 0x20001888 end       # (address, length), its cells and
+inline word pv-fon 0x20001890 end       # their number (-1: none, all shown)
+inline word pv-indef 0x20001898 end     # compile-time WORD is in a definition
+
+# var cap i --: the array of cells at var (halloc'd) holds cell i, its new
+# cells 0
+word pv-ensure
+    with v c i in
+        i @ c @ @ >= if
+            c @ @ 2 * i @ 1 + max 4096 max
+            with nc in
+                v @ @ 0 == if nc @ 8 * halloc else v @ @ nc @ 8 * hrealloc end
+                v @ swap !
+                v @ @ c @ @ 8 * + nc @ c @ @ - 8 * 0 fill-bytes
+                c @ nc @ !
+            end
+        end
+    end
+end
+
+# addr n --: text added to the trace
+word pv-tr-add
+    with a n in
+        pv-trn @ n @ + pv-trc @ > if
+            pv-trc @ 2 * pv-trn @ n @ + max 65536 max
+            with nc in
+                pv-tr @ 0 == if nc @ halloc else pv-tr @ nc @ hrealloc end
+                pv-tr swap !
+                pv-trc nc @ !
+            end
+        end
+        a @ pv-tr @ pv-trn @ + n @ copy-bytes
+        pv-trn pv-trn @ n @ + !
+    end
+end
+
+# id -- addr n: the prefix of l2c's labels of that kind
+word pv-prefix
+    match
+        [1] => "if_false" [2] => "if_end" [3] => "for_loop" [4] => "for_end"
+        [5] => "begin" [6] => "end" [7] => "again_end" [8] => "match_end"
+        [9] => "match_clause" [10] => "for_break" [11] => "for_continue"
+        [_] => "list"
+    end
+end
+
+# label id --: a label l2c's parser takes now (its count goes on; not for a
+# body read again), which names l2s's label (-1: none) with --preview
+word pv-name
+    with l p in
+        lg-mute @ 0 == if
+            opt-prev @ l @ 0 >= and if
+                pv-lm pv-lmc l @ pv-ensure
+                pv-lm @ l @ 8 * + p @ 32 shl pv-lab @ bor !
+            end
+            pv-lab pv-lab @ 1 + !
+        end
+    end
+end
+
+# levels --: an else-chain split into blocks at this end (its innermost
+# levels ifs): the if_end labels l2c takes for them all now, outermost
+# first, one for each whose end is not followed by its parent's
+word pv-chain-reserve
+    with lv in
+        peek-token "end" s= not if 1 else 0 end
+        lv @ 1 > if lv @ 1 - pv-ends-free + end
+        with k in
+            k @ 0 > lg-mute @ 0 == and if
+                pv-res pv-lab @ 16 shl k @ bor !
+                pv-lab pv-lab @ k @ + !
+            end
+        end
+    end
+end
+
+# label --: the if_end label of an if of an else-chain split into blocks
+# (the innermost closes first: the last of those reserved), else the next
+word pv-chain-name
+    pv-res @ 0xffff band
+    with l k in
+        k @ 0 > if
+            pv-lm pv-lmc l @ pv-ensure
+            pv-lm @ l @ 8 * + 2 32 shl pv-res @ 16 shr k @ + 1 - bor !
+            pv-res pv-res @ 1 - !
+        else
+            l @ 2 pv-name
+        end
+    end
+end
+
+# n -- count: of the next n ends that close blocks opened before this
+# token (as free-ends finds them), those not followed by an end
+word pv-ends-free
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0
+    with want c e l d t n tl free depth cnt in
+        marks -1 !
+        begin
+            free @ want @ >= if
+                break
+            end
+            token
+            tok-len @ 0 == if
+                break
+            end
+            tok @ file @ 40 + @ == if 1 else tok @ 1 - c@ '\n' == end if
+                "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or if
+                    break
+                end
+            end
+            "end" tok= if
+                depth @ 8 * marks + -1 !
+                depth @ 0 > if
+                    depth depth @ 1 - !
+                else
+                    free free @ 1 + !
+                    peek-token "end" s= not if cnt cnt @ 1 + ! end
+                end
+                continue
+            end
+            "if" tok= if
+                depth @ 8 * marks + @ tok-line @ == if
+                    depth @ 8 * marks + -1 !
+                else
+                    depth depth @ 1 + !
+                    depth @ 8 * marks + -1 !
+                end
+                continue
+            end
+            "else" tok= if
+                depth @ 8 * marks + tok-line @ !
+                continue
+            end
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+                depth depth @ 1 + !
+                depth @ 8 * marks + -1 !
+            end
+        again
+        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        cnt @
+    end
+end
+
+# --: the op lg-at logs now (at lg-n) has the text pv-pend holds
+word pv-side-set
+    lg-n @ 48 /
+    with i in
+        pv-side pv-sidec i @ pv-ensure
+        pv-side @ i @ 8 * + pv-pend @ !
+    end
+end
+
+# rec --: the text of the op logged next (with --preview)
+word pv-pend-set
+    opt-prev @ if pv-pend swap ! else drop end
+end
+
+# entry kind --: a definition (kind 1: an :asm one, above 1: the text of
+# a compile-time body's ops) ends, l2c's form
+word pv-form
+    opt-prev @ if
+        with e k in
+            pv-fm pv-fmc pv-fmn @ 2 * 1 + pv-ensure
+            pv-fm @ pv-fmn @ 16 * + e @ !
+            pv-fm @ pv-fmn @ 16 * + 8 + k @ !
+            pv-fmn pv-fmn @ 1 + !
+        end
+    else
+        drop drop
+    end
+end
+
+# c --: a byte of a literal's text, as l2c's preview escapes it
+word pv-esc-byte
+    with c in
+        c @ '\\' == if "\\\\" tb-append ret end
+        c @ '"' == if "\\\"" tb-append ret end
+        c @ '\n' == if "\\n" tb-append ret end
+        c @ tb-byte
+    end
+end
+
+# addr n --: a text escaped so, up to a NUL (l2c's text ends there)
+word pv-esc-text
+    with a n in
+        0
+        with i in
+            while i @ n @ < if a @ i @ + c@ 0 != else 0 end do
+                a @ i @ + c@ pv-esc-byte
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# addr n --: a string literal's token (quotes and escapes) as l2c's preview
+# writes its value, quoted (a \0 is l2c's 0xff, its NUL in decoded text)
+word tb-pv-string
+    with a n in
+        '"' tb-byte
+        a @ 1 + n @ 2 - 0
+        with p k stop in
+            while k @ 0 > stop @ not and do
+                p @ c@
+                dup '\\' == k @ 1 > and if
+                    drop p p @ 1 + ! k k @ 1 - ! p @ c@ escape
+                    dup 0 == if drop 0xff end
+                end
+                dup 0 == if drop stop 1 ! else pv-esc-byte end
+                p p @ 1 + ! k k @ 1 - !
+            end
+        end
+        '"' tb-byte
+    end
+end
+
+# --: the op of a const's token, not a number (a float, else a word), its
+# text
+word pv-const-text
+    parse-float nip if
+        tok @ tok-len @ pv-float-text
+    else
+        ct-tb-n @ tok @ tok-len @ tb-append tb-take
+    end
+    pv-pend-set
+end
+
+# i --: the op of a with block's cell a name pushes (local i), its text
+# (__wl_D_K: D frames out, cell K)
+word pv-local-text
+    opt-prev @ if
+        locals entry
+        with e in
+            ct-tb-n @ "__wl_" tb-append wdepth @ e @ 16 + @ - tb-dec '_' tb-byte e @ 24 + @ tb-dec
+            tb-take pv-pend-set
+        end
+    else
+        drop
+    end
+end
+
+# start --: the op of `here` (its text at start, up to a NUL), its text
+word pv-here-text
+    opt-prev @ if
+        dup strlen
+        with a n in
+            ct-tb-n @ '"' tb-byte a @ n @ pv-esc-text '"' tb-byte tb-take pv-pend-set
+        end
+    else
+        drop
+    end
+end
+
+# --: a { } list, with --preview its op's text as l2c's ({ V ... }, then
+# :SIZE when that is not the count)
+word pv-bss-list
+    tok-line @ tok-column ct-tb-n @
+    with l c s in
+        '{' tb-byte
+        compile-bss-list
+        s @ tb-take pv-pend-set
+        16 0 0 l @ c @ lg-at
+    end
+end
+
+# addr n -- rec: the op of a string literal's token, its text
+word pv-string-text
+    ct-tb-n @
+    with a n s in
+        a @ n @ tb-pv-string
+        s @ tb-take
+    end
+end
+
+# The text of a float literal, as l2c's: printf's %g with the fewest
+# digits (1 to 17) that read back as the same double, and ".0" after it
+# when it has no point or exponent.  The digits are the token's, rounded.
+
+inline word pv-dgb 0x200018a0 end       # the digits (halloc'd, 128 bytes)
+
+inline word pv-ctx 0x200018a8 end       # the body read as l2c's parser reads it (a
+                                        # compile-time word's or a macro's, at its
+                                        # definition): its labels counted, its ops' text kept
+inline word pv-cop 0x200018b0 end       # that text (halloc'd), its length and
+inline word pv-copn 0x200018b8 end      # capacity
+inline word pv-copc 0x200018c0 end
+inline word pv-cchain 0x200018c8 end    # the else being read: its chain's end label (+1)
+inline word pv-cb 0x200018d0 end        # the innermost loop of the body: its first and
+inline word pv-ce 0x200018d8 end        # end labels, its kind (1 while, 2 begin, 3 for,
+inline word pv-ck 0x200018e0 end        # 0 none) and the with blocks open around it
+inline word pv-cfb 0x200018e8 end       # (above 8 bits), a for's break and continue
+inline word pv-cfc 0x200018f0 end       # labels (-1: none yet)
+inline word pv-res 0x200018f8 end       # the if_end labels l2c takes for an else-chain
+                                        # split into blocks (the first's number, above 16
+                                        # bits, and how many are left)
+
+# -- flag: the body being compiled is l2c's parse of it
+word pv-c?
+    pv-ctx @ dup 0 != swap ct-cur-rec @ == and
+end
+
+# rec -- text: a compile-time body read (ct-eager) as l2c's parser reads
+# it, the text of its ops (0 without --preview)
+word pv-eager
+    opt-prev @ not if ct-eager 0 ret end
+    pv-ctx @ pv-copn @
+    with r octx on in
+        pv-ctx r @ !
+        r @ ct-eager
+        pv-cop @ on @ + pv-copn @ on @ - ct-str
+        pv-copn on @ ! pv-ctx octx @ !
+    end
+end
+
+# -- n: a label l2c's parser takes in such a body (its number)
+word pv-clab
+    pv-lab @ dup 1 + pv-lab swap !
+end
+
+# addr n --: a line of the body's ops (with --preview)
+word pv-cop-add
+    with a n in
+        opt-prev @ pv-c? and if
+            pv-copn @ n @ + 1 + pv-copc @ > if
+                pv-copc @ 2 * pv-copn @ n @ + 1 + max 4096 max
+                with nc in
+                    pv-cop @ 0 == if nc @ halloc else pv-cop @ nc @ hrealloc end
+                    pv-cop swap !
+                    pv-copc nc @ !
+                end
+            end
+            a @ pv-cop @ pv-copn @ + n @ copy-bytes
+            pv-cop @ pv-copn @ + n @ + '\n' c!
+            pv-copn pv-copn @ n @ + 1 + !
+        end
+    end
+end
+
+# start --: the text made from start on, a line of the body's ops
+word pv-cop-made
+    with s in
+        ct-tb s @ + ct-tb-n @ s @ - pv-cop-add
+        ct-tb-n s @ !
+    end
+end
+
+# op-addr op-n id n --: an op going to a label or placing it (OP
+# L_PREFIX_N), a line of the body's ops
+word pv-cop-lab
+    with oa on id n in
+        opt-prev @ pv-c? and if
+            ct-tb-n @
+            oa @ on @ tb-append 32 tb-byte "L_" tb-append id @ pv-prefix tb-append '_' tb-byte n @ tb-dec
+            pv-cop-made
+        end
+    end
+end
+
+# op-addr op-n n --: a for loop's op (its labels L_for_loop_N and
+# L_for_end_N+1)
+word pv-cop-for
+    with oa on n in
+        opt-prev @ pv-c? and if
+            ct-tb-n @
+            oa @ on @ tb-append " {'loop': 'L_for_loop_" tb-append n @ tb-dec
+            "', 'end': 'L_for_end_" tb-append n @ 1 + tb-dec "'}" tb-append
+            pv-cop-made
+        end
+    end
+end
+
+# end? --: a $( )'s start or end in a quotation, its op (l2c's op name, a
+# byte 1 before it)
+word pv-cop-unquote
+    with e in
+        opt-prev @ pv-c? and if
+            ct-tb-n @ 1 tb-byte e @ if "unquote-end" else "unquote-begin" end tb-append pv-cop-made
+        end
+    end
+end
+
+# n --: as many __with_leave ops
+word pv-cop-leaves
+    dup 0 > if for "__with_leave" pv-cop-add end else drop end
+end
+
+# kind -- (the outer loop's state): a loop of the body starts, its labels
+# taken as l2c's parser takes them (a for's break and continue at the
+# first)
+word pv-cloop-enter
+    with k in
+        pv-cb @ pv-ce @ pv-ck @ pv-cfb @ pv-cfc @
+        pv-ck cg-wdepth @ 8 shl k @ bor ! pv-cfb -1 ! pv-cfc -1 !
+        pv-c? if pv-cb pv-clab ! pv-ce pv-clab ! else pv-cb -1 ! pv-ce -1 ! end
+    end
+end
+
+# (the outer loop's state) --: the loop ends
+word pv-cloop-leave
+    pv-cfc swap ! pv-cfb swap ! pv-ck swap ! pv-ce swap ! pv-cb swap !
+end
+
+# break? --: a break or continue of the body's innermost loop: its ops
+# (the with blocks and matches it leaves, and the jump)
+word pv-cop-exit
+    with b in
+        opt-prev @ pv-c? and pv-ck @ 255 band 0 != and if
+            cg-wdepth @ pv-ck @ 8 shr - pv-cop-leaves
+            cg-mdepth @ cg-loopm @ - dup 0 > if for "match_leave" pv-cop-add end else drop end
+            pv-ck @ 255 band
+            with k in
+                k @ 3 == if
+                    b @ if
+                        "for_drop" pv-cop-add
+                        pv-cfb @ 0 < if pv-cfb pv-clab ! end
+                        "jump" 10 pv-cfb @ pv-cop-lab
+                    else
+                        pv-cfc @ 0 < if pv-cfc pv-clab ! end
+                        "jump" 11 pv-cfc @ pv-cop-lab
+                    end
+                else
+                    b @ if
+                        "jump" k @ 1 == if 6 else 7 end pv-ce @ pv-cop-lab
+                    else
+                        "jump" 5 pv-cb @ pv-cop-lab
+                    end
+                end
+            end
+        else
+            # (the labels counted still)
+            pv-c? pv-ck @ 255 band 3 == and if
+                b @ if
+                    pv-cfb @ 0 < if pv-cfb pv-clab ! end
+                else
+                    pv-cfc @ 0 < if pv-cfc pv-clab ! end
+                end
+            end
+        end
+    end
+end
+
+# -- addr: the digits' buffer: the token's (40 at most), then at 64 the
+# digits rounded
+word pv-dg
+    pv-dgb @ 0 == if 128 halloc pv-dgb swap ! end
+    pv-dgb @
+end
+
+# addr n -- neg count exp: the literal's sign, its significant digits (in
+# pv-dg) and the exponent of the first (0 0 0: zero)
+word pv-float-digits
+    0 0 0 0 0 0 0
+    with a n i neg cnt point exp seen ev in
+        a @ c@ '-' == a @ c@ '+' == or if neg a @ c@ '-' == ! i 1 ! end
+        0
+        with esign in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ 'e' == c @ 'E' == or if
+                        i i @ 1 + !
+                        i @ n @ < if
+                            a @ i @ + c@ '-' == if esign 1 ! i i @ 1 + ! else
+                            a @ i @ + c@ '+' == if i i @ 1 + ! end end
+                        end
+                        while i @ n @ < do
+                            a @ i @ + c@ dup '0' >= over '9' <= and if
+                                '0' - ev ev @ 10 * rot + !
+                            else drop end
+                            i i @ 1 + !
+                        end
+                        i n @ !
+                    else c @ '.' == if
+                        point 1 !
+                    else c @ '0' >= c @ '9' <= and if
+                        # (leading zeros: the exponent's, not digits)
+                        c @ '0' == seen @ not and if
+                            point @ if exp exp @ 1 - ! end
+                        else
+                            seen @ not if point @ if exp exp @ 1 - ! else exp -1 ! end end
+                            seen 1 !
+                            cnt @ 40 < if pv-dg cnt @ + c @ '0' - c! cnt cnt @ 1 + ! end
+                            point @ not if exp exp @ 1 + ! end
+                        end
+                    end end end
+                end
+                i i @ 1 + !
+            end
+            esign @ if ev 0 ev @ - ! end
+        end
+        seen @ not if neg @ 0 0 ret end
+        # (the trailing zeros are not significant)
+        while cnt @ 1 > if pv-dg cnt @ + 1 - c@ 0 == else 0 end do cnt cnt @ 1 - ! end
+        neg @ cnt @ exp @ ev @ +
+    end
+end
+
+# addr n -- bits: the double a literal's text reads as
+word pv-float-bits
+    tok @ tok-len @
+    with a n ot on in
+        tok a @ ! tok-len n @ !
+        parse-float drop
+        tok ot @ ! tok-len on @ !
+    end
+end
+
+# addr n --: a float literal's token, as l2c's preview writes its value
+word tb-pv-float
+    over over pv-float-bits
+    with a n bits in
+        # (out of range: inf, or 0.0, as the double read is)
+        bits @ 0x7fffffffffffffff band
+        with mag in
+            mag @ 0x7ff0000000000000 == mag @ 0 == or if
+                bits @ 0 < if '-' tb-byte end
+                mag @ 0 == if "0.0" else "inf" end tb-append ret
+            end
+        end
+        a @ n @ pv-float-digits
+        with neg cnt exp in
+            neg @ if '-' tb-byte end
+            cnt @ 0 == if "0.0" tb-append ret end
+            # (the fewest digits that read back as the same double)
+            1 0 0 exp @
+            with p found rc rexp in
+                while found @ not p @ 17 <= and do
+                    # (the digits rounded to p, half up, into pv-dg + 64)
+                    rc p @ cnt @ min !
+                    rexp exp @ !
+                    pv-dg pv-dg 64 + rc @ copy-bytes
+                    cnt @ p @ > if
+                        pv-dg p @ + c@ 5 >= if
+                            rc @
+                            with j in
+                                1
+                                with carry in
+                                    while carry @ j @ 0 > and do
+                                        j j @ 1 - !
+                                        pv-dg 64 + j @ + c@ 1 +
+                                        dup 10 == if drop pv-dg 64 + j @ + 0 c! else pv-dg 64 + j @ + swap c! carry 0 ! end
+                                    end
+                                    # (a carry out of the first digit: 1, then zeros)
+                                    carry @ if pv-dg 64 + 1 c! rexp rexp @ 1 + ! end
+                                end
+                            end
+                        end
+                    end
+                    while rc @ 1 > if pv-dg 64 + rc @ + 1 - c@ 0 == else 0 end do rc rc @ 1 - ! end
+                    # (read back: D.DDDeX)
+                    ct-tb-n @
+                    with s in
+                        neg @ if '-' tb-byte end
+                        pv-dg 64 + c@ '0' + tb-byte
+                        rc @ 1 > if
+                            '.' tb-byte
+                            1
+                            with j in
+                                while j @ rc @ < do pv-dg 64 + j @ + c@ '0' + tb-byte j j @ 1 + ! end
+                            end
+                        end
+                        'e' tb-byte rexp @ tb-dec
+                        ct-tb s @ + ct-tb-n @ s @ - pv-float-bits bits @ == found swap !
+                        ct-tb-n s @ !
+                    end
+                    found @ not if p p @ 1 + ! end
+                end
+                found @ not if
+                    # (more than 17 digits read back otherwise: 17 of them)
+                    rc cnt @ 17 min ! rexp exp @ !
+                    pv-dg pv-dg 64 + rc @ copy-bytes
+                    p 17 !
+                end
+                rc @ rexp @ p @ tb-pv-g
+            end
+        end
+    end
+end
+
+# count exp prec --: the digits (pv-dg + 64) as %g writes them with that
+# precision (count digits, trailing zeros taken off already), ".0" after
+# them when they have no point or exponent
+word tb-pv-g
+    with cnt exp prec in
+        exp @ -4 < exp @ prec @ >= or if
+            pv-dg 64 + c@ '0' + tb-byte
+            cnt @ 1 > if
+                '.' tb-byte
+                1
+                with j in
+                    while j @ cnt @ < do pv-dg 64 + j @ + c@ '0' + tb-byte j j @ 1 + ! end
+                end
+            end
+            'e' tb-byte exp @ 0 < if '-' tb-byte else '+' tb-byte end
+            exp @ abs
+            dup 10 < if '0' tb-byte end
+            tb-dec
+            ret
+        end
+        exp @ 0 < if
+            "0." tb-append
+            0 exp @ - 1 - for '0' tb-byte end
+            0
+            with j in
+                while j @ cnt @ < do pv-dg 64 + j @ + c@ '0' + tb-byte j j @ 1 + ! end
+            end
+            ret
+        end
+        0
+        with j in
+            while j @ exp @ <= do
+                j @ cnt @ < if pv-dg 64 + j @ + c@ '0' + else '0' end tb-byte
+                j j @ 1 + !
+            end
+            cnt @ exp @ 1 + > if
+                '.' tb-byte
+                while j @ cnt @ < do pv-dg 64 + j @ + c@ '0' + tb-byte j j @ 1 + ! end
+            else
+                ".0" tb-append
+            end
+        end
+    end
+end
+
+# addr n -- rec: the op of a float literal's token, its text
+word pv-float-text
+    ct-tb-n @
+    with a n s in
+        a @ n @ tb-pv-float
+        s @ tb-take
+    end
+end
+
+# label --: l2c's name of l2s's label
+word tb-pv-label
+    with l in
+        l @ 0 >= l @ pv-lmc @ < and if pv-lm @ l @ 8 * + @ else 0 end
+        dup 0 == if
+            drop "L_?" tb-append l @ tb-dec ret
+        end
+        with v in
+            "L_" tb-append v @ 32 shr pv-prefix tb-append '_' tb-byte v @ 0xffffffff band tb-dec
+        end
+    end
+end
+
+# addr n --: a label's text (n 0: l2s's label addr, named as l2c's)
+word tb-pv-target
+    dup if tb-append else drop tb-pv-label end
+end
+
+# rec --: an op logged, as l2c's preview writes it
+word tb-pv-op
+    dup lg-buf - 48 /
+    with r i in
+        i @ pv-sidec @ < if pv-side @ i @ 8 * + @ else 0 end
+        dup if str-text tb-append ret end
+        drop
+        r @ 8 + @ r @ 16 + @
+        with a n in
+            r @ @
+            match
+                [1] => a @ tb-dec
+                [2] => "\"\"" tb-append
+                [3] => a @ n @ tb-append
+                [4] => "branch_zero " tb-append a @ n @ tb-pv-target
+                [5] => "jump " tb-append a @ n @ tb-pv-target
+                [6] => "label " tb-append a @ n @ tb-pv-target
+                [7] => "for_begin " tb-append a @ n @ tb-pv-loop
+                [8] => "for_end " tb-append a @ n @ tb-pv-loop
+                [9] => "ret" tb-append
+                [10] => "match_select" tb-append
+                [11] => "match_leave" tb-append
+                [12] => '&' tb-byte a @ n @ tb-append
+                [13] => '[' tb-byte
+                [14] => ']' tb-byte
+                [15] => "for_drop" tb-append
+                [_] => "other" tb-append
+            end
+        end
+    end
+end
+
+# addr n --: a for loop's labels as l2c's op holds them ({'loop': L, 'end':
+# E}; l2c takes its end label right after its loop label)
+word tb-pv-loop
+    with a n in
+        "{'loop': '" tb-append
+        n @ if
+            a @ n @ tb-append "', 'end': '" tb-append a @ n @ tb-append
+        else
+            a @ tb-pv-label "', 'end': '" tb-append
+            a @ 0 >= a @ pv-lmc @ < and if pv-lm @ a @ 8 * + @ else 0 end
+            with v in
+                v @ if
+                    "L_for_end_" tb-append v @ 0xffffffff band 1 + tb-dec
+                else
+                    "L_?" tb-append
+                end
+            end
+        end
+        "'}" tb-append
+    end
+end
+
+# rec -- flag: an op of a literal (l2c's trace cuts its text at 80)
+word pv-literal-op?
+    dup @
+    with r k in
+        k @ 1 == k @ 2 == or if 1 ret end
+        k @ 16 == if
+            r @ lg-buf - 48 /
+            with i in
+                i @ pv-sidec @ < if pv-side @ i @ 8 * + @ else 0 end
+                dup if 8 + c@ '{' != else drop 0 end
+            end
+            ret
+        end
+        0
+    end
+end
+
+# from to --: the ops logged between (offsets in the log), as the trace
+# lists the ops an event added (12 of them)
+word tb-pv-emitted
+    with from to in
+        to @ from @ > if
+            "   emitted:\n" tb-append
+            to @ from @ - 48 /
+            with n in
+                0
+                with i in
+                    while i @ n @ < i @ 12 < and do
+                        "     - " tb-append
+                        lg-buf from @ + i @ 48 * +
+                        ct-tb-n @
+                        with r t in
+                            r @ tb-pv-op
+                            ct-tb-n @ t @ - 80 > r @ pv-literal-op? and if
+                                ct-tb-n t @ 77 + ! "..." tb-append
+                            end
+                        end
+                        '\n' tb-byte
+                        i i @ 1 + !
+                    end
+                end
+                n @ 12 > if
+                    "     - ... (" tb-append n @ 12 - tb-dec " more)\n" tb-append
+                end
+            end
+        end
+    end
+end
+
+# kind payload --: a compile-time value as the trace shows it (at most 120
+# characters)
+word tb-pv-value
+    ct-tb-n @
+    with k v s in
+        k @
+        match
+            [0] => v @ tb-dec
+            [7] => "None" tb-append
+            [1] => '"' tb-byte v @ str-text pv-esc-text '"' tb-byte
+            [3] =>
+                "Token(" tb-append v @ @ str-text tb-append '@' tb-byte v @ 8 + @ tb-dec
+                ':' tb-byte v @ 24 + @ 1 - tb-dec ')' tb-byte
+            [2] => "list(len=" tb-append v @ @ tb-dec ')' tb-byte
+            [8] => "map(len=" tb-append v @ @ @ tb-dec ')' tb-byte
+            [4] => "Syntax(len=" tb-append v @ syntax-tokens @ tb-dec ')' tb-byte
+            [9] => "RewriteHandle(" tb-append v @ tb-dec ')' tb-byte
+            [10] => "TokenHookHandle(" tb-append v @ tb-dec ')' tb-byte
+            [11] => "DefinitionHandle(" tb-append v @ def-handle-id tb-dec ')' tb-byte
+            [_] => "<unprintable>" tb-append
+        end
+        ct-tb-n @ s @ - 120 > if
+            ct-tb-n s @ 117 + ! "..." tb-append
+        end
+    end
+end
+
+# -- rec: the compile-time stack as the trace shows it (its top 8 values,
+# " | " between them; "(empty)")
+word pv-stack
+    ct-tb-n @
+    ct-sp @ ct-stack - 16 /
+    with s n in
+        n @ 0 == if
+            "(empty)" tb-append
+        else
+            n @ 8 > if n @ 8 - else 0 end
+            with first in
+                n @ 8 > if "... (" tb-append n @ 8 - tb-dec " more)" tb-append end
+                first @
+                with i in
+                    while i @ n @ < do
+                        i @ first @ > n @ 8 > or if " | " tb-append end
+                        ct-stack i @ 16 * + val@ tb-pv-value
+                        i i @ 1 + !
+                    end
+                end
+            end
+        end
+        s @ tb-take
+    end
+end
+
+# kind-addr kind-n word-addr word-n file line column --: an event's first
+# line ("N. KIND WORD @PATH:LINE:COLUMN")
+word tb-pv-head
+    with ka kn wa wn f l c in
+        pv-ev pv-ev @ 1 + !
+        pv-ev @ tb-dec ". " tb-append ka @ kn @ tb-append 32 tb-byte wa @ wn @ tb-append
+        " @" tb-append
+        f @ if
+            f @ file-abs-path norm-path str-text tb-append ':' tb-byte
+        end
+        l @ tb-dec ':' tb-byte c @ tb-dec '\n' tb-byte
+    end
+end
+
+# before after --: an event's stacks
+word tb-pv-stacks
+    with b a in
+        "   stack-before: " tb-append b @ str-text tb-append '\n' tb-byte
+        "   stack-after:  " tb-append a @ str-text tb-append '\n' tb-byte
+    end
+end
+
+# start --: the event made from start on goes to the trace
+word pv-event-done
+    with s in
+        ct-tb s @ + ct-tb-n @ s @ - pv-tr-add
+        ct-tb-n s @ !
+    end
+end
+
+# start end --: the tokens of the text between, as the parser reads them,
+# each " LEXEME"
+word tb-pv-tokens
+    lex-state ltok @ ltok-len @ ltok-line @ ltok-file @ tok-count @
+    with st en c e l d mf t n tl lt ll lln lf tc in
+        cur st @ ! src-end en @ ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if break end
+            32 tb-byte tok @ tok-len @ tb-append
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        ltok lt @ ! ltok-len ll @ ! ltok-line lln @ ! ltok-file lf @ ! tok-count tc @ !
+    end
+end
+
+# entry name-addr name-n line --: a compile-time word run for
+# `compile-time WORD`; with --preview, its event
+word pv-ct-run
+    opt-prev @ lg-mute @ 0 == and not if drop drop drop 0 ct-invoke ret end
+    pv-stack
+    with e a n l before in
+        pv-snap 1 ! e @ 0 ct-invoke pv-snap 0 !
+        ct-tb-n @
+        with s in
+            "compile-time" a @ n @ file @ l @ a @ col-of 1 - tb-pv-head
+            "   consumed: " tb-append a @ n @ tb-append '\n' tb-byte
+            before @ pv-after @ tb-pv-stacks
+            pv-indef @ if "   emitted:\n     - " tb-append a @ n @ tb-append '\n' tb-byte end
+            s @ pv-event-done
+        end
+    end
+end
+
+# entry --: an immediate word run where the parser meets it; with
+# --preview, its event (the tokens it read, the stack, the ops it added)
+word imm-run
+    opt-prev @ lg-mute @ 0 == and not if 0 ct-invoke ret end
+    pv-stack cur @ mdepth @ lg-n @ lg-on @ pv-tok-place pv-copn @ 256 halloc
+    with e before c0 d0 n0 lo l c f cn lv in
+        # (the inputs it may read, its own and up to 15 under it: where
+        # each is, where it ends)
+        lv @ c0 @ ! lv @ 8 + src-end @ !
+        1
+        with i in
+            while i @ 16 < if i @ d0 @ <= else 0 end do
+                d0 @ i @ - mstack entry
+                with m in
+                    lv @ i @ 16 * + m @ @ !
+                    lv @ i @ 16 * + 8 + m @ 8 + @ !
+                end
+                i i @ 1 + !
+            end
+        end
+        pv-snap 1 ! e @ 0 ct-invoke pv-snap 0 !
+        ct-tb-n @
+        with s in
+            "immediate" e @ @ e @ 8 + @ f @ l @ c @ tb-pv-head
+            # (the tokens it read: each input from where it was to where it
+            # is (or was when the text it emitted was put before it), going
+            # on to the input under it when it read one to its end; to the
+            # end of one that is another's now)
+            ct-tb-n @ "   consumed:" tb-append ct-tb-n @
+            with m0 m1 in
+                0
+                with i in
+                    while i @ 16 < if i @ d0 @ <= else 0 end do
+                        d0 @ i @ -
+                        lv @ i @ 16 * + dup @ swap 8 + @
+                        with k st en in
+                            mdepth @ k @ > if
+                                k @ mstack entry @
+                            else
+                                mdepth @ k @ == if cur @ else en @ end
+                            end
+                            dup st @ < over en @ > or if drop en @ end
+                            with p in
+                                p @ st @ > if st @ p @ tb-pv-tokens end
+                                p @ en @ < if i 16 ! else i i @ 1 + ! end
+                            end
+                        end
+                    end
+                end
+                ct-tb-n @ m1 @ == if ct-tb-n m0 @ ! else '\n' tb-byte end
+            end
+            lv @ hfree
+            before @ pv-after @ tb-pv-stacks
+            lo @ if n0 @ lg-n @ tb-pv-emitted end
+            opt-prev @ pv-c? and if cn @ pv-copn @ tb-pv-emitted-text end
+            s @ pv-event-done
+        end
+    end
+end
+
+# -- line col file: the token's place, as l2c's preview gives it (one
+# compile-time code injected or the compiler made: where its text came
+# from)
+word pv-tok-place
+    file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 0 end if
+        tok-line @ tok-column 1 - file @ ret
+    end
+    tok @ addr-place
+    with pf pa in
+        pf @ if pf @ pa @ file-line-of pa @ col-of 1 - pf @ ret end
+    end
+    tok-line @ tok-column 1 - file @
+end
+
+# --: ct-definition-predeclare-all, an immediate word in l2c: run, and
+# with --preview its event
+word pv-predeclare
+    opt-prev @ lg-mute @ 0 == and not if predeclare-now ret end
+    pv-stack pv-tok-place
+    with before l c f in
+        predeclare-now
+        ct-tb-n @
+        with s in
+            "immediate" "ct-definition-predeclare-all" f @ l @ c @ tb-pv-head
+            before @ pv-stack tb-pv-stacks
+            s @ pv-event-done
+        end
+    end
+end
+
+# from to --: the ops a compile-time body's text gained (pv-cop from from
+# to to), as the trace lists them
+word tb-pv-emitted-text
+    with from to in
+        to @ from @ > if
+            "   emitted:\n" tb-append
+            0 from @
+            with i p in
+                while p @ to @ < do
+                    p @
+                    while pv-cop @ p @ + c@ '\n' != do p p @ 1 + ! end
+                    with st in
+                        i @ 12 < if
+                            "     - " tb-append
+                            pv-cop @ st @ + p @ st @ -
+                            with a n in
+                                a @ c@
+                                with c in
+                                    n @ 80 > c @ '"' == c @ '-' == or c @ '0' >= c @ '9' <= and or and if
+                                        a @ 77 tb-append "..." tb-append
+                                    else
+                                        a @ n @ tb-append
+                                    end
+                                end
+                            end
+                            '\n' tb-byte
+                        end
+                    end
+                    p p @ 1 + ! i i @ 1 + !
+                end
+                i @ 12 > if
+                    "     - ... (" tb-append i @ 12 - tb-dec " more)\n" tb-append
+                end
+            end
+        end
+    end
+end
+
+# rec kind payload -- rec: the text of an op compile-time code emits, as
+# l2c's preview writes it
+word pv-ct-op-text
+    ct-tb-n @
+    with r k v s in
+        r @ str-text
+        with a n in
+            a @ n @ "for_begin" s= a @ n @ "for_end" s= or if
+                k @ v @ loop-labels
+                with la ln ea en in
+                    a @ n @ tb-append " {'loop': '" tb-append la @ ln @ tb-append
+                    "', 'end': '" tb-append ea @ en @ tb-append "'}" tb-append
+                end
+            else a @ n @ "literal" s= if
+                k @ 0 == if v @ tb-dec else
+                k @ 1 == if '"' tb-byte v @ str-text pv-esc-text '"' tb-byte else
+                    a @ n @ tb-append
+                end end
+            else a @ n @ "word_ptr" s= k @ 1 == and if
+                '&' tb-byte v @ str-text tb-append
+            else a @ n @ "word" s= k @ 1 == and if
+                v @ str-text tb-append
+            else a @ n @ "label" s= a @ n @ "jump" s= or a @ n @ "branch_zero" s= or k @ 1 == and if
+                a @ n @ tb-append 32 tb-byte v @ str-text tb-append
+            else a @ n @ "list_begin" s= if
+                '[' tb-byte
+            else a @ n @ "list_end" s= if
+                ']' tb-byte
+            else
+                a @ n @ tb-append
+            end end end end end end end
+        end
+        s @ tb-take
+    end
+end
+
+# addr n -- rec: the op text of a quotation's token in a word's body, as
+# l2c's parser makes it: each $( )'s code between unquote-begin and
+# unquote-end, then syntax (ops after the first on lines of their own)
+word pv-quote-text
+    ct-tb-n @
+    with a n s in
+        a @ n @ tb-pv-quote
+        ct-tb s @ + 5 + ct-tb-n @ s @ - 5 - ct-str
+        ct-tb-n s @ !
+    end
+end
+
+# addr n --: a quotation's ops, each after a newline and an indent
+word tb-pv-quote
+    with a n in
+        a @ 1 + n @ 2 -
+        with p k in
+            while k @ 0 > do
+                p @ c@ '\\' == k @ 1 > and if
+                    p p @ 2 + ! k k @ 2 - !
+                else p @ c@ '$' == k @ 1 > and if p @ 1 + c@ '(' == else 0 end if
+                    p @ 2 + k @ 2 - splice-length
+                    with m in
+                        "\n    " tb-append 1 tb-byte "unquote-begin" tb-append
+                        p @ 2 + dup m @ + tb-pv-code
+                        "\n    " tb-append 1 tb-byte "unquote-end" tb-append
+                        p p @ m @ + 3 + ! k k @ m @ - 3 - !
+                    end
+                else
+                    p p @ 1 + ! k k @ 1 - !
+                end end
+            end
+        end
+        "\n    syntax" tb-append
+    end
+end
+
+# start end --: the ops of a $( )'s code, each after a newline and an
+# indent (its tokens read again: literals as their values, other tokens
+# as themselves)
+word tb-pv-code
+    lex-state ltok @ ltok-len @ ltok-line @ ltok-file @ tok-count @
+    with st en c e l d mf t n tl lt ll lln lf tc in
+        cur st @ ! src-end en @ ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if break end
+            tok @ c@ '`' == tok-len @ 1 > and if
+                tok @ tok-len @ tb-pv-quote
+            else
+                "\n    " tb-append
+                tok @ c@ '"' == if
+                    tok @ tok-len @ tb-pv-string
+                else tok @ c@ '\'' == if
+                    char-value tb-dec
+                else parse-number if
+                    tb-dec
+                else
+                    drop
+                    parse-float nip if
+                        tok @ tok-len @ tb-pv-float
+                    else
+                        tok @ tok-len @ tb-append
+                    end
+                end end end
+            end
+        again
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave
+        ltok lt @ ! ltok-len ll @ ! ltok-line lln @ ! ltok-file lf @ ! tok-count tc @ !
+    end
+end
+
+# -- addr n: an identifier's token? (a letter or _, then letters, digits
+# and _, as l2c's preview picks the root file's names)
+word pv-ident?
+    with a n in
+        n @ 0 == if 0 ret end
+        a @ c@ dup 'a' >= over 'z' <= and over 'A' >= rot 'Z' <= and or a @ c@ '_' == or not if 0 ret end
+        n @ for
+            a @ n @ + r@ - c@
+            with c in
+                c @ alnum? c @ '_' == or not if 0 ret end
+            end
+        end
+        1
+    end
+end
+
+# --: the names the root file defines (pv-fo; pv-fon -1: none, as l2c's
+# preview then shows every definition): its tokens read as l2c's
+# tokenizer reads them, the name after each of word, :asm, :py, macro,
+# struct, cstruct and cunion, and the first identifier of the two after
+# extern
+word pv-focus
+    pv-fon -1 !
+    in-path @ 0 == if ret end
+    in-path @ file-read
+    with a n in
+        a @ 0 == if ret end
+        # (the tokens: address, length, two cells each)
+        0 0 a @ a @ n @ +
+        with toks nt p e in
+            0
+            with cap in
+                begin
+                    p @ e @ et-next
+                    dup 0 == if 2drop break end
+                    with ta tn in
+                        nt @ 2 * 1 + cap @ >= if
+                            cap @ 2 * 4096 max
+                            with nc in
+                                toks @ 0 == if nc @ 8 * halloc else toks @ nc @ 8 * hrealloc end
+                                toks swap ! cap nc @ !
+                            end
+                        end
+                        toks @ nt @ 16 * + ta @ !
+                        toks @ nt @ 16 * + 8 + tn @ !
+                        nt nt @ 1 + !
+                        p ta @ tn @ + !
+                    end
+                again
+            end
+            0 0
+            with i any in
+                while i @ nt @ < do
+                    toks @ i @ 16 * + dup @ swap 8 + @
+                    with la ln in
+                        la @ ln @ "word" s= la @ ln @ ":asm" s= or la @ ln @ ":py" s= or
+                        la @ ln @ "macro" s= or la @ ln @ "struct" s= or la @ ln @ "cstruct" s= or
+                        la @ ln @ "cunion" s= or
+                        with definer in
+                            definer @ la @ ln @ "extern" s= or if
+                                i @ 1 +
+                                with k in
+                                    while k @ nt @ < if k @ i @ definer @ if 1 else 2 end + <= else 0 end do
+                                        toks @ k @ 16 * + dup @ swap 8 + @
+                                        with ca cn in
+                                            ca @ cn @ pv-ident? if
+                                                pv-fo pv-foc any @ 2 * 1 + pv-ensure
+                                                pv-fo @ any @ 16 * + ca @ !
+                                                pv-fo @ any @ 16 * + 8 + cn @ !
+                                                any any @ 1 + !
+                                                k nt @ !
+                                            else
+                                                definer @ if k nt @ ! else k k @ 1 + ! end
+                                            end
+                                        end
+                                    end
+                                end
+                                definer @ if i i @ 1 + ! end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+                any @ if pv-fon any @ ! end
+            end
+            toks @ if toks @ hfree end
+        end
+    end
+end
+
+# addr n -- flag: a name shown (one the root file defines, or every name)
+word pv-shown?
+    with a n in
+        pv-fon @ 0 < if 1 ret end
+        pv-fon @ for
+            pv-fo @ r@ 1 - 16 * + dup @ swap 8 + @ a @ n @ s= if 1 ret end
+        end
+        0
+    end
+end
+
+# addr n title-addr title-n always --: a section of the output's lines
+# compile-time code made (# TITLE, then "#   LINE" each)
+word tb-pv-lines
+    with a n ta tn always in
+        n @ 0 > always @ or if
+            ta @ tn @ tb-append '\n' tb-byte
+            0
+            with i in
+                while i @ n @ < do
+                    i @
+                    while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                    with st in
+                        "#   " tb-append a @ st @ + i @ st @ - tb-append '\n' tb-byte
+                    end
+                    i i @ 1 + !
+                end
+            end
+            '\n' tb-byte
+        end
+    end
+end
+
+# entry --: a definition's flags, as l2c's preview lists them
+word tb-pv-flags
+    dup 112 + @
+    # (compile-only only as declared: a word made so by a compile-only word
+    # it uses is l2c's word until it is emitted)
+    over dict - 128 / 48 * taints + 40 + @ 1 == if -5 band end
+    dup 0x4000000 band if -5 band end
+    with e fl in
+        fl @ 1 band fl @ 4 band or fl @ 2048 band or e @ pv-inline? or if
+            "# flags:" tb-append
+            fl @ 1 band if " immediate" tb-append end
+            fl @ 4 band if " compile-only" tb-append end
+            fl @ 2048 band if " runtime-only" tb-append end
+            e @ pv-inline? if " inline" tb-append end
+            '\n' tb-byte
+        end
+    end
+end
+
+# entry -- flag: an inline definition (inline word or inline :asm; a
+# struct's words are l2c's words)
+word pv-inline?
+    dup 112 + @
+    with e fl in
+        fl @ 0x800000 band if 0 ret end
+        fl @ 16 band if fl @ 128 band 0 != ret end
+        e @ 32 + @ 2 == e @ 32 + @ 3 == or
+    end
+end
+
+# entry --: an :asm definition, as l2c's preview writes it
+# addr n --: an :asm body's lines, each indented
+word tb-pv-body
+    with a n in
+        n @ 0 == if "    \n" tb-append end
+        0
+        with i in
+            while i @ n @ < do
+                i @
+                while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+                with st in
+                    "    " tb-append a @ st @ + i @ st @ - tb-append '\n' tb-byte
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+word tb-pv-asm
+    with e in
+        ":asm " tb-append e @ @ e @ 8 + @ tb-append " {\n" tb-append
+        e @ 120 + @ dup if str-text else drop 0 0 end tb-pv-body
+        "}\n;\n" tb-append
+        e @ tb-pv-flags
+        '\n' tb-byte
+    end
+end
+
+# -- addr n: the built-in syscall's body as l2c's preview shows it (l2c's
+# text; l2s's own takes the count in one load)
+word pv-syscall-text
+    "    mov rax, [r12]\n    add r12, 8\n    mov rcx, [r12]\n    add r12, 8\n    cmp rcx, 6\n    jle .sys_args\n    mov rcx, 6\n.sys_args:\n    cmp rcx, 6\n    jl .arg5\n    mov r9, [r12]\n    add r12, 8\n.arg5:\n    cmp rcx, 5\n    jl .arg4\n    mov r8, [r12]\n    add r12, 8\n.arg4:\n    cmp rcx, 4\n    jl .arg3\n    mov r10, [r12]\n    add r12, 8\n.arg3:\n    cmp rcx, 3\n    jl .arg2\n    mov rdx, [r12]\n    add r12, 8\n.arg2:\n    cmp rcx, 2\n    jl .arg1\n    mov rsi, [r12]\n    add r12, 8\n.arg1:\n    cmp rcx, 1\n    jl .do_syscall\n    mov rdi, [r12]\n    add r12, 8\n.do_syscall:\n    syscall\n    sub r12, 8\n    mov [r12], rax\n"
+end
+
+# entry text --: a word's definition, its ops (the text of them for a
+# compile-time body, else the ops logged), as l2c's preview writes it
+word tb-pv-word
+    over lw-rec
+    with e t r in
+        "word " tb-append e @ @ e @ 8 + @ tb-append '\n' tb-byte
+        t @ if
+            t @ str-text
+            with a n in
+                0
+                with i in
+                    while i @ n @ < do
+                        i @
+                        while a @ i @ + c@ '\n' != do i i @ 1 + ! end
+                        with st in
+                            "    " tb-append a @ st @ + i @ st @ - tb-append '\n' tb-byte
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            end
+        else r @ 40 + @ if
+            r @ 16 + @
+            with p in
+                while p @ r @ 24 + @ < do
+                    "    " tb-append p @ tb-pv-op '\n' tb-byte
+                    p p @ 48 + !
+                end
+            end
+        end end
+        "end\n" tb-append
+        e @ tb-pv-flags
+        '\n' tb-byte
+    end
+end
+
+# --: the transformed source (the sections of the output compile-time code
+# made, the root file's definitions), its trailing blanks taken off
+word tb-pv-source
+    pv-focus
+    ct-tb-n @
+    with s in
+        ct-pre ct-pre-n @ "# text preamble fragments" 0 tb-pv-lines
+        ct-data ct-data-n @ "# data fragments" 0 tb-pv-lines
+        bss-set @ if ct-bss ct-bss-n @ "# runtime bss buffer" 1 tb-pv-lines end
+        # (the built-in syscall, l2c's first form)
+        "syscall" pv-shown? if
+            ":asm syscall {\n" tb-append pv-syscall-text tb-pv-body
+            "}\n;\n" tb-append dict tb-pv-flags '\n' tb-byte
+        end
+        0
+        with i in
+            while i @ pv-fmn @ < do
+                pv-fm @ i @ 16 * + dup @ swap 8 + @
+                with e k in
+                    e @ @ e @ 8 + @ pv-shown? if
+                        k @ 1 == if e @ tb-pv-asm else e @ k @ tb-pv-word end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        while ct-tb-n @ s @ > if ct-tb ct-tb-n @ + 1 - c@ dup '\n' == swap 32 == or else 0 end do
+            ct-tb-n ct-tb-n @ 1 - !
+        end
+    end
+end
+
+# --: --preview's report, on stdout
+word pv-print
+    ct-tb-n @
+    with s in
+        "[preview] compile-time execution trace:\n" tb-append
+        while pv-trn @ 0 > if pv-tr @ pv-trn @ + 1 - c@ '\n' == else 0 end do pv-trn pv-trn @ 1 - ! end
+        pv-trn @ if
+            pv-tr @ pv-trn @ tb-append '\n' tb-byte
+        else
+            "# (no compile-time execution events)\n" tb-append
+        end
+        "[preview] transformed source (post-macro + post-compile-time):\n" tb-append
+        ct-tb-n @
+        with t in
+            tb-pv-source
+            ct-tb-n @ t @ == if "# (no transformed forms)" tb-append end
+        end
+        '\n' tb-byte
+        "[preview] end\n" tb-append
+        1 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+end
+
 # ---- --emit-tokens: the source file's tokens, as l2c's tokenizer reads them
 
 inline word et-line 0x20000a38 end      # the line of the place being read
@@ -38154,6 +39694,8 @@ word usage
     "                      --events-stream writes" say
     "  --no-events-json    no event stream (handlers and recovery stay on)" say
     "  --macro-preview     each macro expansion printed to stderr as it is read" say
+    "  --preview           the compile-time code run and the source it left, as" say
+    "                      ops, printed to stdout after the compile" say
     "  --ct-profile [PATH] time each word compile-time code runs (calls included)" say
     "                      and print the 50 slowest to stderr, stdout or a file" say
     "  --ct-break NAME     each time compile-time code runs NAME, print the stack" say
@@ -38715,6 +40257,9 @@ word main
     rename-labels
     epilogue
     compile-end-event
+    # (--preview's report, as l2c's: before the lints' and the
+    # diagnostics', after the program --ct-run-main runs)
+    opt-prev @ opt-ctmain @ not and opt-leak @ not and if pv-print end
     run-lints
     check-references
     dg-warns @ dg-errs @ or dg-n @ 0 > or if
@@ -38742,6 +40287,7 @@ word main
     # (the program's output is l2s's, unless that is the assembly)
     opt-ctmain @ if
         asm-out @ if 2 else out-fd @ end run-program
+        opt-prev @ if pv-print end
         info-built @ if info-built-line end
         opt-noart @ if info-skipped end
         ret

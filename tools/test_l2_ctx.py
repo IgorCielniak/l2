@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """libl2's contexts (l2_ctx_*): separate definitions, the sandbox, threads,
-and the Python bindings (libs/l2.py)."""
+and the Python bindings (libs/l2.py).  L2_LIB names another library with
+libl2's C API to test (l2s's: build/libl2s.so)."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,17 +13,17 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIB = ROOT / "build" / "libl2.so"
+LIB = Path(os.environ.get("L2_LIB") or ROOT / "build" / "libl2.so").resolve()
 
 
-@unittest.skipUnless(LIB.exists(), "build/libl2.so is not built (make)")
+@unittest.skipUnless(LIB.exists(), f"{LIB} is not built (make)")
 class ContextTests(unittest.TestCase):
     def test_c_contexts_and_threads(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ctx_threads"
             subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"),
-                            f"-I{ROOT / 'libs'}", f"-L{ROOT / 'build'}", "-ll2",
-                            f"-Wl,-rpath,{ROOT / 'build'}", "-ldl", "-lpthread"], check=True)
+                            f"-I{ROOT / 'libs'}", str(LIB),
+                            f"-Wl,-rpath,{LIB.parent}", "-ldl", "-lpthread"], check=True)
             proc = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.split("\n"), [

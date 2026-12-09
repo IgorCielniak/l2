@@ -39,9 +39,6 @@ ROOT = Path(__file__).resolve().parents[1]
 L2C = ROOT / "build" / "l2c"
 LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
-# keystone as a static library (tools/build_keystone_static.sh): l2c links it,
-# and l2s (finding it through -I ROOT) links it into its helper
-KEYSTONE_A = ROOT / "tools" / "vendor" / "libkeystone.a"
 # (l2s.sl's options for its assembly on stdout, instead of the program)
 ASM_STDOUT = ["--emit-asm", "-o", "-"]
 
@@ -1243,7 +1240,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "tests/ct/compile_error_recovery_in_block.sl", "tests/ct/ct_handler_immediate.sl",
             "tests/ct/ct_handler_leftover_once.sl", "tests/macros/macro_variadic_args.sl",
             "tests/macros/quotation_unquote_unclosed.sl", "extra_tests/fn_dsl_test.sl",
-            *(("tests/ct/ct_asm_invalid_instruction.sl",) if KEYSTONE_A.exists() else ())))]
+            "tests/ct/ct_asm_invalid_instruction.sl"))]
         for cwd, args, names in runs:
             with self.subTest(args=args):
                 expected = stream([str(L2C), "--no-cache"], cwd, args, tmp / "c.jsonl", names)
@@ -1265,8 +1262,6 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         .compile.expected file holds (with the places l2c's error recovery
         goes on from), but for those l2s does not take."""
         others = {"ctvm_leak_check_fail"}           # (test_leak_check)
-        if not KEYSTONE_A.exists():
-            others.add("ct_asm_invalid_instruction")    # (keystone's message)
         for meta in sorted((ROOT / "tests").glob("**/*.meta.json")):
             info = json.loads(meta.read_text())
             source = meta.with_name(meta.name.replace(".meta.json", ".sl"))
@@ -1281,13 +1276,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(report.strip(), expected.read_text().strip())
 
-    def test_ct_asm_keystone(self) -> None:
-        """With the static keystone, l2s assembles the :asm words compile-time
-        code runs as l2c does (the text l2c gives keystone: [rel X] places
-        resolved, `SIZE [` as `SIZE ptr [`): the same values, and nasm runs
-        only to build the helper."""
-        if not KEYSTONE_A.exists():
-            self.skipTest("no tools/vendor/libkeystone.a (tools/build_keystone_static.sh)")
+    def test_ct_asm_own(self) -> None:
+        """l2s assembles the :asm words compile-time code runs with its own
+        assembler first, as l2c does (keystone and nasm after it): the same
+        values as l2c's, the labels of l2c's runtime at their places in
+        compile-time memory, and no nasm run (nor a helper built)."""
         (self.tmp / "ks.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             :asm twice {
@@ -1321,7 +1314,81 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                      "XDG_CACHE_HOME": str(self.tmp / "ks-cache")})
         self.assertIn("note[ct-note-raised]: 49", expected.stderr)
         self.assertEqual((actual.returncode, actual.stderr), (expected.returncode, expected.stderr))
-        self.assertEqual(len(log.read_text().splitlines()), 1, log.read_text())
+        self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
+
+    def test_eval_library(self) -> None:
+        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh):
+        stdlib/eval.sl's words in a program l2s links it into (the results on
+        the caller's stack, the program's words and the eval's called both
+        ways, definitions kept, an error returned, an eval in eval'd code,
+        evals from two threads), and libl2's C API (contexts, the sandbox,
+        threads) in libl2s.so."""
+        lib = self.tmp / "libl2s"
+        built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh")], cwd=ROOT, capture_output=True,
+                               text=True, env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
+        self.assertEqual(built.returncode, 0, built.stderr)
+        (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            import eval.sl
+            import threads.sl
+
+            word twice 2 * end
+
+            # n -- sum: twenty evals, each of the thread's own text
+            word worker
+                0 swap
+                with sum n in
+                    20 for
+                        n @ "dup *" eval drop sum sum @ rot + !
+                    end
+                    sum @
+                end
+            end
+
+            word main
+                # what the text leaves is on the caller's stack, the flag on top
+                "1 2 +" eval puti cr puti cr
+                # the text works on the caller's values
+                10 "5 +" eval drop puti cr
+                # eval'd code calls the program's own words (--source-embed)
+                "21 twice" eval drop puti cr
+                # a word one eval defines stays for the next, and the program calls it
+                "word triple 3 * end" eval puti cr
+                "4 triple" eval drop puti cr
+                "triple" compile-word 5 swap call puti cr
+                # an error: 0 alone, the stack as it was, the program goes on
+                depth "1 nosuchword" eval puti cr depth 1 - == puti cr
+                eval-ok? puti cr
+                "7" eval drop puti cr eval-ok? puti cr
+                # an eval inside eval'd code
+                "import eval.sl \\"6 7 *\\" eval drop 1 +" eval drop puti cr
+                # a file
+                "/dev/null" eval-file puti cr
+                # two threads, their evals one at a time
+                &worker 3 1048576 1048576 1048576 thread_spawn_sized
+                &worker 4 1048576 1048576 1048576 thread_spawn_sized
+                thread_join puti cr thread_join puti cr
+                "done" puts cr
+                0
+            end
+            """))
+        env = {**os.environ, "L2S_LIB": str(lib / "libl2s.a")}
+        compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evlib.sl", "--source-embed",
+                                   "-o", "evlib"], cwd=self.tmp, capture_output=True, text=True, env=env)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        run = subprocess.run([str(self.tmp / "evlib")], capture_output=True, text=True, timeout=120)
+        self.assertEqual((run.returncode, run.stdout.split()), (0, [
+            "1", "3", "15", "42", "1", "12", "15", "0", "1", "0", "7", "1", "43", "1", "320", "180", "done"]))
+        self.assertIn("unknown word 'nosuchword'", run.stderr)
+        self.assertIn("<eval>:1:3", run.stderr)
+        exe = self.tmp / "ctx_threads"
+        subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"), f"-I{ROOT / 'libs'}",
+                        str(lib / "libl2s.so"), f"-Wl,-rpath,{lib}", "-ldl", "-lpthread"], check=True)
+        proc = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, timeout=300)
+        self.assertEqual((proc.returncode, proc.stdout.split("\n")), (0, [
+            "a: 42", "b: 3", "sandbox syscall: 1", "hi", "sandbox puts: 0 7", "sandbox asm: 1",
+            "thread 0: 100", "thread 1: 200", "thread 2: 300", "thread 3: 400", ""]))
+        self.assertIn("[eval-sandboxed] 'syscall' is not allowed", proc.stderr)
 
     def test_ct_run_modes(self) -> None:
         """--script, --ct-run-main and --leak-check as l2c's: the program's

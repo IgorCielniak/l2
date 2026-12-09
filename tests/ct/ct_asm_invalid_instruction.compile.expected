@@ -1,4 +1,4 @@
-error[ct-asm-failed]: keystone failed for word 'bad': Invalid mnemonic (KS_ERR_ASM_MNEMONICFAIL)
+error[ct-asm-failed]: the own assembler failed for word 'bad': the native encoder has no dup (dup r12, 8)
 --- asm ---
 _ct_entry:
 push rbx

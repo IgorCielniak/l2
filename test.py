@@ -638,13 +638,17 @@ class TestRunner:
             ):
                 # Allow opt-in runnable examples without fixture files.
                 config.smoke_run = True
+        compile_expected = source.with_suffix(".compile.expected")
+        if self.compiler is None and source.with_suffix(".py.compile.expected").exists():
+            # The Python compiler's own text, where it differs from l2c's.
+            compile_expected = source.with_suffix(".py.compile.expected")
         return TestCase(
             name=relative,
             source=source,
             binary_stub=source.stem,
             expected_stdout=source.with_suffix(".expected"),
             expected_stderr=source.with_suffix(".stderr"),
-            compile_expected=source.with_suffix(".compile.expected"),
+            compile_expected=compile_expected,
             asm_forbid=source.with_suffix(".asm.forbid"),
             asm_require=source.with_suffix(".asm.require"),
             asm_golden=source.with_suffix(".asm.golden"),
@@ -1201,6 +1205,8 @@ class TestRunner:
         return [str(archive_path.resolve())]
 
     def _prepare_l2_libs(self, case: TestCase) -> List[str]:
+        if self.args.libl2 == "l2s":
+            return self._prepare_l2s_libs(case)
         lib_path = (self.root / "build" / "libl2.a").resolve()
         so_path = (self.root / "build" / "libl2.so").resolve()
         main_c = (self.root / "main.c").resolve()
@@ -1215,6 +1221,28 @@ class TestRunner:
 
         if not lib_path.exists() or not so_path.exists():
             raise RuntimeError(f"l2 library missing after build: {lib_path}")
+        return [str(lib_path), "c"]
+
+    def _prepare_l2s_libs(self, case: TestCase) -> List[str]:
+        """l2s's library (libl2s.a), rebuilt when l2s or its sources are newer."""
+        lib_path = (self.root / "build" / "libl2s.a").resolve()
+        so_path = (self.root / "build" / "libl2s.so").resolve()
+        if not self._l2_ready:
+            lib_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(lib_path.parent / "libl2s.lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                sources = [self.root / "selfhost" / "libl2s.sl", self.root / "selfhost" / "l2s.sl",
+                           self.root / "selfhost" / "l2s"]
+                newest = max((p.stat().st_mtime_ns for p in sources if p.exists()), default=0)
+                stale = not lib_path.exists() or not so_path.exists() or min(
+                    lib_path.stat().st_mtime_ns, so_path.stat().st_mtime_ns) < newest
+                if stale:
+                    cmd = ["bash", str(self.root / "tools" / "build_libl2s.sh")]
+                    proc = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True,
+                                          env=self._env_for(case))
+                    if proc.returncode != 0:
+                        raise RuntimeError("failed to build libl2s:\n" + self._format_process_output(proc))
+            self._l2_ready = True
         return [str(lib_path), "c"]
 
     def _build_l2_libs(self, case: TestCase, lib_path: Path, so_path: Path, main_c: Path) -> None:
@@ -1689,6 +1717,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--flags", default="",
                         help="compiler flags for every test (one string, e.g. \"-O3\"); the tests' asm checks "
                              "are then skipped")
+    parser.add_argument("--libl2", choices=["l2c", "l2s"], default="l2c",
+                        help="the eval library the use_l2 tests link: l2c's libl2 (main.c, the default) or l2s's "
+                             "libl2s (selfhost/libl2s.sl, built by tools/build_libl2s.sh)")
     parser.add_argument("-v", "--verbose", action="store_true", help="show compiler/runtime commands")
     return parser.parse_args(argv)
 

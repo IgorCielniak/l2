@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Check the public libl2 scalar-evaluation API."""
+"""Check the public libl2 scalar-evaluation API (of the library L2_LIB
+names, when it is set: l2s's build/libl2s.so has the same API)."""
 
 from __future__ import annotations
 
 import ctypes
+import os
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = ROOT / "build" / "libl2.so"
+LIBRARY = Path(os.environ.get("L2_LIB") or ROOT / "build" / "libl2.so")
 STATUS_OK = 0
 STATUS_ERROR = 1
 

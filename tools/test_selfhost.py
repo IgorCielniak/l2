@@ -846,6 +846,30 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 ran = subprocess.run([str(work / "prog")], capture_output=True, text=True, timeout=30)
                 self.assertEqual(ran.stdout, source.with_suffix(".expected").read_text(encoding="utf-8"))
 
+    def test_table_slots(self) -> None:
+        """Each of l2s's tables has a slot of its own: a program with more
+        definitions than its dictionary once held builds and runs, and a
+        write into a slot's guard page stops l2s with the table's name."""
+        work = self.tmp / "slots"
+        work.mkdir(exist_ok=True)
+        many = work / "many.sl"
+        many.write_text("import stdlib.sl\n" + "".join(f"word w{i} {i} end\n" for i in range(40000))
+                        + "word main w39999 w123 + puti cr 0 end\n", encoding="utf-8")
+        result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), str(many), "-o",
+                                 str(work / "many")], capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(subprocess.run([str(work / "many")], capture_output=True, text=True).stdout, "40122\n")
+        # (the dictionary's guard page, where l2s's region is when the
+        # kernel gives the address it asks for)
+        guard = re.search(r'dup (0x[0-9a-f]+) >= over 0x[0-9a-f]+ < and if drop "dict" ret end',
+                          self.SOURCE.read_text(encoding="utf-8"))
+        poke = work / "poke.sl"
+        poke.write_text(f"import stdlib.sl\nword poke {0x20000000 + int(guard.group(1), 16)} 1 ! end\n"
+                        "compile-time poke\nword main 0 end\n", encoding="utf-8")
+        result = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), str(poke), "--no-artifact"],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (2, "l2s: out of room: its table 'dict' is full\n"))
+
     def test_repl(self) -> None:
         """--repl: definitions and the stack's values stay between inputs, a
         definition goes on until it is closed, the commands answer as l2c's

@@ -121,6 +121,7 @@ import hma.sl
 
 # l2s's variables: a cell each, in its bss
 word l2s-vars-decl "l2s_vars: resb 0x4000" ct-output-append-bss end
+compile-only
 compile-time l2s-vars-decl
 
 # ---- Memory ----------------------------------------------------------------
@@ -7317,7 +7318,7 @@ word token
             # (an escaped backtick: a token of its own, as l2c's reader's)
             adv adv
         else peek '`' == if
-            scan-quotation
+            raw-bq @ if adv else scan-quotation end
         else peek '"' == peek '\'' == or if
             peek scan-quoted
         else
@@ -9874,6 +9875,27 @@ word string-index
     end
 end
 
+# --: a ret's in the library's eval (the stdlib's own text aside): the
+# counters of the for loops open outside every with block of the word (on
+# the return stack, under its frames) dropped, as l2c's eval (its
+# compile-time VM) drops a word's loops when it returns; a program's ret
+# leaves them, as l2c's native code does
+word for-counters-drop
+    top-eval @ 0 == if ret end
+    file @ dup if dup @ swap 8 + @ "stdlib/" has-text? else drop 0 end if ret end
+    0 ctl-base @
+    with k i in
+        while i @ ctl-n @ < do
+            i @ 48 * ctl-fr +
+            with f in
+                f @ 8 + @ 2 == f @ 32 + @ 0 == and if k k @ 1 + ! end
+            end
+            i i @ 1 + !
+        end
+        k @ if "    add r13, " type k @ 8 * put-dec nl end
+    end
+end
+
 # n --: leave n with frames
 word unwind
     for
@@ -10883,6 +10905,7 @@ word compile-token
         wdepth @ lg-leaves
         9 lg-op0
         wdepth @ unwind
+        for-counters-drop
         checks-ret
         "    ret" say
         ret
@@ -11003,6 +11026,88 @@ word in-match-block?
     end
 end
 
+# Top-level code read by the library's eval (top-eval set): each run of it
+# a word of its own (run words, named __l2s_top_N), its body read up to
+# the next form or the input's end; the run words of the text are kept in
+# order (top-list, top-cnt), for the eval to call once the text is read
+inline :asm top-eval { lea rax, [rel l2s_vars + 0x2810]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm top-ctl { lea rax, [rel l2s_vars + 0x2818]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the control depth a run word's body is read at (0: none)
+inline :asm top-n { lea rax, [rel l2s_vars + 0x2820]
+    sub r12, 8
+    mov [r12], rax
+} ;         # the run words made so far
+inline :asm top-list { lea rax, [rel l2s_vars + 0x2828]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm top-cnt { lea rax, [rel l2s_vars + 0x2830]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+inline :asm opt-rtx { lea rax, [rel l2s_vars + 0x2900]
+    sub r12, 8
+    mov [r12], rax
+} ;       # --extern-runtime
+
+inline :asm sandbox { lea rax, [rel l2s_vars + 0x2838]
+    sub r12, 8
+    mov [r12], rax
+} ;       # a sandboxed eval (l2_ctx_set_sandbox)
+
+inline :asm raw-bq { lea rax, [rel l2s_vars + 0x2908]
+    sub r12, 8
+    mov [r12], rax
+} ;       # a backtick read as a token of its own (ct-parser-consume)
+
+# what-a what-n --: in a sandboxed eval, what is refused (unless the
+# stdlib's own text has it): an error that ends the eval
+word sandbox-check
+    with wa wn in
+        sandbox @ 0 == if ret end
+        file @ dup if dup @ swap 8 + @ "stdlib/" has-text? else drop 0 end if ret end
+        ct-tb-n @
+        with s in
+            "[error] [eval-sandboxed] " tb-append wa @ wn @ tb-append
+            " is not allowed in a sandboxed eval\n" tb-append
+            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+        1 exit
+    end
+end
+
+# --: the token in a sandboxed eval: syscall, call, jmp and C functions
+# refused
+word sandbox-token
+    "syscall" tok= "call" tok= or "jmp" tok= or
+    find-word dup if extern? else drop 0 end or if
+        ct-tb-n @
+        with s in
+            "'" tb-append tok @ tok-len @ tb-append "'" tb-append
+            s @ tb-take str-text sandbox-check
+        end
+    end
+end
+
+# -- flag: the token ends a run word's body: a form (macros and immediate
+# words run in the run word, as l2c's in its top-level definition)
+word top-stop?
+    "word" tok= ":asm" tok= or ":py" tok= or "import" tok= or "const" tok= or
+    "extern" tok= or "flags" tok= or "callback" tok= or "cimport" tok= or
+    "struct" tok= or "cstruct" tok= or "cunion" tok= or "immediate" tok= or
+    "compile-only" tok= or "on-event" tok= or "emit-event" tok= or
+    "compile-time" tok= or "noinline" tok= or "preserve" tok= or
+    "runtime-only" tok= or "runtime" tok= or "macro" tok= or "inline" tok= or
+    "priority" tok= or
+end
+
 word compile-body
     begin
         # (l2c marks each token the parser reads: a chain a handler resumed
@@ -11015,6 +11120,9 @@ word compile-body
             body-form? drop
         end
         tok-len @ 0 == if 4 ret end
+        top-ctl @ ctl-n @ == top-ctl @ 0 != and if
+            top-stop? if cur tok @ ! lineno tok-line @ ! 4 ret end
+        end
         rewrite? if continue end
         control-override? if continue end
         "end" tok= if
@@ -11046,6 +11154,7 @@ word compile-body
                 header-ahead? if 5 ret end
             end
         end
+        sandbox @ if sandbox-token end
         compile-token
         chain-close @ if
             chain-close 0 !
@@ -13079,6 +13188,7 @@ word read-params
 end
 
 word compile-extern
+    "extern" sandbox-check
     prio-set @ not if
         prio 1 !
     end
@@ -13152,6 +13262,7 @@ end
 word put-cb-label "l2cb_" type put-name end
 
 word compile-callback
+    "callback" sandbox-check
     token
     read-prefix
     with pre np found in
@@ -16385,6 +16496,7 @@ end
 
 # cimport "header.h" [as P]
 word compile-cimport
+    "cimport" sandbox-check
     token
     tok-len @ 0 == if
         "cimport without a header" fail
@@ -18050,6 +18162,20 @@ word ct-word-ref
                 ct-token ret
             end
             kind @ 5 == if
+                # (in a macro's body, one of no parameters runs when the
+                # body does, adding its text to the body's output, as
+                # l2c's: its quotation emitted)
+                cg-params @ 0 != e @ 56 + @ @ 0 == and if
+                    tok @ tok-len @
+                    with ta tn in
+                        tok e @ 40 + @ 1 - ! tok-len e @ 48 + @ 2 + !
+                        ct-token
+                        tok "emit" drop ! tok-len 4 !
+                        ct-token
+                        tok ta @ ! tok-len tn @ !
+                    end
+                    ret
+                end
                 e @ expand-macro ret
             end
             # (the built-in of the name runs, unless the word's own
@@ -28616,6 +28742,7 @@ word long-option?
         a @ n @ "--help" s= if usage end
         # (l2c's optimizer and cache, which l2s does without)
         a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
+        a @ n @ "--extern-runtime" s= if opt-rtx 1 ! 1 ret end
         a @ n @ "--no-cache" s= a @ n @ "--no-auto-inline" s= or if
             1 ret
         end
@@ -32255,12 +32382,28 @@ end
 # -- flag: the word being defined (its name read) ends with an end that
 # immediate or compile-only follows; then the input is after that end
 word ct-word-ahead?
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0
-    with c e l d t n tl seen ac ae al ad in
+    # (backticks read as tokens of their own, what is between two passed
+    # over, as l2c's parser reads a quotation: compile-time code may read
+    # them so)
+    raw-bq 1 !
+    ct-word-ahead-scan
+    raw-bq 0 !
+end
+
+word ct-word-ahead-scan
+    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 0
+    with c e l d t n tl seen ac ae al ad inq in
         begin
             token
             tok-len @ 0 == if
                 break
+            end
+            "`" tok= if
+                inq inq @ not !
+                continue
+            end
+            inq @ if
+                continue
             end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
@@ -32648,7 +32791,8 @@ word b-identifier
             n @ for
                 a @ n @ + r@ - c@
                 with c in
-                    c @ alnum? c @ '_' == or not if
+                    # (a byte of a non-ASCII character is one, as l2c's)
+                    c @ alnum? c @ '_' == or c @ 0x80 >= or not if
                         0 cpush-int ret
                     end
                 end
@@ -33440,6 +33584,9 @@ end
 word b-def-exists
     cpop-text
     with a n in
+        n @ 0 == if
+            "ct-definition-exists?: definition name must not be empty" fail-tok
+        end
         a @ n @ find-name 0 != a @ n @ ct-builtin-id 0 != or a @ n @ pack-owned? or
         a @ n @ "CT" s= or cpush-int
     end
@@ -34164,7 +34311,11 @@ end
 
 word b-consume
     flush-direct
+    # (a backtick is a token of its own, as l2c's reader gives it: its
+    # parser, not its reader, makes a quotation of what is between two)
+    raw-bq 1 !
     token
+    raw-bq 0 !
     tok-len @ 0 == if
         "ct-parser-consume: the end of the input" fail
     end
@@ -34811,6 +34962,9 @@ word compile-text
         nfiles @ files entry
         dup na @ ! dup 8 + nn @ ! dup 16 + 0 ! dup 24 + 0 ! dup 48 + 0 ! dup 56 + 0 !
         nfiles nfiles @ 1 + !
+        # (a 0 before it: a column is counted from its own line's start, not
+        # from the text before it, as a file's)
+        src-free @ 0 c! src-free src-free @ 1 + !
         src-free @
         with rec start in
             a @ start @ n @ copy-bytes
@@ -35699,6 +35853,7 @@ word trim-blanks
 end
 
 word compile-asm
+    "an :asm definition" sandbox-check
     token add-word dup
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause, as l2c's: at its name)
@@ -36018,7 +36173,9 @@ word compile-import
                 end
             end
         else
-            tok-len @ 3 < tok @ c@ '"' != or if
+            # (the library's eval takes an unquoted path anywhere, as
+            # libl2's)
+            tok-len @ 3 < tok @ c@ '"' != or top-eval @ not and if
                 ct-tb-n @
                 with s in
                     "[import-malformed] 'import' must be followed by a non-empty string literal path at " tb-append
@@ -36386,6 +36543,9 @@ word compile-forms
                 expand-macro continue
             end
             dup 32 + @ 6 == if
+                # (in the library's eval, in a run word: what it emits is
+                # top-level code's)
+                top-eval @ if drop top-run continue end
                 ct-use continue
             end
         end
@@ -36397,8 +36557,74 @@ word compile-forms
                 s @ tb-take str-text fail-tok
             end
         end
+        top-eval @ if top-run continue end
         top-form
     again
+end
+
+# --: top-level code in the library's eval (the token its first): a run
+# word, as compile-word compiles a word, its body read up to the next form
+word top-run
+    cur tok @ ! lineno tok-line @ !
+    top-n top-n @ 1 + !
+    ct-tb-n @
+    with s in
+        "__l2s_top_" tb-append top-n @ tb-dec
+        s @ tb-take str-text
+    end
+    tok-line @
+    with na nn tl in
+        tok na @ ! tok-len nn @ !
+        kw-addr tok @ !
+        wordno nwords @ !
+        last-on on @ !
+        last-nrefs nrefs @ !
+        add-word last-entry over !
+        dup "regular" publish-def
+        dup ct-record
+        put-def-label
+        last-entry @ checks-enter
+        wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
+        cur-def @
+        cur-def last-entry @ !
+        # (no end of its own follows: its blocks are closed by theirs)
+        regular 1 !
+        in-rword 1 ! ct-taint 0 !
+        last-entry @ lg-begin
+        top-ctl ctl-n @ 1 + !
+        -1 0 0 block-body
+        top-ctl 0 !
+        dup 0 == if
+            ct-tb-n @
+            with s in
+                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                s @ tb-take str-text fail-tok
+            end
+        end
+        4 expect
+        last-entry @ swap lg-end
+        cur-def swap !
+        last-entry @ lab-check
+        last-entry @ 104 + @ 64 + cur @ !
+        in-rword 0 !
+        checks-ret
+        "    ret" say
+        last-entry @ checks-leave
+        # (a compile-only word it uses: an error once the text is read)
+        ct-taint @ if
+            last-entry @ dict - 128 / 48 * taints +
+            with t in
+                t @ taint-name @ ! t @ 8 + taint-len @ ! t @ 16 + taint-file @ !
+                t @ 24 + taint-line @ ! t @ 32 + taint-col @ ! t @ 40 + 1 !
+            end
+        end
+        "regular" wce-n swap ! wce-a swap !
+        last-entry @ 0 pv-form
+        last-entry @ publish
+        top-list @ top-cnt @ 8 * + last-entry @ !
+        top-cnt top-cnt @ 1 + !
+        last-entry 0 !
+    end
 end
 
 # --: "LINE:COLUMN" of the token
@@ -38421,6 +38647,30 @@ word put-libc-main
     "    ret" say
 end
 
+# --: the runtime's labels other code reaches (first: an :asm body may name
+# them extern, which nasm takes only after their definition); a library's
+# weak, so that a program linking it (or two libraries) has one of each
+word put-runtime-globals
+    opt-rtx @ if
+        "extern sys_argc\nextern sys_argv\nextern dstack\nextern dstack_top\nextern rstack\nextern rstack_top" say
+        ret
+    end
+    "global sys_argc" type rt-weak
+    "global sys_argv" type rt-weak
+    # (libl2's eval reads the program's stack, as l2c's runtime has it)
+    "global dstack" type rt-weak
+    "global dstack_top" type rt-weak
+    "global rstack" type rt-weak
+    "global rstack_top" type rt-weak
+    "section .data" say
+    "sys_argc: dq 0" say
+    "sys_argv: dq 0" say
+    "section .text" say
+end
+
+# --: the end of a global line: ":weak" in a library
+word rt-weak opt-lib @ if ":weak" type end nl end
+
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
 word epilogue
@@ -38494,7 +38744,11 @@ word epilogue
         "__l2_cov: resb " type cov-size put-dec nl
     end
     # (compile-time code's bss in place of the runtime's has its symbols)
-    bss-set @ if
+    bss-set @ opt-rtx @ or if
+        opt-rtx @ if
+            "extern print_buf\nextern print_buf_end\nextern persistent" say
+            "extern list_capture_sp\nextern list_capture_tmp\nextern list_capture_stack" say
+        end
         "l2_c_stacks: resq 2" say
         ret
     end
@@ -38508,16 +38762,16 @@ word epilogue
     end
     "rstack: resb " type opt-rsz @ dup 0 == if drop 8388608 end put-dec nl
     "rstack_top:" say
-    "global print_buf" say
-    "global print_buf_end" say
-    "global persistent" say
+    "global print_buf" type rt-weak
+    "global print_buf_end" type rt-weak
+    "global persistent" type rt-weak
     "print_buf: resb 128" say
     "print_buf_end:" say
     "alignb 16" say
     "persistent: resb 64" say
-    "global list_capture_sp" say
-    "global list_capture_tmp" say
-    "global list_capture_stack" say
+    "global list_capture_sp" type rt-weak
+    "global list_capture_tmp" type rt-weak
+    "global list_capture_stack" type rt-weak
     "alignb 16" say
     "list_capture_sp: resq 1" say
     "list_capture_tmp: resq 1" say
@@ -41283,12 +41537,22 @@ word oa-names-dir
             p @ swap
             with q k in
                 q @ k @ oa-trim
+                # (NAME:weak a weak symbol, flag 0x100)
+                2dup 0 -rot 2dup ':' oa-chr dup 0 >= if
+                    with wa wn wc in
+                        wa @ wc @ + 1 + wn @ wc @ - 1 - oa-trim "weak" s= if drop 0x100 end
+                    end
+                else
+                    drop 2drop
+                end
+                -rot
                 2dup ':' oa-chr dup 0 >= if nip else drop end oa-trim
                 fl @ 4 == if over c@ '$' == if 1 - swap 1 + swap end end
+                rot fl @ bor -rot
                 dup 0 > if
-                    0 0 2swap 1 oa-sym-look oa-sym@ 24 + dup @ fl @ bor !
+                    0 0 2swap 1 oa-sym-look oa-sym@ 24 + dup @ rot bor !
                 else
-                    2drop
+                    2drop drop
                 end
                 p q @ k @ + 1 + !
             end
@@ -42194,6 +42458,9 @@ end
 # id -- flag: a defined global
 word oa-def-global? oa-global-label? end
 
+# id -- info: a global symbol's binding (weak with :weak)
+word oa-bind oa-sym@ 24 + @ 0x100 band if 0x20 else 0x10 end end
+
 # --: the relocatable object (l2c's asm_write_object) in oa-img
 word oa-write-obj
     oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
@@ -42219,7 +42486,7 @@ word oa-write-obj
             while i @ n @ < do
                 oa-ids @ i @ 8 * + @
                 dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
-                dup oa-name 0x10 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+                dup oa-name 2 pick oa-bind 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
                 i i @ 1 + !
             end
         end
@@ -42229,7 +42496,7 @@ word oa-write-obj
             while i @ n @ < do
                 oa-ids @ i @ 8 * + @
                 dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
-                oa-name 0x10 0 0 oa-put-sym
+                dup oa-name rot oa-bind 0 0 oa-put-sym
                 i i @ 1 + !
             end
         end
@@ -42435,7 +42702,8 @@ word oa-flat-resolve
                 if
                     e @ 40 + swap !
                     e @ 32 + 4 !
-                    e @ 24 + dup @ 1 bor !
+                    # (an extern found is a label at that address)
+                    e @ 24 + dup @ 1 bor -5 band !
                 else
                     drop
                 end
@@ -42703,6 +42971,8 @@ word usage
     "  --emit-tokens       print the tokens of the source file (LINE:COLUMN TOKEN)" say
     "                      and exit" say
     "  --no-dce            emit every word, even ones main never reaches" say
+    "  --extern-runtime    a library's runtime labels (stacks, print_buf, ...) are" say
+    "                      the program's that links it (extern), not its own" say
     "  --fast-build        no checks (l2c's: no optimizations either)" say
     "  -O0..-O3, --no-cache, --no-auto-inline, --no-peephole," say
     "  --no-folding, --no-loop-unroll, --no-string-dedup, --no-asm-opt, --force," say
@@ -42862,6 +43132,22 @@ word uses-c?
     code on @ "\nextern " has-text?
 end
 
+# -- flag: the program uses l2s's library (stdlib/eval.sl's words)
+word uses-eval?
+    code on @ "\nextern l2s_" has-text?
+end
+
+# --: l2s's library for the link, quoted: L2S_LIB's path, else the
+# build/libl2s.a beside l2s's directory (tools/build_libl2s.sh makes it)
+word tb-eval-lib
+    "L2S_LIB" oa-getenv
+    dup if dup c@ 0 != else 0 end if
+        dup strlen tb-quoted ret
+    end
+    drop
+    " '" tb-append 0 incs entry dup @ swap 8 + @ tb-append "../build/libl2s.a'" tb-append
+end
+
 # --: the assembly written (--emit-asm), or the artifact built from it by
 # nasm and ld (or ar), as l2c builds it
 # --: the assembly also written to <temp-dir>/<stem>.asm (the directory
@@ -42959,6 +43245,7 @@ word write-output
         end
         art-kind @ 1 == if
             "ld -shared -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
+            uses-eval? if tb-eval-lib end
             uses-c? if
                 " -lc -lm" tb-append
             end
@@ -42969,6 +43256,7 @@ word write-output
             "cc -o" tb-append oa @ on2 @ tb-quoted 0 asm-tmp tb-quoted-o
             opt-pie @ if " -pie" else " -no-pie" end tb-append
             opt-strip @ if " -s" tb-append end
+            uses-eval? if tb-eval-lib end
             tb-link-args
             " -lm" tb-append
         else art-kind @ 0 == if
@@ -42976,6 +43264,7 @@ word write-output
             opt-strip @ if " -s" tb-append end
             opt-pie @ if " -pie" tb-append end
             ct-tb-n @
+            uses-eval? if tb-eval-lib end
             tb-link-args
             with m in
                 uses-c? ct-tb-n @ m @ > or opt-pie @ or if
@@ -43052,19 +43341,6 @@ word main
     # (its body run by compile-time code too)
     dup 120 + syscall-body ct-str !
     publish
-    # (first: an :asm body may name them extern, which nasm takes only
-    # after their definition)
-    "global sys_argc" say
-    "global sys_argv" say
-    # (libl2's eval reads the program's stack, as l2c's runtime has it)
-    "global dstack" say
-    "global dstack_top" say
-    "global rstack" say
-    "global rstack_top" say
-    "section .data" say
-    "sys_argc: dq 0" say
-    "sys_argv: dq 0" say
-    "section .text" say
     add-own-dirs
     file 0 !
     # l2s [options] [FILE] [-- ARGS] (see usage)
@@ -43156,6 +43432,7 @@ word main
         take @ 0 != take @ 7 != and take @ 8 != and if
             "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" l2s-die
         end
+        put-runtime-globals
         opt-clean @ if clean-temp end
         opt-cov @ art-kind @ 0 != and if
             "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt

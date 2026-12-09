@@ -1,0 +1,1719 @@
+# libl2s: l2s as a library.  eval is compiled, not interpreted: the text
+# is read by l2s's own parser and code generator, the assembly they give
+# is encoded into memory by its own assembler (oa-flat), and the code runs
+# on the caller's stack.  Definitions persist between evals (the session:
+# l2s's dictionary, kept), eval'd code calls the program's words and the
+# program calls eval'd ones.  An error in an eval returns to its entry,
+# what it had made undone.
+#
+# L2 programs reach it natively (stdlib/eval.sl: l2s_eval and the rest,
+# called with r12 and r13 as any word); C and Python hosts through the C
+# API of libs/l2.h (eval_env, l2_eval, l2_compile, l2_ctx_*, ...), entry
+# points that set up an L2 stack and call the same words.
+#
+# Built with: l2s selfhost/libl2s.sl --artifact static (or shared), the
+# directory of the L2 tree (whose stdlib eval'd code imports) given by
+# l2s_root.sl (tools/build_libl2s.sh writes it) or L2_ROOT.
+
+# The library's errors: l2s's paths that end the process (l2s-die, fail,
+# dg-finish: 1 exit) end the eval instead when one is being read (lib-try);
+# chosen over the stdlib's exit by its priority.
+priority 100
+:asm exit {
+    mov rax, [rel lib_vars + 0]
+    test rax, rax
+    jz .real
+    mov rsp, rax
+    mov r12, [rel lib_vars + 8]
+    mov r13, [rel lib_vars + 16]
+    jmp [rel lib_vars + 24]
+.real:
+    mov rdi, [r12]
+    mov rax, 60
+    syscall
+}
+;
+
+import l2s.sl
+import l2s_root.sl
+
+# The library's own cells (its bss): 0 the guard's rsp (0: none), 8 its
+# r12, 16 its r13, 24 where it resumes; 32 the running eval's rsp (0:
+# none) and 40 where its exit resumes; 48 the evals entered; 56 whether
+# the last failed; 64 the lock's owner (a thread id) and 72 its count; 80
+# the context in force (0: the default) and 88 the default's cells kept
+# while another is in force; 96 program mode; 104 the library's stack
+# where the running eval's code was started (an eval inside it works
+# below); 112 libc's fflush
+word lib-vars-decl
+    "lib_vars: resb 256\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:"
+    ct-output-append-bss
+end
+compile-only
+compile-time lib-vars-decl
+
+# The program's symbols the library reads when they are there (weak: 0
+# when not): libc's dlsym, and the program's l2_word_table, l2_source_embed
+# and l2_source_catalog (--word-table, --source-embed); in .data, so that
+# the shared library's text has no relocations
+word lib-ext-decl
+    "lib_ext: dq dlsym, l2_word_table, l2_source_embed, l2_source_embed_len, l2_source_catalog"
+    ct-output-append-data
+end
+compile-only
+compile-time lib-ext-decl
+
+:asm lib-ext-externs {
+    extern dlsym:weak
+    extern l2_word_table:weak
+    extern l2_source_embed:weak
+    extern l2_source_embed_len:weak
+    extern l2_source_catalog:weak
+}
+;
+
+inline :asm ev-depth { lea rax, [rel lib_vars + 48]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ev-failed { lea rax, [rel lib_vars + 56]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm cur-ctx { lea rax, [rel lib_vars + 80]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm dflt-ctx { lea rax, [rel lib_vars + 88]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm prog-mode { lea rax, [rel lib_vars + 96]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm fflush-fn { lea rax, [rel lib_vars + 112]
+    sub r12, 8
+    mov [r12], rax
+} ;      # libc's fflush (0: not looked for yet, -1: none)
+
+# The session's cells (l2s's variables: a context has its own)
+inline :asm lib-ready { lea rax, [rel l2s_vars + 0x2840]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the session is made
+inline :asm st-tab { lea rax, [rel l2s_vars + 0x2848]
+    sub r12, 8
+    mov [r12], rax
+} ;         # the labels earlier evals placed: slots
+inline :asm st-n { lea rax, [rel l2s_vars + 0x2850]
+    sub r12, 8
+    mov [r12], rax
+} ;           # of 24 bytes (name, its length, address)
+inline :asm st-cap { lea rax, [rel l2s_vars + 0x2858]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ev-seq { lea rax, [rel l2s_vars + 0x2860]
+    sub r12, 8
+    mov [r12], rax
+} ;         # the evals compiled (their run labels)
+inline :asm ev-a { lea rax, [rel l2s_vars + 0x2868]
+    sub r12, 8
+    mov [r12], rax
+} ;           # the text being compiled and its name
+inline :asm ev-n { lea rax, [rel l2s_vars + 0x2870]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ev-fname { lea rax, [rel l2s_vars + 0x2878]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm ev-flen { lea rax, [rel l2s_vars + 0x2880]
+    sub r12, 8
+    mov [r12], rax
+} ;
+# what there was before the text: undone when it fails
+inline :asm m-nwords { lea rax, [rel l2s_vars + 0x2888]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-nstrings { lea rax, [rel l2s_vars + 0x2890]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-nbss { lea rax, [rel l2s_vars + 0x2898]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-on { lea rax, [rel l2s_vars + 0x28a0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-ctdata { lea rax, [rel l2s_vars + 0x28a8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-ctbss { lea rax, [rel l2s_vars + 0x28b0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-ctpre { lea rax, [rel l2s_vars + 0x28b8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-nrefs { lea rax, [rel l2s_vars + 0x28c0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-ncalls { lea rax, [rel l2s_vars + 0x28c8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm m-nalias { lea rax, [rel l2s_vars + 0x28d0]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm base-ndefs { lea rax, [rel l2s_vars + 0x28d8]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the defines an eval starts with
+inline :asm syscall-put { lea rax, [rel l2s_vars + 0x28e0]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the syscall word's code is placed
+inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the lowest thunk (0: none yet)
+
+# ---- Errors that return ----------------------------------------------------
+
+# xt -- result flag: the word run, the top it leaves and 1 (anything else
+# it leaves dropped); or 0 0 when an error ended it (exit while it ran),
+# rsp, rbp (its locals' frame), r12 and r13 as they were before it (the
+# stack below xt)
+:asm lib-try {
+    mov rax, [r12]
+    add r12, 8
+    push qword [rel lib_vars + 0]
+    push qword [rel lib_vars + 8]
+    push qword [rel lib_vars + 16]
+    push qword [rel lib_vars + 24]
+    push rbp
+    mov [rel lib_vars + 8], r12
+    mov [rel lib_vars + 16], r13
+    lea rcx, [rel .fail]
+    mov [rel lib_vars + 24], rcx
+    mov [rel lib_vars + 0], rsp
+    call rax
+    mov rax, [r12]
+    mov r12, [rel lib_vars + 8]
+    pop rbp
+    pop qword [rel lib_vars + 24]
+    pop qword [rel lib_vars + 16]
+    pop qword [rel lib_vars + 8]
+    pop qword [rel lib_vars + 0]
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 1
+    ret
+.fail:
+    pop rbp
+    pop qword [rel lib_vars + 24]
+    pop qword [rel lib_vars + 16]
+    pop qword [rel lib_vars + 8]
+    pop qword [rel lib_vars + 0]
+    sub r12, 16
+    mov qword [r12 + 8], 0
+    mov qword [r12], 0
+}
+;
+
+# sp run -- sp': the code run with r12 at sp, the stack it leaves; exit in
+# it ends it there (the eval's exit: its stack kept)
+:asm lib-run {
+    mov rax, [r12]
+    mov rcx, [r12 + 8]
+    add r12, 16
+    push r12
+    push r13
+    push qword [rel lib_vars + 32]
+    push qword [rel lib_vars + 40]
+    push qword [rel lib_vars + 104]
+    mov [rel lib_vars + 104], r12
+    push rbp
+    lea rdx, [rel .back]
+    mov [rel lib_vars + 40], rdx
+    mov [rel lib_vars + 32], rsp
+    mov r12, rcx
+    call rax
+.back:
+    mov rcx, r12
+    pop rbp
+    pop qword [rel lib_vars + 104]
+    pop qword [rel lib_vars + 40]
+    pop qword [rel lib_vars + 32]
+    pop r13
+    pop r12
+    sub r12, 8
+    mov [r12], rcx
+}
+;
+
+# -- addr: where eval'd code's exit goes (its code left on the stack): the
+# end of the eval running, else the process's end
+:asm exit-entry {
+    lea rax, [rel .go]
+    sub r12, 8
+    mov [r12], rax
+    ret
+.go:
+    mov rax, [rel lib_vars + 32]
+    test rax, rax
+    jz .real
+    mov rsp, rax
+    jmp [rel lib_vars + 40]
+.real:
+    mov rdi, [r12]
+    mov rax, 60
+    syscall
+}
+;
+
+# ---- The labels earlier evals placed (a hash table) ------------------------
+
+# a n -- h
+word st-hash
+    with a n in
+        5381
+        n @ for
+            33 * a @ n @ + r@ - c@ +
+        end
+    end
+end
+
+# a n -- slot: the name's slot (a free one: its name 0)
+word st-slot
+    0
+    with a n i in
+        a @ n @ st-hash st-cap @ 1 - band i swap !
+        begin
+            i @ 24 * st-tab @ +
+            dup @ 0 == if ret end
+            dup @ over 8 + @ a @ n @ s= if ret end
+            drop
+            i i @ 1 + st-cap @ 1 - band !
+        again
+    end
+end
+
+# a n v copy --: the name's address (the name copied when copy is set)
+word st-put
+    with a n v cp in
+        st-n @ 4 * st-cap @ 3 * >= if st-grow end
+        a @ n @ st-slot
+        dup @ 0 == if
+            cp @ if
+                dup a @ n @ ct-str str-text drop !
+            else
+                dup a @ !
+            end
+            dup 8 + n @ !
+            st-n st-n @ 1 + !
+        end
+        16 + v @ !
+    end
+end
+
+# a n -- v flag
+word st-find
+    st-cap @ 0 == if 2drop 0 0 ret end
+    st-slot dup @ 0 == if drop 0 0 else 16 + @ 1 end
+end
+
+# --: the table twice as large (65536 slots at first)
+word st-grow
+    st-tab @ st-cap @
+    with ot oc in
+        oc @ 2 * 65536 max st-cap swap !
+        0 st-cap @ 24 * 3 0x22 -1 0 syscall.mmap st-tab swap !
+        st-n 0 !
+        oc @ for
+            ot @ oc @ r@ - 24 * +
+            with s in
+                s @ @ 0 != if s @ @ s @ 8 + @ s @ 16 + @ 0 st-put end
+            end
+        end
+        ot @ 0 != if ot @ oc @ 24 * syscall.munmap drop end
+    end
+end
+
+# --: the labels the text just assembled placed (not the local ones, nor
+# the L_ labels of blocks, which no later eval names)
+word st-harvest
+    oa-syms 8 + @ 64 /
+    with cnt in
+        0
+        with i in
+            while i @ cnt @ < do
+                i @ oa-sym@
+                with e in
+                    e @ 24 + @ 9 band 1 == e @ 32 + @ 4 != and if
+                        e @ @ oa-names @ + e @ 8 + @
+                        with a n in
+                            a @ n @ "." has-text? not
+                            n @ 2 > if a @ 2 "L_" s= not else 1 end and if
+                                i @ oa-addr dup -1 != if a @ n @ rot 1 st-put else drop end
+                            end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# ---- Code in memory --------------------------------------------------------
+
+# n -- addr: n bytes of the code region (rwx, l2s's: compile-time :asm
+# code's too), 16-aligned
+word code-take
+    code-next @ swap
+    over + 15 + -16 band
+    dup code-end > if
+        "[error] eval: the code region is full" l2s-die
+    end
+    code-next swap !
+end
+
+# -- addr: the end of the code region's part for code (thunks after it,
+# taken from the region's end down)
+word code-end
+    thunk-lo @ dup 0 == if drop asm-code-base asm-code-size + end
+end
+
+# addr -- thunk: code in reach of eval'd code that jumps to addr (mov r11,
+# addr; jmp r11: rax, which a variadic C call counts its vector arguments
+# in, kept); not where code is being assembled
+word thunk
+    code-end 16 -
+    dup code-next @ < if "[error] eval: the code region is full" l2s-die end
+    dup thunk-lo swap !
+    with a t in
+        t @ 0x49 c! t @ 1 + 0xbb c! t @ 2 + a @ !
+        t @ 10 + 0x41 c! t @ 11 + 0xff c! t @ 12 + 0xe3 c!
+        t @
+    end
+end
+
+# cstr -- addr: the C function's address (dlsym; 0: none, or no libc)
+:asm c-dlsym {
+    mov rsi, [r12]
+    mov rax, [rel lib_ext]
+    test rax, rax
+    jz .none
+    push rbp
+    mov rbp, rsp
+    and rsp, -16
+    xor edi, edi
+    call rax
+    mov rsp, rbp
+    pop rbp
+    mov [r12], rax
+    ret
+.none:
+    mov qword [r12], 0
+}
+;
+
+# -- table: the library's C entries by name (lib_own)
+:asm lib-own {
+    lea rax, [rel lib_own]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+# a n -- addr|0: one of the library's C entries (a program linked
+# statically exports none for dlsym)
+word lib-own-find
+    lib-own
+    with a n e in
+        while e @ @ 0 != do
+            e @ 8 + @ n @ == if
+                e @ @ a @ n @ memeq if e @ 16 + @ ret end
+            end
+            e e @ 24 + !
+        end
+    end
+    0
+end
+
+# a n -- address flag: a label eval'd code names and does not define: an
+# earlier eval's, compile-time memory's (l2c's runtime labels: print_buf,
+# persistent, ...), or a C function's (through a thunk, kept)
+word lib-resolve
+    with a n in
+        a @ n @ st-find if 1 ret end drop
+        a @ n @ sym-find dup if 1 ret end drop
+        a @ n @ lib-own-find
+        dup 0 == if
+            drop
+            ct-tb-n @
+            with s in
+                a @ n @ tb-append 0 tb-byte
+                ct-tb s @ + c-dlsym
+                ct-tb-n s @ !
+            end
+        end
+        dup 0 == if 0 ret end
+        thunk dup a @ n @ rot 1 st-put
+        1
+    end
+end
+
+# ---- The session -----------------------------------------------------------
+
+# --: l2s's region mapped (private: no helper shares it)
+word lib-heap-init
+    0x20000000 0x39f800000 0 0x4022 -1 0 syscall.mmap
+    dup 0 < if
+        "[error] eval: cannot map memory" l2s-die
+    end
+    with r in
+        l2s-base r @ !
+        tables-place
+        r @ 0x34f800000 3 0x4032 -1 0 syscall.mmap r @ ==
+        r @ 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r @ 0x34f800000 + == and
+        r @ 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r @ 0x35f800000 + == and
+        not if
+            "[error] eval: cannot map memory" l2s-die
+        end
+        mem-fd -1 !
+        tables-guard
+    end
+end
+
+# arg fn -- ret: a C function of one argument called
+:asm c-call1 {
+    mov rax, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 8
+    push rbp
+    mov rbp, rsp
+    and rsp, -16
+    call rax
+    mov rsp, rbp
+    pop rbp
+    mov [r12], rax
+}
+;
+
+# a n -- value: the environment's value of the name (a C string; 0: none):
+# the program's environment, else (a C host's) getenv's
+word lib-getenv
+    argv if oa-getenv ret end
+    "getenv" drop c-dlsym dup 0 == if drop 2drop 0 ret end
+    with a n f in
+        a @ n @ c-string drop f @ c-call1
+    end
+end
+
+# --: the directories imports are looked for in: the L2 tree's (L2_ROOT,
+# else the one the library was built from) and its stdlib/
+word lib-dirs
+    "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
+    pool-free @
+    with a n start in
+        a @ n @ pool-append
+        n @ 0 > if a @ n @ + 1 - c@ '/' != if "/" pool-str end end
+        pool-free @ start @ -
+        with dn in
+            0 incs entry dup start @ ! 8 + dn @ !
+            start @ dn @ pool-append "stdlib/" pool-str
+            1 incs entry dup start @ dn @ + ! 8 + dn @ 7 + !
+        end
+        nincs 2 !
+    end
+end
+
+# --: the session made (once): l2s's state as its main sets it up, the
+# labels of compile-time memory placed, the session's exit and the
+# program's words (l2_word_table) defined, the program's text
+# (l2_source_embed) read for its definitions
+word lib-init
+    lib-ready @ if ret end
+    lib-ready 1 !
+    lib-heap-init
+    lg-lim 0x1800000 !
+    out-fd 1 !
+    rec-limit 8 !
+    nseps -1 !
+    ct-init
+    obuf code !
+    src-free srcbuf !
+    pool-free pool !
+    brk -1 !
+    "syscall" tok-len swap ! tok swap !
+    add-word
+    dup 120 + syscall-body ct-str !
+    publish
+    lib-dirs
+    file 0 !
+    0 0x80000 3 0x22 -1 0 syscall.mmap top-list swap !
+    st-grow
+    asm-init
+    ndefs @ base-ndefs swap !
+    lib-prelude
+end
+
+# -- table|0: the program's l2_word_table (none: 0)
+:asm word-table {
+    mov rax, [rel lib_ext + 8]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+# -- addr n: the program's text (l2_source_embed; n 0: none)
+:asm source-embed {
+    mov rax, [rel lib_ext + 16]
+    sub r12, 8
+    mov [r12], rax
+    test rax, rax
+    jz .none
+    mov rax, [rel lib_ext + 24]
+    mov rax, [rax]
+    sub r12, 8
+    mov [r12], rax
+    ret
+.none:
+    sub r12, 8
+    mov qword [r12], 0
+}
+;
+
+# --: what the session starts with: exit as an eval's (its code left on the
+# stack, the eval ended), the stdlib (l2c's eval has its primitives without
+# an import), the program's text read (its definitions, as
+# l2c's eval seeds them; stderr quiet, and dropped when it fails), and the
+# program's own words as native code (l2_word_table: a call of each)
+word lib-prelude
+    # (the session's own text is not a sandboxed eval's)
+    sandbox @ sandbox 0 !
+    lib-prelude-text
+    sandbox swap !
+end
+
+word lib-prelude-text
+    ct-tb-n @
+    with s in
+        "priority 100 :asm exit {\n    mov rax, " tb-append exit-entry tb-dec
+        "\n    jmp rax\n} ;\nimport stdlib.sl\n" tb-append
+        # (quiet: the stdlib's exit under the session's is no news)
+        tail-quiet 1 !
+        ct-tb s @ + ct-tb-n @ s @ - "<eval>" lib-compile 2drop
+        tail-quiet 0 !
+        ct-tb-n s @ !
+    end
+    source-embed dup 0 > if
+        2 1 32 syscall
+        "/dev/null" drop 1 0 3 2 syscall
+        with ea en saved null in
+            null @ 0 >= if null @ 2 2 33 syscall drop null @ 1 3 syscall drop end
+            ea @ en @ "<host>" lib-compile 2drop
+            saved @ 0 >= if saved @ 2 2 33 syscall drop saved @ 1 3 syscall drop end
+        end
+    else
+        2drop
+    end
+    word-table dup if
+        dup @ swap 8 + swap
+        ct-tb-n @
+        with w k s in
+            k @ for
+                w @ k @ r@ - 24 * +
+                with r in
+                    ":asm " tb-append r @ @ r @ 8 + @ tb-append " {\n    mov rax, " tb-append
+                    r @ 16 + @ tb-dec "\n    call rax\n} ;\n" tb-append
+                end
+            end
+            ct-tb s @ + ct-tb-n @ s @ - "<host>" lib-compile 2drop
+            ct-tb-n s @ !
+        end
+    else
+        drop
+    end
+    ev-failed 0 !
+end
+
+# ---- An eval ---------------------------------------------------------------
+
+# a n name-a name-n -- run flag: the text compiled into memory, run its
+# code (its top-level runs, in order); flag 0 when an error ended it (run
+# 0), what it had made undone
+word lib-compile
+    ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
+    ev-mark
+    &lib-compile-body lib-try
+    dup if
+        ev-failed 0 !
+    else
+        ev-rollback
+        ev-failed 1 !
+    end
+end
+
+# --: what there is before the text, kept
+word ev-mark
+    m-nwords nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
+    m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
+    m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
+end
+
+# -- run: the text compiled (an error ends it: exit)
+word lib-compile-body
+    top-cnt 0 !
+    ndefs base-ndefs @ !
+    pushed -1 !
+    "default rel" say
+    "section .text" say
+    top-eval 1 !
+    ev-a @ ev-n @ ev-fname @ ev-flen @ compile-text
+    top-eval 0 !
+    compile-tail
+    dg-errs @ 0 > if dg-finish end
+    ev-check-refs
+    ev-check-taints
+    rename-labels
+    ev-epilogue
+    ev-assemble
+    ev-commit
+end
+
+# --: the words the text named and nothing defined: errors
+word ev-check-refs
+    nrefs @ m-nrefs @ - for
+        nrefs @ r@ - refs entry
+        with e in
+            e @ @ e @ 8 + @ find-name
+            dup 0 != if
+                32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or
+            else
+                drop 1
+            end
+            if e @ ref-unknown end
+        end
+    end
+end
+
+# --: the text's words its top-level code reaches that use a compile-only
+# word: errors, as l2s's for the words main reaches
+word ev-check-taints
+    reached nwords @ 0 fill-bytes
+    top-cnt @ for
+        top-list @ top-cnt @ r@ - 8 * + @ dict - 128 / reached + 1 c!
+    end
+    1
+    with more in
+        while more @ do
+            more 0 !
+            m-ncalls @
+            with i in
+                while i @ ncalls @ < do
+                    i @ 24 * cl-tab +
+                    with c in
+                        reached c @ @ dict - 128 / + c@ if
+                            c @ 8 + @ c @ 16 + @ find-name
+                            with t in
+                                t @ 0 != if t @ dict - 128 / m-nwords @ >= else 0 end if
+                                    reached t @ dict - 128 / + c@ not if
+                                        reached t @ dict - 128 / + 1 c! more 1 !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+    m-nwords @
+    with i in
+        while i @ nwords @ < do
+            i @ 48 * taints +
+            with t in
+                t @ 40 + @ if reached i @ + c@ else 0 end if
+                    t @ @ t @ 8 + @ find-name
+                    with c in
+                        c @ 0 == if 1 else c @ dict - 128 / 48 * taints + 40 + @ not end if
+                            ct-tb-n @
+                            with s in
+                                dg-emit i @ 128 * dict + !
+                                dg-col t @ 32 + @ ! dg-len 1 ! dg-line t @ 24 + @ !
+                                "[emission-compile-only-word] word '" tb-append t @ @ t @ 8 + @ tb-append
+                                "' is compile-time only and cannot be used at runtime" tb-append
+                                s @ tb-take str-text 0 0 t @ 16 + @ t @ 24 + @ fail-at
+                            end
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# --: after the text's words: the syscall word (the first time), the run
+# label (a call of each top-level run), the text's strings, data and bss
+word ev-epilogue
+    prog-mode @ not if asm-place end
+    "section .text" say
+    syscall-put @ not if put-syscall syscall-put 1 ! end
+    ev-seq ev-seq @ 1 + !
+    "__l2s_run_" type ev-seq @ put-dec ":" say
+    top-cnt @ for
+        top-list @ top-cnt @ r@ - 8 * + @
+        "    call " type dup @ swap 8 + @ put-name nl
+    end
+    "    ret" say
+    "section .data" say
+    nstrings @ m-nstrings @ - for
+        nstrings @ r@ -
+        with k in
+            "S" type k @ put-dec ": db " type
+            k @ strings entry dup @ swap 8 + @
+            with a n in
+                n @ for
+                    a @ n @ + r@ - c@ put-dec "," type
+                end
+            end
+            "0" say
+        end
+    end
+    # (compile-time code's data and bss: those in compile-time memory, which
+    # the code shares, as l2c's eval shares its VM's; a program's own copy
+    # in program mode)
+    prog-mode @ if ct-data m-ctdata @ + ct-data-n @ m-ctdata @ - type end
+    "section .bss" say
+    nbss @ m-nbss @ - for
+        nbss @ r@ -
+        "alignb 16" say
+        "B" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
+    end
+    "%define DSTK_BYTES 8388608" say
+    "%define RSTK_BYTES 8388608" say
+    "%define PRINT_BUF_BYTES 128" say
+    ct-pre-n @ m-ctpre @ > if
+        "section .text" say
+        ct-pre m-ctpre @ + ct-pre-n @ m-ctpre @ - type
+        "section .bss" say
+    end
+    prog-mode @ if ct-bss m-ctbss @ + ct-bss-n @ m-ctbss @ - type end
+end
+
+# -- run: the eval's text assembled into the code region, its labels kept
+word ev-assemble
+    obuf @ m-on @ + on @ m-on @ -
+    code-next @ code-end code-next @ -
+    oa-resolver @
+    with ta tn org room ores in
+        oa-resolver &lib-resolve !
+        # (L2S_EVAL_ASM set: the assembly written to stderr)
+        "L2S_EVAL_ASM" lib-getenv if 2 ta @ tn @ write-all end
+        ta @ tn @ org @ org @ room @ oa-flat
+        oa-resolver ores @ !
+        dup 0 == if
+            drop
+            oa-free
+            ct-tb-n @
+            with s in
+                "[error] eval: the code cannot be assembled: " tb-append
+                oa-why @ dup strlen tb-append
+                s @ tb-take str-text l2s-die
+            end
+        end
+        st-harvest
+        ct-tb-n @
+        with len s in
+            "__l2s_run_" tb-append ev-seq @ tb-dec
+            0 0 ct-tb s @ + ct-tb-n @ s @ - 0 oa-sym-look
+            ct-tb-n s @ !
+            dup 0 < if drop 0 else oa-addr end
+            oa-free
+            len @ code-take drop
+        end
+    end
+end
+
+# --: the eval's words placed: their labels are no longer in the output
+# (it starts again where the eval's did)
+word ev-commit
+    nwords @ m-nwords @ - for
+        nwords @ r@ - 128 * dict + 88 + -1 !
+    end
+    on m-on @ !
+    pushed -1 !
+    top-cnt 0 !
+end
+
+# entry --: a definition the failed eval made taken out of its hash chain,
+# its name's definition chosen again
+word ev-unlink
+    dup @ over 8 + @ bucket
+    with e b in
+        b @ @ e @ == if
+            b @ e @ 64 + @ !
+        else
+            b @ @
+            with p in
+                while p @ 0 != do
+                    p @ 64 + @ e @ == if
+                        p @ 64 + e @ 64 + @ !
+                        p 0 !
+                    else
+                        p p @ 64 + @ !
+                    end
+                end
+            end
+        end
+        e @ @ e @ 8 + @ reselect
+    end
+end
+
+# --: what the failed eval made undone, the parser's state as before it
+word ev-rollback
+    nwords @ m-nwords @ - for
+        m-nwords @ r@ + 1 - 128 * dict + ev-unlink
+    end
+    # (their records of compile-only and recursive inline words cleared:
+    # the next words take their places)
+    m-nwords @ 48 * taints + nwords @ m-nwords @ - 48 * 0 fill-bytes
+    m-nwords @ 48 * irecs + nwords @ m-nwords @ - 48 * 0 fill-bytes
+    nwords m-nwords @ !
+    nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
+    ct-data-n m-ctdata @ ! ct-bss-n m-ctbss @ ! ct-pre-n m-ctpre @ !
+    data-done @ m-ctdata @ > if data-done m-ctdata @ ! end
+    bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
+    nrefs m-nrefs @ ! ncalls m-ncalls @ ! nalias m-nalias @ !
+    dg-errs 0 ! dg-warns 0 ! dg-n 0 !
+    mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 !
+    cur-def 0 ! in-rword 0 ! wdepth 0 ! lst-n 0 ! tail-n 0 !
+    top-ctl 0 ! top-eval 0 ! top-cnt 0 !
+    prio 0 ! prio-set 0 ! last-entry 0 ! pres 0 !
+    pushed -1 !
+    ct-sp ct-stack ! ct-floor ct-stack !
+    ct-rp ct-rstack ! ct-lp ct-lstack !
+    file 0 !
+end
+
+# a n target mode -- sp: an eval of the text on the stack at target (mode
+# 0 eval: its results added; 1 eval_env: the stack it sees, its results
+# left; 2 eval_file: the text is a file's path); the stack after it (target
+# when it fails)
+word ceval
+    "<eval>"
+    with a n t m pa pn in
+        lib-init
+        m @ 2 == if
+            pa a @ ! pn n @ !
+            a @ n @ read-eval-file
+            dup 0 < if 2drop ev-failed 1 ! t @ ret end
+            n swap ! a swap !
+        end
+        prog-mode @ if 1 1 32 syscall 2 1 2 33 syscall drop else -1 end
+        a @ n @ pa @ pn @ lib-compile
+        with saved run ok in
+            saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
+            ok @ if
+                lib-flush
+                t @ run @ lib-run
+            else
+                t @
+            end
+        end
+    end
+end
+
+# --: the host's C streams flushed before eval'd code writes (its output
+# after what the host printed before the eval, as l2c's eval flushes)
+word lib-flush
+    fflush-fn @ 0 == if
+        "fflush" drop c-dlsym dup 0 == if drop -1 end fflush-fn swap !
+    end
+    fflush-fn @ -1 != if 0 fflush-fn @ c-call1 drop end
+end
+
+# path n -- a n: the file's text (n -1: it cannot be read; an error told)
+word read-eval-file
+    c-string drop 0 0 syscall.open
+    dup 0 < if
+        drop "[error] eval_file: cannot read the file\n" 2 -rot write-all -1 -1 ret
+    end
+    src-free @
+    with fd start in
+        begin
+            fd @ src-free @ 1048576 syscall.read
+            dup 0 > if src-free @ + src-free swap ! else drop break end
+        again
+        fd @ syscall.close drop
+        start @ src-free @ start @ -
+    end
+end
+
+# a n -- fnptr: l2_compile's: the text compiled, its code's address (0:
+# an error); the code runs on the stack of the one who calls it
+word libcompilefn
+    lib-init
+    "<eval>" lib-compile
+    not if drop 0 end
+end
+
+# a n -- fnptr: l2_jit_from_asm's: the assembly placed in the code region
+# (0: it cannot be assembled)
+word libjit
+    lib-init
+    code-next @ code-end code-next @ -
+    oa-resolver @
+    with a n org room ores in
+        oa-resolver &lib-resolve !
+        a @ n @ org @ org @ room @ oa-flat
+        oa-resolver ores @ !
+        dup 0 == if
+            drop
+            ct-tb-n @
+            with s in
+                "[error] l2_jit_from_asm: " tb-append oa-why @ dup strlen tb-append '\n' tb-byte
+                2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                ct-tb-n s @ !
+            end
+            oa-free 0 ret
+        end
+        oa-free
+        code-take
+    end
+end
+
+# a n -- status: eval_program's: the text a program, run in a child
+# process (its main, on stacks of its own); 0 when it built and ran
+# entry -- 0: the word run at compile time, on a stack of its own
+word lib-ct-main
+    ct-floor ct-stack !
+    ct-sp ct-stack !
+    ct-args 0 ! emit-direct 0 !
+    ct-eb-base ct-eb-n @ !
+    ct-call
+    0
+end
+
+word libprogram
+    lib-init
+    0 57 syscall
+    dup 0 == if
+        drop
+        "<program>" lib-compile
+        not if drop 1 exit end
+        drop
+        "w_main" st-find if
+            lib-stk-top swap lib-run drop
+            0 exit
+        end
+        drop
+        # (a main that uses compile-time words has no native code: it runs
+        # at compile time, as l2c's eval_program runs every main)
+        "main" find-name
+        dup 0 == if drop "[error] eval_program: missing 'main' definition\n" 2 -rot write-all 1 exit end
+        &lib-ct-main lib-try not if 1 exit end
+        drop
+        0 exit
+    end
+    16 ct-alloc
+    with pid st in
+        pid @ 0 < if 1 ret end
+        st @ 0 !
+        pid @ st @ 0 0 4 61 syscall drop
+        st @ @ 0x7f band 0 != if 1 ret end
+        st @ @ 8 shr 255 band
+    end
+end
+
+# -- addr: a stack of its own for code a C host runs
+:asm lib-stk-top {
+    lea rax, [rel lib_stk_top]
+    sub rax, 2097152
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+# ---- Contexts --------------------------------------------------------------
+#
+# A context is a session of its own: l2s's variables (its dictionary, its
+# tables' places, ...) kept in a block of its own while another is in
+# force, its region its own.  The default context (eval, eval_env,
+# l2_compile, ...) is 0.
+
+# ctx -- block: the context's block (the default's made when first kept)
+word ctx-block
+    dup 0 == if
+        drop dflt-ctx @
+        dup 0 == if
+            drop 0x4010 halloc dup 0x4000 + 0 ! dup 0x4008 + 0 ! dup dflt-ctx swap !
+        end
+    end
+end
+
+# ctx --: the context in force (its cells l2s's; the one in force before
+# kept in its block)
+word ctx-switch
+    with c in
+        cur-ctx @ c @ == if ret end
+        cur-ctx @ ctx-block
+        dup l2s-vars swap 0x4000 copy-bytes
+        0x4000 + 1 !
+        c @ ctx-block
+        dup 0x4000 + @ if
+            l2s-vars 0x4000 copy-bytes
+        else
+            drop l2s-vars 0x4000 0 memset_bytes
+        end
+        cur-ctx c @ !
+    end
+end
+
+:asm l2s-vars {
+    lea rax, [rel l2s_vars]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+# -- ctx: a new context (made when it is first used)
+word ctxnew
+    0x4010 halloc
+    dup 0x4000 + 0 !
+    dup 0x4008 + 0 !
+end
+
+# ctx --: the context gone (its region unmapped)
+word ctxfree
+    with c in
+        c @ 0 == if ret end
+        cur-ctx @ c @ == if 0 ctx-switch end
+        c @ 0x4000 + @ if
+            c @ 0x3ff8 + @ dup if 0x39f800000 syscall.munmap drop else drop end
+        end
+        c @ hfree
+    end
+end
+
+# a n ctx -- value status: l2_ctx_eval's: the text in the context, on an
+# empty stack of its own; its top (0: none) and 0, or 0 and 1 when it fails
+word ctx-eval
+    with a n c in
+        c @ ctx-switch
+        c @ 0x4008 + @ sandbox swap !
+        a @ n @ lib-stk-top 0 ceval
+        sandbox 0 !
+        ev-failed @ if drop 0 1 ret end
+        dup lib-stk-top == if drop 0 else @ end
+        0
+    end
+end
+
+# ---- The entry points ------------------------------------------------------
+#
+# l2s_eval and the others are the L2 words stdlib/eval.sl names: called
+# with the program's own stacks.  The C functions take the lock (one eval
+# at a time, from any thread; again by the thread holding it), set up
+# stacks of the library's own unless an eval is running (a nested one runs
+# on the stacks it is called on), and call the L2 words.
+
+# a n target mode -- sp, from C: the lock taken, depth counted
+word cevalc
+    ev-depth ev-depth @ 1 + !
+    0 ctx-switch
+    ceval
+    ev-depth ev-depth @ 1 - !
+end
+
+word ctxevalc
+    ev-depth ev-depth @ 1 + !
+    ctx-eval
+    ev-depth ev-depth @ 1 - !
+end
+
+:asm lib-c-entries {
+    ret
+
+; the lock: recursive, by thread id (rax, rcx and r11 changed)
+l2s_lock:
+    push rdx
+    mov eax, 186
+    syscall
+    mov edx, eax
+.try:
+    mov rax, [rel lib_vars + 64]
+    cmp rax, rdx
+    je .mine
+    xor eax, eax
+    lock cmpxchg [rel lib_vars + 64], rdx
+    je .mine
+    push rdi
+    push rsi
+    mov eax, 24
+    syscall
+    pop rsi
+    pop rdi
+    jmp .try
+.mine:
+    inc qword [rel lib_vars + 72]
+    pop rdx
+    ret
+
+l2s_unlock:
+    dec qword [rel lib_vars + 72]
+    jnz .held
+    mov qword [rel lib_vars + 64], 0
+.held:
+    ret
+
+; rdi a, rsi n, rdx target, rcx mode -> rax the stack after, rdx 1 when
+; the eval failed (the L2 word cevalc on stacks of the library's own)
+l2s_centry:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    push rcx
+    call l2s_lock
+    pop rcx
+    mov rax, [rel lib_vars + 48]
+    test rax, rax
+    jnz .nested
+    lea r12, [rel lib_stk_top]
+    lea r13, [rel lib_rstk_top]
+    jmp .keep
+.nested:
+    ; (an eval inside eval'd code: the library's stack below the one
+    ; the running eval left, not the code's, which its results are on)
+    mov rax, [rel lib_vars + 104]
+    test rax, rax
+    jz .keep
+    lea r12, [rax - 64]
+.keep:
+    sub r12, 32
+    mov [r12 + 24], rdi
+    mov [r12 + 16], rsi
+    mov [r12 + 8], rdx
+    mov [r12], rcx
+    call w_cevalc
+    mov rax, [r12]
+    mov rdx, [rel lib_vars + 56]
+    push rax
+    call l2s_unlock
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+; rdi the L2 word, r8 its cells (0 to 3: rsi, rdx, rcx, the last on
+; top) -> rax the top it leaves
+l2s_cword:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    call l2s_lock
+    mov rax, [rel lib_vars + 48]
+    test rax, rax
+    jnz .nested
+    lea r12, [rel lib_stk_top]
+    lea r13, [rel lib_rstk_top]
+    jmp .keep
+.nested:
+    ; (an eval inside eval'd code: the library's stack below the one
+    ; the running eval left, not the code's, which its results are on)
+    mov rax, [rel lib_vars + 104]
+    test rax, rax
+    jz .keep
+    lea r12, [rax - 64]
+.keep:
+    cmp r8, 1
+    jb .call
+    sub r12, 8
+    mov [r12], rsi
+    cmp r8, 2
+    jb .call
+    sub r12, 8
+    mov [r12], rdx
+    cmp r8, 3
+    jb .call
+    sub r12, 8
+    mov [r12], rcx
+.call:
+    inc qword [rel lib_vars + 48]
+    call rdi
+    dec qword [rel lib_vars + 48]
+    mov rax, [r12]
+    push rax
+    call l2s_unlock
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+global eval_env
+eval_env:
+    lea rdx, [rdx + 16]
+    mov ecx, 1
+    call l2s_centry
+    mov r12, rax
+    ret
+
+global eval
+eval:
+    mov rdx, r12
+    xor ecx, ecx
+    call l2s_centry
+    mov r12, rax
+    ret
+
+global eval_file
+eval_file:
+    mov rdx, r12
+    mov ecx, 2
+    call l2s_centry
+    mov r12, rax
+    ret
+
+global l2_eval_last_failed
+l2_eval_last_failed:
+    mov rax, [rel lib_vars + 56]
+    ret
+
+global l2_eval_program_mode
+l2_eval_program_mode:
+    xor eax, eax
+    test rdi, rdi
+    setnz al
+    mov [rel lib_vars + 96], rax
+    ret
+
+; int eval_scalar / l2_eval (source, len): the top it leaves (0: none,
+; -1: an error)
+global eval_scalar
+global l2_eval
+global l2_eval_inline
+eval_scalar:
+l2_eval:
+l2_eval_inline:
+    push rbx
+    lea rdx, [rel lib_stk_top]
+    sub rdx, 2097152
+    mov rbx, rdx
+    xor ecx, ecx
+    call l2s_centry
+    cmp qword [rel lib_vars + 56], 0
+    jne .err
+    cmp rax, rbx
+    je .none
+    mov rax, [rax]
+    pop rbx
+    ret
+.none:
+    xor eax, eax
+    pop rbx
+    ret
+.err:
+    mov rax, -1
+    pop rbx
+    ret
+
+global eval_cstr
+global l2_eval_cstr
+global l2_eval_inline_cstr
+eval_cstr:
+l2_eval_cstr:
+l2_eval_inline_cstr:
+    call l2s_cstrlen
+    jmp l2_eval
+
+; rdi a C string -> rsi its length (rdi kept)
+l2s_cstrlen:
+    xor esi, esi
+.l:
+    cmp byte [rdi + rsi], 0
+    je .d
+    inc rsi
+    jmp .l
+.d:
+    ret
+
+; l2_eval_ex (source, len, int64_t *out): status 0, the top at *out
+global l2_eval_ex
+l2_eval_ex:
+    test rdi, rdi
+    jnz .text
+    mov eax, 1
+    ret
+.text:
+    push rbx
+    mov rbx, rdx
+    call l2_eval
+    cmp qword [rel lib_vars + 56], 0
+    jne .err
+    mov [rbx], rax
+    xor eax, eax
+    pop rbx
+    ret
+.err:
+    mov eax, 1
+    pop rbx
+    ret
+
+global eval_program
+global l2_eval_program
+eval_program:
+l2_eval_program:
+    mov rdx, rsi
+    mov rsi, rdi
+    lea rdi, [rel w_libprogram]
+    mov r8d, 2
+    jmp l2s_cword
+
+global eval_program_cstr
+eval_program_cstr:
+    call l2s_cstrlen
+    jmp eval_program
+
+global l2_compile
+l2_compile:
+    mov rdx, rsi
+    mov rsi, rdi
+    lea rdi, [rel w_libcompilefn]
+    mov r8d, 2
+    jmp l2s_cword
+
+global l2_compile_cstr
+l2_compile_cstr:
+    call l2s_cstrlen
+    jmp l2_compile
+
+global l2_jit_from_asm
+l2_jit_from_asm:
+    mov rdx, rsi
+    mov rsi, rdi
+    lea rdi, [rel w_libjit]
+    mov r8d, 2
+    jmp l2s_cword
+
+global l2_jit_from_asm_cstr
+l2_jit_from_asm_cstr:
+    call l2s_cstrlen
+    jmp l2_jit_from_asm
+
+; code is never freed: a definition may still point at it
+global l2_release
+global l2_jit_release
+l2_release:
+l2_jit_release:
+    ret
+
+; l2_invoke_trampoline (fn, r12): the code run with r12 at r12 -> r12 after
+global l2_invoke_trampoline
+l2_invoke_trampoline:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12, rsi
+    lea r13, [rel lib_rstk_top]
+    cmp qword [rel lib_vars + 48], 0
+    je .go
+    mov r13, [rsp + 16]
+.go:
+    call rdi
+    mov rax, r12
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+global l2_ks_available
+l2_ks_available:
+    xor eax, eax
+    ret
+
+global l2_ctx_new
+l2_ctx_new:
+    lea rdi, [rel w_ctxnew]
+    xor r8d, r8d
+    jmp l2s_cword
+
+global l2_ctx_free
+l2_ctx_free:
+    mov rsi, rdi
+    lea rdi, [rel w_ctxfree]
+    mov r8d, 1
+    jmp l2s_cword
+
+global l2_ctx_set_sandbox
+l2_ctx_set_sandbox:
+    test rdi, rdi
+    jz .no
+    xor eax, eax
+    test esi, esi
+    setnz al
+    mov [rdi + 0x4008], rax
+.no:
+    ret
+
+; l2_ctx_eval (ctx, source, len, int64_t *out) -> status
+global l2_ctx_eval
+l2_ctx_eval:
+    push rbx
+    mov rbx, rcx
+    mov rax, rdi
+    mov rdi, rsi
+    mov rsi, rdx
+    mov rdx, rax
+    call l2s_ctxentry
+    mov [rbx], rdx
+    pop rbx
+    ret
+
+; rdi a, rsi n, rdx ctx -> rax status, rdx value
+l2s_ctxentry:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    call l2s_lock
+    lea r12, [rel lib_stk_top]
+    lea r13, [rel lib_rstk_top]
+    cmp qword [rel lib_vars + 48], 0
+    je .go
+    mov r12, [rsp + 24]
+    mov r13, [rsp + 16]
+.go:
+    sub r12, 24
+    mov [r12 + 16], rdi
+    mov [r12 + 8], rsi
+    mov [r12], rdx
+    call w_ctxevalc
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    push rax
+    push rdx
+    call l2s_unlock
+    pop rdx
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+; l2_source_catalog_lookup (name, len, long *out_len): a definition's
+; source from the program's catalog (--source-embed), 0 when none
+global l2_source_catalog_lookup
+l2_source_catalog_lookup:
+    mov r8, [rel lib_ext + 32]
+    test r8, r8
+    jz .none
+    mov rcx, [r8]
+    lea r9, [r8 + 8]
+.next:
+    test rcx, rcx
+    jz .none
+    cmp [r9 + 8], rsi
+    jne .skip
+    mov r10, [r9]
+    xor eax, eax
+.cmp:
+    cmp rax, rsi
+    je .found
+    mov r11b, [rdi + rax]
+    cmp r11b, [r10 + rax]
+    jne .skip
+    inc rax
+    jmp .cmp
+.found:
+    test rdx, rdx
+    jz .src
+    mov rax, [r9 + 24]
+    mov [rdx], rax
+.src:
+    mov rax, [r9 + 16]
+    ret
+.skip:
+    add r9, 32
+    dec rcx
+    jmp .next
+.none:
+    test rdx, rdx
+    jz .zero
+    mov qword [rdx], 0
+.zero:
+    xor eax, eax
+    ret
+
+; l2s_eval: eval's L2 word (stdlib/eval.sl): ( a n -- results... flag )
+global l2s_eval
+l2s_eval:
+    mov rdi, [r12 + 8]
+    mov rsi, [r12]
+    lea rdx, [r12 + 16]
+    mov ecx, 0
+    call l2s_centry
+    mov r12, rax
+    xor eax, eax
+    test rdx, rdx
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; l2s_eval_file: ( path n -- results... flag )
+global l2s_eval_file
+l2s_eval_file:
+    mov rdi, [r12 + 8]
+    mov rsi, [r12]
+    lea rdx, [r12 + 16]
+    mov ecx, 2
+    call l2s_centry
+    mov r12, rax
+    xor eax, eax
+    test rdx, rdx
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; l2s_compile_word: ( a n -- fnptr ), l2s_jit_asm: ( a n -- fnptr )
+global l2s_compile_word
+l2s_compile_word:
+    call l2s_lock
+    inc qword [rel lib_vars + 48]
+    call w_libcompilefn
+    dec qword [rel lib_vars + 48]
+    jmp l2s_unlock
+
+global l2s_jit_asm
+l2s_jit_asm:
+    call l2s_lock
+    inc qword [rel lib_vars + 48]
+    call w_libjit
+    dec qword [rel lib_vars + 48]
+    jmp l2s_unlock
+
+; l2s_eval_ok: ( -- flag ) whether the last eval succeeded
+global l2s_eval_ok
+l2s_eval_ok:
+    xor eax, eax
+    cmp qword [rel lib_vars + 56], 0
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; the entries by name, for eval'd code's externs (a static program
+; exports none of them): (name, its length, the entry) and a 0
+section .data
+lib_own:
+    dq lib_own_eval_env, 8, eval_env
+    dq lib_own_eval, 4, eval
+    dq lib_own_eval_file, 9, eval_file
+    dq lib_own_l2_eval_last_failed, 19, l2_eval_last_failed
+    dq lib_own_l2_eval_program_mode, 20, l2_eval_program_mode
+    dq lib_own_eval_scalar, 11, eval_scalar
+    dq lib_own_l2_eval, 7, l2_eval
+    dq lib_own_l2_eval_inline, 14, l2_eval_inline
+    dq lib_own_eval_cstr, 9, eval_cstr
+    dq lib_own_l2_eval_cstr, 12, l2_eval_cstr
+    dq lib_own_l2_eval_inline_cstr, 19, l2_eval_inline_cstr
+    dq lib_own_l2_eval_ex, 10, l2_eval_ex
+    dq lib_own_eval_program, 12, eval_program
+    dq lib_own_l2_eval_program, 15, l2_eval_program
+    dq lib_own_eval_program_cstr, 17, eval_program_cstr
+    dq lib_own_l2_compile, 10, l2_compile
+    dq lib_own_l2_compile_cstr, 15, l2_compile_cstr
+    dq lib_own_l2_jit_from_asm, 15, l2_jit_from_asm
+    dq lib_own_l2_jit_from_asm_cstr, 20, l2_jit_from_asm_cstr
+    dq lib_own_l2_release, 10, l2_release
+    dq lib_own_l2_jit_release, 14, l2_jit_release
+    dq lib_own_l2_invoke_trampoline, 20, l2_invoke_trampoline
+    dq lib_own_l2_ks_available, 15, l2_ks_available
+    dq lib_own_l2_ctx_new, 10, l2_ctx_new
+    dq lib_own_l2_ctx_free, 11, l2_ctx_free
+    dq lib_own_l2_ctx_set_sandbox, 18, l2_ctx_set_sandbox
+    dq lib_own_l2_ctx_eval, 11, l2_ctx_eval
+    dq lib_own_l2_source_catalog_lookup, 24, l2_source_catalog_lookup
+    dq lib_own_l2s_eval, 8, l2s_eval
+    dq lib_own_l2s_eval_file, 13, l2s_eval_file
+    dq lib_own_l2s_compile_word, 16, l2s_compile_word
+    dq lib_own_l2s_jit_asm, 11, l2s_jit_asm
+    dq lib_own_l2s_eval_ok, 11, l2s_eval_ok
+    dq 0
+lib_own_eval_env: db "eval_env"
+lib_own_eval: db "eval"
+lib_own_eval_file: db "eval_file"
+lib_own_l2_eval_last_failed: db "l2_eval_last_failed"
+lib_own_l2_eval_program_mode: db "l2_eval_program_mode"
+lib_own_eval_scalar: db "eval_scalar"
+lib_own_l2_eval: db "l2_eval"
+lib_own_l2_eval_inline: db "l2_eval_inline"
+lib_own_eval_cstr: db "eval_cstr"
+lib_own_l2_eval_cstr: db "l2_eval_cstr"
+lib_own_l2_eval_inline_cstr: db "l2_eval_inline_cstr"
+lib_own_l2_eval_ex: db "l2_eval_ex"
+lib_own_eval_program: db "eval_program"
+lib_own_l2_eval_program: db "l2_eval_program"
+lib_own_eval_program_cstr: db "eval_program_cstr"
+lib_own_l2_compile: db "l2_compile"
+lib_own_l2_compile_cstr: db "l2_compile_cstr"
+lib_own_l2_jit_from_asm: db "l2_jit_from_asm"
+lib_own_l2_jit_from_asm_cstr: db "l2_jit_from_asm_cstr"
+lib_own_l2_release: db "l2_release"
+lib_own_l2_jit_release: db "l2_jit_release"
+lib_own_l2_invoke_trampoline: db "l2_invoke_trampoline"
+lib_own_l2_ks_available: db "l2_ks_available"
+lib_own_l2_ctx_new: db "l2_ctx_new"
+lib_own_l2_ctx_free: db "l2_ctx_free"
+lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"
+lib_own_l2_ctx_eval: db "l2_ctx_eval"
+lib_own_l2_source_catalog_lookup: db "l2_source_catalog_lookup"
+lib_own_l2s_eval: db "l2s_eval"
+lib_own_l2s_eval_file: db "l2s_eval_file"
+lib_own_l2s_compile_word: db "l2s_compile_word"
+lib_own_l2s_jit_asm: db "l2s_jit_asm"
+lib_own_l2s_eval_ok: db "l2s_eval_ok"
+section .text
+}
+;

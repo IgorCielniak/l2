@@ -1292,6 +1292,14 @@ program: its compile-time output goes to stderr, and its data starts as declared
 compile-time code left it. Eval'd code may itself call `eval`, `eval_env` or
 `eval_file`; each nesting level has its own context.
 
+The self-hosted compiler has a library with the same C API, `libl2s`
+(`bash tools/build_libl2s.sh` builds `build/libl2s.a` and `build/libl2s.so` from
+[selfhost/libl2s.sl](selfhost/libl2s.sl)): it compiles eval'd code with l2s into
+memory and runs it natively, and an L2 program built by l2s uses it through
+[stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-file`, `eval-ok?`, `compile-word`,
+`jit-asm`), l2s linking it in. `python3 test.py --libl2 l2s` runs the tests that
+use eval against it; see [selfhost/README.md](selfhost/README.md).
+
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
 
 ### Build the Library

@@ -12,6 +12,7 @@ compiler with itself. Expect rough edges and missing features.
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
 | `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib, its system calls the stdlib's `syscall.NAME` words (its own `:asm` words are the entry points of the code it runs and its assembler's hot loops), and it needs no fixed addresses: it runs as a PIE too. Each of its tables has a slot of its own in one region of address space (eight times what it once had, 64 MiB at least, given memory only as it is used), with a guard page at its end, so a table that fills its slot stops l2s with the table's name (`l2s: out of room: its table 'dict' is full`) instead of writing over the next. It takes the file to compile as its argument (or reads stdin) and builds the program with its own assembler (and `ld` when it links), or with `nasm` and `ld` as l2c does (`--backend nasm`); `l2s --help` lists its options. |
+| `libl2s.sl` | `l2s.sl` as a library with libl2's C API (`libs/l2.h`) and the L2 words of `stdlib/eval.sl`: eval'd text compiled by l2s into memory and run natively (see [As a library: eval](#as-a-library-eval)). `tools/build_libl2s.sh` builds `build/libl2s.a` and `build/libl2s.so`. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged: what `l2s.sl` and `hello.sl` import. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -180,6 +181,44 @@ A program that calls C functions is linked with libc:
 ```bash
 ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 ```
+
+## As a library: eval
+
+`libl2s.sl` is l2s as a library, with libl2's C API (`libs/l2.h`):
+`tools/build_libl2s.sh` builds `build/libl2s.a` (for L2 programs; built with
+`--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
+and Python hosts) with `selfhost/l2s` (`L2S` names another, `L2S_OUT` another
+directory). An eval compiles its text with l2s, in a session kept for the
+process's life: the text's top-level code becomes words of its own, the assembly
+is assembled by the own assembler into memory, at the address it runs at (labels
+of earlier evals, compile-time memory's and C functions, by `dlsym`, resolved as it
+goes), and its top level is run on the caller's stacks. The session starts with
+the stdlib and the program's own words (`--source-embed`: its text compiled again;
+`--word-table`: a call of each word's code). An error ends the eval where l2s
+would end: the text's definitions are taken back and the stack is as it was.
+Contexts (`l2_ctx_*`) have l2s's variables of their own (its dictionary, its
+tables' places) and a region of their own; the sandbox refuses `:asm`, `extern`,
+`cimport`, `callback`, `syscall`, `call` and `jmp` outside the stdlib. The lock is
+held while an eval runs, so threads take turns. `eval_program` runs its `main` in
+a child process (natively, or at compile time when it uses compile-time words).
+
+An L2 program built by l2s imports `stdlib/eval.sl` (`eval`, `eval-file`,
+`eval-ok?`, `compile-word`, `jit-asm`: `( a n -- results... flag )` and the like)
+and l2s links `build/libl2s.a` beside its own directory into it (`L2S_LIB` names
+another). `python3 test.py --compiler selfhost/l2s --libl2 l2s` runs the tests
+that use eval against it (all 38 pass), with and without `--ct-run-main`.
+
+What it costs, against libl2 (a C host, `l2_eval_ex`): the first eval 30 ms (the
+stdlib compiled; libl2 0.2 ms), an eval of `1 2 +` 63 us (3 us), a loop of 10^8
+additions in eval'd code 0.19 s (libl2's compile-time VM: 12.2 s).
+
+The library carries all of l2s, its command line included (3 MB): l2s writes
+every word it compiles, the words `main` does not reach too (it marks them for
+its checks and events only), so a library cannot leave out what its entries do
+not reach. A text's top-level code runs after the whole text is compiled, not
+form by form, and a `ret` in a `for` loop of eval'd code drops the loop's
+counter (as libl2's compile-time VM does; a program's `ret` leaves it, as l2c's
+native code does).
 
 ## Performance
 
@@ -413,6 +452,9 @@ IR) are missing.
 - the programs of `tests/`, `extra_tests/` and `examples/` and the documentation
   examples with an output, and the `*.asm.require` lines of the tests.
 - what l2s builds with nasm, ld and ar (a program, an object, libraries, `--run`).
+- the library (`test_eval_library`): `stdlib/eval.sl`'s words in a program l2s
+  links `libl2s.a` into, and libl2's C API in `libl2s.so` (contexts, the sandbox,
+  threads).
 - `--backend native`: programs built with the own assembler run as nasm's, their
   objects have nasm's sections and relocations, the cases that go to nasm say
   why, and l2s builds itself with it.

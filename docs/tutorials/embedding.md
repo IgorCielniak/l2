@@ -255,3 +255,40 @@ called, and then it takes the caller's cells only from an L2 program's own data
 stack, not from a stack a C host made for `l2_invoke_trampoline`. `l2_jit_from_asm(src, len)` assembles x86-64 text with keystone into
 executable memory (`l2_jit_release` frees it), and `l2_ks_available()` tells
 whether keystone could be loaded.
+
+## l2s's library: libl2s
+
+The self-hosted compiler has a library of its own, `selfhost/libl2s.sl`, with the
+same C API (`libs/l2.h`, and so `libs/l2.py` with `L2_LIB=build/libl2s.so`):
+
+```bash
+bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfhost/l2s
+```
+
+It compiles eval'd text with l2s itself into memory and runs it as native code,
+so a loop in eval'd code runs as fast as a compiled program's (libl2 runs it in its
+compile-time VM); the first eval starts the session (about 30 ms: the stdlib is
+compiled), and each eval after it costs some tens of microseconds. An L2 program
+built by l2s imports `stdlib/eval.sl`, and l2s links `build/libl2s.a` into it:
+
+```l2
+import stdlib.sl
+import eval.sl
+
+word main
+  "1 2 +" eval               # 3 1: what the text leaves, then a success flag
+  drop puti cr               # 3
+  10 "dup *" eval drop       # the text works on the caller's cells
+  puti cr                    # 100
+  "nosuchword" eval puti cr  # 0 alone, after the diagnostic on stderr
+  0
+end
+```
+
+`eval-file` takes a path, `eval-ok?` tells whether the last eval succeeded,
+`compile-word` compiles a text without running it (its code for `call`), and
+`jit-asm` assembles x86-64 text with l2s's own assembler. Definitions stay from one
+eval to the next, the program's words are there when it is built with
+`--source-embed` or `--word-table`, eval'd code may import `eval.sl` and eval in
+turn, and evals from several threads run one at a time. (The block above is only
+compiled by the documentation tests.)

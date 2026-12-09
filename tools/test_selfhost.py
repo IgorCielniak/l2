@@ -1316,6 +1316,80 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual((actual.returncode, actual.stderr), (expected.returncode, expected.stderr))
         self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
 
+    def test_eval_library(self) -> None:
+        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh):
+        stdlib/eval.sl's words in a program l2s links it into (the results on
+        the caller's stack, the program's words and the eval's called both
+        ways, definitions kept, an error returned, an eval in eval'd code,
+        evals from two threads), and libl2's C API (contexts, the sandbox,
+        threads) in libl2s.so."""
+        lib = self.tmp / "libl2s"
+        built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh")], cwd=ROOT, capture_output=True,
+                               text=True, env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
+        self.assertEqual(built.returncode, 0, built.stderr)
+        (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            import eval.sl
+            import threads.sl
+
+            word twice 2 * end
+
+            # n -- sum: twenty evals, each of the thread's own text
+            word worker
+                0 swap
+                with sum n in
+                    20 for
+                        n @ "dup *" eval drop sum sum @ rot + !
+                    end
+                    sum @
+                end
+            end
+
+            word main
+                # what the text leaves is on the caller's stack, the flag on top
+                "1 2 +" eval puti cr puti cr
+                # the text works on the caller's values
+                10 "5 +" eval drop puti cr
+                # eval'd code calls the program's own words (--source-embed)
+                "21 twice" eval drop puti cr
+                # a word one eval defines stays for the next, and the program calls it
+                "word triple 3 * end" eval puti cr
+                "4 triple" eval drop puti cr
+                "triple" compile-word 5 swap call puti cr
+                # an error: 0 alone, the stack as it was, the program goes on
+                depth "1 nosuchword" eval puti cr depth 1 - == puti cr
+                eval-ok? puti cr
+                "7" eval drop puti cr eval-ok? puti cr
+                # an eval inside eval'd code
+                "import eval.sl \\"6 7 *\\" eval drop 1 +" eval drop puti cr
+                # a file
+                "/dev/null" eval-file puti cr
+                # two threads, their evals one at a time
+                &worker 3 1048576 1048576 1048576 thread_spawn_sized
+                &worker 4 1048576 1048576 1048576 thread_spawn_sized
+                thread_join puti cr thread_join puti cr
+                "done" puts cr
+                0
+            end
+            """))
+        env = {**os.environ, "L2S_LIB": str(lib / "libl2s.a")}
+        compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evlib.sl", "--source-embed",
+                                   "-o", "evlib"], cwd=self.tmp, capture_output=True, text=True, env=env)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        run = subprocess.run([str(self.tmp / "evlib")], capture_output=True, text=True, timeout=120)
+        self.assertEqual((run.returncode, run.stdout.split()), (0, [
+            "1", "3", "15", "42", "1", "12", "15", "0", "1", "0", "7", "1", "43", "1", "320", "180", "done"]))
+        self.assertIn("unknown word 'nosuchword'", run.stderr)
+        self.assertIn("<eval>:1:3", run.stderr)
+        exe = self.tmp / "ctx_threads"
+        subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"), f"-I{ROOT / 'libs'}",
+                        str(lib / "libl2s.so"), f"-Wl,-rpath,{lib}", "-ldl", "-lpthread"], check=True)
+        proc = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, timeout=300)
+        self.assertEqual((proc.returncode, proc.stdout.split("\n")), (0, [
+            "a: 42", "b: 3", "sandbox syscall: 1", "hi", "sandbox puts: 0 7", "sandbox asm: 1",
+            "thread 0: 100", "thread 1: 200", "thread 2: 300", "thread 3: 400", ""]))
+        self.assertIn("[eval-sandboxed] 'syscall' is not allowed", proc.stderr)
+
     def test_ct_run_modes(self) -> None:
         """--script, --ct-run-main and --leak-check as l2c's: the program's
         argv[0] l2c's name for it, main not run again when a compile-time

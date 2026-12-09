@@ -1135,7 +1135,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             word h 5 match [1] => 2 [_] => 3 end end
             word k [ 1 2 ] drop begin 1 again end
             word w while 1 do 2 drop end 3 for break end end
-            word tw 3 sq puti end
+            word tw 3 sq puti end noinline
             word main 3 sq puti cr sum3 puti cr tw cr 0 end
             """), encoding="utf-8")
         stdlib = ["-I", str(ROOT / "stdlib")]
@@ -1153,8 +1153,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         def body(text: str, word: str) -> str:
             return text.split(f"\nw_{word}:\n", 1)[1].split("\nw_", 1)[0]
 
-        # (a jmp in tail position, as l2c's at each level, and the copy of
-        # sq, not at -O0)
+        # (a jmp in tail position, as l2c's at each level, tw noinline so
+        # that it is called and written, not copied into main and left
+        # out; and the copy of sq, not at -O0)
         self.assertIn("    jmp w_puti", body(outputs[""], "tw"))
         self.assertIn("    jmp w_puti", body(outputs["-O0"], "tw"))
         self.assertNotIn("call w_sq", body(outputs[""], "main"))
@@ -1468,7 +1469,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             import eval.sl
             import threads.sl
 
-            word twice 2 * end
+            # (preserve: in the word table though main does not call it, as
+            # l2c keeps only the words main reaches)
+            preserve word twice 2 * end
 
             # n -- sum: twenty evals, each of the thread's own text
             word worker

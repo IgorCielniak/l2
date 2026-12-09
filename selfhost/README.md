@@ -11,13 +11,13 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib, its system calls the stdlib's `syscall.NAME` words (its own `:asm` words are the entry points of the code it runs and its assembler's hot loops), and it needs no fixed addresses: it runs as a PIE too. It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does, or with its own assembler (`--backend native`); `l2s --help` lists its options. |
+| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib, its system calls the stdlib's `syscall.NAME` words (its own `:asm` words are the entry points of the code it runs and its assembler's hot loops), and it needs no fixed addresses: it runs as a PIE too. It takes the file to compile as its argument (or reads stdin) and builds the program with its own assembler (and `ld` when it links), or with `nasm` and `ld` as l2c does (`--backend nasm`); `l2s --help` lists its options. |
 | `stdlib/` | A copy of the repository's `stdlib/`, unchanged: what `l2s.sl` and `hello.sl` import. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
 
 Both compilers write NASM x86-64 assembly for Linux with the same conventions as `l2c`
-(`l2s.sl` then runs `nasm` and `ld` on it, unless `--emit-asm` asks for the assembly):
+(`l2s.sl` then assembles it itself, unless `--emit-asm` asks for the assembly):
 - `r12` holds the data stack and `r13` the return stack;
 - a `with` block's frame lives on the return stack and in `rbp`;
 - `sys_argc` and `sys_argv` are set before `main` runs;
@@ -49,14 +49,16 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   and `.so` files go to the linker.
 - `--run` runs the program it built with the arguments after `--`, and exits with
   its status.
-- `--backend native` (or `L2_BACKEND=native` when `--backend` is not given)
-  assembles with l2s's own assembler and ELF writer, a port of l2c's (its
+- `--backend native`, the default (`L2_BACKEND` names another when `--backend`
+  is not given: `nasm` or `keystone`), assembles with l2s's own assembler and
+  ELF writer, a port of l2c's (its
   native encoder, not keystone): a program that needs no linker becomes an
   executable without `nasm` or `ld`, and any other (one calling C functions,
   `--artifact obj|shared|static`, `--libc`, `--pie`, `-l`) an object that `ld`
-  or `ar` then takes. What it does not take goes to `nasm`, with l2c's line
-  `[info] backend native: WHY; using nasm` (`--debug`, an instruction its
-  encoder lacks; `--backend keystone` always, l2s having no keystone encoder).
+  or `ar` then takes. What it does not take goes to `nasm` (`--debug`, an
+  instruction its encoder lacks), with l2c's line `[info] backend native:
+  WHY; using nasm` when native was asked for (`--backend keystone` always
+  says it, l2s having no keystone encoder); as the default it goes quietly.
   `-v 1` prints its phases' times.
 - `-I DIR`, `-D NAME`, and l2c's checks, tables and run options (below).
 - `--check` compiles without writing anything; `--error-limit N`,
@@ -187,7 +189,7 @@ a hash table. Built by itself, it writes the assembly of its own 34,000 lines in
 about 4 s; `nasm` then takes about three minutes to assemble it, its jumps
 taking some 220 passes to settle.
 
-With `--backend native` the whole build takes about 5 s, the own assembler
+With its own assembler (the default) the whole build takes about 5 s, the own assembler
 0.9 s of it: reading and encoding the 8.4 MB of assembly 0.52 s, the 222
 passes of the layout 0.36 s, the fixups and the ELF file 0.02 s (l2s built by
 l2c: 2.4 s in all, 0.5 s of it the assembler's). Each

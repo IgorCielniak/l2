@@ -5,8 +5,8 @@
 #     l2s [-I DIR] [-D NAME] prog.sl > prog.asm
 #     nasm -f elf64 prog.asm -o prog.o && ld prog.o -o prog
 #
-# (with --backend native its own assembler, a port of l2c's, writes the
-# program or the object in place of nasm: see "The own assembler")
+# (its own assembler, a port of l2c's, writes the program or the object in
+# place of nasm, unless --backend nasm is given: see "The own assembler")
 #
 # The subset:
 #
@@ -42010,13 +42010,14 @@ word oa-getenv
     end
 end
 
-# -- k: the backend (1 nasm, 2 keystone, 3 native): --backend's, else
-# L2_BACKEND's, else nasm; another name in L2_BACKEND is l2c's error
+# -- k: the backend (1 nasm, 2 keystone, 3 native, 4 native as the
+# default): --backend's, else L2_BACKEND's, else native; another name in
+# L2_BACKEND is l2c's error
 word oa-backend
     opt-backend @ if opt-backend @ ret end
     "L2_BACKEND" oa-getenv
-    dup 0 == if drop 1 ret end
-    dup c@ 0 == if drop 1 ret end
+    dup 0 == if drop 4 ret end
+    dup c@ 0 == if drop 4 ret end
     dup dup strlen
     with v a n in
         a @ n @ "nasm" s= if 1 ret end
@@ -42063,6 +42064,9 @@ word oa-step
                 ra oa-why @ ! rn oa-why @ strlen !
             end
             oa-free
+            # (said when a backend was asked for; the default goes to nasm
+            # quietly)
+            bk @ 4 == if 0 ret end
             ct-tb-n @
             with s in
                 "backend " tb-append
@@ -42083,7 +42087,8 @@ word usage
     "usage: l2s [options] [SOURCE.sl] [-- program arguments]" say
     nl
     "selfhost/l2s.sl: L2's compiler written in L2. It compiles SOURCE.sl (stdin" say
-    "without one) to NASM assembly and builds the program with nasm and ld." say
+    "without one) to NASM assembly and builds the program with its own" say
+    "assembler (and ld when it links; nasm with --backend nasm)." say
     nl
     "options:" say
     "  -h, --help          show this help and exit" say
@@ -42136,11 +42141,12 @@ word usage
     "                      on the stack stay between inputs (:help in it)" say
     "  --watch             build, then build again each time a .sl file under the" say
     "                      source's directory or an -I directory changes" say
-    "  --backend NAME      nasm (the default), native or keystone; L2_BACKEND" say
+    "  --backend NAME      native (the default), nasm or keystone; L2_BACKEND" say
     "                      when not given.  native: l2s's own assembler (l2c's" say
     "                      native encoder) writes a static executable itself, any" say
     "                      other build an object that ld or ar takes; what it" say
-    "                      cannot assemble goes to nasm, with a line saying why" say
+    "                      cannot assemble goes to nasm (with a line saying why" say
+    "                      when native was asked for)" say
     "                      (keystone always does: l2s has no keystone encoder)" say
     "  --hot-words FILE    accepted for l2c's profile-guided inlining (l2s inlines" say
     "                      only inline words); FILE must be readable" say

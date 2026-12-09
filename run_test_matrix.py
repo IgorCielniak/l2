@@ -67,10 +67,13 @@ class TestMatrix:
             if directory.exists():
                 python_tests.update(directory.rglob("test_*.py"))
         python_tests = sorted(path for path in python_tests if "vendor" not in path.parts)
+        # Suites written in L2 with stdlib/test.sl, built by l2c and run.
+        l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
         tracked = self.tracked_files()
         if tracked is not None:
             # Scratch test files lying around in a checkout are not part of the suite.
             python_tests = [path for path in python_tests if path.resolve() in tracked]
+            l2_tests = [path for path in l2_tests if path.resolve() in tracked]
         return [
             ("L2 runtime suite", [self.python, "test.py"]),
             ("L2 compile-time main", [self.python, "test.py", "--ct-run-main"]),
@@ -95,9 +98,17 @@ class TestMatrix:
                                         "--flags=-O3"]),
             # (no automatic inlining under --leak-check: the words call each other)
             ("l2c -O3 leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3", "--leak-check"]),
+            # The corpus through tools/l2test.sl, the runner written in L2.
+            ("l2test runtime suite", ["bash", "tools/l2tests/run.sh", "tools/l2test.sl", "--", "--compiler", "build/l2c",
+                                      "--build-dir", "build/matrix/l2test_runtime_suite"]),
             *[
                 (f"Python: {path.relative_to(self.root).as_posix()}", [self.python, str(path.relative_to(self.root))])
                 for path in python_tests
+            ],
+            *[
+                (f"L2: {path.relative_to(self.root).as_posix()}", ["bash", "tools/l2tests/run.sh",
+                                                                    str(path.relative_to(self.root))])
+                for path in l2_tests
             ],
         ]
 
@@ -162,6 +173,10 @@ class TestMatrix:
             match = re.fullmatch(r"(\d+) checks, (\d+) passed, (\d+) failed", line)
             if match:
                 return f"{match[2]}/{match[1]} passed, {match[3]} failed"
+            # stdlib/test.sl's runner: "12 passed, 1 failed, 2 skipped in 3.25s"
+            match = re.fullmatch(r"(\d+) passed((?:, \d+ [a-z]+)*) in \S+(?: \(seed \d+\))?", line)
+            if match:
+                return f"{match[1]} passed{match[2]}"
         for line in reversed(lines):
             if line.startswith("[info]"):
                 return line[:72]

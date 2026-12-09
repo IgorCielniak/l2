@@ -12,5 +12,16 @@ gen=$out/libl2s
 mkdir -p "$gen"
 # (the tree eval'd code imports the stdlib from, unless L2_ROOT names one)
 printf 'word l2s-root-dir "%s/" end\n' "$root" > "$gen/l2s_root.sl"
-"$l2s" "$root/selfhost/libl2s.sl" -I "$gen" --artifact static --extern-runtime -o "$out/libl2s.a"
-"$l2s" "$root/selfhost/libl2s.sl" -I "$gen" --artifact shared -l c -o "$out/libl2s.so"
+# (l2s's diagnostics on stderr, but for the note that the stdlib's exit is
+# below the library's own, which libl2s.sl defines to end an eval, not l2s)
+quiet='[note] word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate'
+build() {
+    local err status=0
+    exec 3>&1
+    err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" "$@" 2>&1 1>&3) || status=$?
+    exec 3>&-
+    if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" >&2 || true; fi
+    return $status
+}
+build --artifact static --extern-runtime -o "$out/libl2s.a"
+build --artifact shared -l c -o "$out/libl2s.so"

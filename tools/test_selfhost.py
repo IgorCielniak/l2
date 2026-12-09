@@ -1327,6 +1327,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh")], cwd=ROOT, capture_output=True,
                                text=True, env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
         self.assertEqual(built.returncode, 0, built.stderr)
+        # (the stdlib's exit under the library's own is no news)
+        self.assertNotIn("[note]", built.stderr)
         (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             import eval.sl
@@ -1373,14 +1375,20 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             end
             """))
         env = {**os.environ, "L2S_LIB": str(lib / "libl2s.a")}
-        compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evlib.sl", "--source-embed",
-                                   "-o", "evlib"], cwd=self.tmp, capture_output=True, text=True, env=env)
-        self.assertEqual(compiled.returncode, 0, compiled.stderr)
-        run = subprocess.run([str(self.tmp / "evlib")], capture_output=True, text=True, timeout=120)
-        self.assertEqual((run.returncode, run.stdout.split()), (0, [
-            "1", "3", "15", "42", "1", "12", "15", "0", "1", "0", "7", "1", "43", "1", "320", "180", "done"]))
-        self.assertIn("unknown word 'nosuchword'", run.stderr)
-        self.assertIn("<eval>:1:3", run.stderr)
+        # (the program's words given by its text again, or by its word table:
+        # the stdlib's names in the table are the session's own words, no
+        # redefinition; nor is the top-level word of a text after a failed one)
+        for option in ("--source-embed", "--word-table"):
+            compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evlib.sl", option,
+                                       "-o", "evlib"], cwd=self.tmp, capture_output=True, text=True, env=env)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            run = subprocess.run([str(self.tmp / "evlib")], capture_output=True, text=True, timeout=120)
+            self.assertEqual((option, run.returncode, run.stdout.split()), (option, 0, [
+                "1", "3", "15", "42", "1", "12", "15", "0", "1", "0", "7", "1", "43", "1", "320", "180", "done"]))
+            self.assertIn("unknown word 'nosuchword'", run.stderr)
+            self.assertIn("<eval>:1:3", run.stderr)
+            self.assertNotIn("[warn]", run.stderr, option)
+            self.assertNotIn("[note]", run.stderr, option)
         exe = self.tmp / "ctx_threads"
         subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"), f"-I{ROOT / 'libs'}",
                         str(lib / "libl2s.so"), f"-Wl,-rpath,{lib}", "-ldl", "-lpthread"], check=True)

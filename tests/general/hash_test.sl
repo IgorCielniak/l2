@@ -1,7 +1,7 @@
 import stdlib.sl
 import hash.sl
 
-# FNV-1a 64, CRC-32, SHA-256 and SipHash-2-4 against known vectors, the
+# FNV-1a 64, CRC-32, SHA-256, SHA-1 and SipHash-2-4 against known vectors, the
 # streaming forms against the one-shot ones, and the byte-order helpers.
 
 #show_sha [*, addr | len] -> [*]
@@ -10,6 +10,15 @@ word show_sha
     64 alloc with out in
         out @ sha256_hex puts
         out @ 64 free
+    end
+end
+
+#show_sha1 [*, addr | len] -> [*]
+# Prints the SHA-1 of a string in hex.
+word show_sha1
+    40 alloc with out in
+        out @ sha1_hex puts
+        out @ 40 free
     end
 end
 
@@ -88,6 +97,26 @@ word main
         x @ 55 show_sha x @ 56 show_sha x @ 63 show_sha x @ 64 show_sha
         x @ 65 show_sha x @ 119 show_sha x @ 120 show_sha
         x @ 128 free
+    end
+
+    "" show_sha1
+    "abc" show_sha1
+    "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" show_sha1
+    128 alloc with x in
+        x @ 128 'x' memset_bytes
+        x @ 55 show_sha1 x @ 56 show_sha1 x @ 64 show_sha1 x @ 119 show_sha1
+        x @ 128 free
+    end
+    1000 alloc with a in
+        a @ 1000 'a' memset_bytes
+        SHA1_CTX_SIZE alloc sha1_init
+        1000 for a @ 1000 sha1_update end
+        20 alloc with ctx d in
+            ctx @ d @ sha1_final
+            d @ 20 40 alloc hex_encode 2dup puts drop 40 free
+            ctx @ SHA1_CTX_SIZE free d @ 20 free
+        end
+        a @ 1000 free
     end
 
     0 show_sip 1 show_sip 7 show_sip 8 show_sip 9 show_sip 15 show_sip 16 show_sip 63 show_sip

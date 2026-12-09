@@ -600,7 +600,8 @@ end
 # stack, the eval ended), the stdlib (l2c's eval has its primitives without
 # an import), the program's text read (its definitions, as
 # l2c's eval seeds them; stderr quiet, and dropped when it fails), and the
-# program's own words as native code (l2_word_table: a call of each)
+# program's own words as native code (l2_word_table: a call of each the
+# session does not have)
 word lib-prelude
     # (the session's own text is not a sandboxed eval's)
     sandbox @ sandbox 0 !
@@ -637,12 +638,25 @@ word lib-prelude-text
             k @ for
                 w @ k @ r@ - 24 * +
                 with r in
-                    ":asm " tb-append r @ @ r @ 8 + @ tb-append " {\n    mov rax, " tb-append
-                    r @ 16 + @ tb-dec "\n    call rax\n} ;\n" tb-append
+                    # (a name the session has, the stdlib's, is the same
+                    # word: the table gives the program's other words, as
+                    # libl2 takes it for the names it does not know)
+                    r @ @ r @ 8 + @ find-name 0 == if
+                        ":asm " tb-append r @ @ r @ 8 + @ tb-append " {\n    mov rax, " tb-append
+                        r @ 16 + @ tb-dec "\n    call rax\n} ;\n" tb-append
+                    end
                 end
             end
+            nwords @
             ct-tb s @ + ct-tb-n @ s @ - "<host>" lib-compile 2drop
             ct-tb-n s @ !
+            # (and one an eval defines again, an import of the file the
+            # program had it from, replaces it without a notice)
+            with first in
+                nwords @ first @ - for
+                    first @ r@ + 1 - 128 * dict + quiet-def
+                end
+            end
         end
     else
         drop
@@ -890,8 +904,10 @@ word ev-rollback
     nwords @ m-nwords @ - for
         m-nwords @ r@ + 1 - 128 * dict + ev-unlink
     end
-    # (their records of compile-only and recursive inline words cleared:
-    # the next words take their places)
+    # (their entries, and their records of compile-only and recursive
+    # inline words, cleared: the next words take their places, and one
+    # left selected would be found as its own earlier definition)
+    m-nwords @ 128 * dict + nwords @ m-nwords @ - 128 * 0 fill-bytes
     m-nwords @ 48 * taints + nwords @ m-nwords @ - 48 * 0 fill-bytes
     m-nwords @ 48 * irecs + nwords @ m-nwords @ - 48 * 0 fill-bytes
     nwords m-nwords @ !

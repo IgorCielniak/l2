@@ -9183,6 +9183,12 @@ end
 # entry --: the definition's label
 word put-def-label
     with e in
+        # (while the program is read: its ops begin, the label the first)
+        rc-off @ not obuf @ code == and if
+            e @ rc-begin
+            e @ 88 + on @ !
+            ret
+        end
         e @ 88 + on @ !
         e @ @ e @ 8 + @ put-name ":" say
     end
@@ -9228,6 +9234,7 @@ word jump "    jmp " type put-label nl end
 
 # A push of rax right before is taken back instead (rax holds the value).
 word pop-rax
+    rc? if 2 0 0 rc-put ret end
     on @ pushed @ == if
         unpush
     else
@@ -9237,6 +9244,7 @@ word pop-rax
 end
 
 word push-rax
+    rc? if 1 0 0 rc-put ret end
     push-at on @ !
     "    sub r12, 8" say
     "    mov [r12], rax" say
@@ -9306,6 +9314,12 @@ end
 
 # value --
 word push-value
+    rc? if
+        lit-val over ! lit-at on @ !
+        3 swap 0 rc-put
+        lit-end on @ !
+        ret
+    end
     lit-val over !
     lit-at on @ !
     "    mov rax, " type put-hex nl
@@ -9549,6 +9563,7 @@ end
 
 # addr n --: the body's lines, but blank ones and ret
 word inline-body
+    rc? if 6 rot rot rc-put ret end
     on @ pushed @ == if
         pops-first? if
             unpush
@@ -12762,6 +12777,7 @@ word compile-callback
                         "    pop rbx" say
                         "    pop rbp" say
                         "    ret" say
+                        rc-end
                         e @ publish
                     end
                 end
@@ -12876,10 +12892,9 @@ word put-extern-call
         end
         sig @ 8 + @
         sig @ 16 + @ if
-            on @ lit-end @ != if
+            lit-taken? not if
                 "a variadic C function takes the count of its extra arguments, a literal, last" fail-tok
             end
-            on lit-at @ !
             pushed -1 !
             lit-val @ +
         end
@@ -31039,7 +31054,7 @@ word compile-on-event
                 s @ tb-take str-text fail-tok
             end
         end
-        on last-on @ !
+        on last-on @ ! e @ rc-drop
         nrefs last-nrefs @ !
         pushed -1 !
         e @ 32 + 6 !
@@ -34133,7 +34148,7 @@ word ct-only-last
         end
     end
     if
-        on last-on @ !
+        on last-on @ ! last-entry @ rc-drop
         nrefs last-nrefs @ !
         pushed -1 !
         last-entry @ 32 + 6 !
@@ -34673,6 +34688,7 @@ word compile-word
     checks-ret
     "    ret" say
     last-entry @ checks-leave
+    rc-end
     # (a word that uses a compile-only word is compile-only too: l2c
     # rejects it only where the program would run it)
     ct-taint @ if
@@ -34682,6 +34698,7 @@ word compile-word
             t @ 24 + taint-line @ ! t @ 32 + taint-col @ ! t @ 40 + 1 !
         end
         on last-on @ !
+        last-entry @ rc-drop
         nrefs last-nrefs @ !
         pushed -1 !
         last-entry @ 32 + 6 !
@@ -34785,6 +34802,7 @@ word compile-inline
         e @ 104 + @ 64 + cur @ !
         defining 0 !
         "    ret" say
+        rc-end
         "regular" wce-n swap ! wce-a swap !
         e @ 0 pv-form
         e @ publish
@@ -35185,6 +35203,7 @@ word compile-asm
         "expected ;" fail-tok
     end
     "    ret" say
+    rc-end
     "asm" wce-n swap ! wce-a swap !
     dup 1 pv-form
     publish
@@ -35699,7 +35718,7 @@ word compile-forms
                 last-entry @ 112 + @ 2048 band if
                     "cannot be " last-entry @ "runtime-only" modifier-conflict
                 end
-                on last-on @ !
+                on last-on @ ! last-entry @ rc-drop
                 nrefs last-nrefs @ !
                 pushed -1 !
                 last-entry @ 32 + 6 !
@@ -37930,6 +37949,289 @@ word epilogue
     "list_capture_tmp: resq 1" say
     "list_capture_stack: resq 1024" say
     "l2_c_stacks: resq 2" say
+end
+
+# ---- Runtime bodies as ops --------------------------------------------------
+#
+# A runtime definition's body is compiled to a list of ops, and its code is
+# written from them once the whole program is read, as l2c emits it.  An op
+# is 32 bytes, its kind and up to three values:
+#
+#   0 A N     text: N bytes of the parse's output, from its offset A
+#   1         push rax
+#   2         pop rax
+#   3 V       push the integer V
+#   4 E       the label of definition E
+#   5 E       definition E, read while this one was: its code here
+#   6 A N     an :asm body copied here (its address and length)
+#
+# While a definition is read, the text its body writes still goes to the
+# parse's output (code), and the ops say what of it goes where.  The
+# definitions read at the top level are slots of that output (where their
+# text starts and ends, 24 bytes each): rc-assemble writes the program's
+# code with each slot's text replaced by the code of its ops.  Each
+# definition's ops are kept by its entry's number (address and count, 16
+# bytes each).
+
+inline :asm rc-ops { lea rax, [rel l2s_vars + 0x2000]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the ops being made: their address,
+inline :asm rc-n { lea rax, [rel l2s_vars + 0x2008]
+    sub r12, 8
+    mov [r12], rax
+} ;        # count and capacity
+inline :asm rc-cap { lea rax, [rel l2s_vars + 0x2010]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm rc-mark { lea rax, [rel l2s_vars + 0x2018]
+    sub r12, 8
+    mov [r12], rax
+} ;     # where the text not in an op yet starts
+inline :asm rc-cur { lea rax, [rel l2s_vars + 0x2020]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the definition being read (0: none)
+inline :asm rc-defs { lea rax, [rel l2s_vars + 0x2028]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the definitions' ops, and the table's
+inline :asm rc-dcap { lea rax, [rel l2s_vars + 0x2030]
+    sub r12, 8
+    mov [r12], rax
+} ;     # capacity (entries)
+inline :asm rc-slots { lea rax, [rel l2s_vars + 0x2038]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the slots: their address, count and
+inline :asm rc-ns { lea rax, [rel l2s_vars + 0x2040]
+    sub r12, 8
+    mov [r12], rax
+} ;       # capacity
+inline :asm rc-scap { lea rax, [rel l2s_vars + 0x2048]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm rc-stk { lea rax, [rel l2s_vars + 0x2050]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the definitions whose reading another
+inline :asm rc-sp { lea rax, [rel l2s_vars + 0x2058]
+    sub r12, 8
+    mov [r12], rax
+} ;       # interrupted (40 bytes each), how many
+inline :asm rc-start { lea rax, [rel l2s_vars + 0x2060]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the top-level definition's text's start
+inline :asm rc-off { lea rax, [rel l2s_vars + 0x2068]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the ops are not made (code written)
+
+# -- flag: a definition's text is being made into ops
+word rc? rc-cur @ 0 != if obuf @ code == else 0 end end
+
+# kind a b --: an op at the end of the list
+word rc-add
+    rc-n @ rc-cap @ >= if
+        rc-cap rc-cap @ 2 * !
+        rc-ops rc-ops @ rc-cap @ 32 * hrealloc !
+    end
+    rc-ops @ rc-n @ 32 * +
+    with k a b p in
+        p @ k @ ! p @ 8 + a @ ! p @ 16 + b @ ! p @ 24 + 0 !
+    end
+    rc-n rc-n @ 1 + !
+end
+
+# --: the text written since the last op, an op of its own
+word rc-flush
+    on @ rc-mark @ < if rc-mark on @ ! end
+    on @ rc-mark @ > if
+        0 rc-mark @ on @ rc-mark @ - rc-add
+        rc-mark on @ !
+    end
+end
+
+# kind a b --: an op after the text before it
+word rc-put
+    with k a b in
+        rc-flush
+        k @ a @ b @ rc-add
+    end
+end
+
+# -- op|0: the last op, when no text follows it
+word rc-last
+    rc-flush
+    rc-n @ 0 == if 0 ret end
+    rc-ops @ rc-n @ 1 - 32 * +
+end
+
+# entry --: the definition's ops begin, with its label
+word rc-begin
+    with e in
+        rc-cur @ if
+            rc-flush
+            5 e @ 0 rc-add
+            rc-stk @ 0 == if rc-stk 64 40 * halloc ! end
+            rc-sp @ 64 >= if "definitions read inside definitions nested too deep" die end
+            rc-stk @ rc-sp @ 40 * +
+            with s in
+                s @ rc-ops @ ! s @ 8 + rc-n @ ! s @ 16 + rc-cap @ ! s @ 24 + rc-cur @ !
+            end
+            rc-sp rc-sp @ 1 + !
+        else
+            rc-start on @ !
+        end
+        rc-ops 64 32 * halloc ! rc-n 0 ! rc-cap 64 !
+        rc-cur e @ !
+        rc-mark on @ !
+        4 e @ 0 rc-add
+    end
+end
+
+# entry -- rec: where the definition's ops are kept
+word rc-rec
+    dict - 128 /
+    with i in
+        i @ rc-dcap @ >= if
+            i @ 1024 + rc-dcap @ 2 * max
+            with c in
+                rc-defs rc-defs @ c @ 16 * hrealloc !
+                rc-defs @ rc-dcap @ 16 * + c @ rc-dcap @ - 16 * 0 fill-bytes
+                rc-dcap c @ !
+            end
+        end
+        rc-defs @ i @ 16 * +
+    end
+end
+
+# --: the definition's ops end (its text written)
+word rc-end
+    rc? not if ret end
+    rc-flush
+    rc-cur @ rc-rec
+    with r in
+        r @ @ if r @ @ hfree end
+        r @ rc-ops @ ! r @ 8 + rc-n @ !
+    end
+    rc-sp @ if
+        rc-sp rc-sp @ 1 - !
+        rc-stk @ rc-sp @ 40 * +
+        with s in
+            rc-ops s @ @ ! rc-n s @ 8 + @ ! rc-cap s @ 16 + @ ! rc-cur s @ 24 + @ !
+        end
+        rc-mark on @ !
+    else
+        rc-ns @ rc-scap @ >= if
+            rc-scap rc-scap @ 2 * 256 max !
+            rc-slots rc-slots @ rc-scap @ 24 * hrealloc !
+        end
+        rc-slots @ rc-ns @ 24 * +
+        with s in
+            s @ rc-start @ ! s @ 8 + on @ ! s @ 16 + rc-cur @ !
+        end
+        rc-ns rc-ns @ 1 + !
+        rc-cur 0 !
+    end
+end
+
+# entry --: the definition taken back (its text dropped from the output):
+# not in the program's code
+word rc-drop
+    with e in
+        rc-cur @ if
+            rc-last dup if dup @ 5 == over 8 + @ e @ == and else 0 end if
+                drop rc-n rc-n @ 1 - !
+            else
+                drop
+            end
+            rc-mark @ on @ > if rc-mark on @ ! end
+        else
+            rc-ns @ 0 > if
+                rc-slots @ rc-ns @ 1 - 24 * + 16 + @ e @ == if rc-ns rc-ns @ 1 - ! end
+            end
+        end
+    end
+end
+
+# entry --: its code, from its ops
+word rc-emit
+    rc-rec dup @ swap 8 + @ 0
+    with p n i in
+        while i @ n @ < do
+            p @ i @ 32 * + rc-emit-op
+            i i @ 1 + !
+        end
+    end
+end
+
+# -- flag: the integer pushed last is the code written last: taken back (a
+# variadic C function's count of extra arguments)
+word lit-taken?
+    rc? if
+        rc-last dup if dup @ 3 == else 0 end if
+            drop rc-n rc-n @ 1 - ! 1
+        else
+            drop 0
+        end
+        ret
+    end
+    on @ lit-end @ != if 0 ret end
+    on lit-at @ !
+    1
+end
+
+# addr n --: bytes of the output
+word put-bytes
+    with a n in
+        obuf @ on @ + a @ n @ memmove
+        on on @ n @ + !
+    end
+end
+
+# op --: its code
+word rc-emit-op
+    dup @
+    with o k in
+        k @ 0 == if code o @ 8 + @ + o @ 16 + @ put-bytes ret end
+        k @ 1 == if push-rax ret end
+        k @ 2 == if pop-rax ret end
+        k @ 3 == if o @ 8 + @ push-value ret end
+        k @ 4 == if o @ 8 + @ put-def-label ret end
+        k @ 5 == if
+            o @ 8 + @ dup 88 + @ 0 >= if rc-emit else drop end
+            ret
+        end
+        k @ 6 == if o @ 8 + @ o @ 16 + @ inline-body ret end
+    end
+end
+
+# --: the program's code: the parse's output, each slot's text replaced by
+# the code of the definition's ops (written after it, then moved to its
+# place)
+word rc-assemble
+    rc-off @ if ret end
+    rc-off 1 !
+    on @ 4095 + -4096 band on @ 0 0
+    with fb stop prev i in
+        obuf code fb @ + ! on 0 !
+        while i @ rc-ns @ < do
+            rc-slots @ i @ 24 * +
+            with s in
+                code prev @ + s @ @ prev @ - put-bytes
+                s @ 16 + @ dup 88 + @ 0 >= if rc-emit else drop end
+                prev s @ 8 + @ !
+            end
+            i i @ 1 + !
+        end
+        code prev @ + stop @ prev @ - put-bytes
+        code code fb @ + on @ memmove
+        obuf code !
+    end
 end
 
 # ---- The own assembler and ELF writer (--backend native) -------------------
@@ -42566,6 +42868,7 @@ word main
     rstack-check
     fx-analyse
     call-sites
+    rc-assemble
     emission-events
     check-refs
     check-taints

@@ -16963,6 +16963,7 @@ typedef struct {
     int nlocals;
     IntVec locals;
     IntVec frames;  /* the open `with` frames' sizes, outermost first (locals holds them all) */
+    IntVec frame_rs; /* ... and the return stack's cells (rvals) when each opened: its end drops those above */
     int off;        /* cells r12 moved since the word started (calls move it) */
     bool mem;       /* the cells below may differ from the word's start: read them from memory */
     /* where `off` counts from: 0 the word's start, else the call of a word
@@ -17061,7 +17062,9 @@ static void ir_state_copy(IrState *dst, const IrState *src) {
     VEC_INIT(&dst->rvals);
     VEC_INIT(&dst->locals);
     VEC_INIT(&dst->frames);
+    VEC_INIT(&dst->frame_rs);
     for (size_t i = 0; i < src->frames.len; i++) VEC_PUSH(&dst->frames, src->frames.data[i]);
+    for (size_t i = 0; i < src->frame_rs.len; i++) VEC_PUSH(&dst->frame_rs, src->frame_rs.data[i]);
     for (size_t i = 0; i < src->vals.len; i++) VEC_PUSH(&dst->vals, src->vals.data[i]);
     for (size_t i = 0; i < src->rvals.len; i++) VEC_PUSH(&dst->rvals, src->rvals.data[i]);
     for (size_t i = 0; i < src->locals.len; i++) VEC_PUSH(&dst->locals, src->locals.data[i]);
@@ -17072,6 +17075,7 @@ static void ir_state_free(IrState *s) {
     VEC_FREE(&s->rvals);
     VEC_FREE(&s->locals);
     VEC_FREE(&s->frames);
+    VEC_FREE(&s->frame_rs);
 }
 
 static bool ir_frames_same(const IrState *a, const IrState *c) {
@@ -17184,7 +17188,9 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     s.base = base;
     s.nlocals = from->nlocals;
     VEC_INIT(&s.frames);
+    VEC_INIT(&s.frame_rs);
     for (size_t i = 0; i < from->frames.len; i++) VEC_PUSH(&s.frames, from->frames.data[i]);
+    for (size_t i = 0; i < from->frame_rs.len; i++) VEC_PUSH(&s.frame_rs, from->frame_rs.data[i]);
     s.off = from->off;
     s.dyn = from->dyn;
     s.roff = from->roff;
@@ -17250,6 +17256,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
             s.mem = true;
             s.nlocals = b->st.nlocals;
             for (size_t i = 0; i < b->st.frames.len; i++) VEC_PUSH(&s.frames, b->st.frames.data[i]);
+            for (size_t i = 0; i < b->st.frame_rs.len; i++) VEC_PUSH(&s.frame_rs, b->st.frame_rs.data[i]);
             for (size_t i = 0; i < b->st.rvals.len; i++) VEC_PUSH(&s.rvals, b->st.rvals.data[i]);
             for (size_t i = 0; i < b->st.locals.len; i++) VEC_PUSH(&s.locals, b->st.locals.data[i]);
             ir_block_state(b, blk, &s, 0);
@@ -18369,6 +18376,7 @@ static void ir_word(IrBuilder *b, Word *word) {
     if (word->with_op == WITH_ENTER) {
         if (b->st.nlocals < 0) b->st.nlocals = 0;
         VEC_PUSH(&b->st.frames, word->with_a);
+        VEC_PUSH(&b->st.frame_rs, (int)b->st.rvals.len);
         b->st.nlocals += word->with_a;
         for (int i = 0; i < word->with_a; i++) VEC_PUSH(&b->st.locals, -1);
         return;
@@ -18380,6 +18388,12 @@ static void ir_word(IrBuilder *b, Word *word) {
         }
         int size = b->st.frames.data[--b->st.frames.len];
         b->st.locals.len -= (size_t)size;
+        /* r13 back where the frame began: cells a loop left (a `ret` out
+         * of a for loop) go with it */
+        if (b->st.frame_rs.len) {
+            int rs = b->st.frame_rs.data[--b->st.frame_rs.len];
+            if ((int)b->st.rvals.len > rs) b->st.rvals.len = (size_t)rs;
+        }
         b->st.nlocals = b->st.frames.len ? b->st.nlocals - size : -1;
         return;
     }

@@ -11,9 +11,8 @@ compiler with itself. Expect rough edges and missing features.
 | File | What it is |
 |---|---|
 | `l2s_min.sl` | The smallest self-hosting compiler (about 500 lines): `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin. |
-| `l2s.sl` | The larger compiler (about 20,000 lines), which takes the language as l2c does. It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does; `l2s --help` lists its options. |
-| `prims.sl` | The primitives `l2s.sl` itself is written with, as `:asm` words. They have the stdlib's names and meanings. |
-| `stdlib/` | A copy of the repository's `stdlib/`, unchanged, for `hello.sl`. |
+| `l2s.sl` | The larger compiler (about 34,000 lines), which takes the language as l2c does. It is written with the stdlib (and the few primitives the stdlib lacks: raw system calls, `mem=`, and the entry points of compiled code it runs). It takes the file to compile as its argument (or reads stdin) and builds the program with `nasm` and `ld`, as l2c does; `l2s --help` lists its options. |
+| `stdlib/` | A copy of the repository's `stdlib/`, unchanged: what `l2s.sl` and `hello.sl` import. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
 
@@ -163,8 +162,7 @@ l2c l2s_min.sl -o l2s_min
   `flags "..."` (its `-I` and `-D` options, which l2s also takes on its command line).
 - **Runtime:** the built-in `syscall`, `here`, `CT` (0), an `:asm _start` of the
   program's own, and l2c's runtime symbols (`print_buf`, `persistent`, ...).
-- **Errors:** they name the file and line, for example
-  `l2s: err.sl:2: unknown word: frob`.
+- **Errors:** reported as l2c reports them (its codes, places, notes and helps).
 
 A program that calls C functions is linked with libc:
 
@@ -174,10 +172,10 @@ ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 
 ## Performance
 
-`l2s.sl` copies small `:asm` words into their callers, as `l2c` does, and leaves out
-a push that the next instruction pops. Its dictionary is a hash table. Built by
-itself, it compiles its own 20,000 lines in about 250 ms, and `hello.sl` with the
-stdlib in about 20 ms.
+`l2s.sl` copies small `:asm` words into their callers (without their comments), as
+`l2c` does, and leaves out a push that the next instruction pops. Its dictionary is
+a hash table. Built by itself, it writes the assembly of its own 34,000 lines in
+about 4 s; `nasm` then takes about two minutes to assemble it.
 
 ## How far it gets
 

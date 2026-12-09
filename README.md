@@ -801,10 +801,9 @@ event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-
 `selfhost/` (a work-in-progress experiment, see `selfhost/README.md`) has two compilers
 of subsets of L2, each written in its own subset and
 compiling itself. They write NASM assembly with l2c's conventions (`r12` the data
-stack, `r13` the return stack). A program defines its primitives as `:asm` words
-(`selfhost/prims.sl` has the stdlib's basic ones), or, with `l2s.sl`, imports the
-stdlib's `stdlib.sl`: `selfhost/stdlib` is a copy of `stdlib/`, and `selfhost/hello.sl`
-compiles with it.
+stack, `r13` the return stack). `l2s_min.sl` defines its primitives as `:asm` words;
+`l2s.sl` is written with the stdlib, and its programs import it as l2c's do:
+`selfhost/stdlib` is a copy of `stdlib/`, and `selfhost/hello.sl` compiles with it.
 
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without

@@ -1,12 +1,5 @@
 # Output for the tests: features.sl imports this file twice (it is read once).
-import ../prims.sl
-word puts 1 rot rot sys-write drop end
-word putc
-    with c in
-        1 c 1 sys-write drop
-    end
-end
-word cr '\n' putc end
+import ../stdlib/stdlib.sl
 word putn
     dup 0 < if
         '-' putc 0 swap -
@@ -17,3 +10,4 @@ word putn
     10 % '0' + putc
 end
 word sp ' ' putc end
+word nl cr end

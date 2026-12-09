@@ -61,18 +61,133 @@
 #                               -I, -D on l2s's command line)
 #   # ...                       comments
 #
-# A program defines its primitives as :asm words: prims.sl has the
-# stdlib's basic ones, and l2s compiles the stdlib's stdlib.sl (with its
-# imports) too.  syscall is built in, as in l2c, and an :asm _start
+# l2s is written with the stdlib (stdlib.sl and its imports), as the
+# programs it compiles are, and the few primitives below the stdlib does
+# not have.  syscall is built in, as in l2c, and an :asm _start
 # replaces the start l2s writes.  `main` runs first; the value it leaves on
 # the stack, if any, is the exit code.  The code keeps l2c's conventions:
 # the data stack in r12, the return stack in r13, a with block's frame on
 # the return stack and in rbp, and sys_argc and sys_argv set before main.
 # A small :asm word defined before a call is copied there (as l2c does: up
-# to 8 lines, no labels, no rsp), and a push of a value followed by a pop
+# to 8 lines, no labels, no rsp; its comments left out), and a push of a value followed by a pop
 # of it is left out.
 
-import prims.sl
+import stdlib.sl
+
+# ---- The primitives the stdlib lacks -------------------------------------------
+
+:asm mem= {
+    mov rcx, [r12]
+    mov rdi, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+    repe cmpsb
+    sete al
+    mov [r12], rax
+} ;
+
+# ---- System ------------------------------------------------------------------------
+
+# fd buf n -- result
+:asm sys-read {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    mov rdi, [r12 + 16]
+    add r12, 16
+    xor eax, eax
+    syscall
+    mov [r12], rax
+} ;
+
+:asm sys-write {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    mov rdi, [r12 + 16]
+    add r12, 16
+    mov eax, 1
+    syscall
+    mov [r12], rax
+} ;
+
+# path flags mode -- fd (path NUL-terminated)
+:asm sys-open {
+    mov rdx, [r12]
+    mov rsi, [r12 + 8]
+    mov rdi, [r12 + 16]
+    add r12, 16
+    mov eax, 2
+    syscall
+    mov [r12], rax
+} ;
+
+# fd -- result
+:asm sys-close {
+    mov rdi, [r12]
+    mov eax, 3
+    syscall
+    mov [r12], rax
+} ;
+
+# fd buf -- result: the file's stat structure into buf (144 bytes)
+:asm sys-fstat {
+    mov rsi, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 8
+    mov eax, 5
+    syscall
+    mov [r12], rax
+} ;
+
+# addr len prot flags fd offset -- result
+:asm sys-mmap {
+    mov r9, [r12]
+    mov r8, [r12 + 8]
+    mov r10, [r12 + 16]
+    mov rdx, [r12 + 24]
+    mov rsi, [r12 + 32]
+    mov rdi, [r12 + 40]
+    add r12, 40
+    mov eax, 9
+    syscall
+    mov [r12], rax
+} ;
+
+# code sp rp -- sp': the machine code at code run with sp as its data stack
+# (r12) and rp as its return stack (r13); the data stack it leaves
+:asm native-run {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    mov rcx, [r12 + 16]
+    add r12, 24
+    push r12
+    push r13
+    push r14
+    push r15
+    push rbp
+    push rbx
+    mov r12, rdx
+    mov r13, rax
+    call rcx
+    mov rax, r12
+    pop rbx
+    pop rbp
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+# A fault's handler (SIGSEGV, SIGBUS): l2s's word whose address is at
+# 0x20000568 runs, on the signal's stack (it does not return)
+:asm fault-entry {
+    and rsp, -16
+    mov rax, [0x20000568]
+    call rax
+} ;
+
 
 # ---- Memory ----------------------------------------------------------------
 #
@@ -5020,7 +5135,7 @@ word fail-tok
 end
 
 # msg-addr msg-len --: without a place
-word die
+word l2s-die
     obuf errbuf ! on 0 !
     "l2s: " type say
     2 errbuf on @ write-all
@@ -7824,7 +7939,7 @@ word rename-labels
                 e @ 96 + @
                 with k in
                     k @ 52 >= if
-                        "too many definitions of a name" die
+                        "too many definitions of a name" l2s-die
                     end
                     obuf @ e @ 88 + @ +
                     dup '?' c!
@@ -8013,7 +8128,7 @@ word line-end
 end
 
 # start end -- start' end': without the white space around
-word trim
+word trim-span
     with s e in
         while s @ e @ < if s @ c@ 33 < else 0 end do
             s s @ 1 + !
@@ -8051,6 +8166,40 @@ word label?
     end
 end
 
+# addr n -- addr' n': the body without its comments (from a ; outside
+# quotes to the line's end) and blank lines: the lines copied where it is
+# called
+word asm-uncomment
+    over + ct-tb-n @
+    with p e sb in
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @ 0
+                with r qc in
+                    while r @ q @ < if r @ c@ ';' != qc @ or else 0 end do
+                        r @ c@
+                        with c in
+                            qc @ 0 == if
+                                c @ '"' == c @ 39 == or if qc c @ ! end
+                            else
+                                c @ qc @ == if qc 0 ! end
+                            end
+                        end
+                        r r @ 1 + !
+                    end
+                    while r @ p @ > if r @ 1 - c@ 33 < else 0 end do r r @ 1 - ! end
+                    r @ p @ > if
+                        p @ r @ p @ - tb-append "\n" tb-append
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+        sb @ tb-take str-text
+    end
+end
+
 # addr n -- flag: an :asm body copied where it is called, as l2c's: up to
 # 8 lines of code, without labels, rsp, or a ret before its end
 word inlinable?
@@ -8059,7 +8208,7 @@ word inlinable?
         while p @ e @ < do
             p @ e @ line-end
             with q in
-                p @ q @ trim
+                p @ q @ trim-span
                 with s t in
                     t @ s @ > if
                         s @ t @ ret-line? if
@@ -8095,7 +8244,7 @@ word code-line
             end
             p @ p @ e @ line-end
             with q in
-                q @ trim
+                q @ trim-span
                 over over < if
                     q @ e @ < if
                         q @ 1 +
@@ -8149,7 +8298,7 @@ word inline-body
         while p @ e @ < do
             p @ e @ line-end
             with q in
-                p @ q @ trim
+                p @ q @ trim-span
                 over over < if
                     over over ret-line? not if
                         p @ q @ p @ - say
@@ -10590,7 +10739,7 @@ end
 word mprof-write
     with d dn pa pn in
         pa @ pn @ c-string drop 0x241 420 sys-open
-        dup 0 < if drop "cannot write the macro profile" die end
+        dup 0 < if drop "cannot write the macro profile" l2s-die end
         dup d @ dn @ write-all sys-close drop
         ct-tb-n @
         with s in
@@ -11926,7 +12075,7 @@ word preprocess
                 with q in
                     bol @ if
                         bol 0 !
-                        p @ q @ trim inactive @ directive
+                        p @ q @ trim-span inactive @ directive
                         with kind a n in
                             tok-line line @ !
                             kind @ 0 != if
@@ -25137,7 +25286,7 @@ word long-option
             ct-tb-n @
             with s in
                 "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - die
+                ct-tb s @ + ct-tb-n @ s @ - l2s-die
             end
         end
     end
@@ -25170,7 +25319,7 @@ word option-count
             ct-tb-n @
             with s in
                 "expected a count, got '" tb-append a @ n @ tb-append "'" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - die
+                ct-tb s @ + ct-tb-n @ s @ - l2s-die
             end
         end
     end
@@ -25189,7 +25338,7 @@ word long-value
             with s in
                 "argument --diagnostics-format: invalid choice: '" tb-append va @ vn @ tb-append
                 "' (choose from 'text', 'json', 'sarif')" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - die
+                ct-tb s @ + ct-tb-n @ s @ - l2s-die
             end
         end
         oa @ on @ "--error-limit" s= if va @ vn @ option-count dg-max swap ! ret end
@@ -25819,7 +25968,7 @@ word write-covmap
         with oa on2 xa xn d in
             oa @ on2 @ tb-append xa @ xn @ tb-append 0 tb-byte
             ct-tb d @ + 0x241 420 sys-open
-            dup 0 < if drop "cannot write the coverage map" die end
+            dup 0 < if drop "cannot write the coverage map" l2s-die end
             dup ct-tb s @ + d @ s @ - write-all sys-close drop
         end
         ct-tb-n s @ !
@@ -26142,7 +26291,7 @@ word set-artifact
         a @ n @ "obj" s= a @ n @ "module" s= or if
             opt-lib 1 ! art-kind 3 ! ret
         end
-        "--artifact must be exe, shared, static, obj or module" die
+        "--artifact must be exe, shared, static, obj or module" l2s-die
     end
 end
 
@@ -26265,7 +26414,7 @@ word put-sysv-wrappers
                                 end
                             else
                                 ba @ bn @ names @ nn @ name-in? if
-                                    "a SysV wrapper's name collides with another's" die
+                                    "a SysV wrapper's name collides with another's" l2s-die
                                 end
                                 ba @ bn @
                             end
@@ -26393,7 +26542,7 @@ word write-c-header
                     "#endif /* L2_WRAPPERS_" type put-guard "_H */" say
                     hp @ 0x241 420 sys-open
                     dup 0 < if
-                        "cannot write the C header" die
+                        "cannot write the C header" l2s-die
                     end
                     dup obuf @ mark @ + on @ mark @ - write-all
                     sys-close drop
@@ -26448,7 +26597,7 @@ end
 word build-program
     0 asm-tmp drop 0x241 0x180 sys-open
     dup 0 < if
-        "cannot write the program to run" die
+        "cannot write the program to run" l2s-die
     end
     dup code on @ write-all
     sys-close drop
@@ -26461,7 +26610,7 @@ word build-program
         ct-tb s @ + ct-tb-n @ s @ - sh-run
         ct-tb-n s @ !
         0 != if
-            "the program to run cannot be built (nasm, ld)" die
+            "the program to run cannot be built (nasm, ld)" l2s-die
         end
     end
 end
@@ -26550,7 +26699,7 @@ end
 word lk-load-exe
     1 asm-tmp drop 0 0 sys-open
     dup 0 < if
-        "--leak-check: cannot read the program" die
+        "--leak-check: cannot read the program" l2s-die
     end
     statbuf
     with fd sb in
@@ -26635,7 +26784,7 @@ end
 # start len site --
 word lk-add
     lk-nmreg @ 65536 >= if
-        "--leak-check: too many regions mapped" die
+        "--leak-check: too many regions mapped" l2s-die
     end
     lk-mreg @ lk-nmreg @ 24 * +
     with st ln si r in
@@ -27499,11 +27648,11 @@ word lk-run
         end
         with pid in
             pid @ 0 < if
-                "--leak-check: cannot trace the program here" die
+                "--leak-check: cannot trace the program here" l2s-die
             end
             pid @ st @ 0 0 4 61 syscall drop
             st @ @ 0xff band 0x7f != if
-                "--leak-check: cannot trace the program here" die
+                "--leak-check: cannot trace the program here" l2s-die
             end
             0x4200 pid @ 0 0x100001 4 101 syscall drop
             pid @ lk-inherited
@@ -32260,9 +32409,12 @@ word compile-asm
             end
         end
         # (--leak-check names the words of call sites: none copied, as l2c)
-        force-inline @ a @ n @ inlinable? opt-leak @ not and or if
-            e @ 16 + a @ !
-            e @ 24 + n @ !
+        a @ n @ asm-uncomment
+        with sa sn in
+            force-inline @ sa @ sn @ inlinable? opt-leak @ not and or if
+                e @ 16 + sa @ !
+                e @ 24 + sn @ !
+            end
         end
         e @
     end
@@ -33740,7 +33892,7 @@ end
 word write-code
     0x241 420 sys-open
     dup 0 < if
-        "cannot write the output" die
+        "cannot write the output" l2s-die
     end
     dup code on @ write-all
     sys-close drop
@@ -33818,7 +33970,7 @@ word write-output
         ct-tb s @ + ct-tb-n @ s @ - sh-run
         ct-tb-n s @ !
         0 != if
-            "the program cannot be built (nasm, ld)" die
+            "the program cannot be built (nasm, ld)" l2s-die
         end
     end
 end
@@ -33966,11 +34118,11 @@ word main
                     ct-tb-n @
                     with s in
                         "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
-                        ct-tb s @ + ct-tb-n @ s @ - die
+                        ct-tb s @ + ct-tb-n @ s @ - l2s-die
                     end
                 else a @ n @ link-file? if
                 else input @ 0 != if
-                    "more than one input file" die
+                    "more than one input file" l2s-die
                 else
                     input a @ !
                 end
@@ -33978,7 +34130,7 @@ word main
             i i @ 1 + !
         end
         take @ 0 != take @ 7 != and take @ 8 != and if
-            "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" die
+            "an option without its argument (-I, -D, -o, -l, -L, --artifact, ...)" l2s-die
         end
         opt-clean @ if clean-temp end
         opt-cov @ art-kind @ 0 != and if
@@ -34001,7 +34153,7 @@ word main
             out-path @ c@ '-' == out-path @ 1 + c@ 0 == and asm-out swap !
         end
         opt-cabi @ opt-lib @ not and if
-            "--c-abi requires --artifact shared, static, or obj" die
+            "--c-abi requires --artifact shared, static, or obj" l2s-die
         end
         events-stream-open
         input @ 0 != if
@@ -34009,7 +34161,7 @@ word main
             with a n in
                 a @ 0 0 sys-open
                 dup 0 < if
-                    "cannot open the input" die
+                    "cannot open the input" l2s-die
                 end
                 main-file nfiles @ files entry !
                 input-dirless a @ n @ "/" has-text? not !

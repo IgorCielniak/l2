@@ -1,6 +1,6 @@
 # Each construct l2s takes, its output compared with the program l2c builds
 # (tools/test_selfhost.py).
-import ../prims.sl
+import ../stdlib/stdlib.sl
 import out.sl
 import ../tests/out.sl
 import out.sl as o
@@ -75,9 +75,9 @@ word lits
     0xff putn sp 0b101 putn sp 0o17 putn sp 1_000_000 putn sp -7 putn sp +7 putn sp
     0xffffffffffffffff putn sp -0x10 putn cr
     'A' putn sp '\n' putn sp '\x41' putn sp '\'' putn sp '\\' putn sp 'é' putn sp '\0' putn sp '"' putn cr
-    "tab\there \"q\" back\\slash\n" puts
+    "tab\there \"q\" back\\slash\n" write_buf
     "multi
-line" puts cr
+line" write_buf cr
     "abc" drop "abc" drop == putn sp "abc" nip putn sp "" nip putn cr
 end
 
@@ -113,7 +113,7 @@ word goto-loop
 end
 
 word consts-and-inline
-    ten putn sp greeting puts
+    ten putn sp greeting write_buf
     3 4 plus putn sp
     21 twice putn sp
     -5 clamp0 putn sp 7 clamp0 putn sp
@@ -190,7 +190,7 @@ word c-calls
     { 5 3 9 1 }:4 dup 8 + 4 8 by-value.cb qsort
     8 + 4 for dup @ putn 8 + end drop
     sp 1.5 putn sp -0.1 putn sp 2.5e-3 putn sp 1_0.0e1_0 putn
-    o.cr
+    o.nl
 end
 
 word newer

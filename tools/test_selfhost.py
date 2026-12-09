@@ -1118,16 +1118,16 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
     def test_errors(self) -> None:
         """Programs l2c rejects: l2s's report is l2c's (the same words, codes,
         places, notes and helps)."""
-        prims = f"import {SELFHOST / 'prims.sl'}\n"
+        std = f"import {ROOT / 'stdlib' / 'stdlib.sl'}\n"
         texts = [
-            prims + "word main frob end\n",
-            prims + "word main 1 if 2\n",
-            prims + "word main break end\n",
-            prims + "word main 18446744073709551616 end\n",
-            prims + "word main 'ab' end\n",
-            prims + "word main 007 end\n",
-            prims + 'word main "a\\q" end\n',
-            prims + "word main '\\q' end\n",
+            std + "word main frob end\n",
+            std + "word main 1 if 2\n",
+            std + "word main break end\n",
+            std + "word main 18446744073709551616 end\n",
+            std + "word main 'ab' end\n",
+            std + "word main 007 end\n",
+            std + 'word main "a\\q" end\n',
+            std + "word main '\\q' end\n",
             "word f 1 end\ncompile-only\nword main f end\n",
             "word f 1 end\ncompile-only\nword main &f end\n",
             "word f frob end\nimmediate\nword main f end\n",

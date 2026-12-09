@@ -1,0 +1,86 @@
+
+FAIL integers (tests/general/testlib_failures.sl:15)
+  tests/general/testlib_failures.sl:16: assert= failed
+      2 2 + 5 assert=
+      expected: 5
+        actual: 4
+  tests/general/testlib_failures.sl:17: assert< failed
+      3 3 assert<
+          left: 3
+         right: 3
+
+FAIL lines (tests/general/testlib_failures.sl:20)
+  tests/general/testlib_failures.sl:21: assert-str= failed
+      "alpha\nbeta\ngamma\n" "alpha\nBETA\ngamma\ndelta\n" assert-str=
+      diff (- expected, + actual):
+        alpha
+      - BETA
+      + beta
+        gamma
+      - delta
+
+FAIL a word (tests/general/testlib_failures.sl:24)
+  tests/general/testlib_failures.sl:25: assert-str= failed
+      "hello warld" "hello world" assert-str=
+      expected: "hello world"
+        actual: "hello warld"
+                        ^ at byte 7
+
+FAIL crashes (tests/general/testlib_failures.sl:28)
+  tests/general/testlib_failures.sl:28: the test crashed: signal 11 (SIGSEGV)
+
+FAIL exits (tests/general/testlib_failures.sl:32)
+  tests/general/testlib_failures.sl:32: the test exited with status 7 before it ended
+
+FAIL loops (tests/general/testlib_failures.sl:37)
+  tests/general/testlib_failures.sl:37: the test ran past its time limit of 200 ms
+
+FAIL leaves values (tests/general/testlib_failures.sl:41)
+  tests/general/testlib_failures.sl:41: the test left 2 values on the data stack
+
+FAIL takes a value (tests/general/testlib_failures.sl:45)
+  tests/general/testlib_failures.sl:45: the test took 1 value from the data stack that it was not given
+
+XPASS passes unexpectedly (tests/general/testlib_failures.sl:50)
+  tests/general/testlib_failures.sl:50: the test passed, but it is marked @xfail
+
+FAIL gives up (tests/general/testlib_failures.sl:54)
+  tests/general/testlib_failures.sl:55: the fixture is missing
+
+FAIL prints (tests/general/testlib_failures.sl:59)
+  tests/general/testlib_failures.sl:62: assert= failed
+      1 0 assert=
+      expected: 0
+        actual: 1
+  stdout:
+    to stdout
+  stderr:
+    to stderr
+
+FAIL small numbers (tests/general/testlib_failures.sl:65)
+  tests/general/testlib_failures.sl:65: property falsified after 1 of 100 cases (seed 3, shrunk in 12 steps)
+      input: 1000
+  tests/general/testlib_failures.sl:66: assert< failed
+      1000 assert<
+          left: 1000
+         right: 1000
+
+FAIL short strings (tests/general/testlib_failures.sl:69)
+  tests/general/testlib_failures.sl:69: property falsified after 1 of 100 cases (seed 3, shrunk in 8 steps)
+      input: "aaaaa"
+  tests/general/testlib_failures.sl:70: assert<= failed
+      nip 4 assert<=
+          left: 5
+         right: 4
+
+FAIL code that does not fail (tests/general/testlib_failures.sl:73)
+  tests/general/testlib_failures.sl:74: assert-raises failed
+      assert-raises ( 1 drop )
+      expected the code to fail (a signal or a nonzero exit status)
+      the code returned normally
+  tests/general/testlib_failures.sl:75: assert-exits failed
+      2 assert-exits ( 3 exit )
+      expected the code to exit with status 2
+      the code exited with status 3
+
+1 passed, 13 failed, 1 xpassed (seed 3)

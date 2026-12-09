@@ -1,0 +1,5 @@
+{
+  "description": "the runner of test.sl runs tests at the same time, each in its own process: six tests meet in shared memory, and one crashing does not stop the others",
+  "env": {"L2TEST_OPTS": "-v --no-timing -j 6"},
+  "expected_exit": 1
+}

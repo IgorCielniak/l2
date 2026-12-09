@@ -1,0 +1,5 @@
+{
+  "description": "the test runner of test.sl, with tests that pass: suites and fixtures, rows, properties, output checks, checks of failing code and the modifiers, a line per test (the pattern * selects every test and keeps the case out of --leak-check runs: the runner does not free its tables)",
+  "env": {"L2TEST_OPTS": "-v --no-timing -j 2 --seed 7"},
+  "args": ["*"]
+}

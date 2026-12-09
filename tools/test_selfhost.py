@@ -1070,7 +1070,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
 
     def test_macro_preview(self) -> None:
         """--macro-preview prints each macro expansion (a macro of text, a
-        const, a macro of code) as l2c's, and --macro-profile reports each
+        const, a macro of code, one named in a macro's body, which runs with
+        it) as l2c's, and --macro-profile reports each
         macro's expansions and tokens (stderr, stdout or a file; its times
         and the order of rows its times decide are the clock's)."""
         tmp = Path(tempfile.mkdtemp())
@@ -1105,6 +1106,35 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                         self.assertEqual(profile(act), profile(exp))
                     self.assertEqual("[info] wrote macro profile to" in actual.stdout,
                                      "[info] wrote macro profile to" in expected.stdout)
+        # (a macro named in a macro's body runs when the body does, as l2c's:
+        # its arguments read from the input then, its text the body's output)
+        (tmp / "nested.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            macro pair (a b) `$a $b +` emit ;
+            macro gen0 () `100` emit ;
+            macro gen1 (x) `$x 1000 +` emit ;
+            macro dbl (x) 0 drop `$x $x +` emit ;
+            macro cm0 () 0 drop `200` emit `1 +` emit ;
+            macro outer1 () pair ;
+            macro outer2 () gen0 `5 +` emit ;
+            macro outer3 () gen1 ;
+            macro outer4 () dbl ;
+            macro outer5 () cm0 `5 +` emit ;
+            macro outer6 () 1 if pair end ;
+            macro outer7 () `1` emit dbl `+` emit ;
+            word main
+                outer1 3 4 puti cr outer2 puti cr outer3 7 puti cr outer4 5 puti cr
+                outer5 puti cr outer6 6 7 puti cr outer7 8 puti cr 0
+            end
+            """))
+        expected = subprocess.run([str(L2C), "nested.sl", "--no-cache", "--macro-preview", "-o", "nested_c"], cwd=tmp,
+                                  capture_output=True, text=True)
+        actual = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "nested.sl", "--macro-preview",
+                                 "-o", "nested_s"], cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(preview(actual.stderr), preview(expected.stderr))
+        runs = [subprocess.run([str(tmp / exe)], capture_output=True, text=True).stdout for exe in ("nested_c", "nested_s")]
+        self.assertEqual(runs[1].split(), ["7", "105", "1007", "10", "206", "13", "17"])
+        self.assertEqual(runs[1], runs[0])
 
     def test_optimizer(self) -> None:
         """l2c's optimizer: the asm snapshots of the peephole's tests are
@@ -1135,7 +1165,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             word h 5 match [1] => 2 [_] => 3 end end
             word k [ 1 2 ] drop begin 1 again end
             word w while 1 do 2 drop end 3 for break end end
-            word tw 3 sq puti end
+            word tw 3 sq puti end noinline
             word main 3 sq puti cr sum3 puti cr tw cr 0 end
             """), encoding="utf-8")
         stdlib = ["-I", str(ROOT / "stdlib")]
@@ -1153,8 +1183,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         def body(text: str, word: str) -> str:
             return text.split(f"\nw_{word}:\n", 1)[1].split("\nw_", 1)[0]
 
-        # (a jmp in tail position, as l2c's at each level, and the copy of
-        # sq, not at -O0)
+        # (a jmp in tail position, as l2c's at each level, tw noinline so
+        # that it is called and written, not copied into main and left
+        # out; and the copy of sq, not at -O0)
         self.assertIn("    jmp w_puti", body(outputs[""], "tw"))
         self.assertIn("    jmp w_puti", body(outputs["-O0"], "tw"))
         self.assertNotIn("call w_sq", body(outputs[""], "main"))
@@ -1196,6 +1227,71 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("unknown option: --dump-cfg", result.stderr)
+
+    def test_dce(self) -> None:
+        """Dead code is left out as l2c leaves it out: a word main does not
+        reach is not written (nor one every call of which was copied
+        inline), a word reached (called, through a word pointer, by an
+        :asm body's call, kept by preserve) is; --no-dce keeps every word;
+        the words written are l2c's and dce.eliminate names those left out,
+        after the optimizer's passes, as l2c's."""
+        work = self.tmp / "dce"
+        work.mkdir(exist_ok=True)
+        (work / "dce.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            word unused 1 2 + puti cr end
+            word unused_too unused end
+            word used 40 + end noinline
+            word tiny 1 + end
+            word pointed 7 end
+            word asm_called 5 end
+            :asm calls_it {
+                call w_asm_called
+            } ;
+            preserve word kept 3 end
+            word main 2 used tiny puti cr &pointed call puti cr calls_it puti cr 0 end
+            """), encoding="utf-8")
+        stdlib = ["-I", str(ROOT / "stdlib")]
+        labels = re.compile(r"^(w_\S+):", re.M)
+
+        def words(compiler: list, *options: str, cwd: Path = work, name: str = "dce.sl") -> set:
+            result = subprocess.run([*compiler, *ASM_STDOUT, name, *options], cwd=cwd, capture_output=True,
+                                    text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return set(labels.findall(result.stdout))
+
+        l2s = [str(self.boot.stage1), *stdlib]
+        written = words(l2s)
+        for name in ("main", "used", "pointed", "asm_called", "kept"):
+            self.assertIn(f"w_{name}", written)
+        for name in ("unused", "unused_too", "tiny", "calls_it"):
+            self.assertNotIn(f"w_{name}", written)
+        self.assertEqual(written, words([str(L2C), "--no-cache"]))
+        every = words(l2s, "--no-dce")
+        self.assertTrue({"w_unused", "w_unused_too", "w_tiny"} <= every)
+        result = subprocess.run([*l2s, "--run", "dce.sl", "-o", "dce"], cwd=work, capture_output=True, text=True)
+        self.assertEqual(result.stdout.splitlines()[-3:], ["43", "7", "5"], result.stderr)
+        # (the words of test programs: l2c's)
+        for cwd, name in ((ROOT / "tests", "hashmap.sl"), (ROOT / "tests" / "general", "callback_narrow.sl"),
+                          (ROOT / "tests" / "general", "inline_preserve.sl"),
+                          (ROOT / "tests" / "optimizer", "peephole_words.sl"),
+                          (ROOT / "tests" / "general", "else_if_chains.sl")):
+            with self.subTest(words=name):
+                expected = words([str(L2C), "--no-cache"], cwd=cwd, name=name)
+                actual = words([*l2s, "-I", str(ROOT)], cwd=cwd, name=name)
+                self.assertEqual(actual - {"w_syscall"}, expected - {"w_syscall"})
+
+        def eliminated(compiler: list, cwd: Path, name: str) -> list:
+            out = work / "dce.jsonl"
+            subprocess.run([*compiler, name, "--no-artifact", "--events-stream", str(out), "--events-filter",
+                            "dce.*"], cwd=cwd, capture_output=True, text=True)
+            return [json.loads(line)["payload"] for line in out.read_text().splitlines()]
+
+        for cwd, name in ((work, "dce.sl"), (ROOT / "tests", "core_bitops.sl"), (ROOT / "tests", "arr_dynamic.sl")):
+            with self.subTest(events=name):
+                expected = eliminated([str(L2C), "--no-cache"], cwd, name)
+                self.assertTrue(expected)
+                self.assertEqual(eliminated([*l2s, "-I", str(ROOT)], cwd, name), expected)
 
     def test_preview(self) -> None:
         """--preview prints l2c's report: the compile-time code the parse ran
@@ -1408,24 +1504,36 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
 
     def test_eval_library(self) -> None:
-        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh):
+        """l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh
+        with --library-dce: what its entries reach, not l2s's command line):
         stdlib/eval.sl's words in a program l2s links it into (the results on
         the caller's stack, the program's words and the eval's called both
         ways, definitions kept, an error returned, an eval in eval'd code,
-        evals from two threads), and libl2's C API (contexts, the sandbox,
-        threads) in libl2s.so."""
+        evals from two threads), eval'd code optimized (folded, words copied
+        inline, across evals) with the results of the code as written, and
+        libl2's C API (contexts, the sandbox, threads) in libl2s.so."""
         lib = self.tmp / "libl2s"
         built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh")], cwd=ROOT, capture_output=True,
                                text=True, env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
         self.assertEqual(built.returncode, 0, built.stderr)
         # (the stdlib's exit under the library's own is no news)
         self.assertNotIn("[note]", built.stderr)
+        # (built with --library-dce: the words its entries reach, not l2s's
+        # command line, so smaller than l2s)
+        symbols = subprocess.run(["nm", str(lib / "libl2s.so")], capture_output=True, text=True, check=True).stdout
+        names = {line.split()[-1] for line in symbols.splitlines() if line.split()[-1].startswith("w_")}
+        self.assertIn("w_cevalc", names)
+        self.assertIn("w_libjit", names)
+        self.assertNotIn("w_main", names)
+        self.assertLess((lib / "libl2s.so").stat().st_size, self.boot.stage1.stat().st_size * 9 // 10)
         (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             import eval.sl
             import threads.sl
 
-            word twice 2 * end
+            # (preserve: in the word table though main does not call it, as
+            # l2c keeps only the words main reaches)
+            preserve word twice 2 * end
 
             # n -- sum: twenty evals, each of the thread's own text
             word worker
@@ -1480,6 +1588,41 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             self.assertIn("<eval>:1:3", run.stderr)
             self.assertNotIn("[warn]", run.stderr, option)
             self.assertNotIn("[note]", run.stderr, option)
+        # (eval'd code goes through l2s's optimizer: its words folded and
+        # copied into the code after them, an earlier eval's too, and the
+        # results those of the code as written)
+        (self.tmp / "evopt.sl").write_text(textwrap.dedent("""\
+            import stdlib.sl
+            import eval.sl
+
+            word main
+                "word sq2 dup * end 9 sq2 1 +" eval drop puti cr
+                "word f 1 2 + swap drop end 5 f" eval drop puti cr
+                "6 sq2" eval drop puti cr
+                "word fact dup 1 > if dup 1 - fact * end end 10 fact" eval drop puti cr
+                "word cnt 0 swap for 1 + end end 1000 cnt" eval drop puti cr
+                "word m match [1] => 10 [2] => 20 [_] => 30 end end 2 m" eval drop puti cr
+                "word w with a b in a @ b @ - end end 50 8 w" eval drop puti cr
+                "word sq2 1 + end 9 sq2" eval drop puti cr
+                "word bad nosuch end" eval puti cr
+                "word bad 5 end bad" eval drop puti cr
+                "word g 7 end g" eval drop puti cr
+                0
+            end
+            """))
+        compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evopt.sl", "--source-embed",
+                                   "-o", "evopt"], cwd=self.tmp, capture_output=True, text=True, env=env)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        run = subprocess.run([str(self.tmp / "evopt")], capture_output=True, text=True, timeout=120,
+                             env={**os.environ, "L2S_EVAL_ASM": "1"})
+        self.assertEqual((run.returncode, run.stdout.split()),
+                         (0, ["82", "3", "36", "3628800", "1000", "20", "42", "10", "0", "5", "7"]))
+
+        def eval_word(name: str) -> str:
+            return run.stderr.split(f"\nw_{name}:\n", 1)[1].split("\nw_", 1)[0].split("\nsection", 1)[0]
+        self.assertEqual(eval_word("f").split(), ["mov", "rax,", "0x0000000000000003", "mov", "[r12],", "rax", "ret"])
+        self.assertNotIn("w_sq2", eval_word("__l2s_top_1"))
+        self.assertNotIn("w_sq2", eval_word("__l2s_top_3"))
         exe = self.tmp / "ctx_threads"
         subprocess.run(["cc", "-o", str(exe), str(ROOT / "tools" / "c_api" / "ctx_threads.c"), f"-I{ROOT / 'libs'}",
                         str(lib / "libl2s.so"), f"-Wl,-rpath,{lib}", "-ldl", "-lpthread"], check=True)

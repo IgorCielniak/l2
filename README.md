@@ -1294,8 +1294,8 @@ compile-time code left it. Eval'd code may itself call `eval`, `eval_env` or
 
 The self-hosted compiler has a library with the same C API, `libl2s`
 (`bash tools/build_libl2s.sh` builds `build/libl2s.a` and `build/libl2s.so` from
-[selfhost/libl2s.sl](selfhost/libl2s.sl)): it compiles eval'd code with l2s into
-memory and runs it natively, and an L2 program built by l2s uses it through
+[selfhost/libl2s.sl](selfhost/libl2s.sl)): it compiles eval'd code with l2s and
+its optimizer into memory and runs it natively, and an L2 program built by l2s uses it through
 [stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-file`, `eval-ok?`, `compile-word`,
 `jit-asm`), l2s linking it in. `python3 test.py --libl2 l2s` runs the tests that
 use eval against it; see [selfhost/README.md](selfhost/README.md).

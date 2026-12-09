@@ -63,7 +63,7 @@ end
 compile-only
 compile-time lib-ext-decl
 
-:asm lib-ext-externs {
+preserve :asm lib-ext-externs {
     extern dlsym:weak
     extern l2_word_table:weak
     extern l2_source_embed:weak
@@ -96,6 +96,15 @@ inline :asm fflush-fn { lea rax, [rel lib_vars + 112]
     sub r12, 8
     mov [r12], rax
 } ;      # libc's fflush (0: not looked for yet, -1: none)
+inline :asm ev-asm-out { lea rax, [rel lib_vars + 120]
+    sub r12, 8
+    mov [r12], rax
+} ;      # L2S_EVAL_ASM set when the session was made
+inline :asm ev-plain { lea rax, [rel lib_vars + 128]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the session's own text read: its code written as
+                                        # it is read, not optimized
 
 # The session's cells (l2s's variables: a context has its own)
 inline :asm lib-ready { lea rax, [rel l2s_vars + 0x2840]
@@ -284,14 +293,11 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 
 # ---- The labels earlier evals placed (a hash table) ------------------------
 
-# a n -- h
+# a n -- h: FNV-1a, its high bits folded in (names that differ in their
+# last digit far apart in the table)
 word st-hash
-    with a n in
-        5381
-        n @ for
-            33 * a @ n @ + r@ - c@ +
-        end
-    end
+    0xcbf29ce484222325 -rot fnv-bytes
+    dup 32 shr bxor 0x9e3779b97f4a7c15 * dup 29 shr bxor
 end
 
 # a n -- slot: the name's slot (a free one: its name 0)
@@ -351,7 +357,8 @@ word st-grow
 end
 
 # --: the labels the text just assembled placed (not the local ones, nor
-# the L_ labels of blocks, which no later eval names)
+# the L_ labels of blocks or the eval's own run and top-level words, which
+# no later eval names)
 word st-harvest
     oa-syms 8 + @ 64 /
     with cnt in
@@ -364,7 +371,8 @@ word st-harvest
                         e @ @ oa-names @ + e @ 8 + @
                         with a n in
                             a @ n @ "." has-text? not
-                            n @ 2 > if a @ 2 "L_" s= not else 1 end and if
+                            n @ 2 > if a @ 2 "L_" s= not else 1 end and
+                            a @ n @ ev-own-label? not and if
                                 i @ oa-addr dup -1 != if a @ n @ rot 1 st-put else drop end
                             end
                         end
@@ -373,6 +381,16 @@ word st-harvest
                 i i @ 1 + !
             end
         end
+    end
+end
+
+# a n -- flag: an eval's run label or a top-level word's (__l2s_run_N,
+# w___l2s_top_N)
+word ev-own-label?
+    with a n in
+        n @ 10 > if a @ 10 "__l2s_run_" s= if 1 ret end end
+        n @ 12 > if a @ 12 "w___l2s_top_" s= if 1 ret end end
+        0
     end
 end
 
@@ -522,6 +540,11 @@ word lib-getenv
     end
 end
 
+# a n -- value: l2s's own (L2_OPT_DISABLE, the cache's place) as
+# lib-getenv's, chosen over l2s's by its priority
+priority 1
+word env-value lib-getenv end
+
 # --: the directories imports are looked for in: the L2 tree's (L2_ROOT,
 # else the one the library was built from) and its stdlib/
 word lib-dirs
@@ -549,9 +572,8 @@ word lib-init
     lib-ready 1 !
     lib-heap-init
     lg-lim 0x1800000 !
-    # (an eval's code written as it is read: l2s's op lists and their
-    # passes are a whole program's, run once it is read)
-    rc-off 1 !
+    # (the words of every eval stay for the evals after it: none left out)
+    no-dce 1 !
     out-fd 1 !
     rec-limit 8 !
     nseps -1 !
@@ -565,6 +587,7 @@ word lib-init
     dup 120 + syscall-body ct-str !
     publish
     lib-dirs
+    ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
     file 0 !
     0 0x80000 3 0x22 -1 0 syscall.mmap top-list swap !
     st-grow
@@ -606,9 +629,13 @@ end
 # program's own words as native code (l2_word_table: a call of each the
 # session does not have)
 word lib-prelude
-    # (the session's own text is not a sandboxed eval's)
+    # (the session's own text is not a sandboxed eval's, and its code is
+    # written as it is read, without the optimizer's passes: they would make
+    # the first eval half as long again)
     sandbox @ sandbox 0 !
+    ev-plain 1 !
     lib-prelude-text
+    ev-plain 0 !
     sandbox swap !
 end
 
@@ -675,6 +702,7 @@ end
 word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
+    ev-plain @ rc-off swap !
     &lib-compile-body lib-try
     dup if
         ev-failed 0 !
@@ -696,6 +724,9 @@ word lib-compile-body
     top-cnt 0 !
     ndefs base-ndefs @ !
     pushed -1 !
+    # (the text's definitions' ops, made as it is read, are its code once
+    # it is read: the optimizer's passes over them, as over a program's)
+    rc-ns 0 ! rc-from nwords @ !
     "default rel" say
     "section .text" say
     top-eval 1 !
@@ -703,9 +734,10 @@ word lib-compile-body
     top-eval 0 !
     compile-tail
     dg-errs @ 0 > if dg-finish end
+    m-on @ rc-assemble-at rc-off 0 !
     ev-check-refs
     ev-check-taints
-    rename-labels
+    m-nwords @ rename-labels-from
     ev-epilogue
     ev-assemble
     ev-commit
@@ -730,7 +762,7 @@ end
 # --: the text's words its top-level code reaches that use a compile-only
 # word: errors, as l2s's for the words main reaches
 word ev-check-taints
-    reached nwords @ 0 fill-bytes
+    reached m-nwords @ + nwords @ m-nwords @ - 0 memset_bytes
     top-cnt @ for
         top-list @ top-cnt @ r@ - 8 * + @ dict - 128 / reached + 1 c!
     end
@@ -743,7 +775,7 @@ word ev-check-taints
                 while i @ ncalls @ < do
                     i @ 24 * cl-tab +
                     with c in
-                        reached c @ @ dict - 128 / + c@ if
+                        c @ @ dict - 128 / dup m-nwords @ >= if reached + c@ else drop 0 end if
                             c @ 8 + @ c @ 16 + @ find-name
                             with t in
                                 t @ 0 != if t @ dict - 128 / m-nwords @ >= else 0 end if
@@ -822,9 +854,13 @@ word ev-epilogue
         "alignb 16" say
         "B" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
     end
-    "%define DSTK_BYTES 8388608" say
-    "%define RSTK_BYTES 8388608" say
-    "%define PRINT_BUF_BYTES 128" say
+    # (the runtime's sizes, for code that names them: a %define makes the
+    # assembler read each line for it)
+    ct-pre-n @ m-ctpre @ > obuf @ m-on @ + on @ m-on @ - "_BYTES" has-text? or if
+        "%define DSTK_BYTES 8388608" say
+        "%define RSTK_BYTES 8388608" say
+        "%define PRINT_BUF_BYTES 128" say
+    end
     ct-pre-n @ m-ctpre @ > if
         "section .text" say
         ct-pre m-ctpre @ + ct-pre-n @ m-ctpre @ - type
@@ -841,7 +877,7 @@ word ev-assemble
     with ta tn org room ores in
         oa-resolver &lib-resolve !
         # (L2S_EVAL_ASM set: the assembly written to stderr)
-        "L2S_EVAL_ASM" lib-getenv if 2 ta @ tn @ write-all end
+        ev-asm-out @ if 2 ta @ tn @ write-all end
         ta @ tn @ org @ org @ room @ oa-flat
         oa-resolver ores @ !
         dup 0 == if
@@ -861,7 +897,7 @@ word ev-assemble
             0 0 ct-tb s @ + ct-tb-n @ s @ - 0 oa-sym-look
             ct-tb-n s @ !
             dup 0 < if drop 0 else oa-addr end
-            oa-free
+            # (the assembler's buffers kept for the next eval)
             len @ code-take drop
         end
     end
@@ -919,6 +955,7 @@ word ev-rollback
     data-done @ m-ctdata @ > if data-done m-ctdata @ ! end
     bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
     nrefs m-nrefs @ ! ncalls m-ncalls @ ! nalias m-nalias @ !
+    ev-rc-rollback
     dg-errs 0 ! dg-warns 0 ! dg-n 0 !
     mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 !
     cur-def 0 ! in-rword 0 ! wdepth 0 ! lst-n 0 ! tail-n 0 !
@@ -928,6 +965,29 @@ word ev-rollback
     ct-sp ct-stack ! ct-floor ct-stack !
     ct-rp ct-rstack ! ct-lp ct-lstack !
     file 0 !
+end
+
+# --: the ops of the definitions the failed eval made dropped (their
+# entries are the next eval's), the definition being read none
+word ev-rc-rollback
+    rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
+    rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
+    m-nwords @
+    with i in
+        while i @ rc-dcap @ < do
+            rc-defs @ i @ 16 * +
+            dup @ dup if hfree else drop end
+            dup 0 ! 8 + 0 !
+            i i @ 1 + !
+        end
+        rc-info @ if
+            i m-nwords @ !
+            while i @ rc-icap @ < do
+                rc-info @ i @ 8 * + 0 !
+                i i @ 1 + !
+            end
+        end
+    end
 end
 
 # a n target mode -- sp: an eval of the text on the stack at target (mode
@@ -1150,7 +1210,9 @@ end
 # with the program's own stacks.  The C functions take the lock (one eval
 # at a time, from any thread; again by the thread holding it), set up
 # stacks of the library's own unless an eval is running (a nested one runs
-# on the stacks it is called on), and call the L2 words.
+# on the stacks it is called on), and call the L2 words.  They are the
+# library's roots (preserve): built with --library-dce, it has the words
+# they reach, not l2s's command line.
 
 # a n target mode -- sp, from C: the lock taken, depth counted
 word cevalc
@@ -1166,7 +1228,7 @@ word ctxevalc
     ev-depth ev-depth @ 1 - !
 end
 
-:asm lib-c-entries {
+preserve :asm lib-c-entries {
     ret
 
 ; the lock: recursive, by thread id (rax, rcx and r11 changed)

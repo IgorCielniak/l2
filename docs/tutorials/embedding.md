@@ -268,8 +268,11 @@ bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfh
 It compiles eval'd text with l2s itself into memory and runs it as native code,
 so a loop in eval'd code runs as fast as a compiled program's (libl2 runs it in its
 compile-time VM); the first eval starts the session (about 30 ms: the stdlib is
-compiled), and each eval after it costs some tens of microseconds. An L2 program
-built by l2s imports `stdlib/eval.sl`, and l2s links `build/libl2s.a` into it:
+compiled), and each eval after it costs some tens of microseconds. Eval'd code
+goes through l2s's optimizer (folding, inlining small words, an earlier eval's
+too, tail jumps, the asm pass), and the library has only the words its entry
+points reach (`--library-dce`), not l2s's command line. An L2 program built by
+l2s imports `stdlib/eval.sl`, and l2s links `build/libl2s.a` into it:
 
 ```l2
 import stdlib.sl
@@ -289,6 +292,7 @@ end
 `compile-word` compiles a text without running it (its code for `call`), and
 `jit-asm` assembles x86-64 text with l2s's own assembler. Definitions stay from one
 eval to the next, the program's words are there when it is built with
-`--source-embed` or `--word-table`, eval'd code may import `eval.sl` and eval in
+`--source-embed` or `--word-table` (the table has the words `main` reaches, as
+l2c's, and the `preserve` ones), eval'd code may import `eval.sl` and eval in
 turn, and evals from several threads run one at a time. (The block above is only
 compiled by the documentation tests.)

@@ -117,6 +117,18 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   names, so `tools/test_optimizer_mutation.py --compiler PATH` runs on l2s.
   Without the stack cache (or with `--no-peephole` or `--no-auto-inline`) the
   code of each op is l2c's code of it with the cache off.
+- Dead code is left out as l2c leaves it out, in every build: only the words
+  `main` reaches (and the program's own `_start` and the `preserve` words),
+  through the calls of their bodies as the optimizer leaves them, the words
+  they point to and the names after `call` in `:asm` bodies, are written; of
+  those, a word nothing names any more (every call of it copied inline) is
+  dropped too.  `--no-dce` writes every word; so do a library (`--artifact
+  shared|static|obj`) and a program without `main`, unless `--library-dce`
+  (l2s's own) leaves out of a library the words its `preserve` words do not
+  reach (every `w_` label an `:asm` body names counts, a `lea` of a word's
+  address too; `main` and `_start` are no roots), as `libl2s` is built.
+  A program built with `--word-table` has the words `main` reaches in its
+  table, as l2c's: eval'd code calls the others when they are `preserve`.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   are taken and ignored; `--dump-cfg` is l2c's alone (l2s refuses it).
 - `-h`, `--help` lists them all.
@@ -155,7 +167,10 @@ l2c l2s_min.sl -o l2s_min
   layouts, arrays, nested `struct NAME` fields), and the words l2c makes for them.
 - **Macros:** a macro whose body is a quotation it emits,
   ``macro NAME (P ...) `... $P ...` emit ;``, read as if the expansion were in the
-  source; and a macro whose body is code, run in the compiler (below).
+  source; and a macro whose body is code, run in the compiler (below). A macro
+  named in a macro's body runs when that body does, as l2c's: its arguments
+  are read from the input then, and what it gives is the running macro's
+  output.
 - **Compile-time code:** words marked `immediate` (run where the parser meets them)
   or `compile-only`, macros of code, `$( CODE )` in quotations and `compile-time NAME`
   run in a compile-time VM of l2s's own. A body is compiled to operations the first
@@ -233,19 +248,40 @@ and l2s links `build/libl2s.a` beside its own directory into it (`L2S_LIB` names
 another). `python3 test.py --compiler selfhost/l2s --libl2 l2s` runs the tests
 that use eval against it (all 38 pass), with and without `--ct-run-main`.
 
-What it costs, against libl2 (a C host, `l2_eval_ex`): the first eval 30 ms (the
-stdlib compiled; libl2 0.2 ms), an eval of `1 2 +` 63 us (3 us), a loop of 10^8
-additions in eval'd code 0.19 s (libl2's compile-time VM: 12.2 s).
+Eval'd code goes through l2s's optimizer as a program's does: each eval's
+definitions and top-level code, once the text is read, get the op passes
+(folding, the peephole rules, loop unrolling), the auto-inlining of small words
+(an earlier eval's words too), tail jumps and the asm pass; the labels the
+passes rename and the places of the words written are those of the eval's own
+words. The session's own text (the stdlib, the program's with
+`--source-embed`, the word table's stubs) is compiled as it is read, without
+them: the first eval would take half as long again for code eval'd text
+mostly calls. The library is built with `--library-dce`: its roots are its C
+and L2 entry points (`preserve`), so it has the words they reach and not l2s's
+command line (`libl2s.so` 2.5 MB, 3.3 MB with every word; 1,500 words of
+3,000).
 
-The library carries all of l2s, its command line included (3 MB): l2s writes
-every word it compiles, the words `main` does not reach too (it marks them for
-its checks and events only), so a library cannot leave out what its entries do
-not reach. A text's top-level code runs after the whole text is compiled, not
-form by form, and a `ret` in a `for` loop of eval'd code drops the loop's
-counter (as libl2's compile-time VM does; a program's `ret` leaves it, as l2c's
-native code does). Eval'd code is written as it is read, without the
-optimizer's passes (they run over a whole program once it is read); the
-library's own code has them.
+What it costs, against libl2 (a C host calling `l2_eval_ex`, 3,000 evals each):
+
+| | libl2s | libl2 |
+|---|---|---|
+| the first eval (the session made) | 27 ms | 0.3 ms |
+| `1 2 +` | 37 us | 3 us |
+| `7 sq` (`sq` an earlier eval's) | 62 us | 2.5 us |
+| a definition | 49 us | 4.5 us |
+| a loop of 10^8 additions | 0.15 s | 9.2 s |
+
+An eval's cost no longer grows with the evals before it (the labels of the
+eval's own words renamed, not the whole dictionary's; an eval's run and
+top-level labels not kept for the next). What is left is l2s's own work on
+the eval's text: reading it (a sixth to a quarter of it), the optimizer's
+passes (a third to a half; the asm pass alone some 10 us) and the assembler (a
+third).
+
+A text's top-level code runs after the whole text is compiled, not form by
+form, and a `ret` in a `for` loop of eval'd code drops the loop's counter (as
+libl2's compile-time VM does; a program's `ret` leaves it, as l2c's native code
+does).
 
 ## Performance
 
@@ -324,8 +360,8 @@ unquotes, `main` run by `--ct-run-main`, and the ends an error unwinds before
 it is dispatched, begun again when a handler resumes in place),
 `compile.begin` (with the bytes of l2c's text of the input: its preprocessor
 lines and a `cimport`'s declarations), the optimization passes' markers,
-`dce.eliminate` (the words main does not reach; l2c's peephole pass makes some
-reachable, so they agree with `-O0`), `emit.section` and `word.compile.end` of
+`dce.eliminate` (the words main does not reach, once the optimizer's passes
+have run, as l2c's), `emit.section` and `word.compile.end` of
 each word emitted, in l2c's order (a word compile-time code registered at its
 registration, a struct's words, an inline word kept by `preserve` or whose
 address is taken; the sizes are those of l2s's assembly), stopped at a word
@@ -479,8 +515,11 @@ l2c's `--dump-cfg` is not l2s's.
   examples with an output, and the `*.asm.require` lines of the tests.
 - what l2s builds with nasm, ld and ar (a program, an object, libraries, `--run`).
 - the library (`test_eval_library`): `stdlib/eval.sl`'s words in a program l2s
-  links `libl2s.a` into, and libl2's C API in `libl2s.so` (contexts, the sandbox,
-  threads).
+  links `libl2s.a` into, eval'd code optimized with the results of the code as
+  written, the library's words those its entries reach (no `main`, smaller than
+  l2s), and libl2's C API in `libl2s.so` (contexts, the sandbox, threads).
+- dead code (`test_dce`): the words written and left out, and `dce.eliminate`,
+  as l2c's.
 - `--backend native`: programs built with the own assembler run as nasm's, their
   objects have nasm's sections and relocations, the cases that go to nasm say
   why, and l2s builds itself with it.

@@ -8086,7 +8086,16 @@ word add-ref
     tok @ tok-len @ call-add
 end
 
-# addr n --: a call of the name by the definition being parsed
+# i --: call i (cl-tab) is an op 7 of the definition's ops: its caller's
+# entry with bit 0 set (mark-reached follows the ops, which the optimizer
+# may change, for it)
+word op-call-mark
+    dup ncalls @ >= rc-mute @ or rc-cur @ cur-def @ != or if drop ret end
+    24 * cl-tab + dup @ 1 bor !
+end
+
+# addr n --: a call of the name by the definition being parsed (its
+# caller's entry, bit 0 set when the call is an op: see op-call-mark)
 word call-add
     cur-def @ 0 == if
         2drop ret
@@ -8232,8 +8241,6 @@ word s<
     end
 end
 
-# --: the words main reaches marked (every word, without main, in a
-# library, or with --no-dce)
 # entry -- entry2: the inline word of its name defined before it (0: none)
 word shadowed-inline
     0
@@ -8248,63 +8255,6 @@ word shadowed-inline
             end
         end
         r @
-    end
-end
-
-word mark-reached
-    reached nwords @ 0 fill-bytes
-    "main" find-name
-    with m in
-        m @ 0 == opt-lib @ or no-dce @ or if
-            reached nwords @ 1 fill-bytes ret
-        end
-        reached m @ dict - 128 / + 1 c!
-        # (a _start of the program's own is one too)
-        "_start" find-name dup if reached swap dict - 128 / + 1 c! else drop end
-        # (and the words kept whole, preserve: l2c's walk starts at them too)
-        0
-        with i in
-            while i @ nwords @ < do
-                i @ 128 * dict +
-                with e in
-                    e @ 112 + @ 512 band e @ 80 + @ 0 != and if reached i @ + 1 c! end
-                end
-                i i @ 1 + !
-            end
-        end
-        1
-        with more in
-            while more @ do
-                more 0 !
-                0
-                with i in
-                    while i @ ncalls @ < do
-                        i @ 24 * cl-tab +
-                        with c in
-                            reached c @ @ dict - 128 / + c@ if
-                                c @ 8 + @ c @ 16 + @ find-name
-                                with t in
-                                    # (an immediate word runs as it is
-                                    # read: no call, but its address)
-                                    t @ 0 != if t @ 112 + @ 0x1000001 band 1 != else 0 end if
-                                        reached t @ dict - 128 / + c@ not if
-                                            reached t @ dict - 128 / + 1 c!
-                                            # (an extern over an inline word: l2c
-                                            # walks the inline word's body)
-                                            t @ 112 + @ 0x400000 band if
-                                                t @ shadowed-inline dup if reached swap dict - 128 / + 1 c! else drop end
-                                            end
-                                            more 1 !
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                        i i @ 1 + !
-                    end
-                end
-            end
-        end
     end
 end
 
@@ -8338,14 +8288,15 @@ word emit-owner
             with j found cand in
                 while j @ ncalls @ < found @ not and do
                     j @ 24 * cl-tab +
-                    with c in
-                        c @ 8 + @ c @ 16 + @ e @ @ e @ 8 + @ s=
-                        c @ @ dup 0 != if dict - 128 / reached + c@ else drop 0 end and
-                        c @ @ e @ != and if
-                            c @ @ 32 + @ 2 != if
-                                cand c @ @ ! found 1 !
+                    dup 8 + @ over 16 + @ rot @ -2 band
+                    with ca cn c in
+                        ca @ cn @ e @ @ e @ 8 + @ s=
+                        c @ dup 0 != if dict - 128 / reached + c@ else drop 0 end and
+                        c @ e @ != and if
+                            c @ 32 + @ 2 != if
+                                cand c @ ! found 1 !
                             else
-                                cand @ 0 == if cand c @ @ ! end
+                                cand @ 0 == if cand c @ ! end
                             end
                         end
                     end
@@ -8730,7 +8681,7 @@ word emission-pass-events
     opt-nopass @ 4 band 0 == if
         "optimization.begin" "constant-fold" pass-event "optimization.end" "constant-fold" pass-event
     end
-    "main" find-name 0 == opt-lib @ or no-dce @ or if ret end
+    dce-on? not if ret end
     mark-reached
     # (from 1: not the built-in syscall)
     1
@@ -9728,8 +9679,12 @@ end
 # The labels of the definitions not seen: w_ becomes ? and a letter for
 # each earlier definition of the name (? first: never a register's or an
 # instruction's name, as Rax and Ret were).
-word rename-labels
-    nwords @ for
+word rename-labels 0 rename-labels-from end
+
+# i --: those of the definitions from entry i on (the library's eval: the
+# text's)
+word rename-labels-from
+    nwords @ swap - 0 max for
         nwords @ r@ - 128 * dict +
         with e in
             # (a definition renamed by compile-time code: its label too)
@@ -10188,7 +10143,8 @@ end
 
 # entry --: a call of the word (or what stands for it)
 word call-entry
-    with e in
+    ncalls @ swap
+    with ci e in
         e @ @ e @ 8 + @ call-add
         # (a tail jump leaves the word unchecked, as in l2c)
         rs-on @ if
@@ -10254,7 +10210,7 @@ word call-entry
             kind @ 2 >= if
                 # (copied where the program is written, from its ops)
                 kind @ 2 == if rc-st? if e @ rc-inline-ok? else 0 end else 0 end if
-                    e @ rc-word
+                    e @ rc-word ci @ op-call-mark
                     rc-mute rc-mute @ 1 + !
                     lg-mute lg-mute @ 1 + !
                     e @ expand-inline
@@ -10269,7 +10225,7 @@ word call-entry
                 ret
             end
         end
-        rc-st? if e @ rc-word ret end
+        rc-st? if e @ rc-word ci @ op-call-mark ret end
         e @ 16 + @ 0 != if
             e @ 16 + @ e @ 24 + @ inline-body ret
         end
@@ -12108,8 +12064,11 @@ word put-argument
     end
 end
 
-# entry --
-word expand-macro
+# entry --: a macro of text expanded: its text read next
+word expand-macro macro-text push-input end
+
+# entry -- start end: its arguments read, the text it gives (in the pool)
+word macro-text
     with e in
         # (expanded: kept after the parse)
         e @ 112 + dup @ 0x80000 bor !
@@ -12172,7 +12131,7 @@ word expand-macro
                     xm-on 0 !
                     xm-pub @ if e @ ta @ tn @ start @ pool-free @ t0 @ macro-event end
                 end
-                start @ pool-free @ push-input
+                start @ pool-free @
             end
         end
     end
@@ -17693,6 +17652,8 @@ end
 #   8 B*65536+N: pop N values into   16 I    for: pop the count; none, go
 #          locals B ... B+N-1                to I
 #                                    17 I    for's next turn: go to I
+#                                    29 E    run the macro E (in a
+#                                            macro's body)
 
 # op arg --
 word cg-op
@@ -18244,20 +18205,10 @@ word ct-word-ref
                 ct-token ret
             end
             kind @ 5 == if
-                # (in a macro's body, one of no parameters runs when the
-                # body does, adding its text to the body's output, as
-                # l2c's: its quotation emitted)
-                cg-params @ 0 != e @ 56 + @ @ 0 == and if
-                    tok @ tok-len @
-                    with ta tn in
-                        tok e @ 40 + @ 1 - ! tok-len e @ 48 + @ 2 + !
-                        ct-token
-                        tok "emit" drop ! tok-len 4 !
-                        ct-token
-                        tok ta @ ! tok-len tn @ !
-                    end
-                    ret
-                end
+                # (in a macro's body it runs when the body does, reading
+                # its arguments from the input then and adding its text to
+                # the body's output, as l2c's)
+                cg-params @ 0 != if 29 e @ dict - cg-op ret end
                 e @ expand-macro ret
             end
             # (the built-in of the name runs, unless the word's own
@@ -18277,6 +18228,8 @@ word ct-word-ref
             drop
             kind @ 6 == if
                 e @ 112 + @ 2 band if
+                    # (a macro of code in a macro's body: run with it)
+                    cg-params @ 0 != if 29 e @ dict - cg-op ret end
                     e @ ct-expand-macro ret
                 end
                 e @ 112 + @ 1 band if
@@ -23614,6 +23567,7 @@ word ct-run
                     [27] => ct-exec-wanted? if "__with_leave" ct-exec-begin ct-exec-end end
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
+                    [29] => arg @ dict + macro-run
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -25370,10 +25324,11 @@ word b-rename
     end
 end
 
-# --: the aliases' labels (NAME equ the entry's label)
+# --: the aliases' labels (NAME equ the entry's label), of the entries written
 word put-aliases
     nalias @ for
         aliases nalias @ r@ - 16 * +
+        dup 8 + @ 88 + @ 0 < if drop else
         with al in
             al @ @ str-text put-name " equ " type
             obuf @ al @ 8 + @ 88 + @ +
@@ -25384,18 +25339,26 @@ word put-aliases
             end
             nl
         end
+        end
     end
+end
+
+# entry -- flag: a C function chosen over earlier words of its name, its
+# label written for their callers (see put-extern-labels)
+word extern-label?
+    dup 32 + @ 7 == over 80 + @ 0 != and over 96 + @ 0 > and if 40 + @ 16 + @ 0 == else drop 0 end
 end
 
 # --: a C function chosen over earlier words of its name (a higher
 # priority): the code that called them by their label calls the function,
-# as in l2c (l2s calls a C function where it is used, so it has no label)
+# as in l2c (l2s calls a C function where it is used, so it has no label);
+# not when no code kept names it (see drop-unused)
 word put-extern-labels
     nwords @ for
         nwords @ r@ - 128 * dict +
         with e in
-            e @ 32 + @ 7 == e @ 80 + @ and e @ 96 + @ 0 > and if
-                e @ 40 + @ 16 + @ 0 == if
+            e @ extern-label? if
+                e @ dce-named? if
                     e @ @ e @ 8 + @ put-name ":" say
                     pushed -1 !
                     e @ put-extern-call
@@ -28834,6 +28797,7 @@ word long-option?
         a @ n @ "--run" s= if opt-run 1 ! 1 ret end
         a @ n @ "--help" s= if usage end
         a @ n @ "--no-dce" s= if no-dce 1 ! 1 ret end
+        a @ n @ "--library-dce" s= if opt-libdce 1 ! 1 ret end
         a @ n @ "--extern-runtime" s= if opt-rtx 1 ! 1 ret end
         a @ n @ "--no-cache" s= if
             1 ret
@@ -32372,8 +32336,9 @@ end
 # arguments), on a stack of its own; what it emits is read next
 word ct-invoke
     ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
-    xm-ct 0 !
-    with e args ofl osp oeb oargs odir xe xa xn xt in
+    ct-keep-out @
+    xm-ct 0 ! ct-keep-out 0 !
+    with e args ofl osp oeb oargs odir xe xa xn xt keep in
         emit-direct next-direct @ ! next-direct 0 !
         ct-floor ct-sp @ !
         ct-args args @ !
@@ -32386,25 +32351,32 @@ word ct-invoke
         dup if pv-stack pv-after swap ! end
         pv-snap swap !
         xa-n swap !
-        xe @ e @ == if
-            # (macro.expansion: the tokens it emitted)
-            ct-eb-base @
-            with s in
-                ct-eb-n @ s @ > if
-                    ct-eb s @ + ct-eb-n @ s @ - ct-str
-                    s @ ct-eb-n @ 2 pick 8 + eo-read
-                    ct-eb-n s @ !
-                    str-text over +
-                    with a en in
-                        e @ xa @ xn @ a @ en @ xt @ macro-event
-                        a @ en @ push-input
+        # (a macro run by a running macro's body: what it emitted is that
+        # one's output, told where it is)
+        keep @ xe @ e @ == and if
+            e @ xa @ xn @ ct-eb ct-eb-base @ + ct-eb ct-eb-n @ + xt @ macro-event
+        end
+        keep @ not if
+            xe @ e @ == if
+                # (macro.expansion: the tokens it emitted)
+                ct-eb-base @
+                with s in
+                    ct-eb-n @ s @ > if
+                        ct-eb s @ + ct-eb-n @ s @ - ct-str
+                        s @ ct-eb-n @ 2 pick 8 + eo-read
+                        ct-eb-n s @ !
+                        str-text over +
+                        with a en in
+                            e @ xa @ xn @ a @ en @ xt @ macro-event
+                            a @ en @ push-input
+                        end
+                    else
+                        e @ xa @ xn @ 0 0 xt @ macro-event
                     end
-                else
-                    e @ xa @ xn @ 0 0 xt @ macro-event
                 end
+            else
+                ct-eb-base @ ct-flush
             end
-        else
-            ct-eb-base @ ct-flush
         end
         ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
         emit-direct odir @ !
@@ -32455,6 +32427,24 @@ word ct-expand-macro
             nctx nctx @ 1 - !
         end
     end
+end
+
+# entry --: a macro named in a macro's body, run when the body runs (as
+# l2c's): its arguments read from the input then, and what it gives added
+# to the running macro's output
+word macro-run
+    dup 32 + @ 5 == if
+        macro-text
+        with s e in
+            s @ ct-eb ct-eb-n @ + e @ s @ - copy-bytes
+            ct-eb-n ct-eb-n @ e @ s @ - + !
+            ct-eb ct-eb-n @ + '\n' c!
+            ct-eb-n ct-eb-n @ 1 + !
+        end
+        ret
+    end
+    ct-keep-out 1 !
+    ct-expand-macro
 end
 
 # The words of the compiler's dictionary: a definition of each at the
@@ -36712,9 +36702,12 @@ word top-run
         last-entry @ lab-check
         last-entry @ 104 + @ 64 + cur @ !
         in-rword 0 !
-        checks-ret
-        "    ret" say
+        rc-st? if 15 0 0 rc-put else
+            checks-ret
+            "    ret" say
+        end
         last-entry @ checks-leave
+        rc-end
         # (a compile-only word it uses: an error once the text is read)
         ct-taint @ if
             last-entry @ dict - 128 / 48 * taints +
@@ -39287,9 +39280,12 @@ word rt-weak opt-lib @ if ":weak" type end nl end
 # After the program's words: syscall, the start (unless the program has its
 # own), the strings, and the stacks and buffers l2c's runtime has.
 word epilogue
+    # (--debug: code the compiler makes is <generated>, as l2c's: the source
+    # file's line sequence ends with its words)
+    opt-debug @ if "%line 1+1 \"<generated>\"" say end
     put-aliases
     put-extern-labels
-    put-syscall
+    dict dce-named? if put-syscall end
     opt-lib @ if
         opt-cabi @ if
             put-sysv-wrappers
@@ -40142,7 +40138,7 @@ word rc-emit-op
         k @ 3 == if rc-cache? if o @ 8 + @ push-value else o @ 8 + @ rc-lit end ret end
         k @ 4 == if o @ 8 + @ put-def-label ret end
         k @ 5 == if
-            o @ 8 + @ dup 88 + @ 0 >= if rc-emit else drop end
+            o @ 8 + @ dup 88 + @ 0 >= if dup dce-in-block rc-emit else drop end
             ret
         end
         k @ 6 == if o @ 8 + @ o @ 16 + @ inline-body ret end
@@ -41280,7 +41276,7 @@ end
 
 # pass --: one pass (0 unroll, 1 peephole, 2 folding) over each word
 word rc-pass-all
-    0
+    rc-from @
     with pass i in
         while i @ nwords @ < do
             i @ 128 * dict +
@@ -41308,7 +41304,7 @@ word rc-optimize
     opt-nopass @ 2 band 0 == if 1 rc-pass-all end
     opt-nopass @ 4 band 0 == if 2 rc-pass-all end
     opt-nopass @ 6 band 0 == if
-        0
+        rc-from @
         with i in
             while i @ nwords @ < do
                 i @ 128 * dict +
@@ -41380,27 +41376,774 @@ end
 
 # --: the program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
-# place)
-word rc-assemble
-    rc-off @ if ret end
+# place); a definition the program does not reach is left out (see
+# mark-reached), and each one written is a block drop-unused reads
+word rc-assemble 0 rc-assemble-at end
+
+# start --: that of the output from start on (the library's eval: the
+# text's, its definitions from rc-from on)
+word rc-assemble-at
+    rc-off @ if drop ret end
     rc-optimize
     rc-off 1 !
-    on @ 4095 + -4096 band on @ 0 0
-    with fb stop prev i in
-        obuf code fb @ + ! on 0 !
-        while i @ rc-ns @ < do
-            rc-slots @ i @ 24 * +
-            with s in
-                code prev @ + s @ @ prev @ - put-bytes
-                s @ 16 + @ dup 88 + @ 0 >= if on @ swap rc-emit ao-region else drop end
-                prev s @ 8 + @ !
+    # (the optimizer's rewrites may call words the parse did not)
+    dce-on? dup if mark-reached dce-unreached dce-reset else dce-nb 0 ! end
+    on @ 4095 + -4096 band on @
+    with start blocks fb stop in
+        # (written from fb on, at the offsets it will have from start)
+        obuf code fb @ + start @ - ! on start @ !
+        start @ 0
+        with prev i in
+            while i @ rc-ns @ < do
+                rc-slots @ i @ 24 * +
+                with s in
+                    code prev @ + s @ @ prev @ - put-bytes
+                    s @ 16 + @ dup 88 + @ 0 >= if
+                        blocks @ if dup on @ dce-block-begin end
+                        on @ swap rc-emit ao-region
+                        blocks @ if dce-block-end end
+                    else
+                        drop
+                    end
+                    prev s @ 8 + @ !
+                end
+                i i @ 1 + !
+            end
+            code prev @ + stop @ prev @ - put-bytes
+        end
+        code start @ + code fb @ + on @ start @ - memmove
+        obuf code !
+    end
+end
+
+# ---- Dead code: the words the program does not use left out (as l2c's) -----
+#
+# The words main reaches (and the program's own _start, and the words kept
+# whole by preserve), through the words each one's body calls or points to
+# (its ops, once the optimizer has rewritten them) and the names after
+# `call` in an :asm body, are the program's: the others are not written
+# (l2c's emit_reachable_words).  Then, as l2c's drop_unused_words, the code
+# of a word written but no longer named (every call of it copied inline)
+# goes: a word's code is kept when it is main, _start or preserve, or when
+# its label is named outside the words' code (the start, compile-time
+# code's text and data) or in a word's code kept.  Neither without main,
+# in a library, with --no-dce, nor (the second) with --word-table.
+
+inline :asm dce-blk { lea rax, [rel l2s_vars + 0x2910]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the blocks: entry, start, end, the bytes
+inline :asm dce-nb { lea rax, [rel l2s_vars + 0x2918]
+    sub r12, 8
+    mov [r12], rax
+} ;       # dropped before it (32 bytes each), how
+inline :asm dce-bcap { lea rax, [rel l2s_vars + 0x2920]
+    sub r12, 8
+    mov [r12], rax
+} ;     # many, the room
+inline :asm dce-eb { lea rax, [rel l2s_vars + 0x2928]
+    sub r12, 8
+    mov [r12], rax
+} ;       # each entry's block, plus 1 (0: none)
+inline :asm dce-cur { lea rax, [rel l2s_vars + 0x2930]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the block being written, plus 1
+inline :asm rch-stk { lea rax, [rel l2s_vars + 0x2938]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the words reached whose calls are not
+inline :asm rch-sp { lea rax, [rel l2s_vars + 0x2940]
+    sub r12, 8
+    mov [r12], rax
+} ;       # followed yet, how many
+inline :asm rch-idx { lea rax, [rel l2s_vars + 0x2948]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the calls (cl-tab) by caller: their
+inline :asm rch-off { lea rax, [rel l2s_vars + 0x2950]
+    sub r12, 8
+    mov [r12], rax
+} ;      # numbers, each caller's first
+inline :asm dce-ht { lea rax, [rel l2s_vars + 0x2958]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the labels: (text, length, entry) by
+inline :asm dce-hcap { lea rax, [rel l2s_vars + 0x2960]
+    sub r12, 8
+    mov [r12], rax
+} ;     # hash, 24 bytes each, and how many
+inline :asm dce-kept { lea rax, [rel l2s_vars + 0x2968]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the blocks kept (a byte each)
+inline :asm dce-work { lea rax, [rel l2s_vars + 0x2970]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the blocks kept whose code is not read
+inline :asm dce-wn { lea rax, [rel l2s_vars + 0x2978]
+    sub r12, 8
+    mov [r12], rax
+} ;       # yet, how many
+inline :asm rc-from { lea rax, [rel l2s_vars + 0x2990]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the first entry the optimizer's passes
+                                        # read (the library's eval: the text's)
+inline :asm ct-keep-out { lea rax, [rel l2s_vars + 0x2998]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the next macro ct-invoke runs adds its
+                                        # output to the running macro's
+inline :asm opt-libdce { lea rax, [rel l2s_vars + 0x29a0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # --library-dce: a library's dead code left
+                                        # out (its roots its preserve words)
+inline :asm dce-nmd { lea rax, [rel l2s_vars + 0x2980]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the labels written after the words (the
+inline :asm dce-ran { lea rax, [rel l2s_vars + 0x2988]
+    sub r12, 8
+    mov [r12], rax
+} ;      # syscall's, a C function's) named (a byte
+                                        # an entry), when drop-unused ran
+
+# -- flag: words are left out (main defined, not a library; or a library
+# built with --library-dce; not --no-dce)
+word dce-on?
+    "main" find-name 0 != opt-lib @ not and dce-lib? or no-dce @ not and
+end
+
+# -- flag: a library built with --library-dce: its words those its preserve
+# words reach (main and _start no roots)
+word dce-lib? opt-lib @ opt-libdce @ and end
+
+# entry -- flag: marked reached now (not before): its calls followed later
+word reach-push
+    with t in
+        reached t @ dict - 128 / +
+        dup c@ if drop 0 ret end
+        1 c!
+        rch-stk @ rch-sp @ 8 * + t @ !
+        rch-sp rch-sp @ 1 + !
+        1
+    end
+end
+
+# entry|0 --: a word a reached one calls or points to (an immediate word
+# runs as it is read: no call, but its address); an extern over an inline
+# word: l2c walks the inline word's body too
+word reach-call
+    with t in
+        t @ 0 == if ret end
+        t @ 112 + @ 0x1000001 band 1 == if ret end
+        t @ reach-push if
+            t @ 112 + @ 0x400000 band if
+                t @ shadowed-inline dup if reach-push drop else drop end
+            end
+        end
+    end
+end
+
+# a n la ln -- flag: la ln is the label of the name a n (w_ and the name as
+# put-mangled writes it)
+word label-of?
+    with a n la ln in
+        ln @ 3 < if 0 ret end
+        la @ 2 "w_" s= not if 0 ret end
+        n @ 0 == if ln @ 3 == if la @ 2 + c@ 'a' == else 0 end ret end
+        2
+        with p in
+            a @ c@ dup '0' >= swap '9' <= and if
+                la @ p @ + c@ '_' != if 0 ret end
+                p p @ 1 + !
+            end
+            0
+            with i in
+                while i @ n @ < do
+                    a @ i @ + c@
+                    with c in
+                        c @ alnum? c @ '_' == or if
+                            p @ ln @ >= if 0 ret end
+                            la @ p @ + c@ c @ != if 0 ret end
+                            p p @ 1 + !
+                        else
+                            p @ 3 + ln @ > if 0 ret end
+                            la @ p @ + c@ '_' != if 0 ret end
+                            la @ p @ + 1 + c@ c @ 4 shr hex-digit != if 0 ret end
+                            la @ p @ + 2 + c@ c @ 15 band hex-digit != if 0 ret end
+                            p p @ 3 + !
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            p @ ln @ ==
+        end
+    end
+end
+
+# addr n --: the word an :asm body calls by that name, or by its label
+# (w_ and the name), reached
+word reach-name
+    with a n in
+        a @ n @ find-name
+        dup 0 == n @ 2 > and if
+            a @ 2 "w_" s= if
+                drop 0
+                0
+                with r i in
+                    while i @ nwords @ < r @ 0 == and do
+                        i @ 128 * dict +
+                        with e in
+                            e @ 80 + @ if
+                                e @ @ e @ 8 + @ a @ n @ label-of? if r e @ ! end
+                            end
+                        end
+                        i i @ 1 + !
+                    end
+                    r @
+                end
+            end
+        end
+        dup if reach-push drop else drop end
+    end
+end
+
+# addr n --: the words an :asm body calls: the name after each `call` (a
+# space before and after it), as l2c's walk reads it
+word reach-asm
+    dce-lib? if reach-asm-labels ret end
+    0
+    with a n i in
+        while i @ 4 + n @ < do
+            a @ i @ + 4 "call" s=
+            i @ 0 == if 1 else a @ i @ + 1 - c@ c-space? end and
+            a @ i @ + 4 + c@ c-space? and if
+                i @ 4 +
+                with q in
+                    while q @ n @ < if a @ q @ + c@ dup 32 == swap 9 == or else 0 end do q q @ 1 + ! end
+                    q @
+                    with s in
+                        while q @ n @ < if
+                            a @ q @ + c@ dup c-space? not over ';' != and swap ']' != and
+                        else 0 end do
+                            q q @ 1 + !
+                        end
+                        q @ s @ > if a @ s @ + q @ s @ - reach-name end
+                    end
+                end
             end
             i i @ 1 + !
         end
-        code prev @ + stop @ prev @ - put-bytes
-        code code fb @ + on @ memmove
-        obuf code !
     end
+end
+
+# a n --: (a library built with --library-dce) the words of each w_ label
+# the body names, called or not (an entry's lea of a word's address)
+word reach-asm-labels
+    0
+    with a n i in
+        while i @ 2 + n @ < do
+            a @ i @ + 2 "w_" s=
+            i @ 0 == if 1 else a @ i @ + 1 - c@ dce-label-char? not end and if
+                i @
+                with q in
+                    while q @ n @ < if a @ q @ + c@ dce-label-char? else 0 end do q q @ 1 + ! end
+                    a @ i @ + q @ i @ - reach-name
+                    i q @ !
+                end
+            else
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+# entry --: the words its ops call (the optimizer's rewrites too)
+word reach-ops
+    dict - 128 /
+    dup rc-dcap @ >= if drop ret end
+    16 * rc-defs @ + dup @ swap 8 + @
+    with p n in
+        p @ 0 == if ret end
+        n @ for
+            p @ n @ r@ - 32 * +
+            dup @ 7 == if
+                # (the word of the name, as l2c's walk looks it up)
+                dup 8 + @ swap 16 + @ find-name reach-call
+            else
+                drop
+            end
+        end
+    end
+end
+
+# --: the calls (cl-tab) by caller: rch-off's cell i the first of entry
+# i's in rch-idx, cell i + 1 past its last
+word reach-index
+    rch-off nwords @ 3 + 8 * halloc !
+    rch-off @ nwords @ 3 + 8 * 0 memset_bytes
+    rch-idx ncalls @ 1 max 8 * halloc !
+    0
+    with i in
+        while i @ ncalls @ < do
+            i @ 24 * cl-tab + @ dict - 128 / 2 + 8 * rch-off @ +
+            dup @ 1 + !
+            i i @ 1 + !
+        end
+        # (each caller's count at i + 2, summed: cell i + 1 its first,
+        # moved past its last as its calls are placed)
+        i 2 !
+        while i @ nwords @ 3 + < do
+            rch-off @ i @ 8 * + dup @ over 8 - @ + !
+            i i @ 1 + !
+        end
+        i 0 !
+        while i @ ncalls @ < do
+            i @ 24 * cl-tab + @ dict - 128 / 1 + 8 * rch-off @ +
+            with c in
+                rch-idx @ c @ @ 8 * + i @ !
+                c @ dup @ 1 + !
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
+# --: the words main reaches marked (every word, without main, in a
+# library, or with --no-dce)
+word mark-reached
+    dce-on? not if
+        reached nwords @ 1 memset_bytes ret
+    end
+    reached nwords @ 0 memset_bytes
+    reach-index
+    rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
+    dce-lib? not if
+        "main" find-name reach-push drop
+        # (a _start of the program's own is one too)
+        "_start" find-name dup if reach-push drop else drop end
+    end
+    # (and the words kept whole, preserve: l2c's walk starts at them too)
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ 112 + @ 512 band e @ 80 + @ 0 != and if e @ reach-push drop end
+            end
+            i i @ 1 + !
+        end
+    end
+    while rch-sp @ 0 > do
+        rch-sp rch-sp @ 1 - !
+        rch-stk @ rch-sp @ 8 * + @
+        with e in
+            e @ dict - 128 / 8 * rch-off @ +
+            dup @ swap 8 + @
+            with s t in
+                # (not the calls its ops make: those as the optimizer left
+                # them, below)
+                while s @ t @ < do
+                    rch-idx @ s @ 8 * + @ 24 * cl-tab +
+                    dup @ 1 band if drop else dup 8 + @ swap 16 + @ find-name reach-call end
+                    s s @ 1 + !
+                end
+            end
+            e @ 112 + @ 16 band if
+                e @ 120 + @ dup if str-text reach-asm else drop end
+            end
+            e @ reach-ops
+        end
+    end
+    rch-stk @ hfree rch-idx @ hfree rch-off @ hfree
+end
+
+# --: the definitions the program does not reach not written (their
+# labels none)
+word dce-unreached
+    0
+    with i in
+        while i @ nwords @ < do
+            reached i @ + c@ 0 == if i @ 128 * dict + 88 + -1 ! end
+            i i @ 1 + !
+        end
+    end
+end
+
+# --: no blocks yet, no entry's block
+word dce-reset
+    dce-nb 0 ! dce-cur 0 !
+    dce-eb @ if dce-eb @ hfree end
+    dce-eb nwords @ 1 + 8 * halloc !
+    dce-eb @ nwords @ 1 + 8 * 0 memset_bytes
+end
+
+# entry start --: a definition's code begins (a block)
+word dce-block-begin
+    dce-nb @ dce-bcap @ >= if
+        dce-bcap dce-bcap @ 2 * 256 max !
+        dce-blk @ if dce-blk @ dce-bcap @ 32 * hrealloc else dce-bcap @ 32 * halloc end
+        dce-blk swap !
+    end
+    dce-blk @ dce-nb @ 32 * +
+    with e st b in
+        b @ e @ ! b @ 8 + st @ ! b @ 16 + st @ ! b @ 24 + 0 !
+        dce-nb dce-nb @ 1 + !
+        dce-cur dce-nb @ !
+        e @ dce-in-block
+    end
+end
+
+# entry --: the definition's code is the block's being written
+word dce-in-block
+    dce-cur @ 0 == if drop ret end
+    dict - 128 /
+    dup nwords @ >= if drop ret end
+    8 * dce-eb @ + dce-cur @ !
+end
+
+# --: the block's code ends
+word dce-block-end
+    dce-blk @ dce-cur @ 1 - 32 * + 16 + on @ !
+    dce-cur 0 !
+end
+
+# addr n -- h
+word dce-hash
+    1469598103
+    with a n h in
+        n @ for
+            h h @ a @ n @ + r@ - c@ bxor 1099511628211 * !
+        end
+        h @
+    end
+end
+
+# addr n -- entry|0: the definition whose label it is
+word dce-look
+    with a n in
+        a @ n @ dce-hash dce-hcap @ 1 - band
+        begin
+            dce-ht @ over 24 * +
+            with i s in
+                s @ 16 + @ 0 == if 0 ret end
+                s @ 8 + @ n @ == if
+                    s @ @ n @ a @ n @ s= if s @ 16 + @ ret end
+                end
+                i @ 1 + dce-hcap @ 1 - band
+            end
+        again
+    end
+end
+
+# addr n entry --: its label (the first of a text kept)
+word dce-label-add
+    with a n e in
+        a @ n @ dce-hash dce-hcap @ 1 - band
+        begin
+            dce-ht @ over 24 * +
+            with i s in
+                s @ 16 + @ 0 == if
+                    s @ a @ ! s @ 8 + n @ ! s @ 16 + e @ !
+                    ret
+                end
+                s @ 8 + @ n @ == if
+                    s @ @ n @ a @ n @ s= if ret end
+                end
+                i @ 1 + dce-hcap @ 1 - band
+            end
+        again
+    end
+end
+
+# addr n dst -- n': w_ and the name, as put-name writes it, at dst
+word mangle-at
+    with a n d in
+        d @ 'w' c! d @ 1 + '_' c!
+        n @ 0 == if d @ 2 + 'a' c! 3 ret end
+        2
+        with k in
+            a @ c@ dup '0' >= swap '9' <= and if d @ k @ + '_' c! k k @ 1 + ! end
+            0
+            with i in
+                while i @ n @ < do
+                    a @ i @ + c@
+                    dup alnum? over '_' == or if
+                        d @ k @ + swap c! k k @ 1 + !
+                    else
+                        d @ k @ + '_' c!
+                        dup 4 shr hex-digit d @ k @ + 1 + swap c!
+                        15 band hex-digit d @ k @ + 2 + swap c!
+                        k k @ 3 + !
+                    end
+                    i i @ 1 + !
+                end
+            end
+            k @
+        end
+    end
+end
+
+# entry -- block+1|0
+word dce-block-of
+    dict - 128 /
+    dup nwords @ >= if drop 0 ret end
+    8 * dce-eb @ + @
+end
+
+# entry|0 --: its block kept, its code to be read (a label written after
+# the words: named)
+word dce-keep
+    dup 0 == if drop ret end
+    dup dce-block-of dup 0 == if drop dict - 128 / dce-nmd @ + 1 c! ret end
+    nip
+    1 -
+    dce-kept @ over + dup c@ if 2drop ret end
+    1 c!
+    dce-work @ dce-wn @ 8 * + swap !
+    dce-wn dce-wn @ 1 + !
+end
+
+# c -- flag: a byte of a label (as l2c's reading of names in the code)
+word dce-label-char?
+    dup alnum? over '_' == or over '$' == or over '.' == or over '@' == or swap '?' == or
+end
+
+# addr n --: a name in the code: the block of the word it labels kept
+# (w_ and its name, or a --leak-check LA and its number)
+word dce-name
+    with a n in
+        n @ 3 < if ret end
+        a @ c@ 'w' == a @ 1 + c@ '_' == and if
+            a @ n @ dce-look dce-keep ret
+        end
+        opt-leak @ a @ c@ 'L' == and a @ 1 + c@ 'A' == and if
+            0 2
+            with v i in
+                while i @ n @ < do
+                    a @ i @ + c@ dup '0' >= over '9' <= and not if drop ret end
+                    '0' - v @ 10 * + v swap !
+                    i i @ 1 + !
+                end
+                v @ nwords @ < if v @ 128 * dict + dce-keep end
+            end
+        end
+    end
+end
+
+# addr n strip --: the names in the text read (after a ; on a line, not
+# when strip)
+word dce-scan
+    0
+    with a n strip i in
+        while i @ n @ < do
+            a @ i @ + c@
+            dup ';' == strip @ and if
+                drop
+                while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
+            else
+                dce-label-char? if
+                    i @
+                    with s in
+                        while i @ n @ < if a @ i @ + c@ dce-label-char? else 0 end do i i @ 1 + ! end
+                        a @ s @ + i @ s @ - dce-name
+                    end
+                else
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+# -- arena: the labels of the words written, by hash (dce-look), their
+# text in the arena
+word dce-labels
+    0 0
+    with i size in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ dce-block-of e @ extern-label? or if size size @ e @ 8 + @ 3 * 4 + + ! end
+            end
+            i i @ 1 + !
+        end
+        nalias @ for
+            aliases nalias @ r@ - 16 * + @ @ 3 * 4 + size @ + size swap !
+        end
+        dce-hcap 1024 !
+        while dce-hcap @ nwords @ nalias @ + 2 * < do dce-hcap dce-hcap @ 2 * ! end
+        dce-ht dce-hcap @ 24 * halloc !
+        dce-ht @ dce-hcap @ 24 * 0 memset_bytes
+        size @ 1 max halloc
+        with arena in
+            arena @
+            with p in
+                # (a definition seen and not renamed: its label w_ and its
+                # name; an alias names the entry's label too)
+                i 0 !
+                while i @ nwords @ < do
+                    i @ 128 * dict +
+                    with e in
+                        e @ dce-block-of e @ extern-label? or
+                        e @ 80 + @ 0 != and e @ 112 + @ 64 band 0 == and if
+                            e @ @ e @ 8 + @ p @ mangle-at
+                            p @ swap e @ dce-label-add
+                            p p @ e @ 8 + @ 3 * 4 + + !
+                        end
+                    end
+                    i i @ 1 + !
+                end
+                nalias @ for
+                    aliases nalias @ r@ - 16 * +
+                    with al in
+                        al @ 8 + @ dce-block-of if
+                            al @ @ str-text p @ mangle-at
+                            p @ swap al @ 8 + @ dce-label-add
+                            p p @ al @ @ @ 3 * 4 + + !
+                        end
+                    end
+                end
+                # (the built-in syscall's, written after the words)
+                "w_syscall" dict dce-label-add
+            end
+            arena @
+        end
+    end
+end
+
+# entry -- flag: a label written after the words is: the built-in
+# syscall's (unless drop-unused found nothing naming it), a C function's
+# (see put-extern-labels)
+word dce-named?
+    dce-ran @ 0 == if drop 1 ret end
+    dict - 128 / dce-nmd @ + c@ 0 !=
+end
+
+# --: the code of the words nothing names any more dropped (see above)
+word drop-unused
+    dce-ran 0 !
+    dce-nb @ 0 == if ret end
+    dce-on? not opt-wt @ or if ret end
+    dce-nmd @ if dce-nmd @ hfree end
+    dce-nmd nwords @ 1 max halloc !
+    dce-nmd @ nwords @ 1 max 0 memset_bytes
+    dce-ran 1 !
+    dce-labels
+    dce-kept dce-nb @ halloc !
+    dce-kept @ dce-nb @ 0 memset_bytes
+    dce-work dce-nb @ 8 * halloc ! dce-wn 0 !
+    # (main, _start and the words kept whole)
+    0
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ dce-block-of if
+                    e @ @ e @ 8 + @ "main" s= e @ @ e @ 8 + @ "_start" s= or dce-lib? not and
+                    e @ 112 + @ 512 band 0 != or if e @ dce-keep end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    # (the text outside the words' code, and compile-time code's)
+    0 0
+    with prev b in
+        while b @ dce-nb @ < do
+            dce-blk @ b @ 32 * +
+            with r in
+                obuf @ prev @ + r @ 8 + @ prev @ - 0 dce-scan
+                prev r @ 16 + @ !
+            end
+            b b @ 1 + !
+        end
+        obuf @ prev @ + on @ prev @ - 0 dce-scan
+    end
+    ct-data ct-data-n @ 0 dce-scan
+    ct-pre ct-pre-n @ 0 dce-scan
+    while dce-wn @ 0 > do
+        dce-wn dce-wn @ 1 - !
+        dce-blk @ dce-work @ dce-wn @ 8 * + @ 32 * +
+        dup 8 + @ obuf @ + swap 16 + @ over obuf @ - - 1 dce-scan
+    end
+    # (the code kept moved down over the code dropped)
+    0 0
+    with b gone in
+        while b @ dce-nb @ < do
+            dce-blk @ b @ 32 * +
+            with r in
+                r @ 24 + gone @ !
+                dce-kept @ b @ + c@ 0 == if
+                    gone gone @ r @ 16 + @ r @ 8 + @ - + !
+                end
+            end
+            b b @ 1 + !
+        end
+        gone @ 0 > if
+            0 0
+            with prev w in
+                b 0 !
+                while b @ dce-nb @ < do
+                    dce-blk @ b @ 32 * +
+                    with r in
+                        dce-kept @ b @ + c@ 0 == if
+                            obuf @ w @ + obuf @ prev @ + r @ 8 + @ prev @ - memmove
+                            w w @ r @ 8 + @ prev @ - + !
+                            prev r @ 16 + @ !
+                        end
+                    end
+                    b b @ 1 + !
+                end
+                obuf @ w @ + obuf @ prev @ + on @ prev @ - memmove
+                on w @ on @ prev @ - + !
+            end
+            # (the labels' places: in a block dropped none, else as far
+            # down as the code dropped before them)
+            0
+            with i in
+                while i @ nwords @ < do
+                    i @ 128 * dict +
+                    with e in
+                        e @ 88 + @ 0 >= if
+                            e @ dce-block-of
+                            dup if
+                                1 -
+                                dce-kept @ over + c@ if
+                                    dce-blk @ swap 32 * + 24 + @ e @ 88 + @ swap - e @ 88 + swap !
+                                else
+                                    drop e @ 88 + -1 !
+                                end
+                            else
+                                drop
+                                0 0
+                                with k sh in
+                                    while k @ dce-nb @ < do
+                                        dce-blk @ k @ 32 * +
+                                        with r in
+                                            r @ 16 + @ e @ 88 + @ <= dce-kept @ k @ + c@ 0 == and if
+                                                sh sh @ r @ 16 + @ r @ 8 + @ - + !
+                                            end
+                                        end
+                                        k k @ 1 + !
+                                    end
+                                    e @ 88 + dup @ sh @ - !
+                                end
+                            end
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+            pushed -1 ! lit-end -1 !
+        end
+    end
+    hfree
+    dce-ht @ hfree dce-kept @ hfree dce-work @ hfree
 end
 
 # ---- The pass over the code written (as l2c's) ------------------------------
@@ -43136,9 +43879,15 @@ inline word o2 oa-ops @ 160 + end
 
 # ---- Buffers and failure
 
-# var size --: the buffer at var made, empty, with room for size bytes
+# var size --: the buffer at var made, empty, with room for size bytes (one
+# kept from the last assembly, as the library's evals keep theirs, emptied
+# when it has the room)
 word oa-buf
     with v size in
+        v @ @ if
+            v @ 16 + @ size @ >= if v @ 8 + 0 ! ret end
+            v @ @ hfree
+        end
         size @ halloc
         dup 0 == if "out of memory" l2s-die end
         v @ swap !
@@ -46596,7 +47345,11 @@ word oa-reset
     oa-tb 262144 oa-buf oa-db 65536 oa-buf oa-tfx 65536 oa-buf oa-dfx 4096 oa-buf
     oa-defs 1024 oa-buf oa-lbuf 4096 oa-buf oa-rt 4096 oa-buf oa-rd 4096 oa-buf
     oa-ids 4096 oa-buf oa-tmp 4096 oa-buf
-    32768 halloc dup 0 == if "out of memory" l2s-die end
+    # (a table kept from the last assembly emptied, unless it grew)
+    oa-hash @ if oa-hmask @ 4095 != if oa-hash @ hfree oa-hash 0 ! end end
+    oa-hash @ dup 0 == if
+        drop 32768 halloc dup 0 == if "out of memory" l2s-die end
+    end
     dup 32768 0 memset_bytes oa-hash swap !
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
@@ -47003,6 +47756,7 @@ word usage
     "  --emit-tokens       print the tokens of the source file (LINE:COLUMN TOKEN)" say
     "                      and exit" say
     "  --no-dce            emit every word, even ones main never reaches" say
+    "  --library-dce       a library: emit only the words its preserve words reach" say
     "  --extern-runtime    a library's runtime labels (stacks, print_buf, ...) are" say
     "                      the program's that links it (extern), not its own" say
     "  --fast-build        no checks (l2c's: no optimizations either)" say
@@ -47558,6 +48312,7 @@ word main
     check-refs
     check-taints
     check-irecs
+    drop-unused
     opt-ir @ if
         dg-errs @ 0 > if dg-finish end
         # (main run first, then --preview's report, as l2c's)

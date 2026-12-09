@@ -735,7 +735,9 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         program calling C functions or for --artifact obj, shared or
         static; the programs run as nasm's do, and an object's .text,
         .data, .bss size and relocations are nasm's.  What it does not take
-        goes to nasm with l2c's line saying why."""
+        goes to nasm with l2c's line saying why.  It is the default: a
+        static program is built with no nasm, and the default's going to
+        nasm is not said."""
         work = self.tmp / "native"
         work.mkdir(exist_ok=True)
         stage1 = str(self.boot.stage1)
@@ -768,7 +770,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         for source in programs:
             with self.subTest(program=source.name):
                 stem = source.stem
-                self.assertEqual(build(source, work / f"{stem}.nasm"), f"[info] built {work / stem}.nasm\n")
+                self.assertEqual(build(source, work / f"{stem}.nasm", "--backend", "nasm"),
+                                 f"[info] built {work / stem}.nasm\n")
                 out = build(source, work / f"{stem}.own", "--backend", "native")
                 self.assertEqual(out, f"[info] built {work / stem}.own\n")
                 runs = [subprocess.run([str(work / f"{stem}.{kind}"), "a", "b"], capture_output=True, timeout=30)
@@ -776,7 +779,7 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 self.assertEqual((runs[1].stdout, runs[1].returncode), (runs[0].stdout, runs[0].returncode))
                 if stem == "features":
                     continue        # (its compile-only words are not a library's)
-                build(source, work / f"{stem}.nasm.o", "--artifact", "obj")
+                build(source, work / f"{stem}.nasm.o", "--artifact", "obj", "--backend", "nasm")
                 build(source, work / f"{stem}.own.o", "--artifact", "obj", env={**clean, "L2_BACKEND": "native"})
                 for name in (".text", ".data"):
                     self.assertEqual(section(work / f"{stem}.own.o", name), section(work / f"{stem}.nasm.o", name))
@@ -786,6 +789,10 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         build(hello, work / "libhello.so", "--artifact", "shared", "--backend", "native")
         build(hello, work / "libhello.a", "--artifact", "static", "--backend", "native")
         self.assertIn(b"w_main", subprocess.run(["nm", str(work / "libhello.a")], capture_output=True).stdout)
+        # (the default: no nasm for a static program, nothing said when it goes to nasm)
+        self.assertEqual(build(hello, work / "dflt", env={**clean, "PATH": str(work / "none")}),
+                         f"[info] built {work / 'dflt'}\n")
+        self.assertEqual(build(hello, work / "dflt_dbg", "--debug"), f"[info] built {work / 'dflt_dbg'}\n")
         # (what goes to nasm, and why)
         out = build(hello, work / "dbg", "--backend", "native", "--debug")
         self.assertEqual(out.splitlines()[0], "[info] backend native: --debug; using nasm")

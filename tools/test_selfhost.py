@@ -1807,7 +1807,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
 
         def eval_word(name: str) -> str:
             return run.stderr.split(f"\nw_{name}:\n", 1)[1].split("\nw_", 1)[0].split("\nsection", 1)[0]
-        self.assertEqual(eval_word("f").split(), ["mov", "rax,", "0x0000000000000003", "mov", "[r12],", "rax", "ret"])
+        # (l2c's code of the word: the folded constant stored in place)
+        self.assertEqual(eval_word("f").split(), ["mov", "qword", "[r12],", "3", "ret"])
         self.assertNotIn("w_sq2", eval_word("__l2s_top_1"))
         self.assertNotIn("w_sq2", eval_word("__l2s_top_3"))
         exe = self.tmp / "ctx_threads"

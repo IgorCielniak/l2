@@ -768,7 +768,10 @@ word ssa-op
     with o def in
         o @ @ Op.size c-zalloc
         with k op in
-            k @ 4 == k @ 15 == or if op @ ca-free 1 ret end
+            # (a plain build's marks of the stack cache: the flush before a
+            # variadic call's count, and the span of a C call or a word's
+            # address, its text read as one op)
+            k @ 4 == k @ 15 == or k @ 20 == or k @ 22 == or k @ 23 == or if op @ ca-free 1 ret end
             k @ 3 == if
                 op @ Op.kind + 0 !
                 op @ Op.lit_kind + o @ 24 + @ 2 == if 1 else 0 end !
@@ -1005,6 +1008,18 @@ word ssa-text-ops
                     continue
                 end
                 drop
+                # (a word's address as a plain build writes it: the push
+                # in the text, the label after its comment)
+                a @ m @ ssa-label-push
+                dup if
+                    with e in
+                        e @ 1 == if drop drop -1 ret end
+                        14 def @ ssa-push-kind Op.data + e @ ssa-name !
+                    end
+                    m swap ! a swap !
+                    continue
+                end
+                drop drop drop
                 # (a word's address: the whole text, the push of it next)
                 a @ m @ "    lea rax, [rel " starts-with? m @ 19 > and if
                     a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
@@ -1021,6 +1036,38 @@ word ssa-text-ops
                 end
                 -1 ret
             again
+        end
+    end
+end
+
+# a n -- a n 0 | a' n' e: the text starts with a plain build's push of a
+# label ("; push L", sub r12, lea of L, the store), skipped; e the word it
+# names, or 1 for a C function's or a label no word has
+word ssa-label-push
+    over over "    ; push " starts-with? not if 0 ret end
+    over over
+    with a n a0 n0 in
+        a a @ 11 + ! n n @ 11 - !
+        0
+        with l in
+            while l @ n @ < if a @ l @ + c@ '\n' != else 0 end do l l @ 1 + ! end
+            l @ 0 == l @ n @ >= or if a0 @ n0 @ 0 ret end
+            a @ l @ + 1 + n @ l @ - 1 -
+            with b bn in
+                b @ bn @ "    sub r12, 8\n    lea rax, [rel " starts-with? not if a0 @ n0 @ 0 ret end
+                b b @ 33 + ! bn bn @ 33 - !
+                bn @ l @ 21 + < if a0 @ n0 @ 0 ret end
+                b @ l @ a @ l @ streq not if a0 @ n0 @ 0 ret end
+                b @ l @ + bn @ l @ - "]\n    mov [r12], rax\n" starts-with? not if a0 @ n0 @ 0 ret end
+                b @ l @ + 21 + bn @ l @ - 21 -
+                a @ l @ ssa-label-word
+                with e in
+                    e @ 0 == if 1 ret end
+                    # (a C function's address: l2s's code of it its own)
+                    e @ 112 + @ 0x20000 band if 1 ret end
+                    e @
+                end
+            end
         end
     end
 end

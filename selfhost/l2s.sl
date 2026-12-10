@@ -49881,7 +49881,9 @@ word oa-assemble
         a @ n @ oa-parse
         oa-why @ if 0 ret end
         oa-times 8 + oa-now !
-        ob @ if 0 else 0x4000f0 end oa-taddr swap !
+        # (.text after the headers, at a 64-byte boundary, as l2c's: the
+        # code on the cache lines as ld's page-aligned .text has it)
+        ob @ if 0 else 0x400100 end oa-taddr swap !
         oa-layout
         oa-why @ if 0 ret end
         ob @ not if

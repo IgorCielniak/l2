@@ -33684,7 +33684,10 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     AsmEncoder enc = {&out->symbols, NULL};
     AsmItemVec *items = &mod->text;
     int64_t header_size = 64 + 56 * 3;
-    int64_t text_addr = g_asm_flat_addr >= 0 ? g_asm_flat_addr : ELF_BASE + ((header_size + 15) & ~15);
+    /* .text after the headers, at a 64-byte boundary: the code sits on the
+     * cache lines (and 32-byte fetch windows) as ld's page-aligned .text
+     * has it */
+    int64_t text_addr = g_asm_flat_addr >= 0 ? g_asm_flat_addr : ELF_BASE + ((header_size + 63) & ~63);
     int64_t *sizes = (int64_t *)calloc(items->len + 1, sizeof(int64_t));
     int64_t bss_start, bss_end;
     if (!keystone) {

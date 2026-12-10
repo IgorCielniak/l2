@@ -81,8 +81,9 @@ import hma.sl
 
 # ---- Running machine code ---------------------------------------------------------
 
-# code sp rp -- sp': the machine code at code run with sp as its data stack
-# (r12) and rp as its return stack (r13); the data stack it leaves
+#native-run [*, code, sp | rp] -> [* | sp']
+# The machine code at code run with sp as its data stack
+# (r12) and rp as its return stack (r13); the data stack it leaves.
 :asm native-run {
     mov rax, [r12]
     mov rdx, [r12 + 8]
@@ -149,7 +150,8 @@ inline :asm fault-addr { lea rax, [rel l2s_vars + 0x37f0]
     mov [r12], rax
 } ;
 
-# --: each table's word set to its slot in the region (l2s-base's)
+#tables-place [*] -> [*]
+# Each table's word set to its slot in the region (l2s-base's).
 :asm tables-place {
     mov rax, [rel l2s_vars + 0x3ff8]
     mov rcx, 0x0
@@ -504,9 +506,10 @@ inline :asm fault-addr { lea rax, [rel l2s_vars + 0x37f0]
     add rcx, rax
     mov [rel l2s_vars + 0x33a0], rcx
 } ;
-# --: the next to last page of each table's slot not usable: a table
+#tables-guard [*] -> [*]
+# The next to last page of each table's slot not usable: a table
 # that fills its slot faults there (see on-fault); the last stays zeros,
-# which a scan back from the next table's first byte stops at
+# which a scan back from the next table's first byte stops at.
 word tables-guard
     l2s-base @ 0x3ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x7ffe000 + 4096 0 syscall.mprotect drop
@@ -626,8 +629,9 @@ word tables-guard
     l2s-base @ 0x35f7fe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x39f7fe000 + 4096 0 syscall.mprotect drop
 end
-# off -- addr n: the table whose guard page is at that offset in the region
-# (0 0: none)
+#guard-table [* | off] -> [*, addr | n]
+# The table whose guard page is at that offset in the region
+# (0 0: none).
 word guard-table
     dup 0x3ffe000 >= over 0x3fff000 < and if drop "dict" ret end
     dup 0x7ffe000 >= over 0x7fff000 < and if drop "refs" ret end
@@ -1981,7 +1985,8 @@ inline :asm mstack { mov rax, [rel l2s_vars + 0x3050]
 } ;       # the input under each macro expansion:
                                         # cur, its end, the line
 
-# i table -- the address of entry i
+#entry [*, i | table] -> [* | addr]
+# The address of entry i.
 inline word entry swap 64 * + end
 
 # ---- Output ----------------------------------------------------------------
@@ -2003,7 +2008,8 @@ word nl '\n' emit end
 
 word say type nl end
 
-# n -- (n >= 0, in decimal)
+#put-dec [* | n] -> [*]
+# (n >= 0, in decimal).
 word put-dec
     dup 9 > if
         dup 10 / put-dec
@@ -2019,7 +2025,8 @@ word hex-digit
     end
 end
 
-# n -- (all 64 bits, in hex)
+#put-hex [* | n] -> [*]
+# (all 64 bits, in hex).
 word put-hex
     "0x" type
     with v in
@@ -2029,7 +2036,8 @@ word put-hex
     end
 end
 
-# fd addr n --: all of it
+#write-all [*, fd, addr | n] -> [*]
+# All of it.
 word write-all
     with fd a n in
         while n @ 0 > do
@@ -2212,7 +2220,8 @@ inline :asm reached { mov rax, [rel l2s_vars + 0x3360]
     mov [r12], rax
 } ;      # the words main reaches (a byte each)
 
-# -- 0, and 1 when jb-throw comes back to it
+#jb-set [*] -> [* | flag]
+# 0, and 1 when jb-throw comes back to it.
 :asm jb-set {
     lea rcx, [rel l2s_vars + 0x800]
     mov rax, [rsp]
@@ -2238,14 +2247,16 @@ inline :asm reached { mov rax, [rel l2s_vars + 0x3360]
 } ;
 
 # BEGIN GENERATED DIAGNOSTIC EXPLAIN (tools/gen_diag_codes.py)
-# -- addr n: --explain's text of each code, after a line "~~~ CODE"
+#dg-explain [*] -> [*, addr | n]
+# --explain's text of each code, after a line "~~~ CODE".
 word dg-explain
     "~~~ cimport-unreadable\ncimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ compilation-aborted\ncompilation-aborted\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ compilation-failed\ncompilation-failed\ncategory: compilation_error, phase: compile\n\nThe compilation stopped (too many errors, or a failure without a more precise code).\n~~~ ct-argument-invalid\nct-argument-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-argument-type\nct-argument-type\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-asm-failed\nct-asm-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-collection-empty\nct-collection-empty\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-control-flow-invalid\nct-control-flow-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-diagnostic-raised\nct-diagnostic-raised\ncategory: ct_diagnostic, phase: ct-diagnostic\n\nCompile-time code raised this error on purpose (ct-diagnostic-error and friends).\n~~~ ct-event-handler-invalid\nct-event-handler-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-extern-unavailable\nct-extern-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-index-out-of-range\nct-index-out-of-range\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-jit-failed\nct-jit-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-loop-index-unavailable\nct-loop-index-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n\nnote: `i` is only valid while executing an active `for ... end` loop body\nhelp: move `i` into the body of a `for ... end` loop\nhelp: if you need a manual counter, track it in a variable\n~~~ ct-map-immutable\nct-map-immutable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-map-key-invalid\nct-map-key-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-memory-fault\nct-memory-fault\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code read or wrote memory it may not use: a bad address (a number used as a pointer, memory already freed) or a native stack overflow (deep recursion in :asm code).\n~~~ ct-memory-limit\nct-memory-limit\ncategory: ct_execution_error, phase: ct-execution\n\nParsing and the compile-time code it runs needed more memory than --ct-memory-limit allows (8192 MB by default), or compile-time code could not map the memory it asked for.\n~~~ ct-note-raised\nct-note-raised\nkind: warning\n\n~~~ ct-parser-error-raised\nct-parser-error-raised\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ ct-recursion-limit\nct-recursion-limit\ncategory: ct_execution_error, phase: ct-execution\n\nCompile-time code called itself, directly or not, more deeply than --ct-max-depth allows (1000 nested calls by default): usually a recursive word or macro without a base case.\n~~~ ct-rstack-unbalanced\nct-rstack-unbalanced\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-call-invalid\nct-runtime-call-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-runtime-only-target\nct-runtime-only-target\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-overflow\nct-stack-overflow\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-stack-underflow\nct-stack-underflow\ncategory: ct_execution_error, phase: ct-execution\n\nA word run at compile time took more values than the compile-time stack held.\n\nnote: a compile-time word popped more values than were available\nhelp: check the stack effect of preceding words\nhelp: add missing literals/values before this operation\n~~~ ct-time-limit\nct-time-limit\ncategory: ct_execution_error, phase: ct-execution\n\nParsing and the compile-time code it runs took longer than --ct-time-limit allows: usually a compile-time loop that does not end.\n~~~ ct-warning-raised\nct-warning-raised\nkind: warning\n\n~~~ ct-word-failed\nct-word-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ ct-word-unavailable\nct-word-unavailable\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ definition-argument-invalid\ndefinition-argument-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-argument-type\ndefinition-argument-type\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-const-invalid\ndefinition-const-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-flags-conflict\ndefinition-flags-conflict\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-kind-invalid\ndefinition-kind-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-modifier-invalid\ndefinition-modifier-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-owned\ndefinition-owned\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ definition-source-invalid\ndefinition-source-invalid\ncategory: definition_error, phase: definition\n\nA definition or a compile-time change to one is invalid: conflicting modifiers, a bad argument to a ct-definition-* word, or a definition owned by someone else.\n~~~ emission-bss-list-invalid\nemission-bss-list-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-compile-only-word\nemission-compile-only-word\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: compile-time-only words cannot be emitted into runtime code\nhelp: replace with a runtime word, or run the caller at compile time\nhelp: remove `compile-only` if runtime use is intended\n~~~ emission-entry-mode-invalid\nemission-entry-mode-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-extern-signature\nemission-extern-signature\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: extern signature metadata does not match declared stack arity\nhelp: align extern type list length with declared input count\n~~~ emission-extern-variadic-count\nemission-extern-variadic-count\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n\nnote: variadic extern lowering requires an explicit literal variadic arg count\nhelp: push a literal count before the variadic extern word\nhelp: example: `2 printf` means two extra variadic arguments\n~~~ emission-inline-invalid\nemission-inline-invalid\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-main-missing\nemission-main-missing\ncategory: emission_error, phase: emit\n\nA program (the default `--artifact exe`) needs a word named `main`.\n~~~ emission-op-unsupported\nemission-op-unsupported\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-symbol-collision\nemission-symbol-collision\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-top-level-form\nemission-top-level-form\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ emission-unknown-word\nemission-unknown-word\ncategory: emission_error, phase: emit\n\nA definition that is compiled into the program uses a word that is not defined. A close name is suggested when there is one. Words are resolved when a definition is emitted, so a forward reference to a word defined later works.\n\nnote: runtime emission could not resolve the referenced word\nhelp: check spelling and ensure the word is defined/imported before use\nhelp: if this word is compile-time only, avoid calling it from runtime code\n~~~ emit-no-input\nemit-no-input\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ eval-sandboxed\neval-sandboxed\ncategory: ct_execution_error, phase: ct-execution\n\nA sandboxed eval (libl2's l2_ctx_set_sandbox) refused code outside the stdlib that would reach past L2: an :asm definition, extern or cimport, a call of a C function, or syscall, call or jmp.  The stdlib's own words still work.\n~~~ event-bus-disabled\nevent-bus-disabled\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ event-handler-failed\nevent-handler-failed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ event-stream-output-failed\nevent-stream-output-failed\ncategory: event_stream_error, phase: event-stream\n\nThe --events-stream output could not be written.\n~~~ extern-type-invalid\nextern-type-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ frontend-entry-failed\nfrontend-entry-failed\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-entry-unavailable\nfrontend-entry-unavailable\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-header-invalid\nfrontend-header-invalid\ncategory: frontend_error, phase: frontend-header\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-implementation-unavailable\nfrontend-implementation-unavailable\ncategory: frontend_error, phase: frontend-load\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ frontend-invalid-result\nfrontend-invalid-result\ncategory: frontend_error, phase: frontend-entry\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ import-malformed\nimport-malformed\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unreadable\nimport-unreadable\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ import-unresolved\nimport-unresolved\ncategory: import_error, phase: import\n\nAn `import` or `cimport` could not be resolved or read. Imports are searched relative to the importing file, then in the include paths (-I, `.`, `./stdlib` and the compiler's stdlib).\n~~~ integrity-check-failed\nintegrity-check-failed\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ internal-ct-exception\ninternal-ct-exception\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: unexpected exception while executing compile-time code\nhelp: re-run with a reduced repro and report this as a compiler bug\n~~~ internal-ct-vm\ninternal-ct-vm\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-emitter\ninternal-emitter\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the emitter encountered an IR node it cannot lower\nhelp: check preceding macro/rewrite output for malformed ops\n~~~ internal-frontend-marker\ninternal-frontend-marker\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-import-directive\ninternal-import-directive\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-no-preloaded-source\ninternal-no-preloaded-source\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-optimizer\ninternal-optimizer\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n~~~ internal-parser\ninternal-parser\ncategory: internal_error, phase: internal\n\nThe compiler hit a state it should never reach. This is a compiler bug: please report it with a minimal program that shows it.\n\nnote: the parser raised an unexpected internal exception\nhelp: re-run with a minimal reproduction and report this as a compiler bug\n~~~ language-pack-handle-invalid\nlanguage-pack-handle-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-invalid\nlanguage-pack-invalid\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ language-pack-metadata-invalid\nlanguage-pack-metadata-invalid\ncategory: language_pack_error, phase: language-pack-metadata\n\nA language pack could not be registered, found or used.\n~~~ language-pack-unknown\nlanguage-pack-unknown\ncategory: language_pack_error, phase: language-pack\n\nA language pack could not be registered, found or used.\n~~~ lexer-integer-out-of-range\nlexer-integer-out-of-range\ncategory: lexer_error, phase: parse\n\nAn integer literal does not fit 64 bits. Literals from -2^63 to 2^64-1 are accepted; 2^63 and above wrap to negative values (0xffffffffffffffff is -1).\n~~~ lexer-invalid-char-literal\nlexer-invalid-char-literal\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-invalid-escape\nlexer-invalid-escape\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-char\nlexer-unterminated-char\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ lexer-unterminated-string\nlexer-unterminated-string\ncategory: lexer_error, phase: tokenize\n\nThe source could not be split into tokens: a string, character or number is malformed.\n\nnote: string literal started but was never closed\nhelp: add a closing double quote (\")\nhelp: escape embedded quotes inside strings\n~~~ macro-body-invalid\nmacro-body-invalid\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-context-unavailable\nmacro-context-unavailable\ncategory: macro_error, phase: macro-definition\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-expansion-limit\nmacro-expansion-limit\ncategory: macro_error, phase: macro-expansion\n\nMacro expansion did not end: a macro expands, directly or not, into itself (the nesting limit, --macro-expansion-limit), or a compile did more expansions than its budget allows (--max-expansions, a million by default), as a macro that expands into two copies of another, and so on, does.\n~~~ macro-insufficient-arguments\nmacro-insufficient-arguments\ncategory: macro_error, phase: macro-arguments\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ macro-signature-invalid\nmacro-signature-invalid\ncategory: macro_error, phase: macro-expansion\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-duplicate-pattern\nmatch-duplicate-pattern\nkind: warning\n\n~~~ match-no-clause\nmatch-no-clause\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-pattern-invalid\nmatch-pattern-invalid\ncategory: macro_error, phase: match\n\nA macro could not be expanded: too few arguments, an expansion that does not end, or an invalid macro body or match pattern.\n~~~ match-runtime\nmatch-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ parser-asm-invalid\nparser-asm-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-bss-list-invalid\nparser-bss-list-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-frame-invalid\nparser-control-frame-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-control-mismatch\nparser-control-mismatch\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword tried to close a different control frame\nhelp: verify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\nhelp: check source location notes for where the block was opened\n~~~ parser-control-unclosed\nparser-control-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended with an `if`, `for`, `while`, `begin` or `with` block still open.\n\nnote: control-flow blocks must be explicitly closed\nhelp: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\n~~~ parser-control-underflow\nparser-control-underflow\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: a control keyword appeared without a matching opener\nhelp: ensure `else` follows an `if`, and `do` follows `while`\nhelp: check that every control block starts before it is closed\n~~~ parser-definition-name-missing\nparser-definition-name-missing\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-scan-failed\nparser-definition-scan-failed\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-terminator\nparser-definition-terminator\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-definition-unclosed\nparser-definition-unclosed\ncategory: parser_error, phase: parse\n\nThe file ended inside a definition: an `end` (or `;` for `:asm`) is missing.\n\nnote: a definition was opened but not closed before end-of-file\nhelp: add a matching `end` for the current definition\n~~~ parser-directive-invalid\nparser-directive-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-effect-clause-invalid\nparser-effect-clause-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-extern-invalid\nparser-extern-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-label-invalid\nparser-label-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-literal-invalid\nparser-literal-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-loop-control-outside-loop\nparser-loop-control-outside-loop\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-macro-unterminated\nparser-macro-unterminated\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: macro declarations must end with ';'\nhelp: add ';' at the end of the macro body\n~~~ parser-nested-definition\nparser-nested-definition\ncategory: parser_error, phase: parse\n\nA definition starts inside another one. Definitions cannot nest; usually the `end` of the previous definition is missing.\n~~~ parser-priority-invalid\nparser-priority-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: priority directives must be immediately followed by a definition\nhelp: place `word`, `:asm`, `:py`, or `extern` right after `priority`\n~~~ parser-py-invalid\nparser-py-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-struct-invalid\nparser-struct-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-unexpected-end\nparser-unexpected-end\ncategory: parser_error, phase: parse\n\nAn `end` closes nothing: there is no open definition or block.\n\nnote: `end` must close an active definition or control block\nhelp: remove this `end` or add its matching opener earlier\nhelp: check nesting around `if`/`else`/`for`/`while`/`begin`/`word`\n~~~ parser-unexpected-eof\nparser-unexpected-eof\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n\nnote: the parser reached end-of-file before closing the current construct\nhelp: add the missing closing token such as `end`, `;`, `}`, `)`, or `]`\n~~~ parser-with-invalid\nparser-with-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ parser-word-pointer-invalid\nparser-word-pointer-invalid\ncategory: parser_error, phase: parse\n\nThe token stream does not form valid L2: a definition, control structure or directive is malformed, unbalanced or out of place.\n~~~ preprocessor-directive-invalid\npreprocessor-directive-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-flags-invalid\npreprocessor-flags-invalid\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ preprocessor-unterminated-conditional\npreprocessor-unterminated-conditional\ncategory: preprocessor_error, phase: preprocess\n\nA preprocessor directive (`#if`, `#ifdef`, `#else`, `#endif`, `flags`) is malformed or a conditional is not closed.\n~~~ py-definition-failed\npy-definition-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ recovery-module-removed\nrecovery-module-removed\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-operation-unavailable\nrecovery-operation-unavailable\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-restore-point-invalid\nrecovery-restore-point-invalid\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ recovery-retry-limit-exceeded\nrecovery-retry-limit-exceeded\ncategory: recovery_error, phase: recovery\n\nAn error handler (ct-recovery-*) misused the recovery API.\n~~~ reference-unknown\nreference-unknown\ncategory: reference_error, phase: lint\n\n--check-references found a call or `&name` of a word that does not exist, in a definition or macro body. Without the flag this is reported only if the definition is emitted or run.\n~~~ rewrite-control-invalid\nrewrite-control-invalid\ncategory: rewrite_error, phase: rewrite-control\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-expansion-limit\nrewrite-expansion-limit\ncategory: rewrite_error, phase: rewrite-application\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-guard-failed\nrewrite-guard-failed\ncategory: rewrite_error, phase: rewrite-guard\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-handle-invalid\nrewrite-handle-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-input-invalid\nrewrite-input-invalid\ncategory: rewrite_error, phase: rewrite-input\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-loop-detected\nrewrite-loop-detected\ncategory: rewrite_error, phase: rewrite-loop\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-max-steps\nrewrite-max-steps\ncategory: rewrite_error, phase: rewrite-max-steps\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-mutation-invalid\nrewrite-mutation-invalid\ncategory: rewrite_error, phase: rewrite-mutation\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-name-invalid\nrewrite-name-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-pattern-invalid\nrewrite-pattern-invalid\ncategory: rewrite_error, phase: rewrite-registration\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-ambiguous\nrewrite-query-ambiguous\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ rewrite-query-invalid\nrewrite-query-invalid\ncategory: rewrite_error, phase: rewrite-query\n\nA rewrite rule (ct-rewrite-*) is invalid or failed while it ran.\n~~~ source-cursor-eof\nsource-cursor-eof\ncategory: reader_error, phase: frontend-source\n\nA frontend read past the end of its source cursor.\n~~~ source-cursor-invalid-argument\nsource-cursor-invalid-argument\ncategory: frontend_error, phase: frontend-source\n\nA custom frontend (a `frontend` header naming an implementation and an entry word) could not be loaded or did not return a token list.\n~~~ static-assertion-failed\nstatic-assertion-failed\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-binding-unbound\nsyntax-binding-unbound\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-escape-invalid\nsyntax-escape-invalid\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ syntax-quotation-runtime\nsyntax-quotation-runtime\ncategory: emission_error, phase: emit\n\nCode generation failed: the program uses a word that does not exist, a compile-time-only word, a construct only compile time supports, or an extern call it cannot lower.\n~~~ syntax-splice-invalid\nsyntax-splice-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ syntax-unterminated-quotation\nsyntax-unterminated-quotation\ncategory: lexer_error, phase: quotation\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-failed\ntoken-hook-failed\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ token-hook-handler-invalid\ntoken-hook-handler-invalid\ncategory: lexer_error, phase: token-hook\n\nThe source could not be split into tokens: a string, character or number is malformed.\n~~~ tokenizer-config-invalid\ntokenizer-config-invalid\ncategory: ct_execution_error, phase: ct-execution\n\nCode running at compile time failed: a stack underflow, a value of the wrong type, an unknown word, or a call that is not possible at compile time.\n~~~ tool-unavailable\ntool-unavailable\ncategory: tooling_error, phase: tooling\n\nA tool the compiler needs (nasm, a linker, a C compiler) is missing, or --check-integrity found a problem.\n~~~ warning-exit-code\nwarning-exit-code\nkind: lint, off by default (-W exit-code, -W all or --lint)\n\nThe program exits with a constant outside 0..255 (-W exit-code). The kernel keeps only the low 8 bits of an exit status, so `300` exits with 44 and `256` with 0.\n~~~ warning-idiom\nwarning-idiom\nkind: lint, off by default (-W idiom, -W all or --lint)\n\nA sequence that does nothing or never changes (-W idiom): `0 if` (the body never runs), `1 if` or `while 1 do` (always true; an endless loop is `begin ... again`), `dup drop`, `swap swap`, and a `for` loop with an empty body.\n~~~ warning-main-effect\nwarning-main-effect\nkind: lint, off by default (-W main-effect, -W all or --lint)\n\n`main`'s effect comment says it leaves something other than one item (-W main-effect). The program's exit code is the top cell `main` leaves, and 0 when it leaves nothing.\n~~~ warning-redefine\nwarning-redefine\nkind: warning, off by default (-W redefine or -W all)\n\nA word is defined again (-W redefine). The later definition replaces the earlier one for code compiled after it, unless the earlier one has a higher `priority`.\n~~~ warning-self-recursion\nwarning-self-recursion\nkind: lint, off by default (-W self-recursion, -W all or --lint)\n\nA word calls itself before any branch or `ret` (-W self-recursion). The call is compiled as a tail jump, so the word loops forever instead of overflowing the return stack:\n\n    word f f end\n\nGuard the recursive call with a condition.\n~~~ warning-typed-effects\nwarning-typed-effects\nkind: lint, off by default (-W typed-effects, -W all or --lint)\n\nTwo neighbouring words disagree about the type of the top cell (-W typed-effects). Effect comments may tag their items, `# [* | s:cstr] -> [* | n:int]`, and a C function's `char *` argument is a cstr; a string literal leaves a str (an address and a length). The lint compares the tags only where both sides have one:\n\n    \"x\" strlen    # strlen wants one C string address, the literal pushes two cells\n~~~ warning-unreachable\nwarning-unreachable\nkind: lint, off by default (-W unreachable, -W all or --lint)\n\nCode follows `ret`, or a call of `exit`, `die`, `abort` or `abort_msg`, in the same block (-W unreachable). It never runs:\n\n    word f 1 ret 2 end\n~~~ warning-unused\nwarning-unused\nkind: lint, off by default (-W unused, -W all or --lint)\n\nA word defined in the program's own files is never used (-W unused): no definition calls it and its name appears nowhere else in those files.\n~~~ warning-unused-import\nwarning-unused-import\nkind: lint, off by default (-W unused-import, -W all or --lint)\n\nNo word, macro or constant defined by an imported file (or the files it imports) is named in the file that imports it (-W unused-import).\n"
 end
 # END GENERATED DIAGNOSTIC EXPLAIN
 
-# addr n --: --explain CODE: the code's text printed (exit 0), or an error
-# naming the closest code (exit 2), as l2c's
+#explain [*, addr | n] -> [*]
+# --explain CODE: the code's text printed (exit 0), or an error
+# naming the closest code (exit 2), as l2c's.
 word explain
     dg-explain 0 0 99
     with ca cn ta tn best bn bd in
@@ -2306,8 +2317,9 @@ word dg-helps
     "parser-unexpected-eof\tthe parser reached end-of-file before closing the current construct\tadd the missing closing token such as `end`, `;`, `}`, `)`, or `]`\t\nlexer-unterminated-string\tstring literal started but was never closed\tadd a closing double quote (\")\tescape embedded quotes inside strings\nparser-unexpected-end\t`end` must close an active definition or control block\tremove this `end` or add its matching opener earlier\tcheck nesting around `if`/`else`/`for`/`while`/`begin`/`word`\nparser-control-underflow\ta control keyword appeared without a matching opener\tensure `else` follows an `if`, and `do` follows `while`\tcheck that every control block starts before it is closed\nparser-control-mismatch\ta control keyword tried to close a different control frame\tverify proper control flow order: `while ... do ... end`, `if ... else ... end`, `for ... end`\tcheck source location notes for where the block was opened\nparser-macro-unterminated\tmacro declarations must end with ';'\tadd ';' at the end of the macro body\t\nparser-definition-unclosed\ta definition was opened but not closed before end-of-file\tadd a matching `end` for the current definition\t\nparser-control-unclosed\tcontrol-flow blocks must be explicitly closed\tadd missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks\t\nparser-priority-invalid\tpriority directives must be immediately followed by a definition\tplace `word`, `:asm`, `:py`, or `extern` right after `priority`\t\nct-loop-index-unavailable\t`i` is only valid while executing an active `for ... end` loop body\tmove `i` into the body of a `for ... end` loop\tif you need a manual counter, track it in a variable\nct-stack-underflow\ta compile-time word popped more values than were available\tcheck the stack effect of preceding words\tadd missing literals/values before this operation\nemission-unknown-word\truntime emission could not resolve the referenced word\tcheck spelling and ensure the word is defined/imported before use\tif this word is compile-time only, avoid calling it from runtime code\nemission-compile-only-word\tcompile-time-only words cannot be emitted into runtime code\treplace with a runtime word, or run the caller at compile time\tremove `compile-only` if runtime use is intended\nemission-extern-variadic-count\tvariadic extern lowering requires an explicit literal variadic arg count\tpush a literal count before the variadic extern word\texample: `2 printf` means two extra variadic arguments\nemission-extern-signature\textern signature metadata does not match declared stack arity\talign extern type list length with declared input count\t\ninternal-emitter\tthe emitter encountered an IR node it cannot lower\tcheck preceding macro/rewrite output for malformed ops\t\ninternal-parser\tthe parser raised an unexpected internal exception\tre-run with a minimal reproduction and report this as a compiler bug\t\ninternal-ct-exception\tunexpected exception while executing compile-time code\tre-run with a reduced repro and report this as a compiler bug\t\n"
 end
 
-# tab-a tab-n i -- addr n: field i (from 0) of the line at tab-a (fields
-# separated by tabs)
+#tab-field [*, tab-a, tab-n | i] -> [*, addr | n]
+# Field i (from 0) of the line at tab-a (fields
+# separated by tabs).
 word tab-field
     with a n i in
         begin
@@ -2329,8 +2341,9 @@ word tab-field
     end
 end
 
-# tab-a tab-n key-a key-n -- line-a line-n flag: the line whose first
-# field is the key
+#tab-find [*, tab-a, tab-n, key-a | key-n] -> [*, line-a, line-n | flag]
+# The line whose first
+# field is the key.
 word tab-find
     with ta tn ka kn in
         begin
@@ -2352,8 +2365,9 @@ word tab-find
     end
 end
 
-# --: --check-integrity: l2s's own tables hold what its code relies on
-# (each diagnostic code registered once, --explain knows each), as l2c's
+#check-integrity [*] -> [*]
+# --check-integrity: l2s's own tables hold what its code relies on
+# (each diagnostic code registered once, --explain knows each), as l2c's.
 word check-integrity
     0 dg-cats
     with bad ta tn in
@@ -2404,7 +2418,8 @@ word check-integrity
     end
 end
 
-# errno -- addr n: the system's text of an error
+#errno-text [* | errno] -> [*, addr | n]
+# The system's text of an error.
 word errno-text
     match
         [2] => "No such file or directory" [13] => "Permission denied" [20] => "Not a directory"
@@ -2416,7 +2431,8 @@ end
 
 # ---- --clean: the temp directory removed, as l2c removes it -----------------
 
-# path err --: "[error] failed to remove PATH: REASON", exit 1
+#clean-fail [*, path | err] -> [*]
+# "[error] failed to remove PATH: REASON", exit 1.
 word clean-fail
     ct-tb-n @
     with p e s in
@@ -2427,8 +2443,9 @@ word clean-fail
     end
 end
 
-# dir-path name-addr name-n -- path: the path of a name in a directory (a C
-# string)
+#path-in [*, dir-path, name-addr | name-n] -> [* | path]
+# The path of a name in a directory (a C
+# string).
 word path-in
     with d a n in
         d @ strlen
@@ -2445,7 +2462,8 @@ word path-in
     end
 end
 
-# path -- flag: a directory (not followed through a link)
+#lstat-dir? [* | path] -> [* | flag]
+# A directory (not followed through a link).
 word lstat-dir?
     144 ct-alloc
     with p st in
@@ -2454,7 +2472,8 @@ word lstat-dir?
     end
 end
 
-# path -- list: the names in the directory (strings), but . and ..
+#dir-names [* | path] -> [* | list]
+# The names in the directory (strings), but . and ..
 word dir-names
     list-make
     with p l in
@@ -2488,10 +2507,11 @@ word dir-names
     end
 end
 
-# --: --annotate-asm: the source line of the token, as a comment before the
+#annotate-here [*] -> [*]
+# --annotate-asm: the source line of the token, as a comment before the
 # code it makes, when the place changes (as l2c's, its path from the
 # working directory when it is under it; none for compile-time code or
-# text an expansion made)
+# text an expansion made).
 word annotate-here
     ct-target @ lg-mute @ or cur-def @ 0 == or defining @ or if ret end
     tok @ addr-file
@@ -2563,10 +2583,12 @@ word annotate-here
     end
 end
 
-# list i -- addr n: a string of a list
+#list-text [*, list | i] -> [*, addr | n]
+# A string of a list.
 word list-text 16 * swap 16 + @ + 8 + @ str-text end
 
-# path --: what the directory holds removed, then it
+#rm-tree [* | path] -> [*]
+# What the directory holds removed, then it.
 word rm-tree
     with p in
         p @ dir-names
@@ -2584,7 +2606,8 @@ word rm-tree
     end
 end
 
-# addr n -- flag: a file of l2c's own that --clean keeps
+#clean-kept? [*, addr | n] -> [* | flag]
+# A file of l2c's own that --clean keeps.
 word clean-kept?
     with a n in
         a @ n @ "l2c" s= a @ n @ "libl2.a" s= or a @ n @ "libl2.so" s= or
@@ -2592,8 +2615,9 @@ word clean-kept?
     end
 end
 
-# --: --clean: the temp directory's entries removed (l2c's own files kept),
-# then the directory, if it is empty; exit
+#clean-temp [*] -> [*]
+# --clean: the temp directory's entries removed (l2c's own files kept),
+# then the directory, if it is empty; exit.
 word clean-temp
     opt-tmp @ dup 0 == if drop "build" c-string drop end
     144 ct-alloc
@@ -2641,7 +2665,8 @@ end
 
 # ---- --watch: build again each time a followed file changes ---------------
 
-# a n -- p: a C string of the bytes
+#c-copy [*, a | n] -> [* | p]
+# A C string of the bytes.
 word c-copy
     with a n in
         n @ 1 + ct-alloc
@@ -2653,7 +2678,8 @@ word c-copy
     end
 end
 
-# a n --: bytes added to the snapshot being taken
+#ws-add [*, a | n] -> [*]
+# Bytes added to the snapshot being taken.
 word ws-add
     with a n in
         ws-n @ n @ + 8388608 < if
@@ -2663,8 +2689,9 @@ word ws-add
     end
 end
 
-# p --: the snapshot's line of a file: its path and its time (seconds and
-# nanoseconds)
+#ws-file [* | p] -> [*]
+# The snapshot's line of a file: its path and its time (seconds and
+# nanoseconds).
 word ws-file
     144 ct-alloc
     with p st in
@@ -2686,8 +2713,9 @@ word ws-file
     end
 end
 
-# p --: the .sl files under the directory p (not through links; its build
-# and hidden directories left out), as l2c follows them
+#ws-walk [* | p] -> [*]
+# The .sl files under the directory p (not through links; its build
+# and hidden directories left out), as l2c follows them.
 word ws-walk
     with p in
         p @ 0x10000 0 syscall.open
@@ -2725,8 +2753,9 @@ word ws-walk
     end
 end
 
-# src buf -- n: the snapshot (in buf) of the files followed: those under the
-# source's directory and the -I directories, and the source
+#ws-take [*, src | buf] -> [* | n]
+# The snapshot (in buf) of the files followed: those under the
+# source's directory and the -I directories, and the source.
 word ws-take
     ct-free @
     with src buf mark in
@@ -2756,8 +2785,9 @@ word ws-take
     end
 end
 
-# a n b m -- a2 n2: the path of the first line of a (a snapshot) not in b
-# (0 0: none)
+#ws-changed [*, a, n, b | m] -> [*, a2 | n2]
+# The path of the first line of a (a snapshot) not in b
+# (0 0: none).
 word ws-changed
     with a n b m in
         0
@@ -2783,8 +2813,9 @@ word ws-changed
     end
 end
 
-# --: --watch: the build (l2s again, without --watch), then again each time
-# a followed file changes, until interrupted, as l2c's
+#watch-run [*] -> [*]
+# --watch: the build (l2s again, without --watch), then again each time
+# a followed file changes, until interrupted, as l2c's.
 word watch-run
     in-path @ dup strlen
     with ia il in
@@ -2874,7 +2905,8 @@ end
 
 # ---- --docs: the stdlib's documented words, as l2c lists them --------------
 
-# path -- addr n: a file's text (0 0: it cannot be read)
+#file-read [* | path] -> [*, addr | n]
+# A file's text (0 0: it cannot be read).
 word file-read
     with p in
         p @ 0 0 syscall.open
@@ -2892,7 +2924,8 @@ word file-read
     end
 end
 
-# list --: the strings sorted (byte order)
+#sort-strings [* | list] -> [*]
+# The strings sorted (byte order).
 word sort-strings
     with l in
         l @ @ for
@@ -2913,7 +2946,8 @@ word sort-strings
     end
 end
 
-# dir list --: the .sl files under the directory (paths) added
+#sl-files [*, dir | list] -> [*]
+# The .sl files under the directory (paths) added.
 word sl-files
     with d l in
         d @ dir-names
@@ -2950,7 +2984,8 @@ inline word ds-line 56 + end
 inline word ds-qa 64 + end
 inline word ds-qn 72 + end
 
-# row-addr row-n state --: a line of a file read for --docs
+#docs-line [*, row-addr, row-n | state] -> [*]
+# A line of a file read for --docs.
 word docs-line
     with ra rn st in
         rn @ 0 > if ra @ c@ '#' == else 0 end if
@@ -3009,9 +3044,10 @@ word docs-line
     end
 end
 
-# q-addr q-n --: --docs: each word of the stdlib (l2s's own) a `#name [...]
+#docs-list [*, q-addr | q-n] -> [*]
+# --docs: each word of the stdlib (l2s's own) a `#name [...]
 # -> [...]` comment documents, whose name or comment holds the query: its
-# name, effect and place; then their count; exit
+# name, effect and place; then their count; exit.
 word docs-list
     80 ct-alloc
     with qa qn st in
@@ -3058,7 +3094,8 @@ word docs-list
     end
 end
 
-# --: --docs, with the query --docs-query gives (the last)
+#docs-option [*] -> [*]
+# --docs, with the query --docs-query gives (the last).
 word docs-option
     0 0 1
     with qa qn i in
@@ -3072,8 +3109,9 @@ word docs-option
     end
 end
 
-# msg-a msg-n -- code-a code-n: the code of the first needle in the message
-# (0 0: none)
+#dg-code-of [*, msg-a | msg-n] -> [*, code-a | code-n]
+# The code of the first needle in the message
+# (0 0: none).
 word dg-code-of
     dg-needles
     with ma mn ta tn in
@@ -3096,8 +3134,8 @@ word dg-code-of
     end
 end
 
-# code-a code-n -- flag: an error parsing may go on after
-# code-addr code-n -- flag: an error of compile-time code
+#dg-ct-exec? [*, code-addr | code-n] -> [* | flag]
+# An error of compile-time code.
 word dg-ct-exec?
     with ca cn in
         dg-cats ca @ cn @ tab-find not if
@@ -3107,6 +3145,8 @@ word dg-ct-exec?
     end
 end
 
+#dg-recoverable? [*, code-a | code-n] -> [* | flag]
+# An error parsing may go on after.
 word dg-recoverable?
     with ca cn in
         dg-cats ca @ cn @ tab-find not if
@@ -3120,8 +3160,9 @@ word dg-recoverable?
     end
 end
 
-# addr n --: a note of the error being made (one already there is not
-# repeated)
+#note+ [*, addr | n] -> [*]
+# A note of the error being made (one already there is not
+# repeated).
 word note+
     with a n in
         nt-buf nt-n @ a @ n @ has-text? if
@@ -3141,7 +3182,8 @@ word help+
     end
 end
 
-# buf n prefix-a prefix-n pad --: each line of the buffer, after the prefix
+#dg-lines [*, buf, n, prefix-a, prefix-n | pad] -> [*]
+# Each line of the buffer, after the prefix.
 word dg-lines
     with b n pa pn pad in
         while n @ 0 > do
@@ -3288,7 +3330,8 @@ inline :asm lg-mtn { lea rax, [rel l2s_vars + 0xbf8]
     mov [r12], rax
 } ;       # guard (each: the next, its ops' start and end)
 
-# addr n -- bit: a lint's (0: none of that name)
+#lint-bit [*, addr | n] -> [* | bit]
+# A lint's (0: none of that name).
 word lint-bit
     with a n in
         a @ n @ "self-recursion" s= if 1 ret end
@@ -3303,7 +3346,8 @@ word lint-bit
     end
 end
 
-# addr n --: -W NAME
+#warn-option [*, addr | n] -> [*]
+# -W NAME.
 word warn-option
     with a n in
         a @ n @ "redefine" s= a @ n @ "all" s= or if warn-redef 1 ! end
@@ -3317,10 +3361,12 @@ end
 
 word lint? lint-on @ band 0 != end
 
-# entry -- rec: its record in the table of definitions
+#lw-rec [* | entry] -> [* | rec]
+# Its record in the table of definitions.
 word lw-rec dict - 128 / 64 * lw-tab + end
 
-# kind a n line column --: an op logged
+#lg-at [*, kind, a, n, line | column] -> [*]
+# An op logged.
 word lg-at
     with k a n l c in
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
@@ -3337,14 +3383,17 @@ word lg-at
     end
 end
 
-# kind a n --: an op at the token
+#lg-op [*, kind, a | n] -> [*]
+# An op at the token.
 word lg-op tok-line @ tok-column lg-at end
 
-# kind label --: an op going to a label of the compiler's (or placing it)
+#lg-lab [*, kind | label] -> [*]
+# An op going to a label of the compiler's (or placing it).
 word lg-lab 0 lg-op end
 
-# label --: a label not logged (an else-chain's if's end, the chain's):
-# the ops going to it go to the next label logged
+#lg-skip [* | label] -> [*]
+# A label not logged (an else-chain's if's end, the chain's):
+# the ops going to it go to the next label logged.
 word lg-skip
     lg-on @ lg-mute @ 0 == and if
         lg-npend @ 8 * lg-pend + swap !
@@ -3354,7 +3403,8 @@ word lg-skip
     end
 end
 
-# label --: the labels skipped are this one
+#lg-unpend [* | label] -> [*]
+# The labels skipped are this one.
 word lg-unpend
     with to in
         0
@@ -3379,10 +3429,11 @@ word lg-unpend
     end
 end
 
-# label merged --: an if's end label placed.  The ifs of an else-chain
+#lg-if-end [*, label | merged] -> [*]
+# An if's end label placed.  The ifs of an else-chain
 # end at its first one's end label; one taken out of the chain (an end of
 # its own) has its own, unless its parent's end follows right after (as
-# l2c's)
+# l2c's).
 word lg-if-end
     with l m in
         m @ if
@@ -3392,8 +3443,9 @@ word lg-if-end
     end
 end
 
-# match --: a guard read, its ops logged apart (from 24 MiB into the log)
-# and kept with the match
+#lg-guard [* | match] -> [*]
+# A guard read, its ops logged apart (from 24 MiB into the log)
+# and kept with the match.
 word lg-guard
     lg-n @ lg-start @ lg-npend @ lg-lim @
     with m sn ss sp sl in
@@ -3414,16 +3466,19 @@ word lg-guard
     end
 end
 
-# n --: __with_leave, once for each of n frames
+#lg-leaves [* | n] -> [*]
+# __with_leave, once for each of n frames.
 word lg-leaves
     for 3 "__with_leave" lg-op end
 end
 
-# kind --: an op of no value at the token
+#lg-op0 [* | kind] -> [*]
+# An op of no value at the token.
 word lg-op0 0 0 lg-op end
 
-# entry --: a word called (not a macro, a const, or an immediate word or macro run
-# while the definition is read)
+#lg-call [* | entry] -> [*]
+# A word called (not a macro, a const, or an immediate word or macro run
+# while the definition is read).
 word lg-call
     dup 112 + @ 3 band swap 32 + @
     with imm k in
@@ -3433,7 +3488,8 @@ word lg-call
     end
 end
 
-# entry --: a const's value (its token), as a literal at its definition
+#lg-const [* | entry] -> [*]
+# A const's value (its token), as a literal at its definition.
 word lg-const
     with e in
         lg-on @ lg-mute @ 0 == and if
@@ -3455,8 +3511,9 @@ word lg-const
     end
 end
 
-# file -- flag: one of the program's own (not in a directory named stdlib,
-# as l2c's stdlib)
+#own-file? [* | file] -> [* | flag]
+# One of the program's own (not in a directory named stdlib,
+# as l2c's stdlib).
 word own-file?
     with f in
         f @ 0 == if 0 ret end
@@ -3471,8 +3528,9 @@ word own-file?
     end
 end
 
-# entry --: the definition's place in the table: the keyword before its
-# name (the token) and its file
+#lw-note [* | entry] -> [*]
+# The definition's place in the table: the keyword before its
+# name (the token) and its file.
 word lw-note
     lw-rec
     with r in
@@ -3500,7 +3558,8 @@ word lw-note
     end
 end
 
-# entry -- saved: its ops logged from here when it is the program's
+#lg-begin [* | entry] -> [* | saved]
+# Its ops logged from here when it is the program's.
 word lg-begin
     lg-on @ lg-mute @
     with e on mu in
@@ -3514,7 +3573,8 @@ word lg-begin
     end
 end
 
-# entry saved --: its ops' end
+#lg-end [*, entry | saved] -> [*]
+# Its ops' end.
 word lg-end
     with e sv in
         lg-on @ if
@@ -3528,8 +3588,9 @@ word lg-end
     end
 end
 
-# addr n bit --: the side of an effect ([...]) counted: -1 varying (a ...),
-# else its items (separated by , or |, other than *)
+#fx-count [*, addr | n] -> [* | count]
+# The side of an effect ([...]) counted: -1 varying (a ...),
+# else its items (separated by , or |, other than *).
 word fx-count
     with a n in
         0
@@ -3559,7 +3620,8 @@ word fx-count
     end
 end
 
-# addr n -- addr n: without the white space around it
+#fx-trim [*, addr | n] -> [*, addr | n]
+# Without the white space around it.
 word fx-trim
     with a n in
         while n @ 0 > if a @ c@ c-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -3568,8 +3630,9 @@ word fx-trim
     end
 end
 
-# addr n -- addr n: the :type of a side's top item ([* | s:cstr] gives
-# cstr; 0 0: none)
+#fx-tag [*, addr | n] -> [*, addr | n]
+# The :type of a side's top item ([* | s:cstr] gives
+# cstr; 0 0: none).
 word fx-tag
     with a n in
         0 0 0
@@ -3608,9 +3671,10 @@ word fx-tag
     end
 end
 
-# addr n -- flag: the line's comment (after its first #) documents an effect, the
+#fx-line [*, addr | n] -> [* | flag]
+# The line's comment (after its first #) documents an effect, the
 # inputs and outputs in brackets, an arrow between them
-# (fx-ok and the rest set)
+# (fx-ok and the rest set).
 word fx-line
     with a n in
         0
@@ -3655,8 +3719,9 @@ word fx-line
     end
 end
 
-# addr n -- flag: a line of definition modifiers (inline, preserve,
-# runtime, priority N), which may sit between a comment and its definition
+#fx-modifiers? [*, addr | n] -> [* | flag]
+# A line of definition modifiers (inline, preserve,
+# runtime, priority N), which may sit between a comment and its definition.
 word fx-modifiers?
     with a n in
         0 0
@@ -3691,8 +3756,9 @@ word fx-modifiers?
     end
 end
 
-# entry --: the effect comment of the definition, on its keyword's
-# line or in the comment block just above it (fx-ok 0: none)
+#fx-read [* | entry] -> [*]
+# The effect comment of the definition, on its keyword's
+# line or in the comment block just above it (fx-ok 0: none).
 word fx-read
     fx-ok 0 ! fx-in 0 ! fx-out 0 ! fx-ina 0 ! fx-inn 0 ! fx-outa 0 ! fx-outn 0 !
     dup lw-rec
@@ -3773,7 +3839,8 @@ inline :asm fx-lines { mov rax, [rel l2s_vars + 0x32f8]
     mov [r12], rax
 } ;     # fx-read's lines (start, length)
 
-# addr n -- flag: a #NAME [ header line
+#fx-header? [*, addr | n] -> [* | flag]
+# A #NAME [ header line.
 word fx-header?
     with a n in
         0
@@ -3795,22 +3862,25 @@ word fx-header?
     end
 end
 
-# entry -- addr n: the tag a word takes on top (0 0: none): cstr for a C
-# function whose last argument is a char pointer, else its effect comment's
+#in-tag [* | entry] -> [*, addr | n]
+# The tag a word takes on top (0 0: none): cstr for a C
+# function whose last argument is a char pointer, else its effect comment's.
 word in-tag
     dup 0 == if drop 0 0 ret end
     dup 32 + @ 7 == if extern-cstr? if "cstr" else 0 0 end ret end
     fx-read fx-ok @ if fx-ina @ fx-inn @ else 0 0 end
 end
 
-# entry -- addr n: the tag a word leaves on top (0 0: none)
+#out-tag [* | entry] -> [*, addr | n]
+# The tag a word leaves on top (0 0: none).
 word out-tag
     dup 0 == if drop 0 0 ret end
     dup 32 + @ 7 == if drop 0 0 ret end
     fx-read fx-ok @ if fx-outa @ fx-outn @ else 0 0 end
 end
 
-# entry -- flag: an extern whose last argument is char * (or const char *)
+#extern-cstr? [* | entry] -> [* | flag]
+# An extern whose last argument is char * (or const char *).
 word extern-cstr?
     lw-rec @
     with p in
@@ -3849,13 +3919,14 @@ word extern-cstr?
     end
 end
 
-# name-addr name-n message-addr message-n file line column length --: a
-# lint's report (an error with --Werror)
-# rec -- column: of a definition's keyword (1 when not known)
+#lw-col [* | rec] -> [* | column]
+# The column of a definition's keyword (1 when not known).
 word lw-col
     56 + @ dup if col-of else drop 1 end
 end
 
+#lint-report [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
+# A lint's report (an error with --Werror).
 word lint-report
     with na nn ma mn f l c n in
         ct-tb-n @
@@ -3872,8 +3943,9 @@ word lint-report
     end
 end
 
-# name-addr name-n op length --: a lint's report at an op (ct-tb from s on
-# holds the message)
+#lint-at-op [*, name-addr, name-n, op | length] -> [*]
+# A lint's report at an op (ct-tb from s on
+# holds the message).
 word lint-at-op
     with na nn o n in
         na @ nn @ lint-s @ tb-take str-text o @ 40 + @ o @ 24 + @ o @ 32 + @ n @ lint-report
@@ -3885,14 +3957,16 @@ inline :asm lint-s { lea rax, [rel l2s_vars + 0xac8]
     mov [r12], rax
 } ;       # where the message being made starts in ct-tb
 
-# addr n -- flag: a word after which a path does not go on
+#exit-word? [*, addr | n] -> [* | flag]
+# A word after which a path does not go on.
 word exit-word?
     with a n in
         a @ n @ "exit" s= a @ n @ "die" s= or a @ n @ "abort" s= or a @ n @ "abort_msg" s= or
     end
 end
 
-# n -- digits: of its decimal form (a - counting)
+#dec-len [* | n] -> [* | digits]
+# Of its decimal form (a - counting).
 word dec-len
     dup 0 < if 0 swap - dec-width 1 + else dec-width end
 end
@@ -3962,7 +4036,8 @@ inline :asm fd-x { lea rax, [rel l2s_vars + 0xbd8]
 
 word fx-rec dict - 128 / 64 * fx-tab + end
 
-# entry --: its effect (fd-*), from its comment and a declared one
+#fx-decl [* | entry] -> [*]
+# Its effect (fd-*), from its comment and a declared one.
 word fx-decl
     dup fx-read
     fd-c fx-ok @ ! fd-hi fx-ok @ if fx-in @ 0 >= else 0 end ! fd-ho fx-ok @ if fx-out @ 0 >= else 0 end !
@@ -3977,29 +4052,34 @@ word fx-decl
     end
 end
 
-# entry -- kind net needs: its declared (or commented) effect, none when it
-# does not give both sides
+#fx-declared [* | entry] -> [*, kind, net | needs]
+# Its declared (or commented) effect, none when it
+# does not give both sides.
 word fx-declared
     fx-decl
     fd-hi @ fd-ho @ and if 1 fd-out @ fd-in @ - fd-in @ else 0 0 -1 end
 end
 
-# entry -- flag: its comment says its effect varies (a ... side)
+#fx-varying? [* | entry] -> [* | flag]
+# Its comment says its effect varies (a ... side).
 word fx-varying?
     fx-decl fd-c @ fd-hi @ fd-ho @ and not and
 end
 
-# n --: as %+d
+#tb-sdec [* | n] -> [*]
+# As %+d.
 word tb-sdec
     dup 0 >= if "+" tb-append end tb-dec
 end
 
-# entry rec --: a problem of the definition (the last one kept)
+#fx-problem [*, entry | rec] -> [*]
+# A problem of the definition (the last one kept).
 word fx-problem
     swap fx-rec 48 + swap !
 end
 
-# entry net needs --: the effect found against the one its comment gives
+#fx-compare [*, entry, net | needs] -> [*]
+# The effect found against the one its comment gives.
 word fx-compare
     with e net needs in
         e @ fx-decl
@@ -4030,7 +4110,8 @@ word fx-compare
     end
 end
 
-# addr n -- flag: a word that does not return
+#fx-noret? [*, addr | n] -> [* | flag]
+# A word that does not return.
 word fx-noret?
     with a n in
         a @ n @ "exit" s= a @ n @ "ct-parser-error" s= or a @ n @ "ct-parser-error-at" s= or
@@ -4039,8 +4120,9 @@ word fx-noret?
     end
 end
 
-# addr n word-addr word-n -- flag: the text starts with the word (not
-# followed by a letter, digit or _)
+#fx-word-at? [*, addr, n, word-addr | word-n] -> [* | flag]
+# The text starts with the word (not
+# followed by a letter, digit or _).
 word fx-word-at?
     with a n ca cn in
         n @ cn @ < if 0 ret end
@@ -4050,7 +4132,8 @@ word fx-word-at?
     end
 end
 
-# addr n -- addr n: past the white space
+#fx-skip [*, addr | n] -> [*, addr | n]
+# Past the white space.
 word fx-skip
     with a n in
         while n @ 0 > if a @ c@ c-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -4058,7 +4141,8 @@ word fx-skip
     end
 end
 
-# addr n -- value addr n ok: a decimal number (strtol's: its digits)
+#fx-num [*, addr | n] -> [*, value, addr, n | ok]
+# A decimal number (strtol's: its digits).
 word fx-num
     with a n in
         n @ 0 == if 0 a @ n @ 0 ret end
@@ -4078,10 +4162,11 @@ inline :asm fx-line-buf { mov rax, [rel l2s_vars + 0x3320]
     mov [r12], rax
 } ;  # an :asm line, lowercase
 
-# addr n -- net needs ok: the effect of an :asm body that only moves r12 by
+#fx-asm-effect [*, addr | n] -> [*, net, needs | ok]
+# The effect of an :asm body that only moves r12 by
 # constants on its one path (needs -1: an address not a constant offset of
 # r12); not ok when it sets r12 another way, calls, or branches around its
-# moves
+# moves.
 word fx-asm-effect
     0 0 1 0 0
     with p left cells need nk jumps moves in
@@ -4196,8 +4281,9 @@ word fx-asm-effect
     end
 end
 
-# addr n cells need-addr -- flag: the line's [r12 +- N] operands read (the
-# deepest kept at need), not known (0) when one is another address of r12
+#fx-asm-reads [*, addr, n, cells | need-addr] -> [* | flag]
+# The line's [r12 +- N] operands read (the
+# deepest kept at need), not known (0) when one is another address of r12.
 word fx-asm-reads
     with a n cells need in
         0
@@ -4260,8 +4346,9 @@ word fx-asm-reads
     end
 end
 
-# op op -- flag: the same label (one of the compiler's, a number, or one
-# named)
+#fx-same-label [*, op | op] -> [* | flag]
+# The same label (one of the compiler's, a number, or one
+# named).
 word fx-same-label
     with o p in
         o @ 16 + @ 0 == p @ 16 + @ 0 == and if o @ 8 + @ p @ 8 + @ == ret end
@@ -4270,8 +4357,9 @@ word fx-same-label
     end
 end
 
-# ops n i kind -- index+1: the op of that kind with the label (or loop) of
-# op i (0: none)
+#fx-find [*, ops, n, i | kind] -> [* | index+1]
+# The op of that kind with the label (or loop) of
+# op i (0: none).
 word fx-find
     with ops n i k in
         ops @ i @ 48 * +
@@ -4291,11 +4379,13 @@ word fx-find
     end
 end
 
-# addr n -- e: the definition of a name, 0 when none
+#fx-entry [*, addr | n] -> [* | e]
+# The definition of a name, 0 when none.
 word fx-entry find-name end
 
-# addr n -- kind net needs taint: the effect of the word named (taint: taken
-# from a comment, a compile-time built-in's or one being followed)
+#fx-effect-of [*, addr | n] -> [*, kind, net, needs | taint]
+# The effect of the word named (taint: taken
+# from a comment, a compile-time built-in's or one being followed).
 word fx-effect-of
     with a n in
         a @ n @ fx-entry
@@ -4354,7 +4444,8 @@ word fx-effect-of
     end
 end
 
-# ops pc -- text: where op pc is ("its end", "line N")
+#fx-where [*, ops, pc | n] -> [*, addr | n]
+# Where op pc is ("its end", "line N"; n the ops' count).
 word fx-where
     with ops pc n in
         pc @ n @ >= if "its end" ret end
@@ -4366,7 +4457,8 @@ word fx-where
     end
 end
 
-# cn at nk need --: a call reaching cn cells below the depth at (needs)
+#fx-reach [*, cn, at, nk | need] -> [*]
+# A call reaching cn cells below the depth at (needs).
 word fx-reach
     with cn at nk need in
         nk @ @ if
@@ -4376,7 +4468,8 @@ word fx-reach
     end
 end
 
-# dep pc exits nex --: a return at that depth (once each)
+#fx-exit [*, dep, pc, exits | nex] -> [*]
+# A return at that depth (once each).
 word fx-exit
     with dep pc ex nex in
         nex @ @
@@ -4392,14 +4485,16 @@ word fx-exit
     end
 end
 
-# entry -- kind net needs: its paths followed (kind 0: given up, or a
-# problem found)
+#fx-follow [* | entry] -> [*, kind, net | needs]
+# Its paths followed (kind 0: given up, or a
+# problem found).
 word fx-follow
     dup lw-rec dup 16 + @ swap 24 + @ over - 48 / fx-follow-ops
 end
 
-# entry ops n -- kind net needs: the paths of the ops followed (entry 0: a
-# match guard's, its problems not told)
+#fx-follow-ops [*, entry, ops | n] -> [*, kind, net | needs]
+# The paths of the ops followed (entry 0: a
+# match guard's, its problems not told).
 word fx-follow-ops
     with e ops n in
         fx-sp @
@@ -4644,8 +4739,9 @@ word fx-follow-ops
     end
 end
 
-# entry match --: a runtime match's when guards: each gets a copy of the
-# value (one cell, two for a string) and must leave one flag
+#fx-guards [*, entry | match] -> [*]
+# A runtime match's when guards: each gets a copy of the
+# value (one cell, two for a string) and must leave one flag.
 word fx-guards
     with e m in
         m @ @ 2 == if 2 else 1 end
@@ -4679,8 +4775,9 @@ word fx-guards
     end
 end
 
-# addr n --: a notice beginning "warning: " (a newline after), on stderr
-# or as a record
+#fx-notice [*, addr | n] -> [*]
+# A notice beginning "warning: " (a newline after), on stderr
+# or as a record.
 word fx-notice
     with a n in
         opt-dfmt @ if
@@ -4691,8 +4788,9 @@ word fx-notice
     end
 end
 
-# --: the check, on the definitions selected, in the order they were
-# made; its problems told, in the order of their names
+#fx-analyse [*] -> [*]
+# The check, on the definitions selected, in the order they were
+# made; its problems told, in the order of their names.
 word fx-analyse
     opt-nofx @ if ret end
     fx-sp fx-scr ! fx-td 0 !
@@ -4724,8 +4822,9 @@ end
 # (a stack switch), is not checked.  Its records are fx-tab's (computed,
 # effect, being followed, note), before the stack effect check uses them.
 
-# addr n -- cells: the return stack cells an :asm body pushes, moving r13
-# only by add or sub of constants (-1000000000: not known)
+#rs-asm-effect [*, addr | n] -> [* | cells]
+# The return stack cells an :asm body pushes, moving r13
+# only by add or sub of constants (-1000000000: not known).
 word rs-asm-effect
     0
     with p left cells in
@@ -4786,8 +4885,9 @@ word rs-asm-effect
     end
 end
 
-# addr n -- cells: a word's net return stack effect (-1000000000 not known,
-# -999999999 it does not return)
+#rs-effect-of [*, addr | n] -> [* | cells]
+# A word's net return stack effect (-1000000000 not known,
+# -999999999 it does not return).
 word rs-effect-of
     with a n in
         a @ n @ fx-entry
@@ -4815,7 +4915,8 @@ word rs-effect-of
     end
 end
 
-# entry -- cells: its paths followed
+#rs-follow [* | entry] -> [* | cells]
+# Its paths followed.
 word rs-follow
     dup lw-rec
     with e lr in
@@ -5025,8 +5126,9 @@ word rs-follow
     end
 end
 
-# --: the check (--check-rstack), on the definitions selected, its problems
-# told in the order of their names
+#rstack-check [*] -> [*]
+# The check (--check-rstack), on the definitions selected, its problems
+# told in the order of their names.
 word rstack-check
     opt-rs @ not if ret end
     fx-sp fx-scr !
@@ -5050,9 +5152,10 @@ word rstack-check
     "warning: return stack: word '" 24 fx-report
 end
 
-# prefix-addr prefix-n note-offset --: the definitions with a note (at that
+#fx-report [*, prefix-addr, prefix-n | note-offset] -> [*]
+# The definitions with a note (at that
 # offset of their fx-tab record), in the order of their names, each
-# "PREFIXNAME' NOTE"
+# "PREFIXNAME' NOTE".
 word fx-report
     with pa pn off in
         0
@@ -5135,13 +5238,15 @@ inline :asm noev-json { lea rax, [rel l2s_vars + 0xc30]
     mov [r12], rax
 } ;    # --no-events-json
 
-# -- flag: no one takes events (none on, or no subscription and no stream)
+#ev-quiet? [*] -> [* | flag]
+# No one takes events (none on, or no subscription and no stream).
 word ev-quiet?
     events-off @ if 1 ret end
     nsubs @ 0 == evs-fd @ 0 == evs-off @ or and
 end
 
-# addr n -- flag: the event goes to the stream
+#evs-takes? [*, addr | n] -> [* | flag]
+# The event goes to the stream.
 word evs-takes?
     with a n in
         evs-fd @ 0 == evs-off @ or if 0 ret end
@@ -5166,15 +5271,18 @@ word evs-takes?
     end
 end
 
-# map addr n --: the map's field as JSON (null when it has none)
+#ev-json-field [*, map, addr | n] -> [*]
+# The map's field as JSON (null when it has none).
 word ev-json-field
     map-lookup if ev-json else drop drop "null" tb-append end
 end
 
-# key-addr key-n --: an object's key, then its colon
+#ev-key [*, key-addr | key-n] -> [*]
+# An object's key, then its colon.
 word ev-key tb-json ':' tb-byte end
 
-# map --: an origin's fields
+#ev-json-origin [* | map] -> [*]
+# An origin's fields.
 word ev-json-origin
     with m in
         "{\"end\":" tb-append m @ "end" ev-json-field
@@ -5188,7 +5296,7 @@ word ev-json-origin
     end
 end
 
-# token --
+#ev-json-token [* | token] -> [*]
 word ev-json-token
     with v in
         "{\"expansion_chain\":" tb-append
@@ -5200,7 +5308,7 @@ word ev-json-token
     end
 end
 
-# map --
+#ev-json-map [* | map] -> [*]
 word ev-json-map
     with m in
         m @ "path" map-has-key? m @ "start_line" map-has-key? and if m @ ev-json-origin ret end
@@ -5313,7 +5421,8 @@ word ev-json-map
     end
 end
 
-# kind payload --: a value as JSON, appended to the text buffer
+#ev-json [*, kind | payload] -> [*]
+# A value as JSON, appended to the text buffer.
 word ev-json
     with k v in
         k @ 7 == if "null" tb-append ret end
@@ -5362,7 +5471,8 @@ word b-event-stream-set-enabled
     end
 end
 
-# addr n --: an error of the options, as l2c's ("[error] ..."), exit 2
+#die-opt [*, addr | n] -> [*]
+# An error of the options, as l2c's ("[error] ..."), exit 2.
 word die-opt
     with a n in
         2 "[error] " write-all 2 a @ n @ write-all 2 "\n" write-all
@@ -5370,7 +5480,8 @@ word die-opt
     end
 end
 
-# --: --events-stream's file opened (after the options are read)
+#events-stream-open [*] -> [*]
+# --events-stream's file opened (after the options are read).
 word events-stream-open
     events-off @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events" die-opt end
     noev-json @ evs-pa @ 0 != and if "--events-stream cannot be combined with --no-events-json" die-opt end
@@ -5389,7 +5500,8 @@ word events-stream-open
     evs-fd swap !
 end
 
-# addr n payload ts --: the event's line written to the stream
+#evs-write [*, addr, n, payload | ts] -> [*]
+# The event's line written to the stream.
 word evs-write
     with a n pl ts in
         ct-tb-n @
@@ -5404,7 +5516,8 @@ word evs-write
 end
 
 
-# addr n -- in out flag: a stack built-in's effect
+#builtin-effect [*, addr | n] -> [*, in, out | flag]
+# A stack built-in's effect.
 word builtin-effect
     with a n in
         a @ n @ "dup" s= if 1 2 1 ret end a @ n @ "drop" s= if 1 0 1 ret end
@@ -5422,7 +5535,8 @@ word builtin-effect
     end
 end
 
-# entry -- flag: an extern given a C declaration (NAME(...))
+#extern-c? [* | entry] -> [* | flag]
+# An extern given a C declaration (NAME(...)).
 word extern-c?
     lw-rec @
     with p in
@@ -5432,7 +5546,8 @@ word extern-c?
     end
 end
 
-# entry -- in out flag: the effect a call of the word is checked with
+#callee-effect [* | entry] -> [*, in, out | flag]
+# The effect a call of the word is checked with.
 word callee-effect
     with e in
         e @ @ e @ 8 + @ builtin-effect dup if ret end drop drop drop
@@ -5451,10 +5566,12 @@ word callee-effect
     end
 end
 
-# n -- addr n: "s" unless n is 1
+#plural-s [* | n] -> [*, addr | n]
+# "s" unless n is 1.
 word plural-s 1 != if "s" else "" end end
 
-# --: the check
+#call-sites [*] -> [*]
+# The check.
 word call-sites
     opt-nofx @ opt-noext @ and if ret end
     mark-reached
@@ -5488,8 +5605,9 @@ word call-sites
     end
 end
 
-# entry pass --: the issues of one definition (pass 0 its extern calls',
-# 1 the stack's), appended to ct-tb
+#call-sites-of [*, entry | pass] -> [*]
+# The issues of one definition (pass 0 its extern calls',
+# 1 the stack's), appended to ct-tb.
 word call-sites-of
     over fx-decl
     with e pass in
@@ -5581,13 +5699,15 @@ word call-sites-of
 end
 
 # BEGIN GENERATED CT EFFECTS (tools/gen_diag_codes.py)
-# -- addr n: the compile-time built-ins' effects, a line "NAME IN OUT" each
+#ct-effects [*] -> [*, addr | n]
+# The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
     "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END GENERATED CT EFFECTS
 
-# addr n -- in out flag: a compile-time built-in's effect (flag 0: none)
+#ct-effect [*, addr | n] -> [*, in, out | flag]
+# A compile-time built-in's effect (flag 0: none).
 word ct-effect
     ct-effects
     with a n t tn in
@@ -5611,7 +5731,8 @@ word ct-effect
     end
 end
 
-# entry --: the lints on its ops (the seen definition of its name)
+#lint-word [* | entry] -> [*]
+# The lints on its ops (the seen definition of its name).
 word lint-word
     dup lw-rec
     with e r in
@@ -5720,8 +5841,9 @@ word lint-word
     end
 end
 
-# entry -- flag: its ops are logged, and it is of a file of the program's
-# own, written there
+#lint-own? [* | entry] -> [* | flag]
+# Its ops are logged, and it is of a file of the program's
+# own, written there.
 word lint-own?
     lw-rec
     with r in
@@ -5729,9 +5851,10 @@ word lint-own?
     end
 end
 
-# --: --check-references: the words named in the definitions (each, run or
+#check-references [*] -> [*]
+# --check-references: the words named in the definitions (each, run or
 # not) that are not defined are errors, as l2c reports them (the
-# diagnostics before them dropped)
+# diagnostics before them dropped).
 word check-references
     opt-chkref @ not if ret end
     dg-n 0 ! dg-warns 0 !
@@ -5753,7 +5876,8 @@ word check-references
     dg-errs @ if dg-finish end
 end
 
-# entry --: the unknown words its ops name
+#refs-of [* | entry] -> [*]
+# The unknown words its ops name.
 word refs-of
     dup lw-rec
     with e r in
@@ -5798,7 +5922,8 @@ inline :asm opt-chkref { lea rax, [rel l2s_vars + 0xb60]
     mov [r12], rax
 } ;   # --check-references
 
-# file name-addr name-n -- count: the tokens of that text in the file
+#count-lexeme [*, file, name-addr | name-n] -> [* | count]
+# The tokens of that text in the file.
 word count-lexeme
     lex-state tok-count @
     with f na nn c e l d mf t n tl otc in
@@ -5816,7 +5941,8 @@ word count-lexeme
     end
 end
 
-# entry -- flag: a word or its address named in another definition's ops
+#lint-referenced? [* | entry] -> [* | flag]
+# A word or its address named in another definition's ops.
 word lint-referenced?
     dup lw-rec
     with e r in
@@ -5835,8 +5961,9 @@ word lint-referenced?
     end
 end
 
-# --: the lints on the definitions of the program's files, in the order
-# their names were first defined, then those of the unused words and imports
+#run-lints [*] -> [*]
+# The lints on the definitions of the program's files, in the order
+# their names were first defined, then those of the unused words and imports.
 word run-lints
     lint-on @ 0 == if ret end
     0
@@ -5902,8 +6029,9 @@ inline :asm closure { mov rax, [rel l2s_vars + 0x3300]
     mov [r12], rax
 } ;      # lint-imports: the files an import reaches (a byte each)
 
-# --: unused-import: an import of the program's whose files (it and those
-# it imports) define nothing the importing file names
+#lint-imports [*] -> [*]
+# unused-import: an import of the program's whose files (it and those
+# it imports) define nothing the importing file names.
 word lint-imports
     0
     with ei in
@@ -5960,8 +6088,9 @@ word lint-imports
     end
 end
 
-# file edge -- flag: a token of the file names a word defined in a file the
-# import reaches (closure)
+#lint-uses? [*, file | edge] -> [* | flag]
+# A token of the file names a word defined in a file the
+# import reaches (closure).
 word lint-uses?
     drop
     lex-state tok-count @
@@ -5985,7 +6114,8 @@ end
 
 # ---- --diagnostics-format json and sarif: each diagnostic a record
 
-# addr n --: as a JSON string (UTF-8 kept), into the output
+#json-str [*, addr | n] -> [*]
+# As a JSON string (UTF-8 kept), into the output.
 word json-str
     '"' emit
     with a n in
@@ -6010,7 +6140,8 @@ word json-str
     '"' emit
 end
 
-# addr n --: lines (each ending with a newline) as a JSON array of strings
+#json-lines [*, addr | n] -> [*]
+# Lines (each ending with a newline) as a JSON array of strings.
 word json-lines
     '[' emit
     0
@@ -6028,10 +6159,11 @@ word json-lines
     ']' emit
 end
 
-# path-addr path-n line column --: the fixes of the helps a did-you-mean
+#dg-fixes [*, path-addr, path-n, line | column] -> [*]
+# The fixes of the helps a did-you-mean
 # gives, as l2c's: the name suggested in place of the text at the place
 # (up to white space); and of an idiom lint's `A B` that does nothing, the
-# two words deleted (fx-buf: line, column, length, replacement)
+# two words deleted (fx-buf: line, column, length, replacement).
 word dg-fixes
     fx-n 0 !
     with pa pn line col in
@@ -6088,8 +6220,9 @@ inline :asm fx-mn { lea rax, [rel l2s_vars + 0xb08]
     mov [r12], rax
 } ;
 
-# rest-addr rest-n line column --: the fix of an idiom lint's "`A B` does
-# nothing" when the line has A and B there (fx-ma, fx-mn the message)
+#idiom-fix [*, rest-addr, rest-n, line | column] -> [*]
+# The fix of an idiom lint's "`A B` does
+# nothing" when the line has A and B there (fx-ma, fx-mn the message).
 word idiom-fix
     with ra rn line col in
         fx-ma @ 1 + fx-mn @ 1 -
@@ -6139,9 +6272,10 @@ inline :asm fx-buf { mov rax, [rel l2s_vars + 0x3328]
     mov [r12], rax
 } ;       # length, replacement, its length)
 
-# label code message path line column length --: dg-render's diagnostic
+#dg-record [*, label-a, label-n, code-a, code-n, msg-a, msg-n, path-a, path-n, line, col | len] -> [*]
+# dg-render's diagnostic
 # as a record: a JSON line in dg-buf (json), or a SARIF result kept for the
-# log (sarif)
+# log (sarif).
 word dg-record
     obuf @ on @
     with la ln ca cn ma mn pa pn line col len sb so in
@@ -6238,7 +6372,8 @@ word dg-record
     nt-n 0 ! hp-n 0 !
 end
 
-# --: sarif's log, of the results kept, on stderr
+#sarif-log [*] -> [*]
+# sarif's log, of the results kept, on stderr.
 word sarif-log
     opt-dfmt @ 2 != if ret end
     obuf errbuf ! on 0 !
@@ -6265,8 +6400,9 @@ word sarif-log
     opt-dfmt 0 !
 end
 
-# severity-addr severity-n message-addr message-n --: a notice (of a
-# definition made again, a control word overridden) as a record
+#notice-record [*, severity-addr, severity-n, message-addr | message-n] -> [*]
+# A notice (of a
+# definition made again, a control word overridden) as a record.
 word notice-record
     with sa sn ma mn in
         0 0 dg-n @ 0 0 0
@@ -6286,7 +6422,7 @@ word notice-record
     end
 end
 
-# n -- digits
+#dec-width [* | n] -> [* | digits]
 word dec-width
     1 swap
     while dup 9 > do
@@ -6295,8 +6431,9 @@ word dec-width
     drop
 end
 
-# path-a path-n line -- addr n flag: the line of the file (read again,
-# as l2c reads it)
+#source-line [*, path-a, path-n | line] -> [*, addr, n | flag]
+# The line of the file (read again,
+# as l2c reads it).
 word source-line
     with pa pn ln in
         src-scr 0x800000 + pa @ pn @ cmd-str drop
@@ -6344,8 +6481,8 @@ word source-line
     end
 end
 
-# level-a level-n code-a code-n msg-a msg-n path-a path-n line col len --:
-# the diagnostic, with the notes and helps made, into dg-buf
+#dg-render [*, level-a, level-n, code-a, code-n, msg-a, msg-n, path-a, path-n, line, col | len] -> [*]
+# The diagnostic, with the notes and helps made, into dg-buf.
 word dg-render
     opt-dfmt @ if
         dg-record ret
@@ -6401,7 +6538,8 @@ word dg-render
     nt-n 0 ! hp-n 0 !
 end
 
-# --: the diagnostics reported, their count, and exit 1
+#dg-finish [*] -> [*]
+# The diagnostics reported, their count, and exit 1.
 word dg-finish
     opt-dfmt @ 2 == if
         sarif-log
@@ -6488,7 +6626,7 @@ word frame-note
     end
 end
 
-# block-type -- addr n
+#frame-name [* | block-type] -> [*, addr | n]
 word frame-name
     match
         [1] => "while" [2] => "for" [3] => "begin" [6] => "while_open" [5] => "match"
@@ -6510,7 +6648,8 @@ inline :asm nt-pre { lea rax, [rel l2s_vars + 0xe68]
 } ;        # the notes kept before the code's and
                                          # the compile-time stack's
 
-# -- k: the notes given set aside (k bytes of them), but those of nt-pre
+#notes-aside [*] -> [* | k]
+# The notes given set aside (k bytes of them), but those of nt-pre.
 word notes-aside
     nt-pre @ nt-n @ min
     with p in
@@ -6521,7 +6660,8 @@ word notes-aside
     end
 end
 
-# --: "compile-time stack: A -> B", the compile-time words running
+#stack-note [*] -> [*]
+# "compile-time stack: A -> B", the compile-time words running.
 word stack-note
     dg-nostack @ if
         ret
@@ -6558,8 +6698,9 @@ word stack-note
     end
 end
 
-# code-addr code-n -- flag: an error at the built-in compile-time code
-# called (one of compile-time code, not one of ct-parser-*)
+#op-loc? [*, code-addr | code-n] -> [* | flag]
+# An error at the built-in compile-time code
+# called (one of compile-time code, not one of ct-parser-*).
 word op-loc?
     with ca cn in
         ct-op-loc @ 0 == if
@@ -6572,8 +6713,9 @@ word op-loc?
     end
 end
 
-# code-addr code-n -- flag: an error of compile-time code (its category
-# ct_execution_error or ct_diagnostic)
+#ct-code? [*, code-addr | code-n] -> [* | flag]
+# An error of compile-time code (its category
+# ct_execution_error or ct_diagnostic).
 word ct-code?
     with ca cn in
         cn @ 0 == if
@@ -6611,9 +6753,10 @@ word context-notes
     end
 end
 
-# msg-addr msg-len extra-addr extra-len file line --: an error at the
+#fail-at [*, msg-addr, msg-len, extra-addr, extra-len, file | line] -> (does not return)
+# An error at the
 # file's line (with the token's column when it is on it), MSG or "MSG:
-# EXTRA"; the compile goes on after it when it may
+# EXTRA"; the compile goes on after it when it may.
 word fail-at
     rec-f file @ ! rec-ln tok-line @ !
     with ma mn xa xn f ln in
@@ -6701,17 +6844,18 @@ word fail-at
     end
 end
 
-# msg-addr msg-len extra-addr extra-len file line -- code-addr code-n: the
-# error reported (the compile goes on)
+#dg-error [*, msg-addr, msg-len, extra-addr, extra-len, file | line] -> [*, code-addr | code-n]
+# The
+# error reported (the compile goes on).
 word dg-error
     with f ln in
         dg-split f @ ln @ dg-coded
     end
 end
 
-# msg-addr msg-len extra-addr extra-len -- msg-addr msg-len code-addr
-# code-n: the message ("MSG: EXTRA"), and its code: the one it names
-# ("[CODE] MSG"), or the code of l2c's table for its text (none: 0 0)
+#dg-split [*, msg-addr, msg-len, extra-addr | extra-len] -> [*, msg-addr, msg-len, code-addr | code-n]
+# The message ("MSG: EXTRA"), and its code: the one it names
+# ("[CODE] MSG"), or the code of l2c's table for its text (none: 0 0).
 word dg-split
     ct-tb-n @
     with ma mn xa xn s in
@@ -6751,8 +6895,9 @@ word dg-split
     end
 end
 
-# msg-addr msg-len code-addr code-n file line -- code-addr code-n: the
-# error reported, its code known
+#dg-coded [*, msg-addr, msg-len, code-addr, code-n, file | line] -> [*, code-addr | code-n]
+# The
+# error reported, its code known.
 word dg-coded
     with ma mn ca cn f ln in
         cn @ 0 == if
@@ -6853,10 +6998,12 @@ word dg-coded
     end
 end
 
-# msg-addr msg-len --: at the token's line
+#fail [*, msg-addr | msg-len] -> (does not return)
+# At the token's line.
 word fail 0 0 file @ tok-line @ fail-at end
 
-# msg-addr msg-len --: at the token itself
+#fail-here [*, msg-addr | msg-len] -> (does not return)
+# At the token itself.
 word fail-here
     dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ !
     tok @ tok-len @ "\n" has-text? if
@@ -6865,26 +7012,30 @@ word fail-here
     fail
 end
 
-# msg-addr msg-len --: at the token dispatched last, without the parser's
-# notes (as l2c's checks at the end of the input)
+#fail-dsp [*, msg-addr | msg-len] -> (does not return)
+# At the token dispatched last, without the parser's
+# notes (as l2c's checks at the end of the input).
 word fail-dsp
     dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ ! dg-noctx 1 !
     0 0 dsp-file @ dsp-line @ fail-at
 end
 
-# msg-addr msg-len --: an error at the token dispatched, in its context
+#fail-at-dsp [*, msg-addr | msg-len] -> (does not return)
+# An error at the token dispatched, in its context.
 word fail-at-dsp
     dg-col dsp @ col-of ! dg-len dsp-len @ ! dg-line dsp-line @ !
     0 0 dsp-file @ dsp-line @ fail-at
 end
 
-# --: the token is the one dispatched
+#disp-set [*] -> [*]
+# The token is the one dispatched.
 word disp-set
     dsp tok @ ! dsp-len tok-len @ ! dsp-line tok-line @ ! dsp-file file @ !
 end
 
-# msg-addr msg-len --: and the token (": TOKEN" after the message, unless
-# it names its code)
+#fail-tok [*, msg-addr | msg-len] -> (does not return)
+# And the token (": TOKEN" after the message, unless
+# it names its code).
 word fail-tok
     over c@ '[' == ct-calls @ 0 > or if
         fail ret
@@ -6892,7 +7043,8 @@ word fail-tok
     tok @ tok-len @ file @ tok-line @ fail-at
 end
 
-# msg-addr msg-len --: without a place
+#l2s-die [*, msg-addr | msg-len] -> [*]
+# Without a place.
 word l2s-die
     obuf errbuf ! on 0 !
     "l2s: " type say
@@ -6968,14 +7120,16 @@ word adv
     cur cur @ 1 + !
 end
 
-# c -- flag: a token of its own
-# c -- flag: white space (as C's isspace)
+#space? [* | c] -> [* | flag]
+# White space (as C's isspace).
 word space?
     with c in
         c @ 32 == c @ 9 >= c @ 13 <= and or
     end
 end
 
+#single? [* | c] -> [* | flag]
+# A token of its own.
 word single?
     with c in
         c @ '(' == c @ ')' == or c @ '[' == or c @ ']' == or
@@ -7002,9 +7156,10 @@ word skip
     again
 end
 
-# -- flag: the next character goes on with a word (as in l2c, one ends at
+#word-char? [*] -> [* | flag]
+# The next character goes on with a word (as in l2c, one ends at
 # white space, a comment, a quote, a backtick, \` and the one-character
-# tokens)
+# tokens).
 word word-char?
     peek space? if
         0 ret
@@ -7056,10 +7211,9 @@ word scan-quoted
     end
 end
 
-# --: the file read whole once, as l2c's reader reads it first: an
-# unterminated string is reported before the errors of the code before it
-# py? --: past an :asm (or :py) body's text, up to its `}` (`;` comments,
-# or `#` ones, run to the line's end)
+#raw-skip [* | py?] -> [*]
+# Past an :asm (or :py) body's text, up to its `}` (`;` comments,
+# or `#` ones, run to the line's end).
 word raw-skip
     if '#' else ';' end
     with c in
@@ -7075,6 +7229,9 @@ word raw-skip
     end
 end
 
+#lex-prescan [*] -> [*]
+# The file read whole once, as l2c's reader reads it first: an
+# unterminated string is reported before the errors of the code before it.
 word lex-prescan
     cur @ lineno @ tok @ tok-len @ tok-line @ tok-count @ ltok @ ltok-len @ ltok-line @ ltok-file @
     with a b c d e f g h i j in
@@ -7129,16 +7286,18 @@ word lex-prescan
     end
 end
 
-# --: the parse goes on after the quotation's opening backtick (an error
-# in it is the parser's, as l2c's)
+#quote-resume [*] -> [*]
+# The parse goes on after the quotation's opening backtick (an error
+# in it is the parser's, as l2c's).
 word quote-resume
     cur tok @ 1 + ! lineno tok-line @ ! qerr 1 !
     mb-live @ if mb-live @ 1 - mb-note mb-live 0 ! end
     dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ !
 end
 
-# addr -- flag: a ) closes the ( there, in the input after it (as l2c
-# counts its tokens)
+#paren-closes? [* | addr] -> [* | flag]
+# A ) closes the ( there, in the input after it (as l2c
+# counts its tokens).
 word paren-closes?
     0
     with p d in
@@ -7277,7 +7436,8 @@ end
 
 # The next token: tok and tok-len (0 at the file's end).  A string or a
 # character literal is one token, its quotes included.
-# start end --: text read next, the input after it read when it ends
+#push-input [*, start | end] -> [*]
+# Text read next, the input after it read when it ends.
 word push-input
     mdepth @ 1000 >= if
         "macro expansion too deep" fail
@@ -7360,9 +7520,10 @@ inline :asm tok-pc { lea rax, [rel l2s_vars + 0x1cf8]
     mov [r12], rax
 } ;
 
-# --: a quotation read as a token: l2c's reader's tokens of it (its
+#quote-log [*] -> [*]
+# A quotation read as a token: l2c's reader's tokens of it (its
 # backticks and the tokens between them, read as any) logged, each at its
-# position
+# position.
 word quote-log
     tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ mfloor @
     with t n l oc oe ol od omf in
@@ -7386,17 +7547,19 @@ inline :asm tok-log { lea rax, [rel l2s_vars + 0x1cf0]
     mov [r12], rax
 } ;
 
-# --: the token read, at its position (48 bytes: its text, length, line,
+#tok-log-put [*] -> [*]
+# The token read, at its position (48 bytes: its text, length, line,
 # file and a lexeme of its own, 0 for none, 1 swap, 2 !, 3 a with's cell
-# __wl_0_K with K)
+# __wl_0_K with K).
 word tok-log-put
     tok-log @ dup 0 == if drop 65536 48 * ct-alloc dup tok-log swap ! end
     tok-count @ 65535 band 48 * +
     dup tok @ ! dup 8 + tok-len @ ! dup 16 + tok-line @ ! dup 24 + file @ ! 32 + 0 !
 end
 
-# kind k --: a token l2c's with puts after its in (the cell of name k, swap
-# or !), at its first name (the reader's token)
+#tok-log-with [*, kind | k] -> [*]
+# A token l2c's with puts after its in (the cell of name k, swap
+# or !), at its first name (the reader's token).
 word tok-log-with
     tok-log-put
     tok-log @ tok-count @ 65535 band 48 * + 32 +
@@ -7404,9 +7567,10 @@ word tok-log-with
     tok-count tok-count @ 1 + !
 end
 
-# entry --: a const's value read where it is named (the token its text is,
+#const-log [* | entry] -> [*]
+# A const's value read where it is named (the token its text is,
 # at its definition's line and file: l2c's expansion puts it in the list of
-# tokens after the name)
+# tokens after the name).
 word const-log
     tok-line @ file @
     with e otl of in
@@ -7420,14 +7584,15 @@ word const-log
     end
 end
 
-# pos -- flag: the log has the token read at the position
+#tok-logged? [* | pos] -> [* | flag]
+# The log has the token read at the position.
 word tok-logged?
     with q in
         tok-log @ 0 != q @ 0 >= and q @ tok-count @ < and q @ tok-count @ 65536 - >= and
     end
 end
 
-# a1 n1 a2 n2 -- flag
+#s= [*, a1, n1, a2 | n2] -> [* | flag]
 word s=
     rot over == if
         memeq
@@ -7438,7 +7603,8 @@ end
 
 word tok= tok @ tok-len @ s= end
 
-# -- addr n: the token after this one (read again by the next token)
+#peek-token [*] -> [*, addr | n]
+# The token after this one (read again by the next token).
 word peek-token
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
     with c e l d t n tl otc in
@@ -7451,7 +7617,8 @@ end
 
 # ---- Literals --------------------------------------------------------------
 
-# c -- its value as a digit (36 when it is not one)
+#digit-value [* | c] -> [* | value]
+# Its value as a digit (36 when it is not one).
 word digit-value
     with c in
         c @ '0' >= c @ '9' <= and if
@@ -7467,7 +7634,8 @@ word digit-value
     end
 end
 
-# d v radix -- flag: v * radix + d fits in 64 bits (v unsigned)
+#fits? [*, d, v | radix] -> [* | flag]
+# v * radix + d fits in 64 bits (v unsigned).
 word fits?
     with d v radix in
         radix @ 10 == if
@@ -7479,9 +7647,10 @@ word fits?
     end
 end
 
-# -- value 1, or 0 0 when the token is not an integer (as l2c reads one: a
+#parse-number [*] -> [*, value | ok]
+# value 1, or 0 0 when the token is not an integer (as l2c reads one: a
 # '_' only between digits, or once after the base's prefix; a decimal with
-# a leading zero is not one, "000" is)
+# a leading zero is not one, "000" is).
 word parse-number
     tok @ tok-len @ 0 10 0 0 0 1 1 0
     with p n neg radix v digits big prev zero d0 in
@@ -7565,8 +7734,9 @@ word parse-number
     end
 end
 
-# -- flag: the token is a decimal integer with a leading zero ("007",
-# "-0_12"), which l2c does not take
+#leading-zero? [*] -> [* | flag]
+# The token is a decimal integer with a leading zero ("007",
+# "-0_12"), which l2c does not take.
 word leading-zero?
     tok @ tok-len @ 0
     with p n i in
@@ -7609,8 +7779,9 @@ word leading-zero?
     end
 end
 
-# -- flag: the character literal's body is one UTF-8 character, an escape
-# of one character or \xHH
+#char-literal-ok? [*] -> [* | flag]
+# The character literal's body is one UTF-8 character, an escape
+# of one character or \xHH.
 word char-literal-ok?
     tok @ 1 + tok-len @ 2 - 0
     with b n count in
@@ -7643,10 +7814,12 @@ end
 # quotient of M by D, scaled to 55 bits, is found exactly; what is left
 # rounds it, half to even.
 
-# b i -- the address of limb i
+#limb [*, b | i] -> [* | addr]
+# The address of limb i.
 inline word limb 1 + 8 * + end
 
-# b --: no leading zero limbs
+#big-trim [* | b] -> [*]
+# No leading zero limbs.
 word big-trim
     with b in
         while b @ @ 0 > if b @ b @ @ 1 - limb @ 0 == else 0 end do
@@ -7655,7 +7828,8 @@ word big-trim
     end
 end
 
-# b v --: b = v (below 2^32)
+#big-set [*, b | v] -> [*]
+# b = v (below 2^32).
 word big-set
     with b v in
         b @ 1 !
@@ -7664,7 +7838,8 @@ word big-set
     end
 end
 
-# b m a --: b = b * m + a (m and a below 2^31)
+#big-mul-add [*, b, m | a] -> [*]
+# b = b * m + a (m and a below 2^31).
 word big-mul-add
     0
     with b m carry i in
@@ -7681,7 +7856,8 @@ word big-mul-add
     end
 end
 
-# b k --: b = b * 2^k
+#big-shl [*, b | k] -> [*]
+# b = b * 2^k.
 word big-shl
     with b k in
         b @ big-trim
@@ -7722,7 +7898,8 @@ word big-shl
     end
 end
 
-# b -- n: the length of b in bits
+#big-bits [* | b] -> [* | n]
+# The length of b in bits.
 word big-bits
     dup big-trim
     with b in
@@ -7738,7 +7915,8 @@ word big-bits
     end
 end
 
-# a b -- -1, 0 or 1: a compared with b
+#big-cmp [*, a | b] -> [* | order]
+# -1, 0 or 1: a compared with b.
 word big-cmp
     over big-trim dup big-trim
     with a b in
@@ -7759,7 +7937,8 @@ word big-cmp
     end
 end
 
-# a b --: a = a - b (b not above a)
+#big-sub [*, a | b] -> [*]
+# a = a - b (b not above a).
 word big-sub
     0 0
     with a b borrow i in
@@ -7779,8 +7958,9 @@ word big-sub
     end
 end
 
-# negative digits scale ev --  bits: the double nearest to digits (the
-# big integer at big-m) * 10^(scale + ev), with the sign
+#float-bits [*, negative, digits, scale | ev] -> [* | bits]
+# The double nearest to digits (the
+# big integer at big-m) * 10^(scale + ev), with the sign.
 word float-bits
     with neg nsig scale ev in
         scale @ ev @ +
@@ -7859,10 +8039,11 @@ word float-bits
     end
 end
 
-# c -- flag
+#digit? [* | c] -> [* | flag]
 inline word digit? dup '0' >= swap '9' <= and end
 
-# -- bits 1, or 0 0 when the token is not a float literal
+#parse-float [*] -> [*, bits | ok]
+# bits 1, or 0 0 when the token is not a float literal.
 word parse-float
     tok @ tok-len @ 0 0
     with p n i neg in
@@ -7955,7 +8136,8 @@ word parse-float
     end
 end
 
-# c -- the byte of the escape \c (-1 when there is none)
+#escape [* | c] -> [* | byte]
+# The byte of the escape \c (-1 when there is none).
 word escape
     with c in
         c @ 'n' == if 10 ret end
@@ -7969,7 +8151,8 @@ word escape
     end
 end
 
-# addr -- the code point of the UTF-8 character there
+#utf8-value [* | addr] -> [* | code-point]
+# The code point of the UTF-8 character there.
 word utf8-value
     with p in
         p @ c@
@@ -7993,8 +8176,9 @@ word utf8-value
     end
 end
 
-# --: the character literal is not one character or one escape (l2c's
-# tokenizer finds it: no context)
+#char-error [*] -> [*]
+# The character literal is not one character or one escape (l2c's
+# tokenizer finds it: no context).
 word char-error
     ct-tb-n @
     with s in
@@ -8005,8 +8189,9 @@ word char-error
     end
 end
 
-# addr n char? --: the escape at addr (n bytes left) is none l2c takes (in a
-# character literal or a string)
+#escape-error [*, addr, n | char?] -> [*]
+# The escape at addr (n bytes left) is none l2c takes (in a
+# character literal or a string).
 word escape-error
     1
     with a n ch k in
@@ -8027,7 +8212,8 @@ word escape-error
     end
 end
 
-# addr n --: the text as Python's repr shows a string
+#tb-pystr [*, addr | n] -> [*]
+# The text as Python's repr shows a string.
 word tb-pystr
     0 0
     with a n sq dq in
@@ -8066,7 +8252,8 @@ word tb-pystr
     end
 end
 
-# -- the value of the character literal
+#char-value [*] -> [* | value]
+# The value of the character literal.
 word char-value
     char-literal-ok? not if
         char-error
@@ -8089,13 +8276,13 @@ word char-value
     end
 end
 
-# byte --
+#pool-byte [* | byte] -> [*]
 word pool-byte
     pool-free @ swap c!
     pool-free pool-free @ 1 + !
 end
 
-# addr n --
+#pool-append [*, addr | n] -> [*]
 word pool-append
     with a n in
         n @ for
@@ -8104,7 +8291,8 @@ word pool-append
     end
 end
 
-# -- addr n: the string literal's bytes, NUL after them
+#decode-string [*] -> [*, addr | n]
+# The string literal's bytes, NUL after them.
 word decode-string
     pool-free @ tok @ 1 + tok-len @ 2 -
     with start p n in
@@ -8128,7 +8316,8 @@ end
 
 # ---- Tables ----------------------------------------------------------------
 
-# name-addr name-len table count -- the last entry of that name, or -1
+#find-in [*, name-addr, name-len, table | count] -> [* | i]
+# The last entry of that name, or -1.
 word find-in
     with a n table i in
         begin
@@ -8167,16 +8356,18 @@ word add-ref
     tok @ tok-len @ call-add
 end
 
-# i --: call i (cl-tab) is an op 7 of the definition's ops: its caller's
+#op-call-mark [* | i] -> [*]
+# Call i (cl-tab) is an op 7 of the definition's ops: its caller's
 # entry with bit 0 set (mark-reached follows the ops, which the optimizer
-# may change, for it)
+# may change, for it).
 word op-call-mark
     dup ncalls @ >= rc-mute @ or rc-cur @ cur-def @ != or if drop ret end
     24 * cl-tab + dup @ 1 bor !
 end
 
-# addr n --: a call of the name by the definition being parsed (its
-# caller's entry, bit 0 set when the call is an op: see op-call-mark)
+#call-add [*, addr | n] -> [*]
+# A call of the name by the definition being parsed (its
+# caller's entry, bit 0 set when the call is an op: see op-call-mark).
 word call-add
     cur-def @ 0 == if
         2drop ret
@@ -8190,13 +8381,14 @@ word call-add
     ncalls ncalls @ 1 + !
 end
 
-# a n b m limit -- distance: the optimal-string-alignment distance of the
-# two (a swap of neighbours counts 1), limit + 1 once it is known to be
-# more
 inline :asm osa-rows { mov rax, [rel l2s_vars + 0x3350]
     sub r12, 8
     mov [r12], rax
 } ;
+#osa [*, a, n, b, m | limit] -> [* | distance]
+# The optimal-string-alignment distance of the
+# two (a swap of neighbours counts 1), limit + 1 once it is known to be
+# more.
 word osa
     with a n b m lim in
         n @ m @ - dup 0 < if 0 swap - end lim @ > if
@@ -8256,9 +8448,10 @@ word osa
     end
 end
 
-# addr n --: "did you mean 'NAME'?", of the runtime word closest to the
+#did-you-mean [*, addr | n] -> [*]
+# "did you mean 'NAME'?", of the runtime word closest to the
 # name (as l2c's did_you_mean: up to a third of its length away, 1 to 3
-# edits, the first in byte order of the closest)
+# edits, the first in byte order of the closest).
 word did-you-mean
     with a n in
         n @ 3 / 1 max 3 min 0 0
@@ -8306,7 +8499,8 @@ word did-you-mean
     end
 end
 
-# a n b m -- flag: the first before the second in byte order
+#s< [*, a, n, b | m] -> [* | flag]
+# The first before the second in byte order.
 word s<
     with a n b m in
         0
@@ -8322,7 +8516,8 @@ word s<
     end
 end
 
-# entry -- entry2: the inline word of its name defined before it (0: none)
+#shadowed-inline [* | entry] -> [* | entry2]
+# The inline word of its name defined before it (0: none).
 word shadowed-inline
     0
     with e r in
@@ -8342,8 +8537,9 @@ end
 # The words used and never defined: an error.
 # The words main reaches that use a compile-only word: an error (l2c's,
 # emitting them)
-# --: an inline word calls itself (the token) in the word being defined:
-# an error if the program runs that word (as l2c finds it, emitting it)
+#irec-add [*] -> [*]
+# An inline word calls itself (the token) in the word being defined:
+# an error if the program runs that word (as l2c finds it, emitting it).
 word irec-add
     cur-def @ 0 == if
         ret
@@ -8357,8 +8553,9 @@ word irec-add
     end
 end
 
-# entry -- entry: the word emitted with it (an inline word's: a word the
-# program runs that calls it, as l2c emits it there)
+#emit-owner [* | entry] -> [* | entry]
+# The word emitted with it (an inline word's: a word the
+# program runs that calls it, as l2c emits it there).
 word emit-owner
     64
     with e k in
@@ -8443,8 +8640,9 @@ word check-taints
     end
 end
 
-# --: the consts named by a pointer, registered as l2c's parse ends (its
-# lookup of them)
+#const-refs-announce [*] -> [*]
+# The consts named by a pointer, registered as l2c's parse ends (its
+# lookup of them).
 word const-refs-announce
     ev-quiet? if ret end
     0
@@ -8519,7 +8717,8 @@ end
 # renamed: every call goes to the one seen, as l2c resolves calls when the
 # whole program is read.
 
-# addr n -- the address of the name's hash chain
+#bucket [*, addr | n] -> [* | chain]
+# The address of the name's hash chain.
 word bucket
     with a n in
         0
@@ -8530,7 +8729,8 @@ word bucket
     end
 end
 
-# addr n -- entry: the definition of that name that is seen (0: none)
+#find-name [*, addr | n] -> [* | entry]
+# The definition of that name that is seen (0: none).
 word find-name
     over over bucket @
     with a n e in
@@ -8550,7 +8750,8 @@ end
 
 word find-word tok @ tok-len @ find-name end
 
-# -- entry: the token as a new definition, not seen yet
+#add-word [*] -> [* | entry]
+# The token as a new definition, not seen yet.
 word add-word
     nwords @ 128 * dict +
     tok @ tok-len @ bucket
@@ -8578,19 +8779,22 @@ word add-word
     end
 end
 
-# entry -- flag: an extern's (flag 0x20000)
+#extern? [* | entry] -> [* | flag]
+# An extern's (flag 0x20000).
 word extern?
     dup 32 + @ 7 == swap 112 + @ 0x20000 band 0 != or
 end
 
-# entry --: a definition compile-time code made: the next of its name
-# replaces it without a notice (flag 0x10000)
+#quiet-def [* | entry] -> [*]
+# A definition compile-time code made: the next of its name
+# replaces it without a notice (flag 0x10000).
 word quiet-def
     112 + dup @ 0x10000 bor !
 end
 
-# addr n --: a notice ("[warn] TEXT" or "[note] TEXT", a newline after) on
-# stderr, or as a record
+#notice-out [*, addr | n] -> [*]
+# A notice ("[warn] TEXT" or "[note] TEXT", a newline after) on
+# stderr, or as a record.
 word notice-out
     with a n in
         opt-dfmt @ if
@@ -8602,7 +8806,8 @@ word notice-out
     end
 end
 
-# old new --: a definition of a name defined before, told (as l2c tells it)
+#shadow-notice [*, old | new] -> [*]
+# A definition of a name defined before, told (as l2c tells it).
 word shadow-notice
     ct-tb-n @
     with old e s in
@@ -8672,10 +8877,11 @@ inline :asm pub-quiet { lea rax, [rel l2s_vars + 0xc48]
     mov [r12], rax
 } ;    # the next publish tells no one (a const)
 
-# entry --: the definition seen from now on, unless one of a higher
+#publish [* | entry] -> [*]
+# The definition seen from now on, unless one of a higher
 # priority is, and its events published (as l2c's: word.compile.end for a
 # word or an :asm word ending, then definition.candidates.changed and
-# definition.selection.changed when what the name selects changed)
+# definition.selection.changed when what the name selects changed).
 word publish
     ev-quiet? pub-quiet @ or over rs-again? or if wce-a 0 ! pub-quiet 0 ! publish-sel ret end
     with e in
@@ -8692,8 +8898,9 @@ inline :asm opt-nopass { lea rax, [rel l2s_vars + 0xc50]
 } ;   # the optimization passes turned off
                                         # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
-# addr n -- str: a path made absolute (the working directory before it)
-# and without its . and .. parts, as realpath gives it (links not followed)
+#abs-path-str [*, addr | n] -> [* | str]
+# A path made absolute (the working directory before it)
+# and without its . and .. parts, as realpath gives it (links not followed).
 word abs-path-str
     16 ct-alloc
     with a n r in
@@ -8702,7 +8909,8 @@ word abs-path-str
     end
 end
 
-# str -- str: an absolute path without its . and .. parts and doubled /
+#norm-path [* | str] -> [* | str]
+# An absolute path without its . and .. parts and doubled /.
 word norm-path
     str-text ct-tb-n @
     with a n s in
@@ -8733,7 +8941,8 @@ word norm-path
     end
 end
 
-# name-addr name-n pass-addr pass-n --: an optimization pass's event
+#pass-event [*, name-addr, name-n, pass-addr | pass-n] -> [*]
+# An optimization pass's event.
 word pass-event
     map-make
     with a n pa pn pl in
@@ -8742,15 +8951,17 @@ word pass-event
     end
 end
 
-# --: the events as the emission begins (as l2c's): its optimization
+#emission-events [*] -> [*]
+# The events as the emission begins (as l2c's): its optimization
 # passes', then dce.eliminate for each runtime definition main does not
-# reach
+# reach.
 word emission-events
     emission-pass-events
     emit-word-events
 end
 
-# --: the passes' events and dce.eliminate (see emission-events)
+#emission-pass-events [*] -> [*]
+# The passes' events and dce.eliminate (see emission-events).
 word emission-pass-events
     ev-quiet? if ret end
     opt-nopass @ 1 band 0 == if
@@ -8796,10 +9007,11 @@ word emission-pass-events
     end
 end
 
-# --: as l2c emits each definition the program keeps (in the order of
+#emit-word-events [*] -> [*]
+# As l2c emits each definition the program keeps (in the order of
 # their definitions): emit.section {section, word, bytes_appended} (the
 # size of l2s's assembly of it) and word.compile.end {name, kind,
-# duration_ns, size_bytes}
+# duration_ns, size_bytes}.
 word emit-word-events
     ev-quiet? if ret end
     "emit.section" ev-wanted? "word.compile.end" ev-wanted? or not if ret end
@@ -8850,8 +9062,9 @@ word emit-word-events
     end
 end
 
-# ref -- flag: the reference is an error where the program runs it (see
-# check-refs)
+#ref-bad? [* | ref] -> [* | flag]
+# The reference is an error where the program runs it (see
+# check-refs).
 word ref-bad?
     with e in
         e @ 48 + @ 2 == if 1 ret end
@@ -8860,8 +9073,9 @@ word ref-bad?
     end
 end
 
-# entry -- flag: emitting the word is an error (an unknown or compile-only
-# word it uses: see check-refs and check-taints)
+#word-fails? [* | entry] -> [* | flag]
+# Emitting the word is an error (an unknown or compile-only
+# word it uses: see check-refs and check-taints).
 word word-fails?
     0
     with w i in
@@ -8884,7 +9098,8 @@ word word-fails?
     end
 end
 
-# entry --: its events (see emit-word-events), when the program keeps it
+#emit-word-event [* | entry] -> [*]
+# Its events (see emit-word-events), when the program keeps it.
 word emit-word-event
     with e in
         e @ 32 + @ 0 == e @ 32 + @ 2 == or
@@ -8909,8 +9124,9 @@ word emit-word-event
     end
 end
 
-# entry --: a definition compile-time code registered while another was
-# being read: l2c's is before it (l2c registers a definition at its end)
+#rg-note [* | entry] -> [*]
+# A definition compile-time code registered while another was
+# being read: l2c's is before it (l2c registers a definition at its end).
 word rg-note
     with r in
         cur-def @ if
@@ -8924,7 +9140,8 @@ word rg-note
     end
 end
 
-# entry -- flag: a registered definition registered again after it
+#rg-superseded? [* | entry] -> [* | flag]
+# A registered definition registered again after it.
 word rg-superseded?
     dup dict - 128 / 1 +
     with r j in
@@ -8940,8 +9157,9 @@ word rg-superseded?
     end
 end
 
-# entry --: the events of the definitions registered while it was read
-# (see rg-note), before its own
+#rg-emit-before [* | entry] -> [*]
+# The events of the definitions registered while it was read
+# (see rg-note), before its own.
 word rg-emit-before
     0
     with e i in
@@ -8968,7 +9186,8 @@ word rg-emit-before
     end
 end
 
-# entry size --: emit.section and word.compile.end of the word emitted
+#emit-events-of [*, entry | size] -> [*]
+# emit.section and word.compile.end of the word emitted.
 word emit-events-of
     with e sz in
         map-make
@@ -8989,8 +9208,9 @@ word emit-events-of
     end
 end
 
-# --: compile.end, the program emitted (its source, the stem of its name
-# and the assembly's size)
+#compile-end-event [*] -> [*]
+# compile.end, the program emitted (its source, the stem of its name
+# and the assembly's size).
 word compile-end-event
     ev-quiet? dg-errs @ 0 > or if ret end
     map-make
@@ -9024,9 +9244,10 @@ word compile-end-event
     end
 end
 
-# path-addr path-len arg-addr arg-len -- size: a cimport line's size in
+#root-cimport-size [*, path-addr, path-len, arg-addr | arg-len] -> [* | size]
+# A cimport line's size in
 # the root file's text as l2c holds it (the header's declarations, then
-# what follows on the line); -1 when the header is not found
+# what follows on the line); -1 when the header is not found.
 word root-cimport-size
     tok @ tok-len @ pool-free @ src-free @ 0 0 0 ains-n @
     with ra rn a n otok otn opool osrc hp hn i oains in
@@ -9129,9 +9350,10 @@ word root-cimport-size
     end
 end
 
-# path-addr path-len addr n -- size: the size of the root file's text as l2c holds it: its
+#root-text-size [*, path-addr, path-len, addr | n] -> [* | size]
+# The size of the root file's text as l2c holds it: its
 # lines, each ending in one newline, but a flags line's and the
-# preprocessor's lines' text, and the lines an ifdef leaves out
+# preprocessor's lines' text, and the lines an ifdef leaves out.
 word root-text-size
     ndefs @ 256 8 * ct-alloc 0 0 0 0 0 0 0 0 0 0 0
     with pth pln a n nd0 cond size inactive nc p le w wl ar al sl dir in
@@ -9224,8 +9446,9 @@ word root-text-size
     end
 end
 
-# --: compile.begin, as the root file's parse begins (its path, and its
-# size as l2c counts it)
+#compile-begin-event [*, addr, n | fd] -> [*]
+# compile.begin, as the root file's parse begins (its path, and its
+# size as l2c counts it).
 word compile-begin-event
     with a n fd in
         ev-quiet? if ret end
@@ -9275,7 +9498,8 @@ inline :asm isc-flags { lea rax, [rel l2s_vars + 0xcb8]
     mov [r12], rax
 } ;    # a flags line was met
 
-# c -- flag: a character the preprocessor takes as a separator
+#isc-sep? [* | c] -> [* | flag]
+# A character the preprocessor takes as a separator.
 word isc-sep?
     with c in
         c @ '(' == c @ ')' == or c @ '{' == or c @ '}' == or c @ ';' == or
@@ -9283,11 +9507,12 @@ word isc-sep?
     end
 end
 
-# c -- flag
+#isc-space? [* | c] -> [* | flag]
 word isc-space? dup 32 == over 9 == or over 10 == or over 13 == or over 11 == or swap 12 == or end
 
-# dir-addr dir-n path-addr path-n -- addr n fd: an import's file found as
-# find-import finds it (fd below 0: none)
+#isc-find [*, dir-addr, dir-n, path-addr | path-n] -> [*, addr, n | fd]
+# An import's file found as
+# find-import finds it (fd below 0: none).
 word isc-find
     tok @ tok-len @
     with da dn pa pn ot on in
@@ -9311,7 +9536,8 @@ word isc-find
     end
 end
 
-# addr n depth payload --: an import event's payload (its path, depth)
+#isc-payload [*, addr, n, depth | payload] -> [*]
+# An import event's payload (its path, depth).
 word isc-payload
     with a n d pl in
         pl @ "path" 1 a @ n @ abs-path-str map-sput
@@ -9319,7 +9545,8 @@ word isc-payload
     end
 end
 
-# addr n fd --: the file walked (once), its events published
+#isc-file [*, addr, n | fd] -> [*]
+# The file walked (once), its events published.
 word isc-file
     with a n fd in
         fd @ statbuf syscall.fstat drop
@@ -9365,7 +9592,8 @@ word isc-file
     end
 end
 
-# text n path-addr path-n --: a file's text walked
+#isc-text [*, text, n, path-addr | path-n] -> [*]
+# A file's text walked.
 word isc-text
     64 8 * ct-alloc
     with t n pa pn conds in
@@ -9543,8 +9771,9 @@ word isc-text
     end
 end
 
-# text n p -- addr n p2: the import's path at p (a quoted one, its escapes
-# read, or one up to whitespace), and where it ends (-1: none)
+#isc-path [*, text, n | p] -> [*, addr, n | p2]
+# The import's path at p (a quoted one, its escapes
+# read, or one up to whitespace), and where it ends (-1: none).
 word isc-path
     with t n p in
         p @ n @ >= if 0 0 -1 ret end
@@ -9567,8 +9796,9 @@ word isc-path
     end
 end
 
-# addr n --: the import graph walked from the input (its path), when the
-# event stream takes its events
+#import-events [*, addr | n] -> [*]
+# The import graph walked from the input (its path), when the
+# event stream takes its events.
 word import-events
     with a n in
         "import.begin" evs-takes? "import.end" evs-takes? or not if ret end
@@ -9589,9 +9819,10 @@ word import-events
     end
 end
 
-# --: after the parse, as l2c's: a macro (or a const registered) never
+#drop-unused-macros [*] -> [*]
+# After the parse, as l2c's: a macro (or a const registered) never
 # expanded, the only definition of its name and of no pack, is
-# unregistered (its events told)
+# unregistered (its events told).
 word drop-unused-macros
     ev-quiet? opt-chkref @ or if ret end
     0
@@ -9644,8 +9875,9 @@ word drop-unused-macros
     end
 end
 
-# entry --: a const used the first time: registered then (as l2c does,
-# as a macro)
+#const-announce [* | entry] -> [*]
+# A const used the first time: registered then (as l2c does,
+# as a macro).
 word const-announce
     with e in
         e @ 112 + @ 0x40000 band if ret end
@@ -9655,8 +9887,9 @@ word const-announce
     end
 end
 
-# entry prev cur --: the events of a definition registered, the name's
-# selected definition before and after
+#publish-events [*, entry, prev | cur] -> [*]
+# The events of a definition registered, the name's
+# selected definition before and after.
 word publish-events
     with e prev cur in
         # (l2s's own syscall, the first entry, is a form of l2c's parser:
@@ -9743,7 +9976,8 @@ word publish-sel
     end
 end
 
-# entry --: the definition's label
+#put-def-label [* | entry] -> [*]
+# The definition's label.
 word put-def-label
     with e in
         # (while the program is read: its ops begin, the label the first)
@@ -9762,8 +9996,9 @@ end
 # instruction's name, as Rax and Ret were).
 word rename-labels 0 rename-labels-from end
 
-# i --: those of the definitions from entry i on (the library's eval: the
-# text's)
+#rename-labels-from [* | i] -> [*]
+# Those of the definitions from entry i on (the library's eval: the
+# text's).
 word rename-labels-from
     nwords @ swap - 0 max for
         nwords @ r@ - 128 * dict +
@@ -9828,15 +10063,17 @@ inline :asm flt-cap { lea rax, [rel l2s_vars + 0x2380]
     mov [r12], rax
 } ;
 
-# m -- flag: an else-chain's if (m) whose end closes the chain's block too:
+#if-chain-skip? [* | m] -> [* | flag]
+# An else-chain's if (m) whose end closes the chain's block too:
 # its end label is not placed, its jumps going to the chain's next label
-# placed (l2c's chain shares its first if's end label)
+# placed (l2c's chain shares its first if's end label).
 word if-chain-skip?
     if last-merged @ if 1 else peek-token "end" s= end else 0 end
 end
 
-# label first --: an if's end not placed, its jumps (from op first on)
-# going to the next label placed
+#if-pend-add [*, label | first] -> [*]
+# An if's end not placed, its jumps (from op first on)
+# going to the next label placed.
 word if-pend-add
     if-pendn @ 2 * if-pendcap @ >= if
         if-pendcap if-pendcap @ 2 * 16 max !
@@ -9850,7 +10087,8 @@ word if-pend-add
     if-pendn if-pendn @ 1 + !
 end
 
-# label -- label: the jumps to the if ends not placed made jumps to label
+#if-pend-resolve [* | label] -> [* | label]
+# The jumps to the if ends not placed made jumps to label.
 word if-pend-resolve
     if-pendn @ for
         if-pend @ r@ 1 - 16 * +
@@ -9897,7 +10135,8 @@ word push-rax
     pushed on @ !
 end
 
-# label --: pop, and to the label when it was 0
+#branch [* | label] -> [*]
+# Pop, and to the label when it was 0.
 word branch
     rc-st? if 8 swap 0 rc-put ret end
     pop-rax
@@ -9905,7 +10144,7 @@ word branch
     "    jz " type put-label nl
 end
 
-# c -- flag
+#alnum? [* | c] -> [* | flag]
 word alnum?
     with c in
         c @ '0' >= c @ '9' <= and
@@ -9914,9 +10153,10 @@ word alnum?
     end
 end
 
-# extra -- flag: the token can name a local or a const: a letter or _, then
+#name? [* | extra] -> [* | flag]
+# The token can name a local or a const: a letter or _, then
 # letters, digits, _ and the extra byte (any byte of a UTF-8 sequence
-# counting as a letter)
+# counting as a letter).
 word name?
     tok @ c@ dup alnum? swap '_' == or tok @ c@ 0x7f > or
     tok @ c@ digit-value 10 < not and
@@ -9931,13 +10171,15 @@ word name?
     end
 end
 
-# addr n --: a word's label, w_ and its name: letters and digits as they
-# are, _ as __, any other byte as _ and its two hex digits
+#put-name [*, addr | n] -> [*]
+# A word's label, w_ and its name: letters and digits as they
+# are, _ as __, any other byte as _ and its two hex digits.
 word put-name "w_" type put-mangled end
 
-# addr n --: the name in a label, as l2c writes it: letters, digits and _
+#put-mangled [*, addr | n] -> [*]
+# The name in a label, as l2c writes it: letters, digits and _
 # as they are, another byte as _ and its two hex digits, _ before a digit
-# that starts it, a for no name
+# that starts it, a for no name.
 word put-mangled
     with a n in
         n @ 0 == if
@@ -9959,7 +10201,7 @@ word put-mangled
     end
 end
 
-# value --
+#push-value [* | value] -> [*]
 word push-value
     rc? if
         lit-val over ! lit-at on @ !
@@ -9976,7 +10218,8 @@ end
 
 word push-string decode-string push-bytes end
 
-# addr n --: a string of those bytes (a NUL after them)
+#push-bytes [*, addr | n] -> [*]
+# A string of those bytes (a NUL after them).
 word push-bytes
     over over string-index
     rc-st? if rot drop 16 swap rot rc-put ret end
@@ -9985,8 +10228,9 @@ word push-bytes
     push-value drop
 end
 
-# addr n -- k: the string's label number, S<k> (its bytes, a NUL after
-# them, are written once; with --no-string-dedup each literal has its own)
+#string-index [*, addr | n] -> [* | k]
+# The string's label number, S<k> (its bytes, a NUL after
+# them, are written once; with --no-string-dedup each literal has its own).
 word string-index
     with a n in
         opt-nodedup @ if 0 else nstrings @ end
@@ -10011,11 +10255,12 @@ word string-index
     end
 end
 
-# --: a ret's in the library's eval (the stdlib's own text aside): the
+#for-counters-drop [*] -> [*]
+# A ret's in the library's eval (the stdlib's own text aside): the
 # counters of the for loops open outside every with block of the word (on
 # the return stack, under its frames) dropped, as l2c's eval (its
 # compile-time VM) drops a word's loops when it returns; a program's ret
-# leaves them, as l2c's native code does
+# leaves them, as l2c's native code does.
 word for-counters-drop
     top-eval @ 0 == if ret end
     file @ dup if dup @ swap 8 + @ "stdlib/" has-text? else drop 0 end if ret end
@@ -10032,7 +10277,8 @@ word for-counters-drop
     end
 end
 
-# n --: leave n with frames
+#unwind [* | n] -> [*]
+# Leave n with frames.
 word unwind
     rc-st? if for 19 0 0 rc-put end ret end
     for
@@ -10042,7 +10288,8 @@ word unwind
     end
 end
 
-# i --: the address of local i
+#push-local [* | i] -> [*]
+# The address of local i.
 word push-local
     locals entry
     with e in
@@ -10063,7 +10310,8 @@ word push-local
     end
 end
 
-# addr end -- the end of the line at addr (its newline, or end)
+#line-end [*, addr | end] -> [* | eol]
+# The end of the line at addr (its newline, or end).
 word line-end
     with p e in
         while p @ e @ < if p @ c@ '\n' != else 0 end do
@@ -10073,7 +10321,8 @@ word line-end
     end
 end
 
-# start end -- start' end': without the white space around
+#trim-span [*, start | end] -> [*, start' | end']
+# Without the white space around.
 word trim-span
     with s e in
         while s @ e @ < if s @ c@ 33 < else 0 end do
@@ -10086,7 +10335,8 @@ word trim-span
     end
 end
 
-# start end -- flag (for a trimmed line)
+#ret-line? [*, start | end] -> [* | flag]
+# (for a trimmed line).
 word ret-line? over - "ret" s= end
 
 word has-rsp?
@@ -10099,7 +10349,8 @@ word has-rsp?
     end
 end
 
-# start end -- flag: the line starts with a label
+#label? [*, start | end] -> [* | flag]
+# The line starts with a label.
 word label?
     with s e in
         while s @ e @ < if s @ c@ 32 > else 0 end do
@@ -10112,9 +10363,10 @@ word label?
     end
 end
 
-# addr n -- addr' n': the body without its comments (from a ; outside
+#asm-uncomment [*, addr | n] -> [*, addr' | n']
+# The body without its comments (from a ; outside
 # quotes to the line's end) and blank lines: the lines copied where it is
-# called
+# called.
 word asm-uncomment
     over + ct-tb-n @
     with p e sb in
@@ -10146,8 +10398,9 @@ word asm-uncomment
     end
 end
 
-# addr n -- flag: an :asm body copied where it is called, as l2c's: up to
-# 8 lines of code, without labels, rsp, or a ret before its end
+#inlinable? [*, addr | n] -> [* | flag]
+# An :asm body copied where it is called, as l2c's: up to
+# 8 lines of code, without labels, rsp, or a ret before its end.
 word inlinable?
     over + 0 0
     with p e count rets in
@@ -10180,8 +10433,9 @@ word inlinable?
     end
 end
 
-# p e -- s t next: the first line from p on that is not blank, trimmed,
-# and where the line after it starts (s = t = next = e when there is none)
+#code-line [*, p | e] -> [*, s, t | next]
+# The first line from p on that is not blank, trimmed,
+# and where the line after it starts (s = t = next = e when there is none).
 word code-line
     with p e in
         begin
@@ -10206,8 +10460,9 @@ word code-line
     end
 end
 
-# addr n -- addr' n' flag: whether the body's first two lines pop the top
-# into rax (addr' n': the rest of it, when they do)
+#pops-first? [*, addr | n] -> [*, addr', n' | flag]
+# Whether the body's first two lines pop the top
+# into rax (addr' n': the rest of it, when they do).
 word pops-first?
     over +
     with a e in
@@ -10232,7 +10487,8 @@ word unpush
     pushed -1 !
 end
 
-# addr n --: the body's lines, but blank ones and ret
+#inline-body [*, addr | n] -> [*]
+# The body's lines, but blank ones and ret.
 word inline-body
     rc? if 6 rot rot rc-put ret end
     on @ pushed @ == if
@@ -10258,8 +10514,9 @@ word inline-body
     end
 end
 
-# entry --: an inline word's body compiled here, where its definition is
-# (the caller's locals and loops hidden from it)
+#expand-inline [* | entry] -> [*]
+# An inline word's body compiled here, where its definition is
+# (the caller's locals and loops hidden from it).
 word expand-inline
     with e in
         e @ 32 + @ 3 == if
@@ -10294,7 +10551,8 @@ word expand-inline
     end
 end
 
-# entry --: a call of the word (or what stands for it)
+#call-entry [* | entry] -> [*]
+# A call of the word (or what stands for it).
 word call-entry
     ncalls @ swap
     with ci e in
@@ -10419,7 +10677,8 @@ word put-here
     end
 end
 
-# n --: in decimal, into the pool
+#pool-dec [* | n] -> [*]
+# In decimal, into the pool.
 word pool-dec
     dup 9 > if
         dup 10 / pool-dec
@@ -10427,8 +10686,9 @@ word pool-dec
     10 % '0' + pool-byte
 end
 
-# flag --: the pointer (the token, after its &) an error where main reaches
-# it (1 an unknown word, 2 a compile-only one)
+#ptr-ref [* | flag] -> [*]
+# The pointer (the token, after its &) an error where main reaches
+# it (1 an unknown word, 2 a compile-only one).
 word ptr-ref
     add-ref
     nrefs @ 1 - refs entry
@@ -10484,9 +10744,10 @@ end
 # it was: 0 end, 1 else, 2 do, 3 again, 4 the file's end, 5 the [ of a
 # match clause, 6 =>.
 
-# --: the file ended in a definition: what l2c reports (a `with` without
+#eof-errors [*] -> [*]
+# The file ended in a definition: what l2c reports (a `with` without
 # its `end` at the `with`; else the definition, and any blocks open in it,
-# at the last token)
+# at the last token).
 word eof-errors
     ctl-base @ 1 +
     with i in
@@ -10523,8 +10784,9 @@ word eof-errors
     dg-finish
 end
 
-# ending wanted --: the ending a block wanted (its frame, just closed, at
-# ctl-n)
+#expect [*, ending | wanted] -> [*]
+# The ending a block wanted (its frame, just closed, at
+# ctl-n).
 word expect
     with ending wanted in
         ending @ wanted @ == if
@@ -10558,9 +10820,10 @@ word expect
     end
 end
 
-# wanted-addr wanted-n --: the token, a keyword continuing a block, is not
+#control-error [*, wanted-addr | wanted-n] -> [*]
+# The token, a keyword continuing a block, is not
 # in a block of its kind: the innermost open (as l2c's, a with block's only
-# when it is the innermost)
+# when it is the innermost).
 word control-error
     ctl-n @ 1 - ct-tb-n @
     with wa wn i s in
@@ -10591,8 +10854,9 @@ end
 
 word expect-end 0 expect end
 
-# continue-label break-label ending --: a loop's body, break and continue
-# going to the labels
+#loop-body [*, continue-label, break-label | ending] -> [*]
+# A loop's body, break and continue
+# going to the labels.
 word loop-body
     cont @ brk @ loop-depth @ loop-ctl @
     with c b ending oc ob od olc in
@@ -10602,7 +10866,8 @@ word loop-body
     end
 end
 
-# merged --: an if, merged into an else-chain or not
+#compile-if [* | merged] -> [*]
+# An if, merged into an else-chain or not.
 word compile-if
     new-label rc-n @
     with merged no first in
@@ -10713,7 +10978,8 @@ word compile-begin
     end
 end
 
-# label --: to a loop's label, leaving the with frames opened inside it
+#loop-jump [* | label] -> [*]
+# To a loop's label, leaving the with frames opened inside it.
 word loop-jump
     brk @ 0 < if
         ct-tb-n @
@@ -10726,7 +10992,8 @@ word loop-jump
     jump
 end
 
-# -- flag: the token is a name with does not take (as l2c)
+#with-reserved? [*] -> [* | flag]
+# The token is a name with does not take (as l2c).
 word with-reserved?
     tok @ tok-len @
     with a n in
@@ -10750,8 +11017,9 @@ inline word ws-links wpos 0x4000 + end
 inline word fe-else wpos 0x5000 + end
 inline word ws-slot wpos 0x6000 + end
 
-# in-def -- n: the `end`s from the next token on that close blocks opened
-# before it (as l2c counts them: up to a definition at a line's start)
+#ws-free-ends-scan [* | in-def] -> [* | n]
+# The `end`s from the next token on that close blocks opened
+# before it (as l2c counts them: up to a definition at a line's start).
 word ws-free-ends-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0
     with indef c e l d t n tl depth free in
@@ -10824,20 +11092,22 @@ inline :asm fe-fe { lea rax, [rel l2s_vars + 0x1d38]
     mov [r12], rax
 } ;         # the else lines by depth (1024 below 0)
 
-# off -- addr: the reading's own cell (off: 0 its counts (pos, depth, least
+#fe-v [* | off] -> [* | addr]
+# The reading's own cell (off: 0 its counts (pos, depth, least
 # depth from it, 24 bytes each), 8 how many, 16 the room, 24 the text's
-# end it read, 32 in-def, 40 an if the pass does not count, none: 0)
+# end it read, 32 in-def, 40 an if the pass does not count, none: 0).
 word fe-v fe-mode @ 48 * + fe-cells + end
 inline :asm fe-cells { lea rax, [rel l2s_vars + 0x1d48]
     sub r12, 8
     mov [r12], rax
 } ;      # 96 bytes
 
-# --: no counts kept (a definition, text read or a definition's first with
-# begun: a text the library's eval reads may be where another was)
+#wfe-reset [*] -> [*]
+# No counts kept (a definition, text read or a definition's first with
+# begun: a text the library's eval reads may be where another was).
 word wfe-reset fe-mode 0 ! 8 fe-v 0 ! 40 fe-v 0 ! fe-mode 1 ! 8 fe-v 0 ! 40 fe-v 0 ! end
 
-# in-def mode -- n
+#fe-cached [*, in-def | mode] -> [* | n]
 word fe-cached
     fe-mode swap !
     with indef in
@@ -10852,7 +11122,8 @@ word fe-cached
     end
 end
 
-# in-def -- n|-1: the count kept for the end just read
+#fe-look [* | in-def] -> [* | n]
+# n, or -1: the count kept for the end just read.
 word fe-look
     with indef in
         8 fe-v @ 0 == if -1 ret end
@@ -10872,7 +11143,7 @@ word fe-look
     end
 end
 
-# pos depth --
+#fe-add [*, pos | depth] -> [*]
 word fe-add
     8 fe-v @ 16 fe-v @ >= if
         16 fe-v dup @ 2 * 1024 max !
@@ -10884,8 +11155,9 @@ word fe-add
     8 fe-v dup @ 1 + !
 end
 
-# in-def -- ok: the counts of the ends from the one just read to the
-# definition's end (0: an if the pass does not count, kept there)
+#fe-build [* | in-def] -> [* | ok]
+# The counts of the ends from the one just read to the
+# definition's end (0: an if the pass does not count, kept there).
 word fe-build
     lex-state tok-count @ 0 0 0
     with indef c e l d mf t n tl otc depth low ok in
@@ -10972,8 +11244,9 @@ word fe-build
     end
 end
 
-# depth-addr begins-addr --: the block at the scan's depth closed (its
-# state dropped)
+#ws-pop [*, depth-addr | begins-addr] -> [*]
+# The block at the scan's depth closed (its
+# state dropped).
 word ws-pop
     with da ba in
         da @ @ 8 * ws-else + -1 !
@@ -10984,11 +11257,12 @@ word ws-pop
     end
 end
 
-# line column --: the `with` there (its names read) has its `end` ahead,
+#with-end-check-scan [*, line | column] -> [*]
+# The `with` there (its names read) has its `end` ahead,
 # as l2c looks for it before reading its block (else its error, at the
 # `with`): blocks opened after it are closed by theirs (an `if` on the line
 # of an `else` goes on that block; an `end` with fewer after it than the
-# blocks open need closes the `if`s first), a struct's `end` its own
+# blocks open need closes the `if`s first), a struct's `end` its own.
 word with-end-check-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 cur-mac-n @ 0 ==
     with wl wc c e l d t n tl depth begins lists found outside indef in
@@ -11221,7 +11495,8 @@ end
 
 # A word defined with the name of a form (if, with, ...) is called where
 # it is seen.
-# -- flag: the token is a control word (no definition takes its name)
+#control-word? [*] -> [* | flag]
+# The token is a control word (no definition takes its name).
 word control-word?
     "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or
     "break" tok= or "continue" tok= or "ret" tok= or
@@ -11373,8 +11648,9 @@ word compile-token
     "    call " type tok @ tok-len @ put-name nl
 end
 
-# addr n --: the token (else, do, again, =>) continues a block of that
-# kind, opened outside a list literal still open: an error
+#in-list-check [*, addr | n] -> [*]
+# The token (else, do, again, =>) continues a block of that
+# kind, opened outside a list literal still open: an error.
 word in-list-check
     lst-n @ if
         lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
@@ -11389,7 +11665,8 @@ word in-list-check
     drop drop
 end
 
-# --: a priority not followed by a definition (the token) is an error
+#prio-check [*] -> [*]
+# A priority not followed by a definition (the token) is an error.
 word prio-check
     prio-set @ tok-len @ 0 > and if
         "word" tok= ":asm" tok= or ":py" tok= or "extern" tok= or "inline" tok= or "preserve" tok= or
@@ -11407,7 +11684,8 @@ word prio-check
     end
 end
 
-# -- flag: the innermost block open is a match's
+#in-match-block? [*] -> [* | flag]
+# The innermost block open is a match's.
 word in-match-block?
     ctl-n @ ctl-base @ > if
         ctl-n @ 1 - 48 * ctl-fr + 8 + @ 5 ==
@@ -11456,8 +11734,9 @@ inline :asm raw-bq { lea rax, [rel l2s_vars + 0x2908]
     mov [r12], rax
 } ;       # a backtick read as a token of its own (ct-parser-consume)
 
-# what-a what-n --: in a sandboxed eval, what is refused (unless the
-# stdlib's own text has it): an error that ends the eval
+#sandbox-check [*, what-a | what-n] -> [*]
+# In a sandboxed eval, what is refused (unless the
+# stdlib's own text has it): an error that ends the eval.
 word sandbox-check
     with wa wn in
         sandbox @ 0 == if ret end
@@ -11473,8 +11752,9 @@ word sandbox-check
     end
 end
 
-# --: the token in a sandboxed eval: syscall, call, jmp and C functions
-# refused
+#sandbox-token [*] -> [*]
+# The token in a sandboxed eval: syscall, call, jmp and C functions
+# refused.
 word sandbox-token
     "syscall" tok= "call" tok= or "jmp" tok= or
     find-word dup if extern? else drop 0 end or if
@@ -11486,8 +11766,9 @@ word sandbox-token
     end
 end
 
-# -- flag: the token ends a run word's body: a form (macros and immediate
-# words run in the run word, as l2c's in its top-level definition)
+#top-stop? [*] -> [* | flag]
+# The token ends a run word's body: a form (macros and immediate
+# words run in the run word, as l2c's in its top-level definition).
 word top-stop?
     "word" tok= ":asm" tok= or ":py" tok= or "import" tok= or "const" tok= or
     "extern" tok= or "flags" tok= or "callback" tok= or "cimport" tok= or
@@ -11554,7 +11835,8 @@ word compile-body
     again
 end
 
-# line kind merged -- ending: a block's body.  An if on the line given (an
+#block-body [*, line, kind | merged] -> [* | ending]
+# A block's body.  An if on the line given (an
 # else's) continues the else's chain, and the end of that if ends the block
 # too.  The block is on the control stack while it is read: kind 0 a
 # definition's body, 1 an if's or an else's, 2 another block closed by end,
@@ -11586,15 +11868,17 @@ word block-body
     end
 end
 
-# i -- kind merged: the block i places from the innermost (0)
+#ctl-get [* | i] -> [*, kind | merged]
+# The block i places from the innermost (0).
 word ctl-get
     ctl-n @ 1 - swap - 16 * ctl + dup @ swap 8 + @
 end
 
-# -- n: the ends after this token that close blocks opened before it, as
+#free-ends-scan [*] -> [* | n]
+# The ends after this token that close blocks opened before it, as
 # l2c counts them: up to a definition at the start of a line, blocks opened
 # after it closed by their own (an if on an else's line continuing its
-# chain)
+# chain).
 word free-ends-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0
     with c e l d t n tl free depth in
@@ -11645,9 +11929,10 @@ end
 # (a look ahead: the tokens it reads are not the input's)
 word free-ends tok-count @ >r 1 1 fe-cached r> tok-count swap ! end
 
-# (at a definition's start) --: whether only its own end closes no block
+#check-regular [*] -> [*]
+# At a definition's start: whether only its own end closes no block
 # of it (then the rules below find as many ends as blocks open at each end),
-# found when it is needed: where the body starts is kept
+# found when it is needed: where the body starts is kept.
 word check-regular
     regular -1 !
     def-cur cur @ ! def-end src-end @ ! def-line lineno @ ! def-depth mdepth @ !
@@ -11833,7 +12118,8 @@ inline :asm bl-cap { lea rax, [rel l2s_vars + 0x2398]
     mov [r12], rax
 } ;
 
-# value i --: a { } list's value i kept
+#bl-put [*, value | i] -> [*]
+# A { } list's value i kept.
 word bl-put
     dup bl-cap @ >= if
         bl-cap over 1 + 2 * 16 max !
@@ -11931,8 +12217,9 @@ end
 # run on a copy of the value, leaves a nonzero cell.  A string match takes
 # two cells.
 
-# -- flag: the [ read is a clause's header: [ ... ] followed by => or when
-# (the input as it was)
+#header-ahead?-scan [*] -> [* | flag]
+# The [ read is a clause's header: [ ... ] followed by => or when
+# (the input as it was).
 word header-ahead?-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
     with c e l d t n tl in
@@ -11978,7 +12265,8 @@ inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0]
     mov [r12], rax
 } ;      # the record of the match whose tests are read (0: none kept)
 
-# done -- rec|0: a match's record begun, its op made (-O3's SSA form on)
+#mn-begin [* | done] -> [* | rec]
+# rec, or 0: a match's record begun, its op made (-O3's SSA form on).
 word mn-begin
     rc-st? rc-mute @ not and if ssa-on? else 0 end not if drop mn-cur 0 ! 0 ret end
     64 48 * 64 + dup halloc
@@ -11991,7 +12279,8 @@ word mn-begin
     end
 end
 
-# hit next --: a clause of the match begun
+#mn-clause [*, hit | next] -> [*]
+# A clause of the match begun.
 word mn-clause
     mn-cur @ dup 0 == if drop drop drop ret end
     with h nx r in
@@ -12004,7 +12293,8 @@ word mn-clause
     end
 end
 
-# kind a b str len --: a test of the clause begun
+#mn-test [*, kind, a, b, str | len] -> [*]
+# A test of the clause begun.
 word mn-test
     mn-cur @ dup 0 == if drop drop drop drop drop drop ret end
     with k a b s n r in
@@ -12018,7 +12308,8 @@ word mn-test
     end
 end
 
-# -- value: of a pattern's integer, character or const
+#pattern-value [*] -> [* | value]
+# Of a pattern's integer, character or const.
 word pattern-value
     tok @ c@ '\'' == if
         char-value ret
@@ -12038,13 +12329,14 @@ word pattern-value
     "invalid pattern" fail-tok
 end
 
-# value --
+#put-cmp [* | value] -> [*]
 word put-cmp
     "    mov rbx, " type put-hex nl
     "    cmp rax, rbx" say
 end
 
-# hit --: the test of a number (or a range of them)
+#number-test [* | hit] -> [*]
+# The test of a number (or a range of them).
 word number-test
     tok @ tok-len @ 0
     with a n at in
@@ -12088,7 +12380,8 @@ word number-test
     end
 end
 
-# hit --: the test of a string
+#string-test [* | hit] -> [*]
+# The test of a string.
 word string-test
     new-label decode-string over over string-index
     with hit out a n k in
@@ -12230,15 +12523,16 @@ end
 # bodies are compile-time code: they are skipped, and a use of one is an
 # error.
 
-# value --
+#pool-cell [* | value] -> [*]
 word pool-cell
     pool-free @ swap !
     pool-free pool-free @ 8 + !
 end
 
-# entry params count --: the token as a parameter of the macro: a name
+#macro-param-check [*, entry, params | count] -> [*]
+# The token as a parameter of the macro: a name
 # (not starting with a digit or holding brackets, quotes or $), not a
-# reserved word, and not given before
+# reserved word, and not given before.
 word macro-param-check
     ct-tb-n @
     with e params count s in
@@ -12270,7 +12564,8 @@ word macro-param-check
     end
 end
 
-# addr n set-addr set-n -- flag: a byte of the text is in the set
+#any-of? [*, addr, n, set-addr | set-n] -> [* | flag]
+# A byte of the text is in the set.
 word any-of?
     with a n sa sn in
         n @ for
@@ -12282,7 +12577,7 @@ word any-of?
     end
 end
 
-# set-addr set-n byte -- flag
+#byte-in? [*, set-addr, set-n | byte] -> [* | flag]
 word byte-in?
     with sa sn b in
         sn @ for
@@ -12294,8 +12589,9 @@ word byte-in?
     end
 end
 
-# entry --: the token a macro's body starts with read (a quotation's error
-# there is in the macro, as l2c's)
+#body-token [* | entry] -> [*]
+# The token a macro's body starts with read (a quotation's error
+# there is in the macro, as l2c's).
 word body-token
     cur-def @ cur-mac @ cur-mac-n @
     with e d m n in
@@ -12340,8 +12636,9 @@ word compile-macro
     end
 end
 
-# entry params --: a macro's body, from the token read on: a quotation
-# that it emits, or code (up to its ;)
+#macro-body [*, entry | params] -> [*]
+# A macro's body, from the token read on: a quotation
+# that it emits, or code (up to its ;).
 word macro-body
     with e params in
         e @ 56 + params @ !
@@ -12463,8 +12760,9 @@ end
 # match)
 inline word mb-blocks wpos 0x7000 + end
 
-# depth --: the next error's block note: the innermost of those blocks but
-# a `with`
+#mb-note [* | depth] -> [*]
+# The next error's block note: the innermost of those blocks but
+# a `with`.
 word mb-note
     with d in
         while d @ 0 > if d @ 24 * mb-blocks + 16 + @ 6 == else 0 end do
@@ -12486,15 +12784,17 @@ word mb-note
     end
 end
 
-# msg-addr msg-len -- msg-addr msg-len 0 0 file line: an error at the token
+#ltok-at [*, msg-addr | msg-len] -> [*, msg-addr, msg-len, extra-addr, extra-len, file | line]
+# An error at the token
 # before the token (the last one read, at the end of the input), without
-# the parser's notes
+# the parser's notes; no extra text (0 0).
 word ltok-at
     dg-col ltok @ col-of ! dg-len ltok-len @ ! dg-line ltok-line @ ! dg-noctx 1 !
     0 0 ltok-file @ ltok-line @
 end
 
-# addr n -- flag: the quotation has a $( ) (then its macro is code)
+#has-splice? [*, addr | n] -> [* | flag]
+# The quotation has a $( ) (then its macro is code).
 word has-splice?
     with a n in
         while n @ 1 > do
@@ -12511,14 +12811,16 @@ word has-splice?
     end
 end
 
-# c -- flag: a byte of a parameter's name
+#name-byte? [* | c] -> [* | flag]
+# A byte of a parameter's name.
 word name-byte?
     with c in
         c @ alnum? c @ '_' == or c @ 0x7f > or
     end
 end
 
-# addr n params args --: the argument of the parameter named
+#put-argument [*, addr, n, params | args] -> [*]
+# The argument of the parameter named.
 word put-argument
     with a n params args in
         params @ @ for
@@ -12534,10 +12836,12 @@ word put-argument
     end
 end
 
-# entry --: a macro of text expanded: its text read next
+#expand-macro [* | entry] -> [*]
+# A macro of text expanded: its text read next.
 word expand-macro macro-text push-input end
 
-# entry -- start end: its arguments read, the text it gives (in the pool)
+#macro-text [* | entry] -> [*, start | end]
+# Its arguments read, the text it gives (in the pool).
 word macro-text
     with e in
         # (expanded: kept after the parse)
@@ -12834,15 +13138,17 @@ inline :asm cg-wdepth { lea rax, [rel l2s_vars + 0xe58]
 } ;    # the with blocks open in the code
                                         # being compiled (l2c's frames)
 
-# -- flag: an expansion is told (the event, --macro-preview,
-# --macro-profile), not while compile-time code reads a word again
+#xm-want? [*] -> [* | flag]
+# An expansion is told (the event, --macro-preview,
+# --macro-profile), not while compile-time code reads a word again.
 word xm-want?
     ct-target @ if 0 ret end
     opt-mprev @ mprof-to @ or if 1 ret end
     "macro.expansion" ev-wanted?
 end
 
-# entry tokens ns --: --macro-profile's row of the macro
+#mprof-add [*, entry, tokens | ns] -> [*]
+# --macro-profile's row of the macro.
 word mprof-add
     with e k ns in
         mprof-tab @ 0 == if 4096 48 * ct-alloc mprof-tab swap ! end
@@ -12870,7 +13176,8 @@ word mprof-add
     end
 end
 
-# x d --: x / 10^d with d decimals (x >= 0)
+#tb-fixed [*, x | d] -> [*]
+# x / 10^d with d decimals (x >= 0).
 word tb-fixed
     with x d in
         1 d @ for 10 * end
@@ -12886,11 +13193,13 @@ word tb-fixed
     end
 end
 
-# n q --: round(n / q)
+#div-round [*, n | q] -> [* | r]
+# round(n / q).
 word div-round with n q in n @ q @ 2 / + q @ / end end
 
 
-# src n --: the next n bytes the pool takes are copied from src
+#xm-note [*, src | n] -> [*]
+# The next n bytes the pool takes are copied from src.
 word xm-note
     xm-on @ 0 == if drop drop ret end
     with s n in
@@ -12911,7 +13220,8 @@ word xm-note
     end
 end
 
-# addr -- addr: where the byte was copied from, through each expansion
+#xm-src [* | addr] -> [* | addr]
+# Where the byte was copied from, through each expansion.
 word xm-src
     with a in
         64
@@ -12939,8 +13249,9 @@ word xm-src
     end
 end
 
-# addr n -- kind payload: the origin of the text, through the texts the
-# compiler and compile-time code made too (nil when it is in no file)
+#any-origin [*, addr | n] -> [*, kind | payload]
+# The origin of the text, through the texts the
+# compiler and compile-time code made too (nil when it is in no file).
 word any-origin
     over over xm-origin
     with a n k v in
@@ -12976,8 +13287,9 @@ word any-origin
     end
 end
 
-# list frame --: the tokens of the text read, with their origins and the
-# frame (a quotation as its backticks and its tokens, as l2c's)
+#xm-tokens [*, list | frame] -> [*]
+# The tokens of the text read, with their origins and the
+# frame (a quotation as its backticks and its tokens, as l2c's).
 word xm-tokens
     0 0 0
     with l fr hs py qa in
@@ -13035,9 +13347,10 @@ word xm-tokens
     end
 end
 
-# list frame --: the token read, with its origin and its expansion chain
+#xm-push [*, list | frame] -> [*]
+# The token read, with its origin and its expansion chain
 # (the frame, after the chain of the token of an expansion its text was
-# copied from: outermost first, as l2c's)
+# copied from: outermost first, as l2c's).
 word xm-push
     tok-value
     with l fr v in
@@ -13048,9 +13361,10 @@ word xm-push
     end
 end
 
-# token frame addr n --: the token's expansion chain: the frame after the
+#xm-chain [*, token, frame, addr | n] -> [*]
+# The token's expansion chain: the frame after the
 # chain of the token of an expansion its text (n bytes at addr) was copied
-# from; noted for the expansions it is copied into
+# from; noted for the expansions it is copied into.
 word xm-chain
     list-make
     with v fr a n ch in
@@ -13086,7 +13400,8 @@ inline :asm xm-tkn { lea rax, [rel l2s_vars + 0xfe0]
     mov [r12], rax
 } ;       # address, length, chain (24 bytes)
 
-# addr -- addr2 flag: the address the pool's byte there was copied from
+#xm-step [* | addr] -> [*, addr2 | flag]
+# The address the pool's byte there was copied from.
 word xm-step
     xm-n @ 0
     with a i hit in
@@ -13103,8 +13418,9 @@ word xm-step
     end
 end
 
-# addr -- chain|0: the chain of the token of an expansion told the text
-# there was copied from
+#xm-tk-find [* | addr] -> [* | chain]
+# chain, or 0: the chain of the token of an expansion told the text
+# there was copied from.
 word xm-tk-find
     xm-tkn @
     with a i in
@@ -13119,8 +13435,9 @@ word xm-tk-find
     end
 end
 
-# addr -- chain|0: the expansion chain the text there had before (its
-# copies followed back, as addr-place follows them)
+#xm-prev-chain [* | addr] -> [* | chain]
+# chain, or 0: the expansion chain the text there had before (its
+# copies followed back, as addr-place follows them).
 word xm-prev-chain
     xm-tk @ 0 == if drop 0 ret end
     16
@@ -13148,7 +13465,8 @@ word xm-prev-chain
     end
 end
 
-# list frame addr --: a quotation's backtick there
+#xm-tick [*, list, frame | addr] -> [*]
+# A quotation's backtick there.
 word xm-tick
     with l fr a in
         tok @ tok-len @
@@ -13166,8 +13484,9 @@ word xm-tick
     end
 end
 
-# addr n -- kind payload: the origin of the text (where its bytes came
-# from; nil when that is in no file)
+#xm-origin [*, addr | n] -> [*, kind | payload]
+# The origin of the text (where its bytes came
+# from; nil when that is in no file).
 word xm-origin
     with a n in
         a @ xm-src
@@ -13186,8 +13505,9 @@ word xm-origin
     end
 end
 
-# token -- chain: a macro token's expansion chain (a list of frames; 0:
-# none)
+#xm-frame-of [* | token] -> [* | chain]
+# A macro token's expansion chain (a list of frames; 0:
+# none).
 word xm-frame-of
     with v in
         xm-chn @ for
@@ -13199,7 +13519,7 @@ word xm-frame-of
     end
 end
 
-# token frame --
+#xm-frame-add [*, token | frame] -> [*]
 word xm-frame-add
     with v fr in
         xm-ch @ 0 == if 65536 16 * ct-alloc xm-ch swap ! end
@@ -13211,8 +13531,9 @@ word xm-frame-add
     end
 end
 
-# entry trig-addr trig-n start end t0 --: the expansion told (macro.expansion,
-# --macro-preview, --macro-profile), its text start to end, begun at t0
+#macro-event [*, entry, trig-addr, trig-n, start, end | t0] -> [*]
+# The expansion told (macro.expansion,
+# --macro-preview, --macro-profile), its text start to end, begun at t0.
 word macro-event
     with e ta tn s en t0 in
         map-make
@@ -13249,8 +13570,9 @@ word macro-event
     end
 end
 
-# entry trig-addr trig-n --: an expansion begun (told failed when an error
-# unwinds it)
+#xa-push [*, entry, trig-addr | trig-n] -> [*]
+# An expansion begun (told failed when an error
+# unwinds it).
 word xa-push
     xa-tab @ 0 == if 64 24 * ct-alloc xa-tab swap ! end
     xa-n @ 64 < if
@@ -13262,8 +13584,9 @@ word xa-push
     end
 end
 
-# code-addr code-n --: the expansions an error unwinds told failed,
-# innermost first, as l2c's (macro.expansion {status failed, code, phase})
+#xa-fail [*, code-addr | code-n] -> [*]
+# The expansions an error unwinds told failed,
+# innermost first, as l2c's (macro.expansion {status failed, code, phase}).
 word xa-fail
     with ca cn in
         while xa-n @ 0 > do
@@ -13298,7 +13621,8 @@ word xa-fail
     end
 end
 
-# list trig-addr trig-n entry --: --macro-preview's lines of an expansion
+#macro-preview [*, list, trig-addr, trig-n | entry] -> [*]
+# --macro-preview's lines of an expansion.
 word macro-preview
     ct-tb-n @
     with l ta tn e s in
@@ -13334,7 +13658,8 @@ word macro-preview
     end
 end
 
-# a n b m -- flag: the same, ignoring the case of ASCII letters
+#s-ieq? [*, a, n, b | m] -> [* | flag]
+# The same, ignoring the case of ASCII letters.
 word s-ieq?
     with a n b m in
         n @ m @ != if 0 ret end
@@ -13347,7 +13672,8 @@ word s-ieq?
     end
 end
 
-# data n path-addr path-n --: --macro-profile's report written to the file
+#mprof-write [*, data, n, path-addr | path-n] -> [*]
+# --macro-profile's report written to the file.
 word mprof-write
     with d dn pa pn in
         pa @ pn @ c-string drop 0x241 420 syscall.open
@@ -13362,8 +13688,9 @@ word mprof-write
     end
 end
 
-# --: --macro-profile's report (the macros by their expansions, their time,
-# their name)
+#mprof-report [*] -> [*]
+# --macro-profile's report (the macros by their expansions, their time,
+# their name).
 word mprof-report
     mprof-to @ 0 == if ret end
     # (sorted: calls, then time, down; then the name)
@@ -13424,7 +13751,8 @@ word mprof-report
     end
 end
 
-# addr n -- flag: someone takes the event (the stream or a subscription)
+#ev-wanted? [*, addr | n] -> [* | flag]
+# Someone takes the event (the stream or a subscription).
 word ev-wanted?
     with a n in
         ev-quiet? if 0 ret end
@@ -13459,7 +13787,8 @@ end
 # pointer, 2 double, 3 float, 11 int, 12 unsigned int, 13 short, 14
 # unsigned short, 15 char, 16 unsigned char or bool.
 
-# addr n -- type: of a C type's name, its words joined by spaces
+#type-code [*, addr | n] -> [* | type]
+# Of a C type's name, its words joined by spaces.
 word type-code
     with a n in
         a @ n @ "void" s= if 0 ret end
@@ -13493,7 +13822,8 @@ word type-code
     end
 end
 
-# addr n -- flag: a qualifier, left out of a type
+#qualifier? [*, addr | n] -> [* | flag]
+# A qualifier, left out of a type.
 word qualifier?
     with a n in
         a @ n @ "const" s= a @ n @ "volatile" s= or
@@ -13501,9 +13831,10 @@ word qualifier?
     end
 end
 
-# parts n stars default -- type: the type the n tokens of parts (an array
+#c-type [*, parts, n, stars | default] -> [* | type]
+# The type the n tokens of parts (an array
 # of address and length pairs) spell, with the stars after them; with no
-# words, the default (-1: an error)
+# words, the default (-1: an error).
 word c-type
     pool-free @
     with parts n stars default start in
@@ -13549,8 +13880,9 @@ word c-type
     end
 end
 
-# addr n -- flag: a token that can be part of a C function's type and name
-# (letters, digits, _ and *; - and . after a letter)
+#prefix-token? [*, addr | n] -> [* | flag]
+# A token that can be part of a C function's type and name
+# (letters, digits, _ and *; - and . after a letter).
 word prefix-token?
     with a n in
         n @ 0 == if 0 ret end
@@ -13583,8 +13915,9 @@ word prefix-token?
     end
 end
 
-# -- pairs n flag: the tokens up to a (, and whether there is one (else the
-# input is as it was after the first)
+#read-prefix [*] -> [*, pairs, n | flag]
+# The tokens up to a (, and whether there is one (else the
+# input is as it was after the first).
 word read-prefix
     pool-free @ 0 cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
     with pre np c e l d t n tl in
@@ -13613,7 +13946,8 @@ word read-prefix
     end
 end
 
-# type ... n variadic bare result --: the signature, for the entry
+#put-signature [*, n, variadic, bare | result] -> [* | sig]
+# The signature, for the entry (its types in xargs).
 word put-signature
     pool-free @
     with n variadic bare result sig in
@@ -13625,7 +13959,8 @@ word put-signature
     end
 end
 
-# The parameters, after the (: their types in xargs; -- n variadic
+#read-params [*] -> [*, n | variadic]
+# The parameters, after the (: their types in xargs.
 word read-params
     0 0
     with n variadic in
@@ -13758,7 +14093,8 @@ end
 # integers extended by their types, a float widened), the top cell
 # returned.
 
-# type -- the instruction extending a narrow integer (0 0 when none)
+#extension [* | type] -> [*, addr | n]
+# The instruction extending a narrow integer (0 0 when none).
 word extension
     dup 11 == if drop "movsxd rax, eax" ret end
     dup 12 == if drop "mov eax, eax" ret end
@@ -13769,7 +14105,8 @@ word extension
     0 0
 end
 
-# name-addr name-len --: the label of a callback's C entry
+#put-cb-label [*, name-addr | name-len] -> [*]
+# The label of a callback's C entry.
 word put-cb-label "l2cb_" type put-name end
 
 word compile-callback
@@ -13928,7 +14265,8 @@ word compile-callback
     end
 end
 
-# entry signature --: the entry an extern's
+#extern-entry [*, entry | signature] -> [*]
+# The entry an extern's.
 word extern-entry
     with e sig in
         e @ 32 + 7 !
@@ -13960,7 +14298,8 @@ word extern-entry
     end
 end
 
-# type -- type: a C type with its name found (see type-code)
+#c-resolve-type [* | type] -> [* | type]
+# A C type with its name found (see type-code).
 word c-resolve-type
     dup 0 >= if ret end
     0 swap -
@@ -13977,8 +14316,9 @@ word c-resolve-type
     end
 end
 
-# entry --: an extern's C name: its name after the last dot (an aliased
-# extern's)
+#put-symbol [* | entry] -> [*]
+# An extern's C name: its name after the last dot (an aliased
+# extern's).
 word put-symbol
     dup @ swap 8 + @
     with a n in
@@ -13990,7 +14330,7 @@ word put-symbol
     end
 end
 
-# n --
+#put-int-reg [* | n] -> [*]
 word put-int-reg
     dup 0 == if drop "rdi" type ret end
     dup 1 == if drop "rsi" type ret end
@@ -14000,7 +14340,8 @@ word put-int-reg
     "r9" type
 end
 
-# size --: memory of that size (an anonymous mmap) at r15
+#put-mmap [* | size] -> [*]
+# Memory of that size (an anonymous mmap) at r15.
 word put-mmap
     "    xor rdi, rdi" say
     "    mov rsi, " type put-dec nl
@@ -14013,10 +14354,10 @@ word put-mmap
     "    mov r15, rax" say
 end
 
-# k --: the k-th cell of the stack, [r12 + 8k]
-# 0|1 --: the program's stacks recorded before a C call (0), the record
+#put-c-stacks [* | after] -> [*]
+# 0|1: the program's stacks recorded before a C call (0), the record
 # cleared after it (1); a plain build's (an op, written once the program
-# is read) only where a callback is declared
+# is read) only where a callback is declared.
 word put-c-stacks
     rc-st? if 21 swap 0 rc-put ret end
     # (-O3's SSA form's call, once the program is read: only with
@@ -14034,17 +14375,21 @@ word rc-c-stacks
     end
 end
 
+#put-cell [* | k] -> [*]
+# The k-th cell of the stack, [r12 + 8k].
 word put-cell dup if "[r12 + " type 8 * put-dec "]" type else drop "[r12]" type end end
 
-# entry --: a call of the extern
-# entry --: the call of a C function (through the PLT in a library or a
-# position-independent executable)
+#put-c-call [* | entry] -> [*]
+# The call of a C function (through the PLT in a library or a
+# position-independent executable).
 word put-c-call
     "    call $" type put-symbol
     opt-lib @ opt-pie @ or if " wrt ..plt" type end
     nl
 end
 
+#put-extern-call [* | entry] -> [*]
+# A call of the extern.
 word put-extern-call
     dup 40 + @
     with e sig in
@@ -14267,7 +14612,8 @@ end
 # count of eightbytes in registers (-1: in memory) at 32 and each one's
 # class at 40 and 48: 0 none yet, 1 INTEGER, 2 SSE.
 
-# cur in -- class: the two merged
+#merge-class [*, cur | in] -> [* | class]
+# The two merged.
 word merge-class
     with cur inc in
         cur @ 0 == if inc @ ret end
@@ -14277,8 +14623,9 @@ word merge-class
     end
 end
 
-# entry chunk class --: merged into the entry's chunk (one past the second:
-# in memory)
+#add-class [*, entry, chunk | class] -> [*]
+# Merged into the entry's chunk (one past the second:
+# in memory).
 word add-class
     with e k c in
         k @ 1 > if
@@ -14290,10 +14637,11 @@ word add-class
     end
 end
 
-# type -- entry: a cstruct type's
+#ctype-entry [* | type] -> [* | entry]
+# A cstruct type's.
 word ctype-entry 100 - ctypes entry end
 
-# type -- size
+#c-size [* | type] -> [* | size]
 word c-size
     dup 100 >= if ctype-entry 16 + @ ret end
     dup 2 == over 1 == or if drop 8 ret end
@@ -14309,11 +14657,13 @@ end
 # NAME.F@ and NAME.F! (for a cstruct's 8-byte fields only) and a cstruct's
 # NAME.align, written as words (not inline: l2c's) and read next.
 
-# addr n --: into the pool
+#pool-str [*, addr | n] -> [*]
+# Into the pool.
 word pool-str pool-append end
 
-# field-addr field-n suffix-addr suffix-n --: "word NAME.FIELDSUFFIX "
-# (NAME the struct's, in the pool before the text, at sa sn)
+#gen-head [*, field-addr, field-n, suffix-addr | suffix-n] -> [*]
+# "word NAME.FIELDSUFFIX "
+# (NAME the struct's, in the pool before the text, at sa sn).
 word gen-head
     with fa fn xa xn in
         "word " pool-str
@@ -14325,14 +14675,16 @@ word gen-head
     end
 end
 
-# field-addr field-n suffix-addr suffix-n value --: a word of that value
+#gen-value [*, field-addr, field-n, suffix-addr, suffix-n | value] -> [*]
+# A word of that value.
 word gen-value
     with v in
         gen-head v @ pool-dec " end\n" pool-str
     end
 end
 
-# field-addr field-n --: its @ and !
+#gen-access [*, field-addr | field-n] -> [*]
+# Its @ and !
 word gen-access
     with fa fn in
         fa @ fn @ "@" gen-head
@@ -14399,8 +14751,9 @@ word compile-struct
     end
 end
 
-# --: the words of a struct are made at its name (the token, when it is in
-# its file), as l2c's
+#gen-place [*] -> [*]
+# The words of a struct are made at its name (the token, when it is in
+# its file), as l2c's.
 word gen-place
     file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and tok @ in-cimp? or else 0 end if
         gen-at tok @ ! gen-at 8 + file @ ! gen-at 16 + tok-line @ !
@@ -14448,7 +14801,8 @@ inline :asm gen-at { mov rax, [rel l2s_vars + 0x32e8]
                                         # (a struct's name): address, file, line, and
                                         # the text (start, end)
 
-# addr n -- size alignment: of a cfield's type (one token)
+#cfield-size [*, addr | n] -> [*, size | alignment]
+# Of a cfield's type (one token).
 word cfield-size
     with a n in
         n @ 0 > if
@@ -14475,7 +14829,8 @@ word cfield-size
     end
 end
 
-# union --: a cstruct (0) or a cunion (1)
+#compile-cstruct [* | union] -> [*]
+# A cstruct (0) or a cunion (1).
 word compile-cstruct
     token
     tok-len @ 0 == if
@@ -14632,9 +14987,10 @@ end
 # NAME` or `flags "OPTIONS"` is a directive, and the lines of a branch left
 # out are dropped (here made blank, so the lines keep their numbers).
 
-# p e kind -- p e kind flag: the line at p (to e) is the directive (kind
-# 1 ifdef, 2 ifndef, 3 elsedef, 4 endif, 5 define, 6 flags) and its word,
-# alone or followed by white space
+#directive-is [*, p, e, kind, w | wn] -> [*, p, e, kind | flag]
+# The line at p (to e) is the directive (kind
+# 1 ifdef, 2 ifndef, 3 elsedef, 4 endif, 5 define, 6 flags) and its word (w wn),
+# alone or followed by white space.
 word directive-is
     with p e kind w wn in
         p @ e @ kind @
@@ -14652,8 +15008,9 @@ word directive-is
     end
 end
 
-# p e inactive -- kind arg-addr arg-len: the directive of the line at p
-# (e its end, trimmed), kind 0 when it is none
+#directive [*, p, e | inactive] -> [*, kind, arg-addr | arg-len]
+# The directive of the line at p
+# (e its end, trimmed), kind 0 when it is none.
 word directive
     with p e inactive in
         p @ e @
@@ -14669,8 +15026,9 @@ word directive
     end
 end
 
-# p e kind n -- kind arg-addr arg-len: the argument after the directive's
-# word (n bytes): the rest of the line, or for define its first word
+#ret-arg [*, p, e, kind | n] -> [*, kind, arg-addr | arg-len]
+# The argument after the directive's
+# word (n bytes): the rest of the line, or for define its first word.
 word ret-arg
     with p e kind n in
         p @ n @ +
@@ -14690,8 +15048,9 @@ word ret-arg
     end
 end
 
-# kind addr n -- kind addr n: flags takes a string or an option (else the
-# line is code, kind 0)
+#flags-arg [*, kind, addr | n] -> [*, kind, addr | n]
+# Flags takes a string or an option (else the
+# line is code, kind 0).
 word flags-arg
     dup 0 > if
         over c@ dup '"' == swap '-' == or if
@@ -14701,7 +15060,8 @@ word flags-arg
     drop drop drop 0 0 0
 end
 
-# addr n --: (a copy: a define's line is made blank)
+#add-define [*, addr | n] -> [*]
+# (a copy: a define's line is made blank).
 word add-define
     c-string
     ndefs @ defs entry
@@ -14712,12 +15072,13 @@ word add-define
     ndefs ndefs @ 1 + !
 end
 
-# addr n -- flag
+#defined? [*, addr | n] -> [* | flag]
 word defined?
     defs ndefs @ find-in -1 !=
 end
 
-# start end --: blank, but the newlines
+#blank [*, start | end] -> [*]
+# Blank, but the newlines.
 word blank
     with p e in
         while p @ e @ < do
@@ -14729,7 +15090,7 @@ word blank
     end
 end
 
-# start end --
+#preprocess [*, start | end] -> [*]
 word preprocess
     0 0 1 lineno @
     with p e inactive ncond bol line in
@@ -14862,7 +15223,7 @@ end
 # read with l2c's rules for this: strings and character literals on one
 # line, comments, and ( ) { } [ ] ; , each a token.
 
-# c -- flag
+#alias-sep? [* | c] -> [* | flag]
 word alias-sep?
     with c in
         c @ '(' == c @ ')' == or c @ '{' == or c @ '}' == or
@@ -14870,8 +15231,9 @@ word alias-sep?
     end
 end
 
-# p e -- start end name?: the next token from p (start = end = e when there
-# is none)
+#alias-next [*, p | e] -> [*, start, end | name?]
+# The next token from p (start = end = e when there
+# is none).
 word alias-next
     with p e in
         begin
@@ -14916,7 +15278,8 @@ word alias-next
     end
 end
 
-# addr n -- flag: a word that defines the name after it
+#alias-definer? [*, addr | n] -> [* | flag]
+# A word that defines the name after it.
 word alias-definer?
     with a n in
         a @ n @ "word" s= a @ n @ ":asm" s= or a @ n @ ":py" s= or a @ n @ "macro" s= or
@@ -14931,7 +15294,7 @@ word alias-struct?
     end
 end
 
-# addr n struct? --
+#add-aname [*, addr, n | struct?] -> [*]
 word add-aname
     nanames @ anames entry
     with a n st e in
@@ -14942,7 +15305,8 @@ word add-aname
     nanames nanames @ 1 + !
 end
 
-# start end --: the names the text defines
+#alias-names [*, start | end] -> [*]
+# The names the text defines.
 word alias-names
     nanames 0 !
     with p e in
@@ -15002,7 +15366,8 @@ word alias-names
     end
 end
 
-# addr n byte -- flag: the byte is in the bytes
+#memchr? [*, addr, n | byte] -> [* | flag]
+# The byte is in the bytes.
 word memchr?
     with a n b in
         0
@@ -15012,7 +15377,8 @@ word memchr?
     end
 end
 
-# addr n -- flag: one of the file's names, or a word of one of its structs
+#alias-hit? [*, addr | n] -> [* | flag]
+# One of the file's names, or a word of one of its structs.
 word alias-hit?
     with a n in
         nanames @ for
@@ -15035,8 +15401,9 @@ word alias-hit?
     end
 end
 
-# start end -- start' end': the text with the file's names as ALIAS.NAME,
-# written after it
+#alias-rename [*, start | end] -> [*, start' | end']
+# The text with the file's names as ALIAS.NAME,
+# written after it.
 word alias-rename
     over over alias-names
     src-free @
@@ -15085,7 +15452,8 @@ word alias-rename
     end
 end
 
-# addr n --: at src-free
+#src-append [*, addr | n] -> [*]
+# At src-free.
 word src-append
     with a n in
         n @ for
@@ -15106,13 +15474,13 @@ end
 # tables of 32-byte entries (key, key length, value, value length), the
 # newest first.
 
-# c --
+#cs-byte [* | c] -> [*]
 word cs-byte
     cs-free @ swap c!
     cs-free cs-free @ 1 + !
 end
 
-# addr n --
+#cs-str [*, addr | n] -> [*]
 word cs-str
     with a n in
         n @ for
@@ -15121,7 +15489,8 @@ word cs-str
     end
 end
 
-# n --: signed, in decimal
+#cs-dec [* | n] -> [*]
+# Signed, in decimal.
 word cs-dec
     dup 0 < if
         '-' cs-byte
@@ -15136,32 +15505,37 @@ word cs-dec
     10 % '0' + cs-byte
 end
 
-# start -- addr n: the string from start to the scratch's end
+#cs-done [* | start] -> [*, addr | n]
+# The string from start to the scratch's end.
 word cs-done cs-free @ over - end
 
-# c -- flag
+#c-space? [* | c] -> [* | flag]
 word c-space?
     dup 32 == over 9 >= rot 13 <= and or
 end
 
-# c -- flag: a letter, digit or _ (ASCII)
+#c-word? [* | c] -> [* | flag]
+# A letter, digit or _ (ASCII).
 word c-word?
     dup alnum? swap '_' == or
 end
 
-# c -- flag: a letter or _
+#c-alpha? [* | c] -> [* | flag]
+# A letter or _.
 word c-alpha?
     dup alnum? over digit? not and swap '_' == or
 end
 
-# addr n i -- byte: 0 past the end
+#byte-at [*, addr, n | i] -> [* | byte]
+# 0 past the end.
 word byte-at
     with a n i in
         i @ n @ < i @ 0 >= and if a @ i @ + c@ else 0 end
     end
 end
 
-# addr n i c -- pos: the first c at i or after (-1: none)
+#find-byte [*, addr, n, i | c] -> [* | pos]
+# The first c at i or after (-1: none).
 word find-byte
     with a n i c in
         while i @ n @ < do
@@ -15174,7 +15548,8 @@ word find-byte
     end
 end
 
-# addr n i pa pn -- pos: the first pa at i or after (-1: none)
+#find-str [*, addr, n, i, pa | pn] -> [* | pos]
+# The first pa at i or after (-1: none).
 word find-str
     with a n i pa pn in
         while i @ pn @ + n @ <= do
@@ -15187,14 +15562,16 @@ word find-str
     end
 end
 
-# addr n pa pn -- flag: addr starts with pa
+#starts? [*, addr, n, pa | pn] -> [* | flag]
+# addr starts with pa.
 word starts?
     with a n pa pn in
         n @ pn @ >= if a @ pn @ pa @ pn @ s= else 0 end
     end
 end
 
-# addr n -- addr' n': without white space around it
+#c-trim [*, addr | n] -> [*, addr' | n']
+# Without white space around it.
 word c-trim
     with a n in
         while n @ 0 > if a @ c@ c-space? else 0 end do
@@ -15207,7 +15584,8 @@ word c-trim
     end
 end
 
-# addr n -- flag: a C identifier (ASCII)
+#c-ident? [*, addr | n] -> [* | flag]
+# A C identifier (ASCII).
 word c-ident?
     with a n in
         n @ 0 == if 0 ret end
@@ -15221,7 +15599,8 @@ end
 
 # A map: a table of 32-byte entries and the address of its count.
 
-# table count-addr ka kn va vn --: added (found before the older ones)
+#map-set [*, table, count-addr, ka, kn, va | vn] -> [*]
+# Added (found before the older ones).
 word map-set
     with tb cnt ka kn va vn in
         tb @ cnt @ @ 32 * +
@@ -15232,7 +15611,8 @@ word map-set
     end
 end
 
-# table count ka kn -- entry: the newest of that key (0: none)
+#map-get [*, table, count, ka | kn] -> [* | entry]
+# The newest of that key (0: none).
 word map-get
     with tb cnt ka kn in
         cnt @ @
@@ -15249,8 +15629,9 @@ word map-get
     end
 end
 
+#split-words [*, addr | n] -> [* | count]
 # The words of a string split at spaces (and tabs), in the table cwords:
-# address and length each; -- count
+# address and length each.
 word split-words
     0
     with a n cnt in
@@ -15277,12 +15658,14 @@ word split-words
     end
 end
 
-# k -- addr n: the k-th word split
+#cword [* | k] -> [*, addr | n]
+# The k-th word split.
 word cword cwords swap 16 * + dup @ swap 8 + @ end
 
-# addr n dirlines -- addr' n': comments taken out, the lines that start
+#c-clean [*, addr, n | dirlines] -> [*, addr' | n']
+# Comments taken out, the lines that start
 # with # (with dirlines; else every # to the end of its line), lines
-# joined at a \ before their end, white space as single spaces
+# joined at a \ before their end, white space as single spaces.
 word c-clean
     cs-free @ 1 0
     with a n dl start ls i in
@@ -15348,9 +15731,10 @@ word c-clean
     end
 end
 
-# addr n --: the typedefs of cleaned header text, in tdefs: `typedef TYPE
+#c-typedefs [*, addr | n] -> [*]
+# The typedefs of cleaned header text, in tdefs: `typedef TYPE
 # NAME;` (words and stars), `typedef struct ... { ... } NAME;` (struct
-# NAME) and `typedef R (*NAME)(...);` (void *)
+# NAME) and `typedef R (*NAME)(...);` (void *).
 word c-typedefs
     ntdefs 0 !
     with a n in
@@ -15489,9 +15873,10 @@ word c-typedefs
     end
 end
 
-# addr n -- addr' n' 1, or 0 0 0: a __name the header typedefs: its type
+#c-resolve [*, addr | n] -> [*, addr', n' | ok]
+# addr' n' 1, or 0 0 0: a __name the header typedefs: its type
 # (followed through other typedefs; void * for a built-in like
-# __builtin_va_list); another __name is left out (0)
+# __builtin_va_list); another __name is left out (0).
 word c-resolve
     0
     with a n seen in
@@ -15506,9 +15891,10 @@ word c-resolve
     end
 end
 
-# addr n -- addr' n': GCC's extensions taken out: `__name((...))`, then
+#c-strip [*, addr | n] -> [*, addr' | n']
+# GCC's extensions taken out: `__name((...))`, then
 # each `__name` (also in a word) but one the header typedefs, which
-# stands for its type
+# stands for its type.
 word c-strip
     cs-free @ 0
     with a n start i in
@@ -15571,8 +15957,9 @@ word c-strip
     end
 end
 
-# addr n -- flag: an API macro (as RLAPI: 3 or more uppercase letters,
-# digits and _), but FILE, DIR, EOF, NULL and BOOL
+#c-api-macro? [*, addr | n] -> [* | flag]
+# An API macro (as RLAPI: 3 or more uppercase letters,
+# digits and _), but FILE, DIR, EOF, NULL and BOOL.
 word c-api-macro?
     with a n in
         n @ 3 < if 0 ret end
@@ -15588,9 +15975,10 @@ word c-api-macro?
     end
 end
 
-# ntoks stars -- addr n: a declaration's return type: its words but the
+#c-ret-type [*, ntoks | stars] -> [*, addr | n]
+# A declaration's return type: its words but the
 # last (and extern, static, inline and API macros), the stars after them;
-# int for none
+# int for none.
 word c-ret-type
     cs-free @
     with nt stars start in
@@ -15620,13 +16008,13 @@ end
 
 # The declarations are written at co-free.
 
-# c --
+#co-byte [* | c] -> [*]
 word co-byte
     co-free @ swap c!
     co-free co-free @ 1 + !
 end
 
-# addr n --
+#co-str [*, addr | n] -> [*]
 word co-str
     with a n in
         n @ for
@@ -15635,7 +16023,8 @@ word co-str
     end
 end
 
-# n --: signed, in decimal
+#co-dec [* | n] -> [*]
+# Signed, in decimal.
 word co-dec
     dup 0 < if
         '-' co-byte
@@ -15650,9 +16039,10 @@ word co-dec
     10 % '0' + co-byte
 end
 
-# addr n --: "extern RET NAME(PARAMS[, ...])" for the declarations of
+#c-externs [*, addr | n] -> [*]
+# "extern RET NAME(PARAMS[, ...])" for the declarations of
 # preprocessed header text: `RET NAME(PARAMS);`, then those with a
-# function-pointer parameter (see c-fnptr-externs)
+# function-pointer parameter (see c-fnptr-externs).
 word c-externs
     1 c-clean c-strip
     0 0
@@ -15737,9 +16127,10 @@ word c-externs
     end
 end
 
-# addr n --: the declarations with a function-pointer parameter (`void
+#c-fnptr-externs [*, addr | n] -> [*]
+# The declarations with a function-pointer parameter (`void
 # qsort(void *, size_t, size_t, int (*)(const void *, const void *))`),
-# such a parameter a void *
+# such a parameter a void *.
 word c-fnptr-externs
     0 0 0 0
     with t n start paren brace i in
@@ -15768,7 +16159,8 @@ word c-fnptr-externs
     end
 end
 
-# addr n --: one declaration, for c-fnptr-externs
+#c-fnptr-decl [*, addr | n] -> [*]
+# One declaration, for c-fnptr-externs.
 word c-fnptr-decl
     c-trim
     with d dn in
@@ -15869,7 +16261,8 @@ end
 # casts; 64-bit arithmetic.  The tokens are in ctoks (kind 0 number, 1
 # name, 2 operator; its value, or its text's address and length).
 
-# addr n -- value 1, or 0 0
+#c-int-literal [*, addr | n] -> [*, value | ok]
+# value 1, or 0 0.
 word c-int-literal
     with a n in
         while n @ 0 > if a @ n @ + 1 - c@ dup 'u' == over 'U' == or over 'l' == or swap 'L' == or else 0 end do
@@ -15908,7 +16301,7 @@ word c-int-literal
     end
 end
 
-# kind value addr n --
+#ctok-push [*, kind, value, addr | n] -> [*]
 word ctok-push
     nctoks @ 32 * ctoks +
     with k v a n e in
@@ -15917,7 +16310,8 @@ word ctok-push
     nctoks nctoks @ 1 + !
 end
 
-# addr n -- flag: the expression's tokens
+#c-tokens [*, addr | n] -> [* | flag]
+# The expression's tokens.
 word c-tokens
     nctoks 0 !
     0
@@ -16020,7 +16414,8 @@ word c-tokens
     end
 end
 
-# addr n -- prec: a binary operator's (0: none)
+#c-prec [*, addr | n] -> [* | prec]
+# A binary operator's (0: none).
 word c-prec
     with a n in
         a @ n @ "||" s= if 1 ret end
@@ -16037,10 +16432,11 @@ word c-prec
     end
 end
 
-# i -- entry
+#ctok [* | i] -> [* | entry]
 word ctok 32 * ctoks + end
 
-# addr n -- flag: the operator at cpos is this one
+#c-op-is? [*, addr | n] -> [* | flag]
+# The operator at cpos is this one.
 word c-op-is?
     with a n in
         cpos @ nctoks @ < if
@@ -16054,7 +16450,8 @@ word c-op-is?
     end
 end
 
-# addr n -- flag: a word of an integer cast
+#c-cast-word? [*, addr | n] -> [* | flag]
+# A word of an integer cast.
 word c-cast-word?
     with a n in
         a @ n @ "int" s= a @ n @ "long" s= or a @ n @ "short" s= or a @ n @ "char" s= or
@@ -16065,7 +16462,7 @@ word c-cast-word?
     end
 end
 
-# -- value
+#c-unary [*] -> [* | value]
 word c-unary
     cfail @ cpos @ nctoks @ >= or if
         cfail 1 ! 0 ret
@@ -16113,7 +16510,8 @@ word c-unary
     end
 end
 
-# a b -- a>>b, arithmetic
+#c-sar [*, a | b] -> [* | r]
+# a>>b, arithmetic.
 word c-sar
     with a b in
         a @ 0 < if
@@ -16124,7 +16522,7 @@ word c-sar
     end
 end
 
-# min -- value
+#c-binary [* | min] -> [* | value]
 word c-binary
     c-unary
     with minp left in
@@ -16177,7 +16575,8 @@ word c-binary
     end
 end
 
-# addr n -- value 1, or 0 0: the expression's value (names from cenv)
+#c-eval [*, addr | n] -> [*, value | ok]
+# value 1, or 0 0: the expression's value (names from cenv).
 word c-eval
     c-tokens not if 0 0 ret end
     cpos 0 ! cfail 0 !
@@ -16189,8 +16588,9 @@ word c-eval
     end
 end
 
-# raw-addr raw-n --: the header's own object-like `#define NAME VALUE`s
-# with an integer value: in cenv, their names in order in dnames
+#c-define-values [*, raw-addr | raw-n] -> [*]
+# The header's own object-like `#define NAME VALUE`s
+# with an integer value: in cenv, their names in order in dnames.
 word c-define-values
     ndnames 0 !
     cs-free @ 0
@@ -16237,7 +16637,8 @@ word c-define-values
     end
 end
 
-# addr n --: one line, for c-define-values
+#c-define-line [*, addr | n] -> [*]
+# One line, for c-define-values.
 word c-define-line
     0
     with a n q in
@@ -16278,8 +16679,9 @@ word c-define-line
     end
 end
 
-# addr n -- flag: a name cimport may make a const: not _x, not an L2
-# keyword or control word
+#c-const-name? [*, addr | n] -> [* | flag]
+# A name cimport may make a const: not _x, not an L2
+# keyword or control word.
 word c-const-name?
     with a n in
         a @ c@ '_' == if 0 ret end
@@ -16294,7 +16696,8 @@ word c-const-name?
     end
 end
 
-# addr n value --: "priority -1 const NAME VALUE", once a name
+#c-put-const [*, addr, n | value] -> [*]
+# "priority -1 const NAME VALUE", once a name.
 word c-put-const
     with a n v in
         a @ n @ c-const-name? if
@@ -16306,8 +16709,9 @@ word c-put-const
     end
 end
 
-# raw-addr raw-n header-addr header-n --: the consts: the enums' values
-# (in the header and what it includes), then the header's own #defines
+#c-consts [*, raw-addr, raw-n, header-addr | header-n] -> [*]
+# The consts: the enums' values
+# (in the header and what it includes), then the header's own #defines.
 word c-consts
     ncenv 0 ! ncemitted 0 !
     with ra rn ha hn in
@@ -16349,7 +16753,8 @@ word c-consts
     end
 end
 
-# addr n --: an enum's body: its names and values
+#c-enum-body [*, addr | n] -> [*]
+# An enum's body: its names and values.
 word c-enum-body
     1 0 0 0
     with a n first known prev p in
@@ -16397,7 +16802,8 @@ word c-enum-body
     end
 end
 
-# addr n -- addr' n': the cfield type of a C type ("ptr" for another)
+#c-field-type [*, addr | n] -> [*, addr' | n']
+# The cfield type of a C type ("ptr" for another).
 word c-field-type
     with a n in
         a @ n @ "char" s= a @ n @ "signed char" s= or a @ n @ "int8_t" s= or if "i8" ret end
@@ -16416,7 +16822,7 @@ word c-field-type
     end
 end
 
-# addr n -- flag
+#c-field-qualifier? [*, addr | n] -> [* | flag]
 word c-field-qualifier?
     with a n in
         a @ n @ "const" s= a @ n @ "volatile" s= or a @ n @ "static" s= or
@@ -16424,8 +16830,9 @@ word c-field-qualifier?
     end
 end
 
-# from count -- addr n: words from..count-1 split, their qualifiers left
-# out, joined by spaces (in the scratch)
+#c-join-type [*, from | count] -> [*, addr | n]
+# Words from..count-1 split, their qualifiers left
+# out, joined by spaces (in the scratch).
 word c-join-type
     cs-free @
     with from cnt start in
@@ -16442,8 +16849,9 @@ word c-join-type
     end
 end
 
-# addr n -- name-addr name-len 1, or 0 0 0: `( * name )` in a declaration
-# (a function pointer)
+#c-fnptr-name [*, addr | n] -> [*, name-addr, name-len | ok]
+# name-addr name-len 1, or 0 0 0: `( * name )` in a declaration
+# (a function pointer).
 word c-fnptr-name
     0
     with d n p in
@@ -16470,7 +16878,8 @@ word c-fnptr-name
     end
 end
 
-# addr n -- pos: where a trailing run of [N] groups starts (-1: none)
+#c-array-suffix [*, addr | n] -> [* | pos]
+# Where a trailing run of [N] groups starts (-1: none).
 word c-array-suffix
     0
     with d n f in
@@ -16496,8 +16905,9 @@ word c-array-suffix
     end
 end
 
-# addr n --: the declarations of a declaration with commas (int x, *y),
-# one each, in cdecls (address, length); -- count
+#c-split-declarators [*, addr | n] -> [* | count]
+# The declarations of a declaration with commas (int x, *y),
+# one each, in cdecls (address, length).
 word c-split-declarators
     with d n in
         d @ n @ 0 ',' find-byte 0 < d @ n @ 0 '(' find-byte 0 >= or if
@@ -16548,7 +16958,8 @@ word c-split-declarators
     end
 end
 
-# from count -- addr n: words from..count-1 split, joined by spaces
+#c-join-words [*, from | count] -> [*, addr | n]
+# Words from..count-1 split, joined by spaces.
 word c-join-words
     cs-free @
     with from cnt start in
@@ -16561,8 +16972,9 @@ word c-join-words
     end
 end
 
-# addr n --: a struct's or union's fields as " cfield NAME TYPE" text (at
-# co-free)
+#c-struct-fields [*, addr | n] -> [*]
+# A struct's or union's fields as " cfield NAME TYPE" text (at
+# co-free).
 word c-struct-fields
     cunit-size 0 ! cunit-bits 0 ! cbits-no 0 !
     0
@@ -16595,9 +17007,10 @@ word c-struct-fields
     end
 end
 
-# addr n --: one field's declaration, for c-struct-fields: bit-fields (a
+#c-field-decl [*, addr | n] -> [*]
+# One field's declaration, for c-struct-fields: bit-fields (a
 # _bitsN field for each run of them in one unit), function pointers
-# (ptr), arrays (a count), pointers, nested structs and scalars
+# (ptr), arrays (a count), pointers, nested structs and scalars.
 word c-field-decl
     with d dn in
         d @ dn @ c-fnptr-name if
@@ -16731,8 +17144,9 @@ word c-field-decl
     end
 end
 
-# addr n --: cstruct and cunion definitions for the header's structs and
-# unions with a body and a name (its typedef's, else its tag)
+#c-structs [*, addr | n] -> [*]
+# Cstruct and cunion definitions for the header's structs and
+# unions with a body and a name (its typedef's, else its tag).
 word c-structs
     0 c-clean
     ncknown 0 !
@@ -16805,9 +17219,10 @@ word c-structs
     end
 end
 
-# path-addr path-len raw-addr raw-n -- addr n: the header through the C
+#c-preprocess [*, path-addr, path-len, raw-addr | raw-n] -> [*, addr | n]
+# The header through the C
 # preprocessor (cc -E, by sh -c, as l2c runs it); the raw text when that
-# fails or gives nothing
+# fails or gives nothing.
 word c-preprocess
     with pa pn ra rn in
         # (the command, then sh's arguments, in the scratch)
@@ -16876,11 +17291,12 @@ word c-preprocess
     end
 end
 
-# The file to import or cimport (the token): -- path-addr path-len fd (fd
+#find-import [*] -> [*, path-addr, path-len | fd]
+# The file to import or cimport (the token): path-addr path-len fd (fd
 # < 0 when it cannot be opened); looked for next to the importing file,
 # then as the path says, in stdlib/, in the -I directories, and next to
 # l2s and in its stdlib/; never the importing file itself (an import of
-# io.sl in a file io.sl means another, further along, as in l2c)
+# io.sl in a file io.sl means another, further along, as in l2c).
 word find-import
     file @ @ file @ @ file @ 8 + @ dir-length open-at not-self
     dup 0 >= if dup shadow-check end
@@ -16904,9 +17320,10 @@ word find-import
     end
 end
 
-# fd --: the import (the token) found next to its file: an include
+#shadow-check [* | fd] -> [*]
+# The import (the token) found next to its file: an include
 # directory's file of that name, another, is hidden by it, told once for
-# each file and name (as l2c tells it)
+# each file and name (as l2c tells it).
 word shadow-check
     tok @ c@ '/' == if drop ret end
     tok-len @ 2 >= if tok @ 2 "./" s= else 0 end if drop ret end
@@ -16966,8 +17383,9 @@ word shadow-check
     end
 end
 
-# i -- addr n: the i-th include directory find-import looks in after ""
-# and stdlib/ (the -I ones, then l2s's own two)
+#shadow-dir [* | i] -> [*, addr | n]
+# The i-th include directory find-import looks in after ""
+# and stdlib/ (the -I ones, then l2s's own two).
 word shadow-dir
     dup nincs @ < if
         incs entry dup @ swap 8 + @
@@ -16993,8 +17411,9 @@ inline :asm main-file { lea rax, [rel l2s_vars + 0xb20]
     mov [r12], rax
 } ;    # the input file's entry
 
-# fd --: the real path of the open file, shown as l2c shows it (relative
-# to the working directory when it is in it), into ct-tb
+#tb-real-path [* | fd] -> [*]
+# The real path of the open file, shown as l2c shows it (relative
+# to the working directory when it is in it), into ct-tb.
 word tb-real-path
     ct-tb-n @
     with fd s in
@@ -17007,8 +17426,9 @@ word tb-real-path
     end
 end
 
-# addr n --: a path, relative to the working directory when it is in it,
-# into ct-tb
+#tb-shown [*, addr | n] -> [*]
+# A path, relative to the working directory when it is in it,
+# into ct-tb.
 word tb-shown
     with a n in
         ct-tb ct-tb-n @ + 16384 +
@@ -17027,8 +17447,9 @@ word tb-shown
     end
 end
 
-# path-addr path-len fd -- path-addr path-len fd: the file opened, unless it
-# is the importing file (then closed: -1)
+#not-self [*, path-addr, path-len | fd] -> [*, path-addr, path-len | fd]
+# The file opened, unless it
+# is the importing file (then closed: -1).
 word not-self
     dup 0 < if
         ret
@@ -17314,13 +17735,14 @@ word ct-init
     cg-else -1 !
 end
 
-# n -- addr: n bytes of compile-time memory (kept)
+#ct-alloc [* | n] -> [* | addr]
+# n bytes of compile-time memory (kept).
 word ct-alloc
     ct-free @ swap
     7 + -8 band ct-free @ + ct-free swap !
 end
 
-# addr n byte --
+#fill-bytes [*, addr, n | byte] -> [*]
 word fill-bytes
     with a n b in
         n @ for
@@ -17329,7 +17751,7 @@ word fill-bytes
     end
 end
 
-# src dst n --
+#copy-bytes [*, src, dst | n] -> [*]
 word copy-bytes
     with s d n in
         0
@@ -17341,7 +17763,8 @@ word copy-bytes
     end
 end
 
-# addr n -- rec: a string's record
+#ct-str [*, addr | n] -> [* | rec]
+# A string's record.
 word ct-str
     with a n in
         n @ 9 + ct-alloc
@@ -17351,12 +17774,12 @@ word ct-str
     end
 end
 
-# rec -- addr n
+#str-text [* | rec] -> [*, addr | n]
 word str-text dup 8 + swap @ end
 
 inline word val@ dup @ swap 8 + @ end
 
-# addr kind payload --
+#val! [*, addr, kind | payload] -> [*]
 word val!
     with a k v in
         a @ k @ !
@@ -17366,7 +17789,7 @@ end
 
 # ---- Compile-time values
 
-# kind payload --
+#cpush [*, kind | payload] -> [*]
 word cpush
     ct-sp @ ct-rstack >= if
         "compile-time stack overflow" fail-tok
@@ -17375,7 +17798,7 @@ word cpush
     ct-sp ct-sp @ 16 + !
 end
 
-# -- kind payload
+#cpop [*] -> [*, kind | payload]
 word cpop
     ct-sp @ 16 -
     dup ct-floor @ < if
@@ -17387,8 +17810,9 @@ end
 
 word cpush-int 0 swap cpush end
 
-# kind payload k --: the value popped is not of the kind k (l2c's words:
-# an integer popped, else "WORD expects ..., got KIND")
+#ct-kind-error [*, kind, payload | k] -> [*]
+# The value popped is not of the kind k (l2c's words:
+# an integer popped, else "WORD expects ..., got KIND").
 word ct-kind-error
     ct-tb-n @
     with gk gv k s in
@@ -17412,7 +17836,8 @@ word ct-kind-error
     end
 end
 
-# k -- payload: the top value, of kind k
+#cpop-kind [* | k] -> [* | payload]
+# The top value, of kind k.
 word cpop-kind
     with k in
         cpop
@@ -17427,7 +17852,8 @@ end
 
 word cpop-int 0 cpop-kind end
 
-# -- flag: the top value as a condition (nil false, other values true)
+#cpop-flag [*] -> [* | flag]
+# The top value as a condition (nil false, other values true).
 word cpop-flag
     cpop swap
     with v k in
@@ -17438,7 +17864,8 @@ word cpop-flag
     end
 end
 
-# i -- addr: the value i places below the top (0: the top)
+#cslot [* | i] -> [* | addr]
+# The value i places below the top (0: the top).
 word cslot
     1 + 16 * ct-sp @ swap -
     dup ct-floor @ < if
@@ -17446,8 +17873,9 @@ word cslot
     end
 end
 
-# --: compile-time code popped more than the stack holds (as l2c words it:
-# a stack built-in's need, else the stack empty, of the word running)
+#underflow [*] -> [*]
+# Compile-time code popped more than the stack holds (as l2c words it:
+# a stack built-in's need, else the stack empty, of the word running).
 word underflow
     ct-tb-n @
     with s in
@@ -17465,7 +17893,8 @@ word underflow
     end
 end
 
-# addr n -- in: the values a stack built-in takes (-1: not one)
+#stack-need [*, addr | n] -> [* | in]
+# The values a stack built-in takes (-1: not one).
 word stack-need
     with a n in
         a @ n @ "dup" s= a @ n @ "drop" s= or a @ n @ "not" s= or a @ n @ "neg" s= or
@@ -17486,7 +17915,8 @@ word stack-need
     end
 end
 
-# kind payload --: the value as Python's repr shows it (as l2c's messages)
+#py-repr [*, kind | payload] -> [*]
+# The value as Python's repr shows it (as l2c's messages).
 word py-repr
     with k v in
         k @ 7 == if "None" tb-append ret end
@@ -17510,7 +17940,8 @@ word py-repr
     end
 end
 
-# --: the name of the innermost word or built-in running at compile time
+#tb-top-frame [*] -> [*]
+# The name of the innermost word or built-in running at compile time.
 word tb-top-frame
     cs-n @ 0 == if
         "?" tb-append ret
@@ -17527,14 +17958,15 @@ word tb-top-frame
     end
 end
 
-# kind payload --
+#rpush [*, kind | payload] -> [*]
 word rpush
     ct-rp @ rot rot val!
     ct-rp @ for-count 0 !
     ct-rp ct-rp @ 16 + !
 end
 
-# addr -- addr': the cell of for-counts for the return stack's cell at addr
+#for-count [* | addr] -> [* | addr']
+# The cell of for-counts for the return stack's cell at addr.
 word for-count
     ct-rstack - 2 /
     dup 0x50000 >= if
@@ -17555,7 +17987,7 @@ word tb-byte
     ct-tb-n ct-tb-n @ 1 + !
 end
 
-# addr n --
+#tb-append [*, addr | n] -> [*]
 word tb-append
     with a n in
         a @ ct-tb ct-tb-n @ + n @ copy-bytes
@@ -17581,8 +18013,9 @@ word tb-dec
     tb-udec
 end
 
-# start -- rec: the text from start on, as a string record (the text is
-# taken back)
+#tb-take [* | start] -> [* | rec]
+# The text from start on, as a string record (the text is
+# taken back).
 word tb-take
     with s in
         ct-tb s @ + ct-tb-n @ s @ - ct-str
@@ -17590,8 +18023,9 @@ word tb-take
     end
 end
 
-# kind payload --: the value's text: an integer in decimal, a string as
-# it is, a token's lexeme, Syntax's text, a list's values with spaces
+#ct-render [*, kind | payload] -> [*]
+# The value's text: an integer in decimal, a string as
+# it is, a token's lexeme, Syntax's text, a list's values with spaces.
 word ct-render
     with k v in
         k @ v @ ro-note
@@ -17672,7 +18106,8 @@ inline :asm ro-eb { lea rax, [rel l2s_vars + 0xed0]
 } ;
 inline word o-max 65536 end
 
-# --: the tables made
+#o-init [*] -> [*]
+# The tables made.
 word o-init
     so-tab @ if ret end
     65536 16 * ct-alloc dup 65536 16 * 0 fill-bytes so-tab swap !
@@ -17681,7 +18116,8 @@ word o-init
     o-max 32 * ct-alloc ao-tab swap !
 end
 
-# rec -- slot: the hash slot of a Syntax
+#so-slot [* | rec] -> [* | slot]
+# The hash slot of a Syntax.
 word so-slot
     3 shr 65535 band
     with h in
@@ -17695,7 +18131,8 @@ word so-slot
     end
 end
 
-# key value --: kept by so-get (keys: a Syntax, a callback's entry)
+#so-put [*, key | value] -> [*]
+# Kept by so-get (keys: a Syntax, a callback's entry).
 word so-put
     with k v in
         k @ so-slot
@@ -17705,7 +18142,8 @@ word so-put
     end
 end
 
-# rec -- records|0: a Syntax's origins (records: count, then the records)
+#so-get [* | rec] -> [* | records]
+# records, or 0: a Syntax's origins (records: count, then the records).
 word so-get
     so-tab @ 0 == if drop 0 ret end
     dup 3 shr 65535 band
@@ -17721,7 +18159,8 @@ word so-get
     end
 end
 
-# off type val len --: a record made
+#ob-add [*, off, type, val | len] -> [*]
+# A record made.
 word ob-add
     with off ty v ln in
         so-obn @ o-max < if
@@ -17734,7 +18173,8 @@ word ob-add
     end
 end
 
-# rec base --: the records made from base on, the Syntax's
+#ob-take [*, rec | base] -> [*]
+# The records made from base on, the Syntax's.
 word ob-take
     with r b in
         so-obn @ b @ > if
@@ -17752,7 +18192,8 @@ word ob-take
     end
 end
 
-# records shift --: a Syntax's records made again, shift bytes on
+#ob-copy [*, records | shift] -> [*]
+# A Syntax's records made again, shift bytes on.
 word ob-copy
     with a d in
         a @ if
@@ -17766,8 +18207,9 @@ word ob-copy
     end
 end
 
-# off type val len --: a record of the text emitted (records past it, of
-# text not read, gone)
+#eo-add [*, off, type, val | len] -> [*]
+# A record of the text emitted (records past it, of
+# text not read, gone).
 word eo-add
     with off ty v ln in
         while eo-n @ 0 > if eo-n @ 1 - 32 * eo-tab @ + @ off @ >= else 0 end do
@@ -17783,8 +18225,9 @@ word eo-add
     end
 end
 
-# s n text --: ct-eb's bytes s to n are read from text: their records by
-# address
+#eo-read [*, s, n | text] -> [*]
+# ct-eb's bytes s to n are read from text: their records by
+# address.
 word eo-read
     with s n t in
         0
@@ -17811,9 +18254,10 @@ word eo-read
     end
 end
 
-# addr -- record|0: the record of the text compile-time code emitted that
+#ao-find [* | addr] -> [* | record]
+# record, or 0: the record of the text compile-time code emitted that
 # the parser reads at that address (a token's at its start, a source's
-# text's in it)
+# text's in it).
 word ao-find
     ao-tab @ 0 == if drop 0 ret end
     ao-n @
@@ -17833,13 +18277,15 @@ word ao-find
     end
 end
 
-# off type val len --: a record ct-render makes (ro-on 1: of the text
-# emitted, 2: of a Syntax being made)
+#ro-add [*, off, type, val | len] -> [*]
+# A record ct-render makes (ro-on 1: of the text
+# emitted, 2: of a Syntax being made).
 word ro-add
     ro-on @ 1 == if eo-add else ob-add end
 end
 
-# kind payload --: ct-render's records of a value's tokens
+#ro-note [*, kind | payload] -> [*]
+# ct-render's records of a value's tokens.
 word ro-note
     ro-on @ not if 2drop ret end
     ct-tb-n @ ro-tb @ - ro-eb @ +
@@ -17861,7 +18307,8 @@ word ro-note
     end
 end
 
-# -- saved: ro-on, ro-tb and ro-eb kept
+#ro-save [*] -> [*, on, tb | eb]
+# ro-on, ro-tb and ro-eb kept.
 word ro-save
     ro-on @ ro-tb @ ro-eb @
 end
@@ -17870,8 +18317,9 @@ word ro-restore
     ro-eb swap ! ro-tb swap ! ro-on swap !
 end
 
-# kind payload -- addr n: the value's text, on the text being made (the
-# caller takes it back)
+#ct-text [*, kind | payload] -> [*, addr | n]
+# The value's text, on the text being made (the
+# caller takes it back).
 word ct-text
     ct-tb-n @
     with k v s in
@@ -17882,7 +18330,7 @@ end
 
 # ---- Lists
 
-# -- rec
+#list-make [*] -> [* | rec]
 word list-make
     24 ct-alloc
     dup 0 !
@@ -17890,7 +18338,7 @@ word list-make
     dup 16 + 128 ct-alloc !
 end
 
-# list kind payload --
+#list-push [*, list, kind | payload] -> [*]
 word list-push
     with l k v in
         l @ @ l @ 8 + @ == if
@@ -17906,7 +18354,8 @@ word list-push
     end
 end
 
-# list i -- i': an index from the end when it is negative
+#list-norm [*, list | i] -> [* | i']
+# An index from the end when it is negative.
 word list-norm
     with l i in
         i @ 0 < if
@@ -17917,7 +18366,8 @@ word list-norm
     end
 end
 
-# list i -- addr: value i's cells (i from the end when it is negative)
+#list-at [*, list | i] -> [* | addr]
+# Value i's cells (i from the end when it is negative).
 word list-at
     with l i in
         i l @ i @ list-norm !
@@ -17930,9 +18380,10 @@ end
 
 # ---- Tokens and Syntax
 
-# -- payload: the parser's token as a token value: its lexeme's record,
+#tok-value [*] -> [* | payload]
+# The parser's token as a token value: its lexeme's record,
 # line, file and column, where its text is and its length (0: none), and
-# its origin (0: from its text)
+# its origin (0: from its text).
 word tok-value
     56 ct-alloc
     dup tok @ tok-len @ ct-str !
@@ -17968,10 +18419,12 @@ word tok-value
     end
 end
 
-# -- n: the token's column, in code points from 1
+#tok-column [*] -> [* | n]
+# The token's column, in code points from 1.
 word tok-column tok @ col-of end
 
-# addr -- column: of the byte at addr on its line (from 1, in code points)
+#col-of [* | addr] -> [* | column]
+# Of the byte at addr on its line (from 1, in code points).
 word col-of
     0
     with p c in
@@ -17985,15 +18438,17 @@ word col-of
     end
 end
 
-# -- payload: a backtick token, where the parser's token is
+#bt-value [*] -> [* | payload]
+# A backtick token, where the parser's token is.
 word bt-value
     tok-value
     dup "`" ct-str !
     dup 40 + 1 !
 end
 
-# rec addr -- addr'|0: where the byte of a Syntax's text at addr came
-# from (its records: the source's text, or a token's)
+#syn-map [*, rec | addr] -> [* | addr']
+# addr', or 0: where the byte of a Syntax's text at addr came
+# from (its records: the source's text, or a token's).
 word syn-map
     over 8 + -
     swap so-get
@@ -18016,8 +18471,9 @@ word syn-map
     end
 end
 
-# payload rec --: the token read from a Syntax's text at the place its
-# bytes came from (as l2c's tokens of a Syntax keep their origins)
+#syn-place [*, payload | rec] -> [*]
+# The token read from a Syntax's text at the place its
+# bytes came from (as l2c's tokens of a Syntax keep their origins).
 word syn-place
     over 32 + @ over over syn-map
     with v r ta a in
@@ -18036,8 +18492,9 @@ word syn-place
     end
 end
 
-# rec addr n -- rec2: a Syntax of the text there (a part of the Syntax's
-# text), its records those of the part
+#syn-sub [*, rec, addr | n] -> [* | rec2]
+# A Syntax of the text there (a part of the Syntax's
+# text), its records those of the part.
 word syn-sub
     over over ct-str
     with r a n r2 in
@@ -18074,7 +18531,8 @@ word syn-sub
     end
 end
 
-# rec -- list: Syntax's tokens (its text read as the source is)
+#syntax-tokens [* | rec] -> [* | list]
+# Syntax's tokens (its text read as the source is).
 word syntax-tokens
     cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ list-make tok-count @
     with r oc oe ol omf ot otl otline l otc in
@@ -18113,7 +18571,8 @@ end
 
 # ---- Source cursors
 
-# addr -- n: the length of the UTF-8 character there
+#utf8-len [* | addr] -> [* | n]
+# The length of the UTF-8 character there.
 word utf8-len
     c@
     with c in
@@ -18130,7 +18589,8 @@ word utf8-len
     end
 end
 
-# addr n -- count: the code points
+#cp-count [*, addr | n] -> [* | count]
+# The code points.
 word cp-count
     0
     with a n c in
@@ -18146,7 +18606,8 @@ word cp-count
     end
 end
 
-# addr n i -- offset: where code point i starts
+#cp-offset [*, addr, n | i] -> [* | offset]
+# Where code point i starts.
 word cp-offset
     0
     with a n i off in
@@ -18159,12 +18620,13 @@ word cp-offset
     end
 end
 
-# cursor -- flag
+#cursor-eof? [* | cursor] -> [* | flag]
 word cursor-eof?
     dup 16 + @ swap @ @ >=
 end
 
-# cursor -- cp: the code point at the cursor
+#cursor-cp [* | cursor] -> [* | cp]
+# The code point at the cursor.
 word cursor-cp
     dup cursor-eof? if
         "source-cursor: at the end of the source" fail-tok
@@ -18189,13 +18651,14 @@ end
 #                                    29 E    run the macro E (in a
 #                                            macro's body)
 
-# op arg --
+#cg-op [*, op | arg] -> [*]
 word cg-op
     cg-base @ cg-n @ 16 * + rot rot val!
     cg-n cg-n @ 1 + !
 end
 
-# i target --: operation i goes to target
+#cg-patch [*, i | target] -> [*]
+# Operation i goes to target.
 word cg-patch
     swap 16 * cg-base @ + 8 + swap !
 end
@@ -18208,8 +18671,9 @@ word ct-seq
     ct-seq-in
 end
 
-# mt -- ending: (a [ that starts a pattern ends a clause's body when mt:
-# 8; => ends a guard: 9)
+#ct-seq-in [* | mt] -> [* | ending]
+# (a [ that starts a pattern ends a clause's body when mt:
+# 8; => ends a guard: 9).
 word ct-seq-in
     cgf-n @
     with mt sf in
@@ -18269,15 +18733,16 @@ word ct-seq-in
     end
 end
 
-# ending wanted --
+#ct-expect [*, ending | wanted] -> [*]
 word ct-expect
     != if
         "unexpected token in compile-time code" fail-tok
     end
 end
 
-# merged --: an if (merged: one continuing an else-chain, which ends at
-# the chain's end label, as l2c's)
+#ct-if [* | merged] -> [*]
+# An if (merged: one continuing an else-chain, which ends at
+# the chain's end label, as l2c's).
 word ct-if
     cg-else @ cg-n @ pv-c? if pv-clab else -1 end pv-cchain @
     with merged old jz f och in
@@ -18309,7 +18774,8 @@ word ct-if
     end
 end
 
-# kind -- (a loop's state saved): the loop starts
+#loop-enter [* | kind] -> [*, loop, cont, fixfloor, else-label, loopm | loopf]
+# The loop starts, the loop's state saved.
 word loop-enter
     cg-loop @ cg-cont @ cg-fixfloor @ cg-else @ cg-loopm @ cg-loopf @
     with k ol oc of oe om olf in
@@ -18322,7 +18788,8 @@ word loop-enter
     end
 end
 
-# (the state saved) --: its breaks go here, the loop ends
+#loop-leave [*, loop, cont, fixfloor, else-label, loopm | loopf] -> [*]
+# Its breaks go here, the loop ends (the state loop-enter saved put back).
 word loop-leave
     cg-loopf swap !
     cg-loopm swap !
@@ -18391,7 +18858,8 @@ word ct-for
     pv-cloop-leave
 end
 
-# id --: the number of a built-in
+#ct-builtin-op [* | id] -> [*]
+# The number of a built-in.
 word ct-builtin-op
     dup tok @ tok-len @ ct-builtin-id == if
         loc-add 16 shl bor
@@ -18399,7 +18867,8 @@ word ct-builtin-op
     4 swap cg-op
 end
 
-# addr -- index: the place of a byte of the token's text, kept (ct-locs)
+#loc-at [* | addr] -> [* | index]
+# The place of a byte of the token's text, kept (ct-locs).
 word loc-at
     tok @ tok-line @
     with a p ln in
@@ -18420,7 +18889,8 @@ word loc-at
     end
 end
 
-# addr -- addr'|0: the `$(` whose `)` is at addr
+#splice-open [* | addr] -> [* | addr']
+# addr', or 0: the `$(` whose `)` is at addr.
 word splice-open
     1 - 0 256
     with q d k in
@@ -18436,8 +18906,9 @@ word splice-open
     end
 end
 
-# left loc --: a `$( ... )` that did not leave one value (left: the values
-# it left), at its `)`
+#splice-error [*, left | loc] -> [*]
+# A `$( ... )` that did not leave one value (left: the values
+# it left), at its `)`.
 word splice-error
     40 * ct-locs +
     with left l in
@@ -18454,7 +18925,8 @@ word splice-error
     end
 end
 
-# -- index: the token's place, kept (ct-locs)
+#loc-add [*] -> [* | index]
+# The token's place, kept (ct-locs).
 word loc-add
     ct-nlocs @ 0 == if
         ct-nlocs 1 !
@@ -18542,8 +19014,9 @@ word ct-with
     end
 end
 
-# -- slot: the token as a local of the body (-1: none); l2c's frame of it
-# (the with blocks out, 16 bits on, and its cell, 32 on) with it
+#ct-find-local [*] -> [* | slot]
+# The token as a local of the body (-1: none); l2c's frame of it
+# (the with blocks out, 16 bits on, and its cell, 32 on) with it.
 word ct-find-local
     cg-nloc @
     begin
@@ -18562,7 +19035,8 @@ word ct-find-local
     again
 end
 
-# addr n -- i: the macro parameter of that name (-1: none)
+#ct-find-param [*, addr | n] -> [* | i]
+# The macro parameter of that name (-1: none).
 word ct-find-param
     with a n in
         cg-params @ 0 == if
@@ -18580,7 +19054,8 @@ word ct-find-param
     end
 end
 
-# value-kind payload --: an operation pushing a constant value
+#ct-const-op [*, value-kind | payload] -> [*]
+# An operation pushing a constant value.
 word ct-const-op
     16 ct-alloc
     with k v a in
@@ -18668,8 +19143,9 @@ word ct-token
     26 tok @ tok-len @ ct-str cg-op
 end
 
-# entry --: a word the body names, its op (a const's, a macro's and an
-# immediate word's are what they give, if anything)
+#pv-cop-ref [* | entry] -> [*]
+# A word the body names, its op (a const's, a macro's and an
+# immediate word's are what they give, if anything).
 word pv-cop-ref
     with e in
         opt-prev @ pv-c? and if
@@ -18683,7 +19159,8 @@ word pv-cop-ref
     end
 end
 
-# addr n -- flag: an operator or return-stack word
+#bare-operator? [*, addr | n] -> [* | flag]
+# An operator or return-stack word.
 word bare-operator?
     with a n in
         a @ n @ "+" s= a @ n @ "-" s= or a @ n @ "*" s= or a @ n @ "/" s= or a @ n @ "%" s= or
@@ -18693,7 +19170,8 @@ word bare-operator?
     end
 end
 
-# name --: a word compile-time code names, found as it runs
+#ct-late [* | name] -> [*]
+# A word compile-time code names, found as it runs.
 word ct-late
     dup str-text find-name
     with nm e in
@@ -18729,7 +19207,8 @@ word ct-late
     end
 end
 
-# entry --: a word named in compile-time code
+#ct-word-ref [* | entry] -> [*]
+# A word named in compile-time code.
 word ct-word-ref
     with e in
         e @ 32 + @
@@ -18793,10 +19272,11 @@ word ct-word-ref
     end
 end
 
-# id entry -- flag: the word's definition runs rather than the built-in id
+#prefer-def? [*, id | entry] -> [* | flag]
+# The word's definition runs rather than the built-in id
 # (as l2c chooses: emit is always the built-in; a definition in L2 runs when
 # it is immediate, when it is an operator's (+, ==, pick, >r, ...), or when
-# it is compile-only and not a stack, list or nil word)
+# it is compile-only and not a stack, list or nil word).
 word prefer-def?
     with b e in
         e @ 104 + @ 0 == b @ 115 == or if
@@ -18817,13 +19297,15 @@ word prefer-def?
     end
 end
 
-# kind value --: a part of the quotation being compiled
+#seg-push [*, kind | value] -> [*]
+# A part of the quotation being compiled.
 word seg-push
     cg-nsegs @ 16 * cg-segs + rot rot val!
     cg-nsegs cg-nsegs @ 1 + !
 end
 
-# start --: the quotation's text since start, a part of it
+#seg-text [* | start] -> [*]
+# The quotation's text since start, a part of it.
 word seg-text
     dup ct-tb-n @ < if
         dup ct-tb-n @ swap - qs-run-flush
@@ -18866,7 +19348,8 @@ inline :asm qs-runs { lea rax, [rel l2s_vars + 0x1100]
     mov [r12], rax
 } ;
 
-# end --: the run read, to the text's offset end
+#qs-run-flush [* | end] -> [*]
+# The run read, to the text's offset end.
 word qs-run-flush
     with e in
         qs-src @ if e @ qs-off @ > qs-rn @ 64 < and else 0 end if
@@ -18878,7 +19361,8 @@ word qs-run-flush
     end
 end
 
-# addr n -- n': the length of $( ... )'s code, up to its )
+#splice-length [*, addr | n] -> [* | n']
+# The length of $( ... )'s code, up to its ).
 word splice-length
     1 0
     with a n depth i in
@@ -18919,7 +19403,8 @@ word splice-length
     end
 end
 
-# addr n --: compiled as code (of a quotation's $( ))
+#ct-compile-text [*, addr | n] -> [*]
+# Compiled as code (of a quotation's $( )).
 word ct-compile-text
     cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @
     with a n oc oe ol omf ot otl otline in
@@ -18931,12 +19416,14 @@ word ct-compile-text
     end
 end
 
-# c -- flag: a byte that ends a token in a quotation
+#quote-sep? [* | c] -> [* | flag]
+# A byte that ends a token in a quotation.
 word quote-sep?
     dup space? over single? or swap '`' == or
 end
 
-# p q0 -- flag: p starts a token of the quotation starting at q0
+#starts-token? [*, p | q0] -> [* | flag]
+# p starts a token of the quotation starting at q0.
 word starts-token?
     with p q0 in
         p @ q0 @ == if
@@ -19045,7 +19532,8 @@ word ct-quote
     end
 end
 
-# c -- min: * 0, + 1, else -1
+#star-char [* | c] -> [* | min]
+# * 0, + 1, else -1.
 word star-char
     with c in
         c @ '*' == if
@@ -19058,9 +19546,10 @@ word star-char
     end
 end
 
-# addr n -- sep min len: what follows a $( )'s ): a repetition's * or +,
+#rep-suffix [*, addr | n] -> [*, sep, min | len]
+# What follows a $( )'s ): a repetition's * or +,
 # or a separator character and * or + (sep -1: none), the token ending
-# there; len 0: not a repetition
+# there; len 0: not a repetition.
 word rep-suffix
     with a n in
         n @ 0 > if
@@ -19087,7 +19576,8 @@ word rep-suffix
     end
 end
 
-# addr k sep min --: a part repeating the text of $( ) (addr k)
+#rep-seg [*, addr, k, sep | min] -> [*]
+# A part repeating the text of $( ) (addr k).
 word rep-seg
     32 ct-alloc
     with a k sep mn r in
@@ -19100,7 +19590,8 @@ word rep-seg
     end
 end
 
-# addr n -- segs count: a repetition's parts: text, $NAME, repetitions
+#rep-parts [*, addr | n] -> [*, segs | count]
+# A repetition's parts: text, $NAME, repetitions.
 word rep-parts
     qs-src 0 ! qs-rn 0 !
     cg-nsegs @ ct-tb-n @
@@ -19177,7 +19668,8 @@ word rep-parts
     end
 end
 
-# segs n list --: the names the parts' $NAME use (in repetitions too)
+#seg-names [*, segs, n | list] -> [*]
+# The names the parts' $NAME use (in repetitions too).
 word seg-names
     with segs n l in
         n @ for
@@ -19196,7 +19688,8 @@ word seg-names
     end
 end
 
-# segs n --: the parts' text, on the text being made
+#segs-render [*, segs | n] -> [*]
+# The parts' text, on the text being made.
 word segs-render
     with segs n in
         n @ for
@@ -19217,8 +19710,9 @@ word segs-render
     end
 end
 
-# rec -- kind payload: a $NAME's value, spliced (a repetition group's
-# binding only in a $( )* of its own)
+#splice-value [* | rec] -> [*, kind | payload]
+# A $NAME's value, spliced (a repetition group's
+# binding only in a $( )* of its own).
 word splice-value
     dup bind-value
     with r k v in
@@ -19234,8 +19728,9 @@ word splice-value
     end
 end
 
-# rec --: a repetition's text: its parts once per value of the names
-# bound to lists it uses, the separator between
+#rep-render [* | rec] -> [*]
+# A repetition's text: its parts once per value of the names
+# bound to lists it uses, the separator between.
 word rep-render
     list-make list-make -1 0
     with r names reps count i in
@@ -19292,8 +19787,9 @@ word rep-render
     end
 end
 
-# rec -- code: the body compiled (once): its frame's cells, its number of
-# operations, the operations
+#ct-code [* | rec] -> [* | code]
+# The body compiled (once): its frame's cells, its number of
+# operations, the operations.
 word ct-code
     with r in
         r @ 32 + @ 0 == if
@@ -19303,8 +19799,9 @@ word ct-code
     end
 end
 
-# rec -- code: a body compiled (see ct-compile-body), with the control
-# frames and labels of compile-time code in it its own
+#ct-compile [* | rec] -> [* | code]
+# A body compiled (see ct-compile-body), with the control
+# frames and labels of compile-time code in it its own.
 word ct-compile
     ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @
     with r ot ocf olf olb olx orw ocr in
@@ -19627,7 +20124,8 @@ inline :asm cg-pat { mov rax, [rel l2s_vars + 0x3170]
     mov [r12], rax
 } ;       # address, length
 
-# addr --: the input's state (7 cells)
+#lex-save [* | addr] -> [*]
+# The input's state (7 cells).
 word lex-save
     with m in
         m @ cur @ ! m @ 8 + src-end @ ! m @ 16 + lineno @ ! m @ 24 + mdepth @ !
@@ -19642,7 +20140,8 @@ word lex-load
     end
 end
 
-# -- addr: a clause entered
+#save-push [*] -> [* | addr]
+# A clause entered.
 word save-push
     ct-save-n @ 64 * ct-saves +
     ct-save-n ct-save-n @ 1 + !
@@ -19650,7 +20149,8 @@ end
 
 word save-top ct-save-n @ 1 - 64 * ct-saves + end
 
-# --: the innermost clause left, its bindings gone
+#m-leave [*] -> [*]
+# The innermost clause left, its bindings gone.
 word m-leave
     ct-save-n @ 0 > if
         ct-bind-n save-top @ !
@@ -19658,7 +20158,7 @@ word m-leave
     end
 end
 
-# name-rec kind payload --
+#bind-push [*, name-rec, kind | payload] -> [*]
 word bind-push
     ct-bind-n @ 32 * ct-binds +
     with r k v e in
@@ -19668,8 +20168,9 @@ word bind-push
     ct-bind-n ct-bind-n @ 1 + !
 end
 
-# addr n floor -- entry: the newest binding of the name from floor on (0:
-# none)
+#bind-find [*, addr, n | floor] -> [* | entry]
+# The newest binding of the name from floor on (0:
+# none).
 word bind-find
     with a n fl in
         ct-bind-n @
@@ -19687,7 +20188,8 @@ word bind-find
     end
 end
 
-# addr n -- rec: $NAME in code: the name and its macro parameter (-1: none)
+#bind-ref [*, addr | n] -> [* | rec]
+# $NAME in code: the name and its macro parameter (-1: none).
 word bind-ref
     16 ct-alloc
     with a n r in
@@ -19697,7 +20199,8 @@ word bind-ref
     end
 end
 
-# rec -- kind payload: the binding's value, else the macro's argument
+#bind-value [* | rec] -> [*, kind | payload]
+# The binding's value, else the macro's argument.
 word bind-value
     with r in
         r @ @ str-text 0 bind-find
@@ -19713,7 +20216,8 @@ word bind-value
     end
 end
 
-# addr n -- rec: a quotation's text, \` \\ \$ read as the character
+#quote-text [*, addr | n] -> [* | rec]
+# A quotation's text, \` \\ \$ read as the character.
 word quote-text
     ct-tb-n @
     with a n s in
@@ -19731,7 +20235,8 @@ word quote-text
     end
 end
 
-# --: the next input value read
+#mi-read [*] -> [*]
+# The next input value read.
 word mi-read
     token
     tok-len @ 0 == if
@@ -19749,7 +20254,8 @@ word mi-read
     mi-n mi-n @ 1 + !
 end
 
-# i -- kind payload flag: input value i
+#mi-get [* | i] -> [*, kind, payload | flag]
+# Input value i.
 word mi-get
     with i in
         while i @ mi-n @ >= mi-done @ not and do
@@ -19763,7 +20269,8 @@ word mi-get
     end
 end
 
-# addr n -- value flag: the text as an integer literal
+#text-int [*, addr | n] -> [*, value | flag]
+# The text as an integer literal.
 word text-int
     tok @ tok-len @
     with a n ot otl in
@@ -19782,7 +20289,7 @@ word text-float
     end
 end
 
-# addr n -- flag
+#ident-text? [*, addr | n] -> [* | flag]
 word ident-text?
     with a n in
         n @ 0 == if
@@ -19803,7 +20310,8 @@ word ident-text?
     end
 end
 
-# addr n c -- flag: the lexeme is of constraint c (2 to 8)
+#lexeme-kind? [*, addr, n | c] -> [* | flag]
+# The lexeme is of constraint c (2 to 8).
 word lexeme-kind?
     with a n c in
         c @ 2 == if
@@ -19835,7 +20343,7 @@ word lexeme-kind?
     end
 end
 
-# kind payload c -- flag
+#fits-constraint? [*, kind, payload | c] -> [* | flag]
 word fits-constraint?
     with k v c in
         c @ 2 < if
@@ -19851,7 +20359,8 @@ word fits-constraint?
     end
 end
 
-# addr n el -- flag: an integer in the range
+#range-fits? [*, addr, n | el] -> [* | flag]
+# An integer in the range.
 word range-fits?
     with a n el in
         a @ n @ text-int not if
@@ -19861,7 +20370,8 @@ word range-fits?
     end
 end
 
-# kind payload el -- flag: the value fits a token, * or a range
+#elem-fits? [*, kind, payload | el] -> [* | flag]
+# The value fits a token, * or a range.
 word elem-fits?
     with k v el in
         el @ @ 1 == if
@@ -19877,8 +20387,9 @@ word elem-fits?
     end
 end
 
-# elems n ei vi -- end flag: elements ei on fit the input from value vi;
-# their bindings are pushed (none when they do not fit)
+#match-seq [*, elems, n, ei | vi] -> [*, end | flag]
+# Elements ei on fit the input from value vi;
+# their bindings are pushed (none when they do not fit).
 word match-seq
     with es n ei vi in
         ei @ n @ == if
@@ -19930,8 +20441,9 @@ word match-capture
     end
 end
 
-# el start sep? -- end flag: one turn of a group (after its separator when
-# sep?), its bindings pushed, seeing none before; no values is no turn
+#group-turn [*, el, start | sep?] -> [*, end | flag]
+# One turn of a group (after its separator when
+# sep?), its bindings pushed, seeing none before; no values is no turn.
 word group-turn
     with el start sep in
         sep @ el @ 40 + @ 0 != and if
@@ -19958,7 +20470,8 @@ word group-turn
     end
 end
 
-# obn -- block: the bindings from obn on: their number, then each
+#binds-block [* | obn] -> [* | block]
+# The bindings from obn on: their number, then each.
 word binds-block
     with obn in
         ct-bind-n @ obn @ -
@@ -19971,7 +20484,8 @@ word binds-block
     end
 end
 
-# list elems n --: the names the elements bind, once each
+#names-into [*, list, elems | n] -> [*]
+# The names the elements bind, once each.
 word names-into
     0
     with l es n i in
@@ -19992,7 +20506,8 @@ word names-into
     end
 end
 
-# names -- flag: one of them is bound already
+#names-clash? [* | names] -> [* | flag]
+# One of them is bound already.
 word names-clash?
     0
     with l i in
@@ -20006,8 +20521,9 @@ word names-clash?
     end
 end
 
-# block name-rec -- kind payload: the name's value in a group's turn (nil:
-# none)
+#block-find [*, block | name-rec] -> [*, kind | payload]
+# The name's value in a group's turn (nil:
+# none).
 word block-find
     with b nm in
         b @ @ for
@@ -20021,8 +20537,9 @@ word block-find
     end
 end
 
-# names turns count --: each name bound to the list of its values in the
-# first count turns
+#bind-lists [*, names, turns | count] -> [*]
+# Each name bound to the list of its values in the
+# first count turns.
 word bind-lists
     0
     with names its count k in
@@ -20040,8 +20557,9 @@ word bind-lists
     end
 end
 
-# elems n ei vi el -- end flag: a repetition group, as many turns as fit,
-# then fewer while the rest of the pattern does not fit
+#match-group [*, elems, n, ei, vi | el] -> [*, end | flag]
+# A repetition group, as many turns as fit,
+# then fewer while the rest of the pattern does not fit.
 word match-group
     with es n ei vi el in
         list-make vi @
@@ -20098,9 +20616,10 @@ word match-group
     end
 end
 
-# rec -- flag: a clause's pattern tried on the input, which stays where it
+#m-try [* | rec] -> [* | flag]
+# A clause's pattern tried on the input, which stays where it
 # is; when it fits, the clause is entered: its bindings pushed, the input's
-# state after its values kept
+# state after its values kept.
 word m-try
     flush-direct
     ct-bind-n @ mt-floor @ 0 0 0 ct-save-n @ 64 * ct-saves +
@@ -20128,7 +20647,8 @@ word m-try
     end
 end
 
-# --: [_]'s clause entered
+#m-default [*] -> [*]
+# [_]'s clause entered.
 word m-default
     save-push
     dup ct-bind-n @ !
@@ -20160,22 +20680,25 @@ end
 
 # ---- Compiling a match
 
-# i --: the token into the pattern's tokens
+#pat-put [* | i] -> [*]
+# The token into the pattern's tokens.
 word pat-put
     16 * cg-pat +
     dup tok @ !
     8 + tok-len @ !
 end
 
-# i -- addr n
+#pat-tok [* | i] -> [*, addr | n]
 word pat-tok 16 * cg-pat + dup @ swap 8 + @ end
 
-# i j -- flag: token j starts where token i ends
+#adjacent? [*, i | j] -> [* | flag]
+# Token j starts where token i ends.
 word adjacent?
     swap pat-tok + swap pat-tok drop ==
 end
 
-# addr n -- min: * 0, + 1, else -1
+#star-plus? [*, addr | n] -> [* | min]
+# * 0, + 1, else -1.
 word star-plus?
     with a n in
         a @ n @ "*" s= if
@@ -20188,7 +20711,8 @@ word star-plus?
     end
 end
 
-# addr n -- id (0: unknown)
+#constraint-id [*, addr | n] -> [* | id]
+# (0: unknown).
 word constraint-id
     with a n in
         a @ n @ "any" s= if 1 ret end
@@ -20204,7 +20728,7 @@ word constraint-id
     end
 end
 
-# el kind text-rec --
+#elem-set [*, el, kind | text-rec] -> [*]
 word elem-set
     with el k r in
         el @ k @ !
@@ -20214,7 +20738,8 @@ word elem-set
     end
 end
 
-# addr n -- value flag: one end of lo..hi (hex with 0x, else decimal)
+#range-end [*, addr | n] -> [*, value | flag]
+# One end of lo..hi (hex with 0x, else decimal).
 word range-end
     0 0 10
     with a n neg v base in
@@ -20248,7 +20773,8 @@ word range-end
     end
 end
 
-# addr n el -- flag: lo..hi, el made of it
+#parse-range [*, addr, n | el] -> [* | flag]
+# lo..hi, el made of it.
 word parse-range
     0 -1
     with a n el i d in
@@ -20286,7 +20812,8 @@ word parse-range
     end
 end
 
-# el addr n --: $NAME or $NAME:CONSTRAINT (without the $)
+#parse-capture [*, el, addr | n] -> [*]
+# $NAME or $NAME:CONSTRAINT (without the $).
 word parse-capture
     0
     with el a n c in
@@ -20312,7 +20839,8 @@ word parse-capture
     end
 end
 
-# first last el --: a group's elements
+#group-inner [*, first, last | el] -> [*]
+# A group's elements.
 word group-inner
     with first last el in
         first @ last @ parse-elems
@@ -20321,8 +20849,9 @@ word group-inner
     end
 end
 
-# i last el -- i' (0: not a group): $( ... )* or $( ... )+, a separator
-# between the ) and the * or +
+#parse-group [*, i, last | el] -> [* | i']
+# (0: not a group): $( ... )* or $( ... )+, a separator
+# between the ) and the * or +.
 word parse-group
     with i last el in
         i @ 1 + 0
@@ -20369,7 +20898,8 @@ word parse-group
     end
 end
 
-# i last el -- i': the element at token i
+#parse-elem [*, i, last | el] -> [* | i']
+# The element at token i.
 word parse-elem
     with i last el in
         i @ 1 + last @ < if
@@ -20412,8 +20942,9 @@ word parse-elem
     end
 end
 
-# first last -- elems n: the elements of tokens first .. last-1, separated
-# by commas
+#parse-elems [*, first | last] -> [*, elems | n]
+# The elements of tokens first .. last-1, separated
+# by commas.
 word parse-elems
     over over swap - 56 * 56 + ct-alloc 0 1
     with i last es cnt expect in
@@ -20443,7 +20974,8 @@ word parse-elems
     end
 end
 
-# i k depth -- flag: an alternative ends at token i
+#alt-end? [*, i, k | depth] -> [* | flag]
+# An alternative ends at token i.
 word alt-end?
     with i k depth in
         i @ k @ == if
@@ -20453,7 +20985,8 @@ word alt-end?
     end
 end
 
-# k -- rec: a clause of the pattern's k tokens: its alternatives
+#pattern-alts [* | k] -> [* | rec]
+# A clause of the pattern's k tokens: its alternatives.
 word pattern-alts
     24 ct-alloc over 1 + 16 * ct-alloc 0 0 0
     with k r alts start depth i in
@@ -20491,7 +21024,8 @@ word pattern-alts
     end
 end
 
-# -- rec: the pattern after a [, up to its ] (0: the default, [_])
+#match-header [*] -> [* | rec]
+# The pattern after a [, up to its ] (0: the default, [_]).
 word match-header
     0
     with k in
@@ -20526,8 +21060,9 @@ word match-header
     end
 end
 
-# -- flag: the tokens after a [ are a clause's pattern (a ] that => or
-# when follows)
+#match-header?-scan [*] -> [* | flag]
+# The tokens after a [ are a clause's pattern (a ] that => or
+# when follows).
 word match-header?-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0
     with c e l d t n tl r in
@@ -20634,8 +21169,9 @@ word ct-match
     cg-mdepth cg-mdepth @ 1 - !
 end
 
-# --: as many clauses left as the innermost loop is in (a break or
-# continue out of them)
+#leave-matches [*] -> [*]
+# As many clauses left as the innermost loop is in (a break or
+# continue out of them).
 word leave-matches
     cg-mdepth @ cg-loopm @ - for
         21 0 cg-op
@@ -20654,7 +21190,8 @@ end
 # is a name (in the program, its label; in compile-time code, a place
 # found when the body is compiled).
 
-# addr n -- flag: a control word a definition can replace
+#override-name? [*, addr | n] -> [* | flag]
+# A control word a definition can replace.
 word override-name?
     with a n in
         a @ n @ "if" s= a @ n @ "else" s= or a @ n @ "for" s= or
@@ -20667,8 +21204,9 @@ inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8]
     mov [r12], rax
 } ;     # the control words whose override was told (bits)
 
-# --: the override of the token's control word told, the first time (as
-# l2c tells it)
+#override-notice [*] -> [*]
+# The override of the token's control word told, the first time (as
+# l2c tells it).
 word override-notice
     0
     begin
@@ -20694,7 +21232,8 @@ word override-notice
     drop
 end
 
-# -- flag: the token is a control word replaced by a definition (run here)
+#control-override? [*] -> [* | flag]
+# The token is a control word replaced by a definition (run here).
 word control-override?
     tok @ tok-len @ override-name? not if
         0 ret
@@ -20716,7 +21255,8 @@ word control-override?
     end
 end
 
-# map -- map': a copy (its keys and values lists new)
+#map-copy [* | map] -> [* | map']
+# A copy (its keys and values lists new).
 word map-copy
     16 ct-alloc
     with m c in
@@ -20726,14 +21266,16 @@ word map-copy
     end
 end
 
-# map addr n kind payload --: the map's string key set
+#map-sput [*, map, addr, n, kind | payload] -> [*]
+# The map's string key set.
 word map-sput
     with m a n k v in
         m @ 1 a @ n @ ct-str k @ v @ map-put
     end
 end
 
-# map -- addr n: a frame's type ("" when it has none)
+#frame-type [* | map] -> [*, addr | n]
+# A frame's type ("" when it has none).
 word frame-type
     "type" map-lookup drop
     with k v in
@@ -20744,7 +21286,8 @@ word frame-type
     end
 end
 
-# map -- k: 1 a for loop's frame, 2 a while's or a begin's, 0 another's
+#frame-loop-kind [* | map] -> [* | k]
+# 1 a for loop's frame, 2 a while's or a begin's, 0 another's.
 word frame-loop-kind
     frame-type
     with a n in
@@ -20758,7 +21301,8 @@ word frame-loop-kind
     end
 end
 
-# addr n -- rec: a new label's name, L_<prefix>_<n>
+#label-new [*, addr | n] -> [* | rec]
+# A new label's name, L_<prefix>_<n>.
 word label-new
     ct-tb-n @
     with a n s in
@@ -20768,7 +21312,8 @@ word label-new
     end
 end
 
-# list kind payload --: a value put first
+#list-front [*, list, kind | payload] -> [*]
+# A value put first.
 word list-front
     with l k v in
         l @ k @ v @ list-push
@@ -20783,7 +21328,8 @@ word list-front
     end
 end
 
-# map -- list: the frame's close operations (a list made when it has none)
+#close-ops [* | map] -> [* | list]
+# The frame's close operations (a list made when it has none).
 word close-ops
     with m in
         m @ "close_ops" map-lookup drop
@@ -20803,10 +21349,11 @@ word close-ops
     end
 end
 
-# map isbreak kind -- addr n: where a break or continue of a loop frame
+#frame-target [*, map, isbreak | kind] -> [*, addr | n]
+# Where a break or continue of a loop frame
 # goes: a for's label of its own (made the first time, placed by its end:
 # a continue's before its next turn, a break's after it), a while's or a
-# begin's end or begin
+# begin's end or begin.
 word frame-target
     with m isbreak fk in
         fk @ 1 == if
@@ -20844,7 +21391,8 @@ word frame-target
     end
 end
 
-# rec kind --: an operation that cannot be made of the data
+#op-kind-error [*, rec | kind] -> [*]
+# An operation that cannot be made of the data.
 word op-kind-error
     ct-tb-n @
     with r k s in
@@ -20854,7 +21402,8 @@ word op-kind-error
     end
 end
 
-# kind payload -- la ln ea en: a for_begin's or for_end's labels
+#loop-labels [*, kind | payload] -> [*, la, ln, ea | en]
+# A for_begin's or for_end's labels.
 word loop-labels
     with k v in
         k @ 8 != if
@@ -20870,7 +21419,8 @@ word loop-labels
     end
 end
 
-# rec kind payload --: an operation placed in the program
+#asm-emit-op [*, rec, kind | payload] -> [*]
+# An operation placed in the program.
 word asm-emit-op
     with r k v in
         r @ str-text
@@ -20966,7 +21516,8 @@ word asm-emit-op
     end
 end
 
-# addr n -- i: the label of that name in the body being compiled
+#cg-label [*, addr | n] -> [* | i]
+# The label of that name in the body being compiled.
 word cg-label
     with a n in
         cg-labfloor @
@@ -20986,7 +21537,8 @@ word cg-label
     end
 end
 
-# i --: the label is here
+#cg-label-here [* | i] -> [*]
+# The label is here.
 word cg-label-here
     16 * cg-labs + 8 +
     dup @ -1 != if
@@ -20995,8 +21547,9 @@ word cg-label-here
     cg-n @ !
 end
 
-# op i --: an operation going to label i (5 jump, 6 branch, 16 and 17 a
-# for loop's)
+#cg-jump-to [*, op | i] -> [*]
+# An operation going to label i (5 jump, 6 branch, 16 and 17 a
+# for loop's).
 word cg-jump-to
     with op li in
         cg-nlfix @ 16 * cg-lfix +
@@ -21007,7 +21560,8 @@ word cg-jump-to
     end
 end
 
-# code --: the operations going to labels pointed at them
+#cg-resolve [* | code] -> [*]
+# The operations going to labels pointed at them.
 word cg-resolve
     with c in
         cg-nlfix @ cg-lfixfloor @ - for
@@ -21026,7 +21580,8 @@ word cg-resolve
     end
 end
 
-# rec kind payload --: an operation placed in the code being compiled
+#cg-emit-op [*, rec, kind | payload] -> [*]
+# An operation placed in the code being compiled.
 word cg-emit-op
     with r k v in
         opt-prev @ pv-c? and if r @ k @ v @ pv-ct-op-text str-text pv-cop-add end
@@ -21095,7 +21650,8 @@ word cg-emit-op
     end
 end
 
-# rec kind payload --: an op compile-time code emits, logged
+#lg-ct-op [*, rec, kind | payload] -> [*]
+# An op compile-time code emits, logged.
 word lg-ct-op
     with r k v in
         opt-prev @ if r @ k @ v @ pv-ct-op-text pv-pend-set end
@@ -21133,7 +21689,7 @@ word lg-ct-op
     end
 end
 
-# rec kind payload --
+#emit-op [*, rec, kind | payload] -> [*]
 word emit-op
     ct-target @ if
         cg-emit-op ret
@@ -21167,7 +21723,8 @@ word emit-op
     asm-emit-op
 end
 
-# kind payload --: a close operation placed
+#op-desc [*, kind | payload] -> [*]
+# A close operation placed.
 word op-desc
     swap 8 != if
         "a frame's close op is not a usable op" fail-tok
@@ -21183,7 +21740,8 @@ word op-desc
     end
 end
 
-# map --: a frame's end: its close operations placed
+#frame-close [* | map] -> [*]
+# A frame's end: its close operations placed.
 word frame-close
     with m in
         m @ frame-type
@@ -21214,7 +21772,8 @@ word frame-close
     end
 end
 
-# -- map|0: the innermost block of the body, when compile-time code opened it
+#ctl-top-frame [*] -> [* | map]
+# map, or 0: the innermost block of the body, when compile-time code opened it.
 word ctl-top-frame
     ctl-n @ ctl-base @ > if
         ctl-n @ 1 - 48 * ctl-fr + @ ret
@@ -21228,8 +21787,9 @@ word close-ctl-frame
     frame-close
 end
 
-# -- flag: the blocks an end closes besides its own (see end-rules): those
-# compile-time code opened closed here; 1 when the body's own is one
+#settle [*] -> [* | flag]
+# The blocks an end closes besides its own (see end-rules): those
+# compile-time code opened closed here; 1 when the body's own is one.
 word settle
     while pending @ 0 > do
         pending pending @ 1 - !
@@ -21241,7 +21801,8 @@ word settle
     0
 end
 
-# i -- addr n: the type of block i, as l2c names it
+#ctl-type-name [* | i] -> [*, addr | n]
+# The type of block i, as l2c names it.
 word ctl-type-name
     with i in
         i @ 48 * ctl-fr + 8 + @
@@ -21264,7 +21825,8 @@ word ctl-type-name
     end
 end
 
-# i -- map: block i, the compiler's own, as compile-time code sees it
+#builtin-frame [* | i] -> [* | map]
+# Block i, the compiler's own, as compile-time code sees it.
 word builtin-frame
     map-make
     with i m in
@@ -21275,7 +21837,8 @@ word builtin-frame
     end
 end
 
-# map --: ct-control-push
+#frame-push [* | map] -> [*]
+# ct-control-push.
 word frame-push
     map-copy
     with m in
@@ -21313,7 +21876,8 @@ word frame-push
     end
 end
 
-# -- map: ct-control-pop
+#frame-pop [*] -> [* | map]
+# ct-control-pop.
 word frame-pop
     ct-target @ if
         cgf-n @ cgf-floor @ <= if
@@ -21333,7 +21897,8 @@ word frame-pop
     map-copy
 end
 
-# -- kind payload: ct-control-peek
+#frame-peek [*] -> [*, kind | payload]
+# ct-control-peek.
 word frame-peek
     ct-target @ if
         cgf-n @ cgf-floor @ <= if
@@ -21359,8 +21924,9 @@ word frame-depth
     ctl-n @ ctl-base @ - 1 - 0 max
 end
 
-# isbreak -- flag: a break or continue of a loop compile-time code opened
-# in the program, when one is the innermost
+#asm-frame-exit [* | isbreak] -> [* | flag]
+# A break or continue of a loop compile-time code opened
+# in the program, when one is the innermost.
 word asm-frame-exit
     ctl-n @ brk @ 0 < if ctl-base @ else loop-ctl @ 1 + end
     with isbreak i lo in
@@ -21392,7 +21958,8 @@ word asm-frame-exit
     end
 end
 
-# isbreak -- flag: the same in compile-time code being compiled
+#cg-frame-exit [* | isbreak] -> [* | flag]
+# The same in compile-time code being compiled.
 word cg-frame-exit
     cgf-n @
     with isbreak i in
@@ -21442,7 +22009,8 @@ word b-control-set
     end
 end
 
-# flag --: ct-control-get (with the flag) or ct-control-get?
+#b-control-get [* | flag] -> [*]
+# ct-control-get (with the flag) or ct-control-get?
 word b-control-get
     1 cpop-kind 8 cpop-kind
     with wantflag key m in
@@ -21491,7 +22059,8 @@ word b-block-opener
     end
 end
 
-# set --: ct-control-register-override (1) or -unregister-override (0)
+#b-override [* | set] -> [*]
+# ct-control-register-override (1) or -unregister-override (0).
 word b-override
     cpop-text
     with doset a n in
@@ -21542,10 +22111,12 @@ end
 # none, a body is read without rewrites (its record's rule epoch -1), else
 # reading it is an error (-2).
 
-# stage -- addr: the stage's rules
+#rw-arr [* | stage] -> [* | addr]
+# The stage's rules.
 word rw-arr 0x80000 * rw-rules + end
 
-# stage -- addr: their number
+#rw-n [* | stage] -> [* | addr]
+# Their number.
 word rw-n 8 * rw-nrules + end
 
 
@@ -21564,19 +22135,21 @@ word rw-init
     end
 end
 
-# --: the rules change: the bodies read later classified first
+#rw-changed [*] -> [*]
+# The rules change: the bodies read later classified first.
 word rw-changed
     rw-init
     rw-classify
     rw-epoch rw-epoch @ 1 + !
 end
 
-# stage -- addr n
+#stage-name [* | stage] -> [*, addr | n]
 word stage-name
     if "grammar" else "reader" end
 end
 
-# addr n rule --: (fails) "STAGE rewrite 'NAME' (handle ID) MSG"
+#rw-fail [*, addr, n | rule] -> [*]
+# (fails) "STAGE rewrite 'NAME' (handle ID) MSG".
 word rw-fail
     with ma mn r in
         ct-tb-n @
@@ -21588,13 +22161,15 @@ word rw-fail
     end
 end
 
-# addr n --: (fails)
+#rw-error [*, addr | n] -> (does not return)
+# (fails).
 word rw-error 0 0 file @ tok-line @ fail-at end
 
 word c-digit? dup '0' >= swap '9' <= and end
 
-# addr n -- flag: $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
-# cp-name, cp-cons: whether it is $*, the name, the constraint or 0)
+#capture-parts [*, addr | n] -> [* | flag]
+# $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
+# cp-name, cp-cons: whether it is $*, the name, the constraint or 0).
 word capture-parts
     1
     with a n i in
@@ -21639,10 +22214,11 @@ word capture-parts
     end
 end
 
-# c -- flag
+#quant? [* | c] -> [* | flag]
 word quant? dup '?' == over '*' == or swap '+' == or end
 
-# el q --: the element's least and most count for its quantifier
+#quantify [*, el | q] -> [*]
+# The element's least and most count for its quantifier.
 word quantify
     with el q in
         el @ 32 + 1 ! el @ 40 + 1 !
@@ -21658,7 +22234,8 @@ word quantify
     end
 end
 
-# rec addr n --: (fails) the element is invalid
+#rw-bad-piece [*, rec, addr | n] -> [*]
+# (fails) the element is invalid.
 word rw-bad-piece
     with r ma mn in
         ct-tb-n @
@@ -21670,7 +22247,8 @@ word rw-bad-piece
     end
 end
 
-# rec el --: a pattern's element read
+#rw-parse-piece [*, rec | el] -> [*]
+# A pattern's element read.
 word rw-parse-piece
     with r el in
         r @ str-text
@@ -21766,8 +22344,9 @@ word rw-parse-piece
     end
 end
 
-# kind payload addr n -- list: a list of strings (copied; what it is, for
-# the message)
+#rw-strings [*, kind, payload, addr | n] -> [* | list]
+# A list of strings (copied; what it is, for
+# the message).
 word rw-strings
     with k v wa wn in
         k @ 2 != if
@@ -21795,7 +22374,8 @@ word rw-strings
     end
 end
 
-# rule name-rec -- multi|-1: the shape of the capture of that name
+#rw-shape [*, rule | name-rec] -> [* | multi]
+# multi, or -1: the shape of the capture of that name.
 word rw-shape
     -1
     with r nm shape in
@@ -21817,7 +22397,8 @@ word rw-shape
     end
 end
 
-# rule --: (fails) when a capture's name binds two shapes
+#rw-check-shapes [* | rule] -> [*]
+# (fails) when a capture's name binds two shapes.
 word rw-check-shapes
     with r in
         0
@@ -21854,7 +22435,8 @@ word rw-check-shapes
     end
 end
 
-# rule rec p --: a replacement's element read
+#rw-parse-repl [*, rule, rec | p] -> [*]
+# A replacement's element read.
 word rw-parse-repl
     with r t p in
         t @ str-text
@@ -21911,7 +22493,7 @@ word rw-parse-repl
     end
 end
 
-# pattern replacement -- rule
+#rw-compile [*, pattern | replacement] -> [* | rule]
 word rw-compile
     144 ct-alloc
     with pat rep r in
@@ -21952,7 +22534,8 @@ word rw-compile
     end
 end
 
-# a b -- flag: rule a goes before rule b
+#rw-before? [*, a | b] -> [* | flag]
+# Rule a goes before rule b.
 word rw-before?
     with a b in
         a @ 88 + @ b @ 88 + @ != if
@@ -21962,7 +22545,8 @@ word rw-before?
     end
 end
 
-# stage --: its rules by priority, then order
+#rw-sort [* | stage] -> [*]
+# Its rules by priority, then order.
 word rw-sort
     dup rw-arr swap rw-n @
     with arr n in
@@ -21989,7 +22573,8 @@ word rw-sort
     end
 end
 
-# stage name|0 pattern replacement owner|0 -- id
+#rw-register [*, stage, name, pattern, replacement | owner] -> [* | id]
+# name and owner may be 0.
 word rw-register
     with st nm pat rep own in
         rw-changed
@@ -22018,7 +22603,8 @@ word rw-register
     end
 end
 
-# id -- rule|0
+#rw-resolve [* | id] -> [* | rule]
+# rule, or 0.
 word rw-resolve
     with id in
         0
@@ -22042,7 +22628,8 @@ word rw-resolve
     end
 end
 
-# stage addr n -- flag: the pipeline is active
+#pipe-active? [*, stage, addr | n] -> [* | flag]
+# The pipeline is active.
 word pipe-active?
     with st a n in
         st @ 8 * rw-pipes + @
@@ -22059,7 +22646,7 @@ word pipe-active?
     end
 end
 
-# rule -- flag
+#rw-eligible? [* | rule] -> [* | flag]
 word rw-eligible?
     with r in
         r @ 96 + @ 0 == if
@@ -22078,13 +22665,15 @@ end
 # ---- Matching, on a window of the parser's tokens (tw: 80 bytes each,
 # the lexeme and the input's state after it)
 
-# --: the window starts at the parser's token
+#tw-start [*] -> [*]
+# The window starts at the parser's token.
 word tw-start
     tw dup tok @ ! dup 8 + tok-len @ ! 16 + lex-save
     tw-n 1 ! tw-eof 0 !
 end
 
-# i -- flag: token i is there (read when it is needed)
+#tw-has [* | i] -> [* | flag]
+# Token i is there (read when it is needed).
 word tw-has
     with i in
         begin
@@ -22107,7 +22696,8 @@ word tw-has
     end
 end
 
-# n -- flag: at least n tokens
+#tw-avail? [* | n] -> [* | flag]
+# At least n tokens.
 word tw-avail?
     dup 0 <= if
         drop 1 ret
@@ -22115,13 +22705,14 @@ word tw-avail?
     1 - tw-has
 end
 
-# i -- addr n
+#tw-lexeme [* | i] -> [*, addr | n]
 word tw-lexeme 80 * tw + dup @ swap 8 + @ end
 
-# i j -- flag
+#tw-same [*, i | j] -> [* | flag]
 word tw-same tw-lexeme rot tw-lexeme s= end
 
-# el i -- flag: the element takes token i
+#rw-accepts [*, el | i] -> [* | flag]
+# The element takes token i.
 word rw-accepts
     with el i in
         i @ tw-lexeme
@@ -22148,7 +22739,8 @@ word rw-accepts
     end
 end
 
-# name -- i|-1: the capture of that name
+#cap-find [* | name] -> [* | i]
+# i, or -1: the capture of that name.
 word cap-find
     with nm in
         0
@@ -22164,8 +22756,9 @@ word cap-find
     end
 end
 
-# el pos count -- flag: the element's capture of those tokens (a name bound
-# again must take the same lexemes)
+#cap-bind [*, el, pos | count] -> [* | flag]
+# The element's capture of those tokens (a name bound
+# again must take the same lexemes).
 word cap-bind
     with el pos cnt in
         el @ @ 2 != if
@@ -22205,8 +22798,9 @@ word cap-bind
     end
 end
 
-# rule i pos -- end flag: elements i on matched from token pos (a
-# repetition takes as many as it can first)
+#rw-step [*, rule, i | pos] -> [*, end | flag]
+# Elements i on matched from token pos (a
+# repetition takes as many as it can first).
 word rw-step
     with rule i pos in
         i @ rule @ 56 + @ == if
@@ -22262,7 +22856,8 @@ word rw-step
     end
 end
 
-# a n --: a token of the replacement's text (it must read back as itself)
+#rw-put [*, a | n] -> [*]
+# A token of the replacement's text (it must read back as itself).
 word rw-put
     tok-count @
     with a n otc in
@@ -22282,7 +22877,8 @@ word rw-put
     end
 end
 
-# start end -- list: the window's tokens start to end, as strings
+#tw-strings [*, start | end] -> [* | list]
+# The window's tokens start to end, as strings.
 word tw-strings
     list-make
     with a b l in
@@ -22297,7 +22893,8 @@ word tw-strings
     end
 end
 
-# rule -- list: the replacement's lexemes
+#rw-lexemes [* | rule] -> [* | list]
+# The replacement's lexemes.
 word rw-lexemes
     list-make
     with r out in
@@ -22332,7 +22929,8 @@ word rw-lexemes
     end
 end
 
-# rule end -- flag: the rule's guard (none: 1) takes the match
+#guard-ok? [*, rule | end] -> [* | flag]
+# The rule's guard (none: 1) takes the match.
 word guard-ok?
     with r en in
         r @ 112 + @ 0 == if
@@ -22383,7 +22981,8 @@ word guard-ok?
     end
 end
 
-# count limit rule --: (fails) when the budget is spent
+#rw-budget [*, count, limit | rule] -> [*]
+# (fails) when the budget is spent.
 word rw-budget
     with cnt lim r in
         cnt @ lim @ >= if
@@ -22399,7 +22998,8 @@ word rw-budget
     end
 end
 
-# rule end --: the match taken: the tokens matched replaced in the input
+#rw-commit [*, rule | end] -> [*]
+# The match taken: the tokens matched replaced in the input.
 word rw-commit
     with r en in
         rw-count @ rw-max @ r @ rw-budget
@@ -22448,9 +23048,10 @@ word rw-commit
     end
 end
 
-# rule after end --: a rewrite the parser applied, published
+#rw-applied [*, rule, after | end] -> [*]
+# A rewrite the parser applied, published
 # (rewrite.applied, as l2c's: its stage, handle, rule, the tokens before and
-# after, its priority, and where its first token is)
+# after, its priority, and where its first token is).
 word rw-applied
     with r after en in
         map-make
@@ -22483,7 +23084,8 @@ word rw-applied
     end
 end
 
-# rule end --: the same in a list of lexemes, the patch recorded
+#sim-commit [*, rule | end] -> [*]
+# The same in a list of lexemes, the patch recorded.
 word sim-commit
     with r en in
         rw-scount @ rw-slimit @ r @ rw-budget
@@ -22532,7 +23134,8 @@ word sim-commit
     end
 end
 
-# end --: (fails) when the tokens matched have a quotation
+#rw-quoted [* | end] -> [*]
+# (fails) when the tokens matched have a quotation.
 word rw-quoted
     rw-sim @ if
         drop ret
@@ -22548,8 +23151,9 @@ word rw-quoted
     end
 end
 
-# stage -- flag: a rule of the stage matched at the window's start (and
-# was applied)
+#rw-apply [* | stage] -> [* | flag]
+# A rule of the stage matched at the window's start (and
+# was applied).
 word rw-apply
     with st in
         0
@@ -22588,8 +23192,9 @@ word rw-apply
     end
 end
 
-# -- flag: the rules replaced the input at the token the parser read (it
-# reads again)
+#rewrite? [*] -> [* | flag]
+# The rules replaced the input at the token the parser read (it
+# reads again).
 word rewrite?
     rw-off @ tok-len @ 0 == or if
         0 ret
@@ -22631,7 +23236,8 @@ word rewrite?
     0
 end
 
-# rec -- flag: a rule in force matches in the body
+#rw-scan [* | rec] -> [* | flag]
+# A rule in force matches in the body.
 word rw-scan
     lex-state tok-count @
     with r c e l d mf t n tl otc in
@@ -22703,9 +23309,10 @@ word rw-classify
     end
 end
 
-# rec --: a compile-time word's or macro's body compiled as it is defined,
+#ct-eager [* | rec] -> [*]
+# A compile-time word's or macro's body compiled as it is defined,
 # as in l2c: its errors are reported then, and the rewrites and token hooks
-# of then apply to it (a word not defined yet is found when it runs)
+# of then apply to it (a word not defined yet is found when it runs).
 word ct-eager
     cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
     with r oc oe ol of od ot otl otline otc in
@@ -22715,8 +23322,9 @@ word ct-eager
     end
 end
 
-# rec --: rewriting on or off for the body (an error when the rules in
-# force at its definition, changed since, would have changed it)
+#rw-for-record [* | rec] -> [*]
+# Rewriting on or off for the body (an error when the rules in
+# force at its definition, changed since, would have changed it).
 word rw-for-record
     56 + @
     dup rw-epoch @ == if
@@ -22731,7 +23339,8 @@ word rw-for-record
     fail-tok
 end
 
-# --: the window: the list's lexemes from rw-spos on
+#sim-window [*] -> [*]
+# The window: the list's lexemes from rw-spos on.
 word sim-window
     rw-slist @ rw-spos @
     with l p in
@@ -22751,7 +23360,8 @@ word sim-window
     end
 end
 
-# stage list limit --: ct-rewrite-run-on-list's result and patches
+#rw-simulate [*, stage, list | limit] -> [*]
+# ct-rewrite-run-on-list's result and patches.
 word rw-simulate
     with st l lim in
         rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @
@@ -22773,7 +23383,7 @@ end
 
 # ---- The built-ins
 
-# -- stage
+#cpop-stage [*] -> [* | stage]
 word cpop-stage
     cpop
     with k v in
@@ -22789,7 +23399,7 @@ word cpop-stage
     end
 end
 
-# -- id
+#cpop-handle [*] -> [* | id]
 word cpop-handle
     cpop swap
     with v k in
@@ -22805,10 +23415,11 @@ word cpop-handle
     end
 end
 
-# stage named --
+#b-rw-add [*, stage | named] -> [*]
 word b-rw-add 0 b-rw-add-own end
 
-# stage named pack? --: (a pack's: its name under the rule's)
+#b-rw-add-own [*, stage, named | pack?] -> [*]
+# (a pack's: its name under the rule's).
 word b-rw-add-own
     rw-init
     with st named popack in
@@ -22882,7 +23493,8 @@ word b-rw-remove
     end
 end
 
-# stage --: the rules no pack owns removed
+#b-rw-clear [* | stage] -> [*]
+# The rules no pack owns removed.
 word b-rw-clear
     rw-init
     rw-changed
@@ -22905,11 +23517,13 @@ word b-rw-clear
     end
 end
 
-# stage --: [{handle, name} ...] in registration order
+#b-rw-list [* | stage] -> [*]
+# [{handle, name} ...] in registration order.
 word b-rw-list -1 rw-listing 2 swap cpush end
 
-# stage pack|-1 -- list: the stage's rules (the pack's; -1: all) as
-# [{handle, name} ...], in registration order
+#rw-listing [*, stage | pack] -> [* | list]
+# The stage's rules (the pack's; -1: all) as
+# [{handle, name} ...], in registration order.
 word rw-listing
     rw-init
     list-make -1
@@ -22948,7 +23562,8 @@ word rw-listing
     end
 end
 
-# addr n --: ct-rewrite-rule-set-<prop>
+#b-rw-set [*, addr | n] -> [*]
+# ct-rewrite-rule-set-<prop>.
 word b-rw-set
     rw-init
     with pa pn in
@@ -23001,7 +23616,8 @@ word b-rw-set
     end
 end
 
-# addr n --: ct-rewrite-rule-get-<prop>
+#b-rw-get [*, addr | n] -> [*]
+# ct-rewrite-rule-get-<prop>.
 word b-rw-get
     rw-init
     cpop 0
@@ -23119,7 +23735,8 @@ word b-rw-scope-pop
     1 cpush-int
 end
 
-# haslimit --: ct-rewrite-run-on-list (0) or -dry-run (1)
+#b-rw-run [* | haslimit] -> [*]
+# ct-rewrite-run-on-list (0) or -dry-run (1).
 word b-rw-run
     rw-init
     with haslimit in
@@ -23156,8 +23773,9 @@ word b-rw-max-steps
     rw-max swap !
 end
 
-# -- : ct-parser-peek: the token offset places on (as l2c reads a
-# quotation: its backticks and its tokens), or nil
+#b-peek [*] -> [*]
+# ct-parser-peek: the token offset places on (as l2c reads a
+# quotation: its backticks and its tokens), or nil.
 word b-peek
     flush-direct
     cpop-int
@@ -23194,11 +23812,13 @@ word b-peek
     end
 end
 
-# --: ct-parser-remaining: the tokens left (a quotation counted as l2c
-# reads it)
+#b-remaining [*] -> [*]
+# ct-parser-remaining: the tokens left (a quotation counted as l2c
+# reads it).
 word b-remaining remaining-count cpush-int end
 
-# -- n: the tokens left in the input (none of them read)
+#remaining-count [*] -> [* | n]
+# The tokens left in the input (none of them read).
 word remaining-count
     flush-direct
     tok-count @ lex-state 0
@@ -23223,14 +23843,15 @@ end
 # ct-parser-set-pos [* | pos] -> [* | old-pos]: l2s moves to the input's
 # end (where ct-parser-inject puts text, compiled after the input) and back
 
-# --: the text compile-time code injected at the input's end, compiled
-# after the input
 inline :asm tail-quiet { lea rax, [rel l2s_vars + 0x9d0]
     sub r12, 8
     mov [r12], rax
 } ;   # the definitions compile-time code registered
                                         # are being compiled
 
+#compile-tail [*] -> [*]
+# The text compile-time code injected at the input's end, compiled
+# after the input.
 word compile-tail
     # (the input's last token kept: l2c reads the definitions apart)
     ltok @ ltok-len @ ltok-line @ ltok-file @
@@ -23251,8 +23872,9 @@ word compile-tail
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
 
-# --: ct-definition-unregister-by-name: the selected definition taken
-# away (the next of the name selected)
+#b-unregister [* | flag] -> [*]
+# ct-definition-unregister-by-name: the selected definition taken
+# away (the next of the name selected).
 word b-unregister
     cpop-target
     with e in
@@ -23314,10 +23936,11 @@ end
 # rewrites: the highest priority (then the latest) first, until one takes
 # the token.  A handle of a hook is a value of kind 10 (its id).
 
-# entry -- addr: the definition's pack
+#own-of [* | entry] -> [* | addr]
+# The definition's pack.
 word own-of dict - 128 / 8 * own-tab + end
 
-# pack -- flag
+#pack-active? [* | pack] -> [* | flag]
 word pack-active?
     dup 40 + @ if
         drop 0 ret
@@ -23325,7 +23948,8 @@ word pack-active?
     8 + @
 end
 
-# entry -- flag: the definition can be seen (unowned, or its pack active)
+#entry-eligible? [* | entry] -> [* | flag]
+# The definition can be seen (unowned, or its pack active).
 word entry-eligible?
     own-of @
     dup 0 == if
@@ -23337,8 +23961,9 @@ word entry-eligible?
     pack-active?
 end
 
-# addr n --: the name's definition seen chosen again: the eligible one of
-# the highest priority, then the newest
+#reselect [*, addr | n] -> [*]
+# The name's definition seen chosen again: the eligible one of
+# the highest priority, then the newest.
 word reselect
     over over bucket @ 0
     with a n e best in
@@ -23363,7 +23988,8 @@ word reselect
     end
 end
 
-# addr n pack -- entry|0: the pack's definition of the name
+#owned-entry [*, addr, n | pack] -> [* | entry]
+# entry, or 0: the pack's definition of the name.
 word owned-entry
     with a n p in
         a @ n @ bucket @
@@ -23379,7 +24005,8 @@ word owned-entry
     end
 end
 
-# name -- pack|0
+#lang-find [* | name] -> [* | pack]
+# pack, or 0.
 word lang-find
     0
     with nm i in
@@ -23398,8 +24025,9 @@ word lang-find
     end
 end
 
-# wa wn qa qn -- rec: a nonempty string ("WORD: WHAT must be a nonempty
-# string")
+#cpop-pack-name [*, wa, wn, qa | qn] -> [* | rec]
+# A nonempty string ("WORD: WHAT must be a nonempty
+# string").
 word cpop-pack-name
     cpop
     with wa wn qa qn k v in
@@ -23419,7 +24047,8 @@ word cpop-pack-name
     end
 end
 
-# wa wn -- pack: a pack's name, of a pack that exists
+#cpop-pack [*, wa | wn] -> [* | pack]
+# A pack's name, of a pack that exists.
 word cpop-pack
     with wa wn in
         wa @ wn @ "pack name" cpop-pack-name
@@ -23450,7 +24079,8 @@ word b-lang-create
     end
 end
 
-# pack --: its definitions seen or not, as it is active or not
+#lang-show [* | pack] -> [*]
+# Its definitions seen or not, as it is active or not.
 word lang-show
     24 + @ 0
     with l i in
@@ -23461,7 +24091,7 @@ word lang-show
     end
 end
 
-# wa wn flag --
+#b-lang-set-active [*, wa, wn | flag] -> [*]
 word b-lang-set-active
     rw-init
     with wa wn on in
@@ -23478,8 +24108,9 @@ word b-lang-set-active
     end
 end
 
-# wa wn macro --: ct-lang-register-word / -macro: the pack owns the
-# definition seen of the name
+#b-lang-adopt [*, wa, wn | macro] -> [*]
+# ct-lang-register-word / -macro: the pack owns the
+# definition seen of the name.
 word b-lang-adopt
     rw-init
     with wa wn mac in
@@ -23529,7 +24160,8 @@ word b-lang-adopt
     end
 end
 
-# list addr n -- i|-1: the string's index in a list of strings
+#list-index-text [*, list, addr | n] -> [* | i]
+# i, or -1: the string's index in a list of strings.
 word list-index-text
     0
     with l a n i in
@@ -23556,7 +24188,8 @@ word b-hook-add
     end
 end
 
-# id -- hook|0
+#hook-by-id [* | id] -> [* | hook]
+# hook, or 0.
 word hook-by-id
     0
     with id i in
@@ -23573,7 +24206,8 @@ word hook-by-id
     end
 end
 
-# wa wn -- hook|0
+#cpop-hook [*, wa | wn] -> [* | hook]
+# hook, or 0.
 word cpop-hook
     cpop
     with wa wn k v in
@@ -23599,7 +24233,8 @@ word b-hook-remove
     1 cpush-int
 end
 
-# addr n --: ct-lang-set-token-hook-<prop>
+#b-hook-set [*, addr | n] -> [*]
+# ct-lang-set-token-hook-<prop>.
 word b-hook-set
     rw-init
     with pa pn in
@@ -23630,7 +24265,8 @@ word b-hook-set
     end
 end
 
-# -- flag: a token hook would run
+#hooks-live? [*] -> [* | flag]
+# A token hook would run.
 word hooks-live?
     tok-hook @ if
         1 ret
@@ -23652,7 +24288,8 @@ word hooks-live?
     0
 end
 
-# a b -- flag: hook a runs before hook b
+#hook-before? [*, a | b] -> [* | flag]
+# Hook a runs before hook b.
 word hook-before?
     with a b in
         a @ 24 + @ b @ 24 + @ != if
@@ -23662,8 +24299,9 @@ word hook-before?
     end
 end
 
-# name-rec -- flag: the hook (a word's name) run on the parser's token
-# (a quotation's: its backtick, as l2c reads it); true: it took the token
+#hook-call [* | name-rec] -> [* | flag]
+# The hook (a word's name) run on the parser's token
+# (a quotation's: its backtick, as l2c reads it); true: it took the token.
 word hook-call
     ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ tok @ tok-len @ tok-line @
     with h ofl osp oeb oargs odir ot otl otline in
@@ -23744,8 +24382,9 @@ word hook-call
     end
 end
 
-# -- flag: the active packs' hooks run on the parser's token; true: one
-# took it
+#run-hooks [*] -> [* | flag]
+# The active packs' hooks run on the parser's token; true: one
+# took it.
 word run-hooks
     hk-sp @ 0
     with base n in
@@ -23798,7 +24437,8 @@ word run-hooks
     end
 end
 
-# flag --: ct-lang-list / -list-active
+#b-lang-list [* | flag] -> [*]
+# ct-lang-list / -list-active.
 word b-lang-list
     list-make 0
     with act l i in
@@ -23815,8 +24455,9 @@ word b-lang-list
     end
 end
 
-# kind payload -- flag: nil, an integer, a string, a list of these or a
-# map of strings to these
+#portable? [*, kind | payload] -> [* | flag]
+# Nil, an integer, a string, a list of these or a
+# map of strings to these.
 word portable?
     with k v in
         k @ 7 == k @ 0 == or k @ 1 == or if
@@ -23979,7 +24620,8 @@ word b-res-get-priority
     end
 end
 
-# pack i --: the pack's resource i given up
+#lang-drop-owned [*, pack | i] -> [*]
+# The pack's resource i given up.
 word lang-drop-owned
     with p i in
         p @ 24 + @ i @ list-at 8 + @ str-text
@@ -24080,7 +24722,8 @@ end
 
 # ---- Running compiled code
 
-# code fp ip --: the operations from ip on, until a return
+#ct-run [*, code, fp | ip] -> [*]
+# The operations from ip on, until a return.
 word ct-run
     with cd fp ip in
         begin
@@ -24132,8 +24775,9 @@ word ct-run
     end
 end
 
-# n --: l2c's with: __with_enter_N, then each cell set from the stack (its
-# __wl_0_K, swap and !), the last first
+#ct-enter-events [* | n] -> [*]
+# l2c's with: __with_enter_N, then each cell set from the stack (its
+# __wl_0_K, swap and !), the last first.
 word ct-enter-events
     with n in
         ct-tb-n @
@@ -24152,7 +24796,8 @@ word ct-enter-events
     end
 end
 
-# arg --: a local read: l2c's __wl_D_K
+#ct-wl-event [* | arg] -> [*]
+# A local read: l2c's __wl_D_K.
 word ct-wl-event
     with arg in
         ct-tb-n @
@@ -24163,7 +24808,8 @@ word ct-wl-event
     end
 end
 
-# fp arg --: values into the locals
+#ct-with-op [*, fp | arg] -> [*]
+# Values into the locals.
 word ct-with-op
     with fp arg in
         arg @ 0xffff band for
@@ -24172,8 +24818,9 @@ word ct-with-op
     end
 end
 
-# -- flag: for's count, one less; whether turns are left (else it is
-# dropped)
+#ct-for-next [*] -> [* | flag]
+# for's count, one less; whether turns are left (else it is
+# dropped).
 word ct-for-next
     ct-rp @ 8 - dup @ 1 -
     dup 0 > if
@@ -24183,7 +24830,8 @@ word ct-for-next
     end
 end
 
-# code fp ip n --: a quotation's parts: its Syntax
+#ct-quote-run [*, code, fp, ip | n] -> [*]
+# A quotation's parts: its Syntax.
 word ct-quote-run
     ct-tb-n @ o-init ro-save so-obn @
     with cd fp ip n ts r0 r1 r2 ob in
@@ -24287,7 +24935,8 @@ inline :asm asm-data-base { mov rax, [rel l2s_vars + 0x33a0]
 } ;
 inline word asm-data-size 0x40000000 end
 
-# addr n sa sn -- flag: the text has sa sn in it
+#has-text? [*, addr, n, sa | sn] -> [* | flag]
+# The text has sa sn in it.
 word has-text?
     with a n sa sn in
         n @ sn @ - 1 + 0 max for
@@ -24299,7 +24948,8 @@ word has-text?
     end
 end
 
-# addr n -- addr': the text copied to addr, a 0 after it
+#cmd-str [*, dst, addr | n] -> [* | next]
+# The text copied to dst, a 0 after it (next: past the 0).
 word cmd-str
     with d a n in
         a @ d @ n @ copy-bytes
@@ -24308,7 +24958,8 @@ word cmd-str
     end
 end
 
-# addr n -- status: the command run by /bin/sh -c (its exit status)
+#sh-run [*, addr | n] -> [* | status]
+# The command run by /bin/sh -c (its exit status).
 word sh-run
     asm-cmd
     with a n p in
@@ -24340,7 +24991,8 @@ word sh-run
     end
 end
 
-# n -- addr n: a temporary file's path, ending ".s" (n 0) or ".bin" (1)
+#asm-tmp [* | n] -> [*, addr | n]
+# A temporary file's path, ending ".s" (n 0) or ".bin" (1).
 word asm-tmp
     asm-cmd 0x40000 +
     with k p in
@@ -24362,8 +25014,9 @@ word asm-tmp
     end
 end
 
-# addr n --: the text as nasm's input, assembled to the .bin file
-# -- flag: assembled
+#asm-nasm [*, addr | n] -> [* | flag]
+# The text as nasm's input, assembled to the .bin file;
+# flag: assembled.
 word asm-nasm
     with a n in
         0 asm-tmp drop 0x241 0x180 syscall.open
@@ -24397,8 +25050,9 @@ word asm-nasm
     end
 end
 
-# addr cap -- n: the .bin file read to addr (n -1: it cannot be read, or
-# it is not less than cap)
+#asm-read [*, addr | cap] -> [* | n]
+# The .bin file read to addr (n -1: it cannot be read, or
+# it is not less than cap).
 word asm-read
     with d room in
         1 asm-tmp drop 0 0 syscall.open
@@ -24427,7 +25081,8 @@ word asm-read
     end
 end
 
-# addr n -- address: a label placed (0: none)
+#sym-find [*, addr | n] -> [* | address]
+# A label placed (0: none).
 word sym-find
     with a n in
         nsyms @ for
@@ -24441,7 +25096,8 @@ word sym-find
     end
 end
 
-# addr n address --: a label placed (again: its new place)
+#sym-add [*, addr, n | address] -> [*]
+# A label placed (again: its new place).
 word sym-add
     with a n v in
         nsyms @ for
@@ -24458,7 +25114,8 @@ word sym-add
     end
 end
 
-# addr n -- la ln: the label a line of data starts with (ln 0: none)
+#line-label [*, addr | n] -> [*, la | ln]
+# The label a line of data starts with (ln 0: none).
 word line-label
     with a n in
         0
@@ -24485,7 +25142,8 @@ word line-label
     end
 end
 
-# addr n -- flag: a line of data nasm's flat output does not take
+#line-skip? [*, addr | n] -> [* | flag]
+# A line of data nasm's flat output does not take.
 word line-skip?
     with a n in
         while n @ 0 > if a @ c@ dup ' ' == swap '\t' == or else 0 end do
@@ -24503,9 +25161,10 @@ word line-skip?
     end
 end
 
-# start end --: the lines of text from start to end, in the batch made in
+#batch-lines [*, start | end] -> [*]
+# The lines of text from start to end, in the batch made in
 # the text buffer, their labels after the batch's (in asm-scr: count, then
-# address and length each)
+# address and length each).
 word batch-lines
     with p e in
         while p @ e @ < do
@@ -24534,7 +25193,8 @@ word batch-lines
     end
 end
 
-# start end --: the lines of text from start to end but extern lines
+#batch-text [*, start | end] -> [*]
+# The lines of text from start to end but extern lines.
 word batch-text
     with p e in
         while p @ e @ < do
@@ -24552,7 +25212,8 @@ word batch-text
     end
 end
 
-# addr n -- flag: an extern line
+#line-extern? [*, addr | n] -> [* | flag]
+# An extern line.
 word line-extern?
     with a n in
         while n @ 0 > if a @ c@ dup ' ' == swap '\t' == or else 0 end do
@@ -24565,9 +25226,10 @@ word line-extern?
     end
 end
 
-# skip-batch org --: "NAME equ $$ + ADDRESS - ORG" for each label placed
+#put-equs [*, skip-batch | org] -> [*]
+# "NAME equ $$ + ADDRESS - ORG" for each label placed
 # (not those the batch places again, when skip-batch), the text being at
-# org: an address NASM can reach rip-relatively
+# org: an address NASM can reach rip-relatively.
 word put-equs
     with sb org in
         nsyms @ for
@@ -24589,8 +25251,9 @@ word put-equs
     end
 end
 
-# -- flag: the output's data and bss lines not placed yet, placed in
-# compile-time memory by the own assembler (0: it does not take them)
+#asm-place-own [*] -> [* | flag]
+# The output's data and bss lines not placed yet, placed in
+# compile-time memory by the own assembler (0: it does not take them).
 word asm-place-own
     ct-tb-n @
     with s in
@@ -24620,9 +25283,10 @@ word asm-place-own
     end
 end
 
-# --: the output's data and bss lines not placed yet, placed in
+#asm-place [*] -> [*]
+# The output's data and bss lines not placed yet, placed in
 # compile-time memory (all of them again when compile-time code has
-# replaced or cleared them since)
+# replaced or cleared them since).
 word asm-place
     out-gen @ placed-gen @ != if
         data-done 0 ! bss-done 0 ! placed-gen out-gen @ !
@@ -24674,7 +25338,8 @@ word asm-place
     end
 end
 
-# --: the memory mapped and l2c's runtime labels placed (once)
+#asm-init [*] -> [*]
+# The memory mapped and l2c's runtime labels placed (once).
 word asm-init
     asm-ready @ if
         ret
@@ -24734,14 +25399,16 @@ inline :asm ks-on { lea rax, [rel l2s_vars + 0x17b8]
 # symbol it does not know, a call) is assembled by nasm, as without
 # keystone; one with an instruction keystone rejects is l2c's error.
 
-# k -- addr n: a size's name (5 qword, 4 dword, 3 word, 2 byte, 1 tword)
+#ks-size-name [* | k] -> [*, addr | n]
+# A size's name (5 qword, 4 dword, 3 word, 2 byte, 1 tword).
 word ks-size-name
     match
         [5] => "qword" [4] => "dword" [3] => "word" [2] => "byte" [_] => "tword"
     end
 end
 
-# k -- addr n: a scratch register (9 r11 .. 1 rbx, l2c's order)
+#ks-reg [* | k] -> [*, addr | n]
+# A scratch register (9 r11 .. 1 rbx, l2c's order).
 word ks-reg
     match
         [9] => "r11" [8] => "r10" [7] => "r9" [6] => "r8" [5] => "rsi" [4] => "rdi"
@@ -24749,8 +25416,9 @@ word ks-reg
     end
 end
 
-# addr end -- n: the number written there, as strtoll reads it (a sign,
-# 0x hexadecimal, a leading 0 octal)
+#ks-int [*, addr | end] -> [* | n]
+# The number written there, as strtoll reads it (a sign,
+# 0x hexadecimal, a leading 0 octal).
 word ks-int
     0 1 10
     with p e v sg base in
@@ -24783,8 +25451,9 @@ word ks-int
     end
 end
 
-# addr n -- addr' n': the first of l2c's scratch registers the line does
-# not name (0 0: none)
+#ks-scratch [*, addr | n] -> [*, addr' | n']
+# The first of l2c's scratch registers the line does
+# not name (0 0: none).
 word ks-scratch
     with a n in
         0 0
@@ -24796,10 +25465,11 @@ word ks-scratch
     end
 end
 
-# start end -- flag: the line put in the text being made, its [rel X] (if
+#ks-rel-line [*, start | end] -> [* | flag]
+# The line put in the text being made, its [rel X] (if
 # it has one before its comment) as l2c resolves it: `lea R, [rel X]` as
 # `mov R, ADDRESS`, another instruction through a scratch register pushed
-# around it (0: X is not known, or no register is free)
+# around it (0: X is not known, or no register is free).
 word ks-rel-line
     0 0
     with p q rel cm in
@@ -24864,9 +25534,10 @@ word ks-rel-line
     end
 end
 
-# addr n -- flag: the body as l2c gives it to keystone, put in the text
+#ks-body [*, addr | n] -> [* | flag]
+# The body as l2c gives it to keystone, put in the text
 # being made: its extern lines left out, its [rel X] places resolved (0:
-# one cannot be)
+# one cannot be).
 word ks-body
     over + 1
     with p e ok in
@@ -24887,8 +25558,9 @@ word ks-body
     end
 end
 
-# addr m -- n: the size name at addr that l2c writes `SIZE ptr [` for (one
-# a space, then blanks and a [, follow), its length (0: none)
+#ks-size-at [*, addr | m] -> [* | n]
+# The size name at addr that l2c writes `SIZE ptr [` for (one
+# a space, then blanks and a [, follow), its length (0: none).
 word ks-size-at
     0
     with p m res in
@@ -24912,8 +25584,9 @@ word ks-size-at
     end
 end
 
-# addr n -- addr' n': the text as l2c's intelize makes it, put in the text
-# being made: comments left out, `SIZE [` as `SIZE ptr [`
+#ks-intel [*, addr | n] -> [*, addr' | n']
+# The text as l2c's intelize makes it, put in the text
+# being made: comments left out, `SIZE [` as `SIZE ptr [`.
 word ks-intel
     ct-tb-n @ 0
     with a n s i in
@@ -24939,9 +25612,10 @@ word ks-intel
     end
 end
 
-# addr n base dest -- n: the text assembled by keystone at the address
+#ks-asm [*, addr, n, base | dest] -> [* | n]
+# The text assembled by keystone at the address
 # base, its bytes written to dest (their count; 0: none; minus keystone's
-# error number, its message written to dest)
+# error number, its message written to dest).
 word ks-asm
     with a n b d in
         ct-tb-n @
@@ -24953,7 +25627,8 @@ word ks-asm
     end
 end
 
-# -- flag: keystone there to assemble (the helper running, linked with it)
+#ks-ready? [*] -> [* | flag]
+# Keystone there to assemble (the helper running, linked with it).
 word ks-ready?
     ks-find not if 0 ret end
     mem-fd @ 0 < if 0 ret end
@@ -24961,8 +25636,9 @@ word ks-ready?
     ks-on @
 end
 
-# start end --: a line of l2c's listing of the body (`SIZE [` as `SIZE ptr
-# [`)
+#ks-ptr-line [*, start | end] -> [*]
+# A line of l2c's listing of the body (`SIZE [` as `SIZE ptr
+# [`).
 word ks-ptr-line
     with p e in
         while p @ e @ < do
@@ -24991,11 +25667,12 @@ word ks-ptr-line
     end
 end
 
-# addr n entry --: an :asm body neither the own assembler nor keystone
+#own-check [*, addr, n | entry] -> [*]
+# An :asm body neither the own assembler nor keystone
 # assembles, checked as l2c checks it (in its compile-time wrapper): an
 # instruction the own assembler (its native encoder) rejects is l2c's error,
 # with the text it assembled (a body naming symbols or calling words is left
-# to nasm)
+# to nasm).
 word own-check
     with a n e in
         a @ n @ "rel " has-text? a @ n @ "rel[" has-text? or
@@ -25062,8 +25739,9 @@ word own-check
     end
 end
 
-# entry -- code: the :asm word's code assembled by keystone, as l2c's (0:
-# no keystone, or it does not assemble the body as l2c gives it)
+#ks-code [* | entry] -> [* | code]
+# The :asm word's code assembled by keystone, as l2c's (0:
+# no keystone, or it does not assemble the body as l2c gives it).
 word ks-code
     with e in
         ks-ready? not if 0 ret end
@@ -25099,14 +25777,16 @@ word ks-code
     end
 end
 
-# a n -- address flag: a label's place in compile-time memory (for the own
-# assembler)
+#ct-label-at [*, a | n] -> [*, address | flag]
+# A label's place in compile-time memory (for the own
+# assembler).
 word ct-label-at
     sym-find dup 0 !=
 end
 
-# entry -- code: the :asm word's code assembled by the own assembler (0: it
-# does not take the body)
+#own-code [* | entry] -> [* | code]
+# The :asm word's code assembled by the own assembler (0: it
+# does not take the body).
 word own-code
     with e in
         e @ 120 + @ str-text
@@ -25140,9 +25820,10 @@ word own-code
     end
 end
 
-# entry -- code: the :asm word's code (made once; 0: it cannot run here):
+#asm-code [* | entry] -> [* | code]
+# The :asm word's code (made once; 0: it cannot run here):
 # assembled by the own assembler, else keystone, else nasm (an instruction
-# the first two reject being l2c's error)
+# the first two reject being l2c's error).
 word asm-code
     with e in
         njit @ for
@@ -25189,7 +25870,8 @@ word asm-code
     end
 end
 
-# vcell k top snap cells -- flag: the cells of value k are as they were
+#cells-same? [*, vcell, k, top, snap | cells] -> [* | flag]
+# The cells of value k are as they were.
 word cells-same?
     with vc k top snap ncell in
         vc @ k @ 8 * + @
@@ -25205,11 +25887,12 @@ word cells-same?
     end
 end
 
-# entry --: the :asm word run on the compile-time stack's values, as runtime
+#asm-run [* | entry] -> [*]
+# The :asm word run on the compile-time stack's values, as runtime
 # cells (an integer, a string's address and length, nil 0, another value a
 # handle), read back as l2c reads them: the values below whose cells are as
 # they were keep their kinds, the cells from there up are integers or the
-# values their handles stand for
+# values their handles stand for.
 word asm-run
     with e in
         asm-init asm-place
@@ -25285,8 +25968,9 @@ word asm-run
     end
 end
 
-# --: a fault (a bad address, the native stack overflowing) in compile-time
-# code reported as an error, as l2c reports it
+#on-fault [*] -> [*]
+# A fault (a bad address, the native stack overflowing) in compile-time
+# code reported as an error, as l2c reports it.
 word on-fault
     fault-addr @ l2s-base @ - guard-table
     dup if
@@ -25311,7 +25995,8 @@ word on-fault
     2 exit
 end
 
-# --: on-fault run on a fault, on a stack of its own
+#fault-init [*] -> [*]
+# on-fault run on a fault, on a stack of its own.
 word fault-init
     fault-word &on-fault !
     asm-scr
@@ -25328,7 +26013,8 @@ end
 
 # ---- repr: a value as compact JSON (map keys sorted), as l2c's ----------
 
-# n --: n as 4 hexadecimal digits
+#tb-hex4 [* | n] -> [*]
+# n as 4 hexadecimal digits.
 word tb-hex4
     4 for
         dup r@ 1 - 4 * shr 15 band
@@ -25342,7 +26028,8 @@ word tb-hex4
     drop
 end
 
-# c --: a byte below 128 of a JSON string
+#tb-json-byte [* | c] -> [*]
+# A byte below 128 of a JSON string.
 word tb-json-byte
     with c in
         c @ '"' == if
@@ -25373,8 +26060,9 @@ word tb-json-byte
     end
 end
 
-# addr n --: the text as a JSON string (other characters than ASCII as
-# \uXXXX, in two halves past U+FFFF)
+#tb-json [*, addr | n] -> [*]
+# The text as a JSON string (other characters than ASCII as
+# \uXXXX, in two halves past U+FFFF).
 word tb-json
     with a n in
         '"' tb-byte
@@ -25418,14 +26106,16 @@ word tb-json
     end
 end
 
-# addr n --: the text, made in the text buffer, as a JSON string
+#tb-json-made [* | start] -> [*]
+# The text, made in the text buffer from start, as a JSON string.
 word tb-json-made
     with s in
         s @ tb-take str-text tb-json
     end
 end
 
-# kind payload -- rec: a map key's text (as Python's str shows it)
+#key-text [*, kind | payload] -> [* | rec]
+# A map key's text (as Python's str shows it).
 word key-text
     with k v in
         k @ 1 == if
@@ -25443,7 +26133,7 @@ word key-text
     end
 end
 
-# kind payload --
+#repr-value [*, kind | payload] -> [*]
 word repr-value
     with k v in
         k @ 7 == if
@@ -25521,7 +26211,8 @@ word repr-value
     end
 end
 
-# dst src --: an entry of two cells moved
+#move-entry [*, dst | src] -> [*]
+# An entry of two cells moved.
 word move-entry
     with d sc in
         sc @ @ d @ swap !
@@ -25539,12 +26230,14 @@ end
 
 # ---- ct-rng-*: Python's Mersenne Twister, as l2c's -------------------------
 
-# a b -- flag: a below b, as unsigned numbers
+#u-below [*, a | b] -> [* | flag]
+# a below b, as unsigned numbers.
 word u-below
     1 63 shl bxor swap 1 63 shl bxor swap <
 end
 
-# s --: the state from one 32-bit number
+#rng-genrand [* | s] -> [*]
+# The state from one 32-bit number.
 word rng-genrand
     mt-state swap !
     1
@@ -25559,7 +26252,8 @@ word rng-genrand
     rng-index 624 !
 end
 
-# key n --: the state from an array of 32-bit numbers
+#rng-by-array [*, key | n] -> [*]
+# The state from an array of 32-bit numbers.
 word rng-by-array
     19650218 rng-genrand
     1 0
@@ -25592,7 +26286,8 @@ word rng-by-array
     end
 end
 
-# seed --: as Python's random.seed(seed) for 0 <= seed < 2**64
+#rng-seed [* | seed] -> [*]
+# As Python's random.seed(seed) for 0 <= seed < 2**64.
 word rng-seed
     asm-scr
     with sd key in
@@ -25603,7 +26298,8 @@ word rng-seed
     end
 end
 
-# -- n: the next 32 bits
+#rng-next [*] -> [* | n]
+# The next 32 bits.
 word rng-next
     rng-ready @ not if
         0x1A2B3C4D rng-seed
@@ -25631,7 +26327,8 @@ word rng-next
     0xffffffff band
 end
 
-# k -- n: k random bits (1 <= k <= 64)
+#rng-bits [* | k] -> [* | n]
+# k random bits (1 <= k <= 64).
 word rng-bits
     dup 32 <= if
         rng-next swap 32 swap - shr ret
@@ -25639,7 +26336,8 @@ word rng-bits
     rng-next swap rng-next swap 64 swap - shr 32 shl bor
 end
 
-# n -- m: a random number below n (unsigned, 1 <= n <= 2**63)
+#rng-below [* | n] -> [* | m]
+# A random number below n (unsigned, 1 <= n <= 2**63).
 word rng-below
     0 over
     with n k v in
@@ -25680,10 +26378,12 @@ end
 
 # ---- Cloning and renaming definitions ---------------------------------------
 
-# entry -- n: a definition's handle's number
+#def-handle-id [* | entry] -> [* | n]
+# A definition's handle's number.
 word def-handle-id dict - 128 / 1 + end
 
-# entry addr n --: a name for the entry's runtime label, from the end on
+#add-alias [*, entry, addr | n] -> [*]
+# A name for the entry's runtime label, from the end on.
 word add-alias
     with e a n in
         aliases nalias @ 16 * +
@@ -25693,7 +26393,8 @@ word add-alias
     end
 end
 
-# addr n -- entry: the entry, unlinked from its name's chain
+#unlink-entry [* | entry] -> [*]
+# The entry, unlinked from its name's chain.
 word unlink-entry
     with e in
         e @ @ e @ 8 + @ bucket
@@ -25714,7 +26415,8 @@ word unlink-entry
     end
 end
 
-# entry addr n --: the entry under a new name (at the head of its chain)
+#link-entry [*, entry, addr | n] -> [*]
+# The entry under a new name (at the head of its chain).
 word link-entry
     with e a n in
         e @ a @ n @ ct-str str-text drop !
@@ -25727,15 +26429,17 @@ word link-entry
     end
 end
 
-# map key-addr key-n entry --: the definition's handle (nil: none)
+#map-handle [*, map, key-addr, key-n | entry] -> [*]
+# The definition's handle (nil: none).
 word map-handle
     with m ka kn e in
         e @ if m @ ka @ kn @ 11 e @ map-sput else m @ ka @ kn @ 7 0 map-sput end
     end
 end
 
-# addr n prev cur cause-addr cause-n --: definition.selection.changed,
-# when what the name selects changed
+#sel-event [*, addr, n, prev, cur, cause-addr | cause-n] -> [*]
+# definition.selection.changed,
+# when what the name selects changed.
 word sel-event
     with a n prev cur ca cn in
         prev @ cur @ == "definition.selection.changed" ev-wanted? not or if ret end
@@ -25761,7 +26465,8 @@ inline :asm na-n { lea rax, [rel l2s_vars + 0xff0]
     mov [r12], rax
 } ;
 
-# entry addr --: the definition's name is at addr in the source
+#name-at-add [*, entry | addr] -> [*]
+# The definition's name is at addr in the source.
 word name-at-add
     with e a in
         na-tab @ 0 == if 4096 16 * ct-alloc na-tab swap ! end
@@ -25773,7 +26478,8 @@ word name-at-add
     end
 end
 
-# entry -- addr: where the definition's name is in the source
+#def-name-at [* | entry] -> [* | addr]
+# Where the definition's name is in the source.
 word def-name-at
     na-n @
     with e i in
@@ -25788,6 +26494,7 @@ word def-name-at
     end
 end
 
+#b-clone [* | flag] -> [*]
 # ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
 word b-clone
     cpop-text rot cpop-target
@@ -25881,7 +26588,8 @@ word b-rename
     end
 end
 
-# --: the aliases' labels (NAME equ the entry's label), of the entries written
+#put-aliases [*] -> [*]
+# The aliases' labels (NAME equ the entry's label), of the entries written.
 word put-aliases
     nalias @ for
         aliases nalias @ r@ - 16 * +
@@ -25900,16 +26608,18 @@ word put-aliases
     end
 end
 
-# entry -- flag: a C function chosen over earlier words of its name, its
-# label written for their callers (see put-extern-labels)
+#extern-label? [* | entry] -> [* | flag]
+# A C function chosen over earlier words of its name, its
+# label written for their callers (see put-extern-labels).
 word extern-label?
     dup 32 + @ 7 == over 80 + @ 0 != and over 96 + @ 0 > and if 40 + @ 16 + @ 0 == else drop 0 end
 end
 
-# --: a C function chosen over earlier words of its name (a higher
+#put-extern-labels [*] -> [*]
+# A C function chosen over earlier words of its name (a higher
 # priority): the code that called them by their label calls the function,
 # as in l2c (l2s calls a C function where it is used, so it has no label);
-# not when no code kept names it (see drop-unused)
+# not when no code kept names it (see drop-unused).
 word put-extern-labels
     nwords @ for
         nwords @ r@ - 128 * dict +
@@ -25928,7 +26638,8 @@ end
 
 # ---- ct-definition-predeclare-all -------------------------------------------
 
-# --: ct-definition-predeclare-all met by the parser: run at once
+#predeclare-now [*] -> [*]
+# ct-definition-predeclare-all met by the parser: run at once.
 word predeclare-now
     # (as compile-time code: an error in it ends the compile)
     ct-calls ct-calls @ 1 + !
@@ -25936,9 +26647,10 @@ word predeclare-now
     ct-calls ct-calls @ 1 - !
 end
 
-# --: each word the input defines from here on, not defined yet, defined
+#b-predeclare [*] -> [*]
+# Each word the input defines from here on, not defined yet, defined
 # now for compile-time code (its body compiled when it runs); its own
-# definition, when the parser reaches it, takes its place
+# definition, when the parser reaches it, takes its place.
 word b-predeclare
     flush-direct
     tok-count @ lex-state 0 0 0 0 0 0
@@ -26022,10 +26734,11 @@ end
 # finds a function with dlsym and runs the code l2s makes to call it, as a
 # compiled program calls it.
 
-# -- flag: tools/vendor/libkeystone.a (tools/build_keystone_static.sh
+#ks-find [*] -> [* | flag]
+# tools/vendor/libkeystone.a (tools/build_keystone_static.sh
 # builds it) found in the directory of l2s or of an import (an -I one), or
 # the one above it: then l2s's helper is linked with it, and compile-time
-# :asm words are assembled by keystone, as l2c's are
+# :asm words are assembled by keystone, as l2c's are.
 word ks-find
     ks-lib @ 0 != if
         ks-lib @ -1 != ret
@@ -26060,7 +26773,8 @@ word ks-find
     ks-lib @ -1 !=
 end
 
-# ks -- addr n: the helper, in assembly: memory mapped from fd 3, requests
+#helper-text [* | ks] -> [*, addr | n]
+# The helper, in assembly: memory mapped from fd 3, requests
 # read from fd 4 (op, then three numbers; op 1: dlsym of the name at the
 # first, op 2: the code at the first run with r12 and r13 the next two, op
 # 3: the NUL-terminated text at the first assembled by keystone at the
@@ -26090,7 +26804,8 @@ word helper-text
     end
 end
 
-# fd addr n -- flag: n bytes read (all of them)
+#read-full [*, fd, addr | n] -> [* | flag]
+# n bytes read (all of them).
 word read-full
     with fd a n in
         while n @ 0 > do
@@ -26106,8 +26821,9 @@ word read-full
     end
 end
 
-# a n -- addr: the value of the environment variable named a n (a C
-# string), 0 when it is not set
+#env-value [*, a | n] -> [* | addr]
+# The value of the environment variable named a n (a C
+# string), 0 when it is not set.
 word env-value
     argv argc 1 + 8 * +
     with a n e in
@@ -26123,7 +26839,8 @@ word env-value
     end
 end
 
-# h a n -- h': FNV-1a over the bytes
+#fnv-bytes [*, h, a | n] -> [* | h']
+# FNV-1a over the bytes.
 word fnv-bytes
     with a n in
         n @ for
@@ -26132,11 +26849,12 @@ word fnv-bytes
     end
 end
 
-# addr n -- path|0: where the helper whose source is addr n is kept between
+#helper-cache-path [*, addr | n] -> [* | path]
+# path, or 0: where the helper whose source is addr n is kept between
 # runs (a C string): l2s's cache directory ($XDG_CACHE_HOME/l2s, else
 # $HOME/.cache/l2s), the file named by a hash of the source and of the
 # static keystone linked (its path, size and time); 0 when there is no
-# such directory (it is made as needed)
+# such directory (it is made as needed).
 word helper-cache-path
     with a n in
         0xcbf29ce484222325 a @ n @ fnv-bytes
@@ -26183,7 +26901,8 @@ word helper-cache-path
     end
 end
 
-# op x y z -- reply: a request to the helper and its reply
+#helper-ask [*, op, x, y | z] -> [* | reply]
+# A request to the helper and its reply.
 word helper-ask
     helper-io
     with op x y z b in
@@ -26196,7 +26915,8 @@ word helper-ask
     end
 end
 
-# --: the helper running (built and started the first time)
+#helper-init [*] -> [*]
+# The helper running (built and started the first time).
 word helper-init
     helper-in @ if
         ret
@@ -26321,7 +27041,8 @@ word helper-init
     end
 end
 
-# addr n -- flag: the text written to the .s file
+#asm-nasm-src [*, addr | n] -> [* | flag]
+# The text written to the .s file.
 word asm-nasm-src
     with a n in
         0 asm-tmp drop 0x241 0x180 syscall.open
@@ -26336,9 +27057,10 @@ word asm-nasm-src
     end
 end
 
-# entry extra -- code: the code calling the extern (its arguments on the
+#extern-code [*, entry | extra] -> [* | code]
+# The code calling the extern (its arguments on the
 # data stack, as a compiled program calls it; extra: a variadic one's
-# count of extra arguments)
+# count of extra arguments).
 word extern-code
     with e x in
         # (its text as a call in a word, made in a buffer of its own)
@@ -26411,7 +27133,8 @@ word extern-code
     end
 end
 
-# entry extra -- code: extern-code, made once for each
+#extern-code-once [*, entry | extra] -> [* | code]
+# extern-code, made once for each.
 word extern-code-once
     over over 32 shl +
     with e x key in
@@ -26428,7 +27151,8 @@ word extern-code-once
     end
 end
 
-# entry --: the extern's C name, in the text buffer
+#put-symbol-tb [* | entry] -> [*]
+# The extern's C name, in the text buffer.
 word put-symbol-tb
     dup @ swap 8 + @
     with a n in
@@ -26440,8 +27164,9 @@ word put-symbol-tb
     end
 end
 
-# entry --: the extern called at compile time, as l2c calls it: a string
-# (or a token) as the address of its text, nil as 0
+#extern-run [* | entry] -> [*]
+# The extern called at compile time, as l2c calls it: a string
+# (or a token) as the address of its text, nil as 0.
 word extern-run
     dup 40 + @
     with e sig in
@@ -26517,7 +27242,7 @@ end
 # A restore point (48 bytes): its id, stage (1 parse, 2 emit), position,
 # lexeme, line and column.
 
-# stage -- addr n
+#rec-stage-name [* | stage] -> [*, addr | n]
 word rec-stage-name
     dup 3 == if drop "event-dispatch" ret end
     1 == if
@@ -26527,7 +27252,8 @@ word rec-stage-name
     end
 end
 
-# stage -- id: a restore point at the token
+#point-add [* | stage] -> [* | id]
+# A restore point at the token.
 word point-add
     rec-next @ 1 + tok-count @ 1 +
     over over < if
@@ -26591,7 +27317,8 @@ word point-add
     end
 end
 
-# id -- point (0: none)
+#point-find [* | id] -> [* | point]
+# (0: none).
 word point-find
     with id in
         npoints @ 64 > if 64 else npoints @ end
@@ -26606,7 +27333,7 @@ word point-find
     end
 end
 
-# point -- map
+#point-value [* | point] -> [* | map]
 word point-value
     map-make
     with p m in
@@ -26620,7 +27347,8 @@ word point-value
     end
 end
 
-# -- map: the chain's attempt and limit
+#rec-progress [*] -> [* | map]
+# The chain's attempt and limit.
 word rec-progress
     map-make
     dup "attempt" 0 rec-attempt @ map-sput
@@ -26656,7 +27384,8 @@ inline :asm pl-at { lea rax, [rel l2s_vars + 0xf58]
     mov [r12], rax
 } ;        # the place given by compile-time code
 
-# addr n -- value: the decimal digits' value
+#dec-of [*, addr | n] -> [* | value]
+# The decimal digits' value.
 word dec-of
     0
     with a n v in
@@ -26667,8 +27396,9 @@ word dec-of
     end
 end
 
-# diagnostic --: its related places: the compile-time code that raised it
-# (the note told), as l2c's
+#raised-related [* | diagnostic] -> [*]
+# Its related places: the compile-time code that raised it
+# (the note told), as l2c's.
 word raised-related
     dg-xn @ 32 > if dg-xa @ 32 "raised by compile-time code at: " s= else 0 end not if drop ret end
     dg-xa @ 32 + dg-xn @ 32 -
@@ -26703,9 +27433,10 @@ word raised-related
     end
 end
 
-# diagnostic always --: its primary origin, the place of the error reported
+#diag-primary [*, diagnostic | always] -> [*]
+# Its primary origin, the place of the error reported
 # last (as l2c's: spanning its token when it is longer than a character, or
-# always, and then with the offsets of its code points)
+# always, and then with the offsets of its code points).
 word diag-primary
     with d always in
         pl-line @ 0 <= pl-f @ 0 == pl-pn @ 0 == and or if ret end
@@ -26756,7 +27487,8 @@ word diag-primary
     end
 end
 
-# msg stage ca cn ka kn -- map: a diagnostic (msg: a string)
+#diag-make [*, msg, stage, ca, cn, ka | kn] -> [* | map]
+# A diagnostic (msg: a string).
 word diag-make
     map-make
     with m st ca cn ka kn d in
@@ -26779,8 +27511,6 @@ word diag-make
     end
 end
 
-# msg ca cn --: the error being dispatched, as it is printed if a handler
-# fails (pend-buf)
 inline :asm pend-da { lea rax, [rel l2s_vars + 0x9f0]
     sub r12, 8
     mov [r12], rax
@@ -26790,6 +27520,9 @@ inline :asm pend-dn { lea rax, [rel l2s_vars + 0x9f8]
     mov [r12], rax
 } ;      # one for (text, length; 0: none)
 
+#pend-make [*, msg, ca | cn] -> [*]
+# The error being dispatched, as it is printed if a handler
+# fails (pend-buf).
 word pend-make
     dg-n @ dg-errs @ rec-term @ dg-col @ dg-len @ dg-line @ dg-emit @
     with m ca cn sn se st c1 c2 c3 em in
@@ -26810,7 +27543,8 @@ word pend-make
     end
 end
 
-# payload category --: compiler.error.CATEGORY and compiler.error
+#rec-publish [*, payload | category] -> [*]
+# compiler.error.CATEGORY and compiler.error.
 word rec-publish
     ct-cfloor @ ct-op-loc @
     with pl ka fl ol in
@@ -26840,8 +27574,9 @@ word rec-publish-all
     end
 end
 
-# msg stage ca cn ka kn --: an error no handler may resume, dispatched to
-# them (one failing reports it, then its own error)
+#rec-terminal [*, msg, stage, ca, cn, ka | kn] -> [*]
+# An error no handler may resume, dispatched to
+# them (one failing reports it, then its own error).
 word rec-terminal
     with m st ca cn ka kn in
         ev-quiet? if
@@ -26864,8 +27599,9 @@ word rec-terminal
     end
 end
 
-# msg stage ca cn ka kn -- flag: the error dispatched to handlers, and one
-# of them resumed (the caller tries again)
+#recover [*, msg, stage, ca, cn, ka | kn] -> [* | flag]
+# The error dispatched to handlers, and one
+# of them resumed (the caller tries again).
 word recover
     rec-done 1 !
     # (the words compile-time code runs end before an error is dispatched,
@@ -26955,7 +27691,8 @@ word recover-dispatch
     end
 end
 
-# id word-addr word-n --: an integer restore-point id popped
+#cpop-point-id [*, word-addr | word-n] -> [* | id]
+# An integer restore-point id popped.
 word cpop-point-id
     with wa wn in
         cpop
@@ -27043,7 +27780,8 @@ word b-rec-set-limit
     end
 end
 
-# addr n --: diagnostic-FIELD: the field of a diagnostic (nil: none)
+#b-diag-field [*, addr | n] -> [*]
+# diagnostic-FIELD: the field of a diagnostic (nil: none).
 word b-diag-field
     with a n in
         cpop
@@ -27056,9 +27794,10 @@ word b-diag-field
     end
 end
 
-# addr n --: the errors of a source given to ct-definition-register-source
+#rs-check [*, addr | n] -> [*]
+# The errors of a source given to ct-definition-register-source
 # its parse finds at once in l2c (blocks closed wrong, a definition in a
-# definition), at their place in it
+# definition), at their place in it.
 word rs-check
     tok-count @ lex-state
     with ta tn tc c e l d mf t n tl in
@@ -27223,8 +27962,9 @@ word b-register-source
     end
 end
 
-# name --: an unknown word in compile-time code, dispatched (see recover)
-# and looked up again when a handler resumes
+#ct-unknown [* | name] -> [*]
+# An unknown word in compile-time code, dispatched (see recover)
+# and looked up again when a handler resumes.
 word ct-unknown
     with nm in
         ct-tb-n @
@@ -27251,9 +27991,10 @@ word ct-unknown
     end
 end
 
-# ref --: a word a definition calls that is not defined, dispatched (see
+#ref-unknown [* | ref] -> [*]
+# A word a definition calls that is not defined, dispatched (see
 # recover) and looked up again (the definitions registered compiled) when a
-# handler resumes
+# handler resumes.
 word ref-unknown
     with e in
         begin
@@ -27294,7 +28035,8 @@ end
 
 # ---- Diagnostics raised by compile-time code --------------------------------
 
-# k --: the name of a value's kind, as l2c's messages give it
+#kind-text [* | k] -> [*, addr | n]
+# The name of a value's kind, as l2c's messages give it.
 word kind-text
     match
         [0] => "integer" [1] => "string" [2] => "list" [3] => "token" [4] => "syntax"
@@ -27303,7 +28045,8 @@ word kind-text
     end
 end
 
-# word-addr word-n -- msg: a string popped (else an error naming the word)
+#cpop-string-for [*, word-addr | word-n] -> [* | msg]
+# A string popped (else an error naming the word).
 word cpop-string-for
     with wa wn in
         cpop
@@ -27320,8 +28063,9 @@ word cpop-string-for
     end
 end
 
-# sev-addr sev-n code-addr code-n msg --: printed on stderr as
-# "SEV[CODE]: MSG" and recorded (ct-diagnostic-list)
+#diag-record [*, sev-addr, sev-n, code-addr, code-n | msg] -> [*]
+# Printed on stderr as
+# "SEV[CODE]: MSG" and recorded (ct-diagnostic-list).
 word diag-record
     with sa sn ca cn m in
         # (as l2c reports it: at the compile-time op running, in the
@@ -27407,8 +28151,9 @@ word b-diag-note
     end
 end
 
-# file line column -- n: the length of the word at that place of the file
-# (up to white space; at least 1)
+#word-len-at [*, file, line | column] -> [* | n]
+# The length of the word at that place of the file
+# (up to white space; at least 1).
 word word-len-at
     with f ln c in
         f @ @ f @ 8 + @ ln @ source-line if
@@ -27425,7 +28170,8 @@ word word-len-at
     end
 end
 
-# --: the next error's last note: where the compile-time code raising it is
+#raised-note [*] -> [*]
+# The next error's last note: where the compile-time code raising it is.
 word raised-note
     ct-op-loc @ if
         ct-op-loc @ 40 * ct-locs +
@@ -27438,7 +28184,8 @@ word raised-note
     end
 end
 
-# word-addr word-n --: MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)"
+#b-error-at [*, word-addr | word-n] -> [*]
+# MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)".
 word b-error-at
     with wa wn in
         cpop cpop
@@ -27480,12 +28227,14 @@ word b-error-at
     end
 end
 
-# map key-addr key-n -- flag: the map has the string key
+#map-has-key? [*, map, key-addr | key-n] -> [* | flag]
+# The map has the string key.
 word map-has-key?
     map-lookup nip nip
 end
 
-# word-addr word-n -- map: a Diagnostic popped
+#cpop-diag [*, word-addr | word-n] -> [* | map]
+# A Diagnostic popped.
 word cpop-diag
     with wa wn in
         cpop
@@ -27507,7 +28256,8 @@ word cpop-diag
     end
 end
 
-# map addr n -- payload: a string field's text record (0: not a string)
+#map-str-field [*, map, addr | n] -> [* | payload]
+# A string field's text record (0: not a string).
 word map-str-field
     map-lookup drop
     swap 1 == if
@@ -27540,7 +28290,8 @@ word b-diag-raise
     end
 end
 
-# addr n -- flag: a lowercase snake_case category
+#category-ok? [*, addr | n] -> [* | flag]
+# A lowercase snake_case category.
 word category-ok?
     with a n in
         n @ 0 == if
@@ -27573,7 +28324,8 @@ word category-ok?
     end
 end
 
-# kind payload -- flag: a source origin (a map with path and start_line)
+#origin? [*, kind | payload] -> [* | flag]
+# A source origin (a map with path and start_line).
 word origin?
     with k m in
         k @ 8 == if
@@ -27584,7 +28336,8 @@ word origin?
     end
 end
 
-# addr n --: diagnostic-new's error
+#dn-fail [*, addr | n] -> [*]
+# diagnostic-new's error.
 word dn-fail
     with a n in
         ct-tb-n @
@@ -27707,7 +28460,8 @@ end
 # As l2c's: a map of path, start and end (in code points from the text's
 # start), start_line, start_column, end_line and end_column.
 
-# file -- str: the file's path, absolute
+#file-abs-path [* | file] -> [* | str]
+# The file's path, absolute.
 word file-abs-path
     with f in
         ct-tb-n @
@@ -27731,8 +28485,9 @@ word file-abs-path
     end
 end
 
-# addr -- n: the length of an alias's prefix put in the text there (0:
-# none)
+#ains-len [* | addr] -> [* | n]
+# The length of an alias's prefix put in the text there (0:
+# none).
 word ains-len
     with a in
         ains-n @
@@ -27746,9 +28501,10 @@ word ains-len
     end
 end
 
-# text-addr path start end -- map: the origin of bytes start to end of
+#text-origin [*, text-addr, path, start | end] -> [* | map]
+# The origin of bytes start to end of
 # the text (a NUL ends it; an alias's prefix put in it is not counted, as
-# the file has none)
+# the file has none).
 word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     with t path sb eb so eo sl sc el ec off ln col i done in
@@ -27803,8 +28559,9 @@ word text-origin
     end
 end
 
-# file line column -- addr: the byte of the file's text at that line and
-# column (columns in code points; the text's end past it)
+#file-place [*, file, line | column] -> [* | addr]
+# The byte of the file's text at that line and
+# column (columns in code points; the text's end past it).
 word file-place
     with f ln col in
         f @ 40 + @ 1
@@ -27825,7 +28582,8 @@ word file-place
     end
 end
 
-# token -- map: a token value's origin
+#token-origin-map [* | token] -> [* | map]
+# A token value's origin.
 word token-origin-map
     with tv in
         tv @ 48 + @ if
@@ -27966,7 +28724,8 @@ word b-token-chain
     3 cpop-kind drop 2 list-make cpush
 end
 
-# addr n word-addr word-n --: a field of a source origin
+#b-origin-field [*, addr, n, word-addr | word-n] -> [*]
+# A field of a source origin.
 word b-origin-field
     with ka kn wa wn in
         cpop
@@ -27989,7 +28748,8 @@ word b-origin-field
     end
 end
 
-# addr n word-addr word-n --: a field of an expansion frame
+#b-frame-field [*, addr, n, word-addr | word-n] -> [*]
+# A field of an expansion frame.
 word b-frame-field
     with ka kn wa wn in
         cpop
@@ -28037,8 +28797,9 @@ end
 # A definition's handle (kind 11) is its entry.  The words of l2c that take
 # a handle or a name share their work: the flag given says which is popped.
 
-# flag -- entry: the target popped: a definition handle (the flag set) or
-# a name (its definition seen; 0: none)
+#cpop-target [* | flag] -> [* | entry]
+# The target popped: a definition handle (the flag set) or
+# a name (its definition seen; 0: none).
 word cpop-target
     if
         11 cpop-kind
@@ -28047,7 +28808,8 @@ word cpop-target
     end
 end
 
-# addr -- file: the file whose text the address is in (0: none)
+#addr-file [* | addr] -> [* | file]
+# The file whose text the address is in (0: none).
 word addr-file
     with a in
         nfiles @ for
@@ -28061,8 +28823,9 @@ word addr-file
     end
 end
 
-# name-addr -- kind payload: the origin of the keyword before the name,
-# a token compile-time code emitted (nil: none)
+#emitted-def-origin [* | name-addr] -> [*, kind | payload]
+# The origin of the keyword before the name,
+# a token compile-time code emitted (nil: none).
 word emitted-def-origin
     1 -
     with q in
@@ -28091,8 +28854,9 @@ word emitted-def-origin
     end
 end
 
-# addr -- kind payload: the origin of the word of a source's text there
-# (nil: none)
+#src-word-origin [* | addr] -> [*, kind | payload]
+# The origin of the word of a source's text there
+# (nil: none).
 word src-word-origin
     dup addr-file
     with p f in
@@ -28106,8 +28870,9 @@ word src-word-origin
     end
 end
 
-# addr -- flag: in a cimport's declarations (that cimport's then in
-# cimp-a, cimp-e, cimp-ls and cimp-f)
+#in-cimp? [* | addr] -> [* | flag]
+# In a cimport's declarations (that cimport's then in
+# cimp-a, cimp-e, cimp-ls and cimp-f).
 word in-cimp?
     with a in
         a @ cimp-a @ >= a @ cimp-e @ < and if 1 ret end
@@ -28128,8 +28893,9 @@ word in-cimp?
     end
 end
 
-# addr -- addr': where l2c places the byte of a cimport's declarations: on
-# the cimport's line, at its column in its own line
+#cimp-place [* | addr] -> [* | addr']
+# Where l2c places the byte of a cimport's declarations: on
+# the cimport's line, at its column in its own line.
 word cimp-place
     dup
     with a q in
@@ -28138,8 +28904,9 @@ word cimp-place
     end
 end
 
-# addr -- kind payload: the origin of the token there, in a cimport's
-# declarations
+#cimp-origin [* | addr] -> [*, kind | payload]
+# The origin of the token there, in a cimport's
+# declarations.
 word cimp-origin
     0
     with a k in
@@ -28149,7 +28916,8 @@ word cimp-origin
     end
 end
 
-# entry -- kind payload: the origin of the definition's name (nil: none)
+#def-origin [* | entry] -> [*, kind | payload]
+# The origin of the definition's name (nil: none).
 word def-origin
     dup 112 + @ 0x200000 band if
         so-get dup addr-file 1 rot rot
@@ -28235,7 +29003,8 @@ inline :asm rs-nregs { lea rax, [rel l2s_vars + 0xee0]
     mov [r12], rax
 } ;      # (start, length: 16 bytes each, 4096)
 
-# addr n --: a text ct-definition-register-source reads
+#rs-region-add [*, addr | n] -> [*]
+# A text ct-definition-register-source reads.
 word rs-region-add
     rs-regs @ 0 == if 4096 16 * ct-alloc rs-regs swap ! end
     rs-nregs @ 4096 < if
@@ -28249,7 +29018,8 @@ word rs-region-add
     end
 end
 
-# from to n --: n bytes of text moved: the regions in them too
+#rs-moved [*, from, to | n] -> [*]
+# n bytes of text moved: the regions in them too.
 word rs-moved
     with f t n in
         rs-nregs @
@@ -28270,8 +29040,9 @@ word rs-moved
     end
 end
 
-# entry -- flag: a definition compile-time code registered, compiled
-# again after the input (l2c's stands: no events of it again)
+#rs-again? [* | entry] -> [* | flag]
+# A definition compile-time code registered, compiled
+# again after the input (l2c's stands: no events of it again).
 word rs-again?
     dup @ dup sb-pa @ >= swap sb-pe @ < and if drop 1 ret end
     tail-quiet @ if @ rs-region 0 != else drop 0 end
@@ -28288,8 +29059,9 @@ inline :asm sb-pe { lea rax, [rel l2s_vars + 0xfc0]
     mov [r12], rax
 } ;
 
-# addr -- start|0: the start of the text ct-definition-register-source
-# read that holds the address
+#rs-region [* | addr] -> [* | start]
+# start, or 0: the start of the text ct-definition-register-source
+# read that holds the address.
 word rs-region
     rs-nregs @
     with a i in
@@ -28304,7 +29076,8 @@ word rs-region
     end
 end
 
-# entry -- addr n: what l2c calls the definition's kind
+#def-kind-text [* | entry] -> [*, addr | n]
+# What l2c calls the definition's kind.
 word def-kind-text
     with e in
         e @ 32 + @ 5 == e @ 112 + @ 2 band or e @ 32 + @ 1 == or if
@@ -28320,7 +29093,8 @@ word def-kind-text
     end
 end
 
-# entry -- map: the definition's record (as ct-definition-get's)
+#def-record [* | entry] -> [* | map]
+# The definition's record (as ct-definition-get's).
 word def-record
     map-make
     with e m in
@@ -28349,7 +29123,8 @@ word def-record
     end
 end
 
-# flag --: ct-definition-get(-by-name)
+#b-def-get [* | flag] -> [*]
+# ct-definition-get(-by-name).
 word b-def-get
     cpop-target
     dup 0 == if
@@ -28358,8 +29133,9 @@ word b-def-get
     def-record 8 swap cpush 1 cpush-int
 end
 
-# entry -- str: the definition's text, its first token to its end (0:
-# not known)
+#def-source [* | entry] -> [* | str]
+# The definition's text, its first token to its end (0:
+# not known).
 word def-source
     with e in
         e @ 104 + @ 0 == if
@@ -28380,7 +29156,8 @@ word def-source
     end
 end
 
-# addr floor -- addr': the start of the token before addr (not before floor)
+#back-token [*, addr | floor] -> [* | addr']
+# The start of the token before addr (not before floor).
 word back-token
     with p fl in
         while p @ fl @ > if p @ 1 - c@ 32 <= else 0 end do
@@ -28393,7 +29170,8 @@ word back-token
     end
 end
 
-# flag --: ct-definition-source(-by-name)
+#b-def-source [* | flag] -> [*]
+# ct-definition-source(-by-name).
 word b-def-source
     cpop-target
     dup if
@@ -28405,7 +29183,8 @@ word b-def-source
     1 swap cpush 1 cpush-int
 end
 
-# addr n -- count: the definitions of the name not taken away
+#def-count [*, addr | n] -> [* | count]
+# The definitions of the name not taken away.
 word def-count
     over over bucket @ 0
     with a n e c in
@@ -28419,7 +29198,8 @@ word def-count
     end
 end
 
-# word-addr word-n entry --: an error when a pack owns the definition
+#def-owned-check [*, word-addr, word-n | entry] -> [*]
+# An error when a pack owns the definition.
 word def-owned-check
     with wa wn e in
         e @ own-of @ 0 > if
@@ -28434,8 +29214,9 @@ word def-owned-check
     end
 end
 
-# flag entry -- entry: a setter's target (by name: 0 unless the name has
-# one definition)
+#setter-target [*, flag | entry] -> [* | entry]
+# A setter's target (by name: 0 unless the name has
+# one definition).
 word setter-target
     with h e in
         h @ not e @ 0 != and if
@@ -28447,7 +29228,8 @@ word setter-target
     end
 end
 
-# word-addr word-n flag --: ct-definition-set-priority(-by-name)
+#b-def-set-priority [*, word-addr, word-n | flag] -> [*]
+# ct-definition-set-priority(-by-name).
 word b-def-set-priority
     with wa wn h in
         cpop
@@ -28473,7 +29255,8 @@ word b-def-set-priority
     end
 end
 
-# addr n -- bit: a definition flag's bit (0: not one)
+#def-flag-bit [*, addr | n] -> [* | bit]
+# A definition flag's bit (0: not one).
 word def-flag-bit
     with a n in
         a @ n @ "immediate" s= if 1 ret end
@@ -28485,7 +29268,8 @@ word def-flag-bit
     end
 end
 
-# word-addr word-n flag --: ct-definition-set-flags(-by-name)
+#b-def-set-flags [*, word-addr, word-n | flag] -> [*]
+# ct-definition-set-flags(-by-name).
 word b-def-set-flags
     with wa wn h in
         cpop
@@ -28542,7 +29326,8 @@ word b-def-set-flags
     end
 end
 
-# word-addr word-n flag --: ct-definition-set-asm(-by-name)
+#b-def-set-asm [*, word-addr, word-n | flag] -> [*]
+# ct-definition-set-asm(-by-name).
 word b-def-set-asm
     with wa wn h in
         wa @ wn @ cpop-string-for
@@ -28629,7 +29414,8 @@ end
 # The stack effects declared (ct-definition-set-effect): entry, inputs,
 # outputs (-1: nil), 24 bytes each.
 
-# entry -- rec: its declared effect (0: none)
+#effect-of [* | entry] -> [* | rec]
+# Its declared effect (0: none).
 word effect-of
     with e in
         neffs @ for
@@ -28643,7 +29429,8 @@ word effect-of
     end
 end
 
-# word-addr word-n -- n: an effect's count popped (nil: -1)
+#cpop-effect-count [*, word-addr | word-n] -> [* | n]
+# An effect's count popped (nil: -1).
 word cpop-effect-count
     with wa wn in
         cpop
@@ -28663,7 +29450,8 @@ word cpop-effect-count
     end
 end
 
-# entry -- flag: a word or an :asm word
+#def-has-code? [* | entry] -> [* | flag]
+# A word or an :asm word.
 word def-has-code?
     with e in
         e @ 32 + @ dup 0 == swap 2 == or e @ 32 + @ 6 == or e @ 112 + @ 2 band not and
@@ -28715,7 +29503,8 @@ end
 # it), besides the current one and the input's end.  A state kept (96
 # bytes): the position, the reader's state (as lex-state) and at-end.
 
-# --: the reader's state kept, at its position
+#pos-save [*] -> [*]
+# The reader's state kept, at its position.
 word pos-save
     poss nposs @ 255 band 96 * +
     with p in
@@ -28729,7 +29518,8 @@ word pos-save
     end
 end
 
-# n --: the reader put back in the state kept n-th
+#pos-load [* | n] -> [*]
+# The reader put back in the state kept n-th.
 word pos-load
     poss swap 255 band 96 * +
     with p in
@@ -28740,7 +29530,8 @@ word pos-load
     end
 end
 
-# pos -- flag: the reader put back at that position (a state kept there)
+#pos-restore [* | pos] -> [* | flag]
+# The reader put back at that position (a state kept there).
 word pos-restore
     nposs @ 1 - nposs @ 256 -
     with q i lo in
@@ -28761,7 +29552,8 @@ word pos-restore
     end
 end
 
-# word-addr word-n pos --: the reader moved to the position
+#pos-move [*, word-addr, word-n | pos] -> [*]
+# The reader moved to the position.
 word pos-move
     tok-count @
     with wa wn q old in
@@ -28795,7 +29587,8 @@ word b-set-pos
     end
 end
 
-# -- kind payload: the token last read (nil: none)
+#last-token-value [*] -> [*, kind | payload]
+# The token last read (nil: none).
 word last-token-value
     tok-len @ 0 == if
         7 0 ret
@@ -28813,8 +29606,9 @@ word b-checkpoint
     end
 end
 
-# word-addr word-n key-addr key-n type-addr type-n -- n: the integer of a
-# map's key, the map popped (else an error naming the word and the type)
+#cpop-map-int [*, word-addr, word-n, key-addr, key-n, type-addr | type-n] -> [* | n]
+# The integer of a
+# map's key, the map popped (else an error naming the word and the type).
 word cpop-map-int
     with wa wn ka kn ta tn in
         cpop
@@ -28866,8 +29660,9 @@ word b-session-begin
     8 swap cpush
 end
 
-# word-addr word-n -- session: the session popped, if it is the innermost
-# (0: not)
+#cpop-session [*, word-addr | word-n] -> [* | session]
+# The session popped, if it is the innermost
+# (0: not).
 word cpop-session
     "parser-session" "ParserSession" cpop-map-int
     with id in
@@ -28903,7 +29698,8 @@ word b-session-rollback
     1 cpush-int
 end
 
-# word-addr word-n -- pos: a position popped, inside the input
+#cpop-position [*, word-addr | word-n] -> [* | pos]
+# A position popped, inside the input.
 word cpop-position
     with wa wn in
         cpop
@@ -28931,8 +29727,9 @@ word cpop-position
     end
 end
 
-# lo hi -- list: the tokens from position lo to hi (the reader left where
-# it is): those read from the log, the rest read ahead
+#tokens-between [*, lo | hi] -> [* | list]
+# The tokens from position lo to hi (the reader left where
+# it is): those read from the log, the rest read ahead.
 word tokens-between
     flush-direct
     over tok-logged? if
@@ -28979,8 +29776,9 @@ word tokens-between
     tokens-ahead
 end
 
-# lo hi -- list: the tokens from position lo to hi read again (from where
-# the reader was at lo) or ahead
+#tokens-ahead [*, lo | hi] -> [* | list]
+# The tokens from position lo to hi read again (from where
+# the reader was at lo) or ahead.
 word tokens-ahead
     tok-count @ lex-state at-end @ list-make
     with lo hi tc c e l d mf t n tl ae out in
@@ -29028,7 +29826,8 @@ end
 
 # ---- Macro context ----------------------------------------------------------
 
-# entry --: a macro starts: its name, definition and call site (the token)
+#ctx-push [* | entry] -> [*]
+# A macro starts: its name, definition and call site (the token).
 word ctx-push
     map-make
     with e m in
@@ -29065,7 +29864,8 @@ end
 # As l2c's: tokens of their own wherever they are (by default ( ) { } ; , [
 # ]), tried longest first.  nseps -1: the default ones.
 
-# -- n: the length of the separator at the input (0: none)
+#sep-len [*] -> [* | n]
+# The length of the separator at the input (0: none).
 word sep-len
     nseps @ 0 < if
         peek single? ret
@@ -29083,7 +29883,8 @@ word sep-len
     0
 end
 
-# -- list: the separators, as set
+#seps-list [*] -> [* | list]
+# The separators, as set.
 word seps-list
     list-make
     nseps @ 0 < if
@@ -29104,7 +29905,8 @@ word b-tokenizer-get-config
     8 swap cpush
 end
 
-# addr n --: ct-tokenizer-set-config's error
+#tsc-fail [*, addr | n] -> [*]
+# ct-tokenizer-set-config's error.
 word tsc-fail
     with a n in
         ct-tb-n @
@@ -29240,6 +30042,7 @@ word b-tokenizer-run
     end
 end
 
+#b-meta-source [*] -> [*]
 # __meta-runtime-source [* | name] -> [*, source | length] ("" 0: none)
 word b-meta-source
     "meta-runtime-get-source" cpop-string-for str-text find-name
@@ -29290,7 +30093,8 @@ end
 
 # ---- l2c's options for checks at run time and for eval ----------------------
 
-# addr n --: an option starting with --
+#long-option [*, addr | n] -> [*]
+# An option starting with --.
 word long-option
     with a n in
         a @ n @ long-option? not if
@@ -29303,7 +30107,8 @@ word long-option
     end
 end
 
-# addr n -- flag: an option of l2c's taking a value (the next argument)
+#value-option? [*, addr | n] -> [* | flag]
+# An option of l2c's taking a value (the next argument).
 word value-option?
     with a n in
         a @ n @ "--error-limit" s= a @ n @ "--ct-max-depth" s= or
@@ -29319,7 +30124,8 @@ word value-option?
     end
 end
 
-# addr n -- value: an option's value, a count (0 or more)
+#option-count [*, addr | n] -> [* | value]
+# An option's value, a count (0 or more).
 word option-count
     tok @ tok-len @
     with a n ot on in
@@ -29336,7 +30142,8 @@ word option-count
     end
 end
 
-# opt-addr opt-n value-addr value-n --: an option's value taken
+#long-value [*, opt-addr, opt-n, value-addr | value-n] -> [*]
+# An option's value taken.
 word long-value
     with oa on va vn in
         oa @ on @ "--explain" s= if va @ vn @ explain end
@@ -29393,7 +30200,8 @@ word long-value
     end
 end
 
-# addr n -- flag: an option starting with -- set, if l2s takes it
+#long-option? [*, addr | n] -> [* | flag]
+# An option starting with -- set, if l2s takes it.
 word long-option?
     with a n in
         # (--NAME=VALUE: an option taking a value)
@@ -29480,7 +30288,8 @@ word long-option?
     end
 end
 
-# addr n -- in: the inputs a stack effect's side counts (-1: "...")
+#fx-side-count [*, addr | n] -> [* | in]
+# The inputs a stack effect's side counts (-1: "...").
 word fx-side-count
     0
     with s n c in
@@ -29520,8 +30329,9 @@ word fx-side-count
     end
 end
 
-# addr n -- in found: the inputs of a stack effect written in a line's
-# comment (after its first #), its sides in brackets around ->
+#fx-comment-line [*, addr | n] -> [*, in | found]
+# The inputs of a stack effect written in a line's
+# comment (after its first #), its sides in brackets around ->.
 word fx-comment-line
     with s n in
         0
@@ -29577,8 +30387,9 @@ word fx-comment-line
     end
 end
 
-# addr n -- flag: a line of definition modifiers (inline, preserve,
-# runtime, priority N)
+#fx-modifier-line? [*, addr | n] -> [* | flag]
+# A line of definition modifiers (inline, preserve,
+# runtime, priority N).
 word fx-modifier-line?
     0 0
     with s n i items in
@@ -29628,7 +30439,8 @@ word fx-modifier-line?
     end
 end
 
-# addr n p-addr p-n -- flag: the text starts with p
+#text-starts? [*, addr, n, p-addr | p-n] -> [* | flag]
+# The text starts with p.
 word text-starts?
     with a n pa pn in
         pn @ n @ > if
@@ -29638,7 +30450,8 @@ word text-starts?
     end
 end
 
-# addr n -- flag: a "#NAME [" header line
+#fx-header-line? [*, addr | n] -> [* | flag]
+# A "#NAME [" header line.
 word fx-header-line?
     with s n in
         0
@@ -29669,8 +30482,9 @@ word fx-header-line?
     end
 end
 
-# kw -- needs: the inputs of the definition the keyword at kw starts, from
-# its effect comment (on its line or in the comment block above; 0: none)
+#fx-needs [* | kw] -> [* | needs]
+# The inputs of the definition the keyword at kw starts, from
+# its effect comment (on its line or in the comment block above; 0: none).
 word fx-needs
     file @
     with kw f in
@@ -29744,8 +30558,9 @@ end
 
 # The checks at a word's start and its returns.
 
-# entry --: a word's checks on entry (its label written; kw-addr is where
-# its name is in the source)
+#checks-enter [* | entry] -> [*]
+# A word's checks on entry (its label written; kw-addr is where
+# its name is in the source).
 word checks-enter
     with e in
         e @ @ e @ 8 + @ "_start" s= if
@@ -29773,7 +30588,8 @@ word checks-enter
     end
 end
 
-# --: a return from the word (with --check-rstack, its return stack checked)
+#checks-ret [*] -> [*]
+# A return from the word (with --check-rstack, its return stack checked).
 word checks-ret
     rs-on @ if
         "    cmp r13, [rsp]" say
@@ -29782,7 +30598,8 @@ word checks-ret
     end
 end
 
-# entry --: after the word: where its failed checks go
+#checks-leave [* | entry] -> [*]
+# After the word: where its failed checks go.
 word checks-leave
     with e in
         rs-on @ if
@@ -29800,7 +30617,8 @@ word checks-leave
     end
 end
 
-# entry --: "db" the name's bytes and 10
+#put-name-db [* | entry] -> [*]
+# "db" the name's bytes and 10.
 word put-name-db
     "    db " type
     dup @ swap 8 + @
@@ -29812,7 +30630,8 @@ word put-name-db
     "10" say
 end
 
-# --: the routines of the checks, in the program's text
+#put-check-routines [*] -> [*]
+# The routines of the checks, in the program's text.
 word put-check-routines
     rs-used @ if
         rt-rstack-fail
@@ -29841,7 +30660,8 @@ word put-check-routines
     end
 end
 
-# --: at the start: the guard pages and the crash handler installed
+#put-start-checks [*] -> [*]
+# At the start: the guard pages and the crash handler installed.
 word put-start-checks
     opt-sg @ if
         "    lea rdi, [rel dstack_guard]" say
@@ -29860,8 +30680,9 @@ word put-start-checks
     end
 end
 
-# --: --profile's start: l2prof.out gets the address the program runs at
-# (8 bytes) each millisecond of its CPU time (a SIGPROF timer), as l2c's
+#put-profile-routine [*] -> [*]
+# --profile's start: l2prof.out gets the address the program runs at
+# (8 bytes) each millisecond of its CPU time (a SIGPROF timer), as l2c's.
 word put-profile-routine
     "__l2_install_profiler:" say
     "    lea rdi, [rel __l2_prof_path]" say
@@ -29911,13 +30732,15 @@ word put-profile-routine
     "    db \"l2prof.out\", 0" say
 end
 
-# -- n: the bytes of --coverage's counters (whole pages; one more for the
-# points of the words main does not reach)
+#cov-size [*] -> [* | n]
+# The bytes of --coverage's counters (whole pages; one more for the
+# points of the words main does not reach).
 word cov-size cv-kept @ 1 + 4095 + 4096 / 1 max 4096 * end
 
-# --: each point's byte: in order, those of the words main reaches (the
+#cov-places [*] -> [*]
+# Each point's byte: in order, those of the words main reaches (the
 # others, left out of the .covmap as l2c leaves the words out, share the
-# byte after them)
+# byte after them).
 word cov-places
     mark-reached
     0
@@ -29943,8 +30766,9 @@ word cov-places
     end
 end
 
-# --: --coverage's start: l2cov.out made the size of the counters and
-# mapped over them, as l2c's
+#put-coverage-routine [*] -> [*]
+# --coverage's start: l2cov.out made the size of the counters and
+# mapped over them, as l2c's.
 word put-coverage-routine
     cov-places
     "__l2_install_coverage:" say
@@ -29977,7 +30801,8 @@ word put-coverage-routine
     "    db \"l2cov.out\", 0" say
 end
 
-# --: OUTPUT.covmap: --coverage's points (path, line, word a line)
+#write-covmap [*] -> [*]
+# OUTPUT.covmap: --coverage's points (path, line, word a line).
 word write-covmap
     ct-tb-n @
     with s in
@@ -30001,7 +30826,8 @@ word write-covmap
     end
 end
 
-# entry -- addr n: the text of the label written for the definition
+#label-text [* | entry] -> [*, addr | n]
+# The text of the label written for the definition.
 word label-text
     obuf @ swap 88 + @ +
     0
@@ -30013,8 +30839,9 @@ word label-text
     end
 end
 
-# -- arr n: the entries with code (their labels written), in the order of
-# their code
+#coded-entries [*] -> [*, arr | n]
+# The entries with code (their labels written), in the order of
+# their code.
 word coded-entries
     nwords @ 8 * ct-alloc 0
     with arr n in
@@ -30046,8 +30873,9 @@ word coded-entries
     end
 end
 
-# --: the crash handler's messages and its table of the words' code
-# (their labels, in order, and names)
+#put-crash-data [*] -> [*]
+# The crash handler's messages and its table of the words' code
+# (their labels, in order, and names).
 word put-crash-data
     rt-crash-messages
     coded-entries
@@ -30084,7 +30912,8 @@ word put-crash-data
     end
 end
 
-# addr n --: "db" the bytes
+#put-db-bytes [*, addr | n] -> [*]
+# "db" the bytes.
 word put-db-bytes
     "db " type
     with a n in
@@ -30098,7 +30927,8 @@ word put-db-bytes
     nl
 end
 
-# -- arr n: the definitions in force (one of each name, not _start), by name
+#live-entries [*] -> [*, arr | n]
+# The definitions in force (one of each name, not _start), by name.
 word live-entries
     nwords @ 8 * ct-alloc 0
     with arr n in
@@ -30152,7 +30982,8 @@ word live-entries
     end
 end
 
-# -- arr n: those of them with code
+#coded-live [*] -> [*, arr | n]
+# Those of them with code.
 word coded-live
     live-entries
     0
@@ -30170,7 +31001,8 @@ word coded-live
     end
 end
 
-# --: l2_word_table: the count, then (name, its length, its code) by name
+#put-word-table [*] -> [*]
+# l2_word_table: the count, then (name, its length, its code) by name.
 word put-word-table
     coded-live
     with arr n in
@@ -30195,7 +31027,8 @@ word put-word-table
     end
 end
 
-# addr n --: "db" the bytes and 0
+#put-db-bytes0 [*, addr | n] -> [*]
+# "db" the bytes and 0.
 word put-db-bytes0
     "db " type
     with a n in
@@ -30206,8 +31039,9 @@ word put-db-bytes0
     "0" say
 end
 
-# --: --source-embed: the input's text (l2_source_embed) and the catalog of
-# the definitions' sources (l2_source_catalog)
+#put-source-embed [*] -> [*]
+# --source-embed: the input's text (l2_source_embed) and the catalog of
+# the definitions' sources (l2_source_catalog).
 word put-source-embed
     "section .data" say
     "global l2_source_embed" say
@@ -30278,7 +31112,8 @@ word put-source-embed
     end
 end
 
-# addr n --: the bytes and 0, 32 to a "db" line
+#put-db32 [*, addr | n] -> [*]
+# The bytes and 0, 32 to a "db" line.
 word put-db32
     with a n in
         0
@@ -30302,7 +31137,8 @@ end
 
 # ---- Libraries (--artifact other than exe, --c-abi) ----------------------
 
-# addr n --: --artifact's kind (a library unless exe)
+#set-artifact [*, addr | n] -> [*]
+# --artifact's kind (a library unless exe).
 word set-artifact
     with a n in
         a @ n @ "exe" s= if
@@ -30321,8 +31157,9 @@ word set-artifact
     end
 end
 
-# addr n -- addr' n': the name as C takes it (a character it does not take
-# as _, and _ before a leading digit), in the pool
+#c-abi-name [*, addr | n] -> [*, addr' | n']
+# The name as C takes it (a character it does not take
+# as _, and _ before a leading digit), in the pool.
 word c-abi-name
     pool-free @
     with a n start in
@@ -30340,7 +31177,7 @@ word c-abi-name
     end
 end
 
-# c -- flag
+#c-ident-char? [* | c] -> [* | flag]
 word c-ident-char?
     dup 'a' >= over 'z' <= and
     over 'A' >= 2 pick 'Z' <= and or
@@ -30348,9 +31185,10 @@ word c-ident-char?
     swap '_' == or
 end
 
-# -- arr n: the words a library exports, in the order of their code: the
+#exported-entries [*] -> [*, arr | n]
+# The words a library exports, in the order of their code: the
 # definitions in force with code (an inline one only if preserved), not
-# immediate
+# immediate.
 word exported-entries
     coded-entries
     0
@@ -30372,7 +31210,8 @@ word exported-entries
     end
 end
 
-# addr n --: the bytes as two hex digits each
+#put-hex-bytes [*, addr | n] -> [*]
+# The bytes as two hex digits each.
 word put-hex-bytes
     with a n in
         n @ for
@@ -30382,8 +31221,9 @@ word put-hex-bytes
     end
 end
 
-# --: l2c's SysV wrapper of each exported word, l2_NAME(argc, ...), and
-# their C declarations (for the header)
+#put-sysv-wrappers [*] -> [*]
+# l2c's SysV wrapper of each exported word, l2_NAME(argc, ...), and
+# their C declarations (for the header).
 word put-sysv-wrappers
     exported-entries
     with arr n in
@@ -30460,7 +31300,8 @@ word put-sysv-wrappers
     end
 end
 
-# addr n arr k -- flag: the name is one of the k (address, length) pairs
+#name-in? [*, addr, n, arr | k] -> [* | flag]
+# The name is one of the k (address, length) pairs.
 word name-in?
     with a n arr k in
         k @ for
@@ -30472,8 +31313,9 @@ word name-in?
     end
 end
 
-# entry addr n --: l2_NAME: the arguments pushed, the word called, its top
-# returned
+#put-sysv-wrapper [*, entry, addr | n] -> [*]
+# l2_NAME: the arguments pushed, the word called, its top
+# returned.
 word put-sysv-wrapper
     with e ca cn in
         "global l2_" type ca @ cn @ type nl
@@ -30521,7 +31363,8 @@ word put-sysv-wrapper
     end
 end
 
-# --: the C header of the wrappers, next to the output (its suffix .h)
+#write-c-header [*] -> [*]
+# The C header of the wrappers, next to the output (its suffix .h).
 word write-c-header
     out-path @ dup strlen
     with pa pn in
@@ -30580,7 +31423,8 @@ word write-c-header
     end
 end
 
-# --: the input's stem, as C takes it, in capitals
+#put-guard [*] -> [*]
+# The input's stem, as C takes it, in capitals.
 word put-guard
     0 files entry dup @ swap 8 + @
     with a n in
@@ -30619,8 +31463,9 @@ word put-guard
     end
 end
 
-# --: the program assembled and linked, as 1 asm-tmp (for --ct-run-main
-# and --leak-check)
+#build-program [*] -> [*]
+# The program assembled and linked, as 1 asm-tmp (for --ct-run-main
+# and --leak-check).
 word build-program
     0 asm-tmp drop 0x241 0x180 syscall.open
     dup 0 < if
@@ -30644,10 +31489,8 @@ word build-program
     end
 end
 
-# fd -- status: --ct-run-main: the program assembled, linked and run, its
-# output to fd, as l2c runs main (in a process of its own, as the program
-# runs); its exit status
-# --: the --ct-argv arguments, for the program --ct-run-main runs
+#tb-ct-argv [*] -> [*]
+# The --ct-argv arguments, for the program --ct-run-main runs.
 word tb-ct-argv
     1
     with i in
@@ -30666,9 +31509,10 @@ word tb-ct-argv
     end
 end
 
-# -- addr: the program's argv[0] (a C string), as l2c's cli_run_argv0
+#run-argv0 [*] -> [* | addr]
+# The program's argv[0] (a C string), as l2c's cli_run_argv0
 # names it: the output's path (a.out when none was given), ./ before a
-# relative one, and one under the working directory relative to it
+# relative one, and one under the working directory relative to it.
 word run-argv0
     out-path @ dup 0 == if drop "a.out" c-string drop end
     dup strlen
@@ -30699,7 +31543,8 @@ word run-argv0
     end
 end
 
-# dst -- n: the --ct-argv arguments (C strings) stored at dst, their count
+#ct-argv-list [* | dst] -> [* | n]
+# The --ct-argv arguments (C strings) stored at dst, their count.
 word ct-argv-list
     1 0
     with dst i k in
@@ -30721,8 +31566,9 @@ word ct-argv-list
     end
 end
 
-# -- entry: the definition the program starts at (its own _start when it
-# defines one, else main)
+#run-entry [*] -> [* | entry]
+# The definition the program starts at (its own _start when it
+# defines one, else main).
 word run-entry
     "_start" tok-len swap ! tok swap !
     find-word dup 0 == if
@@ -30730,9 +31576,10 @@ word run-entry
     end
 end
 
-# fd -- status: the program built and run, its output to fd, as l2c runs
+#run-program [* | fd] -> [* | status]
+# The program built and run, its output to fd, as l2c runs
 # main (argv[0] l2c's name for it, then the --ct-argv arguments); not run
-# when a compile-time directive ran its start already, as l2c's
+# when a compile-time directive ran its start already, as l2c's.
 word run-program
     with fd in
         run-entry dup 0 != swap ct-ran-entry @ == and if
@@ -30779,10 +31626,12 @@ end
 # mapped and the descriptors still open (past 2) are reported with the words
 # that made them, as l2c reports them.
 
-# n -- addr: n bytes of zeros (ct-alloc's memory is fresh)
+#lk-alloc [* | n] -> [* | addr]
+# n bytes of zeros (ct-alloc's memory is fresh).
 word lk-alloc ct-alloc end
 
-# value --: as hex
+#tb-hex [* | value] -> [*]
+# As hex.
 word tb-hex
     dup 15 > if
         dup 4 shr tb-hex
@@ -30790,12 +31639,14 @@ word tb-hex
     15 band hex-digit tb-byte
 end
 
-# addr -- n: the 2 and 4 bytes at addr, little-endian
+#u16@ [* | addr] -> [* | n]
+# The 2 and 4 bytes at addr, little-endian.
 word u16@ dup c@ swap 1 + c@ 8 shl bor end
 word u32@ dup u16@ swap 2 + u16@ 16 shl bor end
 
-# addr -- flag: in the program's code (a range of lk-rng: start, end, file
-# offset)
+#lk-own? [* | addr] -> [* | flag]
+# In the program's code (a range of lk-rng: start, end, file
+# offset).
 word lk-own?
     with a in
         lk-nrng @ for
@@ -30808,8 +31659,9 @@ word lk-own?
     end
 end
 
-# --: the executable's code ranges, from its program headers, and its file
-# in memory (lk-file)
+#lk-load-exe [*] -> [*]
+# The executable's code ranges, from its program headers, and its file
+# in memory (lk-file).
 word lk-load-exe
     1 asm-tmp drop 0 0 syscall.open
     dup 0 < if
@@ -30846,8 +31698,9 @@ word lk-load-exe
     end
 end
 
-# addr -- addr' flag: the bytes of the program's code at a run-time address,
-# in lk-file
+#lk-code [* | addr] -> [*, addr' | flag]
+# The bytes of the program's code at a run-time address,
+# in lk-file.
 word lk-code
     with a in
         lk-nrng @ for
@@ -30862,9 +31715,10 @@ word lk-code
     end
 end
 
-# -- site: the call site of the system call stopped at: rip, then the
+#lk-site [*] -> [* | site]
+# The call site of the system call stopped at: rip, then the
 # values of the 1024 bytes above rsp that are addresses in the program's
-# code (an array: its length, then them)
+# code (an array: its length, then them).
 word lk-site
     lk-regs @
     with rg in
@@ -30895,7 +31749,7 @@ end
 
 # ---- The ledger of regions (start, length, site: 24 bytes each)
 
-# start len site --
+#lk-add [*, start, len | site] -> [*]
 word lk-add
     lk-nmreg @ 65536 >= if
         "--leak-check: too many regions mapped" l2s-die
@@ -30907,9 +31761,10 @@ word lk-add
     lk-nmreg lk-nmreg @ 1 + !
 end
 
-# lo length -- covered site: [lo, lo + length in pages) taken out of the
+#lk-release [*, lo | length] -> [*, covered | site]
+# [lo, lo + length in pages) taken out of the
 # regions it overlaps (what is left of each kept); the bytes it covered,
-# and the site of the lowest region
+# and the site of the lowest region.
 word lk-release
     over swap 4095 + 4096 / 4096 * +
     0 -1 0 0 lk-nmreg @
@@ -30942,7 +31797,8 @@ word lk-release
     end
 end
 
-# text-addr text-n site list count-var --: an anomaly (its text, site)
+#lk-anomaly [*, text-addr, text-n, site, list | count-var] -> [*]
+# An anomaly (its text, site).
 word lk-anomaly
     with ta tn si list cv in
         cv @ @ 4096 < if
@@ -30953,7 +31809,8 @@ word lk-anomaly
     end
 end
 
-# start -- addr n: the text from start on (taken back)
+#lk-text [* | start] -> [*, addr | n]
+# The text from start on (taken back).
 word lk-text
     with s in
         ct-tb s @ + ct-tb-n @ s @ - ct-str str-text
@@ -30961,7 +31818,7 @@ word lk-text
     end
 end
 
-# length result site --
+#lk-mmap [*, length, result | site] -> [*]
 word lk-mmap
     lk-cnt @ dup @ 1 + !
     with ln res si in
@@ -30973,7 +31830,7 @@ word lk-mmap
     end
 end
 
-# addr length result site --
+#lk-munmap [*, addr, length, result | site] -> [*]
 word lk-munmap
     lk-cnt @ 8 + dup @ 1 + !
     with ad ln res si in
@@ -30991,7 +31848,7 @@ word lk-munmap
     end
 end
 
-# old len new-len result site --
+#lk-mremap [*, old, len, new-len, result | site] -> [*]
 word lk-mremap
     lk-cnt @ 16 + dup @ 1 + !
     with old oln nln res si in
@@ -31026,7 +31883,7 @@ end
 # ---- The ledger of descriptors (fd, how as addr and length, site: 32
 # bytes each), and those the program was started with (lk-inh)
 
-# fd --
+#lk-inh-drop [* | fd] -> [*]
 word lk-inh-drop
     0
     with fd k in
@@ -31043,7 +31900,8 @@ word lk-inh-drop
     end
 end
 
-# fd -- index: in lk-fds (-1: not there)
+#lk-fd-index [* | fd] -> [* | index]
+# In lk-fds (-1: not there).
 word lk-fd-index
     with fd in
         lk-nfds @ for
@@ -31057,7 +31915,7 @@ word lk-fd-index
     end
 end
 
-# index --
+#lk-fd-remove [* | index] -> [*]
 word lk-fd-remove
     with i in
         lk-fds @ i @ 32 * + dup 32 + swap lk-nfds @ i @ - 1 - 32 * copy-bytes
@@ -31065,7 +31923,7 @@ word lk-fd-remove
     end
 end
 
-# fd how-addr how-n site --
+#lk-fd-open [*, fd, how-addr, how-n | site] -> [*]
 word lk-fd-open
     with fd ha hn si in
         fd @ 0 < if
@@ -31083,7 +31941,7 @@ word lk-fd-open
     end
 end
 
-# fd how-addr how-n site --
+#lk-fd-replace [*, fd, how-addr, how-n | site] -> [*]
 word lk-fd-replace
     with fd ha hn si in
         fd @ 0 < if
@@ -31100,7 +31958,7 @@ word lk-fd-replace
     end
 end
 
-# fd result site --
+#lk-fd-close [*, fd, result | site] -> [*]
 word lk-fd-close
     with fd res si in
         res @ -9 == if
@@ -31121,7 +31979,7 @@ word lk-fd-close
     end
 end
 
-# first last result --
+#lk-fd-close-range [*, first, last | result] -> [*]
 word lk-fd-close-range
     with first last res in
         res @ 0 != if
@@ -31155,7 +32013,8 @@ word lk-fd-close-range
     end
 end
 
-# nr -- addr n: the name of a call that opens a descriptor (0 0: none)
+#lk-opener [* | nr] -> [*, addr | n]
+# The name of a call that opens a descriptor (0 0: none).
 word lk-opener
     match
         [2] => "open" [257] => "openat" [437] => "openat2" [85] => "creat" [41] => "socket"
@@ -31168,14 +32027,15 @@ word lk-opener
     end
 end
 
-# nr -- flag
+#lk-traced? [* | nr] -> [* | flag]
 word lk-traced?
     dup 9 == over 11 == or over 25 == or over 3 == or over 33 == or over 292 == or over 72 == or
     over 436 == or over 22 == or over 293 == or over 53 == or
     swap lk-opener drop 0 != or
 end
 
-# nr a0 a1 a2 a3 result site --: a call made, in the ledgers
+#lk-record [*, nr, a0, a1, a2, a3, result | site] -> [*]
+# A call made, in the ledgers.
 word lk-record
     with nr a0 a1 a2 a3 res si in
         nr @ 9 == if a1 @ res @ si @ lk-mmap ret end
@@ -31221,10 +32081,11 @@ end
 
 # ---- Naming call sites: the program's functions (from nm), by address
 
-# addr n -- addr' n': a word's name from its label, as l2c's lk_demangle
+#lk-demangle [*, addr | n] -> [*, addr' | n']
+# A word's name from its label, as l2c's lk_demangle
 # (w_, or a renamed definition's ? and a letter, taken off; a _ before a
 # digit too; _ and two lowercase hex digits of a byte not a letter, digit or
-# _ undone); another label as it is
+# _ undone); another label as it is.
 word lk-demangle
     with a n in
         n @ 2 > if a @ 2 "w_" s= else 0 end
@@ -31273,17 +32134,19 @@ word lk-demangle
     end
 end
 
-# c -- flag: 0-9 or a-f
+#lower-hex? [* | c] -> [* | flag]
+# 0-9 or a-f.
 word lower-hex?
     dup '0' >= over '9' <= and swap dup 'a' >= swap 'f' <= and or
 end
 
-# c -- flag
+#alpha? [* | c] -> [* | flag]
 word alpha?
     dup 'a' >= over 'z' <= and swap dup 'A' >= swap 'Z' <= and or
 end
 
-# c -- value: a hex digit's
+#hex-value [* | c] -> [* | value]
+# A hex digit's.
 word hex-value
     dup '9' <= if
         '0' - ret
@@ -31294,8 +32157,9 @@ word hex-value
     'A' - 10 +
 end
 
-# --: lk-fn: the program's functions, ascending (address, name address,
-# name length)
+#lk-load-names [*] -> [*]
+# lk-fn: the program's functions, ascending (address, name address,
+# name length).
 word lk-load-names
     lk-fnn 0 !
     ct-tb-n @
@@ -31335,8 +32199,9 @@ word lk-load-names
     end
 end
 
-# addr n --: an nm line, "address type label": a function kept (t or T, not
-# a local label of nasm's, one of l2s's branch labels or a callback's entry)
+#lk-nm-line [*, addr | n] -> [*]
+# An nm line, "address type label": a function kept (t or T, not
+# a local label of nasm's, one of l2s's branch labels or a callback's entry).
 word lk-nm-line
     with a n in
         0 0
@@ -31384,7 +32249,8 @@ word lk-nm-line
     end
 end
 
-# addr -- index: the function at addr (-1: before the first)
+#lk-function [* | addr] -> [* | index]
+# The function at addr (-1: before the first).
 word lk-function
     0 lk-fnn @
     with a lo hi in
@@ -31400,10 +32266,11 @@ word lk-function
     end
 end
 
-# index -- addr n
+#lk-fname [* | index] -> [*, addr | n]
 word lk-fname 24 * lk-fn @ + 8 + dup @ swap 8 + @ end
 
-# site -- addr n: "word <- caller <- ..." ("" when unknown)
+#lk-resolve [* | site] -> [*, addr | n]
+# "word <- caller <- ..." ("" when unknown).
 word lk-resolve
     with si in
         si @ 0 == if "" ret end
@@ -31476,7 +32343,7 @@ end
 # first (group: kind addr, n, site addr, n, count, sum, first addr, first
 # size, fds list address, its count: 80 bytes)
 
-# kind-a kind-n site-a site-n -- group
+#lk-group [*, kind-a, kind-n, site-a | site-n] -> [* | group]
 word lk-group
     with ka kn sa sn in
         lk-ngrp @ for
@@ -31494,12 +32361,14 @@ word lk-group
     end
 end
 
-# addr n fd --: the text written to fd
+#lk-write [*, addr, n | fd] -> [*]
+# The text written to fd.
 word lk-write
     rot rot write-all
 end
 
-# fd --: the groups' lines (fds: as descriptors), the 12 biggest
+#lk-print-details [* | fd] -> [*]
+# The groups' lines (fds: as descriptors), the 12 biggest.
 word lk-print-details
     with fd in
         # (stable, by count, biggest first)
@@ -31564,7 +32433,8 @@ word lk-print-details
     end
 end
 
-# group --: its descriptors, 8 at most, ", " between
+#lk-fd-list [* | group] -> [*]
+# Its descriptors, 8 at most, ", " between.
 word lk-fd-list
     with g in
         g @ 72 + @ 8 min for
@@ -31576,8 +32446,9 @@ word lk-fd-list
     end
 end
 
-# -- flag: the regions still mapped and the anomalies, reported (to stderr
-# when there are, else to stdout)
+#lk-report-maps [*] -> [* | flag]
+# The regions still mapped and the anomalies, reported (to stderr
+# when there are, else to stdout).
 word lk-report-maps
     0
     with bytes in
@@ -31619,7 +32490,8 @@ word lk-report-maps
     end
 end
 
-# count list --: anomalies into groups, as "anomaly:" and their text
+#lk-group-anomalies [*, count | list] -> [*]
+# Anomalies into groups, as "anomaly:" and their text.
 word lk-group-anomalies
     with cnt list in
         cnt @ for
@@ -31634,7 +32506,8 @@ word lk-group-anomalies
     end
 end
 
-# -- flag: the descriptors still open (past 2) and the anomalies, reported
+#lk-report-fds [*] -> [* | flag]
+# The descriptors still open (past 2) and the anomalies, reported.
 word lk-report-fds
     0
     with leaked in
@@ -31693,10 +32566,12 @@ word lk-report-fds
     end
 end
 
-# -- addr: text from start (a string record's text, with a 0 after it)
+#lk-cstr [* | start] -> [* | addr]
+# Text from start (a string record's text, with a 0 after it).
 word lk-cstr lk-text drop end
 
-# pid --: the descriptors the program starts with (lk-inh), from /proc
+#lk-inherited [* | pid] -> [*]
+# The descriptors the program starts with (lk-inh), from /proc.
 word lk-inherited
     ct-tb-n @
     with pid s in
@@ -31737,9 +32612,10 @@ word lk-inherited
     end
 end
 
-# -- status: --leak-check: the program built and run traced (its own code's
+#lk-run [*] -> [* | status]
+# --leak-check: the program built and run traced (its own code's
 # calls that map memory or open descriptors in the ledgers), then the
-# report; the program's exit status, or 1 when something is reported
+# report; the program's exit status, or 1 when something is reported.
 word lk-run
     build-program
     lk-load-exe
@@ -31855,7 +32731,8 @@ end
 # run with each event whose name its pattern (* ? [...], as fnmatch's)
 # matches, given its own copy of the event.
 
-# pa pn sa sn -- flag: the name matches the pattern
+#glob? [*, pa, pn, sa | sn] -> [* | flag]
+# The name matches the pattern.
 word glob?
     with pa pn sa sn in
         pn @ 0 == if
@@ -31910,7 +32787,8 @@ word glob?
     end
 end
 
-# addr n -- map: an event's map, checked (the word's name in the error)
+#cpop-event [*, addr | n] -> [* | map]
+# An event's map, checked (the word's name in the error).
 word cpop-event
     with wa wn in
         cpop
@@ -31940,7 +32818,8 @@ word cpop-event
     end
 end
 
-# kind payload flag --: a value and whether it was found (nil when not)
+#cpush-int-after [*, kind, payload | flag] -> [*]
+# A value and whether it was found (nil when not).
 word cpush-int-after
     if
         cpush 1 cpush-int
@@ -31949,7 +32828,8 @@ word cpush-int-after
     end
 end
 
-# -- ns: the time, in nanoseconds
+#now-ns [*] -> [* | ns]
+# The time, in nanoseconds.
 word now-ns
     asm-scr dup 0 swap 2 228 syscall drop
     dup @ 1000000000 * swap 8 + @ +
@@ -31976,7 +32856,7 @@ word b-event-payload-get
     end
 end
 
-# map kind payload -- kind payload flag
+#map-find-value [*, map, kind | payload] -> [*, kind, payload | flag]
 word map-find-value
     with m kk kp in
         m @ kk @ kp @ map-find
@@ -31995,12 +32875,14 @@ word b-event-payload-set
     end
 end
 
-# -- handle: a subscription's handle ({event-subscription: number})
+#sub-handle [*] -> [* | handle]
+# A subscription's handle ({event-subscription: number}).
 word sub-handle
     map-make dup "event-subscription" 0 sub-id @ map-sput
 end
 
-# pattern handler --: a subscription
+#subscribe [*, pattern | handler] -> [*]
+# A subscription.
 word subscribe
     with p h in
         subs nsubs @ 32 * +
@@ -32131,7 +33013,8 @@ inline :asm ev-excl { lea rax, [rel l2s_vars + 0x1000]
     mov [r12], rax
 } ;      # (their ids)
 
-# sub -- flag: the subscription is left out
+#ev-excluded? [* | sub] -> [* | flag]
+# The subscription is left out.
 word ev-excluded?
     @
     with id in
@@ -32142,9 +33025,10 @@ word ev-excluded?
     end
 end
 
-# addr n ca cn --: an error an event handler raised while an error was
+#ev-nested-dispatch [*, addr, n, ca | cn] -> [*]
+# An error an event handler raised while an error was
 # dispatched: dispatched to the other handlers (once; a handler resuming
-# it ends nothing), the chain of the error around it kept
+# it ends nothing), the chain of the error around it kept.
 word ev-nested-dispatch
     rec-chain @ rec-attempt @ rec-chain-limit @ rec-started @ rec-diag @ rec-term @ rec-done @
     dg-col @ dg-len @ dg-line @ dg-emit @ dg-xa @ dg-xn @ dg-fa @ dg-fn @ dg-nostack @ dg-noctx @
@@ -32177,7 +33061,8 @@ word ev-nested-dispatch
     end
 end
 
-# -- map: the handler running, as l2c's error names it
+#ev-context [*] -> [* | map]
+# The handler running, as l2c's error names it.
 word ev-context
     map-make map-make
     with m hd in
@@ -32199,7 +33084,8 @@ inline :asm ev-nn { lea rax, [rel l2s_vars + 0x9e8]
     mov [r12], rax
 } ;
 
-# name-addr name-n sub index --: the note of the handler's failure, made
+#ev-fail-note [*, name-addr, name-n, sub | index] -> [*]
+# The note of the handler's failure, made.
 word ev-fail-note
     ct-tb-n @
     with na nn sb di s in
@@ -32210,16 +33096,18 @@ word ev-fail-note
     end
 end
 
-# msg-addr msg-n --: a handler failed: at the token dispatched, with the
-# note (and not the compile-time stack)
+#ev-fail [*, msg-addr | msg-n] -> [*]
+# A handler failed: at the token dispatched, with the
+# note (and not the compile-time stack).
 word ev-fail
     ev-na @ ev-nn @ dg-xn swap ! dg-xa swap !
     dg-nostack 1 !
     fail-at-dsp
 end
 
-# addr n payload --: the event published: each subscription whose pattern
-# matches its name runs its handler with its own copy of it
+#ev-publish [*, addr, n | payload] -> [*]
+# The event published: each subscription whose pattern
+# matches its name runs its handler with its own copy of it.
 word ev-publish
     with na nn pl in
         ev-quiet? if
@@ -32291,10 +33179,11 @@ word ev-publish
     end
 end
 
-# addr -- file addr': the file whose text the byte came from and its place
+#addr-place [* | addr] -> [*, file | addr']
+# The file whose text the byte came from and its place
 # there (through the texts the compiler and compile-time code made: a
 # struct's at its name, an expansion's and an emitted token's where their
-# bytes came from); 0 0 when it is in no file
+# bytes came from); 0 0 when it is in no file.
 word addr-place
     8
     with a k in
@@ -32331,8 +33220,9 @@ word addr-place
     end
 end
 
-# addr -- token|0: the token compile-time code made whose text the bytes
-# there were copied from (from its start), as addr-place follows them
+#addr-token [* | addr] -> [* | token]
+# token, or 0: the token compile-time code made whose text the bytes
+# there were copied from (from its start), as addr-place follows them.
 word addr-token
     8
     with a k in
@@ -32361,7 +33251,8 @@ word addr-token
     end
 end
 
-# file addr -- line: the line of the byte in the file's text (from 1)
+#file-line-of [*, file | addr] -> [* | line]
+# The line of the byte in the file's text (from 1).
 word file-line-of
     with f a in
         1 f @ 40 + @
@@ -32375,8 +33266,9 @@ word file-line-of
     end
 end
 
-# entry addr n --: word.compile.begin and compile published (a definition
-# starts, its name the token): its name, kind and place
+#publish-def [*, entry, addr | n] -> [*]
+# word.compile.begin and compile published (a definition
+# starts, its name the token): its name, kind and place.
 word publish-def
     with e ka kn in
         ev-quiet? e @ rs-again? or if
@@ -32443,9 +33335,10 @@ word publish-def
     end
 end
 
-# -- column: the token's column on its line of the source, from 0 (one a
+#tok-src-column [*] -> [* | column]
+# The token's column on its line of the source, from 0 (one a
 # macro's expansion gave: where its text is on the line it is read at, as
-# a macro's argument is)
+# a macro's argument is).
 word tok-src-column
     file @ 40 + @ file @ 32 + @
     with fs fe in
@@ -32473,8 +33366,9 @@ word tok-src-column
     end
 end
 
-# --: "on-event PATTERN" after a word's definition: the word, compile-only,
-# runs with the events the pattern matches
+#compile-on-event [*] -> [*]
+# "on-event PATTERN" after a word's definition: the word, compile-only,
+# runs with the events the pattern matches.
 word compile-on-event
     last-entry @
     with e in
@@ -32514,7 +33408,8 @@ word compile-on-event
     end
 end
 
-# --: "emit-event NAME": the event published, its payload the name's origin
+#compile-emit-event [*] -> [*]
+# "emit-event NAME": the event published, its payload the name's origin.
 word compile-emit-event
     token
     tok-len @ 0 == if
@@ -32538,14 +33433,15 @@ word compile-emit-event
     end
 end
 
-# entry --: the word run (its body compiled the first time)
-# -- n: the compile-time calls that may nest
+#ct-max-depth [*] -> [* | n]
+# The compile-time calls that may nest.
 word ct-max-depth
     opt-ctdepth @ dup 0 == if drop 1000 end
 end
 
-# entry --: a word run by compile-time code: --ct-break's report before
-# it, --ct-profile's time of it (not a macro's)
+#ct-call [* | entry] -> [*]
+# A word run by compile-time code: --ct-break's report before
+# it, --ct-profile's time of it (not a macro's).
 word ct-call
     with e in
         ct-breaks @ if e @ @ e @ 8 + @ ct-break-check end
@@ -32560,7 +33456,8 @@ word ct-call
     end
 end
 
-# entry --: the word run, its time counted for --ct-profile (not a macro's)
+#ct-call-timed [* | entry] -> [*]
+# The word run, its time counted for --ct-profile (not a macro's).
 word ct-call-timed
     with e in
         ctp-on @ e @ 112 + @ 2 band 0 == and if
@@ -32637,7 +33534,8 @@ inline :asm hk-frame { lea rax, [rel l2s_vars + 0x1710]
 } ;     # the expansion frame of a token hook
                                         # running (0: none)
 
-# -- flag: ct.execute.begin or ct.execute.end has a taker
+#ct-exec-wanted? [*] -> [* | flag]
+# ct.execute.begin or ct.execute.end has a taker.
 word ct-exec-wanted?
     ev-quiet? if 0 ret end
     # (not while compile-time code reads a word again: its rewrites' code
@@ -32657,8 +33555,9 @@ word ct-exec-wanted?
     0
 end
 
-# a n -- depth: ct.execute.begin {word, runtime_mode} of a word compile-time
-# code runs; its end is to come (the frames' depth before it)
+#ct-exec-begin [*, a | n] -> [* | depth]
+# ct.execute.begin {word, runtime_mode} of a word compile-time
+# code runs; its end is to come (the frames' depth before it).
 word ct-exec-begin
     with a n in
         map-make
@@ -32677,8 +33576,9 @@ word ct-exec-begin
     end
 end
 
-# depth --: ct.execute.end {word, runtime_mode, duration_ns} of the word
-# begun at depth, unless an error published it
+#ct-exec-end [* | depth] -> [*]
+# ct.execute.end {word, runtime_mode, duration_ns} of the word
+# begun at depth, unless an error published it.
 word ct-exec-end
     with d in
         cx-n @ d @ > if
@@ -32688,7 +33588,7 @@ word ct-exec-end
     end
 end
 
-# frame --
+#ct-exec-end-of [* | frame] -> [*]
 word ct-exec-end-of
     with f in
         map-make
@@ -32701,8 +33601,9 @@ word ct-exec-end-of
     end
 end
 
-# --: an error unwound the words compile-time code runs: their ends,
-# innermost first, before it is dispatched (as l2c's); kept to begin again
+#ct-exec-unwind [*] -> [*]
+# An error unwound the words compile-time code runs: their ends,
+# innermost first, before it is dispatched (as l2c's); kept to begin again.
 word ct-exec-unwind
     # (an event handler's error: its own words, as l2c dispatches it with
     # the code that published the event running)
@@ -32720,8 +33621,9 @@ word ct-exec-unwind
     end
 end
 
-# --: a handler resumed where the error was: the words it unwound begin
-# again, outermost first (l2c runs them again from the restore point)
+#ct-exec-rebegin [*] -> [*]
+# A handler resumed where the error was: the words it unwound begin
+# again, outermost first (l2c runs them again from the restore point).
 word ct-exec-rebegin
     cx-sv-n @ 0 == if ret end
     cx-sv-n @ for
@@ -32731,8 +33633,9 @@ word ct-exec-rebegin
     cx-sv-n 0 !
 end
 
-# outcome-a outcome-n terminal attempt limit --: compile.recovery.end
-# {diagnostic, recovery, outcome[, terminal-diagnostic]}
+#rec-end-publish [*, outcome-a, outcome-n, terminal, attempt | limit] -> [*]
+# compile.recovery.end
+# {diagnostic, recovery, outcome[, terminal-diagnostic]}.
 word rec-end-publish
     with oa on t at lim in
         map-make
@@ -32752,8 +33655,9 @@ word rec-end-publish
     end
 end
 
-# --: a top-level form begins (l2c's restore-point mark): after a handler
-# resumed, the retried form went through: the chain succeeded
+#rec-mark [*] -> [*]
+# A top-level form begins (l2c's restore-point mark): after a handler
+# resumed, the retried form went through: the chain succeeded.
 word rec-mark
     rec-endp @ if
         rec-endp 0 !
@@ -32770,9 +33674,10 @@ word rec-mark
     end
 end
 
-# a n -- flag: a built-in l2c runs on its fast path, without ct.execute
+#ct-exec-quiet? [*, a | n] -> [* | flag]
+# A built-in l2c runs on its fast path, without ct.execute
 # events (the stack words, the plain list and map words), or an operator no
-# definition gives (l2c's bare operator: no events either)
+# definition gives (l2c's bare operator: no events either).
 word ct-exec-quiet?
     with a n in
         a @ n @ "dup" s= a @ n @ "drop" s= or a @ n @ "swap" s= or a @ n @ "over" s= or
@@ -32809,8 +33714,9 @@ word ct-exec-quiet?
     end
 end
 
-# a n --: --ct-break NAME: when the word (or built-in) is one, the stack
-# and the calls
+#ct-break-check [*, a | n] -> [*]
+# --ct-break NAME: when the word (or built-in) is one, the stack
+# and the calls.
 word ct-break-check
     with ea en in
         0
@@ -32851,7 +33757,8 @@ word ct-break-check
     end
 end
 
-# ns entry --: --ct-profile's row of the word
+#ctp-add [*, ns | entry] -> [*]
+# --ct-profile's row of the word.
 word ctp-add
     with ns e in
         ctp-tab @ 0 == if 4096 32 * ct-alloc ctp-tab swap ! end
@@ -32876,15 +33783,17 @@ word ctp-add
     end
 end
 
-# k w --: spaces to pad k characters to w columns
+#tb-pad [*, k | w] -> [*]
+# Spaces to pad k characters to w columns.
 word tb-pad
     with k w in
         w @ k @ - 0 max for ' ' tb-byte end
     end
 end
 
-# --: --ct-profile's report: the 50 words with the most time (calls
-# included)
+#ctp-report [*] -> [*]
+# --ct-profile's report: the 50 words with the most time (calls
+# included).
 word ctp-report
     ctp-on @ 0 == if ret end
     # (sorted: time down, then the name)
@@ -32993,7 +33902,8 @@ word ct-call-body
     end
 end
 
-# from --: the text emitted since from, read next
+#ct-flush [* | from] -> [*]
+# The text emitted since from, read next.
 word ct-flush
     with s in
         ct-eb-n @ s @ > if
@@ -33005,8 +33915,9 @@ word ct-flush
     end
 end
 
-# entry args --: the word run where the parser is (a macro with its
-# arguments), on a stack of its own; what it emits is read next
+#ct-invoke [*, entry | args] -> [*]
+# The word run where the parser is (a macro with its
+# arguments), on a stack of its own; what it emits is read next.
 word ct-invoke
     ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
     ct-keep-out @
@@ -33056,17 +33967,19 @@ word ct-invoke
     end
 end
 
-# --: what compile-time code emitted, read before what it reads of the
+#flush-direct [*] -> [*]
+# What compile-time code emitted, read before what it reads of the
 # input, when it runs for compile-time (an immediate word's or a macro's
-# is read after it, as in l2c)
+# is read after it, as in l2c).
 word flush-direct
     emit-direct @ if
         ct-eb-base @ ct-flush
     end
 end
 
-# entry --: a macro of code: its arguments (a token, or a quotation as
-# Syntax) and its body run
+#ct-expand-macro [* | entry] -> [*]
+# A macro of code: its arguments (a token, or a quotation as
+# Syntax) and its body run.
 word ct-expand-macro
     with e in
         # (expanded: kept after the parse)
@@ -33102,9 +34015,10 @@ word ct-expand-macro
     end
 end
 
-# entry --: a macro named in a macro's body, run when the body runs (as
+#macro-run [* | entry] -> [*]
+# A macro named in a macro's body, run when the body runs (as
 # l2c's): its arguments read from the input then, and what it gives added
-# to the running macro's output
+# to the running macro's output.
 word macro-run
     dup 32 + @ 5 == if
         macro-text
@@ -33122,10 +34036,11 @@ end
 
 # The words of the compiler's dictionary: a definition of each at the
 # entry e (its body's record, at 104).
-# entry --: the body's place, as the token after the name starts it
+#ct-record [* | entry] -> [*]
+# The body's place, as the token after the name starts it.
 word ct-record cur @ lineno @ ct-record-at end
 
-# entry start line --
+#ct-record-at [*, entry, start | line] -> [*]
 word ct-record-at
     72 ct-alloc
     with e s l r in
@@ -33139,8 +34054,9 @@ word ct-record-at
     end
 end
 
-# -- flag: the word being defined (its name read) ends with an end that
-# immediate or compile-only follows; then the input is after that end
+#ct-word-ahead? [*] -> [* | flag]
+# The word being defined (its name read) ends with an end that
+# immediate or compile-only follows; then the input is after that end.
 word ct-word-ahead?
     # (backticks read as tokens of their own, what is between two passed
     # over, as l2c's parser reads a quotation: compile-time code may read
@@ -33195,7 +34111,8 @@ end
 
 # ---- Built-ins
 
-# addr n -- id: the built-in of that name (0: none)
+#ct-builtin-id [*, addr | n] -> [* | id]
+# The built-in of that name (0: none).
 word ct-builtin-id
     match
         ["dup"] => 1 ["drop"] => 2 ["swap"] => 3 ["over"] => 4 ["rot"] => 5
@@ -33326,7 +34243,8 @@ end
 # a value's copy pushed
 word cpush-at val@ cpush end
 
-# -- bk bp ak ap: the two top values
+#cpop2 [*] -> [*, bk, bp, ak | ap]
+# The two top values.
 word cpop2
     cpop cpop
     with bk bp ak ap in
@@ -33334,7 +34252,8 @@ word cpop2
     end
 end
 
-# -- b a: two integers
+#cpop-ints [*] -> [*, b | a]
+# Two integers.
 word cpop-ints cpop-int cpop-int end
 
 word b-swap
@@ -33365,8 +34284,9 @@ word b-tuck
     end
 end
 
-# kind payload -- n: the cell a value is for ==: an integer itself, a
-# string its length
+#eq-cell [*, kind | payload] -> [* | n]
+# The cell a value is for ==: an integer itself, a
+# string its length.
 word eq-cell
     swap 1 == if
         @
@@ -33472,7 +34392,7 @@ word b-string-split
     end
 end
 
-# addr n prefix-addr prefix-n -- flag
+#starts-with? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
 word starts-with?
     with a n pa pn in
         pn @ n @ > if
@@ -33486,7 +34406,7 @@ word b-starts-with
     cpop-text cpop-text 2swap-texts starts-with? cpush-int
 end
 
-# pa pn ta tn -- ta tn pa pn
+#2swap-texts [*, pa, pn, ta | tn] -> [*, ta, tn, pa | pn]
 word 2swap-texts
     with pa pn ta tn in
         ta @ tn @ pa @ pn @
@@ -33607,7 +34527,8 @@ word b-list-set
     end
 end
 
-# list -- (the list) value found?: the last or first value taken
+#list-take [*, list | front] -> [*]
+# (the list) value found?: the last or first value taken.
 word list-take
     with l front in
         2 l @ cpush
@@ -33668,7 +34589,8 @@ word b-list-clone
     2 cpop-kind list-copy 2 swap cpush
 end
 
-# list -- list': a copy (the values themselves shared)
+#list-copy [* | list] -> [* | list']
+# A copy (the values themselves shared).
 word list-copy
     list-make 0
     with src l i in
@@ -33680,7 +34602,8 @@ word list-copy
     end
 end
 
-# list i --: value i taken out, the ones after it moved down
+#list-delete [*, list | i] -> [*]
+# Value i taken out, the ones after it moved down.
 word list-delete
     with l i in
         l @ 16 + @ i @ 16 * +
@@ -33689,14 +34612,15 @@ word list-delete
     end
 end
 
-# ak ap bk bp -- flag: the values are equal, as l2c compares them in
-# list-find and a map's keys (strings and tokens by their text, lists and
-# maps by their values)
 inline :asm vq-strict { lea rax, [rel l2s_vars + 0xff8]
     sub r12, 8
     mov [r12], rax
 } ;    # tokens equal only from the same place
 
+#val-eq? [*, ak, ap, bk | bp] -> [* | flag]
+# The values are equal, as l2c compares them in
+# list-find and a map's keys (strings and tokens by their text, lists and
+# maps by their values).
 word val-eq?
     with ak ap bk bp in
         ak @ bk @ != if
@@ -33733,7 +34657,8 @@ word list-eq?
     end
 end
 
-# list kind payload -- i: the first value equal to it, or -1
+#list-index [*, list, kind | payload] -> [* | i]
+# The first value equal to it, or -1.
 word list-index
     0
     with l k v i in
@@ -33756,19 +34681,21 @@ word map-make
     dup 8 + list-make !
 end
 
-# kind payload -- kind payload: a key (a string, an integer or nil)
+#map-key-check [*, kind | payload] -> [*, kind | payload]
+# A key (a string, an integer or nil).
 word map-key-check
     over dup 0 == over 1 == or swap 7 == or not if
         "compile-time code: a map's key is a string, an integer or nil" fail-tok
     end
 end
 
-# map kind payload -- i: the key's index, or -1
+#map-find [*, map, kind | payload] -> [* | i]
+# The key's index, or -1.
 word map-find
     rot @ rot rot list-index
 end
 
-# map kk kp vk vp --
+#map-put [*, map, kk, kp, vk | vp] -> [*]
 word map-put
     with m kk kp vk vp in
         m @ kk @ kp @ map-find
@@ -33862,7 +34789,8 @@ word b-map-clone
     end
 end
 
-# list -- list': lists and maps in it copied too
+#list-deep [* | list] -> [* | list']
+# Lists and maps in it copied too.
 word list-deep
     list-make 0
     with l o i in
@@ -33874,8 +34802,9 @@ word list-deep
     end
 end
 
-# kind payload -- kind: of a handle in the value (9 rewrite, 10 token hook,
-# 11 definition; 0 none)
+#handle-kind-in [*, kind | payload] -> [* | kind]
+# Of a handle in the value (9 rewrite, 10 token hook,
+# 11 definition; 0 none).
 word handle-kind-in
     with k v in
         k @ 9 >= k @ 11 <= and if
@@ -33897,7 +34826,7 @@ word handle-kind-in
     end
 end
 
-# kind payload -- kind payload'
+#deep-copy [*, kind | payload] -> [*, kind | payload']
 word deep-copy
     with k v in
         k @ 2 == if
@@ -33947,7 +34876,8 @@ word b-list-remove
     end
 end
 
-# i n -- i': a slice's bound (from the end when negative), inside the list
+#slice-bound [*, i | n] -> [* | i']
+# A slice's bound (from the end when negative), inside the list.
 word slice-bound
     with i n in
         i @ 0 < if
@@ -33974,7 +34904,8 @@ word b-list-slice
     end
 end
 
-# cp -- flag: white space, as l2c's string-strip takes it
+#ws-cp? [* | cp] -> [* | flag]
+# White space, as l2c's string-strip takes it.
 word ws-cp?
     with c in
         c @ 9 >= c @ 13 <= and c @ 32 == or c @ 0x85 == or c @ 0xa0 == or
@@ -34006,7 +34937,8 @@ word b-string-strip
     end
 end
 
-# up --: string-upper (1) or string-lower (0), of ASCII letters
+#b-string-case [* | up] -> [*]
+# string-upper (1) or string-lower (0), of ASCII letters.
 word b-string-case
     cpop-text ct-tb-n @
     with up a n s in
@@ -34058,7 +34990,8 @@ word b-lexeme
     end
 end
 
-# list --: its tokens read next
+#b-inject [*] -> [*]
+# List (popped): its tokens read next.
 word b-inject
     flush-direct o-init
     2 cpop-kind ct-tb-n @ tr-n @
@@ -34132,7 +35065,8 @@ inline :asm tr-n { lea rax, [rel l2s_vars + 0xfd0]
     mov [r12], rax
 } ;
 
-# text from --: the places noted from from on are the text's, by address
+#tr-add [*, text | from] -> [*]
+# The places noted from from on are the text's, by address.
 word tr-add
     with t i in
         while i @ tr-n @ < do
@@ -34153,7 +35087,8 @@ end
 
 # ---- Definitions and macros as values
 
-# a1 n1 a2 n2 -- flag: text 1 sorts before text 2 (by bytes)
+#text< [*, a1, n1, a2 | n2] -> [* | flag]
+# Text 1 sorts before text 2 (by bytes).
 word text<
     0
     with a1 n1 a2 n2 i in
@@ -34169,7 +35104,8 @@ word text<
     end
 end
 
-# list rec --: the string into the sorted list of strings
+#sorted-insert [*, list | rec] -> [*]
+# The string into the sorted list of strings.
 word sorted-insert
     with l s in
         l @ 7 0 list-push
@@ -34190,9 +35126,10 @@ word sorted-insert
     end
 end
 
-# prefix-addr prefix-n list --: the names of l2c's compile-time built-ins
+#add-builtins [*, prefix-addr, prefix-n | list] -> [*]
+# The names of l2c's compile-time built-ins
 # (words of its dictionary, so listed by ct-definition-list-names) that start
-# with the prefix, into the sorted list
+# with the prefix, into the sorted list.
 word add-builtins
     with pa pn l in
         "CT __meta-runtime-source ct-control-add-close-op ct-control-depth " pa @ pn @ l @ add-builtin-names
@@ -34281,8 +35218,9 @@ word add-builtins
     end
 end
 
-# addr n prefix-addr prefix-n list --: the names in the text (a space after
-# each) that start with the prefix and no definition has, into the list
+#add-builtin-names [*, addr, n, prefix-addr, prefix-n | list] -> [*]
+# The names in the text (a space after
+# each) that start with the prefix and no definition has, into the list.
 word add-builtin-names
     with ta tn pa pn l in
         0
@@ -34308,7 +35246,8 @@ word add-builtin-names
     end
 end
 
-# addr n -- flag: a definition in force has the name
+#defined-name? [*, addr | n] -> [* | flag]
+# A definition in force has the name.
 word defined-name?
     with a n in
         nwords @ for
@@ -34325,7 +35264,8 @@ word defined-name?
     end
 end
 
-# prefix --: the names defined that start with it, sorted
+#b-def-names [*] -> [*]
+# Prefix (popped): the names defined that start with it, sorted.
 word b-def-names
     cpop-text list-make 0
     with pa pn l i in
@@ -34356,7 +35296,8 @@ word b-def-exists
     end
 end
 
-# addr n -- flag: a definition of the name a pack owns (seen or not)
+#pack-owned? [*, addr | n] -> [* | flag]
+# A definition of the name a pack owns (seen or not).
 word pack-owned?
     over over bucket @
     with a n e in
@@ -34370,7 +35311,8 @@ word pack-owned?
     end
 end
 
-# entry -- flag: a macro (of a quotation or of code)
+#macro-entry? [* | entry] -> [* | flag]
+# A macro (of a quotation or of code).
 word macro-entry?
     with e in
         e @ 32 + @ 5 == if
@@ -34380,7 +35322,8 @@ word macro-entry?
     end
 end
 
-# entry -- list: a macro's parameters' names
+#macro-param-list [* | entry] -> [* | list]
+# A macro's parameters' names.
 word macro-param-list
     56 + @ list-make 0
     with pb l i in
@@ -34392,20 +35335,23 @@ word macro-param-list
     end
 end
 
-# -- (the input's state, to put back with lex-leave)
+#lex-state [*] -> [*, cur, src-end, lineno, mdepth, mfloor, tok, tok-len | tok-line]
+# The input's state, to put back with lex-leave.
 word lex-state
     cur @ src-end @ lineno @ mdepth @ mfloor @ tok @ tok-len @ tok-line @
 end
 
-# rec --: the input made a record's text (its start, end and line), read
-# on its own
+#lex-record [* | rec] -> [*]
+# The input made a record's text (its start, end and line), read
+# on its own.
 word lex-record
     with r in
         cur r @ @ ! src-end r @ 8 + @ ! lineno r @ 16 + @ ! mfloor mdepth @ !
     end
 end
 
-# (the input's state saved) --
+#lex-leave [*, cur, src-end, lineno, mdepth, mfloor, tok, tok-len | tok-line] -> [*]
+# The input's state saved (lex-state's) put back.
 word lex-leave
     with c e l d mf t n tl in
         cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ ! mfloor mf @ !
@@ -34413,7 +35359,8 @@ word lex-leave
     end
 end
 
-# entry -- rec: a macro's body text, up to its ;
+#macro-body-text [* | entry] -> [* | rec]
+# A macro's body text, up to its ;
 word macro-body-text
     104 + @ lex-state tok-count @
     with r c e l d mf t n tl otc in
@@ -34452,7 +35399,8 @@ word macro-body-text
     end
 end
 
-# rec addr --: the Syntax's records, of its text copied to addr
+#syn-ao [*, rec | addr] -> [*]
+# The Syntax's records, of its text copied to addr.
 word syn-ao
     swap so-get
     with a s in
@@ -34474,7 +35422,8 @@ word syn-ao
     end
 end
 
-# map addr n -- kind payload flag: the value of the map's string key
+#map-lookup [*, map, addr | n] -> [*, kind, payload | flag]
+# The value of the map's string key.
 word map-lookup
     ct-str 1 swap
     with m kk kp in
@@ -34509,7 +35458,8 @@ word b-macro-get
     end
 end
 
-# entry list rec --: the macro made again, of these parameters and body
+#macro-redefine [*, entry, list | rec] -> [*]
+# The macro made again, of these parameters and body.
 word macro-redefine
     with e pl body in
         pl @ @ 16 * 8 + ct-alloc
@@ -34611,8 +35561,9 @@ word b-macro-set
     end
 end
 
-# name body --: a word's body set: its compile-time code now, and a new
-# definition of it (of its priority) read next
+#b-set-body [* | flag] -> [*]
+# Name body (popped): a word's body set: its compile-time code now, and a new
+# definition of it (of its priority) read next.
 word b-set-body
     cpop-syntax swap cpop-target
     with body e in
@@ -34679,7 +35630,7 @@ word b-asm-by-name
     end
 end
 
-# list name-addr name-n kind payload --
+#op-push [*, list, name-addr, name-n, kind | payload] -> [*]
 word op-push
     with l a n k v in
         map-make
@@ -34691,8 +35642,9 @@ word op-push
     end
 end
 
-# -- flag: a token a body's operations here do not show (control flow, a
-# binding, a const or a macro: l2c's operations for them differ)
+#body-op-unknown? [*] -> [* | flag]
+# A token a body's operations here do not show (control flow, a
+# binding, a const or a macro: l2c's operations for them differ).
 word body-op-unknown?
     tok @ tok-len @
     match
@@ -34782,7 +35734,8 @@ word b-body-by-name
     end
 end
 
-# arg --: a word that has a built-in of its name: the one l2c would run now
+#ct-call-or-builtin [* | arg] -> [*]
+# A word that has a built-in of its name: the one l2c would run now.
 word ct-call-or-builtin
     dup 32 shr 0xffff band over 48 shr rot 0xffffffff band dict +
     with id loc e in
@@ -34794,9 +35747,10 @@ word ct-call-or-builtin
     end
 end
 
-# -- flag: the word compile-time code runs is compile-only and its body one
+#one-call-word? [*] -> [* | flag]
+# The word compile-time code runs is compile-only and its body one
 # call (of the built-in being called): l2c runs the built-in directly, with
-# no events of its own
+# no events of its own.
 word one-call-word?
     cs-n @ 0 == if 0 ret end
     cs-n @ 1 - 8 * ct-cstack + @
@@ -34808,8 +35762,9 @@ word one-call-word?
     end
 end
 
-# id loc --: the built-in run, called from compiled code at the place loc
-# (ct-locs; 0: none): a frame of the compile-time stack while it runs
+#builtin-at [*, id | loc] -> [*]
+# The built-in run, called from compiled code at the place loc
+# (ct-locs; 0: none): a frame of the compile-time stack while it runs.
 word builtin-at
     ct-op-loc @
     with id loc ol in
@@ -34830,7 +35785,8 @@ word builtin-at
     end
 end
 
-# id loc --: builtin-at's run
+#builtin-run [*, id | loc] -> [*]
+# builtin-at's run.
 word builtin-run
     ct-op-loc @
     with id loc ol in
@@ -34849,7 +35805,8 @@ inline :asm ct-ms { lea rax, [rel l2s_vars + 0xe80]
     mov [r12], rax
 } ;         # a macro's state before a change to it
 
-# entry -- map: a macro's parameters, body text and metadata
+#macro-state [* | entry] -> [* | map]
+# A macro's parameters, body text and metadata.
 word macro-state
     map-make
     with e m in
@@ -34860,8 +35817,9 @@ word macro-state
     end
 end
 
-# id -- depth: where the definition a built-in changes is on the stack
-# (under depth values; -1: not one that changes a definition)
+#cand-update-depth [* | id] -> [* | depth]
+# Where the definition a built-in changes is on the stack
+# (under depth values; -1: not one that changes a definition).
 word cand-update-depth
     match
         [154] => 1 [312] => 1 [155] => 1 [313] => 1 [156] => 0 [314] => 0
@@ -34870,9 +35828,10 @@ word cand-update-depth
     end
 end
 
-# id --: a built-in run; when it changes a definition (its macro, flags,
+#builtin-cand [* | id] -> [*]
+# A built-in run; when it changes a definition (its macro, flags,
 # body, asm or preference) definition.candidates.changed {operation
-# "update", ...} and definition.selection.changed after it, as l2c's
+# "update", ...} and definition.selection.changed after it, as l2c's.
 word builtin-cand
     dup cand-update-depth
     with id d in
@@ -34915,10 +35874,11 @@ word builtin-cand
     end
 end
 
-# entry before after prev cur --: definition.candidates.changed {operation
+#update-events [*, entry, before, after, prev | cur] -> [*]
+# definition.candidates.changed {operation
 # "update"} of the definition changed (its records before and after, what
 # its name selected before and selects now) and definition.selection.changed
-# when that changed, as l2c's
+# when that changed, as l2c's.
 word update-events
     with e before after prev cur in
         "definition.candidates.changed" ev-wanted? if
@@ -34988,7 +35948,8 @@ word b-list-syntax
     end
 end
 
-# -- rec: Syntax (or a token, as Syntax)
+#cpop-syntax [*] -> [* | rec]
+# Syntax (or a token, as Syntax).
 word cpop-syntax
     cpop swap
     with v k in
@@ -35030,7 +35991,8 @@ word b-cursor-new
     end
 end
 
-# cursor --: one code point on
+#cursor-step [* | cursor] -> [*]
+# One code point on.
 word cursor-step
     dup 8 + over 8 + @ 1 + !
     dup 16 + @ over @ 8 + + utf8-len
@@ -35088,8 +36050,9 @@ word b-consume
     3 tok-value cpush
 end
 
-# base count-addr addr n --: a list of lines, the output's data, bss or
-# text preamble
+#ct-output-lines [*, base, count-addr, addr | n] -> [*]
+# A list of lines, the output's data, bss or
+# text preamble.
 word ct-output-lines
     with b na wa wn in
         2 cpop-kind 0
@@ -35114,11 +36077,13 @@ word ct-output-lines
     end
 end
 
-# list -- syntax: the tokens' Syntax
+#tokens-syntax [* | list] -> [* | syntax]
+# The tokens' Syntax.
 word tokens-syntax
     2 swap cpush b-list-syntax cpop nip
 end
 
+#b-syntax-get [*] -> [*]
 # syntax-get [*, syntax | index] -> [* | token]
 word b-syntax-get
     cpop-int cpop-syntax syntax-tokens
@@ -35133,6 +36098,7 @@ word b-syntax-get
     end
 end
 
+#b-syntax-slice [*] -> [*]
 # syntax-slice [*, syntax, start | end] -> [* | syntax]
 word b-syntax-slice
     cpop-int cpop-int cpop-syntax syntax-tokens list-make
@@ -35148,7 +36114,8 @@ word b-syntax-slice
     end
 end
 
-# kind payload -- addr n: a string's or token's text
+#lexeme-of [*, kind | payload] -> [*, addr | n]
+# A string's or token's text.
 word lexeme-of
     with k v in
         k @ 1 == if
@@ -35249,7 +36216,8 @@ word b-collect-balanced
     end
 end
 
-# base count-addr --: a line of the output's data or bss
+#ct-output-line [*, base | count-addr] -> [*]
+# A line of the output's data or bss.
 word ct-output-line
     with b na in
         cpop-text
@@ -35308,7 +36276,8 @@ word b-gensym
     end
 end
 
-# c -- c': a name's byte for gensym (one not [A-Za-z0-9_] made '_')
+#gs-char [* | c] -> [* | c']
+# A name's byte for gensym (one not [A-Za-z0-9_] made '_').
 word gs-char
     dup c-digit? over 'a' >= 2 pick 'z' <= and or over 'A' >= 2 pick 'Z' <= and or over '_' == or not if
         drop '_'
@@ -35332,7 +36301,7 @@ word b-static-assert
     end
 end
 
-# id --
+#ct-builtin [* | id] -> [*]
 word ct-builtin
     match
         [1] => 0 cslot cpush-at
@@ -35631,8 +36600,9 @@ word ct-builtin
     end
 end
 
-# entry --: a compile-time word met by the parser: a macro of code
-# expanded, an immediate word run
+#ct-use [* | entry] -> [*]
+# A compile-time word met by the parser: a macro of code
+# expanded, an immediate word run.
 word ct-use
     with e in
         e @ 112 + @ 2 band if
@@ -35653,10 +36623,11 @@ word ct-use
     end
 end
 
-# (at compile-time NAME, at the top level) --: when NAME is the word just
+#ct-only-last [*] -> [*]
+# At compile-time NAME, at the top level: when NAME is the word just
 # defined and it uses words the program does not have (compile-time
 # words, as static-assert), it is taken out of the program: it runs in the
-# compiler only (l2c emits only the words main reaches)
+# compiler only (l2c emits only the words main reaches).
 word ct-only-last
     last-entry @ 0 == if
         ret
@@ -35682,8 +36653,9 @@ word ct-only-last
     end
 end
 
-# in-def -- entry: compile-time NAME: the word run now (in a definition,
-# where it is called at run time too, not a compile-only one)
+#compile-time-now [* | in-def] -> [* | entry]
+# compile-time NAME: the word run now (in a definition,
+# where it is called at run time too, not a compile-only one).
 word compile-time-now
     token
     find-word
@@ -35724,7 +36696,8 @@ end
 
 # ---- --repl: an interactive prompt on compile-time code --------------------
 
-# --: compile-time code's stack, as l2c prints it: [1 "text" <value>]
+#tb-ct-values [*] -> [*]
+# Compile-time code's stack, as l2c prints it: [1 "text" <value>].
 word tb-ct-values
     '[' tb-byte
     ct-sp @ ct-stack - 16 /
@@ -35746,12 +36719,14 @@ word tb-ct-values
     ']' tb-byte
 end
 
-# a n --: text to stdout
+#out-text [*, a | n] -> [*]
+# Text to stdout.
 word out-text
     with a n in 1 a @ n @ write-all end
 end
 
-# a n name-a name-n --: source text compiled as a file of that name
+#compile-text [*, a, n, name-a | name-n] -> [*]
+# Source text compiled as a file of that name.
 word compile-text
     wfe-reset
     with a n na nn in
@@ -35780,8 +36755,9 @@ word compile-text
     end
 end
 
-# a n -- depth: the definitions and blocks the text leaves open, as l2c
-# counts them
+#repl-depth [*, a | n] -> [* | depth]
+# The definitions and blocks the text leaves open, as l2c
+# counts them.
 word repl-depth
     0 0 0 0
     with a n depth ins ts i in
@@ -35819,8 +36795,9 @@ word repl-depth
     end
 end
 
-# line-a line-n key-a key-n name-a name-n -- flag: the line defines the
-# name with the keyword (a space, a tab or the line's end after it)
+#def-line? [*, line-a, line-n, key-a, key-n, name-a | name-n] -> [* | flag]
+# The line defines the
+# name with the keyword (a space, a tab or the line's end after it).
 word def-line?
     with la ll ka kn wa wn in
         ll @ kn @ wn @ + < if 0 ret end
@@ -35831,8 +36808,9 @@ word def-line?
     end
 end
 
-# name-a name-n -- path line: where the stdlib defines the word (its word,
-# :asm or macro line; 0 0: nowhere)
+#repl-find [*, name-a | name-n] -> [*, path | line]
+# Where the stdlib defines the word (its word,
+# :asm or macro line; 0 0: nowhere).
 word repl-find
     0 0
     with wa wn rp rl in
@@ -35877,8 +36855,9 @@ word repl-find
     end
 end
 
-# cmd-a cmd-n word-a word-n --: :doc (the comment lines above the
-# definition, nearest first, as l2c's) or :effect (its [...] -> [...])
+#repl-doc [*, cmd-a, cmd-n, word-a | word-n] -> [*]
+# :doc (the comment lines above the
+# definition, nearest first, as l2c's) or :effect (its [...] -> [...]).
 word repl-doc
     with ca cn wa wn in
         wa @ wn @ find-name 0 == if
@@ -35948,7 +36927,8 @@ word repl-doc
     end
 end
 
-# a n --: :words [filter]: the defined words' names, sorted
+#repl-words [*, a | n] -> [*]
+# :words [filter]: the defined words' names, sorted.
 word repl-words
     list-make
     with fa fn l in
@@ -35985,8 +36965,9 @@ word repl-words
     end
 end
 
-# a n --: an input that is L2: definitions compiled; the rest run as a
-# word, on the stack the earlier inputs left
+#repl-eval [*, a | n] -> [*]
+# An input that is L2: definitions compiled; the rest run as a
+# word, on the stack the earlier inputs left.
 word repl-eval
     with a n in
         0
@@ -36032,8 +37013,9 @@ word repl-eval
     end
 end
 
-# -- a n: a line of stdin, without its end (n -1: none left); read a byte
-# at a time, so an input a failed child read is read again by its parent
+#repl-line [*] -> [*, a | n]
+# A line of stdin, without its end (n -1: none left); read a byte
+# at a time, so an input a failed child read is read again by its parent.
 word repl-line
     ct-tb-n @ 0
     with s got in
@@ -36052,7 +37034,8 @@ word repl-line
     end
 end
 
-# --: --repl: the prompt, as l2c's: definitions and the stack's values stay
+#repl-run [*] -> [*]
+# --repl: the prompt, as l2c's: definitions and the stack's values stay
 # between inputs, a definition or block goes on until it is closed.  Each
 # input runs in a child process that goes on as the prompt when it
 # succeeds; when it fails (an error ends l2s) its parent, as it was before
@@ -36278,7 +37261,8 @@ word compile-const
     end
 end
 
-# entry -- entry|0: an earlier const of its name, not registered yet
+#const-before [* | entry] -> [* | entry]
+# entry, or 0: an earlier const of its name, not registered yet.
 word const-before
     dup @ over 8 + @ bucket @ 0
     with e p found in
@@ -36339,7 +37323,8 @@ word compile-inline
     end
 end
 
-# addr -- flag: only blanks before it on its line
+#first-on-line? [* | addr] -> [* | flag]
+# Only blanks before it on its line.
 word first-on-line?
     begin
         dup file @ 40 + @ <= if
@@ -36356,8 +37341,9 @@ word first-on-line?
     again
 end
 
-# --: the token as a label of the definition (of an inline word's
-# expansion: one of its own)
+#put-user-label [*] -> [*]
+# The token as a label of the definition (of an inline word's
+# expansion: one of its own).
 word put-user-label
     lab-x @ if
         "L_X" type lab-x @ put-dec
@@ -36367,8 +37353,9 @@ word put-user-label
     "_" type tok @ tok-len @ put-mangled
 end
 
-# goto? --: the token, a label's name or a goto's (a label once in the
-# definition)
+#lab-note [* | goto?] -> [*]
+# The token, a label's name or a goto's (a label once in the
+# definition).
 word lab-note
     with g in
         tok-len @ 0 == if
@@ -36396,7 +37383,8 @@ word lab-note
     end
 end
 
-# entry --: (fails) a goto of the definition without its label
+#lab-check [* | entry] -> [*]
+# (fails) a goto of the definition without its label.
 word lab-check
     with e in
         lab-n @ lab-floor @ - for
@@ -36425,8 +37413,9 @@ word lab-check
     end
 end
 
-# --: a struct in a definition: read as l2c reads it, then the error of the
-# definitions it makes there
+#struct-in-def [*] -> [*]
+# A struct in a definition: read as l2c reads it, then the error of the
+# definitions it makes there.
 word struct-in-def
     peek-token nip 0 == if
         "[parser-struct-invalid] struct name missing after 'struct'" fail
@@ -36482,7 +37471,8 @@ word struct-in-def
     end
 end
 
-# --: 'word' in a definition: l2c's error
+#nested-def-error [*] -> [*]
+# 'word' in a definition: l2c's error.
 word nested-def-error
     ct-tb-n @ cur-def @
     with s d in
@@ -36495,8 +37485,9 @@ word nested-def-error
     end
 end
 
-# -- flag: a form of the top level read in a definition (as l2c, which
-# reads them anywhere): an error, after the form is read as l2c reads it
+#body-form? [*] -> [* | flag]
+# A form of the top level read in a definition (as l2c, which
+# reads them anywhere): an error, after the form is read as l2c reads it.
 word body-form?
     "struct" tok= if
         struct-in-def
@@ -36539,7 +37530,8 @@ word body-form?
     0
 end
 
-# addr n addr2 n2 -- flag: the same name, case and _ against - ignored
+#effect= [*, addr, n, addr2 | n2] -> [* | flag]
+# The same name, case and _ against - ignored.
 word effect=
     with a n b m in
         n @ m @ != if
@@ -36559,15 +37551,17 @@ word effect=
     end
 end
 
-# c -- c: lower case
+#lower-byte [* | c] -> [* | c]
+# Lower case.
 word lower-byte
     dup 'A' >= over 'Z' <= and if
         32 +
     end
 end
 
-# --: an :asm word's effect clause, ( effects NAME ... ), read to its ),
-# as l2c: string-io (string, strings, strings-io) is the one effect
+#asm-effects [*] -> [*]
+# An :asm word's effect clause, ( effects NAME ... ), read to its ),
+# as l2c: string-io (string, strings, strings-io) is the one effect.
 word asm-effects
     0 0
     with count names in
@@ -36608,8 +37602,9 @@ word asm-effects
     end
 end
 
-# addr n -- flag: an asm body has code after a line that is just ret
-# (comments after ; and blanks aside)
+#asm-returns-early? [*, addr | n] -> [* | flag]
+# An asm body has code after a line that is just ret
+# (comments after ; and blanks aside).
 word asm-returns-early?
     0 0
     with a n seen i in
@@ -36640,7 +37635,8 @@ word asm-returns-early?
     end
 end
 
-# addr n -- addr n: without the blanks around it
+#trim-blanks [*, addr | n] -> [*, addr | n]
+# Without the blanks around it.
 word trim-blanks
     with a n in
         while n @ 0 > if a @ c@ 32 <= else 0 end do
@@ -36653,8 +37649,9 @@ word trim-blanks
     end
 end
 
-# addr n --: an :asm definition's body written as l2c's, a line each but
-# for the blank ones (a CR ending a line too)
+#say-asm-lines [*, addr | n] -> [*]
+# An :asm definition's body written as l2c's, a line each but
+# for the blank ones (a CR ending a line too).
 word say-asm-lines
     with a n in
         while n @ 0 > do
@@ -36768,8 +37765,9 @@ word compile-asm
     publish
 end
 
-# addr n -- flag: an instruction or directive that starts a line of an
-# :asm body made of tokens (or a label)
+#asm-starter? [*, addr | n] -> [* | flag]
+# An instruction or directive that starts a line of an
+# :asm body made of tokens (or a label).
 word asm-starter?
     over over + 1 - c@ ':' == if
         drop drop 1 ret
@@ -36791,9 +37789,10 @@ word asm-starter?
     end
 end
 
-# -- flag: the :asm body is text compile-time code made (emit), on one
+#made-asm? [*] -> [* | flag]
+# The :asm body is text compile-time code made (emit), on one
 # line: then its tokens are put on lines (l2c takes the source's text when
-# the tokens have one)
+# the tokens have one).
 word made-asm?
     cur @ ct-heap < cur @ ct-stack >= or if
         0 ret
@@ -36813,8 +37812,9 @@ word made-asm?
     again
 end
 
-# addr n --: the tokens of l2c's reading of an :asm body (its text from
-# the first byte not a space, a token, then its }), the reader at the }
+#asm-body-log [*, addr | n] -> [*]
+# The tokens of l2c's reading of an :asm body (its text from
+# the first byte not a space, a token, then its }), the reader at the }.
 word asm-body-log
     tok @ tok-len @ tok-line @
     with a n ot on otl in
@@ -36839,9 +37839,10 @@ word asm-body-log
     end
 end
 
-# -- addr n: an :asm body read as tokens up to its } (a body made by a
+#asm-from-tokens [*] -> [*, addr | n]
+# An :asm body read as tokens up to its } (a body made by a
 # macro, as l2c rebuilds one): a line for each instruction or label, no
-# space inside brackets or before a comma
+# space inside brackets or before a comma.
 word asm-from-tokens
     pool-free @ 1 0
     with start ls prev in
@@ -36875,7 +37876,8 @@ word asm-from-tokens
     end
 end
 
-# fd -- flag: the file was read before (the same device and inode)
+#imported? [* | fd] -> [* | flag]
+# The file was read before (the same device and inode).
 word imported?
     statbuf syscall.fstat drop
     0
@@ -36888,7 +37890,8 @@ word imported?
     end
 end
 
-# path-addr path-len --: the length of the directory part, with its /
+#dir-length [*, path-addr | path-len] -> [* | n]
+# The length of the directory part, with its /.
 word dir-length
     with a n in
         n @
@@ -36904,7 +37907,8 @@ word dir-length
     end
 end
 
-# addr n -- addr' n: a copy with a NUL after it
+#c-string [*, addr | n] -> [*, addr' | n]
+# A copy with a NUL after it.
 word c-string
     pool-free @
     with a n start in
@@ -36913,8 +37917,9 @@ word c-string
     end
 end
 
-# prefix-addr prefix-len -- path-addr path-len fd: the prefix and the
-# token, opened (fd < 0 when it cannot be)
+#open-at [*, prefix-addr | prefix-len] -> [*, path-addr, path-len | fd]
+# The prefix and the
+# token, opened (fd < 0 when it cannot be).
 word open-at
     pool-free @
     with a n start in
@@ -36925,8 +37930,9 @@ word open-at
     end
 end
 
-# --: the import (the token) is found nowhere: l2c's report, with each
-# place looked
+#import-unresolved [*] -> [*]
+# The import (the token) is found nowhere: l2c's report, with each
+# place looked.
 word import-unresolved
     ct-tb-n @ 0
     with s nt in
@@ -36951,8 +37957,9 @@ word import-unresolved
     end
 end
 
-# dir-addr dir-len --: "\n  - PATH" for the token in the directory (the
-# path made absolute), unless an earlier line has it
+#tried+ [*, dir-addr | dir-len] -> [*]
+# "\n  - PATH" for the token in the directory (the
+# path made absolute), unless an earlier line has it.
 word tried+
     ct-tb-n @
     with da dn s in
@@ -37114,7 +38121,8 @@ inline :asm imp-tn { lea rax, [rel l2s_vars + 0xae8]
     mov [r12], rax
 } ;
 
-# fd -- file: the file read before that is the one open
+#imported-file [* | fd] -> [* | file]
+# The file read before that is the one open.
 word imported-file
     statbuf syscall.fstat drop
     0
@@ -37137,7 +38145,8 @@ word compile-flags
     tok @ 1 + tok-len @ 2 - flags-text
 end
 
-# addr n --: the options
+#flags-text [*, addr | n] -> [*]
+# The options.
 word flags-text
     0
     with a n take in
@@ -37184,8 +38193,9 @@ word flags-text
     end
 end
 
-# addr n --: an -I directory, next to the file (a relative one; on the
-# command line, as it is)
+#add-inc [*, addr | n] -> [*]
+# An -I directory, next to the file (a relative one; on the
+# command line, as it is).
 word add-inc
     pool-free @
     with a n start in
@@ -37224,14 +38234,16 @@ word add-own-dirs
     end
 end
 
-# msg-addr msg-len --: an error at the token read last (not the one the
-# parser dispatched)
+#tok-fail [*, msg-addr | msg-len] -> [*]
+# An error at the token read last (not the one the
+# parser dispatched).
 word tok-fail
     dg-col tok @ col-of ! dg-len tok-len @ ! dg-line tok-line @ !
     0 0 file @ tok-line @ fail-at
 end
 
-# --: 'preserve' (the token) followed by a definition, as l2c checks it
+#preserve-check [*] -> [*]
+# 'preserve' (the token) followed by a definition, as l2c checks it.
 word preserve-check
     pres @ if
         "[definition-modifier-invalid] duplicate 'preserve' before definition" tok-fail
@@ -37429,8 +38441,9 @@ word compile-forms
     again
 end
 
-# --: top-level code in the library's eval (the token its first): a run
-# word, as compile-word compiles a word, its body read up to the next form
+#top-run [*] -> [*]
+# Top-level code in the library's eval (the token its first): a run
+# word, as compile-word compiles a word, its body read up to the next form.
 word top-run
     cur tok @ ! lineno tok-line @ ! tok-count tok-pc @ !
     top-n top-n @ 1 + !
@@ -37497,10 +38510,12 @@ word top-run
     end
 end
 
-# --: "LINE:COLUMN" of the token
+#tb-tok-at [*] -> [*]
+# "LINE:COLUMN" of the token.
 word tb-tok-at tok-line @ tb-dec ":" tb-append tok-column tb-dec end
 
-# --: and of the token dispatched
+#tb-dsp-at [*] -> [*]
+# And of the token dispatched.
 word tb-dsp-at dsp-line @ tb-dec ":" tb-append dsp @ col-of tb-dec end
 
 # A token outside a definition that is no form: as l2c, an error of the
@@ -37511,7 +38526,8 @@ word top-form
     end
 end
 
-# --: the error of a token outside a definition, if one was read
+#top-form-check [*] -> [*]
+# The error of a token outside a definition, if one was read.
 word top-form-check
     tl-file @ 0 != if
         ct-tb-n @
@@ -37548,8 +38564,9 @@ word top-form-check
     end
 end
 
-# what-addr what-n entry is-addr is-n --: "word 'NAME' is IS and WHAT"
-# (WHAT "cannot be " for the modifier read): an error
+#modifier-conflict [*, what-addr, what-n, entry, is-addr | is-n] -> [*]
+# "word 'NAME' is IS and WHAT"
+# (WHAT "cannot be " for the modifier read): an error.
 word modifier-conflict
     ct-tb-n @
     with wa wn e ia in2 s in
@@ -37562,7 +38579,6 @@ word modifier-conflict
     end
 end
 
-# path-addr path-len fd --: the file's text read and compiled
 # ---- --preview: the compile-time code the parse ran and the source it left
 #
 # As l2c's: a trace of each `compile-time WORD` and immediate word the parse
@@ -37655,8 +38671,9 @@ inline :asm pv-indef { lea rax, [rel l2s_vars + 0x1898]
     mov [r12], rax
 } ;     # compile-time WORD is in a definition
 
-# var cap i --: the array of cells at var (halloc'd) holds cell i, its new
-# cells 0
+#pv-ensure [*, var, cap | i] -> [*]
+# The array of cells at var (halloc'd) holds cell i, its new
+# cells 0.
 word pv-ensure
     with v c i in
         i @ c @ @ >= if
@@ -37671,7 +38688,8 @@ word pv-ensure
     end
 end
 
-# addr n --: text added to the trace
+#pv-tr-add [*, addr | n] -> [*]
+# Text added to the trace.
 word pv-tr-add
     with a n in
         pv-trn @ n @ + pv-trc @ > if
@@ -37687,7 +38705,8 @@ word pv-tr-add
     end
 end
 
-# id -- addr n: the prefix of l2c's labels of that kind
+#pv-prefix [* | id] -> [*, addr | n]
+# The prefix of l2c's labels of that kind.
 word pv-prefix
     match
         [1] => "if_false" [2] => "if_end" [3] => "for_loop" [4] => "for_end"
@@ -37697,7 +38716,8 @@ word pv-prefix
     end
 end
 
-# label id --: the kind of a plain build's label (its name's, as l2c's)
+#rc-name-label [*, label | id] -> [*]
+# The kind of a plain build's label (its name's, as l2c's).
 word rc-name-label
     with l p in
         rc-st? lg-mute @ 0 == and l @ 0 >= and if
@@ -37707,8 +38727,9 @@ word rc-name-label
     end
 end
 
-# label id --: a label l2c's parser takes now (its count goes on; not for a
-# body read again), which names l2s's label (-1: none) with --preview
+#pv-name [*, label | id] -> [*]
+# A label l2c's parser takes now (its count goes on; not for a
+# body read again), which names l2s's label (-1: none) with --preview.
 word pv-name
     with l p in
         lg-mute @ 0 == if
@@ -37721,9 +38742,10 @@ word pv-name
     end
 end
 
-# levels --: an else-chain split into blocks at this end (its innermost
+#pv-chain-reserve [* | levels] -> [*]
+# An else-chain split into blocks at this end (its innermost
 # levels ifs): the if_end labels l2c takes for them all now, outermost
-# first, one for each whose end is not followed by its parent's
+# first, one for each whose end is not followed by its parent's.
 word pv-chain-reserve
     with lv in
         peek-token "end" s= not if 1 else 0 end
@@ -37737,8 +38759,9 @@ word pv-chain-reserve
     end
 end
 
-# label --: the if_end label of an if of an else-chain split into blocks
-# (the innermost closes first: the last of those reserved), else the next
+#pv-chain-name [* | label] -> [*]
+# The if_end label of an if of an else-chain split into blocks
+# (the innermost closes first: the last of those reserved), else the next.
 word pv-chain-name
     pv-res @ 0xffff band
     with l k in
@@ -37752,8 +38775,9 @@ word pv-chain-name
     end
 end
 
-# n -- count: of the next n ends that close blocks opened before this
-# token (as free-ends finds them), those not followed by an end
+#pv-ends-free-scan [* | n] -> [* | count]
+# Of the next n ends that close blocks opened before this
+# token (as free-ends finds them), those not followed by an end.
 word pv-ends-free-scan
     cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0
     with want c e l d t n tl free depth cnt in
@@ -37808,7 +38832,8 @@ end
 # (a look ahead: the tokens it reads are not the input's)
 word pv-ends-free tok-count @ >r pv-ends-free-scan r> tok-count swap ! end
 
-# --: the op lg-at logs now (at lg-n) has the text pv-pend holds
+#pv-side-set [*] -> [*]
+# The op lg-at logs now (at lg-n) has the text pv-pend holds.
 word pv-side-set
     lg-n @ 48 /
     with i in
@@ -37817,13 +38842,15 @@ word pv-side-set
     end
 end
 
-# rec --: the text of the op logged next (with --preview)
+#pv-pend-set [* | rec] -> [*]
+# The text of the op logged next (with --preview).
 word pv-pend-set
     opt-prev @ if pv-pend swap ! else drop end
 end
 
-# entry kind --: a definition (kind 1: an :asm one, above 1: the text of
-# a compile-time body's ops) ends, l2c's form
+#pv-form [*, entry | kind] -> [*]
+# A definition (kind 1: an :asm one, above 1: the text of
+# a compile-time body's ops) ends, l2c's form.
 word pv-form
     opt-prev @ if
         with e k in
@@ -37837,7 +38864,8 @@ word pv-form
     end
 end
 
-# c --: a byte of a literal's text, as l2c's preview escapes it
+#pv-esc-byte [* | c] -> [*]
+# A byte of a literal's text, as l2c's preview escapes it.
 word pv-esc-byte
     with c in
         c @ '\\' == if "\\\\" tb-append ret end
@@ -37847,7 +38875,8 @@ word pv-esc-byte
     end
 end
 
-# addr n --: a text escaped so, up to a NUL (l2c's text ends there)
+#pv-esc-text [*, addr | n] -> [*]
+# A text escaped so, up to a NUL (l2c's text ends there).
 word pv-esc-text
     with a n in
         0
@@ -37860,8 +38889,9 @@ word pv-esc-text
     end
 end
 
-# addr n --: a string literal's token (quotes and escapes) as l2c's preview
-# writes its value, quoted (a \0 is l2c's 0xff, its NUL in decoded text)
+#tb-pv-string [*, addr | n] -> [*]
+# A string literal's token (quotes and escapes) as l2c's preview
+# writes its value, quoted (a \0 is l2c's 0xff, its NUL in decoded text).
 word tb-pv-string
     with a n in
         '"' tb-byte
@@ -37881,8 +38911,9 @@ word tb-pv-string
     end
 end
 
-# --: the op of a const's token, not a number (a float, else a word), its
-# text
+#pv-const-text [*] -> [*]
+# The op of a const's token, not a number (a float, else a word), its
+# text.
 word pv-const-text
     parse-float nip if
         tok @ tok-len @ pv-float-text
@@ -37892,8 +38923,9 @@ word pv-const-text
     pv-pend-set
 end
 
-# i --: the op of a with block's cell a name pushes (local i), its text
-# (__wl_D_K: D frames out, cell K)
+#pv-local-text [* | i] -> [*]
+# The op of a with block's cell a name pushes (local i), its text
+# (__wl_D_K: D frames out, cell K).
 word pv-local-text
     opt-prev @ if
         locals entry
@@ -37906,7 +38938,8 @@ word pv-local-text
     end
 end
 
-# start --: the op of `here` (its text at start, up to a NUL), its text
+#pv-here-text [* | start] -> [*]
+# The op of `here` (its text at start, up to a NUL), its text.
 word pv-here-text
     opt-prev @ if
         dup strlen
@@ -37918,8 +38951,9 @@ word pv-here-text
     end
 end
 
-# --: a { } list, with --preview its op's text as l2c's ({ V ... }, then
-# :SIZE when that is not the count)
+#pv-bss-list [*] -> [*]
+# A { } list, with --preview its op's text as l2c's ({ V ... }, then
+# :SIZE when that is not the count).
 word pv-bss-list
     tok-line @ tok-column ct-tb-n @
     with l c s in
@@ -37930,7 +38964,8 @@ word pv-bss-list
     end
 end
 
-# addr n -- rec: the op of a string literal's token, its text
+#pv-string-text [*, addr | n] -> [* | rec]
+# The op of a string literal's token, its text.
 word pv-string-text
     ct-tb-n @
     with a n s in
@@ -37997,13 +39032,15 @@ inline :asm pv-res { lea rax, [rel l2s_vars + 0x18f8]
                                         # split into blocks (the first's number, above 16
                                         # bits, and how many are left)
 
-# -- flag: the body being compiled is l2c's parse of it
+#pv-c? [*] -> [* | flag]
+# The body being compiled is l2c's parse of it.
 word pv-c?
     pv-ctx @ dup 0 != swap ct-cur-rec @ == and
 end
 
-# rec -- text: a compile-time body read (ct-eager) as l2c's parser reads
-# it, the text of its ops (0 without --preview)
+#pv-eager [* | rec] -> [* | text]
+# A compile-time body read (ct-eager) as l2c's parser reads
+# it, the text of its ops (0 without --preview).
 word pv-eager
     opt-prev @ not if ct-eager 0 ret end
     pv-ctx @ pv-copn @
@@ -38015,21 +39052,24 @@ word pv-eager
     end
 end
 
-# -- n: a label l2c's parser takes in such a body (its number)
+#pv-clab [*] -> [* | n]
+# A label l2c's parser takes in such a body (its number).
 word pv-clab
     pv-lab @ dup 1 + pv-lab swap !
 end
 
-# --: a binding's line of the body's ops (with --preview): "binding", then
-# after a byte 2 its name (--emit-ir's; the preview's line ends before it)
+#pv-cop-binding [*] -> [*]
+# A binding's line of the body's ops (with --preview): "binding", then
+# after a byte 2 its name (--emit-ir's; the preview's line ends before it).
 word pv-cop-binding
     opt-prev @ pv-c? and if
         ct-tb-n @ "binding" tb-append 2 tb-byte tok @ 1 + tok-len @ 1 - tb-append pv-cop-made
     end
 end
 
-# addr n -- addr n': a line of a body's ops as the preview shows it (up to
-# a byte 2)
+#pv-visible [*, addr | n] -> [*, addr | n']
+# A line of a body's ops as the preview shows it (up to
+# a byte 2).
 word pv-visible
     0
     with a n i in
@@ -38038,7 +39078,8 @@ word pv-visible
     end
 end
 
-# addr n --: a line of the body's ops (with --preview)
+#pv-cop-add [*, addr | n] -> [*]
+# A line of the body's ops (with --preview).
 word pv-cop-add
     with a n in
         opt-prev @ pv-c? and if
@@ -38057,7 +39098,8 @@ word pv-cop-add
     end
 end
 
-# start --: the text made from start on, a line of the body's ops
+#pv-cop-made [* | start] -> [*]
+# The text made from start on, a line of the body's ops.
 word pv-cop-made
     with s in
         ct-tb s @ + ct-tb-n @ s @ - pv-cop-add
@@ -38065,8 +39107,9 @@ word pv-cop-made
     end
 end
 
-# op-addr op-n id n --: an op going to a label or placing it (OP
-# L_PREFIX_N), a line of the body's ops
+#pv-cop-lab [*, op-addr, op-n, id | n] -> [*]
+# An op going to a label or placing it (OP
+# L_PREFIX_N), a line of the body's ops.
 word pv-cop-lab
     with oa on id n in
         opt-prev @ pv-c? and if
@@ -38077,8 +39120,9 @@ word pv-cop-lab
     end
 end
 
-# op-addr op-n n --: a for loop's op (its labels L_for_loop_N and
-# L_for_end_N+1)
+#pv-cop-for [*, op-addr, op-n | n] -> [*]
+# A for loop's op (its labels L_for_loop_N and
+# L_for_end_N+1).
 word pv-cop-for
     with oa on n in
         opt-prev @ pv-c? and if
@@ -38090,8 +39134,9 @@ word pv-cop-for
     end
 end
 
-# end? --: a $( )'s start or end in a quotation, its op (l2c's op name, a
-# byte 1 before it)
+#pv-cop-unquote [* | end?] -> [*]
+# A $( )'s start or end in a quotation, its op (l2c's op name, a
+# byte 1 before it).
 word pv-cop-unquote
     with e in
         opt-prev @ pv-c? and if
@@ -38100,14 +39145,16 @@ word pv-cop-unquote
     end
 end
 
-# n --: as many __with_leave ops
+#pv-cop-leaves [* | n] -> [*]
+# As many __with_leave ops.
 word pv-cop-leaves
     dup 0 > if for "__with_leave" pv-cop-add end else drop end
 end
 
-# kind -- (the outer loop's state): a loop of the body starts, its labels
+#pv-cloop-enter [* | kind] -> [*, cb, ce, ck, cfb | cfc]
+# A loop of the body starts (the outer loop's state saved), its labels
 # taken as l2c's parser takes them (a for's break and continue at the
-# first)
+# first).
 word pv-cloop-enter
     with k in
         pv-cb @ pv-ce @ pv-ck @ pv-cfb @ pv-cfc @
@@ -38116,13 +39163,15 @@ word pv-cloop-enter
     end
 end
 
-# (the outer loop's state) --: the loop ends
+#pv-cloop-leave [*, cb, ce, ck, cfb | cfc] -> [*]
+# The loop ends (the outer loop's state, saved by pv-cloop-enter, put back).
 word pv-cloop-leave
     pv-cfc swap ! pv-cfb swap ! pv-ck swap ! pv-ce swap ! pv-cb swap !
 end
 
-# break? --: a break or continue of the body's innermost loop: its ops
-# (the with blocks and matches it leaves, and the jump)
+#pv-cop-exit [* | break?] -> [*]
+# A break or continue of the body's innermost loop: its ops
+# (the with blocks and matches it leaves, and the jump).
 word pv-cop-exit
     with b in
         opt-prev @ pv-c? and pv-ck @ 255 band 0 != and if
@@ -38160,15 +39209,17 @@ word pv-cop-exit
     end
 end
 
-# -- addr: the digits' buffer: the token's (40 at most), then at 64 the
-# digits rounded
+#pv-dg [*] -> [* | addr]
+# The digits' buffer: the token's (40 at most), then at 64 the
+# digits rounded.
 word pv-dg
     pv-dgb @ 0 == if 128 halloc pv-dgb swap ! end
     pv-dgb @
 end
 
-# addr n -- neg count exp: the literal's sign, its significant digits (in
-# pv-dg) and the exponent of the first (0 0 0: zero)
+#pv-float-digits [*, addr | n] -> [*, neg, count | exp]
+# The literal's sign, its significant digits (in
+# pv-dg) and the exponent of the first (0 0 0: zero).
 word pv-float-digits
     0 0 0 0 0 0 0
     with a n i neg cnt point exp seen ev in
@@ -38216,7 +39267,8 @@ word pv-float-digits
     end
 end
 
-# addr n -- bits: the double a literal's text reads as
+#pv-float-bits [*, addr | n] -> [* | bits]
+# The double a literal's text reads as.
 word pv-float-bits
     tok @ tok-len @
     with a n ot on in
@@ -38226,7 +39278,8 @@ word pv-float-bits
     end
 end
 
-# addr n --: a float literal's token, as l2c's preview writes its value
+#tb-pv-float [*, addr | n] -> [*]
+# A float literal's token, as l2c's preview writes its value.
 word tb-pv-float
     over over pv-float-bits
     with a n bits in
@@ -38299,9 +39352,10 @@ word tb-pv-float
     end
 end
 
-# count exp prec --: the digits (pv-dg + 64) as %g writes them with that
+#tb-pv-g [*, count, exp | prec] -> [*]
+# The digits (pv-dg + 64) as %g writes them with that
 # precision (count digits, trailing zeros taken off already), ".0" after
-# them when they have no point or exponent
+# them when they have no point or exponent.
 word tb-pv-g
     with cnt exp prec in
         exp @ -4 < exp @ prec @ >= or if
@@ -38344,7 +39398,8 @@ word tb-pv-g
     end
 end
 
-# addr n -- rec: the op of a float literal's token, its text
+#pv-float-text [*, addr | n] -> [* | rec]
+# The op of a float literal's token, its text.
 word pv-float-text
     ct-tb-n @
     with a n s in
@@ -38353,7 +39408,8 @@ word pv-float-text
     end
 end
 
-# label --: l2c's name of l2s's label
+#tb-pv-label [* | label] -> [*]
+# l2c's name of l2s's label.
 word tb-pv-label
     with l in
         l @ 0 >= l @ pv-lmc @ < and if pv-lm @ l @ 8 * + @ else 0 end
@@ -38366,12 +39422,14 @@ word tb-pv-label
     end
 end
 
-# addr n --: a label's text (n 0: l2s's label addr, named as l2c's)
+#tb-pv-target [*, addr | n] -> [*]
+# A label's text (n 0: l2s's label addr, named as l2c's).
 word tb-pv-target
     dup if tb-append else drop tb-pv-label end
 end
 
-# rec --: an op logged, as l2c's preview writes it
+#tb-pv-op [* | rec] -> [*]
+# An op logged, as l2c's preview writes it.
 word tb-pv-op
     dup lg-buf - 48 /
     with r i in
@@ -38403,8 +39461,9 @@ word tb-pv-op
     end
 end
 
-# addr n --: a for loop's labels as l2c's op holds them ({'loop': L, 'end':
-# E}; l2c takes its end label right after its loop label)
+#tb-pv-loop [*, addr | n] -> [*]
+# A for loop's labels as l2c's op holds them ({'loop': L, 'end':
+# E}; l2c takes its end label right after its loop label).
 word tb-pv-loop
     with a n in
         "{'loop': '" tb-append
@@ -38425,7 +39484,8 @@ word tb-pv-loop
     end
 end
 
-# rec -- flag: an op of a literal (l2c's trace cuts its text at 80)
+#pv-literal-op? [* | rec] -> [* | flag]
+# An op of a literal (l2c's trace cuts its text at 80).
 word pv-literal-op?
     dup @
     with r k in
@@ -38442,8 +39502,9 @@ word pv-literal-op?
     end
 end
 
-# from to --: the ops logged between (offsets in the log), as the trace
-# lists the ops an event added (12 of them)
+#tb-pv-emitted [*, from | to] -> [*]
+# The ops logged between (offsets in the log), as the trace
+# lists the ops an event added (12 of them).
 word tb-pv-emitted
     with from to in
         to @ from @ > if
@@ -38474,8 +39535,9 @@ word tb-pv-emitted
     end
 end
 
-# kind payload --: a compile-time value as the trace shows it (at most 120
-# characters)
+#tb-pv-value [*, kind | payload] -> [*]
+# A compile-time value as the trace shows it (at most 120
+# characters).
 word tb-pv-value
     ct-tb-n @
     with k v s in
@@ -38501,8 +39563,9 @@ word tb-pv-value
     end
 end
 
-# -- rec: the compile-time stack as the trace shows it (its top 8 values,
-# " | " between them; "(empty)")
+#pv-stack [*] -> [* | rec]
+# The compile-time stack as the trace shows it (its top 8 values,
+# " | " between them; "(empty)").
 word pv-stack
     ct-tb-n @
     ct-sp @ ct-stack - 16 /
@@ -38527,8 +39590,9 @@ word pv-stack
     end
 end
 
-# kind-addr kind-n word-addr word-n file line column --: an event's first
-# line ("N. KIND WORD @PATH:LINE:COLUMN")
+#tb-pv-head [*, kind-addr, kind-n, word-addr, word-n, file, line | column] -> [*]
+# An event's first
+# line ("N. KIND WORD @PATH:LINE:COLUMN").
 word tb-pv-head
     with ka kn wa wn f l c in
         pv-ev pv-ev @ 1 + !
@@ -38541,7 +39605,8 @@ word tb-pv-head
     end
 end
 
-# before after --: an event's stacks
+#tb-pv-stacks [*, before | after] -> [*]
+# An event's stacks.
 word tb-pv-stacks
     with b a in
         "   stack-before: " tb-append b @ str-text tb-append '\n' tb-byte
@@ -38549,7 +39614,8 @@ word tb-pv-stacks
     end
 end
 
-# start --: the event made from start on goes to the trace
+#pv-event-done [* | start] -> [*]
+# The event made from start on goes to the trace.
 word pv-event-done
     with s in
         ct-tb s @ + ct-tb-n @ s @ - pv-tr-add
@@ -38557,8 +39623,9 @@ word pv-event-done
     end
 end
 
-# start end --: the tokens of the text between, as the parser reads them,
-# each " LEXEME"
+#tb-pv-tokens [*, start | end] -> [*]
+# The tokens of the text between, as the parser reads them,
+# each " LEXEME".
 word tb-pv-tokens
     lex-state ltok @ ltok-len @ ltok-line @ ltok-file @ tok-count @
     with st en c e l d mf t n tl lt ll lln lf tc in
@@ -38573,8 +39640,9 @@ word tb-pv-tokens
     end
 end
 
-# entry name-addr name-n line --: a compile-time word run for
-# `compile-time WORD`; with --preview, its event
+#pv-ct-run [*, entry, name-addr, name-n | line] -> [*]
+# A compile-time word run for
+# `compile-time WORD`; with --preview, its event.
 word pv-ct-run
     opt-prev @ lg-mute @ 0 == and not if drop drop drop 0 ct-invoke ret end
     pv-stack
@@ -38591,8 +39659,9 @@ word pv-ct-run
     end
 end
 
-# entry --: an immediate word run where the parser meets it; with
-# --preview, its event (the tokens it read, the stack, the ops it added)
+#imm-run [* | entry] -> [*]
+# An immediate word run where the parser meets it; with
+# --preview, its event (the tokens it read, the stack, the ops it added).
 word imm-run
     opt-prev @ lg-mute @ 0 == and not if 0 ct-invoke ret end
     pv-stack cur @ mdepth @ lg-n @ lg-on @ tok-place pv-copn @ 256 halloc
@@ -38651,9 +39720,10 @@ word imm-run
     end
 end
 
-# -- line col file: the token's place, as l2c's token keeps it (one
+#tok-place [*] -> [*, line, col | file]
+# The token's place, as l2c's token keeps it (one
 # compile-time code injected, a macro expanded or the compiler made: where
-# its text came from)
+# its text came from).
 word tok-place
     file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 0 end if
         tok-line @ tok-column 1 - file @ ret
@@ -38665,8 +39735,9 @@ word tok-place
     tok-line @ tok-column 1 - file @
 end
 
-# --: ct-definition-predeclare-all, an immediate word in l2c: run, and
-# with --preview its event
+#pv-predeclare [*] -> [*]
+# ct-definition-predeclare-all, an immediate word in l2c: run, and
+# with --preview its event.
 word pv-predeclare
     opt-prev @ lg-mute @ 0 == and not if predeclare-now ret end
     pv-stack tok-place
@@ -38681,8 +39752,9 @@ word pv-predeclare
     end
 end
 
-# from to --: the ops a compile-time body's text gained (pv-cop from from
-# to to), as the trace lists them
+#tb-pv-emitted-text [*, from | to] -> [*]
+# The ops a compile-time body's text gained (pv-cop from from
+# to to), as the trace lists them.
 word tb-pv-emitted-text
     with from to in
         to @ from @ > if
@@ -38719,8 +39791,9 @@ word tb-pv-emitted-text
     end
 end
 
-# rec kind payload -- rec: the text of an op compile-time code emits, as
-# l2c's preview writes it
+#pv-ct-op-text [*, rec, kind | payload] -> [* | rec]
+# The text of an op compile-time code emits, as
+# l2c's preview writes it.
 word pv-ct-op-text
     ct-tb-n @
     with r k v s in
@@ -38755,9 +39828,10 @@ word pv-ct-op-text
     end
 end
 
-# addr n -- rec: the op text of a quotation's token in a word's body, as
+#pv-quote-text [*, addr | n] -> [* | rec]
+# The op text of a quotation's token in a word's body, as
 # l2c's parser makes it: each $( )'s code between unquote-begin and
-# unquote-end, then syntax (ops after the first on lines of their own)
+# unquote-end, then syntax (ops after the first on lines of their own).
 word pv-quote-text
     ct-tb-n @
     with a n s in
@@ -38767,7 +39841,8 @@ word pv-quote-text
     end
 end
 
-# addr n --: a quotation's ops, each after a newline and an indent
+#tb-pv-quote [*, addr | n] -> [*]
+# A quotation's ops, each after a newline and an indent.
 word tb-pv-quote
     with a n in
         a @ 1 + n @ 2 -
@@ -38792,9 +39867,10 @@ word tb-pv-quote
     end
 end
 
-# start end --: the ops of a $( )'s code, each after a newline and an
+#tb-pv-code [*, start | end] -> [*]
+# The ops of a $( )'s code, each after a newline and an
 # indent (its tokens read again: literals as their values, other tokens
-# as themselves)
+# as themselves).
 word tb-pv-code
     lex-state ltok @ ltok-len @ ltok-line @ ltok-file @ tok-count @
     with st en c e l d mf t n tl lt ll lln lf tc in
@@ -38827,8 +39903,9 @@ word tb-pv-code
     end
 end
 
-# -- addr n: an identifier's token? (a letter or _, then letters, digits
-# and _, as l2c's preview picks the root file's names)
+#pv-ident? [*, addr | n] -> [* | flag]
+# An identifier's token? (a letter or _, then letters, digits
+# and _, as l2c's preview picks the root file's names).
 word pv-ident?
     with a n in
         n @ 0 == if 0 ret end
@@ -38843,11 +39920,12 @@ word pv-ident?
     end
 end
 
-# --: the names the root file defines (pv-fo; pv-fon -1: none, as l2c's
+#pv-focus [*] -> [*]
+# The names the root file defines (pv-fo; pv-fon -1: none, as l2c's
 # preview then shows every definition): its tokens read as l2c's
 # tokenizer reads them, the name after each of word, :asm, :py, macro,
 # struct, cstruct and cunion, and the first identifier of the two after
-# extern
+# extern.
 word pv-focus
     pv-fon -1 !
     in-path @ 0 == if ret end
@@ -38917,7 +39995,8 @@ word pv-focus
     end
 end
 
-# addr n -- flag: a name shown (one the root file defines, or every name)
+#pv-shown? [*, addr | n] -> [* | flag]
+# A name shown (one the root file defines, or every name).
 word pv-shown?
     with a n in
         pv-fon @ 0 < if 1 ret end
@@ -38928,8 +40007,9 @@ word pv-shown?
     end
 end
 
-# addr n title-addr title-n always --: a section of the output's lines
-# compile-time code made (# TITLE, then "#   LINE" each)
+#tb-pv-lines [*, addr, n, title-addr, title-n | always] -> [*]
+# A section of the output's lines
+# compile-time code made (# TITLE, then "#   LINE" each).
 word tb-pv-lines
     with a n ta tn always in
         n @ 0 > always @ or if
@@ -38950,7 +40030,8 @@ word tb-pv-lines
     end
 end
 
-# entry --: a definition's flags, as l2c's preview lists them
+#tb-pv-flags [* | entry] -> [*]
+# A definition's flags, as l2c's preview lists them.
 word tb-pv-flags
     dup 112 + @
     # (compile-only only as declared: a word made so by a compile-only word
@@ -38969,8 +40050,9 @@ word tb-pv-flags
     end
 end
 
-# entry -- flag: an inline definition (inline word or inline :asm; a
-# struct's words are l2c's words)
+#pv-inline? [* | entry] -> [* | flag]
+# An inline definition (inline word or inline :asm; a
+# struct's words are l2c's words).
 word pv-inline?
     dup 112 + @
     with e fl in
@@ -38980,8 +40062,8 @@ word pv-inline?
     end
 end
 
-# entry --: an :asm definition, as l2c's preview writes it
-# addr n --: an :asm body's lines, each indented
+#tb-pv-body [*, addr | n] -> [*]
+# An :asm body's lines, each indented.
 word tb-pv-body
     with a n in
         n @ 0 == if "    \n" tb-append end
@@ -38999,6 +40081,8 @@ word tb-pv-body
     end
 end
 
+#tb-pv-asm [* | entry] -> [*]
+# An :asm definition, as l2c's preview writes it.
 word tb-pv-asm
     with e in
         ":asm " tb-append e @ @ e @ 8 + @ tb-append " {\n" tb-append
@@ -39009,14 +40093,16 @@ word tb-pv-asm
     end
 end
 
-# -- addr n: the built-in syscall's body as l2c's preview shows it (l2c's
-# text; l2s's own takes the count in one load)
+#pv-syscall-text [*] -> [*, addr | n]
+# The built-in syscall's body as l2c's preview shows it (l2c's
+# text; l2s's own takes the count in one load).
 word pv-syscall-text
     "    mov rax, [r12]\n    add r12, 8\n    mov rcx, [r12]\n    add r12, 8\n    cmp rcx, 6\n    jle .sys_args\n    mov rcx, 6\n.sys_args:\n    cmp rcx, 6\n    jl .arg5\n    mov r9, [r12]\n    add r12, 8\n.arg5:\n    cmp rcx, 5\n    jl .arg4\n    mov r8, [r12]\n    add r12, 8\n.arg4:\n    cmp rcx, 4\n    jl .arg3\n    mov r10, [r12]\n    add r12, 8\n.arg3:\n    cmp rcx, 3\n    jl .arg2\n    mov rdx, [r12]\n    add r12, 8\n.arg2:\n    cmp rcx, 2\n    jl .arg1\n    mov rsi, [r12]\n    add r12, 8\n.arg1:\n    cmp rcx, 1\n    jl .do_syscall\n    mov rdi, [r12]\n    add r12, 8\n.do_syscall:\n    syscall\n    sub r12, 8\n    mov [r12], rax\n"
 end
 
-# entry text --: a word's definition, its ops (the text of them for a
-# compile-time body, else the ops logged), as l2c's preview writes it
+#tb-pv-word [*, entry | text] -> [*]
+# A word's definition, its ops (the text of them for a
+# compile-time body, else the ops logged), as l2c's preview writes it.
 word tb-pv-word
     over lw-rec
     with e t r in
@@ -39051,8 +40137,9 @@ word tb-pv-word
     end
 end
 
-# --: the transformed source (the sections of the output compile-time code
-# made, the root file's definitions), its trailing blanks taken off
+#tb-pv-source [*] -> [*]
+# The transformed source (the sections of the output compile-time code
+# made, the root file's definitions), its trailing blanks taken off.
 word tb-pv-source
     pv-focus
     ct-tb-n @
@@ -39083,7 +40170,8 @@ word tb-pv-source
     end
 end
 
-# --: --preview's report, on stdout
+#pv-print [*] -> [*]
+# --preview's report, on stdout.
 word pv-print
     ct-tb-n @
     with s in
@@ -39118,8 +40206,9 @@ inline :asm opt-ir { lea rax, [rel l2s_vars + 0x22e8]
     mov [r12], rax
 } ;       # --emit-ir
 
-# addr n --: a string literal's text as --preview has it (\\, \" and \n
-# escaped already), in double quotes, escaped as l2c's
+#tb-ir-escaped [*, addr | n] -> [*]
+# A string literal's text as --preview has it (\\, \" and \n
+# escaped already), in double quotes, escaped as l2c's.
 word tb-ir-escaped
     with a n in
         '"' tb-byte
@@ -39148,8 +40237,9 @@ word tb-ir-escaped
     end
 end
 
-# text --: a string literal's text (as --preview has it: in double quotes),
-# escaped as l2c's
+#tb-ir-string [* | text] -> [*]
+# A string literal's text (as --preview has it: in double quotes),
+# escaped as l2c's.
 word tb-ir-string
     dup if
         str-text
@@ -39162,7 +40252,8 @@ word tb-ir-string
     end
 end
 
-# text --: a float literal's op (a list of the bss: l2c's bss_list_literal)
+#tb-ir-literal [* | text] -> [*]
+# A float literal's op (a list of the bss: l2c's bss_list_literal).
 word tb-ir-literal
     dup if
         str-text
@@ -39173,8 +40264,9 @@ word tb-ir-literal
     end
 end
 
-# rec -- l: the label number l2c's list_begin before this list_end took
-# (its definition's ops from start)
+#ir-list-label [*, rec | start] -> [* | l]
+# The label number l2c's list_begin before this list_end took
+# (its definition's ops from start).
 word ir-list-label
     with r start in
         0
@@ -39195,7 +40287,8 @@ word ir-list-label
     end
 end
 
-# rec start --: an op logged, as l2c's --emit-ir writes it
+#tb-ir-op [*, rec | start] -> [*]
+# An op logged, as l2c's --emit-ir writes it.
 word tb-ir-op
     over lg-buf - 48 /
     with r start i in
@@ -39237,8 +40330,9 @@ word tb-ir-op
     end
 end
 
-# addr n side --: a for loop's labels as l2c's --emit-ir writes them; the
-# end label in the op's text (side) when compile-time code gave it
+#tb-ir-loop-side [*, addr, n | side] -> [*]
+# A for loop's labels as l2c's --emit-ir writes them; the
+# end label in the op's text (side) when compile-time code gave it.
 word tb-ir-loop-side
     dup 0 == if drop tb-ir-loop ret end
     str-text
@@ -39256,8 +40350,9 @@ word tb-ir-loop-side
     end
 end
 
-# addr n --: a for loop's labels as l2c's --emit-ir writes them (its end
-# label taken right after its loop label)
+#tb-ir-loop [*, addr | n] -> [*]
+# A for loop's labels as l2c's --emit-ir writes them (its end
+# label taken right after its loop label).
 word tb-ir-loop
     with a n in
         n @ if
@@ -39277,12 +40372,13 @@ inline :asm ir-keys { lea rax, [rel l2s_vars + 0x1cd8]
     mov [r12], rax
 } ;      # each definition's place for --emit-ir's order (by its index)
 
-# rec -- key: a definition's place as l2c's (its line, then its column):
+#ir-key [* | rec] -> [* | key]
+# A definition's place as l2c's (its line, then its column):
 # where the text the compiler made it from is (a struct's fields' words: the
 # struct's name), else its keyword; a cimport's declarations are on the
 # cimport's line, at their columns in their own lines.  Lines, not places in
 # the text: a file imported twice under a prefix is a text of its own, its
-# names longer
+# names longer.
 word ir-key
     dup 56 + @ over @ over if drop else nip end
     over 32 + @ rot 8 + @
@@ -39313,7 +40409,8 @@ inline :asm opt-prev-asked { lea rax, [rel l2s_vars + 0x1ce8]
     mov [r12], rax
 } ;      # --preview given (--emit-ir takes the preview's records too)
 
-# addr n prefix-addr prefix-n -- flag: the text starts with the prefix
+#ir-starts? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
+# The text starts with the prefix.
 word ir-starts?
     with a n pa pn in
         n @ pn @ < if 0 ret end
@@ -39321,8 +40418,9 @@ word ir-starts?
     end
 end
 
-# addr n -- flag: a number's text (an integer's or a float's), not a word's
-# that starts with a digit (2dup)
+#ir-number-text? [*, addr | n] -> [* | flag]
+# A number's text (an integer's or a float's), not a word's
+# that starts with a digit (2dup).
 word ir-number-text?
     with a n in
         a @ c@ c-digit? a @ c@ '-' == n @ 1 > and if a @ 1 + c@ c-digit? else 0 end or not if 0 ret end
@@ -39341,8 +40439,9 @@ word ir-number-text?
     end
 end
 
-# addr n --: a line of the ops --preview took of a compile-time body, as
-# l2c's --emit-ir writes the op
+#tb-ir-ct-line [*, addr | n] -> [*]
+# A line of the ops --preview took of a compile-time body, as
+# l2c's --emit-ir writes the op.
 word tb-ir-ct-line
     with a n in
         while n @ 0 > if a @ c@ 32 == else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -39386,8 +40485,9 @@ word tb-ir-ct-line
     end
 end
 
-# rec --: the ops --preview took of a compile-time body (its lines), as
-# l2c's --emit-ir writes them
+#tb-ir-ct-text [* | rec] -> [*]
+# The ops --preview took of a compile-time body (its lines), as
+# l2c's --emit-ir writes them.
 word tb-ir-ct-text
     str-text
     with a n in
@@ -39405,10 +40505,11 @@ word tb-ir-ct-text
     end
 end
 
-# entry -- flag: a definition l2c places in the program's own files: one in
+#ir-own-def? [* | entry] -> [* | flag]
+# A definition l2c places in the program's own files: one in
 # a file's text, or made from a place in one; one compile-time code emitted
 # or registered is placed at its keyword's origin (the stdlib's quotation
-# that emitted it, or no file for a text ct-definition-register-source read)
+# that emitted it, or no file for a text ct-definition-register-source read).
 word ir-own-def?
     dup lw-rec dup 48 + @ swap 56 + @ or if drop 1 ret end
     def-origin
@@ -39426,9 +40527,10 @@ word ir-own-def?
     end
 end
 
-# entry -- key: a definition's place (ir-key); one compile-time code emitted
+#ir-def-key [* | entry] -> [* | key]
+# A definition's place (ir-key); one compile-time code emitted
 # (not in a file's text, nor made from a place in one) at its keyword's
-# origin, as l2c's
+# origin, as l2c's.
 word ir-def-key
     dup lw-rec dup 48 + @ swap 56 + @ or if lw-rec ir-key ret end
     dup def-origin
@@ -39445,10 +40547,12 @@ word ir-def-key
     end
 end
 
-# entry -- key: its place (ir-keys)
+#ir-place [* | entry] -> [* | key]
+# Its place (ir-keys).
 word ir-place dict - 128 / 8 * ir-keys @ + @ end
 
-# r1 r2 -- flag: the two records' files have one path
+#ir-same-path? [*, r1 | r2] -> [* | flag]
+# The two records' files have one path.
 word ir-same-path?
     8 + @ swap 8 + @
     with f2 f1 in
@@ -39457,8 +40561,9 @@ word ir-same-path?
     end
 end
 
-# e1 e2 -- flag: e1's definition comes before e2's (its file's path, then
-# its place in the file, then its name)
+#ir-before? [*, e1 | e2] -> [* | flag]
+# e1's definition comes before e2's (its file's path, then
+# its place in the file, then its name).
 word ir-before?
     over over lw-rec swap lw-rec
     with e1 e2 r2 r1 in
@@ -39499,9 +40604,10 @@ inline :asm ir-text { lea rax, [rel l2s_vars + 0x1cc8]
 } ;      # --emit-ir's text (address, length), printed once the
          # program's emission checks pass
 
-# --: the words of the program's own files (the definition of each name
+#ir-print [*] -> [*]
+# The words of the program's own files (the definition of each name
 # that is seen, its ops logged), in the order of their places, their ops as
-# l2c's --emit-ir prints them, kept at ir-text
+# l2c's --emit-ir prints them, kept at ir-text.
 word ir-print
     nwords @ 8 * 8 + halloc ir-keys swap !
     nwords @ 8 * 8 + halloc ir-cts swap !
@@ -39597,9 +40703,10 @@ inline :asm et-start { lea rax, [rel l2s_vars + 0xa40]
     mov [r12], rax
 } ;     # and the text's start
 
-# start end --: each token of the text printed (LINE:COLUMN, a tab, the
+#emit-tokens [*, start | end] -> [*]
+# Each token of the text printed (LINE:COLUMN, a tab, the
 # token: in double quotes, escaped, when it has control characters), and
-# exit; an :asm or :py body is one token, as l2c's reader has it
+# exit; an :asm or :py body is one token, as l2c's reader has it.
 word emit-tokens
     obuf errbuf ! on 0 ! et-line 1 !
     over et-start swap !
@@ -39687,12 +40794,14 @@ word emit-tokens
     0 exit
 end
 
-# addr --: et-line past the byte at addr
+#et-step [* | addr] -> [*]
+# et-line past the byte at addr.
 word et-step
     c@ '\n' == if et-line et-line @ 1 + ! end
 end
 
-# addr n --: a token printed, at its place
+#et-put [*, addr | n] -> [*]
+# A token printed, at its place.
 word et-put
     with a n in
         et-line @ put-dec ":" type
@@ -39737,13 +40846,15 @@ word et-put
     end
 end
 
-# n -- c: a hex digit (lowercase)
+#et-hex [* | n] -> [* | c]
+# A hex digit (lowercase).
 word et-hex
     dup 10 < if '0' + else 'a' + 10 - end
 end
 
-# start end -- close: the `}` ending an :asm body (0: none); `;` comments
-# and quotes cannot end it
+#et-asm-end [*, start | end] -> [* | close]
+# The `}` ending an :asm body (0: none); `;` comments
+# and quotes cannot end it.
 word et-asm-end
     with i e in
         while i @ e @ < do
@@ -39768,8 +40879,9 @@ word et-asm-end
     end
 end
 
-# start end -- close: the `}` ending a :py body (0: none): raw Python, its
-# comments, strings (triple-quoted too) and braces
+#et-py-end [*, start | end] -> [* | close]
+# The `}` ending a :py body (0: none): raw Python, its
+# comments, strings (triple-quoted too) and braces.
 word et-py-end
     0
     with i e d in
@@ -39819,7 +40931,8 @@ word et-py-end
     end
 end
 
-# addr floor -- flag: an odd run of backslashes before addr (from floor on)
+#odd-backslashes? [*, addr | floor] -> [* | flag]
+# An odd run of backslashes before addr (from floor on).
 word odd-backslashes?
     0
     with a f k in
@@ -39830,13 +40943,15 @@ word odd-backslashes?
     end
 end
 
-# c -- flag: one of the reader's tokens of one character
+#et-single? [* | c] -> [* | flag]
+# One of the reader's tokens of one character.
 word et-single?
     dup '(' == over ')' == or over '{' == or over '}' == or over ';' == or
     over ',' == or over '[' == or swap ']' == or
 end
 
-# p end -- addr n: the next token (0 0 at the end), et-line its line
+#et-next [*, p | end] -> [*, addr | n]
+# The next token (0 0 at the end), et-line its line.
 word et-next
     with p e in
         while p @ e @ < do
@@ -39902,7 +41017,8 @@ word et-next
     end
 end
 
-# addr -- flag: a word ends before the byte at addr
+#et-sep? [* | addr] -> [* | flag]
+# A word ends before the byte at addr.
 word et-sep?
     dup c@
     with a c in
@@ -39912,6 +41028,8 @@ word et-sep?
     end
 end
 
+#compile-file [*, path-addr, path-len | fd] -> [*]
+# The file's text read and compiled.
 word compile-file
     with a n fd in
         fd @ statbuf syscall.fstat drop
@@ -39959,8 +41077,9 @@ word compile-file
 end
 
 # The built-in syscall: [*, args ... , count | number] -> [* | result]
-# -- addr n: the syscall word's body (the arguments, their count and the
-# call's number on the data stack)
+#syscall-body [*] -> [*, addr | n]
+# The syscall word's body (the arguments, their count and the
+# call's number on the data stack).
 word syscall-body
     "    mov rax, [r12]\n    mov rcx, [r12 + 8]\n    add r12, 16\n    cmp rcx, 6\n    jle .args\n    mov rcx, 6\n.args:\n    cmp rcx, 6\n    jl .a5\n    mov r9, [r12]\n    add r12, 8\n.a5:\n    cmp rcx, 5\n    jl .a4\n    mov r8, [r12]\n    add r12, 8\n.a4:\n    cmp rcx, 4\n    jl .a3\n    mov r10, [r12]\n    add r12, 8\n.a3:\n    cmp rcx, 3\n    jl .a2\n    mov rdx, [r12]\n    add r12, 8\n.a2:\n    cmp rcx, 2\n    jl .a1\n    mov rsi, [r12]\n    add r12, 8\n.a1:\n    cmp rcx, 1\n    jl .call\n    mov rdi, [r12]\n    add r12, 8\n.call:\n    syscall\n    sub r12, 8\n    mov [r12], rax"
 end
@@ -40028,9 +41147,10 @@ word put-libc-main
     "    ret" say
 end
 
-# --: the runtime's labels other code reaches (first: an :asm body may name
+#put-runtime-globals [*] -> [*]
+# The runtime's labels other code reaches (first: an :asm body may name
 # them extern, which nasm takes only after their definition); a library's
-# weak, so that a program linking it (or two libraries) has one of each
+# weak, so that a program linking it (or two libraries) has one of each.
 word put-runtime-globals
     opt-rtx @ if
         "extern sys_argc\nextern sys_argv\nextern dstack\nextern dstack_top\nextern rstack\nextern rstack_top" say
@@ -40049,7 +41169,8 @@ word put-runtime-globals
     "section .text" say
 end
 
-# --: the end of a global line: ":weak" in a library
+#rt-weak [*] -> [*]
+# The end of a global line: ":weak" in a library.
 word rt-weak opt-lib @ if ":weak" type end nl end
 
 # After the program's words: syscall, the start (unless the program has its
@@ -40334,26 +41455,32 @@ inline :asm rc-icap { lea rax, [rel l2s_vars + 0x20f0]
     mov [r12], rax
 } ;     # number, 8 bytes each), and the table's capacity
 
-# -- flag: a definition's text is being made into ops
+#rc? [*] -> [* | flag]
+# A definition's text is being made into ops.
 word rc? rc-cur @ 0 != if obuf @ code == else 0 end end
 
-# -- flag: ops 7 to 15 are made
+#rc-st? [*] -> [* | flag]
+# Ops 7 to 15 are made.
 word rc-st? rc? if rc-st @ else 0 end end
 
-# -- flag: a plain build (its words' code written from their ops)
+#rc-plain? [*] -> [* | flag]
+# A plain build (its words' code written from their ops).
 word rc-plain?
     opt-debug @ opt-cov @ or opt-annot @ or opt-prof @ or opt-leak @ or opt-rs @ or opt-ds @ or not
 end
 
-# -- flag: :asm words copied into their callers when small (not
-# --no-auto-inline)
+#rc-auto? [*] -> [* | flag]
+# :asm words copied into their callers when small (not
+# --no-auto-inline).
 word rc-auto? opt-noai @ not end
 
-# -- flag: the stack cache writes the code (not -O0, --no-peephole or
-# --no-auto-inline)
+#rc-cache? [*] -> [* | flag]
+# The stack cache writes the code (not -O0, --no-peephole or
+# --no-auto-inline).
 word rc-cache? rc-st @ if opt-nopass @ 2 band 0 == opt-noai @ not and else 0 end end
 
-# n --: in decimal, signed
+#put-sdec [* | n] -> [*]
+# In decimal, signed.
 word put-sdec
     dup 0 < if
         dup 0x8000000000000000 == if drop "-9223372036854775808" type ret end
@@ -40362,9 +41489,9 @@ word put-sdec
     put-dec
 end
 
-# v --: pushed, as l2c writes it without the stack cache
-# bits --: a float literal pushed as l2c's, from its data (flt_N, one per
-# value, numbered as the code takes them)
+#rc-flt [* | bits] -> [*]
+# A float literal pushed as l2c's, from its data (flt_N, one per
+# value, numbered as the code takes them).
 word rc-flt
     -1 0
     with v at i in
@@ -40387,7 +41514,8 @@ word rc-flt
     end
 end
 
-# --: the float literals' data
+#put-flts [*] -> [*]
+# The float literals' data.
 word put-flts
     0
     with i in
@@ -40398,6 +41526,8 @@ word put-flts
     end
 end
 
+#rc-lit [* | v] -> [*]
+# Pushed, as l2c writes it without the stack cache.
 word rc-lit
     "    ; push " type dup put-sdec nl
     "    sub r12, 8" say
@@ -40409,7 +41539,8 @@ word rc-lit
     end
 end
 
-# addr n -- flag: an :asm body's line starts with a label (name:)
+#rc-label-line? [*, addr | n] -> [* | flag]
+# An :asm body's line starts with a label (name:).
 word rc-label-line?
     trim-blanks
     with a n in
@@ -40426,9 +41557,10 @@ word rc-label-line?
     end
 end
 
-# entry -- flag: its :asm body is copied into its callers when small (as
+#rc-asm-small? [* | entry] -> [* | flag]
+# Its :asm body is copied into its callers when small (as
 # l2c's: no ret before its end, no label, nothing of rsp, up to 8 lines
-# but ret)
+# but ret).
 word rc-asm-small?
     dup 120 + @ 0 == if drop 0 ret end
     120 + @ str-text
@@ -40456,8 +41588,9 @@ word rc-asm-small?
     end
 end
 
-# entry -- info: what its body is (computed once): 2 copied into its
-# callers when small
+#rc-ainfo [* | entry] -> [* | info]
+# What its body is (computed once): 2 copied into its
+# callers when small.
 word rc-ainfo
     dup dict - 128 /
     with e i in
@@ -40480,16 +41613,18 @@ word rc-ainfo
     end
 end
 
-# entry -- flag: an :asm word copied into its callers (inline, or small)
+#rc-asm-inline? [* | entry] -> [* | flag]
+# An :asm word copied into its callers (inline, or small).
 word rc-asm-inline?
     dup 112 + @ 16 band not if drop 0 ret end
     dup 112 + @ 128 band if drop 1 ret end
     rc-auto? if rc-ainfo 2 band 0 != else drop 0 end
 end
 
-# addr n --: a line of an :asm body copied, as l2c copies it (the names
+#rc-asm-line [*, addr | n] -> [*]
+# A line of an :asm body copied, as l2c copies it (the names
 # of words after call and global as their labels, an extern of the
-# runtime's label a comment)
+# runtime's label a comment).
 word rc-asm-line
     with a n in
         a @ n @ "call " has-text? a @ n @ "global " has-text? or a @ n @ "extern " has-text? or not if
@@ -40534,9 +41669,10 @@ word rc-asm-line
     end
 end
 
-# addr n -- k: at a keyword (call, global or extern, after no letter,
+#rc-keyword [*, addr | n] -> [* | k]
+# At a keyword (call, global or extern, after no letter,
 # digit or _, then blanks and a name's first letter or _): the length up
-# to that name, else 0
+# to that name, else 0.
 word rc-keyword
     with a n in
         a @ c@ 'c' == if 4 else a @ c@ 'g' == if 6 else a @ c@ 'e' == if 6 else 0 end end end
@@ -40555,8 +41691,9 @@ word rc-keyword
     end
 end
 
-# addr n --: a name in an :asm line: a word's label (not an extern's or a
-# register's), else as written
+#rc-word-ref [*, addr | n] -> [*]
+# A name in an :asm line: a word's label (not an extern's or a
+# register's), else as written.
 word rc-word-ref
     with a n in
         a @ n @ find-name
@@ -40570,7 +41707,8 @@ word rc-word-ref
     end
 end
 
-# addr n -- flag: an x86 register's name (any case)
+#rc-register? [*, addr | n] -> [* | flag]
+# An x86 register's name (any case).
 word rc-register?
     with a n in
         n @ 1 < n @ 4 > or if 0 ret end
@@ -40595,7 +41733,8 @@ word rc-register?
     end
 end
 
-# addr n -- flag: a label of the runtime's (an extern of it is a comment)
+#rc-runtime-symbol? [*, addr | n] -> [* | flag]
+# A label of the runtime's (an extern of it is a comment).
 word rc-runtime-symbol?
     with a n in
         a @ n @ "sys_argc" s= a @ n @ "sys_argv" s= or a @ n @ "dstack" s= or a @ n @ "dstack_top" s= or
@@ -40605,11 +41744,13 @@ word rc-runtime-symbol?
     end
 end
 
-# entry --: its :asm body in place, as l2c copies it (no ret, no blank
-# line)
+#rc-asm-copy [* | entry] -> [*]
+# Its :asm body in place, as l2c copies it (no ret, no blank
+# line).
 word rc-asm-copy 0 rc-asm-copy-from end
 
-# entry skip --: its :asm body in place without its first skip lines
+#rc-asm-copy-from [*, entry | skip] -> [*]
+# Its :asm body in place without its first skip lines.
 word rc-asm-copy-from
     swap 120 + @ str-text over +
     with skip p e in
@@ -40634,8 +41775,9 @@ word rc-asm-copy-from
     end
 end
 
-# entry --: a call of the word (of its name once the program is read; of
-# this one when that is compile-time code)
+#rc-word [* | entry] -> [*]
+# A call of the word (of its name once the program is read; of
+# this one when that is compile-time code).
 word rc-word
     with e in
         7 e @ @ e @ 8 + @ rc-put
@@ -40643,7 +41785,8 @@ word rc-word
     end
 end
 
-# op -- entry|0: the word an op 7 calls
+#rc-callee [* | op] -> [* | entry]
+# entry, or 0: the word an op 7 calls.
 word rc-callee
     dup 8 + @ over 16 + @ find-name
     with o e in
@@ -40656,14 +41799,16 @@ word rc-callee
     end
 end
 
-# addr n -- addr n: a copy of the name, kept
+#rc-name [*, addr | n] -> [*, addr | n]
+# A copy of the name, kept.
 word rc-name
     with a n in
         n @ 1 max halloc dup a @ n @ memmove n @
     end
 end
 
-# kind a b --: an op at the end of the list
+#rc-add [*, kind, a | b] -> [*]
+# An op at the end of the list.
 word rc-add
     rc-mute @ if drop drop drop ret end
     rc-n @ rc-cap @ >= if
@@ -40677,7 +41822,8 @@ word rc-add
     rc-n rc-n @ 1 + !
 end
 
-# --: the text written since the last op, an op of its own
+#rc-flush [*] -> [*]
+# The text written since the last op, an op of its own.
 word rc-flush
     rc-mute @ if rc-mark on @ ! ret end
     on @ rc-mark @ < if rc-mark on @ ! end
@@ -40687,7 +41833,8 @@ word rc-flush
     end
 end
 
-# kind a b --: an op after the text before it
+#rc-put [*, kind, a | b] -> [*]
+# An op after the text before it.
 word rc-put
     with k a b in
         rc-flush
@@ -40695,14 +41842,16 @@ word rc-put
     end
 end
 
-# -- op|0: the last op, when no text follows it
+#rc-last [*] -> [* | op]
+# op, or 0: the last op, when no text follows it.
 word rc-last
     rc-flush
     rc-n @ 0 == if 0 ret end
     rc-ops @ rc-n @ 1 - 32 * +
 end
 
-# entry --: the definition's ops begin, with its label
+#rc-begin [* | entry] -> [*]
+# The definition's ops begin, with its label.
 word rc-begin
     with e in
         rc-cur @ if
@@ -40726,7 +41875,8 @@ word rc-begin
     end
 end
 
-# entry -- rec: where the definition's ops are kept
+#rc-rec [* | entry] -> [* | rec]
+# Where the definition's ops are kept.
 word rc-rec
     dict - 128 /
     with i in
@@ -40742,7 +41892,8 @@ word rc-rec
     end
 end
 
-# --: the definition's ops end (its text written)
+#rc-end [*] -> [*]
+# The definition's ops end (its text written).
 word rc-end
     rc? not if ret end
     rc-flush
@@ -40772,8 +41923,9 @@ word rc-end
     end
 end
 
-# entry --: the definition taken back (its text dropped from the output):
-# not in the program's code
+#rc-drop [* | entry] -> [*]
+# The definition taken back (its text dropped from the output):
+# not in the program's code.
 word rc-drop
     with e in
         rc-cur @ if
@@ -40791,7 +41943,8 @@ word rc-drop
     end
 end
 
-# entry --: its code, from its ops
+#rc-emit [* | entry] -> [*]
+# Its code, from its ops.
 word rc-emit
     rc-rec dup @ swap 8 + @
     rc-ep @ rc-en @ rc-ei @ rc-dep @
@@ -40807,8 +41960,9 @@ word rc-emit
     end
 end
 
-# entry -- flag: an inline word copied from its ops: they are made, and
-# have no text naming a label (which a copy would repeat)
+#rc-inline-ok? [* | entry] -> [* | flag]
+# An inline word copied from its ops: they are made, and
+# have no text naming a label (which a copy would repeat).
 word rc-inline-ok?
     dup 32 + @ 2 != if drop 0 ret end
     rc-rec dup @ swap 8 + @
@@ -40827,7 +41981,8 @@ word rc-inline-ok?
     end
 end
 
-# entry -- flag: being copied (an inline word in its own copy)
+#rc-copying? [* | entry] -> [* | flag]
+# Being copied (an inline word in its own copy).
 word rc-copying?
     rc-isp @
     with e k in
@@ -40839,7 +41994,8 @@ word rc-copying?
     end
 end
 
-# entry --: an inline word's ops in place of its call, its labels its own
+#rc-expand [* | entry] -> [*]
+# An inline word's ops in place of its call, its labels its own.
 word rc-expand
     rc-istk @ 0 == if rc-istk 64 8 * halloc ! end
     rc-isp @ 64 >= if "inline words copied into each other too deep" l2s-die end
@@ -40865,9 +42021,10 @@ word rc-expand
     end
 end
 
-# -- flag: the word called by the op being written is the body's last
+#rc-tail? [*] -> [* | flag]
+# The word called by the op being written is the body's last
 # code (what follows it, through labels and jumps, is a return): a jump
-# to it in place of the call, as l2c's
+# to it in place of the call, as l2c's.
 word rc-tail?
     rc-dep @ if 0 ret end
     rc-ei @ 1 + 0
@@ -40970,49 +42127,59 @@ inline word sv-kind 7 band end
 inline word sv-reg 3 shr 15 band end
 inline word sv-r 3 shl 1 bor 0 end
 
-# v -- flag: a signed 32-bit immediate
+#sc-imm32? [* | v] -> [* | flag]
+# A signed 32-bit immediate.
 word sc-imm32? dup -2147483648 >= swap 2147483647 <= and end
 
-# r --: a register's name
+#sc-r [* | r] -> [*]
+# A register's name.
 word sc-r
     dup 4 * "rax rbx rcx rdx rsi rdi r8  r9  r10 r11 " drop +
     swap dup 6 == swap 7 == or if 2 else 3 end type
 end
 
-# r --: its low byte's name
+#sc-b [* | r] -> [*]
+# Its low byte's name.
 word sc-b
     dup 5 * "al   bl   cl   dl   sil  dil  r8b  r9b  r10b r11b " drop +
     swap dup 4 < if drop 2 else 8 < if 3 else 4 end end type
 end
 
-# cc --: a condition's name
+#sc-cc [* | cc] -> [*]
+# A condition's name.
 word sc-cc
     dup 3 * "e  ne l  g  le ge " drop +
     swap dup 1 == swap 4 >= or if 2 else 1 end type
 end
 
-# cc -- cc': its inverse
+#sc-inv [* | cc] -> [* | cc']
+# Its inverse.
 word sc-inv dup 2 < if 1 bxor else 7 swap - end end
 
-# cc -- cc': with the operands swapped
+#sc-mir [* | cc] -> [* | cc']
+# With the operands swapped.
 word sc-mir dup 2 >= if 2 - 1 bxor 2 + end end
 
-# addr n --: an instruction's mnemonic, indented
+#sc-i [*, addr | n] -> [*]
+# An instruction's mnemonic, indented.
 word sc-i "    " type type " " type end
 
 word sc-c ", " type end
 
-# off --: [r12 + off], as l2c writes it
+#sc-cellt [* | off] -> [*]
+# [r12 + off], as l2c writes it.
 word sc-cellt
     dup 0 == if drop "[r12]" type ret end
     dup 0 > if "[r12 + " type put-dec else "[r12 - " type neg put-dec end
     "]" type
 end
 
-# off --: [rbp - off]
+#sc-ft [* | off] -> [*]
+# [rbp - off].
 word sc-ft "[rbp - " type put-dec "]" type end
 
-# t x reg -- flag: the value is the register or reads it
+#sv-has? [*, t, x | reg] -> [* | flag]
+# The value is the register or reads it.
 word sv-has?
     with t x g in
         t @ sv-kind
@@ -41027,12 +42194,14 @@ word sv-has?
     end
 end
 
-# reg --: held (not handed out) while the op is written
+#sc-hold [* | reg] -> [*]
+# Held (not handed out) while the op is written.
 word sc-hold
     sc-nh @ 64 < if sc-m @ 1024 + sc-nh @ 8 * + swap ! sc-nh sc-nh @ 1 + ! else drop end
 end
 
-# t x --: its registers held
+#sc-hold-value [*, t | x] -> [*]
+# Its registers held.
 word sc-hold-value
     with t x in
         t @ sv-kind 1 == if t @ sv-reg sc-hold end
@@ -41043,7 +42212,8 @@ word sc-hold-value
     end
 end
 
-# reg -- flag: held, or a cached value is in it
+#sc-used? [* | reg] -> [* | flag]
+# Held, or a cached value is in it.
 word sc-used?
     with g in
         sc-nh @ for sc-m @ 1024 + r@ 1 - 8 * + @ g @ == if 1 ret end end
@@ -41052,11 +42222,13 @@ word sc-used?
     end
 end
 
-# -- n: the registers free
+#sc-free-count [*] -> [* | n]
+# The registers free.
 word sc-free-count 0 10 for r@ 1 - sc-used? not if 1 + end end end
 
-# except avoid -- reg|-1: the first register free to hand out (the ones
-# holding no frame slot first), not except, not rax or rdx with avoid
+#sc-pick [*, except | avoid] -> [* | reg]
+# reg, or -1: the first register free to hand out (the ones
+# holding no frame slot first), not except, not rax or rdx with avoid.
 word sc-pick
     0
     with ex av pass in
@@ -41078,7 +42250,8 @@ word sc-pick
     end
 end
 
-# reg --: it holds no stack cell, frame slot or top of the return stack
+#sc-claim [* | reg] -> [*]
+# It holds no stack cell, frame slot or top of the return stack.
 word sc-claim
     with g in
         g @ sc-cellp sc-none ! g @ sc-framep 0 !
@@ -41088,7 +42261,8 @@ end
 
 word sc-out-of-regs "[internal-emitter] stack cache ran out of registers" l2s-die end
 
-# avoid -- reg: a free register (not rax or rdx with avoid)
+#sc-alloc-av [* | avoid] -> [* | reg]
+# A free register (not rax or rdx with avoid).
 word sc-alloc-av
     -1 swap sc-pick
     dup 0 < if sc-out-of-regs end
@@ -41097,10 +42271,12 @@ end
 
 word sc-alloc 0 sc-alloc-av end
 
-# -- reg: a free register but rax and rdx, held
+#sc-alloc-bd [*] -> [* | reg]
+# A free register but rax and rdx, held.
 word sc-alloc-bd 1 sc-alloc-av dup sc-hold end
 
-# slot -- reg|-1: the register holding that stack cell
+#sc-cell-reg [* | slot] -> [* | reg]
+# reg, or -1: the register holding that stack cell.
 word sc-cell-reg
     0
     with s g in
@@ -41112,7 +42288,8 @@ word sc-cell-reg
     end
 end
 
-# -- t x: the top value, taken (its registers held)
+#sc-pop [*] -> [*, t | x]
+# The top value, taken (its registers held).
 word sc-pop
     sc-n @ if
         sc-n sc-n @ 1 - !
@@ -41123,7 +42300,7 @@ word sc-pop
     2dup sc-hold-value
 end
 
-# t x --
+#sc-push [*, t | x] -> [*]
 word sc-push
     sc-n @ 64 >= if "[internal-emitter] stack cache overflow" l2s-die end
     sc-n @ sc-val
@@ -41131,7 +42308,8 @@ word sc-push
     sc-n sc-n @ 1 + !
 end
 
-# t x --: a comparison's cmp
+#sc-cmp [*, t | x] -> [*]
+# A comparison's cmp.
 word sc-cmp
     with t x in
         "cmp" sc-i t @ sv-reg sc-r sc-c
@@ -41139,7 +42317,8 @@ word sc-cmp
     end
 end
 
-# t x reg --: a comparison's flag into the register
+#sc-setcc [*, t, x | reg] -> [*]
+# A comparison's flag into the register.
 word sc-setcc
     with t x g in
         t @ x @ sc-cmp
@@ -41148,7 +42327,8 @@ word sc-setcc
     end
 end
 
-# t x -- reg: a register holding the value (maybe shared: read it only)
+#sc-load [*, t | x] -> [* | reg]
+# A register holding the value (maybe shared: read it only).
 word sc-load
     with t x in
         t @ sv-kind
@@ -41181,7 +42361,8 @@ word sc-load
     end
 end
 
-# t x reg --: the value put in the register (free for it)
+#sc-load-into [*, t, x | reg] -> [*]
+# The value put in the register (free for it).
 word sc-load-into
     with t x g in
         t @ sv-kind
@@ -41199,8 +42380,9 @@ word sc-load-into
     end
 end
 
-# reg only --: the values in the register moved to another (with only,
-# any but it; else not rax or rdx)
+#sc-evict [*, reg | only] -> [*]
+# The values in the register moved to another (with only,
+# any but it; else not rax or rdx).
 word sc-evict
     with g only in
         only @ if
@@ -41231,9 +42413,10 @@ word sc-evict
     end
 end
 
-# reg ot ox -- flag: the register must keep its value (another value, the
+#sc-shared? [*, reg, ot | ox] -> [* | flag]
+# The register must keep its value (another value, the
 # other operand ot ox (7 0: none) or the top of the return stack is in
-# it, or a frame slot)
+# it, or a frame slot).
 word sc-shared?
     with g ot ox in
         g @ sc-rtop @ == g @ sc-framep @ 0 != or if 1 ret end
@@ -41242,7 +42425,8 @@ word sc-shared?
     end
 end
 
-# reg -- reg: the register itself when it may change, else a copy of it
+#sc-own [* | reg] -> [* | reg]
+# The register itself when it may change, else a copy of it.
 word sc-own
     with g in
         sc-alloc
@@ -41253,7 +42437,8 @@ word sc-own
     end
 end
 
-# t x ot ox -- reg: a register holding the value that may be changed
+#sc-writable [*, t, x, ot | ox] -> [* | reg]
+# A register holding the value that may be changed.
 word sc-writable
     with t x ot ox in
         t @ sv-kind
@@ -41288,8 +42473,9 @@ word sc-writable
     end
 end
 
-# t x -- ok ox: the value as an instruction's source operand (0 the
-# register ox, 1 the immediate ox, 2 the stack cell at offset ox)
+#sc-operand [*, t | x] -> [*, ok | ox]
+# The value as an instruction's source operand (0 the
+# register ox, 1 the immediate ox, 2 the stack cell at offset ox).
 word sc-operand
     with t x in
         t @ sv-kind
@@ -41305,21 +42491,24 @@ word sc-operand
     end
 end
 
-# ok ox --: an operand
+#sc-opd [*, ok | ox] -> [*]
+# An operand.
 word sc-opd
     swap dup 0 == if drop sc-r ret end
     1 == if put-sdec else sc-cellt end
 end
 
-# --: code not modeled here may change any register (and the stack)
+#sc-forget [*] -> [*]
+# Code not modeled here may change any register (and the stack).
 word sc-forget
     sc-rtop -1 !
     10 for r@ 1 - dup sc-cellp sc-none ! sc-framep 0 ! end
 end
 
-# lits --: the cached values written back, the stack in memory as the code
+#sc-flush [* | lits] -> [*]
+# The cached values written back, the stack in memory as the code
 # not modeled here expects it (with lits, the constants on top pushed as
-# literals: what code that takes a literal it was given looks for)
+# literals: what code that takes a literal it was given looks for).
 word sc-flush
     sc-n @ sc-n @
     with lits top old in
@@ -41390,17 +42579,20 @@ word sc-flush
     end
 end
 
-# --: the stack all in memory, nothing cached (around code the cache does
-# not model)
+#sc-settle [*] -> [*]
+# The stack all in memory, nothing cached (around code the cache does
+# not model).
 word sc-settle 0 sc-flush sc-forget end
 
-# t x --: flushed, the value's registers (taken already) kept
+#sc-flush-keeping [*, t | x] -> [*]
+# Flushed, the value's registers (taken already) kept.
 word sc-flush-keeping
     sc-nh 0 ! sc-hold-value 0 sc-flush sc-nh 0 !
 end
 
-# reg -- flag: the top value taken into the register and the rest flushed,
-# for an :asm body that starts by popping into it (0 when nothing is cached)
+#sc-pop-into [* | reg] -> [* | flag]
+# The top value taken into the register and the rest flushed,
+# for an :asm body that starts by popping into it (0 when nothing is cached).
 word sc-pop-into
     with g in
         sc-n @ 0 == if 0 ret end
@@ -41419,15 +42611,17 @@ word sc-pop-into
     end
 end
 
-# --: flushed when few registers are left
+#sc-room [*] -> [*]
+# Flushed when few registers are left.
 word sc-room
     sc-n @ 5 > sc-free-count 4 < or if 0 sc-flush end
 end
 
-# d -- multiplier shift: for truncating signed division by d (3 or more,
+#sc-magic [* | d] -> [*, multiplier | shift]
+# For truncating signed division by d (3 or more,
 # not a power of two), as l2c's division_magic: the high half of n times
 # the multiplier (plus n when it is negative), shifted right, plus 1 when n
-# is negative, is n / d
+# is negative, is n / d.
 word sc-magic
     0x8000000000000000
     with d two in
@@ -41449,9 +42643,10 @@ word sc-magic
     end
 end
 
-# op t x d --: a / d or a % d (truncating, as idiv) without idiv: shifts
+#sc-div-const [*, op, t, x | d] -> [*]
+# A / d or a % d (truncating, as idiv) without idiv: shifts
 # for a power of two, else a multiply by d's reciprocal (rax and rdx free
-# for it)
+# for it).
 word sc-div-const
     with op t x d in
         d @ 1 == if op @ 28 == if t @ x @ else 0 0 end sc-push ret end
@@ -41501,8 +42696,9 @@ word sc-div-const
     end
 end
 
-# count addr n --: a stack word that moves values: its operands taken
-# (count), the results pushed (their operands' indexes, the deepest 0)
+#sc-shuffle [*, count, addr | n] -> [*]
+# A stack word that moves values: its operands taken
+# (count), the results pushed (their operands' indexes, the deepest 0).
 word sc-shuffle
     with cnt a n in
         cnt @ for
@@ -41516,7 +42712,8 @@ word sc-shuffle
     end
 end
 
-# op --: + - * band bor bxor
+#sc-binop [* | op] -> [*]
+# + - * band bor bxor.
 word sc-binop
     sc-pop sc-pop
     with op bt bx at ax in
@@ -41552,7 +42749,8 @@ word sc-binop
     end
 end
 
-# op --: / and %
+#sc-divmod [* | op] -> [*]
+# / and %.
 word sc-divmod
     sc-pop sc-pop
     with op bt bx at ax in
@@ -41594,7 +42792,8 @@ word sc-divmod
     end
 end
 
-# op --: shl shr sar by a constant count
+#sc-shift [* | op] -> [*]
+# Shl shr sar by a constant count.
 word sc-shift
     sc-pop nip 63 band sc-pop
     with op cnt at ax in
@@ -41613,7 +42812,8 @@ word sc-shift
     end
 end
 
-# op --: == != < > <= >=, a comparison's flag
+#sc-compare [* | op] -> [*]
+# == != < > <= >=, a comparison's flag.
 word sc-compare
     sc-pop sc-pop
     with op bt bx at ax in
@@ -41642,7 +42842,8 @@ word sc-compare
     end
 end
 
-# --: not
+#sc-not [*] -> [*]
+# Not.
 word sc-not
     sc-pop
     with t x in
@@ -41652,7 +42853,8 @@ word sc-not
     end
 end
 
-# op --: neg bnot inc dec
+#sc-unary [* | op] -> [*]
+# Neg bnot inc dec.
 word sc-unary
     sc-pop
     with op t x in
@@ -41669,7 +42871,8 @@ word sc-unary
     end
 end
 
-# op --: @ and c@
+#sc-fetch [* | op] -> [*]
+# @ and c@.
 word sc-fetch
     sc-pop
     with op t x in
@@ -41693,7 +42896,8 @@ word sc-fetch
     end
 end
 
-# op --: ! and c!
+#sc-store [* | op] -> [*]
+# ! and c!
 word sc-store
     sc-pop sc-pop
     with op vt vx at ax in
@@ -41720,7 +42924,8 @@ word sc-store
     end
 end
 
-# op --: r@ and r>
+#sc-rfetch [* | op] -> [*]
+# r@ and r>.
 word sc-rfetch
     with op in
         op @ 38 == sc-rtop @ 0 >= and if sc-rtop @ sv-r sc-push ret end
@@ -41733,7 +42938,8 @@ word sc-rfetch
     end
 end
 
-# --: >r
+#sc-tor [*] -> [*]
+# >r.
 word sc-tor
     sc-pop
     with t x in
@@ -41748,8 +42954,9 @@ word sc-tor
     end
 end
 
-# --: pick at a constant depth: a copy of the value that many cells down
-# (a cached one's, or its cell)
+#sc-pickop [*] -> [*]
+# Pick at a constant depth: a copy of the value that many cells down
+# (a cached one's, or its cell).
 word sc-pickop
     sc-pop nip
     with dp in
@@ -41761,7 +42968,8 @@ word sc-pickop
     end
 end
 
-# op --: a stdlib word's code (its number: l2c's ScOp)
+#sc-word-emit [* | op] -> [*]
+# A stdlib word's code (its number: l2c's ScOp).
 word sc-word-emit
     dup 42 == if drop sc-pickop ret end
     dup 12 < if
@@ -41791,8 +42999,9 @@ word sc-word-emit
     sc-rfetch
 end
 
-# op -- flag: the top is the constant the op needs (a shift's count, a
-# pick's depth)
+#sc-ctop? [* | op] -> [* | flag]
+# The top is the constant the op needs (a shift's count, a
+# pick's depth).
 word sc-ctop?
     with op in
         sc-n @ 0 == if 0 ret end
@@ -41804,8 +43013,9 @@ word sc-ctop?
     end
 end
 
-# op -- flag: the stdlib word written through the cache (0 when it cannot
-# be: a shift by a count not known)
+#sc-word [* | op] -> [* | flag]
+# The stdlib word written through the cache (0 when it cannot
+# be: a shift by a count not known).
 word sc-word
     with op in
         op @ 18 >= op @ 20 <= and op @ 42 == or
@@ -41829,10 +43039,12 @@ word sc-word
     end
 end
 
-# n --: a label's line
+#sc-def-label [* | n] -> [*]
+# A label's line.
 word sc-def-label put-label ":" say end
 
-# label -- flag: a loop head
+#sc-head? [* | label] -> [* | flag]
+# A loop head.
 word sc-head?
     with lb in
         sc-hb @
@@ -41846,8 +43058,9 @@ word sc-head?
     end
 end
 
-# counter --: on a way into a loop head, after a flush: the top cell in
-# r10 and, for a for loop's (counter), [r13] in r9
+#sc-establish [* | counter] -> [*]
+# On a way into a loop head, after a flush: the top cell in
+# r10 and, for a for loop's (counter), [r13] in r9.
 word sc-establish
     with ctr in
         ctr @ sc-rtop @ 7 != and if
@@ -41861,7 +43074,8 @@ word sc-establish
     end
 end
 
-# counter --: at a loop head's label: what every way in established
+#sc-enter [* | counter] -> [*]
+# At a loop head's label: what every way in established.
 word sc-enter
     sc-forget 8 sc-cellp 0 !
     if sc-rtop 7 ! end
@@ -41876,7 +43090,8 @@ word sc-jump
     end
 end
 
-# label --: to the label when the top is 0
+#sc-branch [* | label] -> [*]
+# To the label when the top is 0.
 word sc-branch
     with lb in
         sc-nh 0 !
@@ -41979,7 +43194,8 @@ word sc-label
     end
 end
 
-# label --: a loop head of the body being written
+#sc-head-add [* | label] -> [*]
+# A loop head of the body being written.
 word sc-head-add
     sc-hn @ sc-hcap @ >= if
         sc-hcap sc-hcap @ 2 * 64 max !
@@ -41989,9 +43205,10 @@ word sc-head-add
     sc-hn sc-hn @ 1 + !
 end
 
-# ops n -- saved: the loop heads of the body (the labels a later jump or
+#sc-heads-begin [*, ops | n] -> [* | saved]
+# The loop heads of the body (the labels a later jump or
 # branch goes back to) in place of those of the body around it (saved,
-# for sc-heads-end)
+# for sc-heads-end).
 word sc-heads-begin
     sc-hb @
     with p n saved in
@@ -42019,25 +43236,29 @@ word sc-heads-begin
     end
 end
 
-# saved --: the loop heads of the body around it back
+#sc-heads-end [* | saved] -> [*]
+# The loop heads of the body around it back.
 word sc-heads-end sc-hn sc-hb @ ! sc-hb swap ! end
 
-# --: an empty cache
+#sc-reset [*] -> [*]
+# An empty cache.
 word sc-reset
     sc-m @ 0 == if sc-m 1840 halloc ! end
     sc-base 0 ! sc-n 0 ! sc-nh 0 !
     sc-forget
 end
 
-# -- flag: the top cached is a constant (a call then copies a larger word
-# under -O2, the constant folding into its code)
+#sc-top-k? [*] -> [* | flag]
+# The top cached is a constant (a call then copies a larger word
+# under -O2, the constant folding into its code).
 word sc-top-k?
     sc-act @ 0 == sc-n @ 0 == or if 0 ret end
     sc-n @ 1 - sc-val @ 0 ==
 end
 
-# addr n -- op+1|0: the stack cache's op of an :asm body's key (a final
-# ret left out), as l2c's sc_bodies
+#rc-sc-key [*, addr | n] -> [* | op+1]
+# op+1, or 0: the stack cache's op of an :asm body's key (a final
+# ret left out), as l2c's sc_bodies.
 word rc-sc-key
     with a n in
         a @ n @ "mov rax, [r12]\nsub r12, 8\nmov [r12], rax" s= if 1 ret end
@@ -42088,8 +43309,9 @@ word rc-sc-key
     end
 end
 
-# entry -- op+1|0: the stack cache's op of an :asm word (by its body),
-# found once
+#rc-esc [* | entry] -> [* | op+1]
+# op+1, or 0: the stack cache's op of an :asm word (by its body),
+# found once.
 word rc-esc
     dup rc-irec
     with e r in
@@ -42110,8 +43332,9 @@ word rc-esc
     end
 end
 
-# addr n -- addr' n': a line's code without its comment, its blanks one
-# space (into ct-tb), as l2c's asm_code_of
+#sc-code-of [*, addr | n] -> [*, addr' | n']
+# A line's code without its comment, its blanks one
+# space (into ct-tb), as l2c's asm_code_of.
 word sc-code-of
     ct-tb-n @ 0
     with a n s sp in
@@ -42132,10 +43355,11 @@ word sc-code-of
     end
 end
 
-# entry -- flag: for a call of an :asm word copied in place whose body
+#sc-asm-pop? [* | entry] -> [* | flag]
+# For a call of an :asm word copied in place whose body
 # starts by popping the top into a register (mov R, [r12] / add r12, 8):
 # the cached top goes straight into R and the rest of the body follows
-# (as l2c's sc_asm_pop)
+# (as l2c's sc_asm_pop).
 word sc-asm-pop?
     dup dict == if drop 0 ret end
     dup 120 + @ 0 == if drop 0 ret end
@@ -42190,7 +43414,8 @@ word sc-asm-pop?
     end
 end
 
-# op --: its code, through the stack cache
+#sc-emit-op [* | op] -> [*]
+# Its code, through the stack cache.
 word sc-emit-op
     dup @
     with o k in
@@ -42212,13 +43437,15 @@ word sc-emit-op
     end
 end
 
-# --: the op made last is a construct's own label, jump or branch (a
-# list's, a match guard's), not one the stack cache models
+#rc-internal [*] -> [*]
+# The op made last is a construct's own label, jump or branch (a
+# list's, a match guard's), not one the stack cache models.
 word rc-internal
     rc-st? rc-mute @ not and if rc-ops @ rc-n @ 1 - 32 * + 24 + 1 ! end
 end
 
-# op --: a word's call
+#rc-call [* | op] -> [*]
+# A word's call.
 word rc-call
     dup 8 + @ over 16 + @ rot rc-res
     with a n e in
@@ -42266,29 +43493,33 @@ inline :asm sys-labels { lea rax, [rel l2s_vars + 0x2388]
     mov [r12], rax
 } ;    # the clamped syscalls written, which number their labels
 
-# end -- start: the start of the line of the output that ends at end
-# (after its newline)
+#out-line-at [* | end] -> [* | start]
+# The start of the line of the output that ends at end
+# (after its newline).
 word out-line-at
     dup 0 <= if drop 0 ret end
     1 -
     while dup 0 > if obuf @ over + 1 - c@ '\n' != else 0 end do 1 - end
 end
 
-# s e a n -- flag: the output's line from s to e is a n
+#out-line-is? [*, s, e, a | n] -> [* | flag]
+# The output's line from s to e is a n.
 word out-line-is?
     with s e a n in
         e @ 1 - s @ - n @ == if obuf @ s @ + a @ n @ memeq else 0 end
     end
 end
 
-# s e a n -- flag: the output's line from s to e starts with a n
+#out-line-starts? [*, s, e, a | n] -> [* | flag]
+# The output's line from s to e starts with a n.
 word out-line-starts?
     with s e a n in
         e @ 1 - s @ - n @ >= if obuf @ s @ + a @ n @ memeq else 0 end
     end
 end
 
-# a n -- value flag: a decimal integer (a sign first), spaces around it
+#parse-sint [*, a | n] -> [*, value | flag]
+# A decimal integer (a sign first), spaces around it.
 word parse-sint
     with a n in
         while n @ 0 > if a @ c@ 32 == else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -42311,15 +43542,17 @@ word parse-sint
     end
 end
 
-# s e skip -- value flag: the integer of the line from s to e after its
-# first skip bytes
+#out-line-int [*, s, e | skip] -> [*, value | flag]
+# The integer of the line from s to e after its
+# first skip bytes.
 word out-line-int
     with s e k in
         obuf @ s @ + k @ + e @ 1 - s @ - k @ - parse-sint
     end
 end
 
-# -- value flag: the integer the code written last pushes, taken out of it
+#out-pop-literal [*] -> [*, value | flag]
+# The integer the code written last pushes, taken out of it.
 word out-pop-literal
     on @
     with e in
@@ -42360,8 +43593,9 @@ word out-pop-literal
     end
 end
 
-# -- value flag: out-pop-literal past the %line lines written last, which
-# stay (one before the literal goes with it)
+#out-pop-literal-line [*] -> [*, value | flag]
+# out-pop-literal past the %line lines written last, which
+# stay (one before the literal goes with it).
 word out-pop-literal-line
     on @ dup
     while dup 0 > if dup out-line-at over "%line " out-line-starts? else 0 end do out-line-at end
@@ -42383,7 +43617,8 @@ word out-pop-literal-line
     end
 end
 
-# --: the builtin syscall, in place
+#rc-syscall [*] -> [*]
+# The builtin syscall, in place.
 word rc-syscall
     -1 0 0
     with argc nr known in
@@ -42478,7 +43713,8 @@ word rc-syscall
     end
 end
 
-# k -- a n: the register of a syscall's argument, the sixth first
+#sys-reg [* | k] -> [*, a | n]
+# The register of a syscall's argument, the sixth first.
 word sys-reg
     dup 0 == if drop "r9" ret end
     dup 1 == if drop "r8" ret end
@@ -42488,8 +43724,9 @@ word sys-reg
     "rdi"
 end
 
-# -- flag: the integer pushed last is the code written last: taken back (a
-# variadic C function's count of extra arguments)
+#lit-taken? [*] -> [* | flag]
+# The integer pushed last is the code written last: taken back (a
+# variadic C function's count of extra arguments).
 word lit-taken?
     rc? rc-mute @ and if 1 ret end
     rc? if
@@ -42505,7 +43742,8 @@ word lit-taken?
     1
 end
 
-# addr n --: bytes of the output
+#put-bytes [*, addr | n] -> [*]
+# Bytes of the output.
 word put-bytes
     with a n in
         obuf @ on @ + a @ n @ memmove
@@ -42513,12 +43751,14 @@ word put-bytes
     end
 end
 
-# op --: its code
+#rc-emit-op [* | op] -> [*]
+# Its code.
 word rc-emit-op
     sc-act @ if sc-emit-op else rc-emit-plain end
 end
 
-# op --: its code without the stack cache
+#rc-emit-plain [* | op] -> [*]
+# Its code without the stack cache.
 word rc-emit-plain
     dup @
     with o k in
@@ -42687,7 +43927,8 @@ word rc-names
     "dup drop swap over nip 2dup 2drop 2swap rot -rot inc dec neg bitnot bnot abs tuck + * == != band bor bxor and or min max - / % shl shr not sar >r r> r@ rdrop rswap rpick 2>r 2r> 2rdrop rover jmp call ret < <= > >= "
 end
 
-# addr n -- id|0
+#rc-name-id [*, addr | n] -> [* | id]
+# id, or 0.
 word rc-name-id
     with a n in
         rc-names 0 1
@@ -42705,7 +43946,8 @@ word rc-name-id
     end
 end
 
-# addr n --: L2_OPT_DISABLE names the rule
+#rc-rule-off? [*, addr | n] -> [* | flag]
+# L2_OPT_DISABLE names the rule.
 word rc-rule-off?
     "L2_OPT_DISABLE" env-value
     with a n v in
@@ -42725,18 +43967,21 @@ word rc-rule-off?
     end
 end
 
-# rec w1 w2 r1 r2 --: a rule's names (ids) and replacement (ids, or
-# 1000 plus an integer), off when L2_OPT_DISABLE names it
+#rc-rule-set [*, rec, w1, w2, r1 | r2] -> [*]
+# A rule's names (ids) and replacement (ids, or
+# 1000 plus an integer), off when L2_OPT_DISABLE names it.
 word rc-rule-set
     with r w1 w2 r1 r2 in
         r @ w1 @ ! r @ 8 + w2 @ ! r @ 16 + r1 @ ! r @ 24 + r2 @ !
     end
 end
 
-# id --: the name's text
+#rc-nm-text [* | id] -> [*, addr | n]
+# The name's text.
 word rc-nm-text 16 * rc-nm @ + dup @ swap 8 + @ end
 
-# addr n w1n w2n r1 r2 eq --: a word rule (eq: it has a replacement)
+#rc-wrule [*, addr, n, w1n, w2n, r1, r2 | eq] -> [*]
+# A word rule (eq: it has a replacement).
 word rc-wrule
     with w1a w1n w2a w2n r1 r2 eq in
         rc-rules @ rc-nlr @ 48 * +
@@ -42755,10 +44000,12 @@ word rc-wrule
     end
 end
 
-# addr n -- id: a replacement word's id
+#rw [*, addr | n] -> [* | id]
+# A replacement word's id.
 word rw rc-name-id end
 
-# k addr n r1 r2 --: a literal rule
+#rc-lrule [*, k, addr, n, r1 | r2] -> [*]
+# A literal rule.
 word rc-lrule
     with k wa wn r1 r2 in
         rc-lrules @ rc-nlr @ 48 * +
@@ -42776,7 +44023,8 @@ word rc-lrule
 end
 
 
-# --: the rules, each name's word (when usable), the rules turned off
+#rc-opt-init [*] -> [*]
+# The rules, each name's word (when usable), the rules turned off.
 word rc-opt-init
     rc-nm @ if ret end
     rc-nm 64 16 * halloc !
@@ -42849,10 +44097,12 @@ word rc-opt-init
     rc-off3 swap !
 end
 
-# bit -- flag: that rule is on
+#rc-on3? [* | bit] -> [* | flag]
+# That rule is on.
 word rc-on3? rc-off3 @ band 0 == end
 
-# entry -- rec: its record in the table of what each word's body is
+#rc-irec [* | entry] -> [* | rec]
+# Its record in the table of what each word's body is.
 word rc-irec
     dict - 128 /
     with i in
@@ -42868,7 +44118,8 @@ word rc-irec
     end
 end
 
-# entry -- id: its name's id (0: none the rules name)
+#rc-enid [* | entry] -> [* | id]
+# Its name's id (0: none the rules name).
 word rc-enid
     dup rc-irec
     with e r in
@@ -42879,7 +44130,8 @@ word rc-enid
     end
 end
 
-# op -- entry|0: the word an op 7 calls, found once
+#rc-res [* | op] -> [* | entry]
+# entry, or 0: the word an op 7 calls, found once.
 word rc-res
     dup 24 + @ dup 62 shr 1 == if nip 0x3fffffffffffffff band ret end
     drop
@@ -42890,21 +44142,25 @@ word rc-res
     end
 end
 
-# i -- addr: op i of the ops a pass reads
+#rc-op [* | i] -> [* | addr]
+# Op i of the ops a pass reads.
 word rc-op 32 * rc-wp @ + end
 
-# i -- id: op i's name's id when it calls a word (else 0)
+#rc-ni [* | i] -> [* | id]
+# Op i's name's id when it calls a word (else 0).
 word rc-ni
     dup rc-wn @ >= if drop 0 ret end
     rc-op dup @ 7 == if rc-res dup if rc-enid else drop 0 end else drop 0 end
 end
 
-# --: no ops made yet
+#rc-out-reset [*] -> [*]
+# No ops made yet.
 word rc-out-reset
     rc-on 0 !
 end
 
-# kind a b c --: an op made
+#rc-out4 [*, kind, a, b | c] -> [*]
+# An op made.
 word rc-out4
     rc-on @ rc-ocap @ >= if
         rc-ocap rc-ocap @ 2 * 256 max !
@@ -42917,12 +44173,14 @@ word rc-out4
     rc-on rc-on @ 1 + !
 end
 
-# op --: a copy of it made
+#rc-out [* | op] -> [*]
+# A copy of it made.
 word rc-out
     dup @ over 8 + @ 2 pick 16 + @ 3 pick 24 + @ rc-out4 drop
 end
 
-# item --: a replacement's word (an id) or integer (1000 plus it)
+#rc-out-item [* | item] -> [*]
+# A replacement's word (an id) or integer (1000 plus it).
 word rc-out-item
     dup 0 == if drop ret end
     dup 500 > if 1000 - 3 swap 0 0 rc-out4 ret end
@@ -42930,7 +44188,8 @@ word rc-out-item
     with a n c in 7 a @ n @ c @ rc-out4 end
 end
 
-# r1 r2 -- flag: the replacement's words are the program's
+#rc-usable? [*, r1 | r2] -> [* | flag]
+# The replacement's words are the program's.
 word rc-usable?
     with r1 r2 in
         r1 @ dup 0 > swap 500 < and if rc-use @ r1 @ 8 * + @ 0 == if 0 ret end end
@@ -42939,7 +44198,8 @@ word rc-usable?
     end
 end
 
-# --: the ops made are the ops read next (the buffers swapped)
+#rc-turn [*] -> [*]
+# The ops made are the ops read next (the buffers swapped).
 word rc-turn
     rc-wp @ rc-wcap @
     rc-ob @ rc-wp swap ! rc-on @ rc-wn swap ! rc-ocap @ rc-wcap swap !
@@ -42990,7 +44250,8 @@ word rc-pp-words
     end
 end
 
-# k id -- rule|0: the literal rule of an integer and a word
+#rc-lrule-of [*, k | id] -> [* | rule]
+# rule, or 0: the literal rule of an integer and a word.
 word rc-lrule-of
     with k w in
         0
@@ -43078,7 +44339,8 @@ word rc-pp-lits
     end
 end
 
-# label -- count: the jumps (and jumps when 0) to it
+#rc-refs [* | label] -> [* | count]
+# The jumps (and jumps when 0) to it.
 word rc-refs
     0
     with l c in
@@ -43092,9 +44354,10 @@ word rc-refs
     end
 end
 
-# -- flag: `branch_zero Lf, c2..., jump Le, Lf:, 0, Le:, branch_zero Lx`
+#rc-and-branch [*] -> [* | flag]
+# `branch_zero Lf, c2..., jump Le, Lf:, 0, Le:, branch_zero Lx`
 # (nothing else reaching Lf or Le) as `branch_zero Lx, c2...,
-# branch_zero Lx`: the first such place
+# branch_zero Lx`: the first such place.
 word rc-and-branch
     0
     with j in
@@ -43133,8 +44396,9 @@ word rc-and-branch
     end
 end
 
-# --: code after a jump, up to a label (a for loop's start or end kept,
-# and the ops whose text the parse wrote)
+#rc-dead [*] -> [*]
+# Code after a jump, up to a label (a for loop's start or end kept,
+# and the ops whose text the parse wrote).
 word rc-dead
     rc-out-reset
     0 0
@@ -43162,7 +44426,8 @@ word rc-dead
     rc-turn
 end
 
-# --: the peephole (l2c's peephole_optimize)
+#rc-peephole [*] -> [*]
+# The peephole (l2c's peephole_optimize).
 word rc-peephole
     1
     with any in
@@ -43180,8 +44445,9 @@ word rc-peephole
     end
 end
 
-# addr n -- info: the fold op (plus 1) and arity (times 256) of an :asm
-# body's key (l2c's fold_bodies), 0 for none
+#rc-fold-key [*, addr | n] -> [* | info]
+# The fold op (plus 1) and arity (times 256) of an :asm
+# body's key (l2c's fold_bodies), 0 for none.
 word rc-fold-key
     with a n in
         a @ n @ "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" s= if 513 ret end
@@ -43229,8 +44495,9 @@ word rc-fold-key
 end
 
 
-# addr n --: an :asm body's key, into ct-tb (l2c's asm_body_key: each
-# line's code up to a ;, its blanks one space, no blank line)
+#rc-body-key [*, addr | n] -> [*]
+# An :asm body's key, into ct-tb (l2c's asm_body_key: each
+# line's code up to a ;, its blanks one space, no blank line).
 word rc-body-key
     over +
     with p e in
@@ -43261,8 +44528,9 @@ word rc-body-key
     end
 end
 
-# entry -- info: its :asm body's fold op (plus 1) and arity (times 256),
-# found once (0: none)
+#rc-efold [* | entry] -> [* | info]
+# Its :asm body's fold op (plus 1) and arity (times 256),
+# found once (0: none).
 word rc-efold
     dup rc-irec
     with e r in
@@ -43284,8 +44552,9 @@ word rc-efold
     end
 end
 
-# op -- info: the fold op (plus 1) and arity (times 256) of the word an op
-# 7 calls, 0 for none
+#rc-fold-of [* | op] -> [* | info]
+# The fold op (plus 1) and arity (times 256) of the word an op
+# 7 calls, 0 for none.
 word rc-fold-of
     dup rc-res
     with o e in
@@ -43311,11 +44580,13 @@ word rc-fold-of
     end
 end
 
-# a b -- a' b': unsigned order as signed
+#rc-unsigned [*, a | b] -> [*, a' | b']
+# Unsigned order as signed.
 word rc-unsigned 0x8000000000000000 bxor swap 0x8000000000000000 bxor swap end
 
-# a b c op -- result flag: an operation of integers (l2c's fold_compute;
-# 0 0 when it traps)
+#rc-compute [*, a, b, c | op] -> [*, result | flag]
+# An operation of integers (l2c's fold_compute;
+# 0 0 when it traps).
 word rc-compute
     with a b c op in
         op @ 0 == if a @ b @ + 1 ret end
@@ -43371,8 +44642,9 @@ word rc-compute
     end
 end
 
-# --: integers folded through the stdlib's :asm operations (l2c's
-# fold_constants)
+#rc-fold [*] -> [*]
+# Integers folded through the stdlib's :asm operations (l2c's
+# fold_constants).
 word rc-fold
     rc-out-reset
     0
@@ -43415,8 +44687,9 @@ word rc-fold
     rc-turn
 end
 
-# p n depth -- flag: ops that use the return stack (its words, an :asm
-# word's body naming r13, an inline word's ops that do)
+#rc-rstack-ops [*, p, n | depth] -> [* | flag]
+# Ops that use the return stack (its words, an :asm
+# word's body naming r13, an inline word's ops that do).
 word rc-rstack-ops
     with p n d in
         0
@@ -43446,7 +44719,8 @@ word rc-rstack-ops
     end
 end
 
-# label -- label': a label of an unrolled copy (copy k of loop u)
+#rc-unr-label [*, label, u | k] -> [* | label']
+# A label of an unrolled copy (copy k of loop u).
 word rc-unr-label
     new-label
     with l u k m in
@@ -43464,7 +44738,8 @@ word rc-unr-label
     end
 end
 
-# n --: a label's name
+#rc-lname [* | n] -> [*]
+# A label's name.
 word rc-lname
     dup rc-lcap @ < if
         dup 24 * rc-lsfx @ + dup @ if
@@ -43494,8 +44769,9 @@ word rc-lname
     "L_" type put-dec
 end
 
-# map n label -- label': the label's copy (labels not in the map: as they
-# are)
+#rc-map-label [*, map, n | label] -> [* | label']
+# The label's copy (labels not in the map: as they
+# are).
 word rc-map-label
     with m n l in
         n @ for
@@ -43507,8 +44783,9 @@ word rc-map-label
     end
 end
 
-# --: constant for loops of up to 8 rounds unrolled (l2c's
-# unroll_constant_loops)
+#rc-unroll [*] -> [*]
+# Constant for loops of up to 8 rounds unrolled (l2c's
+# unroll_constant_loops).
 word rc-unroll
     rc-wn @
     with n in
@@ -43631,7 +44908,8 @@ word rc-unroll
     end
 end
 
-# entry --: its ops, the ops the passes read
+#rc-load [* | entry] -> [*]
+# Its ops, the ops the passes read.
 word rc-load
     rc-rec dup @ swap 8 + @
     with p n in
@@ -43644,7 +44922,8 @@ word rc-load
     end
 end
 
-# entry --: its ops, the passes' (when they changed them)
+#rc-save [* | entry] -> [*]
+# Its ops, the passes' (when they changed them).
 word rc-save
     rc-rec
     with r in
@@ -43654,8 +44933,9 @@ word rc-save
     end
 end
 
-# entry -- flag: its ops are optimized (a runtime word the program
-# reaches, not an :asm one)
+#rc-opt? [* | entry] -> [* | flag]
+# Its ops are optimized (a runtime word the program
+# reaches, not an :asm one).
 word rc-opt?
     dup rc-rec 8 + @ 0 == if drop 0 ret end
     dup 112 + @ 16 band if drop 0 ret end
@@ -43663,7 +44943,8 @@ word rc-opt?
     reached swap dict - 128 / + c@ 0 !=
 end
 
-# pass --: one pass (0 unroll, 1 peephole, 2 folding) over each word
+#rc-pass-all [* | pass] -> [*]
+# One pass (0 unroll, 1 peephole, 2 folding) over each word.
 word rc-pass-all
     rc-from @
     with pass i in
@@ -43683,7 +44964,8 @@ word rc-pass-all
     end
 end
 
-# --: the optimizer's passes over the ops of the words the program reaches
+#rc-optimize [*] -> [*]
+# The optimizer's passes over the ops of the words the program reaches.
 word rc-optimize
     rc-st @ not if ret end
     opt-nopass @ 7 band 7 == if ret end
@@ -43719,14 +45001,13 @@ word rc-optimize
     end
 end
 
-# -- n: the most ops of a word copied into its callers (0: none)
+#rc-inline-ops [*] -> [* | n]
+# The most ops of a word copied into its callers (0: none).
 word rc-inline-ops
     opt-o0 @ opt-noai @ or opt-rs @ or opt-leak @ or if 0 ret end
     opt-o2 @ if 16 else 6 end
 end
 
-# entry -- flag: a small word copied into its callers (as l2c's
-# auto-inlining: up to rc-inline-ops ops of plain code, not noinline)
 # ---- --hot-words: the words a profile found the program spends its time in
 # (tools/l2prof.py --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2 (l2c's)
@@ -43740,7 +45021,8 @@ inline :asm hot-n { lea rax, [rel l2s_vars + 0x1df8]
     mov [r12], rax
 } ;       # how many
 
-# a n --: the words of the file's text, one a line (# starts a comment)
+#hot-read [*, a | n] -> [*]
+# The words of the file's text, one a line (# starts a comment).
 word hot-read
     over +
     with p e in
@@ -43764,7 +45046,8 @@ word hot-read
     end
 end
 
-# entry -- flag: a word --hot-words lists
+#hot-word? [* | entry] -> [* | flag]
+# A word --hot-words lists.
 word hot-word?
     hot-n @ 0 == if drop 0 ret end
     dup @ swap 8 + @
@@ -43777,6 +45060,9 @@ word hot-word?
     end
 end
 
+#rc-auto-inline? [* | entry] -> [* | flag]
+# A small word copied into its callers (as l2c's
+# auto-inlining: up to rc-inline-ops ops of plain code, not noinline).
 word rc-auto-inline?
     dup 32 + @ 0 != if drop 0 ret end
     dup 112 + @ 0x40000014 band if drop 0 ret end
@@ -43823,14 +45109,16 @@ word rc-auto-inline?
     end
 end
 
-# --: the program's code: the parse's output, each slot's text replaced by
+#rc-assemble [*] -> [*]
+# The program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
 # place); a definition the program does not reach is left out (see
-# mark-reached), and each one written is a block drop-unused reads
+# mark-reached), and each one written is a block drop-unused reads.
 word rc-assemble 0 rc-assemble-at end
 
-# start --: that of the output from start on (the library's eval: the
-# text's, its definitions from rc-from on)
+#rc-assemble-at [* | start] -> [*]
+# That of the output from start on (the library's eval: the
+# text's, its definitions from rc-from on).
 word rc-assemble-at
     rc-off @ if drop ret end
     rc-optimize
@@ -43961,17 +45249,20 @@ inline :asm dce-ran { lea rax, [rel l2s_vars + 0x2988]
 } ;      # syscall's, a C function's) named (a byte
                                         # an entry), when drop-unused ran
 
-# -- flag: words are left out (main defined, not a library; or a library
-# built with --library-dce; not --no-dce)
+#dce-on? [*] -> [* | flag]
+# Words are left out (main defined, not a library; or a library
+# built with --library-dce; not --no-dce).
 word dce-on?
     "main" find-name 0 != opt-lib @ not and dce-lib? or no-dce @ not and
 end
 
-# -- flag: a library built with --library-dce: its words those its preserve
-# words reach (main and _start no roots)
+#dce-lib? [*] -> [* | flag]
+# A library built with --library-dce: its words those its preserve
+# words reach (main and _start no roots).
 word dce-lib? opt-lib @ opt-libdce @ and end
 
-# entry -- flag: marked reached now (not before): its calls followed later
+#reach-push [* | entry] -> [* | flag]
+# Marked reached now (not before): its calls followed later.
 word reach-push
     with t in
         reached t @ dict - 128 / +
@@ -43983,9 +45274,10 @@ word reach-push
     end
 end
 
-# entry|0 --: a word a reached one calls or points to (an immediate word
+#reach-call [* | entry] -> [*]
+# entry, or 0: a word a reached one calls or points to (an immediate word
 # runs as it is read: no call, but its address); an extern over an inline
-# word: l2c walks the inline word's body too
+# word: l2c walks the inline word's body too.
 word reach-call
     with t in
         t @ 0 == if ret end
@@ -43998,8 +45290,9 @@ word reach-call
     end
 end
 
-# a n la ln -- flag: la ln is the label of the name a n (w_ and the name as
-# put-mangled writes it)
+#label-of? [*, a, n, la | ln] -> [* | flag]
+# la ln is the label of the name a n (w_ and the name as
+# put-mangled writes it).
 word label-of?
     with a n la ln in
         ln @ 3 < if 0 ret end
@@ -44036,8 +45329,9 @@ word label-of?
     end
 end
 
-# addr n --: the word an :asm body calls by that name, or by its label
-# (w_ and the name), reached
+#reach-name [*, addr | n] -> [*]
+# The word an :asm body calls by that name, or by its label
+# (w_ and the name), reached.
 word reach-name
     with a n in
         a @ n @ find-name
@@ -44063,8 +45357,9 @@ word reach-name
     end
 end
 
-# addr n --: the words an :asm body calls: the name after each `call` (a
-# space before and after it), as l2c's walk reads it
+#reach-asm [*, addr | n] -> [*]
+# The words an :asm body calls: the name after each `call` (a
+# space before and after it), as l2c's walk reads it.
 word reach-asm
     dce-lib? if reach-asm-labels ret end
     0
@@ -44092,8 +45387,9 @@ word reach-asm
     end
 end
 
-# a n --: (a library built with --library-dce) the words of each w_ label
-# the body names, called or not (an entry's lea of a word's address)
+#reach-asm-labels [*, a | n] -> [*]
+# (a library built with --library-dce) the words of each w_ label
+# the body names, called or not (an entry's lea of a word's address).
 word reach-asm-labels
     0
     with a n i in
@@ -44113,7 +45409,8 @@ word reach-asm-labels
     end
 end
 
-# entry --: the words its ops call (the optimizer's rewrites too)
+#reach-ops [* | entry] -> [*]
+# The words its ops call (the optimizer's rewrites too).
 word reach-ops
     dict - 128 /
     dup rc-dcap @ >= if drop ret end
@@ -44132,8 +45429,9 @@ word reach-ops
     end
 end
 
-# --: the calls (cl-tab) by caller: rch-off's cell i the first of entry
-# i's in rch-idx, cell i + 1 past its last
+#reach-index [*] -> [*]
+# The calls (cl-tab) by caller: rch-off's cell i the first of entry
+# i's in rch-idx, cell i + 1 past its last.
 word reach-index
     rch-off nwords @ 3 + 8 * halloc !
     rch-off @ nwords @ 3 + 8 * 0 memset_bytes
@@ -44164,8 +45462,9 @@ word reach-index
     end
 end
 
-# --: the words main reaches marked (every word, without main, in a
-# library, or with --no-dce)
+#mark-reached [*] -> [*]
+# The words main reaches marked (every word, without main, in a
+# library, or with --no-dce).
 word mark-reached
     dce-on? not if
         reached nwords @ 1 memset_bytes ret
@@ -44213,8 +45512,9 @@ word mark-reached
     rch-stk @ hfree rch-idx @ hfree rch-off @ hfree
 end
 
-# --: the definitions the program does not reach not written (their
-# labels none)
+#dce-unreached [*] -> [*]
+# The definitions the program does not reach not written (their
+# labels none).
 word dce-unreached
     0
     with i in
@@ -44225,12 +45525,13 @@ word dce-unreached
     end
 end
 
-# --: no blocks yet, no entry's block
 inline :asm dce-rb { lea rax, [rel l2s_vars + 0x1e08]
     sub r12, 8
     mov [r12], rax
 } ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
 
+#dce-reset [*] -> [*]
+# No blocks yet, no entry's block.
 word dce-reset
     dce-nb 0 ! dce-cur 0 !
     dce-eb @ if dce-eb @ hfree end
@@ -44241,9 +45542,10 @@ word dce-reset
     dce-rb @ nwords @ 1 + 8 * 0 memset_bytes
 end
 
-# entry start --: a definition's -O3 register body begins: a block of its
+#dce-rblock-begin [*, entry | start] -> [*]
+# A definition's -O3 register body begins: a block of its
 # own (kept when wr_ and its name is read), as l2c's, so a stub nothing
-# calls goes
+# calls goes.
 word dce-rblock-begin
     dce-cur @ 0 == if drop drop ret end
     dce-block-end
@@ -44262,7 +45564,8 @@ word dce-rblock-begin
     end
 end
 
-# entry start --: a definition's code begins (a block)
+#dce-block-begin [*, entry | start] -> [*]
+# A definition's code begins (a block).
 word dce-block-begin
     dce-nb @ dce-bcap @ >= if
         dce-bcap dce-bcap @ 2 * 256 max !
@@ -44278,7 +45581,8 @@ word dce-block-begin
     end
 end
 
-# entry --: the definition's code is the block's being written
+#dce-in-block [* | entry] -> [*]
+# The definition's code is the block's being written.
 word dce-in-block
     dce-cur @ 0 == if drop ret end
     dict - 128 /
@@ -44286,13 +45590,14 @@ word dce-in-block
     8 * dce-eb @ + dce-cur @ !
 end
 
-# --: the block's code ends
+#dce-block-end [*] -> [*]
+# The block's code ends.
 word dce-block-end
     dce-blk @ dce-cur @ 1 - 32 * + 16 + on @ !
     dce-cur 0 !
 end
 
-# addr n -- h
+#dce-hash [*, addr | n] -> [* | h]
 word dce-hash
     1469598103
     with a n h in
@@ -44303,7 +45608,8 @@ word dce-hash
     end
 end
 
-# addr n -- entry|0: the definition whose label it is
+#dce-look [*, addr | n] -> [* | entry]
+# entry, or 0: the definition whose label it is.
 word dce-look
     with a n in
         a @ n @ dce-hash dce-hcap @ 1 - band
@@ -44320,7 +45626,8 @@ word dce-look
     end
 end
 
-# addr n entry --: its label (the first of a text kept)
+#dce-label-add [*, addr, n | entry] -> [*]
+# Its label (the first of a text kept).
 word dce-label-add
     with a n e in
         a @ n @ dce-hash dce-hcap @ 1 - band
@@ -44340,7 +45647,8 @@ word dce-label-add
     end
 end
 
-# addr n dst -- n': w_ and the name, as put-name writes it, at dst
+#mangle-at [*, addr, n | dst] -> [* | n']
+# w_ and the name, as put-name writes it, at dst.
 word mangle-at
     with a n d in
         d @ 'w' c! d @ 1 + '_' c!
@@ -44368,15 +45676,17 @@ word mangle-at
     end
 end
 
-# entry -- block+1|0
+#dce-block-of [* | entry] -> [* | block+1]
+# block+1, or 0.
 word dce-block-of
     dict - 128 /
     dup nwords @ >= if drop 0 ret end
     8 * dce-eb @ + @
 end
 
-# entry|0 --: its block kept, its code to be read (a label written after
-# the words: named)
+#dce-keep [* | entry] -> [*]
+# entry, or 0: its block kept, its code to be read (a label written after
+# the words: named).
 word dce-keep
     dup 0 == if drop ret end
     dup dce-block-of dup 0 == if drop dict - 128 / dce-nmd @ + 1 c! ret end
@@ -44384,7 +45694,8 @@ word dce-keep
     1 - dce-keep-block
 end
 
-# b --: block b (from 0) kept, its code to be read
+#dce-keep-block [* | b] -> [*]
+# Block b (from 0) kept, its code to be read.
 word dce-keep-block
     dce-kept @ over + dup c@ if 2drop ret end
     1 c!
@@ -44392,7 +45703,8 @@ word dce-keep-block
     dce-wn dce-wn @ 1 + !
 end
 
-# entry|0 --: its -O3 register body kept (its block, else the word's)
+#dce-rkeep [* | entry] -> [*]
+# entry, or 0: its -O3 register body kept (its block, else the word's).
 word dce-rkeep
     dup 0 == if drop ret end
     dup dict - 128 / dup nwords @ < if 8 * dce-rb @ + @ else drop 0 end
@@ -44400,13 +45712,15 @@ word dce-rkeep
     nip 1 - dce-keep-block
 end
 
-# c -- flag: a byte of a label (as l2c's reading of names in the code)
+#dce-label-char? [* | c] -> [* | flag]
+# A byte of a label (as l2c's reading of names in the code).
 word dce-label-char?
     dup alnum? over '_' == or over '$' == or over '.' == or over '@' == or swap '?' == or
 end
 
-# addr n --: a name in the code: the block of the word it labels kept
-# (w_ and its name, wr_ and it, or a --leak-check LA and its number)
+#dce-name [*, addr | n] -> [*]
+# A name in the code: the block of the word it labels kept
+# (w_ and its name, wr_ and it, or a --leak-check LA and its number).
 word dce-name
     with a n in
         n @ 3 < if ret end
@@ -44435,8 +45749,9 @@ word dce-name
     end
 end
 
-# addr n strip --: the names in the text read (after a ; on a line, not
-# when strip)
+#dce-scan [*, addr, n | strip] -> [*]
+# The names in the text read (after a ; on a line, not
+# when strip).
 word dce-scan
     0
     with a n strip i in
@@ -44460,8 +45775,9 @@ word dce-scan
     end
 end
 
-# -- arena: the labels of the words written, by hash (dce-look), their
-# text in the arena
+#dce-labels [*] -> [* | arena]
+# The labels of the words written, by hash (dce-look), their
+# text in the arena.
 word dce-labels
     0 0
     with i size in
@@ -44516,15 +45832,17 @@ word dce-labels
     end
 end
 
-# entry -- flag: a label written after the words is: the built-in
+#dce-named? [* | entry] -> [* | flag]
+# A label written after the words is: the built-in
 # syscall's (unless drop-unused found nothing naming it), a C function's
-# (see put-extern-labels)
+# (see put-extern-labels).
 word dce-named?
     dce-ran @ 0 == if drop 1 ret end
     dict - 128 / dce-nmd @ + c@ 0 !=
 end
 
-# --: the code of the words nothing names any more dropped (see above)
+#drop-unused [*] -> [*]
+# The code of the words nothing names any more dropped (see above).
 word drop-unused
     dce-ran 0 !
     dce-nb @ 0 == if ret end
@@ -44753,9 +46071,10 @@ inline :asm ao-ops { mov rax, [rel l2s_vars + 0x21b0]
 } ;
 
 
-# bit -- flag: the rule is on (1 nop, 2 self-move, 4 trivial-arith, 8
+#ao-on? [* | bit] -> [* | flag]
+# The rule is on (1 nop, 2 self-move, 4 trivial-arith, 8
 # thread-jumps, 16 jump-to-next, 32 unreachable, 64 invert-branch, 128
-# label-collapse, 256 forward-loads, 512 dead-stores, 1024 blank-runs)
+# label-collapse, 256 forward-loads, 512 dead-stores, 1024 blank-runs).
 word ao-on?
     ao-offs @ 0x4000000000000000 band 0 == if
         0x4000000000000000
@@ -44775,11 +46094,12 @@ word ao-on?
     ao-offs @ band 0 ==
 end
 
-# c -- flag
+#ao-space? [* | c] -> [* | flag]
 word ao-space? dup 32 == over 9 >= rot 13 <= band bor end
-# c -- c': lower case
+#ao-lc [* | c] -> [* | c']
+# Lower case.
 word ao-lc dup 'A' >= over 'Z' <= band if 32 + end end
-# c -- flag
+#ao-label-char? [* | c] -> [* | flag]
 word ao-label-char?
     dup '0' >= over '9' <= band
     over 'a' >= 2 pick 'z' <= band bor
@@ -44787,7 +46107,8 @@ word ao-label-char?
     over '_' == bor over '.' == bor over '$' == bor swap '@' == bor
 end
 
-# addr n -- addr' n': without the blanks around
+#ao-trim [*, addr | n] -> [*, addr' | n']
+# Without the blanks around.
 word ao-trim
     with a n in
         while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -44796,7 +46117,8 @@ word ao-trim
     end
 end
 
-# addr n -- flag: a label's name
+#ao-label-name? [*, addr | n] -> [* | flag]
+# A label's name.
 word ao-label-name?
     with a n in
         n @ 0 == if 0 ret end
@@ -44805,7 +46127,8 @@ word ao-label-name?
     end
 end
 
-# addr n -- la ln flag: a label alone on the line
+#ao-label-only [*, addr | n] -> [*, la, ln | flag]
+# A label alone on the line.
 word ao-label-only
     ao-trim
     with a n in
@@ -44816,21 +46139,26 @@ word ao-label-only
     end
 end
 
-# i -- addr n: line i
+#ao-line [* | i] -> [*, addr | n]
+# Line i.
 word ao-line 16 * ao-l @ + dup @ swap 8 + @ end
 
-# i -- flag: line i is a label alone
+#ao-label? [* | i] -> [* | flag]
+# Line i is a label alone.
 word ao-label? ao-class 1 == end
 
-# i -- flag: line i is code (not blank, not a comment)
+#ao-code-line? [* | i] -> [* | flag]
+# Line i is code (not blank, not a comment).
 word ao-code-line? ao-class 4 != end
 
-# i -- rec: line i's record (what is known of it: 0 not read, 1 a label
+#ao-rec [* | i] -> [* | rec]
+# Line i's record (what is known of it: 0 not read, 1 a label
 # alone, 2 an instruction, 3 other code, 4 blank or a comment; the
-# instruction's mnemonic and operands and what the rules ask of them)
+# instruction's mnemonic and operands and what the rules ask of them).
 word ao-rec 256 * ao-pc @ + end
 
-# i -- k: what line i is (as its record has it, read when it was not)
+#ao-class [* | i] -> [* | k]
+# What line i is (as its record has it, read when it was not).
 word ao-class
     dup ao-rec dup @ dup if nip nip ret end
     drop
@@ -44847,7 +46175,8 @@ word ao-class
     end
 end
 
-# addr n -- flag: code (not blank, not a comment)
+#ao-code? [*, addr | n] -> [* | flag]
+# Code (not blank, not a comment).
 word ao-code?
     with a n in
         while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -44855,7 +46184,8 @@ word ao-code?
     end
 end
 
-# i addr n --: line i's text
+#ao-set [*, i, addr | n] -> [*]
+# Line i's text.
 word ao-set
     with i a n in
         ao-l @ i @ 16 * + dup a @ ! 8 + n @ !
@@ -44864,10 +46194,12 @@ word ao-set
     end
 end
 
-# i --: line i blank
+#ao-blank [* | i] -> [*]
+# Line i blank.
 word ao-blank "" ao-set end
 
-# addr n --: text onto ct-tb (the caller takes ct-tb-n back)
+#ao-hold [*, addr | n] -> [*]
+# Text onto ct-tb (the caller takes ct-tb-n back).
 word ao-hold
     with a n in
         ct-tb ct-tb-n @ + a @ n @ memmove
@@ -44875,13 +46207,15 @@ word ao-hold
     end
 end
 
-# n --: a cell onto ct-tb
+#tb-qword [* | n] -> [*]
+# A cell onto ct-tb.
 word tb-qword
     ct-tb ct-tb-n @ + swap !
     ct-tb-n ct-tb-n @ 8 + !
 end
 
-# addr n -- addr' n' flag: text kept for a rewritten line (0: no room)
+#ao-keep [*, addr | n] -> [*, addr', n' | flag]
+# Text kept for a rewritten line (0: no room).
 word ao-keep
     with a n in
         ao-an @ n @ + ao-acap @ > if 0 0 0 ret end
@@ -44891,16 +46225,20 @@ word ao-keep
     end
 end
 
-# i -- addr n: operand i of the instruction read
+#ao-op [* | i] -> [*, addr | n]
+# Operand i of the instruction read.
 word ao-op 16 * ao-ops + dup @ swap 8 + @ end
 
-# addr n -- flag: the mnemonic read is that
+#ao-m? [*, addr | n] -> [* | flag]
+# The mnemonic read is that.
 word ao-m? ao-mb ao-mn @ s= end
 
-# i addr n -- flag: operand i is that
+#ao-op? [*, i, addr | n] -> [* | flag]
+# Operand i is that.
 word ao-op? with i a n in i @ ao-op a @ n @ s= end end
 
-# addr n word wn -- flag: the text starts with the word (in any case)
+#ao-prefix? [*, addr, n, word | wn] -> [* | flag]
+# The text starts with the word (in any case).
 word ao-prefix?
     with a n w wn in
         n @ wn @ < if 0 ret end
@@ -44911,8 +46249,9 @@ end
 
 
 
-# addr n -- flag: an instruction (not a directive, label or comment): its
-# mnemonic and operands read
+#ao-parse [*, addr | n] -> [* | flag]
+# An instruction (not a directive, label or comment): its
+# mnemonic and operands read.
 word ao-parse
     with a n in
         0
@@ -44962,11 +46301,13 @@ word ao-parse
     end
 end
 
-# i -- flag: line i is an instruction (the current one)
+#ao-parse-line [* | i] -> [* | flag]
+# Line i is an instruction (the current one).
 word ao-parse-line dup ao-class 2 == swap ao-rec ao-cur swap ! end
 
-# ma mn oa on i -- flag: line i as `mnemonic operand`, its indent kept (0:
-# no room for it)
+#ao-render [*, ma, mn, oa, on | i] -> [* | flag]
+# Line i as `mnemonic operand`, its indent kept (0:
+# no room for it).
 word ao-render
     with ma mn oa on i in
         i @ ao-line drop 0
@@ -44987,7 +46328,8 @@ word ao-render
     end
 end
 
-# i -- j: the first line of code from i on (-1: none)
+#ao-next-code [* | i] -> [* | j]
+# The first line of code from i on (-1: none).
 word ao-next-code
     with i in
         while i @ ao-ln @ < do
@@ -44998,7 +46340,8 @@ word ao-next-code
     end
 end
 
-# r -- addr n: a 64-bit register's name (0 rax ... 15 r15)
+#ao-reg-name [* | r] -> [*, addr | n]
+# A 64-bit register's name (0 rax ... 15 r15).
 word ao-reg-name
     match
         [0] => "rax" [1] => "rbx" [2] => "rcx" [3] => "rdx" [4] => "rsi" [5] => "rdi"
@@ -45007,8 +46350,9 @@ word ao-reg-name
     end
 end
 
-# addr n lc -- k: the bytes of a name of at most 8, in lower case when lc
-# is 1, as a number (0: a longer name)
+#ao-key [*, addr, n | lc] -> [* | k]
+# The bytes of a name of at most 8, in lower case when lc
+# is 1, as a number (0: a longer name).
 word ao-key
     with a n lc in
         n @ 8 > n @ 0 == or if 0 ret end
@@ -45019,9 +46363,10 @@ word ao-key
     end
 end
 
-# k -- v: the facts of a mnemonic of at most 8 letters, by its bytes (as
+#ao-mnem-facts [* | k] -> [* | v]
+# The facts of a mnemonic of at most 8 letters, by its bytes (as
 # ao-facts has them: its id, 256 when it only writes its first operand's
-# register, 512 when it writes none)
+# register, 512 when it writes none).
 word ao-mnem-facts
     match
         [29794] => 512 [29295] => 261 [6513761] => 256 [6579297] => 259
@@ -45052,8 +46397,9 @@ word ao-mnem-facts
     end
 end
 
-# k -- r: the 64-bit register (0 rax ... 15 r15) of a register's name of
-# any size, by its bytes in lower case (-1: none)
+#ao-reg-family [* | k] -> [* | r]
+# The 64-bit register (0 rax ... 15 r15) of a register's name of
+# any size, by its bytes in lower case (-1: none).
 word ao-reg-family
     match
         [26721] => 0 [27745] => 0 [30817] => 0 [7889253] => 0 [7889266] => 0
@@ -45078,8 +46424,9 @@ word ao-reg-family
     end
 end
 
-# k -- r: the register of a 64-bit register's name, by its bytes (-1:
-# none)
+#ao-reg64 [* | k] -> [* | r]
+# The register of a 64-bit register's name, by its bytes (-1:
+# none).
 word ao-reg64
     match
         [7889266] => 0 [7889522] => 1 [7889778] => 2 [7890034] => 3
@@ -45090,8 +46437,9 @@ word ao-reg64
     end
 end
 
-# k -- flag: a 32-bit register's name, by its bytes (a write clears the
-# upper half)
+#ao-reg32? [* | k] -> [* | flag]
+# A 32-bit register's name, by its bytes (a write clears the
+# upper half).
 word ao-reg32?
     match
         [7889253] => 1 [7889509] => 1 [7889765] => 1 [7890021] => 1
@@ -45104,21 +46452,25 @@ word ao-reg32?
 end
 
 
-# addr n -- r: the register of a 64-bit register's name (lower case), -1
-# for none
+#ao-gpr64 [*, addr | n] -> [* | r]
+# The register of a 64-bit register's name (lower case), -1
+# for none.
 word ao-gpr64 0 ao-key ao-reg64 end
 
-# addr n -- flag
+#ao-gpr64? [*, addr | n] -> [* | flag]
 word ao-gpr64? ao-gpr64 0 >= end
 
-# addr n -- flag: a 32-bit register's name (a write clears the upper half)
+#ao-gpr32? [*, addr | n] -> [* | flag]
+# A 32-bit register's name (a write clears the upper half).
 word ao-gpr32? 0 ao-key ao-reg32? end
 
-# addr n -- r: the 64-bit register (0 rax ... 15 r15) of a register's name
-# of any size and case, -1 for none
+#ao-family [*, addr | n] -> [* | r]
+# The 64-bit register (0 rax ... 15 r15) of a register's name
+# of any size and case, -1 for none.
 word ao-family dup 4 > if 2drop -1 ret end 1 ao-key ao-reg-family end
 
-# addr n c -- flag: the byte is in the text
+#ao-has? [*, addr, n | c] -> [* | flag]
+# The byte is in the text.
 word ao-has?
     with a n c in
         n @ for a @ n @ + r@ - c@ c @ == if 1 ret end end
@@ -45126,7 +46478,8 @@ word ao-has?
     end
 end
 
-# addr n -- addr' n': without the blanks before
+#ao-ltrim [*, addr | n] -> [*, addr' | n']
+# Without the blanks before.
 word ao-ltrim
     with a n in
         while n @ 0 > if a @ c@ ao-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -45134,7 +46487,8 @@ word ao-ltrim
     end
 end
 
-# addr n -- k flag: [r12], [r12 + k] or [r12 - k] (qword or no size)
+#ao-stack-cell [*, addr | n] -> [*, k | flag]
+# [r12], [r12 + k] or [r12 - k] (qword or no size).
 word ao-stack-cell
     with a n in
         a @ n @ "qword" ao-prefix? if n @ 6 >= if a @ 5 + c@ ao-space? else 0 end else 0 end if
@@ -45167,14 +46521,16 @@ word ao-stack-cell
     end
 end
 
-# addr n -- s: 0 no memory operand, 1 one not a data stack cell, 2 a cell
-# (its offset: ao-cell-k)
+#ao-mem-kind [*, addr | n] -> [* | s]
+# 0 no memory operand, 1 one not a data stack cell, 2 a cell
+# (its offset: ao-cell-k).
 word ao-mem-kind
     over over '[' ao-has? not if 2drop 0 ret end
     ao-stack-cell if ao-cell-k swap ! 2 else drop 1 end
 end
 
-# addr n -- v: the digits' value (-1: not digits only)
+#ao-digits [*, addr | n] -> [* | v]
+# The digits' value (-1: not digits only).
 word ao-digits
     0
     with a n v in
@@ -45219,7 +46575,8 @@ word ao-facts
     end
 end
 
-# -- v: the instruction's facts (as ao-facts has them)
+#ao-mid [*] -> [* | v]
+# The instruction's facts (as ao-facts has them).
 word ao-mid ao-cur @ 184 + @ end
 word ao-id ao-mid 255 band end
 word ao-dw? ao-mid 256 band 0 != end
@@ -45227,13 +46584,16 @@ word ao-nw? ao-mid 512 band 0 != end
 word ao-fam0 ao-cur @ 192 + @ end
 word ao-g0 ao-cur @ 200 + @ end
 word ao-g1 ao-cur @ 208 + @ end
-# i -- s: what memory operand i (0 or 1) names (see ao-mem-kind)
+#ao-mk [* | i] -> [* | s]
+# What memory operand i (0 or 1) names (see ao-mem-kind).
 word ao-mk 16 * ao-cur @ + 224 + @ end
-# i -- cell: the data stack cell operand i (0 or 1) names
+#ao-cell [* | i] -> [* | cell]
+# The data stack cell operand i (0 or 1) names.
 word ao-cell 16 * ao-cur @ + 216 + @ ao-off @ + end
 word ao-imm1 ao-cur @ 248 + @ end
 
-# -- flag: `add r12, K` or `sub r12, K` read: r12's offset moved by it
+#ao-r12-move? [*] -> [* | flag]
+# `add r12, K` or `sub r12, K` read: r12's offset moved by it.
 word ao-r12-move?
     ao-id dup 3 == swap 4 == or ao-nops @ 2 == and not if 0 ret end
     ao-g0 12 != ao-imm1 0 < or if 0 ret end
@@ -45264,7 +46624,8 @@ word ao-label-table
     end
 end
 
-# addr n -- i: the line of that label (-1: none)
+#ao-label-at [*, addr | n] -> [* | i]
+# The line of that label (-1: none).
 word ao-label-at
     with a n in
         ao-labn @ for
@@ -45276,8 +46637,9 @@ word ao-label-at
     end
 end
 
-# addr n -- addr' n': where a jump to that label ends up, through jmps (a
-# chain that comes round again: the label as it was)
+#ao-resolve [*, addr | n] -> [*, addr' | n']
+# Where a jump to that label ends up, through jmps (a
+# chain that comes round again: the label as it was).
 word ao-resolve
     with ta tn in
         ta @ tn @ 0
@@ -45301,7 +46663,8 @@ word ao-resolve
     end
 end
 
-# addr n -- addr' n': a conditional jump's opposite (0 0: none)
+#ao-invert [*, addr | n] -> [*, addr' | n']
+# A conditional jump's opposite (0 0: none).
 word ao-invert
     with a n in
         a @ n @ "je" s= if "jne" ret end a @ n @ "jne" s= if "je" ret end
@@ -45317,7 +46680,8 @@ word ao-invert
     end
 end
 
-# -- flag: the mnemonic read is a jump (j and letters)
+#ao-jump-mnem? [*] -> [* | flag]
+# The mnemonic read is a jump (j and letters).
 word ao-jump-mnem?
     ao-mn @ 2 < if 0 ret end
     ao-mb c@ 'j' != if 0 ret end
@@ -45329,7 +46693,8 @@ end
 
 
 
-# -- flag: the instruction read is `lea r, [r]`
+#ao-lea-self? [*] -> [* | flag]
+# The instruction read is `lea r, [r]`.
 word ao-lea-self?
     1 ao-op 1 - swap 1 + swap ao-ltrim
     with ia ilen in
@@ -45343,7 +46708,8 @@ word ao-lea-self?
     end
 end
 
-# -- flag: the instruction read goes (A)
+#ao-a-drop? [*] -> [* | flag]
+# The instruction read goes (A).
 word ao-a-drop?
     ao-id
     with id in
@@ -45494,8 +46860,9 @@ word ao-rule-d
     end
 end
 
-# addr n -- flag: a label of the definition's own (L_..., or a local
-# .name), which only its code names
+#ao-own-label? [*, addr | n] -> [* | flag]
+# A label of the definition's own (L_..., or a local
+# .name), which only its code names.
 word ao-own-label?
     with a n in
         n @ 1 > a @ c@ '.' == and if 1 ret end
@@ -45503,10 +46870,12 @@ word ao-own-label?
     end
 end
 
-# addr n --: a name onto ct-tb (16 bytes: its address and length)
+#ao-hold-name [*, addr | n] -> [*]
+# A name onto ct-tb (16 bytes: its address and length).
 word ao-hold-name swap tb-qword tb-qword end
 
-# addr n names count -- flag: the name is among them (16 bytes each)
+#ao-named? [*, addr, n, names | count] -> [* | flag]
+# The name is among them (16 bytes each).
 word ao-named?
     with a n r c in
         c @ for
@@ -45518,8 +46887,9 @@ word ao-named?
     end
 end
 
-# addr n aliases count -- addr' n': the label an alias maps to (0 0: none;
-# 32 bytes each: its name, the next's)
+#ao-alias [*, addr, n, aliases | count] -> [*, addr' | n']
+# The label an alias maps to (0 0: none;
+# 32 bytes each: its name, the next's).
 word ao-alias
     with a n t c in
         c @ for
@@ -45531,8 +46901,9 @@ word ao-alias
     end
 end
 
-# oa on -- count: the labels an operand names (it, or after rel or rip +)
-# onto ct-tb
+#ao-refs-of [*, oa | on] -> [* | count]
+# The labels an operand names (it, or after rel or rip +)
+# onto ct-tb.
 word ao-refs-of
     with oa on in
         oa @ on @ ao-label-name? if oa @ on @ ao-hold-name 1 ret end
@@ -45678,7 +47049,8 @@ end
 # The cells held forgotten, r12's offset 0 again.
 word ao-cells-reset ao-off 0 ! ao-celln 0 ! end
 
-# cell -- rec|0: the cell's record
+#ao-cell-find [* | cell] -> [* | rec]
+# rec, or 0: the cell's record.
 word ao-cell-find
     with c in
         ao-celln @ for
@@ -45690,17 +47062,20 @@ word ao-cell-find
     end
 end
 
-# rec --: a cell's record gone
+#ao-cell-remove [* | rec] -> [*]
+# A cell's record gone.
 word ao-cell-remove
     dup dup 32 + ao-cells @ ao-celln @ 32 * + 2 pick 32 + - memmove
     drop
     ao-celln ao-celln @ 1 - !
 end
 
-# cell --: no register holds it
+#ao-cell-drop [* | cell] -> [*]
+# No register holds it.
 word ao-cell-drop ao-cell-find dup if ao-cell-remove else drop end end
 
-# cell -- rec: the cell's record, made when there is none (0: no room)
+#ao-cell-rec [* | cell] -> [* | rec]
+# The cell's record, made when there is none (0: no room).
 word ao-cell-rec
     with c in
         c @ ao-cell-find dup if ret end
@@ -45711,7 +47086,8 @@ word ao-cell-rec
     end
 end
 
-# cell reg --: only that register holds it
+#ao-cell-set [*, cell | reg] -> [*]
+# Only that register holds it.
 word ao-cell-set
     with c r in
         c @ ao-cell-rec
@@ -45719,7 +47095,8 @@ word ao-cell-set
     end
 end
 
-# reg --: what it held forgotten
+#ao-forget [* | reg] -> [*]
+# What it held forgotten.
 word ao-forget
     with r in
         0
@@ -45743,11 +47120,13 @@ word ao-forget
     end
 end
 
-# addr n -- r: a 64-bit register other than r12 and rsp (-1: not one)
+#ao-plain-reg [*, addr | n] -> [* | r]
+# A 64-bit register other than r12 and rsp (-1: not one).
 word ao-plain-reg ao-gpr64 dup 12 == over 7 == or if drop -1 end end
 
-# rec dst i --: a load of the cell into dst (line i), the cell held by a
-# register: a move from it, or nothing when dst holds it
+#ao-forward [*, rec, dst | i] -> [*]
+# A load of the cell into dst (line i), the cell held by a
+# register: a move from it, or nothing when dst holds it.
 word ao-forward
     with c dst i in
         0 0
@@ -45774,7 +47153,8 @@ word ao-forward
     end
 end
 
-# i --: F's view of line i
+#ao-f-line [* | i] -> [*]
+# F's view of line i.
 word ao-f-line
     with i in
         i @ ao-parse-line not if
@@ -45828,7 +47208,8 @@ word ao-rule-f
     end
 end
 
-# addr n -- flag: an operand naming r12 (in any case)
+#ao-names-r12? [*, addr | n] -> [* | flag]
+# An operand naming r12 (in any case).
 word ao-names-r12?
     with oa on in
         0
@@ -45842,7 +47223,8 @@ word ao-names-r12?
     end
 end
 
-# i --: G's view of line i
+#ao-g-line [* | i] -> [*]
+# G's view of line i.
 word ao-g-line
     with i in
         i @ ao-parse-line not if
@@ -45901,8 +47283,9 @@ word ao-rule-g
     end
 end
 
-# addr n -- flag: the first word is a data directive (db, resq, equ, ...),
-# which stays on its label's line
+#ao-data-word? [*, addr | n] -> [* | flag]
+# The first word is a data directive (db, resq, equ, ...),
+# which stays on its label's line.
 word ao-data-word?
     with a n in
         0
@@ -45926,7 +47309,8 @@ word ao-data-word?
     end
 end
 
-# addr n --: a line read (ao-l has room for it)
+#ao-push-line [*, addr | n] -> [*]
+# A line read (ao-l has room for it).
 word ao-push-line
     with a n in
         ao-l @ ao-ln @ 16 * + dup a @ ! 8 + n @ !
@@ -45935,8 +47319,9 @@ word ao-push-line
     end
 end
 
-# addr n -- flag: `label: code` (or `label: ; comment`) as two lines, the
-# label alone on the first (0: not such a line)
+#ao-split-line [*, addr | n] -> [* | flag]
+# `label: code` (or `label: ; comment`) as two lines, the
+# label alone on the first (0: not such a line).
 word ao-split-line
     with a n in
         a @ n @ ':' ao-has? not if 0 ret end
@@ -45974,7 +47359,8 @@ word ao-split-line
     end
 end
 
-# addr n --: a line of the region
+#ao-add-line [*, addr | n] -> [*]
+# A line of the region.
 word ao-add-line
     ao-ln @ 2 + ao-lcap @ > if
         ao-lcap ao-lcap @ 2 * 1024 max !
@@ -45986,8 +47372,9 @@ word ao-add-line
     over over ao-split-line if 2drop else ao-push-line end
 end
 
-# start --: the pass over the output from start to its end (a definition's
-# code)
+#ao-region [* | start] -> [*]
+# The pass over the output from start to its end (a definition's
+# code).
 word ao-region
     opt-o0 @ opt-noasm @ or if drop ret end
     obuf @ swap + obuf @ on @ +
@@ -46383,9 +47770,10 @@ inline word o2 oa-ops @ 160 + end
 
 # ---- Buffers and failure
 
-# var size --: the buffer at var made, empty, with room for size bytes (one
+#oa-buf [*, var | size] -> [*]
+# The buffer at var made, empty, with room for size bytes (one
 # kept from the last assembly, as the library's evals keep theirs, emptied
-# when it has the room)
+# when it has the room).
 word oa-buf
     with v size in
         v @ @ if
@@ -46400,14 +47788,16 @@ word oa-buf
     end
 end
 
-# var --: the buffer at var freed
+#oa-unbuf [* | var] -> [*]
+# The buffer at var freed.
 word oa-unbuf
     dup @ dup if hfree else drop end
     dup 0 ! dup 8 + 0 ! 16 + 0 !
 end
 
-# var need --: room for need more bytes (and 8 to spare) in the buffer at
-# var, which doubles as it grows
+#oa-room [*, var | need] -> [*]
+# Room for need more bytes (and 8 to spare) in the buffer at
+# var, which doubles as it grows.
 word oa-room
     with v need in
         v @ 8 + @ need @ + 8 + v @ 16 + @ > if
@@ -46422,7 +47812,8 @@ word oa-room
     end
 end
 
-# var a n --: the bytes appended to the buffer at var
+#oa-put [*, var, a | n] -> [*]
+# The bytes appended to the buffer at var.
 word oa-put
     with v a n in
         v @ n @ oa-room
@@ -46431,7 +47822,8 @@ word oa-put
     end
 end
 
-# var n --: n zero bytes appended to the buffer at var
+#oa-zeros [*, var | n] -> [*]
+# n zero bytes appended to the buffer at var.
 word oa-zeros
     with v n in
         v @ n @ oa-room
@@ -46440,8 +47832,9 @@ word oa-zeros
     end
 end
 
-# a n a2 n2 --: the own assembler cannot build the program: why (the first
-# reason given is kept, in the pool)
+#oa-fail2 [*, a, n, a2 | n2] -> [*]
+# The own assembler cannot build the program: why (the first
+# reason given is kept, in the pool).
 word oa-fail2
     oa-why @ if 2drop 2drop ret end
     pool-free @ >r
@@ -46449,13 +47842,15 @@ word oa-fail2
     oa-why r> !
 end
 
-# a n --
+#oa-fail [*, a | n] -> [*]
 word oa-fail 0 0 oa-fail2 end
 
-# a n --: the reason, then the operand read
+#oa-fail-raw [*, a | n] -> [*]
+# The reason, then the operand read.
 word oa-fail-raw oa-rawa @ oa-rawn @ oa-fail2 end
 
-# id -- a n: a symbol's name
+#oa-name [* | id] -> [*, a | n]
+# A symbol's name.
 word oa-name
     64 * oa-syms @ +
     dup @ oa-names @ + swap 8 + @
@@ -46463,7 +47858,8 @@ end
 
 # ---- Scanning (the hot loops, in assembly)
 
-# byte --: a byte of .text's bytes
+#oa-b [* | byte] -> [*]
+# A byte of .text's bytes.
 :asm oa-b {
     mov rax, [r12]
     add r12, 8
@@ -46474,8 +47870,9 @@ end
     mov [rel l2s_vars + 0x19a8], rcx
 } ;
 
-# value size --: the value's low size bytes (1, 2, 4 or 8) in .text's bytes,
-# little-endian (8 are stored: oa-room leaves 8 to spare)
+#oa-imm [*, value | size] -> [*]
+# The value's low size bytes (1, 2, 4 or 8) in .text's bytes,
+# little-endian (8 are stored: oa-room leaves 8 to spare).
 :asm oa-imm {
     mov rcx, [r12]
     mov rax, [r12 + 8]
@@ -46486,7 +47883,8 @@ end
     add [rel l2s_vars + 0x19a8], rcx
 } ;
 
-# value size --: the same in the buffer at oa-dst
+#oa-dimm [*, value | size] -> [*]
+# The same in the buffer at oa-dst.
 :asm oa-dimm {
     mov rcx, [r12]
     mov rax, [r12 + 8]
@@ -46498,7 +47896,8 @@ end
     add [rsi + 8], rcx
 } ;
 
-# addr value size --: the value's low size bytes at addr, little-endian
+#oa-store [*, addr, value | size] -> [*]
+# The value's low size bytes at addr, little-endian.
 :asm oa-store {
     mov rcx, [r12]
     mov rax, [r12 + 8]
@@ -46515,9 +47914,10 @@ end
 .done:
 } ;
 
-# p end -- next a n: the line at p (up to a newline or end), its comment
+#oa-next-line [*, p | end] -> [*, next, a | n]
+# The line at p (up to a newline or end), its comment
 # (from a ; outside quotes) left out and the space around it; next is
-# where the next line starts
+# where the next line starts.
 :asm oa-next-line {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -46595,7 +47995,8 @@ end
     mov [r12], rdi
 } ;
 
-# a n -- a' n': the text without the space around it (C's isspace)
+#oa-trim [*, a | n] -> [*, a' | n']
+# The text without the space around it (C's isspace).
 :asm oa-trim {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46623,9 +48024,10 @@ end
     mov [r12], rdi
 } ;
 
-# p e -- p' a n: the text up to the next comma outside brackets and quotes
+#oa-part [*, p | e] -> [*, p', a | n]
+# The text up to the next comma outside brackets and quotes
 # (trimmed), and where the text after that comma starts (e + 1 after the
-# last), as l2c's asm_split_operands splits it
+# last), as l2c's asm_split_operands splits it.
 :asm oa-part {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -46696,9 +48098,10 @@ end
     mov [r12], rdi
 } ;
 
-# p e -- p' sign a n: the next term of a sum (l2c's asm_terms): its sign
+#oa-term [*, p | e] -> [*, p', sign, a | n]
+# The next term of a sum (l2c's asm_terms): its sign
 # (the + and - before it), its text (trimmed; n -1 when there is none) and
-# where the text after it starts (at the + or - that ends it)
+# where the text after it starts (at the + or - that ends it).
 :asm oa-term {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -46787,7 +48190,8 @@ end
 .done:
 } ;
 
-# a n -- k: the length of the text before its first space or tab
+#oa-wordlen [*, a | n] -> [* | k]
+# The length of the text before its first space or tab.
 :asm oa-wordlen {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46807,7 +48211,8 @@ end
     mov [r12], rax
 } ;
 
-# a n -- k: the length of the text before its first space
+#oa-splen [*, a | n] -> [* | k]
+# The length of the text before its first space.
 :asm oa-splen {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46824,7 +48229,8 @@ end
     mov [r12], rax
 } ;
 
-# a n c -- i: where the byte c first is in the text (-1: nowhere)
+#oa-chr [*, a, n | c] -> [* | i]
+# Where the byte c first is in the text (-1: nowhere).
 :asm oa-chr {
     mov rdx, [r12]
     mov rcx, [r12 + 8]
@@ -46844,7 +48250,8 @@ end
     mov [r12], rax
 } ;
 
-# a e -- a': past the spaces and tabs at a
+#oa-skipsp [*, a | e] -> [* | a']
+# Past the spaces and tabs at a.
 :asm oa-skipsp {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -46864,7 +48271,8 @@ end
     mov [r12], rsi
 } ;
 
-# a e -- a': past the spaces at a
+#oa-skip1 [*, a | e] -> [* | a']
+# Past the spaces at a.
 :asm oa-skip1 {
     mov rdx, [r12]
     mov rsi, [r12 + 8]
@@ -46880,8 +48288,9 @@ end
     mov [r12], rsi
 } ;
 
-# a n -- k: the length of the label at the text's start (l2c's
-# asm_label_start; 0: none)
+#oa-identlen [*, a | n] -> [* | k]
+# The length of the label at the text's start (l2c's
+# asm_label_start; 0: none).
 :asm oa-identlen {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46906,13 +48315,15 @@ end
     mov [r12], rax
 } ;
 
-# a n -- flag: the text is a symbol (l2c's asm_is_symbol)
+#oa-symbol? [*, a | n] -> [* | flag]
+# The text is a symbol (l2c's asm_is_symbol).
 word oa-symbol?
     2dup oa-identlen over == swap 0 > and nip
 end
 
-# a n -- key: the text lowercased, 7 bits a byte, the first byte lowest (0:
-# more than 9 bytes, or one not ASCII): mnemonics, registers, directives
+#oa-key [*, a | n] -> [* | key]
+# The text lowercased, 7 bits a byte, the first byte lowest (0:
+# more than 9 bytes, or one not ASCII): mnemonics, registers, directives.
 :asm oa-key {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46942,7 +48353,8 @@ end
     mov [r12], rax
 } ;
 
-# a n -- key: the same, its spaces left out (l2c reads an address's terms so)
+#oa-keyns [*, a | n] -> [* | key]
+# The same, its spaces left out (l2c reads an address's terms so).
 :asm oa-keyns {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -46977,8 +48389,9 @@ end
     mov [r12], rax
 } ;
 
-# key table -- value: the value of the key in a table of 1024 (key, value)
-# pairs (0: none)
+#oa-tab-get [*, key | table] -> [* | value]
+# The value of the key in a table of 1024 (key, value)
+# pairs (0: none).
 :asm oa-tab-get {
     mov rdi, [r12]
     mov rax, [r12 + 8]
@@ -47007,7 +48420,7 @@ end
     mov [r12], rax
 } ;
 
-# key value table --
+#oa-tab-put [*, key, value | table] -> [*]
 word oa-tab-put
     with k v t in
         k @ 0x5bd1e995 * 20 shr 1023 band
@@ -47020,7 +48433,8 @@ word oa-tab-put
     end
 end
 
-# h a n -- h': the hash continued over the bytes (h * 31 + byte)
+#oa-strhash [*, h, a | n] -> [* | h']
+# The hash continued over the bytes (h * 31 + byte).
 :asm oa-strhash {
     mov rcx, [r12]
     mov rsi, [r12 + 8]
@@ -47039,8 +48453,9 @@ end
     mov [r12], rax
 } ;
 
-# a n base -- value ok: the text as a number of that base (every byte one
-# of its digits, at least one)
+#oa-digits [*, a, n | base] -> [*, value | ok]
+# The text as a number of that base (every byte one
+# of its digits, at least one).
 :asm oa-digits {
     mov r8, [r12]
     mov rcx, [r12 + 8]
@@ -47075,7 +48490,8 @@ end
 .done:
 } ;
 
-# a n b m -- flag: the text b m is in the text a n
+#oa-find [*, a, n, b | m] -> [* | flag]
+# The text b m is in the text a n.
 :asm oa-find {
     mov r8, [r12]
     mov rdi, [r12 + 8]
@@ -47107,7 +48523,8 @@ end
     mov [r12], rax
 } ;
 
-# a b n -- c: the n bytes at a against those at b (-1, 0, 1, unsigned)
+#oa-memcmp [*, a, b | n] -> [* | c]
+# The n bytes at a against those at b (-1, 0, 1, unsigned).
 :asm oa-memcmp {
     mov rcx, [r12]
     mov rdi, [r12 + 8]
@@ -47135,7 +48552,8 @@ end
     mov [r12], rax
 } ;
 
-# -- ns: the monotonic clock
+#oa-now [*] -> [* | ns]
+# The monotonic clock.
 word oa-now
     1 oa-cls @ 256 + 2 228 syscall drop
     oa-cls @ 256 + @ 1000000000 * oa-cls @ 264 + @ +
@@ -47160,16 +48578,17 @@ end
 # strict, ptr and abs.  A register's value: its kind ('r', 'h' ah to bh,
 # 'x'), number << 8 and size << 16.
 
-# a n value --
+#oa-mn! [*, a, n | value] -> [*]
 word oa-mn! -rot oa-key swap oa-mtab @ oa-tab-put end
 
-# a n kind num size --
+#oa-reg! [*, a, n, kind, num | size] -> [*]
 word oa-reg!
     16 shl swap 8 shl bor bor
     -rot oa-key swap oa-rtab @ oa-tab-put
 end
 
-# a n code --: a condition's jcc, setcc and cmovcc
+#oa-cond! [*, a, n | code] -> [*]
+# A condition's jcc, setcc and cmovcc.
 word oa-cond!
     with a n c in
         a @ n @ oa-key
@@ -47181,10 +48600,12 @@ word oa-cond!
     end
 end
 
-# a n bytes count --: a mnemonic of no operands
+#oa-none! [*, a, n, bytes | count] -> [*]
+# A mnemonic of no operands.
 word oa-none! 24 shl bor 8 shl 1 bor oa-mn! end
 
-# a n r8 r16 r32 r64 num --: a general register's four names
+#oa-gpr! [*, r8-a, r8-n, r16-a, r16-n, r32-a, r32-n, r64-a, r64-n | num] -> [*]
+# A general register's four names.
 word oa-gpr!
     with a1 n1 a2 n2 a3 n3 a4 n4 num in
         a1 @ n1 @ 'r' num @ 1 oa-reg!
@@ -47194,10 +48615,11 @@ word oa-gpr!
     end
 end
 
-# --: the tables made (once) and the classes of bytes: 1 a label's first
+#oa-init [*] -> [*]
+# The tables made (once) and the classes of bytes: 1 a label's first
 # byte (a letter, _ . $ ? @), 2 a label's (and digits, # ~), 4 space (C's
 # isspace), 8 a %define's name (letters, digits, _), 16 the first of a
-# label in a difference (a letter, _ . $ ?)
+# label in a difference (a letter, _ . $ ?).
 word oa-init
     oa-mtab @ if ret end
     512 halloc dup 512 0 memset_bytes oa-cls swap !
@@ -47301,7 +48723,8 @@ end
 # defined_at), and an equ's value (or, writing an object, its index in the
 # symbol table).
 
-# --: the hash table, its size doubled, the symbols put in it again
+#oa-rehash [*] -> [*]
+# The hash table, its size doubled, the symbols put in it again.
 word oa-rehash
     oa-hash @ hfree
     oa-hmask @ 1 + 2 *
@@ -47324,9 +48747,10 @@ word oa-rehash
     end
 end
 
-# a1 n1 a2 n2 create -- id: the symbol named by the two texts one after the
+#oa-sym-look [*, a1, n1, a2, n2 | create] -> [* | id]
+# The symbol named by the two texts one after the
 # other (a local label's scope and name, or nothing and a name); -1 when
-# there is none and create is 0
+# there is none and create is 0.
 word oa-sym-look
     with a1 n1 a2 n2 cr in
         5381 a1 @ n1 @ oa-strhash a2 @ n2 @ oa-strhash
@@ -47373,8 +48797,9 @@ word oa-sym-look
     end
 end
 
-# a n -- id: the symbol of a label named in the code: a local one (.name)
-# is the last non-local label's (l2c's asm_qualify), $ before it left out
+#oa-qsym [*, a | n] -> [* | id]
+# The symbol of a label named in the code: a local one (.name)
+# is the last non-local label's (l2c's asm_qualify), $ before it left out.
 word oa-qsym
     over c@ '$' == if 1 - swap 1 + swap end
     with a n in
@@ -47392,18 +48817,20 @@ word oa-qsym
     end
 end
 
-# id -- e: the symbol's entry
+#oa-sym@ [* | id] -> [* | e]
+# The symbol's entry.
 inline word oa-sym@ 64 * oa-syms @ + end
 
 # ---- Numbers and operands (l2c's asm_int, asm_value, asm_parse_operand)
 
-# v ok neg -- v' ok
+#oa-negif [*, v, ok | neg] -> [*, v' | ok]
 word oa-negif
     if swap 0 swap - swap end
 end
 
-# a n -- a' n': the text without its underscores (in the line buffer's
-# spare room: a number is short)
+#oa-nounder [*, a | n] -> [*, a' | n']
+# The text without its underscores (in the line buffer's
+# spare room: a number is short).
 word oa-nounder
     oa-cls @ 272 +
     with a n d in
@@ -47418,7 +48845,8 @@ word oa-nounder
     end
 end
 
-# a n -- value ok: an integer in NASM's notation (l2c's asm_int)
+#oa-int [*, a | n] -> [*, value | ok]
+# An integer in NASM's notation (l2c's asm_int).
 word oa-int
     oa-trim
     with a n in
@@ -47464,7 +48892,8 @@ word oa-int
     end
 end
 
-# a n -- value ok: an equ's value
+#oa-equ-get [*, a | n] -> [*, value | ok]
+# An equ's value.
 word oa-equ-get
     oa-nequ @ 0 == if 2drop 0 0 ret end
     0 0 2swap 0 oa-sym-look
@@ -47472,7 +48901,8 @@ word oa-equ-get
     oa-sym@ dup 24 + @ 8 band if 56 + @ 1 else drop 0 0 end
 end
 
-# a n -- value ok: the terms of a sum, each a constant
+#oa-sum [*, a | n] -> [*, value | ok]
+# The terms of a sum, each a constant.
 word oa-sum
     over +
     0 1
@@ -47495,8 +48925,9 @@ word oa-sum
     end
 end
 
-# a n -- value ok: the factors of a product (l2c splits at each *, empty
-# ones left out)
+#oa-product [*, a | n] -> [*, value | ok]
+# The factors of a product (l2c splits at each *, empty
+# ones left out).
 word oa-product
     over +
     1 1
@@ -47516,7 +48947,8 @@ word oa-product
     end
 end
 
-# a n -- i: where "<<" first is (-1: nowhere)
+#oa-shlpos [*, a | n] -> [* | i]
+# Where "<<" first is (-1: nowhere).
 word oa-shlpos
     with a n in
         0
@@ -47528,8 +48960,9 @@ word oa-shlpos
     end
 end
 
-# a n -- value ok: a constant term (l2c's asm_value): a number, an equ, a
-# product, a shift, a sum in parentheses
+#oa-value [*, a | n] -> [*, value | ok]
+# A constant term (l2c's asm_value): a number, an equ, a
+# product, a shift, a sum in parentheses.
 word oa-value
     oa-trim
     with a n in
@@ -47560,20 +48993,23 @@ word oa-value
     end
 end
 
-# op --: an operand cleared
+#oa-op-clear [* | op] -> [*]
+# An operand cleared.
 word oa-op-clear
     dup 0 ! dup 8 + 0 ! dup 16 + 0 ! dup 24 + -1 ! dup 32 + -1 !
     dup 40 + 1 ! dup 48 + 0 ! dup 56 + -1 ! dup 64 + 0 ! 72 + 0 !
 end
 
-# key -- v: a size word's size (0: short, near, strict, ptr, abs; -1: not one)
+#oa-sizekind [* | key] -> [* | v]
+# A size word's size (0: short, near, strict, ptr, abs; -1: not one).
 word oa-sizekind
     oa-mtab @ oa-tab-get
     dup 0xff band 120 == if 8 shr ret end
     0xff band 121 == if 0 else -1 end
 end
 
-# a n op -- a' n': the operand after its size words (the size set)
+#oa-sizewords [*, a, n | op] -> [*, a' | n']
+# The operand after its size words (the size set).
 word oa-sizewords
     with a n op in
         begin
@@ -47592,7 +49028,8 @@ word oa-sizewords
     end
 end
 
-# a n op --: an operand's term in brackets, with its sign
+#oa-mterm [*, a, n, sign | op] -> [*]
+# An operand's term in brackets, with its sign.
 word oa-mterm
     with a n s op in
         a @ n @ '*' oa-chr
@@ -47645,7 +49082,8 @@ word oa-mterm
     end
 end
 
-# a n op --: a memory operand (the text in its brackets)
+#oa-mem [*, a, n | op] -> [*]
+# A memory operand (the text in its brackets).
 word oa-mem
     with a n op in
         op @ 'm' !
@@ -47673,7 +49111,8 @@ word oa-mem
     end
 end
 
-# a n op --: an immediate operand's terms
+#oa-iterms [*, a, n | op] -> [*]
+# An immediate operand's terms.
 word oa-iterms
     with a n op in
         a @ a @ n @ +
@@ -47699,7 +49138,8 @@ word oa-iterms
     end
 end
 
-# a n op --: an operand read (l2c's asm_parse_operand; the text is trimmed)
+#oa-operand [*, a, n | op] -> [*]
+# An operand read (l2c's asm_parse_operand; the text is trimmed).
 word oa-operand
     with a n op in
         oa-rawa a @ ! oa-rawn n @ !
@@ -47742,7 +49182,8 @@ end
 # the label aux).  Flags: 1 a [rel LABEL] (aux: the instruction's seq), 2 in
 # a call or jmp, 4 in a branch.
 
-# kind a b c --: an item of .text
+#oa-item [*, kind, a, b | c] -> [*]
+# An item of .text.
 word oa-item
     oa-items 32 oa-room
     oa-items @ oa-items 8 + @ +
@@ -47752,7 +49193,8 @@ word oa-item
     oa-items 8 + dup @ 32 + !
 end
 
-# pos sym addend info var --: a fixup in the list at var
+#oa-fix [*, pos, sym, addend, info | var] -> [*]
+# A fixup in the list at var.
 word oa-fix
     with p s a i v in
         v @ 32 oa-room
@@ -47765,8 +49207,9 @@ word oa-fix
     end
 end
 
-# sym addend kind size dist rip --: a fixup of the instruction's field at
-# the end of .text's bytes
+#oa-ifix [*, sym, addend, kind, size, dist | rip] -> [*]
+# A fixup of the instruction's field at
+# the end of .text's bytes.
 word oa-ifix
     with s a k z d r in
         oa-tb 8 + @ s @ a @
@@ -47776,8 +49219,9 @@ word oa-ifix
     end
 end
 
-# s0 f0 --: .text's bytes from s0 on (their fixups from f0 on) an item, or
-# a part of the item of bytes before them
+#oa-blob [*, s0 | f0] -> [*]
+# .text's bytes from s0 on (their fixups from f0 on) an item, or
+# a part of the item of bytes before them.
 word oa-blob
     with s0 f0 in
         oa-tb 8 + @ s0 @ - oa-tfx 8 + @ f0 @ -
@@ -47797,7 +49241,8 @@ word oa-blob
     end
 end
 
-# id --: the label defined here, in the section read
+#oa-label [* | id] -> [*]
+# The label defined here, in the section read.
 word oa-label
     dup oa-sym@
     with id e in
@@ -47814,18 +49259,20 @@ end
 
 # ---- The native encoder (l2c's asm_encode_native)
 
-# v -- flag
+#oa-fits8 [* | v] -> [* | flag]
 word oa-fits8 dup -128 >= swap 127 <= and end
 word oa-fits32 dup -2147483648 >= swap 2147483647 <= and end
 
-# v size -- v': the value as a signed number of size bytes (l2c's asm_sized)
+#oa-sized [*, v | size] -> [* | v']
+# The value as a signed number of size bytes (l2c's asm_sized).
 word oa-sized
     dup 8 >= if drop ret end
     64 swap 8 * -
     with k in k @ shl k @ sar end
 end
 
-# scale -- bits (-1: not a scale)
+#oa-scalebits [* | scale] -> [* | bits]
+# (-1: not a scale).
 word oa-scalebits
     dup 1 == if drop 0 ret end
     dup 2 == if drop 1 ret end
@@ -47833,13 +49280,15 @@ word oa-scalebits
     8 == if 3 else -1 end
 end
 
-# op -- flag: its size counts first (a register, or memory with a size)
+#oa-sized? [* | op] -> [* | flag]
+# Its size counts first (a register, or memory with a size).
 word oa-sized?
     dup @ dup 'r' == swap 'h' == or if drop 1 ret end
     dup @ 'm' == swap 8 + @ 0 != and
 end
 
-# a b -- size: the operation's size (l2c's asm_op_size; b may be 0)
+#oa-opsize [*, a | b] -> [* | size]
+# The operation's size (l2c's asm_op_size; b may be 0).
 word oa-opsize
     with a b in
         a @ oa-sized? if a @ 8 + @ ret end
@@ -47850,18 +49299,21 @@ word oa-opsize
     end
 end
 
-# --: oa-emit's settings cleared
+#oa-e0 [*] -> [*]
+# oa-emit's settings cleared.
 word oa-e0
     e-pfx 0 ! e-mand 0 ! e-imms 0 ! e-immsym -1 ! e-b1 0 ! e-b2 0 ! e-w 0 !
 end
 
-# op value size --: the immediate oa-emit writes after the operands
+#oa-setimm [*, op, value | size] -> [*]
+# The immediate oa-emit writes after the operands.
 word oa-setimm
     e-imms swap ! e-immv swap !
     dup 56 + @ e-immsym swap ! 48 + @ e-immadd swap !
 end
 
-# op value size --: an immediate written now: its label's field a fixup
+#oa-immfield [*, op, value | size] -> [*]
+# An immediate written now: its label's field a fixup.
 word oa-immfield
     with op v z in
         op @ 56 + @ 0 >= if
@@ -47872,8 +49324,9 @@ word oa-immfield
     end
 end
 
-# op rex needvar --: a byte register of the operation: spl to dil need a
-# REX prefix, ah to bh cannot have one
+#oa-bytereg [*, op, rex | needvar] -> [*]
+# A byte register of the operation: spl to dil need a
+# REX prefix, ah to bh cannot have one.
 word oa-bytereg
     with op rex need in
         op @ @ 'r' == op @ 8 + @ 1 == and op @ 16 + @ 4 >= and op @ 16 + @ 7 <= and if need @ 1 ! end
@@ -47881,8 +49334,9 @@ word oa-bytereg
     end
 end
 
-# rex rm reg -- rex': a memory operand's ModRM, SIB and displacement (in
-# m-modrm, m-sib, m-dsz, m-dval, m-dsym)
+#oa-memform [*, rex, rm | reg] -> [* | rex']
+# A memory operand's ModRM, SIB and displacement (in
+# m-modrm, m-sib, m-dsz, m-dval, m-dsym).
 word oa-memform
     with rex rm reg in
         rm @ 24 + @ rm @ 32 + @ rm @ 40 + @ rm @ 56 + @ 0 >= rm @ 48 + @
@@ -47949,8 +49403,9 @@ word oa-memform
     end
 end
 
-# --: the operation set up in e-* encoded (l2c's asm_emit): prefixes, REX,
-# the opcode, ModRM (SIB, displacement) and the immediate
+#oa-emit [*] -> [*]
+# The operation set up in e-* encoded (l2c's asm_emit): prefixes, REX,
+# the opcode, ModRM (SIB, displacement) and the immediate.
 word oa-emit
     e-rm @ e-reg @
     with rm reg in
@@ -48004,16 +49459,19 @@ word oa-emit
     end
 end
 
-# opcode n reg rm w --: oa-emit with these (the opcode's first byte lowest)
+#oa-em [*, opcode, n, reg, rm | w] -> [*]
+# oa-emit with these (the opcode's first byte lowest).
 word oa-em
     e-w swap ! e-rm swap ! e-reg swap ! e-opn swap ! e-opc swap !
     oa-emit
 end
 
-# size --: 0x66 before an operation of 2 bytes
+#oa-szpfx [* | size] -> [*]
+# 0x66 before an operation of 2 bytes.
 word oa-szpfx 2 == if e-pfx 0x66 ! end end
 
-# --: the encoder has no such instruction
+#oa-no [*] -> [*]
+# The encoder has no such instruction.
 word oa-no
     ct-tb-n @
     with s in
@@ -48024,10 +49482,12 @@ word oa-no
     end
 end
 
-# a n --: the reason, then the instruction's text
+#oa-fail-text [*, a | n] -> [*]
+# The reason, then the instruction's text.
 word oa-fail-text oa-ia @ oa-in @ oa-fail2 end
 
-# digit --: add, or, adc, sbb, and, sub, xor, cmp
+#oa-alu [* | digit] -> [*]
+# Add, or, adc, sbb, and, sub, xor, cmp.
 word oa-alu
     o0 o1 2dup oa-opsize
     with digit dst src size in
@@ -48166,8 +49626,9 @@ word oa-test
     end
 end
 
-# opcode-byte digit --: inc, dec, not, neg, mul, imul, div, idiv of one
-# operand (0xfe or 0xf6, the next for more than a byte)
+#oa-unary [*, opcode-byte | digit] -> [*]
+# Inc, dec, not, neg, mul, imul, div, idiv of one
+# operand (0xfe or 0xf6, the next for more than a byte).
 word oa-unary
     o0 0 oa-opsize
     with code digit size in
@@ -48208,7 +49669,8 @@ word oa-imul
     oa-no
 end
 
-# digit --: rol, ror, rcl, rcr, shl, sal, shr, sar
+#oa-shift [* | digit] -> [*]
+# Rol, ror, rcl, rcr, shl, sal, shr, sar.
 word oa-shift
     o0 0 oa-opsize
     with digit size in
@@ -48227,7 +49689,8 @@ word oa-shift
     end
 end
 
-# code --: movzx, movsx
+#oa-movx [* | code] -> [*]
+# Movzx, movsx.
 word oa-movx
     o1 8 + @ dup 0 == if drop o1 @ 'h' == if 1 else 0 end end
     with code ssz in
@@ -48238,7 +49701,8 @@ word oa-movx
     end
 end
 
-# push --: push (1) or pop (0)
+#oa-pushpop [* | push] -> [*]
+# push (1) or pop (0).
 word oa-pushpop
     with push in
         o0 @ 'r' == if
@@ -48284,7 +49748,8 @@ word oa-xchg
     end
 end
 
-# code --: cmpxchg, xadd
+#oa-xop [* | code] -> [*]
+# Cmpxchg, xadd.
 word oa-xop
     o0 o1 oa-opsize
     with code size in
@@ -48294,7 +49759,8 @@ word oa-xop
     end
 end
 
-# q --: movq (1), movd (0)
+#oa-movqd [* | q] -> [*]
+# Movq (1), movd (0).
 word oa-movqd
     with q in
         o0 @ 'x' == o1 @ dup 'r' == swap 'm' == or and o1 @ 'm' == q @ and not and if
@@ -48313,7 +49779,8 @@ word oa-movqd
     end
 end
 
-# --: a jmp or jcc to a label, an item the layout sizes
+#oa-jump [* | cc] -> [*]
+# A jmp or jcc to a label, an item the layout sizes.
 word oa-jump
     with cc in
         oa-ipfxn @ if "a prefix on a jump: " oa-fail-text ret end
@@ -48323,7 +49790,8 @@ word oa-jump
     end
 end
 
-# class param --: jmp, jcc, call, loop, jrcxz
+#oa-branch [*, class | param] -> [*]
+# Jmp, jcc, call, loop, jrcxz.
 word oa-branch
     with c p in
         oa-nops @ 0 == if oa-no ret end
@@ -48337,11 +49805,13 @@ word oa-branch
     end
 end
 
-# --: the instruction's prefixes
+#oa-pfx-out [*] -> [*]
+# The instruction's prefixes.
 word oa-pfx-out oa-ipfxn @ if oa-ipfx @ oa-ipfxn @ oa-imm end end
 
-# --: the instruction read encoded into .text's bytes and fixups (or made a
-# jump item)
+#oa-encode1 [*] -> [*]
+# The instruction read encoded into .text's bytes and fixups (or made a
+# jump item).
 word oa-encode1
     oa-e0
     oa-mn @ 0xff band oa-mn @ 8 shr oa-nops @
@@ -48464,8 +49934,9 @@ word oa-encode1
     end
 end
 
-# a n --: an instruction (its prefixes, mnemonic and operands) read and
-# encoded
+#oa-instr [*, a | n] -> [*]
+# An instruction (its prefixes, mnemonic and operands) read and
+# encoded.
 word oa-instr
     oa-ipfx 0 ! oa-ipfxn 0 !
     with a n in
@@ -48538,7 +50009,8 @@ end
 
 # ---- Directives and data
 
-# a e -- a': past the space (C's isspace) at a
+#oa-skipws [*, a | e] -> [* | a']
+# Past the space (C's isspace) at a.
 word oa-skipws
     with p e in
         while p @ e @ < if p @ c@ oa-cls @ + c@ 4 band else 0 end do p p @ 1 + ! end
@@ -48546,7 +50018,8 @@ word oa-skipws
     end
 end
 
-# k -- v: NASM's NOP of k bytes (1 to 8), little-endian
+#oa-nopv [* | k] -> [* | v]
+# NASM's NOP of k bytes (1 to 8), little-endian.
 word oa-nopv
     dup 1 == if drop 0x90 ret end
     dup 2 == if drop 0x9066 ret end
@@ -48557,9 +50030,10 @@ word oa-nopv
     7 == if 0x00000000801f0f else 0x841f0f end
 end
 
-# addr pad --: an align's padding in code, as NASM's smartalign makes it
+#oa-nops-at [*, addr | pad] -> [*]
+# An align's padding in code, as NASM's smartalign makes it
 # (l2c's asm_nop_fill): NOPs of up to 8 bytes, or over 16 a jump past
-# one-byte NOPs
+# one-byte NOPs.
 word oa-nops-at
     with p pad in
         pad @ 16 > if
@@ -48582,8 +50056,9 @@ word oa-nops-at
     end
 end
 
-# var pad --: an align's padding in data: one-byte NOPs, as NASM pads a
-# section that is not code (l2c's asm_nop_fill pads it as code)
+#oa-nops-data [*, var | pad] -> [*]
+# An align's padding in data: one-byte NOPs, as NASM pads a
+# section that is not code (l2c's asm_nop_fill pads it as code).
 word oa-nops-data
     with v pad in
         v @ pad @ oa-room
@@ -48592,13 +50067,15 @@ word oa-nops-data
     end
 end
 
-# c -- v: a hexadecimal digit's value (-1: not one)
+#oa-hexval [* | c] -> [* | v]
+# A hexadecimal digit's value (-1: not one).
 word oa-hexval
     dup '0' >= over '9' <= and if '0' - ret end
     32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 end
 end
 
-# c -- byte: the byte a backslash and c stand for in a `string`
+#oa-escape [* | c] -> [* | byte]
+# The byte a backslash and c stand for in a `string`.
 word oa-escape
     dup 'n' == if drop 10 ret end
     dup 't' == if drop 9 ret end
@@ -48611,7 +50088,8 @@ word oa-escape
     dup 'e' == if drop 27 ret end
 end
 
-# a n --: a `string`'s bytes, its escapes read (l2c's asm_backquote)
+#oa-bq [*, a | n] -> [*]
+# A `string`'s bytes, its escapes read (l2c's asm_backquote).
 word oa-bq
     with a n in
         oa-dst @ n @ oa-room
@@ -48648,8 +50126,9 @@ word oa-bq
     end
 end
 
-# a n size -- flag: a datum `A - B` of two labels (l2c's
-# asm_label_difference), its fixup made
+#oa-labdiff [*, a, n | size] -> [* | flag]
+# A datum `A - B` of two labels (l2c's
+# asm_label_difference), its fixup made.
 word oa-labdiff
     with a n size in
         n @ 0 == if 0 ret end
@@ -48676,7 +50155,8 @@ word oa-labdiff
     end
 end
 
-# a n size --: a datum of db, dw, dd or dq
+#oa-datum [*, a, n | size] -> [*]
+# A datum of db, dw, dd or dq.
 word oa-datum
     with a n size in
         oa-dst @ 16 oa-room
@@ -48704,8 +50184,9 @@ word oa-datum
     end
 end
 
-# d0 f0 rep --: the bytes from d0 on (and fixups from f0 on) of oa-dst
-# (oa-fxv) there rep times (times)
+#oa-repeat [*, d0, f0 | rep] -> [*]
+# The bytes from d0 on (and fixups from f0 on) of oa-dst
+# (oa-fxv) there rep times (times).
 word oa-repeat
     with d0 f0 rep in
         rep @ 1 <= if
@@ -48735,7 +50216,8 @@ word oa-repeat
     end
 end
 
-# a n size rep --: db, dw, dd, dq (the text after the directive)
+#oa-data [*, a, n, size | rep] -> [*]
+# Db, dw, dd, dq (the text after the directive).
 word oa-data
     with a n size rep in
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
@@ -48761,7 +50243,8 @@ word oa-data
     end
 end
 
-# amount --: resb, resw, resd, resq
+#oa-space [* | amount] -> [*]
+# Resb, resw, resd, resq.
 word oa-space
     with amt in
         oa-sect @ 1 == if 5 amt @ 0 0 oa-item end
@@ -48771,7 +50254,8 @@ word oa-space
     end
 end
 
-# amount nops --: align (NOPs), alignb (zeros)
+#oa-align [*, amount | nops] -> [*]
+# Align (NOPs), alignb (zeros).
 word oa-align
     with amt nop in
         oa-sect @ 1 == if 4 amt @ nop @ 0 oa-item end
@@ -48787,7 +50271,8 @@ word oa-align
     end
 end
 
-# a e --: section NAME
+#oa-section [*, a | e] -> [*]
+# Section NAME.
 word oa-section
     dup -rot oa-skipws swap
     with p e in
@@ -48805,7 +50290,8 @@ word oa-section
     end
 end
 
-# a e flag --: global (2) or extern (4) NAME, ...
+#oa-names-dir [*, a, e | flag] -> [*]
+# Global (2) or extern (4) NAME, ...
 word oa-names-dir
     with p e fl in
         while p @ e @ <= do
@@ -48837,12 +50323,14 @@ word oa-names-dir
     end
 end
 
-# a e -- flag: rel and not nrel in the text (default rel)
+#oa-default [*, a | e] -> [* | flag]
+# Rel and not nrel in the text (default rel).
 word oa-default
     over - 2dup "rel" oa-find -rot "nrel" oa-find not and
 end
 
-# a e --: bits N, only 64
+#oa-bits [*, a | e] -> [*]
+# Bits N, only 64.
 word oa-bits
     dup -rot oa-skipws swap
     with p e in
@@ -48854,8 +50342,9 @@ word oa-bits
     end
 end
 
-# a n -- nl: the length of the name of an equ (NAME[:] equ VALUE; 0: not
-# one), its value's text at oa-eqa and oa-eqn
+#oa-equ [*, a | n] -> [* | nl]
+# The length of the name of an equ (NAME[:] equ VALUE; 0: not
+# one), its value's text at oa-eqa and oa-eqn.
 word oa-equ
     with a n in
         a @ n @ oa-identlen
@@ -48874,10 +50363,12 @@ word oa-equ
     end
 end
 
-# id --: the label's symbol the scope of local labels after it
+#oa-scope! [* | id] -> [*]
+# The label's symbol the scope of local labels after it.
 word oa-scope! oa-scope swap ! end
 
-# a n --: a line of the assembly read (l2c's asm_parse_module, its loop)
+#oa-stmt [*, a | n] -> [*]
+# A line of the assembly read (l2c's asm_parse_module, its loop).
 word oa-stmt
     with a n in
         a @ n @ oa-equ if ret end
@@ -48973,8 +50464,9 @@ word oa-stmt
     end
 end
 
-# a n -- a' n': the line with its %defines' names replaced by their values
-# (whole words; of two of a name, the last)
+#oa-subst [*, a | n] -> [*, a' | n']
+# The line with its %defines' names replaced by their values
+# (whole words; of two of a name, the last).
 word oa-subst
     with a n in
         0
@@ -49018,7 +50510,8 @@ word oa-subst
     end
 end
 
-# a n --: a %define, %line or another preprocessor line (before the rest)
+#oa-pre [*, a | n] -> [*]
+# A %define, %line or another preprocessor line (before the rest).
 word oa-pre
     with a n in
         n @ 8 >= if
@@ -49042,7 +50535,8 @@ word oa-pre
     end
 end
 
-# p end -- next a n: the next line that is not empty (n 0 at the end)
+#oa-line [*, p | end] -> [*, next, a | n]
+# The next line that is not empty (n 0 at the end).
 word oa-line
     with p e in
         begin
@@ -49054,8 +50548,9 @@ word oa-line
     end
 end
 
-# a n --: the assembly read: %defines first, then equs (NASM lets code use
-# them before they are defined), then the rest
+#oa-parse [*, a | n] -> [*]
+# The assembly read: %defines first, then equs (NASM lets code use
+# them before they are defined), then the rest.
 word oa-parse
     with a n in
         a @ a @ n @ +
@@ -49140,7 +50635,8 @@ inline :asm oa-npass { lea rax, [rel l2s_vars + 0x1cc0]
     mov [r12], rax
 } ;     # the layout's passes
 
-# --: the jumps of .text sized as NASM's passes size them: in the first, in
+#oa-layout [*] -> [*]
+# The jumps of .text sized as NASM's passes size them: in the first, in
 # source order, a jump to a label not seen yet short and an instruction
 # whose [rel LABEL] names a label read later one byte longer; in each later
 # one a label behind from this pass, one ahead from the pass before, until
@@ -49242,8 +50738,9 @@ word oa-layout
     end
 end
 
-# id -- addr: a label's address (in an object its offset in its section;
-# -1: not a label)
+#oa-addr [* | id] -> [* | addr]
+# A label's address (in an object its offset in its section;
+# -1: not a label).
 word oa-addr
     oa-sym@ dup 24 + @ 1 band 0 == if drop -1 ret end
     dup 40 + @ swap 32 + @
@@ -49253,7 +50750,8 @@ word oa-addr
     2 == if oa-daddr @ + else oa-baddr @ + end
 end
 
-# a n a2 n2 a3 n3 --: the reason in three parts
+#oa-fail3 [*, a, n, a2, n2, a3 | n3] -> [*]
+# The reason in three parts.
 word oa-fail3
     ct-tb-n @
     with a n a2 n2 a3 n3 s in
@@ -49263,10 +50761,12 @@ word oa-fail3
     end
 end
 
-# id --: the label is not known
+#oa-unknown [* | id] -> [*]
+# The label is not known.
 word oa-unknown "unknown label " rot oa-name oa-fail2 end
 
-# off type sym addend --: a relocation in the section written
+#oa-reloc [*, off, type, sym | addend] -> [*]
+# A relocation in the section written.
 word oa-reloc
     with o t s a in
         s @ oa-sym@ 24 + dup @ 16 bor !
@@ -49277,9 +50777,10 @@ word oa-reloc
     end
 end
 
-# f off --: the fixup f, its field off bytes into the section written,
+#oa-patch [*, f | off] -> [*]
+# The fixup f, its field off bytes into the section written,
 # filled; in an object, a relocation made (but for a pc-relative field and a
-# label of .text)
+# label of .text).
 word oa-patch
     with f off in
         f @ 24 + @
@@ -49346,7 +50847,8 @@ word oa-patch
     end
 end
 
-# m it o --: a jump item's bytes at m (o bytes into .text)
+#oa-jump-out [*, m, it | o] -> [*]
+# A jump item's bytes at m (o bytes into .text).
 word oa-jump-out
     with m it o in
         it @ 24 + @ it @ 8 + @ it @ 16 + @
@@ -49383,8 +50885,9 @@ word oa-jump-out
     end
 end
 
-# base --: .text's bytes written at base (in memory; oa-taddr its address):
-# jumps encoded, alignments padded, fixups filled
+#oa-emit-text [* | base] -> [*]
+# .text's bytes written at base (in memory; oa-taddr its address):
+# jumps encoded, alignments padded, fixups filled.
 word oa-emit-text
     with base in
         oa-pbase base @ ! oa-paddr oa-taddr @ ! oa-rvar oa-rt !
@@ -49421,7 +50924,8 @@ word oa-emit-text
     end
 end
 
-# base --: .data's bytes written at base (oa-daddr its address), fixups filled
+#oa-emit-data [* | base] -> [*]
+# .data's bytes written at base (oa-daddr its address), fixups filled.
 word oa-emit-data
     with base in
         oa-pbase base @ ! oa-paddr oa-daddr @ ! oa-rvar oa-rd !
@@ -49437,7 +50941,8 @@ word oa-emit-data
     end
 end
 
-# --: every global a label or an extern
+#oa-check-globals [*] -> [*]
+# Every global a label or an extern.
 word oa-check-globals
     oa-syms @ dup oa-syms 8 + @ +
     with e ee in
@@ -49450,8 +50955,9 @@ word oa-check-globals
     end
 end
 
-# id --: an instruction's label that is not one (an extern: the program
-# needs the linker)
+#oa-check-sym [* | id] -> [*]
+# An instruction's label that is not one (an extern: the program
+# needs the linker).
 word oa-check-sym
     dup 0 < if drop ret end
     dup oa-sym@ 24 + @
@@ -49460,7 +50966,8 @@ word oa-check-sym
     oa-unknown
 end
 
-# --: the labels the instructions name all labels (l2c's last check)
+#oa-check-operands [*] -> [*]
+# The labels the instructions name all labels (l2c's last check).
 word oa-check-operands
     oa-items @ dup oa-items 8 + @ +
     with it ie in
@@ -49484,8 +50991,9 @@ end
 
 # ---- Sorting symbols, writing ELF
 
-# x y -- c: two symbols' order (-1, 0, 1): by address and name (oa-sortm
-# 0), by section, offset and name (1), by name (2)
+#oa-cmp [*, x | y] -> [* | c]
+# Two symbols' order (-1, 0, 1): by address and name (oa-sortm
+# 0), by section, offset and name (1), by name (2).
 word oa-cmp
     with x y in
         oa-sortm @ 0 == if
@@ -49506,7 +51014,8 @@ word oa-cmp
     end
 end
 
-# n --: the n symbols at oa-ids sorted (a merge sort, oa-tmp its room)
+#oa-sort [* | n] -> [*]
+# The n symbols at oa-ids sorted (a merge sort, oa-tmp its room).
 word oa-sort
     with n in
         oa-tmp n @ 8 * oa-room
@@ -49549,8 +51058,9 @@ word oa-sort
     end
 end
 
-# test -- n: the symbols that pass the test (a word: id -- flag) at
-# oa-ids, in the order of their ids
+#oa-collect [* | test] -> [* | n]
+# The symbols that pass the test (a word: id -- flag) at
+# oa-ids, in the order of their ids.
 word oa-collect
     with t in
         oa-ids 8 + 0 !
@@ -49570,27 +51080,32 @@ word oa-collect
     end
 end
 
-# id -- flag: a label without a dot in its name
+#oa-plain-label? [* | id] -> [* | flag]
+# A label without a dot in its name.
 word oa-plain-label?
     dup oa-sym@ 24 + @ 1 band if oa-name '.' oa-chr 0 < else drop 0 end
 end
 
-# id -- flag: such a label, not global
+#oa-local-label? [* | id] -> [* | flag]
+# Such a label, not global.
 word oa-local-label?
     dup oa-plain-label? swap oa-sym@ 24 + @ 2 band 0 == and
 end
 
-# id -- flag: a global label
+#oa-global-label? [* | id] -> [* | flag]
+# A global label.
 word oa-global-label?
     oa-sym@ 24 + @ 3 band 3 ==
 end
 
-# id -- flag: an extern not defined that a relocation names (or global)
+#oa-used-extern? [* | id] -> [* | flag]
+# An extern not defined that a relocation names (or global).
 word oa-used-extern?
     oa-sym@ 24 + @ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
 end
 
-# v n --: n bytes of the value at the end of the image
+#oa-le [*, v | n] -> [*]
+# n bytes of the value at the end of the image.
 word oa-le
     with v n in
         oa-img n @ oa-room
@@ -49599,7 +51114,8 @@ word oa-le
     end
 end
 
-# var v n --: the same in another buffer
+#oa-le-in [*, var, v | n] -> [*]
+# The same in another buffer.
 word oa-le-in
     with b v n in
         b @ n @ oa-room
@@ -49608,8 +51124,9 @@ word oa-le-in
     end
 end
 
-# name-a name-n info shndx value --: a symbol in oa-symtab (its name in
-# oa-strtab)
+#oa-put-sym [*, name-a, name-n, info, shndx | value] -> [*]
+# A symbol in oa-symtab (its name in
+# oa-strtab).
 word oa-put-sym
     with a n info sh v in
         n @ if oa-strtab 8 + @ else 0 end
@@ -49620,14 +51137,16 @@ word oa-put-sym
     end
 end
 
-# n --: the image padded to a multiple of n bytes
+#oa-pad [* | n] -> [*]
+# The image padded to a multiple of n bytes.
 word oa-pad
     with n in
         while oa-img 8 + @ n @ % 0 != do 0 1 oa-le end
     end
 end
 
-# name type flags addr off size link info align entsize --: a section header
+#oa-shdr [*, name, type, flags, addr, off, size, link, info, align | entsize] -> [*]
+# A section header.
 word oa-shdr
     with nm ty fl ad of sz ln inf al es in
         nm @ 4 oa-le ty @ 4 oa-le fl @ 8 oa-le ad @ 8 oa-le of @ 8 oa-le
@@ -49635,13 +51154,15 @@ word oa-shdr
     end
 end
 
-# --: the ELF header's first 16 bytes and type at the image's start
+#oa-elf-ident [*] -> [*]
+# The ELF header's first 16 bytes and type at the image's start.
 word oa-elf-ident
     0x464c457f 4 oa-le 2 1 oa-le 1 1 oa-le 1 1 oa-le 0 1 oa-le 0 1 oa-le 0 7 oa-le
 end
 
-# strip --: the static executable (l2c's asm_write_elf) in oa-img; .text and
-# .data are laid out at oa-taddr and oa-daddr
+#oa-write-exe [* | strip] -> [*]
+# The static executable (l2c's asm_write_elf) in oa-img; .text and
+# .data are laid out at oa-taddr and oa-daddr.
 word oa-write-exe
     with strip in
         0 0 "_start" 0 oa-sym-look
@@ -49732,13 +51253,16 @@ word oa-write-exe
     end
 end
 
-# id -- flag: a defined global
+#oa-def-global? [* | id] -> [* | flag]
+# A defined global.
 word oa-def-global? oa-global-label? end
 
-# id -- info: a global symbol's binding (weak with :weak)
+#oa-bind [* | id] -> [* | info]
+# A global symbol's binding (weak with :weak).
 word oa-bind oa-sym@ 24 + @ 0x100 band if 0x20 else 0x10 end end
 
-# --: the relocatable object (l2c's asm_write_object) in oa-img
+#oa-write-obj [*] -> [*]
+# The relocatable object (l2c's asm_write_object) in oa-img.
 word oa-write-obj
     oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
     oa-strtab 0 1 oa-le-in
@@ -49814,8 +51338,9 @@ word oa-write-obj
     end
 end
 
-# a n var --: relocations (32 bytes each) as ELF's Rela entries at the end
-# of the buffer
+#oa-relas [*, a, n | var] -> [*]
+# Relocations (32 bytes each) as ELF's Rela entries at the end
+# of the buffer.
 word oa-relas
     with a n b in
         a @ a @ n @ +
@@ -49842,7 +51367,8 @@ end
 # ---- Building: an executable or an object, as l2c's own_asm_build and
 # own_asm_object
 
-# --: the buffers made empty, the symbols none
+#oa-reset [*] -> [*]
+# The buffers made empty, the symbols none.
 word oa-reset
     oa-init
     oa-syms 65536 oa-buf oa-names 65536 oa-buf oa-items 262144 oa-buf
@@ -49860,7 +51386,8 @@ word oa-reset
     oa-bssn 0 ! oa-bssal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
 end
 
-# --: the buffers freed (l2s may build again: --watch)
+#oa-free [*] -> [*]
+# The buffers freed (l2s may build again: --watch).
 word oa-free
     oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
@@ -49870,9 +51397,10 @@ word oa-free
     oa-hash 0 !
 end
 
-# a n obj -- flag: the assembly read and its .text laid out (at the address
+#oa-assemble [*, a, n | obj] -> [* | flag]
+# The assembly read and its .text laid out (at the address
 # l2c's executable puts it, or at 0 in an object), .data and .bss placed
-# after it; 0: it cannot be (why at oa-why)
+# after it; 0: it cannot be (why at oa-why).
 word oa-assemble
     with a n ob in
         oa-reset
@@ -49895,9 +51423,10 @@ word oa-assemble
     end
 end
 
-# a n path mode --: the bytes written to path (a C string) through
+#oa-write-file [*, a, n, path | mode] -> [*]
+# The bytes written to path (a C string) through
 # path.tmp, renamed over it, or to path itself when path.tmp cannot be
-# made (a device's directory: -o /dev/null); 0: why at oa-why
+# made (a device's directory: -o /dev/null); 0: why at oa-why.
 word oa-write-file
     with a n path mode in
         pool-free @
@@ -49921,8 +51450,9 @@ word oa-write-file
     end
 end
 
-# path --: the directories of the path made (l2c's mkdir_parents of the
-# output's directory)
+#oa-mkdirs [* | path] -> [*]
+# The directories of the path made (l2c's mkdir_parents of the
+# output's directory).
 word oa-mkdirs
     dup strlen pool-free @
     with pa pn start in
@@ -49936,7 +51466,8 @@ word oa-mkdirs
     end
 end
 
-# a n path strip -- flag: the static executable built (l2c's own_asm_build)
+#oa-build-exe [*, a, n, path | strip] -> [* | flag]
+# The static executable built (l2c's own_asm_build).
 word oa-build-exe
     with a n path strip in
         a @ n @ 0 oa-assemble not if 0 ret end
@@ -49950,7 +51481,8 @@ word oa-build-exe
     end
 end
 
-# a n path -- flag: the relocatable object written (l2c's own_asm_object)
+#oa-build-obj [*, a, n | path] -> [* | flag]
+# The relocatable object written (l2c's own_asm_object).
 word oa-build-obj
     with a n path in
         a @ n @ 1 oa-assemble not if 0 ret end
@@ -49981,8 +51513,9 @@ inline :asm oa-resolver { lea rax, [rel l2s_vars + 0x2808]
                                         # the text does not define (a n --
                                         # address flag; 0: none)
 
-# --: the labels the text names but does not define, given the addresses
-# oa-resolver finds for them (absolute: their section 4)
+#oa-flat-resolve [*] -> [*]
+# The labels the text names but does not define, given the addresses
+# oa-resolver finds for them (absolute: their section 4).
 word oa-flat-resolve
     oa-resolver @ 0 == if ret end
     oa-syms @ dup oa-syms 8 + @ +
@@ -50004,7 +51537,8 @@ word oa-flat-resolve
     end
 end
 
-# a n org dest room -- len: the text assembled into memory (l2s's in-memory
+#oa-flat [*, a, n, org, dest | room] -> [* | len]
+# The text assembled into memory (l2s's in-memory
 # encode entry): its .text laid out at the address org, its .data after it
 # (16-aligned) and its .bss after that, their bytes written at dest (the
 # bss as zeros), at most room of them; the labels it does not define are
@@ -50039,13 +51573,15 @@ word oa-flat
     end
 end
 
-# ns --: as l2c's [v1] times, in ms with two decimals
+#oa-tb-ms [* | ns] -> [*]
+# As l2c's [v1] times, in ms with two decimals.
 word oa-tb-ms
     10000 / dup 100 / tb-dec '.' tb-byte
     100 % dup 10 < if '0' tb-byte end tb-dec "ms" tb-append
 end
 
-# --: -v's line of the own assembler's phases on stderr
+#oa-times-line [*] -> [*]
+# -v's line of the own assembler's phases on stderr.
 word oa-times-line
     opt-verbose @ 1 < if ret end
     ct-tb-n @
@@ -50061,7 +51597,8 @@ word oa-times-line
     end
 end
 
-# a n -- value: the environment's value of the name (a C string; 0: none)
+#oa-getenv [*, a | n] -> [* | value]
+# The environment's value of the name (a C string; 0: none).
 word oa-getenv
     with a n in
         argv argc 1 + 8 * +
@@ -50073,9 +51610,10 @@ word oa-getenv
     end
 end
 
-# var a n -- flag: the variable (NAME=value) is named by the n bytes at a
+#env-named? [*, var, a | n] -> [* | flag]
+# The variable (NAME=value) is named by the n bytes at a
 # (its bytes read up to the first that differs: a variable shorter than
-# the name may end the stack's memory)
+# the name may end the stack's memory).
 word env-named?
     with v a n in
         0
@@ -50087,9 +51625,10 @@ word env-named?
     end
 end
 
-# -- k: the backend (1 nasm, 2 keystone, 3 native, 4 native as the
+#oa-backend [*] -> [* | k]
+# The backend (1 nasm, 2 keystone, 3 native, 4 native as the
 # default): --backend's, else L2_BACKEND's, else native; another name in
-# L2_BACKEND is l2c's error
+# L2_BACKEND is l2c's error.
 word oa-backend
     opt-backend @ if opt-backend @ ret end
     "L2_BACKEND" oa-getenv
@@ -50106,7 +51645,8 @@ word oa-backend
     end
 end
 
-# -- flag: arguments for the linker (-l, -L, files) on the command line
+#oa-user-libs? [*] -> [* | flag]
+# Arguments for the linker (-l, -L, files) on the command line.
 word oa-user-libs?
     ct-tb-n @
     with s in
@@ -50116,9 +51656,10 @@ word oa-user-libs?
     end
 end
 
-# obj-path -- k: the own assembler's step of a build (l2c's): 0 nasm
+#oa-step [* | obj-path] -> [* | k]
+# The own assembler's step of a build (l2c's): 0 nasm
 # assembles, 1 the object is at obj-path (the output for --artifact obj),
-# 2 the executable is built
+# 2 the executable is built.
 word oa-step
     oa-backend
     with op bk in
@@ -50158,7 +51699,8 @@ word oa-step
 end
 
 
-# --: the options, on stdout, and exit 0
+#usage [*] -> [*]
+# The options, on stdout, and exit 0.
 word usage
     obuf errbuf ! on 0 !
     "usage: l2s [options] [SOURCE.sl] [-- program arguments]" say
@@ -50296,7 +51838,8 @@ word usage
 end
 
 
-# addr n -- flag: a file the linker takes (.o, .a, or a .so)
+#link-file? [*, addr | n] -> [* | flag]
+# A file the linker takes (.o, .a, or a .so).
 word link-file?
     with a n in
         n @ 2 > if
@@ -50308,7 +51851,8 @@ word link-file?
     end
 end
 
-# addr n --: in single quotes for sh, a space before it
+#tb-quoted [*, addr | n] -> [*]
+# In single quotes for sh, a space before it.
 word tb-quoted
     with a n in
         " '" tb-append
@@ -50324,7 +51868,8 @@ word tb-quoted
     end
 end
 
-# addr n --: -l's argument, as l2c passes it to ld
+#tb-lib [*, addr | n] -> [*]
+# -l's argument, as l2c passes it to ld.
 word tb-lib
     with a n in
         a @ n @ "/" has-text? if
@@ -50337,7 +51882,8 @@ word tb-lib
     end
 end
 
-# --: the arguments for the linker (-l, -L, -Wl, and the files it takes)
+#tb-link-args [*] -> [*]
+# The arguments for the linker (-l, -L, -Wl, and the files it takes).
 word tb-link-args
     1 0
     with i skip in
@@ -50371,8 +51917,9 @@ word tb-link-args
     end
 end
 
-# -- addr n: the input's name without its directory and suffix ("a" for
-# stdin)
+#input-stem [*] -> [*, addr | n]
+# The input's name without its directory and suffix ("a" for
+# stdin).
 word input-stem
     in-path @ 0 == if
         "a" ret
@@ -50406,7 +51953,8 @@ word input-stem
     end
 end
 
-# --: out-path set to the output's default when -o is not given
+#default-output [*] -> [*]
+# out-path set to the output's default when -o is not given.
 word default-output
     out-path @ if
         ret
@@ -50427,7 +51975,8 @@ word default-output
     out-path swap !
 end
 
-# path --: the assembly written to the file (a C string)
+#write-code [* | path] -> [*]
+# The assembly written to the file (a C string).
 word write-code
     0x241 420 syscall.open
     dup 0 < if
@@ -50437,18 +51986,21 @@ word write-code
     syscall.close drop
 end
 
-# -- flag: the program calls C functions (then libc is linked)
+#uses-c? [*] -> [* | flag]
+# The program calls C functions (then libc is linked).
 word uses-c?
     code on @ "\nextern " has-text?
 end
 
-# -- flag: the program uses l2s's library (stdlib/eval.sl's words)
+#uses-eval? [*] -> [* | flag]
+# The program uses l2s's library (stdlib/eval.sl's words).
 word uses-eval?
     code on @ "\nextern l2s_" has-text?
 end
 
-# --: l2s's library for the link, quoted: L2S_LIB's path, else the
-# build/libl2s.a beside l2s's directory (tools/build_libl2s.sh makes it)
+#tb-eval-lib [*] -> [*]
+# l2s's library for the link, quoted: L2S_LIB's path, else the
+# build/libl2s.a beside l2s's directory (tools/build_libl2s.sh makes it).
 word tb-eval-lib
     "L2S_LIB" oa-getenv
     dup if dup c@ 0 != else 0 end if
@@ -50458,10 +52010,9 @@ word tb-eval-lib
     " '" tb-append 0 incs entry dup @ swap 8 + @ tb-append "../build/libl2s.a'" tb-append
 end
 
-# --: the assembly written (--emit-asm), or the artifact built from it by
-# nasm and ld (or ar), as l2c builds it
-# --: the assembly also written to <temp-dir>/<stem>.asm (the directory
-# made as needed), as l2c leaves it there for every build
+#write-temp-asm [*] -> [*]
+# The assembly also written to <temp-dir>/<stem>.asm (the directory
+# made as needed), as l2c leaves it there for every build.
 word write-temp-asm
     opt-tmp @ dup 0 == if drop "build" c-string drop end
     dup strlen
@@ -50487,7 +52038,8 @@ word write-temp-asm
     end
 end
 
-# a n a2 n2 --: "[info] " a n a2 n2 on a line of stdout, as l2c's
+#info-line [*, a, n, a2 | n2] -> [*]
+# "[info] " a n a2 n2 on a line of stdout, as l2c's.
 word info-line
     ct-tb-n @
     with a n a2 n2 s in
@@ -50497,8 +52049,9 @@ word info-line
     end
 end
 
-# --: l2c's line for an output built, now or (--ct-run-main) once the
-# program has run
+#info-built-line [*] -> [*]
+# l2c's line for an output built, now or (--ct-run-main) once the
+# program has run.
 word info-built-line
     "built " out-path @ dup strlen info-line
 end
@@ -50509,6 +52062,9 @@ word info-skipped
     end
 end
 
+#write-output [*] -> [*]
+# The assembly written (--emit-asm), or the artifact built from it by
+# nasm and ld (or ar), as l2c builds it.
 word write-output
     default-output
     opt-cabi @ asm-out @ not and if
@@ -50598,15 +52154,17 @@ word write-output
     opt-ctmain @ if info-built 1 ! else info-built-line end
 end
 
-# addr n --: the path with .o after it, quoted
+#tb-quoted-o [*, addr | n] -> [*]
+# The path with .o after it, quoted.
 word tb-quoted-o
     with a n in
         " '" tb-append a @ n @ tb-append ".o'" tb-append
     end
 end
 
-# -- status: --run: the program built run with the arguments after --, its
-# exit status
+#run-built [*] -> [* | status]
+# --run: the program built run with the arguments after --, its
+# exit status.
 word run-built
     ct-tb-n @
     with s in

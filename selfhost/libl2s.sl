@@ -199,10 +199,11 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 
 # ---- Errors that return ----------------------------------------------------
 
-# xt -- result flag: the word run, the top it leaves and 1 (anything else
+#lib-try [* | xt] -> [*, result | flag]
+# The word run, the top it leaves and 1 (anything else
 # it leaves dropped); or 0 0 when an error ended it (exit while it ran),
 # rsp, rbp (its locals' frame), r12 and r13 as they were before it (the
-# stack below xt)
+# stack below xt).
 :asm lib-try {
     mov rax, [r12]
     add r12, 8
@@ -240,8 +241,9 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 }
 ;
 
-# sp run -- sp': the code run with r12 at sp, the stack it leaves; exit in
-# it ends it there (the eval's exit: its stack kept)
+#lib-run [*, sp | run] -> [* | sp']
+# The code run with r12 at sp, the stack it leaves; exit in
+# it ends it there (the eval's exit: its stack kept).
 :asm lib-run {
     mov rax, [r12]
     mov rcx, [r12 + 8]
@@ -271,8 +273,9 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 }
 ;
 
-# -- addr: where eval'd code's exit goes (its code left on the stack): the
-# end of the eval running, else the process's end
+#exit-entry [*] -> [* | addr]
+# Where eval'd code's exit goes (its code left on the stack): the
+# end of the eval running, else the process's end.
 :asm exit-entry {
     lea rax, [rel .go]
     sub r12, 8
@@ -293,14 +296,16 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 
 # ---- The labels earlier evals placed (a hash table) ------------------------
 
-# a n -- h: FNV-1a, its high bits folded in (names that differ in their
-# last digit far apart in the table)
+#st-hash [*, a | n] -> [* | h]
+# FNV-1a, its high bits folded in (names that differ in their
+# last digit far apart in the table).
 word st-hash
     0xcbf29ce484222325 -rot fnv-bytes
     dup 32 shr bxor 0x9e3779b97f4a7c15 * dup 29 shr bxor
 end
 
-# a n -- slot: the name's slot (a free one: its name 0)
+#st-slot [*, a | n] -> [* | slot]
+# The name's slot (a free one: its name 0).
 word st-slot
     0
     with a n i in
@@ -315,7 +320,8 @@ word st-slot
     end
 end
 
-# a n v copy --: the name's address (the name copied when copy is set)
+#st-put [*, a, n, v | copy] -> [*]
+# The name's address (the name copied when copy is set).
 word st-put
     with a n v cp in
         st-n @ 4 * st-cap @ 3 * >= if st-grow end
@@ -333,13 +339,14 @@ word st-put
     end
 end
 
-# a n -- v flag
+#st-find [*, a | n] -> [*, v | flag]
 word st-find
     st-cap @ 0 == if 2drop 0 0 ret end
     st-slot dup @ 0 == if drop 0 0 else 16 + @ 1 end
 end
 
-# --: the table twice as large (65536 slots at first)
+#st-grow [*] -> [*]
+# The table twice as large (65536 slots at first).
 word st-grow
     st-tab @ st-cap @
     with ot oc in
@@ -356,9 +363,10 @@ word st-grow
     end
 end
 
-# --: the labels the text just assembled placed (not the local ones, nor
+#st-harvest [*] -> [*]
+# The labels the text just assembled placed (not the local ones, nor
 # the L_ labels of blocks or the eval's own run and top-level words, which
-# no later eval names)
+# no later eval names).
 word st-harvest
     oa-syms 8 + @ 64 /
     with cnt in
@@ -384,8 +392,9 @@ word st-harvest
     end
 end
 
-# a n -- flag: an eval's run label or a top-level word's (__l2s_run_N,
-# w___l2s_top_N)
+#ev-own-label? [*, a | n] -> [* | flag]
+# An eval's run label or a top-level word's (__l2s_run_N,
+# w___l2s_top_N).
 word ev-own-label?
     with a n in
         n @ 10 > if a @ 10 "__l2s_run_" s= if 1 ret end end
@@ -396,8 +405,9 @@ end
 
 # ---- Code in memory --------------------------------------------------------
 
-# n -- addr: n bytes of the code region (rwx, l2s's: compile-time :asm
-# code's too), 16-aligned
+#code-take [* | n] -> [* | addr]
+# n bytes of the code region (rwx, l2s's: compile-time :asm
+# code's too), 16-aligned.
 word code-take
     code-next @ swap
     over + 15 + -16 band
@@ -407,15 +417,17 @@ word code-take
     code-next swap !
 end
 
-# -- addr: the end of the code region's part for code (thunks after it,
-# taken from the region's end down)
+#code-end [*] -> [* | addr]
+# The end of the code region's part for code (thunks after it,
+# taken from the region's end down).
 word code-end
     thunk-lo @ dup 0 == if drop asm-code-base asm-code-size + end
 end
 
-# addr -- thunk: code in reach of eval'd code that jumps to addr (mov r11,
+#thunk [* | addr] -> [* | thunk]
+# Code in reach of eval'd code that jumps to addr (mov r11,
 # addr; jmp r11: rax, which a variadic C call counts its vector arguments
-# in, kept); not where code is being assembled
+# in, kept); not where code is being assembled.
 word thunk
     code-end 16 -
     dup code-next @ < if "[error] eval: the code region is full" l2s-die end
@@ -427,7 +439,8 @@ word thunk
     end
 end
 
-# cstr -- addr: the C function's address (dlsym; 0: none, or no libc)
+#c-dlsym [* | cstr] -> [* | addr]
+# The C function's address (dlsym; 0: none, or no libc).
 :asm c-dlsym {
     mov rsi, [r12]
     mov rax, [rel lib_ext]
@@ -447,7 +460,8 @@ end
 }
 ;
 
-# -- table: the library's C entries by name (lib_own)
+#lib-own [*] -> [* | table]
+# The library's C entries by name (lib_own).
 :asm lib-own {
     lea rax, [rel lib_own]
     sub r12, 8
@@ -455,8 +469,9 @@ end
 }
 ;
 
-# a n -- addr|0: one of the library's C entries (a program linked
-# statically exports none for dlsym)
+#lib-own-find [*, a | n] -> [* | addr]
+# addr, or 0: one of the library's C entries (a program linked
+# statically exports none for dlsym).
 word lib-own-find
     lib-own
     with a n e in
@@ -470,9 +485,10 @@ word lib-own-find
     0
 end
 
-# a n -- address flag: a label eval'd code names and does not define: an
+#lib-resolve [*, a | n] -> [*, address | flag]
+# A label eval'd code names and does not define: an
 # earlier eval's, compile-time memory's (l2c's runtime labels: print_buf,
-# persistent, ...), or a C function's (through a thunk, kept)
+# persistent, ...), or a C function's (through a thunk, kept).
 word lib-resolve
     with a n in
         a @ n @ st-find if 1 ret end drop
@@ -495,7 +511,8 @@ end
 
 # ---- The session -----------------------------------------------------------
 
-# --: l2s's region mapped (private: no helper shares it)
+#lib-heap-init [*] -> [*]
+# l2s's region mapped (private: no helper shares it).
 word lib-heap-init
     0x20000000 0x39f800000 0 0x4022 -1 0 syscall.mmap
     dup 0 < if
@@ -515,7 +532,8 @@ word lib-heap-init
     end
 end
 
-# arg fn -- ret: a C function of one argument called
+#c-call1 [*, arg | fn] -> [* | ret]
+# A C function of one argument called.
 :asm c-call1 {
     mov rax, [r12]
     mov rdi, [r12 + 8]
@@ -530,8 +548,9 @@ end
 }
 ;
 
-# a n -- value: the environment's value of the name (a C string; 0: none):
-# the program's environment, else (a C host's) getenv's
+#lib-getenv [*, a | n] -> [* | value]
+# The environment's value of the name (a C string; 0: none):
+# the program's environment, else (a C host's) getenv's.
 word lib-getenv
     argv if oa-getenv ret end
     "getenv" drop c-dlsym dup 0 == if drop 2drop 0 ret end
@@ -540,13 +559,15 @@ word lib-getenv
     end
 end
 
-# a n -- value: l2s's own (L2_OPT_DISABLE, the cache's place) as
-# lib-getenv's, chosen over l2s's by its priority
+#env-value [*, a | n] -> [* | value]
+# l2s's own (L2_OPT_DISABLE, the cache's place) as
+# lib-getenv's, chosen over l2s's by its priority.
 priority 1
 word env-value lib-getenv end
 
-# --: the directories imports are looked for in: the L2 tree's (L2_ROOT,
-# else the one the library was built from) and its stdlib/
+#lib-dirs [*] -> [*]
+# The directories imports are looked for in: the L2 tree's (L2_ROOT,
+# else the one the library was built from) and its stdlib/.
 word lib-dirs
     "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
     pool-free @
@@ -563,10 +584,11 @@ word lib-dirs
     end
 end
 
-# --: the session made (once): l2s's state as its main sets it up, the
+#lib-init [*] -> [*]
+# The session made (once): l2s's state as its main sets it up, the
 # labels of compile-time memory placed, the session's exit and the
 # program's words (l2_word_table) defined, the program's text
-# (l2_source_embed) read for its definitions
+# (l2_source_embed) read for its definitions.
 word lib-init
     lib-ready @ if ret end
     lib-ready 1 !
@@ -596,7 +618,8 @@ word lib-init
     lib-prelude
 end
 
-# -- table|0: the program's l2_word_table (none: 0)
+#word-table [*] -> [* | table]
+# table, or 0: the program's l2_word_table (none: 0).
 :asm word-table {
     mov rax, [rel lib_ext + 8]
     sub r12, 8
@@ -604,7 +627,8 @@ end
 }
 ;
 
-# -- addr n: the program's text (l2_source_embed; n 0: none)
+#source-embed [*] -> [*, addr | n]
+# The program's text (l2_source_embed; n 0: none).
 :asm source-embed {
     mov rax, [rel lib_ext + 16]
     sub r12, 8
@@ -622,12 +646,13 @@ end
 }
 ;
 
-# --: what the session starts with: exit as an eval's (its code left on the
+#lib-prelude [*] -> [*]
+# What the session starts with: exit as an eval's (its code left on the
 # stack, the eval ended), the stdlib (l2c's eval has its primitives without
 # an import), the program's text read (its definitions, as
 # l2c's eval seeds them; stderr quiet, and dropped when it fails), and the
 # program's own words as native code (l2_word_table: a call of each the
-# session does not have)
+# session does not have).
 word lib-prelude
     # (the session's own text is not a sandboxed eval's, and its code is
     # written as it is read, without the optimizer's passes: they would make
@@ -696,9 +721,10 @@ end
 
 # ---- An eval ---------------------------------------------------------------
 
-# a n name-a name-n -- run flag: the text compiled into memory, run its
+#lib-compile [*, a, n, name-a | name-n] -> [*, run | flag]
+# The text compiled into memory, run its
 # code (its top-level runs, in order); flag 0 when an error ended it (run
-# 0), what it had made undone
+# 0), what it had made undone.
 word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
@@ -712,14 +738,16 @@ word lib-compile
     end
 end
 
-# --: what there is before the text, kept
+#ev-mark [*] -> [*]
+# What there is before the text, kept.
 word ev-mark
     m-nwords nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
 end
 
-# -- run: the text compiled (an error ends it: exit)
+#lib-compile-body [*] -> [* | run]
+# The text compiled (an error ends it: exit).
 word lib-compile-body
     top-cnt 0 !
     ndefs base-ndefs @ !
@@ -743,7 +771,8 @@ word lib-compile-body
     ev-commit
 end
 
-# --: the words the text named and nothing defined: errors
+#ev-check-refs [*] -> [*]
+# The words the text named and nothing defined: errors.
 word ev-check-refs
     nrefs @ m-nrefs @ - for
         nrefs @ r@ - refs entry
@@ -759,8 +788,9 @@ word ev-check-refs
     end
 end
 
-# --: the text's words its top-level code reaches that use a compile-only
-# word: errors, as l2s's for the words main reaches
+#ev-check-taints [*] -> [*]
+# The text's words its top-level code reaches that use a compile-only
+# word: errors, as l2s's for the words main reaches.
 word ev-check-taints
     reached m-nwords @ + nwords @ m-nwords @ - 0 memset_bytes
     top-cnt @ for
@@ -817,8 +847,9 @@ word ev-check-taints
     end
 end
 
-# --: after the text's words: the syscall word (the first time), the run
-# label (a call of each top-level run), the text's strings, data and bss
+#ev-epilogue [*] -> [*]
+# After the text's words: the syscall word (the first time), the run
+# label (a call of each top-level run), the text's strings, data and bss.
 word ev-epilogue
     prog-mode @ not if asm-place end
     "section .text" say
@@ -869,7 +900,8 @@ word ev-epilogue
     prog-mode @ if ct-bss m-ctbss @ + ct-bss-n @ m-ctbss @ - type end
 end
 
-# -- run: the eval's text assembled into the code region, its labels kept
+#ev-assemble [*] -> [* | run]
+# The eval's text assembled into the code region, its labels kept.
 word ev-assemble
     obuf @ m-on @ + on @ m-on @ -
     code-next @ code-end code-next @ -
@@ -903,8 +935,9 @@ word ev-assemble
     end
 end
 
-# --: the eval's words placed: their labels are no longer in the output
-# (it starts again where the eval's did)
+#ev-commit [*] -> [*]
+# The eval's words placed: their labels are no longer in the output
+# (it starts again where the eval's did).
 word ev-commit
     nwords @ m-nwords @ - for
         nwords @ r@ - 128 * dict + 88 + -1 !
@@ -914,8 +947,9 @@ word ev-commit
     top-cnt 0 !
 end
 
-# entry --: a definition the failed eval made taken out of its hash chain,
-# its name's definition chosen again
+#ev-unlink [* | entry] -> [*]
+# A definition the failed eval made taken out of its hash chain,
+# its name's definition chosen again.
 word ev-unlink
     dup @ over 8 + @ bucket
     with e b in
@@ -938,7 +972,8 @@ word ev-unlink
     end
 end
 
-# --: what the failed eval made undone, the parser's state as before it
+#ev-rollback [*] -> [*]
+# What the failed eval made undone, the parser's state as before it.
 word ev-rollback
     nwords @ m-nwords @ - for
         m-nwords @ r@ + 1 - 128 * dict + ev-unlink
@@ -967,8 +1002,9 @@ word ev-rollback
     file 0 !
 end
 
-# --: the ops of the definitions the failed eval made dropped (their
-# entries are the next eval's), the definition being read none
+#ev-rc-rollback [*] -> [*]
+# The ops of the definitions the failed eval made dropped (their
+# entries are the next eval's), the definition being read none.
 word ev-rc-rollback
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
@@ -990,10 +1026,11 @@ word ev-rc-rollback
     end
 end
 
-# a n target mode -- sp: an eval of the text on the stack at target (mode
+#ceval [*, a, n, target | mode] -> [* | sp]
+# An eval of the text on the stack at target (mode
 # 0 eval: its results added; 1 eval_env: the stack it sees, its results
 # left; 2 eval_file: the text is a file's path); the stack after it (target
-# when it fails)
+# when it fails).
 word ceval
     "<eval>"
     with a n t m pa pn in
@@ -1018,8 +1055,9 @@ word ceval
     end
 end
 
-# --: the host's C streams flushed before eval'd code writes (its output
-# after what the host printed before the eval, as l2c's eval flushes)
+#lib-flush [*] -> [*]
+# The host's C streams flushed before eval'd code writes (its output
+# after what the host printed before the eval, as l2c's eval flushes).
 word lib-flush
     fflush-fn @ 0 == if
         "fflush" drop c-dlsym dup 0 == if drop -1 end fflush-fn swap !
@@ -1027,7 +1065,8 @@ word lib-flush
     fflush-fn @ -1 != if 0 fflush-fn @ c-call1 drop end
 end
 
-# path n -- a n: the file's text (n -1: it cannot be read; an error told)
+#read-eval-file [*, path | n] -> [*, a | n]
+# The file's text (n -1: it cannot be read; an error told).
 word read-eval-file
     c-string drop 0 0 syscall.open
     dup 0 < if
@@ -1044,16 +1083,18 @@ word read-eval-file
     end
 end
 
-# a n -- fnptr: l2_compile's: the text compiled, its code's address (0:
-# an error); the code runs on the stack of the one who calls it
+#libcompilefn [*, a | n] -> [* | fnptr]
+# l2_compile's: the text compiled, its code's address (0:
+# an error); the code runs on the stack of the one who calls it.
 word libcompilefn
     lib-init
     "<eval>" lib-compile
     not if drop 0 end
 end
 
-# a n -- fnptr: l2_jit_from_asm's: the assembly placed in the code region
-# (0: it cannot be assembled)
+#libjit [*, a | n] -> [* | fnptr]
+# l2_jit_from_asm's: the assembly placed in the code region
+# (0: it cannot be assembled).
 word libjit
     lib-init
     code-next @ code-end code-next @ -
@@ -1077,9 +1118,8 @@ word libjit
     end
 end
 
-# a n -- status: eval_program's: the text a program, run in a child
-# process (its main, on stacks of its own); 0 when it built and ran
-# entry -- 0: the word run at compile time, on a stack of its own
+#lib-ct-main [* | entry] -> [* | status]
+# The word run at compile time, on a stack of its own (status 0).
 word lib-ct-main
     ct-floor ct-stack !
     ct-sp ct-stack !
@@ -1089,6 +1129,10 @@ word lib-ct-main
     0
 end
 
+#libprogram [*, a | n] -> [*, a, n | status]
+# eval_program's: the text a program, run in a child
+# process (its main, on stacks of its own); 0 when it built and ran
+# (a and n left below it: the C entry takes the top).
 word libprogram
     lib-init
     0 57 syscall
@@ -1120,7 +1164,8 @@ word libprogram
     end
 end
 
-# -- addr: a stack of its own for code a C host runs
+#lib-stk-top [*] -> [* | addr]
+# A stack of its own for code a C host runs.
 :asm lib-stk-top {
     lea rax, [rel lib_stk_top]
     sub rax, 2097152
@@ -1136,7 +1181,8 @@ end
 # force, its region its own.  The default context (eval, eval_env,
 # l2_compile, ...) is 0.
 
-# ctx -- block: the context's block (the default's made when first kept)
+#ctx-block [* | ctx] -> [* | block]
+# The context's block (the default's made when first kept).
 word ctx-block
     dup 0 == if
         drop dflt-ctx @
@@ -1146,8 +1192,9 @@ word ctx-block
     end
 end
 
-# ctx --: the context in force (its cells l2s's; the one in force before
-# kept in its block)
+#ctx-switch [* | ctx] -> [*]
+# The context in force (its cells l2s's; the one in force before
+# kept in its block).
 word ctx-switch
     with c in
         cur-ctx @ c @ == if ret end
@@ -1171,14 +1218,16 @@ end
 }
 ;
 
-# -- ctx: a new context (made when it is first used)
+#ctxnew [*] -> [* | ctx]
+# A new context (made when it is first used).
 word ctxnew
     0x4010 halloc
     dup 0x4000 + 0 !
     dup 0x4008 + 0 !
 end
 
-# ctx --: the context gone (its region unmapped)
+#ctxfree [* | ctx] -> [*]
+# The context gone (its region unmapped).
 word ctxfree
     with c in
         c @ 0 == if ret end
@@ -1190,8 +1239,9 @@ word ctxfree
     end
 end
 
-# a n ctx -- value status: l2_ctx_eval's: the text in the context, on an
-# empty stack of its own; its top (0: none) and 0, or 0 and 1 when it fails
+#ctx-eval [*, a, n | ctx] -> [*, value | status]
+# l2_ctx_eval's: the text in the context, on an
+# empty stack of its own; its top (0: none) and 0, or 0 and 1 when it fails.
 word ctx-eval
     with a n c in
         c @ ctx-switch
@@ -1214,7 +1264,8 @@ end
 # library's roots (preserve): built with --library-dce, it has the words
 # they reach, not l2s's command line.
 
-# a n target mode -- sp, from C: the lock taken, depth counted
+#cevalc [*, a, n, target | mode] -> [* | sp]
+# From C: the lock taken, depth counted.
 word cevalc
     ev-depth ev-depth @ 1 + !
     0 ctx-switch

@@ -123,13 +123,15 @@ inline :asm zx32 {
     mov eax, dword [r12]
     mov [r12], rax
 } ;
-# x -- n: its trailing zero bits (x not 0)
+#ctz64 [* | x] -> [* | n]
+# Its trailing zero bits (x not 0).
 inline :asm ctz64 {
     bsf rax, [r12]
     mov [r12], rax
 } ;
 
-# n -- (n n + 1) / 2 of n as 64 bits (C's through 128 bits)
+#c-tri_u128 [* | n] -> [* | t]
+# (n n + 1) / 2 of n as 64 bits (C's through 128 bits).
 word c-tri_u128
     dup 1 band if dup 1 + 1 shr * else dup 1 shr swap 1 + * end
 end
@@ -143,7 +145,8 @@ end
 # small blocks made and freed would make it slow).  The cell before a block
 # holds its class (0: halloc's, its size in the cell before).
 
-# n -- p: n bytes, 16-byte aligned
+#ca-alloc [* | n] -> [* | p]
+# n bytes, 16-byte aligned.
 word ca-alloc
     dup 1008 <= if
         15 + 4 shr 1 +
@@ -173,7 +176,7 @@ word ca-alloc
     16 +
 end
 
-# p --
+#ca-free [* | p] -> [*]
 word ca-free
     dup 8 - @
     dup 0 == if drop 16 - hfree ret end
@@ -183,7 +186,8 @@ word ca-free
     end
 end
 
-# p n -- p': p's block made n bytes (p itself when it has the room)
+#ca-realloc [*, p | n] -> [* | p']
+# p's block made n bytes (p itself when it has the room).
 word ca-realloc
     over 0 == if nip ca-alloc ret end
     over 8 - @ dup 0 == if drop over 16 - @ else 16 * 16 - end
@@ -195,27 +199,28 @@ word ca-realloc
     end
 end
 
-# size -- p
+#c-xmalloc [* | size] -> [* | p]
 word c-xmalloc dup 0 == if drop 8 end ca-alloc end
-# p size -- p
+#c-xrealloc [*, p | size] -> [* | p]
 word c-xrealloc
     over 0 == if nip c-xmalloc ret end
     dup 0 == if drop 8 end ca-realloc
 end
 word c-realloc c-xrealloc end
-# p --
+#c-free [* | p] -> [*]
 word c-free dup 0 == if drop ret end ca-free end
-# code --
+#c-exit [* | code] -> [*]
 word c-exit exit end
 
-# p c n -- p (C's memset)
+#c-memset [*, p, c | n] -> [* | p]
+# (C's memset).
 word c-memset
     with p c n in
         p @ n @ c @ fill-bytes
         p @
     end
 end
-# d s n -- d
+#c-memcpy [*, d, s | n] -> [* | d]
 word c-memcpy
     with d s n in
         d @ s @ n @ memmove
@@ -224,7 +229,7 @@ word c-memcpy
 end
 word c-memmove c-memcpy end
 
-# a b n -- r
+#c-memcmp [*, a, b | n] -> [* | r]
 word c-memcmp
     with a b n in
         0
@@ -237,7 +242,8 @@ word c-memcmp
     end
 end
 
-# p c n -- q (0: none)
+#c-memchr [*, p, c | n] -> [* | q]
+# (0: none).
 word c-memchr
     with p c n in
         0
@@ -249,14 +255,14 @@ word c-memchr
     end
 end
 
-# s -- n
+#c-strlen [* | s] -> [* | n]
 word c-strlen
     dup
     while dup c@ 0 != do 1 + end
     swap -
 end
 
-# a b -- r
+#c-strcmp [*, a | b] -> [* | r]
 word c-strcmp
     with a b in
         begin
@@ -268,7 +274,7 @@ word c-strcmp
     end
 end
 
-# a b n -- r
+#c-strncmp [*, a, b | n] -> [* | r]
 word c-strncmp
     with a b n in
         0
@@ -282,10 +288,10 @@ word c-strncmp
     end
 end
 
-# c -- c
+#c-tolower [* | c] -> [* | c]
 word c-tolower dup 'A' >= over 'Z' <= and if 32 + end end
 
-# a b n -- r
+#c-strncasecmp [*, a, b | n] -> [* | r]
 word c-strncasecmp
     with a b n in
         0
@@ -298,10 +304,11 @@ word c-strncasecmp
         drop 0
     end
 end
-# a b -- r
+#c-strncasecmp_all [*, a | b] -> [* | r]
 word c-strncasecmp_all 0x7fffffffffffffff c-strncasecmp end
 
-# s c -- p (0: none; the NUL found for c 0)
+#c-strchr [*, s | c] -> [* | p]
+# (0: none; the NUL found for c 0).
 word c-strchr
     with s c in
         s @
@@ -313,7 +320,8 @@ word c-strchr
     end
 end
 
-# s t -- p (0: none)
+#c-strstr [*, s | t] -> [* | p]
+# (0: none).
 word c-strstr
     with s t in
         t @ c-strlen
@@ -328,7 +336,7 @@ word c-strstr
     end
 end
 
-# s reject -- n
+#c-strcspn [*, s | reject] -> [* | n]
 word c-strcspn
     with s r in
         0
@@ -341,7 +349,8 @@ word c-isdigit dup '0' >= swap '9' <= and end
 word c-isalpha 32 bor dup 'a' >= swap 'z' <= and end
 word c-isalnum dup c-isdigit swap c-isalpha or end
 
-# c base -- digit (-1: not one)
+#c-digit [*, c | base] -> [* | digit]
+# (-1: not one).
 word c-digit
     with c b in
         c @ c-isdigit if c @ '0' - else
@@ -351,7 +360,8 @@ word c-digit
     end
 end
 
-# s endp base -- n (C's strtol, without its overflow)
+#c-strtol [*, s, endp | base] -> [* | n]
+# (C's strtol, without its overflow).
 word c-strtol
     with s e b in
         s @
@@ -376,13 +386,15 @@ word c-strtol
         end
     end
 end
-# s -- n
+#c-atoi [* | s] -> [* | n]
 word c-atoi 0 10 c-strtol end
 
-# name -- value (0: none)
+#c-getenv [* | name] -> [* | value]
+# (0: none).
 word c-getenv dup c-strlen oa-getenv end
 
-# base n size cmp --: C's qsort (stable: a merge sort)
+#c-qsort [*, base, n, size | cmp] -> [*]
+# C's qsort (stable: a merge sort).
 word c-qsort
     with base n size cmp in
         n @ 2 < if ret end
@@ -430,7 +442,8 @@ end
 
 # ---- vectors (l2c's VEC_*: data, len, cap) ---------------------------------
 
-# v size --: room for one more element of size bytes
+#vec-room [*, v | size] -> [*]
+# Room for one more element of size bytes.
 word vec-room
     with v s in
         v @ 8 + @ v @ 16 + @ < if ret end
@@ -443,19 +456,19 @@ word vec-room
         end
     end
 end
-# v x --
+#vec-push [*, v | x] -> [*]
 word vec-push
     over 8 vec-room
     over dup @ swap 8 + @ 8 * + swap !
     8 + dup @ 1 + !
 end
-# v x --
+#vec-push-byte [*, v | x] -> [*]
 word vec-push-byte
     over 1 vec-room
     over dup @ swap 8 + @ + swap c!
     8 + dup @ 1 + !
 end
-# v src size --
+#vec-push-agg [*, v, src | size] -> [*]
 word vec-push-agg
     with v s n in
         v @ n @ vec-room
@@ -463,9 +476,9 @@ word vec-push-agg
         v @ 8 + dup @ 1 + !
     end
 end
-# v --
+#vec-init [* | v] -> [*]
 word vec-init dup 0 ! dup 8 + 0 ! 16 + 0 ! end
-# v --
+#vec-free [* | v] -> [*]
 word vec-free dup @ c-free vec-init end
 
 # ---- Formatted text (printf's) --------------------------------------------
@@ -473,7 +486,8 @@ word vec-free dup @ c-free vec-init end
 # a buffer, written to a file or emitted as a line); texts nest (a part's
 # value may format one of its own).
 
-# -- the text being made
+#tx-top [*] -> [* | text]
+# The text being made.
 word tx-top tx-stk @ tx-n @ 1 - 24 * + end
 
 word tx-begin
@@ -483,7 +497,7 @@ word tx-begin
     tx-top 8 + 0 !
 end
 
-# a n --
+#tx-append [*, a | n] -> [*]
 word tx-append
     tx-top
     with a n t in
@@ -500,35 +514,39 @@ word tx-append
     end
 end
 
-# c --
+#tx-char [* | c] -> [*]
 word tx-char
     with c in
         c tx-top drop 1 tx-append
     end
 end
 
-# u --: in decimal, unsigned
+#tx-uint [* | u] -> [*]
+# In decimal, unsigned.
 word tx-uint
     dup 10 u< if '0' + tx-char ret end
     dup 10 u/ tx-uint 10 u% '0' + tx-char
 end
-# n --
+#tx-int [* | n] -> [*]
 word tx-int
     dup 0 < if '-' tx-char 0 swap - end
     tx-uint
 end
-# u --: in hex (lower case)
+#tx-hex [* | u] -> [*]
+# In hex (lower case).
 word tx-hex
     dup 16 u< if hex-digit tx-char ret end
     dup 4 shr tx-hex 15 band hex-digit tx-char
 end
-# s --: a C string ((null) for 0)
+#tx-cstr [* | s] -> [*]
+# A C string ((null) for 0).
 word tx-cstr
     dup 0 == if drop "(null)" tx-append ret end
     dup c-strlen tx-append
 end
 
-# -- s: the text as a C string
+#tx-string [*] -> [* | s]
+# The text as a C string.
 word tx-string
     tx-top
     with t in
@@ -538,7 +556,8 @@ word tx-string
     end
     tx-n tx-n @ 1 - !
 end
-# buf size -- n: as snprintf
+#tx-into [*, buf | size] -> [* | n]
+# As snprintf.
 word tx-into
     tx-top
     with b s t in
@@ -550,7 +569,8 @@ word tx-into
     end
     tx-n tx-n @ 1 - !
 end
-# f -- n: as fprintf (f: 1 stdout, else stderr)
+#tx-write [* | f] -> [* | n]
+# As fprintf (f: 1 stdout, else stderr).
 word tx-write
     tx-top
     with f t in
@@ -565,7 +585,8 @@ end
 # %c, %N[set] (ranges as a-z), %n, and the format's spaces (any white space,
 # none too) and other bytes (themselves).
 
-# s fmt args ... n -- count (-1: the input ended before the first)
+#c-sscanf [*, s, fmt, args ... | n] -> [* | count]
+# (-1: the input ended before the first).
 word c-sscanf
     with n in
         n @ 8 * 8 + ca-alloc
@@ -638,7 +659,8 @@ word c-sscanf
     end
 end
 
-# c set end -- flag: c is in the set [set, end) (ranges as a-z)
+#c-in-set [*, c, set | end] -> [* | flag]
+# c is in the set [set, end) (ranges as a-z).
 word c-in-set
     with c s e in
         c @ 0 == if 0 ret end
@@ -657,7 +679,8 @@ end
 
 # ---- l2c's structures, made from l2s's ------------------------------------
 
-# addr n -- s: a C string of the bytes (a copy)
+#c-str-of [*, addr | n] -> [* | s]
+# A C string of the bytes (a copy).
 word c-str-of
     with a n in
         n @ 1 + ca-alloc
@@ -666,16 +689,20 @@ word c-str-of
     end
 end
 
-# s -- s: a copy of a C string
+#c-str-of-cstr [* | s] -> [* | s]
+# A copy of a C string.
 word c-str-of-cstr dup c-strlen c-str-of end
 
-# size -- p: zeroed memory
+#c-zalloc [* | size] -> [* | p]
+# Zeroed memory.
 word c-zalloc dup ca-alloc dup rot 0 fill-bytes end
 
-# entry -- s: its name as a C string
+#ssa-name [* | entry] -> [* | s]
+# Its name as a C string.
 word ssa-name dup @ swap 8 + @ c-str-of end
 
-# entry fx --: a StackEffect of the entry's declared (or commented) effect
+#ssa-fx [*, entry | fx] -> [*]
+# A StackEffect of the entry's declared (or commented) effect.
 word ssa-fx
     with e fx in
         e @ fx-decl
@@ -688,8 +715,9 @@ word ssa-fx
     end
 end
 
-# k -- s: string literal k's bytes as the C string l2c's op holds (a NUL
-# as 0xff), after a header of a mark and k (so its label is found again)
+#ssa-string [* | k] -> [* | s]
+# String literal k's bytes as the C string l2c's op holds (a NUL
+# as 0xff), after a header of a mark and k (so its label is found again).
 word ssa-string
     with k in
         k @ strings entry dup @ swap 8 + @
@@ -714,7 +742,8 @@ word ssa-string
     end
 end
 
-# n -- n': the label n stands for (itself unless merged into a later one)
+#ssa-unalias [* | n] -> [* | n']
+# The label n stands for (itself unless merged into a later one).
 word ssa-unalias
     0
     with l i in
@@ -728,13 +757,15 @@ word ssa-unalias
     end
 end
 
-# n -- s: label n's name ("L" and the number of the label it stands for;
-# not l2c's names, which two of l2s's labels can share)
+#ssa-label [* | n] -> [* | s]
+# Label n's name ("L" and the number of the label it stands for;
+# not l2c's names, which two of l2s's labels can share).
 word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
 
-# p n --: the labels of ops p (n of them) that l2c's parser does not have,
+#ssa-aliases [*, p | n] -> [*]
+# The labels of ops p (n of them) that l2c's parser does not have,
 # merged into the label that follows (an if's end label in an else-chain
-# that ends at the chain's own: l2s's label unnamed in l2c's names)
+# that ends at the chain's own: l2s's label unnamed in l2c's names).
 word ssa-aliases
     with p n in
         ssa-nalias 0 !
@@ -762,8 +793,9 @@ word ssa-aliases
     end
 end
 
-# o def -- flag: rc op o as an l2c op pushed on the definition's body (0:
-# one the form does not take)
+#ssa-op [*, o | def] -> [* | flag]
+# Rc op o as an l2c op pushed on the definition's body (0:
+# one the form does not take).
 word ssa-op
     with o def in
         o @ @ Op.size c-zalloc
@@ -825,7 +857,8 @@ end
 # labels and the push of rax between): the text read back, as l2c's
 # OP_LIST_BEGIN, OP_LIST_END and OP_WORD_PTR.
 
-# a n -- a' n' flag: the text starts with a list literal's [ (skipped)
+#ssa-list-begin? [*, a | n] -> [*, a', n' | flag]
+# The text starts with a list literal's [ (skipped).
 word ssa-list-begin?
     over over
     "    ; list begin\n    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
@@ -842,12 +875,14 @@ word ssa-le-b
     "\n    mov r8, rdx\n    dec r8\n    sub r8, rcx\n    shl r8, 3\n    mov r9, [r12 + r8]\n    mov [rax + 8 + rcx*8], r9\n    inc rcx\n"
 end
 
-# o -- a n: a text op's text
+#ssa-text [* | o] -> [*, a | n]
+# A text op's text.
 word ssa-text dup 8 + @ code + swap 16 + @ end
 
-# p i n a n' -- flag: the text (a n') ends ops p's i'th, and a list
+#ssa-list-end? [*, p, i, n, a | n'] -> [* | flag]
+# The text (a n') ends ops p's i'th, and a list
 # literal's ] is it and the ops after (its loop's labels and jump, the
-# push of the list)
+# push of the list).
 word ssa-list-end?
     with p i n a m in
         a @ m @ ssa-le-a s= not if 0 ret end
@@ -876,14 +911,16 @@ word ssa-list-end?
     end
 end
 
-# c -- v: a lower case hex digit's value, -1 for another byte
+#ssa-hex-value [* | c] -> [* | v]
+# A lower case hex digit's value, -1 for another byte.
 word ssa-hex-value
     dup '0' >= over '9' <= and if '0' - ret end
     dup 'a' >= over 'f' <= and if 'a' - 10 + ret end
     drop -1
 end
 
-# a n -- entry|0: the word a label (w_ and its name mangled) names
+#ssa-label-word [*, a | n] -> [* | entry]
+# entry, or 0: the word a label (w_ and its name mangled) names.
 word ssa-label-word
     with a n in
         a @ n @ "w_" starts-with? not if 0 ret end
@@ -913,8 +950,9 @@ word ssa-label-word
     end
 end
 
-# kind def -- op: an op of the kind pushed on the definition's body (its
-# data set after)
+#ssa-push-kind [*, kind | def] -> [* | op]
+# An op of the kind pushed on the definition's body (its
+# data set after).
 word ssa-push-kind
     with k def in
         Op.size c-zalloc
@@ -925,8 +963,9 @@ word ssa-push-kind
     end
 end
 
-# start entry --: a C call written as text since start, noted (with the
-# count of a variadic call's extra arguments, which l2s's ops do not keep)
+#ssa-ext-note [*, start | entry] -> [*]
+# A C call written as text since start, noted (with the
+# count of a variadic call's extra arguments, which l2s's ops do not keep).
 word ssa-ext-note
     with s e in
         ssa-next @ ssa-extcap @ >= if
@@ -951,8 +990,9 @@ word ssa-ext-note
     end
 end
 
-# a n -- rec|0: the C call noted whose text the text (a n) starts with,
-# where it was written
+#ssa-ext-at [*, a | n] -> [* | rec]
+# rec, or 0: the C call noted whose text the text (a n) starts with,
+# where it was written.
 word ssa-ext-at
     with a n in
         ssa-next @
@@ -971,8 +1011,9 @@ word ssa-ext-at
     end
 end
 
-# p i n def -- i': the text op p's i'th (and the ops after it it takes) as
-# l2c's ops, the index of the next; -1 for text the form does not take
+#ssa-text-ops [*, p, i, n | def] -> [* | i']
+# The text op p's i'th (and the ops after it it takes) as
+# l2c's ops, the index of the next; -1 for text the form does not take.
 word ssa-text-ops
     with p i n def in
         p @ i @ 32 * + ssa-text
@@ -1111,12 +1152,14 @@ inline :asm ssa-mgstart { lea rax, [rel l2s_vars + 0x1de8]
     mov [r12], rax
 } ; # where its ops start in the definition's body
 
-# -- rec: the innermost match's record
+#ssa-mtop [*] -> [* | rec]
+# The innermost match's record.
 word ssa-mtop ssa-mstk @ ssa-mn @ 1 - 8 * + @ end
 
-# l k -- clause|0: the innermost match's clause (its record's) whose
+#ssa-mclause? [*, l | k] -> [* | clause]
+# clause, or 0: the innermost match's clause (its record's) whose
 # field at k (0 the label its tests go to, 8 the label of the next
-# clause's tests) is label l
+# clause's tests) is label l.
 word ssa-mclause?
     ssa-mtop
     with l k r in
@@ -1129,8 +1172,9 @@ word ssa-mclause?
     end
 end
 
-# rec -- spec|0: l2c's MatchSpec of a match's record (0: the form does not
-# take it)
+#ssa-match-spec [* | rec] -> [* | spec]
+# spec, or 0: l2c's MatchSpec of a match's record (0: the form does not
+# take it).
 word ssa-match-spec
     with r in
         r @ 32 + @ if 0 ret end
@@ -1177,8 +1221,9 @@ word ssa-match-spec
     end
 end
 
-# o def -- r: op o of a match (1: taken, 0: not one, -1: the form does not
-# take it)
+#ssa-match-op [*, o | def] -> [* | r]
+# Op o of a match (1: taken, 0: not one, -1: the form does not
+# take it).
 word ssa-match-op
     with o def in
         o @ @
@@ -1273,8 +1318,9 @@ word ssa-match-op
     end
 end
 
-# pa pm s n -- flag: the text (a and m at pa and pm) past s, when it
-# starts with it
+#ssa-eat-at [*, pa, pm, s | n] -> [* | flag]
+# The text (a and m at pa and pm) past s, when it
+# starts with it.
 word ssa-eat-at
     with pa pm s n in
         pa @ @ pm @ @ s @ n @ starts-with? if
@@ -1285,7 +1331,8 @@ word ssa-eat-at
     end
 end
 
-# pa pm -- v flag: the decimal number the text starts with, read
+#ssa-dec-at [*, pa | pm] -> [*, v | flag]
+# The decimal number the text starts with, read.
 word ssa-dec-at
     0 0 0
     with pa pm v neg j in
@@ -1306,8 +1353,9 @@ word ssa-dec-at
     end
 end
 
-# pa pm -- r: a { } list's text (l2s.sl's compile-bss-list) read as l2c's
-# BssList (0: not one, -1: not as l2s writes it)
+#ssa-bss [*, pa | pm] -> [* | r]
+# A { } list's text (l2s.sl's compile-bss-list) read as l2c's
+# BssList (0: not one, -1: not as l2s writes it).
 word ssa-bss
     0 0 0 0
     with pa pm k size vals nv in
@@ -1348,13 +1396,15 @@ word ssa-bss
     end
 end
 
-# c -- flag: a byte of a label
+#ssa-lab-char? [* | c] -> [* | flag]
+# A byte of a label.
 word ssa-lab-char?
     dup '_' == over 'a' >= 2 pick 'z' <= and or over 'A' >= 2 pick 'Z' <= and or swap dup '0' >= swap '9' <= and or
 end
 
-# pa pm def -- r: a label of the definition (label NAME) or a goto (goto
-# NAME) as l2s writes it, read as l2c's label or jump (1), else 0
+#ssa-user-label [*, pa, pm | def] -> [* | r]
+# A label of the definition (label NAME) or a goto (goto
+# NAME) as l2s writes it, read as l2c's label or jump (1), else 0.
 word ssa-user-label
     with pa pm def in
         pa @ @ pm @ @
@@ -1386,9 +1436,10 @@ word ssa-user-label
     end
 end
 
-# a n -- a n 0 | a' n' e: the text starts with a plain build's push of a
+#ssa-label-push [*, a | n] -> [*, a', n' | e]
+# a n 0, or a' n' e: the text starts with a plain build's push of a
 # label ("; push L", sub r12, lea of L, the store), skipped; e the word it
-# names, or 1 for a C function's or a label no word has
+# names, or 1 for a C function's or a label no word has.
 word ssa-label-push
     over over "    ; push " starts-with? not if 0 ret end
     over over
@@ -1418,7 +1469,8 @@ word ssa-label-push
     end
 end
 
-# entry -- Definition: the definition of a word of code, its ops l2c's
+#ssa-def-make [* | entry] -> [* | Definition]
+# The definition of a word of code, its ops l2c's.
 word ssa-def-make
     Definition.size c-zalloc
     with e d in
@@ -1467,7 +1519,7 @@ word ssa-def-make
     end
 end
 
-# entry -- AsmDefinition
+#ssa-asm-make [* | entry] -> [* | AsmDefinition]
 word ssa-asm-make
     AsmDefinition.size c-zalloc
     with e d in
@@ -1486,7 +1538,7 @@ word ssa-asm-make
     end
 end
 
-# addr n prefix-addr prefix-n -- flag
+#ssa-starts? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
 word ssa-starts?
     with a n pa pn in
         pn @ n @ > if 0 ret end
@@ -1494,7 +1546,8 @@ word ssa-starts?
     end
 end
 
-# s -- n flag: the decimal number at s, and whether one was there
+#ssa-num [* | s] -> [*, n | flag]
+# The decimal number at s, and whether one was there.
 word ssa-num
     0 0
     with s v k in
@@ -1503,8 +1556,9 @@ word ssa-num
     end
 end
 
-# name word -- flag: the word made for one of l2c's with words (their names
-# l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL)
+#ssa-with-word [*, name | word] -> [* | flag]
+# The word made for one of l2c's with words (their names
+# l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL).
 word ssa-with-word
     0 0 0
     with s w a n body in
@@ -1550,8 +1604,9 @@ word ssa-with-word
     end
 end
 
-# dict name -- Word: l2c's dictionary_lookup (a name not known: a word the
-# form refuses)
+#c-dictionary_lookup [*, dict | name] -> [* | Word]
+# l2c's dictionary_lookup (a name not known: a word the
+# form refuses).
 word c-dictionary_lookup
     nip
     ssa-dict @ over strmap_get dup if nip ret end drop
@@ -1611,9 +1666,10 @@ inline :asm ssa-labmap { lea rax, [rel l2s_vars + 0x1e00]
     mov [r12], rax
 } ;   # the words' labels made (by name), as l2c's label_cache
 
-# ctx name -- label: l2c's emit_word_label (w_ and the name mangled as
+#c-emit_word_label [*, ctx | name] -> [* | label]
+# l2c's emit_word_label (w_ and the name mangled as
 # l2s's labels are), one string for each name (the form takes two
-# addresses of one word, its labels the same pointer, for one value)
+# addresses of one word, its labels the same pointer, for one value).
 word c-emit_word_label
     nip
     ssa-labmap @ 0 == if 32 c-zalloc dup strmap_init ssa-labmap swap ! end
@@ -1625,7 +1681,8 @@ word c-emit_word_label
     nip
 end
 
-# name -- label: w_ and the name mangled
+#ssa-word-label-new [* | name] -> [* | label]
+# w_ and the name mangled.
 word ssa-word-label-new
     tx-begin "w_" tx-append
     dup c-strlen 0
@@ -1645,7 +1702,8 @@ word ssa-word-label-new
     tx-string
 end
 
-# ctx s -- label: a string literal's label (S and its number)
+#c-emit_string_literal [*, ctx | s] -> [* | label]
+# A string literal's label (S and its number).
 word c-emit_string_literal
     nip
     with s in
@@ -1672,12 +1730,14 @@ word c-emit_string_literal
     end
 end
 
-# builder line --: the line kept in the builder's text (the form reads
-# back what it wrote), written out once the definition's code is done
+#c-emit_line [*, builder | line] -> [*]
+# The line kept in the builder's text (the form reads
+# back what it wrote), written out once the definition's code is done.
 word c-emit_line c-str-of-cstr swap FunctionEmitter.text + @ swap vec-push end
 
-# builder from --: the output written since from (by l2s's own code) moved
-# into the builder's lines
+#ssa-capture [*, builder | from] -> [*]
+# The output written since from (by l2s's own code) moved
+# into the builder's lines.
 word ssa-capture
     with bld from in
         obuf @ from @ +
@@ -1694,7 +1754,8 @@ word ssa-capture
     end
 end
 
-# builder --: its lines written out
+#ssa-flush [* | builder] -> [*]
+# Its lines written out.
 word ssa-flush
     FunctionEmitter.text + @
     with t in
@@ -1708,12 +1769,14 @@ word ssa-flush
     end
 end
 
-# ctx name --: (l2s declares its externs where they are defined)
+#c-emit_extern [*, ctx | name] -> [*]
+# (l2s declares its externs where they are defined).
 word c-emit_extern 2drop end
 
-# ctx builder word --: the call of a C function, its arguments on the
+#c-emit_extern_call [*, ctx, builder | word] -> [*]
+# The call of a C function, its arguments on the
 # data stack (a variadic one's count of extra arguments in the context's
-# pending_va, as the literal l2s's call takes back)
+# pending_va, as the literal l2s's call takes back).
 word c-emit_extern_call
     with ctx bld w in
         w @ Word.l2s_entry + @
@@ -1725,7 +1788,8 @@ word c-emit_extern_call
     end
 end
 
-# ctx builder def skip --: an :asm word's body copied
+#c-emit_asm_inline_from [*, ctx, builder, def | skip] -> [*]
+# An :asm word's body copied.
 word c-emit_asm_inline_from
     with ctx bld d skip in
         on @
@@ -1748,9 +1812,10 @@ word c-emit_asm_inline_from
 end
 
 word c-ct_word_bare_operator drop 0 end
-# dict spec -- plan: a match's RtMatchPlan, from the spec ssa-match-spec
+#c-rt_match_plan_of [*, dict | spec] -> [* | plan]
+# A match's RtMatchPlan, from the spec ssa-match-spec
 # made (its clauses' tests l2c's RtMatchTests, a string's or not in the
-# spec's line)
+# spec's line).
 word c-rt_match_plan_of
     nip
     with spec in
@@ -1777,9 +1842,10 @@ end
 
 # ---- The form at work: each definition's code -----------------------------
 
-# -- flag: the SSA form writes the definitions' code: -O3 of an optimized
+#ssa-on? [*] -> [* | flag]
+# The SSA form writes the definitions' code: -O3 of an optimized
 # plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline, the
-# debug build, coverage or the stack checks)
+# debug build, coverage or the stack checks).
 word ssa-on?
     opt-o3 @ not if 0 ret end
     opt-o0 @ opt-noai @ or if 0 ret end
@@ -1788,12 +1854,14 @@ word ssa-on?
     rc-plain?
 end
 
-# s --: a line of the output
+#ssa-say [* | s] -> [*]
+# A line of the output.
 word ssa-say dup c-strlen type nl end
 
-# --: the C world and l2c's structures made, the effects found by the stack
+#ssa-setup [*] -> [*]
+# The C world and l2c's structures made, the effects found by the stack
 # check given (l2c's g_fx_exact), the words called with their arguments in
-# registers chosen
+# registers chosen.
 word ssa-setup
     ssa-ready @ if ret end
     ssa-ready 1 !
@@ -1872,8 +1940,9 @@ word ssa-setup
     ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
 end
 
-# rw lab --: a word with a register body: its cells moved into the
-# registers, its body called, its results put back (as l2c's)
+#ssa-reg-stub [*, rw | lab] -> [*]
+# A word with a register body: its cells moved into the
+# registers, its body called, its results put back (as l2c's).
 word ssa-reg-stub
     with rw lab in
         0
@@ -1902,8 +1971,9 @@ word ssa-reg-stub
     end
 end
 
-# entry -- flag: the definition's code written by the SSA form, and the
-# pass over it (0: nothing written, the form does not take it)
+#ssa-emit [* | entry] -> [* | flag]
+# The definition's code written by the SSA form, and the
+# pass over it (0: nothing written, the form does not take it).
 word ssa-emit
     ssa-setup
     on @ 0 0 0
@@ -1952,8 +2022,9 @@ word ssa-emit
     end
 end
 
-# entry --: a definition's code (its ops' or, -O3, the SSA form's) and the
-# pass over it
+#rc-slot [* | entry] -> [*]
+# A definition's code (its ops' or, -O3, the SSA form's) and the
+# pass over it.
 word rc-slot
     ssa-on? if dup ssa-emit if drop ret end end
     on @ swap rc-emit ao-region

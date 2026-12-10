@@ -67,7 +67,8 @@ def l2s_explain() -> str:
     text = "".join(f"~~~ {code}\n" + l2_main.explain_text(code) for code in l2_main.explain_codes())
     literal = '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
     return "\n".join([L2S_BEGIN,
-                      "# -- addr n: --explain's text of each code, after a line \"~~~ CODE\"",
+                      "#dg-explain [*] -> [*, addr | n]",
+                      "# --explain's text of each code, after a line \"~~~ CODE\".",
                       "word dg-explain", "    " + literal, "end", L2S_END])
 
 
@@ -81,7 +82,8 @@ def l2s_ct_effects() -> str:
     text = "".join(f"{name} {i} {o}\n" for name, (i, o) in sorted(effects.items()))
     literal = '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
     return "\n".join([L2S_FX_BEGIN,
-                      "# -- addr n: the compile-time built-ins' effects, a line \"NAME IN OUT\" each",
+                      "#ct-effects [*] -> [*, addr | n]",
+                      "# The compile-time built-ins' effects, a line \"NAME IN OUT\" each.",
                       "word ct-effects", "    " + literal, "end", L2S_FX_END])
 
 

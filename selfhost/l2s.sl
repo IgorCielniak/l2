@@ -4395,7 +4395,7 @@ word fx-effect-of
                 a @ n @ ct-effect if
                     with i o in 1 o @ i @ - i @ 1 end ret
                 end
-                0 0 -1 0 ret
+                drop drop 0 0 -1 0 ret
             end
             e @ 32 + @ 7 == if
                 e @ 40 + @
@@ -16551,20 +16551,22 @@ word c-binary
                             oa @ c@ '<' == if a @ b @ shl else a @ b @ c-sar end
                             left swap !
                         else
-                            oa @ on2 @ "+" s= if a @ b @ + end
-                            oa @ on2 @ "-" s= if a @ b @ - end
-                            oa @ on2 @ "*" s= if a @ b @ * end
-                            oa @ on2 @ "&" s= if a @ b @ band end
-                            oa @ on2 @ "|" s= if a @ b @ bor end
-                            oa @ on2 @ "^" s= if a @ b @ bor a @ b @ band - end
-                            oa @ on2 @ "==" s= if a @ b @ == end
-                            oa @ on2 @ "!=" s= if a @ b @ != end
-                            oa @ on2 @ "<" s= if a @ b @ < end
-                            oa @ on2 @ ">" s= if a @ b @ > end
-                            oa @ on2 @ "<=" s= if a @ b @ <= end
-                            oa @ on2 @ ">=" s= if a @ b @ >= end
-                            oa @ on2 @ "&&" s= if a @ 0 != b @ 0 != and end
-                            oa @ on2 @ "||" s= if a @ 0 != b @ 0 != or end
+                            # (one of them matches: its value replaces the 0)
+                            0
+                            oa @ on2 @ "+" s= if drop a @ b @ + end
+                            oa @ on2 @ "-" s= if drop a @ b @ - end
+                            oa @ on2 @ "*" s= if drop a @ b @ * end
+                            oa @ on2 @ "&" s= if drop a @ b @ band end
+                            oa @ on2 @ "|" s= if drop a @ b @ bor end
+                            oa @ on2 @ "^" s= if drop a @ b @ bor a @ b @ band - end
+                            oa @ on2 @ "==" s= if drop a @ b @ == end
+                            oa @ on2 @ "!=" s= if drop a @ b @ != end
+                            oa @ on2 @ "<" s= if drop a @ b @ < end
+                            oa @ on2 @ ">" s= if drop a @ b @ > end
+                            oa @ on2 @ "<=" s= if drop a @ b @ <= end
+                            oa @ on2 @ ">=" s= if drop a @ b @ >= end
+                            oa @ on2 @ "&&" s= if drop a @ 0 != b @ 0 != and end
+                            oa @ on2 @ "||" s= if drop a @ 0 != b @ 0 != or end
                             left swap !
                         end
                     end

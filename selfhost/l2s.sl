@@ -17754,16 +17754,8 @@ word fill-bytes
 end
 
 #copy-bytes [*, src, dst | n] -> [*]
-word copy-bytes
-    with s d n in
-        0
-        while dup n @ < do
-            dup d @ + over s @ + c@ c!
-            1 +
-        end
-        drop
-    end
-end
+# n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
+word copy-bytes >r swap r> memmove end
 
 #ct-str [*, addr | n] -> [* | rec]
 # A string's record.

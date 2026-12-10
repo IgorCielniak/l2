@@ -365,7 +365,13 @@ passes (and builds `l2s.sl` with `nasm`); l2s goes on, as NASM does.
 Every compile-time built-in of l2c is there, with these limits: l2s reads its
 input as it goes, so `ct-parser-set-pos`, `ct-parser-restore` and a session's
 rollback go back only to a position kept by `ct-parser-get-pos`, a checkpoint or
-a session (or to the current one, or the input's end); `token-expansion-chain`
+a session (or to the current one, or the input's end; a rollback drops the
+text injected since, as l2c's).  The positions are l2c's all the same: they
+count the tokens l2c's reader and parser have (a quotation's backticks and
+tokens, an `:asm` body and its `}`, the cells a `with` sets, a constant's
+value, none for an `import`), and `ct-parser-slice` gives them, with the
+tokens compile-time code emitted, at their lines and columns, from the last
+65,536 read; `token-expansion-chain`
 is empty (l2s keeps a token's expansion frames for the events only); and `ct-definition-set-asm` changes
 what runs at compile time and the copies made after it, not code already
 written.

@@ -828,7 +828,7 @@ end
 # a n -- a' n' flag: the text starts with a list literal's [ (skipped)
 word ssa-list-begin?
     over over
-    "    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
+    "    ; list begin\n    mov rax, [rel list_capture_sp]\n    lea rdx, [rel list_capture_stack]\n    mov [rdx + rax*8], r12\n    inc rax\n    mov [rel list_capture_sp], rax\n"
     with pa pn in
         pa @ pn @ starts-with? if pn @ - swap pn @ + swap 1 else 0 end
     end
@@ -836,7 +836,7 @@ end
 
 # the texts of a list literal's ]: before its loop, its loop, after it
 word ssa-le-a
-    "    mov rax, [rel list_capture_sp]\n    dec rax\n    mov [rel list_capture_sp], rax\n    lea r11, [rel list_capture_stack]\n    mov rbx, [r11 + rax*8]\n    mov rcx, rbx\n    sub rcx, r12\n    shr rcx, 3\n    mov [rel list_capture_tmp], rcx\n    mov rsi, rcx\n    inc rsi\n    shl rsi, 3\n    xor rdi, rdi\n    mov rdx, 3\n    mov r10, 34\n    mov r8, -1\n    xor r9, r9\n    mov rax, 9\n    syscall\n    mov rdx, [rel list_capture_tmp]\n    mov [rax], rdx\n    xor rcx, rcx\n"
+    "    ; list end\n    mov rax, [rel list_capture_sp]\n    dec rax\n    mov [rel list_capture_sp], rax\n    lea r11, [rel list_capture_stack]\n    mov rbx, [r11 + rax*8]\n    mov rcx, rbx\n    sub rcx, r12\n    shr rcx, 3\n    mov [rel list_capture_tmp], rcx\n    mov rsi, rcx\n    inc rsi\n    shl rsi, 3\n    xor rdi, rdi\n    mov rdx, 3\n    mov r10, 34\n    mov r8, -1\n    xor r9, r9\n    mov rax, 9\n    syscall\n    mov rdx, [rel list_capture_tmp]\n    mov [rax], rdx\n    xor rcx, rcx\n"
 end
 word ssa-le-b
     "\n    mov r8, rdx\n    dec r8\n    sub r8, rcx\n    shl r8, 3\n    mov r9, [r12 + r8]\n    mov [rax + 8 + rcx*8], r9\n    inc rcx\n"
@@ -977,6 +977,18 @@ word ssa-text-ops
     with p i n def in
         p @ i @ 32 * + ssa-text
         with a m in
+            # (text split only by a C call's save of the stacks (an op of
+            # its own, no text at the parse): one text)
+            while i @ 2 + n @ < if p @ i @ 1 + 32 * + @ 21 == p @ i @ 2 + 32 * + @ 0 == and else 0 end
+                  if p @ i @ 2 + 32 * + 8 + @ code + a @ m @ + == else 0 end do
+                m m @ p @ i @ 2 + 32 * + 16 + @ + !
+                i i @ 2 + !
+            end
+            # (a match clause's drop of the cell, its form's own)
+            ssa-mdrop @ if
+                a m ssa-mdrop @ 8 == if "    add r12, 8\n" else "    add r12, 16\n" end ssa-eat-at not if -1 ret end
+                ssa-mdrop 0 !
+            end
             begin
                 m @ 0 == if i @ 1 + ret end
                 a @ m @ ssa-list-begin? if
@@ -1020,6 +1032,28 @@ word ssa-text-ops
                     continue
                 end
                 drop drop drop
+                a m ssa-bss
+                dup 0 < if ret end
+                dup if 8 def @ ssa-push-kind Op.data + swap ! continue end
+                drop
+                a m def @ ssa-user-label if continue end
+                # (a call written as text: of a word defined later than it)
+                a @ m @ "    call w_" starts-with? if
+                    9
+                    with j in
+                        while j @ m @ < if a @ j @ + c@ '\n' != else 0 end do j j @ 1 + ! end
+                        j @ m @ < if
+                            a @ 9 + j @ 9 - ssa-label-word
+                            with e in
+                                e @ 0 == if -1 ret end
+                                e @ 112 + @ 0x20000 band if -1 ret end
+                                1 def @ ssa-push-kind Op.data + e @ ssa-name !
+                            end
+                            a a @ j @ + 1 + ! m m @ j @ - 1 - !
+                            continue
+                        end
+                    end
+                end
                 # (a word's address: the whole text, the push of it next)
                 a @ m @ "    lea rax, [rel " starts-with? m @ 19 > and if
                     a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
@@ -1036,6 +1070,318 @@ word ssa-text-ops
                 end
                 -1 ret
             again
+        end
+    end
+end
+
+# ---- a match, a { } list, a label and a goto, as l2c's ops ---------------
+# A match's tests are text, between ops: l2s's record of the match (see
+# l2s.sl's mn-begin), named by an op of kind 24 before them, gives l2c's
+# MatchSpec, and its tests are skipped, up to each clause's label (its
+# body, the cell dropped first: the drop's text skipped too) and from the
+# label of the next clause's tests.
+
+inline :asm ssa-mstk { lea rax, [rel l2s_vars + 0x1db8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the records of the matches open (64 at most)
+inline :asm ssa-mn { lea rax, [rel l2s_vars + 0x1dc0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # how many
+inline :asm ssa-mskip { lea rax, [rel l2s_vars + 0x1dc8]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the innermost's tests are skipped
+inline :asm ssa-mdrop { lea rax, [rel l2s_vars + 0x1dd0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
+
+inline :asm ssa-mguard { lea rax, [rel l2s_vars + 0x1dd8]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the clause (its record's) whose guard is read
+inline :asm ssa-mgcopy { lea rax, [rel l2s_vars + 0x1de0]
+    sub r12, 8
+    mov [r12], rax
+} ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
+inline :asm ssa-mgstart { lea rax, [rel l2s_vars + 0x1de8]
+    sub r12, 8
+    mov [r12], rax
+} ; # where its ops start in the definition's body
+
+# -- rec: the innermost match's record
+word ssa-mtop ssa-mstk @ ssa-mn @ 1 - 8 * + @ end
+
+# l k -- clause|0: the innermost match's clause (its record's) whose
+# field at k (0 the label its tests go to, 8 the label of the next
+# clause's tests) is label l
+word ssa-mclause?
+    ssa-mtop
+    with l k r in
+        r @ 16 + @ for
+            r @ 64 + r @ 16 + @ r@ - 48 * +
+            dup k @ + @ l @ == if ret end
+            drop
+        end
+        0
+    end
+end
+
+# rec -- spec|0: l2c's MatchSpec of a match's record (0: the form does not
+# take it)
+word ssa-match-spec
+    with r in
+        r @ 32 + @ if 0 ret end
+        r @ 8 + @ 1 < r @ 8 + @ 2 > or if 0 ret end
+        r @ 16 + @
+        with nc in
+            nc @ 0 == if 0 ret end
+            48 c-zalloc nc @ 1 + 56 * c-zalloc 0 0
+            with spec cl k c in
+                spec @ cl @ !
+                while c @ nc @ < do
+                    r @ 64 + c @ 48 * +
+                    with q in
+                        q @ 16 + @ 0 == if 0 ret end
+                        # (_: the default, alone and the last clause)
+                        0 q @ 16 + @ for q @ 24 + @ r@ 1 - 40 * + @ 4 == or end if
+                            q @ 16 + @ 1 != c @ nc @ 1 - != or if 0 ret end
+                            spec @ 24 + q @ @ ssa-label !
+                        else
+                            cl @ k @ 56 * + q @ 16 + @ dup 40 * c-zalloc
+                            with mc nt ts in
+                                ts @ q @ 24 + @ nt @ 40 * memmove
+                                nt @ for
+                                    ts @ r@ 1 - 40 * +
+                                    with t in
+                                        t @ @ 2 == if t @ 24 + dup @ ssa-string ! end
+                                    end
+                                end
+                                mc @ ts @ ! mc @ 8 + nt @ !
+                                mc @ 16 + q @ @ ssa-label !
+                                q @ 40 + mc @ !
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    c c @ 1 + !
+                end
+                spec @ 8 + k @ ! spec @ 16 + k @ !
+                spec @ 32 + r @ @ ssa-label !
+                spec @ 40 + r @ 8 + @ 2 == !
+                spec @
+            end
+        end
+    end
+end
+
+# o def -- r: op o of a match (1: taken, 0: not one, -1: the form does not
+# take it)
+word ssa-match-op
+    with o def in
+        o @ @
+        with k in
+            ssa-mdrop @ if
+                k @ 0 != if -1 ret end
+                0 ret
+            end
+            # (a guard: the copy of the cell skipped, its ops up to its
+            # branch to the next clause's tests the clause's guard, and the
+            # clause's label after it)
+            ssa-mgcopy @ if
+                ssa-mgcopy @ 2 % 0 == if
+                    k @ 0 != if -1 ret end
+                    o @ ssa-text ssa-mtop 8 + @ 2 == if "    mov rax, [r12 + 8]\n" else "    mov rax, [r12]\n" end s= not if -1 ret end
+                else
+                    k @ 1 != if -1 ret end
+                end
+                ssa-mgcopy ssa-mgcopy @ 1 - !
+                ssa-mgcopy @ 0 == if ssa-mgstart def @ Definition.body + 8 + @ ! end
+                1 ret
+            end
+            ssa-mguard @ if
+                k @ 24 == if -1 ret end
+                k @ 8 == if o @ 24 + @ 0 != o @ 8 + @ ssa-mguard @ 8 + @ == and else 0 end if
+                    ssa-mguard @
+                    with q in
+                        24 c-zalloc
+                        with g in
+                            g @ vec-init
+                            def @ Definition.body + @ ssa-mgstart @ Op.size * +
+                            def @ Definition.body + 8 + @ ssa-mgstart @ -
+                            for g @ over Op.size vec-push-agg Op.size + end drop
+                            def @ Definition.body + 8 + ssa-mgstart @ !
+                            q @ 40 + @ 48 + g @ !
+                        end
+                        4 def @ ssa-push-kind Op.data + q @ @ ssa-label !
+                    end
+                    ssa-mguard 0 !
+                    ssa-mdrop ssa-mtop 8 + @ 8 * !
+                    1 ret
+                end
+                0 ret
+            end
+            ssa-mskip @ if
+                k @ 10 == if
+                    o @ 8 + @ 0 ssa-mclause?
+                    dup if
+                        with q in
+                            ssa-mskip 0 !
+                            q @ 32 + @ if
+                                q @ 40 + @ 0 == if -1 ret end
+                                ssa-mguard q @ ! ssa-mgcopy ssa-mtop 8 + @ 2 * !
+                                1 ret
+                            end
+                        end
+                        o @ def @ ssa-op not if -1 ret end
+                        ssa-mdrop ssa-mtop 8 + @ 8 * !
+                        1 ret
+                    end
+                    drop
+                    o @ 8 + @ ssa-mtop @ == if
+                        ssa-mskip 0 !
+                        o @ def @ ssa-op not if -1 ret end
+                        ssa-mn ssa-mn @ 1 - !
+                        1 ret
+                    end
+                end
+                k @ 24 == if -1 ret end
+                1 ret
+            end
+            k @ 24 == if
+                o @ 8 + @ ssa-match-spec
+                dup 0 == if drop -1 ret end
+                15 def @ ssa-push-kind Op.data + swap !
+                ssa-mn @ 64 >= if -1 ret end
+                ssa-mstk @ 0 == if ssa-mstk 64 8 * ca-alloc ! end
+                ssa-mstk @ ssa-mn @ 8 * + o @ 8 + @ !
+                ssa-mn ssa-mn @ 1 + !
+                ssa-mskip 1 !
+                1 ret
+            end
+            k @ 10 == ssa-mn @ 0 > and if
+                o @ 8 + @ 8 ssa-mclause? if ssa-mskip 1 ! 1 ret end
+            end
+            # (a clause's jump to the match's end: l2c's leave before it)
+            k @ 9 == ssa-mn @ 0 > and if
+                o @ 8 + @ ssa-mtop @ == if 16 def @ ssa-push-kind drop end
+            end
+            0
+        end
+    end
+end
+
+# pa pm s n -- flag: the text (a and m at pa and pm) past s, when it
+# starts with it
+word ssa-eat-at
+    with pa pm s n in
+        pa @ @ pm @ @ s @ n @ starts-with? if
+            pa @ dup @ n @ + ! pm @ dup @ n @ - ! 1
+        else
+            0
+        end
+    end
+end
+
+# pa pm -- v flag: the decimal number the text starts with, read
+word ssa-dec-at
+    0 0 0
+    with pa pm v neg j in
+        pa @ @ pm @ @
+        with a m in
+            m @ 0 > if a @ c@ '-' == else 0 end if neg 1 ! j 1 ! end
+            j @
+            with j0 in
+                while j @ m @ < if a @ j @ + c@ dup '0' >= swap '9' <= and else 0 end do
+                    v v @ 10 * a @ j @ + c@ '0' - + !
+                    j j @ 1 + !
+                end
+                j @ j0 @ == if 0 0 ret end
+            end
+            pa @ a @ j @ + ! pm @ m @ j @ - !
+            neg @ if 0 v @ - else v @ end 1
+        end
+    end
+end
+
+# pa pm -- r: a { } list's text (l2s.sl's compile-bss-list) read as l2c's
+# BssList (0: not one, -1: not as l2s writes it)
+word ssa-bss
+    0 0 0 0
+    with pa pm k size vals nv in
+        pa @ pm @ "    ; bss list literal\n    lea rax, [rel bss_list_" ssa-eat-at not if 0 ret end
+        pa @ pm @ ssa-dec-at not if drop -1 ret end k swap !
+        pa @ pm @ "]\n    mov qword [rax], " ssa-eat-at not if -1 ret end
+        pa @ pm @ ssa-dec-at not if drop -1 ret end size swap !
+        pa @ pm @ "\n" ssa-eat-at not if -1 ret end
+        size @ 0 < size @ 4096 > or if -1 ret end
+        vals size @ 1 max 8 * ca-alloc !
+        begin
+            pa @ pm @ "    sub r12, 8\n    mov [r12], rax\n" ssa-eat-at if break end
+            nv @ size @ >= if -1 ret end
+            pa @ pm @ "    mov r11, " ssa-eat-at if
+                pa @ pm @ ssa-dec-at not if drop -1 ret end
+                pa @ pm @ "\n    mov qword [rax + " ssa-eat-at not if drop -1 ret end
+                pa @ pm @ ssa-dec-at not if drop drop -1 ret end
+                nv @ 1 + 8 * != if drop -1 ret end
+                pa @ pm @ "], r11\n" ssa-eat-at not if drop -1 ret end
+            else
+                pa @ pm @ "    mov qword [rax + " ssa-eat-at not if -1 ret end
+                pa @ pm @ ssa-dec-at not if drop -1 ret end
+                nv @ 1 + 8 * != if -1 ret end
+                pa @ pm @ "], " ssa-eat-at not if -1 ret end
+                pa @ pm @ ssa-dec-at not if drop -1 ret end
+                pa @ pm @ "\n" ssa-eat-at not if drop -1 ret end
+            end
+            vals @ nv @ 8 * + swap !
+            nv nv @ 1 + !
+        again
+        40 c-zalloc
+        with bss in
+            bss @ size @ ! bss @ 8 + nv @ ! bss @ 16 + vals @ !
+            # (its storage l2s's, made for the list)
+            bss @ 32 + tx-begin "bss_list_" tx-append k @ tx-int tx-string !
+            bss @
+        end
+    end
+end
+
+# c -- flag: a byte of a label
+word ssa-lab-char?
+    dup '_' == over 'a' >= 2 pick 'z' <= and or over 'A' >= 2 pick 'Z' <= and or swap dup '0' >= swap '9' <= and or
+end
+
+# pa pm def -- r: a label of the definition (label NAME) or a goto (goto
+# NAME) as l2s writes it, read as l2c's label or jump (1), else 0
+word ssa-user-label
+    with pa pm def in
+        pa @ @ pm @ @
+        with a m in
+            a @ m @ "L_" starts-with? if
+                0
+                with j in
+                    while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
+                    j @ 2 + m @ <= if a @ j @ + c@ ':' == a @ j @ + 1 + c@ '\n' == and else 0 end if
+                        4 def @ ssa-push-kind Op.data + a @ j @ c-str-of !
+                        pa @ a @ j @ + 2 + ! pm @ m @ j @ - 2 - !
+                        1 ret
+                    end
+                end
+            end
+            a @ m @ "    jmp L_" starts-with? if
+                8
+                with j in
+                    while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
+                    j @ m @ < if a @ j @ + c@ '\n' == else 0 end if
+                        3 def @ ssa-push-kind Op.data + a @ 8 + j @ 8 - c-str-of !
+                        pa @ a @ j @ + 1 + ! pm @ m @ j @ - 1 - !
+                        1 ret
+                    end
+                end
+            end
+            0
         end
     end
 end
@@ -1093,9 +1439,13 @@ word ssa-def-make
                 d @ Definition.l2s_refused + 100 !
             end
             p @ n @ ssa-aliases
+            ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
             0
             with i in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
+                    p @ i @ 32 * + d @ ssa-match-op
+                    dup 0 < if drop d @ Definition.l2s_refused + 1 ! continue end
+                    if i i @ 1 + ! continue end
                     p @ i @ 32 * + @ 0 == if
                         p @ i @ n @ d @ ssa-text-ops
                         dup 0 < if drop d @ Definition.l2s_refused + 1 ! else i swap ! end
@@ -1106,6 +1456,10 @@ word ssa-def-make
                         end
                         i i @ 1 + !
                     end
+                end
+                # (a match left open: not as l2s writes one)
+                ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
+                    d @ Definition.l2s_refused + @ 0 == if d @ Definition.l2s_refused + 1 ! end
                 end
             end
         end
@@ -1252,10 +1606,27 @@ word c-dictionary_lookup
     end
 end
 
+inline :asm ssa-labmap { lea rax, [rel l2s_vars + 0x1e00]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the words' labels made (by name), as l2c's label_cache
+
 # ctx name -- label: l2c's emit_word_label (w_ and the name mangled as
-# l2s's labels are)
+# l2s's labels are), one string for each name (the form takes two
+# addresses of one word, its labels the same pointer, for one value)
 word c-emit_word_label
     nip
+    ssa-labmap @ 0 == if 32 c-zalloc dup strmap_init ssa-labmap swap ! end
+    ssa-labmap @ over strmap_get
+    dup if nip ret end
+    drop
+    dup ssa-word-label-new
+    ssa-labmap @ 2 pick str_dup 2 pick strmap_set
+    nip
+end
+
+# name -- label: w_ and the name mangled
+word ssa-word-label-new
     tx-begin "w_" tx-append
     dup c-strlen 0
     with a n i in
@@ -1377,7 +1748,32 @@ word c-emit_asm_inline_from
 end
 
 word c-ct_word_bare_operator drop 0 end
-word c-rt_match_plan_of "l2s: a runtime match in the SSA form" l2s-die end
+# dict spec -- plan: a match's RtMatchPlan, from the spec ssa-match-spec
+# made (its clauses' tests l2c's RtMatchTests, a string's or not in the
+# spec's line)
+word c-rt_match_plan_of
+    nip
+    with spec in
+        24 c-zalloc spec @ 8 + @ dup 1 + 32 * c-zalloc
+        with plan n cl in
+            plan @ spec @ 40 + @ !
+            plan @ 8 + cl @ !
+            plan @ 16 + n @ !
+            0
+            with c in
+                while c @ n @ < do
+                    cl @ c @ 32 * + spec @ @ c @ 56 * +
+                    with rc mc in
+                        rc @ mc @ @ ! rc @ 8 + mc @ 8 + @ !
+                        rc @ 16 + mc @ 48 + @ ! rc @ 24 + mc @ 16 + @ !
+                    end
+                    c c @ 1 + !
+                end
+            end
+            plan @
+        end
+    end
+end
 
 # ---- The form at work: each definition's code -----------------------------
 
@@ -1517,6 +1913,11 @@ word ssa-emit
         w @ Word.definition + @ d swap !
         d @ 0 == if 0 ret end
         d @ Definition.l2s_entry + @ e @ != if 0 ret end
+        # (an inline word lives in its callers, as l2c's: not written by
+        # the form unless preserved, main or its address taken)
+        e @ 32 + @ 2 == if
+            e @ 112 + @ 0x1000200 band 0 == if e @ @ e @ 8 + @ "main" s= not if 0 ret end end
+        end
         # (one l2s keeps: only its fate told, with --ir-report)
         d @ Definition.l2s_refused + @ if
             g_ir_report @ if
@@ -1540,6 +1941,7 @@ word ssa-emit
         not if on o0 @ ! 0 ret end
         o0 @ ao-region
         rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
+            e @ on @ dce-rblock-begin
             on @
             ssa-ctx @ d @ ssa-builder @ ir_emit_register_body
             ssa-builder @ ssa-flush

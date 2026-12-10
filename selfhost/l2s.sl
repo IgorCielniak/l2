@@ -11960,6 +11960,64 @@ end
 # (a look ahead: the tokens it reads are not the input's)
 word header-ahead? tok-count @ >r header-ahead?-scan r> tok-count swap ! end
 
+# ---- A match told to -O3's SSA form ---------------------------------------
+#
+# l2s writes a match's tests as text; for -O3's SSA form (l2s_ssa.sl's
+# ssa-match-begin) each match keeps a record, named by an op of kind 24
+# before its code: its end label, the cells it tests (1, or 2 for a
+# string), whether the form cannot take it (a string with a 0 byte, too
+# many clauses or tests), its clauses' count, and its clauses (48 bytes
+# each, from +64: the label its tests go to, the label of the next
+# clause's tests, the tests' count and array: 40 bytes each, l2c's
+# RtMatchTest: the kind (0 a value, 1 a range, 2 a string, 3 anything,
+# 4 the default's _), a, b, the string's index and length; whether it has
+# a guard; and a cell the form keeps its MatchClause in)
+
+inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the record of the match whose tests are read (0: none kept)
+
+# done -- rec|0: a match's record begun, its op made (-O3's SSA form on)
+word mn-begin
+    rc-st? rc-mute @ not and if ssa-on? else 0 end not if drop mn-cur 0 ! 0 ret end
+    64 48 * 64 + dup halloc
+    with d n r in
+        r @ n @ 0 fill-bytes
+        r @ d @ !
+        mn-cur r @ !
+        24 r @ 0 rc-put
+        r @
+    end
+end
+
+# hit next --: a clause of the match begun
+word mn-clause
+    mn-cur @ dup 0 == if drop drop drop ret end
+    with h nx r in
+        r @ 16 + @ 64 >= if r @ 32 + 1 ! mn-cur 0 ! ret end
+        r @ 64 + r @ 16 + @ 48 * +
+        with c in
+            c @ h @ ! c @ 8 + nx @ ! c @ 16 + 0 ! c @ 24 + 16 40 * halloc ! c @ 32 + 0 !
+        end
+        r @ 16 + dup @ 1 + !
+    end
+end
+
+# kind a b str len --: a test of the clause begun
+word mn-test
+    mn-cur @ dup 0 == if drop drop drop drop drop drop ret end
+    with k a b s n r in
+        r @ 64 + r @ 16 + @ 1 - 48 * +
+        with c in
+            c @ 16 + @ 16 >= if r @ 32 + 1 ! ret end
+            c @ 24 + @ c @ 16 + @ 40 * +
+            with t in t @ k @ ! t @ 8 + a @ ! t @ 16 + b @ ! t @ 24 + s @ ! t @ 32 + n @ ! end
+            c @ 16 + dup @ 1 + !
+        end
+    end
+end
+
 # -- value: of a pattern's integer, character or const
 word pattern-value
     tok @ c@ '\'' == if
@@ -12014,6 +12072,7 @@ word number-test
                         s @ tb-take str-text fail-tok
                     end
                 end
+                1 lo @ hi @ 0 0 mn-test
                 "    mov rax, [r12]" say
                 lo @ put-cmp
                 "    jl " type out @ put-label nl
@@ -12023,7 +12082,7 @@ word number-test
             end
         else
             "    mov rax, [r12]" say
-            pattern-value put-cmp
+            pattern-value dup 0 swap 0 0 0 mn-test put-cmp
             "    je " type put-label nl
         end
     end
@@ -12031,13 +12090,15 @@ end
 
 # hit --: the test of a string
 word string-test
-    new-label decode-string
-    with hit out a n in
+    new-label decode-string over over string-index
+    with hit out a n k in
+        2 0 0 k @ n @ mn-test
+        0 n @ for a @ r@ 1 - + c@ 0 == or end if mn-cur @ if mn-cur @ 32 + 1 ! end end
         "    mov rcx, [r12]" say
         "    cmp rcx, " type n @ put-dec nl
         "    jne " type out @ put-label nl
         "    mov rsi, [r12 + 8]" say
-        "    lea rdi, [rel S" type a @ n @ string-index put-dec "]" say
+        "    lea rdi, [rel S" type k @ put-dec "]" say
         "    repe cmpsb" say
         "    je " type hit @ put-label nl
         out @ def-label
@@ -12047,7 +12108,8 @@ end
 word compile-match
     new-label 0
     lg-on @ lg-mute @ 0 == and if lg-mtn @ 24 * lg-mt + else 0 end
-    with done cells mrec in
+    2 pick mn-begin
+    with done cells mrec sr in
         done @ 8 pv-name
         mrec @ if
             mrec @ 0 ! mrec @ 8 + 0 ! mrec @ 16 + 0 ! lg-mtn lg-mtn @ 3 + !
@@ -12075,6 +12137,7 @@ word compile-match
             with hit next in
                 # (named now: its tests' text names it before l2c takes it)
                 hit @ 9 rc-name-label
+                mn-cur sr @ ! hit @ next @ mn-clause
                 begin
                     token
                     tok-len @ 0 == if
@@ -12087,6 +12150,7 @@ word compile-match
                         continue
                     end
                     "_" tok= "*" tok= or if
+                        "_" tok= if 4 else 3 end 0 0 0 0 mn-test
                         hit @ jump
                         continue
                     end
@@ -12111,6 +12175,7 @@ word compile-match
                 hit @ def-label
                 token
                 "when" tok= if
+                    sr @ if sr @ 64 + sr @ 16 + @ 1 - 0 max 48 * + 32 + 1 ! end
                     cells @ 2 == if
                         "    mov rax, [r12 + 8]" say
                         push-rax
@@ -12150,6 +12215,7 @@ word compile-match
             end
         again
         mrec @ if mrec @ cells @ ! end
+        sr @ if sr @ 8 + cells @ ! end
         6 done @ lg-lab
         "    add r12, " type cells @ 8 * put-dec nl
         done @ def-label
@@ -13953,6 +14019,9 @@ end
 # is read) only where a callback is declared
 word put-c-stacks
     rc-st? if 21 swap 0 rc-put ret end
+    # (-O3's SSA form's call, once the program is read: only with
+    # callbacks, as the op's)
+    rc-off @ if c-cbs @ not if drop ret end end
     rc-c-stacks
 end
 
@@ -14238,16 +14307,16 @@ end
 # struct NAME (field F BYTES)* end, cstruct NAME (cfield F TYPE [COUNT])*
 # end and cunion: as l2c, the words NAME.size, NAME.F.size, NAME.F.offset,
 # NAME.F@ and NAME.F! (for a cstruct's 8-byte fields only) and a cstruct's
-# NAME.align, written as inline words and read next.
+# NAME.align, written as words (not inline: l2c's) and read next.
 
 # addr n --: into the pool
 word pool-str pool-append end
 
-# field-addr field-n suffix-addr suffix-n --: "inline word NAME.FIELDSUFFIX "
+# field-addr field-n suffix-addr suffix-n --: "word NAME.FIELDSUFFIX "
 # (NAME the struct's, in the pool before the text, at sa sn)
 word gen-head
     with fa fn xa xn in
-        "inline word " pool-str
+        "word " pool-str
         struct-name @ struct-name-len @ pool-str
         fn @ 0 > if
             "." pool-str fa @ fn @ pool-str
@@ -29300,12 +29369,13 @@ word long-value
             vn @ 0 > if va @ c@ '0' - opt-verbose swap ! end
             ret
         end
-        # (l2c inlines the words it lists; l2s inlines only inline words)
+        # (the words it lists inlined at their calls when up to 32 ops)
         oa @ on @ "--hot-words" s= if
-            va @ file-read drop 0 == if
+            va @ file-read over 0 == if
                 2 "[error] --hot-words: cannot read " write-all 2 va @ vn @ write-all 2 "\n" write-all
                 1 exit
             end
+            hot-read
             ret
         end
         oa @ on @ "--ct-break" s= if
@@ -42135,6 +42205,7 @@ word sc-emit-op
         k @ 13 == if "    add r13, 8" say sc-rtop -1 ! ret end
         k @ 4 == if o @ rc-emit-plain ret end
         k @ 20 == if 1 sc-flush sc-forget ret end
+        k @ 24 == if ret end
         sc-settle
         o @ rc-emit-plain
         k @ 5 == if sc-forget end
@@ -43656,12 +43727,64 @@ end
 
 # entry -- flag: a small word copied into its callers (as l2c's
 # auto-inlining: up to rc-inline-ops ops of plain code, not noinline)
+# ---- --hot-words: the words a profile found the program spends its time in
+# (tools/l2prof.py --hot writes the file), inlined at their calls when up
+# to 32 ops, as a word called with a constant at -O2 (l2c's)
+
+inline :asm hot-ws { lea rax, [rel l2s_vars + 0x1df0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the words (address and length each, 4096 at most)
+inline :asm hot-n { lea rax, [rel l2s_vars + 0x1df8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # how many
+
+# a n --: the words of the file's text, one a line (# starts a comment)
+word hot-read
+    over +
+    with p e in
+        hot-ws @ 0 == if hot-ws 4096 16 * halloc ! end
+        while p @ e @ < do
+            p @ e @ line-end
+            with q in
+                p @
+                while dup q @ < if dup c@ '#' != else 0 end do 1 + end
+                p @ swap trim-span
+                with s t in
+                    t @ s @ > hot-n @ 4096 < and if
+                        hot-ws @ hot-n @ 16 * +
+                        with h in h @ s @ ! h @ 8 + t @ s @ - ! end
+                        hot-n hot-n @ 1 + !
+                    end
+                end
+                p q @ 1 + !
+            end
+        end
+    end
+end
+
+# entry -- flag: a word --hot-words lists
+word hot-word?
+    hot-n @ 0 == if drop 0 ret end
+    dup @ swap 8 + @
+    with a n in
+        hot-n @ for
+            hot-ws @ r@ 1 - 16 * +
+            dup @ swap 8 + @ a @ n @ s= if 1 ret end
+        end
+        0
+    end
+end
+
 word rc-auto-inline?
     dup 32 + @ 0 != if drop 0 ret end
     dup 112 + @ 0x40000014 band if drop 0 ret end
     # (-O2: a call with a constant on top gets a copy of a larger word,
     # where the constant folds into its code)
     rc-inline-ops dup 16 >= sc-top-k? and if drop 32 end
+    # (--hot-words: a word it lists, up to 32 ops too)
+    dup 0 > if over hot-word? if 32 max end end
     with e lim in
         lim @ 0 == if 0 ret end
         e @ rc-copying? if 0 ret end
@@ -44103,11 +44226,40 @@ word dce-unreached
 end
 
 # --: no blocks yet, no entry's block
+inline :asm dce-rb { lea rax, [rel l2s_vars + 0x1e08]
+    sub r12, 8
+    mov [r12], rax
+} ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
+
 word dce-reset
     dce-nb 0 ! dce-cur 0 !
     dce-eb @ if dce-eb @ hfree end
     dce-eb nwords @ 1 + 8 * halloc !
     dce-eb @ nwords @ 1 + 8 * 0 memset_bytes
+    dce-rb @ if dce-rb @ hfree end
+    dce-rb nwords @ 1 + 8 * halloc !
+    dce-rb @ nwords @ 1 + 8 * 0 memset_bytes
+end
+
+# entry start --: a definition's -O3 register body begins: a block of its
+# own (kept when wr_ and its name is read), as l2c's, so a stub nothing
+# calls goes
+word dce-rblock-begin
+    dce-cur @ 0 == if drop drop ret end
+    dce-block-end
+    dce-nb @ dce-bcap @ >= if
+        dce-bcap dce-bcap @ 2 * 256 max !
+        dce-blk @ if dce-blk @ dce-bcap @ 32 * hrealloc else dce-bcap @ 32 * halloc end
+        dce-blk swap !
+    end
+    dce-blk @ dce-nb @ 32 * +
+    with e st b in
+        b @ e @ ! b @ 8 + st @ ! b @ 16 + st @ ! b @ 24 + 0 !
+        dce-nb dce-nb @ 1 + !
+        dce-cur dce-nb @ !
+        e @ dict - 128 /
+        dup nwords @ < if 8 * dce-rb @ + dce-nb @ ! else drop end
+    end
 end
 
 # entry start --: a definition's code begins (a block)
@@ -44229,11 +44381,23 @@ word dce-keep
     dup 0 == if drop ret end
     dup dce-block-of dup 0 == if drop dict - 128 / dce-nmd @ + 1 c! ret end
     nip
-    1 -
+    1 - dce-keep-block
+end
+
+# b --: block b (from 0) kept, its code to be read
+word dce-keep-block
     dce-kept @ over + dup c@ if 2drop ret end
     1 c!
     dce-work @ dce-wn @ 8 * + swap !
     dce-wn dce-wn @ 1 + !
+end
+
+# entry|0 --: its -O3 register body kept (its block, else the word's)
+word dce-rkeep
+    dup 0 == if drop ret end
+    dup dict - 128 / dup nwords @ < if 8 * dce-rb @ + @ else drop 0 end
+    dup 0 == if drop dce-keep ret end
+    nip 1 - dce-keep-block
 end
 
 # c -- flag: a byte of a label (as l2c's reading of names in the code)
@@ -44249,13 +44413,13 @@ word dce-name
         a @ c@ 'w' == a @ 1 + c@ '_' == and if
             a @ n @ dce-look dce-keep ret
         end
-        # (-O3's register body, wr_ and the name: written in its word's
-        # block, after the stub)
+        # (-O3's register body, wr_ and the name: a block of its own,
+        # after the stub's)
         a @ c@ 'w' == a @ 1 + c@ 'r' == and a @ 2 + c@ '_' == and if
             a @ 1 + 'w' c!
             a @ 1 + n @ 1 - dce-look
             a @ 1 + 'r' c!
-            dce-keep ret
+            dce-rkeep ret
         end
         opt-leak @ a @ c@ 'L' == and a @ 1 + c@ 'A' == and if
             0 2
@@ -50059,8 +50223,9 @@ word usage
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
     "                      (keystone always does: l2s has no keystone encoder)" say
-    "  --hot-words FILE    accepted for l2c's profile-guided inlining (l2s inlines" say
-    "                      only inline words); FILE must be readable" say
+    "  --hot-words FILE    the words FILE lists (one per line; l2prof.py --hot" say
+    "                      writes it) are inlined at their calls when up to 32" say
+    "                      ops, as words called with a constant at -O2" say
     "  --pie               a position-independent executable (loaded at a random" say
     "                      address; linked by ld with the dynamic loader)" say
     "  --libc              the C library starts the program (its main calls the" say

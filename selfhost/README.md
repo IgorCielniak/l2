@@ -162,10 +162,12 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   code is main.c's, translated into L2 by `tools/gen_l2s_ssa.py`
   (`selfhost/l2s_ssa_c.sl`, generated: run the tool after changing main.c's
   SSA section, with pycparser installed), with l2c's structures made from
-  l2s's dictionary and ops by `selfhost/l2s_ssa.sl` (a list literal, a
-  word's address and a C call, which l2s writes as text, read back as l2c's
-  ops).  A definition with other code l2s writes as text (a `match`, a `{ }`
-  list, a label or `goto`, `here`) keeps the ops' code.
+  l2s's dictionary and ops by `selfhost/l2s_ssa.sl`: the code l2s writes as
+  text (a list literal, a `{ }` list, a word's address, a C call, a label or
+  `goto`, a call of a word defined later) is read back as l2c's ops, and a
+  `match` (its tests text) is given by a record l2s keeps of it, its
+  clauses' tests, guards and labels, as l2c's MatchSpec.  On the
+  repository's programs each definition l2c's form compiles has l2c's code.
 - l2c's cache and budget options (`--force`, `-v N`, `--ct-time-limit S`, ...)
   are taken and ignored; `--dump-cfg` is l2c's alone (l2s refuses it).
 - `-h`, `--help` lists them all.
@@ -535,8 +537,8 @@ runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.
 
 `--profile` builds a program that samples where it runs to `l2prof.out`
-(`tools/l2prof.py` reports it); `--hot-words FILE` is read as l2c reads it, but
-does not change what l2s inlines. `--watch` builds, then builds again each time a
+(`tools/l2prof.py` reports it); `--hot-words FILE` inlines the words it lists
+(one a line) at their calls when up to 32 ops, as l2c does. `--watch` builds, then builds again each time a
 `.sl` file under the source's directory or an `-I` directory changes. `--repl`
 is an interactive prompt on compile-time code: definitions and the stack's
 values stay between inputs, and l2c's commands (`:stack`, `:clear`, `:words`,

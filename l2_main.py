@@ -29260,7 +29260,9 @@ def assemble_module(module: AsmModule, encoder_kind: str) -> _AsmLayout:
 
     encoder = _X86Encoder(resolve) if encoder_kind == "native" else _KeystoneEncoder(resolve)
     header_size = 64 + 56 * 3
-    text_addr = _ELF_BASE + ((header_size + 15) & ~15)
+    # .text after the headers, at a 64-byte boundary: the code sits on the
+    # cache lines (and 32-byte fetch windows) as ld's page-aligned .text has it
+    text_addr = _ELF_BASE + ((header_size + 63) & ~63)
 
     def place_data(start: int) -> Tuple[int, int, int]:
         """Labels of .data and .bss; returns (data end, bss start, bss end)."""

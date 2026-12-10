@@ -148,6 +148,83 @@ numbers: a build is the commit it comes from, which both compilers print with
   parameters, `compile-time` of a compile-only word in a definition, `runtime` after
   `compile-only` or `immediate` (and the reverse), an empty `match` range, an inline
   `:asm` body that returns before its end, and handles in a macro's metadata.
+- `selfhost/l2s.sl` reports errors, lints and stack effects as l2c does: compile errors
+  in l2c's words, places and notes; `--diagnostics-format json` and `sarif`; `-W NAME`,
+  `-W all`, `--lint` and `--Werror`; every definition's data stack effect followed on
+  its ops and checked against its comment; and `--explain`, generated from l2c's texts
+  by `tools/gen_diag_codes.py`.
+- `selfhost/l2s.sl` takes the rest of l2c's options: `--check`, `--error-limit`, the
+  stack sizes, `--strip`, `--small`, `--version`, `--emit-tokens`, `--script`,
+  `--ct-argv`, `--annotate-asm`, `--check-integrity`, `--clean`, `--pie`, `--libc`,
+  `--debug` and `--dbg`, `--docs`, `--coverage`, `--profile`, `--watch`,
+  `--macro-preview`, `--macro-profile` and `--preview`. Its event stream is l2c's:
+  `--events-stream`, `--events-filter`, and every event with l2c's payloads
+  (`import.*`, `macro.expansion`, `ct.execute.*`, `word.compile.*`, candidates and
+  selections, errors and restore points). On every program of the repository its
+  compile-time events are l2c's, and so are its parser positions and slices.
+- `selfhost/l2s.sl` is written with the standard library (`prims.sl` removed) and
+  keeps nothing at a fixed address. Its tables live in one region at the address the
+  kernel gives.
+- `selfhost/l2s.sl` has its own x86-64 assembler and ELF writer, a port of l2c's, and
+  uses it by default (`--backend native`). A static program is built with no `nasm`
+  or `ld`. What the assembler cannot encode (`--debug`, a missing instruction) goes
+  to `nasm`. Compile-time `:asm` words are assembled by the own assembler first, then
+  keystone, then `nasm`, in l2c and l2s alike.
+- keystone can be a static library: `tools/build_keystone_static.sh` builds
+  `tools/vendor/libkeystone.a`, which is ignored by git because keystone is GPLv2.
+  `make` links it into l2c when it is there, and l2s links it into its C-call helper.
+- `selfhost/l2s.sl` compiles through l2c's ops and optimizer:
+  - each definition becomes l2c's op list;
+  - l2c's op passes run with its limits: loop unrolling, the peephole, folding,
+    copies of small words, tail calls, `--hot-words`;
+  - l2c's pass over the written assembly runs;
+  - a plain build's code goes through l2c's stack cache, so it is l2c's code.
+  `--emit-ir` prints what l2c's prints for each of the 436 programs of `tests/`,
+  `extra_tests/`, `examples/` and `docs/`.
+- `selfhost/l2s.sl` leaves out dead code as l2c does, in every build. `--library-dce`
+  (l2s's own) builds a library with only the words its `preserve` words reach.
+- `selfhost/l2s.sl`'s `-O3` runs l2c's SSA form on each definition, as l2c does.
+  `selfhost/l2s_ssa_c.sl` is main.c's SSA section translated into L2 by
+  `tools/gen_l2s_ssa.py`. `selfhost/l2s_ssa.sl` gives it l2c's structures, made from
+  l2s's dictionary and ops: the code l2s writes as text is read back as l2c's ops
+  (lists, `{ }` lists, word addresses, C calls, labels and `goto`), and a `match` from
+  a record of its clauses. On the repository's programs, each definition l2c's form
+  compiles has l2c's code. The json, sort, fib, sieve and hashmap benchmarks run within
+  2% of l2c's `-O3` builds. `--ir-report`, `--dump-ir` and l2c's `L2_IR_*` switches are taken.
+- `selfhost/l2s` compiles itself in about 4 s (l2c builds it too), and two rounds of
+  self-compiling give the same binary, plain and with `-O3`.
+- `selfhost/libl2s.sl` is l2s as a library with libl2's C API (`libs/l2.h`), built
+  by `tools/build_libl2s.sh` (`build/libl2s.a`, `build/libl2s.so`). An eval is
+  compiled by l2s in a session kept for the process, optimized as a program is,
+  assembled into memory by the own assembler and run on the caller's stacks.
+  `test.py --libl2 l2s` links the tests that use eval with it.
+- stdlib:
+  - `regex.sl` gives regular expressions in Python's `re` syntax on bytes, matched as
+    Python matches them.
+  - `test.sl` is a unit-test framework: tests, tables of inputs, properties with
+    shrinking, suites and fixtures, the `@skip`/`@xfail`/`@todo`/`@only`/`@timeout`/
+    `@runs` marks, and checks that report the failing source with both values and a
+    diff. It also has `assert-not-contains`.
+  - `hash.sl` has SHA-1.
+  - `process.sl` has `cmd_capture`, which runs a command with its stdout and stderr
+    captured.
+- `docs/tutorials/testing.md` teaches `test.sl`.
+- `tools/l2test.sl` is the test corpus's runner written in L2. It runs what `test.py`
+  runs, many cases at a time, with the same reports.
+- `tools/l2tests` holds suites written with `test.sl`: ports of the event, lint and
+  return-stack Python suites.
+- The own assemblers (l2c's, l2s's and the Python compiler's) start `.text` at a 64-byte
+  boundary (0x400100, was 0x4000f0). The code sits on the cache lines as in `ld`'s
+  page-aligned `.text`: the sort benchmark built natively took 91 ms against 37 ms
+  through `ld`, and now takes 37 ms.
+- l2c calls a C function that took over an inline word of its name (an `extern`
+  declared after it) as the Python compiler does, and writes the cached cells back
+  before the call.
+- `-O3` no longer turns a word's last call into a jump when the word keeps locals in
+  its frame (their addresses taken): the callee read a freed frame. A `ret` inside a
+  `for` loop in a `with` block leaves `r13` where the frame began, as at `-O2`.
+- l2c `--ct-run-main` gives `main` the real stderr when it builds the program too:
+  what `main` wrote to stderr was lost.
 - A program without the standard library is not rewritten into words it does not define
   (`1 +` into `inc`, `drop drop` into `2drop`, `0 ==` into `not`, `16 *` into `shl`):
   the peephole leaves such pairs as they are, in both compilers.

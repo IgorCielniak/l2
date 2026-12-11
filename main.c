@@ -50662,6 +50662,21 @@ have_asm:
         fprintf(stderr, "[error] unknown backend '%s' (nasm, keystone or native)\n", backend);
         return 1;
     }
+    mkdir_parents(temp_dir);
+    stem_lock(temp_dir, stem);
+    const char *base = strrchr(output, '/');
+    base = base ? base + 1 : output;
+    /* As the Python compiler: the assembly and the object are named after
+     * the source, the link stamp after the output. */
+    char *asm_path = str_printf("%s/%s.asm", temp_dir, stem);
+    char *obj_path = str_printf("%s/%s.o", temp_dir, stem);
+    char *stamp_path = str_printf("%s/%s.link_src", temp_dir, base);
+
+    /* Incremental: the .asm is rewritten only when its text changes, nasm
+     * runs when the .o is older than it, the linker when its inputs or
+     * settings changed or the output is older than the .o.  The .asm is
+     * written for the own assembler too, as the Python compiler writes it. */
+    bool asm_changed = write_file_if_changed(asm_path, asm_text, force);
     const char *own_reason = NULL;
     bool own_try_object = false;
     if (strcmp(backend, "nasm") != 0) {
@@ -50683,20 +50698,6 @@ have_asm:
         }
         own_try_object = own_reason == NULL;
     }
-    mkdir_parents(temp_dir);
-    stem_lock(temp_dir, stem);
-    const char *base = strrchr(output, '/');
-    base = base ? base + 1 : output;
-    /* As the Python compiler: the assembly and the object are named after
-     * the source, the link stamp after the output. */
-    char *asm_path = str_printf("%s/%s.asm", temp_dir, stem);
-    char *obj_path = str_printf("%s/%s.o", temp_dir, stem);
-    char *stamp_path = str_printf("%s/%s.link_src", temp_dir, base);
-
-    /* Incremental: the .asm is rewritten only when its text changes, nasm
-     * runs when the .o is older than it, the linker when its inputs or
-     * settings changed or the output is older than the .o. */
-    bool asm_changed = write_file_if_changed(asm_path, asm_text, force);
     bool own_object = false;
     if (own_try_object) {
         const char *why = NULL;

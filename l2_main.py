@@ -17994,7 +17994,9 @@ class Assembler:
     def _emit_externs(self, text: List[str]) -> None:
         externs = sorted([w.name for w in self._emit_words.values() if getattr(w, "is_extern", False)])
         for name in sorted({_extern_symbol(name) for name in externs}):
-            text.append(f"extern ${name}")
+            # (no `$` escape: NASM 3 refuses `$` before a letter in the
+            # directive, reading a hex number; calls keep `call $name`)
+            text.append(f"extern {name}")
 
     def emit(self, module: Module, debug: bool = False, entry_mode: str = "program", c_abi: bool = False, module_name: str = "l2") -> Emission:
         if entry_mode not in {"program", "library"}:

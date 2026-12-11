@@ -230,6 +230,10 @@ numbers: a build is the commit it comes from, which both compilers print with
   first and last tokens come from different files, as the Python compiler gives none.
   `test.sl`'s test bodies (a template's `word` with the user's `end`) embedded the
   100 KB of text between the two.
+- The three compilers declare C functions as `extern name` instead of `extern $name`.
+  NASM 3 refuses a `$` followed by a letter in that directive: with `$`-prefixed hex
+  numbers on, its default, it reads one there. Every program that called C failed
+  to assemble with it. Calls keep the escape (`call $name`), which NASM 3 still accepts.
 - l2s's `--source-embed` catalog lists the same definitions with the same source text as
   l2c's, in every test and example both compilers build (348 programs; none differed).
   Before, l2s listed every macro, left out `:asm`, `extern` and `callback` words, and

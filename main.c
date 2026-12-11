@@ -14333,10 +14333,12 @@ static void emit_extern(EmitContext *ctx, const char *name) {
     if (strmap_has(&ctx->externs, name)) {
         return;
     }
-    /* Declared with the others at the top of the text (`$name`: a name to
-     * NASM even when it is a keyword or a mnemonic). */
+    /* Declared with the others at the top of the text. The name has no `$`
+     * escape: the directive takes any name, and NASM 3 refuses `$` before
+     * a letter there (it reads `$` as the start of a hex number); a call
+     * still escapes it (`call $name`). */
     strmap_set(&ctx->externs, name, (void *)1);
-    VEC_PUSH(&ctx->emission->text, str_printf("extern $%s", name));
+    VEC_PUSH(&ctx->emission->text, str_printf("extern %s", name));
 }
 
 static const char *emit_string_literal(EmitContext *ctx, const char *value) {
@@ -30805,7 +30807,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         if (symbols.len) qsort(symbols.data, symbols.len, sizeof(char *), fx_strcmp);
         for (size_t i = 0; i < symbols.len; i++) {
             if (i && strcmp(symbols.data[i], symbols.data[i - 1]) == 0) continue;
-            VEC_PUSH(&emission.text, str_printf("extern $%s", symbols.data[i]));
+            VEC_PUSH(&emission.text, str_printf("extern %s", symbols.data[i]));
             strmap_set(&ctx.externs, symbols.data[i], (void *)1);
         }
         VEC_FREE(&symbols);

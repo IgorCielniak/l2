@@ -14301,7 +14301,9 @@ word extern-entry
             "    xor eax, eax" say
             "    ret" say
         else
-            "extern $" type e @ put-symbol nl
+            # (no `$` escape: NASM 3 refuses `$` before a letter in the
+            # directive, reading a hex number; calls keep `call $name`)
+            "extern " type e @ put-symbol nl
         end
         e @ 112 + dup @ 0x20000 bor !
         # (over an inline word: l2c's record of the name keeps inline?)

@@ -997,13 +997,16 @@ static char *ct_strndup(const char *s, size_t n);
 /* The exact source of a declaration, from its first token to its last, when
  * both were read from one text as written (not made by an expansion), as
  * the Python compiler keeps it (ct-definition-source, --source-embed). */
-static void declaration_source(Word *word, const Token *first, const Token *last) {
+static bool parser_same_file(Parser *parser, const char *src, int a, int b);
+
+static void declaration_source(Parser *parser, Word *word, const Token *first, const Token *last) {
     /* A token's own text, or where it was written (a quotation's). */
     const char *src = first->src ? first->src : first->written ? first->place_src : NULL;
     const char *last_src = last->src ? last->src : last->written ? last->place_src : NULL;
     int start = first->src ? first->start : first->place_start;
     int end = last->src ? last->end : last->place_end;
     if (!src || src != last_src || first->chain || last->chain || end <= start) return;
+    if (!parser_same_file(parser, src, start, end)) return;
     word->source_text = ct_strndup(src + start, (size_t)(end - start));
 }
 
@@ -1604,6 +1607,11 @@ struct Parser {
     size_t definition_stack_cap;
     Word *last_defined;
     FileSpanVec file_spans;
+    /* where each file span starts in source (bytes), made when first asked
+     * for (parser_same_file) */
+    int *span_offsets;
+    size_t span_offsets_len;
+    const char *span_offsets_src;
     char *source;
     struct {
         char *name;
@@ -2302,6 +2310,9 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->definition_stack_cap = 0;
     parser->last_defined = NULL;
     VEC_INIT(&parser->file_spans);
+    parser->span_offsets = NULL;
+    parser->span_offsets_len = 0;
+    parser->span_offsets_src = NULL;
     parser->source = NULL;
     parser->macro_recording.active = false;
     memset(&parser->macro_body, 0, sizeof(parser->macro_body));
@@ -31500,6 +31511,7 @@ static void l2_eval_ctx_prepare_parser(L2EvalContext *ctx) {
     free(ctx->parser.tokens.data);
     free(ctx->parser.module.forms.data);
     VEC_FREE(&ctx->parser.file_spans);
+    free(ctx->parser.span_offsets);
     parser_init(&ctx->parser, &ctx->dict, &ctx->reader);
     ctx->parser.ct_vm = &ctx->vm;
     ctx->vm.parser = &ctx->parser;
@@ -38420,7 +38432,7 @@ static Word *const_materialize(Dictionary *dict, const char *name, int64_t prior
     word->macro_expansion_toks[0] = entry->value;
     word->def_token = entry->const_token;
     word->has_def_token = true;
-    declaration_source(word, &entry->const_token, &entry->value);
+    declaration_source(parser, word, &entry->const_token, &entry->value);
     if (!word->shadowed) dictionary_register(dict, word);
     cand_register(parser, word);
     free(entry);
@@ -38571,7 +38583,7 @@ static void extern_register(Parser *parser, Word *word, Token at) {
     word->def_token = at;
     word->has_def_token = true;
     /* Its declaration's text (the source catalog has it, as in Python). */
-    if (parser->has_last_token) declaration_source(word, &at, &parser->last_token);
+    if (parser->has_last_token) declaration_source(parser, word, &at, &parser->last_token);
     cand_register(parser, word);
 }
 
@@ -39337,6 +39349,41 @@ static int parser_span_of_line(Parser *parser, int line) {
         else return (int)mid;
     }
     return -1;
+}
+
+/* Whether offsets a and b of src are in one file: always outside the
+ * combined source, whose imported files are spliced into it (the Python
+ * compiler keeps each file's text apart, so a definition's source never
+ * runs from one file into another). */
+static bool parser_same_file(Parser *parser, const char *src, int a, int b) {
+    if (!parser || src != parser->source || !parser->file_spans.len) return true;
+    size_t n = parser->file_spans.len;
+    if (parser->span_offsets_len != n || parser->span_offsets_src != src) {
+        free(parser->span_offsets);
+        parser->span_offsets = (int *)xmalloc(n * sizeof(int));
+        parser->span_offsets_len = n;
+        parser->span_offsets_src = src;
+        int line = 1, at = 0;
+        for (size_t i = 0; i < n; i++) {
+            while (line < parser->file_spans.data[i].start_line && src[at]) {
+                if (src[at++] == '\n') line++;
+            }
+            parser->span_offsets[i] = at;
+        }
+    }
+    size_t lo[2] = {0, 0};
+    int off[2] = {a, b - 1};
+    for (int k = 0; k < 2; k++) {
+        size_t l = 0, h = n;   /* the last span starting at or before the offset */
+        while (l < h) {
+            size_t m = (l + h) / 2;
+            if (parser->span_offsets[m] <= off[k]) l = m + 1;
+            else h = m;
+        }
+        if (l == 0) return true;
+        lo[k] = l - 1;
+    }
+    return lo[0] == lo[1] || strcmp(parser->file_spans.data[lo[0]].path, parser->file_spans.data[lo[1]].path) == 0;
 }
 
 /* Whether an import line stands between two tokens of the source: its
@@ -42681,7 +42728,8 @@ static void parser_run_loop_body(Parser *parser) {
                 }
                 const char *end_src = token.src ? token.src : token.written ? token.place_src : NULL;
                 int end_at = token.src ? token.end : token.place_end;
-                if (word->source_src && word->source_src == end_src && !token.chain && end_at > word->source_start) {
+                if (word->source_src && word->source_src == end_src && !token.chain && end_at > word->source_start
+                        && parser_same_file(parser, end_src, word->source_start, end_at)) {
                     word->source_text = ct_strndup(end_src + word->source_start,
                                                    (size_t)(end_at - word->source_start));
                 }
@@ -42889,7 +42937,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->inline_def = def->inline_def;
             word->def_token = token;         /* its `:asm`, the definition's origin */
             word->has_def_token = true;
-            declaration_source(word, &token, &term);
+            declaration_source(parser, word, &token, &term);
             Form form = {0};
             form.kind = FORM_ASM;
             form.ptr = def;
@@ -42947,7 +42995,7 @@ static void parser_run_loop_body(Parser *parser) {
             word->definition = NULL;
             word->def_token = token;
             word->has_def_token = true;
-            if (parser->has_last_token) declaration_source(word, &token, &parser->last_token);
+            if (parser->has_last_token) declaration_source(parser, word, &token, &parser->last_token);
             Form form = {0};
             form.kind = FORM_ASM;
             form.ptr = def;
@@ -43603,7 +43651,7 @@ static void parser_finish_macro_body(Parser *parser) {
         /* This declaration's text (none when its tokens have no text of
          * their own); a new body set by ct-macro-set keeps the old one. */
         word->source_text = NULL;
-        if (parser->has_last_token) declaration_source(word, &parser->macro_body.start_token, &parser->last_token);
+        if (parser->has_last_token) declaration_source(parser, word, &parser->macro_body.start_token, &parser->last_token);
     }
     word->macro_body = parser->macro_body.def;
     word->macro_params = parser->macro_body.params;

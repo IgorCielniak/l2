@@ -33550,7 +33550,8 @@ static void asm_place_data(AsmModule *mod, int64_t start, StrMap *symbols, int64
  * does it): pass 1 in source order, a jump to a label not seen yet short,
  * an instruction whose [rel SYMBOL] names a symbol not seen yet one byte
  * longer; every later pass takes a label behind an instruction from this
- * pass and one ahead from the pass before, until nothing changes.
+ * pass and one ahead from the pass before, until nothing changes (up to
+ * 20000 passes, as l2s: selfhost/l2s.sl's assembly takes some 220).
  * `size_of` gives an instruction's final size. */
 typedef int64_t (*AsmSizeFn)(AsmItem *item, void *ctx);
 
@@ -33591,72 +33592,121 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
             }
         }
     }
-    StrMap previous, current;
-    strmap_init(&previous);
-    strmap_init(&current);
+    /* Each .text label's name has a slot (the label item and the jumps to it
+     * know theirs), and a pass's addresses are kept by slot: this pass's
+     * (cur, set when stamp is the pass) and the last pass's (prev). */
+    StrMap slot_of;
+    strmap_init(&slot_of);
+    size_t nslots = 0;
+    int64_t *slot = (int64_t *)calloc(n + 1, sizeof(int64_t));
+    for (size_t i = 0; i < n; i++) {
+        AsmItem *item = &items->data[i];
+        if (item->kind != 'l') continue;
+        intptr_t s = (intptr_t)strmap_get(&slot_of, item->name);
+        if (!s) strmap_set(&slot_of, item->name, (void *)(intptr_t)(s = (intptr_t)++nslots));
+        slot[i] = s - 1;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (!is_jump[i]) continue;
+        slot[i] = (intptr_t)strmap_get(&slot_of, items->data[i].ops[0].symbol) - 1;   /* -1: not a .text label */
+    }
+    strmap_free_keys(&slot_of);
+    /* The passes go over runs, not instructions: the bytes between two
+     * labels, alignments or jumps are one run (its size in pass 1, which
+     * adds the forward [rel SYMBOL]s' byte, and after). */
+    enum { LAY_RUN, LAY_LABEL, LAY_ALIGN, LAY_JUMP };
+    typedef struct { int type; int64_t a, b, disp; size_t item; } LayEnt;
+    LayEnt *ents = (LayEnt *)malloc((n + 1) * sizeof(LayEnt));
+    size_t nents = 0, njumps = 0;
+    int64_t run = 0, run1 = 0;
+    bool in_run = false;
+    for (size_t i = 0; i < n; i++) {
+        AsmItem *item = &items->data[i];
+        bool breaks = item->kind == 'l' || item->kind == 'a' || is_jump[i];
+        if (breaks && in_run) {
+            ents[nents++] = (LayEnt){LAY_RUN, run, run1, 0, 0};
+            run = run1 = 0;
+            in_run = false;
+        }
+        if (item->kind == 'l') {
+            ents[nents++] = (LayEnt){LAY_LABEL, slot[i], 0, 0, i};
+        } else if (item->kind == 'a') {
+            ents[nents++] = (LayEnt){LAY_ALIGN, item->amount, 0, 0, i};
+        } else if (is_jump[i]) {
+            ents[nents++] = (LayEnt){LAY_JUMP, slot[i], (int64_t)njumps++, item->ops[0].disp, i};
+        } else if (item->kind == 'd' || item->kind == 's' || item->kind == 'i') {
+            int64_t size = item->kind == 'd' ? asm_data_size(item) : item->kind == 's' ? item->amount : sizes[i];
+            run += size;
+            run1 += size + (item->kind == 'i' ? extra[i] : 0);
+            in_run = true;
+        }
+    }
+    if (in_run) ents[nents++] = (LayEnt){LAY_RUN, run, run1, 0, 0};
+    int64_t *cur = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
+    int64_t *prev = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
+    int *stamp = (int *)calloc(nslots + 1, sizeof(int));
+    unsigned char *jsize = (unsigned char *)calloc(njumps + 1, 1);
+    unsigned char *prev_jsize = (unsigned char *)calloc(njumps + 1, 1);
     bool have_previous = false;
-    int64_t *pass_sizes = (int64_t *)calloc(n + 1, sizeof(int64_t));
-    int64_t *previous_sizes = (int64_t *)calloc(n + 1, sizeof(int64_t));
     bool settled = false;
-    for (int pass = 1; pass < 200 && !settled; pass++) {
-        strmap_free_keys(&current);
-        strmap_init(&current);
-        memcpy(pass_sizes, sizes, (n + 1) * sizeof(int64_t));
+    for (int pass = 1; pass < 20000 && !settled; pass++) {
         int64_t addr = text_addr;
-        for (size_t i = 0; i < n; i++) {
-            AsmItem *item = &items->data[i];
-            if (item->kind == 'l') {
-                strmap_set(&current, item->name, (void *)(intptr_t)(addr + 1));
-            } else if (item->kind == 'a') {
-                addr = (addr + item->amount - 1) & ~(item->amount - 1);
-            } else if (item->kind == 'd') {
-                addr += asm_data_size(item);
-            } else if (item->kind == 's') {
-                addr += item->amount;
-            } else if (is_jump[i]) {
-                intptr_t where = (intptr_t)strmap_get(&current, item->ops[0].symbol);
-                if (!where && have_previous) where = (intptr_t)strmap_get(&previous, item->ops[0].symbol);
-                if (!where) {
-                    pass_sizes[i] = 2;                 /* not seen yet: optimistic */
-                } else {
-                    int64_t rel = (int64_t)(where - 1) + item->ops[0].disp - (addr + 2);
-                    pass_sizes[i] = rel >= -128 && rel <= 127 ? 2 : (!strcmp(item->mnemonic, "jmp") ? 5 : 6);
+        for (size_t k = 0; k < nents; k++) {
+            LayEnt *e = &ents[k];
+            switch (e->type) {
+            case LAY_RUN:
+                addr += pass == 1 ? e->b : e->a;
+                break;
+            case LAY_LABEL:
+                cur[e->a] = addr;
+                stamp[e->a] = pass;
+                break;
+            case LAY_ALIGN:
+                addr = (addr + e->a - 1) & ~(e->a - 1);
+                break;
+            default: {
+                int64_t s = e->a;
+                int size = 2;                          /* not seen yet: optimistic */
+                if (s >= 0 && (stamp[s] == pass || have_previous)) {
+                    int64_t where = stamp[s] == pass ? cur[s] : prev[s];
+                    int64_t rel = where + e->disp - (addr + 2);
+                    if (rel < -128 || rel > 127) size = !strcmp(items->data[e->item].mnemonic, "jmp") ? 5 : 6;
                 }
-                addr += pass_sizes[i];
-            } else if (item->kind == 'i') {
-                addr += pass_sizes[i] + (pass == 1 ? extra[i] : 0);
+                jsize[e->b] = (unsigned char)size;
+                addr += size;
+                break;
+            }
             }
         }
-        if (have_previous && memcmp(pass_sizes, previous_sizes, (n + 1) * sizeof(int64_t)) == 0
-            && current.len == previous.len) {
-            bool same = true;
-            for (size_t k = 0; k < current.cap && same; k++) {
-                if (!current.keys || !current.keys[k]) continue;
-                same = strmap_get(&previous, current.keys[k]) == current.values[k];
-            }
-            settled = same;
-        }
+        settled = have_previous && memcmp(jsize, prev_jsize, njumps) == 0
+            && memcmp(cur, prev, nslots * sizeof(int64_t)) == 0;
         if (!settled) {
-            strmap_free_keys(&previous);
-            previous = current;
-            strmap_init(&current);
-            memcpy(previous_sizes, pass_sizes, (n + 1) * sizeof(int64_t));
+            int64_t *t = prev;
+            prev = cur;
+            cur = t;
+            unsigned char *tj = prev_jsize;
+            prev_jsize = jsize;
+            jsize = tj;
             have_previous = true;
         }
     }
     if (!settled) own_asm_fail("the layout does not settle");
-    for (size_t i = 0; i < n; i++) {
-        if (!is_jump[i]) continue;
-        sizes[i] = pass_sizes[i];
-        items->data[i].long_jump = pass_sizes[i] != 2;
+    for (size_t k = 0; k < nents; k++) {
+        if (ents[k].type != LAY_JUMP) continue;
+        size_t i = ents[k].item;
+        sizes[i] = jsize[ents[k].b];
+        items->data[i].long_jump = sizes[i] != 2;
     }
-    strmap_free_keys(&previous);
-    strmap_free_keys(&current);
-    strmap_free(&defined_at);
+    free(ents);
+    free(slot);
+    free(cur);
+    free(prev);
+    free(stamp);
+    free(jsize);
+    free(prev_jsize);
+    strmap_free_keys(&defined_at);
     free(is_jump);
     free(extra);
-    free(pass_sizes);
-    free(previous_sizes);
 }
 
 typedef struct { AsmEncoder *enc; int64_t addr; bool keystone; } AsmSizeCtx;

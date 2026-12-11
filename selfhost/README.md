@@ -337,8 +337,9 @@ l2c: 2.4 s in all, 0.5 s of it the assembler's). Each
 instruction is encoded once, as it is read; the fields its labels fill are
 kept as fixups, filled once the layout has placed the labels. The labels are
 in a hash table, and the layout's passes go over runs of bytes, jumps and
-labels, not over the instructions. l2c's own assembler gives up after 200
-passes (and builds `l2s.sl` with `nasm`); l2s goes on, as NASM does.
+labels, not over the instructions. l2c's own assembler lays it out the same
+way and allows as many passes (up to 20,000), so it builds `l2s.sl` too
+(about 15 s, most of it l2c's front end; with `nasm` about 13 minutes).
 
 ## How far it gets
 

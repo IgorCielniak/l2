@@ -41252,11 +41252,17 @@ word epilogue
         "l2_c_stacks: resq 2" say
         ret
     end
+    # (the stacks at 64-byte boundaries, so their tops are at one too
+    # with the default sizes: where in a cache line the top cells sit
+    # otherwise followed the program's data, and moved a hot loop's time
+    # by some 7%)
+    "alignb 64" say
     opt-sg @ if
         "dstack_guard: resb 8192" say
     end
     "dstack: resb " type opt-dsz @ dup 0 == if drop 8388608 end put-dec nl
     "dstack_top:" say
+    "alignb 64" say
     opt-sg @ if
         "rstack_guard: resb 8192" say
     end
@@ -50637,8 +50643,8 @@ inline :asm oa-npass { lea rax, [rel l2s_vars + 0x1cc0]
 # nothing changes (oa-tend: where .text ends).  In an object, a jump to a
 # label not in .text is long (a relocation).  A change travels only so far
 # down the code in a pass, so a large program takes many (l2s's own
-# assembly some 300): l2c gives up after 200 and leaves it to nasm, l2s
-# goes on, as NASM does, up to 20000.
+# assembly some 220): l2s goes on, as NASM does, up to 20000 (as l2c
+# does).
 word oa-layout
     oa-items @ dup oa-items 8 + @ +
     with it ie in

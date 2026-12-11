@@ -217,6 +217,19 @@ numbers: a build is the commit it comes from, which both compilers print with
   boundary (0x400100, was 0x4000f0). The code sits on the cache lines as in `ld`'s
   page-aligned `.text`: the sort benchmark built natively took 91 ms against 37 ms
   through `ld`, and now takes 37 ms.
+- l2c's own assembler lays out programs of any size, as l2s's does: it takes up to
+  20,000 passes to settle the jumps (was 200), and each pass goes over runs of
+  bytes between labels and jumps instead of over every instruction. `selfhost/l2s.sl`,
+  which needs about 220 passes, was handed to `nasm`, and l2c took about 13.5 minutes
+  to build it. l2c now builds it with its own assembler in about 15 seconds, most of
+  that its front end.
+- l2s's programs start the data and return stacks at 64-byte boundaries. Where the
+  stack tops fell in a cache line used to depend on the program's data, and that moved
+  the hashmap benchmark by up to 7% (294 ms, now 277 ms; l2c's build takes 282 ms).
+- l2c's `--source-embed` and `ct-definition-source` give no source for a definition whose
+  first and last tokens come from different files, as the Python compiler gives none.
+  `test.sl`'s test bodies (a template's `word` with the user's `end`) embedded the
+  100 KB of text between the two.
 - l2c calls a C function that took over an inline word of its name (an `extern`
   declared after it) as the Python compiler does, and writes the cached cells back
   before the call.

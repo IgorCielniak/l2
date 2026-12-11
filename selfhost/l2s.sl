@@ -9824,7 +9824,8 @@ end
 # expanded, the only definition of its name and of no pack, is
 # unregistered (its events told).
 word drop-unused-macros
-    ev-quiet? opt-chkref @ or if ret end
+    # (--source-embed's catalog has the definitions l2c's has)
+    ev-quiet? opt-se @ not and opt-chkref @ or if ret end
     0
     with i in
         while i @ nwords @ < do
@@ -14033,7 +14034,21 @@ word read-params
     end
 end
 
+#compile-extern [*] -> [*]
+# An extern declaration, its place noted.
 word compile-extern
+    ds-end 0 !
+    tok @ nwords @
+    with kw n0 in
+        compile-extern-decl
+        nwords @ n0 @ > if
+            # (a C signature's end is its `)`, its name read again after it)
+            nwords @ 1 - 128 * dict + kw @ ds-end @ dup 0 == if drop tok @ tok-len @ + end ds-note
+        end
+    end
+end
+
+word compile-extern-decl
     "extern" sandbox-check
     prio-set @ not if
         prio 1 !
@@ -14075,6 +14090,7 @@ word compile-extern
             end
             pre @ np @ 1 - stars @ 11 c-type
             read-params
+            ds-end tok @ tok-len @ + !
             with result n variadic in
                 tok a @ ! tok-len k @ !
                 k @ 0 == if
@@ -14111,6 +14127,7 @@ word put-cb-label "l2cb_" type put-name end
 
 word compile-callback
     "callback" sandbox-check
+    ds-kw tok @ !
     token
     read-prefix
     with pre np found in
@@ -14143,6 +14160,7 @@ word compile-callback
                 # (only read, inside a definition: refused then, as l2c's)
                 cb-only @ if ret end
                 # (the label of the C entry is the word's own, l2cb_ before it)
+                ds-end tok @ tok-len @ + !
                 a @ k @
                 with w wn in
                     pool-free @
@@ -14150,6 +14168,7 @@ word compile-callback
                     tok swap ! tok-len k @ 3 + !
                     add-word
                     with e in
+                        e @ ds-kw @ ds-end @ ds-note
                         # (l2c's is an :asm word, its place the callback line's)
                         e @ 112 + dup @ 0x200000 bor !
                         c-cbs 1 !
@@ -26499,6 +26518,8 @@ word b-clone
         nwords @ 128 * dict + na @ nn @ find-name
         with c pv in
             e @ c @ 128 copy-bytes
+            # (its source its original's)
+            c @ e @ ds-copy
             nwords nwords @ 1 + !
             c @ na @ nn @ link-entry
             c @ 88 + -1 !
@@ -26545,6 +26566,8 @@ word b-rename
         "definition.candidates.changed" ev-wanted? if e @ def-record else 0 end
         # (its place the old name's still)
         e @ e @ def-name-at name-at-add
+        # (and its source, which its new name is not in)
+        e @ e @ ds-copy
         with oa on op np before in
             e @ unlink-entry
             e @ na @ nn @ link-entry
@@ -29127,25 +29150,308 @@ word b-def-get
     def-record 8 swap cpush 1 cpush-int
 end
 
-#def-source [* | entry] -> [* | str]
-# The definition's text, its first token to its end (0:
-# not known).
-word def-source
-    with e in
-        e @ 104 + @ 0 == if
-            0 ret
-        end
-        e @ 104 + @ 64 + @ 0 == if
-            0 ret
-        end
-        e @ @ dup addr-file
-        with p f in
-            f @ 0 == if
-                0 ret
+inline :asm ds-tab { lea rax, [rel l2s_vars + 0x1e10]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the declarations' places: entry, start, end (halloc'd)
+inline :asm ds-n { lea rax, [rel l2s_vars + 0x1e18]
+    sub r12, 8
+    mov [r12], rax
+} ;        # how many
+inline :asm ds-cap { lea rax, [rel l2s_vars + 0x1e20]
+    sub r12, 8
+    mov [r12], rax
+} ;      # and room for how many
+inline :asm ds-kw { lea rax, [rel l2s_vars + 0x1e28]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the keyword of the declaration being read
+inline :asm ds-end { lea rax, [rel l2s_vars + 0x1e30]
+    sub r12, 8
+    mov [r12], rax
+} ;      # and its end, when read before its entry is made
+
+inline :asm mt-tab { lea rax, [rel l2s_vars + 0x1e40]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the texts macros' expansions gave: start, end (halloc'd)
+inline :asm mt-n { lea rax, [rel l2s_vars + 0x1e48]
+    sub r12, 8
+    mov [r12], rax
+} ;        # how many
+inline :asm mt-cap { lea rax, [rel l2s_vars + 0x1e50]
+    sub r12, 8
+    mov [r12], rax
+} ;      # and room for how many
+inline :asm mt-on { lea rax, [rel l2s_vars + 0x1e58]
+    sub r12, 8
+    mov [r12], rax
+} ;       # what is emitted now is a macro's expansion
+
+#mt-note [*, start | end] -> [*]
+# Text a macro's expansion gave, read as input.
+word mt-note
+    mt-n @ mt-cap @ >= if
+        mt-cap @ 2 * 256 max
+        with c in
+            c @ 16 * halloc
+            with t in
+                mt-tab @ if
+                    mt-tab @ t @ mt-n @ 16 * copy-bytes
+                    mt-tab @ hfree
+                end
+                mt-tab t @ ! mt-cap c @ !
             end
-            # (back over the keyword)
-            p @ f @ 40 + @ back-token
-            dup e @ 104 + @ 64 + @ swap - ct-str
+        end
+    end
+    mt-n @ 16 * mt-tab @ +
+    with a n q in
+        q @ a @ ! q @ 8 + n @ !
+    end
+    mt-n mt-n @ 1 + !
+end
+
+#mt-in? [* | addr] -> [* | flag]
+# In text a macro's expansion gave.
+word mt-in?
+    mt-n @
+    with a i in
+        while i @ 0 > do
+            i i @ 1 - !
+            i @ 16 * mt-tab @ +
+            with q in
+                a @ q @ @ >= a @ q @ 8 + @ < and if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#ds-note [*, entry, start | end] -> [*]
+# The place of an :asm, const, extern or callback declaration
+# (which has no body record), for its source.
+word ds-note
+    ds-n @ ds-cap @ >= if
+        ds-cap @ 2 * 256 max
+        with c in
+            c @ 24 * halloc
+            with t in
+                ds-tab @ if
+                    ds-tab @ t @ ds-n @ 24 * copy-bytes
+                    ds-tab @ hfree
+                end
+                ds-tab t @ ! ds-cap c @ !
+            end
+        end
+    end
+    ds-n @ 24 * ds-tab @ +
+    with e a n q in
+        q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ !
+    end
+    ds-n ds-n @ 1 + !
+end
+
+#ds-find [* | entry] -> [*, start | end]
+# Its declaration's place, the last one noted (0 0: none).
+word ds-find
+    ds-n @
+    with e i in
+        while i @ 0 > do
+            i i @ 1 - !
+            i @ 24 * ds-tab @ +
+            with q in
+                q @ @ e @ == if q @ 8 + @ q @ 16 + @ ret end
+            end
+        end
+        0 0
+    end
+end
+
+#src-place [* | addr] -> [* | addr']
+# Where the byte at addr was written: addr in a file's text; in text
+# compile-time code emitted, where its record says that text came from
+# (0: neither, as a macro's expansion).
+word src-place
+    dup addr-file if ret end
+    dup in-cimp? if ret end
+    dup rs-region if ret end
+    dup ao-find
+    with a r in
+        r @ 0 == if 0 ret end
+        r @ 8 + @ 0 == if
+            # (a token value's: where it was written, when its text is
+            # there, as a quotation's tokens; not one made from a value)
+            r @ 16 + @
+            with tv in
+                tv @ 48 + @ if 0 ret end
+                tv @ 16 + @ tv @ 32 + @
+                with f p in
+                    f @ 0 == p @ 0 == or if 0 ret end
+                    p @ f @ 40 + @ < p @ f @ 32 + @ >= or if 0 ret end
+                    r @ @ tv @ 40 + @ p @ tv @ 40 + @ s= not if 0 ret end
+                    p @ a @ r @ @ - + ret
+                end
+            end
+        end
+        r @ 16 + @ a @ r @ @ - +
+    end
+end
+
+#src-region [* | addr] -> [* | id]
+# The text the address is in: a file's entry, the start of a text
+# ct-definition-register-source read, or of a cimport's declarations
+# (0: none).
+word src-region
+    dup addr-file dup if nip ret end
+    drop dup rs-region dup if nip ret end
+    drop in-cimp? if cimp-a @ else 0 end
+end
+
+#unalias-text [*, addr, n | region] -> [* | str]
+# The text of a file imported `as NAME` as written: l2s reads a copy with
+# NAME. before the file's own names, l2c's source is the file's.
+word unalias-text
+    with a n f in
+        f @ files < f @ files nfiles @ 64 * + >= or if a @ n @ ct-str ret end
+        f @ 56 + @ 0 == if a @ n @ ct-str ret end
+        f @ 48 + @ f @ 56 + @
+        ct-tb-n @ 0
+        with al ak s i in
+            while i @ n @ < do
+                # (NAME. at a token's start: left out)
+                i @ 0 == if 1 else a @ i @ + 1 - c@ dup 33 < swap '&' == or end
+                i @ ak @ + n @ < and if
+                    a @ i @ + ak @ al @ ak @ s= a @ i @ + ak @ + c@ '.' == and
+                else
+                    0
+                end
+                if
+                    i i @ ak @ + 1 + !
+                else
+                    a @ i @ + c@ tb-byte
+                    i i @ 1 + !
+                end
+            end
+            s @ tb-take
+        end
+    end
+end
+
+#def-keyword [* | name-addr] -> [* | addr]
+# The start of the keyword before a definition's name.
+word def-keyword
+    dup addr-file dup if 40 + @ back-token ret end
+    drop
+    # (text compile-time code emitted: as emitted-def-origin reads it)
+    1 -
+    with q in
+        256
+        with k in
+            while k @ 0 > if q @ c@ 33 < else 0 end do q q @ 1 - ! k k @ 1 - ! end
+        end
+        40
+        with k in
+            while k @ 0 > if q @ 1 - c@ 32 > else 0 end do q q @ 1 - ! k k @ 1 - ! end
+        end
+        q @
+    end
+end
+
+#def-places [* | entry] -> [*, start | end]
+# Where the definition's text starts and ends, in what the parser read
+# (0 0: not known).
+word def-places
+    dup ds-find
+    with e s n in
+        s @ 0 == if
+            e @ 104 + @ 0 == if 0 0 ret end
+            e @ 104 + @ 64 + @ 0 == if 0 0 ret end
+            e @ @ def-keyword e @ 104 + @ 64 + @ ret
+        end
+        s @ n @
+    end
+end
+
+inline :asm sbo-tab { lea rax, [rel l2s_vars + 0x1e60]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the places of definitions whose bodies were set: name, length, start, end
+inline :asm sbo-n { lea rax, [rel l2s_vars + 0x1e68]
+    sub r12, 8
+    mov [r12], rax
+} ;       # how many (4096 at most)
+
+#ds-copy [*, to | from] -> [*]
+# The places of from's definition noted as to's.
+word ds-copy
+    def-places
+    with t a n in
+        a @ if t @ a @ n @ ds-note end
+    end
+end
+
+#sbo-add [* | entry] -> [*]
+# A body set (ct-definition-set-body): the definition read again from the
+# new body keeps its source, as l2c's word keeps its text.
+word sbo-add
+    dup def-places
+    with e a n in
+        a @ 0 == sbo-n @ 4096 >= or if ret end
+        sbo-tab @ 0 == if sbo-tab 4096 32 * ct-alloc ! end
+        sbo-n @ 32 * sbo-tab @ +
+        with q in
+            q @ e @ @ ! q @ 8 + e @ 8 + @ ! q @ 16 + a @ ! q @ 24 + n @ !
+        end
+        sbo-n sbo-n @ 1 + !
+    end
+end
+
+#sbo-apply [* | entry] -> [*]
+# A definition read from the text a set body gave: the places of the
+# definition before it.
+word sbo-apply
+    with e in
+        sb-pa @ 0 == if ret end
+        tok @ sb-pa @ < tok @ sb-pe @ >= or if ret end
+        sbo-n @
+        with i in
+            while i @ 0 > do
+                i i @ 1 - !
+                i @ 32 * sbo-tab @ +
+                with q in
+                    q @ @ q @ 8 + @ e @ @ e @ 8 + @ s= if
+                        e @ q @ 16 + @ q @ 24 + @ ds-note ret
+                    end
+                end
+            end
+        end
+    end
+end
+
+#def-source [* | entry] -> [* | str]
+# The definition's text, its first token to its end, when both were
+# written in one file, as l2c's and the Python compiler's (0: not known):
+# a macro's expansion has none, and neither has a definition emitted by
+# compile-time code whose keyword is in one file and end in another.
+word def-source
+    def-places
+    with s n in
+        s @ 0 == if 0 ret end
+        s @ mt-in? n @ 1 - mt-in? or if 0 ret end
+        # (the last token's start placed, its end after it: a token value's
+        # record is at its start)
+        s @ src-place
+        n @ dup 256 - back-token dup src-place
+        dup if swap n @ swap - + 1 - else nip end
+        with a b in
+            a @ 0 == b @ 0 == or if 0 ret end
+            a @ src-region
+            with f in
+                f @ 0 == if 0 ret end
+                b @ src-region f @ != if 0 ret end
+                b @ a @ < if 0 ret end
+                a @ b @ 1 + a @ - f @ unalias-text
+            end
         end
     end
 end
@@ -30921,15 +31227,21 @@ word put-db-bytes
     nl
 end
 
+inline :asm le-start { lea rax, [rel l2s_vars + 0x1e38]
+    sub r12, 8
+    mov [r12], rax
+} ;    # live-entries takes _start too (--source-embed's catalog)
+
 #live-entries [*] -> [*, arr | n]
-# The definitions in force (one of each name, not _start), by name.
+# The definitions in force (one of each name, not _start unless
+# le-start), by name.
 word live-entries
     nwords @ 8 * ct-alloc 0
     with arr n in
         nwords @ for
             nwords @ r@ - 128 * dict +
             with e in
-                e @ 80 + @ e @ @ e @ 8 + @ "_start" s= not and if
+                e @ 80 + @ e @ @ e @ 8 + @ "_start" s= not le-start @ or and if
                     arr @ n @ 8 * + e @ !
                     n n @ 1 + !
                 end
@@ -31033,6 +31345,28 @@ word put-db-bytes0
     "0" say
 end
 
+#cat-source [* | entry] -> [* | str]
+# The catalog's source of a definition: of l2s's own syscall (the first
+# entry, which has none), a cimport's syscall kept under it, as l2c's.
+word cat-source
+    dup def-source dup if nip ret end
+    drop
+    dict != if 0 ret end
+    1
+    with i in
+        while i @ nwords @ < do
+            i @ 128 * dict +
+            with e in
+                e @ @ e @ 8 + @ "syscall" s= if
+                    e @ def-source dup if ret end drop
+                end
+            end
+            i i @ 1 + !
+        end
+        0
+    end
+end
+
 #put-source-embed [*] -> [*]
 # --source-embed: the input's text (l2_source_embed) and the catalog of
 # the definitions' sources (l2_source_catalog).
@@ -31067,13 +31401,14 @@ word put-source-embed
         "l2_source_embed_len:" say
         "    dq " type n @ put-dec nl
     end
-    live-entries
+    le-start 1 ! live-entries le-start 0 !
     with arr n in
         n @ 8 * ct-alloc 0
         with srcs k in
             n @ for
                 arr @ n @ r@ - 8 * + @
-                dup def-source
+                # (a const never used is not registered: no word, as l2c's)
+                dup 32 + @ 1 == over 112 + @ 0x40000 band 0 == and if 0 else dup cat-source end
                 dup if
                     srcs @ k @ 8 * + swap !
                     arr @ k @ 8 * + swap !
@@ -33904,7 +34239,7 @@ word ct-flush
             ct-eb s @ + ct-eb-n @ s @ - ct-str
             s @ ct-eb-n @ 2 pick 8 + eo-read
             ct-eb-n s @ !
-            str-text over + push-input
+            str-text over + mt-on @ if 2dup mt-note end push-input
         end
     end
 end
@@ -33934,6 +34269,10 @@ word ct-invoke
         keep @ xe @ e @ == and if
             e @ xa @ xn @ ct-eb ct-eb-base @ + ct-eb ct-eb-n @ + xt @ macro-event
         end
+        # (a macro's output: its definitions have no source, as l2c's
+        # tokens of an expansion)
+        mt-on @ mt-on e @ 112 + @ 2 band !
+        with om in
         keep @ not if
             xe @ e @ == if
                 # (macro.expansion: the tokens it emitted)
@@ -33946,6 +34285,7 @@ word ct-invoke
                         str-text over +
                         with a en in
                             e @ xa @ xn @ a @ en @ xt @ macro-event
+                            mt-on @ if a @ en @ mt-note end
                             a @ en @ push-input
                         end
                     else
@@ -33955,6 +34295,8 @@ word ct-invoke
             else
                 ct-eb-base @ ct-flush
             end
+        end
+        mt-on om @ !
         end
         ct-sp osp @ ! ct-floor ofl @ ! ct-args oargs @ ! ct-eb-base oeb @ !
         emit-direct odir @ !
@@ -35456,6 +35798,8 @@ end
 # The macro made again, of these parameters and body.
 word macro-redefine
     with e pl body in
+        # (its source the declaration's, as l2c's macro keeps its text)
+        e @ e @ ds-copy
         pl @ @ 16 * 8 + ct-alloc
         with pb in
             pb @ pl @ @ !
@@ -35581,6 +35925,7 @@ word b-set-body
             rs-sb e @ !
             t @ 8 + t @ @ rs-check
             rs-sb 0 !
+            e @ sbo-add
             e @ t @ 8 + tok-line @ ct-record-at
             e @ 104 + @ 8 + t @ 8 + t @ @ + !
         end
@@ -37147,6 +37492,7 @@ word compile-word
     last-on on @ !
     last-nrefs nrefs @ !
     add-word last-entry over !
+    dup sbo-apply
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
     dup "regular" publish-def
     dup ct-record
@@ -37218,6 +37564,7 @@ word compile-word
 end
 
 word compile-const
+    ds-kw tok @ !
     token
     tok-len @ 0 == if
         "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
@@ -37236,6 +37583,7 @@ word compile-const
         "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
     end
     with known e in
+        e @ ds-kw @ tok @ tok-len @ + ds-note
         e @ 32 + 1 !
         e @ 40 + tok @ !
         e @ 48 + tok-len @ !
@@ -37673,6 +38021,7 @@ end
 
 word compile-asm
     "an :asm definition" sandbox-check
+    ds-kw tok @ !
     token add-word dup
     pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause, as l2c's: at its name)
@@ -37752,6 +38101,7 @@ word compile-asm
     token ";" tok= not if
         "expected ;" fail-tok
     end
+    dup ds-kw @ tok @ tok-len @ + ds-note
     "    ret" say
     rc-end
     "asm" wce-n swap ! wce-a swap !
@@ -52076,6 +52426,8 @@ word write-output
     write-temp-asm
     opt-asm @ if
         out-path @ write-code
+        # (--ct-run-main: told after the program's output, as l2c's)
+        opt-ctmain @ if info-built 2 ! ret end
         "wrote " out-path @ dup strlen info-line ret
     end
     0 asm-tmp drop write-code
@@ -52431,6 +52783,8 @@ word main
         lk-issues @ not if info-skipped end
         ret
     end
+    # (--emit-asm writes the assembly with --no-artifact too, as l2c's)
+    opt-asm @ if opt-noart 0 ! end
     opt-noart @ not if
         write-output
         opt-cov @ if write-covmap end
@@ -52439,7 +52793,11 @@ word main
     opt-ctmain @ if
         asm-out @ if 2 else out-fd @ end run-program
         opt-prev @ if pv-print end
-        info-built @ if info-built-line end
+        info-built @ 2 == if
+            "wrote " out-path @ dup strlen info-line
+        else
+            info-built @ if info-built-line end
+        end
         opt-noart @ if info-skipped end
         ret
     end

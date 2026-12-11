@@ -230,6 +230,21 @@ numbers: a build is the commit it comes from, which both compilers print with
   first and last tokens come from different files, as the Python compiler gives none.
   `test.sl`'s test bodies (a template's `word` with the user's `end`) embedded the
   100 KB of text between the two.
+- l2s's `--source-embed` catalog lists the same definitions with the same source text as
+  l2c's, in every test and example both compilers build (348 programs; none differed).
+  Before, l2s listed every macro, left out `:asm`, `extern` and `callback` words, and
+  gave no source for definitions that compile-time code emitted. It now does what l2c
+  does: it drops unused macros and lists a `const` only once it is used. A definition
+  read from a macro's expansion gets no source. A definition read from text given to
+  `ct-definition-register-source` gets that text. A definition keeps its source when its
+  body is set, or when it is cloned or renamed. The built-in `syscall` gets the source
+  of a cimported `syscall` declaration.
+- l2s writes the assembly for `--emit-asm` even with `--no-artifact`, as l2c and the
+  Python compiler do. With `--ct-run-main` it prints its `wrote` line after the program's
+  output.
+- l2c's native backend (`L2_BACKEND=native`) writes the `.asm` file next to the object,
+  as the `nasm` backend and the Python compiler do. Before, 5 tests failed because the
+  file was missing.
 - l2c calls a C function that took over an inline word of its name (an `extern`
   declared after it) as the Python compiler does, and writes the cached cells back
   before the call.

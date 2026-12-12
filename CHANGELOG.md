@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The stdlib's `memmove` copies up to 32 bytes with a few loads and stores, and up to 256
+  bytes that a forward copy may make in cells, instead of `rep movsb` (slow to start on
+  CPUs without fast short `rep movsb`). l2s's heap for its translated C keeps freed blocks
+  over 1008 bytes in power-of-two classes instead of handing them to the stdlib's
+  first-fit allocator, and hashes the assembly's two FNV chains in one loop (the same
+  hash). l2s compiles itself in 11.2 s instead of 12.4 s.
 - Faster -O3 compiles: l2c compiles selfhost/l2s.sl at -O3 in 11.5 s instead of 19.9 s
   (the same output). Its own assembler looks `equ` constants up by name instead of
   reading the list (assembly took 11.3 s, 6.0 s with this), and its jump-sizing passes

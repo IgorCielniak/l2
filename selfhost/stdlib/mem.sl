@@ -38,6 +38,72 @@ end
     mov rsi, [r12 + 8]     ; src
     mov rdi, [r12 + 16]    ; dst
     add r12, 24
+    ; up to 32 bytes: every word read before one is written (so the
+    ; regions may overlap), not rep movsb, slow to start
+    cmp rcx, 32
+    ja .long
+    cmp rcx, 16
+    jb .under16
+    mov rax, [rsi]
+    mov rdx, [rsi + 8]
+    mov r8, [rsi + rcx - 16]
+    mov r9, [rsi + rcx - 8]
+    mov [rdi], rax
+    mov [rdi + 8], rdx
+    mov [rdi + rcx - 16], r8
+    mov [rdi + rcx - 8], r9
+    jmp .done
+.under16:
+    cmp rcx, 8
+    jb .under8
+    mov rax, [rsi]
+    mov rdx, [rsi + rcx - 8]
+    mov [rdi], rax
+    mov [rdi + rcx - 8], rdx
+    jmp .done
+.under8:
+    cmp rcx, 4
+    jb .under4
+    mov eax, [rsi]
+    mov edx, [rsi + rcx - 4]
+    mov [rdi], eax
+    mov [rdi + rcx - 4], edx
+    jmp .done
+.under4:
+    test rcx, rcx
+    jz .done
+    movzx eax, byte [rsi]
+    movzx edx, byte [rsi + rcx - 1]
+    cmp rcx, 2
+    jb .one
+    movzx r8d, word [rsi]
+    mov [rdi], r8w
+    mov [rdi + rcx - 1], dl
+    jmp .done
+.one:
+    mov [rdi], al
+    jmp .done
+.long:
+    ; up to 256 bytes a forward copy may make (dst - src, unsigned, at least
+    ; len: below src or past the source), cells: the last one read first
+    cmp rcx, 256
+    ja .rep
+    mov rax, rdi
+    sub rax, rsi
+    cmp rax, rcx
+    jb .rep
+    mov r9, [rsi + rcx - 8]
+    lea r8, [rcx - 8]
+    xor edx, edx
+.cells:
+    mov rax, [rsi + rdx]
+    mov [rdi + rdx], rax
+    add rdx, 8
+    cmp rdx, r8
+    jb .cells
+    mov [rdi + rcx - 8], r9
+    jmp .done
+.rep:
     cmp rdi, rsi
     jbe .forward           ; dst at or below src: a forward copy is safe
     lea rax, [rsi + rcx]

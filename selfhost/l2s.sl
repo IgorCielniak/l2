@@ -59949,24 +59949,42 @@ end
 # text changes, nasm runs only when it did (or the object is older), and
 # the linker only when its inputs changed.
 
-#bc-fnv [*, addr, n | h] -> [* | h']
-# FNV-1a over the bytes, from h (63 bits).
-word bc-fnv
-    with a n h in
-        n @ for
-            a @ n @ r@ - + c@ h @ bxor 1099511628211 * h swap !
-        end
-        h @ 1 63 shl 1 - band
-    end
-end
+#bc-fnv2 [*, addr, n, h | h2] -> [*, h' | h2']
+# FNV-1a over the bytes from h and from h2 (63 bits each), in one loop:
+# the two chains of multiplies run side by side.
+:asm bc-fnv2 {
+    mov r9, [r12]
+    mov r8, [r12 + 8]
+    mov rcx, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 16
+    mov rdx, 1099511628211
+    test rcx, rcx
+    jle .done
+.loop:
+    movzx eax, byte [rsi]
+    xor r8, rax
+    imul r8, rdx
+    xor r9, rax
+    imul r9, rdx
+    inc rsi
+    dec rcx
+    jnz .loop
+.done:
+    mov rax, 0x7fffffffffffffff
+    and r8, rax
+    and r9, rax
+    mov [r12 + 8], r8
+    mov [r12], r9
+}
+;
 
 #tb-hash [*, addr | n] -> [*]
 # The bytes' hash, in hex.
 word tb-hash
     with a n in
-        a @ n @ 0x4bf29ce484222325 bc-fnv tb-hex
-        'x' tb-byte
-        a @ n @ 0x1234567890abcdef n @ + bc-fnv tb-hex
+        a @ n @ 0x4bf29ce484222325 0x1234567890abcdef n @ + bc-fnv2
+        swap tb-hex 'x' tb-byte tb-hex
     end
 end
 

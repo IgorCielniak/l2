@@ -140,17 +140,45 @@ end
 
 # The C world's heap: a block of up to 1008 bytes is taken from a free list
 # of its size class (16-byte steps, its head included) or carved from a
-# chunk of 1 MiB, and freed onto its list; a larger one is the stdlib's
-# (halloc's, which looks its free list through for each: the form's many
-# small blocks made and freed would make it slow).  The cell before a block
-# holds its class (0: halloc's, its size in the cell before).
+# chunk of 1 MiB, and freed onto its list; a larger one, up to 1 GiB, is
+# a power of two of bytes (class 100 + its log) from the stdlib's halloc,
+# freed onto its class's list too (halloc looks its free list through for
+# each block: the form's many blocks made and freed would make it slow);
+# a larger one still is halloc's.  The cell before a block holds its class
+# (0: halloc's, its size in the cell before).
+
+#ca-log2up [* | n] -> [* | k]
+# The least k with 2^k >= n (n > 1).
+inline :asm ca-log2up {
+    mov rax, [r12]
+    dec rax
+    bsr rax, rax
+    inc rax
+    mov [r12], rax
+} ;
 
 #ca-alloc [* | n] -> [* | p]
 # n bytes, 16-byte aligned.
 word ca-alloc
+    ca-bins @ 0 == if 136 8 * halloc dup 136 8 * 0 fill-bytes ca-bins swap ! end
+    dup 1008 > over 1073741824 <= and if
+        ca-log2up 100 +
+        with c in
+            ca-bins @ c @ 8 * + @
+            dup if
+                dup @ ca-bins @ c @ 8 * + swap !
+                ret
+            end
+            drop
+            1 c @ 100 - shl 16 + halloc
+            dup 0 == if ret end
+            dup 8 + c @ !
+            16 +
+        end
+        ret
+    end
     dup 1008 <= if
         15 + 4 shr 1 +
-        ca-bins @ 0 == if 66 8 * halloc dup 66 8 * 0 fill-bytes ca-bins swap ! end
         with c in
             ca-bins @ c @ 8 * + @
             dup if
@@ -190,7 +218,7 @@ end
 # p's block made n bytes (p itself when it has the room).
 word ca-realloc
     over 0 == if nip ca-alloc ret end
-    over 8 - @ dup 0 == if drop over 16 - @ else 16 * 16 - end
+    over 8 - @ dup 0 == if drop over 16 - @ else dup 100 >= if 100 - 1 swap shl else 16 * 16 - end end
     with p n cap in
         n @ cap @ <= if p @ ret end
         n @ ca-alloc

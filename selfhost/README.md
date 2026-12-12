@@ -50,8 +50,8 @@ instead of 20 s):
 ## Options
 
 As l2c's: `l2s [options] [SOURCE.sl] [-- program arguments]`. By default it
-builds an executable, `a.out` unless `-o` names the output, running `nasm` and
-`ld`; a program that calls C functions is linked with libc and libm.
+builds an executable, `a.out` unless `-o` names the output, with its own
+assembler (`ld` links a program that calls C functions, with libc and libm).
 
 - `--emit-asm` writes the assembly instead (`STEM.asm`, or stdout with `-o -`).
 - `--artifact shared|static|obj|module` builds `libSTEM.so`, `libSTEM.a` (with
@@ -66,8 +66,12 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   native encoder, not keystone): a program that needs no linker becomes an
   executable without `nasm` or `ld`, and any other (one calling C functions,
   `--artifact obj|shared|static`, `--libc`, `--pie`, `-l`) an object that `ld`
-  or `ar` then takes. What it does not take goes to `nasm` (`--debug`, an
-  instruction its encoder lacks), with l2c's line `[info] backend native:
+  or `ar` then takes. Its encoder is l2c's: the instructions the hand-written
+  cases do not cover are encoded from nasm's instruction table by l2c's table
+  encoder, translated into L2 (`l2s_ssa_c.sl`, by `tools/gen_l2s_ssa.py`), so
+  it writes nasm's bytes for every instruction nasm takes in 64-bit mode. What
+  it does not take goes to `nasm` (`--debug`, an instruction nasm rejects too),
+  with l2c's line `[info] backend native:
   WHY; using nasm` when native was asked for (`--backend keystone` always
   says it, l2s having no keystone encoder); as the default it goes quietly.
   `-v 1` prints its phases' times.
@@ -370,8 +374,8 @@ way and allows as many passes (up to 20,000), so it builds `l2s.sl` too
 - Built with `--backend native`, every test program it compiles runs as the
   `nasm` build does, and the object of each (and of `l2s.sl`) has nasm's
   `.text` and `.data` bytes, `.bss` size and relocations (offsets and types).
-  `.data`'s `align` padding is NASM's one-byte NOPs, where l2c's own
-  assembler pads it as code. l2s builds itself with it, to the same fixed
+  `.data`'s `align` padding is smartalign's, as in code (l2c's own
+  assembler pads it the same way). l2s builds itself with it, to the same fixed
   point.
 - Its labels are l2c's (the name's letters, digits and `_` kept, any other byte as `_`
   and its two hex digits), so the assembly lines the tests' `*.asm.require` files ask

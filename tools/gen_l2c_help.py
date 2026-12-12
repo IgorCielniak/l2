@@ -31,6 +31,21 @@ NOT_IN_L2C = {"--docs-root", "--docs-serve", "--docs-host", "--docs-port",
               "--daemon-config", "--force-stdlib", "--ct-vm"}
 
 
+# Options whose help is l2c's own (the Python driver, frozen, describes its
+# own behaviour): the option's block as l2c's help prints it.
+L2C_BLOCKS = {
+    "--backend": [
+        "  --backend {nasm,keystone,native}",
+        "                        how the assembly becomes an executable: the own",
+        "                        assembler with the native encoder (the default) or",
+        "                        keystone, then its own ELF writer (ld links an",
+        "                        object of it for programs with externs or",
+        "                        libraries), or nasm and ld (L2_BACKEND sets the",
+        "                        default; --debug builds use nasm)",
+    ],
+}
+
+
 def python_help() -> str:
     import os
     # argparse wraps to the terminal's width (COLUMNS) and colours its text
@@ -83,7 +98,7 @@ def help_text() -> str:
              "  -h, --help            show this help message and exit"]
     for names, block in option_blocks(python_help()):
         if names and not any(name in NOT_IN_L2C or name in ("-h", "--help") for name in names):
-            lines.extend(block)
+            lines.extend(next((L2C_BLOCKS[name] for name in names if name in L2C_BLOCKS), block))
     return "\n".join(lines) + "\n"
 
 

@@ -810,11 +810,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(out.splitlines()[0], "[info] backend native: --debug; using nasm")
         out = build(hello, work / "ks", "--backend", "keystone")
         self.assertEqual(out.splitlines()[0], "[info] backend keystone: l2s has no keystone encoder; using nasm")
+        # (an instruction outside the hand-written cases: nasm's table, no nasm run)
         odd = work / "odd.sl"
-        odd.write_text(":asm odd { fsqrt } ;\nword main odd 0 end\n", encoding="utf-8")
-        out = build(odd, work / "odd", "--backend", "native")
-        self.assertEqual(out.splitlines()[0], "[info] backend native: the native encoder has no fsqrt (fsqrt); "
-                                              "using nasm")
+        odd.write_text(":asm odd {\n    fsqrt\n    vpaddq ymm0, ymm1, ymm2\n} ;\nword main odd 0 end\n", encoding="utf-8")
+        out = build(odd, work / "odd", "--backend", "native", env={**clean, "PATH": str(work / "none")})
+        self.assertEqual(out, f"[info] built {work / 'odd'}\n")
         bad = subprocess.run([stage1, *own, str(hello), "-o", str(work / "bad")], capture_output=True, text=True,
                              env={**clean, "L2_BACKEND": "bogus"})
         self.assertEqual((bad.stderr, bad.returncode), ("[error] unknown backend 'bogus' (nasm, keystone or native)\n",

@@ -854,14 +854,14 @@ stack, `r13` the return stack). `l2s_min.sl` defines its primitives as `:asm` wo
 ```bash
 cd selfhost
 l2c l2s.sl -o l2s                            # stage 0, built by l2c
-./l2s l2s.sl -o l2s1                         # stage 1: l2s built by itself (nasm, ld)
+./l2s l2s.sl -o l2s1                         # stage 1: l2s built by itself
 ./l2s l2s.sl --emit-asm -o l2s1.asm          # stage 1's assembly
 ./l2s1 l2s.sl --emit-asm -o - | cmp - l2s1.asm   # stage 2: the same text
 ```
 
-Like l2c, l2s builds the program itself, running `nasm` and `ld` (`a.out` unless
-`-o` names it; `--artifact` for an object or a library, `--run` to run it,
-`-l` for libraries); `--emit-asm` writes the assembly instead, to stdout with
+Like l2c, l2s builds the program itself, with its own assembler and ELF writer (`a.out`
+unless `-o` names it; `--artifact` for an object or a library, linked by `ld`, `--run`
+to run it, `-l` for libraries); `--emit-asm` writes the assembly instead, to stdout with
 `-o -`. `l2s --help` lists its options.
 
 `tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
@@ -1195,8 +1195,16 @@ L2 has multi-layer caching to speed up recompilation:
 
 Use `--no-cache` to skip compiler caches (but keep NASM/linker incremental builds). Use `--force` to rebuild from scratch.
 
+l2c and l2s assemble the program with their own assembler and write the executable
+themselves (an object that `ld` links when the program has externs or libraries, or for
+`--artifact`). The encoder writes nasm's bytes for every instruction nasm takes in
+64-bit mode: the common ones by hand-written cases, the rest from nasm's instruction
+table, matched and encoded as nasm does (`tools/test_x86_encoder.py` checks it against
+nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as do
+`--debug` builds and any program the own assembler cannot build.
+
 l2c assembles the body of an `:asm` word compile-time code runs with its own assembler
-(the native encoder of `--backend native`) first, then with keystone; an instruction
+(the native encoder, the default backend's) first, then with keystone; an instruction
 the own assembler rejects, in a body keystone does not take either, is the error
 `[ct-asm-failed] the own assembler failed for word 'NAME': ...` (the encoder's reason,
 then the body as the compile-time wrapper gives it). The self-hosted compiler

@@ -139,6 +139,15 @@ k = sec.index("\n", k) + 1
 sec = sec[:k] + ("    if (word->l2s_refused) {\n        ir_fail(b, str_printf(\"l2s: calls %s, which the form does not take\", word->name));\n"
                  "        return;\n    }\n") + sec[k:]
 parts.append(sec)
+# the own assembler's encoder (NASM's table, matched and encoded as NASM
+# does): its text helpers, main.c's x86 section, and l2s's entry to it
+for f in ("asm_trim", "asm_terms", "asm_is_symbol", "asm_split_operands"):
+    parts.append(func(f))
+x86 = block("/* ---- x86-64 instruction table (tools/gen_x86_table.py; do not edit) ---- */",
+            "/* The instruction (as x86_parse read it) encoded at addr; false (why) when")
+x86 = x86[:x86.rindex("/* The instruction (as x86_parse read it) encoded at addr; false (why) when")]
+parts.append(x86.replace("strcasecmp(", "strncasecmp_all("))
+parts.append(open(PRELUDE.replace("prelude.h", "x86_l2s.c")).read())
 text = "\n".join(parts)
 
 

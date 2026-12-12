@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import gen_l2c_help  # noqa: E402
 
 ENVIRONMENT = [
-    ("L2_BACKEND", "nasm (default), keystone or native: the assembler and ELF writer, as --backend."),
+    ("L2_BACKEND", "native (the default), keystone or nasm: the assembler and ELF writer, as --backend."),
     ("L2_CACHE_DIR", "a build cache shared between build directories and checkouts."),
     ("L2_CACHE_MAX_MB", "the build cache's size limit in MB (default 512, 0: none); least recently used "
                         "entries go first."),

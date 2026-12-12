@@ -55669,7 +55669,8 @@ word oa-init
     "repne" 0xf26e oa-mn! "repnz" 0xf26e oa-mn! "lock" 0xf06e oa-mn!
     "byte" 0x178 oa-mn! "word" 0x278 oa-mn! "dword" 0x478 oa-mn! "qword" 0x878 oa-mn!
     "oword" 0x1078 oa-mn! "tword" 0xa78 oa-mn!
-    "short" 121 oa-mn! "near" 121 oa-mn! "strict" 121 oa-mn! "ptr" 121 oa-mn! "abs" 121 oa-mn!
+    "short" 122 oa-mn! "near" 122 oa-mn! "strict" 122 oa-mn! "far" 122 oa-mn! "to" 122 oa-mn!
+    "ptr" 121 oa-mn! "abs" 121 oa-mn!
     "al" "ax" "eax" "rax" 0 oa-gpr! "cl" "cx" "ecx" "rcx" 1 oa-gpr!
     "dl" "dx" "edx" "rdx" 2 oa-gpr! "bl" "bx" "ebx" "rbx" 3 oa-gpr!
     "spl" "sp" "esp" "rsp" 4 oa-gpr! "bpl" "bp" "ebp" "rbp" 5 oa-gpr!
@@ -55978,6 +55979,8 @@ end
 word oa-sizekind
     oa-mtab @ oa-tab-get
     dup 0xff band 120 == if 8 shr ret end
+    # (short, near, strict, far, to: the table's, as NASM reads them)
+    dup 0xff band 122 == if drop oa-tabled 1 ! 0 ret end
     0xff band 121 == if 0 else -1 end
 end
 
@@ -56111,6 +56114,23 @@ word oa-iterms
     end
 end
 
+#oa-xreg? [*, a | n] -> [* | flag]
+# A register of NASM's the hand-written cases do not have (a segment,
+# control or debug register, st0, mm0, xmm16, k1 ...): its name 2 to 5
+# letters and digits (l2c's x86_register).
+word oa-xreg?
+    with a n in
+        n @ 2 < n @ 5 > or if 0 ret end
+        0
+        while dup n @ < do
+            a @ over + c@ dup '_' == swap oa-cls @ + c@ 8 band 0 == or if drop 0 ret end
+            1 +
+        end
+        drop
+        c-world a @ n @ c-str-of x86_register 0 >=
+    end
+end
+
 #oa-operand [*, a, n | op] -> [*]
 # An operand read (l2c's asm_parse_operand; the text is trimmed).
 word oa-operand
@@ -56131,6 +56151,7 @@ word oa-operand
                 a @ 1 + n @ 2 - op @ oa-mem ret
             end
         end
+        a @ n @ oa-xreg? if oa-tabled 1 ! end
         op @ 'i' !
         a @ n @ op @ oa-iterms
     end
@@ -56746,7 +56767,7 @@ word oa-movqd
             e-mand 0xf3 ! 0x7e0f 2 o0 16 + @ o1 0 oa-em ret
         end
         o1 @ 'x' == o0 @ 'm' == and if
-            e-mand 0x66 ! 0xd60f 2 o1 16 + @ o0 0 oa-em ret
+            e-mand 0x66 ! q @ if 0xd60f else 0x7e0f end 2 o1 16 + @ o0 0 oa-em ret
         end
         "" oa-fail-text
     end
@@ -56907,12 +56928,98 @@ word oa-encode1
     end
 end
 
+inline :asm oa-xbuf { lea rax, [rel l2s_vars + 0x38b8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the table encoder's results (oa-table)
+
+inline :asm oa-tabled { lea rax, [rel l2s_vars + 0x38c0]
+    sub r12, 8
+    mov [r12], rax
+} ;   # the instruction read is the table's
+
+#oa-table? [*] -> [* | flag]
+# The instruction read is one the hand-written cases encode otherwise
+# than NASM (l2c's asm_parse_instruction sends these to the table).
+word oa-table?
+    oa-nops @ 0
+    with n i in
+        while i @ n @ < do
+            i @ 80 * oa-ops @ +
+            with op in
+                # (an immediate with a size word: NASM's strict size)
+                op @ @ 'i' == op @ 72 + @ 0 != and if 1 ret end
+                # (a 16-bit push or pop)
+                oa-ikey @ "push" oa-key == oa-ikey @ "pop" oa-key == or op @ 8 + @ 2 == and if 1 ret end
+            end
+            i i @ 1 + !
+        end
+    end
+    # (a branch to a number, loop or jrcxz with a count register)
+    oa-mn @ 0xff band dup 2 >= swap 5 <= and oa-nops @ 1 >= and if
+        o0 @ 'i' == o0 56 + @ 0 < and if 1 ret end
+    end
+    oa-ikey @ "loop" oa-key == oa-ikey @ "jrcxz" oa-key == or oa-nops @ 1 != and
+end
+
+#oa-table [*, a | n] -> [*]
+# The instruction (its line, prefixes and all) encoded from NASM's
+# instruction table (l2c's x86 encoder, translated: x86_l2s_encode), its
+# label fields fixups.
+word oa-table
+    c-world
+    oa-xbuf @ 0 == if 320 halloc dup 0 == if "out of memory" l2s-die end oa-xbuf swap ! end
+    oa-xbuf @
+    with a n x in
+        # (x: the bytes, their count, the fields' count, the fields)
+        a @ n @ c-str-of oa-defrel @ x @ x @ 32 + x @ 48 + x @ 40 + x86_l2s_encode
+        dup if
+            dup c@ 0 == if drop oa-no ret end
+            ct-tb-n @
+            with why s in
+                why @ dup c-strlen tb-append " (" tb-append oa-ia @ oa-in @ tb-append ")" tb-append
+                ct-tb s @ + ct-tb-n @ s @ - oa-fail
+                ct-tb-n s @ !
+            end
+            ret
+        end
+        drop
+        oa-tb 64 oa-room
+        x @ 32 + @ 0
+        with len i in
+            0
+            while dup x @ 40 + @ < do
+                dup 40 * x @ 48 + +
+                with k f in
+                    while i @ f @ @ < do x @ i @ + c@ oa-b i i @ 1 + ! end
+                    f @ 24 + @ dup if dup c-strlen oa-qsym else drop -1 end
+                    f @ 32 + @
+                    f @ 16 + @ 3 band
+                    f @ 8 + @
+                    len @ f @ @ -
+                    f @ 16 + @ 4 band 0 != oa-ifix
+                    f @ 8 + @ 0
+                    while 2dup > do 0 oa-b 1 + end
+                    2drop
+                    i i @ f @ 8 + @ + !
+                    k @ 1 +
+                end
+            end
+            drop
+            while i @ len @ < do x @ i @ + c@ oa-b i i @ 1 + ! end
+        end
+    end
+end
+
 #oa-instr [*, a | n] -> [*]
 # An instruction (its prefixes, mnemonic and operands) read and
-# encoded.
+# encoded: by the hand-written cases when they cover it, else from NASM's
+# instruction table (oa-table).
 word oa-instr
     oa-ipfx 0 ! oa-ipfxn 0 !
-    with a n in
+    oa-why @ if 2drop ret end
+    2dup
+    with a0 n0 a n in
         # (rep, repe, repz, repne, repnz, lock before it)
         begin
             a @ n @ oa-splen
@@ -56932,9 +57039,12 @@ word oa-instr
         oa-ia a @ ! oa-in n @ !
         a @ n @ oa-splen
         with k in
-            k @ 16 >= if "instruction " a @ n @ oa-fail2 ret end
-            a @ k @ oa-key dup oa-ikey swap ! oa-mtab @ oa-tab-get oa-mn swap !
-            oa-mn @ 0xff band dup 0 == swap 100 >= or if oa-no ret end
+            k @ 24 >= if "instruction " a @ n @ oa-fail2 ret end
+            oa-tabled 0 !
+            k @ 16 >= if 0 else a @ k @ oa-key end
+            dup oa-ikey swap ! dup if oa-mtab @ oa-tab-get end oa-mn swap !
+            # (a mnemonic the hand-written cases do not have: the table's)
+            oa-mn @ 0xff band dup 0 == swap 100 >= or if oa-mn 0 ! oa-tabled 1 ! end
             oa-mn @ 0xff band
             with cl in
                 0
@@ -56965,14 +57075,28 @@ word oa-instr
                     end
                 end
             end
+            dup 3 > if oa-tabled 1 ! end
             3 min oa-nops swap !
         end
-        oa-why @ if ret end
         oa-tb 64 oa-room
         oa-isjump 0 !
-        oa-tb 8 + @ oa-tfx 8 + @
-        with s0 f0 in
-            oa-encode1
+        oa-tb 8 + @ oa-tfx 8 + @ oa-items 8 + @
+        with s0 f0 i0 in
+            oa-why @ oa-tabled @ or oa-table? or not if
+                oa-encode1
+                oa-why @ if
+                    # (what the hand-written cases do not encode is the table's)
+                    oa-tb 8 + s0 @ ! oa-tfx 8 + f0 @ ! oa-items 8 + i0 @ !
+                    oa-isjump 0 !
+                    oa-tabled 1 !
+                end
+            else
+                oa-tabled 1 !
+            end
+            oa-tabled @ if
+                oa-why 0 !
+                a0 @ n0 @ oa-table
+            end
             oa-isjump @ not if s0 @ f0 @ oa-blob end
         end
         oa-seq oa-seq @ 1 + !
@@ -57030,12 +57154,12 @@ word oa-nops-at
 end
 
 #oa-nops-data [*, var | pad] -> [*]
-# An align's padding in data: one-byte NOPs, as NASM pads a
-# section that is not code (l2c's asm_nop_fill pads it as code).
+# An align's padding in data: as in code (NASM's smartalign pads
+# every section alike; l2c's asm_nop_fill too).
 word oa-nops-data
     with v pad in
-        v @ pad @ oa-room
-        v @ @ v @ 8 + @ + pad @ 0x90 memset_bytes
+        v @ pad @ 8 + oa-room
+        v @ @ v @ 8 + @ + pad @ oa-nops-at
         v @ 8 + dup @ pad @ + !
     end
 end
@@ -57784,7 +57908,11 @@ word oa-patch
                     end
                     ret
                 end
-                s @ 0 < if m @ a @ z @ oa-store ret end
+                # (no label: a number; relative, a jump to that address)
+                s @ 0 < if
+                    k @ 2 == if m @ a @ p @ d @ + - z @ oa-store else m @ a @ z @ oa-store end
+                    ret
+                end
                 s @ oa-addr s @ oa-sym@ 24 + @
                 with sv sf in
                     oa-obj @ not if
@@ -58371,6 +58499,55 @@ word oa-reset
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
     oa-bssn 0 ! oa-bssal 16 ! oa-tal 16 ! oa-dal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
+end
+
+#oa-probe [* | path] -> [*]
+# L2_ASM_PROBE=FILE (a testing switch, as l2c's): each line of FILE, an
+# instruction, encoded at address 0, printed as hex (or "error: WHY").
+word oa-probe
+    file-read
+    with a n in
+        oa-reset
+        a @ a @ n @ +
+        with p e in
+            while p @ e @ < do
+                p @ e @ p @ - 10 oa-chr
+                dup 0 < if drop e @ p @ - end
+                p @ over oa-trim
+                with len la ln in
+                    oa-tb 8 + 0 ! oa-tfx 8 + 0 ! oa-items 8 + 0 ! oa-why 0 !
+                    la @ ln @ oa-instr
+                    oa-why @ 0 == if
+                        oa-pbase oa-tb @ ! oa-paddr 0 ! oa-rvar oa-rt !
+                        0
+                        while dup oa-tfx 8 + @ < do
+                            dup oa-tfx @ + dup @ oa-patch
+                            32 +
+                        end
+                        drop
+                    end
+                    oa-why @ if
+                        1 "error: " write-all 1 oa-why @ dup strlen write-all 1 "\n" write-all
+                    else
+                        # (the line in the byte classes' spare room)
+                        oa-cls @ 384 + 0
+                        while dup oa-tb 8 + @ < over 60 < and do
+                            dup oa-tb @ + c@
+                            with b in
+                                2dup 2 * + b @ 4 shr hex-digit c!
+                                2dup 2 * + 1 + b @ 15 band hex-digit c!
+                            end
+                            1 +
+                        end
+                        2 *
+                        2dup + 10 c!
+                        1 + 1 swap rot swap write-all
+                    end
+                    p p @ len @ + 1 + !
+                end
+            end
+        end
+    end
 end
 
 #oa-free [*] -> [*]
@@ -61081,6 +61258,7 @@ word main
     src-free srcbuf !
     pool-free pool !
     brk -1 !
+    "L2_ASM_PROBE" oa-getenv dup if oa-probe 0 ret end drop
     "syscall" tok-len swap ! tok swap !
     add-word
     dup syscall-entry swap !

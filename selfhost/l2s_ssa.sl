@@ -307,6 +307,41 @@ end
 #c-strncasecmp_all [*, a | b] -> [* | r]
 word c-strncasecmp_all 0x7fffffffffffffff c-strncasecmp end
 
+#c-strrchr [*, s | c] -> [* | p]
+# (0: none).
+word c-strrchr
+    with s c in
+        0 s @
+        begin
+            dup c@ c @ 255 band == if nip dup end
+            dup c@ 0 == if drop ret end
+            1 +
+        again
+    end
+end
+
+#c-isxdigit [* | c] -> [* | flag]
+word c-isxdigit
+    dup c-isdigit swap 32 bor dup 'a' >= swap 'f' <= and or
+end
+
+#c-asm_value [*, equs, term | out] -> [* | ok]
+# A constant term (l2c's asm_value): l2s's oa-value (its equs l2s's).
+word c-asm_value
+    with e t out in
+        t @ dup c-strlen oa-value
+        dup if drop out @ swap ! 1 else nip end
+    end
+end
+
+#c-asm_qualify [*, name | scope] -> [* | s]
+# A label as written (l2s qualifies it when it makes the fixup).
+word c-asm_qualify drop c-str-of-cstr end
+
+#c-asm_resolve [*, enc, name | out] -> [* | 0]
+# (the labels are placed after the code is read)
+word c-asm_resolve 2drop drop 0 end
+
 #c-strchr [*, s | c] -> [* | p]
 # (0: none; the NUL found for c 0).
 word c-strchr
@@ -1859,6 +1894,21 @@ end
 # A line of the output.
 word ssa-say dup c-strlen type nl end
 
+inline :asm c-ready { lea rax, [rel l2s_vars + 0x38b0]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the C world made
+
+#c-world [*] -> [*]
+# The translated code's memory: its stack of struct and array locals, its
+# globals.
+word c-world
+    c-ready @ if ret end
+    c-ready 1 !
+    cstk 8388608 ca-alloc !
+    cglob-init
+end
+
 #ssa-setup [*] -> [*]
 # The C world and l2c's structures made, the effects found by the stack
 # check given (l2c's g_fx_exact), the words called with their arguments in
@@ -1866,8 +1916,7 @@ word ssa-say dup c-strlen type nl end
 word ssa-setup
     ssa-ready @ if ret end
     ssa-ready 1 !
-    cstk 8388608 ca-alloc !
-    cglob-init
+    c-world
     EmitContext.size c-zalloc ssa-ctx swap !
     StrMap.size c-zalloc ssa-dict swap !
     ssa-dict @ strmap_init

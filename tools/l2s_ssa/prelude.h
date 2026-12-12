@@ -305,3 +305,14 @@ void emit_line(FunctionEmitter *builder, const char *line);
 bool ct_word_bare_operator(const Word *word);
 RtMatchPlan *rt_match_plan_of(Dictionary *dict, MatchSpec *spec);
 #define rt_match_plan(d, s) (*rt_match_plan_of(d, s))
+
+/* the own assembler's encoder (main.c's x86 section), as l2s gives it its
+ * world: the labels not yet placed, the numbers and equs l2s's */
+#define UINT64_C(c) c##UL
+typedef struct AsmEncoder AsmEncoder;
+typedef struct AsmEqus AsmEqus;
+bool asm_value(AsmEqus *equs, const char *term, int64_t *out);
+char *asm_qualify(const char *name, const char *scope);
+bool asm_resolve(AsmEncoder *enc, const char *name, int64_t *out);
+int isxdigit(int c);
+char *strrchr(const char *s, int c);

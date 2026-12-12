@@ -6,6 +6,21 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The own assembler of l2c and l2s encodes every x86-64 instruction nasm 2.16 takes in
+  64-bit mode (SSE through AVX-512 with masks, broadcasts and rounding, x87, MMX, system
+  and segment registers, VSIB, the prefixes): what the hand-written encoder does not
+  cover is matched and encoded from nasm's own instruction table as nasm matches and
+  encodes it. `tools/gen_x86_table.py` turns nasm's `insns.dat` into the table main.c
+  carries; l2s carries the encoder translated from main.c by `tools/gen_l2s_ssa.py`.
+  `tools/test_x86_encoder.py` encodes every template of the table (about 71,000
+  instructions with register, memory, immediate and EVEX operands, and 15,000 random
+  ones of the kinds the compilers write) with the compiler and with nasm and requires
+  the same bytes; both compilers give them.
+- The own assembler is l2c's default backend, as it is l2s's: `--backend nasm` (or
+  `L2_BACKEND=nasm`) asks for nasm and ld, `--debug` builds still use them, and the
+  `[info] backend native: ...; using nasm` line is printed only when a backend was asked
+  for. A native build is up to date when its assembly is unchanged, as a nasm build is.
+  A `global` that is never defined is left out of an object, as nasm leaves it.
 - `selfhost/`: compilers of subsets of L2 written in those subsets, which compile
   themselves to the same text (`tools/test_selfhost.py`). `l2s_min.sl` is the smallest
   (definitions, `:asm` words, `if`/`else`, `while`, integers, strings, comments; no

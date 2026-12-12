@@ -33180,7 +33180,7 @@ typedef struct {
 typedef struct {
     char kind;                 /* 'i' instruction, 'd' data, 'a' align, 'l' label, 's' space */
     char *text;
-    char mnemonic[16];
+    char mnemonic[24];
     AsmOp ops[3];
     int nops;
     char prefixes[4][8];
@@ -33194,6 +33194,13 @@ typedef struct {
     char *name;                /* a label's name; "align" or "alignb" for an alignment */
     bool long_jump;
     int64_t seq;               /* its place in the source (all sections), as NASM reads it */
+    /* an instruction: its label scope and `default rel` (as it was read);
+     * table: encoded from NASM's instruction table, not by the hand-written
+     * cases; x86: its operands as NASM reads them (once read) */
+    const char *scope;
+    bool default_rel;
+    bool table;
+    struct X86Insn *x86;
 } AsmItem;
 
 static int64_t g_asm_item_seq = 0;
@@ -33202,9 +33209,13 @@ static int64_t g_asm_item_seq = 0;
 
 typedef struct { AsmItem *data; size_t len, cap; } AsmItemVec;
 
+typedef struct { char **keys; int64_t *values; size_t len, cap; } AsmEqus;
+
 typedef struct {
     AsmItemVec text, data, bss;
     StrVec globals, externs;
+    AsmEqus equs;
+    StrVec scopes;             /* the label scopes the instructions point to */
     /* each global's ELF st_info (binding and type): global, weak with
      * NAME:weak, a function's with NAME:function, an object's with
      * NAME:data or NAME:object; parallel to globals */
@@ -33229,7 +33240,11 @@ static const char *const asm_gpr_names[8][4] = {
     {"rsp", "esp", "sp", "spl"}, {"rbp", "ebp", "bp", "bpl"}, {"rsi", "esi", "si", "sil"}, {"rdi", "edi", "di", "dil"},
 };
 
-/* A register's kind ('r', 'h', 'x'), number and size, or false. */
+static int x86_register(const char *name);
+
+/* A register's kind ('r', 'h', 'x'), number and size, or false; another
+ * register NASM knows (ymm0, k1, st0, fs, cr0, xmm16 ...) is kind 'R' with
+ * its index in the table encoder's registers as the number. */
 static bool asm_register(const char *name, char *kind, int *num, int *size) {
     char low[16];
     size_t n = strlen(name);
@@ -33278,6 +33293,13 @@ static bool asm_register(const char *name, char *kind, int *num, int *size) {
             *size = 16;
             return true;
         }
+    }
+    int other = x86_register(low);
+    if (other >= 0) {
+        *kind = 'R';
+        *num = other;
+        *size = 0;
+        return true;
     }
     return false;
 }
@@ -33363,8 +33385,6 @@ static bool asm_int(const char *text, int64_t *out) {
     *out = neg ? (int64_t)(0 - v) : (int64_t)v;
     return true;
 }
-
-typedef struct { char **keys; int64_t *values; size_t len, cap; } AsmEqus;
 
 static bool asm_equ_get(AsmEqus *equs, const char *name, int64_t *out) {
     for (size_t i = 0; i < equs->len; i++) {
@@ -33526,8 +33546,11 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             t = rest;
             continue;
         }
-        if (!strcmp(word, "short") || !strcmp(word, "near") || !strcmp(word, "strict") || !strcmp(word, "ptr")
-            || !strcmp(word, "abs")) {
+        if (!strcmp(word, "short") || !strcmp(word, "near") || !strcmp(word, "far") || !strcmp(word, "strict")
+            || !strcmp(word, "to") || !strcmp(word, "yword") || !strcmp(word, "zword")) {
+            own_asm_fail("%s", raw);              /* (the table encoder's) */
+        }
+        if (!strcmp(word, "ptr") || !strcmp(word, "abs")) {
             t = rest;
             continue;
         }
@@ -33574,7 +33597,8 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
                     reg = b;
                     scale = a;
                 }
-                if (asm_register(reg, &rk, &rn, &rs) && rk == 'r') {
+                if (asm_register(reg, &rk, &rn, &rs)) {
+                    if (rk != 'r' || rs != 8) own_asm_fail("index %s", raw);
                     int64_t s;
                     if (!asm_value(equs, scale, &s) || !(s == 1 || s == 2 || s == 3 || s == 4 || s == 5 || s == 8 || s == 9)
                         || signs[i] < 0 || op.index >= 0) {
@@ -33589,7 +33613,8 @@ static AsmOp asm_parse_operand(const char *raw, AsmEqus *equs, const char *scope
             }
             char rk;
             int rn, rs;
-            if (asm_register(low, &rk, &rn, &rs) && rk == 'r' && rs == 8) {
+            if (asm_register(low, &rk, &rn, &rs)) {
+                if (rk != 'r' || rs != 8) own_asm_fail("register %s in an address", low);
                 if (signs[i] < 0) own_asm_fail("negative register in %s", raw);
                 if (op.base < 0) op.base = rn;
                 else if (op.index < 0) op.index = rn;
@@ -33683,10 +33708,16 @@ static char *asm_strip_comment(const char *line) {
     return str_dup(line);
 }
 
+static bool asm_hand_mnemonic(const char *m);
+static bool asm_is_jump(const char *m);
+static void asm_read_table_item(AsmItem *item, const char *line, AsmEqus *equs);
+
 static AsmItem asm_parse_instruction(const char *line, AsmEqus *equs, const char *scope, bool default_rel) {
     AsmItem item;
     memset(&item, 0, sizeof item);
     item.kind = 'i';
+    item.scope = scope;
+    item.default_rel = default_rel;
     const char *p = line;
     for (;;) {
         const char *space = strchr(p, ' ');
@@ -33716,15 +33747,43 @@ static AsmItem asm_parse_instruction(const char *line, AsmEqus *equs, const char
     if (ml >= sizeof item.mnemonic) own_asm_fail("instruction %s", line);
     for (size_t i = 0; i < ml; i++) item.mnemonic[i] = (char)tolower((unsigned char)p[i]);
     item.mnemonic[ml] = 0;
-    if (space) {
-        char *parts[3];
-        size_t n = asm_split_operands(space + 1, parts, 3);
-        for (size_t i = 0; i < n; i++) {
-            item.ops[i] = asm_parse_operand(parts[i], equs, scope, default_rel);
-            free(parts[i]);
+    bool table = !asm_hand_mnemonic(item.mnemonic);
+    if (space && !table) {
+        char *parts[6];
+        size_t n = asm_split_operands(space + 1, parts, 6);
+        if (n > 3) {
+            table = true;
+        } else {
+            /* (an operand the hand-written cases do not read is the table's) */
+            jmp_buf guard;
+            jmp_buf *outer = g_own_asm_fail;
+            g_own_asm_fail = &guard;
+            if (setjmp(guard) == 0) {
+                for (size_t i = 0; i < n; i++) {
+                    item.ops[i] = asm_parse_operand(parts[i], equs, scope, default_rel);
+                    if (item.ops[i].kind == 'R') table = true;
+                }
+            } else {
+                table = true;
+            }
+            g_own_asm_fail = outer;
+            item.nops = (int)n;
+            /* the forms the hand-written cases do not encode as NASM does: a
+             * sized immediate, a 16-bit push or pop, a jump to a number, loop
+             * with a count register */
+            const char *m = item.mnemonic;
+            bool jump = asm_is_jump(m) || !strcmp(m, "call") || !strcmp(m, "loop") || !strcmp(m, "jrcxz");
+            for (int i = 0; i < item.nops; i++) {
+                AsmOp *op = &item.ops[i];
+                if (op->kind == 'i' && op->strict) table = true;
+                if ((!strcmp(m, "push") || !strcmp(m, "pop")) && op->size == 2) table = true;
+                if (jump && op->kind == 'i' && !op->symbol) table = true;
+            }
+            if ((!strcmp(m, "loop") || !strcmp(m, "jrcxz")) && item.nops != 1) table = true;
         }
-        item.nops = (int)n;
+        for (size_t i = 0; i < n; i++) free(parts[i]);
     }
+    if (table) asm_read_table_item(&item, line, equs);
     return item;
 }
 
@@ -33806,6 +33865,8 @@ static bool asm_label_start(const char *line, size_t *len) {
 /* The program an emitted NASM text describes (as parse_nasm_module). */
 static void asm_parse_module(const char *text, AsmModule *mod) {
     memset(mod, 0, sizeof *mod);
+    StrMap labels;          /* the labels defined (one defined twice is nasm's to judge) */
+    strmap_init(&labels);
     StrVec lines;
     VEC_INIT(&lines);
     StrVec def_names, def_values;
@@ -33974,13 +34035,15 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             int rn, rs;
             if (!asm_register(name, &rk, &rn, &rs)) {
                 if (name[0] != '.') {
-                    free(scope);
+                    VEC_PUSH(&mod->scopes, scope);
                     scope = str_dup(name);
                 }
                 AsmItem label;
                 memset(&label, 0, sizeof label);
                 label.kind = 'l';
                 label.name = asm_qualify(name, scope);
+                if (strmap_has(&labels, label.name)) own_asm_fail("the label %s is defined twice", label.name);
+                strmap_set(&labels, label.name, (void *)1);
                 ASM_PUSH_ITEM(current, label);
                 rest = line + nl + 1;
                 while (*rest == ' ' || *rest == '\t') rest++;
@@ -33998,13 +34061,15 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 if (strncasecmp(q, directives[d], dl) == 0 && (!q[dl] || isspace((unsigned char)q[dl]))) {
                     char *name = ct_strndup(line, nl);
                     if (name[0] != '.') {
-                        free(scope);
+                        VEC_PUSH(&mod->scopes, scope);
                         scope = str_dup(name);
                     }
                     AsmItem label;
                     memset(&label, 0, sizeof label);
                     label.kind = 'l';
                     label.name = asm_qualify(name, scope);
+                    if (strmap_has(&labels, label.name)) own_asm_fail("the label %s is defined twice", label.name);
+                    strmap_set(&labels, label.name, (void *)1);
                     ASM_PUSH_ITEM(current, label);
                     free(name);
                     rest = q;
@@ -34108,7 +34173,9 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
         if (current != &mod->text) own_asm_fail("instruction outside .text: %s", rest);
         for (int64_t r = 0; r < repeat; r++) ASM_PUSH_ITEM(current, asm_parse_instruction(rest, &equs, scope, default_rel));
     }
-    free(scope);
+    VEC_PUSH(&mod->scopes, scope);
+    mod->equs = equs;
+    strmap_free_keys(&labels);
     for (size_t i = 0; i < lines.len; i++) free(lines.data[i]);
     VEC_FREE(&lines);
 }
@@ -34120,6 +34187,7 @@ typedef struct { unsigned char b[32]; size_t n; } AsmBytes;
 typedef struct {
     StrMap *symbols;           /* label -> address + 1 (0: not placed) */
     StrMap *overrides;         /* label -> address + 1 in place of its own (or NULL) */
+    AsmEqus *equs;             /* the module's equ constants (or NULL) */
 } AsmEncoder;
 
 static void ab_put(AsmBytes *out, const unsigned char *p, size_t n) {
@@ -34323,7 +34391,10228 @@ static bool asm_is_jump(const char *m) {
     return !strcmp(m, "jmp") || (m[0] == 'j' && asm_condition(m + 1) >= 0);
 }
 
-static AsmBytes asm_encode_native(AsmEncoder *enc, AsmItem *item, int64_t addr) {
+/* ---- x86-64 instruction table (tools/gen_x86_table.py; do not edit) ---- */
+/*
+ * Derived from NASM's x86/insns.dat (NASM 2.16.03):
+ *   Copyright 1996-2024 The NASM Authors - All Rights Reserved
+ *   See the file AUTHORS included with the NASM distribution for
+ *   the specific copyright holders.
+ *
+ *   Redistribution and use in source and binary forms, with or without
+ *   modification, are permitted provided that the following
+ *   conditions are met:
+ *
+ *   * Redistributions of source code must retain the above copyright
+ *     notice, this list of conditions and the following disclaimer.
+ *   * Redistributions in binary form must reproduce the above
+ *     copyright notice, this list of conditions and the following
+ *     disclaimer in the documentation and/or other materials provided
+ *     with the distribution.
+ *
+ *     THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ *     CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ *     INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ *     MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ *     DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+ *     CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ *     SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ *     NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ *     LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ *     HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ *     CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ *     OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+ *     EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+#define X86_REGISTER UINT64_C(0x1)
+#define X86_IMMEDIATE UINT64_C(0x2)
+#define X86_REGMEM UINT64_C(0x4)
+#define X86_MEMORY UINT64_C(0xc)
+#define X86_MEMORY_ANY UINT64_C(0x101f90c)
+#define X86_MEM_OFFS UINT64_C(0x8000c)
+#define X86_IP_REL UINT64_C(0x10000c)
+#define X86_XMEM UINT64_C(0x20000c)
+#define X86_YMEM UINT64_C(0x40000c)
+#define X86_ZMEM UINT64_C(0x80000c)
+#define X86_SIZE_MASK UINT64_C(0xffe00000000)
+#define X86_SIZE_SHIFT UINT64_C(0x21)
+#define X86_BITS8 UINT64_C(0x200000000)
+#define X86_BITS16 UINT64_C(0x400000000)
+#define X86_BITS32 UINT64_C(0x800000000)
+#define X86_BITS64 UINT64_C(0x1000000000)
+#define X86_BITS80 UINT64_C(0x2000000000)
+#define X86_BITS128 UINT64_C(0x4000000000)
+#define X86_BITS256 UINT64_C(0x8000000000)
+#define X86_BITS512 UINT64_C(0x10000000000)
+#define X86_FAR UINT64_C(0x20000000000)
+#define X86_NEAR UINT64_C(0x40000000000)
+#define X86_SHORT UINT64_C(0x80000000000)
+#define X86_TO UINT64_C(0x10)
+#define X86_COLON UINT64_C(0x20)
+#define X86_STRICT UINT64_C(0x40)
+#define X86_REGSET_MASK UINT64_C(0x1f00000000000)
+#define X86_REG_EA UINT64_C(0x5)
+#define X86_REG_GPR UINT64_C(0x105)
+#define X86_REG8 UINT64_C(0x200000105)
+#define X86_REG16 UINT64_C(0x400000105)
+#define X86_REG32 UINT64_C(0x800000105)
+#define X86_REG64 UINT64_C(0x1000000105)
+#define X86_REG_HIGH UINT64_C(0x200c00105)
+#define X86_XMMREG UINT64_C(0x1005)
+#define X86_YMMREG UINT64_C(0x2005)
+#define X86_ZMMREG UINT64_C(0x4005)
+#define X86_UNITY UINT64_C(0x40002)
+#define X86_SBYTEWORD UINT64_C(0x80002)
+#define X86_SBYTEDWORD UINT64_C(0x100002)
+#define X86_SDWORD UINT64_C(0x200002)
+#define X86_UDWORD UINT64_C(0x400002)
+#define X86_REG_SREG UINT64_C(0x400000201)
+#define X86_OPMASK_MASK UINT64_C(0xf)
+#define X86_Z_MASK UINT64_C(0x10)
+#define X86_BRDCAST_MASK UINT64_C(0x20)
+#define X86_STATICRND_MASK UINT64_C(0x40)
+#define X86_SAE_MASK UINT64_C(0x80)
+#define X86_BRSIZE_MASK UINT64_C(0xf00)
+#define X86_BRSIZE_SHIFT UINT64_C(0x8)
+#define X86_BRNUM_MASK UINT64_C(0x7000)
+#define X86_BRNUM_SHIFT UINT64_C(0xc)
+#define X86_BR_BITS16 UINT64_C(0x200)
+#define X86_BR_BITS32 UINT64_C(0x400)
+#define X86_BR_BITS64 UINT64_C(0x800)
+/* one register a line: name, opflags (hex), number */
+static const char *const x86_reg_text =
+    "al 200080105 0\n"
+    "ah 200c00105 4\n"
+    "ax 400080105 0\n"
+    "eax 800080105 0\n"
+    "rax 1000080105 0\n"
+    "bl 200800105 3\n"
+    "bh 200c00105 7\n"
+    "bx 400800105 3\n"
+    "ebx 800800105 3\n"
+    "rbx 1000800105 3\n"
+    "cl 200900105 1\n"
+    "ch 200c00105 5\n"
+    "cx 400900105 1\n"
+    "ecx 800900105 1\n"
+    "rcx 1000900105 1\n"
+    "dl 200a00105 2\n"
+    "dh 200c00105 6\n"
+    "dx 400a00105 2\n"
+    "edx 800a00105 2\n"
+    "rdx 1000a00105 2\n"
+    "spl 200800105 4\n"
+    "sp 400800105 4\n"
+    "esp 800800105 4\n"
+    "rsp 1000800105 4\n"
+    "bpl 200800105 5\n"
+    "bp 400800105 5\n"
+    "ebp 800800105 5\n"
+    "rbp 1000800105 5\n"
+    "sil 200800105 6\n"
+    "si 400800105 6\n"
+    "esi 800800105 6\n"
+    "rsi 1000800105 6\n"
+    "dil 200800105 7\n"
+    "di 400800105 7\n"
+    "edi 800800105 7\n"
+    "rdi 1000800105 7\n"
+    "r8b 200800105 8\n"
+    "r9b 200800105 9\n"
+    "r10b 200800105 10\n"
+    "r11b 200800105 11\n"
+    "r12b 200800105 12\n"
+    "r13b 200800105 13\n"
+    "r14b 200800105 14\n"
+    "r15b 200800105 15\n"
+    "r8w 400800105 8\n"
+    "r9w 400800105 9\n"
+    "r10w 400800105 10\n"
+    "r11w 400800105 11\n"
+    "r12w 400800105 12\n"
+    "r13w 400800105 13\n"
+    "r14w 400800105 14\n"
+    "r15w 400800105 15\n"
+    "r8d 800800105 8\n"
+    "r9d 800800105 9\n"
+    "r10d 800800105 10\n"
+    "r11d 800800105 11\n"
+    "r12d 800800105 12\n"
+    "r13d 800800105 13\n"
+    "r14d 800800105 14\n"
+    "r15d 800800105 15\n"
+    "r8 1000800105 8\n"
+    "r9 1000800105 9\n"
+    "r10 1000800105 10\n"
+    "r11 1000800105 11\n"
+    "r12 1000800105 12\n"
+    "r13 1000800105 13\n"
+    "r14 1000800105 14\n"
+    "r15 1000800105 15\n"
+    "es 400140201 0\n"
+    "cs 400180201 1\n"
+    "ss 400240201 2\n"
+    "ds 400280201 3\n"
+    "fs 400440201 4\n"
+    "gs 400480201 5\n"
+    "segr6 400800201 6\n"
+    "segr7 400800201 7\n"
+    "cr0 800080081 0\n"
+    "cr1 800080081 1\n"
+    "cr2 800080081 2\n"
+    "cr3 800080081 3\n"
+    "cr4 800080081 4\n"
+    "cr5 800080081 5\n"
+    "cr6 800080081 6\n"
+    "cr7 800080081 7\n"
+    "cr8 800080081 8\n"
+    "cr9 800080081 9\n"
+    "cr10 800080081 10\n"
+    "cr11 800080081 11\n"
+    "cr12 800080081 12\n"
+    "cr13 800080081 13\n"
+    "cr14 800080081 14\n"
+    "cr15 800080081 15\n"
+    "dr0 800100081 0\n"
+    "dr1 800100081 1\n"
+    "dr2 800100081 2\n"
+    "dr3 800100081 3\n"
+    "dr4 800100081 4\n"
+    "dr5 800100081 5\n"
+    "dr6 800100081 6\n"
+    "dr7 800100081 7\n"
+    "dr8 800100081 8\n"
+    "dr9 800100081 9\n"
+    "dr10 800100081 10\n"
+    "dr11 800100081 11\n"
+    "dr12 800100081 12\n"
+    "dr13 800100081 13\n"
+    "dr14 800100081 14\n"
+    "dr15 800100081 15\n"
+    "tr0 800200081 0\n"
+    "tr1 800200081 1\n"
+    "tr2 800200081 2\n"
+    "tr3 800200081 3\n"
+    "tr4 800200081 4\n"
+    "tr5 800200081 5\n"
+    "tr6 800200081 6\n"
+    "tr7 800200081 7\n"
+    "st0 80401 0\n"
+    "st1 401 1\n"
+    "st2 401 2\n"
+    "st3 401 3\n"
+    "st4 401 4\n"
+    "st5 401 5\n"
+    "st6 401 6\n"
+    "st7 401 7\n"
+    "mm0 805 0\n"
+    "mm1 805 1\n"
+    "mm2 805 2\n"
+    "mm3 805 3\n"
+    "mm4 805 4\n"
+    "mm5 805 5\n"
+    "mm6 805 6\n"
+    "mm7 805 7\n"
+    "xmm0 1081005 0\n"
+    "xmm1 1001005 1\n"
+    "xmm2 1001005 2\n"
+    "xmm3 1001005 3\n"
+    "xmm4 1001005 4\n"
+    "xmm5 1001005 5\n"
+    "xmm6 1001005 6\n"
+    "xmm7 1001005 7\n"
+    "xmm8 1001005 8\n"
+    "xmm9 1001005 9\n"
+    "xmm10 1001005 10\n"
+    "xmm11 1001005 11\n"
+    "xmm12 1001005 12\n"
+    "xmm13 1001005 13\n"
+    "xmm14 1001005 14\n"
+    "xmm15 1001005 15\n"
+    "xmm16 1005 16\n"
+    "xmm17 1005 17\n"
+    "xmm18 1005 18\n"
+    "xmm19 1005 19\n"
+    "xmm20 1005 20\n"
+    "xmm21 1005 21\n"
+    "xmm22 1005 22\n"
+    "xmm23 1005 23\n"
+    "xmm24 1005 24\n"
+    "xmm25 1005 25\n"
+    "xmm26 1005 26\n"
+    "xmm27 1005 27\n"
+    "xmm28 1005 28\n"
+    "xmm29 1005 29\n"
+    "xmm30 1005 30\n"
+    "xmm31 1005 31\n"
+    "ymm0 1082005 0\n"
+    "ymm1 1002005 1\n"
+    "ymm2 1002005 2\n"
+    "ymm3 1002005 3\n"
+    "ymm4 1002005 4\n"
+    "ymm5 1002005 5\n"
+    "ymm6 1002005 6\n"
+    "ymm7 1002005 7\n"
+    "ymm8 1002005 8\n"
+    "ymm9 1002005 9\n"
+    "ymm10 1002005 10\n"
+    "ymm11 1002005 11\n"
+    "ymm12 1002005 12\n"
+    "ymm13 1002005 13\n"
+    "ymm14 1002005 14\n"
+    "ymm15 1002005 15\n"
+    "ymm16 2005 16\n"
+    "ymm17 2005 17\n"
+    "ymm18 2005 18\n"
+    "ymm19 2005 19\n"
+    "ymm20 2005 20\n"
+    "ymm21 2005 21\n"
+    "ymm22 2005 22\n"
+    "ymm23 2005 23\n"
+    "ymm24 2005 24\n"
+    "ymm25 2005 25\n"
+    "ymm26 2005 26\n"
+    "ymm27 2005 27\n"
+    "ymm28 2005 28\n"
+    "ymm29 2005 29\n"
+    "ymm30 2005 30\n"
+    "ymm31 2005 31\n"
+    "zmm0 1084005 0\n"
+    "zmm1 1004005 1\n"
+    "zmm2 1004005 2\n"
+    "zmm3 1004005 3\n"
+    "zmm4 1004005 4\n"
+    "zmm5 1004005 5\n"
+    "zmm6 1004005 6\n"
+    "zmm7 1004005 7\n"
+    "zmm8 1004005 8\n"
+    "zmm9 1004005 9\n"
+    "zmm10 1004005 10\n"
+    "zmm11 1004005 11\n"
+    "zmm12 1004005 12\n"
+    "zmm13 1004005 13\n"
+    "zmm14 1004005 14\n"
+    "zmm15 1004005 15\n"
+    "zmm16 4005 16\n"
+    "zmm17 4005 17\n"
+    "zmm18 4005 18\n"
+    "zmm19 4005 19\n"
+    "zmm20 4005 20\n"
+    "zmm21 4005 21\n"
+    "zmm22 4005 22\n"
+    "zmm23 4005 23\n"
+    "zmm24 4005 24\n"
+    "zmm25 4005 25\n"
+    "zmm26 4005 26\n"
+    "zmm27 4005 27\n"
+    "zmm28 4005 28\n"
+    "zmm29 4005 29\n"
+    "zmm30 4005 30\n"
+    "zmm31 4005 31\n"
+    "tmm0 20005 0\n"
+    "tmm1 20005 1\n"
+    "tmm2 20005 2\n"
+    "tmm3 20005 3\n"
+    "tmm4 20005 4\n"
+    "tmm5 20005 5\n"
+    "tmm6 20005 6\n"
+    "tmm7 20005 7\n"
+    "k0 88005 0\n"
+    "k1 8005 1\n"
+    "k2 8005 2\n"
+    "k3 8005 3\n"
+    "k4 8005 4\n"
+    "k5 8005 5\n"
+    "k6 8005 6\n"
+    "k7 8005 7\n"
+    "bnd0 10005 0\n"
+    "bnd1 10005 1\n"
+    "bnd2 10005 2\n"
+    "bnd3 10005 3\n"
+    ;
+/* one template a line: mnemonic, operand count, opflags..., decoflags...,
+ * iflags, NASM's bytecode (all hex) */
+static const char *const x86_table_text =
+    "adc 2 c 200000105 0 0 1000001 bb011041\n"
+    "adc 2 200000105 200000105 0 0 0 011041\n"
+    "adc 2 c 400000105 0 0 1000001 bbd0011141\n"
+    "adc 2 400000105 400000105 0 0 0 d0011141\n"
+    "adc 2 c 800000105 0 0 1000001 bbd1011141\n"
+    "adc 2 800000105 800000105 0 0 0 d1011141\n"
+    "adc 2 c 1000000105 0 0 1008001 bbd4011141\n"
+    "adc 2 1000000105 1000000105 0 0 8000 d4011141\n"
+    "adc 2 200000105 c 0 0 1 011248\n"
+    "adc 2 200000105 200000105 0 0 0 011248\n"
+    "adc 2 400000105 c 0 0 1 d0011348\n"
+    "adc 2 400000105 400000105 0 0 0 d0011348\n"
+    "adc 2 800000105 c 0 0 1 d1011348\n"
+    "adc 2 800000105 800000105 0 0 0 d1011348\n"
+    "adc 2 1000000105 c 0 0 8001 d4011348\n"
+    "adc 2 1000000105 1000000105 0 0 8000 d4011348\n"
+    "adc 2 400000104 200000002 0 0 1000000 bbd0018382bd\n"
+    "adc 2 800000104 200000002 0 0 1000000 bbd1018382bd\n"
+    "adc 2 1000000104 200000002 0 0 1008000 bbd4018382bd\n"
+    "adc 2 200080105 2 0 0 1 011411\n"
+    "adc 2 400080105 80002 0 0 1 d0018382bd\n"
+    "adc 2 400080105 2 0 0 1 d0011519\n"
+    "adc 2 800080105 100002 0 0 1 d1018382bd\n"
+    "adc 2 800080105 2 0 0 1 d1011521\n"
+    "adc 2 1000080105 100002 0 0 8001 d4018382bd\n"
+    "adc 2 1000080105 2 0 0 8001 d40115ad\n"
+    "adc 2 200000104 2 0 0 1000001 bb01808211\n"
+    "adc 2 400000104 80002 0 0 1000001 bbd0018382bd\n"
+    "adc 2 400000104 2 0 0 1000001 bbd001818219\n"
+    "adc 2 800000104 100002 0 0 1000001 bbd1018382bd\n"
+    "adc 2 800000104 2 0 0 1000001 bbd101818221\n"
+    "adc 2 1000000104 100002 0 0 1008001 bbd4018382bd\n"
+    "adc 2 1000000104 2 0 0 1008001 bbd4018182ad\n"
+    "adc 2 c 200000002 0 0 1000001 bb01808211\n"
+    "adc 2 c 400080002 0 0 1000001 bbd0018382bd\n"
+    "adc 2 c 400000002 0 0 1000001 bbd001818219\n"
+    "adc 2 c 800100002 0 0 1000001 bbd1018382bd\n"
+    "adc 2 c 800000002 0 0 1000001 bbd101818221\n"
+    "add 2 c 200000105 0 0 1000001 bb010041\n"
+    "add 2 200000105 200000105 0 0 0 010041\n"
+    "add 2 c 400000105 0 0 1000001 bbd0010141\n"
+    "add 2 400000105 400000105 0 0 0 d0010141\n"
+    "add 2 c 800000105 0 0 1000001 bbd1010141\n"
+    "add 2 800000105 800000105 0 0 0 d1010141\n"
+    "add 2 c 1000000105 0 0 1008001 bbd4010141\n"
+    "add 2 1000000105 1000000105 0 0 8000 d4010141\n"
+    "add 2 200000105 c 0 0 1 010248\n"
+    "add 2 200000105 200000105 0 0 0 010248\n"
+    "add 2 400000105 c 0 0 1 d0010348\n"
+    "add 2 400000105 400000105 0 0 0 d0010348\n"
+    "add 2 800000105 c 0 0 1 d1010348\n"
+    "add 2 800000105 800000105 0 0 0 d1010348\n"
+    "add 2 1000000105 c 0 0 8001 d4010348\n"
+    "add 2 1000000105 1000000105 0 0 8000 d4010348\n"
+    "add 2 400000104 200000002 0 0 1000000 bbd0018380bd\n"
+    "add 2 800000104 200000002 0 0 1000000 bbd1018380bd\n"
+    "add 2 1000000104 200000002 0 0 1008000 bbd4018380bd\n"
+    "add 2 200080105 2 0 0 1 010411\n"
+    "add 2 400080105 80002 0 0 1 d0018380bd\n"
+    "add 2 400080105 2 0 0 1 d0010519\n"
+    "add 2 800080105 100002 0 0 1 d1018380bd\n"
+    "add 2 800080105 2 0 0 1 d1010521\n"
+    "add 2 1000080105 100002 0 0 8001 d4018380bd\n"
+    "add 2 1000080105 2 0 0 8001 d40105ad\n"
+    "add 2 200000104 2 0 0 1000001 bb01808011\n"
+    "add 2 400000104 80002 0 0 1000001 bbd0018380bd\n"
+    "add 2 400000104 2 0 0 1000001 bbd001818019\n"
+    "add 2 800000104 100002 0 0 1000001 bbd1018380bd\n"
+    "add 2 800000104 2 0 0 1000001 bbd101818021\n"
+    "add 2 1000000104 100002 0 0 1008001 bbd4018380bd\n"
+    "add 2 1000000104 2 0 0 1008001 bbd4018180ad\n"
+    "add 2 c 200000002 0 0 1000001 bb01808011\n"
+    "add 2 c 400080002 0 0 1000001 bbd0018380bd\n"
+    "add 2 c 400000002 0 0 1000001 bbd001818019\n"
+    "add 2 c 800100002 0 0 1000001 bbd1018380bd\n"
+    "add 2 c 800000002 0 0 1000001 bbd101818021\n"
+    "and 2 c 200000105 0 0 1000001 bb012041\n"
+    "and 2 200000105 200000105 0 0 0 012041\n"
+    "and 2 c 400000105 0 0 1000001 bbd0012141\n"
+    "and 2 400000105 400000105 0 0 0 d0012141\n"
+    "and 2 c 800000105 0 0 1000001 bbd1012141\n"
+    "and 2 800000105 800000105 0 0 0 d1012141\n"
+    "and 2 c 1000000105 0 0 1008001 bbd4012141\n"
+    "and 2 1000000105 1000000105 0 0 8000 d4012141\n"
+    "and 2 200000105 c 0 0 1 012248\n"
+    "and 2 200000105 200000105 0 0 0 012248\n"
+    "and 2 400000105 c 0 0 1 d0012348\n"
+    "and 2 400000105 400000105 0 0 0 d0012348\n"
+    "and 2 800000105 c 0 0 1 d1012348\n"
+    "and 2 800000105 800000105 0 0 0 d1012348\n"
+    "and 2 1000000105 c 0 0 8001 d4012348\n"
+    "and 2 1000000105 1000000105 0 0 8000 d4012348\n"
+    "and 2 400000104 200000002 0 0 1000000 bbd0018384bd\n"
+    "and 2 800000104 200000002 0 0 1000000 bbd1018384bd\n"
+    "and 2 1000000104 200000002 0 0 1008000 bbd4018384bd\n"
+    "and 2 200080105 2 0 0 1 012411\n"
+    "and 2 400080105 80002 0 0 1 d0018384bd\n"
+    "and 2 400080105 2 0 0 1 d0012519\n"
+    "and 2 800080105 100002 0 0 1 d1018384bd\n"
+    "and 2 800080105 2 0 0 1 d1012521\n"
+    "and 2 1000080105 100002 0 0 8001 d4018384bd\n"
+    "and 2 1000080105 2 0 0 8001 d40125ad\n"
+    "and 2 200000104 2 0 0 1000001 bb01808411\n"
+    "and 2 400000104 80002 0 0 1000001 bbd0018384bd\n"
+    "and 2 400000104 2 0 0 1000001 bbd001818419\n"
+    "and 2 800000104 100002 0 0 1000001 bbd1018384bd\n"
+    "and 2 800000104 2 0 0 1000001 bbd101818421\n"
+    "and 2 1000000104 100002 0 0 1008001 bbd4018384bd\n"
+    "and 2 1000000104 2 0 0 1008001 bbd4018184ad\n"
+    "and 2 c 200000002 0 0 1000001 bb01808411\n"
+    "and 2 c 400080002 0 0 1000001 bbd0018384bd\n"
+    "and 2 c 400000002 0 0 1000001 bbd001818419\n"
+    "and 2 c 800100002 0 0 1000001 bbd1018384bd\n"
+    "and 2 c 800000002 0 0 1000001 bbd101818421\n"
+    "bb0_reset 0 0 020f3a\n"
+    "bb1_reset 0 0 020f3b\n"
+    "bsf 2 400000105 c 0 0 1 d0d6020fbc48\n"
+    "bsf 2 400000105 400000105 0 0 0 d0d6020fbc48\n"
+    "bsf 2 800000105 c 0 0 1 d1d6020fbc48\n"
+    "bsf 2 800000105 800000105 0 0 0 d1d6020fbc48\n"
+    "bsf 2 1000000105 c 0 0 8001 d4d6020fbc48\n"
+    "bsf 2 1000000105 1000000105 0 0 8000 d4d6020fbc48\n"
+    "bsr 2 400000105 c 0 0 1 d0d6020fbd48\n"
+    "bsr 2 400000105 400000105 0 0 0 d0d6020fbd48\n"
+    "bsr 2 800000105 c 0 0 1 d1d6020fbd48\n"
+    "bsr 2 800000105 800000105 0 0 0 d1d6020fbd48\n"
+    "bsr 2 1000000105 c 0 0 8001 d4d6020fbd48\n"
+    "bsr 2 1000000105 1000000105 0 0 8000 d4d6020fbd48\n"
+    "bswap 1 800000105 0 0 d1010f08c8\n"
+    "bswap 1 1000000105 0 8000 d4010f08c8\n"
+    "bt 2 c 400000105 0 0 1 d0020fa341\n"
+    "bt 2 400000105 400000105 0 0 0 d0020fa341\n"
+    "bt 2 c 800000105 0 0 1 d1020fa341\n"
+    "bt 2 800000105 800000105 0 0 0 d1020fa341\n"
+    "bt 2 c 1000000105 0 0 8001 d4020fa341\n"
+    "bt 2 1000000105 1000000105 0 0 8000 d4020fa341\n"
+    "bt 2 400000104 200000002 0 0 0 d0020fba8415\n"
+    "bt 2 800000104 200000002 0 0 0 d1020fba8415\n"
+    "bt 2 1000000104 200000002 0 0 8000 d4020fba8415\n"
+    "btc 2 c 400000105 0 0 1000001 bbd0020fbb41\n"
+    "btc 2 400000105 400000105 0 0 0 d0020fbb41\n"
+    "btc 2 c 800000105 0 0 1000001 bbd1020fbb41\n"
+    "btc 2 800000105 800000105 0 0 0 d1020fbb41\n"
+    "btc 2 c 1000000105 0 0 1008001 bbd4020fbb41\n"
+    "btc 2 1000000105 1000000105 0 0 8000 d4020fbb41\n"
+    "btc 2 400000104 200000002 0 0 1000000 bbd0020fba8715\n"
+    "btc 2 800000104 200000002 0 0 1000000 bbd1020fba8715\n"
+    "btc 2 1000000104 200000002 0 0 1008000 bbd4020fba8715\n"
+    "btr 2 c 400000105 0 0 1000001 bbd0020fb341\n"
+    "btr 2 400000105 400000105 0 0 0 d0020fb341\n"
+    "btr 2 c 800000105 0 0 1000001 bbd1020fb341\n"
+    "btr 2 800000105 800000105 0 0 0 d1020fb341\n"
+    "btr 2 c 1000000105 0 0 1008001 bbd4020fb341\n"
+    "btr 2 1000000105 1000000105 0 0 8000 d4020fb341\n"
+    "btr 2 400000104 200000002 0 0 1000000 bbd0020fba8615\n"
+    "btr 2 800000104 200000002 0 0 1000000 bbd1020fba8615\n"
+    "btr 2 1000000104 200000002 0 0 1008000 bbd4020fba8615\n"
+    "bts 2 c 400000105 0 0 1000001 bbd0020fab41\n"
+    "bts 2 400000105 400000105 0 0 0 d0020fab41\n"
+    "bts 2 c 800000105 0 0 1000001 bbd1020fab41\n"
+    "bts 2 800000105 800000105 0 0 0 d1020fab41\n"
+    "bts 2 c 1000000105 0 0 1008001 bbd4020fab41\n"
+    "bts 2 1000000105 1000000105 0 0 8000 d4020fab41\n"
+    "bts 2 400000104 200000002 0 0 1000000 bbd0020fba8515\n"
+    "bts 2 800000104 200000002 0 0 1000000 bbd1020fba8515\n"
+    "bts 2 1000000104 200000002 0 0 1008000 bbd4020fba8515\n"
+    "call 1 2 0 40000 d201e834\n"
+    "call 1 40000000002 0 40000 d201e834\n"
+    "call 1 1000000002 0 48000 d301e834\n"
+    "call 1 41000000002 0 48000 d301e834\n"
+    "call 1 2000000000c 0 8000 d401ff83\n"
+    "call 1 2040000000c 0 0 d001ff83\n"
+    "call 1 2080000000c 0 0 d101ff83\n"
+    "call 1 2100000000c 0 8000 d401ff83\n"
+    "call 1 4000000000c 0 40000 d201ff82\n"
+    "call 1 41000000104 0 48000 d301ff82\n"
+    "call 1 c 0 40000 d201ff82\n"
+    "call 1 1000000104 0 48000 d301ff82\n"
+    "cbw 0 0 d00198\n"
+    "cdq 0 0 d10199\n"
+    "cdqe 0 8000 d40198\n"
+    "clc 0 0 01f8\n"
+    "cld 0 0 01fc\n"
+    "cli 0 0 01fa\n"
+    "clts 0 0 020f06\n"
+    "cmc 0 0 01f5\n"
+    "cmp 2 c 200000105 0 0 1 013841\n"
+    "cmp 2 200000105 200000105 0 0 0 013841\n"
+    "cmp 2 c 400000105 0 0 1 d0013941\n"
+    "cmp 2 400000105 400000105 0 0 0 d0013941\n"
+    "cmp 2 c 800000105 0 0 1 d1013941\n"
+    "cmp 2 800000105 800000105 0 0 0 d1013941\n"
+    "cmp 2 c 1000000105 0 0 8001 d4013941\n"
+    "cmp 2 1000000105 1000000105 0 0 8000 d4013941\n"
+    "cmp 2 200000105 c 0 0 1 013a48\n"
+    "cmp 2 200000105 200000105 0 0 0 013a48\n"
+    "cmp 2 400000105 c 0 0 1 d0013b48\n"
+    "cmp 2 400000105 400000105 0 0 0 d0013b48\n"
+    "cmp 2 800000105 c 0 0 1 d1013b48\n"
+    "cmp 2 800000105 800000105 0 0 0 d1013b48\n"
+    "cmp 2 1000000105 c 0 0 8001 d4013b48\n"
+    "cmp 2 1000000105 1000000105 0 0 8000 d4013b48\n"
+    "cmp 2 400000104 200000002 0 0 0 d0018387bd\n"
+    "cmp 2 800000104 200000002 0 0 0 d1018387bd\n"
+    "cmp 2 1000000104 200000002 0 0 8000 d4018387bd\n"
+    "cmp 2 200080105 2 0 0 1 013c11\n"
+    "cmp 2 400080105 80002 0 0 1 d0018387bd\n"
+    "cmp 2 400080105 2 0 0 1 d0013d19\n"
+    "cmp 2 800080105 100002 0 0 1 d1018387bd\n"
+    "cmp 2 800080105 2 0 0 1 d1013d21\n"
+    "cmp 2 1000080105 100002 0 0 8001 d4018387bd\n"
+    "cmp 2 1000080105 2 0 0 8001 d4013dad\n"
+    "cmp 2 200000104 2 0 0 1 01808711\n"
+    "cmp 2 400000104 80002 0 0 1 d0018387bd\n"
+    "cmp 2 400000104 2 0 0 1 d001818719\n"
+    "cmp 2 800000104 100002 0 0 1 d1018387bd\n"
+    "cmp 2 800000104 2 0 0 1 d101818721\n"
+    "cmp 2 1000000104 100002 0 0 8001 d4018387bd\n"
+    "cmp 2 1000000104 2 0 0 8001 d4018187ad\n"
+    "cmp 2 c 200000002 0 0 1 01808711\n"
+    "cmp 2 c 400080002 0 0 1 d0018387bd\n"
+    "cmp 2 c 400000002 0 0 1 d001818719\n"
+    "cmp 2 c 800100002 0 0 1 d1018387bd\n"
+    "cmp 2 c 800000002 0 0 1 d101818721\n"
+    "cmpsb 0 0 dd01a6\n"
+    "cmpsd 0 0 ddd101a7\n"
+    "cmpsq 0 8000 ddd401a7\n"
+    "cmpsw 0 0 ddd001a7\n"
+    "cmpxchg 2 c 200000105 0 0 1000001 bb020fb041\n"
+    "cmpxchg 2 200000105 200000105 0 0 0 020fb041\n"
+    "cmpxchg 2 c 400000105 0 0 1000001 bbd0020fb141\n"
+    "cmpxchg 2 400000105 400000105 0 0 0 d0020fb141\n"
+    "cmpxchg 2 c 800000105 0 0 1000001 bbd1020fb141\n"
+    "cmpxchg 2 800000105 800000105 0 0 0 d1020fb141\n"
+    "cmpxchg 2 c 1000000105 0 0 1008001 bbd4020fb141\n"
+    "cmpxchg 2 1000000105 1000000105 0 0 8000 d4020fb141\n"
+    "cmpxchg486 2 c 200000105 0 0 1000001 020fa641\n"
+    "cmpxchg486 2 200000105 200000105 0 0 0 020fa641\n"
+    "cmpxchg486 2 c 400000105 0 0 1000001 d0020fa741\n"
+    "cmpxchg486 2 400000105 400000105 0 0 0 d0020fa741\n"
+    "cmpxchg486 2 c 800000105 0 0 1000001 d1020fa741\n"
+    "cmpxchg486 2 800000105 800000105 0 0 0 d1020fa741\n"
+    "cmpxchg8b 1 100000000c 0 1000000 bbcf020fc781\n"
+    "cmpxchg16b 1 400000000c 0 1008000 d4020fc781\n"
+    "cpuid 0 0 020fa2\n"
+    "cpu_read 0 0 020f3d\n"
+    "cpu_write 0 0 020f3c\n"
+    "cqo 0 8000 d40199\n"
+    "cwd 0 0 d00199\n"
+    "cwde 0 0 d10198\n"
+    "dec 1 200000104 0 1000000 bb01fe81\n"
+    "dec 1 400000104 0 1000000 bbd001ff81\n"
+    "dec 1 800000104 0 1000000 bbd101ff81\n"
+    "dec 1 1000000104 0 1008000 bbd401ff81\n"
+    "div 1 200000104 0 0 01f686\n"
+    "div 1 400000104 0 0 d001f786\n"
+    "div 1 800000104 0 0 d101f786\n"
+    "div 1 1000000104 0 8000 d401f786\n"
+    "dmint 0 0 020f39\n"
+    "emms 0 0 020f77\n"
+    "enter 2 2 2 0 0 0 01c81815\n"
+    "f2xm1 0 0 02d9f0\n"
+    "fabs 0 0 02d9e1\n"
+    "fadd 1 80000000c 0 0 01d880\n"
+    "fadd 1 100000000c 0 0 01dc80\n"
+    "fadd 1 411 0 0 01dc08c0\n"
+    "fadd 1 401 0 0 01d808c0\n"
+    "fadd 2 401 80401 0 0 0 01dc08c0\n"
+    "fadd 2 80401 401 0 0 0 01d809c0\n"
+    "fadd 0 0 02dec1\n"
+    "faddp 1 401 0 0 01de08c0\n"
+    "faddp 2 401 80401 0 0 0 01de08c0\n"
+    "faddp 0 0 02dec1\n"
+    "fbld 1 200000000c 0 0 01df84\n"
+    "fbld 1 c 0 0 01df84\n"
+    "fbstp 1 200000000c 0 0 01df86\n"
+    "fbstp 1 c 0 0 01df86\n"
+    "fchs 0 0 02d9e0\n"
+    "fclex 0 0 e102dbe2\n"
+    "fcmovb 1 401 0 0 01da08c0\n"
+    "fcmovb 2 80401 401 0 0 0 01da09c0\n"
+    "fcmovb 0 0 02dac1\n"
+    "fcmovbe 1 401 0 0 01da08d0\n"
+    "fcmovbe 2 80401 401 0 0 0 01da09d0\n"
+    "fcmovbe 0 0 02dad1\n"
+    "fcmove 1 401 0 0 01da08c8\n"
+    "fcmove 2 80401 401 0 0 0 01da09c8\n"
+    "fcmove 0 0 02dac9\n"
+    "fcmovnb 1 401 0 0 01db08c0\n"
+    "fcmovnb 2 80401 401 0 0 0 01db09c0\n"
+    "fcmovnb 0 0 02dbc1\n"
+    "fcmovnbe 1 401 0 0 01db08d0\n"
+    "fcmovnbe 2 80401 401 0 0 0 01db09d0\n"
+    "fcmovnbe 0 0 02dbd1\n"
+    "fcmovne 1 401 0 0 01db08c8\n"
+    "fcmovne 2 80401 401 0 0 0 01db09c8\n"
+    "fcmovne 0 0 02dbc9\n"
+    "fcmovnu 1 401 0 0 01db08d8\n"
+    "fcmovnu 2 80401 401 0 0 0 01db09d8\n"
+    "fcmovnu 0 0 02dbd9\n"
+    "fcmovu 1 401 0 0 01da08d8\n"
+    "fcmovu 2 80401 401 0 0 0 01da09d8\n"
+    "fcmovu 0 0 02dad9\n"
+    "fcom 1 80000000c 0 0 01d882\n"
+    "fcom 1 100000000c 0 0 01dc82\n"
+    "fcom 1 401 0 0 01d808d0\n"
+    "fcom 2 80401 401 0 0 0 01d809d0\n"
+    "fcom 0 0 02d8d1\n"
+    "fcomi 1 401 0 0 01db08f0\n"
+    "fcomi 2 80401 401 0 0 0 01db09f0\n"
+    "fcomi 0 0 02dbf1\n"
+    "fcomip 1 401 0 0 01df08f0\n"
+    "fcomip 2 80401 401 0 0 0 01df09f0\n"
+    "fcomip 0 0 02dff1\n"
+    "fcomp 1 80000000c 0 0 01d883\n"
+    "fcomp 1 100000000c 0 0 01dc83\n"
+    "fcomp 1 401 0 0 01d808d8\n"
+    "fcomp 2 80401 401 0 0 0 01d809d8\n"
+    "fcomp 0 0 02d8d9\n"
+    "fcompp 0 0 02ded9\n"
+    "fcos 0 0 02d9ff\n"
+    "fdecstp 0 0 02d9f6\n"
+    "fdisi 0 0 e102dbe1\n"
+    "fdiv 1 80000000c 0 0 01d886\n"
+    "fdiv 1 100000000c 0 0 01dc86\n"
+    "fdiv 1 411 0 0 01dc08f8\n"
+    "fdiv 1 401 0 0 01d808f0\n"
+    "fdiv 2 401 80401 0 0 0 01dc08f8\n"
+    "fdiv 2 80401 401 0 0 0 01d809f0\n"
+    "fdiv 0 0 02def9\n"
+    "fdivp 1 401 0 0 01de08f8\n"
+    "fdivp 2 401 80401 0 0 0 01de08f8\n"
+    "fdivp 0 0 02def9\n"
+    "fdivr 1 80000000c 0 0 01d887\n"
+    "fdivr 1 100000000c 0 0 01dc87\n"
+    "fdivr 1 411 0 0 01dc08f0\n"
+    "fdivr 2 401 80401 0 0 0 01dc08f0\n"
+    "fdivr 1 401 0 0 01d808f8\n"
+    "fdivr 2 80401 401 0 0 0 01d809f8\n"
+    "fdivr 0 0 02def1\n"
+    "fdivrp 1 401 0 0 01de08f0\n"
+    "fdivrp 2 401 80401 0 0 0 01de08f0\n"
+    "fdivrp 0 0 02def1\n"
+    "femms 0 0 020f0e\n"
+    "feni 0 0 e102dbe0\n"
+    "ffree 1 401 0 0 01dd08c0\n"
+    "ffree 0 0 02ddc1\n"
+    "ffreep 1 401 0 0 01df08c0\n"
+    "ffreep 0 0 02dfc1\n"
+    "fiadd 1 80000000c 0 0 01da80\n"
+    "fiadd 1 40000000c 0 0 01de80\n"
+    "ficom 1 80000000c 0 0 01da82\n"
+    "ficom 1 40000000c 0 0 01de82\n"
+    "ficomp 1 80000000c 0 0 01da83\n"
+    "ficomp 1 40000000c 0 0 01de83\n"
+    "fidiv 1 80000000c 0 0 01da86\n"
+    "fidiv 1 40000000c 0 0 01de86\n"
+    "fidivr 1 80000000c 0 0 01da87\n"
+    "fidivr 1 40000000c 0 0 01de87\n"
+    "fild 1 80000000c 0 0 01db80\n"
+    "fild 1 40000000c 0 0 01df80\n"
+    "fild 1 100000000c 0 0 01df85\n"
+    "fimul 1 80000000c 0 0 01da81\n"
+    "fimul 1 40000000c 0 0 01de81\n"
+    "fincstp 0 0 02d9f7\n"
+    "finit 0 0 e102dbe3\n"
+    "fist 1 80000000c 0 0 01db82\n"
+    "fist 1 40000000c 0 0 01df82\n"
+    "fistp 1 80000000c 0 0 01db83\n"
+    "fistp 1 40000000c 0 0 01df83\n"
+    "fistp 1 100000000c 0 0 01df87\n"
+    "fisttp 1 40000000c 0 0 01df81\n"
+    "fisttp 1 80000000c 0 0 01db81\n"
+    "fisttp 1 100000000c 0 0 01dd81\n"
+    "fisub 1 80000000c 0 0 01da84\n"
+    "fisub 1 40000000c 0 0 01de84\n"
+    "fisubr 1 80000000c 0 0 01da85\n"
+    "fisubr 1 40000000c 0 0 01de85\n"
+    "fld 1 80000000c 0 0 01d980\n"
+    "fld 1 100000000c 0 0 01dd80\n"
+    "fld 1 200000000c 0 0 01db85\n"
+    "fld 1 401 0 0 01d908c0\n"
+    "fld 0 0 02d9c1\n"
+    "fld1 0 0 02d9e8\n"
+    "fldcw 1 c 0 8 01d985\n"
+    "fldenv 1 c 0 0 01d984\n"
+    "fldl2e 0 0 02d9ea\n"
+    "fldl2t 0 0 02d9e9\n"
+    "fldlg2 0 0 02d9ec\n"
+    "fldln2 0 0 02d9ed\n"
+    "fldpi 0 0 02d9eb\n"
+    "fldz 0 0 02d9ee\n"
+    "fmul 1 80000000c 0 0 01d881\n"
+    "fmul 1 100000000c 0 0 01dc81\n"
+    "fmul 1 411 0 0 01dc08c8\n"
+    "fmul 2 401 80401 0 0 0 01dc08c8\n"
+    "fmul 1 401 0 0 01d808c8\n"
+    "fmul 2 80401 401 0 0 0 01d809c8\n"
+    "fmul 0 0 02dec9\n"
+    "fmulp 1 401 0 0 01de08c8\n"
+    "fmulp 2 401 80401 0 0 0 01de08c8\n"
+    "fmulp 0 0 02dec9\n"
+    "fnclex 0 0 02dbe2\n"
+    "fndisi 0 0 02dbe1\n"
+    "fneni 0 0 02dbe0\n"
+    "fninit 0 0 02dbe3\n"
+    "fnop 0 0 02d9d0\n"
+    "fnsave 1 c 0 0 01dd86\n"
+    "fnstcw 1 c 0 8 01d987\n"
+    "fnstenv 1 c 0 0 01d986\n"
+    "fnstsw 1 c 0 8 01dd87\n"
+    "fnstsw 1 400080105 0 0 02dfe0\n"
+    "fpatan 0 0 02d9f3\n"
+    "fprem 0 0 02d9f8\n"
+    "fprem1 0 0 02d9f5\n"
+    "fptan 0 0 02d9f2\n"
+    "frndint 0 0 02d9fc\n"
+    "frstor 1 c 0 0 01dd84\n"
+    "fsave 1 c 0 0 e101dd86\n"
+    "fscale 0 0 02d9fd\n"
+    "fsetpm 0 0 02dbe4\n"
+    "fsin 0 0 02d9fe\n"
+    "fsincos 0 0 02d9fb\n"
+    "fsqrt 0 0 02d9fa\n"
+    "fst 1 80000000c 0 0 01d982\n"
+    "fst 1 100000000c 0 0 01dd82\n"
+    "fst 1 401 0 0 01dd08d0\n"
+    "fst 0 0 02ddd1\n"
+    "fstcw 1 c 0 8 e101d987\n"
+    "fstenv 1 c 0 0 e101d986\n"
+    "fstp 1 80000000c 0 0 01d983\n"
+    "fstp 1 100000000c 0 0 01dd83\n"
+    "fstp 1 200000000c 0 0 01db87\n"
+    "fstp 1 401 0 0 01dd08d8\n"
+    "fstp 0 0 02ddd9\n"
+    "fstsw 1 c 0 8 e101dd87\n"
+    "fstsw 1 400080105 0 0 e102dfe0\n"
+    "fsub 1 80000000c 0 0 01d884\n"
+    "fsub 1 100000000c 0 0 01dc84\n"
+    "fsub 1 411 0 0 01dc08e8\n"
+    "fsub 2 401 80401 0 0 0 01dc08e8\n"
+    "fsub 1 401 0 0 01d808e0\n"
+    "fsub 2 80401 401 0 0 0 01d809e0\n"
+    "fsub 0 0 02dee9\n"
+    "fsubp 1 401 0 0 01de08e8\n"
+    "fsubp 2 401 80401 0 0 0 01de08e8\n"
+    "fsubp 0 0 02dee9\n"
+    "fsubr 1 80000000c 0 0 01d885\n"
+    "fsubr 1 100000000c 0 0 01dc85\n"
+    "fsubr 1 411 0 0 01dc08e0\n"
+    "fsubr 2 401 80401 0 0 0 01dc08e0\n"
+    "fsubr 1 401 0 0 01d808e8\n"
+    "fsubr 2 80401 401 0 0 0 01d809e8\n"
+    "fsubr 0 0 02dee1\n"
+    "fsubrp 1 401 0 0 01de08e0\n"
+    "fsubrp 2 401 80401 0 0 0 01de08e0\n"
+    "fsubrp 0 0 02dee1\n"
+    "ftst 0 0 02d9e4\n"
+    "fucom 1 401 0 0 01dd08e0\n"
+    "fucom 2 80401 401 0 0 0 01dd09e0\n"
+    "fucom 0 0 02dde1\n"
+    "fucomi 1 401 0 0 01db08e8\n"
+    "fucomi 2 80401 401 0 0 0 01db09e8\n"
+    "fucomi 0 0 02dbe9\n"
+    "fucomip 1 401 0 0 01df08e8\n"
+    "fucomip 2 80401 401 0 0 0 01df09e8\n"
+    "fucomip 0 0 02dfe9\n"
+    "fucomp 1 401 0 0 01dd08e8\n"
+    "fucomp 2 80401 401 0 0 0 01dd09e8\n"
+    "fucomp 0 0 02dde9\n"
+    "fucompp 0 0 02dae9\n"
+    "fxam 0 0 02d9e5\n"
+    "fxch 1 401 0 0 01d908c8\n"
+    "fxch 2 401 80401 0 0 0 01d908c8\n"
+    "fxch 2 80401 401 0 0 0 01d909c8\n"
+    "fxch 0 0 02d9c9\n"
+    "fxtract 0 0 02d9f4\n"
+    "fyl2x 0 0 02d9f1\n"
+    "fyl2xp1 0 0 02d9f9\n"
+    "hlt 0 0 01f4\n"
+    "ibts 2 c 400000105 0 0 8 d0020fa741\n"
+    "ibts 2 400000105 400000105 0 0 0 d0020fa741\n"
+    "ibts 2 c 800000105 0 0 10 d1020fa741\n"
+    "ibts 2 800000105 800000105 0 0 0 d1020fa741\n"
+    "icebp 0 0 01f1\n"
+    "idiv 1 200000104 0 0 01f687\n"
+    "idiv 1 400000104 0 0 d001f787\n"
+    "idiv 1 800000104 0 0 d101f787\n"
+    "idiv 1 1000000104 0 8000 d401f787\n"
+    "imul 1 200000104 0 0 01f685\n"
+    "imul 1 400000104 0 0 d001f785\n"
+    "imul 1 800000104 0 0 d101f785\n"
+    "imul 1 1000000104 0 8000 d401f785\n"
+    "imul 2 400000105 c 0 0 1 d0020faf48\n"
+    "imul 2 400000105 400000105 0 0 0 d0020faf48\n"
+    "imul 2 800000105 c 0 0 1 d1020faf48\n"
+    "imul 2 800000105 800000105 0 0 0 d1020faf48\n"
+    "imul 2 1000000105 c 0 0 8001 d4020faf48\n"
+    "imul 2 1000000105 1000000105 0 0 8000 d4020faf48\n"
+    "imul 3 400000105 c 200000002 0 0 0 2 d0016b48be\n"
+    "imul 3 400000105 c 80002 0 0 0 1 d0016b48be\n"
+    "imul 3 400000105 c 400000002 0 0 0 1 d00169481a\n"
+    "imul 3 400000105 c 2 0 0 0 1 d00169481a\n"
+    "imul 3 400000105 400000105 200000002 0 0 0 0 d0016b48be\n"
+    "imul 3 400000105 400000105 80002 0 0 0 1 d0016b48be\n"
+    "imul 3 400000105 400000105 400000002 0 0 0 0 d00169481a\n"
+    "imul 3 400000105 400000105 2 0 0 0 1 d00169481a\n"
+    "imul 3 800000105 c 200000002 0 0 0 2 d1016b48be\n"
+    "imul 3 800000105 c 100002 0 0 0 1 d1016b48be\n"
+    "imul 3 800000105 c 800000002 0 0 0 1 d101694822\n"
+    "imul 3 800000105 c 2 0 0 0 1 d101694822\n"
+    "imul 3 800000105 800000105 200000002 0 0 0 0 d1016b48be\n"
+    "imul 3 800000105 800000105 100002 0 0 0 1 d1016b48be\n"
+    "imul 3 800000105 800000105 800000002 0 0 0 0 d101694822\n"
+    "imul 3 800000105 800000105 2 0 0 0 1 d101694822\n"
+    "imul 3 1000000105 c 200000002 0 0 0 8002 d4016b48be\n"
+    "imul 3 1000000105 c 100002 0 0 0 8001 d4016b48be\n"
+    "imul 3 1000000105 c 800000002 0 0 0 8002 d401694822\n"
+    "imul 3 1000000105 c 2 0 0 0 8001 d4016948ae\n"
+    "imul 3 1000000105 1000000105 200000002 0 0 0 8000 d4016b48be\n"
+    "imul 3 1000000105 1000000105 100002 0 0 0 8001 d4016b48be\n"
+    "imul 3 1000000105 1000000105 800000002 0 0 0 8000 d401694822\n"
+    "imul 3 1000000105 1000000105 2 0 0 0 8001 d4016948ae\n"
+    "imul 2 400000105 200000002 0 0 0 d0016b40bd\n"
+    "imul 2 400000105 80002 0 0 1 d0016b40bd\n"
+    "imul 2 400000105 400000002 0 0 0 d001694019\n"
+    "imul 2 400000105 2 0 0 1 d001694019\n"
+    "imul 2 800000105 200000002 0 0 0 d1016b40bd\n"
+    "imul 2 800000105 100002 0 0 1 d1016b40bd\n"
+    "imul 2 800000105 800000002 0 0 0 d101694021\n"
+    "imul 2 800000105 2 0 0 1 d101694021\n"
+    "imul 2 1000000105 200000002 0 0 8000 d4016b40bd\n"
+    "imul 2 1000000105 100002 0 0 8001 d4016b40bd\n"
+    "imul 2 1000000105 800000002 0 0 8000 d4016940ad\n"
+    "imul 2 1000000105 2 0 0 8001 d4016940ad\n"
+    "in 2 200080105 2 0 0 4 01e415\n"
+    "in 2 400080105 2 0 0 4 d001e515\n"
+    "in 2 800080105 2 0 0 4 d101e515\n"
+    "in 2 200080105 400a00105 0 0 0 01ec\n"
+    "in 2 400080105 400a00105 0 0 0 d001ed\n"
+    "in 2 800080105 400a00105 0 0 0 d101ed\n"
+    "inc 1 200000104 0 1000000 bb01fe80\n"
+    "inc 1 400000104 0 1000000 bbd001ff80\n"
+    "inc 1 800000104 0 1000000 bbd101ff80\n"
+    "inc 1 1000000104 0 1008000 bbd401ff80\n"
+    "insb 0 0 016c\n"
+    "insd 0 0 d1016d\n"
+    "insw 0 0 d0016d\n"
+    "int 1 2 0 4 01cd14\n"
+    "int01 0 0 01f1\n"
+    "int1 0 0 01f1\n"
+    "int03 0 0 01cc\n"
+    "int3 0 0 01cc\n"
+    "invd 0 0 020f08\n"
+    "invpcid 2 1000000105 400000000c 0 0 8000 f1030f388248\n"
+    "invlpg 1 c 0 0 020f0187\n"
+    "invlpga 2 800080105 800900105 0 0 0 c9030f01df\n"
+    "invlpga 2 1000080105 800900105 0 0 8000 d3cb030f01df\n"
+    "invlpga 0 0 030f01df\n"
+    "iret 0 0 d201cf\n"
+    "iretd 0 0 d101cf\n"
+    "iretq 0 8000 d401cf\n"
+    "iretw 0 0 d001cf\n"
+    "jecxz 1 2 0 0 c901e328\n"
+    "jrcxz 1 2 0 8000 d3cb01e328\n"
+    "jmp 1 80000000002 0 0 01eb28\n"
+    "jmp 1 2 0 0 f901eb28\n"
+    "jmp 1 2 0 40000 d201e934\n"
+    "jmp 1 40000000002 0 40000 d201e934\n"
+    "jmp 1 1000000002 0 48000 d301e934\n"
+    "jmp 1 41000000002 0 48000 d301e934\n"
+    "jmp 1 2000000000c 0 8000 d401ff85\n"
+    "jmp 1 2040000000c 0 0 d001ff85\n"
+    "jmp 1 2080000000c 0 0 d101ff85\n"
+    "jmp 1 2100000000c 0 8000 d401ff85\n"
+    "jmp 1 4000000000c 0 40000 d201ff84\n"
+    "jmp 1 41000000104 0 48000 d301ff84\n"
+    "jmp 1 c 0 40000 d201ff84\n"
+    "jmp 1 1000000104 0 48000 d301ff84\n"
+    "lahf 0 0 019f\n"
+    "lar 2 400000105 c 0 0 8 d0020f0248\n"
+    "lar 2 400000105 400000105 0 0 0 d0020f0248\n"
+    "lar 2 400000105 800000105 0 0 0 d0020f0248\n"
+    "lar 2 400000105 1000000105 0 0 8000 d0d3020f0248\n"
+    "lar 2 800000105 c 0 0 8 d1020f0248\n"
+    "lar 2 800000105 400000105 0 0 0 d1020f0248\n"
+    "lar 2 800000105 800000105 0 0 0 d1020f0248\n"
+    "lar 2 800000105 1000000105 0 0 8000 d1d3020f0248\n"
+    "lar 2 1000000105 c 0 0 8008 d4020f0248\n"
+    "lar 2 1000000105 400000105 0 0 8000 d4020f0248\n"
+    "lar 2 1000000105 800000105 0 0 8000 d4020f0248\n"
+    "lar 2 1000000105 1000000105 0 0 8000 d4020f0248\n"
+    "lea 2 400000105 c 0 0 400 d0018d48\n"
+    "lea 2 800000105 c 0 0 400 d1018d48\n"
+    "lea 2 1000000105 c 0 0 8400 d4018d48\n"
+    "lea 2 400000105 2 0 0 400 d0018d48\n"
+    "lea 2 800000105 2 0 0 400 d1018d48\n"
+    "lea 2 1000000105 2 0 0 8400 d4018d48\n"
+    "leave 0 0 01c9\n"
+    "lfence 0 8000 f0030faee8\n"
+    "lfs 2 400000105 c 0 0 0 d0020fb448\n"
+    "lfs 2 800000105 c 0 0 0 d1020fb448\n"
+    "lfs 2 1000000105 c 0 0 8000 d4020fb448\n"
+    "lgdt 1 c 0 0 020f0182\n"
+    "lgs 2 400000105 c 0 0 0 d0020fb548\n"
+    "lgs 2 800000105 c 0 0 0 d1020fb548\n"
+    "lgs 2 1000000105 c 0 0 8000 d4020fb548\n"
+    "lidt 1 c 0 0 020f0183\n"
+    "lldt 1 c 0 0 020f0082\n"
+    "lldt 1 40000000c 0 0 020f0082\n"
+    "lldt 1 400000105 0 0 020f0082\n"
+    "lmsw 1 c 0 0 020f0186\n"
+    "lmsw 1 40000000c 0 0 020f0186\n"
+    "lmsw 1 400000105 0 0 020f0186\n"
+    "loadall 0 0 020f07\n"
+    "loadall286 0 0 020f05\n"
+    "lodsb 0 0 01ac\n"
+    "lodsd 0 0 d101ad\n"
+    "lodsq 0 8000 d401ad\n"
+    "lodsw 0 0 d001ad\n"
+    "loop 1 2 0 0 ca01e228\n"
+    "loop 2 2 800900105 0 0 0 c901e228\n"
+    "loop 2 2 1000900105 0 0 8000 cb01e228\n"
+    "loope 1 2 0 0 ca01e128\n"
+    "loope 2 2 800900105 0 0 0 c901e128\n"
+    "loope 2 2 1000900105 0 0 8000 cb01e128\n"
+    "loopne 1 2 0 0 ca01e028\n"
+    "loopne 2 2 800900105 0 0 0 c901e028\n"
+    "loopne 2 2 1000900105 0 0 8000 cb01e028\n"
+    "loopnz 1 2 0 0 ca01e028\n"
+    "loopnz 2 2 800900105 0 0 0 c901e028\n"
+    "loopnz 2 2 1000900105 0 0 8000 cb01e028\n"
+    "loopz 1 2 0 0 ca01e128\n"
+    "loopz 2 2 800900105 0 0 0 c901e128\n"
+    "loopz 2 2 1000900105 0 0 8000 cb01e128\n"
+    "lsl 2 400000105 c 0 0 8 d0020f0348\n"
+    "lsl 2 400000105 400000105 0 0 0 d0020f0348\n"
+    "lsl 2 400000105 800000105 0 0 0 d0020f0348\n"
+    "lsl 2 400000105 1000000105 0 0 8000 d0d3020f0348\n"
+    "lsl 2 800000105 c 0 0 8 d1020f0348\n"
+    "lsl 2 800000105 400000105 0 0 0 d1020f0348\n"
+    "lsl 2 800000105 800000105 0 0 0 d1020f0348\n"
+    "lsl 2 800000105 1000000105 0 0 8000 d1d3020f0348\n"
+    "lsl 2 1000000105 c 0 0 8008 d4020f0348\n"
+    "lsl 2 1000000105 400000105 0 0 8000 d4020f0348\n"
+    "lsl 2 1000000105 800000105 0 0 8000 d4020f0348\n"
+    "lsl 2 1000000105 1000000105 0 0 8000 d4020f0348\n"
+    "lss 2 400000105 c 0 0 0 d0020fb248\n"
+    "lss 2 800000105 c 0 0 0 d1020fb248\n"
+    "lss 2 1000000105 c 0 0 8000 d4020fb248\n"
+    "ltr 1 c 0 0 020f0083\n"
+    "ltr 1 40000000c 0 0 020f0083\n"
+    "ltr 1 400000105 0 0 020f0083\n"
+    "mfence 0 8000 f0030faef0\n"
+    "monitor 0 0 030f01c8\n"
+    "monitor 3 1000080105 800900105 800a00105 0 0 0 8000 030f01c8\n"
+    "monitorx 0 0 030f01fa\n"
+    "monitorx 3 1000080105 800900105 800a00105 0 0 0 8000 030f01fa\n"
+    "monitorx 3 800080105 800900105 800a00105 0 0 0 0 030f01fa\n"
+    "monitorx 3 400080105 800900105 800a00105 0 0 0 0 030f01fa\n"
+    "mov 2 c 400000201 0 0 8 018c41\n"
+    "mov 2 400000105 400000201 0 0 0 d0018c41\n"
+    "mov 2 800000105 400000201 0 0 0 d1018c41\n"
+    "mov 2 1000000105 400000201 0 0 18000 d3018c41\n"
+    "mov 2 1000000104 400000201 0 0 8000 d4018c41\n"
+    "mov 2 400000201 c 0 0 8 018e48\n"
+    "mov 2 400000201 400000105 0 0 10000 018e48\n"
+    "mov 2 400000201 800000105 0 0 10000 018e48\n"
+    "mov 2 400000201 1000000105 0 0 18000 d3018e48\n"
+    "mov 2 400000201 400000105 0 0 0 d0018e48\n"
+    "mov 2 400000201 800000105 0 0 0 d1018e48\n"
+    "mov 2 400000201 1000000104 0 0 8000 d4018e48\n"
+    "mov 2 200080105 8000c 0 0 1 01a025\n"
+    "mov 2 400080105 8000c 0 0 1 d001a125\n"
+    "mov 2 800080105 8000c 0 0 1 d101a125\n"
+    "mov 2 1000080105 8000c 0 0 8001 d401a125\n"
+    "mov 2 8000c 200080105 0 0 20001 01a224\n"
+    "mov 2 8000c 400080105 0 0 20001 d001a324\n"
+    "mov 2 8000c 800080105 0 0 20001 d101a324\n"
+    "mov 2 8000c 1000080105 0 0 28001 d401a324\n"
+    "mov 2 1000000105 800080081 0 0 8000 d3020f2041\n"
+    "mov 2 800080081 1000000105 0 0 8000 d3020f2248\n"
+    "mov 2 1000000105 800100081 0 0 8000 d3020f2141\n"
+    "mov 2 800100081 1000000105 0 0 8000 d3020f2348\n"
+    "mov 2 c 200000105 0 0 1 b9018841\n"
+    "mov 2 200000105 200000105 0 0 0 018841\n"
+    "mov 2 c 400000105 0 0 1 b9d0018941\n"
+    "mov 2 400000105 400000105 0 0 0 d0018941\n"
+    "mov 2 c 800000105 0 0 1 b9d1018941\n"
+    "mov 2 800000105 800000105 0 0 0 d1018941\n"
+    "mov 2 c 1000000105 0 0 8001 b9d4018941\n"
+    "mov 2 1000000105 1000000105 0 0 8000 d4018941\n"
+    "mov 2 200000105 c 0 0 1 018a48\n"
+    "mov 2 200000105 200000105 0 0 0 018a48\n"
+    "mov 2 400000105 c 0 0 1 d0018b48\n"
+    "mov 2 400000105 400000105 0 0 0 d0018b48\n"
+    "mov 2 800000105 c 0 0 1 d1018b48\n"
+    "mov 2 800000105 800000105 0 0 0 d1018b48\n"
+    "mov 2 1000000105 c 0 0 8001 d4018b48\n"
+    "mov 2 1000000105 1000000105 0 0 8000 d4018b48\n"
+    "mov 2 200000105 2 0 0 1 08b011\n"
+    "mov 2 400000105 2 0 0 1 d008b819\n"
+    "mov 2 800000105 2 0 0 1 d108b821\n"
+    "mov 2 1000000105 400002 0 0 18001 d308b821\n"
+    "mov 2 1000000105 200002 0 0 18001 d401c780ad\n"
+    "mov 2 1000000105 2 0 0 8001 d408b82d\n"
+    "mov 2 200000104 2 0 0 1 b901c68011\n"
+    "mov 2 400000104 2 0 0 1 b9d001c78019\n"
+    "mov 2 800000104 2 0 0 1 b9d101c78021\n"
+    "mov 2 1000000104 2 0 0 8001 b9d401c780ad\n"
+    "mov 2 1000000104 800000002 0 0 8000 b9d401c780ad\n"
+    "mov 2 c 200000002 0 0 1 b901c68011\n"
+    "mov 2 c 400000002 0 0 1 b9d001c78019\n"
+    "mov 2 c 800000002 0 0 1 b9d101c78021\n"
+    "movd 2 805 800000104 0 0 10 f0020f6e48\n"
+    "movd 2 800000104 805 0 0 10 f0020f7e41\n"
+    "movd 2 805 1000000104 0 0 c000 f0d4020f6e48\n"
+    "movd 2 1000000104 805 0 0 c000 f0d4020f7e41\n"
+    "movq 2 805 804 0 0 20 f0020f6f48\n"
+    "movq 2 804 805 0 0 20 f0020f7f41\n"
+    "movq 2 805 1000000104 0 0 8000 f0d4020f6e48\n"
+    "movq 2 1000000104 805 0 0 8000 f0d4020f7e41\n"
+    "movsb 0 0 01a4\n"
+    "movsd 0 0 d101a5\n"
+    "movsq 0 8000 d401a5\n"
+    "movsw 0 0 d001a5\n"
+    "movsx 2 400000105 c 0 0 4 d0020fbe48\n"
+    "movsx 2 400000105 200000105 0 0 0 d0020fbe48\n"
+    "movsx 2 800000105 200000104 0 0 0 d1020fbe48\n"
+    "movsx 2 800000105 400000104 0 0 0 d1020fbf48\n"
+    "movsx 2 1000000105 200000104 0 0 8000 d4020fbe48\n"
+    "movsx 2 1000000105 400000104 0 0 8000 d4020fbf48\n"
+    "movsxd 2 1000000105 800000104 0 0 8000 d4016348\n"
+    "movsx 2 1000000105 800000104 0 0 8000 d4016348\n"
+    "movzx 2 400000105 c 0 0 4 d0020fb648\n"
+    "movzx 2 400000105 200000105 0 0 0 d0020fb648\n"
+    "movzx 2 800000105 200000104 0 0 0 d1020fb648\n"
+    "movzx 2 800000105 400000104 0 0 0 d1020fb748\n"
+    "movzx 2 1000000105 200000104 0 0 8000 d4020fb648\n"
+    "movzx 2 1000000105 400000104 0 0 8000 d4020fb748\n"
+    "mul 1 200000104 0 0 01f684\n"
+    "mul 1 400000104 0 0 d001f784\n"
+    "mul 1 800000104 0 0 d101f784\n"
+    "mul 1 1000000104 0 8000 d401f784\n"
+    "mwait 0 0 030f01c9\n"
+    "mwait 2 800080105 800900105 0 0 0 030f01c9\n"
+    "mwaitx 0 0 030f01fb\n"
+    "mwaitx 2 800080105 800900105 0 0 0 030f01fb\n"
+    "neg 1 200000104 0 1000000 bb01f683\n"
+    "neg 1 400000104 0 1000000 bbd001f783\n"
+    "neg 1 800000104 0 1000000 bbd101f783\n"
+    "neg 1 1000000104 0 1008000 bbd401f783\n"
+    "nop 0 0 ccd60190\n"
+    "nop 1 400000104 0 0 d0020f1f80\n"
+    "nop 1 800000104 0 0 d1020f1f80\n"
+    "nop 1 1000000104 0 8000 d4020f1f80\n"
+    "not 1 200000104 0 1000000 bb01f682\n"
+    "not 1 400000104 0 1000000 bbd001f782\n"
+    "not 1 800000104 0 1000000 bbd101f782\n"
+    "not 1 1000000104 0 1008000 bbd401f782\n"
+    "or 2 c 200000105 0 0 1000001 bb010841\n"
+    "or 2 200000105 200000105 0 0 0 010841\n"
+    "or 2 c 400000105 0 0 1000001 bbd0010941\n"
+    "or 2 400000105 400000105 0 0 0 d0010941\n"
+    "or 2 c 800000105 0 0 1000001 bbd1010941\n"
+    "or 2 800000105 800000105 0 0 0 d1010941\n"
+    "or 2 c 1000000105 0 0 1008001 bbd4010941\n"
+    "or 2 1000000105 1000000105 0 0 8000 d4010941\n"
+    "or 2 200000105 c 0 0 1 010a48\n"
+    "or 2 200000105 200000105 0 0 0 010a48\n"
+    "or 2 400000105 c 0 0 1 d0010b48\n"
+    "or 2 400000105 400000105 0 0 0 d0010b48\n"
+    "or 2 800000105 c 0 0 1 d1010b48\n"
+    "or 2 800000105 800000105 0 0 0 d1010b48\n"
+    "or 2 1000000105 c 0 0 8001 d4010b48\n"
+    "or 2 1000000105 1000000105 0 0 8000 d4010b48\n"
+    "or 2 400000104 200000002 0 0 1000000 bbd0018381bd\n"
+    "or 2 800000104 200000002 0 0 1000000 bbd1018381bd\n"
+    "or 2 1000000104 200000002 0 0 1008000 bbd4018381bd\n"
+    "or 2 200080105 2 0 0 1 010c11\n"
+    "or 2 400080105 80002 0 0 1 d0018381bd\n"
+    "or 2 400080105 2 0 0 1 d0010d19\n"
+    "or 2 800080105 100002 0 0 1 d1018381bd\n"
+    "or 2 800080105 2 0 0 1 d1010d21\n"
+    "or 2 1000080105 100002 0 0 8001 d4018381bd\n"
+    "or 2 1000080105 2 0 0 8001 d4010dad\n"
+    "or 2 200000104 2 0 0 1000001 bb01808111\n"
+    "or 2 400000104 80002 0 0 1000001 bbd0018381bd\n"
+    "or 2 400000104 2 0 0 1000001 bbd001818119\n"
+    "or 2 800000104 100002 0 0 1000001 bbd1018381bd\n"
+    "or 2 800000104 2 0 0 1000001 bbd101818121\n"
+    "or 2 1000000104 100002 0 0 1008001 bbd4018381bd\n"
+    "or 2 1000000104 2 0 0 1008001 bbd4018181ad\n"
+    "or 2 c 200000002 0 0 1000001 bb01808111\n"
+    "or 2 c 400080002 0 0 1000001 bbd0018381bd\n"
+    "or 2 c 400000002 0 0 1000001 bbd001818119\n"
+    "or 2 c 800100002 0 0 1000001 bbd1018381bd\n"
+    "or 2 c 800000002 0 0 1000001 bbd101818121\n"
+    "out 2 2 200080105 0 0 4 01e614\n"
+    "out 2 2 400080105 0 0 4 d001e714\n"
+    "out 2 2 800080105 0 0 4 d101e714\n"
+    "out 2 400a00105 200080105 0 0 0 01ee\n"
+    "out 2 400a00105 400080105 0 0 0 d001ef\n"
+    "out 2 400a00105 800080105 0 0 0 d101ef\n"
+    "outsb 0 0 016e\n"
+    "outsd 0 0 d1016f\n"
+    "outsw 0 0 d0016f\n"
+    "packssdw 2 805 804 0 0 20 f0d3020f6b48\n"
+    "packsswb 2 805 804 0 0 20 f0d3020f6348\n"
+    "packuswb 2 805 804 0 0 20 f0d3020f6748\n"
+    "paddb 2 805 804 0 0 20 f0d3020ffc48\n"
+    "paddd 2 805 804 0 0 20 f0d3020ffe48\n"
+    "paddsb 2 805 804 0 0 20 f0d3020fec48\n"
+    "paddsiw 2 805 804 0 0 20 d3020f5148\n"
+    "paddsw 2 805 804 0 0 20 f0d3020fed48\n"
+    "paddusb 2 805 804 0 0 20 f0d3020fdc48\n"
+    "paddusw 2 805 804 0 0 20 f0d3020fdd48\n"
+    "paddw 2 805 804 0 0 20 f0d3020ffd48\n"
+    "pand 2 805 804 0 0 20 f0d3020fdb48\n"
+    "pandn 2 805 804 0 0 20 f0d3020fdf48\n"
+    "pause 0 0 db0190\n"
+    "paveb 2 805 804 0 0 20 d3020f5048\n"
+    "pavgusb 2 805 804 0 0 20 d3020f0f4801bf\n"
+    "pcmpeqb 2 805 804 0 0 20 f0d3020f7448\n"
+    "pcmpeqd 2 805 804 0 0 20 f0d3020f7648\n"
+    "pcmpeqw 2 805 804 0 0 20 f0d3020f7548\n"
+    "pcmpgtb 2 805 804 0 0 20 f0d3020f6448\n"
+    "pcmpgtd 2 805 804 0 0 20 f0d3020f6648\n"
+    "pcmpgtw 2 805 804 0 0 20 f0d3020f6548\n"
+    "pdistib 2 805 c 0 0 1 020f5448\n"
+    "pf2id 2 805 804 0 0 20 d3020f0f48011d\n"
+    "pfacc 2 805 804 0 0 20 d3020f0f4801ae\n"
+    "pfadd 2 805 804 0 0 20 d3020f0f48019e\n"
+    "pfcmpeq 2 805 804 0 0 20 d3020f0f4801b0\n"
+    "pfcmpge 2 805 804 0 0 20 d3020f0f480190\n"
+    "pfcmpgt 2 805 804 0 0 20 d3020f0f4801a0\n"
+    "pfmax 2 805 804 0 0 20 d3020f0f4801a4\n"
+    "pfmin 2 805 804 0 0 20 d3020f0f480194\n"
+    "pfmul 2 805 804 0 0 20 d3020f0f4801b4\n"
+    "pfrcp 2 805 804 0 0 20 d3020f0f480196\n"
+    "pfrcpit1 2 805 804 0 0 20 d3020f0f4801a6\n"
+    "pfrcpit2 2 805 804 0 0 20 d3020f0f4801b6\n"
+    "pfrsqit1 2 805 804 0 0 20 d3020f0f4801a7\n"
+    "pfrsqrt 2 805 804 0 0 20 d3020f0f480197\n"
+    "pfsub 2 805 804 0 0 20 d3020f0f48019a\n"
+    "pfsubr 2 805 804 0 0 20 d3020f0f4801aa\n"
+    "pi2fd 2 805 804 0 0 20 d3020f0f48010d\n"
+    "pmachriw 2 805 c 0 0 1 020f5e48\n"
+    "pmaddwd 2 805 804 0 0 20 f0d3020ff548\n"
+    "pmagw 2 805 804 0 0 20 d3020f5248\n"
+    "pmulhriw 2 805 804 0 0 20 d3020f5d48\n"
+    "pmulhrwa 2 805 804 0 0 20 d3020f0f4801b7\n"
+    "pmulhrwc 2 805 804 0 0 20 d3020f5948\n"
+    "pmulhw 2 805 804 0 0 20 f0d3020fe548\n"
+    "pmullw 2 805 804 0 0 20 f0d3020fd548\n"
+    "pmvgezb 2 805 c 0 0 20 020f5c48\n"
+    "pmvlzb 2 805 c 0 0 20 020f5b48\n"
+    "pmvnzb 2 805 c 0 0 20 020f5a48\n"
+    "pmvzb 2 805 c 0 0 20 020f5848\n"
+    "pop 1 400000105 0 0 d00858\n"
+    "pop 1 1000000105 0 8000 d30858\n"
+    "pop 1 400000104 0 0 d0018f80\n"
+    "pop 1 1000000104 0 8000 d3018f80\n"
+    "pop 1 400180201 0 0 010f\n"
+    "pop 1 400440201 0 0 020fa1\n"
+    "pop 1 400480201 0 0 020fa9\n"
+    "popf 0 0 d2019d\n"
+    "popfq 0 8000 d1019d\n"
+    "popfw 0 0 d0019d\n"
+    "por 2 805 804 0 0 20 f0d3020feb48\n"
+    "prefetch 1 c 0 20 020f0d80\n"
+    "prefetchw 1 c 0 20 020f0d81\n"
+    "pslld 2 805 804 0 0 20 f0d3020ff248\n"
+    "pslld 2 805 2 0 0 0 f0020f728615\n"
+    "psllq 2 805 804 0 0 20 f0d3020ff348\n"
+    "psllq 2 805 2 0 0 0 f0020f738615\n"
+    "psllw 2 805 804 0 0 20 f0d3020ff148\n"
+    "psllw 2 805 2 0 0 0 f0020f718615\n"
+    "psrad 2 805 804 0 0 20 f0d3020fe248\n"
+    "psrad 2 805 2 0 0 0 f0020f728415\n"
+    "psraw 2 805 804 0 0 20 f0d3020fe148\n"
+    "psraw 2 805 2 0 0 0 f0020f718415\n"
+    "psrld 2 805 804 0 0 20 f0d3020fd248\n"
+    "psrld 2 805 2 0 0 0 f0020f728215\n"
+    "psrlq 2 805 804 0 0 20 f0d3020fd348\n"
+    "psrlq 2 805 2 0 0 0 f0020f738215\n"
+    "psrlw 2 805 804 0 0 20 f0d3020fd148\n"
+    "psrlw 2 805 2 0 0 0 f0020f718215\n"
+    "psubb 2 805 804 0 0 20 f0d3020ff848\n"
+    "psubd 2 805 804 0 0 20 f0d3020ffa48\n"
+    "psubsb 2 805 804 0 0 20 f0d3020fe848\n"
+    "psubsiw 2 805 804 0 0 20 d3020f5548\n"
+    "psubsw 2 805 804 0 0 20 f0d3020fe948\n"
+    "psubusb 2 805 804 0 0 20 f0d3020fd848\n"
+    "psubusw 2 805 804 0 0 20 f0d3020fd948\n"
+    "psubw 2 805 804 0 0 20 f0d3020ff948\n"
+    "punpckhbw 2 805 804 0 0 20 f0d3020f6848\n"
+    "punpckhdq 2 805 804 0 0 20 f0d3020f6a48\n"
+    "punpckhwd 2 805 804 0 0 20 f0d3020f6948\n"
+    "punpcklbw 2 805 804 0 0 20 f0d3020f6048\n"
+    "punpckldq 2 805 804 0 0 20 f0d3020f6248\n"
+    "punpcklwd 2 805 804 0 0 20 f0d3020f6148\n"
+    "push 1 400000105 0 0 d00850\n"
+    "push 1 1000000105 0 8000 d30850\n"
+    "push 1 400000104 0 0 d001ff86\n"
+    "push 1 1000000104 0 8000 d301ff86\n"
+    "push 1 400440201 0 0 020fa0\n"
+    "push 1 400480201 0 0 020fa8\n"
+    "push 1 200000002 0 0 016abc\n"
+    "push 1 400080002 0 a00 d0016abc\n"
+    "push 1 400000002 0 a00 d0016818\n"
+    "push 1 1000100002 0 8a00 d3016abc\n"
+    "push 1 1000000002 0 8a00 d30168ac\n"
+    "push 1 800100002 0 8a00 d3016abc\n"
+    "push 1 800000002 0 8a00 d30168ac\n"
+    "pushf 0 0 d2019c\n"
+    "pushfq 0 8000 d1019c\n"
+    "pushfw 0 0 d0019c\n"
+    "pxor 2 805 804 0 0 20 f0d3020fef48\n"
+    "rcl 2 200000104 40002 0 0 0 01d082\n"
+    "rcl 2 200000104 200900105 0 0 0 01d282\n"
+    "rcl 2 200000104 200000002 0 0 0 01c08215\n"
+    "rcl 2 400000104 40002 0 0 0 d001d182\n"
+    "rcl 2 400000104 200900105 0 0 0 d001d382\n"
+    "rcl 2 400000104 200000002 0 0 0 d001c18215\n"
+    "rcl 2 800000104 40002 0 0 0 d101d182\n"
+    "rcl 2 800000104 200900105 0 0 0 d101d382\n"
+    "rcl 2 800000104 200000002 0 0 0 d101c18215\n"
+    "rcl 2 1000000104 40002 0 0 8000 d401d182\n"
+    "rcl 2 1000000104 200900105 0 0 8000 d401d382\n"
+    "rcl 2 1000000104 200000002 0 0 8000 d401c18215\n"
+    "rcr 2 200000104 40002 0 0 0 01d083\n"
+    "rcr 2 200000104 200900105 0 0 0 01d283\n"
+    "rcr 2 200000104 200000002 0 0 0 01c08315\n"
+    "rcr 2 400000104 40002 0 0 0 d001d183\n"
+    "rcr 2 400000104 200900105 0 0 0 d001d383\n"
+    "rcr 2 400000104 200000002 0 0 0 d001c18315\n"
+    "rcr 2 800000104 40002 0 0 0 d101d183\n"
+    "rcr 2 800000104 200900105 0 0 0 d101d383\n"
+    "rcr 2 800000104 200000002 0 0 0 d101c18315\n"
+    "rcr 2 1000000104 40002 0 0 8000 d401d183\n"
+    "rcr 2 1000000104 200900105 0 0 8000 d401d383\n"
+    "rcr 2 1000000104 200000002 0 0 8000 d401c18315\n"
+    "rdshr 1 800000104 0 0 d1020f3680\n"
+    "rdmsr 0 0 020f32\n"
+    "rdpmc 0 0 020f33\n"
+    "rdtsc 0 0 020f31\n"
+    "rdtscp 0 0 030f01f9\n"
+    "ret 0 40000 01c3\n"
+    "ret 1 2 0 40008 01c218\n"
+    "retf 0 0 01cb\n"
+    "retf 1 2 0 8 01ca18\n"
+    "retn 0 40000 01c3\n"
+    "retn 1 2 0 40008 01c218\n"
+    "retw 0 40000 d001c3\n"
+    "retw 1 2 0 40008 01c218\n"
+    "retfw 0 0 d001cb\n"
+    "retfw 1 2 0 8 d001ca18\n"
+    "retnw 0 40000 d001c3\n"
+    "retnw 1 2 0 40008 d001c218\n"
+    "retfd 0 0 d101cb\n"
+    "retfd 1 2 0 8 d101ca18\n"
+    "retq 0 48000 d301c3\n"
+    "retq 1 2 0 48008 d301c218\n"
+    "retfq 0 8000 d401cb\n"
+    "retfq 1 2 0 8008 d401ca18\n"
+    "retnq 0 48000 d301c3\n"
+    "retnq 1 2 0 48008 d301c218\n"
+    "rol 2 200000104 40002 0 0 0 01d080\n"
+    "rol 2 200000104 200900105 0 0 0 01d280\n"
+    "rol 2 200000104 200000002 0 0 0 01c08015\n"
+    "rol 2 400000104 40002 0 0 0 d001d180\n"
+    "rol 2 400000104 200900105 0 0 0 d001d380\n"
+    "rol 2 400000104 200000002 0 0 0 d001c18015\n"
+    "rol 2 800000104 40002 0 0 0 d101d180\n"
+    "rol 2 800000104 200900105 0 0 0 d101d380\n"
+    "rol 2 800000104 200000002 0 0 0 d101c18015\n"
+    "rol 2 1000000104 40002 0 0 8000 d401d180\n"
+    "rol 2 1000000104 200900105 0 0 8000 d401d380\n"
+    "rol 2 1000000104 200000002 0 0 8000 d401c18015\n"
+    "ror 2 200000104 40002 0 0 0 01d081\n"
+    "ror 2 200000104 200900105 0 0 0 01d281\n"
+    "ror 2 200000104 200000002 0 0 0 01c08115\n"
+    "ror 2 400000104 40002 0 0 0 d001d181\n"
+    "ror 2 400000104 200900105 0 0 0 d001d381\n"
+    "ror 2 400000104 200000002 0 0 0 d001c18115\n"
+    "ror 2 800000104 40002 0 0 0 d101d181\n"
+    "ror 2 800000104 200900105 0 0 0 d101d381\n"
+    "ror 2 800000104 200000002 0 0 0 d101c18115\n"
+    "ror 2 1000000104 40002 0 0 8000 d401d181\n"
+    "ror 2 1000000104 200900105 0 0 8000 d401d381\n"
+    "ror 2 1000000104 200000002 0 0 8000 d401c18115\n"
+    "rdm 0 0 020f3a\n"
+    "rsdc 2 400000201 200000000c 0 0 0 020f7948\n"
+    "rsldt 1 200000000c 0 0 020f7b80\n"
+    "rsm 0 0 020faa\n"
+    "rsts 1 200000000c 0 0 020f7d80\n"
+    "sahf 0 0 019e\n"
+    "sal 2 200000104 40002 0 0 0 01d084\n"
+    "sal 2 200000104 200900105 0 0 0 01d284\n"
+    "sal 2 200000104 200000002 0 0 0 01c08415\n"
+    "sal 2 400000104 40002 0 0 0 d001d184\n"
+    "sal 2 400000104 200900105 0 0 0 d001d384\n"
+    "sal 2 400000104 200000002 0 0 0 d001c18415\n"
+    "sal 2 800000104 40002 0 0 0 d101d184\n"
+    "sal 2 800000104 200900105 0 0 0 d101d384\n"
+    "sal 2 800000104 200000002 0 0 0 d101c18415\n"
+    "sal 2 1000000104 40002 0 0 8000 d401d184\n"
+    "sal 2 1000000104 200900105 0 0 8000 d401d384\n"
+    "sal 2 1000000104 200000002 0 0 8000 d401c18415\n"
+    "salc 0 0 01d6\n"
+    "sar 2 200000104 40002 0 0 0 01d087\n"
+    "sar 2 200000104 200900105 0 0 0 01d287\n"
+    "sar 2 200000104 200000002 0 0 0 01c08715\n"
+    "sar 2 400000104 40002 0 0 0 d001d187\n"
+    "sar 2 400000104 200900105 0 0 0 d001d387\n"
+    "sar 2 400000104 200000002 0 0 0 d001c18715\n"
+    "sar 2 800000104 40002 0 0 0 d101d187\n"
+    "sar 2 800000104 200900105 0 0 0 d101d387\n"
+    "sar 2 800000104 200000002 0 0 0 d101c18715\n"
+    "sar 2 1000000104 40002 0 0 8000 d401d187\n"
+    "sar 2 1000000104 200900105 0 0 8000 d401d387\n"
+    "sar 2 1000000104 200000002 0 0 8000 d401c18715\n"
+    "sbb 2 c 200000105 0 0 1000001 bb011841\n"
+    "sbb 2 200000105 200000105 0 0 0 011841\n"
+    "sbb 2 c 400000105 0 0 1000001 bbd0011941\n"
+    "sbb 2 400000105 400000105 0 0 0 d0011941\n"
+    "sbb 2 c 800000105 0 0 1000001 bbd1011941\n"
+    "sbb 2 800000105 800000105 0 0 0 d1011941\n"
+    "sbb 2 c 1000000105 0 0 1008001 bbd4011941\n"
+    "sbb 2 1000000105 1000000105 0 0 8000 d4011941\n"
+    "sbb 2 200000105 c 0 0 1 011a48\n"
+    "sbb 2 200000105 200000105 0 0 0 011a48\n"
+    "sbb 2 400000105 c 0 0 1 d0011b48\n"
+    "sbb 2 400000105 400000105 0 0 0 d0011b48\n"
+    "sbb 2 800000105 c 0 0 1 d1011b48\n"
+    "sbb 2 800000105 800000105 0 0 0 d1011b48\n"
+    "sbb 2 1000000105 c 0 0 8001 d4011b48\n"
+    "sbb 2 1000000105 1000000105 0 0 8000 d4011b48\n"
+    "sbb 2 400000104 200000002 0 0 1000000 bbd0018383bd\n"
+    "sbb 2 800000104 200000002 0 0 1000000 bbd1018383bd\n"
+    "sbb 2 1000000104 200000002 0 0 1008000 bbd4018383bd\n"
+    "sbb 2 200080105 2 0 0 1 011c11\n"
+    "sbb 2 400080105 80002 0 0 1 d0018383bd\n"
+    "sbb 2 400080105 2 0 0 1 d0011d19\n"
+    "sbb 2 800080105 100002 0 0 1 d1018383bd\n"
+    "sbb 2 800080105 2 0 0 1 d1011d21\n"
+    "sbb 2 1000080105 100002 0 0 8001 d4018383bd\n"
+    "sbb 2 1000080105 2 0 0 8001 d4011dad\n"
+    "sbb 2 200000104 2 0 0 1000001 bb01808311\n"
+    "sbb 2 400000104 80002 0 0 1000001 bbd0018383bd\n"
+    "sbb 2 400000104 2 0 0 1000001 bbd001818319\n"
+    "sbb 2 800000104 100002 0 0 1000001 bbd1018383bd\n"
+    "sbb 2 800000104 2 0 0 1000001 bbd101818321\n"
+    "sbb 2 1000000104 100002 0 0 1008001 bbd4018383bd\n"
+    "sbb 2 1000000104 2 0 0 1008001 bbd4018183ad\n"
+    "sbb 2 c 200000002 0 0 1000001 bb01808311\n"
+    "sbb 2 c 400080002 0 0 1000001 bbd0018383bd\n"
+    "sbb 2 c 400000002 0 0 1000001 bbd001818319\n"
+    "sbb 2 c 800100002 0 0 1000001 bbd1018383bd\n"
+    "sbb 2 c 800000002 0 0 1000001 bbd101818321\n"
+    "scasb 0 0 dd01ae\n"
+    "scasd 0 0 ddd101af\n"
+    "scasq 0 8000 ddd401af\n"
+    "scasw 0 0 ddd001af\n"
+    "sfence 0 8000 f0030faef8\n"
+    "sgdt 1 c 0 0 020f0180\n"
+    "shl 2 200000104 40002 0 0 0 01d084\n"
+    "shl 2 200000104 200900105 0 0 0 01d284\n"
+    "shl 2 200000104 200000002 0 0 0 01c08415\n"
+    "shl 2 400000104 40002 0 0 0 d001d184\n"
+    "shl 2 400000104 200900105 0 0 0 d001d384\n"
+    "shl 2 400000104 200000002 0 0 0 d001c18415\n"
+    "shl 2 800000104 40002 0 0 0 d101d184\n"
+    "shl 2 800000104 200900105 0 0 0 d101d384\n"
+    "shl 2 800000104 200000002 0 0 0 d101c18415\n"
+    "shl 2 1000000104 40002 0 0 8000 d401d184\n"
+    "shl 2 1000000104 200900105 0 0 8000 d401d384\n"
+    "shl 2 1000000104 200000002 0 0 8000 d401c18415\n"
+    "shld 3 c 400000105 2 0 0 0 1806 d0020fa44116\n"
+    "shld 3 400000105 400000105 2 0 0 0 1806 d0020fa44116\n"
+    "shld 3 c 800000105 2 0 0 0 1806 d1020fa44116\n"
+    "shld 3 800000105 800000105 2 0 0 0 1806 d1020fa44116\n"
+    "shld 3 c 1000000105 2 0 0 0 9806 d4020fa44116\n"
+    "shld 3 1000000105 1000000105 2 0 0 0 9806 d4020fa44116\n"
+    "shld 3 c 400000105 200900105 0 0 0 1 d0020fa541\n"
+    "shld 3 400000105 400000105 200900105 0 0 0 0 d0020fa541\n"
+    "shld 3 c 800000105 200900105 0 0 0 1 d1020fa541\n"
+    "shld 3 800000105 800000105 200900105 0 0 0 0 d1020fa541\n"
+    "shld 3 c 1000000105 200900105 0 0 0 8001 d4020fa541\n"
+    "shld 3 1000000105 1000000105 200900105 0 0 0 8000 d4020fa541\n"
+    "shr 2 200000104 40002 0 0 0 01d085\n"
+    "shr 2 200000104 200900105 0 0 0 01d285\n"
+    "shr 2 200000104 200000002 0 0 0 01c08515\n"
+    "shr 2 400000104 40002 0 0 0 d001d185\n"
+    "shr 2 400000104 200900105 0 0 0 d001d385\n"
+    "shr 2 400000104 200000002 0 0 0 d001c18515\n"
+    "shr 2 800000104 40002 0 0 0 d101d185\n"
+    "shr 2 800000104 200900105 0 0 0 d101d385\n"
+    "shr 2 800000104 200000002 0 0 0 d101c18515\n"
+    "shr 2 1000000104 40002 0 0 8000 d401d185\n"
+    "shr 2 1000000104 200900105 0 0 8000 d401d385\n"
+    "shr 2 1000000104 200000002 0 0 8000 d401c18515\n"
+    "shrd 3 c 400000105 2 0 0 0 1806 d0020fac4116\n"
+    "shrd 3 400000105 400000105 2 0 0 0 1806 d0020fac4116\n"
+    "shrd 3 c 800000105 2 0 0 0 1806 d1020fac4116\n"
+    "shrd 3 800000105 800000105 2 0 0 0 1806 d1020fac4116\n"
+    "shrd 3 c 1000000105 2 0 0 0 9806 d4020fac4116\n"
+    "shrd 3 1000000105 1000000105 2 0 0 0 9806 d4020fac4116\n"
+    "shrd 3 c 400000105 200900105 0 0 0 1 d0020fad41\n"
+    "shrd 3 400000105 400000105 200900105 0 0 0 0 d0020fad41\n"
+    "shrd 3 c 800000105 200900105 0 0 0 1 d1020fad41\n"
+    "shrd 3 800000105 800000105 200900105 0 0 0 0 d1020fad41\n"
+    "shrd 3 c 1000000105 200900105 0 0 0 8001 d4020fad41\n"
+    "shrd 3 1000000105 1000000105 200900105 0 0 0 8000 d4020fad41\n"
+    "sidt 1 c 0 0 020f0181\n"
+    "sldt 1 c 0 0 020f0080\n"
+    "sldt 1 40000000c 0 0 020f0080\n"
+    "sldt 1 400000105 0 0 d0020f0080\n"
+    "sldt 1 800000105 0 0 d1020f0080\n"
+    "sldt 1 1000000105 0 8000 d3020f0080\n"
+    "sldt 1 1000000105 0 8000 d4020f0080\n"
+    "skinit 0 8000 030f01de\n"
+    "smi 0 0 01f1\n"
+    "smint 0 0 020f38\n"
+    "smintold 0 0 020f7e\n"
+    "smsw 1 c 0 0 020f0184\n"
+    "smsw 1 40000000c 0 0 020f0184\n"
+    "smsw 1 400000105 0 0 d0020f0184\n"
+    "smsw 1 800000105 0 0 d1020f0184\n"
+    "smsw 1 1000000105 0 8000 d4020f0184\n"
+    "stc 0 0 01f9\n"
+    "std 0 0 01fd\n"
+    "sti 0 0 01fb\n"
+    "stosb 0 0 01aa\n"
+    "stosd 0 0 d101ab\n"
+    "stosq 0 8000 d401ab\n"
+    "stosw 0 0 d001ab\n"
+    "str 1 c 0 0 020f0081\n"
+    "str 1 40000000c 0 0 020f0081\n"
+    "str 1 400000105 0 0 d0020f0081\n"
+    "str 1 800000105 0 0 d1020f0081\n"
+    "str 1 1000000105 0 8000 d4020f0081\n"
+    "sub 2 c 200000105 0 0 1000001 bb012841\n"
+    "sub 2 200000105 200000105 0 0 0 012841\n"
+    "sub 2 c 400000105 0 0 1000001 bbd0012941\n"
+    "sub 2 400000105 400000105 0 0 0 d0012941\n"
+    "sub 2 c 800000105 0 0 1000001 bbd1012941\n"
+    "sub 2 800000105 800000105 0 0 0 d1012941\n"
+    "sub 2 c 1000000105 0 0 1008001 bbd4012941\n"
+    "sub 2 1000000105 1000000105 0 0 8000 d4012941\n"
+    "sub 2 200000105 c 0 0 1 012a48\n"
+    "sub 2 200000105 200000105 0 0 0 012a48\n"
+    "sub 2 400000105 c 0 0 1 d0012b48\n"
+    "sub 2 400000105 400000105 0 0 0 d0012b48\n"
+    "sub 2 800000105 c 0 0 1 d1012b48\n"
+    "sub 2 800000105 800000105 0 0 0 d1012b48\n"
+    "sub 2 1000000105 c 0 0 8001 d4012b48\n"
+    "sub 2 1000000105 1000000105 0 0 8000 d4012b48\n"
+    "sub 2 400000104 200000002 0 0 1000000 bbd0018385bd\n"
+    "sub 2 800000104 200000002 0 0 1000000 bbd1018385bd\n"
+    "sub 2 1000000104 200000002 0 0 1008000 bbd4018385bd\n"
+    "sub 2 200080105 2 0 0 1 012c11\n"
+    "sub 2 400080105 80002 0 0 1 d0018385bd\n"
+    "sub 2 400080105 2 0 0 1 d0012d19\n"
+    "sub 2 800080105 100002 0 0 1 d1018385bd\n"
+    "sub 2 800080105 2 0 0 1 d1012d21\n"
+    "sub 2 1000080105 100002 0 0 8001 d4018385bd\n"
+    "sub 2 1000080105 2 0 0 8001 d4012dad\n"
+    "sub 2 200000104 2 0 0 1000001 bb01808511\n"
+    "sub 2 400000104 80002 0 0 1000001 bbd0018385bd\n"
+    "sub 2 400000104 2 0 0 1000001 bbd001818519\n"
+    "sub 2 800000104 100002 0 0 1000001 bbd1018385bd\n"
+    "sub 2 800000104 2 0 0 1000001 bbd101818521\n"
+    "sub 2 1000000104 100002 0 0 1008001 bbd4018385bd\n"
+    "sub 2 1000000104 2 0 0 1008001 bbd4018185ad\n"
+    "sub 2 c 200000002 0 0 1000001 bb01808511\n"
+    "sub 2 c 400080002 0 0 1000001 bbd0018385bd\n"
+    "sub 2 c 400000002 0 0 1000001 bbd001818519\n"
+    "sub 2 c 800100002 0 0 1000001 bbd1018385bd\n"
+    "sub 2 c 800000002 0 0 1000001 bbd101818521\n"
+    "svdc 2 200000000c 400000201 0 0 0 020f7841\n"
+    "svldt 1 200000000c 0 0 020f7a80\n"
+    "svts 1 200000000c 0 0 020f7c80\n"
+    "swapgs 0 8000 030f01f8\n"
+    "syscall 0 0 020f05\n"
+    "sysenter 0 0 020f34\n"
+    "sysexit 0 0 020f35\n"
+    "sysret 0 0 020f07\n"
+    "test 2 c 200000105 0 0 1 018441\n"
+    "test 2 200000105 200000105 0 0 0 018441\n"
+    "test 2 c 400000105 0 0 1 d0018541\n"
+    "test 2 400000105 400000105 0 0 0 d0018541\n"
+    "test 2 c 800000105 0 0 1 d1018541\n"
+    "test 2 800000105 800000105 0 0 0 d1018541\n"
+    "test 2 c 1000000105 0 0 8001 d4018541\n"
+    "test 2 1000000105 1000000105 0 0 8000 d4018541\n"
+    "test 2 200000105 c 0 0 1 018448\n"
+    "test 2 400000105 c 0 0 1 d0018548\n"
+    "test 2 800000105 c 0 0 1 d1018548\n"
+    "test 2 1000000105 c 0 0 8001 d4018548\n"
+    "test 2 200080105 2 0 0 1 01a811\n"
+    "test 2 400080105 2 0 0 1 d001a919\n"
+    "test 2 800080105 2 0 0 1 d101a921\n"
+    "test 2 1000080105 2 0 0 8001 d401a9ad\n"
+    "test 2 200000104 2 0 0 1 01f68011\n"
+    "test 2 400000104 2 0 0 1 d001f78019\n"
+    "test 2 800000104 2 0 0 1 d101f78021\n"
+    "test 2 1000000104 2 0 0 8001 d401f780ad\n"
+    "test 2 c 200000002 0 0 1 01f68011\n"
+    "test 2 c 400000002 0 0 1 d001f78019\n"
+    "test 2 c 800000002 0 0 1 d101f78021\n"
+    "ud0 0 0 020fff\n"
+    "ud0 2 400000105 400000104 0 0 0 d0020fff48\n"
+    "ud0 2 800000105 800000104 0 0 0 d1020fff48\n"
+    "ud0 2 1000000105 1000000104 0 0 0 d4020fff48\n"
+    "ud1 2 400000105 400000104 0 0 0 d0020fb948\n"
+    "ud1 2 800000105 800000104 0 0 0 d1020fb948\n"
+    "ud1 2 1000000105 1000000104 0 0 0 d4020fb948\n"
+    "ud1 0 0 020fb9\n"
+    "ud2b 0 0 020fb9\n"
+    "ud2b 2 400000105 400000104 0 0 0 d0020fb948\n"
+    "ud2b 2 800000105 800000104 0 0 0 d1020fb948\n"
+    "ud2b 2 1000000105 1000000104 0 0 0 d4020fb948\n"
+    "ud2 0 0 020f0b\n"
+    "ud2a 0 0 020f0b\n"
+    "umov 2 c 200000105 0 0 1 f0020f1041\n"
+    "umov 2 200000105 200000105 0 0 0 f0020f1041\n"
+    "umov 2 c 400000105 0 0 1 f0d0020f1141\n"
+    "umov 2 400000105 400000105 0 0 0 f0d0020f1141\n"
+    "umov 2 c 800000105 0 0 1 f0d1020f1141\n"
+    "umov 2 800000105 800000105 0 0 0 f0d1020f1141\n"
+    "umov 2 200000105 c 0 0 1 f0020f1248\n"
+    "umov 2 200000105 200000105 0 0 0 f0020f1248\n"
+    "umov 2 400000105 c 0 0 1 f0d0020f1348\n"
+    "umov 2 400000105 400000105 0 0 0 f0d0020f1348\n"
+    "umov 2 800000105 c 0 0 1 f0d1020f1348\n"
+    "umov 2 800000105 800000105 0 0 0 f0d1020f1348\n"
+    "verr 1 c 0 0 020f0084\n"
+    "verr 1 40000000c 0 0 020f0084\n"
+    "verr 1 400000105 0 0 020f0084\n"
+    "verw 1 c 0 0 020f0085\n"
+    "verw 1 40000000c 0 0 020f0085\n"
+    "verw 1 400000105 0 0 020f0085\n"
+    "fwait 0 0 e1\n"
+    "wbinvd 0 0 020f09\n"
+    "wrshr 1 800000104 0 0 d1020f3780\n"
+    "wrmsr 0 0 020f30\n"
+    "xadd 2 c 200000105 0 0 1000001 bb020fc041\n"
+    "xadd 2 200000105 200000105 0 0 0 020fc041\n"
+    "xadd 2 c 400000105 0 0 1000001 bbd0020fc141\n"
+    "xadd 2 400000105 400000105 0 0 0 d0020fc141\n"
+    "xadd 2 c 800000105 0 0 1000001 bbd1020fc141\n"
+    "xadd 2 800000105 800000105 0 0 0 d1020fc141\n"
+    "xadd 2 c 1000000105 0 0 1008001 bbd4020fc141\n"
+    "xadd 2 1000000105 1000000105 0 0 8000 d4020fc141\n"
+    "xbts 2 400000105 c 0 0 8 d0020fa648\n"
+    "xbts 2 400000105 400000105 0 0 0 d0020fa648\n"
+    "xbts 2 800000105 c 0 0 10 d1020fa648\n"
+    "xbts 2 800000105 800000105 0 0 0 d1020fa648\n"
+    "xchg 2 400080105 400000105 0 0 0 d00990\n"
+    "xchg 2 800080105 800800105 0 0 0 d10990\n"
+    "xchg 2 1000080105 1000000105 0 0 8000 d40990\n"
+    "xchg 2 400000105 400080105 0 0 0 d00890\n"
+    "xchg 2 800800105 800080105 0 0 0 d10890\n"
+    "xchg 2 1000000105 1000080105 0 0 8000 d40890\n"
+    "xchg 2 200000105 200000105 0 0 0 018641\n"
+    "xchg 2 400000105 400000105 0 0 0 d0018741\n"
+    "xchg 2 800000105 800000105 0 0 0 d1018741\n"
+    "xchg 2 1000000105 1000000105 0 0 8000 d4018741\n"
+    "xchg 2 c 200000105 0 0 1000001 ba018641\n"
+    "xchg 2 c 400000105 0 0 1000001 bad0018741\n"
+    "xchg 2 c 800000105 0 0 1000001 bad1018741\n"
+    "xchg 2 c 1000000105 0 0 1008001 bad4018741\n"
+    "xchg 2 200000105 c 0 0 2000001 ba018648\n"
+    "xchg 2 400000105 c 0 0 2000001 bad0018748\n"
+    "xchg 2 800000105 c 0 0 2000001 bad1018748\n"
+    "xchg 2 1000000105 c 0 0 2008001 bad4018748\n"
+    "xlatb 0 0 01d7\n"
+    "xlat 0 0 01d7\n"
+    "xor 2 c 200000105 0 0 1000001 bb013041\n"
+    "xor 2 200000105 200000105 0 0 0 013041\n"
+    "xor 2 c 400000105 0 0 1000001 bbd0013141\n"
+    "xor 2 400000105 400000105 0 0 0 d0013141\n"
+    "xor 2 c 800000105 0 0 1000001 bbd1013141\n"
+    "xor 2 800000105 800000105 0 0 0 d1013141\n"
+    "xor 2 c 1000000105 0 0 1008001 bbd4013141\n"
+    "xor 2 1000000105 1000000105 0 0 8000 d4013141\n"
+    "xor 2 200000105 c 0 0 1 013248\n"
+    "xor 2 200000105 200000105 0 0 0 013248\n"
+    "xor 2 400000105 c 0 0 1 d0013348\n"
+    "xor 2 400000105 400000105 0 0 0 d0013348\n"
+    "xor 2 800000105 c 0 0 1 d1013348\n"
+    "xor 2 800000105 800000105 0 0 0 d1013348\n"
+    "xor 2 1000000105 c 0 0 8001 d4013348\n"
+    "xor 2 1000000105 1000000105 0 0 8000 d4013348\n"
+    "xor 2 400000104 200000002 0 0 1000000 bbd0018386bd\n"
+    "xor 2 800000104 200000002 0 0 1000000 bbd1018386bd\n"
+    "xor 2 1000000104 200000002 0 0 1008000 bbd4018386bd\n"
+    "xor 2 200080105 2 0 0 1 013411\n"
+    "xor 2 400080105 80002 0 0 1 d0018386bd\n"
+    "xor 2 400080105 2 0 0 1 d0013519\n"
+    "xor 2 800080105 100002 0 0 1 d1018386bd\n"
+    "xor 2 800080105 2 0 0 1 d1013521\n"
+    "xor 2 1000080105 100002 0 0 8001 d4018386bd\n"
+    "xor 2 1000080105 2 0 0 8001 d40135ad\n"
+    "xor 2 200000104 2 0 0 1000001 bb01808611\n"
+    "xor 2 400000104 80002 0 0 1000001 bbd0018386bd\n"
+    "xor 2 400000104 2 0 0 1000001 bbd001818619\n"
+    "xor 2 800000104 100002 0 0 1000001 bbd1018386bd\n"
+    "xor 2 800000104 2 0 0 1000001 bbd101818621\n"
+    "xor 2 1000000104 100002 0 0 1008001 bbd4018386bd\n"
+    "xor 2 1000000104 2 0 0 1008001 bbd4018186ad\n"
+    "xor 2 c 200000002 0 0 1000001 bb01808611\n"
+    "xor 2 c 400080002 0 0 1000001 bbd0018386bd\n"
+    "xor 2 c 400000002 0 0 1000001 bbd001818619\n"
+    "xor 2 c 800100002 0 0 1000001 bbd1018386bd\n"
+    "xor 2 c 800000002 0 0 1000001 bbd101818621\n"
+    "cmova 2 400000105 c 0 0 1 d0020f4748\n"
+    "cmovae 2 400000105 c 0 0 1 d0020f4348\n"
+    "cmovb 2 400000105 c 0 0 1 d0020f4248\n"
+    "cmovbe 2 400000105 c 0 0 1 d0020f4648\n"
+    "cmovc 2 400000105 c 0 0 1 d0020f4248\n"
+    "cmove 2 400000105 c 0 0 1 d0020f4448\n"
+    "cmovg 2 400000105 c 0 0 1 d0020f4f48\n"
+    "cmovge 2 400000105 c 0 0 1 d0020f4d48\n"
+    "cmovl 2 400000105 c 0 0 1 d0020f4c48\n"
+    "cmovle 2 400000105 c 0 0 1 d0020f4e48\n"
+    "cmovna 2 400000105 c 0 0 1 d0020f4648\n"
+    "cmovnae 2 400000105 c 0 0 1 d0020f4248\n"
+    "cmovnb 2 400000105 c 0 0 1 d0020f4348\n"
+    "cmovnbe 2 400000105 c 0 0 1 d0020f4748\n"
+    "cmovnc 2 400000105 c 0 0 1 d0020f4348\n"
+    "cmovne 2 400000105 c 0 0 1 d0020f4548\n"
+    "cmovng 2 400000105 c 0 0 1 d0020f4e48\n"
+    "cmovnge 2 400000105 c 0 0 1 d0020f4c48\n"
+    "cmovnl 2 400000105 c 0 0 1 d0020f4d48\n"
+    "cmovnle 2 400000105 c 0 0 1 d0020f4f48\n"
+    "cmovno 2 400000105 c 0 0 1 d0020f4148\n"
+    "cmovnp 2 400000105 c 0 0 1 d0020f4b48\n"
+    "cmovns 2 400000105 c 0 0 1 d0020f4948\n"
+    "cmovnz 2 400000105 c 0 0 1 d0020f4548\n"
+    "cmovo 2 400000105 c 0 0 1 d0020f4048\n"
+    "cmovp 2 400000105 c 0 0 1 d0020f4a48\n"
+    "cmovpe 2 400000105 c 0 0 1 d0020f4a48\n"
+    "cmovpo 2 400000105 c 0 0 1 d0020f4b48\n"
+    "cmovs 2 400000105 c 0 0 1 d0020f4848\n"
+    "cmovz 2 400000105 c 0 0 1 d0020f4448\n"
+    "cmova 2 400000105 400000105 0 0 0 d0020f4748\n"
+    "cmovae 2 400000105 400000105 0 0 0 d0020f4348\n"
+    "cmovb 2 400000105 400000105 0 0 0 d0020f4248\n"
+    "cmovbe 2 400000105 400000105 0 0 0 d0020f4648\n"
+    "cmovc 2 400000105 400000105 0 0 0 d0020f4248\n"
+    "cmove 2 400000105 400000105 0 0 0 d0020f4448\n"
+    "cmovg 2 400000105 400000105 0 0 0 d0020f4f48\n"
+    "cmovge 2 400000105 400000105 0 0 0 d0020f4d48\n"
+    "cmovl 2 400000105 400000105 0 0 0 d0020f4c48\n"
+    "cmovle 2 400000105 400000105 0 0 0 d0020f4e48\n"
+    "cmovna 2 400000105 400000105 0 0 0 d0020f4648\n"
+    "cmovnae 2 400000105 400000105 0 0 0 d0020f4248\n"
+    "cmovnb 2 400000105 400000105 0 0 0 d0020f4348\n"
+    "cmovnbe 2 400000105 400000105 0 0 0 d0020f4748\n"
+    "cmovnc 2 400000105 400000105 0 0 0 d0020f4348\n"
+    "cmovne 2 400000105 400000105 0 0 0 d0020f4548\n"
+    "cmovng 2 400000105 400000105 0 0 0 d0020f4e48\n"
+    "cmovnge 2 400000105 400000105 0 0 0 d0020f4c48\n"
+    "cmovnl 2 400000105 400000105 0 0 0 d0020f4d48\n"
+    "cmovnle 2 400000105 400000105 0 0 0 d0020f4f48\n"
+    "cmovno 2 400000105 400000105 0 0 0 d0020f4148\n"
+    "cmovnp 2 400000105 400000105 0 0 0 d0020f4b48\n"
+    "cmovns 2 400000105 400000105 0 0 0 d0020f4948\n"
+    "cmovnz 2 400000105 400000105 0 0 0 d0020f4548\n"
+    "cmovo 2 400000105 400000105 0 0 0 d0020f4048\n"
+    "cmovp 2 400000105 400000105 0 0 0 d0020f4a48\n"
+    "cmovpe 2 400000105 400000105 0 0 0 d0020f4a48\n"
+    "cmovpo 2 400000105 400000105 0 0 0 d0020f4b48\n"
+    "cmovs 2 400000105 400000105 0 0 0 d0020f4848\n"
+    "cmovz 2 400000105 400000105 0 0 0 d0020f4448\n"
+    "cmova 2 800000105 c 0 0 1 d1020f4748\n"
+    "cmovae 2 800000105 c 0 0 1 d1020f4348\n"
+    "cmovb 2 800000105 c 0 0 1 d1020f4248\n"
+    "cmovbe 2 800000105 c 0 0 1 d1020f4648\n"
+    "cmovc 2 800000105 c 0 0 1 d1020f4248\n"
+    "cmove 2 800000105 c 0 0 1 d1020f4448\n"
+    "cmovg 2 800000105 c 0 0 1 d1020f4f48\n"
+    "cmovge 2 800000105 c 0 0 1 d1020f4d48\n"
+    "cmovl 2 800000105 c 0 0 1 d1020f4c48\n"
+    "cmovle 2 800000105 c 0 0 1 d1020f4e48\n"
+    "cmovna 2 800000105 c 0 0 1 d1020f4648\n"
+    "cmovnae 2 800000105 c 0 0 1 d1020f4248\n"
+    "cmovnb 2 800000105 c 0 0 1 d1020f4348\n"
+    "cmovnbe 2 800000105 c 0 0 1 d1020f4748\n"
+    "cmovnc 2 800000105 c 0 0 1 d1020f4348\n"
+    "cmovne 2 800000105 c 0 0 1 d1020f4548\n"
+    "cmovng 2 800000105 c 0 0 1 d1020f4e48\n"
+    "cmovnge 2 800000105 c 0 0 1 d1020f4c48\n"
+    "cmovnl 2 800000105 c 0 0 1 d1020f4d48\n"
+    "cmovnle 2 800000105 c 0 0 1 d1020f4f48\n"
+    "cmovno 2 800000105 c 0 0 1 d1020f4148\n"
+    "cmovnp 2 800000105 c 0 0 1 d1020f4b48\n"
+    "cmovns 2 800000105 c 0 0 1 d1020f4948\n"
+    "cmovnz 2 800000105 c 0 0 1 d1020f4548\n"
+    "cmovo 2 800000105 c 0 0 1 d1020f4048\n"
+    "cmovp 2 800000105 c 0 0 1 d1020f4a48\n"
+    "cmovpe 2 800000105 c 0 0 1 d1020f4a48\n"
+    "cmovpo 2 800000105 c 0 0 1 d1020f4b48\n"
+    "cmovs 2 800000105 c 0 0 1 d1020f4848\n"
+    "cmovz 2 800000105 c 0 0 1 d1020f4448\n"
+    "cmova 2 800000105 800000105 0 0 0 d1020f4748\n"
+    "cmovae 2 800000105 800000105 0 0 0 d1020f4348\n"
+    "cmovb 2 800000105 800000105 0 0 0 d1020f4248\n"
+    "cmovbe 2 800000105 800000105 0 0 0 d1020f4648\n"
+    "cmovc 2 800000105 800000105 0 0 0 d1020f4248\n"
+    "cmove 2 800000105 800000105 0 0 0 d1020f4448\n"
+    "cmovg 2 800000105 800000105 0 0 0 d1020f4f48\n"
+    "cmovge 2 800000105 800000105 0 0 0 d1020f4d48\n"
+    "cmovl 2 800000105 800000105 0 0 0 d1020f4c48\n"
+    "cmovle 2 800000105 800000105 0 0 0 d1020f4e48\n"
+    "cmovna 2 800000105 800000105 0 0 0 d1020f4648\n"
+    "cmovnae 2 800000105 800000105 0 0 0 d1020f4248\n"
+    "cmovnb 2 800000105 800000105 0 0 0 d1020f4348\n"
+    "cmovnbe 2 800000105 800000105 0 0 0 d1020f4748\n"
+    "cmovnc 2 800000105 800000105 0 0 0 d1020f4348\n"
+    "cmovne 2 800000105 800000105 0 0 0 d1020f4548\n"
+    "cmovng 2 800000105 800000105 0 0 0 d1020f4e48\n"
+    "cmovnge 2 800000105 800000105 0 0 0 d1020f4c48\n"
+    "cmovnl 2 800000105 800000105 0 0 0 d1020f4d48\n"
+    "cmovnle 2 800000105 800000105 0 0 0 d1020f4f48\n"
+    "cmovno 2 800000105 800000105 0 0 0 d1020f4148\n"
+    "cmovnp 2 800000105 800000105 0 0 0 d1020f4b48\n"
+    "cmovns 2 800000105 800000105 0 0 0 d1020f4948\n"
+    "cmovnz 2 800000105 800000105 0 0 0 d1020f4548\n"
+    "cmovo 2 800000105 800000105 0 0 0 d1020f4048\n"
+    "cmovp 2 800000105 800000105 0 0 0 d1020f4a48\n"
+    "cmovpe 2 800000105 800000105 0 0 0 d1020f4a48\n"
+    "cmovpo 2 800000105 800000105 0 0 0 d1020f4b48\n"
+    "cmovs 2 800000105 800000105 0 0 0 d1020f4848\n"
+    "cmovz 2 800000105 800000105 0 0 0 d1020f4448\n"
+    "cmova 2 1000000105 c 0 0 8001 d4020f4748\n"
+    "cmovae 2 1000000105 c 0 0 8001 d4020f4348\n"
+    "cmovb 2 1000000105 c 0 0 8001 d4020f4248\n"
+    "cmovbe 2 1000000105 c 0 0 8001 d4020f4648\n"
+    "cmovc 2 1000000105 c 0 0 8001 d4020f4248\n"
+    "cmove 2 1000000105 c 0 0 8001 d4020f4448\n"
+    "cmovg 2 1000000105 c 0 0 8001 d4020f4f48\n"
+    "cmovge 2 1000000105 c 0 0 8001 d4020f4d48\n"
+    "cmovl 2 1000000105 c 0 0 8001 d4020f4c48\n"
+    "cmovle 2 1000000105 c 0 0 8001 d4020f4e48\n"
+    "cmovna 2 1000000105 c 0 0 8001 d4020f4648\n"
+    "cmovnae 2 1000000105 c 0 0 8001 d4020f4248\n"
+    "cmovnb 2 1000000105 c 0 0 8001 d4020f4348\n"
+    "cmovnbe 2 1000000105 c 0 0 8001 d4020f4748\n"
+    "cmovnc 2 1000000105 c 0 0 8001 d4020f4348\n"
+    "cmovne 2 1000000105 c 0 0 8001 d4020f4548\n"
+    "cmovng 2 1000000105 c 0 0 8001 d4020f4e48\n"
+    "cmovnge 2 1000000105 c 0 0 8001 d4020f4c48\n"
+    "cmovnl 2 1000000105 c 0 0 8001 d4020f4d48\n"
+    "cmovnle 2 1000000105 c 0 0 8001 d4020f4f48\n"
+    "cmovno 2 1000000105 c 0 0 8001 d4020f4148\n"
+    "cmovnp 2 1000000105 c 0 0 8001 d4020f4b48\n"
+    "cmovns 2 1000000105 c 0 0 8001 d4020f4948\n"
+    "cmovnz 2 1000000105 c 0 0 8001 d4020f4548\n"
+    "cmovo 2 1000000105 c 0 0 8001 d4020f4048\n"
+    "cmovp 2 1000000105 c 0 0 8001 d4020f4a48\n"
+    "cmovpe 2 1000000105 c 0 0 8001 d4020f4a48\n"
+    "cmovpo 2 1000000105 c 0 0 8001 d4020f4b48\n"
+    "cmovs 2 1000000105 c 0 0 8001 d4020f4848\n"
+    "cmovz 2 1000000105 c 0 0 8001 d4020f4448\n"
+    "cmova 2 1000000105 1000000105 0 0 8000 d4020f4748\n"
+    "cmovae 2 1000000105 1000000105 0 0 8000 d4020f4348\n"
+    "cmovb 2 1000000105 1000000105 0 0 8000 d4020f4248\n"
+    "cmovbe 2 1000000105 1000000105 0 0 8000 d4020f4648\n"
+    "cmovc 2 1000000105 1000000105 0 0 8000 d4020f4248\n"
+    "cmove 2 1000000105 1000000105 0 0 8000 d4020f4448\n"
+    "cmovg 2 1000000105 1000000105 0 0 8000 d4020f4f48\n"
+    "cmovge 2 1000000105 1000000105 0 0 8000 d4020f4d48\n"
+    "cmovl 2 1000000105 1000000105 0 0 8000 d4020f4c48\n"
+    "cmovle 2 1000000105 1000000105 0 0 8000 d4020f4e48\n"
+    "cmovna 2 1000000105 1000000105 0 0 8000 d4020f4648\n"
+    "cmovnae 2 1000000105 1000000105 0 0 8000 d4020f4248\n"
+    "cmovnb 2 1000000105 1000000105 0 0 8000 d4020f4348\n"
+    "cmovnbe 2 1000000105 1000000105 0 0 8000 d4020f4748\n"
+    "cmovnc 2 1000000105 1000000105 0 0 8000 d4020f4348\n"
+    "cmovne 2 1000000105 1000000105 0 0 8000 d4020f4548\n"
+    "cmovng 2 1000000105 1000000105 0 0 8000 d4020f4e48\n"
+    "cmovnge 2 1000000105 1000000105 0 0 8000 d4020f4c48\n"
+    "cmovnl 2 1000000105 1000000105 0 0 8000 d4020f4d48\n"
+    "cmovnle 2 1000000105 1000000105 0 0 8000 d4020f4f48\n"
+    "cmovno 2 1000000105 1000000105 0 0 8000 d4020f4148\n"
+    "cmovnp 2 1000000105 1000000105 0 0 8000 d4020f4b48\n"
+    "cmovns 2 1000000105 1000000105 0 0 8000 d4020f4948\n"
+    "cmovnz 2 1000000105 1000000105 0 0 8000 d4020f4548\n"
+    "cmovo 2 1000000105 1000000105 0 0 8000 d4020f4048\n"
+    "cmovp 2 1000000105 1000000105 0 0 8000 d4020f4a48\n"
+    "cmovpe 2 1000000105 1000000105 0 0 8000 d4020f4a48\n"
+    "cmovpo 2 1000000105 1000000105 0 0 8000 d4020f4b48\n"
+    "cmovs 2 1000000105 1000000105 0 0 8000 d4020f4848\n"
+    "cmovz 2 1000000105 1000000105 0 0 8000 d4020f4448\n"
+    "ja 1 40000000002 0 40000 d2020f8734\n"
+    "jae 1 40000000002 0 40000 d2020f8334\n"
+    "jb 1 40000000002 0 40000 d2020f8234\n"
+    "jbe 1 40000000002 0 40000 d2020f8634\n"
+    "jc 1 40000000002 0 40000 d2020f8234\n"
+    "je 1 40000000002 0 40000 d2020f8434\n"
+    "jg 1 40000000002 0 40000 d2020f8f34\n"
+    "jge 1 40000000002 0 40000 d2020f8d34\n"
+    "jl 1 40000000002 0 40000 d2020f8c34\n"
+    "jle 1 40000000002 0 40000 d2020f8e34\n"
+    "jna 1 40000000002 0 40000 d2020f8634\n"
+    "jnae 1 40000000002 0 40000 d2020f8234\n"
+    "jnb 1 40000000002 0 40000 d2020f8334\n"
+    "jnbe 1 40000000002 0 40000 d2020f8734\n"
+    "jnc 1 40000000002 0 40000 d2020f8334\n"
+    "jne 1 40000000002 0 40000 d2020f8534\n"
+    "jng 1 40000000002 0 40000 d2020f8e34\n"
+    "jnge 1 40000000002 0 40000 d2020f8c34\n"
+    "jnl 1 40000000002 0 40000 d2020f8d34\n"
+    "jnle 1 40000000002 0 40000 d2020f8f34\n"
+    "jno 1 40000000002 0 40000 d2020f8134\n"
+    "jnp 1 40000000002 0 40000 d2020f8b34\n"
+    "jns 1 40000000002 0 40000 d2020f8934\n"
+    "jnz 1 40000000002 0 40000 d2020f8534\n"
+    "jo 1 40000000002 0 40000 d2020f8034\n"
+    "jp 1 40000000002 0 40000 d2020f8a34\n"
+    "jpe 1 40000000002 0 40000 d2020f8a34\n"
+    "jpo 1 40000000002 0 40000 d2020f8b34\n"
+    "js 1 40000000002 0 40000 d2020f8834\n"
+    "jz 1 40000000002 0 40000 d2020f8434\n"
+    "ja 1 41000000002 0 48000 d3020f8734\n"
+    "jae 1 41000000002 0 48000 d3020f8334\n"
+    "jb 1 41000000002 0 48000 d3020f8234\n"
+    "jbe 1 41000000002 0 48000 d3020f8634\n"
+    "jc 1 41000000002 0 48000 d3020f8234\n"
+    "je 1 41000000002 0 48000 d3020f8434\n"
+    "jg 1 41000000002 0 48000 d3020f8f34\n"
+    "jge 1 41000000002 0 48000 d3020f8d34\n"
+    "jl 1 41000000002 0 48000 d3020f8c34\n"
+    "jle 1 41000000002 0 48000 d3020f8e34\n"
+    "jna 1 41000000002 0 48000 d3020f8634\n"
+    "jnae 1 41000000002 0 48000 d3020f8234\n"
+    "jnb 1 41000000002 0 48000 d3020f8334\n"
+    "jnbe 1 41000000002 0 48000 d3020f8734\n"
+    "jnc 1 41000000002 0 48000 d3020f8334\n"
+    "jne 1 41000000002 0 48000 d3020f8534\n"
+    "jng 1 41000000002 0 48000 d3020f8e34\n"
+    "jnge 1 41000000002 0 48000 d3020f8c34\n"
+    "jnl 1 41000000002 0 48000 d3020f8d34\n"
+    "jnle 1 41000000002 0 48000 d3020f8f34\n"
+    "jno 1 41000000002 0 48000 d3020f8134\n"
+    "jnp 1 41000000002 0 48000 d3020f8b34\n"
+    "jns 1 41000000002 0 48000 d3020f8934\n"
+    "jnz 1 41000000002 0 48000 d3020f8534\n"
+    "jo 1 41000000002 0 48000 d3020f8034\n"
+    "jp 1 41000000002 0 48000 d3020f8a34\n"
+    "jpe 1 41000000002 0 48000 d3020f8a34\n"
+    "jpo 1 41000000002 0 48000 d3020f8b34\n"
+    "js 1 41000000002 0 48000 d3020f8834\n"
+    "jz 1 41000000002 0 48000 d3020f8434\n"
+    "ja 1 80000000002 0 40000 017728\n"
+    "jae 1 80000000002 0 40000 017328\n"
+    "jb 1 80000000002 0 40000 017228\n"
+    "jbe 1 80000000002 0 40000 017628\n"
+    "jc 1 80000000002 0 40000 017228\n"
+    "je 1 80000000002 0 40000 017428\n"
+    "jg 1 80000000002 0 40000 017f28\n"
+    "jge 1 80000000002 0 40000 017d28\n"
+    "jl 1 80000000002 0 40000 017c28\n"
+    "jle 1 80000000002 0 40000 017e28\n"
+    "jna 1 80000000002 0 40000 017628\n"
+    "jnae 1 80000000002 0 40000 017228\n"
+    "jnb 1 80000000002 0 40000 017328\n"
+    "jnbe 1 80000000002 0 40000 017728\n"
+    "jnc 1 80000000002 0 40000 017328\n"
+    "jne 1 80000000002 0 40000 017528\n"
+    "jng 1 80000000002 0 40000 017e28\n"
+    "jnge 1 80000000002 0 40000 017c28\n"
+    "jnl 1 80000000002 0 40000 017d28\n"
+    "jnle 1 80000000002 0 40000 017f28\n"
+    "jno 1 80000000002 0 40000 017128\n"
+    "jnp 1 80000000002 0 40000 017b28\n"
+    "jns 1 80000000002 0 40000 017928\n"
+    "jnz 1 80000000002 0 40000 017528\n"
+    "jo 1 80000000002 0 40000 017028\n"
+    "jp 1 80000000002 0 40000 017a28\n"
+    "jpe 1 80000000002 0 40000 017a28\n"
+    "jpo 1 80000000002 0 40000 017b28\n"
+    "js 1 80000000002 0 40000 017828\n"
+    "jz 1 80000000002 0 40000 017428\n"
+    "ja 1 2 0 40000 f8017728\n"
+    "jae 1 2 0 40000 f8017328\n"
+    "jb 1 2 0 40000 f8017228\n"
+    "jbe 1 2 0 40000 f8017628\n"
+    "jc 1 2 0 40000 f8017228\n"
+    "je 1 2 0 40000 f8017428\n"
+    "jg 1 2 0 40000 f8017f28\n"
+    "jge 1 2 0 40000 f8017d28\n"
+    "jl 1 2 0 40000 f8017c28\n"
+    "jle 1 2 0 40000 f8017e28\n"
+    "jna 1 2 0 40000 f8017628\n"
+    "jnae 1 2 0 40000 f8017228\n"
+    "jnb 1 2 0 40000 f8017328\n"
+    "jnbe 1 2 0 40000 f8017728\n"
+    "jnc 1 2 0 40000 f8017328\n"
+    "jne 1 2 0 40000 f8017528\n"
+    "jng 1 2 0 40000 f8017e28\n"
+    "jnge 1 2 0 40000 f8017c28\n"
+    "jnl 1 2 0 40000 f8017d28\n"
+    "jnle 1 2 0 40000 f8017f28\n"
+    "jno 1 2 0 40000 f8017128\n"
+    "jnp 1 2 0 40000 f8017b28\n"
+    "jns 1 2 0 40000 f8017928\n"
+    "jnz 1 2 0 40000 f8017528\n"
+    "jo 1 2 0 40000 f8017028\n"
+    "jp 1 2 0 40000 f8017a28\n"
+    "jpe 1 2 0 40000 f8017a28\n"
+    "jpo 1 2 0 40000 f8017b28\n"
+    "js 1 2 0 40000 f8017828\n"
+    "jz 1 2 0 40000 f8017428\n"
+    "ja 1 2 0 40000 020f8734\n"
+    "jae 1 2 0 40000 020f8334\n"
+    "jb 1 2 0 40000 020f8234\n"
+    "jbe 1 2 0 40000 020f8634\n"
+    "jc 1 2 0 40000 020f8234\n"
+    "je 1 2 0 40000 020f8434\n"
+    "jg 1 2 0 40000 020f8f34\n"
+    "jge 1 2 0 40000 020f8d34\n"
+    "jl 1 2 0 40000 020f8c34\n"
+    "jle 1 2 0 40000 020f8e34\n"
+    "jna 1 2 0 40000 020f8634\n"
+    "jnae 1 2 0 40000 020f8234\n"
+    "jnb 1 2 0 40000 020f8334\n"
+    "jnbe 1 2 0 40000 020f8734\n"
+    "jnc 1 2 0 40000 020f8334\n"
+    "jne 1 2 0 40000 020f8534\n"
+    "jng 1 2 0 40000 020f8e34\n"
+    "jnge 1 2 0 40000 020f8c34\n"
+    "jnl 1 2 0 40000 020f8d34\n"
+    "jnle 1 2 0 40000 020f8f34\n"
+    "jno 1 2 0 40000 020f8134\n"
+    "jnp 1 2 0 40000 020f8b34\n"
+    "jns 1 2 0 40000 020f8934\n"
+    "jnz 1 2 0 40000 020f8534\n"
+    "jo 1 2 0 40000 020f8034\n"
+    "jp 1 2 0 40000 020f8a34\n"
+    "jpe 1 2 0 40000 020f8a34\n"
+    "jpo 1 2 0 40000 020f8b34\n"
+    "js 1 2 0 40000 020f8834\n"
+    "jz 1 2 0 40000 020f8434\n"
+    "ja 1 2 0 40000 0176fb01e934\n"
+    "jae 1 2 0 40000 0172fb01e934\n"
+    "jb 1 2 0 40000 0173fb01e934\n"
+    "jbe 1 2 0 40000 0177fb01e934\n"
+    "jc 1 2 0 40000 0173fb01e934\n"
+    "je 1 2 0 40000 0175fb01e934\n"
+    "jg 1 2 0 40000 017efb01e934\n"
+    "jge 1 2 0 40000 017cfb01e934\n"
+    "jl 1 2 0 40000 017dfb01e934\n"
+    "jle 1 2 0 40000 017ffb01e934\n"
+    "jna 1 2 0 40000 0177fb01e934\n"
+    "jnae 1 2 0 40000 0173fb01e934\n"
+    "jnb 1 2 0 40000 0172fb01e934\n"
+    "jnbe 1 2 0 40000 0176fb01e934\n"
+    "jnc 1 2 0 40000 0172fb01e934\n"
+    "jne 1 2 0 40000 0174fb01e934\n"
+    "jng 1 2 0 40000 017ffb01e934\n"
+    "jnge 1 2 0 40000 017dfb01e934\n"
+    "jnl 1 2 0 40000 017cfb01e934\n"
+    "jnle 1 2 0 40000 017efb01e934\n"
+    "jno 1 2 0 40000 0170fb01e934\n"
+    "jnp 1 2 0 40000 017afb01e934\n"
+    "jns 1 2 0 40000 0178fb01e934\n"
+    "jnz 1 2 0 40000 0174fb01e934\n"
+    "jo 1 2 0 40000 0171fb01e934\n"
+    "jp 1 2 0 40000 017bfb01e934\n"
+    "jpe 1 2 0 40000 017bfb01e934\n"
+    "jpo 1 2 0 40000 017afb01e934\n"
+    "js 1 2 0 40000 0179fb01e934\n"
+    "jz 1 2 0 40000 0175fb01e934\n"
+    "ja 1 2 0 40000 017728\n"
+    "jae 1 2 0 40000 017328\n"
+    "jb 1 2 0 40000 017228\n"
+    "jbe 1 2 0 40000 017628\n"
+    "jc 1 2 0 40000 017228\n"
+    "je 1 2 0 40000 017428\n"
+    "jg 1 2 0 40000 017f28\n"
+    "jge 1 2 0 40000 017d28\n"
+    "jl 1 2 0 40000 017c28\n"
+    "jle 1 2 0 40000 017e28\n"
+    "jna 1 2 0 40000 017628\n"
+    "jnae 1 2 0 40000 017228\n"
+    "jnb 1 2 0 40000 017328\n"
+    "jnbe 1 2 0 40000 017728\n"
+    "jnc 1 2 0 40000 017328\n"
+    "jne 1 2 0 40000 017528\n"
+    "jng 1 2 0 40000 017e28\n"
+    "jnge 1 2 0 40000 017c28\n"
+    "jnl 1 2 0 40000 017d28\n"
+    "jnle 1 2 0 40000 017f28\n"
+    "jno 1 2 0 40000 017128\n"
+    "jnp 1 2 0 40000 017b28\n"
+    "jns 1 2 0 40000 017928\n"
+    "jnz 1 2 0 40000 017528\n"
+    "jo 1 2 0 40000 017028\n"
+    "jp 1 2 0 40000 017a28\n"
+    "jpe 1 2 0 40000 017a28\n"
+    "jpo 1 2 0 40000 017b28\n"
+    "js 1 2 0 40000 017828\n"
+    "jz 1 2 0 40000 017428\n"
+    "seta 1 c 0 4 020f9780\n"
+    "setae 1 c 0 4 020f9380\n"
+    "setb 1 c 0 4 020f9280\n"
+    "setbe 1 c 0 4 020f9680\n"
+    "setc 1 c 0 4 020f9280\n"
+    "sete 1 c 0 4 020f9480\n"
+    "setg 1 c 0 4 020f9f80\n"
+    "setge 1 c 0 4 020f9d80\n"
+    "setl 1 c 0 4 020f9c80\n"
+    "setle 1 c 0 4 020f9e80\n"
+    "setna 1 c 0 4 020f9680\n"
+    "setnae 1 c 0 4 020f9280\n"
+    "setnb 1 c 0 4 020f9380\n"
+    "setnbe 1 c 0 4 020f9780\n"
+    "setnc 1 c 0 4 020f9380\n"
+    "setne 1 c 0 4 020f9580\n"
+    "setng 1 c 0 4 020f9e80\n"
+    "setnge 1 c 0 4 020f9c80\n"
+    "setnl 1 c 0 4 020f9d80\n"
+    "setnle 1 c 0 4 020f9f80\n"
+    "setno 1 c 0 4 020f9180\n"
+    "setnp 1 c 0 4 020f9b80\n"
+    "setns 1 c 0 4 020f9980\n"
+    "setnz 1 c 0 4 020f9580\n"
+    "seto 1 c 0 4 020f9080\n"
+    "setp 1 c 0 4 020f9a80\n"
+    "setpe 1 c 0 4 020f9a80\n"
+    "setpo 1 c 0 4 020f9b80\n"
+    "sets 1 c 0 4 020f9880\n"
+    "setz 1 c 0 4 020f9480\n"
+    "seta 1 200000105 0 0 020f9780\n"
+    "setae 1 200000105 0 0 020f9380\n"
+    "setb 1 200000105 0 0 020f9280\n"
+    "setbe 1 200000105 0 0 020f9680\n"
+    "setc 1 200000105 0 0 020f9280\n"
+    "sete 1 200000105 0 0 020f9480\n"
+    "setg 1 200000105 0 0 020f9f80\n"
+    "setge 1 200000105 0 0 020f9d80\n"
+    "setl 1 200000105 0 0 020f9c80\n"
+    "setle 1 200000105 0 0 020f9e80\n"
+    "setna 1 200000105 0 0 020f9680\n"
+    "setnae 1 200000105 0 0 020f9280\n"
+    "setnb 1 200000105 0 0 020f9380\n"
+    "setnbe 1 200000105 0 0 020f9780\n"
+    "setnc 1 200000105 0 0 020f9380\n"
+    "setne 1 200000105 0 0 020f9580\n"
+    "setng 1 200000105 0 0 020f9e80\n"
+    "setnge 1 200000105 0 0 020f9c80\n"
+    "setnl 1 200000105 0 0 020f9d80\n"
+    "setnle 1 200000105 0 0 020f9f80\n"
+    "setno 1 200000105 0 0 020f9180\n"
+    "setnp 1 200000105 0 0 020f9b80\n"
+    "setns 1 200000105 0 0 020f9980\n"
+    "setnz 1 200000105 0 0 020f9580\n"
+    "seto 1 200000105 0 0 020f9080\n"
+    "setp 1 200000105 0 0 020f9a80\n"
+    "setpe 1 200000105 0 0 020f9a80\n"
+    "setpo 1 200000105 0 0 020f9b80\n"
+    "sets 1 200000105 0 0 020f9880\n"
+    "setz 1 200000105 0 0 020f9480\n"
+    "addps 2 1001005 4001001004 0 0 0 f0020f5848\n"
+    "addss 2 1001005 801001004 0 0 0 db020f5848\n"
+    "andnps 2 1001005 4001001004 0 0 0 f0020f5548\n"
+    "andps 2 1001005 4001001004 0 0 0 f0020f5448\n"
+    "cmpeqps 2 1001005 4001001004 0 0 0 f0020fc2480100\n"
+    "cmpeqss 2 1001005 801001004 0 0 0 db020fc2480100\n"
+    "cmpleps 2 1001005 4001001004 0 0 0 f0020fc2480102\n"
+    "cmpless 2 1001005 801001004 0 0 0 db020fc2480102\n"
+    "cmpltps 2 1001005 4001001004 0 0 0 f0020fc2480101\n"
+    "cmpltss 2 1001005 801001004 0 0 0 db020fc2480101\n"
+    "cmpneqps 2 1001005 4001001004 0 0 0 f0020fc2480104\n"
+    "cmpneqss 2 1001005 801001004 0 0 0 db020fc2480104\n"
+    "cmpnleps 2 1001005 4001001004 0 0 0 f0020fc2480106\n"
+    "cmpnless 2 1001005 801001004 0 0 0 db020fc2480106\n"
+    "cmpnltps 2 1001005 4001001004 0 0 0 f0020fc2480105\n"
+    "cmpnltss 2 1001005 801001004 0 0 0 db020fc2480105\n"
+    "cmpordps 2 1001005 4001001004 0 0 0 f0020fc2480107\n"
+    "cmpordss 2 1001005 801001004 0 0 0 db020fc2480107\n"
+    "cmpunordps 2 1001005 4001001004 0 0 0 f0020fc2480103\n"
+    "cmpunordss 2 1001005 801001004 0 0 0 db020fc2480103\n"
+    "cmpps 3 1001005 4001001004 200000002 0 0 0 0 f0020fc24816\n"
+    "cmpss 3 1001005 801001004 200000002 0 0 0 0 db020fc24816\n"
+    "comiss 2 1001005 801001004 0 0 0 f0020f2f48\n"
+    "cvtpi2ps 2 1001005 1000000804 0 0 0 f0020f2a48\n"
+    "cvtps2pi 2 805 1001001004 0 0 0 f0020f2d48\n"
+    "cvtsi2ss 2 1001005 c 0 0 1010 db020f2a48\n"
+    "cvtsi2ss 2 1001005 800000104 0 0 1010 db020f2a48\n"
+    "cvtsi2ss 2 1001005 1000000104 0 0 9020 d4db020f2a48\n"
+    "cvtss2si 2 800000105 1001005 0 0 1010 db020f2d48\n"
+    "cvtss2si 2 800000105 c 0 0 1010 db020f2d48\n"
+    "cvtss2si 2 1000000105 1001005 0 0 9010 d4db020f2d48\n"
+    "cvtss2si 2 1000000105 c 0 0 9010 d4db020f2d48\n"
+    "cvttps2pi 2 805 1001004 0 0 20 f0020f2c48\n"
+    "cvttss2si 2 800000105 1001004 0 0 1010 db020f2c48\n"
+    "cvttss2si 2 1000000105 1001004 0 0 9010 d4db020f2c48\n"
+    "divps 2 1001005 4001001004 0 0 0 f0020f5e48\n"
+    "divss 2 1001005 801001004 0 0 0 db020f5e48\n"
+    "ldmxcsr 1 80000000c 0 0 f0020fae82\n"
+    "maxps 2 1001005 4001001004 0 0 0 f0020f5f48\n"
+    "maxss 2 1001005 801001004 0 0 0 db020f5f48\n"
+    "minps 2 1001005 4001001004 0 0 0 f0020f5d48\n"
+    "minss 2 1001005 801001004 0 0 0 db020f5d48\n"
+    "movaps 2 1001005 4001001004 0 0 0 f0020f2848\n"
+    "movaps 2 4001001004 1001005 0 0 0 f0020f2941\n"
+    "movhps 2 1001005 100000000c 0 0 0 f0020f1648\n"
+    "movhps 2 100000000c 1001005 0 0 0 f0020f1741\n"
+    "movlhps 2 1001005 1001005 0 0 0 f0020f1648\n"
+    "movlps 2 1001005 100000000c 0 0 0 f0020f1248\n"
+    "movlps 2 100000000c 1001005 0 0 0 f0020f1341\n"
+    "movhlps 2 1001005 1001005 0 0 0 f0020f1248\n"
+    "movmskps 2 800000105 1001005 0 0 0 f0020f5048\n"
+    "movmskps 2 1000000105 1001005 0 0 8000 f0d4020f5048\n"
+    "movntps 2 400000000c 1001005 0 0 0 f0020f2b41\n"
+    "movss 2 1001005 801001004 0 0 0 db020f1048\n"
+    "movss 2 801001004 1001005 0 0 0 db020f1141\n"
+    "movups 2 1001005 4001001004 0 0 0 f0020f1048\n"
+    "movups 2 4001001004 1001005 0 0 0 f0020f1141\n"
+    "mulps 2 1001005 4001001004 0 0 0 f0020f5948\n"
+    "mulss 2 1001005 801001004 0 0 0 db020f5948\n"
+    "orps 2 1001005 4001001004 0 0 0 f0020f5648\n"
+    "rcpps 2 1001005 4001001004 0 0 0 f0020f5348\n"
+    "rcpss 2 1001005 801001004 0 0 0 db020f5348\n"
+    "rsqrtps 2 1001005 4001001004 0 0 0 f0020f5248\n"
+    "rsqrtss 2 1001005 801001004 0 0 0 db020f5248\n"
+    "shufps 3 1001005 4001001004 200000002 0 0 0 0 f0020fc64816\n"
+    "sqrtps 2 1001005 4001001004 0 0 0 f0020f5148\n"
+    "sqrtss 2 1001005 801001004 0 0 0 db020f5148\n"
+    "stmxcsr 1 80000000c 0 0 f0020fae83\n"
+    "subps 2 1001005 4001001004 0 0 0 f0020f5c48\n"
+    "subss 2 1001005 801001004 0 0 0 db020f5c48\n"
+    "ucomiss 2 1001005 801001004 0 0 0 f0020f2e48\n"
+    "unpckhps 2 1001005 4001001004 0 0 0 f0020f1548\n"
+    "unpcklps 2 1001005 4001001004 0 0 0 f0020f1448\n"
+    "xorps 2 1001005 4001001004 0 0 0 f0020f5748\n"
+    "fxrstor 1 c 0 0 f0020fae81\n"
+    "fxrstor64 1 c 0 8000 d4f0020fae81\n"
+    "fxsave 1 c 0 0 f0020fae80\n"
+    "fxsave64 1 c 0 8000 d4f0020fae80\n"
+    "xgetbv 0 0 030f01d0\n"
+    "xsetbv 0 0 030f01d1\n"
+    "xsave 1 c 0 0 f0020fae84\n"
+    "xsave64 1 c 0 8000 d4f0020fae84\n"
+    "xsavec 1 c 0 0 f0020fc784\n"
+    "xsavec64 1 c 0 8000 d4f0020fc784\n"
+    "xsaveopt 1 c 0 0 f0020fae86\n"
+    "xsaveopt64 1 c 0 8000 d4f0020fae86\n"
+    "xsaves 1 c 0 0 f0020fc785\n"
+    "xsaves64 1 c 0 8000 d4f0020fc785\n"
+    "xrstor 1 c 0 0 f0020fae85\n"
+    "xrstor64 1 c 0 8000 d4f0020fae85\n"
+    "xrstors 1 c 0 0 f0020fc783\n"
+    "xrstors64 1 c 0 8000 d4f0020fc783\n"
+    "prefetchnta 1 20000000c 0 4 020f1880\n"
+    "prefetcht0 1 20000000c 0 4 020f1881\n"
+    "prefetcht1 1 20000000c 0 4 020f1882\n"
+    "prefetcht2 1 20000000c 0 4 020f1883\n"
+    "prefetchit0 1 20000000c 0 4 020f1887\n"
+    "prefetchit1 1 20000000c 0 4 020f1886\n"
+    "sfence 0 0 f0030faef8\n"
+    "maskmovq 2 805 805 0 0 0 f0020ff748\n"
+    "movntq 2 c 805 0 0 20 f0020fe741\n"
+    "pavgb 2 805 804 0 0 20 f0d3020fe048\n"
+    "pavgw 2 805 804 0 0 20 f0d3020fe348\n"
+    "pextrw 3 800000105 805 2 0 0 0 1804 f0020fc54816\n"
+    "pinsrw 3 805 c 2 0 0 0 1804 f0020fc44816\n"
+    "pinsrw 3 805 400000104 2 0 0 0 1804 f0020fc44816\n"
+    "pinsrw 3 805 800000105 2 0 0 0 1804 f0020fc44816\n"
+    "pmaxsw 2 805 804 0 0 20 f0d3020fee48\n"
+    "pmaxub 2 805 804 0 0 20 f0d3020fde48\n"
+    "pminsw 2 805 804 0 0 20 f0d3020fea48\n"
+    "pminub 2 805 804 0 0 20 f0d3020fda48\n"
+    "pmovmskb 2 800000105 805 0 0 0 f0020fd748\n"
+    "pmulhuw 2 805 804 0 0 20 f0d3020fe448\n"
+    "psadbw 2 805 804 0 0 20 f0d3020ff648\n"
+    "pshufw 3 805 804 2 0 0 0 1806 f0d3020f704812\n"
+    "pf2iw 2 805 804 0 0 20 d3020f0f48011c\n"
+    "pfnacc 2 805 804 0 0 20 d3020f0f48018a\n"
+    "pfpnacc 2 805 804 0 0 20 d3020f0f48018e\n"
+    "pi2fw 2 805 804 0 0 20 d3020f0f48010c\n"
+    "pswapd 2 805 804 0 0 20 d3020f0f4801bb\n"
+    "maskmovdqu 2 1001005 1001005 0 0 0 f1020ff748\n"
+    "clflush 1 c 0 0 f0020fae87\n"
+    "movntdq 2 c 1001005 0 0 40 f1020fe741\n"
+    "movnti 2 c 800000105 0 0 10 f0020fc341\n"
+    "movnti 2 c 1000000105 0 0 8020 d4f0020fc341\n"
+    "movntpd 2 c 1001005 0 0 40 f1020f2b41\n"
+    "lfence 0 0 f0030faee8\n"
+    "mfence 0 0 f0030faef0\n"
+    "movd 2 c 1001005 0 0 10 f1cf020f7e41\n"
+    "movd 2 1001005 c 0 0 10 f1cf020f6e48\n"
+    "movd 2 1001005 800000104 0 0 0 f1cf020f6e48\n"
+    "movd 2 800000104 1001005 0 0 0 f1cf020f7e41\n"
+    "movdqa 2 1001005 4001001004 0 0 40 f1020f6f48\n"
+    "movdqa 2 4001001004 1001005 0 0 40 f1020f7f41\n"
+    "movdqu 2 1001005 4001001004 0 0 40 db020f6f48\n"
+    "movdqu 2 4001001004 1001005 0 0 40 db020f7f41\n"
+    "movdq2q 2 805 1001005 0 0 0 da020fd648\n"
+    "movq 2 1001005 1001005 0 0 0 db020f7e48\n"
+    "movq 2 1001005 1001005 0 0 0 f1020fd641\n"
+    "movq 2 c 1001005 0 0 20 f1020fd641\n"
+    "movq 2 1001005 c 0 0 20 db020f7e48\n"
+    "movq 2 1001005 1000000104 0 0 8000 f1d4020f6e48\n"
+    "movq 2 1000000104 1001005 0 0 8000 f1d4020f7e41\n"
+    "movq2dq 2 1001005 805 0 0 0 db020fd648\n"
+    "packsswb 2 1001005 1001004 0 0 40 f1020f6348\n"
+    "packssdw 2 1001005 1001004 0 0 40 f1020f6b48\n"
+    "packuswb 2 1001005 1001004 0 0 40 f1020f6748\n"
+    "paddb 2 1001005 1001004 0 0 40 f1020ffc48\n"
+    "paddw 2 1001005 1001004 0 0 40 f1020ffd48\n"
+    "paddd 2 1001005 1001004 0 0 40 f1020ffe48\n"
+    "paddq 2 805 804 0 0 20 f0020fd448\n"
+    "paddq 2 1001005 1001004 0 0 40 f1020fd448\n"
+    "paddsb 2 1001005 1001004 0 0 40 f1020fec48\n"
+    "paddsw 2 1001005 1001004 0 0 40 f1020fed48\n"
+    "paddusb 2 1001005 1001004 0 0 40 f1020fdc48\n"
+    "paddusw 2 1001005 1001004 0 0 40 f1020fdd48\n"
+    "pand 2 1001005 1001004 0 0 40 f1020fdb48\n"
+    "pandn 2 1001005 1001004 0 0 40 f1020fdf48\n"
+    "pavgb 2 1001005 1001004 0 0 40 f1020fe048\n"
+    "pavgw 2 1001005 1001004 0 0 40 f1020fe348\n"
+    "pcmpeqb 2 1001005 1001004 0 0 40 f1020f7448\n"
+    "pcmpeqw 2 1001005 1001004 0 0 40 f1020f7548\n"
+    "pcmpeqd 2 1001005 1001004 0 0 40 f1020f7648\n"
+    "pcmpgtb 2 1001005 1001004 0 0 40 f1020f6448\n"
+    "pcmpgtw 2 1001005 1001004 0 0 40 f1020f6548\n"
+    "pcmpgtd 2 1001005 1001004 0 0 40 f1020f6648\n"
+    "pextrw 3 800000105 1001005 2 0 0 0 1804 f1020fc54816\n"
+    "pextrw 3 1000000105 1001005 2 0 0 0 9804 f1020fc54816\n"
+    "pinsrw 3 1001005 400000105 2 0 0 0 1804 f1020fc44816\n"
+    "pinsrw 3 1001005 800000105 2 0 0 0 1804 f1020fc44816\n"
+    "pinsrw 3 1001005 1000000105 2 0 0 0 9804 f1020fc44816\n"
+    "pinsrw 3 1001005 c 2 0 0 0 1804 f1020fc44816\n"
+    "pinsrw 3 1001005 40000000c 2 0 0 0 1804 f1020fc44816\n"
+    "pmaddwd 2 1001005 1001004 0 0 40 f1020ff548\n"
+    "pmaxsw 2 1001005 1001004 0 0 40 f1020fee48\n"
+    "pmaxub 2 1001005 1001004 0 0 40 f1020fde48\n"
+    "pminsw 2 1001005 1001004 0 0 40 f1020fea48\n"
+    "pminub 2 1001005 1001004 0 0 40 f1020fda48\n"
+    "pmovmskb 2 800000105 1001005 0 0 0 f1020fd748\n"
+    "pmulhuw 2 1001005 1001004 0 0 40 f1020fe448\n"
+    "pmulhw 2 1001005 1001004 0 0 40 f1020fe548\n"
+    "pmullw 2 1001005 1001004 0 0 40 f1020fd548\n"
+    "pmuludq 2 805 804 0 0 40 f0d3020ff448\n"
+    "pmuludq 2 1001005 1001004 0 0 40 f1020ff448\n"
+    "por 2 1001005 1001004 0 0 40 f1020feb48\n"
+    "psadbw 2 1001005 1001004 0 0 40 f1020ff648\n"
+    "pshufd 3 1001005 1001005 2 0 0 0 1804 f1020f704812\n"
+    "pshufd 3 1001005 c 2 0 0 0 1806 f1020f704812\n"
+    "pshufhw 3 1001005 1001005 2 0 0 0 1804 db020f704812\n"
+    "pshufhw 3 1001005 c 2 0 0 0 1806 db020f704812\n"
+    "pshuflw 3 1001005 1001005 2 0 0 0 1804 da020f704812\n"
+    "pshuflw 3 1001005 c 2 0 0 0 1806 da020f704812\n"
+    "pslldq 2 1001005 2 0 0 1004 f1020f738715\n"
+    "psllw 2 1001005 1001004 0 0 40 f1020ff148\n"
+    "psllw 2 1001005 2 0 0 1004 f1020f718615\n"
+    "pslld 2 1001005 1001004 0 0 40 f1020ff248\n"
+    "pslld 2 1001005 2 0 0 1004 f1020f728615\n"
+    "psllq 2 1001005 1001004 0 0 40 f1020ff348\n"
+    "psllq 2 1001005 2 0 0 1004 f1020f738615\n"
+    "psraw 2 1001005 1001004 0 0 40 f1020fe148\n"
+    "psraw 2 1001005 2 0 0 1004 f1020f718415\n"
+    "psrad 2 1001005 1001004 0 0 40 f1020fe248\n"
+    "psrad 2 1001005 2 0 0 1004 f1020f728415\n"
+    "psrldq 2 1001005 2 0 0 1004 f1020f738315\n"
+    "psrlw 2 1001005 1001004 0 0 40 f1020fd148\n"
+    "psrlw 2 1001005 2 0 0 1004 f1020f718215\n"
+    "psrld 2 1001005 1001004 0 0 40 f1020fd248\n"
+    "psrld 2 1001005 2 0 0 1004 f1020f728215\n"
+    "psrlq 2 1001005 1001004 0 0 40 f1020fd348\n"
+    "psrlq 2 1001005 2 0 0 1004 f1020f738215\n"
+    "psubb 2 1001005 1001004 0 0 40 f1020ff848\n"
+    "psubw 2 1001005 1001004 0 0 40 f1020ff948\n"
+    "psubd 2 1001005 1001004 0 0 40 f1020ffa48\n"
+    "psubq 2 805 804 0 0 40 f0d3020ffb48\n"
+    "psubq 2 1001005 1001004 0 0 40 f1020ffb48\n"
+    "psubsb 2 1001005 1001004 0 0 40 f1020fe848\n"
+    "psubsw 2 1001005 1001004 0 0 40 f1020fe948\n"
+    "psubusb 2 1001005 1001004 0 0 40 f1020fd848\n"
+    "psubusw 2 1001005 1001004 0 0 40 f1020fd948\n"
+    "punpckhbw 2 1001005 1001004 0 0 40 f1020f6848\n"
+    "punpckhwd 2 1001005 1001004 0 0 40 f1020f6948\n"
+    "punpckhdq 2 1001005 1001004 0 0 40 f1020f6a48\n"
+    "punpckhqdq 2 1001005 1001004 0 0 40 f1020f6d48\n"
+    "punpcklbw 2 1001005 1001004 0 0 40 f1020f6048\n"
+    "punpcklwd 2 1001005 1001004 0 0 40 f1020f6148\n"
+    "punpckldq 2 1001005 1001004 0 0 40 f1020f6248\n"
+    "punpcklqdq 2 1001005 1001004 0 0 40 f1020f6c48\n"
+    "pxor 2 1001005 1001004 0 0 40 f1020fef48\n"
+    "addpd 2 1001005 1001004 0 0 40 f1020f5848\n"
+    "addsd 2 1001005 1001004 0 0 20 da020f5848\n"
+    "andnpd 2 1001005 1001004 0 0 40 f1020f5548\n"
+    "andpd 2 1001005 1001004 0 0 40 f1020f5448\n"
+    "cmpeqpd 2 1001005 1001004 0 0 40 f1020fc2480100\n"
+    "cmpeqsd 2 1001005 1001004 0 0 20 da020fc2480100\n"
+    "cmplepd 2 1001005 1001004 0 0 40 f1020fc2480102\n"
+    "cmplesd 2 1001005 1001004 0 0 20 da020fc2480102\n"
+    "cmpltpd 2 1001005 1001004 0 0 40 f1020fc2480101\n"
+    "cmpltsd 2 1001005 1001004 0 0 20 da020fc2480101\n"
+    "cmpneqpd 2 1001005 1001004 0 0 40 f1020fc2480104\n"
+    "cmpneqsd 2 1001005 1001004 0 0 20 da020fc2480104\n"
+    "cmpnlepd 2 1001005 1001004 0 0 40 f1020fc2480106\n"
+    "cmpnlesd 2 1001005 1001004 0 0 20 da020fc2480106\n"
+    "cmpnltpd 2 1001005 1001004 0 0 40 f1020fc2480105\n"
+    "cmpnltsd 2 1001005 1001004 0 0 20 da020fc2480105\n"
+    "cmpordpd 2 1001005 1001004 0 0 40 f1020fc2480107\n"
+    "cmpordsd 2 1001005 1001004 0 0 20 da020fc2480107\n"
+    "cmpunordpd 2 1001005 1001004 0 0 40 f1020fc2480103\n"
+    "cmpunordsd 2 1001005 1001004 0 0 20 da020fc2480103\n"
+    "cmppd 3 1001005 4001001004 200000002 0 0 0 0 f1020fc24816\n"
+    "cmpsd 3 1001005 4001001004 200000002 0 0 0 0 da020fc24816\n"
+    "comisd 2 1001005 1001001004 0 0 0 f1020f2f48\n"
+    "cvtdq2pd 2 1001005 1001004 0 0 20 db020fe648\n"
+    "cvtdq2ps 2 1001005 1001004 0 0 40 f0020f5b48\n"
+    "cvtpd2dq 2 1001005 1001004 0 0 40 da020fe648\n"
+    "cvtpd2pi 2 805 1001004 0 0 40 f1020f2d48\n"
+    "cvtpd2ps 2 1001005 1001004 0 0 40 f1020f5a48\n"
+    "cvtpi2pd 2 1001005 804 0 0 20 f1020f2a48\n"
+    "cvtps2dq 2 1001005 1001004 0 0 40 f1020f5b48\n"
+    "cvtps2pd 2 1001005 1001004 0 0 20 f0020f5a48\n"
+    "cvtsd2si 2 800000105 1001005 0 0 1020 cfda020f2d48\n"
+    "cvtsd2si 2 800000105 c 0 0 1020 cfda020f2d48\n"
+    "cvtsd2si 2 1000000105 1001005 0 0 9020 d4da020f2d48\n"
+    "cvtsd2si 2 1000000105 c 0 0 9020 d4da020f2d48\n"
+    "cvtsd2ss 2 1001005 1001004 0 0 20 da020f5a48\n"
+    "cvtsi2sd 2 1001005 c 0 0 1010 da020f2a48\n"
+    "cvtsi2sd 2 1001005 800000104 0 0 1010 cfda020f2a48\n"
+    "cvtsi2sd 2 1001005 1000000104 0 0 9020 d4da020f2a48\n"
+    "cvtss2sd 2 1001005 1001004 0 0 10 db020f5a48\n"
+    "cvttpd2pi 2 805 1001004 0 0 40 f1020f2c48\n"
+    "cvttpd2dq 2 1001005 1001004 0 0 40 f1020fe648\n"
+    "cvttps2dq 2 1001005 1001004 0 0 40 db020f5b48\n"
+    "cvttsd2si 2 800000105 1001005 0 0 1020 cfda020f2c48\n"
+    "cvttsd2si 2 800000105 c 0 0 1020 cfda020f2c48\n"
+    "cvttsd2si 2 1000000105 1001005 0 0 9020 d4da020f2c48\n"
+    "cvttsd2si 2 1000000105 c 0 0 9020 d4da020f2c48\n"
+    "divpd 2 1001005 1001004 0 0 40 f1020f5e48\n"
+    "divsd 2 1001005 1001004 0 0 20 da020f5e48\n"
+    "maxpd 2 1001005 1001004 0 0 40 f1020f5f48\n"
+    "maxsd 2 1001005 1001004 0 0 20 da020f5f48\n"
+    "minpd 2 1001005 1001004 0 0 40 f1020f5d48\n"
+    "minsd 2 1001005 1001004 0 0 20 da020f5d48\n"
+    "movapd 2 1001005 4001001004 0 0 0 f1020f2848\n"
+    "movapd 2 4001001004 1001005 0 0 0 f1020f2941\n"
+    "movhpd 2 100000000c 1001005 0 0 0 f1020f1741\n"
+    "movhpd 2 1001005 100000000c 0 0 0 f1020f1648\n"
+    "movlpd 2 100000000c 1001005 0 0 0 f1020f1341\n"
+    "movlpd 2 1001005 100000000c 0 0 0 f1020f1248\n"
+    "movmskpd 2 800000105 1001005 0 0 0 f1020f5048\n"
+    "movmskpd 2 1000000105 1001005 0 0 8000 f1d4020f5048\n"
+    "movsd 2 1001005 1001001004 0 0 0 da020f1048\n"
+    "movsd 2 1001001004 1001005 0 0 0 da020f1141\n"
+    "movupd 2 1001005 4001001004 0 0 0 f1020f1048\n"
+    "movupd 2 4001001004 1001005 0 0 0 f1020f1141\n"
+    "mulpd 2 1001005 4001001004 0 0 40 f1020f5948\n"
+    "mulsd 2 1001005 1001001004 0 0 20 da020f5948\n"
+    "orpd 2 1001005 4001001004 0 0 40 f1020f5648\n"
+    "shufpd 3 1001005 4001001004 200000002 0 0 0 0 f1020fc64816\n"
+    "sqrtpd 2 1001005 4001001004 0 0 40 f1020f5148\n"
+    "sqrtsd 2 1001005 1001001004 0 0 0 da020f5148\n"
+    "subpd 2 1001005 4001001004 0 0 40 f1020f5c48\n"
+    "subsd 2 1001005 1001001004 0 0 0 da020f5c48\n"
+    "ucomisd 2 1001005 1001001004 0 0 0 f1020f2e48\n"
+    "unpckhpd 2 1001005 4001001004 0 0 0 f1020f1548\n"
+    "unpcklpd 2 1001005 4001001004 0 0 0 f1020f1448\n"
+    "xorpd 2 1001005 4001001004 0 0 0 f1020f5748\n"
+    "addsubpd 2 1001005 4001001004 0 0 40 f1020fd048\n"
+    "addsubps 2 1001005 4001001004 0 0 40 da020fd048\n"
+    "haddpd 2 1001005 4001001004 0 0 40 f1020f7c48\n"
+    "haddps 2 1001005 4001001004 0 0 40 da020f7c48\n"
+    "hsubpd 2 1001005 4001001004 0 0 40 f1020f7d48\n"
+    "hsubps 2 1001005 4001001004 0 0 40 da020f7d48\n"
+    "lddqu 2 1001005 400000000c 0 0 40 da020ff048\n"
+    "movddup 2 1001005 1001001004 0 0 20 da020f1248\n"
+    "movshdup 2 1001005 4001001004 0 0 0 db020f1648\n"
+    "movsldup 2 1001005 4001001004 0 0 0 db020f1248\n"
+    "clgi 0 0 030f01dd\n"
+    "stgi 0 0 030f01dc\n"
+    "vmcall 0 0 030f01c1\n"
+    "vmclear 1 c 0 0 f1020fc786\n"
+    "vmfunc 0 0 030f01d4\n"
+    "vmlaunch 0 0 030f01c2\n"
+    "vmload 0 0 030f01da\n"
+    "vmmcall 0 0 030f01d9\n"
+    "vmptrld 1 c 0 0 f0020fc786\n"
+    "vmptrst 1 c 0 0 f0020fc787\n"
+    "vmread 2 1000000104 1000000105 0 0 8020 d3f0020f7841\n"
+    "vmresume 0 0 030f01c3\n"
+    "vmrun 0 0 030f01d8\n"
+    "vmsave 0 0 030f01db\n"
+    "vmwrite 2 1000000105 1000000104 0 0 8020 d3f0020f7948\n"
+    "vmxoff 0 0 030f01c4\n"
+    "vmxon 1 c 0 0 db020fc786\n"
+    "invept 2 1000000105 c 0 0 8040 d3f1030f388048\n"
+    "invvpid 2 1000000105 c 0 0 8040 d3f1030f388148\n"
+    "pvalidate 0 0 da030f01ff\n"
+    "rmpadjust 0 0 db030f01fe\n"
+    "vmgexit 0 0 da030f01c1\n"
+    "vmgexit 0 0 db030f01c1\n"
+    "pabsb 2 805 804 0 0 20 f0030f381c48\n"
+    "pabsb 2 1001005 4001001004 0 0 0 f1030f381c48\n"
+    "pabsw 2 805 804 0 0 20 f0030f381d48\n"
+    "pabsw 2 1001005 4001001004 0 0 0 f1030f381d48\n"
+    "pabsd 2 805 804 0 0 20 f0030f381e48\n"
+    "pabsd 2 1001005 4001001004 0 0 0 f1030f381e48\n"
+    "palignr 3 805 804 2 0 0 0 20 f0030f3a0f4816\n"
+    "palignr 3 1001005 1001004 2 0 0 0 0 f1030f3a0f4816\n"
+    "phaddw 2 805 804 0 0 20 f0030f380148\n"
+    "phaddw 2 1001005 4001001004 0 0 0 f1030f380148\n"
+    "phaddd 2 805 804 0 0 20 f0030f380248\n"
+    "phaddd 2 1001005 4001001004 0 0 0 f1030f380248\n"
+    "phaddsw 2 805 804 0 0 20 f0030f380348\n"
+    "phaddsw 2 1001005 4001001004 0 0 0 f1030f380348\n"
+    "phsubw 2 805 804 0 0 20 f0030f380548\n"
+    "phsubw 2 1001005 4001001004 0 0 0 f1030f380548\n"
+    "phsubd 2 805 804 0 0 20 f0030f380648\n"
+    "phsubd 2 1001005 4001001004 0 0 0 f1030f380648\n"
+    "phsubsw 2 805 804 0 0 20 f0030f380748\n"
+    "phsubsw 2 1001005 4001001004 0 0 0 f1030f380748\n"
+    "pmaddubsw 2 805 804 0 0 20 f0030f380448\n"
+    "pmaddubsw 2 1001005 4001001004 0 0 0 f1030f380448\n"
+    "pmulhrsw 2 805 804 0 0 20 f0030f380b48\n"
+    "pmulhrsw 2 1001005 4001001004 0 0 0 f1030f380b48\n"
+    "pshufb 2 805 804 0 0 20 f0030f380048\n"
+    "pshufb 2 1001005 4001001004 0 0 0 f1030f380048\n"
+    "psignb 2 805 804 0 0 20 f0030f380848\n"
+    "psignb 2 1001005 4001001004 0 0 0 f1030f380848\n"
+    "psignw 2 805 804 0 0 20 f0030f380948\n"
+    "psignw 2 1001005 4001001004 0 0 0 f1030f380948\n"
+    "psignd 2 805 804 0 0 20 f0030f380a48\n"
+    "psignd 2 1001005 4001001004 0 0 0 f1030f380a48\n"
+    "extrq 3 1001005 2 2 0 0 0 0 f1020f78801516\n"
+    "extrq 2 1001005 1001005 0 0 0 f1020f7948\n"
+    "insertq 4 1001005 1001005 2 2 0 0 0 0 0 da020f78481617\n"
+    "insertq 2 1001005 1001005 0 0 0 da020f7948\n"
+    "movntsd 2 100000000c 1001005 0 0 20 da020f2b41\n"
+    "movntss 2 80000000c 1001005 0 0 10 db020f2b41\n"
+    "lzcnt 2 400000105 400000104 0 0 0 d0db020fbd48\n"
+    "lzcnt 2 800000105 800000104 0 0 0 d1db020fbd48\n"
+    "lzcnt 2 1000000105 1000000104 0 0 8000 d4db020fbd48\n"
+    "blendpd 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a0d4816\n"
+    "blendps 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a0c4816\n"
+    "blendvpd 3 1001005 4001001004 1081005 0 0 0 0 f1030f381548\n"
+    "blendvpd 2 1001005 4001001004 0 0 0 f1030f381548\n"
+    "blendvps 3 1001005 4001001004 1081005 0 0 0 0 f1030f381448\n"
+    "blendvps 2 1001005 4001001004 0 0 0 f1030f381448\n"
+    "dppd 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a414816\n"
+    "dpps 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a404816\n"
+    "extractps 3 800000104 1001005 200000002 0 0 0 0 f1030f3a174116\n"
+    "extractps 3 1000000105 1001005 200000002 0 0 0 8000 d4f1030f3a174116\n"
+    "insertps 3 1001005 801001004 200000002 0 0 0 0 f1030f3a214816\n"
+    "movntdqa 2 1001005 400000000c 0 0 0 f1030f382a48\n"
+    "mpsadbw 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a424816\n"
+    "packusdw 2 1001005 4001001004 0 0 0 f1030f382b48\n"
+    "pblendvb 3 1001005 1001004 1081005 0 0 0 0 f1030f381048\n"
+    "pblendvb 2 1001005 4001001004 0 0 0 f1030f381048\n"
+    "pblendw 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a0e4816\n"
+    "pcmpeqq 2 1001005 4001001004 0 0 0 f1030f382948\n"
+    "pextrb 3 800000105 1001005 200000002 0 0 0 0 f1030f3a144116\n"
+    "pextrb 3 20000000c 1001005 200000002 0 0 0 0 f1030f3a144116\n"
+    "pextrb 3 1000000105 1001005 200000002 0 0 0 8000 d3f1030f3a144116\n"
+    "pextrd 3 800000104 1001005 200000002 0 0 0 0 cff1030f3a164116\n"
+    "pextrq 3 1000000104 1001005 200000002 0 0 0 8000 d4f1030f3a164116\n"
+    "pextrw 3 800000105 1001005 200000002 0 0 0 0 f1030f3a154116\n"
+    "pextrw 3 40000000c 1001005 200000002 0 0 0 0 f1030f3a154116\n"
+    "pextrw 3 1000000105 1001005 200000002 0 0 0 8000 d4f1030f3a154116\n"
+    "phminposuw 2 1001005 4001001004 0 0 0 f1030f384148\n"
+    "pinsrb 3 1001005 c 200000002 0 0 0 1804 f1030f3a204816\n"
+    "pinsrb 3 1001005 200000104 200000002 0 0 0 1804 d5f1030f3a204816\n"
+    "pinsrb 3 1001005 800000105 200000002 0 0 0 1804 f1030f3a204816\n"
+    "pinsrd 3 1001005 800000104 200000002 0 0 0 1804 cff1030f3a224816\n"
+    "pinsrq 3 1001005 1000000104 200000002 0 0 0 9804 d4f1030f3a224816\n"
+    "pmaxsb 2 1001005 4001001004 0 0 0 f1030f383c48\n"
+    "pmaxsd 2 1001005 4001001004 0 0 0 f1030f383d48\n"
+    "pmaxud 2 1001005 4001001004 0 0 0 f1030f383f48\n"
+    "pmaxuw 2 1001005 4001001004 0 0 0 f1030f383e48\n"
+    "pminsb 2 1001005 4001001004 0 0 0 f1030f383848\n"
+    "pminsd 2 1001005 4001001004 0 0 0 f1030f383948\n"
+    "pminud 2 1001005 4001001004 0 0 0 f1030f383b48\n"
+    "pminuw 2 1001005 4001001004 0 0 0 f1030f383a48\n"
+    "pmovsxbw 2 1001005 1001001004 0 0 20 f1030f382048\n"
+    "pmovsxbd 2 1001005 801001004 0 0 10 f1030f382148\n"
+    "pmovsxbq 2 1001005 401001004 0 0 8 f1030f382248\n"
+    "pmovsxwd 2 1001005 1001001004 0 0 20 f1030f382348\n"
+    "pmovsxwq 2 1001005 801001004 0 0 10 f1030f382448\n"
+    "pmovsxdq 2 1001005 1001001004 0 0 20 f1030f382548\n"
+    "pmovzxbw 2 1001005 1001001004 0 0 20 f1030f383048\n"
+    "pmovzxbd 2 1001005 801001004 0 0 10 f1030f383148\n"
+    "pmovzxbq 2 1001005 401001004 0 0 8 f1030f383248\n"
+    "pmovzxwd 2 1001005 1001001004 0 0 20 f1030f383348\n"
+    "pmovzxwq 2 1001005 801001004 0 0 10 f1030f383448\n"
+    "pmovzxdq 2 1001005 1001001004 0 0 20 f1030f383548\n"
+    "pmuldq 2 1001005 4001001004 0 0 0 f1030f382848\n"
+    "pmulld 2 1001005 4001001004 0 0 0 f1030f384048\n"
+    "ptest 2 1001005 4001001004 0 0 0 f1030f381748\n"
+    "roundpd 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a094816\n"
+    "roundps 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a084816\n"
+    "roundsd 3 1001005 1001001004 200000002 0 0 0 0 f1030f3a0b4816\n"
+    "roundss 3 1001005 801001004 200000002 0 0 0 0 f1030f3a0a4816\n"
+    "crc32 2 800000105 200000104 0 0 0 da030f38f048\n"
+    "crc32 2 800000105 400000104 0 0 0 d0da030f38f148\n"
+    "crc32 2 800000105 800000104 0 0 0 d1da030f38f148\n"
+    "crc32 2 1000000105 200000104 0 0 8000 d4da030f38f048\n"
+    "crc32 2 1000000105 1000000104 0 0 8000 d4da030f38f148\n"
+    "pcmpestri 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a614816\n"
+    "pcmpestrm 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a604816\n"
+    "pcmpistri 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a634816\n"
+    "pcmpistrm 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a624816\n"
+    "pcmpgtq 2 1001005 4001001004 0 0 0 f1030f383748\n"
+    "popcnt 2 400000105 400000104 0 0 8 d0db020fb848\n"
+    "popcnt 2 800000105 800000104 0 0 10 d1db020fb848\n"
+    "popcnt 2 1000000105 1000000104 0 0 8020 d4db020fb848\n"
+    "getsec 0 0 020f37\n"
+    "pfrcpv 2 805 804 0 0 20 d3020f0f480186\n"
+    "pfrsqrtv 2 805 804 0 0 20 d3020f0f480187\n"
+    "movbe 2 400000105 40000000c 0 0 1 d0d9030f38f048\n"
+    "movbe 2 800000105 80000000c 0 0 1 d1d9030f38f048\n"
+    "movbe 2 1000000105 100000000c 0 0 1 d4d9030f38f048\n"
+    "movbe 2 40000000c 400000105 0 0 1 d0d9030f38f141\n"
+    "movbe 2 80000000c 800000105 0 0 1 d1d9030f38f141\n"
+    "movbe 2 100000000c 1000000105 0 0 1 d4d9030f38f141\n"
+    "aesenc 2 1001005 4001001004 0 0 0 f1030f38dc48\n"
+    "aesenclast 2 1001005 4001001004 0 0 0 f1030f38dd48\n"
+    "aesdec 2 1001005 4001001004 0 0 0 f1030f38de48\n"
+    "aesdeclast 2 1001005 4001001004 0 0 0 f1030f38df48\n"
+    "aesimc 2 1001005 4001001004 0 0 0 f1030f38db48\n"
+    "aeskeygenassist 3 1001005 4001001004 200000002 0 0 0 0 f1030f3adf4812\n"
+    "vaesenc 3 1001005 1001005 4001001004 0 0 0 200000 b1022101dc50\n"
+    "vaesenc 2 1001005 4001001004 0 0 200000 b0022101dc48\n"
+    "vaesenclast 3 1001005 1001005 4001001004 0 0 0 200000 b1022101dd50\n"
+    "vaesenclast 2 1001005 4001001004 0 0 200000 b0022101dd48\n"
+    "vaesdec 3 1001005 1001005 4001001004 0 0 0 200000 b1022101de50\n"
+    "vaesdec 2 1001005 4001001004 0 0 200000 b0022101de48\n"
+    "vaesdeclast 3 1001005 1001005 4001001004 0 0 0 200000 b1022101df50\n"
+    "vaesdeclast 2 1001005 4001001004 0 0 200000 b0022101df48\n"
+    "vaesimc 2 1001005 4001001004 0 0 200000 b8022101db48\n"
+    "vaeskeygenassist 3 1001005 4001001004 200000002 0 0 0 200000 b8032101df4812\n"
+    "vaesenc 3 1002005 1002005 8001002004 0 0 0 200000 b1022501dc50\n"
+    "vaesenc 2 1002005 8001002004 0 0 200000 b0022501dc48\n"
+    "vaesenclast 3 1002005 1002005 8001002004 0 0 0 200000 b1022501dd50\n"
+    "vaesenclast 2 1002005 8001002004 0 0 200000 b0022501dd48\n"
+    "vaesdec 3 1002005 1002005 8001002004 0 0 0 200000 b1022501de50\n"
+    "vaesdec 2 1002005 8001002004 0 0 200000 b0022501de48\n"
+    "vaesdeclast 3 1002005 1002005 8001002004 0 0 0 200000 b1022501df50\n"
+    "vaesdeclast 2 1002005 8001002004 0 0 200000 b0022501df48\n"
+    "vaesenc 3 1005 1005 4000001004 0 0 0 400000 a18221c101dc50\n"
+    "vaesenc 2 1005 4000001004 0 0 400000 a08221c101dc48\n"
+    "vaesenc 3 2005 2005 8000002004 0 0 0 400000 a18225c101dc50\n"
+    "vaesenc 2 2005 8000002004 0 0 400000 a08225c101dc48\n"
+    "vaesenclast 3 1005 1005 4000001004 0 0 0 400000 a18221c101dd50\n"
+    "vaesenclast 2 1005 4000001004 0 0 400000 a08221c101dd48\n"
+    "vaesenclast 3 2005 2005 8000002004 0 0 0 400000 a18225c101dd50\n"
+    "vaesenclast 2 2005 8000002004 0 0 400000 a08225c101dd48\n"
+    "vaesdec 3 1005 1005 4000001004 0 0 0 400000 a18221c101de50\n"
+    "vaesdec 2 1005 4000001004 0 0 400000 a08221c101de48\n"
+    "vaesdec 3 2005 2005 8000002004 0 0 0 400000 a18225c101de50\n"
+    "vaesdec 2 2005 8000002004 0 0 400000 a08225c101de48\n"
+    "vaesdeclast 3 1005 1005 4000001004 0 0 0 400000 a18221c101df50\n"
+    "vaesdeclast 2 1005 4000001004 0 0 400000 a08221c101df48\n"
+    "vaesdeclast 3 2005 2005 8000002004 0 0 0 400000 a18225c101df50\n"
+    "vaesdeclast 2 2005 8000002004 0 0 400000 a08225c101df48\n"
+    "vaesenc 3 4005 4005 10000004004 0 0 0 400000 a18229c101dc50\n"
+    "vaesenc 2 4005 10000004004 0 0 400000 a08229c101dc48\n"
+    "vaesenclast 3 4005 4005 10000004004 0 0 0 400000 a18229c101dd50\n"
+    "vaesenclast 2 4005 10000004004 0 0 400000 a08229c101dd48\n"
+    "vaesdec 3 4005 4005 10000004004 0 0 0 400000 a18229c101de50\n"
+    "vaesdec 2 4005 10000004004 0 0 400000 a08229c101de48\n"
+    "vaesdeclast 3 4005 4005 10000004004 0 0 0 400000 a18229c101df50\n"
+    "vaesdeclast 2 4005 10000004004 0 0 400000 a08229c101df48\n"
+    "vaddpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015850\n"
+    "vaddpd 2 1001005 4001001004 0 0 200000 b00121015848\n"
+    "vaddpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015850\n"
+    "vaddpd 2 1002005 8001002004 0 0 200000 b00125015848\n"
+    "vaddps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015850\n"
+    "vaddps 2 1001005 4001001004 0 0 200000 b00120015848\n"
+    "vaddps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015850\n"
+    "vaddps 2 1002005 8001002004 0 0 200000 b00124015848\n"
+    "vaddsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015850\n"
+    "vaddsd 2 1001005 1001001004 0 0 200000 b0012b015848\n"
+    "vaddss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015850\n"
+    "vaddss 2 1001005 801001004 0 0 200000 b0012a015848\n"
+    "vaddsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d050\n"
+    "vaddsubpd 2 1001005 4001001004 0 0 200000 b0012101d048\n"
+    "vaddsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501d050\n"
+    "vaddsubpd 2 1002005 8001002004 0 0 200000 b0012501d048\n"
+    "vaddsubps 3 1001005 1001005 4001001004 0 0 0 200000 b1012301d050\n"
+    "vaddsubps 2 1001005 4001001004 0 0 200000 b0012301d048\n"
+    "vaddsubps 3 1002005 1002005 8001002004 0 0 0 200000 b1012701d050\n"
+    "vaddsubps 2 1002005 8001002004 0 0 200000 b0012701d048\n"
+    "vandpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015450\n"
+    "vandpd 2 1001005 4001001004 0 0 200000 b00121015448\n"
+    "vandpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015450\n"
+    "vandpd 2 1002005 8001002004 0 0 200000 b00125015448\n"
+    "vandps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015450\n"
+    "vandps 2 1001005 4001001004 0 0 200000 b00120015448\n"
+    "vandps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015450\n"
+    "vandps 2 1002005 8001002004 0 0 200000 b00124015448\n"
+    "vandnpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015550\n"
+    "vandnpd 2 1001005 4001001004 0 0 200000 b00121015548\n"
+    "vandnpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015550\n"
+    "vandnpd 2 1002005 8001002004 0 0 200000 b00125015548\n"
+    "vandnps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015550\n"
+    "vandnps 2 1001005 4001001004 0 0 200000 b00120015548\n"
+    "vandnps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015550\n"
+    "vandnps 2 1002005 8001002004 0 0 200000 b00124015548\n"
+    "vblendpd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b10321010d5013\n"
+    "vblendpd 3 1001005 4001001004 200000002 0 0 0 200000 b00321010d4812\n"
+    "vblendpd 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b10325010d5013\n"
+    "vblendpd 3 1002005 8001002004 200000002 0 0 0 200000 b00325010d4812\n"
+    "vblendps 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b10321010c5013\n"
+    "vblendps 3 1001005 4001001004 200000002 0 0 0 200000 b00321010c4812\n"
+    "vblendps 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b10325010c5013\n"
+    "vblendps 3 1002005 8001002004 200000002 0 0 0 200000 b00325010c4812\n"
+    "vblendvpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301014b507f\n"
+    "vblendvpd 3 1001005 4001001004 1001005 0 0 0 200000 b00301014b487e\n"
+    "vblendvpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305014b507f\n"
+    "vblendvpd 3 1002005 8001002004 1002005 0 0 0 200000 b00305014b487e\n"
+    "vblendvps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301014a507f\n"
+    "vblendvps 3 1001005 4001001004 1001005 0 0 0 200000 b00301014a487e\n"
+    "vblendvps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305014a507f\n"
+    "vblendvps 3 1002005 8001002004 1002005 0 0 0 200000 b00305014a487e\n"
+    "vbroadcastss 2 1001005 80000000c 0 0 200000 b80201011848\n"
+    "vbroadcastss 2 1002005 80000000c 0 0 200000 b80205011848\n"
+    "vbroadcastsd 2 1002005 100000000c 0 0 200000 b80205011948\n"
+    "vbroadcastf128 2 1002005 400000000c 0 0 200000 b80205011a48\n"
+    "vcmpeq_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500110\n"
+    "vcmpeq_ospd 2 1001005 4001001004 0 0 200000 b0012101c2480110\n"
+    "vcmpeq_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500110\n"
+    "vcmpeq_ospd 2 1002005 8001002004 0 0 200000 b0012501c2480110\n"
+    "vcmpeqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500100\n"
+    "vcmpeqpd 2 1001005 4001001004 0 0 200000 b0012101c2480100\n"
+    "vcmpeqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500100\n"
+    "vcmpeqpd 2 1002005 8001002004 0 0 200000 b0012501c2480100\n"
+    "vcmplt_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500101\n"
+    "vcmplt_ospd 2 1001005 4001001004 0 0 200000 b0012101c2480101\n"
+    "vcmplt_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500101\n"
+    "vcmplt_ospd 2 1002005 8001002004 0 0 200000 b0012501c2480101\n"
+    "vcmpltpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500101\n"
+    "vcmpltpd 2 1001005 4001001004 0 0 200000 b0012101c2480101\n"
+    "vcmpltpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500101\n"
+    "vcmpltpd 2 1002005 8001002004 0 0 200000 b0012501c2480101\n"
+    "vcmple_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500102\n"
+    "vcmple_ospd 2 1001005 4001001004 0 0 200000 b0012101c2480102\n"
+    "vcmple_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500102\n"
+    "vcmple_ospd 2 1002005 8001002004 0 0 200000 b0012501c2480102\n"
+    "vcmplepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500102\n"
+    "vcmplepd 2 1001005 4001001004 0 0 200000 b0012101c2480102\n"
+    "vcmplepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500102\n"
+    "vcmplepd 2 1002005 8001002004 0 0 200000 b0012501c2480102\n"
+    "vcmpunord_qpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500103\n"
+    "vcmpunord_qpd 2 1001005 4001001004 0 0 200000 b0012101c2480103\n"
+    "vcmpunord_qpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500103\n"
+    "vcmpunord_qpd 2 1002005 8001002004 0 0 200000 b0012501c2480103\n"
+    "vcmpunordpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500103\n"
+    "vcmpunordpd 2 1001005 4001001004 0 0 200000 b0012101c2480103\n"
+    "vcmpunordpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500103\n"
+    "vcmpunordpd 2 1002005 8001002004 0 0 200000 b0012501c2480103\n"
+    "vcmpneq_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500104\n"
+    "vcmpneq_uqpd 2 1001005 4001001004 0 0 200000 b0012101c2480104\n"
+    "vcmpneq_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500104\n"
+    "vcmpneq_uqpd 2 1002005 8001002004 0 0 200000 b0012501c2480104\n"
+    "vcmpneqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500104\n"
+    "vcmpneqpd 2 1001005 4001001004 0 0 200000 b0012101c2480104\n"
+    "vcmpneqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500104\n"
+    "vcmpneqpd 2 1002005 8001002004 0 0 200000 b0012501c2480104\n"
+    "vcmpnlt_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500105\n"
+    "vcmpnlt_uspd 2 1001005 4001001004 0 0 200000 b0012101c2480105\n"
+    "vcmpnlt_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500105\n"
+    "vcmpnlt_uspd 2 1002005 8001002004 0 0 200000 b0012501c2480105\n"
+    "vcmpnltpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500105\n"
+    "vcmpnltpd 2 1001005 4001001004 0 0 200000 b0012101c2480105\n"
+    "vcmpnltpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500105\n"
+    "vcmpnltpd 2 1002005 8001002004 0 0 200000 b0012501c2480105\n"
+    "vcmpnle_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500106\n"
+    "vcmpnle_uspd 2 1001005 4001001004 0 0 200000 b0012101c2480106\n"
+    "vcmpnle_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500106\n"
+    "vcmpnle_uspd 2 1002005 8001002004 0 0 200000 b0012501c2480106\n"
+    "vcmpnlepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500106\n"
+    "vcmpnlepd 2 1001005 4001001004 0 0 200000 b0012101c2480106\n"
+    "vcmpnlepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500106\n"
+    "vcmpnlepd 2 1002005 8001002004 0 0 200000 b0012501c2480106\n"
+    "vcmpord_qpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500107\n"
+    "vcmpord_qpd 2 1001005 4001001004 0 0 200000 b0012101c2480107\n"
+    "vcmpord_qpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500107\n"
+    "vcmpord_qpd 2 1002005 8001002004 0 0 200000 b0012501c2480107\n"
+    "vcmpordpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500107\n"
+    "vcmpordpd 2 1001005 4001001004 0 0 200000 b0012101c2480107\n"
+    "vcmpordpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500107\n"
+    "vcmpordpd 2 1002005 8001002004 0 0 200000 b0012501c2480107\n"
+    "vcmpeq_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500108\n"
+    "vcmpeq_uqpd 2 1001005 4001001004 0 0 200000 b0012101c2480108\n"
+    "vcmpeq_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500108\n"
+    "vcmpeq_uqpd 2 1002005 8001002004 0 0 200000 b0012501c2480108\n"
+    "vcmpnge_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500109\n"
+    "vcmpnge_uspd 2 1001005 4001001004 0 0 200000 b0012101c2480109\n"
+    "vcmpnge_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500109\n"
+    "vcmpnge_uspd 2 1002005 8001002004 0 0 200000 b0012501c2480109\n"
+    "vcmpngepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500109\n"
+    "vcmpngepd 2 1001005 4001001004 0 0 200000 b0012101c2480109\n"
+    "vcmpngepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500109\n"
+    "vcmpngepd 2 1002005 8001002004 0 0 200000 b0012501c2480109\n"
+    "vcmpngt_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010a\n"
+    "vcmpngt_uspd 2 1001005 4001001004 0 0 200000 b0012101c248010a\n"
+    "vcmpngt_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010a\n"
+    "vcmpngt_uspd 2 1002005 8001002004 0 0 200000 b0012501c248010a\n"
+    "vcmpngtpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010a\n"
+    "vcmpngtpd 2 1001005 4001001004 0 0 200000 b0012101c248010a\n"
+    "vcmpngtpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010a\n"
+    "vcmpngtpd 2 1002005 8001002004 0 0 200000 b0012501c248010a\n"
+    "vcmpfalse_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010b\n"
+    "vcmpfalse_oqpd 2 1001005 4001001004 0 0 200000 b0012101c248010b\n"
+    "vcmpfalse_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010b\n"
+    "vcmpfalse_oqpd 2 1002005 8001002004 0 0 200000 b0012501c248010b\n"
+    "vcmpfalsepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010b\n"
+    "vcmpfalsepd 2 1001005 4001001004 0 0 200000 b0012101c248010b\n"
+    "vcmpfalsepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010b\n"
+    "vcmpfalsepd 2 1002005 8001002004 0 0 200000 b0012501c248010b\n"
+    "vcmpneq_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010c\n"
+    "vcmpneq_oqpd 2 1001005 4001001004 0 0 200000 b0012101c248010c\n"
+    "vcmpneq_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010c\n"
+    "vcmpneq_oqpd 2 1002005 8001002004 0 0 200000 b0012501c248010c\n"
+    "vcmpge_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010d\n"
+    "vcmpge_ospd 2 1001005 4001001004 0 0 200000 b0012101c248010d\n"
+    "vcmpge_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010d\n"
+    "vcmpge_ospd 2 1002005 8001002004 0 0 200000 b0012501c248010d\n"
+    "vcmpgepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010d\n"
+    "vcmpgepd 2 1001005 4001001004 0 0 200000 b0012101c248010d\n"
+    "vcmpgepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010d\n"
+    "vcmpgepd 2 1002005 8001002004 0 0 200000 b0012501c248010d\n"
+    "vcmpgt_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010e\n"
+    "vcmpgt_ospd 2 1001005 4001001004 0 0 200000 b0012101c248010e\n"
+    "vcmpgt_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010e\n"
+    "vcmpgt_ospd 2 1002005 8001002004 0 0 200000 b0012501c248010e\n"
+    "vcmpgtpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010e\n"
+    "vcmpgtpd 2 1001005 4001001004 0 0 200000 b0012101c248010e\n"
+    "vcmpgtpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010e\n"
+    "vcmpgtpd 2 1002005 8001002004 0 0 200000 b0012501c248010e\n"
+    "vcmptrue_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010f\n"
+    "vcmptrue_uqpd 2 1001005 4001001004 0 0 200000 b0012101c248010f\n"
+    "vcmptrue_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010f\n"
+    "vcmptrue_uqpd 2 1002005 8001002004 0 0 200000 b0012501c248010f\n"
+    "vcmptruepd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250010f\n"
+    "vcmptruepd 2 1001005 4001001004 0 0 200000 b0012101c248010f\n"
+    "vcmptruepd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250010f\n"
+    "vcmptruepd 2 1002005 8001002004 0 0 200000 b0012501c248010f\n"
+    "vcmpeq_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500110\n"
+    "vcmpeq_ospd 2 1001005 4001001004 0 0 200000 b0012101c2480110\n"
+    "vcmpeq_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500110\n"
+    "vcmpeq_ospd 2 1002005 8001002004 0 0 200000 b0012501c2480110\n"
+    "vcmplt_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500111\n"
+    "vcmplt_oqpd 2 1001005 4001001004 0 0 200000 b0012101c2480111\n"
+    "vcmplt_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500111\n"
+    "vcmplt_oqpd 2 1002005 8001002004 0 0 200000 b0012501c2480111\n"
+    "vcmple_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500112\n"
+    "vcmple_oqpd 2 1001005 4001001004 0 0 200000 b0012101c2480112\n"
+    "vcmple_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500112\n"
+    "vcmple_oqpd 2 1002005 8001002004 0 0 200000 b0012501c2480112\n"
+    "vcmpunord_spd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500113\n"
+    "vcmpunord_spd 2 1001005 4001001004 0 0 200000 b0012101c2480113\n"
+    "vcmpunord_spd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500113\n"
+    "vcmpunord_spd 2 1002005 8001002004 0 0 200000 b0012501c2480113\n"
+    "vcmpneq_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500114\n"
+    "vcmpneq_uspd 2 1001005 4001001004 0 0 200000 b0012101c2480114\n"
+    "vcmpneq_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500114\n"
+    "vcmpneq_uspd 2 1002005 8001002004 0 0 200000 b0012501c2480114\n"
+    "vcmpnlt_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500115\n"
+    "vcmpnlt_uqpd 2 1001005 4001001004 0 0 200000 b0012101c2480115\n"
+    "vcmpnlt_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500115\n"
+    "vcmpnlt_uqpd 2 1002005 8001002004 0 0 200000 b0012501c2480115\n"
+    "vcmpnle_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500116\n"
+    "vcmpnle_uqpd 2 1001005 4001001004 0 0 200000 b0012101c2480116\n"
+    "vcmpnle_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500116\n"
+    "vcmpnle_uqpd 2 1002005 8001002004 0 0 200000 b0012501c2480116\n"
+    "vcmpord_spd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500117\n"
+    "vcmpord_spd 2 1001005 4001001004 0 0 200000 b0012101c2480117\n"
+    "vcmpord_spd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500117\n"
+    "vcmpord_spd 2 1002005 8001002004 0 0 200000 b0012501c2480117\n"
+    "vcmpeq_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500118\n"
+    "vcmpeq_uspd 2 1001005 4001001004 0 0 200000 b0012101c2480118\n"
+    "vcmpeq_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500118\n"
+    "vcmpeq_uspd 2 1002005 8001002004 0 0 200000 b0012501c2480118\n"
+    "vcmpnge_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c2500119\n"
+    "vcmpnge_uqpd 2 1001005 4001001004 0 0 200000 b0012101c2480119\n"
+    "vcmpnge_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c2500119\n"
+    "vcmpnge_uqpd 2 1002005 8001002004 0 0 200000 b0012501c2480119\n"
+    "vcmpngt_uqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011a\n"
+    "vcmpngt_uqpd 2 1001005 4001001004 0 0 200000 b0012101c248011a\n"
+    "vcmpngt_uqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011a\n"
+    "vcmpngt_uqpd 2 1002005 8001002004 0 0 200000 b0012501c248011a\n"
+    "vcmpfalse_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011b\n"
+    "vcmpfalse_ospd 2 1001005 4001001004 0 0 200000 b0012101c248011b\n"
+    "vcmpfalse_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011b\n"
+    "vcmpfalse_ospd 2 1002005 8001002004 0 0 200000 b0012501c248011b\n"
+    "vcmpneq_ospd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011c\n"
+    "vcmpneq_ospd 2 1001005 4001001004 0 0 200000 b0012101c248011c\n"
+    "vcmpneq_ospd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011c\n"
+    "vcmpneq_ospd 2 1002005 8001002004 0 0 200000 b0012501c248011c\n"
+    "vcmpge_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011d\n"
+    "vcmpge_oqpd 2 1001005 4001001004 0 0 200000 b0012101c248011d\n"
+    "vcmpge_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011d\n"
+    "vcmpge_oqpd 2 1002005 8001002004 0 0 200000 b0012501c248011d\n"
+    "vcmpgt_oqpd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011e\n"
+    "vcmpgt_oqpd 2 1001005 4001001004 0 0 200000 b0012101c248011e\n"
+    "vcmpgt_oqpd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011e\n"
+    "vcmpgt_oqpd 2 1002005 8001002004 0 0 200000 b0012501c248011e\n"
+    "vcmptrue_uspd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101c250011f\n"
+    "vcmptrue_uspd 2 1001005 4001001004 0 0 200000 b0012101c248011f\n"
+    "vcmptrue_uspd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501c250011f\n"
+    "vcmptrue_uspd 2 1002005 8001002004 0 0 200000 b0012501c248011f\n"
+    "vcmppd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1012101c25013\n"
+    "vcmppd 3 1001005 4001001004 200000002 0 0 0 200000 b0012101c24812\n"
+    "vcmppd 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1012501c25013\n"
+    "vcmppd 3 1002005 8001002004 200000002 0 0 0 200000 b0012501c24812\n"
+    "vcmpeq_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500110\n"
+    "vcmpeq_osps 2 1001005 4001001004 0 0 200000 b0012001c2480110\n"
+    "vcmpeq_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500110\n"
+    "vcmpeq_osps 2 1002005 8001002004 0 0 200000 b0012401c2480110\n"
+    "vcmpeqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500100\n"
+    "vcmpeqps 2 1001005 4001001004 0 0 200000 b0012001c2480100\n"
+    "vcmpeqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500100\n"
+    "vcmpeqps 2 1002005 8001002004 0 0 200000 b0012401c2480100\n"
+    "vcmplt_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500101\n"
+    "vcmplt_osps 2 1001005 4001001004 0 0 200000 b0012001c2480101\n"
+    "vcmplt_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500101\n"
+    "vcmplt_osps 2 1002005 8001002004 0 0 200000 b0012401c2480101\n"
+    "vcmpltps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500101\n"
+    "vcmpltps 2 1001005 4001001004 0 0 200000 b0012001c2480101\n"
+    "vcmpltps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500101\n"
+    "vcmpltps 2 1002005 8001002004 0 0 200000 b0012401c2480101\n"
+    "vcmple_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500102\n"
+    "vcmple_osps 2 1001005 4001001004 0 0 200000 b0012001c2480102\n"
+    "vcmple_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500102\n"
+    "vcmple_osps 2 1002005 8001002004 0 0 200000 b0012401c2480102\n"
+    "vcmpleps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500102\n"
+    "vcmpleps 2 1001005 4001001004 0 0 200000 b0012001c2480102\n"
+    "vcmpleps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500102\n"
+    "vcmpleps 2 1002005 8001002004 0 0 200000 b0012401c2480102\n"
+    "vcmpunord_qps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500103\n"
+    "vcmpunord_qps 2 1001005 4001001004 0 0 200000 b0012001c2480103\n"
+    "vcmpunord_qps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500103\n"
+    "vcmpunord_qps 2 1002005 8001002004 0 0 200000 b0012401c2480103\n"
+    "vcmpunordps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500103\n"
+    "vcmpunordps 2 1001005 4001001004 0 0 200000 b0012001c2480103\n"
+    "vcmpunordps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500103\n"
+    "vcmpunordps 2 1002005 8001002004 0 0 200000 b0012401c2480103\n"
+    "vcmpneq_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500104\n"
+    "vcmpneq_uqps 2 1001005 4001001004 0 0 200000 b0012001c2480104\n"
+    "vcmpneq_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500104\n"
+    "vcmpneq_uqps 2 1002005 8001002004 0 0 200000 b0012401c2480104\n"
+    "vcmpneqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500104\n"
+    "vcmpneqps 2 1001005 4001001004 0 0 200000 b0012001c2480104\n"
+    "vcmpneqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500104\n"
+    "vcmpneqps 2 1002005 8001002004 0 0 200000 b0012401c2480104\n"
+    "vcmpnlt_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500105\n"
+    "vcmpnlt_usps 2 1001005 4001001004 0 0 200000 b0012001c2480105\n"
+    "vcmpnlt_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500105\n"
+    "vcmpnlt_usps 2 1002005 8001002004 0 0 200000 b0012401c2480105\n"
+    "vcmpnltps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500105\n"
+    "vcmpnltps 2 1001005 4001001004 0 0 200000 b0012001c2480105\n"
+    "vcmpnltps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500105\n"
+    "vcmpnltps 2 1002005 8001002004 0 0 200000 b0012401c2480105\n"
+    "vcmpnle_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500106\n"
+    "vcmpnle_usps 2 1001005 4001001004 0 0 200000 b0012001c2480106\n"
+    "vcmpnle_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500106\n"
+    "vcmpnle_usps 2 1002005 8001002004 0 0 200000 b0012401c2480106\n"
+    "vcmpnleps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500106\n"
+    "vcmpnleps 2 1001005 4001001004 0 0 200000 b0012001c2480106\n"
+    "vcmpnleps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500106\n"
+    "vcmpnleps 2 1002005 8001002004 0 0 200000 b0012401c2480106\n"
+    "vcmpord_qps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500107\n"
+    "vcmpord_qps 2 1001005 4001001004 0 0 200000 b0012001c2480107\n"
+    "vcmpord_qps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500107\n"
+    "vcmpord_qps 2 1002005 8001002004 0 0 200000 b0012401c2480107\n"
+    "vcmpordps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500107\n"
+    "vcmpordps 2 1001005 4001001004 0 0 200000 b0012001c2480107\n"
+    "vcmpordps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500107\n"
+    "vcmpordps 2 1002005 8001002004 0 0 200000 b0012401c2480107\n"
+    "vcmpeq_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500108\n"
+    "vcmpeq_uqps 2 1001005 4001001004 0 0 200000 b0012001c2480108\n"
+    "vcmpeq_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500108\n"
+    "vcmpeq_uqps 2 1002005 8001002004 0 0 200000 b0012401c2480108\n"
+    "vcmpnge_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500109\n"
+    "vcmpnge_usps 2 1001005 4001001004 0 0 200000 b0012001c2480109\n"
+    "vcmpnge_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500109\n"
+    "vcmpnge_usps 2 1002005 8001002004 0 0 200000 b0012401c2480109\n"
+    "vcmpngeps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500109\n"
+    "vcmpngeps 2 1001005 4001001004 0 0 200000 b0012001c2480109\n"
+    "vcmpngeps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500109\n"
+    "vcmpngeps 2 1002005 8001002004 0 0 200000 b0012401c2480109\n"
+    "vcmpngt_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010a\n"
+    "vcmpngt_usps 2 1001005 4001001004 0 0 200000 b0012001c248010a\n"
+    "vcmpngt_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010a\n"
+    "vcmpngt_usps 2 1002005 8001002004 0 0 200000 b0012401c248010a\n"
+    "vcmpngtps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010a\n"
+    "vcmpngtps 2 1001005 4001001004 0 0 200000 b0012001c248010a\n"
+    "vcmpngtps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010a\n"
+    "vcmpngtps 2 1002005 8001002004 0 0 200000 b0012401c248010a\n"
+    "vcmpfalse_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010b\n"
+    "vcmpfalse_oqps 2 1001005 4001001004 0 0 200000 b0012001c248010b\n"
+    "vcmpfalse_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010b\n"
+    "vcmpfalse_oqps 2 1002005 8001002004 0 0 200000 b0012401c248010b\n"
+    "vcmpfalseps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010b\n"
+    "vcmpfalseps 2 1001005 4001001004 0 0 200000 b0012001c248010b\n"
+    "vcmpfalseps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010b\n"
+    "vcmpfalseps 2 1002005 8001002004 0 0 200000 b0012401c248010b\n"
+    "vcmpneq_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010c\n"
+    "vcmpneq_oqps 2 1001005 4001001004 0 0 200000 b0012001c248010c\n"
+    "vcmpneq_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010c\n"
+    "vcmpneq_oqps 2 1002005 8001002004 0 0 200000 b0012401c248010c\n"
+    "vcmpge_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010d\n"
+    "vcmpge_osps 2 1001005 4001001004 0 0 200000 b0012001c248010d\n"
+    "vcmpge_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010d\n"
+    "vcmpge_osps 2 1002005 8001002004 0 0 200000 b0012401c248010d\n"
+    "vcmpgeps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010d\n"
+    "vcmpgeps 2 1001005 4001001004 0 0 200000 b0012001c248010d\n"
+    "vcmpgeps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010d\n"
+    "vcmpgeps 2 1002005 8001002004 0 0 200000 b0012401c248010d\n"
+    "vcmpgt_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010e\n"
+    "vcmpgt_osps 2 1001005 4001001004 0 0 200000 b0012001c248010e\n"
+    "vcmpgt_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010e\n"
+    "vcmpgt_osps 2 1002005 8001002004 0 0 200000 b0012401c248010e\n"
+    "vcmpgtps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010e\n"
+    "vcmpgtps 2 1001005 4001001004 0 0 200000 b0012001c248010e\n"
+    "vcmpgtps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010e\n"
+    "vcmpgtps 2 1002005 8001002004 0 0 200000 b0012401c248010e\n"
+    "vcmptrue_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010f\n"
+    "vcmptrue_uqps 2 1001005 4001001004 0 0 200000 b0012001c248010f\n"
+    "vcmptrue_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010f\n"
+    "vcmptrue_uqps 2 1002005 8001002004 0 0 200000 b0012401c248010f\n"
+    "vcmptrueps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250010f\n"
+    "vcmptrueps 2 1001005 4001001004 0 0 200000 b0012001c248010f\n"
+    "vcmptrueps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250010f\n"
+    "vcmptrueps 2 1002005 8001002004 0 0 200000 b0012401c248010f\n"
+    "vcmpeq_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500110\n"
+    "vcmpeq_osps 2 1001005 4001001004 0 0 200000 b0012001c2480110\n"
+    "vcmpeq_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500110\n"
+    "vcmpeq_osps 2 1002005 8001002004 0 0 200000 b0012401c2480110\n"
+    "vcmplt_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500111\n"
+    "vcmplt_oqps 2 1001005 4001001004 0 0 200000 b0012001c2480111\n"
+    "vcmplt_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500111\n"
+    "vcmplt_oqps 2 1002005 8001002004 0 0 200000 b0012401c2480111\n"
+    "vcmple_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500112\n"
+    "vcmple_oqps 2 1001005 4001001004 0 0 200000 b0012001c2480112\n"
+    "vcmple_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500112\n"
+    "vcmple_oqps 2 1002005 8001002004 0 0 200000 b0012401c2480112\n"
+    "vcmpunord_sps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500113\n"
+    "vcmpunord_sps 2 1001005 4001001004 0 0 200000 b0012001c2480113\n"
+    "vcmpunord_sps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500113\n"
+    "vcmpunord_sps 2 1002005 8001002004 0 0 200000 b0012401c2480113\n"
+    "vcmpneq_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500114\n"
+    "vcmpneq_usps 2 1001005 4001001004 0 0 200000 b0012001c2480114\n"
+    "vcmpneq_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500114\n"
+    "vcmpneq_usps 2 1002005 8001002004 0 0 200000 b0012401c2480114\n"
+    "vcmpnlt_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500115\n"
+    "vcmpnlt_uqps 2 1001005 4001001004 0 0 200000 b0012001c2480115\n"
+    "vcmpnlt_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500115\n"
+    "vcmpnlt_uqps 2 1002005 8001002004 0 0 200000 b0012401c2480115\n"
+    "vcmpnle_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500116\n"
+    "vcmpnle_uqps 2 1001005 4001001004 0 0 200000 b0012001c2480116\n"
+    "vcmpnle_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500116\n"
+    "vcmpnle_uqps 2 1002005 8001002004 0 0 200000 b0012401c2480116\n"
+    "vcmpord_sps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500117\n"
+    "vcmpord_sps 2 1001005 4001001004 0 0 200000 b0012001c2480117\n"
+    "vcmpord_sps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500117\n"
+    "vcmpord_sps 2 1002005 8001002004 0 0 200000 b0012401c2480117\n"
+    "vcmpeq_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500118\n"
+    "vcmpeq_usps 2 1001005 4001001004 0 0 200000 b0012001c2480118\n"
+    "vcmpeq_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500118\n"
+    "vcmpeq_usps 2 1002005 8001002004 0 0 200000 b0012401c2480118\n"
+    "vcmpnge_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c2500119\n"
+    "vcmpnge_uqps 2 1001005 4001001004 0 0 200000 b0012001c2480119\n"
+    "vcmpnge_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c2500119\n"
+    "vcmpnge_uqps 2 1002005 8001002004 0 0 200000 b0012401c2480119\n"
+    "vcmpngt_uqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011a\n"
+    "vcmpngt_uqps 2 1001005 4001001004 0 0 200000 b0012001c248011a\n"
+    "vcmpngt_uqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011a\n"
+    "vcmpngt_uqps 2 1002005 8001002004 0 0 200000 b0012401c248011a\n"
+    "vcmpfalse_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011b\n"
+    "vcmpfalse_osps 2 1001005 4001001004 0 0 200000 b0012001c248011b\n"
+    "vcmpfalse_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011b\n"
+    "vcmpfalse_osps 2 1002005 8001002004 0 0 200000 b0012401c248011b\n"
+    "vcmpneq_osps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011c\n"
+    "vcmpneq_osps 2 1001005 4001001004 0 0 200000 b0012001c248011c\n"
+    "vcmpneq_osps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011c\n"
+    "vcmpneq_osps 2 1002005 8001002004 0 0 200000 b0012401c248011c\n"
+    "vcmpge_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011d\n"
+    "vcmpge_oqps 2 1001005 4001001004 0 0 200000 b0012001c248011d\n"
+    "vcmpge_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011d\n"
+    "vcmpge_oqps 2 1002005 8001002004 0 0 200000 b0012401c248011d\n"
+    "vcmpgt_oqps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011e\n"
+    "vcmpgt_oqps 2 1001005 4001001004 0 0 200000 b0012001c248011e\n"
+    "vcmpgt_oqps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011e\n"
+    "vcmpgt_oqps 2 1002005 8001002004 0 0 200000 b0012401c248011e\n"
+    "vcmptrue_usps 3 1001005 1001005 4001001004 0 0 0 200000 b1012001c250011f\n"
+    "vcmptrue_usps 2 1001005 4001001004 0 0 200000 b0012001c248011f\n"
+    "vcmptrue_usps 3 1002005 1002005 8001002004 0 0 0 200000 b1012401c250011f\n"
+    "vcmptrue_usps 2 1002005 8001002004 0 0 200000 b0012401c248011f\n"
+    "vcmpps 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1012001c25013\n"
+    "vcmpps 3 1001005 4001001004 200000002 0 0 0 200000 b0012001c24812\n"
+    "vcmpps 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1012401c25013\n"
+    "vcmpps 3 1002005 8001002004 200000002 0 0 0 200000 b0012401c24812\n"
+    "vcmpeq_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500110\n"
+    "vcmpeq_ossd 2 1001005 1001001004 0 0 200000 b0012b01c2480110\n"
+    "vcmpeqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500100\n"
+    "vcmpeqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480100\n"
+    "vcmplt_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500101\n"
+    "vcmplt_ossd 2 1001005 1001001004 0 0 200000 b0012b01c2480101\n"
+    "vcmpltsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500101\n"
+    "vcmpltsd 2 1001005 1001001004 0 0 200000 b0012b01c2480101\n"
+    "vcmple_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500102\n"
+    "vcmple_ossd 2 1001005 1001001004 0 0 200000 b0012b01c2480102\n"
+    "vcmplesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500102\n"
+    "vcmplesd 2 1001005 1001001004 0 0 200000 b0012b01c2480102\n"
+    "vcmpunord_qsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500103\n"
+    "vcmpunord_qsd 2 1001005 1001001004 0 0 200000 b0012b01c2480103\n"
+    "vcmpunordsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500103\n"
+    "vcmpunordsd 2 1001005 1001001004 0 0 200000 b0012b01c2480103\n"
+    "vcmpneq_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500104\n"
+    "vcmpneq_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480104\n"
+    "vcmpneqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500104\n"
+    "vcmpneqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480104\n"
+    "vcmpnlt_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500105\n"
+    "vcmpnlt_ussd 2 1001005 1001001004 0 0 200000 b0012b01c2480105\n"
+    "vcmpnltsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500105\n"
+    "vcmpnltsd 2 1001005 1001001004 0 0 200000 b0012b01c2480105\n"
+    "vcmpnle_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500106\n"
+    "vcmpnle_ussd 2 1001005 1001001004 0 0 200000 b0012b01c2480106\n"
+    "vcmpnlesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500106\n"
+    "vcmpnlesd 2 1001005 1001001004 0 0 200000 b0012b01c2480106\n"
+    "vcmpord_qsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500107\n"
+    "vcmpord_qsd 2 1001005 1001001004 0 0 200000 b0012b01c2480107\n"
+    "vcmpordsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500107\n"
+    "vcmpordsd 2 1001005 1001001004 0 0 200000 b0012b01c2480107\n"
+    "vcmpeq_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500108\n"
+    "vcmpeq_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480108\n"
+    "vcmpnge_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500109\n"
+    "vcmpnge_ussd 2 1001005 1001001004 0 0 200000 b0012b01c2480109\n"
+    "vcmpngesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500109\n"
+    "vcmpngesd 2 1001005 1001001004 0 0 200000 b0012b01c2480109\n"
+    "vcmpngt_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010a\n"
+    "vcmpngt_ussd 2 1001005 1001001004 0 0 200000 b0012b01c248010a\n"
+    "vcmpngtsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010a\n"
+    "vcmpngtsd 2 1001005 1001001004 0 0 200000 b0012b01c248010a\n"
+    "vcmpfalse_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010b\n"
+    "vcmpfalse_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c248010b\n"
+    "vcmpfalsesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010b\n"
+    "vcmpfalsesd 2 1001005 1001001004 0 0 200000 b0012b01c248010b\n"
+    "vcmpneq_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010c\n"
+    "vcmpneq_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c248010c\n"
+    "vcmpge_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010d\n"
+    "vcmpge_ossd 2 1001005 1001001004 0 0 200000 b0012b01c248010d\n"
+    "vcmpgesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010d\n"
+    "vcmpgesd 2 1001005 1001001004 0 0 200000 b0012b01c248010d\n"
+    "vcmpgt_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010e\n"
+    "vcmpgt_ossd 2 1001005 1001001004 0 0 200000 b0012b01c248010e\n"
+    "vcmpgtsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010e\n"
+    "vcmpgtsd 2 1001005 1001001004 0 0 200000 b0012b01c248010e\n"
+    "vcmptrue_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010f\n"
+    "vcmptrue_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c248010f\n"
+    "vcmptruesd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250010f\n"
+    "vcmptruesd 2 1001005 1001001004 0 0 200000 b0012b01c248010f\n"
+    "vcmpeq_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500110\n"
+    "vcmpeq_ossd 2 1001005 1001001004 0 0 200000 b0012b01c2480110\n"
+    "vcmplt_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500111\n"
+    "vcmplt_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480111\n"
+    "vcmple_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500112\n"
+    "vcmple_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480112\n"
+    "vcmpunord_ssd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500113\n"
+    "vcmpunord_ssd 2 1001005 1001001004 0 0 200000 b0012b01c2480113\n"
+    "vcmpneq_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500114\n"
+    "vcmpneq_ussd 2 1001005 1001001004 0 0 200000 b0012b01c2480114\n"
+    "vcmpnlt_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500115\n"
+    "vcmpnlt_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480115\n"
+    "vcmpnle_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500116\n"
+    "vcmpnle_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480116\n"
+    "vcmpord_ssd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500117\n"
+    "vcmpord_ssd 2 1001005 1001001004 0 0 200000 b0012b01c2480117\n"
+    "vcmpeq_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500118\n"
+    "vcmpeq_ussd 2 1001005 1001001004 0 0 200000 b0012b01c2480118\n"
+    "vcmpnge_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c2500119\n"
+    "vcmpnge_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c2480119\n"
+    "vcmpngt_uqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011a\n"
+    "vcmpngt_uqsd 2 1001005 1001001004 0 0 200000 b0012b01c248011a\n"
+    "vcmpfalse_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011b\n"
+    "vcmpfalse_ossd 2 1001005 1001001004 0 0 200000 b0012b01c248011b\n"
+    "vcmpneq_ossd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011c\n"
+    "vcmpneq_ossd 2 1001005 1001001004 0 0 200000 b0012b01c248011c\n"
+    "vcmpge_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011d\n"
+    "vcmpge_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c248011d\n"
+    "vcmpgt_oqsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011e\n"
+    "vcmpgt_oqsd 2 1001005 1001001004 0 0 200000 b0012b01c248011e\n"
+    "vcmptrue_ussd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b01c250011f\n"
+    "vcmptrue_ussd 2 1001005 1001001004 0 0 200000 b0012b01c248011f\n"
+    "vcmpsd 4 1001005 1001005 1001001004 200000002 0 0 0 0 200000 b1012b01c25013\n"
+    "vcmpsd 3 1001005 1001001004 200000002 0 0 0 200000 b0012b01c24812\n"
+    "vcmpeq_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500110\n"
+    "vcmpeq_osss 2 1001005 1001001004 0 0 200000 b0012a01c2480110\n"
+    "vcmpeqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500100\n"
+    "vcmpeqss 2 1001005 1001001004 0 0 200000 b0012a01c2480100\n"
+    "vcmplt_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500101\n"
+    "vcmplt_osss 2 1001005 1001001004 0 0 200000 b0012a01c2480101\n"
+    "vcmpltss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500101\n"
+    "vcmpltss 2 1001005 1001001004 0 0 200000 b0012a01c2480101\n"
+    "vcmple_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500102\n"
+    "vcmple_osss 2 1001005 1001001004 0 0 200000 b0012a01c2480102\n"
+    "vcmpless 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500102\n"
+    "vcmpless 2 1001005 1001001004 0 0 200000 b0012a01c2480102\n"
+    "vcmpunord_qss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500103\n"
+    "vcmpunord_qss 2 1001005 1001001004 0 0 200000 b0012a01c2480103\n"
+    "vcmpunordss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500103\n"
+    "vcmpunordss 2 1001005 1001001004 0 0 200000 b0012a01c2480103\n"
+    "vcmpneq_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500104\n"
+    "vcmpneq_uqss 2 1001005 1001001004 0 0 200000 b0012a01c2480104\n"
+    "vcmpneqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500104\n"
+    "vcmpneqss 2 1001005 1001001004 0 0 200000 b0012a01c2480104\n"
+    "vcmpnlt_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500105\n"
+    "vcmpnlt_usss 2 1001005 1001001004 0 0 200000 b0012a01c2480105\n"
+    "vcmpnltss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500105\n"
+    "vcmpnltss 2 1001005 1001001004 0 0 200000 b0012a01c2480105\n"
+    "vcmpnle_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500106\n"
+    "vcmpnle_usss 2 1001005 1001001004 0 0 200000 b0012a01c2480106\n"
+    "vcmpnless 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500106\n"
+    "vcmpnless 2 1001005 1001001004 0 0 200000 b0012a01c2480106\n"
+    "vcmpord_qss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500107\n"
+    "vcmpord_qss 2 1001005 1001001004 0 0 200000 b0012a01c2480107\n"
+    "vcmpordss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500107\n"
+    "vcmpordss 2 1001005 1001001004 0 0 200000 b0012a01c2480107\n"
+    "vcmpeq_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500108\n"
+    "vcmpeq_uqss 2 1001005 1001001004 0 0 200000 b0012a01c2480108\n"
+    "vcmpnge_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500109\n"
+    "vcmpnge_usss 2 1001005 1001001004 0 0 200000 b0012a01c2480109\n"
+    "vcmpngess 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500109\n"
+    "vcmpngess 2 1001005 1001001004 0 0 200000 b0012a01c2480109\n"
+    "vcmpngt_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010a\n"
+    "vcmpngt_usss 2 1001005 1001001004 0 0 200000 b0012a01c248010a\n"
+    "vcmpngtss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010a\n"
+    "vcmpngtss 2 1001005 1001001004 0 0 200000 b0012a01c248010a\n"
+    "vcmpfalse_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010b\n"
+    "vcmpfalse_oqss 2 1001005 1001001004 0 0 200000 b0012a01c248010b\n"
+    "vcmpfalsess 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010b\n"
+    "vcmpfalsess 2 1001005 1001001004 0 0 200000 b0012a01c248010b\n"
+    "vcmpneq_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010c\n"
+    "vcmpneq_oqss 2 1001005 1001001004 0 0 200000 b0012a01c248010c\n"
+    "vcmpge_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010d\n"
+    "vcmpge_osss 2 1001005 1001001004 0 0 200000 b0012a01c248010d\n"
+    "vcmpgess 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010d\n"
+    "vcmpgess 2 1001005 1001001004 0 0 200000 b0012a01c248010d\n"
+    "vcmpgt_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010e\n"
+    "vcmpgt_osss 2 1001005 1001001004 0 0 200000 b0012a01c248010e\n"
+    "vcmpgtss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010e\n"
+    "vcmpgtss 2 1001005 1001001004 0 0 200000 b0012a01c248010e\n"
+    "vcmptrue_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010f\n"
+    "vcmptrue_uqss 2 1001005 1001001004 0 0 200000 b0012a01c248010f\n"
+    "vcmptruess 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250010f\n"
+    "vcmptruess 2 1001005 1001001004 0 0 200000 b0012a01c248010f\n"
+    "vcmpeq_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500110\n"
+    "vcmpeq_osss 2 1001005 1001001004 0 0 200000 b0012a01c2480110\n"
+    "vcmplt_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500111\n"
+    "vcmplt_oqss 2 1001005 1001001004 0 0 200000 b0012a01c2480111\n"
+    "vcmple_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500112\n"
+    "vcmple_oqss 2 1001005 1001001004 0 0 200000 b0012a01c2480112\n"
+    "vcmpunord_sss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500113\n"
+    "vcmpunord_sss 2 1001005 1001001004 0 0 200000 b0012a01c2480113\n"
+    "vcmpneq_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500114\n"
+    "vcmpneq_usss 2 1001005 1001001004 0 0 200000 b0012a01c2480114\n"
+    "vcmpnlt_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500115\n"
+    "vcmpnlt_uqss 2 1001005 1001001004 0 0 200000 b0012a01c2480115\n"
+    "vcmpnle_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500116\n"
+    "vcmpnle_uqss 2 1001005 1001001004 0 0 200000 b0012a01c2480116\n"
+    "vcmpord_sss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500117\n"
+    "vcmpord_sss 2 1001005 1001001004 0 0 200000 b0012a01c2480117\n"
+    "vcmpeq_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500118\n"
+    "vcmpeq_usss 2 1001005 1001001004 0 0 200000 b0012a01c2480118\n"
+    "vcmpnge_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c2500119\n"
+    "vcmpnge_uqss 2 1001005 1001001004 0 0 200000 b0012a01c2480119\n"
+    "vcmpngt_uqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011a\n"
+    "vcmpngt_uqss 2 1001005 1001001004 0 0 200000 b0012a01c248011a\n"
+    "vcmpfalse_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011b\n"
+    "vcmpfalse_osss 2 1001005 1001001004 0 0 200000 b0012a01c248011b\n"
+    "vcmpneq_osss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011c\n"
+    "vcmpneq_osss 2 1001005 1001001004 0 0 200000 b0012a01c248011c\n"
+    "vcmpge_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011d\n"
+    "vcmpge_oqss 2 1001005 1001001004 0 0 200000 b0012a01c248011d\n"
+    "vcmpgt_oqss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011e\n"
+    "vcmpgt_oqss 2 1001005 1001001004 0 0 200000 b0012a01c248011e\n"
+    "vcmptrue_usss 3 1001005 1001005 1001001004 0 0 0 200000 b1012a01c250011f\n"
+    "vcmptrue_usss 2 1001005 1001001004 0 0 200000 b0012a01c248011f\n"
+    "vcmpss 4 1001005 1001005 1001001004 200000002 0 0 0 0 200000 b1012a01c25013\n"
+    "vcmpss 3 1001005 1001001004 200000002 0 0 0 200000 b0012a01c24812\n"
+    "vcomisd 2 1001005 1001001004 0 0 200000 b80129012f48\n"
+    "vcomiss 2 1001005 801001004 0 0 200000 b80128012f48\n"
+    "vcvtdq2pd 2 1001005 1001001004 0 0 200000 b8012201e648\n"
+    "vcvtdq2pd 2 1002005 4001001004 0 0 200000 b8012601e648\n"
+    "vcvtdq2ps 2 1001005 4001001004 0 0 200000 b80120015b48\n"
+    "vcvtdq2ps 2 1002005 8001002004 0 0 200000 b80124015b48\n"
+    "vcvtpd2dq 2 1001005 1001005 0 0 200000 b8012301e648\n"
+    "vcvtpd2dq 2 1001005 400000000c 0 0 200040 b8012301e648\n"
+    "vcvtpd2dq 2 1001005 1002005 0 0 200000 b8012701e648\n"
+    "vcvtpd2dq 2 1001005 800000000c 0 0 200080 b8012701e648\n"
+    "vcvtpd2ps 2 1001005 1001005 0 0 200000 b80121015a48\n"
+    "vcvtpd2ps 2 1001005 400000000c 0 0 200040 b80121015a48\n"
+    "vcvtpd2ps 2 1001005 1002005 0 0 200000 b80125015a48\n"
+    "vcvtpd2ps 2 1001005 800000000c 0 0 200080 b80125015a48\n"
+    "vcvtps2dq 2 1001005 4001001004 0 0 200000 b80121015b48\n"
+    "vcvtps2dq 2 1002005 8001002004 0 0 200000 b80125015b48\n"
+    "vcvtps2pd 2 1001005 1001001004 0 0 200000 b80120015a48\n"
+    "vcvtps2pd 2 1002005 4001001004 0 0 200000 b80124015a48\n"
+    "vcvtsd2si 2 800000105 1001001004 0 0 200000 b8010b012d48\n"
+    "vcvtsd2si 2 1000000105 1001001004 0 0 208000 b8011b012d48\n"
+    "vcvtsd2ss 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015a50\n"
+    "vcvtsd2ss 2 1001005 1001001004 0 0 200000 b0012b015a48\n"
+    "vcvtsi2sd 3 1001005 1001005 800000104 0 0 0 200010 b1010b012a50\n"
+    "vcvtsi2sd 2 1001005 800000104 0 0 200010 b0010b012a48\n"
+    "vcvtsi2sd 3 1001005 1001005 80000000c 0 0 0 200010 b1010b012a50\n"
+    "vcvtsi2sd 2 1001005 80000000c 0 0 200010 b0010b012a48\n"
+    "vcvtsi2sd 3 1001005 1001005 1000000104 0 0 0 208020 b1011b012a50\n"
+    "vcvtsi2sd 2 1001005 1000000104 0 0 208020 b0011b012a48\n"
+    "vcvtsi2ss 3 1001005 1001005 800000104 0 0 0 200010 b1010a012a50\n"
+    "vcvtsi2ss 2 1001005 800000104 0 0 200010 b0010a012a48\n"
+    "vcvtsi2ss 3 1001005 1001005 80000000c 0 0 0 200010 b1010a012a50\n"
+    "vcvtsi2ss 2 1001005 80000000c 0 0 200010 b0010a012a48\n"
+    "vcvtsi2ss 3 1001005 1001005 1000000104 0 0 0 208020 b1011a012a50\n"
+    "vcvtsi2ss 2 1001005 1000000104 0 0 208020 b0011a012a48\n"
+    "vcvtss2sd 3 1001005 1001005 801001004 0 0 0 200000 b1012a015a50\n"
+    "vcvtss2sd 2 1001005 801001004 0 0 200000 b0012a015a48\n"
+    "vcvtss2si 2 800000105 801001004 0 0 200000 b8010a012d48\n"
+    "vcvtss2si 2 1000000105 801001004 0 0 208000 b8011a012d48\n"
+    "vcvttpd2dq 2 1001005 1001005 0 0 200000 b8012101e648\n"
+    "vcvttpd2dq 2 1001005 400000000c 0 0 200040 b8012101e648\n"
+    "vcvttpd2dq 2 1001005 1002005 0 0 200000 b8012501e648\n"
+    "vcvttpd2dq 2 1001005 800000000c 0 0 200080 b8012501e648\n"
+    "vcvttps2dq 2 1001005 4001001004 0 0 200000 b80122015b48\n"
+    "vcvttps2dq 2 1002005 8001002004 0 0 200000 b80126015b48\n"
+    "vcvttsd2si 2 800000105 1001001004 0 0 200000 b8010b012c48\n"
+    "vcvttsd2si 2 1000000105 1001001004 0 0 208000 b8011b012c48\n"
+    "vcvttss2si 2 800000105 801001004 0 0 200000 b8010a012c48\n"
+    "vcvttss2si 2 1000000105 801001004 0 0 208000 b8011a012c48\n"
+    "vdivpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015e50\n"
+    "vdivpd 2 1001005 4001001004 0 0 200000 b00121015e48\n"
+    "vdivpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015e50\n"
+    "vdivpd 2 1002005 8001002004 0 0 200000 b00125015e48\n"
+    "vdivps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015e50\n"
+    "vdivps 2 1001005 4001001004 0 0 200000 b00120015e48\n"
+    "vdivps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015e50\n"
+    "vdivps 2 1002005 8001002004 0 0 200000 b00124015e48\n"
+    "vdivsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015e50\n"
+    "vdivsd 2 1001005 1001001004 0 0 200000 b0012b015e48\n"
+    "vdivss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015e50\n"
+    "vdivss 2 1001005 801001004 0 0 200000 b0012a015e48\n"
+    "vdppd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1032101415013\n"
+    "vdppd 3 1001005 4001001004 200000002 0 0 0 200000 b0032101414812\n"
+    "vdpps 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1032101405013\n"
+    "vdpps 3 1001005 4001001004 200000002 0 0 0 200000 b0032101404812\n"
+    "vdpps 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1032501405013\n"
+    "vdpps 3 1002005 8001002004 200000002 0 0 0 200000 b0032501404812\n"
+    "vextractf128 3 4001001004 1002005 200000002 0 0 0 200000 b8030501194112\n"
+    "vextractps 3 800000104 1001005 200000002 0 0 0 200000 b8032101174112\n"
+    "vhaddpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121017c50\n"
+    "vhaddpd 2 1001005 4001001004 0 0 200000 b00121017c48\n"
+    "vhaddpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125017c50\n"
+    "vhaddpd 2 1002005 8001002004 0 0 200000 b00125017c48\n"
+    "vhaddps 3 1001005 1001005 4001001004 0 0 0 200000 b10123017c50\n"
+    "vhaddps 2 1001005 4001001004 0 0 200000 b00123017c48\n"
+    "vhaddps 3 1002005 1002005 8001002004 0 0 0 200000 b10127017c50\n"
+    "vhaddps 2 1002005 8001002004 0 0 200000 b00127017c48\n"
+    "vhsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121017d50\n"
+    "vhsubpd 2 1001005 4001001004 0 0 200000 b00121017d48\n"
+    "vhsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125017d50\n"
+    "vhsubpd 2 1002005 8001002004 0 0 200000 b00125017d48\n"
+    "vhsubps 3 1001005 1001005 4001001004 0 0 0 200000 b10123017d50\n"
+    "vhsubps 2 1001005 4001001004 0 0 200000 b00123017d48\n"
+    "vhsubps 3 1002005 1002005 8001002004 0 0 0 200000 b10127017d50\n"
+    "vhsubps 2 1002005 8001002004 0 0 200000 b00127017d48\n"
+    "vinsertf128 4 1002005 1002005 4001001004 200000002 0 0 0 0 200000 b1030501185013\n"
+    "vinsertf128 3 1002005 4001001004 200000002 0 0 0 200000 b0030501184812\n"
+    "vinsertps 4 1001005 1001005 801001004 200000002 0 0 0 0 200000 b1032101215013\n"
+    "vinsertps 3 1001005 801001004 200000002 0 0 0 200000 b0032101214812\n"
+    "vlddqu 2 1001005 400000000c 0 0 200000 b8012301f048\n"
+    "vldqqu 2 1002005 800000000c 0 0 200000 b8012701f048\n"
+    "vlddqu 2 1002005 800000000c 0 0 200000 b8012701f048\n"
+    "vldmxcsr 1 80000000c 0 200000 b8012001ae82\n"
+    "vmaskmovdqu 2 1001005 1001005 0 0 200000 b8012101f748\n"
+    "vmaskmovps 3 1001005 1001005 400000000c 0 0 0 200000 b10201012c50\n"
+    "vmaskmovps 3 1002005 1002005 800000000c 0 0 0 200000 b10205012c50\n"
+    "vmaskmovps 3 400000000c 1001005 1001005 0 0 0 200040 b10201012e42\n"
+    "vmaskmovps 3 800000000c 1002005 1002005 0 0 0 200080 b10205012e42\n"
+    "vmaskmovpd 3 1001005 1001005 400000000c 0 0 0 200000 b10201012d50\n"
+    "vmaskmovpd 3 1002005 1002005 800000000c 0 0 0 200000 b10205012d50\n"
+    "vmaskmovpd 3 400000000c 1001005 1001005 0 0 0 200000 b10201012f42\n"
+    "vmaskmovpd 3 800000000c 1002005 1002005 0 0 0 200000 b10205012f42\n"
+    "vmaxpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015f50\n"
+    "vmaxpd 2 1001005 4001001004 0 0 200000 b00121015f48\n"
+    "vmaxpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015f50\n"
+    "vmaxpd 2 1002005 8001002004 0 0 200000 b00125015f48\n"
+    "vmaxps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015f50\n"
+    "vmaxps 2 1001005 4001001004 0 0 200000 b00120015f48\n"
+    "vmaxps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015f50\n"
+    "vmaxps 2 1002005 8001002004 0 0 200000 b00124015f48\n"
+    "vmaxsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015f50\n"
+    "vmaxsd 2 1001005 1001001004 0 0 200000 b0012b015f48\n"
+    "vmaxss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015f50\n"
+    "vmaxss 2 1001005 801001004 0 0 200000 b0012a015f48\n"
+    "vminpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015d50\n"
+    "vminpd 2 1001005 4001001004 0 0 200000 b00121015d48\n"
+    "vminpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015d50\n"
+    "vminpd 2 1002005 8001002004 0 0 200000 b00125015d48\n"
+    "vminps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015d50\n"
+    "vminps 2 1001005 4001001004 0 0 200000 b00120015d48\n"
+    "vminps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015d50\n"
+    "vminps 2 1002005 8001002004 0 0 200000 b00124015d48\n"
+    "vminsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015d50\n"
+    "vminsd 2 1001005 1001001004 0 0 200000 b0012b015d48\n"
+    "vminss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015d50\n"
+    "vminss 2 1001005 801001004 0 0 200000 b0012a015d48\n"
+    "vmovapd 2 1001005 4001001004 0 0 200000 b80121012848\n"
+    "vmovapd 2 4001001004 1001005 0 0 200000 b80121012941\n"
+    "vmovapd 2 1002005 8001002004 0 0 200000 b80125012848\n"
+    "vmovapd 2 8001002004 1002005 0 0 200000 b80125012941\n"
+    "vmovaps 2 1001005 4001001004 0 0 200000 b80120012848\n"
+    "vmovaps 2 4001001004 1001005 0 0 200000 b80120012941\n"
+    "vmovaps 2 1002005 8001002004 0 0 200000 b80124012848\n"
+    "vmovaps 2 8001002004 1002005 0 0 200000 b80124012941\n"
+    "vmovd 2 1001005 800000104 0 0 200000 b80101016e48\n"
+    "vmovd 2 800000104 1001005 0 0 200000 b80101017e41\n"
+    "vmovq 2 1001005 1001001004 0 0 200020 b80122017e48\n"
+    "vmovq 2 1001001004 1001005 0 0 200020 b8012101d641\n"
+    "vmovq 2 1001005 1000000104 0 0 208020 b80111016e48\n"
+    "vmovq 2 1000000104 1001005 0 0 208020 b80111017e41\n"
+    "vmovddup 2 1001005 1001001004 0 0 200000 b80123011248\n"
+    "vmovddup 2 1002005 8001002004 0 0 200000 b80127011248\n"
+    "vmovdqa 2 1001005 4001001004 0 0 200000 b80121016f48\n"
+    "vmovdqa 2 4001001004 1001005 0 0 200000 b80121017f41\n"
+    "vmovqqa 2 1002005 8001002004 0 0 200000 b80125016f48\n"
+    "vmovqqa 2 8001002004 1002005 0 0 200000 b80125017f41\n"
+    "vmovdqa 2 1002005 8001002004 0 0 200000 b80125016f48\n"
+    "vmovdqa 2 8001002004 1002005 0 0 200000 b80125017f41\n"
+    "vmovdqu 2 1001005 4001001004 0 0 200000 b80122016f48\n"
+    "vmovdqu 2 4001001004 1001005 0 0 200000 b80122017f41\n"
+    "vmovqqu 2 1002005 8001002004 0 0 200000 b80126016f48\n"
+    "vmovqqu 2 8001002004 1002005 0 0 200000 b80126017f41\n"
+    "vmovdqu 2 1002005 8001002004 0 0 200000 b80126016f48\n"
+    "vmovdqu 2 8001002004 1002005 0 0 200000 b80126017f41\n"
+    "vmovhlps 3 1001005 1001005 1001005 0 0 0 200000 b10120011250\n"
+    "vmovhlps 2 1001005 1001005 0 0 200000 b00120011248\n"
+    "vmovhpd 3 1001005 1001005 100000000c 0 0 0 200000 b10121011650\n"
+    "vmovhpd 2 1001005 100000000c 0 0 200000 b00121011648\n"
+    "vmovhpd 2 100000000c 1001005 0 0 200000 b80121011741\n"
+    "vmovhps 3 1001005 1001005 100000000c 0 0 0 200000 b10120011650\n"
+    "vmovhps 2 1001005 100000000c 0 0 200000 b00120011648\n"
+    "vmovhps 2 100000000c 1001005 0 0 200000 b80120011741\n"
+    "vmovlhps 3 1001005 1001005 1001005 0 0 0 200000 b10120011650\n"
+    "vmovlhps 2 1001005 1001005 0 0 200000 b00120011648\n"
+    "vmovlpd 3 1001005 1001005 100000000c 0 0 0 200000 b10121011250\n"
+    "vmovlpd 2 1001005 100000000c 0 0 200000 b00121011248\n"
+    "vmovlpd 2 100000000c 1001005 0 0 200000 b80121011341\n"
+    "vmovlps 3 1001005 1001005 100000000c 0 0 0 200000 b10120011250\n"
+    "vmovlps 2 1001005 100000000c 0 0 200000 b00120011248\n"
+    "vmovlps 2 100000000c 1001005 0 0 200000 b80120011341\n"
+    "vmovmskpd 2 1000000105 1001005 0 0 208000 b80121015048\n"
+    "vmovmskpd 2 800000105 1001005 0 0 200000 b80121015048\n"
+    "vmovmskpd 2 1000000105 1002005 0 0 208000 b80125015048\n"
+    "vmovmskpd 2 800000105 1002005 0 0 200000 b80125015048\n"
+    "vmovmskps 2 1000000105 1001005 0 0 208000 b80120015048\n"
+    "vmovmskps 2 800000105 1001005 0 0 200000 b80120015048\n"
+    "vmovmskps 2 1000000105 1002005 0 0 208000 b80124015048\n"
+    "vmovmskps 2 800000105 1002005 0 0 200000 b80124015048\n"
+    "vmovntdq 2 400000000c 1001005 0 0 200000 b8012101e741\n"
+    "vmovntqq 2 800000000c 1002005 0 0 200000 b8012501e741\n"
+    "vmovntdq 2 800000000c 1002005 0 0 200000 b8012501e741\n"
+    "vmovntdqa 2 1001005 400000000c 0 0 200000 b80221012a48\n"
+    "vmovntpd 2 400000000c 1001005 0 0 200000 b80121012b41\n"
+    "vmovntpd 2 800000000c 1002005 0 0 200000 b80125012b41\n"
+    "vmovntps 2 400000000c 1001005 0 0 200000 b80120012b41\n"
+    "vmovntps 2 800000000c 1002005 0 0 200000 b80124012b41\n"
+    "vmovsd 3 1001005 1001005 1001005 0 0 0 200000 b1012b011050\n"
+    "vmovsd 2 1001005 1001005 0 0 200000 b0012b011048\n"
+    "vmovsd 2 1001005 100000000c 0 0 200000 b8012b011048\n"
+    "vmovsd 3 1001005 1001005 1001005 0 0 0 200000 b1012b011142\n"
+    "vmovsd 2 1001005 1001005 0 0 200000 b0012b011141\n"
+    "vmovsd 2 100000000c 1001005 0 0 200000 b8012b011141\n"
+    "vmovshdup 2 1001005 4001001004 0 0 200000 b80122011648\n"
+    "vmovshdup 2 1002005 8001002004 0 0 200000 b80126011648\n"
+    "vmovsldup 2 1001005 4001001004 0 0 200000 b80122011248\n"
+    "vmovsldup 2 1002005 8001002004 0 0 200000 b80126011248\n"
+    "vmovss 3 1001005 1001005 1001005 0 0 0 200000 b1012a011050\n"
+    "vmovss 2 1001005 1001005 0 0 200000 b0012a011048\n"
+    "vmovss 2 1001005 80000000c 0 0 200000 b8012a011048\n"
+    "vmovss 3 1001005 1001005 1001005 0 0 0 200000 b1012a011142\n"
+    "vmovss 2 1001005 1001005 0 0 200000 b0012a011141\n"
+    "vmovss 2 80000000c 1001005 0 0 200000 b8012a011141\n"
+    "vmovupd 2 1001005 4001001004 0 0 200000 b80121011048\n"
+    "vmovupd 2 4001001004 1001005 0 0 200000 b80121011141\n"
+    "vmovupd 2 1002005 8001002004 0 0 200000 b80125011048\n"
+    "vmovupd 2 8001002004 1002005 0 0 200000 b80125011141\n"
+    "vmovups 2 1001005 4001001004 0 0 200000 b80120011048\n"
+    "vmovups 2 4001001004 1001005 0 0 200000 b80120011141\n"
+    "vmovups 2 1002005 8001002004 0 0 200000 b80124011048\n"
+    "vmovups 2 8001002004 1002005 0 0 200000 b80124011141\n"
+    "vmpsadbw 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1032101425013\n"
+    "vmpsadbw 3 1001005 4001001004 200000002 0 0 0 200000 b0032101424812\n"
+    "vmulpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015950\n"
+    "vmulpd 2 1001005 4001001004 0 0 200000 b00121015948\n"
+    "vmulpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015950\n"
+    "vmulpd 2 1002005 8001002004 0 0 200000 b00125015948\n"
+    "vmulps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015950\n"
+    "vmulps 2 1001005 4001001004 0 0 200000 b00120015948\n"
+    "vmulps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015950\n"
+    "vmulps 2 1002005 8001002004 0 0 200000 b00124015948\n"
+    "vmulsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015950\n"
+    "vmulsd 2 1001005 1001001004 0 0 200000 b0012b015948\n"
+    "vmulss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015950\n"
+    "vmulss 2 1001005 801001004 0 0 200000 b0012a015948\n"
+    "vorpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015650\n"
+    "vorpd 2 1001005 4001001004 0 0 200000 b00121015648\n"
+    "vorpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015650\n"
+    "vorpd 2 1002005 8001002004 0 0 200000 b00125015648\n"
+    "vorps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015650\n"
+    "vorps 2 1001005 4001001004 0 0 200000 b00120015648\n"
+    "vorps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015650\n"
+    "vorps 2 1002005 8001002004 0 0 200000 b00124015648\n"
+    "vpabsb 2 1001005 4001001004 0 0 200000 b80221011c48\n"
+    "vpabsw 2 1001005 4001001004 0 0 200000 b80221011d48\n"
+    "vpabsd 2 1001005 4001001004 0 0 200000 b80221011e48\n"
+    "vpacksswb 3 1001005 1001005 4001001004 0 0 0 200000 b10121016350\n"
+    "vpacksswb 2 1001005 4001001004 0 0 200000 b00121016348\n"
+    "vpackssdw 3 1001005 1001005 4001001004 0 0 0 200000 b10121016b50\n"
+    "vpackssdw 2 1001005 4001001004 0 0 200000 b00121016b48\n"
+    "vpackuswb 3 1001005 1001005 4001001004 0 0 0 200000 b10121016750\n"
+    "vpackuswb 2 1001005 4001001004 0 0 200000 b00121016748\n"
+    "vpackusdw 3 1001005 1001005 4001001004 0 0 0 200000 b10221012b50\n"
+    "vpackusdw 2 1001005 4001001004 0 0 200000 b00221012b48\n"
+    "vpaddb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101fc50\n"
+    "vpaddb 2 1001005 4001001004 0 0 200000 b0012101fc48\n"
+    "vpaddw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101fd50\n"
+    "vpaddw 2 1001005 4001001004 0 0 200000 b0012101fd48\n"
+    "vpaddd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101fe50\n"
+    "vpaddd 2 1001005 4001001004 0 0 200000 b0012101fe48\n"
+    "vpaddq 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d450\n"
+    "vpaddq 2 1001005 4001001004 0 0 200000 b0012101d448\n"
+    "vpaddsb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101ec50\n"
+    "vpaddsb 2 1001005 4001001004 0 0 200000 b0012101ec48\n"
+    "vpaddsw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101ed50\n"
+    "vpaddsw 2 1001005 4001001004 0 0 200000 b0012101ed48\n"
+    "vpaddusb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101dc50\n"
+    "vpaddusb 2 1001005 4001001004 0 0 200000 b0012101dc48\n"
+    "vpaddusw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101dd50\n"
+    "vpaddusw 2 1001005 4001001004 0 0 200000 b0012101dd48\n"
+    "vpalignr 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b10321010f5013\n"
+    "vpalignr 3 1001005 4001001004 200000002 0 0 0 200000 b00321010f4812\n"
+    "vpand 3 1001005 1001005 4001001004 0 0 0 200000 b1012101db50\n"
+    "vpand 2 1001005 4001001004 0 0 200000 b0012101db48\n"
+    "vpandn 3 1001005 1001005 4001001004 0 0 0 200000 b1012101df50\n"
+    "vpandn 2 1001005 4001001004 0 0 200000 b0012101df48\n"
+    "vpavgb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e050\n"
+    "vpavgb 2 1001005 4001001004 0 0 200000 b0012101e048\n"
+    "vpavgw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e350\n"
+    "vpavgw 2 1001005 4001001004 0 0 200000 b0012101e348\n"
+    "vpblendvb 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301014c507f\n"
+    "vpblendvb 3 1001005 4001001004 1001005 0 0 0 200000 b00301014c487e\n"
+    "vpblendw 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b10321010e5013\n"
+    "vpblendw 3 1001005 4001001004 200000002 0 0 0 200000 b00321010e4812\n"
+    "vpcmpestri 3 1001005 4001001004 200000002 0 0 0 200000 b8032101614812\n"
+    "vpcmpestrm 3 1001005 4001001004 200000002 0 0 0 200000 b8032101604812\n"
+    "vpcmpistri 3 1001005 4001001004 200000002 0 0 0 200000 b8032101634812\n"
+    "vpcmpistrm 3 1001005 4001001004 200000002 0 0 0 200000 b8032101624812\n"
+    "vpcmpeqb 3 1001005 1001005 4001001004 0 0 0 200000 b10121017450\n"
+    "vpcmpeqb 2 1001005 4001001004 0 0 200000 b00121017448\n"
+    "vpcmpeqw 3 1001005 1001005 4001001004 0 0 0 200000 b10121017550\n"
+    "vpcmpeqw 2 1001005 4001001004 0 0 200000 b00121017548\n"
+    "vpcmpeqd 3 1001005 1001005 4001001004 0 0 0 200000 b10121017650\n"
+    "vpcmpeqd 2 1001005 4001001004 0 0 200000 b00121017648\n"
+    "vpcmpeqq 3 1001005 1001005 4001001004 0 0 0 200000 b10221012950\n"
+    "vpcmpeqq 2 1001005 4001001004 0 0 200000 b00221012948\n"
+    "vpcmpgtb 3 1001005 1001005 4001001004 0 0 0 200000 b10121016450\n"
+    "vpcmpgtb 2 1001005 4001001004 0 0 200000 b00121016448\n"
+    "vpcmpgtw 3 1001005 1001005 4001001004 0 0 0 200000 b10121016550\n"
+    "vpcmpgtw 2 1001005 4001001004 0 0 200000 b00121016548\n"
+    "vpcmpgtd 3 1001005 1001005 4001001004 0 0 0 200000 b10121016650\n"
+    "vpcmpgtd 2 1001005 4001001004 0 0 200000 b00121016648\n"
+    "vpcmpgtq 3 1001005 1001005 4001001004 0 0 0 200000 b10221013750\n"
+    "vpcmpgtq 2 1001005 4001001004 0 0 200000 b00221013748\n"
+    "vpermilpd 3 1001005 1001005 4001001004 0 0 0 200000 b10201010d50\n"
+    "vpermilpd 2 1001005 4001001004 0 0 200000 b00201010d48\n"
+    "vpermilpd 3 1002005 1002005 8001002004 0 0 0 200000 b10205010d50\n"
+    "vpermilpd 2 1002005 8001002004 0 0 200000 b00205010d48\n"
+    "vpermilpd 3 1001005 4001001004 200000002 0 0 0 200000 b8030101054812\n"
+    "vpermilpd 3 1002005 8001002004 200000002 0 0 0 200000 b8030501054812\n"
+    "vpermilps 3 1001005 1001005 4001001004 0 0 0 200000 b10201010c50\n"
+    "vpermilps 2 1001005 4001001004 0 0 200000 b00201010c48\n"
+    "vpermilps 3 1002005 1002005 8001002004 0 0 0 200000 b10205010c50\n"
+    "vpermilps 2 1002005 8001002004 0 0 200000 b00205010c48\n"
+    "vpermilps 3 1001005 4001001004 200000002 0 0 0 200000 b8030101044812\n"
+    "vpermilps 3 1002005 8001002004 200000002 0 0 0 200000 b8030501044812\n"
+    "vperm2f128 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1030501065013\n"
+    "vperm2f128 3 1002005 8001002004 200000002 0 0 0 200000 b0030501064812\n"
+    "vpextrb 3 1000000105 1001005 200000002 0 0 0 208000 b8030101144112\n"
+    "vpextrb 3 800000105 1001005 200000002 0 0 0 200000 b8030101144112\n"
+    "vpextrb 3 20000000c 1001005 200000002 0 0 0 200000 b8030101144112\n"
+    "vpextrw 3 1000000105 1001005 200000002 0 0 0 208000 b8010101c54812\n"
+    "vpextrw 3 800000105 1001005 200000002 0 0 0 200000 b8010101c54812\n"
+    "vpextrw 3 1000000105 1001005 200000002 0 0 0 208000 b8030101154112\n"
+    "vpextrw 3 800000105 1001005 200000002 0 0 0 200000 b8030101154112\n"
+    "vpextrw 3 40000000c 1001005 200000002 0 0 0 200000 b8030101154112\n"
+    "vpextrd 3 1000000105 1001005 200000002 0 0 0 208000 b8030101164112\n"
+    "vpextrd 3 800000104 1001005 200000002 0 0 0 200000 b8030101164112\n"
+    "vpextrq 3 1000000104 1001005 200000002 0 0 0 208000 b8031101164112\n"
+    "vphaddw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010150\n"
+    "vphaddw 2 1001005 4001001004 0 0 200000 b00221010148\n"
+    "vphaddd 3 1001005 1001005 4001001004 0 0 0 200000 b10221010250\n"
+    "vphaddd 2 1001005 4001001004 0 0 200000 b00221010248\n"
+    "vphaddsw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010350\n"
+    "vphaddsw 2 1001005 4001001004 0 0 200000 b00221010348\n"
+    "vphminposuw 2 1001005 4001001004 0 0 200000 b80221014148\n"
+    "vphsubw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010550\n"
+    "vphsubw 2 1001005 4001001004 0 0 200000 b00221010548\n"
+    "vphsubd 3 1001005 1001005 4001001004 0 0 0 200000 b10221010650\n"
+    "vphsubd 2 1001005 4001001004 0 0 200000 b00221010648\n"
+    "vphsubsw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010750\n"
+    "vphsubsw 2 1001005 4001001004 0 0 200000 b00221010748\n"
+    "vpinsrb 4 1001005 1001005 20000000c 200000002 0 0 0 0 200000 b1032101205013\n"
+    "vpinsrb 3 1001005 20000000c 200000002 0 0 0 200000 b0032101204812\n"
+    "vpinsrb 4 1001005 1001005 200000104 200000002 0 0 0 0 200000 b1032101205013\n"
+    "vpinsrb 3 1001005 200000104 200000002 0 0 0 200000 b0032101204812\n"
+    "vpinsrb 4 1001005 1001005 800000105 200000002 0 0 0 0 200000 b1032101205013\n"
+    "vpinsrb 3 1001005 800000105 200000002 0 0 0 200000 b0032101204812\n"
+    "vpinsrw 4 1001005 1001005 40000000c 200000002 0 0 0 0 200000 b1012101c45013\n"
+    "vpinsrw 3 1001005 40000000c 200000002 0 0 0 200000 b0012101c44812\n"
+    "vpinsrw 4 1001005 1001005 400000104 200000002 0 0 0 0 200000 b1012101c45013\n"
+    "vpinsrw 3 1001005 400000104 200000002 0 0 0 200000 b0012101c44812\n"
+    "vpinsrw 4 1001005 1001005 800000105 200000002 0 0 0 0 200000 b1012101c45013\n"
+    "vpinsrw 3 1001005 800000105 200000002 0 0 0 200000 b0012101c44812\n"
+    "vpinsrd 4 1001005 1001005 80000000c 200000002 0 0 0 0 200000 b1030101225013\n"
+    "vpinsrd 3 1001005 80000000c 200000002 0 0 0 200000 b0030101224812\n"
+    "vpinsrd 4 1001005 1001005 800000104 200000002 0 0 0 0 200000 b1030101225013\n"
+    "vpinsrd 3 1001005 800000104 200000002 0 0 0 200000 b0030101224812\n"
+    "vpinsrq 4 1001005 1001005 100000000c 200000002 0 0 0 0 208000 b1031101225013\n"
+    "vpinsrq 3 1001005 100000000c 200000002 0 0 0 208000 b0031101224812\n"
+    "vpinsrq 4 1001005 1001005 1000000104 200000002 0 0 0 0 208000 b1031101225013\n"
+    "vpinsrq 3 1001005 1000000104 200000002 0 0 0 208000 b0031101224812\n"
+    "vpmaddwd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f550\n"
+    "vpmaddwd 2 1001005 4001001004 0 0 200000 b0012101f548\n"
+    "vpmaddubsw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010450\n"
+    "vpmaddubsw 2 1001005 4001001004 0 0 200000 b00221010448\n"
+    "vpmaxsb 3 1001005 1001005 4001001004 0 0 0 200000 b10221013c50\n"
+    "vpmaxsb 2 1001005 4001001004 0 0 200000 b00221013c48\n"
+    "vpmaxsw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101ee50\n"
+    "vpmaxsw 2 1001005 4001001004 0 0 200000 b0012101ee48\n"
+    "vpmaxsd 3 1001005 1001005 4001001004 0 0 0 200000 b10221013d50\n"
+    "vpmaxsd 2 1001005 4001001004 0 0 200000 b00221013d48\n"
+    "vpmaxub 3 1001005 1001005 4001001004 0 0 0 200000 b1012101de50\n"
+    "vpmaxub 2 1001005 4001001004 0 0 200000 b0012101de48\n"
+    "vpmaxuw 3 1001005 1001005 4001001004 0 0 0 200000 b10221013e50\n"
+    "vpmaxuw 2 1001005 4001001004 0 0 200000 b00221013e48\n"
+    "vpmaxud 3 1001005 1001005 4001001004 0 0 0 200000 b10221013f50\n"
+    "vpmaxud 2 1001005 4001001004 0 0 200000 b00221013f48\n"
+    "vpminsb 3 1001005 1001005 4001001004 0 0 0 200000 b10221013850\n"
+    "vpminsb 2 1001005 4001001004 0 0 200000 b00221013848\n"
+    "vpminsw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101ea50\n"
+    "vpminsw 2 1001005 4001001004 0 0 200000 b0012101ea48\n"
+    "vpminsd 3 1001005 1001005 4001001004 0 0 0 200000 b10221013950\n"
+    "vpminsd 2 1001005 4001001004 0 0 200000 b00221013948\n"
+    "vpminub 3 1001005 1001005 4001001004 0 0 0 200000 b1012101da50\n"
+    "vpminub 2 1001005 4001001004 0 0 200000 b0012101da48\n"
+    "vpminuw 3 1001005 1001005 4001001004 0 0 0 200000 b10221013a50\n"
+    "vpminuw 2 1001005 4001001004 0 0 200000 b00221013a48\n"
+    "vpminud 3 1001005 1001005 4001001004 0 0 0 200000 b10221013b50\n"
+    "vpminud 2 1001005 4001001004 0 0 200000 b00221013b48\n"
+    "vpmovmskb 2 1000000105 1001005 0 0 208000 b8012101d748\n"
+    "vpmovmskb 2 800000105 1001005 0 0 200000 b8012101d748\n"
+    "vpmovsxbw 2 1001005 1001001004 0 0 200000 b80221012048\n"
+    "vpmovsxbd 2 1001005 801001004 0 0 200000 b80221012148\n"
+    "vpmovsxbq 2 1001005 401001004 0 0 200000 b80221012248\n"
+    "vpmovsxwd 2 1001005 1001001004 0 0 200000 b80221012348\n"
+    "vpmovsxwq 2 1001005 801001004 0 0 200000 b80221012448\n"
+    "vpmovsxdq 2 1001005 1001001004 0 0 200000 b80221012548\n"
+    "vpmovzxbw 2 1001005 1001001004 0 0 200000 b80221013048\n"
+    "vpmovzxbd 2 1001005 801001004 0 0 200000 b80221013148\n"
+    "vpmovzxbq 2 1001005 401001004 0 0 200000 b80221013248\n"
+    "vpmovzxwd 2 1001005 1001001004 0 0 200000 b80221013348\n"
+    "vpmovzxwq 2 1001005 801001004 0 0 200000 b80221013448\n"
+    "vpmovzxdq 2 1001005 1001001004 0 0 200000 b80221013548\n"
+    "vpmulhuw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e450\n"
+    "vpmulhuw 2 1001005 4001001004 0 0 200000 b0012101e448\n"
+    "vpmulhrsw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010b50\n"
+    "vpmulhrsw 2 1001005 4001001004 0 0 200000 b00221010b48\n"
+    "vpmulhw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e550\n"
+    "vpmulhw 2 1001005 4001001004 0 0 200000 b0012101e548\n"
+    "vpmullw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d550\n"
+    "vpmullw 2 1001005 4001001004 0 0 200000 b0012101d548\n"
+    "vpmulld 3 1001005 1001005 4001001004 0 0 0 200000 b10221014050\n"
+    "vpmulld 2 1001005 4001001004 0 0 200000 b00221014048\n"
+    "vpmuludq 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f450\n"
+    "vpmuludq 2 1001005 4001001004 0 0 200000 b0012101f448\n"
+    "vpmuldq 3 1001005 1001005 4001001004 0 0 0 200000 b10221012850\n"
+    "vpmuldq 2 1001005 4001001004 0 0 200000 b00221012848\n"
+    "vpor 3 1001005 1001005 4001001004 0 0 0 200000 b1012101eb50\n"
+    "vpor 2 1001005 4001001004 0 0 200000 b0012101eb48\n"
+    "vpsadbw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f650\n"
+    "vpsadbw 2 1001005 4001001004 0 0 200000 b0012101f648\n"
+    "vpshufb 3 1001005 1001005 4001001004 0 0 0 200000 b10221010050\n"
+    "vpshufb 2 1001005 4001001004 0 0 200000 b00221010048\n"
+    "vpshufd 3 1001005 4001001004 200000002 0 0 0 200000 b8012101704812\n"
+    "vpshufhw 3 1001005 4001001004 200000002 0 0 0 200000 b8012201704812\n"
+    "vpshuflw 3 1001005 4001001004 200000002 0 0 0 200000 b8012301704812\n"
+    "vpsignb 3 1001005 1001005 4001001004 0 0 0 200000 b10221010850\n"
+    "vpsignb 2 1001005 4001001004 0 0 200000 b00221010848\n"
+    "vpsignw 3 1001005 1001005 4001001004 0 0 0 200000 b10221010950\n"
+    "vpsignw 2 1001005 4001001004 0 0 200000 b00221010948\n"
+    "vpsignd 3 1001005 1001005 4001001004 0 0 0 200000 b10221010a50\n"
+    "vpsignd 2 1001005 4001001004 0 0 200000 b00221010a48\n"
+    "vpslldq 3 1001005 1001005 200000002 0 0 0 200000 b0012101738f12\n"
+    "vpslldq 2 1001005 200000002 0 0 200000 b0012101738711\n"
+    "vpsrldq 3 1001005 1001005 200000002 0 0 0 200000 b0012101738b12\n"
+    "vpsrldq 2 1001005 200000002 0 0 200000 b0012101738311\n"
+    "vpsllw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f150\n"
+    "vpsllw 2 1001005 4001001004 0 0 200000 b0012101f148\n"
+    "vpsllw 3 1001005 1001005 200000002 0 0 0 200000 b0012101718e12\n"
+    "vpsllw 2 1001005 200000002 0 0 200000 b0012101718611\n"
+    "vpslld 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f250\n"
+    "vpslld 2 1001005 4001001004 0 0 200000 b0012101f248\n"
+    "vpslld 3 1001005 1001005 200000002 0 0 0 200000 b0012101728e12\n"
+    "vpslld 2 1001005 200000002 0 0 200000 b0012101728611\n"
+    "vpsllq 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f350\n"
+    "vpsllq 2 1001005 4001001004 0 0 200000 b0012101f348\n"
+    "vpsllq 3 1001005 1001005 200000002 0 0 0 200000 b0012101738e12\n"
+    "vpsllq 2 1001005 200000002 0 0 200000 b0012101738611\n"
+    "vpsraw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e150\n"
+    "vpsraw 2 1001005 4001001004 0 0 200000 b0012101e148\n"
+    "vpsraw 3 1001005 1001005 200000002 0 0 0 200000 b0012101718c12\n"
+    "vpsraw 2 1001005 200000002 0 0 200000 b0012101718411\n"
+    "vpsrad 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e250\n"
+    "vpsrad 2 1001005 4001001004 0 0 200000 b0012101e248\n"
+    "vpsrad 3 1001005 1001005 200000002 0 0 0 200000 b0012101728c12\n"
+    "vpsrad 2 1001005 200000002 0 0 200000 b0012101728411\n"
+    "vpsrlw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d150\n"
+    "vpsrlw 2 1001005 4001001004 0 0 200000 b0012101d148\n"
+    "vpsrlw 3 1001005 1001005 200000002 0 0 0 200000 b0012101718a12\n"
+    "vpsrlw 2 1001005 200000002 0 0 200000 b0012101718211\n"
+    "vpsrld 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d250\n"
+    "vpsrld 2 1001005 4001001004 0 0 200000 b0012101d248\n"
+    "vpsrld 3 1001005 1001005 200000002 0 0 0 200000 b0012101728a12\n"
+    "vpsrld 2 1001005 200000002 0 0 200000 b0012101728211\n"
+    "vpsrlq 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d350\n"
+    "vpsrlq 2 1001005 4001001004 0 0 200000 b0012101d348\n"
+    "vpsrlq 3 1001005 1001005 200000002 0 0 0 200000 b0012101738a12\n"
+    "vpsrlq 2 1001005 200000002 0 0 200000 b0012101738211\n"
+    "vptest 2 1001005 4001001004 0 0 200000 b80221011748\n"
+    "vptest 2 1002005 8001002004 0 0 200000 b80225011748\n"
+    "vpsubb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f850\n"
+    "vpsubb 2 1001005 4001001004 0 0 200000 b0012101f848\n"
+    "vpsubw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101f950\n"
+    "vpsubw 2 1001005 4001001004 0 0 200000 b0012101f948\n"
+    "vpsubd 3 1001005 1001005 4001001004 0 0 0 200000 b1012101fa50\n"
+    "vpsubd 2 1001005 4001001004 0 0 200000 b0012101fa48\n"
+    "vpsubq 3 1001005 1001005 4001001004 0 0 0 200000 b1012101fb50\n"
+    "vpsubq 2 1001005 4001001004 0 0 200000 b0012101fb48\n"
+    "vpsubsb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e850\n"
+    "vpsubsb 2 1001005 4001001004 0 0 200000 b0012101e848\n"
+    "vpsubsw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101e950\n"
+    "vpsubsw 2 1001005 4001001004 0 0 200000 b0012101e948\n"
+    "vpsubusb 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d850\n"
+    "vpsubusb 2 1001005 4001001004 0 0 200000 b0012101d848\n"
+    "vpsubusw 3 1001005 1001005 4001001004 0 0 0 200000 b1012101d950\n"
+    "vpsubusw 2 1001005 4001001004 0 0 200000 b0012101d948\n"
+    "vpunpckhbw 3 1001005 1001005 4001001004 0 0 0 200000 b10121016850\n"
+    "vpunpckhbw 2 1001005 4001001004 0 0 200000 b00121016848\n"
+    "vpunpckhwd 3 1001005 1001005 4001001004 0 0 0 200000 b10121016950\n"
+    "vpunpckhwd 2 1001005 4001001004 0 0 200000 b00121016948\n"
+    "vpunpckhdq 3 1001005 1001005 4001001004 0 0 0 200000 b10121016a50\n"
+    "vpunpckhdq 2 1001005 4001001004 0 0 200000 b00121016a48\n"
+    "vpunpckhqdq 3 1001005 1001005 4001001004 0 0 0 200000 b10121016d50\n"
+    "vpunpckhqdq 2 1001005 4001001004 0 0 200000 b00121016d48\n"
+    "vpunpcklbw 3 1001005 1001005 4001001004 0 0 0 200000 b10121016050\n"
+    "vpunpcklbw 2 1001005 4001001004 0 0 200000 b00121016048\n"
+    "vpunpcklwd 3 1001005 1001005 4001001004 0 0 0 200000 b10121016150\n"
+    "vpunpcklwd 2 1001005 4001001004 0 0 200000 b00121016148\n"
+    "vpunpckldq 3 1001005 1001005 4001001004 0 0 0 200000 b10121016250\n"
+    "vpunpckldq 2 1001005 4001001004 0 0 200000 b00121016248\n"
+    "vpunpcklqdq 3 1001005 1001005 4001001004 0 0 0 200000 b10121016c50\n"
+    "vpunpcklqdq 2 1001005 4001001004 0 0 200000 b00121016c48\n"
+    "vpxor 3 1001005 1001005 4001001004 0 0 0 200000 b1012101ef50\n"
+    "vpxor 2 1001005 4001001004 0 0 200000 b0012101ef48\n"
+    "vrcpps 2 1001005 4001001004 0 0 200000 b80120015348\n"
+    "vrcpps 2 1002005 8001002004 0 0 200000 b80124015348\n"
+    "vrcpss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015350\n"
+    "vrcpss 2 1001005 801001004 0 0 200000 b0012a015348\n"
+    "vrsqrtps 2 1001005 4001001004 0 0 200000 b80120015248\n"
+    "vrsqrtps 2 1002005 8001002004 0 0 200000 b80124015248\n"
+    "vrsqrtss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015250\n"
+    "vrsqrtss 2 1001005 801001004 0 0 200000 b0012a015248\n"
+    "vroundpd 3 1001005 4001001004 200000002 0 0 0 200000 b8032101094812\n"
+    "vroundpd 3 1002005 8001002004 200000002 0 0 0 200000 b8032501094812\n"
+    "vroundps 3 1001005 4001001004 200000002 0 0 0 200000 b8032101084812\n"
+    "vroundps 3 1002005 8001002004 200000002 0 0 0 200000 b8032501084812\n"
+    "vroundsd 4 1001005 1001005 1001001004 200000002 0 0 0 0 200000 b10321010b5013\n"
+    "vroundsd 3 1001005 1001001004 200000002 0 0 0 200000 b00321010b4812\n"
+    "vroundss 4 1001005 1001005 801001004 200000002 0 0 0 0 200000 b10321010a5013\n"
+    "vroundss 3 1001005 801001004 200000002 0 0 0 200000 b00321010a4812\n"
+    "vshufpd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1012101c65013\n"
+    "vshufpd 3 1001005 4001001004 200000002 0 0 0 200000 b0012101c64812\n"
+    "vshufpd 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1012501c65013\n"
+    "vshufpd 3 1002005 8001002004 200000002 0 0 0 200000 b0012501c64812\n"
+    "vshufps 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1012001c65013\n"
+    "vshufps 3 1001005 4001001004 200000002 0 0 0 200000 b0012001c64812\n"
+    "vshufps 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1012401c65013\n"
+    "vshufps 3 1002005 8001002004 200000002 0 0 0 200000 b0012401c64812\n"
+    "vsqrtpd 2 1001005 4001001004 0 0 200000 b80121015148\n"
+    "vsqrtpd 2 1002005 8001002004 0 0 200000 b80125015148\n"
+    "vsqrtps 2 1001005 4001001004 0 0 200000 b80120015148\n"
+    "vsqrtps 2 1002005 8001002004 0 0 200000 b80124015148\n"
+    "vsqrtsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015150\n"
+    "vsqrtsd 2 1001005 1001001004 0 0 200000 b0012b015148\n"
+    "vsqrtss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015150\n"
+    "vsqrtss 2 1001005 801001004 0 0 200000 b0012a015148\n"
+    "vstmxcsr 1 80000000c 0 200000 b8012001ae83\n"
+    "vsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015c50\n"
+    "vsubpd 2 1001005 4001001004 0 0 200000 b00121015c48\n"
+    "vsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015c50\n"
+    "vsubpd 2 1002005 8001002004 0 0 200000 b00125015c48\n"
+    "vsubps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015c50\n"
+    "vsubps 2 1001005 4001001004 0 0 200000 b00120015c48\n"
+    "vsubps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015c50\n"
+    "vsubps 2 1002005 8001002004 0 0 200000 b00124015c48\n"
+    "vsubsd 3 1001005 1001005 1001001004 0 0 0 200000 b1012b015c50\n"
+    "vsubsd 2 1001005 1001001004 0 0 200000 b0012b015c48\n"
+    "vsubss 3 1001005 1001005 801001004 0 0 0 200000 b1012a015c50\n"
+    "vsubss 2 1001005 801001004 0 0 200000 b0012a015c48\n"
+    "vtestps 2 1001005 4001001004 0 0 200000 b80201010e48\n"
+    "vtestps 2 1002005 8001002004 0 0 200000 b80205010e48\n"
+    "vtestpd 2 1001005 4001001004 0 0 200000 b80201010f48\n"
+    "vtestpd 2 1002005 8001002004 0 0 200000 b80205010f48\n"
+    "vucomisd 2 1001005 1001001004 0 0 200000 b80129012e48\n"
+    "vucomiss 2 1001005 801001004 0 0 200000 b80128012e48\n"
+    "vunpckhpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121011550\n"
+    "vunpckhpd 2 1001005 4001001004 0 0 200000 b00121011548\n"
+    "vunpckhpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125011550\n"
+    "vunpckhpd 2 1002005 8001002004 0 0 200000 b00125011548\n"
+    "vunpckhps 3 1001005 1001005 4001001004 0 0 0 200000 b10120011550\n"
+    "vunpckhps 2 1001005 4001001004 0 0 200000 b00120011548\n"
+    "vunpckhps 3 1002005 1002005 8001002004 0 0 0 200000 b10124011550\n"
+    "vunpckhps 2 1002005 8001002004 0 0 200000 b00124011548\n"
+    "vunpcklpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121011450\n"
+    "vunpcklpd 2 1001005 4001001004 0 0 200000 b00121011448\n"
+    "vunpcklpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125011450\n"
+    "vunpcklpd 2 1002005 8001002004 0 0 200000 b00125011448\n"
+    "vunpcklps 3 1001005 1001005 4001001004 0 0 0 200000 b10120011450\n"
+    "vunpcklps 2 1001005 4001001004 0 0 200000 b00120011448\n"
+    "vunpcklps 3 1002005 1002005 8001002004 0 0 0 200000 b10124011450\n"
+    "vunpcklps 2 1002005 8001002004 0 0 200000 b00124011448\n"
+    "vxorpd 3 1001005 1001005 4001001004 0 0 0 200000 b10121015750\n"
+    "vxorpd 2 1001005 4001001004 0 0 200000 b00121015748\n"
+    "vxorpd 3 1002005 1002005 8001002004 0 0 0 200000 b10125015750\n"
+    "vxorpd 2 1002005 8001002004 0 0 200000 b00125015748\n"
+    "vxorps 3 1001005 1001005 4001001004 0 0 0 200000 b10120015750\n"
+    "vxorps 2 1001005 4001001004 0 0 200000 b00120015748\n"
+    "vxorps 3 1002005 1002005 8001002004 0 0 0 200000 b10124015750\n"
+    "vxorps 2 1002005 8001002004 0 0 200000 b00124015748\n"
+    "vzeroall 0 200000 b801040177\n"
+    "vzeroupper 0 200000 b801000177\n"
+    "pclmullqlqdq 2 1001005 4001001004 0 0 0 f1030f3a44480100\n"
+    "pclmulhqlqdq 2 1001005 4001001004 0 0 0 f1030f3a44480101\n"
+    "pclmullqhqdq 2 1001005 4001001004 0 0 0 f1030f3a44480110\n"
+    "pclmulhqhqdq 2 1001005 4001001004 0 0 0 f1030f3a44480111\n"
+    "pclmulqdq 3 1001005 4001001004 200000002 0 0 0 0 f1030f3a444812\n"
+    "vpclmullqlqdq 3 1001005 1001005 4001001004 0 0 0 200000 b103210144500100\n"
+    "vpclmullqlqdq 2 1001005 4001001004 0 0 200000 b003210144480100\n"
+    "vpclmulhqlqdq 3 1001005 1001005 4001001004 0 0 0 200000 b103210144500101\n"
+    "vpclmulhqlqdq 2 1001005 4001001004 0 0 200000 b003210144480101\n"
+    "vpclmullqhqdq 3 1001005 1001005 4001001004 0 0 0 200000 b103210144500110\n"
+    "vpclmullqhqdq 2 1001005 4001001004 0 0 200000 b003210144480110\n"
+    "vpclmulhqhqdq 3 1001005 1001005 4001001004 0 0 0 200000 b103210144500111\n"
+    "vpclmulhqhqdq 2 1001005 4001001004 0 0 200000 b003210144480111\n"
+    "vpclmulqdq 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1032101445013\n"
+    "vpclmulqdq 3 1001005 4001001004 200000002 0 0 0 200000 b0032101444812\n"
+    "vpclmullqlqdq 3 1002005 1002005 8001002004 0 0 0 200000 b103250144500100\n"
+    "vpclmullqlqdq 2 1002005 8001002004 0 0 200000 b003250144480100\n"
+    "vpclmulhqlqdq 3 1002005 1002005 8001002004 0 0 0 200000 b103250144500101\n"
+    "vpclmulhqlqdq 2 1002005 8001002004 0 0 200000 b003250144480101\n"
+    "vpclmullqhqdq 3 1002005 1002005 8001002004 0 0 0 200000 b103250144500110\n"
+    "vpclmullqhqdq 2 1002005 8001002004 0 0 200000 b003250144480110\n"
+    "vpclmulhqhqdq 3 1002005 1002005 8001002004 0 0 0 200000 b103250144500111\n"
+    "vpclmulhqhqdq 2 1002005 8001002004 0 0 200000 b003250144480111\n"
+    "vpclmulqdq 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1032501445013\n"
+    "vpclmulqdq 3 1002005 8001002004 200000002 0 0 0 200000 b0032501444812\n"
+    "vpclmullqlqdq 3 1005 1005 4000001004 0 0 0 400000 a18321c10144500100\n"
+    "vpclmullqlqdq 2 1005 4000001004 0 0 400000 a08321c10144480100\n"
+    "vpclmulhqlqdq 3 1005 1005 4000001004 0 0 0 400000 a18321c10144500101\n"
+    "vpclmulhqlqdq 2 1005 4000001004 0 0 400000 a08321c10144480101\n"
+    "vpclmullqhqdq 3 1005 1005 4000001004 0 0 0 400000 a18321c10144500110\n"
+    "vpclmullqhqdq 2 1005 4000001004 0 0 400000 a08321c10144480110\n"
+    "vpclmulhqhqdq 3 1005 1005 4000001004 0 0 0 400000 a18321c10144500111\n"
+    "vpclmulhqhqdq 2 1005 4000001004 0 0 400000 a08321c10144480111\n"
+    "vpclmulqdq 4 1005 1005 4000001004 200000002 0 0 0 0 400000 a18321c101445013\n"
+    "vpclmulqdq 3 1005 4000001004 200000002 0 0 0 400000 a08321c101444812\n"
+    "vpclmullqlqdq 3 2005 2005 8000002004 0 0 0 400000 a18325c10144500100\n"
+    "vpclmullqlqdq 2 2005 8000002004 0 0 400000 a08325c10144480100\n"
+    "vpclmulhqlqdq 3 2005 2005 8000002004 0 0 0 400000 a18325c10144500101\n"
+    "vpclmulhqlqdq 2 2005 8000002004 0 0 400000 a08325c10144480101\n"
+    "vpclmullqhqdq 3 2005 2005 8000002004 0 0 0 400000 a18325c10144500110\n"
+    "vpclmullqhqdq 2 2005 8000002004 0 0 400000 a08325c10144480110\n"
+    "vpclmulhqhqdq 3 2005 2005 8000002004 0 0 0 400000 a18325c10144500111\n"
+    "vpclmulhqhqdq 2 2005 8000002004 0 0 400000 a08325c10144480111\n"
+    "vpclmulqdq 4 2005 2005 8000002004 200000002 0 0 0 0 400000 a18325c101445013\n"
+    "vpclmulqdq 3 2005 8000002004 200000002 0 0 0 400000 a08325c101444812\n"
+    "vpclmullqlqdq 3 4005 4005 10000004004 0 0 0 400000 a18329c10144500100\n"
+    "vpclmullqlqdq 2 4005 10000004004 0 0 400000 a08329c10144480100\n"
+    "vpclmulhqlqdq 3 4005 4005 10000004004 0 0 0 400000 a18329c10144500101\n"
+    "vpclmulhqlqdq 2 4005 10000004004 0 0 400000 a08329c10144480101\n"
+    "vpclmullqhqdq 3 4005 4005 10000004004 0 0 0 400000 a18329c10144500110\n"
+    "vpclmullqhqdq 2 4005 10000004004 0 0 400000 a08329c10144480110\n"
+    "vpclmulhqhqdq 3 4005 4005 10000004004 0 0 0 400000 a18329c10144500111\n"
+    "vpclmulhqhqdq 2 4005 10000004004 0 0 400000 a08329c10144480111\n"
+    "vpclmulqdq 4 4005 4005 10000004004 200000002 0 0 0 0 400000 a18329c101445013\n"
+    "vpclmulqdq 3 4005 10000004004 200000002 0 0 0 400000 a08329c101444812\n"
+    "vfmadd132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019850\n"
+    "vfmadd132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019850\n"
+    "vfmadd132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019850\n"
+    "vfmadd132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019850\n"
+    "vfmadd312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019850\n"
+    "vfmadd312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019850\n"
+    "vfmadd312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019850\n"
+    "vfmadd312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019850\n"
+    "vfmadd213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a850\n"
+    "vfmadd213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a850\n"
+    "vfmadd213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a850\n"
+    "vfmadd213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a850\n"
+    "vfmadd123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a850\n"
+    "vfmadd123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a850\n"
+    "vfmadd123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a850\n"
+    "vfmadd123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a850\n"
+    "vfmadd231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b850\n"
+    "vfmadd231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b850\n"
+    "vfmadd231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b850\n"
+    "vfmadd231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b850\n"
+    "vfmadd321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b850\n"
+    "vfmadd321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b850\n"
+    "vfmadd321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b850\n"
+    "vfmadd321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b850\n"
+    "vfmaddsub132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019650\n"
+    "vfmaddsub132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019650\n"
+    "vfmaddsub132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019650\n"
+    "vfmaddsub132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019650\n"
+    "vfmaddsub312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019650\n"
+    "vfmaddsub312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019650\n"
+    "vfmaddsub312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019650\n"
+    "vfmaddsub312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019650\n"
+    "vfmaddsub213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a650\n"
+    "vfmaddsub213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a650\n"
+    "vfmaddsub213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a650\n"
+    "vfmaddsub213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a650\n"
+    "vfmaddsub123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a650\n"
+    "vfmaddsub123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a650\n"
+    "vfmaddsub123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a650\n"
+    "vfmaddsub123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a650\n"
+    "vfmaddsub231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b650\n"
+    "vfmaddsub231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b650\n"
+    "vfmaddsub231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b650\n"
+    "vfmaddsub231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b650\n"
+    "vfmaddsub321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b650\n"
+    "vfmaddsub321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b650\n"
+    "vfmaddsub321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b650\n"
+    "vfmaddsub321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b650\n"
+    "vfmsub132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019a50\n"
+    "vfmsub132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019a50\n"
+    "vfmsub132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019a50\n"
+    "vfmsub132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019a50\n"
+    "vfmsub312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019a50\n"
+    "vfmsub312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019a50\n"
+    "vfmsub312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019a50\n"
+    "vfmsub312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019a50\n"
+    "vfmsub213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101aa50\n"
+    "vfmsub213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501aa50\n"
+    "vfmsub213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101aa50\n"
+    "vfmsub213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501aa50\n"
+    "vfmsub123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101aa50\n"
+    "vfmsub123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501aa50\n"
+    "vfmsub123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101aa50\n"
+    "vfmsub123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501aa50\n"
+    "vfmsub231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ba50\n"
+    "vfmsub231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ba50\n"
+    "vfmsub231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ba50\n"
+    "vfmsub231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ba50\n"
+    "vfmsub321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ba50\n"
+    "vfmsub321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ba50\n"
+    "vfmsub321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ba50\n"
+    "vfmsub321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ba50\n"
+    "vfmsubadd132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019750\n"
+    "vfmsubadd132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019750\n"
+    "vfmsubadd132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019750\n"
+    "vfmsubadd132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019750\n"
+    "vfmsubadd312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019750\n"
+    "vfmsubadd312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019750\n"
+    "vfmsubadd312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019750\n"
+    "vfmsubadd312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019750\n"
+    "vfmsubadd213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a750\n"
+    "vfmsubadd213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a750\n"
+    "vfmsubadd213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a750\n"
+    "vfmsubadd213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a750\n"
+    "vfmsubadd123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101a750\n"
+    "vfmsubadd123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501a750\n"
+    "vfmsubadd123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101a750\n"
+    "vfmsubadd123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501a750\n"
+    "vfmsubadd231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b750\n"
+    "vfmsubadd231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b750\n"
+    "vfmsubadd231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b750\n"
+    "vfmsubadd231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b750\n"
+    "vfmsubadd321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101b750\n"
+    "vfmsubadd321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501b750\n"
+    "vfmsubadd321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101b750\n"
+    "vfmsubadd321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501b750\n"
+    "vfnmadd132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019c50\n"
+    "vfnmadd132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019c50\n"
+    "vfnmadd132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019c50\n"
+    "vfnmadd132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019c50\n"
+    "vfnmadd312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019c50\n"
+    "vfnmadd312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019c50\n"
+    "vfnmadd312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019c50\n"
+    "vfnmadd312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019c50\n"
+    "vfnmadd213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ac50\n"
+    "vfnmadd213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ac50\n"
+    "vfnmadd213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ac50\n"
+    "vfnmadd213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ac50\n"
+    "vfnmadd123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ac50\n"
+    "vfnmadd123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ac50\n"
+    "vfnmadd123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ac50\n"
+    "vfnmadd123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ac50\n"
+    "vfnmadd231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101bc50\n"
+    "vfnmadd231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501bc50\n"
+    "vfnmadd231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101bc50\n"
+    "vfnmadd231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501bc50\n"
+    "vfnmadd321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101bc50\n"
+    "vfnmadd321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501bc50\n"
+    "vfnmadd321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101bc50\n"
+    "vfnmadd321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501bc50\n"
+    "vfnmsub132ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019e50\n"
+    "vfnmsub132ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019e50\n"
+    "vfnmsub132pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019e50\n"
+    "vfnmsub132pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019e50\n"
+    "vfnmsub312ps 3 1001005 1001005 4001001004 0 0 0 200000 b10201019e50\n"
+    "vfnmsub312ps 3 1002005 1002005 8001002004 0 0 0 200000 b10205019e50\n"
+    "vfnmsub312pd 3 1001005 1001005 4001001004 0 0 0 200000 b10211019e50\n"
+    "vfnmsub312pd 3 1002005 1002005 8001002004 0 0 0 200000 b10215019e50\n"
+    "vfnmsub213ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ae50\n"
+    "vfnmsub213ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ae50\n"
+    "vfnmsub213pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ae50\n"
+    "vfnmsub213pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ae50\n"
+    "vfnmsub123ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101ae50\n"
+    "vfnmsub123ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501ae50\n"
+    "vfnmsub123pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101ae50\n"
+    "vfnmsub123pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501ae50\n"
+    "vfnmsub231ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101be50\n"
+    "vfnmsub231ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501be50\n"
+    "vfnmsub231pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101be50\n"
+    "vfnmsub231pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501be50\n"
+    "vfnmsub321ps 3 1001005 1001005 4001001004 0 0 0 200000 b1020101be50\n"
+    "vfnmsub321ps 3 1002005 1002005 8001002004 0 0 0 200000 b1020501be50\n"
+    "vfnmsub321pd 3 1001005 1001005 4001001004 0 0 0 200000 b1021101be50\n"
+    "vfnmsub321pd 3 1002005 1002005 8001002004 0 0 0 200000 b1021501be50\n"
+    "vfmadd132ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019950\n"
+    "vfmadd132sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019950\n"
+    "vfmadd312ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019950\n"
+    "vfmadd312sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019950\n"
+    "vfmadd213ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101a950\n"
+    "vfmadd213sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101a950\n"
+    "vfmadd123ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101a950\n"
+    "vfmadd123sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101a950\n"
+    "vfmadd231ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101b950\n"
+    "vfmadd231sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101b950\n"
+    "vfmadd321ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101b950\n"
+    "vfmadd321sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101b950\n"
+    "vfmsub132ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019b50\n"
+    "vfmsub132sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019b50\n"
+    "vfmsub312ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019b50\n"
+    "vfmsub312sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019b50\n"
+    "vfmsub213ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101ab50\n"
+    "vfmsub213sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101ab50\n"
+    "vfmsub123ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101ab50\n"
+    "vfmsub123sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101ab50\n"
+    "vfmsub231ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bb50\n"
+    "vfmsub231sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bb50\n"
+    "vfmsub321ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bb50\n"
+    "vfmsub321sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bb50\n"
+    "vfnmadd132ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019d50\n"
+    "vfnmadd132sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019d50\n"
+    "vfnmadd312ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019d50\n"
+    "vfnmadd312sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019d50\n"
+    "vfnmadd213ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101ad50\n"
+    "vfnmadd213sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101ad50\n"
+    "vfnmadd123ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101ad50\n"
+    "vfnmadd123sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101ad50\n"
+    "vfnmadd231ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bd50\n"
+    "vfnmadd231sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bd50\n"
+    "vfnmadd321ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bd50\n"
+    "vfnmadd321sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bd50\n"
+    "vfnmsub132ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019f50\n"
+    "vfnmsub132sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019f50\n"
+    "vfnmsub312ss 3 1001005 1001005 801001004 0 0 0 200000 b10201019f50\n"
+    "vfnmsub312sd 3 1001005 1001005 1001001004 0 0 0 200000 b10211019f50\n"
+    "vfnmsub213ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101af50\n"
+    "vfnmsub213sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101af50\n"
+    "vfnmsub123ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101af50\n"
+    "vfnmsub123sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101af50\n"
+    "vfnmsub231ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bf50\n"
+    "vfnmsub231sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bf50\n"
+    "vfnmsub321ss 3 1001005 1001005 801001004 0 0 0 200000 b1020101bf50\n"
+    "vfnmsub321sd 3 1001005 1001005 1001001004 0 0 0 200000 b1021101bf50\n"
+    "rdfsbase 1 800000105 0 8000 cfdb020fae80\n"
+    "rdfsbase 1 1000000105 0 8000 d4db020fae80\n"
+    "rdgsbase 1 800000105 0 8000 cfdb020fae81\n"
+    "rdgsbase 1 1000000105 0 8000 d4db020fae81\n"
+    "rdrand 1 400000105 0 0 d0020fc786\n"
+    "rdrand 1 800000105 0 0 d1020fc786\n"
+    "rdrand 1 1000000105 0 8000 d4020fc786\n"
+    "wrfsbase 1 800000105 0 8000 cfdb020fae82\n"
+    "wrfsbase 1 1000000105 0 8000 d4db020fae82\n"
+    "wrgsbase 1 800000105 0 8000 cfdb020fae83\n"
+    "wrgsbase 1 1000000105 0 8000 d4db020fae83\n"
+    "vcvtph2ps 2 1002005 4001001004 0 0 200000 b80205011348\n"
+    "vcvtph2ps 2 1001005 1001001004 0 0 200000 b80201011348\n"
+    "vcvtps2ph 3 4001001004 1002005 200000002 0 0 0 200000 b80305011d4112\n"
+    "vcvtps2ph 3 1001001004 1001005 200000002 0 0 0 200000 b80301011d4112\n"
+    "adcx 2 800000105 800000104 0 0 0 cff1030f38f648\n"
+    "adcx 2 1000000105 1000000104 0 0 8000 d4f1030f38f648\n"
+    "adox 2 800000105 800000104 0 0 0 cfdb030f38f648\n"
+    "adox 2 1000000105 1000000104 0 0 8000 d4db030f38f648\n"
+    "rdseed 1 400000105 0 0 d0020fc787\n"
+    "rdseed 1 800000105 0 0 d1020fc787\n"
+    "rdseed 1 1000000105 0 8000 d4020fc787\n"
+    "clac 0 0 f0030f01ca\n"
+    "stac 0 0 f0030f01cb\n"
+    "xstore 0 0 030fa7c0\n"
+    "xcryptecb 0 0 de030fa7c8\n"
+    "xcryptcbc 0 0 de030fa7d0\n"
+    "xcryptctr 0 0 de030fa7d8\n"
+    "xcryptcfb 0 0 de030fa7e0\n"
+    "xcryptofb 0 0 de030fa7e8\n"
+    "montmul 0 0 de030fa6c0\n"
+    "xsha1 0 0 de030fa6c8\n"
+    "xsha256 0 0 de030fa6d0\n"
+    "llwpcb 1 800000105 0 200000 b84900011280\n"
+    "llwpcb 1 1000000105 0 208000 b84910011280\n"
+    "slwpcb 1 800000105 0 200000 b84900011281\n"
+    "slwpcb 1 1000000105 0 208000 b84910011281\n"
+    "lwpval 3 800000105 800000104 800000002 0 0 0 200000 b04a0001128922\n"
+    "lwpval 3 1000000105 800000104 800000002 0 0 0 208000 b04a1001128922\n"
+    "lwpins 3 800000105 800000104 800000002 0 0 0 200000 b04a0001128822\n"
+    "lwpins 3 1000000105 800000104 800000002 0 0 0 208000 b04a1001128822\n"
+    "vfmaddpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b103010169507f\n"
+    "vfmaddpd 3 1001005 4001001004 1001005 0 0 0 200000 b003010169487e\n"
+    "vfmaddpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b103050169507f\n"
+    "vfmaddpd 3 1002005 8001002004 1002005 0 0 0 200000 b003050169487e\n"
+    "vfmaddpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b103110169587e\n"
+    "vfmaddpd 3 1001005 1001005 4001001004 0 0 0 200000 b003110169507d\n"
+    "vfmaddpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b103150169587e\n"
+    "vfmaddpd 3 1002005 1002005 8001002004 0 0 0 200000 b003150169507d\n"
+    "vfmaddps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b103010168507f\n"
+    "vfmaddps 3 1001005 4001001004 1001005 0 0 0 200000 b003010168487e\n"
+    "vfmaddps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b103050168507f\n"
+    "vfmaddps 3 1002005 8001002004 1002005 0 0 0 200000 b003050168487e\n"
+    "vfmaddps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b103110168587e\n"
+    "vfmaddps 3 1001005 1001005 4001001004 0 0 0 200000 b003110168507d\n"
+    "vfmaddps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b103150168587e\n"
+    "vfmaddps 3 1002005 1002005 8001002004 0 0 0 200000 b003150168507d\n"
+    "vfmaddsd 4 1001005 1001005 1001001004 1001005 0 0 0 0 200000 b10301016b507f\n"
+    "vfmaddsd 3 1001005 1001001004 1001005 0 0 0 200000 b00301016b487e\n"
+    "vfmaddsd 4 1001005 1001005 1001005 1001001004 0 0 0 0 200000 b10311016b587e\n"
+    "vfmaddsd 3 1001005 1001005 1001001004 0 0 0 200000 b00311016b507d\n"
+    "vfmaddss 4 1001005 1001005 801001004 1001005 0 0 0 0 200000 b10301016a507f\n"
+    "vfmaddss 3 1001005 801001004 1001005 0 0 0 200000 b00301016a487e\n"
+    "vfmaddss 4 1001005 1001005 1001005 801001004 0 0 0 0 200000 b10311016a587e\n"
+    "vfmaddss 3 1001005 1001005 801001004 0 0 0 200000 b00311016a507d\n"
+    "vfmaddsubpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301015d507f\n"
+    "vfmaddsubpd 3 1001005 4001001004 1001005 0 0 0 200000 b00301015d487e\n"
+    "vfmaddsubpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305015d507f\n"
+    "vfmaddsubpd 3 1002005 8001002004 1002005 0 0 0 200000 b00305015d487e\n"
+    "vfmaddsubpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311015d587e\n"
+    "vfmaddsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b00311015d507d\n"
+    "vfmaddsubpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315015d587e\n"
+    "vfmaddsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b00315015d507d\n"
+    "vfmaddsubps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301015c507f\n"
+    "vfmaddsubps 3 1001005 4001001004 1001005 0 0 0 200000 b00301015c487e\n"
+    "vfmaddsubps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305015c507f\n"
+    "vfmaddsubps 3 1002005 8001002004 1002005 0 0 0 200000 b00305015c487e\n"
+    "vfmaddsubps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311015c587e\n"
+    "vfmaddsubps 3 1001005 1001005 4001001004 0 0 0 200000 b00311015c507d\n"
+    "vfmaddsubps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315015c587e\n"
+    "vfmaddsubps 3 1002005 1002005 8001002004 0 0 0 200000 b00315015c507d\n"
+    "vfmsubaddpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301015f507f\n"
+    "vfmsubaddpd 3 1001005 4001001004 1001005 0 0 0 200000 b00301015f487e\n"
+    "vfmsubaddpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305015f507f\n"
+    "vfmsubaddpd 3 1002005 8001002004 1002005 0 0 0 200000 b00305015f487e\n"
+    "vfmsubaddpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311015f587e\n"
+    "vfmsubaddpd 3 1001005 1001005 4001001004 0 0 0 200000 b00311015f507d\n"
+    "vfmsubaddpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315015f587e\n"
+    "vfmsubaddpd 3 1002005 1002005 8001002004 0 0 0 200000 b00315015f507d\n"
+    "vfmsubaddps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301015e507f\n"
+    "vfmsubaddps 3 1001005 4001001004 1001005 0 0 0 200000 b00301015e487e\n"
+    "vfmsubaddps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305015e507f\n"
+    "vfmsubaddps 3 1002005 8001002004 1002005 0 0 0 200000 b00305015e487e\n"
+    "vfmsubaddps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311015e587e\n"
+    "vfmsubaddps 3 1001005 1001005 4001001004 0 0 0 200000 b00311015e507d\n"
+    "vfmsubaddps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315015e587e\n"
+    "vfmsubaddps 3 1002005 1002005 8001002004 0 0 0 200000 b00315015e507d\n"
+    "vfmsubpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301016d507f\n"
+    "vfmsubpd 3 1001005 4001001004 1001005 0 0 0 200000 b00301016d487e\n"
+    "vfmsubpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305016d507f\n"
+    "vfmsubpd 3 1002005 8001002004 1002005 0 0 0 200000 b00305016d487e\n"
+    "vfmsubpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311016d587e\n"
+    "vfmsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b00311016d507d\n"
+    "vfmsubpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315016d587e\n"
+    "vfmsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b00315016d507d\n"
+    "vfmsubps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301016c507f\n"
+    "vfmsubps 3 1001005 4001001004 1001005 0 0 0 200000 b00301016c487e\n"
+    "vfmsubps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305016c507f\n"
+    "vfmsubps 3 1002005 8001002004 1002005 0 0 0 200000 b00305016c487e\n"
+    "vfmsubps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311016c587e\n"
+    "vfmsubps 3 1001005 1001005 4001001004 0 0 0 200000 b00311016c507d\n"
+    "vfmsubps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315016c587e\n"
+    "vfmsubps 3 1002005 1002005 8001002004 0 0 0 200000 b00315016c507d\n"
+    "vfmsubsd 4 1001005 1001005 1001001004 1001005 0 0 0 0 200000 b10301016f507f\n"
+    "vfmsubsd 3 1001005 1001001004 1001005 0 0 0 200000 b00301016f487e\n"
+    "vfmsubsd 4 1001005 1001005 1001005 1001001004 0 0 0 0 200000 b10311016f587e\n"
+    "vfmsubsd 3 1001005 1001005 1001001004 0 0 0 200000 b00311016f507d\n"
+    "vfmsubss 4 1001005 1001005 801001004 1001005 0 0 0 0 200000 b10301016e507f\n"
+    "vfmsubss 3 1001005 801001004 1001005 0 0 0 200000 b00301016e487e\n"
+    "vfmsubss 4 1001005 1001005 1001005 801001004 0 0 0 0 200000 b10311016e587e\n"
+    "vfmsubss 3 1001005 1001005 801001004 0 0 0 200000 b00311016e507d\n"
+    "vfnmaddpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b103010179507f\n"
+    "vfnmaddpd 3 1001005 4001001004 1001005 0 0 0 200000 b003010179487e\n"
+    "vfnmaddpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b103050179507f\n"
+    "vfnmaddpd 3 1002005 8001002004 1002005 0 0 0 200000 b003050179487e\n"
+    "vfnmaddpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b103110179587e\n"
+    "vfnmaddpd 3 1001005 1001005 4001001004 0 0 0 200000 b003110179507d\n"
+    "vfnmaddpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b103150179587e\n"
+    "vfnmaddpd 3 1002005 1002005 8001002004 0 0 0 200000 b003150179507d\n"
+    "vfnmaddps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b103010178507f\n"
+    "vfnmaddps 3 1001005 4001001004 1001005 0 0 0 200000 b003010178487e\n"
+    "vfnmaddps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b103050178507f\n"
+    "vfnmaddps 3 1002005 8001002004 1002005 0 0 0 200000 b003050178487e\n"
+    "vfnmaddps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b103110178587e\n"
+    "vfnmaddps 3 1001005 1001005 4001001004 0 0 0 200000 b003110178507d\n"
+    "vfnmaddps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b103150178587e\n"
+    "vfnmaddps 3 1002005 1002005 8001002004 0 0 0 200000 b003150178507d\n"
+    "vfnmaddsd 4 1001005 1001005 1001001004 1001005 0 0 0 0 200000 b10301017b507f\n"
+    "vfnmaddsd 3 1001005 1001001004 1001005 0 0 0 200000 b00301017b487e\n"
+    "vfnmaddsd 4 1001005 1001005 1001005 1001001004 0 0 0 0 200000 b10311017b587e\n"
+    "vfnmaddsd 3 1001005 1001005 1001001004 0 0 0 200000 b00311017b507d\n"
+    "vfnmaddss 4 1001005 1001005 801001004 1001005 0 0 0 0 200000 b10301017a507f\n"
+    "vfnmaddss 3 1001005 801001004 1001005 0 0 0 200000 b00301017a487e\n"
+    "vfnmaddss 4 1001005 1001005 1001005 801001004 0 0 0 0 200000 b10311017a587e\n"
+    "vfnmaddss 3 1001005 1001005 801001004 0 0 0 200000 b00311017a507d\n"
+    "vfnmsubpd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301017d507f\n"
+    "vfnmsubpd 3 1001005 4001001004 1001005 0 0 0 200000 b00301017d487e\n"
+    "vfnmsubpd 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305017d507f\n"
+    "vfnmsubpd 3 1002005 8001002004 1002005 0 0 0 200000 b00305017d487e\n"
+    "vfnmsubpd 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311017d587e\n"
+    "vfnmsubpd 3 1001005 1001005 4001001004 0 0 0 200000 b00311017d507d\n"
+    "vfnmsubpd 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315017d587e\n"
+    "vfnmsubpd 3 1002005 1002005 8001002004 0 0 0 200000 b00315017d507d\n"
+    "vfnmsubps 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b10301017c507f\n"
+    "vfnmsubps 3 1001005 4001001004 1001005 0 0 0 200000 b00301017c487e\n"
+    "vfnmsubps 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10305017c507f\n"
+    "vfnmsubps 3 1002005 8001002004 1002005 0 0 0 200000 b00305017c487e\n"
+    "vfnmsubps 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b10311017c587e\n"
+    "vfnmsubps 3 1001005 1001005 4001001004 0 0 0 200000 b00311017c507d\n"
+    "vfnmsubps 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b10315017c587e\n"
+    "vfnmsubps 3 1002005 1002005 8001002004 0 0 0 200000 b00315017c507d\n"
+    "vfnmsubsd 4 1001005 1001005 1001001004 1001005 0 0 0 0 200000 b10301017f507f\n"
+    "vfnmsubsd 3 1001005 1001001004 1001005 0 0 0 200000 b00301017f487e\n"
+    "vfnmsubsd 4 1001005 1001005 1001005 1001001004 0 0 0 0 200000 b10311017f587e\n"
+    "vfnmsubsd 3 1001005 1001005 1001001004 0 0 0 200000 b00311017f507d\n"
+    "vfnmsubss 4 1001005 1001005 801001004 1001005 0 0 0 0 200000 b10301017e507f\n"
+    "vfnmsubss 3 1001005 801001004 1001005 0 0 0 200000 b00301017e487e\n"
+    "vfnmsubss 4 1001005 1001005 1001005 801001004 0 0 0 0 200000 b10311017e587e\n"
+    "vfnmsubss 3 1001005 1001005 801001004 0 0 0 200000 b00311017e507d\n"
+    "vfrczpd 2 1001005 4001001004 0 0 200000 b84900018148\n"
+    "vfrczpd 1 1001005 0 200000 b84900018140\n"
+    "vfrczpd 2 1002005 8001002004 0 0 200000 b84904018148\n"
+    "vfrczpd 1 1002005 0 200000 b84904018140\n"
+    "vfrczps 2 1001005 4001001004 0 0 200000 b84900018048\n"
+    "vfrczps 1 1001005 0 200000 b84900018040\n"
+    "vfrczps 2 1002005 8001002004 0 0 200000 b84904018048\n"
+    "vfrczps 1 1002005 0 200000 b84904018040\n"
+    "vfrczsd 2 1001005 1001001004 0 0 200000 b84900018348\n"
+    "vfrczsd 1 1001005 0 200000 b84900018340\n"
+    "vfrczss 2 1001005 801001004 0 0 200000 b84900018248\n"
+    "vfrczss 1 1001005 0 200000 b84900018240\n"
+    "vpcmov 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b1480001a2507f\n"
+    "vpcmov 3 1001005 4001001004 1001005 0 0 0 200000 b0480001a2487e\n"
+    "vpcmov 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b1480401a2507f\n"
+    "vpcmov 3 1002005 8001002004 1002005 0 0 0 200000 b0480401a2487e\n"
+    "vpcmov 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b1481001a2587e\n"
+    "vpcmov 3 1001005 1001005 4001001004 0 0 0 200000 b0481001a2507d\n"
+    "vpcmov 4 1002005 1002005 1002005 8001002004 0 0 0 0 200000 b1481401a2587e\n"
+    "vpcmov 3 1002005 1002005 8001002004 0 0 0 200000 b0481401a2507d\n"
+    "vpcomb 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001cc5013\n"
+    "vpcomb 3 1001005 4001001004 200000002 0 0 0 200000 b0480001cc4812\n"
+    "vpcomd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001ce5013\n"
+    "vpcomd 3 1001005 4001001004 200000002 0 0 0 200000 b0480001ce4812\n"
+    "vpcomq 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001cf5013\n"
+    "vpcomq 3 1001005 4001001004 200000002 0 0 0 200000 b0480001cf4812\n"
+    "vpcomub 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001ec5013\n"
+    "vpcomub 3 1001005 4001001004 200000002 0 0 0 200000 b0480001ec4812\n"
+    "vpcomud 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001ee5013\n"
+    "vpcomud 3 1001005 4001001004 200000002 0 0 0 200000 b0480001ee4812\n"
+    "vpcomuq 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001ef5013\n"
+    "vpcomuq 3 1001005 4001001004 200000002 0 0 0 200000 b0480001ef4812\n"
+    "vpcomuw 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001ed5013\n"
+    "vpcomuw 3 1001005 4001001004 200000002 0 0 0 200000 b0480001ed4812\n"
+    "vpcomw 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1480001cd5013\n"
+    "vpcomw 3 1001005 4001001004 200000002 0 0 0 200000 b0480001cd4812\n"
+    "vphaddbd 2 1001005 4001001004 0 0 200000 b8490001c248\n"
+    "vphaddbd 1 1001005 0 200000 b8490001c240\n"
+    "vphaddbq 2 1001005 4001001004 0 0 200000 b8490001c348\n"
+    "vphaddbq 1 1001005 0 200000 b8490001c340\n"
+    "vphaddbw 2 1001005 4001001004 0 0 200000 b8490001c148\n"
+    "vphaddbw 1 1001005 0 200000 b8490001c140\n"
+    "vphadddq 2 1001005 4001001004 0 0 200000 b8490001cb48\n"
+    "vphadddq 1 1001005 0 200000 b8490001cb40\n"
+    "vphaddubd 2 1001005 4001001004 0 0 200000 b8490001d248\n"
+    "vphaddubd 1 1001005 0 200000 b8490001d240\n"
+    "vphaddubq 2 1001005 4001001004 0 0 200000 b8490001d348\n"
+    "vphaddubq 1 1001005 0 200000 b8490001d340\n"
+    "vphaddubw 2 1001005 4001001004 0 0 200000 b8490001d148\n"
+    "vphaddubw 1 1001005 0 200000 b8490001d140\n"
+    "vphaddudq 2 1001005 4001001004 0 0 200000 b8490001db48\n"
+    "vphaddudq 1 1001005 0 200000 b8490001db40\n"
+    "vphadduwd 2 1001005 4001001004 0 0 200000 b8490001d648\n"
+    "vphadduwd 1 1001005 0 200000 b8490001d640\n"
+    "vphadduwq 2 1001005 4001001004 0 0 200000 b8490001d748\n"
+    "vphadduwq 1 1001005 0 200000 b8490001d740\n"
+    "vphaddwd 2 1001005 4001001004 0 0 200000 b8490001c648\n"
+    "vphaddwd 1 1001005 0 200000 b8490001c640\n"
+    "vphaddwq 2 1001005 4001001004 0 0 200000 b8490001c748\n"
+    "vphaddwq 1 1001005 0 200000 b8490001c740\n"
+    "vphsubbw 2 1001005 4001001004 0 0 200000 b8490001e148\n"
+    "vphsubbw 1 1001005 0 200000 b8490001e140\n"
+    "vphsubdq 2 1001005 4001001004 0 0 200000 b8490001e348\n"
+    "vphsubdq 1 1001005 0 200000 b8490001e340\n"
+    "vphsubwd 2 1001005 4001001004 0 0 200000 b8490001e248\n"
+    "vphsubwd 1 1001005 0 200000 b8490001e240\n"
+    "vpmacsdd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b14800019e507f\n"
+    "vpmacsdd 3 1001005 4001001004 1001005 0 0 0 200000 b04800019e487e\n"
+    "vpmacsdqh 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b14800019f507f\n"
+    "vpmacsdqh 3 1001005 4001001004 1001005 0 0 0 200000 b04800019f487e\n"
+    "vpmacsdql 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000197507f\n"
+    "vpmacsdql 3 1001005 4001001004 1001005 0 0 0 200000 b048000197487e\n"
+    "vpmacssdd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b14800018e507f\n"
+    "vpmacssdd 3 1001005 4001001004 1001005 0 0 0 200000 b04800018e487e\n"
+    "vpmacssdqh 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b14800018f507f\n"
+    "vpmacssdqh 3 1001005 4001001004 1001005 0 0 0 200000 b04800018f487e\n"
+    "vpmacssdql 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000187507f\n"
+    "vpmacssdql 3 1001005 4001001004 1001005 0 0 0 200000 b048000187487e\n"
+    "vpmacsswd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000186507f\n"
+    "vpmacsswd 3 1001005 4001001004 1001005 0 0 0 200000 b048000186487e\n"
+    "vpmacssww 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000185507f\n"
+    "vpmacssww 3 1001005 4001001004 1001005 0 0 0 200000 b048000185487e\n"
+    "vpmacswd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000196507f\n"
+    "vpmacswd 3 1001005 4001001004 1001005 0 0 0 200000 b048000196487e\n"
+    "vpmacsww 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b148000195507f\n"
+    "vpmacsww 3 1001005 4001001004 1001005 0 0 0 200000 b048000195487e\n"
+    "vpmadcsswd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b1480001a6507f\n"
+    "vpmadcsswd 3 1001005 4001001004 1001005 0 0 0 200000 b0480001a6487e\n"
+    "vpmadcswd 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b1480001b6507f\n"
+    "vpmadcswd 3 1001005 4001001004 1001005 0 0 0 200000 b0480001b6487e\n"
+    "vpperm 4 1001005 1001005 1001005 4001001004 0 0 0 0 200000 b1481001a3587e\n"
+    "vpperm 3 1001005 1001005 4001001004 0 0 0 200000 b0481001a3507d\n"
+    "vpperm 4 1001005 1001005 4001001004 1001005 0 0 0 0 200000 b1480001a3507f\n"
+    "vpperm 3 1001005 4001001004 1001005 0 0 0 200000 b0480001a3487e\n"
+    "vprotb 3 1001005 4001001004 1001005 0 0 0 200000 b24900019048\n"
+    "vprotb 2 1001005 1001005 0 0 200000 b14900019040\n"
+    "vprotb 3 1001005 1001005 4001001004 0 0 0 200000 b14910019050\n"
+    "vprotb 2 1001005 4001001004 0 0 200000 b04910019048\n"
+    "vprotb 3 1001005 4001001004 200000002 0 0 0 200000 b8480001c04812\n"
+    "vprotb 2 1001005 200000002 0 0 200000 b8480001c04011\n"
+    "vprotd 3 1001005 4001001004 1001005 0 0 0 200000 b24900019248\n"
+    "vprotd 2 1001005 1001005 0 0 200000 b14900019240\n"
+    "vprotd 3 1001005 1001005 4001001004 0 0 0 200000 b14910019250\n"
+    "vprotd 2 1001005 4001001004 0 0 200000 b04910019248\n"
+    "vprotd 3 1001005 4001001004 200000002 0 0 0 200000 b8480001c24812\n"
+    "vprotd 2 1001005 200000002 0 0 200000 b8480001c24011\n"
+    "vprotq 3 1001005 4001001004 1001005 0 0 0 200000 b24900019348\n"
+    "vprotq 2 1001005 1001005 0 0 200000 b14900019340\n"
+    "vprotq 3 1001005 1001005 4001001004 0 0 0 200000 b14910019350\n"
+    "vprotq 2 1001005 4001001004 0 0 200000 b04910019348\n"
+    "vprotq 3 1001005 4001001004 200000002 0 0 0 200000 b8480001c34812\n"
+    "vprotq 2 1001005 200000002 0 0 200000 b8480001c34011\n"
+    "vprotw 3 1001005 4001001004 1001005 0 0 0 200000 b24900019148\n"
+    "vprotw 2 1001005 1001005 0 0 200000 b14900019140\n"
+    "vprotw 3 1001005 1001005 4001001004 0 0 0 200000 b14910019150\n"
+    "vprotw 2 1001005 4001001004 0 0 200000 b04910019148\n"
+    "vprotw 3 1001005 4001001004 200000002 0 0 0 200000 b8480001c14812\n"
+    "vprotw 2 1001005 200000002 0 0 200000 b8480001c14011\n"
+    "vpshab 3 1001005 4001001004 1001005 0 0 0 200000 b24900019848\n"
+    "vpshab 2 1001005 1001005 0 0 200000 b14900019840\n"
+    "vpshab 3 1001005 1001005 4001001004 0 0 0 200000 b14910019850\n"
+    "vpshab 2 1001005 4001001004 0 0 200000 b04910019848\n"
+    "vpshad 3 1001005 4001001004 1001005 0 0 0 200000 b24900019a48\n"
+    "vpshad 2 1001005 1001005 0 0 200000 b14900019a40\n"
+    "vpshad 3 1001005 1001005 4001001004 0 0 0 200000 b14910019a50\n"
+    "vpshad 2 1001005 4001001004 0 0 200000 b04910019a48\n"
+    "vpshaq 3 1001005 4001001004 1001005 0 0 0 200000 b24900019b48\n"
+    "vpshaq 2 1001005 1001005 0 0 200000 b14900019b40\n"
+    "vpshaq 3 1001005 1001005 4001001004 0 0 0 200000 b14910019b50\n"
+    "vpshaq 2 1001005 4001001004 0 0 200000 b04910019b48\n"
+    "vpshaw 3 1001005 4001001004 1001005 0 0 0 200000 b24900019948\n"
+    "vpshaw 2 1001005 1001005 0 0 200000 b14900019940\n"
+    "vpshaw 3 1001005 1001005 4001001004 0 0 0 200000 b14910019950\n"
+    "vpshaw 2 1001005 4001001004 0 0 200000 b04910019948\n"
+    "vpshlb 3 1001005 4001001004 1001005 0 0 0 200000 b24900019448\n"
+    "vpshlb 2 1001005 1001005 0 0 200000 b14900019440\n"
+    "vpshlb 3 1001005 1001005 4001001004 0 0 0 200000 b14910019450\n"
+    "vpshlb 2 1001005 4001001004 0 0 200000 b04910019448\n"
+    "vpshld 3 1001005 4001001004 1001005 0 0 0 200000 b24900019648\n"
+    "vpshld 2 1001005 1001005 0 0 200000 b14900019640\n"
+    "vpshld 3 1001005 1001005 4001001004 0 0 0 200000 b14910019650\n"
+    "vpshld 2 1001005 4001001004 0 0 200000 b04910019648\n"
+    "vpshlq 3 1001005 4001001004 1001005 0 0 0 200000 b24900019748\n"
+    "vpshlq 2 1001005 1001005 0 0 200000 b14900019740\n"
+    "vpshlq 3 1001005 1001005 4001001004 0 0 0 200000 b14910019750\n"
+    "vpshlq 2 1001005 4001001004 0 0 200000 b04910019748\n"
+    "vpshlw 3 1001005 4001001004 1001005 0 0 0 200000 b24900019548\n"
+    "vpshlw 2 1001005 1001005 0 0 200000 b14900019540\n"
+    "vpshlw 3 1001005 1001005 4001001004 0 0 0 200000 b14910019550\n"
+    "vpshlw 2 1001005 4001001004 0 0 200000 b04910019548\n"
+    "vmpsadbw 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1032501425013\n"
+    "vmpsadbw 3 1002005 8001002004 200000002 0 0 0 200000 b0032501424812\n"
+    "vpabsb 2 1002005 8001002004 0 0 200000 b80225011c48\n"
+    "vpabsw 2 1002005 8001002004 0 0 200000 b80225011d48\n"
+    "vpabsd 2 1002005 8001002004 0 0 200000 b80225011e48\n"
+    "vpacksswb 3 1002005 1002005 8001002004 0 0 0 200000 b10125016350\n"
+    "vpacksswb 2 1002005 8001002004 0 0 200000 b00125016348\n"
+    "vpackssdw 3 1002005 1002005 8001002004 0 0 0 200000 b10125016b50\n"
+    "vpackssdw 2 1002005 8001002004 0 0 200000 b00125016b48\n"
+    "vpackusdw 3 1002005 1002005 8001002004 0 0 0 200000 b10225012b50\n"
+    "vpackusdw 2 1002005 8001002004 0 0 200000 b00225012b48\n"
+    "vpackuswb 3 1002005 1002005 8001002004 0 0 0 200000 b10125016750\n"
+    "vpackuswb 2 1002005 8001002004 0 0 200000 b00125016748\n"
+    "vpaddb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501fc50\n"
+    "vpaddb 2 1002005 8001002004 0 0 200000 b0012501fc48\n"
+    "vpaddw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501fd50\n"
+    "vpaddw 2 1002005 8001002004 0 0 200000 b0012501fd48\n"
+    "vpaddd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501fe50\n"
+    "vpaddd 2 1002005 8001002004 0 0 200000 b0012501fe48\n"
+    "vpaddq 3 1002005 1002005 8001002004 0 0 0 200000 b1012501d450\n"
+    "vpaddq 2 1002005 8001002004 0 0 200000 b0012501d448\n"
+    "vpaddsb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501ec50\n"
+    "vpaddsb 2 1002005 8001002004 0 0 200000 b0012501ec48\n"
+    "vpaddsw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501ed50\n"
+    "vpaddsw 2 1002005 8001002004 0 0 200000 b0012501ed48\n"
+    "vpaddusb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501dc50\n"
+    "vpaddusb 2 1002005 8001002004 0 0 200000 b0012501dc48\n"
+    "vpaddusw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501dd50\n"
+    "vpaddusw 2 1002005 8001002004 0 0 200000 b0012501dd48\n"
+    "vpalignr 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b10325010f5013\n"
+    "vpalignr 3 1002005 8001002004 200000002 0 0 0 200000 b00325010f4812\n"
+    "vpand 3 1002005 1002005 8001002004 0 0 0 200000 b1012501db50\n"
+    "vpand 2 1002005 8001002004 0 0 200000 b0012501db48\n"
+    "vpandn 3 1002005 1002005 8001002004 0 0 0 200000 b1012501df50\n"
+    "vpandn 2 1002005 8001002004 0 0 200000 b0012501df48\n"
+    "vpavgb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e050\n"
+    "vpavgb 2 1002005 8001002004 0 0 200000 b0012501e048\n"
+    "vpavgw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e350\n"
+    "vpavgw 2 1002005 8001002004 0 0 200000 b0012501e348\n"
+    "vpblendvb 4 1002005 1002005 8001002004 1002005 0 0 0 0 200000 b10325014c507f\n"
+    "vpblendvb 3 1002005 8001002004 1002005 0 0 0 200000 b00325014c487e\n"
+    "vpblendw 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b10325010e5013\n"
+    "vpblendw 3 1002005 8001002004 200000002 0 0 0 200000 b00325010e4812\n"
+    "vpcmpeqb 3 1002005 1002005 8001002004 0 0 0 200000 b10125017450\n"
+    "vpcmpeqb 2 1002005 8001002004 0 0 200000 b00125017448\n"
+    "vpcmpeqw 3 1002005 1002005 8001002004 0 0 0 200000 b10125017550\n"
+    "vpcmpeqw 2 1002005 8001002004 0 0 200000 b00125017548\n"
+    "vpcmpeqd 3 1002005 1002005 8001002004 0 0 0 200000 b10125017650\n"
+    "vpcmpeqd 2 1002005 8001002004 0 0 200000 b00125017648\n"
+    "vpcmpeqq 3 1002005 1002005 8001002004 0 0 0 200000 b10225012950\n"
+    "vpcmpeqq 2 1002005 8001002004 0 0 200000 b00225012948\n"
+    "vpcmpgtb 3 1002005 1002005 8001002004 0 0 0 200000 b10125016450\n"
+    "vpcmpgtb 2 1002005 8001002004 0 0 200000 b00125016448\n"
+    "vpcmpgtw 3 1002005 1002005 8001002004 0 0 0 200000 b10125016550\n"
+    "vpcmpgtw 2 1002005 8001002004 0 0 200000 b00125016548\n"
+    "vpcmpgtd 3 1002005 1002005 8001002004 0 0 0 200000 b10125016650\n"
+    "vpcmpgtd 2 1002005 8001002004 0 0 200000 b00125016648\n"
+    "vpcmpgtq 3 1002005 1002005 8001002004 0 0 0 200000 b10225013750\n"
+    "vpcmpgtq 2 1002005 8001002004 0 0 200000 b00225013748\n"
+    "vphaddw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010150\n"
+    "vphaddw 2 1002005 8001002004 0 0 200000 b00225010148\n"
+    "vphaddd 3 1002005 1002005 8001002004 0 0 0 200000 b10225010250\n"
+    "vphaddd 2 1002005 8001002004 0 0 200000 b00225010248\n"
+    "vphaddsw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010350\n"
+    "vphaddsw 2 1002005 8001002004 0 0 200000 b00225010348\n"
+    "vphsubw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010550\n"
+    "vphsubw 2 1002005 8001002004 0 0 200000 b00225010548\n"
+    "vphsubd 3 1002005 1002005 8001002004 0 0 0 200000 b10225010650\n"
+    "vphsubd 2 1002005 8001002004 0 0 200000 b00225010648\n"
+    "vphsubsw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010750\n"
+    "vphsubsw 2 1002005 8001002004 0 0 200000 b00225010748\n"
+    "vpmaddubsw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010450\n"
+    "vpmaddubsw 2 1002005 8001002004 0 0 200000 b00225010448\n"
+    "vpmaddwd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501f550\n"
+    "vpmaddwd 2 1002005 8001002004 0 0 200000 b0012501f548\n"
+    "vpmaxsb 3 1002005 1002005 8001002004 0 0 0 200000 b10225013c50\n"
+    "vpmaxsb 2 1002005 8001002004 0 0 200000 b00225013c48\n"
+    "vpmaxsw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501ee50\n"
+    "vpmaxsw 2 1002005 8001002004 0 0 200000 b0012501ee48\n"
+    "vpmaxsd 3 1002005 1002005 8001002004 0 0 0 200000 b10225013d50\n"
+    "vpmaxsd 2 1002005 8001002004 0 0 200000 b00225013d48\n"
+    "vpmaxub 3 1002005 1002005 8001002004 0 0 0 200000 b1012501de50\n"
+    "vpmaxub 2 1002005 8001002004 0 0 200000 b0012501de48\n"
+    "vpmaxuw 3 1002005 1002005 8001002004 0 0 0 200000 b10225013e50\n"
+    "vpmaxuw 2 1002005 8001002004 0 0 200000 b00225013e48\n"
+    "vpmaxud 3 1002005 1002005 8001002004 0 0 0 200000 b10225013f50\n"
+    "vpmaxud 2 1002005 8001002004 0 0 200000 b00225013f48\n"
+    "vpminsb 3 1002005 1002005 8001002004 0 0 0 200000 b10225013850\n"
+    "vpminsb 2 1002005 8001002004 0 0 200000 b00225013848\n"
+    "vpminsw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501ea50\n"
+    "vpminsw 2 1002005 8001002004 0 0 200000 b0012501ea48\n"
+    "vpminsd 3 1002005 1002005 8001002004 0 0 0 200000 b10225013950\n"
+    "vpminsd 2 1002005 8001002004 0 0 200000 b00225013948\n"
+    "vpminub 3 1002005 1002005 8001002004 0 0 0 200000 b1012501da50\n"
+    "vpminub 2 1002005 8001002004 0 0 200000 b0012501da48\n"
+    "vpminuw 3 1002005 1002005 8001002004 0 0 0 200000 b10225013a50\n"
+    "vpminuw 2 1002005 8001002004 0 0 200000 b00225013a48\n"
+    "vpminud 3 1002005 1002005 8001002004 0 0 0 200000 b10225013b50\n"
+    "vpminud 2 1002005 8001002004 0 0 200000 b00225013b48\n"
+    "vpmovmskb 2 800000105 1002005 0 0 200000 b8012501d748\n"
+    "vpmovmskb 2 1000000105 1002005 0 0 200000 b8012501d748\n"
+    "vpmovsxbw 2 1002005 4001001004 0 0 200000 b80225012048\n"
+    "vpmovsxbd 2 1002005 100000000c 0 0 200000 b80225012148\n"
+    "vpmovsxbd 2 1002005 1001005 0 0 200000 b80225012148\n"
+    "vpmovsxbq 2 1002005 80000000c 0 0 200000 b80225012248\n"
+    "vpmovsxbq 2 1002005 1001005 0 0 200000 b80225012248\n"
+    "vpmovsxwd 2 1002005 4001001004 0 0 200000 b80225012348\n"
+    "vpmovsxwq 2 1002005 100000000c 0 0 200000 b80225012448\n"
+    "vpmovsxwq 2 1002005 1001005 0 0 200000 b80225012448\n"
+    "vpmovsxdq 2 1002005 4001001004 0 0 200000 b80225012548\n"
+    "vpmovzxbw 2 1002005 4001001004 0 0 200000 b80225013048\n"
+    "vpmovzxbd 2 1002005 100000000c 0 0 200000 b80225013148\n"
+    "vpmovzxbd 2 1002005 1001005 0 0 200000 b80225013148\n"
+    "vpmovzxbq 2 1002005 80000000c 0 0 200000 b80225013248\n"
+    "vpmovzxbq 2 1002005 1001005 0 0 200000 b80225013248\n"
+    "vpmovzxwd 2 1002005 4001001004 0 0 200000 b80225013348\n"
+    "vpmovzxwq 2 1002005 100000000c 0 0 200000 b80225013448\n"
+    "vpmovzxwq 2 1002005 1001005 0 0 200000 b80225013448\n"
+    "vpmovzxdq 2 1002005 4001001004 0 0 200000 b80225013548\n"
+    "vpmuldq 3 1002005 1002005 8001002004 0 0 0 200000 b10225012850\n"
+    "vpmuldq 2 1002005 8001002004 0 0 200000 b00225012848\n"
+    "vpmulhrsw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010b50\n"
+    "vpmulhrsw 2 1002005 8001002004 0 0 200000 b00225010b48\n"
+    "vpmulhuw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e450\n"
+    "vpmulhuw 2 1002005 8001002004 0 0 200000 b0012501e448\n"
+    "vpmulhw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e550\n"
+    "vpmulhw 2 1002005 8001002004 0 0 200000 b0012501e548\n"
+    "vpmullw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501d550\n"
+    "vpmullw 2 1002005 8001002004 0 0 200000 b0012501d548\n"
+    "vpmulld 3 1002005 1002005 8001002004 0 0 0 200000 b10225014050\n"
+    "vpmulld 2 1002005 8001002004 0 0 200000 b00225014048\n"
+    "vpmuludq 3 1002005 1002005 8001002004 0 0 0 200000 b1012501f450\n"
+    "vpmuludq 2 1002005 8001002004 0 0 200000 b0012501f448\n"
+    "vpor 3 1002005 1002005 8001002004 0 0 0 200000 b1012501eb50\n"
+    "vpor 2 1002005 8001002004 0 0 200000 b0012501eb48\n"
+    "vpsadbw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501f650\n"
+    "vpsadbw 2 1002005 8001002004 0 0 200000 b0012501f648\n"
+    "vpshufb 3 1002005 1002005 8001002004 0 0 0 200000 b10225010050\n"
+    "vpshufb 2 1002005 8001002004 0 0 200000 b00225010048\n"
+    "vpshufd 3 1002005 8001002004 200000002 0 0 0 200000 b8012501704812\n"
+    "vpshufhw 3 1002005 8001002004 200000002 0 0 0 200000 b8012601704812\n"
+    "vpshuflw 3 1002005 8001002004 200000002 0 0 0 200000 b8012701704812\n"
+    "vpsignb 3 1002005 1002005 8001002004 0 0 0 200000 b10225010850\n"
+    "vpsignb 2 1002005 8001002004 0 0 200000 b00225010848\n"
+    "vpsignw 3 1002005 1002005 8001002004 0 0 0 200000 b10225010950\n"
+    "vpsignw 2 1002005 8001002004 0 0 200000 b00225010948\n"
+    "vpsignd 3 1002005 1002005 8001002004 0 0 0 200000 b10225010a50\n"
+    "vpsignd 2 1002005 8001002004 0 0 200000 b00225010a48\n"
+    "vpslldq 3 1002005 1002005 200000002 0 0 0 200000 b0012501738f12\n"
+    "vpslldq 2 1002005 200000002 0 0 200000 b0012501738711\n"
+    "vpsllw 3 1002005 1002005 4001001004 0 0 0 200000 b1012501f150\n"
+    "vpsllw 2 1002005 4001001004 0 0 200000 b0012501f148\n"
+    "vpsllw 3 1002005 1002005 200000002 0 0 0 200000 b0012501718e12\n"
+    "vpsllw 2 1002005 200000002 0 0 200000 b0012501718611\n"
+    "vpslld 3 1002005 1002005 4001001004 0 0 0 200000 b1012501f250\n"
+    "vpslld 2 1002005 4001001004 0 0 200000 b0012501f248\n"
+    "vpslld 3 1002005 1002005 200000002 0 0 0 200000 b0012501728e12\n"
+    "vpslld 2 1002005 200000002 0 0 200000 b0012501728611\n"
+    "vpsllq 3 1002005 1002005 4001001004 0 0 0 200000 b1012501f350\n"
+    "vpsllq 2 1002005 4001001004 0 0 200000 b0012501f348\n"
+    "vpsllq 3 1002005 1002005 200000002 0 0 0 200000 b0012501738e12\n"
+    "vpsllq 2 1002005 200000002 0 0 200000 b0012501738611\n"
+    "vpsraw 3 1002005 1002005 4001001004 0 0 0 200000 b1012501e150\n"
+    "vpsraw 2 1002005 4001001004 0 0 200000 b0012501e148\n"
+    "vpsraw 3 1002005 1002005 200000002 0 0 0 200000 b0012501718c12\n"
+    "vpsraw 2 1002005 200000002 0 0 200000 b0012501718411\n"
+    "vpsrad 3 1002005 1002005 4001001004 0 0 0 200000 b1012501e250\n"
+    "vpsrad 2 1002005 4001001004 0 0 200000 b0012501e248\n"
+    "vpsrad 3 1002005 1002005 200000002 0 0 0 200000 b0012501728c12\n"
+    "vpsrad 2 1002005 200000002 0 0 200000 b0012501728411\n"
+    "vpsrldq 3 1002005 1002005 200000002 0 0 0 200000 b0012501738b12\n"
+    "vpsrldq 2 1002005 200000002 0 0 200000 b0012501738311\n"
+    "vpsrlw 3 1002005 1002005 4001001004 0 0 0 200000 b1012501d150\n"
+    "vpsrlw 2 1002005 4001001004 0 0 200000 b0012501d148\n"
+    "vpsrlw 3 1002005 1002005 200000002 0 0 0 200000 b0012501718a12\n"
+    "vpsrlw 2 1002005 200000002 0 0 200000 b0012501718211\n"
+    "vpsrld 3 1002005 1002005 4001001004 0 0 0 200000 b1012501d250\n"
+    "vpsrld 2 1002005 4001001004 0 0 200000 b0012501d248\n"
+    "vpsrld 3 1002005 1002005 200000002 0 0 0 200000 b0012501728a12\n"
+    "vpsrld 2 1002005 200000002 0 0 200000 b0012501728211\n"
+    "vpsrlq 3 1002005 1002005 4001001004 0 0 0 200000 b1012501d350\n"
+    "vpsrlq 2 1002005 4001001004 0 0 200000 b0012501d348\n"
+    "vpsrlq 3 1002005 1002005 200000002 0 0 0 200000 b0012501738a12\n"
+    "vpsrlq 2 1002005 200000002 0 0 200000 b0012501738211\n"
+    "vpsubb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501f850\n"
+    "vpsubb 2 1002005 8001002004 0 0 200000 b0012501f848\n"
+    "vpsubw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501f950\n"
+    "vpsubw 2 1002005 8001002004 0 0 200000 b0012501f948\n"
+    "vpsubd 3 1002005 1002005 8001002004 0 0 0 200000 b1012501fa50\n"
+    "vpsubd 2 1002005 8001002004 0 0 200000 b0012501fa48\n"
+    "vpsubq 3 1002005 1002005 8001002004 0 0 0 200000 b1012501fb50\n"
+    "vpsubq 2 1002005 8001002004 0 0 200000 b0012501fb48\n"
+    "vpsubsb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e850\n"
+    "vpsubsb 2 1002005 8001002004 0 0 200000 b0012501e848\n"
+    "vpsubsw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501e950\n"
+    "vpsubsw 2 1002005 8001002004 0 0 200000 b0012501e948\n"
+    "vpsubusb 3 1002005 1002005 8001002004 0 0 0 200000 b1012501d850\n"
+    "vpsubusb 2 1002005 8001002004 0 0 200000 b0012501d848\n"
+    "vpsubusw 3 1002005 1002005 8001002004 0 0 0 200000 b1012501d950\n"
+    "vpsubusw 2 1002005 8001002004 0 0 200000 b0012501d948\n"
+    "vpunpckhbw 3 1002005 1002005 8001002004 0 0 0 200000 b10125016850\n"
+    "vpunpckhbw 2 1002005 8001002004 0 0 200000 b00125016848\n"
+    "vpunpckhwd 3 1002005 1002005 8001002004 0 0 0 200000 b10125016950\n"
+    "vpunpckhwd 2 1002005 8001002004 0 0 200000 b00125016948\n"
+    "vpunpckhdq 3 1002005 1002005 8001002004 0 0 0 200000 b10125016a50\n"
+    "vpunpckhdq 2 1002005 8001002004 0 0 200000 b00125016a48\n"
+    "vpunpckhqdq 3 1002005 1002005 8001002004 0 0 0 200000 b10125016d50\n"
+    "vpunpckhqdq 2 1002005 8001002004 0 0 200000 b00125016d48\n"
+    "vpunpcklbw 3 1002005 1002005 8001002004 0 0 0 200000 b10125016050\n"
+    "vpunpcklbw 2 1002005 8001002004 0 0 200000 b00125016048\n"
+    "vpunpcklwd 3 1002005 1002005 8001002004 0 0 0 200000 b10125016150\n"
+    "vpunpcklwd 2 1002005 8001002004 0 0 200000 b00125016148\n"
+    "vpunpckldq 3 1002005 1002005 8001002004 0 0 0 200000 b10125016250\n"
+    "vpunpckldq 2 1002005 8001002004 0 0 200000 b00125016248\n"
+    "vpunpcklqdq 3 1002005 1002005 8001002004 0 0 0 200000 b10125016c50\n"
+    "vpunpcklqdq 2 1002005 8001002004 0 0 200000 b00125016c48\n"
+    "vpxor 3 1002005 1002005 8001002004 0 0 0 200000 b1012501ef50\n"
+    "vpxor 2 1002005 8001002004 0 0 200000 b0012501ef48\n"
+    "vmovntdqa 2 1002005 800000000c 0 0 200000 b80225012a48\n"
+    "vbroadcastss 2 1001005 1001005 0 0 200000 b80201011848\n"
+    "vbroadcastss 2 1002005 1001005 0 0 200000 b80205011848\n"
+    "vbroadcastsd 2 1002005 1001005 0 0 200000 b80205011948\n"
+    "vbroadcasti128 2 1002005 400000000c 0 0 200000 b80205015a48\n"
+    "vpblendd 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1030101025013\n"
+    "vpblendd 3 1001005 4001001004 200000002 0 0 0 200000 b0030101024812\n"
+    "vpblendd 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1030501025013\n"
+    "vpblendd 3 1002005 8001002004 200000002 0 0 0 200000 b0030501024812\n"
+    "vpbroadcastb 2 1001005 20000000c 0 0 200000 b80201017848\n"
+    "vpbroadcastb 2 1001005 1001005 0 0 200000 b80201017848\n"
+    "vpbroadcastb 2 1002005 20000000c 0 0 200000 b80205017848\n"
+    "vpbroadcastb 2 1002005 1001005 0 0 200000 b80205017848\n"
+    "vpbroadcastw 2 1001005 40000000c 0 0 200000 b80201017948\n"
+    "vpbroadcastw 2 1001005 1001005 0 0 200000 b80201017948\n"
+    "vpbroadcastw 2 1002005 40000000c 0 0 200000 b80205017948\n"
+    "vpbroadcastw 2 1002005 1001005 0 0 200000 b80205017948\n"
+    "vpbroadcastd 2 1001005 80000000c 0 0 200000 b80201015848\n"
+    "vpbroadcastd 2 1001005 1001005 0 0 200000 b80201015848\n"
+    "vpbroadcastd 2 1002005 80000000c 0 0 200000 b80205015848\n"
+    "vpbroadcastd 2 1002005 1001005 0 0 200000 b80205015848\n"
+    "vpbroadcastq 2 1001005 100000000c 0 0 200000 b80201015948\n"
+    "vpbroadcastq 2 1001005 1001005 0 0 200000 b80201015948\n"
+    "vpbroadcastq 2 1002005 100000000c 0 0 200000 b80205015948\n"
+    "vpbroadcastq 2 1002005 1001005 0 0 200000 b80205015948\n"
+    "vpermd 3 1002005 1002005 8001002004 0 0 0 200000 b10205013650\n"
+    "vpermd 2 1002005 8001002004 0 0 200000 b00205013648\n"
+    "vpermpd 3 1002005 8001002004 200000002 0 0 0 200000 b8031501014812\n"
+    "vpermps 3 1002005 1002005 8001002004 0 0 0 200000 b10205011650\n"
+    "vpermps 2 1002005 8001002004 0 0 200000 b00205011648\n"
+    "vpermq 3 1002005 8001002004 200000002 0 0 0 200000 b8031501004812\n"
+    "vperm2i128 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1030501465013\n"
+    "vperm2i128 3 1002005 8001002004 200000002 0 0 0 200000 b0030501464812\n"
+    "vextracti128 3 4001001004 1002005 200000002 0 0 0 200000 b8030501394112\n"
+    "vinserti128 4 1002005 1002005 4001001004 200000002 0 0 0 0 200000 b1030501385013\n"
+    "vinserti128 3 1002005 4001001004 200000002 0 0 0 200000 b0030501384812\n"
+    "vpmaskmovd 3 1001005 1001005 400000000c 0 0 0 200000 b10201018c50\n"
+    "vpmaskmovd 2 1001005 400000000c 0 0 200000 b00201018c48\n"
+    "vpmaskmovd 3 1002005 1002005 800000000c 0 0 0 200000 b10205018c50\n"
+    "vpmaskmovd 2 1002005 800000000c 0 0 200000 b00205018c48\n"
+    "vpmaskmovq 3 1001005 1001005 400000000c 0 0 0 200000 b10211018c50\n"
+    "vpmaskmovq 2 1001005 400000000c 0 0 200000 b00211018c48\n"
+    "vpmaskmovq 3 1002005 1002005 800000000c 0 0 0 200000 b10215018c50\n"
+    "vpmaskmovq 2 1002005 800000000c 0 0 200000 b00215018c48\n"
+    "vpmaskmovd 3 400000000c 1001005 1001005 0 0 0 200000 b10201018e42\n"
+    "vpmaskmovd 2 400000000c 1001005 0 0 200000 b00201018e41\n"
+    "vpmaskmovd 3 800000000c 1002005 1002005 0 0 0 200000 b10205018e42\n"
+    "vpmaskmovd 2 800000000c 1002005 0 0 200000 b00205018e41\n"
+    "vpmaskmovq 3 400000000c 1001005 1001005 0 0 0 200000 b10211018e42\n"
+    "vpmaskmovq 2 400000000c 1001005 0 0 200000 b00211018e41\n"
+    "vpmaskmovq 3 800000000c 1002005 1002005 0 0 0 200000 b10215018e42\n"
+    "vpmaskmovq 2 800000000c 1002005 0 0 200000 b00215018e41\n"
+    "vpsllvd 3 1001005 1001005 4001001004 0 0 0 200000 b10201014750\n"
+    "vpsllvd 2 1001005 4001001004 0 0 200000 b00201014748\n"
+    "vpsllvq 3 1001005 1001005 4001001004 0 0 0 200000 b10211014750\n"
+    "vpsllvq 2 1001005 4001001004 0 0 200000 b00211014748\n"
+    "vpsllvd 3 1002005 1002005 8001002004 0 0 0 200000 b10205014750\n"
+    "vpsllvd 2 1002005 8001002004 0 0 200000 b00205014748\n"
+    "vpsllvq 3 1002005 1002005 8001002004 0 0 0 200000 b10215014750\n"
+    "vpsllvq 2 1002005 8001002004 0 0 200000 b00215014748\n"
+    "vpsravd 3 1001005 1001005 4001001004 0 0 0 200000 b10201014650\n"
+    "vpsravd 2 1001005 4001001004 0 0 200000 b00201014648\n"
+    "vpsravd 3 1002005 1002005 8001002004 0 0 0 200000 b10205014650\n"
+    "vpsravd 2 1002005 8001002004 0 0 200000 b00205014648\n"
+    "vpsrlvd 3 1001005 1001005 4001001004 0 0 0 200000 b10201014550\n"
+    "vpsrlvd 2 1001005 4001001004 0 0 200000 b00201014548\n"
+    "vpsrlvq 3 1001005 1001005 4001001004 0 0 0 200000 b10211014550\n"
+    "vpsrlvq 2 1001005 4001001004 0 0 200000 b00211014548\n"
+    "vpsrlvd 3 1002005 1002005 8001002004 0 0 0 200000 b10205014550\n"
+    "vpsrlvd 2 1002005 8001002004 0 0 200000 b00205014548\n"
+    "vpsrlvq 3 1002005 1002005 8001002004 0 0 0 200000 b10215014550\n"
+    "vpsrlvq 2 1002005 8001002004 0 0 200000 b00215014548\n"
+    "vgatherdpd 3 1001005 100020000c 1001005 0 0 0 200000 fcb20211019248\n"
+    "vgatherqpd 3 1001005 100020000c 1001005 0 0 0 200000 fcb20211019348\n"
+    "vgatherdpd 3 1002005 100020000c 1002005 0 0 0 200000 fcb20215019248\n"
+    "vgatherqpd 3 1002005 100040000c 1002005 0 0 0 200000 fdb20215019348\n"
+    "vgatherdps 3 1001005 80020000c 1001005 0 0 0 200000 fcb20201019248\n"
+    "vgatherqps 3 1001005 80020000c 1001005 0 0 0 200000 fcb20201019348\n"
+    "vgatherdps 3 1002005 80040000c 1002005 0 0 0 200000 fdb20205019248\n"
+    "vgatherqps 3 1001005 80040000c 1001005 0 0 0 200000 fdb20205019348\n"
+    "vpgatherdd 3 1001005 80020000c 1001005 0 0 0 200000 fcb20201019048\n"
+    "vpgatherqd 3 1001005 80020000c 1001005 0 0 0 200000 fcb20201019148\n"
+    "vpgatherdd 3 1002005 80040000c 1002005 0 0 0 200000 fdb20205019048\n"
+    "vpgatherqd 3 1001005 80040000c 1001005 0 0 0 200000 fdb20205019148\n"
+    "vpgatherdq 3 1001005 100020000c 1001005 0 0 0 200000 fcb20211019048\n"
+    "vpgatherqq 3 1001005 100020000c 1001005 0 0 0 200000 fcb20211019148\n"
+    "vpgatherdq 3 1002005 100020000c 1002005 0 0 0 200000 fcb20215019048\n"
+    "vpgatherqq 3 1002005 100040000c 1002005 0 0 0 200000 fdb20215019148\n"
+    "xabort 1 2 0 0 02c6f810\n"
+    "xabort 1 200000002 0 0 02c6f810\n"
+    "xbegin 1 2 0 0 d202c7f834\n"
+    "xbegin 1 40000000002 0 0 d202c7f834\n"
+    "xbegin 1 1000000002 0 8000 d302c7f834\n"
+    "xbegin 1 41000000002 0 8000 d302c7f834\n"
+    "xend 0 0 030f01d5\n"
+    "xtest 0 0 030f01d6\n"
+    "andn 3 800000105 800000105 800000104 0 0 0 200000 b1020001f250\n"
+    "andn 3 1000000105 1000000105 1000000104 0 0 0 208000 b1021001f250\n"
+    "bextr 3 800000105 800000104 800000105 0 0 0 200000 b2020001f748\n"
+    "bextr 3 1000000105 1000000104 1000000105 0 0 0 208000 b2021001f748\n"
+    "bextr 3 800000105 800000104 800000002 0 0 0 200000 b84a0001104822\n"
+    "bextr 3 1000000105 1000000104 800000002 0 0 0 208000 b84a1001104822\n"
+    "blci 2 800000105 800000104 0 0 200000 b0490001028e\n"
+    "blci 2 1000000105 1000000104 0 0 208000 b0491001028e\n"
+    "blcic 2 800000105 800000104 0 0 200000 b0490001018d\n"
+    "blcic 2 1000000105 1000000104 0 0 208000 b0491001018d\n"
+    "blsi 2 800000105 800000104 0 0 200000 b0020001f38b\n"
+    "blsi 2 1000000105 1000000104 0 0 208000 b0021001f38b\n"
+    "blsic 2 800000105 800000104 0 0 200000 b0490001018e\n"
+    "blsic 2 1000000105 1000000104 0 0 208000 b0491001018e\n"
+    "blcfill 2 800000105 800000104 0 0 200000 b04900010189\n"
+    "blcfill 2 1000000105 1000000104 0 0 208000 b04910010189\n"
+    "blsfill 2 800000105 800000104 0 0 200000 b0490001018a\n"
+    "blsfill 2 1000000105 1000000104 0 0 208000 b0491001018a\n"
+    "blcmsk 2 800000105 800000104 0 0 200000 b04900010289\n"
+    "blcmsk 2 1000000105 1000000104 0 0 208000 b04910010289\n"
+    "blsmsk 2 800000105 800000104 0 0 200000 b0020001f38a\n"
+    "blsmsk 2 1000000105 1000000104 0 0 208000 b0021001f38a\n"
+    "blsr 2 800000105 800000104 0 0 200000 b0020001f389\n"
+    "blsr 2 1000000105 1000000104 0 0 208000 b0021001f389\n"
+    "blcs 2 800000105 800000104 0 0 200000 b0490001018b\n"
+    "blcs 2 1000000105 1000000104 0 0 208000 b0491001018b\n"
+    "bzhi 3 800000105 800000104 800000105 0 0 0 200000 b2020001f548\n"
+    "bzhi 3 1000000105 1000000104 1000000105 0 0 0 208000 b2021001f548\n"
+    "mulx 3 800000105 800000105 800000104 0 0 0 200000 b1020301f650\n"
+    "mulx 3 1000000105 1000000105 1000000104 0 0 0 208000 b1021301f650\n"
+    "pdep 3 800000105 800000105 800000104 0 0 0 200000 b1020301f550\n"
+    "pdep 3 1000000105 1000000105 1000000104 0 0 0 208000 b1021301f550\n"
+    "pext 3 800000105 800000105 800000104 0 0 0 200000 b1020201f550\n"
+    "pext 3 1000000105 1000000105 1000000104 0 0 0 208000 b1021201f550\n"
+    "rorx 3 800000105 800000104 200000002 0 0 0 200000 b8030301f04812\n"
+    "rorx 3 1000000105 1000000104 200000002 0 0 0 208000 b8031301f04812\n"
+    "sarx 3 800000105 800000104 800000105 0 0 0 200000 b2020201f748\n"
+    "sarx 3 1000000105 1000000104 1000000105 0 0 0 208000 b2021201f748\n"
+    "shlx 3 800000105 800000104 800000105 0 0 0 200000 b2020101f748\n"
+    "shlx 3 1000000105 1000000104 1000000105 0 0 0 208000 b2021101f748\n"
+    "shrx 3 800000105 800000104 800000105 0 0 0 200000 b2020301f748\n"
+    "shrx 3 1000000105 1000000104 1000000105 0 0 0 208000 b2021301f748\n"
+    "tzcnt 2 400000105 400000104 0 0 0 d0db020fbc48\n"
+    "tzcnt 2 800000105 800000104 0 0 0 d1db020fbc48\n"
+    "tzcnt 2 1000000105 1000000104 0 0 8000 d4db020fbc48\n"
+    "tzmsk 2 800000105 800000104 0 0 200000 b0490001018c\n"
+    "tzmsk 2 1000000105 1000000104 0 0 208000 b0491001018c\n"
+    "t1mskc 2 800000105 800000104 0 0 200000 b0490001018f\n"
+    "t1mskc 2 1000000105 1000000104 0 0 208000 b0491001018f\n"
+    "prefetchwt1 1 20000000c 0 0 020f0d82\n"
+    "bndmk 2 10005 c 0 0 80000 db020f1b48\n"
+    "bndcl 2 10005 c 0 0 0 db020f1a48\n"
+    "bndcl 2 10005 1000000105 0 0 8000 d3db020f1a48\n"
+    "bndcu 2 10005 c 0 0 0 da020f1a48\n"
+    "bndcu 2 10005 1000000105 0 0 8000 d3da020f1a48\n"
+    "bndcn 2 10005 c 0 0 0 da020f1b48\n"
+    "bndcn 2 10005 1000000105 0 0 8000 d3da020f1b48\n"
+    "bndmov 2 10005 10005 0 0 0 f1020f1a48\n"
+    "bndmov 2 10005 c 0 0 0 f1020f1a48\n"
+    "bndmov 2 10005 10005 0 0 0 f1020f1b41\n"
+    "bndmov 2 c 10005 0 0 0 f1020f1b41\n"
+    "bndldx 2 10005 c 0 0 80000 020f1a48\n"
+    "bndldx 3 10005 c 1000000105 0 0 0 88000 020f1a0e48\n"
+    "bndstx 2 c 10005 0 0 80000 020f1b41\n"
+    "bndstx 3 c 1000000105 10005 0 0 0 88000 020f1b0d42\n"
+    "bndstx 3 c 10005 1000000105 0 0 0 88000 020f1b0e41\n"
+    "sha1msg1 2 1001005 4001001004 0 0 0 030f38c948\n"
+    "sha1msg2 2 1001005 4001001004 0 0 0 030f38ca48\n"
+    "sha1nexte 2 1001005 4001001004 0 0 0 030f38c848\n"
+    "sha1rnds4 3 1001005 4001001004 200000002 0 0 0 0 030f3acc4812\n"
+    "sha256msg1 2 1001005 4001001004 0 0 0 030f38cc48\n"
+    "sha256msg2 2 1001005 4001001004 0 0 0 030f38cd48\n"
+    "sha256rnds2 3 1001005 4001001004 1081005 0 0 0 0 030f38cb48\n"
+    "sha256rnds2 2 1001005 4001001004 0 0 0 030f38cb48\n"
+    "vsha512msg1 2 1002005 1001005 0 0 200000 b8020701cc48\n"
+    "vsha512msg2 2 1002005 1002005 0 0 200000 b8020701cd48\n"
+    "vsha512rnds2 3 1002005 1002005 1001005 0 0 0 200000 b1020701cb50\n"
+    "vsm3msg1 3 1001005 1001005 1001005 0 0 0 200000 b1020001da50\n"
+    "vsm3msg2 3 1001005 1001005 1001005 0 0 0 200000 b1020101da50\n"
+    "vsm3rnds2 4 1001005 1001005 1001005 200000002 0 0 0 0 200000 b1030101de5013\n"
+    "vsm4key4 3 1001005 1001005 4001001004 0 0 0 200000 b1020201da50\n"
+    "vsm4key4 3 1002005 1002005 4001002004 0 0 0 200000 b1020601da50\n"
+    "vsm4rnds4 3 1001005 1001005 4001001004 0 0 0 200000 b1020301da50\n"
+    "vsm4rnds4 3 1002005 1002005 4001002004 0 0 0 200000 b1020701da50\n"
+    "vbcstnebf16ps 2 1001005 40000000c 0 0 a00008 b8020201b148\n"
+    "vbcstnebf16ps 2 1002005 40000000c 0 0 a00008 b8020601b148\n"
+    "vbcstnesh2ps 2 1001005 40000000c 0 0 a00008 b8020101b148\n"
+    "vbcstnesh2ps 2 1002005 40000000c 0 0 a00008 b8020501b148\n"
+    "vcvtneebf162ps 2 1001005 400000000c 0 0 a04000 b8020201b048\n"
+    "vcvtneebf162ps 2 1002005 800000000c 0 0 a00080 b8020601b048\n"
+    "vcvtneeph2ps 2 1001005 400000000c 0 0 a04000 b8020101b048\n"
+    "vcvtneeph2ps 2 1002005 800000000c 0 0 a00080 b8020501b048\n"
+    "vcvtneobf162ps 2 1001005 400000000c 0 0 a04000 b8020301b048\n"
+    "vcvtneobf162ps 2 1002005 800000000c 0 0 a00080 b8020701b048\n"
+    "vcvtneoph2ps 2 1001005 400000000c 0 0 a04000 b8020001b048\n"
+    "vcvtneoph2ps 2 1002005 800000000c 0 0 a00080 b8020401b048\n"
+    "vcvtneps2bf16 2 1001005 4001001004 0 0 a04000 b80202017248\n"
+    "vcvtneps2bf16 2 1002005 8001002004 0 0 a00080 b80206017248\n"
+    "vpdpbssd 3 1001005 1001005 4001001004 0 0 0 a04000 b10203015050\n"
+    "vpdpbssd 3 1002005 1002005 8001002004 0 0 0 a00080 b10207015050\n"
+    "vpdpbssds 3 1001005 1001005 4001001004 0 0 0 a04000 b10203015150\n"
+    "vpdpbssds 3 1002005 1002005 8001002004 0 0 0 a00080 b10207015150\n"
+    "vpdpbsud 3 1001005 1001005 4001001004 0 0 0 a04000 b10202015050\n"
+    "vpdpbsud 3 1002005 1002005 8001002004 0 0 0 a00080 b10206015050\n"
+    "vpdpbsuds 3 1001005 1001005 4001001004 0 0 0 a04000 b10202015150\n"
+    "vpdpbsuds 3 1002005 1002005 8001002004 0 0 0 a00080 b10206015150\n"
+    "vpdpbuud 3 1001005 1001005 4001001004 0 0 0 a04000 b10200015050\n"
+    "vpdpbuud 3 1002005 1002005 8001002004 0 0 0 a00080 b10204015050\n"
+    "vpdpbuuds 3 1001005 1001005 4001001004 0 0 0 a04000 b10200015150\n"
+    "vpdpbuuds 3 1002005 1002005 8001002004 0 0 0 a00080 b10204015150\n"
+    "vpmadd52huq 3 1001005 1001005 4001001004 0 0 0 a04000 b1021101b550\n"
+    "vpmadd52huq 3 1002005 1002005 8001002004 0 0 0 a00080 b1021501b550\n"
+    "vpmadd52luq 3 1001005 1001005 4001001004 0 0 0 a04000 b1021101b450\n"
+    "vpmadd52luq 3 1002005 1002005 8001002004 0 0 0 a00080 b1021501b450\n"
+    "kaddb 3 8005 8005 8005 0 0 0 200000 b10105014a50\n"
+    "kaddd 3 8005 8005 8005 0 0 0 200000 b10115014a50\n"
+    "kaddq 3 8005 8005 8005 0 0 0 200000 b10114014a50\n"
+    "kaddw 3 8005 8005 8005 0 0 0 200000 b10104014a50\n"
+    "kandb 3 8005 8005 8005 0 0 0 200000 b10105014150\n"
+    "kandd 3 8005 8005 8005 0 0 0 200000 b10115014150\n"
+    "kandnb 3 8005 8005 8005 0 0 0 200000 b10105014250\n"
+    "kandnd 3 8005 8005 8005 0 0 0 200000 b10115014250\n"
+    "kandnq 3 8005 8005 8005 0 0 0 200000 b10114014250\n"
+    "kandnw 3 8005 8005 8005 0 0 0 200000 b10104014250\n"
+    "kandq 3 8005 8005 8005 0 0 0 200000 b10114014150\n"
+    "kandw 3 8005 8005 8005 0 0 0 200000 b10104014150\n"
+    "kmovb 2 8005 200008004 0 0 200000 b80101019048\n"
+    "kmovb 2 20000000c 8005 0 0 200000 b80101019141\n"
+    "kmovb 2 8005 800000105 0 0 200000 b80101019248\n"
+    "kmovb 2 8005 200000105 0 0 200000 b801010192d548\n"
+    "kmovb 2 800000105 8005 0 0 200000 b80101019348\n"
+    "kmovd 2 8005 800008004 0 0 200000 b80111019048\n"
+    "kmovd 2 80000000c 8005 0 0 200000 b80111019141\n"
+    "kmovd 2 8005 800000105 0 0 200000 b80103019248\n"
+    "kmovd 2 800000105 8005 0 0 200000 b80103019348\n"
+    "kmovq 2 8005 1000008004 0 0 200000 b80110019048\n"
+    "kmovq 2 100000000c 8005 0 0 200000 b80110019141\n"
+    "kmovq 2 8005 1000000105 0 0 200000 b80113019248\n"
+    "kmovq 2 1000000105 8005 0 0 200000 b80113019348\n"
+    "kmovw 2 8005 400008004 0 0 200000 b80100019048\n"
+    "kmovw 2 40000000c 8005 0 0 200000 b80100019141\n"
+    "kmovw 2 8005 800000105 0 0 200000 b80100019248\n"
+    "kmovw 2 8005 400000105 0 0 200000 b80100019248\n"
+    "kmovw 2 800000105 8005 0 0 200000 b80100019348\n"
+    "knotb 2 8005 8005 0 0 200000 b80101014448\n"
+    "knotd 2 8005 8005 0 0 200000 b80111014448\n"
+    "knotq 2 8005 8005 0 0 200000 b80110014448\n"
+    "knotw 2 8005 8005 0 0 200000 b80100014448\n"
+    "korb 3 8005 8005 8005 0 0 0 200000 b10105014550\n"
+    "kord 3 8005 8005 8005 0 0 0 200000 b10115014550\n"
+    "korq 3 8005 8005 8005 0 0 0 200000 b10114014550\n"
+    "korw 3 8005 8005 8005 0 0 0 200000 b10104014550\n"
+    "kortestb 2 8005 8005 0 0 200000 b80101019848\n"
+    "kortestd 2 8005 8005 0 0 200000 b80111019848\n"
+    "kortestq 2 8005 8005 0 0 200000 b80110019848\n"
+    "kortestw 2 8005 8005 0 0 200000 b80100019848\n"
+    "kshiftlb 3 8005 8005 200000002 0 0 0 200000 b8030101324812\n"
+    "kshiftld 3 8005 8005 200000002 0 0 0 200000 b8030101334812\n"
+    "kshiftlq 3 8005 8005 200000002 0 0 0 200000 b8031101334812\n"
+    "kshiftlw 3 8005 8005 200000002 0 0 0 200000 b8031101324812\n"
+    "kshiftrb 3 8005 8005 200000002 0 0 0 200000 b8030101304812\n"
+    "kshiftrd 3 8005 8005 200000002 0 0 0 200000 b8030101314812\n"
+    "kshiftrq 3 8005 8005 200000002 0 0 0 200000 b8031101314812\n"
+    "kshiftrw 3 8005 8005 200000002 0 0 0 200000 b8031101304812\n"
+    "ktestb 2 8005 8005 0 0 200000 b80101019948\n"
+    "ktestd 2 8005 8005 0 0 200000 b80111019948\n"
+    "ktestq 2 8005 8005 0 0 200000 b80110019948\n"
+    "ktestw 2 8005 8005 0 0 200000 b80100019948\n"
+    "kunpckbw 3 8005 8005 8005 0 0 0 200000 b10105014b50\n"
+    "kunpckdq 3 8005 8005 8005 0 0 0 200000 b10114014b50\n"
+    "kunpckwd 3 8005 8005 8005 0 0 0 200000 b10104014b50\n"
+    "kxnorb 3 8005 8005 8005 0 0 0 200000 b10105014650\n"
+    "kxnord 3 8005 8005 8005 0 0 0 200000 b10115014650\n"
+    "kxnorq 3 8005 8005 8005 0 0 0 200000 b10114014650\n"
+    "kxnorw 3 8005 8005 8005 0 0 0 200000 b10104014650\n"
+    "kxorb 3 8005 8005 8005 0 0 0 200000 b10105014750\n"
+    "kxord 3 8005 8005 8005 0 0 0 200000 b10115014750\n"
+    "kxorq 3 8005 8005 8005 0 0 0 200000 b10114014750\n"
+    "kxorw 3 8005 8005 8005 0 0 0 200000 b10104014750\n"
+    "kadd 3 200008005 8005 8005 0 0 0 200001 b10105014a50\n"
+    "kadd 3 800008005 8005 8005 0 0 0 200001 b10115014a50\n"
+    "kadd 3 1000008005 8005 8005 0 0 0 200001 b10114014a50\n"
+    "kadd 3 400008005 8005 8005 0 0 0 200001 b10104014a50\n"
+    "kand 3 200008005 8005 8005 0 0 0 200001 b10105014150\n"
+    "kand 3 800008005 8005 8005 0 0 0 200001 b10115014150\n"
+    "kandn 3 1000008005 8005 8005 0 0 0 200001 b10105014250\n"
+    "kandn 3 400008005 8005 8005 0 0 0 200001 b10115014250\n"
+    "kandn 3 200008005 8005 8005 0 0 0 200001 b10114014250\n"
+    "kandn 3 800008005 8005 8005 0 0 0 200001 b10104014250\n"
+    "kand 3 1000008005 8005 8005 0 0 0 200001 b10114014150\n"
+    "kand 3 400008005 8005 8005 0 0 0 200001 b10104014150\n"
+    "kmov 2 200008005 200008004 0 0 200001 b80101019048\n"
+    "kmov 2 20000000c 200008005 0 0 200005 b80101019141\n"
+    "kmov 2 200008005 800000105 0 0 204000 b80101019248\n"
+    "kmov 2 200008005 200000105 0 0 200001 b80101019248\n"
+    "kmov 2 800000105 200008005 0 0 204000 b80101019348\n"
+    "kmov 2 800008005 800008004 0 0 200001 b80111019048\n"
+    "kmov 2 80000000c 800008005 0 0 200001 b80111019141\n"
+    "kmov 2 800008005 800000105 0 0 200001 b80103019248\n"
+    "kmov 2 800000105 800008005 0 0 200001 b80103019348\n"
+    "kmov 2 1000008005 1000008004 0 0 200001 b80110019048\n"
+    "kmov 2 100000000c 1000008005 0 0 200001 b80110019141\n"
+    "kmov 2 1000008005 1000000105 0 0 200001 b80113019248\n"
+    "kmov 2 1000000105 1000008005 0 0 200001 b80113019348\n"
+    "kmov 2 400008005 400008004 0 0 200001 b80100019048\n"
+    "kmov 2 40000000c 400008005 0 0 200001 b80100019141\n"
+    "kmov 2 400008005 800000105 0 0 204000 b80100019248\n"
+    "kmov 2 800000105 400008005 0 0 204000 b80100019348\n"
+    "kmov 2 400008005 800000105 0 0 204000 b80100019248\n"
+    "kmov 2 400008005 400000105 0 0 200001 b80100019248\n"
+    "knot 2 200008005 200008005 0 0 200001 b80101014448\n"
+    "knot 2 800008005 800008005 0 0 200001 b80111014448\n"
+    "knot 2 1000008005 1000008005 0 0 200001 b80110014448\n"
+    "knot 2 400008005 400008005 0 0 200001 b80100014448\n"
+    "kor 3 200008005 8005 8005 0 0 0 200001 b10105014550\n"
+    "kor 3 800008005 8005 8005 0 0 0 200001 b10115014550\n"
+    "kor 3 1000008005 8005 8005 0 0 0 200001 b10114014550\n"
+    "kor 3 400008005 8005 8005 0 0 0 200001 b10104014550\n"
+    "kortest 2 200008005 8005 0 0 200001 b80101019848\n"
+    "kortest 2 800008005 8005 0 0 200001 b80111019848\n"
+    "kortest 2 1000008005 8005 0 0 200001 b80110019848\n"
+    "kortest 2 400008005 8005 0 0 200001 b80100019848\n"
+    "kshiftl 3 200008005 8005 200000002 0 0 0 200002 b8030101324812\n"
+    "kshiftl 3 800008005 8005 200000002 0 0 0 200002 b8030101334812\n"
+    "kshiftl 3 1000008005 8005 200000002 0 0 0 200002 b8031101334812\n"
+    "kshiftl 3 400008005 8005 200000002 0 0 0 200002 b8031101324812\n"
+    "kshiftr 3 200008005 8005 200000002 0 0 0 200002 b8030101304812\n"
+    "kshiftr 3 800008005 8005 200000002 0 0 0 200002 b8030101314812\n"
+    "kshiftr 3 1000008005 8005 200000002 0 0 0 200002 b8031101314812\n"
+    "kshiftr 3 400008005 8005 200000002 0 0 0 200002 b8031101304812\n"
+    "ktest 2 200008005 8005 0 0 200001 b80101019948\n"
+    "ktest 2 800008005 8005 0 0 200001 b80111019948\n"
+    "ktest 2 1000008005 8005 0 0 200001 b80110019948\n"
+    "ktest 2 400008005 8005 0 0 200001 b80100019948\n"
+    "kunpck 3 400008005 200008005 200008005 0 0 0 200000 b10105014b50\n"
+    "kunpck 3 1000008005 800008005 800008005 0 0 0 200000 b10114014b50\n"
+    "kunpck 3 800008005 400008005 400008005 0 0 0 200000 b10104014b50\n"
+    "kxnor 3 200008005 8005 8005 0 0 0 200001 b10105014650\n"
+    "kxnor 3 800008005 8005 8005 0 0 0 200001 b10115014650\n"
+    "kxnor 3 1000008005 8005 8005 0 0 0 200001 b10114014650\n"
+    "kxnor 3 400008005 8005 8005 0 0 0 200001 b10104014650\n"
+    "kxor 3 200008005 8005 8005 0 0 0 200001 b10105014750\n"
+    "kxor 3 800008005 8005 8005 0 0 0 200001 b10115014750\n"
+    "kxor 3 1000008005 8005 8005 0 0 0 200001 b10114014750\n"
+    "kxor 3 400008005 8005 8005 0 0 0 200001 b10104014750\n"
+    "vaddpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015850\n"
+    "vaddpd 2 1005 4000001004 1f 820 400000 a08111c1015848\n"
+    "vaddpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015850\n"
+    "vaddpd 2 2005 8000002004 1f 820 400000 a08115c1015848\n"
+    "vaddpd 3 4005 4005 10000004004 1f 0 860 400000 a18119c1015850\n"
+    "vaddpd 2 4005 10000004004 1f 860 400000 a08119c1015848\n"
+    "vaddps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015850\n"
+    "vaddps 2 1005 4000001004 1f 420 400000 a08100c1015848\n"
+    "vaddps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015850\n"
+    "vaddps 2 2005 8000002004 1f 420 400000 a08104c1015848\n"
+    "vaddps 3 4005 4005 10000004004 1f 0 460 400000 a18108c1015850\n"
+    "vaddps 2 4005 10000004004 1f 460 400000 a08108c1015848\n"
+    "vaddsd 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015850\n"
+    "vaddsd 2 1005 1000001004 1f 40 400000 a08113c6015848\n"
+    "vaddss 3 1005 1005 800001004 1f 0 40 400000 a18102c6015850\n"
+    "vaddss 2 1005 800001004 1f 40 400000 a08102c6015848\n"
+    "valignd 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101035013\n"
+    "valignd 3 1005 4000001004 200000002 1f 420 0 400000 a08301c101034812\n"
+    "valignd 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101035013\n"
+    "valignd 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101034812\n"
+    "valignd 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101035013\n"
+    "valignd 3 4005 10000004004 200000002 1f 420 0 400000 a08309c101034812\n"
+    "valignq 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101035013\n"
+    "valignq 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101034812\n"
+    "valignq 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101035013\n"
+    "valignq 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101034812\n"
+    "valignq 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101035013\n"
+    "valignq 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101034812\n"
+    "vandnpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015550\n"
+    "vandnpd 2 1005 4000001004 1f 820 400000 a08111c1015548\n"
+    "vandnpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015550\n"
+    "vandnpd 2 2005 8000002004 1f 820 400000 a08115c1015548\n"
+    "vandnpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1015550\n"
+    "vandnpd 2 4005 10000004004 1f 820 400000 a08119c1015548\n"
+    "vandnps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015550\n"
+    "vandnps 2 1005 4000001004 1f 420 400000 a08100c1015548\n"
+    "vandnps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015550\n"
+    "vandnps 2 2005 8000002004 1f 420 400000 a08104c1015548\n"
+    "vandnps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1015550\n"
+    "vandnps 2 4005 10000004004 1f 420 400000 a08108c1015548\n"
+    "vandpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015450\n"
+    "vandpd 2 1005 4000001004 1f 820 400000 a08111c1015448\n"
+    "vandpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015450\n"
+    "vandpd 2 2005 8000002004 1f 820 400000 a08115c1015448\n"
+    "vandpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1015450\n"
+    "vandpd 2 4005 10000004004 1f 820 400000 a08119c1015448\n"
+    "vandps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015450\n"
+    "vandps 2 1005 4000001004 1f 420 400000 a08100c1015448\n"
+    "vandps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015450\n"
+    "vandps 2 2005 8000002004 1f 420 400000 a08104c1015448\n"
+    "vandps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1015450\n"
+    "vandps 2 4005 10000004004 1f 420 400000 a08108c1015448\n"
+    "vblendmpd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1016550\n"
+    "vblendmpd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1016550\n"
+    "vblendmpd 3 4005 4005 10000004004 1f 0 820 400000 a18219c1016550\n"
+    "vblendmps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1016550\n"
+    "vblendmps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1016550\n"
+    "vblendmps 3 4005 4005 10000004004 1f 0 420 400000 a18209c1016550\n"
+    "vbroadcastf32x2 2 2005 1000001004 1f 0 400000 a88205c9011948\n"
+    "vbroadcastf32x2 2 4005 1000001004 1f 0 400000 a88209c9011948\n"
+    "vbroadcastf32x4 2 2005 400000000c 1f 0 400000 a88205ca011a48\n"
+    "vbroadcastf32x4 2 4005 400000000c 1f 0 400000 a88209ca011a48\n"
+    "vbroadcastf32x8 2 4005 800000000c 1f 0 400000 a88209cb011b48\n"
+    "vbroadcastf64x2 2 2005 400000000c 1f 0 400000 a88215c9011a48\n"
+    "vbroadcastf64x2 2 4005 400000000c 1f 0 400000 a88219c9011a48\n"
+    "vbroadcastf64x4 2 4005 800000000c 1f 0 400000 a88219ca011b48\n"
+    "vbroadcasti32x2 2 1005 1000001004 1f 0 400000 a88201c9015948\n"
+    "vbroadcasti32x2 2 2005 1000001004 1f 0 400000 a88205c9015948\n"
+    "vbroadcasti32x2 2 4005 1000001004 1f 0 400000 a88209c9015948\n"
+    "vbroadcasti32x4 2 2005 400000000c 1f 0 400000 a88205ca015a48\n"
+    "vbroadcasti32x4 2 4005 400000000c 1f 0 400000 a88209ca015a48\n"
+    "vbroadcasti32x8 2 4005 800000000c 1f 0 400000 a88209cb015b48\n"
+    "vbroadcasti64x2 2 2005 400000000c 1f 0 400000 a88215c9015a48\n"
+    "vbroadcasti64x2 2 4005 400000000c 1f 0 400000 a88219c9015a48\n"
+    "vbroadcasti64x4 2 4005 800000000c 1f 0 400000 a88219ca015b48\n"
+    "vbroadcastsd 2 2005 100000000c 1f 0 400000 a88215c6011948\n"
+    "vbroadcastsd 2 4005 100000000c 1f 0 400000 a88219c6011948\n"
+    "vbroadcastsd 2 2005 1005 1f 0 400000 a88215c0011948\n"
+    "vbroadcastsd 2 4005 1005 1f 0 400000 a88219c0011948\n"
+    "vbroadcastss 2 1005 80000000c 1f 0 400000 a88201c6011848\n"
+    "vbroadcastss 2 2005 80000000c 1f 0 400000 a88205c6011848\n"
+    "vbroadcastss 2 4005 80000000c 1f 0 400000 a88209c6011848\n"
+    "vbroadcastss 2 1005 1005 1f 0 400000 a88201c0011848\n"
+    "vbroadcastss 2 2005 1005 1f 0 400000 a88205c0011848\n"
+    "vbroadcastss 2 4005 1005 1f 0 400000 a88209c0011848\n"
+    "vcmpeqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500100\n"
+    "vcmpeqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500100\n"
+    "vcmpeqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500100\n"
+    "vcmpeqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500100\n"
+    "vcmpeqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500100\n"
+    "vcmpeqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500100\n"
+    "vcmpeqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500100\n"
+    "vcmpeqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500100\n"
+    "vcmpeq_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500100\n"
+    "vcmpeq_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500100\n"
+    "vcmpeq_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500100\n"
+    "vcmpeq_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500100\n"
+    "vcmpeq_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500100\n"
+    "vcmpeq_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500100\n"
+    "vcmpeq_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500100\n"
+    "vcmpeq_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500100\n"
+    "vcmpltpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500101\n"
+    "vcmpltpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500101\n"
+    "vcmpltpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500101\n"
+    "vcmpltps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500101\n"
+    "vcmpltps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500101\n"
+    "vcmpltps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500101\n"
+    "vcmpltsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500101\n"
+    "vcmpltss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500101\n"
+    "vcmplt_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500101\n"
+    "vcmplt_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500101\n"
+    "vcmplt_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500101\n"
+    "vcmplt_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500101\n"
+    "vcmplt_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500101\n"
+    "vcmplt_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500101\n"
+    "vcmplt_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500101\n"
+    "vcmplt_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500101\n"
+    "vcmplepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500102\n"
+    "vcmplepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500102\n"
+    "vcmplepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500102\n"
+    "vcmpleps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500102\n"
+    "vcmpleps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500102\n"
+    "vcmpleps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500102\n"
+    "vcmplesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500102\n"
+    "vcmpless 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500102\n"
+    "vcmple_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500102\n"
+    "vcmple_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500102\n"
+    "vcmple_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500102\n"
+    "vcmple_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500102\n"
+    "vcmple_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500102\n"
+    "vcmple_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500102\n"
+    "vcmple_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500102\n"
+    "vcmple_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500102\n"
+    "vcmpunordpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500103\n"
+    "vcmpunordpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500103\n"
+    "vcmpunordpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500103\n"
+    "vcmpunordps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500103\n"
+    "vcmpunordps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500103\n"
+    "vcmpunordps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500103\n"
+    "vcmpunordsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500103\n"
+    "vcmpunordss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500103\n"
+    "vcmpunord_qpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500103\n"
+    "vcmpunord_qpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500103\n"
+    "vcmpunord_qpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500103\n"
+    "vcmpunord_qps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500103\n"
+    "vcmpunord_qps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500103\n"
+    "vcmpunord_qps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500103\n"
+    "vcmpunord_qsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500103\n"
+    "vcmpunord_qss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500103\n"
+    "vcmpneqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500104\n"
+    "vcmpneqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500104\n"
+    "vcmpneqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500104\n"
+    "vcmpneqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500104\n"
+    "vcmpneqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500104\n"
+    "vcmpneqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500104\n"
+    "vcmpneqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500104\n"
+    "vcmpneqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500104\n"
+    "vcmpneq_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500104\n"
+    "vcmpneq_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500104\n"
+    "vcmpneq_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500104\n"
+    "vcmpneq_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500104\n"
+    "vcmpneq_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500104\n"
+    "vcmpneq_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500104\n"
+    "vcmpneq_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500104\n"
+    "vcmpneq_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500104\n"
+    "vcmpnltpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500105\n"
+    "vcmpnltpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500105\n"
+    "vcmpnltpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500105\n"
+    "vcmpnltps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500105\n"
+    "vcmpnltps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500105\n"
+    "vcmpnltps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500105\n"
+    "vcmpnltsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500105\n"
+    "vcmpnltss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500105\n"
+    "vcmpnlt_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500105\n"
+    "vcmpnlt_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500105\n"
+    "vcmpnlt_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500105\n"
+    "vcmpnlt_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500105\n"
+    "vcmpnlt_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500105\n"
+    "vcmpnlt_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500105\n"
+    "vcmpnlt_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500105\n"
+    "vcmpnlt_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500105\n"
+    "vcmpnlepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500106\n"
+    "vcmpnlepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500106\n"
+    "vcmpnlepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500106\n"
+    "vcmpnleps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500106\n"
+    "vcmpnleps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500106\n"
+    "vcmpnleps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500106\n"
+    "vcmpnlesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500106\n"
+    "vcmpnless 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500106\n"
+    "vcmpnle_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500106\n"
+    "vcmpnle_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500106\n"
+    "vcmpnle_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500106\n"
+    "vcmpnle_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500106\n"
+    "vcmpnle_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500106\n"
+    "vcmpnle_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500106\n"
+    "vcmpnle_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500106\n"
+    "vcmpnle_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500106\n"
+    "vcmpordpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500107\n"
+    "vcmpordpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500107\n"
+    "vcmpordpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500107\n"
+    "vcmpordps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500107\n"
+    "vcmpordps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500107\n"
+    "vcmpordps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500107\n"
+    "vcmpordsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500107\n"
+    "vcmpordss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500107\n"
+    "vcmpord_qpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500107\n"
+    "vcmpord_qpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500107\n"
+    "vcmpord_qpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500107\n"
+    "vcmpord_qps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500107\n"
+    "vcmpord_qps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500107\n"
+    "vcmpord_qps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500107\n"
+    "vcmpord_qsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500107\n"
+    "vcmpord_qss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500107\n"
+    "vcmpeq_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500108\n"
+    "vcmpeq_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500108\n"
+    "vcmpeq_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500108\n"
+    "vcmpeq_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500108\n"
+    "vcmpeq_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500108\n"
+    "vcmpeq_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500108\n"
+    "vcmpeq_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500108\n"
+    "vcmpeq_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500108\n"
+    "vcmpngepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500109\n"
+    "vcmpngepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500109\n"
+    "vcmpngepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500109\n"
+    "vcmpngeps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500109\n"
+    "vcmpngeps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500109\n"
+    "vcmpngeps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500109\n"
+    "vcmpngesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500109\n"
+    "vcmpngess 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500109\n"
+    "vcmpnge_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500109\n"
+    "vcmpnge_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500109\n"
+    "vcmpnge_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500109\n"
+    "vcmpnge_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500109\n"
+    "vcmpnge_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500109\n"
+    "vcmpnge_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500109\n"
+    "vcmpnge_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500109\n"
+    "vcmpnge_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500109\n"
+    "vcmpngtpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010a\n"
+    "vcmpngtpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010a\n"
+    "vcmpngtpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010a\n"
+    "vcmpngtps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010a\n"
+    "vcmpngtps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010a\n"
+    "vcmpngtps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010a\n"
+    "vcmpngtsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010a\n"
+    "vcmpngtss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010a\n"
+    "vcmpngt_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010a\n"
+    "vcmpngt_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010a\n"
+    "vcmpngt_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010a\n"
+    "vcmpngt_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010a\n"
+    "vcmpngt_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010a\n"
+    "vcmpngt_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010a\n"
+    "vcmpngt_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010a\n"
+    "vcmpngt_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010a\n"
+    "vcmpfalsepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010b\n"
+    "vcmpfalsepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010b\n"
+    "vcmpfalsepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010b\n"
+    "vcmpfalseps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010b\n"
+    "vcmpfalseps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010b\n"
+    "vcmpfalseps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010b\n"
+    "vcmpfalsesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010b\n"
+    "vcmpfalsess 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010b\n"
+    "vcmpfalse_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010b\n"
+    "vcmpfalse_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010b\n"
+    "vcmpfalse_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010b\n"
+    "vcmpfalse_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010b\n"
+    "vcmpfalse_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010b\n"
+    "vcmpfalse_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010b\n"
+    "vcmpfalse_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010b\n"
+    "vcmpfalse_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010b\n"
+    "vcmpneq_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010c\n"
+    "vcmpneq_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010c\n"
+    "vcmpneq_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010c\n"
+    "vcmpneq_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010c\n"
+    "vcmpneq_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010c\n"
+    "vcmpneq_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010c\n"
+    "vcmpneq_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010c\n"
+    "vcmpneq_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010c\n"
+    "vcmpgepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010d\n"
+    "vcmpgepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010d\n"
+    "vcmpgepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010d\n"
+    "vcmpgeps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010d\n"
+    "vcmpgeps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010d\n"
+    "vcmpgeps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010d\n"
+    "vcmpgesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010d\n"
+    "vcmpgess 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010d\n"
+    "vcmpge_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010d\n"
+    "vcmpge_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010d\n"
+    "vcmpge_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010d\n"
+    "vcmpge_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010d\n"
+    "vcmpge_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010d\n"
+    "vcmpge_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010d\n"
+    "vcmpge_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010d\n"
+    "vcmpge_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010d\n"
+    "vcmpgtpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010e\n"
+    "vcmpgtpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010e\n"
+    "vcmpgtpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010e\n"
+    "vcmpgtps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010e\n"
+    "vcmpgtps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010e\n"
+    "vcmpgtps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010e\n"
+    "vcmpgtsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010e\n"
+    "vcmpgtss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010e\n"
+    "vcmpgt_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010e\n"
+    "vcmpgt_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010e\n"
+    "vcmpgt_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010e\n"
+    "vcmpgt_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010e\n"
+    "vcmpgt_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010e\n"
+    "vcmpgt_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010e\n"
+    "vcmpgt_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010e\n"
+    "vcmpgt_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010e\n"
+    "vcmptruepd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010f\n"
+    "vcmptruepd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010f\n"
+    "vcmptruepd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010f\n"
+    "vcmptrueps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010f\n"
+    "vcmptrueps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010f\n"
+    "vcmptrueps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010f\n"
+    "vcmptruesd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010f\n"
+    "vcmptruess 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010f\n"
+    "vcmptrue_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250010f\n"
+    "vcmptrue_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250010f\n"
+    "vcmptrue_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250010f\n"
+    "vcmptrue_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250010f\n"
+    "vcmptrue_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250010f\n"
+    "vcmptrue_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250010f\n"
+    "vcmptrue_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250010f\n"
+    "vcmptrue_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250010f\n"
+    "vcmpeq_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500110\n"
+    "vcmpeq_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500110\n"
+    "vcmpeq_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500110\n"
+    "vcmpeq_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500110\n"
+    "vcmpeq_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500110\n"
+    "vcmpeq_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500110\n"
+    "vcmpeq_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500110\n"
+    "vcmpeq_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500110\n"
+    "vcmplt_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500111\n"
+    "vcmplt_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500111\n"
+    "vcmplt_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500111\n"
+    "vcmplt_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500111\n"
+    "vcmplt_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500111\n"
+    "vcmplt_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500111\n"
+    "vcmplt_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500111\n"
+    "vcmplt_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500111\n"
+    "vcmple_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500112\n"
+    "vcmple_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500112\n"
+    "vcmple_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500112\n"
+    "vcmple_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500112\n"
+    "vcmple_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500112\n"
+    "vcmple_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500112\n"
+    "vcmple_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500112\n"
+    "vcmple_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500112\n"
+    "vcmpunord_spd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500113\n"
+    "vcmpunord_spd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500113\n"
+    "vcmpunord_spd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500113\n"
+    "vcmpunord_sps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500113\n"
+    "vcmpunord_sps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500113\n"
+    "vcmpunord_sps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500113\n"
+    "vcmpunord_ssd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500113\n"
+    "vcmpunord_sss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500113\n"
+    "vcmpneq_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500114\n"
+    "vcmpneq_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500114\n"
+    "vcmpneq_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500114\n"
+    "vcmpneq_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500114\n"
+    "vcmpneq_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500114\n"
+    "vcmpneq_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500114\n"
+    "vcmpneq_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500114\n"
+    "vcmpneq_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500114\n"
+    "vcmpnlt_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500115\n"
+    "vcmpnlt_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500115\n"
+    "vcmpnlt_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500115\n"
+    "vcmpnlt_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500115\n"
+    "vcmpnlt_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500115\n"
+    "vcmpnlt_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500115\n"
+    "vcmpnlt_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500115\n"
+    "vcmpnlt_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500115\n"
+    "vcmpnle_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500116\n"
+    "vcmpnle_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500116\n"
+    "vcmpnle_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500116\n"
+    "vcmpnle_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500116\n"
+    "vcmpnle_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500116\n"
+    "vcmpnle_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500116\n"
+    "vcmpnle_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500116\n"
+    "vcmpnle_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500116\n"
+    "vcmpord_spd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500117\n"
+    "vcmpord_spd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500117\n"
+    "vcmpord_spd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500117\n"
+    "vcmpord_sps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500117\n"
+    "vcmpord_sps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500117\n"
+    "vcmpord_sps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500117\n"
+    "vcmpord_ssd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500117\n"
+    "vcmpord_sss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500117\n"
+    "vcmpeq_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500118\n"
+    "vcmpeq_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500118\n"
+    "vcmpeq_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500118\n"
+    "vcmpeq_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500118\n"
+    "vcmpeq_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500118\n"
+    "vcmpeq_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500118\n"
+    "vcmpeq_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500118\n"
+    "vcmpeq_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500118\n"
+    "vcmpnge_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c2500119\n"
+    "vcmpnge_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c2500119\n"
+    "vcmpnge_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c2500119\n"
+    "vcmpnge_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c2500119\n"
+    "vcmpnge_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c2500119\n"
+    "vcmpnge_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c2500119\n"
+    "vcmpnge_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c2500119\n"
+    "vcmpnge_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c2500119\n"
+    "vcmpngt_uqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011a\n"
+    "vcmpngt_uqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011a\n"
+    "vcmpngt_uqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011a\n"
+    "vcmpngt_uqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011a\n"
+    "vcmpngt_uqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011a\n"
+    "vcmpngt_uqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011a\n"
+    "vcmpngt_uqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011a\n"
+    "vcmpngt_uqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011a\n"
+    "vcmpfalse_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011b\n"
+    "vcmpfalse_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011b\n"
+    "vcmpfalse_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011b\n"
+    "vcmpfalse_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011b\n"
+    "vcmpfalse_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011b\n"
+    "vcmpfalse_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011b\n"
+    "vcmpfalse_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011b\n"
+    "vcmpfalse_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011b\n"
+    "vcmpneq_ospd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011c\n"
+    "vcmpneq_ospd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011c\n"
+    "vcmpneq_ospd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011c\n"
+    "vcmpneq_osps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011c\n"
+    "vcmpneq_osps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011c\n"
+    "vcmpneq_osps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011c\n"
+    "vcmpneq_ossd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011c\n"
+    "vcmpneq_osss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011c\n"
+    "vcmpge_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011d\n"
+    "vcmpge_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011d\n"
+    "vcmpge_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011d\n"
+    "vcmpge_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011d\n"
+    "vcmpge_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011d\n"
+    "vcmpge_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011d\n"
+    "vcmpge_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011d\n"
+    "vcmpge_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011d\n"
+    "vcmpgt_oqpd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011e\n"
+    "vcmpgt_oqpd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011e\n"
+    "vcmpgt_oqpd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011e\n"
+    "vcmpgt_oqps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011e\n"
+    "vcmpgt_oqps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011e\n"
+    "vcmpgt_oqps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011e\n"
+    "vcmpgt_oqsd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011e\n"
+    "vcmpgt_oqss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011e\n"
+    "vcmptrue_uspd 3 8005 1005 4000001004 f 0 820 400000 a18111c101c250011f\n"
+    "vcmptrue_uspd 3 8005 2005 8000002004 f 0 820 400000 a18115c101c250011f\n"
+    "vcmptrue_uspd 3 8005 4005 10000004004 f 0 8a0 400000 a18119c101c250011f\n"
+    "vcmptrue_usps 3 8005 1005 4000001004 f 0 420 400000 a18100c101c250011f\n"
+    "vcmptrue_usps 3 8005 2005 8000002004 f 0 420 400000 a18104c101c250011f\n"
+    "vcmptrue_usps 3 8005 4005 10000004004 f 0 4a0 400000 a18108c101c250011f\n"
+    "vcmptrue_ussd 3 8005 1005 1000001004 f 0 80 400000 a18113c601c250011f\n"
+    "vcmptrue_usss 3 8005 1005 800001004 f 0 80 400000 a18102c601c250011f\n"
+    "vcmppd 4 8005 1005 4000001004 200000002 f 0 820 0 400000 a18111c101c25013\n"
+    "vcmppd 4 8005 2005 8000002004 200000002 f 0 820 0 400000 a18115c101c25013\n"
+    "vcmppd 4 8005 4005 10000004004 200000002 f 0 8a0 0 400000 a18119c101c25013\n"
+    "vcmpps 4 8005 1005 4000001004 200000002 f 0 420 0 400000 a18100c101c25013\n"
+    "vcmpps 4 8005 2005 8000002004 200000002 f 0 420 0 400000 a18104c101c25013\n"
+    "vcmpps 4 8005 4005 10000004004 200000002 f 0 4a0 0 400000 a18108c101c25013\n"
+    "vcmpsd 4 8005 1005 1000001004 200000002 f 0 80 0 400000 a18113c601c25013\n"
+    "vcmpss 4 8005 1005 800001004 200000002 f 0 80 0 400000 a18102c601c25013\n"
+    "vcomisd 2 1005 1000001004 0 80 400000 a88111c6012f48\n"
+    "vcomiss 2 1005 800001004 0 80 400000 a88100c6012f48\n"
+    "vcompresspd 2 400000000c 1005 f 0 400000 a88211c6018a41\n"
+    "vcompresspd 2 800000000c 2005 f 0 400000 a88215c6018a41\n"
+    "vcompresspd 2 1000000000c 4005 f 0 400000 a88219c6018a41\n"
+    "vcompresspd 2 1005 1005 1f 0 400000 a88211c0018a41\n"
+    "vcompresspd 2 2005 2005 1f 0 400000 a88215c0018a41\n"
+    "vcompresspd 2 4005 4005 1f 0 400000 a88219c0018a41\n"
+    "vcompressps 2 400000000c 1005 f 0 400000 a88201c6018a41\n"
+    "vcompressps 2 800000000c 2005 f 0 400000 a88205c6018a41\n"
+    "vcompressps 2 1000000000c 4005 f 0 400000 a88209c6018a41\n"
+    "vcompressps 2 1005 1005 1f 0 400000 a88201c0018a41\n"
+    "vcompressps 2 2005 2005 1f 0 400000 a88205c0018a41\n"
+    "vcompressps 2 4005 4005 1f 0 400000 a88209c0018a41\n"
+    "vcvtdq2pd 2 1005 1000001004 1f 420 400000 a88102c201e648\n"
+    "vcvtdq2pd 2 2005 4000001004 1f 420 400000 a88106c201e648\n"
+    "vcvtdq2pd 2 4005 8000002004 1f 460 400000 a8810ac201e648\n"
+    "vcvtdq2ps 2 1005 4000001004 1f 420 400000 a88100c1015b48\n"
+    "vcvtdq2ps 2 2005 8000002004 1f 420 400000 a88104c1015b48\n"
+    "vcvtdq2ps 2 4005 10000004004 1f 460 400000 a88108c1015b48\n"
+    "vcvtpd2dq 2 1005 4000001004 1f 820 400000 a88113c101e648\n"
+    "vcvtpd2dq 2 1005 8000002004 1f 820 400000 a88117c101e648\n"
+    "vcvtpd2dq 2 2005 10000004004 1f 860 400000 a8811bc101e648\n"
+    "vcvtpd2ps 2 1005 4000001004 1f 820 400000 a88111c1015a48\n"
+    "vcvtpd2ps 2 1005 8000002004 1f 820 400000 a88115c1015a48\n"
+    "vcvtpd2ps 2 2005 10000004004 1f 860 400000 a88119c1015a48\n"
+    "vcvtpd2qq 2 1005 4000001004 1f 820 400000 a88111c1017b48\n"
+    "vcvtpd2qq 2 2005 8000002004 1f 820 400000 a88115c1017b48\n"
+    "vcvtpd2qq 2 4005 10000004004 1f 860 400000 a88119c1017b48\n"
+    "vcvtpd2udq 2 1005 4000001004 1f 820 400000 a88110c1017948\n"
+    "vcvtpd2udq 2 1005 8000002004 1f 820 400000 a88114c1017948\n"
+    "vcvtpd2udq 2 2005 10000004004 1f 860 400000 a88118c1017948\n"
+    "vcvtpd2uqq 2 1005 4000001004 1f 820 400000 a88111c1017948\n"
+    "vcvtpd2uqq 2 2005 8000002004 1f 820 400000 a88115c1017948\n"
+    "vcvtpd2uqq 2 4005 10000004004 1f 860 400000 a88119c1017948\n"
+    "vcvtph2ps 2 1005 1000001004 1f 0 400000 a88201cc011348\n"
+    "vcvtph2ps 2 2005 4000001004 1f 0 400000 a88205cc011348\n"
+    "vcvtph2ps 2 4005 8000002004 1f 80 400000 a88209cc011348\n"
+    "vcvtps2dq 2 1005 4000001004 1f 420 400000 a88101c1015b48\n"
+    "vcvtps2dq 2 2005 8000002004 1f 420 400000 a88105c1015b48\n"
+    "vcvtps2dq 2 4005 10000004004 1f 460 400000 a88109c1015b48\n"
+    "vcvtps2pd 2 1005 1000001004 1f 420 400000 a88100c2015a48\n"
+    "vcvtps2pd 2 2005 4000001004 1f 420 400000 a88104c2015a48\n"
+    "vcvtps2pd 2 4005 8000002004 1f 4a0 400000 a88108c2015a48\n"
+    "vcvtps2ph 3 1005 1005 200000002 1f 0 0 400000 a88301cc011d4112\n"
+    "vcvtps2ph 3 1005 2005 200000002 1f 0 0 400000 a88305cc011d4112\n"
+    "vcvtps2ph 3 2005 4005 200000002 1f 80 0 400000 a88309cc011d4112\n"
+    "vcvtps2ph 3 100000000c 1005 200000002 f 0 0 400000 a88301cc011d4112\n"
+    "vcvtps2ph 3 400000000c 2005 200000002 f 0 0 400000 a88305cc011d4112\n"
+    "vcvtps2ph 3 800000000c 4005 200000002 f 80 0 400000 a88309cc011d4112\n"
+    "vcvtps2qq 2 1005 1000001004 1f 420 400000 a88101c2017b48\n"
+    "vcvtps2qq 2 2005 4000001004 1f 420 400000 a88105c2017b48\n"
+    "vcvtps2qq 2 4005 8000002004 1f 460 400000 a88109c2017b48\n"
+    "vcvtps2udq 2 1005 4000001004 1f 420 400000 a88100c1017948\n"
+    "vcvtps2udq 2 2005 8000002004 1f 420 400000 a88104c1017948\n"
+    "vcvtps2udq 2 4005 10000004004 1f 460 400000 a88108c1017948\n"
+    "vcvtps2uqq 2 1005 1000001004 1f 420 400000 a88101c2017948\n"
+    "vcvtps2uqq 2 2005 4000001004 1f 420 400000 a88105c2017948\n"
+    "vcvtps2uqq 2 4005 8000002004 1f 460 400000 a88109c2017948\n"
+    "vcvtqq2pd 2 1005 4000001004 1f 820 400000 a88112c101e648\n"
+    "vcvtqq2pd 2 2005 8000002004 1f 820 400000 a88116c101e648\n"
+    "vcvtqq2pd 2 4005 10000004004 1f 860 400000 a8811ac101e648\n"
+    "vcvtqq2ps 2 1005 4000001004 1f 820 400000 a88110c1015b48\n"
+    "vcvtqq2ps 2 1005 8000002004 1f 820 400000 a88114c1015b48\n"
+    "vcvtqq2ps 2 2005 10000004004 1f 860 400000 a88118c1015b48\n"
+    "vcvtsd2si 2 800000105 1000001004 0 40 400000 a88103c8012d48\n"
+    "vcvtsd2si 2 1000000105 1000001004 0 40 400000 a88113c8012d48\n"
+    "vcvtsd2ss 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015a50\n"
+    "vcvtsd2usi 2 800000105 1000001004 0 40 400000 a88103c8017948\n"
+    "vcvtsd2usi 2 1000000105 1000001004 0 40 400000 a88113c8017948\n"
+    "vcvtsi2sd 3 1005 1005 800000104 0 40 0 400000 a18103c6012a50\n"
+    "vcvtsi2sd 3 1005 1005 1000000104 0 40 0 400000 a18113c6012a50\n"
+    "vcvtsi2ss 3 1005 1005 800000104 0 40 0 400000 a18102c6012a50\n"
+    "vcvtsi2ss 3 1005 1005 1000000104 0 40 0 400000 a18112c6012a50\n"
+    "vcvtss2sd 3 1005 1005 800001004 1f 0 80 400000 a18102c6015a50\n"
+    "vcvtss2si 2 800000105 800001004 0 40 400000 a88102c7012d48\n"
+    "vcvtss2si 2 1000000105 800001004 0 40 400000 a88112c7012d48\n"
+    "vcvtss2usi 2 800000105 800001004 0 40 400000 a88102c7017948\n"
+    "vcvtss2usi 2 1000000105 800001004 0 40 400000 a88112c7017948\n"
+    "vcvttpd2dq 2 1005 4000001004 1f 820 400000 a88111c101e648\n"
+    "vcvttpd2dq 2 1005 8000002004 1f 820 400000 a88115c101e648\n"
+    "vcvttpd2dq 2 2005 10000004004 1f 8a0 400000 a88119c101e648\n"
+    "vcvttpd2qq 2 1005 4000001004 1f 820 400000 a88111c1017a48\n"
+    "vcvttpd2qq 2 2005 8000002004 1f 820 400000 a88115c1017a48\n"
+    "vcvttpd2qq 2 4005 10000004004 1f 8a0 400000 a88119c1017a48\n"
+    "vcvttpd2udq 2 1005 4000001004 1f 820 400000 a88110c1017848\n"
+    "vcvttpd2udq 2 1005 8000002004 1f 820 400000 a88114c1017848\n"
+    "vcvttpd2udq 2 2005 10000004004 1f 8a0 400000 a88118c1017848\n"
+    "vcvttpd2uqq 2 1005 4000001004 1f 820 400000 a88111c1017848\n"
+    "vcvttpd2uqq 2 2005 8000002004 1f 820 400000 a88115c1017848\n"
+    "vcvttpd2uqq 2 4005 10000004004 1f 8a0 400000 a88119c1017848\n"
+    "vcvttps2dq 2 1005 4000001004 1f 420 400000 a88102c1015b48\n"
+    "vcvttps2dq 2 2005 8000002004 1f 420 400000 a88106c1015b48\n"
+    "vcvttps2dq 2 4005 10000004004 1f 4a0 400000 a8810ac1015b48\n"
+    "vcvttps2qq 2 1005 1000001004 1f 420 400000 a88101c2017a48\n"
+    "vcvttps2qq 2 2005 4000001004 1f 420 400000 a88105c2017a48\n"
+    "vcvttps2qq 2 4005 8000002004 1f 4a0 400000 a88109c2017a48\n"
+    "vcvttps2udq 2 1005 4000001004 1f 420 400000 a88100c1017848\n"
+    "vcvttps2udq 2 2005 8000002004 1f 420 400000 a88104c1017848\n"
+    "vcvttps2udq 2 4005 10000004004 1f 4a0 400000 a88108c1017848\n"
+    "vcvttps2uqq 2 1005 1000001004 1f 420 400000 a88101c2017848\n"
+    "vcvttps2uqq 2 2005 4000001004 1f 420 400000 a88105c2017848\n"
+    "vcvttps2uqq 2 4005 8000002004 1f 4a0 400000 a88109c2017848\n"
+    "vcvttsd2si 2 800000105 1000001004 0 80 400000 a88103c8012c48\n"
+    "vcvttsd2si 2 1000000105 1000001004 0 80 400000 a88113c8012c48\n"
+    "vcvttsd2usi 2 800000105 1000001004 0 80 400000 a88103c8017848\n"
+    "vcvttsd2usi 2 1000000105 1000001004 0 80 400000 a88113c8017848\n"
+    "vcvttss2si 2 800000105 800001004 0 80 400000 a88102c7012c48\n"
+    "vcvttss2si 2 1000000105 800001004 0 80 400000 a88112c7012c48\n"
+    "vcvttss2usi 2 800000105 800001004 0 80 400000 a88102c7017848\n"
+    "vcvttss2usi 2 1000000105 800001004 0 80 400000 a88112c7017848\n"
+    "vcvtudq2pd 2 1005 1000001004 1f 420 400000 a88102c2017a48\n"
+    "vcvtudq2pd 2 2005 4000001004 1f 420 400000 a88106c2017a48\n"
+    "vcvtudq2pd 2 4005 8000002004 1f 460 400000 a8810ac2017a48\n"
+    "vcvtudq2ps 2 1005 4000001004 1f 420 400000 a88103c1017a48\n"
+    "vcvtudq2ps 2 2005 8000002004 1f 420 400000 a88107c1017a48\n"
+    "vcvtudq2ps 2 4005 10000004004 1f 460 400000 a8810bc1017a48\n"
+    "vcvtuqq2pd 2 1005 4000001004 1f 820 400000 a88112c1017a48\n"
+    "vcvtuqq2pd 2 2005 8000002004 1f 820 400000 a88116c1017a48\n"
+    "vcvtuqq2pd 2 4005 10000004004 1f 860 400000 a8811ac1017a48\n"
+    "vcvtuqq2ps 2 1005 4000001004 1f 820 400000 a88113c1017a48\n"
+    "vcvtuqq2ps 2 1005 8000002004 1f 820 400000 a88117c1017a48\n"
+    "vcvtuqq2ps 2 2005 10000004004 1f 860 400000 a8811bc1017a48\n"
+    "vcvtusi2sd 3 1005 1005 800000104 0 40 0 400000 a18103c6017b50\n"
+    "vcvtusi2sd 3 1005 1005 1000000104 0 40 0 400000 a18113c6017b50\n"
+    "vcvtusi2ss 3 1005 1005 800000104 0 40 0 400000 a18102c6017b50\n"
+    "vcvtusi2ss 3 1005 1005 1000000104 0 40 0 400000 a18112c6017b50\n"
+    "vdbpsadbw 4 1005 1005 4000001004 200000002 1f 0 0 0 400000 a18301c301425013\n"
+    "vdbpsadbw 3 1005 4000001004 200000002 1f 0 0 400000 a08301c301424812\n"
+    "vdbpsadbw 4 2005 2005 8000002004 200000002 1f 0 0 0 400000 a18305c301425013\n"
+    "vdbpsadbw 3 2005 8000002004 200000002 1f 0 0 400000 a08305c301424812\n"
+    "vdbpsadbw 4 4005 4005 10000004004 200000002 1f 0 0 0 400000 a18309c301425013\n"
+    "vdbpsadbw 3 4005 10000004004 200000002 1f 0 0 400000 a08309c301424812\n"
+    "vdivpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015e50\n"
+    "vdivpd 2 1005 4000001004 1f 820 400000 a08111c1015e48\n"
+    "vdivpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015e50\n"
+    "vdivpd 2 2005 8000002004 1f 820 400000 a08115c1015e48\n"
+    "vdivpd 3 4005 4005 10000004004 1f 0 860 400000 a18119c1015e50\n"
+    "vdivpd 2 4005 10000004004 1f 860 400000 a08119c1015e48\n"
+    "vdivps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015e50\n"
+    "vdivps 2 1005 4000001004 1f 420 400000 a08100c1015e48\n"
+    "vdivps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015e50\n"
+    "vdivps 2 2005 8000002004 1f 420 400000 a08104c1015e48\n"
+    "vdivps 3 4005 4005 10000004004 1f 0 460 400000 a18108c1015e50\n"
+    "vdivps 2 4005 10000004004 1f 460 400000 a08108c1015e48\n"
+    "vdivsd 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015e50\n"
+    "vdivsd 2 1005 1000001004 1f 40 400000 a08113c6015e48\n"
+    "vdivss 3 1005 1005 800001004 1f 0 40 400000 a18102c6015e50\n"
+    "vdivss 2 1005 800001004 1f 40 400000 a08102c6015e48\n"
+    "vexp2pd 2 4005 10000004004 1f 8a0 400000 a88219c101c848\n"
+    "vexp2ps 2 4005 10000004004 1f 4a0 400000 a88209c101c848\n"
+    "vexpandpd 2 1005 400000000c 1f 0 400000 a88211c6018848\n"
+    "vexpandpd 2 2005 800000000c 1f 0 400000 a88215c6018848\n"
+    "vexpandpd 2 4005 1000000000c 1f 0 400000 a88219c6018848\n"
+    "vexpandpd 2 1005 1005 1f 0 400000 a88211c6018848\n"
+    "vexpandpd 2 2005 2005 1f 0 400000 a88215c6018848\n"
+    "vexpandpd 2 4005 4005 1f 0 400000 a88219c6018848\n"
+    "vexpandps 2 1005 400000000c 1f 0 400000 a88201c6018848\n"
+    "vexpandps 2 2005 800000000c 1f 0 400000 a88205c6018848\n"
+    "vexpandps 2 4005 1000000000c 1f 0 400000 a88209c6018848\n"
+    "vexpandps 2 1005 1005 1f 0 400000 a88201c6018848\n"
+    "vexpandps 2 2005 2005 1f 0 400000 a88205c6018848\n"
+    "vexpandps 2 4005 4005 1f 0 400000 a88209c6018848\n"
+    "vextractf32x4 3 1005 2005 200000002 1f 0 0 400000 a88305c001194112\n"
+    "vextractf32x4 3 1005 4005 200000002 1f 0 0 400000 a88309c001194112\n"
+    "vextractf32x4 3 400000000c 2005 200000002 f 0 0 400000 a88305ca01194112\n"
+    "vextractf32x4 3 400000000c 4005 200000002 f 0 0 400000 a88309ca01194112\n"
+    "vextractf32x8 3 2005 4005 200000002 1f 0 0 400000 a88309c0011b4112\n"
+    "vextractf32x8 3 800000000c 4005 200000002 f 0 0 400000 a88309cb011b4112\n"
+    "vextractf64x2 3 1005 2005 200000002 1f 0 0 400000 a88315c001194112\n"
+    "vextractf64x2 3 1005 4005 200000002 1f 0 0 400000 a88319c001194112\n"
+    "vextractf64x2 3 400000000c 2005 200000002 f 0 0 400000 a88315c901194112\n"
+    "vextractf64x2 3 400000000c 4005 200000002 f 0 0 400000 a88319c901194112\n"
+    "vextractf64x4 3 2005 4005 200000002 1f 0 0 400000 a88319c0011b4112\n"
+    "vextractf64x4 3 800000000c 4005 200000002 f 0 0 400000 a88319ca011b4112\n"
+    "vextracti32x4 3 1005 2005 200000002 1f 0 0 400000 a88305c001394112\n"
+    "vextracti32x4 3 1005 4005 200000002 1f 0 0 400000 a88309c001394112\n"
+    "vextracti32x4 3 400000000c 2005 200000002 f 0 0 400000 a88305ca01394112\n"
+    "vextracti32x4 3 400000000c 4005 200000002 f 0 0 400000 a88309ca01394112\n"
+    "vextracti32x8 3 2005 4005 200000002 1f 0 0 400000 a88309c0013b4112\n"
+    "vextracti32x8 3 800000000c 4005 200000002 f 0 0 400000 a88309cb013b4112\n"
+    "vextracti64x2 3 1005 2005 200000002 1f 0 0 400000 a88315c001394112\n"
+    "vextracti64x2 3 1005 4005 200000002 1f 0 0 400000 a88319c001394112\n"
+    "vextracti64x2 3 400000000c 2005 200000002 f 0 0 400000 a88315c901394112\n"
+    "vextracti64x2 3 400000000c 4005 200000002 f 0 0 400000 a88319c901394112\n"
+    "vextracti64x4 3 2005 4005 200000002 1f 0 0 400000 a88319c0013b4112\n"
+    "vextracti64x4 3 800000000c 4005 200000002 f 0 0 400000 a88319ca013b4112\n"
+    "vextractps 3 800000105 1005 200000002 0 0 0 400000 a88321c601174112\n"
+    "vextractps 3 1000000105 1005 200000002 0 0 0 400000 a88321c601174112\n"
+    "vextractps 3 80000000c 1005 200000002 0 0 0 400000 a88321c601174112\n"
+    "vfixupimmpd 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101545013\n"
+    "vfixupimmpd 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101544812\n"
+    "vfixupimmpd 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101545013\n"
+    "vfixupimmpd 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101544812\n"
+    "vfixupimmpd 4 4005 4005 10000004004 200000002 1f 0 8a0 0 400000 a18319c101545013\n"
+    "vfixupimmpd 3 4005 10000004004 200000002 1f 8a0 0 400000 a08319c101544812\n"
+    "vfixupimmps 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101545013\n"
+    "vfixupimmps 3 1005 4000001004 200000002 1f 420 0 400000 a08301c101544812\n"
+    "vfixupimmps 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101545013\n"
+    "vfixupimmps 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101544812\n"
+    "vfixupimmps 4 4005 4005 10000004004 200000002 1f 0 4a0 0 400000 a18309c101545013\n"
+    "vfixupimmps 3 4005 10000004004 200000002 1f 4a0 0 400000 a08309c101544812\n"
+    "vfixupimmsd 4 1005 1005 1000001004 200000002 1f 0 80 0 400000 a18311c601555013\n"
+    "vfixupimmsd 3 1005 1000001004 200000002 1f 80 0 400000 a08311c601554812\n"
+    "vfixupimmss 4 1005 1005 800001004 200000002 1f 0 80 0 400000 a18301c601555013\n"
+    "vfixupimmss 3 1005 800001004 200000002 1f 80 0 400000 a08301c601554812\n"
+    "vfmadd132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019850\n"
+    "vfmadd132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019850\n"
+    "vfmadd132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019850\n"
+    "vfmadd132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019850\n"
+    "vfmadd132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019850\n"
+    "vfmadd132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019850\n"
+    "vfmadd132sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c6019950\n"
+    "vfmadd132ss 3 1005 1005 800001004 1f 0 40 400000 a18201c6019950\n"
+    "vfmadd213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101a850\n"
+    "vfmadd213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101a850\n"
+    "vfmadd213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101a850\n"
+    "vfmadd213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101a850\n"
+    "vfmadd213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101a850\n"
+    "vfmadd213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101a850\n"
+    "vfmadd213sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601a950\n"
+    "vfmadd213ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601a950\n"
+    "vfmadd231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101b850\n"
+    "vfmadd231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101b850\n"
+    "vfmadd231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101b850\n"
+    "vfmadd231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101b850\n"
+    "vfmadd231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101b850\n"
+    "vfmadd231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101b850\n"
+    "vfmadd231sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601b950\n"
+    "vfmadd231ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601b950\n"
+    "vfmaddsub132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019650\n"
+    "vfmaddsub132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019650\n"
+    "vfmaddsub132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019650\n"
+    "vfmaddsub132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019650\n"
+    "vfmaddsub132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019650\n"
+    "vfmaddsub132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019650\n"
+    "vfmaddsub213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101a650\n"
+    "vfmaddsub213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101a650\n"
+    "vfmaddsub213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101a650\n"
+    "vfmaddsub213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101a650\n"
+    "vfmaddsub213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101a650\n"
+    "vfmaddsub213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101a650\n"
+    "vfmaddsub231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101b650\n"
+    "vfmaddsub231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101b650\n"
+    "vfmaddsub231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101b650\n"
+    "vfmaddsub231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101b650\n"
+    "vfmaddsub231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101b650\n"
+    "vfmaddsub231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101b650\n"
+    "vfmsub132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019a50\n"
+    "vfmsub132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019a50\n"
+    "vfmsub132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019a50\n"
+    "vfmsub132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019a50\n"
+    "vfmsub132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019a50\n"
+    "vfmsub132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019a50\n"
+    "vfmsub132sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c6019b50\n"
+    "vfmsub132ss 3 1005 1005 800001004 1f 0 40 400000 a18201c6019b50\n"
+    "vfmsub213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101aa50\n"
+    "vfmsub213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101aa50\n"
+    "vfmsub213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101aa50\n"
+    "vfmsub213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101aa50\n"
+    "vfmsub213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101aa50\n"
+    "vfmsub213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101aa50\n"
+    "vfmsub213sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601ab50\n"
+    "vfmsub213ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601ab50\n"
+    "vfmsub231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101ba50\n"
+    "vfmsub231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101ba50\n"
+    "vfmsub231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101ba50\n"
+    "vfmsub231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101ba50\n"
+    "vfmsub231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101ba50\n"
+    "vfmsub231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101ba50\n"
+    "vfmsub231sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601bb50\n"
+    "vfmsub231ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601bb50\n"
+    "vfmsubadd132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019750\n"
+    "vfmsubadd132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019750\n"
+    "vfmsubadd132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019750\n"
+    "vfmsubadd132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019750\n"
+    "vfmsubadd132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019750\n"
+    "vfmsubadd132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019750\n"
+    "vfmsubadd213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101a750\n"
+    "vfmsubadd213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101a750\n"
+    "vfmsubadd213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101a750\n"
+    "vfmsubadd213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101a750\n"
+    "vfmsubadd213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101a750\n"
+    "vfmsubadd213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101a750\n"
+    "vfmsubadd231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101b750\n"
+    "vfmsubadd231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101b750\n"
+    "vfmsubadd231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101b750\n"
+    "vfmsubadd231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101b750\n"
+    "vfmsubadd231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101b750\n"
+    "vfmsubadd231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101b750\n"
+    "vfnmadd132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019c50\n"
+    "vfnmadd132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019c50\n"
+    "vfnmadd132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019c50\n"
+    "vfnmadd132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019c50\n"
+    "vfnmadd132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019c50\n"
+    "vfnmadd132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019c50\n"
+    "vfnmadd132sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c6019d50\n"
+    "vfnmadd132ss 3 1005 1005 800001004 1f 0 40 400000 a18201c6019d50\n"
+    "vfnmadd213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101ac50\n"
+    "vfnmadd213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101ac50\n"
+    "vfnmadd213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101ac50\n"
+    "vfnmadd213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101ac50\n"
+    "vfnmadd213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101ac50\n"
+    "vfnmadd213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101ac50\n"
+    "vfnmadd213sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601ad50\n"
+    "vfnmadd213ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601ad50\n"
+    "vfnmadd231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101bc50\n"
+    "vfnmadd231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101bc50\n"
+    "vfnmadd231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101bc50\n"
+    "vfnmadd231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101bc50\n"
+    "vfnmadd231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101bc50\n"
+    "vfnmadd231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101bc50\n"
+    "vfnmadd231sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601bd50\n"
+    "vfnmadd231ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601bd50\n"
+    "vfnmsub132pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1019e50\n"
+    "vfnmsub132pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1019e50\n"
+    "vfnmsub132pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1019e50\n"
+    "vfnmsub132ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1019e50\n"
+    "vfnmsub132ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1019e50\n"
+    "vfnmsub132ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1019e50\n"
+    "vfnmsub132sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c6019f50\n"
+    "vfnmsub132ss 3 1005 1005 800001004 1f 0 40 400000 a18201c6019f50\n"
+    "vfnmsub213pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101ae50\n"
+    "vfnmsub213pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101ae50\n"
+    "vfnmsub213pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101ae50\n"
+    "vfnmsub213ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101ae50\n"
+    "vfnmsub213ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101ae50\n"
+    "vfnmsub213ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101ae50\n"
+    "vfnmsub213sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601af50\n"
+    "vfnmsub213ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601af50\n"
+    "vfnmsub231pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c101be50\n"
+    "vfnmsub231pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c101be50\n"
+    "vfnmsub231pd 3 4005 4005 10000004004 1f 0 860 400000 a18219c101be50\n"
+    "vfnmsub231ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c101be50\n"
+    "vfnmsub231ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c101be50\n"
+    "vfnmsub231ps 3 4005 4005 10000004004 1f 0 460 400000 a18209c101be50\n"
+    "vfnmsub231sd 3 1005 1005 1000001004 1f 0 40 400000 a18211c601bf50\n"
+    "vfnmsub231ss 3 1005 1005 800001004 1f 0 40 400000 a18201c601bf50\n"
+    "vfpclasspd 3 8005 4000001004 200000002 f 820 0 400000 a88311c101664812\n"
+    "vfpclasspd 3 8005 8000002004 200000002 f 820 0 400000 a88315c101664812\n"
+    "vfpclasspd 3 8005 10000004004 200000002 f 820 0 400000 a88319c101664812\n"
+    "vfpclassps 3 8005 4000001004 200000002 f 420 0 400000 a88301c101664812\n"
+    "vfpclassps 3 8005 8000002004 200000002 f 420 0 400000 a88305c101664812\n"
+    "vfpclassps 3 8005 10000004004 200000002 f 420 0 400000 a88309c101664812\n"
+    "vfpclasssd 3 8005 1000001004 200000002 f 0 0 400000 a88311c601674812\n"
+    "vfpclassss 3 8005 800001004 200000002 f 0 0 400000 a88301c601674812\n"
+    "vgatherdpd 2 1005 100020000c f 0 400000 fca88211c6019248\n"
+    "vgatherdpd 2 2005 100020000c f 0 400000 fca88215c6019248\n"
+    "vgatherdpd 2 4005 100040000c f 0 400000 fda88219c6019248\n"
+    "vgatherdps 2 1005 80020000c f 0 400000 fca88201c6019248\n"
+    "vgatherdps 2 2005 80040000c f 0 400000 fda88205c6019248\n"
+    "vgatherdps 2 4005 80080000c f 0 400000 fea88209c6019248\n"
+    "vgatherpf0dpd 1 100040000c f 400000 fda88219c601c681\n"
+    "vgatherpf0dps 1 80080000c f 400000 fea88209c601c681\n"
+    "vgatherpf0qpd 1 100080000c f 400000 fea88219c601c781\n"
+    "vgatherpf0qps 1 80080000c f 400000 fea88209c601c781\n"
+    "vgatherpf1dpd 1 100040000c f 400000 fda88219c601c682\n"
+    "vgatherpf1dps 1 80080000c f 400000 fea88209c601c682\n"
+    "vgatherpf1qpd 1 100080000c f 400000 fea88219c601c782\n"
+    "vgatherpf1qps 1 80080000c f 400000 fea88209c601c782\n"
+    "vgatherqpd 2 1005 100020000c f 0 400000 fca88211c6019348\n"
+    "vgatherqpd 2 2005 100040000c f 0 400000 fda88215c6019348\n"
+    "vgatherqpd 2 4005 100080000c f 0 400000 fea88219c6019348\n"
+    "vgatherqps 2 1005 80020000c f 0 400000 fca88201c6019348\n"
+    "vgatherqps 2 1005 80040000c f 0 400000 fda88205c6019348\n"
+    "vgatherqps 2 2005 80080000c f 0 400000 fea88209c6019348\n"
+    "vgetexppd 2 1005 4000001004 1f 820 400000 a88211c1014248\n"
+    "vgetexppd 2 2005 8000002004 1f 820 400000 a88215c1014248\n"
+    "vgetexppd 2 4005 10000004004 1f 8a0 400000 a88219c1014248\n"
+    "vgetexpps 2 1005 4000001004 1f 420 400000 a88201c1014248\n"
+    "vgetexpps 2 2005 8000002004 1f 420 400000 a88205c1014248\n"
+    "vgetexpps 2 4005 10000004004 1f 4a0 400000 a88209c1014248\n"
+    "vgetexpsd 3 1005 1005 1000001004 1f 0 80 400000 a18211c6014350\n"
+    "vgetexpss 3 1005 1005 800001004 1f 0 80 400000 a18201c6014350\n"
+    "vgetmantpd 3 1005 4000001004 200000002 1f 820 0 400000 a88311c101264812\n"
+    "vgetmantpd 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101264812\n"
+    "vgetmantpd 3 4005 10000004004 200000002 1f 8a0 0 400000 a88319c101264812\n"
+    "vgetmantps 3 1005 4000001004 200000002 1f 420 0 400000 a88301c101264812\n"
+    "vgetmantps 3 2005 8000002004 200000002 1f 420 0 400000 a88305c101264812\n"
+    "vgetmantps 3 4005 10000004004 200000002 1f 4a0 0 400000 a88309c101264812\n"
+    "vgetmantsd 4 1005 1005 1000001004 200000002 1f 0 80 0 400000 a18311c601275013\n"
+    "vgetmantss 4 1005 1005 800001004 200000002 1f 0 80 0 400000 a18301c601275013\n"
+    "vinsertf32x4 4 2005 2005 4000001004 200000002 1f 0 0 0 400000 a18305ca01185013\n"
+    "vinsertf32x4 3 2005 4000001004 200000002 1f 0 0 400000 a08305ca01184812\n"
+    "vinsertf32x4 4 4005 4005 4000001004 200000002 1f 0 0 0 400000 a18309ca01185013\n"
+    "vinsertf32x4 3 4005 4000001004 200000002 1f 0 0 400000 a08309ca01184812\n"
+    "vinsertf32x8 4 4005 4005 8000002004 200000002 1f 0 0 0 400000 a18309cb011a5013\n"
+    "vinsertf32x8 3 4005 8000002004 200000002 1f 0 0 400000 a08309cb011a4812\n"
+    "vinsertf64x2 4 2005 2005 4000001004 200000002 1f 0 0 0 400000 a18315c901185013\n"
+    "vinsertf64x2 3 2005 4000001004 200000002 1f 0 0 400000 a08315c901184812\n"
+    "vinsertf64x2 4 4005 4005 4000001004 200000002 1f 0 0 0 400000 a18319c901185013\n"
+    "vinsertf64x2 3 4005 4000001004 200000002 1f 0 0 400000 a08319c901184812\n"
+    "vinsertf64x4 4 4005 4005 8000002004 200000002 1f 0 0 0 400000 a18319ca011a5013\n"
+    "vinsertf64x4 3 4005 8000002004 200000002 1f 0 0 400000 a08319ca011a4812\n"
+    "vinserti32x4 4 2005 2005 4000001004 200000002 1f 0 0 0 400000 a18305ca01385013\n"
+    "vinserti32x4 3 2005 4000001004 200000002 1f 0 0 400000 a08305ca01384812\n"
+    "vinserti32x4 4 4005 4005 4000001004 200000002 1f 0 0 0 400000 a18309ca01385013\n"
+    "vinserti32x4 3 4005 4000001004 200000002 1f 0 0 400000 a08309ca01384812\n"
+    "vinserti32x8 4 4005 4005 8000002004 200000002 1f 0 0 0 400000 a18309cb013a5013\n"
+    "vinserti32x8 3 4005 8000002004 200000002 1f 0 0 400000 a08309cb013a4812\n"
+    "vinserti64x2 4 2005 2005 4000001004 200000002 1f 0 0 0 400000 a18315c901385013\n"
+    "vinserti64x2 3 2005 4000001004 200000002 1f 0 0 400000 a08315c901384812\n"
+    "vinserti64x2 4 4005 4005 4000001004 200000002 1f 0 0 0 400000 a18319c901385013\n"
+    "vinserti64x2 3 4005 4000001004 200000002 1f 0 0 400000 a08319c901384812\n"
+    "vinserti64x4 4 4005 4005 8000002004 200000002 1f 0 0 0 400000 a18319ca013a5013\n"
+    "vinserti64x4 3 4005 8000002004 200000002 1f 0 0 400000 a08319ca013a4812\n"
+    "vinsertps 4 1005 1005 800001004 200000002 0 0 0 0 400000 a18301c601215013\n"
+    "vinsertps 3 1005 800001004 200000002 0 0 0 400000 a08301c601214812\n"
+    "vmaxpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015f50\n"
+    "vmaxpd 2 1005 4000001004 1f 820 400000 a08111c1015f48\n"
+    "vmaxpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015f50\n"
+    "vmaxpd 2 2005 8000002004 1f 820 400000 a08115c1015f48\n"
+    "vmaxpd 3 4005 4005 10000004004 1f 0 8a0 400000 a18119c1015f50\n"
+    "vmaxpd 2 4005 10000004004 1f 8a0 400000 a08119c1015f48\n"
+    "vmaxps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015f50\n"
+    "vmaxps 2 1005 4000001004 1f 420 400000 a08100c1015f48\n"
+    "vmaxps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015f50\n"
+    "vmaxps 2 2005 8000002004 1f 420 400000 a08104c1015f48\n"
+    "vmaxps 3 4005 4005 10000004004 1f 0 4a0 400000 a18108c1015f50\n"
+    "vmaxps 2 4005 10000004004 1f 4a0 400000 a08108c1015f48\n"
+    "vmaxsd 3 1005 1005 1000001004 1f 0 80 400000 a18113c6015f50\n"
+    "vmaxsd 2 1005 1000001004 1f 80 400000 a08113c6015f48\n"
+    "vmaxss 3 1005 1005 800001004 1f 0 80 400000 a18102c6015f50\n"
+    "vmaxss 2 1005 800001004 1f 80 400000 a08102c6015f48\n"
+    "vminpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015d50\n"
+    "vminpd 2 1005 4000001004 1f 820 400000 a08111c1015d48\n"
+    "vminpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015d50\n"
+    "vminpd 2 2005 8000002004 1f 820 400000 a08115c1015d48\n"
+    "vminpd 3 4005 4005 10000004004 1f 0 8a0 400000 a18119c1015d50\n"
+    "vminpd 2 4005 10000004004 1f 8a0 400000 a08119c1015d48\n"
+    "vminps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015d50\n"
+    "vminps 2 1005 4000001004 1f 420 400000 a08100c1015d48\n"
+    "vminps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015d50\n"
+    "vminps 2 2005 8000002004 1f 420 400000 a08104c1015d48\n"
+    "vminps 3 4005 4005 10000004004 1f 0 4a0 400000 a18108c1015d50\n"
+    "vminps 2 4005 10000004004 1f 4a0 400000 a08108c1015d48\n"
+    "vminsd 3 1005 1005 1000001004 1f 0 80 400000 a18113c6015d50\n"
+    "vminsd 2 1005 1000001004 1f 80 400000 a08113c6015d48\n"
+    "vminss 3 1005 1005 800001004 1f 0 80 400000 a18102c6015d50\n"
+    "vminss 2 1005 800001004 1f 80 400000 a08102c6015d48\n"
+    "vmovapd 2 1005 4000001004 1f 0 400000 a88111c3012848\n"
+    "vmovapd 2 2005 8000002004 1f 0 400000 a88115c3012848\n"
+    "vmovapd 2 4005 10000004004 1f 0 400000 a88119c3012848\n"
+    "vmovapd 2 1005 1005 1f 0 400000 a88111c0012941\n"
+    "vmovapd 2 2005 2005 1f 0 400000 a88115c0012941\n"
+    "vmovapd 2 4005 4005 1f 0 400000 a88119c0012941\n"
+    "vmovapd 2 400000000c 1005 f 0 400000 a88111c3012941\n"
+    "vmovapd 2 800000000c 2005 f 0 400000 a88115c3012941\n"
+    "vmovapd 2 1000000000c 4005 f 0 400000 a88119c3012941\n"
+    "vmovaps 2 1005 4000001004 1f 0 400000 a88100c3012848\n"
+    "vmovaps 2 2005 8000002004 1f 0 400000 a88104c3012848\n"
+    "vmovaps 2 4005 10000004004 1f 0 400000 a88108c3012848\n"
+    "vmovaps 2 1005 1005 1f 0 400000 a88100c0012941\n"
+    "vmovaps 2 2005 2005 1f 0 400000 a88104c0012941\n"
+    "vmovaps 2 4005 4005 1f 0 400000 a88108c0012941\n"
+    "vmovaps 2 400000000c 1005 f 0 400000 a88100c3012941\n"
+    "vmovaps 2 800000000c 2005 f 0 400000 a88104c3012941\n"
+    "vmovaps 2 1000000000c 4005 f 0 400000 a88108c3012941\n"
+    "vmovd 2 1005 800000104 0 0 400000 a88101c6016e48\n"
+    "vmovd 2 800000104 1005 0 0 400000 a88101c6017e41\n"
+    "vmovddup 2 1005 1000001004 1f 0 400000 a88113d0011248\n"
+    "vmovddup 2 2005 8000002004 1f 0 400000 a88117d0011248\n"
+    "vmovddup 2 4005 10000004004 1f 0 400000 a8811bd0011248\n"
+    "vmovdqa32 2 1005 4000001004 1f 0 400000 a88101c3016f48\n"
+    "vmovdqa32 2 2005 8000002004 1f 0 400000 a88105c3016f48\n"
+    "vmovdqa32 2 4005 10000004004 1f 0 400000 a88109c3016f48\n"
+    "vmovdqa32 2 4000001004 1005 1f 0 400000 a88101c3017f41\n"
+    "vmovdqa32 2 8000002004 2005 1f 0 400000 a88105c3017f41\n"
+    "vmovdqa32 2 10000004004 4005 1f 0 400000 a88109c3017f41\n"
+    "vmovdqa64 2 1005 4000001004 1f 0 400000 a88111c3016f48\n"
+    "vmovdqa64 2 2005 8000002004 1f 0 400000 a88115c3016f48\n"
+    "vmovdqa64 2 4005 10000004004 1f 0 400000 a88119c3016f48\n"
+    "vmovdqa64 2 4000001004 1005 1f 0 400000 a88111c3017f41\n"
+    "vmovdqa64 2 8000002004 2005 1f 0 400000 a88115c3017f41\n"
+    "vmovdqa64 2 10000004004 4005 1f 0 400000 a88119c3017f41\n"
+    "vmovdqu16 2 1005 4000001004 1f 0 400000 a88113c3016f48\n"
+    "vmovdqu16 2 2005 8000002004 1f 0 400000 a88117c3016f48\n"
+    "vmovdqu16 2 4005 10000004004 1f 0 400000 a8811bc3016f48\n"
+    "vmovdqu16 2 4000001004 1005 1f 0 400000 a88113c3017f41\n"
+    "vmovdqu16 2 8000002004 2005 1f 0 400000 a88117c3017f41\n"
+    "vmovdqu16 2 10000004004 4005 1f 0 400000 a8811bc3017f41\n"
+    "vmovdqu32 2 1005 4000001004 1f 0 400000 a88102c3016f48\n"
+    "vmovdqu32 2 2005 8000002004 1f 0 400000 a88106c3016f48\n"
+    "vmovdqu32 2 4005 10000004004 1f 0 400000 a8810ac3016f48\n"
+    "vmovdqu32 2 4000001004 1005 1f 0 400000 a88102c3017f41\n"
+    "vmovdqu32 2 8000002004 2005 1f 0 400000 a88106c3017f41\n"
+    "vmovdqu32 2 10000004004 4005 1f 0 400000 a8810ac3017f41\n"
+    "vmovdqu64 2 1005 4000001004 1f 0 400000 a88112c3016f48\n"
+    "vmovdqu64 2 2005 8000002004 1f 0 400000 a88116c3016f48\n"
+    "vmovdqu64 2 4005 10000004004 1f 0 400000 a8811ac3016f48\n"
+    "vmovdqu64 2 4000001004 1005 1f 0 400000 a88112c3017f41\n"
+    "vmovdqu64 2 8000002004 2005 1f 0 400000 a88116c3017f41\n"
+    "vmovdqu64 2 10000004004 4005 1f 0 400000 a8811ac3017f41\n"
+    "vmovdqu8 2 1005 4000001004 1f 0 400000 a88103c3016f48\n"
+    "vmovdqu8 2 2005 8000002004 1f 0 400000 a88107c3016f48\n"
+    "vmovdqu8 2 4005 10000004004 1f 0 400000 a8810bc3016f48\n"
+    "vmovdqu8 2 4000001004 1005 1f 0 400000 a88103c3017f41\n"
+    "vmovdqu8 2 8000002004 2005 1f 0 400000 a88107c3017f41\n"
+    "vmovdqu8 2 10000004004 4005 1f 0 400000 a8810bc3017f41\n"
+    "vmovhlps 3 1005 1005 1005 0 0 0 400000 a18100c0011250\n"
+    "vmovhlps 2 1005 1005 0 0 400000 a08100c0011248\n"
+    "vmovhpd 3 1005 1005 100000000c 0 0 0 400000 a18111c6011650\n"
+    "vmovhpd 2 1005 100000000c 0 0 400000 a08111c6011648\n"
+    "vmovhpd 2 100000000c 1005 0 0 400000 a88111c6011741\n"
+    "vmovhps 3 1005 1005 100000000c 0 0 0 400000 a18100c9011650\n"
+    "vmovhps 2 1005 100000000c 0 0 400000 a08100c9011648\n"
+    "vmovhps 2 100000000c 1005 0 0 400000 a88100c9011741\n"
+    "vmovlhps 3 1005 1005 1005 0 0 0 400000 a18100c0011650\n"
+    "vmovlhps 2 1005 1005 0 0 400000 a08100c0011648\n"
+    "vmovlpd 3 1005 1005 100000000c 0 0 0 400000 a18111c6011250\n"
+    "vmovlpd 2 1005 100000000c 0 0 400000 a08111c6011248\n"
+    "vmovlpd 2 100000000c 1005 0 0 400000 a88111c6011341\n"
+    "vmovlps 3 1005 1005 100000000c 0 0 0 400000 a18100c9011250\n"
+    "vmovlps 2 1005 100000000c 0 0 400000 a08100c9011248\n"
+    "vmovlps 2 100000000c 1005 0 0 400000 a88100c9011341\n"
+    "vmovntdq 2 400000000c 1005 0 0 400000 a88101c301e741\n"
+    "vmovntdq 2 800000000c 2005 0 0 400000 a88105c301e741\n"
+    "vmovntdq 2 1000000000c 4005 0 0 400000 a88109c301e741\n"
+    "vmovntdqa 2 1005 400000000c 0 0 400000 a88201c3012a48\n"
+    "vmovntdqa 2 2005 800000000c 0 0 400000 a88205c3012a48\n"
+    "vmovntdqa 2 4005 1000000000c 0 0 400000 a88209c3012a48\n"
+    "vmovntpd 2 400000000c 1005 0 0 400000 a88111c3012b41\n"
+    "vmovntpd 2 800000000c 2005 0 0 400000 a88115c3012b41\n"
+    "vmovntpd 2 1000000000c 4005 0 0 400000 a88119c3012b41\n"
+    "vmovntps 2 400000000c 1005 0 0 400000 a88100c3012b41\n"
+    "vmovntps 2 800000000c 2005 0 0 400000 a88104c3012b41\n"
+    "vmovntps 2 1000000000c 4005 0 0 400000 a88108c3012b41\n"
+    "vmovq 2 1005 1000000104 0 0 400000 a88111c6016e48\n"
+    "vmovq 2 1000000104 1005 0 0 400000 a88111c6017e41\n"
+    "vmovq 2 1005 1000001004 0 0 400000 a88112c6017e48\n"
+    "vmovq 2 1000001004 1005 0 0 400000 a88111c601d641\n"
+    "vmovsd 2 1005 100000000c 1f 0 400000 a88113c6011048\n"
+    "vmovsd 2 100000000c 1005 f 0 400000 a88113c6011141\n"
+    "vmovsd 3 1005 1005 1005 1f 0 0 400000 a18113c0011050\n"
+    "vmovsd 2 1005 1005 1f 0 400000 a08113c0011048\n"
+    "vmovsd 3 1005 1005 1005 1f 0 0 400000 a18113c0011142\n"
+    "vmovsd 2 1005 1005 1f 0 400000 a08113c0011141\n"
+    "vmovshdup 2 1005 4000001004 1f 0 400000 a88102c3011648\n"
+    "vmovshdup 2 2005 8000002004 1f 0 400000 a88106c3011648\n"
+    "vmovshdup 2 4005 10000004004 1f 0 400000 a8810ac3011648\n"
+    "vmovsldup 2 1005 4000001004 1f 0 400000 a88102c3011248\n"
+    "vmovsldup 2 2005 8000002004 1f 0 400000 a88106c3011248\n"
+    "vmovsldup 2 4005 10000004004 1f 0 400000 a8810ac3011248\n"
+    "vmovss 2 1005 80000000c 1f 0 400000 a88102c6011048\n"
+    "vmovss 2 80000000c 1005 f 0 400000 a88102c6011141\n"
+    "vmovss 3 1005 1005 1005 1f 0 0 400000 a18102c0011050\n"
+    "vmovss 2 1005 1005 1f 0 400000 a08102c0011048\n"
+    "vmovss 3 1005 1005 1005 1f 0 0 400000 a18102c0011142\n"
+    "vmovss 2 1005 1005 1f 0 400000 a08102c0011141\n"
+    "vmovupd 2 1005 4000001004 1f 0 400000 a88111c3011048\n"
+    "vmovupd 2 2005 8000002004 1f 0 400000 a88115c3011048\n"
+    "vmovupd 2 4005 10000004004 1f 0 400000 a88119c3011048\n"
+    "vmovupd 2 1005 1005 1f 0 400000 a88111c0011141\n"
+    "vmovupd 2 2005 2005 1f 0 400000 a88115c0011141\n"
+    "vmovupd 2 4005 4005 1f 0 400000 a88119c0011141\n"
+    "vmovupd 2 400000000c 1005 f 0 400000 a88111c3011141\n"
+    "vmovupd 2 800000000c 2005 f 0 400000 a88115c3011141\n"
+    "vmovupd 2 1000000000c 4005 f 0 400000 a88119c3011141\n"
+    "vmovups 2 1005 4000001004 1f 0 400000 a88100c3011048\n"
+    "vmovups 2 2005 8000002004 1f 0 400000 a88104c3011048\n"
+    "vmovups 2 4005 10000004004 1f 0 400000 a88108c3011048\n"
+    "vmovups 2 1005 1005 1f 0 400000 a88100c0011141\n"
+    "vmovups 2 2005 2005 1f 0 400000 a88104c0011141\n"
+    "vmovups 2 4005 4005 1f 0 400000 a88108c0011141\n"
+    "vmovups 2 400000000c 1005 f 0 400000 a88100c3011141\n"
+    "vmovups 2 800000000c 2005 f 0 400000 a88104c3011141\n"
+    "vmovups 2 1000000000c 4005 f 0 400000 a88108c3011141\n"
+    "vmulpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015950\n"
+    "vmulpd 2 1005 4000001004 1f 820 400000 a08111c1015948\n"
+    "vmulpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015950\n"
+    "vmulpd 2 2005 8000002004 1f 820 400000 a08115c1015948\n"
+    "vmulpd 3 4005 4005 10000004004 1f 0 860 400000 a18119c1015950\n"
+    "vmulpd 2 4005 10000004004 1f 860 400000 a08119c1015948\n"
+    "vmulps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015950\n"
+    "vmulps 2 1005 4000001004 1f 420 400000 a08100c1015948\n"
+    "vmulps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015950\n"
+    "vmulps 2 2005 8000002004 1f 420 400000 a08104c1015948\n"
+    "vmulps 3 4005 4005 10000004004 1f 0 460 400000 a18108c1015950\n"
+    "vmulps 2 4005 10000004004 1f 460 400000 a08108c1015948\n"
+    "vmulsd 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015950\n"
+    "vmulsd 2 1005 1000001004 1f 40 400000 a08113c6015948\n"
+    "vmulss 3 1005 1005 800001004 1f 0 40 400000 a18102c6015950\n"
+    "vmulss 2 1005 800001004 1f 40 400000 a08102c6015948\n"
+    "vorpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015650\n"
+    "vorpd 2 1005 4000001004 1f 820 400000 a08111c1015648\n"
+    "vorpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015650\n"
+    "vorpd 2 2005 8000002004 1f 820 400000 a08115c1015648\n"
+    "vorpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1015650\n"
+    "vorpd 2 4005 10000004004 1f 820 400000 a08119c1015648\n"
+    "vorps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015650\n"
+    "vorps 2 1005 4000001004 1f 420 400000 a08100c1015648\n"
+    "vorps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015650\n"
+    "vorps 2 2005 8000002004 1f 420 400000 a08104c1015648\n"
+    "vorps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1015650\n"
+    "vorps 2 4005 10000004004 1f 420 400000 a08108c1015648\n"
+    "vpabsb 2 1005 4000001004 1f 0 400000 a88221c3011c48\n"
+    "vpabsb 2 2005 8000002004 1f 0 400000 a88225c3011c48\n"
+    "vpabsb 2 4005 10000004004 1f 0 400000 a88229c3011c48\n"
+    "vpabsd 2 1005 4000001004 1f 420 400000 a88201c1011e48\n"
+    "vpabsd 2 2005 8000002004 1f 420 400000 a88205c1011e48\n"
+    "vpabsd 2 4005 10000004004 1f 420 400000 a88209c1011e48\n"
+    "vpabsq 2 1005 4000001004 1f 820 400000 a88211c1011f48\n"
+    "vpabsq 2 2005 8000002004 1f 820 400000 a88215c1011f48\n"
+    "vpabsq 2 4005 10000004004 1f 820 400000 a88219c1011f48\n"
+    "vpabsw 2 1005 4000001004 1f 0 400000 a88221c3011d48\n"
+    "vpabsw 2 2005 8000002004 1f 0 400000 a88225c3011d48\n"
+    "vpabsw 2 4005 10000004004 1f 0 400000 a88229c3011d48\n"
+    "vpackssdw 3 1005 1005 4000001004 1f 0 420 400000 a18101c1016b50\n"
+    "vpackssdw 2 1005 4000001004 1f 420 400000 a08101c1016b48\n"
+    "vpackssdw 3 2005 2005 8000002004 1f 0 420 400000 a18105c1016b50\n"
+    "vpackssdw 2 2005 8000002004 1f 420 400000 a08105c1016b48\n"
+    "vpackssdw 3 4005 4005 10000004004 1f 0 420 400000 a18109c1016b50\n"
+    "vpackssdw 2 4005 10000004004 1f 420 400000 a08109c1016b48\n"
+    "vpacksswb 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016350\n"
+    "vpacksswb 2 1005 4000001004 1f 0 400000 a08121c3016348\n"
+    "vpacksswb 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016350\n"
+    "vpacksswb 2 2005 8000002004 1f 0 400000 a08125c3016348\n"
+    "vpacksswb 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016350\n"
+    "vpacksswb 2 4005 10000004004 1f 0 400000 a08129c3016348\n"
+    "vpackusdw 3 1005 1005 4000001004 1f 0 420 400000 a18201c1012b50\n"
+    "vpackusdw 2 1005 4000001004 1f 420 400000 a08201c1012b48\n"
+    "vpackusdw 3 2005 2005 8000002004 1f 0 420 400000 a18205c1012b50\n"
+    "vpackusdw 2 2005 8000002004 1f 420 400000 a08205c1012b48\n"
+    "vpackusdw 3 4005 4005 10000004004 1f 0 420 400000 a18209c1012b50\n"
+    "vpackusdw 2 4005 10000004004 1f 420 400000 a08209c1012b48\n"
+    "vpackuswb 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016750\n"
+    "vpackuswb 2 1005 4000001004 1f 0 400000 a08121c3016748\n"
+    "vpackuswb 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016750\n"
+    "vpackuswb 2 2005 8000002004 1f 0 400000 a08125c3016748\n"
+    "vpackuswb 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016750\n"
+    "vpackuswb 2 4005 10000004004 1f 0 400000 a08129c3016748\n"
+    "vpaddb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301fc50\n"
+    "vpaddb 2 1005 4000001004 1f 0 400000 a08121c301fc48\n"
+    "vpaddb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301fc50\n"
+    "vpaddb 2 2005 8000002004 1f 0 400000 a08125c301fc48\n"
+    "vpaddb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301fc50\n"
+    "vpaddb 2 4005 10000004004 1f 0 400000 a08129c301fc48\n"
+    "vpaddd 3 1005 1005 4000001004 1f 0 420 400000 a18101c101fe50\n"
+    "vpaddd 2 1005 4000001004 1f 420 400000 a08101c101fe48\n"
+    "vpaddd 3 2005 2005 8000002004 1f 0 420 400000 a18105c101fe50\n"
+    "vpaddd 2 2005 8000002004 1f 420 400000 a08105c101fe48\n"
+    "vpaddd 3 4005 4005 10000004004 1f 0 420 400000 a18109c101fe50\n"
+    "vpaddd 2 4005 10000004004 1f 420 400000 a08109c101fe48\n"
+    "vpaddq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101d450\n"
+    "vpaddq 2 1005 4000001004 1f 820 400000 a08111c101d448\n"
+    "vpaddq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101d450\n"
+    "vpaddq 2 2005 8000002004 1f 820 400000 a08115c101d448\n"
+    "vpaddq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101d450\n"
+    "vpaddq 2 4005 10000004004 1f 820 400000 a08119c101d448\n"
+    "vpaddsb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301ec50\n"
+    "vpaddsb 2 1005 4000001004 1f 0 400000 a08121c301ec48\n"
+    "vpaddsb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301ec50\n"
+    "vpaddsb 2 2005 8000002004 1f 0 400000 a08125c301ec48\n"
+    "vpaddsb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301ec50\n"
+    "vpaddsb 2 4005 10000004004 1f 0 400000 a08129c301ec48\n"
+    "vpaddsw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301ed50\n"
+    "vpaddsw 2 1005 4000001004 1f 0 400000 a08121c301ed48\n"
+    "vpaddsw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301ed50\n"
+    "vpaddsw 2 2005 8000002004 1f 0 400000 a08125c301ed48\n"
+    "vpaddsw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301ed50\n"
+    "vpaddsw 2 4005 10000004004 1f 0 400000 a08129c301ed48\n"
+    "vpaddusb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301dc50\n"
+    "vpaddusb 2 1005 4000001004 1f 0 400000 a08121c301dc48\n"
+    "vpaddusb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301dc50\n"
+    "vpaddusb 2 2005 8000002004 1f 0 400000 a08125c301dc48\n"
+    "vpaddusb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301dc50\n"
+    "vpaddusb 2 4005 10000004004 1f 0 400000 a08129c301dc48\n"
+    "vpaddusw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301dd50\n"
+    "vpaddusw 2 1005 4000001004 1f 0 400000 a08121c301dd48\n"
+    "vpaddusw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301dd50\n"
+    "vpaddusw 2 2005 8000002004 1f 0 400000 a08125c301dd48\n"
+    "vpaddusw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301dd50\n"
+    "vpaddusw 2 4005 10000004004 1f 0 400000 a08129c301dd48\n"
+    "vpaddw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301fd50\n"
+    "vpaddw 2 1005 4000001004 1f 0 400000 a08121c301fd48\n"
+    "vpaddw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301fd50\n"
+    "vpaddw 2 2005 8000002004 1f 0 400000 a08125c301fd48\n"
+    "vpaddw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301fd50\n"
+    "vpaddw 2 4005 10000004004 1f 0 400000 a08129c301fd48\n"
+    "vpalignr 4 1005 1005 4000001004 200000002 1f 0 0 0 400000 a18321c3010f5013\n"
+    "vpalignr 3 1005 4000001004 200000002 1f 0 0 400000 a08321c3010f4812\n"
+    "vpalignr 4 2005 2005 8000002004 200000002 1f 0 0 0 400000 a18325c3010f5013\n"
+    "vpalignr 3 2005 8000002004 200000002 1f 0 0 400000 a08325c3010f4812\n"
+    "vpalignr 4 4005 4005 10000004004 200000002 1f 0 0 0 400000 a18329c3010f5013\n"
+    "vpalignr 3 4005 10000004004 200000002 1f 0 0 400000 a08329c3010f4812\n"
+    "vpandd 3 1005 1005 4000001004 1f 0 420 400000 a18101c101db50\n"
+    "vpandd 2 1005 4000001004 1f 420 400000 a08101c101db48\n"
+    "vpandd 3 2005 2005 8000002004 1f 0 420 400000 a18105c101db50\n"
+    "vpandd 2 2005 8000002004 1f 420 400000 a08105c101db48\n"
+    "vpandd 3 4005 4005 10000004004 1f 0 420 400000 a18109c101db50\n"
+    "vpandd 2 4005 10000004004 1f 420 400000 a08109c101db48\n"
+    "vpandnd 3 1005 1005 4000001004 1f 0 420 400000 a18101c101df50\n"
+    "vpandnd 2 1005 4000001004 1f 420 400000 a08101c101df48\n"
+    "vpandnd 3 2005 2005 8000002004 1f 0 420 400000 a18105c101df50\n"
+    "vpandnd 2 2005 8000002004 1f 420 400000 a08105c101df48\n"
+    "vpandnd 3 4005 4005 10000004004 1f 0 420 400000 a18109c101df50\n"
+    "vpandnd 2 4005 10000004004 1f 420 400000 a08109c101df48\n"
+    "vpandnq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101df50\n"
+    "vpandnq 2 1005 4000001004 1f 820 400000 a08111c101df48\n"
+    "vpandnq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101df50\n"
+    "vpandnq 2 2005 8000002004 1f 820 400000 a08115c101df48\n"
+    "vpandnq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101df50\n"
+    "vpandnq 2 4005 10000004004 1f 820 400000 a08119c101df48\n"
+    "vpandq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101db50\n"
+    "vpandq 2 1005 4000001004 1f 820 400000 a08111c101db48\n"
+    "vpandq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101db50\n"
+    "vpandq 2 2005 8000002004 1f 820 400000 a08115c101db48\n"
+    "vpandq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101db50\n"
+    "vpandq 2 4005 10000004004 1f 820 400000 a08119c101db48\n"
+    "vpavgb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e050\n"
+    "vpavgb 2 1005 4000001004 1f 0 400000 a08121c301e048\n"
+    "vpavgb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e050\n"
+    "vpavgb 2 2005 8000002004 1f 0 400000 a08125c301e048\n"
+    "vpavgb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e050\n"
+    "vpavgb 2 4005 10000004004 1f 0 400000 a08129c301e048\n"
+    "vpavgw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e350\n"
+    "vpavgw 2 1005 4000001004 1f 0 400000 a08121c301e348\n"
+    "vpavgw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e350\n"
+    "vpavgw 2 2005 8000002004 1f 0 400000 a08125c301e348\n"
+    "vpavgw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e350\n"
+    "vpavgw 2 4005 10000004004 1f 0 400000 a08129c301e348\n"
+    "vpblendmb 3 1005 1005 4000001004 1f 0 0 400000 a18201c3016650\n"
+    "vpblendmb 3 2005 2005 8000002004 1f 0 0 400000 a18205c3016650\n"
+    "vpblendmb 3 4005 4005 10000004004 1f 0 0 400000 a18209c3016650\n"
+    "vpblendmd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1016450\n"
+    "vpblendmd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1016450\n"
+    "vpblendmd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1016450\n"
+    "vpblendmq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1016450\n"
+    "vpblendmq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1016450\n"
+    "vpblendmq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1016450\n"
+    "vpblendmw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3016650\n"
+    "vpblendmw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3016650\n"
+    "vpblendmw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3016650\n"
+    "vpbroadcastb 2 1005 200001004 1f 0 400000 a88201c4017848\n"
+    "vpbroadcastb 2 2005 200001004 1f 0 400000 a88205c4017848\n"
+    "vpbroadcastb 2 4005 200001004 1f 0 400000 a88209c4017848\n"
+    "vpbroadcastb 2 1005 200000105 1f 0 400000 a88201c0017a48\n"
+    "vpbroadcastb 2 1005 400000105 1f 0 400000 a88201c0017a48\n"
+    "vpbroadcastb 2 1005 800000105 1f 0 400000 a88201c0017a48\n"
+    "vpbroadcastb 2 1005 1000000105 1f 0 400000 a88201c0017a48\n"
+    "vpbroadcastb 2 2005 200000105 1f 0 400000 a88205c0017a48\n"
+    "vpbroadcastb 2 2005 400000105 1f 0 400000 a88205c0017a48\n"
+    "vpbroadcastb 2 2005 800000105 1f 0 400000 a88205c0017a48\n"
+    "vpbroadcastb 2 2005 1000000105 1f 0 400000 a88205c0017a48\n"
+    "vpbroadcastb 2 4005 200000105 1f 0 400000 a88209c0017a48\n"
+    "vpbroadcastb 2 4005 400000105 1f 0 400000 a88209c0017a48\n"
+    "vpbroadcastb 2 4005 800000105 1f 0 400000 a88209c0017a48\n"
+    "vpbroadcastb 2 4005 1000000105 1f 0 400000 a88209c0017a48\n"
+    "vpbroadcastd 2 1005 80000000c 1f 0 400000 a88201c6015848\n"
+    "vpbroadcastd 2 2005 80000000c 1f 0 400000 a88205c6015848\n"
+    "vpbroadcastd 2 4005 80000000c 1f 0 400000 a88209c6015848\n"
+    "vpbroadcastd 2 1005 1005 1f 0 400000 a88201c0015848\n"
+    "vpbroadcastd 2 2005 1005 1f 0 400000 a88205c0015848\n"
+    "vpbroadcastd 2 4005 1005 1f 0 400000 a88209c0015848\n"
+    "vpbroadcastd 2 1005 800000105 1f 0 400000 a88201c0017c48\n"
+    "vpbroadcastd 2 2005 800000105 1f 0 400000 a88205c0017c48\n"
+    "vpbroadcastd 2 4005 800000105 1f 0 400000 a88209c0017c48\n"
+    "vpbroadcastmb2q 2 1005 8005 0 0 400000 a88212c0012a48\n"
+    "vpbroadcastmb2q 2 2005 8005 0 0 400000 a88216c0012a48\n"
+    "vpbroadcastmb2q 2 4005 8005 0 0 400000 a8821ac0012a48\n"
+    "vpbroadcastmw2d 2 1005 8005 0 0 400000 a88202c0013a48\n"
+    "vpbroadcastmw2d 2 2005 8005 0 0 400000 a88206c0013a48\n"
+    "vpbroadcastmw2d 2 4005 8005 0 0 400000 a8820ac0013a48\n"
+    "vpbroadcastq 2 1005 100000000c 1f 0 400000 a88211c6015948\n"
+    "vpbroadcastq 2 2005 100000000c 1f 0 400000 a88215c6015948\n"
+    "vpbroadcastq 2 4005 100000000c 1f 0 400000 a88219c6015948\n"
+    "vpbroadcastq 2 1005 1005 1f 0 400000 a88211c0015948\n"
+    "vpbroadcastq 2 2005 1005 1f 0 400000 a88215c0015948\n"
+    "vpbroadcastq 2 4005 1005 1f 0 400000 a88219c0015948\n"
+    "vpbroadcastq 2 1005 1000000105 1f 0 400000 a88211c0017c48\n"
+    "vpbroadcastq 2 2005 1000000105 1f 0 400000 a88215c0017c48\n"
+    "vpbroadcastq 2 4005 1000000105 1f 0 400000 a88219c0017c48\n"
+    "vpbroadcastw 2 1005 400001004 1f 0 400000 a88201c5017948\n"
+    "vpbroadcastw 2 2005 400001004 1f 0 400000 a88205c5017948\n"
+    "vpbroadcastw 2 4005 400001004 1f 0 400000 a88209c5017948\n"
+    "vpbroadcastw 2 1005 400000105 1f 0 400000 a88201c0017b48\n"
+    "vpbroadcastw 2 1005 800000105 1f 0 400000 a88201c0017b48\n"
+    "vpbroadcastw 2 1005 1000000105 1f 0 400000 a88201c0017b48\n"
+    "vpbroadcastw 2 2005 400000105 1f 0 400000 a88205c0017b48\n"
+    "vpbroadcastw 2 2005 800000105 1f 0 400000 a88205c0017b48\n"
+    "vpbroadcastw 2 2005 1000000105 1f 0 400000 a88205c0017b48\n"
+    "vpbroadcastw 2 4005 400000105 1f 0 400000 a88209c0017b48\n"
+    "vpbroadcastw 2 4005 800000105 1f 0 400000 a88209c0017b48\n"
+    "vpbroadcastw 2 4005 1000000105 1f 0 400000 a88209c0017b48\n"
+    "vpcmpeqb 3 8005 1005 4000001004 f 0 0 400000 a18121c3017450\n"
+    "vpcmpeqb 3 8005 2005 8000002004 f 0 0 400000 a18125c3017450\n"
+    "vpcmpeqb 3 8005 4005 10000004004 f 0 0 400000 a18129c3017450\n"
+    "vpcmpeqd 3 8005 1005 4000001004 f 0 420 400000 a18101c1017650\n"
+    "vpcmpeqd 3 8005 2005 8000002004 f 0 420 400000 a18105c1017650\n"
+    "vpcmpeqd 3 8005 4005 10000004004 f 0 420 400000 a18109c1017650\n"
+    "vpcmpeqq 3 8005 1005 4000001004 f 0 820 400000 a18211c1012950\n"
+    "vpcmpeqq 3 8005 2005 8000002004 f 0 820 400000 a18215c1012950\n"
+    "vpcmpeqq 3 8005 4005 10000004004 f 0 820 400000 a18219c1012950\n"
+    "vpcmpeqw 3 8005 1005 4000001004 f 0 0 400000 a18121c3017550\n"
+    "vpcmpeqw 3 8005 2005 8000002004 f 0 0 400000 a18125c3017550\n"
+    "vpcmpeqw 3 8005 4005 10000004004 f 0 0 400000 a18129c3017550\n"
+    "vpcmpgtb 3 8005 1005 4000001004 f 0 0 400000 a18121c3016450\n"
+    "vpcmpgtb 3 8005 2005 8000002004 f 0 0 400000 a18125c3016450\n"
+    "vpcmpgtb 3 8005 4005 10000004004 f 0 0 400000 a18129c3016450\n"
+    "vpcmpgtd 3 8005 1005 4000001004 f 0 420 400000 a18101c1016650\n"
+    "vpcmpgtd 3 8005 2005 8000002004 f 0 420 400000 a18105c1016650\n"
+    "vpcmpgtd 3 8005 4005 10000004004 f 0 420 400000 a18109c1016650\n"
+    "vpcmpgtq 3 8005 1005 4000001004 f 0 820 400000 a18211c1013750\n"
+    "vpcmpgtq 3 8005 2005 8000002004 f 0 820 400000 a18215c1013750\n"
+    "vpcmpgtq 3 8005 4005 10000004004 f 0 820 400000 a18219c1013750\n"
+    "vpcmpgtw 3 8005 1005 4000001004 f 0 0 400000 a18121c3016550\n"
+    "vpcmpgtw 3 8005 2005 8000002004 f 0 0 400000 a18125c3016550\n"
+    "vpcmpgtw 3 8005 4005 10000004004 f 0 0 400000 a18129c3016550\n"
+    "vpcmpeqb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500100\n"
+    "vpcmpeqb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500100\n"
+    "vpcmpeqb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500100\n"
+    "vpcmpeqd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500100\n"
+    "vpcmpeqd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500100\n"
+    "vpcmpeqd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500100\n"
+    "vpcmpeqq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500100\n"
+    "vpcmpeqq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500100\n"
+    "vpcmpeqq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500100\n"
+    "vpcmpequb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500100\n"
+    "vpcmpequb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500100\n"
+    "vpcmpequb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500100\n"
+    "vpcmpequd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500100\n"
+    "vpcmpequd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500100\n"
+    "vpcmpequd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500100\n"
+    "vpcmpequq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500100\n"
+    "vpcmpequq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500100\n"
+    "vpcmpequq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500100\n"
+    "vpcmpequw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500100\n"
+    "vpcmpequw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500100\n"
+    "vpcmpequw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500100\n"
+    "vpcmpeqw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500100\n"
+    "vpcmpeqw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500100\n"
+    "vpcmpeqw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500100\n"
+    "vpcmpgeb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500105\n"
+    "vpcmpgeb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500105\n"
+    "vpcmpgeb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500105\n"
+    "vpcmpged 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500105\n"
+    "vpcmpged 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500105\n"
+    "vpcmpged 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500105\n"
+    "vpcmpgeq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500105\n"
+    "vpcmpgeq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500105\n"
+    "vpcmpgeq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500105\n"
+    "vpcmpgeub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500105\n"
+    "vpcmpgeub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500105\n"
+    "vpcmpgeub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500105\n"
+    "vpcmpgeud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500105\n"
+    "vpcmpgeud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500105\n"
+    "vpcmpgeud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500105\n"
+    "vpcmpgeuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500105\n"
+    "vpcmpgeuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500105\n"
+    "vpcmpgeuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500105\n"
+    "vpcmpgeuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500105\n"
+    "vpcmpgeuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500105\n"
+    "vpcmpgeuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500105\n"
+    "vpcmpgew 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500105\n"
+    "vpcmpgew 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500105\n"
+    "vpcmpgew 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500105\n"
+    "vpcmpgtb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500106\n"
+    "vpcmpgtb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500106\n"
+    "vpcmpgtb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500106\n"
+    "vpcmpgtd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500106\n"
+    "vpcmpgtd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500106\n"
+    "vpcmpgtd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500106\n"
+    "vpcmpgtq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500106\n"
+    "vpcmpgtq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500106\n"
+    "vpcmpgtq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500106\n"
+    "vpcmpgtub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500106\n"
+    "vpcmpgtub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500106\n"
+    "vpcmpgtub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500106\n"
+    "vpcmpgtud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500106\n"
+    "vpcmpgtud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500106\n"
+    "vpcmpgtud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500106\n"
+    "vpcmpgtuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500106\n"
+    "vpcmpgtuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500106\n"
+    "vpcmpgtuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500106\n"
+    "vpcmpgtuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500106\n"
+    "vpcmpgtuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500106\n"
+    "vpcmpgtuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500106\n"
+    "vpcmpgtw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500106\n"
+    "vpcmpgtw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500106\n"
+    "vpcmpgtw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500106\n"
+    "vpcmpleb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500102\n"
+    "vpcmpleb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500102\n"
+    "vpcmpleb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500102\n"
+    "vpcmpled 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500102\n"
+    "vpcmpled 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500102\n"
+    "vpcmpled 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500102\n"
+    "vpcmpleq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500102\n"
+    "vpcmpleq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500102\n"
+    "vpcmpleq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500102\n"
+    "vpcmpleub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500102\n"
+    "vpcmpleub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500102\n"
+    "vpcmpleub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500102\n"
+    "vpcmpleud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500102\n"
+    "vpcmpleud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500102\n"
+    "vpcmpleud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500102\n"
+    "vpcmpleuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500102\n"
+    "vpcmpleuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500102\n"
+    "vpcmpleuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500102\n"
+    "vpcmpleuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500102\n"
+    "vpcmpleuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500102\n"
+    "vpcmpleuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500102\n"
+    "vpcmplew 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500102\n"
+    "vpcmplew 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500102\n"
+    "vpcmplew 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500102\n"
+    "vpcmpltb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500101\n"
+    "vpcmpltb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500101\n"
+    "vpcmpltb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500101\n"
+    "vpcmpltd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500101\n"
+    "vpcmpltd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500101\n"
+    "vpcmpltd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500101\n"
+    "vpcmpltq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500101\n"
+    "vpcmpltq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500101\n"
+    "vpcmpltq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500101\n"
+    "vpcmpltub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500101\n"
+    "vpcmpltub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500101\n"
+    "vpcmpltub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500101\n"
+    "vpcmpltud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500101\n"
+    "vpcmpltud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500101\n"
+    "vpcmpltud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500101\n"
+    "vpcmpltuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500101\n"
+    "vpcmpltuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500101\n"
+    "vpcmpltuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500101\n"
+    "vpcmpltuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500101\n"
+    "vpcmpltuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500101\n"
+    "vpcmpltuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500101\n"
+    "vpcmpltw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500101\n"
+    "vpcmpltw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500101\n"
+    "vpcmpltw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500101\n"
+    "vpcmpneqb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500104\n"
+    "vpcmpneqb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500104\n"
+    "vpcmpneqb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500104\n"
+    "vpcmpneqd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500104\n"
+    "vpcmpneqd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500104\n"
+    "vpcmpneqd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500104\n"
+    "vpcmpneqq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500104\n"
+    "vpcmpneqq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500104\n"
+    "vpcmpneqq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500104\n"
+    "vpcmpnequb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500104\n"
+    "vpcmpnequb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500104\n"
+    "vpcmpnequb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500104\n"
+    "vpcmpnequd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500104\n"
+    "vpcmpnequd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500104\n"
+    "vpcmpnequd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500104\n"
+    "vpcmpnequq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500104\n"
+    "vpcmpnequq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500104\n"
+    "vpcmpnequq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500104\n"
+    "vpcmpnequw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500104\n"
+    "vpcmpnequw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500104\n"
+    "vpcmpnequw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500104\n"
+    "vpcmpneqw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500104\n"
+    "vpcmpneqw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500104\n"
+    "vpcmpneqw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500104\n"
+    "vpcmpngtb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500102\n"
+    "vpcmpngtb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500102\n"
+    "vpcmpngtb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500102\n"
+    "vpcmpngtd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500102\n"
+    "vpcmpngtd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500102\n"
+    "vpcmpngtd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500102\n"
+    "vpcmpngtq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500102\n"
+    "vpcmpngtq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500102\n"
+    "vpcmpngtq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500102\n"
+    "vpcmpngtub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500102\n"
+    "vpcmpngtub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500102\n"
+    "vpcmpngtub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500102\n"
+    "vpcmpngtud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500102\n"
+    "vpcmpngtud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500102\n"
+    "vpcmpngtud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500102\n"
+    "vpcmpngtuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500102\n"
+    "vpcmpngtuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500102\n"
+    "vpcmpngtuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500102\n"
+    "vpcmpngtuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500102\n"
+    "vpcmpngtuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500102\n"
+    "vpcmpngtuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500102\n"
+    "vpcmpngtw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500102\n"
+    "vpcmpngtw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500102\n"
+    "vpcmpngtw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500102\n"
+    "vpcmpnleb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500106\n"
+    "vpcmpnleb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500106\n"
+    "vpcmpnleb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500106\n"
+    "vpcmpnled 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500106\n"
+    "vpcmpnled 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500106\n"
+    "vpcmpnled 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500106\n"
+    "vpcmpnleq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500106\n"
+    "vpcmpnleq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500106\n"
+    "vpcmpnleq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500106\n"
+    "vpcmpnleub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500106\n"
+    "vpcmpnleub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500106\n"
+    "vpcmpnleub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500106\n"
+    "vpcmpnleud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500106\n"
+    "vpcmpnleud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500106\n"
+    "vpcmpnleud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500106\n"
+    "vpcmpnleuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500106\n"
+    "vpcmpnleuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500106\n"
+    "vpcmpnleuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500106\n"
+    "vpcmpnleuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500106\n"
+    "vpcmpnleuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500106\n"
+    "vpcmpnleuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500106\n"
+    "vpcmpnlew 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500106\n"
+    "vpcmpnlew 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500106\n"
+    "vpcmpnlew 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500106\n"
+    "vpcmpnltb 3 8005 1005 4000001004 f 0 0 400000 a18301c3013f500105\n"
+    "vpcmpnltb 3 8005 2005 8000002004 f 0 0 400000 a18305c3013f500105\n"
+    "vpcmpnltb 3 8005 4005 10000004004 f 0 0 400000 a18309c3013f500105\n"
+    "vpcmpnltd 3 8005 1005 4000001004 f 0 420 400000 a18301c1011f500105\n"
+    "vpcmpnltd 3 8005 2005 8000002004 f 0 420 400000 a18305c1011f500105\n"
+    "vpcmpnltd 3 8005 4005 10000004004 f 0 420 400000 a18309c1011f500105\n"
+    "vpcmpnltq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011f500105\n"
+    "vpcmpnltq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011f500105\n"
+    "vpcmpnltq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011f500105\n"
+    "vpcmpnltub 3 8005 1005 4000001004 f 0 0 400000 a18301c3013e500105\n"
+    "vpcmpnltub 3 8005 2005 8000002004 f 0 0 400000 a18305c3013e500105\n"
+    "vpcmpnltub 3 8005 4005 10000004004 f 0 0 400000 a18309c3013e500105\n"
+    "vpcmpnltud 3 8005 1005 4000001004 f 0 420 400000 a18301c1011e500105\n"
+    "vpcmpnltud 3 8005 2005 8000002004 f 0 420 400000 a18305c1011e500105\n"
+    "vpcmpnltud 3 8005 4005 10000004004 f 0 420 400000 a18309c1011e500105\n"
+    "vpcmpnltuq 3 8005 1005 4000001004 f 0 820 400000 a18311c1011e500105\n"
+    "vpcmpnltuq 3 8005 2005 8000002004 f 0 820 400000 a18315c1011e500105\n"
+    "vpcmpnltuq 3 8005 4005 10000004004 f 0 820 400000 a18319c1011e500105\n"
+    "vpcmpnltuw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013e500105\n"
+    "vpcmpnltuw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013e500105\n"
+    "vpcmpnltuw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013e500105\n"
+    "vpcmpnltw 3 8005 1005 4000001004 f 0 0 400000 a18311c3013f500105\n"
+    "vpcmpnltw 3 8005 2005 8000002004 f 0 0 400000 a18315c3013f500105\n"
+    "vpcmpnltw 3 8005 4005 10000004004 f 0 0 400000 a18319c3013f500105\n"
+    "vpcmpb 4 8005 1005 4000001004 200000002 f 0 0 0 400000 a18301c3013f5013\n"
+    "vpcmpb 4 8005 2005 8000002004 200000002 f 0 0 0 400000 a18305c3013f5013\n"
+    "vpcmpb 4 8005 4005 10000004004 200000002 f 0 0 0 400000 a18309c3013f5013\n"
+    "vpcmpd 4 8005 1005 4000001004 200000002 f 0 420 0 400000 a18301c1011f5013\n"
+    "vpcmpd 4 8005 2005 8000002004 200000002 f 0 420 0 400000 a18305c1011f5013\n"
+    "vpcmpd 4 8005 4005 10000004004 200000002 f 0 420 0 400000 a18309c1011f5013\n"
+    "vpcmpq 4 8005 1005 4000001004 200000002 f 0 820 0 400000 a18311c1011f5013\n"
+    "vpcmpq 4 8005 2005 8000002004 200000002 f 0 820 0 400000 a18315c1011f5013\n"
+    "vpcmpq 4 8005 4005 10000004004 200000002 f 0 820 0 400000 a18319c1011f5013\n"
+    "vpcmpub 4 8005 1005 4000001004 200000002 f 0 0 0 400000 a18301c3013e5013\n"
+    "vpcmpub 4 8005 2005 8000002004 200000002 f 0 0 0 400000 a18305c3013e5013\n"
+    "vpcmpub 4 8005 4005 10000004004 200000002 f 0 0 0 400000 a18309c3013e5013\n"
+    "vpcmpud 4 8005 1005 4000001004 200000002 f 0 420 0 400000 a18301c1011e5013\n"
+    "vpcmpud 4 8005 2005 8000002004 200000002 f 0 420 0 400000 a18305c1011e5013\n"
+    "vpcmpud 4 8005 4005 10000004004 200000002 f 0 420 0 400000 a18309c1011e5013\n"
+    "vpcmpuq 4 8005 1005 4000001004 200000002 f 0 820 0 400000 a18311c1011e5013\n"
+    "vpcmpuq 4 8005 2005 8000002004 200000002 f 0 820 0 400000 a18315c1011e5013\n"
+    "vpcmpuq 4 8005 4005 10000004004 200000002 f 0 820 0 400000 a18319c1011e5013\n"
+    "vpcmpuw 4 8005 1005 4000001004 200000002 f 0 0 0 400000 a18311c3013e5013\n"
+    "vpcmpuw 4 8005 2005 8000002004 200000002 f 0 0 0 400000 a18315c3013e5013\n"
+    "vpcmpuw 4 8005 4005 10000004004 200000002 f 0 0 0 400000 a18319c3013e5013\n"
+    "vpcmpw 4 8005 1005 4000001004 200000002 f 0 0 0 400000 a18311c3013f5013\n"
+    "vpcmpw 4 8005 2005 8000002004 200000002 f 0 0 0 400000 a18315c3013f5013\n"
+    "vpcmpw 4 8005 4005 10000004004 200000002 f 0 0 0 400000 a18319c3013f5013\n"
+    "vpcompressd 2 400000000c 1005 f 0 400000 a88201c6018b41\n"
+    "vpcompressd 2 800000000c 2005 f 0 400000 a88205c6018b41\n"
+    "vpcompressd 2 1000000000c 4005 f 0 400000 a88209c6018b41\n"
+    "vpcompressd 2 1005 1005 1f 0 400000 a88201c0018b41\n"
+    "vpcompressd 2 2005 2005 1f 0 400000 a88205c0018b41\n"
+    "vpcompressd 2 4005 4005 1f 0 400000 a88209c0018b41\n"
+    "vpcompressq 2 400000000c 1005 f 0 400000 a88211c6018b41\n"
+    "vpcompressq 2 800000000c 2005 f 0 400000 a88215c6018b41\n"
+    "vpcompressq 2 1000000000c 4005 f 0 400000 a88219c6018b41\n"
+    "vpcompressq 2 1005 1005 1f 0 400000 a88211c0018b41\n"
+    "vpcompressq 2 2005 2005 1f 0 400000 a88215c0018b41\n"
+    "vpcompressq 2 4005 4005 1f 0 400000 a88219c0018b41\n"
+    "vpconflictd 2 1005 4000001004 1f 420 400000 a88201c101c448\n"
+    "vpconflictd 2 2005 8000002004 1f 420 400000 a88205c101c448\n"
+    "vpconflictd 2 4005 10000004004 1f 420 400000 a88209c101c448\n"
+    "vpconflictq 2 1005 4000001004 1f 820 400000 a88211c101c448\n"
+    "vpconflictq 2 2005 8000002004 1f 820 400000 a88215c101c448\n"
+    "vpconflictq 2 4005 10000004004 1f 820 400000 a88219c101c448\n"
+    "vpermb 3 1005 1005 4000001004 1f 0 0 400000 a18201c3018d50\n"
+    "vpermb 2 1005 4000001004 1f 0 400000 a08201c3018d48\n"
+    "vpermb 3 2005 2005 8000002004 1f 0 0 400000 a18205c3018d50\n"
+    "vpermb 2 2005 8000002004 1f 0 400000 a08205c3018d48\n"
+    "vpermb 3 4005 4005 10000004004 1f 0 0 400000 a18209c3018d50\n"
+    "vpermb 2 4005 10000004004 1f 0 400000 a08209c3018d48\n"
+    "vpermd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1013650\n"
+    "vpermd 2 2005 8000002004 1f 420 400000 a08205c1013648\n"
+    "vpermd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1013650\n"
+    "vpermd 2 4005 10000004004 1f 420 400000 a08209c1013648\n"
+    "vpermi2b 3 1005 1005 4000001004 1f 0 0 400000 a18201c3017550\n"
+    "vpermi2b 3 2005 2005 8000002004 1f 0 0 400000 a18205c3017550\n"
+    "vpermi2b 3 4005 4005 10000004004 1f 0 0 400000 a18209c3017550\n"
+    "vpermi2d 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017650\n"
+    "vpermi2d 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017650\n"
+    "vpermi2d 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017650\n"
+    "vpermi2pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017750\n"
+    "vpermi2pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017750\n"
+    "vpermi2pd 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017750\n"
+    "vpermi2ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017750\n"
+    "vpermi2ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017750\n"
+    "vpermi2ps 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017750\n"
+    "vpermi2q 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017650\n"
+    "vpermi2q 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017650\n"
+    "vpermi2q 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017650\n"
+    "vpermi2w 3 1005 1005 4000001004 1f 0 0 400000 a18211c3017550\n"
+    "vpermi2w 3 2005 2005 8000002004 1f 0 0 400000 a18215c3017550\n"
+    "vpermi2w 3 4005 4005 10000004004 1f 0 0 400000 a18219c3017550\n"
+    "vpermilpd 3 1005 4000001004 200000002 1f 820 0 400000 a88311c101054812\n"
+    "vpermilpd 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101054812\n"
+    "vpermilpd 3 4005 10000004004 200000002 1f 820 0 400000 a88319c101054812\n"
+    "vpermilpd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1010d50\n"
+    "vpermilpd 2 1005 4000001004 1f 820 400000 a08211c1010d48\n"
+    "vpermilpd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1010d50\n"
+    "vpermilpd 2 2005 8000002004 1f 820 400000 a08215c1010d48\n"
+    "vpermilpd 3 4005 4005 10000004004 1f 0 820 400000 a18219c1010d50\n"
+    "vpermilpd 2 4005 10000004004 1f 820 400000 a08219c1010d48\n"
+    "vpermilps 3 1005 4000001004 200000002 1f 420 0 400000 a88301c101044812\n"
+    "vpermilps 3 2005 8000002004 200000002 1f 420 0 400000 a88305c101044812\n"
+    "vpermilps 3 4005 10000004004 200000002 1f 420 0 400000 a88309c101044812\n"
+    "vpermilps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1010c50\n"
+    "vpermilps 2 1005 4000001004 1f 420 400000 a08201c1010c48\n"
+    "vpermilps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1010c50\n"
+    "vpermilps 2 2005 8000002004 1f 420 400000 a08205c1010c48\n"
+    "vpermilps 3 4005 4005 10000004004 1f 0 420 400000 a18209c1010c50\n"
+    "vpermilps 2 4005 10000004004 1f 420 400000 a08209c1010c48\n"
+    "vpermpd 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101014812\n"
+    "vpermpd 3 4005 10000004004 200000002 1f 820 0 400000 a88319c101014812\n"
+    "vpermpd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1011650\n"
+    "vpermpd 2 2005 8000002004 1f 820 400000 a08215c1011648\n"
+    "vpermpd 3 4005 4005 10000004004 1f 0 820 400000 a18219c1011650\n"
+    "vpermpd 2 4005 10000004004 1f 820 400000 a08219c1011648\n"
+    "vpermps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1011650\n"
+    "vpermps 2 2005 8000002004 1f 420 400000 a08205c1011648\n"
+    "vpermps 3 4005 4005 10000004004 1f 0 420 400000 a18209c1011650\n"
+    "vpermps 2 4005 10000004004 1f 420 400000 a08209c1011648\n"
+    "vpermq 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101004812\n"
+    "vpermq 3 4005 10000004004 200000002 1f 820 0 400000 a88319c101004812\n"
+    "vpermq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1013650\n"
+    "vpermq 2 2005 8000002004 1f 820 400000 a08215c1013648\n"
+    "vpermq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1013650\n"
+    "vpermq 2 4005 10000004004 1f 820 400000 a08219c1013648\n"
+    "vpermt2b 3 1005 1005 4000001004 1f 0 0 400000 a18201c3017d50\n"
+    "vpermt2b 3 2005 2005 8000002004 1f 0 0 400000 a18205c3017d50\n"
+    "vpermt2b 3 4005 4005 10000004004 1f 0 0 400000 a18209c3017d50\n"
+    "vpermt2d 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017e50\n"
+    "vpermt2d 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017e50\n"
+    "vpermt2d 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017e50\n"
+    "vpermt2pd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017f50\n"
+    "vpermt2pd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017f50\n"
+    "vpermt2pd 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017f50\n"
+    "vpermt2ps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017f50\n"
+    "vpermt2ps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017f50\n"
+    "vpermt2ps 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017f50\n"
+    "vpermt2q 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017e50\n"
+    "vpermt2q 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017e50\n"
+    "vpermt2q 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017e50\n"
+    "vpermt2w 3 1005 1005 4000001004 1f 0 0 400000 a18211c3017d50\n"
+    "vpermt2w 3 2005 2005 8000002004 1f 0 0 400000 a18215c3017d50\n"
+    "vpermt2w 3 4005 4005 10000004004 1f 0 0 400000 a18219c3017d50\n"
+    "vpermw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3018d50\n"
+    "vpermw 2 1005 4000001004 1f 0 400000 a08211c3018d48\n"
+    "vpermw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3018d50\n"
+    "vpermw 2 2005 8000002004 1f 0 400000 a08215c3018d48\n"
+    "vpermw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3018d50\n"
+    "vpermw 2 4005 10000004004 1f 0 400000 a08219c3018d48\n"
+    "vpexpandd 2 1005 400000000c 1f 0 400000 a88201c6018948\n"
+    "vpexpandd 2 2005 800000000c 1f 0 400000 a88205c6018948\n"
+    "vpexpandd 2 4005 1000000000c 1f 0 400000 a88209c6018948\n"
+    "vpexpandd 2 1005 1005 1f 0 400000 a88201c6018948\n"
+    "vpexpandd 2 2005 2005 1f 0 400000 a88205c6018948\n"
+    "vpexpandd 2 4005 4005 1f 0 400000 a88209c6018948\n"
+    "vpexpandq 2 1005 400000000c 1f 0 400000 a88211c6018948\n"
+    "vpexpandq 2 2005 800000000c 1f 0 400000 a88215c6018948\n"
+    "vpexpandq 2 4005 1000000000c 1f 0 400000 a88219c6018948\n"
+    "vpexpandq 2 1005 1005 1f 0 400000 a88211c6018948\n"
+    "vpexpandq 2 2005 2005 1f 0 400000 a88215c6018948\n"
+    "vpexpandq 2 4005 4005 1f 0 400000 a88219c6018948\n"
+    "vpextrb 3 200000105 1005 200000002 0 0 0 400000 a88321c401144112\n"
+    "vpextrb 3 400000105 1005 200000002 0 0 0 400000 a88321c401144112\n"
+    "vpextrb 3 800000105 1005 200000002 0 0 0 400000 a88321c401144112\n"
+    "vpextrb 3 1000000105 1005 200000002 0 0 0 400000 a88321c401144112\n"
+    "vpextrb 3 20000000c 1005 200000002 0 0 0 400000 a88321c401144112\n"
+    "vpextrd 3 800000104 1005 200000002 0 0 0 400000 a88301c601164112\n"
+    "vpextrq 3 1000000104 1005 200000002 0 0 0 400000 a88311c601164112\n"
+    "vpextrw 3 400000105 1005 200000002 0 0 0 400000 a88321c501154112\n"
+    "vpextrw 3 800000105 1005 200000002 0 0 0 400000 a88321c501154112\n"
+    "vpextrw 3 1000000105 1005 200000002 0 0 0 400000 a88321c501154112\n"
+    "vpextrw 3 40000000c 1005 200000002 0 0 0 400000 a88321c501154112\n"
+    "vpextrw 3 400000105 1005 200000002 0 0 0 400000 a88121c001c54812\n"
+    "vpextrw 3 800000105 1005 200000002 0 0 0 400000 a88121c001c54812\n"
+    "vpextrw 3 1000000105 1005 200000002 0 0 0 400000 a88121c001c54812\n"
+    "vpgatherdd 2 1005 80020000c f 0 400000 fca88201c6019048\n"
+    "vpgatherdd 2 2005 80040000c f 0 400000 fda88205c6019048\n"
+    "vpgatherdd 2 4005 80080000c f 0 400000 fea88209c6019048\n"
+    "vpgatherdq 2 1005 100020000c f 0 400000 fca88211c6019048\n"
+    "vpgatherdq 2 2005 100020000c f 0 400000 fca88215c6019048\n"
+    "vpgatherdq 2 4005 100040000c f 0 400000 fda88219c6019048\n"
+    "vpgatherqd 2 1005 80020000c f 0 400000 fca88201c6019148\n"
+    "vpgatherqd 2 1005 80040000c f 0 400000 fda88205c6019148\n"
+    "vpgatherqd 2 2005 80080000c f 0 400000 fea88209c6019148\n"
+    "vpgatherqq 2 1005 100020000c f 0 400000 fca88211c6019148\n"
+    "vpgatherqq 2 2005 100040000c f 0 400000 fda88215c6019148\n"
+    "vpgatherqq 2 4005 100080000c f 0 400000 fea88219c6019148\n"
+    "vpinsrb 4 1005 1005 800000105 200000002 0 0 0 0 400000 a18321c401205013\n"
+    "vpinsrb 3 1005 800000105 200000002 0 0 0 400000 a08321c401204812\n"
+    "vpinsrb 4 1005 1005 20000000c 200000002 0 0 0 0 400000 a18321c401205013\n"
+    "vpinsrb 3 1005 20000000c 200000002 0 0 0 400000 a08321c401204812\n"
+    "vpinsrd 4 1005 1005 800000104 200000002 0 0 0 0 400000 a18301c601225013\n"
+    "vpinsrd 3 1005 800000104 200000002 0 0 0 400000 a08301c601224812\n"
+    "vpinsrq 4 1005 1005 1000000104 200000002 0 0 0 0 400000 a18311c601225013\n"
+    "vpinsrq 3 1005 1000000104 200000002 0 0 0 400000 a08311c601224812\n"
+    "vpinsrw 4 1005 1005 800000105 200000002 0 0 0 0 400000 a18121c501c45013\n"
+    "vpinsrw 3 1005 800000105 200000002 0 0 0 400000 a08121c501c44812\n"
+    "vpinsrw 4 1005 1005 40000000c 200000002 0 0 0 0 400000 a18121c501c45013\n"
+    "vpinsrw 3 1005 40000000c 200000002 0 0 0 400000 a08121c501c44812\n"
+    "vplzcntd 2 1005 4000001004 1f 420 400000 a88201c1014448\n"
+    "vplzcntd 2 2005 8000002004 1f 420 400000 a88205c1014448\n"
+    "vplzcntd 2 4005 10000004004 1f 420 400000 a88209c1014448\n"
+    "vplzcntq 2 1005 4000001004 1f 820 400000 a88211c1014448\n"
+    "vplzcntq 2 2005 8000002004 1f 820 400000 a88215c1014448\n"
+    "vplzcntq 2 4005 10000004004 1f 820 400000 a88219c1014448\n"
+    "vpmadd52huq 3 1005 1005 4000001004 1f 0 820 400000 a18211c101b550\n"
+    "vpmadd52huq 3 2005 2005 8000002004 1f 0 820 400000 a18215c101b550\n"
+    "vpmadd52huq 3 4005 4005 10000004004 1f 0 820 400000 a18219c101b550\n"
+    "vpmadd52luq 3 1005 1005 4000001004 1f 0 820 400000 a18211c101b450\n"
+    "vpmadd52luq 3 2005 2005 8000002004 1f 0 820 400000 a18215c101b450\n"
+    "vpmadd52luq 3 4005 4005 10000004004 1f 0 820 400000 a18219c101b450\n"
+    "vpmaddubsw 3 1005 1005 4000001004 1f 0 0 400000 a18221c3010450\n"
+    "vpmaddubsw 2 1005 4000001004 1f 0 400000 a08221c3010448\n"
+    "vpmaddubsw 3 2005 2005 8000002004 1f 0 0 400000 a18225c3010450\n"
+    "vpmaddubsw 2 2005 8000002004 1f 0 400000 a08225c3010448\n"
+    "vpmaddubsw 3 4005 4005 10000004004 1f 0 0 400000 a18229c3010450\n"
+    "vpmaddubsw 2 4005 10000004004 1f 0 400000 a08229c3010448\n"
+    "vpmaddwd 3 1005 1005 4000001004 1f 0 0 400000 a18121c301f550\n"
+    "vpmaddwd 2 1005 4000001004 1f 0 400000 a08121c301f548\n"
+    "vpmaddwd 3 2005 2005 8000002004 1f 0 0 400000 a18125c301f550\n"
+    "vpmaddwd 2 2005 8000002004 1f 0 400000 a08125c301f548\n"
+    "vpmaddwd 3 4005 4005 10000004004 1f 0 0 400000 a18129c301f550\n"
+    "vpmaddwd 2 4005 10000004004 1f 0 400000 a08129c301f548\n"
+    "vpmaxsb 3 1005 1005 4000001004 1f 0 0 400000 a18221c3013c50\n"
+    "vpmaxsb 2 1005 4000001004 1f 0 400000 a08221c3013c48\n"
+    "vpmaxsb 3 2005 2005 8000002004 1f 0 0 400000 a18225c3013c50\n"
+    "vpmaxsb 2 2005 8000002004 1f 0 400000 a08225c3013c48\n"
+    "vpmaxsb 3 4005 4005 10000004004 1f 0 0 400000 a18229c3013c50\n"
+    "vpmaxsb 2 4005 10000004004 1f 0 400000 a08229c3013c48\n"
+    "vpmaxsd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1013d50\n"
+    "vpmaxsd 2 1005 4000001004 1f 420 400000 a08201c1013d48\n"
+    "vpmaxsd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1013d50\n"
+    "vpmaxsd 2 2005 8000002004 1f 420 400000 a08205c1013d48\n"
+    "vpmaxsd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1013d50\n"
+    "vpmaxsd 2 4005 10000004004 1f 420 400000 a08209c1013d48\n"
+    "vpmaxsq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1013d50\n"
+    "vpmaxsq 2 1005 4000001004 1f 820 400000 a08211c1013d48\n"
+    "vpmaxsq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1013d50\n"
+    "vpmaxsq 2 2005 8000002004 1f 820 400000 a08215c1013d48\n"
+    "vpmaxsq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1013d50\n"
+    "vpmaxsq 2 4005 10000004004 1f 820 400000 a08219c1013d48\n"
+    "vpmaxsw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301ee50\n"
+    "vpmaxsw 2 1005 4000001004 1f 0 400000 a08121c301ee48\n"
+    "vpmaxsw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301ee50\n"
+    "vpmaxsw 2 2005 8000002004 1f 0 400000 a08125c301ee48\n"
+    "vpmaxsw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301ee50\n"
+    "vpmaxsw 2 4005 10000004004 1f 0 400000 a08129c301ee48\n"
+    "vpmaxub 3 1005 1005 4000001004 1f 0 0 400000 a18121c301de50\n"
+    "vpmaxub 2 1005 4000001004 1f 0 400000 a08121c301de48\n"
+    "vpmaxub 3 2005 2005 8000002004 1f 0 0 400000 a18125c301de50\n"
+    "vpmaxub 2 2005 8000002004 1f 0 400000 a08125c301de48\n"
+    "vpmaxub 3 4005 4005 10000004004 1f 0 0 400000 a18129c301de50\n"
+    "vpmaxub 2 4005 10000004004 1f 0 400000 a08129c301de48\n"
+    "vpmaxud 3 1005 1005 4000001004 1f 0 420 400000 a18201c1013f50\n"
+    "vpmaxud 2 1005 4000001004 1f 420 400000 a08201c1013f48\n"
+    "vpmaxud 3 2005 2005 8000002004 1f 0 420 400000 a18205c1013f50\n"
+    "vpmaxud 2 2005 8000002004 1f 420 400000 a08205c1013f48\n"
+    "vpmaxud 3 4005 4005 10000004004 1f 0 420 400000 a18209c1013f50\n"
+    "vpmaxud 2 4005 10000004004 1f 420 400000 a08209c1013f48\n"
+    "vpmaxuq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1013f50\n"
+    "vpmaxuq 2 1005 4000001004 1f 820 400000 a08211c1013f48\n"
+    "vpmaxuq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1013f50\n"
+    "vpmaxuq 2 2005 8000002004 1f 820 400000 a08215c1013f48\n"
+    "vpmaxuq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1013f50\n"
+    "vpmaxuq 2 4005 10000004004 1f 820 400000 a08219c1013f48\n"
+    "vpmaxuw 3 1005 1005 4000001004 1f 0 0 400000 a18221c3013e50\n"
+    "vpmaxuw 2 1005 4000001004 1f 0 400000 a08221c3013e48\n"
+    "vpmaxuw 3 2005 2005 8000002004 1f 0 0 400000 a18225c3013e50\n"
+    "vpmaxuw 2 2005 8000002004 1f 0 400000 a08225c3013e48\n"
+    "vpmaxuw 3 4005 4005 10000004004 1f 0 0 400000 a18229c3013e50\n"
+    "vpmaxuw 2 4005 10000004004 1f 0 400000 a08229c3013e48\n"
+    "vpminsb 3 1005 1005 4000001004 1f 0 0 400000 a18221c3013850\n"
+    "vpminsb 2 1005 4000001004 1f 0 400000 a08221c3013848\n"
+    "vpminsb 3 2005 2005 8000002004 1f 0 0 400000 a18225c3013850\n"
+    "vpminsb 2 2005 8000002004 1f 0 400000 a08225c3013848\n"
+    "vpminsb 3 4005 4005 10000004004 1f 0 0 400000 a18229c3013850\n"
+    "vpminsb 2 4005 10000004004 1f 0 400000 a08229c3013848\n"
+    "vpminsd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1013950\n"
+    "vpminsd 2 1005 4000001004 1f 420 400000 a08201c1013948\n"
+    "vpminsd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1013950\n"
+    "vpminsd 2 2005 8000002004 1f 420 400000 a08205c1013948\n"
+    "vpminsd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1013950\n"
+    "vpminsd 2 4005 10000004004 1f 420 400000 a08209c1013948\n"
+    "vpminsq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1013950\n"
+    "vpminsq 2 1005 4000001004 1f 820 400000 a08211c1013948\n"
+    "vpminsq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1013950\n"
+    "vpminsq 2 2005 8000002004 1f 820 400000 a08215c1013948\n"
+    "vpminsq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1013950\n"
+    "vpminsq 2 4005 10000004004 1f 820 400000 a08219c1013948\n"
+    "vpminsw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301ea50\n"
+    "vpminsw 2 1005 4000001004 1f 0 400000 a08121c301ea48\n"
+    "vpminsw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301ea50\n"
+    "vpminsw 2 2005 8000002004 1f 0 400000 a08125c301ea48\n"
+    "vpminsw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301ea50\n"
+    "vpminsw 2 4005 10000004004 1f 0 400000 a08129c301ea48\n"
+    "vpminub 3 1005 1005 4000001004 1f 0 0 400000 a18121c301da50\n"
+    "vpminub 2 1005 4000001004 1f 0 400000 a08121c301da48\n"
+    "vpminub 3 2005 2005 8000002004 1f 0 0 400000 a18125c301da50\n"
+    "vpminub 2 2005 8000002004 1f 0 400000 a08125c301da48\n"
+    "vpminub 3 4005 4005 10000004004 1f 0 0 400000 a18129c301da50\n"
+    "vpminub 2 4005 10000004004 1f 0 400000 a08129c301da48\n"
+    "vpminud 3 1005 1005 4000001004 1f 0 420 400000 a18201c1013b50\n"
+    "vpminud 2 1005 4000001004 1f 420 400000 a08201c1013b48\n"
+    "vpminud 3 2005 2005 8000002004 1f 0 420 400000 a18205c1013b50\n"
+    "vpminud 2 2005 8000002004 1f 420 400000 a08205c1013b48\n"
+    "vpminud 3 4005 4005 10000004004 1f 0 420 400000 a18209c1013b50\n"
+    "vpminud 2 4005 10000004004 1f 420 400000 a08209c1013b48\n"
+    "vpminuq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1013b50\n"
+    "vpminuq 2 1005 4000001004 1f 820 400000 a08211c1013b48\n"
+    "vpminuq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1013b50\n"
+    "vpminuq 2 2005 8000002004 1f 820 400000 a08215c1013b48\n"
+    "vpminuq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1013b50\n"
+    "vpminuq 2 4005 10000004004 1f 820 400000 a08219c1013b48\n"
+    "vpminuw 3 1005 1005 4000001004 1f 0 0 400000 a18221c3013a50\n"
+    "vpminuw 2 1005 4000001004 1f 0 400000 a08221c3013a48\n"
+    "vpminuw 3 2005 2005 8000002004 1f 0 0 400000 a18225c3013a50\n"
+    "vpminuw 2 2005 8000002004 1f 0 400000 a08225c3013a48\n"
+    "vpminuw 3 4005 4005 10000004004 1f 0 0 400000 a18229c3013a50\n"
+    "vpminuw 2 4005 10000004004 1f 0 400000 a08229c3013a48\n"
+    "vpmovb2m 2 8005 1005 0 0 400000 a88202c0012948\n"
+    "vpmovb2m 2 8005 2005 0 0 400000 a88206c0012948\n"
+    "vpmovb2m 2 8005 4005 0 0 400000 a8820ac0012948\n"
+    "vpmovd2m 2 8005 1005 0 0 400000 a88202c0013948\n"
+    "vpmovd2m 2 8005 2005 0 0 400000 a88206c0013948\n"
+    "vpmovd2m 2 8005 4005 0 0 400000 a8820ac0013948\n"
+    "vpmovdb 2 1005 1005 1f 0 400000 a88202c0013141\n"
+    "vpmovdb 2 1005 2005 1f 0 400000 a88206c0013141\n"
+    "vpmovdb 2 1005 4005 1f 0 400000 a8820ac0013141\n"
+    "vpmovdb 2 80000000c 1005 f 0 400000 a88202cd013141\n"
+    "vpmovdb 2 100000000c 2005 f 0 400000 a88206cd013141\n"
+    "vpmovdb 2 400000000c 4005 f 0 400000 a8820acd013141\n"
+    "vpmovdw 2 1005 1005 1f 0 400000 a88202c0013341\n"
+    "vpmovdw 2 1005 2005 1f 0 400000 a88206c0013341\n"
+    "vpmovdw 2 2005 4005 1f 0 400000 a8820ac0013341\n"
+    "vpmovdw 2 100000000c 1005 f 0 400000 a88202cc013341\n"
+    "vpmovdw 2 400000000c 2005 f 0 400000 a88206cc013341\n"
+    "vpmovdw 2 800000000c 4005 f 0 400000 a8820acc013341\n"
+    "vpmovm2b 2 1005 8005 0 0 400000 a88202c0012848\n"
+    "vpmovm2b 2 2005 8005 0 0 400000 a88206c0012848\n"
+    "vpmovm2b 2 4005 8005 0 0 400000 a8820ac0012848\n"
+    "vpmovm2d 2 1005 8005 0 0 400000 a88202c0013848\n"
+    "vpmovm2d 2 2005 8005 0 0 400000 a88206c0013848\n"
+    "vpmovm2d 2 4005 8005 0 0 400000 a8820ac0013848\n"
+    "vpmovm2q 2 1005 8005 0 0 400000 a88212c0013848\n"
+    "vpmovm2q 2 2005 8005 0 0 400000 a88216c0013848\n"
+    "vpmovm2q 2 4005 8005 0 0 400000 a8821ac0013848\n"
+    "vpmovm2w 2 1005 8005 0 0 400000 a88212c0012848\n"
+    "vpmovm2w 2 2005 8005 0 0 400000 a88216c0012848\n"
+    "vpmovm2w 2 4005 8005 0 0 400000 a8821ac0012848\n"
+    "vpmovq2m 2 8005 1005 0 0 400000 a88212c0013948\n"
+    "vpmovq2m 2 8005 2005 0 0 400000 a88216c0013948\n"
+    "vpmovq2m 2 8005 4005 0 0 400000 a8821ac0013948\n"
+    "vpmovqb 2 1005 1005 1f 0 400000 a88202c0013241\n"
+    "vpmovqb 2 1005 2005 1f 0 400000 a88206c0013241\n"
+    "vpmovqb 2 1005 4005 1f 0 400000 a8820ac0013241\n"
+    "vpmovqb 2 40000000c 1005 f 0 400000 a88202ce013241\n"
+    "vpmovqb 2 80000000c 2005 f 0 400000 a88206ce013241\n"
+    "vpmovqb 2 100000000c 4005 f 0 400000 a8820ace013241\n"
+    "vpmovqd 2 1005 1005 1f 0 400000 a88202c0013541\n"
+    "vpmovqd 2 1005 2005 1f 0 400000 a88206c0013541\n"
+    "vpmovqd 2 2005 4005 1f 0 400000 a8820ac0013541\n"
+    "vpmovqd 2 100000000c 1005 f 0 400000 a88202cc013541\n"
+    "vpmovqd 2 400000000c 2005 f 0 400000 a88206cc013541\n"
+    "vpmovqd 2 800000000c 4005 f 0 400000 a8820acc013541\n"
+    "vpmovqw 2 1005 1005 1f 0 400000 a88202c0013441\n"
+    "vpmovqw 2 1005 2005 1f 0 400000 a88206c0013441\n"
+    "vpmovqw 2 1005 4005 1f 0 400000 a8820ac0013441\n"
+    "vpmovqw 2 80000000c 1005 f 0 400000 a88202cd013441\n"
+    "vpmovqw 2 100000000c 2005 f 0 400000 a88206cd013441\n"
+    "vpmovqw 2 400000000c 4005 f 0 400000 a8820acd013441\n"
+    "vpmovsdb 2 1005 1005 1f 0 400000 a88202c0012141\n"
+    "vpmovsdb 2 1005 2005 1f 0 400000 a88206c0012141\n"
+    "vpmovsdb 2 1005 4005 1f 0 400000 a8820ac0012141\n"
+    "vpmovsdb 2 80000000c 1005 f 0 400000 a88202cd012141\n"
+    "vpmovsdb 2 100000000c 2005 f 0 400000 a88206cd012141\n"
+    "vpmovsdb 2 400000000c 4005 f 0 400000 a8820acd012141\n"
+    "vpmovsdw 2 1005 1005 1f 0 400000 a88202c0012341\n"
+    "vpmovsdw 2 1005 2005 1f 0 400000 a88206c0012341\n"
+    "vpmovsdw 2 2005 4005 1f 0 400000 a8820ac0012341\n"
+    "vpmovsdw 2 100000000c 1005 f 0 400000 a88202cc012341\n"
+    "vpmovsdw 2 400000000c 2005 f 0 400000 a88206cc012341\n"
+    "vpmovsdw 2 800000000c 4005 f 0 400000 a8820acc012341\n"
+    "vpmovsqb 2 1005 1005 1f 0 400000 a88202c0012241\n"
+    "vpmovsqb 2 1005 2005 1f 0 400000 a88206c0012241\n"
+    "vpmovsqb 2 1005 4005 1f 0 400000 a8820ac0012241\n"
+    "vpmovsqb 2 40000000c 1005 f 0 400000 a88202ce012241\n"
+    "vpmovsqb 2 80000000c 2005 f 0 400000 a88206ce012241\n"
+    "vpmovsqb 2 100000000c 4005 f 0 400000 a8820ace012241\n"
+    "vpmovsqd 2 1005 1005 1f 0 400000 a88202c0012541\n"
+    "vpmovsqd 2 1005 2005 1f 0 400000 a88206c0012541\n"
+    "vpmovsqd 2 2005 4005 1f 0 400000 a8820ac0012541\n"
+    "vpmovsqd 2 100000000c 1005 f 0 400000 a88202cc012541\n"
+    "vpmovsqd 2 400000000c 2005 f 0 400000 a88206cc012541\n"
+    "vpmovsqd 2 800000000c 4005 f 0 400000 a8820acc012541\n"
+    "vpmovsqw 2 1005 1005 1f 0 400000 a88202c0012441\n"
+    "vpmovsqw 2 1005 2005 1f 0 400000 a88206c0012441\n"
+    "vpmovsqw 2 1005 4005 1f 0 400000 a8820ac0012441\n"
+    "vpmovsqw 2 80000000c 1005 f 0 400000 a88202cd012441\n"
+    "vpmovsqw 2 100000000c 2005 f 0 400000 a88206cd012441\n"
+    "vpmovsqw 2 400000000c 4005 f 0 400000 a8820acd012441\n"
+    "vpmovswb 2 1005 1005 1f 0 400000 a88202c0012041\n"
+    "vpmovswb 2 1005 2005 1f 0 400000 a88206c0012041\n"
+    "vpmovswb 2 2005 4005 1f 0 400000 a8820ac0012041\n"
+    "vpmovswb 2 100000000c 1005 f 0 400000 a88202cc012041\n"
+    "vpmovswb 2 400000000c 2005 f 0 400000 a88206cc012041\n"
+    "vpmovswb 2 800000000c 4005 f 0 400000 a8820acc012041\n"
+    "vpmovsxbd 2 1005 800001004 1f 0 400000 a88221cd012148\n"
+    "vpmovsxbd 2 2005 1000001004 1f 0 400000 a88225cd012148\n"
+    "vpmovsxbd 2 4005 4000001004 1f 0 400000 a88229cd012148\n"
+    "vpmovsxbq 2 1005 400001004 1f 0 400000 a88221ce012248\n"
+    "vpmovsxbq 2 2005 800001004 1f 0 400000 a88225ce012248\n"
+    "vpmovsxbq 2 4005 1000001004 1f 0 400000 a88229ce012248\n"
+    "vpmovsxbw 2 1005 1000001004 1f 0 400000 a88221cc012048\n"
+    "vpmovsxbw 2 2005 4000001004 1f 0 400000 a88225cc012048\n"
+    "vpmovsxbw 2 4005 8000002004 1f 0 400000 a88229cc012048\n"
+    "vpmovsxdq 2 1005 1000001004 1f 0 400000 a88201cc012548\n"
+    "vpmovsxdq 2 2005 4000001004 1f 0 400000 a88205cc012548\n"
+    "vpmovsxdq 2 4005 8000002004 1f 0 400000 a88209cc012548\n"
+    "vpmovsxwd 2 1005 1000001004 1f 0 400000 a88221cc012348\n"
+    "vpmovsxwd 2 2005 4000001004 1f 0 400000 a88225cc012348\n"
+    "vpmovsxwd 2 4005 8000002004 1f 0 400000 a88229cc012348\n"
+    "vpmovsxwq 2 1005 800001004 1f 0 400000 a88221cd012448\n"
+    "vpmovsxwq 2 2005 1000001004 1f 0 400000 a88225cd012448\n"
+    "vpmovsxwq 2 4005 4000001004 1f 0 400000 a88229cd012448\n"
+    "vpmovusdb 2 1005 1005 1f 0 400000 a88202c0011141\n"
+    "vpmovusdb 2 1005 2005 1f 0 400000 a88206c0011141\n"
+    "vpmovusdb 2 1005 4005 1f 0 400000 a8820ac0011141\n"
+    "vpmovusdb 2 80000000c 1005 f 0 400000 a88202cd011141\n"
+    "vpmovusdb 2 100000000c 2005 f 0 400000 a88206cd011141\n"
+    "vpmovusdb 2 400000000c 4005 f 0 400000 a8820acd011141\n"
+    "vpmovusdw 2 1005 1005 1f 0 400000 a88202c0011341\n"
+    "vpmovusdw 2 1005 2005 1f 0 400000 a88206c0011341\n"
+    "vpmovusdw 2 2005 4005 1f 0 400000 a8820ac0011341\n"
+    "vpmovusdw 2 100000000c 1005 f 0 400000 a88202cc011341\n"
+    "vpmovusdw 2 400000000c 2005 f 0 400000 a88206cc011341\n"
+    "vpmovusdw 2 800000000c 4005 f 0 400000 a8820acc011341\n"
+    "vpmovusqb 2 1005 1005 1f 0 400000 a88202c0011241\n"
+    "vpmovusqb 2 1005 2005 1f 0 400000 a88206c0011241\n"
+    "vpmovusqb 2 1005 4005 1f 0 400000 a8820ac0011241\n"
+    "vpmovusqb 2 40000000c 1005 f 0 400000 a88202ce011241\n"
+    "vpmovusqb 2 80000000c 2005 f 0 400000 a88206ce011241\n"
+    "vpmovusqb 2 100000000c 4005 f 0 400000 a8820ace011241\n"
+    "vpmovusqd 2 1005 1005 1f 0 400000 a88202c0011541\n"
+    "vpmovusqd 2 1005 2005 1f 0 400000 a88206c0011541\n"
+    "vpmovusqd 2 2005 4005 1f 0 400000 a8820ac0011541\n"
+    "vpmovusqd 2 100000000c 1005 f 0 400000 a88202cc011541\n"
+    "vpmovusqd 2 400000000c 2005 f 0 400000 a88206cc011541\n"
+    "vpmovusqd 2 800000000c 4005 f 0 400000 a8820acc011541\n"
+    "vpmovusqw 2 1005 1005 1f 0 400000 a88202c0011441\n"
+    "vpmovusqw 2 1005 2005 1f 0 400000 a88206c0011441\n"
+    "vpmovusqw 2 1005 4005 1f 0 400000 a8820ac0011441\n"
+    "vpmovusqw 2 80000000c 1005 f 0 400000 a88202cd011441\n"
+    "vpmovusqw 2 100000000c 2005 f 0 400000 a88206cd011441\n"
+    "vpmovusqw 2 400000000c 4005 f 0 400000 a8820acd011441\n"
+    "vpmovuswb 2 1005 1005 1f 0 400000 a88202c0011041\n"
+    "vpmovuswb 2 1005 2005 1f 0 400000 a88206c0011041\n"
+    "vpmovuswb 2 2005 4005 1f 0 400000 a8820ac0011041\n"
+    "vpmovuswb 2 100000000c 1005 f 0 400000 a88202cc011041\n"
+    "vpmovuswb 2 400000000c 2005 f 0 400000 a88206cc011041\n"
+    "vpmovuswb 2 800000000c 4005 f 0 400000 a8820acc011041\n"
+    "vpmovw2m 2 8005 1005 0 0 400000 a88212c0012948\n"
+    "vpmovw2m 2 8005 2005 0 0 400000 a88216c0012948\n"
+    "vpmovw2m 2 8005 4005 0 0 400000 a8821ac0012948\n"
+    "vpmovwb 2 1005 1005 1f 0 400000 a88202c0013041\n"
+    "vpmovwb 2 1005 2005 1f 0 400000 a88206c0013041\n"
+    "vpmovwb 2 2005 4005 1f 0 400000 a8820ac0013041\n"
+    "vpmovwb 2 100000000c 1005 f 0 400000 a88202cc013041\n"
+    "vpmovwb 2 400000000c 2005 f 0 400000 a88206cc013041\n"
+    "vpmovwb 2 800000000c 4005 f 0 400000 a8820acc013041\n"
+    "vpmovzxbd 2 1005 800001004 1f 0 400000 a88221cd013148\n"
+    "vpmovzxbd 2 2005 1000001004 1f 0 400000 a88225cd013148\n"
+    "vpmovzxbd 2 4005 4000001004 1f 0 400000 a88229cd013148\n"
+    "vpmovzxbq 2 1005 400001004 1f 0 400000 a88221ce013248\n"
+    "vpmovzxbq 2 2005 800001004 1f 0 400000 a88225ce013248\n"
+    "vpmovzxbq 2 4005 1000001004 1f 0 400000 a88229ce013248\n"
+    "vpmovzxbw 2 1005 1000001004 1f 0 400000 a88221cc013048\n"
+    "vpmovzxbw 2 2005 4000001004 1f 0 400000 a88225cc013048\n"
+    "vpmovzxbw 2 4005 8000002004 1f 0 400000 a88229cc013048\n"
+    "vpmovzxdq 2 1005 1000001004 1f 0 400000 a88201cc013548\n"
+    "vpmovzxdq 2 2005 4000001004 1f 0 400000 a88205cc013548\n"
+    "vpmovzxdq 2 4005 8000002004 1f 0 400000 a88209cc013548\n"
+    "vpmovzxwd 2 1005 1000001004 1f 0 400000 a88221cc013348\n"
+    "vpmovzxwd 2 2005 4000001004 1f 0 400000 a88225cc013348\n"
+    "vpmovzxwd 2 4005 8000002004 1f 0 400000 a88229cc013348\n"
+    "vpmovzxwq 2 1005 800001004 1f 0 400000 a88221cd013448\n"
+    "vpmovzxwq 2 2005 1000001004 1f 0 400000 a88225cd013448\n"
+    "vpmovzxwq 2 4005 4000001004 1f 0 400000 a88229cd013448\n"
+    "vpmuldq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1012850\n"
+    "vpmuldq 2 1005 4000001004 1f 820 400000 a08211c1012848\n"
+    "vpmuldq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1012850\n"
+    "vpmuldq 2 2005 8000002004 1f 820 400000 a08215c1012848\n"
+    "vpmuldq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1012850\n"
+    "vpmuldq 2 4005 10000004004 1f 820 400000 a08219c1012848\n"
+    "vpmulhrsw 3 1005 1005 4000001004 1f 0 0 400000 a18221c3010b50\n"
+    "vpmulhrsw 2 1005 4000001004 1f 0 400000 a08221c3010b48\n"
+    "vpmulhrsw 3 2005 2005 8000002004 1f 0 0 400000 a18225c3010b50\n"
+    "vpmulhrsw 2 2005 8000002004 1f 0 400000 a08225c3010b48\n"
+    "vpmulhrsw 3 4005 4005 10000004004 1f 0 0 400000 a18229c3010b50\n"
+    "vpmulhrsw 2 4005 10000004004 1f 0 400000 a08229c3010b48\n"
+    "vpmulhuw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e450\n"
+    "vpmulhuw 2 1005 4000001004 1f 0 400000 a08121c301e448\n"
+    "vpmulhuw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e450\n"
+    "vpmulhuw 2 2005 8000002004 1f 0 400000 a08125c301e448\n"
+    "vpmulhuw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e450\n"
+    "vpmulhuw 2 4005 10000004004 1f 0 400000 a08129c301e448\n"
+    "vpmulhw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e550\n"
+    "vpmulhw 2 1005 4000001004 1f 0 400000 a08121c301e548\n"
+    "vpmulhw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e550\n"
+    "vpmulhw 2 2005 8000002004 1f 0 400000 a08125c301e548\n"
+    "vpmulhw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e550\n"
+    "vpmulhw 2 4005 10000004004 1f 0 400000 a08129c301e548\n"
+    "vpmulld 3 1005 1005 4000001004 1f 0 420 400000 a18201c1014050\n"
+    "vpmulld 2 1005 4000001004 1f 420 400000 a08201c1014048\n"
+    "vpmulld 3 2005 2005 8000002004 1f 0 420 400000 a18205c1014050\n"
+    "vpmulld 2 2005 8000002004 1f 420 400000 a08205c1014048\n"
+    "vpmulld 3 4005 4005 10000004004 1f 0 420 400000 a18209c1014050\n"
+    "vpmulld 2 4005 10000004004 1f 420 400000 a08209c1014048\n"
+    "vpmullq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1014050\n"
+    "vpmullq 2 1005 4000001004 1f 820 400000 a08211c1014048\n"
+    "vpmullq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1014050\n"
+    "vpmullq 2 2005 8000002004 1f 820 400000 a08215c1014048\n"
+    "vpmullq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1014050\n"
+    "vpmullq 2 4005 10000004004 1f 820 400000 a08219c1014048\n"
+    "vpmullw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301d550\n"
+    "vpmullw 2 1005 4000001004 1f 0 400000 a08121c301d548\n"
+    "vpmullw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301d550\n"
+    "vpmullw 2 2005 8000002004 1f 0 400000 a08125c301d548\n"
+    "vpmullw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301d550\n"
+    "vpmullw 2 4005 10000004004 1f 0 400000 a08129c301d548\n"
+    "vpmultishiftqb 3 1005 1005 4000001004 1f 0 820 400000 a18211c1018350\n"
+    "vpmultishiftqb 2 1005 4000001004 1f 820 400000 a08211c1018348\n"
+    "vpmultishiftqb 3 2005 2005 8000002004 1f 0 820 400000 a18215c1018350\n"
+    "vpmultishiftqb 2 2005 8000002004 1f 820 400000 a08215c1018348\n"
+    "vpmultishiftqb 3 4005 4005 10000004004 1f 0 820 400000 a18219c1018350\n"
+    "vpmultishiftqb 2 4005 10000004004 1f 820 400000 a08219c1018348\n"
+    "vpmuludq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101f450\n"
+    "vpmuludq 2 1005 4000001004 1f 820 400000 a08111c101f448\n"
+    "vpmuludq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101f450\n"
+    "vpmuludq 2 2005 8000002004 1f 820 400000 a08115c101f448\n"
+    "vpmuludq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101f450\n"
+    "vpmuludq 2 4005 10000004004 1f 820 400000 a08119c101f448\n"
+    "vpord 3 1005 1005 4000001004 1f 0 420 400000 a18101c101eb50\n"
+    "vpord 2 1005 4000001004 1f 420 400000 a08101c101eb48\n"
+    "vpord 3 2005 2005 8000002004 1f 0 420 400000 a18105c101eb50\n"
+    "vpord 2 2005 8000002004 1f 420 400000 a08105c101eb48\n"
+    "vpord 3 4005 4005 10000004004 1f 0 420 400000 a18109c101eb50\n"
+    "vpord 2 4005 10000004004 1f 420 400000 a08109c101eb48\n"
+    "vporq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101eb50\n"
+    "vporq 2 1005 4000001004 1f 820 400000 a08111c101eb48\n"
+    "vporq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101eb50\n"
+    "vporq 2 2005 8000002004 1f 820 400000 a08115c101eb48\n"
+    "vporq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101eb50\n"
+    "vporq 2 4005 10000004004 1f 820 400000 a08119c101eb48\n"
+    "vprold 3 1005 4000001004 200000002 1f 420 0 400000 a08101c101728912\n"
+    "vprold 2 1005 200000002 1f 0 400000 a08101c101728111\n"
+    "vprold 3 2005 8000002004 200000002 1f 420 0 400000 a08105c101728912\n"
+    "vprold 2 2005 200000002 1f 0 400000 a08105c101728111\n"
+    "vprold 3 4005 10000004004 200000002 1f 420 0 400000 a08109c101728912\n"
+    "vprold 2 4005 200000002 1f 0 400000 a08109c101728111\n"
+    "vprolq 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101728912\n"
+    "vprolq 2 1005 200000002 1f 0 400000 a08111c101728111\n"
+    "vprolq 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101728912\n"
+    "vprolq 2 2005 200000002 1f 0 400000 a08115c101728111\n"
+    "vprolq 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101728912\n"
+    "vprolq 2 4005 200000002 1f 0 400000 a08119c101728111\n"
+    "vprolvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1011550\n"
+    "vprolvd 2 1005 4000001004 1f 420 400000 a08201c1011548\n"
+    "vprolvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1011550\n"
+    "vprolvd 2 2005 8000002004 1f 420 400000 a08205c1011548\n"
+    "vprolvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1011550\n"
+    "vprolvd 2 4005 10000004004 1f 420 400000 a08209c1011548\n"
+    "vprolvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1011550\n"
+    "vprolvq 2 1005 4000001004 1f 820 400000 a08211c1011548\n"
+    "vprolvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1011550\n"
+    "vprolvq 2 2005 8000002004 1f 820 400000 a08215c1011548\n"
+    "vprolvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1011550\n"
+    "vprolvq 2 4005 10000004004 1f 820 400000 a08219c1011548\n"
+    "vprord 3 1005 4000001004 200000002 1f 420 0 400000 a08101c101728812\n"
+    "vprord 2 1005 200000002 1f 0 400000 a08101c101728011\n"
+    "vprord 3 2005 8000002004 200000002 1f 420 0 400000 a08105c101728812\n"
+    "vprord 2 2005 200000002 1f 0 400000 a08105c101728011\n"
+    "vprord 3 4005 10000004004 200000002 1f 420 0 400000 a08109c101728812\n"
+    "vprord 2 4005 200000002 1f 0 400000 a08109c101728011\n"
+    "vprorq 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101728812\n"
+    "vprorq 2 1005 200000002 1f 0 400000 a08111c101728011\n"
+    "vprorq 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101728812\n"
+    "vprorq 2 2005 200000002 1f 0 400000 a08115c101728011\n"
+    "vprorq 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101728812\n"
+    "vprorq 2 4005 200000002 1f 0 400000 a08119c101728011\n"
+    "vprorvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1011450\n"
+    "vprorvd 2 1005 4000001004 1f 420 400000 a08201c1011448\n"
+    "vprorvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1011450\n"
+    "vprorvd 2 2005 8000002004 1f 420 400000 a08205c1011448\n"
+    "vprorvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1011450\n"
+    "vprorvd 2 4005 10000004004 1f 420 400000 a08209c1011448\n"
+    "vprorvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1011450\n"
+    "vprorvq 2 1005 4000001004 1f 820 400000 a08211c1011448\n"
+    "vprorvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1011450\n"
+    "vprorvq 2 2005 8000002004 1f 820 400000 a08215c1011448\n"
+    "vprorvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1011450\n"
+    "vprorvq 2 4005 10000004004 1f 820 400000 a08219c1011448\n"
+    "vpsadbw 3 1005 1005 4000001004 0 0 0 400000 a18121c301f650\n"
+    "vpsadbw 2 1005 4000001004 0 0 400000 a08121c301f648\n"
+    "vpsadbw 3 2005 2005 8000002004 0 0 0 400000 a18125c301f650\n"
+    "vpsadbw 2 2005 8000002004 0 0 400000 a08125c301f648\n"
+    "vpsadbw 3 4005 4005 10000004004 0 0 0 400000 a18129c301f650\n"
+    "vpsadbw 2 4005 10000004004 0 0 400000 a08129c301f648\n"
+    "vpscatterdd 2 80020000c 1005 f 0 400000 fca88201c601a041\n"
+    "vpscatterdd 2 80040000c 2005 f 0 400000 fda88205c601a041\n"
+    "vpscatterdd 2 80080000c 4005 f 0 400000 fea88209c601a041\n"
+    "vpscatterdq 2 100020000c 1005 f 0 400000 fca88211c601a041\n"
+    "vpscatterdq 2 100020000c 2005 f 0 400000 fca88215c601a041\n"
+    "vpscatterdq 2 100040000c 4005 f 0 400000 fda88219c601a041\n"
+    "vpscatterqd 2 80020000c 1005 f 0 400000 fca88201c601a141\n"
+    "vpscatterqd 2 80040000c 1005 f 0 400000 fda88205c601a141\n"
+    "vpscatterqd 2 80080000c 2005 f 0 400000 fea88209c601a141\n"
+    "vpscatterqq 2 100020000c 1005 f 0 400000 fca88211c601a141\n"
+    "vpscatterqq 2 100040000c 2005 f 0 400000 fda88215c601a141\n"
+    "vpscatterqq 2 100080000c 4005 f 0 400000 fea88219c601a141\n"
+    "vpshufb 3 1005 1005 4000001004 1f 0 0 400000 a18221c3010050\n"
+    "vpshufb 2 1005 4000001004 1f 0 400000 a08221c3010048\n"
+    "vpshufb 3 2005 2005 8000002004 1f 0 0 400000 a18225c3010050\n"
+    "vpshufb 2 2005 8000002004 1f 0 400000 a08225c3010048\n"
+    "vpshufb 3 4005 4005 10000004004 1f 0 0 400000 a18229c3010050\n"
+    "vpshufb 2 4005 10000004004 1f 0 400000 a08229c3010048\n"
+    "vpshufd 3 1005 4000001004 200000002 1f 420 0 400000 a88101c101704812\n"
+    "vpshufd 3 2005 8000002004 200000002 1f 420 0 400000 a88105c101704812\n"
+    "vpshufd 3 4005 10000004004 200000002 1f 420 0 400000 a88109c101704812\n"
+    "vpshufhw 3 1005 4000001004 200000002 1f 0 0 400000 a88122c301704812\n"
+    "vpshufhw 3 2005 8000002004 200000002 1f 0 0 400000 a88126c301704812\n"
+    "vpshufhw 3 4005 10000004004 200000002 1f 0 0 400000 a8812ac301704812\n"
+    "vpshuflw 3 1005 4000001004 200000002 1f 0 0 400000 a88123c301704812\n"
+    "vpshuflw 3 2005 8000002004 200000002 1f 0 0 400000 a88127c301704812\n"
+    "vpshuflw 3 4005 10000004004 200000002 1f 0 0 400000 a8812bc301704812\n"
+    "vpslld 3 1005 1005 4000001004 1f 0 0 400000 a18101cf01f250\n"
+    "vpslld 2 1005 4000001004 1f 0 400000 a08101cf01f248\n"
+    "vpslld 3 2005 2005 4000001004 1f 0 0 400000 a18105cf01f250\n"
+    "vpslld 2 2005 4000001004 1f 0 400000 a08105cf01f248\n"
+    "vpslld 3 4005 4005 4000001004 1f 0 0 400000 a18109cf01f250\n"
+    "vpslld 2 4005 4000001004 1f 0 400000 a08109cf01f248\n"
+    "vpslld 3 1005 4000001004 200000002 1f 420 0 400000 a08101c101728e12\n"
+    "vpslld 2 1005 200000002 1f 0 400000 a08101c101728611\n"
+    "vpslld 3 2005 8000002004 200000002 1f 420 0 400000 a08105c101728e12\n"
+    "vpslld 2 2005 200000002 1f 0 400000 a08105c101728611\n"
+    "vpslld 3 4005 10000004004 200000002 1f 420 0 400000 a08109c101728e12\n"
+    "vpslld 2 4005 200000002 1f 0 400000 a08109c101728611\n"
+    "vpslldq 3 1005 4000001004 200000002 0 0 0 400000 a08121c301738f12\n"
+    "vpslldq 2 1005 200000002 0 0 400000 a08121c301738711\n"
+    "vpslldq 3 2005 8000002004 200000002 0 0 0 400000 a08125c301738f12\n"
+    "vpslldq 2 2005 200000002 0 0 400000 a08125c301738711\n"
+    "vpslldq 3 4005 10000004004 200000002 0 0 0 400000 a08129c301738f12\n"
+    "vpslldq 2 4005 200000002 0 0 400000 a08129c301738711\n"
+    "vpsllq 3 1005 1005 4000001004 1f 0 0 400000 a18111cf01f350\n"
+    "vpsllq 2 1005 4000001004 1f 0 400000 a08111cf01f348\n"
+    "vpsllq 3 2005 2005 4000001004 1f 0 0 400000 a18115cf01f350\n"
+    "vpsllq 2 2005 4000001004 1f 0 400000 a08115cf01f348\n"
+    "vpsllq 3 4005 4005 4000001004 1f 0 0 400000 a18119cf01f350\n"
+    "vpsllq 2 4005 4000001004 1f 0 400000 a08119cf01f348\n"
+    "vpsllq 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101738e12\n"
+    "vpsllq 2 1005 200000002 1f 0 400000 a08111c101738611\n"
+    "vpsllq 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101738e12\n"
+    "vpsllq 2 2005 200000002 1f 0 400000 a08115c101738611\n"
+    "vpsllq 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101738e12\n"
+    "vpsllq 2 4005 200000002 1f 0 400000 a08119c101738611\n"
+    "vpsllvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1014750\n"
+    "vpsllvd 2 1005 4000001004 1f 420 400000 a08201c1014748\n"
+    "vpsllvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1014750\n"
+    "vpsllvd 2 2005 8000002004 1f 420 400000 a08205c1014748\n"
+    "vpsllvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1014750\n"
+    "vpsllvd 2 4005 10000004004 1f 420 400000 a08209c1014748\n"
+    "vpsllvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1014750\n"
+    "vpsllvq 2 1005 4000001004 1f 820 400000 a08211c1014748\n"
+    "vpsllvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1014750\n"
+    "vpsllvq 2 2005 8000002004 1f 820 400000 a08215c1014748\n"
+    "vpsllvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1014750\n"
+    "vpsllvq 2 4005 10000004004 1f 820 400000 a08219c1014748\n"
+    "vpsllvw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3011250\n"
+    "vpsllvw 2 1005 4000001004 1f 0 400000 a08211c3011248\n"
+    "vpsllvw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3011250\n"
+    "vpsllvw 2 2005 8000002004 1f 0 400000 a08215c3011248\n"
+    "vpsllvw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3011250\n"
+    "vpsllvw 2 4005 10000004004 1f 0 400000 a08219c3011248\n"
+    "vpsllw 3 1005 1005 4000001004 1f 0 0 400000 a18121cf01f150\n"
+    "vpsllw 2 1005 4000001004 1f 0 400000 a08121cf01f148\n"
+    "vpsllw 3 2005 2005 4000001004 1f 0 0 400000 a18125cf01f150\n"
+    "vpsllw 2 2005 4000001004 1f 0 400000 a08125cf01f148\n"
+    "vpsllw 3 4005 4005 4000001004 1f 0 0 400000 a18129cf01f150\n"
+    "vpsllw 2 4005 4000001004 1f 0 400000 a08129cf01f148\n"
+    "vpsllw 3 1005 4000001004 200000002 1f 0 0 400000 a08121c301718e12\n"
+    "vpsllw 2 1005 200000002 1f 0 400000 a08121c301718611\n"
+    "vpsllw 3 2005 8000002004 200000002 1f 0 0 400000 a08125c301718e12\n"
+    "vpsllw 2 2005 200000002 1f 0 400000 a08125c301718611\n"
+    "vpsllw 3 4005 10000004004 200000002 1f 0 0 400000 a08129c301718e12\n"
+    "vpsllw 2 4005 200000002 1f 0 400000 a08129c301718611\n"
+    "vpsrad 3 1005 1005 4000001004 1f 0 0 400000 a18101cf01e250\n"
+    "vpsrad 2 1005 4000001004 1f 0 400000 a08101cf01e248\n"
+    "vpsrad 3 2005 2005 4000001004 1f 0 0 400000 a18105cf01e250\n"
+    "vpsrad 2 2005 4000001004 1f 0 400000 a08105cf01e248\n"
+    "vpsrad 3 4005 4005 4000001004 1f 0 0 400000 a18109cf01e250\n"
+    "vpsrad 2 4005 4000001004 1f 0 400000 a08109cf01e248\n"
+    "vpsrad 3 1005 4000001004 200000002 1f 420 0 400000 a08101c101728c12\n"
+    "vpsrad 2 1005 200000002 1f 0 400000 a08101c101728411\n"
+    "vpsrad 3 2005 8000002004 200000002 1f 420 0 400000 a08105c101728c12\n"
+    "vpsrad 2 2005 200000002 1f 0 400000 a08105c101728411\n"
+    "vpsrad 3 4005 10000004004 200000002 1f 420 0 400000 a08109c101728c12\n"
+    "vpsrad 2 4005 200000002 1f 0 400000 a08109c101728411\n"
+    "vpsraq 3 1005 1005 4000001004 1f 0 0 400000 a18111cf01e250\n"
+    "vpsraq 2 1005 4000001004 1f 0 400000 a08111cf01e248\n"
+    "vpsraq 3 2005 2005 4000001004 1f 0 0 400000 a18115cf01e250\n"
+    "vpsraq 2 2005 4000001004 1f 0 400000 a08115cf01e248\n"
+    "vpsraq 3 4005 4005 4000001004 1f 0 0 400000 a18119cf01e250\n"
+    "vpsraq 2 4005 4000001004 1f 0 400000 a08119cf01e248\n"
+    "vpsraq 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101728c12\n"
+    "vpsraq 2 1005 200000002 1f 0 400000 a08111c101728411\n"
+    "vpsraq 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101728c12\n"
+    "vpsraq 2 2005 200000002 1f 0 400000 a08115c101728411\n"
+    "vpsraq 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101728c12\n"
+    "vpsraq 2 4005 200000002 1f 0 400000 a08119c101728411\n"
+    "vpsravd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1014650\n"
+    "vpsravd 2 1005 4000001004 1f 420 400000 a08201c1014648\n"
+    "vpsravd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1014650\n"
+    "vpsravd 2 2005 8000002004 1f 420 400000 a08205c1014648\n"
+    "vpsravd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1014650\n"
+    "vpsravd 2 4005 10000004004 1f 420 400000 a08209c1014648\n"
+    "vpsravq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1014650\n"
+    "vpsravq 2 1005 4000001004 1f 820 400000 a08211c1014648\n"
+    "vpsravq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1014650\n"
+    "vpsravq 2 2005 8000002004 1f 820 400000 a08215c1014648\n"
+    "vpsravq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1014650\n"
+    "vpsravq 2 4005 10000004004 1f 820 400000 a08219c1014648\n"
+    "vpsravw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3011150\n"
+    "vpsravw 2 1005 4000001004 1f 0 400000 a08211c3011148\n"
+    "vpsravw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3011150\n"
+    "vpsravw 2 2005 8000002004 1f 0 400000 a08215c3011148\n"
+    "vpsravw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3011150\n"
+    "vpsravw 2 4005 10000004004 1f 0 400000 a08219c3011148\n"
+    "vpsraw 3 1005 1005 4000001004 1f 0 0 400000 a18121cf01e150\n"
+    "vpsraw 2 1005 4000001004 1f 0 400000 a08121cf01e148\n"
+    "vpsraw 3 2005 2005 4000001004 1f 0 0 400000 a18125cf01e150\n"
+    "vpsraw 2 2005 4000001004 1f 0 400000 a08125cf01e148\n"
+    "vpsraw 3 4005 4005 4000001004 1f 0 0 400000 a18129cf01e150\n"
+    "vpsraw 2 4005 4000001004 1f 0 400000 a08129cf01e148\n"
+    "vpsraw 3 1005 4000001004 200000002 1f 0 0 400000 a08121c301718c12\n"
+    "vpsraw 2 1005 200000002 1f 0 400000 a08121c301718411\n"
+    "vpsraw 3 2005 8000002004 200000002 1f 0 0 400000 a08125c301718c12\n"
+    "vpsraw 2 2005 200000002 1f 0 400000 a08125c301718411\n"
+    "vpsraw 3 4005 10000004004 200000002 1f 0 0 400000 a08129c301718c12\n"
+    "vpsraw 2 4005 200000002 1f 0 400000 a08129c301718411\n"
+    "vpsrld 3 1005 1005 4000001004 1f 0 0 400000 a18101cf01d250\n"
+    "vpsrld 2 1005 4000001004 1f 0 400000 a08101cf01d248\n"
+    "vpsrld 3 2005 2005 4000001004 1f 0 0 400000 a18105cf01d250\n"
+    "vpsrld 2 2005 4000001004 1f 0 400000 a08105cf01d248\n"
+    "vpsrld 3 4005 4005 4000001004 1f 0 0 400000 a18109cf01d250\n"
+    "vpsrld 2 4005 4000001004 1f 0 400000 a08109cf01d248\n"
+    "vpsrld 3 1005 4000001004 200000002 1f 420 0 400000 a08101c101728a12\n"
+    "vpsrld 2 1005 200000002 1f 0 400000 a08101c101728211\n"
+    "vpsrld 3 2005 8000002004 200000002 1f 420 0 400000 a08105c101728a12\n"
+    "vpsrld 2 2005 200000002 1f 0 400000 a08105c101728211\n"
+    "vpsrld 3 4005 10000004004 200000002 1f 420 0 400000 a08109c101728a12\n"
+    "vpsrld 2 4005 200000002 1f 0 400000 a08109c101728211\n"
+    "vpsrldq 3 1005 4000001004 200000002 0 0 0 400000 a08121c301738b12\n"
+    "vpsrldq 2 1005 200000002 0 0 400000 a08121c301738311\n"
+    "vpsrldq 3 2005 8000002004 200000002 0 0 0 400000 a08125c301738b12\n"
+    "vpsrldq 2 2005 200000002 0 0 400000 a08125c301738311\n"
+    "vpsrldq 3 4005 10000004004 200000002 0 0 0 400000 a08129c301738b12\n"
+    "vpsrldq 2 4005 200000002 0 0 400000 a08129c301738311\n"
+    "vpsrlq 3 1005 1005 4000001004 1f 0 0 400000 a18111cf01d350\n"
+    "vpsrlq 2 1005 4000001004 1f 0 400000 a08111cf01d348\n"
+    "vpsrlq 3 2005 2005 4000001004 1f 0 0 400000 a18115cf01d350\n"
+    "vpsrlq 2 2005 4000001004 1f 0 400000 a08115cf01d348\n"
+    "vpsrlq 3 4005 4005 4000001004 1f 0 0 400000 a18119cf01d350\n"
+    "vpsrlq 2 4005 4000001004 1f 0 400000 a08119cf01d348\n"
+    "vpsrlq 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101738a12\n"
+    "vpsrlq 2 1005 200000002 1f 0 400000 a08111c101738211\n"
+    "vpsrlq 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101738a12\n"
+    "vpsrlq 2 2005 200000002 1f 0 400000 a08115c101738211\n"
+    "vpsrlq 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101738a12\n"
+    "vpsrlq 2 4005 200000002 1f 0 400000 a08119c101738211\n"
+    "vpsrlvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1014550\n"
+    "vpsrlvd 2 1005 4000001004 1f 420 400000 a08201c1014548\n"
+    "vpsrlvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1014550\n"
+    "vpsrlvd 2 2005 8000002004 1f 420 400000 a08205c1014548\n"
+    "vpsrlvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1014550\n"
+    "vpsrlvd 2 4005 10000004004 1f 420 400000 a08209c1014548\n"
+    "vpsrlvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1014550\n"
+    "vpsrlvq 2 1005 4000001004 1f 820 400000 a08211c1014548\n"
+    "vpsrlvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1014550\n"
+    "vpsrlvq 2 2005 8000002004 1f 820 400000 a08215c1014548\n"
+    "vpsrlvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1014550\n"
+    "vpsrlvq 2 4005 10000004004 1f 820 400000 a08219c1014548\n"
+    "vpsrlvw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3011050\n"
+    "vpsrlvw 2 1005 4000001004 1f 0 400000 a08211c3011048\n"
+    "vpsrlvw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3011050\n"
+    "vpsrlvw 2 2005 8000002004 1f 0 400000 a08215c3011048\n"
+    "vpsrlvw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3011050\n"
+    "vpsrlvw 2 4005 10000004004 1f 0 400000 a08219c3011048\n"
+    "vpsrlw 3 1005 1005 4000001004 1f 0 0 400000 a18121cf01d150\n"
+    "vpsrlw 2 1005 4000001004 1f 0 400000 a08121cf01d148\n"
+    "vpsrlw 3 2005 2005 4000001004 1f 0 0 400000 a18125cf01d150\n"
+    "vpsrlw 2 2005 4000001004 1f 0 400000 a08125cf01d148\n"
+    "vpsrlw 3 4005 4005 4000001004 1f 0 0 400000 a18129cf01d150\n"
+    "vpsrlw 2 4005 4000001004 1f 0 400000 a08129cf01d148\n"
+    "vpsrlw 3 1005 4000001004 200000002 1f 0 0 400000 a08121c301718a12\n"
+    "vpsrlw 2 1005 200000002 1f 0 400000 a08121c301718211\n"
+    "vpsrlw 3 2005 8000002004 200000002 1f 0 0 400000 a08125c301718a12\n"
+    "vpsrlw 2 2005 200000002 1f 0 400000 a08125c301718211\n"
+    "vpsrlw 3 4005 10000004004 200000002 1f 0 0 400000 a08129c301718a12\n"
+    "vpsrlw 2 4005 200000002 1f 0 400000 a08129c301718211\n"
+    "vpsubb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301f850\n"
+    "vpsubb 2 1005 4000001004 1f 0 400000 a08121c301f848\n"
+    "vpsubb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301f850\n"
+    "vpsubb 2 2005 8000002004 1f 0 400000 a08125c301f848\n"
+    "vpsubb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301f850\n"
+    "vpsubb 2 4005 10000004004 1f 0 400000 a08129c301f848\n"
+    "vpsubd 3 1005 1005 4000001004 1f 0 420 400000 a18101c101fa50\n"
+    "vpsubd 2 1005 4000001004 1f 420 400000 a08101c101fa48\n"
+    "vpsubd 3 2005 2005 8000002004 1f 0 420 400000 a18105c101fa50\n"
+    "vpsubd 2 2005 8000002004 1f 420 400000 a08105c101fa48\n"
+    "vpsubd 3 4005 4005 10000004004 1f 0 420 400000 a18109c101fa50\n"
+    "vpsubd 2 4005 10000004004 1f 420 400000 a08109c101fa48\n"
+    "vpsubq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101fb50\n"
+    "vpsubq 2 1005 4000001004 1f 820 400000 a08111c101fb48\n"
+    "vpsubq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101fb50\n"
+    "vpsubq 2 2005 8000002004 1f 820 400000 a08115c101fb48\n"
+    "vpsubq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101fb50\n"
+    "vpsubq 2 4005 10000004004 1f 820 400000 a08119c101fb48\n"
+    "vpsubsb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e850\n"
+    "vpsubsb 2 1005 4000001004 1f 0 400000 a08121c301e848\n"
+    "vpsubsb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e850\n"
+    "vpsubsb 2 2005 8000002004 1f 0 400000 a08125c301e848\n"
+    "vpsubsb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e850\n"
+    "vpsubsb 2 4005 10000004004 1f 0 400000 a08129c301e848\n"
+    "vpsubsw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301e950\n"
+    "vpsubsw 2 1005 4000001004 1f 0 400000 a08121c301e948\n"
+    "vpsubsw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301e950\n"
+    "vpsubsw 2 2005 8000002004 1f 0 400000 a08125c301e948\n"
+    "vpsubsw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301e950\n"
+    "vpsubsw 2 4005 10000004004 1f 0 400000 a08129c301e948\n"
+    "vpsubusb 3 1005 1005 4000001004 1f 0 0 400000 a18121c301d850\n"
+    "vpsubusb 2 1005 4000001004 1f 0 400000 a08121c301d848\n"
+    "vpsubusb 3 2005 2005 8000002004 1f 0 0 400000 a18125c301d850\n"
+    "vpsubusb 2 2005 8000002004 1f 0 400000 a08125c301d848\n"
+    "vpsubusb 3 4005 4005 10000004004 1f 0 0 400000 a18129c301d850\n"
+    "vpsubusb 2 4005 10000004004 1f 0 400000 a08129c301d848\n"
+    "vpsubusw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301d950\n"
+    "vpsubusw 2 1005 4000001004 1f 0 400000 a08121c301d948\n"
+    "vpsubusw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301d950\n"
+    "vpsubusw 2 2005 8000002004 1f 0 400000 a08125c301d948\n"
+    "vpsubusw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301d950\n"
+    "vpsubusw 2 4005 10000004004 1f 0 400000 a08129c301d948\n"
+    "vpsubw 3 1005 1005 4000001004 1f 0 0 400000 a18121c301f950\n"
+    "vpsubw 2 1005 4000001004 1f 0 400000 a08121c301f948\n"
+    "vpsubw 3 2005 2005 8000002004 1f 0 0 400000 a18125c301f950\n"
+    "vpsubw 2 2005 8000002004 1f 0 400000 a08125c301f948\n"
+    "vpsubw 3 4005 4005 10000004004 1f 0 0 400000 a18129c301f950\n"
+    "vpsubw 2 4005 10000004004 1f 0 400000 a08129c301f948\n"
+    "vpternlogd 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101255013\n"
+    "vpternlogd 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101255013\n"
+    "vpternlogd 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101255013\n"
+    "vpternlogq 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101255013\n"
+    "vpternlogq 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101255013\n"
+    "vpternlogq 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101255013\n"
+    "vptestmb 3 8005 1005 4000001004 f 0 0 400000 a18201c3012650\n"
+    "vptestmb 3 8005 2005 8000002004 f 0 0 400000 a18205c3012650\n"
+    "vptestmb 3 8005 4005 10000004004 f 0 0 400000 a18209c3012650\n"
+    "vptestmd 3 8005 1005 4000001004 f 0 420 400000 a18201c1012750\n"
+    "vptestmd 3 8005 2005 8000002004 f 0 420 400000 a18205c1012750\n"
+    "vptestmd 3 8005 4005 10000004004 f 0 420 400000 a18209c1012750\n"
+    "vptestmq 3 8005 1005 4000001004 f 0 820 400000 a18211c1012750\n"
+    "vptestmq 3 8005 2005 8000002004 f 0 820 400000 a18215c1012750\n"
+    "vptestmq 3 8005 4005 10000004004 f 0 820 400000 a18219c1012750\n"
+    "vptestmw 3 8005 1005 4000001004 f 0 0 400000 a18211c3012650\n"
+    "vptestmw 3 8005 2005 8000002004 f 0 0 400000 a18215c3012650\n"
+    "vptestmw 3 8005 4005 10000004004 f 0 0 400000 a18219c3012650\n"
+    "vptestnmb 3 8005 1005 4000001004 f 0 0 400000 a18202c3012650\n"
+    "vptestnmb 3 8005 2005 8000002004 f 0 0 400000 a18206c3012650\n"
+    "vptestnmb 3 8005 4005 10000004004 f 0 0 400000 a1820ac3012650\n"
+    "vptestnmd 3 8005 1005 4000001004 f 0 420 400000 a18202c1012750\n"
+    "vptestnmd 3 8005 2005 8000002004 f 0 420 400000 a18206c1012750\n"
+    "vptestnmd 3 8005 4005 10000004004 f 0 420 400000 a1820ac1012750\n"
+    "vptestnmq 3 8005 1005 4000001004 f 0 820 400000 a18212c1012750\n"
+    "vptestnmq 3 8005 2005 8000002004 f 0 820 400000 a18216c1012750\n"
+    "vptestnmq 3 8005 4005 10000004004 f 0 820 400000 a1821ac1012750\n"
+    "vptestnmw 3 8005 1005 4000001004 f 0 0 400000 a18212c3012650\n"
+    "vptestnmw 3 8005 2005 8000002004 f 0 0 400000 a18216c3012650\n"
+    "vptestnmw 3 8005 4005 10000004004 f 0 0 400000 a1821ac3012650\n"
+    "vpunpckhbw 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016850\n"
+    "vpunpckhbw 2 1005 4000001004 1f 0 400000 a08121c3016848\n"
+    "vpunpckhbw 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016850\n"
+    "vpunpckhbw 2 2005 8000002004 1f 0 400000 a08125c3016848\n"
+    "vpunpckhbw 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016850\n"
+    "vpunpckhbw 2 4005 10000004004 1f 0 400000 a08129c3016848\n"
+    "vpunpckhdq 3 1005 1005 4000001004 1f 0 420 400000 a18101c1016a50\n"
+    "vpunpckhdq 2 1005 4000001004 1f 420 400000 a08101c1016a48\n"
+    "vpunpckhdq 3 2005 2005 8000002004 1f 0 420 400000 a18105c1016a50\n"
+    "vpunpckhdq 2 2005 8000002004 1f 420 400000 a08105c1016a48\n"
+    "vpunpckhdq 3 4005 4005 10000004004 1f 0 420 400000 a18109c1016a50\n"
+    "vpunpckhdq 2 4005 10000004004 1f 420 400000 a08109c1016a48\n"
+    "vpunpckhqdq 3 1005 1005 4000001004 1f 0 820 400000 a18111c1016d50\n"
+    "vpunpckhqdq 2 1005 4000001004 1f 820 400000 a08111c1016d48\n"
+    "vpunpckhqdq 3 2005 2005 8000002004 1f 0 820 400000 a18115c1016d50\n"
+    "vpunpckhqdq 2 2005 8000002004 1f 820 400000 a08115c1016d48\n"
+    "vpunpckhqdq 3 4005 4005 10000004004 1f 0 820 400000 a18119c1016d50\n"
+    "vpunpckhqdq 2 4005 10000004004 1f 820 400000 a08119c1016d48\n"
+    "vpunpckhwd 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016950\n"
+    "vpunpckhwd 2 1005 4000001004 1f 0 400000 a08121c3016948\n"
+    "vpunpckhwd 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016950\n"
+    "vpunpckhwd 2 2005 8000002004 1f 0 400000 a08125c3016948\n"
+    "vpunpckhwd 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016950\n"
+    "vpunpckhwd 2 4005 10000004004 1f 0 400000 a08129c3016948\n"
+    "vpunpcklbw 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016050\n"
+    "vpunpcklbw 2 1005 4000001004 1f 0 400000 a08121c3016048\n"
+    "vpunpcklbw 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016050\n"
+    "vpunpcklbw 2 2005 8000002004 1f 0 400000 a08125c3016048\n"
+    "vpunpcklbw 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016050\n"
+    "vpunpcklbw 2 4005 10000004004 1f 0 400000 a08129c3016048\n"
+    "vpunpckldq 3 1005 1005 4000001004 1f 0 420 400000 a18101c1016250\n"
+    "vpunpckldq 2 1005 4000001004 1f 420 400000 a08101c1016248\n"
+    "vpunpckldq 3 2005 2005 8000002004 1f 0 420 400000 a18105c1016250\n"
+    "vpunpckldq 2 2005 8000002004 1f 420 400000 a08105c1016248\n"
+    "vpunpckldq 3 4005 4005 10000004004 1f 0 420 400000 a18109c1016250\n"
+    "vpunpckldq 2 4005 10000004004 1f 420 400000 a08109c1016248\n"
+    "vpunpcklqdq 3 1005 1005 4000001004 1f 0 820 400000 a18111c1016c50\n"
+    "vpunpcklqdq 2 1005 4000001004 1f 820 400000 a08111c1016c48\n"
+    "vpunpcklqdq 3 2005 2005 8000002004 1f 0 820 400000 a18115c1016c50\n"
+    "vpunpcklqdq 2 2005 8000002004 1f 820 400000 a08115c1016c48\n"
+    "vpunpcklqdq 3 4005 4005 10000004004 1f 0 820 400000 a18119c1016c50\n"
+    "vpunpcklqdq 2 4005 10000004004 1f 820 400000 a08119c1016c48\n"
+    "vpunpcklwd 3 1005 1005 4000001004 1f 0 0 400000 a18121c3016150\n"
+    "vpunpcklwd 2 1005 4000001004 1f 0 400000 a08121c3016148\n"
+    "vpunpcklwd 3 2005 2005 8000002004 1f 0 0 400000 a18125c3016150\n"
+    "vpunpcklwd 2 2005 8000002004 1f 0 400000 a08125c3016148\n"
+    "vpunpcklwd 3 4005 4005 10000004004 1f 0 0 400000 a18129c3016150\n"
+    "vpunpcklwd 2 4005 10000004004 1f 0 400000 a08129c3016148\n"
+    "vpxord 3 1005 1005 4000001004 1f 0 420 400000 a18101c101ef50\n"
+    "vpxord 2 1005 4000001004 1f 420 400000 a08101c101ef48\n"
+    "vpxord 3 2005 2005 8000002004 1f 0 420 400000 a18105c101ef50\n"
+    "vpxord 2 2005 8000002004 1f 420 400000 a08105c101ef48\n"
+    "vpxord 3 4005 4005 10000004004 1f 0 420 400000 a18109c101ef50\n"
+    "vpxord 2 4005 10000004004 1f 420 400000 a08109c101ef48\n"
+    "vpxorq 3 1005 1005 4000001004 1f 0 820 400000 a18111c101ef50\n"
+    "vpxorq 2 1005 4000001004 1f 820 400000 a08111c101ef48\n"
+    "vpxorq 3 2005 2005 8000002004 1f 0 820 400000 a18115c101ef50\n"
+    "vpxorq 2 2005 8000002004 1f 820 400000 a08115c101ef48\n"
+    "vpxorq 3 4005 4005 10000004004 1f 0 820 400000 a18119c101ef50\n"
+    "vpxorq 2 4005 10000004004 1f 820 400000 a08119c101ef48\n"
+    "vrangepd 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101505013\n"
+    "vrangepd 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101504812\n"
+    "vrangepd 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101505013\n"
+    "vrangepd 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101504812\n"
+    "vrangepd 4 4005 4005 10000004004 200000002 1f 0 8a0 0 400000 a18319c101505013\n"
+    "vrangepd 3 4005 10000004004 200000002 1f 8a0 0 400000 a08319c101504812\n"
+    "vrangeps 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101505013\n"
+    "vrangeps 3 1005 4000001004 200000002 1f 420 0 400000 a08301c101504812\n"
+    "vrangeps 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101505013\n"
+    "vrangeps 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101504812\n"
+    "vrangeps 4 4005 4005 10000004004 200000002 1f 0 4a0 0 400000 a18309c101505013\n"
+    "vrangeps 3 4005 10000004004 200000002 1f 4a0 0 400000 a08309c101504812\n"
+    "vrangesd 4 1005 1005 1000001004 200000002 1f 0 80 0 400000 a18311c601515013\n"
+    "vrangesd 3 1005 1000001004 200000002 1f 80 0 400000 a08311c601514812\n"
+    "vrangess 4 1005 1005 800001004 200000002 1f 0 80 0 400000 a18301c601515013\n"
+    "vrangess 3 1005 800001004 200000002 1f 80 0 400000 a08301c601514812\n"
+    "vrcp14pd 2 1005 4000001004 1f 820 400000 a88211c1014c48\n"
+    "vrcp14pd 2 2005 8000002004 1f 820 400000 a88215c1014c48\n"
+    "vrcp14pd 2 4005 10000004004 1f 820 400000 a88219c1014c48\n"
+    "vrcp14ps 2 1005 4000001004 1f 420 400000 a88201c1014c48\n"
+    "vrcp14ps 2 2005 8000002004 1f 420 400000 a88205c1014c48\n"
+    "vrcp14ps 2 4005 10000004004 1f 420 400000 a88209c1014c48\n"
+    "vrcp14sd 3 1005 1005 1000001004 1f 0 0 400000 a18211c6014d50\n"
+    "vrcp14sd 2 1005 1000001004 1f 0 400000 a08211c6014d48\n"
+    "vrcp14ss 3 1005 1005 800001004 1f 0 0 400000 a18201c6014d50\n"
+    "vrcp14ss 2 1005 800001004 1f 0 400000 a08201c6014d48\n"
+    "vrcp28pd 2 4005 10000004004 1f 8a0 400000 a88219c101ca48\n"
+    "vrcp28ps 2 4005 10000004004 1f 4a0 400000 a88209c101ca48\n"
+    "vrcp28sd 3 1005 1005 1000001004 1f 0 80 400000 a18211c601cb50\n"
+    "vrcp28sd 2 1005 1000001004 1f 80 400000 a08211c601cb48\n"
+    "vrcp28ss 3 1005 1005 800001004 1f 0 80 400000 a18201c601cb50\n"
+    "vrcp28ss 2 1005 800001004 1f 80 400000 a08201c601cb48\n"
+    "vreducepd 3 1005 4000001004 200000002 1f 820 0 400000 a88311c101564812\n"
+    "vreducepd 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101564812\n"
+    "vreducepd 3 4005 10000004004 200000002 1f 8a0 0 400000 a88319c101564812\n"
+    "vreduceps 3 1005 4000001004 200000002 1f 420 0 400000 a88301c101564812\n"
+    "vreduceps 3 2005 8000002004 200000002 1f 420 0 400000 a88305c101564812\n"
+    "vreduceps 3 4005 10000004004 200000002 1f 4a0 0 400000 a88309c101564812\n"
+    "vreducesd 4 1005 1005 1000001004 200000002 1f 0 80 0 400000 a18311c601575013\n"
+    "vreducesd 3 1005 1000001004 200000002 1f 80 0 400000 a08311c601574812\n"
+    "vreducess 4 1005 1005 800001004 200000002 1f 0 80 0 400000 a18301c601575013\n"
+    "vreducess 3 1005 800001004 200000002 1f 80 0 400000 a08301c601574812\n"
+    "vrndscalepd 3 1005 4000001004 200000002 1f 820 0 400000 a88311c101094812\n"
+    "vrndscalepd 3 2005 8000002004 200000002 1f 820 0 400000 a88315c101094812\n"
+    "vrndscalepd 3 4005 10000004004 200000002 1f 8a0 0 400000 a88319c101094812\n"
+    "vrndscaleps 3 1005 4000001004 200000002 1f 420 0 400000 a88301c101084812\n"
+    "vrndscaleps 3 2005 8000002004 200000002 1f 420 0 400000 a88305c101084812\n"
+    "vrndscaleps 3 4005 10000004004 200000002 1f 4a0 0 400000 a88309c101084812\n"
+    "vrndscalesd 4 1005 1005 1000001004 200000002 1f 0 80 0 400000 a18311c6010b5013\n"
+    "vrndscalesd 3 1005 1000001004 200000002 1f 80 0 400000 a08311c6010b4812\n"
+    "vrndscaless 4 1005 1005 800001004 200000002 1f 0 80 0 400000 a18301c6010a5013\n"
+    "vrndscaless 3 1005 800001004 200000002 1f 80 0 400000 a08301c6010a4812\n"
+    "vrsqrt14pd 2 1005 4000001004 1f 820 400000 a88211c1014e48\n"
+    "vrsqrt14pd 2 2005 8000002004 1f 820 400000 a88215c1014e48\n"
+    "vrsqrt14pd 2 4005 10000004004 1f 820 400000 a88219c1014e48\n"
+    "vrsqrt14ps 2 1005 4000001004 1f 420 400000 a88201c1014e48\n"
+    "vrsqrt14ps 2 2005 8000002004 1f 420 400000 a88205c1014e48\n"
+    "vrsqrt14ps 2 4005 10000004004 1f 420 400000 a88209c1014e48\n"
+    "vrsqrt14sd 3 1005 1005 1000001004 1f 0 0 400000 a18211c6014f50\n"
+    "vrsqrt14sd 2 1005 1000001004 1f 0 400000 a08211c6014f48\n"
+    "vrsqrt14ss 3 1005 1005 800001004 1f 0 0 400000 a18201c6014f50\n"
+    "vrsqrt14ss 2 1005 800001004 1f 0 400000 a08201c6014f48\n"
+    "vrsqrt28pd 2 4005 10000004004 1f 8a0 400000 a88219c101cc48\n"
+    "vrsqrt28ps 2 4005 10000004004 1f 4a0 400000 a88209c101cc48\n"
+    "vrsqrt28sd 3 1005 1005 1000001004 1f 0 80 400000 a18211c601cd50\n"
+    "vrsqrt28sd 2 1005 1000001004 1f 80 400000 a08211c601cd48\n"
+    "vrsqrt28ss 3 1005 1005 800001004 1f 0 80 400000 a18201c601cd50\n"
+    "vrsqrt28ss 2 1005 800001004 1f 80 400000 a08201c601cd48\n"
+    "vscalefpd 3 1005 1005 4000001004 1f 0 820 400000 a18211c1012c50\n"
+    "vscalefpd 2 1005 4000001004 1f 820 400000 a08211c1012c48\n"
+    "vscalefpd 3 2005 2005 8000002004 1f 0 820 400000 a18215c1012c50\n"
+    "vscalefpd 2 2005 8000002004 1f 820 400000 a08215c1012c48\n"
+    "vscalefpd 3 4005 4005 10000004004 1f 0 860 400000 a18219c1012c50\n"
+    "vscalefpd 2 4005 10000004004 1f 860 400000 a08219c1012c48\n"
+    "vscalefps 3 1005 1005 4000001004 1f 0 420 400000 a18201c1012c50\n"
+    "vscalefps 2 1005 4000001004 1f 420 400000 a08201c1012c48\n"
+    "vscalefps 3 2005 2005 8000002004 1f 0 420 400000 a18205c1012c50\n"
+    "vscalefps 2 2005 8000002004 1f 420 400000 a08205c1012c48\n"
+    "vscalefps 3 4005 4005 10000004004 1f 0 460 400000 a18209c1012c50\n"
+    "vscalefps 2 4005 10000004004 1f 460 400000 a08209c1012c48\n"
+    "vscalefsd 3 1005 1005 1000001004 1f 0 40 400000 a18211c6012d50\n"
+    "vscalefsd 2 1005 1000001004 1f 40 400000 a08211c6012d48\n"
+    "vscalefss 3 1005 1005 800001004 1f 0 40 400000 a18201c6012d50\n"
+    "vscalefss 2 1005 800001004 1f 40 400000 a08201c6012d48\n"
+    "vscatterdpd 2 100020000c 1005 f 0 400000 fca88211c601a241\n"
+    "vscatterdpd 2 100020000c 2005 f 0 400000 fca88215c601a241\n"
+    "vscatterdpd 2 100040000c 4005 f 0 400000 fda88219c601a241\n"
+    "vscatterdps 2 80020000c 1005 f 0 400000 fca88201c601a241\n"
+    "vscatterdps 2 80040000c 2005 f 0 400000 fda88205c601a241\n"
+    "vscatterdps 2 80080000c 4005 f 0 400000 fea88209c601a241\n"
+    "vscatterpf0dpd 1 100040000c f 400000 fda88219c601c685\n"
+    "vscatterpf0dps 1 80080000c f 400000 fea88209c601c685\n"
+    "vscatterpf0qpd 1 100080000c f 400000 fea88219c601c785\n"
+    "vscatterpf0qps 1 80080000c f 400000 fea88209c601c785\n"
+    "vscatterpf1dpd 1 100040000c f 400000 fda88219c601c686\n"
+    "vscatterpf1dps 1 80080000c f 400000 fea88209c601c686\n"
+    "vscatterpf1qpd 1 100080000c f 400000 fea88219c601c786\n"
+    "vscatterpf1qps 1 80080000c f 400000 fea88209c601c786\n"
+    "vscatterqpd 2 100020000c 1005 f 0 400000 fca88211c601a341\n"
+    "vscatterqpd 2 100040000c 2005 f 0 400000 fda88215c601a341\n"
+    "vscatterqpd 2 100080000c 4005 f 0 400000 fea88219c601a341\n"
+    "vscatterqps 2 80020000c 1005 f 0 400000 fca88201c601a341\n"
+    "vscatterqps 2 80040000c 1005 f 0 400000 fda88205c601a341\n"
+    "vscatterqps 2 80080000c 2005 f 0 400000 fea88209c601a341\n"
+    "vshuff32x4 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101235013\n"
+    "vshuff32x4 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101234812\n"
+    "vshuff32x4 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101235013\n"
+    "vshuff32x4 3 4005 10000004004 200000002 1f 420 0 400000 a08309c101234812\n"
+    "vshuff64x2 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101235013\n"
+    "vshuff64x2 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101234812\n"
+    "vshuff64x2 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101235013\n"
+    "vshuff64x2 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101234812\n"
+    "vshufi32x4 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101435013\n"
+    "vshufi32x4 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101434812\n"
+    "vshufi32x4 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101435013\n"
+    "vshufi32x4 3 4005 10000004004 200000002 1f 420 0 400000 a08309c101434812\n"
+    "vshufi64x2 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101435013\n"
+    "vshufi64x2 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101434812\n"
+    "vshufi64x2 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101435013\n"
+    "vshufi64x2 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101434812\n"
+    "vshufpd 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18111c101c65013\n"
+    "vshufpd 3 1005 4000001004 200000002 1f 820 0 400000 a08111c101c64812\n"
+    "vshufpd 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18115c101c65013\n"
+    "vshufpd 3 2005 8000002004 200000002 1f 820 0 400000 a08115c101c64812\n"
+    "vshufpd 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18119c101c65013\n"
+    "vshufpd 3 4005 10000004004 200000002 1f 820 0 400000 a08119c101c64812\n"
+    "vshufps 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18100c101c65013\n"
+    "vshufps 3 1005 4000001004 200000002 1f 420 0 400000 a08100c101c64812\n"
+    "vshufps 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18104c101c65013\n"
+    "vshufps 3 2005 8000002004 200000002 1f 420 0 400000 a08104c101c64812\n"
+    "vshufps 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18108c101c65013\n"
+    "vshufps 3 4005 10000004004 200000002 1f 420 0 400000 a08108c101c64812\n"
+    "vsqrtpd 2 1005 4000001004 1f 820 400000 a88111c1015148\n"
+    "vsqrtpd 2 2005 8000002004 1f 820 400000 a88115c1015148\n"
+    "vsqrtpd 2 4005 10000004004 1f 860 400000 a88119c1015148\n"
+    "vsqrtps 2 1005 4000001004 1f 420 400000 a88100c1015148\n"
+    "vsqrtps 2 2005 8000002004 1f 420 400000 a88104c1015148\n"
+    "vsqrtps 2 4005 10000004004 1f 460 400000 a88108c1015148\n"
+    "vsqrtsd 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015150\n"
+    "vsqrtsd 2 1005 1000001004 1f 40 400000 a08113c6015148\n"
+    "vsqrtss 3 1005 1005 800001004 1f 0 40 400000 a18102c6015150\n"
+    "vsqrtss 2 1005 800001004 1f 40 400000 a08102c6015148\n"
+    "vsubpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015c50\n"
+    "vsubpd 2 1005 4000001004 1f 820 400000 a08111c1015c48\n"
+    "vsubpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015c50\n"
+    "vsubpd 2 2005 8000002004 1f 820 400000 a08115c1015c48\n"
+    "vsubpd 3 4005 4005 10000004004 1f 0 860 400000 a18119c1015c50\n"
+    "vsubpd 2 4005 10000004004 1f 860 400000 a08119c1015c48\n"
+    "vsubps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015c50\n"
+    "vsubps 2 1005 4000001004 1f 420 400000 a08100c1015c48\n"
+    "vsubps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015c50\n"
+    "vsubps 2 2005 8000002004 1f 420 400000 a08104c1015c48\n"
+    "vsubps 3 4005 4005 10000004004 1f 0 460 400000 a18108c1015c50\n"
+    "vsubps 2 4005 10000004004 1f 460 400000 a08108c1015c48\n"
+    "vsubsd 3 1005 1005 1000001004 1f 0 40 400000 a18113c6015c50\n"
+    "vsubsd 2 1005 1000001004 1f 40 400000 a08113c6015c48\n"
+    "vsubss 3 1005 1005 800001004 1f 0 40 400000 a18102c6015c50\n"
+    "vsubss 2 1005 800001004 1f 40 400000 a08102c6015c48\n"
+    "vucomisd 2 1005 1000001004 0 80 400000 a88111c6012e48\n"
+    "vucomiss 2 1005 800001004 0 80 400000 a88100c6012e48\n"
+    "vunpckhpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1011550\n"
+    "vunpckhpd 2 1005 4000001004 1f 820 400000 a08111c1011548\n"
+    "vunpckhpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1011550\n"
+    "vunpckhpd 2 2005 8000002004 1f 820 400000 a08115c1011548\n"
+    "vunpckhpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1011550\n"
+    "vunpckhpd 2 4005 10000004004 1f 820 400000 a08119c1011548\n"
+    "vunpckhps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1011550\n"
+    "vunpckhps 2 1005 4000001004 1f 420 400000 a08100c1011548\n"
+    "vunpckhps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1011550\n"
+    "vunpckhps 2 2005 8000002004 1f 420 400000 a08104c1011548\n"
+    "vunpckhps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1011550\n"
+    "vunpckhps 2 4005 10000004004 1f 420 400000 a08108c1011548\n"
+    "vunpcklpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1011450\n"
+    "vunpcklpd 2 1005 4000001004 1f 820 400000 a08111c1011448\n"
+    "vunpcklpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1011450\n"
+    "vunpcklpd 2 2005 8000002004 1f 820 400000 a08115c1011448\n"
+    "vunpcklpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1011450\n"
+    "vunpcklpd 2 4005 10000004004 1f 820 400000 a08119c1011448\n"
+    "vunpcklps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1011450\n"
+    "vunpcklps 2 1005 4000001004 1f 420 400000 a08100c1011448\n"
+    "vunpcklps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1011450\n"
+    "vunpcklps 2 2005 8000002004 1f 420 400000 a08104c1011448\n"
+    "vunpcklps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1011450\n"
+    "vunpcklps 2 4005 10000004004 1f 420 400000 a08108c1011448\n"
+    "vxorpd 3 1005 1005 4000001004 1f 0 820 400000 a18111c1015750\n"
+    "vxorpd 2 1005 4000001004 1f 820 400000 a08111c1015748\n"
+    "vxorpd 3 2005 2005 8000002004 1f 0 820 400000 a18115c1015750\n"
+    "vxorpd 2 2005 8000002004 1f 820 400000 a08115c1015748\n"
+    "vxorpd 3 4005 4005 10000004004 1f 0 820 400000 a18119c1015750\n"
+    "vxorpd 2 4005 10000004004 1f 820 400000 a08119c1015748\n"
+    "vxorps 3 1005 1005 4000001004 1f 0 420 400000 a18100c1015750\n"
+    "vxorps 2 1005 4000001004 1f 420 400000 a08100c1015748\n"
+    "vxorps 3 2005 2005 8000002004 1f 0 420 400000 a18104c1015750\n"
+    "vxorps 2 2005 8000002004 1f 420 400000 a08104c1015748\n"
+    "vxorps 3 4005 4005 10000004004 1f 0 420 400000 a18108c1015750\n"
+    "vxorps 2 4005 10000004004 1f 420 400000 a08108c1015748\n"
+    "rdpkru 0 8000 030f01ee\n"
+    "wrpkru 0 8000 030f01ef\n"
+    "rdpid 1 1000000105 0 8000 d3db020fc787\n"
+    "rdpid 1 800000105 0 8000 db020fc787\n"
+    "clflushopt 1 c 0 0 f1020fae87\n"
+    "clwb 1 c 0 0 f1020fae86\n"
+    "pcommit 0 0 f1030faef8\n"
+    "clzero 0 0 030f01fc\n"
+    "clzero 1 800080105 0 0 c9030f01fc\n"
+    "clzero 1 1000080105 0 8000 cb030f01fc\n"
+    "ptwrite 1 800000104 0 0 db020fae84\n"
+    "ptwrite 1 1000000104 0 8000 d4db020fae84\n"
+    "cldemote 1 c 0 0 f0020f1c80\n"
+    "movdiri 2 80000000c 800000105 0 0 10 f0030f38f941\n"
+    "movdiri 2 100000000c 1000000105 0 0 8020 d4030f38f941\n"
+    "movdir64b 2 800000105 1000000000c 0 0 0 c9f1030f38f848\n"
+    "movdir64b 2 1000000105 1000000000c 0 0 8000 d3cbf1030f38f848\n"
+    "pconfig 0 0 f0030f01c5\n"
+    "tpause 1 800000105 0 0 f1020fae86\n"
+    "tpause 3 800000105 800a00105 800080105 0 0 0 0 f1020fae86\n"
+    "umonitor 1 800000105 0 0 c9db020fae86\n"
+    "umonitor 1 1000000105 0 8000 d3cbdb020fae86\n"
+    "umwait 1 800000105 0 0 da020fae86\n"
+    "umwait 3 800000105 800a00105 800080105 0 0 0 0 da020fae86\n"
+    "wbnoinvd 0 0 db020f09\n"
+    "gf2p8affineinvqb 3 1001005 4001001004 200000002 0 0 0 0 f1030f3acf4812\n"
+    "vgf2p8affineinvqb 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1031101cf5013\n"
+    "vgf2p8affineinvqb 3 1001005 4001001004 200000002 0 0 0 200000 b0031101cf4812\n"
+    "vgf2p8affineinvqb 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1031501cf5013\n"
+    "vgf2p8affineinvqb 3 1002005 8001002004 200000002 0 0 0 200000 b0031501cf4812\n"
+    "vgf2p8affineinvqb 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101cf5013\n"
+    "vgf2p8affineinvqb 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101cf4812\n"
+    "vgf2p8affineinvqb 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101cf5013\n"
+    "vgf2p8affineinvqb 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101cf4812\n"
+    "vgf2p8affineinvqb 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101cf5013\n"
+    "vgf2p8affineinvqb 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101cf4812\n"
+    "gf2p8affineqb 3 1001005 4001001004 200000002 0 0 0 0 f1030f3ace4812\n"
+    "vgf2p8affineqb 4 1001005 1001005 4001001004 200000002 0 0 0 0 200000 b1031101ce5013\n"
+    "vgf2p8affineqb 3 1001005 4001001004 200000002 0 0 0 200000 b0031101ce4812\n"
+    "vgf2p8affineqb 4 1002005 1002005 8001002004 200000002 0 0 0 0 200000 b1031501ce5013\n"
+    "vgf2p8affineqb 3 1002005 8001002004 200000002 0 0 0 200000 b0031501ce4812\n"
+    "vgf2p8affineqb 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101ce5013\n"
+    "vgf2p8affineqb 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101ce4812\n"
+    "vgf2p8affineqb 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101ce5013\n"
+    "vgf2p8affineqb 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101ce4812\n"
+    "vgf2p8affineqb 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101ce5013\n"
+    "vgf2p8affineqb 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101ce4812\n"
+    "gf2p8mulb 2 1001005 4001001004 0 0 0 f1030f38cf48\n"
+    "vgf2p8mulb 3 1001005 1001005 4001001004 0 0 0 200000 b1020101cf50\n"
+    "vgf2p8mulb 2 1001005 4001001004 0 0 200000 b0020101cf48\n"
+    "vgf2p8mulb 3 1002005 1002005 8001002004 0 0 0 200000 b1020501cf50\n"
+    "vgf2p8mulb 2 1002005 8001002004 0 0 200000 b0020501cf48\n"
+    "vgf2p8mulb 3 1005 1005 4000001004 1f 0 0 400000 a18201c301cf50\n"
+    "vgf2p8mulb 2 1005 4000001004 1f 0 400000 a08201c301cf48\n"
+    "vgf2p8mulb 3 2005 2005 8000002004 1f 0 0 400000 a18205c301cf50\n"
+    "vgf2p8mulb 2 2005 8000002004 1f 0 400000 a08205c301cf48\n"
+    "vgf2p8mulb 3 4005 4005 10000004004 1f 0 0 400000 a18209c301cf50\n"
+    "vgf2p8mulb 2 4005 10000004004 1f 0 400000 a08209c301cf48\n"
+    "vpcompressb 2 400000000c 1005 f 0 400000 a88201c4016341\n"
+    "vpcompressb 2 800000000c 2005 f 0 400000 a88205c4016341\n"
+    "vpcompressb 2 1000000000c 4005 f 0 400000 a88209c4016341\n"
+    "vpcompressb 2 1005 1005 1f 0 400000 a88201c0016341\n"
+    "vpcompressb 2 2005 2005 1f 0 400000 a88205c0016341\n"
+    "vpcompressb 2 4005 4005 1f 0 400000 a88209c0016341\n"
+    "vpcompressw 2 400000000c 1005 f 0 400000 a88211c5016341\n"
+    "vpcompressw 2 800000000c 2005 f 0 400000 a88215c5016341\n"
+    "vpcompressw 2 1000000000c 4005 f 0 400000 a88219c5016341\n"
+    "vpcompressw 2 1005 1005 1f 0 400000 a88211c0016341\n"
+    "vpcompressw 2 2005 2005 1f 0 400000 a88215c0016341\n"
+    "vpcompressw 2 4005 4005 1f 0 400000 a88219c0016341\n"
+    "vpexpandb 2 1005 4000001004 1f 0 400000 a88201c4016248\n"
+    "vpexpandb 2 2005 8000002004 1f 0 400000 a88205c4016248\n"
+    "vpexpandb 2 4005 10000004004 1f 0 400000 a88209c4016248\n"
+    "vpexpandw 2 1005 4000001004 1f 0 400000 a88211c5016248\n"
+    "vpexpandw 2 2005 8000002004 1f 0 400000 a88215c5016248\n"
+    "vpexpandw 2 4005 10000004004 1f 0 400000 a88219c5016248\n"
+    "vpshldw 4 1005 1005 4000001004 200000002 1f 0 0 0 400000 a18311c301705013\n"
+    "vpshldw 3 1005 4000001004 200000002 1f 0 0 400000 a08311c301704812\n"
+    "vpshldw 4 2005 2005 8000002004 200000002 1f 0 0 0 400000 a18315c301705013\n"
+    "vpshldw 3 2005 8000002004 200000002 1f 0 0 400000 a08315c301704812\n"
+    "vpshldw 4 4005 4005 10000004004 200000002 1f 0 0 0 400000 a18319c301705013\n"
+    "vpshldw 3 4005 10000004004 200000002 1f 0 0 400000 a08319c301704812\n"
+    "vpshldd 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101715013\n"
+    "vpshldd 3 1005 4000001004 200000002 1f 420 0 400000 a08301c101714812\n"
+    "vpshldd 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101715013\n"
+    "vpshldd 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101714812\n"
+    "vpshldd 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101715013\n"
+    "vpshldd 3 4005 10000004004 200000002 1f 420 0 400000 a08309c101714812\n"
+    "vpshldq 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101715013\n"
+    "vpshldq 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101714812\n"
+    "vpshldq 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101715013\n"
+    "vpshldq 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101714812\n"
+    "vpshldq 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101715013\n"
+    "vpshldq 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101714812\n"
+    "vpshldvw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3017050\n"
+    "vpshldvw 2 1005 4000001004 1f 0 400000 a08211c3017048\n"
+    "vpshldvw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3017050\n"
+    "vpshldvw 2 2005 8000002004 1f 0 400000 a08215c3017048\n"
+    "vpshldvw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3017050\n"
+    "vpshldvw 2 4005 10000004004 1f 0 400000 a08219c3017048\n"
+    "vpshldvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017150\n"
+    "vpshldvd 2 1005 4000001004 1f 420 400000 a08201c1017148\n"
+    "vpshldvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017150\n"
+    "vpshldvd 2 2005 8000002004 1f 420 400000 a08205c1017148\n"
+    "vpshldvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017150\n"
+    "vpshldvd 2 4005 10000004004 1f 420 400000 a08209c1017148\n"
+    "vpshldvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017150\n"
+    "vpshldvq 2 1005 4000001004 1f 820 400000 a08211c1017148\n"
+    "vpshldvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017150\n"
+    "vpshldvq 2 2005 8000002004 1f 820 400000 a08215c1017148\n"
+    "vpshldvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017150\n"
+    "vpshldvq 2 4005 10000004004 1f 820 400000 a08219c1017148\n"
+    "vpshrdw 4 1005 1005 4000001004 200000002 1f 0 0 0 400000 a18311c301725013\n"
+    "vpshrdw 3 1005 4000001004 200000002 1f 0 0 400000 a08311c301724812\n"
+    "vpshrdw 4 2005 2005 8000002004 200000002 1f 0 0 0 400000 a18315c301725013\n"
+    "vpshrdw 3 2005 8000002004 200000002 1f 0 0 400000 a08315c301724812\n"
+    "vpshrdw 4 4005 4005 10000004004 200000002 1f 0 0 0 400000 a18319c301725013\n"
+    "vpshrdw 3 4005 10000004004 200000002 1f 0 0 400000 a08319c301724812\n"
+    "vpshrdd 4 1005 1005 4000001004 200000002 1f 0 420 0 400000 a18301c101735013\n"
+    "vpshrdd 3 1005 4000001004 200000002 1f 420 0 400000 a08301c101734812\n"
+    "vpshrdd 4 2005 2005 8000002004 200000002 1f 0 420 0 400000 a18305c101735013\n"
+    "vpshrdd 3 2005 8000002004 200000002 1f 420 0 400000 a08305c101734812\n"
+    "vpshrdd 4 4005 4005 10000004004 200000002 1f 0 420 0 400000 a18309c101735013\n"
+    "vpshrdd 3 4005 10000004004 200000002 1f 420 0 400000 a08309c101734812\n"
+    "vpshrdq 4 1005 1005 4000001004 200000002 1f 0 820 0 400000 a18311c101735013\n"
+    "vpshrdq 3 1005 4000001004 200000002 1f 820 0 400000 a08311c101734812\n"
+    "vpshrdq 4 2005 2005 8000002004 200000002 1f 0 820 0 400000 a18315c101735013\n"
+    "vpshrdq 3 2005 8000002004 200000002 1f 820 0 400000 a08315c101734812\n"
+    "vpshrdq 4 4005 4005 10000004004 200000002 1f 0 820 0 400000 a18319c101735013\n"
+    "vpshrdq 3 4005 10000004004 200000002 1f 820 0 400000 a08319c101734812\n"
+    "vpshrdvw 3 1005 1005 4000001004 1f 0 0 400000 a18211c3017250\n"
+    "vpshrdvw 2 1005 4000001004 1f 0 400000 a08211c3017248\n"
+    "vpshrdvw 3 2005 2005 8000002004 1f 0 0 400000 a18215c3017250\n"
+    "vpshrdvw 2 2005 8000002004 1f 0 400000 a08215c3017248\n"
+    "vpshrdvw 3 4005 4005 10000004004 1f 0 0 400000 a18219c3017250\n"
+    "vpshrdvw 2 4005 10000004004 1f 0 400000 a08219c3017248\n"
+    "vpshrdvd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1017350\n"
+    "vpshrdvd 2 1005 4000001004 1f 420 400000 a08201c1017348\n"
+    "vpshrdvd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1017350\n"
+    "vpshrdvd 2 2005 8000002004 1f 420 400000 a08205c1017348\n"
+    "vpshrdvd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1017350\n"
+    "vpshrdvd 2 4005 10000004004 1f 420 400000 a08209c1017348\n"
+    "vpshrdvq 3 1005 1005 4000001004 1f 0 820 400000 a18211c1017350\n"
+    "vpshrdvq 2 1005 4000001004 1f 820 400000 a08211c1017348\n"
+    "vpshrdvq 3 2005 2005 8000002004 1f 0 820 400000 a18215c1017350\n"
+    "vpshrdvq 2 2005 8000002004 1f 820 400000 a08215c1017348\n"
+    "vpshrdvq 3 4005 4005 10000004004 1f 0 820 400000 a18219c1017350\n"
+    "vpshrdvq 2 4005 10000004004 1f 820 400000 a08219c1017348\n"
+    "vpdpbusd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1015050\n"
+    "vpdpbusd 2 1005 4000001004 1f 420 400000 a08201c1015048\n"
+    "vpdpbusd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1015050\n"
+    "vpdpbusd 2 2005 8000002004 1f 420 400000 a08205c1015048\n"
+    "vpdpbusd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1015050\n"
+    "vpdpbusd 2 4005 10000004004 1f 420 400000 a08209c1015048\n"
+    "vpdpbusds 3 1005 1005 4000001004 1f 0 420 400000 a18201c1015150\n"
+    "vpdpbusds 2 1005 4000001004 1f 420 400000 a08201c1015148\n"
+    "vpdpbusds 3 2005 2005 8000002004 1f 0 420 400000 a18205c1015150\n"
+    "vpdpbusds 2 2005 8000002004 1f 420 400000 a08205c1015148\n"
+    "vpdpbusds 3 4005 4005 10000004004 1f 0 420 400000 a18209c1015150\n"
+    "vpdpbusds 2 4005 10000004004 1f 420 400000 a08209c1015148\n"
+    "vpdpwssd 3 1005 1005 4000001004 1f 0 420 400000 a18201c1015250\n"
+    "vpdpwssd 2 1005 4000001004 1f 420 400000 a08201c1015248\n"
+    "vpdpwssd 3 2005 2005 8000002004 1f 0 420 400000 a18205c1015250\n"
+    "vpdpwssd 2 2005 8000002004 1f 420 400000 a08205c1015248\n"
+    "vpdpwssd 3 4005 4005 10000004004 1f 0 420 400000 a18209c1015250\n"
+    "vpdpwssd 2 4005 10000004004 1f 420 400000 a08209c1015248\n"
+    "vpdpwssds 3 1005 1005 4000001004 1f 0 420 400000 a18201c1015350\n"
+    "vpdpwssds 2 1005 4000001004 1f 420 400000 a08201c1015348\n"
+    "vpdpwssds 3 2005 2005 8000002004 1f 0 420 400000 a18205c1015350\n"
+    "vpdpwssds 2 2005 8000002004 1f 420 400000 a08205c1015348\n"
+    "vpdpwssds 3 4005 4005 10000004004 1f 0 420 400000 a18209c1015350\n"
+    "vpdpwssds 2 4005 10000004004 1f 420 400000 a08209c1015348\n"
+    "vpopcntb 2 1005 4000001004 1f 0 400000 a88201c3015448\n"
+    "vpopcntb 2 2005 8000002004 1f 0 400000 a88205c3015448\n"
+    "vpopcntb 2 4005 10000004004 1f 0 400000 a88209c3015448\n"
+    "vpopcntw 2 1005 4000001004 1f 0 400000 a88211c3015448\n"
+    "vpopcntw 2 2005 8000002004 1f 0 400000 a88215c3015448\n"
+    "vpopcntw 2 4005 10000004004 1f 0 400000 a88219c3015448\n"
+    "vpopcntd 2 1005 4000001004 1f 0 400000 a88201c1015548\n"
+    "vpopcntd 2 2005 8000002004 1f 0 400000 a88205c1015548\n"
+    "vpopcntd 2 4005 10000004004 1f 0 400000 a88209c1015548\n"
+    "vpopcntq 2 1005 4000001004 1f 0 400000 a88211c1015548\n"
+    "vpopcntq 2 2005 8000002004 1f 0 400000 a88215c1015548\n"
+    "vpopcntq 2 4005 10000004004 1f 0 400000 a88219c1015548\n"
+    "vpshufbitqmb 3 8005 1005 4000001004 f 0 0 400000 a18201c3018f50\n"
+    "vpshufbitqmb 3 8005 2005 8000002004 f 0 0 400000 a18205c3018f50\n"
+    "vpshufbitqmb 3 8005 4005 10000004004 f 0 0 400000 a18209c3018f50\n"
+    "v4fmaddps 3 1004005 200001004005 c 1f 0 0 400040 a1820bcf019a50\n"
+    "v4fnmaddps 3 1004005 200001004005 c 1f 0 0 400040 a1820bcf01aa50\n"
+    "v4fmaddss 3 1004005 200001004005 c 1f 0 0 400040 a18203cf019b50\n"
+    "v4fnmaddss 3 1004005 200001004005 c 1f 0 0 400040 a18203cf01ab50\n"
+    "v4dpwssds 3 1004005 200001004005 c 1f 0 0 400040 a1820bcf015350\n"
+    "v4dpwssd 3 1004005 200001004005 c 1f 0 0 400040 a1820bcf015250\n"
+    "encls 0 0 f0030f01cf\n"
+    "enclu 0 0 f0030f01d7\n"
+    "enclv 0 0 f0030f01c0\n"
+    "clrssbsy 1 100000000c 0 0 db020fae86\n"
+    "endbr32 0 0 db030f1efb\n"
+    "endbr64 0 0 db030f1efa\n"
+    "incsspd 1 800000105 0 0 d1db020fae85\n"
+    "incsspq 1 1000000105 0 8000 d4db020fae85\n"
+    "rdsspd 1 800000105 0 0 d1db020f1e81\n"
+    "rdsspq 1 1000000105 0 8000 d4db020f1e81\n"
+    "rstorssp 1 100000000c 0 0 db020f0185\n"
+    "saveprevssp 0 0 db030f01ea\n"
+    "setssbsy 0 0 db030f01e8\n"
+    "wrussd 2 80000000c 800000105 0 0 0 d1f1030f38f541\n"
+    "wrussq 2 100000000c 1000000105 0 0 8000 d4f1030f38f541\n"
+    "wrssd 2 80000000c 800000105 0 0 0 d1030f38f641\n"
+    "wrssq 2 100000000c 1000000105 0 0 8000 d4030f38f641\n"
+    "enqcmd 2 800000105 1000000000c 0 0 100 c9da030f38f848\n"
+    "enqcmd 2 1000000105 1000000000c 0 0 8100 cbda030f38f848\n"
+    "enqcmds 2 800000105 1000000000c 0 0 100 c9db030f38f848\n"
+    "enqcmds 2 1000000105 1000000000c 0 0 8100 cbdb030f38f848\n"
+    "pconfig 0 0 f0030f01c5\n"
+    "serialize 0 0 f0030f01e8\n"
+    "wbnoinvd 0 0 db020f09\n"
+    "xresldtrk 0 0 da030f01e9\n"
+    "xsusldtrk 0 0 da030f01e8\n"
+    "vcvtne2ps2bf16 3 1005 1005 4000001004 1f 0 420 400000 a18203c1017250\n"
+    "vcvtne2ps2bf16 2 1005 4000001004 1f 420 400000 a08203c1017248\n"
+    "vcvtne2ps2bf16 3 2005 2005 8000002004 1f 0 420 400000 a18207c1017250\n"
+    "vcvtne2ps2bf16 2 2005 8000002004 1f 420 400000 a08207c1017248\n"
+    "vcvtne2ps2bf16 3 4005 4005 10000004004 1f 0 420 400000 a1820bc1017250\n"
+    "vcvtne2ps2bf16 2 4005 10000004004 1f 420 400000 a0820bc1017248\n"
+    "vcvtneps2bf16 3 1005 1005 4000001004 1f 0 420 400000 a18202c1017250\n"
+    "vcvtneps2bf16 2 1005 4000001004 1f 420 400000 a08202c1017248\n"
+    "vcvtneps2bf16 3 2005 2005 8000002004 1f 0 420 400000 a18206c1017250\n"
+    "vcvtneps2bf16 2 2005 8000002004 1f 420 400000 a08206c1017248\n"
+    "vcvtneps2bf16 3 4005 4005 10000004004 1f 0 420 400000 a1820ac1017250\n"
+    "vcvtneps2bf16 2 4005 10000004004 1f 420 400000 a0820ac1017248\n"
+    "vdpbf16ps 3 1005 1005 4000001004 1f 0 420 400000 a18202c1015250\n"
+    "vdpbf16ps 2 1005 4000001004 1f 420 400000 a08202c1015248\n"
+    "vdpbf16ps 3 2005 2005 4000002004 1f 0 420 400000 a18206c1015250\n"
+    "vdpbf16ps 2 2005 4000002004 1f 420 400000 a08206c1015248\n"
+    "vdpbf16ps 3 4005 4005 4000004004 1f 0 420 400000 a1820ac1015250\n"
+    "vdpbf16ps 2 4005 4000004004 1f 420 400000 a0820ac1015248\n"
+    "vp2intersectd 3 100000008005 1005 4000001004 0 0 420 400000 a18203c1016850\n"
+    "vp2intersectd 3 100000008005 2005 4000002004 0 0 420 400000 a18207c1016850\n"
+    "vp2intersectd 3 100000008005 4005 4000004004 0 0 420 400000 a1820bc1016850\n"
+    "ldtilecfg 1 1000000000c 0 208100 b80200014980\n"
+    "sttilecfg 1 1000000000c 0 208100 b80201014980\n"
+    "tdpbf16ps 3 20005 20005 20005 0 0 0 208000 b20202015c48\n"
+    "tdpbssd 3 20005 20005 20005 0 0 0 208000 b20203015e48\n"
+    "tdpbsud 3 20005 20005 20005 0 0 0 208000 b20202015e48\n"
+    "tdpbusd 3 20005 20005 20005 0 0 0 208000 b20201015e48\n"
+    "tdpbuud 3 20005 20005 20005 0 0 0 208000 b20200015e48\n"
+    "tileloadd 2 20005 c 0 0 38c000 b80203014b48\n"
+    "tileloaddt1 2 20005 c 0 0 38c000 b80201014b48\n"
+    "tilerelease 0 208000 b802000249c0\n"
+    "tilestored 2 c 20005 0 0 38c000 b80202014b41\n"
+    "tilezero 1 20005 0 208000 b80203014979c0\n"
+    "vaddph 3 1005 1005 400001004 1f 0 220 400000 a18500c1015850\n"
+    "vaddph 2 1005 400001004 1f 220 400000 a08500c1015848\n"
+    "vaddph 3 2005 2005 400002004 1f 0 220 400000 a18504c1015850\n"
+    "vaddph 2 2005 400002004 1f 220 400000 a08504c1015848\n"
+    "vaddph 3 4005 4005 400004004 1f 0 260 400000 a18508c1015850\n"
+    "vaddph 2 4005 400004004 1f 260 400000 a08508c1015848\n"
+    "vaddsh 3 1005 1005 400001004 1f 0 40 400000 a18502c6015850\n"
+    "vaddsh 2 1005 400001004 1f 40 400000 a08502c6015848\n"
+    "vcmpph 4 8005 1005 400001004 200000002 f 0 220 0 400000 a18300c101c25013\n"
+    "vcmpph 3 8005 400001004 200000002 f 220 0 400000 a08300c101c24812\n"
+    "vcmpph 4 8005 2005 400002004 200000002 f 0 220 0 400000 a18304c101c25013\n"
+    "vcmpph 3 8005 400002004 200000002 f 220 0 400000 a08304c101c24812\n"
+    "vcmpph 4 8005 4005 400004004 200000002 f 0 2a0 0 400000 a18308c101c25013\n"
+    "vcmpph 3 8005 400004004 200000002 f 2a0 0 400000 a08308c101c24812\n"
+    "vcmpsh 4 8005 1005 400001004 200000002 f 0 80 0 400000 a18302c601c25013\n"
+    "vcmpsh 3 8005 400001004 200000002 f 80 0 400000 a08302c601c24812\n"
+    "vcomish 2 1005 400001004 0 80 400000 a88500c1012f48\n"
+    "vcvtdq2ph 2 1005 4000001004 1f 420 400000 a88500c1015b48\n"
+    "vcvtdq2ph 2 2005 8000002004 1f 420 400000 a88504c1015b48\n"
+    "vcvtdq2ph 2 4005 10000004004 1f 460 400000 a88508c1015b48\n"
+    "vcvtpd2ph 2 1005 4000001004 1f 820 400000 a88511c1015a48\n"
+    "vcvtpd2ph 2 2005 8000002004 1f 820 400000 a88515c1015a48\n"
+    "vcvtpd2ph 2 4005 10000004004 1f 860 400000 a88519c1015a48\n"
+    "vcvtph2dq 2 1005 1000001004 1f 220 400000 a88501c2015b48\n"
+    "vcvtph2dq 2 2005 4000001004 1f 220 400000 a88505c2015b48\n"
+    "vcvtph2dq 2 4005 8000002004 1f 260 400000 a88509c2015b48\n"
+    "vcvtph2pd 2 1005 800001004 1f 220 400000 a88500cd015a48\n"
+    "vcvtph2pd 2 2005 1000001004 1f 220 400000 a88504cd015a48\n"
+    "vcvtph2pd 2 4005 4000001004 1f 2a0 400000 a88508cd015a48\n"
+    "vcvtph2ps 2 1001005 1001001004 0 0 200000 b80201011348\n"
+    "vcvtph2ps 2 1002005 4001001004 0 0 200000 b80205011348\n"
+    "vcvtph2ps 2 1001005 1001001004 1f 0 400000 a88201cc011348\n"
+    "vcvtph2ps 2 1002005 4001001004 1f 0 400000 a88205cc011348\n"
+    "vcvtph2ps 2 1004005 8001002004 1f 80 400000 a88209cc011348\n"
+    "vcvtph2psx 2 1005 1000001004 1f 220 400000 a88601c2011348\n"
+    "vcvtph2psx 2 2005 4000001004 1f 220 400000 a88605c2011348\n"
+    "vcvtph2psx 2 4005 8000002004 1f 2a0 400000 a88609c2011348\n"
+    "vcvtph2qq 2 1001005 801001004 1f 220 400000 a88501cd017b48\n"
+    "vcvtph2qq 2 1002005 1001001004 1f 220 400000 a88505cd017b48\n"
+    "vcvtph2qq 2 1004005 4001001004 1f 260 400000 a88509cd017b48\n"
+    "vcvtph2udq 2 1005 800001004 1f 220 400000 a88500c2017948\n"
+    "vcvtph2udq 2 2005 1000001004 1f 220 400000 a88504c2017948\n"
+    "vcvtph2udq 2 4005 4000001004 1f 260 400000 a88508c2017948\n"
+    "vcvtph2uqq 2 1001005 801001004 1f 220 400000 a88501cd017948\n"
+    "vcvtph2uqq 2 1002005 1001001004 1f 220 400000 a88505cd017948\n"
+    "vcvtph2uqq 2 1004005 4001001004 1f 260 400000 a88509cd017948\n"
+    "vcvtph2uw 2 1005 4000001004 1f 220 400000 a88500c1017d48\n"
+    "vcvtph2uw 2 2005 8000002004 1f 220 400000 a88504c1017d48\n"
+    "vcvtph2uw 2 4005 10000004004 1f 260 400000 a88508c1017d48\n"
+    "vcvtph2w 2 1005 4000001004 1f 220 400000 a88501c1017d48\n"
+    "vcvtph2w 2 2005 8000002004 1f 220 400000 a88505c1017d48\n"
+    "vcvtph2w 2 4005 10000004004 1f 260 400000 a88509c1017d48\n"
+    "vcvtps2ph 3 1001001004 1001005 200000002 0 0 0 200000 b80301011d4112\n"
+    "vcvtps2ph 3 4001001004 1002005 200000002 0 0 0 200000 b80305011d4112\n"
+    "vcvtps2ph 3 1005 1005 200000002 1f 0 0 400000 a88301cc011d4112\n"
+    "vcvtps2ph 3 100000000c 1005 200000002 f 0 0 400000 a88301cc011d4112\n"
+    "vcvtps2ph 3 1005 2005 200000002 1f 0 0 400000 a88305cc011d4112\n"
+    "vcvtps2ph 3 400000000c 2005 200000002 f 0 0 400000 a88305cc011d4112\n"
+    "vcvtps2ph 3 2005 4005 200000002 1f 80 0 400000 a88309cc011d4112\n"
+    "vcvtps2ph 3 800000000c 4005 200000002 f 80 0 400000 a88309cc011d4112\n"
+    "vcvtps2ph 2 1005 4000001004 1f 420 400000 a88501c1011d48\n"
+    "vcvtps2ph 2 2005 8000002004 1f 420 400000 a88505c1011d48\n"
+    "vcvtps2ph 2 4005 10000004004 1f 460 400000 a88509c1011d48\n"
+    "vcvtqq2ph 2 1005 4000001004 1f 820 400000 a88510c1015b48\n"
+    "vcvtqq2ph 2 2005 8000002004 1f 820 400000 a88514c1015b48\n"
+    "vcvtqq2ph 2 4005 10000004004 1f 860 400000 a88518c1015b48\n"
+    "vcvtsd2sh 3 1005 1005 1000001004 1f 0 40 400000 a18513c6015a50\n"
+    "vcvtsd2sh 2 1005 1000001004 1f 40 400000 a08513c6015a48\n"
+    "vcvtsh2sd 3 1005 1005 400001004 0 0 80 400000 a18502c6015a50\n"
+    "vcvtsh2sd 2 1005 400001004 0 80 400000 a08502c6015a48\n"
+    "vcvtsh2si 2 800000105 401001004 0 40 400000 a88502c6012d48\n"
+    "vcvtsh2si 2 1000000105 401001004 0 40 400000 a88512c6012d48\n"
+    "vcvtsh2ss 3 1005 1005 400001004 1f 0 80 400000 a18600c6011350\n"
+    "vcvtsh2ss 2 1005 400001004 1f 80 400000 a08600c6011348\n"
+    "vcvtsh2usi 2 800000105 401001004 0 40 400000 a88502c6017948\n"
+    "vcvtsh2usi 2 1000000105 401001004 0 40 400000 a88512c6017948\n"
+    "vcvtsi2sh 3 1005 1005 800000104 0 0 40 400000 a18502c6012a50\n"
+    "vcvtsi2sh 2 1005 800000104 0 40 400000 a08502c6012a48\n"
+    "vcvtsi2sh 3 1005 1005 1000000104 0 0 40 400000 a18512c6012a50\n"
+    "vcvtsi2sh 2 1005 1000000104 0 40 400000 a08512c6012a48\n"
+    "vcvtss2sh 3 1005 1005 800001004 0 0 40 400000 a18520c6011d50\n"
+    "vcvtss2sh 2 1005 800001004 0 40 400000 a08520c6011d48\n"
+    "vcvttph2dq 2 1005 1000001004 1f 220 400000 a88502c2015b48\n"
+    "vcvttph2dq 2 2005 4000001004 1f 220 400000 a88506c2015b48\n"
+    "vcvttph2dq 2 4005 8000002004 1f 2a0 400000 a8850ac2015b48\n"
+    "vcvttph2qq 2 1001005 801001004 1f 220 400000 a88501c6017a48\n"
+    "vcvttph2qq 2 1002005 1001001004 1f 220 400000 a88505c6017a48\n"
+    "vcvttph2qq 2 1004005 4001001004 1f 2a0 400000 a88509c6017a48\n"
+    "vcvttph2udq 2 1005 1000001004 1f 220 400000 a88500c2017848\n"
+    "vcvttph2udq 2 2005 4000001004 1f 220 400000 a88504c2017848\n"
+    "vcvttph2udq 2 4005 8000002004 1f 2a0 400000 a88508c2017848\n"
+    "vcvttph2uqq 2 1005 800001004 1f 220 400000 a88501c6017848\n"
+    "vcvttph2uqq 2 2005 1000001004 1f 220 400000 a88505c6017848\n"
+    "vcvttph2uqq 2 4005 4000001004 1f 2a0 400000 a88509c6017848\n"
+    "vcvttph2uw 2 1005 4000001004 1f 220 400000 a88500c1017c48\n"
+    "vcvttph2uw 2 2005 8000002004 1f 220 400000 a88504c1017c48\n"
+    "vcvttph2uw 2 4005 10000004004 1f 2a0 400000 a88508c1017c48\n"
+    "vcvttph2w 2 1005 4000001004 1f 220 400000 a88501c1017c48\n"
+    "vcvttph2w 2 2005 8000002004 1f 220 400000 a88505c1017c48\n"
+    "vcvttph2w 2 4005 10000004004 1f 2a0 400000 a88509c1017c48\n"
+    "vcvttsh2si 2 800000105 401001004 0 80 400000 a88502c6012c48\n"
+    "vcvttsh2si 2 1000000105 401001004 0 80 400000 a88512c6012c48\n"
+    "vcvttsh2usi 2 800000105 401001004 0 80 400000 a88502c6017848\n"
+    "vcvttsh2usi 2 1000000105 401001004 0 80 400000 a88512c6017848\n"
+    "vcvtudq2ph 2 1005 4000001004 1f 420 400000 a88503c1017a48\n"
+    "vcvtudq2ph 2 2005 8000002004 1f 420 400000 a88507c1017a48\n"
+    "vcvtudq2ph 2 4005 10000004004 1f 420 400000 a8850bc1017a48\n"
+    "vcvtuqq2ph 2 1005 4000001004 1f 420 400000 a88513c1017a48\n"
+    "vcvtuqq2ph 2 2005 8000002004 1f 420 400000 a88517c1017a48\n"
+    "vcvtuqq2ph 2 4005 10000004004 1f 420 400000 a8851bc1017a48\n"
+    "vcvtusi2sh 3 1005 1005 800000104 0 40 40 400000 a18502c6017b50\n"
+    "vcvtusi2ss 3 1005 1005 1000000104 0 40 40 400000 a18512c6017b50\n"
+    "vcvtuw2ph 2 1005 4000001004 1f 220 400000 a88503c1017d48\n"
+    "vcvtuw2ph 2 2005 8000002004 1f 220 400000 a88507c1017d48\n"
+    "vcvtuw2ph 2 4005 10000004004 1f 260 400000 a8850bc1017d48\n"
+    "vcvtw2ph 2 1005 4000001004 1f 220 400000 a88502c1017d48\n"
+    "vcvtw2ph 2 2005 8000002004 1f 220 400000 a88506c1017d48\n"
+    "vcvtw2ph 2 4005 10000004004 1f 260 400000 a8850ac1017d48\n"
+    "vdivph 3 1005 1005 4000001004 1f 0 220 400000 a18520c1015e50\n"
+    "vdivph 2 1005 4000001004 1f 220 400000 a08520c1015e48\n"
+    "vdivph 3 2005 2005 8000002004 1f 0 220 400000 a18524c1015e50\n"
+    "vdivph 2 2005 8000002004 1f 220 400000 a08524c1015e48\n"
+    "vdivph 3 4005 4005 10000004004 1f 0 260 400000 a18528c1015e50\n"
+    "vdivph 2 4005 10000004004 1f 260 400000 a08528c1015e48\n"
+    "vdivsh 3 1005 1005 400001004 1f 0 40 400000 a18522c6015e50\n"
+    "vdivsh 2 1005 400001004 1f 40 400000 a08522c6015e48\n"
+    "vfcmaddcph 3 1005 1005 4000001004 1f 0 420 400000 a18603c1015650\n"
+    "vfcmaddcph 2 1005 4000001004 1f 420 400000 a08603c1015648\n"
+    "vfcmaddcph 3 2005 2005 8000002004 1f 0 420 400000 a18607c1015650\n"
+    "vfcmaddcph 2 2005 8000002004 1f 420 400000 a08607c1015648\n"
+    "vfcmaddcph 3 4005 4005 10000004004 1f 0 460 400000 a1860bc1015650\n"
+    "vfcmaddcph 2 4005 10000004004 1f 460 400000 a0860bc1015648\n"
+    "vfmaddcph 3 1005 1005 4000001004 1f 0 420 400000 a18602c1015650\n"
+    "vfmaddcph 2 1005 4000001004 1f 420 400000 a08602c1015648\n"
+    "vfmaddcph 3 2005 2005 8000002004 1f 0 420 400000 a18606c1015650\n"
+    "vfmaddcph 2 2005 8000002004 1f 420 400000 a08606c1015648\n"
+    "vfmaddcph 3 4005 4005 10000004004 1f 0 460 400000 a1860ac1015650\n"
+    "vfmaddcph 2 4005 10000004004 1f 460 400000 a0860ac1015648\n"
+    "vfcmaddcsh 3 1005 1005 800001004 1f 0 40 400000 a18603c6015750\n"
+    "vfcmaddcsh 2 1005 800001004 1f 40 400000 a08603c6015748\n"
+    "vfmaddcsh 3 1005 1005 800001004 1f 0 40 400000 a18602c6015750\n"
+    "vfmaddcsh 2 1005 800001004 1f 40 400000 a08602c6015748\n"
+    "vfcmulcpch 3 1005 1005 4000001004 1f 0 420 400000 a18603c101d650\n"
+    "vfcmulcpch 2 1005 4000001004 1f 420 400000 a08603c101d648\n"
+    "vfcmulcpch 3 2005 2005 8000002004 1f 0 420 400000 a18607c101d650\n"
+    "vfcmulcpch 2 2005 8000002004 1f 420 400000 a08607c101d648\n"
+    "vfcmulcpch 3 4005 4005 10000004004 1f 0 460 400000 a1860bc101d650\n"
+    "vfcmulcpch 2 4005 10000004004 1f 460 400000 a0860bc101d648\n"
+    "vfmulcpch 3 1005 1005 4000001004 1f 0 420 400000 a18602c101d650\n"
+    "vfmulcpch 2 1005 4000001004 1f 420 400000 a08602c101d648\n"
+    "vfmulcpch 3 2005 2005 8000002004 1f 0 420 400000 a18606c101d650\n"
+    "vfmulcpch 2 2005 8000002004 1f 420 400000 a08606c101d648\n"
+    "vfmulcpch 3 4005 4005 10000004004 1f 0 460 400000 a1860ac101d650\n"
+    "vfmulcpch 2 4005 10000004004 1f 460 400000 a0860ac101d648\n"
+    "vfcmulcsh 3 1005 1005 800001004 1f 0 40 400000 a18603c601d750\n"
+    "vfcmulcsh 2 1005 800001004 1f 40 400000 a08603c601d748\n"
+    "vfmulcsh 3 1005 1005 800001004 1f 0 40 400000 a18602c601d750\n"
+    "vfmulcsh 2 1005 800001004 1f 40 400000 a08602c601d748\n"
+    "vfmaddsub132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019650\n"
+    "vfmaddsub132ph 2 1005 4000001004 1f 220 400000 a08601c1019648\n"
+    "vfmaddsub132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019650\n"
+    "vfmaddsub132ph 2 2005 8000002004 1f 220 400000 a08605c1019648\n"
+    "vfmaddsub132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019650\n"
+    "vfmaddsub132ph 2 4005 10000004004 1f 260 400000 a08609c1019648\n"
+    "vfmaddsub213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101a650\n"
+    "vfmaddsub213ph 2 1005 4000001004 1f 220 400000 a08601c101a648\n"
+    "vfmaddsub213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101a650\n"
+    "vfmaddsub213ph 2 2005 8000002004 1f 220 400000 a08605c101a648\n"
+    "vfmaddsub213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101a650\n"
+    "vfmaddsub213ph 2 4005 10000004004 1f 260 400000 a08609c101a648\n"
+    "vfmaddsub231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101b650\n"
+    "vfmaddsub231ph 2 1005 4000001004 1f 220 400000 a08601c101b648\n"
+    "vfmaddsub231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101b650\n"
+    "vfmaddsub231ph 2 2005 8000002004 1f 220 400000 a08605c101b648\n"
+    "vfmaddsub231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101b650\n"
+    "vfmaddsub231ph 2 4005 10000004004 1f 260 400000 a08609c101b648\n"
+    "vfmsubadd132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019750\n"
+    "vfmsubadd132ph 2 1005 4000001004 1f 220 400000 a08601c1019748\n"
+    "vfmsubadd132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019750\n"
+    "vfmsubadd132ph 2 2005 8000002004 1f 220 400000 a08605c1019748\n"
+    "vfmsubadd132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019750\n"
+    "vfmsubadd132ph 2 4005 10000004004 1f 260 400000 a08609c1019748\n"
+    "vfmsubadd213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101a750\n"
+    "vfmsubadd213ph 2 1005 4000001004 1f 220 400000 a08601c101a748\n"
+    "vfmsubadd213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101a750\n"
+    "vfmsubadd213ph 2 2005 8000002004 1f 220 400000 a08605c101a748\n"
+    "vfmsubadd213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101a750\n"
+    "vfmsubadd213ph 2 4005 10000004004 1f 260 400000 a08609c101a748\n"
+    "vfmsubadd231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101b750\n"
+    "vfmsubadd231ph 2 1005 4000001004 1f 220 400000 a08601c101b748\n"
+    "vfmsubadd231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101b750\n"
+    "vfmsubadd231ph 2 2005 8000002004 1f 220 400000 a08605c101b748\n"
+    "vfmsubadd231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101b750\n"
+    "vfmsubadd231ph 2 4005 10000004004 1f 260 400000 a08609c101b748\n"
+    "vpmadd132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019850\n"
+    "vpmadd132ph 2 1005 4000001004 1f 220 400000 a08601c1019848\n"
+    "vpmadd132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019850\n"
+    "vpmadd132ph 2 2005 8000002004 1f 220 400000 a08605c1019848\n"
+    "vpmadd132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019850\n"
+    "vpmadd132ph 2 4005 10000004004 1f 260 400000 a08609c1019848\n"
+    "vpmadd213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101a850\n"
+    "vpmadd213ph 2 1005 4000001004 1f 220 400000 a08601c101a848\n"
+    "vpmadd213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101a850\n"
+    "vpmadd213ph 2 2005 8000002004 1f 220 400000 a08605c101a848\n"
+    "vpmadd213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101a850\n"
+    "vpmadd213ph 2 4005 10000004004 1f 260 400000 a08609c101a848\n"
+    "vpmadd231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101b850\n"
+    "vpmadd231ph 2 1005 4000001004 1f 220 400000 a08601c101b848\n"
+    "vpmadd231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101b850\n"
+    "vpmadd231ph 2 2005 8000002004 1f 220 400000 a08605c101b848\n"
+    "vpmadd231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101b850\n"
+    "vpmadd231ph 2 4005 10000004004 1f 260 400000 a08609c101b848\n"
+    "vfmadd132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019c50\n"
+    "vfmadd132ph 2 1005 4000001004 1f 220 400000 a08601c1019c48\n"
+    "vfmadd132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019c50\n"
+    "vfmadd132ph 2 2005 8000002004 1f 220 400000 a08605c1019c48\n"
+    "vfmadd132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019c50\n"
+    "vfmadd132ph 2 4005 10000004004 1f 260 400000 a08609c1019c48\n"
+    "vfmadd213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101ac50\n"
+    "vfmadd213ph 2 1005 4000001004 1f 220 400000 a08601c101ac48\n"
+    "vfmadd213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101ac50\n"
+    "vfmadd213ph 2 2005 8000002004 1f 220 400000 a08605c101ac48\n"
+    "vfmadd213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101ac50\n"
+    "vfmadd213ph 2 4005 10000004004 1f 260 400000 a08609c101ac48\n"
+    "vfmadd231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101bc50\n"
+    "vfmadd231ph 2 1005 4000001004 1f 220 400000 a08601c101bc48\n"
+    "vfmadd231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101bc50\n"
+    "vfmadd231ph 2 2005 8000002004 1f 220 400000 a08605c101bc48\n"
+    "vfmadd231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101bc50\n"
+    "vfmadd231ph 2 4005 10000004004 1f 260 400000 a08609c101bc48\n"
+    "vpmadd132sh 3 1005 1005 400001004 1f 0 40 400000 a18601c6019950\n"
+    "vpmadd132sh 2 1005 400001004 1f 40 400000 a08601c6019948\n"
+    "vpmadd213sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601a950\n"
+    "vpmadd213sh 2 1005 400001004 1f 40 400000 a08601c601a948\n"
+    "vpmadd231sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601b950\n"
+    "vpmadd231sh 2 1005 400001004 1f 40 400000 a08601c601b948\n"
+    "vpnmadd132sh 3 1005 1005 400001004 1f 0 40 400000 a18601c6019d50\n"
+    "vpnmadd132sh 2 1005 400001004 1f 40 400000 a08601c6019d48\n"
+    "vpnmadd213sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601ad50\n"
+    "vpnmadd213sh 2 1005 400001004 1f 40 400000 a08601c601ad48\n"
+    "vpnmadd231sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601bd50\n"
+    "vpnmadd231sh 2 1005 400001004 1f 40 400000 a08601c601bd48\n"
+    "vpmsub132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019a50\n"
+    "vpmsub132ph 2 1005 4000001004 1f 220 400000 a08601c1019a48\n"
+    "vpmsub132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019a50\n"
+    "vpmsub132ph 2 2005 8000002004 1f 220 400000 a08605c1019a48\n"
+    "vpmsub132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019a50\n"
+    "vpmsub132ph 2 4005 10000004004 1f 260 400000 a08609c1019a48\n"
+    "vpmsub213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101aa50\n"
+    "vpmsub213ph 2 1005 4000001004 1f 220 400000 a08601c101aa48\n"
+    "vpmsub213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101aa50\n"
+    "vpmsub213ph 2 2005 8000002004 1f 220 400000 a08605c101aa48\n"
+    "vpmsub213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101aa50\n"
+    "vpmsub213ph 2 4005 10000004004 1f 260 400000 a08609c101aa48\n"
+    "vpmsub231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101ba50\n"
+    "vpmsub231ph 2 1005 4000001004 1f 220 400000 a08601c101ba48\n"
+    "vpmsub231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101ba50\n"
+    "vpmsub231ph 2 2005 8000002004 1f 220 400000 a08605c101ba48\n"
+    "vpmsub231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101ba50\n"
+    "vpmsub231ph 2 4005 10000004004 1f 260 400000 a08609c101ba48\n"
+    "vfmsub132ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1019e50\n"
+    "vfmsub132ph 2 1005 4000001004 1f 220 400000 a08601c1019e48\n"
+    "vfmsub132ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1019e50\n"
+    "vfmsub132ph 2 2005 8000002004 1f 220 400000 a08605c1019e48\n"
+    "vfmsub132ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1019e50\n"
+    "vfmsub132ph 2 4005 10000004004 1f 260 400000 a08609c1019e48\n"
+    "vfmsub213ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101ae50\n"
+    "vfmsub213ph 2 1005 4000001004 1f 220 400000 a08601c101ae48\n"
+    "vfmsub213ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101ae50\n"
+    "vfmsub213ph 2 2005 8000002004 1f 220 400000 a08605c101ae48\n"
+    "vfmsub213ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101ae50\n"
+    "vfmsub213ph 2 4005 10000004004 1f 260 400000 a08609c101ae48\n"
+    "vfmsub231ph 3 1005 1005 4000001004 1f 0 220 400000 a18601c101be50\n"
+    "vfmsub231ph 2 1005 4000001004 1f 220 400000 a08601c101be48\n"
+    "vfmsub231ph 3 2005 2005 8000002004 1f 0 220 400000 a18605c101be50\n"
+    "vfmsub231ph 2 2005 8000002004 1f 220 400000 a08605c101be48\n"
+    "vfmsub231ph 3 4005 4005 10000004004 1f 0 260 400000 a18609c101be50\n"
+    "vfmsub231ph 2 4005 10000004004 1f 260 400000 a08609c101be48\n"
+    "vpmsub132sh 3 1005 1005 400001004 1f 0 40 400000 a18601c6019b50\n"
+    "vpmsub132sh 2 1005 400001004 1f 40 400000 a08601c6019b48\n"
+    "vpmsub213sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601ab50\n"
+    "vpmsub213sh 2 1005 400001004 1f 40 400000 a08601c601ab48\n"
+    "vpmsub231sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601bb50\n"
+    "vpmsub231sh 2 1005 400001004 1f 40 400000 a08601c601bb48\n"
+    "vpnmsub132sh 3 1005 1005 400001004 1f 0 40 400000 a18601c6019f50\n"
+    "vpnmsub132sh 2 1005 400001004 1f 40 400000 a08601c6019f48\n"
+    "vpnmsub213sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601af50\n"
+    "vpnmsub213sh 2 1005 400001004 1f 40 400000 a08601c601af48\n"
+    "vpnmsub231sh 3 1005 1005 400001004 1f 0 40 400000 a18601c601bf50\n"
+    "vpnmsub231sh 2 1005 400001004 1f 40 400000 a08601c601bf48\n"
+    "vfpclassph 3 8005 4000001004 200000002 f 220 0 400000 a88300c101664812\n"
+    "vfpclassph 3 8005 8000002004 200000002 f 220 0 400000 a88304c101664812\n"
+    "vfpclassph 3 8005 10000004004 200000002 f 220 0 400000 a88308c101664812\n"
+    "vfpclasssh 3 8005 400001004 200000002 f 0 0 400000 a88300c601674812\n"
+    "vgetexpph 2 1005 4000001004 1f 220 400000 a88601c1014248\n"
+    "vgetexpph 2 2005 8000002004 1f 220 400000 a88605c1014248\n"
+    "vgetexpph 2 4005 10000004004 1f 2a0 400000 a88609c1014248\n"
+    "vgetexpsh 2 1005 400001004 1f 80 400000 a88601c6014348\n"
+    "vgetmantph 3 1005 4000001004 200000002 1f 220 0 400000 a88300c101254812\n"
+    "vgetmantph 3 2005 8000002004 200000002 1f 220 0 400000 a88304c101254812\n"
+    "vgetmantph 3 4005 10000004004 200000002 1f 2a0 0 400000 a88308c101254812\n"
+    "vgetmantsh 3 1005 400001004 200000002 1f 80 0 400000 a88300c601274812\n"
+    "vgetmaxph 2 1005 4000001004 1f 220 400000 a88500c1015f48\n"
+    "vgetmaxph 2 2005 8000002004 1f 220 400000 a88504c1015f48\n"
+    "vgetmaxph 2 4005 10000004004 1f 2a0 400000 a88508c1015f48\n"
+    "vgetmaxsh 2 1005 400001004 1f 80 400000 a88502c6015f48\n"
+    "vgetminph 2 1005 4000001004 1f 220 400000 a88500c1015d48\n"
+    "vgetminph 2 2005 8000001004 1f 220 400000 a88504c1015d48\n"
+    "vgetminph 2 4005 10000004004 1f 2a0 400000 a88508c1015d48\n"
+    "vgetminsh 2 1005 400001004 1f 80 400000 a88502c6015d48\n"
+    "vmovsh 2 1005 40000000c 1f 0 400000 a88502c6011048\n"
+    "vmovsh 2 40000000c 1005 f 0 400000 a88502c6011141\n"
+    "vmovsh 3 1005 1005 1005 1f 0 0 400000 a18502c0011050\n"
+    "vmovsh 2 1005 1005 1f 0 400000 a08502c0011048\n"
+    "vmovsh 3 1005 1005 1005 1f 0 0 400000 a18502c0011150\n"
+    "vmovsh 2 1005 1005 1f 0 400000 a08502c0011148\n"
+    "vmovw 2 1005 400000104 1f 0 400000 a88521c6016e48\n"
+    "vmovw 2 400000104 1005 0 0 400000 a88521c6017e41\n"
+    "vmulph 3 1005 1005 4000001004 1f 0 220 400000 a18500c1015950\n"
+    "vmulph 2 1005 4000001004 1f 220 400000 a08500c1015948\n"
+    "vmulph 3 2005 2005 8000002004 1f 0 220 400000 a18504c1015950\n"
+    "vmulph 2 2005 8000002004 1f 220 400000 a08504c1015948\n"
+    "vmulph 3 4005 4005 10000004004 1f 0 220 400000 a18508c1015950\n"
+    "vmulph 2 4005 10000004004 1f 220 400000 a08508c1015948\n"
+    "vmulsh 3 1005 1005 400001004 1f 0 40 400000 a18502c6015950\n"
+    "vmulsh 2 1005 400001004 1f 40 400000 a08502c6015948\n"
+    "vrcpph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1014c50\n"
+    "vrcpph 2 1005 4000001004 1f 220 400000 a08601c1014c48\n"
+    "vrcpph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1014c50\n"
+    "vrcpph 2 2005 8000002004 1f 220 400000 a08605c1014c48\n"
+    "vrcpph 3 4005 4005 10000004004 1f 0 220 400000 a18609c1014c50\n"
+    "vrcpph 2 4005 10000004004 1f 220 400000 a08609c1014c48\n"
+    "vrcpsh 3 1005 1005 400001004 1f 0 80 400000 a18601c6014d50\n"
+    "vrcpsh 2 1005 400001004 1f 80 400000 a08601c6014d48\n"
+    "vreduceph 3 1005 4000001004 200000002 1f 220 0 400000 a88300c101564812\n"
+    "vreduceph 3 2005 8000002004 200000002 1f 220 0 400000 a88304c101564812\n"
+    "vreduceph 3 4005 10000004004 200000002 1f 2a0 0 400000 a88308c101564812\n"
+    "vreducesh 4 1005 1005 400001004 200000002 1f 0 80 0 400000 a28300c601574813\n"
+    "vreducesh 3 1005 400001004 200000002 1f 80 0 400000 a18300c601574012\n"
+    "vendscaleph 3 1005 4000001004 200000002 1f 220 0 400000 a88300c101084812\n"
+    "vendscaleph 3 2005 8000002004 200000002 1f 220 0 400000 a88304c101084812\n"
+    "vendscaleph 3 4005 10000004004 200000002 1f 2a0 0 400000 a88308c101084812\n"
+    "vendscalesh 4 1005 1005 400001004 200000002 1f 0 80 0 400000 a18300c6010a5013\n"
+    "vendscalesh 3 1005 400001004 200000002 1f 80 0 400000 a08300c6010a4812\n"
+    "vrsqrtph 3 1005 4000001004 200000002 1f 220 0 400000 a88601c1014e4812\n"
+    "vrsqrtph 3 2005 8000002004 200000002 1f 220 0 400000 a88605c1014e4812\n"
+    "vrsqrtph 3 4005 10000004004 200000002 1f 2a0 0 400000 a88609c1014e4812\n"
+    "vrsqrtsh 4 1005 1005 400001004 200000002 1f 0 80 0 400000 a18601c6014f5013\n"
+    "vrsqrtsh 3 1005 400001004 200000002 1f 80 0 400000 a08601c6014f4812\n"
+    "vscalefph 3 1005 1005 4000001004 1f 0 220 400000 a18601c1012c50\n"
+    "vscalefph 2 1005 4000001004 1f 220 400000 a08601c1012c48\n"
+    "vscalefph 3 2005 2005 8000002004 1f 0 220 400000 a18605c1012c50\n"
+    "vscalefph 2 2005 8000002004 1f 220 400000 a08605c1012c48\n"
+    "vscalefph 3 4005 4005 10000004004 1f 0 260 400000 a18609c1012c50\n"
+    "vscalefph 2 4005 10000004004 1f 260 400000 a08609c1012c48\n"
+    "vscalefsh 3 1005 1005 400001004 1f 0 40 400000 a18601c6012d50\n"
+    "vscalefsh 2 1005 400001004 1f 40 400000 a08601c6012d48\n"
+    "vsqrtph 2 1005 4000001004 1f 220 400000 a88500c1015148\n"
+    "vsqrtph 2 2005 8000002004 1f 220 400000 a88504c1015148\n"
+    "vsqrtph 2 4005 10000004004 1f 260 400000 a88508c1015148\n"
+    "vsqrtsh 3 1005 1005 400001004 1f 0 40 400000 a18502c6015150\n"
+    "vsqrtsh 2 1005 400001004 1f 40 400000 a08502c6015148\n"
+    "vsubph 3 1005 1005 4000001004 1f 0 220 400000 a18500c1015c50\n"
+    "vsubph 2 1005 4000001004 1f 220 400000 a08500c1015c48\n"
+    "vsubph 3 2005 2005 8000002004 1f 0 220 400000 a18504c1015c50\n"
+    "vsubph 2 2005 8000002004 1f 220 400000 a08504c1015c48\n"
+    "vsubph 3 4005 4005 10000004004 1f 0 260 400000 a18508c1015c50\n"
+    "vsubph 2 4005 10000004004 1f 260 400000 a08508c1015c48\n"
+    "vsubsh 3 1005 1005 400001004 1f 0 40 400000 a18502c6015c50\n"
+    "vsubsh 2 1005 400001004 1f 40 400000 a08502c6015c48\n"
+    "vucomish 2 1005 400001004 0 80 400000 a88500c6012e48\n"
+    "aadd 2 80000000c 800000105 0 0 10 cff0030f38fc41\n"
+    "aadd 2 100000000c 1000000105 0 0 8020 d4f0030f38fc41\n"
+    "aand 2 80000000c 800000105 0 0 10 cff1030f38fc41\n"
+    "aand 2 100000000c 1000000105 0 0 8020 d4f1030f38fc41\n"
+    "axor 2 80000000c 800000105 0 0 10 cfdb030f38fc41\n"
+    "axor 2 100000000c 1000000105 0 0 8020 d4db030f38fc41\n"
+    "clui 0 8000 db030f01ee\n"
+    "senduipi 1 1000000105 0 8000 d3db020fc786\n"
+    "stui 0 8000 db030f01ef\n"
+    "testui 0 8000 db030f01ed\n"
+    "uiret 0 8000 db030f01ec\n"
+    "cmpaxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e741\n"
+    "cmpaexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e341\n"
+    "cmpbxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e241\n"
+    "cmpbexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e641\n"
+    "cmpcxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e241\n"
+    "cmpexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e441\n"
+    "cmpgxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ef41\n"
+    "cmpgexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ed41\n"
+    "cmplxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ec41\n"
+    "cmplexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ee41\n"
+    "cmpnaxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e641\n"
+    "cmpnaexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e241\n"
+    "cmpnbxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e341\n"
+    "cmpnbexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e741\n"
+    "cmpncxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e341\n"
+    "cmpnexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e541\n"
+    "cmpngxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ee41\n"
+    "cmpngexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ec41\n"
+    "cmpnlxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ed41\n"
+    "cmpnlexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ef41\n"
+    "cmpnoxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e141\n"
+    "cmpnpxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101eb41\n"
+    "cmpnsxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e941\n"
+    "cmpnzxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e541\n"
+    "cmpoxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e041\n"
+    "cmppxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ea41\n"
+    "cmppexadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101ea41\n"
+    "cmppoxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101eb41\n"
+    "cmpsxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e841\n"
+    "cmpzxadd 3 80000000c 800000105 800000105 0 0 0 208010 b2020101e441\n"
+    "cmpaxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e741\n"
+    "cmpaexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e341\n"
+    "cmpbxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e241\n"
+    "cmpbexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e641\n"
+    "cmpcxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e241\n"
+    "cmpexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e441\n"
+    "cmpgxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ef41\n"
+    "cmpgexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ed41\n"
+    "cmplxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ec41\n"
+    "cmplexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ee41\n"
+    "cmpnaxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e641\n"
+    "cmpnaexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e241\n"
+    "cmpnbxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e341\n"
+    "cmpnbexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e741\n"
+    "cmpncxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e341\n"
+    "cmpnexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e541\n"
+    "cmpngxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ee41\n"
+    "cmpngexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ec41\n"
+    "cmpnlxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ed41\n"
+    "cmpnlexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ef41\n"
+    "cmpnoxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e141\n"
+    "cmpnpxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101eb41\n"
+    "cmpnsxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e941\n"
+    "cmpnzxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e541\n"
+    "cmpoxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e041\n"
+    "cmppxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ea41\n"
+    "cmppexadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101ea41\n"
+    "cmppoxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101eb41\n"
+    "cmpsxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e841\n"
+    "cmpzxadd 3 100000000c 1000000105 1000000105 0 0 0 208020 b2021101e441\n"
+    "erets 0 8000 da030f01ca\n"
+    "eretu 0 8000 db030f01ca\n"
+    "lkgs 1 c 0 8008 da020f0086\n"
+    "lkgs 1 400000105 0 8000 da020f0086\n"
+    "lkgs 1 800000105 0 8000 da020f0086\n"
+    "lkgs 1 1000000105 0 18000 d3da020f0086\n"
+    "lkgs 1 1000000105 0 8000 d4da020f0086\n"
+    "wrmsrns 0 8000 f0030f01c6\n"
+    "rdmsrlist 0 8000 da030f01c6\n"
+    "wrmsrlist 0 8000 db030f01c6\n"
+    "hreset 2 2 800080105 0 0 4 db040f3af0c010\n"
+    "hreset 1 2 0 4 db040f3af0c010\n"
+    "hint_nop0 1 400000104 0 0 d0020f1880\n"
+    "hint_nop0 1 800000104 0 0 d1020f1880\n"
+    "hint_nop0 1 1000000104 0 8000 d4020f1880\n"
+    "hint_nop1 1 400000104 0 0 d0020f1881\n"
+    "hint_nop1 1 800000104 0 0 d1020f1881\n"
+    "hint_nop1 1 1000000104 0 8000 d4020f1881\n"
+    "hint_nop2 1 400000104 0 0 d0020f1882\n"
+    "hint_nop2 1 800000104 0 0 d1020f1882\n"
+    "hint_nop2 1 1000000104 0 8000 d4020f1882\n"
+    "hint_nop3 1 400000104 0 0 d0020f1883\n"
+    "hint_nop3 1 800000104 0 0 d1020f1883\n"
+    "hint_nop3 1 1000000104 0 8000 d4020f1883\n"
+    "hint_nop4 1 400000104 0 0 d0020f1884\n"
+    "hint_nop4 1 800000104 0 0 d1020f1884\n"
+    "hint_nop4 1 1000000104 0 8000 d4020f1884\n"
+    "hint_nop5 1 400000104 0 0 d0020f1885\n"
+    "hint_nop5 1 800000104 0 0 d1020f1885\n"
+    "hint_nop5 1 1000000104 0 8000 d4020f1885\n"
+    "hint_nop6 1 400000104 0 0 d0020f1886\n"
+    "hint_nop6 1 800000104 0 0 d1020f1886\n"
+    "hint_nop6 1 1000000104 0 8000 d4020f1886\n"
+    "hint_nop7 1 400000104 0 0 d0020f1887\n"
+    "hint_nop7 1 800000104 0 0 d1020f1887\n"
+    "hint_nop7 1 1000000104 0 8000 d4020f1887\n"
+    "hint_nop8 1 400000104 0 0 d0020f1980\n"
+    "hint_nop8 1 800000104 0 0 d1020f1980\n"
+    "hint_nop8 1 1000000104 0 8000 d4020f1980\n"
+    "hint_nop9 1 400000104 0 0 d0020f1981\n"
+    "hint_nop9 1 800000104 0 0 d1020f1981\n"
+    "hint_nop9 1 1000000104 0 8000 d4020f1981\n"
+    "hint_nop10 1 400000104 0 0 d0020f1982\n"
+    "hint_nop10 1 800000104 0 0 d1020f1982\n"
+    "hint_nop10 1 1000000104 0 8000 d4020f1982\n"
+    "hint_nop11 1 400000104 0 0 d0020f1983\n"
+    "hint_nop11 1 800000104 0 0 d1020f1983\n"
+    "hint_nop11 1 1000000104 0 8000 d4020f1983\n"
+    "hint_nop12 1 400000104 0 0 d0020f1984\n"
+    "hint_nop12 1 800000104 0 0 d1020f1984\n"
+    "hint_nop12 1 1000000104 0 8000 d4020f1984\n"
+    "hint_nop13 1 400000104 0 0 d0020f1985\n"
+    "hint_nop13 1 800000104 0 0 d1020f1985\n"
+    "hint_nop13 1 1000000104 0 8000 d4020f1985\n"
+    "hint_nop14 1 400000104 0 0 d0020f1986\n"
+    "hint_nop14 1 800000104 0 0 d1020f1986\n"
+    "hint_nop14 1 1000000104 0 8000 d4020f1986\n"
+    "hint_nop15 1 400000104 0 0 d0020f1987\n"
+    "hint_nop15 1 800000104 0 0 d1020f1987\n"
+    "hint_nop15 1 1000000104 0 8000 d4020f1987\n"
+    "hint_nop16 1 400000104 0 0 d0020f1a80\n"
+    "hint_nop16 1 800000104 0 0 d1020f1a80\n"
+    "hint_nop16 1 1000000104 0 8000 d4020f1a80\n"
+    "hint_nop17 1 400000104 0 0 d0020f1a81\n"
+    "hint_nop17 1 800000104 0 0 d1020f1a81\n"
+    "hint_nop17 1 1000000104 0 8000 d4020f1a81\n"
+    "hint_nop18 1 400000104 0 0 d0020f1a82\n"
+    "hint_nop18 1 800000104 0 0 d1020f1a82\n"
+    "hint_nop18 1 1000000104 0 8000 d4020f1a82\n"
+    "hint_nop19 1 400000104 0 0 d0020f1a83\n"
+    "hint_nop19 1 800000104 0 0 d1020f1a83\n"
+    "hint_nop19 1 1000000104 0 8000 d4020f1a83\n"
+    "hint_nop20 1 400000104 0 0 d0020f1a84\n"
+    "hint_nop20 1 800000104 0 0 d1020f1a84\n"
+    "hint_nop20 1 1000000104 0 8000 d4020f1a84\n"
+    "hint_nop21 1 400000104 0 0 d0020f1a85\n"
+    "hint_nop21 1 800000104 0 0 d1020f1a85\n"
+    "hint_nop21 1 1000000104 0 8000 d4020f1a85\n"
+    "hint_nop22 1 400000104 0 0 d0020f1a86\n"
+    "hint_nop22 1 800000104 0 0 d1020f1a86\n"
+    "hint_nop22 1 1000000104 0 8000 d4020f1a86\n"
+    "hint_nop23 1 400000104 0 0 d0020f1a87\n"
+    "hint_nop23 1 800000104 0 0 d1020f1a87\n"
+    "hint_nop23 1 1000000104 0 8000 d4020f1a87\n"
+    "hint_nop24 1 400000104 0 0 d0020f1b80\n"
+    "hint_nop24 1 800000104 0 0 d1020f1b80\n"
+    "hint_nop24 1 1000000104 0 8000 d4020f1b80\n"
+    "hint_nop25 1 400000104 0 0 d0020f1b81\n"
+    "hint_nop25 1 800000104 0 0 d1020f1b81\n"
+    "hint_nop25 1 1000000104 0 8000 d4020f1b81\n"
+    "hint_nop26 1 400000104 0 0 d0020f1b82\n"
+    "hint_nop26 1 800000104 0 0 d1020f1b82\n"
+    "hint_nop26 1 1000000104 0 8000 d4020f1b82\n"
+    "hint_nop27 1 400000104 0 0 d0020f1b83\n"
+    "hint_nop27 1 800000104 0 0 d1020f1b83\n"
+    "hint_nop27 1 1000000104 0 8000 d4020f1b83\n"
+    "hint_nop28 1 400000104 0 0 d0020f1b84\n"
+    "hint_nop28 1 800000104 0 0 d1020f1b84\n"
+    "hint_nop28 1 1000000104 0 8000 d4020f1b84\n"
+    "hint_nop29 1 400000104 0 0 d0020f1b85\n"
+    "hint_nop29 1 800000104 0 0 d1020f1b85\n"
+    "hint_nop29 1 1000000104 0 8000 d4020f1b85\n"
+    "hint_nop30 1 400000104 0 0 d0020f1b86\n"
+    "hint_nop30 1 800000104 0 0 d1020f1b86\n"
+    "hint_nop30 1 1000000104 0 8000 d4020f1b86\n"
+    "hint_nop31 1 400000104 0 0 d0020f1b87\n"
+    "hint_nop31 1 800000104 0 0 d1020f1b87\n"
+    "hint_nop31 1 1000000104 0 8000 d4020f1b87\n"
+    "hint_nop32 1 400000104 0 0 d0020f1c80\n"
+    "hint_nop32 1 800000104 0 0 d1020f1c80\n"
+    "hint_nop32 1 1000000104 0 8000 d4020f1c80\n"
+    "hint_nop33 1 400000104 0 0 d0020f1c81\n"
+    "hint_nop33 1 800000104 0 0 d1020f1c81\n"
+    "hint_nop33 1 1000000104 0 8000 d4020f1c81\n"
+    "hint_nop34 1 400000104 0 0 d0020f1c82\n"
+    "hint_nop34 1 800000104 0 0 d1020f1c82\n"
+    "hint_nop34 1 1000000104 0 8000 d4020f1c82\n"
+    "hint_nop35 1 400000104 0 0 d0020f1c83\n"
+    "hint_nop35 1 800000104 0 0 d1020f1c83\n"
+    "hint_nop35 1 1000000104 0 8000 d4020f1c83\n"
+    "hint_nop36 1 400000104 0 0 d0020f1c84\n"
+    "hint_nop36 1 800000104 0 0 d1020f1c84\n"
+    "hint_nop36 1 1000000104 0 8000 d4020f1c84\n"
+    "hint_nop37 1 400000104 0 0 d0020f1c85\n"
+    "hint_nop37 1 800000104 0 0 d1020f1c85\n"
+    "hint_nop37 1 1000000104 0 8000 d4020f1c85\n"
+    "hint_nop38 1 400000104 0 0 d0020f1c86\n"
+    "hint_nop38 1 800000104 0 0 d1020f1c86\n"
+    "hint_nop38 1 1000000104 0 8000 d4020f1c86\n"
+    "hint_nop39 1 400000104 0 0 d0020f1c87\n"
+    "hint_nop39 1 800000104 0 0 d1020f1c87\n"
+    "hint_nop39 1 1000000104 0 8000 d4020f1c87\n"
+    "hint_nop40 1 400000104 0 0 d0020f1d80\n"
+    "hint_nop40 1 800000104 0 0 d1020f1d80\n"
+    "hint_nop40 1 1000000104 0 8000 d4020f1d80\n"
+    "hint_nop41 1 400000104 0 0 d0020f1d81\n"
+    "hint_nop41 1 800000104 0 0 d1020f1d81\n"
+    "hint_nop41 1 1000000104 0 8000 d4020f1d81\n"
+    "hint_nop42 1 400000104 0 0 d0020f1d82\n"
+    "hint_nop42 1 800000104 0 0 d1020f1d82\n"
+    "hint_nop42 1 1000000104 0 8000 d4020f1d82\n"
+    "hint_nop43 1 400000104 0 0 d0020f1d83\n"
+    "hint_nop43 1 800000104 0 0 d1020f1d83\n"
+    "hint_nop43 1 1000000104 0 8000 d4020f1d83\n"
+    "hint_nop44 1 400000104 0 0 d0020f1d84\n"
+    "hint_nop44 1 800000104 0 0 d1020f1d84\n"
+    "hint_nop44 1 1000000104 0 8000 d4020f1d84\n"
+    "hint_nop45 1 400000104 0 0 d0020f1d85\n"
+    "hint_nop45 1 800000104 0 0 d1020f1d85\n"
+    "hint_nop45 1 1000000104 0 8000 d4020f1d85\n"
+    "hint_nop46 1 400000104 0 0 d0020f1d86\n"
+    "hint_nop46 1 800000104 0 0 d1020f1d86\n"
+    "hint_nop46 1 1000000104 0 8000 d4020f1d86\n"
+    "hint_nop47 1 400000104 0 0 d0020f1d87\n"
+    "hint_nop47 1 800000104 0 0 d1020f1d87\n"
+    "hint_nop47 1 1000000104 0 8000 d4020f1d87\n"
+    "hint_nop48 1 400000104 0 0 d0020f1e80\n"
+    "hint_nop48 1 800000104 0 0 d1020f1e80\n"
+    "hint_nop48 1 1000000104 0 8000 d4020f1e80\n"
+    "hint_nop49 1 400000104 0 0 d0020f1e81\n"
+    "hint_nop49 1 800000104 0 0 d1020f1e81\n"
+    "hint_nop49 1 1000000104 0 8000 d4020f1e81\n"
+    "hint_nop50 1 400000104 0 0 d0020f1e82\n"
+    "hint_nop50 1 800000104 0 0 d1020f1e82\n"
+    "hint_nop50 1 1000000104 0 8000 d4020f1e82\n"
+    "hint_nop51 1 400000104 0 0 d0020f1e83\n"
+    "hint_nop51 1 800000104 0 0 d1020f1e83\n"
+    "hint_nop51 1 1000000104 0 8000 d4020f1e83\n"
+    "hint_nop52 1 400000104 0 0 d0020f1e84\n"
+    "hint_nop52 1 800000104 0 0 d1020f1e84\n"
+    "hint_nop52 1 1000000104 0 8000 d4020f1e84\n"
+    "hint_nop53 1 400000104 0 0 d0020f1e85\n"
+    "hint_nop53 1 800000104 0 0 d1020f1e85\n"
+    "hint_nop53 1 1000000104 0 8000 d4020f1e85\n"
+    "hint_nop54 1 400000104 0 0 d0020f1e86\n"
+    "hint_nop54 1 800000104 0 0 d1020f1e86\n"
+    "hint_nop54 1 1000000104 0 8000 d4020f1e86\n"
+    "hint_nop55 1 400000104 0 0 d0020f1e87\n"
+    "hint_nop55 1 800000104 0 0 d1020f1e87\n"
+    "hint_nop55 1 1000000104 0 8000 d4020f1e87\n"
+    "hint_nop56 1 400000104 0 0 d0020f1f80\n"
+    "hint_nop56 1 800000104 0 0 d1020f1f80\n"
+    "hint_nop56 1 1000000104 0 8000 d4020f1f80\n"
+    "hint_nop57 1 400000104 0 0 d0020f1f81\n"
+    "hint_nop57 1 800000104 0 0 d1020f1f81\n"
+    "hint_nop57 1 1000000104 0 8000 d4020f1f81\n"
+    "hint_nop58 1 400000104 0 0 d0020f1f82\n"
+    "hint_nop58 1 800000104 0 0 d1020f1f82\n"
+    "hint_nop58 1 1000000104 0 8000 d4020f1f82\n"
+    "hint_nop59 1 400000104 0 0 d0020f1f83\n"
+    "hint_nop59 1 800000104 0 0 d1020f1f83\n"
+    "hint_nop59 1 1000000104 0 8000 d4020f1f83\n"
+    "hint_nop60 1 400000104 0 0 d0020f1f84\n"
+    "hint_nop60 1 800000104 0 0 d1020f1f84\n"
+    "hint_nop60 1 1000000104 0 8000 d4020f1f84\n"
+    "hint_nop61 1 400000104 0 0 d0020f1f85\n"
+    "hint_nop61 1 800000104 0 0 d1020f1f85\n"
+    "hint_nop61 1 1000000104 0 8000 d4020f1f85\n"
+    "hint_nop62 1 400000104 0 0 d0020f1f86\n"
+    "hint_nop62 1 800000104 0 0 d1020f1f86\n"
+    "hint_nop62 1 1000000104 0 8000 d4020f1f86\n"
+    "hint_nop63 1 400000104 0 0 d0020f1f87\n"
+    "hint_nop63 1 800000104 0 0 d1020f1f87\n"
+    "hint_nop63 1 1000000104 0 8000 d4020f1f87\n"
+    ;
+/* ---- end of the x86-64 instruction table ---- */
+
+/* ---- The table encoder -----------------------------------------------------
+ * An instruction the hand-written cases do not cover is matched and encoded
+ * as NASM matches and encodes it (its asm/assemble.c: find_match, matches,
+ * jmp_match, calcsize, gencode, process_ea), from NASM's instruction table
+ * (x86_table_text: the templates of each instruction in NASM's order, with
+ * their operand flags and NASM's bytecode), so that it writes NASM's bytes
+ * for every instruction NASM assembles in 64-bit mode. */
+
+typedef struct {
+    char name[24];
+    int nops;
+    uint64_t opd[5];
+    uint32_t deco[5];
+    uint32_t iflags;
+    unsigned char *code;
+    int next;                  /* the instruction's next template, or -1 */
+} X86Tpl;
+
+typedef struct { char name[8]; uint64_t flags; int num; } X86Reg;
+
+enum {
+    X86_IF_SM = 1 << 0, X86_IF_SM2 = 1 << 1, X86_IF_SB = 1 << 2, X86_IF_SW = 1 << 3, X86_IF_SD = 1 << 4,
+    X86_IF_SQ = 1 << 5, X86_IF_SO = 1 << 6, X86_IF_SY = 1 << 7, X86_IF_SZ = 1 << 8, X86_IF_SIZE = 1 << 9,
+    X86_IF_ANYSIZE = 1 << 10, X86_IF_SX = 1 << 14, X86_IF_LONG = 1 << 15, X86_IF_OPT = 1 << 16,
+    X86_IF_NOHLE = 1 << 17, X86_IF_BND = 1 << 18, X86_IF_MIB = 1 << 19, X86_IF_SIB = 1 << 20,
+    X86_IF_VEX = 1 << 21, X86_IF_EVEX = 1 << 22, X86_IF_LATEVEX = 1 << 23, X86_IF_LOCK = 1 << 24,
+    X86_IF_LOCK1 = 1 << 25,
+};
+#define X86_IF_SMASK (X86_IF_SB | X86_IF_SW | X86_IF_SD | X86_IF_SQ | X86_IF_SO | X86_IF_SY | X86_IF_SZ | X86_IF_SIZE \
+                      | X86_IF_ANYSIZE)
+
+/* The prefix slots (NASM's PPS_*) and their values. */
+enum { X86_PPS_WAIT, X86_PPS_REP, X86_PPS_LOCK, X86_PPS_SEG, X86_PPS_OSIZE, X86_PPS_ASIZE, X86_PPS_REX, X86_NPPS };
+enum {
+    X86_P_NONE, X86_P_WAIT, X86_P_LOCK, X86_P_REP, X86_P_REPE, X86_P_REPNE, X86_P_XACQUIRE, X86_P_XRELEASE,
+    X86_P_BND, X86_P_NOBND, X86_P_A16, X86_P_A32, X86_P_A64, X86_P_ASP, X86_P_O16, X86_P_O32, X86_P_O64,
+    X86_P_OSP, X86_P_REX, X86_P_VEX, X86_P_VEX2, X86_P_VEX3, X86_P_EVEX,
+    X86_P_ES, X86_P_CS, X86_P_SS, X86_P_DS, X86_P_FS, X86_P_GS,
+};
+
+enum { X86_EAF_BYTEOFFS = 1, X86_EAF_WORDOFFS = 2, X86_EAF_TIMESTWO = 4, X86_EAF_REL = 8, X86_EAF_ABS = 16,
+       X86_EAF_FSGS = 32, X86_EAF_MIB = 64, X86_EAF_SIB = 128 };
+enum { X86_EAH_NOHINT, X86_EAH_MAKEBASE, X86_EAH_NOTBASE, X86_EAH_SUMMED };
+
+enum { X86_REX_B = 1, X86_REX_X = 2, X86_REX_R = 4, X86_REX_W = 8, X86_REX_L = 0x20, X86_REX_P = 0x40,
+       X86_REX_H = 0x80, X86_REX_V = 0x100, X86_REX_NH = 0x200, X86_REX_EV = 0x400, X86_REX_MASK = 0x4f };
+
+enum match_x86 {
+    X86_MERR_INVALOP, X86_MERR_OPSIZEMISSING, X86_MERR_OPSIZEMISMATCH, X86_MERR_BRNOTHERE,
+    X86_MERR_BRNUMMISMATCH, X86_MERR_MASKNOTHERE, X86_MERR_DECONOTHERE, X86_MERR_BADCPU, X86_MERR_BADMODE,
+    X86_MERR_BADHLE, X86_MERR_ENCMISMATCH, X86_MERR_BADBND, X86_MERR_BADREPNE, X86_MERR_REGSETSIZE,
+    X86_MERR_REGSET, X86_MOK_JUMP, X86_MOK_GOOD,
+};
+
+enum { X86_EA_SCALAR, X86_EA_XMMVSIB, X86_EA_YMMVSIB, X86_EA_ZMMVSIB, X86_EA_INVALID };
+
+typedef struct {
+    uint64_t type;
+    uint32_t deco;
+    int basereg, indexreg;     /* indexes into the register table, or -1 */
+    int scale;
+    int64_t offset;
+    char *symbol;              /* a label in it (an operand with one is not "simple") */
+    int eaflags;
+    int disp_size;
+    int hintbase, hinttype;
+} X86Opnd;
+
+typedef struct X86Insn {
+    char mnemonic[24];
+    int nops;
+    X86Opnd op[5];
+    int prefixes[X86_NPPS];
+    int evex_brerop;           /* the operand with a broadcast or rounding decorator, or -1 */
+    int evex_rm;               /* its rounding: 0 rn, 1 rd, 2 ru, 3 rz, 4 sae */
+    int addr_size;
+    bool long_jump;
+    /* the encoding (calcsize) */
+    int rex, vexreg, vex_cm, vex_wlp, evex_tuple;
+    unsigned char evex_p[3];
+} X86Insn;
+
+static X86Tpl *g_x86_tpl;
+static X86Reg *g_x86_reg;
+static StrMap g_x86_first, g_x86_regs;
+static bool g_x86_loaded;
+
+static int x86_hex(int c) { return isdigit(c) ? c - '0' : tolower(c) - 'a' + 10; }
+
+/* The number at *p (hex or decimal) after the spaces, *p past it. */
+static uint64_t x86_number(const char **p, int base) {
+    const char *q = *p;
+    while (*q == ' ') q++;
+    uint64_t v = 0;
+    while (isxdigit((unsigned char)*q) && (base == 16 || isdigit((unsigned char)*q))) v = v * (uint64_t)base + (uint64_t)x86_hex(*q++);
+    *p = q;
+    return v;
+}
+
+/* The lines of a text (each ends in a newline). */
+static size_t x86_count_lines(const char *text) {
+    size_t n = 0;
+    for (const char *p = text; *p; p++) if (*p == '\n') n++;
+    return n;
+}
+
+static void x86_load(void) {
+    if (g_x86_loaded) return;
+    g_x86_loaded = true;
+    strmap_init(&g_x86_first);
+    strmap_init(&g_x86_regs);
+    size_t nreg = x86_count_lines(x86_reg_text);
+    g_x86_reg = (X86Reg *)xmalloc(nreg * sizeof(X86Reg));
+    const char *p = x86_reg_text;
+    for (size_t i = 0; i < nreg; i++) {
+        X86Reg *r = &g_x86_reg[i];
+        size_t n = (size_t)(strchr(p, ' ') - p);
+        memcpy(r->name, p, n);
+        r->name[n] = 0;
+        p += n;
+        r->flags = x86_number(&p, 16);
+        r->num = (int)x86_number(&p, 10);
+        p++;
+        strmap_set(&g_x86_regs, r->name, (void *)(intptr_t)(i + 1));
+    }
+    size_t ntpl = x86_count_lines(x86_table_text);
+    g_x86_tpl = (X86Tpl *)xmalloc(ntpl * sizeof(X86Tpl));
+    StrMap last;
+    strmap_init(&last);
+    p = x86_table_text;
+    for (size_t i = 0; i < ntpl; i++) {
+        X86Tpl *t = &g_x86_tpl[i];
+        memset(t, 0, sizeof *t);
+        size_t n = (size_t)(strchr(p, ' ') - p);
+        memcpy(t->name, p, n);
+        t->name[n] = 0;
+        p += n;
+        t->nops = (int)x86_number(&p, 10);
+        for (int k = 0; k < t->nops; k++) t->opd[k] = x86_number(&p, 16);
+        for (int k = 0; k < t->nops; k++) t->deco[k] = (uint32_t)x86_number(&p, 16);
+        t->iflags = (uint32_t)x86_number(&p, 16);
+        while (*p == ' ') p++;
+        size_t len = (size_t)(strchr(p, '\n') - p) / 2;
+        t->code = (unsigned char *)xmalloc(len + 1);
+        for (size_t k = 0; k < len; k++) t->code[k] = (unsigned char)(x86_hex(p[2 * k]) * 16 + x86_hex(p[2 * k + 1]));
+        t->code[len] = 0;
+        p = strchr(p, '\n') + 1;
+        t->next = -1;
+        void *prev = strmap_get(&last, t->name);
+        if (prev) g_x86_tpl[(intptr_t)prev - 1].next = (int)i;
+        else strmap_set(&g_x86_first, t->name, (void *)(intptr_t)(i + 1));
+        strmap_set(&last, t->name, (void *)(intptr_t)(i + 1));
+    }
+    strmap_free_keys(&last);
+}
+
+static int x86_register(const char *name) {
+    char low[16];
+    size_t n = strlen(name);
+    if (n < 2 || n > 5) return -1;          /* (NASM's register names are 2 to 5 letters) */
+    for (size_t i = 0; i <= n; i++) low[i] = (char)tolower((unsigned char)name[i]);
+    x86_load();
+    void *v = strmap_get(&g_x86_regs, low);
+    return v ? (int)(intptr_t)v - 1 : -1;
+}
+
+static bool x86_is_class(uint64_t cls, uint64_t op) { return !(cls & ~op); }
+
+/* ---- operands, as NASM's parser makes them -------------------------------- */
+
+static int x86_size_word(const char *w) {
+    static const struct { const char *name; int bits; } words[] = {
+        {"byte", 8}, {"word", 16}, {"dword", 32}, {"qword", 64}, {"tword", 80}, {"oword", 128}, {"yword", 256},
+        {"zword", 512}};
+    for (size_t i = 0; i < ARRAY_LEN(words); i++) if (!strcasecmp(w, words[i].name)) return words[i].bits;
+    return 0;
+}
+
+static uint64_t x86_bits_flag(int bits) {
+    switch (bits) {
+    case 8: return X86_BITS8;
+    case 16: return X86_BITS16;
+    case 32: return X86_BITS32;
+    case 64: return X86_BITS64;
+    case 80: return X86_BITS80;
+    case 128: return X86_BITS128;
+    case 256: return X86_BITS256;
+    case 512: return X86_BITS512;
+    }
+    return 0;
+}
+
+/* The first word of s (lowercased into w) and the text after it. */
+static const char *x86_word(const char *s, char *w, size_t cap) {
+    size_t n = 0;
+    while (s[n] && (isalnum((unsigned char)s[n]) || s[n] == '_')) n++;
+    if (!n || n >= cap) {
+        w[0] = 0;
+        return s;
+    }
+    for (size_t i = 0; i < n; i++) w[i] = (char)tolower((unsigned char)s[i]);
+    w[n] = 0;
+    s += n;
+    while (*s == ' ' || *s == '\t') s++;
+    return s;
+}
+
+/* {k1} {z} {1to8} decorators at the end of an operand; false on another one. */
+static bool x86_braces(char *text, uint32_t *deco) {
+    for (;;) {
+        size_t n = strlen(text);
+        while (n && isspace((unsigned char)text[n - 1])) text[--n] = 0;
+        if (!n || text[n - 1] != '}') return true;
+        char *open = strrchr(text, '{');
+        if (!open) return false;
+        char body[16];
+        size_t bl = 0;
+        for (char *p = open + 1; *p && *p != '}' && bl + 1 < sizeof body; p++) if (*p != ' ') body[bl++] = (char)tolower((unsigned char)*p);
+        body[bl] = 0;
+        *open = 0;
+        if (body[0] == 'k' && body[1] >= '0' && body[1] <= '7' && !body[2]) {
+            *deco = (*deco & ~(uint32_t)X86_OPMASK_MASK) | (uint32_t)(body[1] - '0');
+        } else if (!strcmp(body, "z")) {
+            *deco |= (uint32_t)X86_Z_MASK;
+        } else if (!strncmp(body, "1to", 3)) {
+            int count = atoi(body + 3), j = count == 2 ? 0 : count == 4 ? 1 : count == 8 ? 2 : count == 16 ? 3 : count == 32 ? 4 : -1;
+            if (j < 0) return false;
+            *deco |= (uint32_t)X86_BRDCAST_MASK | (uint32_t)((uint64_t)j << X86_BRNUM_SHIFT);
+        } else {
+            return false;
+        }
+    }
+}
+
+/* A memory reference's inside: registers, scales, a displacement, a label. */
+static bool x86_mref(const char *text, X86Opnd *op, AsmEqus *equs, const char *scope, int *seg) {
+    char *body = asm_trim(text, strlen(text));
+    char *p = body;
+    for (;;) {
+        char w[16];
+        const char *rest = x86_word(p, w, sizeof w);
+        if (!w[0]) break;
+        if (rest[0] == ':' && (!strcmp(w, "es") || !strcmp(w, "cs") || !strcmp(w, "ss") || !strcmp(w, "ds")
+                                || !strcmp(w, "fs") || !strcmp(w, "gs"))) {
+            *seg = !strcmp(w, "es") ? X86_P_ES : !strcmp(w, "cs") ? X86_P_CS : !strcmp(w, "ss") ? X86_P_SS
+                   : !strcmp(w, "ds") ? X86_P_DS : !strcmp(w, "fs") ? X86_P_FS : X86_P_GS;
+            p = (char *)rest + 1;
+            while (*p == ' ') p++;
+            continue;
+        }
+        if (rest == p || rest[0] == '+' || rest[0] == '-' || rest[0] == '*' || rest[0] == ']' || !rest[0]) break;
+        if (!strcmp(w, "rel")) op->eaflags |= X86_EAF_REL;
+        else if (!strcmp(w, "abs")) op->eaflags |= X86_EAF_ABS;
+        else if (!strcmp(w, "nosplit")) op->eaflags |= X86_EAF_TIMESTWO;
+        else if (!strcmp(w, "byte")) op->eaflags |= X86_EAF_BYTEOFFS, op->disp_size = 8;
+        else if (!strcmp(w, "word")) op->eaflags |= X86_EAF_WORDOFFS, op->disp_size = 16;
+        else if (!strcmp(w, "dword") || !strcmp(w, "long")) op->eaflags |= X86_EAF_WORDOFFS, op->disp_size = 32;
+        else if (!strcmp(w, "qword")) op->eaflags |= X86_EAF_WORDOFFS, op->disp_size = 64;
+        else break;
+        p = (char *)rest;
+    }
+    int signs[32];
+    char *terms[32];
+    size_t k = asm_terms(p, signs, terms, 32);
+    bool ok = k > 0;
+    int b = -1, i = -1, s = 0;
+    for (size_t t = 0; t < k; t++) {
+        char low[96];
+        size_t lk = 0;
+        for (const char *c = terms[t]; *c && lk + 1 < sizeof low; c++) if (*c != ' ') low[lk++] = (char)tolower((unsigned char)*c);
+        low[lk] = 0;
+        int reg = -1;
+        int64_t mult = 1;
+        char *star = strchr(low, '*');
+        if (star) {
+            *star = 0;
+            int ra = x86_register(low), rb = x86_register(star + 1);
+            if (ra >= 0 && asm_value(equs, star + 1, &mult)) reg = ra;
+            else if (rb >= 0 && asm_value(equs, low, &mult)) reg = rb;
+            *star = '*';
+        } else {
+            reg = x86_register(low);
+        }
+        if (reg >= 0) {
+            mult *= signs[t];
+            bool gpr = x86_is_class(X86_REG_GPR, g_x86_reg[reg].flags);
+            if (reg == b && mult == 1 && i < 0) {          /* reg + reg: reg*2 */
+                b = -1, i = reg, s = 2;
+                if (op->hintbase == reg) op->hinttype = X86_EAH_SUMMED;
+            } else if (reg == i) {
+                s += (int)mult;
+            } else if (gpr && mult == 1 && b < 0) {
+                b = reg;
+                if (op->hintbase < 0) op->hintbase = reg, op->hinttype = X86_EAH_MAKEBASE;
+            } else if (i < 0) {
+                i = reg, s = (int)mult;
+                if (op->hintbase < 0) op->hintbase = reg, op->hinttype = X86_EAH_NOTBASE;
+            } else {
+                ok = false;
+            }
+        } else if (!strcmp(low, "rip")) {
+            op->eaflags |= X86_EAF_REL;
+        } else {
+            int64_t v;
+            if (asm_value(equs, terms[t], &v)) op->offset += signs[t] * v;
+            else if (asm_is_symbol(terms[t]) && !op->symbol && signs[t] > 0) op->symbol = asm_qualify(terms[t], scope);
+            else ok = false;
+        }
+        free(terms[t]);
+    }
+    op->basereg = b;
+    op->indexreg = i;
+    op->scale = s;
+    free(body);
+    return ok;
+}
+
+/* The operand raw as NASM's parser reads it (into ins->op[ins->nops]); a
+ * rounding decorator ({rn-sae} ...) belongs to the operand before it. */
+static bool x86_operand(const char *raw, X86Insn *ins, AsmEqus *equs, const char *scope, bool default_rel) {
+    char *text = asm_trim(raw, strlen(raw));
+    bool ok = true;
+    if (text[0] == '{') {
+        char body[16];
+        size_t bl = 0;
+        for (char *c = text + 1; *c && *c != '}' && bl + 1 < sizeof body; c++) if (*c != ' ') body[bl++] = (char)tolower((unsigned char)*c);
+        body[bl] = 0;
+        int rm = !strcmp(body, "rn-sae") ? 0 : !strcmp(body, "rd-sae") ? 1 : !strcmp(body, "ru-sae") ? 2
+                 : !strcmp(body, "rz-sae") ? 3 : !strcmp(body, "sae") ? 4 : -1;
+        if (rm < 0 || !ins->nops) {
+            free(text);
+            return false;
+        }
+        X86Opnd *prev = &ins->op[ins->nops - 1];
+        prev->deco |= (uint32_t)(rm == 4 ? X86_SAE_MASK : X86_STATICRND_MASK);
+        ins->evex_rm = rm;
+        ins->evex_brerop = ins->nops - 1;
+        free(text);
+        return true;
+    }
+    if (ins->nops >= 5) {
+        free(text);
+        return false;
+    }
+    X86Opnd *op = &ins->op[ins->nops];
+    memset(op, 0, sizeof *op);
+    op->basereg = op->indexreg = op->hintbase = -1;
+    if (!x86_braces(text, &op->deco)) ok = false;
+    char *p = text;
+    bool setsize = false;
+    for (;;) {
+        char w[16];
+        const char *rest = x86_word(p, w, sizeof w);
+        if (!w[0] || !*rest || rest == p) break;
+        int bits = x86_size_word(w);
+        if (bits) {
+            if (!setsize) op->type |= x86_bits_flag(bits);
+            setsize = true;
+        } else if (!strcmp(w, "strict")) {
+            op->type |= X86_STRICT;
+        } else if (!strcmp(w, "to")) {
+            op->type |= X86_TO;
+        } else if (!strcmp(w, "far")) {
+            op->type |= X86_FAR;
+        } else if (!strcmp(w, "near")) {
+            op->type |= X86_NEAR;
+        } else if (!strcmp(w, "short")) {
+            op->type |= X86_SHORT;
+        } else if (!strcmp(w, "ptr")) {
+        } else {
+            break;
+        }
+        p = (char *)rest;
+    }
+    size_t n = strlen(p);
+    int seg = 0;
+    char w[16];
+    const char *after = x86_word(p, w, sizeof w);
+    if (w[0] && after[0] == ':' && after[1] == '[' && x86_register(w) >= 0) {
+        int sr = x86_register(w);
+        if (!x86_is_class(X86_REG_SREG, g_x86_reg[sr].flags)) ok = false;
+        int num = g_x86_reg[sr].num;
+        seg = X86_P_ES + num;
+        p = (char *)after + 1;
+        n = strlen(p);
+    }
+    if (n >= 2 && p[0] == '[' && p[n - 1] == ']') {
+        p[n - 1] = 0;
+        if (!x86_mref(p + 1, op, equs, scope, &seg)) ok = false;
+        if (seg) {
+            if (ins->prefixes[X86_PPS_SEG] && ins->prefixes[X86_PPS_SEG] != seg) ok = false;
+            ins->prefixes[X86_PPS_SEG] = seg;
+            if (seg == X86_P_FS || seg == X86_P_GS) op->eaflags |= X86_EAF_FSGS;
+        }
+        op->type |= X86_MEMORY_ANY;
+        int b = op->basereg, i = op->indexreg, s = op->scale;
+        if (b == -1 && (i == -1 || s == 0)) {
+            bool is_rel = !(op->eaflags & X86_EAF_ABS) && ((default_rel && !(op->eaflags & X86_EAF_FSGS))
+                                                           || (op->eaflags & X86_EAF_REL));
+            op->type |= is_rel ? X86_IP_REL : X86_MEM_OFFS;
+        }
+        if (i != -1) {
+            uint64_t ic = g_x86_reg[i].flags;
+            if (x86_is_class(X86_XMMREG, ic)) op->type |= X86_XMEM;
+            else if (x86_is_class(X86_YMMREG, ic)) op->type |= X86_YMEM;
+            else if (x86_is_class(X86_ZMMREG, ic)) op->type |= X86_ZMEM;
+        }
+    } else {
+        int reg = x86_register(p);
+        if (reg >= 0) {
+            uint64_t rs = op->type & ~X86_TO ? op->type & X86_SIZE_MASK : 0;
+            op->type &= X86_TO;
+            op->type |= X86_REGISTER | g_x86_reg[reg].flags;
+            op->basereg = reg;
+            if (rs && !(g_x86_reg[reg].flags & X86_SIZE_MASK)) op->type |= rs;
+        } else {
+            int signs[32];
+            char *terms[32];
+            size_t k = asm_terms(p, signs, terms, 32);
+            if (!k) ok = false;
+            for (size_t t = 0; t < k; t++) {
+                int64_t v;
+                if (asm_value(equs, terms[t], &v)) op->offset += signs[t] * v;
+                else if (asm_is_symbol(terms[t]) && !op->symbol && signs[t] > 0) op->symbol = asm_qualify(terms[t], scope);
+                else ok = false;
+                free(terms[t]);
+            }
+            op->type |= X86_IMMEDIATE;
+            if (!op->symbol) {
+                uint64_t v = (uint64_t)op->offset;
+                if (v == 1) op->type |= X86_UNITY;
+                if (!(op->type & X86_STRICT)) {
+                    if ((uint32_t)(v + 128) <= 255) op->type |= X86_SBYTEDWORD;
+                    if ((((uint64_t)v + 128) & 0xFFFF) <= 255) op->type |= X86_SBYTEWORD;
+                    if (v <= UINT64_C(0xFFFFFFFF)) op->type |= X86_UDWORD;
+                    if (v + UINT64_C(0x80000000) <= UINT64_C(0xFFFFFFFF)) op->type |= X86_SDWORD;
+                }
+            }
+        }
+    }
+    if (op->deco & (X86_BRDCAST_MASK | X86_STATICRND_MASK | X86_SAE_MASK)) ins->evex_brerop = ins->nops;
+    ins->nops++;
+    free(text);
+    return ok;
+}
+
+static int x86_prefix_word(const char *w, int *slot) {
+    static const struct { const char *name; int slot, value; } words[] = {
+        {"lock", X86_PPS_LOCK, X86_P_LOCK}, {"rep", X86_PPS_REP, X86_P_REP}, {"repe", X86_PPS_REP, X86_P_REPE},
+        {"repz", X86_PPS_REP, X86_P_REPE}, {"repne", X86_PPS_REP, X86_P_REPNE}, {"repnz", X86_PPS_REP, X86_P_REPNE},
+        {"xacquire", X86_PPS_REP, X86_P_XACQUIRE}, {"xrelease", X86_PPS_REP, X86_P_XRELEASE},
+        {"bnd", X86_PPS_REP, X86_P_BND}, {"nobnd", X86_PPS_REP, X86_P_NOBND}, {"wait", X86_PPS_WAIT, X86_P_WAIT},
+        {"a16", X86_PPS_ASIZE, X86_P_A16}, {"a32", X86_PPS_ASIZE, X86_P_A32}, {"a64", X86_PPS_ASIZE, X86_P_A64},
+        {"asp", X86_PPS_ASIZE, X86_P_ASP}, {"o16", X86_PPS_OSIZE, X86_P_O16}, {"o32", X86_PPS_OSIZE, X86_P_O32},
+        {"o64", X86_PPS_OSIZE, X86_P_O64}, {"osp", X86_PPS_OSIZE, X86_P_OSP}, {"{rex}", X86_PPS_REX, X86_P_REX},
+        {"{vex}", X86_PPS_REX, X86_P_VEX}, {"{vex2}", X86_PPS_REX, X86_P_VEX2}, {"{vex3}", X86_PPS_REX, X86_P_VEX3},
+        {"{evex}", X86_PPS_REX, X86_P_EVEX}, {"es", X86_PPS_SEG, X86_P_ES}, {"cs", X86_PPS_SEG, X86_P_CS},
+        {"ss", X86_PPS_SEG, X86_P_SS}, {"ds", X86_PPS_SEG, X86_P_DS}, {"fs", X86_PPS_SEG, X86_P_FS},
+        {"gs", X86_PPS_SEG, X86_P_GS}};
+    for (size_t i = 0; i < ARRAY_LEN(words); i++) {
+        if (!strcmp(w, words[i].name)) {
+            *slot = words[i].slot;
+            return words[i].value;
+        }
+    }
+    return 0;
+}
+
+/* line (a whole instruction, prefixes and all) as NASM reads it. */
+static bool x86_parse(const char *line, X86Insn *ins, AsmEqus *equs, const char *scope, bool default_rel) {
+    memset(ins, 0, sizeof *ins);
+    char *mnemonic = ins->mnemonic;
+    size_t cap = sizeof ins->mnemonic;
+    ins->evex_brerop = -1;
+    const char *p = line;
+    for (;;) {
+        while (*p == ' ' || *p == '\t') p++;
+        size_t n = 0;
+        while (p[n] && p[n] != ' ' && p[n] != '\t') n++;
+        if (!n || n >= cap) return false;
+        char w[24];
+        if (n >= sizeof w) return false;
+        for (size_t i = 0; i < n; i++) w[i] = (char)tolower((unsigned char)p[i]);
+        w[n] = 0;
+        int slot;
+        int value = x86_prefix_word(w, &slot);
+        if (value && p[n]) {
+            if (ins->prefixes[slot] && ins->prefixes[slot] != value) return false;
+            ins->prefixes[slot] = value;
+            p += n;
+            continue;
+        }
+        memcpy(mnemonic, w, n + 1);
+        p += n;
+        break;
+    }
+    while (*p == ' ' || *p == '\t') p++;
+    if (!*p) return true;
+    char *parts[8];
+    size_t n = asm_split_operands(p, parts, 8);
+    bool ok = n <= 6;
+    for (size_t i = 0; i < n; i++) {
+        if (ok && !x86_operand(parts[i], ins, equs, scope, default_rel)) ok = false;
+        free(parts[i]);
+    }
+    return ok;
+}
+
+/* ---- matching (find_match, matches, jmp_match) ----------------------------- */
+
+static uint64_t x86_brsize_to_size(uint64_t brbits) {
+    return (brbits & X86_BRSIZE_MASK) << (X86_SIZE_SHIFT - X86_BRSIZE_SHIFT);
+}
+
+static int x86_broadcast_num(uint64_t opflags, uint64_t brsize) {
+    unsigned opsize = (unsigned)((opflags & X86_SIZE_MASK) >> X86_SIZE_SHIFT);
+    unsigned b64 = (unsigned)(X86_BITS64 >> X86_SIZE_SHIFT);
+    return (int)(((opsize / b64) * (unsigned)(X86_BITS64 / brsize)) >> (opsize > b64));
+}
+
+static int x86_matches(const X86Tpl *t, X86Insn *ins) {
+    if (t->nops != ins->nops) return X86_MERR_INVALOP;
+    switch (ins->prefixes[X86_PPS_REX]) {
+    case X86_P_EVEX:
+        if (!(t->iflags & X86_IF_EVEX)) return X86_MERR_ENCMISMATCH;
+        break;
+    case X86_P_VEX:
+    case X86_P_VEX3:
+    case X86_P_VEX2:
+        if (!(t->iflags & X86_IF_VEX)) return X86_MERR_ENCMISMATCH;
+        break;
+    case X86_P_REX:
+        if (t->iflags & (X86_IF_VEX | X86_IF_EVEX)) return X86_MERR_ENCMISMATCH;
+        break;
+    default:
+        /* (NASM's default CPU has EVEX, so a LATEVEX template does not match) */
+        if ((t->iflags & X86_IF_VEX) && (t->iflags & X86_IF_LATEVEX)) return X86_MERR_ENCMISMATCH;
+        break;
+    }
+    for (int i = 0; i < t->nops; i++) if (ins->op[i].type & ~t->opd[i] & (X86_COLON | X86_TO)) return X86_MERR_INVALOP;
+    uint64_t asize;
+    switch (t->iflags & X86_IF_SMASK) {
+    case X86_IF_SB: asize = X86_BITS8; break;
+    case X86_IF_SW: asize = X86_BITS16; break;
+    case X86_IF_SD: asize = X86_BITS32; break;
+    case X86_IF_SQ: asize = X86_BITS64; break;
+    case X86_IF_SO: asize = X86_BITS128; break;
+    case X86_IF_SY: asize = X86_BITS256; break;
+    case X86_IF_SZ: asize = X86_BITS512; break;
+    case X86_IF_ANYSIZE: asize = X86_SIZE_MASK; break;
+    case X86_IF_SIZE: asize = X86_BITS64; break;
+    default: asize = 0; break;
+    }
+    uint64_t size[8] = {0};
+    int ar = (int)((t->iflags >> 11) & 7);
+    if (ar) {
+        int i = (1 << (ar - 1)) - 1;     /* (as NASM's itemp_arg) */
+        if (i < 8) size[i] = asize;
+    } else {
+        for (int i = 0; i < 8; i++) size[i] = asize;
+    }
+    bool opsizemissing = false;
+    for (int i = 0; i < t->nops; i++) {
+        uint64_t type = ins->op[i].type;
+        uint32_t deco = ins->op[i].deco, ideco = t->deco[i];
+        bool is_broadcast = (deco & X86_BRDCAST_MASK) != 0;
+        int brcast_num = 0;
+        uint64_t template_opsize;
+        if (!(type & X86_SIZE_MASK)) type |= size[i];
+        uint64_t insn_opsize = type & X86_SIZE_MASK;
+        if (!is_broadcast) {
+            template_opsize = t->opd[i] & X86_SIZE_MASK;
+        } else {
+            uint64_t deco_brsize = ideco & X86_BRSIZE_MASK;
+            if (~ideco & X86_BRDCAST_MASK) return X86_MERR_BRNOTHERE;
+            if (deco_brsize) {
+                template_opsize = x86_brsize_to_size(deco_brsize);
+                brcast_num = x86_broadcast_num(t->opd[i], template_opsize);
+            } else {
+                template_opsize = 0;
+            }
+        }
+        if (~ideco & deco & X86_OPMASK_MASK) return X86_MERR_MASKNOTHERE;
+        if (~ideco & deco & (X86_Z_MASK | X86_STATICRND_MASK | X86_SAE_MASK)) return X86_MERR_DECONOTHERE;
+        if (t->opd[i] & ~type & ~(X86_SIZE_MASK | X86_REGSET_MASK)) return X86_MERR_INVALOP;
+        if (~t->opd[i] & type & X86_REGSET_MASK) return (t->opd[i] & X86_REGSET_MASK) ? X86_MERR_REGSETSIZE : X86_MERR_REGSET;
+        if (template_opsize) {
+            if (template_opsize != insn_opsize) {
+                if (insn_opsize) return X86_MERR_INVALOP;
+                else if (!x86_is_class(X86_REGISTER, type)) opsizemissing = true;
+                else if (x86_is_class(X86_REG_HIGH, type) && ins->prefixes[X86_PPS_REX]) return X86_MERR_ENCMISMATCH;
+            } else if (is_broadcast && brcast_num != (2 << ((deco & X86_BRNUM_MASK) >> X86_BRNUM_SHIFT))) {
+                return X86_MERR_BRNUMMISMATCH;
+            }
+        }
+    }
+    if (opsizemissing) return X86_MERR_OPSIZEMISSING;
+    if (t->iflags & (X86_IF_SM | X86_IF_SM2)) {
+        int oprs = (t->iflags & X86_IF_SM2) ? 2 : t->nops;
+        for (int i = 0; i < oprs; i++) {
+            asize = t->opd[i] & X86_SIZE_MASK;
+            if (asize) {
+                for (int j = 0; j < oprs; j++) size[j] = asize;
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < t->nops; i++) {
+        if (!(t->opd[i] & X86_SIZE_MASK) && (ins->op[i].type & X86_SIZE_MASK & ~size[i])) return X86_MERR_OPSIZEMISMATCH;
+    }
+    if ((t->iflags & X86_IF_NOHLE) && (ins->prefixes[X86_PPS_REP] == X86_P_XACQUIRE || ins->prefixes[X86_PPS_REP] == X86_P_XRELEASE)) {
+        return X86_MERR_BADHLE;
+    }
+    if ((t->code[0] & ~1) == 0370) return X86_MOK_JUMP;
+    if (!(t->iflags & X86_IF_BND) && (ins->prefixes[X86_PPS_REP] == X86_P_BND || ins->prefixes[X86_PPS_REP] == X86_P_NOBND)) {
+        return X86_MERR_BADBND;
+    } else if ((t->iflags & X86_IF_BND) && ins->prefixes[X86_PPS_REP] == X86_P_REPNE) {
+        return X86_MERR_BADREPNE;
+    }
+    return X86_MOK_GOOD;
+}
+
+/* A field of the encoding a label or the address fills: an absolute one
+ * (the operand's value) or a relative one (its value less the end of the
+ * instruction; rip: an address's, else a jump's). */
+typedef struct {
+    int at, size;
+    bool rel, rip;
+    const X86Opnd *op;
+} X86Field;
+
+typedef struct {
+    AsmEncoder *enc;
+    int64_t addr;
+    unsigned char b[32];
+    size_t n;
+    X86Field fld[6];
+    int nfld;
+    const char *failed;     /* why it cannot be encoded (the first reason) */
+} X86Out;
+
+static void x86_fail(X86Out *o, const char *why) {
+    if (!o->failed) o->failed = why;
+}
+
+static int64_t x86_value(X86Out *o, const X86Opnd *op, bool *known) {
+    int64_t v = op->offset;
+    if (op->symbol) {
+        int64_t s;
+        bool k = asm_resolve(o->enc, op->symbol, &s);
+        if (known) *known = k;
+        if (k) v += s;
+    } else if (known) {
+        *known = true;
+    }
+    return v;
+}
+
+static int64_t x86_size(X86Insn *ins, const X86Tpl *t, X86Out *o);
+
+static bool x86_jmp_match(X86Insn *ins, const X86Tpl *t, X86Out *o) {
+    unsigned char c = t->code[0];
+    if (((c & ~1) != 0370) || (ins->op[0].type & X86_STRICT) || ins->long_jump) return false;
+    if (!ins->op[0].symbol) return false;     /* (a number: not in the instruction's section) */
+    int64_t isize = x86_size(ins, t, o);
+    if (isize < 0) return false;
+    bool known;
+    int64_t target = x86_value(o, &ins->op[0], &known);
+    if (!known) return true;             /* (optimistic until the label is placed) */
+    int64_t delta = target - o->addr - isize;
+    return delta >= -128 && delta <= 127;
+}
+
+static int x86_find_match(X86Insn *ins, const char *mnemonic, X86Out *o, const X86Tpl **out) {
+    x86_load();
+    void *first = strmap_get(&g_x86_first, mnemonic);
+    *out = NULL;
+    if (!first) return -1;
+    int start = (int)(intptr_t)first - 1;
+    int broadcast = ins->evex_brerop;
+    uint64_t xsizeflags[5];
+    for (int i = 0; i < ins->nops; i++) {
+        xsizeflags[i] = i == broadcast ? ins->op[i].deco & X86_BRSIZE_MASK : ins->op[i].type & X86_SIZE_MASK;
+    }
+    int merr = X86_MERR_INVALOP;
+    bool opsizemissing = false;
+    for (int ti = start; ti >= 0; ti = g_x86_tpl[ti].next) {
+        const X86Tpl *t = &g_x86_tpl[ti];
+        int m = x86_matches(t, ins);
+        if (m == X86_MOK_JUMP) {
+            m = x86_jmp_match(ins, t, o) ? X86_MOK_GOOD : X86_MERR_INVALOP;
+        } else if (m == X86_MERR_OPSIZEMISSING && !(t->iflags & X86_IF_SX)) {
+            for (int i = 0; i < t->nops; i++) {
+                if (i == broadcast) xsizeflags[i] |= t->deco[i] & X86_BRSIZE_MASK;
+                else xsizeflags[i] |= t->opd[i] & X86_SIZE_MASK;
+            }
+            opsizemissing = true;
+        }
+        if (m > merr) merr = m;
+        if (merr == X86_MOK_GOOD) {
+            *out = t;
+            return merr;
+        }
+    }
+    if (!opsizemissing) return merr;
+    for (int i = 0; i < ins->nops; i++) {
+        if (x86_is_class(X86_REGISTER, ins->op[i].type)) continue;
+        if (xsizeflags[i] & (xsizeflags[i] - 1)) return merr;
+        if (i == broadcast) {
+            ins->op[i].deco |= (uint32_t)xsizeflags[i];
+            ins->op[i].type |= x86_brsize_to_size(xsizeflags[i]);
+        } else {
+            ins->op[i].type |= xsizeflags[i];
+        }
+    }
+    for (int ti = start; ti >= 0; ti = g_x86_tpl[ti].next) {
+        const X86Tpl *t = &g_x86_tpl[ti];
+        int m = x86_matches(t, ins);
+        if (m == X86_MOK_JUMP) m = x86_jmp_match(ins, t, o) ? X86_MOK_GOOD : X86_MERR_INVALOP;
+        if (m > merr) merr = m;
+        if (merr == X86_MOK_GOOD) {
+            *out = t;
+            return merr;
+        }
+    }
+    return merr;
+}
+
+static const char *x86_match_error(int m) {
+    switch (m) {
+    case X86_MERR_OPSIZEMISSING: return "operation size not specified";
+    case X86_MERR_OPSIZEMISMATCH: return "mismatch in operand sizes";
+    case X86_MERR_BRNOTHERE: return "broadcast not permitted on this operand";
+    case X86_MERR_BRNUMMISMATCH: return "mismatch in the number of broadcasting elements";
+    case X86_MERR_MASKNOTHERE: return "mask not permitted on this operand";
+    case X86_MERR_DECONOTHERE: return "unsupported mode decorator for instruction";
+    case X86_MERR_BADCPU: return "no instruction for this cpu level";
+    case X86_MERR_BADMODE: return "instruction not supported in 64-bit mode";
+    case X86_MERR_ENCMISMATCH: return "instruction not encodable without explicit prefix";
+    case X86_MERR_BADBND:
+    case X86_MERR_BADREPNE: return "prefix is not allowed";
+    case X86_MERR_REGSETSIZE: return "invalid register set size";
+    case X86_MERR_REGSET: return "register set not valid for operand";
+    default: return "invalid combination of opcode and operands";
+    }
+}
+
+/* ---- the address size (add_asp) and effective addresses (process_ea) ------ */
+
+static void x86_add_asp(X86Insn *ins) {
+    int valid = 64 | 32;
+    switch (ins->prefixes[X86_PPS_ASIZE]) {
+    case X86_P_A16: valid &= 16; break;
+    case X86_P_A32: valid &= 32; break;
+    case X86_P_A64: valid &= 64; break;
+    case X86_P_ASP: valid &= 32; break;
+    default: break;
+    }
+    for (int j = 0; j < ins->nops; j++) {
+        X86Opnd *op = &ins->op[j];
+        if (!x86_is_class(X86_MEMORY, op->type)) continue;
+        uint64_t i = op->indexreg >= 0 && op->scale ? g_x86_reg[op->indexreg].flags : 0;
+        uint64_t b = op->basereg >= 0 ? g_x86_reg[op->basereg].flags : 0;
+        if (!i && !b) {
+            int ds = op->disp_size;
+            if (ds == 16) valid &= ds;
+        } else {
+            if (x86_is_class(X86_REG16, b)) valid &= 16;
+            if (x86_is_class(X86_REG32, b)) valid &= 32;
+            if (x86_is_class(X86_REG64, b)) valid &= 64;
+            if (x86_is_class(X86_REG16, i)) valid &= 16;
+            if (x86_is_class(X86_REG32, i)) valid &= 32;
+            if (x86_is_class(X86_REG64, i)) valid &= 64;
+        }
+    }
+    if (valid & 64) {
+        ins->addr_size = 64;
+    } else if (valid & 32) {
+        ins->prefixes[X86_PPS_ASIZE] = X86_P_A32;
+        ins->addr_size = 32;
+    } else {
+        ins->addr_size = 64;
+        ins->prefixes[X86_PPS_ASIZE] = -1;       /* impossible */
+    }
+    for (int j = 0; j < ins->nops; j++) {
+        X86Opnd *op = &ins->op[j];
+        if (x86_is_class(X86_MEM_OFFS, op->type) && (op->disp_size ? op->disp_size : 32) != ins->addr_size) {
+            op->type &= ~(X86_MEM_OFFS & ~X86_MEMORY);
+        }
+    }
+}
+
+static int x86_rexflags(int val, uint64_t flags, int mask) {
+    int rex = 0;
+    if (val >= 0 && (val & 8)) rex |= X86_REX_B | X86_REX_X | X86_REX_R;
+    if (flags & X86_BITS64) rex |= X86_REX_W;
+    if (x86_is_class(X86_REG_HIGH, flags)) rex |= X86_REX_H;
+    else if (x86_is_class(X86_REG8, flags) && val >= 4) rex |= X86_REX_P;
+    return rex & mask;
+}
+
+static int x86_op_rexflags(const X86Opnd *o, int mask) {
+    return x86_rexflags(g_x86_reg[o->basereg].num, g_x86_reg[o->basereg].flags, mask);
+}
+
+enum { X86_EVEX_P0RP = 0x10, X86_EVEX_P0X = 0x40, X86_EVEX_P1W = 0x80, X86_EVEX_P2AAA = 0x07, X86_EVEX_P2VP = 0x08,
+       X86_EVEX_P2B = 0x10, X86_EVEX_P2LL = 0x60, X86_EVEX_P2Z = 0x80 };
+
+static int x86_evexflags(int val, uint32_t deco, int mask, int byte) {
+    int evex = 0;
+    if (byte == 0) {
+        if (val >= 0 && (val & 16)) evex |= X86_EVEX_P0RP | X86_EVEX_P0X;
+    } else if (byte == 2) {
+        if (val >= 0 && (val & 16)) evex |= X86_EVEX_P2VP;
+        if (deco & X86_Z_MASK) evex |= X86_EVEX_P2Z;
+        if (deco & X86_OPMASK_MASK) evex |= (int)(deco & X86_EVEX_P2AAA);
+    }
+    return evex & mask;
+}
+
+static int x86_op_evexflags(const X86Opnd *o, int mask, int byte) {
+    int val = o->basereg >= 0 ? g_x86_reg[o->basereg].num : -1;
+    return x86_evexflags(val, o->deco, mask, byte);
+}
+
+static int x86_disp8n(X86Insn *ins) {
+    static const unsigned char fv_n[2][2][3] = {{{16, 32, 64}, {4, 4, 4}}, {{16, 32, 64}, {8, 8, 8}}};
+    static const unsigned char hv_n[2][3] = {{8, 16, 32}, {4, 4, 4}};
+    static const unsigned char dup_n[3] = {8, 32, 64};
+    int b = (ins->evex_p[2] & X86_EVEX_P2B) >> 4;
+    int tuple = ins->evex_tuple;
+    int vl = (ins->evex_p[2] & X86_EVEX_P2LL) >> 5;
+    int w = (ins->evex_p[1] & X86_EVEX_P1W) >> 7;
+    if (vl > 2) vl = 2;
+    switch (tuple) {
+    case 1: return fv_n[w][b][vl];
+    case 2: return hv_n[b][vl];
+    case 3: return 1 << (vl + 4);
+    case 4:
+    case 5: return tuple - 4 + 1;
+    case 6: return w ? 8 : 4;
+    case 7: return 4;
+    case 8: return 8;
+    case 9:
+    case 10:
+    case 11: return vl + 7 <= (w + 5) + (tuple - 9 + 1) ? 0 : 1 << (tuple - 9 + w + 3);
+    case 12:
+    case 13:
+    case 14: return 1 << (14 - tuple + vl + 1);
+    case 15: return 16;
+    case 16: return dup_n[vl];
+    }
+    return 0;
+}
+
+typedef struct {
+    int type;
+    bool sib_present, rip;
+    int bytes;                 /* displacement bytes */
+    int modrm, sib, rex;
+    int disp8;                 /* a compressed displacement, or 0 */
+    int size;
+} X86Ea;
+
+static bool x86_mod01(X86Opnd *input, X86Insn *ins, X86Ea *out, int32_t o, bool seg) {
+    if (input->eaflags & X86_EAF_WORDOFFS) return false;
+    if (ins->rex & X86_REX_EV) {
+        if (seg) return false;
+        int n = x86_disp8n(ins);
+        if (n && !(o & (n - 1))) {
+            int32_t d = o / n;
+            if (d >= -128 && d <= 127) {
+                out->disp8 = d;
+                return true;
+            }
+        }
+        out->disp8 = 0;
+        return false;
+    }
+    return (input->eaflags & X86_EAF_BYTEOFFS) || (o >= -128 && o <= 127 && !seg);
+}
+
+static bool x86_process_ea(X86Opnd *input, X86Ea *out, int rfield, uint64_t rflags, X86Insn *ins, int expected,
+                           X86Out *o) {
+    int eaflags = input->eaflags;
+    out->type = X86_EA_SCALAR;
+    out->rip = false;
+    out->disp8 = 0;
+    out->rex |= x86_rexflags(rfield, rflags, X86_REX_R | X86_REX_P | X86_REX_W | X86_REX_H);
+    ins->evex_p[0] |= (unsigned char)x86_evexflags(rfield, 0, X86_EVEX_P0RP, 0);
+    if (x86_is_class(X86_REGISTER, input->type)) {
+        if (input->basereg < 0 || !x86_is_class(X86_REG_EA, g_x86_reg[input->basereg].flags)) return false;
+        if (input->deco & X86_BRDCAST_MASK) return false;
+        out->rex |= x86_op_rexflags(input, X86_REX_B | X86_REX_P | X86_REX_W | X86_REX_H);
+        ins->evex_p[0] |= (unsigned char)x86_op_evexflags(input, X86_EVEX_P0X, 0);
+        out->sib_present = false;
+        out->bytes = 0;
+        out->modrm = 0xC0 | ((rfield & 7) << 3) | (g_x86_reg[input->basereg].num & 7);
+    } else {
+        if (input->deco & (X86_STATICRND_MASK | X86_SAE_MASK)) return false;
+        bool seg = input->symbol != NULL;
+        if (input->basereg == -1 && (input->indexreg == -1 || input->scale == 0)) {
+            if (x86_is_class(X86_IP_REL, input->type) && !input->symbol) {
+                input->type &= ~X86_IP_REL;
+                input->type |= X86_MEMORY;
+            }
+            if (x86_is_class(X86_IP_REL, input->type) && (eaflags & X86_EAF_SIB)) return false;
+            if ((eaflags & X86_EAF_SIB) || !x86_is_class(X86_IP_REL, input->type)) {
+                out->sib_present = true;
+                out->sib = (0 << 6) | (4 << 3) | 5;
+                out->bytes = 4;
+                out->modrm = ((rfield & 7) << 3) | 4;
+                out->rip = false;
+            } else {
+                out->sib_present = false;
+                out->bytes = 4;
+                out->modrm = ((rfield & 7) << 3) | 5;
+                out->rip = true;
+            }
+        } else {
+            int i = input->indexreg, b = input->basereg, s = input->scale;
+            int hb = input->hintbase, ht = input->hinttype;
+            int it, bt;
+            uint64_t ix, bx;
+            int32_t off = (int32_t)input->offset;
+            if (seg) off = (int32_t)x86_value(o, input, NULL);
+            if (s == 0) i = -1;
+            if (i >= 0) {
+                it = g_x86_reg[i].num;
+                ix = g_x86_reg[i].flags;
+            } else {
+                it = -1;
+                ix = 0;
+            }
+            if (b >= 0) {
+                bt = g_x86_reg[b].num;
+                bx = g_x86_reg[b].flags;
+            } else {
+                bt = -1;
+                bx = 0;
+            }
+            uint64_t vec = (X86_XMMREG | X86_YMMREG | X86_ZMMREG) & ~X86_REG_EA;
+            if ((ix | bx) & vec) {
+                uint64_t sok = X86_BITS32 | X86_BITS64;
+                int mod, scale, index, base;
+                if (it == -1 || (bx & vec)) {
+                    if (s == 0) s = 1;
+                    else if (s != 1) return false;
+                    int t = bt;
+                    bt = it, it = t;
+                    uint64_t x = bx;
+                    bx = ix, ix = x;
+                }
+                if (bt != -1) {
+                    if (X86_REG_GPR & ~bx) return false;
+                    if (x86_is_class(X86_REG64, bx) || x86_is_class(X86_REG32, bx)) sok &= bx;
+                    else return false;
+                }
+                if (input->disp_size == 16 || input->disp_size == 64) return false;
+                if ((ins->addr_size == 32 && !(sok & X86_BITS32)) || (ins->addr_size == 64 && !(sok & X86_BITS64))) return false;
+                out->type = (ix & X86_ZMMREG & ~X86_REG_EA) ? X86_EA_ZMMVSIB
+                            : (ix & X86_YMMREG & ~X86_REG_EA) ? X86_EA_YMMVSIB : X86_EA_XMMVSIB;
+                out->rex |= x86_rexflags(it, ix, X86_REX_X);
+                out->rex |= x86_rexflags(bt, bx, X86_REX_B);
+                ins->evex_p[2] |= (unsigned char)x86_evexflags(it, 0, X86_EVEX_P2VP, 2);
+                index = it & 7;
+                scale = s == 1 ? 0 : s == 2 ? 1 : s == 4 ? 2 : s == 8 ? 3 : -1;
+                if (scale < 0) return false;
+                if (bt == -1) {
+                    base = 5;
+                    mod = 0;
+                } else {
+                    base = bt & 7;
+                    if (base != 5 && off == 0 && !seg && !(eaflags & (X86_EAF_BYTEOFFS | X86_EAF_WORDOFFS))) mod = 0;
+                    else if (x86_mod01(input, ins, out, off, seg)) mod = 1;
+                    else mod = 2;
+                }
+                out->sib_present = true;
+                out->bytes = bt == -1 || mod == 2 ? 4 : mod;
+                out->modrm = (mod << 6) | ((rfield & 7) << 3) | 4;
+                out->sib = (scale << 6) | (index << 3) | base;
+            } else if ((ix | bx) & (X86_BITS32 | X86_BITS64)) {
+                uint64_t sok = X86_BITS32 | X86_BITS64;
+                if (it != -1) {
+                    if (x86_is_class(X86_REG64, ix) || x86_is_class(X86_REG32, ix)) sok &= ix;
+                    else return false;
+                }
+                if (bt != -1) {
+                    if (X86_REG_GPR & ~bx) return false;
+                    if (~sok & bx & X86_SIZE_MASK) return false;
+                    sok &= bx;
+                }
+                if (input->disp_size == 16 || input->disp_size == 64) return false;
+                if ((ins->addr_size == 32 && !(sok & X86_BITS32)) || (ins->addr_size == 64 && !(sok & X86_BITS64))) return false;
+                if (s == 1 && bt != it && bt != -1 && it != -1
+                    && ((hb == b && ht == X86_EAH_NOTBASE) || (hb == i && ht == X86_EAH_MAKEBASE))) {
+                    int t = bt;
+                    bt = it, it = t;
+                    uint64_t x = bx;
+                    bx = ix, ix = x;
+                }
+                if (bt == -1 && s == 1 && !(hb == i && ht == X86_EAH_NOTBASE)) {
+                    bt = it, bx = ix, it = -1, ix = 0;
+                }
+                if (eaflags & X86_EAF_MIB) {
+                    if (it == -1 && (hb == b && ht == X86_EAH_NOTBASE)) {
+                        it = bt, ix = bx, bt = -1, bx = 0, s = 1;
+                    }
+                    if (ht == X86_EAH_SUMMED && bt == -1) {
+                        bt = it, bx = ix, s--;
+                    }
+                } else {
+                    if (((s == 2 && it != 4 && (!(eaflags & X86_EAF_TIMESTWO) || ht == X86_EAH_SUMMED)) || s == 3
+                         || s == 5 || s == 9) && bt == -1) {
+                        bt = it, bx = ix, s--;
+                    }
+                    if (it == -1 && (bt & 7) != 4 && (eaflags & X86_EAF_TIMESTWO) && (hb == b && ht == X86_EAH_NOTBASE)) {
+                        it = bt, ix = bx, bt = -1, bx = 0, s = 1;
+                    }
+                }
+                if (s == 1 && it == 4) {
+                    int t = it;
+                    it = bt, bt = t;
+                    uint64_t x = ix;
+                    ix = bx, bx = x;
+                }
+                if (it == 4 || (s != 1 && s != 2 && s != 4 && s != 8 && it != -1)) return false;
+                out->rex |= x86_rexflags(it, ix, X86_REX_X);
+                out->rex |= x86_rexflags(bt, bx, X86_REX_B);
+                if (it == -1 && (bt & 7) != 4 && !(eaflags & X86_EAF_SIB)) {
+                    int mod, rm;
+                    if (bt == -1) {
+                        rm = 5;
+                        mod = 0;
+                    } else {
+                        rm = bt & 7;
+                        if (rm != 5 && off == 0 && !seg && !(eaflags & (X86_EAF_BYTEOFFS | X86_EAF_WORDOFFS))) mod = 0;
+                        else if (x86_mod01(input, ins, out, off, seg)) mod = 1;
+                        else mod = 2;
+                    }
+                    out->sib_present = false;
+                    out->bytes = bt == -1 || mod == 2 ? 4 : mod;
+                    out->modrm = (mod << 6) | ((rfield & 7) << 3) | rm;
+                } else {
+                    int mod, scale, index, base;
+                    if (it == -1) index = 4, s = 1;
+                    else index = it & 7;
+                    scale = s == 1 ? 0 : s == 2 ? 1 : s == 4 ? 2 : s == 8 ? 3 : -1;
+                    if (scale < 0) return false;
+                    if (bt == -1) {
+                        base = 5;
+                        mod = 0;
+                    } else {
+                        base = bt & 7;
+                        if (base != 5 && off == 0 && !seg && !(eaflags & (X86_EAF_BYTEOFFS | X86_EAF_WORDOFFS))) mod = 0;
+                        else if (x86_mod01(input, ins, out, off, seg)) mod = 1;
+                        else mod = 2;
+                    }
+                    out->sib_present = true;
+                    out->bytes = bt == -1 || mod == 2 ? 4 : mod;
+                    out->modrm = (mod << 6) | ((rfield & 7) << 3) | 4;
+                    out->sib = (scale << 6) | (index << 3) | base;
+                }
+            } else {
+                return false;                    /* (16-bit addresses: not in 64-bit mode) */
+            }
+        }
+    }
+    out->size = 1 + out->sib_present + out->bytes;
+    return out->type == expected;
+}
+
+/* ---- calcsize and gencode ------------------------------------------------- */
+
+#define X86_CASE4(x) case (x): case (x) + 1: case (x) + 2: case (x) + 3
+#define X86_CASE3(x) case (x): case (x) + 1: case (x) + 2
+
+static int64_t x86_size(X86Insn *ins, const X86Tpl *t, X86Out *o) {
+    const unsigned char *codes = t->code;
+    int64_t length = 0;
+    int rex_mask = ~0;
+    int opex = 0;
+    int eat = X86_EA_SCALAR;
+    int mib_index = -1;            /* the index register of a split (MIB) address */
+    ins->rex = 0;
+    memset(ins->evex_p, 0, 3);
+    if (ins->prefixes[X86_PPS_OSIZE] == X86_P_O64) ins->rex |= X86_REX_W;
+    while (*codes) {
+        unsigned c = *codes++;
+        int op1 = (int)(c & 3) + ((opex & 1) << 2);
+        int op2 = (int)((c >> 3) & 3) + ((opex & 2) << 1);
+        X86Opnd *opx = &ins->op[op1];
+        opex = 0;
+        switch (c) {
+        X86_CASE4(01):
+            codes += c, length += c;
+            break;
+        X86_CASE3(05):
+            opex = (int)c;
+            break;
+        X86_CASE4(010):
+            ins->rex |= x86_op_rexflags(opx, X86_REX_B | X86_REX_H | X86_REX_P | X86_REX_W);
+            codes++, length++;
+            break;
+        X86_CASE4(014):
+            mib_index = opx->basereg;
+            break;
+        X86_CASE4(020):
+        X86_CASE4(024):
+            length++;
+            break;
+        X86_CASE4(030):
+            length += 2;
+            break;
+        X86_CASE4(034):
+            if (opx->type & (X86_BITS16 | X86_BITS32 | X86_BITS64)) length += (opx->type & X86_BITS16) ? 2 : 4;
+            else length += 4;
+            break;
+        X86_CASE4(040):
+            length += 4;
+            break;
+        X86_CASE4(044):
+            length += ins->addr_size >> 3;
+            break;
+        X86_CASE4(050):
+            length++;
+            break;
+        X86_CASE4(054):
+            length += 8;
+            break;
+        X86_CASE4(060):
+            length += 2;
+            break;
+        X86_CASE4(064):
+            if (opx->type & (X86_BITS16 | X86_BITS32 | X86_BITS64)) length += (opx->type & X86_BITS16) ? 2 : 4;
+            else length += 4;
+            break;
+        X86_CASE4(070):
+            length += 4;
+            break;
+        X86_CASE4(074):
+            length += 2;
+            break;
+        case 0171: {
+            unsigned cc = *codes++;
+            op2 = (op2 & ~3) | ((cc >> 3) & 3);
+            ins->rex |= x86_op_rexflags(&ins->op[op2], X86_REX_R | X86_REX_H | X86_REX_P | X86_REX_W);
+            length++;
+            break;
+        }
+        case 0172:
+        case 0173:
+            codes++;
+            length++;
+            break;
+        X86_CASE4(0174):
+            length++;
+            break;
+        X86_CASE4(0240):
+            ins->rex |= X86_REX_EV;
+            ins->vexreg = g_x86_reg[opx->basereg].num;
+            ins->evex_p[2] |= (unsigned char)x86_op_evexflags(opx, X86_EVEX_P2VP, 2);
+            ins->vex_cm = *codes++;
+            ins->vex_wlp = *codes++;
+            ins->evex_tuple = *codes++ - 0300;
+            break;
+        case 0250:
+            ins->rex |= X86_REX_EV;
+            ins->vexreg = 0;
+            ins->vex_cm = *codes++;
+            ins->vex_wlp = *codes++;
+            ins->evex_tuple = *codes++ - 0300;
+            break;
+        X86_CASE4(0254):
+            length += 4;
+            break;
+        X86_CASE4(0260):
+            ins->rex |= X86_REX_V;
+            ins->vexreg = g_x86_reg[opx->basereg].num;
+            ins->vex_cm = *codes++;
+            ins->vex_wlp = *codes++;
+            break;
+        case 0270:
+            ins->rex |= X86_REX_V;
+            ins->vexreg = 0;
+            ins->vex_cm = *codes++;
+            ins->vex_wlp = *codes++;
+            break;
+        X86_CASE3(0271):
+            break;
+        X86_CASE4(0274):
+            length++;
+            break;
+        X86_CASE4(0300):
+            break;
+        case 0310:
+            return -1;
+        case 0311:
+            length += ins->prefixes[X86_PPS_ASIZE] != X86_P_A32;
+            break;
+        case 0312:
+            break;
+        case 0313:
+            if (ins->prefixes[X86_PPS_ASIZE] == X86_P_A16 || ins->prefixes[X86_PPS_ASIZE] == X86_P_A32) return -1;
+            break;
+        X86_CASE4(0314):
+            break;
+        case 0320:
+            if (ins->prefixes[X86_PPS_OSIZE] == X86_P_NONE) ins->prefixes[X86_PPS_OSIZE] = X86_P_O16;
+            break;
+        case 0321:
+            if (ins->prefixes[X86_PPS_OSIZE] == X86_P_NONE) ins->prefixes[X86_PPS_OSIZE] = X86_P_O32;
+            break;
+        case 0322:
+            break;
+        case 0323:
+            rex_mask &= ~X86_REX_W;
+            break;
+        case 0324:
+            ins->rex |= X86_REX_W;
+            break;
+        case 0325:
+            ins->rex |= X86_REX_NH;
+            break;
+        case 0326:
+        case 0331:
+            break;
+        case 0332:
+        case 0333:
+            length++;
+            break;
+        case 0334:
+            ins->rex |= X86_REX_L;
+            break;
+        case 0335:
+            break;
+        case 0336:
+            if (!ins->prefixes[X86_PPS_REP]) ins->prefixes[X86_PPS_REP] = X86_P_REP;
+            break;
+        case 0337:
+            if (!ins->prefixes[X86_PPS_REP]) ins->prefixes[X86_PPS_REP] = X86_P_REPNE;
+            break;
+        case 0340:
+            return -1;
+        case 0341:
+            if (!ins->prefixes[X86_PPS_WAIT]) ins->prefixes[X86_PPS_WAIT] = X86_P_WAIT;
+            break;
+        case 0360:
+            break;
+        case 0361:
+            length++;
+            break;
+        case 0364:
+        case 0365:
+            break;
+        case 0366:
+        case 0367:
+            length++;
+            break;
+        case 0370:
+        case 0371:
+            break;
+        case 0373:
+            length++;
+            break;
+        case 0374:
+            eat = X86_EA_XMMVSIB;
+            break;
+        case 0375:
+            eat = X86_EA_YMMVSIB;
+            break;
+        case 0376:
+            eat = X86_EA_ZMMVSIB;
+            break;
+        default:
+            if ((c >= 0100 && c <= 0177) || (c >= 0200 && c <= 0237)) {
+                X86Ea ea;
+                memset(&ea, 0, sizeof ea);
+                int rfield;
+                uint64_t rflags;
+                X86Opnd *opy = &ins->op[op2];
+                if (c <= 0177) {
+                    rflags = g_x86_reg[opx->basereg].flags;
+                    rfield = g_x86_reg[opx->basereg].num;
+                } else {
+                    rflags = 0;
+                    rfield = (int)(c & 7);
+                }
+                X86Opnd *er = ins->evex_brerop >= 0 ? &ins->op[ins->evex_brerop] : NULL;
+                if (er && (er->deco & (X86_STATICRND_MASK | X86_SAE_MASK))) {
+                    ins->evex_p[2] |= X86_EVEX_P2B;
+                    if (er->deco & X86_STATICRND_MASK) ins->evex_p[2] |= (unsigned char)((ins->evex_rm << 5) & X86_EVEX_P2LL);
+                } else {
+                    ins->evex_p[2] |= (unsigned char)((ins->vex_wlp << (5 - 2)) & X86_EVEX_P2LL);
+                    ins->evex_p[1] |= (unsigned char)((ins->vex_wlp << (7 - 4)) & X86_EVEX_P1W);
+                    if (opy->deco & X86_BRDCAST_MASK) ins->evex_p[2] |= X86_EVEX_P2B;
+                }
+                if (t->iflags & X86_IF_MIB) {
+                    opy->eaflags |= X86_EAF_MIB;
+                    if (mib_index >= 0) {
+                        opy->indexreg = mib_index;
+                        opy->scale = 1;
+                        opy->hintbase = mib_index;
+                        opy->hinttype = X86_EAH_NOTBASE;
+                    }
+                }
+                if (t->iflags & X86_IF_SIB) opy->eaflags |= X86_EAF_SIB;
+                if (!x86_process_ea(opy, &ea, rfield, rflags, ins, eat, o)) return -1;
+                ins->rex |= ea.rex;
+                length += ea.size;
+            } else {
+                return -1;
+            }
+        }
+    }
+    ins->rex &= rex_mask;
+    if (ins->rex & X86_REX_NH) {
+        if (ins->rex & X86_REX_H) return -1;
+        ins->rex &= ~X86_REX_P;
+    }
+    switch (ins->prefixes[X86_PPS_REX]) {
+    case X86_P_EVEX:
+        if (!(ins->rex & X86_REX_EV)) return -1;
+        break;
+    case X86_P_VEX:
+    case X86_P_VEX3:
+    case X86_P_VEX2:
+        if (!(ins->rex & X86_REX_V)) return -1;
+        break;
+    case X86_P_REX:
+        if (ins->rex & (X86_REX_V | X86_REX_EV)) return -1;
+        ins->rex |= X86_REX_P;
+        break;
+    default:
+        break;
+    }
+    if (ins->rex & (X86_REX_V | X86_REX_EV)) {
+        if (ins->rex & X86_REX_H) return -1;
+        switch (ins->vex_wlp & 060) {
+        case 000:
+        case 040:
+            ins->rex &= ~X86_REX_W;
+            break;
+        case 020:
+            ins->rex |= X86_REX_W;
+            break;
+        }
+        if (!(ins->rex & X86_REX_EV) && (ins->vexreg > 15 || (ins->evex_p[0] & 0xf0))) return -1;
+        if (ins->rex & X86_REX_EV) {
+            length += 4;
+        } else if (ins->vex_cm != 1 || (ins->rex & (X86_REX_W | X86_REX_X | X86_REX_B)) || ins->prefixes[X86_PPS_REX] == X86_P_VEX3) {
+            if (ins->prefixes[X86_PPS_REX] == X86_P_VEX2) return -1;
+            length += 3;
+        } else {
+            length += 2;
+        }
+    } else if (ins->rex & X86_REX_MASK) {
+        if (ins->rex & X86_REX_H) return -1;
+        length++;
+    }
+    for (int j = 0; j < X86_NPPS; j++) {
+        switch (ins->prefixes[j]) {
+        case X86_P_WAIT: case X86_P_LOCK: case X86_P_REP: case X86_P_REPE: case X86_P_REPNE: case X86_P_XACQUIRE:
+        case X86_P_XRELEASE: case X86_P_BND: case X86_P_ES: case X86_P_CS: case X86_P_SS: case X86_P_DS:
+        case X86_P_FS: case X86_P_GS: case X86_P_A32: case X86_P_ASP: case X86_P_O16: case X86_P_OSP:
+            length++;
+            break;
+        case X86_P_A16:
+            return -1;
+        default:
+            break;
+        }
+    }
+    return length;
+}
+
+static void x86_byte(X86Out *o, int b) {
+    if (o->n >= sizeof o->b) {
+        x86_fail(o, "instruction too long");
+        return;
+    }
+    o->b[o->n++] = (unsigned char)b;
+}
+
+static void x86_field(X86Out *o, const X86Opnd *op, int size, bool rel, bool rip) {
+    if (o->nfld >= 6) {
+        x86_fail(o, "instruction too long");
+        return;
+    }
+    X86Field *f = &o->fld[o->nfld++];
+    f->at = (int)o->n;
+    f->size = size;
+    f->rel = rel;
+    f->rip = rip;
+    f->op = op;
+}
+
+/* An absolute value of size bytes (a label's: a field). */
+static void x86_abs(X86Out *o, const X86Opnd *op, int size) {
+    if (op->symbol) x86_field(o, op, size, false, false);
+    uint64_t v = (uint64_t)x86_value(o, op, NULL);
+    for (int i = 0; i < size; i++) x86_byte(o, (int)((v >> (8 * i)) & 0xFF));
+}
+
+static void x86_imm(X86Out *o, const X86Opnd *op, int size) { x86_abs(o, op, size); }
+
+/* A relative field (filled in at the end). */
+static void x86_rel(X86Out *o, const X86Opnd *op, int size, bool rip) {
+    x86_field(o, op, size, true, rip);
+    for (int i = 0; i < size; i++) x86_byte(o, 0);
+}
+
+static void x86_emit_prefixes(X86Insn *ins, X86Out *o) {
+    for (int j = 0; j < X86_NPPS; j++) {
+        int c = 0;
+        switch (ins->prefixes[j]) {
+        case X86_P_WAIT: c = 0x9B; break;
+        case X86_P_LOCK: c = 0xF0; break;
+        case X86_P_REPNE: case X86_P_XACQUIRE: case X86_P_BND: c = 0xF2; break;
+        case X86_P_REPE: case X86_P_REP: case X86_P_XRELEASE: c = 0xF3; break;
+        case X86_P_CS: c = 0x2E; break;
+        case X86_P_DS: c = 0x3E; break;
+        case X86_P_ES: c = 0x26; break;
+        case X86_P_FS: c = 0x64; break;
+        case X86_P_GS: c = 0x65; break;
+        case X86_P_SS: c = 0x36; break;
+        case X86_P_A32: case X86_P_ASP: c = 0x67; break;
+        case X86_P_O16: case X86_P_OSP: c = 0x66; break;
+        default: break;
+        }
+        if (c) x86_byte(o, c);
+    }
+}
+
+static void x86_emit_rex(X86Insn *ins, X86Out *o, bool *done) {
+    if ((ins->rex & X86_REX_MASK) && !(ins->rex & (X86_REX_V | X86_REX_EV)) && !*done) {
+        x86_byte(o, (ins->rex & X86_REX_MASK) | X86_REX_P);
+        *done = true;
+    }
+}
+
+static void x86_gencode(X86Insn *ins, const X86Tpl *t, X86Out *o) {
+    const unsigned char *codes = t->code;
+    int opex = 0;
+    int eat = X86_EA_SCALAR;
+    bool rex_done = false;
+    x86_emit_prefixes(ins, o);
+    while (*codes) {
+        unsigned c = *codes++;
+        int op1 = (int)(c & 3) + ((opex & 1) << 2);
+        int op2 = (int)((c >> 3) & 3) + ((opex & 2) << 1);
+        X86Opnd *opx = &ins->op[op1];
+        opex = 0;
+        switch (c) {
+        X86_CASE4(01):
+            x86_emit_rex(ins, o, &rex_done);
+            for (unsigned k = 0; k < c; k++) x86_byte(o, codes[k]);
+            codes += c;
+            break;
+        X86_CASE3(05):
+            opex = (int)c;
+            break;
+        X86_CASE4(010):
+            x86_emit_rex(ins, o, &rex_done);
+            x86_byte(o, *codes++ + (g_x86_reg[opx->basereg].num & 7));
+            break;
+        X86_CASE4(014):
+            break;
+        X86_CASE4(020):
+        X86_CASE4(024):
+            x86_imm(o, opx, 1);
+            break;
+        X86_CASE4(030):
+            x86_imm(o, opx, 2);
+            break;
+        X86_CASE4(034):
+            x86_imm(o, opx, (opx->type & (X86_BITS16 | X86_BITS32)) ? ((opx->type & X86_BITS16) ? 2 : 4) : 4);
+            break;
+        X86_CASE4(040):
+            x86_imm(o, opx, 4);
+            break;
+        X86_CASE4(044):
+            x86_imm(o, opx, ins->addr_size >> 3);
+            break;
+        X86_CASE4(050):
+            x86_rel(o, &ins->op[op1], 1, false);
+            break;
+        X86_CASE4(054):
+            x86_imm(o, opx, 8);
+            break;
+        X86_CASE4(060):
+            x86_rel(o, &ins->op[op1], 2, false);
+            break;
+        X86_CASE4(064):
+            x86_rel(o, &ins->op[op1], (opx->type & (X86_BITS16 | X86_BITS32 | X86_BITS64)) ? ((opx->type & X86_BITS16) ? 2 : 4) : 4, false);
+            break;
+        X86_CASE4(070):
+            x86_rel(o, &ins->op[op1], 4, false);
+            break;
+        X86_CASE4(074):
+            x86_fail(o, "a far address");
+        case 0171: {
+            unsigned cc = *codes++;
+            op2 = (op2 & ~3) | ((cc >> 3) & 3);
+            int r = g_x86_reg[ins->op[op2].basereg].num;
+            x86_byte(o, (int)((cc & ~070u) | (unsigned)((r & 7) << 3)));
+            break;
+        }
+        case 0172: {
+            int mask = ins->prefixes[X86_PPS_REX] == X86_P_EVEX ? 7 : 15;
+            unsigned cc = *codes++;
+            X86Opnd *reg = &ins->op[cc >> 3], *imm = &ins->op[cc & 7];
+            if (imm->symbol) x86_fail(o, "non-absolute expression not permitted as an argument");
+            int r = g_x86_reg[reg->basereg].num;
+            x86_byte(o, (r << 4) | ((r & 0x10) >> 1) | (int)(imm->offset & mask));
+            break;
+        }
+        case 0173: {
+            unsigned cc = *codes++;
+            int r = g_x86_reg[ins->op[cc >> 4].basereg].num;
+            x86_byte(o, (r << 4) | ((r & 0x10) >> 1) | (int)(cc & 15));
+            break;
+        }
+        X86_CASE4(0174): {
+            int r = g_x86_reg[opx->basereg].num;
+            x86_byte(o, (r << 4) | ((r & 0x10) >> 1));
+            break;
+        }
+        X86_CASE4(0254):
+            x86_imm(o, opx, 4);
+            break;
+        X86_CASE4(0240):
+        case 0250: {
+            codes += 3;
+            ins->evex_p[2] |= (unsigned char)x86_op_evexflags(&ins->op[0], X86_EVEX_P2Z | X86_EVEX_P2AAA, 2);
+            ins->evex_p[2] ^= X86_EVEX_P2VP;
+            x86_byte(o, 0x62);
+            x86_byte(o, ((((ins->rex & 7) << 5) | (ins->evex_p[0] & (X86_EVEX_P0X | X86_EVEX_P0RP))) ^ 0xf0) | (ins->vex_cm & 0x0f));
+            x86_byte(o, ((ins->rex & X86_REX_W) << (7 - 3)) | ((~ins->vexreg & 15) << 3) | (1 << 2) | (ins->vex_wlp & 3));
+            x86_byte(o, ins->evex_p[2]);
+            break;
+        }
+        X86_CASE4(0260):
+        case 0270:
+            codes += 2;
+            if (ins->vex_cm != 1 || (ins->rex & (X86_REX_W | X86_REX_X | X86_REX_B)) || ins->prefixes[X86_PPS_REX] == X86_P_VEX3) {
+                x86_byte(o, (ins->vex_cm >> 6) ? 0x8f : 0xc4);
+                x86_byte(o, (ins->vex_cm & 31) | ((~ins->rex & 7) << 5));
+                x86_byte(o, ((ins->rex & X86_REX_W) << (7 - 3)) | ((~ins->vexreg & 15) << 3) | (ins->vex_wlp & 07));
+            } else {
+                x86_byte(o, 0xc5);
+                x86_byte(o, ((~ins->rex & X86_REX_R) << (7 - 2)) | ((~ins->vexreg & 15) << 3) | (ins->vex_wlp & 07));
+            }
+            break;
+        X86_CASE3(0271):
+            break;
+        X86_CASE4(0274):
+            if (!opx->symbol) x86_byte(o, (int)(opx->offset & 0xFF));
+            else x86_imm(o, opx, 1);
+            break;
+        X86_CASE4(0300):
+            break;
+        case 0310:
+            break;
+        case 0311:
+            if (ins->prefixes[X86_PPS_ASIZE] != X86_P_A32) x86_byte(o, 0x67);
+            break;
+        case 0312:
+        case 0313:
+            break;
+        X86_CASE4(0314):
+            break;
+        case 0320:
+        case 0321:
+        case 0322:
+        case 0323:
+            break;
+        case 0324:
+            ins->rex |= X86_REX_W;
+            break;
+        case 0325:
+        case 0326:
+        case 0331:
+            break;
+        case 0332:
+        case 0333:
+            x86_byte(o, (int)(c - 0332 + 0xF2));
+            break;
+        case 0334:
+            if (ins->rex & X86_REX_R) x86_byte(o, 0xF0);
+            ins->rex &= ~(X86_REX_L | X86_REX_R);
+            break;
+        case 0335:
+        case 0336:
+        case 0337:
+        case 0340:
+        case 0341:
+        case 0360:
+            break;
+        case 0361:
+            x86_byte(o, 0x66);
+            break;
+        case 0364:
+        case 0365:
+            break;
+        case 0366:
+        case 0367:
+            x86_byte(o, (int)(c - 0366 + 0x66));
+            break;
+        X86_CASE3(0370):
+            break;
+        case 0373:
+            x86_byte(o, 5);
+            break;
+        case 0374:
+            eat = X86_EA_XMMVSIB;
+            break;
+        case 0375:
+            eat = X86_EA_YMMVSIB;
+            break;
+        case 0376:
+            eat = X86_EA_ZMMVSIB;
+            break;
+        default: {
+            X86Ea ea;
+            memset(&ea, 0, sizeof ea);
+            int rfield;
+            uint64_t rflags;
+            X86Opnd *opy = &ins->op[op2];
+            if (c <= 0177) {
+                rflags = g_x86_reg[opx->basereg].flags;
+                rfield = g_x86_reg[opx->basereg].num;
+            } else {
+                rflags = 0;
+                rfield = (int)(c & 7);
+            }
+            if (!x86_process_ea(opy, &ea, rfield, rflags, ins, eat, o)) x86_fail(o, "invalid effective address");
+            x86_byte(o, ea.modrm);
+            if (ea.sib_present) x86_byte(o, ea.sib);
+            if (ea.bytes) {
+                if (ea.disp8) {
+                    x86_byte(o, ea.disp8 & 0xFF);
+                } else if (ea.rip) {
+                    x86_rel(o, &ins->op[op2], ea.bytes, true);
+                } else {
+                    x86_abs(o, opy, ea.bytes);
+                }
+            }
+            break;
+        }
+        }
+    }
+}
+
+/* The instruction (as x86_parse read it) encoded into o (its relative
+ * fields left 0): NULL, or why not ("": NASM's table has no such
+ * instruction). */
+static const char *x86_encode_core(X86Insn *ins, X86Out *o) {
+    x86_add_asp(ins);
+    if (ins->prefixes[X86_PPS_ASIZE] < 0) return "impossible combination of address sizes";
+    const X86Tpl *t;
+    int m = x86_find_match(ins, ins->mnemonic, o, &t);
+    if (m < 0) return "";
+    if (m != X86_MOK_GOOD) return x86_match_error(m);
+    int64_t length = x86_size(ins, t, o);
+    if (length < 0) return "invalid operands";
+    x86_gencode(ins, t, o);
+    if (o->failed) return o->failed;
+    if ((int64_t)o->n != length) return "the encoding is not its size";
+    return NULL;
+}
+
+/* The instruction (as x86_parse read it) encoded at addr; false (why) when
+ * it cannot be. */
+static bool x86_encode_insn(AsmEncoder *enc, X86Insn *ins, int64_t addr, AsmBytes *out, const char **why,
+                            const char *text) {
+    static char msg[240];
+    X86Out o;
+    memset(&o, 0, sizeof o);
+    o.enc = enc;
+    o.addr = addr;
+    const char *bad = x86_encode_core(ins, &o);
+    if (bad) {
+        if (!*bad) snprintf(msg, sizeof msg, "the native encoder has no %s (%s)", ins->mnemonic, text);
+        else snprintf(msg, sizeof msg, "%s (%s)", bad, text);
+        *why = msg;
+        return false;
+    }
+    for (int r = 0; r < o.nfld; r++) {
+        X86Field *f = &o.fld[r];
+        if (!f->rel) continue;
+        bool known;
+        int64_t target = x86_value(&o, f->op, &known);
+        int64_t disp = target - (addr + (int64_t)o.n);
+        if (f->size == 1 && known && f->op->symbol && (disp < -128 || disp > 127)) {
+            snprintf(msg, sizeof msg, "short jump is out of range (%s)", text);
+            *why = msg;
+            return false;
+        }
+        for (int i = 0; i < f->size; i++) o.b[f->at + i] = (unsigned char)(((uint64_t)disp >> (8 * i)) & 0xFF);
+    }
+    out->n = 0;
+    ab_put(out, o.b, o.n);
+    return true;
+}
+
+/* The mnemonics the hand-written cases encode (others go to the table). */
+static bool asm_hand_mnemonic(const char *m) {
+    static const char *const names[] = {
+        "ret", "syscall", "cqo", "cdq", "cdqe", "nop", "int3", "hlt", "leave", "ud2", "cld", "std", "pause", "mfence",
+        "lfence", "sfence", "rdtsc", "cpuid", "movsb", "movsq", "stosb", "stosq", "lodsb", "cmpsb", "scasb", "jmp",
+        "call", "loop", "jrcxz", "add", "or", "adc", "sbb", "and", "sub", "xor", "cmp", "mov", "test", "lea", "inc",
+        "dec", "not", "neg", "mul", "imul", "div", "idiv", "rol", "ror", "rcl", "rcr", "shl", "sal", "shr", "sar",
+        "movzx", "movsx", "movsxd", "push", "pop", "xchg", "cmpxchg", "xadd", "movq", "movd", "movsd", "movss",
+        "movapd", "movaps", "movupd", "movups", "addsd", "subsd", "mulsd", "divsd", "sqrtsd", "minsd", "maxsd",
+        "addss", "subss", "mulss", "divss", "ucomisd", "comisd", "xorpd", "andpd", "orpd", "andnpd", "xorps",
+        "andps", "cvtsd2ss", "cvtss2sd", "unpcklpd", "cvtsi2sd", "cvtsi2ss", "cvttsd2si", "cvtsd2si", "cvttss2si",
+        "cvtss2si", "bswap", "bt", "bts", "btr", "btc", "bsf", "bsr", "popcnt", "lzcnt", "tzcnt"};
+    static StrMap set;
+    if (!set.cap) for (size_t i = 0; i < ARRAY_LEN(names); i++) strmap_set(&set, names[i], (void *)1);
+    if (strmap_get(&set, m)) return true;
+    if (m[0] == 'j' && asm_condition(m + 1) >= 0) return true;
+    if (!strncmp(m, "set", 3) && asm_condition(m + 3) >= 0) return true;
+    if (!strncmp(m, "cmov", 4) && asm_condition(m + 4) >= 0) return true;
+    return false;
+}
+
+/* An instruction for the table encoder: its operands as NASM reads them,
+ * and the labels in them where the relocations look for them. */
+static void asm_read_table_item(AsmItem *item, const char *line, AsmEqus *equs) {
+    X86Insn *x = (X86Insn *)xmalloc(sizeof *x);
+    if (!x86_parse(line, x, equs, item->scope, item->default_rel)) {
+        free(x);
+        own_asm_fail("cannot read %s", line);
+    }
+    item->x86 = x;
+    item->table = true;
+    memcpy(item->mnemonic, x->mnemonic, sizeof item->mnemonic);
+    memset(item->ops, 0, sizeof item->ops);
+    item->nops = 0;
+    for (int k = 0; k < x->nops; k++) {
+        if (k >= 3) {
+            if (x->op[k].symbol) own_asm_fail("a label in operand %d of %s", k + 1, line);
+            continue;
+        }
+        AsmOp *op = &item->ops[k];
+        op->base = op->index = -1;
+        op->scale = 1;
+        op->kind = x86_is_class(X86_MEMORY, x->op[k].type) ? 'm' : x86_is_class(X86_REGISTER, x->op[k].type) ? 'R' : 'i';
+        op->symbol = x->op[k].symbol;
+        op->disp = x->op[k].offset;
+        op->rip = x86_is_class(X86_IP_REL, x->op[k].type);
+        item->nops = k + 1;
+    }
+}
+
+static AsmBytes asm_encode_table(AsmEncoder *enc, AsmItem *item, int64_t addr) {
+    if (!item->x86) {
+        CBuf line = {0};
+        cbuf_puts(&line, "");
+        for (int i = 0; i < item->nprefixes; i++) {
+            cbuf_puts(&line, item->prefixes[i]);
+            cbuf_puts(&line, " ");
+        }
+        cbuf_puts(&line, item->text);
+        X86Insn *x = (X86Insn *)xmalloc(sizeof *x);
+        bool ok = x86_parse(line.data, x, enc->equs, item->scope, item->default_rel);
+        free(line.data);
+        if (!ok) {
+            free(x);
+            own_asm_fail("cannot read %s", item->text);
+        }
+        item->x86 = x;
+    }
+    X86Insn ins = *item->x86;
+    ins.long_jump = item->long_jump;
+    AsmBytes out = {{0}, 0};
+    const char *why = NULL;
+    if (!x86_encode_insn(enc, &ins, addr, &out, &why, item->text)) own_asm_fail("%s", why);
+    return out;
+}
+
+static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     AsmBytes out = {{0}, 0};
     const char *m = item->mnemonic;
     AsmOp *ops = item->ops;
@@ -34701,7 +44990,8 @@ static AsmBytes asm_encode_native(AsmEncoder *enc, AsmItem *item, int64_t addr) 
             return out;
         }
         if (src->kind == 'x' && dst->kind == 'm') {
-            ASM_EMIT("\x0f\xd6", src->reg, dst, false, NULL, NULL, "\x66", NULL);
+            if (q) ASM_EMIT("\x0f\xd6", src->reg, dst, false, NULL, NULL, "\x66", NULL);
+            else ASM_EMIT("\x0f\x7e", src->reg, dst, false, NULL, NULL, "\x66", NULL);
             return out;
         }
         own_asm_fail("%s", item->text);
@@ -34776,6 +45066,24 @@ static AsmBytes asm_encode_native(AsmEncoder *enc, AsmItem *item, int64_t addr) 
         return out;
     }
     own_asm_fail("the native encoder has no %s (%s)", m, item->text);
+}
+
+/* An instruction encoded at addr: by the hand-written cases above when they
+ * cover it (the instructions the compilers write), else as NASM encodes it
+ * from its instruction table. */
+static AsmBytes asm_encode_native(AsmEncoder *enc, AsmItem *item, int64_t addr) {
+    if (item->table) return asm_encode_table(enc, item, addr);
+    jmp_buf guard;
+    jmp_buf *outer = g_own_asm_fail;
+    g_own_asm_fail = &guard;
+    if (setjmp(guard) == 0) {
+        AsmBytes out = asm_encode_hand(enc, item, addr);
+        g_own_asm_fail = outer;
+        return out;
+    }
+    g_own_asm_fail = outer;
+    item->table = true;
+    return asm_encode_table(enc, item, addr);
 }
 
 /* ---- keystone ---- */
@@ -34935,8 +45243,21 @@ static void asm_data_bytes(AsmItem *item, StrMap *symbols, CBuf *out) {
 typedef struct {
     CBuf text, data;
     int64_t bss_size, text_addr, data_addr, bss_addr;
+    int64_t data_off;       /* .data's offset in the file */
     StrMap symbols;
 } AsmLayout;
+
+/* --small: the code right after the ELF headers, .data right after the code
+ * in the file (mapped at the next page, at the same offset in it). */
+static bool g_asm_small = false;
+
+/* The largest alignment in a section (16 at least). */
+static int64_t asm_section_align(AsmItemVec *items) {
+    int64_t align = 16;
+    for (size_t i = 0; i < items->len; i++)
+        if (items->data[i].kind == 'a' && items->data[i].amount > align) align = items->data[i].amount;
+    return align;
+}
 
 static int64_t asm_place_text(AsmItemVec *items, int64_t text_addr, int64_t *sizes, StrMap *symbols) {
     int64_t addr = text_addr;
@@ -34987,6 +45308,12 @@ static void asm_place_data(AsmModule *mod, int64_t start, StrMap *symbols, int64
  * `size_of` gives an instruction's final size. */
 typedef int64_t (*AsmSizeFn)(AsmItem *item, void *ctx);
 
+/* A jump whose size its operand says (short, near, strict): not one the
+ * passes size. */
+static bool asm_jump_size_fixed(const AsmItem *item) {
+    return item->x86 && item->x86->nops && (item->x86->op[0].type & (X86_SHORT | X86_NEAR | X86_FAR | X86_STRICT));
+}
+
 static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_of, void *ctx, int64_t text_addr) {
     AsmItemVec *items = &mod->text;
     StrMap defined_at;
@@ -35007,7 +45334,7 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
         AsmItem *item = &items->data[i];
         if (item->kind != 'i') continue;
         if (asm_is_jump(item->mnemonic) && item->nops && item->ops[0].kind == 'i' && item->ops[0].symbol
-            && strmap_has(&defined_at, item->ops[0].symbol) && !item->long_jump) {
+            && strmap_has(&defined_at, item->ops[0].symbol) && !item->long_jump && !asm_jump_size_fixed(item)) {
             is_jump[i] = true;
             sizes[i] = 2;
             continue;
@@ -35163,13 +45490,17 @@ static int64_t g_asm_flat_addr = -1;
 static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
     memset(out, 0, sizeof *out);
     strmap_init(&out->symbols);
-    AsmEncoder enc = {&out->symbols, NULL};
+    AsmEncoder enc = {&out->symbols, NULL, &mod->equs};
     AsmItemVec *items = &mod->text;
     int64_t header_size = 64 + 56 * 3;
     /* .text after the headers, at a 64-byte boundary: the code sits on the
      * cache lines (and 32-byte fetch windows) as ld's page-aligned .text
      * has it */
     int64_t text_addr = g_asm_flat_addr >= 0 ? g_asm_flat_addr : ELF_BASE + ((header_size + 63) & ~63);
+    if (g_asm_small && g_asm_flat_addr < 0) {
+        int64_t align = asm_section_align(items);
+        text_addr = (ELF_BASE + header_size + align - 1) & ~(align - 1);
+    }
     int64_t *sizes = (int64_t *)calloc(items->len + 1, sizeof(int64_t));
     int64_t bss_start, bss_end;
     if (!keystone) {
@@ -35212,8 +45543,15 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         if (!settled) own_asm_fail("the layout does not settle");
     }
     int64_t text_end = asm_place_text(items, text_addr, sizes, &out->symbols);
-    asm_place_data(mod, ((text_end + ELF_PAGE - 1) & ~(int64_t)(ELF_PAGE - 1)) + ELF_PAGE, &out->symbols, &bss_start,
-                   &bss_end);
+    int64_t data_addr = ((text_end + ELF_PAGE - 1) & ~(int64_t)(ELF_PAGE - 1)) + ELF_PAGE;
+    out->data_off = data_addr - ELF_BASE - ELF_PAGE;
+    if (g_asm_small) {
+        int64_t align = asm_section_align(&mod->data);
+        out->data_off = (text_end - ELF_BASE + align - 1) & ~(align - 1);
+        data_addr = ((ELF_BASE + out->data_off + ELF_PAGE - 1) & ~(int64_t)(ELF_PAGE - 1))
+                    + (out->data_off & (ELF_PAGE - 1));
+    }
+    asm_place_data(mod, data_addr, &out->symbols, &bss_start, &bss_end);
     /* Final encoding. */
     cbuf_puts(&out->text, "");
     out->text.len = 0;
@@ -35239,7 +45577,7 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         }
     }
     free(sizes);
-    int64_t data_addr = ((text_addr + (int64_t)out->text.len + ELF_PAGE - 1) & ~(int64_t)(ELF_PAGE - 1)) + ELF_PAGE;
+    if (text_addr + (int64_t)out->text.len != text_end) own_asm_fail("the code changed size");
     asm_place_data(mod, data_addr, &out->symbols, &bss_start, &bss_end);
     cbuf_puts(&out->data, "");
     out->data.len = 0;
@@ -35256,12 +45594,6 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
         } else if (item->kind == 's') {
             for (int64_t k = 0; k < item->amount; k++) cbuf_putn(&out->data, "", 1);
         }
-    }
-    for (size_t i = 0; i < mod->globals.len; i++) {
-        const char *name = mod->globals.data[i];
-        bool ext = false;
-        for (size_t k = 0; k < mod->externs.len; k++) if (!strcmp(mod->externs.data[k], name)) ext = true;
-        if (asm_get_symbol(&out->symbols, name) < 0 && !ext) own_asm_fail("global %s is not defined", name);
     }
     for (size_t i = 0; i < items->len; i++) {
         AsmItem *item = &items->data[i];
@@ -35301,7 +45633,7 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
     if (entry_addr < 0) own_asm_fail("no %s", entry);
     int64_t text_off = layout->text_addr - ELF_BASE;
     int64_t text_end = text_off + (int64_t)layout->text.len;
-    int64_t data_off = layout->data_addr - ELF_BASE - ELF_PAGE;
+    int64_t data_off = layout->data_off;
     if (data_off < text_end) own_asm_fail("layout overlap");
     size_t total = (size_t)data_off + layout->data.len;
     char *buf = (char *)calloc(total + 1, 1);
@@ -35446,7 +45778,7 @@ static bool own_asm_write_out(const char *path, const CBuf *image, bool exec, co
 
 /* Build output from asm_text with the own assembler; false (why set) when
  * it cannot (the caller uses nasm and ld). */
-static bool own_asm_build(const char *asm_text, const char *output, bool keystone, bool strip, const char **why) {
+static bool own_asm_build(const char *asm_text, const char *output, bool keystone, int strip, const char **why) {
     jmp_buf guard;
     jmp_buf *outer = g_own_asm_fail;
     g_own_asm_fail = &guard;
@@ -35454,14 +45786,17 @@ static bool own_asm_build(const char *asm_text, const char *output, bool keyston
     static AsmLayout layout;
     static CBuf image;
     if (setjmp(guard) != 0) {
+        g_asm_small = false;
         g_own_asm_fail = outer;
         *why = g_own_asm_why;
         return false;
     }
     asm_parse_module(asm_text, &mod);
+    g_asm_small = strip == 2;
     asm_assemble(&mod, keystone, &layout);
+    g_asm_small = false;
     memset(&image, 0, sizeof image);
-    asm_write_elf(&layout, "_start", strip, &image);
+    asm_write_elf(&layout, "_start", strip != 0, &image);
     g_own_asm_fail = outer;
     if (!own_asm_write_out(output, &image, true, why)) return false;
     free(image.data);
@@ -35660,7 +45995,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
     strmap_init(&obj->label_offset);
     StrMap text_labels;
     strmap_init(&text_labels);
-    AsmEncoder enc = {&text_labels, NULL};
+    AsmEncoder enc = {&text_labels, NULL, &mod->equs};
     AsmItemVec *items = &mod->text;
     asm_object_place(obj, &mod->data, 2, NULL, &text_labels);
     asm_object_place(obj, &mod->bss, 3, NULL, &text_labels);
@@ -35719,10 +46054,7 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         }
     }
     obj->bss_size = asm_object_place(obj, &mod->bss, 3, NULL, &text_labels);
-    for (size_t i = 0; i < mod->globals.len; i++) {
-        const char *name = mod->globals.data[i];
-        if (!asm_label_section(obj, name) && !asm_is_extern(mod, name)) own_asm_fail("global %s is not defined", name);
-    }
+    /* (a global never defined is left out, as NASM leaves it) */
     strmap_free(&text_labels);
 }
 
@@ -35858,9 +46190,11 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
         le_put(image, (uint64_t)(off), 8); le_put(image, (uint64_t)(size), 8); le_put(image, link, 4); \
         le_put(image, (uint64_t)(info), 4); le_put(image, align, 8); le_put(image, entsize, 8); \
     } while (0)
-    OBJ_SECTION(name_off[0], 1, 6, off_text, obj->text.len, 0, 0, 16, 0);
-    OBJ_SECTION(name_off[1], 1, 3, off_data, obj->data.len, 0, 0, 16, 0);
-    OBJ_SECTION(name_off[2], 8, 3, off_data + obj->data.len, obj->bss_size, 0, 0, 16, 0);
+    /* (a section's alignment its largest align or alignb, as nasm raises it) */
+    OBJ_SECTION(name_off[0], 1, 6, off_text, obj->text.len, 0, 0, (uint64_t)asm_section_align(&obj->mod->text), 0);
+    OBJ_SECTION(name_off[1], 1, 3, off_data, obj->data.len, 0, 0, (uint64_t)asm_section_align(&obj->mod->data), 0);
+    OBJ_SECTION(name_off[2], 8, 3, off_data + obj->data.len, obj->bss_size, 0, 0,
+                (uint64_t)asm_section_align(&obj->mod->bss), 0);
     OBJ_SECTION(name_off[3], 4, 0x40, off_rt, rela[1].len, 7, 1, 8, 24);
     OBJ_SECTION(name_off[4], 4, 0x40, off_rd, rela[2].len, 7, 2, 8, 24);
     OBJ_SECTION(name_off[5], 1, 0, off_shstr, 0, 0, 0, 1, 0);
@@ -36377,6 +46711,41 @@ static char *read_text_file(const char *path) {
     fclose(f);
     return buf;
 }
+
+/* L2_ASM_PROBE=FILE (a testing switch): each line of FILE, an instruction,
+ * encoded at address 0 by the own assembler, printed as hex (or
+ * "error: WHY"), one line each. */
+static int own_asm_probe(const char *path) {
+    char *text = read_text_file(path);
+    if (!text) {
+        fprintf(stderr, "cannot read %s\n", path);
+        return 1;
+    }
+    AsmEqus equs = {0};
+    StrMap symbols;
+    strmap_init(&symbols);
+    AsmEncoder enc = {&symbols, NULL, &equs};
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char *trimmed = asm_trim(line, strlen(line));
+        jmp_buf guard;
+        jmp_buf *outer = g_own_asm_fail;
+        g_own_asm_fail = &guard;
+        if (setjmp(guard) == 0) {
+            AsmItem item = asm_parse_instruction(trimmed, &equs, "", false);
+            AsmBytes b = asm_encode_native(&enc, &item, 0);
+            for (size_t i = 0; i < b.n; i++) printf("%02x", b.b[i]);
+            printf("\n");
+        } else {
+            printf("error: %s\n", g_own_asm_why);
+        }
+        g_own_asm_fail = outer;
+        free(trimmed);
+    }
+    free(text);
+    return 0;
+}
+
 
 static bool file_exists(const char *path) {
     return access(path, R_OK) == 0;
@@ -50797,11 +61166,12 @@ static const char l2c_help_text[] =
     "  --ir-report           -O3: say for each word whether it went through the SSA\n"
     "                        form, or why not (l2c only)\n"
     "  --backend {nasm,keystone,native}\n"
-    "                        how the assembly becomes an executable: nasm and ld\n"
-    "                        (the default), or the own assembler and ELF writer\n"
-    "                        with keystone or the native encoder (L2_BACKEND sets\n"
-    "                        the default; programs with externs or libraries use\n"
-    "                        nasm and ld)\n"
+    "                        how the assembly becomes an executable: the own\n"
+    "                        assembler with the native encoder (the default) or\n"
+    "                        keystone, then its own ELF writer (ld links an\n"
+    "                        object of it for programs with externs or\n"
+    "                        libraries), or nasm and ld (L2_BACKEND sets the\n"
+    "                        default; --debug builds use nasm)\n"
     "  --emit-ir             print the op lists of the program's own definitions,\n"
     "                        as parsed, and exit\n"
     "  --emit-tokens         print the tokens of the source file (LINE:COLUMN\n"
@@ -51182,6 +61552,7 @@ static void cli_sidecar_libs(const char *source, StrVec *libs) {
 }
 
 int l2_cli(int argc, char **argv) {
+    if (getenv("L2_ASM_PROBE")) return own_asm_probe(getenv("L2_ASM_PROBE"));
     if (g_l2c_program) ct_fault_handler_install();
     const char *backend_flag = NULL;
     StrVec inputs;
@@ -52258,7 +62629,8 @@ have_asm:
      * a program that needs no linker becomes an executable directly, any
      * other an object that ld links. */
     const char *backend = backend_flag ? backend_flag : getenv("L2_BACKEND");
-    if (!backend || !*backend) backend = "nasm";
+    bool backend_chosen = backend && *backend;
+    if (!backend_chosen) backend = "native";
     if (strcmp(backend, "nasm") && strcmp(backend, "keystone") && strcmp(backend, "native")) {
         fprintf(stderr, "[error] unknown backend '%s' (nasm, keystone or native)\n", backend);
         return 1;
@@ -52289,12 +62661,31 @@ have_asm:
                 mkdir_parents(dir);
                 free(dir);
             }
+            /* (up to date: the same assembly built the same way, and the
+             * output newer than it) */
+            char *own_stamp = str_printf("own %s strip=%d\n", backend, g_link_strip);
+            char *recorded = force || asm_changed ? NULL : read_text_file(stamp_path);
+            bool current = recorded && !strcmp(recorded, own_stamp) && access(output, F_OK) == 0
+                && !mtime_before(output, asm_path);
+            free(recorded);
             const char *why = NULL;
-            if (own_asm_build(asm_text, output, strcmp(backend, "keystone") == 0, g_link_strip != 0, &why)) {
+            if (current) {
+                free(own_stamp);
+                if (verbose >= 1) fprintf(stderr, "[v1] total: %.2fms\n", cli_now_ms() - t_start);
+                printf("[info] %s is up to date\n", output);
+                return cli_run_built(output, run_after, dbg_after, program_argc, program_argv,
+                                     ct_run_main ? ct_run_exit_code : 0);
+            }
+            if (own_asm_build(asm_text, output, strcmp(backend, "keystone") == 0, g_link_strip, &why)) {
+                write_file_if_changed(stamp_path, own_stamp, true);
+                free(own_stamp);
+                CLI_PHASE("assemble and write (own backend)");
+                if (verbose >= 1) fprintf(stderr, "[v1] total: %.2fms\n", cli_now_ms() - t_start);
                 printf("[info] built %s\n", output);
                 return cli_run_built(output, run_after, dbg_after, program_argc, program_argv,
                                      ct_run_main ? ct_run_exit_code : 0);
             }
+            free(own_stamp);
             if (!strstr(why, "extern")) own_reason = why;
         }
         own_try_object = own_reason == NULL;
@@ -52305,7 +62696,7 @@ have_asm:
         if (own_asm_object(asm_text, obj_path, strcmp(backend, "keystone") == 0, &why)) own_object = true;
         else own_reason = why;
     }
-    if (own_reason) printf("[info] backend %s: %s; using nasm\n", backend, own_reason);
+    if (own_reason && backend_chosen) printf("[info] backend %s: %s; using nasm\n", backend, own_reason);
     bool need_nasm = !own_object && (force || asm_changed || access(obj_path, F_OK) != 0 || mtime_before(obj_path, asm_path));
     if (need_nasm && (debug || strcmp(artifact, "exe") != 0 || !run_nasm_parallel(asm_path, obj_path, asm_text)))
         run_nasm(asm_path, obj_path, debug);

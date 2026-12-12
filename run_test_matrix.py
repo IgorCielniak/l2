@@ -115,10 +115,12 @@ class TestMatrix:
             ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
             ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
             ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
+            # (the own assembler is l2c's default: nasm and ld when asked for)
+            ("l2c nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c"]),
             # -O3: the words that call nothing through the SSA form (l2c only).
             ("l2c -O3 runtime suite", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3"]),
-            ("l2c -O3 native backend", ["env", "L2_BACKEND=native", self.python, "test.py", "--compiler", "build/l2c",
-                                        "--flags=-O3"]),
+            ("l2c -O3 nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c",
+                                      "--flags=-O3"]),
             # (no automatic inlining under --leak-check: the words call each other)
             ("l2c -O3 leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3", "--leak-check"]),
             # The corpus through tools/l2test.sl, the runner written in L2.

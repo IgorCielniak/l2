@@ -24618,6 +24618,36 @@ static void ir_store_dest(IrLower *L, int v, const char *reg) {
     if (ir_has_loc(L, v) && L->loc[v] >= IR_SLOT) ir_emitf(L, "    mov [rsp + %d], %s", 8 * (L->loc[v] - IR_SLOT), reg);
 }
 
+/* d = x * k in two one-cycle steps, not imul's three cycles: k = c * c2
+ * (lea, lea), c * 2^n (lea, shl) or 1 + s * c (lea, then x + d*s, d not
+ * x), c being 3, 5 or 9 and s 2, 4 or 8; false (nothing made) for another
+ * k. */
+static bool ir_emit_mul_steps(IrLower *L, const char *d, const char *x, int64_t k) {
+    for (int i = 0; i < 3; i++) {
+        int64_t c = i == 0 ? 3 : i == 1 ? 5 : 9;
+        if (k <= c || k % c != 0) continue;
+        int64_t r = k / c;
+        int n = 0;
+        while (n < 6 && ((int64_t)1 << n) < r) n++;
+        if (r != 3 && r != 5 && r != 9 && ((int64_t)1 << n) != r) continue;
+        ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, x, (long long)(c - 1));
+        if (r == 3 || r == 5 || r == 9) ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, d, d, (long long)(r - 1));
+        else ir_emitf(L, "    shl %s, %d", d, n);
+        return true;
+    }
+    if (strcmp(d, x) == 0) return false;
+    for (int i = 0; i < 3; i++) {
+        int64_t c = i == 0 ? 3 : i == 1 ? 5 : 9;
+        for (int64_t sc = 2; sc <= 8; sc *= 2) {
+            if (k != 1 + sc * c) continue;
+            ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, x, (long long)(c - 1));
+            ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, d, (long long)sc);
+            return true;
+        }
+    }
+    return false;
+}
+
 static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, const char *index_scratch);
 static void ir_emit_binary(IrLower *L, int v) {
     IrValue *val = &L->b->values.data[v];
@@ -24689,6 +24719,10 @@ static void ir_emit_binary(IrLower *L, int v) {
         if (k == 2) ir_emitf(L, "    lea %s, [%s + %s]", d, x, x);
         else if (k == 4 || k == 8) ir_emitf(L, "    lea %s, [%s*%lld]", d, x, (long long)k);
         else ir_emitf(L, "    lea %s, [%s + %s*%lld]", d, x, x, (long long)(k - 1));
+    } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k) && !ir_is_const(L->b, a, NULL)
+               && L->loc[a] >= 0 && L->loc[a] < IR_SLOT && !ir_pass_off("ir_mul_steps")
+               && ir_emit_mul_steps(L, d, ir_regs[L->loc[a]], k)) {
+        /* (made: two one-cycle steps) */
     } else if (val->kind == IRK_MUL && ir_is_const(L->b, c, &k) && ir_imm32(k)) {
         char *s = ir_src(L, a, "r15");
         ir_emitf(L, "    imul %s, %s, %lld", d, s, (long long)k);
@@ -25024,7 +25058,8 @@ static void ir_emit_div(IrLower *L, int v) {
                 ir_emitf(L, "    shr rax, 63");
                 ir_emitf(L, "    add rdx, rax");
             }
-            if (mod) ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
+            if (mod && (ir_pass_off("ir_mul_steps") || !ir_emit_mul_steps(L, "rax", "rdx", k)))
+                ir_emitf(L, "    imul rax, rdx, %lld", (long long)k);
             else q = "rdx";
         }
         if (q && !mod) {

@@ -1,7 +1,8 @@
 import stdlib.sl
 
 # Products by 2, 3, 4, 5, 8 and 9 in the SSA form (-O3) are lea, and with
-# a constant added after them one lea (x + x*2 + k); others stay imul.
+# a constant added after them one lea (x + x*2 + k); others take two steps
+# (ir_mul_steps.sl) or imul.
 
 #mul_add [* | x] -> [* | y]
 word mul_add

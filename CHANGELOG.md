@@ -588,6 +588,11 @@ numbers: a build is the commit it comes from, which both compilers print with
   `selfhost/l2s.sl` (`ct-builtin` among them) now go through the SSA form as in l2c,
   whose `--ir-report` lines for them l2s's now equal; 1,833 of l2s.sl's 1,841 words are
   the same code from both compilers at `-O3`.
+- `-O3` multiplies by a constant in two one-cycle steps where it can, as GCC does:
+  `x * 13` is `lea t, [x + x*2]` then `lea t, [x + t*4]`, and `x * 6` is `lea` then
+  `shl`, not `imul`'s three cycles. A remainder by such a constant (`% 13`) makes its
+  quotient times the divisor the same way. `tools/bench/runtime/arith.sl` runs in
+  0.179 s instead of 0.194 s (GCC -O2: 0.170 s). `L2_IR_OFF=ir_mul_steps` turns it off.
 - l2s fills memory with `rep stosb` (its `fill-bytes` set one byte per loop): its
   `-O3` compile of itself takes 21 s instead of 28 s.
 

@@ -11487,6 +11487,54 @@ word ir_store_dest
     end
 end
 
+word ir_emit_mul_steps
+    0 0 0 0 0 0 0
+    with L d x k i c r n i_2 c_2 sc in
+        i 0 !
+        while i @ 3 < do
+            c i @ 0 == if 3 else i @ 1 == if 5 else 9 end end !
+            k @ c @ <= if 1 else k @ c @ % 0 != end if
+                i dup @ 1 + ! continue
+            end
+            r k @ c @ / !
+            n 0 !
+            while n @ 6 < if 1 n @ shl r @ < else 0 end do
+                n dup @ 1 + !
+            end
+            r @ 3 != if r @ 5 != else 0 end if r @ 9 != else 0 end if 1 n @ shl r @ != else 0 end if
+                i dup @ 1 + ! continue
+            end
+            L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append x @ tx-cstr " + " tx-append x @ tx-cstr "*" tx-append c @ 1 - tx-int "]" tx-append tx-string c-emit_line
+            r @ 3 == if 1 else r @ 5 == end if 1 else r @ 9 == end if
+                L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append d @ tx-cstr " + " tx-append d @ tx-cstr "*" tx-append r @ 1 - tx-int "]" tx-append tx-string c-emit_line
+            else
+                L @ 8 + @ tx-begin "    shl " tx-append d @ tx-cstr ", " tx-append n @ tx-int tx-string c-emit_line
+            end
+            1 ret
+            i dup @ 1 + !
+        end
+        d @ x @ c-strcmp 0 == if
+            0 ret
+        end
+        i_2 0 !
+        while i_2 @ 3 < do
+            c_2 i_2 @ 0 == if 3 else i_2 @ 1 == if 5 else 9 end end !
+            sc 2 !
+            while sc @ 8 <= do
+                k @ 1 sc @ c_2 @ * + != if
+                    sc dup @ 2 * ! continue
+                end
+                L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append x @ tx-cstr " + " tx-append x @ tx-cstr "*" tx-append c_2 @ 1 - tx-int "]" tx-append tx-string c-emit_line
+                L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append x @ tx-cstr " + " tx-append d @ tx-cstr "*" tx-append sc @ tx-int "]" tx-append tx-string c-emit_line
+                1 ret
+                sc dup @ 2 * !
+            end
+            i_2 dup @ 1 + !
+        end
+        0 ret
+    end
+end
+
 word ir_emit_binary
     31 for 0 end
     with L v val a c commutative k t d op ka kc r ld other m addr s addr_2 mv m_2 add x r_2 sign mag x_2 s_2 s_3 s_4 s_5 s_6 s_7 in
@@ -11573,48 +11621,51 @@ word ir_emit_binary
                     end
                 end
             else
-                val @ @ 5 == if L @ @ c @ k ir_is_const 0 != else 0 end if k @ ir_imm32 0 != else 0 end if
-                    s_2 L @ a @ "r15" drop ir_src !
-                    L @ 8 + @ tx-begin "    imul " tx-append d @ tx-cstr ", " tx-append s_2 @ tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
-                    s_2 @ c-free
+                val @ @ 5 == if L @ @ c @ k ir_is_const 0 != else 0 end if k @ ir_imm32 0 != else 0 end if L @ @ a @ 0 ir_is_const not else 0 end if L @ 32 + @ a @ 3 shl + @ 0 >= else 0 end if L @ 32 + @ a @ 3 shl + @ 100 < else 0 end if "ir_mul_steps" drop ir_pass_off not else 0 end if L @ d @ ir_regs L @ 32 + @ a @ 3 shl + @ 3 shl + @ k @ ir_emit_mul_steps 0 != else 0 end if
                 else
-                    val @ @ 3 == if L @ @ c @ k ir_is_const 0 != else 0 end if k @ ir_imm32 0 != else 0 end if L @ a @ d @ ir_in_reg not else 0 end if L @ @ a @ 0 ir_is_const not else 0 end if L @ 32 + @ a @ 3 shl + @ 100 < else 0 end if
-                        L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append ir_regs L @ 32 + @ a @ 3 shl + @ 3 shl + @ tx-cstr " " tx-append k @ 0 < if 45 else 43 end tx-char " " tx-append k @ 0 < if k @ neg else k @ end tx-int "]" tx-append tx-string c-emit_line
+                    val @ @ 5 == if L @ @ c @ k ir_is_const 0 != else 0 end if k @ ir_imm32 0 != else 0 end if
+                        s_2 L @ a @ "r15" drop ir_src !
+                        L @ 8 + @ tx-begin "    imul " tx-append d @ tx-cstr ", " tx-append s_2 @ tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+                        s_2 @ c-free
                     else
-                        val @ @ 3 == if L @ @ a @ 0 ir_is_const not else 0 end if L @ @ c @ 0 ir_is_const not else 0 end if L @ 32 + @ a @ 3 shl + @ 100 < else 0 end if L @ 32 + @ c @ 3 shl + @ 100 < else 0 end if L @ a @ d @ ir_in_reg not else 0 end if L @ c @ d @ ir_in_reg not else 0 end if
-                            L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append ir_regs L @ 32 + @ a @ 3 shl + @ 3 shl + @ tx-cstr " + " tx-append ir_regs L @ 32 + @ c @ 3 shl + @ 3 shl + @ tx-cstr "]" tx-append tx-string c-emit_line
+                        val @ @ 3 == if L @ @ c @ k ir_is_const 0 != else 0 end if k @ ir_imm32 0 != else 0 end if L @ a @ d @ ir_in_reg not else 0 end if L @ @ a @ 0 ir_is_const not else 0 end if L @ 32 + @ a @ 3 shl + @ 100 < else 0 end if
+                            L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append ir_regs L @ 32 + @ a @ 3 shl + @ 3 shl + @ tx-cstr " " tx-append k @ 0 < if 45 else 43 end tx-char " " tx-append k @ 0 < if k @ neg else k @ end tx-int "]" tx-append tx-string c-emit_line
                         else
-                            L @ a @ d @ ir_in_reg if
-                                s_3 L @ c @ "r15" drop ir_src !
-                                L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_3 @ tx-cstr tx-string c-emit_line
-                                s_3 @ c-free
+                            val @ @ 3 == if L @ @ a @ 0 ir_is_const not else 0 end if L @ @ c @ 0 ir_is_const not else 0 end if L @ 32 + @ a @ 3 shl + @ 100 < else 0 end if L @ 32 + @ c @ 3 shl + @ 100 < else 0 end if L @ a @ d @ ir_in_reg not else 0 end if L @ c @ d @ ir_in_reg not else 0 end if
+                                L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append ir_regs L @ 32 + @ a @ 3 shl + @ 3 shl + @ tx-cstr " + " tx-append ir_regs L @ 32 + @ c @ 3 shl + @ 3 shl + @ tx-cstr "]" tx-append tx-string c-emit_line
                             else
-                                L @ c @ d @ ir_in_reg if
-                                    commutative @ if
-                                        s_4 L @ a @ "r15" drop ir_src !
-                                        L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_4 @ tx-cstr tx-string c-emit_line
-                                        s_4 @ c-free
-                                    else
-                                        val @ @ 4 == if
-                                            L @ 8 + @ tx-begin "    neg " tx-append d @ tx-cstr tx-string c-emit_line
-                                            s_5 L @ a @ "r15" drop ir_src !
-                                            L @ 8 + @ tx-begin "    add " tx-append d @ tx-cstr ", " tx-append s_5 @ tx-cstr tx-string c-emit_line
-                                            s_5 @ c-free
-                                        else
-                                            L @ 8 + @ tx-begin "    mov r15, " tx-append d @ tx-cstr tx-string c-emit_line
-                                            s_6 L @ a @ "r11" drop ir_src !
-                                            L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append s_6 @ tx-cstr tx-string c-emit_line
-                                            s_6 @ c-free
-                                            L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", r15" tx-append tx-string c-emit_line
-                                        end
-                                    end
+                                L @ a @ d @ ir_in_reg if
+                                    s_3 L @ c @ "r15" drop ir_src !
+                                    L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_3 @ tx-cstr tx-string c-emit_line
+                                    s_3 @ c-free
                                 else
-                                    s_7 L @ a @ "r15" drop ir_src !
-                                    L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append s_7 @ tx-cstr tx-string c-emit_line
-                                    s_7 @ c-free
-                                    s_7 L @ c @ "r15" drop ir_src !
-                                    L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_7 @ tx-cstr tx-string c-emit_line
-                                    s_7 @ c-free
+                                    L @ c @ d @ ir_in_reg if
+                                        commutative @ if
+                                            s_4 L @ a @ "r15" drop ir_src !
+                                            L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_4 @ tx-cstr tx-string c-emit_line
+                                            s_4 @ c-free
+                                        else
+                                            val @ @ 4 == if
+                                                L @ 8 + @ tx-begin "    neg " tx-append d @ tx-cstr tx-string c-emit_line
+                                                s_5 L @ a @ "r15" drop ir_src !
+                                                L @ 8 + @ tx-begin "    add " tx-append d @ tx-cstr ", " tx-append s_5 @ tx-cstr tx-string c-emit_line
+                                                s_5 @ c-free
+                                            else
+                                                L @ 8 + @ tx-begin "    mov r15, " tx-append d @ tx-cstr tx-string c-emit_line
+                                                s_6 L @ a @ "r11" drop ir_src !
+                                                L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append s_6 @ tx-cstr tx-string c-emit_line
+                                                s_6 @ c-free
+                                                L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", r15" tx-append tx-string c-emit_line
+                                            end
+                                        end
+                                    else
+                                        s_7 L @ a @ "r15" drop ir_src !
+                                        L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append s_7 @ tx-cstr tx-string c-emit_line
+                                        s_7 @ c-free
+                                        s_7 L @ c @ "r15" drop ir_src !
+                                        L @ 8 + @ tx-begin "    " tx-append op @ tx-cstr " " tx-append d @ tx-cstr ", " tx-append s_7 @ tx-cstr tx-string c-emit_line
+                                        s_7 @ c-free
+                                    end
                                 end
                             end
                         end
@@ -12087,7 +12138,7 @@ word ir_emit_div
                         L @ 8 + @ tx-begin "    shr rax, 63" tx-append tx-string c-emit_line
                         L @ 8 + @ tx-begin "    add rdx, rax" tx-append tx-string c-emit_line
                     end
-                    mod @ if
+                    mod @ if "ir_mul_steps" drop ir_pass_off if 1 else L @ "rax" drop "rdx" drop k @ ir_emit_mul_steps not end else 0 end if
                         L @ 8 + @ tx-begin "    imul rax, rdx, " tx-append k @ tx-int tx-string c-emit_line
                     else
                         q "rdx" drop !

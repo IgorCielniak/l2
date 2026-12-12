@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -169,8 +170,18 @@ def run(host: Path, source: Path, stdin: str = "", preload: str = "",
         env["LD_PRELOAD"] = preload
     # From the repository root, as test.py runs the compiled tests; eval_file
     # finds the test's imports next to it.
-    return subprocess.run([str(host), source.relative_to(ROOT).as_posix()], cwd=ROOT, capture_output=True,
-                          text=True, errors="replace", timeout=60, input=stdin, env=env)
+    # (in a process group of its own: a timeout kills the children eval
+    # forked too, not only the host)
+    with subprocess.Popen([str(host), source.relative_to(ROOT).as_posix()], cwd=ROOT, text=True,
+                          errors="replace", stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=env, start_new_session=True) as proc:
+        try:
+            stdout, stderr = proc.communicate(stdin, timeout=60)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 
 def compare(selected: list, verbose: bool = False) -> tuple:

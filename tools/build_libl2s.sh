@@ -28,6 +28,6 @@ build() {
     return $status
 }
 # (--library-dce: the words the C and L2 entry points reach, not l2s's
-# command line)
-build --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
-build --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"
+# command line; -O3: the library compiles what it is given faster)
+build -O3 --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
+build -O3 --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"

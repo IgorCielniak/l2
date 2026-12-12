@@ -575,8 +575,28 @@ numbers: a build is the commit it comes from, which both compilers print with
   nests of blocks with `break`/`continue`; `test.py` builds the l2 library under a lock
   (runs side by side).
 
+- l2c reads a file with many `with` blocks in linear time: each `with` puts the code
+  filling its frame in front of the tokens still to come, and l2c moved all of them
+  (the whole rest of the input, which the command line reads at once) for each; it now
+  keeps a gap at the place of the last such insertion. Compiling `selfhost/l2s.sl`
+  (4,700 `with`s, 430,000 tokens) takes 2.2 s instead of 13.3 s; the output is the same.
+- `tools/build_libl2s.sh` builds l2s's library at `-O3`, and selfhost/README.md shows
+  the `-O3` build of l2s, which reaches a fixed point and compiles about three times
+  faster (itself in 1.6 s instead of 4.7 s).
+- l2s's `-O3` takes a `match` of any size: its record of a match had room for 64
+  clauses of 16 tests each, and a larger one left its word on the stack. Five words of
+  `selfhost/l2s.sl` (`ct-builtin` among them) now go through the SSA form as in l2c,
+  whose `--ir-report` lines for them l2s's now equal; 1,833 of l2s.sl's 1,841 words are
+  the same code from both compilers at `-O3`.
+- l2s fills memory with `rep stosb` (its `fill-bytes` set one byte per loop): its
+  `-O3` compile of itself takes 21 s instead of 28 s.
+
 ### Fixes
 
+- A program `eval_program` runs (in a child process) ends when the process that called
+  it ends. Before, killing the caller left the child running: three timed-out
+  `tools/eval_parity.py` runs left six of them spinning for hours. eval_parity.py also
+  kills the eval host's whole process group when a test times out.
 - The short type names `f32` and `f64` are `float` and `double` everywhere in a C
   signature: l2c read an extern's result, a callback's arguments and result and a
   compile-time C call's result as integers (and did not link libm for them), the

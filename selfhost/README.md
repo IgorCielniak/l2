@@ -37,6 +37,16 @@ l2c l2s.sl -o l2s                            # stage 0, built by l2c
 ./l2s1 hello.sl --run                        # the same, built and run
 ```
 
+For use, build l2s at `-O3` (which reaches a fixed point too): it compiles
+about three times faster (itself in 1.6 s instead of 4.7 s; at `-O3`, in 11 s
+instead of 20 s):
+
+```bash
+./l2s l2s.sl -O3 -o l2s-fast && ./l2s-fast l2s.sl -O3 -o l2s
+```
+
+`tools/build_libl2s.sh` builds l2s's library at `-O3`.
+
 ## Options
 
 As l2c's: `l2s [options] [SOURCE.sl] [-- program arguments]`. By default it

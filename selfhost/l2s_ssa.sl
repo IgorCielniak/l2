@@ -1164,7 +1164,7 @@ word ssa-mclause?
     ssa-mtop
     with l k r in
         r @ 16 + @ for
-            r @ 64 + r @ 16 + @ r@ - 48 * +
+            r @ r @ 16 + @ r@ - mn-clause-at
             dup k @ + @ l @ == if ret end
             drop
         end
@@ -1186,7 +1186,7 @@ word ssa-match-spec
             with spec cl k c in
                 spec @ cl @ !
                 while c @ nc @ < do
-                    r @ 64 + c @ 48 * +
+                    r @ c @ mn-clause-at
                     with q in
                         q @ 16 + @ 0 == if 0 ret end
                         # (_: the default, alone and the last clause)

@@ -13286,9 +13286,10 @@ word header-ahead? tok-count @ >r header-ahead?-scan r> tok-count swap ! end
 # ssa-match-begin) each match keeps a record, named by an op of kind 24
 # before its code: its end label, the cells it tests (1, or 2 for a
 # string), whether the form cannot take it (a string with a 0 byte, too
-# many clauses or tests), its clauses' count, and its clauses (48 bytes
-# each, from +64: the label its tests go to, the label of the next
-# clause's tests, the tests' count and array: 40 bytes each, l2c's
+# many clauses or tests), its clauses' count, at +48 the room for clauses
+# and at +56 their array (48 bytes each, mn-clause-at: the label its tests
+# go to, the label of the next clause's tests, the tests' count and array
+# (room for 16, then for the next power of 2): 40 bytes each, l2c's
 # RtMatchTest: the kind (0 a value, 1 a range, 2 a string, 3 anything,
 # 4 the default's _), a, b, the string's index and length; whether it has
 # a guard; and a cell the form keeps its MatchClause in)
@@ -13302,23 +13303,33 @@ inline :asm mn-cur { lea rax, [rel l2s_vars + 0x1db0]
 # rec, or 0: a match's record begun, its op made (-O3's SSA form on).
 word mn-begin
     rc-st? rc-mute @ not and if ssa-on? else 0 end not if drop mn-cur 0 ! 0 ret end
-    64 48 * 64 + dup halloc
+    64 dup halloc
     with d n r in
         r @ n @ 0 fill-bytes
         r @ d @ !
+        r @ 48 + 64 !
+        r @ 56 + 64 48 * halloc !
         mn-cur r @ !
         24 r @ 0 rc-put
         r @
     end
 end
 
+#mn-clause-at [*, rec | i] -> [* | addr]
+# A match record's clause i.
+word mn-clause-at swap 56 + @ swap 48 * + end
+
 #mn-clause [*, hit | next] -> [*]
 # A clause of the match begun.
 word mn-clause
     mn-cur @ dup 0 == if drop drop drop ret end
     with h nx r in
-        r @ 16 + @ 64 >= if r @ 32 + 1 ! mn-cur 0 ! ret end
-        r @ 64 + r @ 16 + @ 48 * +
+        # (room for twice as many when full)
+        r @ 16 + @ r @ 48 + @ >= if
+            r @ 48 + dup @ 2 * !
+            r @ 56 + dup @ r @ 48 + @ 48 * hrealloc !
+        end
+        r @ r @ 16 + @ mn-clause-at
         with c in
             c @ h @ ! c @ 8 + nx @ ! c @ 16 + 0 ! c @ 24 + 16 40 * halloc ! c @ 32 + 0 !
         end
@@ -13331,9 +13342,13 @@ end
 word mn-test
     mn-cur @ dup 0 == if drop drop drop drop drop drop ret end
     with k a b s n r in
-        r @ 64 + r @ 16 + @ 1 - 48 * +
+        r @ r @ 16 + @ 1 - mn-clause-at
         with c in
-            c @ 16 + @ 16 >= if r @ 32 + 1 ! ret end
+            # (room for 16, then twice as many each time it is full: at a
+            # power of 2)
+            c @ 16 + @ dup 16 >= swap dup 1 - band 0 == and if
+                c @ 24 + dup @ c @ 16 + @ 2 * 40 * hrealloc !
+            end
             c @ 24 + @ c @ 16 + @ 40 * +
             with t in t @ k @ ! t @ 8 + a @ ! t @ 16 + b @ ! t @ 24 + s @ ! t @ 32 + n @ ! end
             c @ 16 + dup @ 1 + !
@@ -13609,7 +13624,7 @@ word compile-match-clauses
                 token
                 keys @ key @ ol @ oc @ of @ "when" tok= mk-duplicate
                 "when" tok= if
-                    sr @ if sr @ 64 + sr @ 16 + @ 1 - 0 max 48 * + 32 + 1 ! end
+                    sr @ if sr @ sr @ 16 + @ 1 - 0 max mn-clause-at 32 + 1 ! end
                     cells @ 2 == if
                         "    mov rax, [r12 + 8]" say
                         push-rax
@@ -19417,11 +19432,8 @@ end
 
 #fill-bytes [*, addr, n | byte] -> [*]
 word fill-bytes
-    with a n b in
-        n @ for
-            a @ n @ + r@ - b @ c!
-        end
-    end
+    # (rep stosb, through the stdlib's memset_bytes; no count, no bytes)
+    over 0 > if memset_bytes else drop 2drop end
 end
 
 #copy-bytes [*, src, dst | n] -> [*]

@@ -1650,7 +1650,10 @@ struct Parser {
     Token dispatch_token;           /* the token the main loop is handling */
     bool has_dispatch_token;
     Reader *reader;
+    /* The tokens, by index (parser_tok); a gap of tok_gap_len unused slots
+     * may sit before the one at index tok_gap_at (parser_inject_tokens). */
     TokenVec tokens;
+    size_t tok_gap_at, tok_gap_len;
     size_t pos;
     Tokenizer tokenizer;
     bool tokenizer_exhausted;
@@ -2394,6 +2397,8 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->dictionary = dict;
     parser->reader = reader;
     VEC_INIT(&parser->tokens);
+    parser->tok_gap_at = 0;
+    parser->tok_gap_len = 0;
     parser->pos = 0;
     parser->emit_anchor_set = false;
     parser->emit_anchor_len = 0;
@@ -2502,6 +2507,42 @@ static void register_builtin_syscall(Parser *parser) {
     VEC_PUSH(&parser->module.forms, form);
 }
 
+/* The token at index i (below the parser's token count). */
+static inline Token *parser_tok(Parser *parser, size_t i) {
+    return &parser->tokens.data[i < parser->tok_gap_at ? i : i + parser->tok_gap_len];
+}
+
+/* The tokens one array again, with no gap: before the array is used as a
+ * whole (saved, swapped, rewritten). */
+static void parser_tokens_flat(Parser *parser) {
+    if (parser->tok_gap_len) {
+        memmove(&parser->tokens.data[parser->tok_gap_at],
+                &parser->tokens.data[parser->tok_gap_at + parser->tok_gap_len],
+                (parser->tokens.len - parser->tok_gap_at) * sizeof(Token));
+    }
+    parser->tok_gap_at = 0;
+    parser->tok_gap_len = 0;
+}
+
+/* The array the parser reads replaced by another (with no gap). */
+static void parser_tokens_set(Parser *parser, TokenVec tokens) {
+    parser->tokens = tokens;
+    parser->tok_gap_at = 0;
+    parser->tok_gap_len = 0;
+}
+
+/* A token read from the source, after the others. */
+static void parser_tokens_append(Parser *parser, Token tok) {
+    size_t used = parser->tokens.len + parser->tok_gap_len;
+    if (used + 1 > parser->tokens.cap) {
+        parser->tokens.cap = parser->tokens.cap ? parser->tokens.cap * 2 : 64;
+        if (parser->tokens.cap < used + 1) parser->tokens.cap = used + 1;
+        parser->tokens.data = xrealloc(parser->tokens.data, parser->tokens.cap * sizeof(Token));
+    }
+    parser->tokens.data[used] = tok;
+    parser->tokens.len++;
+}
+
 static void ensure_tokens(Parser *parser, size_t upto) {
     if (parser->tokenizer_exhausted) {
         return;
@@ -2512,7 +2553,7 @@ static void ensure_tokens(Parser *parser, size_t upto) {
             parser->tokenizer_exhausted = true;
             break;
         }
-        VEC_PUSH(&parser->tokens, tok);
+        parser_tokens_append(parser, tok);
     }
 }
 
@@ -2528,7 +2569,7 @@ static Token parser_peek_token(Parser *parser) {
         empty.lexeme = NULL;
         return empty;
     }
-    return parser->tokens.data[parser->pos];
+    return (*parser_tok(parser, parser->pos));
 }
 
 static Token parser_next_token(Parser *parser) {
@@ -2538,7 +2579,7 @@ static Token parser_next_token(Parser *parser) {
         empty.lexeme = NULL;
         return empty;
     }
-    Token tok = parser->tokens.data[parser->pos++];
+    Token tok = (*parser_tok(parser, parser->pos++));
     parser->last_token = tok;
     parser->has_last_token = true;
     return tok;
@@ -5512,7 +5553,7 @@ static void ct_intrinsic_parser_peek(CompileTimeVM *vm) {
         ct_stack_push(&vm->stack, ct_make_nil());
         return;
     }
-    ct_stack_push(&vm->stack, ct_make_token(parser->tokens.data[idx]));
+    ct_stack_push(&vm->stack, ct_make_token((*parser_tok(parser, idx))));
 }
 
 static void ct_intrinsic_parser_eof(CompileTimeVM *vm) {
@@ -6651,7 +6692,7 @@ static void ct_intrinsic_parser_set_pos(CompileTimeVM *vm) {
     parser->pos = (size_t)v.as.i64;
     parser->has_last_token = parser->pos > 0;
     if (parser->pos > 0) {
-        parser->last_token = parser->tokens.data[parser->pos - 1];
+        parser->last_token = (*parser_tok(parser, parser->pos - 1));
     }
     ct_stack_push(&vm->stack, ct_make_int((int64_t)old_pos));
 }
@@ -7441,7 +7482,7 @@ static void ct_intrinsic_parser_tail(CompileTimeVM *vm) {
     parser_tokenize_all(parser);
     CtList *out = ct_list_new();
     for (size_t i = parser->pos; i < parser->tokens.len; i++) {
-        ct_list_push_token(out, parser->tokens.data[i]);
+        ct_list_push_token(out, (*parser_tok(parser, i)));
     }
     ct_stack_push(&vm->stack, ct_make_list(out));
 }
@@ -7471,7 +7512,7 @@ static void ct_intrinsic_parser_slice(CompileTimeVM *vm) {
     size_t hi = start <= end ? end : start;
     CtList *out = ct_list_new();
     for (size_t i = lo; i < hi; i++) {
-        ct_list_push_token(out, vm->parser->tokens.data[i]);
+        ct_list_push_token(out, (*parser_tok(vm->parser, i)));
     }
     ct_stack_push(&vm->stack, ct_make_list(out));
 }
@@ -7593,12 +7634,14 @@ static void ct_intrinsic_macro_get_by_name(CompileTimeVM *vm) {
  * is kept where compile-error recovery can put it back. */
 static void parser_enter_nested_tokens(Parser *parser) {
     if (parser->nested_tokens++ == 0) {
+        parser_tokens_flat(parser);
         parser->outer_tokens = parser->tokens;
         parser->outer_exhausted = parser->tokenizer_exhausted;
     }
 }
 
 static void parser_recompile_macro(Parser *parser, Word *word, char **params, int param_count, CtList *body) {
+    parser_tokens_flat(parser);
     TokenVec saved_tokens = parser->tokens;
     size_t saved_pos = parser->pos;
     bool saved_exhausted = parser->tokenizer_exhausted;
@@ -7616,7 +7659,7 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
     Token end = token_copy_with(body->items.len ? &body->items.data[body->items.len - 1].as.token : NULL, ";");
     VEC_PUSH(&tokens, end);
     parser_enter_nested_tokens(parser);
-    parser->tokens = tokens;
+    parser_tokens_set(parser, tokens);
     parser->pos = 0;
     parser->tokenizer_exhausted = true;
 
@@ -7644,7 +7687,7 @@ static void parser_recompile_macro(Parser *parser, Word *word, char **params, in
         exit(1);
     }
 
-    parser->tokens = saved_tokens;
+    parser_tokens_set(parser, saved_tokens);
     parser->pos = saved_pos;
     parser->tokenizer_exhausted = saved_exhausted;
     parser->nested_tokens--;
@@ -7862,7 +7905,7 @@ static bool ct_match_kind(const char *lexeme, const char *constraint) {
 static bool ct_match_read_value(Parser *parser, size_t *index, CtValue *out) {
     ensure_tokens(parser, *index);
     if (*index >= parser->tokens.len) return false;
-    Token tok = parser->tokens.data[*index];
+    Token tok = (*parser_tok(parser, *index));
     if (strcmp(tok.lexeme, "`") != 0) {
         *out = ct_make_token(tok);
         (*index)++;
@@ -7872,7 +7915,7 @@ static bool ct_match_read_value(Parser *parser, size_t *index, CtValue *out) {
     for (size_t i = *index + 1;; i++) {
         ensure_tokens(parser, i);
         if (i >= parser->tokens.len) return false;          /* unterminated */
-        Token inner = parser->tokens.data[i];
+        Token inner = (*parser_tok(parser, i));
         if (strcmp(inner.lexeme, "`") == 0) {
             *index = i + 1;
             break;
@@ -8297,7 +8340,7 @@ static const char *ct_match_select(CompileTimeVM *vm, MatchSpec *spec) {
         }
         if (end) {
             parser->pos = in.ends[end - 1];
-            parser->last_token = parser->tokens.data[parser->pos - 1];
+            parser->last_token = (*parser_tok(parser, parser->pos - 1));
             parser->has_last_token = true;
         }
         ct_match_enter(vm, binds.names, binds.values, binds.len);
@@ -10485,12 +10528,12 @@ static void rewrite_preview_print(Parser *parser, RwRule *rule, Token *token, St
         cbuf_puts(&now, "");
         for (size_t i = 0; i < parser->tokens.len; i++) {
             int tl = 0;
-            char *tp = preview_token_line(parser, &parser->tokens.data[i], &tl);
+            char *tp = preview_token_line(parser, &(*parser_tok(parser, i)), &tl);
             bool here = tl == ln && ((!tp && !path) || (tp && path && strcmp(tp, path) == 0));
             free(tp);
             if (!here) continue;
             if (now.len) cbuf_puts(&now, " ");
-            cbuf_puts(&now, parser->tokens.data[i].lexeme ? parser->tokens.data[i].lexeme : "");
+            cbuf_puts(&now, (*parser_tok(parser, i)).lexeme ? (*parser_tok(parser, i)).lexeme : "");
         }
         if (now.len) fprintf(err, "  %s %5d | now: %s\n", mark, ln, now.data);
         free(now.data);
@@ -10594,6 +10637,7 @@ static bool parser_try_rewrite(Parser *parser, int stage) {
     if (!e || !rw_stage_has_rules(parser, e, stage) || parser->pos == 0) return false;
     parser_tokenize_all(parser);
     size_t start = parser->pos - 1;
+    parser_tokens_flat(parser);
     if (rw_apply_at(parser->ct_vm, e, &e->live, stage, &parser->tokens, start)) {
         parser->pos = start;
         return true;
@@ -11043,7 +11087,7 @@ static void ct_intrinsic_parser_session_begin(CompileTimeVM *vm) {
     ParserSession *session = &parser->sessions[parser->session_len++];
     session->id = ++parser->session_counter;
     VEC_INIT(&session->tokens);
-    for (size_t i = 0; i < parser->tokens.len; i++) VEC_PUSH(&session->tokens, parser->tokens.data[i]);
+    for (size_t i = 0; i < parser->tokens.len; i++) VEC_PUSH(&session->tokens, (*parser_tok(parser, i)));
     session->pos = parser->pos;
     session->last_token = parser->last_token;
     session->has_last_token = parser->has_last_token;
@@ -11079,7 +11123,7 @@ static void ct_intrinsic_parser_session_rollback(CompileTimeVM *vm) {
         return;
     }
     Parser *parser = vm->parser;
-    parser->tokens = session->tokens;
+    parser_tokens_set(parser, session->tokens);
     parser->pos = session->pos;
     parser->last_token = session->last_token;
     parser->has_last_token = session->has_last_token;
@@ -13638,6 +13682,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
         g_subparse_outer_pos = parser->pos;
     }
     g_subparse_depth++;
+    parser_tokens_flat(parser);
     TokenVec saved_tokens = parser->tokens;
     size_t saved_pos = parser->pos;
     bool saved_exhausted = parser->tokenizer_exhausted;
@@ -13660,7 +13705,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
         memcpy(saved_frames, parser->control_stack, saved_control * sizeof(*saved_frames));
     }
     parser_enter_nested_tokens(parser);
-    parser->tokens = tokens;
+    parser_tokens_set(parser, tokens);
     parser->pos = 0;
     parser->tokenizer_exhausted = true;
     parser->current_def = NULL;
@@ -13677,7 +13722,7 @@ static void parser_subparse(Parser *parser, TokenVec tokens) {
     }
     if (saved_control) memcpy(parser->control_stack, saved_frames, saved_control * sizeof(*saved_frames));
     free(saved_frames);
-    parser->tokens = saved_tokens;
+    parser_tokens_set(parser, saved_tokens);
     parser->pos = saved_pos;
     parser->tokenizer_exhausted = saved_exhausted;
     parser->nested_tokens--;
@@ -14152,16 +14197,18 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
     parser_tokenize_all(parser);
     size_t scan = parser->pos;
     if (parser->current_def) {
+        parser_tokens_flat(parser);
         long close = scan_to_block_close(&parser->tokens, scan, 1 + (int)parser->control_len);
         if (close < 0) ct_trace_error(vm, "[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of the current word");
         scan = (size_t)close + 1;
     }
     while (scan + 1 < parser->tokens.len) {
-        if (strcmp(parser->tokens.data[scan].lexeme, "word") != 0) {
+        if (strcmp((*parser_tok(parser, scan)).lexeme, "word") != 0) {
             scan++;
             continue;
         }
-        const char *name = parser->tokens.data[scan + 1].lexeme;
+        const char *name = (*parser_tok(parser, scan + 1)).lexeme;
+        parser_tokens_flat(parser);
         long close = scan_to_block_close(&parser->tokens, scan + 2, 1);
         if (close < 0) {
             char *msg = str_printf("[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of word '%s'", name);
@@ -14174,7 +14221,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         strmap_set(&g_predeclared, name, (void *)1);
         TokenVec def;
         VEC_INIT(&def);
-        for (size_t i = scan; i <= (size_t)close; i++) VEC_PUSH(&def, parser->tokens.data[i]);
+        for (size_t i = scan; i <= (size_t)close; i++) VEC_PUSH(&def, (*parser_tok(parser, i)));
         /* The definition's form is added by the normal parse, not here. */
         size_t forms = parser->module.forms.len;
         /* Staged, as the Python compiler's: no word.compile events. */
@@ -29911,7 +29958,8 @@ static Op opt_int_op(int64_t value, SourceLocation *loc) {
 }
 
 static bool opt_is_word(Op *op, const char *name) {
-    return op->kind == OP_WORD && op->data.word && strcmp(op->data.word, name) == 0;
+    /* (the first byte first: most words differ there) */
+    return op->kind == OP_WORD && op->data.word && op->data.word[0] == name[0] && strcmp(op->data.word, name) == 0;
 }
 
 /* Optimizer rules turned off by name, L2_OPT_DISABLE="name,name" (a
@@ -38974,18 +39022,43 @@ static void parser_inject_tokens(Parser *parser, TokenVec *injected) {
     if (parser->pos > parser->tokens.len) {
         parser->pos = parser->tokens.len;
     }
-    size_t new_len = parser->tokens.len + injected->len;
-    if (new_len > parser->tokens.cap) {
-        parser->tokens.cap = new_len + 16;
-        parser->tokens.data = xrealloc(parser->tokens.data, parser->tokens.cap * sizeof(Token));
+    /* The tokens after the parser's place keep their order, their indexes
+     * one injection further on.  They are not moved each time: the array
+     * keeps a gap at the place of the last injection (parser_tok), moved
+     * to the parser's place (the tokens read since cross it) and filled
+     * from its end; one too small is made again, a quarter of the tokens
+     * larger, so a file of many `with`s is not read again for each. */
+    size_t k = injected->len;
+    Token *d;
+    if (parser->tok_gap_len < k) {
+        parser_tokens_flat(parser);
+        size_t gap = k + parser->tokens.len / 4 + 64;
+        size_t need = parser->tokens.len + gap;
+        if (need > parser->tokens.cap) {
+            parser->tokens.cap = need;
+            parser->tokens.data = xrealloc(parser->tokens.data, parser->tokens.cap * sizeof(Token));
+        }
+        d = parser->tokens.data;
+        memmove(&d[parser->pos + gap], &d[parser->pos], (parser->tokens.len - parser->pos) * sizeof(Token));
+        parser->tok_gap_at = parser->pos;
+        parser->tok_gap_len = gap;
+    } else if (parser->pos < parser->tok_gap_at) {
+        d = parser->tokens.data;
+        memmove(&d[parser->pos + parser->tok_gap_len], &d[parser->pos],
+                (parser->tok_gap_at - parser->pos) * sizeof(Token));
+        parser->tok_gap_at = parser->pos;
+    } else if (parser->pos > parser->tok_gap_at) {
+        d = parser->tokens.data;
+        memmove(&d[parser->tok_gap_at], &d[parser->tok_gap_at + parser->tok_gap_len],
+                (parser->pos - parser->tok_gap_at) * sizeof(Token));
+        parser->tok_gap_at = parser->pos;
     }
-    memmove(&parser->tokens.data[parser->pos + injected->len],
-            &parser->tokens.data[parser->pos],
-            (parser->tokens.len - parser->pos) * sizeof(Token));
-    for (size_t i = 0; i < injected->len; i++) {
-        parser->tokens.data[parser->pos + i] = injected->data[i];
+    d = parser->tokens.data;
+    parser->tok_gap_len -= k;
+    for (size_t i = 0; i < k; i++) {
+        d[parser->tok_gap_at + parser->tok_gap_len + i] = injected->data[i];
     }
-    parser->tokens.len = new_len;
+    parser->tokens.len += k;
 }
 
 /* The priority of the definition starting now (`priority N` before it, 0
@@ -39599,7 +39672,7 @@ static size_t parser_match_header_end(Parser *parser, size_t open) {
     for (size_t i = open + 1;; i++) {
         ensure_tokens(parser, i + 1);
         if (i >= parser->tokens.len) return 0;
-        const char *lx = parser->tokens.data[i].lexeme;
+        const char *lx = (*parser_tok(parser, i)).lexeme;
         if (strcmp(lx, "\\") == 0) {
             i++;
             continue;
@@ -39607,8 +39680,8 @@ static size_t parser_match_header_end(Parser *parser, size_t open) {
         if (strcmp(lx, "]") == 0) {
             /* `[pattern] =>`, or `[pattern] when GUARD =>` (the index of its
              * `when`). */
-            return (i + 1 < parser->tokens.len && (strcmp(parser->tokens.data[i + 1].lexeme, "=>") == 0
-                                                  || strcmp(parser->tokens.data[i + 1].lexeme, "when") == 0))
+            return (i + 1 < parser->tokens.len && (strcmp((*parser_tok(parser, i + 1)).lexeme, "=>") == 0
+                                                  || strcmp((*parser_tok(parser, i + 1)).lexeme, "when") == 0))
                        ? i + 1 : 0;
         }
     }
@@ -39788,17 +39861,16 @@ static void parser_open_match_clause(Parser *parser, __typeof__(parser->control_
 static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow) {
     __typeof__(parser->control_stack[0]) *frame = &parser->control_stack[parser->control_len - 1];
     MatchSpec *spec = frame->match_spec;
-    Token *tokens = parser->tokens.data;
-    Token open_tok = tokens[open];
+    Token open_tok = (*parser_tok(parser, open));
     size_t first = open + 1, last = arrow - 1;      /* elements: [first, last) */
-    bool is_default = last - first == 1 && strcmp(tokens[first].lexeme, "_") == 0;
+    bool is_default = last - first == 1 && strcmp((*parser_tok(parser, first)).lexeme, "_") == 0;
     MatchClause clause = {0};
     if (!is_default) {
         /* Alternatives: `[a | b | c]` (a `|` outside a repetition group). */
         size_t start = first;
         int depth = 0;
         for (size_t i = first; i <= last; i++) {
-            const char *lx = i < last ? tokens[i].lexeme : "|";
+            const char *lx = i < last ? (*parser_tok(parser, i)).lexeme : "|";
             if (i < last && strcmp(lx, "\\") == 0 && i + 1 < last) {
                 i++;
                 continue;
@@ -39806,11 +39878,17 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
             if (i < last && strcmp(lx, "$(") == 0) depth++;
             else if (i < last && lx[0] == ')' && depth) depth--;
             if (strcmp(lx, "|") != 0 || depth) continue;
-            if (i == start) parser_match_error(i < last ? tokens[i] : (last > first ? tokens[last - 1] : open_tok),
+            if (i == start) parser_match_error(i < last ? (*parser_tok(parser, i)) : (last > first ? (*parser_tok(parser, last - 1)) : open_tok),
                                                "empty alternative in pattern");
             clause.alts = (MatchElem **)xrealloc(clause.alts, (clause.nalts + 1) * sizeof(MatchElem *));
             clause.alt_lens = (size_t *)xrealloc(clause.alt_lens, (clause.nalts + 1) * sizeof(size_t));
-            clause.alts[clause.nalts] = match_parse_elems(tokens, start, i, open_tok, &clause.alt_lens[clause.nalts]);
+            {
+                /* (the alternative's tokens, in one array) */
+                Token *alt = xmalloc((i - start + 1) * sizeof(Token));
+                for (size_t k = start; k < i; k++) alt[k - start] = *parser_tok(parser, k);
+                clause.alts[clause.nalts] = match_parse_elems(alt, 0, i - start, open_tok, &clause.alt_lens[clause.nalts]);
+                free(alt);
+            }
             clause.nalts++;
             start = i + 1;
         }
@@ -39828,11 +39906,11 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
             if (!same) parser_match_error(open_tok, "the alternatives of a pattern must bind the same names");
         }
     }
-    bool guarded = strcmp(tokens[arrow].lexeme, "when") == 0;
+    bool guarded = strcmp((*parser_tok(parser, arrow)).lexeme, "when") == 0;
     parser->pos = arrow + 1;
-    parser->last_token = tokens[arrow];
+    parser->last_token = (*parser_tok(parser, arrow));
     parser->has_last_token = true;
-    if (guarded && is_default) parser_match_error(tokens[arrow], "the default clause '[_]' takes no guard");
+    if (guarded && is_default) parser_match_error((*parser_tok(parser, arrow)), "the default clause '[_]' takes no guard");
     if (spec->default_label) parser_match_error(open_tok, "the default clause '[_]' must be the last clause");
     if (!is_default && g_cli_diagnostics) {
         /* Every alternative; unreachable after an unguarded clause of the
@@ -39862,10 +39940,9 @@ static void parser_start_match_clause(Parser *parser, size_t open, size_t arrow)
     }
     if (is_default) {
         ensure_tokens(parser, arrow + 2);
-        tokens = parser->tokens.data;
-        if (arrow + 2 < parser->tokens.len && strcmp(tokens[arrow + 1].lexeme, "_") == 0
-            && strcmp(tokens[arrow + 2].lexeme, "end") == 0) {
-            parser_match_error(tokens[arrow + 1], "'[_] => _' was removed; an empty default body passes input through");
+        if (arrow + 2 < parser->tokens.len && strcmp((*parser_tok(parser, arrow + 1)).lexeme, "_") == 0
+            && strcmp((*parser_tok(parser, arrow + 2)).lexeme, "end") == 0) {
+            parser_match_error((*parser_tok(parser, arrow + 1)), "'[_] => _' was removed; an empty default body passes input through");
         }
     }
     if (frame->match_open) {
@@ -40048,12 +40125,11 @@ static bool parser_import_between(Parser *parser, Token a, Token b) {
 
 static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     parser_tokenize_all(parser);
-    Token *toks = parser->tokens.data;
     size_t n = parser->tokens.len;
     /* The scan reads the file it starts in (as the Python compiler, which
      * reads an import's text when its parser reaches the import). */
-    int span_at = start < n && toks[start].src == parser->source && parser->file_spans.len
-                      ? parser_span_of_line(parser, toks[start].line) : -1;
+    int span_at = start < n && (*parser_tok(parser, start)).src == parser->source && parser->file_spans.len
+                      ? parser_span_of_line(parser, (*parser_tok(parser, start)).line) : -1;
     const char *start_path = span_at >= 0 ? parser->file_spans.data[span_at].path : NULL;
     int last_span = span_at;
     bool in_definition = parser->current_def != NULL;
@@ -40062,9 +40138,9 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     ElseChain chain;
     else_chain_init(&chain);
     for (size_t i = start; i < n; i++) {
-        const char *lx = toks[i].lexeme;
-        if (start_path && toks[i].src == parser->source) {
-            int span = parser_span_of_line(parser, toks[i].line);
+        const char *lx = (*parser_tok(parser, i)).lexeme;
+        if (start_path && (*parser_tok(parser, i)).src == parser->source) {
+            int span = parser_span_of_line(parser, (*parser_tok(parser, i)).line);
             if (span >= 0 && span != last_span) {
                 last_span = span;
                 if (strcmp(parser->file_spans.data[span].path, start_path) != 0) break;
@@ -40072,11 +40148,13 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
         }
         if (strcmp(lx, "`") == 0) {
             size_t close = i + 1;
-            while (close < n && strcmp(toks[close].lexeme, "`") != 0) close++;
+            while (close < n && strcmp((*parser_tok(parser, close)).lexeme, "`") != 0) close++;
             i = close;
             continue;
         }
-        if (in_definition && toks[i].column == 0 && definition_keyword(lx)) break;
+        if (in_definition && (*parser_tok(parser, i)).column == 0 && definition_keyword(lx)) break;
+        /* (none of the words below: the first byte tells most apart) */
+        if (lx[0] != 'e' && lx[0] != 'i' && lx[0] != 'm' && lx[0] != 'w' && lx[0] != 'f' && lx[0] != ';') continue;
         if (strcmp(lx, "end") == 0) {
             else_chain_clear(&chain, depth);
             if (depth) depth--;
@@ -40085,9 +40163,9 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
                 if (at) VEC_PUSH(at, (int)i);
             }
         } else if (strcmp(lx, "if") == 0) {
-            if (!else_chain_if_chains(&chain, depth, toks[i].line)) else_chain_clear(&chain, ++depth);
+            if (!else_chain_if_chains(&chain, depth, (*parser_tok(parser, i)).line)) else_chain_clear(&chain, ++depth);
         } else if (strcmp(lx, "else") == 0) {
-            else_chain_on_else(&chain, depth, toks[i].line);
+            else_chain_on_else(&chain, depth, (*parser_tok(parser, i)).line);
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
                    || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0) {
             else_chain_clear(&chain, ++depth);
@@ -40105,7 +40183,6 @@ static bool with_name_reserved(const char *t);
 
 static bool parser_with_has_end(Parser *parser) {
     parser_tokenize_all(parser);
-    Token *toks = parser->tokens.data;
     size_t n = parser->tokens.len;
     bool in_definition = parser->current_def && parser->current_def->terminator
                          && strcmp(parser->current_def->terminator, "end") == 0;
@@ -40129,20 +40206,20 @@ static bool parser_with_has_end(Parser *parser) {
     IntVec lists;        /* the `[` list literals open (their token indexes) */
     VEC_INIT(&lists);
     for (size_t i = parser->pos; i < n; i++) {
-        const char *lx = toks[i].lexeme;
+        const char *lx = (*parser_tok(parser, i)).lexeme;
         if (!lx) continue;
         if (strcmp(lx, "[") == 0) VEC_PUSH(&lists, (int)i);
         else if (strcmp(lx, "]") == 0 && lists.len) lists.len--;
         if (strcmp(lx, "end") == 0 && lists.len) {
             /* No `end` closes a list literal: reported at the `end` (as the
              * Python compiler's `with` finds it), inside the list's frame. */
-            parser->last_token = toks[lists.data[lists.len - 1]];
+            parser->last_token = (*parser_tok(parser, lists.data[lists.len - 1]));
             parser->has_last_token = true;
             parser_push_control(parser, "list");
-            parser->last_token = toks[i];
-            g_error_token = toks[i];
+            parser->last_token = (*parser_tok(parser, i));
+            g_error_token = (*parser_tok(parser, i));
             g_error_token_set = true;
-            g_diag_at = toks[i];
+            g_diag_at = (*parser_tok(parser, i));
             g_diag_at_set = true;
             fprintf(stderr, "[error] [parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')\n");
             exit(1);
@@ -40192,7 +40269,7 @@ static bool parser_with_has_end(Parser *parser) {
                 }
             }
         } else if (strcmp(lx, "if") == 0) {
-            if (else_chain_if_chains(&chain, depth, toks[i].line)) {
+            if (else_chain_if_chains(&chain, depth, (*parser_tok(parser, i)).line)) {
                 if (depth > 0) {
                     while (links.len <= (size_t)depth) VEC_PUSH(&links, 0);
                     links.data[depth]++;
@@ -40203,7 +40280,7 @@ static bool parser_with_has_end(Parser *parser) {
                 VEC_PUSH(&isif, 1);
             }
         } else if (strcmp(lx, "else") == 0) {
-            else_chain_on_else(&chain, depth, toks[i].line);
+            else_chain_on_else(&chain, depth, (*parser_tok(parser, i)).line);
         } else if (strcmp(lx, "again") == 0) {
             /* (one with no `begin` open in the body is the parser's error,
              * not the end of the `with`'s blocks) */
@@ -40228,8 +40305,8 @@ static bool parser_with_has_end(Parser *parser) {
             /* (an inner with's names, up to its `in`, are names: a reserved
              * one is none, and its own error once parsed) */
             if (strcmp(lx, "with") == 0) {
-                while (i + 1 < n && toks[i + 1].lexeme && strcmp(toks[i + 1].lexeme, "in") != 0
-                       && !with_name_reserved(toks[i + 1].lexeme)) {
+                while (i + 1 < n && (*parser_tok(parser, i + 1)).lexeme && strcmp((*parser_tok(parser, i + 1)).lexeme, "in") != 0
+                       && !with_name_reserved((*parser_tok(parser, i + 1)).lexeme)) {
                     i++;
                 }
             }
@@ -40455,7 +40532,7 @@ static void parser_restore_snapshot(Parser *parser, RestorePoint *selected) {
     ParseSnapshot *snap = &g_parse_snapshot;
     CompileTimeVM *vm = parser->ct_vm;
     if (parser->nested_tokens) {
-        parser->tokens = parser->outer_tokens;
+        parser_tokens_set(parser, parser->outer_tokens);
         parser->tokenizer_exhausted = parser->outer_exhausted;
         parser->nested_tokens = 0;
     }
@@ -42275,7 +42352,7 @@ static void parser_skip_to_recovery_point(Parser *parser) {
     static const char *const resume[] = {"word", ":asm", ":py", "extern", "macro", "const", "import", "inline",
                                          "preserve", "priority", NULL};
     if (parser->nested_tokens) {
-        parser->tokens = parser->outer_tokens;
+        parser_tokens_set(parser, parser->outer_tokens);
         parser->tokenizer_exhausted = parser->outer_exhausted;
         parser->nested_tokens = 0;
     }
@@ -43864,7 +43941,7 @@ static void parser_run_loop_body(Parser *parser) {
             spec->end_label = str_dup(parser->control_stack[parser->control_len - 1].end_label);
             ensure_tokens(parser, parser->pos);
             size_t arrow = 0;
-            if (parser->pos < parser->tokens.len && strcmp(parser->tokens.data[parser->pos].lexeme, "[") == 0) {
+            if (parser->pos < parser->tokens.len && strcmp((*parser_tok(parser, parser->pos)).lexeme, "[") == 0) {
                 arrow = parser_match_header_end(parser, parser->pos);
             }
             if (!arrow) parser_match_error(token, "'match' must be followed by a '[pattern] =>' clause");
@@ -43933,6 +44010,8 @@ static void parse_tokens_impl(Parser *parser, const char *source, bool continue_
      * pos to 0 made a second parse on the same parser replay every token of
      * the earlier source before reaching the new one. */
     parser->tokens.len = 0;
+    parser->tok_gap_at = 0;
+    parser->tok_gap_len = 0;
     parser->pos = 0;
     parser->run_depth = 0;      /* a failed recovery may have left it set */
     parser->nested_tokens = 0;
@@ -44171,7 +44250,7 @@ static void parser_parse_quotation(Parser *parser) {
             g_error_token = open;
             g_error_token_set = true;
             if (parser->tokens.len) {
-                Token last = parser->tokens.data[parser->tokens.len - 1];
+                Token last = (*parser_tok(parser, parser->tokens.len - 1));
                 if (open.src && last.src == open.src && last.end > open.end) g_error_token.end = last.end;
             }
             fprintf(stderr, "[error] [syntax-unterminated-quotation] unterminated quotation: no closing backtick before "
@@ -44206,7 +44285,7 @@ static void parser_parse_quotation(Parser *parser) {
                 int open_parens = 0;
                 bool closes = false;
                 for (size_t k = parser->pos; k < parser->tokens.len && !closes; k++) {
-                    const char *lx = parser->tokens.data[k].lexeme;
+                    const char *lx = (*parser_tok(parser, k)).lexeme;
                     if (strcmp(lx, "(") == 0) open_parens++;
                     else if (strcmp(lx, ")") == 0 && --open_parens == 0) closes = true;
                 }
@@ -44366,7 +44445,7 @@ static void parser_finish_macro_body(Parser *parser) {
     TokenVec *body_tokens = (TokenVec *)xmalloc(sizeof(TokenVec));
     VEC_INIT(body_tokens);
     for (size_t i = parser->macro_body.token_start; i + 1 < parser->pos && i < parser->tokens.len; i++) {
-        VEC_PUSH(body_tokens, parser->tokens.data[i]);   /* up to the closing `;` */
+        VEC_PUSH(body_tokens, (*parser_tok(parser, i)));   /* up to the closing `;` */
     }
     word->macro_tokens = body_tokens;
     word->def_token = parser->macro_body.start_token;
@@ -45626,26 +45705,24 @@ static void parser_handle_token(Parser *parser, Token token) {
             /* Tokens are read only as far as the quotation goes. */
             size_t at = parser->pos;
             ensure_tokens(parser, at);
-            if (at < parser->tokens.len && strcmp(parser->tokens.data[at].lexeme, "`") == 0) {
+            if (at < parser->tokens.len && strcmp((*parser_tok(parser, at)).lexeme, "`") == 0) {
                 size_t end = at + 1;
                 bool unquote = false;
                 for (;; end++) {
                     ensure_tokens(parser, end + 1);
-                    if (end >= parser->tokens.len || strcmp(parser->tokens.data[end].lexeme, "`") == 0) break;
-                    Token *t = parser->tokens.data;
+                    if (end >= parser->tokens.len || strcmp((*parser_tok(parser, end)).lexeme, "`") == 0) break;
                     size_t n = parser->tokens.len;
-                    size_t len = strlen(t[end].lexeme);
-                    if (len && t[end].lexeme[len - 1] == '$' && t[end].lexeme[0] != '\\' && end + 1 < n
-                        && strcmp(t[end + 1].lexeme, "(") == 0 && t[end + 1].src == t[end].src
-                        && t[end + 1].start == t[end].end) {
+                    size_t len = strlen((*parser_tok(parser, end)).lexeme);
+                    if (len && (*parser_tok(parser, end)).lexeme[len - 1] == '$' && (*parser_tok(parser, end)).lexeme[0] != '\\' && end + 1 < n
+                        && strcmp((*parser_tok(parser, end + 1)).lexeme, "(") == 0 && (*parser_tok(parser, end + 1)).src == (*parser_tok(parser, end)).src
+                        && (*parser_tok(parser, end + 1)).start == (*parser_tok(parser, end)).end) {
                         unquote = true;
                     }
                 }
                 ensure_tokens(parser, end + 2);
-                Token *t = parser->tokens.data;
                 parser->macro_body.quote_body = !unquote && end + 2 < parser->tokens.len
-                                                && strcmp(t[end + 1].lexeme, "emit") == 0
-                                                && strcmp(t[end + 2].lexeme, ";") == 0;
+                                                && strcmp((*parser_tok(parser, end + 1)).lexeme, "emit") == 0
+                                                && strcmp((*parser_tok(parser, end + 2)).lexeme, ";") == 0;
             }
         }
         return;
@@ -46129,7 +46206,7 @@ word_reference:;
             StrVec consumed;
             VEC_INIT(&consumed);
             for (size_t i = pos_before; i < parser->pos && i < parser->tokens.len; i++) {
-                VEC_PUSH(&consumed, str_dup(parser->tokens.data[i].lexeme ? parser->tokens.data[i].lexeme : ""));
+                VEC_PUSH(&consumed, str_dup((*parser_tok(parser, i)).lexeme ? (*parser_tok(parser, i)).lexeme : ""));
             }
             preview_record(parser, "immediate", word->name, &token, &consumed, &before, &after,
                            target ? &target->body : NULL, body_from);
@@ -51868,6 +51945,13 @@ static L2EvalContext *l2_eval_warm_build(const char *prefix_source, int *out_pre
     return ctx;
 }
 
+/* In a child eval forked: it ends with the process that forked it (parent),
+ * so a host killed while the child runs (a test's timeout) leaves none behind. */
+static void l2_eval_child_dies_with(pid_t parent) {
+    prctl(PR_SET_PDEATHSIG, SIGKILL);
+    if (getppid() != parent) _exit(1);
+}
+
 /* Find or create the warm entry for `key`.  Returns NULL when the cache is
  * full; an entry whose ctx is NULL means "use the cold path". */
 static L2EvalWarmEntry *l2_eval_warm_get(const char *key, const char *prefix_source) {
@@ -51888,11 +51972,13 @@ static L2EvalWarmEntry *l2_eval_warm_get(const char *key, const char *prefix_sou
      * succeeds in a throwaway child before running it in this process. */
     fflush(stdout);
     fflush(stderr);
+    pid_t self = getpid();
     pid_t probe = fork();
     if (probe < 0) {
         return entry;
     }
     if (probe == 0) {
+        l2_eval_child_dies_with(self);
         int devnull = open("/dev/null", O_WRONLY);
         if (devnull >= 0) {
             dup2(devnull, STDOUT_FILENO);
@@ -51999,6 +52085,7 @@ int eval_program(const char *source, long source_len) {
     fflush(stdout);
     fflush(stderr);
 
+    pid_t self = getpid();
     pid_t child_pid = fork();
     if (child_pid < 0) {
         int saved_errno = errno;
@@ -52009,6 +52096,7 @@ int eval_program(const char *source, long source_len) {
         return -1;
     }
     if (child_pid == 0) {
+        l2_eval_child_dies_with(self);
         close(result_pipe[0]);
         int result = warm ? l2_eval_run_warm(warm, warm_body)
                           : eval_program_in_process(source, source_len);
@@ -52891,9 +52979,11 @@ static char *l2_ct_render_snippet_asm_body(const char *source, long source_len) 
     size_t forms_before = ctx->parser.module.forms.len;
     // parse_tokens reuses its token vector, so discard the primer tokens.
     for (size_t i = 0; i < ctx->parser.tokens.len; i++) {
-        free(ctx->parser.tokens.data[i].lexeme);
+        free((*parser_tok(&ctx->parser, i)).lexeme);
     }
     ctx->parser.tokens.len = 0;
+    ctx->parser.tok_gap_at = 0;
+    ctx->parser.tok_gap_len = 0;
     parse_tokens(&ctx->parser, wrapped);
     free(wrapped);
 

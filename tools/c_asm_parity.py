@@ -114,8 +114,9 @@ def check_behaviour(source: Path, tmp: Path) -> tuple:
         if want == got:
             break
         got = run_program(c_exe, source)
-    if want != got and run_program(ref_exe, source) != want:
-        # (a program whose output changes from run to run: its status)
+    if want != got and any(run_program(ref_exe, source) != want for _ in range(3)):
+        # (a program whose output changes from run to run, as an order of
+        # threads' times: its status; one run more may match by chance)
         want, got = want[0], got[0]
     if want == got:
         return rel, "same", []

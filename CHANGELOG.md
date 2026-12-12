@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Faster -O3 compiles: l2c compiles selfhost/l2s.sl at -O3 in 11.5 s instead of 19.9 s
+  (the same output). Its own assembler looks `equ` constants up by name instead of
+  reading the list (assembly took 11.3 s, 6.0 s with this), and its jump-sizing passes
+  (1,150 for l2s.sl) go over short entries and start where the last pass's changes
+  reach (3.0 s). The SSA form skips rounds that can change nothing, and a word's build
+  on the stack that the register planning made is emitted where the effects it read
+  are the same still. l2s, carrying the same SSA code, compiles itself in 10.9 s
+  instead of 11.3 s.
 - The own assembler of l2c and l2s encodes every x86-64 instruction nasm 2.16 takes in
   64-bit mode (SSE through AVX-512 with masks, broadcasts and rounding, x87, MMX, system
   and segment registers, VSIB, the prefixes): what the hand-written encoder does not

@@ -17475,7 +17475,23 @@ typedef struct {
     int in, out;
 } IrRegWord;
 static StrMap g_ir_reg;
+/* While a build that may be kept is made: each word whose entry in g_ir_reg
+ * it read, with the effect read (in -1: none), name -> IrRegWord *. */
+static StrMap *g_ir_reg_log;
 static bool g_ir_regmode = false;   /* building a register body */
+
+/* A word's register effect (NULL: none), as g_ir_reg has it now. */
+static IrRegWord *ir_reg_effect(const char *name) {
+    IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, name);
+    if (rw && rw->in < 0) rw = NULL;
+    if (g_ir_reg_log && !strmap_has(g_ir_reg_log, name)) {
+        IrRegWord *seen = (IrRegWord *)xmalloc(sizeof *seen);
+        seen->in = rw ? rw->in : -1;
+        seen->out = rw ? rw->out : -1;
+        strmap_set(g_ir_reg_log, name, seen);
+    }
+    return rw;
+}
 static int g_ir_reg_in = 0, g_ir_reg_out = 0;
 static const int ir_arg_regs[6] = {3, 2, 9, 1, 4, 5};    /* rdi rsi rdx rcx r8 r9 (ir_regs indices) */
 static const int ir_res_regs[4] = {8, 9, 1, 2};          /* rax rdx rcx rsi */
@@ -18177,8 +18193,8 @@ static bool ir_callable(Word *word, int *in, int *out) {
     int x, y;
     if (!in) in = &x;
     if (!out) out = &y;
-    IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
-    if (rw && rw->in >= 0) {
+    IrRegWord *rw = ir_reg_effect(word->name);
+    if (rw) {
         *in = rw->in;
         *out = rw->out;
         return true;
@@ -18852,8 +18868,8 @@ static void ir_call(IrBuilder *b, Word *word) {
         ir_jump_word(b);
         return;
     }
-    IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, word->name);
-    if (rw && rw->in >= 0) {
+    IrRegWord *rw = ir_reg_effect(word->name);
+    if (rw) {
         ir_rcall(b, word, rw);
         return;
     }
@@ -19897,6 +19913,7 @@ static int *ir_pred_counts(IrBuilder *b) {
 /* Replace uses of block blk's parameters (anywhere: the blocks it
  * dominates may read them) by the values its one way in passes. */
 static void ir_inline_params(IrBuilder *b, int blk, IrEdge *in) {
+    if (!in->args.len) return;                 /* (a block taking nothing: no parameter of it is used) */
     IntVec args;
     VEC_INIT(&args);
     for (size_t i = 0; i < in->args.len; i++) VEC_PUSH(&args, in->args.data[i]);
@@ -21659,10 +21676,35 @@ static void ir_hoist_join_ops(IrBuilder *b) {
  * known where it comes from, and the branch it takes there): the way goes
  * to where the join's branch would, and the join's parameters read past
  * it are rewritten (parameters where its ways and the new one meet). */
+/* Whether some way goes into a join ir_thread_known may thread (its
+ * conditions that need neither dominators nor use counts). */
+static bool ir_thread_candidate(IrBuilder *b) {
+    int *preds = ir_pred_counts(b);
+    int entry = b->order.data[0];
+    bool any = false;
+    for (size_t oi = 0; oi < b->order.len && !any; oi++) {
+        int ai = b->order.data[oi];
+        IrBlock *a = &b->blocks[ai];
+        if (a->term != IRT_JUMP && a->term != IRT_BRANCH) continue;
+        for (int which = 0; which < (a->term == IRT_BRANCH ? 2 : 1) && !any; which++) {
+            int ji = which ? a->else_e.target : a->then_e.target;
+            IrBlock *j = &b->blocks[ji];
+            if (ji == entry || ji == ai || preds[ji] < 2 || j->term != IRT_BRANCH || j->cond < 0
+                || j->then_e.target == ji || j->else_e.target == ji) continue;
+            int made = 0;
+            for (size_t i = 0; i < j->insns.len; i++) made += b->values.data[j->insns.data[i]].kind != IRK_CONST;
+            any = made <= 1;
+        }
+    }
+    free(preds);
+    return any;
+}
+
 static void ir_thread_known(IrBuilder *b) {
     IntVec facts;
     VEC_INIT(&facts);
     for (int round = 0; round < 64; round++) {
+        if (!ir_thread_candidate(b)) break;
         IrDom d;
         ir_dominators(b, &d);
         int *uses = ir_use_counts(b);
@@ -21952,7 +21994,7 @@ static void ir_thread_jumps(IrBuilder *b) {
         bool changed = false;
         /* a block whose parameters code past its jump reads stays (the
          * form after value numbering reads values across blocks) */
-        int *uses = ir_use_counts(b);
+        int *uses = NULL;                      /* (counted once a block that only jumps is found) */
         for (size_t oi = 0; oi < b->order.len; oi++) {
             IrBlock *blk = &b->blocks[b->order.data[oi]];
             for (int e = 0; e < 2; e++) {
@@ -21961,6 +22003,7 @@ static void ir_thread_jumps(IrBuilder *b) {
                 IrBlock *mid = &b->blocks[edge->target];
                 if (edge->target == b->order.data[oi] || mid->insns.len || mid->term != IRT_JUMP
                     || mid->then_e.target == edge->target) continue;
+                if (!uses) uses = ir_use_counts(b);
                 bool read_past = false;
                 for (size_t i = 0; i < mid->params.len && !read_past; i++) {
                     int p = mid->params.data[i], own = 0;
@@ -27264,10 +27307,57 @@ static bool ir_skipped(const char *name) {
     return false;
 }
 
+/* A word's build on the stack that planning made (to learn its effect,
+ * which it did not), kept for its emission: the same build while every
+ * word whose register effect it read has that effect still. name -> IrKept. */
+typedef struct {
+    IrBuilder b;
+    OpVec ops;
+    StrMap log;
+} IrKept;
+static StrMap g_ir_kept;
+
+static void ir_reg_log_free(StrMap *log) {
+    for (size_t i = 0; log->keys && i < log->cap; i++) if (log->keys[i]) free(log->values[i]);
+    strmap_free_keys(log);
+}
+
+static void ir_kept_drop(const char *name) {
+    IrKept *kept = (IrKept *)strmap_get(&g_ir_kept, name);
+    if (!kept) return;
+    ir_builder_release(&kept->b, &kept->ops);
+    ir_reg_log_free(&kept->log);
+    free(kept);
+    strmap_set(&g_ir_kept, name, NULL);
+}
+
+/* (its build, when the effects it read are the same now) */
+static IrKept *ir_kept_take(const char *name) {
+    IrKept *kept = (IrKept *)strmap_get(&g_ir_kept, name);
+    if (!kept) return NULL;
+    bool same = !g_ir_regmode;
+    for (size_t i = 0; same && i < kept->log.cap; i++) {
+        if (!kept->log.keys[i]) continue;
+        IrRegWord *was = (IrRegWord *)kept->log.values[i];
+        IrRegWord *now = (IrRegWord *)strmap_get(&g_ir_reg, kept->log.keys[i]);
+        if (now && now->in < 0) now = NULL;
+        same = now ? was->in == now->in && was->out == now->out : was->in < 0;
+    }
+    if (same) return kept;
+    ir_kept_drop(name);
+    return NULL;
+}
+
 /* Emit def through the SSA form; false (nothing emitted) when its code is
  * not what the form takes. */
 static bool ir_emit_word(EmitContext *ctx, Definition *def, FunctionEmitter *out) {
     if (ir_skipped(def->name)) return false;
+    IrKept *kept = ir_kept_take(def->name);
+    if (kept) {
+        ir_lower_word(&kept->b, def->name, out, false);
+        ir_kept_drop(def->name);
+        return true;
+    }
     IrBuilder b;
     OpVec ops;
     if (!ir_build_word(ctx, def, &b, &ops)) {
@@ -27383,6 +27473,10 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (g_ir_built.keys[i]) ir_built_drop(g_ir_built.keys[i]);
     strmap_free_keys(&g_ir_built);
     strmap_init(&g_ir_built);
+    for (size_t i = 0; g_ir_kept.keys && i < g_ir_kept.cap; i++)
+        if (g_ir_kept.keys[i]) ir_kept_drop(g_ir_kept.keys[i]);
+    strmap_free_keys(&g_ir_kept);
+    strmap_init(&g_ir_kept);
     if (getenv("L2_IR_NO_REGISTER_CALLS")) return;     /* a testing switch */
     VEC_DECL(DefVec, Definition *);
     DefVec cands;
@@ -27427,10 +27521,25 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!self) {
             IrBuilder b;
             OpVec ops;
-            if (ir_build_word(ctx, def, &b, &ops) && b.dynamic) {
+            StrMap log;
+            strmap_init(&log);
+            bool regmode = g_ir_regmode;
+            g_ir_reg_log = &log;
+            bool built = ir_build_word(ctx, def, &b, &ops);
+            g_ir_reg_log = NULL;
+            if (built && b.dynamic && !regmode) {
+                built_why = str_dup("its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)");
+                IrKept *kept = (IrKept *)xmalloc(sizeof(IrKept));
+                kept->b = b;
+                kept->ops = ops;
+                kept->log = log;
+                ir_kept_drop(def->name);
+                strmap_set(&g_ir_kept, def->name, kept);
+            } else if (built && b.dynamic) {
                 built_why = str_dup("its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)");
                 ir_builder_release(&b, &ops);
-            } else if (!b.fail) {
+                ir_reg_log_free(&log);
+            } else if ((ir_reg_log_free(&log), !b.fail)) {
                 int in = -1, out = -1;
                 bool same = true;
                 for (size_t k = 0; k < b.entry.len; k++) if (b.entry.data[k] >= 0 && (int)k + 1 > in) in = (int)k + 1;
@@ -33209,7 +33318,7 @@ static int64_t g_asm_item_seq = 0;
 
 typedef struct { AsmItem *data; size_t len, cap; } AsmItemVec;
 
-typedef struct { char **keys; int64_t *values; size_t len, cap; } AsmEqus;
+typedef struct { char **keys; int64_t *values; size_t len, cap; StrMap index; } AsmEqus;  /* (index: name -> i + 1) */
 
 typedef struct {
     AsmItemVec text, data, bss;
@@ -33248,7 +33357,7 @@ static int x86_register(const char *name);
 static bool asm_register(const char *name, char *kind, int *num, int *size) {
     char low[16];
     size_t n = strlen(name);
-    if (n == 0 || n >= sizeof low) return false;
+    if (n < 2 || n > 5) return false;       /* (every register's name is 2 to 5 letters: a label is not) */
     for (size_t i = 0; i <= n; i++) low[i] = (char)tolower((unsigned char)name[i]);
     static const int sizes[4] = {8, 4, 2, 1};
     for (int r = 0; r < 8; r++) {
@@ -33387,13 +33496,10 @@ static bool asm_int(const char *text, int64_t *out) {
 }
 
 static bool asm_equ_get(AsmEqus *equs, const char *name, int64_t *out) {
-    for (size_t i = 0; i < equs->len; i++) {
-        if (strcmp(equs->keys[i], name) == 0) {
-            *out = equs->values[i];
-            return true;
-        }
-    }
-    return false;
+    size_t i = (size_t)(uintptr_t)strmap_get(&equs->index, name);
+    if (!i) return false;
+    *out = equs->values[i - 1];
+    return true;
 }
 
 static char *asm_trim(const char *s, size_t n) {
@@ -33944,10 +34050,16 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
         if (strncasecmp(q, "equ", 3) != 0 || !(q[3] == ' ' || q[3] == '\t')) continue;
         int64_t v;
         if (!asm_value(&equs, q + 4, &v)) own_asm_fail("equ %s", line);
-        equs.keys = (char **)xrealloc(equs.keys, (equs.len + 1) * sizeof(char *));
-        equs.values = (int64_t *)xrealloc(equs.values, (equs.len + 1) * sizeof(int64_t));
+        if (equs.len == equs.cap) {
+            equs.cap = equs.cap ? equs.cap * 2 : 64;
+            equs.keys = (char **)xrealloc(equs.keys, equs.cap * sizeof(char *));
+            equs.values = (int64_t *)xrealloc(equs.values, equs.cap * sizeof(int64_t));
+        }
         equs.keys[equs.len] = ct_strndup(line, nl);
         equs.values[equs.len++] = v;
+        /* (the first of a name defined twice, as the list was read) */
+        if (!strmap_has(&equs.index, equs.keys[equs.len - 1]))
+            strmap_set(&equs.index, equs.keys[equs.len - 1], (void *)(uintptr_t)equs.len);
     }
     AsmItemVec *current = &mod->text;
     bool in_note = false;
@@ -45372,97 +45484,147 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
     strmap_free_keys(&slot_of);
     /* The passes go over runs, not instructions: the bytes between two
      * labels, alignments or jumps are one run (its size in pass 1, which
-     * adds the forward [rel SYMBOL]s' byte, and after). */
+     * adds the forward [rel SYMBOL]s' byte, and after). A label no jump
+     * goes to is not an entry (no jump's size reads its address), nor a jump
+     * to a label not in .text (short in every pass: 2 bytes of its run). An
+     * entry is small, the passes go over it a thousand times in a large
+     * program. */
     enum { LAY_RUN, LAY_LABEL, LAY_ALIGN, LAY_JUMP };
-    typedef struct { int type; int64_t a, b, disp; size_t item; } LayEnt;
-    LayEnt *ents = (LayEnt *)malloc((n + 1) * sizeof(LayEnt));
-    size_t nents = 0, njumps = 0;
+    enum { LAY_MAX = 1 << 30 };
+    typedef struct { int32_t a, b, disp; uint8_t type, long_size; } LayEnt;
+    bool *targeted = (bool *)calloc(nslots + 1, sizeof(bool));
+    for (size_t i = 0; i < n; i++) if (is_jump[i] && slot[i] >= 0) targeted[slot[i]] = true;
+    size_t ents_cap = n + 1, nents = 0, njumps = 0;
+    LayEnt *ents = (LayEnt *)malloc(ents_cap * sizeof(LayEnt));
+    size_t *jump_item = (size_t *)malloc((n + 1) * sizeof(size_t));
+#define LAY_PUSH(...) do { \
+        if (nents == ents_cap) ents = (LayEnt *)xrealloc(ents, (ents_cap *= 2) * sizeof(LayEnt)); \
+        ents[nents++] = (LayEnt){__VA_ARGS__}; \
+    } while (0)
     int64_t run = 0, run1 = 0;
     bool in_run = false;
     for (size_t i = 0; i < n; i++) {
         AsmItem *item = &items->data[i];
-        bool breaks = item->kind == 'l' || item->kind == 'a' || is_jump[i];
+        bool to_text = is_jump[i] && slot[i] >= 0;
+        bool breaks = (item->kind == 'l' && targeted[slot[i]]) || item->kind == 'a' || to_text;
         if (breaks && in_run) {
-            ents[nents++] = (LayEnt){LAY_RUN, run, run1, 0, 0};
+            LAY_PUSH((int32_t)run, (int32_t)run1, 0, LAY_RUN, 0);
             run = run1 = 0;
             in_run = false;
         }
         if (item->kind == 'l') {
-            ents[nents++] = (LayEnt){LAY_LABEL, slot[i], 0, 0, i};
+            if (targeted[slot[i]]) LAY_PUSH((int32_t)slot[i], 0, 0, LAY_LABEL, 0);
         } else if (item->kind == 'a') {
-            ents[nents++] = (LayEnt){LAY_ALIGN, item->amount, 0, 0, i};
-        } else if (is_jump[i]) {
-            ents[nents++] = (LayEnt){LAY_JUMP, slot[i], (int64_t)njumps++, item->ops[0].disp, i};
+            if (item->amount > LAY_MAX) own_asm_fail("align %lld", (long long)item->amount);
+            LAY_PUSH((int32_t)item->amount, 0, 0, LAY_ALIGN, 0);
+        } else if (to_text) {
+            /* (a displacement past the 32 bits is as far out of a short jump's reach clamped) */
+            int64_t disp = item->ops[0].disp;
+            if (disp > LAY_MAX) disp = LAY_MAX;
+            if (disp < -LAY_MAX) disp = -LAY_MAX;
+            jump_item[njumps] = i;
+            LAY_PUSH((int32_t)slot[i], (int32_t)njumps++, (int32_t)disp, LAY_JUMP,
+                     !strcmp(item->mnemonic, "jmp") ? 5 : 6);
         } else if (item->kind == 'd' || item->kind == 's' || item->kind == 'i') {
             int64_t size = item->kind == 'd' ? asm_data_size(item) : item->kind == 's' ? item->amount : sizes[i];
+            int64_t size1 = size + (item->kind == 'i' ? extra[i] : 0);
+            if (run1 + size1 > LAY_MAX && in_run) {
+                LAY_PUSH((int32_t)run, (int32_t)run1, 0, LAY_RUN, 0);
+                run = run1 = 0;
+            }
+            while (size1 > LAY_MAX) {
+                int64_t part = size < LAY_MAX ? size : LAY_MAX;
+                LAY_PUSH((int32_t)part, (int32_t)LAY_MAX, 0, LAY_RUN, 0);
+                size -= part;
+                size1 -= LAY_MAX;
+            }
             run += size;
-            run1 += size + (item->kind == 'i' ? extra[i] : 0);
+            run1 += size1;
             in_run = true;
         }
     }
-    if (in_run) ents[nents++] = (LayEnt){LAY_RUN, run, run1, 0, 0};
-    int64_t *cur = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
-    int64_t *prev = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
-    int *stamp = (int *)calloc(nslots + 1, sizeof(int));
+    if (in_run) LAY_PUSH((int32_t)run, (int32_t)run1, 0, LAY_RUN, 0);
+#undef LAY_PUSH
+    free(targeted);
+    /* A pass reads a label's address from this pass once it has passed the
+     * label, else from the last pass: one array (lab) holds both. A pass
+     * repeats the last one up to the first entry where that one changed an
+     * address or a jump's size, or up to an earlier jump to a label at or
+     * after that entry (whose address it may have changed), so it starts
+     * there (start), with the address the entry had (eaddr). reach[x] is the
+     * first jump entry to a label at entry x or after. */
+    int64_t *lab = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
+    bool *seen = (bool *)calloc(nslots + 1, sizeof(bool));     /* (pass 1: the labels passed) */
+    size_t *lab_ent = (size_t *)calloc(nslots + 1, sizeof(size_t));
+    size_t *reach = (size_t *)malloc((nents + 1) * sizeof(size_t));
+    int64_t *eaddr = (int64_t *)malloc((nents + 1) * sizeof(int64_t));
     unsigned char *jsize = (unsigned char *)calloc(njumps + 1, 1);
-    unsigned char *prev_jsize = (unsigned char *)calloc(njumps + 1, 1);
-    bool have_previous = false;
+    for (size_t k = 0; k < nents; k++) if (ents[k].type == LAY_LABEL) lab_ent[ents[k].a] = k;
+    for (size_t k = 0; k <= nents; k++) reach[k] = nents;
+    for (size_t k = 0; k < nents; k++) {
+        if (ents[k].type != LAY_JUMP) continue;
+        size_t t = lab_ent[ents[k].a];
+        if (k < reach[t]) reach[t] = k;
+    }
+    for (size_t k = nents; k-- > 0;) if (reach[k + 1] < reach[k]) reach[k] = reach[k + 1];
     bool settled = false;
+    size_t start = 0;
     for (int pass = 1; pass < 20000 && !settled; pass++) {
-        int64_t addr = text_addr;
-        for (size_t k = 0; k < nents; k++) {
+        int64_t addr = start ? eaddr[start] : text_addr;
+        size_t first = nents;                  /* the first entry this pass changed */
+        for (size_t k = start; k < nents; k++) {
             LayEnt *e = &ents[k];
+            eaddr[k] = addr;
             switch (e->type) {
             case LAY_RUN:
                 addr += pass == 1 ? e->b : e->a;
                 break;
             case LAY_LABEL:
-                cur[e->a] = addr;
-                stamp[e->a] = pass;
+                if (lab[e->a] != addr) {
+                    lab[e->a] = addr;
+                    if (first == nents) first = k;
+                }
+                seen[e->a] = true;
                 break;
             case LAY_ALIGN:
-                addr = (addr + e->a - 1) & ~(e->a - 1);
+                addr = (addr + e->a - 1) & ~(int64_t)(e->a - 1);
                 break;
             default: {
                 int64_t s = e->a;
                 int size = 2;                          /* not seen yet: optimistic */
-                if (s >= 0 && (stamp[s] == pass || have_previous)) {
-                    int64_t where = stamp[s] == pass ? cur[s] : prev[s];
-                    int64_t rel = where + e->disp - (addr + 2);
-                    if (rel < -128 || rel > 127) size = !strcmp(items->data[e->item].mnemonic, "jmp") ? 5 : 6;
+                if (pass > 1 || seen[s]) {
+                    int64_t rel = lab[s] + e->disp - (addr + 2);
+                    if (rel < -128 || rel > 127) size = e->long_size;
                 }
-                jsize[e->b] = (unsigned char)size;
+                if (jsize[e->b] != size) {
+                    jsize[e->b] = (unsigned char)size;
+                    if (first == nents) first = k;
+                }
                 addr += size;
                 break;
             }
             }
         }
-        settled = have_previous && memcmp(jsize, prev_jsize, njumps) == 0
-            && memcmp(cur, prev, nslots * sizeof(int64_t)) == 0;
-        if (!settled) {
-            int64_t *t = prev;
-            prev = cur;
-            cur = t;
-            unsigned char *tj = prev_jsize;
-            prev_jsize = jsize;
-            jsize = tj;
-            have_previous = true;
-        }
+        if (pass == 1) first = 0;              /* (pass 2's runs have their final sizes) */
+        settled = first == nents;
+        start = reach[first] < first ? reach[first] : first;
     }
     if (!settled) own_asm_fail("the layout does not settle");
-    for (size_t k = 0; k < nents; k++) {
-        if (ents[k].type != LAY_JUMP) continue;
-        size_t i = ents[k].item;
-        sizes[i] = jsize[ents[k].b];
+    for (size_t j = 0; j < njumps; j++) {
+        size_t i = jump_item[j];
+        sizes[i] = jsize[j];
         items->data[i].long_jump = sizes[i] != 2;
     }
+    for (size_t i = 0; i < n; i++) if (is_jump[i] && slot[i] < 0) items->data[i].long_jump = false;
+    free(jump_item);
     free(ents);
     free(slot);
-    free(cur);
-    free(prev);
-    free(stamp);
+    free(lab);
+    free(seen);
+    free(lab_ent);
+    free(reach);
+    free(eaddr);
     free(jsize);
-    free(prev_jsize);
     strmap_free_keys(&defined_at);
     free(is_jump);
     free(extra);

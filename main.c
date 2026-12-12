@@ -32404,6 +32404,733 @@ static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
     free(dir);
 }
 
+/* ---- Parallel assembly, as the Python compiler's (l2_main.py's
+ * _nasm_plan_parts and _run_nasm_parallel: the same parts, so the same
+ * object) ----
+ *
+ * nasm is single-threaded, and on a large file each pass only lengthens the
+ * jumps the pass before moved out of reach (a chain of jumps over each other
+ * takes a pass per link: selfhost/l2s.sl's code needs some 500 passes of a
+ * second each).  A large executable is split into parts assembled by
+ * concurrent nasm processes, then joined with `ld -r` into the one object
+ * the link expects.  Part 0 keeps everything but whole word definitions
+ * (`w_NAME:` blocks) that can move: the header, data, bss, `_start`, and any
+ * block that is exported, uses nasm's preprocessor, data or alignment
+ * directives, quotes or externs, or that could fall through into its
+ * neighbour.  A label used across parts gets a hidden alias at the same
+ * address (`__l2_part_NAME`); the part using it maps the name to the alias
+ * with %define, so no original name becomes global.  If a part fails or
+ * prints anything, the whole file is assembled the normal way, so errors and
+ * warnings are nasm's own.  L2_NASM_PARALLEL=0 turns it off; =force splits
+ * a file of any size (tests). */
+
+enum { NASM_PARALLEL_MIN_LINES = 1500, NASM_PARALLEL_MAX_PARTS = 4 };
+#define NASM_PART_ALIAS "__l2_part_"
+
+/* (Python's whitespace, as str.split() and strip() take it, in ASCII) */
+static bool np_space(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' || (c >= 0x1c && c <= 0x1f);
+}
+static bool np_alpha(unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+static bool np_digit(unsigned char c) { return c >= '0' && c <= '9'; }
+/* [A-Za-z0-9_.$@#~?] */
+static bool np_ident_char(unsigned char c) {
+    return np_alpha(c) || np_digit(c) || c == '_' || c == '.' || c == '$' || c == '@' || c == '#' || c == '~' || c == '?';
+}
+/* a name's first character: [A-Za-z_.?@] (any name read), [A-Za-z_?] (a symbol defined) */
+static bool np_ident_start(unsigned char c) { return np_alpha(c) || c == '_' || c == '.' || c == '?' || c == '@'; }
+static bool np_symbol_start(unsigned char c) { return np_alpha(c) || c == '_' || c == '?'; }
+/* a regex word character (\w, with any non-ASCII byte one) */
+static bool np_word_char(unsigned char c) { return np_alpha(c) || np_digit(c) || c == '_' || c >= 0x80; }
+
+static size_t np_line_end(const char *t, size_t at, size_t n) {
+    const char *nl = memchr(t + at, '\n', n - at);
+    return nl ? (size_t)(nl - t) : n;
+}
+
+/* A copy of t[s, e) without its comment and with the whitespace around it
+ * gone (line.split(";", 1)[0].strip()). */
+static char *np_code_of(const char *t, size_t s, size_t e) {
+    const char *semi = memchr(t + s, ';', e - s);
+    if (semi) e = (size_t)(semi - t);
+    while (s < e && np_space((unsigned char)t[s])) s++;
+    while (e > s && np_space((unsigned char)t[e - 1])) e--;
+    return ct_strndup(t + s, e - s);
+}
+
+static void np_lower(char *s) {
+    for (; *s; s++) if (*s >= 'A' && *s <= 'Z') *s = (char)(*s - 'A' + 'a');
+}
+
+/* t[s, e) without comments (;... to the line's end). */
+static char *np_uncomment(const char *t, size_t s, size_t e) {
+    CBuf out = {0};
+    cbuf_putn(&out, "", 0);
+    while (s < e) {
+        const char *semi = memchr(t + s, ';', e - s);
+        if (!semi) {
+            cbuf_putn(&out, t + s, e - s);
+            break;
+        }
+        cbuf_putn(&out, t + s, (size_t)(semi - t) - s);
+        s = np_line_end(t, (size_t)(semi - t), e);
+    }
+    return out.data;
+}
+
+/* The names read in text (every run of [A-Za-z_.?@][A-Za-z0-9_.$@#~?]*),
+ * added to set. */
+static void np_idents(const char *t, StrMap *set) {
+    size_t n = strlen(t);
+    for (size_t i = 0; i < n;) {
+        if (!np_ident_start((unsigned char)t[i])) {
+            i++;
+            continue;
+        }
+        size_t s = i++;
+        while (i < n && np_ident_char((unsigned char)t[i])) i++;
+        char *name = ct_strndup(t + s, i - s);
+        if (!strmap_get(set, name)) strmap_set(set, name, (void *)1);
+        free(name);
+    }
+}
+
+/* The mnemonic the last code line of t[s, e) starts with (after any label);
+ * ":" when that line is only a label, "" when there is none. */
+static char *np_last_code(const char *t, size_t s, size_t e) {
+    size_t end = e;
+    for (;;) {
+        size_t start = end;
+        while (start > s && t[start - 1] != '\n') start--;
+        char *code = np_code_of(t, start, end);
+        if (*code) {
+            size_t k = 0;
+            while (code[k] && !np_space((unsigned char)code[k])) k++;
+            char *word;
+            if (k && code[k - 1] == ':') {
+                size_t r = k;
+                while (code[r] && np_space((unsigned char)code[r])) r++;
+                size_t q = r;
+                while (code[q] && !np_space((unsigned char)code[q])) q++;
+                word = q > r ? ct_strndup(code + r, q - r) : str_dup(":");
+            } else {
+                word = ct_strndup(code, k);
+            }
+            free(code);
+            np_lower(word);
+            return word;
+        }
+        free(code);
+        if (start <= s) return str_dup("");
+        end = start - 1;
+    }
+}
+
+static bool np_keyword_at(const char *t, size_t at, size_t n, const char *kw, bool boundary) {
+    size_t k = strlen(kw);
+    if (at + k > n || strncasecmp(t + at, kw, k) != 0) return false;
+    return !boundary || at + k == n || !np_word_char((unsigned char)t[at + k]);
+}
+
+typedef struct { size_t start, end, lines; } NpBlock;
+static int np_order_cmp(const void *a, const void *b) {
+    const size_t *x = (const size_t *)a, *y = (const size_t *)b;
+    if (x[1] != y[1]) return x[1] > y[1] ? -1 : 1;     /* more lines first */
+    return x[0] < y[0] ? -1 : x[0] > y[0];
+}
+
+static int np_str_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* A set's names in sorted order. */
+static void np_sorted(StrMap *set, StrVec *out) {
+    for (size_t i = 0; i < set->cap; i++)
+        if (set->keys && set->keys[i] && set->values[i]) VEC_PUSH(out, set->keys[i]);
+    if (out->len) qsort(out->data, out->len, sizeof(char *), np_str_cmp);
+}
+
+static void np_free_set(StrMap *set) {
+    for (size_t i = 0; set->keys && i < set->cap; i++) free(set->keys[i]);
+    strmap_free(set);
+}
+
+/* asm_text split into part texts (parts set to their number, the texts
+ * returned), or NULL when it is assembled whole. */
+static char **nasm_plan_parts(const char *asm_text, int nparts, bool force, int *parts_out) {
+    size_t n0 = strlen(asm_text);
+    char *text = (char *)xmalloc(n0 + 2);
+    text[0] = '\n';
+    memcpy(text + 1, asm_text, n0 + 1);
+    size_t n = n0 + 1;
+    char **result = NULL;
+    StrVec header_defines;
+    VEC_INIT(&header_defines);
+    StrMap globals, externs, numeric_equ, owner;
+    strmap_init(&globals);
+    strmap_init(&externs);
+    strmap_init(&numeric_equ);
+    strmap_init(&owner);
+    char *note_line = NULL;
+    const char *fb = strstr(text, "\nw_");
+    size_t first_block = fb ? (size_t)(fb - text) : (size_t)-1;
+    NpBlock *blocks = NULL;
+    size_t nblocks = 0, cap_blocks = 0;
+    CBuf *bodies = NULL;
+    StrMap *mentioned = NULL;
+    StrVec *imports = NULL;
+    int *used = NULL, nused = 0;
+    int *assignment = NULL;
+    StrMap aliased;
+    strmap_init(&aliased);
+    bool ok = false;
+
+    /* the directives: a %define in the header (repeated in each part),
+     * sections, globals and externs; anything else assembles whole */
+    for (size_t p = 0; p < n; p = np_line_end(text, p + 1, n)) {
+        size_t q = p + 1;
+        while (q < n && (text[q] == ' ' || text[q] == '\t')) q++;
+        if (q >= n) continue;
+        char kind = 0;
+        static const char *const kws[] = {"section", "segment", "global", "extern", "default", "bits", "cpu",
+                                          "absolute", "org"};
+        const char *kw = NULL;
+        if (text[q] == '%' || text[q] == '[') kind = text[q];
+        else
+            for (size_t k = 0; k < sizeof kws / sizeof kws[0] && !kw; k++)
+                if (np_keyword_at(text, q, n, kws[k], true)) kw = kws[k];
+        if (!kind && !kw) continue;
+        char *line = np_code_of(text, p, np_line_end(text, p + 1, n));
+        if (kind == '[') {
+            free(line);
+            goto done;
+        }
+        if (kind == '%') {
+            char *low = str_dup(line);
+            np_lower(low);
+            bool define = strncmp(low, "%define ", 8) == 0;
+            free(low);
+            if (define && (first_block == (size_t)-1 || p < first_block)) {
+                VEC_PUSH(&header_defines, line);
+                continue;
+            }
+            free(line);
+            goto done;
+        }
+        if (!strcmp(kw, "default") || !strcmp(kw, "bits") || !strcmp(kw, "cpu") || !strcmp(kw, "absolute")
+            || !strcmp(kw, "org")) {
+            free(line);
+            goto done;
+        }
+        /* the words of the line */
+        size_t a = 0;
+        while (line[a] && !np_space((unsigned char)line[a])) a++;
+        size_t b = a;
+        while (line[b] && np_space((unsigned char)line[b])) b++;
+        if (!strcmp(kw, "section") || !strcmp(kw, "segment")) {
+            size_t c = b;
+            while (line[c] && !np_space((unsigned char)line[c])) c++;
+            char *name = ct_strndup(line + b, c - b);
+            bool known = !strcmp(name, ".text") || !strcmp(name, ".data") || !strcmp(name, ".bss")
+                         || !strcmp(name, ".note.GNU-stack");
+            bool note = !strcmp(name, ".note.GNU-stack");
+            free(name);
+            if (!known) {
+                free(line);
+                goto done;
+            }
+            if (note) {
+                free(note_line);
+                note_line = line;
+            } else {
+                free(line);
+            }
+            continue;
+        }
+        if (!line[b]) {     /* (a global or extern of nothing: the split fails) */
+            free(line);
+            goto done;
+        }
+        StrMap *set = !strcmp(kw, "global") ? &globals : &externs;
+        for (const char *item = line + b;;) {
+            const char *comma = strchr(item, ',');
+            size_t len = comma ? (size_t)(comma - item) : strlen(item);
+            const char *colon = memchr(item, ':', len);
+            size_t s = 0, e = colon ? (size_t)(colon - item) : len;
+            while (s < e && np_space((unsigned char)item[s])) s++;
+            while (e > s && np_space((unsigned char)item[e - 1])) e--;
+            char *name = ct_strndup(item + s, e - s);
+            if (!strmap_get(set, name)) strmap_set(set, name, (void *)1);
+            free(name);
+            if (!comma) break;
+            item = comma + 1;
+        }
+        free(line);
+    }
+
+    /* NAME equ NUMBER (repeated in the parts that read NAME) */
+    for (size_t p = 0; p < n; p = np_line_end(text, p + 1, n)) {
+        size_t q = p + 1;
+        while (q < n && (text[q] == ' ' || text[q] == '\t')) q++;
+        if (q >= n || !np_symbol_start((unsigned char)text[q])) continue;
+        size_t s = q++;
+        while (q < n && np_ident_char((unsigned char)text[q])) q++;
+        size_t name_end = q;
+        if (q >= n || (text[q] != ' ' && text[q] != '\t')) continue;
+        while (q < n && (text[q] == ' ' || text[q] == '\t')) q++;
+        if (!np_keyword_at(text, q, n, "equ", false)) continue;
+        q += 3;
+        if (q >= n || (text[q] != ' ' && text[q] != '\t')) continue;
+        while (q < n && (text[q] == ' ' || text[q] == '\t')) q++;
+        size_t vs = q;
+        if (q < n && text[q] == '-') q++;
+        size_t ds = q;
+        if (q + 2 < n && text[q] == '0' && text[q + 1] == 'x' && isxdigit((unsigned char)text[q + 2])) {
+            q += 2;
+            while (q < n && isxdigit((unsigned char)text[q])) q++;
+        } else {
+            while (q < n && np_digit((unsigned char)text[q])) q++;
+            if (q == ds) continue;
+        }
+        size_t ve = q;
+        while (q < n && (text[q] == ' ' || text[q] == '\t')) q++;
+        if (q < n && text[q] == ';') q = np_line_end(text, q, n);
+        if (q < n && text[q] != '\n') continue;
+        char *name = ct_strndup(text + s, name_end - s);
+        char *old = (char *)strmap_get(&numeric_equ, name);
+        free(old);
+        strmap_set(&numeric_equ, name, ct_strndup(text + vs, ve - vs));
+        free(name);
+    }
+
+    /* segments between boundaries (w_NAME:, _start:, a section); the w_
+     * blocks of the text section may move: nothing runs into them (the
+     * code before ends in ret or jmp) and they do not run out */
+    size_t total_code = 0, movable_lines = 0;
+    {
+        bool terminated = true;
+        char *section = NULL;
+        size_t previous = 0;
+        char *previous_name = NULL;
+        for (size_t p = 0;; p = np_line_end(text, p + 1, n)) {
+            bool boundary = false, at_end = p >= n;
+            char *wname = NULL, *sname = NULL;
+            if (!at_end) {
+                size_t q = p + 1;
+                if (q + 1 < n && text[q] == 'w' && text[q + 1] == '_') {
+                    size_t r = q + 2;
+                    while (r < n && np_ident_char((unsigned char)text[r])) r++;
+                    if (r < n && text[r] == ':') {
+                        boundary = true;
+                        wname = ct_strndup(text + q, r - q);
+                    }
+                }
+                if (!boundary && q + 7 <= n && !strncmp(text + q, "_start:", 7)) boundary = true;
+                if (!boundary) {
+                    size_t r = q;
+                    while (r < n && (text[r] == ' ' || text[r] == '\t')) r++;
+                    if (np_keyword_at(text, r, n, "section", false) || np_keyword_at(text, r, n, "segment", false)) {
+                        r += 7;
+                        size_t sp = r;
+                        while (r < n && (text[r] == ' ' || text[r] == '\t')) r++;
+                        size_t ns = r;
+                        while (r < n && !np_space((unsigned char)text[r])) r++;
+                        if (r > sp && ns > sp && r > ns) {
+                            boundary = true;
+                            sname = ct_strndup(text + ns, r - ns);
+                        }
+                    }
+                }
+            }
+            if (!boundary && !at_end) continue;
+            /* the segment before: [previous, p) */
+            size_t seg_s = previous, seg_e = at_end ? n : p;
+            size_t code_lines = 0;
+            for (size_t i = seg_s; i < seg_e; i++) code_lines += text[i] == '\n';
+            total_code += code_lines;
+            char *last = np_last_code(text, seg_s, seg_e);
+            if (previous_name) {
+                bool exits = !strcmp(last, "ret") || !strcmp(last, "jmp");
+                if (terminated && exits && !strmap_get(&globals, previous_name)) {
+                    char *code = memchr(text + seg_s, ';', seg_e - seg_s) ? np_uncomment(text, seg_s, seg_e)
+                                                                         : ct_strndup(text + seg_s, seg_e - seg_s);
+                    bool movable = !strstr(code, "$$") && !strchr(code, '"') && !strchr(code, '\'') && !strchr(code, '`');
+                    static const char *const unmovable[] = {
+                        "align", "alignb", "times", "section", "segment", "global", "extern", "common", "default",
+                        "bits", "cpu", "struc", "endstruc", "istruc", "iend", "at", "incbin", "org", "absolute",
+                        "static", "required", "use16", "use32", "use64", "equ", "warning", "db", "dw", "dd", "dq",
+                        "dt", "do", "dy", "dz", "resb", "resw", "resd", "resq", "rest", "reso", "resy", "resz"};
+                    for (size_t i = 0; movable && code[i];) {
+                        while (code[i] && (np_space((unsigned char)code[i]) || code[i] == ',')) i++;
+                        size_t s = i;
+                        while (code[i] && !np_space((unsigned char)code[i]) && code[i] != ',') i++;
+                        if (i == s) break;
+                        for (size_t k = 0; k < sizeof unmovable / sizeof unmovable[0]; k++)
+                            if (strlen(unmovable[k]) == i - s && !strncasecmp(code + s, unmovable[k], i - s)) movable = false;
+                    }
+                    if (movable && globals.len) {
+                        StrVec names;
+                        VEC_INIT(&names);
+                        np_sorted(&globals, &names);
+                        for (size_t k = 0; k < names.len && movable; k++) {
+                            char *with = str_printf("%s:", names.data[k]);
+                            if (strstr(code, with)) movable = false;
+                            free(with);
+                        }
+                        VEC_FREE(&names);
+                    }
+                    if (movable && externs.len) {
+                        StrMap seen;
+                        strmap_init(&seen);
+                        np_idents(code, &seen);
+                        for (size_t k = 0; k < seen.cap && movable; k++)
+                            if (seen.keys && seen.keys[k] && strmap_get(&externs, seen.keys[k])) movable = false;
+                        np_free_set(&seen);
+                    }
+                    free(code);
+                    if (movable) {
+                        if (nblocks == cap_blocks) {
+                            cap_blocks = cap_blocks ? cap_blocks * 2 : 64;
+                            blocks = (NpBlock *)xrealloc(blocks, cap_blocks * sizeof(NpBlock));
+                        }
+                        blocks[nblocks].start = seg_s;
+                        blocks[nblocks].end = seg_e;
+                        blocks[nblocks].lines = code_lines;
+                        nblocks++;
+                        movable_lines += code_lines;
+                    }
+                }
+                terminated = exits;
+            } else if (*last && strcmp(last, "section") != 0 && strcmp(last, "segment") != 0) {
+                terminated = !strcmp(last, "ret") || !strcmp(last, "jmp");
+            }
+            free(last);
+            free(previous_name);
+            previous_name = NULL;
+            if (at_end) {
+                free(wname);
+                free(sname);
+                break;
+            }
+            previous = p;
+            if (sname) {
+                free(section);
+                section = sname;
+                sname = NULL;
+            } else if (wname && section && !strcmp(section, ".text")) {
+                previous_name = wname;
+                wname = NULL;
+            }
+            free(wname);
+            free(sname);
+        }
+        free(section);
+        free(previous_name);
+    }
+    if (!movable_lines || (!force && movable_lines < NASM_PARALLEL_MIN_LINES)) goto done;
+
+    /* balance: the largest block first, each to the part with the fewest
+     * lines so far (part 0 starts with everything that stays) */
+    {
+        size_t *loads = (size_t *)ir_calloc((size_t)nparts, sizeof(size_t));
+        loads[0] = total_code - movable_lines;
+        size_t *order = (size_t *)xmalloc((nblocks + 1) * 2 * sizeof(size_t));
+        for (size_t i = 0; i < nblocks; i++) {
+            order[2 * i] = i;
+            order[2 * i + 1] = blocks[i].lines;
+        }
+        qsort(order, nblocks, 2 * sizeof(size_t), np_order_cmp);
+        assignment = (int *)ir_calloc(nblocks + 1, sizeof(int));
+        bool *in_use = (bool *)ir_calloc((size_t)nparts, sizeof(bool));
+        for (size_t i = 0; i < nblocks; i++) {
+            size_t idx = order[2 * i];
+            int part = 0;
+            for (int c = 1; c < nparts; c++) if (loads[c] < loads[part]) part = c;
+            assignment[idx] = part;
+            loads[part] += blocks[idx].lines;
+            in_use[part] = true;
+        }
+        used = (int *)ir_calloc((size_t)nparts + 1, sizeof(int));
+        used[nused++] = 0;
+        for (int c = 1; c < nparts; c++) if (in_use[c]) used[nused++] = c;
+        free(loads);
+        free(order);
+        free(in_use);
+    }
+    if (nused < 2) goto done;
+
+    /* the parts' text */
+    bodies = (CBuf *)ir_calloc((size_t)nparts, sizeof(CBuf));
+    for (int u = 0; u < nused; u++) cbuf_putn(&bodies[used[u]], "", 0);
+    {
+        size_t position = 0;
+        for (size_t i = 0; i < nblocks; i++) {
+            int part = assignment[i];
+            if (part == 0) continue;
+            cbuf_putn(&bodies[0], text + position, blocks[i].start - position);
+            cbuf_putn(&bodies[part], text + blocks[i].start, blocks[i].end - blocks[i].start);
+            position = blocks[i].end;
+        }
+        cbuf_putn(&bodies[0], text + position, n - position);
+        memmove(bodies[0].data, bodies[0].data + 1, bodies[0].len);     /* (the newline put first for the scan) */
+        bodies[0].len--;
+    }
+    /* who defines each label (one defined twice: whole) */
+    for (int u = 0; u < nused; u++) {
+        int part = used[u];
+        const char *body = bodies[part].data;
+        size_t len = bodies[part].len;
+        for (size_t p = 0; p < len; p = np_line_end(body, p, len) + 1) {
+            size_t q = p;
+            while (q < len && (body[q] == ' ' || body[q] == '\t')) q++;
+            if (q >= len || !np_symbol_start((unsigned char)body[q])) continue;
+            size_t s = q++;
+            while (q < len && np_ident_char((unsigned char)body[q])) q++;
+            if (q >= len || body[q] != ':') continue;
+            char *label = ct_strndup(body + s, q - s);
+            if (strmap_get(&owner, label)) {
+                free(label);
+                goto done;
+            }
+            strmap_set(&owner, label, (void *)(intptr_t)(part + 1));
+            free(label);
+        }
+    }
+    mentioned = (StrMap *)ir_calloc((size_t)nparts, sizeof(StrMap));
+    imports = (StrVec *)ir_calloc((size_t)nparts, sizeof(StrVec));
+    for (int u = 0; u < nused; u++) {
+        int part = used[u];
+        strmap_init(&mentioned[part]);
+        char *code = np_uncomment(bodies[part].data, 0, bodies[part].len);
+        np_idents(code, &mentioned[part]);
+        free(code);
+        StrVec names;
+        VEC_INIT(&names);
+        np_sorted(&mentioned[part], &names);
+        VEC_INIT(&imports[part]);
+        for (size_t k = 0; k < names.len; k++) {
+            intptr_t own = (intptr_t)strmap_get(&owner, names.data[k]);
+            if (own && own - 1 != part) {
+                VEC_PUSH(&imports[part], names.data[k]);
+                if (!strmap_get(&aliased, names.data[k])) strmap_set(&aliased, names.data[k], (void *)1);
+            }
+        }
+        VEC_FREE(&names);
+    }
+    result = (char **)ir_calloc((size_t)nused + 1, sizeof(char *));
+    {
+        StrVec all_aliased;
+        VEC_INIT(&all_aliased);
+        np_sorted(&aliased, &all_aliased);
+        for (int u = 0; u < nused; u++) {
+            int part = used[u];
+            CBuf out = {0};
+            bool first = true;
+#define NP_LINE(...) do { if (!first) cbuf_putc(&out, '\n'); first = false; char *l_ = str_printf(__VA_ARGS__); \
+                          cbuf_puts(&out, l_); free(l_); } while (0)
+            if (part != 0) {
+                for (size_t k = 0; k < header_defines.len; k++) NP_LINE("%s", header_defines.data[k]);
+                StrVec names;
+                VEC_INIT(&names);
+                np_sorted(&mentioned[part], &names);
+                for (size_t k = 0; k < names.len; k++) {
+                    const char *value = (const char *)strmap_get(&numeric_equ, names.data[k]);
+                    if (value) NP_LINE("%s equ %s", names.data[k], value);
+                }
+                VEC_FREE(&names);
+            }
+            for (size_t k = 0; k < imports[part].len; k++) {
+                NP_LINE("extern " NASM_PART_ALIAS "%s", imports[part].data[k]);
+                NP_LINE("%%define %s " NASM_PART_ALIAS "%s", imports[part].data[k], imports[part].data[k]);
+            }
+            for (size_t k = 0; k < all_aliased.len; k++)
+                if ((intptr_t)strmap_get(&owner, all_aliased.data[k]) - 1 == part)
+                    NP_LINE("global " NASM_PART_ALIAS "%s:hidden", all_aliased.data[k]);
+            if (part != 0) NP_LINE("section .text");
+            if (!first) cbuf_putc(&out, '\n');
+            first = false;
+            cbuf_putn(&out, bodies[part].data, bodies[part].len);
+            if (part != 0 && note_line) NP_LINE("%s", note_line);
+            for (size_t k = 0; k < all_aliased.len; k++)
+                if ((intptr_t)strmap_get(&owner, all_aliased.data[k]) - 1 == part)
+                    NP_LINE(NASM_PART_ALIAS "%s equ %s", all_aliased.data[k], all_aliased.data[k]);
+#undef NP_LINE
+            cbuf_putc(&out, '\n');
+            result[u] = out.data;
+        }
+        VEC_FREE(&all_aliased);
+    }
+    *parts_out = nused;
+    ok = true;
+
+done:
+    if (!ok) result = NULL;
+    for (size_t k = 0; k < header_defines.len; k++) free(header_defines.data[k]);
+    VEC_FREE(&header_defines);
+    np_free_set(&globals);
+    np_free_set(&externs);
+    for (size_t k = 0; numeric_equ.keys && k < numeric_equ.cap; k++)
+        if (numeric_equ.keys[k]) free(numeric_equ.values[k]);
+    np_free_set(&numeric_equ);
+    np_free_set(&owner);
+    np_free_set(&aliased);
+    for (int c = 0; bodies && c < nparts; c++) free(bodies[c].data);
+    free(bodies);
+    for (int u = 0; mentioned && u < nused; u++) {
+        np_free_set(&mentioned[used[u]]);
+        VEC_FREE(&imports[used[u]]);
+    }
+    free(mentioned);
+    free(imports);
+    free(used);
+    free(assignment);
+    free(blocks);
+    free(note_line);
+    free(text);
+    return result;
+}
+
+/* name found on PATH (Python's shutil.which), or NULL. */
+static char *np_which(const char *name) {
+    const char *path = getenv("PATH");
+    if (!path) return NULL;
+    for (const char *at = path;;) {
+        const char *colon = strchr(at, ':');
+        size_t len = colon ? (size_t)(colon - at) : strlen(at);
+        char *full = len ? str_printf("%.*s/%s", (int)len, at, name) : str_printf("%s", name);
+        struct stat st;
+        if (stat(full, &st) == 0 && S_ISREG(st.st_mode) && access(full, X_OK) == 0) return full;
+        free(full);
+        if (!colon) return NULL;
+        at = colon + 1;
+    }
+}
+
+/* path's directory ("." when none) and its name less the last suffix. */
+static void np_split_path(const char *path, char **dir, char **stem) {
+    const char *slash = strrchr(path, '/');
+    *dir = slash ? ct_strndup(path, (size_t)(slash - path) + (slash == path)) : str_dup(".");
+    const char *base = slash ? slash + 1 : path;
+    const char *dot = strrchr(base, '.');
+    *stem = dot && dot != base ? ct_strndup(base, (size_t)(dot - base)) : str_dup(base);
+}
+
+static bool np_file_empty(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size == 0;
+}
+
+/* Spawned with its output in out (cwd its directory, or ours): the pid, or -1. */
+static pid_t np_spawn(char *const argv[], const char *cwd, const char *out) {
+    pid_t pid = fork();
+    if (pid != 0) return pid;
+    int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) _exit(127);
+    dup2(fd, 1);
+    dup2(fd, 2);
+    close(fd);
+    if (cwd && chdir(cwd) != 0) _exit(127);
+    execvp(argv[0], argv);
+    _exit(127);
+}
+
+/* asm_text assembled in parallel parts into obj_path; false when it is not
+ * split (small, or not safely splittable) or anything about the parallel
+ * run differs from a clean assembly (the caller then runs nasm on the whole
+ * file). */
+static bool run_nasm_parallel(const char *asm_path, const char *obj_path, const char *asm_text) {
+    const char *mode_env = getenv("L2_NASM_PARALLEL");
+    char *mode = np_code_of(mode_env ? mode_env : "", 0, mode_env ? strlen(mode_env) : 0);
+    np_lower(mode);
+    bool off = !strcmp(mode, "0"), force = !strcmp(mode, "force");
+    free(mode);
+    if (off) return false;
+    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    int nparts = cpus < 1 ? 1 : cpus < NASM_PARALLEL_MAX_PARTS ? (int)cpus : NASM_PARALLEL_MAX_PARTS;
+    if (nparts < 2) return false;
+    int count = 0;
+    char **texts = nasm_plan_parts(asm_text, nparts, force, &count);
+    if (!texts) return false;
+    char *asm_dir, *asm_stem, *obj_dir, *obj_stem;
+    np_split_path(asm_path, &asm_dir, &asm_stem);
+    np_split_path(obj_path, &obj_dir, &obj_stem);
+    char *cwd = realpath(".", NULL);
+    char **part_asm = (char **)ir_calloc((size_t)count, sizeof(char *));
+    char **part_obj = (char **)ir_calloc((size_t)count, sizeof(char *));
+    char **part_out = (char **)ir_calloc((size_t)count, sizeof(char *));
+    pid_t *pids = (pid_t *)ir_calloc((size_t)count, sizeof(pid_t));
+    bool clean = true;
+    for (int i = 0; i < count; i++) {
+        part_asm[i] = str_printf("%s/%s.part%d.asm", asm_dir, asm_stem, i);
+        part_obj[i] = str_printf("%s/%s.part%d.o", obj_dir, obj_stem, i);
+        part_out[i] = str_printf("%s/%s.part%d.out", obj_dir, obj_stem, i);
+        pids[i] = -1;
+    }
+    for (int i = 0; i < count && clean; i++) {
+        FILE *f = fopen(part_asm[i], "w");
+        if (!f || fputs(texts[i], f) < 0) clean = false;
+        if (f && fclose(f) != 0) clean = false;
+        if (!clean) break;
+        /* (in the part's directory, with its bare name, as run_nasm) */
+        char *obj_abs = part_obj[i][0] == '/' ? str_dup(part_obj[i]) : str_printf("%s/%s", cwd ? cwd : ".", part_obj[i]);
+        char *name = str_printf("%s.part%d.asm", asm_stem, i);
+        char *argv[] = {"nasm", "-f", "elf64", "--before", "%use smartalign", "--before", "alignmode p6",
+                        "-o", obj_abs, name, NULL};
+        pids[i] = np_spawn(argv, asm_dir, part_out[i]);
+        free(obj_abs);
+        free(name);
+        if (pids[i] < 0) clean = false;
+    }
+    for (int i = 0; i < count; i++) {
+        if (pids[i] < 0) continue;
+        int status = 0;
+        if (waitpid(pids[i], &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) clean = false;
+    }
+    for (int i = 0; i < count && clean; i++) if (!np_file_empty(part_out[i])) clean = false;
+    bool joined = false;
+    if (clean) {
+        char *linker = np_which("ld.lld");
+        if (!linker) linker = np_which("ld");
+        if (linker) {
+            char *tmp = str_printf("%s.tmp", obj_path);
+            char **argv = (char **)ir_calloc((size_t)count + 5, sizeof(char *));
+            int k = 0;
+            argv[k++] = linker;
+            argv[k++] = "-r";
+            argv[k++] = "-o";
+            argv[k++] = tmp;
+            for (int i = 0; i < count; i++) argv[k++] = part_obj[i];
+            argv[k] = NULL;
+            pid_t pid = np_spawn(argv, NULL, part_out[0]);
+            int status = 0;
+            joined = pid > 0 && waitpid(pid, &status, 0) >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0
+                     && np_file_empty(part_out[0]) && rename(tmp, obj_path) == 0;
+            if (!joined) unlink(tmp);
+            free(argv);
+            free(tmp);
+            free(linker);
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        unlink(part_asm[i]);
+        unlink(part_obj[i]);
+        unlink(part_out[i]);
+        free(part_asm[i]);
+        free(part_obj[i]);
+        free(part_out[i]);
+        free(texts[i]);
+    }
+    free(texts);
+    free(part_asm);
+    free(part_obj);
+    free(part_out);
+    free(pids);
+    free(cwd);
+    free(asm_dir);
+    free(asm_stem);
+    free(obj_dir);
+    free(obj_stem);
+    return joined;
+}
+
 /* An `align`'s padding in code, as NASM's smartalign (alignmode p6) makes
  * it: nops of up to 8 bytes, or over 16 bytes a jump past one-byte nops. */
 static void asm_nop_fill(CBuf *out, int64_t pad) {
@@ -51367,7 +52094,7 @@ int l2_cli(int argc, char **argv) {
         write_file(asm_path, asm_text);
         if (g_emit_uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
         if (g_emit_uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
-        run_nasm(asm_path, obj_path, debug);
+        if (debug || !run_nasm_parallel(asm_path, obj_path, asm_text)) run_nasm(asm_path, obj_path, debug);
         unlink(exe_path);
         run_linker(obj_path, exe_path, debug, &libs, false, false);
         /* Call sites are named by the words' labels. */
@@ -51580,7 +52307,8 @@ have_asm:
     }
     if (own_reason) printf("[info] backend %s: %s; using nasm\n", backend, own_reason);
     bool need_nasm = !own_object && (force || asm_changed || access(obj_path, F_OK) != 0 || mtime_before(obj_path, asm_path));
-    if (need_nasm) run_nasm(asm_path, obj_path, debug);
+    if (need_nasm && (debug || strcmp(artifact, "exe") != 0 || !run_nasm_parallel(asm_path, obj_path, asm_text)))
+        run_nasm(asm_path, obj_path, debug);
     CLI_PHASE(own_object ? "assemble (own backend)" : need_nasm ? "assemble (nasm)" : "assemble (up to date)");
     char *fingerprint = link_fingerprint(obj_path, artifact, debug, uses_libc, &libs);
     bool need_link = force || need_nasm || own_object || access(output, F_OK) != 0;

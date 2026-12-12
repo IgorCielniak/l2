@@ -60907,7 +60907,8 @@ word write-output
                 art-kind @ 2 == if "ar" tool-check end
                 art-kind @ 1 == art-kind @ 0 == opt-libc @ not and or if "ld" tool-check end
                 art-kind @ 0 == opt-libc @ and if "cc" tool-check end
-                # (nasm when the object is older than the assembly: without
+                # (nasm when the object is older than the assembly, an align
+                # in code padded with long nops as l2c's: without
                 # --debug in the assembly's directory with its bare name, so
                 # that the object's file symbol is the same whatever the
                 # build directory; written beside the object and renamed)
@@ -60916,12 +60917,12 @@ word write-output
                 else 0 end
                 if
                     opt-debug @ if
-                        "nasm -f elf64 -g -F dwarf -o" tb-append
+                        "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -g -F dwarf -o" tb-append
                         op @ dup strlen ".tmp" tb-quoted2 ap @ dup strlen tb-quoted
                     else
                         "(cd" tb-append
                         opt-tmp @ dup 0 == if drop "build" c-string drop end dup strlen tb-quoted
-                        " && nasm -f elf64 -o" tb-append
+                        " && nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -o" tb-append
                         input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
                     end
                     " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted

@@ -588,6 +588,13 @@ numbers: a build is the commit it comes from, which both compilers print with
   `selfhost/l2s.sl` (`ct-builtin` among them) now go through the SSA form as in l2c,
   whose `--ir-report` lines for them l2s's now equal; 1,833 of l2s.sl's 1,841 words are
   the same code from both compilers at `-O3`.
+- l2c assembles a large executable in parallel parts, as the Python compiler does (the
+  same parts, so the same object): whole word definitions that cannot fall through go to
+  up to four nasm processes, labels used across parts get hidden aliases, and `ld -r`
+  joins them. Before, l2c ran one nasm on the whole file, and nasm needs a pass for
+  each link of a chain of jumps over each other: `selfhost/l2s.sl` assembled in 8.5
+  minutes (some 500 passes), and now in 43 s. `L2_NASM_PARALLEL=0` turns it off and
+  `=force` splits a file of any size, as for the Python compiler.
 - `-O3` multiplies by a constant in two one-cycle steps where it can, as GCC does:
   `x * 13` is `lea t, [x + x*2]` then `lea t, [x + t*4]`, and `x * 6` is `lea` then
   `shl`, not `imul`'s three cycles. A remainder by such a constant (`% 13`) makes its
@@ -598,6 +605,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ### Fixes
 
+- l2s's nasm (`--backend nasm`, or where its own assembler declines) pads an `align` in
+  code with long nops, as l2c's: it ran without smartalign (`alignmode p6`), so the code
+  of an `-O3` program had runs of one-byte nops where l2c's has one long one.
 - `tools/gen_l2s_ssa.py` translates main.c's SSA form again: l2c's refusal of a
   runtime-only word under `--ct-run-main` read a setting the translator's C world
   lacked. l2s now sets it and marks its words runtime-only for the form, as l2c does.

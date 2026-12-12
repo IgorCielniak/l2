@@ -45574,47 +45574,88 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
 #undef LAY_PUSH
     free(targeted);
     /* A pass reads a label's address from this pass once it has passed the
-     * label, else from the last pass: one array (lab) holds both. The
-     * entries are in blocks of LAY_BLOCK; a block a pass reaches at the
-     * address the last one did (baddr) whose jumps read no label that
-     * changed in the last pass or so far in this one (dirty: the last pass
-     * one changed in) does what it did then, and is passed over: a change
-     * is mostly made up for at the next align, so most of a large program
-     * is (refs: the blocks whose jumps read each label). */
-    enum { LAY_BLOCK = 64 };
+     * label, else from the last pass. The entries are in blocks of
+     * LAY_BLOCK; a label's address is its block's start in the pass read
+     * (base: this pass's, the last one's, the one before's) plus its offset
+     * in the block (off: the last pass that went over the block made it).
+     * A pass that reaches a block moved by d from the last one, d a multiple
+     * of the block's largest align (its offsets stay), whose jumps read
+     * labels moved by d too in the passes they read (their blocks' bases,
+     * and offsets that did not change: ichg), sizes its jumps as the last
+     * pass did and is passed over: a jump grown across a large align moves
+     * all .text after it, so most of a large program is (deps: the blocks
+     * each block's jumps read, and whether this pass's or the last one's). */
+    enum { LAY_BLOCK = 128 };
     size_t nblocks = (nents + LAY_BLOCK - 1) / LAY_BLOCK;
-    int64_t *lab = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
+    int32_t *lblk = (int32_t *)malloc((nslots + 1) * sizeof(int32_t));
+    size_t *lpos = (size_t *)malloc((nslots + 1) * sizeof(size_t));
+    int64_t *loff = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
     bool *seen = (bool *)calloc(nslots + 1, sizeof(bool));     /* (pass 1: the labels passed) */
-    int64_t *baddr = (int64_t *)calloc(nblocks + 1, sizeof(int64_t));
-    int *dirty = (int *)calloc(nblocks + 1, sizeof(int));
+    int64_t *bases = (int64_t *)calloc(3 * (nblocks + 1), sizeof(int64_t));
+    int64_t *bcur = bases, *bprev = bases + nblocks + 1, *bpp = bases + 2 * (nblocks + 1);
+    unsigned char *ichgs = (unsigned char *)calloc(2 * (nblocks + 1), 1);
+    unsigned char *icur = ichgs, *iprev = ichgs + nblocks + 1;
+    int64_t *blen = (int64_t *)calloc(nblocks + 1, sizeof(int64_t));
+    int64_t *maxal = (int64_t *)malloc((nblocks + 1) * sizeof(int64_t));
+    bool *hasl = (bool *)calloc(nblocks + 1, sizeof(bool));
     unsigned char *jsize = (unsigned char *)calloc(njumps + 1, 1);
-    size_t *ref_at = (size_t *)calloc(nslots + 2, sizeof(size_t));
-    size_t *refs = (size_t *)malloc((njumps + 1) * sizeof(size_t));
-    for (size_t k = 0; k < nents; k++) if (ents[k].type == LAY_JUMP) ref_at[ents[k].a + 1]++;
-    for (size_t s = 0; s < nslots; s++) ref_at[s + 1] += ref_at[s];
-    {
-        size_t *fill = (size_t *)malloc((nslots + 1) * sizeof(size_t));
-        memcpy(fill, ref_at, (nslots + 1) * sizeof(size_t));
-        for (size_t k = 0; k < nents; k++) {
-            if (ents[k].type != LAY_JUMP) continue;
-            size_t sl = (size_t)ents[k].a, blk = k / LAY_BLOCK;
-            if (fill[sl] > ref_at[sl] && refs[fill[sl] - 1] == blk) continue;
-            refs[fill[sl]++] = blk;
-        }
-        /* (the unused tail of a label's run of refs: a block past the end) */
-        for (size_t sl = 0; sl < nslots; sl++) for (size_t r = fill[sl]; r < ref_at[sl + 1]; r++) refs[r] = nblocks;
-        free(fill);
+    size_t *dep_at = (size_t *)calloc(nblocks + 2, sizeof(size_t));
+    int64_t *deps = (int64_t *)malloc((njumps + 1) * sizeof(int64_t));
+    /* (a label twice in .text: no block passed over) */
+    bool skips = true;
+    for (size_t sl = 0; sl < nslots; sl++) lblk[sl] = -1;
+    for (size_t k = 0; k < nents; k++) {
+        size_t blk = k / LAY_BLOCK;
+        if (k % LAY_BLOCK == 0) maxal[blk] = 1;
+        if (ents[k].type == LAY_ALIGN && ents[k].a > maxal[blk]) maxal[blk] = ents[k].a;
+        if (ents[k].type != LAY_LABEL) continue;
+        if (lblk[ents[k].a] >= 0) skips = false;
+        lblk[ents[k].a] = (int32_t)blk;
+        lpos[ents[k].a] = k;
+        hasl[blk] = true;
     }
+    size_t ndeps = 0;
+    for (size_t blk = 0; blk < nblocks; blk++) {
+        dep_at[blk] = ndeps;
+        size_t end = (blk + 1) * LAY_BLOCK < nents ? (blk + 1) * LAY_BLOCK : nents;
+        for (size_t k = blk * LAY_BLOCK; k < end; k++) {
+            if (ents[k].type != LAY_JUMP) continue;
+            size_t sl = (size_t)ents[k].a;
+            if (lblk[sl] < 0) {
+                skips = false;
+                continue;
+            }
+            int64_t t = lblk[sl];
+            /* (a label behind in this block: its offset is made as before) */
+            if ((size_t)t == blk && lpos[sl] < k) continue;
+            int64_t dep = 2 * t + ((size_t)t >= blk);
+            bool have = false;
+            for (size_t q = dep_at[blk]; q < ndeps && !have; q++) have = deps[q] == dep;
+            if (!have) deps[ndeps++] = dep;
+        }
+    }
+    dep_at[nblocks] = ndeps;
     bool settled = false;
     for (int pass = 1; pass < 20000 && !settled; pass++) {
         int64_t addr = text_addr;
-        bool changed = pass == 1;
+        bool changed = pass <= 2;
         for (size_t blk = 0; blk < nblocks; blk++) {
-            if (pass >= 3 && addr == baddr[blk] && dirty[blk] < pass - 1) {
-                addr = baddr[blk + 1];
-                continue;
+            int64_t start = addr, d = start - bprev[blk];
+            bcur[blk] = start;
+            if (pass >= 3 && !((uint64_t)d & (uint64_t)(maxal[blk] - 1)) && skips) {
+                bool same = true;
+                for (size_t q = dep_at[blk]; q < dep_at[blk + 1] && same; q++) {
+                    size_t t = (size_t)(deps[q] >> 1);
+                    same = deps[q] & 1 ? bprev[t] - bpp[t] == d && !iprev[t] : bcur[t] - bprev[t] == d && !icur[t];
+                }
+                if (same) {
+                    icur[blk] = 0;
+                    if (d && hasl[blk]) changed = true;
+                    addr = start + blen[blk];
+                    continue;
+                }
             }
-            baddr[blk] = addr;
+            unsigned char ichg = 0;
             size_t end = (blk + 1) * LAY_BLOCK < nents ? (blk + 1) * LAY_BLOCK : nents;
             for (size_t k = blk * LAY_BLOCK; k < end; k++) {
                 LayEnt *e = &ents[k];
@@ -45623,10 +45664,9 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
                     addr += pass == 1 ? e->b : e->a;
                     break;
                 case LAY_LABEL:
-                    if (lab[e->a] != addr) {
-                        lab[e->a] = addr;
-                        changed = true;
-                        for (size_t r = ref_at[e->a]; r < ref_at[e->a + 1]; r++) dirty[refs[r]] = pass;
+                    if (loff[e->a] != addr - start) {
+                        loff[e->a] = addr - start;
+                        ichg = 1;
                     }
                     seen[e->a] = true;
                     break;
@@ -45636,8 +45676,10 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
                 default: {
                     int64_t s = e->a;
                     int size = 2;                          /* not seen yet: optimistic */
-                    if (pass > 1 || seen[s]) {
-                        int64_t rel = lab[s] + e->disp - (addr + 2);
+                    if (s >= 0 && (pass > 1 || seen[s])) {
+                        size_t t = (size_t)lblk[s];
+                        int64_t base = t < blk || (t == blk && lpos[s] < k) ? bcur[t] : bprev[t];
+                        int64_t rel = base + loff[s] + e->disp - (addr + 2);
                         if (rel < -128 || rel > 127) size = e->long_size;
                     }
                     if (jsize[e->b] != size) {
@@ -45649,8 +45691,17 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
                 }
                 }
             }
+            if (ichg || (d && hasl[blk])) changed = true;
+            icur[blk] = ichg;
+            blen[blk] = addr - start;
         }
-        baddr[nblocks] = addr;
+        int64_t *bt = bpp;
+        bpp = bprev;
+        bprev = bcur;
+        bcur = bt;
+        unsigned char *it = iprev;
+        iprev = icur;
+        icur = it;
         settled = !changed;
     }
     if (!settled) own_asm_fail("the layout does not settle");
@@ -45663,12 +45714,17 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
     free(jump_item);
     free(ents);
     free(slot);
-    free(lab);
+    free(lblk);
+    free(lpos);
+    free(loff);
     free(seen);
-    free(baddr);
-    free(dirty);
-    free(ref_at);
-    free(refs);
+    free(bases);
+    free(ichgs);
+    free(blen);
+    free(maxal);
+    free(hasl);
+    free(dep_at);
+    free(deps);
     free(jsize);
     strmap_free_keys(&defined_at);
     free(is_jump);

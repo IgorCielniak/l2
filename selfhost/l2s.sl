@@ -57772,14 +57772,19 @@ inline :asm oa-lents { lea rax, [rel l2s_vars + 0x38c8]
 inline :asm oa-llab { lea rax, [rel l2s_vars + 0x38e0]
     sub r12, 8
     mov [r12], rax
-} ;     # the labels' addresses by id in those passes
+} ;     # a label's entry's number by id (oa-lay-ents)
+inline :asm oa-lpar { lea rax, [rel l2s_vars + 0x3900]
+    sub r12, 8
+    mov [r12], rax
+} ;     # oa-lay-pass's tables (oa-lay-setup)
 
 #oa-lent [*, head | val] -> [*]
 # An entry of the layout's passes after the first, two cells: head's low
 # byte 1 a run of bytes (val: their count), 2 a jump to a label of .text
 # whose size the passes choose (head: its long size << 8, its size << 16,
-# its label's id << 32; val: its displacement), 3 a label (head: its id
-# << 32), 4 an align (val: its amount).
+# its label's entry's number << 32; val: its displacement), 3 a label
+# (head: its id << 32; val: its offset in its block), 4 an align (val: its
+# amount). The entries are in blocks of 128 (oa-lay-pass).
 word oa-lent
     with h v in
         oa-lents 16 oa-room
@@ -57803,7 +57808,8 @@ end
 # The entries the layout's passes after the first go over (what is between
 # two labels, aligns or such jumps is one run, at its size after the first
 # pass: a jump to a label not of .text is short in every pass, one of fixed
-# size that size), and the labels' addresses by id (oa-llab).
+# size that size), a label's offset its address in the first pass (its
+# block's base 0 then), and the blocks' tables (oa-lay-setup).
 word oa-lay-ents
     oa-lents 8 + 0 !
     oa-items @ dup oa-items 8 + @ + 0
@@ -57826,7 +57832,7 @@ word oa-lay-ents
             end
             dup 3 == if
                 run @ if 1 run @ oa-lent run 0 ! end
-                it @ 8 + @ 32 shl 3 bor 0 oa-lent
+                it @ 8 + @ dup 32 shl 3 bor swap oa-sym@ 40 + @ oa-lent
             end
             dup 4 == if
                 run @ if 1 run @ oa-lent run 0 ! end
@@ -57837,25 +57843,164 @@ word oa-lay-ents
         end
         run @ if 1 run @ oa-lent end
     end
-    oa-syms 8 + @ 64 /
-    with n in
-        oa-llab 8 + 0 !
-        oa-llab n @ 8 * oa-room
-        n @ for
-            oa-llab @ n @ r@ - 8 * + oa-syms @ n @ r@ - 64 * + 40 + @ !
+    # a jump's label by its entry's number (oa-llab: the number by id)
+    oa-syms 8 + @ 64 / 8 *
+    oa-llab 8 + 0 !
+    oa-llab swap oa-room
+    oa-lents @ dup oa-lents 8 + @ +
+    with e0 ee in
+        e0 @
+        while dup ee @ < do
+            dup @ dup 0xff band 3 == if
+                32 shr 8 * oa-llab @ + over e0 @ - 4 shr !
+            else
+                drop
+            end
+            16 +
         end
+        drop
+        e0 @
+        while dup ee @ < do
+            dup @ dup 0xff band 2 == if
+                dup 0xffffffff band swap 32 shr 8 * oa-llab @ + @ 32 shl bor over swap !
+            else
+                drop
+            end
+            16 +
+        end
+        drop
+    end
+    oa-lay-setup
+end
+
+#oa-lay-setup [*] -> [*]
+# The tables of oa-lay-pass, after its 32 cells (oa-lpar): 0 the entries,
+# 8 their end, 16 the number of blocks, 24 the blocks' bases in this pass,
+# 32 in the last, 40 in the one before, 48 whether a block's offsets
+# changed in this pass, 56 in the last, 64 the blocks' sizes, 72 a block's
+# largest align less one, 80 whether it has labels, 88 where each block's
+# entries in 96 start: the blocks its jumps read labels of (2 * block, + 1
+# from the last pass), 104 the pass, 120 .text's address, 128 where it
+# ends (from oa-lay-pass). All 0 at first: the first pass's labels are
+# at their offsets.
+word oa-lay-setup
+    oa-lents 8 + @ 4 shr
+    dup 127 + 7 shr
+    with ne nb in
+        nb @ 2 + 10 * ne @ + 32 + 8 *
+        dup halloc dup 0 == if "out of memory" l2s-die end
+        dup rot 0 memset_bytes
+        oa-lpar over !
+        with p in
+            p @ oa-lents @ !
+            p @ 8 + oa-lents @ oa-lents 8 + @ + !
+            p @ 16 + nb @ !
+            p @ 120 + oa-taddr @ !
+            p @ 256 +
+            24
+            while dup 96 <= do
+                p @ over + 2 pick !
+                swap nb @ 2 + 8 * + swap
+                8 +
+            end
+            2drop
+            # the aligns and labels of each block
+            p @ @
+            0
+            while dup ne @ < do
+                over @ 0xff band
+                dup 4 == if
+                    p @ 72 + @ 2 pick 7 shr 8 * +
+                    dup @ 4 pick 8 + @ 1 - max !
+                end
+                3 == if p @ 80 + @ over 7 shr 8 * + 1 ! end
+                swap 16 + swap 1 +
+            end
+            2drop
+            # the blocks each block's jumps read
+            0 0
+            with blk nd in
+                while blk @ nb @ < do
+                    p @ 88 + @ blk @ 8 * + nd @ !
+                    blk @ 7 shl
+                    dup 128 + ne @ min
+                    with k ke in
+                        while k @ ke @ < do
+                            p @ @ k @ 4 shl + @
+                            dup 0xff band 2 == if
+                                32 shr
+                                with li in
+                                    li @ 7 shr
+                                    dup blk @ == li @ k @ < and if
+                                        drop
+                                    else
+                                        dup 2 * swap blk @ >= +
+                                        with dep in
+                                            p @ 88 + @ blk @ 8 * + @
+                                            0
+                                            with q have in
+                                                while q @ nd @ < have @ not and do
+                                                    p @ 96 + @ q @ 8 * + @ dep @ == have swap !
+                                                    q q @ 1 + !
+                                                end
+                                                have @ not if
+                                                    p @ 96 + @ nd @ 8 * + dep @ !
+                                                    nd nd @ 1 + !
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            else
+                                drop
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    blk blk @ 1 + !
+                end
+                p @ 88 + @ nb @ 8 * + nd @ !
+            end
+        end
+    end
+end
+
+#oa-lay-turn [*] -> [*]
+# After a pass: its bases and offsets' changes are the last pass's.
+word oa-lay-turn
+    oa-lpar @
+    with p in
+        p @ 40 + @
+        p @ 40 + p @ 32 + @ !
+        p @ 32 + p @ 24 + @ !
+        p @ 24 + swap !
+        p @ 56 + @
+        p @ 56 + p @ 48 + @ !
+        p @ 48 + swap !
     end
 end
 
 #oa-lay-back [*] -> [*]
 # The passes' labels' addresses and jumps' sizes put back in the symbols
-# and the items.
+# and the items, and oa-lay-pass's tables freed.
 word oa-lay-back
-    oa-syms 8 + @ 64 /
-    with n in
-        n @ for
-            oa-syms @ n @ r@ - 64 * + 40 + oa-llab @ n @ r@ - 8 * + @ !
+    oa-lpar @
+    with p in
+        p @ 8 + @ p @ @ - 4 shr
+        0
+        with ne k in
+            while k @ ne @ < do
+                p @ @ k @ 4 shl +
+                dup @ 0xff band 3 == if
+                    dup @ 32 shr oa-sym@ 40 +
+                    p @ 32 + @ k @ 7 shr 8 * + @ rot 8 + @ + !
+                else
+                    drop
+                end
+                k k @ 1 + !
+            end
         end
+        p @ hfree
     end
     oa-items @ dup oa-items 8 + @ + oa-lents @
     with it ie en in
@@ -57872,73 +58017,179 @@ word oa-lay-back
     end
 end
 
-#oa-lay-pass [*, en, ee, lab | addr] -> [*, addr' | changed]
-# A pass over the entries from en to ee (lab: the labels' addresses by
-# id), .text from addr: where it ends, and whether a label's address or a
-# jump's size changed.
+#oa-lay-pass [* | tables] -> [* | changed]
+# A pass over the entries (tables: oa-lay-setup's), as NASM's: a jump
+# reads a label behind from this pass, one ahead from the last. A label's
+# address is its block's base in that pass plus its offset. From the
+# fourth pass a block reached moved by d from the last, d a multiple of its
+# largest align (its offsets stay), whose jumps read only labels moved by
+# d too in the passes they read (their blocks' bases moved so, their
+# offsets the same), sizes its jumps as the last pass did and is passed
+# over: a jump grown across a large align moves all .text after it, so
+# most of a large program is. Whether a label's address or a jump's size
+# changed.
 :asm oa-lay-pass {
-    mov rax, [r12]
-    mov r11, [r12 + 8]
-    mov rdx, [r12 + 16]
-    mov rsi, [r12 + 24]
-    add r12, 16
-    xor r8d, r8d
-.next:
-    cmp rsi, rdx
-    jae .end
-    mov rcx, [rsi]
-    cmp cl, 1
+    push rbx
+    push rbp
+    push r14
+    push r15
+    mov rbp, [r12]
+    mov rax, [rbp + 120]
+    xor r15d, r15d
+    xor ebx, ebx
+.blk:
+    cmp rbx, [rbp + 16]
+    jae .done
+    mov rcx, [rbp + 24]
+    mov rdx, [rbp + 32]
+    mov r14, rax
+    sub r14, [rdx + rbx*8]
+    mov [rcx + rbx*8], rax
+    cmp qword [rbp + 104], 4
+    jl .process
+    mov rsi, [rbp + 72]
+    test r14, [rsi + rbx*8]
+    jnz .process
+    mov rsi, [rbp + 88]
+    mov rdi, [rsi + rbx*8 + 8]
+    mov rsi, [rsi + rbx*8]
+.dep:
+    cmp rsi, rdi
+    jae .skip
+    mov r8, [rbp + 96]
+    mov r8, [r8 + rsi*8]
+    mov r9, r8
+    shr r9, 1
+    test r8d, 1
+    jnz .dep_last
+    mov r10, [rcx + r9*8]
+    sub r10, [rdx + r9*8]
+    cmp r10, r14
+    jne .process
+    mov r10, [rbp + 48]
+    cmp qword [r10 + r9*8], 0
+    jne .process
+    inc rsi
+    jmp .dep
+.dep_last:
+    mov r10, [rdx + r9*8]
+    mov r11, [rbp + 40]
+    sub r10, [r11 + r9*8]
+    cmp r10, r14
+    jne .process
+    mov r10, [rbp + 56]
+    cmp qword [r10 + r9*8], 0
+    jne .process
+    inc rsi
+    jmp .dep
+.skip:
+    mov r10, [rbp + 48]
+    mov qword [r10 + rbx*8], 0
+    test r14, r14
+    jz .skip_same
+    mov r10, [rbp + 80]
+    or r15, [r10 + rbx*8]
+.skip_same:
+    mov r10, [rbp + 64]
+    add rax, [r10 + rbx*8]
+    inc rbx
+    jmp .blk
+.process:
+    mov rsi, rbx
+    shl rsi, 11
+    add rsi, [rbp]
+    lea rdi, [rsi + 2048]
+    cmp rdi, [rbp + 8]
+    jbe .limit
+    mov rdi, [rbp + 8]
+.limit:
+    xor r11d, r11d
+.ent:
+    cmp rsi, rdi
+    jae .ent_done
+    mov r8, [rsi]
+    cmp r8b, 1
     jne .not_run
     add rax, [rsi + 8]
     add rsi, 16
-    jmp .next
+    jmp .ent
 .not_run:
-    cmp cl, 3
+    cmp r8b, 3
     jne .not_label
-    mov r9, rcx
-    shr r9, 32
-    cmp [r11 + r9*8], rax
+    mov r9, rax
+    sub r9, [rcx + rbx*8]
+    mov r10, [rsi + 8]
+    cmp r9, r10
+    je .off_same
+    mov [rsi + 8], r9
+    mov r11d, 1
+.off_same:
+    add r10, [rdx + rbx*8]
+    cmp r10, rax
     je .label_same
-    mov [r11 + r9*8], rax
-    mov r8d, 1
+    mov r15d, 1
 .label_same:
     add rsi, 16
-    jmp .next
+    jmp .ent
 .not_label:
-    cmp cl, 4
+    cmp r8b, 4
     jne .jump
     mov r9, [rsi + 8]
     lea rax, [rax + r9 - 1]
     neg r9
     and rax, r9
     add rsi, 16
-    jmp .next
+    jmp .ent
 .jump:
-    mov r9, rcx
+    mov r9, r8
     shr r9, 32
-    mov r9, [r11 + r9*8]
-    add r9, [rsi + 8]
-    sub r9, rax
-    add r9, 126
-    mov r10d, 2
-    cmp r9, 255
+    mov r10, r9
+    shl r10, 4
+    add r10, [rbp]
+    shr r9, 7
+    cmp r10, rsi
+    mov r10, [r10 + 8]
+    jb .behind
+    add r10, [rdx + r9*8]
+    jmp .read
+.behind:
+    add r10, [rcx + r9*8]
+.read:
+    add r10, [rsi + 8]
+    sub r10, rax
+    add r10, 126
+    mov r9d, 2
+    cmp r10, 255
     jbe .sized
-    mov r10, rcx
-    shr r10, 8
-    and r10d, 0xff
+    mov r9, r8
+    shr r9, 8
+    and r9d, 0xff
 .sized:
-    movzx edi, byte [rsi + 2]
-    cmp edi, r10d
+    movzx r10d, byte [rsi + 2]
+    cmp r10d, r9d
     je .jump_same
-    mov [rsi + 2], r10b
-    mov r8d, 1
+    mov [rsi + 2], r9b
+    mov r15d, 1
 .jump_same:
-    add rax, r10
+    add rax, r9
     add rsi, 16
-    jmp .next
-.end:
-    mov [r12 + 8], rax
-    mov [r12], r8
+    jmp .ent
+.ent_done:
+    mov r9, [rbp + 48]
+    mov [r9 + rbx*8], r11
+    mov r9, rax
+    sub r9, [rcx + rbx*8]
+    mov r10, [rbp + 64]
+    mov [r10 + rbx*8], r9
+    inc rbx
+    jmp .blk
+.done:
+    mov [rbp + 128], rax
+    mov [r12], r15
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
 }
 ;
 
@@ -58034,10 +58285,10 @@ word oa-layout
     2
     with pass in
         begin
-            pass @ 20000 >= if "the layout does not settle" oa-fail ret end
-            oa-lents @ dup oa-lents 8 + @ + oa-llab @ oa-taddr @ oa-lay-pass
-            not if oa-tend swap ! oa-npass pass @ ! oa-lay-back ret end
-            drop
+            pass @ 20000 >= if oa-lpar @ hfree "the layout does not settle" oa-fail ret end
+            oa-lpar @ 104 + pass @ !
+            oa-lpar @ oa-lay-pass oa-lay-turn
+            not if oa-tend oa-lpar @ 128 + @ ! oa-npass pass @ ! oa-lay-back ret end
             pass pass @ 1 + !
         again
     end

@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The jump-sizing passes of both compilers' assemblers skip a block of entries that a pass
+  reaches moved by a multiple of its largest align, when every label its jumps read moved
+  by as much: a jump grown across a large align moves all of .text after it, so most of a
+  large program is skipped in most passes (the same sizes and pass count: a label's
+  address is its block's base plus its offset). For selfhost/l2s.sl's 1,156 passes, l2c
+  takes 0.21 s instead of 0.79 s, and l2s 0.19 s instead of 1.13 s.
 - -O3 reads and writes a `with` local kept in the frame as `[rsp + n]`, not through its
   address made in a register first (l2s's -O3 assembly is 35,000 lines shorter). l2s's
   jump-sizing passes go over 16-byte entries in an assembly loop with the labels'

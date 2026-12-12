@@ -15,15 +15,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 PROGRAM = "import stdlib.sl\nword sq dup * end\nword main 7 sq puti cr 0 end\n"
 
 
 def compilers() -> list:
-    out = [("python", [sys.executable, str(ROOT / "main.py"), "--no-daemon"])]
-    if L2C.exists():
-        out.append(("l2c", [str(L2C)]))
-    return out
+    return l2_target.compilers()
 
 
 class BuildCacheTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class BuildCacheTests(unittest.TestCase):
     def test_size_limit(self) -> None:
         for name, cmd in compilers():
             shared = self.dir / f"lru_{name}"
-            sub = shared / ("asm" if name == "python" else "l2c")
+            sub = shared / ("asm" if name == "python" else name)
             sub.mkdir(parents=True)
             for index in range(3):
                 junk = sub / f"old{index}.asm"
@@ -87,8 +87,12 @@ class BuildCacheTests(unittest.TestCase):
                                        "-o", str(out)])
                     binaries[(name, backend, index)] = out.read_bytes()
         for backend in ("nasm", "native"):
-            values = {data for (name, b, index), data in binaries.items() if b == backend}
-            self.assertEqual(len(values), 1, backend)
+            # (l2s has a code generator of its own: each compiler's builds
+            # agree among themselves)
+            for compiler in ({"python", "l2s"} if l2_target.IS_L2S else {None}):
+                values = {data for (name, b, index), data in binaries.items()
+                          if b == backend and compiler in (None, name)}
+                self.assertEqual(len(values), 1, (backend, compiler))
 
 
 if __name__ == "__main__":

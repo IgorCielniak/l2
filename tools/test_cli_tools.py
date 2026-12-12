@@ -16,7 +16,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 L2 = ROOT / "l2"
 
 PROGRAM = """import stdlib.sl
@@ -30,10 +33,7 @@ end
 
 
 def compilers() -> list:
-    out = [("python", [sys.executable, str(ROOT / "main.py"), "--no-daemon"])]
-    if L2C.exists():
-        out.append(("l2c", [str(L2C)]))
-    return out
+    return l2_target.compilers()
 
 
 def run(cmd: list, cwd: Path, **kw) -> subprocess.CompletedProcess:
@@ -68,9 +68,9 @@ class CliToolTests(unittest.TestCase):
         versions = set()
         for name, cmd in compilers():
             proc = run(cmd + ["--version"], self.dir)
-            match = re.fullmatch(r"l2 (\S+) \((main\.py|l2c)\)", proc.stdout.strip())
+            match = re.fullmatch(r"l2 (\S+) \((main\.py|l2c|l2s)\)", proc.stdout.strip())
             self.assertIsNotNone(match, proc.stdout)
-            self.assertEqual(match.group(2), "main.py" if name == "python" else "l2c")
+            self.assertEqual(match.group(2), "main.py" if name == "python" else l2_target.NAME)
             versions.add(match.group(1))
             if head:
                 self.assertTrue(match.group(1).startswith(head), proc.stdout)
@@ -89,6 +89,43 @@ class CliToolTests(unittest.TestCase):
             (self.dir / "three").unlink()
             proc = run(cmd + ["trap.sl", "--no-cache", "--ct-run-main", "-o", "trap"], self.dir)
             self.assertEqual(proc.returncode, 128 + 8, f"{name}: {proc.stderr}")    # SIGFPE
+
+    def test_ct_run_main_refuses_runtime_only(self) -> None:
+        """main runs at compile time with --ct-run-main (--script,
+        --leak-check): a runtime-only word it calls, directly, through a word
+        or an inline word's body, or flagged by compile-time code after the
+        call, is ct-runtime-only-target at the call, and main does not run.
+        A runtime-only word main does not reach is no error, and a plain
+        build runs it."""
+        sources = {
+            "direct.sl": "word a 1 end runtime-only\nword main \"ran\" puts a drop 0 end\n",
+            "through.sl": "word a 1 end runtime-only\nword b a 1 + end\nword main \"ran\" puts b drop 0 end\n",
+            "inline.sl": "word a 1 end runtime-only\ninline word w a 2 + end\nword main \"ran\" puts w drop 0 end\n",
+            "late.sl": "word a 1 end\nword b a end\n"
+                       "word q \"a\" map-new \"runtime-only\" 1 map-set ct-definition-set-flags-by-name drop end\n"
+                       "compile-time q\nword main \"ran\" puts b drop 0 end\n",
+        }
+        for file, text in sources.items():
+            (self.dir / file).write_text("import stdlib.sl\n" + text)
+        (self.dir / "unused.sl").write_text("import stdlib.sl\nword a 1 end runtime-only\nword u a end\n"
+                                            "word main \"ran\" puts 0 end\n")
+        outputs = {}
+        for name, cmd in compilers():
+            for file in sources:
+                for mode in (["--ct-run-main"], ["--script"], ["--leak-check"]):
+                    proc = run(cmd + [file, "--no-cache", *mode], self.dir)
+                    self.assertEqual(proc.returncode, 1, f"{name} {file} {mode}: {proc.stdout}{proc.stderr}")
+                    self.assertNotIn("ran", proc.stdout, f"{name} {file} {mode}")
+                    self.assertIn("error[ct-runtime-only-target]: word 'a' is runtime-only and cannot be "
+                                  "executed at compile time", proc.stderr, f"{name} {file} {mode}")
+                    outputs.setdefault((file, mode[0]), set()).add(proc.stderr)
+                proc = run(cmd + [file, "--no-cache", "-o", "prog"], self.dir)
+                self.assertEqual(proc.returncode, 0, f"{name} {file}: {proc.stderr}")
+                self.assertEqual(run([str(self.dir / "prog")], self.dir).stdout, "ran\n", f"{name} {file}")
+            proc = run(cmd + ["unused.sl", "--no-cache", "--script"], self.dir)
+            self.assertEqual((proc.returncode, proc.stdout), (0, "ran\n"), f"{name}: {proc.stderr}")
+        for key, texts in outputs.items():
+            self.assertEqual(len(texts), 1, f"{key}: {texts}")
 
     def test_reports_on_unchanged_rebuilds(self) -> None:
         """--ct-break, --macro-preview and --macro-profile report again when
@@ -140,7 +177,8 @@ class CliToolTests(unittest.TestCase):
         (self.dir / "bad.sl").write_text("import stdlib.sl\n:asm bad {\n    mov rax, [r12]   # not a nasm comment\n} ;\n"
                                          "word main 1 bad drop 0 end\n")
         for name, cmd in compilers():
-            proc = run(cmd + ["bad.sl", "--no-cache", "-o", "bad"], self.dir)
+            proc = subprocess.run(cmd + ["bad.sl", "--no-cache", "-o", "bad"], cwd=self.dir, capture_output=True,
+                                  text=True, env=dict(os.environ, NO_COLOR="1", L2_BACKEND="nasm"), timeout=300)
             self.assertEqual(proc.returncode, 1, name)
             self.assertIn("[error] command failed", proc.stderr, name)
             self.assertNotIn("Traceback", proc.stdout + proc.stderr, name)
@@ -157,7 +195,9 @@ class CliToolTests(unittest.TestCase):
             bin_dir = self.dir / f"no-{missing}"
             bin_dir.mkdir()
             (bin_dir / present).symlink_to(tools[present])
-            env = dict(os.environ, NO_COLOR="1", XDG_CACHE_HOME=str(self.dir / ".cache"), PATH=str(bin_dir))
+            # (nasm's backend: l2s's default is its own assembler, no tool)
+            env = dict(os.environ, NO_COLOR="1", XDG_CACHE_HOME=str(self.dir / ".cache"), PATH=str(bin_dir),
+                       L2_BACKEND="nasm")
             for name, cmd in compilers():
                 proc = subprocess.run(cmd + ["ok.sl", "--no-cache", "-o", "ok", "--temp-dir", f"t-{name}-{missing}"],
                                       cwd=self.dir, capture_output=True, text=True, env=env, timeout=300)
@@ -167,15 +207,27 @@ class CliToolTests(unittest.TestCase):
                 self.assertIn("[error] command failed", proc.stderr, where)
                 self.assertNotIn("Traceback", proc.stdout + proc.stderr, where)
 
+    def each(self, args: list) -> list:
+        """Each compiler's output (the same, but l2s's: it has its own code
+        generator, so its assembly is checked for the same properties)."""
+        outs = []
+        for _name, cmd in compilers():
+            proc = run(cmd + args, self.dir)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            outs.append(proc.stdout)
+        if not l2_target.IS_L2S:
+            self.assertEqual(len(set(outs)), 1, outs)
+        return outs
+
     def test_asm_to_stdout_and_annotated(self) -> None:
-        plain = self.same(["p.sl", "--no-cache", "--emit-asm", "-o", "-"])
-        self.assertIn("w_main:", plain)
+        for plain in self.each(["p.sl", "--no-cache", "--emit-asm", "-o", "-"]):
+            self.assertIn("w_main:", plain)
         self.assertFalse((self.dir / "-").exists())
-        annotated = self.same(["p.sl", "--no-cache", "--emit-asm", "--annotate-asm", "-o", "-"])
-        self.assertIn("    ; p.sl:5  3 sq puti cr f", annotated)
-        self.assertNotIn("%line", annotated)
-        debug = self.same(["p.sl", "--no-cache", "--emit-asm", "--annotate-asm", "--debug", "-o", "-"])
-        self.assertIn("%line", debug)
+        for annotated in self.each(["p.sl", "--no-cache", "--emit-asm", "--annotate-asm", "-o", "-"]):
+            self.assertIn("    ; p.sl:5  3 sq puti cr f", annotated)
+            self.assertNotIn("%line", annotated)
+        for debug in self.each(["p.sl", "--no-cache", "--emit-asm", "--annotate-asm", "--debug", "-o", "-"]):
+            self.assertIn("%line", debug)
 
     def test_ir_and_tokens(self) -> None:
         ir = self.same(["p.sl", "--emit-ir"])

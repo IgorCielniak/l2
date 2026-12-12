@@ -83,10 +83,12 @@ def _crc(text: str) -> str:
 def _checkout_tag() -> str:
     """Instances of one checkout run by one interpreter share this tag: the
     checkout's directory name and a hash of its real path, the interpreter
-    and its version (a daemon runs the code and Python it was started with)."""
+    and its version (a daemon runs the code and Python it was started with),
+    and its environment: a virtual environment's interpreter is the system's
+    one by its real path, with other packages (keystone) importable."""
     checkout = _checkout_dir()
     base = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in os.path.basename(checkout))[:16] or "l2"
-    identity = "\0".join([checkout, os.path.realpath(sys.executable), sys.version])
+    identity = "\0".join([checkout, os.path.realpath(sys.executable), sys.version, os.path.realpath(sys.prefix)])
     return f"{base}-{_crc(identity)}"
 
 

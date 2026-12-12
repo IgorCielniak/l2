@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -27,7 +28,10 @@ sys.path.insert(0, str(ROOT))
 
 import l2_main  # noqa: E402
 
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 
 def programs() -> list:
@@ -332,9 +336,18 @@ def compare_compilers(source: str, backend: str = "native") -> str:
                 data = obj.read_bytes() if obj.exists() else b"no object"
             outs.append((proc.returncode, fell_back, data))
         (rc_a, fb_a, a), (rc_b, fb_b, b) = outs
+        meta = Path(source).with_suffix(".meta.json")
+        if l2_target.IS_L2S and rc_a and meta.exists() and json.loads(meta.read_text()).get("use_l2"):
+            # (built without libl2, which it calls: l2s's program has
+            # l2_source_catalog_lookup's answer without it, as libl2's for
+            # a program with no sources embedded)
+            return ""
         if (rc_a, fb_a) != (rc_b, fb_b):
-            return f"python rc {rc_a} fallback {fb_a}, l2c rc {rc_b} fallback {fb_b}"
-        if a != b:
+            return f"python rc {rc_a} fallback {fb_a}, {l2_target.NAME} rc {rc_b} fallback {fb_b}"
+        # (l2s has its own code generator: the same program builds, or
+        # falls back, with both; its text is held to nasm's by the tests
+        # below)
+        if a != b and not l2_target.IS_L2S:
             return f"executables differ ({len(a)} and {len(b)} bytes)"
         return ""
 
@@ -348,7 +361,7 @@ class OwnAssemblerTests(unittest.TestCase):
             results = list(pool.map(compare_object, sources))
         self.assertEqual([(os.path.relpath(s, ROOT), r) for s, r in zip(sources, results) if r], [])
 
-    @unittest.skipUnless(L2C.exists(), "build/l2c is not built")
+    @l2_target.built(L2C)
     def test_compilers_build_the_same_executable(self) -> None:
         from concurrent.futures import ThreadPoolExecutor
         sources = programs()

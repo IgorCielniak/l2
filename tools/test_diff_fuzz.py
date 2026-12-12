@@ -27,7 +27,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c"))).resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 sys.path.insert(0, str(ROOT / "tools"))
 
 import test_stack_cache  # noqa: E402
@@ -96,7 +99,28 @@ def blocks_program(rng: random.Random) -> str:
     return f"import stdlib.sl\nword f\n    {body}\nend\nword main 3 f 0 end\n"
 
 
-@unittest.skipUnless(L2C.exists(), "no build/l2c")
+def behaviour(path: Path, problems: list, levels: tuple = ("-O0", "-O1", "-O2")) -> list:
+    """problems, and more when a program built by l2s at a level does not
+    build or run as the Python compiler's does (its output and status)."""
+    def build_run(cmd: list, tag: str) -> tuple:
+        exe = path.with_suffix(f".{tag}")
+        build = run(cmd + [str(path), "--no-cache", "-o", str(exe), "--temp-dir", str(path) + f".{tag}t"], path.parent)
+        if build.returncode != 0:
+            return ("no build", build.returncode)
+        try:
+            proc = run([str(exe)], path.parent, timeout=20)
+            return (proc.returncode, proc.stdout)
+        except subprocess.TimeoutExpired:
+            return ("timeout", "")
+    reference = build_run(PYTHON, "py")
+    for level in levels:
+        got = build_run([str(L2C), level], "c" + level[1:])
+        if got != reference:
+            problems.append(f"{path.name} {level}: python {reference!r} vs {l2_target.NAME} {got!r}")
+    return problems
+
+
+@l2_target.built(L2C)
 class DifferentialFuzz(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="l2-diff-fuzz-")
@@ -115,6 +139,10 @@ class DifferentialFuzz(unittest.TestCase):
 
         def one(path: Path) -> list:
             problems = []
+            if l2_target.IS_L2S:
+                # (l2s has its own code generator: each level's program
+                # behaves as the Python compiler's)
+                return behaviour(path, problems)
             for level in ("-O0", "-O1", "-O2"):
                 args = [str(path), "--no-cache", level, "--emit-asm", "-o", "-", "--temp-dir", str(path) + ".t"]
                 py, c = run(PYTHON + args, self.dir), run([str(L2C), *args], self.dir)
@@ -211,6 +239,8 @@ class DifferentialFuzz(unittest.TestCase):
             # one, is no finding)
             if py.returncode and c.returncode:
                 return []
+            if l2_target.IS_L2S and py.returncode == c.returncode:
+                return behaviour(path, [], ("-O1",))
             if (py.returncode, py.stdout) != (c.returncode, c.stdout):
                 what = "the assembly differs" if py.returncode == c.returncode else \
                     f"python exits {py.returncode}, l2c {c.returncode}"

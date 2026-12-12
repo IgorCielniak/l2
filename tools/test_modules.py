@@ -13,7 +13,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 MODULE = """import stdlib.sl
 
@@ -38,10 +41,7 @@ word main 3 4 hyp2 puti cr 7 square puti cr greet 0 end
 
 
 def compilers() -> list:
-    out = [("python", [sys.executable, str(ROOT / "main.py"), "--no-daemon"])]
-    if L2C.exists():
-        out.append(("l2c", [str(L2C)]))
-    return out
+    return l2_target.compilers()
 
 
 class ModuleTests(unittest.TestCase):
@@ -68,7 +68,11 @@ class ModuleTests(unittest.TestCase):
                 self.assertNotIn("dstack: resb", asm)
                 built[name] = (interface.replace(str(tmp / name), "<dir>"), asm)
             if len(built) == 2:
-                self.assertEqual(built["python"], built["l2c"])
+                if l2_target.IS_L2S:
+                    # (l2s has a code generator of its own: the interfaces agree)
+                    self.assertEqual(built["python"][0], built[l2_target.NAME][0])
+                else:
+                    self.assertEqual(built["python"], built[l2_target.NAME])
             for module_by, _ in compilers():
                 for program_by, compiler in compilers():
                     for backend in ("nasm", "native"):

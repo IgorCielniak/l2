@@ -249,6 +249,233 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2c's native backend (`L2_BACKEND=native`) writes the `.asm` file next to the object,
   as the `nasm` backend and the Python compiler do. Before, 5 tests failed because the
   file was missing.
+- l2s's `ct-parser-set-pos`, `ct-parser-restore` and session rollback go to any
+  position, as l2c's. Before, they reached only positions kept by `ct-parser-get-pos`,
+  a checkpoint or a session. l2s keeps the reader's state at every token, 48 bytes each
+  (the self-compile reads about 403,000 tokens and now peaks at 110 MB, up from 90 MB).
+  Going back into an import the parse has finished and reading past its end still ends
+  the input there, because l2s reads an import as a nested compile.
+- l2s's `token-expansion-chain` gives l2c's frames: each macro's, rewrite's and token
+  hook's, outermost first, and the frontend's for a token a frontend gave. Before, it
+  was empty.
+- l2s's compile-time control errors are l2c's: an `if`, `while` or `begin` left open or
+  closed by the wrong word, and an `:asm` word without its `{`, give l2c's messages at
+  l2c's places.
+- l2s checks the stack effects of immediate and compile-only words as l2c does. It
+  checks each body against its comment, warns when a word returns with different
+  effects, and warns about calls that take more values than the stack holds. A word
+  that is compile-only only because it calls a compile-time built-in is still checked
+  as a runtime word, as in l2c. The call-site checks read the ops the optimizer left
+  (`drop drop` is `2drop` from `-O1` on). Warnings on stdout now come before the ones
+  on stderr, as with l2c, which holds stderr back until its emission ends.
+- l2s's compile-time `+ - * / %` and `< > <= >= ==` take a string as its two cells at run
+  time (address, then length), as l2c does. An operand of another kind is l2c's error,
+  which names the operands. Division by zero and `INT64_MIN -1 /` are l2c's error;
+  before, l2s itself would trap on the overflow. `emit` runs with no frame of its own,
+  so its errors name the word that ran it, as in l2c.
+- l2s's `--profile` and other non-plain builds of large programs no longer lose code
+  where a word starts with a `with` block. When a word's code was moved into place, a
+  stale record of the last push could take back text that was not a push, and
+  `selfhost/l2s.sl` itself failed to assemble with `--profile`.
+- Three words in `selfhost/l2s.sl` no longer leave their `for` counter on the return
+  stack when they return from inside the loop: the tokenizer's separator test, the
+  check for `ct.execute` subscribers and the assembler's jump-mnemonic test. In an `-O3`
+  build of l2s, a caller's code has no frame to reset the return stack, so a stray cell
+  could reach it. `--check-rstack` now finds nothing in `selfhost/l2s.sl`.
+- l2s records a constant's file with its line above bit 47 instead of bit 40, so the
+  file's address keeps all its bits. Before, in libl2s, a file name allocated from
+  `mmap` lost its top bits, and the constant's diagnostics read the wrong address.
+- l2s's `ct-definition-register-source` takes what l2c takes: `word` and `:asm`
+  definitions with their modifiers, and anything else is l2c's
+  `definition-source-invalid` error. Each definition it registers has its text, so
+  `ct-definition-source` returns it instead of nil.
+- l2s reports an operation it cannot emit, as l2c does, with
+  `emission-op-unsupported` where a word the program reaches uses it. Before, the
+  compile stopped where the operation was read.
+- l2s's `runtime-only` flag is l2c's: set by `ct-definition-set-flags` too, read by
+  `runtime-only?`, and checked when compile-time code calls the word, runs it as a
+  token hook or expands the macro (`ct-runtime-only-target`). Handles compare by
+  identity with `==` and `!=`, as in l2c. tests/ct/ct_runtime_only_flag.sl checks
+  these.
+- l2s checks match patterns as l2c does (`match-pattern-invalid`): `$*X` outside a
+  rewrite, `!X`, a quantifier with nothing before it, a binding that is no
+  identifier or is a keyword, and the removed `[_] => _` default. A quotation with an
+  escape other than `\$name`, `` \` `` and `\\` is l2c's `syntax-escape-invalid`.
+- l2s's token hooks run the definition of the name that is complete: a hook whose
+  body is still being compiled leaves the earlier definition in place, as in l2c.
+- An error inside an event handler is recovered at the handler, as in l2c: the
+  publish goes on with the next handler and the compile reports the error. Before,
+  l2s unwound the whole publish. `ct-event-subscribe` takes an owner definition, as
+  l2c's does, and the subscription lasts only while the owner is selected.
+- l2s's rewrite guard payload has l2c's `start` and `end`.
+- l2s freezes a definition's body before a rewrite changes its source, when the
+  body cannot be read again, as l2c does; events and `--macro-preview` lines are not
+  given again while it does.
+- l2s's shared libraries have l2c's words: an immediate word is a runtime word too,
+  and a word that was compile-only only because it called compile-time words whose
+  names a runtime definition took over later (a `cimport`'s accessors before
+  `import stdlib.sl`) is read again as a runtime word. A call bound early to a name
+  that a compile-only definition takes over later is l2c's
+  `emission-compile-only-word` error. The library-mode asm parity check now finds no
+  differences in 466 programs.
+- The Python compiler's daemon is keyed by the virtual environment as well as the
+  interpreter. A venv's `python` has the system interpreter as its real path, so a
+  daemon started by the system `python3` served the venv's compiles without keystone,
+  and every compile-time `:asm` word failed.
+- l2c takes `-oFILE`, `-vN` and `--verbose=N` as the Python compiler does, and l2s
+  takes `-vN`. In both, a level that is not an integer is the Python compiler's
+  error (`argument -v/--verbose: invalid int value`, status 2). Before, l2c reported
+  an unknown option and l2s read only the first digit.
+- `--ct-run-main` (and `--script` and `--leak-check`, which run `main` the same way)
+  refuses a `runtime-only` word that `main` calls, in all three compilers. The call
+  is the `ct-runtime-only-target` error, reported where the program is emitted, as
+  for a compile-only word, and `main` does not run. That covers a call through
+  other words, through an inline word's body, and a word that compile-time code
+  flagged after the call. Before, the Python compiler and l2s ran the word, and l2c
+  stopped in the middle of the run with a bare message. An eval'd program still
+  runs runtime-only words, because it runs inside the program.
+- An error in an inline word's body names the word as "NAME (inline)" in its
+  "while emitting" note, as the Python compiler does, in l2c and l2s. l2s no longer
+  rejects a compile-only word in the body of an inline word that the program does
+  not use.
+- l2c no longer emits the body of a word that a C function of its name took over:
+  at `-O3` its callers called the word's register body instead of the function,
+  and a library exported the word.
+- tools/test_selfhost.py builds stage 0 with l2c's own assembler and l2s's stage 1
+  with stage 0's, instead of nasm, which took more than ten minutes on `l2s.sl`'s
+  assembly at `-O0`. The three slowest tests now take 4 minutes, down from over 40.
+  The library's check counts words against l2s's instead of comparing file sizes,
+  which the library's dynamic symbol table inflates. tools/test_coverage.py compares coverage maps with each compiler's
+  stdlib directory left out, because l2s reads its copy in `selfhost/stdlib`.
+- l2s takes the address of an immediate word (`&f`) as l2c does: the word is
+  compiled again as a runtime word after the input. Before, l2s reported that a
+  macro or compile-time word has no address.
+- `ct-control-pop` takes off a block the compiler opened (an `if`, `for`, `while` or
+  `begin`), in l2s as in l2c, and `ct-control-push` of the frame it gave puts the
+  block back with its labels. Before, l2s refused the pop, and l2c pushed back a
+  frame without its labels, so the block's `end` jumped to a label that did not
+  exist.
+- l2s's grammar rewrites see a quotation as its backticks and the tokens between
+  them, as l2c's do. Before, l2s refused a rule that would match across one.
+- A quotation in a runtime word the program emits is `syntax-quotation-runtime`
+  in l2s too, with the Python compiler's message in both.
+- In a text macro, a `$` with no name after it is kept as text, and an `as` on the
+  line after a `cimport` or `import` is an ordinary token, in l2s as in l2c.
+- A frame's bad close op is l2c's `parser-control-frame-invalid` error in l2s,
+  naming the frame and the op's index. `else`, `do` or `again` inside a block that
+  compile-time code opened is l2c's `parser-control-mismatch`. A `break` in a loop
+  frame without labels and the unquote of a map give l2c's messages.
+- l2c reports a `$( expr )` inside a `$( ... )*` repetition at its `$`, with the
+  `syntax-splice-invalid` code, as the Python compiler does. Before, the message
+  ended with an internal line number. l2s gives the same error.
+- `ct-definition-clone` and `ct-definition-rename` (and their `-by-name` forms)
+  refuse a new name that a definition could not declare (not one token, or a
+  number), with the Python compiler's `definition-argument-invalid` error, in l2c
+  and l2s. A clone onto an existing name no longer prints l2c's redefinition
+  warning, as in the Python compiler.
+- A compile-time call of an `:asm` word on a stack shorter than its code reads is
+  l2c's `ct-stack-underflow` error in l2s, which counts the cells as l2c does.
+  Before, l2s ran the word on whatever lay below the stack. `pick` and `rpick` past
+  the stack and `rswap` without two return stack cells are l2c's errors too.
+- Compile-time data that names a label compile-time memory does not have (a word's
+  code) reads it as 0 in l2s, as in l2c, and no longer fails to assemble.
+- l2s's absolute paths in diagnostics and origins drop `.` and `..` parts, as l2c's
+  and the Python compiler's do (`../dir/prog.sl` from `dir` is `dir/prog.sl`).
+- tools/test_c_frontend.py also builds frontend programs with the compiler under test,
+  not only through the eval library, and checks the frame of a frontend's token.
+- The `ct-parser-set-token-hook` hook runs in one chain with the language packs' hooks,
+  ordered by priority and registration, before keywords and grammar rewrites, as in the
+  Python compiler. l2c ran it only on tokens its parser did not handle itself, so it never
+  saw `word`, `end` or a quotation's backticks. l2s ran it after the grammar rewrites.
+- In l2s, a token hook can take a quotation's backticks, as in the Python compiler: the
+  quotation's text is read as tokens after them. Before, l2s refused such a hook.
+- In l2s, a body compiled ahead of a change to the token hooks no longer repeats the
+  notes and warnings its compile-time code gave when it was first read.
+- The event of a definition error raised by compile-time code (`ct-definition-clone-by-name`
+  with a bad name) is located at the call, as in the Python compiler. l2c placed it at the
+  `compile-time` line, and l2s at the call with offsets.
+- The global token hook (`ct-parser-set-token-hook`) is bound to the definition that was
+  selected when it was set, in l2c and l2s as in the Python compiler. A redefinition of
+  the hook's name that is still being read does not run as the hook.
+- `ct-diagnostic-error` prints its `ct-diagnostic-raised` code and its notes in l2c, and
+  `ct-diagnostic-error-at` places the error at the given line and column, as
+  `ct-parser-error-at` does.
+- The compile-time built-ins give the Python compiler's error when an argument has the
+  wrong kind or value, in l2c and l2s. A sweep of the 298 built-ins, each given strings,
+  `-1`s, lists, maps or nothing, now finds no difference between l2c and l2s. l2c differs
+  from the Python compiler only in the five return stack words and in token positions:
+  - The message names the argument ("`ct-control-get: key must be a string, got
+    integer`", "`list-get expects an integer index, got string`") and carries the
+    Python compiler's code (`definition-argument-type`, `language-pack-invalid`,
+    `rewrite-mutation-invalid`, `ct-map-key-invalid`, `ct-collection-empty`, ...).
+    l2s's messages had no code, a generic one, or none of the value.
+  - A value shown in a message is the Python repr (`got 'x'`, `got [1, 'a']`,
+    `got {'a': 1}`), quoted as Python quotes it (`"it's"`).
+  - Arguments are checked in the Python compiler's order: a pack before a name in the
+    pack, a map before its key, a cursor before its offsets, a priority before the
+    pack's resource.
+  - An empty compile-time stack is "`compile-time stack underflow`", and a stack
+    word or an `:asm` word on a short stack is "`stack underflow in 'swap': needs 2
+    value(s), has 1`". l2c named the enclosing word instead, and skipped the check
+    for a compile-only word whose body is one built-in call (`dup` on an empty stack
+    went on).
+  - `r>` and `rdrop` with an empty return stack are the Python compiler's
+    `ct-asm-failed` error. Before, l2c and l2s went on with nil.
+  - An operation compile-time code emitted that no code is made of names its data
+    (`unsupported operation 'zz' (data 'x')`).
+- `==` and `!=` at compile time compare a list or a map by identity, as the Python
+  compiler does: two empty lists are not equal, and a list is equal to itself. Before,
+  l2c found any two lists or maps equal, and l2s failed on a map.
+- A control frame that compile-time code pushed outside a definition is closed by the
+  next `end` in l2s, as in l2c and the Python compiler. Before, l2s reported an
+  unexpected `end`. When a definition starts while the frame is open, its first `end`
+  closes the frame and the definition goes on to the next `end`.
+- `ct-tokenizer-set-config`'s errors are the Python compiler's, with the
+  `tokenizer-config-invalid` code, in l2c and l2s.
+- A compile-time value that should be an integer and is not (a `for` count, an
+  index) gives the Python compiler's message in l2c and l2s, with its Python type and
+  repr: "`expected integer on compile-time stack, got str: 'x'`". A `for` count of
+  another kind is reported at the call of the word that runs the loop, as in the
+  Python compiler. l2c no longer reads a string of digits as an integer there.
+- l2s's `ct-definition-body` and `ct-definition-body-by-name` give a body with
+  control flow, `with` blocks, constants, lists or `match` as l2c's ops, with l2c's
+  label names (`L_if_false_N`, a `for_begin` map of `loop` and `end`, `__wl_D_K`
+  cells). Before, l2s refused such a body. l2s reads them from the log of ops the
+  lints use, which now always keeps the label names and literal texts that only
+  `--preview` kept (about 6 MB more for the self-compile), and logs compile-time words
+  with `--preview` and `--emit-ir` too. tests/ct/ct_definition_body_control.sl checks
+  this.
+- l2s's `--emit-ir` writes a compile-time word's lists with l2c's labels
+  (`list_begin L_list_N`) and its strings escaped as l2c escapes them (`"x\ty"`).
+- A `$( )` value that cannot be unquoted gives the Python compiler's error in l2c and
+  l2s, with the `syntax-splice-invalid` code, at the call of the word that builds the
+  quotation: "`cannot unquote a map; use a Token, Syntax, string, integer, or a list
+  of them`", "`an unquoted string must be one non-empty word, got 'a b'`", and
+  "`'x$(...)y' pastes text onto the unquoted value, which needs exactly one token, got
+  2`". Before, l2s unquoted nil, an empty string and a string of several words, or
+  several tokens with text pasted on, without an error, and l2c's messages had no code
+  and were placed at the quotation.
+- A `$( expr )` inside a `$( ... )*` repetition in a macro's quotation is reported by
+  l2s with l2c's notes (the definition, the macro and the block it is in). l2s now
+  finds it while it reads the macro, not when it builds the macro at its `;`.
+- A word that compile-time code emits into a compile-time word's body with
+  `ct-op-emit`, and that does not exist, is an error only when the body runs, in l2s
+  as in l2c. Before, l2s refused it while reading the body. The error is reported at
+  the call of the running word in l2c too, as in the Python compiler.
+- l2s builds a program again when another source file is built to the same output.
+  Its link record did not name what was linked, and its temporary files are named
+  after the source, so after `l2s a.sl -o prog`, `l2s b.sl -o prog` reported `prog is
+  up to date` and left a.sl's program. The record now holds the object's path, as
+  l2c's does. tools/test_selfhost.py's PIE test met this.
+- tools/test_selfhost.py checks the three programs l2s used to refuse (a block the
+  compiler opened popped by compile-time code, a rewrite across a quotation, the
+  address of an immediate word) against l2c's errors.
+- Defining `syscall` gives no notice in l2s, as in l2c and the Python compiler.
+  Before, l2s warned about a redefinition, or noted that an `extern` took priority
+  over the built-in.
+- tools/c_asm_parity.py runs a program again, up to twice, before it counts a
+  difference in its output. A program of processes that wait on each other can meet
+  a timing limit under load.
 - l2c calls a C function that took over an inline word of its name (an `extern`
   declared after it) as the Python compiler does, and writes the cached cells back
   before the call.

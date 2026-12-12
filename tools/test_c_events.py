@@ -20,12 +20,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 CYCLE = 'map-new list-new dup list-append "cycle" swap map-set "bad.row" swap ct-event-emit drop'
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class CEventStreamTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory(prefix="l2c-events-")

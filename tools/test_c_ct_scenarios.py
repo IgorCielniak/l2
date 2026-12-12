@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import c_ct_scenarios
+import l2_target  # noqa: E402
 
 
-@unittest.skipUnless(c_ct_scenarios.L2C.exists(), "build/l2c is not built")
+@l2_target.built(c_ct_scenarios.L2C)
 class CCtScenarioTests(unittest.TestCase):
     def test_scenarios_agree(self) -> None:
         _, _, differ = c_ct_scenarios.compare()

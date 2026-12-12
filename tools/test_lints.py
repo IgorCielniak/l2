@@ -13,7 +13,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 CASES = ROOT / "tools" / "lint_cases"
 LINTS = ROOT / "tools" / "diagnostic_cases" / "lints.sl"
 TYPO = ROOT / "tools" / "diagnostic_cases" / "did_you_mean.sl"

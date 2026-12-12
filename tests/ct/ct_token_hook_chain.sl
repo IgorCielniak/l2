@@ -1,0 +1,30 @@
+import stdlib.sl
+
+# The ct-parser-set-token-hook hook is in one chain with the packs' hooks
+# (higher priority first, later registration first), before keywords and
+# grammar rewrites; a hook can take a quotation's backticks.
+word gh
+    dup token-lexeme "zz" string-equal? if drop "literal" 1 ct-op-emit 0 ret end
+    dup token-lexeme "`" string-equal? if drop 1 ret end
+    drop 0
+end
+compile-only
+word ph dup token-lexeme "zz" string-equal? if drop "literal" 3 ct-op-emit 0 else drop 0 end end
+compile-only
+word ph2 dup token-lexeme "zz" string-equal? if drop "literal" 2 ct-op-emit 0 else drop 0 end end
+compile-only
+word setup
+    "p" ct-lang-create drop
+    "p" "ph" ct-lang-add-token-hook drop
+    "gh" ct-parser-set-token-hook
+    "p" "ph2" ct-lang-add-token-hook drop
+    "p" ct-lang-activate drop
+    list-new "zz" list-append list-new "7" list-append ct-rewrite-add-grammar drop
+end
+compile-time setup
+
+word main
+    zz puti cr puti cr puti cr puti cr
+    `5` puti cr
+    0
+end

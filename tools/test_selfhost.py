@@ -41,6 +41,9 @@ LIBL2 = ROOT / "build" / "libl2.a"
 SELFHOST = ROOT / "selfhost"
 # (l2s.sl's options for its assembly on stdout, instead of the program)
 ASM_STDOUT = ["--emit-asm", "-o", "-"]
+# (stage 0 built by l2c with its own assembler: nasm takes many minutes on
+# l2s.sl's assembly)
+STAGE0_FLAGS = ("--backend", "native")
 
 MIN_SAMPLE = textwrap.dedent("""\
     :asm dup { mov rax, [r12]
@@ -132,13 +135,24 @@ class Bootstrap:
 
     def __init__(self, tmp: Path, source: Path, by_path: bool) -> None:
         self.tmp, self.source, self.by_path = tmp, source, by_path
-        self.stage0 = self.build_l2([str(L2C)], source, "stage0")
+        self.stage0 = self.build_l2([str(L2C)], source, "stage0", STAGE0_FLAGS)
         self.stage1_asm = self.compile(self.stage0, source).stdout
-        self.stage1 = self.link(self.stage1_asm, "stage1")
+        if by_path:
+            # (built by stage 0 with its own assembler: nasm takes minutes on
+            # l2s.sl's assembly, which stage 1 writes the same either way)
+            self.stage1 = tmp / "stage1"
+            subprocess.run([str(self.stage0), source.name, "-o", str(self.stage1), "--temp-dir",
+                            str(tmp / "tmp_stage1")], cwd=source.parent, check=True, capture_output=True,
+                           timeout=600)
+        else:
+            self.stage1 = self.link(self.stage1_asm, "stage1")
 
     def build_l2(self, compiler: list[str], source: Path, name: str, flags: tuple[str, ...] = ()) -> Path:
         out = self.tmp / name
-        proc = subprocess.run([*compiler, str(source), "--no-cache", *flags, "-o", str(out)], cwd=ROOT,
+        # (intermediate files in a directory of its own: another run of the
+        # suite building the same source at once would share build/l2s.asm)
+        proc = subprocess.run([*compiler, str(source), "--no-cache", *flags, "-o", str(out),
+                               "--temp-dir", str(self.tmp / f"tmp_{name}")], cwd=ROOT,
                               capture_output=True, text=True)
         if proc.returncode != 0:
             raise AssertionError(f"{' '.join(compiler)} {source.name} failed:\n{proc.stderr}")
@@ -195,11 +209,12 @@ class SelfHostChecks:
         self.assertEqual(stage2.stdout, self.boot.stage1_asm)
 
     def test_stage0_builds_agree(self) -> None:
-        builds = [([str(L2C)], (flag,)) for flag in ("-O0", "-O1", "-O2", "-O3")]
+        builds = [([str(L2C)], (flag, *STAGE0_FLAGS)) for flag in ("-O0", "-O1", "-O2", "-O3")]
         builds.append(([sys.executable, str(ROOT / "main.py")], ()))
         for compiler, flags in builds:
             with self.subTest(compiler=compiler[-1], flags=flags):
-                name = "stage0" + "".join(flags).replace("-", "_") + ("_py" if len(compiler) > 1 else "")
+                name = "stage0" + flags[0].replace("-", "_") if flags else "stage0"
+                name += "_py" if len(compiler) > 1 else ""
                 stage0 = self.boot.build_l2(compiler, self.SOURCE, name, flags)
                 self.assertEqual(self.boot.compile(stage0, self.SOURCE).stdout, self.boot.stage1_asm)
 
@@ -1212,8 +1227,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         cimport's by place then name, a file imported twice by line, a word
         compile-time code emitted at its keyword's origin; the words
         compile-time code runs too, their quotations' $( ) code and their
-        bindings; nothing when emission fails), and --dump-cfg, l2c's alone,
-        is an unknown option."""
+        bindings; nothing when emission fails), and --dump-cfg writes l2c's
+        graph of the program's definitions."""
         sources = [path for folder in ("tests", "extra_tests", "examples", "docs")
                    for path in sorted((ROOT / folder).rglob("*.sl")) if "build" not in path.parts]
         for source in sources:
@@ -1223,10 +1238,16 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 actual = subprocess.run([str(self.boot.stage1), str(source), "--emit-ir"], cwd=ROOT,
                                         capture_output=True, text=True, timeout=60)
                 self.assertEqual(actual.stdout, expected.stdout)
-        result = subprocess.run([str(self.boot.stage1), "--dump-cfg", str(ROOT / "selfhost" / "hello.sl")],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("unknown option: --dump-cfg", result.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            hello = str(ROOT / "selfhost" / "hello.sl")
+            labels = lambda text: re.sub(r"L_([a-z_]+)_\d+", r"L_\1_N", text)
+            subprocess.run([str(L2C), hello, "--no-artifact", "--dump-cfg", f"{tmp}/c.dot"],
+                           cwd=ROOT, capture_output=True, text=True, check=True)
+            result = subprocess.run([str(self.boot.stage1), hello, "--no-artifact", "--dump-cfg", f"{tmp}/s.dot"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"[info] wrote {tmp}/s.dot", result.stdout)
+            self.assertEqual(labels(Path(tmp, "s.dot").read_text()), labels(Path(tmp, "c.dot").read_text()))
 
     def test_dce(self) -> None:
         """Dead code is left out as l2c leaves it out: a word main does not
@@ -1712,7 +1733,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertIn("w_cevalc", names)
         self.assertIn("w_libjit", names)
         self.assertNotIn("w_main", names)
-        self.assertLess((lib / "libl2s.so").stat().st_size, self.boot.stage1.stat().st_size * 9 // 10)
+        # (fewer words than l2s: its size is no measure, the library's
+        # dynamic symbol table holding every word's name)
+        own = subprocess.run(["nm", str(self.boot.stage1)], capture_output=True, text=True, check=True).stdout
+        words = {line.split()[-1] for line in own.splitlines() if line.split()[-1].startswith("w_")}
+        self.assertLess(len(names), len(words) * 9 // 10)
         (self.tmp / "evlib.sl").write_text(textwrap.dedent("""\
             import stdlib.sl
             import eval.sl
@@ -1895,6 +1920,12 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
             "word f 1 end\ncompile-only\nword main &f end\n",
             "word f frob end\nimmediate\nword main f end\n",
             "word f drop end\nimmediate\nf\n",
+            # (a block the compiler opened, popped by compile-time code; a rewrite
+            # across a quotation; the address of an immediate word)
+            "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n",
+            'word r list-new "q" list-append "*" list-append "z" list-append list-new ct-rewrite-add-grammar '
+            "drop end\ncompile-time r\nword main q `x` z end\n",
+            "word f 1 end\nimmediate\nword main &f drop end\n",
             "macro m match [ x ] => end ;\nword main m y end\n",
             'word f "a" 1 string-append end\nimmediate\nf\n',
             "word f end\n",
@@ -1937,30 +1968,13 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertTrue(result.stderr.startswith(
             f"error[import-unresolved]: cannot import 'nothere.sl' from {path}\ntried:\n  - {self.tmp}/nothere.sl\n"
             f"  - {self.tmp}/stdlib/nothere.sl\n"), result.stderr)
-        # What l2s does not take
-        where = f"{self.tmp}/err.sl"
-        self.errors({
-            "word p ct-control-pop drop end\nimmediate compile-only\nword main 1 if p end end\n":
-                "error: ct-control-pop: a block the compiler opened (compile-time code closes only its own)\n"
-                f"  --> {where}:1:8\n    |\n  1 | word p ct-control-pop drop end\n    |        ^\n"
-                "    | = note: compile-time stack: p -> ct-control-pop\n"
-                "    | = note: while parsing definition 'main'\n    | = note: inside 'if' block opened at 3:13\n"
-                "\n1 error(s) emitted\n",
-            'word r list-new "five" list-append list-new "6" list-append ct-rewrite-add-grammar drop end\n'
-            "compile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n":
-                "error: l2s cannot read this body: the rewrite rules or token hooks in force at its definition, "
-                f"changed since, would change it\n  --> {where}:5:1\n    |\n  5 | compile-time g\n"
-                "    | ^^^^^^^^^^^^\n    | = note: compile-time stack: g\n\n1 error(s) emitted\n",
-            'word r list-new "q" list-append "*" list-append "z" list-append list-new ct-rewrite-add-grammar drop end\n'
-            "compile-time r\nword main q `x` z end\n":
-                f"error: l2s does not take a rewrite rule that would see a quotation\n  --> {where}:3:11\n    |\n"
-                "  3 | word main q `x` z end\n    |           ^\n    | = note: while parsing definition 'main'\n"
-                "\n1 error(s) emitted\n",
-            "word f 1 end\nimmediate\nword main &f drop end\n":
-                f"error: a const, macro or compile-time word has no address: f\n  --> {where}:3:11\n    |\n"
-                "  3 | word main &f drop end\n    |           ^^\n    | = note: while parsing definition 'main'\n"
-                "\n1 error(s) emitted\n",
-        })
+        # (a body read again under rules added since: kept as it was read,
+        # as l2c keeps it)
+        result = self.boot.compile(self.boot.stage1, path,
+                                   'word r list-new "five" list-append list-new "6" list-append '
+                                   "ct-rewrite-add-grammar drop end\ncompile-time r\nword g five end\n"
+                                   "compile-time r\ncompile-time g\nword main end\n")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
 
 if __name__ == "__main__":

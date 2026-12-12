@@ -38,7 +38,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 DEFAULT_PROGRAMS = [
     "tests/fib.sl",
@@ -114,6 +117,11 @@ def check(program: str) -> list:
             if name == "rewrite.applied":
                 payload.pop("start", None)
                 payload.pop("end", None)
+            diagnostic = payload.get("diagnostic") if isinstance(payload, dict) else None
+            if isinstance(diagnostic, dict) and diagnostic.get("code") == "ct-asm-failed":
+                # (the assembler's own words: the Python compiler's are
+                # keystone's, the C compilers' their own assembler's)
+                diagnostic.pop("message", None)
             out.append((name, json.dumps(payload, sort_keys=True)))
         return out
 
@@ -136,8 +144,8 @@ def compare(programs: list) -> dict:
 
 
 def main() -> int:
-    if not L2C.exists():
-        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+    if not l2_target.require(L2C):
+        print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     programs = sys.argv[1:] or DEFAULT_PROGRAMS
     if programs == ["--all"]:

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds the L2 test suites of tools/l2tests with build/l2c and runs them
-# from the repository's root: every test_*.sl, or the programs named (into
+# Builds the L2 test suites of tools/l2tests with build/l2c (or the compiler
+# L2C names, which the suites then test too) and runs them from the
+# repository's root: every test_*.sl, or the programs named (into
 # build/l2tests/NAME).  Options after "--" go to each (for example -- -j 4
 # -v); L2TEST_OPTS works too for the suites.  The exit status is 1 when one
 # failed or did not build.
@@ -41,7 +42,7 @@ status=0
 for src in "${suites[@]}"; do
     name=$(basename "$src" .sl)
     echo "== $src"
-    if ! build/l2c "$src" -o "build/l2tests/$name" --no-cache > "build/l2tests/$name.build.log" 2>&1; then
+    if ! "${L2C:-build/l2c}" "$src" -o "build/l2tests/$name" --no-cache > "build/l2tests/$name.build.log" 2>&1; then
         cat "build/l2tests/$name.build.log"
         status=1
         continue

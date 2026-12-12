@@ -29,6 +29,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 
 HOST = """extern eval 2 0
 extern eval_file 2 0
@@ -78,7 +81,17 @@ KNOWN_DIFFERENCES = {
     # Eval'd code always has the arithmetic and comparison words.
     "tests/general/no_stdlib_ct_operator": "eval'd compile-time code has '>' without the stdlib",
     "tests/general/no_stdlib_ct_pick": "eval'd compile-time code has 'pick' without the stdlib",
+    # The runner names the program by argv[0]: eval's is the source file's path.
+    "tests/general/testlib_junit": "the report's program name is argv[0], the source file under eval",
 }
+if l2_target.IS_L2S:
+    KNOWN_DIFFERENCES.update({
+        # l2s's eval runs native code on the caller's stack, in a session
+        # with the stdlib loaded: `nip` is there without an import, and
+        # takes the caller's value below the one the text pushed (libl2's
+        # VM stack underflows).
+        "tests/general/no_stdlib_stack_word": "eval'd code has the session's stdlib and runs on the caller's stack",
+    })
 
 
 def normalize(text: str) -> str:
@@ -92,7 +105,7 @@ def build_host(tmp: Path) -> Path:
     # libl2.so (not .a): eval'd code finds libl2's functions (eval, l2_compile,
     # ...) with dlsym, as a program linking libl2 does.
     subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "-o", str(exe), "--no-daemon",
-                    "-l", str(ROOT / "build" / "libl2.so"), "-l", "c"], check=True, capture_output=True, cwd=ROOT)
+                    "-l", str(l2_target.LIB_SO), "-l", "c"], check=True, capture_output=True, cwd=ROOT)
     return exe
 
 
@@ -148,8 +161,10 @@ def companion_library(source: Path, tmp: Path) -> str:
     return str(lib)
 
 
-def run(host: Path, source: Path, stdin: str = "", preload: str = "") -> subprocess.CompletedProcess:
-    env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT / "build"))
+def run(host: Path, source: Path, stdin: str = "", preload: str = "",
+        extra_env: dict | None = None) -> subprocess.CompletedProcess:
+    # (the test's own environment, as test.py runs the program with it)
+    env = dict(os.environ, **(extra_env or {}), LD_LIBRARY_PATH=str(ROOT / "build"))
     if preload:
         env["LD_PRELOAD"] = preload
     # From the repository root, as test.py runs the compiled tests; eval_file
@@ -171,7 +186,7 @@ def compare(selected: list, verbose: bool = False) -> tuple:
                 continue
             meta = meta_of(source)
             try:
-                proc = run(host, source, stdin_of(source, meta), companion_library(source, Path(tmp)))
+                proc = run(host, source, stdin_of(source, meta), companion_library(source, Path(tmp)), meta.get("env"))
             except subprocess.TimeoutExpired:
                 differ.append((name, "timed out", ""))
                 continue

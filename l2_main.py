@@ -12283,7 +12283,7 @@ class CompileTimeVM:
         Returns a ctypes callable or None if the definition cannot be JIT'd.
         """
         defn = word.definition
-        if not isinstance(defn, Definition):
+        if not isinstance(defn, Definition) or word.runtime_only:
             return None
         if self.rstack_check:
             return None     # (the VM checks each word's return stack)
@@ -12326,6 +12326,8 @@ class CompileTimeVM:
                             return None
                 elif wref.runtime_intrinsic is not None:
                     return None
+                elif wref.runtime_only:
+                    return None  # refused when it runs (_call_word)
                 elif getattr(wref, "is_extern", False):
                     return None  # extern words need _call_extern_ct
                 else:
@@ -14381,6 +14383,14 @@ def _optimize_emitted_asm_text_uncached(
             line_refs = _refs_cache.get(ln)
             if line_refs is None:
                 found: List[str] = []
+                # (a label a global, extern or static line names is one
+                # outside code reaches: kept)
+                head = ln.split(None, 1)
+                if len(head) == 2 and head[0].lower() in ("global", "extern", "static"):
+                    for name in head[1].split(","):
+                        name = name.split(":", 1)[0].strip().lstrip("$")
+                        if _ASM_LABEL_NAME_RE.match(name):
+                            found.append(name)
                 parsed = _parse_cached(ln)
                 if parsed is not None:
                     for op in parsed[1]:
@@ -16681,6 +16691,9 @@ class Assembler:
         self.rstack_bytes = 65536
         self.stack_guard = False
         self.crash_handler = False
+        # --ct-run-main: main runs at compile time, so a runtime-only word it
+        # calls is refused.
+        self.ct_run_main = False
         # --profile: SIGPROF samples of where the program runs (l2prof.out).
         self.profile = False
         # --coverage: the source lines reached, in l2cov.out (None: off).
@@ -18281,8 +18294,10 @@ class Assembler:
                     runtime_defs.append(asm_start)
             elif self._export_all_defs:
                 exported = sorted({sanitize_label(defn.name) for defn in runtime_defs})
+                # (typed functions: a host linking the library gets no
+                # copy of a word's code)
                 for label in exported:
-                    emission.text.append(f"global {label}")
+                    emission.text.append(f"global {label}:function")
 
             # (the entry point and a word whose address is taken, `&name`,
             # are emitted inline or not)
@@ -18474,16 +18489,25 @@ class Assembler:
                 if not self._data_section or self._data_section[-1] != "data_end:":
                     self._data_section.append("data_end:")
             bss_lines = module.bss if module.bss is not None else _runtime_bss_layout(self.stack_guard and is_program)
-            if module.bss is not None and not module.bss_replaced and self.stack_guard and is_program:
-                # A layout compile-time code added to keeps the guard regions
-                # of the standard stacks it holds.
+            if module.bss is not None and self.stack_guard and is_program:
+                # A layout compile-time code added to or replaced keeps the
+                # guard regions of the standard stacks it holds; a replacement
+                # without them (and without its own) has them on their own,
+                # for the code that names them.
+                text = "\n".join(str(line) for line in bss_lines)
+                own = {label for label in ("dstack_guard", "rstack_guard")
+                       if re.search(rf"^\s*{label}:", text, re.M)}
                 guarded: List[str] = []
                 for line in bss_lines:
-                    if line == "dstack: resb DSTK_BYTES":
+                    if line == "dstack: resb DSTK_BYTES" and "dstack_guard" not in own:
                         guarded.append("dstack_guard: resb 8192")
-                    elif line == "rstack: resb RSTK_BYTES":
+                        own.add("dstack_guard")
+                    elif line == "rstack: resb RSTK_BYTES" and "rstack_guard" not in own:
                         guarded.append("rstack_guard: resb 8192")
+                        own.add("rstack_guard")
                     guarded.append(line)
+                if module.bss_replaced:
+                    guarded += [f"{label}: resb 8192" for label in ("dstack_guard", "rstack_guard") if label not in own]
                 bss_lines = guarded
             if is_program and self.crash_handler:
                 bss_lines = list(bss_lines) + ["alignb 16", "__l2_crash_stack: resb 16384"]
@@ -19701,6 +19725,9 @@ class Assembler:
         if word.compile_only or _word_compile_time_builtin_only(word):
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
+        if word.runtime_only and self.ct_run_main:
+            self._raise_compile_error(f"word '{name}' is runtime-only and cannot be executed at compile time",
+                                      code="ct-runtime-only-target")
         if getattr(word, "inline", False) or self._auto_inline(word):
             if isinstance(word.definition, Definition):
                 if word.name in self._inline_stack:
@@ -19737,6 +19764,9 @@ class Assembler:
         if word.compile_only or _word_compile_time_builtin_only(word):
             self._raise_compile_error(f"word '{name}' is compile-time only and cannot be used at runtime",
                                       code="emission-compile-only-word")
+        if word.runtime_only and self.ct_run_main:
+            self._raise_compile_error(f"word '{name}' is runtime-only and cannot be executed at compile time",
+                                      code="ct-runtime-only-target")
 
         # Tail-jump only for regular runtime words that would otherwise emit a call.
         if getattr(word, "inline", False) or self._auto_inline(word):
@@ -28989,6 +29019,11 @@ class _X86Encoder:
                     if src.symbol is None and 0 <= value <= 0xFFFFFFFF:
                         rex = b"\x41" if dst.reg >= 8 else b""
                         return rex + bytes([0xB8 + (dst.reg & 7)]) + self._imm_bytes(value, 4)
+                    # (a 64-bit value written unsigned, 0xffffffff80000000 and
+                    # up, is a negative one sign-extended from 32 bits, as NASM
+                    # reads it)
+                    if src.symbol is None and value >= 1 << 63:
+                        value -= 1 << 64
                     if src.symbol is None and self._fits32(value):
                         return self._emit(b"\xc7", 0, dst, addr, w=True, imm=self._imm_bytes(value, 4))
                     rex = 0x48 | (1 if dst.reg >= 8 else 0)
@@ -30988,6 +31023,7 @@ def _configure_runtime_checks(assembler: "Assembler", args: argparse.Namespace) 
     assembler.pie = bool(args.pie)
     assembler.libc_main = bool(args.libc)
     assembler.annotate_asm = bool(args.annotate_asm)
+    assembler.ct_run_main = bool(getattr(args, "ct_run_main", False))
 
 
 def _inline_ops_limit(args: argparse.Namespace) -> int:

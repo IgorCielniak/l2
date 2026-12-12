@@ -17,14 +17,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 
 def compilers() -> list:
-    out = [("python", [sys.executable, str(ROOT / "main.py"), "--no-daemon"])]
-    if L2C.exists():
-        out.append(("l2c", [str(L2C)]))
-    return out
+    return l2_target.compilers()
 
 
 class CtToolTests(unittest.TestCase):

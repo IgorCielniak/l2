@@ -140,15 +140,22 @@ word __sup_command
 end
 
 #l2c-in [*, dir | dir_len] -> [* | cmd]
-# build/l2c run in DIR; the test is skipped when build/l2c is not built.
+# The compiler under test run in DIR: the one L2C names (absolute, or
+# relative to the root), else build/l2c.  The test is skipped when it is not
+# built, and fails instead under L2_REQUIRE_TARGET=1 (as the matrix runs).
 word l2c-in
-    "build/l2c" root-path
-    2dup is_file? not if "build/l2c is not built (tools/build_l2_lib.sh)" skip-test end
+    "L2C" getenv if root-path else 2drop "build/l2c" root-path end
+    2dup is_file? not if
+        "L2_REQUIRE_TARGET" getenv nip nip if
+            "the compiler under test is not built (L2C, or tools/build_l2_lib.sh)" fail-test
+        end
+        "the compiler under test is not built (L2C, or tools/build_l2_lib.sh)" skip-test
+    end
     __sup_command
 end
 
 #l2c [*] -> [* | cmd]
-# build/l2c, run in the root.
+# The compiler under test, run in the root.
 word l2c root l2c-in end
 
 #python-in [*, dir | dir_len] -> [* | cmd]

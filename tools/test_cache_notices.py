@@ -11,7 +11,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 SOURCE = """import stdlib.sl
 word p 1 end
@@ -40,7 +43,7 @@ class CacheNoticeTests(unittest.TestCase):
         self.check([sys.executable, str(ROOT / "main.py"), str(self.src), "--no-daemon", "--no-artifact",
                     "--temp-dir", str(self.dir / "py")])
 
-    @unittest.skipUnless(L2C.exists(), "build/l2c is not built")
+    @l2_target.built(L2C)
     def test_l2c(self) -> None:
         self.check([str(L2C), str(self.src), "--no-artifact", "--temp-dir", str(self.dir / "c")])
 

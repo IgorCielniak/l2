@@ -5,7 +5,13 @@ program: byte-identical is the goal.
     python3 tools/c_asm_parity.py              # every test program, a summary
     python3 tools/c_asm_parity.py -v FILE.sl   # the diff of one program
 
-Exits 1 when a program's assembly differs."""
+Exits 1 when a program's assembly differs.
+
+For l2s (L2_TARGET=l2s), which has a code generator of its own, the
+programs are compared by what they do instead: each is built with the
+flags by l2s and by build/l2c (whose assembly is the Python compiler's), and
+a test with an expected output is run by both (its .stdin, its meta's args):
+the same builds, exit status and output."""
 
 from __future__ import annotations
 
@@ -19,7 +25,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 sys.path.insert(0, str(ROOT / "tools"))
 
 
@@ -47,7 +56,75 @@ def emit(cmd: list, out: Path) -> str:
 EXTRA_FLAGS: list = []
 
 
+REFERENCE = ROOT / "build" / "l2c"
+
+
+def meta_of(source: Path) -> dict:
+    import json
+    meta = source.with_suffix(".meta.json")
+    return json.loads(meta.read_text()) if meta.exists() else {}
+
+
+def run_program(exe: Path, source: Path) -> tuple:
+    import re
+    stdin = source.with_suffix(".stdin")
+    args = [str(a) for a in meta_of(source).get("args", [])]
+    try:
+        proc = subprocess.run([str(exe), *args], cwd=source.parent, capture_output=True, timeout=60,
+                              stdin=stdin.open("rb") if stdin.exists() else subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return ("timeout", b"")
+    # (the program's own path and the times it measures are its run's)
+    out = proc.stdout.replace(str(exe).encode(), b"<exe>")
+    out = re.sub(rb"[0-9]+(\.[0-9]+)?(ms|us|ns|s)\b", b"<time>", out)
+    return (proc.returncode, out)
+
+
+def check_behaviour(source: Path, tmp: Path) -> tuple:
+    rel = source.relative_to(ROOT).as_posix()
+    key = rel.replace("/", "_").replace(" ", "_")
+    flags = flags_of(source) + EXTRA_FLAGS
+    built = {}
+    for tag in ("ref", "c"):
+        (tmp / tag).mkdir(exist_ok=True)
+    for tag, cmd in (("ref", [str(REFERENCE)]), ("c", [str(L2C)])):
+        # (the same name: a program may print its argv[0])
+        exe = tmp / tag / key
+        proc = subprocess.run(cmd + [str(source), "--no-cache", *flags, "--temp-dir", str(tmp / f"{tag}_{key}"),
+                                     "-o", str(exe)], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                              timeout=300)
+        built[tag] = (proc.returncode == 0 and exe.exists(), exe, proc.stderr)
+    (ref_ok, ref_exe, ref_err), (c_ok, c_exe, c_err) = built["ref"], built["c"]
+    # (a use_l2 program links each compiler's own library, test.py's
+    # matter: built here without it)
+    if meta_of(source).get("use_l2"):
+        return rel, "skipped", []
+    if not ref_ok and not c_ok:
+        return rel, "skipped", []
+    if ref_ok != c_ok:
+        return rel, "differ", [f"l2c built: {ref_ok}, {l2_target.NAME} built: {c_ok}",
+                               *(ref_err if not ref_ok else c_err).splitlines()[-8:]]
+    runnable = "--artifact" not in flags and source.with_suffix(".expected").exists()
+    if not runnable:
+        return rel, "same", []
+    want, got = run_program(ref_exe, source), run_program(c_exe, source)
+    # (a run that met a timing limit under load, as a program of processes
+    # waiting on each other: run again before it counts as a difference)
+    for _ in range(2):
+        if want == got:
+            break
+        got = run_program(c_exe, source)
+    if want != got and run_program(ref_exe, source) != want:
+        # (a program whose output changes from run to run: its status)
+        want, got = want[0], got[0]
+    if want == got:
+        return rel, "same", []
+    return rel, "differ", [f"l2c: {want!r}"[:2000], f"{l2_target.NAME}: {got!r}"[:2000]]
+
+
 def check(source: Path, tmp: Path) -> tuple:
+    if l2_target.IS_L2S:
+        return check_behaviour(source, tmp)
     rel = source.relative_to(ROOT).as_posix()
     key = rel.replace("/", "_").replace(" ", "_")
     flags = flags_of(source) + EXTRA_FLAGS

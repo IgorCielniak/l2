@@ -11,12 +11,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "tools"))
 
 import eval_parity
 
 
-@unittest.skipUnless((ROOT / "build" / "libl2.so").exists(), "build/libl2.so is not built")
+@l2_target.built(l2_target.LIB_SO)
 class EvalParityTests(unittest.TestCase):
     def test_eval_matches_compiled_programs(self) -> None:
         same, differ, _ = eval_parity.compare([])

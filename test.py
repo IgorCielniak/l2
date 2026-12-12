@@ -1214,7 +1214,7 @@ class TestRunner:
         if not self._l2_ready:
             # (one runner at a time checks and builds them: runs side by side share build/)
             lib_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(lib_path.parent / "libl2.lock", "w") as lock:
+            with open(lib_path.parent / "libl2.build-lock", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 self._build_l2_libs(case, lib_path, so_path, main_c)
             self._l2_ready = True
@@ -1229,7 +1229,9 @@ class TestRunner:
         so_path = (self.root / "build" / "libl2s.so").resolve()
         if not self._l2_ready:
             lib_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(lib_path.parent / "libl2s.lock", "w") as lock:
+            # (not libl2s.lock: the compiler building libl2s.sl takes that one,
+            # <temp>/<stem>.lock, and would wait for this runner)
+            with open(lib_path.parent / "libl2s.build-lock", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 sources = [self.root / "selfhost" / "libl2s.sl", self.root / "selfhost" / "l2s.sl",
                            self.root / "selfhost" / "l2s_ssa.sl", self.root / "selfhost" / "l2s_ssa_c.sl",

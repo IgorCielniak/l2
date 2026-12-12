@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import c_stack_check_parity
+import l2_target  # noqa: E402
 import l2_main
 
 
@@ -33,7 +34,7 @@ class CtEffectTableTests(unittest.TestCase):
         self.assertEqual(in_c, expected, "regenerate main.c's ct_effect_table rows:\n" + rows)
 
 
-@unittest.skipUnless(c_stack_check_parity.L2C.exists(), "build/l2c is not built")
+@l2_target.built(c_stack_check_parity.L2C)
 class StackCheckParityTests(unittest.TestCase):
     def test_cases_and_suite_warn_alike(self) -> None:
         results = c_stack_check_parity.compare([])

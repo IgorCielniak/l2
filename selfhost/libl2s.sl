@@ -152,6 +152,10 @@ inline :asm m-nstrings { lea rax, [rel l2s_vars + 0x2890]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm m-nflt { lea rax, [rel l2s_vars + 0x3618]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the float literals before the text (theirs assembled before)
 inline :asm m-nbss { lea rax, [rel l2s_vars + 0x2898]
     sub r12, 8
     mov [r12], rax
@@ -254,6 +258,30 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
     push qword [rel lib_vars + 40]
     push qword [rel lib_vars + 104]
     mov [rel lib_vars + 104], r12
+    ; (the stack's top and bottom the code sees: see ev-depth-base; the
+    ; bottom the library's own stack's when the code runs on it, else the
+    ; program's)
+    mov rdx, [rel l2s_vars + 0x3790]
+    test rdx, rdx
+    jz .nobase
+    push qword [rdx]
+    push qword [rdx + 8]
+    mov [rdx], rcx
+    lea r8, [rel lib_stk]
+    cmp rcx, r8
+    jb .prog
+    lea r9, [rel lib_stk_top]
+    cmp rcx, r9
+    jbe .bottom
+.prog:
+    mov r8, [rel l2s_vars + 0x3798]
+.bottom:
+    mov [rdx + 8], r8
+    jmp .based
+.nobase:
+    push 0
+    push 0
+.based:
     push rbp
     lea rdx, [rel .back]
     mov [rel lib_vars + 40], rdx
@@ -263,6 +291,14 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 .back:
     mov rcx, r12
     pop rbp
+    pop r8
+    pop rdx
+    mov rax, [rel l2s_vars + 0x3790]
+    test rax, rax
+    jz .nobase2
+    mov [rax], rdx
+    mov [rax + 8], r8
+.nobase2:
     pop qword [rel lib_vars + 104]
     pop qword [rel lib_vars + 40]
     pop qword [rel lib_vars + 32]
@@ -439,6 +475,78 @@ word thunk
     end
 end
 
+inline :asm ev-base { lea rax, [rel l2s_vars + 0x3790]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the cells ev-base-cell made (0: none yet)
+inline :asm ev-prog-stack { lea rax, [rel l2s_vars + 0x3798]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the program's data stack's bottom (ev-args)
+
+#own-dstack [*] -> [* | addr]
+# The runtime's data stack the library links (a program's, linked
+# statically).
+:asm own-dstack {
+    lea rax, [rel dstack]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#own-lcs [*] -> [* | addr]
+# The runtime's list_capture_stack the library links.
+:asm own-lcs {
+    lea rax, [rel list_capture_stack]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#ev-base-cell [*] -> [* | addr]
+# The cells l2s_evbase, l2s_ds and l2s_list_cap_stack name for eval'd
+# code (the stack's top where the running eval's code started, its bottom,
+# the program's list_capture_stack: see ev-depth-base): in reach of the
+# code, taken from the room for thunks once.
+word ev-base-cell
+    ev-base @ dup if ret end drop
+    code-end 32 -
+    dup code-next @ < if "[error] eval: the code region is full" l2s-die end
+    dup thunk-lo swap !
+    dup 0 ! dup 8 + 0 ! dup 16 + "list_capture_stack" c-sym dup 0 == if drop own-lcs end !
+    dup ev-base swap !
+end
+
+#c-sym [*, addr | n] -> [* | address]
+# The C symbol of the name (dlsym; 0: none, or no libc).
+word c-sym
+    ct-tb-n @
+    with a n s in
+        a @ n @ tb-append 0 tb-byte
+        ct-tb s @ + c-dlsym
+        ct-tb-n s @ !
+    end
+end
+
+#ev-args [*] -> [*]
+# Eval'd code's argc and argv the process's: compile-time memory's
+# sys_argc and sys_argv (the labels the code reads) set from the
+# program's, as libl2's eval reads the program's (a C host has none: the
+# library's own).
+word ev-args
+    "dstack" c-sym dup 0 == if drop own-dstack end ev-prog-stack swap !
+    "sys_argc" sym-find "sys_argv" sym-find
+    with ca va in
+        ca @ 0 == va @ 0 == or if ret end
+        "sys_argc" c-sym "sys_argv" c-sym
+        with hc hv in
+            hc @ 0 == hv @ 0 == or if ret end
+            hc @ ca @ == if ret end
+            ca @ hc @ @ ! va @ hv @ @ !
+        end
+    end
+end
+
 #c-dlsym [* | cstr] -> [* | addr]
 # The C function's address (dlsym; 0: none, or no libc).
 :asm c-dlsym {
@@ -491,6 +599,9 @@ end
 # persistent, ...), or a C function's (through a thunk, kept).
 word lib-resolve
     with a n in
+        a @ n @ "l2s_evbase" s= if ev-base-cell 1 ret end
+        a @ n @ "l2s_ds" s= if ev-base-cell 8 + 1 ret end
+        a @ n @ "l2s_list_cap_stack" s= if ev-base-cell 16 + 1 ret end
         a @ n @ st-find if 1 ret end drop
         a @ n @ sym-find dup if 1 ret end drop
         a @ n @ lib-own-find
@@ -528,9 +639,50 @@ word lib-heap-init
             "[error] eval: cannot map memory" l2s-die
         end
         mem-fd -1 !
+        helper-hook &lib-helper !
         tables-guard
     end
 end
+
+#lib-helper [*, op, x, y | z] -> [* | reply]
+# A request of compile-time code's C calls (l2s's helper-ask) answered
+# here, in the process the library is in, with its C functions: 1 a
+# function's address (dlsym), 2 code calling one run on the stacks at y
+# and z (the data stack's top it leaves); keystone (3) is not here.
+word lib-helper
+    with op x y z in
+        op @ 1 == if x @ c-dlsym ret end
+        op @ 2 == if x @ y @ z @ lib-c-run ret end
+        -1
+    end
+end
+
+#lib-c-run [*, code, sp | rtop] -> [* | sp']
+# The code run with r12 at sp, r13 at rtop: the r12 it leaves.
+:asm lib-c-run {
+    mov rax, [r12 + 16]
+    mov rcx, [r12 + 8]
+    mov rdx, [r12]
+    add r12, 16
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    push rbx
+    mov r12, rcx
+    mov r13, rdx
+    call rax
+    mov rax, r12
+    pop rbx
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    mov [r12], rax
+}
+;
 
 #c-call1 [*, arg | fn] -> [* | ret]
 # A C function of one argument called.
@@ -564,6 +716,16 @@ end
 # lib-getenv's, chosen over l2s's by its priority.
 priority 1
 word env-value lib-getenv end
+
+#envp [*] -> [* | addr]
+# The environment commands l2s runs are given (cc -E for cimport, the
+# build cache's): the program's, else (a C host's) libc's environ,
+# chosen over l2s's by its priority.
+priority 1
+word envp
+    argv if argv argc 1 + 8 * + ret end
+    "environ" c-sym dup if @ end
+end
 
 #lib-dirs [*] -> [*]
 # The directories imports are looked for in: the L2 tree's (L2_ROOT,
@@ -742,6 +904,7 @@ end
 # What there is before the text, kept.
 word ev-mark
     m-nwords nwords @ ! m-nstrings nstrings @ ! m-nbss nbss @ ! m-on on @ !
+    m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
 end
@@ -762,66 +925,114 @@ word lib-compile-body
     top-eval 0 !
     compile-tail
     dg-errs @ 0 > if dg-finish end
-    m-on @ rc-assemble-at rc-off 0 !
-    ev-check-refs
+    # (checked before the code is written: a word an error's handler
+    # defines (ct-recovery-resume) is written with the others)
+    ev-reach
+    dup ev-check-refs
     ev-check-taints
+    m-on @ rc-assemble-at rc-off 0 !
     m-nwords @ rename-labels-from
     ev-epilogue
     ev-assemble
     ev-commit
 end
 
-#ev-check-refs [*] -> [*]
+#ev-check-refs [* | all] -> [*]
 # The words the text named and nothing defined: errors.
 word ev-check-refs
     nrefs @ m-nrefs @ - for
         nrefs @ r@ - refs entry
         with e in
-            e @ @ e @ 8 + @ find-name
+            e @ 48 + @ 3 >= if 0 else e @ @ e @ 8 + @ find-name
             dup 0 != if
                 32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or
             else
                 drop 1
             end
+            end
             if e @ ref-unknown end
+        end
+    end
+    # (a pointer to a compile-only word in a word the top-level code
+    # reaches, as l2s's check-refs for the words main reaches; in the
+    # text's words, which have no code to point at, any)
+    if 0 else m-nrefs @ end
+    with i in
+        while i @ nrefs @ < do
+            i @ refs entry
+            with e in
+                e @ 48 + @ 2 == e @ 40 + @ 0 != and if
+                    reached e @ 40 + @ dict - 128 / + c@ i @ m-nrefs @ >= or if
+                        dg-emit e @ 40 + @ !
+                        dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+                        ct-tb-n @
+                        with s in
+                            "[emission-compile-only-word] word '" tb-append e @ @ e @ 8 + @ tb-append
+                            "' is compile-time only and cannot be used at runtime" tb-append
+                            s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
+                        end
+                    end
+                end
+            end
+            i i @ 1 + !
         end
     end
 end
 
-#ev-check-taints [*] -> [*]
-# The text's words its top-level code reaches that use a compile-only
-# word: errors, as l2s's for the words main reaches.
-word ev-check-taints
-    reached m-nwords @ + nwords @ m-nwords @ - 0 memset_bytes
-    top-cnt @ for
-        top-list @ top-cnt @ r@ - 8 * + @ dict - 128 / reached + 1 c!
+#ev-reach [*] -> [* | all]
+# The words the text's top-level code reaches, marked in reached: the
+# text's; all the session's (all: 1) when an earlier text's word uses a
+# compile-only word (libl2's eval finds that when the word runs).
+word ev-reach
+    m-nwords @
+    m-nwords @ for
+        m-nwords @ r@ - 48 * taints + 40 + @ if drop 0 end
     end
-    1
-    with more in
-        while more @ do
-            more 0 !
-            m-ncalls @
-            with i in
-                while i @ ncalls @ < do
-                    i @ 24 * cl-tab +
-                    with c in
-                        c @ @ dict - 128 / dup m-nwords @ >= if reached + c@ else drop 0 end if
-                            c @ 8 + @ c @ 16 + @ find-name
-                            with t in
-                                t @ 0 != if t @ dict - 128 / m-nwords @ >= else 0 end if
-                                    reached t @ dict - 128 / + c@ not if
-                                        reached t @ dict - 128 / + 1 c! more 1 !
+    dup if
+        m-nrefs @ for
+            m-nrefs @ r@ - refs entry dup 48 + @ 2 == swap 40 + @ 0 != and if drop 0 end
+        end
+    end
+    dup if m-ncalls @ else 0 end
+    with base cbase in
+        reached base @ + nwords @ base @ - 0 memset_bytes
+        top-cnt @ for
+            top-list @ top-cnt @ r@ - 8 * + @ dict - 128 / reached + 1 c!
+        end
+        1
+        with more in
+            while more @ do
+                more 0 !
+                cbase @
+                with i in
+                    while i @ ncalls @ < do
+                        i @ 24 * cl-tab +
+                        with c in
+                            c @ @ dict - 128 / dup base @ >= if reached + c@ else drop 0 end if
+                                c @ 8 + @ c @ 16 + @ find-name
+                                with t in
+                                    t @ 0 != if t @ dict - 128 / base @ >= else 0 end if
+                                        reached t @ dict - 128 / + c@ not if
+                                            reached t @ dict - 128 / + 1 c! more 1 !
+                                        end
                                     end
                                 end
                             end
                         end
+                        i i @ 1 + !
                     end
-                    i i @ 1 + !
                 end
             end
         end
+        base @ 0 ==
     end
-    m-nwords @
+end
+
+#ev-check-taints [* | all] -> [*]
+# The words the top-level code reaches (ev-reach) that use a compile-only
+# word: errors, as l2s's for the words main reaches.
+word ev-check-taints
+    if 0 else m-nwords @ end
     with i in
         while i @ nwords @ < do
             i @ 48 * taints +
@@ -861,6 +1072,24 @@ word ev-epilogue
         "    call " type dup @ swap 8 + @ put-name nl
     end
     "    ret" say
+    # (the text's aliases, clones' and renamed words' names: of entries it
+    # wrote; a jump to the entry's label, the in-memory assembler's equ
+    # being a number's)
+    nalias @ m-nalias @ - for
+        aliases nalias @ r@ - 16 * +
+        dup 8 + @ 88 + @ m-on @ < if drop else
+        with al in
+            al @ @ str-text put-name ":" say "    jmp " type
+            obuf @ al @ 8 + @ 88 + @ +
+            with p in
+                while p @ c@ ':' != do
+                    p @ c@ emit p p @ 1 + !
+                end
+            end
+            nl
+        end
+        end
+    end
     "section .data" say
     nstrings @ m-nstrings @ - for
         nstrings @ r@ -
@@ -875,6 +1104,13 @@ word ev-epilogue
             "0" say
         end
     end
+    # (the text's float literals: those of earlier texts are assembled)
+    flt-n @ m-nflt @ - for
+        flt-n @ r@ -
+        with i in
+            "flt_" type i @ put-dec ": dq " type flt-tab @ i @ 8 * + @ put-hex nl
+        end
+    end
     # (compile-time code's data and bss: those in compile-time memory, which
     # the code shares, as l2c's eval shares its VM's; a program's own copy
     # in program mode)
@@ -887,7 +1123,8 @@ word ev-epilogue
     end
     # (the runtime's sizes, for code that names them: a %define makes the
     # assembler read each line for it)
-    ct-pre-n @ m-ctpre @ > obuf @ m-on @ + on @ m-on @ - "_BYTES" has-text? or if
+    ct-pre-n @ m-ctpre @ > obuf @ m-on @ + on @ m-on @ - "_BYTES" has-text? or
+    prog-mode @ if ct-bss m-ctbss @ + ct-bss-n @ m-ctbss @ - "_BYTES" has-text? or end if
         "%define DSTK_BYTES 8388608" say
         "%define RSTK_BYTES 8388608" say
         "%define PRINT_BUF_BYTES 128" say
@@ -900,6 +1137,51 @@ word ev-epilogue
     prog-mode @ if ct-bss m-ctbss @ + ct-bss-n @ m-ctbss @ - type end
 end
 
+#ev-depth-base [*, a | n] -> [*]
+# The text's data stack the one its code runs on, its top where the
+# eval's code started (the caller's values under it not counted), as
+# libl2's eval's code sees its VM's stack: depth counts from there.  Each
+# lea of dstack_top or dstack is a mov from a cell in reach of the code
+# (ev-base-cell), l2s_evbase or l2s_ds, which lib-run sets; of
+# list_capture_stack (the brk heap's floor) from l2s_list_cap_stack, the
+# program's.
+word ev-depth-base
+    with ta tn in
+        ta @ tn @ + 12 - ta @
+        with last p in
+            while p @ last @ <= do
+                p @ "[rel dstack]" drop 12 memeq if
+                    p @ ta @ "l2s_ds" ev-stack-ref
+                else
+                    p @ 16 + ta @ tn @ + <= if p @ "[rel dstack_top]" drop 16 memeq else 0 end if
+                        p @ ta @ "l2s_evbase" ev-stack-ref
+                    end
+                    p @ 24 + ta @ tn @ + <= if p @ "[rel list_capture_stack]" drop 24 memeq else 0 end if
+                        p @ ta @ "l2s_list_cap_stack" ev-stack-ref
+                    end
+                end
+                p p @ 1 + !
+            end
+        end
+    end
+end
+
+#ev-stack-ref [*, at, start, name | n] -> [*]
+# The operand at at ([rel dstack...]) the cell's name, its lea a mov
+# (the names as long as those they replace).
+word ev-stack-ref
+    with at start na nn in
+        at @
+        while dup start @ > if dup 1 - c@ '\n' != else 0 end do 1 - end
+        while dup at @ < if dup c@ 33 < else 0 end do 1 + end
+        with q in
+            q @ "lea " drop 4 memeq not if ret end
+            q @ "mov" drop 3 memmove
+        end
+        at @ 5 + na @ nn @ memmove
+    end
+end
+
 #ev-assemble [*] -> [* | run]
 # The eval's text assembled into the code region, its labels kept.
 word ev-assemble
@@ -908,6 +1190,7 @@ word ev-assemble
     oa-resolver @
     with ta tn org room ores in
         oa-resolver &lib-resolve !
+        ta @ tn @ ev-depth-base
         # (L2S_EVAL_ASM set: the assembly written to stderr)
         ev-asm-out @ if 2 ta @ tn @ write-all end
         ta @ tn @ org @ org @ room @ oa-flat
@@ -937,10 +1220,10 @@ end
 
 #ev-commit [*] -> [*]
 # The eval's words placed: their labels are no longer in the output
-# (it starts again where the eval's did).
+# (it starts again where the eval's did; -2: written once, see ct-code-of).
 word ev-commit
     nwords @ m-nwords @ - for
-        nwords @ r@ - 128 * dict + 88 + -1 !
+        nwords @ r@ - 128 * dict + 88 + -2 !
     end
     on m-on @ !
     pushed -1 !
@@ -986,6 +1269,7 @@ word ev-rollback
     m-nwords @ 48 * irecs + nwords @ m-nwords @ - 48 * 0 fill-bytes
     nwords m-nwords @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
+    flt-n m-nflt @ !
     ct-data-n m-ctdata @ ! ct-bss-n m-ctbss @ ! ct-pre-n m-ctpre @ !
     data-done @ m-ctdata @ > if data-done m-ctdata @ ! end
     bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
@@ -1047,7 +1331,10 @@ word ceval
             saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
             ok @ if
                 lib-flush
+                ev-args
                 t @ run @ lib-run
+                # (ended: an eval its code ran that failed is not this one)
+                ev-failed 0 !
             else
                 t @
             end
@@ -1066,12 +1353,21 @@ word lib-flush
 end
 
 #read-eval-file [*, path | n] -> [*, a | n]
-# The file's text (n -1: it cannot be read; an error told).
+# The file's text (n -1: it cannot be read; an error told, as libl2's).
 word read-eval-file
-    c-string drop 0 0 syscall.open
+    2dup c-string drop 0 0 syscall.open
     dup 0 < if
-        drop "[error] eval_file: cannot read the file\n" 2 -rot write-all -1 -1 ret
+        neg
+        ct-tb-n @
+        with pa pn er s in
+            "[error] eval_file: cannot read " tb-append pa @ pn @ tb-append ": " tb-append
+            er @ errno-text tb-append "\n" tb-append
+            2 ct-tb s @ + ct-tb-n @ s @ - write-all
+            ct-tb-n s @ !
+        end
+        -1 -1 ret
     end
+    nip nip
     src-free @
     with fd start in
         begin
@@ -1129,6 +1425,19 @@ word lib-ct-main
     0
 end
 
+#lock-adopt [*] -> [*]
+# In a child process (eval_program's): the lock its parent's thread held
+# (an eval_program in eval'd code) the child's own, as its only thread.
+:asm lock-adopt {
+    mov eax, 186
+    syscall
+    cmp qword [rel lib_vars + 64], 0
+    je .free
+    mov [rel lib_vars + 64], rax
+.free:
+}
+;
+
 #libprogram [*, a | n] -> [*, a, n | status]
 # eval_program's: the text a program, run in a child
 # process (its main, on stacks of its own); 0 when it built and ran
@@ -1138,11 +1447,24 @@ word libprogram
     0 57 syscall
     dup 0 == if
         drop
-        "<program>" lib-compile
-        not if drop 1 exit end
-        drop
-        "w_main" st-find if
-            lib-stk-top swap lib-run drop
+        lock-adopt
+        # (the program's main: not one an earlier eval defined, which an
+        # eval_program in eval'd code has)
+        "w_main" st-find not if drop 0 end
+        with old in
+            "<program>" lib-compile
+            not if drop 1 exit end
+            drop
+            "w_main" st-find dup if over old @ == if 2drop 0 0 end end
+        end
+        if
+            # (a page no code may touch above the stack's top: taking a
+            # value from it empty fails, as l2c's eval_program's does, not
+            # reading the memory above)
+            lib-stk-top -4096 band
+            dup 4096 0 3 10 syscall drop
+            ev-args
+            swap lib-run drop
             0 exit
         end
         drop
@@ -1159,7 +1481,12 @@ word libprogram
         pid @ 0 < if 1 ret end
         st @ 0 !
         pid @ st @ 0 0 4 61 syscall drop
-        st @ @ 0x7f band 0 != if 1 ret end
+        st @ @ 0x7f band 0 != if
+            st @ @ 0x7f band 11 == if
+                "error: eval_program: main ended on a fault (a stack underflow, or a bad address)\n" 2 -rot write-all
+            end
+            1 ret
+        end
         st @ @ 8 shr 255 band
     end
 end
@@ -1411,7 +1738,7 @@ l2s_cword:
     pop rbx
     ret
 
-global eval_env
+global eval_env:function
 eval_env:
     lea rdx, [rdx + 16]
     mov ecx, 1
@@ -1419,7 +1746,7 @@ eval_env:
     mov r12, rax
     ret
 
-global eval
+global eval:function
 eval:
     mov rdx, r12
     xor ecx, ecx
@@ -1427,7 +1754,7 @@ eval:
     mov r12, rax
     ret
 
-global eval_file
+global eval_file:function
 eval_file:
     mov rdx, r12
     mov ecx, 2
@@ -1435,12 +1762,12 @@ eval_file:
     mov r12, rax
     ret
 
-global l2_eval_last_failed
+global l2_eval_last_failed:function
 l2_eval_last_failed:
     mov rax, [rel lib_vars + 56]
     ret
 
-global l2_eval_program_mode
+global l2_eval_program_mode:function
 l2_eval_program_mode:
     xor eax, eax
     test rdi, rdi
@@ -1450,9 +1777,9 @@ l2_eval_program_mode:
 
 ; int eval_scalar / l2_eval (source, len): the top it leaves (0: none,
 ; -1: an error)
-global eval_scalar
-global l2_eval
-global l2_eval_inline
+global eval_scalar:function
+global l2_eval:function
+global l2_eval_inline:function
 eval_scalar:
 l2_eval:
 l2_eval_inline:
@@ -1478,9 +1805,9 @@ l2_eval_inline:
     pop rbx
     ret
 
-global eval_cstr
-global l2_eval_cstr
-global l2_eval_inline_cstr
+global eval_cstr:function
+global l2_eval_cstr:function
+global l2_eval_inline_cstr:function
 eval_cstr:
 l2_eval_cstr:
 l2_eval_inline_cstr:
@@ -1499,7 +1826,7 @@ l2s_cstrlen:
     ret
 
 ; l2_eval_ex (source, len, int64_t *out): status 0, the top at *out
-global l2_eval_ex
+global l2_eval_ex:function
 l2_eval_ex:
     test rdi, rdi
     jnz .text
@@ -1520,8 +1847,8 @@ l2_eval_ex:
     pop rbx
     ret
 
-global eval_program
-global l2_eval_program
+global eval_program:function
+global l2_eval_program:function
 eval_program:
 l2_eval_program:
     mov rdx, rsi
@@ -1530,12 +1857,12 @@ l2_eval_program:
     mov r8d, 2
     jmp l2s_cword
 
-global eval_program_cstr
+global eval_program_cstr:function
 eval_program_cstr:
     call l2s_cstrlen
     jmp eval_program
 
-global l2_compile
+global l2_compile:function
 l2_compile:
     mov rdx, rsi
     mov rsi, rdi
@@ -1543,12 +1870,12 @@ l2_compile:
     mov r8d, 2
     jmp l2s_cword
 
-global l2_compile_cstr
+global l2_compile_cstr:function
 l2_compile_cstr:
     call l2s_cstrlen
     jmp l2_compile
 
-global l2_jit_from_asm
+global l2_jit_from_asm:function
 l2_jit_from_asm:
     mov rdx, rsi
     mov rsi, rdi
@@ -1556,20 +1883,20 @@ l2_jit_from_asm:
     mov r8d, 2
     jmp l2s_cword
 
-global l2_jit_from_asm_cstr
+global l2_jit_from_asm_cstr:function
 l2_jit_from_asm_cstr:
     call l2s_cstrlen
     jmp l2_jit_from_asm
 
 ; code is never freed: a definition may still point at it
-global l2_release
-global l2_jit_release
+global l2_release:function
+global l2_jit_release:function
 l2_release:
 l2_jit_release:
     ret
 
 ; l2_invoke_trampoline (fn, r12): the code run with r12 at r12 -> r12 after
-global l2_invoke_trampoline
+global l2_invoke_trampoline:function
 l2_invoke_trampoline:
     push rbx
     push rbp
@@ -1593,25 +1920,25 @@ l2_invoke_trampoline:
     pop rbx
     ret
 
-global l2_ks_available
+global l2_ks_available:function
 l2_ks_available:
     xor eax, eax
     ret
 
-global l2_ctx_new
+global l2_ctx_new:function
 l2_ctx_new:
     lea rdi, [rel w_ctxnew]
     xor r8d, r8d
     jmp l2s_cword
 
-global l2_ctx_free
+global l2_ctx_free:function
 l2_ctx_free:
     mov rsi, rdi
     lea rdi, [rel w_ctxfree]
     mov r8d, 1
     jmp l2s_cword
 
-global l2_ctx_set_sandbox
+global l2_ctx_set_sandbox:function
 l2_ctx_set_sandbox:
     test rdi, rdi
     jz .no
@@ -1623,7 +1950,7 @@ l2_ctx_set_sandbox:
     ret
 
 ; l2_ctx_eval (ctx, source, len, int64_t *out) -> status
-global l2_ctx_eval
+global l2_ctx_eval:function
 l2_ctx_eval:
     push rbx
     mov rbx, rcx
@@ -1674,7 +2001,7 @@ l2s_ctxentry:
 
 ; l2_source_catalog_lookup (name, len, long *out_len): a definition's
 ; source from the program's catalog (--source-embed), 0 when none
-global l2_source_catalog_lookup
+global l2_source_catalog_lookup:function
 l2_source_catalog_lookup:
     mov r8, [rel lib_ext + 32]
     test r8, r8
@@ -1717,7 +2044,7 @@ l2_source_catalog_lookup:
     ret
 
 ; l2s_eval: eval's L2 word (stdlib/eval.sl): ( a n -- results... flag )
-global l2s_eval
+global l2s_eval:function
 l2s_eval:
     mov rdi, [r12 + 8]
     mov rsi, [r12]
@@ -1733,7 +2060,7 @@ l2s_eval:
     ret
 
 ; l2s_eval_file: ( path n -- results... flag )
-global l2s_eval_file
+global l2s_eval_file:function
 l2s_eval_file:
     mov rdi, [r12 + 8]
     mov rsi, [r12]
@@ -1749,7 +2076,7 @@ l2s_eval_file:
     ret
 
 ; l2s_compile_word: ( a n -- fnptr ), l2s_jit_asm: ( a n -- fnptr )
-global l2s_compile_word
+global l2s_compile_word:function
 l2s_compile_word:
     call l2s_lock
     inc qword [rel lib_vars + 48]
@@ -1757,7 +2084,7 @@ l2s_compile_word:
     dec qword [rel lib_vars + 48]
     jmp l2s_unlock
 
-global l2s_jit_asm
+global l2s_jit_asm:function
 l2s_jit_asm:
     call l2s_lock
     inc qword [rel lib_vars + 48]
@@ -1766,7 +2093,7 @@ l2s_jit_asm:
     jmp l2s_unlock
 
 ; l2s_eval_ok: ( -- flag ) whether the last eval succeeded
-global l2s_eval_ok
+global l2s_eval_ok:function
 l2s_eval_ok:
     xor eax, eax
     cmp qword [rel lib_vars + 56], 0

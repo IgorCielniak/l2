@@ -4,7 +4,13 @@
 The compiler's integrity check and the build of l2c and libl2 run first;
 then the suites run --jobs at a time (each test.py suite in a build
 directory of its own, build/matrix/NAME, removed when it passes), and last,
-one at a time, the suites that measure time."""
+one at a time, the suites that measure time.
+
+--target l2s runs the matrix against l2s (selfhost/l2s and its library,
+build/libl2s.*) instead: test.py in each of its modes, the L2 suites and
+every tools test that checks a compiler other than the Python one
+(tools/l2_target.py), with L2_TARGET=l2s.  Either way a test whose build is
+missing fails (L2_REQUIRE_TARGET=1) instead of passing by being skipped."""
 
 from __future__ import annotations
 
@@ -41,16 +47,17 @@ class TestResult:
 
 # Run before the others, in this order (the l2c suites and many tools need
 # build/l2c).
-PREREQUISITES = ("Compiler integrity", "Build runtime library")
+PREREQUISITES = ("Compiler integrity", "Build runtime library", "Build l2s library")
 # Run after the others, alone: they measure time.
 SERIAL = ("Python: tools/test_ct_list_perf.py",)
 
 
 class TestMatrix:
-    def __init__(self, root: Path, timeout: float) -> None:
+    def __init__(self, root: Path, timeout: float, target: str = "l2c") -> None:
         self.root = root
         self.timeout = timeout
         self.python = sys.executable
+        self.target = target
 
     def tracked_files(self) -> Optional[set[Path]]:
         """Files git tracks (or has staged), or None outside a git checkout."""
@@ -61,7 +68,23 @@ class TestMatrix:
             return None
         return {(self.root / line).resolve() for line in proc.stdout.splitlines() if line}
 
+    def target_aware(self, paths: Sequence[Path]) -> list[Path]:
+        """The tests that check the compiler tools/l2_target.py names: they
+        use it, or a tools module that does."""
+        tools = self.root / "tools"
+        users = {p.stem for p in tools.glob("*.py") if "l2_target" in p.read_text(errors="replace")}
+        users.discard("l2_target")
+        out = []
+        for path in paths:
+            text = path.read_text(errors="replace")
+            if "l2_target" in text or path.name == "test_selfhost.py" or any(
+                    re.search(rf"^(?:import|from) {re.escape(u)}\b", text, re.M) for u in users):
+                out.append(path)
+        return out
+
     def commands(self) -> list[tuple[str, list[str]]]:
+        if self.target == "l2s":
+            return self.l2s_commands()
         python_tests = set(self.root.glob("test_*.py"))
         for directory in (self.root / "tools", self.root / "tests", self.root / "extra_tests"):
             if directory.exists():
@@ -112,6 +135,47 @@ class TestMatrix:
             ],
         ]
 
+    def l2s_commands(self) -> list[tuple[str, list[str]]]:
+        """The matrix against l2s: its fixed point checked by the tools tests,
+        test.py through selfhost/l2s in each mode, the L2 suites and the
+        tools tests that name a target."""
+        python_tests = sorted(p for p in (self.root / "tools").glob("test_*.py") if "vendor" not in p.parts)
+        tracked = self.tracked_files()
+        l2_tests = sorted((self.root / "tools" / "l2tests").glob("test_*.sl"))
+        if tracked is not None:
+            python_tests = [p for p in python_tests if p.resolve() in tracked]
+            l2_tests = [p for p in l2_tests if p.resolve() in tracked]
+        python_tests = self.target_aware(python_tests)
+        l2s = "selfhost/l2s"
+        env = ["env", "L2_TARGET=l2s", "L2_REQUIRE_TARGET=1", f"L2C={self.root / l2s}"]
+        suite = [self.python, "test.py", "--compiler", l2s, "--libl2", "l2s"]
+        return [
+            # (l2c and libl2 too: some tests compare l2s with them)
+            ("Build runtime library", ["bash", "tools/build_l2_lib.sh"]),
+            ("Build l2s library", ["bash", "tools/build_libl2s.sh"]),
+            ("l2s runtime suite", suite),
+            ("l2s -O0 runtime suite", suite + ["--flags=-O0"]),
+            ("l2s -O2 runtime suite", suite + ["--flags=-O2"]),
+            ("l2s -O3 runtime suite", suite + ["--flags=-O3"]),
+            ("l2s compile-time main", suite + ["--ct-run-main"]),
+            ("l2s script mode", suite + ["--script"]),
+            ("l2s leak-check mode", suite + ["--leak-check"]),
+            ("l2s -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
+            ("l2s return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
+            ("l2s with l2c's libl2", [self.python, "test.py", "--compiler", l2s]),
+            ("l2test runtime suite", [*env, "bash", "tools/l2tests/run.sh", "tools/l2test.sl", "--", "--compiler",
+                                      l2s, "--build-dir", "build/matrix/l2s_l2test_runtime_suite"]),
+            *[
+                (f"Python: {p.relative_to(self.root).as_posix()}", [*env, self.python, str(p.relative_to(self.root))])
+                for p in python_tests
+            ],
+            *[
+                (f"L2: {p.relative_to(self.root).as_posix()}", [*env, "bash", "tools/l2tests/run.sh",
+                                                                 str(p.relative_to(self.root))])
+                for p in l2_tests
+            ],
+        ]
+
     def build_dir(self, name: str) -> Path:
         slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_").lower()
         return self.root / "build" / "matrix" / slug
@@ -128,6 +192,7 @@ class TestMatrix:
             proc = subprocess.run(
                 command,
                 cwd=self.root,
+                env=dict(os.environ, L2_REQUIRE_TARGET="1"),
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -208,6 +273,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=1800,
                         help="maximum seconds allowed for each suite (default: 1800)")
     parser.add_argument("--list", action="store_true", help="list planned commands without running them")
+    parser.add_argument("--target", choices=("l2c", "l2s"), default="l2c",
+                        help="the compiler the matrix checks besides the Python one (default: l2c)")
+    parser.add_argument("--only", action="append", default=[], metavar="TEXT",
+                        help="run only the suites whose name contains TEXT (repeatable; the builds still run)")
     parser.add_argument("-v", "--verbose", action="store_true", help="print captured output for every suite")
     parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
                         help="suites run at once (default: half the CPUs)")
@@ -217,8 +286,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = Path(__file__).resolve().parent
-    matrix = TestMatrix(root, args.timeout)
+    matrix = TestMatrix(root, args.timeout, args.target)
     commands = matrix.commands()
+    if args.only:
+        commands = [(n, c) for n, c in commands
+                    if n in PREREQUISITES or any(text in n for text in args.only)]
 
     if args.list:
         for name, command in commands:

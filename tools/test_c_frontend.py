@@ -14,13 +14,16 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "tools"))
 
 import eval_parity
 from test_ct_frontend import CALC
 
 
-@unittest.skipUnless((ROOT / "build" / "libl2.so").exists(), "build/libl2.so is not built")
+@l2_target.built(l2_target.LIB_SO)
 class CFrontendTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -129,6 +132,56 @@ class CFrontendTests(unittest.TestCase):
         parity = subprocess.run([sys.executable, str(ROOT / "tools" / "c_diagnostics_parity.py"), str(self.dir / "prog.sl")],
                                 cwd=ROOT, capture_output=True, text=True, timeout=300)
         self.assertIn("1 same, 0 differ", parity.stdout, parity.stdout)
+
+
+@l2_target.built(l2_target.L2C)
+class CompilerFrontendTests(unittest.TestCase):
+    """The same frontend read by the compiler program (l2c or l2s), and
+    the frame its tokens carry."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="l2-c-frontend-prog-")
+        self.dir = Path(self._tmp.name)
+        self.write("calc.sl", CALC)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write(self, name: str, text: str) -> Path:
+        path = self.dir / name
+        path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
+        return path
+
+    def build_run(self, name: str):
+        build = subprocess.run([str(l2_target.L2C), name, "-o", "prog", "--no-cache"], cwd=self.dir,
+                               capture_output=True, text=True, timeout=300)
+        self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+        run = subprocess.run([str(self.dir / "prog")], capture_output=True, text=True, timeout=30)
+        return build, run
+
+    def test_programs(self) -> None:
+        self.write("prog.sl", 'frontend "calc.sl"\nword main 2 3 plus say 0 end\n')
+        self.assertEqual(self.build_run("prog.sl")[1].stdout, "5\n")
+        self.write("part.sl", 'frontend "calc.sl"\nword five 2 3 plus end\n')
+        self.write("main.sl", "import stdlib.sl\nimport part.sl\nword main five puti cr 0 end\n")
+        self.assertEqual(self.build_run("main.sl")[1].stdout, "5\n")
+        self.write("sub.sl", "word seven 3 4 plus end\n")
+        self.write("prog.sl", 'frontend "calc.sl"\nimport "sub.sl"\nword main seven say 0 end\n')
+        self.assertEqual(self.build_run("prog.sl")[1].stdout, "7\n")
+
+    def test_frontend_frame(self) -> None:
+        self.write("prog.sl", """
+            frontend "calc.sl"
+            import "stdlib.sl"
+            word peek-chain 0 ct-parser-peek token-expansion-chain repr ct-diagnostic-note end
+            immediate compile-only
+            word main peek-chain 1 2 plus say 0 end
+        """)
+        build, run = self.build_run("prog.sl")
+        self.assertIn('[{"call-site":{"end":18,"end_column":19,"end_line":1,"path":"prog.sl","start":0,'
+                      '"start_column":1,"start_line":1},"definition-origin":null,"expansion-frame":1,'
+                      '"kind":"frontend","name":"frontend-parse"}]', build.stdout + build.stderr)
+        self.assertEqual(run.stdout, "3\n")
 
 
 if __name__ == "__main__":

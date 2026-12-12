@@ -18,7 +18,7 @@ import c_leak_check_parity
 
 
 def traceable() -> bool:
-    if not c_leak_check_parity.L2C.exists():
+    if not c_leak_check_parity.l2_target.require(c_leak_check_parity.L2C):
         return False
     proc = subprocess.run([str(c_leak_check_parity.L2C), "tests/fib.sl", "--leak-check", "--temp-dir", "build"],
                           cwd=ROOT, capture_output=True, text=True)

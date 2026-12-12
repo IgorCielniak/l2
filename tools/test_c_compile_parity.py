@@ -14,9 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import c_compile_parity
+import l2_target  # noqa: E402
 
 
-@unittest.skipUnless(c_compile_parity.L2C.exists(), "build/l2c is not built")
+@l2_target.built(c_compile_parity.L2C)
 class CCompileParityTests(unittest.TestCase):
     def test_l2c_programs_match(self) -> None:
         same, differ, _ = c_compile_parity.compare([])

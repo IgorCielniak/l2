@@ -64,7 +64,7 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
 - `-I DIR`, `-D NAME`, and l2c's checks, tables and run options (below).
 - `--check` compiles without writing anything; `--error-limit N`,
   `--ct-max-depth N` and `--macro-expansion-limit N` set l2c's limits;
-  `--stack-size` and `--rstack-size` the stacks' sizes (8 MiB by default);
+  `--stack-size` and `--rstack-size` the stacks' sizes (64 KiB by default, as l2c's);
   `--strip` (and `--small`) drops the symbol table; `--no-events` turns the
   compiler's events off.
 - `--diagnostics-format json|sarif` reports the errors and notices as records,
@@ -150,6 +150,10 @@ builds an executable, `a.out` unless `-o` names the output, running `nasm` and
   (l2s's own) leaves out of a library the words its `preserve` words do not
   reach (every `w_` label an `:asm` body names counts, a `lea` of a word's
   address too; `main` and `_start` are no roots), as `libl2s` is built.
+  A library has l2c's runtime words: an immediate word (not compile-only) is
+  one too, and a word compile-only only through compile-time words whose
+  names a runtime definition took over later is read again, from its body's
+  text, as a runtime word.
   A program built with `--word-table` has the words `main` reaches in its
   table, as l2c's: eval'd code calls the others when they are `preserve`.
 - `-O3` adds l2c's SSA form, as l2c's: in a plain build with the peephole and
@@ -221,8 +225,8 @@ l2c l2s_min.sl -o l2s_min
   `list>syntax`, `syntax-concat`, ...), source cursors, `emit`,
   `ct-parser-consume`/`-peek`/`-current`/`-inject`, `ct-output-append-data`/`-bss`,
   `gensym` and `static-assert`, and definitions and macros as values
-  (`ct-definition-exists?`, `-list-names`, `-asm-by-name`, `-body-by-name` for
-  straight bodies, `-set-body-by-name`, `-prefer-l2-by-name`, `ct-macro-get-by-name`
+  (`ct-definition-exists?`, `-list-names`, `-asm-by-name`, `-body-by-name`
+  (l2c's ops, with its labels), `-set-body-by-name`, `-prefer-l2-by-name`, `ct-macro-get-by-name`
   and `-set-by-name`), and blocks of its own: control frames (`ct-control-push`,
   `-pop`, `-peek`, `-add-close-op`, ...) whose `end` places their operations
   (`ct-op-emit`'s `label`, `jump`, `branch_zero`, `for_begin`, `for_end`, `word`,
@@ -365,19 +369,29 @@ way and allows as many passes (up to 20,000), so it builds `l2s.sl` too
 
 ## What it does not do (yet)
 
-Every compile-time built-in of l2c is there, with these limits: l2s reads its
-input as it goes, so `ct-parser-set-pos`, `ct-parser-restore` and a session's
-rollback go back only to a position kept by `ct-parser-get-pos`, a checkpoint or
-a session (or to the current one, or the input's end; a rollback drops the
-text injected since, as l2c's).  The positions are l2c's all the same: they
-count the tokens l2c's reader and parser have (a quotation's backticks and
-tokens, an `:asm` body and its `}`, the cells a `with` sets, a constant's
-value, none for an `import`), and `ct-parser-slice` gives them, with the
-tokens compile-time code emitted, at their lines and columns, from the last
-65,536 read; `token-expansion-chain`
-is empty (l2s keeps a token's expansion frames for the events only); and `ct-definition-set-asm` changes
-what runs at compile time and the copies made after it, not code already
-written.
+Every compile-time built-in of l2c is there.  `ct-parser-set-pos`,
+`ct-parser-restore` and a session's rollback go to any position, as l2c's:
+back, to the reader's state kept at that token (a rollback drops the text
+injected since); ahead, reading on to it.  A position inside a token l2s reads
+as one (a quotation, an `:asm` body, a constant's value, the names of a
+`with`) is an error that says so.  The positions are l2c's: they count the
+tokens l2c's reader and parser have (a quotation's backticks and tokens, an
+`:asm` body and its `}`, the cells a `with` sets, a constant's value, none for
+an `import`), and `ct-parser-slice` gives them, with the tokens compile-time
+code emitted, at their lines and columns.  One limit is left: going back into
+an imported file the parse has finished and reading past its end again ends
+the input there (l2s reads an import as a compile of its own, nested in the
+importer's).  `token-expansion-chain` gives l2c's frames (each macro's,
+rewrite's and token hook's, outermost first), but not l2c's frontend frames:
+l2s has no frontends.
+
+The stack checks are l2c's for compile-time words too: the effect each
+immediate or compile-only word's body has against its comment, its returns
+with different effects, and the calls that take more values than the stack
+holds (a string one value there).  The call-site checks read the ops l2c's
+do, those the optimizer's passes left (`drop drop` is `2drop` from `-O1`
+on), and a warning on stdout comes before the ones on stderr, as l2c holds
+those back until its emission ends.
 
 Compile-error recovery works as in l2c for an unknown word, in compile-time code
 or called by a definition: it is published as `compiler.error` with its

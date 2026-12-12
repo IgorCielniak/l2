@@ -22,9 +22,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 _REPORT = re.compile(r"^((error|warning|note)(\[[^\]]*\])?: |  --> |tried:$|  - |\s+\d* \|(?! *$)|\s+= help: |"
                      r"\d+ (error|warning)\(s\).* emitted|\[(warn|note)\] )")
+
+
+_ASM_FAILED = "error[ct-asm-failed]:"
 
 
 def cases(selected: list) -> list:
@@ -39,10 +45,15 @@ def cases(selected: list) -> list:
 
 
 def report(cmd: list) -> list:
-    env = dict(os.environ, NO_COLOR="1")
+    # (the install the checkout: l2s's own is selfhost/, its copy of stdlib/,
+    # and the places an import was looked for name it)
+    env = dict(os.environ, NO_COLOR="1", L2_ROOT=str(ROOT))
     env.pop("L2_FORCE_COLOR", None)
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=300, env=env)
-    return [line.rstrip() for line in proc.stderr.splitlines() if _REPORT.match(line)]
+    # (an assembler's failure in its own words: the Python compiler's are
+    # keystone's, the C compilers' their own assembler's)
+    return [_ASM_FAILED if line.startswith(_ASM_FAILED) else line.rstrip()
+            for line in proc.stderr.splitlines() if _REPORT.match(line)]
 
 
 def flags_of(source: Path) -> list:
@@ -69,8 +80,8 @@ def compare(selected: list) -> list:
 
 
 def main() -> int:
-    if not L2C.exists():
-        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+    if not l2_target.require(L2C):
+        print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     results = compare(sys.argv[1:])
     differ = [r for r in results if r[1] != r[2]]

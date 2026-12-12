@@ -20,6 +20,9 @@ from pathlib import Path
 from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 
 BINARY = ["+", "-", "*", "band", "bor", "bxor", "==", "!=", "<", ">", "<=", ">=", "min", "max"]
 UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]
@@ -154,9 +157,9 @@ class StackCacheTests(unittest.TestCase):
         self.assertEqual([], [(i, text) for i, text, _, _ in failures[:3]])
 
     def test_random_programs_l2c(self) -> None:
-        l2c = ROOT / "build" / "l2c"
-        if not l2c.exists():
-            self.skipTest("build/l2c not built")
+        l2c = l2_target.L2C
+        if not l2_target.require(l2c):
+            self.skipTest(f"{l2c} not built")
         failures = check(60, 2, [str(l2c)])
         self.assertEqual([], [(i, text) for i, text, _, _ in failures[:3]])
 

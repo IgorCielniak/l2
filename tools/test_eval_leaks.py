@@ -7,6 +7,7 @@ and the import map were freed."""
 from __future__ import annotations
 
 import re
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -14,10 +15,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "build" / "libl2.so"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+LIB = l2_target.LIB_SO
 
 
-@unittest.skipUnless(LIB.exists() and shutil.which("cc"), "needs build/libl2.so and cc")
+@unittest.skipUnless(l2_target.require(LIB) and shutil.which("cc"), f"needs {LIB} and cc")
 class EvalLeakTests(unittest.TestCase):
     def test_memory_per_eval(self) -> None:
         with tempfile.TemporaryDirectory(prefix="l2-eval-leak-") as tmp:

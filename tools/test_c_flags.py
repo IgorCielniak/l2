@@ -31,10 +31,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class CFlagTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory(prefix="l2c-flags-")
@@ -172,7 +175,7 @@ class CFlagTests(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stdout)
         proc = self.l2c("--help")
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("usage: l2c", proc.stdout)
+        self.assertIn(f"usage: {l2_target.NAME}", proc.stdout)
         # Every option it lists is one l2c takes.
         src = str(self.write("help.sl", "import stdlib.sl\nword main 0 end\n"))
         for name in sorted(set(re.findall(r"(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)", proc.stdout, re.M))):

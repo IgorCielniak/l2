@@ -13,10 +13,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIB = Path(os.environ.get("L2_LIB") or ROOT / "build" / "libl2.so").resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+LIB = l2_target.LIB_SO
 
 
-@unittest.skipUnless(LIB.exists(), f"{LIB} is not built (make)")
+@l2_target.built(LIB)
 class ContextTests(unittest.TestCase):
     def test_c_contexts_and_threads(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

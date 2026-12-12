@@ -20,7 +20,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 PREFIXES = ("warning: stack effect:", "[stack-check]", "[extern-type-check]", "warning: return stack:")
 
 
@@ -59,8 +62,8 @@ def compare(selected: list) -> list:
 
 
 def main() -> int:
-    if not L2C.exists():
-        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+    if not l2_target.require(L2C):
+        print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     results = compare(sys.argv[1:])
     compared = [r for r in results if r[1] is not None]

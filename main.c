@@ -131,6 +131,60 @@ static char *l2_capture_take(void) {
     return text;
 }
 
+/* The capture's length now (SIZE_MAX: stderr is not captured), the text
+ * written since a mark, and the capture cut back to one. */
+static size_t l2_capture_mark(void) {
+    if (!g_l2_stderr_real) return SIZE_MAX;
+    fflush(stderr);
+    return g_l2_capture_len;
+}
+
+static char *l2_capture_since(size_t mark) {
+    if (!g_l2_stderr_real || mark == SIZE_MAX) return strdup("");
+    fflush(stderr);
+    if (mark > g_l2_capture_len) mark = g_l2_capture_len;
+    return strndup(g_l2_capture_buf + mark, g_l2_capture_len - mark);
+}
+
+static void l2_capture_truncate(size_t mark) {
+    if (!g_l2_stderr_real || mark == SIZE_MAX) return;
+    fflush(stderr);
+    if (mark >= g_l2_capture_len) return;
+    fseek(stderr, (long)mark, SEEK_SET);
+    fflush(stderr);
+}
+
+/* The message of the first error in text written as errors are ("[error]
+ * [code] message" lines, "[error+]" ones going on with it): the Python
+ * compiler's str() of the error. */
+static char *diag_first_message(const char *text) {
+    char *out = NULL;
+    const char *p = text ? text : "";
+    while (*p) {
+        size_t len = strcspn(p, "\n");
+        if (out && strncmp(p, "[error+] ", 9) == 0) {
+            size_t ol = strlen(out);
+            out = realloc(out, ol + len - 9 + 2);
+            out[ol] = '\n';
+            memcpy(out + ol + 1, p + 9, len - 9);
+            out[ol + 1 + len - 9] = 0;
+        } else if (out) {
+            break;
+        } else if (strncmp(p, "[error] ", 8) == 0 && strncmp(p + 8, "note: ", 6) != 0
+                   && strncmp(p + 8, "inner note: ", 12) != 0 && strncmp(p + 8, "compile-time call stack:", 24) != 0) {
+            const char *m = p + 8;
+            const char *e = p + len;
+            if (*m == '[') {
+                const char *close = memchr(m, ']', (size_t)(e - m));
+                if (close && close + 1 < e && close[1] == ' ' && !memchr(m, ' ', (size_t)(close - m))) m = close + 2;
+            }
+            out = strndup(m, (size_t)(e - m));
+        }
+        p += len + (p[len] == '\n');
+    }
+    return out ? out : strdup("compilation failed");
+}
+
 /* Nesting depth of eval runs (eval'd code can call host words that eval);
  * an error inside one names the flags that expose the host's words. */
 static int g_l2_eval_depth = 0;
@@ -469,6 +523,11 @@ static bool g_diag_at_set = false;
 /* A quotation's error found while parsing (the parse goes on after it). */
 static bool g_quote_parse_error = false;
 static int g_diag_line = 0, g_diag_column = 0;
+/* An error whose place is a span of a line given by its raiser, not a token
+ * (a frontend header's line, as the Python compiler's origin): the next
+ * error reported is there, with no notes (column 0: no place at all). */
+static void diag_force_where(const char *path, int line, int column, int length);
+static const char *diag_absolute(const char *path);
 /* The error being reported is one of the parser's own (the Python
  * compiler's ParseError) whatever its code's category: the parse goes on
  * after it (the next form) as after any parse error. */
@@ -1664,7 +1723,7 @@ struct Parser {
     /* Quotations waiting for their `$( )` expressions to be parsed. */
     QuoteTemplate **pending_quotes;
     size_t pending_quote_len;
-    struct {
+    struct ParserControlFrame {
         char *type;
         char *false_label;
         char *end_label;
@@ -1696,9 +1755,17 @@ struct Parser {
     } *control_stack;
     size_t control_len;
     size_t control_cap;
+    /* The compiler's own frames ct-control-pop took off, innermost last:
+     * pushed back as they were, they are the blocks again (as the Python
+     * compiler's frames, whose labels the map keeps). */
+    struct ParserControlFrame *popped_frames;
+    size_t popped_len;
+    size_t popped_cap;
     int label_counter;
     int gensym_counter;
     char *token_hook;
+    int token_hook_id;   /* its place among the packs' hooks (their ids) */
+    int64_t token_hook_cand;   /* the definition candidate it runs, bound when set (0: by name) */
     /* Running transformations whose injected tokens get a frame (token
      * hooks), and the macros whose bodies run (ct-macro-context). */
     struct { const char *kind; char *name; Token trigger; } *exp_ctx;
@@ -1834,6 +1901,9 @@ static SourceLocation **g_ct_call_sites = NULL;
 static size_t g_ct_call_sites_cap = 0;
 static SourceLocation *g_emit_loc = NULL;
 static const char *g_emit_word = NULL;
+/* The inline word whose body is being emitted, "NAME (inline)", as the
+ * Python compiler's notes name it (NULL: none). */
+static char *g_emit_inline = NULL;
 static bool g_in_emission = false;
 
 static bool recovery_retry_inline(CompileTimeVM *vm, const char *message);
@@ -2176,6 +2246,33 @@ static char *path_join(const char *a, const char *b);
  * compiler's staging parser reports them). */
 static bool g_register_source_error = false;
 
+/* Texts other than the parser's source with files of their own (a frontend
+ * implementation with its imports expanded): their lines' files. */
+typedef struct {
+    const char *src;
+    FileSpanVec spans;
+} TextSpans;
+static TextSpans *g_text_spans;
+static size_t g_text_spans_len, g_text_spans_cap;
+
+static void text_spans_add(const char *src, FileSpanVec spans) {
+    if (g_text_spans_len == g_text_spans_cap) {
+        g_text_spans_cap = g_text_spans_cap ? g_text_spans_cap * 2 : 4;
+        g_text_spans = (TextSpans *)xrealloc(g_text_spans, g_text_spans_cap * sizeof(TextSpans));
+    }
+    g_text_spans[g_text_spans_len++] = (TextSpans){src, spans};
+}
+
+/* The files of the lines of a token's text. */
+static FileSpanVec *spans_of_text(Parser *parser, const char *src) {
+    if (src && src != parser->source) {
+        for (size_t t = 0; t < g_text_spans_len; t++) {
+            if (g_text_spans[t].src == src) return &g_text_spans[t].spans;
+        }
+    }
+    return &parser->file_spans;
+}
+
 static SourceLocation *location_for_token(Parser *parser, Token token) {
     if (g_register_source_error && token.src_path && strcmp(token.src_path, "<ct-definition-register-source>") == 0) {
         SourceLocation *loc = (SourceLocation *)xmalloc(sizeof(SourceLocation));
@@ -2195,8 +2292,9 @@ static SourceLocation *location_for_token(Parser *parser, Token token) {
         loc->full_path = "<source>";
         return loc;
     }
-    for (size_t i = 0; i < parser->file_spans.len; i++) {
-        FileSpan span = parser->file_spans.data[i];
+    FileSpanVec *file_spans = spans_of_text(parser, token.src);
+    for (size_t i = 0; i < file_spans->len; i++) {
+        FileSpan span = file_spans->data[i];
         if (token.line >= span.start_line && token.line < span.end_line) {
             int local_line = span.local_start_line + (token.line - span.start_line);
             SourceLocation *loc = (SourceLocation *)xmalloc(sizeof(SourceLocation));
@@ -2511,44 +2609,42 @@ static void ct_trace_error(CompileTimeVM *vm, const char *msg) {
 // compile-time VM (it used to yield nil, so `drop` on an empty stack passed).
 static CtValue ct_pop(CompileTimeVM *vm) {
     if (!vm->stack.len) {
-        const char *word = vm->call_stack.len ? vm->call_stack.data[vm->call_stack.len - 1] : "?";
-        char *msg = str_printf("stack underflow in '%s': the stack is empty", word);
-        ct_trace_error(vm, msg);
-        free(msg);
+        /* (as the Python compiler words it) */
+        g_pending_error_code = "ct-stack-underflow";
+        ct_trace_error(vm, "compile-time stack underflow");
     }
     return VEC_POP(&vm->stack);
 }
 
+static char *ct_py_repr(CtValue v);
+
+/* A value's type as the Python compiler names it (type(value).__name__). */
+static const char *ct_py_type_name(CtValue v) {
+    switch (v.kind) {
+        case CT_NIL: return "NoneType";
+        case CT_INT: return "int";
+        case CT_STR: return "str";
+        case CT_TOKEN: return "Token";
+        case CT_LIST: return "list";
+        case CT_MAP: return "dict";
+        case CT_SYNTAX: return "Syntax";
+        case CT_HANDLE:
+            return v.sub == CT_HANDLE_REWRITE ? "RewriteHandle"
+                   : v.sub == CT_HANDLE_TOKEN_HOOK ? "TokenHookHandle" : "DefinitionHandle";
+    }
+    return "object";
+}
+
 static int64_t ct_pop_int(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
-    if (v.kind == CT_STR) {
-        int64_t out = 0;
-        if (try_parse_int(v.as.str, &out)) {
-            return out;
-        }
-    }
     if (v.kind != CT_INT) {
-        const char *kind = "unknown";
-        const char *extra = "";
-        if (v.kind == CT_NIL) {
-            kind = "nil";
-        } else if (v.kind == CT_STR) {
-            kind = "string";
-            extra = v.as.str ? v.as.str : "";
-        } else if (v.kind == CT_TOKEN) {
-            kind = "token";
-            extra = v.as.token.lexeme ? v.as.token.lexeme : "";
-        } else if (v.kind == CT_LIST) {
-            kind = "list";
-        } else if (v.kind == CT_MAP) {
-            kind = "map";
-        }
-        char *msg = NULL;
-        if (extra[0] != '\0') {
-            msg = str_printf("expected integer on compile-time stack (got %s: %s)", kind, extra);
-        } else {
-            msg = str_printf("expected integer on compile-time stack (got %s)", kind);
-        }
+        /* (as the Python compiler words it: the value's Python type and
+         * repr) */
+        const char *kind = ct_py_type_name(v);
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("expected integer on compile-time stack, got %s: %s", kind, shown);
+        free(shown);
+        g_pending_error_code = "ct-argument-type";
         ct_trace_error(vm, msg);
         free(msg);
     }
@@ -3274,6 +3370,9 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             }
             Word *word = dictionary_lookup(vm->dictionary, name);
             if (!word) {
+                /* (at the call of the word running, as the Python compiler
+                 * reports it, and as a word nothing defines is reported) */
+                g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
                 fprintf(stderr, "[error] unknown word '%s' during compile-time execution\n", name);
                 exit(1);
             }
@@ -3288,6 +3387,18 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             if (!target) {
                 fprintf(stderr, "[error] unknown word '%s' referenced by pointer during compile-time execution\n",
                         node.data.word);
+                exit(1);
+            }
+            /* (a running program's pointer: as its native code's, none to a
+             * macro or const, nor to a compile-only word) */
+            if (vm->runtime_mode && g_l2_eval_depth > 0 && !target->is_extern
+                && (target->macro_body || target->macro_expansion)) {
+                fprintf(stderr, "[error] unknown word '%s' during emission\n", node.data.word);
+                exit(1);
+            }
+            if (vm->runtime_mode && g_l2_eval_depth > 0 && !target->is_extern && target->compile_only) {
+                fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n",
+                        target->name);
                 exit(1);
             }
             ct_push_int(&vm->stack, ct_word_ptr_handle(target));
@@ -3338,6 +3449,11 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
             continue;
         }
         if (node.kind == OP_FOR_BEGIN) {
+            /* (a count of another kind is reported at the call of the word
+             * running, as the Python compiler reports it) */
+            if (vm->stack.len && vm->stack.data[vm->stack.len - 1].kind != CT_INT) {
+                g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
+            }
             int64_t count = ct_pop_int(vm);
             if (count <= 0) {
                 /* No iterations: skip the body. */
@@ -4161,29 +4277,29 @@ static void ct_fault_handler_install(void) {
     sigaction(SIGBUS, &act, NULL);
 }
 
-static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
-    g_ct_fault_vm = vm;
-    /* A stack, list or map word called from compile-time code runs the
-     * built-in unless the definition is immediate (as the Python VM's fast
-     * path for them; a handler of that name runs its definition when its
-     * event calls it). */
-    bool node_call = g_ct_node_call;
-    g_ct_node_call = false;
-    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
-    /* A stack built-in given fewer values than it takes (as the Python
-     * compiler checks them). */
+/* A stack built-in given fewer values than it takes: an error (as the
+ * Python compiler checks them). */
+static void ct_check_builtin_need(CompileTimeVM *vm, Word *word) {
     int need_in, need_out;
-    if (!vm->runtime_mode && vm->stack.len < 3 && !ct_word_bare_operator(word)
-        && (!word->definition || (fast && word->ct_intrinsic && !word->immediate && !word->compile_time_override))
-        && builtin_effect_lookup(word->name, &need_in, &need_out)
+    /* (the stack words the table leaves to their :asm bodies: their
+     * values, a string one, as the Python compiler's built-ins count) */
+    bool found = builtin_effect_lookup(word->name, &need_in, &need_out);
+    if (!found) {
+        if (strcmp(word->name, "-rot") == 0) need_in = 3, found = true;
+        else if (strcmp(word->name, "2dup") == 0 || strcmp(word->name, "2drop") == 0) need_in = 2, found = true;
+    }
+    if (!vm->runtime_mode && vm->stack.len < 3 && !ct_word_bare_operator(word) && found
         && vm->stack.len < (size_t)need_in) {
         VEC_PUSH(&vm->call_stack, str_dup(word->name));
         char *msg = str_printf("stack underflow in '%s': needs %d value(s), has %zu", word->name, need_in,
                                vm->stack.len);
         ct_trace_error(vm, msg);
     }
-    /* An :asm word given fewer cells than it reads (a string counts two);
-     * compile-time code only, as in the Python compiler. */
+}
+
+/* An :asm word given fewer cells than it reads (a string counts two);
+ * compile-time code only, as in the Python compiler. */
+static void ct_check_asm_need(CompileTimeVM *vm, Word *word) {
     if (!vm->runtime_mode && word->asm_def && !word->definition && word->asm_def->body) {
         if (!word->asm_def->ct_required_depth) {
             word->asm_def->ct_required_depth = asm_required_depth(word->asm_def->body) + 1;
@@ -4200,6 +4316,23 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
             }
         }
     }
+}
+
+static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
+    g_ct_fault_vm = vm;
+    /* A stack, list or map word called from compile-time code runs the
+     * built-in unless the definition is immediate (as the Python VM's fast
+     * path for them; a handler of that name runs its definition when its
+     * event calls it). */
+    bool node_call = g_ct_node_call;
+    g_ct_node_call = false;
+    bool fast = node_call && !vm->runtime_mode && ct_fast_dispatch_name(word->name);
+    /* A stack built-in given fewer values than it takes (as the Python
+     * compiler checks them). */
+    if (!word->definition || (fast && word->ct_intrinsic && !word->immediate && !word->compile_time_override)) {
+        ct_check_builtin_need(vm, word);
+    }
+    ct_check_asm_need(vm, word);
     char first = word->name[0];
     if ((first == 'c' || first == 'j' || first == 'e')
         && (strcmp(word->name, "call") == 0 || strcmp(word->name, "jmp") == 0
@@ -4239,9 +4372,13 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
         g_ct_call_sites = (SourceLocation **)xrealloc(g_ct_call_sites, g_ct_call_sites_cap * sizeof(*g_ct_call_sites));
     }
     g_ct_call_sites[vm->call_stack.len - 1] = g_ct_op_loc;
-    if (word->runtime_only) {
+    /* (refused at compile time, --ct-run-main's main among it; an eval
+     * runs in the program, at run time) */
+    if (word->runtime_only && !(vm->runtime_mode && g_l2_eval_depth > 0)) {
         fprintf(stderr, "[error] word '%s' is runtime-only and cannot be executed at compile time\n", word->name);
-        exit(1);
+        fflush(stdout);
+        fflush(stderr);
+        _exit(1);
     }
     if (vm->runtime_mode && word->ct_only && word->ct_intrinsic && !word->definition && !word->asm_def
         && !word->host_seeded) {
@@ -4293,6 +4430,8 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
             if (ref && ref->ct_intrinsic && !ref->definition && !ref->compile_time_override && !ref->immediate
                 && !ref->macro_body && !ref->macro_expansion
                 && (!ref->asm_def || ct_fast_dispatch_name(ref->name))) {
+                ct_check_builtin_need(vm, ref);
+                ct_check_asm_need(vm, ref);
                 ref->ct_intrinsic(vm);
                 vm->call_stack.len--;
                 return;
@@ -4317,6 +4456,9 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     if (word->compile_only && word->ct_definition) {
         def = word->ct_definition;
     }
+    /* (an extern that took over a word's name is called: the word's body is
+     * the shadowed definition's, as in native code) */
+    if (word->is_extern && def == word->definition) def = NULL;
     if (!def) {
         if (word->ct_intrinsic && !bare) {
             word->ct_intrinsic(vm);
@@ -4510,7 +4652,18 @@ static void ct_intrinsic_to_r(CompileTimeVM *vm) {
     ct_stack_push(&vm->rstack, v);
 }
 
+/* (fails) the return stack is empty: the word would take a cell from under
+ * it (the Python compiler's error, its asm's return stack pointer past its
+ * top). */
+static void ct_rstack_need(CompileTimeVM *vm, const char *word) {
+    if (vm->rstack.len) return;
+    char *msg = str_printf("compile-time asm '%s' corrupted return stack pointer", word);
+    g_pending_error_code = "ct-asm-failed";
+    ct_trace_error(vm, msg);
+}
+
 static void ct_intrinsic_from_r(CompileTimeVM *vm) {
+    ct_rstack_need(vm, "r>");
     CtValue v = ct_stack_pop(&vm->rstack);
     ct_stack_push(&vm->stack, v);
 }
@@ -4520,6 +4673,7 @@ static void ct_intrinsic_r_fetch(CompileTimeVM *vm) {
 }
 
 static void ct_intrinsic_rdrop(CompileTimeVM *vm) {
+    ct_rstack_need(vm, "rdrop");
     ct_stack_pop(&vm->rstack);
 }
 
@@ -4624,6 +4778,15 @@ static void ct_intrinsic_mod(CompileTimeVM *vm) {
 
 static bool ct_values_equal(CtValue a, CtValue b);
 
+/* A list or a map is equal to itself only, as the Python compiler's
+ * == (its objects compared by identity). */
+static bool ct_same_object(CtValue a, CtValue b) {
+    if (a.kind != b.kind) return false;
+    if (a.kind == CT_LIST) return a.as.list == b.as.list;
+    if (a.kind == CT_MAP) return a.as.map == b.as.map;
+    return false;
+}
+
 static void ct_intrinsic_eq(CompileTimeVM *vm) {
     /* A string is its cells (the length on top), as in the Python compiler. */
     if (vm->stack.len >= 2 && (vm->stack.data[vm->stack.len - 1].kind == CT_STR
@@ -4641,6 +4804,10 @@ static void ct_intrinsic_eq(CompileTimeVM *vm) {
     }
     if (a.kind == CT_HANDLE || b.kind == CT_HANDLE) {
         ct_stack_push(&vm->stack, ct_make_int(ct_values_equal(a, b)));
+        return;
+    }
+    if (a.kind == CT_LIST || b.kind == CT_LIST || a.kind == CT_MAP || b.kind == CT_MAP) {
+        ct_stack_push(&vm->stack, ct_make_int(ct_same_object(a, b)));
         return;
     }
     char *sa = ct_string_from_value(a);
@@ -4696,6 +4863,10 @@ static void ct_intrinsic_ne(CompileTimeVM *vm) {
     }
     if (a.kind == CT_HANDLE || b.kind == CT_HANDLE) {
         ct_stack_push(&vm->stack, ct_make_int(!ct_values_equal(a, b)));
+        return;
+    }
+    if (a.kind == CT_LIST || b.kind == CT_LIST || a.kind == CT_MAP || b.kind == CT_MAP) {
+        ct_stack_push(&vm->stack, ct_make_int(!ct_same_object(a, b)));
         return;
     }
     char *sa = ct_string_from_value(a);
@@ -4754,6 +4925,40 @@ static char *ct_strict_pop_string(CompileTimeVM *vm, const char *word) {
         ct_value_type_error(vm, word, "a string", v);
     }
     return str_dup(v.as.str ? v.as.str : "");
+}
+
+/* A string argument, as the Python compiler words its type error:
+ * "word: what must be a string, got kind". */
+static char *ct_pop_str_as(CompileTimeVM *vm, const char *word, const char *what) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_STR) {
+        char *msg = str_printf("%s: %s must be a string, got %s", word, what, ct_kind_name(v.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
+    return str_dup(v.as.str ? v.as.str : "");
+}
+
+/* A nonempty string argument (ct-argument-invalid when empty). */
+static char *ct_pop_nonempty_as(CompileTimeVM *vm, const char *word, const char *what) {
+    char *v = ct_pop_str_as(vm, word, what);
+    if (!*v) {
+        char *msg = str_printf("%s: %s must not be empty", word, what);
+        g_pending_error_code = "ct-argument-invalid";
+        ct_trace_error(vm, msg);
+    }
+    return v;
+}
+
+/* A control frame argument. */
+static CtMap *ct_pop_frame(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    if (v.kind != CT_MAP) {
+        char *msg = str_printf("%s: expects a control frame map, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
+    return v.as.map;
 }
 
 static int64_t ct_strict_pop_index(CompileTimeVM *vm, const char *word) {
@@ -5017,6 +5222,7 @@ static void ct_intrinsic_list_pop_front(CompileTimeVM *vm) {
 static void ct_intrinsic_list_peek_front(CompileTimeVM *vm) {
     CtList *list = ct_strict_pop_list(vm, "list-peek-front");
     if (!list->items.len) {
+        g_pending_error_code = "ct-collection-empty";
         ct_trace_error(vm, "list-peek-front: list is empty");
     }
     ct_stack_push(&vm->stack, list->items.data[0]);
@@ -5097,6 +5303,7 @@ static void ct_intrinsic_list_clear(CompileTimeVM *vm) {
 static void ct_intrinsic_list_last(CompileTimeVM *vm) {
     CtList *list = ct_strict_pop_list(vm, "list-last");
     if (!list->items.len) {
+        g_pending_error_code = "ct-collection-empty";
         ct_trace_error(vm, "list-last: list is empty");
     }
     ct_stack_push(&vm->stack, list->items.data[list->items.len - 1]);
@@ -5295,6 +5502,7 @@ static void ct_intrinsic_parser_peek(CompileTimeVM *vm) {
     }
     if (v.as.i64 < 0) {
         char *msg = str_printf("ct-parser-peek: offset must not be negative, got %lld", (long long)v.as.i64);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     Parser *parser = vm->parser;
@@ -5351,10 +5559,15 @@ static void parser_pop_exp_ctx(Parser *parser) {
     if (parser->exp_ctx_len) free(parser->exp_ctx[--parser->exp_ctx_len].name);
 }
 
+static WordCand *cand_selected(Dictionary *dict, Word *word);
+
 static void ct_intrinsic_set_token_hook(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_STR || !v.as.str || !v.as.str[0]) {
-        ct_trace_error(vm, "ct-parser-set-token-hook: handler name must be a nonempty string");
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("ct-parser-set-token-hook: handler name must be a nonempty string, got %s", shown);
+        g_pending_error_code = "token-hook-handler-invalid";
+        ct_trace_error(vm, msg);
     }
     char *name = str_dup(v.as.str);
     /* As the Python compiler: a hook is a word with a definition. */
@@ -5374,6 +5587,13 @@ static void ct_intrinsic_set_token_hook(CompileTimeVM *vm) {
         free(vm->parser->token_hook);
     }
     vm->parser->token_hook = name;
+    /* (one hook chain with the packs', as the Python compiler's: a
+     * registration of its own, later than those before it) */
+    vm->parser->token_hook_id = ++vm->parser->hook_counter;
+    /* (the definition it names now: a later one of the name is not it, as
+     * the Python compiler's) */
+    WordCand *cand = cand_selected(vm->dictionary, word);
+    vm->parser->token_hook_cand = cand ? cand->handle : 0;
 }
 
 static void ct_intrinsic_clear_token_hook(CompileTimeVM *vm) {
@@ -5421,7 +5641,9 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line);
 static void ct_output_append(CompileTimeVM *vm, StrVec **slot, const char *word) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_STR) {
-        ct_value_type_error(vm, word, "a string", v);
+        char *msg = str_printf("%s: fragment must be a string, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
     }
     VEC_PUSH(ct_output_buffer(slot), str_dup(v.as.str));
     if (slot == &vm->parser->custom_data || slot == &vm->parser->custom_bss) {
@@ -5431,10 +5653,19 @@ static void ct_output_append(CompileTimeVM *vm, StrVec **slot, const char *word)
 
 /* fragment-list -- : validated in full before the buffer changes. */
 static void ct_output_set(CompileTimeVM *vm, StrVec **slot, const char *word) {
-    CtList *list = ct_strict_pop_list(vm, word);
+    CtValue lv = ct_pop(vm);
+    if (lv.kind != CT_LIST) {
+        char *msg = str_printf("%s: fragment-list must be a list of strings, got %s", word, ct_kind_name(lv.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
+    CtList *list = lv.as.list;
     for (size_t i = 0; i < list->items.len; i++) {
         if (list->items.data[i].kind != CT_STR) {
-            ct_value_type_error(vm, word, "a list of strings", list->items.data[i]);
+            char *msg = str_printf("%s: element %zu is %s, expected a string", word, i,
+                                   ct_kind_name(list->items.data[i].kind));
+            g_pending_error_code = "ct-argument-type";
+            ct_trace_error(vm, msg);
         }
     }
     StrVec *buffer = ct_output_buffer(slot);
@@ -5499,8 +5730,10 @@ static void ct_intrinsic_output_clear_bss(CompileTimeVM *vm) {
  * definition to run its L2 body at compile time instead of the name's
  * compile-time intrinsic.  A missing name (or one with no definition)
  * pushes 0. */
+static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const char *what);
+
 static void ct_intrinsic_definition_prefer_l2_by_name(CompileTimeVM *vm) {
-    char *name = ct_pop_str(vm);
+    char *name = str_dup(ct_pop_definition_string(vm, "ct-definition-prefer-l2-by-name", "name"));
     Word *word = dictionary_lookup(vm->dictionary, name);
     if (!word || (!word->definition && !word->ct_definition)) {
         free(name);
@@ -5604,7 +5837,13 @@ static void ct_unquote_append(CompileTimeVM *vm, CtList *out, CtValue value, con
     }
     bool pasting = (part->prefix && part->prefix[0]) || (part->suffix && part->suffix[0]);
     if (pasting && count != 1) {
-        ct_trace_error(vm, "`$( )` pastes text onto its value, which needs exactly one token");
+        /* (as the Python compiler words it, at the call of the word running) */
+        char *msg = str_printf("'%s$(...)%s' pastes text onto the unquoted value, which needs exactly one token, "
+                               "got %zu", part->prefix ? part->prefix : "", part->suffix ? part->suffix : "", count);
+        g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
+        g_pending_error_code = "syntax-splice-invalid";
+        ct_trace_error(vm, msg);
+        free(msg);
     }
     for (size_t i = 0; i < count; i++) {
         CtValue item = items[i];
@@ -5622,12 +5861,24 @@ static void ct_unquote_append(CompileTimeVM *vm, CtList *out, CtValue value, con
                 if (isspace((unsigned char)*c)) blank = true;
             }
             if (blank) {
-                ct_trace_error(vm, "an unquoted string must be one non-empty word");
+                /* (as the Python compiler words it, at the call of the word
+                 * running) */
+                char *shown = ct_py_repr(item);
+                char *msg = str_printf("an unquoted string must be one non-empty word, got %s", shown);
+                free(shown);
+                g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
+                g_pending_error_code = "syntax-splice-invalid";
+                ct_trace_error(vm, msg);
+                free(msg);
             }
         } else {
-            char msg[128];
-            snprintf(msg, sizeof(msg), "cannot unquote a %s; use a token, syntax, string, integer, or a list of them",
-                     ct_kind_name(item.kind));
+            char msg[160];
+            const char *kind = item.kind == CT_HANDLE || item.kind == CT_SYNTAX ? ct_py_type_name(item)
+                               : ct_kind_name(item.kind);
+            snprintf(msg, sizeof(msg), "cannot unquote a %s; use a Token, Syntax, string, integer, or a list of them",
+                     kind);
+            g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
+            g_pending_error_code = "syntax-splice-invalid";
             ct_trace_error(vm, msg);
         }
         char *lexeme = str_printf("%s%s%s", pasting && part->prefix ? part->prefix : "", text,
@@ -5810,7 +6061,7 @@ static void ct_quote_expand(CompileTimeVM *vm, QuotePart *parts, size_t n, CtLis
 static CtList *ct_pop_syntax(CompileTimeVM *vm, const char *word) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_SYNTAX) {
-        ct_value_type_error(vm, word, "a syntax value", v);
+        ct_value_type_error(vm, word, "a Syntax value", v);
     }
     return v.as.list;
 }
@@ -6013,18 +6264,12 @@ static void ct_emit_built_op(CompileTimeVM *vm, const char *word, const char *na
 }
 
 static char *ct_pop_op_name(CompileTimeVM *vm, const char *word) {
-    char *name = ct_strict_pop_string(vm, word);
-    if (!*name) {
-        char *msg = str_printf("%s: op name must not be empty", word);
-        ct_trace_error(vm, msg);
-        free(msg);
-    }
-    return name;
+    return ct_pop_nonempty_as(vm, word, "op");
 }
 
 /* ct-label-new [* | prefix] -> [* | label] */
 static void ct_intrinsic_label_new(CompileTimeVM *vm) {
-    char *prefix = ct_strict_pop_string(vm, "ct-label-new");
+    char *prefix = ct_pop_str_as(vm, "ct-label-new", "prefix");
     char *label = parser_new_label(vm->parser, prefix);
     ct_stack_push(&vm->stack, ct_make_str(label));
     free(label);
@@ -6041,7 +6286,7 @@ static void ct_intrinsic_op_emit(CompileTimeVM *vm) {
 
 /* ct-control-frame-new [* | type] -> [* | frame] */
 static void ct_intrinsic_control_frame_new(CompileTimeVM *vm) {
-    char *type = ct_strict_pop_string(vm, "ct-control-frame-new");
+    char *type = ct_pop_str_as(vm, "ct-control-frame-new", "type");
     CtMap *frame = ct_map_new();
     ct_map_put(frame, ct_str_key("type"), ct_make_str(type));
     free(type);
@@ -6051,8 +6296,8 @@ static void ct_intrinsic_control_frame_new(CompileTimeVM *vm) {
 /* ct-control-set [*, frame, key | value] -> [* | frame] */
 static void ct_intrinsic_control_set(CompileTimeVM *vm) {
     CtValue value = ct_pop(vm);
-    char *key = ct_strict_pop_string(vm, "ct-control-set");
-    CtMap *frame = ct_strict_pop_map(vm, "ct-control-set");
+    char *key = ct_pop_str_as(vm, "ct-control-set", "key");
+    CtMap *frame = ct_pop_frame(vm, "ct-control-set");
     ct_map_put(frame, ct_str_key(key), value);
     free(key);
     ct_stack_push(&vm->stack, ct_make_map(frame));
@@ -6060,8 +6305,8 @@ static void ct_intrinsic_control_set(CompileTimeVM *vm) {
 
 /* ct-control-get [*, frame | key] -> [*, value | found?] */
 static void ct_intrinsic_control_get(CompileTimeVM *vm) {
-    char *key = ct_strict_pop_string(vm, "ct-control-get");
-    CtMap *frame = ct_strict_pop_map(vm, "ct-control-get");
+    char *key = ct_pop_str_as(vm, "ct-control-get", "key");
+    CtMap *frame = ct_pop_frame(vm, "ct-control-get");
     CtValue value;
     bool found = ct_map_lookup(frame, ct_str_key(key), &value);
     free(key);
@@ -6071,8 +6316,8 @@ static void ct_intrinsic_control_get(CompileTimeVM *vm) {
 
 /* ct-control-get? [*, frame | key] -> [* | value-or-nil] */
 static void ct_intrinsic_control_get_or_nil(CompileTimeVM *vm) {
-    char *key = ct_strict_pop_string(vm, "ct-control-get?");
-    CtMap *frame = ct_strict_pop_map(vm, "ct-control-get?");
+    char *key = ct_pop_str_as(vm, "ct-control-get?", "key");
+    CtMap *frame = ct_pop_frame(vm, "ct-control-get?");
     ct_stack_push(&vm->stack, ct_map_get_or_nil(frame, key));
     free(key);
 }
@@ -6081,7 +6326,7 @@ static void ct_intrinsic_control_get_or_nil(CompileTimeVM *vm) {
 static void ct_intrinsic_control_add_close_op(CompileTimeVM *vm) {
     CtValue data = ct_pop(vm);
     char *name = ct_pop_op_name(vm, "ct-control-add-close-op");
-    CtMap *frame = ct_strict_pop_map(vm, "ct-control-add-close-op");
+    CtMap *frame = ct_pop_frame(vm, "ct-control-add-close-op");
     CtValue close_ops = ct_map_get_or_nil(frame, "close_ops");
     if (close_ops.kind == CT_NIL) {
         close_ops = ct_make_list(ct_list_new());
@@ -6121,9 +6366,25 @@ static CtMap *parser_control_frame_map(Parser *parser, size_t index) {
 
 /* ct-control-push [* | frame] -> [*] (pushes a shallow copy) */
 static void ct_intrinsic_control_push(CompileTimeVM *vm) {
-    CtMap *frame = ct_map_copy(ct_strict_pop_map(vm, "ct-control-push"));
+    CtMap *frame = ct_map_copy(ct_pop_frame(vm, "ct-control-push"));
     CtValue type = ct_map_get_or_nil(frame, "type");
     Parser *parser = vm->parser;
+    if (parser->popped_len) {
+        /* The compiler's frame taken off last, back as it was. */
+        struct ParserControlFrame *top = &parser->popped_frames[parser->popped_len - 1];
+        CtValue line = ct_map_get_or_nil(frame, "line");
+        CtValue column = ct_map_get_or_nil(frame, "column");
+        bool same = type.kind == CT_STR && type.as.str && !strcmp(type.as.str, top->type)
+            && line.kind == CT_INT && line.as.i64 == ct_file_line(parser, top->line)
+            && column.kind == CT_INT && column.as.i64 == top->column;
+        if (same) {
+            parser_push_control(parser, top->type);
+            parser->control_stack[parser->control_len - 1] = *top;
+            parser->popped_len--;
+            return;
+        }
+        parser->popped_len = 0;
+    }
     parser_push_control(parser, type.kind == CT_STR && type.as.str ? type.as.str : "");
     CtValue line = ct_map_get_or_nil(frame, "line");
     CtValue column = ct_map_get_or_nil(frame, "column");
@@ -6148,6 +6409,13 @@ static void ct_intrinsic_control_pop(CompileTimeVM *vm) {
     }
     CtMap *frame = parser_control_frame_map(parser, parser->control_len - 1);
     parser->control_len--;
+    if (!parser->control_stack[parser->control_len].frame) {
+        if (parser->popped_len == parser->popped_cap) {
+            parser->popped_cap = parser->popped_cap ? parser->popped_cap * 2 : 8;
+            parser->popped_frames = xrealloc(parser->popped_frames, parser->popped_cap * sizeof(*parser->popped_frames));
+        }
+        parser->popped_frames[parser->popped_len++] = parser->control_stack[parser->control_len];
+    }
     ct_stack_push(&vm->stack, ct_make_map(frame));
 }
 
@@ -6174,10 +6442,16 @@ static void ct_intrinsic_parser_last_line(CompileTimeVM *vm) {
  * uses the set when it scans ahead for a block's `end`; this parser does no
  * such scan, so the name is only checked. */
 static void ct_intrinsic_parser_register_block_opener(CompileTimeVM *vm) {
-    free(ct_pop_op_name(vm, "ct-parser-register-block-opener"));
+    free(ct_pop_nonempty_as(vm, "ct-parser-register-block-opener", "name"));
 }
 
 static char *ct_pop_control_override_name(CompileTimeVM *vm, const char *word) {
+    if (vm->stack.len && vm->stack.data[vm->stack.len - 1].kind != CT_STR) {
+        char *msg = str_printf("%s: name must be a string, got %s", word,
+                               ct_kind_name(vm->stack.data[vm->stack.len - 1].kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
     char *name = ct_strict_pop_string(vm, word);
     static const char *const overridable[] = {"if", "else", "for", "while", "do", NULL};
     for (int i = 0; overridable[i]; i++) {
@@ -6187,6 +6461,7 @@ static char *ct_pop_control_override_name(CompileTimeVM *vm, const char *word) {
     }
     char *msg = str_printf("%s: only if, else, for, while, and do can be overridden, got '%s'", word, name);
     free(name);
+    g_pending_error_code = "ct-argument-invalid";
     ct_trace_error(vm, msg);
     free(msg);
     return NULL;
@@ -6369,6 +6644,7 @@ static void ct_intrinsic_parser_set_pos(CompileTimeVM *vm) {
     if (v.as.i64 < 0 || (uint64_t)v.as.i64 > parser->tokens.len) {
         char *msg = str_printf("ct-parser-set-pos: position %lld is outside the token stream [0, %zu]",
                                (long long)v.as.i64, parser->tokens.len);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     size_t old_pos = parser->pos;
@@ -7034,11 +7310,13 @@ static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const
     CtValue v = ct_pop(vm);
     if (v.kind != CT_STR) {
         char *msg = str_printf("%s expects a string %s, got %s", word, what, ct_kind_name(v.kind));
+        g_pending_error_code = "definition-argument-type";
         ct_trace_error(vm, msg);
         free(msg);
     }
     if (strcmp(what, "name") == 0 && !*v.as.str) {
         char *msg = str_printf("%s: definition name must not be empty", word);
+        g_pending_error_code = "definition-argument-invalid";
         ct_trace_error(vm, msg);
         free(msg);
     }
@@ -7178,6 +7456,7 @@ static size_t ct_pop_position(CompileTimeVM *vm, const char *word) {
     if (v.as.i64 < 0 || (size_t)v.as.i64 > parser->tokens.len) {
         char *msg = str_printf("%s: position %lld is outside the token stream [0, %zu]", word,
                                (long long)v.as.i64, parser->tokens.len);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     return (size_t)v.as.i64;
@@ -7207,6 +7486,7 @@ static void ct_intrinsic_parser_expected(CompileTimeVM *vm) {
         items = expected.as.list->items.data;
         count = expected.as.list->items.len;
         if (!count) {
+            g_pending_error_code = "ct-argument-invalid";
             ct_trace_error(vm, "ct-parser-expected: expected list must not be empty");
         }
     }
@@ -7243,11 +7523,13 @@ static void ct_intrinsic_parser_error_at(CompileTimeVM *vm) {
     if (line.kind != CT_INT || column.kind != CT_INT) {
         char *msg = str_printf("ct-parser-error-at: line and column must be integers, got %s and %s",
                                ct_kind_name(line.kind), ct_kind_name(column.kind));
+        g_pending_error_code = "ct-argument-type";
         ct_trace_error(vm, msg);
     }
     if (line.as.i64 < 1 || column.as.i64 < 1) {
         char *msg = str_printf("ct-parser-error-at: line and column are 1-based, got %lld:%lld",
                                (long long)line.as.i64, (long long)column.as.i64);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     if (g_cli_diagnostics) {
@@ -7403,6 +7685,12 @@ static const char *ct_metadata_bad_kind(CtValue v) {
 
 static void ct_intrinsic_macro_set_by_name(CompileTimeVM *vm) {
     const char *word_name = "ct-macro-set-by-name";
+    if (vm->stack.len && vm->stack.data[vm->stack.len - 1].kind != CT_MAP) {
+        char *msg = str_printf("ct-macro-set-by-name expects a patch map, got %s",
+                               ct_kind_name(vm->stack.data[vm->stack.len - 1].kind));
+        g_pending_error_code = "definition-argument-type";
+        ct_trace_error(vm, msg);
+    }
     CtMap *patch = ct_strict_pop_map(vm, word_name);
     CtValue params_v = ct_make_nil(), body_v = ct_make_nil(), meta_v = ct_make_nil();
     bool has_params = false, has_body = false, has_meta = false;
@@ -8138,6 +8426,7 @@ static void ct_intrinsic_rng_int(CompileTimeVM *vm) {
     int64_t bound = ct_rng_pop_int(vm, "ct-rng-int", "bound");
     if (bound <= 0) {
         char *msg = str_printf("ct-rng-int: bound must be > 0, got %lld", (long long)bound);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     ct_stack_push(&vm->stack, ct_make_int((int64_t)rng_below(&l2_ct_rng, (uint64_t)bound)));
@@ -8161,23 +8450,47 @@ static void ct_intrinsic_rng_range(CompileTimeVM *vm) {
 /* ct-diagnostic-error [* | message] -> (does not return) */
 static void ct_intrinsic_diagnostic_error(CompileTimeVM *vm) {
     char *message = ct_strict_pop_string(vm, "ct-diagnostic-error");
-    fprintf(stderr, "[error] %s\n", message);
+    /* (its code given: a message of its own starting "[x]" is its text, as
+     * the Python compiler's; at the parser's token, as ct-parser-error) */
+    fprintf(stderr, "[error] [ct-diagnostic-raised] %s\n", message);
+    if (g_cli_diagnostics) ct_raise_notes(vm);
     g_pending_error_code = "ct-diagnostic-raised";
     exit(1);
 }
 
-/* ct-diagnostic-error-at [*, message, line | column] -> (does not return) */
+/* ct-diagnostic-error-at [*, message, line | column] -> (does not return):
+ * at that line and column of the file being parsed, as ct-parser-error-at
+ * (as the Python compiler's). */
 static void ct_intrinsic_diagnostic_error_at(CompileTimeVM *vm) {
     CtValue column = ct_pop(vm);
     CtValue line = ct_pop(vm);
     char *message = ct_strict_pop_string(vm, "ct-diagnostic-error-at");
     if (line.kind != CT_INT || column.kind != CT_INT) {
-        ct_trace_error(vm, "ct-diagnostic-error-at: line and column must be integers");
+        char *msg = str_printf("ct-diagnostic-error-at: line and column must be integers, got %s and %s",
+                               ct_kind_name(line.kind), ct_kind_name(column.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
     }
     if (line.as.i64 < 1 || column.as.i64 < 1) {
-        ct_trace_error(vm, "ct-diagnostic-error-at: line and column are 1-based");
+        char *msg = str_printf("ct-diagnostic-error-at: line and column are 1-based, got %lld:%lld",
+                               (long long)line.as.i64, (long long)column.as.i64);
+        g_pending_error_code = "ct-argument-invalid";
+        ct_trace_error(vm, msg);
     }
-    fprintf(stderr, "[error] %s (at %lld:%lld)\n", message, (long long)line.as.i64, (long long)column.as.i64);
+    if (g_cli_diagnostics) {
+        fprintf(stderr, "[error] [ct-diagnostic-raised] %s\n", message);
+        ct_raise_notes(vm);
+        if (vm->parser && vm->parser->has_last_token) {
+            g_diag_at = vm->parser->last_token;
+            g_diag_at_set = true;
+            g_diag_line = (int)line.as.i64;
+            g_diag_column = (int)column.as.i64;
+        }
+    } else {
+        fprintf(stderr, "[error] [ct-diagnostic-raised] %s (at %lld:%lld)\n", message, (long long)line.as.i64,
+                (long long)column.as.i64);
+    }
+    free(message);
     g_pending_error_code = "ct-diagnostic-raised";
     exit(1);
 }
@@ -8232,6 +8545,7 @@ static void ct_intrinsic_event_new(CompileTimeVM *vm) {
     CtValue name = ct_pop(vm);
     if (name.kind != CT_STR || !name.as.str[0]) {
         char *msg = str_printf("event-new: event name must be a non-empty string, got %s", ct_kind_name(name.kind));
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     CtMap *event = ct_map_new();
@@ -8315,24 +8629,28 @@ static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_MAP) {
         char *msg = str_printf("%s: expected a map, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "tokenizer-config-invalid";
         ct_trace_error(vm, msg);
     }
     CtValue list = ct_make_nil();
     for (size_t i = 0; i < v.as.map->len; i++) {
         CtValue key = v.as.map->keys[i];
         if (key.kind != CT_STR || strcmp(key.as.str, "separators") != 0) {
-            char *shown = ct_repr_key(key);
-            char *msg = str_printf("%s: unknown key '%s'", word, shown);
+            char *shown = ct_py_repr(key);
+            char *msg = str_printf("%s: unknown key %s", word, shown);
+            g_pending_error_code = "tokenizer-config-invalid";
             ct_trace_error(vm, msg);
         }
         list = v.as.map->values[i];
     }
     if (list.kind == CT_NIL) {
         char *msg = str_printf("%s: missing required key 'separators'", word);
+        g_pending_error_code = "tokenizer-config-invalid";
         ct_trace_error(vm, msg);
     }
     if (list.kind != CT_LIST) {
         char *msg = str_printf("%s: 'separators' must be a list of strings, got %s", word, ct_kind_name(list.kind));
+        g_pending_error_code = "tokenizer-config-invalid";
         ct_trace_error(vm, msg);
     }
     StrVec seps;
@@ -8340,13 +8658,20 @@ static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
     for (size_t i = 0; i < list.as.list->items.len; i++) {
         CtValue item = list.as.list->items.data[i];
         if (item.kind != CT_STR || !item.as.str[0]) {
-            char *msg = str_printf("%s: separator %zu must be a non-empty string", word, i);
+            char *msg = item.kind != CT_STR
+                            ? str_printf("%s: separator %zu must be a string, got %s", word, i, ct_kind_name(item.kind))
+                            : str_printf("%s: separator %zu is empty", word, i);
+            g_pending_error_code = "tokenizer-config-invalid";
             ct_trace_error(vm, msg);
         }
         for (const char *c = item.as.str; *c; c++) {
-            if (isspace((unsigned char)*c) || strchr("\"'`#", *c)) {
-                char *msg = str_printf("%s: separator '%s' may not contain white space or any of \" ' ` #",
-                                       word, item.as.str);
+            if ((unsigned char)*c <= 32 || strchr("\"'`#", *c)) {
+                char bad[2] = {*c, 0};
+                char *shown_item = ct_py_repr(item);
+                char *shown_bad = ct_py_repr(ct_make_str(bad));
+                char *msg = str_printf("%s: separator %s contains %s; separators may not contain whitespace, quotes, "
+                                       "backticks, or '#'", word, shown_item, shown_bad);
+                g_pending_error_code = "tokenizer-config-invalid";
                 ct_trace_error(vm, msg);
             }
         }
@@ -8363,11 +8688,12 @@ static void ct_intrinsic_tokenizer_set_config(CompileTimeVM *vm) {
  * the line in that file, and code point offsets into it), as the Python
  * compiler's origins are.  vals: start end start_line start_column
  * end_line end_column, adjusted in place; returns the path or NULL. */
-static char *origin_map_to_file(int combined_line, int64_t *vals) {
+static char *origin_map_to_file(const char *src, int combined_line, int64_t *vals) {
     Parser *parser = g_recovery_vm ? g_recovery_vm->parser : NULL;
     if (!parser || combined_line <= 0) return NULL;
-    for (size_t i = 0; i < parser->file_spans.len; i++) {
-        FileSpan span = parser->file_spans.data[i];
+    FileSpanVec *spans = spans_of_text(parser, src);
+    for (size_t i = 0; i < spans->len; i++) {
+        FileSpan span = spans->data[i];
         if (combined_line < span.start_line || combined_line >= span.end_line || !span.path) continue;
         if (span.path[0] == '<') return NULL;
         char *full = realpath(span.path, NULL);
@@ -8465,7 +8791,7 @@ static CtValue ct_token_origin_value(Token *tok) {
     }
     static const char *keys[6] = {"start", "end", "start_line", "start_column", "end_line", "end_column"};
     const char *path = src_path ? src_path : "<eval>";
-    char *mapped = src_path ? NULL : origin_map_to_file(src ? (int)vals[2] : tok->line, vals);
+    char *mapped = src_path ? NULL : origin_map_to_file(src, src ? (int)vals[2] : tok->line, vals);
     if (mapped) path = mapped;
     ct_map_put(origin, ct_str_key("path"), ct_make_str(path));
     free(mapped);
@@ -8483,7 +8809,7 @@ static void ct_origin_field(CompileTimeVM *vm, const char *word, const char *key
     CtValue v = ct_pop(vm);
     CtValue out;
     if (v.kind != CT_MAP || !ct_map_lookup(v.as.map, ct_str_key(key), &out)) {
-        char *msg = str_printf("%s expects a source origin, got %s", word, ct_kind_name(v.kind));
+        char *msg = str_printf("%s expects a SourceOrigin, got %s", word, ct_kind_name(v.kind));
         ct_trace_error(vm, msg);
     }
     ct_stack_push(&vm->stack, out);
@@ -8579,7 +8905,10 @@ static void ct_intrinsic_token_from_origin(CompileTimeVM *vm) {
  * definition origin and call site, and the trace of the macros running. */
 static void ct_intrinsic_macro_context(CompileTimeVM *vm) {
     Parser *parser = vm->parser;
-    if (!parser->macro_ctx_len) ct_trace_error(vm, "ct-macro-context is only available while a macro body runs");
+    if (!parser->macro_ctx_len) {
+        g_pending_error_code = "macro-context-unavailable";
+        ct_trace_error(vm, "ct-macro-context is only available while a macro body runs");
+    }
     CtList *trace = ct_list_new();
     CtMap *current = NULL;
     for (size_t i = 0; i < parser->macro_ctx_len; i++) {
@@ -8658,13 +8987,28 @@ static LangPack *lang_find(Parser *parser, const char *name) {
     return NULL;
 }
 
-static const char *ct_pop_pack_name(CompileTimeVM *vm, const char *word, const char *what) {
-    CtValue v = ct_pop(vm);
+static const char *ct_check_pack_name(CompileTimeVM *vm, CtValue v, const char *word, const char *what) {
     if (v.kind != CT_STR || !v.as.str[0]) {
-        char *msg = str_printf("%s: %s must be a nonempty string, got %s", word, what, ct_kind_name(v.kind));
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("%s: %s must be a nonempty string, got %s", word, what, shown);
+        g_pending_error_code = "language-pack-invalid";
         ct_trace_error(vm, msg);
     }
     return v.as.str;
+}
+
+static const char *ct_pop_pack_name(CompileTimeVM *vm, const char *word, const char *what) {
+    return ct_check_pack_name(vm, ct_pop(vm), word, what);
+}
+
+static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word);
+
+/* A pack word's name argument over its pack: the pack checked first, as
+ * the Python compiler's. */
+static const char *ct_pop_name_over_pack(CompileTimeVM *vm, const char *word, const char *what, LangPack **pack) {
+    CtValue v = ct_pop(vm);
+    *pack = ct_pop_pack(vm, word);
+    return ct_check_pack_name(vm, v, word, what);
 }
 
 static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word) {
@@ -8672,6 +9016,7 @@ static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word) {
     LangPack *pack = lang_find(vm->parser, name);
     if (!pack) {
         char *msg = str_printf("%s: unknown language pack '%s'", word, name);
+        g_pending_error_code = "language-pack-unknown";
         ct_trace_error(vm, msg);
     }
     return pack;
@@ -9117,8 +9462,8 @@ static void ct_intrinsic_lang_status(CompileTimeVM *vm) {
 
 /* ct-lang-add-token-hook [*, pack | handler] -> [* | handle] */
 static void ct_intrinsic_lang_add_token_hook(CompileTimeVM *vm) {
-    const char *handler = ct_pop_pack_name(vm, "ct-lang-add-token-hook", "handler name");
-    LangPack *pack = ct_pop_pack(vm, "ct-lang-add-token-hook");
+    LangPack *pack;
+    const char *handler = ct_pop_name_over_pack(vm, "ct-lang-add-token-hook", "handler name", &pack);
     if (pack->hook_len + 1 > pack->hook_cap) {
         pack->hook_cap = pack->hook_cap ? pack->hook_cap * 2 : 4;
         pack->hooks = (LangHook *)xrealloc(pack->hooks, pack->hook_cap * sizeof(LangHook));
@@ -9159,8 +9504,8 @@ static void ct_lang_adopt(CompileTimeVM *vm, const char *word_name, bool macro) 
      * pack's. */
     CtValue adopt_before = ct_make_nil();
     int64_t adopt_previous = 0, adopt_handle = 0;
-    const char *name = ct_pop_pack_name(vm, word_name, "resource name");
-    LangPack *pack = ct_pop_pack(vm, word_name);
+    LangPack *pack;
+    const char *name = ct_pop_name_over_pack(vm, word_name, "resource name", &pack);
     Word *word = dictionary_lookup(vm->parser->dictionary, name);
     bool is_macro = word && (word->macro_body || word->macro_expansion);
     /* A name whose candidates are all ineligible is still of their kind. */
@@ -9225,13 +9570,15 @@ static void ct_intrinsic_lang_register_macro(CompileTimeVM *vm) { ct_lang_adopt(
 /* Run the active packs' token hooks on a token, highest priority (then
  * latest) first; a hook leaving a true value consumes the token. */
 static bool parser_run_pack_hooks(Parser *parser, Token token) {
-    size_t total = 0;
+    size_t total = parser->token_hook ? 1 : 0;
     for (size_t p = 0; p < parser->pack_len; p++) {
         if (parser->packs[p].active) total += parser->packs[p].hook_len;
     }
     if (!total) return false;
     LangHook **chain = (LangHook **)xmalloc(total * sizeof(LangHook *));
     char **handlers = (char **)xmalloc(total * sizeof(char *));
+    bool *global = (bool *)xmalloc(total * sizeof(bool));
+    int64_t global_cand = parser->token_hook_cand;
     size_t n = 0;
     for (size_t p = 0; p < parser->pack_len; p++) {
         if (!parser->packs[p].active) continue;
@@ -9239,11 +9586,38 @@ static bool parser_run_pack_hooks(Parser *parser, Token token) {
             if (parser->packs[p].hooks[i].enabled) chain[n++] = &parser->packs[p].hooks[i];
         }
     }
+    /* The ct-parser-set-token-hook one: in the chain by its registration,
+     * as the Python compiler's (before keywords, as the packs'). */
+    LangHook global_hook = {0};
+    if (parser->token_hook) {
+        global_hook.id = parser->token_hook_id;
+        global_hook.handler = parser->token_hook;
+        global_hook.enabled = true;
+        chain[n++] = &global_hook;
+    }
     qsort(chain, n, sizeof(LangHook *), lang_hook_cmp);
-    for (size_t i = 0; i < n; i++) handlers[i] = chain[i]->handler;    /* pinned: hooks may change the packs */
+    for (size_t i = 0; i < n; i++) {    /* pinned: hooks may change the packs */
+        handlers[i] = str_dup(chain[i]->handler);
+        global[i] = chain[i] == &global_hook;
+    }
     bool handled = false;
     for (size_t i = 0; i < n && !handled; i++) {
         Word *hook = dictionary_lookup(parser->dictionary, handlers[i]);
+        if (global[i] && global_cand) {
+            /* The candidate it was bound to (gone or not eligible: skipped,
+             * as the Python compiler's). */
+            WordCand *c = cand_by_handle(parser->dictionary, global_cand, NULL, NULL);
+            if (!c || !cand_eligible(parser, c)) continue;
+            /* (the name's word, unless it is another candidate now, or a
+             * definition of the name still being read) */
+            if (!hook || hook->handle_id != c->handle || (hook->definition && hook->definition == parser->current_def)) {
+                hook = c->state;
+            }
+        }
+        if (!hook && global[i]) {
+            fprintf(stderr, "[error] [token-hook-handler-invalid] unknown token hook '%s'\n", handlers[i]);
+            exit(1);
+        }
         if (!hook) {
             fprintf(stderr, "[error] [token-hook-handler-invalid] token hook '%s' is not defined (on token '%s')\n", handlers[i], token.lexeme);
             exit(1);
@@ -9260,18 +9634,24 @@ static bool parser_run_pack_hooks(Parser *parser, Token token) {
         }
         handled = ct_truthy(ct_stack_pop(&parser->ct_vm->stack));
     }
+    for (size_t i = 0; i < n; i++) free(handlers[i]);
     free(chain);
     free(handlers);
+    free(global);
     return handled;
 }
 
 /* ---- Declared stack effects -------------------------------------------- */
 
+static char *ct_py_repr(CtValue v);
+
 static int64_t ct_pop_effect_count(CompileTimeVM *vm, const char *word) {
     CtValue v = ct_pop(vm);
     if (v.kind == CT_NIL) return -1;
     if (v.kind != CT_INT || v.as.i64 < 0) {
-        char *msg = str_printf("%s: a count must be a non-negative integer or nil, got %s", word, ct_kind_name(v.kind));
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("%s: a count must be a non-negative integer or nil, got %s", word, shown);
+        g_pending_error_code = "ct-argument-type";
         ct_trace_error(vm, msg);
     }
     return v.as.i64;
@@ -9593,6 +9973,47 @@ static char *ct_py_repr(CtValue v) {
         free(out);
         return done;
     }
+    case CT_MAP: {
+        char *out = str_dup("{");
+        for (size_t i = 0; i < v.as.map->len; i++) {
+            char *key = ct_py_repr(v.as.map->keys[i]);
+            char *val = ct_py_repr(v.as.map->values[i]);
+            char *more = str_printf("%s%s%s: %s", out, i ? ", " : "", key, val);
+            free(key);
+            free(val);
+            free(out);
+            out = more;
+        }
+        char *done = str_printf("%s}", out);
+        free(out);
+        return done;
+    }
+    case CT_TOKEN: {
+        const char *lx = v.as.token.lexeme ? v.as.token.lexeme : "";
+        char *shown = py_repr(lx, strlen(lx));
+        /* (its line in its own file, as the Python compiler numbers them) */
+        CompileTimeVM *vm = g_ct_fault_vm;
+        int line = vm && vm->parser ? ct_file_line(vm->parser, v.as.token.line) : v.as.token.line;
+        char *done = str_printf("Token(%s@%d:%d)", shown, line, v.as.token.column);
+        free(shown);
+        return done;
+    }
+    case CT_SYNTAX: {
+        char *out = str_dup("`");
+        for (size_t i = 0; i < v.as.list->items.len; i++) {
+            const char *lx = v.as.list->items.data[i].as.token.lexeme;
+            char *more = str_printf("%s%s%s", out, i ? " " : "", lx ? lx : "");
+            free(out);
+            out = more;
+        }
+        char *done = str_printf("%s`", out);
+        free(out);
+        return done;
+    }
+    case CT_HANDLE:
+        return str_printf("<%s %lld>", v.sub == CT_HANDLE_REWRITE ? "RewriteHandle"
+                                       : v.sub == CT_HANDLE_TOKEN_HOOK ? "TokenHookHandle" : "DefinitionHandle",
+                          (long long)v.as.i64);
     default: return str_dup(ct_kind_name(v.kind));
     }
 }
@@ -9602,9 +10023,23 @@ static StrVec rw_pop_strings(CompileTimeVM *vm, const char *what) {
     return rw_strings_of(vm, ct_pop(vm), what);
 }
 
+/* A rewrite input's lexeme list (as the Python compiler's message). */
+static StrVec rw_pop_lexemes(CompileTimeVM *vm, const char *word) {
+    CtValue v = ct_pop(vm);
+    bool ok = v.kind == CT_LIST;
+    for (size_t i = 0; ok && i < v.as.list->items.len; i++) ok = v.as.list->items.data[i].kind == CT_STR;
+    if (!ok) {
+        char *msg = str_printf("%s: lexeme-list must be a list of strings, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "rewrite-input-invalid";
+        ct_trace_error(vm, msg);
+    }
+    return rw_strings_of(vm, v, "lexeme-list");
+}
+
 static StrVec rw_strings_of(CompileTimeVM *vm, CtValue v, const char *what) {
     if (v.kind != CT_LIST) {
         char *msg = str_printf("rewrite %s must be a list of strings, got %s", what, ct_kind_name(v.kind));
+        g_pending_error_code = "rewrite-pattern-invalid";
         ct_trace_error(vm, msg);
     }
     StrVec out;
@@ -9644,7 +10079,10 @@ static RwRule *rw_compile(CompileTimeVM *vm, StrVec pattern, StrVec replacement)
             }
         }
     }
-    if (total_min < 1) ct_trace_error(vm, "a rewrite pattern must match at least one token");
+    if (total_min < 1) {
+        g_pending_error_code = "rewrite-pattern-invalid";
+        ct_trace_error(vm, "a rewrite pattern must match at least one token");
+    }
     rule->min_suffix = (int *)xmalloc((rule->npieces + 1) * sizeof(int));
     rule->min_suffix[rule->npieces] = 0;
     for (size_t i = rule->npieces; i > 0; i--) {
@@ -10165,13 +10603,15 @@ static bool parser_try_rewrite(Parser *parser, int stage) {
 
 /* -- Words -- */
 
-static int rw_pop_stage(CompileTimeVM *vm, const char *word) {
+static int rw_pop_stage(CompileTimeVM *vm, const char *word, const char *code) {
     CtValue v = ct_pop(vm);
     if (v.kind == CT_STR) {
         if (strcmp(v.as.str, "reader") == 0) return 0;
         if (strcmp(v.as.str, "grammar") == 0) return 1;
     }
-    char *msg = str_printf("%s: stage must be \"reader\" or \"grammar\"", word);
+    char *shown = ct_py_repr(v);
+    char *msg = str_printf("%s: stage must be \"reader\" or \"grammar\", got %s", word, shown);
+    g_pending_error_code = code;
     ct_trace_error(vm, msg);
     return 0;
 }
@@ -10179,7 +10619,9 @@ static int rw_pop_stage(CompileTimeVM *vm, const char *word) {
 static const char *rw_pop_name(CompileTimeVM *vm, const char *word, const char *what) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_STR || !v.as.str[0]) {
-        char *msg = str_printf("%s: %s must be a nonempty string", word, what);
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("%s: %s must be a nonempty string, got %s", word, what, shown);
+        g_pending_error_code = "rewrite-control-invalid";
         ct_trace_error(vm, msg);
     }
     return v.as.str;
@@ -10189,6 +10631,7 @@ static bool rw_pop_flag(CompileTimeVM *vm, const char *word, const char *what) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT) {
         char *msg = str_printf("%s: %s must be an integer or boolean, got %s", word, what, ct_kind_name(v.kind));
+        g_pending_error_code = "rewrite-control-invalid";
         ct_trace_error(vm, msg);
     }
     return v.as.i64 != 0;
@@ -10205,7 +10648,10 @@ static int64_t rw_pop_handle(CompileTimeVM *vm, const char *word) {
 
 /* A rule's name, pattern and replacement, checked in that order (as the
  * Python compiler's). */
-static const char *rw_pop_rule(CompileTimeVM *vm, const char *word, bool named, StrVec *pattern, StrVec *replacement) {
+static LangPack *ct_pop_pack(CompileTimeVM *vm, const char *word);
+
+static const char *rw_pop_rule_pack(CompileTimeVM *vm, const char *word, bool named, StrVec *pattern,
+                                    StrVec *replacement, LangPack **pack) {
     CtValue repl = ct_pop(vm);
     CtValue pat = ct_pop(vm);
     const char *name = NULL;
@@ -10218,9 +10664,15 @@ static const char *rw_pop_rule(CompileTimeVM *vm, const char *word, bool named, 
         }
         name = v.as.str;
     }
+    /* (a pack's: the pack before the rule, as the Python compiler's) */
+    if (pack) *pack = ct_pop_pack(vm, word);
     *pattern = rw_strings_of(vm, pat, "pattern");
     *replacement = rw_strings_of(vm, repl, "replacement");
     return name;
+}
+
+static const char *rw_pop_rule(CompileTimeVM *vm, const char *word, bool named, StrVec *pattern, StrVec *replacement) {
+    return rw_pop_rule_pack(vm, word, named, pattern, replacement, NULL);
 }
 
 static void ct_rw_add(CompileTimeVM *vm, int stage, bool named, const char *word) {
@@ -10240,8 +10692,8 @@ static void ct_intrinsic_rw_add_grammar_named(CompileTimeVM *vm) {
 
 static void ct_lang_rw_add(CompileTimeVM *vm, int stage, const char *word) {
     StrVec replacement, pattern;
-    const char *name = rw_pop_rule(vm, word, true, &pattern, &replacement);
-    LangPack *pack = ct_pop_pack(vm, word);
+    LangPack *pack = NULL;
+    const char *name = rw_pop_rule_pack(vm, word, true, &pattern, &replacement, &pack);
     ct_stack_push(&vm->stack, ct_make_handle(CT_HANDLE_REWRITE, rw_register(vm, stage, name, pattern, replacement, pack->name)));
 }
 
@@ -10334,7 +10786,10 @@ static void ct_intrinsic_rw_clear_loop_reports(CompileTimeVM *vm) {
 static void ct_intrinsic_rw_set_max_steps(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT || v.as.i64 < 0) {
-        ct_trace_error(vm, "ct-rewrite-set-max-steps: limit must be a nonnegative integer");
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("ct-rewrite-set-max-steps: limit must be a nonnegative integer, got %s", shown);
+        g_pending_error_code = "rewrite-control-invalid";
+        ct_trace_error(vm, msg);
     }
     rw_engine(vm->parser)->max_steps = v.as.i64;
 }
@@ -10347,7 +10802,7 @@ static void ct_intrinsic_rw_set_pipeline_active(CompileTimeVM *vm) {
     const char *word = "ct-rewrite-set-pipeline-active";
     bool enabled = rw_pop_flag(vm, word, "enabled");
     const char *pipeline = rw_pop_name(vm, word, "pipeline");
-    int stage = rw_pop_stage(vm, word);
+    int stage = rw_pop_stage(vm, word, "rewrite-control-invalid");
     RwEngine *e = rw_engine(vm->parser);
     StrVec *set = &e->pipelines[stage];
     for (size_t i = 0; i < set->len; i++) {
@@ -10364,7 +10819,7 @@ static void ct_intrinsic_rw_set_pipeline_active(CompileTimeVM *vm) {
 
 /* ct-rewrite-list-active-pipelines [* | stage] -> [* | names] (sorted) */
 static void ct_intrinsic_rw_list_active_pipelines(CompileTimeVM *vm) {
-    int stage = rw_pop_stage(vm, "ct-rewrite-list-active-pipelines");
+    int stage = rw_pop_stage(vm, "ct-rewrite-list-active-pipelines", "rewrite-control-invalid");
     StrVec *set = &rw_engine(vm->parser)->pipelines[stage];
     char **names = (char **)xmalloc((set->len ? set->len : 1) * sizeof(char *));
     if (set->len) memcpy(names, set->data, set->len * sizeof(char *));
@@ -10429,8 +10884,8 @@ static void ct_rw_simulate(CompileTimeVM *vm, int stage, StrVec *lexemes, int64_
 
 /* ct-rewrite-run-on-list [*, stage | lexemes] -> [*, result | patches] */
 static void ct_intrinsic_rw_run_on_list(CompileTimeVM *vm) {
-    StrVec lexemes = rw_pop_strings(vm, "lexeme-list");
-    int stage = rw_pop_stage(vm, "ct-rewrite-run-on-list");
+    StrVec lexemes = rw_pop_lexemes(vm, "ct-rewrite-run-on-list");
+    int stage = rw_pop_stage(vm, "ct-rewrite-run-on-list", "rewrite-input-invalid");
     ct_rw_simulate(vm, stage, &lexemes, rw_engine(vm->parser)->max_steps);
 }
 
@@ -10438,10 +10893,13 @@ static void ct_intrinsic_rw_run_on_list(CompileTimeVM *vm) {
 static void ct_intrinsic_rw_dry_run(CompileTimeVM *vm) {
     CtValue limit = ct_pop(vm);
     if (limit.kind != CT_INT || limit.as.i64 < 0) {
-        ct_trace_error(vm, "ct-rewrite-dry-run: max_steps must be a nonnegative integer");
+        char *shown = ct_py_repr(limit);
+        char *msg = str_printf("ct-rewrite-dry-run: max_steps must be a nonnegative integer, got %s", shown);
+        g_pending_error_code = "rewrite-input-invalid";
+        ct_trace_error(vm, msg);
     }
-    StrVec lexemes = rw_pop_strings(vm, "lexeme-list");
-    int stage = rw_pop_stage(vm, "ct-rewrite-dry-run");
+    StrVec lexemes = rw_pop_lexemes(vm, "ct-rewrite-dry-run");
+    int stage = rw_pop_stage(vm, "ct-rewrite-dry-run", "rewrite-input-invalid");
     ct_rw_simulate(vm, stage, &lexemes, limit.as.i64);
 }
 
@@ -10450,20 +10908,18 @@ static void ct_rw_rule_set(CompileTimeVM *vm, const char *prop) {
     char *word = str_printf("ct-rewrite-rule-set-%s", prop);
     CtValue value = ct_pop(vm);
     int64_t id = rw_pop_handle(vm, word);
-    if (strcmp(prop, "priority") == 0 && value.kind != CT_INT) {
-        char *msg = str_printf("%s: priority must be an integer", word);
-        ct_trace_error(vm, msg);
-    }
-    if (strcmp(prop, "enabled") == 0 && value.kind != CT_INT) {
-        char *msg = str_printf("%s: enabled must be an integer or boolean", word);
-        ct_trace_error(vm, msg);
-    }
-    if (strcmp(prop, "pipeline") == 0 && (value.kind != CT_STR || !value.as.str[0])) {
-        char *msg = str_printf("%s: pipeline must be a nonempty string", word);
-        ct_trace_error(vm, msg);
-    }
+    /* (as the Python compiler words it: the value's repr) */
+    const char *expected = NULL;
+    if (strcmp(prop, "priority") == 0 && value.kind != CT_INT) expected = "an integer";
+    if (strcmp(prop, "enabled") == 0 && value.kind != CT_INT) expected = "an integer or boolean";
+    if (strcmp(prop, "pipeline") == 0 && (value.kind != CT_STR || !value.as.str[0])) expected = "a nonempty string";
     if (strcmp(prop, "guard") == 0 && value.kind != CT_NIL && (value.kind != CT_STR || !value.as.str[0])) {
-        char *msg = str_printf("%s: guard must be nil or a nonempty handler name", word);
+        expected = "nil or a nonempty handler name";
+    }
+    if (expected) {
+        char *shown = ct_py_repr(value);
+        char *msg = str_printf("%s: %s must be %s, got %s", word, prop, expected, shown);
+        g_pending_error_code = "rewrite-mutation-invalid";
         ct_trace_error(vm, msg);
     }
     RwEngine *e = rw_engine(vm->parser);
@@ -10498,7 +10954,7 @@ static void ct_rw_rule_get(CompileTimeVM *vm, const char *prop) {
             char *msg = str_printf("%s: rule name must be nonempty", word);
             ct_trace_error(vm, msg);
         }
-        int stage = rw_pop_stage(vm, word);
+        int stage = rw_pop_stage(vm, word, "rewrite-query-invalid");
         int found = 0;
         for (size_t i = 0; i < e->nrules[stage]; i++) {
             if (strcmp(e->rules[stage][i]->name, target.as.str) == 0) {
@@ -10762,7 +11218,12 @@ static LangHook *ct_pop_hook(CompileTimeVM *vm, const char *word) {
 static void ct_intrinsic_lang_set_hook_priority(CompileTimeVM *vm) {
     CtValue priority = ct_pop(vm);
     LangHook *hook = ct_pop_hook(vm, "ct-lang-set-token-hook-priority");
-    if (priority.kind != CT_INT) ct_trace_error(vm, "ct-lang-set-token-hook-priority: priority must be an integer");
+    if (priority.kind != CT_INT) {
+        char *shown = ct_py_repr(priority);
+        char *msg = str_printf("ct-lang-set-token-hook-priority: priority must be an integer, got %s", shown);
+        g_pending_error_code = "language-pack-invalid";
+        ct_trace_error(vm, msg);
+    }
     if (hook) hook->priority = priority.as.i64;
     ct_stack_push(&vm->stack, ct_make_int(hook != NULL));
 }
@@ -10772,7 +11233,10 @@ static void ct_intrinsic_lang_set_hook_enabled(CompileTimeVM *vm) {
     CtValue enabled = ct_pop(vm);
     LangHook *hook = ct_pop_hook(vm, "ct-lang-set-token-hook-enabled");
     if (enabled.kind != CT_INT) {
-        ct_trace_error(vm, "ct-lang-set-token-hook-enabled: enabled must be an integer or boolean");
+        char *msg = str_printf("ct-lang-set-token-hook-enabled: enabled must be an integer or boolean, got %s",
+                               ct_kind_name(enabled.kind));
+        g_pending_error_code = "language-pack-invalid";
+        ct_trace_error(vm, msg);
     }
     if (hook) hook->enabled = enabled.as.i64 != 0;
     ct_stack_push(&vm->stack, ct_make_int(hook != NULL));
@@ -10793,9 +11257,14 @@ static Word *lang_resource_word(Parser *parser, LangPack *pack, long index) {
 /* ct-lang-set-resource-priority [*, pack, resource | priority] -> [* | ok] */
 static void ct_intrinsic_lang_set_resource_priority(CompileTimeVM *vm) {
     CtValue priority = ct_pop(vm);
-    if (priority.kind != CT_INT) ct_trace_error(vm, "ct-lang-set-resource-priority: priority must be an integer");
-    const char *resource = ct_pop_pack_name(vm, "ct-lang-set-resource-priority", "resource name");
-    LangPack *pack = ct_pop_pack(vm, "ct-lang-set-resource-priority");
+    if (priority.kind != CT_INT) {
+        char *shown = ct_py_repr(priority);
+        char *msg = str_printf("ct-lang-set-resource-priority: priority must be an integer, got %s", shown);
+        g_pending_error_code = "language-pack-invalid";
+        ct_trace_error(vm, msg);
+    }
+    LangPack *pack;
+    const char *resource = ct_pop_name_over_pack(vm, "ct-lang-set-resource-priority", "resource name", &pack);
     WordCand *owned = cand_owned_by(vm->dictionary, resource, pack->name, NULL);
     if (owned) {
         Word *live = dictionary_lookup(vm->dictionary, resource);
@@ -10817,8 +11286,8 @@ static void ct_intrinsic_lang_set_resource_priority(CompileTimeVM *vm) {
 
 /* ct-lang-get-resource-priority [*, pack | resource] -> [*, priority | found] */
 static void ct_intrinsic_lang_get_resource_priority(CompileTimeVM *vm) {
-    const char *resource = ct_pop_pack_name(vm, "ct-lang-get-resource-priority", "resource name");
-    LangPack *pack = ct_pop_pack(vm, "ct-lang-get-resource-priority");
+    LangPack *pack;
+    const char *resource = ct_pop_name_over_pack(vm, "ct-lang-get-resource-priority", "resource name", &pack);
     CandList *list = cand_list(vm->dictionary, resource, false);
     for (size_t i = 0; list && i < list->len; i++) {
         if (list->items[i].owner && strcmp(list->items[i].owner, pack->name) == 0) {
@@ -10849,8 +11318,8 @@ static void lang_drop_owned(Parser *parser, LangPack *pack, long index) {
 
 /* ct-lang-unregister-resource [*, pack | resource] -> [* | ok]: the word is gone */
 static void ct_intrinsic_lang_unregister_resource(CompileTimeVM *vm) {
-    const char *resource = ct_pop_pack_name(vm, "ct-lang-unregister-resource", "resource name");
-    LangPack *pack = ct_pop_pack(vm, "ct-lang-unregister-resource");
+    LangPack *pack;
+    const char *resource = ct_pop_name_over_pack(vm, "ct-lang-unregister-resource", "resource name", &pack);
     long index = lang_owned_index(pack, resource);
     if (index >= 0) lang_drop_owned(vm->parser, pack, index);
     ct_stack_push(&vm->stack, ct_make_int(index >= 0));
@@ -10915,6 +11384,7 @@ static CtMap *ct_pop_cursor(CompileTimeVM *vm, const char *word) {
     CtValue text;
     if (v.kind != CT_MAP || !ct_map_lookup(v.as.map, ct_str_key("source-cursor"), &text) || text.kind != CT_STR) {
         char *msg = str_printf("%s: expected a source cursor, got %s", word, ct_kind_name(v.kind));
+        g_pending_error_code = "source-cursor-invalid-argument";
         ct_trace_error(vm, msg);
     }
     return v.as.map;
@@ -10937,8 +11407,13 @@ static CtValue text_origin(const char *text, const char *path, int64_t start, in
 static void ct_intrinsic_cursor_new(CompileTimeVM *vm) {
     CtValue path = ct_pop(vm);
     CtValue text = ct_pop(vm);
-    if (text.kind != CT_STR) ct_trace_error(vm, "source-cursor-new: source text must be a string");
-    if (path.kind != CT_STR) ct_trace_error(vm, "source-cursor-new: path must be a string");
+    if (text.kind != CT_STR || path.kind != CT_STR) {
+        char *msg = text.kind != CT_STR
+                        ? str_printf("source-cursor-new: source text must be a string, got %s", ct_kind_name(text.kind))
+                        : str_printf("source-cursor-new: path must be a string, got %s", ct_kind_name(path.kind));
+        g_pending_error_code = "source-cursor-invalid-argument";
+        ct_trace_error(vm, msg);
+    }
     CtMap *c = ct_map_new();
     ct_map_put(c, ct_str_key("source-cursor"), ct_make_str(text.as.str));
     ct_map_put(c, ct_str_key("path"), ct_make_str(path.as.str));
@@ -10988,10 +11463,12 @@ static int64_t cursor_offset(CompileTimeVM *vm, CtMap *c, CtValue v, const char 
     int64_t n = (int64_t)utf8_codepoint_count(cursor_text(c));
     if (v.kind != CT_INT) {
         char *msg = str_printf("%s: %s must be an integer, got %s", word, what, ct_kind_name(v.kind));
+        g_pending_error_code = "source-cursor-invalid-argument";
         ct_trace_error(vm, msg);
     }
     if (v.as.i64 < 0 || v.as.i64 > n) {
         char *msg = str_printf("%s: %s %lld is outside [0, %lld]", word, what, (long long)v.as.i64, (long long)n);
+        g_pending_error_code = "source-cursor-invalid-argument";
         ct_trace_error(vm, msg);
     }
     return v.as.i64;
@@ -11013,6 +11490,7 @@ static CtMap *cursor_range(CompileTimeVM *vm, const char *word, int64_t *start, 
     *end = cursor_offset(vm, c, e, word, "end");
     if (*start > *end) {
         char *msg = str_printf("%s: start %lld is after end %lld", word, (long long)*start, (long long)*end);
+        g_pending_error_code = "source-cursor-invalid-argument";
         ct_trace_error(vm, msg);
     }
     return c;
@@ -11621,9 +12099,11 @@ static void ct_events_check(CompileTimeVM *vm, const char *word) {
 static void ct_intrinsic_event_subscribe(CompileTimeVM *vm) {
     CtValue owner = ct_pop(vm), handler = ct_pop(vm), pattern = ct_pop(vm);
     if (pattern.kind != CT_STR || !pattern.as.str[0]) {
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, "ct-event-subscribe: pattern must be a non-empty string");
     }
     if (handler.kind != CT_STR || !handler.as.str[0]) {
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, "ct-event-subscribe: handler must be a non-empty word name");
     }
     ct_events_check(vm, "ct-event-subscribe");
@@ -11861,10 +12341,16 @@ static void ct_intrinsic_event_emit(CompileTimeVM *vm) {
     CtValue payload = ct_pop(vm);
     CtValue name = ct_pop(vm);
     if (name.kind != CT_STR || !name.as.str[0]) {
-        ct_trace_error(vm, "ct-event-emit: event name must be a non-empty string");
+        char *msg = str_printf("ct-event-emit: event name must be a non-empty string, got %s", ct_kind_name(name.kind));
+        g_pending_error_code = "ct-argument-invalid";
+        ct_trace_error(vm, msg);
     }
     if (payload.kind == CT_NIL) payload = ct_make_map(ct_map_new());
-    if (payload.kind != CT_MAP) ct_trace_error(vm, "ct-event-emit: payload must be a map or nil");
+    if (payload.kind != CT_MAP) {
+        char *msg = str_printf("ct-event-emit: payload must be a map or nil, got %s", ct_kind_name(payload.kind));
+        g_pending_error_code = "ct-argument-type";
+        ct_trace_error(vm, msg);
+    }
     ct_events_check(vm, "ct-event-emit");
     ct_event_publish(vm, name.as.str, payload, NULL);
     ct_stack_push(&vm->stack, ct_make_int(1));
@@ -12012,6 +12498,9 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"could not be run at compile time", "ct-asm-failed", "ct_execution_error", "ct-execution"},
     {"expected integer on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {"expected string on compile-time stack", "ct-argument-type", "ct_execution_error", "ct-execution"},
+    /* (before " expects ": their codes are their own) */
+    {"expects a RewriteHandle", "rewrite-handle-invalid", "rewrite_error", "rewrite-mutation"},
+    {"expects a TokenHookHandle", "language-pack-handle-invalid", "language_pack_error", "language-pack"},
     {" expects ", "ct-argument-type", "ct_execution_error", "ct-execution"},
     {"unexpected 'end'", "parser-unexpected-end", "parser_error", "parse"},
     {"parser-control-mismatch", "parser-control-mismatch", "parser_error", "parse"},
@@ -12036,8 +12525,6 @@ static const struct { const char *needle, *code, *category, *phase; } l2_error_c
     {"event-bus-disabled", "event-bus-disabled", "ct_execution_error", "ct-execution"},
     {"emission-op-unsupported", "emission-op-unsupported", "emission_error", "emit"},
     {"token-hook-handler-invalid", "token-hook-handler-invalid", "lexer_error", "token-hook"},
-    {"expects a RewriteHandle", "rewrite-handle-invalid", "rewrite_error", "rewrite-mutation"},
-    {"expects a TokenHookHandle", "language-pack-handle-invalid", "language_pack_error", "language-pack"},
     {"syntax-escape-invalid", "syntax-escape-invalid", "lexer_error", "quotation"},
     {"syntax-binding-unbound", "syntax-binding-unbound", "ct_execution_error", "ct-execution"},
     {"loops close with 'again'", "parser-control-mismatch", "parser_error", "parse"},
@@ -12363,8 +12850,8 @@ static CtValue recovery_diagnostic(const char *text, RestorePoint *point, const 
         ct_map_put(o, ct_str_key("end_column"), ct_make_int(g_emit_loc->column + 1));
         ct_map_put(d, ct_str_key("primary"), ct_make_map(o));
     } else if ((strcmp(category, "ct_execution_error") == 0 || strcmp(category, "recovery_error") == 0
-                || strcmp(category, "rewrite_error") == 0) && g_ct_op_loc && g_ct_op_loc->full_path
-               && strcmp(code, "event-handler-failed") != 0) {
+                || strcmp(category, "rewrite_error") == 0 || strcmp(category, "definition_error") == 0)
+               && g_ct_op_loc && g_ct_op_loc->full_path && strcmp(code, "event-handler-failed") != 0) {
         /* (a handler that could not run, or left values: at the parser's
          * place, as the Python compiler's, below) */
         /* At the compile-time op that raised it (as the Python compiler's
@@ -12686,8 +13173,9 @@ static void ct_intrinsic_recovery_get_limit(CompileTimeVM *vm) {
 static void ct_intrinsic_recovery_set_limit(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT || v.as.i64 < 1) {
-        char *shown = ct_string_from_value(v);
+        char *shown = ct_py_repr(v);
         char *msg = str_printf("ct-recovery-set-retry-limit expects a positive integer, got %s", shown);
+        g_pending_error_code = "ct-argument-invalid";
         ct_trace_error(vm, msg);
     }
     int64_t previous = g_recovery_retry_limit;
@@ -12701,7 +13189,10 @@ static void ct_intrinsic_event_enabled(CompileTimeVM *vm) {
 }
 static void ct_intrinsic_event_set_enabled(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) ct_trace_error(vm, "ct-event-set-enabled expects an integer or boolean");
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("ct-event-set-enabled expects an integer or boolean, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
     if (g_events_hard_disabled) {
         if (v.as.i64) {
             g_pending_error_code = "event-bus-disabled";
@@ -12722,7 +13213,10 @@ static void ct_intrinsic_event_stream_enabled(CompileTimeVM *vm) {
 }
 static void ct_intrinsic_event_stream_set_enabled(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
-    if (v.kind != CT_INT) ct_trace_error(vm, "ct-event-stream-set-enabled expects an integer or boolean");
+    if (v.kind != CT_INT) {
+        char *msg = str_printf("ct-event-stream-set-enabled expects an integer or boolean, got %s", ct_kind_name(v.kind));
+        ct_trace_error(vm, msg);
+    }
     if (!g_event_stream || g_events_hard_disabled) {
         if (v.as.i64) {
             g_pending_error_code = "event-bus-disabled";
@@ -12797,7 +13291,9 @@ static CtValue word_record(Parser *parser, Word *word) {
     ct_map_put(r, ct_str_key("immediate?"), ct_make_int(word->immediate));
     ct_map_put(r, ct_str_key("compile-only?"), ct_make_int(word->compile_only));
     ct_map_put(r, ct_str_key("runtime-only?"), ct_make_int(word->runtime_only));
-    ct_map_put(r, ct_str_key("inline?"), ct_make_int(word->inline_def));
+    /* (a C function over an inline word of its name is not inline, as in
+     * the Python compiler) */
+    ct_map_put(r, ct_str_key("inline?"), ct_make_int(word->inline_def && !word->is_extern));
     ct_map_put(r, ct_str_key("preserve?"), ct_make_int(preserve));
     ct_map_put(r, ct_str_key("prefer-l2?"), ct_make_int(word->prefer_l2));
     ct_map_put(r, ct_str_key("compile-time-intrinsic?"), ct_make_int(word->ct_intrinsic != NULL));
@@ -13025,7 +13521,8 @@ static void ct_definition_set_priority(CompileTimeVM *vm, bool by_name) {
     const char *name = by_name ? "ct-definition-set-priority-by-name" : "ct-definition-set-priority";
     CtValue priority = ct_pop(vm);
     if (priority.kind != CT_INT) {
-        char *msg = str_printf("%s: priority must be an integer", name);
+        char *msg = str_printf("%s expects an integer priority, got %s", name, ct_kind_name(priority.kind));
+        g_pending_error_code = "definition-argument-type";
         ct_trace_error(vm, msg);
     }
     Word *word = ct_pop_setter_target(vm, name, by_name);
@@ -13053,6 +13550,7 @@ static void ct_definition_set_flags(CompileTimeVM *vm, bool by_name) {
     CtValue flags = ct_pop(vm);
     if (flags.kind != CT_MAP) {
         char *msg = str_printf("%s expects a flag map, got %s", name, ct_kind_name(flags.kind));
+        g_pending_error_code = "definition-argument-type";
         ct_trace_error(vm, msg);
     }
     static const char *known[] = {"immediate", "compile-only", "runtime-only", "inline", "preserve", NULL};
@@ -13105,7 +13603,7 @@ static void ct_intrinsic_definition_set_flags_by_name(CompileTimeVM *vm) { ct_de
 /* ct-definition-set-asm(-by-name) [*, target | text] -> [* | ok] */
 static void ct_definition_set_asm(CompileTimeVM *vm, bool by_name) {
     const char *name = by_name ? "ct-definition-set-asm-by-name" : "ct-definition-set-asm";
-    char *source = ct_strict_pop_string(vm, name);
+    char *source = str_dup(ct_pop_definition_string(vm, name, "assembly source"));
     Word *word = ct_pop_setter_target(vm, name, by_name);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
@@ -13201,6 +13699,7 @@ static void ct_definition_set_body(CompileTimeVM *vm, bool by_name) {
     CtValue body = ct_pop(vm);
     if (body.kind != CT_SYNTAX) {
         char *msg = str_printf("%s expects a Syntax body, got %s", name, ct_kind_name(body.kind));
+        g_pending_error_code = "definition-argument-type";
         ct_trace_error(vm, msg);
     }
     Word *word = ct_pop_setter_target(vm, name, by_name);
@@ -13309,10 +13808,34 @@ static void ct_definition_set_body(CompileTimeVM *vm, bool by_name) {
 static void ct_intrinsic_definition_set_body(CompileTimeVM *vm) { ct_definition_set_body(vm, false); }
 static void ct_intrinsic_definition_set_body_by_name(CompileTimeVM *vm) { ct_definition_set_body(vm, true); }
 
+/* A name a source definition could declare (as the Python compiler's
+ * check): one ordinary token that is not a literal. */
+static bool ct_valid_definition_name(CompileTimeVM *vm, const char *name) {
+    if (!name[0] || name[0] == '"' || name[0] == '\'') return false;
+    for (const char *c = name; *c; c++) {
+        if (isspace((unsigned char)*c)) return false;
+    }
+    Tokenizer tokenizer;
+    tokenizer_init(&tokenizer, vm->parser->reader, name);
+    Token tok;
+    if (!tokenizer_next(&tokenizer, &tok) || strcmp(tok.lexeme, name) != 0) return false;
+    if (tokenizer_next(&tokenizer, &tok)) return false;
+    int64_t value;
+    const char *digits = name + (name[0] == '+' || name[0] == '-');
+    bool all_digits = *digits != '\0';
+    for (const char *c = digits; *c; c++) {
+        if (!isdigit((unsigned char)*c)) all_digits = false;
+    }
+    return !all_digits && !l2_parse_int(name, &value) && !l2_is_float_lexeme(name);
+}
+
+static char *ct_pop_definition_string(CompileTimeVM *vm, const char *word, const char *what);
+
 static const char *ct_pop_new_name(CompileTimeVM *vm, const char *word) {
-    CtValue v = ct_pop(vm);
-    if (v.kind != CT_STR || !v.as.str[0]) {
-        char *msg = str_printf("%s: the new name must be a non-empty string", word);
+    /* (a definition name, as the Python compiler's) */
+    CtValue v = ct_make_str(ct_pop_definition_string(vm, word, "name"));
+    if (!ct_valid_definition_name(vm, v.as.str)) {
+        char *msg = str_printf("[definition-argument-invalid] %s: '%s' is not a valid definition name", word, v.as.str);
         ct_trace_error(vm, msg);
     }
     return v.as.str;
@@ -13419,7 +13942,9 @@ static void ct_definition_clone(CompileTimeVM *vm, bool by_name) {
     }
     dictionary_register(vm->dictionary, copy);
     g_cand_operation = "clone";
+    g_cand_register_quiet++;              /* (no report, as the Python compiler's) */
     cand_register(vm->parser, copy);      /* a candidate of its new name */
+    g_cand_register_quiet--;
     g_cand_operation = "register";
     push_found(vm, ct_make_handle(CT_HANDLE_DEFINITION, word_handle(copy)), true);
 }
@@ -13481,7 +14006,7 @@ static long scan_to_block_close(TokenVec *tokens, size_t start, int depth);
 
 
 static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
-    char *source = ct_strict_pop_string(vm, "ct-definition-register-source");
+    char *source = str_dup(ct_pop_definition_string(vm, "ct-definition-register-source", "source"));
     Parser *parser = vm->parser;
     Tokenizer tokenizer;
     tokenizer_init(&tokenizer, parser->reader, source);
@@ -13712,7 +14237,10 @@ static void ct_intrinsic_expansion_get_limit(CompileTimeVM *vm) {
 static void ct_intrinsic_expansion_set_limit(CompileTimeVM *vm) {
     CtValue v = ct_pop(vm);
     if (v.kind != CT_INT || v.as.i64 < 1) {
-        ct_trace_error(vm, "ct-expansion-set-depth-limit expects a positive integer");
+        char *shown = ct_py_repr(v);
+        char *msg = str_printf("ct-expansion-set-depth-limit expects a positive integer, got %s", shown);
+        g_pending_error_code = "ct-argument-invalid";
+        ct_trace_error(vm, msg);
     }
     l2_expansion_limit = v.as.i64;
 }
@@ -13720,10 +14248,7 @@ static void ct_intrinsic_expansion_set_limit(CompileTimeVM *vm) {
 /* ct-parser-unregister-block-opener [* | name] -> [*] (block openers are not
  * tracked separately by the C parser) */
 static void ct_intrinsic_parser_unregister_block_opener(CompileTimeVM *vm) {
-    CtValue v = ct_pop(vm);
-    if (v.kind != CT_STR || !v.as.str[0]) {
-        ct_trace_error(vm, "ct-parser-unregister-block-opener: name must be a non-empty string");
-    }
+    free(ct_pop_nonempty_as(vm, "ct-parser-unregister-block-opener", "name"));
 }
 
 /* ct-macro-get [* | handle] -> [*, record | found]; ct-macro-set [*, handle | patch] -> [* | ok]:
@@ -13739,6 +14264,12 @@ static void ct_intrinsic_macro_get(CompileTimeVM *vm) {
 }
 static void ct_intrinsic_macro_set(CompileTimeVM *vm) {
     CtValue patch = ct_pop(vm);
+    if (patch.kind != CT_MAP) {
+        /* (before the definition, as the Python compiler's) */
+        char *msg = str_printf("ct-macro-set expects a patch map, got %s", ct_kind_name(patch.kind));
+        g_pending_error_code = "definition-argument-type";
+        ct_trace_error(vm, msg);
+    }
     Word *word = ct_pop_definition_target(vm, "ct-macro-set", false);
     if (!word) {
         ct_stack_push(&vm->stack, ct_make_int(0));
@@ -14291,6 +14822,9 @@ static Definition **g_cfg_defs;
 static size_t g_cfg_len, g_cfg_cap;
 static const char *g_rstack_fail_label = NULL;
 static bool emit_c_abi = false;
+/* --ct-run-main (--script, --leak-check): main runs at compile time, so a
+ * runtime-only word it calls is refused, as the Python compiler does. */
+static bool emit_ct_run_main = false;
 static const char *emit_module_name = "l2";
 static char *emit_c_header = NULL;
 
@@ -15169,6 +15703,10 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
         fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", word->name);
         exit(1);
     }
+    if (g_cli_diagnostics && emit_ct_run_main && word->runtime_only && !word->is_extern) {
+        fprintf(stderr, "[error] word '%s' is runtime-only and cannot be executed at compile time\n", word->name);
+        exit(1);
+    }
     /* (an extern that took over an inline word's name is called: the word's
      * body is the shadowed definition's) */
     if ((word->inline_def || emit_auto_inline_word(word, inline_stack)) && word->definition && !word->is_extern) {
@@ -15177,7 +15715,11 @@ static void emit_word_call(EmitContext *ctx, FunctionEmitter *builder, const cha
             exit(1);
         }
         VEC_PUSH(inline_stack, word->name);
+        char *outer = g_emit_inline;
+        g_emit_inline = str_printf("%s (inline)", word->name);
         emit_inline_body(ctx, builder, &word->definition->body, inline_stack);
+        free(g_emit_inline);
+        g_emit_inline = outer;
         inline_stack->len--;
         return;
     }
@@ -15410,11 +15952,13 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
     if (op->kind == OP_MATCH_LEAVE) return;     /* (no bindings in runtime code) */
     if (op->kind == OP_SYNTAX || op->kind == OP_BINDING) {
         fprintf(stderr, "[error] [syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; "
-                        "mark the word compile-only\n");
+                        "mark the word compile-only or keep it out of runtime code\n");
         exit(1);
     }
     if (op->kind == OP_OTHER) {
-        fprintf(stderr, "[error] [emission-op-unsupported] unsupported operation '%s'\n", ((OtherOp *)op->data.ptr)->name);
+        OtherOp *other = (OtherOp *)op->data.ptr;
+        char *shown = ct_py_repr(other->value);
+        fprintf(stderr, "[error] [emission-op-unsupported] unsupported operation '%s' (data %s)\n", other->name, shown);
         exit(1);
     }
     switch (op->kind) {
@@ -15440,7 +15984,9 @@ static void emit_op(EmitContext *ctx, FunctionEmitter *builder, Op *op, StrVec *
             emit_word_call(ctx, builder, op->data.word, inline_stack);
             break;
         case OP_WORD_PTR: {
-            Word *target = dictionary_lookup(ctx->dictionary, op->data.word);
+            /* (a const never used stays pending: no macro registered, as in
+             * the Python compiler) */
+            Word *target = (Word *)strmap_get(&ctx->dictionary->words, op->data.word);
             /* (a name only another word's code mentions has an entry, no
              * definition) */
             /* (a macro, a const among them, has no code to point at, as in
@@ -17702,6 +18248,11 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 Word *word = op.data.word ? dictionary_lookup(b->ctx->dictionary, op.data.word) : NULL;
                 if (!word || emit_word_undefined(word)) {
                     ir_fail(b, str_printf("calls %s", op.data.word ? op.data.word : "?"));
+                    return false;
+                }
+                /* (--ct-run-main refuses it: the stack code reports the call) */
+                if (emit_ct_run_main && word->runtime_only && !word->is_extern) {
+                    ir_fail(b, str_printf("calls %s, runtime-only", word->name));
                     return false;
                 }
                 if (word->with_op != WITH_NONE || sc_word_op(word) >= 0) break;
@@ -26762,7 +27313,9 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         if (!strcmp(def->name, "main") || !strcmp(def->name, "_start") || !strcmp(def->name, "<top>")) continue;
         if (def->inline_def && !def->preserve_def) continue;
         Word *word = dictionary_lookup(ctx->dictionary, def->name);
-        if (!word || word->definition != def || ir_skipped(def->name)) continue;
+        /* (a C function over a word of its name: its callers call the
+         * function) */
+        if (!word || word->definition != def || word->is_extern || ir_skipped(def->name)) continue;
         int in, out;
         if (!ir_callable(word, &in, &out)) in = out = -1;
         if (in > 6 || out > 4) {
@@ -27879,7 +28432,9 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
     while (work.len) {
         char *name = work.data[--work.len];
         if (strmap_has(reach, name)) { free(name); continue; }
-        Word *word = dictionary_lookup(dict, name);
+        /* (a const not yet used stays pending: it has no code to walk, and
+         * the Python compiler's walk registers no macro for it) */
+        Word *word = (Word *)strmap_get(&dict->words, name);
         if (!word && strncmp(name, "w_", 2) == 0) {
             if (!have_labels) {
                 strmap_init(&by_label);
@@ -27898,12 +28453,15 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
                 free(name);
                 name = str_dup(original);
                 if (strmap_has(reach, name)) { free(name); continue; }
-                word = dictionary_lookup(dict, name);
+                word = (Word *)strmap_get(&dict->words, name);
             }
         }
         strmap_set(reach, name, (void *)1);
         free(name);
         if (!word) continue;
+        /* (a C function over a word of its name: the word's body is not
+         * the program's, as in the Python compiler) */
+        if (word->is_extern) continue;
         if (word->definition) emit_reach_ops(&word->definition->body, &work);
         if (word->asm_def && word->asm_def->body) {
             for (const char *c = strstr(word->asm_def->body, "call"); c; c = strstr(c + 4, "call")) {
@@ -30860,7 +31418,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         if (labels.len) qsort(labels.data, labels.len, sizeof(char *), fx_strcmp);
         for (size_t i = 0; i < labels.len; i++) {
             if (i && strcmp(labels.data[i], labels.data[i - 1]) == 0) continue;
-            VEC_PUSH(&emission.text, str_printf("global %s", labels.data[i]));
+            /* (typed functions: a host linking the library gets no copy of a
+             * word's code) */
+            VEC_PUSH(&emission.text, str_printf("global %s:function", labels.data[i]));
         }
         VEC_FREE(&labels);
     }
@@ -30888,7 +31448,9 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
                 continue;
             }
             Word *word = dictionary_lookup(dict, def->name);
-            if (!word || word->definition != def) {
+            /* (a C function over a word of its name: the word's body is not
+             * the program's, as in the Python compiler) */
+            if (!word || word->definition != def || word->is_extern) {
                 continue;
             }
             /* An inline word lives in its callers (unless preserved; the
@@ -31027,11 +31589,36 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
         emit_default_bss(&emission);
     }
     if (parser->custom_bss) {
-        for (size_t i = 0; i < parser->custom_bss->len; i++) {
-            if (parser->custom_bss->data[i][0]) {  /* empty fragments emit nothing */
-                VEC_PUSH(&emission.bss, str_dup(parser->custom_bss->data[i]));
+        /* --stack-guard with a layout compile-time code replaced: the guard
+         * regions below the standard stacks it holds, and on their own when
+         * it has neither those stacks nor guards of its own (the code names
+         * them). */
+        bool guard = parser->bss_replaced && emit_stack_guard && !emit_library_mode;
+        bool own_d = false, own_r = false;
+        for (size_t i = 0; guard && i < parser->custom_bss->len; i++) {
+            const char *t = parser->custom_bss->data[i];
+            for (const char *line = t; line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+                const char *p = line;
+                while (*p == ' ' || *p == '\t') p++;
+                if (!strncmp(p, "dstack_guard:", 13)) own_d = true;
+                if (!strncmp(p, "rstack_guard:", 13)) own_r = true;
             }
         }
+        for (size_t i = 0; i < parser->custom_bss->len; i++) {
+            const char *line = parser->custom_bss->data[i];
+            if (guard && !own_d && !strcmp(line, "dstack: resb DSTK_BYTES")) {
+                VEC_PUSH(&emission.bss, str_dup("dstack_guard: resb 8192"));
+                own_d = true;
+            } else if (guard && !own_r && !strcmp(line, "rstack: resb RSTK_BYTES")) {
+                VEC_PUSH(&emission.bss, str_dup("rstack_guard: resb 8192"));
+                own_r = true;
+            }
+            if (line[0]) {  /* empty fragments emit nothing */
+                VEC_PUSH(&emission.bss, str_dup(line));
+            }
+        }
+        if (guard && !own_d) VEC_PUSH(&emission.bss, str_dup("dstack_guard: resb 8192"));
+        if (guard && !own_r) VEC_PUSH(&emission.bss, str_dup("rstack_guard: resb 8192"));
     }
     if (!emit_library_mode && emit_crash_handler) {
         VEC_PUSH(&emission.bss, str_dup("alignb 16"));
@@ -31808,6 +32395,11 @@ typedef struct { AsmItem *data; size_t len, cap; } AsmItemVec;
 typedef struct {
     AsmItemVec text, data, bss;
     StrVec globals, externs;
+    /* each global's ELF st_info (binding and type): global, weak with
+     * NAME:weak, a function's with NAME:function, an object's with
+     * NAME:data or NAME:object; parallel to globals */
+    int *global_info;
+    size_t global_info_cap;
 } AsmModule;
 
 static jmp_buf *g_own_asm_fail;
@@ -32527,11 +33119,27 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             for (char *tok = strtok_r(names, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
                 char *name = asm_trim(tok, strlen(tok));
                 char *colon = strchr(name, ':');
-                if (colon) *colon = 0;
+                int info = 0x10;
+                if (colon) {
+                    *colon = 0;
+                    char *kinds = colon + 1;
+                    char *ksave = NULL;
+                    for (char *k = strtok_r(kinds, " \t:", &ksave); k; k = strtok_r(NULL, " \t:", &ksave)) {
+                        if (!strcmp(k, "weak")) info = (info & 0x0f) | 0x20;
+                        else if (!strcmp(k, "function")) info = (info & 0xf0) | 2;
+                        else if (!strcmp(k, "data") || !strcmp(k, "object")) info = (info & 0xf0) | 1;
+                    }
+                }
                 char *trimmed = asm_trim(name, strlen(name));
                 free(name);
-                if (!strcmp(word, "global")) VEC_PUSH(&mod->globals, trimmed);
-                else {
+                if (!strcmp(word, "global")) {
+                    if (mod->globals.len >= mod->global_info_cap) {
+                        mod->global_info_cap = mod->global_info_cap ? mod->global_info_cap * 2 : 16;
+                        mod->global_info = (int *)xrealloc(mod->global_info, mod->global_info_cap * sizeof(int));
+                    }
+                    mod->global_info[mod->globals.len] = info;
+                    VEC_PUSH(&mod->globals, trimmed);
+                } else {
                     VEC_PUSH(&mod->externs, str_dup(trimmed[0] == '$' ? trimmed + 1 : trimmed));
                     free(trimmed);
                 }
@@ -34363,8 +34971,14 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     for (size_t i = 0; i < nn; i++) {
         if (i && !strcmp(names[i], names[i - 1])) continue;
         if (!asm_label_section(obj, names[i])) continue;
+        int info = 0;
+        for (size_t g = 0; g < mod->globals.len; g++) {
+            if (!strcmp(mod->globals.data[g], names[i])) info |= mod->global_info ? mod->global_info[g] : 0x10;
+        }
+        if ((info & 0xf0) == 0x30) info = (info & 0x0f) | 0x20;      /* (weak wins) */
+        if (!info) info = 0x10;
         strmap_set(&sym_index, names[i], (void *)(intptr_t)(symtab.len / 24 + 1));
-        asm_put_symbol(&symtab, &strtab, names[i], 0x10, asm_label_section(obj, names[i]), asm_label_offset(obj, names[i]));
+        asm_put_symbol(&symtab, &strtab, names[i], info, asm_label_section(obj, names[i]), asm_label_offset(obj, names[i]));
     }
     nn = 0;
     for (size_t i = 0; i < mod->externs.len; i++) names[nn++] = mod->externs.data[i];
@@ -35669,6 +36283,7 @@ typedef struct {
     char *impl;         /* the implementation file */
     char *entry;
     Token header;       /* where the frontend was selected */
+    int depth;          /* its import depth (an import in a frontend's output: one past its unit's) */
 } FrontendUnit;
 
 static FrontendUnit *g_fe_units;
@@ -35712,13 +36327,25 @@ static bool l2_import_seen(const char *path) {
     return seen;
 }
 
-static void frontend_header_error(const char *path, int line, const char *message) {
-    fprintf(stderr, "[error] [frontend-header-invalid] %s:%d: %s\n", path, line, message);
+/* A frontend error at the header's line (the Python compiler's origin: the
+ * whole line, from its first column), or with no place (line 0). */
+static void frontend_error_at(const char *code, const char *path, int line, int length, const char *message) {
+    diag_force_where(path, line, line > 0 ? 1 : 0, length);
+    fprintf(stderr, "[error] [%s] %s\n", code, message);
     exit(1);
 }
 
+/* Code points in text[0, n). */
+static int utf8_count(const char *text, size_t n) {
+    int count = 0;
+    for (size_t i = 0; i < n; i++) count += ((unsigned char)text[i] & 0xC0) != 0x80;
+    return count;
+}
+
 /* The header of `text`, if it has one: implementation path, entry name and
- * the header's place (a token over `frontend`). */
+ * the header's place (a token over its line, as the Python compiler's
+ * origin; its lexeme is the line).  As the Python compiler reads it: the
+ * first nonblank line, `frontend STRING [IDENTIFIER]`, a # comment after. */
 static bool frontend_header(const char *text, const char *path, char **impl, char **entry, Token *at) {
     const char *p = text;
     int line = 1;
@@ -35726,68 +36353,88 @@ static bool frontend_header(const char *text, const char *path, char **impl, cha
         const char *e = p;
         while (*e && *e != '\n' && isspace((unsigned char)*e)) e++;
         if (*e == '\n') { p = e + 1; line++; continue; }
-        p = e;
         break;
     }
+    const char *line_start = p;
+    while (*p && *p != '\n' && isspace((unsigned char)*p)) p++;
     if (strncmp(p, "frontend", 8) != 0) return false;
     char next = p[8];
     if (!(next == '\0' || next == '"' || next == '#' || isspace((unsigned char)next))) return false;
-    /* The line's words: `frontend`, a string, an entry; a # comment ends it. */
-    const char *q = p + 8;
-    char *words[4] = {0};
-    bool quoted[4] = {0};
-    int count = 1;
-    for (;;) {
-        while (*q == ' ' || *q == '\t' || *q == '\r') q++;
-        if (!*q || *q == '\n' || *q == '#') break;
-        if (count >= 4) { count++; break; }
+    size_t body_len = strcspn(line_start, "\n");
+    while (body_len && line_start[body_len - 1] == '\r') body_len--;
+    int width = utf8_count(line_start, body_len);
+    /* The line's tokens (as the reader splits them): words, string
+     * literals (quotes kept) and the separators; a # comment ends it. */
+    StrVec lexemes;
+    VEC_INIT(&lexemes);
+    const char *q = p;
+    const char *stop = line_start + body_len;
+    while (q < stop) {
+        while (q < stop && isspace((unsigned char)*q)) q++;
+        if (q >= stop || *q == '#') break;
+        const char *s0 = q;
         if (*q == '"') {
-            const char *s0 = ++q;
-            CBuf b = {0};
-            cbuf_puts(&b, "");
-            while (*q && *q != '"' && *q != '\n') {
-                if (*q == '\\' && q[1]) q++;
-                cbuf_putn(&b, q, 1);
+            q++;
+            while (q < stop && *q != '"') {
+                if (*q == '\\' && q + 1 < stop) q++;
                 q++;
             }
-            (void)s0;
-            if (*q != '"') frontend_header_error(path, line, "unterminated string in the frontend header");
+            if (q >= stop) {
+                frontend_error_at("frontend-header-invalid", path, line, width,
+                                  "malformed frontend header (unterminated string literal)");
+            }
             q++;
-            words[count] = b.data;
-            quoted[count] = true;
         } else if (strchr("(){};,[]", *q)) {
-            words[count] = ct_strndup(q, 1);
             q++;
         } else {
-            const char *s0 = q;
-            while (*q && !isspace((unsigned char)*q) && !strchr("(){};,[]\"", *q)) q++;
-            words[count] = ct_strndup(s0, (size_t)(q - s0));
+            while (q < stop && !isspace((unsigned char)*q) && !strchr("(){};,[]\"", *q)) q++;
         }
-        count++;
+        VEC_PUSH(&lexemes, ct_strndup(s0, (size_t)(q - s0)));
     }
-    if (count < 2 || count > 3) frontend_header_error(path, line, "expected: frontend \"path\" [entry]");
-    if (!quoted[1]) frontend_header_error(path, line, "the frontend path must be a string literal");
-    if (!words[1][0]) frontend_header_error(path, line, "the frontend path must not be empty");
-    *impl = words[1];
-    if (count == 3) {
-        const char *w = words[2];
-        if (quoted[2] || !(isalpha((unsigned char)w[0]) || w[0] == '_' || (unsigned char)w[0] >= 0x80)) {
-            frontend_header_error(path, line, "the frontend entry must be an identifier");
+    if (lexemes.len < 2 || lexemes.len > 3) {
+        frontend_error_at("frontend-header-invalid", path, line, width, "expected: frontend \"path\" [entry]");
+    }
+    char *value = NULL;
+    if (lexemes.data[1][0] != '"' || !parse_string_literal(lexemes.data[1], &value) || !value[0]) {
+        char *msg = str_printf("frontend path must be a non-empty string literal, got %s", lexemes.data[1]);
+        frontend_error_at("frontend-header-invalid", path, line, width, msg);
+    }
+    *impl = value;
+    if (lexemes.len == 3) {
+        const char *w = lexemes.data[2];
+        if (!(isalpha((unsigned char)w[0]) || w[0] == '_' || (unsigned char)w[0] >= 0x80)) {
+            char *shown = py_repr(w, strlen(w));
+            char *msg = str_printf("frontend entry must be an identifier, got %s", shown);
+            frontend_error_at("frontend-header-invalid", path, line, width, msg);
         }
-        *entry = words[2];
+        *entry = str_dup(w);
     } else {
         *entry = str_dup("frontend-parse");
     }
     Token tok = {0};
-    tok.lexeme = str_dup("frontend");
+    tok.lexeme = ct_strndup(line_start, body_len);
     tok.line = line;
     tok.column = 0;
     tok.src = text;
     tok.src_path = path;
-    tok.start = (int)(p - text);
-    tok.end = tok.start + 8;
+    tok.start = (int)(line_start - text);
+    tok.end = tok.start + (int)body_len;
     *at = tok;
     return true;
+}
+
+/* The implementation a header names is found nowhere: the Python
+ * compiler's report (the import's, after the frontend's line; no place). */
+static _Noreturn void frontend_impl_unavailable(const char *path, const char *dir, const char *impl, int line,
+                                                StrVec *include_dirs) {
+    const char *abs = diag_absolute(path);
+    char *shown = py_repr(impl, strlen(impl));
+    diag_force_where(NULL, 0, 0, 0);
+    fprintf(stderr, "[error] [frontend-implementation-unavailable] frontend implementation %s not found for %s:%d:1\n",
+            shown, abs, line);
+    fprintf(stderr, "[error+] cannot import '%s' from %s\n", impl, abs);
+    import_report_tried(dir, impl, include_dirs);
+    exit(1);
 }
 
 /* A unit for `path` read with impl/entry (selected at `at`). */
@@ -35796,7 +36443,7 @@ static size_t frontend_unit_add(const char *path, char *text, char *impl, char *
         g_fe_unit_cap = g_fe_unit_cap ? g_fe_unit_cap * 2 : 8;
         g_fe_units = (FrontendUnit *)xrealloc(g_fe_units, g_fe_unit_cap * sizeof(FrontendUnit));
     }
-    g_fe_units[g_fe_unit_len] = (FrontendUnit){str_dup(path), text, impl, entry, at};
+    g_fe_units[g_fe_unit_len] = (FrontendUnit){str_dup(path), text, impl, entry, at, 0};
     return g_fe_unit_len++;
 }
 
@@ -35869,12 +36516,8 @@ static char *frontend_marker(const char *content, const char *path, StrVec *incl
     if (!frontend_header(content, path, &impl, &entry, &at)) return NULL;
     char *dir = path_dirname(path[0] == '<' ? "." : path);
     char *resolved = resolve_import(dir, impl, include_dirs);
+    if (!resolved) frontend_impl_unavailable(path, dir, impl, at.line, include_dirs);
     free(dir);
-    if (!resolved) {
-        fprintf(stderr, "[error] [frontend-implementation-unavailable] frontend implementation '%s' not found for "
-                        "%s:%d\n", impl, path, at.line);
-        exit(1);
-    }
     char *text = str_dup(content);
     at.src = text;
     size_t index = frontend_unit_add(path, text, resolved, entry, at);
@@ -40780,6 +41423,20 @@ static const char *diag_absolute(const char *path) {
     return value;
 }
 
+static DiagWhere g_diag_forced;
+static bool g_diag_forced_set = false;
+
+static void diag_force_where(const char *path, int line, int column, int length) {
+    g_diag_forced = (DiagWhere){0};
+    if (path && column > 0) {
+        g_diag_forced.path = diag_absolute(path);
+        g_diag_forced.line = line;
+        g_diag_forced.column = column;
+        g_diag_forced.length = length > 0 ? length : 1;
+    }
+    g_diag_forced_set = true;
+}
+
 static DiagWhere diag_where_loc(SourceLocation *loc, int length) {
     DiagWhere w = {0};
     if (!loc) return w;
@@ -41401,9 +42058,19 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
         && strcmp(message + ml - 16, " during emission") == 0) {
         message[ml - 16] = 0;
     }
-    bool ct_error = category && (strcmp(category, "ct_execution_error") == 0 || strcmp(category, "ct_diagnostic") == 0);
+    /* (ct-diagnostic-error's, as ct-parser-error's, at the input the parser
+     * read, as the Python compiler's) */
+    bool raised_at_input = code && (strncmp(code, "ct-parser-", 10) == 0 || strcmp(code, "ct-diagnostic-raised") == 0);
+    bool ct_error = category && (strcmp(category, "ct_execution_error") == 0 || strcmp(category, "ct_diagnostic") == 0)
+                    && !raised_at_input;
     DiagWhere where = {0};
-    if (g_diag_at_set) {
+    bool forced = g_diag_forced_set;
+    if (forced) {
+        where = g_diag_forced;
+        g_diag_forced_set = false;
+        g_diag_at_set = false;
+        g_diag_line = 0;
+    } else if (g_diag_at_set) {
         where = diag_where_token(parser, &g_diag_at);
         where.to_end = g_diag_at.end > g_diag_at.start && g_diag_at.lexeme && !strcmp(g_diag_at.lexeme, "\"");
         if (g_diag_line > 0) {
@@ -41422,7 +42089,7 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
         g_diag_line = 0;
     } else if (g_in_emission && g_emit_loc) {
         where = diag_where_loc(g_emit_loc, 1);
-    } else if ((ct_error || (stack.len && !(code && strncmp(code, "ct-parser-", 10) == 0))) && g_ct_op_loc) {
+    } else if ((ct_error || (stack.len && !raised_at_input)) && g_ct_op_loc) {
         /* An error raised while compile-time code ran: at the call it made
          * (ct-parser-error points at the input instead). */
         where = diag_where_loc(g_ct_op_loc, 1);
@@ -41455,6 +42122,13 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
         }
     }
     for (size_t i = 0; i < inner.len; i++) VEC_PUSH(&all, inner.data[i]);
+    if (forced) {
+        /* (its message is all of it, as the Python compiler's) */
+        stack.len = 0;
+        notes.len = 0;
+        all.len = 0;
+        helps.len = 0;
+    }
     if (stack.len) {
         char *joined = str_dup("compile-time stack: ");
         size_t shown = 0;
@@ -41472,8 +42146,9 @@ static bool diag_report_text_body(Parser *parser, const char *text, const char *
         if (strncmp(notes.data[i], "raised by compile-time code at: ", 32) == 0) VEC_PUSH(&related, notes.data[i]);
         else VEC_PUSH(&all, notes.data[i]);
     }
-    if (g_in_emission && g_emit_word) {
-        VEC_PUSH(&all, str_printf("while emitting '%s'", g_emit_word));
+    if (forced) {
+    } else if (g_in_emission && g_emit_word) {
+        VEC_PUSH(&all, str_printf("while emitting '%s'", g_emit_inline ? g_emit_inline : g_emit_word));
     } else if (!(code && diag_code_from_tokenizer(code))) {
         diag_context_notes(parser, &all);
     }
@@ -41691,11 +42366,18 @@ static void parser_load_frontend(Parser *parser, const char *impl) {
             }
         }
     }
+    /* (its imports one level in, under the file that selected it, as the
+     * Python compiler walks them) */
+    int saved_depth = g_import_depth;
+    g_import_depth = 1;
     char *text = expand_imports(impl, g_l2_include_dirs, &visited, &spans, &lines);
+    g_import_depth = saved_depth;
     strmap_free(&visited);
+    /* (its lines are its files', the implementation's and its imports') */
+    text_spans_add(text, spans);
     Tokenizer tokenizer;
     tokenizer_init(&tokenizer, parser->reader, text);      /* text stays alive: the tokens point into it */
-    tokenizer.path = str_dup(impl);
+    /* (no path: as the source's tokens, each line's file is its span's) */
     TokenVec tokens;
     VEC_INIT(&tokens);
     Token tok;
@@ -41703,18 +42385,30 @@ static void parser_load_frontend(Parser *parser, const char *impl) {
     parser_subparse(parser, tokens);
 }
 
+/* The place of a unit's errors: its header's line (or, for a file without
+ * one, the import that gave it its frontend). */
+static void frontend_unit_where(FrontendUnit *unit) {
+    Token *h = &unit->header;
+    const char *lex = h->lexeme ? h->lexeme : "";
+    diag_force_where(h->src_path ? h->src_path : unit->path, h->line, h->column + 1, utf8_count(lex, strlen(lex)));
+}
+
 /* Runs the frontend of unit `index`: its tokens (and an end marker) are read
- * next. */
+ * next.  Its errors are the Python compiler's, at the unit's header. */
 static void parser_frontend_unit(Parser *parser, size_t index) {
     FrontendUnit *unit = &g_fe_units[index];
     parser_load_frontend(parser, unit->impl);
     unit = &g_fe_units[index];
     CompileTimeVM *vm = parser->ct_vm;
+    char *unit_abs = str_dup(diag_absolute(unit->path));
     Word *word = dictionary_lookup(parser->dictionary, unit->entry);
     if (!word || word->runtime_only) {
-        char *msg = str_printf("frontend entry point '%s' %s (implementation %s, selected at %s:%d)", unit->entry,
-                               word ? "is runtime-only" : "is not defined", unit->impl, unit->path,
-                               unit->header.line);
+        Token *h = &unit->header;
+        char *site = str_printf("%s:%d:%d", diag_absolute(h->src_path ? h->src_path : unit->path), h->line,
+                                h->column + 1);
+        char *msg = str_printf("frontend entry point '%s' %s (implementation %s, selected at %s)", unit->entry,
+                               word ? "is runtime-only" : "is not defined", diag_absolute(unit->impl), site);
+        frontend_unit_where(unit);
         frontend_error("frontend-entry-unavailable", msg);
     }
     size_t depth = vm->stack.len;
@@ -41722,18 +42416,28 @@ static void parser_frontend_unit(Parser *parser, size_t index) {
     ct_stack_push(&vm->stack, ct_make_str(unit->path));
     jmp_buf guard;
     jmp_buf *outer = g_l2_exit_guard;
+    /* (the entry's own error, written while it fails, is taken back: the
+     * frontend's names it) */
+    size_t mark = l2_capture_mark();
     if (setjmp(guard) == 0) {
         g_l2_exit_guard = &guard;
         ct_word_call(vm, word);
         g_l2_exit_guard = outer;
     } else {
         g_l2_exit_guard = outer;
-        char *msg = str_printf("frontend entry point '%s' failed on %s", unit->entry, unit->path);
+        char *inner = l2_capture_since(mark);
+        l2_capture_truncate(mark);
+        char *why = diag_first_message(inner);
+        g_diag_at_set = false;
+        g_diag_line = 0;
+        char *msg = str_printf("frontend entry point '%s' failed on %s: %s", unit->entry, unit_abs, why);
+        frontend_unit_where(unit);
         frontend_error("frontend-entry-failed", msg);
     }
     if (vm->stack.len != depth + 1 || vm->stack.data[depth].kind != CT_LIST) {
         char *msg = str_printf("frontend entry point '%s' must leave exactly one token list for %s, left %zu "
-                               "value(s)", unit->entry, unit->path, vm->stack.len - depth);
+                               "value(s)", unit->entry, unit_abs, vm->stack.len - depth);
+        frontend_unit_where(unit);
         frontend_error("frontend-invalid-result", msg);
     }
     CtList *result = vm->stack.data[depth].as.list;
@@ -41744,13 +42448,15 @@ static void parser_frontend_unit(Parser *parser, size_t index) {
         CtValue item = result->items.data[i];
         if (item.kind != CT_TOKEN) {
             char *msg = str_printf("frontend entry point '%s' returned a %s at index %zu for %s; expected tokens",
-                                   unit->entry, ct_kind_name(item.kind), i, unit->path);
+                                   unit->entry, ct_kind_name(item.kind), i, unit_abs);
+            frontend_unit_where(unit);
             frontend_error("frontend-invalid-result", msg);
         }
         Token t = token_derive(&item.as.token, item.as.token.lexeme, "frontend", unit->entry, &unit->header, NULL);
         t.canonical = true;
         VEC_PUSH(&out, t);
     }
+    free(unit_abs);
     Token end = token_copy_with(&unit->header, "\001frontend-end");
     VEC_PUSH(&out, end);
     if (parser->fe_len == parser->fe_cap) {
@@ -41794,6 +42500,16 @@ static void parser_frontend_import(Parser *parser, Token import_tok) {
         char *msg = str_printf("cannot read %s", resolved);
         frontend_error("import-unresolved", msg);
     }
+    /* (import.begin and import.end as it is read, one level past its
+     * importer's, as the Python compiler publishes them) */
+    int depth = current->depth + 1;
+    if (import_events_first(resolved)) {
+        int saved_depth = g_import_depth;
+        g_import_depth = depth;
+        import_event("import.begin", resolved);
+        import_event("import.end", resolved);
+        g_import_depth = saved_depth;
+    }
     char *impl = NULL, *entry = NULL;
     Token at;
     size_t index;
@@ -41812,6 +42528,7 @@ static void parser_frontend_import(Parser *parser, Token import_tok) {
         /* A file without a header uses the importing file's frontend. */
         index = frontend_unit_add(resolved, text, str_dup(current->impl), str_dup(current->entry), import_tok);
     }
+    g_fe_units[index].depth = depth;
     free(resolved);
     parser_frontend_unit(parser, index);
 }
@@ -42337,7 +43054,7 @@ static void parser_run_loop_body(Parser *parser) {
         /* A frontend's tokens are read as they are. */
         if (!token.canonical && !(parser->macro_body.active && parser->macro_body.quote_body)) {
             if (parser->rewrites && parser_try_rewrite(parser, 0)) continue;
-            if (parser->pack_len && parser_run_pack_hooks(parser, token)) continue;
+            if ((parser->pack_len || parser->token_hook) && parser_run_pack_hooks(parser, token)) continue;
             if (parser->rewrites && parser_try_rewrite(parser, 1)) continue;
         }
         if (parser->has_pending_priority) {
@@ -43391,8 +44108,13 @@ static QuotePart *quote_build_rep_parts(Token *toks, size_t from, size_t to, siz
         size_t n = strlen(lex);
         if (n && lex[n - 1] == '$' && lex[0] != '\\' && i + 1 < to && strcmp(toks[i + 1].lexeme, "(") == 0
                 && toks[i + 1].start == tok->end) {
-            fprintf(stderr, "[error] `$( expr )` cannot be used inside a `$( ... )*` repetition at %d:%d\n",
-                    tok->line, tok->column + 1);
+            /* (at its `$`, as the Python compiler's) */
+            g_diag_at = *tok;
+            g_diag_at_set = true;
+            g_error_token = *tok;
+            g_error_token_set = true;
+            fprintf(stderr, "[error] [syntax-splice-invalid] `$( expr )` cannot be used inside a `$( ... )*` repetition\n");
+            g_quote_parse_error = true;
             exit(1);
         }
         if (strcmp(lex, "\\`") == 0) {
@@ -44745,24 +45467,6 @@ static bool parser_builtin_word_shadowed(Parser *parser, const char *name) {
 }
 
 static void parser_handle_token(Parser *parser, Token token) {
-    if (parser->token_hook) {
-        Word *hook = dictionary_lookup(parser->dictionary, parser->token_hook);
-        if (!hook) {
-            fprintf(stderr, "[error] [token-hook-handler-invalid] unknown token hook '%s'\n", parser->token_hook);
-            exit(1);
-        }
-        ct_stack_push(&parser->ct_vm->stack, ct_make_token(token));
-        char *hook_name = str_dup(parser->token_hook);
-        parser_push_exp_ctx(parser, "token-hook", hook_name, token);
-        ct_word_call(parser->ct_vm, hook);
-        parser_pop_exp_ctx(parser);
-        free(hook_name);
-        CtValue handled = ct_stack_pop(&parser->ct_vm->stack);
-        if (ct_truthy(handled)) {
-            return;
-        }
-    }
-
     if (parser_builtin_word_shadowed(parser, token.lexeme)) goto word_reference;
 
     if (strcmp(token.lexeme, "const") == 0) {
@@ -46971,6 +47675,28 @@ static char *asm_optimize(const char *text) {
             strmap_init(&referenced);
             strmap_init(&alias);
             for (size_t i = 0; i < lines.len; i++) {
+                /* (a label a global, extern or static line names is one
+                 * outside code reaches: kept) */
+                const char *d = lines.data[i];
+                while (isspace((unsigned char)*d)) d++;
+                size_t dl = 0;
+                while (d[dl] && !isspace((unsigned char)d[dl])) dl++;
+                if ((dl == 6 && (!strncasecmp(d, "global", 6) || !strncasecmp(d, "extern", 6) || !strncasecmp(d, "static", 6)))
+                    && d[dl]) {
+                    const char *q = d + dl;
+                    while (*q) {
+                        while (*q == ',' || isspace((unsigned char)*q)) q++;
+                        if (*q == '$') q++;
+                        size_t l = 0;
+                        while (ao_label_char(q[l])) l++;
+                        if (l) {
+                            char *name = ct_strndup(q, l);
+                            if (ao_label_name(name, l)) strmap_set(&referenced, name, (void *)1);
+                            free(name);
+                        }
+                        while (*q && *q != ',') q++;
+                    }
+                }
                 AoInsn insn;
                 if (!ao_parse(lines.data[i], &insn)) continue;
                 for (int o = 0; o < insn.nops; o++) {
@@ -49695,6 +50421,10 @@ int l2_cli(int argc, char **argv) {
             output = argv[++i];
             continue;
         }
+        if (strncmp(arg, "-o", 2) == 0 && arg[2]) {   /* -oFILE, as argparse takes it */
+            output = arg + 2;
+            continue;
+        }
         if (strcmp(arg, "--backend") == 0 && i + 1 < argc) {
             backend_flag = argv[++i];
             if (strcmp(backend_flag, "nasm") && strcmp(backend_flag, "keystone") && strcmp(backend_flag, "native")) {
@@ -49919,8 +50649,19 @@ int l2_cli(int argc, char **argv) {
             continue;
         }
         if (strncmp(arg, "--dump-cfg=", 11) == 0) { dump_cfg = arg + 11; continue; }
-        if ((strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) && i + 1 < argc) {
-            verbose = atoi(argv[++i]);      /* l2c: level 1 reports build cache hits */
+        if (((strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0) && i + 1 < argc)
+            || (strncmp(arg, "-v", 2) == 0 && arg[2] && arg[1] != '-') || strncmp(arg, "--verbose=", 10) == 0) {
+            /* -v N, -vN, --verbose N or --verbose=N; l2c: level 1 reports
+             * build cache hits.  An integer, as argparse checks it. */
+            const char *value = arg[1] == '-' ? (arg[9] == '=' ? arg + 10 : argv[++i])
+                                              : (arg[2] ? arg + 2 : argv[++i]);
+            char *end = NULL;
+            long level = strtol(value, &end, 10);
+            if (!*value || *end) {
+                fprintf(stderr, "[error] argument -v/--verbose: invalid int value: '%s'\n", value);
+                return 2;
+            }
+            verbose = (int)level;
             continue;
         }
         if (strcmp(arg, "--events-stream") == 0 && i + 1 < argc) { events_stream = argv[++i]; continue; }
@@ -50012,6 +50753,20 @@ int l2_cli(int argc, char **argv) {
             continue;
         }
         if (arg[0] == '-') {
+            /* An option of a value given none: the Python compiler's report
+             * (argparse's), not an unknown option. */
+            static const char *const value_options[] = {
+                "-o", "-D", "-W", "-I", "--include", "-l", "-L", "-v", "--verbose", "--artifact", "--temp-dir",
+                "--backend", "--stack-size", "--rstack-size", "--hot-words", "--ct-break", "--ct-time-limit",
+                "--ct-memory-limit", "--max-expansions", "--ct-max-depth", "--explain", "--diagnostics-format",
+                "--error-limit", "--docs-query", "--macro-expansion-limit", "--ct-argv", "--events-stream",
+                "--events-filter", "--events-ring", NULL};
+            for (size_t k = 0; value_options[k]; k++) {
+                if (strcmp(arg, value_options[k]) != 0) continue;
+                bool verbose = strcmp(arg, "-v") == 0 || strcmp(arg, "--verbose") == 0;
+                fprintf(stderr, "[error] argument %s: expected one argument\n", verbose ? "-v/--verbose" : arg);
+                return 2;
+            }
             fprintf(stderr, "[error] unknown option: %s\n", arg);
             return 1;
         }
@@ -50250,9 +51005,11 @@ int l2_cli(int argc, char **argv) {
     }
 
     /* The build cache: not for runs (their output is the run's) or compiles
-     * whose by-products (events, previews) a cached assembly cannot give. */
+     * whose by-products (events, previews, --coverage's .covmap) a cached
+     * assembly cannot give. */
     bool use_cache = !no_cache && !leak_check && !ct_run_main && !events_stream && !macro_preview && !preview
-                     && !macro_profile && !source_embed && !dump_cfg && !check_references && !g_ct_break_words.len;
+                     && !macro_profile && !source_embed && !dump_cfg && !check_references && !g_ct_break_words.len
+                     && !emit_coverage;
     /* L2_CACHE_DIR: a cache shared between builds and checkouts (a CI
      * cache), as the Python compiler's. */
     const char *shared_cache = getenv("L2_CACHE_DIR");
@@ -50464,6 +51221,7 @@ int l2_cli(int argc, char **argv) {
 
     if (leak_check) {
         /* The program, built with CT on, runs traced (lk_run). */
+        emit_ct_run_main = true;
         Emission emission = emit_module(&parser, &dict, debug);
         char *asm_text = emission_snapshot(&emission);
         if (event_wanted("compile.end")) cli_compile_end(&vm, source_full, stem, strlen(asm_text));
@@ -50530,6 +51288,7 @@ int l2_cli(int argc, char **argv) {
     if (no_artifact && !use_cache && !emit_asm) {
         /* Compiled through emission as the Python compiler does: its checks run. */
         emit_library_mode = library;
+        emit_ct_run_main = ct_run_main || leak_check;
         Emission emission = cli_emit_module(&parser, &dict, debug);
         if (event_wanted("compile.end")) {
             char *text = emission_snapshot(&emission);
@@ -50555,6 +51314,7 @@ int l2_cli(int argc, char **argv) {
     }
 
     emit_library_mode = library;
+    emit_ct_run_main = ct_run_main || leak_check;
     emit_c_abi = c_abi;
     emit_module_name = stem;
     {

@@ -5,13 +5,17 @@ names, when it is set: l2s's build/libl2s.so has the same API)."""
 from __future__ import annotations
 
 import ctypes
+import sys
 import os
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = Path(os.environ.get("L2_LIB") or ROOT / "build" / "libl2.so")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+LIBRARY = l2_target.LIB_SO
 STATUS_OK = 0
 STATUS_ERROR = 1
 

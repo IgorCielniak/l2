@@ -28,7 +28,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 import eval_parity
 from eval_parity import meta_of, normalize, stdin_of
 
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 # Compiler flags that l2c takes (or that do not change a program).
 PASSED_FLAGS = {"--no-cache", "--artifact", "shared", "static", "obj", "--c-abi", "--source-embed", "--word-table",
                 "--no-dce", "-D", "TESTFLAG", "--check-rstack", "--leak-check"}
@@ -61,7 +64,7 @@ def link_args(source: Path, meta: dict, tmp: Path) -> list:
         subprocess.run(["ar", "rcs", str(archive), str(obj)], check=True, capture_output=True)
         args += ["-l", str(archive)]
     if meta.get("use_l2"):
-        args += ["-l", str(ROOT / "build" / "libl2.so"), "-l", "c"]
+        args += ["-l", str(l2_target.LIB_SO), "-l", "c"]
     return args
 
 
@@ -73,7 +76,8 @@ def check(source: Path, tmp_root: Path) -> tuple:
         return name, "skipped", reason
     meta = meta_of(source)
     tmp = Path(tempfile.mkdtemp(prefix="case-", dir=tmp_root))
-    exe = tmp / "prog"
+    # (named as test.py names it: a program may print its own name)
+    exe = tmp / source.stem
     caller = meta.get("external_caller")
     flags = [a for a in meta.get("compile_args", []) if a != "--no-cache"]
     out = tmp / meta["binary"] if caller else exe
@@ -96,7 +100,8 @@ def check(source: Path, tmp_root: Path) -> tuple:
                                 capture_output=True, text=True, errors="replace")
         if linked.returncode != 0:
             return name, "differ", (linked.stderr.strip().splitlines() or ["caller build failed"])[0][:160]
-    env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT / "build"))
+    # (the test's environment too, as test.py runs it)
+    env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT / "build"), **{k: str(v) for k, v in meta.get("env", {}).items()})
     try:
         run = subprocess.run([str(exe), *meta.get("args", [])], cwd=ROOT, capture_output=True, text=True,
                              errors="replace", timeout=60, input=stdin_of(source, meta), env=env)
@@ -124,8 +129,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("tests", nargs="*")
     args = parser.parse_args()
-    if not L2C.exists():
-        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+    if not l2_target.require(L2C):
+        print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     same, differ, skipped = compare(args.tests)
     unexpected = [d for d in differ if d[0] not in KNOWN_DIFFERENCES]

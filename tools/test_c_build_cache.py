@@ -2,7 +2,8 @@
 """main.c's compiler (build/l2c) keeps the Python compiler's build cache and
 incremental steps:
 
-* The whole assembly of a compile is kept in <temp>/.l2cache/l2c.  It is
+* The whole assembly of a compile is kept in <temp>/.l2cache/l2c (l2s's
+  in .l2cache/l2s).  It is
   used again only for the same options (-D, -I, code generation switches),
   while every file the compile read is unchanged (an edit that keeps the size
   and modification time counts) and no file was created where an import
@@ -22,12 +23,16 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 SOURCE = """import stdlib.sl
 import helper.sl
@@ -40,7 +45,7 @@ word main msg 0 end
 """
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class CBuildCacheTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory(prefix="l2c-cache-")
@@ -163,7 +168,7 @@ class CBuildCacheTests(unittest.TestCase):
     def test_no_cache_and_clean(self) -> None:
         self.build()
         self.assertFalse(self.hit(self.build("--no-cache")))
-        self.assertTrue((self.temp / ".l2cache" / "l2c").is_dir())
+        self.assertTrue((self.temp / ".l2cache" / l2_target.NAME).is_dir())
         proc = subprocess.run([str(L2C), "--clean", "--temp-dir", str(self.temp)], capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f"[info] removed {self.temp}", proc.stdout)
@@ -173,11 +178,13 @@ class CBuildCacheTests(unittest.TestCase):
 
     def test_unchanged_build_skips_nasm_and_the_linker(self) -> None:
         self.build()
-        obj = self.temp / "prog.o"
-        before = (obj.stat().st_mtime_ns, self.exe.stat().st_mtime_ns)
+        # (the object nasm writes: l2s's own assembler makes the executable
+        # without one)
+        made = [p for p in (self.temp / "prog.o", self.exe) if p.exists()]
+        before = [p.stat().st_mtime_ns for p in made]
         proc = self.build("--no-cache")      # compiles again: the same assembly
         self.assertIn("is up to date", proc.stdout)
-        self.assertEqual((obj.stat().st_mtime_ns, self.exe.stat().st_mtime_ns), before)
+        self.assertEqual([p.stat().st_mtime_ns for p in made], before)
         self.exe.unlink()
         self.assertIn("[info] built", self.build().stdout)
 

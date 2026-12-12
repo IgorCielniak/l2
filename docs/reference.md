@@ -194,7 +194,7 @@ end
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
 | `word ... end compile-only` | the word runs only at compile time; a call from runtime code is an error (`emission-compile-only-word`) |
-| `word ... end runtime-only` (or `runtime`) | the word cannot run at compile time (`ct-runtime-only-target`) |
+| `word ... end runtime-only` (or `runtime`) | the word cannot run at compile time (`ct-runtime-only-target`), nor in the `main` that `--ct-run-main`, `--script` and `--leak-check` run at compile time |
 | `compile-time NAME` | runs the already defined word NAME now, in the compile-time VM; inside a definition it also compiles a call to NAME |
 | `priority N` | the next definition's priority |
 

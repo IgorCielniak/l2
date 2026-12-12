@@ -14,19 +14,20 @@ mkdir -p "$gen"
 printf 'word l2s-root-dir "%s/" end\n' "$root" > "$gen/l2s_root.sl"
 # (l2s's diagnostics on stderr, but for the notes that the stdlib's exit is
 # below the library's own, which libl2s.sl defines to end an eval, not l2s,
-# and that l2s's env-value is below the library's, which a C host's getenv
-# answers)
+# and that l2s's env-value and envp are below the library's, which a C
+# host's getenv and environ answer)
 quiet='[note] word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate'
 quiet2='[note] word env-value: using priority 1 over 0'
+quiet3='[note] word envp: using priority 1 over 0'
 build() {
     local err status=0
     exec 3>&1
     err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" "$@" 2>&1 1>&3) || status=$?
     exec 3>&-
-    if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" >&2 || true; fi
+    if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" >&2 || true; fi
     return $status
 }
 # (--library-dce: the words the C and L2 entry points reach, not l2s's
 # command line)
 build --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
-build --artifact shared -l c --library-dce -o "$out/libl2s.so"
+build --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"

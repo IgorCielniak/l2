@@ -29,6 +29,9 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 
@@ -54,7 +57,7 @@ def word_asm(compiler: str, source: Path, disabled: str, tmp: Path) -> Optional[
     if compiler == "python":
         cmd = [sys.executable, str(ROOT / "main.py"), "--no-daemon"]
     elif compiler == "l2c":
-        cmd = [str(ROOT / "build" / "l2c")]
+        cmd = [str(l2_target.L2C)]
     else:
         cmd = [str(Path(compiler).resolve())]
     cmd += [str(source), "--no-cache", "--emit-asm", "-o", str(out), "--temp-dir", str(tmp / key),
@@ -105,8 +108,8 @@ def main(argv: Sequence[str]) -> int:
         return 2
     programs = golden_programs()
     compilers = ["python", "l2c"] if args.compiler == "both" else [args.compiler]
-    if "l2c" in compilers and not (ROOT / "build" / "l2c").exists():
-        print("build/l2c is missing (make l2c)")
+    if "l2c" in compilers and not l2_target.require(l2_target.L2C):
+        print(f"{l2_target.L2C} is missing (make l2c)")
         return 2
     failed = False
     with tempfile.TemporaryDirectory(prefix="l2-mutation-", dir=ROOT / "build") as tmp:

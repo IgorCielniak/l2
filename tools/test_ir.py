@@ -46,7 +46,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = Path(os.environ.get("L2C", str(ROOT / "build" / "l2c"))).resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 BINARY = ["+", "-", "*", "band", "bor", "bxor", "==", "!=", "<", ">", "<=", ">=", "min", "max"]
 UNARY = ["neg", "bnot", "inc", "dec", "not", "abs"]
@@ -556,7 +559,7 @@ def check(count: int, seed: int) -> tuple:
     return failures, compiled
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built")
+@l2_target.built(L2C)
 class IrTests(unittest.TestCase):
     def test_random_words(self) -> None:
         count = 150

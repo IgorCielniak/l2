@@ -21,7 +21,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 PREVIEW_SOURCE = """
 import stdlib.sl
@@ -60,7 +63,7 @@ def _paths(python: str, c: str) -> str:
     return "\n".join(out) + ("\n" if c.endswith("\n") else "")
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class CPreviewTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory(prefix="l2c-preview-")

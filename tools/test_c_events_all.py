@@ -10,10 +10,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class AllEventsParityTests(unittest.TestCase):
     def test_all_programs(self) -> None:
         proc = subprocess.run([sys.executable, str(ROOT / "tools" / "c_events_parity.py"), "--all"],

@@ -19,6 +19,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 sys.path.insert(0, str(ROOT))
 
 import l2_main
@@ -860,7 +863,7 @@ def c_outputs(snippets: dict, tmp: Path) -> dict:
     host.write_text("\n".join(lines) + "\n", encoding="utf-8")
     exe = tmp / "host"
     subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(host), "-o", str(exe),
-                    "-l", str(ROOT / "build" / "libl2.so")], check=True, capture_output=True, cwd=ROOT)
+                    "-l", str(l2_target.LIB_SO)], check=True, capture_output=True, cwd=ROOT)
     env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT / "build"))
     result = subprocess.run([str(exe)], capture_output=True, text=True, env=env, cwd=ROOT)
     outputs = {}
@@ -874,7 +877,7 @@ def c_outputs(snippets: dict, tmp: Path) -> dict:
     return outputs
 
 
-@unittest.skipUnless((ROOT / "build" / "libl2.so").exists(), "build/libl2.so not built (tools/build_l2_lib.sh)")
+@l2_target.built(l2_target.LIB_SO)
 class CVmParityTests(unittest.TestCase):
     def test_compile_time_only_words_match(self) -> None:
         # main.c's l2_ct_only_words is the set of its built-ins the Python
@@ -901,7 +904,7 @@ class CVmParityTests(unittest.TestCase):
             host.write_text(source, encoding="utf-8")
             exe = Path(tmp) / "host"
             subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(host), "-o", str(exe),
-                            "-l", str(ROOT / "build" / "libl2.a"), "-l", "c"], check=True, capture_output=True,
+                            "-l", str(l2_target.LIB_A), "-l", "c"], check=True, capture_output=True,
                            cwd=ROOT)
             result = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(result.stdout, "1\n1\n0\n")

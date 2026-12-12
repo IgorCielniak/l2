@@ -11,14 +11,17 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 FLAG_SETS = ["", "--debug", "--artifact shared --c-abi", "--source-embed", "-O0", "-O2", "--fast-build", "--check-rstack", "--align",
              "--crash-handler --stack-guard --check-dstack", "--stack-size 131072 --rstack-size 8192", "--pie",
              "--libc"]
 
 
-@unittest.skipUnless(L2C.exists(), "build/l2c is not built (tools/build_l2_lib.sh)")
+@l2_target.built(L2C)
 class AsmParityTests(unittest.TestCase):
     def test_identical(self) -> None:
         for flags in FLAG_SETS:

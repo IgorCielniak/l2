@@ -30,7 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-L2C = ROOT / "build" / "l2c"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
+L2C = l2_target.L2C
 
 KNOWN_DIFFERENCES: dict = {
 }
@@ -130,8 +133,8 @@ def compare() -> tuple:
 
 
 def main() -> int:
-    if not L2C.exists():
-        print("build/l2c is not built (tools/build_l2_lib.sh)", file=sys.stderr)
+    if not l2_target.require(L2C):
+        print(f"{L2C} is not built (tools/build_l2_lib.sh)", file=sys.stderr)
         return 2
     agree, total, differ = compare()
     unexpected = {t: v for t, v in differ.items() if t not in KNOWN_DIFFERENCES}

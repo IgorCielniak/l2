@@ -1,0 +1,8 @@
+error[definition-argument-invalid]: ct-definition-clone-by-name: 'one two' is not a valid definition name
+  --> ct_definition_name_invalid.sl:5:31
+    |
+  5 | word setup "helper" "one two" ct-definition-clone-by-name drop drop end
+    |                               ^
+    | = note: compile-time stack: setup -> ct-definition-clone-by-name
+
+1 error(s) emitted

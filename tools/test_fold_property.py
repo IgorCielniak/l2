@@ -25,6 +25,9 @@ from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2_target  # noqa: E402
+
 sys.path.insert(0, str(ROOT / "tools"))
 
 from golden_asm import golden_word_asm  # noqa: E402
@@ -174,7 +177,7 @@ def build_and_run(compiler: str, source: Path, flags: List[str], tmp: Path) -> T
     exe = tmp / tag
     asm = tmp / f"{tag}.asm"
     cmd = ([sys.executable, str(ROOT / "main.py"), "--no-daemon"] if compiler == "python"
-           else [str(ROOT / "build" / "l2c")])
+           else [str(l2_target.L2C)])
     base = [str(source), "--no-cache", "--temp-dir", str(tmp / f"t{tag}"), *flags]
     if "--ct-run-main" in flags:
         env = dict(os.environ, L2_CT_RUN_VM="1")
@@ -206,8 +209,8 @@ def main(argv: Sequence[str]) -> int:
     cases = [gen.expr(args.depth) for _ in range(args.count)]
     expected = [value for _, value in cases]
     compilers = ["python", "l2c"] if args.compiler == "both" else [args.compiler]
-    if "l2c" in compilers and not (ROOT / "build" / "l2c").exists():
-        print("build/l2c is missing (make l2c)")
+    if "l2c" in compilers and not l2_target.require(l2_target.L2C):
+        print(f"{l2_target.L2C} is missing (make l2c)")
         return 2
     failures = 0
     (ROOT / "build").mkdir(exist_ok=True)

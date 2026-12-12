@@ -255,6 +255,7 @@ typedef struct { bool is_str; RtMatchClause *clauses; size_t n; } RtMatchPlan;
 static int emit_inline_ops;
 static bool emit_tail_calls;
 static bool emit_no_string_dedup;
+static bool emit_ct_run_main;
 static AsmDefinition *g_builtin_syscall_def;
 
 /* the C library, as l2s gives it */

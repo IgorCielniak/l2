@@ -593,6 +593,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ### Fixes
 
+- `tools/gen_l2s_ssa.py` translates main.c's SSA form again: l2c's refusal of a
+  runtime-only word under `--ct-run-main` read a setting the translator's C world
+  lacked. l2s now sets it and marks its words runtime-only for the form, as l2c does.
 - A program `eval_program` runs (in a child process) ends when the process that called
   it ends. Before, killing the caller left the child running: three timed-out
   `tools/eval_parity.py` runs left six of them spinning for hours. eval_parity.py also

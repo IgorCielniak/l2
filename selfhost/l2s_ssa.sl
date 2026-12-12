@@ -1627,6 +1627,7 @@ word c-dictionary_lookup
                 w @ Word.immediate + f @ 1 band 0 != !
                 w @ Word.compile_only + f @ 4 band 0 != !
                 w @ Word.noinline + f @ 0x40000000 band 0 != !
+                w @ Word.runtime_only + f @ 2048 band 0 != !
                 e @ extern? if
                     e @ 40 + @
                     with sig in
@@ -1878,6 +1879,7 @@ word ssa-setup
     emit_inline_ops rc-inline-ops !
     emit_tail_calls opt-leak @ not !
     emit_no_string_dedup opt-nodedup @ !
+    emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
     g_ir_report opt-irrep @ !
     g_ir_dump opt-irdump @ !

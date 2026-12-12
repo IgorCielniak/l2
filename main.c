@@ -23558,6 +23558,11 @@ static bool ir_scaled(IrBuilder *b, int v, int *i, int *s) {
 
 /* Loads and stores take their address arithmetic into the instruction:
  * base + index * (1, 2, 4, 8) + a 32-bit displacement. */
+/* A load's or store's label when it reads a `with` local's slot (at rsp
+ * plus its displacement): a label of no symbol, so it aliases only the
+ * frame's slots it meets. */
+static const char g_ir_frame_label[] = "(frame)";
+
 static void ir_fold_addresses(IrBuilder *b) {
     int *uses = ir_use_counts(b);
     /* the uses of each value as an address (a load's or store's a) */
@@ -23670,6 +23675,15 @@ static void ir_fold_addresses(IrBuilder *b) {
             const char *label = NULL;
             if (base >= 0 && index < 0 && b->values.data[base].kind == IRK_ADDR) {
                 label = b->values.data[base].label;
+                if (--uses[base] == 0) ir_kill(b, base);
+                base = -1;
+            }
+            /* a `with` local's slot: [rsp + its offset + disp] (rsp is the
+             * same all through the body), not its address made and kept */
+            if (base >= 0 && b->values.data[base].kind == IRK_FRAME
+                && sc_imm32(disp + 8 * b->values.data[base].k)) {
+                label = g_ir_frame_label;
+                disp += 8 * b->values.data[base].k;
                 if (--uses[base] == 0) ir_kill(b, base);
                 base = -1;
             }
@@ -25159,6 +25173,19 @@ static void ir_emit_frame_start(IrLower *L);
  * [rel label + disp], the base and index put in the scratch registers given
  * when they are not in registers. */
 static char *ir_address(IrLower *L, IrValue *val, const char *base_scratch, const char *index_scratch) {
+    if (val->label == g_ir_frame_label) {
+        const char *index = val->c >= 0 ? ir_get(L, val->c, index_scratch) : NULL;
+        char text[160];
+        size_t n = (size_t)snprintf(text, sizeof text, "[rsp");
+        if (index) {
+            n += (size_t)snprintf(text + n, sizeof text - n, " + %s", index);
+            if (val->scale != 1) n += (size_t)snprintf(text + n, sizeof text - n, " * %d", val->scale);
+        }
+        if (val->disp) n += (size_t)snprintf(text + n, sizeof text - n, " %c %lld", val->disp < 0 ? '-' : '+',
+                                              (long long)(val->disp < 0 ? -val->disp : val->disp));
+        snprintf(text + n, sizeof text - n, "]");
+        return str_dup(text);
+    }
     if (val->label && val->a < 0 && val->c < 0) {
         if (!val->disp) return str_printf("[rel %s]", val->label);
         return str_printf("[rel %s %c %lld]", val->label, val->disp < 0 ? '-' : '+',
@@ -45547,67 +45574,84 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
 #undef LAY_PUSH
     free(targeted);
     /* A pass reads a label's address from this pass once it has passed the
-     * label, else from the last pass: one array (lab) holds both. A pass
-     * repeats the last one up to the first entry where that one changed an
-     * address or a jump's size, or up to an earlier jump to a label at or
-     * after that entry (whose address it may have changed), so it starts
-     * there (start), with the address the entry had (eaddr). reach[x] is the
-     * first jump entry to a label at entry x or after. */
+     * label, else from the last pass: one array (lab) holds both. The
+     * entries are in blocks of LAY_BLOCK; a block a pass reaches at the
+     * address the last one did (baddr) whose jumps read no label that
+     * changed in the last pass or so far in this one (dirty: the last pass
+     * one changed in) does what it did then, and is passed over: a change
+     * is mostly made up for at the next align, so most of a large program
+     * is (refs: the blocks whose jumps read each label). */
+    enum { LAY_BLOCK = 64 };
+    size_t nblocks = (nents + LAY_BLOCK - 1) / LAY_BLOCK;
     int64_t *lab = (int64_t *)calloc(nslots + 1, sizeof(int64_t));
     bool *seen = (bool *)calloc(nslots + 1, sizeof(bool));     /* (pass 1: the labels passed) */
-    size_t *lab_ent = (size_t *)calloc(nslots + 1, sizeof(size_t));
-    size_t *reach = (size_t *)malloc((nents + 1) * sizeof(size_t));
-    int64_t *eaddr = (int64_t *)malloc((nents + 1) * sizeof(int64_t));
+    int64_t *baddr = (int64_t *)calloc(nblocks + 1, sizeof(int64_t));
+    int *dirty = (int *)calloc(nblocks + 1, sizeof(int));
     unsigned char *jsize = (unsigned char *)calloc(njumps + 1, 1);
-    for (size_t k = 0; k < nents; k++) if (ents[k].type == LAY_LABEL) lab_ent[ents[k].a] = k;
-    for (size_t k = 0; k <= nents; k++) reach[k] = nents;
-    for (size_t k = 0; k < nents; k++) {
-        if (ents[k].type != LAY_JUMP) continue;
-        size_t t = lab_ent[ents[k].a];
-        if (k < reach[t]) reach[t] = k;
+    size_t *ref_at = (size_t *)calloc(nslots + 2, sizeof(size_t));
+    size_t *refs = (size_t *)malloc((njumps + 1) * sizeof(size_t));
+    for (size_t k = 0; k < nents; k++) if (ents[k].type == LAY_JUMP) ref_at[ents[k].a + 1]++;
+    for (size_t s = 0; s < nslots; s++) ref_at[s + 1] += ref_at[s];
+    {
+        size_t *fill = (size_t *)malloc((nslots + 1) * sizeof(size_t));
+        memcpy(fill, ref_at, (nslots + 1) * sizeof(size_t));
+        for (size_t k = 0; k < nents; k++) {
+            if (ents[k].type != LAY_JUMP) continue;
+            size_t sl = (size_t)ents[k].a, blk = k / LAY_BLOCK;
+            if (fill[sl] > ref_at[sl] && refs[fill[sl] - 1] == blk) continue;
+            refs[fill[sl]++] = blk;
+        }
+        /* (the unused tail of a label's run of refs: a block past the end) */
+        for (size_t sl = 0; sl < nslots; sl++) for (size_t r = fill[sl]; r < ref_at[sl + 1]; r++) refs[r] = nblocks;
+        free(fill);
     }
-    for (size_t k = nents; k-- > 0;) if (reach[k + 1] < reach[k]) reach[k] = reach[k + 1];
     bool settled = false;
-    size_t start = 0;
     for (int pass = 1; pass < 20000 && !settled; pass++) {
-        int64_t addr = start ? eaddr[start] : text_addr;
-        size_t first = nents;                  /* the first entry this pass changed */
-        for (size_t k = start; k < nents; k++) {
-            LayEnt *e = &ents[k];
-            eaddr[k] = addr;
-            switch (e->type) {
-            case LAY_RUN:
-                addr += pass == 1 ? e->b : e->a;
-                break;
-            case LAY_LABEL:
-                if (lab[e->a] != addr) {
-                    lab[e->a] = addr;
-                    if (first == nents) first = k;
-                }
-                seen[e->a] = true;
-                break;
-            case LAY_ALIGN:
-                addr = (addr + e->a - 1) & ~(int64_t)(e->a - 1);
-                break;
-            default: {
-                int64_t s = e->a;
-                int size = 2;                          /* not seen yet: optimistic */
-                if (pass > 1 || seen[s]) {
-                    int64_t rel = lab[s] + e->disp - (addr + 2);
-                    if (rel < -128 || rel > 127) size = e->long_size;
-                }
-                if (jsize[e->b] != size) {
-                    jsize[e->b] = (unsigned char)size;
-                    if (first == nents) first = k;
-                }
-                addr += size;
-                break;
+        int64_t addr = text_addr;
+        bool changed = pass == 1;
+        for (size_t blk = 0; blk < nblocks; blk++) {
+            if (pass >= 3 && addr == baddr[blk] && dirty[blk] < pass - 1) {
+                addr = baddr[blk + 1];
+                continue;
             }
+            baddr[blk] = addr;
+            size_t end = (blk + 1) * LAY_BLOCK < nents ? (blk + 1) * LAY_BLOCK : nents;
+            for (size_t k = blk * LAY_BLOCK; k < end; k++) {
+                LayEnt *e = &ents[k];
+                switch (e->type) {
+                case LAY_RUN:
+                    addr += pass == 1 ? e->b : e->a;
+                    break;
+                case LAY_LABEL:
+                    if (lab[e->a] != addr) {
+                        lab[e->a] = addr;
+                        changed = true;
+                        for (size_t r = ref_at[e->a]; r < ref_at[e->a + 1]; r++) dirty[refs[r]] = pass;
+                    }
+                    seen[e->a] = true;
+                    break;
+                case LAY_ALIGN:
+                    addr = (addr + e->a - 1) & ~(int64_t)(e->a - 1);
+                    break;
+                default: {
+                    int64_t s = e->a;
+                    int size = 2;                          /* not seen yet: optimistic */
+                    if (pass > 1 || seen[s]) {
+                        int64_t rel = lab[s] + e->disp - (addr + 2);
+                        if (rel < -128 || rel > 127) size = e->long_size;
+                    }
+                    if (jsize[e->b] != size) {
+                        jsize[e->b] = (unsigned char)size;
+                        changed = true;
+                    }
+                    addr += size;
+                    break;
+                }
+                }
             }
         }
-        if (pass == 1) first = 0;              /* (pass 2's runs have their final sizes) */
-        settled = first == nents;
-        start = reach[first] < first ? reach[first] : first;
+        baddr[nblocks] = addr;
+        settled = !changed;
     }
     if (!settled) own_asm_fail("the layout does not settle");
     for (size_t j = 0; j < njumps; j++) {
@@ -45621,9 +45665,10 @@ static void asm_nasm_jump_sizes(AsmModule *mod, int64_t *sizes, AsmSizeFn size_o
     free(slot);
     free(lab);
     free(seen);
-    free(lab_ent);
-    free(reach);
-    free(eaddr);
+    free(baddr);
+    free(dirty);
+    free(ref_at);
+    free(refs);
     free(jsize);
     strmap_free_keys(&defined_at);
     free(is_jump);

@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3 reads and writes a `with` local kept in the frame as `[rsp + n]`, not through its
+  address made in a register first (l2s's -O3 assembly is 35,000 lines shorter). l2s's
+  jump-sizing passes go over 16-byte entries in an assembly loop with the labels'
+  addresses in one array, and `has-text?` scans for the first byte before comparing.
+  l2c's passes skip a block of entries reached at the same address as in the last pass
+  whose jumps read no label that changed. l2s compiles itself in 10.0 s instead of 11.2 s.
 - The stdlib's `memmove` copies up to 32 bytes with a few loads and stores, and up to 256
   bytes that a forward copy may make in cells, instead of `rep movsb` (slow to start on
   CPUs without fast short `rep movsb`). l2s's heap for its translated C keeps freed blocks

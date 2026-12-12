@@ -28307,17 +28307,44 @@ inline :asm asm-data-base { mov rax, [rel l2s_vars + 0x33a0]
 inline word asm-data-size 0x40000000 end
 
 #has-text? [*, addr, n, sa | sn] -> [* | flag]
-# The text has sa sn in it.
-word has-text?
-    with a n sa sn in
-        n @ sn @ - 1 + 0 max for
-            a @ n @ sn @ - 1 + r@ - + sn @ sa @ sn @ s= if
-                1 ret
-            end
-        end
-        0
-    end
-end
+# The text has sa sn in it (a scan for its first byte, then the rest
+# compared: the assembly is searched so, and a compare at each place,
+# slow to start, made that a part of a large program's build).
+:asm has-text? {
+    mov r9, [r12]
+    mov r8, [r12 + 8]
+    mov rcx, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 24
+    xor eax, eax
+    test r9, r9
+    jle .yes
+    sub rcx, r9
+    jl .done
+    movzx edx, byte [r8]
+.scan:
+    cmp [rsi], dl
+    jne .next
+    mov r10d, 1
+.rest:
+    cmp r10, r9
+    jae .yes
+    movzx r11d, byte [rsi + r10]
+    cmp r11b, [r8 + r10]
+    jne .next
+    inc r10
+    jmp .rest
+.next:
+    inc rsi
+    dec rcx
+    jns .scan
+    jmp .done
+.yes:
+    mov eax, 1
+.done:
+    mov [r12], rax
+}
+;
 
 #text-find [*, addr, n, sub-addr | sub-n] -> [* | index]
 # Where the text first has the other in it (-1: nowhere).
@@ -57738,6 +57765,182 @@ inline :asm oa-npass { lea rax, [rel l2s_vars + 0x1cc0]
     sub r12, 8
     mov [r12], rax
 } ;     # the layout's passes
+inline :asm oa-lents { lea rax, [rel l2s_vars + 0x38c8]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the entries of the passes after the first (oa-lent)
+inline :asm oa-llab { lea rax, [rel l2s_vars + 0x38e0]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the labels' addresses by id in those passes
+
+#oa-lent [*, head | val] -> [*]
+# An entry of the layout's passes after the first, two cells: head's low
+# byte 1 a run of bytes (val: their count), 2 a jump to a label of .text
+# whose size the passes choose (head: its long size << 8, its size << 16,
+# its label's id << 32; val: its displacement), 3 a label (head: its id
+# << 32), 4 an align (val: its amount).
+word oa-lent
+    with h v in
+        oa-lents 16 oa-room
+        oa-lents @ oa-lents 8 + @ +
+        dup h @ ! 8 + v @ !
+        oa-lents 8 + dup @ 16 + !
+    end
+end
+
+#oa-lay-jump? [* | item] -> [* | flag]
+# The item is a jump to a label of .text whose size the passes choose.
+word oa-lay-jump?
+    dup @ 0xff band 2 == if
+        dup 24 + @ 0x20000 band 0 != swap 8 + @ oa-sym@ 32 + @ 1 == and
+    else
+        drop 0
+    end
+end
+
+#oa-lay-ents [*] -> [*]
+# The entries the layout's passes after the first go over (what is between
+# two labels, aligns or such jumps is one run, at its size after the first
+# pass: a jump to a label not of .text is short in every pass, one of fixed
+# size that size), and the labels' addresses by id (oa-llab).
+word oa-lay-ents
+    oa-lents 8 + 0 !
+    oa-items @ dup oa-items 8 + @ + 0
+    with it ie run in
+        while it @ ie @ < do
+            it @ @ 0xff band
+            dup 1 == if run run @ it @ 16 + @ + ! end
+            dup 5 == if run run @ it @ 8 + @ + ! end
+            dup 2 == if
+                it @ oa-lay-jump? if
+                    run @ if 1 run @ oa-lent run 0 ! end
+                    it @ 24 + @
+                    dup 0xff band if 6 else 5 end 8 shl
+                    swap 8 shr 0xff band 16 shl bor
+                    it @ 8 + @ 32 shl bor 2 bor
+                    it @ 16 + @ oa-lent
+                else
+                    run run @ it @ 24 + @ 8 shr 0xff band + !
+                end
+            end
+            dup 3 == if
+                run @ if 1 run @ oa-lent run 0 ! end
+                it @ 8 + @ 32 shl 3 bor 0 oa-lent
+            end
+            dup 4 == if
+                run @ if 1 run @ oa-lent run 0 ! end
+                4 it @ 8 + @ oa-lent
+            end
+            drop
+            it it @ 32 + !
+        end
+        run @ if 1 run @ oa-lent end
+    end
+    oa-syms 8 + @ 64 /
+    with n in
+        oa-llab 8 + 0 !
+        oa-llab n @ 8 * oa-room
+        n @ for
+            oa-llab @ n @ r@ - 8 * + oa-syms @ n @ r@ - 64 * + 40 + @ !
+        end
+    end
+end
+
+#oa-lay-back [*] -> [*]
+# The passes' labels' addresses and jumps' sizes put back in the symbols
+# and the items.
+word oa-lay-back
+    oa-syms 8 + @ 64 /
+    with n in
+        n @ for
+            oa-syms @ n @ r@ - 64 * + 40 + oa-llab @ n @ r@ - 8 * + @ !
+        end
+    end
+    oa-items @ dup oa-items 8 + @ + oa-lents @
+    with it ie en in
+        while it @ ie @ < do
+            it @ oa-lay-jump? if
+                while en @ @ 0xff band 2 != do en en @ 16 + ! end
+                it @ 24 + @
+                dup 0xff band swap 0x30000 band bor en @ @ 16 shr 0xff band 8 shl bor
+                it @ 24 + swap !
+                en en @ 16 + !
+            end
+            it it @ 32 + !
+        end
+    end
+end
+
+#oa-lay-pass [*, en, ee, lab | addr] -> [*, addr' | changed]
+# A pass over the entries from en to ee (lab: the labels' addresses by
+# id), .text from addr: where it ends, and whether a label's address or a
+# jump's size changed.
+:asm oa-lay-pass {
+    mov rax, [r12]
+    mov r11, [r12 + 8]
+    mov rdx, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 16
+    xor r8d, r8d
+.next:
+    cmp rsi, rdx
+    jae .end
+    mov rcx, [rsi]
+    cmp cl, 1
+    jne .not_run
+    add rax, [rsi + 8]
+    add rsi, 16
+    jmp .next
+.not_run:
+    cmp cl, 3
+    jne .not_label
+    mov r9, rcx
+    shr r9, 32
+    cmp [r11 + r9*8], rax
+    je .label_same
+    mov [r11 + r9*8], rax
+    mov r8d, 1
+.label_same:
+    add rsi, 16
+    jmp .next
+.not_label:
+    cmp cl, 4
+    jne .jump
+    mov r9, [rsi + 8]
+    lea rax, [rax + r9 - 1]
+    neg r9
+    and rax, r9
+    add rsi, 16
+    jmp .next
+.jump:
+    mov r9, rcx
+    shr r9, 32
+    mov r9, [r11 + r9*8]
+    add r9, [rsi + 8]
+    sub r9, rax
+    add r9, 126
+    mov r10d, 2
+    cmp r9, 255
+    jbe .sized
+    mov r10, rcx
+    shr r10, 8
+    and r10d, 0xff
+.sized:
+    movzx edi, byte [rsi + 2]
+    cmp edi, r10d
+    je .jump_same
+    mov [rsi + 2], r10b
+    mov r8d, 1
+.jump_same:
+    add rax, r10
+    add rsi, 16
+    jmp .next
+.end:
+    mov [r12 + 8], rax
+    mov [r12], r8
+}
+;
 
 #oa-layout [*] -> [*]
 # The jumps of .text sized as NASM's passes size them: in the first, in
@@ -57789,54 +57992,52 @@ word oa-layout
             it it @ 32 + !
         end
     end
-    1
+    # the first pass, over the items
+    oa-items @ dup oa-items 8 + @ + oa-taddr @
+    with it ie addr in
+        while it @ ie @ < do
+            it @ @
+            with c0 in
+                c0 @ 0xff band
+                dup 1 == if addr @ it @ 16 + @ + c0 @ 8 shr + addr swap ! end
+                dup 3 == if it @ 8 + @ oa-sym@ 40 + addr @ ! end
+                dup 2 == if
+                    it @ 24 + @
+                    with c in
+                        c @ 8 shr 0xff band
+                        c @ 0x20000 band if
+                            drop 2
+                            it @ 8 + @ oa-sym@
+                            with e in
+                                e @ 32 + @ 1 == e @ 40 + @ 0 >= and if
+                                    e @ 40 + @ it @ 16 + @ + addr @ 2 + - oa-fits8 not if
+                                        drop c @ 0xff band if 6 else 5 end
+                                    end
+                                end
+                            end
+                            dup c @ 8 shr 0xff band != if
+                                it @ 24 + c @ 0xff band c @ 0x30000 band bor 2 pick 8 shl bor !
+                            end
+                        end
+                        addr @ + addr swap !
+                    end
+                end
+                dup 4 == if addr addr @ it @ 8 + @ 1 - + it @ 8 + @ neg band ! end
+                dup 5 == if addr addr @ it @ 8 + @ + ! end
+                drop
+            end
+            it it @ 32 + !
+        end
+    end
+    # the later passes, over the entries (oa-lay-ents) until one changes nothing
+    oa-lay-ents
+    2
     with pass in
         begin
             pass @ 20000 >= if "the layout does not settle" oa-fail ret end
-            oa-items @ dup oa-items 8 + @ + oa-taddr @ 0
-            with it ie addr ch in
-                while it @ ie @ < do
-                    it @ @
-                    with c0 in
-                        c0 @ 0xff band
-                        dup 1 == if
-                            addr @ it @ 16 + @ + pass @ 1 == if c0 @ 8 shr + end addr swap !
-                        end
-                        dup 3 == if
-                            it @ 8 + @ oa-sym@ 40 +
-                            dup @ addr @ != if ch 1 ! end
-                            addr @ !
-                        end
-                        dup 2 == if
-                            it @ 24 + @
-                            with c in
-                                c @ 8 shr 0xff band
-                                c @ 0x20000 band if
-                                    drop 2
-                                    it @ 8 + @ oa-sym@
-                                    with e in
-                                        e @ 32 + @ 1 == e @ 40 + @ 0 >= and if
-                                            e @ 40 + @ it @ 16 + @ + addr @ 2 + - oa-fits8 not if
-                                                drop c @ 0xff band if 6 else 5 end
-                                            end
-                                        end
-                                    end
-                                    dup c @ 8 shr 0xff band != if
-                                        ch 1 !
-                                        it @ 24 + c @ 0xff band c @ 0x30000 band bor 2 pick 8 shl bor !
-                                    end
-                                end
-                                addr @ + addr swap !
-                            end
-                        end
-                        dup 4 == if addr addr @ it @ 8 + @ 1 - + it @ 8 + @ neg band ! end
-                        dup 5 == if addr addr @ it @ 8 + @ + ! end
-                        drop
-                    end
-                    it it @ 32 + !
-                end
-                pass @ 1 > ch @ not and if oa-tend addr @ ! oa-npass pass @ ! ret end
-            end
+            oa-lents @ dup oa-lents 8 + @ + oa-llab @ oa-taddr @ oa-lay-pass
+            not if oa-tend swap ! oa-npass pass @ ! oa-lay-back ret end
+            drop
             pass pass @ 1 + !
         again
     end

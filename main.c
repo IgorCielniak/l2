@@ -17706,9 +17706,32 @@ static bool ir_frames_same(const IrState *a, const IrState *c) {
     return true;
 }
 
+/* The largest values array a freed builder had: the next builder's (a
+ * word's values grown from 8 again, by copies, each time otherwise). */
+static IrValue *g_ir_spare_values;
+static size_t g_ir_spare_cap;
+
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
-    IrValue v = {kind, b->cur, x, y, k, NULL, -1, 1, 0, NULL, {0}, 0, NULL, 0, 0, NULL, false};
-    VEC_PUSH(&b->values, v);
+    /* (made in place: l2s copies a struct with memmove) */
+    if (!b->values.cap && g_ir_spare_values) {
+        b->values.data = g_ir_spare_values;
+        b->values.cap = g_ir_spare_cap;
+        g_ir_spare_values = NULL;
+        g_ir_spare_cap = 0;
+    }
+    if (b->values.len + 1 > b->values.cap) {
+        b->values.cap = b->values.cap ? b->values.cap * 2 : 8;
+        b->values.data = xrealloc(b->values.data, b->values.cap * sizeof(IrValue));
+    }
+    IrValue *v = &b->values.data[b->values.len++];
+    memset(v, 0, sizeof *v);
+    v->kind = kind;
+    v->block = b->cur;
+    v->a = x;
+    v->b = y;
+    v->k = k;
+    v->c = -1;
+    v->scale = 1;
     return (int)b->values.len - 1;
 }
 
@@ -20603,8 +20626,9 @@ static void ir_gvn_keep_loads(IrBuilder *b, int *repl, IrValue *store, int64_t o
     int64_t ssz = store->kind == IRK_STORE ? 8 : 1;
     size_t n = *len;
     for (size_t j = 0; j + 1 < n; j += 2) {
-        IrKey e = (*table)[j];
-        if (e.epoch != old || (e.kind != IRK_LOAD && e.kind != IRK_LOADB) || e.c >= 0) continue;
+        const IrKey *ej = &(*table)[j];
+        if (ej->epoch != old || (ej->kind != IRK_LOAD && ej->kind != IRK_LOADB) || ej->c >= 0) continue;
+        IrKey e = *ej;
         int64_t lo;
         if (ir_addr_base(b, repl, e.a, &lo) != sb) continue;
         lo += e.disp;
@@ -24240,18 +24264,11 @@ static void ir_intervals(IrLower *L) {
                 IrEdge *edge = e ? &blk->else_e : &blk->then_e;
                 if (blk->term == IRT_RET || blk->term == IRT_NONE || (e && blk->term != IRT_BRANCH) || edge->target < 0)
                     continue;
-                IrBlock *t = &b->blocks[edge->target];
+                /* (the target's own parameters are not live into it: its
+                 * defs hold them, so its live_in does not) */
                 uint64_t *tin = live_in + (size_t)edge->target * words;
-                uint64_t *tparams = defs + (size_t)edge->target * words;
-                (void)t;
                 for (int w = 0; w < words; w++) {
-                    /* the target's own parameters are not live into it */
                     uint64_t add = tin[w];
-                    for (size_t pi = 0; pi < b->blocks[edge->target].params.len; pi++) {
-                        int p = b->blocks[edge->target].params.data[pi];
-                        if ((p >> 6) == w) add &= ~((uint64_t)1 << (p & 63));
-                    }
-                    (void)tparams;
                     if ((out[w] | add) != out[w]) {
                         out[w] |= add;
                         changed = true;
@@ -26623,6 +26640,13 @@ static void ir_builder_free(IrBuilder *b) {
     free(b->blocks);
     b->blocks = NULL;
     b->nblocks = b->capblocks = 0;
+    if (b->values.cap > g_ir_spare_cap) {
+        free(g_ir_spare_values);
+        g_ir_spare_values = b->values.data;
+        g_ir_spare_cap = b->values.cap;
+        b->values.data = NULL;
+        b->values.len = b->values.cap = 0;
+    }
     VEC_FREE(&b->values);
     VEC_FREE(&b->order);
     VEC_FREE(&b->entry);

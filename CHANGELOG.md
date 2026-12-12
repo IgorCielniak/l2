@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s's translated SSA code no longer copies a value or a table entry with `memmove`
+  where it can write or test it in place, keeps the largest freed array of values for the
+  next word instead of growing each from 8, and seeds a function's locals with literal
+  zeros (stored in their frame slots by -O3) instead of a loop. Liveness no longer masks
+  a target's parameters out of what flows into a block (its live-in never holds them).
+  l2s compiles itself about 8% faster; l2c's output is the same.
 - The jump-sizing passes of both compilers' assemblers skip a block of entries that a pass
   reaches moved by a multiple of its largest align, when every label its jumps read moved
   by as much: a jump grown across a large align moves all of .text after it, so most of a

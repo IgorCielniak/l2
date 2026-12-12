@@ -570,11 +570,11 @@ class Fn:
         names = params_names + locals_
         if names:
             if locals_:
+                # (zeros written out, not a loop: -O3 knows them, and puts
+                # each in its slot of the frame)
                 n = len(locals_)
-                if n <= 10:
-                    out.append("    " + " ".join(["0"] * n))
-                else:
-                    out.append("    %d for 0 end" % n)
+                for at in range(0, n, 16):
+                    out.append("    " + " ".join(["0"] * min(16, n - at)))
             out.append("    with %s in" % " ".join(names))
             if self.agg:
                 out.append("        cstk @ fp__ over ! %d + cstk swap !" % self.agg)

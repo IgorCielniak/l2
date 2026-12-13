@@ -5,7 +5,8 @@ import json.sl
 # (\uXXXX and surrogate pairs to UTF-8), integers at the cell's limits and
 # numbers kept as text, lookups (chained, missing), building and replacing,
 # errors with their message, offset, line and column, the nesting limit,
-# and a larger document.  Every tree is freed (the leak check sees it).
+# trees in arenas, and a larger document.  Every tree is freed (the leak
+# check sees it).
 
 #sp [*] -> [*]
 word sp 32 putc end
@@ -100,6 +101,25 @@ word main
     dup emit_puts
     dup json_len puti cr                                        # 4
     json_free
+
+    # ── a parsed tree, changed: what it grows comes from its arena ──
+    "{\"a\": [1, 2], \"s\": \"str\"}" json_parse
+    dup "a" json_get 3 json_new_int json_push 4 json_new_int json_push 5 json_new_int json_push drop
+    "s" "x" json_new_str json_set                               # replaces a node of the arena
+    "new" json_new_object "k" 1 json_new_int json_set json_set  # heap nodes in it
+    dup emit_puts
+    json_free
+
+    # ── into an arena of the caller's ──
+    4096 arena_new_heap
+    dup arena_mark
+    over "[1, {\"a\": \"b\"}" json_parse_in puti sp             # 0: an error
+    over arena_mark == puti sp                                  # 1: the arena as it was
+    dup "[1, {\"a\": \"bc\"}]" json_parse_in
+    "q" json_new_str json_push                                  # a heap node in it
+    dup emit_puts
+    json_free                                                   # frees the heap node only
+    arena_free
 
     # ── errors ──
     "" rt

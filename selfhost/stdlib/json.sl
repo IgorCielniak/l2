@@ -35,16 +35,35 @@
 # everything below it.  json_emit writes compact JSON to a strbuf.sl
 # buffer.
 #
-# Node layout (32 bytes):
-#   [node + 0]   type
+# A parsed array or object lives in an arena.sl arena of its own, taking
+# its memory from the heap a chunk at a time, which json_free of the root
+# gives back at once.  Its nodes are not freed one by one: json_free of
+# one of them, or json_set replacing one, frees only what it holds from
+# the heap (nodes built with json_new_* and added to it); the rest goes
+# with the root.  Such a tree can be read, built on and changed as any
+# other; what it grows (items, keys) comes from its arena.
+#
+# json_parse_in parses into an arena of the caller's: the whole tree then
+# goes with arena_reset or arena_free (json_free on it frees only what
+# was added to it from the heap).
+#
+#   65536 arena_new
+#   dup "[1, 2, 3]" json_parse_in ...  arena_reset ...  arena_free
+#
+# Node layout (32 bytes, more for a string's or number's text):
+#   [node + 0]   type, + 256 for a node in an arena, + 512 for the root
+#                owning it
 #   [node + 8]   bool or int value; string or number text; items address
 #   [node + 16]  text length; number of items
 #   [node + 24]  items capacity
+#   [node + 32]  the text of a string or a number (when it is the node's
+#                own); an array's or object's arena (when in one)
 # Array items are node addresses; object items are 24 bytes: key address,
 # key length, value node.
 
 import stdlib.sl
 import hma.sl
+import arena.sl
 import strbuf.sl
 
 const JSON_NULL 0
@@ -91,6 +110,20 @@ word __json_node
     end
 end
 
+#__json_text_node [*, type, addr | len] -> [* | node]
+# A string or number node from the heap holding a copy of the bytes (in
+# the node's own memory).
+word __json_text_node
+    with t p k in
+        k @ 33 + halloc
+        dup t @ !
+        dup 8 + over 32 + !
+        dup 16 + k @ !
+        dup 24 + 0 !
+        dup 32 + p @ k @ memcpy + 0 c!
+    end
+end
+
 #__json_copy [*, addr | len] -> [* | copy]
 # A NUL-terminated copy of the bytes.
 word __json_copy
@@ -103,7 +136,7 @@ end
 #json_type [* | node] -> [* | type]
 # The node's type, -1 for 0.
 word json_type
-    dup 0 == if drop -1 else @ end
+    dup 0 == if drop -1 else @ 255 band end
 end
 
 #json_int [* | node] -> [* | n]
@@ -142,7 +175,7 @@ word json_at
         i @ 0 < i @ n @ json_len >= or if
             0
         else
-            n @ @ JSON_ARRAY == if
+            n @ json_type JSON_ARRAY == if
                 n @ 8 + @ i @ 8 * + @
             else
                 n @ 8 + @ i @ 24 * + 16 + @
@@ -191,31 +224,38 @@ word json_get
 end
 
 #json_free [* | node] -> [*]
-# Frees a node and everything it holds (0 is ignored).
+# Frees a node and everything it holds (0 is ignored); of a node in an
+# arena, only what it holds from the heap.
 word json_free
     dup 0 == if
         drop
     else
-        with n in
-            n @ @ match
-                [JSON_STRING | JSON_NUMBER] => n @ 8 + @ hfree
+        dup @ 256 band 0 == swap
+        with own n in
+            n @ json_type match
+                [JSON_STRING | JSON_NUMBER] =>
+                    own @ n @ 8 + @ n @ 32 + != and if n @ 8 + @ hfree end
                 [JSON_ARRAY] =>
-                    0 while dup n @ 16 + @ < do
-                        n @ 8 + @ over 8 * + @ json_free
-                        1 +
-                    end drop
-                    n @ 8 + @ hfree
+                    n @ 8 + @ dup n @ 16 + @ 8 * + with it e in
+                        while it @ e @ < do
+                            it @ @ json_free
+                            it it @ 8 + !
+                        end
+                    end
+                    own @ if n @ 8 + @ hfree end
                 [JSON_OBJECT] =>
-                    0 while dup n @ 16 + @ < do
-                        n @ 8 + @ over 24 * +
-                        dup @ hfree
-                        16 + @ json_free
-                        1 +
-                    end drop
-                    n @ 8 + @ hfree
+                    n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
+                        while it @ e @ < do
+                            own @ if it @ @ hfree end
+                            it @ 16 + @ json_free
+                            it it @ 24 + !
+                        end
+                    end
+                    own @ if n @ 8 + @ hfree end
                 [_] =>
             end
-            n @ hfree
+            own @ if n @ hfree end
+            n @ @ 512 band if n @ 32 + @ arena_free end
         end
     end
 end
@@ -238,8 +278,7 @@ word json_new_int JSON_INT swap __json_node end
 #json_new_str [*, addr | len] -> [* | node]
 # A string node holding a copy of the bytes.
 word json_new_str
-    dup >r __json_copy JSON_STRING swap __json_node
-    dup 16 + r> !
+    JSON_STRING -rot __json_text_node
 end
 
 #json_new_array [*] -> [* | node]
@@ -251,13 +290,19 @@ word json_new_array JSON_ARRAY 0 __json_node end
 word json_new_object JSON_OBJECT 0 __json_node end
 
 #__json_reserve [*, node | item_size] -> [*]
-# Room for one more item.
+# Room for one more item (from the node's arena, for a node in one).
 word __json_reserve
     with n sz in
         n @ 16 + @ n @ 24 + @ == if
             n @ 24 + @ 2 * 4 max
             dup n @ 24 + swap !
-            n @ 8 + dup @ rot sz @ * hrealloc !
+            n @ @ 256 band if
+                sz @ * n @ 32 + @ swap arena_alloc
+                dup n @ 8 + @ n @ 16 + @ sz @ * memcpy 2drop
+                n @ 8 + swap !
+            else
+                n @ 8 + dup @ rot sz @ * hrealloc !
+            end
         end
     end
 end
@@ -295,7 +340,10 @@ word json_set
         dup 0 != if
             16 + dup @ json_free v @ !
         else
-            drop o @ p @ k @ __json_copy k @ v @ __json_add_member
+            drop
+            o @
+            o @ @ 256 band if o @ 32 + @ p @ k @ arena_strdup drop else p @ k @ __json_copy end
+            k @ v @ __json_add_member
         end
         o @
     end
@@ -303,11 +351,100 @@ end
 
 # ── Parsing ───────────────────────────────────────────────────
 #
-# Parser state (56 bytes):
+# Parser state (88 bytes, then the first 512 bytes of the item stack):
 #   [ps + 0]   input start      [ps + 8]   input end
 #   [ps + 16]  position         [ps + 24]  error message address (0: none)
 #   [ps + 32]  message length   [ps + 40]  error position
-#   [ps + 48]  nesting depth
+#   [ps + 48]  nesting depth    [ps + 56]  the arena (0: the heap)
+#   [ps + 64]  item stack       [ps + 72]  its size in bytes
+#   [ps + 80]  its capacity
+# The items of the arrays and objects being parsed are kept on the item
+# stack, each one's moved to memory of the exact size when it closes.
+
+#__json_alloc [*, ps | size] -> [* | addr]
+# Memory from the parse's arena, or the heap.
+word __json_alloc
+    over 56 + @ dup 0 == if drop nip halloc else swap arena_alloc nip end
+end
+
+#__json_pfree [*, ps | addr] -> [*]
+# Gives back memory of __json_alloc (memory from an arena goes with it).
+word __json_pfree
+    swap 56 + @ 0 == if hfree else drop end
+end
+
+#__json_new [*, ps, extra, type | value] -> [* | node]
+# A node of the parse's (extra bytes more, after its 32), value in its
+# first value cell, with no text length or items; an array or object in
+# an arena keeps the arena.
+word __json_new
+    with ps x t v in
+        ps @ 56 + @ if t @ 256 bor else t @ end
+        ps @ x @ 32 +
+        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if 8 + end
+        __json_alloc
+        dup rot !
+        dup 8 + v @ !
+        dup 16 + 0 !
+        dup 24 + 0 !
+        t @ JSON_ARRAY >= ps @ 56 + @ 0 != and if dup 32 + ps @ 56 + @ ! end
+    end
+end
+
+#__json_sgrow [* | ps] -> [*]
+# Doubles the item stack.
+word __json_sgrow
+    with ps in
+        ps @ 80 + @ 2 * halloc
+        dup ps @ 64 + @ ps @ 72 + @ memcpy 2drop
+        ps @ 64 + @ ps @ 88 + != if ps @ 64 + @ hfree end
+        ps @ 64 + swap !
+        ps @ 80 + dup @ 2 * !
+    end
+end
+
+#__json_spush [*, ps | cell] -> [*]
+# Pushes a cell on the item stack.
+word __json_spush
+    over 72 + @ 2 pick 80 + @ == if over __json_sgrow end
+    over dup 64 + @ swap 72 + @ + swap !
+    72 + dup @ 8 + !
+end
+
+#__json_close [*, ps, start, type | item_size] -> [* | node]
+# An array or object node holding the items on the item stack from start
+# (a size it had), which it then leaves.
+word __json_close
+    with ps start t isz in
+        ps @ 72 + @ start @ - with bytes in
+            ps @ 0 t @ 0 __json_new
+            bytes @ 0 > if
+                ps @ bytes @ __json_alloc
+                dup ps @ 64 + @ start @ + bytes @ memcpy 2drop
+                over 8 + swap !
+            end
+            dup 16 + bytes @ isz @ 8 == if 3 shr else isz @ / end !
+            dup 24 + over 16 + @ !
+            ps @ 72 + start @ !
+        end
+    end
+end
+
+#__json_drop_items [*, ps, start | item_size] -> [*]
+# Frees the items on the item stack from start, which it then leaves.
+word __json_drop_items
+    with ps start isz in
+        ps @ 56 + @ 0 == if
+            ps @ 64 + @ start @ + ps @ 64 + @ ps @ 72 + @ + with it e in
+                while it @ e @ < do
+                    isz @ 24 == if it @ @ hfree it @ 16 + @ else it @ @ end json_free
+                    it it @ isz @ + !
+                end
+            end
+        end
+        ps @ 72 + start @ !
+    end
+end
 
 #__json_peek [* | ps] -> [* | byte]
 # The byte at the position, -1 at the end.
@@ -368,7 +505,7 @@ word __json_literal
         end
         if
             ps @ 16 + dup @ k @ + !
-            t @ v @ __json_node
+            ps @ 0 t @ v @ __json_new
         else
             ps @ "invalid literal" __json_fail 0
         end
@@ -459,14 +596,34 @@ word __json_number
                 start @ ps @ 16 + @ over -
                 kind @ if 2dup __json_text_int else 0 0 end
                 if
-                    nip nip JSON_INT swap __json_node
+                    nip nip ps @ 0 JSON_INT 3 pick __json_new nip
                 else
                     # not an integer that fits: keep the text
-                    drop dup >r __json_copy JSON_NUMBER swap __json_node
-                    dup 16 + r> !
+                    drop with p k in
+                        ps @ k @ 1 + JSON_NUMBER 0 __json_new
+                        dup 32 + p @ k @ memcpy + 0 c!
+                        dup 8 + over 32 + !
+                        dup 16 + k @ !
+                    end
                 end
             end
         end
+    end
+end
+
+#__json_plain? [* | c] -> [* | flag]
+# 1 for a byte a string can hold as it is.
+word __json_plain? dup 32 >= over 34 != and swap 92 != and end
+
+#__json_plain_len [*, addr | len] -> [* | n]
+# The number of bytes from addr (len at most) before a quote, a backslash
+# or a control character.
+word __json_plain_len
+    over swap over + with p e in
+        while p @ e @ < if p @ c@ __json_plain? else 0 end do
+            p p @ 1 + !
+        end
+        p @ swap -
     end
 end
 
@@ -476,6 +633,7 @@ end
 word __json_string_end
     dup 16 + @ swap 8 + @ with q e in
         begin
+            q @ e @ q @ - __json_plain_len q @ + q swap !
             q @ e @ >= if 0 break end
             q @ c@ dup 34 == if drop q @ break end
             92 == if q q @ 1 + ! end
@@ -602,44 +760,56 @@ end
 # Decodes the string body from the position up to end (its closing
 # quote) into buf; the decoded length, or -1 on error.
 word __json_decode
-    0 0 with ps e buf d c in
-        d buf @ !
-        begin
-            ps @ 16 + @ e @ >= if d @ buf @ - break end
-            ps @ __json_peek c swap !
-            c @ 32 < if ps @ "control character in string" __json_fail -1 break end
-            c @ 92 == if
-                ps @ __json_advance
-                ps @ __json_escape
-                dup 0 < if break end
-                d @ swap __json_put_utf8 d swap !
-            else
-                d @ c @ c!
-                d d @ 1 + !
-                ps @ __json_advance
-            end
-        again
+    with ps e buf in
+        buf @ with d in
+            begin
+                # a run of bytes as they are
+                ps @ 16 + @ dup e @ over - __json_plain_len
+                d @ rot 2 pick memcpy 2drop
+                dup d @ + d swap !
+                ps @ 16 + dup @ rot + !
+                ps @ 16 + @ e @ >= if d @ buf @ - break end
+                ps @ __json_peek 92 == if
+                    ps @ __json_advance
+                    ps @ __json_escape
+                    dup 0 < if break end
+                    d @ swap __json_put_utf8 d swap !
+                else
+                    ps @ "control character in string" __json_fail -1 break
+                end
+            again
+        end
     end
 end
 
-#__json_read_string [* | ps] -> [*, addr | len]
-# Reads the string whose opening quote is at the position into a new
-# NUL-terminated buffer; 0 0 on error.
-word __json_read_string
+#__json_string_start [* | ps] -> [* | end]
+# Moves past the opening quote at the position; the address of the
+# closing one, or 0 (and an error) when the string is not closed.
+word __json_string_start
+    dup __json_advance
+    dup __json_string_end
+    dup 0 == if
+        drop dup 16 + over 8 + @ !
+        "unterminated string" __json_fail 0
+    else
+        nip
+    end
+end
+
+#__json_read_key [* | ps] -> [*, addr | len]
+# Reads the string whose opening quote is at the position into new
+# NUL-terminated memory of the parse's; 0 0 on error.
+word __json_read_key
     with ps in
-        ps @ __json_advance
-        ps @ __json_string_end
+        ps @ __json_string_start
         dup 0 == if
-            drop
-            ps @ 16 + ps @ 8 + @ !
-            ps @ "unterminated string" __json_fail
-            0 0
+            drop 0 0
         else
-            dup ps @ 16 + @ - 1 + halloc
+            ps @ over ps @ 16 + @ - 1 + __json_alloc
             with e buf in
                 ps @ e @ buf @ __json_decode
                 dup 0 < if
-                    drop buf @ hfree 0 0
+                    drop ps @ buf @ __json_pfree 0 0
                 else
                     buf @ over + 0 c!
                     ps @ __json_advance
@@ -652,13 +822,25 @@ end
 
 #__json_string_node [* | ps] -> [* | node]
 # Parses the string at the position into a JSON_STRING node holding its
-# decoded, NUL-terminated copy; 0 on error.
+# decoded, NUL-terminated text; 0 on error.
 word __json_string_node
-    __json_read_string
-    over 0 == if
-        2drop 0
-    else
-        >r JSON_STRING swap __json_node dup 16 + r> !
+    with ps in
+        ps @ __json_string_start
+        dup 0 != if
+            ps @ over ps @ 16 + @ - 1 + JSON_STRING 0 __json_new
+            with e n in
+                ps @ e @ n @ 32 + __json_decode
+                dup 0 < if
+                    drop ps @ n @ __json_pfree 0
+                else
+                    n @ 8 + n @ 32 + !
+                    n @ 16 + over !
+                    n @ 32 + + 0 c!
+                    ps @ __json_advance
+                    n @
+                end
+            end
+        end
     end
 end
 
@@ -684,23 +866,27 @@ word __json_array
     with ps in
         ps @ __json_advance
         ps @ __json_enter if
-            json_new_array with arr in
+            ps @ 72 + @ with start in
                 ps @ __json_skip_ws
                 ps @ __json_peek 93 == if
-                    ps @ __json_advance
-                    arr @
+                    ps @ __json_advance 1
                 else
                     begin
                         ps @ __json_value
-                        dup 0 == if drop arr @ json_free 0 break end
-                        arr @ swap json_push drop
+                        dup 0 == if break end
+                        ps @ swap __json_spush
                         ps @ __json_skip_ws
                         ps @ __json_peek
                         dup 44 == if drop ps @ __json_advance continue end
-                        93 == if ps @ __json_advance arr @ break end
+                        93 == if ps @ __json_advance 1 break end
                         ps @ "expected ',' or ']'" __json_fail
-                        arr @ json_free 0 break
+                        0 break
                     again
+                end
+                if
+                    ps @ start @ JSON_ARRAY 8 __json_close
+                else
+                    ps @ start @ 8 __json_drop_items 0
                 end
             end
         else
@@ -717,37 +903,45 @@ word __json_object
     with ps in
         ps @ __json_advance
         ps @ __json_enter if
-            json_new_object with obj in
+            ps @ 72 + @ with start in
                 ps @ __json_skip_ws
                 ps @ __json_peek 125 == if
-                    ps @ __json_advance
-                    obj @
+                    ps @ __json_advance 1
                 else
                     begin
                         ps @ __json_skip_ws
                         ps @ __json_peek 34 != if
                             ps @ "expected a string key" __json_fail
-                            obj @ json_free 0 break
+                            0 break
                         end
-                        ps @ __json_read_string
-                        over 0 == if 2drop obj @ json_free 0 break end
+                        ps @ __json_read_key
+                        over 0 == if 2drop 0 break end
                         ps @ __json_skip_ws
                         ps @ __json_peek 58 != if
-                            drop hfree
+                            drop ps @ swap __json_pfree
                             ps @ "expected ':'" __json_fail
-                            obj @ json_free 0 break
+                            0 break
                         end
                         ps @ __json_advance
                         ps @ __json_value
-                        dup 0 == if drop drop hfree obj @ json_free 0 break end
-                        with ka kl v in obj @ ka @ kl @ v @ __json_add_member end
+                        dup 0 == if drop drop ps @ swap __json_pfree 0 break end
+                        with ka kl v in
+                            ps @ ka @ __json_spush
+                            ps @ kl @ __json_spush
+                            ps @ v @ __json_spush
+                        end
                         ps @ __json_skip_ws
                         ps @ __json_peek
                         dup 44 == if drop ps @ __json_advance continue end
-                        125 == if ps @ __json_advance obj @ break end
+                        125 == if ps @ __json_advance 1 break end
                         ps @ "expected ',' or '}'" __json_fail
-                        obj @ json_free 0 break
+                        0 break
                     again
+                end
+                if
+                    ps @ start @ JSON_OBJECT 24 __json_close
+                else
+                    ps @ start @ 24 __json_drop_items 0
                 end
             end
         else
@@ -805,28 +999,81 @@ word __json_report
     end
 end
 
+#__json_heap_copy [* | node] -> [* | node]
+# A copy from the heap of a scalar node.
+word __json_heap_copy
+    dup json_type dup JSON_STRING == over JSON_NUMBER == or if
+        swap json_str __json_text_node
+    else
+        swap 8 + @ __json_node
+    end
+end
+
+#__json_parse [*, arena, addr | len] -> [* | node]
+# Parses JSON text into the arena (0: one of its own); the root node, or 0
+# when the text is not valid JSON (see json_error).
+word __json_parse
+    0 with ar p k own in
+        ar @ 0 == if
+            # a chunk for about the whole tree
+            k @ 4 * 256 + 1048576 min arena_new_heap ar swap !
+            own 1 !
+        end
+        600 halloc with ps in
+            ps @ 88 memzero
+            ps @ p @ !
+            ps @ 8 + p @ k @ + !
+            ps @ 16 + p @ !
+            ps @ 56 + ar @ !
+            ps @ 64 + ps @ 88 + !
+            ps @ 80 + 512 !
+            ar @ arena_mark
+            with mark in
+                ps @ __json_value
+                dup 0 != if
+                    ps @ __json_skip_ws
+                    ps @ 16 + @ ps @ 8 + @ < if
+                        ps @ "unexpected data after the value" __json_fail
+                        drop 0
+                    end
+                end
+                own @ if
+                    # an array or object root takes the arena; a scalar
+                    # is copied to the heap
+                    dup 0 == if
+                        ar @ arena_free
+                    else
+                        dup json_type JSON_ARRAY >= if
+                            dup dup @ 512 bor !
+                        else
+                            __json_heap_copy ar @ arena_free
+                        end
+                    end
+                else
+                    # a failed parse's memory back to the arena
+                    dup 0 == if ar @ mark @ arena_release end
+                end
+            end
+            ps @ __json_report
+            ps @ 64 + @ ps @ 88 + != if ps @ 64 + @ hfree end
+            ps @ hfree
+        end
+    end
+end
+
 #json_parse [*, addr | len] -> [* | node]
 # Parses JSON text; the root node, or 0 when the text is not valid JSON
 # (see json_error).
 word json_parse
-    with p k in
-        56 halloc with ps in
-            ps @ 56 memzero
-            ps @ p @ !
-            ps @ 8 + p @ k @ + !
-            ps @ 16 + p @ !
-            ps @ __json_value
-            dup 0 != if
-                ps @ __json_skip_ws
-                ps @ 16 + @ ps @ 8 + @ < if
-                    ps @ "unexpected data after the value" __json_fail
-                    json_free 0
-                end
-            end
-            ps @ __json_report
-            ps @ hfree
-        end
-    end
+    0 -rot __json_parse
+end
+
+#json_parse_in [*, arena, addr | len] -> [* | node]
+# Parses JSON text into an arena.sl arena (see above); the root node, or 0
+# when the text is not valid JSON (see json_error), the arena then as it
+# was.
+word json_parse_in
+    __json_parse
 end
 
 #json_error [*] -> [*, addr | len]
@@ -848,45 +1095,35 @@ word json_error_line __json_err 8 + @ __json_err 16 + @ end
 # The lowercase hex digit for v, 0 to 15.
 word __json_hexdigit dup 10 < if 48 + else 87 + end end
 
-#__json_plain? [* | c] -> [* | flag]
-# 1 for a byte a string can hold as it is.
-word __json_plain? dup 32 >= over 34 != and swap 92 != and end
-
 #__json_emit_string [*, sb, addr | len] -> [* | sb]
 # Appends the bytes as a quoted JSON string.
 word __json_emit_string
-    0 with sb p k i in
+    with sb p k in
         sb @ 34 strbuf_append_char drop
-        while i @ k @ < do
+        begin
             # a run of bytes that need no escape
-            i @
-            begin
-                dup k @ >= if break end
-                p @ over + c@ __json_plain? not if break end
-                1 +
-            again
-            dup i @ > if
-                sb @ p @ i @ + 2 pick i @ - strbuf_append drop
+            p @ k @ __json_plain_len
+            dup 0 > if sb @ p @ 2 pick strbuf_append drop end
+            dup p @ + p swap !
+            k @ swap - k swap !
+            k @ 0 == if break end
+            sb @ p @ c@ match
+                [34] => "\\\"" strbuf_append
+                [92] => "\\\\" strbuf_append
+                [10] => "\\n" strbuf_append
+                [13] => "\\r" strbuf_append
+                [9] => "\\t" strbuf_append
+                [8] => "\\b" strbuf_append
+                [12] => "\\f" strbuf_append
+                [_] =>
+                    "\\u00" strbuf_append
+                    p @ c@ 4 shr __json_hexdigit strbuf_append_char
+                    p @ c@ 15 band __json_hexdigit strbuf_append_char
             end
-            i swap !
-            i @ k @ < if
-                sb @ p @ i @ + c@ match
-                    [34] => "\\\"" strbuf_append
-                    [92] => "\\\\" strbuf_append
-                    [10] => "\\n" strbuf_append
-                    [13] => "\\r" strbuf_append
-                    [9] => "\\t" strbuf_append
-                    [8] => "\\b" strbuf_append
-                    [12] => "\\f" strbuf_append
-                    [_] =>
-                        "\\u00" strbuf_append
-                        p @ i @ + c@ 4 shr __json_hexdigit strbuf_append_char
-                        p @ i @ + c@ 15 band __json_hexdigit strbuf_append_char
-                end
-                drop
-                i i @ 1 + !
-            end
-        end
+            drop
+            p p @ 1 + !
+            k k @ 1 - !
+        again
         sb @ 34 strbuf_append_char
     end
 end
@@ -903,21 +1140,25 @@ word json_emit
             [JSON_STRING] => sb @ n @ json_str __json_emit_string
             [JSON_ARRAY] =>
                 sb @ 91 strbuf_append_char drop
-                0 while dup n @ 16 + @ < do
-                    dup 0 > if sb @ 44 strbuf_append_char drop end
-                    sb @ n @ 2 pick json_at json_emit drop
-                    1 +
-                end drop
+                n @ 8 + @ dup n @ 16 + @ 8 * + with it e in
+                    while it @ e @ < do
+                        it @ n @ 8 + @ != if sb @ 44 strbuf_append_char drop end
+                        sb @ it @ @ json_emit drop
+                        it it @ 8 + !
+                    end
+                end
                 sb @ 93 strbuf_append_char
             [JSON_OBJECT] =>
                 sb @ 123 strbuf_append_char drop
-                0 while dup n @ 16 + @ < do
-                    dup 0 > if sb @ 44 strbuf_append_char drop end
-                    sb @ n @ 2 pick json_key_at __json_emit_string
-                    58 strbuf_append_char
-                    n @ 2 pick json_at json_emit drop
-                    1 +
-                end drop
+                n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
+                    while it @ e @ < do
+                        it @ n @ 8 + @ != if sb @ 44 strbuf_append_char drop end
+                        sb @ it @ @ it @ 8 + @ __json_emit_string
+                        58 strbuf_append_char
+                        it @ 16 + @ json_emit drop
+                        it it @ 24 + !
+                    end
+                end
                 sb @ 125 strbuf_append_char
             [_] => sb @ "null" strbuf_append
         end

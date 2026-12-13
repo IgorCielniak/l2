@@ -45,5 +45,22 @@ word main
     0 while dup 5000 < do swap dup "abcdefgh" arena_strdup 2drop swap 1 + end drop
     dup arena_chunks puti cr                    # 2
     arena_free
+
+    # chunks from the heap: growth, a large allocation, mark / release,
+    # reset (every block back to the heap: the leak check)
+    100 arena_new_heap
+    dup arena_chunks puti sp                    # 1
+    dup 64 arena_alloc 7 band puti sp           # 0
+    dup arena_mark with m in
+        0 while dup 20 < do swap dup 24 arena_alloc 24 'z' memset_bytes swap 1 + end drop
+        dup 5000 arena_alloc dup 5000 'w' memset_bytes 4999 + c@ puti sp    # 119
+        dup arena_chunks puti sp                # 7
+        dup m @ arena_release
+        dup arena_chunks puti sp                # 1
+    end
+    dup 16 arena_alloc drop
+    arena_reset
+    dup arena_chunks puti cr                    # 1
+    arena_free
     0
 end

@@ -21,6 +21,8 @@
 {"name":"widget","count":3,"flags":[true,false,null],"nested":{"q\"uote":"line\nbreak"}}
 {"name":[],"count":4,"flags":[true,false,null],"nested":{"q\"uote":"line\nbreak"}}
 4
+{"a":[1,2,3,4,5],"s":"x","new":{"k":1}}
+0 1 [1,{"a":"bc"},"q"]
 error: unexpected end of input at 0 (1:1)
 error: unexpected end of input at 3 (1:4)
 error: expected ',' or ']' at 5 (1:6)

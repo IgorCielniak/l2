@@ -1,6 +1,7 @@
 # arena - a bump allocator: many allocations, freed all at once
 #
 #   65536 arena_new                     # chunks of 64 KiB
+#   1024 arena_new_heap                 # chunks of 1 KiB from hma.sl's heap
 #   dup 100 arena_alloc ...             # 100 bytes (8-byte aligned)
 #   dup "text" arena_strdup ...         # a NUL-terminated copy in the arena
 #   dup arena_mark >r ...  dup r> arena_release     # undo the allocations since the mark
@@ -14,9 +15,13 @@
 # chunks are mmap'ed and unmapped by reset and free.  Memory from
 # arena_alloc is not cleared after a reset (arena_zalloc clears it).
 #
+# arena_new_heap's arena takes its chunks from hma.sl's heap (halloc)
+# instead: a small arena then costs no system call, but it is no more
+# safe to use from several threads than the heap is.
+#
 # The arena's header lives in its first chunk.  Chunk layout:
 #   [chunk + 0]   the previous chunk (0 for the first)
-#   [chunk + 8]   chunk size in bytes
+#   [chunk + 8]   chunk size in bytes, + 1 for a chunk from the heap
 # Arena header (at first chunk + 16):
 #   [ar + 0]   the chunk allocations come from
 #   [ar + 8]   next free address in it
@@ -25,16 +30,37 @@
 # The first allocation starts at first chunk + 48.
 
 import stdlib.sl
+import hma.sl
 
-#arena_new [* | chunk_size] -> [* | arena]
-# An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
-# pages).
-word arena_new
-    4096 max 4095 + -4096 band
-    with cs in
-        cs @ alloc
+#__arena_chunk [*, heap | size] -> [* | chunk]
+# A chunk of size bytes (a multiple of 16), from the heap or mapped, its
+# size recorded.
+word __arena_chunk
+    swap if
+        dup halloc tuck 8 + swap 1 + !
+    else
+        dup alloc tuck 8 + swap !
+    end
+end
+
+#__arena_chunk_size [* | chunk] -> [* | size]
+# A chunk's size in bytes.
+word __arena_chunk_size 8 + @ -2 band end
+
+#__arena_chunk_free [* | chunk] -> [*]
+# Gives a chunk back to the heap or unmaps it.
+word __arena_chunk_free
+    dup 8 + @ dup 1 band if drop hfree else free end
+end
+
+#__arena_new [*, heap | chunk_size] -> [* | arena]
+# An arena whose chunks are of chunk_size bytes at least.
+word __arena_new
+    with h cs in
+        h @ if cs @ 64 max 15 + -16 band else cs @ 4096 max 4095 + -4096 band end
+        cs swap !
+        h @ cs @ __arena_chunk
         dup 0 !
-        dup 8 + cs @ !
         dup 16 + over !
         dup 24 + over 48 + !
         dup 32 + over cs @ + !
@@ -43,14 +69,27 @@ word arena_new
     end
 end
 
+#arena_new [* | chunk_size] -> [* | arena]
+# An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
+# pages).
+word arena_new 0 swap __arena_new end
+
+#arena_new_heap [* | chunk_size] -> [* | arena]
+# An arena taking chunks of chunk_size bytes (64 at least, rounded up to a
+# multiple of 16) from the heap.
+word arena_new_heap 1 swap __arena_new end
+
 #__arena_grow [*, arena | size] -> [*]
-# Starts a new chunk with room for size bytes.
+# Starts a new chunk with room for size bytes (from where the arena's
+# chunks come).
 word __arena_grow
     with a n in
-        n @ 16 + a @ 24 + @ max 4095 + -4096 band with cs in
-            cs @ alloc
+        a @ @ 8 + @ 1 band
+        dup if 15 else 4095 end
+        n @ 16 + a @ 24 + @ max + over if -16 else -4096 end band
+        with h cs in
+            h @ cs @ __arena_chunk
             dup a @ @ !
-            dup 8 + cs @ !
             a @ over !
             a @ 8 + over 16 + !
             a @ 16 + swap cs @ + !
@@ -111,10 +150,12 @@ word arena_mark 8 + @ end
 word arena_release
     with a m in
         begin
-            a @ @ m @ u<= m @ a @ 16 + @ u<= and if break end
-            a @ @ dup @ swap dup 8 + @ free
+            # (a chunk's allocations start 16 bytes in: a mark at its very
+            # start is the end of another)
+            a @ @ 16 + m @ u<= m @ a @ 16 + @ u<= and if break end
+            a @ @ dup @ swap __arena_chunk_free
             dup a @ swap !
-            dup 8 + @ + a @ 16 + swap !
+            dup __arena_chunk_size + a @ 16 + swap !
         again
         a @ 8 + m @ !
     end
@@ -126,11 +167,11 @@ word arena_reset
     with a in
         a @ @
         while dup a @ 16 - != do
-            dup @ swap dup 8 + @ free
+            dup @ swap __arena_chunk_free
         end
         a @ swap !
         a @ 8 + a @ 32 + !
-        a @ 16 + a @ 16 - dup 8 + @ + !
+        a @ 16 + a @ 16 - dup __arena_chunk_size + !
         a @
     end
 end
@@ -139,7 +180,7 @@ end
 # Unmaps all of the arena's memory.
 word arena_free
     arena_reset
-    16 - dup 8 + @ free
+    16 - __arena_chunk_free
 end
 
 #arena_chunks [* | arena] -> [* | n]

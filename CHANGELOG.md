@@ -6,6 +6,20 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/json.sl: a parsed array or object lives in an arena of its own (from
+  the heap, a chunk sized by the text), which `json_free` of the root gives
+  back at once; strings and numbers keep their text in the node; an array's or
+  object's items go to memory of their exact size when it closes (kept on a
+  stack while it is parsed); strings are copied a run of plain bytes at a time.
+  A node of a parsed tree is not freed by itself (`json_free` of it, or
+  `json_set` replacing it, frees what it holds from the heap); the rest goes
+  with the root. New `json_parse_in` parses into an arena of the caller's. The
+  json benchmark: 17% less time at -O3, 11% at the default level; 27% at -O3
+  with `json_parse_in` and an arena reset each round.
+- stdlib/arena.sl: `arena_new_heap` makes an arena taking its chunks from
+  hma.sl's heap instead of mapping them (no system call for a small arena).
+  `arena_release` to a mark at a chunk's end no longer keeps a new chunk mapped
+  right after it as the current one (its allocations then overwrote its header).
 - l2s: a call in tail position is a jump in the builds not plain too (`--debug`,
   `--profile`, the `--check-*` builds), as in l2c's; not under `--check-rstack`
   (the return checks the return stack) or `--leak-check`. gdb's backtrace of a

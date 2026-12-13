@@ -126,8 +126,10 @@ def check_behaviour(source: Path, tmp: Path) -> tuple:
 def without_frame_table(asm: str) -> str:
     """The assembly without what l2c alone writes for --crash-handler,
     --debug and --profile (the Python compiler is frozen without it): the
-    frame table's labels and data (__l2_frames), its .debug_frame, and the
-    crash handler's walk of it (.backtrace up to .depth, __l2_crash_frame)."""
+    frame table's labels and data (__l2_frames), its .debug_frame, the
+    DWARF information's labels and sections (.debug_info, .debug_abbrev,
+    .debug_line), and the crash handler's walk of the table (.backtrace up
+    to .depth, __l2_crash_frame)."""
     out, skip, rows = [], None, False
     for line in asm.splitlines(keepends=True):
         code = line.strip()
@@ -142,9 +144,10 @@ def without_frame_table(asm: str) -> str:
                 skip = None
             else:
                 continue
-        if code.startswith("..@l2pf_") and code.endswith(":"):
+        if code.startswith(("..@l2pf_", "..@l2ln_", "..@l2dw_text")) and code.endswith(":"):
             continue
-        if code.startswith("section .debug_frame"):
+        if code.startswith(("section .debug_frame", "section .debug_info", "section .debug_abbrev",
+                            "section .debug_line")):
             skip = "section "
             continue
         if code == "__l2_frames:":

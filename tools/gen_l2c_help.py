@@ -41,7 +41,20 @@ L2C_BLOCKS = {
         "                        keystone, then its own ELF writer (ld links an",
         "                        object of it for programs with externs or",
         "                        libraries), or nasm and ld (L2_BACKEND sets the",
-        "                        default; --debug builds use nasm)",
+        "                        default; --debug builds of an object or a library",
+        "                        use nasm)",
+    ],
+    "--crash-handler": [
+        "  --crash-handler       on a crash, print the signal, the word, the words that",
+        "                        called it and the data stack's depth (with --debug);",
+        "                        the program has a frame table and DWARF call frame",
+        "                        information (.debug_frame: gdb, perf, valgrind) and",
+        "                        a function per word (.debug_info)",
+    ],
+    "--debug": [
+        "  --debug               compile with debug info (DWARF: source lines, a",
+        "                        function per word named as the word, and the call",
+        "                        frame information gdb and perf unwind with)",
     ],
 }
 

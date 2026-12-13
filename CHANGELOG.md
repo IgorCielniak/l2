@@ -6,6 +6,21 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--debug` and `--crash-handler` programs carry `.debug_info`: each word is a
+  function named as the word (its -O3 register body and its plain one alike), so
+  gdb's `bt` names the words and not internal labels (`L_ir1_0`,
+  `L_if_false_153`), and `break WORD` stops at the word. `--debug`'s source lines
+  are a `.debug_line` of the compilers' own: `break FILE.sl:LINE`, `list`, `step`
+  and `next` go by the L2 source lines, and the code the compiler made (the
+  runtime, `_start`) has no line, so `step` goes past it. l2c and l2s write it all
+  as data in the assembly, the same text from each, with the frame table: the own
+  assemblers write `.debug_info`, `.debug_abbrev` and `.debug_line` (and their
+  relocations in an object), so a `--debug` program no longer goes to nasm, and
+  nasm, when asked for, runs without `-g` (an object's or a library's `--debug`
+  build still goes to nasm with `-g`). A `--profile` build is as before. gdb's
+  `bt` now stops at `main` (`set backtrace past-main on` shows `_start`).
+- l2s: the file of a `--debug` build's `%line` has its `\` and `"` escaped, as
+  l2c's.
 - stdlib/regex.sl: a repetition iteration that matches nothing ends the
   repetition and the match goes on after it, as in Python (`(|a)*` on "aab"
   matches "", `(a|)*` leaves group 1 empty); it backtracked instead. `[\b]`

@@ -29902,6 +29902,146 @@ static void frame_cfi(StrVec *out, size_t count, const int64_t *state, const int
 
 static char *join_segments(char *const *items, size_t count);
 
+/* A %line's path (its \ and " escaped) as a db line's operands, its bytes
+ * and a 0: "47, 116, ..., 0". */
+static void dw_cstring(CBuf *b, const char *text, size_t n) {
+    for (size_t k = 0; k < n; k++) {
+        unsigned char c = (unsigned char)text[k];
+        if (c == '\\' && k + 1 < n) c = (unsigned char)text[++k];
+        char num[8];
+        snprintf(num, sizeof num, "%u, ", c);
+        cbuf_puts(b, num);
+    }
+    cbuf_puts(b, "0");
+}
+
+static void dw_uleb(CBuf *b, uint64_t value) {
+    do {
+        unsigned byte = value & 0x7f;
+        value >>= 7;
+        char num[8];
+        snprintf(num, sizeof num, ", %u", value ? byte | 0x80 : byte);
+        cbuf_puts(b, num);
+    } while (value);
+}
+
+static void dw_sleb(CBuf *b, int64_t value) {
+    for (;;) {
+        unsigned byte = (unsigned)(value & 0x7f);
+        value >>= 7;
+        bool last = (value == 0 && !(byte & 0x40)) || (value == -1 && (byte & 0x40));
+        char num[8];
+        snprintf(num, sizeof num, ", %u", last ? byte : byte | 0x80);
+        cbuf_puts(b, num);
+        if (last) return;
+    }
+}
+
+/* DWARF debugging information from what frame_table read (--debug and
+ * --crash-handler, whose crash handler's table names the words):
+ * .debug_info's compile unit covers the code (..@l2dw_text to
+ * ..@l2pf_end) and has a subprogram for each word (its name as written in
+ * the source, from its label (w_, -O3's wr_) to the next word's or
+ * routine's), so that gdb names the frames by the words and `break WORD`
+ * finds the code; .debug_line (with --debug's %line) gives each row
+ * (..@l2ln_N, in rows_file and rows_line; file -1: code the compiler made)
+ * its source line, from that row to the next, so that `break FILE.sl:LINE`,
+ * `list`, `step` and `next` go by the source.  The language is assembly's
+ * (gdb sets a word's breakpoint at its first instruction). */
+static void frame_dwarf(StrVec *out, const StrVec *sub_start, const StrVec *sub_end, const StrVec *sub_name,
+                        const StrVec *files, const IntVec *rows_file, const IntVec *rows_line) {
+    bool lines = rows_file->len > 0;
+    VEC_PUSH(out, str_dup("section .debug_info progbits noalloc noexec nowrite align=1"));
+    VEC_PUSH(out, str_dup("..@l2dw_info:"));
+    VEC_PUSH(out, str_dup("    dd ..@l2dw_info_end - ..@l2dw_info_ver"));
+    VEC_PUSH(out, str_dup("..@l2dw_info_ver:"));
+    /* version 4, its abbreviations, 8-byte addresses; the unit (producer
+     * "L2", DW_LANG_Mips_Assembler, the code's range, its lines) */
+    VEC_PUSH(out, str_dup("    dw 4"));
+    VEC_PUSH(out, str_dup("    dd ..@l2dw_abbrev"));
+    VEC_PUSH(out, str_printf("    db 8, %d, 76, 50, 0", lines ? 1 : 2));
+    VEC_PUSH(out, str_dup("    dw 0x8001"));
+    VEC_PUSH(out, str_dup("    dq ..@l2dw_text, ..@l2pf_end - ..@l2dw_text"));
+    if (lines) VEC_PUSH(out, str_dup("    dd ..@l2dw_line"));
+    for (size_t k = 0; k < sub_start->len; k++) {
+        VEC_PUSH(out, str_printf("    db 3, %s", sub_name->data[k]));
+        VEC_PUSH(out, str_printf("    dq %s, %s - %s", sub_start->data[k], sub_end->data[k], sub_start->data[k]));
+    }
+    VEC_PUSH(out, str_dup("    db 0"));
+    VEC_PUSH(out, str_dup("..@l2dw_info_end:"));
+    /* 1: the unit with lines, 2: without (producer, language, low_pc,
+     * high_pc as a length, stmt_list); 3: a subprogram (name, low_pc,
+     * high_pc, external) */
+    VEC_PUSH(out, str_dup("section .debug_abbrev progbits noalloc noexec nowrite align=1"));
+    VEC_PUSH(out, str_dup("..@l2dw_abbrev:"));
+    VEC_PUSH(out, str_dup("    db 1, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 16, 23, 0, 0"));
+    VEC_PUSH(out, str_dup("    db 2, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 0, 0"));
+    VEC_PUSH(out, str_dup("    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0, 0"));
+    if (!lines) return;
+    VEC_PUSH(out, str_dup("section .debug_line progbits noalloc noexec nowrite align=1"));
+    VEC_PUSH(out, str_dup("..@l2dw_line:"));
+    VEC_PUSH(out, str_dup("    dd ..@l2dw_line_end - ..@l2dw_line_ver"));
+    VEC_PUSH(out, str_dup("..@l2dw_line_ver:"));
+    VEC_PUSH(out, str_dup("    dw 4"));
+    VEC_PUSH(out, str_dup("    dd ..@l2dw_line_prog - ..@l2dw_line_hdr"));
+    VEC_PUSH(out, str_dup("..@l2dw_line_hdr:"));
+    /* an instruction's length 1, one operation each, rows are statements,
+     * line_base -5, line_range 14, opcode_base 13 and the standard
+     * opcodes' operands; no directories; the files (no directory, time or
+     * size) */
+    VEC_PUSH(out, str_dup("    db 1, 1, 1, 251, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0"));
+    for (size_t k = 0; k < files->len; k++) {
+        const char *path = files->data[k];
+        CBuf b = {0};
+        cbuf_puts(&b, "    db ");
+        dw_cstring(&b, path, strlen(path));
+        cbuf_puts(&b, ", 0, 0, 0");
+        VEC_PUSH(out, b.data);
+    }
+    VEC_PUSH(out, str_dup("    db 0"));
+    VEC_PUSH(out, str_dup("..@l2dw_line_prog:"));
+    /* each row at its label (DW_LNE_set_address), its file and line
+     * (DW_LNS_set_file, DW_LNS_advance_line) if not those of the row
+     * before, DW_LNS_copy; code the compiler made ends the sequence
+     * (DW_LNE_end_sequence: no line there), as does the code's end */
+    int64_t file = 1, line = 1;
+    bool open = false;
+    for (size_t r = 0; r <= rows_file->len; r++) {
+        int f = r < rows_file->len ? rows_file->data[r] : -1;
+        if (f < 0 && !open) continue;
+        VEC_PUSH(out, str_dup("    db 0, 9, 2"));
+        if (r < rows_file->len) VEC_PUSH(out, str_printf("    dq ..@l2ln_%zu", r));
+        else VEC_PUSH(out, str_dup("    dq ..@l2pf_end"));
+        if (f < 0) {
+            VEC_PUSH(out, str_dup("    db 0, 1, 1"));
+            file = line = 1;
+            open = false;
+            continue;
+        }
+        CBuf b = {0};
+        if (f + 1 != file) {
+            cbuf_puts(&b, ", 4");
+            dw_uleb(&b, (uint64_t)f + 1);
+            file = f + 1;
+        }
+        if (rows_line->data[r] != line) {
+            cbuf_puts(&b, ", 3");
+            dw_sleb(&b, rows_line->data[r] - line);
+            line = rows_line->data[r];
+        }
+        VEC_PUSH(out, str_printf("    db %s%s1", b.len ? b.data + 2 : "", b.len ? ", " : ""));
+        free(b.data);
+        open = true;
+    }
+    VEC_PUSH(out, str_dup("..@l2dw_line_end:"));
+}
+
+/* The assembly carries its DWARF information (frame_dwarf's): a --debug
+ * build of it needs no nasm -g, and the own assembler writes it. */
+static bool asm_has_dwarf(const char *asm_text) {
+    return strstr(asm_text, "\nsection .debug_info ") != NULL;
+}
+
 /* The program's assembly (asm_text, freed) with the frame table's labels,
  * and after it the table (in .data) and its CFI (.debug_frame).  Made from
  * the text as it is assembled (after asm_optimize, whose passes the labels
@@ -29950,6 +30090,39 @@ static char *frame_table(char *asm_text) {
     }
     while (pf_pass(&pp, at, entry, NULL, NULL)) {
     }
+    /* The words' names, for the DWARF debugging information: the crash
+     * handler's table (    dq LABEL, __l2_crash_nK, LENGTH and
+     * __l2_crash_nK: db BYTES); a word's code (-O3's wr_NAME as w_NAME) runs
+     * to the next label that starts a word or a routine (one words are
+     * called at, not a local one, or the runtime's __l2_). */
+    StrVec dw_bytes;
+    StrMap dw_index;
+    VEC_INIT(&dw_bytes);
+    strmap_init(&dw_index);
+    for (size_t i = 0; i < lines.len; i++) {
+        const char *t = lines.data[i];
+        while (*t == ' ' || *t == '\t') t++;
+        const char *ref = !strncmp(t, "dq ", 3) ? strstr(t, ", __l2_crash_n") : NULL;
+        if (ref && isdigit((unsigned char)ref[14])) {
+            char *label = ct_strndup(t + 3, (size_t)(ref - t - 3));
+            strmap_set(&dw_index, label, (void *)(intptr_t)(atoi(ref + 14) + 1));
+            free(label);
+        } else if (!strncmp(t, "__l2_crash_n", 12) && isdigit((unsigned char)t[12])) {
+            const char *p = t + 12;
+            size_t k = (size_t)atoi(p);
+            while (isdigit((unsigned char)*p)) p++;
+            if (strncmp(p, ": db ", 5) != 0) continue;
+            while (dw_bytes.len <= k) VEC_PUSH(&dw_bytes, NULL);
+            free(dw_bytes.data[k]);
+            dw_bytes.data[k] = str_printf("%s, 0", p + 5);
+        }
+    }
+    bool dwarf = dw_bytes.len > 0;
+    unsigned char *dw_bound = (unsigned char *)calloc(pp.names.len + 1, 1);
+    for (size_t i = 0; i < pp.names.len; i++) {
+        const char *name = pp.names.data[i];
+        dw_bound[i] = !strchr(name, '.') && (entry[i] || !strncmp(name, "__l2_", 5));
+    }
     int64_t *states = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
     int64_t *alts = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
     pf_pass(&pp, at, entry, states, alts);
@@ -29995,11 +30168,60 @@ static char *frame_table(char *asm_text) {
     VEC_INIT(&row_pushed);
     int64_t *row_state = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
     int64_t *row_alt = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
+    /* (the DWARF information's: the words' code (sub_), the source files
+     * and the rows of lines; the place the code is at, the last row's) */
+    StrVec sub_start, sub_end, sub_name, files;
+    IntVec rows_file, rows_line;
+    VEC_INIT(&sub_start);
+    VEC_INIT(&sub_end);
+    VEC_INIT(&sub_name);
+    VEC_INIT(&files);
+    VEC_INIT(&rows_file);
+    VEC_INIT(&rows_line);
+    int cur_file = -1, cur_line = 0, last_file = -1, last_line = 0;
     for (size_t i = 0; i < lines.len; i++) {
         int64_t state = PF_NONE, alt = -1;
         int line_pro = -1, line_pushed = 0;
         bool code = false;
+        /* (--debug's %line N+K "PATH": the code after it is PATH's line
+         * N, or the compiler's, "<generated>") */
+        const char *quote = dwarf && !strncmp(lines.data[i], "%line ", 6) ? strchr(lines.data[i], '"') : NULL;
+        const char *close = quote ? strrchr(quote + 1, '"') : NULL;
+        if (close) {
+            char *path = ct_strndup(quote + 1, (size_t)(close - quote - 1));
+            cur_file = -1;
+            if (strcmp(path, "<generated>") != 0) {
+                for (size_t k = 0; k < files.len && cur_file < 0; k++)
+                    if (!strcmp(files.data[k], path)) cur_file = (int)k;
+                if (cur_file < 0) {
+                    cur_file = (int)files.len;
+                    VEC_PUSH(&files, path);
+                    path = NULL;
+                }
+                cur_line = atoi(lines.data[i] + 6);
+            }
+            free(path);
+        }
+        if (dwarf && next < pp.items.len && next == 0 && pp.items.data[0].line == i)
+            VEC_PUSH(&text, str_dup("..@l2dw_text:"));
         for (; next < pp.items.len && pp.items.data[next].line == i; next++) {
+            PfItem *it = &pp.items.data[next];
+            if (dwarf && it->kind == PFK_LABEL && dw_bound[it->name]) {
+                /* (a word's or a routine's start: the one before ends) */
+                const char *label = pp.names.data[it->name];
+                if (sub_end.len < sub_start.len) VEC_PUSH(&sub_end, str_dup(label));
+                intptr_t k = (intptr_t)strmap_get(&dw_index, label);
+                if (!k && !strncmp(label, "wr_", 3)) {
+                    char *plain = str_printf("w_%s", label + 3);
+                    k = (intptr_t)strmap_get(&dw_index, plain);
+                    free(plain);
+                }
+                if (k && (size_t)k <= dw_bytes.len && dw_bytes.data[k - 1]) {
+                    VEC_PUSH(&sub_start, str_dup(label));
+                    VEC_PUSH(&sub_name, str_dup(dw_bytes.data[k - 1]));
+                }
+                cur_file = -1;
+            }
             if (!code && pp.items.data[next].kind >= PFK_INSN) {
                 code = true;
                 state = states[next] == PF_NONE ? PF_UNKNOWN : states[next];
@@ -30025,11 +30247,20 @@ static char *frame_table(char *asm_text) {
             last_pro = line_pro;
             last_pushed = line_pushed;
         }
+        if (code && dwarf && (cur_file != last_file || (cur_file >= 0 && cur_line != last_line))) {
+            VEC_PUSH(&text, str_printf("..@l2ln_%zu:", rows_file.len));
+            VEC_PUSH(&rows_file, cur_file);
+            VEC_PUSH(&rows_line, cur_line);
+            last_file = cur_file;
+            last_line = cur_line;
+        }
         VEC_PUSH(&text, lines.data[i]);
         if (i + 1 == text_end) VEC_PUSH(&text, str_dup("..@l2pf_end:"));
     }
     data.data[count_at] = str_printf("    dq %zu", count);
     frame_cfi(&debug, count, row_state, row_alt, row_pro.data, row_pushed.data, pro_regs.data, pro_start.data);
+    if (sub_end.len < sub_start.len) VEC_PUSH(&sub_end, str_dup("..@l2pf_end"));
+    if (sub_start.len) frame_dwarf(&debug, &sub_start, &sub_end, &sub_name, &files, &rows_file, &rows_line);
     for (size_t i = 0; i < data.len; i++) VEC_PUSH(&text, data.data[i]);
     for (size_t i = 0; i < debug.len; i++) VEC_PUSH(&text, debug.data[i]);
     char *out = join_segments(text.data, text.len);
@@ -30040,6 +30271,15 @@ static char *frame_table(char *asm_text) {
     VEC_FREE(&lines);
     free(row_state);
     free(row_alt);
+    StrVec *dw_vecs[] = {&dw_bytes, &sub_start, &sub_end, &sub_name, &files};
+    for (size_t v = 0; v < sizeof dw_vecs / sizeof dw_vecs[0]; v++) {
+        for (size_t i = 0; i < dw_vecs[v]->len; i++) free(dw_vecs[v]->data[i]);
+        VEC_FREE(dw_vecs[v]);
+    }
+    strmap_free_keys(&dw_index);
+    free(dw_bound);
+    VEC_FREE(&rows_file);
+    VEC_FREE(&rows_line);
     VEC_FREE(&row_pro);
     VEC_FREE(&row_pushed);
     VEC_FREE(&pro_regs);
@@ -34099,13 +34339,13 @@ static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
     free(tmp_abs);
     free(tmp);
     free(dir);
-    /* The frame table's labels (..@l2pf_N, ..@l2cfi_cie) are nasm symbols
-     * like any other: out of the object, so that gdb and perf name the code
-     * by its words (the own assembler leaves them out; without objcopy they
-     * stay). */
+    /* The frame table's labels (..@l2pf_N, ..@l2cfi_cie) and the DWARF
+     * information's (..@l2ln_N, ..@l2dw_*) are nasm symbols like any other:
+     * out of the object, so that gdb and perf name the code by its words
+     * (the own assembler leaves them out; without objcopy they stay). */
     if ((emit_profile || emit_crash_handler) && access("/usr/bin/objcopy", X_OK) == 0) {
         char *strip[] = {"/usr/bin/objcopy", "--wildcard", "--strip-symbol=..@l2pf_*", "--strip-symbol=..@l2cfi_*",
-                         (char *)obj_path, NULL};
+                         "--strip-symbol=..@l2ln_*", "--strip-symbol=..@l2dw_*", (char *)obj_path, NULL};
         run_cmd_status(strip);
     }
 }
@@ -34869,7 +35109,8 @@ static void asm_nop_fill(CBuf *out, int64_t pad) {
  * as short as they can be, and encoded by the native x86-64 encoder or by
  * keystone, one instruction at a time; a static program becomes an ELF
  * executable without nasm or ld.  A program this does not cover (externs,
- * other artifacts, --debug) is built with nasm and ld. */
+ * other artifacts, --debug but for a program's: its assembly carries its
+ * own DWARF information) is built with nasm and ld. */
 
 static int own_ks_encode(const char *text, uint64_t addr, unsigned char **out, size_t *len);
 
@@ -34919,9 +35160,16 @@ typedef struct { AsmItem *data; size_t len, cap; } AsmItemVec;
 
 typedef struct { char **keys; int64_t *values; size_t len, cap; StrMap index; } AsmEqus;  /* (index: name -> i + 1) */
 
+/* The DWARF sections the own assembler writes (not loaded; each one's
+ * labels are offsets in it): .debug_frame's CFI, and frame_dwarf's
+ * information. */
+enum { ASM_DEBUG_SECTIONS = 4 };
+static const char *const asm_debug_names[ASM_DEBUG_SECTIONS] = {".debug_frame", ".debug_info", ".debug_abbrev",
+                                                                ".debug_line"};
+
 typedef struct {
     AsmItemVec text, data, bss;
-    AsmItemVec debug;          /* .debug_frame (not loaded; its labels are offsets in it) */
+    AsmItemVec debug[ASM_DEBUG_SECTIONS];
     StrVec globals, externs;
     AsmEqus equs;
     StrVec scopes;             /* the label scopes the instructions point to */
@@ -35743,8 +35991,12 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             if (!strcmp(name, ".text")) current = &mod->text;
             else if (!strcmp(name, ".data")) current = &mod->data;
             else if (!strcmp(name, ".bss")) current = &mod->bss;
-            else if (!strcmp(name, ".debug_frame")) current = &mod->debug;
-            else own_asm_fail("section %s", name);
+            else {
+                current = NULL;
+                for (int k = 0; k < ASM_DEBUG_SECTIONS && !current; k++)
+                    if (!strcmp(name, asm_debug_names[k])) current = &mod->debug[k];
+                if (!current) own_asm_fail("section %s", name);
+            }
             continue;
         }
         if (AP_IS("global") || AP_IS("extern")) {
@@ -47009,7 +47261,7 @@ static void asm_data_bytes(AsmItem *item, StrMap *symbols, CBuf *out) {
 
 typedef struct {
     CBuf text, data;
-    CBuf debug;             /* .debug_frame's bytes */
+    CBuf debug[ASM_DEBUG_SECTIONS];     /* the DWARF sections' bytes */
     int64_t bss_size, text_addr, data_addr, bss_addr;
     int64_t data_off;       /* .data's offset in the file */
     StrMap symbols;
@@ -47498,14 +47750,23 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
             own_asm_fail("unknown label %s", s);
         }
     }
-    /* .debug_frame: its labels are offsets in it, its data names the code */
-    cbuf_puts(&out->debug, "");
-    out->debug.len = 0;
-    for (size_t i = 0; i < mod->debug.len; i++)
-        if (mod->debug.data[i].kind != 'd' && mod->debug.data[i].kind != 'l') own_asm_fail("only data in .debug_frame");
-    asm_place_text(&mod->debug, 0, NULL, &out->symbols);
-    for (size_t i = 0; i < mod->debug.len; i++)
-        if (mod->debug.data[i].kind == 'd') asm_data_bytes(&mod->debug.data[i], &out->symbols, &out->debug);
+    /* the DWARF sections: their labels are offsets in them (all placed
+     * before any is written: they name each other), their data names the
+     * code */
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        AsmItemVec *items = &mod->debug[k];
+        for (size_t i = 0; i < items->len; i++)
+            if (items->data[i].kind != 'd' && items->data[i].kind != 'l')
+                own_asm_fail("only data in %s", asm_debug_names[k]);
+        asm_place_text(items, 0, NULL, &out->symbols);
+    }
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        cbuf_puts(&out->debug[k], "");
+        out->debug[k].len = 0;
+        for (size_t i = 0; i < mod->debug[k].len; i++)
+            if (mod->debug[k].data[i].kind == 'd')
+                asm_data_bytes(&mod->debug[k].data[i], &out->symbols, &out->debug[k]);
+    }
     out->text_addr = text_addr;
     out->data_addr = data_addr;
     out->bss_addr = bss_start;
@@ -47543,11 +47804,16 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
     image->len = 0;
     cbuf_putn(image, buf, total);
     free(buf);
-    /* (.debug_frame's name only when it is written: a build without it is
-     * as before) */
-    static const char shstr[] = "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0.debug_frame\0";
-    bool debug = layout->debug.len && !strip;
-    size_t shstr_len = sizeof shstr - 1 - (debug ? 0 : 13);
+    /* (the DWARF sections' names only when they are written: a build
+     * without them is as before) */
+    CBuf shstr = {0};
+    cbuf_putn(&shstr, "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0", 44);
+    size_t debug_name[ASM_DEBUG_SECTIONS];
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        debug_name[k] = shstr.len;
+        if (layout->debug[k].len && !strip) cbuf_putn(&shstr, asm_debug_names[k], strlen(asm_debug_names[k]) + 1);
+    }
+    size_t shstr_len = shstr.len;
     CBuf symtab = {0}, strtab = {0};
     cbuf_puts(&symtab, "");
     symtab.len = 0;
@@ -47585,7 +47851,8 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
         free(syms);
     }
     size_t shstr_off = image->len;
-    cbuf_putn(image, shstr, shstr_len);
+    cbuf_putn(image, shstr.data, shstr_len);
+    free(shstr.data);
     size_t symtab_off = 0, strtab_off = 0;
     if (!strip) {
         while (image->len % 8) cbuf_putn(image, "", 1);
@@ -47594,11 +47861,12 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
         strtab_off = image->len;
         cbuf_putn(image, strtab.data, strtab.len);
     }
-    size_t debug_off = 0;
-    if (debug) {
-        while (image->len % 8) cbuf_putn(image, "", 1);
-        debug_off = image->len;
-        cbuf_putn(image, layout->debug.data, layout->debug.len);
+    size_t debug_off[ASM_DEBUG_SECTIONS];
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        if (!layout->debug[k].len || strip) continue;
+        while (image->len % (k ? 1 : 8)) cbuf_putn(image, "", 1);
+        debug_off[k] = image->len;
+        cbuf_putn(image, layout->debug[k].data, layout->debug[k].len);
     }
     while (image->len % 8) cbuf_putn(image, "", 1);
     size_t sh_off = image->len;
@@ -47620,8 +47888,9 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
         ELF_SECTION(36, 3, 0, 0, strtab_off, strtab.len, 0, 0, 1, 0);
         shnum = 7;
     }
-    if (debug) {
-        ELF_SECTION(44, 1, 0, 0, debug_off, layout->debug.len, 0, 0, 8, 0);
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        if (!layout->debug[k].len || strip) continue;
+        ELF_SECTION(debug_name[k], 1, 0, 0, debug_off[k], layout->debug[k].len, 0, 0, k ? 1 : 8, 0);
         shnum++;
     }
 #undef ELF_SECTION
@@ -47753,7 +48022,7 @@ static bool own_asm_flat(const char *asm_text, int64_t addr, uint8_t **out, size
 enum { R_X86_64_64 = 1, R_X86_64_PC32 = 2, R_X86_64_PLT32 = 4, R_X86_64_32 = 10, R_X86_64_32S = 11 };
 
 typedef struct {
-    int section;               /* 1 .text, 2 .data, 4 .debug_frame */
+    int section;               /* 1 .text, 2 .data, 4 + k the DWARF section k */
     int64_t offset;
     int type;
     char *symbol;
@@ -47762,9 +48031,9 @@ typedef struct {
 
 typedef struct {
     CBuf text, data;
-    CBuf debug;                /* .debug_frame */
+    CBuf debug[ASM_DEBUG_SECTIONS];     /* the DWARF sections */
     int64_t bss_size;
-    StrMap label_section;      /* label -> section (1 .text, 2 .data, 3 .bss, 4 .debug_frame) */
+    StrMap label_section;      /* label -> section (1 .text, 2 .data, 3 .bss, 4 + k the DWARF section k) */
     StrMap label_offset;       /* label -> offset + 1 */
     AsmReloc *relocs;
     size_t nrelocs, cap;
@@ -47968,14 +48237,21 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         }
     }
     obj->bss_size = asm_object_place(obj, &mod->bss, 3, NULL, &text_labels);
-    /* .debug_frame: data only, which names the code and its own labels */
-    cbuf_puts(&obj->debug, "");
-    obj->debug.len = 0;
-    for (size_t i = 0; i < mod->debug.len; i++)
-        if (mod->debug.data[i].kind != 'd' && mod->debug.data[i].kind != 'l') own_asm_fail("only data in .debug_frame");
-    asm_object_place(obj, &mod->debug, 4, NULL, &text_labels);
-    for (size_t i = 0; i < mod->debug.len; i++)
-        if (mod->debug.data[i].kind == 'd') asm_object_data(obj, 4, (int64_t)obj->debug.len, &mod->debug.data[i], &obj->debug);
+    /* the DWARF sections: data only, which names the code and their labels */
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        AsmItemVec *items = &mod->debug[k];
+        for (size_t i = 0; i < items->len; i++)
+            if (items->data[i].kind != 'd' && items->data[i].kind != 'l')
+                own_asm_fail("only data in %s", asm_debug_names[k]);
+        asm_object_place(obj, items, 4 + k, NULL, &text_labels);
+    }
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        cbuf_puts(&obj->debug[k], "");
+        obj->debug[k].len = 0;
+        for (size_t i = 0; i < mod->debug[k].len; i++)
+            if (mod->debug[k].data[i].kind == 'd')
+                asm_object_data(obj, 4 + k, (int64_t)obj->debug[k].len, &mod->debug[k].data[i], &obj->debug[k]);
+    }
     /* (a global never defined is left out, as NASM leaves it) */
     strmap_free(&text_labels);
 }
@@ -48013,17 +48289,20 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     symtab.len = 0;
     cbuf_putn(&strtab, "", 1);
     for (int i = 0; i < 24; i++) cbuf_putn(&symtab, "", 1);
-    /* (.debug_frame, when there is one, is section 10, after the others:
-     * its symbol is the fourth) */
-    bool debug = obj->debug.len > 0;
+    /* (the DWARF sections there are come after the others, from section
+     * 10, each followed by its relocations: their symbols after the first
+     * three) */
+    int ndebug = 0, debug_rank[ASM_DEBUG_SECTIONS];
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) debug_rank[k] = obj->debug[k].len ? ndebug++ : -1;
     for (int sec = 1; sec <= 3; sec++) asm_put_symbol(&symtab, &strtab, "", 3, sec, 0);
-    if (debug) asm_put_symbol(&symtab, &strtab, "", 3, 10, 0);
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++)
+        if (debug_rank[k] >= 0) asm_put_symbol(&symtab, &strtab, "", 3, 10 + 2 * debug_rank[k], 0);
     AsmObjLabel *labels = (AsmObjLabel *)xmalloc((obj->label_section.cap + 1) * sizeof(AsmObjLabel));
     size_t nlabels = 0;
     for (size_t i = 0; i < obj->label_section.cap; i++) {
         if (!obj->label_section.keys || !obj->label_section.keys[i] || !obj->label_section.values[i]) continue;
         const char *name = obj->label_section.keys[i];
-        if (asm_is_global(mod, name) || strchr(name, '.') || asm_label_section(obj, name) == 4) continue;
+        if (asm_is_global(mod, name) || strchr(name, '.') || asm_label_section(obj, name) >= 4) continue;
         labels[nlabels++] = (AsmObjLabel){name, asm_label_section(obj, name), asm_label_offset(obj, name)};
     }
     qsort(labels, nlabels, sizeof(AsmObjLabel), asm_obj_label_cmp);
@@ -48060,8 +48339,9 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
         asm_put_symbol(&symtab, &strtab, names[i], 0x10, 0, 0);
     }
     free(names);
-    CBuf rela[5] = {{0}, {0}, {0}, {0}, {0}};
-    for (int k = 1; k <= 4; k++) {
+    CBuf rela[4 + ASM_DEBUG_SECTIONS];
+    memset(rela, 0, sizeof rela);
+    for (int k = 1; k < 4 + ASM_DEBUG_SECTIONS; k++) {
         cbuf_puts(&rela[k], "");
         rela[k].len = 0;
     }
@@ -48069,8 +48349,9 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
         AsmReloc *rel = &obj->relocs[r];
         int64_t addend = rel->addend;
         uint64_t index;
-        if (asm_label_section(obj, rel->symbol)) {
-            index = (uint64_t)asm_label_section(obj, rel->symbol);       /* its section's symbol */
+        int sec = asm_label_section(obj, rel->symbol);
+        if (sec) {
+            index = (uint64_t)(sec < 4 ? sec : 4 + debug_rank[sec - 4]);       /* its section's symbol */
             addend += asm_label_offset(obj, rel->symbol);
         } else {
             index = (uint64_t)((intptr_t)strmap_get(&sym_index, rel->symbol) - 1);
@@ -48081,18 +48362,27 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     }
     strmap_free(&sym_index);
     static const char *const sh_names[] = {".text", ".data", ".bss", ".rela.text", ".rela.data", ".note.GNU-stack",
-                                           ".symtab", ".strtab", ".shstrtab", ".debug_frame", ".rela.debug_frame"};
+                                           ".symtab", ".strtab", ".shstrtab"};
     CBuf shstr = {0};
     cbuf_putn(&shstr, "", 1);
-    uint32_t name_off[11];
-    for (int i = 0; i < (debug ? 11 : 9); i++) {
+    uint32_t name_off[9], debug_name[ASM_DEBUG_SECTIONS];
+    for (int i = 0; i < 9; i++) {
         name_off[i] = (uint32_t)shstr.len;
         cbuf_putn(&shstr, sh_names[i], strlen(sh_names[i]) + 1);
+    }
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        if (debug_rank[k] < 0) continue;
+        /* (NAME, then .rela.NAME) */
+        debug_name[k] = (uint32_t)shstr.len;
+        cbuf_putn(&shstr, asm_debug_names[k], strlen(asm_debug_names[k]) + 1);
+        cbuf_puts(&shstr, ".rela");
+        cbuf_putn(&shstr, asm_debug_names[k], strlen(asm_debug_names[k]) + 1);
     }
     cbuf_puts(image, "");
     image->len = 0;
     for (int i = 0; i < 64; i++) cbuf_putn(image, "", 1);
-    size_t off_text, off_data, off_rt, off_rd, off_sym, off_str, off_shstr, off_debug = 0, off_rdebug = 0;
+    size_t off_text, off_data, off_rt, off_rd, off_sym, off_str, off_shstr;
+    size_t off_debug[ASM_DEBUG_SECTIONS], off_rdebug[ASM_DEBUG_SECTIONS];
 #define OBJ_PUT(var, bytes_, count_, align_) \
     do { \
         while (image->len % (align_)) cbuf_putn(image, "", 1); \
@@ -48106,9 +48396,10 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     OBJ_PUT(off_sym, symtab.data, symtab.len, 8);
     OBJ_PUT(off_str, strtab.data, strtab.len, 1);
     OBJ_PUT(off_shstr, shstr.data, shstr.len, 1);
-    if (debug) {
-        OBJ_PUT(off_debug, obj->debug.data, obj->debug.len, 8);
-        OBJ_PUT(off_rdebug, rela[4].data, rela[4].len, 8);
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        if (debug_rank[k] < 0) continue;
+        OBJ_PUT(off_debug[k], obj->debug[k].data, obj->debug[k].len, k ? 1 : 8);
+        OBJ_PUT(off_rdebug[k], rela[4 + k].data, rela[4 + k].len, 8);
     }
 #undef OBJ_PUT
     while (image->len % 8) cbuf_putn(image, "", 1);
@@ -48131,9 +48422,11 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     OBJ_SECTION(name_off[6], 2, 0, off_sym, symtab.len, 8, first_global, 8, 24);
     OBJ_SECTION(name_off[7], 3, 0, off_str, strtab.len, 0, 0, 1, 0);
     OBJ_SECTION(name_off[8], 3, 0, off_shstr, shstr.len, 0, 0, 1, 0);
-    if (debug) {
-        OBJ_SECTION(name_off[9], 1, 0, off_debug, obj->debug.len, 0, 0, 8, 0);
-        OBJ_SECTION(name_off[10], 4, 0x40, off_rdebug, rela[4].len, 7, 10, 8, 24);
+    for (int k = 0; k < ASM_DEBUG_SECTIONS; k++) {
+        if (debug_rank[k] < 0) continue;
+        OBJ_SECTION(debug_name[k], 1, 0, off_debug[k], obj->debug[k].len, 0, 0, k ? 1 : 8, 0);
+        OBJ_SECTION(debug_name[k] + (uint32_t)strlen(asm_debug_names[k]) + 1, 4, 0x40, off_rdebug[k], rela[4 + k].len,
+                    7, (uint64_t)(10 + 2 * debug_rank[k]), 8, 24);
     }
 #undef OBJ_SECTION
     CBuf head = {0};
@@ -48155,16 +48448,14 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     le_put(&head, 0, 2);
     le_put(&head, 0, 2);
     le_put(&head, 64, 2);
-    le_put(&head, debug ? 12 : 10, 2);
+    le_put(&head, (uint64_t)(10 + 2 * ndebug), 2);
     le_put(&head, 9, 2);
     memcpy(image->data, head.data, head.len);
     free(head.data);
     free(symtab.data);
     free(strtab.data);
     free(shstr.data);
-    free(rela[1].data);
-    free(rela[2].data);
-    free(rela[4].data);
+    for (int k = 1; k < 4 + ASM_DEBUG_SECTIONS; k++) free(rela[k].data);
 }
 
 /* An object from the own assembler at obj_path; false (why set) when it
@@ -63180,8 +63471,9 @@ static const char l2c_help_text[] =
     "  --no-events-json      disable JSONL event-file output only (CT handlers,\n"
     "                        socket observers, and recovery stay on)\n"
     "  --temp-dir TEMP_DIR\n"
-    "  --debug               compile with debug info (DWARF: source lines, and the\n"
-    "                        call frame information gdb and perf unwind with)\n"
+    "  --debug               compile with debug info (DWARF: source lines, a\n"
+    "                        function per word named as the word, and the call\n"
+    "                        frame information gdb and perf unwind with)\n"
     "  --run                 run the built binary after successful build\n"
     "  --dbg                 launch gdb on the built binary after successful build\n"
     "  --clean               remove the temp build directory and exit\n"
@@ -63217,7 +63509,8 @@ static const char l2c_help_text[] =
     "                        keystone, then its own ELF writer (ld links an\n"
     "                        object of it for programs with externs or\n"
     "                        libraries), or nasm and ld (L2_BACKEND sets the\n"
-    "                        default; --debug builds use nasm)\n"
+    "                        default; --debug builds of an object or a library\n"
+    "                        use nasm)\n"
     "  --emit-ir             print the op lists of the program's own definitions,\n"
     "                        as parsed, and exit\n"
     "  --emit-tokens         print the tokens of the source file (LINE:COLUMN\n"
@@ -63236,7 +63529,8 @@ static const char l2c_help_text[] =
     "  --crash-handler       on a crash, print the signal, the word, the words that\n"
     "                        called it and the data stack's depth (with --debug);\n"
     "                        the program has a frame table and DWARF call frame\n"
-    "                        information (.debug_frame: gdb, perf, valgrind)\n"
+    "                        information (.debug_frame: gdb, perf, valgrind) and\n"
+    "                        a function per word (.debug_info)\n"
     "  --coverage            the program records the source lines it reaches in\n"
     "                        l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py,\n"
     "                        l2 cov report it)\n"
@@ -64514,7 +64808,8 @@ int l2_cli(int argc, char **argv) {
         write_file(asm_path, asm_text);
         if (g_emit_uses_libc && !strvec_contains(&libs, "-lc")) VEC_PUSH(&libs, str_dup("-lc"));
         if (g_emit_uses_libm && !strvec_contains(&libs, "-lm")) VEC_PUSH(&libs, str_dup("-lm"));
-        if (debug || !run_nasm_parallel(asm_path, obj_path, asm_text)) run_nasm(asm_path, obj_path, debug);
+        if (debug || !run_nasm_parallel(asm_path, obj_path, asm_text))
+            run_nasm(asm_path, obj_path, debug && !asm_has_dwarf(asm_text));
         unlink(exe_path);
         run_linker(obj_path, exe_path, debug, &libs, false, false);
         /* Call sites are named by the words' labels. */
@@ -64703,7 +64998,7 @@ have_asm:
     const char *own_reason = NULL;
     bool own_try_object = false;
     if (strcmp(backend, "nasm") != 0) {
-        if (debug) own_reason = "--debug";
+        if (debug && !asm_has_dwarf(asm_text)) own_reason = "--debug";
         if (!own_reason && strcmp(artifact, "exe") == 0 && !user_libs && !emit_pie && !emit_libc_main) {
             const char *slash = strrchr(output, '/');
             if (slash && slash != output) {
@@ -64749,7 +65044,7 @@ have_asm:
     if (own_reason && backend_chosen) printf("[info] backend %s: %s; using nasm\n", backend, own_reason);
     bool need_nasm = !own_object && (force || asm_changed || access(obj_path, F_OK) != 0 || mtime_before(obj_path, asm_path));
     if (need_nasm && (debug || strcmp(artifact, "exe") != 0 || !run_nasm_parallel(asm_path, obj_path, asm_text)))
-        run_nasm(asm_path, obj_path, debug);
+        run_nasm(asm_path, obj_path, debug && !asm_has_dwarf(asm_text));
     CLI_PHASE(own_object ? "assemble (own backend)" : need_nasm ? "assemble (nasm)" : "assemble (up to date)");
     char *fingerprint = link_fingerprint(obj_path, artifact, debug, uses_libc, &libs);
     bool need_link = force || need_nasm || own_object || access(output, F_OK) != 0;

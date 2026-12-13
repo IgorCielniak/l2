@@ -1283,6 +1283,37 @@ undefined and the unwinder stops rather than guessing. The crash handler walks t
 same table. `tools/gdb/l2.py` adds `l2-bt` (the words, from gdb's frames, then the
 table), `l2-stack`, `l2-rstack`, `l2-break` and `l2-word`. A default build has neither.
 
+Their `--debug` and `--crash-handler` programs also carry `.debug_info`: each word is a
+function named as the word (-O3's register body and the plain one alike), so gdb's `bt`
+shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops at the word.
+`--debug` adds `.debug_line`, the source line of each word's code: `break prog.sl:12`,
+`list`, `step` (into a word) and `next` (over one) work as in C, and code the compiler
+made (the runtime, `_start`) has no line, so `step` goes past it. The compilers write
+all of it as data in the assembly, so the own assembler writes the program with it and
+nasm needs no `-g` (an object's or a library's `--debug` build still goes to nasm with
+`-g`). gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
+
+```
+$ l2c prog.sl --debug -o prog && gdb -q prog
+(gdb) break sq
+Breakpoint 1 at 0x40018d: file prog.sl, line 3.
+(gdb) run
+Breakpoint 1, sq () at prog.sl:3
+3           dup *
+(gdb) bt
+#0  sq () at prog.sl:3
+#1  0x00000000004001e5 in sumsq () at prog.sl:6
+#2  0x0000000000400248 in main () at prog.sl:12
+(gdb) finish
+sumsq () at prog.sl:7
+7           swap sq
+(gdb) next
+8           +
+(gdb) step
+main () at prog.sl:13
+13          puti cr
+```
+
 ---
 
 ## Documentation & Reference

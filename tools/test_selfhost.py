@@ -805,8 +805,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual(build(hello, work / "dflt", env={**clean, "PATH": str(work / "none")}),
                          f"[info] built {work / 'dflt'}\n")
         self.assertEqual(build(hello, work / "dflt_dbg", "--debug"), f"[info] built {work / 'dflt_dbg'}\n")
-        # (what goes to nasm, and why)
-        out = build(hello, work / "dbg", "--backend", "native", "--debug")
+        # (what goes to nasm, and why: a --debug program carries its own
+        # DWARF information, a --debug object nasm's -g)
+        self.assertEqual(build(hello, work / "dbg", "--backend", "native", "--debug",
+                               env={**clean, "PATH": str(work / "none")}), f"[info] built {work / 'dbg'}\n")
+        out = build(hello, work / "dbg.o", "--backend", "native", "--debug", "--artifact", "obj")
         self.assertEqual(out.splitlines()[0], "[info] backend native: --debug; using nasm")
         out = build(hello, work / "ks", "--backend", "keystone")
         self.assertEqual(out.splitlines()[0], "[info] backend keystone: l2s has no keystone encoder; using nasm")
@@ -951,8 +954,11 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                            check=True)
             dwarf = subprocess.run(["objdump", "--dwarf=decodedline", str(tmp / name)], capture_output=True,
                                    text=True).stdout
+            # (a sequence's end, where code the compiler made starts, has
+            # no line: "-")
             lines[name] = {int(row.split()[1]) for row in dwarf.splitlines()
-                           if row.split() and row.split()[0].endswith("fib.sl") and len(row.split()) > 2}
+                           if row.split() and row.split()[0].endswith("fib.sl") and len(row.split()) > 2
+                           and row.split()[1] != "-"}
         self.assertTrue(lines["c"])
         self.assertLessEqual(lines["c"], lines["s"])
         plain = subprocess.run([stage1, *own, "fib.sl", "-o", str(tmp / "p")], cwd=tests, capture_output=True)

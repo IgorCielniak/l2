@@ -111,7 +111,8 @@ class Words:
 
 
 def gdb(exe: Path, *commands: str) -> str:
-    args = [GDB, "-batch", "-nx", "-ex", "set debuginfod enabled off", "-ex", "set pagination off"]
+    args = [GDB, "-batch", "-nx", "-ex", "set debuginfod enabled off", "-ex", "set pagination off",
+            "-ex", "set backtrace past-main on"]
     for command in commands:
         args += ["-ex", command]
     # (in the program's directory: a --profile build writes l2prof.out there)

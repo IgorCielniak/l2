@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Debugging L2 programs with gdb: --debug maps the code to .sl lines (a
 breakpoint on a word stops at its source, the runtime after it maps to
-<generated>), the commands of tools/gdb/l2.py (l2-break, l2-stack,
+<generated>, or to no line in l2c's and l2s's builds), the commands of tools/gdb/l2.py (l2-break, l2-stack,
 l2-rstack, l2-bt, l2-word) with both compilers, and `l2 debug` handing gdb
 the built program and the script."""
 
@@ -60,7 +60,12 @@ class GdbTests(unittest.TestCase):
                     self.assertEqual([line.split(" ")[1] for line in lines], ["inner?", "outer", "main", "_start"],
                                      out)
                     self.assertIn("g.sl:3", lines[1])
-                    self.assertIn("<generated>", lines[3])
+                    # (nasm -g's line for it in the Python compiler's; no line
+                    # in l2c's and l2s's own .debug_line)
+                    if name == "python":
+                        self.assertIn("<generated>", lines[3])
+                    else:
+                        self.assertNotIn(" at ", lines[3])
                     self.assertEqual(out.splitlines()[-1], "inner?")
 
     def test_l2_debug(self) -> None:

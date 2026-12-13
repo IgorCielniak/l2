@@ -133,7 +133,7 @@ import hma.sl
 
 
 # l2s's variables: a cell each, in its bss
-word l2s-vars-decl "l2s_vars: resb 0x4100" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4300" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -2680,7 +2680,16 @@ word annotate-here
             ct-tb-n @
             with s in
                 "%line " tb-append tok-line @ tb-dec "+0 \"" tb-append
-                f @ file-abs-path norm-path str-text tb-append '"' tb-byte
+                # (its \ and " escaped, as l2c's)
+                f @ file-abs-path norm-path str-text
+                with pa pn in
+                    pn @ for
+                        pa @ pn @ + r@ - c@
+                        dup '\\' == over '"' == or if '\\' tb-byte end
+                        tb-byte
+                    end
+                end
+                '"' tb-byte
                 ct-tb s @ + ct-tb-n @ s @ - say
                 ct-tb-n s @ !
             end
@@ -55054,20 +55063,40 @@ inline :asm oa-rd { lea rax, [rel l2s_vars + 0x1a88]
 inline :asm oa-gb { lea rax, [rel l2s_vars + 0x4078]
     sub r12, 8
     mov [r12], rax
-} ;      # .debug_frame's bytes (its section is 5: not loaded,
-                                        # its labels offsets in it)
+} ;      # the DWARF sections' bytes, one after the other
+                                        # (.debug_frame, .debug_info,
+                                        # .debug_abbrev, .debug_line: section
+                                        # 5 to 8, not loaded, their labels
+                                        # offsets in them)
 inline :asm oa-gfx { lea rax, [rel l2s_vars + 0x4090]
     sub r12, 8
     mov [r12], rax
-} ;      # its fixups
+} ;      # their fixups
 inline :asm oa-rg { lea rax, [rel l2s_vars + 0x40a8]
     sub r12, 8
     mov [r12], rax
-} ;      # its relocations
+} ;      # their relocations (at offsets in oa-gb)
 inline :asm oa-rga { lea rax, [rel l2s_vars + 0x40c0]
     sub r12, 8
     mov [r12], rax
-} ;      # those as ELF's Rela entries
+} ;      # a section's as ELF's Rela entries
+inline :asm oa-gsec { lea rax, [rel l2s_vars + 0x4188]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 4 cells: where each DWARF section starts in oa-gb
+                                        # (-1: not given)
+inline :asm oa-goff { lea rax, [rel l2s_vars + 0x41a8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 4 cells: each one's offset in the file written
+inline :asm oa-groff { lea rax, [rel l2s_vars + 0x41c8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 4 cells: those of its relocations (in an object)
+inline :asm oa-grlen { lea rax, [rel l2s_vars + 0x41e8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # 4 cells: and their size
 inline :asm oa-ids { lea rax, [rel l2s_vars + 0x1aa0]
     sub r12, 8
     mov [r12], rax
@@ -55366,6 +55395,58 @@ word oa-fail 0 0 oa-fail2 end
 #oa-fail-raw [*, a | n] -> [*]
 # The reason, then the operand read.
 word oa-fail-raw oa-rawa @ oa-rawn @ oa-fail2 end
+
+# ---- The DWARF sections (l2c's asm_debug_names): .debug_frame,
+# .debug_info, .debug_abbrev and .debug_line (k 0 to 3, section 5 + k),
+# each one's bytes in oa-gb after those of the one given before it
+
+#oa-gname [* | k] -> [*, a | n]
+word oa-gname
+    dup 0 == if drop ".debug_frame" ret end
+    dup 1 == if drop ".debug_info" ret end
+    2 == if ".debug_abbrev" else ".debug_line" end
+end
+
+#oa-gstart [* | k] -> [* | start]
+# Where section k starts in oa-gb (-1: not given).
+word oa-gstart 8 * oa-gsec + @ end
+
+#oa-gend [* | k] -> [* | end]
+# Where it ends: where the next one starts, or oa-gb's end.
+word oa-gend
+    oa-gstart oa-gb 8 + @
+    with s e in
+        4 for
+            4 r@ - oa-gstart
+            dup s @ > over e @ < and if e swap ! else drop end
+        end
+        e @
+    end
+end
+
+#oa-glen [* | k] -> [* | n]
+# Its size (0: not given, or empty: not written).
+word oa-glen dup oa-gstart 0 < if drop 0 else dup oa-gend swap oa-gstart - end end
+
+#oa-grank [* | k] -> [* | r]
+# How many sections written come before it.
+word oa-grank
+    0 swap
+    for
+        r@ 1 - oa-glen 0 != if 1 + end
+    end
+end
+
+#oa-gsect [* | k] -> [*]
+# Section k read from here on (again only right after its own bytes).
+word oa-gsect
+    dup 5 + oa-sect swap !
+    dup oa-gstart 0 >= if
+        dup oa-gend oa-gb 8 + @ != if "section given again: " rot oa-gname oa-fail2 else drop end
+        ret
+    end
+    8 * oa-gsec + oa-gb 8 + @ !
+end
 
 #oa-name [* | id] -> [*, a | n]
 # A symbol's name.
@@ -56791,7 +56872,7 @@ word oa-label
         e @ 48 + oa-seq @ !
         oa-sect @ 2 == if e @ 40 + oa-db 8 + @ ! end
         oa-sect @ 3 == if e @ 40 + oa-bssn @ ! end
-        oa-sect @ 5 == if e @ 40 + oa-gb 8 + @ ! end
+        oa-sect @ 5 >= if e @ 40 + oa-gb 8 + @ oa-sect @ 5 - oa-gstart - ! end
         oa-sect @ 1 == if 3 id @ 0 0 oa-item end
         oa-seq oa-seq @ 1 + !
     end
@@ -57864,7 +57945,7 @@ end
 word oa-data
     with a n size rep in
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
-        oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 == if oa-gb oa-gfx else oa-db oa-dfx end end
+        oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
         oa-fxv swap ! oa-dst swap !
         oa-dst @ 8 + @ oa-fxv @ 8 + @
         with d0 f0 in
@@ -57891,7 +57972,7 @@ end
 # Resb, resw, resd, resq.
 word oa-space
     with amt in
-        oa-sect @ 5 == if "only data in .debug_frame" oa-fail ret end
+        oa-sect @ 5 >= if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
         oa-sect @ 1 == if 5 amt @ 0 0 oa-item end
         oa-sect @ 2 == if oa-db amt @ 0 max oa-zeros end
         oa-sect @ 3 == if oa-bssn dup @ amt @ + ! end
@@ -57903,7 +57984,7 @@ end
 # Align (NOPs), alignb (zeros).
 word oa-align
     with amt nop in
-        oa-sect @ 5 == if "only data in .debug_frame" oa-fail ret end
+        oa-sect @ 5 >= if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
         oa-sect @ 1 == if 4 amt @ nop @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
         oa-sect @ 2 == if
             amt @ oa-dal @ > if oa-dal amt @ ! end
@@ -57932,7 +58013,10 @@ word oa-section
             p @ n @ ".text" s= if oa-sect 1 ! ret end
             p @ n @ ".data" s= if oa-sect 2 ! ret end
             p @ n @ ".bss" s= if oa-sect 3 ! ret end
-            p @ n @ ".debug_frame" s= if oa-sect 5 ! ret end
+            p @ n @ ".debug_frame" s= if 0 oa-gsect ret end
+            p @ n @ ".debug_info" s= if 1 oa-gsect ret end
+            p @ n @ ".debug_abbrev" s= if 2 oa-gsect ret end
+            p @ n @ ".debug_line" s= if 3 oa-gsect ret end
             "section " p @ n @ oa-fail2
         end
     end
@@ -58833,7 +58917,7 @@ word oa-addr
     dup 40 + @ swap 32 + @
     dup 1 == if drop ret end
     dup 4 == if drop ret end
-    dup 5 == if drop ret end
+    dup 5 >= if drop ret end
     oa-obj @ if drop ret end
     2 == if oa-daddr @ + else oa-baddr @ + end
 end
@@ -59195,7 +59279,7 @@ end
 #oa-local-label? [* | id] -> [* | flag]
 # Such a label, not global.
 word oa-local-label?
-    dup oa-plain-label? over oa-sym@ 24 + @ 2 band 0 == and swap oa-sym@ 32 + @ 5 != and
+    dup oa-plain-label? over oa-sym@ 24 + @ 2 band 0 == and swap oa-sym@ 32 + @ 5 < and
 end
 
 #oa-global-label? [* | id] -> [* | flag]
@@ -59319,44 +59403,66 @@ word oa-write-exe
                 1 +
             end
             with nlocal in
-                # (.debug_frame's name only when it is written: a build
-                # without it is as before)
-                oa-gb 8 + @ 0 != strip @ not and
+                # (the DWARF sections' names only when they are written: a
+                # build without them is as before)
+                strip @ not 4 oa-grank 0 != and
                 with dbg in
                     oa-img 8 + @
-                    "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0.debug_frame\0"
-                    dbg @ not if drop 44 end
-                    oa-img -rot oa-put
+                    oa-img "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-put
+                    dbg @ if
+                        4 for
+                            4 r@ - dup oa-glen if oa-img swap oa-gname oa-put oa-img 0 1 oa-le-in else drop end
+                        end
+                    end
+                    oa-img 8 + @ over -
                     0 0
                     strip @ not if
                         drop drop
                         8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
                         oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
                     end
-                    0
-                    dbg @ if drop 8 oa-pad oa-img 8 + @ oa-img oa-gb @ oa-gb 8 + @ oa-put end
+                    dbg @ if
+                        4 for
+                            4 r@ -
+                            dup oa-glen if
+                                dup 0 == if 8 else 1 end oa-pad
+                                dup 8 * oa-goff + oa-img 8 + @ !
+                                oa-img oa-gb @ 2 pick oa-gstart + rot oa-glen oa-put
+                            else drop end
+                        end
+                    end
                     8 oa-pad
                     oa-img 8 + @
                 end
-                oa-gb 8 + @ 0 != strip @ not and
-                with shs symo stro dbgo sho dbg in
+                strip @ not 4 oa-grank 0 != and
+                with shs shslen symo stro sho dbg in
                     0 0 0 0 0 0 0 0 0 0 oa-shdr
                     1 1 6 oa-taddr @ toff @ tend @ toff @ - 0 0 16 0 oa-shdr
                     7 1 3 oa-daddr @ doff @ dlen @ 0 0 8 0 oa-shdr
                     13 8 3 oa-baddr @ doff @ dlen @ + oa-bssn @ 0 0 oa-bssal @ 16 max 0 oa-shdr
-                    18 3 0 0 shs @ dbg @ if 57 else 44 end 0 0 1 0 oa-shdr
+                    18 3 0 0 shs @ shslen @ 0 0 1 0 oa-shdr
                     strip @ not if
                         28 2 0 0 symo @ oa-symtab 8 + @ 6 nlocal @ 8 24 oa-shdr
                         36 3 0 0 stro @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
                     end
-                    dbg @ if 44 1 0 0 dbgo @ oa-gb 8 + @ 0 0 8 0 oa-shdr end
+                    dbg @ if
+                        44
+                        4 for
+                            4 r@ -
+                            dup oa-glen if
+                                over 1 0 0 4 pick 8 * oa-goff + @ 5 pick oa-glen 0 0 8 pick 0 == if 8 else 1 end 0 oa-shdr
+                                oa-gname nip 1 + +
+                            else drop end
+                        end
+                        drop
+                    end
                     # (the header and program headers, over the image's start)
                     oa-img 8 + @
                     with total in
                         oa-img 8 + 0 !
                         oa-elf-ident
                         2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start @ oa-addr 8 oa-le 64 8 oa-le sho @ 8 oa-le
-                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip @ if 5 else 7 end dbg @ if 1 + end 2 oa-le
+                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip @ if 5 else 7 end dbg @ if 4 oa-grank + end 2 oa-le
                         4 2 oa-le
                         1 4 oa-le 5 4 oa-le 0 8 oa-le 0x400000 8 oa-le 0x400000 8 oa-le
                         tend @ 8 oa-le tend @ 8 oa-le 0x1000 8 oa-le
@@ -59393,9 +59499,12 @@ word oa-write-obj
     oa-strtab 0 1 oa-le-in
     oa-symtab 24 oa-zeros
     0 0 3 1 0 oa-put-sym 0 0 3 2 0 oa-put-sym 0 0 3 3 0 oa-put-sym
-    # (.debug_frame, when there is one, is section 10, after the others: its
-    # symbol is the fourth)
-    oa-gb 8 + @ if 0 0 3 10 0 oa-put-sym end
+    # (the DWARF sections there are come after the others, from section
+    # 10, each followed by its relocations: their symbols after the first
+    # three)
+    4 for
+        4 r@ - dup oa-glen if 0 0 3 3 pick oa-grank 2 * 10 + 0 oa-put-sym end drop
+    end
     oa-sortm 1 !
     &oa-local-label? oa-collect dup oa-sort
     0
@@ -59431,10 +59540,8 @@ word oa-write-obj
         end
         # (the relocations: a label's by its section's symbol)
         oa-ids 8 + 0 ! oa-tmp 8 + 0 !
-        oa-rt @ oa-rt 8 + @ oa-ids oa-relas
-        oa-rd @ oa-rd 8 + @ oa-tmp oa-relas
-        oa-rga 8 + 0 !
-        oa-rg @ oa-rg 8 + @ oa-rga oa-relas
+        oa-rt @ oa-rt 8 + @ oa-ids 0 -1 oa-relas
+        oa-rd @ oa-rd 8 + @ oa-tmp 0 -1 oa-relas
         oa-img oa-obuf 8 + @ oa-db 8 + @ + 4096 + oa-buf
         oa-img 64 oa-zeros
         16 oa-pad oa-img 8 + @ oa-img oa-obuf @ oa-obuf 8 + @ oa-put
@@ -59443,17 +59550,32 @@ word oa-write-obj
         8 oa-pad oa-img 8 + @ oa-img oa-tmp @ oa-tmp 8 + @ oa-put
         8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
         oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
-        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0.debug_frame\0.rela.debug_frame\0"
-        oa-gb 8 + @ 0 == if drop 82 end
-        oa-put
-        0 0
-        oa-gb 8 + @ if
-            2drop
-            8 oa-pad oa-img 8 + @ oa-img oa-gb @ oa-gb 8 + @ oa-put
-            8 oa-pad oa-img 8 + @ oa-img oa-rga @ oa-rga 8 + @ oa-put
+        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0" oa-put
+        # (each DWARF section's name, then .rela and it)
+        4 for
+            4 r@ - dup oa-glen if
+                dup oa-gname oa-img -rot oa-put oa-img 0 1 oa-le-in
+                oa-img ".rela" oa-put oa-gname oa-img -rot oa-put oa-img 0 1 oa-le-in
+            else drop end
+        end
+        oa-img 8 + @ over -
+        # (each one, then its relocations)
+        4 for
+            4 r@ - dup oa-glen if
+                dup 0 == if 8 else 1 end oa-pad
+                dup 8 * oa-goff + oa-img 8 + @ !
+                oa-img oa-gb @ 2 pick oa-gstart + 2 pick oa-glen oa-put
+                oa-rga 8 + 0 !
+                oa-rg @ oa-rg 8 + @ oa-rga 3 pick oa-gstart 4 pick oa-gend oa-relas
+                8 oa-pad
+                dup 8 * oa-groff + oa-img 8 + @ !
+                dup 8 * oa-grlen + oa-rga 8 + @ !
+                oa-img oa-rga @ oa-rga 8 + @ oa-put
+            end
+            drop
         end
         8 oa-pad oa-img 8 + @
-        with otext odata ort ord osym ostr oshs odbg ordbg sho in
+        with otext odata ort ord osym ostr oshs oshslen sho in
             0 0 0 0 0 0 0 0 0 0 oa-shdr
             1 1 6 0 otext @ oa-obuf 8 + @ 0 0 oa-tal @ 0 oa-shdr
             7 1 3 0 odata @ oa-db 8 + @ 0 0 oa-dal @ 0 oa-shdr
@@ -59464,41 +59586,50 @@ word oa-write-obj
             40 1 0 0 oshs @ 0 0 0 1 0 oa-shdr
             56 2 0 0 osym @ oa-symtab 8 + @ 8 first @ 8 24 oa-shdr
             64 3 0 0 ostr @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
-            72 3 0 0 oshs @ oa-gb 8 + @ if 113 else 82 end 0 0 1 0 oa-shdr
-            oa-gb 8 + @ if
-                82 1 0 0 odbg @ oa-gb 8 + @ 0 0 8 0 oa-shdr
-                95 4 0x40 0 ordbg @ oa-rga 8 + @ 7 10 8 24 oa-shdr
+            72 3 0 0 oshs @ oshslen @ 0 0 1 0 oa-shdr
+            82
+            4 for
+                4 r@ - dup oa-glen if
+                    over 1 0 0 4 pick 8 * oa-goff + @ 5 pick oa-glen 0 0 8 pick 0 == if 8 else 1 end 0 oa-shdr
+                    over over oa-gname nip + 1 + 4 0x40 0 4 pick 8 * oa-groff + @ 5 pick 8 * oa-grlen + @
+                    7 7 pick oa-grank 2 * 10 + 8 24 oa-shdr
+                    oa-gname nip 2 * 7 + +
+                else drop end
             end
+            drop
             oa-img 8 + @
             with total in
                 oa-img 8 + 0 !
                 oa-elf-ident
                 1 2 oa-le 0x3e 2 oa-le 1 4 oa-le 0 8 oa-le 0 8 oa-le sho @ 8 oa-le
-                0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le oa-gb 8 + @ if 12 else 10 end 2 oa-le 9 2 oa-le
+                0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le 4 oa-grank 2 * 10 + 2 oa-le 9 2 oa-le
                 oa-img 8 + total @ !
             end
         end
     end
 end
 
-#oa-relas [*, a, n | var] -> [*]
+#oa-relas [*, a, n, var, lo | hi] -> [*]
 # Relocations (32 bytes each) as ELF's Rela entries at the end
-# of the buffer.
+# of the buffer: those at offsets from lo up to hi (unsigned), at their
+# offsets less lo (a DWARF section's, in oa-gb).
 word oa-relas
-    with a n b in
+    with a n b lo hi in
         a @ a @ n @ +
         with r re in
             while r @ re @ < do
-                r @ 16 + @ oa-sym@
-                with e in
-                    b @ r @ @ 8 oa-le-in
-                    e @ 24 + @ 1 band if
-                        # (.debug_frame's symbol is the fourth)
-                        b @ e @ 32 + @ dup 5 == if drop 4 end 32 shl r @ 8 + @ bor 8 oa-le-in
-                        b @ r @ 24 + @ e @ 40 + @ + 8 oa-le-in
-                    else
-                        b @ e @ 48 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
-                        b @ r @ 24 + @ 8 oa-le-in
+                r @ @ lo @ - hi @ lo @ - u< if
+                    r @ 16 + @ oa-sym@
+                    with e in
+                        b @ r @ @ lo @ - 8 oa-le-in
+                        e @ 24 + @ 1 band if
+                            # (a DWARF section's symbol after the first three)
+                            b @ e @ 32 + @ dup 5 >= if 5 - oa-grank 4 + end 32 shl r @ 8 + @ bor 8 oa-le-in
+                            b @ r @ 24 + @ e @ 40 + @ + 8 oa-le-in
+                        else
+                            b @ e @ 48 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
+                            b @ r @ 24 + @ 8 oa-le-in
+                        end
                     end
                 end
                 r r @ 32 + !
@@ -59520,6 +59651,7 @@ word oa-reset
     oa-defs 1024 oa-buf oa-lbuf 4096 oa-buf oa-rt 4096 oa-buf oa-rd 4096 oa-buf
     oa-ids 4096 oa-buf oa-tmp 4096 oa-buf
     oa-gb 64 oa-buf oa-gfx 64 oa-buf oa-rg 64 oa-buf oa-rga 64 oa-buf
+    oa-gsec -1 ! oa-gsec 8 + -1 ! oa-gsec 16 + -1 ! oa-gsec 24 + -1 !
     # (a table kept from the last assembly emptied, unless it grew)
     oa-hash @ if oa-hmask @ 4095 != if oa-hash @ hfree oa-hash 0 ! end end
     oa-hash @ dup 0 == if
@@ -59837,6 +59969,12 @@ word oa-user-libs?
     end
 end
 
+#asm-dwarf? [*] -> [* | flag]
+# The assembly carries its DWARF information (pf-dw-out's, l2c's
+# asm_has_dwarf): a --debug build of it needs no nasm -g, and the own
+# assembler writes it.
+word asm-dwarf? code on @ "\nsection .debug_info " oa-find end
+
 #oa-step [* | obj-path] -> [* | k]
 # The own assembler's step of a build (l2c's): 0 nasm
 # assembles, 1 the object is at obj-path (the output for --artifact obj),
@@ -59848,7 +59986,7 @@ word oa-step
         bk @ 1 == if 0 ret end
         0 0 1
         with ra rn try in
-            opt-debug @ if ra "--debug" rn swap ! ! try 0 ! end
+            opt-debug @ asm-dwarf? not and if ra "--debug" rn swap ! ! try 0 ! end
             bk @ 2 == if
                 rn @ 0 == if ra "l2s has no keystone encoder" rn swap ! ! try 0 ! end
             end
@@ -59919,7 +60057,8 @@ word usage
     "  --crash-handler     report a crash with the word it happened in and its" say
     "                      callers; the program has a frame table and DWARF call" say
     "                      frame information (.debug_frame: gdb, perf, valgrind)" say
-    "  --word-table        emit l2_word_table (for libl2's eval)" say
+    "                      and a function per word (.debug_info)" say
+    "  --word-table       emit l2_word_table (for libl2's eval)" say
     "  --source-embed      embed the source in the program" say
     "  --check             validate the source: parse and compile, write nothing" say
     "  -W NAME             enable a warning: redefine, a lint (self-recursion," say
@@ -59933,8 +60072,9 @@ word usage
     "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
     "  --clean             remove the temp directory (--temp-dir, build) and exit" say
     "  --debug             compile with debug information (DWARF: the source line" say
-    "                      of each word's code, and the call frame information" say
-    "                      gdb and perf unwind with)" say
+    "                      of each word's code, a function per word named as the" say
+    "                      word, and the call frame information gdb and perf" say
+    "                      unwind with; an object's or a library's from nasm)" say
     "  --dbg               launch gdb on the built program after the build" say
     "  --coverage          the program records the source lines it reaches in" say
     "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py," say
@@ -60370,6 +60510,48 @@ inline :asm pf-cfa { lea rax, [rel l2s_vars + 0x4028]
     sub r12, 8
     mov [r12], rax
 } ;       # two frames (see pf-cfi-change), 40 bytes each
+inline :asm pf-dwn { lea rax, [rel l2s_vars + 0x4100]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the crash handler's names of the words (a buffer: each
+                                        # one's bytes as a db gives them,
+                                        # address and length, by number)
+inline :asm pf-subs { lea rax, [rel l2s_vars + 0x4118]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the words' code: its label's id, its name's number,
+                                        # the id of the label it ends at
+                                        # (-1: none yet; -2 ..@l2pf_end),
+                                        # 24 bytes each (a buffer)
+inline :asm pf-files { lea rax, [rel l2s_vars + 0x4130]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the source files of %line: their paths as written
+                                        # (address and length; a buffer)
+inline :asm pf-lrows { lea rax, [rel l2s_vars + 0x4148]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the rows of lines: file (-1: none), line (a buffer)
+inline :asm pf-dw { lea rax, [rel l2s_vars + 0x4160]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the DWARF information is made (the words are named)
+inline :asm pf-cfile { lea rax, [rel l2s_vars + 0x4168]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the file and line the code is at
+inline :asm pf-cline { lea rax, [rel l2s_vars + 0x4170]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm pf-lfile { lea rax, [rel l2s_vars + 0x4178]
+    sub r12, 8
+    mov [r12], rax
+} ;       # those of the last row
+inline :asm pf-lline { lea rax, [rel l2s_vars + 0x4180]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 #pf-init [*] -> [*]
 # The table of mnemonics (once) and the buffers empty.
@@ -60401,6 +60583,8 @@ word pf-init
     pf-hmask 1023 !
     pf-scope-a 0 ! pf-scope-n 0 !
     pf-intext 1 ! pf-rax -1 ! pf-line 0 !
+    pf-dwn oa-unbuf pf-subs oa-unbuf pf-files oa-unbuf pf-lrows oa-unbuf
+    pf-dw 0 ! pf-cfile -1 ! pf-cline 0 ! pf-lfile -1 ! pf-lline 0 !
 end
 
 #pf-class! [*, a, n | class] -> [*]
@@ -60417,6 +60601,7 @@ end
 # The buffers freed.
 word pf-done
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
+    pf-dwn oa-unbuf pf-subs oa-unbuf pf-files oa-unbuf pf-lrows oa-unbuf
     pf-hash @ hfree pf-hash 0 !
 end
 
@@ -61095,9 +61280,309 @@ word pf-cfi
     end
 end
 
+# ---- DWARF debugging information (--debug, --crash-handler; as l2c's
+# frame_dwarf) ----------------------------------------------------------------
+#
+# .debug_info's compile unit covers the code (..@l2dw_text to ..@l2pf_end)
+# and has a subprogram for each word (its name as written in the source,
+# from the crash handler's table; from its label (w_, -O3's wr_) to the next
+# word's or routine's), so that gdb names the frames by the words and
+# `break WORD` finds the code; .debug_line (with --debug's %line) gives each
+# row (..@l2ln_N) its source line, from that row to the next, so that `break
+# FILE.sl:LINE`, `list`, `step` and `next` go by the source.  The language is
+# assembly's (gdb sets a word's breakpoint at its first instruction).
+
+#pf-dw-num [*, a | n] -> [*, value | digits]
+# The decimal number at the text's start, and how many digits it has.
+word pf-dw-num
+    with a n in
+        0 0
+        with v i in
+            while i @ n @ < if a @ i @ + c@ dup '0' >= swap '9' <= and else 0 end do
+                v v @ 10 * a @ i @ + c@ '0' - + !
+                i i @ 1 + !
+            end
+            v @ i @
+        end
+    end
+end
+
+#pf-dw-names [*, a | n] -> [*]
+# A line of the crash handler's table of the words (    dq LABEL,
+# __l2_crash_nK, LENGTH: the label's word is the K-th name, K + 1 kept in
+# its name's flags from bit 8) or of their names (__l2_crash_nK: db BYTES,
+# in pf-dwn).
+word pf-dw-names
+    with a n in
+        a @ n @ "dq " starts? if
+            a @ n @ ',' oa-chr
+            with c in
+                c @ 3 >= if
+                    a @ c @ + n @ c @ - ", __l2_crash_n" starts? n @ c @ 14 + > and if
+                        a @ c @ + 14 + c@ dup '0' >= swap '9' <= and
+                    else 0 end
+                    if
+                        a @ c @ + 14 + n @ c @ - 14 - pf-dw-num drop
+                        0 0 a @ 3 + c @ 3 - pf-name 32 * pf-names @ + 24 +
+                        dup @ 0xff band rot 1 + 8 shl bor !
+                    end
+                end
+            end
+            ret
+        end
+        a @ n @ "__l2_crash_n" starts? n @ 12 > and if
+            a @ 12 + n @ 12 - pf-dw-num
+            with k d in
+                d @ 0 > if a @ 12 + d @ + n @ 12 - d @ - ": db " starts? else 0 end if
+                    while pf-dwn 8 + @ k @ 1 + 16 * < do pf-dwn 16 oa-zeros end
+                    pf-dwn @ k @ 16 * +
+                    dup a @ 17 + d @ + ! 8 + n @ 17 - d @ - !
+                    pf-dw 1 !
+                end
+            end
+        end
+    end
+end
+
+#pf-dw-line [*, a | n] -> [*]
+# A %line N+K "PATH": the code after it is PATH's line N (its file the
+# number of PATH in pf-files), or the compiler's ("<generated>": -1).
+word pf-dw-line
+    with a n in
+        pf-dw @ 0 == if ret end
+        a @ n @ "%line " starts? not if ret end
+        a @ n @ '"' oa-chr
+        with q in
+            q @ 0 < if ret end
+            -1 n @ 1 -
+            with close j in
+                begin
+                    j @ q @ <= if break end
+                    a @ j @ + c@ '"' == if close j @ ! break end
+                    j j @ 1 - !
+                again
+                close @ 0 < if ret end
+                a @ q @ + 1 + close @ q @ - 1 -
+                with pa pn in
+                    pf-cfile -1 !
+                    pa @ pn @ "<generated>" s= not if
+                        0
+                        with f in
+                            while f @ 16 * pf-files 8 + @ < if
+                                pf-files @ f @ 16 * + dup @ swap 8 + @ pa @ pn @ s= not
+                            else 0 end do
+                                f f @ 1 + !
+                            end
+                            f @ 16 * pf-files 8 + @ >= if
+                                pf-files 16 oa-room
+                                pf-files @ pf-files 8 + @ + dup pa @ ! 8 + pn @ !
+                                pf-files 8 + dup @ 16 + !
+                            end
+                            pf-cfile f @ !
+                        end
+                        pf-cline a @ 6 + n @ 6 - pf-dw-num drop !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#pf-dw-label [*, id | entry] -> [*]
+# A label of the code (entry: words are called at it): one that starts a
+# word or a routine (not a local one; one words are called at, or the
+# runtime's __l2_) ends the code before it, starts a word's code when the
+# table names it (-O3's wr_NAME as w_NAME), and its place is no line's.
+word pf-dw-label
+    with id ent in
+        pf-dw @ 0 == if ret end
+        id @ 32 * pf-names @ +
+        dup @ pf-ntext @ + over 8 + @
+        with e a n in
+            a @ n @ '.' oa-chr 0 >= if ret end
+            ent @ 0 == if a @ n @ "__l2_" starts? not if ret end end
+            pf-subs 8 + @ if
+                pf-subs @ pf-subs 8 + @ + 8 -
+                dup @ -1 == if id @ ! else drop end
+            end
+            e @ 24 + @ 8 shr
+            dup 0 == if
+                drop
+                a @ n @ "wr_" starts? if
+                    "w_" a @ 3 + n @ 3 - pf-name 32 * pf-names @ + 24 + @ 8 shr
+                else 0 end
+            end
+            with k in
+                k @ 16 * pf-dwn 8 + @ <= k @ 0 > and if pf-dwn @ k @ 1 - 16 * + @ 0 != else 0 end if
+                    pf-subs 24 oa-room
+                    pf-subs @ pf-subs 8 + @ +
+                    dup id @ ! dup 8 + k @ 1 - ! 16 + -1 !
+                    pf-subs 8 + dup @ 24 + !
+                end
+            end
+            pf-cfile -1 !
+        end
+    end
+end
+
+#pf-dw-row? [*] -> [* | flag]
+# The code here is at another line than the last row's (a row is made).
+word pf-dw-row?
+    pf-dw @ if
+        pf-cfile @ pf-lfile @ != pf-cfile @ 0 >= pf-cline @ pf-lline @ != and or
+    else 0 end
+end
+
+#pf-dw-row [*] -> [*]
+# A row of lines here: its label, and its file and line.
+word pf-dw-row
+    "..@l2ln_" type pf-lrows 8 + @ 16 / put-dec ":" say
+    pf-lrows 16 oa-room
+    pf-lrows @ pf-lrows 8 + @ + dup pf-cfile @ ! 8 + pf-cline @ !
+    pf-lrows 8 + dup @ 16 + !
+    pf-lfile pf-cfile @ ! pf-lline pf-cline @ !
+end
+
+#pf-id-name [* | id] -> [*, a | n]
+# A label's name.
+word pf-id-name 32 * pf-names @ + dup @ pf-ntext @ + swap 8 + @ end
+
+#pf-dw-sleb [* | v] -> [*]
+# A number as SLEB128.
+word pf-dw-sleb
+    begin
+        dup 127 band over 7 sar
+        with v b w in
+            w @ 0 == b @ 64 band 0 == and w @ -1 == b @ 64 band 0 != and or
+            dup if b @ else b @ 128 bor end pf-cfi-byte
+            w @ swap
+        end
+        if drop ret end
+    again
+end
+
+#pf-dw-out [*] -> [*]
+# The DWARF sections: .debug_info (the unit and the words' subprograms),
+# .debug_abbrev and, with rows of lines, .debug_line.
+word pf-dw-out
+    pf-subs 8 + @ 0 == if ret end
+    pf-subs @ pf-subs 8 + @ + 8 - dup @ -1 == if -2 ! else drop end
+    pf-lrows 8 + @ 0 !=
+    with lines in
+        "section .debug_info progbits noalloc noexec nowrite align=1" say
+        "..@l2dw_info:" say
+        "    dd ..@l2dw_info_end - ..@l2dw_info_ver" say
+        "..@l2dw_info_ver:" say
+        # (version 4, its abbreviations, 8-byte addresses; the unit
+        # (producer "L2", DW_LANG_Mips_Assembler, the code's range, its
+        # lines))
+        "    dw 4" say
+        "    dd ..@l2dw_abbrev" say
+        "    db 8, " type lines @ if 1 else 2 end put-dec ", 76, 50, 0" say
+        "    dw 0x8001" say
+        "    dq ..@l2dw_text, ..@l2pf_end - ..@l2dw_text" say
+        lines @ if "    dd ..@l2dw_line" say end
+        0
+        with s in
+            while s @ pf-subs 8 + @ < do
+                pf-subs @ s @ +
+                with e in
+                    "    db 3, " type pf-dwn @ e @ 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
+                    "    dq " type e @ @ pf-id-name type ", " type
+                    e @ 16 + @ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
+                    " - " type e @ @ pf-id-name say
+                end
+                s s @ 24 + !
+            end
+        end
+        "    db 0" say
+        "..@l2dw_info_end:" say
+        # (1: the unit with lines, 2: without (producer, language, low_pc,
+        # high_pc as a length, stmt_list); 3: a subprogram (name, low_pc,
+        # high_pc, external))
+        "section .debug_abbrev progbits noalloc noexec nowrite align=1" say
+        "..@l2dw_abbrev:" say
+        "    db 1, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 16, 23, 0, 0" say
+        "    db 2, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 0, 0" say
+        "    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0, 0" say
+        lines @ not if ret end
+        "section .debug_line progbits noalloc noexec nowrite align=1" say
+        "..@l2dw_line:" say
+        "    dd ..@l2dw_line_end - ..@l2dw_line_ver" say
+        "..@l2dw_line_ver:" say
+        "    dw 4" say
+        "    dd ..@l2dw_line_prog - ..@l2dw_line_hdr" say
+        "..@l2dw_line_hdr:" say
+        # (an instruction's length 1, one operation each, rows are
+        # statements, line_base -5, line_range 14, opcode_base 13 and the
+        # standard opcodes' operands; no directories; the files (no
+        # directory, time or size), their \ and " unescaped)
+        "    db 1, 1, 1, 251, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0" say
+        0
+        with f in
+            while f @ pf-files 8 + @ < do
+                pf-files @ f @ + dup @ swap 8 + @
+                with a n in
+                    pf-cfi-out 1 ! pf-cfi-pend 0 !
+                    0
+                    with k in
+                        while k @ n @ < do
+                            a @ k @ + c@
+                            dup '\\' == k @ 1 + n @ < and if drop k k @ 1 + ! a @ k @ + c@ end
+                            pf-cfi-byte
+                            k k @ 1 + !
+                        end
+                    end
+                    0 pf-cfi-byte 0 pf-cfi-byte 0 pf-cfi-byte 0 pf-cfi-byte
+                    pf-cfi-flush pf-cfi-out 0 !
+                end
+                f f @ 16 + !
+            end
+        end
+        "    db 0" say
+        "..@l2dw_line_prog:" say
+        # (each row at its label (DW_LNE_set_address), its file and line
+        # (DW_LNS_set_file, DW_LNS_advance_line) if not those of the row
+        # before, DW_LNS_copy; code the compiler made ends the sequence
+        # (DW_LNE_end_sequence: no line there), as does the code's end)
+        pf-lrows 8 + @ 16 /
+        1 1 0 0
+        with nrows file line open r in
+            while r @ nrows @ <= do
+                r @ nrows @ < if pf-lrows @ r @ 16 * + @ else -1 end
+                with fl in
+                    fl @ 0 >= open @ or if
+                        "    db 0, 9, 2" say
+                        r @ nrows @ < if "    dq ..@l2ln_" type r @ put-dec nl else "    dq ..@l2pf_end" say end
+                        fl @ 0 < if
+                            "    db 0, 1, 1" say
+                            file 1 ! line 1 ! open 0 !
+                        else
+                            pf-cfi-out 1 ! pf-cfi-pend 0 !
+                            fl @ 1 + file @ != if
+                                4 pf-cfi-byte fl @ 1 + pf-cfi-uleb file fl @ 1 + !
+                            end
+                            pf-lrows @ r @ 16 * + 8 + @
+                            dup line @ != if
+                                3 pf-cfi-byte dup line @ - pf-dw-sleb line over !
+                            end
+                            drop
+                            1 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+                            open 1 !
+                        end
+                    end
+                end
+                r r @ 1 + !
+            end
+        end
+        "..@l2dw_line_end:" say
+    end
+end
+
 #frame-table [*] -> [*]
 # The program's assembly with the frame table's labels, and after it the
-# table (in .data) and its CFI (.debug_frame).
+# table (in .data), its CFI (.debug_frame) and, with the crash handler's
+# table of the words, the DWARF information (pf-dw-out).
 word frame-table
     pf-init
     on @ dup halloc
@@ -61108,6 +61593,12 @@ word frame-table
         while dup src @ size @ + < do
             src @ size @ + oa-next-line pf-parse
             pf-line pf-line @ 1 + !
+        end
+        drop
+        # (the words' names)
+        src @
+        while dup src @ size @ + < do
+            src @ size @ + oa-next-line pf-dw-names
         end
         drop
         # (the labels words are called at (1: a word's, not one of nasm's
@@ -61184,10 +61675,19 @@ word frame-table
                         0
                         with i in
                             while p @ src @ size @ + < do
-                                p @ src @ size @ + oa-next-line 2drop
+                                p @ src @ size @ + oa-next-line pf-dw-line
                                 -3 -1 -1 0 0
                                 with next state alt lp lpu code in
+                                    # (the code's start, for the DWARF information)
+                                    pf-dw @ nx @ 0 == and ni @ 0 > and if pf-items @ 48 + @ i @ == else 0 end if
+                                        from @ p @ from @ - pf-emit
+                                        from p @ !
+                                        "..@l2dw_text:" say
+                                    end
                                     while nx @ ni @ < if nx @ 56 * pf-items @ + 48 + @ i @ == else 0 end do
+                                        nx @ 56 * pf-items @ + @ 0 == if
+                                            nx @ 56 * pf-items @ + 24 + @ dup 8 * entry @ + @ pf-dw-label
+                                        end
                                         code @ 0 == nx @ 56 * pf-items @ + @ 2 >= and if
                                             code 1 !
                                             st @ nx @ 8 * + @ dup -3 == if drop -1 end state swap !
@@ -61213,6 +61713,11 @@ word frame-table
                                         count count @ 1 + !
                                         last state @ ! lalt alt @ ! lpro lp @ ! lpushed lpu @ !
                                     end
+                                    code @ if pf-dw-row? else 0 end if
+                                        from @ p @ from @ - pf-emit
+                                        from p @ !
+                                        pf-dw-row
+                                    end
                                     p next @ !
                                     i @ 1 + tend @ == if
                                         from @ p @ from @ - pf-emit
@@ -61236,6 +61741,7 @@ word frame-table
                             end
                         end
                         count @ pf-cfi
+                        pf-dw-out
                         pf-rows @ hfree
                     end
                     proof @ hfree pcnt @ hfree
@@ -63139,7 +63645,7 @@ word write-output
                     opt-force @ changed @ or op @ file-there? not or op @ ap @ mtime-before? or
                 else 0 end
                 if
-                    opt-debug @ if
+                    opt-debug @ asm-dwarf? not and if
                         "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -g -F dwarf -o" tb-append
                         op @ dup strlen ".tmp" tb-quoted2 ap @ dup strlen tb-quoted
                     else
@@ -63149,11 +63655,12 @@ word write-output
                         input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
                     end
                     " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted
-                    # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) are
-                    # nasm symbols like any other: out of the object, so that
-                    # gdb and perf name the code by its words, as l2c's)
+                    # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) and
+                    # the DWARF information's (..@l2ln_N, ..@l2dw_*) are nasm
+                    # symbols like any other: out of the object, so that gdb
+                    # and perf name the code by its words, as l2c's)
                     opt-prof @ opt-ch @ or if
-                        " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*'" tb-append
+                        " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*' '--strip-symbol=..@l2ln_*' '--strip-symbol=..@l2dw_*'" tb-append
                         op @ dup strlen tb-quoted " >&2; true; }" tb-append
                     end
                     ct-tb s @ + ct-tb-n @ s @ - sh-run

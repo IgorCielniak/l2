@@ -16,9 +16,12 @@ Commands:
 A word's code is labelled w_NAME, NAME with every character other than a
 letter, a digit or `_` written as _XX (its hex code); the commands show the
 names as written in the source.  With --debug the code is mapped to the .sl
-lines, so `list`, `next` and `break FILE.sl:LINE` work as in C, and the
-frame table's DWARF form (.debug_frame) lets `bt`, `up` and `finish` walk
-the words' frames.
+lines (.debug_line; code the compiler made has no line), so `list`, `step`,
+`next` and `break FILE.sl:LINE` work as in C; with --debug and
+--crash-handler each word is a function of its own name (.debug_info), so
+gdb's own `bt` and `break WORD` name the words, and the frame table's DWARF
+form (.debug_frame) lets `bt`, `up` and `finish` walk the words' frames
+(`set backtrace past-main on` shows _start below main).
 """
 
 from __future__ import annotations

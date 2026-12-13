@@ -126,6 +126,14 @@ word main
             "/nonexistent-dir-l2/f" "x" file_write puti cr
             "/nonexistent-dir-l2" file_size puti cr
 
+            # a path holding a NUL byte is refused (not cut there, which
+            # would remove b)
+            bn @ 2 + alloc with z in
+                z @ b @ bn @ memcpy 2drop
+                z @ bn @ + 0 c! z @ bn @ + 1 + 'x' c!
+                z @ bn @ 2 + unlink puti cr
+                z @ bn @ 2 + free
+            end
             b @ bn @ unlink puti cr
             b @ bn @ unlink puti cr
             deep @ deepn @ rmdir puti cr

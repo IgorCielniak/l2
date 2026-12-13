@@ -153,8 +153,10 @@ word tls_ctx_free SSL_CTX_free end
 
 #tls_ctx_verify [*, ctx | flag] -> [*]
 # 1: the peer must present a certificate that verifies (a client context's
-# default); 0: anything is accepted (no protection against impostors).
-word tls_ctx_verify 0 != 0 SSL_CTX_set_verify end
+# default; a server's then refuses a client with none, and needs the CAs
+# to check them with: tls_ctx_trust_file); 0: anything is accepted (no
+# protection against impostors).
+word tls_ctx_verify 0 != if 3 else 0 end 0 SSL_CTX_set_verify end
 
 #tls_ctx_trust_file [*, ctx, path_addr | path_len] -> [* | ok]
 # Trusts the CA certificates of a PEM file.
@@ -234,13 +236,20 @@ word tls_new_client
                 hl @ 0 > if
                     ha @ hl @ __tls_cstr
                     with host in
-                        ssl @ 55 0 host @ SSL_ctrl drop
-                        ssl @ host @ SSL_set1_host drop
+                        ssl @ 55 0 host @ SSL_ctrl 0 !=
+                        ssl @ host @ SSL_set1_host 0 != and
                         host @ __tls_cstr_free
                     end
+                else
+                    1
                 end
-                ssl @ SSL_set_connect_state
-                ssl @
+                # (no connection that would not check the name it was given)
+                if
+                    ssl @ SSL_set_connect_state
+                    ssl @
+                else
+                    ssl @ SSL_free 0
+                end
             end
         end
     end
@@ -278,6 +287,8 @@ end
 # code (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is
 # ready).
 word tls_handshake
+    # (SSL_get_error reads the error queue: nothing old in it)
+    ERR_clear_error
     dup SSL_do_handshake
     dup 1 == if nip else __tls_result dup 0 == if drop TLS_ERROR end end
 end
@@ -300,9 +311,11 @@ word tls_accept
 end
 
 #tls_read [*, ssl, buf | len] -> [* | n]
-# Reads up to len bytes: how many, 0 when the peer closed the connection,
-# or a negative code.
+# Reads up to len bytes (2^31 - 1 at most at a time): how many, 0 when the
+# peer closed the connection, or a negative code.
 word tls_read
+    ERR_clear_error
+    2147483647 min
     2 pick -rot SSL_read __tls_result
 end
 
@@ -311,6 +324,8 @@ end
 # negative code.
 word tls_write
     dup 0 == if nip nip else
+        ERR_clear_error
+        2147483647 min
         2 pick -rot SSL_write
         dup 0 == if drop drop TLS_ERROR else __tls_result end
     end

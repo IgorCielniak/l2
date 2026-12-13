@@ -11,8 +11,9 @@
 # Paths are ordinary strings (addr len): they need no NUL terminator, as
 # each one is copied into a static buffer for the system call (so a path
 # must be shorter than 4096 bytes, else the call fails with -36,
-# ENAMETOOLONG).  The calls return 0 (or a count) on success and a negative
-# errno on failure, as the system calls do.
+# ENAMETOOLONG, and hold no NUL byte, else it fails with -22, EINVAL).
+# The calls return 0 (or a count) on success and a negative errno on
+# failure, as the system calls do.
 #
 # basename, dirname, extension and path_stem return a part of their input
 # (or a constant such as "."), nothing to free.  path_join and file_read
@@ -66,17 +67,20 @@ __fs_reserve
 ;
 
 #__fs_cpath [*, addr, len | slot] -> [* | cstr]
-# The path copied, NUL-terminated, into path buffer 0 or 1; 0 when it is
-# too long.
+# The path copied, NUL-terminated, into path buffer 0 or 1; -36
+# (ENAMETOOLONG) when it is too long, -22 (EINVAL) when it holds a NUL
+# byte (the system would read a shorter path than the one given).
 word __fs_cpath
     4096 * __fs_path_buf +
     with a n buf in
         n @ 4096 >= if
-            0
+            -36
+        else a @ n @ 0 indexof 0 >= if
+            -22
         else
             buf @ a @ n @ memcpy + 0 c!
             buf @
-        end
+        end end
     end
 end
 
@@ -175,7 +179,7 @@ end
 #__fs_stat [*, addr | len] -> [* | res]
 # stat() into the static stat buffer: 0 or a negative errno.
 word __fs_stat
-    0 __fs_cpath dup 0 == if drop -36 ret end
+    0 __fs_cpath dup 0 < if ret end
     __fs_stat_buf syscall.stat
 end
 
@@ -229,7 +233,7 @@ end
 #mkdir_mode [*, addr, len | mode] -> [* | res]
 # Creates a directory with the permission bits mode (less the umask).
 word mkdir_mode
-    -rot 0 __fs_cpath dup 0 == if 2drop -36 ret end
+    -rot 0 __fs_cpath dup 0 < if nip ret end
     swap syscall.mkdir
 end
 
@@ -255,22 +259,22 @@ end
 #rmdir [*, addr | len] -> [* | res]
 # Removes an empty directory.
 word rmdir
-    0 __fs_cpath dup 0 == if drop -36 ret end
+    0 __fs_cpath dup 0 < if ret end
     syscall.rmdir
 end
 
 #unlink [*, addr | len] -> [* | res]
 # Removes a file.
 word unlink
-    0 __fs_cpath dup 0 == if drop -36 ret end
+    0 __fs_cpath dup 0 < if ret end
     syscall.unlink
 end
 
 #rename [*, from_addr, from_len, to_addr | to_len] -> [* | res]
 # Renames (moves) a file or directory, replacing an existing target file.
 word rename
-    1 __fs_cpath dup 0 == if drop 2drop -36 ret end
-    -rot 0 __fs_cpath dup 0 == if 2drop -36 ret end
+    1 __fs_cpath dup 0 < if nip nip ret end
+    -rot 0 __fs_cpath dup 0 < if nip ret end
     swap syscall.rename
 end
 
@@ -282,7 +286,7 @@ end
 # Opens the path (copied into path buffer 0) with flags and mode: the
 # descriptor, or a negative errno (-36 when the path is too long).
 word __fs_open
-    2swap 0 __fs_cpath dup 0 == if drop 2drop -36 ret end
+    2swap 0 __fs_cpath dup 0 < if nip nip ret end
     -rot syscall.open
 end
 
@@ -319,7 +323,7 @@ end
 # the data and closes it: the number of bytes written, or a negative errno.
 word __fs_write
     with pa pl da dl oflags in
-        pa @ pl @ oflags @ 438 __fs_open
+        pa @ pl @ oflags @ O_CLOEXEC bor 438 __fs_open
         dup 0 < if ret end
         with fd in
             fd @ da @ dl @ write_all

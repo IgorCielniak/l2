@@ -207,10 +207,25 @@ word __cmd_argv
     end
 end
 
+#__cmd_runnable? [* | cpath] -> [* | flag]
+# 1 when the C string names an executable regular file (not a directory).
+word __cmd_runnable?
+    dup 1 syscall.access 0 == if
+        144 halloc with st in
+            st @ syscall.stat 0 ==
+            st @ 24 + @ 61440 band 32768 == and
+            st @ hfree
+        end
+    else
+        drop 0
+    end
+end
+
 #__cmd_path [* | cmd] -> [* | path]
 # The program to run, as a new C string (free it with hfree): the name
 # itself when it has a '/', else the first PATH directory holding an
-# executable of that name (the name itself when none does).
+# executable file of that name; 0 when none does (the current directory is
+# not searched unless PATH names it).
 word __cmd_path
     @ strbuf_data@ dup strlen
     with prog n in
@@ -226,13 +241,11 @@ word __cmd_path
                     len @ 0 == if "." else dirs @ len @ end strbuf_append
                     47 strbuf_append_char prog @ n @ strbuf_append
                     0 strbuf_append_char
-                    dup strbuf_data@ 1 syscall.access 0 == if
+                    dup strbuf_data@ __cmd_runnable? if
                         strbuf_detach drop ret
                     end
                     strbuf_free
-                    len @ dn @ >= if
-                        n @ 1 + strbuf_new prog @ n @ strbuf_append strbuf_detach drop ret
-                    end
+                    len @ dn @ >= if 0 ret end
                     dirs dirs @ len @ + 1 + !
                     dn dn @ len @ - 1 - !
                 end
@@ -254,7 +267,7 @@ word __cmd_fork3
                 in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
                 out_fd @ 0 >= if out_fd @ 1 syscall.dup2 drop end
                 err_fd @ 0 >= if err_fd @ 2 syscall.dup2 drop end
-                path @ argv @ envp execve drop
+                path @ 0 != if path @ argv @ envp execve drop end
                 127 exit
             end
             path @ hfree

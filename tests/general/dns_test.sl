@@ -212,7 +212,11 @@ word long_name
         1 buf @ labels @ ll @ 1 + * 1 - DNS_A
         DNS_MSG_SIZE alloc
         with id na nl qt msg in
-            msg @ id @ na @ nl @ qt @ dns_query_build puti cr
+            msg @ id @ na @ nl @ qt @ dns_query_build puti
+            # nothing written past the longest query (12 + 255 + 4 bytes)
+            0 msg @ 271 + dup DNS_MSG_SIZE + 271 - swap
+            while 2dup > do dup c@ 0 != if rot 1 + -rot end 1 + end 2drop
+            32 putc puti cr
             msg @ DNS_MSG_SIZE free
         end
         buf @ 1024 free
@@ -339,6 +343,7 @@ word main
     1 64 long_name
     4 62 long_name
     4 63 long_name
+    15 63 long_name                                 # 960 bytes: refused before any is written
 
     # a CNAME, then two A records for it (names compressed)
     "1234 8180 0001 0003 0000 0000 03777777 076578616d706c65 03636f6d 00 0001 0001 c00c 0005 0001 00000e10 0006 03776562 c010 c02d 0001 0001 00000e10 0004 5db8d822 c02d 0001 0001 00000e10 0004 5db8d823"

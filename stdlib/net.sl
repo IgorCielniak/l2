@@ -90,7 +90,7 @@ end
 # server can bind the port again at once.
 word tcp_listen
     with ip port backlog in
-        AF_INET SOCK_STREAM 0 syscall.socket
+        AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
         dup 0 >= if
             24 halloc
             with fd mem in
@@ -120,7 +120,7 @@ end
 # A TCP socket connected to ip:port.
 word tcp_connect
     with ip port in
-        AF_INET SOCK_STREAM 0 syscall.socket
+        AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
         dup 0 >= if
             16 halloc
             with fd mem in
@@ -138,9 +138,10 @@ word tcp_connect
 end
 
 #tcp_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
-# Waits for the next connection on a listening socket.
+# Waits for the next connection on a listening socket (the new socket
+# closed on exec, as every socket of this file's).
 word tcp_accept
-    0 0 syscall.accept
+    0 0 SOCK_CLOEXEC syscall.accept4
 end
 
 #sock_close [* | fd] -> [*]
@@ -505,8 +506,9 @@ end
 # ---------------------------------------------------------------------------
 
 #sock_open [*, family | type] -> [* | fd] || [* | neg_errno]
-# A socket: AF_INET or AF_INET6, SOCK_STREAM or SOCK_DGRAM.
-word sock_open 0 syscall.socket end
+# A socket: AF_INET or AF_INET6, SOCK_STREAM or SOCK_DGRAM (closed on exec:
+# a program started from this one does not inherit it).
+word sock_open SOCK_CLOEXEC bor 0 syscall.socket end
 
 #sock_bind [*, fd | sa] -> [* | res]
 # Binds the socket to the address (port 0: one the kernel picks): 0 or a
@@ -544,10 +546,12 @@ word sock_listen syscall.listen end
 ;
 
 #sock_sendto [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
-# Sends a datagram to the address (sa 0: to the connected peer).
+# Sends a datagram to the address (sa 0: to the connected peer).  A peer
+# that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
+# the program (MSG_NOSIGNAL).
 word sock_sendto
     with fd buf len sa in
-        fd @ buf @ len @ 0 sa @
+        fd @ buf @ len @ 16384 sa @
         sa @ if sa @ sockaddr_len else 0 end
         syscall.sendto
     end

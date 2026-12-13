@@ -523,7 +523,7 @@ end
 # is non-blocking too.
 word async_accept
     while 1 do
-        dup 0 0 O_NONBLOCK syscall.accept4
+        dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
         dup EAGAIN neg == if
             drop dup await_readable
         else dup EINTR neg == if

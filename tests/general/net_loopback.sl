@@ -42,8 +42,11 @@ word main
                 buf @ swap write_buf cr
                 buf @ 16 free
             end
-            client @ sock_close
+            # writing to a peer that closed: -EPIPE, not SIGPIPE
             conn @ sock_close
+            client @ "x" sock_send drop
+            client @ "x" sock_send puti cr
+            client @ sock_close
         end
         server @ sock_close
     end

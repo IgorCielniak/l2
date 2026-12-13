@@ -80,7 +80,10 @@ word __dns_encode_name
                 i @
                 while dup n @ < if dup s @ + c@ 46 != else 0 end do 1 + end
                 with j in
-                    j @ i @ - dup 0 == swap 63 > or if ok 0 ! else
+                    # (a label of 1 to 63 bytes, the name 255 bytes at most
+                    # with it and the root's: checked before writing)
+                    j @ i @ - dup 0 == swap 63 >
+                    or q @ j @ i @ - + 2 + p @ - 255 > or if ok 0 ! else
                         q @ j @ i @ - c!
                         q @ 1 + s @ i @ + j @ i @ - memcpy 2drop
                         q q @ j @ i @ - 1 + + !

@@ -6,6 +6,22 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/dns.sl: a name longer than 255 bytes is refused before any of it is
+  written (it was written past the 512-byte message buffer first).
+- stdlib/process.sl: a command not found in PATH fails (exit 127) instead of
+  running a file of that name in the current directory; a directory of the
+  command's name in PATH no longer stops the search.
+- stdlib/net.sl: sending to a peer that closed its end gives -EPIPE instead of
+  the SIGPIPE that ended the program (MSG_NOSIGNAL; dns.sl's TCP queries too);
+  sockets and accepted sockets are closed on exec (async.sl's accepts and
+  fs.sl's written files too), so started programs do not inherit them.
+- stdlib/tls.sl: `tls_ctx_verify 1` on a server refuses a client without a
+  certificate (it only asked for one); a client connection is not made when
+  its host name cannot be set for checking; the error queue is cleared before
+  each handshake, read and write (an old error made `SSL_get_error` misread
+  a want-read); reads and writes take at most 2^31 - 1 bytes at a time.
+- stdlib/fs.sl: a path holding a NUL byte fails with -22 (EINVAL) instead of
+  being cut at it (`unlink` of "a\0x" removed "a").
 - stdlib/json.sl: a parsed array or object lives in an arena of its own (from
   the heap, a chunk sized by the text), which `json_free` of the root gives
   back at once; strings and numbers keep their text in the node; an array's or

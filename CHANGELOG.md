@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The parameters every way in passes the same value leave a block in one pass (they
+  and their arguments were shifted out one at a time): l2s compiles itself in 7.05 s
+  instead of 7.25 s; the same output.
 - Planning register calls builds a word checked by shape (no effect comment) once:
   the register words it calls and the effects its build read are kept, and it is
   built again only when one of those has changed since (every such word was built

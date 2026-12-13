@@ -5426,8 +5426,8 @@ end
 
 word ir_simplify_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0
-    with b repl i edges round changed i_2 pj bi pb entry oi bi_2 t in_ i_3 p same e pb_2 edge a e_2 pb_3 edge_2 k k_2 k_3 i_4 in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    with b repl i edges round changed i_2 pj bi pb entry oi bi_2 t in_ gone i_3 p same e pb_2 edge a e_2 pb_3 edge_2 k i_4 k_2 i_5 p_2 i_6 in
         repl b @ 16 + @ 1 + 8 ir_calloc !
         i 0 !
         while i @ b @ 16 + @ u< do
@@ -5464,6 +5464,7 @@ word ir_simplify_params
                 end
                 t b @ 32 + @ bi_2 @ 408 * + !
                 in_ edges @ bi_2 @ 24 * + !
+                gone 0 !
                 i_3 0 !
                 while i_3 @ t @ 16 + @ u< do
                     p t @ 8 + @ i_3 @ 3 shl + @ !
@@ -5489,35 +5490,42 @@ word ir_simplify_params
                         i_3 dup @ 1 + ! continue
                     end
                     repl @ p @ 3 shl + same @ !
-                    e_2 0 !
-                    while e_2 @ in_ @ 8 + @ u< do
-                        pb_3 b @ 32 + @ in_ @ @ e_2 @ 3 shl + @ 2 / 408 * + !
-                        edge_2 in_ @ @ e_2 @ 3 shl + @ 2 % if pb_3 @ 104 + else pb_3 @ 72 + end !
-                        k i_3 @ !
-                        while k @ 1 + edge_2 @ 16 + @ u< do
-                            edge_2 @ 8 + @ k @ 3 shl + edge_2 @ 8 + @ k @ 1 + 3 shl + @ !
-                            k dup @ 1 + !
-                        end
-                        edge_2 @ 16 + dup @ 1 - !
-                        e_2 dup @ 1 + !
-                    end
-                    k_2 i_3 @ !
-                    while k_2 @ 1 + t @ 16 + @ u< do
-                        t @ 8 + @ k_2 @ 3 shl + t @ 8 + @ k_2 @ 1 + 3 shl + @ !
-                        k_2 dup @ 1 + !
-                    end
-                    t @ 16 + dup @ 1 - !
-                    k_3 0 !
-                    while k_3 @ t @ 16 + @ u< do
-                        b @ 8 + @ t @ 8 + @ k_3 @ 3 shl + @ 176 * + 32 + k_3 @ !
-                        k_3 dup @ 1 + !
-                    end
-                    b @ 8 + @ p @ 176 * + 0 !
-                    b @ 8 + @ p @ 176 * + 32 + 0 !
-                    i_3 dup @ 1 - !
-                    changed 1 !
+                    gone dup @ 1 + !
                     i_3 dup @ 1 + !
                 end
+                gone @ not if
+                    oi dup @ 1 + ! continue
+                end
+                e_2 0 !
+                while e_2 @ in_ @ 8 + @ u< do
+                    pb_3 b @ 32 + @ in_ @ @ e_2 @ 3 shl + @ 2 / 408 * + !
+                    edge_2 in_ @ @ e_2 @ 3 shl + @ 2 % if pb_3 @ 104 + else pb_3 @ 72 + end !
+                    k 0 !
+                    i_4 0 !
+                    while i_4 @ t @ 16 + @ u< do
+                        repl @ t @ 8 + @ i_4 @ 3 shl + @ 3 shl + @ 0 < if
+                            edge_2 @ 8 + @ k dup @ swap over 1 + ! 3 shl + edge_2 @ 8 + @ i_4 @ 3 shl + @ !
+                        end
+                        i_4 dup @ 1 + !
+                    end
+                    edge_2 @ 16 + k @ !
+                    e_2 dup @ 1 + !
+                end
+                k_2 0 !
+                i_5 0 !
+                while i_5 @ t @ 16 + @ u< do
+                    p_2 t @ 8 + @ i_5 @ 3 shl + @ !
+                    repl @ p_2 @ 3 shl + @ 0 >= if
+                        b @ 8 + @ p_2 @ 176 * + 0 !
+                        b @ 8 + @ p_2 @ 176 * + 32 + 0 !
+                        i_5 dup @ 1 + ! continue
+                    end
+                    b @ 8 + @ p_2 @ 176 * + 32 + k_2 @ !
+                    t @ 8 + @ k_2 dup @ swap over 1 + ! 3 shl + p_2 @ !
+                    i_5 dup @ 1 + !
+                end
+                t @ 16 + k_2 @ !
+                changed 1 !
                 oi dup @ 1 + !
             end
             changed @ not if
@@ -5526,10 +5534,10 @@ word ir_simplify_params
             round dup @ 1 + !
         end
         b @ repl @ ir_apply_repl
-        i_4 0 !
-        while i_4 @ b @ 40 + @ u< do
-            edges @ i_4 @ 24 * + vec-free
-            i_4 dup @ 1 + !
+        i_6 0 !
+        while i_6 @ b @ 40 + @ u< do
+            edges @ i_6 @ 24 * + vec-free
+            i_6 dup @ 1 + !
         end
         edges @ c-free
         repl @ c-free

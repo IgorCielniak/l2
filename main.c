@@ -20879,6 +20879,9 @@ static void ir_simplify_params(IrBuilder *b) {
             if (bi == entry) continue;
             IrBlock *t = &b->blocks[bi];
             IntVec *in = &edges[bi];
+            /* (the parameters going are marked, then they and their
+             * arguments leave in one pass) */
+            size_t gone = 0;
             for (size_t i = 0; i < t->params.len; i++) {
                 int p = t->params.data[i], same = -2;
                 for (size_t e = 0; e < in->len && same != -3; e++) {
@@ -20891,20 +20894,30 @@ static void ir_simplify_params(IrBuilder *b) {
                 }
                 if (same < 0) continue;
                 repl[p] = same;
-                for (size_t e = 0; e < in->len; e++) {
-                    IrBlock *pb = &b->blocks[in->data[e] / 2];
-                    IrEdge *edge = in->data[e] % 2 ? &pb->else_e : &pb->then_e;
-                    for (size_t k = i; k + 1 < edge->args.len; k++) edge->args.data[k] = edge->args.data[k + 1];
-                    edge->args.len--;
-                }
-                for (size_t k = i; k + 1 < t->params.len; k++) t->params.data[k] = t->params.data[k + 1];
-                t->params.len--;
-                for (size_t k = 0; k < t->params.len; k++) b->values.data[t->params.data[k]].k = (int64_t)k;
-                b->values.data[p].kind = IRK_CONST;    /* gone */
-                b->values.data[p].k = 0;
-                i--;
-                changed = true;
+                gone++;
             }
+            if (!gone) continue;
+            for (size_t e = 0; e < in->len; e++) {
+                IrBlock *pb = &b->blocks[in->data[e] / 2];
+                IrEdge *edge = in->data[e] % 2 ? &pb->else_e : &pb->then_e;
+                size_t k = 0;
+                for (size_t i = 0; i < t->params.len; i++)
+                    if (repl[t->params.data[i]] < 0) edge->args.data[k++] = edge->args.data[i];
+                edge->args.len = k;
+            }
+            size_t k = 0;
+            for (size_t i = 0; i < t->params.len; i++) {
+                int p = t->params.data[i];
+                if (repl[p] >= 0) {
+                    b->values.data[p].kind = IRK_CONST;    /* gone */
+                    b->values.data[p].k = 0;
+                    continue;
+                }
+                b->values.data[p].k = (int64_t)k;
+                t->params.data[k++] = p;
+            }
+            t->params.len = k;
+            changed = true;
         }
         if (!changed) break;
     }

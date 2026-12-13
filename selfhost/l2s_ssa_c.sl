@@ -838,6 +838,16 @@ word ir_fail
     end
 end
 
+word ir_ivec_room
+    with v n in
+        v @ 8 + @ n @ + v @ 16 + @ u<= if
+            ret
+        end
+        v @ 16 + v @ 8 + @ n @ + !
+        v @ v @ @ v @ 16 + @ 8 * c-xrealloc !
+    end
+end
+
 word ir_state_copy
     0 0 0 0 0
     with dst src i i_2 i_3 i_4 i_5 in
@@ -852,6 +862,11 @@ word ir_state_copy
         dst @ 64 + vec-init
         dst @ 88 + vec-init
         dst @ 112 + vec-init
+        dst @ 88 + src @ 96 + @ ir_ivec_room
+        dst @ 112 + src @ 120 + @ ir_ivec_room
+        dst @ 8 + src @ 16 + @ ir_ivec_room
+        dst @ 32 + src @ 40 + @ ir_ivec_room
+        dst @ 64 + src @ 72 + @ ir_ivec_room
         i 0 !
         while i @ src @ 96 + @ u< do
             dst @ 88 + src @ 88 + @ i @ 3 shl + @ vec-push
@@ -924,6 +939,9 @@ word ir_value
         end
         b @ 16 + @ 1 + b @ 24 + @ u> if
             b @ 24 + b @ 24 + @ if b @ 24 + @ 2 * else 8 end !
+            b @ 24 + @ b @ 496 + @ u< if
+                b @ 24 + b @ 496 + @ !
+            end
             b @ 8 + b @ 8 + @ b @ 24 + @ 176 * c-xrealloc !
         end
         v b @ 8 + @ b @ 16 + dup @ swap over 1 + ! 176 * + !
@@ -1058,6 +1076,7 @@ word ir_edge_args
             end
             i dup @ 1 + !
         end
+        args @ pad @ from @ 16 + @ + from @ 40 + @ + from @ 72 + @ + ir_ivec_room
         k to @ @ 1 - !
         while k @ from @ @ >= do
             args @ b @ k @ ir_cell vec-push
@@ -1099,6 +1118,8 @@ word ir_block_state
         fp__ @ 56 + from @ 56 + @ !
         fp__ @ 88 + vec-init
         fp__ @ 112 + vec-init
+        fp__ @ 88 + from @ 96 + @ ir_ivec_room
+        fp__ @ 112 + from @ 120 + @ ir_ivec_room
         i 0 !
         while i @ from @ 96 + @ u< do
             fp__ @ 88 + from @ 88 + @ i @ 3 shl + @ vec-push
@@ -1119,6 +1140,10 @@ word ir_block_state
         pad base @ from @ @ - !
         nvals from @ 16 + @ sx32 pad @ + !
         index 0 !
+        fp__ @ 8 + nvals @ ir_ivec_room
+        fp__ @ 32 + from @ 40 + @ ir_ivec_room
+        fp__ @ 64 + from @ 72 + @ ir_ivec_room
+        t @ 8 + nvals @ from @ 40 + @ + from @ 72 + @ + ir_ivec_room
         i_3 0 !
         while i_3 @ nvals @ < do
             i_3 @ pad @ >= if from @ 8 + @ i_3 @ pad @ - 3 shl + @ -2 <= else 0 end if
@@ -4923,59 +4948,81 @@ end
 
 word ir_dominators
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0
-    with b d nb i oi bi t seen entry i_2 changed i_3 blk best k pr x y fp__ in
+    0 0 0 0 0 0
+    with b d nb i nedges oi t at i_2 oi_2 bi t_2 seen entry i_3 changed i_4 blk best k pr x y fp__ in
         cstk @ fp__ over ! 24 + cstk swap !
         nb b @ 40 + @ !
-        d @ 72 + nb @ !
+        d @ 80 + nb @ !
         d @ nb @ 1 + 24 ir_calloc !
-        d @ 8 + nb @ 1 + 8 ir_calloc !
         d @ 16 + nb @ 1 + 8 ir_calloc !
-        d @ 56 + b @ 16 + @ !
-        d @ 48 + d @ 56 + @ 1 + 1 ir_calloc !
-        d @ 64 + 0 !
+        d @ 24 + nb @ 1 + 8 ir_calloc !
+        d @ 64 + b @ 16 + @ !
+        d @ 56 + d @ 64 + @ 1 + 1 ir_calloc !
+        d @ 72 + 0 !
         i 0 !
         while i @ nb @ u< do
-            d @ 8 + @ i @ 3 shl + -1 !
             d @ 16 + @ i @ 3 shl + -1 !
+            d @ 24 + @ i @ 3 shl + -1 !
             i dup @ 1 + !
         end
+        nedges 0 !
         oi 0 !
         while oi @ b @ 64 + @ u< do
-            bi b @ 56 + @ oi @ 3 shl + @ !
-            t b @ 32 + @ bi @ 408 * + !
+            t b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 408 * + !
             t @ 56 + @ 1 == if 1 else t @ 56 + @ 2 == end if
-                d @ @ t @ 72 + @ 24 * + bi @ vec-push
+                d @ @ t @ 72 + @ 24 * + 16 + dup @ 1 + !
+                nedges dup @ 1 + !
             end
             t @ 56 + @ 2 == if
-                d @ @ t @ 104 + @ 24 * + bi @ vec-push
+                d @ @ t @ 104 + @ 24 * + 16 + dup @ 1 + !
+                nedges dup @ 1 + !
             end
             oi dup @ 1 + !
+        end
+        d @ 8 + nedges @ 1 + 8 ir_calloc !
+        at 0 !
+        i_2 0 !
+        while i_2 @ nb @ u< do
+            d @ @ i_2 @ 24 * + d @ 8 + @ at @ 3 shl + !
+            at dup @ d @ @ i_2 @ 24 * + 16 + @ + !
+            i_2 dup @ 1 + !
+        end
+        oi_2 0 !
+        while oi_2 @ b @ 64 + @ u< do
+            bi b @ 56 + @ oi_2 @ 3 shl + @ !
+            t_2 b @ 32 + @ bi @ 408 * + !
+            t_2 @ 56 + @ 1 == if 1 else t_2 @ 56 + @ 2 == end if
+                d @ @ t_2 @ 72 + @ 24 * + @ d @ @ t_2 @ 72 + @ 24 * + 8 + dup @ swap over 1 + ! 3 shl + bi @ !
+            end
+            t_2 @ 56 + @ 2 == if
+                d @ @ t_2 @ 104 + @ 24 * + @ d @ @ t_2 @ 104 + @ 24 * + 8 + dup @ swap over 1 + ! 3 shl + bi @ !
+            end
+            oi_2 dup @ 1 + !
         end
         seen nb @ 1 + 8 ir_calloc !
         fp__ @ vec-init
         entry b @ 56 + @ @ !
         b @ entry @ seen @ fp__ @ ir_dom_dfs
         seen @ c-free
-        d @ 24 + vec-init
-        i_2 fp__ @ 8 + @ !
-        while i_2 dup @ swap over 1 - ! 0 u> do
-            d @ 8 + @ fp__ @ @ i_2 @ 3 shl + @ 3 shl + d @ 32 + @ sx32 !
-            d @ 24 + fp__ @ @ i_2 @ 3 shl + @ vec-push
+        d @ 32 + vec-init
+        i_3 fp__ @ 8 + @ !
+        while i_3 dup @ swap over 1 - ! 0 u> do
+            d @ 16 + @ fp__ @ @ i_3 @ 3 shl + @ 3 shl + d @ 40 + @ sx32 !
+            d @ 32 + fp__ @ @ i_3 @ 3 shl + @ vec-push
         end
         fp__ @ vec-free
-        d @ 16 + @ entry @ 3 shl + entry @ !
+        d @ 24 + @ entry @ 3 shl + entry @ !
         changed 1 !
         while changed @ do
             changed 0 !
-            i_3 1 !
-            while i_3 @ d @ 32 + @ u< do
-                blk d @ 24 + @ i_3 @ 3 shl + @ !
+            i_4 1 !
+            while i_4 @ d @ 40 + @ u< do
+                blk d @ 32 + @ i_4 @ 3 shl + @ !
                 best -1 !
                 k 0 !
                 while k @ d @ @ blk @ 24 * + 8 + @ u< do
                     pr d @ @ blk @ 24 * + @ k @ 3 shl + @ !
-                    d @ 16 + @ pr @ 3 shl + @ 0 < if
+                    d @ 24 + @ pr @ 3 shl + @ 0 < if
                         k dup @ 1 + ! continue
                     end
                     best @ 0 < if
@@ -4985,21 +5032,21 @@ word ir_dominators
                     x pr @ !
                     y best @ !
                     while x @ y @ != do
-                        while d @ 8 + @ x @ 3 shl + @ d @ 8 + @ y @ 3 shl + @ > do
-                            x d @ 16 + @ x @ 3 shl + @ !
+                        while d @ 16 + @ x @ 3 shl + @ d @ 16 + @ y @ 3 shl + @ > do
+                            x d @ 24 + @ x @ 3 shl + @ !
                         end
-                        while d @ 8 + @ y @ 3 shl + @ d @ 8 + @ x @ 3 shl + @ > do
-                            y d @ 16 + @ y @ 3 shl + @ !
+                        while d @ 16 + @ y @ 3 shl + @ d @ 16 + @ x @ 3 shl + @ > do
+                            y d @ 24 + @ y @ 3 shl + @ !
                         end
                     end
                     best x @ !
                     k dup @ 1 + !
                 end
-                best @ 0 >= if d @ 16 + @ blk @ 3 shl + @ best @ != else 0 end if
-                    d @ 16 + @ blk @ 3 shl + best @ !
+                best @ 0 >= if d @ 24 + @ blk @ 3 shl + @ best @ != else 0 end if
+                    d @ 24 + @ blk @ 3 shl + best @ !
                     changed 1 !
                 end
-                i_3 dup @ 1 + !
+                i_4 dup @ 1 + !
             end
         end
         cstk fp__ @ !
@@ -5007,19 +5054,14 @@ word ir_dominators
 end
 
 word ir_dom_free
-    0
-    with b d i in
+    with b d in
         b @ drop
-        i 0 !
-        while i @ d @ 72 + @ u< do
-            d @ @ i @ 24 * + vec-free
-            i dup @ 1 + !
-        end
-        d @ @ c-free
         d @ 8 + @ c-free
+        d @ @ c-free
         d @ 16 + @ c-free
-        d @ 48 + @ c-free
-        d @ 24 + vec-free
+        d @ 24 + @ c-free
+        d @ 56 + @ c-free
+        d @ 32 + vec-free
     end
 end
 
@@ -5029,10 +5071,10 @@ word ir_dominates
             y @ x @ == if
                 1 ret
             end
-            d @ 16 + @ y @ 3 shl + @ y @ == if
+            d @ 24 + @ y @ 3 shl + @ y @ == if
                 0 ret
             end
-            y d @ 16 + @ y @ 3 shl + @ !
+            y d @ 24 + @ y @ 3 shl + @ !
         end
         0 ret
     end
@@ -5187,8 +5229,8 @@ word ir_gvn_block
         cstk @ fp__ over ! 768 + cstk swap !
         mark len @ @ !
         epoch 0 !
-        d @ @ blk @ 24 * + 8 + @ 1 == if d @ 16 + @ blk @ 3 shl + @ d @ @ blk @ 24 * + @ @ == else 0 end if
-            epoch epoch_end @ d @ 16 + @ blk @ 3 shl + @ 3 shl + @ !
+        d @ @ blk @ 24 * + 8 + @ 1 == if d @ 24 + @ blk @ 3 shl + @ d @ @ blk @ 24 * + @ @ == else 0 end if
+            epoch epoch_end @ d @ 24 + @ blk @ 3 shl + @ 3 shl + @ !
         else
             epoch next_epoch @ dup @ swap over 1 + ! !
         end
@@ -5710,13 +5752,13 @@ word ir_gvn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
     with b children i room i_2 mod_div i_3 m k j q repl i_4 epoch_end next_epoch table len cap oi t i_5 v x i_6 i_7 i_8 i_9 fp__ in
-        cstk @ fp__ over ! 80 + cstk swap !
+        cstk @ fp__ over ! 88 + cstk swap !
         b @ ir_canon_consts
         b @ fp__ @ ir_dominators
         children b @ 40 + @ 1 + 24 ir_calloc !
         i 1 !
-        while i @ fp__ @ 32 + @ u< do
-            children @ fp__ @ 16 + @ fp__ @ 24 + @ i @ 3 shl + @ 3 shl + @ 24 * + fp__ @ 24 + @ i @ 3 shl + @ vec-push
+        while i @ fp__ @ 40 + @ u< do
+            children @ fp__ @ 24 + @ fp__ @ 32 + @ i @ 3 shl + @ 3 shl + @ 24 * + fp__ @ 32 + @ i @ 3 shl + @ vec-push
             i dup @ 1 + !
         end
         room b @ 16 + @ !
@@ -5755,7 +5797,7 @@ word ir_gvn
         table 0 !
         len 0 !
         cap 0 !
-        b @ fp__ @ children @ fp__ @ 24 + @ @ repl @ table len cap epoch_end @ next_epoch ir_gvn_block
+        b @ fp__ @ children @ fp__ @ 32 + @ @ repl @ table len cap epoch_end @ next_epoch ir_gvn_block
         oi 0 !
         while oi @ b @ 64 + @ u< do
             t b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 408 * + !
@@ -6056,7 +6098,7 @@ word ir_edge_nonzero
     0 0 0 0 0 0 0 0
     with b d q which arg k outcome cond c kk z ca cb in
         k 0 !
-        arg d @ 64 + @ if arg @ 0 >= else 0 end if d @ 64 + @ arg @ ir_resolve else arg @ end !
+        arg d @ 72 + @ if arg @ 0 >= else 0 end if d @ 72 + @ arg @ ir_resolve else arg @ end !
         b @ arg @ k ir_is_const if
             k @ 0 != ret
         end
@@ -6064,21 +6106,21 @@ word ir_edge_nonzero
             0 ret
         end
         outcome which @ 0 == !
-        cond d @ 64 + @ if q @ 64 + @ 0 >= else 0 end if d @ 64 + @ q @ 64 + @ ir_resolve else q @ 64 + @ end !
+        cond d @ 72 + @ if q @ 64 + @ 0 >= else 0 end if d @ 72 + @ q @ 64 + @ ir_resolve else q @ 64 + @ end !
         cond @ arg @ == if
             outcome @ ret
         end
         c b @ 8 + @ cond @ 176 * + !
         c @ @ 6 == if
-            outcome @ if d @ 64 + @ if c @ 16 + @ 0 >= else 0 end if d @ 64 + @ c @ 16 + @ ir_resolve else c @ 16 + @ end arg @ == if 1 else d @ 64 + @ if c @ 24 + @ 0 >= else 0 end if d @ 64 + @ c @ 24 + @ ir_resolve else c @ 24 + @ end arg @ == end else 0 end ret
+            outcome @ if d @ 72 + @ if c @ 16 + @ 0 >= else 0 end if d @ 72 + @ c @ 16 + @ ir_resolve else c @ 16 + @ end arg @ == if 1 else d @ 72 + @ if c @ 24 + @ 0 >= else 0 end if d @ 72 + @ c @ 24 + @ ir_resolve else c @ 24 + @ end arg @ == end else 0 end ret
         end
         c @ @ 16 != if
             0 ret
         end
         kk outcome @ if c @ 32 + @ sx32 else ir_invert c @ 32 + @ 3 shl + @ end !
         z 0 !
-        ca d @ 64 + @ if c @ 16 + @ 0 >= else 0 end if d @ 64 + @ c @ 16 + @ ir_resolve else c @ 16 + @ end !
-        cb d @ 64 + @ if c @ 24 + @ 0 >= else 0 end if d @ 64 + @ c @ 24 + @ ir_resolve else c @ 24 + @ end !
+        ca d @ 72 + @ if c @ 16 + @ 0 >= else 0 end if d @ 72 + @ c @ 16 + @ ir_resolve else c @ 16 + @ end !
+        cb d @ 72 + @ if c @ 24 + @ 0 >= else 0 end if d @ 72 + @ c @ 24 + @ ir_resolve else c @ 24 + @ end !
         ca @ arg @ == if b @ cb @ z ir_is_const 0 != else 0 end if z @ 0 == else 0 end if 1 else cb @ arg @ == if b @ ca @ z ir_is_const 0 != else 0 end if z @ 0 == else 0 end end if
             ir_cond_set kk @ 3 shl + @ 2 band not ret
         end
@@ -6090,7 +6132,7 @@ word ir_param_nonzero
     0 0 0 0 0 0 0 0
     with b d y idx p memo ok i qi q e edge in
         p b @ 32 + @ y @ 408 * + 8 + @ idx @ 3 shl + @ !
-        memo p @ d @ 56 + @ u< if d @ 48 + @ p @ + else 0 end !
+        memo p @ d @ 64 + @ u< if d @ 56 + @ p @ + else 0 end !
         memo @ if memo @ c@ sx8 0 != else 0 end if
             memo @ c@ sx8 1 == ret
         end
@@ -6145,7 +6187,7 @@ word ir_known_branches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
     with b entry changed repl i oi xi x y pi p outcome i_2 id v r cx known i_3 fp__ in
-        cstk @ fp__ over ! 104 + cstk swap !
+        cstk @ fp__ over ! 112 + cstk swap !
         b @ fp__ @ ir_dominators
         entry b @ 56 + @ @ !
         changed 0 !
@@ -6155,36 +6197,36 @@ word ir_known_branches
             repl @ i @ 3 shl + -1 !
             i dup @ 1 + !
         end
-        fp__ @ 64 + repl @ !
-        fp__ @ 80 + vec-init
+        fp__ @ 72 + repl @ !
+        fp__ @ 88 + vec-init
         oi 0 !
-        while oi @ fp__ @ 32 + @ u< do
-            xi fp__ @ 24 + @ oi @ 3 shl + @ !
+        while oi @ fp__ @ 40 + @ u< do
+            xi fp__ @ 32 + @ oi @ 3 shl + @ !
             x b @ 32 + @ xi @ 408 * + !
             x @ 56 + @ 2 == if x @ 64 + @ 0 >= else 0 end if
                 x @ 64 + repl @ x @ 64 + @ ir_resolve !
             end
-            fp__ @ 88 + 0 !
+            fp__ @ 96 + 0 !
             y xi @ !
             while y @ entry @ != do
-                b @ fp__ @ y @ fp__ @ 80 + ir_param_facts
-                pi fp__ @ 16 + @ y @ 3 shl + @ !
+                b @ fp__ @ y @ fp__ @ 88 + ir_param_facts
+                pi fp__ @ 24 + @ y @ 3 shl + @ !
                 pi @ 0 < if
                     break
                 end
                 p b @ 32 + @ pi @ 408 * + !
                 p @ 56 + @ 2 != if 1 else p @ 64 + @ 0 < end if 1 else p @ 72 + @ p @ 104 + @ == end if 1 else fp__ @ @ y @ 24 * + 8 + @ 1 != end if
-                    y fp__ @ 16 + @ y @ 3 shl + @ ! continue
+                    y fp__ @ 24 + @ y @ 3 shl + @ ! continue
                 end
                 outcome p @ 72 + @ y @ == if 1 else p @ 104 + @ y @ == if 0 else -1 end end !
                 outcome @ 0 < if
-                    y fp__ @ 16 + @ y @ 3 shl + @ ! continue
+                    y fp__ @ 24 + @ y @ 3 shl + @ ! continue
                 end
-                fp__ @ 80 + p @ 64 + @ vec-push
-                fp__ @ 80 + outcome @ vec-push
-                y fp__ @ 16 + @ y @ 3 shl + @ !
+                fp__ @ 88 + p @ 64 + @ vec-push
+                fp__ @ 88 + outcome @ vec-push
+                y fp__ @ 24 + @ y @ 3 shl + @ !
             end
-            fp__ @ 88 + @ not if
+            fp__ @ 96 + @ not if
                 oi dup @ 1 + ! continue
             end
             i_2 0 !
@@ -6196,7 +6238,7 @@ word ir_known_branches
                 end
                 v @ 16 + repl @ v @ 16 + @ ir_resolve !
                 v @ 24 + repl @ v @ 24 + @ ir_resolve !
-                r b @ fp__ @ 80 + v @ @ 16 == if id @ else -1 end v @ 16 + @ v @ 24 + @ v @ 32 + @ sx32 ir_decide !
+                r b @ fp__ @ 88 + v @ @ 16 == if id @ else -1 end v @ 16 + @ v @ 24 + @ v @ 32 + @ sx32 ir_decide !
                 r @ 0 < if
                     i_2 dup @ 1 + ! continue
                 end
@@ -6220,13 +6262,13 @@ word ir_known_branches
                 known cx @ 32 + @ 0 != !
             else
                 cx @ @ 16 == if
-                    known b @ fp__ @ 80 + x @ 64 + @ cx @ 16 + @ cx @ 24 + @ cx @ 32 + @ sx32 ir_decide !
+                    known b @ fp__ @ 88 + x @ 64 + @ cx @ 16 + @ cx @ 24 + @ cx @ 32 + @ sx32 ir_decide !
                 else
                     known -1 !
                     i_3 0 !
-                    while i_3 @ 1 + fp__ @ 88 + @ u< do
-                        fp__ @ 80 + @ i_3 @ 3 shl + @ x @ 64 + @ == if
-                            known fp__ @ 80 + @ i_3 @ 1 + 3 shl + @ !
+                    while i_3 @ 1 + fp__ @ 96 + @ u< do
+                        fp__ @ 88 + @ i_3 @ 3 shl + @ x @ 64 + @ == if
+                            known fp__ @ 88 + @ i_3 @ 1 + 3 shl + @ !
                         end
                         i_3 dup @ 2 + !
                     end
@@ -6248,7 +6290,7 @@ word ir_known_branches
             changed 1 !
             oi dup @ 1 + !
         end
-        fp__ @ 80 + vec-free
+        fp__ @ 88 + vec-free
         b @ fp__ @ ir_dom_free
         changed @ if
             b @ repl @ ir_apply_repl
@@ -6267,21 +6309,21 @@ word ir_block_facts
         y x @ !
         while y @ entry @ != do
             b @ d @ y @ facts @ ir_param_facts
-            pi d @ 16 + @ y @ 3 shl + @ !
+            pi d @ 24 + @ y @ 3 shl + @ !
             pi @ 0 < if
                 break
             end
             p b @ 32 + @ pi @ 408 * + !
             p @ 56 + @ 2 != if 1 else p @ 64 + @ 0 < end if 1 else p @ 72 + @ p @ 104 + @ == end if 1 else d @ @ y @ 24 * + 8 + @ 1 != end if
-                y d @ 16 + @ y @ 3 shl + @ ! continue
+                y d @ 24 + @ y @ 3 shl + @ ! continue
             end
             outcome p @ 72 + @ y @ == if 1 else p @ 104 + @ y @ == if 0 else -1 end end !
             outcome @ 0 < if
-                y d @ 16 + @ y @ 3 shl + @ ! continue
+                y d @ 24 + @ y @ 3 shl + @ ! continue
             end
             facts @ p @ 64 + @ vec-push
             facts @ outcome @ vec-push
-            y d @ 16 + @ y @ 3 shl + @ !
+            y d @ 24 + @ y @ 3 shl + @ !
         end
     end
 end
@@ -6392,7 +6434,7 @@ word ir_move_up_ok
             i_4 0 !
             while i_4 @ d @ @ q_2 @ 24 * + 8 + @ u< do
                 r d @ @ q_2 @ 24 * + @ i_4 @ 3 shl + @ !
-                r @ di @ == if 1 else d @ 8 + @ r @ 3 shl + @ 0 < end if 1 else seen @ r @ 3 shl + @ ir_move_up_ok__stamp @ == end if
+                r @ di @ == if 1 else d @ 16 + @ r @ 3 shl + @ 0 < end if 1 else seen @ r @ 3 shl + @ ir_move_up_ok__stamp @ == end if
                     i_4 dup @ 1 + ! continue
                 end
                 seen @ r @ 3 shl + ir_move_up_ok__stamp @ !
@@ -6494,7 +6536,7 @@ word ir_hoist_common
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0
     with b nv def x entry k seen work round oi bi t i i_2 v val kd dk o kk comm f changed g e first top m x_2 y tb keep i_3 m_2 fv ok o_2 x_3 m_3 n cap m_4 mb t_2 i_4 ck k_2 x_4 t_3 i_5 ck_2 k_3 from i_6 pos m_5 v_2 fp__ in
-        cstk @ fp__ over ! 280 + cstk swap !
+        cstk @ fp__ over ! 288 + cstk swap !
         b @ 64 + @ 3 u< if
             ret
         end
@@ -6518,7 +6560,7 @@ word ir_hoist_common
         work 4 b @ 40 + @ 1 + * 2 + 8 ir_calloc !
         round 0 !
         while round @ 3 < do
-            fp__ @ 80 + vec-init
+            fp__ @ 88 + vec-init
             oi 0 !
             while oi @ b @ 64 + @ u< do
                 bi b @ 56 + @ oi @ 3 shl + @ !
@@ -6533,7 +6575,7 @@ word ir_hoist_common
                     v t @ 32 + @ i_2 @ 3 shl + @ !
                     def @ v @ 3 shl + bi @ !
                     val b @ 8 + @ v @ 176 * + !
-                    fp__ @ 8 + @ bi @ 3 shl + @ 0 < if
+                    fp__ @ 16 + @ bi @ 3 shl + @ 0 < if
                         i_2 dup @ 1 + ! continue
                     end
                     kd val @ @ !
@@ -6541,54 +6583,54 @@ word ir_hoist_common
                     kd @ 5 != if kd @ 14 == if 1 else kd @ 15 == end if b @ val @ 24 + @ dk ir_is_const 0 != else 0 end if dk @ 0 != else 0 end if dk @ -1 != else 0 end not else 0 end if
                         i_2 dup @ 1 + ! continue
                     end
-                    fp__ @ 104 + 0 104 c-memset drop
-                    fp__ @ 104 + kd @ !
-                    fp__ @ 208 + 16 0 fill-bytes
-                    fp__ @ 208 + val @ 16 + @ ! fp__ @ 216 + val @ 24 + @ !
+                    fp__ @ 112 + 0 104 c-memset drop
+                    fp__ @ 112 + kd @ !
+                    fp__ @ 216 + 16 0 fill-bytes
+                    fp__ @ 216 + val @ 16 + @ ! fp__ @ 224 + val @ 24 + @ !
                     o 0 !
                     while o @ 2 < do
                         kk 0 !
-                        fp__ @ 208 + o @ 3 shl + @ 0 < if
-                            fp__ @ 240 + o @ 3 shl + 2 !
-                            fp__ @ 224 + o @ 3 shl + 0 !
+                        fp__ @ 216 + o @ 3 shl + @ 0 < if
+                            fp__ @ 248 + o @ 3 shl + 2 !
+                            fp__ @ 232 + o @ 3 shl + 0 !
                         else
-                            b @ fp__ @ 208 + o @ 3 shl + @ kk ir_is_const if
-                                fp__ @ 240 + o @ 3 shl + 1 !
-                                fp__ @ 224 + o @ 3 shl + kk @ !
+                            b @ fp__ @ 216 + o @ 3 shl + @ kk ir_is_const if
+                                fp__ @ 248 + o @ 3 shl + 1 !
+                                fp__ @ 232 + o @ 3 shl + kk @ !
                             else
-                                fp__ @ 240 + o @ 3 shl + 0 !
-                                fp__ @ 224 + o @ 3 shl + fp__ @ 208 + o @ 3 shl + @ !
+                                fp__ @ 248 + o @ 3 shl + 0 !
+                                fp__ @ 232 + o @ 3 shl + fp__ @ 216 + o @ 3 shl + @ !
                             end
                         end
                         o dup @ 1 + !
                     end
                     comm kd @ 5 == !
-                    f comm @ if fp__ @ 240 + @ fp__ @ 248 + @ > if 1 else fp__ @ 240 + @ fp__ @ 248 + @ == if fp__ @ 224 + @ fp__ @ 232 + @ > else 0 end end else 0 end if 1 else 0 end !
-                    fp__ @ 112 + fp__ @ 240 + f @ 3 shl + @ !
-                    fp__ @ 168 + fp__ @ 224 + f @ 3 shl + @ !
-                    fp__ @ 120 + fp__ @ 240 + 1 f @ - 3 shl + @ !
-                    fp__ @ 176 + fp__ @ 224 + 1 f @ - 3 shl + @ !
-                    fp__ @ 128 + val @ 48 + @ !
-                    fp__ @ 184 + val @ 32 + @ !
-                    fp__ @ 136 + val @ 56 + @ !
-                    fp__ @ 192 + val @ 64 + @ !
-                    fp__ @ 200 + val @ 40 + @ !
-                    fp__ @ 144 + v @ !
-                    fp__ @ 152 + bi @ !
-                    fp__ @ 160 + fp__ @ 8 + @ bi @ 3 shl + @ !
-                    fp__ @ 80 + fp__ @ 104 + 104 vec-push-agg
+                    f comm @ if fp__ @ 248 + @ fp__ @ 256 + @ > if 1 else fp__ @ 248 + @ fp__ @ 256 + @ == if fp__ @ 232 + @ fp__ @ 240 + @ > else 0 end end else 0 end if 1 else 0 end !
+                    fp__ @ 120 + fp__ @ 248 + f @ 3 shl + @ !
+                    fp__ @ 176 + fp__ @ 232 + f @ 3 shl + @ !
+                    fp__ @ 128 + fp__ @ 248 + 1 f @ - 3 shl + @ !
+                    fp__ @ 184 + fp__ @ 232 + 1 f @ - 3 shl + @ !
+                    fp__ @ 136 + val @ 48 + @ !
+                    fp__ @ 192 + val @ 32 + @ !
+                    fp__ @ 144 + val @ 56 + @ !
+                    fp__ @ 200 + val @ 64 + @ !
+                    fp__ @ 208 + val @ 40 + @ !
+                    fp__ @ 152 + v @ !
+                    fp__ @ 160 + bi @ !
+                    fp__ @ 168 + fp__ @ 16 + @ bi @ 3 shl + @ !
+                    fp__ @ 88 + fp__ @ 112 + 104 vec-push-agg
                     i_2 dup @ 1 + !
                 end
                 oi dup @ 1 + !
             end
             changed 0 !
-            fp__ @ 88 + @ 1 u> if
-                fp__ @ 80 + @ fp__ @ 88 + @ 104 &ir_hoist_key_cmp c-qsort
+            fp__ @ 96 + @ 1 u> if
+                fp__ @ 88 + @ fp__ @ 96 + @ 104 &ir_hoist_key_cmp c-qsort
             end
             g 0 !
-            while g @ fp__ @ 88 + @ u< do
+            while g @ fp__ @ 96 + @ u< do
                 e g @ 1 + !
-                while e @ fp__ @ 88 + @ u< if fp__ @ 80 + @ g @ 104 * + fp__ @ 80 + @ e @ 104 * + ir_hoist_same 0 != else 0 end do
+                while e @ fp__ @ 96 + @ u< if fp__ @ 88 + @ g @ 104 * + fp__ @ 88 + @ e @ 104 * + ir_hoist_same 0 != else 0 end do
                     e dup @ 1 + !
                 end
                 first g @ !
@@ -6596,17 +6638,17 @@ word ir_hoist_common
                 e @ first @ - 2 u< if
                     continue
                 end
-                top fp__ @ 80 + @ first @ 104 * + 48 + @ !
+                top fp__ @ 88 + @ first @ 104 * + 48 + @ !
                 m first @ 1 + !
                 while m @ e @ u< do
                     x_2 top @ !
-                    y fp__ @ 80 + @ m @ 104 * + 48 + @ !
+                    y fp__ @ 88 + @ m @ 104 * + 48 + @ !
                     while x_2 @ y @ != do
-                        while fp__ @ 8 + @ x_2 @ 3 shl + @ fp__ @ 8 + @ y @ 3 shl + @ > do
-                            x_2 fp__ @ 16 + @ x_2 @ 3 shl + @ !
+                        while fp__ @ 16 + @ x_2 @ 3 shl + @ fp__ @ 16 + @ y @ 3 shl + @ > do
+                            x_2 fp__ @ 24 + @ x_2 @ 3 shl + @ !
                         end
-                        while fp__ @ 8 + @ y @ 3 shl + @ fp__ @ 8 + @ x_2 @ 3 shl + @ > do
-                            y fp__ @ 16 + @ y @ 3 shl + @ !
+                        while fp__ @ 16 + @ y @ 3 shl + @ fp__ @ 16 + @ x_2 @ 3 shl + @ > do
+                            y fp__ @ 24 + @ y @ 3 shl + @ !
                         end
                     end
                     top x_2 @ !
@@ -6618,21 +6660,21 @@ word ir_hoist_common
                 while i_3 @ tb @ 40 + @ u< if keep @ 0 < else 0 end do
                     m_2 first @ !
                     while m_2 @ e @ u< if keep @ 0 < else 0 end do
-                        fp__ @ 80 + @ m_2 @ 104 * + 48 + @ top @ == if fp__ @ 80 + @ m_2 @ 104 * + 40 + @ tb @ 32 + @ i_3 @ 3 shl + @ == else 0 end if
-                            keep fp__ @ 80 + @ m_2 @ 104 * + 40 + @ !
+                        fp__ @ 88 + @ m_2 @ 104 * + 48 + @ top @ == if fp__ @ 88 + @ m_2 @ 104 * + 40 + @ tb @ 32 + @ i_3 @ 3 shl + @ == else 0 end if
+                            keep fp__ @ 88 + @ m_2 @ 104 * + 40 + @ !
                         end
                         m_2 dup @ 1 + !
                     end
                     i_3 dup @ 1 + !
                 end
                 keep @ 0 < if
-                    fv b @ 8 + @ fp__ @ 80 + @ first @ 104 * + 40 + @ 176 * + !
-                    fp__ @ 256 + 24 0 fill-bytes
-                    fp__ @ 256 + fv @ 16 + @ ! fp__ @ 264 + fv @ 24 + @ ! fp__ @ 272 + fv @ 48 + @ !
+                    fv b @ 8 + @ fp__ @ 88 + @ first @ 104 * + 40 + @ 176 * + !
+                    fp__ @ 264 + 24 0 fill-bytes
+                    fp__ @ 264 + fv @ 16 + @ ! fp__ @ 272 + fv @ 24 + @ ! fp__ @ 280 + fv @ 48 + @ !
                     ok 1 !
                     o_2 0 !
                     while o_2 @ 3 < if ok @ 0 != else 0 end do
-                        x_3 fp__ @ 256 + o_2 @ 3 shl + @ !
+                        x_3 fp__ @ 264 + o_2 @ 3 shl + @ !
                         x_3 @ 0 < if 1 else b @ x_3 @ 0 ir_is_const 0 != end if
                             o_2 dup @ 1 + ! continue
                         end
@@ -6648,7 +6690,7 @@ word ir_hoist_common
                     ok @ if b @ top @ top @ seen @ work @ ir_reaches 0 != else 0 end if
                         m_3 first @ !
                         while m_3 @ e @ u< if ok @ 0 != else 0 end do
-                            ok b @ fp__ @ 80 + @ m_3 @ 104 * + 48 + @ top @ seen @ work @ ir_reaches !
+                            ok b @ fp__ @ 88 + @ m_3 @ 104 * + 48 + @ top @ seen @ work @ ir_reaches !
                             m_3 dup @ 1 + !
                         end
                     end
@@ -6658,10 +6700,10 @@ word ir_hoist_common
                         cap 4 b @ 40 + @ 1 + sx32 * !
                         m_4 first @ !
                         while m_4 @ e @ u< if ok @ 0 != else 0 end do
-                            mb fp__ @ 80 + @ m_4 @ 104 * + 48 + @ !
+                            mb fp__ @ 88 + @ m_4 @ 104 * + 48 + @ !
                             t_2 b @ 32 + @ mb @ 408 * + !
                             i_4 0 !
-                            while i_4 @ t_2 @ 40 + @ u< if t_2 @ 32 + @ i_4 @ 3 shl + @ fp__ @ 80 + @ m_4 @ 104 * + 40 + @ != else 0 end if ok @ 0 != else 0 end do
+                            while i_4 @ t_2 @ 40 + @ u< if t_2 @ 32 + @ i_4 @ 3 shl + @ fp__ @ 88 + @ m_4 @ 104 * + 40 + @ != else 0 end if ok @ 0 != else 0 end do
                                 ck b @ 8 + @ t_2 @ 32 + @ i_4 @ 3 shl + @ 176 * + @ !
                                 ok ck @ 30 != if ck @ 36 != else 0 end if ck @ 34 != else 0 end !
                                 i_4 dup @ 1 + !
@@ -6696,8 +6738,8 @@ word ir_hoist_common
                     ok @ not if
                         continue
                     end
-                    keep fp__ @ 80 + @ first @ 104 * + 40 + @ !
-                    from b @ 32 + @ fp__ @ 80 + @ first @ 104 * + 48 + @ 408 * + !
+                    keep fp__ @ 88 + @ first @ 104 * + 40 + @ !
+                    from b @ 32 + @ fp__ @ 88 + @ first @ 104 * + 48 + @ 408 * + !
                     i_6 0 !
                     while i_6 @ from @ 40 + @ u< do
                         from @ 32 + @ i_6 @ 3 shl + @ keep @ != if
@@ -6721,7 +6763,7 @@ word ir_hoist_common
                 end
                 m_5 first @ !
                 while m_5 @ e @ u< do
-                    v_2 fp__ @ 80 + @ m_5 @ 104 * + 40 + @ !
+                    v_2 fp__ @ 88 + @ m_5 @ 104 * + 40 + @ !
                     v_2 @ keep @ == if
                         m_5 dup @ 1 + ! continue
                     end
@@ -6731,7 +6773,7 @@ word ir_hoist_common
                 end
                 changed 1 !
             end
-            fp__ @ 80 + vec-free
+            fp__ @ 88 + vec-free
             changed @ not if
                 break
             end
@@ -6751,7 +6793,7 @@ word ir_hoist_join_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0
     with b def x entry k oi bi t i i_2 ndef seen work oi_2 ji loop e move_up j at x_2 pa pb ok side o ov di dt pos ways pj qi q e_2 edge ta tb ka kb ca cb folds np pj_2 qi_2 e_3 q_2 edge_2 ta_2 tb_2 ka_2 kb_2 r ca_2 cb_2 val fp__ in
-        cstk @ fp__ over ! 256 + cstk swap !
+        cstk @ fp__ over ! 264 + cstk swap !
         b @ fp__ @ ir_dominators
         def b @ 16 + @ 1 + 8 ir_calloc !
         x 0 !
@@ -6789,7 +6831,7 @@ word ir_hoist_join_ops
         oi_2 1 !
         while oi_2 @ b @ 64 + @ u< do
             ji b @ 56 + @ oi_2 @ 3 shl + @ !
-            ji @ entry @ == if 1 else fp__ @ 8 + @ ji @ 3 shl + @ 0 < end if 1 else fp__ @ @ ji @ 24 * + 8 + @ 2 u< end if
+            ji @ entry @ == if 1 else fp__ @ 16 + @ ji @ 3 shl + @ 0 < end if 1 else fp__ @ @ ji @ 24 * + 8 + @ 2 u< end if
                 oi_2 dup @ 1 + ! continue
             end
             loop 0 !
@@ -6812,8 +6854,8 @@ word ir_hoist_join_ops
                     break
                 end
                 x_2 j @ 32 + @ at @ 3 shl + @ !
-                fp__ @ 80 + b @ 8 + @ x_2 @ 176 * + 176 memmove
-                fp__ @ 80 + @ 3 != if fp__ @ 80 + @ 4 != else 0 end if fp__ @ 80 + @ 6 != else 0 end if fp__ @ 80 + @ 7 != else 0 end if fp__ @ 80 + @ 8 != else 0 end if 1 else fp__ @ 96 + @ 0 < end if 1 else fp__ @ 104 + @ 0 < end if 1 else j @ 56 + @ 2 == if j @ 64 + @ x_2 @ == else 0 end end if
+                fp__ @ 88 + b @ 8 + @ x_2 @ 176 * + 176 memmove
+                fp__ @ 88 + @ 3 != if fp__ @ 88 + @ 4 != else 0 end if fp__ @ 88 + @ 6 != else 0 end if fp__ @ 88 + @ 7 != else 0 end if fp__ @ 88 + @ 8 != else 0 end if 1 else fp__ @ 104 + @ 0 < end if 1 else fp__ @ 112 + @ 0 < end if 1 else j @ 56 + @ 2 == if j @ 64 + @ x_2 @ == else 0 end end if
                     break
                 end
                 pa -1 !
@@ -6821,7 +6863,7 @@ word ir_hoist_join_ops
                 ok 1 !
                 side 0 !
                 while side @ 2 < if ok @ 0 != else 0 end do
-                    o side @ if fp__ @ 104 + @ else fp__ @ 96 + @ end !
+                    o side @ if fp__ @ 112 + @ else fp__ @ 104 + @ end !
                     ov b @ 8 + @ o @ 176 * + !
                     ov @ @ 2 == if o @ ndef @ u< else 0 end if def @ o @ 3 shl + @ ji @ == else 0 end if
                         side @ if
@@ -6840,7 +6882,7 @@ word ir_hoist_join_ops
                     break
                 end
                 pa @ 0 < if pb @ 0 < else 0 end if
-                    di fp__ @ 16 + @ ji @ 3 shl + @ !
+                    di fp__ @ 24 + @ ji @ 3 shl + @ !
                     di @ ji @ == if 1 else di @ 0 < end if
                         break
                     end
@@ -6893,13 +6935,13 @@ word ir_hoist_join_ops
                         edge @ 16 + @ j @ 16 + @ != if
                             ok 0 !
                         else
-                            ta pa @ 0 >= if edge @ 8 + @ pa @ 3 shl + @ else fp__ @ 96 + @ end !
-                            tb pb @ 0 >= if edge @ 8 + @ pb @ 3 shl + @ else fp__ @ 104 + @ end !
+                            ta pa @ 0 >= if edge @ 8 + @ pa @ 3 shl + @ else fp__ @ 104 + @ end !
+                            tb pb @ 0 >= if edge @ 8 + @ pb @ 3 shl + @ else fp__ @ 112 + @ end !
                             ka 0 !
                             kb 0 !
                             ca b @ ta @ ka ir_is_const !
                             cb b @ tb @ kb ir_is_const !
-                            folds ca @ if cb @ 0 != else 0 end if 1 else cb @ if kb @ 0 == else 0 end if fp__ @ 80 + @ 6 != else 0 end end if 1 else ca @ if ka @ 0 == else 0 end if fp__ @ 80 + @ 3 == if 1 else fp__ @ 80 + @ 7 == end if 1 else fp__ @ 80 + @ 8 == end else 0 end end if 1 else fp__ @ 80 + @ 6 == if ca @ if ka @ 0 == if 1 else ka @ -1 == end else 0 end if 1 else cb @ if kb @ 0 == if 1 else kb @ -1 == end else 0 end end else 0 end end !
+                            folds ca @ if cb @ 0 != else 0 end if 1 else cb @ if kb @ 0 == else 0 end if fp__ @ 88 + @ 6 != else 0 end end if 1 else ca @ if ka @ 0 == else 0 end if fp__ @ 88 + @ 3 == if 1 else fp__ @ 88 + @ 7 == end if 1 else fp__ @ 88 + @ 8 == end else 0 end end if 1 else fp__ @ 88 + @ 6 == if ca @ if ka @ 0 == if 1 else ka @ -1 == end else 0 end if 1 else cb @ if kb @ 0 == if 1 else kb @ -1 == end else 0 end end else 0 end end !
                             folds @ not if q @ 56 + @ 1 != else 0 end if
                                 ok 0 !
                             end
@@ -6931,33 +6973,33 @@ word ir_hoist_join_ops
                         edge_2 @ @ ji @ != if
                             e_3 dup @ 1 + ! continue
                         end
-                        ta_2 pa @ 0 >= if edge_2 @ 8 + @ pa @ 3 shl + @ else fp__ @ 96 + @ end !
-                        tb_2 pb @ 0 >= if edge_2 @ 8 + @ pb @ 3 shl + @ else fp__ @ 104 + @ end !
+                        ta_2 pa @ 0 >= if edge_2 @ 8 + @ pa @ 3 shl + @ else fp__ @ 104 + @ end !
+                        tb_2 pb @ 0 >= if edge_2 @ 8 + @ pb @ 3 shl + @ else fp__ @ 112 + @ end !
                         ka_2 0 !
                         kb_2 0 !
                         r 0 !
                         ca_2 b @ ta_2 @ ka_2 ir_is_const !
                         cb_2 b @ tb_2 @ kb_2 ir_is_const !
                         val 0 !
-                        ca_2 @ if cb_2 @ 0 != else 0 end if fp__ @ 80 + @ ka_2 @ kb_2 @ 0 r ir_eval 0 != else 0 end if
+                        ca_2 @ if cb_2 @ 0 != else 0 end if fp__ @ 88 + @ ka_2 @ kb_2 @ 0 r ir_eval 0 != else 0 end if
                             val b @ r @ ir_const !
                         else
-                            cb_2 @ if kb_2 @ 0 == else 0 end if fp__ @ 80 + @ 6 != else 0 end if
+                            cb_2 @ if kb_2 @ 0 == else 0 end if fp__ @ 88 + @ 6 != else 0 end if
                                 val ta_2 @ !
                             else
-                                ca_2 @ if ka_2 @ 0 == else 0 end if fp__ @ 80 + @ 3 == if 1 else fp__ @ 80 + @ 7 == end if 1 else fp__ @ 80 + @ 8 == end else 0 end if
+                                ca_2 @ if ka_2 @ 0 == else 0 end if fp__ @ 88 + @ 3 == if 1 else fp__ @ 88 + @ 7 == end if 1 else fp__ @ 88 + @ 8 == end else 0 end if
                                     val tb_2 @ !
                                 else
-                                    fp__ @ 80 + @ 6 == if ca_2 @ if ka_2 @ 0 == else 0 end if 1 else cb_2 @ if kb_2 @ 0 == else 0 end end else 0 end if
+                                    fp__ @ 88 + @ 6 == if ca_2 @ if ka_2 @ 0 == else 0 end if 1 else cb_2 @ if kb_2 @ 0 == else 0 end end else 0 end if
                                         val b @ 0 ir_const !
                                     else
-                                        fp__ @ 80 + @ 6 == if ca_2 @ 0 != else 0 end if ka_2 @ -1 == else 0 end if
+                                        fp__ @ 88 + @ 6 == if ca_2 @ 0 != else 0 end if ka_2 @ -1 == else 0 end if
                                             val tb_2 @ !
                                         else
-                                            fp__ @ 80 + @ 6 == if cb_2 @ 0 != else 0 end if kb_2 @ -1 == else 0 end if
+                                            fp__ @ 88 + @ 6 == if cb_2 @ 0 != else 0 end if kb_2 @ -1 == else 0 end if
                                                 val ta_2 @ !
                                             else
-                                                val b @ fp__ @ 80 + @ ta_2 @ tb_2 @ 0 ir_value !
+                                                val b @ fp__ @ 88 + @ ta_2 @ tb_2 @ 0 ir_value !
                                                 b @ 8 + @ val @ 176 * + 8 + qi_2 @ !
                                                 b @ 32 + @ qi_2 @ 408 * + 32 + val @ vec-push
                                             end
@@ -7024,21 +7066,95 @@ word ir_thread_candidate
     end
 end
 
+word ir_block_uses_add
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    with b uses blk delta i v u_ u__2 u__3 x u__4 u__5 i_2 u__6 i_3 u__7 i_4 u__8 in
+        i 0 !
+        while i @ blk @ 40 + @ u< do
+            v b @ 8 + @ blk @ 32 + @ i @ 3 shl + @ 176 * + !
+            u_ v @ 16 + @ !
+            u_ @ 0 >= if
+                uses @ u_ @ 3 shl + dup @ delta @ + !
+            end
+            u__2 v @ 24 + @ !
+            u__2 @ 0 >= if
+                uses @ u__2 @ 3 shl + dup @ delta @ + !
+            end
+            u__3 v @ 48 + @ !
+            u__3 @ 0 >= if
+                uses @ u__3 @ 3 shl + dup @ delta @ + !
+            end
+            x 0 !
+            while x @ v @ 128 + @ < do
+                u__4 v @ 80 + x @ 3 shl + @ !
+                u__4 @ 0 >= if
+                    uses @ u__4 @ 3 shl + dup @ delta @ + !
+                end
+                x dup @ 1 + !
+            end
+            i dup @ 1 + !
+        end
+        blk @ 56 + @ 2 == if
+            u__5 blk @ 64 + @ !
+            u__5 @ 0 >= if
+                uses @ u__5 @ 3 shl + dup @ delta @ + !
+            end
+        end
+        blk @ 56 + @ 1 == if 1 else blk @ 56 + @ 2 == end if
+            i_2 0 !
+            while i_2 @ blk @ 88 + @ u< do
+                u__6 blk @ 80 + @ i_2 @ 3 shl + @ !
+                u__6 @ 0 >= if
+                    uses @ u__6 @ 3 shl + dup @ delta @ + !
+                end
+                i_2 dup @ 1 + !
+            end
+        end
+        blk @ 56 + @ 2 == if
+            i_3 0 !
+            while i_3 @ blk @ 120 + @ u< do
+                u__7 blk @ 112 + @ i_3 @ 3 shl + @ !
+                u__7 @ 0 >= if
+                    uses @ u__7 @ 3 shl + dup @ delta @ + !
+                end
+                i_3 dup @ 1 + !
+            end
+        end
+        blk @ 56 + @ 3 == if
+            i_4 0 !
+            while i_4 @ blk @ 152 + @ u< do
+                u__8 blk @ 144 + @ i_4 @ 3 shl + @ !
+                u__8 @ 0 >= if
+                    uses @ u__8 @ 3 shl + dup @ delta @ + !
+                end
+                i_4 dup @ 1 + !
+            end
+        end
+    end
+end
+
 word ir_thread_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    with b round uses entry done oi ai a which e ji j made only i x c in_join known x1 x2 r ca cb v cv i_2 to i_3 k p own x_2 x_3 preds pj bi pb under x_4 x_5 y k_2 i_4 p_2 nvals pj_2 ui u i_5 v_2 arg x_6 now x_7 v_ i_6 v__2 i_7 v__3 i_8 v__4 i_9 fp__ in
-        cstk @ fp__ over ! 248 + cstk swap !
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0
+    with b uses uses_n round entry done oi ai a which e ji j made only i x c in_join known x1 x2 r ca cb v cv i_2 to i_3 k p own x_2 x_3 i_4 i_5 preds pj bi pb under x_4 x_5 y k_2 i_6 p_2 nvals pj_2 ui u i_7 v_2 arg x_6 now x_7 v_ i_8 v__2 i_9 v__3 i_10 v__4 i_11 i_12 kept i_13 i_14 fp__ in
+        cstk @ fp__ over ! 280 + cstk swap !
         fp__ @ vec-init
+        uses 0 !
+        uses_n 0 !
         round 0 !
         while round @ 64 < do
             b @ ir_thread_candidate not if
                 break
             end
             b @ fp__ @ 24 + ir_dominators
-            uses b @ ir_use_counts !
+            uses @ not if 1 else uses_n @ b @ 16 + @ != end if
+                uses @ c-free
+                uses b @ ir_use_counts !
+                uses_n b @ 16 + @ !
+            end
             entry b @ 56 + @ @ !
             done 0 !
             oi 0 !
@@ -7115,14 +7231,14 @@ word ir_thread_known
                         which dup @ 1 + ! continue
                     end
                     to known @ if j @ 72 + else j @ 104 + end !
-                    fp__ @ 104 + vec-init
+                    fp__ @ 112 + vec-init
                     i_3 0 !
                     while i_3 @ to @ 16 + @ u< do
-                        fp__ @ 104 + to @ 8 + @ i_3 @ 3 shl + @ 0 >= if b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + @ 2 == else 0 end if b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ j @ 16 + @ < else 0 end if j @ 8 + @ b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ 3 shl + @ to @ 8 + @ i_3 @ 3 shl + @ == else 0 end if e @ 8 + @ b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ 3 shl + @ else to @ 8 + @ i_3 @ 3 shl + @ end vec-push
+                        fp__ @ 112 + to @ 8 + @ i_3 @ 3 shl + @ 0 >= if b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + @ 2 == else 0 end if b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ j @ 16 + @ < else 0 end if j @ 8 + @ b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ 3 shl + @ to @ 8 + @ i_3 @ 3 shl + @ == else 0 end if e @ 8 + @ b @ 8 + @ to @ 8 + @ i_3 @ 3 shl + @ 176 * + 32 + @ 3 shl + @ else to @ 8 + @ i_3 @ 3 shl + @ end vec-push
                         i_3 dup @ 1 + !
                     end
-                    fp__ @ 128 + vec-init
-                    fp__ @ 152 + vec-init
+                    fp__ @ 136 + vec-init
+                    fp__ @ 160 + vec-init
                     k 0 !
                     while k @ j @ 16 + @ u< do
                         p j @ 8 + @ k @ 3 shl + @ !
@@ -7144,16 +7260,32 @@ word ir_thread_known
                             own dup @ 1 + !
                         end
                         uses @ p @ 3 shl + @ own @ > if
-                            fp__ @ 128 + p @ vec-push
-                            fp__ @ 152 + e @ 8 + @ k @ 3 shl + @ vec-push
+                            fp__ @ 136 + p @ vec-push
+                            fp__ @ 160 + e @ 8 + @ k @ 3 shl + @ vec-push
                         end
                         k dup @ 1 + !
                     end
+                    i_4 0 !
+                    while i_4 @ e @ 16 + @ u< do
+                        e @ 8 + @ i_4 @ 3 shl + @ 0 >= if
+                            uses @ e @ 8 + @ i_4 @ 3 shl + @ 3 shl + dup @ 1 - !
+                        end
+                        i_4 dup @ 1 + !
+                    end
+                    i_5 0 !
+                    while i_5 @ fp__ @ 120 + @ u< do
+                        fp__ @ 112 + @ i_5 @ 3 shl + @ 0 >= if
+                            uses @ fp__ @ 112 + @ i_5 @ 3 shl + @ 3 shl + dup @ 1 + !
+                        end
+                        i_5 dup @ 1 + !
+                    end
                     e @ 8 + vec-free
                     e @ to @ @ !
-                    e @ 8 + fp__ @ 104 + 24 memmove
+                    e @ 8 + fp__ @ 112 + 24 memmove
                     done 1 !
-                    fp__ @ 136 + @ if
+                    fp__ @ 144 + @ if
+                        uses @ c-free
+                        uses 0 !
                         preds b @ 40 + @ 1 + 24 ir_calloc !
                         pj 0 !
                         while pj @ b @ 64 + @ u< do
@@ -7170,26 +7302,26 @@ word ir_thread_known
                         under b @ 40 + @ 1 + 1 ir_calloc !
                         x_4 0 !
                         while x_4 @ b @ 40 + @ u< do
-                            under @ x_4 @ + x_4 @ fp__ @ 96 + @ u>= if 1 else fp__ @ 32 + @ x_4 @ 3 shl + @ 0 < end 255 band c!
+                            under @ x_4 @ + x_4 @ fp__ @ 104 + @ u>= if 1 else fp__ @ 40 + @ x_4 @ 3 shl + @ 0 < end 255 band c!
                             x_4 dup @ 1 + !
                         end
                         x_5 0 !
-                        while x_5 @ fp__ @ 56 + @ u< do
-                            y fp__ @ 48 + @ x_5 @ 3 shl + @ !
-                            under @ y @ + y @ ji @ == if 1 else y @ entry @ != if fp__ @ 40 + @ y @ 3 shl + @ 0 >= else 0 end if fp__ @ 40 + @ y @ 3 shl + @ y @ != else 0 end if under @ fp__ @ 40 + @ y @ 3 shl + @ + c@ 0 != else 0 end end 255 band c!
+                        while x_5 @ fp__ @ 64 + @ u< do
+                            y fp__ @ 56 + @ x_5 @ 3 shl + @ !
+                            under @ y @ + y @ ji @ == if 1 else y @ entry @ != if fp__ @ 48 + @ y @ 3 shl + @ 0 >= else 0 end if fp__ @ 48 + @ y @ 3 shl + @ y @ != else 0 end if under @ fp__ @ 48 + @ y @ 3 shl + @ + c@ 0 != else 0 end end 255 band c!
                             x_5 dup @ 1 + !
                         end
                         k_2 0 !
-                        while k_2 @ fp__ @ 136 + @ u< do
-                            fp__ @ 176 + 72 0 fill-bytes
-                            fp__ @ 176 + b @ ! fp__ @ 184 + preds @ ! fp__ @ 192 + ji @ ! fp__ @ 200 + fp__ @ 128 + @ k_2 @ 3 shl + @ ! fp__ @ 208 + ai @ ! fp__ @ 216 + which @ ! fp__ @ 224 + fp__ @ 152 + @ k_2 @ 3 shl + @ !
-                            fp__ @ 232 + b @ 40 + @ 1 + 8 ir_calloc !
-                            i_4 0 !
-                            while i_4 @ b @ 40 + @ u< do
-                                fp__ @ 232 + @ i_4 @ 3 shl + -1 !
-                                i_4 dup @ 1 + !
+                        while k_2 @ fp__ @ 144 + @ u< do
+                            fp__ @ 184 + 72 0 fill-bytes
+                            fp__ @ 184 + b @ ! fp__ @ 192 + preds @ ! fp__ @ 200 + ji @ ! fp__ @ 208 + fp__ @ 136 + @ k_2 @ 3 shl + @ ! fp__ @ 216 + ai @ ! fp__ @ 224 + which @ ! fp__ @ 232 + fp__ @ 160 + @ k_2 @ 3 shl + @ !
+                            fp__ @ 240 + b @ 40 + @ 1 + 8 ir_calloc !
+                            i_6 0 !
+                            while i_6 @ b @ 40 + @ u< do
+                                fp__ @ 240 + @ i_6 @ 3 shl + -1 !
+                                i_6 dup @ 1 + !
                             end
-                            p_2 fp__ @ 128 + @ k_2 @ 3 shl + @ !
+                            p_2 fp__ @ 136 + @ k_2 @ 3 shl + @ !
                             nvals b @ 16 + @ !
                             pj_2 0 !
                             while pj_2 @ b @ 64 + @ u< do
@@ -7198,9 +7330,9 @@ word ir_thread_known
                                     pj_2 dup @ 1 + ! continue
                                 end
                                 u b @ 32 + @ ui @ 408 * + !
-                                i_5 0 !
-                                while i_5 @ u @ 40 + @ u< do
-                                    v_2 b @ 8 + @ u @ 32 + @ i_5 @ 3 shl + @ 176 * + !
+                                i_7 0 !
+                                while i_7 @ u @ 40 + @ u< do
+                                    v_2 b @ 8 + @ u @ 32 + @ i_7 @ 3 shl + @ 176 * + !
                                     v_2 @ 16 + @ p_2 @ != if v_2 @ 24 + @ p_2 @ != else 0 end if v_2 @ 48 + @ p_2 @ != else 0 end if
                                         arg 0 !
                                         x_6 0 !
@@ -7209,12 +7341,12 @@ word ir_thread_known
                                             x_6 dup @ 1 + !
                                         end
                                         arg @ not if
-                                            i_5 dup @ 1 + ! continue
+                                            i_7 dup @ 1 + ! continue
                                         end
                                     end
-                                    now fp__ @ 176 + ui @ ir_repair_start !
+                                    now fp__ @ 184 + ui @ ir_repair_start !
                                     u b @ 32 + @ ui @ 408 * + !
-                                    v_2 b @ 8 + @ u @ 32 + @ i_5 @ 3 shl + @ 176 * + !
+                                    v_2 b @ 8 + @ u @ 32 + @ i_7 @ 3 shl + @ 176 * + !
                                     v_2 @ 16 + @ p_2 @ == if
                                         v_2 @ 16 + now @ !
                                     end
@@ -7231,76 +7363,104 @@ word ir_thread_known
                                         end
                                         x_7 dup @ 1 + !
                                     end
-                                    i_5 dup @ 1 + !
+                                    i_7 dup @ 1 + !
                                 end
                                 u @ 56 + @ 2 == if
                                     u @ 64 + @ p_2 @ == if
-                                        v_ fp__ @ 176 + ui @ ir_repair_start !
+                                        v_ fp__ @ 184 + ui @ ir_repair_start !
                                         u b @ 32 + @ ui @ 408 * + !
                                         u @ 64 + v_ @ !
                                     end
                                 end
                                 u @ 56 + @ 1 == if 1 else u @ 56 + @ 2 == end if
-                                    i_6 0 !
-                                    while i_6 @ u @ 88 + @ u< do
-                                        u @ 80 + @ i_6 @ 3 shl + @ p_2 @ == if
-                                            v__2 fp__ @ 176 + ui @ ir_repair_start !
+                                    i_8 0 !
+                                    while i_8 @ u @ 88 + @ u< do
+                                        u @ 80 + @ i_8 @ 3 shl + @ p_2 @ == if
+                                            v__2 fp__ @ 184 + ui @ ir_repair_start !
                                             u b @ 32 + @ ui @ 408 * + !
-                                            u @ 80 + @ i_6 @ 3 shl + v__2 @ !
+                                            u @ 80 + @ i_8 @ 3 shl + v__2 @ !
                                         end
-                                        i_6 dup @ 1 + !
+                                        i_8 dup @ 1 + !
                                     end
                                 end
                                 u @ 56 + @ 2 == if
-                                    i_7 0 !
-                                    while i_7 @ u @ 120 + @ u< do
-                                        u @ 112 + @ i_7 @ 3 shl + @ p_2 @ == if
-                                            v__3 fp__ @ 176 + ui @ ir_repair_start !
+                                    i_9 0 !
+                                    while i_9 @ u @ 120 + @ u< do
+                                        u @ 112 + @ i_9 @ 3 shl + @ p_2 @ == if
+                                            v__3 fp__ @ 184 + ui @ ir_repair_start !
                                             u b @ 32 + @ ui @ 408 * + !
-                                            u @ 112 + @ i_7 @ 3 shl + v__3 @ !
+                                            u @ 112 + @ i_9 @ 3 shl + v__3 @ !
                                         end
-                                        i_7 dup @ 1 + !
+                                        i_9 dup @ 1 + !
                                     end
                                 end
                                 u @ 56 + @ 3 == if
-                                    i_8 0 !
-                                    while i_8 @ u @ 152 + @ u< do
-                                        u @ 144 + @ i_8 @ 3 shl + @ p_2 @ == if
-                                            v__4 fp__ @ 176 + ui @ ir_repair_start !
+                                    i_10 0 !
+                                    while i_10 @ u @ 152 + @ u< do
+                                        u @ 144 + @ i_10 @ 3 shl + @ p_2 @ == if
+                                            v__4 fp__ @ 184 + ui @ ir_repair_start !
                                             u b @ 32 + @ ui @ 408 * + !
-                                            u @ 144 + @ i_8 @ 3 shl + v__4 @ !
+                                            u @ 144 + @ i_10 @ 3 shl + v__4 @ !
                                         end
-                                        i_8 dup @ 1 + !
+                                        i_10 dup @ 1 + !
                                     end
                                 end
                                 pj_2 dup @ 1 + !
                             end
                             nvals @ drop
-                            fp__ @ 232 + @ c-free
+                            fp__ @ 240 + @ c-free
                             k_2 dup @ 1 + !
                         end
-                        i_9 0 !
-                        while i_9 @ b @ 40 + @ u< do
-                            preds @ i_9 @ 24 * + vec-free
-                            i_9 dup @ 1 + !
+                        i_11 0 !
+                        while i_11 @ b @ 40 + @ u< do
+                            preds @ i_11 @ 24 * + vec-free
+                            i_11 dup @ 1 + !
                         end
                         preds @ c-free
                         under @ c-free
                     end
-                    fp__ @ 128 + vec-free
-                    fp__ @ 152 + vec-free
+                    fp__ @ 136 + vec-free
+                    fp__ @ 160 + vec-free
                     which dup @ 1 + !
                 end
                 oi dup @ 1 + !
             end
-            uses @ c-free
             b @ fp__ @ 24 + ir_dom_free
             done @ not if
                 break
             end
-            b @ ir_prune_unreachable
+            uses @ if
+                fp__ @ 256 + vec-init
+                fp__ @ 256 + b @ 64 + @ ir_ivec_room
+                i_12 0 !
+                while i_12 @ b @ 64 + @ u< do
+                    fp__ @ 256 + b @ 56 + @ i_12 @ 3 shl + @ vec-push
+                    i_12 dup @ 1 + !
+                end
+                b @ ir_prune_unreachable
+                fp__ @ 264 + @ b @ 64 + @ != if
+                    kept b @ 40 + @ 1 + 8 ir_calloc !
+                    i_13 0 !
+                    while i_13 @ b @ 64 + @ u< do
+                        kept @ b @ 56 + @ i_13 @ 3 shl + @ 3 shl + 1 !
+                        i_13 dup @ 1 + !
+                    end
+                    i_14 0 !
+                    while i_14 @ fp__ @ 264 + @ u< do
+                        kept @ fp__ @ 256 + @ i_14 @ 3 shl + @ 3 shl + @ not if
+                            b @ uses @ b @ 32 + @ fp__ @ 256 + @ i_14 @ 3 shl + @ 408 * + -1 ir_block_uses_add
+                        end
+                        i_14 dup @ 1 + !
+                    end
+                    kept @ c-free
+                end
+                fp__ @ 256 + vec-free
+            else
+                b @ ir_prune_unreachable
+            end
             round dup @ 1 + !
         end
+        uses @ c-free
         fp__ @ vec-free
         cstk fp__ @ !
     end
@@ -7310,7 +7470,7 @@ word ir_rotate_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
     with b n oi li latch hi head plain i k nv map v i_2 i_3 orig x i_4 cond i_5 x_2 i_6 x_3 fp__ in
-        cstk @ fp__ over ! 344 + cstk swap !
+        cstk @ fp__ over ! 352 + cstk swap !
         b @ fp__ @ ir_dominators
         n b @ 64 + @ !
         oi 0 !
@@ -7352,56 +7512,56 @@ word ir_rotate_loops
                 map @ head @ 8 + @ i_2 @ 3 shl + @ 3 shl + latch @ 80 + @ i_2 @ 3 shl + @ !
                 i_2 dup @ 1 + !
             end
-            fp__ @ 80 + vec-init
+            fp__ @ 88 + vec-init
             i_3 0 !
             while i_3 @ head @ 40 + @ u< do
                 orig b @ 32 + @ hi @ 408 * + 32 + @ i_3 @ 3 shl + @ !
-                fp__ @ 104 + b @ 8 + @ orig @ 176 * + 176 memmove
-                fp__ @ 112 + li @ !
-                fp__ @ 120 + @ 0 >= if fp__ @ 120 + @ nv @ < else 0 end if
-                    fp__ @ 120 + map @ fp__ @ 120 + @ 3 shl + @ !
-                end
+                fp__ @ 112 + b @ 8 + @ orig @ 176 * + 176 memmove
+                fp__ @ 120 + li @ !
                 fp__ @ 128 + @ 0 >= if fp__ @ 128 + @ nv @ < else 0 end if
                     fp__ @ 128 + map @ fp__ @ 128 + @ 3 shl + @ !
                 end
-                fp__ @ 152 + @ 0 >= if fp__ @ 152 + @ nv @ < else 0 end if
-                    fp__ @ 152 + map @ fp__ @ 152 + @ 3 shl + @ !
+                fp__ @ 136 + @ 0 >= if fp__ @ 136 + @ nv @ < else 0 end if
+                    fp__ @ 136 + map @ fp__ @ 136 + @ 3 shl + @ !
+                end
+                fp__ @ 160 + @ 0 >= if fp__ @ 160 + @ nv @ < else 0 end if
+                    fp__ @ 160 + map @ fp__ @ 160 + @ 3 shl + @ !
                 end
                 x 0 !
-                while x @ fp__ @ 232 + @ < do
-                    fp__ @ 184 + x @ 3 shl + @ 0 >= if fp__ @ 184 + x @ 3 shl + @ nv @ < else 0 end if
-                        fp__ @ 184 + x @ 3 shl + map @ fp__ @ 184 + x @ 3 shl + @ 3 shl + @ !
+                while x @ fp__ @ 240 + @ < do
+                    fp__ @ 192 + x @ 3 shl + @ 0 >= if fp__ @ 192 + x @ 3 shl + @ nv @ < else 0 end if
+                        fp__ @ 192 + x @ 3 shl + map @ fp__ @ 192 + x @ 3 shl + @ 3 shl + @ !
                     end
                     x dup @ 1 + !
                 end
-                b @ 8 + fp__ @ 104 + 176 vec-push-agg
+                b @ 8 + fp__ @ 112 + 176 vec-push-agg
                 map @ orig @ 3 shl + b @ 16 + @ sx32 1 - !
-                fp__ @ 80 + b @ 16 + @ sx32 1 - vec-push
+                fp__ @ 88 + b @ 16 + @ sx32 1 - vec-push
                 i_3 dup @ 1 + !
             end
             latch b @ 32 + @ li @ 408 * + !
             head b @ 32 + @ hi @ 408 * + !
             i_4 0 !
-            while i_4 @ fp__ @ 88 + @ u< do
-                latch @ 32 + fp__ @ 80 + @ i_4 @ 3 shl + @ vec-push
+            while i_4 @ fp__ @ 96 + @ u< do
+                latch @ 32 + fp__ @ 88 + @ i_4 @ 3 shl + @ vec-push
                 i_4 dup @ 1 + !
             end
-            fp__ @ 80 + vec-free
+            fp__ @ 88 + vec-free
             cond head @ 64 + @ !
             cond @ 0 >= if cond @ nv @ < else 0 end if
                 cond map @ cond @ 3 shl + @ !
             end
-            fp__ @ 280 + head @ 72 + @ !
-            fp__ @ 312 + head @ 104 + @ !
-            fp__ @ 288 + vec-init
-            fp__ @ 320 + vec-init
+            fp__ @ 288 + head @ 72 + @ !
+            fp__ @ 320 + head @ 104 + @ !
+            fp__ @ 296 + vec-init
+            fp__ @ 328 + vec-init
             i_5 0 !
             while i_5 @ head @ 88 + @ u< do
                 x_2 head @ 80 + @ i_5 @ 3 shl + @ !
                 x_2 @ 0 >= if x_2 @ nv @ < else 0 end if
                     x_2 map @ x_2 @ 3 shl + @ !
                 end
-                fp__ @ 288 + x_2 @ vec-push
+                fp__ @ 296 + x_2 @ vec-push
                 i_5 dup @ 1 + !
             end
             i_6 0 !
@@ -7410,15 +7570,15 @@ word ir_rotate_loops
                 x_3 @ 0 >= if x_3 @ nv @ < else 0 end if
                     x_3 map @ x_3 @ 3 shl + @ !
                 end
-                fp__ @ 320 + x_3 @ vec-push
+                fp__ @ 328 + x_3 @ vec-push
                 i_6 dup @ 1 + !
             end
             map @ c-free
             latch @ 80 + vec-free
             latch @ 56 + 2 !
             latch @ 64 + cond @ !
-            latch @ 72 + fp__ @ 280 + 32 memmove
-            latch @ 104 + fp__ @ 312 + 32 memmove
+            latch @ 72 + fp__ @ 288 + 32 memmove
+            latch @ 104 + fp__ @ 320 + 32 memmove
             oi dup @ 1 + !
         end
         b @ fp__ @ ir_dom_free
@@ -7839,10 +7999,10 @@ word ir_count_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
     with b zero oi bi t c k x xv p h at ok back oj qi q e edge a ka fp__ in
-        cstk @ fp__ over ! 104 + cstk swap !
+        cstk @ fp__ over ! 112 + cstk swap !
         zero b @ 0 ir_const !
         b @ fp__ @ ir_dominators
-        fp__ @ 80 + vec-init
+        fp__ @ 88 + vec-init
         oi 0 !
         while oi @ b @ 64 + @ u< do
             bi b @ 56 + @ oi @ 3 shl + @ !
@@ -7904,12 +8064,12 @@ word ir_count_loops
                         end
                         e dup @ 1 + ! continue
                     end
-                    b @ fp__ @ qi @ fp__ @ 80 + ir_block_facts
+                    b @ fp__ @ qi @ fp__ @ 88 + ir_block_facts
                     q @ 56 + @ 2 == if q @ 64 + @ 0 >= else 0 end if q @ 72 + @ q @ 104 + @ != else 0 end if
-                        fp__ @ 80 + q @ 64 + @ vec-push
-                        fp__ @ 80 + e @ if 0 else 1 end vec-push
+                        fp__ @ 88 + q @ 64 + @ vec-push
+                        fp__ @ 88 + e @ if 0 else 1 end vec-push
                     end
-                    b @ fp__ @ 80 + -1 a @ zero @ 3 ir_decide 1 != if
+                    b @ fp__ @ 88 + -1 a @ zero @ 3 ir_decide 1 != if
                         ok 0 !
                     end
                     e dup @ 1 + !
@@ -7927,7 +8087,7 @@ word ir_count_loops
             end
             oi dup @ 1 + !
         end
-        fp__ @ 80 + vec-free
+        fp__ @ 88 + vec-free
         b @ fp__ @ ir_dom_free
         cstk fp__ @ !
     end
@@ -8164,15 +8324,15 @@ word ir_close_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
     with b zero changed oi hi h back_then back_else c k cv xv pc ic back out_ ok only ways oj qi q e edge a ka nv lin step have fill load i p i_2 v val m sw side o w lv fvv w_2 kn na i_3 p_2 w_3 kn_2 side_2 na_2 needed need_sum oj_2 qi_2 q_2 i_4 v_2 t_ t__2 t__3 x t__4 t__5 i_5 t__6 i_6 t__7 i_7 t__8 i_8 t__9 v_3 i_9 p_3 i_10 n n1 sum kn_3 e_2 u w_4 full i_11 v_4 k0 inv r j t part m_2 x_2 down y si w_5 side_3 x_3 f sv w_6 start val_2 f_2 sv_2 kept i_12 x_4 i_13 i_14 i_15 fp__ in
-        cstk @ fp__ over ! 1048 + cstk swap !
+        cstk @ fp__ over ! 1056 + cstk swap !
         b @ 64 + @ 2 u< if
             ret
         end
         zero b @ 0 ir_const !
         b @ fp__ @ ir_dominators
-        fp__ @ 80 + vec-init
-        fp__ @ 104 + vec-init
-        fp__ @ 128 + vec-init
+        fp__ @ 88 + vec-init
+        fp__ @ 112 + vec-init
+        fp__ @ 136 + vec-init
         changed 0 !
         oi 1 !
         while oi @ b @ 64 + @ u< do
@@ -8256,15 +8416,15 @@ word ir_close_loops
                         end
                         e dup @ 1 + ! continue
                     end
-                    fp__ @ 8 + @ qi @ 3 shl + @ 0 < if
+                    fp__ @ 16 + @ qi @ 3 shl + @ 0 < if
                         e dup @ 1 + ! continue
                     end
-                    b @ fp__ @ qi @ fp__ @ 80 + ir_block_facts
+                    b @ fp__ @ qi @ fp__ @ 88 + ir_block_facts
                     q @ 56 + @ 2 == if q @ 64 + @ 0 >= else 0 end if q @ 72 + @ q @ 104 + @ != else 0 end if
-                        fp__ @ 80 + q @ 64 + @ vec-push
-                        fp__ @ 80 + e @ if 0 else 1 end vec-push
+                        fp__ @ 88 + q @ 64 + @ vec-push
+                        fp__ @ 88 + e @ if 0 else 1 end vec-push
                     end
-                    b @ fp__ @ 80 + -1 a @ zero @ 3 ir_decide 1 != if
+                    b @ fp__ @ 88 + -1 a @ zero @ 3 ir_decide 1 != if
                         ok 0 !
                     end
                     e dup @ 1 + !
@@ -8283,18 +8443,18 @@ word ir_close_loops
             i 0 !
             while i @ h @ 16 + @ u< do
                 p h @ 8 + @ i @ 3 shl + @ !
-                fp__ @ 152 + 56 0 fill-bytes
-                fp__ @ 168 + -1 ! fp__ @ 176 + -1 ! fp__ @ 184 + 1 ! fp__ @ 192 + -1 !
+                fp__ @ 160 + 56 0 fill-bytes
+                fp__ @ 176 + -1 ! fp__ @ 184 + -1 ! fp__ @ 192 + 1 ! fp__ @ 200 + -1 !
                 p @ pc @ == if
-                    fp__ @ 152 + 1 !
+                    fp__ @ 160 + 1 !
                 else
                     back @ 8 + @ i @ 3 shl + @ p @ == if
-                        fp__ @ 168 + p @ !
-                    else
                         fp__ @ 176 + p @ !
+                    else
+                        fp__ @ 184 + p @ !
                     end
                 end
-                lin @ p @ 56 * + fp__ @ 152 + 56 memmove
+                lin @ p @ 56 * + fp__ @ 160 + 56 memmove
                 have @ p @ 3 shl + 1 !
                 i dup @ 1 + !
             end
@@ -8305,8 +8465,8 @@ word ir_close_loops
                 val @ @ 0 == if 1 else v @ h @ 64 + @ == if v @ c @ != else 0 end end if
                     i_2 dup @ 1 + ! continue
                 end
-                fp__ @ 320 + 56 0 fill-bytes
-                fp__ @ 336 + -1 ! fp__ @ 344 + -1 ! fp__ @ 352 + 1 ! fp__ @ 360 + -1 !
+                fp__ @ 328 + 56 0 fill-bytes
+                fp__ @ 344 + -1 ! fp__ @ 352 + -1 ! fp__ @ 360 + 1 ! fp__ @ 368 + -1 !
                 m 0 !
                 sw val @ @ !
                 sw sw @
@@ -8318,7 +8478,7 @@ word ir_close_loops
                 end end end end
                 !
                 sw @ 0 == if
-                    ok b @ hi @ lin @ have @ val @ 16 + @ fp__ @ 208 + ir_lin_get if b @ hi @ lin @ have @ val @ 24 + @ fp__ @ 264 + ir_lin_get 0 != else 0 end if fp__ @ 208 + fp__ @ 264 + val @ @ 3 == if 1 else -1 end fp__ @ 320 + ir_lin_add 0 != else 0 end !
+                    ok b @ hi @ lin @ have @ val @ 16 + @ fp__ @ 216 + ir_lin_get if b @ hi @ lin @ have @ val @ 24 + @ fp__ @ 272 + ir_lin_get 0 != else 0 end if fp__ @ 216 + fp__ @ 272 + val @ @ 3 == if 1 else -1 end fp__ @ 328 + ir_lin_add 0 != else 0 end !
                     sw -1 !
                 end
                 sw @ 1 == if
@@ -8330,13 +8490,13 @@ word ir_close_loops
                         side @ if val @ @ 9 == else 0 end if
                             break
                         end
-                        b @ o @ m ir_is_const not if 1 else b @ hi @ lin @ have @ w @ fp__ @ 208 + ir_lin_get not end if
+                        b @ o @ m ir_is_const not if 1 else b @ hi @ lin @ have @ w @ fp__ @ 216 + ir_lin_get not end if
                             side dup @ 1 + ! continue
                         end
                         val @ @ 9 == if
                             m 1 m @ 63 band shl !
                         end
-                        ok fp__ @ 208 + m @ fp__ @ 320 + ir_lin_scale !
+                        ok fp__ @ 216 + m @ fp__ @ 328 + ir_lin_scale !
                         side dup @ 1 + !
                     end
                     sw -1 !
@@ -8357,15 +8517,15 @@ word ir_close_loops
                     ok 0 !
                 end
                 ok @ if
-                    lin @ v @ 56 * + fp__ @ 320 + 56 memmove
+                    lin @ v @ 56 * + fp__ @ 328 + 56 memmove
                     have @ v @ 3 shl + 1 !
                 end
                 i_2 dup @ 1 + !
             end
-            fp__ @ 376 + 56 0 fill-bytes
-            fp__ @ 392 + -1 ! fp__ @ 400 + -1 ! fp__ @ 408 + 1 ! fp__ @ 416 + -1 !
-            fp__ @ 432 + fp__ @ 376 + 56 memmove
-            fp__ @ 488 + fp__ @ 376 + 56 memmove
+            fp__ @ 384 + 56 0 fill-bytes
+            fp__ @ 400 + -1 ! fp__ @ 408 + -1 ! fp__ @ 416 + 1 ! fp__ @ 424 + -1 !
+            fp__ @ 440 + fp__ @ 384 + 56 memmove
+            fp__ @ 496 + fp__ @ 384 + 56 memmove
             ok @ if load @ 0 >= else 0 end if
                 lv b @ 8 + @ load @ 176 * + !
                 ok fill @ 0 >= if b @ 8 + @ fill @ 176 * + 24 + @ load @ == else 0 end if lv @ @ 17 == b @ 8 + @ fill @ 176 * + @ 19 == == else 0 end !
@@ -8374,7 +8534,7 @@ word ir_close_loops
                 fvv b @ 8 + @ fill @ 176 * + !
                 w_2 fvv @ @ 19 == if 8 else 1 end !
                 kn 0 !
-                ok b @ hi @ lin @ have @ fill @ fp__ @ 432 + ir_addr_lin if b @ hi @ lin @ have @ fvv @ 24 + @ fp__ @ 376 + ir_lin_get 0 != else 0 end if fp__ @ 456 + @ 0 < else 0 end if fp__ @ 432 + @ w_2 @ == if 1 else fp__ @ 432 + @ w_2 @ neg == end else 0 end if fp__ @ 400 + @ 0 < else 0 end if fp__ @ 376 + @ 0 == else 0 end if fp__ @ 376 + ir_lin_plain 0 != else 0 end if fp__ @ 392 + @ 0 < if 1 else fp__ @ 384 + @ 0 == end else 0 end !
+                ok b @ hi @ lin @ have @ fill @ fp__ @ 440 + ir_addr_lin if b @ hi @ lin @ have @ fvv @ 24 + @ fp__ @ 384 + ir_lin_get 0 != else 0 end if fp__ @ 464 + @ 0 < else 0 end if fp__ @ 440 + @ w_2 @ == if 1 else fp__ @ 440 + @ w_2 @ neg == end else 0 end if fp__ @ 408 + @ 0 < else 0 end if fp__ @ 384 + @ 0 == else 0 end if fp__ @ 384 + ir_lin_plain 0 != else 0 end if fp__ @ 400 + @ 0 < if 1 else fp__ @ 392 + @ 0 == end else 0 end !
                 na only @ if only @ 8 + @ ic @ 3 shl + @ else -1 end !
                 ways @ 1 == if b @ na @ kn ir_is_const 0 != else 0 end if kn @ w_2 @ * 64 < else 0 end if
                     ok 0 !
@@ -8386,10 +8546,10 @@ word ir_close_loops
                 p_2 @ pc @ == if 1 else lin @ p_2 @ 56 * + 16 + @ p_2 @ == end if
                     i_3 dup @ 1 + ! continue
                 end
-                b @ hi @ lin @ have @ back @ 8 + @ i_3 @ 3 shl + @ fp__ @ 544 + ir_lin_get not if 1 else fp__ @ 568 + @ p_2 @ != end if 1 else fp__ @ 544 + ir_lin_plain not end if
+                b @ hi @ lin @ have @ back @ 8 + @ i_3 @ 3 shl + @ fp__ @ 552 + ir_lin_get not if 1 else fp__ @ 576 + @ p_2 @ != end if 1 else fp__ @ 552 + ir_lin_plain not end if
                     ok 0 !
                 end
-                step @ i_3 @ 56 * + fp__ @ 544 + 56 memmove
+                step @ i_3 @ 56 * + fp__ @ 552 + 56 memmove
                 i_3 dup @ 1 + !
             end
             ok @ if load @ 0 >= else 0 end if
@@ -8397,20 +8557,20 @@ word ir_close_loops
                 kn_2 0 !
                 side_2 0 !
                 while side_2 @ 2 < if ok @ 0 != else 0 end do
-                    ok b @ hi @ lin @ have @ side_2 @ if fill @ else load @ end fp__ @ 600 + ir_addr_lin !
+                    ok b @ hi @ lin @ have @ side_2 @ if fill @ else load @ end fp__ @ 608 + ir_addr_lin !
                     ok @ not if
                         break
                     end
-                    fp__ @ 624 + @ 0 >= if
-                        fp__ @ 656 + step @ b @ 8 + @ fp__ @ 624 + @ 176 * + 32 + @ 56 * + 56 memmove
-                        ok fp__ @ 600 + @ 0 == if fp__ @ 656 + @ 0 == else 0 end if fp__ @ 672 + @ 0 < else 0 end if fp__ @ 664 + @ w_3 @ == else 0 end !
+                    fp__ @ 632 + @ 0 >= if
+                        fp__ @ 664 + step @ b @ 8 + @ fp__ @ 632 + @ 176 * + 32 + @ 56 * + 56 memmove
+                        ok fp__ @ 608 + @ 0 == if fp__ @ 664 + @ 0 == else 0 end if fp__ @ 680 + @ 0 < else 0 end if fp__ @ 672 + @ w_3 @ == else 0 end !
                     else
-                        ok fp__ @ 600 + @ w_3 @ neg == !
+                        ok fp__ @ 608 + @ w_3 @ neg == !
                     end
                     side_2 @ if
-                        fp__ @ 432 + fp__ @ 600 + 56 memmove
+                        fp__ @ 440 + fp__ @ 608 + 56 memmove
                     else
-                        fp__ @ 488 + fp__ @ 600 + 56 memmove
+                        fp__ @ 496 + fp__ @ 608 + 56 memmove
                     end
                     side_2 dup @ 1 + !
                 end
@@ -8552,23 +8712,23 @@ word ir_close_loops
                 needed @ c-free
                 oi dup @ 1 + ! continue
             end
-            fp__ @ 112 + 0 !
-            fp__ @ 136 + 0 !
+            fp__ @ 120 + 0 !
+            fp__ @ 144 + 0 !
             i_9 0 !
             while i_9 @ h @ 16 + @ u< do
                 p_3 b @ 2 -1 -1 i_9 @ ir_value !
                 b @ 8 + @ p_3 @ 176 * + 8 + hi @ !
-                fp__ @ 128 + p_3 @ vec-push
+                fp__ @ 136 + p_3 @ vec-push
                 i_9 dup @ 1 + !
             end
             h b @ 32 + @ hi @ 408 * + !
-            fp__ @ 712 + vec-init
+            fp__ @ 720 + vec-init
             i_10 0 !
-            while i_10 @ fp__ @ 136 + @ u< do
-                fp__ @ 712 + ways @ 1 == if i_10 @ only @ 16 + @ u< else 0 end if only @ 8 + @ i_10 @ 3 shl + @ 0 >= else 0 end if only @ 8 + @ i_10 @ 3 shl + @ else fp__ @ 128 + @ i_10 @ 3 shl + @ end vec-push
+            while i_10 @ fp__ @ 144 + @ u< do
+                fp__ @ 720 + ways @ 1 == if i_10 @ only @ 16 + @ u< else 0 end if only @ 8 + @ i_10 @ 3 shl + @ 0 >= else 0 end if only @ 8 + @ i_10 @ 3 shl + @ else fp__ @ 136 + @ i_10 @ 3 shl + @ end vec-push
                 i_10 dup @ 1 + !
             end
-            n fp__ @ 712 + @ ic @ 3 shl + @ !
+            n fp__ @ 720 + @ ic @ 3 shl + @ !
             n1 -1 !
             sum -1 !
             need_sum @ if
@@ -8576,10 +8736,10 @@ word ir_close_loops
                 b @ n @ kn_3 ir_is_const if
                     sum b @ kn_3 @ c-tri_u128 ir_const !
                 else
-                    e_2 b @ hi @ fp__ @ 104 + 6 n @ b @ 1 ir_const ir_cf_make !
-                    u b @ hi @ fp__ @ 104 + 10 b @ hi @ fp__ @ 104 + 3 n @ e_2 @ ir_cf_make b @ 1 ir_const ir_cf_make !
-                    w_4 b @ hi @ fp__ @ 104 + 4 b @ hi @ fp__ @ 104 + 3 n @ b @ 1 ir_const ir_cf_make e_2 @ ir_cf_make !
-                    sum b @ hi @ fp__ @ 104 + 5 u @ w_4 @ ir_cf_make !
+                    e_2 b @ hi @ fp__ @ 112 + 6 n @ b @ 1 ir_const ir_cf_make !
+                    u b @ hi @ fp__ @ 112 + 10 b @ hi @ fp__ @ 112 + 3 n @ e_2 @ ir_cf_make b @ 1 ir_const ir_cf_make !
+                    w_4 b @ hi @ fp__ @ 112 + 4 b @ hi @ fp__ @ 112 + 3 n @ b @ 1 ir_const ir_cf_make e_2 @ ir_cf_make !
+                    sum b @ hi @ fp__ @ 112 + 5 u @ w_4 @ ir_cf_make !
                 end
             end
             full h @ 16 + @ 1 + 8 ir_calloc !
@@ -8593,48 +8753,48 @@ word ir_close_loops
                 needed @ v_4 @ 3 shl + @ not if
                     v_4 dup @ 1 + ! continue
                 end
-                fp__ @ 736 + lin @ v_4 @ 56 * + 56 memmove
-                k0 fp__ @ 736 + @ fp__ @ 744 + @ + !
-                inv fp__ @ 752 + @ 0 >= if fp__ @ 752 + @ 0 >= if b @ 8 + @ fp__ @ 752 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 752 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 752 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 752 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 752 + @ end else -1 end !
+                fp__ @ 744 + lin @ v_4 @ 56 * + 56 memmove
+                k0 fp__ @ 744 + @ fp__ @ 752 + @ + !
+                inv fp__ @ 760 + @ 0 >= if fp__ @ 760 + @ 0 >= if b @ 8 + @ fp__ @ 760 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 760 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 760 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 760 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 760 + @ end else -1 end !
                 r -1 !
-                fp__ @ 760 + @ 0 >= if
-                    j b @ 8 + @ fp__ @ 760 + @ 176 * + 32 + @ sx32 !
-                    fp__ @ 792 + step @ j @ 56 * + 56 memmove
+                fp__ @ 768 + @ 0 >= if
+                    j b @ 8 + @ fp__ @ 768 + @ 176 * + 32 + @ sx32 !
+                    fp__ @ 800 + step @ j @ 56 * + 56 memmove
                     full @ j @ 3 shl + @ 0 < if
-                        t fp__ @ 712 + @ j @ 3 shl + @ !
+                        t fp__ @ 720 + @ j @ 3 shl + @ !
                         part 0 !
                         while part @ 2 < do
-                            m_2 part @ if fp__ @ 800 + @ else fp__ @ 792 + @ end !
+                            m_2 part @ if fp__ @ 808 + @ else fp__ @ 800 + @ end !
                             x_2 part @ if n @ else sum @ end !
                             m_2 @ not if
                                 part dup @ 1 + ! continue
                             end
                             down m_2 @ 0 < if m_2 @ -9223372036854775808 != else 0 end !
-                            y b @ hi @ fp__ @ 104 + 5 x_2 @ b @ down @ if m_2 @ neg else m_2 @ end ir_const ir_cf_make !
-                            t b @ hi @ fp__ @ 104 + down @ if 4 else 3 end t @ y @ ir_cf_make !
+                            y b @ hi @ fp__ @ 112 + 5 x_2 @ b @ down @ if m_2 @ neg else m_2 @ end ir_const ir_cf_make !
+                            t b @ hi @ fp__ @ 112 + down @ if 4 else 3 end t @ y @ ir_cf_make !
                             part dup @ 1 + !
                         end
                         full @ j @ 3 shl + t @ !
                     end
                     r full @ j @ 3 shl + @ !
-                    k0 k0 @ fp__ @ 792 + @ - fp__ @ 800 + @ - !
-                    fp__ @ 808 + @ 0 >= if
-                        si fp__ @ 808 + @ 0 >= if b @ 8 + @ fp__ @ 808 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 808 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 808 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 808 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 808 + @ end !
+                    k0 k0 @ fp__ @ 800 + @ - fp__ @ 808 + @ - !
+                    fp__ @ 816 + @ 0 >= if
+                        si fp__ @ 816 + @ 0 >= if b @ 8 + @ fp__ @ 816 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 816 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 816 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 816 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 816 + @ end !
                         si @ inv @ == if
-                            r b @ hi @ fp__ @ 104 + 3 r @ b @ hi @ fp__ @ 104 + 5 n @ si @ ir_cf_make ir_cf_make !
+                            r b @ hi @ fp__ @ 112 + 3 r @ b @ hi @ fp__ @ 112 + 5 n @ si @ ir_cf_make ir_cf_make !
                             inv -1 !
                         else
                             n1 @ 0 < if
-                                n1 b @ hi @ fp__ @ 104 + 3 n @ b @ -1 ir_const ir_cf_make !
+                                n1 b @ hi @ fp__ @ 112 + 3 n @ b @ -1 ir_const ir_cf_make !
                             end
-                            r b @ hi @ fp__ @ 104 + 3 r @ b @ hi @ fp__ @ 104 + 5 n1 @ si @ ir_cf_make ir_cf_make !
+                            r b @ hi @ fp__ @ 112 + 3 r @ b @ hi @ fp__ @ 112 + 5 n1 @ si @ ir_cf_make ir_cf_make !
                         end
                     end
                 end
                 inv @ 0 >= if
-                    r r @ 0 < if inv @ else b @ hi @ fp__ @ 104 + 3 r @ inv @ ir_cf_make end !
+                    r r @ 0 < if inv @ else b @ hi @ fp__ @ 112 + 3 r @ inv @ ir_cf_make end !
                 end
-                r r @ 0 < if b @ k0 @ ir_const else b @ hi @ fp__ @ 104 + 3 r @ b @ k0 @ ir_const ir_cf_make end !
+                r r @ 0 < if b @ k0 @ ir_const else b @ hi @ fp__ @ 112 + 3 r @ b @ k0 @ ir_const ir_cf_make end !
                 b @ v_4 @ sx32 r @ ir_substitute
                 v_4 dup @ 1 + !
             end
@@ -8642,13 +8802,13 @@ word ir_close_loops
                 w_5 b @ 8 + @ load @ 176 * + @ 17 == if 8 else 1 end !
                 side_3 0 !
                 while side_3 @ 2 < do
-                    fp__ @ 864 + side_3 @ if fp__ @ 432 + else fp__ @ 488 + end 56 memmove
-                    x_3 fp__ @ 888 + @ 0 >= if fp__ @ 712 + @ b @ 8 + @ fp__ @ 888 + @ 176 * + 32 + @ 3 shl + @ else b @ 0 ir_const end !
-                    fp__ @ 920 + 24 0 fill-bytes
-                    fp__ @ 920 + fp__ @ 880 + @ 0 >= if fp__ @ 880 + @ 0 >= if b @ 8 + @ fp__ @ 880 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 880 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 880 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 880 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 880 + @ end else -1 end ! fp__ @ 928 + fp__ @ 904 + @ 0 >= if fp__ @ 904 + @ 0 >= if b @ 8 + @ fp__ @ 904 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 904 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 904 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 904 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 904 + @ end else -1 end ! fp__ @ 936 + fp__ @ 888 + @ 0 < if n @ else -1 end !
-                    fp__ @ 944 + 24 0 fill-bytes
-                    fp__ @ 944 + fp__ @ 896 + @ ! fp__ @ 952 + fp__ @ 912 + @ ! fp__ @ 960 + w_5 @ neg !
-                    fp__ @ 848 + side_3 @ 3 shl + b @ hi @ fp__ @ 104 + x_3 @ fp__ @ 920 + fp__ @ 944 + 3 fp__ @ 872 + @ ir_cf_sum !
+                    fp__ @ 872 + side_3 @ if fp__ @ 440 + else fp__ @ 496 + end 56 memmove
+                    x_3 fp__ @ 896 + @ 0 >= if fp__ @ 720 + @ b @ 8 + @ fp__ @ 896 + @ 176 * + 32 + @ 3 shl + @ else b @ 0 ir_const end !
+                    fp__ @ 928 + 24 0 fill-bytes
+                    fp__ @ 928 + fp__ @ 888 + @ 0 >= if fp__ @ 888 + @ 0 >= if b @ 8 + @ fp__ @ 888 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 888 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 888 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 888 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 888 + @ end else -1 end ! fp__ @ 936 + fp__ @ 912 + @ 0 >= if fp__ @ 912 + @ 0 >= if b @ 8 + @ fp__ @ 912 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 912 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 912 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 912 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 912 + @ end else -1 end ! fp__ @ 944 + fp__ @ 896 + @ 0 < if n @ else -1 end !
+                    fp__ @ 952 + 24 0 fill-bytes
+                    fp__ @ 952 + fp__ @ 904 + @ ! fp__ @ 960 + fp__ @ 920 + @ ! fp__ @ 968 + w_5 @ neg !
+                    fp__ @ 856 + side_3 @ 3 shl + b @ hi @ fp__ @ 112 + x_3 @ fp__ @ 928 + fp__ @ 952 + 3 fp__ @ 880 + @ ir_cf_sum !
                     side_3 dup @ 1 + !
                 end
                 f b @ 34 -1 -1 0 ir_value !
@@ -8656,19 +8816,19 @@ word ir_close_loops
                 sv @ 8 + hi @ !
                 sv @ 160 + w_5 @ 8 == if g_ir_copy_cells else g_ir_copy_bytes end !
                 sv @ 128 + 3 !
-                sv @ 80 + fp__ @ 848 + @ !
-                sv @ 88 + fp__ @ 856 + @ !
+                sv @ 80 + fp__ @ 856 + @ !
+                sv @ 88 + fp__ @ 864 + @ !
                 sv @ 96 + n @ !
-                fp__ @ 104 + f @ vec-push
+                fp__ @ 112 + f @ vec-push
             else
                 fill @ 0 >= if
                     w_6 b @ 8 + @ fill @ 176 * + @ 19 == if 8 else 1 end !
-                    fp__ @ 968 + 24 0 fill-bytes
-                    fp__ @ 968 + fp__ @ 448 + @ 0 >= if fp__ @ 448 + @ 0 >= if b @ 8 + @ fp__ @ 448 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 448 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 448 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 448 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 448 + @ end else -1 end ! fp__ @ 976 + fp__ @ 472 + @ 0 >= if fp__ @ 472 + @ 0 >= if b @ 8 + @ fp__ @ 472 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 472 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 472 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 472 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 472 + @ end else -1 end ! fp__ @ 984 + fp__ @ 432 + @ 0 > if -1 else n @ end !
-                    fp__ @ 992 + 24 0 fill-bytes
-                    fp__ @ 992 + fp__ @ 464 + @ ! fp__ @ 1000 + fp__ @ 480 + @ ! fp__ @ 1008 + w_6 @ neg !
-                    start b @ hi @ fp__ @ 104 + b @ 0 ir_const fp__ @ 968 + fp__ @ 992 + 3 fp__ @ 432 + @ 0 > if fp__ @ 440 + @ w_6 @ + else fp__ @ 440 + @ end ir_cf_sum !
-                    val_2 fp__ @ 392 + @ 0 >= if fp__ @ 392 + @ 0 >= if b @ 8 + @ fp__ @ 392 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 392 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 392 + @ nv @ sx32 < else 0 end if fp__ @ 712 + @ b @ 8 + @ fp__ @ 392 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 392 + @ end else b @ fp__ @ 384 + @ ir_const end !
+                    fp__ @ 976 + 24 0 fill-bytes
+                    fp__ @ 976 + fp__ @ 456 + @ 0 >= if fp__ @ 456 + @ 0 >= if b @ 8 + @ fp__ @ 456 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 456 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 456 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 456 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 456 + @ end else -1 end ! fp__ @ 984 + fp__ @ 480 + @ 0 >= if fp__ @ 480 + @ 0 >= if b @ 8 + @ fp__ @ 480 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 480 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 480 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 480 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 480 + @ end else -1 end ! fp__ @ 992 + fp__ @ 440 + @ 0 > if -1 else n @ end !
+                    fp__ @ 1000 + 24 0 fill-bytes
+                    fp__ @ 1000 + fp__ @ 472 + @ ! fp__ @ 1008 + fp__ @ 488 + @ ! fp__ @ 1016 + w_6 @ neg !
+                    start b @ hi @ fp__ @ 112 + b @ 0 ir_const fp__ @ 976 + fp__ @ 1000 + 3 fp__ @ 440 + @ 0 > if fp__ @ 448 + @ w_6 @ + else fp__ @ 448 + @ end ir_cf_sum !
+                    val_2 fp__ @ 400 + @ 0 >= if fp__ @ 400 + @ 0 >= if b @ 8 + @ fp__ @ 400 + @ 176 * + @ 2 == else 0 end if b @ 8 + @ fp__ @ 400 + @ 176 * + 8 + @ hi @ == else 0 end if fp__ @ 400 + @ nv @ sx32 < else 0 end if fp__ @ 720 + @ b @ 8 + @ fp__ @ 400 + @ 176 * + 32 + @ 3 shl + @ else fp__ @ 400 + @ end else b @ fp__ @ 392 + @ ir_const end !
                     f_2 b @ 34 -1 -1 0 ir_value !
                     sv_2 b @ 8 + @ f_2 @ 176 * + !
                     sv_2 @ 8 + hi @ !
@@ -8677,11 +8837,11 @@ word ir_close_loops
                     sv_2 @ 80 + start @ !
                     sv_2 @ 88 + n @ !
                     sv_2 @ 96 + val_2 @ !
-                    fp__ @ 104 + f_2 @ vec-push
+                    fp__ @ 112 + f_2 @ vec-push
                 end
             end
             full @ c-free
-            fp__ @ 712 + vec-free
+            fp__ @ 720 + vec-free
             h b @ 32 + @ hi @ 408 * + !
             kept 0 !
             i_12 0 !
@@ -8701,19 +8861,19 @@ word ir_close_loops
             end
             h @ 16 + 0 !
             i_14 0 !
-            while i_14 @ fp__ @ 136 + @ u< do
-                h @ 8 + fp__ @ 128 + @ i_14 @ 3 shl + @ vec-push
+            while i_14 @ fp__ @ 144 + @ u< do
+                h @ 8 + fp__ @ 136 + @ i_14 @ 3 shl + @ vec-push
                 i_14 dup @ 1 + !
             end
             h @ 40 + kept @ !
             i_15 0 !
-            while i_15 @ fp__ @ 112 + @ u< do
-                h @ 32 + fp__ @ 104 + @ i_15 @ 3 shl + @ vec-push
+            while i_15 @ fp__ @ 120 + @ u< do
+                h @ 32 + fp__ @ 112 + @ i_15 @ 3 shl + @ vec-push
                 i_15 dup @ 1 + !
             end
-            fp__ @ 1016 + out_ @ 32 memmove
+            fp__ @ 1024 + out_ @ 32 memmove
             back @ 8 + vec-free
-            h @ 72 + fp__ @ 1016 + 32 memmove
+            h @ 72 + fp__ @ 1024 + 32 memmove
             h @ 104 + -1 !
             h @ 112 + vec-init
             h @ 56 + 1 !
@@ -8725,9 +8885,9 @@ word ir_close_loops
             needed @ c-free
             oi dup @ 1 + !
         end
-        fp__ @ 80 + vec-free
-        fp__ @ 104 + vec-free
-        fp__ @ 128 + vec-free
+        fp__ @ 88 + vec-free
+        fp__ @ 112 + vec-free
+        fp__ @ 136 + vec-free
         b @ fp__ @ ir_dom_free
         changed @ if
             b @ ir_merge_blocks
@@ -9256,7 +9416,7 @@ word ir_sink_adjs
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
     with b nb delta pend at_end done oi bi d at t i id v x s0 s1 want x_2 i_2 oi_2 bi_2 t_2 s0_2 s1_2 e s queued q q_2 bi_3 e_2 ni t_3 n edge fp__ in
-        cstk @ fp__ over ! 128 + cstk swap !
+        cstk @ fp__ over ! 136 + cstk swap !
         b @ 64 + @ not if
             ret
         end
@@ -9266,14 +9426,14 @@ word ir_sink_adjs
         pend nb @ 1 + 8 ir_calloc !
         at_end nb @ 1 + 8 ir_calloc !
         done nb @ 1 + 8 ir_calloc !
-        fp__ @ 80 + vec-init
-        fp__ @ 104 + vec-init
+        fp__ @ 88 + vec-init
+        fp__ @ 112 + vec-init
         oi 0 !
-        while oi @ fp__ @ 32 + @ u< do
-            bi fp__ @ 24 + @ oi @ 3 shl + @ !
+        while oi @ fp__ @ 40 + @ u< do
+            bi fp__ @ 32 + @ oi @ 3 shl + @ !
             d oi @ if b @ fp__ @ bi @ pend @ done @ ir_adj_at_join else 0 end !
             delta @ bi @ 3 shl + d @ !
-            fp__ @ 88 + 0 !
+            fp__ @ 96 + 0 !
             at 0 !
             t b @ 32 + @ bi @ 408 * + !
             i 0 !
@@ -9282,29 +9442,29 @@ word ir_sink_adjs
                 v b @ 8 + @ id @ 176 * + !
                 v @ @ 33 == if
                     d dup @ v @ 32 + @ + !
-                    at fp__ @ 88 + @ !
+                    at fp__ @ 96 + @ !
                     i dup @ 1 + ! continue
                 end
                 v @ @ 28 == if 1 else v @ @ 27 == end if
                     v @ 32 + dup @ d @ + !
-                    at fp__ @ 88 + @ 1 + !
+                    at fp__ @ 96 + @ 1 + !
                 else
                     v @ @ 30 == if
                         v @ 32 + dup @ d @ + !
                         d 0 !
-                        at fp__ @ 88 + @ 1 + !
+                        at fp__ @ 96 + @ 1 + !
                     else
                         v @ @ 36 == if
                             d @ if
-                                fp__ @ 80 + b @ bi @ d @ ir_adj_value vec-push
+                                fp__ @ 88 + b @ bi @ d @ ir_adj_value vec-push
                             end
                             t b @ 32 + @ bi @ 408 * + !
                             d 0 !
-                            at fp__ @ 88 + @ 1 + !
+                            at fp__ @ 96 + @ 1 + !
                         end
                     end
                 end
-                fp__ @ 80 + id @ vec-push
+                fp__ @ 88 + id @ vec-push
                 i dup @ 1 + !
             end
             t b @ 32 + @ bi @ 408 * + !
@@ -9314,9 +9474,9 @@ word ir_sink_adjs
                 else
                     d @ if
                         x b @ bi @ d @ ir_adj_value !
-                        fp__ @ 80 + -1 vec-push
-                        fp__ @ 80 + @ at @ 1 + 3 shl + fp__ @ 80 + @ at @ 3 shl + fp__ @ 88 + @ 1 - at @ - 8 * c-memmove drop
-                        fp__ @ 80 + @ at @ 3 shl + x @ !
+                        fp__ @ 88 + -1 vec-push
+                        fp__ @ 88 + @ at @ 1 + 3 shl + fp__ @ 88 + @ at @ 3 shl + fp__ @ 96 + @ 1 - at @ - 8 * c-memmove drop
+                        fp__ @ 88 + @ at @ 3 shl + x @ !
                     end
                 end
                 d 0 !
@@ -9328,16 +9488,16 @@ word ir_sink_adjs
                         want done @ s0 @ 3 shl + @ if delta @ s0 @ 3 shl + @ else delta @ s1 @ 3 shl + @ end !
                         d @ want @ != if
                             x_2 b @ bi @ d @ want @ - ir_adj_value !
-                            fp__ @ 80 + -1 vec-push
-                            fp__ @ 80 + @ at @ 1 + 3 shl + fp__ @ 80 + @ at @ 3 shl + fp__ @ 88 + @ 1 - at @ - 8 * c-memmove drop
-                            fp__ @ 80 + @ at @ 3 shl + x_2 @ !
+                            fp__ @ 88 + -1 vec-push
+                            fp__ @ 88 + @ at @ 1 + 3 shl + fp__ @ 88 + @ at @ 3 shl + fp__ @ 96 + @ 1 - at @ - 8 * c-memmove drop
+                            fp__ @ 88 + @ at @ 3 shl + x_2 @ !
                             at dup @ 1 + !
                             d want @ !
                         end
                         s1 @ s0 @ != if done @ s0 @ 3 shl + @ 0 != else 0 end if done @ s1 @ 3 shl + @ 0 != else 0 end if delta @ s1 @ 3 shl + @ d @ != else 0 end if
-                            fp__ @ 104 + bi @ vec-push
-                            fp__ @ 104 + 1 vec-push
-                            fp__ @ 104 + d @ delta @ s1 @ 3 shl + @ - sx32 vec-push
+                            fp__ @ 112 + bi @ vec-push
+                            fp__ @ 112 + 1 vec-push
+                            fp__ @ 112 + d @ delta @ s1 @ 3 shl + @ - sx32 vec-push
                         end
                     end
                 end
@@ -9345,8 +9505,8 @@ word ir_sink_adjs
             t b @ 32 + @ bi @ 408 * + !
             t @ 40 + 0 !
             i_2 0 !
-            while i_2 @ fp__ @ 88 + @ u< do
-                t @ 32 + fp__ @ 80 + @ i_2 @ 3 shl + @ vec-push
+            while i_2 @ fp__ @ 96 + @ u< do
+                t @ 32 + fp__ @ 88 + @ i_2 @ 3 shl + @ vec-push
                 i_2 dup @ 1 + !
             end
             pend @ bi @ 3 shl + d @ !
@@ -9355,8 +9515,8 @@ word ir_sink_adjs
             oi dup @ 1 + !
         end
         oi_2 0 !
-        while oi_2 @ fp__ @ 32 + @ u< do
-            bi_2 fp__ @ 24 + @ oi_2 @ 3 shl + @ !
+        while oi_2 @ fp__ @ 40 + @ u< do
+            bi_2 fp__ @ 32 + @ oi_2 @ 3 shl + @ !
             t_2 b @ 32 + @ bi_2 @ 408 * + !
             t_2 @ 56 + @ 1 != if t_2 @ 56 + @ 2 != else 0 end if
                 oi_2 dup @ 1 + ! continue
@@ -9374,16 +9534,16 @@ word ir_sink_adjs
                 s e @ if s1_2 @ else s0_2 @ end !
                 queued 0 !
                 q 0 !
-                while q @ fp__ @ 112 + @ u< do
-                    fp__ @ 104 + @ q @ 3 shl + @ bi_2 @ == if fp__ @ 104 + @ q @ 1 + 3 shl + @ e @ == else 0 end if
+                while q @ fp__ @ 120 + @ u< do
+                    fp__ @ 112 + @ q @ 3 shl + @ bi_2 @ == if fp__ @ 112 + @ q @ 1 + 3 shl + @ e @ == else 0 end if
                         queued 1 !
                     end
                     q dup @ 3 + !
                 end
                 queued @ not if pend @ bi_2 @ 3 shl + @ delta @ s @ 3 shl + @ != else 0 end if
-                    fp__ @ 104 + bi_2 @ vec-push
-                    fp__ @ 104 + e @ vec-push
-                    fp__ @ 104 + pend @ bi_2 @ 3 shl + @ delta @ s @ 3 shl + @ - sx32 vec-push
+                    fp__ @ 112 + bi_2 @ vec-push
+                    fp__ @ 112 + e @ vec-push
+                    fp__ @ 112 + pend @ bi_2 @ 3 shl + @ delta @ s @ 3 shl + @ - sx32 vec-push
                 end
                 e dup @ 1 + !
             end
@@ -9391,9 +9551,9 @@ word ir_sink_adjs
         end
         b @ fp__ @ ir_dom_free
         q_2 0 !
-        while q_2 @ fp__ @ 112 + @ u< do
-            bi_3 fp__ @ 104 + @ q_2 @ 3 shl + @ !
-            e_2 fp__ @ 104 + @ q_2 @ 1 + 3 shl + @ !
+        while q_2 @ fp__ @ 120 + @ u< do
+            bi_3 fp__ @ 112 + @ q_2 @ 3 shl + @ !
+            e_2 fp__ @ 112 + @ q_2 @ 1 + 3 shl + @ !
             ni b @ 0 ir_new_block !
             t_3 b @ 32 + @ bi_3 @ 408 * + !
             n b @ 32 + @ ni @ 408 * + !
@@ -9402,12 +9562,12 @@ word ir_sink_adjs
             n @ 72 + edge @ 32 memmove
             edge @ ni @ !
             edge @ 8 + vec-init
-            n @ 32 + b @ ni @ fp__ @ 104 + @ q_2 @ 2 + 3 shl + @ ir_adj_value vec-push
+            n @ 32 + b @ ni @ fp__ @ 112 + @ q_2 @ 2 + 3 shl + @ ir_adj_value vec-push
             b @ 56 + ni @ vec-push
             q_2 dup @ 3 + !
         end
-        fp__ @ 80 + vec-free
-        fp__ @ 104 + vec-free
+        fp__ @ 88 + vec-free
+        fp__ @ 112 + vec-free
         delta @ c-free
         pend @ c-free
         at_end @ c-free
@@ -9483,7 +9643,7 @@ word ir_load_known_at
                 end
                 -1 ret
             end
-            d @ @ q @ 24 * + 8 + @ 1 != if 1 else d @ 8 + @ d @ @ q @ 24 * + @ @ 3 shl + @ 0 < end if
+            d @ @ q @ 24 * + 8 + @ 1 != if 1 else d @ 16 + @ d @ @ q @ 24 * + @ @ 3 shl + @ 0 < end if
                 -1 ret
             end
             q d @ @ q @ 24 * + @ @ !
@@ -9574,7 +9734,7 @@ word ir_pre_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b nv uses user x oi t i u uv def norepl x_2 oi_2 bi t_2 i_2 i_3 oi_3 ji head e at x_3 ok k o missing nmissing e_2 q v kv side o_2 np made mv e_3 q_2 v_2 w qb edge j fp__ in
-        cstk @ fp__ over ! 296 + cstk swap !
+        cstk @ fp__ over ! 304 + cstk swap !
         b @ 40 + @ 400 u> if
             ret
         end
@@ -9628,10 +9788,10 @@ word ir_pre_loads
             end
             oi_2 dup @ 1 + !
         end
-        fp__ @ 80 + vec-init
+        fp__ @ 88 + vec-init
         oi_3 0 !
-        while oi_3 @ fp__ @ 32 + @ u< do
-            ji fp__ @ 24 + @ oi_3 @ 3 shl + @ !
+        while oi_3 @ fp__ @ 40 + @ u< do
+            ji fp__ @ 32 + @ oi_3 @ 3 shl + @ !
             fp__ @ @ ji @ 24 * + 8 + @ 2 u< if
                 oi_3 dup @ 1 + ! continue
             end
@@ -9647,22 +9807,22 @@ word ir_pre_loads
             at 0 !
             while at @ b @ 32 + @ ji @ 408 * + 40 + @ u< do
                 x_3 b @ 32 + @ ji @ 408 * + 32 + @ at @ 3 shl + @ !
-                fp__ @ 104 + b @ 8 + @ x_3 @ 176 * + 176 memmove
-                fp__ @ 104 + @ ir_writes_memory if
+                fp__ @ 112 + b @ 8 + @ x_3 @ 176 * + 176 memmove
+                fp__ @ 112 + @ ir_writes_memory if
                     break
                 end
-                fp__ @ 104 + @ 17 != if fp__ @ 104 + @ 18 != else 0 end if
+                fp__ @ 112 + @ 17 != if fp__ @ 112 + @ 18 != else 0 end if
                     at dup @ 1 + ! continue
                 end
                 x_3 @ nv @ u< if b @ uses @ user @ x_3 @ ir_load_fuses 0 != else 0 end if
                     at dup @ 1 + ! continue
                 end
                 ok 1 !
-                fp__ @ 280 + 16 0 fill-bytes
-                fp__ @ 280 + fp__ @ 120 + @ ! fp__ @ 288 + fp__ @ 152 + @ !
+                fp__ @ 288 + 16 0 fill-bytes
+                fp__ @ 288 + fp__ @ 128 + @ ! fp__ @ 296 + fp__ @ 160 + @ !
                 k 0 !
                 while k @ 2 < if ok @ 0 != else 0 end do
-                    o fp__ @ 280 + k @ 3 shl + @ !
+                    o fp__ @ 288 + k @ 3 shl + @ !
                     o @ 0 < if 1 else b @ o @ 0 ir_is_const 0 != end if
                         k dup @ 1 + ! continue
                     end
@@ -9677,17 +9837,17 @@ word ir_pre_loads
                 ok @ not if
                     at dup @ 1 + ! continue
                 end
-                fp__ @ 88 + 0 !
+                fp__ @ 96 + 0 !
                 missing -1 !
                 nmissing 0 !
                 e_2 0 !
                 while e_2 @ fp__ @ @ ji @ 24 * + 8 + @ u< if ok @ 0 != else 0 end do
                     q fp__ @ @ ji @ 24 * + @ e_2 @ 3 shl + @ !
                     e_2 @ if fp__ @ @ ji @ 24 * + e_2 @ ir_seen_before 0 != else 0 end if
-                        fp__ @ 80 + fp__ @ 80 + @ @ vec-push
+                        fp__ @ 88 + fp__ @ 88 + @ @ vec-push
                         e_2 dup @ 1 + ! continue
                     end
-                    v fp__ @ 8 + @ q @ 3 shl + @ 0 < if -1 else b @ fp__ @ norepl @ q @ fp__ @ 104 + ir_load_known_at end !
+                    v fp__ @ 16 + @ q @ 3 shl + @ 0 < if -1 else b @ fp__ @ norepl @ q @ fp__ @ 112 + ir_load_known_at end !
                     v @ 0 >= if v @ nv @ u< else 0 end if
                         kv b @ 8 + @ v @ 176 * + !
                         kv @ @ 17 == if 1 else kv @ @ 18 == end if b @ uses @ user @ v @ ir_load_fuses 0 != else 0 end if
@@ -9697,7 +9857,7 @@ word ir_pre_loads
                             side 0 !
                             while side @ 2 < do
                                 o_2 side @ if kv @ 24 + @ else kv @ 16 + @ end !
-                                o_2 @ 0 >= if b @ 8 + @ o_2 @ 176 * + @ fp__ @ 104 + @ == else 0 end if b @ 8 + @ o_2 @ 176 * + fp__ @ 104 + ir_same_addr 0 != else 0 end if
+                                o_2 @ 0 >= if b @ 8 + @ o_2 @ 176 * + @ fp__ @ 112 + @ == else 0 end if b @ 8 + @ o_2 @ 176 * + fp__ @ 112 + ir_same_addr 0 != else 0 end if
                                     ok 0 !
                                 end
                                 side dup @ 1 + !
@@ -9707,11 +9867,11 @@ word ir_pre_loads
                     v @ 0 < if
                         nmissing dup @ 1 + !
                         missing q @ !
-                        b @ 32 + @ q @ 408 * + 56 + @ 1 != if 1 else q @ ji @ == end if 1 else fp__ @ 8 + @ q @ 3 shl + @ 0 < end if
+                        b @ 32 + @ q @ 408 * + 56 + @ 1 != if 1 else q @ ji @ == end if 1 else fp__ @ 16 + @ q @ 3 shl + @ 0 < end if
                             ok 0 !
                         end
                     end
-                    fp__ @ 80 + v @ vec-push
+                    fp__ @ 88 + v @ vec-push
                     e_2 dup @ 1 + !
                 end
                 ok @ not if 1 else nmissing @ 1 > end if 1 else nmissing @ fp__ @ @ ji @ 24 * + 8 + @ sx32 == end if
@@ -9722,12 +9882,12 @@ word ir_pre_loads
                 b @ 32 + @ ji @ 408 * + 8 + np @ vec-push
                 made -1 !
                 missing @ 0 >= if
-                    made b @ fp__ @ 104 + @ fp__ @ 120 + @ fp__ @ 128 + @ fp__ @ 136 + @ ir_value !
+                    made b @ fp__ @ 112 + @ fp__ @ 128 + @ fp__ @ 136 + @ fp__ @ 144 + @ ir_value !
                     mv b @ 8 + @ made @ 176 * + !
-                    mv @ 48 + fp__ @ 152 + @ !
-                    mv @ 56 + fp__ @ 160 + @ !
-                    mv @ 64 + fp__ @ 168 + @ !
-                    mv @ 40 + fp__ @ 144 + @ !
+                    mv @ 48 + fp__ @ 160 + @ !
+                    mv @ 56 + fp__ @ 168 + @ !
+                    mv @ 64 + fp__ @ 176 + @ !
+                    mv @ 40 + fp__ @ 152 + @ !
                     mv @ 8 + missing @ !
                     b @ 32 + @ missing @ 408 * + 32 + made @ vec-push
                 end
@@ -9737,7 +9897,7 @@ word ir_pre_loads
                     e_3 @ if fp__ @ @ ji @ 24 * + e_3 @ ir_seen_before 0 != else 0 end if
                         e_3 dup @ 1 + ! continue
                     end
-                    v_2 q_2 @ missing @ == if made @ else fp__ @ 80 + @ e_3 @ 3 shl + @ end !
+                    v_2 q_2 @ missing @ == if made @ else fp__ @ 88 + @ e_3 @ 3 shl + @ end !
                     w 0 !
                     while w @ 2 < do
                         qb b @ 32 + @ q_2 @ 408 * + !
@@ -9761,7 +9921,7 @@ word ir_pre_loads
             end
             oi_3 dup @ 1 + !
         end
-        fp__ @ 80 + vec-free
+        fp__ @ 88 + vec-free
         def @ c-free
         norepl @ c-free
         uses @ c-free
@@ -9777,7 +9937,7 @@ word ir_licm
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
     with b round nb nv def x entry k oi bi t i i_2 in_loop hoisted moved_now work changed ri h nw back e q q_2 e_2 r pre ways ok e_3 q_3 oi_2 bi_2 t_2 i_3 k_2 oi_3 bi_3 t_3 i_4 v val sw inv nops x_2 s2 o at ni pb n edge hp m v_2 t_4 i_5 fp__ in
-        cstk @ fp__ over ! 152 + cstk swap !
+        cstk @ fp__ over ! 160 + cstk swap !
         b @ 40 + @ 400 u> if
             ret
         end
@@ -9821,9 +9981,9 @@ word ir_licm
             moved_now nv @ 1 + 8 ir_calloc !
             work nb @ 1 + 8 ir_calloc !
             changed 0 !
-            ri fp__ @ 32 + @ !
+            ri fp__ @ 40 + @ !
             while ri dup @ swap over 1 - ! 0 u> do
-                h fp__ @ 24 + @ ri @ 3 shl + @ !
+                h fp__ @ 32 + @ ri @ 3 shl + @ !
                 h @ entry @ == if
                     continue
                 end
@@ -9834,7 +9994,7 @@ word ir_licm
                 e 0 !
                 while e @ fp__ @ @ h @ 24 * + 8 + @ u< do
                     q fp__ @ @ h @ 24 * + @ e @ 3 shl + @ !
-                    fp__ @ 8 + @ q @ 3 shl + @ 0 < if 1 else fp__ @ h @ q @ ir_dominates not end if
+                    fp__ @ 16 + @ q @ 3 shl + @ 0 < if 1 else fp__ @ h @ q @ ir_dominates not end if
                         e dup @ 1 + ! continue
                     end
                     back 1 !
@@ -9853,7 +10013,7 @@ word ir_licm
                     e_2 0 !
                     while e_2 @ fp__ @ @ q_2 @ 24 * + 8 + @ u< do
                         r fp__ @ @ q_2 @ 24 * + @ e_2 @ 3 shl + @ !
-                        fp__ @ 8 + @ r @ 3 shl + @ 0 < if 1 else in_loop @ r @ 3 shl + @ 0 != end if
+                        fp__ @ 16 + @ r @ 3 shl + @ 0 < if 1 else in_loop @ r @ 3 shl + @ 0 != end if
                             e_2 dup @ 1 + ! continue
                         end
                         in_loop @ r @ 3 shl + 1 !
@@ -9877,12 +10037,12 @@ word ir_licm
                     ways dup @ 1 + !
                     e_3 dup @ 1 + !
                 end
-                ok @ not if 1 else pre @ 0 < end if 1 else ways @ 1 != end if 1 else fp__ @ 8 + @ pre @ 3 shl + @ 0 < end if
+                ok @ not if 1 else pre @ 0 < end if 1 else ways @ 1 != end if 1 else fp__ @ 16 + @ pre @ 3 shl + @ 0 < end if
                     continue
                 end
                 oi_2 0 !
-                while oi_2 @ fp__ @ 32 + @ u< if ok @ 0 != else 0 end do
-                    bi_2 fp__ @ 24 + @ oi_2 @ 3 shl + @ !
+                while oi_2 @ fp__ @ 40 + @ u< if ok @ 0 != else 0 end do
+                    bi_2 fp__ @ 32 + @ oi_2 @ 3 shl + @ !
                     in_loop @ bi_2 @ 3 shl + @ not if
                         oi_2 dup @ 1 + ! continue
                     end
@@ -9900,16 +10060,16 @@ word ir_licm
                 ok @ not if
                     continue
                 end
-                fp__ @ 80 + vec-init
+                fp__ @ 88 + vec-init
                 oi_3 0 !
-                while oi_3 @ fp__ @ 32 + @ u< if fp__ @ 88 + @ 4 u< else 0 end do
-                    bi_3 fp__ @ 24 + @ oi_3 @ 3 shl + @ !
+                while oi_3 @ fp__ @ 40 + @ u< if fp__ @ 96 + @ 4 u< else 0 end do
+                    bi_3 fp__ @ 32 + @ oi_3 @ 3 shl + @ !
                     in_loop @ bi_3 @ 3 shl + @ not if
                         oi_3 dup @ 1 + ! continue
                     end
                     t_3 b @ 32 + @ bi_3 @ 408 * + !
                     i_4 0 !
-                    while i_4 @ t_3 @ 40 + @ u< if fp__ @ 88 + @ 4 u< else 0 end do
+                    while i_4 @ t_3 @ 40 + @ u< if fp__ @ 96 + @ 4 u< else 0 end do
                         v t_3 @ 32 + @ i_4 @ 3 shl + @ !
                         val b @ 8 + @ v @ 176 * + !
                         sw val @ @ !
@@ -9928,17 +10088,17 @@ word ir_licm
                             i_4 dup @ 1 + ! continue
                         end
                         inv val @ 128 + @ 4 <= !
-                        fp__ @ 104 + 48 0 fill-bytes
-                        fp__ @ 104 + val @ 16 + @ ! fp__ @ 112 + val @ 24 + @ ! fp__ @ 120 + -1 ! fp__ @ 128 + -1 ! fp__ @ 136 + -1 ! fp__ @ 144 + -1 !
+                        fp__ @ 112 + 48 0 fill-bytes
+                        fp__ @ 112 + val @ 16 + @ ! fp__ @ 120 + val @ 24 + @ ! fp__ @ 128 + -1 ! fp__ @ 136 + -1 ! fp__ @ 144 + -1 ! fp__ @ 152 + -1 !
                         nops 2 !
                         x_2 0 !
                         while x_2 @ val @ 128 + @ < if inv @ 0 != else 0 end do
-                            fp__ @ 104 + nops dup @ swap over 1 + ! 3 shl + val @ 80 + x_2 @ 3 shl + @ !
+                            fp__ @ 112 + nops dup @ swap over 1 + ! 3 shl + val @ 80 + x_2 @ 3 shl + @ !
                             x_2 dup @ 1 + !
                         end
                         s2 0 !
                         while s2 @ nops @ < if inv @ 0 != else 0 end do
-                            o fp__ @ 104 + s2 @ 3 shl + @ !
+                            o fp__ @ 112 + s2 @ 3 shl + @ !
                             o @ 0 < if 1 else b @ o @ 0 ir_is_const 0 != end if 1 else o @ nv @ u< if hoisted @ o @ 3 shl + @ 0 != else 0 end end if
                                 s2 dup @ 1 + ! continue
                             end
@@ -9957,13 +10117,13 @@ word ir_licm
                             i_4 dup @ 1 + ! continue
                         end
                         hoisted @ v @ 3 shl + 1 !
-                        fp__ @ 80 + v @ vec-push
+                        fp__ @ 88 + v @ vec-push
                         i_4 dup @ 1 + !
                     end
                     oi_3 dup @ 1 + !
                 end
-                fp__ @ 88 + @ not if
-                    fp__ @ 80 + vec-free
+                fp__ @ 96 + @ not if
+                    fp__ @ 88 + vec-free
                     continue
                 end
                 at pre @ !
@@ -9987,8 +10147,8 @@ word ir_licm
                     at ni @ !
                 end
                 m 0 !
-                while m @ fp__ @ 88 + @ u< do
-                    v_2 fp__ @ 80 + @ m @ 3 shl + @ !
+                while m @ fp__ @ 96 + @ u< do
+                    v_2 fp__ @ 88 + @ m @ 3 shl + @ !
                     t_4 b @ 32 + @ def @ v_2 @ 3 shl + @ 408 * + !
                     i_5 0 !
                     while i_5 @ t_4 @ 40 + @ u< do
@@ -10006,7 +10166,7 @@ word ir_licm
                     moved_now @ v_2 @ 3 shl + 1 !
                     m dup @ 1 + !
                 end
-                fp__ @ 80 + vec-free
+                fp__ @ 88 + vec-free
                 changed 1 !
             end
             def @ c-free
@@ -12236,7 +12396,7 @@ word ir_ctx_sign
         d g_ir_ctx_dom @ !
         p g_ir_ctx_blk @ !
         steps 0 !
-        while p @ 0 >= if d @ 8 + @ p @ 3 shl + @ 0 >= else 0 end if steps @ 64 < else 0 end do
+        while p @ 0 >= if d @ 16 + @ p @ 3 shl + @ 0 >= else 0 end if steps @ 64 < else 0 end do
             d @ @ p @ 24 * + 8 + @ 1 == if
                 q d @ @ p @ 24 * + @ @ !
                 t b @ 32 + @ q @ 408 * + !
@@ -12247,10 +12407,10 @@ word ir_ctx_sign
                     end
                 end
             end
-            d @ 16 + @ p @ 3 shl + @ p @ == if
+            d @ 24 + @ p @ 3 shl + @ p @ == if
                 break
             end
-            p d @ 16 + @ p @ 3 shl + @ !
+            p d @ 24 + @ p @ 3 shl + @ !
             steps dup @ 1 + !
         end
         0 ret
@@ -12504,7 +12664,7 @@ word ir_nonneg_here
     0
     with L v r in
         L @ 424 + @ not if
-            L @ 424 + 1 80 ir_calloc !
+            L @ 424 + 1 88 ir_calloc !
             L @ @ L @ 424 + @ ir_dominators
         end
         g_ir_ctx_dom L @ 424 + @ !
@@ -14264,7 +14424,7 @@ word ir_find_late_saves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
     with L b nb def v k oi bi t i i_2 body work oi_2 bi_2 t_2 e h k_2 in_ nw x j y v_2 ok oi_3 bi_3 t_3 pos i_3 x_2 k_3 covered j_2 sb j_3 fp__ in
-        cstk @ fp__ over ! 200 + cstk swap !
+        cstk @ fp__ over ! 208 + cstk swap !
         b L @ @ !
         nb b @ 40 + @ !
         nb @ 400 u> if
@@ -14300,7 +14460,7 @@ word ir_find_late_saves
             end
             oi dup @ 1 + !
         end
-        fp__ @ 80 + vec-init
+        fp__ @ 88 + vec-init
         body 0 !
         work nb @ 1 + 8 ir_calloc !
         oi_2 0 !
@@ -14316,8 +14476,8 @@ word ir_find_late_saves
                 fp__ @ h @ bi_2 @ ir_dominates not if
                     e dup @ 1 + ! continue
                 end
-                k_2 fp__ @ 88 + @ !
-                fp__ @ 80 + h @ vec-push
+                k_2 fp__ @ 96 + @ !
+                fp__ @ 88 + h @ vec-push
                 body body @ k_2 @ 1 + nb @ * 8 * c-realloc !
                 body @ not if
                     tx-begin "out of memory\n" tx-append 2 tx-write drop
@@ -14336,7 +14496,7 @@ word ir_find_late_saves
                     j 0 !
                     while j @ fp__ @ @ x @ 24 * + 8 + @ u< do
                         y fp__ @ @ x @ 24 * + @ j @ 3 shl + @ !
-                        fp__ @ 8 + @ y @ 3 shl + @ 0 < if 1 else in_ @ y @ 3 shl + @ 0 != end if
+                        fp__ @ 16 + @ y @ 3 shl + @ 0 < if 1 else in_ @ y @ 3 shl + @ 0 != end if
                             j dup @ 1 + ! continue
                         end
                         in_ @ y @ 3 shl + 1 !
@@ -14349,16 +14509,16 @@ word ir_find_late_saves
             oi_2 dup @ 1 + !
         end
         work @ c-free
-        fp__ @ 104 + vec-init
-        fp__ @ 128 + vec-init
-        fp__ @ 152 + vec-init
-        fp__ @ 176 + vec-init
+        fp__ @ 112 + vec-init
+        fp__ @ 136 + vec-init
+        fp__ @ 160 + vec-init
+        fp__ @ 184 + vec-init
         v_2 0 !
         while v_2 @ L @ 24 + @ < do
             L @ 104 + @ v_2 @ 3 shl + @ not if 1 else L @ v_2 @ ir_has_loc not end if 1 else L @ 32 + @ v_2 @ 3 shl + @ 100 >= end if 1 else def @ v_2 @ 3 shl + @ 0 < end if
                 v_2 dup @ 1 + ! continue
             end
-            fp__ @ 184 + 0 !
+            fp__ @ 192 + 0 !
             ok 1 !
             oi_3 0 !
             while oi_3 @ b @ 64 + @ u< if ok @ 0 != else 0 end do
@@ -14375,7 +14535,7 @@ word ir_find_late_saves
                         i_3 dup @ 1 + ! pos dup @ 2 + ! continue
                     end
                     k_3 0 !
-                    while k_3 @ fp__ @ 88 + @ u< if ok @ 0 != else 0 end do
+                    while k_3 @ fp__ @ 96 + @ u< if ok @ 0 != else 0 end do
                         body @ k_3 @ nb @ * bi_3 @ + 3 shl + @ if body @ k_3 @ nb @ * def @ v_2 @ 3 shl + @ + 3 shl + @ not else 0 end if
                             ok 0 !
                         end
@@ -14383,41 +14543,41 @@ word ir_find_late_saves
                     end
                     covered 0 !
                     j_2 0 !
-                    while j_2 @ fp__ @ 184 + @ u< if covered @ not else 0 end do
-                        sb fp__ @ 128 + @ fp__ @ 176 + @ j_2 @ 3 shl + @ 3 shl + @ !
+                    while j_2 @ fp__ @ 192 + @ u< if covered @ not else 0 end do
+                        sb fp__ @ 136 + @ fp__ @ 184 + @ j_2 @ 3 shl + @ 3 shl + @ !
                         covered sb @ bi_3 @ == if 1 else sb @ bi_3 @ != if fp__ @ sb @ bi_3 @ ir_dominates 0 != else 0 end end !
                         j_2 dup @ 1 + !
                     end
                     covered @ if
                         i_3 dup @ 1 + ! pos dup @ 2 + ! continue
                     end
-                    fp__ @ 104 + t_3 @ 32 + @ i_3 @ 3 shl + @ vec-push
-                    fp__ @ 128 + bi_3 @ vec-push
-                    fp__ @ 152 + i_3 @ sx32 vec-push
-                    fp__ @ 176 + fp__ @ 112 + @ sx32 1 - vec-push
+                    fp__ @ 112 + t_3 @ 32 + @ i_3 @ 3 shl + @ vec-push
+                    fp__ @ 136 + bi_3 @ vec-push
+                    fp__ @ 160 + i_3 @ sx32 vec-push
+                    fp__ @ 184 + fp__ @ 120 + @ sx32 1 - vec-push
                     i_3 dup @ 1 + ! pos dup @ 2 + !
                 end
                 oi_3 dup @ 1 + !
             end
-            ok @ not if 1 else fp__ @ 184 + @ 2 u> end if 1 else fp__ @ 184 + @ not end if
-                fp__ @ 112 + dup @ fp__ @ 184 + @ - !
-                fp__ @ 136 + dup @ fp__ @ 184 + @ - !
-                fp__ @ 160 + dup @ fp__ @ 184 + @ - !
+            ok @ not if 1 else fp__ @ 192 + @ 2 u> end if 1 else fp__ @ 192 + @ not end if
+                fp__ @ 120 + dup @ fp__ @ 192 + @ - !
+                fp__ @ 144 + dup @ fp__ @ 192 + @ - !
+                fp__ @ 168 + dup @ fp__ @ 192 + @ - !
                 v_2 dup @ 1 + ! continue
             end
             L @ 112 + @ v_2 @ 3 shl + 1 !
             j_3 0 !
-            while j_3 @ fp__ @ 184 + @ u< do
-                L @ 120 + @ fp__ @ 104 + @ fp__ @ 176 + @ j_3 @ 3 shl + @ 3 shl + @ 24 * + v_2 @ vec-push
+            while j_3 @ fp__ @ 192 + @ u< do
+                L @ 120 + @ fp__ @ 112 + @ fp__ @ 184 + @ j_3 @ 3 shl + @ 3 shl + @ 24 * + v_2 @ vec-push
                 j_3 dup @ 1 + !
             end
             v_2 dup @ 1 + !
         end
-        fp__ @ 176 + vec-free
-        fp__ @ 104 + vec-free
-        fp__ @ 128 + vec-free
-        fp__ @ 152 + vec-free
-        fp__ @ 80 + vec-free
+        fp__ @ 184 + vec-free
+        fp__ @ 112 + vec-free
+        fp__ @ 136 + vec-free
+        fp__ @ 160 + vec-free
+        fp__ @ 88 + vec-free
         body @ c-free
         def @ c-free
         b @ fp__ @ ir_dom_free
@@ -14818,7 +14978,7 @@ word ir_verify
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
     with b name stage pos bad bad_value bad_block oi bi t i x xv oi_2 bi_2 t_2 i_2 v at x_ d_ db_ x__2 d__2 db__2 x__3 d__3 db__3 x_2 x__4 d__4 db__4 end_ x__5 d__5 db__5 e edge i_3 x__6 d__6 db__6 i_4 x__7 d__7 db__7 fp__ in
-        cstk @ fp__ over ! 80 + cstk swap !
+        cstk @ fp__ over ! 88 + cstk swap !
         "L2_IR_VERIFY" drop c-getenv not if 1 else b @ 64 + @ not end if
             ret
         end
@@ -14849,7 +15009,7 @@ word ir_verify
         while oi_2 @ b @ 64 + @ u< if bad @ not else 0 end do
             bi_2 b @ 56 + @ oi_2 @ 3 shl + @ !
             t_2 b @ 32 + @ bi_2 @ 408 * + !
-            fp__ @ 8 + @ bi_2 @ 3 shl + @ 0 < if
+            fp__ @ 16 + @ bi_2 @ 3 shl + @ 0 < if
                 oi_2 dup @ 1 + ! continue
             end
             i_2 0 !
@@ -15013,7 +15173,7 @@ word ir_build_word
         end
         ok def @ 184 + @ not if b @ def @ 8 + ops @ fp__ @ 0 0 ir_flatten 0 != else 0 end !
         fp__ @ vec-free
-        b @ 496 + 2 ops @ 8 + @ * 16 + !
+        b @ 496 + ops @ 8 + @ 256 u< if 2 else ops @ 8 + @ 1024 u< if 4 else ops @ 8 + @ 4096 u< if 8 else 16 end end end ops @ 8 + @ * 16 + !
         ok @ if
             b @ 568 + ops @ 8 + @ 1 + 8 ir_calloc !
             i 0 !
@@ -15405,10 +15565,10 @@ word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
     with b in_frame_out is_head_out nheads entry fail oi bi t calls i k covered k_2 h w k_3 oi_2 bi_2 t_2 h_2 k_4 e to k_5 bi_3 e_2 to_2 nb t_3 in_frame is_head region h0 k_6 oi_3 bi_4 k_7 nv def v oi_4 bi_5 t_4 i_2 i_3 copy h_3 oi_5 bi_6 v_2 t_5 i_4 v_3 a c x nargs k_8 x_ hb q_ pj pb x__2 hb_2 q__2 pj_2 pb_2 x__3 hb_3 q__3 pj_3 pb_3 k_9 x__4 hb_4 q__4 pj_4 pb_4 k_10 x__5 hb_5 q__5 pj_5 pb_5 i_5 x__6 hb_6 q__6 pj_6 pb_6 i_6 x__7 hb_7 q__7 pj_7 pb_7 i_7 x__8 hb_8 q__8 pj_8 pb_8 fp__ in
-        cstk @ fp__ over ! 176 + cstk swap !
+        cstk @ fp__ over ! 184 + cstk swap !
         entry b @ 56 + @ @ !
         b @ fp__ @ ir_dominators
-        fp__ @ 80 + vec-init
+        fp__ @ 88 + vec-init
         fail 0 !
         oi 0 !
         while oi @ b @ 64 + @ u< if fail @ not else 0 end do
@@ -15421,13 +15581,13 @@ word ir_split_frame
                 calls k @ 30 == if 1 else k @ 36 == end !
                 i dup @ 1 + !
             end
-            calls @ not if 1 else fp__ @ 8 + @ bi @ 3 shl + @ 0 < end if
+            calls @ not if 1 else fp__ @ 16 + @ bi @ 3 shl + @ 0 < end if
                 oi dup @ 1 + ! continue
             end
             covered 0 !
             k_2 0 !
-            while k_2 @ fp__ @ 88 + @ u< if covered @ not else 0 end do
-                covered fp__ @ fp__ @ 80 + @ k_2 @ 3 shl + @ bi @ ir_dominates !
+            while k_2 @ fp__ @ 96 + @ u< if covered @ not else 0 end do
+                covered fp__ @ fp__ @ 88 + @ k_2 @ 3 shl + @ bi @ ir_dominates !
                 k_2 dup @ 1 + !
             end
             covered @ if
@@ -15435,42 +15595,42 @@ word ir_split_frame
             end
             h bi @ !
             while h @ 0 >= if h @ entry @ != else 0 end if b @ fp__ @ h @ ir_frame_head_ok not else 0 end do
-                h fp__ @ 16 + @ h @ 3 shl + @ !
+                h fp__ @ 24 + @ h @ 3 shl + @ !
             end
             h @ 0 < if 1 else h @ entry @ == end if
                 fail 1 !
             else
                 w 0 !
                 k_3 0 !
-                while k_3 @ fp__ @ 88 + @ u< do
-                    fp__ @ h @ fp__ @ 80 + @ k_3 @ 3 shl + @ ir_dominates not if
-                        fp__ @ 80 + @ w dup @ swap over 1 + ! 3 shl + fp__ @ 80 + @ k_3 @ 3 shl + @ !
+                while k_3 @ fp__ @ 96 + @ u< do
+                    fp__ @ h @ fp__ @ 88 + @ k_3 @ 3 shl + @ ir_dominates not if
+                        fp__ @ 88 + @ w dup @ swap over 1 + ! 3 shl + fp__ @ 88 + @ k_3 @ 3 shl + @ !
                     end
                     k_3 dup @ 1 + !
                 end
-                fp__ @ 88 + w @ !
-                fp__ @ 80 + h @ vec-push
+                fp__ @ 96 + w @ !
+                fp__ @ 88 + h @ vec-push
             end
             oi dup @ 1 + !
         end
-        fail @ if 1 else fp__ @ 88 + @ not end if
+        fail @ if 1 else fp__ @ 96 + @ not end if
             b @ fp__ @ ir_dom_free
-            fp__ @ 80 + vec-free
+            fp__ @ 88 + vec-free
             in_frame_out @ b @ 40 + @ 1 + 8 ir_calloc !
             is_head_out @ b @ 40 + @ 1 + 8 ir_calloc !
             nheads @ 0 !
             -1 cstk fp__ @ ! ret
         end
-        fp__ @ 104 + vec-init
+        fp__ @ 112 + vec-init
         oi_2 0 !
         while oi_2 @ b @ 64 + @ u< do
             bi_2 b @ 56 + @ oi_2 @ 3 shl + @ !
             t_2 b @ 32 + @ bi_2 @ 408 * + !
             h_2 -1 !
             k_4 0 !
-            while k_4 @ fp__ @ 88 + @ u< if h_2 @ 0 < else 0 end do
-                fp__ @ fp__ @ 80 + @ k_4 @ 3 shl + @ bi_2 @ ir_dominates if
-                    h_2 fp__ @ 80 + @ k_4 @ 3 shl + @ !
+            while k_4 @ fp__ @ 96 + @ u< if h_2 @ 0 < else 0 end do
+                fp__ @ fp__ @ 88 + @ k_4 @ 3 shl + @ bi_2 @ ir_dominates if
+                    h_2 fp__ @ 88 + @ k_4 @ 3 shl + @ !
                 end
                 k_4 dup @ 1 + !
             end
@@ -15486,16 +15646,16 @@ word ir_split_frame
                 fp__ @ h_2 @ to @ ir_dominates if 1 else b @ 32 + @ to @ 408 * + ir_block_ret_only 0 != end if
                     e dup @ 1 + ! continue
                 end
-                fp__ @ 104 + bi_2 @ vec-push
-                fp__ @ 104 + e @ vec-push
+                fp__ @ 112 + bi_2 @ vec-push
+                fp__ @ 112 + e @ vec-push
                 e dup @ 1 + !
             end
             oi_2 dup @ 1 + !
         end
         k_5 0 !
-        while k_5 @ fp__ @ 112 + @ u< do
-            bi_3 fp__ @ 104 + @ k_5 @ 3 shl + @ !
-            e_2 fp__ @ 104 + @ k_5 @ 1 + 3 shl + @ !
+        while k_5 @ fp__ @ 120 + @ u< do
+            bi_3 fp__ @ 112 + @ k_5 @ 3 shl + @ !
+            e_2 fp__ @ 112 + @ k_5 @ 1 + 3 shl + @ !
             to_2 e_2 @ if b @ 32 + @ bi_3 @ 408 * + 104 + @ else b @ 32 + @ bi_3 @ 408 * + 72 + @ end !
             nb b @ to_2 @ bi_3 @ ir_clone_block !
             t_3 b @ 32 + @ bi_3 @ 408 * + !
@@ -15506,7 +15666,7 @@ word ir_split_frame
             end
             k_5 dup @ 2 + !
         end
-        fp__ @ 104 + vec-free
+        fp__ @ 112 + vec-free
         b @ fp__ @ ir_dom_free
         b @ fp__ @ ir_dominators
         in_frame b @ 40 + @ 1 + 8 ir_calloc !
@@ -15514,11 +15674,11 @@ word ir_split_frame
         region b @ 40 + @ 1 + 8 ir_calloc !
         in_frame_out @ in_frame @ !
         is_head_out @ is_head @ !
-        nheads @ fp__ @ 88 + @ sx32 !
-        h0 fp__ @ 80 + @ @ !
+        nheads @ fp__ @ 96 + @ sx32 !
+        h0 fp__ @ 88 + @ @ !
         k_6 0 !
-        while k_6 @ fp__ @ 88 + @ u< do
-            is_head @ fp__ @ 80 + @ k_6 @ 3 shl + @ 3 shl + 1 !
+        while k_6 @ fp__ @ 96 + @ u< do
+            is_head @ fp__ @ 88 + @ k_6 @ 3 shl + @ 3 shl + 1 !
             k_6 dup @ 1 + !
         end
         oi_3 0 !
@@ -15526,17 +15686,17 @@ word ir_split_frame
             bi_4 b @ 56 + @ oi_3 @ 3 shl + @ !
             region @ bi_4 @ 3 shl + -1 !
             k_7 0 !
-            while k_7 @ fp__ @ 88 + @ u< do
-                fp__ @ fp__ @ 80 + @ k_7 @ 3 shl + @ bi_4 @ ir_dominates not if
+            while k_7 @ fp__ @ 96 + @ u< do
+                fp__ @ fp__ @ 88 + @ k_7 @ 3 shl + @ bi_4 @ ir_dominates not if
                     k_7 dup @ 1 + ! continue
                 end
                 in_frame @ bi_4 @ 3 shl + 1 !
-                region @ bi_4 @ 3 shl + fp__ @ 80 + @ k_7 @ 3 shl + @ !
+                region @ bi_4 @ 3 shl + fp__ @ 88 + @ k_7 @ 3 shl + @ !
                 k_7 dup @ 1 + !
             end
             oi_3 dup @ 1 + !
         end
-        fp__ @ 80 + vec-free
+        fp__ @ 88 + vec-free
         b @ fp__ @ ir_dom_free
         nv b @ 16 + @ !
         def nv @ 1 + 8 ir_calloc !
@@ -15587,7 +15747,7 @@ word ir_split_frame
                 nargs v_3 @ 128 + @ !
                 k_8 0 !
                 while k_8 @ nargs @ < do
-                    fp__ @ 128 + k_8 @ 3 shl + v_3 @ 80 + k_8 @ 3 shl + @ !
+                    fp__ @ 136 + k_8 @ 3 shl + v_3 @ 80 + k_8 @ 3 shl + @ !
                     k_8 dup @ 1 + !
                 end
                 x_ a @ !
@@ -15658,7 +15818,7 @@ word ir_split_frame
                 end
                 k_9 0 !
                 while k_9 @ nargs @ < do
-                    x__4 fp__ @ 128 + k_9 @ 3 shl + @ !
+                    x__4 fp__ @ 136 + k_9 @ 3 shl + @ !
                     x__4 @ 0 >= if x__4 @ nv @ u< else 0 end if in_frame @ def @ x__4 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__4 @ 176 * + @ 0 != else 0 end if
                         copy @ x__4 @ 3 shl + @ 0 < if
                             hb_4 b @ 32 + @ h_3 @ 408 * + !
@@ -15678,7 +15838,7 @@ word ir_split_frame
                                 pj_4 dup @ 1 + !
                             end
                         end
-                        fp__ @ 128 + k_9 @ 3 shl + copy @ x__4 @ 3 shl + @ !
+                        fp__ @ 136 + k_9 @ 3 shl + copy @ x__4 @ 3 shl + @ !
                     end
                     k_9 dup @ 1 + !
                 end
@@ -15688,7 +15848,7 @@ word ir_split_frame
                 v_3 @ 48 + x @ !
                 k_10 0 !
                 while k_10 @ v_3 @ 128 + @ < do
-                    v_3 @ 80 + k_10 @ 3 shl + fp__ @ 128 + k_10 @ 3 shl + @ !
+                    v_3 @ 80 + k_10 @ 3 shl + fp__ @ 136 + k_10 @ 3 shl + @ !
                     k_10 dup @ 1 + !
                 end
                 i_4 dup @ 1 + !

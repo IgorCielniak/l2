@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Faster -O3 compiles: a large word's IR values start with room for more of them per
+  operation (up to sixteen: large words make up to a dozen), and grow to that room
+  when made before it was known; a block's state, a copy of one and an edge's
+  arguments get their room at once (they grew from 8, copied at each doubling); the
+  dominators' predecessor lists are one allocation; threading known branches keeps
+  its use counts from round to round (a threaded way's arguments and the blocks
+  left unreached updated) instead of counting them again. l2s compiles itself about
+  1 s faster, l2c l2s.sl about 0.4 s; the same output.
 - l2s's assembly pass finds a label's line through a hash table (it searched the
   labels from the first for each jump it followed), and the dead-code pass finds the
   names in the code with an `:asm` scan returning only those it may take (a w or an L

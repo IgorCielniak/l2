@@ -17681,6 +17681,14 @@ static void ir_fail(IrBuilder *b, char *why) {
     else free(why);
 }
 
+/* Room in v for n more (one allocation where pushes would grow it a few
+ * times). */
+static void ir_ivec_room(IntVec *v, size_t n) {
+    if (v->len + n <= v->cap) return;
+    v->cap = v->len + n;
+    v->data = xrealloc(v->data, v->cap * sizeof(int));
+}
+
 static void ir_state_copy(IrState *dst, const IrState *src) {
     dst->base = src->base;
     dst->nlocals = src->nlocals;
@@ -17693,6 +17701,11 @@ static void ir_state_copy(IrState *dst, const IrState *src) {
     VEC_INIT(&dst->locals);
     VEC_INIT(&dst->frames);
     VEC_INIT(&dst->frame_rs);
+    ir_ivec_room(&dst->frames, src->frames.len);
+    ir_ivec_room(&dst->frame_rs, src->frame_rs.len);
+    ir_ivec_room(&dst->vals, src->vals.len);
+    ir_ivec_room(&dst->rvals, src->rvals.len);
+    ir_ivec_room(&dst->locals, src->locals.len);
     for (size_t i = 0; i < src->frames.len; i++) VEC_PUSH(&dst->frames, src->frames.data[i]);
     for (size_t i = 0; i < src->frame_rs.len; i++) VEC_PUSH(&dst->frame_rs, src->frame_rs.data[i]);
     for (size_t i = 0; i < src->vals.len; i++) VEC_PUSH(&dst->vals, src->vals.data[i]);
@@ -17735,6 +17748,7 @@ static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
     }
     if (b->values.len + 1 > b->values.cap) {
         b->values.cap = b->values.cap ? b->values.cap * 2 : 8;
+        if (b->values.cap < b->values_hint) b->values.cap = b->values_hint;   /* (values made before the hint was known) */
         b->values.data = xrealloc(b->values.data, b->values.cap * sizeof(IrValue));
     }
     IrValue *v = &b->values.data[b->values.len++];
@@ -17821,6 +17835,7 @@ static bool ir_edge_args(IrBuilder *b, const IrState *from, const IrState *to, I
     if (pad < 0 || from->base - (int)from->vals.len != to->base - (int)to->vals.len || from->off != to->off
         || from->rvals.len != to->rvals.len || !ir_frames_same(from, to)) return false;
     for (int i = 0; i < pad; i++) if (IR_IS_LOCAL(to->vals.data[i])) return false;
+    ir_ivec_room(args, (size_t)pad + from->vals.len + from->rvals.len + from->locals.len);
     for (int k = to->base - 1; k >= from->base; k--) VEC_PUSH(args, ir_cell(b, k));
     for (size_t i = 0; i < from->vals.len; i++) {
         /* a local's address: the same one on every way in (not a parameter) */
@@ -17848,6 +17863,8 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     s.nlocals = from->nlocals;
     VEC_INIT(&s.frames);
     VEC_INIT(&s.frame_rs);
+    ir_ivec_room(&s.frames, from->frames.len);
+    ir_ivec_room(&s.frame_rs, from->frame_rs.len);
     for (size_t i = 0; i < from->frames.len; i++) VEC_PUSH(&s.frames, from->frames.data[i]);
     for (size_t i = 0; i < from->frame_rs.len; i++) VEC_PUSH(&s.frame_rs, from->frame_rs.data[i]);
     s.off = from->off;
@@ -17859,6 +17876,10 @@ static void ir_block_state(IrBuilder *b, int blk, const IrState *from, int base)
     VEC_INIT(&s.locals);
     int pad = base - from->base, nvals = (int)from->vals.len + pad;
     int index = 0;
+    ir_ivec_room(&s.vals, (size_t)nvals);
+    ir_ivec_room(&s.rvals, from->rvals.len);
+    ir_ivec_room(&s.locals, from->locals.len);
+    ir_ivec_room(&t->params, (size_t)nvals + from->rvals.len + from->locals.len);
     for (int i = 0; i < nvals; i++) {
         if (i >= pad && IR_IS_LOCAL(from->vals.data[i - pad])) {
             VEC_PUSH(&s.vals, from->vals.data[i - pad]);     /* a local's address stays one */
@@ -20467,7 +20488,8 @@ static void ir_fold_known(IrBuilder *b) {
 /* The blocks' predecessors, their reverse postorder and immediate
  * dominators (Cooper, Harvey and Kennedy); blocks not reached have -1. */
 typedef struct {
-    IntVec *preds;      /* block -> its predecessors */
+    IntVec *preds;      /* block -> its predecessors (in pred_slab: not grown, not freed one by one) */
+    int *pred_slab;
     int *rpo;           /* block -> its place in reverse postorder, -1 */
     int *idom;          /* block -> its immediate dominator (the entry: itself) */
     IntVec order;       /* the blocks in reverse postorder */
@@ -20500,11 +20522,30 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
         d->rpo[i] = -1;
         d->idom[i] = -1;
     }
+    /* (counted, then filled in one allocation) */
+    size_t nedges = 0;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        IrBlock *t = &b->blocks[b->order.data[oi]];
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) {
+            d->preds[t->then_e.target].cap++;
+            nedges++;
+        }
+        if (t->term == IRT_BRANCH) {
+            d->preds[t->else_e.target].cap++;
+            nedges++;
+        }
+    }
+    d->pred_slab = ir_calloc(nedges + 1, sizeof(int));
+    size_t at = 0;
+    for (size_t i = 0; i < nb; i++) {
+        d->preds[i].data = d->pred_slab + at;
+        at += d->preds[i].cap;
+    }
     for (size_t oi = 0; oi < b->order.len; oi++) {
         int bi = b->order.data[oi];
         IrBlock *t = &b->blocks[bi];
-        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) VEC_PUSH(&d->preds[t->then_e.target], bi);
-        if (t->term == IRT_BRANCH) VEC_PUSH(&d->preds[t->else_e.target], bi);
+        if (t->term == IRT_JUMP || t->term == IRT_BRANCH) d->preds[t->then_e.target].data[d->preds[t->then_e.target].len++] = bi;
+        if (t->term == IRT_BRANCH) d->preds[t->else_e.target].data[d->preds[t->else_e.target].len++] = bi;
     }
     bool *seen = ir_calloc(nb + 1, sizeof(bool));
     IntVec post;
@@ -20548,7 +20589,7 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
 
 static void ir_dom_free(IrBuilder *b, IrDom *d) {
     (void)b;
-    for (size_t i = 0; i < d->nb; i++) VEC_FREE(&d->preds[i]);
+    free(d->pred_slab);
     free(d->preds);
     free(d->rpo);
     free(d->idom);
@@ -21751,14 +21792,44 @@ static bool ir_thread_candidate(IrBuilder *b) {
     return any;
 }
 
+/* The reads in blk's instructions and way out counted into uses (delta
+ * each). */
+static void ir_block_uses_add(IrBuilder *b, int *uses, IrBlock *blk, int delta) {
+#define IR_U(x) do { int u_ = (x); if (u_ >= 0) uses[u_] += delta; } while (0)
+    for (size_t i = 0; i < blk->insns.len; i++) {
+        IrValue *v = &b->values.data[blk->insns.data[i]];
+        IR_U(v->a);
+        IR_U(v->b);
+        IR_U(v->c);
+        for (int x = 0; x < v->nargs; x++) IR_U(v->args[x]);
+    }
+    if (blk->term == IRT_BRANCH) IR_U(blk->cond);
+    if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
+        for (size_t i = 0; i < blk->then_e.args.len; i++) IR_U(blk->then_e.args.data[i]);
+    if (blk->term == IRT_BRANCH)
+        for (size_t i = 0; i < blk->else_e.args.len; i++) IR_U(blk->else_e.args.data[i]);
+    if (blk->term == IRT_RET)
+        for (size_t i = 0; i < blk->ret_vals.len; i++) IR_U(blk->ret_vals.data[i]);
+#undef IR_U
+}
+
 static void ir_thread_known(IrBuilder *b) {
     IntVec facts;
     VEC_INIT(&facts);
+    /* (the use counts kept from round to round: a way threaded changes its
+     * arguments' counts, the blocks left unreached go; counted again after
+     * a join's parameters were rewritten) */
+    int *uses = NULL;
+    size_t uses_n = 0;
     for (int round = 0; round < 64; round++) {
         if (!ir_thread_candidate(b)) break;
         IrDom d;
         ir_dominators(b, &d);
-        int *uses = ir_use_counts(b);
+        if (!uses || uses_n != b->values.len) {
+            free(uses);
+            uses = ir_use_counts(b);
+            uses_n = b->values.len;
+        }
         int entry = b->order.data[0];
         bool done = false;
         for (size_t oi = 0; oi < b->order.len && !done; oi++) {
@@ -21827,11 +21898,15 @@ static void ir_thread_known(IrBuilder *b) {
                     }
                 }
 #undef IR_ALONG
+                for (size_t i = 0; i < e->args.len; i++) if (e->args.data[i] >= 0) uses[e->args.data[i]]--;
+                for (size_t i = 0; i < args.len; i++) if (args.data[i] >= 0) uses[args.data[i]]++;
                 VEC_FREE(&e->args);
                 e->target = to->target;
                 e->args = args;
                 done = true;
                 if (past.len) {
+                    free(uses);
+                    uses = NULL;
                     /* the edges as they are now */
                     IntVec *preds = ir_calloc(b->nblocks + 1, sizeof(IntVec));
                     for (size_t pj = 0; pj < b->order.len; pj++) {
@@ -21894,11 +21969,28 @@ static void ir_thread_known(IrBuilder *b) {
                 VEC_FREE(&values);
             }
         }
-        free(uses);
         ir_dom_free(b, &d);
         if (!done) break;
-        ir_prune_unreachable(b);
+        if (uses) {
+            /* (the blocks pruning leaves out: their reads go) */
+            IntVec before;
+            VEC_INIT(&before);
+            ir_ivec_room(&before, b->order.len);
+            for (size_t i = 0; i < b->order.len; i++) VEC_PUSH(&before, b->order.data[i]);
+            ir_prune_unreachable(b);
+            if (before.len != b->order.len) {
+                bool *kept = ir_calloc(b->nblocks + 1, sizeof(bool));
+                for (size_t i = 0; i < b->order.len; i++) kept[b->order.data[i]] = true;
+                for (size_t i = 0; i < before.len; i++)
+                    if (!kept[before.data[i]]) ir_block_uses_add(b, uses, &b->blocks[before.data[i]], -1);
+                free(kept);
+            }
+            VEC_FREE(&before);
+        } else {
+            ir_prune_unreachable(b);
+        }
     }
+    free(uses);
     VEC_FREE(&facts);
 }
 
@@ -26868,7 +26960,9 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     VEC_PUSH(&stack, def->name);
     bool ok = ir_flatten(b, &def->body, ops, &stack, 0, NULL);
     VEC_FREE(&stack);
-    b->values_hint = 2 * ops->len + 16;     /* (most words make fewer values) */
+    /* (most words make fewer values than twice their operations; large
+     * ones up to a dozen times as many) */
+    b->values_hint = (ops->len < 256 ? 2 : ops->len < 1024 ? 4 : ops->len < 4096 ? 8 : 16) * ops->len + 16;
     if (ok) {
         b->words = ir_calloc(ops->len + 1, sizeof(Word *));
         for (size_t i = 0; i < ops->len; i++)

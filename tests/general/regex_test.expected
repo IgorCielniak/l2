@@ -24,9 +24,12 @@ PASS  groups/repetition is greedy, or lazy with ?
 PASS  groups/a group that took no part
 PASS  groups/searches from a position
 PASS  groups/fullmatch takes the whole text
+PASS  groups/an iteration that matches nothing ends the repetition
+PASS  groups/\b in a set is a backspace
 PASS  replacing/replaces every match, with groups
 PASS  replacing/a match of nothing keeps the next byte
 PASS  errors/a wrong pattern says why
+PASS  errors/huge or nested counts are refused
 PASS  an escaped string matches itself, whole
 
-30 passed (seed 1)
+33 passed (seed 1)

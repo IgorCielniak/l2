@@ -106,6 +106,18 @@ test "fullmatch takes the whole text"
     regex_free
 end
 
+test "an iteration that matches nothing ends the repetition"
+    "(|a)*" "aab" 0 group "" assert-str=
+    "(a|)*" "aab" 0 group "aa" assert-str=
+    "(a|)*" "aab" 1 group "" assert-str=
+    "(a|)+b" "aab" 1 group "" assert-str=
+    "(|a)+?b" "aab" 1 group "a" assert-str=
+end
+
+test "\\b in a set is a backspace"
+    "b" "[\\b]" found assert-false
+end
+
 end-suite
 
 suite "replacing"
@@ -131,6 +143,14 @@ suite "errors"
 test "a wrong pattern says why"
     "a)" 0 regex_compile 0 assert=
     regex_error "unbalanced parenthesis" assert-str=
+end
+
+test "huge or nested counts are refused"
+    "a{9223372036854775808}" 0 regex_compile 0 assert=
+    regex_error "repetition count too large (over 1000)" assert-str=
+    "a{1000}{1000}{1000}" 0 regex_compile 0 assert=
+    regex_error "pattern too large (over 100000 instructions)" assert-str=
+    "[ab]{100}{100}" 0 regex_compile dup 0 != assert-true regex_free
 end
 
 end-suite

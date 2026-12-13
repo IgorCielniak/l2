@@ -330,40 +330,70 @@ word arr_find
 end
 
 #fw-opener-lex? [* | lexeme] -> [* | flag]
-# 1 for the words that open a block closed by `end`.
+# 1 for the words that open a block closed by `end` (`if` aside).
 word fw-opener-lex?
-    dup "if" string-equal? if drop 1 exit end
     dup "for" string-equal? if drop 1 exit end
     dup "while" string-equal? if drop 1 exit end
-    dup "begin" string-equal? if drop 1 exit end
     dup "with" string-equal? if drop 1 exit end
+    dup "match" string-equal? if drop 1 exit end
     dup "foreach" string-equal? if drop 1 exit end
     dup "foreachwith" string-equal? if drop 1 exit end
     drop 0
 end
 compile-only
 
+#fw-block-token [*, blocks | token] -> [* | closes]
+# Follows the blocks open in a body as the compiler reads them: `if`,
+# `for`, `while`, `with`, `match` and the foreach words end at `end`,
+# `begin` at `again`, and an `if` on the line of an `else` goes on with
+# that else's chain (it has no `end` of its own).  blocks holds -1 for a
+# block that `end` closes, -3 for a `begin`, -2 for an `if`, or the line of
+# the `else` an `if` reached.  closes is 1 for the `end` of the body itself.
+word fw-block-token
+    dup token-line swap token-lexeme
+    with blocks line lx in
+        0
+        lx @ "end" string-equal? if
+            blocks @ list-length 0 == if
+                drop 1
+            else
+                blocks @ list-pop 2drop drop
+            end
+        else lx @ "again" string-equal? if
+            blocks @ list-length if blocks @ list-pop 2drop drop end
+        else lx @ "begin" string-equal? if
+            blocks @ -3 list-append drop
+        else lx @ "else" string-equal? if
+            blocks @ list-length if
+                blocks @ list-last -2 >= if
+                    blocks @ list-pop 2drop drop blocks @ line @ list-append drop
+                end
+            end
+        else lx @ "if" string-equal? if
+            blocks @ list-length if blocks @ list-last line @ == else 0 end if
+                blocks @ list-pop 2drop drop
+            end
+            blocks @ -2 list-append drop
+        else lx @ fw-opener-lex? if
+            blocks @ -1 list-append drop
+        end
+    end
+end
+compile-only
+
 #fw-collect-body [*] -> [* | body]
 # The tokens up to the `end` closing the block (nested blocks included).
 word fw-collect-body
-    list-new 0
-    with body depth in
+    list-new list-new
+    with body blocks in
     begin
         ct-parser-eof? if
-            "unterminated 'foreachwith' block (missing 'end')" ct-parser-error
+            "unterminated 'foreach' or 'foreachwith' block (missing 'end')" ct-parser-error
         end
         ct-parser-consume
-        dup token-lexeme "end" string-equal? if
-            depth @ 0 == if
-                drop
-                body @ exit
-            end
-            depth depth @ 1 - !
-            body @ swap list-append body swap !
-            continue
-        end
-        dup token-lexeme fw-opener-lex? if
-            depth depth @ 1 + !
+        blocks @ over fw-block-token if
+            drop
+            body @ exit
         end
         body @ swap list-append body swap !
     again

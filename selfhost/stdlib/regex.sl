@@ -25,7 +25,9 @@
 #
 # Matching backtracks, as Python's does; a repetition whose part matches
 # nothing stops repeating.  A search gives up (finds nothing) after 50
-# million steps.  A compiled regex is not for two threads at once.
+# million steps and 64 more for each byte of the text.  A pattern that
+# would make over 100000 instructions (repetitions of repetitions) is
+# refused.  A compiled regex is not for two threads at once.
 
 import stdlib.sl
 import hma.sl
@@ -95,6 +97,7 @@ global __rx_n
 global __rx_pc
 global __rx_sp
 global __rx_steps
+global __rx_limit
 
 #regex_error [*] -> [*, addr | len]
 # Why the last regex_compile failed (an empty string when it did not).
@@ -269,6 +272,8 @@ word __re_class_atom
         drop __re_next
         dup -1 == if ret end
         dup __re_class_escape? if 2 + neg ret end
+        # (\b in a set is a backspace)
+        dup 'b' == if drop 8 ret end
         __re_escape_char
     end
 end
@@ -383,12 +388,13 @@ word __re_atom
 end
 
 #__re_digits [*] -> [*, value | count]
-# A decimal number in the pattern and its number of digits.
+# A decimal number in the pattern and its number of digits (a value over
+# 1000000 counts as 1000001: too large for a repetition anyway).
 word __re_digits
     0 0
     begin
         __re_peek dup __re_isdigit not if drop ret end
-        '0' - rot 10 * + swap 1 + __re_adv
+        '0' - rot 10 * + 1000001 min swap 1 + __re_adv
     again
 end
 
@@ -478,10 +484,18 @@ end
 # ---------------------------------------------------------------------------
 
 #__re_emit [*, op, a | b] -> [* | index]
-# Adds an instruction.
+# Adds an instruction.  After a mistake (too many instructions, no memory)
+# none is added, and the index is 0's.
 word __re_emit
+    __re_errlen @ if 2drop drop 0 ret end
+    __re_nprog @ 100000 >= if
+        2drop drop "pattern too large (over 100000 instructions)" __re_fail 0 ret
+    end
     __re_nprog @ __re_cap @ >= if
-        __re_cap @ 2 * dup __re_cap swap ! 24 * __re_prog @ swap hrealloc __re_prog swap !
+        __re_prog @ __re_cap @ 2 * 24 * hrealloc
+        dup 0 == if drop 2drop drop "out of memory" __re_fail 0 ret end
+        __re_prog swap !
+        __re_cap dup @ 2 * !
     end
     __re_nprog @ 24 * __re_prog @ +
     with op a b ins in
@@ -529,7 +543,7 @@ end
 word __re_gen_rep
     dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @
     with nd child lo hi lazy in
-        lo @ for child @ __re_gen end
+        lo @ for __re_errlen @ 0 == if child @ __re_gen end end
         hi @ -1 == if
             child @ __re_nullable if
                 __re_ng @ 2 * __re_nreg @ + __re_nreg dup @ 1 + !
@@ -540,8 +554,10 @@ word __re_gen_rep
             with reg s in
                 reg @ 0 >= if __RE_SAVE reg @ 0 __re_emit drop end
                 child @ __re_gen
-                reg @ 0 >= if __RE_PROGRESS reg @ 0 __re_emit drop end
+                # (an iteration that matched nothing goes on after the loop)
+                reg @ 0 >= if __RE_PROGRESS reg @ 0 __re_emit else -1 end
                 __RE_JMP s @ 0 __re_emit drop
+                dup 0 >= if __re_ins 16 + __re_nprog @ ! else drop end
                 s @ __re_nprog @ lazy @ __re_patch_split
             end
             ret
@@ -552,7 +568,7 @@ word __re_gen_rep
                 0 while dup cnt @ < do
                     __RE_SPLIT 0 0 __re_emit
                     arr @ 2 pick 8 * + swap !
-                    child @ __re_gen
+                    __re_errlen @ 0 == if child @ __re_gen end
                     1 +
                 end drop
                 0 while dup cnt @ < do
@@ -570,6 +586,7 @@ end
 #__re_gen [* | node] -> [*]
 # A node's instructions.
 word __re_gen
+    __re_errlen @ if drop ret end
     dup @
     with nd k in
         k @ __RE_CLASS == if
@@ -633,6 +650,13 @@ word regex_compile
     __re_free_node
     __RE_SAVE 1 0 __re_emit drop
     __RE_MATCH 0 0 __re_emit drop
+    __re_errlen @ if
+        0 while dup __re_nprog @ < do
+            dup __re_ins dup @ __RE_CLASS == if 8 + @ hfree else drop end
+            1 +
+        end drop
+        __re_prog @ hfree 0 ret
+    end
     80 halloc
     dup __re_prog @ !
     dup 8 + __re_nprog @ !
@@ -678,7 +702,11 @@ end
 # Pushes an entry on the backtracking stack.
 word __rx_push
     __rx_top @ __rx_scap @ >= if
-        __rx_scap @ 2 * dup __rx_scap swap ! 16 * __rx_stk @ swap hrealloc __rx_stk swap !
+        __rx_stk @ __rx_scap @ 2 * 16 * hrealloc
+        # (no memory: the search ends, as when out of steps)
+        dup 0 == if drop 2drop __rx_limit @ __rx_steps swap ! ret end
+        __rx_stk swap !
+        __rx_scap dup @ 2 * !
     end
     __rx_top @ 16 * __rx_stk @ +
     tuck 8 + swap ! swap !
@@ -739,7 +767,13 @@ word __rx_step
             [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
             [__RE_STRBEG] => __rx_sp @ 0 == __rx_zw
             [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
-            [__RE_PROGRESS] => __rx_caps @ a @ 8 * + @ __rx_sp @ != __rx_zw
+            [__RE_PROGRESS] =>
+                __rx_caps @ a @ 8 * + @ __rx_sp @ != if
+                    __rx_pc dup @ 1 + !
+                else
+                    b @ __rx_pc swap !
+                end
+                1
             [_] => 0
         end
     end
@@ -768,7 +802,7 @@ word __rx_exec
     __rx_ncaps @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
     begin
         __rx_steps dup @ 1 + !
-        __rx_steps @ 50000000 > if 0 ret end
+        __rx_steps @ __rx_limit @ > if 0 ret end
         __rx_step
         dup 1 == if
             drop
@@ -834,6 +868,7 @@ word regex_search_from
         re @ 48 + @ __rx_scap swap !
         t @ __rx_t swap ! n @ __rx_n swap !
         0 __rx_steps swap !
+        n @ 64 * 50000000 + __rx_limit swap !
         0
         st @
         begin

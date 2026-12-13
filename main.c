@@ -1957,8 +1957,12 @@ struct CompileTimeVM {
     size_t *match_saved_lens;
     size_t match_saved_len;
     size_t match_saved_cap;
-    /* Frames of the `with` blocks running, innermost last. */
+    /* Frames of the `with` blocks running, innermost last: their cells,
+     * the values stored in them (a string or a list as it is, not only as a
+     * cell) and their sizes. */
     int64_t **with_frames;
+    CtValue **with_values;
+    size_t *with_sizes;
     size_t with_len;
     size_t with_cap;
 };
@@ -3618,15 +3622,19 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
     if (word->with_op == WITH_ENTER) {
         if (vm->with_len == vm->with_cap) {
             vm->with_cap = vm->with_cap ? vm->with_cap * 2 : 16;
-            vm->with_frames = (int64_t **)realloc(vm->with_frames, vm->with_cap * sizeof(int64_t *));
-            if (!vm->with_frames) {
-                fprintf(stderr, "[error] out of memory\n");
-                exit(1);
-            }
+            vm->with_frames = (int64_t **)xrealloc(vm->with_frames, vm->with_cap * sizeof(int64_t *));
+            vm->with_values = (CtValue **)xrealloc(vm->with_values, vm->with_cap * sizeof(CtValue *));
+            vm->with_sizes = (size_t *)xrealloc(vm->with_sizes, vm->with_cap * sizeof(size_t));
         }
-        int64_t *cells = (int64_t *)xmalloc((size_t)(word->with_a > 0 ? word->with_a : 1) * sizeof(int64_t));
-        memset(cells, 0, (size_t)(word->with_a > 0 ? word->with_a : 1) * sizeof(int64_t));
-        vm->with_frames[vm->with_len++] = cells;
+        size_t n = (size_t)(word->with_a > 0 ? word->with_a : 1);
+        int64_t *cells = (int64_t *)xmalloc(n * sizeof(int64_t));
+        memset(cells, 0, n * sizeof(int64_t));
+        CtValue *values = (CtValue *)xmalloc(n * sizeof(CtValue));
+        memset(values, 0, n * sizeof(CtValue));
+        vm->with_frames[vm->with_len] = cells;
+        vm->with_values[vm->with_len] = values;
+        vm->with_sizes[vm->with_len] = n;
+        vm->with_len++;
         return;
     }
     if (word->with_op == WITH_LEAVE) {
@@ -3634,7 +3642,9 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
             ct_trace_error(vm, "`with` frame ended twice");
             return;
         }
-        free(vm->with_frames[--vm->with_len]);
+        vm->with_len--;
+        free(vm->with_frames[vm->with_len]);
+        free(vm->with_values[vm->with_len]);
         return;
     }
     if ((size_t)word->with_a >= vm->with_len) {
@@ -3643,6 +3653,38 @@ static void ct_with_word(CompileTimeVM *vm, Word *word) {
     }
     int64_t *cells = vm->with_frames[vm->with_len - 1 - (size_t)word->with_a];
     ct_stack_push(&vm->stack, ct_make_int((int64_t)(intptr_t)(cells + word->with_b)));
+}
+
+/* `!` and `@` on a cell of a `with` frame keep the value as it is (a
+ * string, a list, a token), as the Python compiler's locals do; native code
+ * would see a string as two cells.  The cell holds the value's number too,
+ * and a value whose number something else changed since reads as that
+ * number.  False when the address is not such a cell. */
+static bool ct_with_cell_access(CompileTimeVM *vm, bool store) {
+    size_t need = store ? 2 : 1;
+    if (vm->stack.len < need) return false;
+    CtValue addr = vm->stack.data[vm->stack.len - need];
+    if (addr.kind != CT_INT) return false;
+    for (size_t f = vm->with_len; f-- > 0;) {
+        int64_t *cells = vm->with_frames[f];
+        uintptr_t a = (uintptr_t)addr.as.i64, lo = (uintptr_t)cells;
+        if (a < lo || a >= lo + vm->with_sizes[f] * sizeof(int64_t) || (a - lo) % sizeof(int64_t)) continue;
+        size_t i = (a - lo) / sizeof(int64_t);
+        CtValue *slot = &vm->with_values[f][i];
+        if (store) {
+            CtValue value = vm->stack.data[vm->stack.len - 1];
+            vm->stack.len -= 2;
+            *slot = value;
+            cells[i] = value.kind == CT_INT ? value.as.i64 : ct_value_to_int(value);
+        } else {
+            vm->stack.len--;
+            bool same = slot->kind != CT_NIL
+                        && (slot->kind == CT_INT ? slot->as.i64 : ct_value_to_int(*slot)) == cells[i];
+            ct_stack_push(&vm->stack, same ? *slot : ct_make_int(cells[i]));
+        }
+        return true;
+    }
+    return false;
 }
 
 static bool c_type_is_float(const char *type);
@@ -4401,6 +4443,10 @@ static void ct_word_call_body(CompileTimeVM *vm, Word *word) {
     }
     if (word->with_op != WITH_NONE) {
         ct_with_word(vm, word);
+        return;
+    }
+    if (vm->with_len && (word->name[0] == '!' || word->name[0] == '@') && !word->name[1]
+        && ct_with_cell_access(vm, word->name[0] == '!')) {
         return;
     }
     if (ct_word_call_native(vm, word)) {

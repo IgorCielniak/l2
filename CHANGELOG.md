@@ -6,6 +6,23 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/regex.sl: a repetition iteration that matches nothing ends the
+  repetition and the match goes on after it, as in Python (`(|a)*` on "aab"
+  matches "", `(a|)*` leaves group 1 empty); it backtracked instead. `[\b]`
+  is a backspace. A pattern that would make over 100000 instructions
+  (`a{1000}{1000}{1000}`) is refused, not built until memory runs out, and a
+  count of any length is read without overflowing (`a{9223372036854775808}`
+  matched ""). A search's step budget grows with the text (50 million steps
+  and 64 a byte): a digit at the end of 30 MB of text is found. Memory that
+  cannot be had ends the compile or the search instead of being written
+  through.
+- stdlib/arr.sl: `foreach` and `foreachwith` find the end of their body as
+  the compiler does: a `match` inside, an `else ... if` chain on one line
+  (one `end`) and `begin ... again` no longer end the body early or make it
+  unterminated.
+- l2c: in compile-time code a `with` local keeps a string (and a token or a
+  list) as it is, as the Python compiler and l2s do; a string read back from
+  one was a number.
 - stdlib/lambda.sl: a lambda's word is named as gensym made it, which no other
   word has (the `_`s dropped from it made names like `lambda1` that a user's
   own word could already have).

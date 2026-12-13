@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3: a loop whose way back moves values makes the moves before its conditional
+  jump (moves keep the flags) when the way out reads nothing they write: the
+  loop ends in `jne head`, not a jump out and a jump round (150 fewer jumps in
+  l2s).
 - -O3: a byte sign-extended by shifts and compared equal or not with a constant
   in its range, or with another such byte, compares the bytes themselves (l2s's
   character compares: 124 shift pairs down to 39).

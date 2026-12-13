@@ -26416,6 +26416,29 @@ static int ir_emit_flags(IrLower *L, IrBlock *blk, bool fused_cmp) {
     return cc;
 }
 
+/* Whether a branch's edge back to a loop's head can make its moves before
+ * the jump, after the test (moves keep the flags): the loop then ends in
+ * the conditional jump, not a jump round.  They are made on the other way
+ * too, so what they write must hold nothing the other edge's target reads. */
+static bool ir_moves_early_ok(IrLower *L, IrEdge *edge, IrEdge *other) {
+    bool head = L->frame_head >= 0 && L->is_head[edge->target];
+    if (head && !L->frame_at_head) return false;   /* (the frame made on the way changes the flags) */
+    IrBlock *t = &L->b->blocks[edge->target];
+    int at = L->bstart[other->target];
+    for (size_t i = 0; i < edge->args.len; i++) {
+        int p = t->params.data[i], a = edge->args.data[i];
+        if (!ir_has_loc(L, p) || (head && L->frame_defer[i])) continue;
+        if (!ir_is_const(L->b, a, NULL) && (!ir_has_loc(L, a) || L->loc[a] == L->loc[p])) continue;
+        for (int v = 0; v < L->nvals; v++) {
+            if (!ir_has_loc(L, v) || L->loc[v] != L->loc[p]) continue;
+            IntVec *r = &L->ranges[v];
+            for (size_t k = 0; k < r->len; k += 2)
+                if (r->data[k] <= at && r->data[k + 1] >= at) return false;
+        }
+    }
+    return true;
+}
+
 static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     IrBlock *blk = &L->b->blocks[bi];
     int next = L->next[bi];
@@ -26448,6 +26471,15 @@ static void ir_emit_term(IrLower *L, int bi, bool fused_cmp) {
     /* (a way back to a loop's head with nothing to move: the jump taken
      * round the loop is the conditional one) */
     bool el_back = !el_moves && el->target != next && L->bstart[el->target] <= L->bstart[bi];
+    if (el->target == next && th_moves && !th_ret && !el_moves && th->target != next
+        && L->bstart[th->target] <= L->bstart[bi] && ir_moves_early_ok(L, th, el)) {
+        /* the moves, then round the loop or on into what follows */
+        ir_emit_moves(L, th);
+        ir_emitf(L, "    j%s %s", ir_cc[cc], th_label);
+        free(th_label);
+        free(el_label);
+        return;
+    }
     if (th->target == next || (el->target == next && th_moves && !el_moves) || (el_back && th->target != next)) {
         /* fall into then (or jump to it after its moves) */
         char *to = el_moves ? ir_edge_stub(L, el, bi, 1) : str_dup(el_label);

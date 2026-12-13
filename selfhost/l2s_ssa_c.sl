@@ -14418,6 +14418,47 @@ word ir_emit_flags
     end
 end
 
+#ir_moves_early_ok [*, L, edge | other] -> [* | r]
+word ir_moves_early_ok
+    0 0 0 0 0 0 0 0 0
+    with L edge other head t at i p a v r k in
+        head L @ 368 + @ 0 >= if L @ 376 + @ edge @ ci32@ 3 shl + @ 0 != else 0 end !
+        head @ if L @ 400 + @ not else 0 end if
+            0 ret
+        end
+        t L @ @ 32 + @ edge @ ci32@ 352 * + !
+        at L @ 64 + @ other @ ci32@ 3 shl + @ !
+        i 0 !
+        while i @ edge @ 16 + @ u< do
+            p t @ 8 + @ i @ 3 shl + @ !
+            a edge @ 8 + @ i @ 3 shl + @ !
+            L @ p @ ir_has_loc not if 1 else head @ if L @ 408 + @ i @ 3 shl + @ 0 != else 0 end end if
+                i dup @ 1 + ! continue
+            end
+            L @ @ a @ 0 ir_is_const not if L @ a @ ir_has_loc not if 1 else L @ 32 + @ a @ 3 shl + @ L @ 32 + @ p @ 3 shl + @ == end else 0 end if
+                i dup @ 1 + ! continue
+            end
+            v 0 !
+            while v @ L @ 24 + @ < do
+                L @ v @ ir_has_loc not if 1 else L @ 32 + @ v @ 3 shl + @ L @ 32 + @ p @ 3 shl + @ != end if
+                    v dup @ 1 + ! continue
+                end
+                r L @ 96 + @ v @ 24 * + !
+                k 0 !
+                while k @ r @ 8 + @ u< do
+                    r @ @ k @ 3 shl + @ at @ <= if r @ @ k @ 1 + 3 shl + @ at @ >= else 0 end if
+                        0 ret
+                    end
+                    k dup @ 2 + !
+                end
+                v dup @ 1 + !
+            end
+            i dup @ 1 + !
+        end
+        1 ret
+    end
+end
+
 #ir_emit_term [*, L, bi | fused_cmp] -> [*]
 word ir_emit_term
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14455,6 +14496,13 @@ word ir_emit_term
         th_label L @ th @ ci32@ ir_block_label !
         el_label L @ el @ ci32@ ir_block_label !
         el_back el_moves @ not if el @ ci32@ next @ != else 0 end if L @ 64 + @ el @ ci32@ 3 shl + @ L @ 64 + @ bi @ 3 shl + @ <= else 0 end !
+        el @ ci32@ next @ == if th_moves @ 0 != else 0 end if th_ret @ not else 0 end if el_moves @ not else 0 end if th @ ci32@ next @ != else 0 end if L @ 64 + @ th @ ci32@ 3 shl + @ L @ 64 + @ bi @ 3 shl + @ <= else 0 end if L @ th @ el @ ir_moves_early_ok 0 != else 0 end if
+            L @ th @ ir_emit_moves
+            L @ 8 + @ tx-begin "    j" tx-append ir_cc cc @ 3 shl + @ tx-cstr " " tx-append th_label @ tx-cstr tx-string c-emit_line
+            th_label @ c-free
+            el_label @ c-free
+            ret
+        end
         th @ ci32@ next @ == if 1 else el @ ci32@ next @ == if th_moves @ 0 != else 0 end if el_moves @ not else 0 end end if 1 else el_back @ if th @ ci32@ next @ != else 0 end end if
             to el_moves @ if L @ el @ bi @ 1 ir_edge_stub else el_label @ str_dup end !
             L @ 8 + @ tx-begin "    j" tx-append ir_cc ir_invert cc @ 3 shl + @ 3 shl + @ tx-cstr " " tx-append to @ tx-cstr tx-string c-emit_line

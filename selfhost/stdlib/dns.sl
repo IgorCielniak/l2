@@ -192,14 +192,54 @@ word __dns_rdsize
     dup DNS_A == if drop 4 else DNS_AAAA == if 16 else 0 end end
 end
 
+#__dns_lower [* | byte] -> [* | byte]
+# An ASCII capital as its small letter.
+word __dns_lower dup 65 >= over 90 <= and if 32 + end end
+
+#__dns_name_eq [*, a, alen, b | blen] -> [* | flag]
+# Whether the names at a and b are the same, without regard to case.
+word __dns_name_eq
+    with a an b bn in
+        an @ bn @ != if 0 else
+            1 0
+            with ok i in
+                while ok @ i @ an @ < and do
+                    a @ i @ + c@ __dns_lower b @ i @ + c@ __dns_lower != if ok 0 ! end
+                    i i @ 1 + !
+                end
+                ok @
+            end
+        end
+    end
+end
+
 #__dns_scan [*, msg, len, qtype, out | max] -> [* | n]
-# Skips the questions and copies the data of the answers of qtype (class
-# IN) to out, up to max of them: how many, or DNS_E_FORMAT.
+# Copies the data of the answers of qtype (class IN) to out, up to max of
+# them: how many, or DNS_E_FORMAT.  Only answers for the question's name
+# count, or for the name a CNAME answer for it gives (followed in order):
+# records for other names in the answer section are left out.  A question
+# for another type (or class) is DNS_E_ID: not the answer to this query.
 word __dns_scan
-    with m n qtype out max in
-        m @ 4 + __be16@ m @ 6 + __be16@ 12 0 0 qtype @ __dns_rdsize
-        with qd an off cnt err size in
-            qd @ for
+    DNS_NAME_SIZE 2 * alloc
+    with m n qtype out max names in
+        m @ 4 + __be16@ m @ 6 + __be16@ 12 0 0 qtype @ __dns_rdsize 0
+        with qd an off cnt err size curlen in
+            qd @ 0 == if err DNS_E_FORMAT ! end
+            err @ 0 == if
+                m @ n @ off @ names @ dns_name_read
+                dup 0 < if err swap ! drop else
+                    curlen swap !
+                    dup 4 + n @ > if drop err DNS_E_FORMAT ! else
+                        # (a question for another type: not this query's answer)
+                        dup m @ + __be16@ qtype @ != over m @ + 2 + __be16@ 1 != or if
+                            err DNS_E_ID !
+                        end
+                        4 + off swap !
+                    end
+                end
+            end
+            # (the questions after the first; `max` is a local here)
+            qd @ dup 0 > if 1 - end for
                 err @ 0 == if
                     m @ n @ off @ dns_name_skip
                     dup 0 < if err swap ! else
@@ -209,23 +249,32 @@ word __dns_scan
             end
             an @ for
                 err @ 0 == if
-                    m @ n @ off @ dns_name_skip
-                    dup 0 < if err swap ! else
-                        dup 10 + n @ > if drop err DNS_E_FORMAT ! else
-                            dup m @ + __be16@
-                            over m @ + 2 + __be16@
-                            2 pick m @ + 8 + __be16@
-                            with p t c rl in
-                                p @ 10 + rl @ + n @ > if err DNS_E_FORMAT ! else
-                                    t @ qtype @ == c @ 1 == and
-                                    size @ 0 == rl @ size @ == or and
-                                    cnt @ max @ < and if
-                                        size @ 0 > if
-                                            out @ cnt @ size @ * + m @ p @ + 10 + size @ memcpy 2drop
+                    m @ n @ off @ names @ DNS_NAME_SIZE + dns_name_read
+                    dup 0 < if err swap ! drop else
+                        with p ol in
+                            p @ 10 + n @ > if err DNS_E_FORMAT ! else
+                                p @ m @ + __be16@
+                                p @ m @ + 2 + __be16@
+                                p @ m @ + 8 + __be16@
+                                names @ DNS_NAME_SIZE + ol @ names @ curlen @ __dns_name_eq
+                                with t c rl mine in
+                                    p @ 10 + rl @ + n @ > if err DNS_E_FORMAT ! else
+                                        t @ qtype @ == c @ 1 == and mine @ and
+                                        size @ 0 == rl @ size @ == or and
+                                        cnt @ max @ < and if
+                                            size @ 0 > if
+                                                out @ cnt @ size @ * + m @ p @ + 10 + size @ memcpy 2drop
+                                            end
+                                            cnt cnt @ 1 + !
+                                        else
+                                            # (a CNAME for the name: its target is the name now)
+                                            t @ DNS_CNAME == c @ 1 == and mine @ and qtype @ DNS_CNAME != and if
+                                                m @ n @ p @ 10 + names @ dns_name_read
+                                                dup 0 < if err swap ! drop else curlen swap ! drop end
+                                            end
                                         end
-                                        cnt cnt @ 1 + !
+                                        off p @ 10 + rl @ + !
                                     end
-                                    off p @ 10 + rl @ + !
                                 end
                             end
                         end
@@ -234,6 +283,7 @@ word __dns_scan
             end
             err @ if err @ else cnt @ end
         end
+        names @ DNS_NAME_SIZE 2 * free
     end
 end
 
@@ -242,7 +292,9 @@ end
 # copies the data of up to max answers of qtype to out (4 bytes each for
 # DNS_A, 16 for DNS_AAAA; other types are only counted): how many (0 when
 # the name has none), or DNS_E_ID, DNS_E_TRUNCATED, DNS_E_NXDOMAIN,
-# DNS_E_SERVFAIL or DNS_E_FORMAT.
+# DNS_E_SERVFAIL or DNS_E_FORMAT.  Only records for the question's name
+# (or the names its CNAMEs give) are taken, and the question must be for
+# qtype (else DNS_E_ID).
 word dns_answers
     with m n id qtype out max in
         n @ 12 < if DNS_E_FORMAT else
@@ -540,27 +592,6 @@ word __dns_put_ip4
     end
 end
 
-#__dns_lower [* | byte] -> [* | byte]
-# An ASCII capital as its small letter.
-word __dns_lower dup 65 >= over 90 <= and if 32 + end end
-
-#__dns_name_eq [*, a, alen, b | blen] -> [* | flag]
-# Whether the names at a and b are the same, without regard to case.
-word __dns_name_eq
-    with a an b bn in
-        an @ bn @ != if 0 else
-            1 0
-            with ok i in
-                while ok @ i @ an @ < and do
-                    a @ i @ + c@ __dns_lower b @ i @ + c@ __dns_lower != if ok 0 ! end
-                    i i @ 1 + !
-                end
-                ok @
-            end
-        end
-    end
-end
-
 #__dns_hosts_line [*, s, a, le, na, nl, qtype | dest] -> [* | added]
 # One line of hosts text, from a to le (its comment cut): when one of its
 # names is the name, its address (of qtype's family) copied to dest; 1, or 0.
@@ -619,13 +650,17 @@ word dns_hosts_find
 end
 
 #dns_hosts_lookup [*, name_addr, name_len, qtype, out | max] -> [* | n]
-# dns_hosts_find over /etc/hosts (none when it cannot be read).
+# dns_hosts_find over /etc/hosts, all of it (none when it cannot be read).
 word dns_hosts_lookup
-    65536 alloc
-    with na nl qtype out max buf in
-        "/etc/hosts" buf @ 65536 read_file
+    "/etc/hosts" read_file_size
+    dup 0 <= if drop 2drop 2drop drop 0 ret end
+    # (a few bytes more: a file that grew meanwhile is read up to them)
+    4096 + dup alloc
+    dup 0 < if drop drop 2drop 2drop drop 0 ret end
+    with na nl qtype out max size buf in
+        "/etc/hosts" buf @ size @ read_file
         dup 0 > if buf @ swap na @ nl @ qtype @ out @ max @ dns_hosts_find else drop 0 end
-        buf @ 65536 free
+        buf @ size @ free
     end
 end
 

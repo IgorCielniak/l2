@@ -47,8 +47,15 @@ import mem.sl
 const GEN_STACK_SIZE 8192
 const GEN_RSTACK_SIZE 4096
 const GEN_NATIVE_STACK_SIZE 32768
-# The three together, one allocation per generator.
-const GEN_BLOCK_SIZE 45056
+# The three in one allocation per generator, a page no access is allowed to
+# before each (so going past a stack's end faults, not writes into the
+# next): guard, data stack, guard, return stack, guard, native stack.
+const GEN_GUARD_SIZE 4096
+const GEN_BLOCK_SIZE 57344
+
+#__gen_guard [* | addr] -> [*]
+# Makes the page at addr inaccessible (mprotect PROT_NONE).
+word __gen_guard GEN_GUARD_SIZE 0 3 10 syscall drop end
 
 const GEN_NEW 0
 const GEN_RUNNING 1
@@ -60,12 +67,17 @@ const GEN_DONE 3
 word gen_new
     128 alloc GEN_BLOCK_SIZE alloc
     with fn gen base in
+        base @ __gen_guard
+        base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
+        base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + __gen_guard
         gen @ 0 + GEN_NEW !
         gen @ 16 + 0 !
         gen @ 24 + base @ !
         gen @ 40 + fn @ !
-        gen @ 8 + base @ GEN_STACK_SIZE + 8 - !
-        gen @ 48 + base @ GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
+        # (64 bytes kept free above the stack: -O3 code may read a cell or
+        # two past an empty one)
+        gen @ 8 + base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + 64 - !
+        gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
         gen @ 72 + base @ GEN_BLOCK_SIZE + !
         gen @
     end

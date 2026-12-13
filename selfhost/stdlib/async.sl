@@ -49,8 +49,15 @@ import linux.sl
 const ASYNC_STACK_SIZE 8192
 const ASYNC_RSTACK_SIZE 4096
 const ASYNC_NATIVE_STACK_SIZE 32768
-# The three together, one allocation per task.
-const ASYNC_BLOCK_SIZE 45056
+# The three in one allocation per task, a page no access is allowed to
+# before each (so going past a stack's end faults, not writes into the
+# next): guard, data stack, guard, return stack, guard, native stack.
+const ASYNC_GUARD_SIZE 4096
+const ASYNC_BLOCK_SIZE 57344
+
+#__async_guard [* | addr] -> [*]
+# Makes the page at addr inaccessible (mprotect PROT_NONE).
+word __async_guard ASYNC_GUARD_SIZE 0 3 10 syscall drop end
 
 # Task status values
 const TASK_READY 0
@@ -174,11 +181,16 @@ end
 word task_new
     96 alloc ASYNC_BLOCK_SIZE alloc
     with fn task base in
+        base @ __async_guard
+        base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
+        base @ ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + __async_guard
         task @ 24 + base @ !
         task @ 32 + ASYNC_STACK_SIZE !
         task @ 40 + fn @ !
-        task @ 8 + base @ ASYNC_STACK_SIZE + 8 - !
-        task @ 48 + base @ ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
+        # (64 bytes kept free above the stack: -O3 code may read a cell or
+        # two past an empty one)
+        task @ 8 + base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + 64 - !
+        task @ 48 + base @ ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
         task @ 72 + base @ ASYNC_BLOCK_SIZE + !
         task @
     end

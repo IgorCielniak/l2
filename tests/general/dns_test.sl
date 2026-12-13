@@ -349,7 +349,7 @@ word main
     "1234 8180 0001 0003 0000 0000 03777777 076578616d706c65 03636f6d 00 0001 0001 c00c 0005 0001 00000e10 0006 03776562 c010 c02d 0001 0001 00000e10 0004 5db8d822 c02d 0001 0001 00000e10 0004 5db8d823"
     with resp rlen in
         resp @ rlen @ 4660 DNS_A answers drop
-        resp @ rlen @ 4660 DNS_AAAA answers drop
+        resp @ rlen @ 4660 DNS_AAAA answers drop     # a question for A: not this query's
         resp @ rlen @ 4660 DNS_CNAME answers drop
         resp @ rlen @ 4661 DNS_A answers drop
         resp @ 121 4660 DNS_A answers drop
@@ -368,6 +368,8 @@ word main
     "1234 8180" 4660 DNS_A answers drop
     "1234 8180 0001 0001 0000 0000 01 78 00 0001 0001 c00c 0001 0001 00000e10 0004 0102" 4660 DNS_A answers drop
     "1234 8180 0001 0000 0000 0000 41 78 00 0001 0001" 4660 DNS_A answers drop
+    # an A record for another name ("y") is left out; the one for "x" is taken
+    "1234 8180 0001 0002 0000 0000 01 78 00 0001 0001 01 79 00 0001 0001 00000e10 0004 01020304 c00c 0001 0001 00000e10 0004 05060708" 4660 DNS_A answers drop
     # pointer loops and forward pointers
     "1234 8180 0001 0000 0000 0000 c00c" 12 show_name
     "1234 8180 0001 0000 0000 0000 c00e 01 78 00" 12 show_name

@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/dns.sl: only answers for the question's name, or for the names its
+  CNAME answers give, are taken (any A or AAAA record in the answer section
+  was); a response whose question is for another type is DNS_E_ID, not this
+  query's answer. `dns_hosts_lookup` reads all of /etc/hosts (it read the
+  first 64 KiB).
+- stdlib/gen.sl, stdlib/async.sl: a generator's and a task's data, return and
+  native stacks each have an inaccessible page before them, so going past one
+  faults instead of writing over the next stack.
 - `--debug` and `--crash-handler` programs carry `.debug_info`: each word is a
   function named as the word (its -O3 register body and its plain one alike), so
   gdb's `bt` names the words and not internal labels (`L_ir1_0`,

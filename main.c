@@ -28468,12 +28468,21 @@ static const char *const rt_crash_messages[] = {
     "__l2_crash_s_cells: db 32, 99, 101, 108, 108, 115, 10",
     "align 8", NULL};
 
-/* --profile (as the Python compiler's _PROFILE_ROUTINE): l2prof.out (in
- * the working directory) gets the address the program runs at, 8 bytes,
- * every millisecond of its CPU time (SIGPROF from an ITIMER_PROF timer; the
- * handler reads the interrupted rip from its ucontext). */
+/* --profile: l2prof.out (in the working directory) gets a header (the
+ * bytes "L2PROF\0\2", the address the program loaded __l2_install_profiler
+ * at, and the most addresses a sample holds) and then, every millisecond of
+ * the program's CPU time (SIGPROF from an ITIMER_PROF timer), a sample: a
+ * cell with the number of addresses and, above bit 32, why the chain ends
+ * (0: at the program's start or outside its code, 1: at code whose frame is
+ * not known, 2: at the depth limit, 3: off the main thread's stack), then
+ * the address the program runs at (the handler reads rip from its ucontext)
+ * and the return addresses of the words it is in, innermost first.  The
+ * handler finds a return address with __l2_prof_frames, the table of how
+ * far rsp is from it at each point of the code (profile_frame_table). */
 static const char *const rt_profile_routine[] = {
     "__l2_install_profiler:",
+    "    lea rax, [rsp + 256]",
+    "    mov [rel __l2_prof_top], rax",
     "    lea rdi, [rel __l2_prof_path]",
     "    mov rsi, 577",
     "    mov rdx, 420",
@@ -28481,6 +28490,16 @@ static const char *const rt_profile_routine[] = {
     "    syscall",
     "    mov [rel __l2_prof_fd], rax",
     "    sub rsp, 32",
+    "    mov rax, 0x0200464f5250324c",
+    "    mov [rsp], rax",
+    "    lea rax, [rel __l2_install_profiler]",
+    "    mov [rsp + 8], rax",
+    "    mov qword [rsp + 16], 64",
+    "    mov rdi, [rel __l2_prof_fd]",
+    "    mov rsi, rsp",
+    "    mov rdx, 24",
+    "    mov rax, 1",
+    "    syscall",
     "    lea rax, [rel __l2_prof_handler]",
     "    mov [rsp], rax",
     "    mov rax, 0x14000004",
@@ -28508,14 +28527,94 @@ static const char *const rt_profile_routine[] = {
     "__l2_prof_restorer:",
     "    mov rax, 15",
     "    syscall",
+    /* (r8 the address, r9 where its frame is, r10 the address looked up:
+     * a return address less 1, in the call; r11 the main thread's stack's
+     * top, rsi the table, r12 its entries, r13 the code's end, ecx the
+     * addresses, edi why the chain ends) */
     "__l2_prof_handler:",
-    "    push qword [rdx + 168]",
+    "    sub rsp, 528",
+    "    mov r8, [rdx + 168]",
+    "    mov r9, [rdx + 160]",
+    "    mov [rsp + 8], r8",
+    "    mov ecx, 1",
+    "    mov r10, r8",
+    "    mov r11, [rel __l2_prof_top]",
+    "    lea rsi, [rel __l2_prof_frames]",
+    "    mov r12, [rsi]",
+    "    add rsi, 8",
+    "    lea r13, [rel __l2_text_end]",
+    "    mov edi, 3",
+    "    cmp r9, r11",
+    "    jae .write",
+    "    mov rax, r11",
+    "    sub rax, r9",
+    "    cmp rax, 0x4000000",
+    "    jae .write",
+    "    mov edi, 1",
+    "    cmp r10, r13",
+    "    jae .write",
+    "    test r12, r12",
+    "    jz .write",
+    "    cmp r10, [rsi]",
+    "    jb .write",
+    ".frame:",
+    "    xor eax, eax",
+    "    mov rdx, r12",
+    ".search:",
+    "    mov rbx, rdx",
+    "    sub rbx, rax",
+    "    cmp rbx, 1",
+    "    jbe .found",
+    "    lea rbx, [rax + rdx]",
+    "    shr rbx, 1",
+    "    mov rbp, rbx",
+    "    shl rbp, 4",
+    "    cmp r10, [rsi + rbp]",
+    "    jb .below",
+    "    mov rax, rbx",
+    "    jmp .search",
+    ".below:",
+    "    mov rdx, rbx",
+    "    jmp .search",
+    ".found:",
+    "    shl rax, 4",
+    "    mov rax, [rsi + rax + 8]",
+    "    test rax, rax",
+    "    js .stop",
+    "    add r9, rax",
+    "    lea rax, [r9 + 8]",
+    "    mov edi, 3",
+    "    cmp rax, r11",
+    "    ja .write",
+    "    mov edi, 2",
+    "    cmp ecx, 64",
+    "    jae .write",
+    "    mov r8, [r9]",
+    "    mov r9, rax",
+    "    lea r10, [r8 - 1]",
+    "    xor edi, edi",
+    "    cmp r10, r13",
+    "    jae .write",
+    "    cmp r10, [rsi]",
+    "    jb .write",
+    "    mov [rsp + rcx*8 + 8], r8",
+    "    inc ecx",
+    "    mov edi, 1",
+    "    jmp .frame",
+    ".stop:",
+    "    cmp rax, -2",
+    "    jne .write",
+    "    xor edi, edi",
+    ".write:",
+    "    shl rdi, 32",
+    "    or rdi, rcx",
+    "    mov [rsp], rdi",
+    "    lea rdx, [rcx*8 + 8]",
     "    mov rdi, [rel __l2_prof_fd]",
     "    mov rsi, rsp",
-    "    mov rdx, 8",
     "    mov rax, 1",
     "    syscall",
-    "    add rsp, 8",
+    "    add rsp, 528",
     "    ret",
     "__l2_prof_path:",
     "    db \"l2prof.out\", 0",
@@ -28554,6 +28653,478 @@ static void emit_runtime_checks_routines(Emission *emission) {
         for (size_t i = 0; routine3[i]; i++) VEC_PUSH(&emission->text, str_dup(routine3[i]));
     }
     VEC_PUSH(&emission->text, str_dup("__l2_text_end:"));
+}
+
+/* ---- --profile's frame table ----
+ *
+ * How far rsp is below the return address at each point of the program's
+ * code, read from the text as emitted (so the same for every level's code,
+ * :asm bodies and the runtime's routines).  A word's label (w_ or wr_, a
+ * global one, any label a call names) is reached with the return address
+ * at [rsp]; push and pop, and add, sub and lea of rsp by a constant, move
+ * it; a jump carries the distance to its label, as does an indirect jump
+ * to the labels of the table after it (a match's).  A label reached with
+ * two distances, or rsp set any other way, leaves it unknown (-1): the
+ * profiler's walk stops there.  mov REG, rsp ... mov rsp, REG (around a C
+ * call, which aligns rsp) brings it back while REG is kept.  _start's code
+ * is the root (-2).  Each point where the distance changes gets a label
+ * (..@l2pf_N, which leaves nasm's local labels to the label before it),
+ * and __l2_prof_frames lists them in the code's order: their count, then
+ * (address, distance) pairs. */
+
+enum { PF_NONE = -3, PF_ROOT = -2, PF_UNKNOWN = -1 };
+enum { PFK_LABEL, PFK_DATA, PFK_INSN, PFK_CALL, PFK_JMP, PFK_JCC, PFK_RET };
+
+typedef struct {
+    unsigned char kind;
+    bool unknown;           /* rsp set in a way not followed */
+    bool keeps;             /* a call of a C function (it keeps rbx, rbp, r12-r15) */
+    signed char save;       /* mov REG, rsp: REG */
+    signed char restore;    /* mov rsp, REG: REG */
+    unsigned kills;         /* the registers it writes (a mask) */
+    int64_t delta;          /* the bytes it pushes (pops: negative) */
+    int name;               /* a label's, a jump's or call's target's id (-1: none, an indirect one) */
+    int first, count;       /* a data line's labels (in data_names) */
+    size_t line;
+} PfItem;
+
+typedef struct {
+    PfItem *data;
+    size_t len, cap;
+} PfItemVec;
+
+static bool pf_ident_start(char c) { return isalpha((unsigned char)c) || (c && strchr("_.?@$", c)); }
+static bool pf_ident_char(char c) { return isalnum((unsigned char)c) || (c && strchr("_$#@~.?", c)); }
+
+/* The general register s names (0-15, in any width; ah is rax's), else -1. */
+static int pf_register(const char *s) {
+    static const char *const names[16][5] = {
+        {"rax", "eax", "ax", "al", "ah"}, {"rcx", "ecx", "cx", "cl", "ch"}, {"rdx", "edx", "dx", "dl", "dh"},
+        {"rbx", "ebx", "bx", "bl", "bh"}, {"rsp", "esp", "sp", "spl", ""}, {"rbp", "ebp", "bp", "bpl", ""},
+        {"rsi", "esi", "si", "sil", ""}, {"rdi", "edi", "di", "dil", ""}, {"r8", "r8d", "r8w", "r8b", ""},
+        {"r9", "r9d", "r9w", "r9b", ""}, {"r10", "r10d", "r10w", "r10b", ""}, {"r11", "r11d", "r11w", "r11b", ""},
+        {"r12", "r12d", "r12w", "r12b", ""}, {"r13", "r13d", "r13w", "r13b", ""},
+        {"r14", "r14d", "r14w", "r14b", ""}, {"r15", "r15d", "r15w", "r15b", ""}};
+    if (!*s) return -1;
+    for (int r = 0; r < 16; r++)
+        for (int w = 0; w < 5; w++)
+            if (names[r][w][0] && !strcasecmp(s, names[r][w])) return r;
+    return -1;
+}
+
+static bool asm_int(const char *text, int64_t *out);
+
+/* The id of a label's name (qualified as nasm's: .local is the last
+ * non-local label's). */
+static int pf_name(StrMap *ids, StrVec *names, const char *text, size_t n, const char *scope) {
+    char *name = text[0] == '.' && n > 1 && text[1] != '.' ? str_printf("%s%.*s", scope, (int)n, text)
+                                                          : ct_strndup(text, n);
+    void *slot = strmap_get(ids, name);
+    if (slot) {
+        free(name);
+        return (int)(intptr_t)slot - 1;
+    }
+    VEC_PUSH(names, name);
+    strmap_set(ids, name, (void *)(intptr_t)names->len);
+    return (int)names->len - 1;
+}
+
+/* A jump's or call's target: its label's id, or -1 (a register or memory);
+ * external: named `wrt ..plt` or `wrt ..got` (a C function). */
+static int pf_target(StrMap *ids, StrVec *names, const char *op, const char *scope, bool *external) {
+    *external = strstr(op, " wrt ") != NULL;
+    static const char *const words[] = {"short ", "near ", "qword ", "far "};
+    for (size_t k = 0; k < sizeof words / sizeof words[0]; k++)
+        if (!strncmp(op, words[k], strlen(words[k]))) op += strlen(words[k]);
+    while (*op == ' ') op++;
+    if (*op == '$') op++;
+    size_t n = 0;
+    while (pf_ident_char(op[n])) n++;
+    if (!n || !pf_ident_start(op[0])) return -1;
+    char *word = ct_strndup(op, n);
+    bool reg = pf_register(word) >= 0;
+    free(word);
+    return reg ? -1 : pf_name(ids, names, op, n, scope);
+}
+
+static bool pf_is(const char *mnemonic, const char *const *set) {
+    for (; *set; set++)
+        if (!strcmp(mnemonic, *set)) return true;
+    return false;
+}
+
+typedef struct {
+    PfItemVec items;
+    StrMap ids, globals, externs;
+    StrVec names;           /* the labels, by id */
+    IntVec data_names;
+    char *scope;            /* the last non-local label */
+    bool in_text;
+    int64_t rax;            /* the constant in rax (-1: none known) */
+} PfParse;
+
+/* The items of one line of the text: its labels, then its instruction (or
+ * a data line's labels). */
+static void pf_parse_line(PfParse *pp, const char *line, size_t index) {
+    /* the code: no comment, no blanks around it */
+    size_t n = strlen(line), end = n;
+    char quote = 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = line[i];
+        if (quote) {
+            if (c == quote) quote = 0;
+        } else if (c == '"' || c == '\'' || c == '`') {
+            quote = c;
+        } else if (c == ';') {
+            end = i;
+            break;
+        }
+    }
+    size_t start = 0;
+    while (start < end && isspace((unsigned char)line[start])) start++;
+    while (end > start && isspace((unsigned char)line[end - 1])) end--;
+    char *code = ct_strndup(line + start, end - start);
+    char *at = code;
+    PfItem item;
+    for (;;) {
+        memset(&item, 0, sizeof item);
+        item.save = item.restore = -1;
+        item.name = -1;
+        item.line = index;
+        size_t k = 0;
+        if (pf_ident_start(at[0])) {
+            while (pf_ident_char(at[k])) k++;
+        }
+        if (!k || at[k] != ':') break;
+        if (pp->in_text) {
+            item.kind = PFK_LABEL;
+            item.name = at[0] == '$' ? pf_name(&pp->ids, &pp->names, at + 1, k - 1, pp->scope)
+                                     : pf_name(&pp->ids, &pp->names, at, k, pp->scope);
+            VEC_PUSH(&pp->items, item);
+        }
+        if (at[0] != '.') {
+            free(pp->scope);
+            pp->scope = ct_strndup(at, k);
+        }
+        pp->rax = -1;
+        at += k + 1;
+        while (isspace((unsigned char)*at)) at++;
+    }
+    /* the mnemonic (in lower case) and the operands */
+    size_t k = 0;
+    while (at[k] && !isspace((unsigned char)at[k])) k++;
+    char *mnemonic = ct_strndup(at, k);
+    for (char *p = mnemonic; *p; p++) *p = (char)tolower((unsigned char)*p);
+    const char *ops = at + k;
+    while (isspace((unsigned char)*ops)) ops++;
+    static const char *const data[] = {"db", "dw", "dd", "dq", "dt", "do", "dy", "dz", "resb", "resw", "resd", "resq",
+                                       "rest", "reso", "resy", "resz", "incbin", NULL};
+    static const char *const skip[] = {"align", "alignb", "default", "bits", "cpu", "%define", "%xdefine", "%assign",
+                                       "%undef", "%line", "static", "common", NULL};
+    static const char *const reads[] = {"cmp", "test", "bt", "push", "pushq", NULL};
+    static const char *const rets[] = {"ret", "retn", "retq", "retf", "iret", "iretq", "sysret", "sysretq", NULL};
+    if (!*mnemonic || pf_is(mnemonic, skip) || mnemonic[0] == '[' || !strncmp(ops, "equ ", 4)) {
+    } else if (!strcmp(mnemonic, "section") || !strcmp(mnemonic, "segment")) {
+        pp->in_text = !strncmp(ops, ".text", 5) && (!ops[5] || isspace((unsigned char)ops[5]));
+    } else if (!strcmp(mnemonic, "global") || !strcmp(mnemonic, "extern")) {
+        for (const char *p = ops; *p;) {
+            while (*p == ' ' || *p == ',') p++;
+            size_t m = 0;
+            while (pf_ident_char(p[m])) m++;
+            if (!m) break;
+            char *name = ct_strndup(p, m);
+            strmap_set(mnemonic[0] == 'g' ? &pp->globals : &pp->externs, name, (void *)1);
+            free(name);
+            p += m;
+            while (*p && *p != ',') p++;
+        }
+    } else if (!pp->in_text) {
+    } else if (pf_is(mnemonic, data)) {
+        /* (the labels a dd or dq names: a jump table's) */
+        item.kind = PFK_DATA;
+        item.first = (int)pp->data_names.len;
+        if (!strcmp(mnemonic, "dd") || !strcmp(mnemonic, "dq")) {
+            for (const char *p = ops; *p;) {
+                if (*p == '"' || *p == '\'' || *p == '`') {
+                    char q = *p++;
+                    while (*p && *p != q) p++;
+                    if (*p) p++;
+                } else if (pf_ident_start(*p) && *p != '$') {
+                    size_t m = 0;
+                    while (pf_ident_char(p[m])) m++;
+                    VEC_PUSH(&pp->data_names, pf_name(&pp->ids, &pp->names, p, m, pp->scope));
+                    p += m;
+                } else if (isalnum((unsigned char)*p)) {
+                    while (pf_ident_char(*p)) p++;
+                } else {
+                    p++;
+                }
+            }
+        }
+        item.count = (int)pp->data_names.len - item.first;
+        VEC_PUSH(&pp->items, item);
+    } else if (mnemonic[0] == '%' || !strcmp(mnemonic, "times")) {
+        /* (nasm's preprocessor, or an instruction repeated) */
+        item.kind = PFK_INSN;
+        item.unknown = mnemonic[0] == '%' || strstr(ops, "push") || strstr(ops, "pop") || strstr(ops, "rsp");
+        if (item.unknown) VEC_PUSH(&pp->items, item);
+    } else {
+        /* the first two operands */
+        char *op1 = str_dup(ops), *op2 = NULL;
+        int depth = 0;
+        for (char *p = op1; *p; p++) {
+            if (*p == '[') depth++;
+            else if (*p == ']') depth--;
+            else if (*p == ',' && !depth) {
+                *p = 0;
+                op2 = p + 1;
+                break;
+            }
+        }
+        for (char *p = op1 + strlen(op1); p > op1 && isspace((unsigned char)p[-1]);) *--p = 0;
+        while (op2 && isspace((unsigned char)*op2)) op2++;
+        if (op2) {
+            char *comma = strchr(op2, ',');
+            if (comma) *comma = 0;
+            for (char *p = op2 + strlen(op2); p > op2 && isspace((unsigned char)p[-1]);) *--p = 0;
+        }
+        int r1 = pf_register(op1), r2 = op2 ? pf_register(op2) : -1;
+        int64_t number = 0;
+        item.kind = PFK_INSN;
+        if (pf_is(mnemonic, rets)) {
+            item.kind = PFK_RET;
+        } else if (mnemonic[0] == 'j' || !strncmp(mnemonic, "loop", 4)) {
+            bool external;
+            item.kind = !strcmp(mnemonic, "jmp") ? PFK_JMP : PFK_JCC;
+            item.name = pf_target(&pp->ids, &pp->names, ops, pp->scope, &external);
+        } else if (!strcmp(mnemonic, "call")) {
+            item.kind = PFK_CALL;
+            item.name = pf_target(&pp->ids, &pp->names, ops, pp->scope, &item.keeps);
+            pp->rax = -1;
+        } else if (!strcmp(mnemonic, "syscall")) {
+            /* (exit and exit_group do not return) */
+            if (pp->rax == 60 || pp->rax == 231) item.kind = PFK_RET;
+            pp->rax = -1;
+        } else if (!strcmp(mnemonic, "push") || !strcmp(mnemonic, "pushq") || !strcmp(mnemonic, "pushfq")
+                   || !strcmp(mnemonic, "pushf")) {
+            item.delta = 8;
+            if (!strncmp(op1, "word", 4)) item.unknown = true;
+        } else if (!strcmp(mnemonic, "pop") || !strcmp(mnemonic, "popq") || !strcmp(mnemonic, "popfq")
+                   || !strcmp(mnemonic, "popf")) {
+            item.delta = -8;
+            if (r1 == 4) item.unknown = true;
+            else if (r1 >= 0) item.kills = 1u << r1;
+        } else if (!strcmp(mnemonic, "leave") || !strcmp(mnemonic, "enter")) {
+            item.unknown = true;
+        } else if (!strcmp(mnemonic, "xchg")) {
+            if (r1 == 4 || r2 == 4) item.unknown = true;
+            if (r1 >= 0) item.kills |= 1u << r1;
+            if (r2 >= 0) item.kills |= 1u << r2;
+        } else if (!strcmp(mnemonic, "cpuid")) {
+            item.kills = 0xf;
+        } else if (r1 == 4) {
+            if (pf_is(mnemonic, reads)) {
+            } else if ((!strcmp(mnemonic, "sub") || !strcmp(mnemonic, "add")) && op2 && asm_int(op2, &number)) {
+                item.delta = mnemonic[0] == 's' ? number : -number;
+            } else if (!strcmp(mnemonic, "lea") && op2 && !strncmp(op2, "[rsp", 4)) {
+                /* lea rsp, [rsp + N] */
+                char inner[64];
+                size_t m = 0;
+                for (const char *p = op2 + 4; *p && *p != ']' && m + 1 < sizeof inner; p++)
+                    if (!isspace((unsigned char)*p)) inner[m++] = *p;
+                inner[m] = 0;
+                if (m && asm_int(inner, &number)) item.delta = -number;
+                else if (m) item.unknown = true;
+            } else if (!strcmp(mnemonic, "mov") && r2 >= 0 && op2[0] == 'r') {
+                item.restore = (signed char)r2;
+            } else {
+                item.unknown = true;
+            }
+        } else {
+            if (r1 >= 0 && !pf_is(mnemonic, reads)) item.kills = 1u << r1;
+            if (!strcmp(mnemonic, "mov") && r2 == 4 && op1[0] == 'r' && r1 >= 0) item.save = (signed char)r1;
+        }
+        if (item.kills & 1)
+            pp->rax = !strcmp(mnemonic, "mov") && r1 == 0 && op2 && asm_int(op2, &number) ? number : -1;
+        VEC_PUSH(&pp->items, item);
+        free(op1);
+    }
+    free(mnemonic);
+    free(code);
+}
+
+static int64_t pf_merge(int64_t a, int64_t b) {
+    if (a == PF_NONE) return b;
+    if (b == PF_NONE || a == b) return a;
+    return PF_UNKNOWN;
+}
+
+/* at[id] merged with value; true when it changed. */
+static bool pf_reach(int64_t *at, int id, int64_t value) {
+    int64_t v = pf_merge(at[id], value);
+    if (v == at[id]) return false;
+    at[id] = v;
+    return true;
+}
+
+/* One pass over the items: the distances at the labels (at, by id) from
+ * the jumps and the code before them; true when one changed.  With
+ * states, each item's distance before it. */
+static bool pf_pass(PfParse *pp, int64_t *at, const unsigned char *entry, int64_t *states) {
+    bool changed = false;
+    int64_t cur = PF_NONE, indirect = PF_NONE, saved[16];
+    for (int r = 0; r < 16; r++) saved[r] = PF_NONE;
+    for (size_t i = 0; i < pp->items.len; i++) {
+        PfItem *it = &pp->items.data[i];
+        if (states) states[i] = cur;
+        switch (it->kind) {
+        case PFK_LABEL:
+            if (entry[it->name] == 2) {
+                changed |= at[it->name] != PF_ROOT;
+                at[it->name] = PF_ROOT;
+            } else {
+                changed |= pf_reach(at, it->name, cur);
+                if (entry[it->name] == 1) changed |= pf_reach(at, it->name, 0);
+            }
+            cur = at[it->name];
+            for (int r = 0; r < 16; r++) saved[r] = PF_NONE;
+            break;
+        case PFK_DATA:
+            /* (code does not run into data: what follows a call that does not
+             * return, a check's failure's, is the name it reports) */
+            for (int k = 0; k < it->count && indirect != PF_NONE; k++)
+                changed |= pf_reach(at, pp->data_names.data[it->first + k], indirect);
+            cur = PF_NONE;
+            break;
+        case PFK_INSN:
+            if (cur == PF_NONE || cur == PF_ROOT) break;
+            for (int r = 0; r < 16; r++)
+                if (it->kills & (1u << r)) saved[r] = PF_NONE;
+            if (it->unknown) {
+                cur = PF_UNKNOWN;
+            } else if (it->restore >= 0) {
+                cur = saved[it->restore] >= 0 ? saved[it->restore] : PF_UNKNOWN;
+            } else if (cur >= 0) {
+                cur += it->delta;
+                if (cur < 0) cur = PF_UNKNOWN;
+            }
+            if (it->save >= 0) saved[it->save] = cur;
+            break;
+        case PFK_CALL:
+            if (!it->keeps)
+                for (int r = 0; r < 16; r++) saved[r] = PF_NONE;
+            break;
+        case PFK_JMP:
+        case PFK_JCC:
+            if (cur != PF_NONE) {
+                if (it->name >= 0) changed |= pf_reach(at, it->name, cur);
+                else indirect = cur;
+            }
+            if (it->kind == PFK_JMP) cur = PF_NONE;
+            break;
+        case PFK_RET:
+            cur = PF_NONE;
+            break;
+        default:
+            break;
+        }
+    }
+    return changed;
+}
+
+/* The text with the frame table's labels, and the table in the data. */
+static void profile_frame_table(Emission *emission) {
+    StrVec lines;
+    VEC_INIT(&lines);
+    for (size_t i = 0; i < emission->text.len; i++) {
+        char *text = emission->text.data[i];
+        if (!strchr(text, '\n')) {
+            VEC_PUSH(&lines, text);
+            continue;
+        }
+        for (char *p = text;;) {
+            char *nl = strchr(p, '\n');
+            if (!nl) {
+                if (*p) VEC_PUSH(&lines, str_dup(p));
+                break;
+            }
+            VEC_PUSH(&lines, ct_strndup(p, (size_t)(nl - p)));
+            p = nl + 1;
+        }
+        free(text);
+    }
+    PfParse pp;
+    memset(&pp, 0, sizeof pp);
+    strmap_init(&pp.ids);
+    strmap_init(&pp.globals);
+    strmap_init(&pp.externs);
+    pp.scope = str_dup("");
+    pp.in_text = true;
+    pp.rax = -1;
+    for (size_t i = 0; i < lines.len; i++) pf_parse_line(&pp, lines.data[i], i);
+    /* the labels words are called at (1: a word's, not one of nasm's local
+     * labels in it, w_NAME.x), and the root (2) */
+    unsigned char *entry = (unsigned char *)calloc(pp.names.len + 1, 1);
+    int64_t *at = (int64_t *)xmalloc((pp.names.len + 1) * sizeof(int64_t));
+    for (size_t i = 0; i < pp.names.len; i++) {
+        const char *name = pp.names.data[i];
+        at[i] = PF_NONE;
+        if (!strcmp(name, "_start")) entry[i] = 2;
+        else if (((!strncmp(name, "w_", 2) || !strncmp(name, "wr_", 3)) && !strchr(name, '.'))
+                 || strmap_has(&pp.globals, name))
+            entry[i] = 1;
+    }
+    for (size_t i = 0; i < pp.items.len; i++) {
+        PfItem *it = &pp.items.data[i];
+        if (it->kind != PFK_CALL || it->name < 0) continue;
+        if (!entry[it->name]) entry[it->name] = 1;
+        if (strmap_has(&pp.externs, pp.names.data[it->name])) it->keeps = true;
+    }
+    while (pf_pass(&pp, at, entry, NULL)) {
+    }
+    int64_t *states = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
+    pf_pass(&pp, at, entry, states);
+    /* a label before each line where the distance changes */
+    StrVec text;
+    VEC_INIT(&text);
+    VEC_PUSH(&emission->data, str_dup("align 8"));
+    VEC_PUSH(&emission->data, str_dup("__l2_prof_frames:"));
+    size_t count_at = emission->data.len;
+    VEC_PUSH(&emission->data, NULL);
+    size_t count = 0, next = 0;
+    int64_t last = PF_NONE;
+    for (size_t i = 0; i < lines.len; i++) {
+        int64_t state = PF_NONE;
+        bool code = false;
+        for (; next < pp.items.len && pp.items.data[next].line == i; next++) {
+            if (!code && pp.items.data[next].kind >= PFK_INSN) {
+                code = true;
+                state = states[next] == PF_NONE ? PF_UNKNOWN : states[next];
+            }
+        }
+        if (code && state != last) {
+            VEC_PUSH(&text, str_printf("..@l2pf_%zu:", count));
+            VEC_PUSH(&emission->data, str_printf("    dq ..@l2pf_%zu, %lld", count, (long long)state));
+            count++;
+            last = state;
+        }
+        VEC_PUSH(&text, lines.data[i]);
+    }
+    emission->data.data[count_at] = str_printf("    dq %zu", count);
+    VEC_FREE(&lines);
+    VEC_FREE(&emission->text);
+    emission->text = text;
+    free(states);
+    free(at);
+    free(entry);
+    free(pp.scope);
+    for (size_t i = 0; i < pp.names.len; i++) free(pp.names.data[i]);
+    VEC_FREE(&pp.names);
+    VEC_FREE(&pp.data_names);
+    VEC_FREE(&pp.items);
+    strmap_free_keys(&pp.ids);
+    strmap_free_keys(&pp.globals);
+    strmap_free_keys(&pp.externs);
 }
 
 static char *rt_db_text(const char *text) {
@@ -31876,6 +32447,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     }
     if (!emit_library_mode && emit_profile) {
         VEC_PUSH(&emission.bss, str_dup("__l2_prof_fd: resq 1"));
+        VEC_PUSH(&emission.bss, str_dup("__l2_prof_top: resq 1"));
     }
     if (!emit_library_mode && emit_coverage) {
         VEC_PUSH(&emission.bss, str_dup("alignb 4096"));
@@ -31894,6 +32466,7 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     }
     if (!emit_library_mode && reach && !emit_word_table) drop_unused_words(&emission.text, &blocks, &emission.data);
     if (!emit_library_mode && emit_crash_handler) emit_crash_handler_data(&emission, &blocks, user_start);
+    if (!emit_library_mode && emit_profile) profile_frame_table(&emission);
     VEC_FREE(&blocks);
     g_in_emission = false;
     return emission;
@@ -33202,8 +33775,10 @@ static pid_t np_spawn(char *const argv[], const char *cwd, const char *out) {
 /* asm_text assembled in parallel parts into obj_path; false when it is not
  * split (small, or not safely splittable) or anything about the parallel
  * run differs from a clean assembly (the caller then runs nasm on the whole
- * file). */
+ * file).  Not with --profile: its frame table lists the code in the order
+ * written, which the parts' join would change. */
 static bool run_nasm_parallel(const char *asm_path, const char *obj_path, const char *asm_text) {
+    if (emit_profile) return false;
     const char *mode_env = getenv("L2_NASM_PARALLEL");
     char *mode = np_code_of(mode_env ? mode_env : "", 0, mode_env ? strlen(mode_env) : 0);
     np_lower(mode);

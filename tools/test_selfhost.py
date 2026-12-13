@@ -1004,9 +1004,10 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertEqual((actual.stderr, actual.returncode), (expected.stderr, expected.returncode))
 
     def test_profile(self) -> None:
-        """--profile: the program samples where it runs to l2prof.out, and
-        tools/l2prof.py names the words (l2s's branch labels are skipped as
-        l2c's are); --hot-words FILE is read as l2c reads it."""
+        """--profile: the program samples where it runs, and the words it was
+        called from, to l2prof.out, and tools/l2prof.py names the words and
+        their callers (l2s's branch labels are skipped as l2c's are);
+        --hot-words FILE is read as l2c reads it."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         stage1 = str(self.boot.stage1)
@@ -1023,6 +1024,12 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
         self.assertTrue(rows)
         self.assertEqual(rows[0][2], "spin")
         self.assertFalse([row for row in rows if row[2].startswith("L")])
+        # (each sample with the words it was called from, walked with l2s's
+        # frame table)
+        callers = subprocess.run([sys.executable, str(ROOT / "tools" / "l2prof.py"), str(tmp / "busy"),
+                                  str(tmp / "l2prof.out"), "--callers", "spin"], capture_output=True, text=True).stdout
+        self.assertIn("with their whole call chain", report.splitlines()[0])
+        self.assertEqual(callers.split("callers of spin", 1)[1].splitlines()[2].split()[3], "main", callers)
         (tmp / "hot.txt").write_text("# hot\nspin\n")
         for words in ("hot.txt", "missing.txt"):
             with self.subTest(words=words):

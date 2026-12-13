@@ -35508,7 +35508,7 @@ word put-check-routines
         opt-sg @ if rt-crash-install-guarded else rt-crash-install-plain end
         rt-crash-handler
     end
-    opt-sg @ opt-ch @ or opt-ds @ or if
+    opt-sg @ opt-ch @ or opt-ds @ or opt-prof @ or if
         "__l2_text_end:" say
     end
 end
@@ -35534,10 +35534,14 @@ word put-start-checks
 end
 
 #put-profile-routine [*] -> [*]
-# --profile's start: l2prof.out gets the address the program runs at
-# (8 bytes) each millisecond of its CPU time (a SIGPROF timer), as l2c's.
+# --profile's routines, as l2c's: each millisecond of the program's CPU time
+# (a SIGPROF timer) l2prof.out gets the address it runs at and those of the
+# words it was called from, read through the frame table (see
+# profile-frames).
 word put-profile-routine
     "__l2_install_profiler:" say
+    "    lea rax, [rsp + 256]" say
+    "    mov [rel __l2_prof_top], rax" say
     "    lea rdi, [rel __l2_prof_path]" say
     "    mov rsi, 577" say
     "    mov rdx, 420" say
@@ -35545,6 +35549,16 @@ word put-profile-routine
     "    syscall" say
     "    mov [rel __l2_prof_fd], rax" say
     "    sub rsp, 32" say
+    "    mov rax, 0x0200464f5250324c" say
+    "    mov [rsp], rax" say
+    "    lea rax, [rel __l2_install_profiler]" say
+    "    mov [rsp + 8], rax" say
+    "    mov qword [rsp + 16], 64" say
+    "    mov rdi, [rel __l2_prof_fd]" say
+    "    mov rsi, rsp" say
+    "    mov rdx, 24" say
+    "    mov rax, 1" say
+    "    syscall" say
     "    lea rax, [rel __l2_prof_handler]" say
     "    mov [rsp], rax" say
     "    mov rax, 0x14000004" say
@@ -35573,13 +35587,89 @@ word put-profile-routine
     "    mov rax, 15" say
     "    syscall" say
     "__l2_prof_handler:" say
-    "    push qword [rdx + 168]" say
+    "    sub rsp, 528" say
+    "    mov r8, [rdx + 168]" say
+    "    mov r9, [rdx + 160]" say
+    "    mov [rsp + 8], r8" say
+    "    mov ecx, 1" say
+    "    mov r10, r8" say
+    "    mov r11, [rel __l2_prof_top]" say
+    "    lea rsi, [rel __l2_prof_frames]" say
+    "    mov r12, [rsi]" say
+    "    add rsi, 8" say
+    "    lea r13, [rel __l2_text_end]" say
+    "    mov edi, 3" say
+    "    cmp r9, r11" say
+    "    jae .write" say
+    "    mov rax, r11" say
+    "    sub rax, r9" say
+    "    cmp rax, 0x4000000" say
+    "    jae .write" say
+    "    mov edi, 1" say
+    "    cmp r10, r13" say
+    "    jae .write" say
+    "    test r12, r12" say
+    "    jz .write" say
+    "    cmp r10, [rsi]" say
+    "    jb .write" say
+    ".frame:" say
+    "    xor eax, eax" say
+    "    mov rdx, r12" say
+    ".search:" say
+    "    mov rbx, rdx" say
+    "    sub rbx, rax" say
+    "    cmp rbx, 1" say
+    "    jbe .found" say
+    "    lea rbx, [rax + rdx]" say
+    "    shr rbx, 1" say
+    "    mov rbp, rbx" say
+    "    shl rbp, 4" say
+    "    cmp r10, [rsi + rbp]" say
+    "    jb .below" say
+    "    mov rax, rbx" say
+    "    jmp .search" say
+    ".below:" say
+    "    mov rdx, rbx" say
+    "    jmp .search" say
+    ".found:" say
+    "    shl rax, 4" say
+    "    mov rax, [rsi + rax + 8]" say
+    "    test rax, rax" say
+    "    js .stop" say
+    "    add r9, rax" say
+    "    lea rax, [r9 + 8]" say
+    "    mov edi, 3" say
+    "    cmp rax, r11" say
+    "    ja .write" say
+    "    mov edi, 2" say
+    "    cmp ecx, 64" say
+    "    jae .write" say
+    "    mov r8, [r9]" say
+    "    mov r9, rax" say
+    "    lea r10, [r8 - 1]" say
+    "    xor edi, edi" say
+    "    cmp r10, r13" say
+    "    jae .write" say
+    "    cmp r10, [rsi]" say
+    "    jb .write" say
+    "    mov [rsp + rcx*8 + 8], r8" say
+    "    inc ecx" say
+    "    mov edi, 1" say
+    "    jmp .frame" say
+    ".stop:" say
+    "    cmp rax, -2" say
+    "    jne .write" say
+    "    xor edi, edi" say
+    ".write:" say
+    "    shl rdi, 32" say
+    "    or rdi, rcx" say
+    "    mov [rsp], rdi" say
+    "    lea rdx, [rcx*8 + 8]" say
     "    mov rdi, [rel __l2_prof_fd]" say
     "    mov rsi, rsp" say
-    "    mov rdx, 8" say
     "    mov rax, 1" say
     "    syscall" say
-    "    add rsp, 8" say
+    "    add rsp, 528" say
     "    ret" say
     "__l2_prof_path:" say
     "    db \"l2prof.out\", 0" say
@@ -47961,6 +48051,7 @@ word epilogue
     end
     opt-prof @ opt-lib @ not and if
         "__l2_prof_fd: resq 1" say
+        "__l2_prof_top: resq 1" say
     end
     opt-cov @ opt-lib @ not and if
         "alignb 4096" say
@@ -59676,6 +59767,709 @@ word info-line
     end
 end
 
+# ---- --profile's frame table (as l2c's profile_frame_table) --------------
+#
+# How far rsp is below the return address at each point of the program's
+# code, read from the assembly as written: a word's label (w_ or wr_, a
+# global one, any label a call names) is reached with the return address at
+# [rsp]; push and pop, and add, sub and lea of rsp by a constant, move it; a
+# jump carries the distance to its label, as does an indirect jump to the
+# labels of the table after it (a match's).  A label reached with two
+# distances, or rsp set any other way, leaves it unknown (-1): the
+# profiler's walk stops there.  mov REG, rsp ... mov rsp, REG (around a C
+# call, which aligns rsp) brings it back while REG is kept.  _start's code
+# is the root (-2).  Each point where the distance changes gets a label
+# (..@l2pf_N, which leaves nasm's local labels to the label before it), and
+# __l2_prof_frames lists them in the code's order: their count, then
+# (address, distance) pairs.
+#
+# The lines' items, 56 bytes each: kind (0 a label, 1 data, 2 an
+# instruction, 3 a call, 4 a jmp, 5 another jump, 6 a return), flags (1 rsp
+# set in a way not followed, 2 a call of a C function, which keeps rbx, rbp
+# and r12-r15; the register of mov REG, rsp plus 1 << 8, of mov rsp, REG plus
+# 1 << 16; the registers written << 32), the bytes pushed, the name (a
+# label's, a jump's or a call's target's id; -1 none: an indirect one), the
+# first of a data line's names (in pf-dnames) and their count, the line.
+# The names, 32 bytes each: where the name is in pf-ntext, its length, its
+# hash, flags (1 global, 2 extern).
+
+inline :asm pf-items { lea rax, [rel l2s_vars + 0x1f40]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the items (a buffer: addr, length, capacity)
+inline :asm pf-names { lea rax, [rel l2s_vars + 0x1f58]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the names, by id (a buffer)
+inline :asm pf-ntext { lea rax, [rel l2s_vars + 0x1f70]
+    sub r12, 8
+    mov [r12], rax
+} ;       # their text (a buffer)
+inline :asm pf-dnames { lea rax, [rel l2s_vars + 0x1f88]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the names data lines give (a buffer of ids)
+inline :asm pf-hash { lea rax, [rel l2s_vars + 0x1fa0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the names' hash table (id + 1, 0: free)
+inline :asm pf-hmask { lea rax, [rel l2s_vars + 0x1fa8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm pf-scope-a { lea rax, [rel l2s_vars + 0x1fb0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the last non-local label
+inline :asm pf-scope-n { lea rax, [rel l2s_vars + 0x1fb8]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm pf-intext { lea rax, [rel l2s_vars + 0x1fc0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the lines are in .text
+inline :asm pf-rax { lea rax, [rel l2s_vars + 0x1fc8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the constant in rax (-1: none known)
+inline :asm pf-line { lea rax, [rel l2s_vars + 0x1fd0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the line read
+inline :asm pf-tab { lea rax, [rel l2s_vars + 0x1fd8]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the mnemonics and directives it tells apart (see pf-class)
+inline :asm pf-saved { lea rax, [rel l2s_vars + 0x1fe0]
+    sub r12, 8
+    mov [r12], rax
+} ;       # 16 cells: the distance each register keeps (mov REG, rsp)
+
+#pf-init [*] -> [*]
+# The table of mnemonics (once) and the buffers empty.
+word pf-init
+    oa-init
+    pf-tab @ 0 == if
+        16384 halloc dup 16384 0 memset_bytes pf-tab swap !
+        128 halloc pf-saved swap !
+        "align" 1 pf-class! "alignb" 1 pf-class! "default" 1 pf-class! "bits" 1 pf-class!
+        "cpu" 1 pf-class! "%define" 1 pf-class! "%xdefine" 1 pf-class! "%assign" 1 pf-class!
+        "%undef" 1 pf-class! "%line" 1 pf-class! "static" 1 pf-class! "common" 1 pf-class!
+        "section" 2 pf-class! "segment" 2 pf-class! "global" 3 pf-class! "extern" 4 pf-class!
+        "db" 5 pf-class! "dw" 5 pf-class! "dd" 6 pf-class! "dq" 6 pf-class! "dt" 5 pf-class!
+        "do" 5 pf-class! "dy" 5 pf-class! "dz" 5 pf-class! "resb" 5 pf-class! "resw" 5 pf-class!
+        "resd" 5 pf-class! "resq" 5 pf-class! "rest" 5 pf-class! "reso" 5 pf-class!
+        "resy" 5 pf-class! "resz" 5 pf-class! "incbin" 5 pf-class! "times" 7 pf-class!
+        "ret" 8 pf-class! "retn" 8 pf-class! "retq" 8 pf-class! "retf" 8 pf-class!
+        "iret" 8 pf-class! "iretq" 8 pf-class! "sysret" 8 pf-class! "sysretq" 8 pf-class!
+        "call" 9 pf-class! "syscall" 10 pf-class! "push" 11 pf-class! "pushq" 11 pf-class!
+        "pushfq" 11 pf-class! "pushf" 11 pf-class! "pop" 12 pf-class! "popq" 12 pf-class!
+        "popfq" 12 pf-class! "popf" 12 pf-class! "leave" 13 pf-class! "enter" 13 pf-class!
+        "xchg" 14 pf-class! "cpuid" 15 pf-class! "cmp" 16 pf-class! "test" 16 pf-class!
+        "bt" 16 pf-class! "sub" 17 pf-class! "add" 18 pf-class! "lea" 19 pf-class!
+        "mov" 20 pf-class! "jmp" 21 pf-class!
+    end
+    pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
+    pf-hash @ dup if hfree else drop end
+    8192 halloc dup 8192 0 memset_bytes pf-hash swap !
+    pf-hmask 1023 !
+    pf-scope-a 0 ! pf-scope-n 0 !
+    pf-intext 1 ! pf-rax -1 ! pf-line 0 !
+end
+
+#pf-class! [*, a, n | class] -> [*]
+# A mnemonic's or directive's class: 1 one that does not move rsp, 2
+# section, 3 global, 4 extern, 5 data, 6 dd or dq (a jump table's), 7 times,
+# 8 a return, 9 call, 10 syscall, 11 push, 12 pop, 13 leave or enter, 14
+# xchg, 15 cpuid, 16 one that only reads its operands (cmp, test, bt), 17
+# sub, 18 add, 19 lea, 20 mov, 21 jmp.
+word pf-class!
+    -rot oa-key swap pf-tab @ oa-tab-put
+end
+
+#pf-done [*] -> [*]
+# The buffers freed.
+word pf-done
+    pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
+    pf-hash @ hfree pf-hash 0 !
+end
+
+#pf-space? [* | c] -> [* | flag]
+# C's isspace.
+word pf-space? oa-cls @ + c@ 4 band 0 != end
+
+#pf-reg [*, a | n] -> [* | r]
+# The general register the text names (0-15, in any width; ah is rax's),
+# else -1.
+word pf-reg
+    oa-key dup 0 == if drop -1 ret end
+    oa-rtab @ oa-tab-get
+    dup 255 band
+    dup 'r' == if drop 8 shr 255 band ret end
+    'h' == if 8 shr 255 band 4 - ret end
+    drop -1
+end
+
+#pf-rehash [*] -> [*]
+# The names' hash table, its size doubled, the names put in it again.
+word pf-rehash
+    pf-hash @ hfree
+    pf-hmask @ 1 + 2 *
+    dup 8 * halloc dup 0 == if "out of memory" l2s-die end
+    dup 2 pick 8 * 0 memset_bytes pf-hash swap !
+    1 - pf-hmask swap !
+    pf-names 8 + @ 32 /
+    with n in
+        0
+        while dup n @ < do
+            dup 32 * pf-names @ + 16 + @ 0x9e3779b1 * 16 shr pf-hmask @ band
+            begin
+                dup 8 * pf-hash @ + @ 0 == if break end
+                1 + pf-hmask @ band
+            again
+            8 * pf-hash @ + over 1 + !
+            1 +
+        end
+        drop
+    end
+end
+
+#pf-name [*, a1, n1, a2 | n2] -> [* | id]
+# The id of the name the two texts make one after the other (a local
+# label's scope and name, or nothing and a name), made when new.
+word pf-name
+    with a1 n1 a2 n2 in
+        5381 a1 @ n1 @ oa-strhash a2 @ n2 @ oa-strhash
+        dup 0x9e3779b1 * 16 shr pf-hmask @ band
+        with h i in
+            begin
+                pf-hash @ i @ 8 * + @
+                dup 0 == if drop break end
+                1 -
+                dup 32 * pf-names @ +
+                dup 16 + @ h @ == over 8 + @ n1 @ n2 @ + == and if
+                    @ pf-ntext @ +
+                    dup a1 @ n1 @ memeq swap n1 @ + a2 @ n2 @ memeq and if ret end
+                else
+                    drop
+                end
+                drop
+                i i @ 1 + pf-hmask @ band !
+            again
+            pf-names 8 + @ 32 /
+            with id in
+                pf-names 32 oa-room
+                pf-names @ id @ 32 * +
+                dup pf-ntext 8 + @ !
+                dup 8 + n1 @ n2 @ + !
+                dup 16 + h @ !
+                24 + 0 !
+                pf-ntext a1 @ n1 @ oa-put
+                pf-ntext a2 @ n2 @ oa-put
+                pf-names 8 + dup @ 32 + !
+                pf-hash @ i @ 8 * + id @ 1 + !
+                id @ 1 + 2 * pf-hmask @ > if pf-rehash end
+                id @
+            end
+        end
+    end
+end
+
+#pf-qname [*, a | n] -> [* | id]
+# The id of a label named in the code (.name: the last non-local label's,
+# as nasm's).
+word pf-qname
+    with a n in
+        a @ c@ '.' == n @ 1 > and if a @ 1 + c@ '.' != else 0 end if
+            pf-scope-a @ pf-scope-n @ a @ n @ pf-name
+        else
+            0 0 a @ n @ pf-name
+        end
+    end
+end
+
+#pf-push [*, name, kind, flags, delta, first | count] -> [*]
+# An item of the line read.
+word pf-push
+    pf-items 56 oa-room
+    pf-items @ pf-items 8 + @ +
+    with nm k f d fi c e in
+        e @ k @ ! e @ 8 + f @ ! e @ 16 + d @ ! e @ 24 + nm @ !
+        e @ 32 + fi @ ! e @ 40 + c @ ! e @ 48 + pf-line @ !
+    end
+    pf-items 8 + dup @ 56 + !
+end
+
+#pf-target [*, a | n] -> [*, id | external]
+# A jump's or call's target: its label's id, or -1 (a register or
+# memory); external: named `wrt ..plt` or `wrt ..got` (a C function).
+word pf-target
+    with a n in
+        a @ n @ " wrt " has-text?
+        a @ n @ "short " starts? if a a @ 6 + ! n n @ 6 - ! end
+        a @ n @ "near " starts? if a a @ 5 + ! n n @ 5 - ! end
+        a @ n @ "qword " starts? if a a @ 6 + ! n n @ 6 - ! end
+        a @ n @ "far " starts? if a a @ 4 + ! n n @ 4 - ! end
+        while n @ 0 > if a @ c@ 32 == else 0 end do a a @ 1 + ! n n @ 1 - ! end
+        n @ 0 > if a @ c@ '$' == if a a @ 1 + ! n n @ 1 - ! end end
+        a @ n @ oa-identlen
+        with k in
+            k @ 0 == if -1 else
+                a @ k @ pf-reg 0 >= if -1 else a @ k @ pf-qname end
+            end
+        end
+        swap
+    end
+end
+
+#pf-global [*, a, n | flag] -> [*]
+# The names a global or extern line gives, marked so.
+word pf-global
+    with a n f in
+        0
+        with i in
+            begin
+                while i @ n @ < if a @ i @ + c@ dup 32 == swap ',' == or else 0 end do i i @ 1 + ! end
+                i @ n @ >= if break end
+                a @ i @ + n @ i @ - oa-identlen
+                dup 0 == if drop break end
+                with m in
+                    0 0 a @ i @ + m @ pf-name 32 * pf-names @ + 24 +
+                    dup @ f @ bor !
+                    i i @ m @ + !
+                end
+                while i @ n @ < if a @ i @ + c@ ',' != else 0 end do i i @ 1 + ! end
+            again
+        end
+    end
+end
+
+#pf-dnames-of [*, a | n] -> [*]
+# The labels a dd or dq line names (a jump table's), in pf-dnames.
+word pf-dnames-of
+    with a n in
+        0
+        with i in
+            while i @ n @ < do
+                a @ i @ + c@
+                with c in
+                    c @ 34 == c @ 39 == or c @ 96 == or if
+                        i i @ 1 + !
+                        while i @ n @ < if a @ i @ + c@ c @ != else 0 end do i i @ 1 + ! end
+                        i @ n @ < if i i @ 1 + ! end
+                    else oa-cls @ c @ + c@ 1 band 0 != c @ '$' != and if
+                        a @ i @ + n @ i @ - oa-identlen
+                        with m in
+                            pf-dnames 8 oa-room
+                            pf-dnames @ pf-dnames 8 + @ + a @ i @ + m @ pf-qname !
+                            pf-dnames 8 + dup @ 8 + !
+                            i i @ m @ + !
+                        end
+                    else c @ 'a' >= c @ 'z' <= and c @ 'A' >= c @ 'Z' <= and or c @ '0' >= c @ '9' <= and or if
+                        while i @ n @ < if oa-cls @ a @ i @ + c@ + c@ 2 band 0 != else 0 end do i i @ 1 + ! end
+                    else
+                        i i @ 1 + !
+                    end end end
+                end
+            end
+        end
+    end
+end
+
+#pf-lea-rsp [*, a | n] -> [*, delta | flags]
+# lea rsp, [rsp + N]: the text after [rsp (to the ]) as the bytes it
+# pops, or rsp unknown (1).
+word pf-lea-rsp
+    64 halloc
+    with a n buf in
+        0 0
+        with m i in
+            while i @ n @ < if a @ i @ + c@ ']' != m @ 63 < and else 0 end do
+                a @ i @ + c@ dup pf-space? if drop else buf @ m @ + swap c! m m @ 1 + ! end
+                i i @ 1 + !
+            end
+            m @ 0 == if 0 0 else
+                buf @ m @ oa-int if neg 0 else drop 0 1 end
+            end
+        end
+        buf @ hfree
+    end
+end
+
+#pf-insn [*, ma, mn, class, a | n] -> [*]
+# An instruction's item: its mnemonic, the mnemonic's class (pf-class!)
+# and its operands.
+word pf-insn
+    with ma mn cl a n in
+        # (the first two operands)
+        0 n @ 0 -1 0
+        with depth n1 a2 n2 i in
+            begin
+                i @ n @ >= if break end
+                a @ i @ + c@
+                dup '[' == if depth depth @ 1 + ! end
+                dup ']' == if depth depth @ 1 - ! end
+                ',' == depth @ 0 == and if
+                    n1 i @ ! a2 a @ i @ + 1 + ! n2 n @ i @ - 1 - !
+                    break
+                end
+                i i @ 1 + !
+            again
+            while n1 @ 0 > if a @ n1 @ + 1 - c@ pf-space? else 0 end do n1 n1 @ 1 - ! end
+            n2 @ 0 >= if
+                while n2 @ 0 > if a2 @ c@ pf-space? else 0 end do a2 a2 @ 1 + ! n2 n2 @ 1 - ! end
+                a2 @ n2 @ ',' oa-chr dup 0 >= if n2 swap ! else drop end
+                while n2 @ 0 > if a2 @ n2 @ + 1 - c@ pf-space? else 0 end do n2 n2 @ 1 - ! end
+            end
+            a @ n1 @ pf-reg
+            n2 @ 0 >= if a2 @ n2 @ pf-reg else -1 end
+            -1 2 0 0
+            with r1 r2 nm k f d in
+                cl @ 8 == if
+                    k 6 !
+                else ma @ c@ 32 bor 'j' == mn @ 4 >= if ma @ 4 oa-key "loop" oa-key == else 0 end or if
+                    k cl @ 21 == if 4 else 5 end !
+                    a @ n @ pf-target drop nm swap !
+                else cl @ 9 == if
+                    k 3 !
+                    a @ n @ pf-target if f 2 ! end nm swap !
+                    pf-rax -1 !
+                else cl @ 10 == if
+                    # (exit and exit_group do not return)
+                    pf-rax @ 60 == pf-rax @ 231 == or if k 6 ! end
+                    pf-rax -1 !
+                else cl @ 11 == if
+                    d 8 !
+                    a @ n1 @ "word" starts? if f 1 ! end
+                else cl @ 12 == if
+                    d -8 !
+                    r1 @ 4 == if f 1 ! else r1 @ 0 >= if f 1 r1 @ shl 32 shl ! end end
+                else cl @ 13 == if
+                    f 1 !
+                else cl @ 14 == if
+                    r1 @ 4 == r2 @ 4 == or if f 1 ! end
+                    r1 @ 0 >= if f f @ 1 r1 @ shl 32 shl bor ! end
+                    r2 @ 0 >= if f f @ 1 r2 @ shl 32 shl bor ! end
+                else cl @ 15 == if
+                    f 0xf 32 shl !
+                else r1 @ 4 == if
+                    cl @ 16 == if
+                    else cl @ 17 == cl @ 18 == or n2 @ 0 >= and if a2 @ n2 @ oa-int else 0 0 end if
+                        cl @ 17 == if else neg end d swap !
+                    else drop cl @ 19 == n2 @ 0 >= and if a2 @ n2 @ "[rsp" starts? else 0 end if
+                        a2 @ 4 + n2 @ 4 - pf-lea-rsp f swap ! d swap !
+                    else cl @ 20 == r2 @ 0 >= and if a2 @ c@ 'r' == else 0 end if
+                        f r2 @ 1 + 16 shl !
+                    else
+                        f 1 !
+                    end end end end
+                else
+                    r1 @ 0 >= cl @ 16 != and if f 1 r1 @ shl 32 shl ! end
+                    cl @ 20 == r2 @ 4 == and r1 @ 0 >= and if a @ c@ 'r' == else 0 end if
+                        f f @ r1 @ 1 + 8 shl bor !
+                    end
+                end end end end end end end end end end
+                f @ 32 shr 1 band if
+                    cl @ 20 == r1 @ 0 == and n2 @ 0 >= and if a2 @ n2 @ oa-int else 0 0 end
+                    if pf-rax swap ! else drop pf-rax -1 ! end
+                end
+                nm @ k @ f @ d @ 0 0 pf-push
+            end
+        end
+    end
+end
+
+#pf-parse [*, a | n] -> [*]
+# The items of a line (its comment and the space around it left out):
+# its labels, then its instruction (or a data line's labels).
+word pf-parse
+    with a n in
+        # (the labels)
+        begin
+            a @ n @ oa-identlen
+            dup 0 == over n @ >= or if drop break end
+            dup a @ + c@ ':' != if drop break end
+            with k in
+                pf-intext @ if
+                    a @ c@ '$' == if a @ 1 + k @ 1 - else a @ k @ end pf-qname
+                    0 0 0 0 0 pf-push
+                end
+                a @ c@ '.' != if pf-scope-a a @ ! pf-scope-n k @ ! end
+                pf-rax -1 !
+                a a @ k @ + 1 + ! n n @ k @ - 1 - !
+                while n @ 0 > if a @ c@ pf-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
+            end
+        again
+        n @ 0 == if ret end
+        # (the mnemonic and the operands)
+        0
+        with m in
+            while m @ n @ < if a @ m @ + c@ pf-space? not else 0 end do m m @ 1 + ! end
+            a @ m @ + n @ m @ -
+            with pa pn in
+                while pn @ 0 > if pa @ c@ pf-space? else 0 end do pa pa @ 1 + ! pn pn @ 1 - ! end
+                a @ m @ oa-key dup if pf-tab @ oa-tab-get end
+                with cl in
+                    cl @ 1 == a @ c@ '[' == or pa @ pn @ "equ " starts? or if
+                    else cl @ 2 == if
+                        pa @ pn @ ".text" starts? if
+                            pn @ 5 == if 1 else pa @ 5 + c@ pf-space? end
+                        else 0 end
+                        pf-intext swap !
+                    else cl @ 3 == cl @ 4 == or if
+                        pa @ pn @ cl @ 2 - pf-global
+                    else pf-intext @ 0 == if
+                    else cl @ 5 == cl @ 6 == or if
+                        pf-dnames 8 + @ 8 /
+                        with first in
+                            cl @ 6 == if pa @ pn @ pf-dnames-of end
+                            -1 1 0 0 first @ pf-dnames 8 + @ 8 / first @ - pf-push
+                        end
+                    else a @ c@ '%' == cl @ 7 == or if
+                        # (nasm's preprocessor, or an instruction repeated)
+                        a @ c@ '%' == pa @ pn @ "push" has-text? or pa @ pn @ "pop" has-text? or
+                        pa @ pn @ "rsp" has-text? or if
+                            -1 2 1 0 0 0 pf-push
+                        end
+                    else
+                        a @ m @ cl @ pa @ pn @ pf-insn
+                    end end end end end end
+                end
+            end
+        end
+    end
+end
+
+#pf-merge [*, a | b] -> [* | m]
+# Two distances a label is reached with (-3 none, -1 unknown).
+word pf-merge
+    over -3 == if nip ret end
+    dup -3 == 2 pick 2 pick == or if drop ret end
+    2drop -1
+end
+
+#pf-reach [*, at, id | value] -> [* | changed]
+# at[id] merged with the value.
+word pf-reach
+    -rot 8 * +
+    dup @ rot pf-merge
+    over @ over == if 2drop 0 else ! 1 end
+end
+
+#pf-pass [*, at, entry | states] -> [* | changed]
+# One pass over the items: the distances at the labels (at, by id) from
+# the jumps and the code before them; with states, each item's distance
+# before it.
+word pf-pass
+    pf-items @ pf-items 8 + @ 56 / pf-saved @
+    with at entry st base cnt sv in
+        0 -3 -3 0 0
+        with changed cur ind any i in
+            while i @ cnt @ < do
+                i @ 56 * base @ +
+                with e in
+                    st @ if st @ i @ 8 * + cur @ ! end
+                    e @ @
+                    with k in
+                        k @ 0 == if
+                            e @ 24 + @
+                            with nm in
+                                entry @ nm @ 8 * + @ 2 == if
+                                    at @ nm @ 8 * + @ -2 != if changed 1 ! end
+                                    at @ nm @ 8 * + -2 !
+                                else
+                                    at @ nm @ cur @ pf-reach if changed 1 ! end
+                                    entry @ nm @ 8 * + @ 1 == if
+                                        at @ nm @ 0 pf-reach if changed 1 ! end
+                                    end
+                                end
+                                cur at @ nm @ 8 * + @ !
+                            end
+                            any 0 !
+                        else k @ 1 == if
+                            # (code does not run into data: what follows a call
+                            # that does not return, a check's failure's, is the
+                            # name it reports)
+                            ind @ -3 != if
+                                e @ 32 + @ 8 * pf-dnames @ +
+                                e @ 40 + @
+                                with p c in
+                                    0
+                                    while dup c @ < do
+                                        at @ over 8 * p @ + @ ind @ pf-reach if changed 1 ! end
+                                        1 +
+                                    end
+                                    drop
+                                end
+                            end
+                            cur -3 !
+                        else k @ 2 == if
+                            cur @ -3 != cur @ -2 != and if
+                                e @ 8 + @
+                                with f in
+                                    any @ f @ 32 shr 0 != and if
+                                        16 for
+                                            f @ 32 shr 16 r@ - shr 1 band if sv @ 16 r@ - 8 * + -3 ! end
+                                        end
+                                    end
+                                    f @ 1 band if
+                                        cur -1 !
+                                    else f @ 16 shr 255 band if
+                                        any @ if sv @ f @ 16 shr 255 band 1 - 8 * + @ else -3 end
+                                        dup 0 < if drop -1 end
+                                        cur swap !
+                                    else cur @ 0 >= if
+                                        cur cur @ e @ 16 + @ + !
+                                        cur @ 0 < if cur -1 ! end
+                                    end end end
+                                    f @ 8 shr 255 band if
+                                        any @ 0 == if
+                                            16 for sv @ 16 r@ - 8 * + -3 ! end
+                                            any 1 !
+                                        end
+                                        sv @ f @ 8 shr 255 band 1 - 8 * + cur @ !
+                                    end
+                                end
+                            end
+                        else k @ 3 == if
+                            e @ 8 + @ 2 band 0 == if any 0 ! end
+                        else k @ 4 == k @ 5 == or if
+                            cur @ -3 != if
+                                e @ 24 + @ dup 0 >= if
+                                    at @ swap cur @ pf-reach if changed 1 ! end
+                                else
+                                    drop ind cur @ !
+                                end
+                            end
+                            k @ 4 == if cur -3 ! end
+                        else
+                            cur -3 !
+                        end end end end end
+                    end
+                end
+                i i @ 1 + !
+            end
+            changed @
+        end
+    end
+end
+
+#pf-emit [*, a | n] -> [*]
+# The bytes appended to the output.
+word pf-emit
+    with a n in
+        obuf @ on @ + a @ n @ memcpy 2drop
+        on on @ n @ + !
+    end
+end
+
+#profile-frames [*] -> [*]
+# The program's assembly with the frame table's labels, and the table in
+# its data.
+word profile-frames
+    pf-init
+    on @ dup halloc
+    with size src in
+        src @ obuf @ size @ memcpy 2drop
+        # (the items of each line)
+        src @
+        while dup src @ size @ + < do
+            src @ size @ + oa-next-line pf-parse
+            pf-line pf-line @ 1 + !
+        end
+        drop
+        # (the labels words are called at (1: a word's, not one of nasm's
+        # local labels in it, w_NAME.x), and the root (2))
+        pf-names 8 + @ 32 /
+        pf-items 8 + @ 56 /
+        with nn ni in
+            nn @ 8 * 8 + halloc nn @ 8 * 8 + halloc ni @ 8 * 8 + halloc
+            with at entry st in
+                nn @ for
+                    nn @ r@ -
+                    with id in
+                        at @ id @ 8 * + -3 !
+                        id @ 32 * pf-names @ +
+                        dup @ pf-ntext @ + over 8 + @
+                        with r a n in
+                            a @ n @ "_start" s= if 2 else
+                                a @ n @ "w_" starts? a @ n @ "wr_" starts? or a @ n @ '.' oa-chr 0 < and
+                                r @ 24 + @ 1 band 0 != or if 1 else 0 end
+                            end
+                            entry @ id @ 8 * + swap !
+                        end
+                    end
+                end
+                ni @ for
+                    ni @ r@ - 56 * pf-items @ +
+                    with e in
+                        e @ @ 3 == e @ 24 + @ 0 >= and if
+                            e @ 24 + @
+                            with nm in
+                                entry @ nm @ 8 * + dup @ 0 == if 1 ! else drop end
+                                nm @ 32 * pf-names @ + 24 + @ 2 band if
+                                    e @ 8 + dup @ 2 bor !
+                                end
+                            end
+                        end
+                    end
+                end
+                begin at @ entry @ 0 pf-pass 0 == if break end again
+                at @ entry @ st @ pf-pass drop
+                # (a label before each line where the distance changes)
+                on 0 !
+                ni @ 8 * 8 + halloc
+                0 0 -3 src @ src @
+                with rows nx count last from p in
+                    0
+                    with i in
+                        while p @ src @ size @ + < do
+                            p @ src @ size @ + oa-next-line 2drop
+                            -3 0
+                            with next state code in
+                                while nx @ ni @ < if nx @ 56 * pf-items @ + 48 + @ i @ == else 0 end do
+                                    code @ 0 == nx @ 56 * pf-items @ + @ 2 >= and if
+                                        code 1 !
+                                        st @ nx @ 8 * + @ dup -3 == if drop -1 end state swap !
+                                    end
+                                    nx nx @ 1 + !
+                                end
+                                code @ state @ last @ != and if
+                                    from @ p @ from @ - pf-emit
+                                    from p @ !
+                                    "..@l2pf_" type count @ put-dec ":" say
+                                    rows @ count @ 8 * + state @ !
+                                    count count @ 1 + !
+                                    last state @ !
+                                end
+                                p next @ !
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                    from @ src @ size @ + from @ - pf-emit
+                    on @ 0 > if obuf @ on @ + 1 - c@ '\n' != if nl end end
+                    "section .data" say
+                    "align 8" say
+                    "__l2_prof_frames:" say
+                    "    dq " type count @ put-dec nl
+                    count @ for
+                        count @ r@ -
+                        with k in
+                            "    dq ..@l2pf_" type k @ put-dec ", " type rows @ k @ 8 * + @ put-sdec nl
+                        end
+                    end
+                    rows @ hfree
+                end
+                at @ hfree entry @ hfree st @ hfree
+            end
+        end
+        src @ hfree
+    end
+    pf-done
+end
+
 # ---- --dump-cfg: each emitted definition's control flow graph ------------
 #
 # l2c's (the Python compiler's) Graphviz rendering of the definitions it
@@ -61961,6 +62755,7 @@ word main
         # (main run first, then --preview's report, as l2c's)
         opt-ctmain @ if
             rename-labels epilogue
+            opt-prof @ opt-lib @ not and if profile-frames end
             asm-out @ if 2 else out-fd @ end run-program drop
         end
         opt-prev-asked @ if pv-print end
@@ -61969,6 +62764,7 @@ word main
     end
     rename-labels
     epilogue
+    opt-prof @ opt-lib @ not and if profile-frames end
     compile-end-event
     # (--preview's report, as l2c's: before the lints' and the
     # diagnostics', after the program --ct-run-main runs)

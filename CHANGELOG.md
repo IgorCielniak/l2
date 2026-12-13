@@ -63,6 +63,25 @@ numbers: a build is the commit it comes from, which both compilers print with
   over 1008 bytes in power-of-two classes instead of handing them to the stdlib's
   first-fit allocator, and hashes the assembly's two FNV chains in one loop (the same
   hash). l2s compiles itself in 11.2 s instead of 12.4 s.
+- `--profile` records call chains in l2c's and l2s's builds: each sample is the
+  address the program ran at and the return addresses of the words it is in, up to 64
+  deep. The compiler reads the assembly it wrote and emits `__l2_prof_frames`, a
+  table of how far rsp is from the return address at each point of the code (pushes,
+  pops, constant changes of rsp, jumps and a match's jump table carry it; `mov REG,
+  rsp` ... `mov rsp, REG` around a C call brings it back); where that is not known
+  (a C function, a coroutine's switch, the stdlib's `sort`) the walk stops instead of
+  guessing. l2prof.out starts with a header (`L2PROF\0\2`, where the program loaded,
+  the depth), then each sample's count of addresses and why its chain ends, then the
+  addresses; the Python compiler's builds still write the addresses alone, which
+  `tools/l2prof.py` reads as before. l2prof.py reports each word's total time (in it
+  or its callees) beside its own, and `--callers WORD`, `--callees WORD`, `--chains`
+  (the busiest words' commonest caller chains), `--tree` (the call tree from
+  `_start`) and `--collapsed FILE` (collapsed stacks for flame graph tools). l2c and
+  l2s make the table the same way (`tools/test_profiler.py` checks an `:asm` word's
+  distances from both). l2s.sl compiled by l2c with `-O3 --profile` gets the whole
+  chain for 99.8% of its samples; it compiles itself about as fast as without
+  `--profile` (within 2%), and the build is 0.35 MB larger. A `--profile` build is assembled by l2c in one part,
+  not in parallel ones, as the table follows the code's order.
 - Faster -O3 compiles: l2c compiles selfhost/l2s.sl at -O3 in 11.5 s instead of 19.9 s
   (the same output). Its own assembler looks `equ` constants up by name instead of
   reading the list (assembly took 11.3 s, 6.0 s with this), and its jump-sizing passes

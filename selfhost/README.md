@@ -567,8 +567,9 @@ source root), `--docs-query` those whose name or comment holds the query.
 runs the word NAME (not a built-in), and `--ct-profile [PATH]` the calls and
 time of each word it runs, as l2c does.
 
-`--profile` builds a program that samples where it runs to `l2prof.out`
-(`tools/l2prof.py` reports it); `--hot-words FILE` inlines the words it lists
+`--profile` builds a program that samples where it runs, and the words it was
+called from, to `l2prof.out` (`tools/l2prof.py` reports it), with the frame
+table l2c's builds carry, made the same way; `--hot-words FILE` inlines the words it lists
 (one a line) at their calls when up to 32 ops, as l2c does. `--watch` builds, then builds again each time a
 `.sl` file under the source's directory or an `-I` directory changes. `--repl`
 is an interactive prompt on compile-time code: definitions and the stack's

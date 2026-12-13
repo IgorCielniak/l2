@@ -508,8 +508,8 @@ end
 #vec-room [*, v | size] -> [*]
 # Room for one more element of size bytes.
 word vec-room
+    over dup 8 + @ swap 16 + @ < if 2drop ret end     # (the room there: no frame)
     with v s in
-        v @ 8 + @ v @ 16 + @ < if ret end
         v @ 16 + @ 2 * 8 max
         with c in
             v @ @ if v @ @ c @ s @ * ca-realloc else c @ s @ * ca-alloc end

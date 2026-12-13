@@ -17649,6 +17649,7 @@ typedef struct {
      * frame (its slot by its number: mem_local, below 256), read and written
      * through its address; after a few such, every local (mem_all). Kept
      * over restarts; mem_locals: some are; how many slots */
+    size_t values_hint;    /* the values its array starts with room for (from the word's size) */
     bool mem_locals;
     bool mem_all;
     int nescaped;
@@ -17720,11 +17721,17 @@ static size_t g_ir_spare_cap;
 
 static int ir_value(IrBuilder *b, IrKind kind, int x, int y, int64_t k) {
     /* (made in place: l2s copies a struct with memmove) */
-    if (!b->values.cap && g_ir_spare_values) {
-        b->values.data = g_ir_spare_values;
-        b->values.cap = g_ir_spare_cap;
-        g_ir_spare_values = NULL;
-        g_ir_spare_cap = 0;
+    if (!b->values.cap) {
+        size_t want = b->values_hint > 8 ? b->values_hint : 8;
+        if (g_ir_spare_values && g_ir_spare_cap >= want) {
+            b->values.data = g_ir_spare_values;
+            b->values.cap = g_ir_spare_cap;
+            g_ir_spare_values = NULL;
+            g_ir_spare_cap = 0;
+        } else {
+            b->values.data = xmalloc(want * sizeof(IrValue));
+            b->values.cap = want;
+        }
     }
     if (b->values.len + 1 > b->values.cap) {
         b->values.cap = b->values.cap ? b->values.cap * 2 : 8;
@@ -21957,20 +21964,31 @@ static void ir_rotate_loops(IrBuilder *b) {
 }
 
 /* A block that jumps to a block nothing else reaches takes that block's
- * code and its way out. */
+ * code and its way out (64 at most).  A merge leaves the other blocks' ways
+ * in as they were: one walk through the order makes them, the block taking
+ * another as long as it can; the reads of the merged blocks' parameters
+ * become the values their ways in passed after it. */
 static void ir_merge_blocks(IrBuilder *b) {
-    for (int round = 0; round < 64; round++) {
-        bool changed = false;
-        int *preds = ir_pred_counts(b);
-        for (size_t oi = 0; oi < b->order.len && !changed; oi++) {
-            int bi = b->order.data[oi];
+    int merges = 0;
+    int entry = b->order.len ? b->order.data[0] : -1;
+    bool *gone = ir_calloc(b->nblocks + 1, sizeof(bool));
+    IntVec *passed = ir_calloc(b->nblocks + 1, sizeof(IntVec));     /* a merged block: what its way in passed */
+    bool any = false;
+    int *preds = ir_pred_counts(b);
+    for (size_t oi = 0; oi < b->order.len && merges < 64; oi++) {
+        int bi = b->order.data[oi];
+        if (gone[bi]) continue;
+        while (merges < 64) {
             IrBlock *blk = &b->blocks[bi];
-            if (blk->term != IRT_JUMP) continue;
+            if (blk->term != IRT_JUMP) break;
             int ti = blk->then_e.target;
-            if (ti == bi || ti == b->order.data[0] || preds[ti] != 1) continue;
-            ir_inline_params(b, ti, &blk->then_e);
+            if (ti == bi || ti == entry || preds[ti] != 1 || gone[ti]) break;
             IrBlock *t = &b->blocks[ti];
-            blk = &b->blocks[bi];
+            if (blk->then_e.args.len) {
+                passed[ti] = blk->then_e.args;
+                VEC_INIT(&blk->then_e.args);
+                any = true;
+            }
             for (size_t i = 0; i < t->insns.len; i++) {
                 b->values.data[t->insns.data[i]].block = bi;
                 VEC_PUSH(&blk->insns, t->insns.data[i]);
@@ -21989,15 +22007,47 @@ static void ir_merge_blocks(IrBuilder *b) {
             VEC_INIT(&t->else_e.args);
             VEC_INIT(&t->ret_vals);
             t->term = IRT_NONE;
-            /* the merged block's place in the order goes */
-            size_t k = 0;
-            for (size_t j = 0; j < b->order.len; j++) if (b->order.data[j] != ti) b->order.data[k++] = b->order.data[j];
-            b->order.len = k;
-            changed = true;
+            gone[ti] = true;
+            merges++;
         }
-        free(preds);
-        if (!changed) break;
     }
+    free(preds);
+    if (merges) {
+        /* the merged blocks' places in the order go */
+        size_t k = 0;
+        for (size_t j = 0; j < b->order.len; j++) if (!gone[b->order.data[j]]) b->order.data[k++] = b->order.data[j];
+        b->order.len = k;
+    }
+    if (any) {
+#define IR_SUB(x) do { int *x_ = &(x); \
+        for (int hops_ = 0; *x_ >= 0 && hops_ < 1 << 20; hops_++) { \
+            IrValue *p_ = &b->values.data[*x_]; \
+            if (p_->kind != IRK_PARAM || p_->block < 0 || (size_t)p_->block >= b->nblocks || p_->k < 0 \
+                || (size_t)p_->k >= passed[p_->block].len) break; \
+            *x_ = passed[p_->block].data[p_->k]; \
+        } } while (0)
+        for (size_t oi = 0; oi < b->order.len; oi++) {
+            IrBlock *t = &b->blocks[b->order.data[oi]];
+            for (size_t i = 0; i < t->insns.len; i++) {
+                IrValue *v = &b->values.data[t->insns.data[i]];
+                IR_SUB(v->a);
+                IR_SUB(v->b);
+                IR_SUB(v->c);
+                for (int x = 0; x < v->nargs; x++) IR_SUB(v->args[x]);
+            }
+            if (t->term == IRT_BRANCH) IR_SUB(t->cond);
+            if (t->term == IRT_JUMP || t->term == IRT_BRANCH)
+                for (size_t i = 0; i < t->then_e.args.len; i++) IR_SUB(t->then_e.args.data[i]);
+            if (t->term == IRT_BRANCH)
+                for (size_t i = 0; i < t->else_e.args.len; i++) IR_SUB(t->else_e.args.data[i]);
+            if (t->term == IRT_RET)
+                for (size_t i = 0; i < t->ret_vals.len; i++) IR_SUB(t->ret_vals.data[i]);
+        }
+#undef IR_SUB
+    }
+    for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&passed[i]);
+    free(passed);
+    free(gone);
 }
 
 /* Blocks the entry does not reach (by any way) leave the order. */
@@ -26768,6 +26818,7 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     VEC_PUSH(&stack, def->name);
     bool ok = ir_flatten(b, &def->body, ops, &stack, 0, NULL);
     VEC_FREE(&stack);
+    b->values_hint = 2 * ops->len + 16;     /* (most words make fewer values) */
     if (ok) {
         b->words = ir_calloc(ops->len + 1, sizeof(Word *));
         for (size_t i = 0; i < ops->len; i++)

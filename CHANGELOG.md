@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Faster -O3 compiles: a word's IR values start with room for twice its operations
+  (they grew from 8, copied at each doubling), blocks are merged in one walk through
+  the order with the merged blocks' parameters replaced in one pass (one merge and one
+  pass over the word each time before), and l2s's `vec-room` tests for room before
+  making its frame. l2s compiles itself in 7.4 s instead of 8.5 s, l2c l2s.sl about
+  0.3 s faster; the same output.
 - Faster -O3 compiles: threading a branch past a join rewrites the join's parameters
   only in the blocks the join dominated (it looked at every instruction of the word
   for each one), and l2c's assembler remembers which names are registers. l2c

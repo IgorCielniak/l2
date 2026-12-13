@@ -813,13 +813,13 @@ word ir_local_escapes
     0
     with b v why k in
         k -2 v @ - !
-        b @ 504 + @ not if
+        b @ 512 + @ not if
             why @ c-free
-            b @ 496 + 1 !
-            k @ 0 < if 1 else k @ 256 >= end if 1 else b @ 512 + dup @ 1 + dup rot swap ! 8 > end if
-                b @ 504 + 1 !
+            b @ 504 + 1 !
+            k @ 0 < if 1 else k @ 256 >= end if 1 else b @ 520 + dup @ 1 + dup rot swap ! 8 > end if
+                b @ 512 + 1 !
             else
-                b @ 520 + k @ 6 sar 3 shl + dup @ 1 k @ 63 band shl bor !
+                b @ 528 + k @ 6 sar 3 shl + dup @ 1 k @ 63 band shl bor !
             end
             b @ 448 + 1 !
             ret
@@ -908,13 +908,19 @@ word ir_frames_same
 end
 
 word ir_value
-    0
-    with b kind x y k v in
-        b @ 24 + @ not if g_ir_spare_values @ 0 != else 0 end if
-            b @ 8 + g_ir_spare_values @ !
-            b @ 24 + g_ir_spare_cap @ !
-            g_ir_spare_values 0 !
-            g_ir_spare_cap 0 !
+    0 0
+    with b kind x y k want v in
+        b @ 24 + @ not if
+            want b @ 496 + @ 8 u> if b @ 496 + @ else 8 end !
+            g_ir_spare_values @ if g_ir_spare_cap @ want @ u>= else 0 end if
+                b @ 8 + g_ir_spare_values @ !
+                b @ 24 + g_ir_spare_cap @ !
+                g_ir_spare_values 0 !
+                g_ir_spare_cap 0 !
+            else
+                b @ 8 + want @ 176 * c-xmalloc !
+                b @ 24 + want @ !
+            end
         end
         b @ 16 + @ 1 + b @ 24 + @ u> if
             b @ 24 + b @ 24 + @ if b @ 24 + @ 2 * else 8 end !
@@ -1213,7 +1219,7 @@ word ir_link
             b @ 400 + t @ 368 + @ !
         end
         made @ not if t @ 208 + @ not else 0 end if
-            b @ 248 + ir_depth t @ 216 + ir_depth != if b @ 288 + @ t @ 256 + @ == else 0 end if b @ 248 + t @ 216 + ir_frames_same 0 != else 0 end if t @ @ 0 != else 0 end if g_ir_regmode @ not else 0 end if b @ 576 + @ not else 0 end if
+            b @ 248 + ir_depth t @ 216 + ir_depth != if b @ 288 + @ t @ 256 + @ == else 0 end if b @ 248 + t @ 216 + ir_frames_same 0 != else 0 end if t @ @ 0 != else 0 end if g_ir_regmode @ not else 0 end if b @ 584 + @ not else 0 end if
                 b @ 176 + t @ @ 1 strmap_set
                 b @ 208 + t @ @ 1 strmap_set
                 b @ 448 + 1 !
@@ -2465,8 +2471,8 @@ end
 word ir_jump_word
     0 0 0 0 0 0 0 0 0 0
     with b addr n base m i v cell i_2 call_ cur in
-        g_ir_regmode @ if 1 else b @ 576 + @ 0 != end if 1 else b @ 304 + @ 0 >= end if
-            b @ g_ir_regmode @ if "calls jmp (its effect is not known)" drop else b @ 576 + @ if "jumps in a list literal" drop else "jumps inside a `with` block" drop end end str_dup ir_fail
+        g_ir_regmode @ if 1 else b @ 584 + @ 0 != end if 1 else b @ 304 + @ 0 >= end if
+            b @ g_ir_regmode @ if "calls jmp (its effect is not known)" drop else b @ 584 + @ if "jumps in a list literal" drop else "jumps inside a `with` block" drop end end str_dup ir_fail
             ret
         end
         addr b @ ir_pop_value !
@@ -2555,7 +2561,7 @@ word ir_call
                 b @ tx-begin "calls " tx-append word_ @ @ tx-cstr " (its effect is not known)" tx-append tx-string ir_fail
                 ret
             end
-            b @ 576 + @ if
+            b @ 584 + @ if
                 b @ tx-begin "calls " tx-append word_ @ @ tx-cstr " (its effect is not known) in a list literal" tx-append tx-string ir_fail
                 ret
             end
@@ -2727,9 +2733,9 @@ word ir_word
                 ret
             end
             k start @ word_ @ 176 + @ + !
-            b @ 504 + @ if 1 else k @ 256 < if b @ 520 + k @ 6 sar 3 shl + @ k @ 63 band shr 1 band 0 != else 0 end end if
-                k @ b @ 552 + @ >= if
-                    b @ 552 + k @ 1 + !
+            b @ 512 + @ if 1 else k @ 256 < if b @ 528 + k @ 6 sar 3 shl + @ k @ 63 band shr 1 band 0 != else 0 end end if
+                k @ b @ 560 + @ >= if
+                    b @ 560 + k @ 1 + !
                 end
                 b @ b @ 38 -1 -1 k @ ir_insn ir_push
                 ret
@@ -3382,11 +3388,11 @@ word ir_build
                 k dup @ 1 + !
             end
         end
-        b @ ops @ b @ 560 + @ ir_build_ops
+        b @ ops @ b @ 568 + @ ir_build_ops
         b @ 440 + @ not if b @ 448 + @ not else 0 end if b @ 240 + @ 0 >= else 0 end if
             b @ ir_ret
         end
-        b @ 440 + @ not if b @ 448 + @ not else 0 end if b @ 576 + @ 0 != else 0 end if
+        b @ 440 + @ not if b @ 448 + @ not else 0 end if b @ 584 + @ 0 != else 0 end if
             b @ "a list literal not closed" drop str_dup ir_fail
         end
         b @ 440 + @ if 1 else b @ 448 + @ 0 != end if
@@ -3583,17 +3589,17 @@ word ir_build_ops
                 sw -1 !
             end
             sw @ 11 == if
-                b @ 568 + b @ 264 + @ sx32 b @ 248 + @ - b @ 384 + @ - vec-push
-                b @ 568 + b @ 240 + @ vec-push
+                b @ 576 + b @ 264 + @ sx32 b @ 248 + @ - b @ 384 + @ - vec-push
+                b @ 576 + b @ 240 + @ vec-push
                 sw -1 !
             end
             sw @ 12 == if
-                b @ 576 + @ 2 u< if 1 else b @ 568 + @ b @ 576 + @ 1 - 3 shl + @ b @ 240 + @ != end if
+                b @ 584 + @ 2 u< if 1 else b @ 576 + @ b @ 584 + @ 1 - 3 shl + @ b @ 240 + @ != end if
                     b @ "a list literal across a jump" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
-                count_2 b @ 264 + @ sx32 b @ 248 + @ - b @ 384 + @ - b @ 568 + @ b @ 576 + @ 2 - 3 shl + @ - !
-                b @ 576 + dup @ 2 - !
+                count_2 b @ 264 + @ sx32 b @ 248 + @ - b @ 384 + @ - b @ 576 + @ b @ 584 + @ 2 - 3 shl + @ - !
+                b @ 584 + dup @ 2 - !
                 count_2 @ 0 < if 1 else count_2 @ 512 > end if
                     b @ "a list literal of values not known" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
@@ -7413,26 +7419,37 @@ word ir_rotate_loops
 end
 
 word ir_merge_blocks
-    0 0 0 0 0 0 0 0 0 0 0
-    with b round changed preds oi bi blk ti t i k j in
-        round 0 !
-        while round @ 64 < do
-            changed 0 !
-            preds b @ ir_pred_counts !
-            oi 0 !
-            while oi @ b @ 64 + @ u< if changed @ not else 0 end do
-                bi b @ 56 + @ oi @ 3 shl + @ !
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    with b merges entry gone passed any preds oi bi blk ti t i k j oi_2 t_2 i_2 v x_ hops_ p_ x__2 hops__2 p__2 x__3 hops__3 p__3 x x__4 hops__4 p__4 x__5 hops__5 p__5 i_3 x__6 hops__6 p__6 i_4 x__7 hops__7 p__7 i_5 x__8 hops__8 p__8 i_6 in
+        merges 0 !
+        entry b @ 64 + @ if b @ 56 + @ @ else -1 end !
+        gone b @ 40 + @ 1 + 8 ir_calloc !
+        passed b @ 40 + @ 1 + 24 ir_calloc !
+        any 0 !
+        preds b @ ir_pred_counts !
+        oi 0 !
+        while oi @ b @ 64 + @ u< if merges @ 64 < else 0 end do
+            bi b @ 56 + @ oi @ 3 shl + @ !
+            gone @ bi @ 3 shl + @ if
+                oi dup @ 1 + ! continue
+            end
+            while merges @ 64 < do
                 blk b @ 32 + @ bi @ 408 * + !
                 blk @ 56 + @ 1 != if
-                    oi dup @ 1 + ! continue
+                    break
                 end
                 ti blk @ 72 + @ !
-                ti @ bi @ == if 1 else ti @ b @ 56 + @ @ == end if 1 else preds @ ti @ 3 shl + @ 1 != end if
-                    oi dup @ 1 + ! continue
+                ti @ bi @ == if 1 else ti @ entry @ == end if 1 else preds @ ti @ 3 shl + @ 1 != end if 1 else gone @ ti @ 3 shl + @ 0 != end if
+                    break
                 end
-                b @ ti @ blk @ 72 + ir_inline_params
                 t b @ 32 + @ ti @ 408 * + !
-                blk b @ 32 + @ bi @ 408 * + !
+                blk @ 88 + @ if
+                    passed @ ti @ 24 * + blk @ 80 + 24 memmove
+                    blk @ 80 + vec-init
+                    any 1 !
+                end
                 i 0 !
                 while i @ t @ 40 + @ u< do
                     b @ 8 + @ t @ 32 + @ i @ 3 shl + @ 176 * + 8 + bi @ !
@@ -7453,24 +7470,146 @@ word ir_merge_blocks
                 t @ 112 + vec-init
                 t @ 144 + vec-init
                 t @ 56 + 0 !
-                k 0 !
-                j 0 !
-                while j @ b @ 64 + @ u< do
-                    b @ 56 + @ j @ 3 shl + @ ti @ != if
-                        b @ 56 + @ k dup @ swap over 1 + ! 3 shl + b @ 56 + @ j @ 3 shl + @ !
-                    end
-                    j dup @ 1 + !
-                end
-                b @ 64 + k @ !
-                changed 1 !
-                oi dup @ 1 + !
+                gone @ ti @ 3 shl + 1 !
+                merges dup @ 1 + !
             end
-            preds @ c-free
-            changed @ not if
-                break
-            end
-            round dup @ 1 + !
+            oi dup @ 1 + !
         end
+        preds @ c-free
+        merges @ if
+            k 0 !
+            j 0 !
+            while j @ b @ 64 + @ u< do
+                gone @ b @ 56 + @ j @ 3 shl + @ 3 shl + @ not if
+                    b @ 56 + @ k dup @ swap over 1 + ! 3 shl + b @ 56 + @ j @ 3 shl + @ !
+                end
+                j dup @ 1 + !
+            end
+            b @ 64 + k @ !
+        end
+        any @ if
+            oi_2 0 !
+            while oi_2 @ b @ 64 + @ u< do
+                t_2 b @ 32 + @ b @ 56 + @ oi_2 @ 3 shl + @ 408 * + !
+                i_2 0 !
+                while i_2 @ t_2 @ 40 + @ u< do
+                    v b @ 8 + @ t_2 @ 32 + @ i_2 @ 3 shl + @ 176 * + !
+                    x_ v @ 16 + !
+                    hops_ 0 !
+                    while x_ @ @ 0 >= if hops_ @ 1048576 < else 0 end do
+                        p_ b @ 8 + @ x_ @ @ 176 * + !
+                        p_ @ @ 2 != if 1 else p_ @ 8 + @ 0 < end if 1 else p_ @ 8 + @ b @ 40 + @ u>= end if 1 else p_ @ 32 + @ 0 < end if 1 else p_ @ 32 + @ passed @ p_ @ 8 + @ 24 * + 8 + @ u>= end if
+                            break
+                        end
+                        x_ @ passed @ p_ @ 8 + @ 24 * + @ p_ @ 32 + @ 3 shl + @ !
+                        hops_ dup @ 1 + !
+                    end
+                    x__2 v @ 24 + !
+                    hops__2 0 !
+                    while x__2 @ @ 0 >= if hops__2 @ 1048576 < else 0 end do
+                        p__2 b @ 8 + @ x__2 @ @ 176 * + !
+                        p__2 @ @ 2 != if 1 else p__2 @ 8 + @ 0 < end if 1 else p__2 @ 8 + @ b @ 40 + @ u>= end if 1 else p__2 @ 32 + @ 0 < end if 1 else p__2 @ 32 + @ passed @ p__2 @ 8 + @ 24 * + 8 + @ u>= end if
+                            break
+                        end
+                        x__2 @ passed @ p__2 @ 8 + @ 24 * + @ p__2 @ 32 + @ 3 shl + @ !
+                        hops__2 dup @ 1 + !
+                    end
+                    x__3 v @ 48 + !
+                    hops__3 0 !
+                    while x__3 @ @ 0 >= if hops__3 @ 1048576 < else 0 end do
+                        p__3 b @ 8 + @ x__3 @ @ 176 * + !
+                        p__3 @ @ 2 != if 1 else p__3 @ 8 + @ 0 < end if 1 else p__3 @ 8 + @ b @ 40 + @ u>= end if 1 else p__3 @ 32 + @ 0 < end if 1 else p__3 @ 32 + @ passed @ p__3 @ 8 + @ 24 * + 8 + @ u>= end if
+                            break
+                        end
+                        x__3 @ passed @ p__3 @ 8 + @ 24 * + @ p__3 @ 32 + @ 3 shl + @ !
+                        hops__3 dup @ 1 + !
+                    end
+                    x 0 !
+                    while x @ v @ 128 + @ < do
+                        x__4 v @ 80 + x @ 3 shl + !
+                        hops__4 0 !
+                        while x__4 @ @ 0 >= if hops__4 @ 1048576 < else 0 end do
+                            p__4 b @ 8 + @ x__4 @ @ 176 * + !
+                            p__4 @ @ 2 != if 1 else p__4 @ 8 + @ 0 < end if 1 else p__4 @ 8 + @ b @ 40 + @ u>= end if 1 else p__4 @ 32 + @ 0 < end if 1 else p__4 @ 32 + @ passed @ p__4 @ 8 + @ 24 * + 8 + @ u>= end if
+                                break
+                            end
+                            x__4 @ passed @ p__4 @ 8 + @ 24 * + @ p__4 @ 32 + @ 3 shl + @ !
+                            hops__4 dup @ 1 + !
+                        end
+                        x dup @ 1 + !
+                    end
+                    i_2 dup @ 1 + !
+                end
+                t_2 @ 56 + @ 2 == if
+                    x__5 t_2 @ 64 + !
+                    hops__5 0 !
+                    while x__5 @ @ 0 >= if hops__5 @ 1048576 < else 0 end do
+                        p__5 b @ 8 + @ x__5 @ @ 176 * + !
+                        p__5 @ @ 2 != if 1 else p__5 @ 8 + @ 0 < end if 1 else p__5 @ 8 + @ b @ 40 + @ u>= end if 1 else p__5 @ 32 + @ 0 < end if 1 else p__5 @ 32 + @ passed @ p__5 @ 8 + @ 24 * + 8 + @ u>= end if
+                            break
+                        end
+                        x__5 @ passed @ p__5 @ 8 + @ 24 * + @ p__5 @ 32 + @ 3 shl + @ !
+                        hops__5 dup @ 1 + !
+                    end
+                end
+                t_2 @ 56 + @ 1 == if 1 else t_2 @ 56 + @ 2 == end if
+                    i_3 0 !
+                    while i_3 @ t_2 @ 88 + @ u< do
+                        x__6 t_2 @ 80 + @ i_3 @ 3 shl + !
+                        hops__6 0 !
+                        while x__6 @ @ 0 >= if hops__6 @ 1048576 < else 0 end do
+                            p__6 b @ 8 + @ x__6 @ @ 176 * + !
+                            p__6 @ @ 2 != if 1 else p__6 @ 8 + @ 0 < end if 1 else p__6 @ 8 + @ b @ 40 + @ u>= end if 1 else p__6 @ 32 + @ 0 < end if 1 else p__6 @ 32 + @ passed @ p__6 @ 8 + @ 24 * + 8 + @ u>= end if
+                                break
+                            end
+                            x__6 @ passed @ p__6 @ 8 + @ 24 * + @ p__6 @ 32 + @ 3 shl + @ !
+                            hops__6 dup @ 1 + !
+                        end
+                        i_3 dup @ 1 + !
+                    end
+                end
+                t_2 @ 56 + @ 2 == if
+                    i_4 0 !
+                    while i_4 @ t_2 @ 120 + @ u< do
+                        x__7 t_2 @ 112 + @ i_4 @ 3 shl + !
+                        hops__7 0 !
+                        while x__7 @ @ 0 >= if hops__7 @ 1048576 < else 0 end do
+                            p__7 b @ 8 + @ x__7 @ @ 176 * + !
+                            p__7 @ @ 2 != if 1 else p__7 @ 8 + @ 0 < end if 1 else p__7 @ 8 + @ b @ 40 + @ u>= end if 1 else p__7 @ 32 + @ 0 < end if 1 else p__7 @ 32 + @ passed @ p__7 @ 8 + @ 24 * + 8 + @ u>= end if
+                                break
+                            end
+                            x__7 @ passed @ p__7 @ 8 + @ 24 * + @ p__7 @ 32 + @ 3 shl + @ !
+                            hops__7 dup @ 1 + !
+                        end
+                        i_4 dup @ 1 + !
+                    end
+                end
+                t_2 @ 56 + @ 3 == if
+                    i_5 0 !
+                    while i_5 @ t_2 @ 152 + @ u< do
+                        x__8 t_2 @ 144 + @ i_5 @ 3 shl + !
+                        hops__8 0 !
+                        while x__8 @ @ 0 >= if hops__8 @ 1048576 < else 0 end do
+                            p__8 b @ 8 + @ x__8 @ @ 176 * + !
+                            p__8 @ @ 2 != if 1 else p__8 @ 8 + @ 0 < end if 1 else p__8 @ 8 + @ b @ 40 + @ u>= end if 1 else p__8 @ 32 + @ 0 < end if 1 else p__8 @ 32 + @ passed @ p__8 @ 8 + @ 24 * + 8 + @ u>= end if
+                                break
+                            end
+                            x__8 @ passed @ p__8 @ 8 + @ 24 * + @ p__8 @ 32 + @ 3 shl + @ !
+                            hops__8 dup @ 1 + !
+                        end
+                        i_5 dup @ 1 + !
+                    end
+                end
+                oi_2 dup @ 1 + !
+            end
+        end
+        i_6 0 !
+        while i_6 @ b @ 40 + @ u< do
+            passed @ i_6 @ 24 * + vec-free
+            i_6 dup @ 1 + !
+        end
+        passed @ c-free
+        gone @ c-free
     end
 end
 
@@ -13516,7 +13655,7 @@ word ir_tail_call
         emit_tail_calls @ not if 1 else blk @ 56 + @ 3 != end if 1 else blk @ 40 + @ not end if
             -1 ret
         end
-        b @ 496 + @ if b @ 552 + @ 0 != else 0 end if
+        b @ 504 + @ if b @ 560 + @ 0 != else 0 end if
             -1 ret
         end
         i blk @ 40 + @ !
@@ -14552,7 +14691,7 @@ word ir_builder_free
         b @ 8 + vec-free
         b @ 56 + vec-free
         b @ 416 + vec-free
-        b @ 568 + vec-free
+        b @ 576 + vec-free
         b @ 248 + ir_state_free
         b @ 80 + strmap_free
     end
@@ -14744,7 +14883,7 @@ word ir_build_word
     0 0 0 0 0 0 0
     with ctx def b ops ok i attempt keep keep_2 round fp__ in
         cstk @ fp__ over ! 24 + cstk swap !
-        b @ 0 592 c-memset drop
+        b @ 0 600 c-memset drop
         b @ ctx @ !
         b @ 112 + strmap_init
         b @ 144 + strmap_init
@@ -14758,12 +14897,13 @@ word ir_build_word
         end
         ok def @ 184 + @ not if b @ def @ 8 + ops @ fp__ @ 0 0 ir_flatten 0 != else 0 end !
         fp__ @ vec-free
+        b @ 496 + 2 ops @ 8 + @ * 16 + !
         ok @ if
-            b @ 560 + ops @ 8 + @ 1 + 8 ir_calloc !
+            b @ 568 + ops @ 8 + @ 1 + 8 ir_calloc !
             i 0 !
             while i @ ops @ 8 + @ u< do
                 ops @ @ i @ 40 * + @ 1 == if
-                    b @ 560 + @ i @ 3 shl + ctx @ 8 + @ ops @ @ i @ 40 * + 24 + @ c-dictionary_lookup !
+                    b @ 568 + @ i @ 3 shl + ctx @ 8 + @ ops @ @ i @ 40 * + 24 + @ c-dictionary_lookup !
                 end
                 i dup @ 1 + !
             end
@@ -14783,8 +14923,8 @@ word ir_build_word
             ok 1 !
             attempt dup @ 1 + !
         end
-        b @ 560 + @ c-free
-        b @ 560 + 0 !
+        b @ 568 + @ c-free
+        b @ 568 + 0 !
         ok @ not if
             b @ 440 + @ not if
                 b @ 440 + "the stacks do not settle" drop str_dup !
@@ -15750,8 +15890,8 @@ word ir_lower_word
         fp__ @ 128 + regmode @ !
         fp__ @ 360 + -1 !
         fp__ @ 368 + -1 !
-        fp__ @ 88 + b @ 496 + @ if b @ 552 + @ else 0 end !
-        regmode @ if b @ 472 + @ not else 0 end if b @ 496 + @ not else 0 end if "ir_split_frame" drop ir_pass_off not else 0 end if
+        fp__ @ 88 + b @ 504 + @ if b @ 560 + @ else 0 end !
+        regmode @ if b @ 472 + @ not else 0 end if b @ 504 + @ not else 0 end if "ir_split_frame" drop ir_pass_off not else 0 end if
             fp__ @ 368 + b @ fp__ @ 392 + fp__ @ 376 + fp__ @ 384 + ir_split_frame !
         else
             fp__ @ 392 + b @ 40 + @ 1 + 8 ir_calloc !
@@ -15933,7 +16073,7 @@ word ir_lower_word
         end
         g_ir_report @ if
             why regmode @ if 0 else g_ir_reg_why name @ strmap_get end !
-            tx-begin "[ir] " tx-append name @ tx-cstr ": compiled" tx-append regmode @ if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b @ 64 + @ tx-uint " blocks, " tx-append b @ 16 + @ tx-uint " values, " tx-append fp__ @ 88 + @ b @ 496 + @ if b @ 552 + @ else 0 end - tx-int " spilled)" tx-append why @ if "; on the stack: " drop else "" drop end tx-cstr why @ if why @ else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
+            tx-begin "[ir] " tx-append name @ tx-cstr ": compiled" tx-append regmode @ if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b @ 64 + @ tx-uint " blocks, " tx-append b @ 16 + @ tx-uint " values, " tx-append fp__ @ 88 + @ b @ 504 + @ if b @ 560 + @ else 0 end - tx-int " spilled)" tx-append why @ if "; on the stack: " drop else "" drop end tx-cstr why @ if why @ else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
         end
         fp__ @ ir_lower
         fp__ @ 440 + @ c-free
@@ -16040,8 +16180,8 @@ word ir_kept_drop
         kept @ not if
             ret
         end
-        kept @ kept @ 592 + ir_builder_release
-        kept @ 616 + ir_reg_log_free
+        kept @ kept @ 600 + ir_builder_release
+        kept @ 624 + ir_reg_log_free
         kept @ c-free
         g_ir_kept name @ 0 strmap_set
     end
@@ -16056,12 +16196,12 @@ word ir_kept_take
         end
         same g_ir_regmode @ not !
         i 0 !
-        while same @ if i @ kept @ 632 + @ u< else 0 end do
-            kept @ 616 + @ i @ 3 shl + @ not if
+        while same @ if i @ kept @ 640 + @ u< else 0 end do
+            kept @ 624 + @ i @ 3 shl + @ not if
                 i dup @ 1 + ! continue
             end
-            was kept @ 624 + @ i @ 3 shl + @ !
-            now g_ir_reg kept @ 616 + @ i @ 3 shl + @ strmap_get !
+            was kept @ 632 + @ i @ 3 shl + @ !
+            now g_ir_reg kept @ 624 + @ i @ 3 shl + @ strmap_get !
             now @ if now @ @ 0 < else 0 end if
                 now 0 !
             end
@@ -16079,7 +16219,7 @@ end
 word ir_emit_word
     0 0
     with ctx def out_ kept fp__ in
-        cstk @ fp__ over ! 616 + cstk swap !
+        cstk @ fp__ over ! 624 + cstk swap !
         def @ @ ir_skipped if
             0 ret
         end
@@ -16089,7 +16229,7 @@ word ir_emit_word
             def @ @ ir_kept_drop
             1 ret
         end
-        ctx @ def @ fp__ @ fp__ @ 592 + ir_build_word not if
+        ctx @ def @ fp__ @ fp__ @ 600 + ir_build_word not if
             g_ir_report @ if
                 tx-begin "[ir] " tx-append def @ @ tx-cstr ": not compiled: " tx-append fp__ @ 440 + @ tx-cstr "\n" tx-append 2 tx-write drop
             end
@@ -16097,7 +16237,7 @@ word ir_emit_word
             0 cstk fp__ @ ! ret
         end
         fp__ @ def @ @ out_ @ 0 ir_lower_word
-        fp__ @ fp__ @ 592 + ir_builder_release
+        fp__ @ fp__ @ 600 + ir_builder_release
         1 cstk fp__ @ ! ret
         cstk fp__ @ !
     end
@@ -16110,7 +16250,7 @@ word ir_built_drop
         built @ not if
             ret
         end
-        built @ built @ 592 + ir_builder_release
+        built @ built @ 600 + ir_builder_release
         built @ c-free
         g_ir_built name @ 0 strmap_set
     end
@@ -16119,14 +16259,14 @@ end
 word ir_register_body_ok
     0 0 0 0 0 0 0 0 0 0 0
     with ctx def in_ out_ callees saved_mode saved_in saved_out ok oi t i iv k built fp__ in
-        cstk @ fp__ over ! 616 + cstk swap !
+        cstk @ fp__ over ! 624 + cstk swap !
         saved_mode g_ir_regmode @ !
         saved_in g_ir_reg_in @ !
         saved_out g_ir_reg_out @ !
         g_ir_regmode 1 !
         g_ir_reg_in in_ @ !
         g_ir_reg_out out_ @ !
-        ok ctx @ def @ fp__ @ fp__ @ 592 + ir_build_word !
+        ok ctx @ def @ fp__ @ fp__ @ 600 + ir_build_word !
         ok @ if
             oi 0 !
             while oi @ fp__ @ 64 + @ u< if ok @ 0 != else 0 end do
@@ -16143,9 +16283,9 @@ word ir_register_body_ok
                 oi dup @ 1 + !
             end
             def @ @ ir_built_drop
-            built 616 c-xmalloc !
-            built @ fp__ @ 592 memmove
-            built @ 592 + fp__ @ 592 + 24 memmove
+            built 624 c-xmalloc !
+            built @ fp__ @ 600 memmove
+            built @ 600 + fp__ @ 600 + 24 memmove
             g_ir_built def @ @ built @ strmap_set
         else
             g_ir_reg_fail @ c-free
@@ -16163,14 +16303,14 @@ end
 word ir_emit_register_body
     0 0 0
     with ctx def out_ rw built fp__ in
-        cstk @ fp__ over ! 616 + cstk swap !
+        cstk @ fp__ over ! 624 + cstk swap !
         rw g_ir_reg def @ @ strmap_get !
         g_ir_regmode 1 !
         g_ir_reg_in rw @ @ !
         g_ir_reg_out rw @ 8 + @ !
         built g_ir_built def @ @ strmap_get !
         built @ not if
-            ctx @ def @ fp__ @ fp__ @ 592 + ir_build_word not if
+            ctx @ def @ fp__ @ fp__ @ 600 + ir_build_word not if
                 tx-begin "[error] [internal-emitter] " tx-append def @ @ tx-cstr "'s register body: " tx-append fp__ @ 440 + @ tx-cstr "\n" tx-append 2 tx-write drop
                 1 c-exit
             end
@@ -16179,7 +16319,7 @@ word ir_emit_register_body
         out_ @ tx-begin "wr_" tx-append ctx @ def @ @ c-emit_word_label 2 + tx-cstr ":" tx-append tx-string c-emit_line
         built @ def @ @ out_ @ 1 ir_lower_word
         built @ fp__ @ == if
-            fp__ @ fp__ @ 592 + ir_builder_release
+            fp__ @ fp__ @ 600 + ir_builder_release
         else
             def @ @ ir_built_drop
         end
@@ -16204,7 +16344,7 @@ word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with ctx parser reach i i_2 i_3 i_4 i_5 def word_ in_ out_ rw i_6 def_2 rw_2 self k op found built_why regmode built kept in__2 out__2 same k_2 oi t oi_2 t_2 o in__3 out__3 callees recheck i_7 changed i_8 rw_3 k_3 i_9 k_4 r r_2 i_10 k_5 fp__ in
-        cstk @ fp__ over ! 712 + cstk swap !
+        cstk @ fp__ over ! 720 + cstk swap !
         g_ir_reg strmap_init
         i 0 !
         while g_ir_reg_why @ if i @ g_ir_reg_why 16 + @ u< else 0 end do
@@ -16303,26 +16443,26 @@ word ir_plan_register_words
             found 0 !
             built_why 0 !
             self @ not if
-                fp__ @ 656 + strmap_init
+                fp__ @ 664 + strmap_init
                 regmode g_ir_regmode @ !
-                g_ir_reg_log fp__ @ 656 + !
-                built ctx @ def_2 @ fp__ @ 40 + fp__ @ 632 + ir_build_word !
+                g_ir_reg_log fp__ @ 664 + !
+                built ctx @ def_2 @ fp__ @ 40 + fp__ @ 640 + ir_build_word !
                 g_ir_reg_log 0 !
                 built @ if fp__ @ 528 + @ 0 != else 0 end if regmode @ not else 0 end if
                     built_why "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup !
-                    kept 648 c-xmalloc !
-                    kept @ fp__ @ 40 + 592 memmove
-                    kept @ 592 + fp__ @ 632 + 24 memmove
-                    kept @ 616 + fp__ @ 656 + 32 memmove
+                    kept 656 c-xmalloc !
+                    kept @ fp__ @ 40 + 600 memmove
+                    kept @ 600 + fp__ @ 640 + 24 memmove
+                    kept @ 624 + fp__ @ 664 + 32 memmove
                     def_2 @ @ ir_kept_drop
                     g_ir_kept def_2 @ @ kept @ strmap_set
                 else
                     built @ if fp__ @ 528 + @ 0 != else 0 end if
                         built_why "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup !
-                        fp__ @ 40 + fp__ @ 632 + ir_builder_release
-                        fp__ @ 656 + ir_reg_log_free
+                        fp__ @ 40 + fp__ @ 640 + ir_builder_release
+                        fp__ @ 664 + ir_reg_log_free
                     else
-                        fp__ @ 656 + ir_reg_log_free fp__ @ 480 + @ not if
+                        fp__ @ 664 + ir_reg_log_free fp__ @ 480 + @ not if
                             in__2 -1 !
                             out__2 -1 !
                             same 1 !
@@ -16363,7 +16503,7 @@ word ir_plan_register_words
                                 end
                                 oi_2 dup @ 1 + !
                             end
-                            fp__ @ 40 + fp__ @ 632 + ir_builder_release
+                            fp__ @ 40 + fp__ @ 640 + ir_builder_release
                             same @ if out__2 @ 0 >= else 0 end if in__2 @ 6 <= else 0 end if out__2 @ 4 <= else 0 end if
                                 rw_2 @ in__2 @ !
                                 rw_2 @ 8 + out__2 @ !
@@ -16416,7 +16556,7 @@ word ir_plan_register_words
         changed 1 !
         while changed @ do
             changed 0 !
-            fp__ @ 688 + vec-init
+            fp__ @ 696 + vec-init
             i_8 0 !
             while i_8 @ fp__ @ 8 + @ u< do
                 rw_3 g_ir_reg fp__ @ @ i_8 @ 3 shl + @ @ strmap_get !
@@ -16433,7 +16573,7 @@ word ir_plan_register_words
                 ctx @ fp__ @ @ i_8 @ 3 shl + @ rw_3 @ @ rw_3 @ 8 + @ callees @ i_8 @ 24 * + ir_register_body_ok not if
                     fp__ @ @ i_8 @ 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
                     g_ir_reg fp__ @ @ i_8 @ 3 shl + @ @ 0 strmap_set
-                    fp__ @ 688 + tx-begin "wr_" tx-append ctx @ fp__ @ @ i_8 @ 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
+                    fp__ @ 696 + tx-begin "wr_" tx-append ctx @ fp__ @ @ i_8 @ 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
                     changed 1 !
                 end
                 i_8 dup @ 1 + !
@@ -16446,8 +16586,8 @@ word ir_plan_register_words
                 k_4 0 !
                 while k_4 @ callees @ i_9 @ 24 * + 8 + @ u< if recheck @ i_9 @ 3 shl + @ not else 0 end do
                     r 0 !
-                    while r @ fp__ @ 696 + @ u< if recheck @ i_9 @ 3 shl + @ not else 0 end do
-                        callees @ i_9 @ 24 * + @ k_4 @ 3 shl + @ fp__ @ 688 + @ r @ 3 shl + @ c-strcmp 0 == if
+                    while r @ fp__ @ 704 + @ u< if recheck @ i_9 @ 3 shl + @ not else 0 end do
+                        callees @ i_9 @ 24 * + @ k_4 @ 3 shl + @ fp__ @ 696 + @ r @ 3 shl + @ c-strcmp 0 == if
                             recheck @ i_9 @ 3 shl + 1 !
                         end
                         r dup @ 1 + !
@@ -16457,11 +16597,11 @@ word ir_plan_register_words
                 i_9 dup @ 1 + !
             end
             r_2 0 !
-            while r_2 @ fp__ @ 696 + @ u< do
-                fp__ @ 688 + @ r_2 @ 3 shl + @ c-free
+            while r_2 @ fp__ @ 704 + @ u< do
+                fp__ @ 696 + @ r_2 @ 3 shl + @ c-free
                 r_2 dup @ 1 + !
             end
-            fp__ @ 688 + vec-free
+            fp__ @ 696 + vec-free
         end
         i_10 0 !
         while i_10 @ fp__ @ 8 + @ u< do

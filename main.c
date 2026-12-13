@@ -19209,6 +19209,11 @@ static void ir_word(IrBuilder *b, Word *word) {
         }
     }
     ScOp op = (ScOp)sc_word_op(word);
+    if ((int)op < 0) {
+        /* (not an op of the stack cache's: a call) */
+        ir_call(b, word);
+        return;
+    }
     for (size_t i = 0; i < sizeof sc_shuffles / sizeof sc_shuffles[0]; i++) {
         if (sc_shuffles[i].op != op) continue;
         int operands[4];
@@ -27674,6 +27679,11 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
             }
         }
         ir_built_drop(def->name);
+        /* (kept until the word is emitted: its values' spare room let go) */
+        if (b.values.len && b.values.len < b.values.cap) {
+            b.values.data = xrealloc(b.values.data, b.values.len * sizeof(IrValue));
+            b.values.cap = b.values.len;
+        }
         IrBuilt *built = (IrBuilt *)xmalloc(sizeof(IrBuilt));
         built->b = b;
         built->ops = ops;
@@ -31118,6 +31128,10 @@ static bool fuse_and_branch(OpVec *nodes) {
 static void peephole_optimize(Dictionary *dict, Definition *def) {
     OpVec nodes = def->body;
     if (!nodes.len) return;
+    /* (each pass makes a new body; the ones made here are freed when
+     * replaced, the definition's own is left: it may be shared) */
+    const Op *orig = def->body.data;
+#define OPT_REPLACE(v) do { if (nodes.data != orig) free(nodes.data); nodes = (v); } while (0)
     /* The rules L2_OPT_DISABLE turned off. */
     static bool init, word_off[ARRAY_LEN(peephole_rules)], literal_off[ARRAY_LEN(literal_rules)];
     static bool rot3_off, lit_dup_off, lit_drop_off, lit_2drop_off, lit_swap_off, pow2_off, dead_off, and_branch_off;
@@ -31176,7 +31190,7 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
                 }
             }
             if (changed) any_changed = true;
-            nodes = out;
+            OPT_REPLACE(out);
         }
         /* Pass 2: literal and word identities (pairs that cancel, `neg neg`
          * and the like, are pass 1's). */
@@ -31248,10 +31262,16 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
                 i++;
             }
             if (changed) any_changed = true;
-            nodes = out;
+            OPT_REPLACE(out);
         }
         /* Pass 4: a flag of `c1 if c2 else 0 end` branched on. */
-        if (!and_branch_off && fuse_and_branch(&nodes)) any_changed = true;
+        if (!and_branch_off) {
+            Op *was = nodes.data;
+            if (fuse_and_branch(&nodes)) {
+                any_changed = true;
+                if (was != orig) free(was);
+            }
+        }
         /* Pass 3: code after an unconditional jump, up to a label (loop
          * delimiters are kept so for_begin/for_end stay paired). */
         if (dead_off) continue;
@@ -31272,8 +31292,9 @@ static void peephole_optimize(Dictionary *dict, Definition *def) {
             VEC_PUSH(&out, *node);
             if (node->kind == OP_JUMP) dead = true;
         }
-        nodes = out;
+        OPT_REPLACE(out);
     }
+#undef OPT_REPLACE
     def->body = nodes;
 }
 
@@ -32056,14 +32077,25 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     if (emit_unroll || emit_peephole || emit_folding) {
         StrMap *early = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
         static const char *const pass_names[] = {"loop-unroll", "peephole", "constant-fold"};
+        /* (a body a pass made here is freed when a later one replaces it; a
+         * definition's body from before may be shared, and is left) */
+        Op **made = (Op **)calloc(count + 1, sizeof(Op *));
+#define OPT_PASS(call, i) do { \
+        Op *was_ = defs[i].def->body.data; \
+        call; \
+        if (defs[i].def->body.data != was_) { \
+            if (was_ && was_ == made[i]) free(was_); \
+            made[i] = defs[i].def->body.data; \
+        } \
+    } while (0)
         for (int pass = 0; pass < 3; pass++) {
             if ((pass == 0 && !emit_unroll) || (pass == 1 && !emit_peephole) || (pass == 2 && !emit_folding)) continue;
             emit_pass_event("optimization.begin", pass_names[pass]);
             for (size_t i = 0; i < count; i++) {
                 if (defs[i].is_asm || (early && !strmap_has(early, defs[i].def->name))) continue;
-                if (pass == 0) unroll_constant_loops(dict, defs[i].def);
-                else if (pass == 1) peephole_optimize(dict, defs[i].def);
-                else fold_constants(dict, defs[i].def);
+                if (pass == 0) OPT_PASS(unroll_constant_loops(dict, defs[i].def), i);
+                else if (pass == 1) OPT_PASS(peephole_optimize(dict, defs[i].def), i);
+                else OPT_PASS(fold_constants(dict, defs[i].def), i);
             }
             emit_pass_event("optimization.end", pass_names[pass]);
         }
@@ -32079,14 +32111,16 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
                     OpVec before;
                     VEC_INIT(&before);
                     for (size_t k = 0; k < def->body.len; k++) VEC_PUSH(&before, def->body.data[k]);
-                    peephole_optimize(dict, def);
-                    fold_constants(dict, def);
+                    OPT_PASS(peephole_optimize(dict, def), i);
+                    OPT_PASS(fold_constants(dict, def), i);
                     bool same = opt_bodies_same(&before, &def->body);
                     VEC_FREE(&before);
                     if (same) break;
                 }
             }
         }
+#undef OPT_PASS
+        free(made);
         if (early) strmap_free(early);
     }
     if (emit_stack_check || emit_extern_check) {

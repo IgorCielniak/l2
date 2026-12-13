@@ -2920,6 +2920,10 @@ word ir_word
             label sw_end_ir_word_1
         end
         op word_ @ sc_word_op !
+        op @ 0 < if
+            b @ word_ @ ir_call
+            cstk fp__ @ ! ret
+        end
         i_5 0 !
         while i_5 @ 864 72 u/ u< do
             sc_shuffles i_5 @ 72 * + @ op @ != if
@@ -16562,6 +16566,10 @@ word ir_register_body_ok
                 oi dup @ 1 + !
             end
             def @ @ ir_built_drop
+            fp__ @ 16 + @ if fp__ @ 16 + @ fp__ @ 24 + @ u< else 0 end if
+                fp__ @ 8 + fp__ @ 8 + @ fp__ @ 16 + @ 176 * c-xrealloc !
+                fp__ @ 24 + fp__ @ 16 + @ !
+            end
             built 624 c-xmalloc !
             built @ fp__ @ 600 memmove
             built @ 600 + fp__ @ 600 + 24 memmove

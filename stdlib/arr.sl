@@ -271,21 +271,21 @@ word arr_clone
 end
 
 #sorted [*, addr | len] -> [* | sorted_addr]
-# A sorted copy of len qword elements (len * 8 bytes: free it with
-# `len 8 * free`).
+# A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
+# with `len 8 * free`).
 word sorted
     with src n in
-        n @ 8 * alloc
+        n @ 8 * 8 max alloc
         dup src @ n @ arr_copy_elements
         dup n @ sort
     end
 end
 
 #sorted8 [*, addr | len] -> [* | sorted_addr]
-# A sorted copy of len bytes (free it with `len free`).
+# A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
     with src n in
-        n @ alloc
+        n @ 1 max alloc
         dup src @ n @ memcpy sort8
     end
 end

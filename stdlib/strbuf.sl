@@ -41,7 +41,10 @@ word strbuf_new
     16 max
     with cap in
         24 halloc
-        dup cap @ halloc !
+        dup 0 == if "strbuf: out of memory" die end
+        cap @ halloc
+        dup 0 == if "strbuf: out of memory" die end
+        over swap !
         dup 8 + 0 !
         dup 16 + cap @ !
     end
@@ -83,15 +86,20 @@ word strbuf_str
 end
 
 #strbuf_reserve [*, sb | extra] -> [* | sb]
-# Makes room for `extra` more bytes.
+# Makes room for `extra` more bytes.  When the memory cannot be had, the
+# program ends with "strbuf: out of memory" (a buffer that did not grow
+# would be written past its end).
 word strbuf_reserve
     with sb extra in
         sb @ strbuf_len@ extra @ +
         dup sb @ strbuf_cap@ > if
+            dup 0 < if "strbuf: out of memory" die end
             sb @ strbuf_cap@ 2 * max
             with cap in
+                sb @ strbuf_data@ cap @ hrealloc
+                dup 0 == if "strbuf: out of memory" die end
+                sb @ swap !
                 sb @ 16 + cap @ !
-                sb @ dup strbuf_data@ cap @ hrealloc !
             end
         else
             drop

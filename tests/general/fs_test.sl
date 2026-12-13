@@ -84,6 +84,7 @@ word main
     "a" "/b" joined
     "" "b" joined
     "a" "" joined
+    "a" 0 0 joined
     "/" "etc/passwd" joined
 
     syscall.getpid "/tmp/l2-fs-test-%d" sprintf

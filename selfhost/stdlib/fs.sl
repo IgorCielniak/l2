@@ -163,7 +163,7 @@ end
 word path_join
     with a an b bn in
         an @ bn @ + 2 + strbuf_new
-        bn @ 0 > b @ c@ 47 == and an @ 0 == or not if
+        bn @ 0 > if b @ c@ 47 == else 0 end an @ 0 == or not if
             a @ an @ strbuf_append
             a @ an @ + 1 - c@ 47 != if 47 strbuf_append_char end
         end

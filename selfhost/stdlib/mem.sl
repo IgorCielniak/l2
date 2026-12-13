@@ -19,14 +19,16 @@ word free
 end
 
 #memcpy [*, dst_addr, src_addr | len] -> [*, dst_addr | len]
-# Copies len bytes from src to dst.  The regions must not overlap; use
-# memmove when they may.
+# Copies len bytes from src to dst (none for a len of 0 or less).  The
+# regions must not overlap; use memmove when they may.
 :asm memcpy {
     mov rcx, [r12]         ; len
     mov rsi, [r12 + 8]     ; src
     mov rdi, [r12 + 16]    ; dst
     mov [r12 + 8], rcx     ; len over src: dst stays below it
     add r12, 8
+    test rcx, rcx          ; a length of 0 or less: nothing
+    jle .done
     ; under 64 bytes: cells, the last one ending at the end (under 8:
     ; two overlapping words, or bytes), not rep movsb, slow to start
     cmp rcx, 64
@@ -73,12 +75,15 @@ end
 ;
 
 #memmove [*, dst_addr, src_addr | len] -> [*]
-# Copies len bytes from src to dst; the regions may overlap.
+# Copies len bytes from src to dst; the regions may overlap (a len of 0 or
+# less copies nothing).
 :asm memmove {
     mov rcx, [r12]         ; len
     mov rsi, [r12 + 8]     ; src
     mov rdi, [r12 + 16]    ; dst
     add r12, 24
+    test rcx, rcx          ; a length of 0 or less: nothing
+    jle .done
     ; up to 32 bytes: every word read before one is written (so the
     ; regions may overlap), not rep movsb, slow to start
     cmp rcx, 32
@@ -267,12 +272,15 @@ end
 
 
 #memset_bytes [*, addr, len | value] -> [*]
-# Sets len bytes at addr to the low byte of value.
+# Sets len bytes at addr to the low byte of value (none for a len of 0 or
+# less).
 :asm memset_bytes {
     mov rax, [r12]         ; value
     mov rcx, [r12 + 8]     ; len
     mov rdi, [r12 + 16]    ; addr
     add r12, 24
+    test rcx, rcx          ; a length of 0 or less: nothing
+    jle .done
     ; under 256 bytes: cells of the byte repeated (rep stosb is slow to
     ; start), four at a time from 32, the last ones ending at the end;
     ; fewer than 8: bytes
@@ -482,7 +490,8 @@ end
 ;
 
 #is_stack_addr [* | addr] -> [* | flag]
-# Exact check against L2 program data-stack allocation.
+# Exact check against L2 program data-stack allocation (its end included:
+# the stack pointer of an empty stack).
 :asm is_stack_addr {
     mov rbx, [r12]          ; addr
     add r12, 8
@@ -492,7 +501,7 @@ end
 
     cmp rbx, rcx
     jb .false
-    cmp rbx, rdx
+    cmp rbx, rdx            ; dstack_top too: an empty stack's pointer
     ja .false
 
     sub r12, 8

@@ -27,7 +27,7 @@
 # `+` or a space goes before a non-negative %d, `#` puts 0x, 0X, 0b or 0
 # before a nonzero %x, %X, %b or %o.  The width is a minimum (digits, or
 # `*`: a negative one aligns left).  A precision `.N` cuts a %s to at most N
-# bytes.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
+# bytes.  Widths and precisions above 16777216 count as 16777216.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
 # Any other letter is copied with its %.
 
 import stdlib.sl
@@ -89,7 +89,7 @@ word __fmt_parse
             width -2 ! i i @ 1 + !
         else
             while fa @ fl @ i @ __fmt_at __fmt_digit? do
-                width @ 10 * fa @ fl @ i @ __fmt_at 48 - + width swap !
+                width @ 10 * fa @ fl @ i @ __fmt_at 48 - + 16777216 min width swap !
                 i i @ 1 + !
             end
         end
@@ -100,7 +100,7 @@ word __fmt_parse
             else
                 prec 0 !
                 while fa @ fl @ i @ __fmt_at __fmt_digit? do
-                    prec @ 10 * fa @ fl @ i @ __fmt_at 48 - + prec swap !
+                    prec @ 10 * fa @ fl @ i @ __fmt_at 48 - + 16777216 min prec swap !
                     i i @ 1 + !
                 end
             end
@@ -329,11 +329,12 @@ word __fmt_into
                     width @ -2 == if
                         n @ k @ 0 __fmt_arg k k @ 1 + !
                         dup 0 < if neg opts opts @ 1 bor ! end
-                        width swap !
+                        # (INT64_MIN stays below 0 negated)
+                        0 max 16777216 min width swap !
                     end
                     prec @ -2 == if
                         n @ k @ 0 __fmt_arg k k @ 1 + !
-                        prec swap !
+                        16777216 min prec swap !
                     end
                     conv @ match
                         ['s'] =>

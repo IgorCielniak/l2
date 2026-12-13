@@ -6,6 +6,34 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/defer.sl: frames nest as deep as funcs do (the buffer of frames
+  never grew: a third nested func wrote past it, a fourth crashed); a new
+  frame starts with no deferred words whatever its memory held; a header.
+- stdlib/hma.sl: `hinit` while blocks of an earlier heap live leaves the
+  static region theirs even after the new heap empties and shuts down (it was
+  handed out again under them); a size over 2^62 gives no block (it
+  overflowed to a 32-byte one); `hrealloc` to a size below 0 fails, keeping
+  the block (it wrecked it). Its comments on alignment, initialization and the
+  spare region say what the code does.
+- stdlib/json.sl: freeing an inner node of a parsed tree leaves it empty, so
+  freeing the root later does not free its heap nodes again; `json_set` of a
+  member to the value it holds keeps it (it freed it); `json_set` on
+  anything but an object and `json_push` on anything but an array change
+  nothing (they wrote items of the wrong size).
+- stdlib/mem.sl: `memcpy`, `memmove` and `memset_bytes` do nothing for a
+  length below 0, as `memcmp` and `memeq` (they crashed).
+- stdlib/arena.sl: a size below 0 or over 2^62 gives 0 (one below 0 moved
+  the arena back over earlier allocations), as does a chunk that cannot be
+  had (it was written through); `arena_new` and `arena_new_heap` give 0 then.
+- stdlib/strbuf.sl: a buffer that cannot grow ends the program with
+  "strbuf: out of memory" (the failed `hrealloc`'s 0 became its memory).
+- stdlib/fmt.sl: widths and precisions over 16777216 count as 16777216, and a
+  `*` width of INT64_MIN as none (they padded until memory ran out).
+- stdlib/str.sl: `int>base` of a base outside 2 to 36 is "" (base 1 wrote
+  past its buffer without end, base 0 divided by zero).
+- stdlib/fs.sl: `path_join` with an empty second path given as 0 0 no longer
+  reads address 0. stdlib/arr.sl: `sorted` and `sorted8` of 0 elements give
+  memory, not -22.
 - stdlib/dns.sl: a name longer than 255 bytes is refused before any of it is
   written (it was written past the 512-byte message buffer first).
 - stdlib/process.sl: a command not found in PATH fails (exit 127) instead of

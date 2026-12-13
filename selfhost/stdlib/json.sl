@@ -39,8 +39,8 @@
 # its memory from the heap a chunk at a time, which json_free of the root
 # gives back at once.  Its nodes are not freed one by one: json_free of
 # one of them, or json_set replacing one, frees only what it holds from
-# the heap (nodes built with json_new_* and added to it); the rest goes
-# with the root.  Such a tree can be read, built on and changed as any
+# the heap (nodes built with json_new_* and added to it), and leaves an
+# array or object empty; the rest goes with the root.  Such a tree can be read, built on and changed as any
 # other; what it grows (items, keys) comes from its arena.
 #
 # json_parse_in parses into an arena of the caller's: the whole tree then
@@ -225,7 +225,8 @@ end
 
 #json_free [* | node] -> [*]
 # Frees a node and everything it holds (0 is ignored); of a node in an
-# arena, only what it holds from the heap.
+# arena, only what it holds from the heap, an array or object then left
+# empty (so freeing the root later does not free those twice).
 word json_free
     dup 0 == if
         drop
@@ -242,7 +243,7 @@ word json_free
                             it it @ 8 + !
                         end
                     end
-                    own @ if n @ 8 + @ hfree end
+                    own @ if n @ 8 + @ hfree else n @ 16 + 0 ! end
                 [JSON_OBJECT] =>
                     n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
                         while it @ e @ < do
@@ -251,7 +252,7 @@ word json_free
                             it it @ 24 + !
                         end
                     end
-                    own @ if n @ 8 + @ hfree end
+                    own @ if n @ 8 + @ hfree else n @ 16 + 0 ! end
                 [_] =>
             end
             own @ if n @ hfree end
@@ -308,12 +309,15 @@ word __json_reserve
 end
 
 #json_push [*, array | value] -> [* | array]
-# Appends a node to an array, which then owns it.
+# Appends a node to an array, which then owns it (to anything but an
+# array, nothing is appended: the value stays the caller's).
 word json_push
     with a v in
-        a @ 8 __json_reserve
-        a @ 8 + @ a @ 16 + @ 8 * + v @ !
-        a @ 16 + dup @ 1 + !
+        a @ json_type JSON_ARRAY == if
+            a @ 8 __json_reserve
+            a @ 8 + @ a @ 16 + @ 8 * + v @ !
+            a @ 16 + dup @ 1 + !
+        end
         a @
     end
 end
@@ -333,17 +337,21 @@ end
 
 #json_set [*, object, key_addr, key_len | value] -> [* | object]
 # Sets a member: replaces (and frees) the value of the key when it is
-# there, else appends the member with a copy of the key.
+# there (unless it is the value given), else appends the member with a copy
+# of the key (to anything but an object, nothing is set: the value stays
+# the caller's).
 word json_set
     with o p k v in
-        o @ p @ k @ __json_find
-        dup 0 != if
-            16 + dup @ json_free v @ !
-        else
-            drop
-            o @
-            o @ @ 256 band if o @ 32 + @ p @ k @ arena_strdup drop else p @ k @ __json_copy end
-            k @ v @ __json_add_member
+        o @ json_type JSON_OBJECT == if
+            o @ p @ k @ __json_find
+            dup 0 != if
+                16 + dup @ v @ != if dup @ json_free v @ ! else drop end
+            else
+                drop
+                o @
+                o @ @ 256 band if o @ 32 + @ p @ k @ arena_strdup drop else p @ k @ __json_copy end
+                k @ v @ __json_add_member
+            end
         end
         o @
     end

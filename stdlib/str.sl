@@ -370,10 +370,12 @@ __str_reserve
 
 #int>base [*, n | base] -> [*, addr | len]
 # n as an unsigned number in base 2 to 36 (lowercase letters), in a static
-# buffer that the next int>str, int>hex or int>base call overwrites.
+# buffer that the next int>str, int>hex or int>base call overwrites; ""
+# for another base.
 word int>base
     __str_num_buf 72 +
     with n base stop in
+        base @ 2 < base @ 36 > or if stop @ 0 ret end
         stop @ n @
         begin
             swap 1 - swap

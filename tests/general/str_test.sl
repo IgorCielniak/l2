@@ -136,6 +136,8 @@ word main
     5 2 int>base show
     35 36 int>base show
     -1 8 int>base show
+    5 1 int>base show                   # no such base: ""
+    5 37 int>base show
 
     # UTF-8: é is 2 bytes, € 3, 𝄞 4
     "héllo €𝄞" utf8_count puti 32 putc "héllo €𝄞" nip puti cr

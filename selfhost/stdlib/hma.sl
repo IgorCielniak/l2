@@ -14,7 +14,8 @@ import gvars.sl
 # Payload pointer returned to user = block + 8.
 # Minimum free block size is 32 bytes (header+footer+prev+next).
 #
-# halloc/hfree/hrealloc auto-initialize the heap.
+# halloc and hrealloc initialize the heap when there is none (hfree then
+# does nothing).
 # Regions are automatically unmapped when completely freed (but the spare,
 # below).
 #
@@ -26,7 +27,9 @@ import gvars.sl
 # A mapped region emptied while the heap lives (by hfree or hrealloc) is
 # kept, not unmapped: the spare, which the heap's next growth takes when it
 # is large enough (a loop allocating and freeing a large block maps it
-# once).  Of two such regions the larger is kept; hshutdown unmaps it.
+# once, while some other block stays allocated: a heap emptied shuts down,
+# unmapping it).  Of two such regions the larger is kept; hshutdown unmaps
+# it.
 #
 # Region layout (one mapping, whole pages):
 #   [base + 0]   previous region in the list (0: the first)
@@ -41,7 +44,8 @@ import gvars.sl
 sized_global h_state 56
 
 #__hma_reserve [*] -> [*]
-# The static region: 1 MiB in .bss (16-byte aligned, as a block payload is).
+# The static region: 1 MiB in .bss (16-byte aligned, as its first block's
+# payload then is; payloads are 8-byte aligned).
 word __hma_reserve
     "alignb 16" ct-output-append-bss
     "hma_static_region: resb 1048576" ct-output-append-bss
@@ -221,8 +225,11 @@ word h_block_set
 end
 
 # h_req_block_size [* | size] -> [* | block_size]
+# The block a payload of size bytes takes; 0 for a size of 0 or less, or
+# one too large to have (over 2^62 bytes, which would overflow).
 word h_req_block_size
     dup 0 <= if drop 0 ret end
+    dup 4611686018427387904 > if drop 0 ret end
     h_align
     16 +
     dup 32 < if drop 32 end
@@ -373,10 +380,9 @@ end
 
 # hinit [* | heap_bytes] -> [*]
 # A heap of its own: one in use before is let go of, its blocks left as
-# they are (the static region too, then: it stays theirs).
+# they are (the static region too, then: it stays theirs, and this heap
+# and the later ones map their regions).
 word hinit
-    # Reset state unconditionally to avoid stale persistent data.
-    h_init_flag@ 0 == if 0 h_static_used! end
     0 h_free_head!
     0 h_regions!
     0 h_grow_size!
@@ -532,6 +538,8 @@ word hrealloc
         0
         ret
     end
+    # a size below 0, or too large: no block (the old one stays)
+    dup h_req_block_size 0 == if 2drop 0 ret end
 
     dup h_req_block_size >r
     over 8 -

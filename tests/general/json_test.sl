@@ -110,6 +110,19 @@ word main
     dup emit_puts
     json_free
 
+    # ── an inner node freed, then the root; a member set to its own
+    #    value; json_set on an array and json_push on an object ──
+    "[[1]]" json_parse
+    dup 0 json_at "s" json_new_str json_push json_free   # its heap node freed
+    dup emit_puts json_free                                   # [[]]
+    "{\"k\": [2]}" json_parse
+    dup "k" json_get >r "k" r> json_set                      # the same value: kept
+    dup emit_puts json_free
+    "[1, 2]" json_parse "k" 5 json_new_int dup >r json_set   # not an object: unchanged
+    dup json_len puti sp json_free r> json_free
+    "{}" json_parse 3 json_new_int dup >r json_push         # not an array: unchanged
+    dup json_len puti cr json_free r> json_free
+
     # ── into an arena of the caller's ──
     4096 arena_new_heap
     dup arena_mark

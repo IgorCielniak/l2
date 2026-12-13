@@ -22,6 +22,9 @@
 {"name":[],"count":4,"flags":[true,false,null],"nested":{"q\"uote":"line\nbreak"}}
 4
 {"a":[1,2,3,4,5],"s":"x","new":{"k":1}}
+[[]]
+{"k":[2]}
+2 0
 0 1 [1,{"a":"bc"},"q"]
 error: unexpected end of input at 0 (1:1)
 error: unexpected end of input at 3 (1:4)

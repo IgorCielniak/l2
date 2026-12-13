@@ -28,6 +28,7 @@ word main
     120 120 "[%3c] [%-3c]\n" printf
     6 42 -6 42 "[%*d] [%*d]\n" printf
     2 "abcdef" "[%.*s]\n" printf
+    -9223372036854775808 5 "[%*d]\n" printf       # a width that negated stays below 0: none
     1 2 3 "%ld %lld %zu\n" printf
 
     # unknown letters and a trailing % are copied

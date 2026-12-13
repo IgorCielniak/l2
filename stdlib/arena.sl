@@ -34,12 +34,14 @@ import hma.sl
 
 #__arena_chunk [*, heap | size] -> [* | chunk]
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
-# size recorded.
+# size recorded; 0 when there is no memory for it.
 word __arena_chunk
     swap if
-        dup halloc tuck 8 + swap 1 + !
+        dup halloc dup 0 == if nip ret end
+        tuck 8 + swap 1 + !
     else
-        dup alloc tuck 8 + swap !
+        dup alloc dup 0 < if 2drop 0 ret end
+        tuck 8 + swap !
     end
 end
 
@@ -54,12 +56,14 @@ word __arena_chunk_free
 end
 
 #__arena_new [*, heap | chunk_size] -> [* | arena]
-# An arena whose chunks are of chunk_size bytes at least.
+# An arena whose chunks are of chunk_size bytes at least; 0 when there is
+# no memory for it.
 word __arena_new
     with h cs in
         h @ if cs @ 64 max 15 + -16 band else cs @ 4096 max 4095 + -4096 band end
         cs swap !
         h @ cs @ __arena_chunk
+        dup 0 == if ret end
         dup 0 !
         dup 16 + over !
         dup 24 + over 48 + !
@@ -71,17 +75,17 @@ end
 
 #arena_new [* | chunk_size] -> [* | arena]
 # An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
-# pages).
+# pages); 0 when the first cannot be mapped.
 word arena_new 0 swap __arena_new end
 
 #arena_new_heap [* | chunk_size] -> [* | arena]
 # An arena taking chunks of chunk_size bytes (64 at least, rounded up to a
-# multiple of 16) from the heap.
+# multiple of 16) from the heap; 0 when the first cannot be had.
 word arena_new_heap 1 swap __arena_new end
 
-#__arena_grow [*, arena | size] -> [*]
+#__arena_grow [*, arena | size] -> [* | ok]
 # Starts a new chunk with room for size bytes (from where the arena's
-# chunks come).
+# chunks come): 1, or 0 when there is no memory for it.
 word __arena_grow
     with a n in
         a @ @ 8 + @ 1 band
@@ -89,21 +93,26 @@ word __arena_grow
         n @ 16 + a @ 24 + @ max + over if -16 else -4096 end band
         with h cs in
             h @ cs @ __arena_chunk
-            dup a @ @ !
-            a @ over !
-            a @ 8 + over 16 + !
-            a @ 16 + swap cs @ + !
+            dup 0 != if
+                dup a @ @ !
+                a @ over !
+                a @ 8 + over 16 + !
+                a @ 16 + swap cs @ + !
+                1
+            end
         end
     end
 end
 
 #arena_alloc [*, arena | size] -> [* | addr]
-# size bytes, 8-byte aligned; their contents are undefined.
+# size bytes, 8-byte aligned; their contents are undefined.  0 for a size
+# below 0 or over 2^62, or when there is no memory for a new chunk.
 word arena_alloc
     with a n in
+        n @ 0 < n @ 4611686018427387904 > or if 0 ret end
         n @ 7 + -8 band n swap !
         a @ 8 + @ n @ + a @ 16 + @ u> if
-            a @ n @ __arena_grow
+            a @ n @ __arena_grow not if 0 ret end
         end
         a @ 8 + @
         a @ 8 + over n @ + !
@@ -111,13 +120,15 @@ word arena_alloc
 end
 
 #arena_alloc_aligned [*, arena, size | align] -> [* | addr]
-# size bytes at an address that is a multiple of align (a power of two).
+# size bytes at an address that is a multiple of align (a power of two);
+# 0 as for arena_alloc.
 word arena_alloc_aligned
     with a n al in
+        n @ 0 < n @ 4611686018427387904 > or if 0 ret end
         a @ 8 + @ al @ 1 - + al @ neg band
         dup n @ + a @ 16 + @ u> if
             drop
-            a @ n @ al @ + __arena_grow
+            a @ n @ al @ + __arena_grow not if 0 ret end
             a @ 8 + @ al @ 1 - + al @ neg band
         end
         a @ 8 + over n @ + 7 + -8 band !
@@ -125,18 +136,21 @@ word arena_alloc_aligned
 end
 
 #arena_zalloc [*, arena | size] -> [* | addr]
-# size bytes, 8-byte aligned, cleared to 0.
+# size bytes, 8-byte aligned, cleared to 0 (0 as for arena_alloc).
 word arena_zalloc
-    dup >r arena_alloc dup r> memzero
+    dup >r arena_alloc dup if dup r> memzero else rdrop end
 end
 
 #arena_strdup [*, arena, addr | len] -> [*, addr | len]
-# A NUL-terminated copy of the string in the arena.
+# A NUL-terminated copy of the string in the arena (0 0 when there is no
+# memory for it).
 word arena_strdup
     with a p n in
         a @ n @ 1 + arena_alloc
-        dup p @ n @ memcpy + 0 c!
-        n @
+        dup 0 == if 0 else
+            dup p @ n @ memcpy + 0 c!
+            n @
+        end
     end
 end
 

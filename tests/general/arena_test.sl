@@ -62,5 +62,19 @@ word main
     arena_reset
     dup arena_chunks puti cr                    # 1
     arena_free
+
+    # sizes below 0 or too large: 0, the arena as it was; lengths below 0
+    # copy and set nothing
+    4096 arena_new
+    dup 16 arena_alloc drop
+    dup arena_mark
+    over -64 arena_alloc puti sp                # 0
+    over arena_mark == puti sp                  # 1
+    dup 4611686018427387905 arena_alloc puti sp # 0
+    "abc" drop 0 -1 memcpy nip puti sp          # -1
+    "abc" drop dup -5 memmove
+    "abc" drop -1 65 memset_bytes
+    "abc" puts
+    arena_free
     0
 end

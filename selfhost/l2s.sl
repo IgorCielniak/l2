@@ -2053,6 +2053,8 @@ inline :asm ecap-cap { lea rax, [rel l2s_vars + 0x1f18]
     mov [r12], rax
 } ;    # and room
 
+# (not inlined: a call on one way of its `if` makes the SSA form build
+# each word inlining it again for each copy, l2s 25% slower to compile)
 #ecap-end [*] -> [*]
 # Stderr written as it comes again, what was held back written.
 word ecap-end
@@ -2061,7 +2063,7 @@ word ecap-end
         2 ecap-buf @ ecap-n @ write-all
         ecap-n 0 !
     end
-end
+end noinline
 
 #write-all [*, fd, addr | n] -> [*]
 # All of it.
@@ -8339,6 +8341,8 @@ word tok-logged?
     end
 end
 
+# (not inlined: a call on one way of its `if` makes the SSA form build
+# each word inlining it again for each copy, l2s 25% slower to compile)
 #s= [*, a1, n1, a2 | n2] -> [* | flag]
 word s=
     rot over == if
@@ -8346,7 +8350,7 @@ word s=
     else
         drop drop drop 0
     end
-end
+end noinline
 
 word tok= tok @ tok-len @ s= end
 
@@ -19422,19 +19426,23 @@ word ct-init
     cg-else -1 !
 end
 
+# (not inlined: a call on one way of its `if` makes the SSA form build
+# each word inlining it again for each copy, l2s 25% slower to compile)
 #ct-alloc [* | n] -> [* | addr]
 # n bytes of compile-time memory (kept).
 word ct-alloc
     ct-free @ swap
     7 + -8 band ct-free @ + ct-free swap !
     ct-mend @ if ct-free @ ct-mend @ > if ct-memory-hit end end
-end
+end noinline
 
+# (not inlined: a call on one way of its `if` makes the SSA form build
+# each word inlining it again for each copy, l2s 25% slower to compile)
 #fill-bytes [*, addr, n | byte] -> [*]
 word fill-bytes
     # (rep stosb, through the stdlib's memset_bytes; no count, no bytes)
     over 0 > if memset_bytes else drop 2drop end
-end
+end noinline
 
 #copy-bytes [*, src, dst | n] -> [*]
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
@@ -19466,6 +19474,8 @@ end
 
 # ---- Compile-time values
 
+# (not inlined: a call on one way of its `if` makes the SSA form build
+# each word inlining it again for each copy, l2s 25% slower to compile)
 #cpush [*, kind | payload] -> [*]
 word cpush
     ct-sp @ ct-rstack >= if
@@ -19473,7 +19483,7 @@ word cpush
     end
     ct-sp @ rot rot val!
     ct-sp ct-sp @ 16 + !
-end
+end noinline
 
 #cpop [*] -> [*, kind | payload]
 word cpop

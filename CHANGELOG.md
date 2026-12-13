@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: `ct-alloc`, `cpush`, `ecap-end`, `fill-bytes` and `s=` are `noinline`. Each
+  has a call on one way of an `if`; inlined, every copy made the SSA form build the
+  word inlining it again (about 10,000 builds thrown away while compiling l2s.sl).
+  l2c compiles l2s.sl 24% faster (8.6 to 6.55 s) and l2s compiles itself 25% faster
+  (6.1 to 4.6 s); l2s is 19% smaller (8.4 to 6.8 MB), its output the same and as
+  fast to make.
 - The C translation l2s runs for its SSA pass (selfhost/l2s_ssa_c.sl) gives each
   word its effect comment, from the C signature. Before this, the SSA form guessed
   the cells a word takes and leaves: one more build for each word, and for a word

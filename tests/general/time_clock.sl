@@ -33,6 +33,8 @@ word main
     dup elapsed_ns 20000000 >= puti cr
     elapsed_ms 5000 < puti cr
     timer_start 1500 sleep_us elapsed_us 1500 >= puti cr
+    # a duration below 0 (a deadline past) does not sleep
+    timer_start -5 sleep_ms -1 sleep_ns elapsed_us 100000 < puti cr
 
     0 show_time
     -1 show_time

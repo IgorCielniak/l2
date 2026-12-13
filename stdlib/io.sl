@@ -221,32 +221,24 @@ word getc
 end
 
 #geti [*] -> [* | integer]
-# Reads a decimal integer from standard input, an optional - first, up to the end of the line or input (other characters are skipped).
+# Reads a decimal integer from standard input: spaces and tabs first are
+# skipped, then an optional -, then the digits up to the end of the line or
+# input (other characters are skipped).
 word geti
-    1 >r
     getc
-    dup 45 == if
-        drop rdrop -1 >r getc
-    end
+    while dup 32 == over 9 == or do drop getc end
+    1 swap
+    dup 45 == if drop drop -1 getc end
     0 swap
     while dup 0 >= do
         dup 10 == if
             drop -1
         else
-            dup 48 >= if
-                dup 57 <= if
-                    48 - swap 10 * +
-                else
-                    drop
-                end
-            else
-                drop
-            end
+            dup 48 >= over 57 <= and if 48 - swap 10 * + else drop end
             getc
         end
     end
-    drop
-    r> *
+    drop *
 end
 
 #write_buf [*, addr | len] -> [*]

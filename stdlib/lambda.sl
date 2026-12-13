@@ -50,8 +50,8 @@ word lambda
     end
     drop
 
-    "lambda" gensym
-    "_" "" string-replace
+    # (gensym's name as it is: it is the one checked to be new)
+    "__lambda" gensym
     dup "word_ptr" swap ct-op-emit
 
     swap r>

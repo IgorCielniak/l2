@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/lambda.sl: a lambda's word is named as gensym made it, which no other
+  word has (the `_`s dropped from it made names like `lambda1` that a user's
+  own word could already have).
+- stdlib/time.sl: `sleep_ns`, `sleep_us` and `sleep_ms` of a duration below 0
+  do not sleep (one below 0 slept for about 584 years); it imports
+  stdlib.sl itself.
+- stdlib/rand.sl: `rng_range` with the bounds the other way round swaps them
+  (it gave numbers outside both).
+- stdlib/io.sl: `geti` skips spaces and tabs before the number, so " -5" is
+  -5 (the '-' after a space was dropped).
 - stdlib/termios.sl: `isatty` answers 1 for a terminal (it passed the fd as
   the ioctl's buffer, so it always answered 0).
 - stdlib/utils.sl: `find`, `rfind` and `contains` look only within the text

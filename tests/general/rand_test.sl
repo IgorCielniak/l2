@@ -87,6 +87,7 @@ word main
 
         rng_entropy rng_entropy != puti cr
         q @ rng_entropy xs64_init 100 rng_below 100 < puti cr
+        q @ 5 3 rng_range dup 3 >= swap 5 <= and puti cr     # bounds swapped: 3 .. 5
 
         r @ RNG_SIZE free q @ RNG_SIZE free
     end

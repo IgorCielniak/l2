@@ -139,8 +139,10 @@ word rng_below
 end
 
 #rng_range [*, rng, lo | hi] -> [* | x]
-# A random x with lo <= x <= hi (signed), every value equally likely.
+# A random x with lo <= x <= hi (signed), every value equally likely (the
+# bounds given the other way round are swapped).
 word rng_range
+    2dup > if swap end
     with rng lo hi in
         rng @ hi @ lo @ - 1 + rng_below lo @ +
     end

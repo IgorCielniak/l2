@@ -1,3 +1,5 @@
+import stdlib.sl
+
 #sleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.
@@ -14,11 +16,13 @@
 ;
 
 #sleep_ns [* | nanoseconds] -> [*]
-# Sleeps for the given number of nanoseconds, which must not be
-# negative; a signal can end the sleep early.
+# Sleeps for the given number of nanoseconds (none for 0 or less: a
+# deadline already past); a signal can end the sleep early.
 :asm sleep_ns {
     mov rax, [r12]
     add r12, 8
+    test rax, rax
+    jle .done
 
     mov rcx, 1000000000
     xor rdx, rdx
@@ -34,6 +38,7 @@
     syscall
 
     add rsp, 16
+.done:
 }
 ;
 

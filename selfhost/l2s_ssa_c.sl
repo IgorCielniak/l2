@@ -5005,8 +5005,9 @@ end
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0
-    with b oi t i id v p q r unary ca cb x cc z neg_first nv same pick side sh x_2 k z_2 side_2 sh_2 x_3 side_3 x_4 kv k_2 c xv y same_2 side_4 x_5 kv_2 c_2 comm sh_3 sx k_3 in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0
+    with b oi t i id v p q r unary ca cb x cc z neg_first nv same pick side sh x_2 k z_2 sa sb xa xb side_2 sh_2 x_3 lo bits kc side_3 x_4 kv k_2 c xv y same_2 side_4 x_5 kv_2 c_2 comm sh_3 sx k_3 in
         oi 0 !
         while oi @ b @ 64 + @ u< do
             t b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 352 * + !
@@ -5079,17 +5080,34 @@ word ir_fold_known
                 end
                 v @ ci32@ 16 == if v @ 16 + @ 0 == if 1 else v @ 16 + @ 1 == end else 0 end if
                     z_2 0 !
+                    sa 0 !
+                    sb 0 !
+                    xa b @ v @ 8 + ci32@ sa ir_sext_of !
+                    xb b @ v @ 12 + ci32@ sb ir_sext_of !
+                    xa @ 0 >= if xb @ 0 >= else 0 end if sa @ sb @ == else 0 end if b @ xa @ 64 sa @ - ir_fits_bits 0 != else 0 end if b @ xb @ 64 sb @ - ir_fits_bits 0 != else 0 end if
+                        v @ 8 + xa @ ci32!
+                        v @ 12 + xb @ ci32!
+                    end
                     side_2 0 !
                     while side_2 @ 2 < do
                         sh_2 0 !
                         x_3 b @ side_2 @ if v @ 12 + ci32@ else v @ 8 + ci32@ end sh_2 ir_sext_of !
-                        x_3 @ 0 < if 1 else b @ side_2 @ if v @ 8 + ci32@ else v @ 12 + ci32@ end z_2 ir_is_const not end if 1 else z_2 @ 0 != end if 1 else b @ x_3 @ 64 sh_2 @ - ir_fits_bits not end if
+                        x_3 @ 0 < if 1 else b @ side_2 @ if v @ 8 + ci32@ else v @ 12 + ci32@ end z_2 ir_is_const not end if 1 else b @ x_3 @ 64 sh_2 @ - ir_fits_bits not end if
                             side_2 dup @ 1 + ! continue
                         end
+                        lo 1 63 sh_2 @ - shl neg !
+                        z_2 @ lo @ < if 1 else z_2 @ lo @ neg 1 - > end if
+                            side_2 dup @ 1 + ! continue
+                        end
+                        bits z_2 @ 1 64 sh_2 @ - shl 1 - band !
+                        kc bits @ z_2 @ == if side_2 @ if v @ 8 + ci32@ else v @ 12 + ci32@ end else b @ bits @ ir_const end !
+                        v b @ 8 + @ id @ 120 * + !
                         side_2 @ if
                             v @ 12 + x_3 @ ci32!
+                            v @ 8 + kc @ ci32!
                         else
                             v @ 8 + x_3 @ ci32!
+                            v @ 12 + kc @ ci32!
                         end
                         break
                         side_2 dup @ 1 + !

@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3: a byte sign-extended by shifts and compared equal or not with a constant
+  in its range, or with another such byte, compares the bytes themselves (l2s's
+  character compares: 124 shift pairs down to 39).
 - -O3: an address `p + q * 2^n` read by both a load and a store (a cell read and
   written back, `dup @ ... !`) goes into each as base + index * scale, so the
   cell's update is one instruction (`add qword [rsi + rdi * 8], 1`) instead of a

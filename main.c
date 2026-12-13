@@ -20528,15 +20528,33 @@ static void ir_fold_known(IrBuilder *b) {
                     break;
                 }
             }
-            /* x sign-extended from bits it fits in, compared equal to 0 or
-             * not: x */
+            /* x sign-extended from bits it fits in, compared equal or not
+             * to a constant those bits hold (0, a char): x, to the
+             * constant's bits; two such sign extensions: the values they
+             * extend */
             if (v->kind == IRK_CMP && (v->k == 0 || v->k == 1)) {
                 int64_t z;
+                int sa, sb, xa = ir_sext_of(b, v->a, &sa), xb = ir_sext_of(b, v->b, &sb);
+                if (xa >= 0 && xb >= 0 && sa == sb && ir_fits_bits(b, xa, 64 - sa) && ir_fits_bits(b, xb, 64 - sb)) {
+                    v->a = xa;
+                    v->b = xb;
+                }
                 for (int side = 0; side < 2; side++) {
                     int sh, x = ir_sext_of(b, side ? v->b : v->a, &sh);
-                    if (x < 0 || !ir_is_const(b, side ? v->a : v->b, &z) || z != 0 || !ir_fits_bits(b, x, 64 - sh)) continue;
-                    if (side) v->b = x;
-                    else v->a = x;
+                    if (x < 0 || !ir_is_const(b, side ? v->a : v->b, &z) || !ir_fits_bits(b, x, 64 - sh)) continue;
+                    /* (z within the signed range of the 64 - sh bits) */
+                    int64_t lo = -((int64_t)1 << (63 - sh));
+                    if (z < lo || z > -lo - 1) continue;
+                    int64_t bits = (int64_t)((uint64_t)z & (((uint64_t)1 << (64 - sh)) - 1));
+                    int kc = bits == z ? (side ? v->a : v->b) : ir_const(b, bits);
+                    v = &b->values.data[id];
+                    if (side) {
+                        v->b = x;
+                        v->a = kc;
+                    } else {
+                        v->a = x;
+                        v->b = kc;
+                    }
                     break;
                 }
             }

@@ -36123,8 +36123,11 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             AsmItem item;
             memset(&item, 0, sizeof item);
             item.kind = 'd';
-            char *parts[4096];
-            size_t n = asm_split_operands(rest + 2, parts, 4096);
+            /* (as many parts as the line can hold: each takes a byte and a
+             * comma, so a long string's db is never cut short) */
+            size_t maxparts = strlen(rest) / 2 + 2;
+            char **parts = (char **)xmalloc(maxparts * sizeof(char *));
+            size_t n = asm_split_operands(rest + 2, parts, maxparts);
             for (size_t i = 0; i < n; i++) {
                 size_t pl = strlen(parts[i]);
                 char q = parts[i][0];
@@ -36144,6 +36147,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 }
                 free(parts[i]);
             }
+            free(parts);
             for (int64_t r = 0; r < repeat; r++) {
                 AsmItem copy = item;
                 if (r) {

@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c's own assembler: a `db`, `dw`, `dd` or `dq` line keeps all its values;
+  it kept the first 4096 and dropped the rest, so a string literal over 4096
+  bytes ended in zeros. An l2s built by l2c (as tools/build_l2_lib.sh builds
+  it in a fresh clone) wrote its 4377-byte crash handler cut short and failed
+  five tests; one l2s built by itself did not.
 - stdlib/test.sl: with `--no-fork`, a test that takes values it was not given
   fails without taking the runner's (it crashed the runner); one that takes
   before-each's values is told so. `fail-test`, `abort-test` and `skip-test`

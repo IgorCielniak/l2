@@ -6,6 +6,24 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--debug` and `--crash-handler` builds of l2c and l2s carry the frame table
+  `--profile` builds had (now `__l2_frames`), and both compilers write it as DWARF call
+  frame information in `.debug_frame` (not loaded: the program's code and memory are
+  the same): the CFA is rsp plus the distance plus 8, the return address at CFA - 8,
+  the registers a word pushes first (-O3's rbx, r14) at their slots, the CFA in the
+  register that kept rsp around a C call, and the return address undefined where the
+  distance is not known and in `_start`. gdb's `bt`, `up` and `finish` and perf's
+  `--call-graph dwarf` (libdw) unwind through the words at -O0 to -O3 (valgrind reads
+  `.debug_frame` too).
+  nasm writes it as data, the own assemblers as a section of the executable or of
+  the object (with its relocations); the table's labels are kept out of nasm's
+  objects with objcopy. The table is made from the assembly after l2c's pass over it
+  (its labels had stopped some of that pass's rules under `--profile`). The crash
+  handler walks it instead of scanning the stack for return addresses, up to 16 words,
+  scanning only where a frame is not known (a C function). `l2-bt` in tools/gdb/l2.py
+  follows gdb's frames, then the table; it names -O3's register bodies (`wr_`) as
+  their words. l2s's crash handler names them too (it named the word before them).
+  `tools/test_debug_frame.py` checks l2c's and l2s's CFI, gdb, libdw and the sections.
 - -O3: a loop whose way back moves values makes the moves before its conditional
   jump (moves keep the flags) when the way out reads nothing they write: the
   loop ends in `jne head`, not a jump out and a jump round (150 fewer jumps in

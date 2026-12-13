@@ -123,6 +123,46 @@ def check_behaviour(source: Path, tmp: Path) -> tuple:
     return rel, "differ", [f"l2c: {want!r}"[:2000], f"{l2_target.NAME}: {got!r}"[:2000]]
 
 
+def without_frame_table(asm: str) -> str:
+    """The assembly without what l2c alone writes for --crash-handler,
+    --debug and --profile (the Python compiler is frozen without it): the
+    frame table's labels and data (__l2_frames), its .debug_frame, and the
+    crash handler's walk of it (.backtrace up to .depth, __l2_crash_frame)."""
+    out, skip, rows = [], None, False
+    for line in asm.splitlines(keepends=True):
+        code = line.strip()
+        if rows:
+            if code.startswith("dq "):
+                continue
+            rows = False
+        if skip is not None:
+            # (.debug_frame's block ends at the next section, or at the blank
+            # line before what is appended after the program: --source-embed)
+            if code.startswith(skip) or (skip == "section " and not code):
+                skip = None
+            else:
+                continue
+        if code.startswith("..@l2pf_") and code.endswith(":"):
+            continue
+        if code.startswith("section .debug_frame"):
+            skip = "section "
+            continue
+        if code == "__l2_frames:":
+            for before in ("align 8", "section .data"):
+                if out and out[-1].strip() == before:
+                    out.pop()
+            rows = True
+            continue
+        if code == ".backtrace:":
+            skip = ".depth:"
+            continue
+        if code == "__l2_crash_frame:":
+            skip = "__l2_crash_num:"
+            continue
+        out.append(line)
+    return "".join(out)
+
+
 def check(source: Path, tmp: Path) -> tuple:
     if l2_target.IS_L2S:
         return check_behaviour(source, tmp)
@@ -135,6 +175,7 @@ def check(source: Path, tmp: Path) -> tuple:
              tmp / f"{key}.c.asm")
     if not py and not c:
         return rel, "skipped", []
+    py, c = without_frame_table(py), without_frame_table(c)
     diff = list(difflib.unified_diff(py.splitlines(), c.splitlines(), "python", "l2c", n=1, lineterm=""))
     if not diff and py != c:
         diff = ["(line endings or the final newline differ)"]

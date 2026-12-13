@@ -34822,7 +34822,7 @@ word rt-crash-install-guarded
 end
 
 word rt-crash-handler
-    "__l2_crash:\n    mov r14, rdi\n    mov r15, rsi\n    mov rbx, rdx\n    sub rsp, 24\n    xor edi, edi\n    mov rsi, rsp\n    mov rax, 131\n    syscall\n    pop rax\n    add rsp, 16\n    push rax\n    lea rsi, [rel __l2_crash_s_error]\n    mov rdx, 7\n    call __l2_crash_write\n    lea rsi, [rel __l2_crash_s_signal]\n    mov rdx, 6\n    cmp r14, 11\n    jne .not_segv\n    lea rsi, [rel __l2_crash_s_segv]\n    mov rdx, 18\n.not_segv:\n    cmp r14, 7\n    jne .not_bus\n    lea rsi, [rel __l2_crash_s_bus]\n    mov rdx, 9\n.not_bus:\n    cmp r14, 8\n    jne .not_fpe\n    lea rsi, [rel __l2_crash_s_fpe]\n    mov rdx, 16\n.not_fpe:\n    cmp r14, 4\n    jne .not_ill\n    lea rsi, [rel __l2_crash_s_ill]\n    mov rdx, 19\n.not_ill:\n    call __l2_crash_write\n    mov r9, [rsp]\n    test r9, r9\n    jz .classified\n    cmp r14, 11\n    jne .classified\n    mov r8, [r15 + 16]\n    cmp r8, [r9 + 16]\n    jb .not_dstack\n    cmp r8, [r9 + 24]\n    jae .not_dstack\n    lea rsi, [rel __l2_crash_s_doverflow]\n    mov rdx, 22\n    call __l2_crash_write\n    jmp .classified\n.not_dstack:\n    cmp r8, [r9 + 32]\n    jb .classified\n    cmp r8, [r9 + 40]\n    jae .classified\n    lea rsi, [rel __l2_crash_s_roverflow]\n    mov rdx, 48\n    call __l2_crash_write\n.classified:\n    mov r8, [rbx + 168]\n    call __l2_crash_word\n    test rdx, rdx\n    jz .backtrace\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_in]\n    mov rdx, 9\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n.backtrace:\n    mov r12, [rbx + 160]\n    mov r13, 32\n    mov r9, [rsp]\n    test r9, r9\n    jz .bounded\n    mov rax, [r9 + 48]\n    test rax, rax\n    jz .bounded\n    sub rax, r12\n    shr rax, 3\n    cmp rax, r13\n    cmovb r13, rax\n.bounded:\n    xor ebp, ebp\n.scan:\n    test r13, r13\n    jz .depth\n    cmp rbp, 8\n    jae .depth\n    mov r8, [r12]\n    call __l2_crash_word\n    test rdx, rdx\n    jz .next\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_from]\n    mov rdx, 15\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n    inc rbp\n.next:\n    add r12, 8\n    dec r13\n    jmp .scan\n.depth:\n    mov r9, [rsp]\n    test r9, r9\n    jz .no_depth\n    mov rax, [r9]\n    test rax, rax\n    jz .no_depth\n    mov rcx, [rbx + 72]\n    cmp rcx, [r9 + 8]\n    jb .no_depth\n    lea rdx, [rax + 8192]\n    cmp rcx, rdx\n    ja .no_depth\n    sub rax, rcx\n    sar rax, 3\n    push rax\n    lea rsi, [rel __l2_crash_s_depth]\n    mov rdx, 13\n    call __l2_crash_write\n    pop rax\n    call __l2_crash_num\n    lea rsi, [rel __l2_crash_s_cells]\n    mov rdx, 7\n    call __l2_crash_write\n    jmp .exit\n.no_depth:\n    lea rsi, [rel __l2_crash_s_cells + 6]\n    mov rdx, 1\n    call __l2_crash_write\n.exit:\n    mov rdi, r14\n    add rdi, 128\n    mov rax, 231\n    syscall\n__l2_crash_write:\n    mov rax, 1\n    mov rdi, 2\n    syscall\n    ret\n__l2_crash_word:\n    xor edx, edx\n    lea r9, [rel __l2_text_end]\n    cmp r8, r9\n    jae .done\n    lea r10, [rel __l2_crash_words]\n    mov rcx, [r10]\n    add r10, 8\n.loop:\n    test rcx, rcx\n    jz .done\n    cmp r8, [r10]\n    jb .done\n    mov rsi, [r10 + 8]\n    mov rdx, [r10 + 16]\n    add r10, 24\n    dec rcx\n    jmp .loop\n.done:\n    ret\n__l2_crash_num:\n    sub rsp, 32\n    lea rsi, [rsp + 32]\n    xor ecx, ecx\n    mov r9, rax\n    test rax, rax\n    jns .positive\n    neg rax\n.positive:\n    mov r10, 10\n.digit:\n    xor edx, edx\n    div r10\n    add dl, 48\n    dec rsi\n    mov [rsi], dl\n    inc rcx\n    test rax, rax\n    jnz .digit\n    test r9, r9\n    jns .write\n    dec rsi\n    mov byte [rsi], 45\n    inc rcx\n.write:\n    mov rdx, rcx\n    call __l2_crash_write\n    add rsp, 32\n    ret\n" type
+    "__l2_crash:\n    mov r14, rdi\n    mov r15, rsi\n    mov rbx, rdx\n    sub rsp, 24\n    xor edi, edi\n    mov rsi, rsp\n    mov rax, 131\n    syscall\n    pop rax\n    add rsp, 16\n    push rax\n    lea rsi, [rel __l2_crash_s_error]\n    mov rdx, 7\n    call __l2_crash_write\n    lea rsi, [rel __l2_crash_s_signal]\n    mov rdx, 6\n    cmp r14, 11\n    jne .not_segv\n    lea rsi, [rel __l2_crash_s_segv]\n    mov rdx, 18\n.not_segv:\n    cmp r14, 7\n    jne .not_bus\n    lea rsi, [rel __l2_crash_s_bus]\n    mov rdx, 9\n.not_bus:\n    cmp r14, 8\n    jne .not_fpe\n    lea rsi, [rel __l2_crash_s_fpe]\n    mov rdx, 16\n.not_fpe:\n    cmp r14, 4\n    jne .not_ill\n    lea rsi, [rel __l2_crash_s_ill]\n    mov rdx, 19\n.not_ill:\n    call __l2_crash_write\n    mov r9, [rsp]\n    test r9, r9\n    jz .classified\n    cmp r14, 11\n    jne .classified\n    mov r8, [r15 + 16]\n    cmp r8, [r9 + 16]\n    jb .not_dstack\n    cmp r8, [r9 + 24]\n    jae .not_dstack\n    lea rsi, [rel __l2_crash_s_doverflow]\n    mov rdx, 22\n    call __l2_crash_write\n    jmp .classified\n.not_dstack:\n    cmp r8, [r9 + 32]\n    jb .classified\n    cmp r8, [r9 + 40]\n    jae .classified\n    lea rsi, [rel __l2_crash_s_roverflow]\n    mov rdx, 48\n    call __l2_crash_write\n.classified:\n    mov r8, [rbx + 168]\n    call __l2_crash_word\n    test rdx, rdx\n    jz .backtrace\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_in]\n    mov rdx, 9\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n.backtrace:\n    mov r12, [rbx + 160]\n    mov r8, [rbx + 168]\n    xor ebp, ebp\n    mov r15, 64\n    mov r11, -1\n    mov r9, [rsp]\n    test r9, r9\n    jz .walk\n    mov rax, [r9 + 48]\n    test rax, rax\n    jz .walk\n    mov r11, rax\n.walk:\n    call __l2_crash_frame\n    cmp rax, -2\n    je .depth\n    test rax, rax\n    js .unwalked\n    add r12, rax\n    lea rax, [r12 + 8]\n    cmp rax, r11\n    ja .depth\n    mov r8, [r12]\n    mov r12, rax\n    dec r8\n.caller:\n    cmp rbp, 16\n    jae .depth\n    dec r15\n    jz .depth\n    push r8\n    push r11\n    call __l2_crash_word\n    test rdx, rdx\n    jz .unnamed\n    push rsi\n    push rdx\n    lea rsi, [rel __l2_crash_s_from]\n    mov rdx, 15\n    call __l2_crash_write\n    pop rdx\n    pop rsi\n    call __l2_crash_write\n    inc rbp\n.unnamed:\n    pop r11\n    pop r8\n    jmp .walk\n.unwalked:\n    mov r13, 32\n    cmp r11, -1\n    je .scan\n    mov rax, r11\n    sub rax, r12\n    shr rax, 3\n    cmp rax, r13\n    cmovb r13, rax\n.scan:\n    test r13, r13\n    jz .depth\n    mov r8, [r12]\n    add r12, 8\n    dec r13\n    dec r8\n    call __l2_crash_word\n    test rdx, rdx\n    jz .scan\n    jmp .caller\n.depth:\n    mov r9, [rsp]\n    test r9, r9\n    jz .no_depth\n    mov rax, [r9]\n    test rax, rax\n    jz .no_depth\n    mov rcx, [rbx + 72]\n    cmp rcx, [r9 + 8]\n    jb .no_depth\n    lea rdx, [rax + 8192]\n    cmp rcx, rdx\n    ja .no_depth\n    sub rax, rcx\n    sar rax, 3\n    push rax\n    lea rsi, [rel __l2_crash_s_depth]\n    mov rdx, 13\n    call __l2_crash_write\n    pop rax\n    call __l2_crash_num\n    lea rsi, [rel __l2_crash_s_cells]\n    mov rdx, 7\n    call __l2_crash_write\n    jmp .exit\n.no_depth:\n    lea rsi, [rel __l2_crash_s_cells + 6]\n    mov rdx, 1\n    call __l2_crash_write\n.exit:\n    mov rdi, r14\n    add rdi, 128\n    mov rax, 231\n    syscall\n__l2_crash_write:\n    mov rax, 1\n    mov rdi, 2\n    syscall\n    ret\n__l2_crash_word:\n    xor edx, edx\n    lea r9, [rel __l2_text_end]\n    cmp r8, r9\n    jae .done\n    lea r10, [rel __l2_crash_words]\n    mov rcx, [r10]\n    add r10, 8\n.loop:\n    test rcx, rcx\n    jz .done\n    cmp r8, [r10]\n    jb .done\n    mov rsi, [r10 + 8]\n    mov rdx, [r10 + 16]\n    add r10, 24\n    dec rcx\n    jmp .loop\n.done:\n    ret\n__l2_crash_frame:\n    mov rax, -1\n    lea r9, [rel __l2_text_end]\n    cmp r8, r9\n    jae .done\n    lea r10, [rel __l2_frames]\n    mov rcx, [r10]\n    add r10, 8\n.loop:\n    test rcx, rcx\n    jz .done\n    cmp r8, [r10]\n    jb .done\n    mov rax, [r10 + 8]\n    add r10, 16\n    dec rcx\n    jmp .loop\n.done:\n    ret\n__l2_crash_num:\n    sub rsp, 32\n    lea rsi, [rsp + 32]\n    xor ecx, ecx\n    mov r9, rax\n    test rax, rax\n    jns .positive\n    neg rax\n.positive:\n    mov r10, 10\n.digit:\n    xor edx, edx\n    div r10\n    add dl, 48\n    dec rsi\n    mov [rsi], dl\n    inc rcx\n    test rax, rax\n    jnz .digit\n    test r9, r9\n    jns .write\n    dec rsi\n    mov byte [rsi], 45\n    inc rcx\n.write:\n    mov rdx, rcx\n    call __l2_crash_write\n    add rsp, 32\n    ret\n" type
 end
 
 word rt-dstack-fail
@@ -35547,7 +35547,7 @@ end
 # --profile's routines, as l2c's: each millisecond of the program's CPU time
 # (a SIGPROF timer) l2prof.out gets the address it runs at and those of the
 # words it was called from, read through the frame table (see
-# profile-frames).
+# frame-table).
 word put-profile-routine
     "__l2_install_profiler:" say
     "    lea rax, [rsp + 256]" say
@@ -35604,7 +35604,7 @@ word put-profile-routine
     "    mov ecx, 1" say
     "    mov r10, r8" say
     "    mov r11, [rel __l2_prof_top]" say
-    "    lea rsi, [rel __l2_prof_frames]" say
+    "    lea rsi, [rel __l2_frames]" say
     "    mov r12, [rsi]" say
     "    add rsi, 8" say
     "    lea r13, [rel __l2_text_end]" say
@@ -35846,6 +35846,57 @@ word coded-entries
     end
 end
 
+inline :asm crash-rpos { lea rax, [rel l2s_vars + 0x40d8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # where each definition's -O3 register body's
+                                        # label (wr_) is (-1: none; by
+                                        # entry; 0: none recorded)
+inline :asm crash-rcap { lea rax, [rel l2s_vars + 0x40e0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # its cells
+
+#crash-rpos! [*, entry | pos] -> [*]
+# The definition's register body's label at pos (--crash-handler: the
+# crash handler names the words it runs in by their labels, wr_ too).
+word crash-rpos!
+    opt-ch @ not if 2drop ret end
+    swap dict - 128 /
+    with pos i in
+        i @ crash-rcap @ >= if
+            i @ 1 + nwords @ 1 + max 2 *
+            with cap in
+                crash-rpos @ if crash-rpos @ cap @ 8 * hrealloc else cap @ 8 * halloc end
+                crash-rpos swap !
+                crash-rpos @ crash-rcap @ 8 * + cap @ crash-rcap @ - 8 * 255 memset_bytes
+                crash-rcap cap @ !
+            end
+        end
+        crash-rpos @ i @ 8 * + pos @ !
+    end
+end
+
+#crash-rpos-reset [*] -> [*]
+# None recorded (a build begins).
+word crash-rpos-reset
+    crash-rpos @ if crash-rpos @ hfree end
+    crash-rpos 0 ! crash-rcap 0 !
+end
+
+#pos-label-text [* | pos] -> [*, a | n]
+# The label at pos in the output.
+word pos-label-text
+    obuf @ swap +
+    0
+    with p n in
+        while p @ n @ + c@ ':' != do
+            n n @ 1 + !
+        end
+        p @ n @
+    end
+end
+
 #put-crash-data [*] -> [*]
 # The crash handler's messages and its table of the words' code
 # (their labels, in order, and names).
@@ -35854,36 +35905,86 @@ word put-crash-data
     coded-entries
     0
     with arr n0 n in
-        # (_start is last, its own)
-        n0 @ for
-            arr @ n0 @ r@ - 8 * + @
-            with e in
-                e @ @ e @ 8 + @ "_start" s= not if
-                    arr @ n @ 8 * + e @ !
-                    n n @ 1 + !
+        # (the rows: a label's place, its entry, 1 a register body's (wr_);
+        # _start is last, its own)
+        n0 @ crash-rcap @ + 24 * 24 + halloc
+        with rows in
+            n0 @ for
+                arr @ n0 @ r@ - 8 * + @
+                with e in
+                    e @ @ e @ 8 + @ "_start" s= not if
+                        rows @ n @ 24 * + dup e @ 88 + @ ! dup 8 + e @ ! 16 + 0 !
+                        n n @ 1 + !
+                    end
                 end
             end
-        end
-        "__l2_crash_words:" say
-        # (--libc: libc's start, none of the program's, as l2c's)
-        "    dq " type n @ opt-libc @ not + put-dec nl
-        n @ for
-            n @ r@ -
+            0
             with i in
-                "    dq " type arr @ i @ 8 * + @ label-text type ", __l2_crash_n" type i @ put-dec
-                ", " type arr @ i @ 8 * + @ 8 + @ put-dec nl
+                while i @ crash-rcap @ < do
+                    crash-rpos @ i @ 8 * + @ dup 0 >= if
+                        rows @ n @ 24 * + swap over swap ! dup 8 + i @ 128 * dict + ! 16 + 1 !
+                        n n @ 1 + !
+                    else
+                        drop
+                    end
+                    i i @ 1 + !
+                end
             end
-        end
-        opt-libc @ not if "    dq _start, __l2_crash_n" type n @ put-dec ", 6" say end
-        n @ for
-            n @ r@ -
+            # (in their code's order)
+            1
             with i in
-                "__l2_crash_n" type i @ put-dec ": " type
-                arr @ i @ 8 * + @ dup @ swap 8 + @ put-db-bytes
+                while i @ n @ < do
+                    i @
+                    with j in
+                        while j @ 0 > if rows @ j @ 1 - 24 * + @ rows @ j @ 24 * + @ > else 0 end do
+                            rows @ j @ 1 - 24 * +
+                            with x in
+                                0
+                                with k in
+                                    while k @ 24 < do
+                                        x @ k @ + @ x @ k @ + 24 + @
+                                        with u v in
+                                            x @ k @ + v @ !
+                                            x @ k @ + 24 + u @ !
+                                        end
+                                        k k @ 8 + !
+                                    end
+                                end
+                            end
+                            j j @ 1 - !
+                        end
+                    end
+                    i i @ 1 + !
+                end
             end
+            "__l2_crash_words:" say
+            # (--libc: libc's start, none of the program's, as l2c's)
+            "    dq " type n @ opt-libc @ not + put-dec nl
+            n @ for
+                n @ r@ -
+                with i in
+                    rows @ i @ 24 * +
+                    with r in
+                        "    dq " type
+                        r @ 16 + @ if r @ @ pos-label-text else r @ 8 + @ label-text end type
+                        ", __l2_crash_n" type i @ put-dec
+                        ", " type r @ 8 + @ 8 + @ put-dec nl
+                    end
+                end
+            end
+            opt-libc @ not if "    dq _start, __l2_crash_n" type n @ put-dec ", 6" say end
+            n @ for
+                n @ r@ -
+                with i in
+                    "__l2_crash_n" type i @ put-dec ": " type
+                    rows @ i @ 24 * + 8 + @ dup @ swap 8 + @ put-db-bytes
+                end
+            end
+            opt-libc @ not if "__l2_crash_n" type n @ put-dec ": " type "_start" put-db-bytes end
+            rows @ hfree
         end
-        opt-libc @ not if "__l2_crash_n" type n @ put-dec ": " type "_start" put-db-bytes end
     end
+    crash-rpos-reset
 end
 
 #put-ct-bss [*] -> [*]
@@ -52202,6 +52303,7 @@ word rc-assemble-at
     sc-act rc-cache? !
     # (the optimizer's rewrites may call words the parse did not)
     dce-on? dup if mark-reached dce-unreached dce-reset else dce-nb 0 ! end
+    crash-rpos-reset
     on @ 4095 + -4096 band on @
     with start blocks fb stop in
         # (written from fb on, at the offsets it will have from start)
@@ -53127,6 +53229,24 @@ word drop-unused
                 end
             end
             pushed -1 ! lit-end -1 !
+        end
+    end
+    # (the register bodies' labels the crash handler names: in their
+    # blocks, gone with them)
+    0
+    with i in
+        while i @ crash-rcap @ < i @ dce-ebn @ < and do
+            crash-rpos @ i @ 8 * + dup @ 0 >= dce-rb @ i @ 8 * + @ 0 != and if
+                dce-rb @ i @ 8 * + @ 1 -
+                dce-kept @ over + c@ if
+                    32 * dce-blk @ + 24 + @ over @ swap - !
+                else
+                    drop -1 !
+                end
+            else
+                drop
+            end
+            i i @ 1 + !
         end
     end
     hfree
@@ -54778,6 +54898,23 @@ inline :asm oa-rd { lea rax, [rel l2s_vars + 0x1a88]
     sub r12, 8
     mov [r12], rax
 } ;        # .data: offset, type, symbol, addend
+inline :asm oa-gb { lea rax, [rel l2s_vars + 0x4078]
+    sub r12, 8
+    mov [r12], rax
+} ;      # .debug_frame's bytes (its section is 5: not loaded,
+                                        # its labels offsets in it)
+inline :asm oa-gfx { lea rax, [rel l2s_vars + 0x4090]
+    sub r12, 8
+    mov [r12], rax
+} ;      # its fixups
+inline :asm oa-rg { lea rax, [rel l2s_vars + 0x40a8]
+    sub r12, 8
+    mov [r12], rax
+} ;      # its relocations
+inline :asm oa-rga { lea rax, [rel l2s_vars + 0x40c0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # those as ELF's Rela entries
 inline :asm oa-ids { lea rax, [rel l2s_vars + 0x1aa0]
     sub r12, 8
     mov [r12], rax
@@ -56501,6 +56638,7 @@ word oa-label
         e @ 48 + oa-seq @ !
         oa-sect @ 2 == if e @ 40 + oa-db 8 + @ ! end
         oa-sect @ 3 == if e @ 40 + oa-bssn @ ! end
+        oa-sect @ 5 == if e @ 40 + oa-gb 8 + @ ! end
         oa-sect @ 1 == if 3 id @ 0 0 oa-item end
         oa-seq oa-seq @ 1 + !
     end
@@ -57573,7 +57711,8 @@ end
 word oa-data
     with a n size rep in
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
-        oa-sect @ 1 == if oa-tb oa-tfx else oa-db oa-dfx end oa-fxv swap ! oa-dst swap !
+        oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 == if oa-gb oa-gfx else oa-db oa-dfx end end
+        oa-fxv swap ! oa-dst swap !
         oa-dst @ 8 + @ oa-fxv @ 8 + @
         with d0 f0 in
             a @ n @ oa-trim nip 0 > if
@@ -57599,6 +57738,7 @@ end
 # Resb, resw, resd, resq.
 word oa-space
     with amt in
+        oa-sect @ 5 == if "only data in .debug_frame" oa-fail ret end
         oa-sect @ 1 == if 5 amt @ 0 0 oa-item end
         oa-sect @ 2 == if oa-db amt @ 0 max oa-zeros end
         oa-sect @ 3 == if oa-bssn dup @ amt @ + ! end
@@ -57610,6 +57750,7 @@ end
 # Align (NOPs), alignb (zeros).
 word oa-align
     with amt nop in
+        oa-sect @ 5 == if "only data in .debug_frame" oa-fail ret end
         oa-sect @ 1 == if 4 amt @ nop @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
         oa-sect @ 2 == if
             amt @ oa-dal @ > if oa-dal amt @ ! end
@@ -57638,6 +57779,7 @@ word oa-section
             p @ n @ ".text" s= if oa-sect 1 ! ret end
             p @ n @ ".data" s= if oa-sect 2 ! ret end
             p @ n @ ".bss" s= if oa-sect 3 ! ret end
+            p @ n @ ".debug_frame" s= if oa-sect 5 ! ret end
             "section " p @ n @ oa-fail2
         end
     end
@@ -58538,6 +58680,7 @@ word oa-addr
     dup 40 + @ swap 32 + @
     dup 1 == if drop ret end
     dup 4 == if drop ret end
+    dup 5 == if drop ret end
     oa-obj @ if drop ret end
     2 == if oa-daddr @ + else oa-baddr @ + end
 end
@@ -58737,6 +58880,20 @@ word oa-emit-data
     end
 end
 
+#oa-emit-debug [*] -> [*]
+# .debug_frame's fixups filled (in its bytes, at 0).
+word oa-emit-debug
+    oa-pbase oa-gb @ ! oa-paddr 0 ! oa-rvar oa-rg !
+    oa-gfx @ dup oa-gfx 8 + @ +
+    with f fe in
+        while f @ fe @ < do
+            f @ dup @ oa-patch
+            oa-why @ if ret end
+            f f @ 32 + !
+        end
+    end
+end
+
 #oa-check-globals [*] -> [*]
 # Every global a label or an extern.
 word oa-check-globals
@@ -58885,7 +59042,7 @@ end
 #oa-local-label? [* | id] -> [* | flag]
 # Such a label, not global.
 word oa-local-label?
-    dup oa-plain-label? swap oa-sym@ 24 + @ 2 band 0 == and
+    dup oa-plain-label? over oa-sym@ 24 + @ 2 band 0 == and swap oa-sym@ 32 + @ 5 != and
 end
 
 #oa-global-label? [* | id] -> [* | flag]
@@ -58973,6 +59130,8 @@ word oa-write-exe
             oa-why @ if ret end
             oa-img @ doff @ + oa-emit-data
             oa-why @ if ret end
+            oa-emit-debug
+            oa-why @ if ret end
             oa-check-globals oa-why @ if ret end
             oa-check-operands oa-why @ if ret end
             oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
@@ -59007,33 +59166,44 @@ word oa-write-exe
                 1 +
             end
             with nlocal in
-                oa-img 8 + @
-                "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-img -rot oa-put
-                0 0
-                strip @ not if
-                    drop drop
-                    8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
-                    oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
+                # (.debug_frame's name only when it is written: a build
+                # without it is as before)
+                oa-gb 8 + @ 0 != strip @ not and
+                with dbg in
+                    oa-img 8 + @
+                    "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0.debug_frame\0"
+                    dbg @ not if drop 44 end
+                    oa-img -rot oa-put
+                    0 0
+                    strip @ not if
+                        drop drop
+                        8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
+                        oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
+                    end
+                    0
+                    dbg @ if drop 8 oa-pad oa-img 8 + @ oa-img oa-gb @ oa-gb 8 + @ oa-put end
+                    8 oa-pad
+                    oa-img 8 + @
                 end
-                8 oa-pad
-                oa-img 8 + @
-                with shs symo stro sho in
+                oa-gb 8 + @ 0 != strip @ not and
+                with shs symo stro dbgo sho dbg in
                     0 0 0 0 0 0 0 0 0 0 oa-shdr
                     1 1 6 oa-taddr @ toff @ tend @ toff @ - 0 0 16 0 oa-shdr
                     7 1 3 oa-daddr @ doff @ dlen @ 0 0 8 0 oa-shdr
                     13 8 3 oa-baddr @ doff @ dlen @ + oa-bssn @ 0 0 oa-bssal @ 16 max 0 oa-shdr
-                    18 3 0 0 shs @ 44 0 0 1 0 oa-shdr
+                    18 3 0 0 shs @ dbg @ if 57 else 44 end 0 0 1 0 oa-shdr
                     strip @ not if
                         28 2 0 0 symo @ oa-symtab 8 + @ 6 nlocal @ 8 24 oa-shdr
                         36 3 0 0 stro @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
                     end
+                    dbg @ if 44 1 0 0 dbgo @ oa-gb 8 + @ 0 0 8 0 oa-shdr end
                     # (the header and program headers, over the image's start)
                     oa-img 8 + @
                     with total in
                         oa-img 8 + 0 !
                         oa-elf-ident
                         2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start @ oa-addr 8 oa-le 64 8 oa-le sho @ 8 oa-le
-                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip @ if 5 else 7 end 2 oa-le
+                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip @ if 5 else 7 end dbg @ if 1 + end 2 oa-le
                         4 2 oa-le
                         1 4 oa-le 5 4 oa-le 0 8 oa-le 0x400000 8 oa-le 0x400000 8 oa-le
                         tend @ 8 oa-le tend @ 8 oa-le 0x1000 8 oa-le
@@ -59070,6 +59240,9 @@ word oa-write-obj
     oa-strtab 0 1 oa-le-in
     oa-symtab 24 oa-zeros
     0 0 3 1 0 oa-put-sym 0 0 3 2 0 oa-put-sym 0 0 3 3 0 oa-put-sym
+    # (.debug_frame, when there is one, is section 10, after the others: its
+    # symbol is the fourth)
+    oa-gb 8 + @ if 0 0 3 10 0 oa-put-sym end
     oa-sortm 1 !
     &oa-local-label? oa-collect dup oa-sort
     0
@@ -59107,6 +59280,8 @@ word oa-write-obj
         oa-ids 8 + 0 ! oa-tmp 8 + 0 !
         oa-rt @ oa-rt 8 + @ oa-ids oa-relas
         oa-rd @ oa-rd 8 + @ oa-tmp oa-relas
+        oa-rga 8 + 0 !
+        oa-rg @ oa-rg 8 + @ oa-rga oa-relas
         oa-img oa-obuf 8 + @ oa-db 8 + @ + 4096 + oa-buf
         oa-img 64 oa-zeros
         16 oa-pad oa-img 8 + @ oa-img oa-obuf @ oa-obuf 8 + @ oa-put
@@ -59115,9 +59290,17 @@ word oa-write-obj
         8 oa-pad oa-img 8 + @ oa-img oa-tmp @ oa-tmp 8 + @ oa-put
         8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
         oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
-        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0" oa-put
+        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0.debug_frame\0.rela.debug_frame\0"
+        oa-gb 8 + @ 0 == if drop 82 end
+        oa-put
+        0 0
+        oa-gb 8 + @ if
+            2drop
+            8 oa-pad oa-img 8 + @ oa-img oa-gb @ oa-gb 8 + @ oa-put
+            8 oa-pad oa-img 8 + @ oa-img oa-rga @ oa-rga 8 + @ oa-put
+        end
         8 oa-pad oa-img 8 + @
-        with otext odata ort ord osym ostr oshs sho in
+        with otext odata ort ord osym ostr oshs odbg ordbg sho in
             0 0 0 0 0 0 0 0 0 0 oa-shdr
             1 1 6 0 otext @ oa-obuf 8 + @ 0 0 oa-tal @ 0 oa-shdr
             7 1 3 0 odata @ oa-db 8 + @ 0 0 oa-dal @ 0 oa-shdr
@@ -59128,13 +59311,17 @@ word oa-write-obj
             40 1 0 0 oshs @ 0 0 0 1 0 oa-shdr
             56 2 0 0 osym @ oa-symtab 8 + @ 8 first @ 8 24 oa-shdr
             64 3 0 0 ostr @ oa-strtab 8 + @ 0 0 1 0 oa-shdr
-            72 3 0 0 oshs @ 82 0 0 1 0 oa-shdr
+            72 3 0 0 oshs @ oa-gb 8 + @ if 113 else 82 end 0 0 1 0 oa-shdr
+            oa-gb 8 + @ if
+                82 1 0 0 odbg @ oa-gb 8 + @ 0 0 8 0 oa-shdr
+                95 4 0x40 0 ordbg @ oa-rga 8 + @ 7 10 8 24 oa-shdr
+            end
             oa-img 8 + @
             with total in
                 oa-img 8 + 0 !
                 oa-elf-ident
                 1 2 oa-le 0x3e 2 oa-le 1 4 oa-le 0 8 oa-le 0 8 oa-le sho @ 8 oa-le
-                0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le 10 2 oa-le 9 2 oa-le
+                0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le oa-gb 8 + @ if 12 else 10 end 2 oa-le 9 2 oa-le
                 oa-img 8 + total @ !
             end
         end
@@ -59153,7 +59340,8 @@ word oa-relas
                 with e in
                     b @ r @ @ 8 oa-le-in
                     e @ 24 + @ 1 band if
-                        b @ e @ 32 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
+                        # (.debug_frame's symbol is the fourth)
+                        b @ e @ 32 + @ dup 5 == if drop 4 end 32 shl r @ 8 + @ bor 8 oa-le-in
                         b @ r @ 24 + @ e @ 40 + @ + 8 oa-le-in
                     else
                         b @ e @ 48 + @ 32 shl r @ 8 + @ bor 8 oa-le-in
@@ -59178,6 +59366,7 @@ word oa-reset
     oa-tb 262144 oa-buf oa-db 65536 oa-buf oa-tfx 65536 oa-buf oa-dfx 4096 oa-buf
     oa-defs 1024 oa-buf oa-lbuf 4096 oa-buf oa-rt 4096 oa-buf oa-rd 4096 oa-buf
     oa-ids 4096 oa-buf oa-tmp 4096 oa-buf
+    oa-gb 64 oa-buf oa-gfx 64 oa-buf oa-rg 64 oa-buf oa-rga 64 oa-buf
     # (a table kept from the last assembly emptied, unless it grew)
     oa-hash @ if oa-hmask @ 4095 != if oa-hash @ hfree oa-hash 0 ! end end
     oa-hash @ dup 0 == if
@@ -59245,6 +59434,7 @@ word oa-free
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
     oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf
     oa-symtab oa-unbuf oa-strtab oa-unbuf
+    oa-gb oa-unbuf oa-gfx oa-unbuf oa-rg oa-unbuf oa-rga oa-unbuf
     oa-hash @ dup if hfree else drop end
     oa-hash 0 !
 end
@@ -59355,6 +59545,8 @@ word oa-build-obj
         oa-obuf @ oa-emit-text
         oa-why @ if 0 ret end
         oa-db @ oa-emit-data
+        oa-why @ if 0 ret end
+        oa-emit-debug
         oa-why @ if 0 ret end
         oa-check-globals
         oa-why @ if 0 ret end
@@ -59571,7 +59763,9 @@ word usage
     "  --check-rstack      check each word's return stack (at run and compile time)" say
     "  --check-dstack      check each word's data stack inputs at run time" say
     "  --stack-guard       a guard page below the data stack" say
-    "  --crash-handler     report a crash with the word it happened in" say
+    "  --crash-handler     report a crash with the word it happened in and its" say
+    "                      callers; the program has a frame table and DWARF call" say
+    "                      frame information (.debug_frame: gdb, perf, valgrind)" say
     "  --word-table        emit l2_word_table (for libl2's eval)" say
     "  --source-embed      embed the source in the program" say
     "  --check             validate the source: parse and compile, write nothing" say
@@ -59586,7 +59780,8 @@ word usage
     "  --check-integrity   check l2s's own tables (its diagnostic codes) and exit" say
     "  --clean             remove the temp directory (--temp-dir, build) and exit" say
     "  --debug             compile with debug information (DWARF: the source line" say
-    "                      of each word's code, for gdb)" say
+    "                      of each word's code, and the call frame information" say
+    "                      gdb and perf unwind with)" say
     "  --dbg               launch gdb on the built program after the build" say
     "  --coverage          the program records the source lines it reaches in" say
     "                      l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py," say
@@ -59912,7 +60107,8 @@ word info-line
     end
 end
 
-# ---- --profile's frame table (as l2c's profile_frame_table) --------------
+# ---- The frame table (--profile, --crash-handler, --debug; as l2c's
+# frame_table) ----------------------------------------------------------------
 #
 # How far rsp is below the return address at each point of the program's
 # code, read from the assembly as written: a word's label (w_ or wr_, a
@@ -59921,18 +60117,29 @@ end
 # jump carries the distance to its label, as does an indirect jump to the
 # labels of the table after it (a match's).  A label reached with two
 # distances, or rsp set any other way, leaves it unknown (-1): the
-# profiler's walk stops there.  mov REG, rsp ... mov rsp, REG (around a C
-# call, which aligns rsp) brings it back while REG is kept.  _start's code
-# is the root (-2).  Each point where the distance changes gets a label
-# (..@l2pf_N, which leaves nasm's local labels to the label before it), and
-# __l2_prof_frames lists them in the code's order: their count, then
-# (address, distance) pairs.
+# profiler's and the crash handler's walks stop there.  mov REG, rsp ...
+# mov rsp, REG (around a C call, which aligns rsp) brings it back while REG
+# is kept.  _start's code is the root (-2).  Each point where the frame
+# changes gets a label (..@l2pf_N, which leaves nasm's local labels to the
+# label before it), and __l2_frames lists them in the code's order: their
+# count, then (address, distance) pairs.
+#
+# The same points become DWARF call frame information in .debug_frame, for
+# gdb, perf, valgrind and other unwinders: the canonical frame address
+# (CFA) is rsp + distance + 8 and the return address is at CFA - 8.  Where
+# the distance is unknown but a register still holds rsp as it was (mov
+# REG, rsp before a C call), the CFA is that register plus its distance + 8
+# (a C function keeps rbx, rbp and r12-r15); otherwise the return address
+# is undefined (the walk ends).  The registers a word pushes first thing
+# (push rbx, push r14 of -O3's register bodies) are the caller's: while
+# they are on the stack their slots are given (DW_CFA_offset).
 #
 # The lines' items, 56 bytes each: kind (0 a label, 1 data, 2 an
 # instruction, 3 a call, 4 a jmp, 5 another jump, 6 a return), flags (1 rsp
 # set in a way not followed, 2 a call of a C function, which keeps rbx, rbp
 # and r12-r15; the register of mov REG, rsp plus 1 << 8, of mov rsp, REG plus
-# 1 << 16; the registers written << 32), the bytes pushed, the name (a
+# 1 << 16; the registers written << 32; the register of push REG, a 64-bit
+# one, plus 1 << 48), the bytes pushed, the name (a
 # label's, a jump's or a call's target's id; -1 none: an indirect one), the
 # first of a data line's names (in pf-dnames) and their count, the line.
 # The names, 32 bytes each: where the name is in pf-ntext, its length, its
@@ -59990,6 +60197,26 @@ inline :asm pf-saved { lea rax, [rel l2s_vars + 0x1fe0]
     sub r12, 8
     mov [r12], rax
 } ;       # 16 cells: the distance each register keeps (mov REG, rsp)
+inline :asm pf-cfi-out { lea rax, [rel l2s_vars + 0x4008]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the CFI's bytes are written (else only counted)
+inline :asm pf-cfi-size { lea rax, [rel l2s_vars + 0x4010]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the bytes of the FDE's instructions so far
+inline :asm pf-cfi-pend { lea rax, [rel l2s_vars + 0x4018]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the bytes on the db line being written
+inline :asm pf-rows { lea rax, [rel l2s_vars + 0x4020]
+    sub r12, 8
+    mov [r12], rax
+} ;       # the rows: distance, alt, prologue, pushed (32 bytes each)
+inline :asm pf-cfa { lea rax, [rel l2s_vars + 0x4028]
+    sub r12, 8
+    mov [r12], rax
+} ;       # two frames (see pf-cfi-change), 40 bytes each
 
 #pf-init [*] -> [*]
 # The table of mnemonics (once) and the buffers empty.
@@ -60287,6 +60514,11 @@ word pf-insn
                 else cl @ 11 == if
                     d 8 !
                     a @ n1 @ "word" starts? if f 1 ! end
+                    r1 @ 0 >= r1 @ 4 != and if
+                        a @ c@ 32 bor 'r' ==
+                        a @ n1 @ + 1 - c@ 32 bor dup 'd' != over 'w' != and swap 'b' != and
+                        and if f f @ r1 @ 1 + 48 shl bor ! end
+                    end
                 else cl @ 12 == if
                     d -8 !
                     r1 @ 4 == if f 1 ! else r1 @ 0 >= if f 1 r1 @ shl 32 shl ! end end
@@ -60402,19 +60634,35 @@ word pf-reach
     over @ over == if 2drop 0 else ! 1 end
 end
 
-#pf-pass [*, at, entry | states] -> [* | changed]
+#pf-pass [*, at, entry, states | alts] -> [* | changed]
 # One pass over the items: the distances at the labels (at, by id) from
 # the jumps and the code before them; with states, each item's distance
-# before it.
+# before it, and in alts where it is unknown the first register that holds
+# rsp as it was (its distance * 16 + the register; else -1).
 word pf-pass
     pf-items @ pf-items 8 + @ 56 / pf-saved @
-    with at entry st base cnt sv in
+    with at entry st al base cnt sv in
         0 -3 -3 0 0
         with changed cur ind any i in
             while i @ cnt @ < do
                 i @ 56 * base @ +
                 with e in
-                    st @ if st @ i @ 8 * + cur @ ! end
+                    st @ if
+                        st @ i @ 8 * + cur @ !
+                        -1
+                        cur @ -1 == any @ and if
+                            0
+                            while dup 16 < do
+                                over 0 < if
+                                    dup 8 * sv @ + @
+                                    dup 0 >= if 16 * over + rot drop swap else drop end
+                                end
+                                1 +
+                            end
+                            drop
+                        end
+                        al @ i @ 8 * + swap !
+                    end
                     e @ @
                     with k in
                         k @ 0 == if
@@ -60509,10 +60757,195 @@ word pf-emit
     end
 end
 
-#profile-frames [*] -> [*]
-# The program's assembly with the frame table's labels, and the table in
-# its data.
-word profile-frames
+#pf-dwarf [* | r] -> [* | d]
+# A register's DWARF number (rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi are
+# 0, 2, 1, 3, 7, 6, 4, 5 there; r8-r15 their own).
+word pf-dwarf dup 8 < if 4 * 0x54673120 swap shr 15 band end end
+
+#pf-pro-reg [*, pro | k] -> [* | r]
+# The k-th register a prologue pushes (pro: the item of its word's label,
+# its pushes the items after it).
+word pf-pro-reg + 1 + 56 * pf-items @ + 8 + @ 48 shr 255 band 1 - end
+
+#pf-cfi-byte [* | b] -> [*]
+# A byte of an FDE's instructions: counted, and with pf-cfi-out written
+# (on the db line being written).
+word pf-cfi-byte
+    pf-cfi-size dup @ 1 + !
+    pf-cfi-out @ if
+        pf-cfi-pend @ if ", " else "    db " end type
+        255 band put-dec
+        pf-cfi-pend dup @ 1 + !
+    else
+        drop
+    end
+end
+
+#pf-cfi-uleb [* | v] -> [*]
+# A number as ULEB128.
+word pf-cfi-uleb
+    begin
+        dup 127 band over 7 shr
+        dup if swap 128 bor else swap end pf-cfi-byte
+        nip
+        dup 0 == if drop ret end
+    again
+end
+
+#pf-cfi-flush [*] -> [*]
+# The db line being written ended.
+word pf-cfi-flush
+    pf-cfi-pend @ if nl pf-cfi-pend 0 ! end
+end
+
+#pf-cfi-change [*, from | to] -> [*]
+# The instructions that take a frame to another: each is the CFA's DWARF
+# register and offset, whether the return address is undefined (the walk
+# ends), the prologue (pf-pro-reg) and how many of its registers are on the
+# stack.
+word pf-cfi-change
+    with fr to in
+        to @ 16 + @ fr @ 16 + @ not and if
+            # (DW_CFA_undefined r16)
+            7 pf-cfi-byte 16 pf-cfi-byte
+        end
+        to @ 16 + @ not if
+            # (DW_CFA_restore r16)
+            fr @ 16 + @ if 0xd0 pf-cfi-byte end
+            to @ @ fr @ @ != if
+                # (DW_CFA_def_cfa)
+                12 pf-cfi-byte to @ @ pf-cfi-uleb to @ 8 + @ pf-cfi-uleb
+            else to @ 8 + @ fr @ 8 + @ != if
+                # (DW_CFA_def_cfa_offset)
+                14 pf-cfi-byte to @ 8 + @ pf-cfi-uleb
+            end end
+        end
+        0
+        with k in
+            # (DW_CFA_restore of the registers popped or not the same)
+            while k @ fr @ 32 + @ < do
+                fr @ 24 + @ k @ pf-pro-reg
+                k @ to @ 32 + @ >= if 1 else dup to @ 24 + @ k @ pf-pro-reg != end
+                if pf-dwarf 0xc0 bor pf-cfi-byte else drop end
+                k k @ 1 + !
+            end
+            # (DW_CFA_offset of those pushed: at CFA - 8 (k + 2))
+            k 0 !
+            while k @ to @ 32 + @ < do
+                to @ 24 + @ k @ pf-pro-reg
+                k @ fr @ 32 + @ < if dup fr @ 24 + @ k @ pf-pro-reg == else 0 end
+                if drop else pf-dwarf 0x80 bor pf-cfi-byte k @ 2 + pf-cfi-uleb end
+                k k @ 1 + !
+            end
+        end
+    end
+end
+
+#pf-cfi-rows [*, first | last] -> [*]
+# An FDE's instructions for the rows from first to last (not included):
+# each row's change after a DW_CFA_advance_loc4 from the last one that
+# changed the frame.
+word pf-cfi-rows
+    pf-cfa dup 40 +
+    with first last cur to in
+        cur @ 7 ! cur @ 8 + 8 ! cur @ 16 + 0 ! cur @ 24 + -1 ! cur @ 32 + 0 !
+        first @ first @
+        with r loc in
+            while r @ last @ < do
+                pf-rows @ r @ 32 * +
+                with row in
+                    to @ cur @ 40 memcpy 2drop
+                    row @ @ 0 < row @ 8 + @ 0 < and if 1 else 0 end
+                    with undef in
+                        to @ 16 + undef @ !
+                        row @ @ 0 >= if
+                            to @ 7 ! to @ 8 + row @ @ 8 + !
+                        else row @ 8 + @ 0 >= if
+                            to @ row @ 8 + @ 15 band pf-dwarf !
+                            to @ 8 + row @ 8 + @ 4 shr 8 + !
+                        end end
+                        undef @ if
+                            to @ 24 + -1 ! to @ 32 + 0 !
+                        else
+                            to @ 24 + row @ 16 + @ ! to @ 32 + row @ 24 + @ !
+                        end
+                    end
+                    # (the change counted first: a row that changes nothing
+                    # is left out)
+                    pf-cfi-out @ pf-cfi-size @
+                    pf-cfi-out 0 ! pf-cfi-size 0 !
+                    cur @ to @ pf-cfi-change
+                    pf-cfi-size @
+                    with out0 size0 csize in
+                        pf-cfi-out out0 @ ! pf-cfi-size size0 @ !
+                        csize @ 0 != r @ first @ == or if
+                            r @ first @ > if
+                                # (DW_CFA_advance_loc4)
+                                4 pf-cfi-byte pf-cfi-flush
+                                pf-cfi-out @ if
+                                    "    dd ..@l2pf_" type r @ put-dec " - ..@l2pf_" type loc @ put-dec nl
+                                end
+                                pf-cfi-size dup @ 4 + !
+                            end
+                            csize @ if cur @ to @ pf-cfi-change end
+                            loc r @ !
+                            cur @ to @ 40 memcpy 2drop
+                        end
+                    end
+                end
+                r r @ 1 + !
+            end
+        end
+    end
+end
+
+#pf-cfi [* | count] -> [*]
+# .debug_frame from the frame table's rows (pf-rows): a CIE (CFA = rsp +
+# 8, the return address at CFA - 8), then an FDE for each 16 rows, from the
+# first one's label to the next FDE's (or ..@l2pf_end).
+word pf-cfi
+    with count in
+        count @ 0 == if ret end
+        "section .debug_frame progbits noalloc noexec nowrite align=8" say
+        "..@l2cfi_cie:" say
+        "    dd 20, 0xffffffff" say
+        # (version 1, no augmentation, code alignment 1, data alignment -8,
+        # return address r16; DW_CFA_def_cfa rsp 8, DW_CFA_offset r16 1)
+        "    db 1, 0, 1, 120, 16, 12, 7, 8, 144, 1, 0, 0, 0, 0, 0, 0" say
+        0
+        with first in
+            while first @ count @ < do
+                first @ 16 + count @ min
+                with last in
+                    pf-cfi-out 0 ! pf-cfi-size 0 !
+                    first @ last @ pf-cfi-rows
+                    # (the length: the CIE pointer, the range and the
+                    # instructions, padded with DW_CFA_nop so that the FDE
+                    # ends at a multiple of 8)
+                    pf-cfi-size @ 20 +
+                    8 over 4 + 8 % - 8 %
+                    with len pad in
+                        "    dd " type len @ pad @ + put-dec ", ..@l2cfi_cie" say
+                        "    dq ..@l2pf_" type first @ put-dec ", ..@l2pf_" type
+                        last @ count @ < if last @ put-dec else "end" type end
+                        " - ..@l2pf_" type first @ put-dec nl
+                        pf-cfi-out 1 ! pf-cfi-pend 0 !
+                        first @ last @ pf-cfi-rows
+                        pad @ 0 > if pad @ for 0 pf-cfi-byte end end
+                        pf-cfi-flush
+                        pf-cfi-out 0 !
+                    end
+                end
+                first first @ 16 + !
+            end
+        end
+    end
+end
+
+#frame-table [*] -> [*]
+# The program's assembly with the frame table's labels, and after it the
+# table (in .data) and its CFI (.debug_frame).
+word frame-table
     pf-init
     on @ dup halloc
     with size src in
@@ -60529,8 +60962,8 @@ word profile-frames
         pf-names 8 + @ 32 /
         pf-items 8 + @ 56 /
         with nn ni in
-            nn @ 8 * 8 + halloc nn @ 8 * 8 + halloc ni @ 8 * 8 + halloc
-            with at entry st in
+            nn @ 8 * 8 + halloc nn @ 8 * 8 + halloc ni @ 8 * 8 + halloc ni @ 8 * 8 + halloc
+            with at entry st al in
                 nn @ for
                     nn @ r@ -
                     with id in
@@ -60560,54 +60993,101 @@ word profile-frames
                         end
                     end
                 end
-                begin at @ entry @ 0 pf-pass 0 == if break end again
-                at @ entry @ st @ pf-pass drop
-                # (a label before each line where the distance changes)
-                on 0 !
-                ni @ 8 * 8 + halloc
-                0 0 -3 src @ src @
-                with rows nx count last from p in
-                    0
-                    with i in
-                        while p @ src @ size @ + < do
-                            p @ src @ size @ + oa-next-line 2drop
-                            -3 0
-                            with next state code in
-                                while nx @ ni @ < if nx @ 56 * pf-items @ + 48 + @ i @ == else 0 end do
-                                    code @ 0 == nx @ 56 * pf-items @ + @ 2 >= and if
-                                        code 1 !
-                                        st @ nx @ 8 * + @ dup -3 == if drop -1 end state swap !
-                                    end
-                                    nx nx @ 1 + !
-                                end
-                                code @ state @ last @ != and if
-                                    from @ p @ from @ - pf-emit
-                                    from p @ !
-                                    "..@l2pf_" type count @ put-dec ":" say
-                                    rows @ count @ 8 * + state @ !
-                                    count count @ 1 + !
-                                    last state @ !
-                                end
-                                p next @ !
+                begin at @ entry @ 0 0 pf-pass 0 == if break end again
+                at @ entry @ st @ al @ pf-pass drop
+                # (each item's word's first pushes: its prologue, the item
+                # of the word's label (-1: none), whose pushes follow it,
+                # and in pcnt by that item how many)
+                ni @ 8 * 8 + halloc ni @ 8 * 8 + halloc
+                with proof pcnt in
+                    -1 0 0
+                    with pro pushing i in
+                        while i @ ni @ < do
+                            i @ 56 * pf-items @ +
+                            with e in
+                                e @ @ 0 == if entry @ e @ 24 + @ 8 * + @ 0 != else 0 end if
+                                    pro i @ ! pcnt @ i @ 8 * + 0 ! pushing 1 !
+                                else pushing @ e @ @ 2 == and if
+                                    e @ 8 + @ 48 shr 255 band 0 != e @ 8 + @ 1 band 0 == and
+                                else 0 end if
+                                    pcnt @ pro @ 8 * + dup @ 1 + !
+                                else
+                                    pushing 0 !
+                                end end
+                                proof @ i @ 8 * + pro @ !
                             end
                             i i @ 1 + !
                         end
                     end
-                    from @ src @ size @ + from @ - pf-emit
-                    on @ 0 > if obuf @ on @ + 1 - c@ '\n' != if nl end end
-                    "section .data" say
-                    "align 8" say
-                    "__l2_prof_frames:" say
-                    "    dq " type count @ put-dec nl
-                    count @ for
-                        count @ r@ -
-                        with k in
-                            "    dq ..@l2pf_" type k @ put-dec ", " type rows @ k @ 8 * + @ put-sdec nl
+                    # (a label before each line where the frame changes: a
+                    # row (its distance, its alt, its word's prologue and how
+                    # many of its registers are pushed there); the code ends
+                    # after its last line)
+                    on 0 !
+                    ni @ 32 * 32 + halloc pf-rows swap !
+                    ni @ if pf-items @ ni @ 1 - 56 * + 48 + @ 1 + else 0 end
+                    0 0 -3 -1 -1 0 src @ src @
+                    with tend nx count last lalt lpro lpushed from p in
+                        0
+                        with i in
+                            while p @ src @ size @ + < do
+                                p @ src @ size @ + oa-next-line 2drop
+                                -3 -1 -1 0 0
+                                with next state alt lp lpu code in
+                                    while nx @ ni @ < if nx @ 56 * pf-items @ + 48 + @ i @ == else 0 end do
+                                        code @ 0 == nx @ 56 * pf-items @ + @ 2 >= and if
+                                            code 1 !
+                                            st @ nx @ 8 * + @ dup -3 == if drop -1 end state swap !
+                                            al @ nx @ 8 * + @ alt swap !
+                                            proof @ nx @ 8 * + @ lp swap !
+                                            lp @ 0 >= if
+                                                state @ 0 >= if state @ else alt @ 0 >= if alt @ 4 shr else 0 end end
+                                                8 / pcnt @ lp @ 8 * + @ min lpu swap !
+                                            end
+                                            lpu @ 0 == if lp -1 ! end
+                                        end
+                                        nx nx @ 1 + !
+                                    end
+                                    code @ if
+                                        state @ last @ != alt @ lalt @ != or lp @ lpro @ != or lpu @ lpushed @ != or
+                                    else 0 end
+                                    if
+                                        from @ p @ from @ - pf-emit
+                                        from p @ !
+                                        "..@l2pf_" type count @ put-dec ":" say
+                                        pf-rows @ count @ 32 * +
+                                        dup state @ ! dup 8 + alt @ ! dup 16 + lp @ ! 24 + lpu @ !
+                                        count count @ 1 + !
+                                        last state @ ! lalt alt @ ! lpro lp @ ! lpushed lpu @ !
+                                    end
+                                    p next @ !
+                                    i @ 1 + tend @ == if
+                                        from @ p @ from @ - pf-emit
+                                        from p @ !
+                                        "..@l2pf_end:" say
+                                    end
+                                end
+                                i i @ 1 + !
+                            end
                         end
+                        from @ src @ size @ + from @ - pf-emit
+                        on @ 0 > if obuf @ on @ + 1 - c@ '\n' != if nl end end
+                        "section .data" say
+                        "align 8" say
+                        "__l2_frames:" say
+                        "    dq " type count @ put-dec nl
+                        count @ for
+                            count @ r@ -
+                            with k in
+                                "    dq ..@l2pf_" type k @ put-dec ", " type pf-rows @ k @ 32 * + @ put-sdec nl
+                            end
+                        end
+                        count @ pf-cfi
+                        pf-rows @ hfree
                     end
-                    rows @ hfree
+                    proof @ hfree pcnt @ hfree
                 end
-                at @ hfree entry @ hfree st @ hfree
+                at @ hfree entry @ hfree st @ hfree al @ hfree
             end
         end
         src @ hfree
@@ -62512,6 +62992,13 @@ word write-output
                         input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
                     end
                     " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted
+                    # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) are
+                    # nasm symbols like any other: out of the object, so that
+                    # gdb and perf name the code by its words, as l2c's)
+                    opt-prof @ opt-ch @ or if
+                        " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*'" tb-append
+                        op @ dup strlen tb-quoted " >&2; true; }" tb-append
+                    end
                     ct-tb s @ + ct-tb-n @ s @ - sh-run
                     ct-tb-n s @ !
                     0 != if
@@ -62900,7 +63387,7 @@ word main
         # (main run first, then --preview's report, as l2c's)
         opt-ctmain @ if
             rename-labels epilogue
-            opt-prof @ opt-lib @ not and if profile-frames end
+            opt-prof @ opt-ch @ or opt-lib @ not and if frame-table end
             asm-out @ if 2 else out-fd @ end run-program drop
         end
         opt-prev-asked @ if pv-print end
@@ -62909,7 +63396,7 @@ word main
     end
     rename-labels
     epilogue
-    opt-prof @ opt-lib @ not and if profile-frames end
+    opt-prof @ opt-ch @ or opt-lib @ not and if frame-table end
     compile-end-event
     # (--preview's report, as l2c's: before the lints' and the
     # diagnostics', after the program --ct-run-main runs)

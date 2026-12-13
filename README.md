@@ -1258,6 +1258,31 @@ python3 main.py source.sl --no-artifact --preview
 python3 main.py source.sl --macro-profile build/profile.txt
 ```
 
+Debug the built program with gdb or perf:
+
+```bash
+# Source lines for gdb; the crash handler, stack guards and checks too
+l2c source.sl --debug -o prog
+l2 debug source.sl                    # the same, under gdb with tools/gdb/l2.py
+
+# A crash reported with the word it happened in and the words that called it
+l2c source.sl --crash-handler -o prog
+
+# perf's call graphs follow the words
+perf record --call-graph dwarf ./prog
+```
+
+l2c's and l2s's `--debug`, `--crash-handler` and `--profile` builds carry a frame table
+(`__l2_frames`: how far rsp is from the return address at each point of the code,
+read from the assembly they write) and the same information as DWARF call frame
+information in `.debug_frame` (which valgrind reads too), so gdb's `bt`, `up` and
+`finish` and perf's `--call-graph dwarf` unwind through the program's words at every
+optimization level: through `with` locals, the registers -O3 pushes (their values in
+the callers' frames) and C calls. Where the frame is not known the return address is
+undefined and the unwinder stops rather than guessing. The crash handler walks the
+same table. `tools/gdb/l2.py` adds `l2-bt` (the words, from gdb's frames, then the
+table), `l2-stack`, `l2-rstack`, `l2-break` and `l2-word`. A default build has neither.
+
 ---
 
 ## Documentation & Reference

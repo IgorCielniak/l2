@@ -28704,7 +28704,13 @@ static const char *const rt_guard_page_routine[] = {
 
 /* --crash-handler (the Python compiler's _crash_install_routine and
  * _crash_handler_routine): the install routine with and without
- * --stack-guard's regions, and the handler. */
+ * --stack-guard's regions, and the handler.  The handler names the words
+ * the crash happened in by walking the frame table (__l2_frames, up to 16
+ * words: from the faulting address, each return address less 1 looked up);
+ * where the frame is not known (code whose distance is unknown, a C
+ * function's) the first code address in the 32 cells above rsp is taken
+ * for the return address (the Python compiler's handler scans the stack
+ * for them all) and the walk goes on from it. */
 static const char *const rt_crash_install_plain[] = {
     "__l2_install_crash_handler:",
     "    lea rax, [rel __l2_crash_stack]",
@@ -28895,28 +28901,40 @@ static const char *const rt_crash_handler[] = {
     "    call __l2_crash_write",
     ".backtrace:",
     "    mov r12, [rbx + 160]",
-    "    mov r13, 32",
+    "    mov r8, [rbx + 168]",
+    "    xor ebp, ebp",
+    "    mov r15, 64",
+    "    mov r11, -1",
     "    mov r9, [rsp]",
     "    test r9, r9",
-    "    jz .bounded",
+    "    jz .walk",
     "    mov rax, [r9 + 48]",
     "    test rax, rax",
-    "    jz .bounded",
-    "    sub rax, r12",
-    "    shr rax, 3",
-    "    cmp rax, r13",
-    "    cmovb r13, rax",
-    ".bounded:",
-    "    xor ebp, ebp",
-    ".scan:",
-    "    test r13, r13",
-    "    jz .depth",
-    "    cmp rbp, 8",
-    "    jae .depth",
+    "    jz .walk",
+    "    mov r11, rax",
+    ".walk:",
+    "    call __l2_crash_frame",
+    "    cmp rax, -2",
+    "    je .depth",
+    "    test rax, rax",
+    "    js .unwalked",
+    "    add r12, rax",
+    "    lea rax, [r12 + 8]",
+    "    cmp rax, r11",
+    "    ja .depth",
     "    mov r8, [r12]",
+    "    mov r12, rax",
+    "    dec r8",
+    ".caller:",
+    "    cmp rbp, 16",
+    "    jae .depth",
+    "    dec r15",
+    "    jz .depth",
+    "    push r8",
+    "    push r11",
     "    call __l2_crash_word",
     "    test rdx, rdx",
-    "    jz .next",
+    "    jz .unnamed",
     "    push rsi",
     "    push rdx",
     "    lea rsi, [rel __l2_crash_s_from]",
@@ -28926,10 +28944,30 @@ static const char *const rt_crash_handler[] = {
     "    pop rsi",
     "    call __l2_crash_write",
     "    inc rbp",
-    ".next:",
+    ".unnamed:",
+    "    pop r11",
+    "    pop r8",
+    "    jmp .walk",
+    ".unwalked:",
+    "    mov r13, 32",
+    "    cmp r11, -1",
+    "    je .scan",
+    "    mov rax, r11",
+    "    sub rax, r12",
+    "    shr rax, 3",
+    "    cmp rax, r13",
+    "    cmovb r13, rax",
+    ".scan:",
+    "    test r13, r13",
+    "    jz .depth",
+    "    mov r8, [r12]",
     "    add r12, 8",
     "    dec r13",
-    "    jmp .scan",
+    "    dec r8",
+    "    call __l2_crash_word",
+    "    test rdx, rdx",
+    "    jz .scan",
+    "    jmp .caller",
     ".depth:",
     "    mov r9, [rsp]",
     "    test r9, r9",
@@ -28985,6 +29023,25 @@ static const char *const rt_crash_handler[] = {
     "    mov rsi, [r10 + 8]",
     "    mov rdx, [r10 + 16]",
     "    add r10, 24",
+    "    dec rcx",
+    "    jmp .loop",
+    ".done:",
+    "    ret",
+    "__l2_crash_frame:",
+    "    mov rax, -1",
+    "    lea r9, [rel __l2_text_end]",
+    "    cmp r8, r9",
+    "    jae .done",
+    "    lea r10, [rel __l2_frames]",
+    "    mov rcx, [r10]",
+    "    add r10, 8",
+    ".loop:",
+    "    test rcx, rcx",
+    "    jz .done",
+    "    cmp r8, [r10]",
+    "    jb .done",
+    "    mov rax, [r10 + 8]",
+    "    add r10, 16",
     "    dec rcx",
     "    jmp .loop",
     ".done:",
@@ -29075,8 +29132,8 @@ static const char *const rt_crash_messages[] = {
  * not known, 2: at the depth limit, 3: off the main thread's stack), then
  * the address the program runs at (the handler reads rip from its ucontext)
  * and the return addresses of the words it is in, innermost first.  The
- * handler finds a return address with __l2_prof_frames, the table of how
- * far rsp is from it at each point of the code (profile_frame_table). */
+ * handler finds a return address with __l2_frames, the table of how
+ * far rsp is from it at each point of the code (frame_table). */
 static const char *const rt_profile_routine[] = {
     "__l2_install_profiler:",
     "    lea rax, [rsp + 256]",
@@ -29137,7 +29194,7 @@ static const char *const rt_profile_routine[] = {
     "    mov ecx, 1",
     "    mov r10, r8",
     "    mov r11, [rel __l2_prof_top]",
-    "    lea rsi, [rel __l2_prof_frames]",
+    "    lea rsi, [rel __l2_frames]",
     "    mov r12, [rsi]",
     "    add rsi, 8",
     "    lea r13, [rel __l2_text_end]",
@@ -29253,7 +29310,7 @@ static void emit_runtime_checks_routines(Emission *emission) {
     VEC_PUSH(&emission->text, str_dup("__l2_text_end:"));
 }
 
-/* ---- --profile's frame table ----
+/* ---- The frame table (--profile, --crash-handler, --debug) ----
  *
  * How far rsp is below the return address at each point of the program's
  * code, read from the text as emitted (so the same for every level's code,
@@ -29263,12 +29320,22 @@ static void emit_runtime_checks_routines(Emission *emission) {
  * it; a jump carries the distance to its label, as does an indirect jump
  * to the labels of the table after it (a match's).  A label reached with
  * two distances, or rsp set any other way, leaves it unknown (-1): the
- * profiler's walk stops there.  mov REG, rsp ... mov rsp, REG (around a C
- * call, which aligns rsp) brings it back while REG is kept.  _start's code
- * is the root (-2).  Each point where the distance changes gets a label
- * (..@l2pf_N, which leaves nasm's local labels to the label before it),
- * and __l2_prof_frames lists them in the code's order: their count, then
- * (address, distance) pairs. */
+ * profiler's and the crash handler's walks stop there.  mov REG, rsp ...
+ * mov rsp, REG (around a C call, which aligns rsp) brings it back while REG
+ * is kept.  _start's code is the root (-2).  Each point where the frame
+ * changes gets a label (..@l2pf_N, which leaves nasm's local labels to the
+ * label before it), and __l2_frames lists them in the code's order: their
+ * count, then (address, distance) pairs.
+ *
+ * The same points become DWARF call frame information in .debug_frame, for
+ * gdb, perf, valgrind and other unwinders: the canonical frame address
+ * (CFA) is rsp + distance + 8 and the return address is at CFA - 8.  Where
+ * the distance is unknown but a register still holds rsp as it was (mov
+ * REG, rsp before a C call), the CFA is that register plus its distance +
+ * 8 (a C function keeps rbx, rbp and r12-r15); otherwise the return address
+ * is undefined (the walk ends).  The registers a word pushes first thing
+ * (push rbx, push r14 of -O3's register bodies) are the caller's: while
+ * they are on the stack their slots are given (DW_CFA_offset). */
 
 enum { PF_NONE = -3, PF_ROOT = -2, PF_UNKNOWN = -1 };
 enum { PFK_LABEL, PFK_DATA, PFK_INSN, PFK_CALL, PFK_JMP, PFK_JCC, PFK_RET };
@@ -29279,6 +29346,7 @@ typedef struct {
     bool keeps;             /* a call of a C function (it keeps rbx, rbp, r12-r15) */
     signed char save;       /* mov REG, rsp: REG */
     signed char restore;    /* mov rsp, REG: REG */
+    signed char pushed;     /* push REG (a 64-bit one): REG */
     unsigned kills;         /* the registers it writes (a mask) */
     int64_t delta;          /* the bytes it pushes (pops: negative) */
     int name;               /* a label's, a jump's or call's target's id (-1: none, an indirect one) */
@@ -29386,7 +29454,7 @@ static void pf_parse_line(PfParse *pp, const char *line, size_t index) {
     PfItem item;
     for (;;) {
         memset(&item, 0, sizeof item);
-        item.save = item.restore = -1;
+        item.save = item.restore = item.pushed = -1;
         item.name = -1;
         item.line = index;
         size_t k = 0;
@@ -29507,6 +29575,10 @@ static void pf_parse_line(PfParse *pp, const char *line, size_t index) {
                    || !strcmp(mnemonic, "pushf")) {
             item.delta = 8;
             if (!strncmp(op1, "word", 4)) item.unknown = true;
+            /* (a whole register: rax .. r15, not r8d, r8w or r8b) */
+            if (r1 >= 0 && r1 != 4 && tolower((unsigned char)op1[0]) == 'r'
+                && !strchr("dwb", tolower((unsigned char)op1[strlen(op1) - 1])))
+                item.pushed = (signed char)r1;
         } else if (!strcmp(mnemonic, "pop") || !strcmp(mnemonic, "popq") || !strcmp(mnemonic, "popfq")
                    || !strcmp(mnemonic, "popf")) {
             item.delta = -8;
@@ -29567,14 +29639,25 @@ static bool pf_reach(int64_t *at, int id, int64_t value) {
 
 /* One pass over the items: the distances at the labels (at, by id) from
  * the jumps and the code before them; true when one changed.  With
- * states, each item's distance before it. */
-static bool pf_pass(PfParse *pp, int64_t *at, const unsigned char *entry, int64_t *states) {
+ * states, each item's distance before it, and in alts, where it is
+ * unknown, the first register holding rsp as it was (its distance * 16 +
+ * the register; -1: none). */
+static bool pf_pass(PfParse *pp, int64_t *at, const unsigned char *entry, int64_t *states, int64_t *alts) {
     bool changed = false;
     int64_t cur = PF_NONE, indirect = PF_NONE, saved[16];
     for (int r = 0; r < 16; r++) saved[r] = PF_NONE;
     for (size_t i = 0; i < pp->items.len; i++) {
         PfItem *it = &pp->items.data[i];
-        if (states) states[i] = cur;
+        if (states) {
+            states[i] = cur;
+            alts[i] = -1;
+            for (int r = 0; r < 16 && cur == PF_UNKNOWN; r++) {
+                if (saved[r] >= 0) {
+                    alts[i] = saved[r] * 16 + r;
+                    break;
+                }
+            }
+        }
         switch (it->kind) {
         case PFK_LABEL:
             if (entry[it->name] == 2) {
@@ -29630,27 +29713,166 @@ static bool pf_pass(PfParse *pp, int64_t *at, const unsigned char *entry, int64_
     return changed;
 }
 
-/* The text with the frame table's labels, and the table in the data. */
-static void profile_frame_table(Emission *emission) {
+/* The DWARF numbers of the registers (rax, rcx, rdx, rbx, rsp, rbp, rsi,
+ * rdi, r8-r15). */
+static const int pf_dwarf_reg[16] = {0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15};
+
+/* An FDE's instructions as they are written: bytes (db) and the distances
+ * between two rows' labels (dd). */
+typedef struct {
+    StrVec *out;
+    CBuf bytes;             /* bytes not written yet, as "a, b, c" */
+    size_t size;            /* the instructions' bytes so far */
+} PfCfi;
+
+static void pf_cfi_byte(PfCfi *c, unsigned value) {
+    char num[8];
+    snprintf(num, sizeof num, "%s%u", c->bytes.len ? ", " : "", value & 0xff);
+    cbuf_puts(&c->bytes, num);
+    c->size++;
+}
+
+static void pf_cfi_uleb(PfCfi *c, uint64_t value) {
+    do {
+        unsigned byte = value & 0x7f;
+        value >>= 7;
+        pf_cfi_byte(c, value ? byte | 0x80 : byte);
+    } while (value);
+}
+
+static void pf_cfi_flush(PfCfi *c) {
+    if (!c->bytes.len) return;
+    VEC_PUSH(c->out, str_printf("    db %.*s", (int)c->bytes.len, c->bytes.data));
+    c->bytes.len = 0;
+}
+
+/* The CFA rule and the saved registers of a row: CFA = (DWARF register)
+ * reg + offset; ra_undefined: the walk ends there; the first `pushed` of
+ * prologue pro's registers are on the stack. */
+typedef struct {
+    int reg;
+    int64_t offset;
+    bool ra_undefined;
+    int pro, pushed;
+} PfCfa;
+
+/* The instructions that take the frame from *from to *to. */
+static void pf_cfi_change(PfCfi *c, const PfCfa *from, const PfCfa *to, const int *pro_regs, const int *pro_start) {
+    if (to->ra_undefined && !from->ra_undefined) {
+        pf_cfi_byte(c, 0x07);           /* DW_CFA_undefined r16 */
+        pf_cfi_byte(c, 16);
+    }
+    if (!to->ra_undefined) {
+        if (from->ra_undefined) pf_cfi_byte(c, 0xc0 | 16);     /* DW_CFA_restore r16 */
+        if (to->reg != from->reg) {
+            pf_cfi_byte(c, 0x0c);       /* DW_CFA_def_cfa */
+            pf_cfi_uleb(c, (uint64_t)to->reg);
+            pf_cfi_uleb(c, (uint64_t)to->offset);
+        } else if (to->offset != from->offset) {
+            pf_cfi_byte(c, 0x0e);       /* DW_CFA_def_cfa_offset */
+            pf_cfi_uleb(c, (uint64_t)to->offset);
+        }
+    }
+    const int *old = from->pushed ? pro_regs + pro_start[from->pro] : NULL;
+    const int *now = to->pushed ? pro_regs + pro_start[to->pro] : NULL;
+    for (int k = 0; k < from->pushed; k++)
+        if (k >= to->pushed || now[k] != old[k])
+            pf_cfi_byte(c, 0xc0 | (unsigned)pf_dwarf_reg[old[k]]);       /* DW_CFA_restore */
+    for (int k = 0; k < to->pushed; k++) {
+        if (k < from->pushed && now[k] == old[k]) continue;
+        pf_cfi_byte(c, 0x80 | (unsigned)pf_dwarf_reg[now[k]]);           /* DW_CFA_offset: at CFA - 8 (k + 2) */
+        pf_cfi_uleb(c, (uint64_t)k + 2);
+    }
+}
+
+enum { PF_CFI_ROWS = 16 };      /* the rows an FDE covers at most */
+
+/* .debug_frame from the frame table's rows: a CIE (CFA = rsp + 8, the
+ * return address at CFA - 8), then an FDE for each PF_CFI_ROWS rows, from
+ * the first one's label to the next FDE's (or ..@l2pf_end), each row's
+ * change after a DW_CFA_advance_loc4 from the last one that changed it. */
+static void frame_cfi(StrVec *out, size_t count, const int64_t *state, const int64_t *alt, const int *pro,
+                      const int *pushed, const int *pro_regs, const int *pro_start) {
+    if (!count) return;
+    VEC_PUSH(out, str_dup("section .debug_frame progbits noalloc noexec nowrite align=8"));
+    VEC_PUSH(out, str_dup("..@l2cfi_cie:"));
+    VEC_PUSH(out, str_dup("    dd 20, 0xffffffff"));
+    /* version 1, no augmentation, code alignment 1, data alignment -8,
+     * return address r16; DW_CFA_def_cfa rsp 8, DW_CFA_offset r16 1 */
+    VEC_PUSH(out, str_dup("    db 1, 0, 1, 120, 16, 12, 7, 8, 144, 1, 0, 0, 0, 0, 0, 0"));
+    const PfCfa initial = {7, 8, false, -1, 0};
+    for (size_t first = 0; first < count; first += PF_CFI_ROWS) {
+        size_t end = first + PF_CFI_ROWS < count ? first + PF_CFI_ROWS : count;
+        StrVec body;
+        VEC_INIT(&body);
+        PfCfi c = {&body, {0}, 0};
+        PfCfa cur = initial;
+        size_t loc = first;
+        for (size_t r = first; r < end; r++) {
+            PfCfa to = cur;
+            to.ra_undefined = state[r] < 0 && alt[r] < 0;
+            if (state[r] >= 0) {
+                to.reg = 7;
+                to.offset = state[r] + 8;
+            } else if (alt[r] >= 0) {
+                to.reg = pf_dwarf_reg[alt[r] % 16];
+                to.offset = alt[r] / 16 + 8;
+            }
+            to.pro = to.ra_undefined ? -1 : pro[r];
+            to.pushed = to.ra_undefined ? 0 : pushed[r];
+            PfCfi change = {NULL, {0}, 0};
+            pf_cfi_change(&change, &cur, &to, pro_regs, pro_start);
+            if (change.size || r == first) {
+                if (r > first) {
+                    pf_cfi_byte(&c, 0x04);      /* DW_CFA_advance_loc4 */
+                    pf_cfi_flush(&c);
+                    VEC_PUSH(&body, str_printf("    dd ..@l2pf_%zu - ..@l2pf_%zu", r, loc));
+                    c.size += 4;
+                }
+                if (change.size) {
+                    if (c.bytes.len) cbuf_puts(&c.bytes, ", ");
+                    cbuf_putn(&c.bytes, change.bytes.data, change.bytes.len);
+                    c.size += change.size;
+                }
+                loc = r;
+                cur = to;
+            }
+            free(change.bytes.data);
+        }
+        /* the length: the CIE pointer, the range and the instructions,
+         * padded with DW_CFA_nop so that the FDE ends at a multiple of 8 */
+        size_t length = 4 + 16 + c.size;
+        size_t padding = (8 - (4 + length) % 8) % 8;
+        for (size_t k = 0; k < padding; k++) pf_cfi_byte(&c, 0);
+        pf_cfi_flush(&c);
+        VEC_PUSH(out, str_printf("    dd %zu, ..@l2cfi_cie", length + padding));
+        if (end < count) VEC_PUSH(out, str_printf("    dq ..@l2pf_%zu, ..@l2pf_%zu - ..@l2pf_%zu", first, end, first));
+        else VEC_PUSH(out, str_printf("    dq ..@l2pf_%zu, ..@l2pf_end - ..@l2pf_%zu", first, first));
+        for (size_t k = 0; k < body.len; k++) VEC_PUSH(out, body.data[k]);
+        VEC_FREE(&body);
+        free(c.bytes.data);
+    }
+}
+
+static char *join_segments(char *const *items, size_t count);
+
+/* The program's assembly (asm_text, freed) with the frame table's labels,
+ * and after it the table (in .data) and its CFI (.debug_frame).  Made from
+ * the text as it is assembled (after asm_optimize, whose passes the labels
+ * would stop): the code is the same as without the table. */
+static char *frame_table(char *asm_text) {
     StrVec lines;
     VEC_INIT(&lines);
-    for (size_t i = 0; i < emission->text.len; i++) {
-        char *text = emission->text.data[i];
-        if (!strchr(text, '\n')) {
-            VEC_PUSH(&lines, text);
-            continue;
-        }
-        for (char *p = text;;) {
-            char *nl = strchr(p, '\n');
-            if (!nl) {
-                if (*p) VEC_PUSH(&lines, str_dup(p));
-                break;
-            }
-            VEC_PUSH(&lines, ct_strndup(p, (size_t)(nl - p)));
-            p = nl + 1;
-        }
-        free(text);
+    for (char *p = asm_text; *p;) {
+        char *nl = strchr(p, '\n');
+        size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        VEC_PUSH(&lines, ct_strndup(p, n));
+        p += n + (nl ? 1 : 0);
     }
+    free(asm_text);
+    StrVec data, debug;
+    VEC_INIT(&data);
+    VEC_INIT(&debug);
     PfParse pp;
     memset(&pp, 0, sizeof pp);
     strmap_init(&pp.ids);
@@ -29660,6 +29882,8 @@ static void profile_frame_table(Emission *emission) {
     pp.in_text = true;
     pp.rax = -1;
     for (size_t i = 0; i < lines.len; i++) pf_parse_line(&pp, lines.data[i], i);
+    /* (the code ends after its last line) */
+    size_t text_end = pp.items.len ? pp.items.data[pp.items.len - 1].line + 1 : 0;
     /* the labels words are called at (1: a word's, not one of nasm's local
      * labels in it, w_NAME.x), and the root (2) */
     unsigned char *entry = (unsigned char *)calloc(pp.names.len + 1, 1);
@@ -29678,41 +29902,106 @@ static void profile_frame_table(Emission *emission) {
         if (!entry[it->name]) entry[it->name] = 1;
         if (strmap_has(&pp.externs, pp.names.data[it->name])) it->keeps = true;
     }
-    while (pf_pass(&pp, at, entry, NULL)) {
+    while (pf_pass(&pp, at, entry, NULL, NULL)) {
     }
     int64_t *states = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
-    pf_pass(&pp, at, entry, states);
-    /* a label before each line where the distance changes */
+    int64_t *alts = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
+    pf_pass(&pp, at, entry, states, alts);
+    /* each item's word's first pushes (prologues: their registers in
+     * pro_regs from pro_start[id], pro_count[id] of them; -1: none) */
+    int *pro_of = (int *)xmalloc((pp.items.len + 1) * sizeof(int));
+    IntVec pro_regs, pro_start, pro_count;
+    VEC_INIT(&pro_regs);
+    VEC_INIT(&pro_start);
+    VEC_INIT(&pro_count);
+    int pro = -1;
+    bool pushing = false;
+    for (size_t i = 0; i < pp.items.len; i++) {
+        PfItem *it = &pp.items.data[i];
+        if (it->kind == PFK_LABEL && entry[it->name]) {
+            pro = (int)pro_start.len;
+            VEC_PUSH(&pro_start, (int)pro_regs.len);
+            VEC_PUSH(&pro_count, 0);
+            pushing = true;
+        } else if (pushing && it->kind == PFK_INSN && it->pushed >= 0 && !it->unknown) {
+            VEC_PUSH(&pro_regs, it->pushed);
+            pro_count.data[pro]++;
+        } else {
+            pushing = false;
+        }
+        pro_of[i] = pro;
+    }
+    /* a label before each line where the frame changes: a row (its
+     * distance, its alt, its word's prologue and how many of its registers
+     * are pushed there) */
     StrVec text;
     VEC_INIT(&text);
-    VEC_PUSH(&emission->data, str_dup("align 8"));
-    VEC_PUSH(&emission->data, str_dup("__l2_prof_frames:"));
-    size_t count_at = emission->data.len;
-    VEC_PUSH(&emission->data, NULL);
+    VEC_PUSH(&data, str_dup("section .data"));
+    VEC_PUSH(&data, str_dup("align 8"));
+    VEC_PUSH(&data, str_dup("__l2_frames:"));
+    size_t count_at = data.len;
+    VEC_PUSH(&data, NULL);
     size_t count = 0, next = 0;
-    int64_t last = PF_NONE;
+    int64_t last = PF_NONE, last_alt = -1;
+    int last_pro = -1, last_pushed = 0;
+    IntVec row_pro, row_pushed;
+    VEC_INIT(&row_pro);
+    VEC_INIT(&row_pushed);
+    int64_t *row_state = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
+    int64_t *row_alt = (int64_t *)xmalloc((pp.items.len + 1) * sizeof(int64_t));
     for (size_t i = 0; i < lines.len; i++) {
-        int64_t state = PF_NONE;
+        int64_t state = PF_NONE, alt = -1;
+        int line_pro = -1, line_pushed = 0;
         bool code = false;
         for (; next < pp.items.len && pp.items.data[next].line == i; next++) {
             if (!code && pp.items.data[next].kind >= PFK_INSN) {
                 code = true;
                 state = states[next] == PF_NONE ? PF_UNKNOWN : states[next];
+                alt = alts[next];
+                int64_t depth = state >= 0 ? state : alt >= 0 ? alt / 16 : 0;
+                line_pro = pro_of[next];
+                if (line_pro >= 0) {
+                    line_pushed = (int)(depth / 8 < pro_count.data[line_pro] ? depth / 8 : pro_count.data[line_pro]);
+                }
+                if (!line_pushed) line_pro = -1;
             }
         }
-        if (code && state != last) {
+        if (code && (state != last || alt != last_alt || line_pro != last_pro || line_pushed != last_pushed)) {
             VEC_PUSH(&text, str_printf("..@l2pf_%zu:", count));
-            VEC_PUSH(&emission->data, str_printf("    dq ..@l2pf_%zu, %lld", count, (long long)state));
+            VEC_PUSH(&data, str_printf("    dq ..@l2pf_%zu, %lld", count, (long long)state));
+            row_state[count] = state;
+            row_alt[count] = alt;
+            VEC_PUSH(&row_pro, line_pro);
+            VEC_PUSH(&row_pushed, line_pushed);
             count++;
             last = state;
+            last_alt = alt;
+            last_pro = line_pro;
+            last_pushed = line_pushed;
         }
         VEC_PUSH(&text, lines.data[i]);
+        if (i + 1 == text_end) VEC_PUSH(&text, str_dup("..@l2pf_end:"));
     }
-    emission->data.data[count_at] = str_printf("    dq %zu", count);
+    data.data[count_at] = str_printf("    dq %zu", count);
+    frame_cfi(&debug, count, row_state, row_alt, row_pro.data, row_pushed.data, pro_regs.data, pro_start.data);
+    for (size_t i = 0; i < data.len; i++) VEC_PUSH(&text, data.data[i]);
+    for (size_t i = 0; i < debug.len; i++) VEC_PUSH(&text, debug.data[i]);
+    char *out = join_segments(text.data, text.len);
+    for (size_t i = 0; i < text.len; i++) free(text.data[i]);
+    VEC_FREE(&text);
+    VEC_FREE(&data);
+    VEC_FREE(&debug);
     VEC_FREE(&lines);
-    VEC_FREE(&emission->text);
-    emission->text = text;
+    free(row_state);
+    free(row_alt);
+    VEC_FREE(&row_pro);
+    VEC_FREE(&row_pushed);
+    VEC_FREE(&pro_regs);
+    VEC_FREE(&pro_start);
+    VEC_FREE(&pro_count);
+    free(pro_of);
     free(states);
+    free(alts);
     free(at);
     free(entry);
     free(pp.scope);
@@ -29723,6 +30012,7 @@ static void profile_frame_table(Emission *emission) {
     strmap_free_keys(&pp.ids);
     strmap_free_keys(&pp.globals);
     strmap_free_keys(&pp.externs);
+    return out;
 }
 
 static char *rt_db_text(const char *text) {
@@ -33088,7 +33378,6 @@ static Emission emit_module(Parser *parser, Dictionary *dict, bool debug) {
     }
     if (!emit_library_mode && reach && !emit_word_table) drop_unused_words(&emission.text, &blocks, &emission.data);
     if (!emit_library_mode && emit_crash_handler) emit_crash_handler_data(&emission, &blocks, user_start);
-    if (!emit_library_mode && emit_profile) profile_frame_table(&emission);
     VEC_FREE(&blocks);
     g_in_emission = false;
     return emission;
@@ -33764,6 +34053,15 @@ static void run_nasm(const char *asm_path, const char *obj_path, bool debug) {
     free(tmp_abs);
     free(tmp);
     free(dir);
+    /* The frame table's labels (..@l2pf_N, ..@l2cfi_cie) are nasm symbols
+     * like any other: out of the object, so that gdb and perf name the code
+     * by its words (the own assembler leaves them out; without objcopy they
+     * stay). */
+    if ((emit_profile || emit_crash_handler) && access("/usr/bin/objcopy", X_OK) == 0) {
+        char *strip[] = {"/usr/bin/objcopy", "--wildcard", "--strip-symbol=..@l2pf_*", "--strip-symbol=..@l2cfi_*",
+                         (char *)obj_path, NULL};
+        run_cmd_status(strip);
+    }
 }
 
 /* ---- Parallel assembly, as the Python compiler's (l2_main.py's
@@ -34397,10 +34695,10 @@ static pid_t np_spawn(char *const argv[], const char *cwd, const char *out) {
 /* asm_text assembled in parallel parts into obj_path; false when it is not
  * split (small, or not safely splittable) or anything about the parallel
  * run differs from a clean assembly (the caller then runs nasm on the whole
- * file).  Not with --profile: its frame table lists the code in the order
- * written, which the parts' join would change. */
+ * file).  Not with the frame table (--profile, --crash-handler): it lists
+ * the code in the order written, which the parts' join would change. */
 static bool run_nasm_parallel(const char *asm_path, const char *obj_path, const char *asm_text) {
-    if (emit_profile) return false;
+    if (emit_profile || emit_crash_handler) return false;
     const char *mode_env = getenv("L2_NASM_PARALLEL");
     char *mode = np_code_of(mode_env ? mode_env : "", 0, mode_env ? strlen(mode_env) : 0);
     np_lower(mode);
@@ -34577,6 +34875,7 @@ typedef struct { char **keys; int64_t *values; size_t len, cap; StrMap index; } 
 
 typedef struct {
     AsmItemVec text, data, bss;
+    AsmItemVec debug;          /* .debug_frame (not loaded; its labels are offsets in it) */
     StrVec globals, externs;
     AsmEqus equs;
     StrVec scopes;             /* the label scopes the instructions point to */
@@ -35398,6 +35697,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             if (!strcmp(name, ".text")) current = &mod->text;
             else if (!strcmp(name, ".data")) current = &mod->data;
             else if (!strcmp(name, ".bss")) current = &mod->bss;
+            else if (!strcmp(name, ".debug_frame")) current = &mod->debug;
             else own_asm_fail("section %s", name);
             continue;
         }
@@ -46663,6 +46963,7 @@ static void asm_data_bytes(AsmItem *item, StrMap *symbols, CBuf *out) {
 
 typedef struct {
     CBuf text, data;
+    CBuf debug;             /* .debug_frame's bytes */
     int64_t bss_size, text_addr, data_addr, bss_addr;
     int64_t data_off;       /* .data's offset in the file */
     StrMap symbols;
@@ -47151,6 +47452,14 @@ static void asm_assemble(AsmModule *mod, bool keystone, AsmLayout *out) {
             own_asm_fail("unknown label %s", s);
         }
     }
+    /* .debug_frame: its labels are offsets in it, its data names the code */
+    cbuf_puts(&out->debug, "");
+    out->debug.len = 0;
+    for (size_t i = 0; i < mod->debug.len; i++)
+        if (mod->debug.data[i].kind != 'd' && mod->debug.data[i].kind != 'l') own_asm_fail("only data in .debug_frame");
+    asm_place_text(&mod->debug, 0, NULL, &out->symbols);
+    for (size_t i = 0; i < mod->debug.len; i++)
+        if (mod->debug.data[i].kind == 'd') asm_data_bytes(&mod->debug.data[i], &out->symbols, &out->debug);
     out->text_addr = text_addr;
     out->data_addr = data_addr;
     out->bss_addr = bss_start;
@@ -47188,8 +47497,11 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
     image->len = 0;
     cbuf_putn(image, buf, total);
     free(buf);
-    static const char shstr[] = "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0";
-    size_t shstr_len = sizeof shstr - 1;
+    /* (.debug_frame's name only when it is written: a build without it is
+     * as before) */
+    static const char shstr[] = "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0.debug_frame\0";
+    bool debug = layout->debug.len && !strip;
+    size_t shstr_len = sizeof shstr - 1 - (debug ? 0 : 13);
     CBuf symtab = {0}, strtab = {0};
     cbuf_puts(&symtab, "");
     symtab.len = 0;
@@ -47236,6 +47548,12 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
         strtab_off = image->len;
         cbuf_putn(image, strtab.data, strtab.len);
     }
+    size_t debug_off = 0;
+    if (debug) {
+        while (image->len % 8) cbuf_putn(image, "", 1);
+        debug_off = image->len;
+        cbuf_putn(image, layout->debug.data, layout->debug.len);
+    }
     while (image->len % 8) cbuf_putn(image, "", 1);
     size_t sh_off = image->len;
     /* section headers */
@@ -47255,6 +47573,10 @@ static void asm_write_elf(AsmLayout *layout, const char *entry, bool strip, CBuf
         ELF_SECTION(28, 2, 0, 0, symtab_off, symtab.len, 6, local_count, 8, 24);
         ELF_SECTION(36, 3, 0, 0, strtab_off, strtab.len, 0, 0, 1, 0);
         shnum = 7;
+    }
+    if (debug) {
+        ELF_SECTION(44, 1, 0, 0, debug_off, layout->debug.len, 0, 0, 8, 0);
+        shnum++;
     }
 #undef ELF_SECTION
     free(symtab.data);
@@ -47385,7 +47707,7 @@ static bool own_asm_flat(const char *asm_text, int64_t addr, uint8_t **out, size
 enum { R_X86_64_64 = 1, R_X86_64_PC32 = 2, R_X86_64_PLT32 = 4, R_X86_64_32 = 10, R_X86_64_32S = 11 };
 
 typedef struct {
-    int section;               /* 1 .text, 2 .data */
+    int section;               /* 1 .text, 2 .data, 4 .debug_frame */
     int64_t offset;
     int type;
     char *symbol;
@@ -47394,8 +47716,9 @@ typedef struct {
 
 typedef struct {
     CBuf text, data;
+    CBuf debug;                /* .debug_frame */
     int64_t bss_size;
-    StrMap label_section;      /* label -> section (1 .text, 2 .data, 3 .bss) */
+    StrMap label_section;      /* label -> section (1 .text, 2 .data, 3 .bss, 4 .debug_frame) */
     StrMap label_offset;       /* label -> offset + 1 */
     AsmReloc *relocs;
     size_t nrelocs, cap;
@@ -47599,6 +47922,14 @@ static void asm_assemble_relocatable(AsmModule *mod, bool keystone, AsmObject *o
         }
     }
     obj->bss_size = asm_object_place(obj, &mod->bss, 3, NULL, &text_labels);
+    /* .debug_frame: data only, which names the code and its own labels */
+    cbuf_puts(&obj->debug, "");
+    obj->debug.len = 0;
+    for (size_t i = 0; i < mod->debug.len; i++)
+        if (mod->debug.data[i].kind != 'd' && mod->debug.data[i].kind != 'l') own_asm_fail("only data in .debug_frame");
+    asm_object_place(obj, &mod->debug, 4, NULL, &text_labels);
+    for (size_t i = 0; i < mod->debug.len; i++)
+        if (mod->debug.data[i].kind == 'd') asm_object_data(obj, 4, (int64_t)obj->debug.len, &mod->debug.data[i], &obj->debug);
     /* (a global never defined is left out, as NASM leaves it) */
     strmap_free(&text_labels);
 }
@@ -47636,13 +47967,17 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     symtab.len = 0;
     cbuf_putn(&strtab, "", 1);
     for (int i = 0; i < 24; i++) cbuf_putn(&symtab, "", 1);
+    /* (.debug_frame, when there is one, is section 10, after the others:
+     * its symbol is the fourth) */
+    bool debug = obj->debug.len > 0;
     for (int sec = 1; sec <= 3; sec++) asm_put_symbol(&symtab, &strtab, "", 3, sec, 0);
+    if (debug) asm_put_symbol(&symtab, &strtab, "", 3, 10, 0);
     AsmObjLabel *labels = (AsmObjLabel *)xmalloc((obj->label_section.cap + 1) * sizeof(AsmObjLabel));
     size_t nlabels = 0;
     for (size_t i = 0; i < obj->label_section.cap; i++) {
         if (!obj->label_section.keys || !obj->label_section.keys[i] || !obj->label_section.values[i]) continue;
         const char *name = obj->label_section.keys[i];
-        if (asm_is_global(mod, name) || strchr(name, '.')) continue;
+        if (asm_is_global(mod, name) || strchr(name, '.') || asm_label_section(obj, name) == 4) continue;
         labels[nlabels++] = (AsmObjLabel){name, asm_label_section(obj, name), asm_label_offset(obj, name)};
     }
     qsort(labels, nlabels, sizeof(AsmObjLabel), asm_obj_label_cmp);
@@ -47679,8 +48014,8 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
         asm_put_symbol(&symtab, &strtab, names[i], 0x10, 0, 0);
     }
     free(names);
-    CBuf rela[3] = {{0}, {0}, {0}};
-    for (int k = 1; k <= 2; k++) {
+    CBuf rela[5] = {{0}, {0}, {0}, {0}, {0}};
+    for (int k = 1; k <= 4; k++) {
         cbuf_puts(&rela[k], "");
         rela[k].len = 0;
     }
@@ -47700,18 +48035,18 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     }
     strmap_free(&sym_index);
     static const char *const sh_names[] = {".text", ".data", ".bss", ".rela.text", ".rela.data", ".note.GNU-stack",
-                                           ".symtab", ".strtab", ".shstrtab"};
+                                           ".symtab", ".strtab", ".shstrtab", ".debug_frame", ".rela.debug_frame"};
     CBuf shstr = {0};
     cbuf_putn(&shstr, "", 1);
-    uint32_t name_off[9];
-    for (int i = 0; i < 9; i++) {
+    uint32_t name_off[11];
+    for (int i = 0; i < (debug ? 11 : 9); i++) {
         name_off[i] = (uint32_t)shstr.len;
         cbuf_putn(&shstr, sh_names[i], strlen(sh_names[i]) + 1);
     }
     cbuf_puts(image, "");
     image->len = 0;
     for (int i = 0; i < 64; i++) cbuf_putn(image, "", 1);
-    size_t off_text, off_data, off_rt, off_rd, off_sym, off_str, off_shstr;
+    size_t off_text, off_data, off_rt, off_rd, off_sym, off_str, off_shstr, off_debug = 0, off_rdebug = 0;
 #define OBJ_PUT(var, bytes_, count_, align_) \
     do { \
         while (image->len % (align_)) cbuf_putn(image, "", 1); \
@@ -47725,6 +48060,10 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     OBJ_PUT(off_sym, symtab.data, symtab.len, 8);
     OBJ_PUT(off_str, strtab.data, strtab.len, 1);
     OBJ_PUT(off_shstr, shstr.data, shstr.len, 1);
+    if (debug) {
+        OBJ_PUT(off_debug, obj->debug.data, obj->debug.len, 8);
+        OBJ_PUT(off_rdebug, rela[4].data, rela[4].len, 8);
+    }
 #undef OBJ_PUT
     while (image->len % 8) cbuf_putn(image, "", 1);
     size_t sh_off = image->len;
@@ -47746,6 +48085,10 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     OBJ_SECTION(name_off[6], 2, 0, off_sym, symtab.len, 8, first_global, 8, 24);
     OBJ_SECTION(name_off[7], 3, 0, off_str, strtab.len, 0, 0, 1, 0);
     OBJ_SECTION(name_off[8], 3, 0, off_shstr, shstr.len, 0, 0, 1, 0);
+    if (debug) {
+        OBJ_SECTION(name_off[9], 1, 0, off_debug, obj->debug.len, 0, 0, 8, 0);
+        OBJ_SECTION(name_off[10], 4, 0x40, off_rdebug, rela[4].len, 7, 10, 8, 24);
+    }
 #undef OBJ_SECTION
     CBuf head = {0};
     cbuf_putn(&head, "\x7f" "ELF", 4);
@@ -47766,7 +48109,7 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     le_put(&head, 0, 2);
     le_put(&head, 0, 2);
     le_put(&head, 64, 2);
-    le_put(&head, 10, 2);
+    le_put(&head, debug ? 12 : 10, 2);
     le_put(&head, 9, 2);
     memcpy(image->data, head.data, head.len);
     free(head.data);
@@ -47775,6 +48118,7 @@ static void asm_write_object(AsmObject *obj, CBuf *image) {
     free(shstr.data);
     free(rela[1].data);
     free(rela[2].data);
+    free(rela[4].data);
 }
 
 /* An object from the own assembler at obj_path; false (why set) when it
@@ -62790,7 +63134,8 @@ static const char l2c_help_text[] =
     "  --no-events-json      disable JSONL event-file output only (CT handlers,\n"
     "                        socket observers, and recovery stay on)\n"
     "  --temp-dir TEMP_DIR\n"
-    "  --debug               compile with debug info\n"
+    "  --debug               compile with debug info (DWARF: source lines, and the\n"
+    "                        call frame information gdb and perf unwind with)\n"
     "  --run                 run the built binary after successful build\n"
     "  --dbg                 launch gdb on the built binary after successful build\n"
     "  --clean               remove the temp build directory and exit\n"
@@ -62842,8 +63187,10 @@ static const char l2c_help_text[] =
     "  --rstack-size BYTES   the return stack's size (default 65536)\n"
     "  --stack-guard         an inaccessible page below each stack: overflowing one\n"
     "                        stops the program (with --debug)\n"
-    "  --crash-handler       on a crash, print the signal, the word, the words on\n"
-    "                        the stack and the data stack's depth (with --debug)\n"
+    "  --crash-handler       on a crash, print the signal, the word, the words that\n"
+    "                        called it and the data stack's depth (with --debug);\n"
+    "                        the program has a frame table and DWARF call frame\n"
+    "                        information (.debug_frame: gdb, perf, valgrind)\n"
     "  --coverage            the program records the source lines it reaches in\n"
     "                        l2cov.out; OUTPUT.covmap lists them (tools/l2cov.py,\n"
     "                        l2 cov report it)\n"
@@ -64091,6 +64438,7 @@ int l2_cli(int argc, char **argv) {
         char *asm_text = emission_snapshot(&emission);
         if (event_wanted("compile.end")) cli_compile_end(&vm, source_full, stem, strlen(asm_text));
         if (!o0 && !fast_build && !no_asm_opt) asm_text = asm_optimize(asm_text);
+        if (emit_profile || emit_crash_handler) asm_text = frame_table(asm_text);
         g_l2_exit_guard = NULL;
         l2_capture_end();
         diag_flush();
@@ -64206,6 +64554,7 @@ int l2_cli(int argc, char **argv) {
     if (ct_run_main && !cli_run_main(&vm, &dict, &ct_argv, explicit_output, &ct_run_exit_code, &libs, source_full, temp_dir, source_embed)) return 1;
     CLI_PHASE("parse and code emission");
     if (!o0 && !fast_build && !no_asm_opt) asm_text = asm_optimize(asm_text);   /* as the Python compiler */
+    if (!library && (emit_profile || emit_crash_handler)) asm_text = frame_table(asm_text);
     CLI_PHASE("asm post-opt");
     if (verbose >= 1) fprintf(stderr, "[v1] assembly size: %zu bytes\n", strlen(asm_text));
     emit_library_mode = false;

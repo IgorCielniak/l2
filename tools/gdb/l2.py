@@ -5,8 +5,10 @@ Commands:
     l2-stack [N]      the data stack (r12 up to dstack_top), top first, N cells at most
     l2-rstack [N]     the return stack (r13 up to rstack_top): loop counters, saved
                       values, `with` frames
-    l2-bt [N]         the L2 words being run: the return addresses on the native
-                      stack that point into words, innermost first
+    l2-bt [N]         the L2 words being run, innermost first: walked with the
+                      program's frame table (__l2_frames, in l2c's and l2s's
+                      --debug, --crash-handler and --profile builds), else the
+                      return addresses found on the native stack
     l2-break WORD     a breakpoint at the start of the word WORD (any name: the
                       label is found for it)
     l2-word ADDR      the word whose code holds ADDR
@@ -14,7 +16,9 @@ Commands:
 A word's code is labelled w_NAME, NAME with every character other than a
 letter, a digit or `_` written as _XX (its hex code); the commands show the
 names as written in the source.  With --debug the code is mapped to the .sl
-lines, so `list`, `next` and `break FILE.sl:LINE` work as in C.
+lines, so `list`, `next` and `break FILE.sl:LINE` work as in C, and the
+frame table's DWARF form (.debug_frame) lets `bt`, `up` and `finish` walk
+the words' frames.
 """
 
 from __future__ import annotations
@@ -29,10 +33,14 @@ _LABEL_ESCAPE = re.compile(r"_([0-9a-f]{2})")
 
 
 def word_name(symbol: str) -> str:
-    """The source name of a word label (w_NAME), or the symbol itself."""
-    if not symbol.startswith("w_"):
+    """The source name of a word label (w_NAME, or wr_NAME: -O3's body of
+    the word in registers), or the symbol itself."""
+    if symbol.startswith("w_"):
+        body = symbol[2:]
+    elif symbol.startswith("wr_"):
+        body = symbol[3:]
+    else:
         return symbol
-    body = symbol[2:]
 
     def unescape(match: "re.Match[str]") -> str:
         char = chr(int(match.group(1), 16))
@@ -69,8 +77,9 @@ _WORDS: dict = {}
 
 
 def _word_table() -> tuple:
-    """(addresses, labels) of the program's words and _start, sorted (from
-    nm: a word's code also holds local labels, which gdb names instead)."""
+    """(addresses, labels) of the program's words (w_ and -O3's wr_) and
+    _start, sorted (from nm: a word's code also holds local labels, which
+    gdb names instead)."""
     progspace = gdb.current_progspace()
     path = progspace.filename if progspace is not None else None
     if path in _WORDS:
@@ -83,7 +92,7 @@ def _word_table() -> tuple:
             listing = ""
         for line in listing.splitlines():
             parts = line.split()
-            if len(parts) == 3 and parts[1] in "tT" and (parts[2].startswith("w_") or parts[2] == "_start"):
+            if len(parts) == 3 and parts[1] in "tT" and (parts[2].startswith(("w_", "wr_")) or parts[2] == "_start"):
                 pairs.append((int(parts[0], 16), parts[2]))
     pairs.sort()
     table = ([a for a, _ in pairs], [n for _, n in pairs])
@@ -105,6 +114,32 @@ def _word_at(address: int) -> str | None:
     if "in section .text" not in where:
         return None
     return labels[index]
+
+
+def _frame_table() -> tuple | None:
+    """(addresses, distances, the code's end) of the program's frame table:
+    for each point of the code from its address on, how far rsp is below the
+    return address (-1 unknown, -2 the program's start); None without one."""
+    try:
+        table = _symbol_address("__l2_frames")
+        end = _symbol_address("__l2_text_end")
+    except gdb.error:
+        return None
+    count = _read_cell(table)
+    if count <= 0 or count > 1 << 24:
+        return None
+    data = gdb.selected_inferior().read_memory(table + 8, 16 * count).tobytes()
+    cells = [int.from_bytes(data[k:k + 8], "little", signed=True) for k in range(0, len(data), 8)]
+    return cells[0::2], cells[1::2], end
+
+
+def _table_distance(table: tuple, address: int) -> int | None:
+    """The frame table's distance at address (None: not in the code)."""
+    addresses, distances, end = table
+    index = bisect.bisect_right(addresses, address) - 1
+    if index < 0 or address >= end:
+        return None
+    return distances[index]
 
 
 def _symbol_at(address: int) -> str | None:
@@ -171,27 +206,83 @@ class BacktraceCommand(gdb.Command):
     def invoke(self, argument: str, from_tty: bool) -> None:
         limit = _limit(argument) or 64
         frames = []
-        here = _word_at(_register("pc"))
-        if here:
-            frames.append((_register("pc"), here))
-        rsp = _register("sp")
-        # The native stack holds the return addresses of the calls that led
-        # here (and other values): the ones inside a word's code count.
-        for slot in range(4096):
-            if len(frames) >= limit:
+        frame = gdb.selected_frame()
+        pc = _register("pc")
+        sp = _register("sp")
+        # (the code address looked up: the faulting or stopped one, then each
+        # return address less 1, in its call)
+        look = pc if frame == gdb.newest_frame() else pc - 1
+        table = _frame_table()
+        if table is not None:
+            # A program with the table has it as DWARF call frame information
+            # too (.debug_frame), which gdb's unwinder follows, and through C
+            # functions with theirs: its frames as far as it goes.
+            newer = None
+            while frame is not None and len(frames) < limit:
+                if newer is None:
+                    exact = frame == gdb.newest_frame()
+                else:
+                    exact = newer.type() == gdb.SIGTRAMP_FRAME
+                pc = frame.pc()
+                look = pc if exact else pc - 1
+                sp = int(frame.read_register("rsp")) & 0xFFFFFFFFFFFFFFFF
+                symbol = _word_at(look)
+                if symbol:
+                    frames.append((pc, symbol))
+                newer = frame
+                try:
+                    frame = frame.older()
+                except gdb.error:
+                    frame = None
+            # (where it stops, the walk below goes on from its last frame)
+        else:
+            here = _word_at(pc)
+            if here:
+                frames.append((pc, here))
+        while len(frames) < limit:
+            distance = _table_distance(table, look) if table is not None else None
+            if distance == -2:
                 break
-            try:
-                value = _read_cell(rsp + 8 * slot) & 0xFFFFFFFFFFFFFFFF
-            except gdb.MemoryError:
-                break
-            symbol = _word_at(value) if value > 0x1000 else None
-            if symbol:
-                frames.append((value, symbol))
-                if symbol == "_start":
+            if distance is not None and distance >= 0:
+                # (exact: the return address is where the table says)
+                try:
+                    address = _read_cell(sp + distance) & 0xFFFFFFFFFFFFFFFF
+                except gdb.MemoryError:
                     break
+                sp += distance + 8
+                symbol = _word_at(address - 1)
+                if symbol:
+                    frames.append((address, symbol))
+                look = address - 1
+                continue
+            # The frame is not known (a C function's, code whose distance is
+            # unknown, a program without the table): the first value on the
+            # native stack that points into a word is taken for the return
+            # address.
+            address = symbol = None
+            for _ in range(4096):
+                try:
+                    value = _read_cell(sp) & 0xFFFFFFFFFFFFFFFF
+                except gdb.MemoryError:
+                    break
+                sp += 8
+                symbol = _word_at(value) if value > 0x1000 else None
+                if symbol:
+                    address = value
+                    break
+            if address is None:
+                break
+            frames.append((address, symbol))
+            if symbol == "_start" and table is None:
+                break
+            look = address - 1
+        self.show(frames)
+
+    @staticmethod
+    def show(frames: list) -> None:
         for index, (address, symbol) in enumerate(frames):
             line = ""
-            sal = gdb.find_pc_line(address)
+            sal = gdb.find_pc_line(address if index == 0 else address - 1)
             if sal.symtab is not None:
                 line = f" at {sal.symtab.filename}:{sal.line}"
             gdb.write(f"#{index} {word_name(symbol)} ({address:#x}){line}\n")

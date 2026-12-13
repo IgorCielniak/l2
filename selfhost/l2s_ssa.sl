@@ -2109,6 +2109,7 @@ word ssa-emit
         not if on o0 @ ! 0 ret end
         o0 @ ao-region
         rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
+            e @ on @ crash-rpos!
             e @ on @ dce-rblock-begin
             on @
             ssa-ctx @ d @ ssa-builder @ ir_emit_register_body

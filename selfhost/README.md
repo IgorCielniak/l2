@@ -513,7 +513,10 @@ l2s takes l2c's options for checks at run time and writes l2c's code for them:
 `--check-rstack` (a word whose return stack changed ends the program with 134,
 naming it), `--check-dstack` (a word called with fewer cells than its
 stack-effect comment takes), `--stack-guard` (guard pages below the stacks) and
-`--crash-handler` (a fault reported with the word and its callers). With
+`--crash-handler` (a fault reported with the word and its callers, found with
+l2c's frame table, from which both compilers write the same DWARF call frame
+information in `.debug_frame` for gdb, perf and valgrind; with nasm or with its
+own assembler, in an executable or an object). With
 `--word-table` and `--source-embed` the program has l2c's tables for `eval` in
 libl2: its words' code by name, and its source with the definitions' text.
 `--artifact KIND` other than `exe` makes a library (no `_start`, no `main`

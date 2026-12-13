@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s's assembly pass finds a label's line through a hash table (it searched the
+  labels from the first for each jump it followed), and the dead-code pass finds the
+  names in the code with an `:asm` scan returning only those it may take (a w or an L
+  and three bytes or more; it read the code a byte at a time). l2s compiles itself
+  about 0.2 s faster; the same output.
 - -O3's liveness sets hold only the values read outside the block making them (the
   others are live into and out of no block), not every value of the word: smaller
   sets, the same intervals.

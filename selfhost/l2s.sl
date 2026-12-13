@@ -52833,29 +52833,98 @@ word dce-name
     end
 end
 
+#dce-next-name [*, addr, n, i | strip] -> [*, s | len]
+# The next run of label bytes (dce-label-char?) from i that dce-name may
+# take (3 bytes or more, from a w or an L), skipping from a ; to the end
+# of its line when strip; s = n at the end.
+:asm dce-next-name {
+    mov r10, [r12]
+    mov rcx, [r12 + 8]
+    mov rdx, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 16
+.top:
+    cmp rcx, rdx
+    jae .none
+    movzx eax, byte [rsi + rcx]
+    cmp al, 59
+    jne .run0
+    test r10, r10
+    jz .skip1
+.line:
+    inc rcx
+    cmp rcx, rdx
+    jae .none
+    cmp byte [rsi + rcx], 10
+    jne .line
+    jmp .top
+.run0:
+    mov r8, rcx
+.run:
+    cmp rcx, rdx
+    jae .end
+    movzx eax, byte [rsi + rcx]
+    lea r9d, [rax - 48]
+    cmp r9d, 10
+    jb .more
+    mov r9d, eax
+    or r9d, 32
+    sub r9d, 97
+    cmp r9d, 26
+    jb .more
+    cmp al, 95
+    je .more
+    cmp al, 36
+    je .more
+    cmp al, 46
+    je .more
+    cmp al, 64
+    je .more
+    cmp al, 63
+    je .more
+    jmp .end
+.more:
+    inc rcx
+    jmp .run
+.end:
+    cmp rcx, r8
+    je .skip1
+    mov rax, rcx
+    sub rax, r8
+    cmp rax, 3
+    jb .top
+    movzx r9d, byte [rsi + r8]
+    cmp r9d, 119
+    je .found
+    cmp r9d, 76
+    je .found
+    jmp .top
+.skip1:
+    inc rcx
+    jmp .top
+.found:
+    mov [r12 + 8], r8
+    mov [r12], rax
+    jmp .out
+.none:
+    mov [r12 + 8], rdx
+    mov qword [r12], 0
+.out:
+}
+;
+
 #dce-scan [*, addr, n | strip] -> [*]
 # The names in the text read (after a ; on a line, not
 # when strip).
 word dce-scan
-    0
-    with a n strip i in
-        while i @ n @ < do
-            a @ i @ + c@
-            dup ';' == strip @ and if
-                drop
-                while i @ n @ < if a @ i @ + c@ '\n' != else 0 end do i i @ 1 + ! end
-            else
-                dce-label-char? if
-                    i @
-                    with s in
-                        while i @ n @ < if a @ i @ + c@ dce-label-char? else 0 end do i i @ 1 + ! end
-                        a @ s @ + i @ s @ - dce-name
-                    end
-                else
-                    i i @ 1 + !
-                end
-            end
-        end
+    with a n strip in
+        0
+        begin
+            a @ n @ rot strip @ dce-next-name
+            over n @ >= if 2drop ret end
+            over a @ + over dce-name
+            +
+        again
     end
 end
 
@@ -53712,18 +53781,76 @@ word ao-label-table
             i i @ 1 + !
         end
     end
+    ao-label-index
+end
+
+#ao-lhash [*, addr | n] -> [* | h]
+# The text's FNV-1a hash.
+:asm ao-lhash {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    add r12, 8
+    mov rax, 1469598103934665603
+    mov rdx, 1099511628211
+    test rcx, rcx
+    jle .done
+.loop:
+    movzx r8d, byte [rsi]
+    xor rax, r8
+    imul rax, rdx
+    inc rsi
+    dec rcx
+    jnz .loop
+.done:
+    mov [r12], rax
+}
+;
+
+#ao-label-index [*] -> [*]
+# The labels' hash table (the first of a name kept, as a search from the
+# first line finds).
+word ao-label-index
+    16 while dup ao-labn @ 2 * < do 2 * end
+    dup ao-lhcap @ > if
+        ao-lht @ if ao-lht @ hfree end
+        dup 8 * halloc ao-lht swap !
+    end
+    ao-lhcap swap !
+    ao-lht @ ao-lhcap @ 8 * 0 fill-bytes
+    0
+    with i in
+        while i @ ao-labn @ < do
+            ao-labs @ i @ 24 * +
+            with e in
+                e @ @ e @ 8 + @ ao-lhash ao-lhcap @ 1 - band
+                begin
+                    ao-lht @ over 8 * + @
+                    dup 0 == if drop ao-lht @ swap 8 * + i @ 1 + ! break end
+                    1 - 24 * ao-labs @ +
+                    dup 8 + @ e @ 8 + @ == if dup @ over 8 + @ e @ @ e @ 8 + @ s= else 0 end
+                    nip if drop break end
+                    1 + ao-lhcap @ 1 - band
+                again
+            end
+            i i @ 1 + !
+        end
+    end
 end
 
 #ao-label-at [*, addr | n] -> [* | i]
 # The line of that label (-1: none).
 word ao-label-at
     with a n in
-        ao-labn @ for
-            ao-labs @ ao-labn @ r@ - 24 * +
-            dup 8 + @ n @ == if dup @ n @ a @ n @ s= if 16 + @ ret end end
+        ao-labn @ 0 == if -1 ret end
+        a @ n @ ao-lhash ao-lhcap @ 1 - band
+        begin
+            ao-lht @ over 8 * + @
+            dup 0 == if 2drop -1 ret end
+            1 - 24 * ao-labs @ +
+            dup 8 + @ n @ == if dup @ n @ a @ n @ s= if 16 + @ nip ret end end
             drop
-        end
-        -1
+            1 + ao-lhcap @ 1 - band
+        again
     end
 end
 
@@ -57868,6 +57995,14 @@ inline :asm oa-lpar { lea rax, [rel l2s_vars + 0x3900]
     sub r12, 8
     mov [r12], rax
 } ;     # oa-lay-pass's tables (oa-lay-setup)
+inline :asm ao-lht { lea rax, [rel l2s_vars + 0x3908]
+    sub r12, 8
+    mov [r12], rax
+} ;     # the labels' hash table: an entry's number + 1 (0: none)
+inline :asm ao-lhcap { lea rax, [rel l2s_vars + 0x3910]
+    sub r12, 8
+    mov [r12], rax
+} ;     # its size (a power of two)
 
 #oa-lent [*, head | val] -> [*]
 # An entry of the layout's passes after the first, two cells: head's low

@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3: the dominators are kept with the edges they were made from, and a pass
+  asking again while the edges have not changed shares them (counted, not made
+  again). 63% of the computations compiling l2s.sl were of unchanged edges; l2c and
+  l2s about 1% faster, their output the same.
 - l2c: fewer calls to strcmp. StrMap compares keys in line (a probe's other key
   differs in its first bytes); the own assembler's encoder, its directive tests
   and the parser's keyword tests compare the first letter before calling it; the

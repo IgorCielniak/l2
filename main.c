@@ -17653,6 +17653,7 @@ typedef struct {
     StrMap inl_restarts;
     StrMap callnot;
     bool reflatten;
+    struct IrDomCache *dom_cache;   /* the dominators last made, and the edges they were made of */
     /* a register body that calls words on the stack: from its start r12
      * is below its arguments' cells, which hold them, as a word's on the
      * stack do (kept over restarts) */
@@ -20610,7 +20611,61 @@ typedef struct {
     size_t npnz;
     int *repl;          /* (ir_known_branches: the values settled selections stand for, -1) */
     size_t nb;          /* the blocks there were (those made since are in none of the above) */
+    struct IrDomShared *shared;     /* preds, pred_slab, rpo, idom and order's data: shared with the
+                                     * builder's cache (NULL: this one's own) */
 } IrDom;
+
+/* Dominators made for one set of edges, shared by the IrDoms made while the
+ * edges stay so (counted: the cache, each IrDom). */
+typedef struct IrDomShared {
+    int refs;
+    IntVec *preds;
+    int *pred_slab, *rpo, *idom;
+    IntVec order;
+    size_t nb;
+} IrDomShared;
+
+typedef struct IrDomCache {
+    IrDomShared *shared;
+    IntVec shape;       /* the blocks, the order, each block's end and targets (ir_dom_shape) */
+    IntVec probe;
+} IrDomCache;
+
+static void ir_dom_shared_drop(IrDomShared *sh) {
+    if (!sh || --sh->refs > 0) return;
+    free(sh->pred_slab);
+    free(sh->preds);
+    free(sh->rpo);
+    free(sh->idom);
+    VEC_FREE(&sh->order);
+    free(sh);
+}
+
+/* Everything ir_dominators reads: the blocks, their order, each one's end
+ * and targets. */
+static void ir_dom_shape(IrBuilder *b, IntVec *shape) {
+    shape->len = 0;
+    ir_ivec_room(shape, 2 + b->order.len + 3 * b->nblocks);
+    shape->data[shape->len++] = (int)b->nblocks;
+    shape->data[shape->len++] = (int)b->order.len;
+    for (size_t oi = 0; oi < b->order.len; oi++) shape->data[shape->len++] = b->order.data[oi];
+    for (size_t i = 0; i < b->nblocks; i++) {
+        IrBlock *t = &b->blocks[i];
+        shape->data[shape->len++] = t->term;
+        shape->data[shape->len++] = t->then_e.target;
+        shape->data[shape->len++] = t->else_e.target;
+    }
+}
+
+static void ir_dom_cache_free(IrBuilder *b) {
+    IrDomCache *c = b->dom_cache;
+    if (!c) return;
+    ir_dom_shared_drop(c->shared);
+    VEC_FREE(&c->shape);
+    VEC_FREE(&c->probe);
+    free(c);
+    b->dom_cache = NULL;
+}
 
 static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
     seen[blk] = true;
@@ -20622,9 +20677,55 @@ static void ir_dom_dfs(IrBuilder *b, int blk, bool *seen, IntVec *post) {
     VEC_PUSH(post, blk);
 }
 
+static void ir_dominators_make(IrBuilder *b, IrDom *d);
+
+/* The dominators of the blocks as they are: those made last when the edges
+ * have not changed since (shared, not made again). */
 static void ir_dominators(IrBuilder *b, IrDom *d) {
+    IrDomCache *c = b->dom_cache;
+    if (!c) {
+        c = b->dom_cache = ir_calloc(1, sizeof(IrDomCache));
+        VEC_INIT(&c->shape);
+        VEC_INIT(&c->probe);
+    }
+    ir_dom_shape(b, &c->probe);
+    if (c->shared && c->probe.len == c->shape.len
+        && memcmp(c->probe.data, c->shape.data, c->shape.len * sizeof(int)) == 0) {
+        IrDomShared *sh = c->shared;
+        sh->refs++;
+        d->shared = sh;
+        d->preds = sh->preds;
+        d->pred_slab = sh->pred_slab;
+        d->rpo = sh->rpo;
+        d->idom = sh->idom;
+        d->order = sh->order;
+        d->nb = sh->nb;
+        d->npnz = b->values.len;
+        d->pnz = NULL;
+        d->repl = NULL;
+        return;
+    }
+    ir_dominators_make(b, d);
+    IrDomShared *sh = ir_calloc(1, sizeof(IrDomShared));
+    sh->refs = 2;
+    sh->preds = d->preds;
+    sh->pred_slab = d->pred_slab;
+    sh->rpo = d->rpo;
+    sh->idom = d->idom;
+    sh->order = d->order;
+    sh->nb = d->nb;
+    d->shared = sh;
+    ir_dom_shared_drop(c->shared);
+    c->shared = sh;
+    IntVec t = c->shape;
+    c->shape = c->probe;
+    c->probe = t;
+}
+
+static void ir_dominators_make(IrBuilder *b, IrDom *d) {
     size_t nb = b->nblocks;
     d->nb = nb;
+    d->shared = NULL;
     d->preds = ir_calloc(nb + 1, sizeof(IntVec));
     d->rpo = ir_calloc(nb + 1, sizeof(int));
     d->idom = ir_calloc(nb + 1, sizeof(int));
@@ -20702,11 +20803,17 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
 
 static void ir_dom_free(IrBuilder *b, IrDom *d) {
     (void)b;
+    free(d->pnz);
+    d->pnz = NULL;
+    if (d->shared) {
+        ir_dom_shared_drop(d->shared);
+        d->shared = NULL;
+        return;
+    }
     free(d->pred_slab);
     free(d->preds);
     free(d->rpo);
     free(d->idom);
-    free(d->pnz);
     VEC_FREE(&d->order);
 }
 
@@ -26975,6 +27082,7 @@ static void ir_builder_free(IrBuilder *b) {
     VEC_FREE(&b->lists);
     ir_state_free(&b->st);
     strmap_free(&b->labels);
+    ir_dom_cache_free(b);
 }
 
 /* Emit def through the SSA form; false (nothing emitted) when its code is
@@ -27800,6 +27908,7 @@ static void ir_built_drop(const char *name) {
 /* (log: the effects the build read, as for a kept build) */
 /* A build kept until its word is emitted: its values' spare room let go. */
 static void ir_values_trim(IrBuilder *b) {
+    ir_dom_cache_free(b);
     if (b->values.len && b->values.len < b->values.cap) {
         b->values.data = xrealloc(b->values.data, b->values.len * sizeof(IrValue));
         b->values.cap = b->values.len;

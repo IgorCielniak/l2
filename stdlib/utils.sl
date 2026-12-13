@@ -3,11 +3,7 @@
 # 1 when the first len2 bytes at addr1 equal the second string.  The first
 # length is ignored; callers must make sure addr1 has len2 readable bytes.
 word prefix=
-    >r nip r> for
-        2dup c@ swap c@ != if drop drop 0 rdrop ret end
-        1 + swap 1 +
-    end
-    drop drop 1
+    >r nip r> memeq
 end
 
 # startswith [*, addr, len, addr | len] -> [* | bool]
@@ -29,14 +25,9 @@ end
 # negative when the first sorts before the second, 0 when they are equal,
 # positive otherwise.  A string sorts before a longer one it is a prefix of.
 word strcmp
-    0 with a alen b blen i in
-        alen @ blen @ -
-        while i @ alen @ < i @ blen @ < band do
-            a @ i @ + c@ b @ i @ + c@ -
-            dup 0 != if nip break end
-            drop
-            i i @ 1 + !
-        end
+    with a alen b blen in
+        a @ b @ alen @ blen @ min memcmp
+        dup 0 == if drop alen @ blen @ - end
     end
 end
 

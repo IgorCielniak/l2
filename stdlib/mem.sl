@@ -124,19 +124,53 @@ end
 #memcmp [*, a_addr, b_addr | len] -> [* | n]
 # Compares len bytes (as unsigned bytes): 0 when they are equal, else the
 # difference of the first bytes that differ (negative when a sorts first).
+# (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memcmp {
     mov rcx, [r12]         ; len
     mov rdi, [r12 + 8]     ; b
     mov rsi, [r12 + 16]    ; a
     add r12, 16
     xor eax, eax
+    cmp rcx, 8
+    jb .bytes
+    lea rdx, [rcx - 8]     ; the last cell's offset
+    xor r8d, r8d
+.cells:
+    mov rax, [rsi + r8]
+    mov r9, [rdi + r8]
+    cmp rax, r9
+    jne .cell_differs
+    add r8, 8
+    cmp r8, rdx
+    jb .cells
+    mov r8, rdx
+    mov rax, [rsi + r8]
+    mov r9, [rdi + r8]
+    cmp rax, r9
+    jne .cell_differs
+    xor eax, eax
+    jmp .done
+.cell_differs:
+    xor r9, rax
+    bsf r9, r9
+    shr r9, 3
+    add r8, r9
+    movzx eax, byte [rsi + r8]
+    movzx edx, byte [rdi + r8]
+    sub rax, rdx
+    jmp .done
+.bytes:
     test rcx, rcx
     jz .done
-    repe cmpsb
-    je .done               ; every byte matched
-    movzx eax, byte [rsi - 1]
-    movzx edx, byte [rdi - 1]
+.byte:
+    movzx eax, byte [rsi]
+    movzx edx, byte [rdi]
     sub rax, rdx
+    jne .done
+    inc rsi
+    inc rdi
+    dec rcx
+    jnz .byte
 .done:
     mov [r12], rax
 }
@@ -144,15 +178,44 @@ end
 
 #memeq [*, a_addr, b_addr | len] -> [* | flag]
 # 1 when the len bytes at a and b are the same.
+# (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memeq {
     mov rcx, [r12]         ; len
     mov rdi, [r12 + 8]     ; b
     mov rsi, [r12 + 16]    ; a
     add r12, 16
-    xor eax, eax           ; (ZF set: len 0 is equal)
-    repe cmpsb
-    sete al
-    mov [r12], rax
+    cmp rcx, 8
+    jb .bytes
+    lea rdx, [rcx - 8]     ; the last cell's offset
+    xor r8d, r8d
+.cells:
+    mov rax, [rsi + r8]
+    cmp rax, [rdi + r8]
+    jne .differ
+    add r8, 8
+    cmp r8, rdx
+    jb .cells
+    mov rax, [rsi + rdx]
+    cmp rax, [rdi + rdx]
+    jne .differ
+    jmp .same
+.bytes:
+    test rcx, rcx
+    jz .same
+.byte:
+    movzx eax, byte [rsi]
+    cmp al, [rdi]
+    jne .differ
+    inc rsi
+    inc rdi
+    dec rcx
+    jnz .byte
+.same:
+    mov qword [r12], 1
+    jmp .done
+.differ:
+    mov qword [r12], 0
+.done:
 }
 ;
 

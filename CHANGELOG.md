@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `memeq` and `memcmp` compare a cell at a time (the last cell ending at the end;
+  bytes under 8) instead of `repe cmpsb`: 2.5 times as fast on 6 bytes, 5 to 7
+  times from 16. `prefix=` (and so `streq`, `startswith`) is `memeq`, and `strcmp`
+  `memcmp` over the shorter length: `streq` on 16 bytes is about 4 times as fast,
+  on 40 about 9 times (on 3 a little slower). l2s compiles itself about 3% faster.
 - -O3 knows a value sign-extended from its low bits (shifted left and back right
   arithmetically): masked within those bits it is the value masked, and when the
   value fits them (a byte loaded, a flag, a mask, a right shift) compared with 0

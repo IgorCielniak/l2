@@ -6,6 +6,20 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/test.sl: with `--no-fork`, a test that takes values it was not given
+  fails without taking the runner's (it crashed the runner); one that takes
+  before-each's values is told so. `fail-test`, `abort-test` and `skip-test`
+  in the code of assert-exits, assert-raises or assert-signal end that child
+  (status 1 after fail-test), not run the test's teardown there. A property
+  failing by fail-test, or by taking values it was not given, is reported
+  with its message and input (the message was empty). A failed check in a
+  before-all or after-all fails the run. A one-line test's message shows its
+  own source, not the tokens the runner made. skip-test after a failed check
+  is a failure; `@timeout 0` is no limit; equal values (inf and inf) pass
+  assert-float~; capture-stdout and capture-stderr put the fd back when the
+  test ends inside them.
+- stdlib/core.sl: `depth` is below 0 after the stack underflowed (it was a
+  huge number).
 - stdlib/dns.sl: only answers for the question's name, or for the names its
   CNAME answers give, are taken (any A or AAAA record in the answer section
   was); a response whose question is for another type is DNS_E_ID, not this

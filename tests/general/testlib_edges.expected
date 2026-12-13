@@ -1,0 +1,49 @@
+FF..FF.FF.....
+
+FAIL stack/takes too much (tests/general/testlib_edges.sl:17)
+  tests/general/testlib_edges.sl:17: the test took 2 values from the data stack that it was not given
+
+FAIL fixture/takes a fixture (tests/general/testlib_edges.sl:27)
+  tests/general/testlib_edges.sl:27: the test took 1 value of before-each's (they are after-each's)
+
+PASS children/fail-test inside assert-exits (tests/general/testlib_edges.sl:35)
+
+PASS children/abort-test inside assert-exits (tests/general/testlib_edges.sl:39)
+
+FAIL fails by fail-test (tests/general/testlib_edges.sl:45)
+  tests/general/testlib_edges.sl:45: property falsified after 1 of 100 cases (seed 1, shrunk in 2 steps)
+      input: 51
+  tests/general/testlib_edges.sl:46: too big
+
+FAIL takes too much (tests/general/testlib_edges.sl:49)
+  tests/general/testlib_edges.sl:49: the property's body took 1 value it was not given
+      input: 15
+
+PASS before-all/runs (tests/general/testlib_edges.sl:55)
+
+FAIL one line (tests/general/testlib_edges.sl:58)
+  tests/general/testlib_edges.sl:58: assert= failed
+      1 2 assert=
+      expected: 2
+        actual: 1
+
+FAIL skip after a failure (tests/general/testlib_edges.sl:60)
+  tests/general/testlib_edges.sl:60: assert= failed
+      1 2 assert=
+      expected: 2
+        actual: 1
+  later
+
+PASS no limit (tests/general/testlib_edges.sl:63)
+
+PASS inf (tests/general/testlib_edges.sl:65)
+
+PASS empty contains (tests/general/testlib_edges.sl:67)
+
+PASS capture then abort (tests/general/testlib_edges.sl:69)
+
+PASS output after it (tests/general/testlib_edges.sl:73)
+  stdout:
+    visible
+
+8 passed, 6 failed (seed 1)

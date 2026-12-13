@@ -141,7 +141,7 @@ inline :asm jmp {
     extern dstack_top
     lea rax, [rel dstack_top]
     sub rax, r12
-    shr rax, 3
+    sar rax, 3              ; below 0 after an underflow
     sub r12, 8
     mov [r12], rax
 }

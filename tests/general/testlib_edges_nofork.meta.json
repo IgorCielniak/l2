@@ -1,0 +1,5 @@
+{
+  "description": "with --no-fork, edges of the test runner of test.sl: values taken that a test was not given, fail-test in a forked check, properties failing by fail-test or underflow, a failed before-all, one-line tests' source, skip after a failure, @timeout 0, inf in assert-float~, empty assert-contains, capture blocks ended early",
+  "env": {"L2TEST_OPTS": "--no-timing --no-fork --seed=1 --show-output"},
+  "expected_exit": 1
+}

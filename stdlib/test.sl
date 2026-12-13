@@ -339,9 +339,12 @@ compile-only
 
 #__l2t-mark [*] -> [*]
 # Keeps the parser's position: a check's source is read from the last one
-# kept (a declaration's start or the previous check) up to the check.
+# kept (a declaration's start or the previous check) up to the check.  The
+# token read last is kept too: tokens made from it (they have its line and
+# column), not written in the source, are left out of the text.
 word __l2t-mark
     "l2t.mark" ct-parser-get-pos ct-store-set
+    "l2t.mark-tok" ct-parser-current ct-store-set
 end
 compile-only
 
@@ -362,6 +365,18 @@ word __l2t-same-line?
 end
 compile-only
 
+#__l2t-made? [* | token] -> [* | flag]
+# Whether the token is on the line of the token __l2t-mark kept and not
+# after it: one made from it (or it).
+word __l2t-made?
+    "l2t.mark-tok" ct-store-get not if 2drop 0 ret end
+    dup nil? if 2drop 0 ret end
+    over token-line over token-line == not if 2drop 0 ret end
+    over token-column over token-column > if 2drop 0 ret end
+    __l2t-path swap __l2t-path string-equal?
+end
+compile-only
+
 #__l2t-line-text [* | token] -> [* | text]
 # The tokens of the token's line up to it (the token is the check just
 # consumed), its last 32 joined by spaces: the source of a check, for its
@@ -375,7 +390,7 @@ word __l2t-line-text
     begin
         dup list-empty? if drop break end
         list-pop-front drop                            # anchor kept toks tok
-        3 pick over __l2t-same-line? if
+        3 pick over __l2t-same-line? over __l2t-made? not and if
             rot swap list-append swap
         else
             drop
@@ -515,7 +530,10 @@ compile-only
 
 #@timeout [*] -> [*]
 # `@timeout MS`: the next test's time limit in milliseconds (0: none).
-word @timeout "@timeout" __l2t-int-arg "timeout" swap __l2t-pend-set end
+word @timeout
+    # (kept as -1 for none: 0 is "not given", the runner's --timeout)
+    "@timeout" __l2t-int-arg dup 0 <= if drop -1 end "timeout" swap __l2t-pend-set
+end
 immediate compile-only
 
 #@runs [*] -> [*]
@@ -946,6 +964,9 @@ const L2T_SLOT_HDR 64
 
 global __l2t_slot
 global __l2t_quiet
+global __l2t_forkchild
+global __l2t_fxslot
+global __l2t_childfail
 global __l2t_seed
 global __l2t_cur
 global __l2t_cwd
@@ -1041,8 +1062,13 @@ end
 #__l2t_leave [*] -> [*]
 # Leaves the running test (its result is in its slot): the innermost
 # protected call, or, where the program runs at compile time, the test's
-# process (killed: the compile-time VM keeps exit from ending it).
+# process (killed: the compile-time VM keeps exit from ending it).  In the
+# process of an assert-raises, assert-exits or assert-signal, that process
+# ends instead.
 word __l2t_leave
+    # (in the child of assert-exits and the like: the child ends, with
+    # status 1 after fail-test, else 0; the test goes on in its process)
+    __l2t_forkchild @ if __l2t_childfail @ syscall.exit_group drop end
     CT if
         __l2t_slot @ dup if 1 ! else drop end
         syscall.getpid 9 syscall.kill drop
@@ -1210,6 +1236,7 @@ end
 word __l2t_fail_test
     with ma ml la ll ea el in
         __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_childfail 1 !
         la @ ll @ __l2t_rel __l2t_out ": " __l2t_out ma @ ml @ __l2t_out "\n" __l2t_out
     end
     abort-test
@@ -1322,6 +1349,8 @@ end
 # assert-float~.
 word __l2t_feq
     with a e eps la ll ea el in
+        # (equal values pass: inf and inf too, whose difference is NaN)
+        a @ e @ f== if __l2t_pass ret end
         a @ e @ f- dup 0.0 f< if fneg end
         dup eps @ f< swap eps @ f== or if __l2t_pass ret end
         la @ ll @ ea @ el @ "assert-float~" __l2t_failhead
@@ -1770,9 +1799,11 @@ word __l2t_capture
     over syscall.dup
     with fn fd m saved in
         m @ fd @ syscall.dup2 drop
-        fn @ call
+        # (the fd is put back also when CODE ends the test, which then ends)
+        fn @ __l2t_call
         saved @ fd @ syscall.dup2 drop
         saved @ syscall.close drop
+        if m @ syscall.close drop __l2t_leave end
         m @ __l2t_slurp
         m @ syscall.close drop
     end
@@ -1829,6 +1860,7 @@ word __l2t_forked
         dup 0 == if
             drop
             0 __l2t_slot swap !
+            __l2t_forkchild 1 ! __l2t_childfail 0 !
             ofd @ 1 syscall.dup2 drop
             efd @ 2 syscall.dup2 drop
             fn @ call
@@ -2103,12 +2135,22 @@ word __l2t_case_fails
     depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @
     with d0 p0 f0 in
         __l2t_push_vals
-        __l2t_cur @ L2tCase.body@ call
-        depth d0 @ -
+        __l2t_cur @ L2tCase.body@ __l2t_call if
+            # (ended early: the case's values are still there)
+            depth d0 @ - for drop end
+            # abort-test or skip-test end the test; fail-test fails the case
+            __l2t_slot @ 16 + @ f0 @ > not if 0 __l2t_quiet swap ! __l2t_leave end
+            __l2t_slot @ 24 + 0 !
+            0
+        else
+            depth d0 @ -
+        end
         dup 0 < if
+            0 __l2t_quiet swap !
             __l2t_casefail "the property's body took " __l2t_out dup neg __l2t_cells
-            " it was not given\n" __l2t_out drop
-            0 __l2t_quiet swap ! abort-test
+            " it was not given\n    input: " __l2t_out drop
+            __l2t_show_vals "\n" __l2t_out
+            abort-test
         end
         dup 0 > if
             __l2t_casefail "the property's body left " __l2t_out dup __l2t_cells
@@ -2287,10 +2329,15 @@ word __l2t_exec
                 __l2t_slot @ 1 ! ret
             end
             drop
+            depth d0 @ < if
+                __l2t_casefail "the test took " __l2t_out depth neg d0 @ + __l2t_cells
+                " from the data stack that it was not given\n" __l2t_out
+                __l2t_slot @ 1 ! ret
+            end
             depth d1 @ -
             dup 0 < if
                 __l2t_casefail "the test took " __l2t_out neg __l2t_cells
-                " from the data stack that it was not given\n" __l2t_out
+                " of before-each's (they are after-each's)\n" __l2t_out
                 __l2t_slot @ 1 ! ret
             end
             dup 0 > if
@@ -3545,8 +3592,18 @@ word __l2t_fx_run
         dup __l2t_ran_fx @ __l2t_nran_fx @ 8 * + swap !
         __l2t_nran_fx dup @ 1 + !
     end
+    # (its checks count in a slot of its own: one that fails fails the run)
+    __l2t_fxslot @ 0 == if L2T_SLOT_SIZE halloc __l2t_fxslot swap ! end
+    __l2t_fxslot @ L2T_SLOT_HDR memzero
+    __l2t_fxslot @ __l2t_slot swap !
     depth >r __l2t_call drop
     depth r> - dup 0 > if for drop end else drop end
+    0 __l2t_slot swap !
+    __l2t_fxslot @ 16 + @ 0 > if
+        1 __l2t_failed_any swap !
+        "FAIL a check of a before-all or after-all\n" ewrite_buf
+        __l2t_fxslot @ L2T_SLOT_HDR + __l2t_fxslot @ 32 + @ ewrite_buf
+    end
 end
 
 #__l2t_after_all? [* | case] -> [*]
@@ -3599,7 +3656,8 @@ word __l2t_complete
                     strbuf_append_int " ms\n" strbuf_append drop
                 else
                     shm @ @ 1 == if
-                        shm @ 24 + @ 1 == if
+                        # (skip-test after a failed check: a failure)
+                        shm @ 24 + @ 1 == shm @ 16 + @ 0 == and if
                             L2T_SKIPPED s swap !
                         else
                             shm @ 16 + @ 0 == if L2T_PASS s swap ! end
@@ -3701,7 +3759,9 @@ word __l2t_skip_case
 end
 
 #__l2t_inproc [* | case] -> [*]
-# Runs a test in this process (--no-fork), its output captured.
+# Runs a test in this process (--no-fork), its output captured.  The test
+# runs above 64 cells of its own, so one that takes values it was not given
+# (it fails) takes them and not the runner's.
 word __l2t_inproc
     0 __l2t_job
     with c j in
@@ -3711,7 +3771,12 @@ word __l2t_inproc
             j @ 32 + @ 1 syscall.dup2 drop
             j @ 40 + @ 2 syscall.dup2 drop
             j @ 48 + @ __l2t_slot swap !
-            c @ __l2t_exec
+            depth
+            with d in
+                64 for 0 end
+                c @ __l2t_exec
+                depth d @ - for drop end
+            end
             0 __l2t_slot swap !
             s1 @ 1 syscall.dup2 drop s2 @ 2 syscall.dup2 drop
             s1 @ syscall.close drop s2 @ syscall.close drop

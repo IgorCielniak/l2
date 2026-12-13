@@ -10674,8 +10674,8 @@ end
 word ir_fold_addresses
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0
-    with b uses addr_uses oi blk i v oi_2 blk_2 i_2 v_2 val addr base index scale disp k guard x other x_2 ix sx p q xi guard_2 bx other_2 guard_3 ixv other_3 label_ in
+    0 0 0 0
+    with b uses addr_uses oi blk i v oi_2 blk_2 i_2 v_2 val addr base index scale disp k guard x other x_2 ix sx p q xi p_2 q_2 xi_2 guard_2 bx other_2 guard_3 ixv other_3 label_ in
         uses b @ ir_use_counts !
         addr_uses b @ 16 + @ 1 + 8 ir_calloc !
         oi 0 !
@@ -10741,7 +10741,7 @@ word ir_fold_addresses
                 x_2 b @ 8 + @ base @ 120 * + !
                 ix 0 !
                 sx 0 !
-                x_2 @ ci32@ 3 == if uses @ base @ 3 shl + @ 1 == else 0 end if b @ x_2 @ 8 + ci32@ 0 ir_is_const not else 0 end if b @ x_2 @ 12 + ci32@ 0 ir_is_const not else 0 end if
+                x_2 @ ci32@ 3 == if uses @ base @ 3 shl + @ 1 > else 0 end if uses @ base @ 3 shl + @ addr_uses @ base @ 3 shl + @ == else 0 end if b @ x_2 @ 8 + ci32@ 0 ir_is_const not else 0 end if b @ x_2 @ 12 + ci32@ 0 ir_is_const not else 0 end if
                     p x_2 @ 8 + ci32@ !
                     q x_2 @ 12 + ci32@ !
                     xi base @ !
@@ -10749,66 +10749,90 @@ word ir_fold_addresses
                         index ix @ !
                         scale sx @ !
                         base p @ !
-                        uses @ q @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
-                            b @ q @ ir_kill
-                        else
-                            uses @ ix @ 3 shl + dup @ 1 + !
-                        end
                     else
                         b @ p @ ix sx ir_scaled if
                             index ix @ !
                             scale sx @ !
                             base q @ !
-                            uses @ p @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
-                                b @ p @ ir_kill
-                            else
-                                uses @ ix @ 3 shl + dup @ 1 + !
-                            end
                         else
                             index q @ !
                             base p @ !
                         end
                     end
                     uses @ xi @ 3 shl + dup @ 1 - !
-                    b @ xi @ ir_kill
-                    guard_2 0 !
-                    while guard_2 @ 4 < do
-                        bx b @ 8 + @ base @ 120 * + !
-                        bx @ ci32@ 3 != if
-                            break
-                        end
-                        other_2 0 !
-                        b @ bx @ 12 + ci32@ k ir_is_const if
-                            other_2 bx @ 8 + ci32@ !
-                        else
-                            b @ bx @ 8 + ci32@ k ir_is_const if
-                                other_2 bx @ 12 + ci32@ !
+                    addr_uses @ xi @ 3 shl + dup @ 1 - !
+                    uses @ base @ 3 shl + dup @ 1 + !
+                    uses @ index @ 3 shl + dup @ 1 + !
+                else
+                    x_2 @ ci32@ 3 == if uses @ base @ 3 shl + @ 1 == else 0 end if b @ x_2 @ 8 + ci32@ 0 ir_is_const not else 0 end if b @ x_2 @ 12 + ci32@ 0 ir_is_const not else 0 end if
+                        p_2 x_2 @ 8 + ci32@ !
+                        q_2 x_2 @ 12 + ci32@ !
+                        xi_2 base @ !
+                        b @ q_2 @ ix sx ir_scaled if
+                            index ix @ !
+                            scale sx @ !
+                            base p_2 @ !
+                            uses @ q_2 @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
+                                b @ q_2 @ ir_kill
                             else
-                                break
+                                uses @ ix @ 3 shl + dup @ 1 + !
+                            end
+                        else
+                            b @ p_2 @ ix sx ir_scaled if
+                                index ix @ !
+                                scale sx @ !
+                                base q_2 @ !
+                                uses @ p_2 @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
+                                    b @ p_2 @ ir_kill
+                                else
+                                    uses @ ix @ 3 shl + dup @ 1 + !
+                                end
+                            else
+                                index q_2 @ !
+                                base p_2 @ !
                             end
                         end
-                        disp @ k @ + sc_imm32 not if
-                            break
+                        uses @ xi_2 @ 3 shl + dup @ 1 - !
+                        b @ xi_2 @ ir_kill
+                        guard_2 0 !
+                        while guard_2 @ 4 < do
+                            bx b @ 8 + @ base @ 120 * + !
+                            bx @ ci32@ 3 != if
+                                break
+                            end
+                            other_2 0 !
+                            b @ bx @ 12 + ci32@ k ir_is_const if
+                                other_2 bx @ 8 + ci32@ !
+                            else
+                                b @ bx @ 8 + ci32@ k ir_is_const if
+                                    other_2 bx @ 12 + ci32@ !
+                                else
+                                    break
+                                end
+                            end
+                            disp @ k @ + sc_imm32 not if
+                                break
+                            end
+                            disp dup @ k @ + !
+                            uses @ base @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
+                                b @ base @ ir_kill
+                            else
+                                uses @ other_2 @ 3 shl + dup @ 1 + !
+                            end
+                            base other_2 @ !
+                            guard_2 dup @ 1 + !
                         end
-                        disp dup @ k @ + !
-                        uses @ base @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
-                            b @ base @ ir_kill
-                        else
-                            uses @ other_2 @ 3 shl + dup @ 1 + !
+                    else
+                        b @ base @ ix sx ir_scaled if
+                            index ix @ !
+                            scale sx @ !
+                            uses @ base @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
+                                b @ base @ ir_kill
+                            else
+                                uses @ ix @ 3 shl + dup @ 1 + !
+                            end
+                            base -1 !
                         end
-                        base other_2 @ !
-                        guard_2 dup @ 1 + !
-                    end
-                else
-                    b @ base @ ix sx ir_scaled if
-                        index ix @ !
-                        scale sx @ !
-                        uses @ base @ 3 shl + dup @ 1 - dup rot swap ! 0 == if
-                            b @ base @ ir_kill
-                        else
-                            uses @ ix @ 3 shl + dup @ 1 + !
-                        end
-                        base -1 !
                     end
                 end
                 guard_3 0 !

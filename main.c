@@ -24034,7 +24034,30 @@ static void ir_fold_addresses(IrBuilder *b) {
              * reads.) */
             IrValue *x = &b->values.data[base];
             int ix, sx;
-            if (x->kind == IRK_ADD && uses[base] == 1 && !ir_is_const(b, x->a, NULL) && !ir_is_const(b, x->b, NULL)) {
+            if (x->kind == IRK_ADD && uses[base] > 1 && uses[base] == addr_uses[base]
+                && !ir_is_const(b, x->a, NULL) && !ir_is_const(b, x->b, NULL)) {
+                /* an add every use of which is an address (a cell read and
+                 * written back: `dup @ ... !`): each takes its operands
+                 * itself, the add left to the others (the last one to take
+                 * them ends it, below) */
+                int p = x->a, q = x->b, xi = base;
+                if (ir_scaled(b, q, &ix, &sx)) {
+                    index = ix;
+                    scale = sx;
+                    base = p;
+                } else if (ir_scaled(b, p, &ix, &sx)) {
+                    index = ix;
+                    scale = sx;
+                    base = q;
+                } else {
+                    index = q;
+                    base = p;
+                }
+                uses[xi]--;
+                addr_uses[xi]--;
+                uses[base]++;
+                uses[index]++;
+            } else if (x->kind == IRK_ADD && uses[base] == 1 && !ir_is_const(b, x->a, NULL) && !ir_is_const(b, x->b, NULL)) {
                 int p = x->a, q = x->b, xi = base;
                 if (ir_scaled(b, q, &ix, &sx)) {
                     index = ix;

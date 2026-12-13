@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3: an address `p + q * 2^n` read by both a load and a store (a cell read and
+  written back, `dup @ ... !`) goes into each as base + index * scale, so the
+  cell's update is one instruction (`add qword [rsi + rdi * 8], 1`) instead of a
+  shift, an add and the update.
 - l2s's translated SSA form lays out the form's own structs (values, blocks,
   edges, states, keys) as C does: 32-bit ints in 4 bytes (read by ci32@ / cu32@,
   written by ci32!, which -O3 makes single movsxd / mov / 32-bit stores), bools

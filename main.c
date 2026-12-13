@@ -20025,8 +20025,8 @@ static void ir_inline_params(IrBuilder *b, int blk, IrEdge *in) {
     IntVec args;
     VEC_INIT(&args);
     for (size_t i = 0; i < in->args.len; i++) VEC_PUSH(&args, in->args.data[i]);
-#define IR_SUB(x) do { int *x_ = &(x); if (*x_ >= 0 && b->values.data[*x_].kind == IRK_PARAM \
-        && b->values.data[*x_].block == blk) *x_ = args.data[b->values.data[*x_].k]; } while (0)
+#define IR_SUB(x) do { int x_ = (x); if (x_ >= 0 && b->values.data[x_].kind == IRK_PARAM \
+        && b->values.data[x_].block == blk) (x) = args.data[b->values.data[x_].k]; } while (0)
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *t = &b->blocks[b->order.data[oi]];
         for (size_t i = 0; i < t->insns.len; i++) {
@@ -20478,7 +20478,13 @@ static void ir_fold_known(IrBuilder *b) {
             IrValue *v = &b->values.data[id];
             int64_t p = 0, q = 0, r;
             bool unary = v->kind == IRK_NEG || v->kind == IRK_BNOT || v->kind == IRK_ABS;
-            if ((v->kind == IRK_CMP || v->kind == IRK_SEL) && v->k >= 0 && v->k < 10) ir_cmp_floor(b, &v->a, &v->b, (int)v->k);
+            if ((v->kind == IRK_CMP || v->kind == IRK_SEL) && v->k >= 0 && v->k < 10) {
+                /* (through locals: l2s keeps a value's ints in 4 bytes) */
+                int ca = v->a, cb = v->b;
+                ir_cmp_floor(b, &ca, &cb, (int)v->k);
+                v->a = ca;
+                v->b = cb;
+            }
             if (v->kind == IRK_SEL) {
                 /* x < 0 ? -x : x (x <= 0; x > 0 ? x : -x, x >= 0): abs x */
                 int x = v->a, cc = (int)v->k;
@@ -22345,13 +22351,14 @@ static void ir_merge_blocks(IrBuilder *b) {
         b->order.len = k;
     }
     if (any) {
-#define IR_SUB(x) do { int *x_ = &(x); \
-        for (int hops_ = 0; *x_ >= 0 && hops_ < 1 << 20; hops_++) { \
-            IrValue *p_ = &b->values.data[*x_]; \
+#define IR_SUB(x) do { int x_ = (x); \
+        for (int hops_ = 0; x_ >= 0 && hops_ < 1 << 20; hops_++) { \
+            IrValue *p_ = &b->values.data[x_]; \
             if (p_->kind != IRK_PARAM || p_->block < 0 || (size_t)p_->block >= b->nblocks || p_->k < 0 \
                 || (size_t)p_->k >= passed[p_->block].len) break; \
-            *x_ = passed[p_->block].data[p_->k]; \
-        } } while (0)
+            x_ = passed[p_->block].data[p_->k]; \
+        } \
+        (x) = x_; } while (0)
         for (size_t oi = 0; oi < b->order.len; oi++) {
             IrBlock *t = &b->blocks[b->order.data[oi]];
             for (size_t i = 0; i < t->insns.len; i++) {
@@ -25730,8 +25737,12 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
         case IRK_RCALL: {
             /* the arguments into their registers, the call, the results out of theirs */
             int dst[6];
-            for (int i = 0; i < val->nargs; i++) dst[i] = ir_arg_regs[i];
-            ir_parallel_moves(L, val->nargs, dst, val->args);
+            int src[6];   /* (the values: l2s keeps a value's ints in 4 bytes) */
+            for (int i = 0; i < val->nargs; i++) {
+                dst[i] = ir_arg_regs[i];
+                src[i] = val->args[i];
+            }
+            ir_parallel_moves(L, val->nargs, dst, src);
             if (v == L->tail_call) {
                 /* its results are this word's: theirs is the return */
                 ir_emit_frame_end(L);
@@ -25785,8 +25796,12 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
                 /* :asm code on registers: the arguments into its registers, its code, the result out of its */
                 IrAsmRegs *ra = val->rasm;
                 int dst[6];
-                for (int i = 0; i < val->nargs; i++) dst[i] = ra->arg_reg[i];
-                ir_parallel_moves(L, val->nargs, dst, val->args);
+                int src[6];   /* (the values: l2s keeps a value's ints in 4 bytes) */
+                for (int i = 0; i < val->nargs; i++) {
+                    dst[i] = ra->arg_reg[i];
+                    src[i] = val->args[i];
+                }
+                ir_parallel_moves(L, val->nargs, dst, src);
                 for (const char *q = ra->code; q && *q;) {
                     const char *eol = strchr(q, '\n');
                     size_t n = eol ? (size_t)(eol - q) : strlen(q);
@@ -25803,8 +25818,12 @@ static void ir_emit_insn(IrLower *L, int v, bool fused) {
             /* the arguments into rdi rsi rdx r10 r8 r9, the number into rax */
             static const int argreg[6] = {3, 2, 9, 6, 4, 5};
             int dst[6];
-            for (int i = 0; i < val->nargs; i++) dst[i] = argreg[i];
-            ir_parallel_moves(L, val->nargs, dst, val->args);
+            int src[6];   /* (the values: l2s keeps a value's ints in 4 bytes) */
+            for (int i = 0; i < val->nargs; i++) {
+                dst[i] = argreg[i];
+                src[i] = val->args[i];
+            }
+            ir_parallel_moves(L, val->nargs, dst, src);
             ir_emitf(L, "    mov rax, %lld", (long long)val->k);
             ir_emitf(L, "    syscall");
             if (ir_has_loc(L, v)) {

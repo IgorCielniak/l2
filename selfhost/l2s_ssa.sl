@@ -12,7 +12,10 @@
 # bytes, a char 1), a struct a field per cell; scalar locals are a with
 # frame's cells, struct and array locals are on a stack of their own
 # (cstk), globals in a block of memory (cglob).  A 32-bit int is kept
-# sign-extended in its cell (sx32 where C narrows).
+# sign-extended in its cell (sx32 where C narrows).  The structs c2l2.py
+# lays out as C does (PACKED_STRUCTS: the form's values, made by the
+# million) hold their ints in 4 bytes and their bools in 1, read and
+# written by ci32@, cu32@ and ci32!.
 
 inline :asm cstk { lea rax, [rel l2s_vars + 0x3400]
     sub r12, 8
@@ -115,6 +118,30 @@ inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480]
 inline word sx8 56 shl 56 sar end
 inline word sx32 32 shl 32 sar end
 inline word zx32 32 shl 32 shr end
+# (a 32-bit int field of a struct laid out as C does: -O3 makes each a
+# movsxd, mov or 32-bit store in place)
+#ci32@ [* | addr] -> [* | n]
+:asm ci32@ {
+    mov rax, [r12]
+    movsxd rax, dword [rax]
+    mov [r12], rax
+}
+;
+#cu32@ [* | addr] -> [* | n]
+:asm cu32@ {
+    mov rax, [r12]
+    mov eax, dword [rax]
+    mov [r12], rax
+}
+;
+#ci32! [*, addr | n] -> [*]
+:asm ci32! {
+    mov rax, [r12]
+    mov rcx, [r12 + 8]
+    mov dword [rcx], eax
+    add r12, 16
+}
+;
 #ctz64 [* | x] -> [* | n]
 # Its trailing zero bits (x not 0).
 inline :asm ctz64 {

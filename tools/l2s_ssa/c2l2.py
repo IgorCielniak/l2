@@ -28,8 +28,9 @@ class Ty:
 
 
 class TInt(Ty):
-    def __init__(self, name, csize, signed):
+    def __init__(self, name, csize, signed, packed=False):
         self.name, self.csize, self.signed = name, csize, signed
+        self.packed = packed    # (a 32-bit int field of a packed struct: 4 bytes)
 
     def is_int(self):
         return True
@@ -83,6 +84,20 @@ class TStruct(Ty):
         self._layout = None
 
     def layout(self):
+        if self._layout is None and self.name in PACKED_STRUCTS and not self.union:
+            if self.fields is None:
+                raise Err("incomplete struct %s" % self.name)
+            # (as C lays it out: 4-byte ints, 1-byte bools and chars,
+            # each field at its alignment)
+            offs, off, align = {}, 0, 1
+            for fname, fty in self.fields:
+                fty = packed_type(fty)
+                s, a = packed_size_align(fty)
+                off = (off + a - 1) // a * a
+                offs[fname] = (off, fty)
+                off += s
+                align = max(align, a)
+            self._layout = (offs, max((off + 7) // 8 * 8, 8))
         if self._layout is None:
             if self.fields is None:
                 raise Err("incomplete struct %s" % self.name)
@@ -153,8 +168,59 @@ BASIC = {
 }
 
 
+# The structs laid out as C does (4-byte ints, 1-byte bools): the ones
+# made in numbers large enough that their size is the form's memory
+# traffic.  Their 32-bit int fields are read by ci32@ / cu32@ and written by
+# ci32! (selfhost/l2s_ssa.sl), their bools by c@ and c!; a pointer to one of
+# those fields cannot be given where an int * or bool * is wanted (an error
+# here, not code reading 8 bytes).
+PACKED_STRUCTS = {"IrValue", "IrBlock", "IrEdge", "IrState", "IrKey", "IrHoistKey", "IrLin", "IrAsmRegs"}
+PINT = TInt("int", 4, True, packed=True)
+PUINT = TInt("unsigned", 4, False, packed=True)
+PBOOL = TInt("bool", 1, False, packed=True)
+
+
+def is_bool(t):
+    return t is BOOL or t is PBOOL
+
+
+def packed_type(t):
+    """A packed struct's field type: 32-bit ints as 4 bytes, bools as 1."""
+    if t is BOOL:
+        return PBOOL
+    if isinstance(t, TInt) and t.csize == 4 and not t.packed:
+        return PINT if t.signed else PUINT
+    if isinstance(t, TArr):
+        return TArr(packed_type(t.of), t.n)
+    return t
+
+
+def packed_size_align(t):
+    if isinstance(t, TInt) and t.packed:
+        return t.csize, t.csize
+    if isinstance(t, TInt) and t.csize == 1:
+        return 1, 1
+    if isinstance(t, TArr):
+        s, a = packed_size_align(t.of)
+        return s * (t.n or 0), a
+    if isinstance(t, TStruct):
+        return msize(t), 8
+    return msize(t), 8
+
+
+def has_packed(t):
+    """A pointer or array to a packed struct's 32-bit int or bool."""
+    while isinstance(t, (TPtr, TArr)):
+        t = t.to if isinstance(t, TPtr) else t.of
+        if isinstance(t, TInt) and t.packed:
+            return True
+    return False
+
+
 def msize(t):
     """Bytes the type takes in memory."""
+    if isinstance(t, TInt) and t.packed:
+        return t.csize
     if isinstance(t, TInt):
         return 1 if t.csize == 1 and t is not BOOL else 8
     if isinstance(t, (TFloat, TPtr)):
@@ -1382,12 +1448,18 @@ def ends_flow(stmts):
 def load(ty):
     if is_agg(ty) or isinstance(ty, TFunc):
         return []
+    if isinstance(ty, TInt) and ty.packed:
+        if ty.csize == 1:
+            return ["c@"]
+        return ["ci32@"] if ty.signed else ["cu32@"]
     if is_byte(ty):
         return ["c@"] + (["sx8"] if ty.signed else [])
     return ["@"]
 
 
 def store_word(ty):
+    if isinstance(ty, TInt) and ty.packed:
+        return "c!" if ty.csize == 1 else "ci32!"
     if is_byte(ty):
         return "c!"
     if is_agg(ty):
@@ -1406,6 +1478,8 @@ def scaled(code, size):
 def promote(t):
     if isinstance(t, TInt) and t.csize < 4:
         return INT
+    if isinstance(t, TInt) and t.packed:
+        return INT if t.signed else UINT
     return t
 
 
@@ -1478,8 +1552,8 @@ def binop(op, acode, aty, bcode, bty):
 def cast(frm, to):
     if isinstance(to, TVoid):
         return ["drop"]
-    if to is BOOL:
-        return [] if frm is BOOL else ["0", "!="]
+    if is_bool(to):
+        return [] if is_bool(frm) else ["0", "!="]
     if isinstance(to, TInt) and isinstance(frm, (TInt, TPtr)) or (isinstance(to, TInt) and isinstance(frm, TArr)):
         fs = 8 if not isinstance(frm, TInt) else frm.csize
         fsg = False if not isinstance(frm, TInt) else frm.signed
@@ -1500,8 +1574,10 @@ def cast(frm, to):
 
 def convert(frm, to, node):
     """An implicit conversion (assignment, argument, return)."""
-    if to is BOOL:
-        if frm is BOOL or boolish(node):
+    if has_packed(frm) and not has_packed(to) and not (isinstance(to, TPtr) and isinstance(to.to, TVoid)):
+        raise Err("a pointer to a packed struct's int given as %r" % (to,))
+    if is_bool(to):
+        if is_bool(frm) or boolish(node):
             return []
         if isinstance(node, c_ast.Constant):
             try:

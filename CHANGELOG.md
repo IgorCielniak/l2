@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s's translated SSA form lays out the form's own structs (values, blocks,
+  edges, states, keys) as C does: 32-bit ints in 4 bytes (read by ci32@ / cu32@,
+  written by ci32!, which -O3 makes single movsxd / mov / 32-bit stores), bools
+  in 1. A value is 120 bytes instead of 176; l2s compiling itself peaks at
+  756 MB instead of 869 MB, its time about the same, its output the same. c2l2
+  refuses a pointer to such a field where an int * or bool * is wanted.
 - An L2-only build of l2s's library: `make libl2s-l2` (or
   `tools/build_libl2s.sh --l2-only`) makes `build/libl2s-l2.a` without the C API
   (`-D L2S_NO_CAPI` leaves out libs/l2.h's SysV entry points), for L2 programs

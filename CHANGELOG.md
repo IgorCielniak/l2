@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3: a word whose inlined copies make the SSA form start a word's build again
+  (a join in the copy needing its stack in memory or more cells, as a call on one
+  way of an `if` does) is called instead of inlined after the second such copy,
+  the word's ops flattened again. Each copy cost a build of the whole word. l2c
+  compiles l2s.sl from before the commit above 19% faster (8.6 to 7.0 s, l2s 20%
+  smaller), the current one 2% faster; the runtime benchmarks are unchanged.
 - l2s: `ct-alloc`, `cpush`, `ecap-end`, `fill-bytes` and `s=` are `noinline`. Each
   has a call on one way of an `if`; inlined, every copy made the SSA form build the
   word inlining it again (about 10,000 builds thrown away while compiling l2s.sl).

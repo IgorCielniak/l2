@@ -17636,6 +17636,13 @@ typedef struct {
     bool restart;
     int expansions;
     int inlined_ops;       /* the ops of the bodies inlined so far */
+    /* the word each inlined copy (__irN) is of; the restarts each word's
+     * copies caused; the words called, not inlined, after their copies'
+     * second (the word flattened again) */
+    StrVec inl_names;
+    StrMap inl_restarts;
+    StrMap callnot;
+    bool reflatten;
     /* a register body that calls words on the stack: from its start r12
      * is below its arguments' cells, which hold them, as a word's on the
      * stack do (kept over restarts) */
@@ -17914,6 +17921,29 @@ static void ir_start(IrBuilder *b, int blk);
  * from the caller count down). */
 static int ir_depth(const IrState *s) { return (int)s->vals.len - s->base - s->off; }
 
+/* A restart at a join of an inlined copy (a label ending in __irN): after
+ * the second for copies of the same word, that word is called instead (a
+ * call on one way of its `if`, say: each copy would cost the word another
+ * build, and its join's stack would be in memory anyway). */
+static bool ir_callable(Word *word, int *in, int *out);
+static void ir_copy_restart(IrBuilder *b, const char *label) {
+    size_t n = strlen(label), d = n;
+    while (d > 0 && label[d - 1] >= '0' && label[d - 1] <= '9') d--;
+    if (d == n || d < 4 || strncmp(label + d - 4, "__ir", 4) != 0) return;
+    size_t k = 0;
+    for (size_t i = d; i < n && k <= b->inl_names.len; i++) k = k * 10 + (size_t)(label[i] - '0');
+    if (k >= b->inl_names.len) return;
+    const char *name = b->inl_names.data[k];
+    Word *word = dictionary_lookup(b->ctx->dictionary, name);
+    if (!word || word->inline_def || !ir_callable(word, NULL, NULL)) return;
+    intptr_t seen = (intptr_t)strmap_get(&b->inl_restarts, name) + 1;
+    strmap_set(&b->inl_restarts, name, (void *)seen);
+    if (seen >= 2 && !strmap_get(&b->callnot, name)) {
+        strmap_set(&b->callnot, name, (void *)1);
+        b->reflatten = true;
+    }
+}
+
 /* The edge `which` (0 then, 1 else) of the current block goes to blk with
  * the current state. */
 static void ir_link(IrBuilder *b, int which, int blk) {
@@ -18007,6 +18037,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
                 return;
             }
             strmap_set(&b->flat, t->label, (void *)1);
+            ir_copy_restart(b, t->label);
             b->restart = true;
             return;
         }
@@ -18024,6 +18055,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
             }
             if (more) strmap_set(&b->minbase, t->label, (void *)(intptr_t)(b->st.base + 1));
             if (mem) strmap_set(&b->memmode, t->label, (void *)1);
+            ir_copy_restart(b, t->label);
             b->restart = true;
             return;
         }
@@ -18389,6 +18421,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                 /* (none but `inline` words when automatic inlining is off: --leak-check names the words) */
                 /* (and not past a total: a word inlining large words in large words in turn) */
                 bool small = callee && (word->inline_def || (emit_inline_ops && !word->noinline
+                                                             && !strmap_get(&b->callnot, word->name)
                                                              && (int)callee->body.len <= IR_INLINE_OPS
                                                              && b->inlined_ops + (int)callee->body.len <= IR_INLINE_TOTAL));
                 /* a word inlined into itself once (each call then does two levels) */
@@ -18407,6 +18440,7 @@ static bool ir_flatten(IrBuilder *b, OpVec *body, OpVec *out, StrVec *stack, int
                     && (depth < IR_INLINE_DEPTH || word->inline_def) && (!copies || self_once)) {
                     /* inlined, if its code is what the form takes */
                     char *inner = str_printf("__ir%d", b->expansions++);
+                    VEC_PUSH(&b->inl_names, word->name);
                     bool has_ret = false;
                     for (size_t k = 0; k < callee->body.len; k++) if (callee->body.data[k].kind == OP_RET) has_ret = true;
                     OpVec copy;
@@ -27008,6 +27042,9 @@ static void ir_builder_release(IrBuilder *b, OpVec *ops) {
     strmap_free(&b->memmode);
     strmap_free(&b->flat);
     strmap_free(&b->dynjoin);
+    strmap_free(&b->inl_restarts);
+    strmap_free(&b->callnot);
+    VEC_FREE(&b->inl_names);
     VEC_FREE(ops);
 }
 
@@ -27017,17 +27054,13 @@ static void ir_builder_release(IrBuilder *b, OpVec *ops) {
 
 #define IR_PASS(f) do { if (!ir_pass_off(#f)) f(b); } while (0)
 
-static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec *ops) {
-    memset(b, 0, sizeof *b);
-    b->ctx = ctx;
-    strmap_init(&b->minbase);
-    strmap_init(&b->memmode);
-    strmap_init(&b->flat);
-    strmap_init(&b->dynjoin);
-    VEC_INIT(ops);
+/* def's ops with the words it inlines put in place, and the words they
+ * name looked up. */
+static bool ir_flatten_word(IrBuilder *b, Definition *def, OpVec *ops) {
     StrVec stack;
     VEC_INIT(&stack);
     VEC_PUSH(&stack, def->name);
+    b->inlined_ops = 0;
     bool ok = ir_flatten(b, &def->body, ops, &stack, 0, NULL);
     VEC_FREE(&stack);
     /* (most words make fewer values than twice their operations; large
@@ -27036,8 +27069,23 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
     if (ok) {
         b->words = ir_calloc(ops->len + 1, sizeof(Word *));
         for (size_t i = 0; i < ops->len; i++)
-            if (ops->data[i].kind == OP_WORD) b->words[i] = dictionary_lookup(ctx->dictionary, ops->data[i].data.word);
+            if (ops->data[i].kind == OP_WORD) b->words[i] = dictionary_lookup(b->ctx->dictionary, ops->data[i].data.word);
     }
+    return ok;
+}
+
+static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec *ops) {
+    memset(b, 0, sizeof *b);
+    b->ctx = ctx;
+    strmap_init(&b->minbase);
+    strmap_init(&b->memmode);
+    strmap_init(&b->flat);
+    strmap_init(&b->dynjoin);
+    strmap_init(&b->inl_restarts);
+    strmap_init(&b->callnot);
+    VEC_INIT(&b->inl_names);
+    VEC_INIT(ops);
+    bool ok = ir_flatten_word(b, def, ops);
     for (int attempt = 0; ok; attempt++) {
         strmap_init(&b->labels);
         ok = ir_build(b, ops);
@@ -27048,6 +27096,24 @@ static bool ir_build_word(EmitContext *ctx, Definition *def, IrBuilder *b, OpVec
         b->fail = keep;
         b->restart = false;
         ok = true;
+        if (b->reflatten) {
+            /* (a word called now, not inlined: the ops again, the hints
+             * for their labels dropped) */
+            b->reflatten = false;
+            strmap_free(&b->minbase);
+            strmap_free(&b->memmode);
+            strmap_free(&b->flat);
+            strmap_free(&b->dynjoin);
+            strmap_init(&b->minbase);
+            strmap_init(&b->memmode);
+            strmap_init(&b->flat);
+            strmap_init(&b->dynjoin);
+            VEC_FREE(ops);
+            VEC_INIT(ops);
+            free(b->words);
+            b->words = NULL;
+            ok = ir_flatten_word(b, def, ops);
+        }
     }
     free(b->words);
     b->words = NULL;

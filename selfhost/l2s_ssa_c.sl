@@ -16257,16 +16257,19 @@ word ir_built_drop
 end
 
 word ir_register_body_ok
-    0 0 0 0 0 0 0 0 0 0 0
-    with ctx def in_ out_ callees saved_mode saved_in saved_out ok oi t i iv k built fp__ in
+    0 0 0 0 0 0 0 0 0 0 0 0
+    with ctx def in_ out_ callees log saved_mode saved_in saved_out saved_log ok oi t i iv k built fp__ in
         cstk @ fp__ over ! 624 + cstk swap !
         saved_mode g_ir_regmode @ !
         saved_in g_ir_reg_in @ !
         saved_out g_ir_reg_out @ !
+        saved_log g_ir_reg_log @ !
         g_ir_regmode 1 !
         g_ir_reg_in in_ @ !
         g_ir_reg_out out_ @ !
+        g_ir_reg_log log @ !
         ok ctx @ def @ fp__ @ fp__ @ 600 + ir_build_word !
+        g_ir_reg_log saved_log @ !
         ok @ if
             oi 0 !
             while oi @ fp__ @ 64 + @ u< if ok @ 0 != else 0 end do
@@ -16339,11 +16342,33 @@ word ir_reg_why
     end
 end
 
+word ir_reg_callees_clear
+    0
+    with callees k in
+        k 0 !
+        while k @ callees @ 8 + @ u< do
+            callees @ @ k @ 3 shl + @ c-free
+            k dup @ 1 + !
+        end
+        callees @ 8 + 0 !
+    end
+end
+
+word ir_first_check
+    with ctx def in_ out_ callees log in
+        log @ ir_reg_log_free
+        log @ strmap_init
+        callees @ ir_reg_callees_clear
+        ctx @ def @ in_ @ out_ @ callees @ log @ ir_register_body_ok ret
+    end
+end
+
 word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    with ctx parser reach i i_2 i_3 i_4 i_5 def word_ in_ out_ rw i_6 def_2 rw_2 self k op found built_why regmode built kept in__2 out__2 same k_2 oi t oi_2 t_2 o in__3 out__3 callees recheck i_7 changed i_8 rw_3 k_3 i_9 k_4 r r_2 i_10 k_5 fp__ in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0
+    with ctx parser reach i i_2 i_3 i_4 i_5 def word_ in_ out_ rw callees logs logged i_6 def_2 rw_2 self k op found built_why regmode built kept in__2 out__2 same k_2 oi t oi_2 t_2 o in__3 out__3 recheck i_7 rw_3 same_2 k_3 was now changed i_8 rw_4 i_9 k_4 r r_2 i_10 k_5 fp__ in
         cstk @ fp__ over ! 720 + cstk swap !
         g_ir_reg strmap_init
         i 0 !
@@ -16424,6 +16449,9 @@ word ir_plan_register_words
             fp__ @ def @ vec-push
             i_5 dup @ 1 + !
         end
+        callees fp__ @ 8 + @ 1 + 24 ir_calloc !
+        logs fp__ @ 8 + @ 1 + 32 ir_calloc !
+        logged fp__ @ 8 + @ 1 + 8 ir_calloc !
         i_6 0 !
         while i_6 @ fp__ @ 8 + @ u< do
             def_2 fp__ @ @ i_6 @ 3 shl + @ !
@@ -16507,7 +16535,7 @@ word ir_plan_register_words
                             same @ if out__2 @ 0 >= else 0 end if in__2 @ 6 <= else 0 end if out__2 @ 4 <= else 0 end if
                                 rw_2 @ in__2 @ !
                                 rw_2 @ 8 + out__2 @ !
-                                found ctx @ def_2 @ in__2 @ out__2 @ 0 ir_register_body_ok !
+                                found ctx @ def_2 @ in__2 @ out__2 @ callees @ i_6 @ 24 * + logs @ i_6 @ 5 shl + ir_first_check dup logged @ i_6 @ 3 shl + swap ! !
                                 found @ not if g_ir_reg_fail @ 0 != else 0 end if
                                     built_why g_ir_reg_fail @ str_dup !
                                 end
@@ -16530,7 +16558,7 @@ word ir_plan_register_words
                 while out__3 @ 3 <= if found @ not else 0 end do
                     rw_2 @ in__3 @ !
                     rw_2 @ 8 + out__3 @ !
-                    ctx @ def_2 @ in__3 @ out__3 @ 0 ir_register_body_ok if
+                    ctx @ def_2 @ in__3 @ out__3 @ callees @ i_6 @ 24 * + logs @ i_6 @ 5 shl + ir_first_check dup logged @ i_6 @ 3 shl + swap ! if
                         found 1 !
                     end
                     out__3 dup @ 1 + !
@@ -16546,31 +16574,46 @@ word ir_plan_register_words
             built_why @ c-free
             i_6 dup @ 1 + !
         end
-        callees fp__ @ 8 + @ 1 + 24 ir_calloc !
         recheck fp__ @ 8 + @ 1 + 8 ir_calloc !
         i_7 0 !
         while i_7 @ fp__ @ 8 + @ u< do
             recheck @ i_7 @ 3 shl + 1 !
+            rw_3 g_ir_reg fp__ @ @ i_7 @ 3 shl + @ @ strmap_get !
+            logged @ i_7 @ 3 shl + @ if rw_3 @ 0 != else 0 end if rw_3 @ @ 0 >= else 0 end if
+                same_2 1 !
+                k_3 0 !
+                while same_2 @ if k_3 @ logs @ i_7 @ 5 shl + 16 + @ u< else 0 end do
+                    logs @ i_7 @ 5 shl + @ k_3 @ 3 shl + @ not if
+                        k_3 dup @ 1 + ! continue
+                    end
+                    was logs @ i_7 @ 5 shl + 8 + @ k_3 @ 3 shl + @ !
+                    now g_ir_reg logs @ i_7 @ 5 shl + @ k_3 @ 3 shl + @ strmap_get !
+                    now @ if now @ @ 0 < else 0 end if
+                        now 0 !
+                    end
+                    same_2 now @ if was @ @ now @ @ == if was @ 8 + @ now @ 8 + @ == else 0 end else was @ @ 0 < end 0 != !
+                    k_3 dup @ 1 + !
+                end
+                recheck @ i_7 @ 3 shl + same_2 @ not !
+            end
+            logs @ i_7 @ 5 shl + ir_reg_log_free
             i_7 dup @ 1 + !
         end
+        logs @ c-free
+        logged @ c-free
         changed 1 !
         while changed @ do
             changed 0 !
             fp__ @ 696 + vec-init
             i_8 0 !
             while i_8 @ fp__ @ 8 + @ u< do
-                rw_3 g_ir_reg fp__ @ @ i_8 @ 3 shl + @ @ strmap_get !
-                rw_3 @ not if 1 else recheck @ i_8 @ 3 shl + @ not end if
+                rw_4 g_ir_reg fp__ @ @ i_8 @ 3 shl + @ @ strmap_get !
+                rw_4 @ not if 1 else recheck @ i_8 @ 3 shl + @ not end if
                     i_8 dup @ 1 + ! continue
                 end
                 recheck @ i_8 @ 3 shl + 0 !
-                k_3 0 !
-                while k_3 @ callees @ i_8 @ 24 * + 8 + @ u< do
-                    callees @ i_8 @ 24 * + @ k_3 @ 3 shl + @ c-free
-                    k_3 dup @ 1 + !
-                end
-                callees @ i_8 @ 24 * + 8 + 0 !
-                ctx @ fp__ @ @ i_8 @ 3 shl + @ rw_3 @ @ rw_3 @ 8 + @ callees @ i_8 @ 24 * + ir_register_body_ok not if
+                callees @ i_8 @ 24 * + ir_reg_callees_clear
+                ctx @ fp__ @ @ i_8 @ 3 shl + @ rw_4 @ @ rw_4 @ 8 + @ callees @ i_8 @ 24 * + 0 ir_register_body_ok not if
                     fp__ @ @ i_8 @ 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
                     g_ir_reg fp__ @ @ i_8 @ 3 shl + @ @ 0 strmap_set
                     fp__ @ 696 + tx-begin "wr_" tx-append ctx @ fp__ @ @ i_8 @ 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push

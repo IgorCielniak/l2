@@ -27507,15 +27507,19 @@ static void ir_built_drop(const char *name) {
     strmap_set(&g_ir_built, name, NULL);
 }
 
-static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees) {
+/* (log: the effects the build read, as for a kept build) */
+static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees, StrMap *log) {
     bool saved_mode = g_ir_regmode;
     int saved_in = g_ir_reg_in, saved_out = g_ir_reg_out;
+    StrMap *saved_log = g_ir_reg_log;
     g_ir_regmode = true;
     g_ir_reg_in = in;
     g_ir_reg_out = out;
+    g_ir_reg_log = log;
     IrBuilder b;
     OpVec ops;
     bool ok = ir_build_word(ctx, def, &b, &ops);
+    g_ir_reg_log = saved_log;
     if (ok) {
         for (size_t oi = 0; oi < b.order.len && ok; oi++) {
             IrBlock *t = &b.blocks[b.order.data[oi]];
@@ -27576,6 +27580,19 @@ static void ir_reg_why(const char *name, char *why) {
     strmap_set(&g_ir_reg_why, name, why);
 }
 
+static void ir_reg_callees_clear(StrVec *callees) {
+    for (size_t k = 0; k < callees->len; k++) free(callees->data[k]);
+    callees->len = 0;
+}
+
+/* (a check whose callees and the effects it read are kept) */
+static bool ir_first_check(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees, StrMap *log) {
+    ir_reg_log_free(log);
+    strmap_init(log);
+    ir_reg_callees_clear(callees);
+    return ir_register_body_ok(ctx, def, in, out, callees, log);
+}
+
 static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *reach) {
     strmap_init(&g_ir_reg);
     for (size_t i = 0; g_ir_reg_why.keys && i < g_ir_reg_why.cap; i++)
@@ -27622,6 +27639,11 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         strmap_set(&g_ir_reg, def->name, rw);
         VEC_PUSH(&cands, def);
     }
+    /* (a word checked here: the register words it calls, and the effects
+     * its build read; checked again below only when those have changed) */
+    StrVec *callees = ir_calloc(cands.len + 1, sizeof(StrVec));
+    StrMap *logs = ir_calloc(cands.len + 1, sizeof(StrMap));
+    bool *logged = ir_calloc(cands.len + 1, sizeof(bool));
     /* words with no effect known: the shape their code's returns give (one
      * build), or for a word calling itself the first of a few shapes its
      * code bears out */
@@ -27680,7 +27702,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
                 if (same && out >= 0 && in <= 6 && out <= 4) {
                     rw->in = in;
                     rw->out = out;
-                    found = ir_register_body_ok(ctx, def, in, out, NULL);
+                    found = logged[i] = ir_first_check(ctx, def, in, out, &callees[i], &logs[i]);
                     if (!found && g_ir_reg_fail) built_why = str_dup(g_ir_reg_fail);
                 } else if (!same) {
                     built_why = str_dup("no effect comment, and its code's returns leave different cells");
@@ -27696,7 +27718,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             for (int out = 0; out <= 3 && !found; out++) {
                 rw->in = in;
                 rw->out = out;
-                if (ir_register_body_ok(ctx, def, in, out, NULL)) found = true;
+                if ((logged[i] = ir_first_check(ctx, def, in, out, &callees[i], &logs[i]))) found = true;
             }
         }
         if (!found) {
@@ -27708,9 +27730,25 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
         free(built_why);
     }
     /* checked once each; again only those calling a word that left the set */
-    StrVec *callees = ir_calloc(cands.len + 1, sizeof(StrVec));
     bool *recheck = ir_calloc(cands.len + 1, sizeof(bool));
-    for (size_t i = 0; i < cands.len; i++) recheck[i] = true;
+    for (size_t i = 0; i < cands.len; i++) {
+        recheck[i] = true;
+        IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, cands.data[i]->name);
+        if (logged[i] && rw && rw->in >= 0) {
+            bool same = true;
+            for (size_t k = 0; same && k < logs[i].cap; k++) {
+                if (!logs[i].keys[k]) continue;
+                IrRegWord *was = (IrRegWord *)logs[i].values[k];
+                IrRegWord *now = (IrRegWord *)strmap_get(&g_ir_reg, logs[i].keys[k]);
+                if (now && now->in < 0) now = NULL;
+                same = now ? was->in == now->in && was->out == now->out : was->in < 0;
+            }
+            recheck[i] = !same;
+        }
+        ir_reg_log_free(&logs[i]);
+    }
+    free(logs);
+    free(logged);
     for (bool changed = true; changed;) {
         changed = false;
         StrVec removed;
@@ -27719,9 +27757,8 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             IrRegWord *rw = (IrRegWord *)strmap_get(&g_ir_reg, cands.data[i]->name);
             if (!rw || !recheck[i]) continue;
             recheck[i] = false;
-            for (size_t k = 0; k < callees[i].len; k++) free(callees[i].data[k]);
-            callees[i].len = 0;
-            if (!ir_register_body_ok(ctx, cands.data[i], rw->in, rw->out, &callees[i])) {
+            ir_reg_callees_clear(&callees[i]);
+            if (!ir_register_body_ok(ctx, cands.data[i], rw->in, rw->out, &callees[i], NULL)) {
                 ir_reg_why(cands.data[i]->name, str_dup(g_ir_reg_fail ? g_ir_reg_fail : "?"));
                 strmap_set(&g_ir_reg, cands.data[i]->name, NULL);
                 VEC_PUSH(&removed, str_printf("wr_%s", emit_word_label(ctx, cands.data[i]->name) + 2));

@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Planning register calls builds a word checked by shape (no effect comment) once:
+  the register words it calls and the effects its build read are kept, and it is
+  built again only when one of those has changed since (every such word was built
+  twice). l2s compiles itself in 7.2 s instead of 7.4 s; the same output.
 - Faster -O3 compiles: a word's IR values start with room for twice its operations
   (they grew from 8, copied at each doubling), blocks are merged in one walk through
   the order with the merged blocks' parameters replaced in one pass (one merge and one

@@ -20389,6 +20389,42 @@ static void ir_cmp_floor(IrBuilder *b, int *pa, int *pb, int cc) {
     }
 }
 
+/* The bits up to c's highest 1. */
+static int ir_bit_len(uint64_t c) {
+    int n = 0;
+    while (n < 64 && (c >> n)) n++;
+    return n;
+}
+
+/* Whether x is known to be in [0, 2^n): a byte loaded, a flag, x and a
+ * k that is, x shifted right far enough, a constant. */
+static bool ir_fits_bits(IrBuilder *b, int x, int n) {
+    if (x < 0) return false;
+    if (n >= 64) return true;
+    IrValue *xv = &b->values.data[x];
+    int64_t c;
+    if (xv->kind == IRK_CONST) return xv->k >= 0 && (uint64_t)xv->k < ((uint64_t)1 << n);
+    if (xv->kind == IRK_LOADB) return n >= 8;
+    if (xv->kind == IRK_CMP) return n >= 1;
+    if (xv->kind == IRK_AND && ((ir_is_const(b, xv->b, &c) && c >= 0) || (ir_is_const(b, xv->a, &c) && c >= 0)))
+        return (uint64_t)c < ((uint64_t)1 << n);
+    if (xv->kind == IRK_SHR && ir_is_const(b, xv->b, &c) && c >= 0 && c < 64) return 64 - c <= n;
+    return false;
+}
+
+/* x shifted left by s and back by s, arithmetically (a sign extension of
+ * its low 64 - s bits): x (and s), or -1. */
+static int ir_sext_of(IrBuilder *b, int v, int *shift) {
+    if (v < 0) return -1;
+    IrValue *sv = &b->values.data[v];
+    int64_t s1, s2;
+    if (sv->kind != IRK_SAR || !ir_is_const(b, sv->b, &s1) || s1 <= 0 || s1 >= 64 || sv->a < 0) return -1;
+    IrValue *lv = &b->values.data[sv->a];
+    if (lv->kind != IRK_SHL || !ir_is_const(b, lv->b, &s2) || s2 != s1 || lv->a < 0) return -1;
+    *shift = (int)s1;
+    return lv->a;
+}
+
 static void ir_fold_known(IrBuilder *b) {
     for (size_t oi = 0; oi < b->order.len; oi++) {
         IrBlock *t = &b->blocks[b->order.data[oi]];
@@ -20429,6 +20465,30 @@ static void ir_fold_known(IrBuilder *b) {
                 }
                 continue;
             }
+            /* x sign-extended from its low bits, and k within those bits: x and k */
+            if (v->kind == IRK_AND) {
+                for (int side = 0; side < 2; side++) {
+                    int sh, x = ir_sext_of(b, side ? v->b : v->a, &sh);
+                    int64_t k;
+                    if (x < 0 || !ir_is_const(b, side ? v->a : v->b, &k) || k < 0 || (uint64_t)k >= ((uint64_t)1 << (64 - sh)))
+                        continue;
+                    if (side) v->b = x;
+                    else v->a = x;
+                    break;
+                }
+            }
+            /* x sign-extended from bits it fits in, compared equal to 0 or
+             * not: x */
+            if (v->kind == IRK_CMP && (v->k == 0 || v->k == 1)) {
+                int64_t z;
+                for (int side = 0; side < 2; side++) {
+                    int sh, x = ir_sext_of(b, side ? v->b : v->a, &sh);
+                    if (x < 0 || !ir_is_const(b, side ? v->a : v->b, &z) || z != 0 || !ir_fits_bits(b, x, 64 - sh)) continue;
+                    if (side) v->b = x;
+                    else v->a = x;
+                    break;
+                }
+            }
             /* (x or c) and k, c's bits outside k: x and k */
             if (v->kind == IRK_AND) {
                 for (int side = 0; side < 2; side++) {
@@ -20457,7 +20517,8 @@ static void ir_fold_known(IrBuilder *b) {
                 bool comm = v->kind == IRK_ADD || v->kind == IRK_AND || v->kind == IRK_OR || v->kind == IRK_XOR
                             || v->kind == IRK_MUL;
                 if (side && !comm) continue;
-                if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x)) || ir_and_keeps(b, x, c)))
+                if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x)) || ir_and_keeps(b, x, c)
+                                            || (c > 0 && !(c & (c + 1)) && ir_fits_bits(b, x, ir_bit_len((uint64_t)c)))))
                     || (c == 0 && (v->kind == IRK_ADD || v->kind == IRK_SUB || v->kind == IRK_OR || v->kind == IRK_XOR
                                    || v->kind == IRK_SHL || v->kind == IRK_SHR || v->kind == IRK_SAR))
                     || (c == 1 && v->kind == IRK_MUL)) same = x;
@@ -20475,6 +20536,9 @@ static void ir_fold_known(IrBuilder *b) {
             v->k = r;
             v->a = v->b = v->c = -1;
         }
+        /* a branch on x sign-extended from bits it fits in: on x */
+        int sh, sx;
+        if (t->term == IRT_BRANCH && (sx = ir_sext_of(b, t->cond, &sh)) >= 0 && ir_fits_bits(b, sx, 64 - sh)) t->cond = sx;
         if (t->term == IRT_BRANCH && ir_is_const(b, t->cond, NULL)) {
             int64_t k = b->values.data[t->cond].k;
             if (!k) {

@@ -4786,10 +4786,73 @@ word ir_cmp_floor
     end
 end
 
+word ir_bit_len
+    0
+    with c n in
+        n 0 !
+        while n @ 64 < if c @ n @ shr 0 != else 0 end do
+            n dup @ 1 + !
+        end
+        n @ ret
+    end
+end
+
+word ir_fits_bits
+    0 0
+    with b x n xv c in
+        x @ 0 < if
+            0 ret
+        end
+        n @ 64 >= if
+            1 ret
+        end
+        xv b @ 8 + @ x @ 176 * + !
+        c 0 !
+        xv @ @ 0 == if
+            xv @ 32 + @ 0 >= if xv @ 32 + @ 1 n @ shl u< else 0 end ret
+        end
+        xv @ @ 18 == if
+            n @ 8 >= ret
+        end
+        xv @ @ 16 == if
+            n @ 1 >= ret
+        end
+        xv @ @ 6 == if b @ xv @ 24 + @ c ir_is_const if c @ 0 >= else 0 end if 1 else b @ xv @ 16 + @ c ir_is_const if c @ 0 >= else 0 end end else 0 end if
+            c @ 1 n @ shl u< ret
+        end
+        xv @ @ 10 == if b @ xv @ 24 + @ c ir_is_const 0 != else 0 end if c @ 0 >= else 0 end if c @ 64 < else 0 end if
+            64 c @ - n @ <= ret
+        end
+        0 ret
+    end
+end
+
+word ir_sext_of
+    0 0 0 0
+    with b v shift sv s1 s2 lv in
+        v @ 0 < if
+            -1 ret
+        end
+        sv b @ 8 + @ v @ 176 * + !
+        s1 0 !
+        s2 0 !
+        sv @ @ 11 != if 1 else b @ sv @ 24 + @ s1 ir_is_const not end if 1 else s1 @ 0 <= end if 1 else s1 @ 64 >= end if 1 else sv @ 16 + @ 0 < end if
+            -1 ret
+        end
+        lv b @ 8 + @ sv @ 16 + @ 176 * + !
+        lv @ @ 9 != if 1 else b @ lv @ 24 + @ s2 ir_is_const not end if 1 else s2 @ s1 @ != end if 1 else lv @ 16 + @ 0 < end if
+            -1 ret
+        end
+        shift @ s1 @ sx32 !
+        lv @ 16 + @ ret
+    end
+end
+
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    with b oi t i id v p q r unary x cc z neg_first nv same pick side x_2 kv k c xv y same_2 side_2 x_3 kv_2 c_2 comm k_2 in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0
+    with b oi t i id v p q r unary x cc z neg_first nv same pick side sh x_2 k z_2 side_2 sh_2 x_3 side_3 x_4 kv k_2 c xv y same_2 side_4 x_5 kv_2 c_2 comm sh_3 sx k_3 in
         oi 0 !
         while oi @ b @ 64 + @ u< do
             t b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 408 * + !
@@ -4841,54 +4904,90 @@ word ir_fold_known
                 v @ @ 6 == if
                     side 0 !
                     while side @ 2 < do
-                        x_2 side @ if v @ 24 + @ else v @ 16 + @ end !
-                        kv side @ if v @ 16 + @ else v @ 24 + @ end !
+                        sh 0 !
+                        x_2 b @ side @ if v @ 24 + @ else v @ 16 + @ end sh ir_sext_of !
                         k 0 !
-                        c 0 !
-                        x_2 @ 0 < if 1 else b @ kv @ k ir_is_const not end if
-                            side dup @ 1 + ! continue
-                        end
-                        xv b @ 8 + @ x_2 @ 176 * + !
-                        xv @ @ 7 != if
-                            side dup @ 1 + ! continue
-                        end
-                        y -1 !
-                        b @ xv @ 24 + @ c ir_is_const if c @ k @ band not else 0 end if
-                            y xv @ 16 + @ !
-                        else
-                            b @ xv @ 16 + @ c ir_is_const if c @ k @ band not else 0 end if
-                                y xv @ 24 + @ !
-                            end
-                        end
-                        y @ 0 < if
+                        x_2 @ 0 < if 1 else b @ side @ if v @ 16 + @ else v @ 24 + @ end k ir_is_const not end if 1 else k @ 0 < end if 1 else k @ 1 64 sh @ - shl u>= end if
                             side dup @ 1 + ! continue
                         end
                         side @ if
-                            v @ 24 + y @ !
+                            v @ 24 + x_2 @ !
                         else
-                            v @ 16 + y @ !
+                            v @ 16 + x_2 @ !
                         end
                         break
                         side dup @ 1 + !
                     end
                 end
+                v @ @ 16 == if v @ 32 + @ 0 == if 1 else v @ 32 + @ 1 == end else 0 end if
+                    z_2 0 !
+                    side_2 0 !
+                    while side_2 @ 2 < do
+                        sh_2 0 !
+                        x_3 b @ side_2 @ if v @ 24 + @ else v @ 16 + @ end sh_2 ir_sext_of !
+                        x_3 @ 0 < if 1 else b @ side_2 @ if v @ 16 + @ else v @ 24 + @ end z_2 ir_is_const not end if 1 else z_2 @ 0 != end if 1 else b @ x_3 @ 64 sh_2 @ - ir_fits_bits not end if
+                            side_2 dup @ 1 + ! continue
+                        end
+                        side_2 @ if
+                            v @ 24 + x_3 @ !
+                        else
+                            v @ 16 + x_3 @ !
+                        end
+                        break
+                        side_2 dup @ 1 + !
+                    end
+                end
+                v @ @ 6 == if
+                    side_3 0 !
+                    while side_3 @ 2 < do
+                        x_4 side_3 @ if v @ 24 + @ else v @ 16 + @ end !
+                        kv side_3 @ if v @ 16 + @ else v @ 24 + @ end !
+                        k_2 0 !
+                        c 0 !
+                        x_4 @ 0 < if 1 else b @ kv @ k_2 ir_is_const not end if
+                            side_3 dup @ 1 + ! continue
+                        end
+                        xv b @ 8 + @ x_4 @ 176 * + !
+                        xv @ @ 7 != if
+                            side_3 dup @ 1 + ! continue
+                        end
+                        y -1 !
+                        b @ xv @ 24 + @ c ir_is_const if c @ k_2 @ band not else 0 end if
+                            y xv @ 16 + @ !
+                        else
+                            b @ xv @ 16 + @ c ir_is_const if c @ k_2 @ band not else 0 end if
+                                y xv @ 24 + @ !
+                            end
+                        end
+                        y @ 0 < if
+                            side_3 dup @ 1 + ! continue
+                        end
+                        side_3 @ if
+                            v @ 24 + y @ !
+                        else
+                            v @ 16 + y @ !
+                        end
+                        break
+                        side_3 dup @ 1 + !
+                    end
+                end
                 same_2 -1 !
-                side_2 0 !
-                while side_2 @ 2 < if same_2 @ 0 < else 0 end if unary @ not else 0 end if v @ @ 16 != else 0 end do
-                    x_3 side_2 @ if v @ 24 + @ else v @ 16 + @ end !
-                    kv_2 side_2 @ if v @ 16 + @ else v @ 24 + @ end !
+                side_4 0 !
+                while side_4 @ 2 < if same_2 @ 0 < else 0 end if unary @ not else 0 end if v @ @ 16 != else 0 end do
+                    x_5 side_4 @ if v @ 24 + @ else v @ 16 + @ end !
+                    kv_2 side_4 @ if v @ 16 + @ else v @ 24 + @ end !
                     c_2 0 !
-                    x_3 @ 0 < if 1 else b @ kv_2 @ c_2 ir_is_const not end if
-                        side_2 dup @ 1 + ! continue
+                    x_5 @ 0 < if 1 else b @ kv_2 @ c_2 ir_is_const not end if
+                        side_4 dup @ 1 + ! continue
                     end
                     comm v @ @ 3 == if 1 else v @ @ 6 == end if 1 else v @ @ 7 == end if 1 else v @ @ 8 == end if 1 else v @ @ 5 == end !
-                    side_2 @ if comm @ not else 0 end if
-                        side_2 dup @ 1 + ! continue
+                    side_4 @ if comm @ not else 0 end if
+                        side_4 dup @ 1 + ! continue
                     end
-                    v @ @ 6 == if c_2 @ -1 == if 1 else c_2 @ 1 == if b @ x_3 @ ir_is_flag 0 != else 0 end end if 1 else b @ x_3 @ c_2 @ ir_and_keeps 0 != end else 0 end if 1 else c_2 @ 0 == if v @ @ 3 == if 1 else v @ @ 4 == end if 1 else v @ @ 7 == end if 1 else v @ @ 8 == end if 1 else v @ @ 9 == end if 1 else v @ @ 10 == end if 1 else v @ @ 11 == end else 0 end end if 1 else c_2 @ 1 == if v @ @ 5 == else 0 end end if
-                        same_2 x_3 @ !
+                    v @ @ 6 == if c_2 @ -1 == if 1 else c_2 @ 1 == if b @ x_5 @ ir_is_flag 0 != else 0 end end if 1 else b @ x_5 @ c_2 @ ir_and_keeps 0 != end if 1 else c_2 @ 0 > if c_2 @ c_2 @ 1 + band not else 0 end if b @ x_5 @ c_2 @ ir_bit_len ir_fits_bits 0 != else 0 end end else 0 end if 1 else c_2 @ 0 == if v @ @ 3 == if 1 else v @ @ 4 == end if 1 else v @ @ 7 == end if 1 else v @ @ 8 == end if 1 else v @ @ 9 == end if 1 else v @ @ 10 == end if 1 else v @ @ 11 == end else 0 end end if 1 else c_2 @ 1 == if v @ @ 5 == else 0 end end if
+                        same_2 x_5 @ !
                     end
-                    side_2 dup @ 1 + !
+                    side_4 dup @ 1 + !
                 end
                 same_2 @ 0 >= if
                     v @ 0 !
@@ -4908,9 +5007,14 @@ word ir_fold_known
                 v @ 16 + -1 dup v @ 48 + swap ! dup v @ 24 + swap ! !
                 i dup @ 1 + !
             end
+            sh_3 0 !
+            sx 0 !
+            t @ 56 + @ 2 == if b @ t @ 64 + @ sh_3 ir_sext_of dup sx swap ! 0 >= else 0 end if b @ sx @ 64 sh_3 @ - ir_fits_bits 0 != else 0 end if
+                t @ 64 + sx @ !
+            end
             t @ 56 + @ 2 == if b @ t @ 64 + @ 0 ir_is_const 0 != else 0 end if
-                k_2 b @ 8 + @ t @ 64 + @ 176 * + 32 + @ !
-                k_2 @ not if
+                k_3 b @ 8 + @ t @ 64 + @ 176 * + 32 + @ !
+                k_3 @ not if
                     t @ 80 + vec-free
                     t @ 72 + t @ 104 + 32 memmove
                     t @ 112 + vec-init

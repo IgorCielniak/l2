@@ -6,6 +6,14 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3 knows a value sign-extended from its low bits (shifted left and back right
+  arithmetically): masked within those bits it is the value masked, and when the
+  value fits them (a byte loaded, a flag, a mask, a right shift) compared with 0
+  or branched on it is the value; a value masked by bits it fits in is the value
+  (`c@ 255 band` is `c@`). l2s's translation of l2c's C casts its bytes and
+  ints by shifts, not `:asm` reading the cell (code -O3 could not keep in
+  registers): its string hash loop no longer goes through memory, and l2s
+  compiles itself about 2% faster.
 - l2c uses less memory: the peephole pass, the constant folding and their rounds
   free the bodies they replace (each pass made a new one and kept the old; the
   definition's own body, which may be shared, is still left), and a register body

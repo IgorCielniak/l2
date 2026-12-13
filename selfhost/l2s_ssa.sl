@@ -111,18 +111,10 @@ inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480]
 
 # ---- The C model's own operations ------------------------------------------
 
-inline :asm sx8 {
-    movsx rax, byte [r12]
-    mov [r12], rax
-} ;
-inline :asm sx32 {
-    movsxd rax, dword [r12]
-    mov [r12], rax
-} ;
-inline :asm zx32 {
-    mov eax, dword [r12]
-    mov [r12], rax
-} ;
+# (shifts, not :asm reading the cell: -O3 keeps them in registers)
+inline word sx8 56 shl 56 sar end
+inline word sx32 32 shl 32 sar end
+inline word zx32 32 shl 32 shr end
 #ctz64 [* | x] -> [* | n]
 # Its trailing zero bits (x not 0).
 inline :asm ctz64 {

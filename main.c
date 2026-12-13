@@ -966,6 +966,16 @@ static void strmap_grow(StrMap *map) {
     map->cap = new_cap;
 }
 
+/* Whether two keys are the same (in line: a probe's key other than the
+ * one looked for differs in its first bytes, a call to strcmp costs more). */
+static inline bool strmap_key_eq(const char *a, const char *b) {
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
 static void strmap_set(StrMap *map, const char *key, void *value) {
     if (!map->cap || (map->len + 1) * 3 >= map->cap * 2) {
         strmap_grow(map);
@@ -973,7 +983,7 @@ static void strmap_set(StrMap *map, const char *key, void *value) {
     uint64_t hash = hash_str(key);
     size_t idx = (size_t)(hash & (map->cap - 1));
     while (map->keys[idx]) {
-        if (strcmp(map->keys[idx], key) == 0) {
+        if (strmap_key_eq(map->keys[idx], key)) {
             map->values[idx] = value;
             return;
         }
@@ -992,7 +1002,7 @@ static void *strmap_get(StrMap *map, const char *key) {
     size_t idx = (size_t)(hash & (map->cap - 1));
     size_t start = idx;
     while (map->keys[idx]) {
-        if (strcmp(map->keys[idx], key) == 0) {
+        if (strmap_key_eq(map->keys[idx], key)) {
             return map->values[idx];
         }
         idx = (idx + 1) & (map->cap - 1);
@@ -34525,7 +34535,7 @@ static int asm_condition(const char *cc) {
         {"ne", 5}, {"nz", 5}, {"be", 6}, {"na", 6}, {"a", 7}, {"nbe", 7}, {"s", 8}, {"ns", 9}, {"p", 10}, {"pe", 10},
         {"np", 11}, {"po", 11}, {"l", 12}, {"nge", 12}, {"ge", 13}, {"nl", 13}, {"le", 14}, {"ng", 14}, {"g", 15},
         {"nle", 15}};
-    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (strcmp(table[i].name, cc) == 0) return table[i].code;
+    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (table[i].name[0] == cc[0] && strcmp(table[i].name, cc) == 0) return table[i].code;
     return -1;
 }
 
@@ -35061,6 +35071,8 @@ static bool asm_label_start(const char *line, size_t *len) {
 }
 
 /* The program an emitted NASM text describes (as parse_nasm_module). */
+/* (the line's first word tested against one: the first letters, then the rest) */
+#define AP_IS(lit) (word[0] == (lit)[0] && strcmp(word, (lit)) == 0)
 static void asm_parse_module(const char *text, AsmModule *mod) {
     memset(mod, 0, sizeof *mod);
     StrMap labels;          /* the labels defined (one defined twice is nasm's to judge) */
@@ -35174,7 +35186,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 word[wl] = 0;
             }
         }
-        if (!strcmp(word, "section") || !strcmp(word, "segment")) {
+        if (AP_IS("section") || AP_IS("segment")) {
             char name[64];
             if (sscanf(line + strlen(word), " %63s", name) != 1) own_asm_fail("section");
             if (strncmp(name, ".note", 5) == 0) {
@@ -35188,7 +35200,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             else own_asm_fail("section %s", name);
             continue;
         }
-        if (!strcmp(word, "global") || !strcmp(word, "extern")) {
+        if (AP_IS("global") || AP_IS("extern")) {
             char *names = str_dup(line + strlen(word));
             char *save = NULL;
             for (char *tok = strtok_r(names, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
@@ -35207,7 +35219,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 }
                 char *trimmed = asm_trim(name, strlen(name));
                 free(name);
-                if (!strcmp(word, "global")) {
+                if (AP_IS("global")) {
                     if (mod->globals.len >= mod->global_info_cap) {
                         mod->global_info_cap = mod->global_info_cap ? mod->global_info_cap * 2 : 16;
                         mod->global_info = (int *)xrealloc(mod->global_info, mod->global_info_cap * sizeof(int));
@@ -35222,11 +35234,11 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             free(names);
             continue;
         }
-        if (!strcmp(word, "default")) {
+        if (AP_IS("default")) {
             default_rel = strstr(line + 7, "rel") != NULL && !strstr(line + 7, "nrel");
             continue;
         }
-        if (!strcmp(word, "bits")) {
+        if (AP_IS("bits")) {
             if (atoi(line + 4) != 64) own_asm_fail("bits other than 64");
             continue;
         }
@@ -35290,7 +35302,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             }
         }
         int64_t repeat = 1;
-        if (!strcmp(word, "times")) {
+        if (AP_IS("times")) {
             const char *q = rest + 5;
             while (*q == ' ') q++;
             const char *e = q;
@@ -35307,7 +35319,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
                 word[wl] = 0;
             }
         }
-        if (!strcmp(word, "db") || !strcmp(word, "dw") || !strcmp(word, "dd") || !strcmp(word, "dq")) {
+        if (AP_IS("db") || AP_IS("dw") || AP_IS("dd") || AP_IS("dq")) {
             int size = word[1] == 'b' ? 1 : word[1] == 'w' ? 2 : word[1] == 'd' ? 4 : 8;
             AsmItem item;
             memset(&item, 0, sizeof item);
@@ -35347,7 +35359,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             }
             continue;
         }
-        if (!strcmp(word, "resb") || !strcmp(word, "resw") || !strcmp(word, "resd") || !strcmp(word, "resq")) {
+        if (AP_IS("resb") || AP_IS("resw") || AP_IS("resd") || AP_IS("resq")) {
             int unit = word[3] == 'b' ? 1 : word[3] == 'w' ? 2 : word[3] == 'd' ? 4 : 8;
             int64_t count;
             if (!asm_value(&equs, rest + 4, &count)) own_asm_fail("%s", rest);
@@ -35358,7 +35370,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
             ASM_PUSH_ITEM(current, item);
             continue;
         }
-        if (!strcmp(word, "align") || !strcmp(word, "alignb")) {
+        if (AP_IS("align") || AP_IS("alignb")) {
             char *arg = str_dup(rest + strlen(word));
             char *comma = strchr(arg, ',');
             if (comma) *comma = 0;
@@ -35383,6 +35395,7 @@ static void asm_parse_module(const char *text, AsmModule *mod) {
     for (size_t i = 0; i < lines.len; i++) free(lines.data[i]);
     VEC_FREE(&lines);
 }
+#undef AP_IS
 
 /* ---- the native encoder ---- */
 
@@ -35573,21 +35586,21 @@ static AsmBytes asm_imm_bytes(int64_t value, int size) {
 
 static int asm_alu_digit(const char *m) {
     static const char *const names[] = {"add", "or", "adc", "sbb", "and", "sub", "xor", "cmp"};
-    for (int i = 0; i < 8; i++) if (!strcmp(m, names[i])) return i;
+    for (int i = 0; i < 8; i++) if (m[0] == names[i][0] && !strcmp(m, names[i])) return i;
     return -1;
 }
 
 static int asm_shift_digit(const char *m) {
     static const struct { const char *name; int digit; } table[] = {
         {"rol", 0}, {"ror", 1}, {"rcl", 2}, {"rcr", 3}, {"shl", 4}, {"sal", 4}, {"shr", 5}, {"sar", 7}};
-    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (!strcmp(m, table[i].name)) return table[i].digit;
+    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (m[0] == table[i].name[0] && !strcmp(m, table[i].name)) return table[i].digit;
     return -1;
 }
 
 static int asm_unary_digit(const char *m) {
     static const struct { const char *name; int digit; } table[] = {
         {"not", 2}, {"neg", 3}, {"mul", 4}, {"imul", 5}, {"div", 6}, {"idiv", 7}};
-    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (!strcmp(m, table[i].name)) return table[i].digit;
+    for (size_t i = 0; i < ARRAY_LEN(table); i++) if (m[0] == table[i].name[0] && !strcmp(m, table[i].name)) return table[i].digit;
     return -1;
 }
 
@@ -45816,6 +45829,8 @@ static AsmBytes asm_encode_table(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     return out;
 }
 
+/* (a mnemonic tested against one: the first letters, then the rest) */
+#define AE_IS(lit) (m[0] == (lit)[0] && strcmp(m, (lit)) == 0)
 static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     AsmBytes out = {{0}, 0};
     const char *m = item->mnemonic;
@@ -45839,47 +45854,47 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         {"scasb", "\xae"}};
     if (n == 0) {
         for (size_t i = 0; i < ARRAY_LEN(none); i++) {
-            if (!strcmp(m, none[i].name)) {
+            if (m[0] == none[i].name[0] && !strcmp(m, none[i].name)) {
                 ab_put(&out, (const unsigned char *)prefix, strlen(prefix));
                 ab_put(&out, (const unsigned char *)none[i].bytes, strlen(none[i].bytes));
                 return out;
             }
         }
     }
-    if (!strcmp(m, "ret") && n == 1 && ops[0].kind == 'i') {
+    if (AE_IS("ret") && n == 1 && ops[0].kind == 'i') {
         ab_byte(&out, 0xC2);
         ab_imm(&out, ops[0].disp, 2);
         return out;
     }
     ab_put(&out, (const unsigned char *)prefix, strlen(prefix));
-    if (!strcmp(m, "jmp") || !strcmp(m, "call") || (m[0] == 'j' && asm_condition(m + 1) >= 0) || !strcmp(m, "loop")
-        || !strcmp(m, "jrcxz")) {
+    if (AE_IS("jmp") || AE_IS("call") || (m[0] == 'j' && asm_condition(m + 1) >= 0) || AE_IS("loop")
+        || AE_IS("jrcxz")) {
         AsmOp *target = &ops[0];
         if (target->kind != 'i') {
             if (strcmp(m, "jmp") && strcmp(m, "call")) own_asm_fail("%s", item->text);
-            ASM_EMIT("\xff", !strcmp(m, "jmp") ? 4 : 2, target, false, NULL, NULL, NULL, NULL);
+            ASM_EMIT("\xff", AE_IS("jmp") ? 4 : 2, target, false, NULL, NULL, NULL, NULL);
             return out;
         }
         int64_t dest = asm_symbol_value(enc, target);
         addr += (int64_t)strlen(prefix);     /* displacements count from the end of the whole instruction */
-        if (!strcmp(m, "call")) {
+        if (AE_IS("call")) {
             ab_byte(&out, 0xE8);
             ab_imm(&out, dest - (addr + 5), 4);
             return out;
         }
         int64_t ignored;
-        if (!strcmp(m, "loop") || !strcmp(m, "jrcxz")) {
+        if (AE_IS("loop") || AE_IS("jrcxz")) {
             int64_t rel = dest - (addr + 2);
             if (!asm_fits8(rel) && target->symbol && asm_resolve(enc, target->symbol, &ignored)) {
                 own_asm_fail("%s out of range", m);
             }
-            ab_byte(&out, !strcmp(m, "loop") ? 0xE2 : 0xE3);
+            ab_byte(&out, AE_IS("loop") ? 0xE2 : 0xE3);
             ab_imm(&out, rel, 1);
             return out;
         }
         bool known = !target->symbol || asm_resolve(enc, target->symbol, &ignored);
         int64_t short_rel = dest - (addr + 2);
-        int cc = !strcmp(m, "jmp") ? -1 : asm_condition(m + 1);
+        int cc = AE_IS("jmp") ? -1 : asm_condition(m + 1);
         if (!item->long_jump && known && asm_fits8(short_rel)) {
             ab_byte(&out, cc < 0 ? 0xEB : 0x70 + cc);
             ab_imm(&out, short_rel, 1);
@@ -45945,7 +45960,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         asm_emit(enc, &out, code, 1, dst->reg, src, addr, size == 8, pfx, NULL, bl, 1, NULL);
         return out;
     }
-    if (!strcmp(m, "mov") && n == 2) {
+    if (AE_IS("mov") && n == 2) {
         AsmOp *dst = &ops[0], *src = &ops[1];
         int size = asm_op_size(dst, src);
         const char *pfx = asm_size_prefix(size);
@@ -46000,7 +46015,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         }
         own_asm_fail("mov operands");
     }
-    if (!strcmp(m, "test") && n == 2) {
+    if (AE_IS("test") && n == 2) {
         AsmOp *a = &ops[0], *b = &ops[1];
         int size = asm_op_size(a, b);
         const char *pfx = asm_size_prefix(size);
@@ -46034,13 +46049,13 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         else ASM_EMIT("\x85", reg->reg, rm, size == 8, pfx, NULL, NULL, a, b, NULL);
         return out;
     }
-    if (!strcmp(m, "lea") && n == 2) {
+    if (AE_IS("lea") && n == 2) {
         ASM_EMIT("\x8d", ops[0].reg, &ops[1], ops[0].size == 8, asm_size_prefix(ops[0].size), NULL, NULL, NULL);
         return out;
     }
-    if ((!strcmp(m, "inc") || !strcmp(m, "dec")) && n == 1) {
+    if ((AE_IS("inc") || AE_IS("dec")) && n == 1) {
         int size = asm_op_size(&ops[0], NULL);
-        int d = !strcmp(m, "inc") ? 0 : 1;
+        int d = AE_IS("inc") ? 0 : 1;
         if (size == 1) ASM_EMIT("\xfe", d, &ops[0], false, NULL, NULL, NULL, &ops[0], NULL);
         else ASM_EMIT("\xff", d, &ops[0], size == 8, asm_size_prefix(size), NULL, NULL, &ops[0], NULL);
         return out;
@@ -46052,7 +46067,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         else ASM_EMIT("\xf7", digit, &ops[0], size == 8, asm_size_prefix(size), NULL, NULL, &ops[0], NULL);
         return out;
     }
-    if (!strcmp(m, "imul")) {
+    if (AE_IS("imul")) {
         AsmOp tmp[3];
         if (n == 2 && ops[1].kind == 'i') {
             tmp[0] = ops[0];
@@ -46104,16 +46119,16 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         else ASM_EMIT("\xc1", digit, dst, size == 8, pfx, &imm, NULL, dst, NULL);
         return out;
     }
-    if ((!strcmp(m, "movzx") || !strcmp(m, "movsx")) && n == 2) {
+    if ((AE_IS("movzx") || AE_IS("movsx")) && n == 2) {
         AsmOp *dst = &ops[0], *src = &ops[1];
         int src_size = src->size ? src->size : (src->kind == 'h' ? 1 : 0);
         if (src_size != 1 && src_size != 2) own_asm_fail("%s source size", m);
-        unsigned char code[3] = {0x0F, (unsigned char)((!strcmp(m, "movzx") ? 0xB6 : 0xBE) + (src_size == 2 ? 1 : 0)), 0};
+        unsigned char code[3] = {0x0F, (unsigned char)((AE_IS("movzx") ? 0xB6 : 0xBE) + (src_size == 2 ? 1 : 0)), 0};
         const AsmOp *const bl[] = {src};
         asm_emit(enc, &out, code, 2, dst->reg, src, addr, dst->size == 8, asm_size_prefix(dst->size), NULL, bl, 1, NULL);
         return out;
     }
-    if (!strcmp(m, "movsxd") && n == 2) {
+    if (AE_IS("movsxd") && n == 2) {
         ASM_EMIT("\x63", ops[0].reg, &ops[1], true, NULL, NULL, NULL, NULL);
         return out;
     }
@@ -46129,8 +46144,8 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
                  NULL, 0, NULL);
         return out;
     }
-    if ((!strcmp(m, "push") || !strcmp(m, "pop")) && n == 1) {
-        bool push = !strcmp(m, "push");
+    if ((AE_IS("push") || AE_IS("pop")) && n == 1) {
+        bool push = AE_IS("push");
         AsmOp *op = &ops[0];
         if (op->kind == 'r') {
             if (op->reg >= 8) ab_byte(&out, 0x41);
@@ -46152,7 +46167,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         else ASM_EMIT("\x8f", 0, op, false, NULL, NULL, NULL, NULL);
         return out;
     }
-    if (!strcmp(m, "xchg") && n == 2) {
+    if (AE_IS("xchg") && n == 2) {
         AsmOp *a = &ops[0], *b = &ops[1];
         int size = asm_op_size(a, b);
         if (a->kind == 'r' && b->kind == 'r' && size != 1 && (a->reg == 0 || b->reg == 0)) {
@@ -46169,18 +46184,18 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         else ASM_EMIT("\x87", reg->reg, rm, size == 8, asm_size_prefix(size), NULL, NULL, a, b, NULL);
         return out;
     }
-    if ((!strcmp(m, "cmpxchg") || !strcmp(m, "xadd")) && n == 2) {
+    if ((AE_IS("cmpxchg") || AE_IS("xadd")) && n == 2) {
         /* `[lock] cmpxchg r/m, reg` and `[lock] xadd r/m, reg` */
         AsmOp *dst = &ops[0], *src = &ops[1];
         int size = asm_op_size(dst, src);
-        unsigned char code[3] = {0x0F, (unsigned char)((!strcmp(m, "cmpxchg") ? 0xB0 : 0xC0) + (size == 1 ? 0 : 1)), 0};
+        unsigned char code[3] = {0x0F, (unsigned char)((AE_IS("cmpxchg") ? 0xB0 : 0xC0) + (size == 1 ? 0 : 1)), 0};
         const AsmOp *const bl[] = {dst, src};
         asm_emit(enc, &out, code, 2, src->reg, dst, addr, size == 8, asm_size_prefix(size), NULL, bl, 2, NULL);
         return out;
     }
-    if ((!strcmp(m, "movq") || !strcmp(m, "movd")) && n == 2) {
+    if ((AE_IS("movq") || AE_IS("movd")) && n == 2) {
         AsmOp *dst = &ops[0], *src = &ops[1];
-        bool q = !strcmp(m, "movq");
+        bool q = AE_IS("movq");
         if (dst->kind == 'x' && (src->kind == 'r' || src->kind == 'm') && !(src->kind == 'm' && q)) {
             ASM_EMIT("\x0f\x6e", dst->reg, src, q, NULL, NULL, "\x66", NULL);
             return out;
@@ -46200,13 +46215,13 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         }
         own_asm_fail("%s", item->text);
     }
-    if ((!strcmp(m, "movsd") || !strcmp(m, "movss")) && n == 2) {
-        const char *pfx = !strcmp(m, "movsd") ? "\xf2" : "\xf3";
+    if ((AE_IS("movsd") || AE_IS("movss")) && n == 2) {
+        const char *pfx = AE_IS("movsd") ? "\xf2" : "\xf3";
         if (ops[0].kind == 'x') ASM_EMIT("\x0f\x10", ops[0].reg, &ops[1], false, NULL, NULL, pfx, NULL);
         else ASM_EMIT("\x0f\x11", ops[1].reg, &ops[0], false, NULL, NULL, pfx, NULL);
         return out;
     }
-    if ((!strcmp(m, "movapd") || !strcmp(m, "movaps") || !strcmp(m, "movupd") || !strcmp(m, "movups")) && n == 2) {
+    if ((AE_IS("movapd") || AE_IS("movaps") || AE_IS("movupd") || AE_IS("movups")) && n == 2) {
         const char *pfx = m[strlen(m) - 2] == 'p' && m[strlen(m) - 1] == 'd' ? "\x66" : NULL;
         int code = !strncmp(m, "mova", 4) ? 0x28 : 0x10;
         unsigned char opc[3] = {0x0F, (unsigned char)(ops[0].kind == 'x' ? code : code + 1), 0};
@@ -46222,48 +46237,48 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
         {"andnpd", 0x66, 0x55}, {"xorps", 0, 0x57}, {"andps", 0, 0x54}, {"cvtsd2ss", 0xF2, 0x5A},
         {"cvtss2sd", 0xF3, 0x5A}, {"unpcklpd", 0x66, 0x14}};
     for (size_t i = 0; i < ARRAY_LEN(sse); i++) {
-        if (!strcmp(m, sse[i].name) && n == 2) {
+        if (m[0] == sse[i].name[0] && !strcmp(m, sse[i].name) && n == 2) {
             unsigned char opc[3] = {0x0F, (unsigned char)sse[i].code, 0};
             char pfx[2] = {(char)sse[i].prefix, 0};
             asm_emit(enc, &out, opc, 2, ops[0].reg, &ops[1], addr, false, NULL, NULL, NULL, 0, sse[i].prefix ? pfx : NULL);
             return out;
         }
     }
-    if ((!strcmp(m, "cvtsi2sd") || !strcmp(m, "cvtsi2ss")) && n == 2) {
+    if ((AE_IS("cvtsi2sd") || AE_IS("cvtsi2ss")) && n == 2) {
         ASM_EMIT("\x0f\x2a", ops[0].reg, &ops[1], asm_op_size(&ops[1], NULL) == 8, NULL, NULL,
-                 !strcmp(m, "cvtsi2sd") ? "\xf2" : "\xf3", NULL);
+                 AE_IS("cvtsi2sd") ? "\xf2" : "\xf3", NULL);
         return out;
     }
-    if ((!strcmp(m, "cvttsd2si") || !strcmp(m, "cvtsd2si") || !strcmp(m, "cvttss2si") || !strcmp(m, "cvtss2si")) && n == 2) {
+    if ((AE_IS("cvttsd2si") || AE_IS("cvtsd2si") || AE_IS("cvttss2si") || AE_IS("cvtss2si")) && n == 2) {
         unsigned char opc[3] = {0x0F, (unsigned char)(!strncmp(m, "cvtt", 4) ? 0x2C : 0x2D), 0};
         asm_emit(enc, &out, opc, 2, ops[0].reg, &ops[1], addr, ops[0].size == 8, NULL, NULL, NULL, 0,
                  strstr(m, "sd") ? "\xf2" : "\xf3");
         return out;
     }
-    if (!strcmp(m, "bswap") && n == 1) {
+    if (AE_IS("bswap") && n == 1) {
         int rex = (ops[0].size == 8 ? 8 : 0) | (ops[0].reg >= 8 ? 1 : 0);
         if (rex) ab_byte(&out, 0x40 | rex);
         ab_byte(&out, 0x0F);
         ab_byte(&out, 0xC8 + (ops[0].reg & 7));
         return out;
     }
-    if ((!strcmp(m, "bt") || !strcmp(m, "bts") || !strcmp(m, "btr") || !strcmp(m, "btc")) && n == 2) {
-        int d = !strcmp(m, "bt") ? 4 : !strcmp(m, "bts") ? 5 : !strcmp(m, "btr") ? 6 : 7;
+    if ((AE_IS("bt") || AE_IS("bts") || AE_IS("btr") || AE_IS("btc")) && n == 2) {
+        int d = AE_IS("bt") ? 4 : AE_IS("bts") ? 5 : AE_IS("btr") ? 6 : 7;
         int size = asm_op_size(&ops[0], NULL);
         if (ops[1].kind == 'i') {
             AsmBytes imm = asm_imm_bytes(ops[1].disp, 1);
             ASM_EMIT("\x0f\xba", d, &ops[0], size == 8, asm_size_prefix(size), &imm, NULL, NULL);
             return out;
         }
-        int code = !strcmp(m, "bt") ? 0xA3 : !strcmp(m, "bts") ? 0xAB : !strcmp(m, "btr") ? 0xB3 : 0xBB;
+        int code = AE_IS("bt") ? 0xA3 : AE_IS("bts") ? 0xAB : AE_IS("btr") ? 0xB3 : 0xBB;
         unsigned char opc[3] = {0x0F, (unsigned char)code, 0};
         asm_emit(enc, &out, opc, 2, ops[1].reg, &ops[0], addr, size == 8, asm_size_prefix(size), NULL, NULL, 0, NULL);
         return out;
     }
-    if ((!strcmp(m, "bsf") || !strcmp(m, "bsr") || !strcmp(m, "popcnt") || !strcmp(m, "lzcnt") || !strcmp(m, "tzcnt")) && n == 2) {
-        bool f3 = !strcmp(m, "popcnt") || !strcmp(m, "lzcnt") || !strcmp(m, "tzcnt");
-        int code = !strcmp(m, "bsf") ? 0xBC : !strcmp(m, "bsr") ? 0xBD : !strcmp(m, "popcnt") ? 0xB8
-                   : !strcmp(m, "lzcnt") ? 0xBD : 0xBC;
+    if ((AE_IS("bsf") || AE_IS("bsr") || AE_IS("popcnt") || AE_IS("lzcnt") || AE_IS("tzcnt")) && n == 2) {
+        bool f3 = AE_IS("popcnt") || AE_IS("lzcnt") || AE_IS("tzcnt");
+        int code = AE_IS("bsf") ? 0xBC : AE_IS("bsr") ? 0xBD : AE_IS("popcnt") ? 0xB8
+                   : AE_IS("lzcnt") ? 0xBD : 0xBC;
         unsigned char opc[3] = {0x0F, (unsigned char)code, 0};
         asm_emit(enc, &out, opc, 2, ops[0].reg, &ops[1], addr, ops[0].size == 8, asm_size_prefix(ops[0].size), NULL,
                  NULL, 0, f3 ? "\xf3" : NULL);
@@ -46271,6 +46286,7 @@ static AsmBytes asm_encode_hand(AsmEncoder *enc, AsmItem *item, int64_t addr) {
     }
     own_asm_fail("the native encoder has no %s (%s)", m, item->text);
 }
+#undef AE_IS
 
 /* An instruction encoded at addr: by the hand-written cases above when they
  * cover it (the instructions the compilers write), else as NASM encodes it
@@ -52591,6 +52607,9 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
                       ? parser_span_of_line(parser, (*parser_tok(parser, start)).line) : -1;
     const char *start_path = span_at >= 0 ? parser->file_spans.data[span_at].path : NULL;
     int last_span = span_at;
+    /* (the lines of the span last looked up: one lookup for each run of
+     * tokens in it, not each token) */
+    int span_lo = 1, span_hi = 0;
     bool in_definition = parser->current_def != NULL;
     bool in_macro = parser->macro_body.active;
     int free_ends = 0, depth = 0;
@@ -52598,14 +52617,21 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
     else_chain_init(&chain);
     for (size_t i = start; i < n; i++) {
         const char *lx = (*parser_tok(parser, i)).lexeme;
-        if (start_path && (*parser_tok(parser, i)).src == parser->source) {
-            int span = parser_span_of_line(parser, (*parser_tok(parser, i)).line);
+        int line = (*parser_tok(parser, i)).line;
+        if (start_path && (*parser_tok(parser, i)).src == parser->source && (line < span_lo || line >= span_hi)) {
+            int span = parser_span_of_line(parser, line);
+            span_lo = 1;
+            span_hi = 0;
+            if (span >= 0) {
+                span_lo = parser->file_spans.data[span].start_line;
+                span_hi = parser->file_spans.data[span].end_line;
+            }
             if (span >= 0 && span != last_span) {
                 last_span = span;
                 if (strcmp(parser->file_spans.data[span].path, start_path) != 0) break;
             }
         }
-        if (strcmp(lx, "`") == 0) {
+        if (lx[0] == '`' && lx[1] == 0) {
             size_t close = i + 1;
             while (close < n && strcmp((*parser_tok(parser, close)).lexeme, "`") != 0) close++;
             i = close;
@@ -58004,10 +58030,12 @@ static bool parser_builtin_word_shadowed(Parser *parser, const char *name) {
     return word->definition || word->asm_def || word->macro_body || word->macro_expansion || word->is_extern;
 }
 
+/* (the token tested against a keyword: the first letters, then the rest) */
+#define PT_IS(lit) (token.lexeme[0] == (lit)[0] && strcmp(token.lexeme, (lit)) == 0)
 static void parser_handle_token(Parser *parser, Token token) {
     if (parser_builtin_word_shadowed(parser, token.lexeme)) goto word_reference;
 
-    if (strcmp(token.lexeme, "const") == 0) {
+    if (PT_IS("const")) {
         /* `const NAME value` expands NAME to the single token `value`. */
         if (parser->current_def || parser->macro_body.active) {
             fprintf(stderr, "[error] [definition-const-invalid] 'const' must be a top-level form\n");
@@ -58064,7 +58092,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "macro") == 0) {
+    if (PT_IS("macro")) {
         /* `macro name [(params)] body ;`: the body is compile-time code with
          * the parameters bound as $name; it ends at `;` at its own top level. */
         Token macro_token = token;
@@ -58187,7 +58215,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "import") == 0) {
+    if (PT_IS("import")) {
         /* (The imports with a path were read with the source; one left
          * here has none.) */
         Token next = parser_peek_token(parser);
@@ -58205,7 +58233,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         }
         exit(1);
     }
-    if (strcmp(token.lexeme, "inline") == 0) {
+    if (PT_IS("inline")) {
         Token next = parser_peek_token(parser);
         /* An import's text is spliced in where it stands: 'inline' before
          * an import line is followed by the import, not the imported
@@ -58228,7 +58256,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->pending_inline_def = true;
         return;
     }
-    if (strcmp(token.lexeme, "priority") == 0) {
+    if (PT_IS("priority")) {
         Token value = parser_next_token(parser);
         int64_t priority = 0;
         if (!value.lexeme) {
@@ -58249,7 +58277,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->pending_priority = priority;
         return;
     }
-    if (strcmp(token.lexeme, "preserve") == 0) {
+    if (PT_IS("preserve")) {
         Token next = parser_peek_token(parser);
         if (parser->pending_preserve_def) {
             g_diag_at = token;
@@ -58268,7 +58296,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "immediate") == 0) {
+    if (PT_IS("immediate")) {
         if (!parser->last_defined) {
             fprintf(stderr, "[error] [definition-modifier-invalid] immediate used without a preceding definition\n");
             exit(1);
@@ -58287,7 +58315,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "on-event") == 0 || strcmp(token.lexeme, "emit-event") == 0) {
+    if (PT_IS("on-event") || PT_IS("emit-event")) {
         bool subscribe = token.lexeme[0] == 'o';
         Token pattern_tok = parser_next_token(parser);
         if (!pattern_tok.lexeme || (subscribe && (strcmp(pattern_tok.lexeme, "{") == 0
@@ -58345,7 +58373,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "noinline") == 0) {
+    if (PT_IS("noinline")) {
         if (!parser->last_defined) {
             fprintf(stderr, "[error] [definition-modifier-invalid] 'noinline' must follow a definition\n");
             exit(1);
@@ -58353,7 +58381,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         parser->last_defined->noinline = true;
         return;
     }
-    if (strcmp(token.lexeme, "compile-only") == 0) {
+    if (PT_IS("compile-only")) {
         if (!parser->last_defined) {
             fprintf(stderr, "[error] [definition-modifier-invalid] compile-only used without a preceding definition\n");
             exit(1);
@@ -58383,7 +58411,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "runtime") == 0 || strcmp(token.lexeme, "runtime-only") == 0) {
+    if (PT_IS("runtime") || PT_IS("runtime-only")) {
         if (!parser->last_defined) {
             fprintf(stderr, "[error] [definition-modifier-invalid] runtime used without a preceding definition\n");
             exit(1);
@@ -58410,7 +58438,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "compile-time") == 0) {
+    if (PT_IS("compile-time")) {
         Token name = parser_next_token(parser);
         if (!name.lexeme) {
             fprintf(stderr, "[error] [parser-directive-invalid] compile-time missing word name\n");
@@ -58472,7 +58500,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "here") == 0) {
+    if (PT_IS("here")) {
         SourceLocation *loc = location_for_token(parser, token);
         char *text = str_printf("%s:%d:%d", loc->path, loc->line, loc->column);
         parser_emit_literal(parser, LIT_STRING, 0, 0.0, text);
@@ -58480,7 +58508,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "label") == 0) {
+    if (PT_IS("label")) {
         Token name = parser_next_token(parser);
         if (!name.lexeme) {
             fprintf(stderr, "[error] [parser-label-invalid] label name missing after 'label'\n");
@@ -58516,7 +58544,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "goto") == 0) {
+    if (PT_IS("goto")) {
         Token name = parser_next_token(parser);
         if (!name.lexeme) {
             fprintf(stderr, "[error] [parser-label-invalid] label name missing after 'goto'\n");
@@ -58542,7 +58570,7 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "ret") == 0) {
+    if (PT_IS("ret")) {
         /* Returning from inside `with` blocks drops their frames. */
         for (size_t i = parser_with_depth(parser); i > 0; i--) {
             parser_emit_word(parser, "__with_leave");
@@ -58553,17 +58581,17 @@ static void parser_handle_token(Parser *parser, Token token) {
         return;
     }
 
-    if (strcmp(token.lexeme, "struct") == 0) {
+    if (PT_IS("struct")) {
         parser_handle_struct(parser);
         return;
     }
 
-    if (strcmp(token.lexeme, "cstruct") == 0 || strcmp(token.lexeme, "cunion") == 0) {
-        parser_handle_cstruct(parser, token, strcmp(token.lexeme, "cunion") == 0);
+    if (PT_IS("cstruct") || PT_IS("cunion")) {
+        parser_handle_cstruct(parser, token, PT_IS("cunion"));
         return;
     }
 
-    if (strcmp(token.lexeme, "with") == 0) {
+    if (PT_IS("with")) {
         parser_handle_with(parser, token);
         return;
     }
@@ -58627,8 +58655,8 @@ word_reference:;
     }
 
     Word *word = dictionary_lookup(parser->dictionary, token.lexeme);
-    if (g_eval_sandbox && (!strcmp(token.lexeme, "syscall") || !strcmp(token.lexeme, "call")
-                           || !strcmp(token.lexeme, "jmp") || (word && word->is_extern))) {
+    if (g_eval_sandbox && (PT_IS("syscall") || PT_IS("call")
+                           || PT_IS("jmp") || (word && word->is_extern))) {
         char *what = str_printf("'%s'", token.lexeme);
         sandbox_refuse(parser, token, what);
         free(what);
@@ -58697,6 +58725,7 @@ word_reference:;
     op.data.word = str_dup(token.lexeme);
     parser_emit_op(parser, op);
 }
+#undef PT_IS
 
 /* ---- --leak-check (as the Python compiler's) -----------------------------
  *

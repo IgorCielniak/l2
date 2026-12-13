@@ -337,6 +337,17 @@ word strmap_grow
     end
 end
 
+#strmap_key_eq [*, a | b] -> [* | r]
+word strmap_key_eq
+    with a b in
+        while a @ c@ sx8 if a @ c@ sx8 b @ c@ sx8 == else 0 end do
+            a dup @ 1 + !
+            b dup @ 1 + !
+        end
+        a @ c@ sx8 b @ c@ sx8 == ret
+    end
+end
+
 #strmap_set [*, map, key | value] -> [*]
 word strmap_set
     0 0
@@ -347,7 +358,7 @@ word strmap_set
         hash key @ hash_str !
         idx hash @ map @ 16 + @ 1 - band !
         while map @ @ idx @ 3 shl + @ do
-            map @ @ idx @ 3 shl + @ key @ c-strcmp 0 == if
+            map @ @ idx @ 3 shl + @ key @ strmap_key_eq if
                 map @ 8 + @ idx @ 3 shl + value @ !
                 ret
             end
@@ -370,7 +381,7 @@ word strmap_get
         idx hash @ map @ 16 + @ 1 - band !
         start idx @ !
         while map @ @ idx @ 3 shl + @ do
-            map @ @ idx @ 3 shl + @ key @ c-strcmp 0 == if
+            map @ @ idx @ 3 shl + @ key @ strmap_key_eq if
                 map @ 8 + @ idx @ 3 shl + @ ret
             end
             idx idx @ 1 + map @ 16 + @ 1 - band !

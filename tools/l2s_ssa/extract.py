@@ -64,7 +64,7 @@ def block(start_pat, end_pat):
 
 parts = [open(PRELUDE).read()]
 parts.append(func("hash_str"))
-for f in ("strmap_init", "strmap_grow", "strmap_set", "strmap_get", "strmap_has", "strmap_free", "strmap_free_keys",
+for f in ("strmap_init", "strmap_grow", "strmap_key_eq", "strmap_set", "strmap_get", "strmap_has", "strmap_free", "strmap_free_keys",
           "str_dup", "ct_strndup", "cbuf_putn"):
     parts.append(func(f))
 parts.append("static void cbuf_puts(CBuf *b, const char *s) { cbuf_putn(b, s, strlen(s)); }\n")

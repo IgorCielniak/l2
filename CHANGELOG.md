@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c: fewer calls to strcmp. StrMap compares keys in line (a probe's other key
+  differs in its first bytes); the own assembler's encoder, its directive tests
+  and the parser's keyword tests compare the first letter before calling it; the
+  `with` scan for the `end`s that follow looks a line's file up once per span,
+  not per token. l2c compiles l2s.sl 3% faster (6.5 to 6.33 s), its output the same.
 - -O3: a word whose inlined copies make the SSA form start a word's build again
   (a join in the copy needing its stack in memory or more cells, as a call on one
   way of an `if` does) is called instead of inlined after the second such copy,

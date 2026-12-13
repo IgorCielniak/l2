@@ -2768,8 +2768,9 @@ word __l2t_opt
         2dup '=' indexof dup 0 > if
             1 __l2t_hasval swap !
             2 pick over + 1 + __l2t_va swap !
-            2dup - 1 - __l2t_vn swap ! drop
-            __l2t_on swap ! drop
+            2dup - 1 - __l2t_vn swap !
+            # (the name: up to the '=')
+            __l2t_on swap ! 2drop
         else
             drop 2drop
         end

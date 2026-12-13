@@ -88,26 +88,10 @@ word digitsN>num  # digits bottom=MSD, top=LSD, length on top (MSD-most signific
 end
 
 #toint [*, addr | len] -> [* | int]
-# converts a string to an int
+# The decimal integer (an optional leading '-'); 0 for a string that is not
+# one, or out of range (toint? tells them apart).
 word toint
-    tuck
-    0 swap
-    dup >r
-    for
-        2dup +
-        c@ 48 -
-        swap rot
-        swap
-        1 +
-    end
-    2drop
-    r>
-    dup >r
-    digitsN>num
-    r> 1 +
-    for
-        nip
-    end
+    toint? drop
 end
 
 #toint? [*, addr | len] -> [*, value | ok]
@@ -143,51 +127,34 @@ word toint?
 end
 
 #count_digits [* | int] -> [* | int]
-# returns the amount of digits of an int
+# The number of decimal digits of the int (of its magnitude, for a
+# negative one).
 word count_digits
-    dup 0 == if
-        drop 1
-    else
-        0
-        swap
-        while dup 0 > do
-            10 / swap 1 + swap
-        end
-        drop
-    end
+    dup 0 < if neg end          # (INT64_MIN stays: its magnitude, unsigned)
+    1 swap
+    while dup 9 u> do 10 u/ swap 1 + swap end
+    drop
 end
 
 #tostr [* | int] -> [*, addr | len]
-# the function allocates a buffer, remember to free it
+# The int in decimal ('-' first for a negative one), in memory from alloc:
+# free it with `free` (addr and len).
 word tostr
-    dup
-    count_digits
-    dup >r alloc r@ swap
-    swap rot swap
-    for
-        dup 10 % swap 10 /
+    dup count_digits over 0 < if 1 + end
+    dup alloc
+    with n len buf in
+        n @ dup 0 < if neg end
+        buf @ len @ +
+        begin
+            1 -
+            over 10 u% 48 + over swap c!
+            swap 10 u/ swap
+            over 0 == if break end
+        again
+        nip
+        n @ 0 < if 1 - 45 c! else drop end
+        buf @ len @
     end
-    drop
-
-    r>
-    1 swap dup
-    for
-        dup
-        2 + pick
-        2 pick
-        2 + pick
-        3 pick rot +
-        swap 48 + swap 1 - swap c!
-        swap
-        1 +
-        swap
-    end
-
-    swap 0 +
-    pick 1 +
-    over for
-    rot drop
-    end drop
 end
 
 # ---------------------------------------------------------------------------
@@ -593,29 +560,36 @@ word endswith
     end
 end
 
-# contains [*, addr, len, addr | len] -> [* | bool]
-word contains
-    2 pick for
-        4dup startswith 1 == if 1 nip nip nip nip rdrop ret end
-        >r >r >r 1 + r> r> r>
-    end 0 nip nip nip nip
-end
-
-# find the first occurence of a string inside another string, returns the index
-# find [*, addr, len, addr | len] -> [* | index]
+#find [*, addr, len, addr | len] -> [* | index]
+# Where the second string first occurs in the first, or -1 (an empty one
+# occurs at 0).
 word find
-    0 >r 2 pick for
-        4dup startswith 1 == if rswap r> nip nip nip nip rdrop ret end
-        >r >r >r 1 + r> r> r> rswap r> 1 + >r rswap
-    end rdrop -1 nip nip nip nip
+    with h hn p pn in
+        0
+        while dup hn @ pn @ - <= do
+            h @ over + p @ pn @ memeq if ret end
+            1 +
+        end
+        drop -1
+    end
 end
 
-# find the last occurence of a string inside another string, returns the index
-# rfind [*, addr, len, addr | len] -> [* | index]
+#rfind [*, addr, len, addr | len] -> [* | index]
+# Where the second string last occurs in the first, or -1 (an empty one
+# occurs at the end).
 word rfind
-    >r >r dup >r + 1 - r> r> r>
-    2 pick 1 - >r 2 pick for
-        4dup startswith 1 == if rswap r> nip nip nip nip rdrop ret end
-        >r >r >r 1 - r> r> r> rswap r> 1 - >r rswap
-    end rdrop -1 nip nip nip nip
+    with h hn p pn in
+        hn @ pn @ -
+        while dup 0 >= do
+            h @ over + p @ pn @ memeq if ret end
+            1 -
+        end
+        drop -1
+    end
+end
+
+#contains [*, addr, len, addr | len] -> [* | bool]
+# 1 when the second string occurs in the first (an empty one always does).
+word contains
+    find 0 >=
 end

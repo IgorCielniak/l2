@@ -4,14 +4,14 @@ const TCGETS 0x5401
 const ENOTTY 25
 const EBADF 9
 
-# isatty [* | fd] -> [* | flag]
+#isatty [* | fd] -> [* | flag]
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid
 # fd, as libc's isatty).
 word isatty
     >r                           # save fd
 
     60 alloc                     # push addr
-    r@ TCGETS over 3 16 syscall  # addr result
+    r@ TCGETS 2 pick 3 16 syscall    # ioctl(fd, TCGETS, addr): addr result
 
     # Free buffer
     swap 60 free                 # free(addr, size)

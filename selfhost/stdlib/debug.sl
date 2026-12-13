@@ -164,10 +164,12 @@ word assert_msg
 end
 
 #catch_runtime_error [* | ptr] -> [* | signal]
-# Runs ptr in a forked child process and reports runtime signal number.
+# Runs ptr in a forked child process and reports how it ended.
 # Returns:
-# - 0 when child exits normally
-# - positive signal number when child is terminated by a signal (e.g. 11 for SIGSEGV)
+# - 0 when the child exits with status 0 (or ptr returns)
+# - the signal number when a signal ends it (e.g. 11 for SIGSEGV)
+# - 256 + the status when it exits with another (abort, a failed assert,
+#   `1 exit`: 257)
 # - negative errno on fork/wait4 failure
 word catch_runtime_error
 	syscall.fork
@@ -194,7 +196,11 @@ word catch_runtime_error
 			else
 				drop
 				mem 48 + @
-				128 %
+				dup 127 band dup 0 == if
+					drop 8 shr 255 band dup 0 != if 256 + end
+				else
+					nip
+				end
 			end
 		end
 	end
@@ -202,8 +208,9 @@ end
 
 #try [* | ptr] -> [* | ok]
 # Minimal try-like helper:
-# - returns 1 if ptr exits normally
-# - returns 0 if ptr crashes or syscall-level errors occur
+# - returns 1 if ptr returns (or exits with status 0)
+# - returns 0 if ptr crashes, exits with another status, or syscall-level
+#   errors occur
 # Note: ptr executes in a forked child, so side effects are isolated.
 word try
 	catch_runtime_error
@@ -211,7 +218,8 @@ word try
 end
 
 #try_with_error [* | ptr] -> [*, signal | ok]
-# Returns both raw signal/error code and success flag (ok is top-of-stack).
+# Returns both catch_runtime_error's code and success flag (ok is
+# top-of-stack).
 word try_with_error
 	catch_runtime_error
 	dup 0 ==

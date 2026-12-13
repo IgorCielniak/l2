@@ -6,6 +6,19 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/termios.sl: `isatty` answers 1 for a terminal (it passed the fd as
+  the ioctl's buffer, so it always answered 0).
+- stdlib/utils.sl: `find`, `rfind` and `contains` look only within the text
+  (they read past its end and found matches there); an empty string occurs
+  at 0 (`rfind`: at the end). `count_digits` counts a negative number's digits
+  and `tostr` writes it with its '-' (it gave ""), so utils' `format` prints
+  negative `%i`s. `toint` reads a leading '-' and gives 0 for a string that is
+  not a number (it is `toint? drop`).
+- stdlib/debug.sl: `catch_runtime_error` gives 256 + the status for a child
+  exiting with a status other than 0, so `try` fails for `abort`, a failed
+  `assert` or `1 exit` (they counted as success).
+- stdlib/test.sl: options given as `--name=value` are read (every one was an
+  unknown option).
 - stdlib/defer.sl: frames nest as deep as funcs do (the buffer of frames
   never grew: a third nested func wrote past it, a fourth crashed); a new
   frame starts with no deferred words whatever its memory held; a header.

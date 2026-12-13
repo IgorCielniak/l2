@@ -10,7 +10,13 @@ word no_crash
 	123 drop
 end
 
+word exits_3
+	3 exit
+end
+
 word main
+	&exits_3 catch_runtime_error puti cr	# 259: exited with status 3
+	&exits_3 try puti cr			# 0
 	&no_crash catch_runtime_error puti cr
 	&crash_segv catch_runtime_error puti cr
 	&no_crash try puti cr

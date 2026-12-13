@@ -7014,8 +7014,8 @@ word ir_thread_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0
-    with b round uses entry done oi ai a which e ji j made only i x c in_join known x1 x2 r ca cb v cv i_2 to i_3 k p own x_2 x_3 preds pj bi pb k_2 i_4 p_2 nvals pj_2 ui u i_5 v_2 arg x_4 now x_5 v_ i_6 v__2 i_7 v__3 i_8 v__4 i_9 fp__ in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    with b round uses entry done oi ai a which e ji j made only i x c in_join known x1 x2 r ca cb v cv i_2 to i_3 k p own x_2 x_3 preds pj bi pb under x_4 x_5 y k_2 i_4 p_2 nvals pj_2 ui u i_5 v_2 arg x_6 now x_7 v_ i_6 v__2 i_7 v__3 i_8 v__4 i_9 fp__ in
         cstk @ fp__ over ! 248 + cstk swap !
         fp__ @ vec-init
         round 0 !
@@ -7153,6 +7153,18 @@ word ir_thread_known
                             end
                             pj dup @ 1 + !
                         end
+                        under b @ 40 + @ 1 + 1 ir_calloc !
+                        x_4 0 !
+                        while x_4 @ b @ 40 + @ u< do
+                            under @ x_4 @ + x_4 @ fp__ @ 96 + @ u>= if 1 else fp__ @ 32 + @ x_4 @ 3 shl + @ 0 < end 255 band c!
+                            x_4 dup @ 1 + !
+                        end
+                        x_5 0 !
+                        while x_5 @ fp__ @ 56 + @ u< do
+                            y fp__ @ 48 + @ x_5 @ 3 shl + @ !
+                            under @ y @ + y @ ji @ == if 1 else y @ entry @ != if fp__ @ 40 + @ y @ 3 shl + @ 0 >= else 0 end if fp__ @ 40 + @ y @ 3 shl + @ y @ != else 0 end if under @ fp__ @ 40 + @ y @ 3 shl + @ + c@ 0 != else 0 end end 255 band c!
+                            x_5 dup @ 1 + !
+                        end
                         k_2 0 !
                         while k_2 @ fp__ @ 136 + @ u< do
                             fp__ @ 176 + 72 0 fill-bytes
@@ -7168,7 +7180,7 @@ word ir_thread_known
                             pj_2 0 !
                             while pj_2 @ b @ 64 + @ u< do
                                 ui b @ 56 + @ pj_2 @ 3 shl + @ !
-                                ui @ ji @ == if
+                                ui @ ji @ == if 1 else ui @ b @ 40 + @ u< if under @ ui @ + c@ not else 0 end end if
                                     pj_2 dup @ 1 + ! continue
                                 end
                                 u b @ 32 + @ ui @ 408 * + !
@@ -7177,10 +7189,10 @@ word ir_thread_known
                                     v_2 b @ 8 + @ u @ 32 + @ i_5 @ 3 shl + @ 176 * + !
                                     v_2 @ 16 + @ p_2 @ != if v_2 @ 24 + @ p_2 @ != else 0 end if v_2 @ 48 + @ p_2 @ != else 0 end if
                                         arg 0 !
-                                        x_4 0 !
-                                        while x_4 @ v_2 @ 128 + @ < do
-                                            arg dup @ v_2 @ 80 + x_4 @ 3 shl + @ p_2 @ == bor 0 != !
-                                            x_4 dup @ 1 + !
+                                        x_6 0 !
+                                        while x_6 @ v_2 @ 128 + @ < do
+                                            arg dup @ v_2 @ 80 + x_6 @ 3 shl + @ p_2 @ == bor 0 != !
+                                            x_6 dup @ 1 + !
                                         end
                                         arg @ not if
                                             i_5 dup @ 1 + ! continue
@@ -7198,12 +7210,12 @@ word ir_thread_known
                                     v_2 @ 48 + @ p_2 @ == if
                                         v_2 @ 48 + now @ !
                                     end
-                                    x_5 0 !
-                                    while x_5 @ v_2 @ 128 + @ < do
-                                        v_2 @ 80 + x_5 @ 3 shl + @ p_2 @ == if
-                                            v_2 @ 80 + x_5 @ 3 shl + now @ !
+                                    x_7 0 !
+                                    while x_7 @ v_2 @ 128 + @ < do
+                                        v_2 @ 80 + x_7 @ 3 shl + @ p_2 @ == if
+                                            v_2 @ 80 + x_7 @ 3 shl + now @ !
                                         end
-                                        x_5 dup @ 1 + !
+                                        x_7 dup @ 1 + !
                                     end
                                     i_5 dup @ 1 + !
                                 end
@@ -7259,6 +7271,7 @@ word ir_thread_known
                             i_9 dup @ 1 + !
                         end
                         preds @ c-free
+                        under @ c-free
                     end
                     fp__ @ 128 + vec-free
                     fp__ @ 152 + vec-free

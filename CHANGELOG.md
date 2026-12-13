@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Faster -O3 compiles: threading a branch past a join rewrites the join's parameters
+  only in the blocks the join dominated (it looked at every instruction of the word
+  for each one), and l2c's assembler remembers which names are registers. l2c
+  compiles l2s.sl about 0.5 s faster (the same output), l2s a little faster too.
 - l2c's assembly pass after code generation looks again only at lines that changed in
   its no-op pass, and parses a line for unreachable code only past a terminator or at
   one: 1.23 s instead of 1.42 s on l2s.sl, the same output.

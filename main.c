@@ -21820,6 +21820,14 @@ static void ir_thread_known(IrBuilder *b) {
                         if (pb->term == IRT_JUMP || pb->term == IRT_BRANCH) VEC_PUSH(&preds[pb->then_e.target], bi * 2);
                         if (pb->term == IRT_BRANCH) VEC_PUSH(&preds[pb->else_e.target], bi * 2 + 1);
                     }
+                    /* (the join's parameters are read only in the blocks it
+                     * dominated: the others are not looked at) */
+                    unsigned char *under = ir_calloc(b->nblocks + 1, 1);
+                    for (size_t x = 0; x < b->nblocks; x++) under[x] = x >= d.nb || d.rpo[x] < 0;
+                    for (size_t x = 0; x < d.order.len; x++) {
+                        int y = d.order.data[x];
+                        under[y] = y == ji || (y != entry && d.idom[y] >= 0 && d.idom[y] != y && under[d.idom[y]]);
+                    }
                     for (size_t k = 0; k < past.len; k++) {
                         IrRepair r = {b, preds, ji, past.data[k], ai, which, values.data[k], NULL, false};
                         r.memo = ir_calloc(b->nblocks + 1, sizeof(int));
@@ -21828,7 +21836,7 @@ static void ir_thread_known(IrBuilder *b) {
                         size_t nvals = b->values.len;
                         for (size_t pj = 0; pj < b->order.len; pj++) {
                             int ui = b->order.data[pj];
-                            if (ui == ji) continue;
+                            if (ui == ji || ((size_t)ui < b->nblocks && !under[ui])) continue;
                             IrBlock *u = &b->blocks[ui];
 #define IR_FIX(x) do { if ((x) == p) { int v_ = ir_repair_start(&r, ui); u = &b->blocks[ui]; (x) = v_; } } while (0)
                             for (size_t i = 0; i < u->insns.len; i++) {
@@ -21860,6 +21868,7 @@ static void ir_thread_known(IrBuilder *b) {
                     }
                     for (size_t i = 0; i < b->nblocks; i++) VEC_FREE(&preds[i]);
                     free(preds);
+                    free(under);
                 }
                 VEC_FREE(&past);
                 VEC_FREE(&values);
@@ -33987,11 +33996,59 @@ static int x86_register(const char *name);
 /* A register's kind ('r', 'h', 'x'), number and size, or false; another
  * register NASM knows (ymm0, k1, st0, fs, cr0, xmm16 ...) is kind 'R' with
  * its index in the table encoder's registers as the number. */
+static bool asm_register_find(const char *low, size_t n, char *kind, int *num, int *size);
+
+/* (the answers by name, its letters lowercased packed in a key: a table
+ * of a few hundred names, the names seen once looked up again) */
+typedef struct {
+    uint64_t key;
+    int num, size;
+    char kind;
+    bool ok;
+} AsmRegMemo;
+static AsmRegMemo g_asm_reg_memo[1024];
+static size_t g_asm_reg_memo_len;
+
 static bool asm_register(const char *name, char *kind, int *num, int *size) {
     char low[16];
-    size_t n = strlen(name);
+    size_t n = 0;
+    while (name[n] && n < 6) n++;
     if (n < 2 || n > 5) return false;       /* (every register's name is 2 to 5 letters: a label is not) */
-    for (size_t i = 0; i <= n; i++) low[i] = (char)tolower((unsigned char)name[i]);
+    uint64_t key = 0;
+    for (size_t i = 0; i <= n; i++) {
+        low[i] = (char)tolower((unsigned char)name[i]);
+        key = key << 8 | (unsigned char)low[i];
+    }
+    size_t at = (size_t)((key * 0x9E3779B97F4A7C15ull) >> 54);
+    while (g_asm_reg_memo[at].key && g_asm_reg_memo[at].key != key) at = (at + 1) & 1023;
+    AsmRegMemo *m = &g_asm_reg_memo[at];
+    if (m->key != key) {
+        char k = 0;
+        int nm = 0, sz = 0;
+        bool ok = asm_register_find(low, n, &k, &nm, &sz);
+        if (g_asm_reg_memo_len >= 768) {
+            if (ok) {
+                *kind = k;
+                *num = nm;
+                *size = sz;
+            }
+            return ok;
+        }
+        g_asm_reg_memo_len++;
+        m->key = key;
+        m->kind = k;
+        m->num = nm;
+        m->size = sz;
+        m->ok = ok;
+    }
+    if (!m->ok) return false;
+    *kind = m->kind;
+    *num = m->num;
+    *size = m->size;
+    return true;
+}
+
+static bool asm_register_find(const char *low, size_t n, char *kind, int *num, int *size) {
     static const int sizes[4] = {8, 4, 2, 1};
     for (int r = 0; r < 8; r++) {
         for (int k = 0; k < 4; k++) {

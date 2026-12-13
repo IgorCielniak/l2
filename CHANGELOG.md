@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2c's assembly pass after code generation looks again only at lines that changed in
+  its no-op pass, and parses a line for unreachable code only past a terminator or at
+  one: 1.23 s instead of 1.42 s on l2s.sl, the same output.
 - -O3 keeps in the frame only the `with` locals whose addresses a word passes on (to a
   call, through a join, as a value), up to eight, not all of them once one is: the
   others stay in registers. A fix for a miscompile this showed: an operation that reads

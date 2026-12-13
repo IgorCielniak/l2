@@ -58711,9 +58711,14 @@ static long ao_next_code(StrVec *lines, size_t i) {
     return -1;
 }
 
+/* (asm_optimize's lines that its no-op pass has kept: one changed is
+ * looked at again) */
+static unsigned char *g_ao_kept;
+
 static void ao_set(StrVec *lines, size_t i, char *text) {
     free(lines->data[i]);
     lines->data[i] = text;
+    if (g_ao_kept) g_ao_kept[i] = 0;
 }
 
 static void ao_label_positions(StrVec *lines, StrMap *pos) {
@@ -59137,6 +59142,10 @@ static char *asm_optimize(const char *text) {
          on_invert = !opt_rule_off("asm invert-branch"), on_labels = !opt_rule_off("asm label-collapse"),
          on_forward = !opt_rule_off("asm forward-loads"), on_dead_stores = !opt_rule_off("asm dead-stores"),
          on_blank = !opt_rule_off("asm blank-runs");
+    /* (a line A has kept: kept again until it is changed, A reading only
+     * the line itself) */
+    unsigned char *a_done = (unsigned char *)calloc(lines.len + 1, 1);
+    g_ao_kept = a_done;
     for (int round = 0; round < 10; round++) {
         bool changed = false;
         /* A: local no-ops */
@@ -59144,6 +59153,11 @@ static char *asm_optimize(const char *text) {
         for (size_t i = 0; i < lines.len; i++) {
             AoInsn insn;
             bool drop = false;
+            if (a_done[i]) {
+                lines.data[k] = lines.data[i];
+                a_done[k++] = 1;
+                continue;
+            }
             ao_hint(lines.data[i], hint, sizeof hint);
             static const char *const cand[] = {"nop", "mov", "xchg", "lea", "add", "sub", "or", "xor", "shl", "shr",
                                                "sar", "imul", "mul", NULL};
@@ -59173,7 +59187,8 @@ static char *asm_optimize(const char *text) {
                 free(lines.data[i]);
                 changed = true;
             } else {
-                lines.data[k++] = lines.data[i];
+                lines.data[k] = lines.data[i];
+                a_done[k++] = 1;
             }
         }
         lines.len = k;
@@ -59207,6 +59222,9 @@ static char *asm_optimize(const char *text) {
         for (size_t i = 0; i < lines.len; i++) {
             if (ao_label_only(lines.data[i], label, sizeof label)) unreachable = false;
             if (!ao_is_code(lines.data[i])) continue;
+            /* (parsed only where it matters: past a terminator, or one) */
+            ao_hint(lines.data[i], hint, sizeof hint);
+            if (!unreachable && strcmp(hint, "jmp") != 0 && strcmp(hint, "ret") != 0 && strcmp(hint, "ud2") != 0) continue;
             AoInsn insn;
             bool parsed = ao_parse(lines.data[i], &insn);
             /* (an `align` pads for the label after it, reached by a jump) */
@@ -59352,6 +59370,8 @@ static char *asm_optimize(const char *text) {
     }
     /* Runs of blank lines become one. */
     size_t total = 1;
+    g_ao_kept = NULL;
+    free(a_done);
     for (size_t i = 0; i < lines.len; i++) total += strlen(lines.data[i]) + 1;
     char *out = (char *)xmalloc(total);
     size_t k = 0;

@@ -6,6 +6,16 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: a call in tail position is a jump in the builds not plain too (`--debug`,
+  `--profile`, the `--check-*` builds), as in l2c's; not under `--check-rstack`
+  (the return checks the return stack) or `--leak-check`. gdb's backtrace of a
+  recursion no longer shows one frame more than l2c's build.
+- l2s: a label of `ct-label-new` keeps l2c's number; where one of l2s's own
+  labels has the same name (l2s numbers its labels by its own count), that one
+  is written with a suffix, `L_begin_155_b`. A library or C-ABI build of a
+  program mixing the built-in and stdlib/control.sl's loops no longer fails with
+  a label defined twice (`--artifact shared --c-abi` of
+  tests/general/custom_control_structures.sl).
 - `--debug` and `--crash-handler` builds of l2c and l2s carry the frame table
   `--profile` builds had (now `__l2_frames`), and both compilers write it as DWARF call
   frame information in `.debug_frame` (not loaded: the program's code and memory are

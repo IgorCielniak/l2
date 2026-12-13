@@ -42,8 +42,7 @@ word d1 dup d2 2 * end noinline
 word rec dup 0 == if drop 5 d1 else 1 - rec 1 + end end noinline
 word main 3 rec puti cr 0 end
 """
-# (rec 0 jumps to d1, a tail call; l2s's --debug and --profile builds call
-# it, which leaves one more rec)
+# (rec 0 jumps to d1, a tail call, in every build of both compilers)
 DEEP_WORDS = ["leaf", "d3", "d2", "d1", "rec", "rec", "rec", "main", "_start"]
 
 # (-O3 keeps a, b in rbx and r14 across the calls: their values in d2's
@@ -223,8 +222,6 @@ class DebugFrameTests(unittest.TestCase):
                     out = gdb(exe, "run", "bt")
                     self.assertIn("SIGFPE", out)
                     words = backtrace(out, Words(exe))
-                    if words.count("rec") == 4:
-                        words.remove("rec")
                     self.assertEqual(words, DEEP_WORDS, out)
                     self.assertNotIn("Backtrace stopped", out)
                     # (without the CFI gdb's own unwinding does not get there)

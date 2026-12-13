@@ -23588,9 +23588,49 @@ end
 word label-new
     ct-tb-n @
     with a n s in
-        # (numbered as l2c's parser numbers its labels)
-        "L_" tb-append a @ n @ tb-append "_" tb-append pv-lab @ dup 1 + pv-lab swap ! tb-dec
+        "L_" tb-append a @ n @ tb-append "_" tb-append a @ n @ label-new-num tb-dec
         s @ tb-take
+    end
+end
+
+#label-new-num [*, addr | n] -> [* | num]
+# The number of a new label of that prefix: l2c's parser's (its count of
+# labels, as pv-lab keeps it).  l2s names its own labels L_KIND_ID, its
+# ids not l2c's numbers: one of the same name is written with a suffix
+# (label-renamed?), and its ids after go past the number.
+word label-new-num
+    pv-lab @ dup 1 + pv-lab swap !
+    with a n num in
+        num @ labels @ >= if
+            labels num @ 1 + !
+        else
+            num @ pv-lmc @ < if pv-lm @ num @ 8 * + @ 32 shr else 0 end
+            with k in
+                k @ 0 > k @ 13 < and if k @ pv-prefix a @ n @ s= else 0 end if
+                    lbl-ren lbl-ren-c lbl-ren-n @ pv-ensure
+                    lbl-ren @ lbl-ren-n @ 8 * + num @ !
+                    lbl-ren-n lbl-ren-n @ 1 + !
+                end
+            end
+        end
+        num @
+    end
+end
+
+#label-renamed? [* | id] -> [* | flag]
+# l2s's label of that id written L_KIND_ID_b: a label of compile-time
+# code's has its name L_KIND_ID.
+word label-renamed?
+    lbl-ren-n @ 0 == if drop 0 ret end
+    with id in
+        0
+        with i in
+            while i @ lbl-ren-n @ < do
+                lbl-ren @ i @ 8 * + @ id @ == if 1 ret end
+                i i @ 1 + !
+            end
+        end
+        0
     end
 end
 
@@ -35451,6 +35491,105 @@ word checks-enter
     end
 end
 
+#tl-eol [* | pos] -> [* | end]
+# The end of the output's line at pos: its newline, or the text's end.
+word tl-eol
+    begin
+        dup on @ >= if ret end
+        obuf @ over + c@ '\n' == if ret end
+        1 +
+    again
+end
+
+#tl-skip [* | pos] -> [* | pos']
+# Past the blanks at pos, on its line.
+word tl-skip
+    begin
+        dup on @ >= if ret end
+        obuf @ over + c@ dup ' ' == swap 9 == or not if ret end
+        1 +
+    again
+end
+
+#tl-label [*, from, addr | n] -> [* | pos]
+# Where the output's text from from has the line `NAME:` (the name at
+# addr): the start of the line after it, or -1.
+word tl-label
+    with from a n in
+        from @
+        begin
+            dup on @ >= if drop -1 ret end
+            dup tl-skip over tl-eol
+            with p e in
+                e @ p @ - n @ 1 + == if
+                    obuf @ p @ + n @ a @ n @ s= obuf @ p @ + n @ + c@ ':' == and if
+                        drop e @ 1 + ret
+                    end
+                end
+                drop e @ 1 +
+            end
+        again
+    end
+end
+
+#tl-tail? [*, from | pos] -> [* | flag]
+# Whether the word's code from pos (a line's start; the word's text from
+# from) returns before it does anything: labels, %line lines and comments,
+# then its end or a ret, through jumps to its labels (as l2c's tail
+# position over the ops).
+word tl-tail?
+    0 with from pos hops in
+        begin
+            pos @ on @ >= if 1 ret end
+            pos @ tl-skip pos @ tl-eol
+            with p e in
+                e @ p @ - obuf @ p @ +
+                with n a in
+                    n @ 3 == if a @ 3 "ret" s= if 1 ret end end
+                    n @ 4 > if a @ 4 "jmp " s= else 0 end if
+                        hops @ 64 > if 0 ret end
+                        hops hops @ 1 + !
+                        from @ a @ 4 + n @ 4 - tl-label
+                        dup 0 < if drop 0 ret end
+                        pos swap !
+                    else
+                        n @ 0 == if 1 else a @ c@ dup '%' == swap ';' == or end
+                        n @ 0 > if a @ n @ + 1 - c@ ':' == or end
+                        not if 0 ret end
+                        pos e @ 1 + !
+                    end
+                end
+            end
+        again
+    end
+end
+
+#tail-jumps [* | from] -> [*]
+# A word's code in a build not plain (its text in the output from from,
+# written from its ops): a call of a word in tail position a jump, as
+# l2c's (a return that checks the return stack is no tail position; not
+# under --leak-check, whose report names the words on the way, nor
+# --annot).
+word tail-jumps
+    opt-leak @ opt-annot @ or if drop ret end
+    with from in
+        from @
+        with pos in
+            while pos @ on @ < do
+                pos @ tl-eol pos @ tl-skip
+                with e p in
+                    e @ p @ - 7 > if obuf @ p @ + 7 "call w_" s= else 0 end if
+                        from @ e @ 1 + tl-tail? if
+                            "jmp " drop obuf @ p @ + 4 copy-bytes
+                        end
+                    end
+                    pos e @ 1 + !
+                end
+            end
+        end
+    end
+end
+
 #checks-ret [*] -> [*]
 # A return from the word (with --check-rstack, its return stack checked).
 word checks-ret
@@ -35856,6 +35995,18 @@ inline :asm crash-rcap { lea rax, [rel l2s_vars + 0x40e0]
     sub r12, 8
     mov [r12], rax
 } ;      # its cells
+inline :asm lbl-ren { lea rax, [rel l2s_vars + 0x40e8]
+    sub r12, 8
+    mov [r12], rax
+} ;        # l2s's label ids written with a suffix
+inline :asm lbl-ren-n { lea rax, [rel l2s_vars + 0x40f0]
+    sub r12, 8
+    mov [r12], rax
+} ;      # (label-renamed?): how many, the room
+inline :asm lbl-ren-c { lea rax, [rel l2s_vars + 0x40f8]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 #crash-rpos! [*, entry | pos] -> [*]
 # The definition's register body's label at pos (--crash-handler: the
@@ -51930,7 +52081,7 @@ word rc-lname
                 ret
             end
             32 shr
-            dup if "L_" type pv-prefix type "_" type put-dec ret end
+            dup if "L_" type pv-prefix type "_" type dup put-dec label-renamed? if "_b" type end ret end
             drop
         end
     end
@@ -52316,7 +52467,9 @@ word rc-assemble-at
                     code prev @ + s @ @ prev @ - put-bytes
                     s @ 16 + @ dup 88 + @ 0 >= if
                         blocks @ if dup on @ dce-block-begin end
-                        rc-slot
+                        on @ swap rc-slot
+                        # (a plain build's tail calls are the optimizer's)
+                        rc-plain? if drop else tail-jumps end
                         blocks @ if dce-block-end end
                     else
                         drop
@@ -61257,7 +61410,11 @@ word tb-lname
                 ret
             end
             32 shr
-            dup if "L_" tb-append pv-prefix tb-append "_" tb-append tb-dec ret end
+            dup if
+                "L_" tb-append pv-prefix tb-append "_" tb-append dup tb-dec
+                label-renamed? if "_b" tb-append end
+                ret
+            end
             drop
         end
     end

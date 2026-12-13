@@ -17645,10 +17645,14 @@ typedef struct {
      * known either) */
     int dyn_count;
     bool dynamic;
-    /* a `with` local's address is taken as a value: the locals in the
-     * frame's first slots, read and written through their addresses (kept
-     * over restarts); how many */
+    /* a `with` local's address is taken as a value: that local in the
+     * frame (its slot by its number: mem_local, below 256), read and written
+     * through its address; after a few such, every local (mem_all). Kept
+     * over restarts; mem_locals: some are; how many slots */
     bool mem_locals;
+    bool mem_all;
+    int nescaped;
+    uint64_t mem_local[4];
     int nframe_locals;
     Word **words;           /* the words the ops name (an op that names none: NULL), looked up once */
     IntVec lists;           /* list literals open: the stack's depth at `[` and its block, in pairs */
@@ -17656,12 +17660,15 @@ typedef struct {
 
 static void ir_fail(IrBuilder *b, char *why);
 
-/* A local's address taken as a value (why: what with): the word again,
- * its locals in memory. */
-static void ir_local_escapes(IrBuilder *b, char *why) {
-    if (!b->mem_locals) {
+/* A local's address taken as a value (v: the local; why: what with): the
+ * word again, that local in memory (after 8, all of them). */
+static void ir_local_escapes(IrBuilder *b, int v, char *why) {
+    int k = -2 - v;
+    if (!b->mem_all) {
         free(why);
         b->mem_locals = true;
+        if (k < 0 || k >= 256 || ++b->nescaped > 8) b->mem_all = true;
+        else b->mem_local[k >> 6] |= (uint64_t)1 << (k & 63);
         b->restart = true;
         return;
     }
@@ -18012,7 +18019,7 @@ static void ir_link(IrBuilder *b, int which, int blk) {
         for (int i = 0; i < n; i++) {
             int v = b->st.vals.data[i];
             if (IR_IS_LOCAL(v)) {
-                ir_local_escapes(b, str_dup("a local's address where code joins"));
+                ir_local_escapes(b, v, str_dup("a local's address where code joins"));
                 break;
             }
             ir_insn(b, IRK_PUT, v, -1, base - 1 - i);
@@ -18086,7 +18093,7 @@ static void ir_ret(IrBuilder *b) {
         int m = (int)b->st.rvals.len;
         for (int i = 0; i < m; i++) {
             if (IR_IS_LOCAL(b->st.rvals.data[i])) {
-                ir_local_escapes(b, str_dup("leaves a local's address on the return stack"));
+                ir_local_escapes(b, b->st.rvals.data[i], str_dup("leaves a local's address on the return stack"));
                 return;
             }
             ir_insn(b, IRK_RPUT, b->st.rvals.data[i], -1, -(i + 1));
@@ -18127,7 +18134,7 @@ static void ir_ret(IrBuilder *b) {
     }
     for (size_t i = 0; i < b->st.vals.len; i++) {
         if (IR_IS_LOCAL(b->st.vals.data[i])) {
-            ir_local_escapes(b, str_dup("returns a local's address"));
+            ir_local_escapes(b, b->st.vals.data[i], str_dup("returns a local's address"));
             return;
         }
         VEC_PUSH(&cur->ret_vals, b->st.vals.data[i]);
@@ -18506,7 +18513,7 @@ static int ir_compare(IrBuilder *b, int cc, int x, int y) {
 static int ir_pop_value(IrBuilder *b) {
     int v = ir_pop(b);
     if (IR_IS_LOCAL(v)) {
-        ir_local_escapes(b, str_dup("a local's address used as a value"));
+        ir_local_escapes(b, v, str_dup("a local's address used as a value"));
         return ir_const(b, 0);
     }
     return v;
@@ -18522,7 +18529,7 @@ static void ir_rcall(IrBuilder *b, Word *word, IrRegWord *rw) {
     for (int i = 0; i < rw->in; i++) {
         int v = ir_pop(b);
         if (IR_IS_LOCAL(v)) {
-            ir_local_escapes(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, v, str_dup("a local's address passed to a call"));
             return;
         }
         args[i] = v;     /* args[0]: the top */
@@ -18626,7 +18633,7 @@ static void ir_rasm(IrBuilder *b, IrAsmRegs *ra, int in, int out) {
     for (int i = 0; i < in; i++) {
         int v = ir_pop(b);
         if (IR_IS_LOCAL(v)) {
-            ir_local_escapes(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, v, str_dup("a local's address passed to a call"));
             return;
         }
         vals[i] = v;    /* vals[0]: the top */
@@ -18858,14 +18865,14 @@ static void ir_jump_word(IrBuilder *b) {
     }
     int addr = ir_pop_value(b);
     if (IR_IS_LOCAL(addr)) {
-        ir_local_escapes(b, str_dup("jumps to a local's address"));
+        ir_local_escapes(b, addr, str_dup("jumps to a local's address"));
         return;
     }
     int n = (int)b->st.vals.len, base = b->st.base, m = (int)b->st.rvals.len;
     for (int i = 0; i < n; i++) {
         int v = b->st.vals.data[i];
         if (IR_IS_LOCAL(v)) {
-            ir_local_escapes(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, v, str_dup("a local's address passed to a call"));
             return;
         }
         IrValue *cell = &b->values.data[v];
@@ -18962,7 +18969,7 @@ static void ir_call(IrBuilder *b, Word *word) {
         for (int i = keep; i < n; i++) {
             int v = b->st.vals.data[i];
             if (IR_IS_LOCAL(v)) {
-                ir_local_escapes(b, str_dup("a local's address passed to a call"));
+                ir_local_escapes(b, v, str_dup("a local's address passed to a call"));
                 return;
             }
             IrValue *cell = &b->values.data[v];
@@ -18984,7 +18991,7 @@ static void ir_call(IrBuilder *b, Word *word) {
     for (int i = 0; i < n; i++) {
         int v = b->st.vals.data[i];
         if (IR_IS_LOCAL(v)) {
-            ir_local_escapes(b, str_dup("a local's address passed to a call"));
+            ir_local_escapes(b, v, str_dup("a local's address passed to a call"));
             return;
         }
         IrValue *cell = &b->values.data[v];
@@ -19060,7 +19067,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             return;
         }
         int k = start + word->with_b;
-        if (b->mem_locals) {
+        if (b->mem_all || (k < 256 && (b->mem_local[k >> 6] >> (k & 63)) & 1)) {
             if (k >= b->nframe_locals) b->nframe_locals = k + 1;
             ir_push(b, ir_insn(b, IRK_FRAME, -1, -1, k));
             return;
@@ -19237,7 +19244,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             if (IR_IS_LOCAL(addr)) {
                 int k = -2 - addr;
                 if (op == SCO_CFETCH) {
-                    ir_local_escapes(b, str_dup("a byte of a local"));
+                    ir_local_escapes(b, addr, str_dup("a byte of a local"));
                     return;
                 }
                 int v = b->st.locals.data[k];
@@ -19251,7 +19258,7 @@ static void ir_word(IrBuilder *b, Word *word) {
             int value = ir_pop_value(b), addr = ir_pop(b);
             if (IR_IS_LOCAL(addr)) {
                 if (op == SCO_CSTORE) {
-                    ir_local_escapes(b, str_dup("a byte of a local"));
+                    ir_local_escapes(b, addr, str_dup("a byte of a local"));
                     return;
                 }
                 b->st.locals.data[-2 - addr] = value;
@@ -19335,7 +19342,7 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
     }
     if (!b->st.vals.len) ir_push(b, ir_pop(b));     /* the cell on top, as a value */
     if (IR_IS_LOCAL(b->st.vals.data[b->st.vals.len - 1])) {
-        ir_local_escapes(b, str_dup("a match on a local's address"));
+        ir_local_escapes(b, b->st.vals.data[b->st.vals.len - 1], str_dup("a match on a local's address"));
         return;
     }
     const char *miss = spec->default_label ? spec->default_label : spec->end_label;
@@ -19398,7 +19405,7 @@ static void ir_match(IrBuilder *b, MatchSpec *spec) {
 static void ir_match_string(IrBuilder *b, MatchSpec *spec, RtMatchPlan *plan) {
     int len = ir_pop(b), addr = ir_pop(b);
     if (IR_IS_LOCAL(len) || IR_IS_LOCAL(addr)) {
-        ir_local_escapes(b, str_dup("a match on a local's address"));
+        ir_local_escapes(b, IR_IS_LOCAL(len) ? len : addr, str_dup("a match on a local's address"));
         return;
     }
     ir_push(b, addr);
@@ -23830,7 +23837,7 @@ typedef struct {
     int *slot_op;          /* an operation on a value kept across a call and the call's result: the value + 1 (read from its slot) */
     unsigned char *div_shift;  /* a division or remainder by 2^k: 1 of a value 0 or more (a shift or an and: rax,
                                   * rdx left alone), 2 of another (rdx left alone) */
-    int *no_reload;        /* a value kept across a call not read back after it (the call + 1): an operation reads its slot */
+    int *no_reload;        /* a call: the value kept across it not read back after it + 1 (an operation reads its slot) */
     bool *res_in_place;    /* a call's result left in rax for the operation reading it */
 } IrLower;
 
@@ -26090,7 +26097,7 @@ static void ir_find_slot_ops(IrLower *L) {
             if (blk->term == IRT_BRANCH && blk->cond == w) continue;
             if (!ir_dies_at(L, x, L->start[w])) continue;
             L->slot_op[w] = x + 1;
-            L->no_reload[x] = c + 1;
+            L->no_reload[c] = x + 1;     /* (by the call: x may be read so after other calls too) */
             L->res_in_place[y] = true;
         }
     }
@@ -26550,7 +26557,7 @@ static void ir_lower(IrLower *L) {
                 for (size_t j = 0; j < saved_list.len; j++) {
                     int u = saved_list.data[j];
                     if (ir_lives_across(L, u, pos) && (cm & (1 << L->loc[u])) && ir_read_before_reload(L, blk, i + 1, u)
-                        && L->no_reload[u] != v + 1)
+                        && L->no_reload[v] != u + 1)
                         ir_emitf(L, "    mov %s, [rsp + %d]", ir_regs[L->loc[u]], 8 * (L->saved[u] - 1));
                 }
             }

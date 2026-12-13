@@ -6,6 +6,13 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3 keeps in the frame only the `with` locals whose addresses a word passes on (to a
+  call, through a join, as a value), up to eight, not all of them once one is: the
+  others stay in registers. A fix for a miscompile this showed: an operation that reads
+  a value from its save slot after a call (`add rax, [rsp + n]`, the call's result in
+  rax) could have that value read back into rax over the result first, when the same
+  value was such an operand after another call too (the mark that it is not read back
+  was kept by the value, for one call only; now by the call).
 - libl2 (`build/libl2.a` and `build/libl2.so`, and the `libl2eval` links to them) is
   l2s's library by default: `make` and `tools/build_l2_lib.sh` build
   `selfhost/libl2s.sl` with `selfhost/l2s` (building that with l2c first when it is

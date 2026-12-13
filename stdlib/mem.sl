@@ -164,8 +164,9 @@ end
     mov rcx, [r12 + 8]     ; len
     mov rdi, [r12 + 16]    ; addr
     add r12, 24
-    ; under 256 bytes: cells of the byte repeated, the last one ending at
-    ; the end (rep stosb is slow to start); fewer than 8: bytes
+    ; under 256 bytes: cells of the byte repeated (rep stosb is slow to
+    ; start), four at a time from 32, the last ones ending at the end;
+    ; fewer than 8: bytes
     cmp rcx, 256
     jae .rep
     cmp rcx, 8
@@ -173,6 +174,23 @@ end
     movzx eax, al
     mov rdx, 0x0101010101010101
     imul rax, rdx
+    cmp rcx, 32
+    jb .small
+    lea rdx, [rdi + rcx - 32]
+.blocks:
+    mov [rdi], rax
+    mov [rdi + 8], rax
+    mov [rdi + 16], rax
+    mov [rdi + 24], rax
+    add rdi, 32
+    cmp rdi, rdx
+    jb .blocks
+    mov [rdx], rax
+    mov [rdx + 8], rax
+    mov [rdx + 16], rax
+    mov [rdx + 24], rax
+    jmp .done
+.small:
     lea rdx, [rdi + rcx - 8]
 .cells:
     mov [rdi], rax

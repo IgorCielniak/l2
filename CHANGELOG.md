@@ -22,8 +22,9 @@ numbers: a build is the commit it comes from, which both compilers print with
   instead of 1.5 GB and is about 0.3 s faster; the same output. The dominators'
   memo of nonzero parameters is made when first asked, not with each computation.
 - `memset_bytes` (and `memset`, `memzero`) fills under 256 bytes with cell stores
-  of the byte repeated instead of `rep stosb`, slow to start: about 1.8 times as fast
-  on fills of a few dozen bytes.
+  of the byte repeated, four at a time from 32 bytes, instead of `rep stosb`, slow
+  to start: about 1.8 times as fast on fills of a few dozen bytes, 1.25 times on
+  120 bytes, as fast from 176.
 - Faster -O3 compiles: a large word's IR values start with room for more of them per
   operation (up to sixteen: large words make up to a dozen), and grow to that room
   when made before it was known; a block's state, a copy of one and an edge's

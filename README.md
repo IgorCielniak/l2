@@ -83,7 +83,9 @@ Hello, World!
 ```
 
 Build the compiler once (`make` writes `build/l2c`, `build/libl2.a` and
-`build/libl2.so`), then compile and run:
+`build/libl2.so`; the library is built by the self-hosted compiler,
+`selfhost/l2s`, which `make` first builds with `l2c` when it is not there), then
+compile and run:
 
 ```bash
 make
@@ -1292,11 +1294,29 @@ python3 main.py --docs-html l2-docs.html
 
 ## L2 Runtime Library
 
-You can call L2 from C (and vice versa) via the L2 runtime library built from [main.c](main.c). The library exposes `eval`, `eval_env`, and `compile()` (runtime code compilation) — everything needed to embed L2 in a host program.
+You can call L2 from C (and vice versa) via the L2 runtime library, `libl2`. The library exposes `eval`, `eval_env`, and `compile()` (runtime code compilation) — everything needed to embed L2 in a host program.
+
+Two compilers build a library with this C API ([libs/l2.h](libs/l2.h)), and `libl2`
+is one of them:
+
+- by default, the self-hosted compiler's: [selfhost/libl2s.sl](selfhost/libl2s.sl),
+  l2s as a library, built by `selfhost/l2s` into `build/libl2s.a` and
+  `build/libl2s.so` (`bash tools/build_libl2s.sh`);
+- with `L2_LIB_FROM=main.c` (`make L2_LIB_FROM=main.c`, or the variable set for
+  `tools/build_l2_lib.sh`), main.c's: the C compiler of `l2c`, `build/libl2c.a` and
+  `build/libl2c.so`.
+
+`make` and `tools/build_l2_lib.sh` build both and copy the chosen one to
+`build/libl2.a` and `build/libl2.so` (and `make install` installs it).
+`python3 test.py` links the tests that use eval with l2s's library
+(`--libl2 l2c`: main.c's), and the tools' tests check main.c's with `l2c` and l2s's
+with `l2s` (`L2_TARGET=l2s`, see [tools/l2_target.py](tools/l2_target.py)). The
+Python compiler's `--ct-vm c` runs main.c's compiler from `build/libl2.so`, so it
+needs main.c's library there.
 
 For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it returns an explicit status and writes the full `int64_t` result through an output pointer. The legacy `l2_eval()` API returns `int` and can truncate results or make a valid `-1` indistinguishable from failure.
 
-The library has its own compiler (in C), which supports the compile-time language:
+main.c's library has its own compiler (in C), which supports the compile-time language:
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
 provenance, `cstruct`, `cimport` and custom frontends: the same language as the Python
@@ -1323,13 +1343,12 @@ program: its compile-time output goes to stderr, and its data starts as declared
 compile-time code left it. Eval'd code may itself call `eval`, `eval_env` or
 `eval_file`; each nesting level has its own context.
 
-The self-hosted compiler has a library with the same C API, `libl2s`
-(`bash tools/build_libl2s.sh` builds `build/libl2s.a` and `build/libl2s.so` from
-[selfhost/libl2s.sl](selfhost/libl2s.sl)): it compiles eval'd code with l2s and
-its optimizer into memory and runs it natively, and an L2 program built by l2s uses it through
-[stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-file`, `eval-ok?`, `compile-word`,
-`jit-asm`), l2s linking it in. `python3 test.py --libl2 l2s` runs the tests that
-use eval against it; see [selfhost/README.md](selfhost/README.md).
+The self-hosted compiler's library, `libl2s` (the default `libl2`), compiles eval'd
+code with l2s and its optimizer into memory and runs it natively, and an L2 program
+built by l2s uses it through [stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-file`,
+`eval-ok?`, `compile-word`, `jit-asm`), l2s linking it in. Its first eval costs more
+than main.c's (the session it makes compiles the stdlib), and the code it compiles
+runs much faster; see [selfhost/README.md](selfhost/README.md).
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
 
@@ -1339,7 +1358,9 @@ use eval against it; see [selfhost/README.md](selfhost/README.md).
 ./tools/build_l2_lib.sh
 ```
 
-Produces `build/libl2.a` (static) and `build/libl2.so` (dynamic).
+Produces `build/libl2.a` (static) and `build/libl2.so` (dynamic): l2s's library
+unless `L2_LIB_FROM=main.c` is set, with `build/libl2s.*`, main.c's `build/libl2c.*`
+and `build/l2c`. Without `selfhost/l2s`, it builds that with `l2c` first.
 
 The build script also fetches a prebuilt `libkeystone.so` from PyPI's
 `keystone-engine` wheel into `tools/vendor/` (via

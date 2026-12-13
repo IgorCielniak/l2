@@ -1,8 +1,10 @@
 """The compiler program and eval library the tools' tests check.
 
-By default they are main.c's: build/l2c, build/libl2.so and build/libl2.a.
-L2_TARGET=l2s makes them l2s's: selfhost/l2s, build/libl2s.so and
-build/libl2s.a (tools/build_libl2s.sh).  L2C, L2_LIB and L2_LIB_STATIC name
+By default they are main.c's: build/l2c, build/libl2c.so and build/libl2c.a
+(make or tools/build_l2_lib.sh).  L2_TARGET=l2s makes them l2s's:
+selfhost/l2s, build/libl2s.so and build/libl2s.a (tools/build_libl2s.sh).
+build/libl2.so and build/libl2.a are a copy of one of the libraries (l2s's
+unless built with L2_LIB_FROM=main.c).  L2C, L2_LIB and L2_LIB_STATIC name
 each one on its own, over L2_TARGET.
 
 A test whose build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the
@@ -25,7 +27,7 @@ if TARGET not in ("l2c", "l2s"):
     raise SystemExit(f"L2_TARGET must be l2c or l2s, not {TARGET!r}")
 
 _DEFAULTS = {
-    "l2c": ("build/l2c", "build/libl2.so", "build/libl2.a"),
+    "l2c": ("build/l2c", "build/libl2c.so", "build/libl2c.a"),
     "l2s": ("selfhost/l2s", "build/libl2s.so", "build/libl2s.a"),
 }[TARGET]
 

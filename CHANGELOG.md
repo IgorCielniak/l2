@@ -6,6 +6,29 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- libl2 (`build/libl2.a` and `build/libl2.so`, and the `libl2eval` links to them) is
+  l2s's library by default: `make` and `tools/build_l2_lib.sh` build
+  `selfhost/libl2s.sl` with `selfhost/l2s` (building that with l2c first when it is
+  missing) and copy it to `build/libl2.*`; `L2_LIB_FROM=main.c` makes it main.c's,
+  which both always build as `build/libl2c.a` and `build/libl2c.so`, and `make install`
+  installs the one chosen (`tools/build_libl2s.sh` takes `L2S_ROOT`, the tree eval'd
+  code imports the stdlib from). `test.py` links the tests that use eval with l2s's
+  library (`--libl2 l2c`: main.c's, built by make); `tools/l2test.sl` follows it, the
+  tools' tests check main.c's as `build/libl2c.*` with l2c, and the matrix runs l2c's
+  suite once more with main.c's. Every one of the 39 tests that use eval passes with
+  either library and each compiler (the Python compiler, l2c, l2s), in the plain,
+  `--ct-run-main`, `--script` and `--leak-check` modes. The Python compiler's
+  `--ct-vm c` needs main.c's library at `build/libl2.so`.
+- l2c's `--leak-check` leaves out the system calls of l2s's library linked into the
+  program (between its labels `l2s_lib_text_lo` and `_hi`), as l2s's does: its arenas,
+  kept for the process's life, were reported as leaks. The Python compiler's (which
+  counts every call of the executable's code) is given `libl2s.so` by `test.py`
+  instead. The leak report's names read an escape in a label only where the compiler
+  writes one (`h_region_add` was `h_region` and a byte 0xad), and `test.py` takes bytes
+  that are not UTF-8 in a compile's output.
+- `tools/test_eval_leaks.py` links the target's library (it linked `build/libl2.so`
+  whatever the target, so main.c's): l2s's keeps about 1.2 KB an eval (each eval's
+  words and records stay in the session), above its bound of 1 KB.
 - l2s's translated SSA code no longer copies a value or a table entry with `memmove`
   where it can write or test it in place, keeps the largest freed array of values for the
   next word instead of growing each from 8, and seeds a function's locals with literal

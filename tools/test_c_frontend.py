@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Custom frontends in main.c's compiler: the scenarios of
 tools/test_ct_frontend.py (the same toy frontend), run through eval_file.
-Needs build/libl2.so (tools/build_l2_lib.sh)."""
+Needs build/libl2c.so (make, or tools/build_l2_lib.sh)."""
 
 from __future__ import annotations
 

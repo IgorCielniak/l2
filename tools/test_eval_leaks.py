@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Repeated eval through libl2 does not grow the host's memory by more than
-a small bound per call (tools/l2_eval_leak.c, built against build/libl2.so).
+a small bound per call (tools/l2_eval_leak.c, built against the target's
+library: build/libl2c.so, or l2s's).
 Each eval kept about 4.4 KB before its tokens, top-level ops, their places
 and the import map were freed."""
 
@@ -27,7 +28,7 @@ class EvalLeakTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="l2-eval-leak-") as tmp:
             exe = Path(tmp) / "leak"
             build = subprocess.run(["cc", "-O1", "-o", str(exe), str(ROOT / "tools" / "l2_eval_leak.c"),
-                                    f"-L{LIB.parent}", "-ll2", f"-Wl,-rpath,{LIB.parent}", "-ldl"],
+                                    str(LIB), f"-Wl,-rpath,{LIB.parent}", "-ldl"],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             sizes = {}

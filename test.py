@@ -560,7 +560,6 @@ class TestRunner:
         self.main_py = self.root / "main.py"
         self.compiler = resolve_path(root, args.compiler) if getattr(args, "compiler", None) else None
         self.extra_flags = (getattr(args, "flags", "") or "").split()
-        self.l2_builder = self.root / "tools" / "build_l2_lib.sh"
         self.base_env = os.environ.copy()
         self._module_cache: Dict[str, bool] = {}
         self.run_example_patterns = list(args.run_example or [])
@@ -1078,6 +1077,10 @@ class TestRunner:
             # read) go to the build directory too.
             cmd.extend(["--temp-dir", str(case.build_dir)])
         for lib in case.config.libs:
+            # (libl2 named by its path is the library --libl2 chose, which
+            # comes with the use_l2 ones)
+            if case.config.use_l2 and lib in ("build/libl2.a", "build/libl2eval.a"):
+                continue
             cmd.extend(["-l", lib])
         for lib in (extra_libs or []):
             cmd.extend(["-l", lib])
@@ -1109,6 +1112,7 @@ class TestRunner:
             cwd=self.root,
             capture_output=True,
             text=True,
+            errors="replace",       # (a compile running the program passes on its bytes)
             env=self._env_for(case),
             **_stdin_kwargs(compile_input),
         )
@@ -1207,16 +1211,16 @@ class TestRunner:
     def _prepare_l2_libs(self, case: TestCase) -> List[str]:
         if self.args.libl2 == "l2s":
             return self._prepare_l2s_libs(case)
-        lib_path = (self.root / "build" / "libl2.a").resolve()
-        so_path = (self.root / "build" / "libl2.so").resolve()
-        main_c = (self.root / "main.c").resolve()
+        # main.c's library (libl2c.a), as the Makefile builds it
+        lib_path = (self.root / "build" / "libl2c.a").resolve()
+        so_path = (self.root / "build" / "libl2c.so").resolve()
 
         if not self._l2_ready:
             # (one runner at a time checks and builds them: runs side by side share build/)
             lib_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(lib_path.parent / "libl2.build-lock", "w") as lock:
+            with open(lib_path.parent / "libl2c.build-lock", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                self._build_l2_libs(case, lib_path, so_path, main_c)
+                self._build_l2c_libs(case)
             self._l2_ready = True
 
         if not lib_path.exists() or not so_path.exists():
@@ -1246,24 +1250,16 @@ class TestRunner:
                     if proc.returncode != 0:
                         raise RuntimeError("failed to build libl2s:\n" + self._format_process_output(proc))
             self._l2_ready = True
+        if self.compiler is None and self._leak_check_mode_for_case(case):
+            # (the Python compiler's leak check counts the system calls of
+            # all the executable's code, the library's arenas too when it is
+            # linked in; l2c and l2s leave out its code by its labels)
+            return [str(so_path), "c"]
         return [str(lib_path), "c"]
 
-    def _build_l2_libs(self, case: TestCase, lib_path: Path, so_path: Path, main_c: Path) -> None:
-        needs_build = not lib_path.exists() or not so_path.exists()
-        if not needs_build:
-            try:
-                main_mtime = main_c.stat().st_mtime_ns
-                needs_build = (
-                    lib_path.stat().st_mtime_ns < main_mtime
-                    or so_path.stat().st_mtime_ns < main_mtime
-                )
-            except OSError:
-                needs_build = True
-        if not needs_build:
-            return
-        if not self.l2_builder.exists():
-            raise RuntimeError(f"missing l2 builder script: {self.l2_builder}")
-        cmd = ["bash", str(self.l2_builder)]
+    def _build_l2c_libs(self, case: TestCase) -> None:
+        """main.c's library, made again by make when main.c is newer."""
+        cmd = ["make", "-s", "build/libl2c.a", "build/libl2c.so"]
         if self.args.verbose:
             print(f"{format_status('CMD', 'blue')} {quote_cmd(cmd)}")
         proc = subprocess.run(
@@ -1720,9 +1716,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--flags", default="",
                         help="compiler flags for every test (one string, e.g. \"-O3\"); the tests' asm checks "
                              "are then skipped")
-    parser.add_argument("--libl2", choices=["l2c", "l2s"], default="l2c",
-                        help="the eval library the use_l2 tests link: l2c's libl2 (main.c, the default) or l2s's "
-                             "libl2s (selfhost/libl2s.sl, built by tools/build_libl2s.sh)")
+    parser.add_argument("--libl2", choices=["l2c", "l2s"], default="l2s",
+                        help="the eval library the use_l2 tests link: l2s's (selfhost/libl2s.sl, built by "
+                             "tools/build_libl2s.sh into build/libl2s.a; the default, as libl2's) or l2c's (main.c, "
+                             "built by make into build/libl2c.a)")
     parser.add_argument("-v", "--verbose", action="store_true", help="show compiler/runtime commands")
     return parser.parse_args(argv)
 

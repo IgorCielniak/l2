@@ -8,6 +8,7 @@ call or syscall make the build uncacheable)."""
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import subprocess
@@ -78,8 +79,13 @@ class CtToolTests(unittest.TestCase):
         self.assertEqual(len({tuple(r) for r in reports}), 1)
 
     def test_ct_vm_c(self) -> None:
-        if not (ROOT / "build" / "libl2.so").exists():
+        # (main.py --ct-vm c runs the compile in build/libl2.so, main.c's
+        # compiler: built with L2_LIB_FROM=main.c, not l2s's library)
+        lib = ROOT / "build" / "libl2.so"
+        if not lib.exists():
             self.skipTest("no build/libl2.so")
+        if not hasattr(ctypes.CDLL(str(lib)), "l2_cli"):
+            self.skipTest("build/libl2.so is l2s's (L2_LIB_FROM=main.c makes it main.c's)")
         src = self.write("heavy.sl", "import stdlib.sl\nword heavy 0 200000 for 1 + end end immediate compile-only\n"
                                      "word main heavy puti cr 0 end\n")
         python = [sys.executable, str(ROOT / "main.py"), "--no-daemon"]

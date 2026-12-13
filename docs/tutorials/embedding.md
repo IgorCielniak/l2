@@ -1,15 +1,23 @@
 # Embedding L2: libl2 from C and Python
 
-`libl2` is the C compiler of `main.c` as a library: a program in C, Python or L2
-itself can compile and run L2 source while it runs. This tutorial shows the C API
-of [libs/l2.h](../../libs/l2.h), the Python bindings in
+`libl2` is an L2 compiler as a library: a program in C, Python or L2 itself can
+compile and run L2 source while it runs. Two compilers build it with the same C
+API: the self-hosted compiler (`selfhost/libl2s.sl`, l2s as a library: the
+default, [below](#l2ss-library-libl2s)) and the C compiler of `main.c`
+(`L2_LIB_FROM=main.c`). This tutorial shows the C API of
+[libs/l2.h](../../libs/l2.h), the Python bindings in
 [libs/l2.py](../../libs/l2.py), and eval from an L2 program.
 
 ## Building and linking
 
 ```bash
 bash tools/build_l2_lib.sh      # build/libl2.so, build/libl2.a (and build/l2c)
+L2_LIB_FROM=main.c bash tools/build_l2_lib.sh   # the same, libl2 main.c's
 ```
+
+Both libraries are built either way, l2s's as `build/libl2s.*` and main.c's as
+`build/libl2c.*`; `build/libl2.*` is a copy of the chosen one (`make` and
+`make L2_LIB_FROM=main.c` do the same).
 
 A C host includes `libs/l2.h` and links `build/libl2.so`:
 
@@ -259,15 +267,16 @@ whether keystone could be loaded.
 ## l2s's library: libl2s
 
 The self-hosted compiler has a library of its own, `selfhost/libl2s.sl`, with the
-same C API (`libs/l2.h`, and so `libs/l2.py` with `L2_LIB=build/libl2s.so`):
+same C API (`libs/l2.h`, and so `libs/l2.py`); it is the default `libl2`, and
+`build/libl2s.so` is the same library under its own name:
 
 ```bash
 bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfhost/l2s
 ```
 
 It compiles eval'd text with l2s itself into memory and runs it as native code,
-so a loop in eval'd code runs as fast as a compiled program's (libl2 runs it in its
-compile-time VM); the first eval starts the session (about 30 ms: the stdlib is
+so a loop in eval'd code runs as fast as a compiled program's (main.c's library
+runs it in its compile-time VM); the first eval starts the session (about 30 ms: the stdlib is
 compiled), and each eval after it costs some tens of microseconds. Eval'd code
 goes through l2s's optimizer (folding, inlining small words, an earlier eval's
 too, tail jumps, the asm pass), and the library has only the words its entry

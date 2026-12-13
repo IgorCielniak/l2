@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# Build the L2 runtime library (libl2.{a,so}).
+# Build l2c and the L2 runtime library (libl2.{a,so}).
+#
+# libl2 is l2s's library by default: selfhost/libl2s.sl, built by
+# tools/build_libl2s.sh into build/libl2s.{a,so} and copied to
+# build/libl2.{a,so}.  L2_LIB_FROM=main.c makes it main.c's instead.  Both
+# are there either way: main.c's library is always built, as
+# build/libl2c.{a,so}, with l2c (main.c's compiler as a program).  Without
+# selfhost/l2s, l2c builds it from selfhost/l2s.sl first.
 #
 # Historical name: this script was previously called build_l2eval_lib.sh
 # and produced libl2eval.{a,so}.  The library has since been renamed to
@@ -11,6 +18,12 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 VENDOR_DIR="${ROOT_DIR}/tools/vendor"
+
+LIB_FROM="${L2_LIB_FROM:-l2s}"
+if [[ "${LIB_FROM}" != "l2s" && "${LIB_FROM}" != "main.c" ]]; then
+    echo "[error] L2_LIB_FROM must be l2s or main.c, not '${LIB_FROM}'" >&2
+    exit 1
+fi
 
 mkdir -p "${BUILD_DIR}"
 
@@ -27,15 +40,15 @@ fi
 # Static archive: no L2_AS_LIBRARY define, so consumers linking the
 # archive get the scalar-returning `l2_eval` for legacy behavior.
 cc -O2 -DL2_SOURCE_ROOT=\"${ROOT_DIR}\" -c "${ROOT_DIR}/main.c" -o "${BUILD_DIR}/l2_static.o"
-rm -f "${BUILD_DIR}/libl2.a"
-ar rcs "${BUILD_DIR}/libl2.a" "${BUILD_DIR}/l2_static.o"
+rm -f "${BUILD_DIR}/libl2c.a"
+ar rcs "${BUILD_DIR}/libl2c.a" "${BUILD_DIR}/l2_static.o"
 
 # Shared object: L2_AS_LIBRARY defined so `eval` uses the stack-returning
 # ABI intended for hosted runtimes.  Link against libdl for the runtime
 # keystone-JIT loader (dlopen/dlsym); on glibc >= 2.34 this is a no-op
 # but keeping it explicit makes the build portable.
 cc -O2 -fPIC -DL2_AS_LIBRARY -DL2_SOURCE_ROOT=\"${ROOT_DIR}\" -c "${ROOT_DIR}/main.c" -o "${BUILD_DIR}/l2_shared.o"
-cc -shared -o "${BUILD_DIR}/libl2.so" "${BUILD_DIR}/l2_shared.o" -ldl
+cc -shared -o "${BUILD_DIR}/libl2c.so" "${BUILD_DIR}/l2_shared.o" -ldl
 
 # main.c's compiler as a program (tools/c_compile_parity.py compares what it
 # builds with the Python compiler's programs), with keystone linked in when
@@ -47,6 +60,23 @@ if [[ -f "${VENDOR_DIR}/libkeystone.a" ]]; then
              "${VENDOR_DIR}/libkeystone.a" -lstdc++)
 fi
 cc -O2 -rdynamic -o "${BUILD_DIR}/l2c" "${ROOT_DIR}/tools/l2c_main.c" "${BUILD_DIR}/l2_shared.o" "${KS_LINK[@]}" -ldl -lm
+
+# libl2 itself: l2s's library (built by l2s, which l2c builds when there
+# is none), or main.c's.
+if [[ "${LIB_FROM}" == "l2s" ]]; then
+    if [[ ! -x "${ROOT_DIR}/selfhost/l2s" ]]; then
+        echo "[info] building selfhost/l2s with l2c"
+        "${BUILD_DIR}/l2c" "${ROOT_DIR}/selfhost/l2s.sl" -O3 -o "${ROOT_DIR}/selfhost/l2s"
+    fi
+    bash "${ROOT_DIR}/tools/build_libl2s.sh"
+    lib_from=libl2s
+else
+    lib_from=libl2c
+fi
+for ext in a so; do
+    cp -f "${BUILD_DIR}/${lib_from}.${ext}" "${BUILD_DIR}/libl2.${ext}.tmp"
+    mv -f "${BUILD_DIR}/libl2.${ext}.tmp" "${BUILD_DIR}/libl2.${ext}"
+done
 
 # Backwards-compat symlinks so consumers that still reference libl2eval
 # continue to link successfully.
@@ -63,7 +93,7 @@ if [[ -f "${VENDOR_DIR}/libkeystone.so" ]]; then
     echo "[info] vendored ${BUILD_DIR}/libkeystone.so"
 fi
 
-echo "[info] wrote ${BUILD_DIR}/libl2.a"
-echo "[info] wrote ${BUILD_DIR}/libl2.so"
+echo "[info] wrote ${BUILD_DIR}/libl2c.a, ${BUILD_DIR}/libl2c.so (main.c's)"
 echo "[info] wrote ${BUILD_DIR}/l2c"
+echo "[info] wrote ${BUILD_DIR}/libl2.a, ${BUILD_DIR}/libl2.so (${LIB_FROM}'s)"
 echo "[info] compat symlinks: libl2eval.a, libl2eval.so"

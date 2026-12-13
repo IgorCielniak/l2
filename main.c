@@ -57877,7 +57877,19 @@ static void lk_fd_close_range(LkFds *f, int64_t first, int64_t last, int64_t res
     f->inherited_len = k;
 }
 
-/* A word's name from its assembly label (sanitize_label, reversed). */
+/* The byte of an escape _xx (lowercase hex digits) at p, or -1. */
+static int lk_escape_byte(const char *p) {
+    if (p[0] != '_' || !isxdigit((unsigned char)p[1]) || !isxdigit((unsigned char)p[2])
+        || isupper((unsigned char)p[1]) || isupper((unsigned char)p[2])) return -1;
+    char hex[3] = {p[1], p[2], 0};
+    return (int)strtol(hex, NULL, 16);
+}
+
+/* A word's name from its assembly label (sanitize_label, reversed).  An
+ * escape is read as one only where sanitize_label would have written it:
+ * a byte not a letter, digit or _, and a byte above 0x7f only in the
+ * escapes of a whole UTF-8 character (the name h_region_add is not
+ * h_region and the byte 0xad). */
 static char *lk_demangle(const char *label) {
     if (strncmp(label, "w_", 2) != 0) return str_dup(label);
     const char *body = label + 2;
@@ -57885,15 +57897,22 @@ static char *lk_demangle(const char *label) {
     char *out = (char *)xmalloc(strlen(body) + 1);
     size_t k = 0;
     for (const char *p = body; *p;) {
-        if (p[0] == '_' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])
-            && !isupper((unsigned char)p[1]) && !isupper((unsigned char)p[2])) {
-            char hex[3] = {p[1], p[2], 0};
-            int c = (int)strtol(hex, NULL, 16);
-            if (!(isalnum(c) || c == 0x5f)) {
-                out[k++] = (char)c;
-                p += 3;
-                continue;
-            }
+        int c = lk_escape_byte(p);
+        if (c >= 0 && c < 0x80 && !(isalnum(c) || c == 0x5f)) {
+            out[k++] = (char)c;
+            p += 3;
+            continue;
+        }
+        int more = c >= 0xc2 && c <= 0xdf ? 1 : c >= 0xe0 && c <= 0xef ? 2 : c >= 0xf0 && c <= 0xf4 ? 3 : 0;
+        bool whole = more > 0;
+        for (int i = 1; whole && i <= more; i++) {
+            int next = lk_escape_byte(p + 3 * i);
+            whole = next >= 0x80 && next <= 0xbf;
+        }
+        if (whole) {
+            for (int i = 0; i <= more; i++) out[k++] = (char)lk_escape_byte(p + 3 * i);
+            p += 3 * (more + 1);
+            continue;
         }
         out[k++] = *p++;
     }
@@ -58182,6 +58201,60 @@ static bool lk_elf_code_range(const char *path, uint64_t *lo_out, uint64_t *hi_o
     return true;
 }
 
+/* [l2s_lib_text_lo, l2s_lib_text_hi) of a non-PIE executable's symbol
+ * table: the code of l2s's eval library (libl2s.a) linked into it, whose
+ * system calls are the library's, not the program's (as libl2's are
+ * libc's); false when it has no such labels. */
+static bool lk_elf_lib_range(const char *path, uint64_t *lo_out, uint64_t *hi_out) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return false;
+    unsigned char header[64];
+    uint16_t e_type = 0, shentsize = 0, shnum = 0;
+    uint64_t shoff = 0, lo = 0, hi = 0;
+    if (fread(header, 1, 64, fp) == 64 && memcmp(header, "\177ELF", 4) == 0 && header[4] == 2) {
+        memcpy(&e_type, header + 16, 2);
+        memcpy(&shoff, header + 40, 8);
+        memcpy(&shentsize, header + 58, 2);
+        memcpy(&shnum, header + 60, 2);
+    }
+    for (uint16_t i = 0; e_type == 2 && shentsize >= 64 && i < shnum && !(lo && hi); i++) {
+        unsigned char sh[64], str_sh[64];
+        if (fseek(fp, (long)(shoff + (uint64_t)i * shentsize), SEEK_SET) != 0 || fread(sh, 1, 64, fp) != 64) break;
+        uint32_t type, link;
+        uint64_t off, size, entsize, str_off, str_size;
+        memcpy(&type, sh + 4, 4);
+        memcpy(&off, sh + 24, 8);
+        memcpy(&size, sh + 32, 8);
+        memcpy(&link, sh + 40, 4);
+        memcpy(&entsize, sh + 56, 8);
+        if (type != 2 || entsize < 24 || link >= shnum) continue;     /* SHT_SYMTAB */
+        if (fseek(fp, (long)(shoff + (uint64_t)link * shentsize), SEEK_SET) != 0 || fread(str_sh, 1, 64, fp) != 64) break;
+        memcpy(&str_off, str_sh + 24, 8);
+        memcpy(&str_size, str_sh + 32, 8);
+        unsigned char *syms = (unsigned char *)xmalloc(size ? size : 1);
+        char *strs = (char *)xmalloc(str_size + 1);
+        bool read_ok = fseek(fp, (long)off, SEEK_SET) == 0 && fread(syms, 1, size, fp) == size
+                       && fseek(fp, (long)str_off, SEEK_SET) == 0 && fread(strs, 1, str_size, fp) == str_size;
+        strs[str_size] = 0;
+        for (uint64_t k = 0; read_ok && k < size / entsize; k++) {
+            uint32_t name;
+            uint64_t value;
+            memcpy(&name, syms + k * entsize, 4);
+            memcpy(&value, syms + k * entsize + 8, 8);
+            if (name >= str_size) continue;
+            if (strcmp(strs + name, "l2s_lib_text_lo") == 0) lo = value;
+            else if (strcmp(strs + name, "l2s_lib_text_hi") == 0) hi = value;
+        }
+        free(syms);
+        free(strs);
+    }
+    fclose(fp);
+    if (!lo || hi <= lo) return false;
+    *lo_out = lo;
+    *hi_out = hi;
+    return true;
+}
+
 static const struct { int nr; const char *name; } lk_fd_openers[] = {
     {2, "open"}, {257, "openat"}, {437, "openat2"}, {85, "creat"}, {41, "socket"}, {43, "accept"},
     {288, "accept4"}, {32, "dup"}, {213, "epoll_create"}, {291, "epoll_create1"}, {284, "eventfd"},
@@ -58253,6 +58326,8 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
     if (!exe) return -1;
     uint64_t lo = 0, hi = 0;
     bool have_range = lk_elf_code_range(exe, &lo, &hi);
+    uint64_t lib_lo = 0, lib_hi = 0;
+    lk_elf_lib_range(exe, &lib_lo, &lib_hi);
     unsigned short prog_len = 0;
     struct sock_filter *prog = lk_seccomp_filter(have_range, lo, hi, &prog_len);
     fflush(stdout);
@@ -58285,7 +58360,8 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
     if (filtered) options |= PTRACE_O_TRACESECCOMP | PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE;
     ptrace(PTRACE_SETOPTIONS, pid, NULL, (void *)options);
 
-    /* The executable's code: only system calls made from it are the program's. */
+    /* The executable's code: only system calls made from it are the program's
+     * (not from an eval library's code in it: lib_lo, lib_hi). */
     uint64_t (*ranges)[3] = NULL;
     size_t range_len = 0;
     char *maps_path = str_printf("/proc/%d/maps", (int)pid);
@@ -58330,7 +58406,8 @@ static int lk_run(const char *exe_in, char *const argv[], StrMap *label_names, b
     memset(&maps_ledger, 0, sizeof maps_ledger);
 
 #define LK_OWN(rip) ({ bool own_ = false; \
-        for (size_t r_ = 0; r_ < range_len && !own_; r_++) own_ = ranges[r_][0] <= (rip) && (rip) <= ranges[r_][1]; \
+        if (!((rip) >= lib_lo && (rip) < lib_hi)) \
+            for (size_t r_ = 0; r_ < range_len && !own_; r_++) own_ = ranges[r_][0] <= (rip) && (rip) <= ranges[r_][1]; \
         own_; })
 
     struct user_regs_struct regs;

@@ -2269,12 +2269,13 @@ word find-cc
 end
 
 #native-libs [* | c] -> [*, libs | ok]
-# Builds the case's C fixture (NAME.c next to it) or names libl2: the
-# libraries to link; ok 0 when that failed (the note says why).
+# Builds the case's C fixture (NAME.c next to it) or names libl2 (l2s's,
+# build/libl2s.a, as test.py links it): the libraries to link; ok 0 when
+# that failed (the note says why).
 word native-libs
     with c in
         c @ Case.usel2@ if
-            g_root @ g_rootn @ "build/libl2.a" join-path
+            g_root @ g_rootn @ "build/libl2s.a" join-path
             2dup exists not if
                 "l2 library missing after build: " 2swap s+ 0 -1 check 0 0 ret
             end
@@ -2890,27 +2891,38 @@ end
 global g_l2_failure         # why libl2 could not be built, or 0
 global g_l2_failuren
 
+#l2s-newest [*] -> [* | seconds]
+# The time of the latest change of l2s or of a source of its library
+# (a missing one counts for nothing).
+word l2s-newest
+    -1
+    g_root @ g_rootn @ "selfhost/l2s" join-path sdup file_mtime max
+    g_root @ g_rootn @ "selfhost/l2s.sl" join-path sdup file_mtime max
+    g_root @ g_rootn @ "selfhost/libl2s.sl" join-path sdup file_mtime max
+    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" join-path sdup file_mtime max
+    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" join-path sdup file_mtime max
+end
+
 #ensure-libl2 [* | cases] -> [*]
-# Builds build/libl2.a and build/libl2.so when a selected case needs them
-# and they are missing or older than main.c (tools/build_l2_lib.sh, under
-# build/libl2.lock as test.py takes it).
+# Builds build/libl2s.a and build/libl2s.so (l2s's library, libl2's by
+# default) when a selected case needs them and they are missing or older
+# than l2s or its sources (tools/build_libl2s.sh, under
+# build/libl2s.build-lock as test.py takes it).
 word ensure-libl2
     with cs in
         0 cs @ arr_len for cs @ cs @ arr_len r@ - dyn_arr_get Case.usel2@ or end
         not if ret end
-        g_root @ g_rootn @ "build/libl2.a" join-path g_root @ g_rootn @ "build/libl2.so" join-path
-        g_root @ g_rootn @ "main.c" join-path
-        with a an so son mc mcn in
+        g_root @ g_rootn @ "build/libl2s.a" join-path g_root @ g_rootn @ "build/libl2s.so" join-path
+        with a an so son in
             g_root @ g_rootn @ "build" join-path sdup mkdir_p drop
-            g_root @ g_rootn @ "build/libl2.lock" join-path sdup drop 0x80241 420 syscall.open
+            g_root @ g_rootn @ "build/libl2s.build-lock" join-path sdup drop 0x80241 420 syscall.open
             dup 0 >= if dup 2 syscall.flock drop end
             with lk in
                 a @ an @ exists so @ son @ exists and if
-                    a @ an @ sdup file_mtime mc @ mcn @ sdup file_mtime >=
-                    so @ son @ sdup file_mtime mc @ mcn @ sdup file_mtime >= and
+                    a @ an @ sdup file_mtime so @ son @ sdup file_mtime min l2s-newest >=
                 else 0 end
                 not if
-                    strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_l2_lib.sh" join-path strlist_push
+                    strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" join-path strlist_push
                     g_base_env @ 0 -1 -1 run
                     dup Proc.code@ if
                         format-proc "failed to build l2 library:\n" 2swap s+

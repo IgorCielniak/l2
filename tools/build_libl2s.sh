@@ -3,15 +3,18 @@
 # (-l build/libl2s.a, or stdlib/eval.sl's words) and build/libl2s.so for C
 # and Python hosts, with the C API of libs/l2.h.  L2S names the l2s to
 # build them with (selfhost/l2s by default), L2S_OUT the directory they are
-# written to (build/ by default).
+# written to (build/ by default), L2S_ROOT the L2 tree eval'd code imports
+# the stdlib from (this checkout by default; make install gives its share
+# directory).
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 l2s=${L2S:-$root/selfhost/l2s}
 out=${L2S_OUT:-$root/build}
+tree=${L2S_ROOT:-$root}
 gen=$out/libl2s
 mkdir -p "$gen"
 # (the tree eval'd code imports the stdlib from, unless L2_ROOT names one)
-printf 'word l2s-root-dir "%s/" end\n' "$root" > "$gen/l2s_root.sl"
+printf 'word l2s-root-dir "%s/" end\n' "$tree" > "$gen/l2s_root.sl"
 # (l2s's diagnostics on stderr, but for the notes that the stdlib's exit is
 # below the library's own, which libl2s.sl defines to end an eval, not l2s,
 # and that l2s's env-value and envp are below the library's, which a C

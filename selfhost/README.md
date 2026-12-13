@@ -302,8 +302,10 @@ a child process (natively, or at compile time when it uses compile-time words).
 An L2 program built by l2s imports `stdlib/eval.sl` (`eval`, `eval-file`,
 `eval-ok?`, `compile-word`, `jit-asm`: `( a n -- results... flag )` and the like)
 and l2s links `build/libl2s.a` beside its own directory into it (`L2S_LIB` names
-another). `python3 test.py --compiler selfhost/l2s --libl2 l2s` runs the tests
-that use eval against it (all 38 pass), with and without `--ct-run-main`.
+another). It is the default `libl2` too: `make` and `tools/build_l2_lib.sh`
+copy it to `build/libl2.a` and `build/libl2.so` (unless `L2_LIB_FROM=main.c`),
+and `python3 test.py` links the tests that use eval with it, with each compiler
+(`--libl2 l2c` links main.c's instead).
 
 Eval'd code goes through l2s's optimizer as a program's does: each eval's
 definitions and top-level code, once the text is read, get the op passes

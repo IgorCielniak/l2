@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The test suite's programs run through eval (main.c's compiler) print what
 the compiled programs print, apart from the differences
-tools/eval_parity.py lists with their reasons.  Needs build/libl2.so
-(tools/build_l2_lib.sh)."""
+tools/eval_parity.py lists with their reasons.  Needs build/libl2c.so
+(make, or tools/build_l2_lib.sh)."""
 
 from __future__ import annotations
 

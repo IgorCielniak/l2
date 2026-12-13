@@ -18,6 +18,12 @@ bash tools/build_l2_lib.sh     # build/l2c, build/libl2.a, build/libl2.so
 make                           # the same through the Makefile
 ```
 
+`libl2` is l2s's library (`selfhost/libl2s.sl`, built by `selfhost/l2s` as
+`build/libl2s.*`, `selfhost/l2s` first built by `l2c` when it is missing);
+`L2_LIB_FROM=main.c` (for the script, or `make L2_LIB_FROM=main.c`) makes it
+main.c's, which both builds also write as `build/libl2c.*`. `test.py` links the
+tests that use eval with l2s's (`--libl2 l2c`: main.c's).
+
 The script also fetches a prebuilt `libkeystone.so` into `tools/vendor/` (set
 `L2_SKIP_KEYSTONE_FETCH=1` to skip that) and copies it to `build/`.
 `tools/build_keystone_static.sh` builds keystone from its source as

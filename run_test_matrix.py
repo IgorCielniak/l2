@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run the full L2 test matrix and summarize each suite.
 
-The compiler's integrity check and the build of l2c and libl2 run first;
+The compiler's integrity check and the build of l2c and libl2 (l2s's
+library by default, main.c's as libl2c) run first;
 then the suites run --jobs at a time (each test.py suite in a build
 directory of its own, build/matrix/NAME, removed when it passes), and last,
 one at a time, the suites that measure time.
@@ -115,6 +116,8 @@ class TestMatrix:
             ("l2c script mode", [self.python, "test.py", "--compiler", "build/l2c", "--script"]),
             ("l2c leak-check mode", [self.python, "test.py", "--compiler", "build/l2c", "--leak-check"]),
             ("l2c return-stack check", ["env", "L2_CHECK_RSTACK=1", self.python, "test.py", "--compiler", "build/l2c"]),
+            # (the tests that use eval link l2s's library, libl2's; here main.c's)
+            ("l2c with main.c's libl2", [self.python, "test.py", "--compiler", "build/l2c", "--libl2", "l2c"]),
             # (the own assembler is l2c's default: nasm and ld when asked for)
             ("l2c nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c"]),
             # -O3: the words that call nothing through the SSA form (l2c only).
@@ -164,7 +167,7 @@ class TestMatrix:
             ("l2s leak-check mode", suite + ["--leak-check"]),
             ("l2s -O3 leak-check mode", suite + ["--flags=-O3", "--leak-check"]),
             ("l2s return-stack check", ["env", "L2_CHECK_RSTACK=1", *suite]),
-            ("l2s with l2c's libl2", [self.python, "test.py", "--compiler", l2s]),
+            ("l2s with l2c's libl2", [self.python, "test.py", "--compiler", l2s, "--libl2", "l2c"]),
             ("l2test runtime suite", [*env, "bash", "tools/l2tests/run.sh", "tools/l2test.sl", "--", "--compiler",
                                       l2s, "--build-dir", "build/matrix/l2s_l2test_runtime_suite"]),
             *[

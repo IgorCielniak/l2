@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- -O3's liveness sets hold only the values read outside the block making them (the
+  others are live into and out of no block), not every value of the word: smaller
+  sets, the same intervals.
 - The parameters every way in passes the same value leave a block in one pass (they
   and their arguments were shifted out one at a time): l2s compiles itself in 7.05 s
   instead of 7.25 s; the same output.

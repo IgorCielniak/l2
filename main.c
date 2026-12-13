@@ -24303,8 +24303,42 @@ static void ir_intervals(IrLower *L) {
         L->end[v] = L->start[v];
     }
     /* Liveness, by blocks: live_out = what the successors take in (less their
-     * parameters); live_in = what the block reads before it defines it. */
-    int words = (n + 63) / 64;
+     * parameters); live_in = what the block reads before it defines it.  Of
+     * the values read outside the block making them (or made in none) alone:
+     * the others are live into or out of no block. */
+    int *def_blk = ir_calloc((size_t)n + 1, sizeof(int)), *gidx = ir_calloc((size_t)n + 1, sizeof(int));
+    for (int v = 0; v < n; v++) def_blk[v] = gidx[v] = -1;
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *blk = &b->blocks[bi];
+        for (size_t i = 0; i < blk->params.len; i++) def_blk[blk->params.data[i]] = bi;
+        for (size_t i = 0; i < blk->insns.len; i++) def_blk[blk->insns.data[i]] = bi;
+    }
+    IntVec gval;
+    VEC_INIT(&gval);
+    for (size_t oi = 0; oi < b->order.len; oi++) {
+        int bi = b->order.data[oi];
+        IrBlock *blk = &b->blocks[bi];
+#define IR_GLOBAL(x) do { int u_ = (x); if (u_ >= 0 && gidx[u_] < 0 && def_blk[u_] != bi \
+        && b->values.data[u_].kind != IRK_CONST) { gidx[u_] = (int)gval.len; VEC_PUSH(&gval, u_); } } while (0)
+        for (size_t i = 0; i < blk->insns.len; i++) {
+            IrValue *v = &b->values.data[blk->insns.data[i]];
+            IR_GLOBAL(v->a);
+            IR_GLOBAL(v->b);
+            IR_GLOBAL(v->c);
+            for (int x = 0; x < v->nargs; x++) IR_GLOBAL(v->args[x]);
+        }
+        if (blk->term == IRT_BRANCH) IR_GLOBAL(blk->cond);
+        if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->then_e.args.len; i++) IR_GLOBAL(blk->then_e.args.data[i]);
+        if (blk->term == IRT_BRANCH)
+            for (size_t i = 0; i < blk->else_e.args.len; i++) IR_GLOBAL(blk->else_e.args.data[i]);
+        if (blk->term == IRT_RET)
+            for (size_t i = 0; i < blk->ret_vals.len; i++) IR_GLOBAL(blk->ret_vals.data[i]);
+#undef IR_GLOBAL
+    }
+    free(def_blk);
+    int words = ((int)gval.len + 63) / 64;
     uint64_t *live_in = ir_calloc((size_t)nb * words, sizeof(uint64_t));
     uint64_t *live_out = ir_calloc((size_t)nb * words, sizeof(uint64_t));
     uint64_t *gen = ir_calloc((size_t)nb * words, sizeof(uint64_t));
@@ -24313,15 +24347,16 @@ static void ir_intervals(IrLower *L) {
         int bi = b->order.data[oi];
         IrBlock *blk = &b->blocks[bi];
         uint64_t *g = gen + (size_t)bi * words, *d = defs + (size_t)bi * words;
-        for (size_t i = 0; i < blk->params.len; i++) ir_bitset_add(d, blk->params.data[i]);
-#define IR_GEN(x) do { int u_ = (x); if (u_ >= 0 && b->values.data[u_].kind != IRK_CONST && !ir_bitset_has(d, u_)) ir_bitset_add(g, u_); } while (0)
+        for (size_t i = 0; i < blk->params.len; i++)
+            if (gidx[blk->params.data[i]] >= 0) ir_bitset_add(d, gidx[blk->params.data[i]]);
+#define IR_GEN(x) do { int u_ = (x); if (u_ >= 0 && gidx[u_] >= 0 && !ir_bitset_has(d, gidx[u_])) ir_bitset_add(g, gidx[u_]); } while (0)
         for (size_t i = 0; i < blk->insns.len; i++) {
             IrValue *v = &b->values.data[blk->insns.data[i]];
             IR_GEN(v->a);
             IR_GEN(v->b);
             IR_GEN(v->c);
             for (int x = 0; x < v->nargs; x++) IR_GEN(v->args[x]);
-            ir_bitset_add(d, blk->insns.data[i]);
+            if (gidx[blk->insns.data[i]] >= 0) ir_bitset_add(d, gidx[blk->insns.data[i]]);
         }
         if (blk->term == IRT_BRANCH) IR_GEN(blk->cond);
         if (blk->term == IRT_JUMP || blk->term == IRT_BRANCH)
@@ -24390,12 +24425,12 @@ static void ir_intervals(IrLower *L) {
         uint64_t *in = live_in + (size_t)bi * words, *out = live_out + (size_t)bi * words;
         for (int w = 0; w < words; w++) {
             for (uint64_t bits = in[w]; bits; bits &= bits - 1) {
-                int v = w * 64 + __builtin_ctzll(bits);
+                int v = gval.data[w * 64 + __builtin_ctzll(bits)];
                 if (L->start[v] > L->bstart[bi]) L->start[v] = L->bstart[bi];
                 if (L->end[v] < L->bstart[bi]) L->end[v] = L->bstart[bi];
             }
             for (uint64_t bits = out[w]; bits; bits &= bits - 1) {
-                int v = w * 64 + __builtin_ctzll(bits);
+                int v = gval.data[w * 64 + __builtin_ctzll(bits)];
                 if (L->end[v] < L->bend[bi]) L->end[v] = L->bend[bi];
             }
         }
@@ -24418,11 +24453,11 @@ static void ir_intervals(IrLower *L) {
         if ((e_) > seg_e[t_]) seg_e[t_] = (e_); } } while (0)
         for (int w = 0; w < words; w++) {
             for (uint64_t bits = in[w]; bits; bits &= bits - 1) {
-                int v = w * 64 + __builtin_ctzll(bits);
+                int v = gval.data[w * 64 + __builtin_ctzll(bits)];
                 IR_TOUCH(v, b->values.data[v].kind == IRK_ENTRY && oi == 0 ? 0 : L->bstart[bi], L->bstart[bi]);
             }
             for (uint64_t bits = out[w]; bits; bits &= bits - 1) {
-                int v = w * 64 + __builtin_ctzll(bits);
+                int v = gval.data[w * 64 + __builtin_ctzll(bits)];
                 IR_TOUCH(v, -1, L->bend[bi]);
             }
         }
@@ -24465,6 +24500,8 @@ static void ir_intervals(IrLower *L) {
         }
     }
     VEC_FREE(&touched);
+    VEC_FREE(&gval);
+    free(gidx);
     free(seg_s);
     free(seg_e);
     free(live_in);

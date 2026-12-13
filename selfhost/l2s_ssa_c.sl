@@ -10826,9 +10826,11 @@ word ir_intervals
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0
-    with L b n nb oi blk i v x i_2 i_3 i_4 pos oi_2 bi blk_2 i_5 v_2 iv dk mask i_6 v_3 words live_in live_out gen defs oi_3 bi_2 blk_3 g d i_7 i_8 v_4 u_ u__2 u__3 x_2 u__4 u__5 i_9 u__6 i_10 u__7 i_11 u__8 changed oi_4 bi_3 blk_4 out_ in_ e edge tin w add g_2 d_2 w_2 now oi_5 bi_4 blk_5 p i_12 v_5 x_3 t u__9 i_13 u__10 i_14 u__11 i_15 u__12 in__2 out__2 w_3 bits v_6 bits_2 v_7 seg_s seg_e v_8 oi_6 bi_5 blk_6 in__3 out__3 w_4 bits_3 v_9 t_ bits_4 v_10 t__2 i_16 t__3 p_2 i_17 v_11 t__4 t__5 t__6 x_4 t__7 t__8 t_2 t__9 i_18 t__10 i_19 t__11 i_20 t__12 i_21 v_12 s0 e0 r v_13 fp__ in
-        cstk @ fp__ over ! 24 + cstk swap !
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0
+    with L b n nb oi blk i v x i_2 i_3 i_4 pos oi_2 bi blk_2 i_5 v_2 iv dk mask i_6 v_3 def_blk gidx v_4 oi_3 bi_2 blk_3 i_7 i_8 oi_4 bi_3 blk_4 i_9 v_5 u_ u__2 u__3 x_2 u__4 u__5 i_10 u__6 i_11 u__7 i_12 u__8 words live_in live_out gen defs oi_5 bi_4 blk_5 g d i_13 i_14 v_6 u__9 u__10 u__11 x_3 u__12 u__13 i_15 u__14 i_16 u__15 i_17 u__16 changed oi_6 bi_5 blk_6 out_ in_ e edge tin w add g_2 d_2 w_2 now oi_7 bi_6 blk_7 p i_18 v_7 x_4 t u__17 i_19 u__18 i_20 u__19 i_21 u__20 in__2 out__2 w_3 bits v_8 bits_2 v_9 seg_s seg_e v_10 oi_8 bi_7 blk_8 in__3 out__3 w_4 bits_3 v_11 t_ bits_4 v_12 t__2 i_22 t__3 p_2 i_23 v_13 t__4 t__5 t__6 x_5 t__7 t__8 t_2 t__9 i_24 t__10 i_25 t__11 i_26 t__12 i_27 v_14 s0 e0 r v_15 fp__ in
+        cstk @ fp__ over ! 48 + cstk swap !
         b L @ @ !
         n L @ 24 + @ !
         nb b @ 40 + @ sx32 !
@@ -10920,99 +10922,203 @@ word ir_intervals
             L @ 48 + @ v_3 @ 3 shl + L @ 40 + @ v_3 @ 3 shl + @ !
             v_3 dup @ 1 + !
         end
-        words n @ 63 + 64 / !
-        live_in nb @ words @ * 8 ir_calloc !
-        live_out nb @ words @ * 8 ir_calloc !
-        gen nb @ words @ * 8 ir_calloc !
-        defs nb @ words @ * 8 ir_calloc !
+        def_blk n @ 1 + 8 ir_calloc !
+        gidx n @ 1 + 8 ir_calloc !
+        v_4 0 !
+        while v_4 @ n @ < do
+            def_blk @ v_4 @ 3 shl + -1 dup gidx @ v_4 @ 3 shl + swap ! !
+            v_4 dup @ 1 + !
+        end
         oi_3 0 !
         while oi_3 @ b @ 64 + @ u< do
             bi_2 b @ 56 + @ oi_3 @ 3 shl + @ !
             blk_3 b @ 32 + @ bi_2 @ 408 * + !
-            g gen @ bi_2 @ words @ * 3 shl + !
-            d defs @ bi_2 @ words @ * 3 shl + !
             i_7 0 !
             while i_7 @ blk_3 @ 16 + @ u< do
-                d @ blk_3 @ 8 + @ i_7 @ 3 shl + @ ir_bitset_add
+                def_blk @ blk_3 @ 8 + @ i_7 @ 3 shl + @ 3 shl + bi_2 @ !
                 i_7 dup @ 1 + !
             end
             i_8 0 !
             while i_8 @ blk_3 @ 40 + @ u< do
-                v_4 b @ 8 + @ blk_3 @ 32 + @ i_8 @ 3 shl + @ 176 * + !
-                u_ v_4 @ 16 + @ !
-                u_ @ 0 >= if b @ 8 + @ u_ @ 176 * + @ 0 != else 0 end if d @ u_ @ ir_bitset_has not else 0 end if
-                    g @ u_ @ ir_bitset_add
+                def_blk @ blk_3 @ 32 + @ i_8 @ 3 shl + @ 3 shl + bi_2 @ !
+                i_8 dup @ 1 + !
+            end
+            oi_3 dup @ 1 + !
+        end
+        fp__ @ vec-init
+        oi_4 0 !
+        while oi_4 @ b @ 64 + @ u< do
+            bi_3 b @ 56 + @ oi_4 @ 3 shl + @ !
+            blk_4 b @ 32 + @ bi_3 @ 408 * + !
+            i_9 0 !
+            while i_9 @ blk_4 @ 40 + @ u< do
+                v_5 b @ 8 + @ blk_4 @ 32 + @ i_9 @ 3 shl + @ 176 * + !
+                u_ v_5 @ 16 + @ !
+                u_ @ 0 >= if gidx @ u_ @ 3 shl + @ 0 < else 0 end if def_blk @ u_ @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u_ @ 176 * + @ 0 != else 0 end if
+                    gidx @ u_ @ 3 shl + fp__ @ 8 + @ sx32 !
+                    fp__ @ u_ @ vec-push
                 end
-                u__2 v_4 @ 24 + @ !
-                u__2 @ 0 >= if b @ 8 + @ u__2 @ 176 * + @ 0 != else 0 end if d @ u__2 @ ir_bitset_has not else 0 end if
-                    g @ u__2 @ ir_bitset_add
+                u__2 v_5 @ 24 + @ !
+                u__2 @ 0 >= if gidx @ u__2 @ 3 shl + @ 0 < else 0 end if def_blk @ u__2 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__2 @ 176 * + @ 0 != else 0 end if
+                    gidx @ u__2 @ 3 shl + fp__ @ 8 + @ sx32 !
+                    fp__ @ u__2 @ vec-push
                 end
-                u__3 v_4 @ 48 + @ !
-                u__3 @ 0 >= if b @ 8 + @ u__3 @ 176 * + @ 0 != else 0 end if d @ u__3 @ ir_bitset_has not else 0 end if
-                    g @ u__3 @ ir_bitset_add
+                u__3 v_5 @ 48 + @ !
+                u__3 @ 0 >= if gidx @ u__3 @ 3 shl + @ 0 < else 0 end if def_blk @ u__3 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__3 @ 176 * + @ 0 != else 0 end if
+                    gidx @ u__3 @ 3 shl + fp__ @ 8 + @ sx32 !
+                    fp__ @ u__3 @ vec-push
                 end
                 x_2 0 !
-                while x_2 @ v_4 @ 128 + @ < do
-                    u__4 v_4 @ 80 + x_2 @ 3 shl + @ !
-                    u__4 @ 0 >= if b @ 8 + @ u__4 @ 176 * + @ 0 != else 0 end if d @ u__4 @ ir_bitset_has not else 0 end if
-                        g @ u__4 @ ir_bitset_add
+                while x_2 @ v_5 @ 128 + @ < do
+                    u__4 v_5 @ 80 + x_2 @ 3 shl + @ !
+                    u__4 @ 0 >= if gidx @ u__4 @ 3 shl + @ 0 < else 0 end if def_blk @ u__4 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__4 @ 176 * + @ 0 != else 0 end if
+                        gidx @ u__4 @ 3 shl + fp__ @ 8 + @ sx32 !
+                        fp__ @ u__4 @ vec-push
                     end
                     x_2 dup @ 1 + !
                 end
-                d @ blk_3 @ 32 + @ i_8 @ 3 shl + @ ir_bitset_add
-                i_8 dup @ 1 + !
+                i_9 dup @ 1 + !
             end
-            blk_3 @ 56 + @ 2 == if
-                u__5 blk_3 @ 64 + @ !
-                u__5 @ 0 >= if b @ 8 + @ u__5 @ 176 * + @ 0 != else 0 end if d @ u__5 @ ir_bitset_has not else 0 end if
-                    g @ u__5 @ ir_bitset_add
+            blk_4 @ 56 + @ 2 == if
+                u__5 blk_4 @ 64 + @ !
+                u__5 @ 0 >= if gidx @ u__5 @ 3 shl + @ 0 < else 0 end if def_blk @ u__5 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__5 @ 176 * + @ 0 != else 0 end if
+                    gidx @ u__5 @ 3 shl + fp__ @ 8 + @ sx32 !
+                    fp__ @ u__5 @ vec-push
                 end
             end
-            blk_3 @ 56 + @ 1 == if 1 else blk_3 @ 56 + @ 2 == end if
-                i_9 0 !
-                while i_9 @ blk_3 @ 88 + @ u< do
-                    u__6 blk_3 @ 80 + @ i_9 @ 3 shl + @ !
-                    u__6 @ 0 >= if b @ 8 + @ u__6 @ 176 * + @ 0 != else 0 end if d @ u__6 @ ir_bitset_has not else 0 end if
-                        g @ u__6 @ ir_bitset_add
-                    end
-                    i_9 dup @ 1 + !
-                end
-            end
-            blk_3 @ 56 + @ 2 == if
+            blk_4 @ 56 + @ 1 == if 1 else blk_4 @ 56 + @ 2 == end if
                 i_10 0 !
-                while i_10 @ blk_3 @ 120 + @ u< do
-                    u__7 blk_3 @ 112 + @ i_10 @ 3 shl + @ !
-                    u__7 @ 0 >= if b @ 8 + @ u__7 @ 176 * + @ 0 != else 0 end if d @ u__7 @ ir_bitset_has not else 0 end if
-                        g @ u__7 @ ir_bitset_add
+                while i_10 @ blk_4 @ 88 + @ u< do
+                    u__6 blk_4 @ 80 + @ i_10 @ 3 shl + @ !
+                    u__6 @ 0 >= if gidx @ u__6 @ 3 shl + @ 0 < else 0 end if def_blk @ u__6 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__6 @ 176 * + @ 0 != else 0 end if
+                        gidx @ u__6 @ 3 shl + fp__ @ 8 + @ sx32 !
+                        fp__ @ u__6 @ vec-push
                     end
                     i_10 dup @ 1 + !
                 end
             end
-            blk_3 @ 56 + @ 3 == if
+            blk_4 @ 56 + @ 2 == if
                 i_11 0 !
-                while i_11 @ blk_3 @ 152 + @ u< do
-                    u__8 blk_3 @ 144 + @ i_11 @ 3 shl + @ !
-                    u__8 @ 0 >= if b @ 8 + @ u__8 @ 176 * + @ 0 != else 0 end if d @ u__8 @ ir_bitset_has not else 0 end if
-                        g @ u__8 @ ir_bitset_add
+                while i_11 @ blk_4 @ 120 + @ u< do
+                    u__7 blk_4 @ 112 + @ i_11 @ 3 shl + @ !
+                    u__7 @ 0 >= if gidx @ u__7 @ 3 shl + @ 0 < else 0 end if def_blk @ u__7 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__7 @ 176 * + @ 0 != else 0 end if
+                        gidx @ u__7 @ 3 shl + fp__ @ 8 + @ sx32 !
+                        fp__ @ u__7 @ vec-push
                     end
                     i_11 dup @ 1 + !
                 end
             end
-            oi_3 dup @ 1 + !
+            blk_4 @ 56 + @ 3 == if
+                i_12 0 !
+                while i_12 @ blk_4 @ 152 + @ u< do
+                    u__8 blk_4 @ 144 + @ i_12 @ 3 shl + @ !
+                    u__8 @ 0 >= if gidx @ u__8 @ 3 shl + @ 0 < else 0 end if def_blk @ u__8 @ 3 shl + @ bi_3 @ != else 0 end if b @ 8 + @ u__8 @ 176 * + @ 0 != else 0 end if
+                        gidx @ u__8 @ 3 shl + fp__ @ 8 + @ sx32 !
+                        fp__ @ u__8 @ vec-push
+                    end
+                    i_12 dup @ 1 + !
+                end
+            end
+            oi_4 dup @ 1 + !
+        end
+        def_blk @ c-free
+        words fp__ @ 8 + @ sx32 63 + 64 / !
+        live_in nb @ words @ * 8 ir_calloc !
+        live_out nb @ words @ * 8 ir_calloc !
+        gen nb @ words @ * 8 ir_calloc !
+        defs nb @ words @ * 8 ir_calloc !
+        oi_5 0 !
+        while oi_5 @ b @ 64 + @ u< do
+            bi_4 b @ 56 + @ oi_5 @ 3 shl + @ !
+            blk_5 b @ 32 + @ bi_4 @ 408 * + !
+            g gen @ bi_4 @ words @ * 3 shl + !
+            d defs @ bi_4 @ words @ * 3 shl + !
+            i_13 0 !
+            while i_13 @ blk_5 @ 16 + @ u< do
+                gidx @ blk_5 @ 8 + @ i_13 @ 3 shl + @ 3 shl + @ 0 >= if
+                    d @ gidx @ blk_5 @ 8 + @ i_13 @ 3 shl + @ 3 shl + @ ir_bitset_add
+                end
+                i_13 dup @ 1 + !
+            end
+            i_14 0 !
+            while i_14 @ blk_5 @ 40 + @ u< do
+                v_6 b @ 8 + @ blk_5 @ 32 + @ i_14 @ 3 shl + @ 176 * + !
+                u__9 v_6 @ 16 + @ !
+                u__9 @ 0 >= if gidx @ u__9 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__9 @ 3 shl + @ ir_bitset_has not else 0 end if
+                    g @ gidx @ u__9 @ 3 shl + @ ir_bitset_add
+                end
+                u__10 v_6 @ 24 + @ !
+                u__10 @ 0 >= if gidx @ u__10 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__10 @ 3 shl + @ ir_bitset_has not else 0 end if
+                    g @ gidx @ u__10 @ 3 shl + @ ir_bitset_add
+                end
+                u__11 v_6 @ 48 + @ !
+                u__11 @ 0 >= if gidx @ u__11 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__11 @ 3 shl + @ ir_bitset_has not else 0 end if
+                    g @ gidx @ u__11 @ 3 shl + @ ir_bitset_add
+                end
+                x_3 0 !
+                while x_3 @ v_6 @ 128 + @ < do
+                    u__12 v_6 @ 80 + x_3 @ 3 shl + @ !
+                    u__12 @ 0 >= if gidx @ u__12 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__12 @ 3 shl + @ ir_bitset_has not else 0 end if
+                        g @ gidx @ u__12 @ 3 shl + @ ir_bitset_add
+                    end
+                    x_3 dup @ 1 + !
+                end
+                gidx @ blk_5 @ 32 + @ i_14 @ 3 shl + @ 3 shl + @ 0 >= if
+                    d @ gidx @ blk_5 @ 32 + @ i_14 @ 3 shl + @ 3 shl + @ ir_bitset_add
+                end
+                i_14 dup @ 1 + !
+            end
+            blk_5 @ 56 + @ 2 == if
+                u__13 blk_5 @ 64 + @ !
+                u__13 @ 0 >= if gidx @ u__13 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__13 @ 3 shl + @ ir_bitset_has not else 0 end if
+                    g @ gidx @ u__13 @ 3 shl + @ ir_bitset_add
+                end
+            end
+            blk_5 @ 56 + @ 1 == if 1 else blk_5 @ 56 + @ 2 == end if
+                i_15 0 !
+                while i_15 @ blk_5 @ 88 + @ u< do
+                    u__14 blk_5 @ 80 + @ i_15 @ 3 shl + @ !
+                    u__14 @ 0 >= if gidx @ u__14 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__14 @ 3 shl + @ ir_bitset_has not else 0 end if
+                        g @ gidx @ u__14 @ 3 shl + @ ir_bitset_add
+                    end
+                    i_15 dup @ 1 + !
+                end
+            end
+            blk_5 @ 56 + @ 2 == if
+                i_16 0 !
+                while i_16 @ blk_5 @ 120 + @ u< do
+                    u__15 blk_5 @ 112 + @ i_16 @ 3 shl + @ !
+                    u__15 @ 0 >= if gidx @ u__15 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__15 @ 3 shl + @ ir_bitset_has not else 0 end if
+                        g @ gidx @ u__15 @ 3 shl + @ ir_bitset_add
+                    end
+                    i_16 dup @ 1 + !
+                end
+            end
+            blk_5 @ 56 + @ 3 == if
+                i_17 0 !
+                while i_17 @ blk_5 @ 152 + @ u< do
+                    u__16 blk_5 @ 144 + @ i_17 @ 3 shl + @ !
+                    u__16 @ 0 >= if gidx @ u__16 @ 3 shl + @ 0 >= else 0 end if d @ gidx @ u__16 @ 3 shl + @ ir_bitset_has not else 0 end if
+                        g @ gidx @ u__16 @ 3 shl + @ ir_bitset_add
+                    end
+                    i_17 dup @ 1 + !
+                end
+            end
+            oi_5 dup @ 1 + !
         end
         changed 1 !
         while changed @ do
             changed 0 !
-            oi_4 b @ 64 + @ !
-            while oi_4 dup @ swap over 1 - ! 0 u> do
-                bi_3 b @ 56 + @ oi_4 @ 3 shl + @ !
-                blk_4 b @ 32 + @ bi_3 @ 408 * + !
-                out_ live_out @ bi_3 @ words @ * 3 shl + !
-                in_ live_in @ bi_3 @ words @ * 3 shl + !
+            oi_6 b @ 64 + @ !
+            while oi_6 dup @ swap over 1 - ! 0 u> do
+                bi_5 b @ 56 + @ oi_6 @ 3 shl + @ !
+                blk_6 b @ 32 + @ bi_5 @ 408 * + !
+                out_ live_out @ bi_5 @ words @ * 3 shl + !
+                in_ live_in @ bi_5 @ words @ * 3 shl + !
                 e 0 !
                 while e @ 2 < do
-                    edge e @ if blk_4 @ 104 + else blk_4 @ 72 + end !
-                    blk_4 @ 56 + @ 3 == if 1 else blk_4 @ 56 + @ 0 == end if 1 else e @ if blk_4 @ 56 + @ 2 != else 0 end end if 1 else edge @ @ 0 < end if
+                    edge e @ if blk_6 @ 104 + else blk_6 @ 72 + end !
+                    blk_6 @ 56 + @ 3 == if 1 else blk_6 @ 56 + @ 0 == end if 1 else e @ if blk_6 @ 56 + @ 2 != else 0 end end if 1 else edge @ @ 0 < end if
                         e dup @ 1 + ! continue
                     end
                     tin live_in @ edge @ @ words @ * 3 shl + !
@@ -11027,8 +11133,8 @@ word ir_intervals
                     end
                     e dup @ 1 + !
                 end
-                g_2 gen @ bi_3 @ words @ * 3 shl + !
-                d_2 defs @ bi_3 @ words @ * 3 shl + !
+                g_2 gen @ bi_5 @ words @ * 3 shl + !
+                d_2 defs @ bi_5 @ words @ * 3 shl + !
                 w_2 0 !
                 while w_2 @ words @ < do
                     now g_2 @ w_2 @ 3 shl + @ out_ @ w_2 @ 3 shl + @ d_2 @ w_2 @ 3 shl + @ bnot band bor !
@@ -11040,173 +11146,173 @@ word ir_intervals
                 end
             end
         end
-        oi_5 0 !
-        while oi_5 @ b @ 64 + @ u< do
-            bi_4 b @ 56 + @ oi_5 @ 3 shl + @ !
-            blk_5 b @ 32 + @ bi_4 @ 408 * + !
-            p L @ 64 + @ bi_4 @ 3 shl + @ 2 + !
-            i_12 0 !
-            while i_12 @ blk_5 @ 40 + @ u< do
-                v_5 b @ 8 + @ blk_5 @ 32 + @ i_12 @ 3 shl + @ 176 * + !
-                v_5 @ 16 + @ 0 >= if L @ 48 + @ v_5 @ 16 + @ 3 shl + @ p @ < else 0 end if
-                    L @ 48 + @ v_5 @ 16 + @ 3 shl + p @ !
+        oi_7 0 !
+        while oi_7 @ b @ 64 + @ u< do
+            bi_6 b @ 56 + @ oi_7 @ 3 shl + @ !
+            blk_7 b @ 32 + @ bi_6 @ 408 * + !
+            p L @ 64 + @ bi_6 @ 3 shl + @ 2 + !
+            i_18 0 !
+            while i_18 @ blk_7 @ 40 + @ u< do
+                v_7 b @ 8 + @ blk_7 @ 32 + @ i_18 @ 3 shl + @ 176 * + !
+                v_7 @ 16 + @ 0 >= if L @ 48 + @ v_7 @ 16 + @ 3 shl + @ p @ < else 0 end if
+                    L @ 48 + @ v_7 @ 16 + @ 3 shl + p @ !
                 end
-                v_5 @ 24 + @ 0 >= if L @ 48 + @ v_5 @ 24 + @ 3 shl + @ p @ < else 0 end if
-                    L @ 48 + @ v_5 @ 24 + @ 3 shl + p @ !
+                v_7 @ 24 + @ 0 >= if L @ 48 + @ v_7 @ 24 + @ 3 shl + @ p @ < else 0 end if
+                    L @ 48 + @ v_7 @ 24 + @ 3 shl + p @ !
                 end
-                v_5 @ 48 + @ 0 >= if L @ 48 + @ v_5 @ 48 + @ 3 shl + @ p @ < else 0 end if
-                    L @ 48 + @ v_5 @ 48 + @ 3 shl + p @ !
+                v_7 @ 48 + @ 0 >= if L @ 48 + @ v_7 @ 48 + @ 3 shl + @ p @ < else 0 end if
+                    L @ 48 + @ v_7 @ 48 + @ 3 shl + p @ !
                 end
-                x_3 0 !
-                while x_3 @ v_5 @ 128 + @ < do
-                    L @ 48 + @ v_5 @ 80 + x_3 @ 3 shl + @ 3 shl + @ p @ < if
-                        L @ 48 + @ v_5 @ 80 + x_3 @ 3 shl + @ 3 shl + p @ !
+                x_4 0 !
+                while x_4 @ v_7 @ 128 + @ < do
+                    L @ 48 + @ v_7 @ 80 + x_4 @ 3 shl + @ 3 shl + @ p @ < if
+                        L @ 48 + @ v_7 @ 80 + x_4 @ 3 shl + @ 3 shl + p @ !
                     end
-                    x_3 dup @ 1 + !
+                    x_4 dup @ 1 + !
                 end
-                i_12 dup @ 1 + ! p dup @ 2 + !
+                i_18 dup @ 1 + ! p dup @ 2 + !
             end
-            t L @ 72 + @ bi_4 @ 3 shl + @ !
-            blk_5 @ 56 + @ 2 == if
-                u__9 blk_5 @ 64 + @ !
-                u__9 @ 0 >= if L @ 48 + @ u__9 @ 3 shl + @ t @ < else 0 end if
-                    L @ 48 + @ u__9 @ 3 shl + t @ !
+            t L @ 72 + @ bi_6 @ 3 shl + @ !
+            blk_7 @ 56 + @ 2 == if
+                u__17 blk_7 @ 64 + @ !
+                u__17 @ 0 >= if L @ 48 + @ u__17 @ 3 shl + @ t @ < else 0 end if
+                    L @ 48 + @ u__17 @ 3 shl + t @ !
                 end
             end
-            blk_5 @ 56 + @ 1 == if 1 else blk_5 @ 56 + @ 2 == end if
-                i_13 0 !
-                while i_13 @ blk_5 @ 88 + @ u< do
-                    u__10 blk_5 @ 80 + @ i_13 @ 3 shl + @ !
-                    u__10 @ 0 >= if L @ 48 + @ u__10 @ 3 shl + @ t @ < else 0 end if
-                        L @ 48 + @ u__10 @ 3 shl + t @ !
+            blk_7 @ 56 + @ 1 == if 1 else blk_7 @ 56 + @ 2 == end if
+                i_19 0 !
+                while i_19 @ blk_7 @ 88 + @ u< do
+                    u__18 blk_7 @ 80 + @ i_19 @ 3 shl + @ !
+                    u__18 @ 0 >= if L @ 48 + @ u__18 @ 3 shl + @ t @ < else 0 end if
+                        L @ 48 + @ u__18 @ 3 shl + t @ !
                     end
-                    i_13 dup @ 1 + !
+                    i_19 dup @ 1 + !
                 end
             end
-            blk_5 @ 56 + @ 2 == if
-                i_14 0 !
-                while i_14 @ blk_5 @ 120 + @ u< do
-                    u__11 blk_5 @ 112 + @ i_14 @ 3 shl + @ !
-                    u__11 @ 0 >= if L @ 48 + @ u__11 @ 3 shl + @ t @ < else 0 end if
-                        L @ 48 + @ u__11 @ 3 shl + t @ !
+            blk_7 @ 56 + @ 2 == if
+                i_20 0 !
+                while i_20 @ blk_7 @ 120 + @ u< do
+                    u__19 blk_7 @ 112 + @ i_20 @ 3 shl + @ !
+                    u__19 @ 0 >= if L @ 48 + @ u__19 @ 3 shl + @ t @ < else 0 end if
+                        L @ 48 + @ u__19 @ 3 shl + t @ !
                     end
-                    i_14 dup @ 1 + !
+                    i_20 dup @ 1 + !
                 end
             end
-            blk_5 @ 56 + @ 3 == if
-                i_15 0 !
-                while i_15 @ blk_5 @ 152 + @ u< do
-                    u__12 blk_5 @ 144 + @ i_15 @ 3 shl + @ !
-                    u__12 @ 0 >= if L @ 48 + @ u__12 @ 3 shl + @ t @ < else 0 end if
-                        L @ 48 + @ u__12 @ 3 shl + t @ !
+            blk_7 @ 56 + @ 3 == if
+                i_21 0 !
+                while i_21 @ blk_7 @ 152 + @ u< do
+                    u__20 blk_7 @ 144 + @ i_21 @ 3 shl + @ !
+                    u__20 @ 0 >= if L @ 48 + @ u__20 @ 3 shl + @ t @ < else 0 end if
+                        L @ 48 + @ u__20 @ 3 shl + t @ !
                     end
-                    i_15 dup @ 1 + !
+                    i_21 dup @ 1 + !
                 end
             end
-            in__2 live_in @ bi_4 @ words @ * 3 shl + !
-            out__2 live_out @ bi_4 @ words @ * 3 shl + !
+            in__2 live_in @ bi_6 @ words @ * 3 shl + !
+            out__2 live_out @ bi_6 @ words @ * 3 shl + !
             w_3 0 !
             while w_3 @ words @ < do
                 bits in__2 @ w_3 @ 3 shl + @ !
                 while bits @ do
-                    v_6 w_3 @ 64 * bits @ ctz64 + !
-                    L @ 40 + @ v_6 @ 3 shl + @ L @ 64 + @ bi_4 @ 3 shl + @ > if
-                        L @ 40 + @ v_6 @ 3 shl + L @ 64 + @ bi_4 @ 3 shl + @ !
+                    v_8 fp__ @ @ w_3 @ 64 * bits @ ctz64 + 3 shl + @ !
+                    L @ 40 + @ v_8 @ 3 shl + @ L @ 64 + @ bi_6 @ 3 shl + @ > if
+                        L @ 40 + @ v_8 @ 3 shl + L @ 64 + @ bi_6 @ 3 shl + @ !
                     end
-                    L @ 48 + @ v_6 @ 3 shl + @ L @ 64 + @ bi_4 @ 3 shl + @ < if
-                        L @ 48 + @ v_6 @ 3 shl + L @ 64 + @ bi_4 @ 3 shl + @ !
+                    L @ 48 + @ v_8 @ 3 shl + @ L @ 64 + @ bi_6 @ 3 shl + @ < if
+                        L @ 48 + @ v_8 @ 3 shl + L @ 64 + @ bi_6 @ 3 shl + @ !
                     end
                     bits dup @ bits @ 1 - band !
                 end
                 bits_2 out__2 @ w_3 @ 3 shl + @ !
                 while bits_2 @ do
-                    v_7 w_3 @ 64 * bits_2 @ ctz64 + !
-                    L @ 48 + @ v_7 @ 3 shl + @ L @ 72 + @ bi_4 @ 3 shl + @ < if
-                        L @ 48 + @ v_7 @ 3 shl + L @ 72 + @ bi_4 @ 3 shl + @ !
+                    v_9 fp__ @ @ w_3 @ 64 * bits_2 @ ctz64 + 3 shl + @ !
+                    L @ 48 + @ v_9 @ 3 shl + @ L @ 72 + @ bi_6 @ 3 shl + @ < if
+                        L @ 48 + @ v_9 @ 3 shl + L @ 72 + @ bi_6 @ 3 shl + @ !
                     end
                     bits_2 dup @ bits_2 @ 1 - band !
                 end
                 w_3 dup @ 1 + !
             end
-            oi_5 dup @ 1 + !
+            oi_7 dup @ 1 + !
         end
         seg_s n @ 1 + 8 ir_calloc !
         seg_e n @ 1 + 8 ir_calloc !
-        v_8 0 !
-        while v_8 @ n @ < do
-            seg_s @ v_8 @ 3 shl + -1 dup seg_e @ v_8 @ 3 shl + swap ! !
-            v_8 dup @ 1 + !
+        v_10 0 !
+        while v_10 @ n @ < do
+            seg_s @ v_10 @ 3 shl + -1 dup seg_e @ v_10 @ 3 shl + swap ! !
+            v_10 dup @ 1 + !
         end
-        fp__ @ vec-init
-        oi_6 0 !
-        while oi_6 @ b @ 64 + @ u< do
-            bi_5 b @ 56 + @ oi_6 @ 3 shl + @ !
-            blk_6 b @ 32 + @ bi_5 @ 408 * + !
-            in__3 live_in @ bi_5 @ words @ * 3 shl + !
-            out__3 live_out @ bi_5 @ words @ * 3 shl + !
-            fp__ @ 8 + 0 !
+        fp__ @ 24 + vec-init
+        oi_8 0 !
+        while oi_8 @ b @ 64 + @ u< do
+            bi_7 b @ 56 + @ oi_8 @ 3 shl + @ !
+            blk_8 b @ 32 + @ bi_7 @ 408 * + !
+            in__3 live_in @ bi_7 @ words @ * 3 shl + !
+            out__3 live_out @ bi_7 @ words @ * 3 shl + !
+            fp__ @ 32 + 0 !
             w_4 0 !
             while w_4 @ words @ < do
                 bits_3 in__3 @ w_4 @ 3 shl + @ !
                 while bits_3 @ do
-                    v_9 w_4 @ 64 * bits_3 @ ctz64 + !
-                    t_ v_9 @ !
+                    v_11 fp__ @ @ w_4 @ 64 * bits_3 @ ctz64 + 3 shl + @ !
+                    t_ v_11 @ !
                     t_ @ 0 >= if b @ 8 + @ t_ @ 176 * + @ 0 != else 0 end if
                         seg_s @ t_ @ 3 shl + @ 0 < if seg_e @ t_ @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t_ @ vec-push
+                            fp__ @ 24 + t_ @ vec-push
                         end
-                        b @ 8 + @ v_9 @ 176 * + @ 1 == if oi_6 @ 0 == else 0 end if 0 else L @ 64 + @ bi_5 @ 3 shl + @ end 0 >= if seg_s @ t_ @ 3 shl + @ 0 < if 1 else b @ 8 + @ v_9 @ 176 * + @ 1 == if oi_6 @ 0 == else 0 end if 0 else L @ 64 + @ bi_5 @ 3 shl + @ end seg_s @ t_ @ 3 shl + @ < end else 0 end if
-                            seg_s @ t_ @ 3 shl + b @ 8 + @ v_9 @ 176 * + @ 1 == if oi_6 @ 0 == else 0 end if 0 else L @ 64 + @ bi_5 @ 3 shl + @ end !
+                        b @ 8 + @ v_11 @ 176 * + @ 1 == if oi_8 @ 0 == else 0 end if 0 else L @ 64 + @ bi_7 @ 3 shl + @ end 0 >= if seg_s @ t_ @ 3 shl + @ 0 < if 1 else b @ 8 + @ v_11 @ 176 * + @ 1 == if oi_8 @ 0 == else 0 end if 0 else L @ 64 + @ bi_7 @ 3 shl + @ end seg_s @ t_ @ 3 shl + @ < end else 0 end if
+                            seg_s @ t_ @ 3 shl + b @ 8 + @ v_11 @ 176 * + @ 1 == if oi_8 @ 0 == else 0 end if 0 else L @ 64 + @ bi_7 @ 3 shl + @ end !
                         end
-                        L @ 64 + @ bi_5 @ 3 shl + @ seg_e @ t_ @ 3 shl + @ > if
-                            seg_e @ t_ @ 3 shl + L @ 64 + @ bi_5 @ 3 shl + @ !
+                        L @ 64 + @ bi_7 @ 3 shl + @ seg_e @ t_ @ 3 shl + @ > if
+                            seg_e @ t_ @ 3 shl + L @ 64 + @ bi_7 @ 3 shl + @ !
                         end
                     end
                     bits_3 dup @ bits_3 @ 1 - band !
                 end
                 bits_4 out__3 @ w_4 @ 3 shl + @ !
                 while bits_4 @ do
-                    v_10 w_4 @ 64 * bits_4 @ ctz64 + !
-                    t__2 v_10 @ !
+                    v_12 fp__ @ @ w_4 @ 64 * bits_4 @ ctz64 + 3 shl + @ !
+                    t__2 v_12 @ !
                     t__2 @ 0 >= if b @ 8 + @ t__2 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__2 @ 3 shl + @ 0 < if seg_e @ t__2 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__2 @ vec-push
+                            fp__ @ 24 + t__2 @ vec-push
                         end
                         -1 0 >= if seg_s @ t__2 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__2 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__2 @ 3 shl + -1 !
                         end
-                        L @ 72 + @ bi_5 @ 3 shl + @ seg_e @ t__2 @ 3 shl + @ > if
-                            seg_e @ t__2 @ 3 shl + L @ 72 + @ bi_5 @ 3 shl + @ !
+                        L @ 72 + @ bi_7 @ 3 shl + @ seg_e @ t__2 @ 3 shl + @ > if
+                            seg_e @ t__2 @ 3 shl + L @ 72 + @ bi_7 @ 3 shl + @ !
                         end
                     end
                     bits_4 dup @ bits_4 @ 1 - band !
                 end
                 w_4 dup @ 1 + !
             end
-            i_16 0 !
-            while i_16 @ blk_6 @ 16 + @ u< do
-                t__3 blk_6 @ 8 + @ i_16 @ 3 shl + @ !
+            i_22 0 !
+            while i_22 @ blk_8 @ 16 + @ u< do
+                t__3 blk_8 @ 8 + @ i_22 @ 3 shl + @ !
                 t__3 @ 0 >= if b @ 8 + @ t__3 @ 176 * + @ 0 != else 0 end if
                     seg_s @ t__3 @ 3 shl + @ 0 < if seg_e @ t__3 @ 3 shl + @ 0 < else 0 end if
-                        fp__ @ t__3 @ vec-push
+                        fp__ @ 24 + t__3 @ vec-push
                     end
-                    L @ 64 + @ bi_5 @ 3 shl + @ 0 >= if seg_s @ t__3 @ 3 shl + @ 0 < if 1 else L @ 64 + @ bi_5 @ 3 shl + @ seg_s @ t__3 @ 3 shl + @ < end else 0 end if
-                        seg_s @ t__3 @ 3 shl + L @ 64 + @ bi_5 @ 3 shl + @ !
+                    L @ 64 + @ bi_7 @ 3 shl + @ 0 >= if seg_s @ t__3 @ 3 shl + @ 0 < if 1 else L @ 64 + @ bi_7 @ 3 shl + @ seg_s @ t__3 @ 3 shl + @ < end else 0 end if
+                        seg_s @ t__3 @ 3 shl + L @ 64 + @ bi_7 @ 3 shl + @ !
                     end
-                    L @ 64 + @ bi_5 @ 3 shl + @ seg_e @ t__3 @ 3 shl + @ > if
-                        seg_e @ t__3 @ 3 shl + L @ 64 + @ bi_5 @ 3 shl + @ !
+                    L @ 64 + @ bi_7 @ 3 shl + @ seg_e @ t__3 @ 3 shl + @ > if
+                        seg_e @ t__3 @ 3 shl + L @ 64 + @ bi_7 @ 3 shl + @ !
                     end
                 end
-                i_16 dup @ 1 + !
+                i_22 dup @ 1 + !
             end
-            p_2 L @ 64 + @ bi_5 @ 3 shl + @ 2 + !
-            i_17 0 !
-            while i_17 @ blk_6 @ 40 + @ u< do
-                v_11 b @ 8 + @ blk_6 @ 32 + @ i_17 @ 3 shl + @ 176 * + !
-                t__4 v_11 @ 16 + @ !
+            p_2 L @ 64 + @ bi_7 @ 3 shl + @ 2 + !
+            i_23 0 !
+            while i_23 @ blk_8 @ 40 + @ u< do
+                v_13 b @ 8 + @ blk_8 @ 32 + @ i_23 @ 3 shl + @ 176 * + !
+                t__4 v_13 @ 16 + @ !
                 t__4 @ 0 >= if b @ 8 + @ t__4 @ 176 * + @ 0 != else 0 end if
                     seg_s @ t__4 @ 3 shl + @ 0 < if seg_e @ t__4 @ 3 shl + @ 0 < else 0 end if
-                        fp__ @ t__4 @ vec-push
+                        fp__ @ 24 + t__4 @ vec-push
                     end
                     -1 0 >= if seg_s @ t__4 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__4 @ 3 shl + @ < end else 0 end if
                         seg_s @ t__4 @ 3 shl + -1 !
@@ -11215,10 +11321,10 @@ word ir_intervals
                         seg_e @ t__4 @ 3 shl + p_2 @ !
                     end
                 end
-                t__5 v_11 @ 24 + @ !
+                t__5 v_13 @ 24 + @ !
                 t__5 @ 0 >= if b @ 8 + @ t__5 @ 176 * + @ 0 != else 0 end if
                     seg_s @ t__5 @ 3 shl + @ 0 < if seg_e @ t__5 @ 3 shl + @ 0 < else 0 end if
-                        fp__ @ t__5 @ vec-push
+                        fp__ @ 24 + t__5 @ vec-push
                     end
                     -1 0 >= if seg_s @ t__5 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__5 @ 3 shl + @ < end else 0 end if
                         seg_s @ t__5 @ 3 shl + -1 !
@@ -11227,10 +11333,10 @@ word ir_intervals
                         seg_e @ t__5 @ 3 shl + p_2 @ !
                     end
                 end
-                t__6 v_11 @ 48 + @ !
+                t__6 v_13 @ 48 + @ !
                 t__6 @ 0 >= if b @ 8 + @ t__6 @ 176 * + @ 0 != else 0 end if
                     seg_s @ t__6 @ 3 shl + @ 0 < if seg_e @ t__6 @ 3 shl + @ 0 < else 0 end if
-                        fp__ @ t__6 @ vec-push
+                        fp__ @ 24 + t__6 @ vec-push
                     end
                     -1 0 >= if seg_s @ t__6 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__6 @ 3 shl + @ < end else 0 end if
                         seg_s @ t__6 @ 3 shl + -1 !
@@ -11239,12 +11345,12 @@ word ir_intervals
                         seg_e @ t__6 @ 3 shl + p_2 @ !
                     end
                 end
-                x_4 0 !
-                while x_4 @ v_11 @ 128 + @ < do
-                    t__7 v_11 @ 80 + x_4 @ 3 shl + @ !
+                x_5 0 !
+                while x_5 @ v_13 @ 128 + @ < do
+                    t__7 v_13 @ 80 + x_5 @ 3 shl + @ !
                     t__7 @ 0 >= if b @ 8 + @ t__7 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__7 @ 3 shl + @ 0 < if seg_e @ t__7 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__7 @ vec-push
+                            fp__ @ 24 + t__7 @ vec-push
                         end
                         -1 0 >= if seg_s @ t__7 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__7 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__7 @ 3 shl + -1 !
@@ -11253,13 +11359,13 @@ word ir_intervals
                             seg_e @ t__7 @ 3 shl + p_2 @ !
                         end
                     end
-                    x_4 dup @ 1 + !
+                    x_5 dup @ 1 + !
                 end
-                v_11 @ @ ir_has_result if
-                    t__8 blk_6 @ 32 + @ i_17 @ 3 shl + @ !
+                v_13 @ @ ir_has_result if
+                    t__8 blk_8 @ 32 + @ i_23 @ 3 shl + @ !
                     t__8 @ 0 >= if b @ 8 + @ t__8 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__8 @ 3 shl + @ 0 < if seg_e @ t__8 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__8 @ vec-push
+                            fp__ @ 24 + t__8 @ vec-push
                         end
                         p_2 @ 0 >= if seg_s @ t__8 @ 3 shl + @ 0 < if 1 else p_2 @ seg_s @ t__8 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__8 @ 3 shl + p_2 @ !
@@ -11269,14 +11375,14 @@ word ir_intervals
                         end
                     end
                 end
-                i_17 dup @ 1 + ! p_2 dup @ 2 + !
+                i_23 dup @ 1 + ! p_2 dup @ 2 + !
             end
-            t_2 L @ 72 + @ bi_5 @ 3 shl + @ !
-            blk_6 @ 56 + @ 2 == if
-                t__9 blk_6 @ 64 + @ !
+            t_2 L @ 72 + @ bi_7 @ 3 shl + @ !
+            blk_8 @ 56 + @ 2 == if
+                t__9 blk_8 @ 64 + @ !
                 t__9 @ 0 >= if b @ 8 + @ t__9 @ 176 * + @ 0 != else 0 end if
                     seg_s @ t__9 @ 3 shl + @ 0 < if seg_e @ t__9 @ 3 shl + @ 0 < else 0 end if
-                        fp__ @ t__9 @ vec-push
+                        fp__ @ 24 + t__9 @ vec-push
                     end
                     -1 0 >= if seg_s @ t__9 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__9 @ 3 shl + @ < end else 0 end if
                         seg_s @ t__9 @ 3 shl + -1 !
@@ -11286,13 +11392,13 @@ word ir_intervals
                     end
                 end
             end
-            blk_6 @ 56 + @ 1 == if 1 else blk_6 @ 56 + @ 2 == end if
-                i_18 0 !
-                while i_18 @ blk_6 @ 88 + @ u< do
-                    t__10 blk_6 @ 80 + @ i_18 @ 3 shl + @ !
+            blk_8 @ 56 + @ 1 == if 1 else blk_8 @ 56 + @ 2 == end if
+                i_24 0 !
+                while i_24 @ blk_8 @ 88 + @ u< do
+                    t__10 blk_8 @ 80 + @ i_24 @ 3 shl + @ !
                     t__10 @ 0 >= if b @ 8 + @ t__10 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__10 @ 3 shl + @ 0 < if seg_e @ t__10 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__10 @ vec-push
+                            fp__ @ 24 + t__10 @ vec-push
                         end
                         -1 0 >= if seg_s @ t__10 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__10 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__10 @ 3 shl + -1 !
@@ -11301,16 +11407,16 @@ word ir_intervals
                             seg_e @ t__10 @ 3 shl + t_2 @ !
                         end
                     end
-                    i_18 dup @ 1 + !
+                    i_24 dup @ 1 + !
                 end
             end
-            blk_6 @ 56 + @ 2 == if
-                i_19 0 !
-                while i_19 @ blk_6 @ 120 + @ u< do
-                    t__11 blk_6 @ 112 + @ i_19 @ 3 shl + @ !
+            blk_8 @ 56 + @ 2 == if
+                i_25 0 !
+                while i_25 @ blk_8 @ 120 + @ u< do
+                    t__11 blk_8 @ 112 + @ i_25 @ 3 shl + @ !
                     t__11 @ 0 >= if b @ 8 + @ t__11 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__11 @ 3 shl + @ 0 < if seg_e @ t__11 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__11 @ vec-push
+                            fp__ @ 24 + t__11 @ vec-push
                         end
                         -1 0 >= if seg_s @ t__11 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__11 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__11 @ 3 shl + -1 !
@@ -11319,16 +11425,16 @@ word ir_intervals
                             seg_e @ t__11 @ 3 shl + t_2 @ !
                         end
                     end
-                    i_19 dup @ 1 + !
+                    i_25 dup @ 1 + !
                 end
             end
-            blk_6 @ 56 + @ 3 == if
-                i_20 0 !
-                while i_20 @ blk_6 @ 152 + @ u< do
-                    t__12 blk_6 @ 144 + @ i_20 @ 3 shl + @ !
+            blk_8 @ 56 + @ 3 == if
+                i_26 0 !
+                while i_26 @ blk_8 @ 152 + @ u< do
+                    t__12 blk_8 @ 144 + @ i_26 @ 3 shl + @ !
                     t__12 @ 0 >= if b @ 8 + @ t__12 @ 176 * + @ 0 != else 0 end if
                         seg_s @ t__12 @ 3 shl + @ 0 < if seg_e @ t__12 @ 3 shl + @ 0 < else 0 end if
-                            fp__ @ t__12 @ vec-push
+                            fp__ @ 24 + t__12 @ vec-push
                         end
                         -1 0 >= if seg_s @ t__12 @ 3 shl + @ 0 < if 1 else -1 seg_s @ t__12 @ 3 shl + @ < end else 0 end if
                             seg_s @ t__12 @ 3 shl + -1 !
@@ -11337,15 +11443,15 @@ word ir_intervals
                             seg_e @ t__12 @ 3 shl + t_2 @ !
                         end
                     end
-                    i_20 dup @ 1 + !
+                    i_26 dup @ 1 + !
                 end
             end
-            i_21 0 !
-            while i_21 @ fp__ @ 8 + @ u< do
-                v_12 fp__ @ @ i_21 @ 3 shl + @ !
-                s0 seg_s @ v_12 @ 3 shl + @ 0 < if L @ 64 + @ bi_5 @ 3 shl + @ else seg_s @ v_12 @ 3 shl + @ end !
-                e0 seg_e @ v_12 @ 3 shl + @ s0 @ < if s0 @ else seg_e @ v_12 @ 3 shl + @ end !
-                r L @ 96 + @ v_12 @ 24 * + !
+            i_27 0 !
+            while i_27 @ fp__ @ 32 + @ u< do
+                v_14 fp__ @ 24 + @ i_27 @ 3 shl + @ !
+                s0 seg_s @ v_14 @ 3 shl + @ 0 < if L @ 64 + @ bi_7 @ 3 shl + @ else seg_s @ v_14 @ 3 shl + @ end !
+                e0 seg_e @ v_14 @ 3 shl + @ s0 @ < if s0 @ else seg_e @ v_14 @ 3 shl + @ end !
+                r L @ 96 + @ v_14 @ 24 * + !
                 r @ 8 + @ if r @ @ r @ 8 + @ 1 - 3 shl + @ 2 + s0 @ >= else 0 end if
                     e0 @ r @ @ r @ 8 + @ 1 - 3 shl + @ > if
                         r @ @ r @ 8 + @ 1 - 3 shl + e0 @ !
@@ -11354,20 +11460,22 @@ word ir_intervals
                     r @ s0 @ vec-push
                     r @ e0 @ vec-push
                 end
-                seg_s @ v_12 @ 3 shl + -1 dup seg_e @ v_12 @ 3 shl + swap ! !
-                i_21 dup @ 1 + !
+                seg_s @ v_14 @ 3 shl + -1 dup seg_e @ v_14 @ 3 shl + swap ! !
+                i_27 dup @ 1 + !
             end
-            oi_6 dup @ 1 + !
+            oi_8 dup @ 1 + !
         end
-        v_13 0 !
-        while v_13 @ n @ < do
-            L @ 96 + @ v_13 @ 24 * + 8 + @ if
-                L @ 40 + @ v_13 @ 3 shl + L @ 96 + @ v_13 @ 24 * + @ @ !
-                L @ 48 + @ v_13 @ 3 shl + L @ 96 + @ v_13 @ 24 * + @ L @ 96 + @ v_13 @ 24 * + 8 + @ 1 - 3 shl + @ !
+        v_15 0 !
+        while v_15 @ n @ < do
+            L @ 96 + @ v_15 @ 24 * + 8 + @ if
+                L @ 40 + @ v_15 @ 3 shl + L @ 96 + @ v_15 @ 24 * + @ @ !
+                L @ 48 + @ v_15 @ 3 shl + L @ 96 + @ v_15 @ 24 * + @ L @ 96 + @ v_15 @ 24 * + 8 + @ 1 - 3 shl + @ !
             end
-            v_13 dup @ 1 + !
+            v_15 dup @ 1 + !
         end
+        fp__ @ 24 + vec-free
         fp__ @ vec-free
+        gidx @ c-free
         seg_s @ c-free
         seg_e @ c-free
         live_in @ c-free

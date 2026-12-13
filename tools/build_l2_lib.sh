@@ -8,12 +8,29 @@
 # build/libl2c.{a,so}, with l2c (main.c's compiler as a program).  Without
 # selfhost/l2s, l2c builds it from selfhost/l2s.sl first.
 #
+#   tools/build_l2_lib.sh             # l2c, the libraries; selfhost/l2s when missing
+#   tools/build_l2_lib.sh --rebuild   # everything again, selfhost/l2s too:
+#                                     # l2c builds it, then it builds itself
+#                                     # until two builds are the same (its
+#                                     # fixed point), which is installed
+#
 # Historical name: this script was previously called build_l2eval_lib.sh
 # and produced libl2eval.{a,so}.  The library has since been renamed to
 # libl2 as it now offers more than eval (compile(), runtime helpers,
 # etc.).  For backwards compatibility, symlinks with the old name are
 # still created alongside the new artifacts.
 set -euo pipefail
+
+REBUILD=0
+for arg in "$@"; do
+    case "${arg}" in
+        --rebuild|-f|--force) REBUILD=1 ;;
+        -h|--help)
+            sed -n '2,/which is installed/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *) echo "[error] unknown option '${arg}' (--rebuild, --help)" >&2; exit 2 ;;
+    esac
+done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
@@ -64,7 +81,32 @@ cc -O2 -rdynamic -o "${BUILD_DIR}/l2c" "${ROOT_DIR}/tools/l2c_main.c" "${BUILD_D
 # libl2 itself: l2s's library (built by l2s, which l2c builds when there
 # is none), or main.c's.
 if [[ "${LIB_FROM}" == "l2s" ]]; then
-    if [[ ! -x "${ROOT_DIR}/selfhost/l2s" ]]; then
+    if [[ "${REBUILD}" == "1" ]]; then
+        # l2c builds l2s, then each l2s builds the next until two are the
+        # same: that one is installed.
+        stage_dir="${BUILD_DIR}/l2s_stages"
+        rm -rf "${stage_dir}"
+        mkdir -p "${stage_dir}"
+        echo "[info] building l2s stage 1 with l2c"
+        "${BUILD_DIR}/l2c" "${ROOT_DIR}/selfhost/l2s.sl" -O3 -o "${stage_dir}/l2s1"
+        fixed=""
+        for n in 2 3 4 5; do
+            echo "[info] building l2s stage ${n} with stage $((n - 1))"
+            "${stage_dir}/l2s$((n - 1))" "${ROOT_DIR}/selfhost/l2s.sl" -O3 -o "${stage_dir}/l2s${n}"
+            if [[ ${n} -ge 3 ]] && cmp -s "${stage_dir}/l2s$((n - 1))" "${stage_dir}/l2s${n}"; then
+                fixed="${stage_dir}/l2s${n}"
+                break
+            fi
+        done
+        if [[ -z "${fixed}" ]]; then
+            echo "[error] l2s did not reach a fixed point in 5 stages (see ${stage_dir})" >&2
+            exit 1
+        fi
+        cp -f "${fixed}" "${ROOT_DIR}/selfhost/l2s.tmp"
+        mv -f "${ROOT_DIR}/selfhost/l2s.tmp" "${ROOT_DIR}/selfhost/l2s"
+        rm -rf "${stage_dir}"
+        echo "[info] built ${ROOT_DIR}/selfhost/l2s (its fixed point)"
+    elif [[ ! -x "${ROOT_DIR}/selfhost/l2s" ]]; then
         echo "[info] building selfhost/l2s with l2c"
         "${BUILD_DIR}/l2c" "${ROOT_DIR}/selfhost/l2s.sl" -O3 -o "${ROOT_DIR}/selfhost/l2s"
     fi

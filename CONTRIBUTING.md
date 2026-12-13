@@ -16,6 +16,8 @@ You need Python 3.12 or newer, NASM, GNU `ld` and a C compiler, on Linux x86-64.
 ```bash
 bash tools/build_l2_lib.sh     # build/l2c, build/libl2.a, build/libl2.so
 make                           # the same through the Makefile
+bash tools/build_l2_lib.sh --rebuild   # all of it again, selfhost/l2s too (built
+                                       # by l2c, then by itself to its fixed point)
 ```
 
 `libl2` is l2s's library (`selfhost/libl2s.sl`, built by `selfhost/l2s` as

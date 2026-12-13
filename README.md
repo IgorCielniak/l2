@@ -772,6 +772,8 @@ the library:
 ```bash
 bash tools/build_l2_lib.sh     # build/l2c, build/libl2.a and build/libl2.so
 make                           # the same, through the Makefile
+bash tools/build_l2_lib.sh --rebuild   # all of it again, selfhost/l2s too (built
+                                       # by l2c, then by itself to its fixed point)
 ```
 
 `l2c` compiles about ten times faster than the Python compiler:

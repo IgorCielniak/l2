@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- tools/build_l2_lib.sh `--rebuild` (or `-f`): builds selfhost/l2s again even
+  when there is one: l2c builds it, then each l2s builds the next until two are
+  the same, and that one is installed.
 - l2c's own assembler: a `db`, `dw`, `dd` or `dq` line keeps all its values;
   it kept the first 4096 and dropped the rest, so a string literal over 4096
   bytes ended in zeros. An l2s built by l2c (as tools/build_l2_lib.sh builds

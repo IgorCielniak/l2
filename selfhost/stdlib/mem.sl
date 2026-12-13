@@ -19,15 +19,56 @@ word free
 end
 
 #memcpy [*, dst_addr, src_addr | len] -> [*, dst_addr | len]
-# Copies len bytes from src to dst (rep movsb).  The regions must not
-# overlap; use memmove when they may.
+# Copies len bytes from src to dst.  The regions must not overlap; use
+# memmove when they may.
 :asm memcpy {
     mov rcx, [r12]         ; len
     mov rsi, [r12 + 8]     ; src
     mov rdi, [r12 + 16]    ; dst
     mov [r12 + 8], rcx     ; len over src: dst stays below it
     add r12, 8
+    ; under 64 bytes: cells, the last one ending at the end (under 8:
+    ; two overlapping words, or bytes), not rep movsb, slow to start
+    cmp rcx, 64
+    jae .rep
+    cmp rcx, 8
+    jb .under8
+    mov r9, [rsi + rcx - 8]
+    lea r8, [rcx - 8]
+    xor edx, edx
+.cells:
+    mov rax, [rsi + rdx]
+    mov [rdi + rdx], rax
+    add rdx, 8
+    cmp rdx, r8
+    jb .cells
+    mov [rdi + rcx - 8], r9
+    jmp .done
+.under8:
+    cmp rcx, 4
+    jb .under4
+    mov eax, [rsi]
+    mov edx, [rsi + rcx - 4]
+    mov [rdi], eax
+    mov [rdi + rcx - 4], edx
+    jmp .done
+.under4:
+    test rcx, rcx
+    jz .done
+    movzx eax, byte [rsi]
+    movzx edx, byte [rsi + rcx - 1]
+    cmp rcx, 2
+    jb .one
+    movzx r8d, word [rsi]
+    mov [rdi], r8w
+    mov [rdi + rcx - 1], dl
+    jmp .done
+.one:
+    mov [rdi], al
+    jmp .done
+.rep:
     rep movsb
+.done:
 }
 ;
 
@@ -84,10 +125,11 @@ end
     mov [rdi], al
     jmp .done
 .long:
-    ; up to 256 bytes a forward copy may make (dst - src, unsigned, at least
+    ; under 64 bytes a forward copy may make (dst - src, unsigned, at least
     ; len: below src or past the source), cells: the last one read first
-    cmp rcx, 256
-    ja .rep
+    ; (from 64 rep movsb is as fast)
+    cmp rcx, 64
+    jae .rep
     mov rax, rdi
     sub rax, rsi
     cmp rax, rcx

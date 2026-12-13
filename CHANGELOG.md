@@ -6,6 +6,11 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `memcpy` copies under 64 bytes by cells (the last one ending at the end; under 8,
+  two overlapping words or bytes) instead of `rep movsb`, slow to start: 1.7 times
+  as fast on 5 bytes, 1.5 on 16; `memmove`'s cell copy stops at 64 bytes too
+  (`rep movsb` is as fast from there, and faster from about 128: 200-byte moves are
+  1.5 times as fast). The strbuild benchmark is 12% faster.
 - `memeq` and `memcmp` compare a cell at a time (the last cell ending at the end;
   bytes under 8) instead of `repe cmpsb`: 2.5 times as fast on 6 bytes, 5 to 7
   times from 16. `prefix=` (and so `streq`, `startswith`) is `memeq`, and `strcmp`

@@ -4961,7 +4961,7 @@ word ir_dominators
         d @ 16 + nb @ 1 + 8 ir_calloc !
         d @ 24 + nb @ 1 + 8 ir_calloc !
         d @ 64 + b @ 16 + @ !
-        d @ 56 + d @ 64 + @ 1 + 1 ir_calloc !
+        d @ 56 + 0 !
         d @ 72 + 0 !
         i 0 !
         while i @ nb @ u< do
@@ -6136,6 +6136,9 @@ word ir_param_nonzero
     0 0 0 0 0 0 0 0
     with b d y idx p memo ok i qi q e edge in
         p b @ 32 + @ y @ 408 * + 8 + @ idx @ 3 shl + @ !
+        d @ 56 + @ not if p @ d @ 64 + @ u< else 0 end if
+            d @ 56 + d @ 64 + @ 1 + 1 ir_calloc !
+        end
         memo p @ d @ 64 + @ u< if d @ 56 + @ p @ + else 0 end !
         memo @ if memo @ c@ sx8 0 != else 0 end if
             memo @ c@ sx8 1 == ret
@@ -16536,6 +16539,15 @@ word ir_built_drop
     end
 end
 
+word ir_values_trim
+    with b in
+        b @ 16 + @ if b @ 16 + @ b @ 24 + @ u< else 0 end if
+            b @ 8 + b @ 8 + @ b @ 16 + @ 176 * c-xrealloc !
+            b @ 24 + b @ 16 + @ !
+        end
+    end
+end
+
 word ir_register_body_ok
     0 0 0 0 0 0 0 0 0 0 0 0
     with ctx def in_ out_ callees log saved_mode saved_in saved_out saved_log ok oi t i iv k built fp__ in
@@ -16566,10 +16578,7 @@ word ir_register_body_ok
                 oi dup @ 1 + !
             end
             def @ @ ir_built_drop
-            fp__ @ 16 + @ if fp__ @ 16 + @ fp__ @ 24 + @ u< else 0 end if
-                fp__ @ 8 + fp__ @ 8 + @ fp__ @ 16 + @ 176 * c-xrealloc !
-                fp__ @ 24 + fp__ @ 16 + @ !
-            end
+            fp__ @ ir_values_trim
             built 624 c-xmalloc !
             built @ fp__ @ 600 memmove
             built @ 600 + fp__ @ 600 + 24 memmove
@@ -16762,6 +16771,7 @@ word ir_plan_register_words
                 g_ir_reg_log 0 !
                 built @ if fp__ @ 528 + @ 0 != else 0 end if regmode @ not else 0 end if
                     built_why "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup !
+                    fp__ @ 40 + ir_values_trim
                     kept 656 c-xmalloc !
                     kept @ fp__ @ 40 + 600 memmove
                     kept @ 600 + fp__ @ 640 + 24 memmove

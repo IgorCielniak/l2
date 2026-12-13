@@ -9,9 +9,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 - l2c uses less memory: the peephole pass, the constant folding and their rounds
   free the bodies they replace (each pass made a new one and kept the old; the
   definition's own body, which may be shared, is still left), and a register body
-  kept from the planning until its word is emitted lets its values' spare room go.
-  On l2s.sl l2c peaks at 915 MB instead of 1.5 GB and is about 0.3 s faster; the
-  same output.
+  kept from the planning until its word is emitted lets its values' spare room go
+  (a word's build kept for its stack body too). On l2s.sl l2c peaks at 870 MB
+  instead of 1.5 GB and is about 0.3 s faster; the same output. The dominators'
+  memo of nonzero parameters is made when first asked, not with each computation.
 - `memset_bytes` (and `memset`, `memzero`) fills under 256 bytes with cell stores
   of the byte repeated instead of `rep stosb`, slow to start: about 1.8 times as fast
   on fills of a few dozen bytes.

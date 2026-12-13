@@ -20521,7 +20521,7 @@ static void ir_dominators(IrBuilder *b, IrDom *d) {
     d->rpo = ir_calloc(nb + 1, sizeof(int));
     d->idom = ir_calloc(nb + 1, sizeof(int));
     d->npnz = b->values.len;
-    d->pnz = ir_calloc(d->npnz + 1, 1);
+    d->pnz = NULL;      /* (made when first asked: ir_param_nonzero) */
     d->repl = NULL;
     for (size_t i = 0; i < nb; i++) {
         d->rpo[i] = -1;
@@ -21191,6 +21191,7 @@ static bool ir_edge_nonzero(IrBuilder *b, IrDom *d, IrBlock *q, int which, int a
 /* Whether parameter idx of block y is nonzero on every way into y. */
 static bool ir_param_nonzero(IrBuilder *b, IrDom *d, int y, size_t idx) {
     int p = b->blocks[y].params.data[idx];
+    if (!d->pnz && (size_t)p < d->npnz) d->pnz = ir_calloc(d->npnz + 1, 1);
     signed char *memo = (size_t)p < d->npnz ? &d->pnz[p] : NULL;
     if (memo && *memo) return *memo == 1;
     bool ok = d->preds[y].len > 0;
@@ -27657,6 +27658,14 @@ static void ir_built_drop(const char *name) {
 }
 
 /* (log: the effects the build read, as for a kept build) */
+/* A build kept until its word is emitted: its values' spare room let go. */
+static void ir_values_trim(IrBuilder *b) {
+    if (b->values.len && b->values.len < b->values.cap) {
+        b->values.data = xrealloc(b->values.data, b->values.len * sizeof(IrValue));
+        b->values.cap = b->values.len;
+    }
+}
+
 static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int out, StrVec *callees, StrMap *log) {
     bool saved_mode = g_ir_regmode;
     int saved_in = g_ir_reg_in, saved_out = g_ir_reg_out;
@@ -27679,11 +27688,7 @@ static bool ir_register_body_ok(EmitContext *ctx, Definition *def, int in, int o
             }
         }
         ir_built_drop(def->name);
-        /* (kept until the word is emitted: its values' spare room let go) */
-        if (b.values.len && b.values.len < b.values.cap) {
-            b.values.data = xrealloc(b.values.data, b.values.len * sizeof(IrValue));
-            b.values.cap = b.values.len;
-        }
+        ir_values_trim(&b);
         IrBuilt *built = (IrBuilt *)xmalloc(sizeof(IrBuilt));
         built->b = b;
         built->ops = ops;
@@ -27823,6 +27828,7 @@ static void ir_plan_register_words(EmitContext *ctx, Parser *parser, StrMap *rea
             g_ir_reg_log = NULL;
             if (built && b.dynamic && !regmode) {
                 built_why = str_dup("its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)");
+                ir_values_trim(&b);
                 IrKept *kept = (IrKept *)xmalloc(sizeof(IrKept));
                 kept->b = b;
                 kept->ops = ops;

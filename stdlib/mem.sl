@@ -173,6 +173,8 @@ end
     mov rsi, [r12 + 16]    ; a
     add r12, 16
     xor eax, eax
+    test rcx, rcx          ; (a length of 0 or less: equal)
+    jle .done
     cmp rcx, 8
     jb .bytes
     lea rdx, [rcx - 8]     ; the last cell's offset
@@ -226,6 +228,8 @@ end
     mov rdi, [r12 + 8]     ; b
     mov rsi, [r12 + 16]    ; a
     add r12, 16
+    test rcx, rcx          ; (a length of 0 or less: equal)
+    jle .same
     cmp rcx, 8
     jb .bytes
     lea rdx, [rcx - 8]     ; the last cell's offset

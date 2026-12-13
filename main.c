@@ -20563,7 +20563,7 @@ static void ir_fold_known(IrBuilder *b) {
                             || v->kind == IRK_MUL;
                 if (side && !comm) continue;
                 if ((v->kind == IRK_AND && (c == -1 || (c == 1 && ir_is_flag(b, x)) || ir_and_keeps(b, x, c)
-                                            || (c > 0 && !(c & (c + 1)) && ir_fits_bits(b, x, ir_bit_len((uint64_t)c)))))
+                                            || (c > 0 && !((uint64_t)c & ((uint64_t)c + 1)) && ir_fits_bits(b, x, ir_bit_len((uint64_t)c)))))
                     || (c == 0 && (v->kind == IRK_ADD || v->kind == IRK_SUB || v->kind == IRK_OR || v->kind == IRK_XOR
                                    || v->kind == IRK_SHL || v->kind == IRK_SHR || v->kind == IRK_SAR))
                     || (c == 1 && v->kind == IRK_MUL)) same = x;

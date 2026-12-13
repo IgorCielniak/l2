@@ -158,13 +158,41 @@ end
 
 
 #memset_bytes [*, addr, len | value] -> [*]
-# Sets len bytes at addr to the low byte of value (rep stosb).
+# Sets len bytes at addr to the low byte of value.
 :asm memset_bytes {
     mov rax, [r12]         ; value
     mov rcx, [r12 + 8]     ; len
     mov rdi, [r12 + 16]    ; addr
     add r12, 24
+    ; under 256 bytes: cells of the byte repeated, the last one ending at
+    ; the end (rep stosb is slow to start); fewer than 8: bytes
+    cmp rcx, 256
+    jae .rep
+    cmp rcx, 8
+    jb .under8
+    movzx eax, al
+    mov rdx, 0x0101010101010101
+    imul rax, rdx
+    lea rdx, [rdi + rcx - 8]
+.cells:
+    mov [rdi], rax
+    add rdi, 8
+    cmp rdi, rdx
+    jb .cells
+    mov [rdx], rax
+    jmp .done
+.under8:
+    test rcx, rcx
+    jz .done
+.bytes:
+    mov [rdi], al
+    inc rdi
+    dec rcx
+    jnz .bytes
+    jmp .done
+.rep:
     rep stosb
+.done:
 }
 ;
 

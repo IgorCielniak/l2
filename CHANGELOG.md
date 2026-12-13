@@ -6,6 +6,9 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- `memset_bytes` (and `memset`, `memzero`) fills under 256 bytes with cell stores
+  of the byte repeated instead of `rep stosb`, slow to start: about 1.8 times as fast
+  on fills of a few dozen bytes.
 - Faster -O3 compiles: a large word's IR values start with room for more of them per
   operation (up to sixteen: large words make up to a dozen), and grow to that room
   when made before it was known; a block's state, a copy of one and an edge's

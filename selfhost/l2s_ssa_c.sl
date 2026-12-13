@@ -277,6 +277,7 @@ word cglob-init
     x86_disp8n__dup_n 8 c! x86_disp8n__dup_n 1 + 32 c! x86_disp8n__dup_n 2 + 64 c!
 end
 
+#hash_str [* | text] -> [* | r]
 word hash_str
     0
     with text hash in
@@ -289,6 +290,7 @@ word hash_str
     end
 end
 
+#strmap_init [* | map] -> [*]
 word strmap_init
     with map in
         map @ 0 !
@@ -298,6 +300,7 @@ word strmap_init
     end
 end
 
+#strmap_grow [* | map] -> [*]
 word strmap_grow
     0 0 0 0 0 0 0
     with map new_cap new_keys new_vals i i_2 hash idx in
@@ -334,6 +337,7 @@ word strmap_grow
     end
 end
 
+#strmap_set [*, map, key | value] -> [*]
 word strmap_set
     0 0
     with map key value hash idx in
@@ -355,6 +359,7 @@ word strmap_set
     end
 end
 
+#strmap_get [*, map | key] -> [* | r]
 word strmap_get
     0 0 0
     with map key hash idx start in
@@ -377,12 +382,14 @@ word strmap_get
     end
 end
 
+#strmap_has [*, map | key] -> [* | r]
 word strmap_has
     with map key in
         map @ key @ strmap_get 0 != ret
     end
 end
 
+#strmap_free [* | map] -> [*]
 word strmap_free
     with map in
         map @ @ c-free
@@ -394,6 +401,7 @@ word strmap_free
     end
 end
 
+#strmap_free_keys [* | map] -> [*]
 word strmap_free_keys
     0
     with map i in
@@ -406,6 +414,7 @@ word strmap_free_keys
     end
 end
 
+#str_dup [* | src] -> [* | r]
 word str_dup
     0 0
     with src len out_ in
@@ -419,6 +428,7 @@ word str_dup
     end
 end
 
+#ct_strndup [*, s | n] -> [* | r]
 word ct_strndup
     0
     with s n out_ in
@@ -429,6 +439,7 @@ word ct_strndup
     end
 end
 
+#cbuf_putn [*, b, s | n] -> [*]
 word cbuf_putn
     with b s n in
         b @ 8 + @ n @ + 1 + b @ 16 + @ u> if
@@ -441,12 +452,14 @@ word cbuf_putn
     end
 end
 
+#cbuf_puts [*, b | s] -> [*]
 word cbuf_puts
     with b s in
         b @ s @ s @ c-strlen cbuf_putn
     end
 end
 
+#asm_body_key [* | body] -> [* | r]
 word asm_body_key
     0 0 0 0 0 0 0 0 0 0 0
     with body n out_ k p eol end_ semi stop line_start space c in
@@ -487,12 +500,14 @@ word asm_body_key
     end
 end
 
+#sc_imm32 [* | v] -> [* | r]
 word sc_imm32
     with v in
         v @ -2147483648 >= if v @ 2147483647 <= else 0 end ret
     end
 end
 
+#sc_word_op [* | word_] -> [* | r]
 word sc_word_op
     with word_ in
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
@@ -506,6 +521,7 @@ word sc_word_op
     end
 end
 
+#sc_body_op [* | key] -> [* | r]
 word sc_body_op
     0
     with key i in
@@ -520,6 +536,7 @@ word sc_body_op
     end
 end
 
+#fold_body_index [* | key] -> [* | r]
 word fold_body_index
     0
     with key i in
@@ -534,6 +551,7 @@ word fold_body_index
     end
 end
 
+#division_magic [*, d, multiplier | shift] -> [*]
 word division_magic
     0 0 0 0 0 0 0 0
     with d multiplier shift two63 anc p q1 r1 q2 r2 delta in
@@ -568,12 +586,14 @@ word division_magic
     end
 end
 
+#ao_label_char [* | c] -> [* | r]
 word ao_label_char
     with c in
         c @ 255 band c-isalnum if 1 else c @ 95 == end if 1 else c @ 46 == end if 1 else c @ 36 == end if 1 else c @ 64 == end ret
     end
 end
 
+#ao_is_gpr64 [* | name] -> [* | r]
 word ao_is_gpr64
     0
     with name i in
@@ -591,6 +611,7 @@ word ao_is_gpr64
     end
 end
 
+#ao_reg_family [* | name] -> [* | r]
 word ao_reg_family
     0 0 0 0 0 0
     with name c i k i_2 n rest in
@@ -625,6 +646,7 @@ word ao_reg_family
     end
 end
 
+#asm_returns_early [* | body] -> [* | r]
 word asm_returns_early
     0 0 0 0 0 0 0
     with body seen_ret p eol n code a b in
@@ -659,6 +681,7 @@ word asm_returns_early
     end
 end
 
+#asm_label_prefix [*, line, n | start] -> [* | r]
 word asm_label_prefix
     0 0
     with line n start a e in
@@ -680,6 +703,7 @@ word asm_label_prefix
     end
 end
 
+#asm_auto_inline_ok [* | def] -> [* | r]
 word asm_auto_inline_ok
     with def in
         def @ not if 1 else def @ 8 + @ not end if
@@ -690,6 +714,7 @@ word asm_auto_inline_ok
     end
 end
 
+#asm_auto_inline_ok_read [* | def] -> [* | r]
 word asm_auto_inline_ok_read
     0 0 0 0 0 0 0
     with def count p eol n a b k in
@@ -733,6 +758,7 @@ word asm_auto_inline_ok_read
     end
 end
 
+#fx_word_declared [*, word_, in_ | out_] -> [* | r]
 word fx_word_declared
     0
     with word_ in_ out_ fx in
@@ -746,6 +772,7 @@ word fx_word_declared
     end
 end
 
+#fx_word_comment [*, word_, in_ | out_] -> [* | r]
 word fx_word_comment
     0
     with word_ in_ out_ fx in
@@ -765,6 +792,7 @@ word fx_word_comment
     end
 end
 
+#fx_inferred [*, inf, in_ | out_] -> [* | r]
 word fx_inferred
     0
     with inf in_ out_ reads in
@@ -778,12 +806,14 @@ word fx_inferred
     end
 end
 
+#emit_word_undefined [* | word_] -> [* | r]
 word emit_word_undefined
     with word_ in
         word_ @ 112 + @ not if word_ @ 120 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 128 + @ not else 0 end if word_ @ 136 + @ not else 0 end if word_ @ 144 + @ not else 0 end if 1 else word_ @ c-ct_word_bare_operator 0 != end ret
     end
 end
 
+#fx_label_index [*, labels | label_] -> [* | r]
 word fx_label_index
     0
     with labels label_ v in
@@ -792,6 +822,7 @@ word fx_label_index
     end
 end
 
+#ir_reg_effect [* | name] -> [* | r]
 word ir_reg_effect
     0 0
     with name rw seen in
@@ -809,6 +840,7 @@ word ir_reg_effect
     end
 end
 
+#ir_local_escapes [*, b, v | why] -> [*]
 word ir_local_escapes
     0
     with b v why k in
@@ -828,6 +860,7 @@ word ir_local_escapes
     end
 end
 
+#ir_fail [*, b | why] -> [*]
 word ir_fail
     with b why in
         b @ 440 + @ not if
@@ -838,6 +871,7 @@ word ir_fail
     end
 end
 
+#ir_ivec_room [*, v | n] -> [*]
 word ir_ivec_room
     with v n in
         v @ 8 + @ n @ + v @ 16 + @ u<= if
@@ -848,6 +882,7 @@ word ir_ivec_room
     end
 end
 
+#ir_state_copy [*, dst | src] -> [*]
 word ir_state_copy
     0 0 0 0 0
     with dst src i i_2 i_3 i_4 i_5 in
@@ -895,6 +930,7 @@ word ir_state_copy
     end
 end
 
+#ir_state_free [* | s] -> [*]
 word ir_state_free
     with s in
         s @ 8 + vec-free
@@ -905,6 +941,7 @@ word ir_state_free
     end
 end
 
+#ir_frames_same [*, a | c] -> [* | r]
 word ir_frames_same
     0
     with a c i in
@@ -922,6 +959,7 @@ word ir_frames_same
     end
 end
 
+#ir_value [*, b, kind, x, y | k] -> [* | r]
 word ir_value
     0 0
     with b kind x y k want v in
@@ -957,12 +995,14 @@ word ir_value
     end
 end
 
+#ir_const [*, b | k] -> [* | r]
 word ir_const
     with b k in
         b @ 0 -1 -1 k @ ir_value ret
     end
 end
 
+#ir_is_const [*, b, v | k] -> [* | r]
 word ir_is_const
     with b v k in
         v @ 0 < if 1 else b @ 8 + @ v @ 176 * + @ 0 != end if
@@ -975,6 +1015,7 @@ word ir_is_const
     end
 end
 
+#ir_insn [*, b, kind, x, y | k] -> [* | r]
 word ir_insn
     0
     with b kind x y k v in
@@ -984,6 +1025,7 @@ word ir_insn
     end
 end
 
+#ir_entry [*, b | k] -> [* | r]
 word ir_entry
     0
     with b k fp__ in
@@ -1005,6 +1047,7 @@ word ir_entry
     end
 end
 
+#ir_cell [*, b | k] -> [* | r]
 word ir_cell
     with b k in
         b @ 392 + @ not if
@@ -1017,6 +1060,7 @@ word ir_cell
     end
 end
 
+#ir_pop [* | b] -> [* | r]
 word ir_pop
     with b in
         b @ 264 + @ if
@@ -1026,12 +1070,14 @@ word ir_pop
     end
 end
 
+#ir_push [*, b | v] -> [*]
 word ir_push
     with b v in
         b @ 256 + v @ vec-push
     end
 end
 
+#ir_new_block [*, b | label_] -> [* | r]
 word ir_new_block
     0
     with b label_ blk in
@@ -1049,6 +1095,7 @@ word ir_new_block
     end
 end
 
+#ir_label_block [*, b | label_] -> [* | r]
 word ir_label_block
     0 0
     with b label_ found blk in
@@ -1062,6 +1109,7 @@ word ir_label_block
     end
 end
 
+#ir_edge_args [*, b, from, to | args] -> [* | r]
 word ir_edge_args
     0 0 0 0 0 0 0 0
     with b from to args pad i k i_2 there i_3 i_4 v in
@@ -1109,6 +1157,7 @@ word ir_edge_args
     end
 end
 
+#ir_block_state [*, b, blk, from | base] -> [*]
 word ir_block_state
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b blk from base t i i_2 pad nvals index i_3 p i_4 p_2 i_5 p_3 fp__ in
@@ -1178,12 +1227,14 @@ word ir_block_state
     end
 end
 
+#ir_depth [* | s] -> [* | r]
 word ir_depth
     with s in
         s @ 16 + @ sx32 s @ @ - s @ 136 + @ - ret
     end
 end
 
+#ir_link [*, b, which | blk] -> [*]
 word ir_link
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -1362,6 +1413,7 @@ word ir_link
     end
 end
 
+#ir_start [*, b | blk] -> [*]
 word ir_start
     0
     with b blk t in
@@ -1374,6 +1426,7 @@ word ir_start
     end
 end
 
+#ir_jump [*, b | blk] -> [*]
 word ir_jump
     0
     with b blk cur in
@@ -1384,6 +1437,7 @@ word ir_jump
     end
 end
 
+#ir_branch [*, b, cond, then | otherwise] -> [*]
 word ir_branch
     0
     with b cond then otherwise cur in
@@ -1399,6 +1453,7 @@ word ir_branch
     end
 end
 
+#ir_ret [* | b] -> [*]
 word ir_ret
     0 0 0 0 0 0 0
     with b cur m i bottom k e i_2 in
@@ -1465,6 +1520,7 @@ word ir_ret
     end
 end
 
+#ir_calloc [*, n | size] -> [* | r]
 word ir_calloc
     0 0
     with n size bytes p in
@@ -1478,6 +1534,7 @@ word ir_calloc
     end
 end
 
+#ir_known_body [* | key] -> [* | r]
 word ir_known_body
     0
     with key i in
@@ -1492,6 +1549,7 @@ word ir_known_body
     end
 end
 
+#ir_known_word [* | word_] -> [* | r]
 word ir_known_word
     with word_ in
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
@@ -1502,6 +1560,7 @@ word ir_known_word
     end
 end
 
+#ir_extern_effect [*, word_, in_ | out_] -> [* | r]
 word ir_extern_effect
     with word_ in_ out_ in
         word_ @ 32 + @ not if 1 else word_ @ 80 + @ 0 != end if
@@ -1521,6 +1580,7 @@ word ir_extern_effect
     end
 end
 
+#ir_callable [*, word_, in_ | out_] -> [* | r]
 word ir_callable
     0 0 0 0 0 0
     with word_ in_ out_ x y i x_2 y_2 rw in
@@ -1563,6 +1623,7 @@ word ir_callable
     end
 end
 
+#ir_dynamic_callable [* | word_] -> [* | r]
 word ir_dynamic_callable
     0
     with word_ i in
@@ -1586,6 +1647,7 @@ word ir_dynamic_callable
     end
 end
 
+#ir_flatten [*, b, body, out_, stack, depth | suffix] -> [* | r]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -1854,6 +1916,7 @@ word ir_flatten
     end
 end
 
+#ir_body_label [* | key] -> [* | r]
 word ir_body_label
     0 0 0 0 0 0 0 0
     with key head tail hl tl len n plain i in
@@ -1880,6 +1943,7 @@ word ir_body_label
     end
 end
 
+#ir_label_word [* | word_] -> [* | r]
 word ir_label_word
     with word_ in
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
@@ -1893,6 +1957,7 @@ word ir_label_word
     end
 end
 
+#asm_def_info [* | def] -> [*]
 word asm_def_info
     0 0
     with def key len in
@@ -1914,6 +1979,7 @@ word asm_def_info
     end
 end
 
+#ir_binary [*, b, kind, x | y] -> [* | r]
 word ir_binary
     0 0 0 0 0
     with b kind x y p q up uq sw in
@@ -1997,6 +2063,7 @@ word ir_binary
     end
 end
 
+#ir_compare [*, b, cc, x | y] -> [* | r]
 word ir_compare
     0 0 0 0 0
     with b cc x y p q up uq r in
@@ -2012,6 +2079,7 @@ word ir_compare
     end
 end
 
+#ir_pop_value [* | b] -> [* | r]
 word ir_pop_value
     0
     with b v in
@@ -2024,6 +2092,7 @@ word ir_pop_value
     end
 end
 
+#ir_rcall [*, b, word_ | rw] -> [*]
 word ir_rcall
     0 0 0 0 0 0 0 0
     with b word_ rw i v rc cv i_2 i_3 r fp__ in
@@ -2058,6 +2127,7 @@ word ir_rcall
     end
 end
 
+#ir_asm_contained [*, body, in_, out_ | called] -> [* | r]
 word ir_asm_contained
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -2183,6 +2253,7 @@ word ir_asm_contained
     end
 end
 
+#ir_rasm [*, b, ra, in_ | out_] -> [*]
 word ir_rasm
     0 0 0 0 0 0 0 0
     with b ra in_ out_ i v i_2 v_2 sv i_3 i_4 fp__ in
@@ -2220,6 +2291,7 @@ word ir_rasm
     end
 end
 
+#ir_asm_rstack [* | body] -> [* | r]
 word ir_asm_rstack
     0 0 0 0 0 0 0 0 0 0
     with body p eol n k i a ml t ol fp__ in
@@ -2262,6 +2334,7 @@ word ir_asm_rstack
     end
 end
 
+#ir_rs_reach [*, dict | w] -> [* | r]
 word ir_rs_reach
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -2493,6 +2566,7 @@ word ir_rs_reach
     end
 end
 
+#ir_jump_word [* | b] -> [*]
 word ir_jump_word
     0 0 0 0 0 0 0 0 0 0
     with b addr n base m i v cell i_2 call_ cur in
@@ -2541,6 +2615,7 @@ word ir_jump_word
     end
 end
 
+#ir_call [*, b | word_] -> [*]
 word ir_call
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -2694,6 +2769,7 @@ word ir_call
     end
 end
 
+#ir_word [*, b | word_] -> [*]
 word ir_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3083,6 +3159,7 @@ word ir_word
     end
 end
 
+#ir_branch_dropping [*, b, cond, then, drop_then | otherwise] -> [*]
 word ir_branch_dropping
     0 0
     with b cond then drop_then otherwise cur top in
@@ -3105,6 +3182,7 @@ word ir_branch_dropping
     end
 end
 
+#ir_branch_dropping_n [*, b, cond, then, drop_ | otherwise] -> [*]
 word ir_branch_dropping_n
     0 0 0 0
     with b cond then drop_ otherwise cur i i_2 fp__ in
@@ -3133,6 +3211,7 @@ word ir_branch_dropping_n
     end
 end
 
+#ir_match [*, b | spec] -> [*]
 word ir_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -3224,6 +3303,7 @@ word ir_match
     end
 end
 
+#ir_match_string [*, b, spec | plan] -> [*]
 word ir_match_string
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3358,6 +3438,7 @@ word ir_match_string
     end
 end
 
+#ir_push_op [*, b | op] -> [*]
 word ir_push_op
     0 0 0 0
     with b op target addr bits addr_2 in
@@ -3394,6 +3475,7 @@ word ir_push_op
     end
 end
 
+#ir_build [*, b | ops] -> [* | r]
 word ir_build
     0 0 0
     with b ops entry k i in
@@ -3439,6 +3521,7 @@ word ir_build
     end
 end
 
+#ir_build_ops [*, b, ops | words] -> [*]
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3677,6 +3760,7 @@ word ir_build_ops
     end
 end
 
+#ir_use_counts [* | b] -> [* | r]
 word ir_use_counts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -3752,6 +3836,7 @@ word ir_use_counts
     end
 end
 
+#ir_kill [*, b | v] -> [*]
 word ir_kill
     0
     with b v val in
@@ -3763,6 +3848,7 @@ word ir_kill
     end
 end
 
+#ir_drop_dead_params [* | b] -> [*]
 word ir_drop_dead_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3902,6 +3988,7 @@ word ir_drop_dead_params
     end
 end
 
+#ir_drop_unused [* | b] -> [*]
 word ir_drop_unused
     0 0 0 0 0 0 0 0 0
     with b changed uses oi blk i v val sw x in
@@ -3957,6 +4044,7 @@ word ir_drop_unused
     end
 end
 
+#ir_sink_loads [* | b] -> [*]
 word ir_sink_loads
     0 0 0 0 0 0 0 0
     with b uses oi blk i v val j u in
@@ -3991,6 +4079,7 @@ word ir_sink_loads
     end
 end
 
+#ir_speculable [* | v] -> [* | r]
 word ir_speculable
     0
     with v sw in
@@ -4011,6 +4100,7 @@ word ir_speculable
     end
 end
 
+#ir_pred_counts [* | b] -> [* | r]
 word ir_pred_counts
     0 0 0
     with b preds oi blk in
@@ -4030,6 +4120,7 @@ word ir_pred_counts
     end
 end
 
+#ir_inline_params [*, b, blk | in_] -> [*]
 word ir_inline_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -4115,6 +4206,7 @@ word ir_inline_params
     end
 end
 
+#ir_if_convert [* | b] -> [*]
 word ir_if_convert
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
@@ -4236,6 +4328,7 @@ word ir_if_convert
     end
 end
 
+#ir_substitute [*, b, from | to] -> [*]
 word ir_substitute
     0 0 0 0 0 0 0 0
     with b from to oi t i v x i_2 i_3 i_4 in
@@ -4300,6 +4393,7 @@ word ir_substitute
     end
 end
 
+#ir_eval [*, kind, p, q, cc | out_] -> [* | r]
 word ir_eval
     0 0 0 0
     with kind p q cc out_ up uq sw r in
@@ -4429,6 +4523,7 @@ word ir_eval
     end
 end
 
+#ir_is_flag [*, b | v] -> [* | r]
 word ir_is_flag
     0
     with b v x in
@@ -4449,6 +4544,7 @@ word ir_is_flag
     end
 end
 
+#ir_simplify_flags [* | b] -> [*]
 word ir_simplify_flags
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -4540,6 +4636,7 @@ word ir_simplify_flags
     end
 end
 
+#ir_edges_same [*, b, x | y] -> [* | r]
 word ir_edges_same
     0 0 0 0 0
     with b x y i p q kp kq in
@@ -4562,6 +4659,7 @@ word ir_edges_same
     end
 end
 
+#ir_fuse_bounds [* | b] -> [*]
 word ir_fuse_bounds
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -4631,6 +4729,7 @@ word ir_fuse_bounds
     end
 end
 
+#ir_low_zeros [*, b, v | depth] -> [* | r]
 word ir_low_zeros
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b v depth x za zb s sw z blk idx oi t e edge za_2 in
@@ -4735,6 +4834,7 @@ word ir_low_zeros
     end
 end
 
+#ir_and_keeps [*, b, x | c] -> [* | r]
 word ir_and_keeps
     0 0
     with b x c m z in
@@ -4745,6 +4845,7 @@ word ir_and_keeps
     end
 end
 
+#ir_cmp_floor [*, b, pa, pb | cc] -> [*]
 word ir_cmp_floor
     0 0 0 0 0 0 0 0
     with b pa pb cc side c px y xv m x k in
@@ -4786,6 +4887,7 @@ word ir_cmp_floor
     end
 end
 
+#ir_bit_len [* | c] -> [* | r]
 word ir_bit_len
     0
     with c n in
@@ -4797,6 +4899,7 @@ word ir_bit_len
     end
 end
 
+#ir_fits_bits [*, b, x | n] -> [* | r]
 word ir_fits_bits
     0 0
     with b x n xv c in
@@ -4827,6 +4930,7 @@ word ir_fits_bits
     end
 end
 
+#ir_sext_of [*, b, v | shift] -> [* | r]
 word ir_sext_of
     0 0 0 0
     with b v shift sv s1 s2 lv in
@@ -4848,6 +4952,7 @@ word ir_sext_of
     end
 end
 
+#ir_fold_known [* | b] -> [*]
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5029,6 +5134,7 @@ word ir_fold_known
     end
 end
 
+#ir_dom_dfs [*, b, blk, seen | post] -> [*]
 word ir_dom_dfs
     0 0 0 0
     with b blk seen post t n i fp__ in
@@ -5054,6 +5160,7 @@ word ir_dom_dfs
     end
 end
 
+#ir_dominators [*, b | d] -> [*]
 word ir_dominators
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -5161,6 +5268,7 @@ word ir_dominators
     end
 end
 
+#ir_dom_free [*, b | d] -> [*]
 word ir_dom_free
     with b d in
         b @ drop
@@ -5173,6 +5281,7 @@ word ir_dom_free
     end
 end
 
+#ir_dominates [*, d, x | y] -> [* | r]
 word ir_dominates
     with d x y in
         while y @ 0 >= do
@@ -5188,6 +5297,7 @@ word ir_dominates
     end
 end
 
+#ir_pure [* | k] -> [* | r]
 word ir_pure
     0
     with k sw in
@@ -5208,18 +5318,21 @@ word ir_pure
     end
 end
 
+#ir_reads_memory [* | k] -> [* | r]
 word ir_reads_memory
     with k in
         k @ 17 == if 1 else k @ 18 == end if 1 else k @ 27 == end if 1 else k @ 31 == end ret
     end
 end
 
+#ir_writes_memory [* | k] -> [* | r]
 word ir_writes_memory
     with k in
         k @ 19 == if 1 else k @ 20 == end if 1 else k @ 30 == end if 1 else k @ 36 == end if 1 else k @ 34 == end if 1 else k @ 28 == end if 1 else k @ 29 == end if 1 else k @ 33 == end if 1 else k @ 32 == end ret
     end
 end
 
+#ir_resolve [*, repl | v] -> [* | r]
 word ir_resolve
     with repl v in
         while v @ 0 >= if repl @ v @ 3 shl + @ 0 >= else 0 end do
@@ -5229,6 +5342,7 @@ word ir_resolve
     end
 end
 
+#ir_pass_off [* | name] -> [* | r]
 word ir_pass_off
     0 0 0
     with name off n at in
@@ -5248,6 +5362,7 @@ word ir_pass_off
     end
 end
 
+#ir_addr_base [*, b, repl, a | off] -> [* | r]
 word ir_addr_base
     0 0 0 0 0
     with b repl a off n x k p q in
@@ -5278,6 +5393,7 @@ word ir_addr_base
     end
 end
 
+#ir_gvn_keep_loads [*, b, repl, store, old, epoch, table, len | cap] -> [*]
 word ir_gvn_keep_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b repl store old epoch table len cap so sb ssz n j ej lo lsz sv p q pv qv fp__ in
@@ -5330,6 +5446,7 @@ word ir_gvn_keep_loads
     end
 end
 
+#ir_gvn_block [*, b, d, children, blk, repl, table, len, cap, epoch_end | next_epoch] -> [*]
 word ir_gvn_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -5526,6 +5643,7 @@ word ir_gvn_block
     end
 end
 
+#ir_apply_repl [*, b | repl] -> [*]
 word ir_apply_repl
     0 0 0 0 0 0 0 0
     with b repl oi t i v x i_2 i_3 i_4 in
@@ -5574,6 +5692,7 @@ word ir_apply_repl
     end
 end
 
+#ir_simplify_params [* | b] -> [*]
 word ir_simplify_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5694,6 +5813,7 @@ word ir_simplify_params
     end
 end
 
+#ir_canon_consts [* | b] -> [*]
 word ir_canon_consts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5856,6 +5976,7 @@ word ir_canon_consts
     end
 end
 
+#ir_gvn [* | b] -> [*]
 word ir_gvn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
@@ -5964,6 +6085,7 @@ word ir_gvn
     end
 end
 
+#ir_range_decides [*, k, lo, hi | c] -> [* | r]
 word ir_range_decides
     0 0 0 0 0
     with k lo hi c ul uh uc sw sw_2 in
@@ -6038,6 +6160,7 @@ word ir_range_decides
     end
 end
 
+#ir_cond_range [*, k, c, lo | hi] -> [* | r]
 word ir_cond_range
     0
     with k c lo hi sw in
@@ -6131,6 +6254,7 @@ word ir_cond_range
     end
 end
 
+#ir_decide [*, b, facts, self, a, bv | k] -> [* | r]
 word ir_decide
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
@@ -6202,6 +6326,7 @@ word ir_decide
     end
 end
 
+#ir_edge_nonzero [*, b, d, q, which | arg] -> [* | r]
 word ir_edge_nonzero
     0 0 0 0 0 0 0 0
     with b d q which arg k outcome cond c kk z ca cb in
@@ -6236,6 +6361,7 @@ word ir_edge_nonzero
     end
 end
 
+#ir_param_nonzero [*, b, d, y | idx] -> [* | r]
 word ir_param_nonzero
     0 0 0 0 0 0 0 0
     with b d y idx p memo ok i qi q e edge in
@@ -6278,6 +6404,7 @@ word ir_param_nonzero
     end
 end
 
+#ir_param_facts [*, b, d, y | facts] -> [*]
 word ir_param_facts
     0 0
     with b d y facts t i in
@@ -6294,6 +6421,7 @@ word ir_param_facts
     end
 end
 
+#ir_known_branches [* | b] -> [*]
 word ir_known_branches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -6412,6 +6540,7 @@ word ir_known_branches
     end
 end
 
+#ir_block_facts [*, b, d, x | facts] -> [*]
 word ir_block_facts
     0 0 0 0 0
     with b d x facts entry y pi p outcome in
@@ -6439,6 +6568,7 @@ word ir_block_facts
     end
 end
 
+#ir_repair_edge [*, r, from | which] -> [* | r]
 word ir_repair_edge
     with r from which in
         from @ r @ 32 + @ == if which @ r @ 40 + @ == else 0 end if
@@ -6451,6 +6581,7 @@ word ir_repair_edge
     end
 end
 
+#ir_repair_start [*, r | blk] -> [* | r]
 word ir_repair_start
     0 0 0 0 0 0 0 0 0
     with r blk in_ v b t q e code v_2 pb in
@@ -6488,6 +6619,7 @@ word ir_repair_start
     end
 end
 
+#ir_seen_before [*, preds | i] -> [* | r]
 word ir_seen_before
     0
     with preds i k in
@@ -6502,6 +6634,7 @@ word ir_seen_before
     end
 end
 
+#ir_move_up_ok [*, b, d, ji, di, seen | work] -> [* | r]
 word ir_move_up_ok
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b d ji di seen work j i x k nw i_2 q ok q_2 t i_3 k_2 i_4 r in
@@ -6557,6 +6690,7 @@ word ir_move_up_ok
     end
 end
 
+#ir_hoist_key_cmp [*, p | q] -> [* | r]
 word ir_hoist_key_cmp
     0 0
     with p q x y in
@@ -6602,12 +6736,14 @@ word ir_hoist_key_cmp
     end
 end
 
+#ir_hoist_same [*, x | y] -> [* | r]
 word ir_hoist_same
     with x y in
         x @ @ y @ @ == if x @ 8 + @ y @ 8 + @ == else 0 end if x @ 64 + @ y @ 64 + @ == else 0 end if x @ 16 + @ y @ 16 + @ == else 0 end if x @ 72 + @ y @ 72 + @ == else 0 end if x @ 24 + @ y @ 24 + @ == else 0 end if x @ 80 + @ y @ 80 + @ == else 0 end if x @ 32 + @ y @ 32 + @ == else 0 end if x @ 88 + @ y @ 88 + @ == else 0 end if x @ 96 + @ y @ 96 + @ == else 0 end ret
     end
 end
 
+#ir_reaches [*, b, from, to, seen | work] -> [* | r]
 word ir_reaches
     0 0 0 0
     with b from to seen work n f x t in
@@ -6641,6 +6777,7 @@ word ir_reaches
     end
 end
 
+#ir_hoist_common [* | b] -> [*]
 word ir_hoist_common
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -6898,6 +7035,7 @@ word ir_hoist_common
     end
 end
 
+#ir_hoist_join_ops [* | b] -> [*]
 word ir_hoist_join_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7141,6 +7279,7 @@ word ir_hoist_join_ops
     end
 end
 
+#ir_thread_candidate [* | b] -> [* | r]
 word ir_thread_candidate
     0 0 0 0 0 0 0 0 0 0 0
     with b preds entry any oi ai a which ji j made i in
@@ -7177,6 +7316,7 @@ word ir_thread_candidate
     end
 end
 
+#ir_block_uses_add [*, b, uses, blk | delta] -> [*]
 word ir_block_uses_add
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b uses blk delta i v u_ u__2 u__3 x u__4 u__5 i_2 u__6 i_3 u__7 i_4 u__8 in
@@ -7244,6 +7384,7 @@ word ir_block_uses_add
     end
 end
 
+#ir_thread_known [* | b] -> [*]
 word ir_thread_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7577,6 +7718,7 @@ word ir_thread_known
     end
 end
 
+#ir_rotate_loops [* | b] -> [*]
 word ir_rotate_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -7697,6 +7839,7 @@ word ir_rotate_loops
     end
 end
 
+#ir_merge_blocks [* | b] -> [*]
 word ir_merge_blocks
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7892,6 +8035,7 @@ word ir_merge_blocks
     end
 end
 
+#ir_prune_unreachable [* | b] -> [*]
 word ir_prune_unreachable
     0 0 0 0 0 0 0
     with b reached blk n i k oi fp__ in
@@ -7936,6 +8080,7 @@ word ir_prune_unreachable
     end
 end
 
+#ir_thread_jumps [* | b] -> [*]
 word ir_thread_jumps
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -8017,6 +8162,7 @@ word ir_thread_jumps
     end
 end
 
+#ir_edge_copy [* | e] -> [* | r]
 word ir_edge_copy
     0 0
     with e i fp__ in
@@ -8033,6 +8179,7 @@ word ir_edge_copy
     end
 end
 
+#ir_split_branch [*, b, xi, uses | made] -> [*]
 word ir_split_branch
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b xi uses made x c cv k and first second ni n i kind to_n fp__ in
@@ -8106,6 +8253,7 @@ word ir_split_branch
     end
 end
 
+#ir_count_loops [* | b] -> [*]
 word ir_count_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -8204,6 +8352,7 @@ word ir_count_loops
     end
 end
 
+#ir_lin_get [*, b, hi, lin, have, v | out_] -> [* | r]
 word ir_lin_get
     0 0
     with b hi lin have v out_ k fp__ in
@@ -8232,6 +8381,7 @@ word ir_lin_get
     end
 end
 
+#ir_lin_add [*, x_in, y_in, sign | out_] -> [* | r]
 word ir_lin_add
     0 0 0 0 0 0 0
     with x_in y_in sign out_ kc k0 m n i j fp__ in
@@ -8291,6 +8441,7 @@ word ir_lin_add
     end
 end
 
+#ir_lin_scale [*, x_in, k | out_] -> [* | r]
 word ir_lin_scale
     0 0
     with x_in k out_ m fp__ in
@@ -8322,6 +8473,7 @@ word ir_lin_scale
     end
 end
 
+#ir_lin_plain [* | x_in] -> [* | r]
 word ir_lin_plain
     0
     with x_in fp__ in
@@ -8332,6 +8484,7 @@ word ir_lin_plain
     end
 end
 
+#ir_addr_lin [*, b, hi, lin, have, m | out_] -> [* | r]
 word ir_addr_lin
     0 0
     with b hi lin have m out_ mv fp__ in
@@ -8352,6 +8505,7 @@ word ir_addr_lin
     end
 end
 
+#ir_cf_sum [*, b, hi, insns, x, vs, ks, n | k0] -> [* | r]
 word ir_cf_sum
     0 0 0
     with b hi insns x vs ks n k0 i j k in
@@ -8391,6 +8545,7 @@ word ir_cf_sum
     end
 end
 
+#ir_cf_make [*, b, hi, insns, kind, x | y] -> [* | r]
 word ir_cf_make
     0 0 0 0 0 0 0
     with b hi insns kind x y p q r cx cy t v in
@@ -8425,6 +8580,7 @@ word ir_cf_make
     end
 end
 
+#ir_close_loops [* | b] -> [*]
 word ir_close_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9007,6 +9163,7 @@ word ir_close_loops
     end
 end
 
+#ir_split_branches [* | b] -> [*]
 word ir_split_branches
     0 0 0 0 0
     with b uses oi xi i fp__ in
@@ -9040,6 +9197,7 @@ word ir_split_branches
     end
 end
 
+#ir_forward_puts [* | b] -> [*]
 word ir_forward_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -9197,6 +9355,7 @@ word ir_forward_puts
     end
 end
 
+#ir_drop_same_puts [* | b] -> [*]
 word ir_drop_same_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b oi t k off w i id v at in_ sw k_2 k_3 fp__ in
@@ -9272,6 +9431,7 @@ word ir_drop_same_puts
     end
 end
 
+#ir_put_read [*, b, blk, i, seen, seen_pos, epoch | work] -> [* | r]
 word ir_put_read
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b blk i seen seen_pos epoch work cell pos from bi t written j v sw n e x fp__ in
@@ -9380,6 +9540,7 @@ word ir_put_read
     end
 end
 
+#ir_drop_dead_puts [* | b] -> [*]
 word ir_drop_dead_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b nputs oi t i seen seen_pos epoch oi_2 bi t_2 w i_2 id fp__ in
@@ -9426,6 +9587,7 @@ word ir_drop_dead_puts
     end
 end
 
+#ir_dup_returns [* | b] -> [*]
 word ir_dup_returns
     0 0 0 0 0 0 0
     with b oi blk r i x xv fp__ in
@@ -9466,6 +9628,7 @@ word ir_dup_returns
     end
 end
 
+#ir_adj_at_join [*, b, dom, bi, pend | done] -> [* | r]
 word ir_adj_at_join
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b dom bi pend done pr best best_n pass i p pt branch n j q qt qbranch in
@@ -9505,6 +9668,7 @@ word ir_adj_at_join
     end
 end
 
+#ir_adj_value [*, b, blk | k] -> [* | r]
 word ir_adj_value
     0
     with b blk k x in
@@ -9514,6 +9678,7 @@ word ir_adj_value
     end
 end
 
+#ir_insert_insn [*, t, at | id] -> [*]
 word ir_insert_insn
     with t at id in
         t @ 32 + -1 vec-push
@@ -9522,6 +9687,7 @@ word ir_insert_insn
     end
 end
 
+#ir_sink_adjs [* | b] -> [*]
 word ir_sink_adjs
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9687,6 +9853,7 @@ word ir_sink_adjs
     end
 end
 
+#ir_same_addr [*, x | y] -> [* | r]
 word ir_same_addr
     with x y in
         x @ 16 + @ y @ 16 + @ != if 1 else x @ 48 + @ y @ 48 + @ != end if 1 else x @ 64 + @ y @ 64 + @ != end if 1 else x @ 48 + @ 0 >= if x @ 56 + @ y @ 56 + @ != else 0 end end if
@@ -9699,6 +9866,7 @@ word ir_same_addr
     end
 end
 
+#ir_may_alias [*, b, norepl, w | ld] -> [* | r]
 word ir_may_alias
     0 0 0 0 0 0 0
     with b norepl w ld wo lo o wb lb ws ls in
@@ -9730,6 +9898,7 @@ word ir_may_alias
     end
 end
 
+#ir_load_known_at [*, b, d, norepl, q | ld] -> [* | r]
 word ir_load_known_at
     0 0 0 0 0
     with b d norepl q ld depth t i v val in
@@ -9764,6 +9933,7 @@ word ir_load_known_at
     end
 end
 
+#ir_load_fuses [*, b, uses, user | v] -> [* | r]
 word ir_load_fuses
     0 0
     with b uses user v u other in
@@ -9782,6 +9952,7 @@ word ir_load_fuses
     end
 end
 
+#ir_drop_dead_stores [* | b] -> [*]
 word ir_drop_dead_stores
     0 0 0 0 0 0 0 0 0 0 0 0
     with b nv norepl x oi blk i v val k pv k_2 fp__ in
@@ -9840,6 +10011,7 @@ word ir_drop_dead_stores
     end
 end
 
+#ir_pre_loads [* | b] -> [*]
 word ir_pre_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -10042,6 +10214,7 @@ word ir_pre_loads
     end
 end
 
+#ir_licm [* | b] -> [*]
 word ir_licm
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -10295,6 +10468,7 @@ word ir_licm
     end
 end
 
+#ir_scaled [*, b, v, i | s] -> [* | r]
 word ir_scaled
     0 0 0
     with b v i s x k other in
@@ -10327,6 +10501,7 @@ word ir_scaled
     end
 end
 
+#ir_fold_addresses [* | b] -> [*]
 word ir_fold_addresses
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -10526,6 +10701,7 @@ word ir_fold_addresses
     end
 end
 
+#ir_sink_counts [* | b] -> [*]
 word ir_sink_counts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -10620,12 +10796,14 @@ word ir_sink_counts
     end
 end
 
+#ir_has_loc [*, L | v] -> [* | r]
 word ir_has_loc
     with L v in
         v @ 0 >= if L @ 32 + @ v @ 3 shl + @ -1 != else 0 end ret
     end
 end
 
+#ir_count_use [*, L | v] -> [*]
 word ir_count_use
     with L v in
         v @ 0 >= if L @ @ 8 + @ v @ 176 * + @ 0 != else 0 end if
@@ -10634,18 +10812,21 @@ word ir_count_use
     end
 end
 
+#ir_bitset_add [*, set | v] -> [*]
 word ir_bitset_add
     with set v in
         set @ v @ 6 sar 3 shl + dup @ 1 v @ 63 band shl bor !
     end
 end
 
+#ir_bitset_has [*, set | v] -> [* | r]
 word ir_bitset_has
     with set v in
         set @ v @ 6 sar 3 shl + @ v @ 63 band shr 1 band 0 != ret
     end
 end
 
+#ir_reg_name_bit [*, name | n] -> [* | r]
 word ir_reg_name_bit
     0 0
     with name n r k in
@@ -10664,12 +10845,14 @@ word ir_reg_name_bit
     end
 end
 
+#ir_asm_clobbers_read [* | def] -> [* | r]
 word ir_asm_clobbers_read
     with def in
         def @ 8 + @ if def @ 8 + @ 0 ir_asm_text_clobbers else 1023 end ret
     end
 end
 
+#ir_asm_text_clobbers [*, p | called] -> [* | r]
 word ir_asm_text_clobbers
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -10821,6 +11004,7 @@ word ir_asm_text_clobbers
     end
 end
 
+#ir_asm_clobbers [* | def] -> [* | r]
 word ir_asm_clobbers
     0
     with def d in
@@ -10834,6 +11018,7 @@ word ir_asm_clobbers
     end
 end
 
+#ir_asm_called_clobbers [* | def] -> [* | r]
 word ir_asm_called_clobbers
     with def in
         def @ ir_asm_clobbers drop
@@ -10841,6 +11026,7 @@ word ir_asm_called_clobbers
     end
 end
 
+#ir_reg64 [* | name] -> [* | r]
 word ir_reg64
     0
     with name r in
@@ -10855,6 +11041,7 @@ word ir_reg64
     end
 end
 
+#ir_asm_regs_read [*, body, in_ | out_] -> [* | r]
 word ir_asm_regs_read
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -11034,6 +11221,7 @@ word ir_asm_regs_read
     end
 end
 
+#ir_asm_regs [*, def, in_ | out_] -> [* | r]
 word ir_asm_regs
     with def in_ out_ in
         def @ 200 + @ def @ 8 + @ != if 1 else def @ 208 + @ in_ @ != end if 1 else def @ 216 + @ out_ @ != end if
@@ -11046,6 +11234,7 @@ word ir_asm_regs
     end
 end
 
+#ir_clobbers [* | v] -> [* | r]
 word ir_clobbers
     0 0
     with v mask i in
@@ -11077,18 +11266,21 @@ word ir_clobbers
     end
 end
 
+#ir_has_result [* | k] -> [* | r]
 word ir_has_result
     with k in
         k @ 0 != if k @ 19 != else 0 end if k @ 20 != else 0 end if k @ 28 != else 0 end if k @ 29 != else 0 end if k @ 30 != else 0 end if k @ 32 != else 0 end if k @ 33 != else 0 end if k @ 36 != else 0 end ret
     end
 end
 
+#ir_needs_loc [*, L | v] -> [* | r]
 word ir_needs_loc
     with L v in
         L @ @ 8 + @ v @ 176 * + @ ir_has_result if L @ 56 + @ v @ 3 shl + @ 0 > else 0 end ret
     end
 end
 
+#ir_intervals [* | L] -> [*]
 word ir_intervals
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -11757,6 +11949,7 @@ word ir_intervals
     end
 end
 
+#ir_overlap [*, L, u | v] -> [* | r]
 word ir_overlap
     0 0 0 0 0 0 0 0
     with L u v a c i j s1 e1 s2 e2 in
@@ -11782,6 +11975,7 @@ word ir_overlap
     end
 end
 
+#ir_forbidden [*, L, v, across_call, across_rcall | soft] -> [* | r]
 word ir_forbidden
     0 0 0 0 0
     with L v across_call across_rcall soft mask r i pos k in
@@ -11818,6 +12012,7 @@ word ir_forbidden
     end
 end
 
+#ir_lives_across [*, L, v | pos] -> [* | r]
 word ir_lives_across
     0 0
     with L v pos r k in
@@ -11833,6 +12028,7 @@ word ir_lives_across
     end
 end
 
+#ir_cmp_start [*, x, y | ctx] -> [* | r]
 word ir_cmp_start
     0 0 0
     with x y ctx L a c in
@@ -11846,12 +12042,14 @@ word ir_cmp_start
     end
 end
 
+#ir_cmp_start_q [*, x | y] -> [* | r]
 word ir_cmp_start_q
     with x y in
         x @ y @ g_ir_sort_ctx @ ir_cmp_start ret
     end
 end
 
+#ir_hints [*, L, v, hints | nhints] -> [*]
 word ir_hints
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -11952,6 +12150,7 @@ word ir_hints
     end
 end
 
+#ir_stress_forbid [* | regmode] -> [* | r]
 word ir_stress_forbid
     0 0 0
     with regmode e mask i in
@@ -11972,6 +12171,7 @@ word ir_stress_forbid
     end
 end
 
+#ir_allocate [* | L] -> [*]
 word ir_allocate
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12122,6 +12322,7 @@ word ir_allocate
     end
 end
 
+#ir_byte_of [* | reg] -> [* | r]
 word ir_byte_of
     0
     with reg i in
@@ -12136,12 +12337,14 @@ word ir_byte_of
     end
 end
 
+#ir_imm32 [* | k] -> [* | r]
 word ir_imm32
     with k in
         k @ -2147483648 >= if k @ 2147483647 <= else 0 end ret
     end
 end
 
+#ir_src [*, L, v | scratch] -> [* | r]
 word ir_src
     0 0
     with L v scratch val loc in
@@ -12161,6 +12364,7 @@ word ir_src
     end
 end
 
+#ir_get [*, L, v | scratch] -> [* | r]
 word ir_get
     0 0
     with L v scratch val loc in
@@ -12178,12 +12382,14 @@ word ir_get
     end
 end
 
+#ir_in_reg [*, L, v | reg] -> [* | r]
 word ir_in_reg
     with L v reg in
         v @ 0 >= if L @ @ 8 + @ v @ 176 * + @ 0 != else 0 end if L @ 32 + @ v @ 3 shl + @ 0 >= else 0 end if L @ 32 + @ v @ 3 shl + @ 100 < else 0 end if ir_regs L @ 32 + @ v @ 3 shl + @ 3 shl + @ reg @ c-strcmp 0 == else 0 end ret
     end
 end
 
+#ir_dest [*, L | v] -> [* | r]
 word ir_dest
     with L v in
         L @ v @ ir_has_loc not if
@@ -12193,6 +12399,7 @@ word ir_dest
     end
 end
 
+#ir_store_dest [*, L, v | reg] -> [*]
 word ir_store_dest
     with L v reg in
         L @ v @ ir_has_loc if L @ 32 + @ v @ 3 shl + @ 100 >= else 0 end if
@@ -12201,6 +12408,7 @@ word ir_store_dest
     end
 end
 
+#ir_emit_mul_steps [*, L, d, x | k] -> [* | r]
 word ir_emit_mul_steps
     0 0 0 0 0 0 0
     with L d x k i c r n i_2 c_2 sc in
@@ -12249,6 +12457,7 @@ word ir_emit_mul_steps
     end
 end
 
+#ir_emit_binary [*, L | v] -> [*]
 word ir_emit_binary
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12392,6 +12601,7 @@ word ir_emit_binary
     end
 end
 
+#ir_flags_hold [*, L, reg | cc] -> [* | r]
 word ir_flags_hold
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L reg cc text line back at m move dst dn fam n all i i_2 r k fp__ in
@@ -12473,6 +12683,7 @@ word ir_flags_hold
     end
 end
 
+#ir_emit_cmp [*, L, a, c | cc] -> [* | r]
 word ir_emit_cmp
     0 0 0 0
     with L a c cc t x k y in
@@ -12501,6 +12712,7 @@ word ir_emit_cmp
     end
 end
 
+#ir_ctx_sign [*, b, u | pos] -> [* | r]
 word ir_ctx_sign
     0 0 0 0 0 0
     with b u pos d p steps q t f in
@@ -12528,6 +12740,7 @@ word ir_ctx_sign
     end
 end
 
+#ir_edge_sign [*, b, t, e | u] -> [* | r]
 word ir_edge_sign
     0 0 0 0
     with b t e u c k cc sw in
@@ -12596,6 +12809,7 @@ word ir_edge_sign
     end
 end
 
+#ir_sign_param [*, b, v, pos | depth] -> [* | r]
 word ir_sign_param
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with b v pos depth x i blk idx ctx strong any ok oi t e edge u f in
@@ -12656,6 +12870,7 @@ word ir_sign_param
     end
 end
 
+#ir_sign_at [*, b, v, pos | depth] -> [* | r]
 word ir_sign_at
     0 0 0 0 0
     with b v pos depth x k one sw sw_2 in
@@ -12763,6 +12978,7 @@ word ir_sign_at
     end
 end
 
+#ir_nonneg [*, b | v] -> [* | r]
 word ir_nonneg
     with b v in
         g_ir_nn_budget 96 !
@@ -12771,6 +12987,7 @@ word ir_nonneg
     end
 end
 
+#ir_nonneg_here [*, L | v] -> [* | r]
 word ir_nonneg_here
     0
     with L v r in
@@ -12786,6 +13003,7 @@ word ir_nonneg_here
     end
 end
 
+#ir_emit_div [*, L | v] -> [*]
 word ir_emit_div
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L v val mod d k pos x in_rax s q t multiplier shift divisor mem x_2 res in
@@ -12913,6 +13131,7 @@ word ir_emit_div
     end
 end
 
+#ir_address [*, L, val, base_scratch | index_scratch] -> [* | r]
 word ir_address
     0 0 0 0 0 0
     with L val base_scratch index_scratch index n base index_2 n_2 fp__ in
@@ -12964,6 +13183,7 @@ word ir_address
     end
 end
 
+#ir_emit_insn [*, L, v | fused] -> [*]
 word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -13411,6 +13631,7 @@ word ir_emit_insn
     end
 end
 
+#ir_loc_text [* | loc] -> [* | r]
 word ir_loc_text
     with loc in
         loc @ -50 == if
@@ -13423,6 +13644,7 @@ word ir_loc_text
     end
 end
 
+#ir_parallel_moves [*, L, n, dst_locs | values] -> [*]
 word ir_parallel_moves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -13535,6 +13757,7 @@ word ir_parallel_moves
     end
 end
 
+#ir_emit_moves [*, L | edge] -> [*]
 word ir_emit_moves
     0 0 0 0 0 0
     with L edge head t n dst i i_2 in
@@ -13562,6 +13785,7 @@ word ir_emit_moves
     end
 end
 
+#ir_edge_moves [*, L | edge] -> [* | r]
 word ir_edge_moves
     0 0 0 0 0
     with L edge head t i p a in
@@ -13589,12 +13813,14 @@ word ir_edge_moves
     end
 end
 
+#ir_block_label [*, L | blk] -> [* | r]
 word ir_block_label
     with L blk in
         tx-begin "L_ir" tx-append L @ 16 + @ tx-int "_" tx-append blk @ tx-int tx-string ret
     end
 end
 
+#ir_emit_frame_start [* | L] -> [*]
 word ir_emit_frame_start
     with L in
         L @ 136 + @ 1 band if
@@ -13609,6 +13835,7 @@ word ir_emit_frame_start
     end
 end
 
+#ir_emit_frame_end [* | L] -> [*]
 word ir_emit_frame_end
     with L in
         L @ 368 + @ 0 >= if L @ 392 + @ L @ 416 + @ 3 shl + @ not else 0 end if
@@ -13626,6 +13853,7 @@ word ir_emit_frame_end
     end
 end
 
+#ir_emit_epilogue [* | L] -> [*]
 word ir_emit_epilogue
     with L in
         L @ ir_emit_frame_end
@@ -13633,6 +13861,7 @@ word ir_emit_epilogue
     end
 end
 
+#ir_emit_ret_vals [*, L, blk | vals] -> [*]
 word ir_emit_ret_vals
     0 0 0 0 0 0 0 0 0 0
     with L blk vals base n i i_2 v cell val k x fp__ in
@@ -13681,12 +13910,14 @@ word ir_emit_ret_vals
     end
 end
 
+#ir_emit_ret [*, L | blk] -> [*]
 word ir_emit_ret
     with L blk in
         L @ blk @ blk @ 144 + @ ir_emit_ret_vals
     end
 end
 
+#ir_edge_returns [*, L | edge] -> [* | r]
 word ir_edge_returns
     0
     with L edge t in
@@ -13695,6 +13926,7 @@ word ir_edge_returns
     end
 end
 
+#ir_emit_edge_ret [*, L | edge] -> [*]
 word ir_emit_edge_ret
     0 0 0 0 0
     with L edge t i x xv fp__ in
@@ -13715,6 +13947,7 @@ word ir_emit_edge_ret
     end
 end
 
+#ir_edge_stub [*, L, edge, from | which] -> [* | r]
 word ir_edge_stub
     0 0 0 0 0 0 0 0
     with L edge from which label_ ln i i_2 text before target i_3 in
@@ -13755,6 +13988,7 @@ word ir_edge_stub
     end
 end
 
+#ir_place_stub [*, L | bi] -> [*]
 word ir_place_stub
     0 0 0 0 0 0 0 0
     with L bi text last target jmp_ st e lab i in
@@ -13794,6 +14028,7 @@ word ir_place_stub
     end
 end
 
+#ir_block_fused [*, L | blk] -> [* | r]
 word ir_block_fused
     0 0 0
     with L blk b cv k in
@@ -13810,6 +14045,7 @@ word ir_block_fused
     end
 end
 
+#ir_rotate_ok [*, L, bi | h] -> [* | r]
 word ir_rotate_ok
     0 0 0 0 0 0 0 0
     with L bi h b hb th el body n i x in
@@ -13843,6 +14079,7 @@ word ir_rotate_ok
     end
 end
 
+#ir_emit_again [*, L, h | next] -> [*]
 word ir_emit_again
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L h next hb cur fl tc fused i i_2 v th el body other cc label_ in
@@ -13895,6 +14132,7 @@ word ir_emit_again
     end
 end
 
+#ir_emit_flags [*, L, blk | fused_cmp] -> [* | r]
 word ir_emit_flags
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L blk fused_cmp cc c ld mem other k x c_2 k_2 kb x_2 k_3 ld_2 mem_2 r in
@@ -13966,6 +14204,7 @@ word ir_emit_flags
     end
 end
 
+#ir_emit_term [*, L, bi | fused_cmp] -> [*]
 word ir_emit_term
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L bi fused_cmp blk next t cc th el th_ret el_ret th_moves el_moves th_label el_label el_back to to_2 in
@@ -14032,6 +14271,7 @@ word ir_emit_term
     end
 end
 
+#ir_tail_call [*, L | blk] -> [* | r]
 word ir_tail_call
     0 0 0 0 0 0 0 0
     with L blk b i nres v c call_ r rv in
@@ -14081,6 +14321,7 @@ word ir_tail_call
     end
 end
 
+#ir_value_reads [*, x | u] -> [* | r]
 word ir_value_reads
     0
     with x u i in
@@ -14098,6 +14339,7 @@ word ir_value_reads
     end
 end
 
+#ir_read_before_reload [*, L, blk, from | u] -> [* | r]
 word ir_read_before_reload
     0 0 0
     with L blk from u b j x in
@@ -14126,6 +14368,7 @@ word ir_read_before_reload
     end
 end
 
+#ir_dies_at [*, L, v | pos] -> [* | r]
 word ir_dies_at
     0 0
     with L v pos r k in
@@ -14141,6 +14384,7 @@ word ir_dies_at
     end
 end
 
+#ir_find_slot_ops [* | L] -> [*]
 word ir_find_slot_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L b rax oi blk i c cv y clash j r rv w wv x in
@@ -14214,6 +14458,7 @@ word ir_find_slot_ops
     end
 end
 
+#ir_save [*, L | v] -> [*]
 word ir_save
     with L v in
         L @ 104 + @ v @ 3 shl + @ if L @ 112 + @ v @ 3 shl + @ not else 0 end if L @ v @ ir_has_loc 0 != else 0 end if L @ 32 + @ v @ 3 shl + @ 100 < else 0 end if
@@ -14222,6 +14467,7 @@ word ir_save
     end
 end
 
+#ir_find_rmw [* | L] -> [*]
 word ir_find_rmw
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L b oi blk i st s w wv ld side x xv j clear u in
@@ -14301,6 +14547,7 @@ word ir_find_rmw
     end
 end
 
+#ir_find_lea [* | L] -> [*]
 word ir_find_lea
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L b oi blk i v a k m mul mv x j next u in
@@ -14362,6 +14609,7 @@ word ir_find_lea
     end
 end
 
+#ir_find_ldop [* | L] -> [*]
 word ir_find_ldop
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L b oi blk i v op j prev u ld other d m in_d in
@@ -14417,6 +14665,7 @@ word ir_find_ldop
     end
 end
 
+#ir_fused_load [*, L | blk] -> [* | r]
 word ir_fused_load
     0 0 0 0 0
     with L blk b c i v ld in
@@ -14450,6 +14699,7 @@ word ir_fused_load
     end
 end
 
+#ir_tested_load [*, L | blk] -> [* | r]
 word ir_tested_load
     0 0 0 0
     with L blk b i v ld in
@@ -14482,6 +14732,7 @@ word ir_tested_load
     end
 end
 
+#ir_stack_call_in_loop [* | b] -> [* | r]
 word ir_stack_call_in_loop
     0 0 0 0 0 0 0 0 0 0 0 0 0
     with b pos oi found oi_2 blk calls i v xi x n s fp__ in
@@ -14530,6 +14781,7 @@ word ir_stack_call_in_loop
     end
 end
 
+#ir_find_late_saves [* | L] -> [*]
 word ir_find_late_saves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14696,6 +14948,7 @@ word ir_find_late_saves
     end
 end
 
+#ir_stack_calls_in_a_row [* | b] -> [* | r]
 word ir_stack_calls_in_a_row
     0 0 0 0 0
     with b oi blk calls i v in
@@ -14717,6 +14970,7 @@ word ir_stack_calls_in_a_row
     end
 end
 
+#ir_lower [* | L] -> [*]
 word ir_lower
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14923,6 +15177,7 @@ word ir_lower
     end
 end
 
+#ir_dump [*, b, name | L] -> [*]
 word ir_dump
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -15048,6 +15303,7 @@ word ir_dump
     end
 end
 
+#ir_builder_free [* | b] -> [*]
 word ir_builder_free
     0 0
     with b i blk in
@@ -15084,6 +15340,7 @@ word ir_builder_free
     end
 end
 
+#ir_verify [*, b, name | stage] -> [*]
 word ir_verify
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -15255,6 +15512,7 @@ word ir_verify
     end
 end
 
+#ir_builder_release [*, b | ops] -> [*]
 word ir_builder_release
     with b ops in
         b @ ir_builder_free
@@ -15266,6 +15524,7 @@ word ir_builder_release
     end
 end
 
+#ir_build_word [*, ctx, def, b | ops] -> [* | r]
 word ir_build_word
     0 0 0 0 0 0 0
     with ctx def b ops ok i attempt keep keep_2 round fp__ in
@@ -15471,12 +15730,14 @@ word ir_build_word
     end
 end
 
+#ir_block_ret_only [* | t] -> [* | r]
 word ir_block_ret_only
     with t in
         t @ 56 + @ 3 == if t @ 40 + @ not else 0 end if t @ 152 + @ 64 u<= else 0 end ret
     end
 end
 
+#ir_block_small_ret [*, b | t] -> [* | r]
 word ir_block_small_ret
     0 0 0 0
     with b t n i i_2 k in
@@ -15510,6 +15771,7 @@ word ir_block_small_ret
     end
 end
 
+#ir_clone_block [*, b, src | at] -> [* | r]
 word ir_clone_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -15630,6 +15892,7 @@ word ir_clone_block
     end
 end
 
+#ir_frame_head_ok [*, b, d | h] -> [* | r]
 word ir_frame_head_ok
     0 0 0 0 0 0
     with b d h k oi bi t e to in
@@ -15667,6 +15930,7 @@ word ir_frame_head_ok
     end
 end
 
+#ir_split_frame [*, b, in_frame_out, is_head_out | nheads] -> [* | r]
 word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -16083,6 +16347,7 @@ word ir_split_frame
     end
 end
 
+#ir_frame_split_ok [* | L] -> [* | r]
 word ir_frame_split_ok
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -16182,6 +16447,7 @@ word ir_frame_split_ok
     end
 end
 
+#ir_same_source [*, L, a | c] -> [* | r]
 word ir_same_source
     0 0 0 0
     with L a c ka kc ca cc in
@@ -16199,6 +16465,7 @@ word ir_same_source
     end
 end
 
+#ir_frame_at_head [* | L] -> [* | r]
 word ir_frame_at_head
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with L b h np i q first oi t e edge i_2 a j q_2 in
@@ -16264,6 +16531,7 @@ word ir_frame_at_head
     end
 end
 
+#ir_lower_word [*, b, name, out_ | regmode] -> [*]
 word ir_lower_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -16527,6 +16795,7 @@ word ir_lower_word
     end
 end
 
+#ir_skipped [* | name] -> [* | r]
 word ir_skipped
     0 0 0
     with name skip n q in
@@ -16546,6 +16815,7 @@ word ir_skipped
     end
 end
 
+#ir_reg_log_free [* | log] -> [*]
 word ir_reg_log_free
     0
     with log i in
@@ -16560,6 +16830,7 @@ word ir_reg_log_free
     end
 end
 
+#ir_kept_drop [* | name] -> [*]
 word ir_kept_drop
     0
     with name kept in
@@ -16574,6 +16845,7 @@ word ir_kept_drop
     end
 end
 
+#ir_kept_take [* | name] -> [* | r]
 word ir_kept_take
     0 0 0 0 0
     with name kept same i was now in
@@ -16603,6 +16875,7 @@ word ir_kept_take
     end
 end
 
+#ir_emit_word [*, ctx, def | out_] -> [* | r]
 word ir_emit_word
     0 0
     with ctx def out_ kept fp__ in
@@ -16630,6 +16903,7 @@ word ir_emit_word
     end
 end
 
+#ir_built_drop [* | name] -> [*]
 word ir_built_drop
     0
     with name built in
@@ -16643,6 +16917,7 @@ word ir_built_drop
     end
 end
 
+#ir_values_trim [* | b] -> [*]
 word ir_values_trim
     with b in
         b @ 16 + @ if b @ 16 + @ b @ 24 + @ u< else 0 end if
@@ -16652,6 +16927,7 @@ word ir_values_trim
     end
 end
 
+#ir_register_body_ok [*, ctx, def, in_, out_, callees | log] -> [* | r]
 word ir_register_body_ok
     0 0 0 0 0 0 0 0 0 0 0 0
     with ctx def in_ out_ callees log saved_mode saved_in saved_out saved_log ok oi t i iv k built fp__ in
@@ -16700,6 +16976,7 @@ word ir_register_body_ok
     end
 end
 
+#ir_emit_register_body [*, ctx, def | out_] -> [*]
 word ir_emit_register_body
     0 0 0
     with ctx def out_ rw built fp__ in
@@ -16728,6 +17005,7 @@ word ir_emit_register_body
     end
 end
 
+#ir_reg_why [*, name | why] -> [*]
 word ir_reg_why
     with name why in
         g_ir_report @ not if
@@ -16739,6 +17017,7 @@ word ir_reg_why
     end
 end
 
+#ir_reg_callees_clear [* | callees] -> [*]
 word ir_reg_callees_clear
     0
     with callees k in
@@ -16751,6 +17030,7 @@ word ir_reg_callees_clear
     end
 end
 
+#ir_first_check [*, ctx, def, in_, out_, callees | log] -> [* | r]
 word ir_first_check
     with ctx def in_ out_ callees log in
         log @ ir_reg_log_free
@@ -16760,6 +17040,7 @@ word ir_first_check
     end
 end
 
+#ir_plan_register_words [*, ctx, parser | reach] -> [*]
 word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -17061,6 +17342,7 @@ word ir_plan_register_words
     end
 end
 
+#asm_trim [*, s | n] -> [* | r]
 word asm_trim
     with s n in
         while n @ if s @ c@ sx8 255 band c-isspace 0 != else 0 end do
@@ -17074,6 +17356,7 @@ word asm_trim
     end
 end
 
+#asm_terms [*, text, signs, terms | max] -> [* | r]
 word asm_terms
     0 0 0 0 0 0 0 0 0 0 0
     with text signs terms max count sign depth quote p ch has i has_2 i_2 fp__ in
@@ -17156,6 +17439,7 @@ word asm_terms
     end
 end
 
+#asm_is_symbol [* | t] -> [* | r]
 word asm_is_symbol
     0
     with t p in
@@ -17173,6 +17457,7 @@ word asm_is_symbol
     end
 end
 
+#asm_split_operands [*, text, out_ | max] -> [* | r]
 word asm_split_operands
     0 0 0 0 0 0
     with text out_ max count depth quote start p ch in
@@ -17222,12 +17507,14 @@ word asm_split_operands
     end
 end
 
+#x86_hex [* | c] -> [* | r]
 word x86_hex
     with c in
         c @ c-isdigit if c @ 48 - else c @ c-tolower 97 - 10 + end ret
     end
 end
 
+#x86_number [*, p | base] -> [* | r]
 word x86_number
     0 0
     with p base q v in
@@ -17244,6 +17531,7 @@ word x86_number
     end
 end
 
+#x86_count_lines [* | text] -> [* | r]
 word x86_count_lines
     0 0
     with text n p in
@@ -17259,6 +17547,7 @@ word x86_count_lines
     end
 end
 
+#x86_load [*] -> [*]
 word x86_load
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with nreg p i r n ntpl i_2 t n_2 k k_2 len k_3 prev fp__ in
@@ -17336,6 +17625,7 @@ word x86_load
     end
 end
 
+#x86_register [* | name] -> [* | r]
 word x86_register
     0 0 0 0
     with name n i v fp__ in
@@ -17356,12 +17646,14 @@ word x86_register
     end
 end
 
+#x86_is_class [*, cls | op] -> [* | r]
 word x86_is_class
     with cls op in
         cls @ op @ bnot band not ret
     end
 end
 
+#x86_size_word [* | w] -> [* | r]
 word x86_size_word
     0
     with w i in
@@ -17376,6 +17668,7 @@ word x86_size_word
     end
 end
 
+#x86_bits_flag [* | bits] -> [* | r]
 word x86_bits_flag
     0
     with bits sw in
@@ -17427,6 +17720,7 @@ word x86_bits_flag
     end
 end
 
+#x86_word [*, s, w | cap] -> [* | r]
 word x86_word
     0 0
     with s w cap n i in
@@ -17452,6 +17746,7 @@ word x86_word
     end
 end
 
+#x86_braces [*, text | deco] -> [* | r]
 word x86_braces
     0 0 0 0 0 0 0
     with text deco n open bl p count j fp__ in
@@ -17502,6 +17797,7 @@ word x86_braces
     end
 end
 
+#x86_mref [*, text, op, equs, scope | seg] -> [* | r]
 word x86_mref
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -17656,6 +17952,7 @@ word x86_mref
     end
 end
 
+#x86_operand [*, raw, ins, equs, scope | default_rel] -> [* | r]
 word x86_operand
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
@@ -17848,6 +18145,7 @@ word x86_operand
     end
 end
 
+#x86_prefix_word [*, w | slot] -> [* | r]
 word x86_prefix_word
     0
     with w slot i in
@@ -17863,6 +18161,7 @@ word x86_prefix_word
     end
 end
 
+#x86_parse [*, line, ins, equs, scope | default_rel] -> [* | r]
 word x86_parse
     0 0 0 0 0 0 0 0 0 0 0
     with line ins equs scope default_rel mnemonic cap p n i slot value n_2 ok i_2 fp__ in
@@ -17927,12 +18226,14 @@ word x86_parse
     end
 end
 
+#x86_brsize_to_size [* | brbits] -> [* | r]
 word x86_brsize_to_size
     with brbits in
         brbits @ 3840 band 25 shl ret
     end
 end
 
+#x86_broadcast_num [*, opflags | brsize] -> [* | r]
 word x86_broadcast_num
     0 0
     with opflags brsize opsize b64 in
@@ -17942,6 +18243,7 @@ word x86_broadcast_num
     end
 end
 
+#x86_matches [*, t | ins] -> [* | r]
 word x86_matches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -18160,6 +18462,7 @@ word x86_matches
     end
 end
 
+#x86_fail [*, o | why] -> [*]
 word x86_fail
     with o why in
         o @ 304 + @ not if
@@ -18168,6 +18471,7 @@ word x86_fail
     end
 end
 
+#x86_value [*, o, op | known] -> [* | r]
 word x86_value
     0 0 0
     with o op known v s k in
@@ -18190,6 +18494,7 @@ word x86_value
     end
 end
 
+#x86_jmp_match [*, ins, t | o] -> [* | r]
 word x86_jmp_match
     0 0 0 0 0
     with ins t o c isize known target delta in
@@ -18214,6 +18519,7 @@ word x86_jmp_match
     end
 end
 
+#x86_find_match [*, ins, mnemonic, o | out_] -> [* | r]
 word x86_find_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     with ins mnemonic o out_ first start broadcast i merr opsizemissing ti t m i_2 i_3 ti_2 t_2 m_2 fp__ in
@@ -18302,6 +18608,7 @@ word x86_find_match
     end
 end
 
+#x86_match_error [* | m] -> [* | r]
 word x86_match_error
     0
     with m sw in
@@ -18377,6 +18684,7 @@ word x86_match_error
     end
 end
 
+#x86_add_asp [* | ins] -> [*]
 word x86_add_asp
     0 0 0 0 0 0 0 0 0
     with ins valid sw j op i b ds j_2 op_2 in
@@ -18465,6 +18773,7 @@ word x86_add_asp
     end
 end
 
+#x86_rexflags [*, val, flags | mask] -> [* | r]
 word x86_rexflags
     0
     with val flags mask rex in
@@ -18486,12 +18795,14 @@ word x86_rexflags
     end
 end
 
+#x86_op_rexflags [*, o | mask] -> [* | r]
 word x86_op_rexflags
     with o mask in
         g_x86_reg @ o @ 16 + @ 24 * + 16 + @ g_x86_reg @ o @ 16 + @ 24 * + 8 + @ mask @ x86_rexflags ret
     end
 end
 
+#x86_evexflags [*, val, deco, mask | byte] -> [* | r]
 word x86_evexflags
     0
     with val deco mask byte evex in
@@ -18517,6 +18828,7 @@ word x86_evexflags
     end
 end
 
+#x86_op_evexflags [*, o, mask | byte] -> [* | r]
 word x86_op_evexflags
     0
     with o mask byte val in
@@ -18525,6 +18837,7 @@ word x86_op_evexflags
     end
 end
 
+#x86_disp8n [* | ins] -> [* | r]
 word x86_disp8n
     0 0 0 0 0
     with ins b tuple vl w sw in
@@ -18598,6 +18911,7 @@ word x86_disp8n
     end
 end
 
+#x86_mod01 [*, input, ins, out_, o | seg] -> [* | r]
 word x86_mod01
     0 0
     with input ins out_ o seg n d in
@@ -18623,6 +18937,7 @@ word x86_mod01
     end
 end
 
+#x86_process_ea [*, input, out_, rfield, rflags, ins, expected | o] -> [* | r]
 word x86_process_ea
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -18913,6 +19228,7 @@ word x86_process_ea
     end
 end
 
+#x86_size [*, ins, t | o] -> [* | r]
 word x86_size
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -19395,6 +19711,7 @@ word x86_size
     end
 end
 
+#x86_byte [*, o | b] -> [*]
 word x86_byte
     with o b in
         o @ 48 + @ 32 u>= if
@@ -19405,6 +19722,7 @@ word x86_byte
     end
 end
 
+#x86_field [*, o, op, size, rel | rip] -> [*]
 word x86_field
     0
     with o op size rel rip f in
@@ -19421,6 +19739,7 @@ word x86_field
     end
 end
 
+#x86_abs [*, o, op | size] -> [*]
 word x86_abs
     0 0
     with o op size v i in
@@ -19436,12 +19755,14 @@ word x86_abs
     end
 end
 
+#x86_imm [*, o, op | size] -> [*]
 word x86_imm
     with o op size in
         o @ op @ size @ x86_abs
     end
 end
 
+#x86_rel [*, o, op, size | rip] -> [*]
 word x86_rel
     0
     with o op size rip i in
@@ -19454,6 +19775,7 @@ word x86_rel
     end
 end
 
+#x86_emit_prefixes [*, ins | o] -> [*]
 word x86_emit_prefixes
     0 0 0
     with ins o j c sw in
@@ -19535,6 +19857,7 @@ word x86_emit_prefixes
     end
 end
 
+#x86_emit_rex [*, ins, o | done] -> [*]
 word x86_emit_rex
     with ins o done in
         ins @ 560 + @ 79 band if ins @ 560 + @ 1280 band not else 0 end if done @ @ not else 0 end if
@@ -19544,6 +19867,7 @@ word x86_emit_rex
     end
 end
 
+#x86_gencode [*, ins, t | o] -> [*]
 word x86_gencode
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0
@@ -19856,6 +20180,7 @@ word x86_gencode
     end
 end
 
+#x86_encode_core [*, ins | o] -> [* | r]
 word x86_encode_core
     0 0 0
     with ins o t m length in
@@ -19886,6 +20211,7 @@ word x86_encode_core
     end
 end
 
+#x86_l2s_encode [*, line, default_rel, out_, n, fields | nf] -> [* | r]
 word x86_l2s_encode
     0 0 0 0
     with line default_rel out_ n fields nf bad i f fp__ in

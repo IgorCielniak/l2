@@ -561,6 +561,17 @@ class Fn:
         doc = getattr(self.fdef, "_doc", None)
         if doc:
             out.extend(doc)
+        # (its effect, from the C signature: the SSA form needs no guess at
+        # the cells it takes and leaves, which for a word calling itself
+        # costs a build for each shape tried)
+        ins = [p[0] for p in params]
+        if not ins:
+            ins_text = "[*]"
+        elif len(ins) == 1:
+            ins_text = "[* | %s]" % ins[0]
+        else:
+            ins_text = "[*, %s | %s]" % (", ".join(ins[:-1]), ins[-1])
+        out.append("#%s %s -> %s" % (self.name, ins_text, "[*]" if isinstance(self.ft.ret, TVoid) else "[* | r]"))
         sig = "word %s" % self.name
         out.append(sig)
         locals_ = self.cells[nparams:]

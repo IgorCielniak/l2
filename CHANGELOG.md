@@ -6,6 +6,12 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The C translation l2s runs for its SSA pass (selfhost/l2s_ssa_c.sl) gives each
+  word its effect comment, from the C signature. Before this, the SSA form guessed
+  the cells a word takes and leaves: one more build for each word, and for a word
+  that calls itself, a build for each shape tried (up to 20). l2s compiles itself
+  11% faster (7.0 to 6.25 s), and l2c compiles l2s.sl 6% faster (9.15 to 8.6 s).
+  What l2s emits is unchanged; its own binary is 10 KB smaller.
 - `memcpy` copies under 64 bytes by cells (the last one ending at the end; under 8,
   two overlapping words or bytes) instead of `rep movsb`, slow to start: 1.7 times
   as fast on 5 bytes, 1.5 on 16; `memmove`'s cell copy stops at 64 bytes too

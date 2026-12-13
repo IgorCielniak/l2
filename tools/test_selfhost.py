@@ -1792,21 +1792,35 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                 0
             end
             """))
-        env = {**os.environ, "L2S_LIB": str(lib / "libl2s.a")}
+        # (--l2-only: libl2s-l2.a, the library for L2 programs without the
+        # C API, the same for them)
+        built = subprocess.run(["bash", str(ROOT / "tools" / "build_libl2s.sh"), "--l2-only"], cwd=ROOT,
+                               capture_output=True, text=True,
+                               env={**os.environ, "L2S": str(self.boot.stage1), "L2S_OUT": str(lib)})
+        self.assertEqual(built.returncode, 0, built.stderr)
+        defined = subprocess.run(["nm", "--defined-only", str(lib / "libl2s-l2.a")], capture_output=True, text=True,
+                                 check=True).stdout
+        defined = {line.split()[-1] for line in defined.splitlines() if line.strip()}
+        self.assertIn("l2s_eval", defined)
+        for c_entry in ("eval_env", "l2_eval", "l2_compile", "l2_ctx_eval", "l2_source_catalog_lookup"):
+            self.assertNotIn(c_entry, defined)
         # (the program's words given by its text again, or by its word table:
         # the stdlib's names in the table are the session's own words, no
         # redefinition; nor is the top-level word of a text after a failed one)
-        for option in ("--source-embed", "--word-table"):
+        for library, option in (("libl2s.a", "--source-embed"), ("libl2s.a", "--word-table"),
+                                ("libl2s-l2.a", "--source-embed"), ("libl2s-l2.a", "--word-table")):
+            env = {**os.environ, "L2S_LIB": str(lib / library)}
             compiled = subprocess.run([str(self.boot.stage1), "-I", str(ROOT / "stdlib"), "evlib.sl", option,
                                        "-o", "evlib"], cwd=self.tmp, capture_output=True, text=True, env=env)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             run = subprocess.run([str(self.tmp / "evlib")], capture_output=True, text=True, timeout=120)
-            self.assertEqual((option, run.returncode, run.stdout.split()), (option, 0, [
+            self.assertEqual((library, option, run.returncode, run.stdout.split()), (library, option, 0, [
                 "1", "3", "15", "42", "1", "12", "15", "0", "1", "0", "7", "1", "43", "1", "320", "180", "done"]))
             self.assertIn("unknown word 'nosuchword'", run.stderr)
             self.assertIn("<eval>:1:3", run.stderr)
             self.assertNotIn("[warn]", run.stderr, option)
             self.assertNotIn("[note]", run.stderr, option)
+        env = {**os.environ, "L2S_LIB": str(lib / "libl2s.a")}
         # (eval'd code goes through l2s's optimizer: its words folded and
         # copied into the code after them, an earlier eval's too, and the
         # results those of the code as written)

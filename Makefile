@@ -2,6 +2,8 @@
 #
 #   make                       build/l2c, build/libl2.a, build/libl2.so (and libl2c, main.c's)
 #   make L2_LIB_FROM=main.c    the same, libl2 main.c's instead of l2s's
+#   make libl2s-l2             build/libl2s-l2.a: l2s's library for L2 programs only, without
+#                              the C API (L2S_LIB=build/libl2s-l2.a makes l2s link it for eval.sl)
 #   make test                  the test suite (Python compiler)
 #   make matrix                every suite, both compilers (run_test_matrix.py)
 #   make man                   build/man/man1/l2c.1 and l2.1
@@ -77,6 +79,12 @@ $(L2S): | $(BUILD)/l2c
 
 $(BUILD)/libl2s.a $(BUILD)/libl2s.so &: $(L2S_SOURCES) $(L2S) | $(BUILD)
 	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh
+
+# (optional: the library without its C API, for L2 programs)
+$(BUILD)/libl2s-l2.a: $(L2S_SOURCES) $(L2S) | $(BUILD)
+	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh --l2-only
+
+libl2s-l2: $(BUILD)/libl2s-l2.a
 
 # The library libl2 is made from: another choice copies the other one.
 $(BUILD)/libl2.from: FORCE | $(BUILD)
@@ -186,4 +194,4 @@ clean:
 
 FORCE:
 
-.PHONY: all man asan warnings test matrix install uninstall clean FORCE
+.PHONY: all libl2s-l2 man asan warnings test matrix install uninstall clean FORCE

@@ -569,7 +569,7 @@ end
 ;
 
 #lib-own [*] -> [* | table]
-# The library's C entries by name (lib_own).
+# The library's L2 entries by name (lib_own).
 :asm lib-own {
     lea rax, [rel lib_own]
     sub r12, 8
@@ -577,12 +577,29 @@ end
 }
 ;
 
-#lib-own-find [*, a | n] -> [* | addr]
-# addr, or 0: one of the library's C entries (a program linked
-# statically exports none for dlsym).
-word lib-own-find
-    lib-own
+#lib-own-c [*] -> [* | table]
+# The library's C entries by name (lib_own_c, in lib-c-api); 0 in an
+# L2-only build (-D L2S_NO_CAPI).
+ifndef L2S_NO_CAPI
+:asm lib-own-c {
+    lea rax, [rel lib_own_c]
+    sub r12, 8
+    mov [r12], rax
+}
+;
+elsedef
+:asm lib-own-c {
+    sub r12, 8
+    mov qword [r12], 0
+}
+;
+endif
+
+#lib-own-in [*, a, n | table] -> [* | addr]
+# The entry named a n in a table of lib_own's form (0: none).
+word lib-own-in
     with a n e in
+        e @ 0 == if 0 ret end
         while e @ @ 0 != do
             e @ 8 + @ n @ == if
                 e @ @ a @ n @ memeq if e @ 16 + @ ret end
@@ -591,6 +608,17 @@ word lib-own-find
         end
     end
     0
+end
+
+#lib-own-find [*, a | n] -> [* | addr]
+# addr, or 0: one of the library's entries, L2 or C (a program linked
+# statically exports none for dlsym).
+word lib-own-find
+    with a n in
+        a @ n @ lib-own lib-own-in
+        dup if ret end
+        drop a @ n @ lib-own-c lib-own-in
+    end
 end
 
 #lib-resolve [*, a | n] -> [*, address | flag]
@@ -1686,6 +1714,93 @@ l2s_centry:
     pop rbx
     ret
 
+; l2s_eval: eval's L2 word (stdlib/eval.sl): ( a n -- results... flag )
+global l2s_eval:function
+l2s_eval:
+    mov rdi, [r12 + 8]
+    mov rsi, [r12]
+    lea rdx, [r12 + 16]
+    mov ecx, 0
+    call l2s_centry
+    mov r12, rax
+    xor eax, eax
+    test rdx, rdx
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; l2s_eval_file: ( path n -- results... flag )
+global l2s_eval_file:function
+l2s_eval_file:
+    mov rdi, [r12 + 8]
+    mov rsi, [r12]
+    lea rdx, [r12 + 16]
+    mov ecx, 2
+    call l2s_centry
+    mov r12, rax
+    xor eax, eax
+    test rdx, rdx
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; l2s_compile_word: ( a n -- fnptr ), l2s_jit_asm: ( a n -- fnptr )
+global l2s_compile_word:function
+l2s_compile_word:
+    call l2s_lock
+    inc qword [rel lib_vars + 48]
+    call w_libcompilefn
+    dec qword [rel lib_vars + 48]
+    jmp l2s_unlock
+
+global l2s_jit_asm:function
+l2s_jit_asm:
+    call l2s_lock
+    inc qword [rel lib_vars + 48]
+    call w_libjit
+    dec qword [rel lib_vars + 48]
+    jmp l2s_unlock
+
+; l2s_eval_ok: ( -- flag ) whether the last eval succeeded
+global l2s_eval_ok:function
+l2s_eval_ok:
+    xor eax, eax
+    cmp qword [rel lib_vars + 56], 0
+    sete al
+    sub r12, 8
+    mov [r12], rax
+    ret
+
+; the L2 entries by name, for eval'd code's externs (a static program
+; exports none of them): (name, its length, the entry) and a 0; the C
+; entries' are lib_own_c (lib-c-api)
+section .data
+lib_own:
+    dq lib_own_l2s_eval, 8, l2s_eval
+    dq lib_own_l2s_eval_file, 13, l2s_eval_file
+    dq lib_own_l2s_compile_word, 16, l2s_compile_word
+    dq lib_own_l2s_jit_asm, 11, l2s_jit_asm
+    dq lib_own_l2s_eval_ok, 11, l2s_eval_ok
+    dq 0
+lib_own_l2s_eval: db "l2s_eval"
+lib_own_l2s_eval_file: db "l2s_eval_file"
+lib_own_l2s_compile_word: db "l2s_compile_word"
+lib_own_l2s_jit_asm: db "l2s_jit_asm"
+lib_own_l2s_eval_ok: db "l2s_eval_ok"
+section .text
+}
+;
+
+# The C API of libs/l2.h: entry points with the SysV calling convention that
+# set up stacks of the library's own and call the L2 words.  Left out of an
+# L2-only build (-D L2S_NO_CAPI: tools/build_libl2s.sh's libl2s-l2.a), which
+# L2 programs reach only through stdlib/eval.sl's words.
+ifndef L2S_NO_CAPI
+preserve :asm lib-c-api {
+    ret
+
 ; rdi the L2 word, r8 its cells (0 to 3: rsi, rdx, rcx, the last on
 ; top) -> rax the top it leaves
 l2s_cword:
@@ -2043,69 +2158,9 @@ l2_source_catalog_lookup:
     xor eax, eax
     ret
 
-; l2s_eval: eval's L2 word (stdlib/eval.sl): ( a n -- results... flag )
-global l2s_eval:function
-l2s_eval:
-    mov rdi, [r12 + 8]
-    mov rsi, [r12]
-    lea rdx, [r12 + 16]
-    mov ecx, 0
-    call l2s_centry
-    mov r12, rax
-    xor eax, eax
-    test rdx, rdx
-    sete al
-    sub r12, 8
-    mov [r12], rax
-    ret
-
-; l2s_eval_file: ( path n -- results... flag )
-global l2s_eval_file:function
-l2s_eval_file:
-    mov rdi, [r12 + 8]
-    mov rsi, [r12]
-    lea rdx, [r12 + 16]
-    mov ecx, 2
-    call l2s_centry
-    mov r12, rax
-    xor eax, eax
-    test rdx, rdx
-    sete al
-    sub r12, 8
-    mov [r12], rax
-    ret
-
-; l2s_compile_word: ( a n -- fnptr ), l2s_jit_asm: ( a n -- fnptr )
-global l2s_compile_word:function
-l2s_compile_word:
-    call l2s_lock
-    inc qword [rel lib_vars + 48]
-    call w_libcompilefn
-    dec qword [rel lib_vars + 48]
-    jmp l2s_unlock
-
-global l2s_jit_asm:function
-l2s_jit_asm:
-    call l2s_lock
-    inc qword [rel lib_vars + 48]
-    call w_libjit
-    dec qword [rel lib_vars + 48]
-    jmp l2s_unlock
-
-; l2s_eval_ok: ( -- flag ) whether the last eval succeeded
-global l2s_eval_ok:function
-l2s_eval_ok:
-    xor eax, eax
-    cmp qword [rel lib_vars + 56], 0
-    sete al
-    sub r12, 8
-    mov [r12], rax
-    ret
-
-; the entries by name, for eval'd code's externs (a static program
-; exports none of them): (name, its length, the entry) and a 0
+; the C entries by name, for eval'd code's externs (as lib_own)
 section .data
-lib_own:
+lib_own_c:
     dq lib_own_eval_env, 8, eval_env
     dq lib_own_eval, 4, eval
     dq lib_own_eval_file, 9, eval_file
@@ -2134,11 +2189,6 @@ lib_own:
     dq lib_own_l2_ctx_set_sandbox, 18, l2_ctx_set_sandbox
     dq lib_own_l2_ctx_eval, 11, l2_ctx_eval
     dq lib_own_l2_source_catalog_lookup, 24, l2_source_catalog_lookup
-    dq lib_own_l2s_eval, 8, l2s_eval
-    dq lib_own_l2s_eval_file, 13, l2s_eval_file
-    dq lib_own_l2s_compile_word, 16, l2s_compile_word
-    dq lib_own_l2s_jit_asm, 11, l2s_jit_asm
-    dq lib_own_l2s_eval_ok, 11, l2s_eval_ok
     dq 0
 lib_own_eval_env: db "eval_env"
 lib_own_eval: db "eval"
@@ -2168,11 +2218,8 @@ lib_own_l2_ctx_free: db "l2_ctx_free"
 lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"
 lib_own_l2_ctx_eval: db "l2_ctx_eval"
 lib_own_l2_source_catalog_lookup: db "l2_source_catalog_lookup"
-lib_own_l2s_eval: db "l2s_eval"
-lib_own_l2s_eval_file: db "l2s_eval_file"
-lib_own_l2s_compile_word: db "l2s_compile_word"
-lib_own_l2s_jit_asm: db "l2s_jit_asm"
-lib_own_l2s_eval_ok: db "l2s_eval_ok"
 section .text
 }
 ;
+
+endif

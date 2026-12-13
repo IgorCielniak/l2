@@ -6,6 +6,10 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- An L2-only build of l2s's library: `make libl2s-l2` (or
+  `tools/build_libl2s.sh --l2-only`) makes `build/libl2s-l2.a` without the C API
+  (`-D L2S_NO_CAPI` leaves out libs/l2.h's SysV entry points), for L2 programs
+  using stdlib/eval.sl; `L2S_LIB=build/libl2s-l2.a` makes l2s link it.
 - memeq and memcmp take a length of 0 or less as equal (prefix=, startswith and
   strcmp read nothing for one: they returned 1 before memeq, then read until
   they faulted); -O3's mask test reads its constant unsigned (no signed

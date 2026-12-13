@@ -1350,6 +1350,12 @@ built by l2s uses it through [stdlib/eval.sl](stdlib/eval.sl) (`eval`, `eval-fil
 than main.c's (the session it makes compiles the stdlib), and the code it compiles
 runs much faster; see [selfhost/README.md](selfhost/README.md).
 
+Those words call the library's L2 entry points directly, with the L2 calling
+convention; the C API's SysV entry points are only for C and Python hosts. For L2
+programs alone, `make libl2s-l2` (or `tools/build_libl2s.sh --l2-only`) builds
+`build/libl2s-l2.a`, the library without its C API, and `L2S_LIB=build/libl2s-l2.a`
+makes l2s link that one instead of `build/libl2s.a`.
+
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
 
 ### Build the Library

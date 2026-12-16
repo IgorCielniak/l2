@@ -98,7 +98,7 @@ parts.append(func("fx_inferred"))
 parts.append(func("emit_word_undefined"))
 parts.append(func("fx_label_index"))
 
-sec_start = src.index("/* ---- The SSA form (-O3, l2c only)")
+sec_start = src.index("/* ---- The SSA form (-O3)")
 sec_end = src.index("static void emit_definition(EmitContext *ctx, Definition *def) {")
 sec = src[sec_start:sec_end]
 # (the formatted output: ir_emitf's calls are translated in place)

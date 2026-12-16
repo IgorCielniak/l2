@@ -1,0 +1,5 @@
+{
+  "description": "CT is 1 in the program that --ct-run-main (here from the source's flags) runs at compile time, in main and in the words it calls",
+  "compile_only": true,
+  "compile_output_regex": "^CT in main, in a word:\\n11$"
+}

@@ -6,6 +6,37 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Documentation: README, CONTRIBUTING, docs/reference.md, selfhost/README.md
+  and the tutorials describe the compilers as they are (l2c and l2s, the
+  Python compiler frozen as the reference, the own assembler by default);
+  new tutorials getting_started, data_and_strings, systems and debugging;
+  nine new examples (wordfreq, json_query, calc, bf, mandelbrot, minigrep,
+  primes, state_machine, kvstore) and examples/README.md, each run by the
+  test suite.
+- The `[stack-check]` and `[extern-type-check]` warnings go to stderr with
+  the other warnings, in all three compilers (on stdout they ended up in the
+  assembly `--emit-asm -o -` writes).
+- `--check-dstack` (and `--debug`): a word whose effect comment takes cells
+  is called, not inlined, so its check runs (l2c and the Python compiler
+  inlined a small one, and its underflow went unreported).
+- l2c: the build cache keys on `-O3` (an `-O3` build after an `-O2` one got
+  the `-O2` code); a list literal in an unrolled constant `for` gets labels of
+  its own in each copy (the build failed); `--help` gives l2c's own
+  `--ct-run-main` and leaves out `--docs-html`, which is the Python
+  compiler's.
+- l2s: `CT` is 1 in the program `--ct-run-main`, `--script` and
+  `--leak-check` run; an unclosed character literal is
+  `lexer-unterminated-char` at its quote, as in l2c; a `ret` in tokens
+  compile-time code injected (a `foreach` body) is reported at its own line;
+  `--help` tells what `--no-cache` and `--force` do.
+- The Python compiler: a quotation in a `with` block is text (the blocks and
+  names in it are not the block's); `foreach` and `foreachwith` in a `with`
+  block end at their own `end`, and the block's locals are there in them and
+  after them.
+- stdlib/threads.sl: a thread's data stack starts 64 bytes below the end of
+  its mapping, so a read above an empty stack (optimized code makes one) does
+  not reach the next mapping (a thread crashed when the one mapped above it
+  was freed).
 - tools/build_l2_lib.sh `--rebuild` (or `-f`): builds selfhost/l2s again even
   when there is one: l2c builds it, then each l2s builds the next until two are
   the same, and that one is installed.

@@ -107,7 +107,7 @@ class DeclaredEffectTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ROOT / "main.py"), "--no-daemon", str(path),
                                      "--no-artifact", "-I", str(ROOT)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
+        return result.stdout + result.stderr
 
     def test_fn_effects_and_declared_outputs(self) -> None:
         out = self.compile_output(

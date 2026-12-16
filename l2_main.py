@@ -17798,7 +17798,7 @@ class Assembler:
                 else:
                     depth = None            # control flow: not followed
         for issue in issues:
-            _notice(sys.stdout, f"[stack-check] warning: {issue}\n")
+            _notice(sys.stderr, f"[stack-check] warning: {issue}\n")
 
     def _check_extern_types(self, definitions: Sequence[Union["Definition", "AsmDefinition"]]) -> None:
         def _declared_effect(word: Word) -> Optional[Tuple[int, int]]:
@@ -17942,9 +17942,9 @@ class Assembler:
                 )
 
         for issue in extern_issues:
-            _notice(sys.stdout, f"[extern-type-check] warning: {issue}\n")
+            _notice(sys.stderr, f"[extern-type-check] warning: {issue}\n")
         for issue in stack_issues:
-            _notice(sys.stdout, f"[stack-check] warning: {issue}\n")
+            _notice(sys.stderr, f"[stack-check] warning: {issue}\n")
         if _v >= 1 and not extern_issues and not stack_issues:
             print(f"[v1] type-check: no issues found")
 
@@ -18881,6 +18881,10 @@ class Assembler:
             return False
         definition = word.definition
         if not isinstance(definition, Definition) or getattr(word, "is_extern", False):
+            return False
+        if self.check_dstack and isinstance(definition.stack_inputs, int) and definition.stack_inputs > 0:
+            # --check-dstack: a word whose effect comment takes cells checks
+            # them where it starts, so it is called.
             return False
         body = definition.body
         if limit >= AUTO_INLINE_OPS_O2:
@@ -20585,6 +20589,16 @@ _WITH_RESERVED_NAMES = frozenset({"end", "if", "else", "do", "while", "for", "be
 # Forms other than the parser's block openers that an `end` closes (a
 # struct's `end` is not the `with`'s).
 _WITH_END_BLOCKS = frozenset({"match", "struct", "cstruct", "cunion"})
+# The stdlib's block words (arr.sl's foreach, foreachwith): immediate words
+# that read their body up to its `end`.
+_WITH_MACRO_BLOCKS = frozenset({"foreach", "foreachwith"})
+
+
+def _with_macro_block(parser: "Parser", lexeme: str) -> bool:
+    if lexeme not in _WITH_MACRO_BLOCKS:
+        return False
+    word = parser.dictionary.lookup(lexeme)
+    return word is not None and bool(getattr(word, "immediate", False))
 
 
 def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
@@ -20634,6 +20648,16 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         if parser._eof():
             raise ParseError("unterminated 'with' block (missing 'end')", code="parser-with-invalid")
         tok = parser.next_token()
+        if tok.lexeme == "`":
+            # A quotation is text: the blocks and names in it are none of
+            # the body's (as l2c's parser reads it).
+            body.append(tok)
+            while not parser._eof():
+                inner_tok = parser.next_token()
+                body.append(inner_tok)
+                if inner_tok.lexeme == "`":
+                    break
+            continue
         if tok.lexeme == "[":
             lists_open.append(tok)
         elif tok.lexeme == "]" and lists_open:
@@ -20715,7 +20739,8 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             if begins:
                 begins.pop()
                 ifs.pop()
-        elif tok.lexeme in _WITH_END_BLOCKS or tok.lexeme in parser.block_openers:
+        elif (tok.lexeme in _WITH_END_BLOCKS or tok.lexeme in parser.block_openers
+              or _with_macro_block(parser, tok.lexeme)):
             depth += 1
             begins.append(tok.lexeme == "begin")
             ifs.append(False)
@@ -20760,6 +20785,16 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     while i < len(body):
         tok = body[i]
         lex = tok.lexeme
+        if lex == "`":
+            # (a quotation's text, as written)
+            _emit_lex(lex, tok)
+            i += 1
+            while i < len(body):
+                _emit_lex(body[i].lexeme, body[i])
+                i += 1
+                if body[i - 1].lexeme == "`":
+                    break
+            continue
         top_mark = False
         if not blocks:
             # (a `]` closing a list opened here closes nothing outside)
@@ -20798,6 +20833,18 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 chain.on_open(len(blocks))
         elif lex == "else":
             chain.on_else(len(blocks), tok.line)
+        elif _with_macro_block(parser, lex):
+            if lex == "foreachwith" and i + 1 < len(body):
+                # (`foreachwith x` is a loop and a frame of its own, x's: it
+                # becomes `foreach with x in ... end end`)
+                _emit_lex(lex, tok)
+                _emit_lex(body[i + 1].lexeme, body[i + 1])
+                blocks.append(("withloop", (body[i + 1].lexeme,)))
+                chain.on_open(len(blocks))
+                i += 2
+                continue
+            blocks.append(("loop", ()))
+            chain.on_open(len(blocks))
         elif lex in ("while", "for", "begin"):
             blocks.append(("loop", ()))
             chain.on_open(len(blocks))
@@ -20805,16 +20852,16 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             blocks.append(("other", ()))
             chain.on_open(len(blocks))
         elif (lex in ("ret", "jmp") or (lex in ("break", "continue")
-                                        and not any(kind == "loop" for kind, _ in blocks))) \
+                                        and not any(kind in ("loop", "withloop") for kind, _ in blocks))) \
                 and not (i and body[i - 1].lexeme in _WITH_NAME_TAKING_FORMS):
             # Leaves this block (and returns or jumps, or exits a loop that
             # encloses it): drop our frame first.  A nested block adds its
             # own leave in front of this one.
             _emit_lex(parser.with_word("__with_leave"), tok)
         slot = slot_of.get(lex)
-        if slot is not None and not any(kind == "with" and lex in inner_names
+        if slot is not None and not any(kind in ("with", "withloop") and lex in inner_names
                                         for kind, inner_names in blocks):
-            depth = sum(1 for kind, _ in blocks if kind == "with")
+            depth = sum(1 for kind, _ in blocks if kind in ("with", "withloop"))
             _emit_lex(parser.with_word(f"__wl_{depth}_{slot}"), tok)
         else:
             _emit_lex(lex, tok)
@@ -35011,11 +35058,11 @@ def _cli_run(
                         help="optimize harder: inline larger words (slower to compile, larger code)")
     parser.add_argument("-O3", dest="O3", action="store_true",
                         help="-O2, and words compiled through an SSA form: stack values and `with` locals in "
-                             "registers, calls of words whose effect comment gives their cells (l2c only)")
+                             "registers, calls of words whose effect comment gives their cells (l2c and l2s)")
     parser.add_argument("--dump-ir", action="store_true",
-                        help="-O3: print each word's SSA form, with the registers given to its values (l2c only)")
+                        help="-O3: print each word's SSA form, with the registers given to its values (l2c and l2s)")
     parser.add_argument("--ir-report", action="store_true",
-                        help="-O3: say for each word whether it went through the SSA form, or why not (l2c only)")
+                        help="-O3: say for each word whether it went through the SSA form, or why not (l2c and l2s)")
     parser.add_argument("--backend", choices=("nasm", "keystone", "native"), default=None,
                         help="how the assembly becomes an executable: nasm and ld (the default), or the own assembler "
                              "and ELF writer with keystone or the native encoder (L2_BACKEND sets the default; "

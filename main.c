@@ -15745,6 +15745,9 @@ static StrVec *g_emit_inline_stack;     /* the inline expansions of the word bei
 static bool emit_auto_inline_word(Word *word, StrVec *inline_stack) {
     if (!emit_inline_ops || word->noinline || word->compile_only || word->is_extern || !word->definition) return false;
     if (word->with_op != WITH_NONE || word->in_place) return false;
+    /* --check-dstack: a word whose effect comment takes cells checks them
+     * where it starts, so it is called. */
+    if (emit_check_dstack && word->definition->fx.has_in && word->definition->fx.in > 0) return false;
     OpVec *body = &word->definition->body;
     int limit = emit_inline_ops;
     /* -O2: a call with a constant on top gets a copy of a larger word, where
@@ -17500,7 +17503,7 @@ static bool emit_tail_jump(EmitContext *ctx, FunctionEmitter *builder, const cha
  * (calls in tail position as jumps), the return; under --check-rstack it
  * saves r13 and checks it at each return (a word using `jmp` may leave for
  * good or loop within itself, which cannot be told apart: not checked). */
-/* ---- The SSA form (-O3, l2c only) ---------------------------------------
+/* ---- The SSA form (-O3) ---------------------------------------
  * A word whose code, with the words it inlines, is stack code the form
  * models (the words the stack cache models, literals, `with` locals,
  * if/else, loops, for loops, match (on strings too, guards of any code but
@@ -31805,8 +31808,8 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
                                                def->fx.out != 1 ? "s" : "", depth.depth));
         }
     }
-    for (size_t i = 0; i < extern_issues.len; i++) printf("[extern-type-check] warning: %s\n", extern_issues.data[i]);
-    for (size_t i = 0; i < stack_issues.len; i++) printf("[stack-check] warning: %s\n", stack_issues.data[i]);
+    for (size_t i = 0; i < extern_issues.len; i++) fprintf(stderr, "[extern-type-check] warning: %s\n", extern_issues.data[i]);
+    for (size_t i = 0; i < stack_issues.len; i++) fprintf(stderr, "[stack-check] warning: %s\n", stack_issues.data[i]);
     g_compile_notices += (int)(extern_issues.len + stack_issues.len);
     g_compile_notices += (int)(extern_issues.len + stack_issues.len);
     fflush(stdout);
@@ -31858,7 +31861,7 @@ static void fx_check_ct_call_sites(Dictionary *dict, FxDef *defs, size_t count) 
                     if (!have) {
                         depth.known = false;
                     } else if (depth.depth < in) {
-                        printf("[stack-check] warning: in '%s': '%s' needs %d value%s, but only %d on the stack\n",
+                        fprintf(stderr, "[stack-check] warning: in '%s': '%s' needs %d value%s, but only %d on the stack\n",
                                def->name, name, in, in != 1 ? "s" : "", depth.depth);
                         g_compile_notices++;
                         depth.known = false;
@@ -32535,7 +32538,11 @@ static void unroll_constant_loops(Dictionary *dict, Definition *def) {
                     strmap_init(&internal);
                     for (size_t k = i + 1; k < end; k++) {
                         Op *op = &nodes->data[k];
-                        if (op->kind == OP_LABEL && op->data.label) strmap_set(&internal, op->data.label, (void *)1);
+                        /* (a list literal's label too: its copy loop's labels
+                         * are made from it) */
+                        if ((op->kind == OP_LABEL || op->kind == OP_LIST_BEGIN || op->kind == OP_LIST_END)
+                            && op->data.label)
+                            strmap_set(&internal, op->data.label, (void *)1);
                         if (op->kind == OP_FOR_BEGIN || op->kind == OP_FOR_END) {
                             if (op->data.loop.loop) strmap_set(&internal, op->data.loop.loop, (void *)1);
                             if (op->data.loop.end) strmap_set(&internal, op->data.loop.end, (void *)1);
@@ -32549,7 +32556,8 @@ static void unroll_constant_loops(Dictionary *dict, Definition *def) {
                         strmap_init(&map);
                         for (size_t k = i + 1; k < end; k++) {
                             Op op = nodes->data[k];
-                            if (op.kind == OP_LABEL || op.kind == OP_JUMP || op.kind == OP_BRANCH_ZERO) {
+                            if (op.kind == OP_LABEL || op.kind == OP_JUMP || op.kind == OP_BRANCH_ZERO
+                                || op.kind == OP_LIST_BEGIN || op.kind == OP_LIST_END) {
                                 op.data.label = opt_remap(&internal, &map, op.data.label, suffix);
                             } else if (op.kind == OP_FOR_BEGIN || op.kind == OP_FOR_END) {
                                 op.data.loop.loop = opt_remap(&internal, &map, op.data.loop.loop, suffix);
@@ -63502,11 +63510,11 @@ static const char l2c_help_text[] =
     "                        compile, larger code)\n"
     "  -O3                   -O2, and words compiled through an SSA form: stack\n"
     "                        values and `with` locals in registers, calls of words\n"
-    "                        whose effect comment gives their cells (l2c only)\n"
+    "                        whose effect comment gives their cells (l2c and l2s)\n"
     "  --dump-ir             -O3: print each word's SSA form, with the registers\n"
-    "                        given to its values (l2c only)\n"
+    "                        given to its values (l2c and l2s)\n"
     "  --ir-report           -O3: say for each word whether it went through the SSA\n"
-    "                        form, or why not (l2c only)\n"
+    "                        form, or why not (l2c and l2s)\n"
     "  --backend {nasm,keystone,native}\n"
     "                        how the assembly becomes an executable: the own\n"
     "                        assembler with the native encoder (the default) or\n"
@@ -63568,9 +63576,8 @@ static const char l2c_help_text[] =
     "                        relink); implies --no-cache\n"
     "  --check-references    report every unknown word in all definitions and macro\n"
     "                        bodies, including unused ones\n"
-    "  --ct-run-main         run 'main' after parsing, as native code in a child\n"
-    "                        process (L2_CT_RUN_VM=1: in the compile-time VM); the\n"
-    "                        compiler exits with its status\n"
+    "  --ct-run-main         run 'main' after parsing, in the compile-time VM;\n"
+    "                        the compiler exits with its status\n"
     "  --ct-argv ARG         append argv item used during --ct-run-main/--script\n"
     "                        execution (repeatable)\n"
     "  --leak-check          run 'main' as native code traced with ptrace and fail\n"
@@ -63583,8 +63590,6 @@ static const char l2c_help_text[] =
     "  --docs                open searchable TUI for word/function documentation\n"
     "  --docs-query DOCS_QUERY\n"
     "                        initial filter query for --docs mode\n"
-    "  --docs-html PATH      write the docs (the stdlib, the language and the\n"
-    "                        compile-time words) as one self-contained HTML page\n"
     "  --script              shortcut for --no-artifact --ct-run-main\n"
     "  --dump-cfg [PATH]     write Graphviz DOT control-flow dump (default: <temp-\n"
     "                        dir>/<source>.cfg.dot)\n"
@@ -64593,6 +64598,8 @@ int l2_cli(int argc, char **argv) {
                                 emit_check_dstack, emit_pie, emit_libc_main);
         cbuf_puts(&k, line);
         free(line);
+        /* -O3's SSA form changes the code too. */
+        cbuf_puts(&k, g_ir_enabled ? "ir=1\n" : "ir=0\n");
         /* --profile, --coverage and the hot words change the code. */
         cbuf_puts(&k, emit_coverage ? "coverage=1\n" : "coverage=0\n");
         cbuf_puts(&k, emit_profile ? "profile=1\nhot=" : "profile=0\nhot=");

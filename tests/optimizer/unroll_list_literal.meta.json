@@ -1,0 +1,1 @@
+{ "description": "a list literal inside an unrolled constant for: each copy gets labels of its own" }

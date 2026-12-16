@@ -1,0 +1,7 @@
+error[lexer-unterminated-char]: unterminated character literal
+  --> char_literal_unterminated.sl:6:8
+    |
+  6 |     don't
+    |        ^
+
+1 error(s) emitted

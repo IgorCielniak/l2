@@ -1,0 +1,1 @@
+{ "description": "a thread with an empty data stack in a loop keeps running while the thread mapped above it is freed (optimized code reads a cell above the empty stack, inside the thread's own mapping); native code only", "native_only": true }

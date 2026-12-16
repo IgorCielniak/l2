@@ -82,7 +82,9 @@
 #               data stack's guard page, then of the return stack's, and
 #               the native stack's top
 #   [t + 20480] guard page, native stack, guard page, return stack,
-#               guard page, data stack (up to the end of the mapping)
+#               guard page, data stack (its top 64 bytes below the
+#               mapping's end: optimized code may read a cell or two
+#               above an empty stack, which must not be another mapping)
 
 import stdlib.sl
 import linux.sl
@@ -333,11 +335,11 @@ word thread_spawn_sized
                     t @ 8 + fn @ !
                     t @ 16 + arg @ !
                     t @ 32 + size @ !
-                    t @ 40 + t @ size @ + !
+                    t @ 40 + t @ size @ + 64 - !
                     t @ 48 + rtop @ !
                     t @ 56 + ntop @ !
                     # what the crash handler knows of the stacks
-                    t @ 4096 + t @ size @ + !
+                    t @ 4096 + t @ size @ + 64 - !
                     t @ 4104 + rtop @ !
                     t @ 4112 + rtop @ !
                     t @ 4120 + rtop @ 4096 + !
@@ -347,7 +349,7 @@ word thread_spawn_sized
                     t @ 20480 + __thread_guard
                     ntop @ __thread_guard
                     rtop @ __thread_guard
-                    t @ size @ + 8 - arg @ !
+                    t @ size @ + 72 - arg @ !
                     t @ __thread_clone
                     dup 0 < if
                         t @ size @ free

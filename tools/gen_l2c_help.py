@@ -23,7 +23,7 @@ END = "/* END GENERATED L2C HELP */"
 
 # Options main.py handles that l2c does not take (it points to main.py for
 # them, or they concern the daemon).
-NOT_IN_L2C = {"--docs-root", "--docs-serve", "--docs-host", "--docs-port",
+NOT_IN_L2C = {"--docs-root", "--docs-serve", "--docs-html", "--docs-host", "--docs-port",
               "--docs-no-browser", "--docs-all", "--docs-include-tests", "--daemon",
               "--no-daemon", "--daemon-name", "--daemon-workers", "--daemon-idle-timeout", "--daemon-status",
               "--daemon-start", "--daemon-stop", "--daemon-kill", "--daemon-restart", "--daemon-reload",
@@ -50,6 +50,10 @@ L2C_BLOCKS = {
         "                        the program has a frame table and DWARF call frame",
         "                        information (.debug_frame: gdb, perf, valgrind) and",
         "                        a function per word (.debug_info)",
+    ],
+    "--ct-run-main": [
+        "  --ct-run-main         run 'main' after parsing, in the compile-time VM;",
+        "                        the compiler exits with its status",
     ],
     "--debug": [
         "  --debug               compile with debug info (DWARF: source lines, a",

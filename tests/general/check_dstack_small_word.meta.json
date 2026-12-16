@@ -1,0 +1,7 @@
+{
+  "description": "--check-dstack: a word small enough to be inlined is called instead, so its check reports the underflow in it (exit 134 naming the word)",
+  "compile_args": ["--check-dstack"],
+  "native_only": true,
+  "expected_exit": 134,
+  "stderr_regex": "error: data stack underflow in word: add3"
+}

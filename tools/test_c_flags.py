@@ -165,8 +165,8 @@ class CFlagTests(unittest.TestCase):
         self.assertIn("l2_source_embed:", embedded)
         self.assertIn("l2_source_catalog:", embedded)
         bad = str(self.write("ext.sl", "import stdlib.sl\nextern long labs(long x)\nword main labs drop 0 end\n"))
-        self.assertIn("[extern-type-check]", self.l2c(bad, "--no-artifact").stdout)
-        self.assertNotIn("[extern-type-check]", self.l2c(bad, "--no-artifact", "--no-extern-type-check").stdout)
+        self.assertIn("[extern-type-check]", self.l2c(bad, "--no-artifact").stderr)
+        self.assertNotIn("[extern-type-check]", self.l2c(bad, "--no-artifact", "--no-extern-type-check").stderr)
 
     def test_help(self) -> None:
         # Generated from the Python driver's help (tools/gen_l2c_help.py).

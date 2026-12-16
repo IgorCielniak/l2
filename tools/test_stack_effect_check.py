@@ -118,7 +118,7 @@ end
 """)
         proc = subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "--no-daemon", "--no-artifact"],
                               cwd=ROOT, capture_output=True, text=True, timeout=300)
-        found = [line for line in proc.stdout.splitlines() if line.startswith("[stack-check]")]
+        found = [line for line in proc.stderr.splitlines() if line.startswith("[stack-check]")]
         self.assertEqual(found, [
             "[stack-check] warning: in 'show': 'puts' needs 2 values, but only 1 on the stack",
             "[stack-check] warning: in 'main': 'via-helper' needs 1 value, but only 0 on the stack",
@@ -140,7 +140,7 @@ word main 0 end
         proc = subprocess.run([sys.executable, str(ROOT / "main.py"), str(source), "--no-daemon", "--no-cache",
                                "--emit-asm", "-o", str(self.tmp / "ct_calls")],
                               cwd=ROOT, capture_output=True, text=True, timeout=300)
-        found = [line for line in proc.stdout.splitlines() if line.startswith("[stack-check]")]
+        found = [line for line in proc.stderr.splitlines() if line.startswith("[stack-check]")]
         self.assertEqual(found, [
             "[stack-check] warning: in 'ct-two': 'list-append' needs 2 values, but only 1 on the stack",
         ])

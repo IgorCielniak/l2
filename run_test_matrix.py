@@ -120,7 +120,7 @@ class TestMatrix:
             ("l2c with main.c's libl2", [self.python, "test.py", "--compiler", "build/l2c", "--libl2", "l2c"]),
             # (the own assembler is l2c's default: nasm and ld when asked for)
             ("l2c nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c"]),
-            # -O3: the words that call nothing through the SSA form (l2c only).
+            # -O3: the words that call nothing through the SSA form (l2c and l2s).
             ("l2c -O3 runtime suite", [self.python, "test.py", "--compiler", "build/l2c", "--flags=-O3"]),
             ("l2c -O3 nasm backend", ["env", "L2_BACKEND=nasm", self.python, "test.py", "--compiler", "build/l2c",
                                       "--flags=-O3"]),

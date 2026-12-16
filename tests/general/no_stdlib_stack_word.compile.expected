@@ -1,3 +1,4 @@
+[stack-check] warning: in 'main': 'nip' needs 2 values, but only 1 on the stack
 error[emission-compile-only-word]: word 'nip' is compile-time only and cannot be used at runtime
   --> no_stdlib_stack_word.sl:2:13
     |

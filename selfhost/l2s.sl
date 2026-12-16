@@ -3550,8 +3550,17 @@ word lg-at
 end
 
 #lg-op [*, kind, a | n] -> [*]
-# An op at the token.
-word lg-op tok-line @ tok-column lg-at end
+# An op at the token (one compile-time code injected: at the place of
+# the token it was, as l2c's copy of it keeps it).
+word lg-op
+    lg-on @ ao-n @ 0 > and if tok @ ao-find else 0 end
+    dup if dup 8 + @ 0 == if 16 + @ else drop 0 end end
+    dup if
+        dup 8 + @ swap 24 + @ lg-at
+    else
+        drop tok-line @ tok-column lg-at
+    end
+end
 
 #lg-lab [*, kind | label] -> [*]
 # An op going to a label of the compiler's (or placing it).
@@ -5388,7 +5397,7 @@ end
 # stack or the inputs a comment lists, with each callee's effect from the
 # stack built-ins, a declared effect, the effect the check found from its
 # code alone, or its comment; and C functions given too few arguments.  A
-# declared effect's outputs are checked at the end.  Warnings on stdout
+# declared effect's outputs are checked at the end.  Warnings on stderr
 # ("[stack-check] warning: ...", "[extern-type-check] warning: ...").
 
 inline :asm opt-noext { lea rax, [rel l2s_vars + 0xc00]
@@ -5894,7 +5903,7 @@ word call-sites
             end
         end
         ct-tb-n @ sx @ > if
-            1 ct-tb sx @ + ct-tb-n @ sx @ - write-all
+            2 ct-tb sx @ + ct-tb-n @ sx @ - write-all
         end
         ct-tb-n sx @ !
     end
@@ -5922,7 +5931,7 @@ word ct-call-sites
             end
         end
         ct-tb-n @ sx @ > if
-            1 ct-tb sx @ + ct-tb-n @ sx @ - write-all
+            2 ct-tb sx @ + ct-tb-n @ sx @ - write-all
         end
         ct-tb-n sx @ !
     end
@@ -7738,6 +7747,16 @@ word scan-quoted
                 rec-f 0 ! pe-a 0 !
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
                 "unterminated string literal" 0 0 file @ tok-line @ dg-error 2drop
+                dg-finish
+            end
+            q @ '\'' == lexscan @ not and if
+                # (a character literal: the same, at its quote)
+                dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
+                rec-f file @ ! rec-ln tok-line @ ! pe-a cur @ !
+                "unterminated character literal" ct-str 1 "lexer-unterminated-char" "lexer_error" rec-terminal
+                rec-f 0 ! pe-a 0 !
+                dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
+                "[lexer-unterminated-char] unterminated character literal" 0 0 file @ tok-line @ dg-error 2drop
                 dg-finish
             end
             lexscan @ if
@@ -12570,7 +12589,9 @@ word compile-token
     end
     "CT" tok= if
         cur-def @ dup if 112 + dup @ 0x400000 bor ! else drop end
-        3 tok @ tok-len @ lg-op 0 push-value
+        # (1 in the program main runs at compile time: --ct-run-main,
+        # --script, --leak-check, as l2c runs it in its VM)
+        3 tok @ tok-len @ lg-op ct-main? if 1 else 0 end push-value
         # (--dump-cfg: l2c's word CT)
         opt-cfg @ rc-st? and if rc-last dup 16 + "CT" ct-str ! 24 + 3 ! end
         ret
@@ -60163,8 +60184,11 @@ word usage
     "                      time and memory parsing and compile-time code may take" say
     "  --max-expansions N  macro expansions a compile may do (default: 1000000)" say
     "  -v/--verbose N      1 and up: the own assembler's times on stderr" say
-    "  --no-cache, --force, --force-stdlib, --events-ring N" say
-    "                      l2c's (its caches and event replay), taken and ignored" say
+    "  --no-cache          build without the build cache (L2_CACHE_DIR)" say
+    "  --force             build again, even when the cache has the output" say
+    "  --force-stdlib, --events-ring N" say
+    "                      l2c's (its daemon's stdlib and event replay), taken" say
+    "                      and ignored" say
     nl
     1 errbuf on @ write-all
     0 exit

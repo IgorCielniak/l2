@@ -1,0 +1,4 @@
+{
+  "description": "word frequencies of a text on stdin: interned words, counts in a growable array, ranked by a sorted map with a comparison word of its own",
+  "run_example": true
+}

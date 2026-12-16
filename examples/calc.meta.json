@@ -1,0 +1,4 @@
+{
+  "description": "an infix calculator read line by line from stdin: a recursive descent parser with variables, operator precedence and errors pointed at with a caret",
+  "run_example": true
+}

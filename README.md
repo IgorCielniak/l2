@@ -19,7 +19,7 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 - **Want transparency**: Every byte your program emits should be _your_ choice, not the compiler's guess.
 - **Need fine-grained control**: Direct memory access, inline assembly, and syscalls are first-class citizens.
-- **Like minimalism**: No stdlib bloat, no implicit behavior. You get allocation, I/O, arrays—the building blocks. Everything else is your design.
+- **Like minimalism**: No hidden runtime, no implicit behavior. `import stdlib.sl` gives you allocation, I/O and strings—the building blocks; the larger modules (JSON, regex, sockets, threads, ...) come only when you import them. Everything else is your design.
 - **Enjoy metaprogramming**: Generate repetitive code safely at compile time, define DSLs, or build code generators without external tools.
 - **Value performance**: Direct assembly execution, early computation of constants, and predictable codegen mean no surprise stalls.
 
@@ -43,7 +43,7 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 5. **Unsafe by Design** — Safety is the programmer's responsibility. L2 trusts you with raw memory, inline assembly, and direct syscalls. With great power comes great responsibility.
 
-6. **Minimal Standard Library** — The stdlib provides building blocks, not policy. You get `alloc`/`free`, `puts`/`puti`, arrays, file I/O etc. Everything else is your architectural choice.
+6. **Minimal Standard Library** — The stdlib provides building blocks, not policy. `stdlib.sl` gives you `alloc`/`free`, `puts`/`puti`, strings and memory words; every other module (see [The standard library](#the-standard-library)) is imported only when a program asks for it. Everything else is your architectural choice.
 
 7. **Fun First** — If using L2 feels like a chore, the design has failed.
 
@@ -57,13 +57,20 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 - A C compiler (`cc`), to build `l2c` (the compiler) and the runtime library `libl2`
 - Python 3.12+ (the `l2` command, the tools and the test runner)
-- NASM (Netwide Assembler)
-- GNU binutils (`ld`)
+- GNU binutils (`ld`, `ar`): `l2c` and `l2s` assemble and write a program
+  themselves, and `ld` links it when it calls C functions or libraries, and for
+  shared libraries, `--pie` and `--libc`
 - Linux x86-64
 
 **Optional:**
 
-- `keystone-engine` is used by the runtime JIT path when available. The repo vendors a copy and the build script can fetch it automatically, so the JIT is available in typical local builds without a system-wide Keystone install.
+- NASM, for `--backend nasm`, the `--debug` build of an object or a library, the
+  tests that compare the own assembler with nasm (`tools/test_x86_encoder.py`),
+  and the Python compiler (which assembles with nasm by default).
+- Keystone: `l2c` assembles the `:asm` bodies compile-time code runs with its own
+  assembler and, failing that, with keystone; main.c's `libl2` uses it for its
+  JIT. The build script fetches a copy (`tools/vendor/libkeystone.so`), so no
+  system-wide install is needed.
 
 ### Your First L2 Program
 
@@ -93,13 +100,21 @@ make
 ./hello
 ./l2 run hello.sl              # or: build and run in one step
 ./l2 build --release hello.sl  # -O3, for a release build
+selfhost/l2s hello.sl -o hello # the self-hosted compiler: the same program
 ```
 
-The Python compiler (`python3 main.py hello.sl -o hello`) takes the same command
-line and builds the same program, but it is **deprecated**: it stays in the
-repository as the reference implementation the tests compare `l2c` with, and gets
-no new features (`-O3` is `l2c`'s alone). See
-[l2c: the compiler in C](#l2c-the-compiler-in-c).
+L2 has three compilers for one language:
+
+- `l2c` (`build/l2c`, from [main.c](main.c)), the primary one, which the `l2`
+  command runs;
+- `l2s` (`selfhost/l2s`, from [selfhost/l2s.sl](selfhost/l2s.sl)), the compiler
+  written in L2, which compiles itself and takes l2c's options; libl2 is its
+  library by default (see [Self-hosted compilers](#self-hosted-compilers));
+- the Python compiler (`main.py`, with `l2_main.py`), **frozen since 2026-12-06**:
+  it stays in the repository as the reference the tests compare `l2c` with and
+  gets no new features. What came later (`-O3`, the own assembler as the default
+  backend, the DWARF debug information, `--profile`'s call chains, ...) is in
+  `l2c` and `l2s` only. See [l2c: the compiler in C](#l2c-the-compiler-in-c).
 
 ### Running Tests & Examples
 
@@ -108,7 +123,8 @@ modes and the full matrix):
 
 ```bash
 python3 test.py --compiler build/l2c
-python3 test.py                      # the deprecated Python compiler
+python3 test.py --compiler selfhost/l2s
+python3 test.py                      # the frozen Python compiler (the default)
 ```
 
 `tools/l2test.sl` is the same runner written in L2. It runs the cases several at a
@@ -303,7 +319,7 @@ by itself (and libm when the function takes or returns a `double` or `float`).
 A program whose externs are all in the raw form needs `-lc`:
 
 ```
-python3 main.py file_name.sl -lc
+./build/l2c file_name.sl -lc
 ```
 
 An extern has priority 1, above an ordinary word's 0, so it takes the place of
@@ -420,8 +436,8 @@ frontend "libs/my_lang.sl" my-lang-parse
 The implementation is loaded once per compilation; its entry point (default
 `frontend-parse`, stack effect `text path -- tokens`) runs at compile time
 for each file that selects it and returns the canonical L2 tokens to parse.
-Imported files without a header use the importing file's frontend. Both
-compilers support frontends.
+Imported files without a header use the importing file's frontend. All
+three compilers support frontends.
 
 ---
 
@@ -719,10 +735,12 @@ Small stdlib libraries build on these APIs:
 | `meta.sl` | Helpers for generating definitions, macros, and rewrites |
 | `lambda.sl` | `lambda( ... )`: an anonymous word, pushed as a word pointer |
 
-**For the complete API reference:**
+**For the complete API reference** (the compile-time words are described in
+[docs.py](docs.py), which the Python compiler's documentation explorer shows):
 
 - Read the docs: `python3 main.py --docs`
 - Serve in browser: `python3 main.py --docs-serve --docs-port 8018`
+- The stdlib's words alone: `l2 docs [QUERY]` (`l2c --docs`, `l2s --docs`)
 
 The explorer lists words with their effect comments, and macros and constants as the
 compiler parses them: parameters, the `doc` metadata a library sets with
@@ -751,22 +769,24 @@ Common options:
 - `-O0`, `-O1`, `-O2`, `-O3`, `--fast-build`: the optimization level (see
   [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
   (`l2 build --release`)
+- `--run`: Run the program once built (the arguments after `--` are its own)
+- `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
+  reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
+- `--backend nasm`: Assemble with nasm and link with ld instead of the own assembler
 - `--force`: Rebuild everything (ignore cache)
-- `--force-stdlib`: Rebuild the daemon's pre-parsed stdlib (see below)
 - `--no-cache`: Skip compiler caches but allow tool-level incremental builds
-- `-v LEVEL`: Verbosity (1-3 for timing and diagnostics)
-- `--no-daemon`: Bypass the daemon for this invocation and run in-process
+- `-v LEVEL`: Verbosity (1-4 for timing and diagnostics)
 
-`./build/l2c --help` lists every option.
+`./build/l2c --help` lists every option; `selfhost/l2s --help` lists l2s's (l2c's,
+with a few of its own).
 
 ### l2c: the compiler in C
 
-L2 has two compilers for the same language: `l2c`, which is built from
-[main.c](main.c), the source of the runtime library too, and the Python compiler
-(`main.py`, with `l2_main.py`). **The Python compiler is deprecated**: it is kept as
-the reference the tests compare `l2c` with (same diagnostics, same compile-time
-events, the same assembly up to `-O2`), and new work goes into `l2c`. For the same program and options both write byte-identical
-assembly, so the executables they build behave the same. Build `l2c` together with
+`l2c` is built from [main.c](main.c), which is also the source of main.c's runtime
+library. The Python compiler (`main.py`, with `l2_main.py`) is **frozen**: since
+2026-12-06 it gets no new features, and it is kept as the reference the tests compare
+`l2c` with (same diagnostics, same compile-time events, the same assembly up to `-O2`
+for what both have); new work goes into `l2c` and `l2s`. Build `l2c` together with
 the library:
 
 ```bash
@@ -785,8 +805,9 @@ bash tools/build_l2_lib.sh --rebuild   # all of it again, selfhost/l2s too (buil
 ./build/l2c program.sl --emit-asm -o program.asm
 ```
 
-It takes the Python compiler's options (`./build/l2c --help`), with the same meaning,
-except those of the compile daemon (it has none, and starts in about a millisecond),
+It takes the Python compiler's options (`./build/l2c --help`), with the same meaning
+(and has the options added since the Python compiler was frozen), except those of the
+compile daemon (it has none, and starts in about a millisecond),
 `--ct-vm`, `--docs-html`, and the documentation server's (`--docs-serve`,
 `--docs-host`, `--docs-port`, `--docs-no-browser`, `--docs-root`, `--docs-all`,
 `--docs-include-tests`); `--no-daemon` and `--force-stdlib` are accepted and do
@@ -794,10 +815,10 @@ nothing (`tools/test_c_flags.py` checks the options). `--docs` (with `--docs-que
 `--repl` and `--check-integrity` are in both.
 The `l2` command (`./l2 build`, `./l2 run`, ...) runs `l2c` (`build/l2c`, an installed
 one, or one on the `PATH`); `--release` before a command's other options adds `-O3`.
-`--python` (or `L2_COMPILER=python`) runs the deprecated `main.py` instead, as does `l2`
+`--python` (or `L2_COMPILER=python`) runs the frozen `main.py` instead, as does `l2`
 when there is no `l2c`.
 
-As the Python compiler, it checks stack effects (`--no-stack-check`) and, with
+Like the Python compiler, it checks stack effects (`--no-stack-check`) and, with
 `--check-rstack`, the return stack (statically and at run time); optimizes (peephole
 rules, constant folding, unrolling of short constant loops, a stack cache that keeps values
 in registers within a word, inlining of small `:asm` words and of small words (`noinline`
@@ -805,68 +826,64 @@ after a definition keeps it a call), tail calls, a pass over the assembly; `--no
 `--no-folding`, `--no-loop-unroll`, `--no-auto-inline`, `--no-asm-opt`, `-O0`, `-O2` for
 larger inlined words, `--fast-build` for none of it and no checks); reports errors and warnings with their
 code, location, source line, notes and help, going on after a parse error to report up to
-20 (`-W redefine`, `-W all`, `--Werror`); and runs a program under `--leak-check`, tracing
+20 (`--error-limit N`; `-W redefine`, the lints of `-W NAME` and `--lint`, `--Werror`;
+`--diagnostics-format json` or `sarif`; `--explain CODE`); and runs a program under `--leak-check`, tracing
 its memory mappings and file descriptors.  The tools `tools/c_compile_parity.py`,
 `tools/c_stack_check_parity.py`, `tools/c_diagnostics_parity.py`,
 `tools/c_leak_check_parity.py` and `tools/c_ct_scenarios.py` compare it with the Python
 compiler on the test suite, and `tools/c_asm_parity.py` compares the assembly.
 
 It keeps the Python compiler's build cache (in `<temp>/.l2cache/l2c`): an unchanged
-program with the same options is not compiled again (`-v 1` reports the hit), and nasm and
-the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
+program with the same options is not compiled again (`-v 1` reports the hit), and the
+assembler and the linker run only when their inputs changed (`[info] … is up to date`).  `--force`
 rebuilds everything, `--no-cache` skips the cache, `--clean` removes the temp directory.
 A compile that runs `compile-time` code or reports warnings is not cached.  It writes the
 event stream (`--events-stream PATH`, `--events-filter`, `--events-ring`, `--no-events`,
 `--no-events-json`) with the Python compiler's events and JSON form
 (`tools/c_events_parity.py` compares the two), and has the previews (`--preview`,
-`--macro-preview`, `--macro-profile`).  It looks for imports in `.`, `./stdlib`, the
-`-I` paths and then its own directory.
+`--macro-preview`, `--macro-profile`).  It looks for imports as described in
+[Modules & Imports](#modules--imports).
 
 ### Self-hosted compilers
 
-`selfhost/` (a work-in-progress experiment, see `selfhost/README.md`) has two compilers
-of subsets of L2, each written in its own subset and
-compiling itself. They write NASM assembly with l2c's conventions (`r12` the data
-stack, `r13` the return stack). `l2s_min.sl` defines its primitives as `:asm` words;
-`l2s.sl` is written with the stdlib, and its programs import it as l2c's do:
-`selfhost/stdlib` is a copy of `stdlib/`, and `selfhost/hello.sl` compiles with it.
+`selfhost/` (see [selfhost/README.md](selfhost/README.md)) has two compilers written
+in L2, each compiling itself. They write assembly with l2c's conventions (`r12` the
+data stack, `r13` the return stack).
 
 - `selfhost/l2s_min.sl`, the smallest: `word NAME ... end`, `:asm NAME { ... } ;`,
   `if ... else ... end`, `while ... do ... end`, decimal integers, strings without
-  escapes and `#` comments; the source on stdin.
-- `selfhost/l2s.sl` adds the rest of the runtime language and part of the
-  compile-time side: `import`, `const`, macros (of a quotation, or of code with
-  `$( )`), `immediate` and `compile-only` words run by a compile-time VM of its own
-  (strings, lists, maps, tokens, Syntax, source cursors, `emit`, the parser's
-  input, `ct-output-append-data`/`-bss`), `match` over the input with `$( )*`
-  repetition in patterns and quotations, definitions and macros as values, control
-  frames (`control.sl`),
-  `compile-time`, `inline` words, priorities and redefinitions,
-  `extern` C functions (structs by value too), `callback`, `struct`/`cstruct`/`cunion`,
-  `import ... as`, `cimport`, float literals, else-if chains with l2c's
-  `end` rules, `for`, `begin ... again`, `break`, `continue`, `ret`, `label`/`goto`,
-  `with` locals, `match`, list literals, `&NAME` word pointers, characters,
-  escapes, hex, binary and octal integers, `ifdef`/`define`/`flags`, and errors
-  that name the file and line. It takes the file to compile as its argument (or
-  reads stdin), and copies small `:asm` words where they are called, as l2c does.
-  It has every compile-time built-in of l2c (definition handles, events, recovery,
-  C calls at compile time), and l2c's run-time checks (`--check-rstack`,
-  `--check-dstack`, `--stack-guard`, `--crash-handler`) and eval tables
-  (`--word-table`, `--source-embed`), libraries with C wrappers (`--artifact`,
-  `--c-abi`) and `--ct-run-main`: every test program that runs compiles with it.
+  escapes and `#` comments; it defines its primitives as `:asm` words and reads the
+  source on stdin.
+- `selfhost/l2s.sl`, `l2s`, takes the language as l2c does: the runtime language,
+  every compile-time built-in of l2c (its own compile-time VM, macros, `match`,
+  rewrites, language packs, events, error recovery, C calls at compile time) and
+  l2c's options: its optimizer at every level (`-O3`'s SSA form through a translation
+  of l2c's C code, `selfhost/l2s_ssa_c.sl`), its checks (stack effects,
+  `--check-rstack`, `--check-dstack`, `--stack-guard`, `--leak-check`), the
+  debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
+  diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),
+  `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
+  l2c's build (`python3 test.py --compiler selfhost/l2s`). It is written with the
+  stdlib, and its programs import it as l2c's do: `selfhost/stdlib` is a copy of
+  `stdlib/`. l2c remains the primary compiler.
+
+`selfhost/l2s` is built, not kept in the repository: `make` and
+`tools/build_l2_lib.sh` build it with `l2c -O3` when it is missing, and
+`tools/build_l2_lib.sh --rebuild` builds it again, l2c first and then each l2s
+building the next until two are the same (its fixed point). By hand:
 
 ```bash
 cd selfhost
-l2c l2s.sl -o l2s                            # stage 0, built by l2c
-./l2s l2s.sl -o l2s1                         # stage 1: l2s built by itself
-./l2s l2s.sl --emit-asm -o l2s1.asm          # stage 1's assembly
-./l2s1 l2s.sl --emit-asm -o - | cmp - l2s1.asm   # stage 2: the same text
+l2c l2s.sl -O3 -o l2s                        # stage 0, built by l2c
+./l2s l2s.sl -O3 -o l2s1                     # stage 1: l2s built by itself
+./l2s l2s.sl -O3 --emit-asm -o l2s1.asm      # stage 1's assembly
+./l2s1 l2s.sl -O3 --emit-asm -o - | cmp - l2s1.asm   # stage 2: the same text
 ```
 
 Like l2c, l2s builds the program itself, with its own assembler and ELF writer (`a.out`
-unless `-o` names it; `--artifact` for an object or a library, linked by `ld`, `--run`
-to run it, `-l` for libraries); `--emit-asm` writes the assembly instead, to stdout with
-`-o -`. `l2s --help` lists its options.
+unless `-o` names it; `ld` links a program that calls C functions or libraries, and
+`--artifact` makes an object that `ld` or `ar` takes; `--run` runs it); `--emit-asm`
+writes the assembly instead, to stdout with `-o -`. `l2s --help` lists its options.
 
 `tools/test_selfhost.py` checks this for both compilers, with stage 0 built by each
 compiler and level. It also checks that the programs stage 1 builds behave as l2c's
@@ -875,17 +892,18 @@ programs l2s takes), and the error messages.
 
 ### Optimization levels
 
-Both compilers have the same levels up to `-O2`, and give the same code at each:
+The three compilers have the same levels up to `-O2` and give the same code at each;
+`-O3` is l2c's and l2s's (the Python compiler stops at `-O2`):
 
 | Level | What it does |
 |---|---|
 | `-O1` (the default) | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
 | `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code |
-| `-O3` (l2c only) | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
+| `-O3` (l2c and l2s) | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
 | `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
 | `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
 
-`-O3` is l2c's alone (`main.py` stops at `-O2`): `-O2`, and then each word goes
+`-O3` is `-O2`, and then each word goes
 through an SSA form (static single assignment) instead of the stack cache. Its
 stack values, return-stack values (`for` counters) and `with` locals become values
 in registers, given out by linear scan over the whole word, across its branches
@@ -940,8 +958,9 @@ can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
 cache), `--no-asm-opt`. `--debug` keeps the stack cache off.
 
-### The compile daemon
+### The Python compiler's compile daemon
 
+This section concerns only the frozen Python compiler; `l2c` and `l2s` have no daemon.
 `main.py` does not compile in its own process: it sends each compile to a
 background daemon, which keeps the compiler loaded and a parsed copy of the stdlib
 in memory, so a compile does not pay for Python's start-up and the stdlib's parse.
@@ -950,7 +969,7 @@ a compile. To stop it now, run `python3 main.py --daemon-stop` (`--daemon-kill`
 also ends the jobs that are running). To compile without it, pass `--no-daemon` for
 one compile, or set `L2_DAEMON=0` to turn it off (`L2_DAEMON=1` turns it on
 explicitly). `--daemon` requires the daemon: the compile fails instead of running
-in-process when the daemon cannot be used. `l2c` has no daemon.
+in-process when the daemon cannot be used.
 
 **One daemon per checkout.** `main.py` from any directory talks to the same daemon:
 it is found by the compiler checkout, the Python interpreter and an instance name, in
@@ -1039,15 +1058,17 @@ its call site, the word that made the system call and that word's callers:
 ```
 [ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=4096 mmap_calls=1 ...
 [ctvm]   4096 bytes at 0x7f3a5c2e1000 still mapped, mapped in mmap <- alloc <- main
-[ctvm] fd leak check failed: leaked_fds=1 opened=2 closed=1 anomalies=0
-[ctvm]   fd 3 (open) still open, opened in open-file <- main
+[ctvm] fd leak check failed: leaked_fds=1 opened=1 closed=0 anomalies=0
+[ctvm]   fd 3 (socket) still open, opened in sock_open <- main
 ```
 
 A small `:asm` word is inlined into its caller, so the caller is named instead. Mappings
 and descriptors made by the dynamic loader or by C libraries the program links are not
 the program's and are not counted. A seccomp filter stops the program only at the system
 calls the check needs, so a program doing heavy I/O runs almost at full speed, and call
-sites are only worked out for what the report shows. `L2_CT_RUN_VM=1` runs `main` in the
+sites are only worked out for what the report shows. The system calls of l2s's library
+(libl2, linked into a program that evals) are left out too: its memory is kept for the
+process's life. With the Python compiler, `L2_CT_RUN_VM=1` runs `main` in the
 compile-time VM instead (all three modes); there `--leak-check` sees only the `mmap`,
 `munmap` and `mremap` words, and no descriptors.
 
@@ -1056,8 +1077,8 @@ with status 1 when the check fails and with the program's own status when it pas
 the summary lines go to stderr when the check fails and to stdout when it passes:
 
 ```bash
-python3 main.py leaky.sl --leak-check        # or: ./build/l2c leaky.sl --leak-check
-echo $?                                      # 1 when something leaked
+./build/l2c leaky.sl --leak-check    # or: selfhost/l2s leaky.sl --leak-check
+echo $?                              # 1 when something leaked
 ```
 
 A `word` definition is not inlined into its callers under `--leak-check`, so the
@@ -1081,7 +1102,7 @@ cannot be followed while compiling and is left to the run-time check. Words that
 `jmp` are not checked.
 
 `L2_CHECK_RSTACK` set to anything but an empty string, `0`, `false` or `no` turns the
-check on in both compilers as the flag does, so a whole run can be checked without
+check on in each compiler as the flag does, so a whole run can be checked without
 changing its command lines (`L2_CHECK_RSTACK=1 python3 test.py`). While it is on, no
 `word` is inlined automatically, since each word checks its own returns. Without the
 check, a word that leaves cells on the return stack still returns to its caller (return
@@ -1140,24 +1161,27 @@ The event words are `event-new`, `event-payload-set`, `event-payload-get`,
 `ct-event-stream-set-enabled` and `--no-events-json` affect only the JSON Lines
 file. `repr` consumes a
 compile-time value and pushes a readable debug representation (not a stable
-format); use `puts` to print it while inspecting an event payload. Python tooling can use
-`EventBus`, while external IDEs can subscribe to the daemon's Unix-socket
-`subscribe_events` request or consume `--events-stream` JSON Lines.
+format); use `puts` to print it while inspecting an event payload.
 
-Python exposes the same `EventBus` for IDEs and external tooling; compiler
-invocations can also write JSON Lines to a file path, including when routed
-through the daemon:
+Every compiler can write the events as JSON Lines to a file, for IDEs and other
+tools:
 
 ```bash
-python3 main.py tests/general/hello.sl --no-artifact --events-stream build/events.jsonl
+./build/l2c tests/general/hello.sl --no-artifact --events-stream build/events.jsonl
+```
+
+The Python compiler also exposes them as an `EventBus` in Python, and its daemon
+serves them on its Unix socket: clients subscribe with the `subscribe_events`
+JSON-socket request, and `tools/event_tail.py` is the supplied human-readable
+client:
+
+```bash
 python3 tools/event_tail.py --pattern 'word.compile.*' --replay
 python3 main.py --daemon-events 'word.compile.*' --follow
 ```
 
 Events include compile/import boundaries, word emission, macro expansion,
-compile-time execution, diagnostics, and emitted sections. Daemon clients can
-subscribe with the `subscribe_events` JSON-socket request; `event_tail.py` is
-the supplied human-readable client.
+compile-time execution, diagnostics, and emitted sections.
 
 `--events-filter` limits what `--events-stream` writes, as comma-separated glob
 patterns, for example `--events-filter 'compiler.error*,definition.*'`. The
@@ -1177,11 +1201,13 @@ count followed by that many `int64_t` variadic arguments and returns the top
 value left on the L2 data stack:
 
 ```l2
+import stdlib.sl
+
 word add2 + end
 ```
 
 ```bash
-python3 main.py add2.sl --artifact shared --c-abi -o libadd2.so
+./build/l2c add2.sl --artifact shared --c-abi -o libadd2.so
 ```
 
 This emits `libadd2.so` and `libadd2.h`; call the entry point as
@@ -1191,21 +1217,26 @@ V AMD64 ABI.
 
 ### Caching & Optimization
 
-L2 has multi-layer caching to speed up recompilation:
+`l2c` does not compile an unchanged program again:
 
-- **Source cache**: Preprocessed imports and dependency graph
-- **Assembly cache**: Emitted x86-64 assembly
-- **Tool-level incrementality**: NASM/linker skip unchanged inputs
+- **Build cache**: the whole assembly of a compile is kept in `<temp>/.l2cache/l2c`,
+  valid while the options, the compiler and every file the compile read are the same
+  (`-v 1` reports a hit)
+- **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
+  assembler and the linker run only when their inputs changed
 
-Use `--no-cache` to skip compiler caches (but keep NASM/linker incremental builds). Use `--force` to rebuild from scratch.
+Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `--force`
+to rebuild from scratch. l2s takes both options and ignores them.
 
 l2c and l2s assemble the program with their own assembler and write the executable
 themselves (an object that `ld` links when the program has externs or libraries, or for
-`--artifact`). The encoder writes nasm's bytes for every instruction nasm takes in
-64-bit mode: the common ones by hand-written cases, the rest from nasm's instruction
-table, matched and encoded as nasm does (`tools/test_x86_encoder.py` checks it against
-nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as do
-`--debug` builds and any program the own assembler cannot build.
+`--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
+instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
+from nasm's instruction table (`tools/gen_x86_table.py` turns nasm's `insns.dat` into
+it), matched and encoded as nasm does (`tools/test_x86_encoder.py` checks it against
+nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as does
+the `--debug` build of an object or a library, and any program the own assembler
+cannot build.
 
 l2c assembles the body of an `:asm` word compile-time code runs with its own assembler
 (the native encoder, the default backend's) first, then with keystone; an instruction
@@ -1214,32 +1245,40 @@ the own assembler rejects, in a body keystone does not take either, is the error
 then the body as the compile-time wrapper gives it). The self-hosted compiler
 (`selfhost/l2s`) assembles them the same way, with the same error.
 
-Machine code assembled for compile-time `:asm` words (and the `--script` JIT) is cached
-by its exact assembly text, so a changed definition always gets new code. The cache is
-kept in memory, in a pack file under `$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or
-`L2_ASM_CACHE_DIR`) shared by all compiler processes, and in each daemon worker, which
-loads keystone and the stdlib's code before forking a job. A compile whose code is all
-cached does not load keystone at all. The result of the post-emission assembly optimizer
-is cached the same way (by the exact assembly text, in a second pack file tied to the
-compiler's source), so compiling an unchanged program again skips that pass.
-Large executables are assembled by several nasm processes at once: whole word
-definitions that cannot fall through into each other are split into parts, labels used
-across parts get hidden aliases, and `ld -r` joins the parts into the usual object file.
-Anything unusual (nasm macros, alignment or data directives inside a word, exported
-labels, a part that fails or warns) assembles the file in one piece instead, so errors
-and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off. These variables, like
-`L2_ASM_CACHE`, are sent with each request, so a daemon compile uses the client's values.
-`L2_ASM_CACHE=0` turns both pack files off;
-`L2_NO_ASM_PREWARM=1` (when the daemon starts) turns off the worker's preparation.
+With nasm (`--backend nasm`, and the Python compiler), large executables are assembled
+by several nasm processes at once: whole word definitions that cannot fall through into
+each other are split into parts, labels used across parts get hidden aliases, and `ld -r`
+joins the parts into the usual object file. Anything unusual (nasm macros, alignment or
+data directives inside a word, exported labels, a part that fails or warns, a build with
+the frame table of `--profile` or `--crash-handler`) assembles the file in one piece
+instead, so errors and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it off.
 
-Compile-time performance is tracked with `tools/bench_compile.py`. To compare this
-checkout against another one (for example a worktree of `main`), run an interleaved A/B:
+The Python compiler also caches the machine code assembled for compile-time `:asm`
+words (and the `--script` JIT) by its exact assembly text, so a changed definition
+always gets new code. The cache is kept in memory, in a pack file under
+`$XDG_CACHE_HOME/l2` (or `~/.cache/l2`, or `L2_ASM_CACHE_DIR`) shared by all compiler
+processes, and in each daemon worker, which loads keystone and the stdlib's code before
+forking a job. A compile whose code is all cached does not load keystone at all. The
+result of its post-emission assembly optimizer is cached the same way (by the exact
+assembly text, in a second pack file tied to the compiler's source), so compiling an
+unchanged program again skips that pass. These variables, like `L2_NASM_PARALLEL`, are
+sent with each request, so a daemon compile uses the client's values.
+`L2_ASM_CACHE=0` turns both pack files off; `L2_NO_ASM_PREWARM=1` (when the daemon
+starts) turns off the worker's preparation.
+
+Run-time performance is tracked with `tools/bench_runtime.py` (the programs of
+`tools/bench/runtime`, built by a compiler and timed; `--l2c`, `--compiler`, `--flags`,
+`--ab` for another checkout), and the Python compiler's compile time with
+`tools/bench_compile.py`. To compare this checkout against another one (for example a
+worktree of `main`), run an interleaved A/B:
 
 ```bash
+python3 tools/bench_runtime.py --l2c --ab ../l2-main --max-regression 10
 python3 tools/bench_compile.py --ab ../l2-main --runs 9 --max-file-regression 5 --max-geomean 0
 ```
 
-It exits with status 1 when a file is more than 5% slower, or the geometric mean is
+`bench_runtime.py` exits with status 1 when a program is more than 10% slower here;
+`bench_compile.py` when a file is more than 5% slower, or the geometric mean is
 slower at all.
 
 ### Debugging & Profiling
@@ -1248,16 +1287,20 @@ Inspect macro expansion and compile-time behavior:
 
 ```bash
 # Print each macro expansion and rewrite, at its source location
-python3 main.py source.sl --macro-preview
+./build/l2c source.sl --macro-preview
 
 # Show timing for each macro expansion
-python3 main.py source.sl --macro-profile
+./build/l2c source.sl --macro-profile
 
 # Print expanded source after macros/CT execution
-python3 main.py source.sl --no-artifact --preview
+./build/l2c source.sl --no-artifact --preview
 
 # Write detailed profile to file
-python3 main.py source.sl --macro-profile build/profile.txt
+./build/l2c source.sl --macro-profile build/profile.txt
+
+# Time the words compile-time code runs; print the stack each time it runs WORD
+./build/l2c source.sl --ct-profile
+./build/l2c source.sl --ct-break WORD
 ```
 
 Debug the built program with gdb or perf:
@@ -1316,13 +1359,82 @@ main () at prog.sl:13
 13          puti cr
 ```
 
+Profiles and coverage:
+
+```bash
+l2 prof source.sl                     # build with --profile, run, report the busiest words
+l2c source.sl --profile -o prog && ./prog && python3 tools/l2prof.py prog --tree
+l2 cov source.sl                      # build with --coverage, run, report the lines run
+```
+
+A `--profile` build samples the program every millisecond of its CPU time into
+`l2prof.out`: the address it runs at and the return addresses of the words it is in,
+up to 64 deep, found with the frame table. `tools/l2prof.py PROGRAM` reports each
+word's own time and its total (with its callees); `--callers WORD`, `--callees WORD`,
+`--chains` (the busiest words' commonest caller chains), `--tree` (the call tree),
+`--collapsed FILE` (collapsed stacks for flame graph tools) and `--lines` (source lines,
+for a `--debug` build) look closer. `--hot FILE` writes the busiest words to a file
+that `--hot-words FILE` takes: those words are then inlined at their calls (up to 32
+operations). A `--coverage` build records the source lines it reaches in `l2cov.out`
+and lists them in `PROGRAM.covmap`; `tools/l2cov.py PROGRAM` reports the lines and the
+words that ran and those that did not.
+
+---
+
+## The standard library
+
+`import stdlib.sl` brings in `core.sl` (the stack, arithmetic, memory and control
+words), `mem.sl` (`alloc`, `free`, `memcpy`, ...), `io.sl` (`puts`, `puti`, `getc`,
+reading and writing files and descriptors) and `utils.sl` (string words: `streq`,
+`find`, `contains`, `toint`, `tostr`, `format`, `trim`, ...). Every other module is
+imported by name (`import json.sl`), and each file's header says what it gives:
+
+| Area | Modules in [stdlib/](stdlib/) |
+|---|---|
+| Memory | `arena.sl` (a bump allocator), `hma.sl` (a heap allocator), `sma.sl` (a small one), `pool.sl` (fixed-size objects) |
+| Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
+| Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `regex.sl` (a backtracking matcher), `json.sl` |
+| Numbers | `math.sl` (integer math), `float.sl` (doubles), `rand.sl` (xorshift64*, PCG32), `hash.sl` (FNV-1a, CRC-32, SHA-256, SHA-1, SipHash) |
+| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `term.sl`, `termios.sl`, `argparse.sl` |
+| Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL) |
+| Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
+| Language | `gvars.sl` (`global`), `defer.sl`, `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
+
+[libs/](libs/) has larger libraries: `fn.sl` (functions with parameters, infix
+expressions and `return`, a compile-time DSL), `http.sl` and `http_async.sl` (an
+HTTP/1.1 server toolkit, plain and for `async.sl`'s tasks) and `nob.sl` (running shell
+commands from build programs).
+
+---
+
+## Tools
+
+The `l2` command is the toolchain's one entry point (`./l2 --help`; `make install`
+puts it in `PREFIX/bin`). It runs `l2c`:
+
+| Command | Does |
+|---|---|
+| `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
+| `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
+| `l2 debug`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb; build with `--profile` or `--coverage`, run and report |
+| `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
+| `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.py`); the language server (`tools/l2lsp.py`) |
+| `l2 docs`, `l2 repl`, `l2 explain CODE` | the stdlib's words, the interactive prompt, a diagnostic code |
+
+A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
+has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),
+all of which indent as `l2 fmt` and connect to `l2 lsp`.
+
 ---
 
 ## Documentation & Reference
 
 ### Browse the Compile-Time API
 
-Generate and view the complete API documentation:
+The compile-time words are described in [docs.py](docs.py), which the Python
+compiler's documentation explorer shows:
 
 ```bash
 # View in terminal
@@ -1335,6 +1447,8 @@ python3 main.py --docs-serve --docs-port 8018
 python3 main.py --docs-html l2-docs.html
 ```
 
+`l2 docs [QUERY]` (`l2c --docs`, `l2s --docs`) lists the stdlib's words with their effect comments.
+
 ### Learning Resources
 
 - **Language reference**: [docs/reference.md](docs/reference.md): the lexical syntax, every
@@ -1344,9 +1458,9 @@ python3 main.py --docs-html l2-docs.html
   (how `libs/fn.sl` is built), [calling C](docs/tutorials/calling_c.md),
   [embedding L2](docs/tutorials/embedding.md) with libl2 from C and Python,
   [testing](docs/tutorials/testing.md) with `stdlib/test.sl`
-- **Examples**: Start with [examples/](examples/) (Game of Life, Snake, eval_runtime)
-- **Tests**: Run `python3 test.py` to see the test suite
-- **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns
+- **Examples**: Start with [examples/](examples/) (Game of Life, Snake, HTTP servers, eval_runtime)
+- **Tests**: Run `python3 test.py --compiler build/l2c` to see the test suite
+- **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns (see [The standard library](#the-standard-library))
 
 ---
 
@@ -1377,8 +1491,7 @@ For scalar evaluation, prefer `l2_eval_ex()` from [libs/l2.h](libs/l2.h): it ret
 main.c's library has its own compiler (in C), which supports the compile-time language:
 the value, list, map, string, token and parser words, macros and quotations, `match`,
 language packs, the rewrite engine, events, diagnostics and error recovery, and token
-provenance, `cstruct`, `cimport` and custom frontends: the same language as the Python
-compiler.
+provenance, `cstruct`, `cimport` and custom frontends: the language `l2c` compiles.
 `tools/test_c_vm_parity.py` checks that every word the C compiler implements behaves as
 in the Python compiler, and `tools/eval_parity.py` runs the test suite through eval and
 compares with the compiled programs' output.
@@ -1414,7 +1527,7 @@ programs alone, `make libl2s-l2` (or `tools/build_libl2s.sh --l2-only`) builds
 `build/libl2s-l2.a`, the library without its C API, and `L2S_LIB=build/libl2s-l2.a`
 makes l2s link that one instead of `build/libl2s.a`.
 
-> **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. Backwards-compatible symlinks (`libl2eval.a`, `libl2eval.so`) and a forwarding header (`libs/l2eval.h`) are still generated so existing consumers keep working.
+> **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. `tools/build_l2_lib.sh` still makes backwards-compatible symlinks (`build/libl2eval.a`, `build/libl2eval.so`), and a forwarding header (`libs/l2eval.h`) is kept, so existing consumers keep working.
 
 ### Build the Library
 
@@ -1429,20 +1542,22 @@ and `build/l2c`. Without `selfhost/l2s`, it builds that with `l2c` first.
 The build script also fetches a prebuilt `libkeystone.so` from PyPI's
 `keystone-engine` wheel into `tools/vendor/` (via
 [tools/fetch_keystone.sh](tools/fetch_keystone.sh)) and copies it to
-`build/libkeystone.so`. This means the runtime JIT (`l2_jit_from_asm`,
-etc.) works out of the box with **no system Keystone install required**
-— libl2 `dlopen`s the vendored copy at first use. Set
+`build/libkeystone.so`. main.c's library assembles with it (its runtime JIT,
+`l2_jit_from_asm`, etc.), so that works out of the box with **no system Keystone
+install required**: it `dlopen`s the vendored copy at first use. Set
 `L2_KEYSTONE_PATH=/path/to/libkeystone.so` to override, or
 `L2_SKIP_KEYSTONE_FETCH=1` when running the build script to skip the
-download (JIT will then be disabled at runtime unless a system copy is
-already available).
+download (main.c's JIT will then be disabled at runtime unless a system copy is
+already available). l2s's library needs no keystone: it assembles with l2s's own
+assembler.
 
 `tools/build_keystone_static.sh` builds keystone as a static library,
 `tools/vendor/libkeystone.a` (from its source; keystone is GPLv2, so it is
 built locally, not kept in the repository). When it is there, the build script
 and `make` link it into `l2c`, which then uses it before looking for
-`libkeystone.so` (`L2_KEYSTONE_PATH` still overrides it); `libl2` keeps loading
-the shared library.
+`libkeystone.so` (`L2_KEYSTONE_PATH` still overrides it), and `selfhost/l2s` links it
+into its compile-time helper process (which then assembles `:asm` bodies with it);
+main.c's library keeps loading the shared library.
 
 A C or Python host links `libl2.so`. `libl2.a` is meant for L2 programs
 (`-lbuild/libl2.a`, as in the examples below): it expects the runtime an L2 program
@@ -1574,7 +1689,7 @@ end
 ```
 
 ```bash
-python3 main.py program.sl -o program -lbuild/libl2.a -lc
+./build/l2c program.sl -o program -lbuild/libl2.a -lc
 ./program
 ```
 
@@ -1601,15 +1716,14 @@ end
 ```
 
 ```bash
-python3 main.py program.sl -o program -lbuild/libl2.a -lc
+./build/l2c program.sl -o program -lbuild/libl2.a -lc
 ./program        # prints: 7
 ```
 
-The runtime compile path is a hybrid implementation: it tries a native
-Keystone-backed JIT for JIT-safe snippets and falls back to the trampoline path
-for more complex cases. In other words, the current runtime already supports
-native code generation for compatible snippets, while still preserving the more
-general fallback path for cases that cannot be emitted safely.
+With l2s's library (the default), the snippet is compiled by l2s and its own
+assembler into memory and runs as native code. main.c's library tries a native
+Keystone-backed JIT for JIT-safe snippets and falls back to a trampoline path for
+more complex cases.
 
 ### Example: calling the program's own words from eval
 
@@ -1634,7 +1748,7 @@ end
 ```
 
 ```bash
-python3 main.py program.sl --no-dce --word-table -o program -lbuild/libl2.a -lc
+./build/l2c program.sl --no-dce --word-table -o program -lbuild/libl2.a -lc
 ```
 
 To keep only the words eval needs instead of everything, leave out `--no-dce`
@@ -1664,9 +1778,11 @@ extern l2_eval_last_failed 0 1
 2. **Macro expansion**: Text macro and pattern rewrite passes
 3. **Parsing**: Build Modules and definitions
 4. **Compile-time execution**: Run `compile-time` words and `ct-*` directives
-5. **Code generation**: Emit x86-64 assembly
-6. **Assembly**: `nasm` → object files
-7. **Linking**: `ld` → executable
+5. **Optimization and code generation**: Emit x86-64 assembly (at `-O3` each word
+   through an SSA form first)
+6. **Assembly**: the own assembler and ELF writer → executable, or an object
+   (`nasm` with `--backend nasm`)
+7. **Linking**: `ld`, when the program calls C functions or libraries, or for a library
 
 Each step can be cached and profiled.
 
@@ -1694,20 +1810,21 @@ L2 is actively developed. Areas for contribution:
 - **Examples**: Real-world programs showcasing L2
 - **Performance**: Faster parsing, better codegen, optimized stdlib
 - **Documentation**: Guides, tutorials, API docs
-- **Tooling**: Debuggers, profilers, LSP support
+- **Tooling**: The language server, editor support, the debugging and profiling tools
 - **Ports**: Support for other architectures (ARM, RISC-V, etc.)
 
 To contribute:
 
 1. Fork or branch
-2. Make changes, in both compilers
-3. Test: `python3 test.py`, `python3 test.py --compiler build/l2c`, and
-   `python3 run_test_matrix.py` for everything
-4. Check syntax: `python3 -m py_compile l2_main.py`
-5. Submit a PR with a clear description
+2. Make changes in `l2c` (`main.c`) and `l2s` (`selfhost/l2s.sl`; rebuild it with
+   `tools/build_l2_lib.sh --rebuild`); the Python compiler is frozen
+3. Test: `python3 test.py --compiler build/l2c`, `python3 test.py --compiler
+   selfhost/l2s`, and `python3 run_test_matrix.py` (`--target l2s` for l2s) for
+   everything
+4. Submit a PR with a clear description
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes the test suite and its modes, the tools that
-compare the two compilers, the optimizer's tests, and what a change needs.
+compare the compilers, the optimizer's tests, and what a change needs.
 
 ---
 

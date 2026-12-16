@@ -39,9 +39,12 @@ build/l2c double_test.sl -o double_test && ./double_test
 2 passed in 0.30ms
 ```
 
-Each test prints a character: `.` passed, `F` failed, `s` skipped, `x` failed as
-expected. A summary line follows. When a test fails, the program exits with status 1.
-It exits with 0 when every test passed and with 2 for a mistake on the command line.
+Each test prints a character, in the order of the file: `.` passed, `F` failed, `s` skipped, `x`
+failed as expected (`@xfail`), `X` passed although marked `@xfail`, `t` is still to
+do (`@todo`). A summary line follows, with the run's time (`--no-timing` leaves it
+out) and, when properties ran, the seed of their inputs. The program exits with
+status 1 when a test failed or passed against its `@xfail`, with 0 otherwise, and
+with 2 for a mistake on the command line.
 
 ## Checks and their messages
 
@@ -94,8 +97,12 @@ The checks are:
 | `a b len assert-mem=` | len bytes are the same |
 | `x y eps assert-float~` | the doubles are within eps |
 
-`"why" fail-test` fails the test and ends it. `"why" skip-test` ends it as skipped.
-`abort-test` ends it, and `test-failed?` tells whether a check has failed so far.
+`x y eps assert-float~` also passes for two equal values, so `inf` matches `inf`.
+
+`"why" fail-test` fails the test and ends it. `"why" skip-test` ends it as skipped,
+unless a check failed before it: then the test fails, with the reason added to the
+message. `abort-test` ends it, and `test-failed?` tells whether a check has failed
+so far.
 
 ## Output, exits and crashes
 
@@ -125,19 +132,28 @@ end
 ```
 
 `assert-raises`, `assert-exits` and `assert-signal` run their code in a child
-process, on a copy of the stack, so the test itself goes on. `capture-stdout` and
-`capture-stderr` push what the code wrote, as a new string. Free it with `str_free`
-when that matters.
+process, on a copy of the stack, so the test itself goes on. `fail-test`,
+`abort-test` or `skip-test` in that code ends the child, not the test (after
+`fail-test` its status is 1, and its message is on the child's stderr, which the
+failure report shows). `capture-stdout` and `capture-stderr` push what the code
+wrote, as a new string. Free it with `str_free` when that matters. When the test
+ends inside the captured code, the output goes back where it went before.
 
 Outside these checks, a test fails when it:
 
 - crashes;
 - calls `exit`;
 - runs past its time limit (60 s by default, `@timeout MS` for one test, `--timeout`
-  for all);
-- leaves the data stack or the return stack other than it found them.
+  for all; 0 is no limit);
+- leaves the data stack or the return stack other than it found them, or takes
+  values from the data stack that it was not given.
 
-The message tells which of these happened.
+The message tells which of these happened, for example:
+
+```text
+FAIL takes (t.sl:13)
+  t.sl:13: the test took 2 values from the data stack that it was not given
+```
 
 ## Suites and fixtures
 
@@ -168,7 +184,9 @@ end-suite
 there for the test, which must leave it for `after-each`. `before-all` and
 `after-all` run once, in the runner, before the suite's first test and after its
 last. The tests' processes inherit what `before-all` set up, such as a file, a
-directory or shared memory.
+directory or shared memory. A check in `before-all` or `after-all` that fails is
+reported as `FAIL a check of a before-all or after-all`, with its message, and
+fails the run.
 
 ## Tables and properties
 
@@ -189,8 +207,9 @@ end
 ```
 
 `property` runs its body on generated inputs, 100 cases by default (`@runs N`). When
-a case fails, the runner shrinks the input to a small one that still fails, and
-reports it with the seed that reproduces the run (`--seed N`):
+a case fails (a check, `fail-test`, or taking values it was not given), the runner
+shrinks the input to a small one that still fails, and reports it with the seed
+that reproduces the run (`--seed N`):
 
 ```l2
 import stdlib.sl
@@ -206,7 +225,93 @@ end
 ```
 
 The generators are `lo hi gen-int`, `gen-bool`, `gen-char` (printable ASCII) and
-`min max gen-string` (an address and a length).
+`min max gen-string` (an address and a length). A failure looks like this:
+
+```text
+FAIL small (props.sl:16)
+  props.sl:16: property falsified after 2 of 100 cases (seed 3, shrunk in 3 steps)
+      input: 51
+  props.sl:17: too big
+```
+
+for `property "small" ( 0 100 gen-int ) dup 50 > if "too big" fail-test end drop end`:
+the first failing input was shrunk to 51, the smallest that still fails.
+
+## A worked example
+
+A word that counts the words of a text, and its tests. The rows of `test-each`
+cover the cases you think of; the property checks a rule over inputs you did not
+think of:
+
+```l2
+import stdlib.sl
+import test.sl
+
+# count-words [*, addr | len] -> [* | n]
+# The words of a text: runs of bytes other than spaces.
+word count-words
+  with a n in
+    0 0                                    # count, inside-a-word flag
+    0 while dup n @ < do                   # count in i
+      a @ over + c@ 32 == if
+        nip 0 swap                         # a space: outside a word
+      else
+        over not if rot 1 + -rot end       # a word starts here
+        nip 1 swap
+      end
+      1 +
+    end
+    2drop
+  end
+end
+
+suite "count-words"
+
+test-each "counts" ( "" 0 ) ( "one" 1 ) ( "two words" 2 ) ( "  padded  " 1 )
+    >r count-words r> assert=
+end
+
+test "counts words across lines"
+    "one\ntwo" count-words 2 assert=
+end
+
+property "at most one word per two bytes" ( 0 40 gen-string )
+    dup 1 + 2 / >r count-words r> assert<=
+end
+
+end-suite
+```
+
+```bash
+build/l2c wc_test.sl -o wc_test && ./wc_test --no-timing
+```
+
+```text
+....F.
+
+FAIL count-words/counts words across lines (wc_test.sl:28)
+  wc_test.sl:29: assert= failed
+      "one\ntwo" count-words 2 assert=
+      expected: 2
+        actual: 1
+
+5 passed, 1 failed (seed 1573835005)
+```
+
+- Each row is pushed before the body runs: `"two words" 2` is the string's address
+  and length, then the expected count. The body moves the expected value away
+  (`>r`), counts, and compares; `-v` names the rows, as
+  `count-words/counts ("two words" 2)`.
+- The newline is not a space, so "one\ntwo" is one word. Changing `32 ==` to
+  `32 <=` (a space or a control byte ends a word) makes every test pass:
+
+  ```text
+  ......
+  6 passed (seed 550091913)
+  ```
+
+- `./wc_test 'count-words/counts*'` runs only the rows and the test whose names
+  start so, and `--seed N` repeats the property's inputs of an earlier run.
 
 ## Marking tests
 
@@ -235,13 +340,14 @@ test "is fast" 1 1 assert= end
 | `@xfail` | the test is expected to fail; if it passes, it is reported as XPASS |
 | `@todo` | the test is not finished: it runs, and a failure is reported as TODO without failing the run |
 | `@only` | in a file with any `@only` tests, only those run |
-| `@timeout MS` | a time limit for this test |
+| `@timeout MS` | a time limit for this test (0: none) |
 | `@runs N` | the number of cases for a property |
 
 ## Running and reporting
 
 The program takes options and name patterns. A pattern is a glob or a part of the
-name. `--help` lists all the options:
+name. An option's value follows it, as the next argument or after an `=`
+(`--seed 7`, `--seed=7`). `--help` lists all the options:
 
 ```bash
 ./tests                          # everything, a process each, as many at once as CPUs
@@ -250,8 +356,13 @@ name. `--help` lists all the options:
 ./tests --list                   # the names, without running them
 ./tests --format tap             # or json, junit; -o FILE writes the report to a file
 ./tests --no-fork                # in this process (for a debugger; a crash ends the run)
+./tests --slowest=10 --show-output   # the ten slowest; what passing tests wrote
 L2TEST_OPTS="-q --seed 7" ./tests
 ```
+
+With `--no-fork` the tests run one after the other in the runner's own process,
+with no time limits; a test that takes values it was not given still fails on its
+own, without taking the runner's.
 
 Options in `L2TEST_OPTS` come before the command line's, which suits CI. The human
 report is colored on a terminal and plain when `NO_COLOR` is set or the output is not
@@ -273,8 +384,9 @@ word main
 end
 ```
 
-The tests also run under `--ct-run-main`, where the compiler runs `main` itself, and
-with l2c, l2s and the Python compiler.
+The tests also run under `--ct-run-main` and `--script`, where the compiler runs
+`main` itself (`--ct-argv ARG` passes the runner its options), and with l2c, l2s
+and the Python compiler.
 
 ## The older checks
 
@@ -307,22 +419,31 @@ gives them a few words:
   a command, and `arg` and `args` add its arguments.
 - `run` runs the command. `code`, `out` and `err` then give its exit code, stdout and
   stderr.
-- `write-scratch` writes a file into the test's own scratch directory, and `scratch`
-  and `scratch-path` name that directory and paths in it.
+- `out+err` gives both outputs as one string, and `lines-of` splits a text into
+  lines.
+- `write-scratch` writes a file into the test's own scratch directory and gives its
+  path, `read-scratch` reads one back, and `scratch` and `scratch-path` name that
+  directory and paths in it. `root` and `root-path` name the repository and paths
+  in it.
 
 The commands run with `NO_COLOR=1`. A test looks like this:
 
 ```text
-test "--no-events-json rejects a stream"
-    "word main 0 end\n" prog "--no-events-json" arg
-    "--events-stream" arg "x.jsonl" scratch-path arg run
-    code 0 assert!=
-    err "--no-events-json" assert-contains
+test "compiles"
+    "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
+    with p pn in
+        l2c p @ pn @ arg "--no-artifact" arg run
+    end
+    code 0 assert=
+    err "error" assert-not-contains
 end
 ```
 
-`tools/l2tests/run.sh` builds every suite with `build/l2c` and runs it from the
-repository's root:
+`support.sl` defines `main`: it runs the tests, then removes the scratch
+directories.
+
+`tools/l2tests/run.sh` builds every suite with `build/l2c` (or the compiler `L2C`
+names, which the suites then test too) and runs it from the repository's root:
 
 ```bash
 tools/l2tests/run.sh                                  # every suite
@@ -343,12 +464,13 @@ once:
 ```bash
 build/l2c tools/l2test.sl -o build/l2test
 build/l2test --compiler build/l2c --build-dir build/matrix/mine
-build/l2test --compiler selfhost/l2s_eval -j 8 general/ 'ct/*'
+build/l2test --compiler selfhost/l2s -j 8 general/ 'ct/*'
 build/l2test --compiler build/l2c --ct-run-main -x
 build/l2test --compiler build/l2c --durations 10     # the ten slowest cases
 ```
 
-`build/l2test --help` lists its options, which are `test.py`'s. l2c runs the file's
+`build/l2test --help` lists its options, which are `test.py`'s; without `--compiler`
+it tests the Python compiler, as `test.py` does. l2c runs the file's
 compile-time code with the Keystone assembler. Set `L2_KEYSTONE_PATH` as `test.py` and
 `tools/l2tests/run.sh` do, or build it with `tools/l2tests/run.sh tools/l2test.sl --
 ARGS`.
@@ -360,6 +482,30 @@ It differs from `test.py` in these ways:
   syntax both read.
 - A Python module named in `requires` is looked for in the repository's `.venv`.
 - The summary ends with the run's time.
+- A program's output is read until the program ends, not until every process that
+  inherited its output closes it.
 
 Over the corpus, it gives every case the same status and message as `test.py`, with
-l2c in each mode and with l2s, in about a third of the time.
+l2c in each mode and with l2s.
+
+## Common mistakes
+
+- Writing the expected value first: `5 x assert=` reports `expected: x, actual:
+  5`. The actual value goes first.
+- Leaving a value on the stack, or taking one more than the test was given: the
+  test fails even when every check passed. A fixture's values are the test's to
+  leave for `after-each`, not to drop.
+- Calling `exit`, or code that exits, outside `assert-exits`: the test fails with
+  the exit status instead of checking it.
+- Expecting `skip-test` to hide a failure: after a failed check it fails the test.
+- Relying on the order of tests or on state one test leaves for another: each test
+  runs in a process of its own, several at once, so nothing a test changes in
+  memory reaches the next. Shared setup goes in `before-all` or `before-each`.
+- Debugging with `--no-fork` and forgetting that a crash then ends the whole run.
+
+## Next steps
+
+- [macros.md](macros.md) and [ct_dsl.md](ct_dsl.md) show how declarations such as
+  `test` and `property` are built from compile-time code.
+- `stdlib/test.sl`'s header lists every declaration, modifier, check and option in
+  one place.

@@ -1,0 +1,11 @@
+the first primes, from a chain of generators:
+2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97
+(26 generators in the chain)
+
+primes below 1000000, counted by 4 threads:
+        0 ..  250000: 22044
+   250000 ..  500000: 19494
+   500000 ..  750000: 18700
+   750000 .. 1000000: 18260
+total: 78498
+the sieve of Eratosthenes: 78498

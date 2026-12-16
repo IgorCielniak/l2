@@ -1,0 +1,44 @@
+{
+  "name": "edge-proxy",
+  "version": "2.4.1",
+  "enabled": true,
+  "owner": null,
+  "weight": 0.75,
+  "servers": [
+    {
+      "host": "alpha.internal",
+      "port": 8080,
+      "tags": [
+        "primary",
+        "eu"
+      ]
+    },
+    {
+      "host": "beta.internal",
+      "port": 8081,
+      "tags": []
+    },
+    {
+      "host": "gamma.internal",
+      "port": 9000,
+      "tags": [
+        "backup"
+      ],
+      "drain": false
+    }
+  ],
+  "limits": {
+    "rps": 1500,
+    "burst": 3e3,
+    "paths": {}
+  },
+  "motd": "line one\nline two \"quoted\" é\t\u0001"
+}
+name = "edge-proxy"
+servers.1.host = "beta.internal"
+servers.2 = {"host":"gamma.internal","port":9000,"tags":["backup"],"drain":false}
+servers.# = 3
+limits.burst = 3e3
+servers.5.host: not found
+motd = "line one\nline two \"quoted\" é\t\u0001"
+servers.0.tags.# = 2

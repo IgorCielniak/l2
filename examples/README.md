@@ -1,0 +1,79 @@
+# Examples
+
+Complete L2 programs, each a single file with comments explaining how it works.
+Most read from standard input or take arguments; the `.stdin` file next to an
+example is the input the test suite gives it, so it is a good first run.
+
+| Example | What it shows |
+|---|---|
+| [wordfreq.sl](wordfreq.sl) | the most frequent words of a text: `intern.sl` word ids, counts in a `dyn_arr.sl` array, a `sortedmap.sl` ranking with a comparison word of its own |
+| [json_query.sl](json_query.sl) | `json.sl`: pretty-prints a JSON document by walking its tree through a `bufio.sl` writer, then looks up paths such as `servers.1.host` |
+| [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret |
+| [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run |
+| [mandelbrot.sl](mandelbrot.sl) | the Mandelbrot set in ASCII, with the double arithmetic of `float.sl` |
+| [minigrep.sl](minigrep.sl) | a grep (`-i -n -c -v -o`) with `regex.sl` and `argparse.sl`; without arguments it runs sample command lines |
+| [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
+| [state_machine.sl](state_machine.sl) | compile-time metaprogramming: a `machine ... end` DSL whose transition tables are computed while compiling |
+| [kvstore.sl](kvstore.sl) | a key-value store with string keys in a sorted map, saved to and loaded from a file (`fs.sl`) |
+| [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
+| [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
+| [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it) |
+| [http_server_async.sl](http_server_async.sl) | the same server with a task of `async.sl` per connection |
+| [eval_runtime.sl](eval_runtime.sl) | `eval` and `eval_program` from `libl2`: L2 source compiled and run by the program itself |
+| [hma_test.sl](hma_test.sl) | the `hma.sl` heap: allocations, frees and its free list |
+| [time_accuracy.sl](time_accuracy.sl) | measures a one-second sleep with the monotonic clock |
+
+## Building and running
+
+Build the compiler first (`make` at the top of the repository). Then either
+build and run in one step with the `l2` command (what follows the file goes to
+the program):
+
+```bash
+./l2 run examples/mandelbrot.sl
+./l2 run examples/wordfreq.sl 5 < examples/wordfreq.stdin
+./l2 run examples/json_query.sl name servers.0.host < examples/json_query.stdin
+./l2 run examples/calc.sl              # type expressions, Ctrl-D to end
+./l2 run examples/game_of_life.sl
+```
+
+or build an executable with `l2c` and run it:
+
+```bash
+./build/l2c examples/minigrep.sl -o minigrep
+./minigrep -n -i 'error|warn' examples/minigrep.stdin
+./minigrep < examples/minigrep.stdin    # the demo
+./build/l2c examples/bf.sl -o bf
+./bf < examples/bf.stdin
+./build/l2c -O3 examples/primes.sl -o primes   # -O3: the release build
+./primes
+```
+
+`eval_runtime.sl` calls into the runtime library, so it is linked with it:
+
+```bash
+./build/l2c examples/eval_runtime.sl -l build/libl2.a -o eval_runtime
+./l2 run -l build/libl2.a examples/eval_runtime.sl
+```
+
+The self-hosted compiler builds them the same way (`selfhost/l2s
+examples/bf.sl -o bf`).
+
+## In the test suite
+
+`test.py` compiles every example. Those whose `.meta.json` has
+`"run_example": true` are also run, with the meta file's `args` and the `.stdin`
+file as input, and their output is compared with the `.expected` file (and
+standard error with `.stderr`, when there is one):
+
+```bash
+python3 test.py --compiler build/l2c examples/
+python3 test.py --compiler build/l2c --update examples/wordfreq   # rewrite its .expected
+```
+
+An example that runs without an `.expected` file is only checked for running
+cleanly; to give a new one an expected output, create the file empty and run
+`--update` on it.
+
+The servers and the snake game need a network or a terminal, so the suite only
+compiles them.

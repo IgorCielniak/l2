@@ -1,0 +1,17 @@
+42       number: integer
+-7       number: integer
+3.25     number: decimal
+.5       number: decimal
+6.02e23  number: scientific
+1e-9     number: scientific
+1e       rejected
++.       rejected
+0:00     clock: time
+7:45     clock: time
+23:59    clock: time
+24:00    rejected
+12:60    rejected
+
+-1.5e3: start -> signed -> int -> frac -> frac -> exp-start -> exp
+12x: start -> int -> int -> stuck
+tables: number 8 states, clock 7 states (2048 and 1792 bytes)

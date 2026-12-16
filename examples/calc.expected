@@ -1,0 +1,40 @@
+calc> # a few sums
+calc> 1 + 2 * 3
+7
+calc> (1 + 2) * 3
+9
+calc> 2 ^ 3 ^ 2
+512
+calc> -2 ^ 2
+-4
+calc> 17 / 5
+3
+calc> 17 % 5
+2
+calc> -17 / 5
+-3
+calc> # variables
+calc> width = 12
+calc> height = width / 4 + 1
+calc> area = width * height
+calc> area
+48
+calc> (width + 3) * 2 ^ 3
+120
+calc> vars
+width = 12
+height = 4
+area = 48
+calc> # mistakes
+calc> 2 * (3 + 4
+                ^ expected ')'
+calc> 10 / (width - 12)
+         ^ division by zero
+calc> 2 ^ -1
+        ^ negative exponent
+calc> size * 2
+      ^ unknown variable
+calc> 3 4
+        ^ unexpected text
+calc> 1 + * 2
+          ^ expected a number, a name or '('

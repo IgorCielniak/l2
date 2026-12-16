@@ -1,0 +1,5 @@
+{
+  "description": "a pipeline of gen.sl generators (the concurrent prime sieve) and threads.sl workers counting the primes below a million, checked by a sieve of Eratosthenes; native code only (the VMs cannot switch stacks or run threads)",
+  "run_example": true,
+  "native_only": true
+}

@@ -1,0 +1,4 @@
+{
+  "description": "the Mandelbrot set in ASCII with float.sl's double arithmetic, written through a buffered writer",
+  "run_example": true
+}

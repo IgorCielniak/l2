@@ -1,0 +1,4 @@
+{
+  "description": "a grep with regex.sl and argparse.sl (-i -n -c -v -o); without arguments it runs sample command lines over the log on stdin, with ap_parse_args",
+  "run_example": true
+}

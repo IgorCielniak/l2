@@ -2,9 +2,12 @@
 
 An L2 program can call any C function the linker can find: libc's, libm's, or
 your own library's. This tutorial covers declaring functions with `extern`,
-passing strings, numbers and structs, reading a C header with `cimport`, letting
-C call L2 words with `callback`, and linking. The rules in short are in the
-[language reference](../reference.md#extern).
+passing strings, numbers, buffers and structs, getting C's errors, reading a C
+header with `cimport`, letting C call L2 words with `callback`, and linking. The
+rules in short are in the [language reference](../reference.md#extern).
+
+The commands below use `build/l2c`, the compiler `make` builds; `selfhost/l2s`
+takes the same options.
 
 ## Declaring a function
 
@@ -38,16 +41,47 @@ go in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`, doubles in `xmm0`-`xmm7`, the rest
 the native stack, as the SysV ABI says. A double is a cell holding its IEEE bit
 pattern, so `2.5`, `atof`'s result and `stdlib/float.sl`'s words (`f+`, `f*`,
 `int>float`, `float>int`, `fputln`, ...) work together.
-A `float` parameter gets the cell's double narrowed to single precision, and a
-`float` result comes back widened to a double, so `sqrtf` and `strtof` work as
-`sqrt` and `strtod` do.
 
 A string literal pushes its address and length, and the bytes end with a NUL, so
-`"-17" drop` leaves exactly the `const char*` C wants. For a string built at run
-time, make sure it ends with a 0 byte.
+`"-17" drop` leaves exactly the `const char*` C wants.
 
 The raw form only counts: `extern getpid 0 1` takes no argument and returns one
-cell; every argument is passed as an integer.
+cell; every argument is passed as an integer. Use it for functions that take and
+return only integers and pointers, when you do not want to write the prototype.
+
+## Numbers: integers and doubles
+
+libm's functions take and return doubles. Declare them with `double` (or `float`),
+and the cells go through the `xmm` registers:
+
+```l2
+import stdlib.sl
+import float.sl
+
+extern double hypot(double x, double y)
+extern double pow(double x, double y)
+extern float sqrtf(float x)
+
+word main
+  3.0 4.0 hypot fputln              # 5.000000
+  2.0 10.0 pow float>int puti cr    # 1024
+  2.0 sqrtf fputln                  # 1.414214
+  0
+end
+```
+
+```output
+5.000000
+1024
+1.414214
+```
+
+A `float` parameter gets the cell's double narrowed to single precision, and a
+`float` result comes back widened to a double, so `sqrtf` and `strtof` work as
+`sqrt` and `strtod` do. Pass `3.0`, not `3`: the integer 3 is a cell holding 3,
+whose bits as a double are a tiny denormal number, and C gets that. The raw form
+of `extern` passes everything in integer registers, so a function taking doubles
+needs the C form.
 
 ## Results
 
@@ -74,6 +108,9 @@ end
 1
 ```
 
+Declared as `long`, `strncmp`'s -1 would come back as 4294967295 (the upper 32
+bits are whatever the register held), and `0 <` would be false.
+
 A function returning a pointer to a C string gives its address; the stdlib's
 `strlen` counts the bytes up to the NUL, which makes it an L2 string:
 
@@ -93,10 +130,92 @@ end
 No such file or directory
 ```
 
+## Strings and buffers
+
+A string literal ends with a NUL, but a string made at run time, or a piece of
+another string, does not have to. C reads a `const char*` up to the first 0 byte,
+so it reads past the end of such a string. Copy it into memory with a 0 after it:
+
+```l2
+import stdlib.sl
+
+extern int strcasecmp(const char* a, const char* b)
+
+# slice>cstr [*, addr | len] -> [* | ptr]: a copy with a NUL after it
+# (free it with len 1 + free)
+word slice>cstr
+  dup 1 + alloc                   # addr len buf (alloc's memory is zeroed)
+  -rot memcpy drop                # buf
+end
+
+word main
+  "abc,def" drop 3                          # the field "abc": no NUL after it
+  over "ABC" drop strcasecmp 0 == puti cr   # 0: C read on, to "abc,def"
+  slice>cstr                                # a copy that ends with a NUL
+  dup "ABC" drop strcasecmp 0 == puti cr    # 1
+  4 free
+  0
+end
+```
+
+```output
+0
+1
+```
+
+(C's `strcmp` would do here too, but an `extern` named `strcmp` would replace the
+stdlib's own `strcmp` word, which compares two L2 strings: see
+[One name, one function](#one-name-one-function).)
+
+A function that writes into a buffer gets memory from `alloc`, and its result says
+how much it wrote. `snprintf` returns the length of what it wrote, so the buffer's
+address and that length are an L2 string:
+
+```l2
+import stdlib.sl
+
+extern int snprintf(char* buf, long size, const char* fmt, ...)
+
+word main
+  64 alloc                                          # a buffer for C to write into
+  dup 64 "%s=%d" drop "width" drop 80 2 snprintf    # buf count
+  over swap puts                                    # buf, as a string of count bytes
+  64 free
+  0
+end
+```
+
+```output
+width=80
+```
+
+An output parameter (`char**`, `int*`, ...) is the address of memory C writes
+into. `strtol` stores where the number ended through its `char** end`:
+
+```l2
+import stdlib.sl
+
+extern long strtol(const char* s, char** end, int base)
+
+word main
+  8 alloc                             # a cell for strtol's end pointer
+  "123abc" drop over 10 strtol        # cell 123
+  puti cr                             # 123
+  dup @ dup strlen puts               # the rest of the text: abc
+  8 free
+  0
+end
+```
+
+```output
+123
+abc
+```
+
 ## Variadic functions and C's output
 
 For a variadic function, push the number of extra arguments last, on top; it
-must be a literal number written right before the call:
+must be a literal number written right before the call (`2 snprintf` above):
 
 ```l2
 import stdlib.sl
@@ -115,11 +234,49 @@ end
 word has 4 letters
 ```
 
-The extra arguments are passed as integers. C's `printf` writes into stdio's
-buffer, while L2's output words write at once, and an L2 program does not flush
-C's buffers when it exits: call `fflush` (with 0, all streams) after printing, or
-build with `--libc`, which lets the C library start the program and run its exit
-handlers, so the buffers are flushed at exit (and `atexit` works).
+The extra arguments are passed as integers, so `%f` does not work: C reads a
+double from `xmm0`, where the cell is not. Format a double with `float.sl`'s
+`f>str` or `fput` instead.
+
+C's `printf` writes into stdio's buffer, while L2's output words write at once,
+and an L2 program does not flush C's buffers when it exits: call `fflush` (with 0,
+all streams) after printing, or build with `--libc`, which lets the C library
+start the program and run its exit handlers, so the buffers are flushed at exit
+(and `atexit` works). Without either, output printed by C can come out after
+output L2 printed later, or not at all.
+
+## C's errors: `errno`
+
+A libc function that fails usually returns -1 or a null pointer and leaves the
+reason in `errno`. `errno` is a C `int` in thread-local memory; libc's
+`__errno_location` gives its address:
+
+```l2
+import stdlib.sl
+
+extern void* fopen(const char* path, const char* mode)
+extern int* __errno_location()
+extern char* strerror(int errnum)
+
+word main
+  "/no/such/file" drop "r" drop fopen     # 0: it failed
+  0 == if
+    __errno_location @ 0xffffffff band    # errno: an int, 4 bytes of the cell
+    dup puti ": " write_buf
+    strerror dup strlen puts
+  end
+  0
+end
+```
+
+```output
+2: No such file or directory
+```
+
+`@` reads 8 bytes, so the mask keeps the `int`'s 4. Read `errno` right after the
+failing call: any later C call may change it. (The stdlib's own system calls,
+`syscall.open` and the rest, return the negated error number instead and do not
+touch `errno`.)
 
 ## Structs
 
@@ -153,17 +310,21 @@ end
 ```
 
 A struct pointer (`struct timespec*`) is an ordinary pointer: pass the address of
-memory laid out by the `cstruct`.
+memory laid out by the `cstruct`, from `NAME.size alloc`. A `cstruct` defines
+`@` and `!` words only for its 8-byte fields; read a smaller field with
+`NAME.field.offset +` and `c@`, or mask an `@` as with `errno` above.
 
 ## One name, one function
 
 An extern is a word like any other, and has priority 1, above an ordinary word's 0.
 Declaring `extern free 1 0` or `extern long strlen(const char* s)` after
 `import stdlib.sl` replaces the stdlib's `free` or `strlen` everywhere, also inside
-the stdlib. And two declarations of the same C function are two candidates: the
-newer one wins, so two headers or files declaring one function differently leave
-only the last declaration for every caller. Give such declarations their own
-names with `cimport ... as`.
+the stdlib, which then calls C's function with its own arguments. The compiler
+says so with a note such as `[note] word strcmp: using priority 1 over 0`. And
+two declarations of the same C function are two candidates: the newer one wins, so
+two headers or files declaring one function differently leave only the last
+declaration for every caller. Give such declarations their own names with
+`cimport ... as`.
 
 ## Reading a header: `cimport`
 
@@ -228,16 +389,20 @@ and link it with `-l` (a name, or a path to a `.so` or `.a`) and `-L` for the
 directory to search:
 
 ```bash
-python3 main.py prog.sl -L. -lgeom -o prog          # libgeom.so
+build/l2c prog.sl -L. -lgeom -o prog                # libgeom.so
 LD_LIBRARY_PATH=. ./prog
-python3 main.py prog.sl -l ./libgeom.a -o prog      # the static library
-./build/l2c prog.sl -l ./libgeom.a -o prog          # the same with l2c
+build/l2c prog.sl -l ./libgeom.a -o prog            # the static library
+selfhost/l2s prog.sl -l ./libgeom.a -o prog         # the same with l2s
 ```
 
 The options can also live in the source, in a `flags` line at the top:
 `flags "-L. -lgeom"`. libc is linked by itself when the program calls a function
 declared in C form (and libm for one that takes or returns a `double` or
 `float`); a program whose externs are all raw needs `-lc`.
+
+A program that links a shared library from a directory the loader does not search
+fails at start with `cannot open shared object file`: set `LD_LIBRARY_PATH`,
+install the library where the loader looks, or link the static library.
 
 ## C calling L2: `callback`
 
@@ -270,8 +435,32 @@ end
 1 3 5 7 9
 ```
 
+The word must take exactly the arguments and leave exactly the one result the
+signature says: C does not look at the data stack, so a callback that leaves an
+extra cell, or takes one too many, corrupts it for the code after the C call.
+
 A callback is called while the program is inside a C call it made (as here, from
 `qsort`), or from a signal handler that interrupted L2 code; the stdlib's
 `signal_handle` (`stdlib/process.sl`) installs a callback word as a handler.
-Callbacks run only in native code: the compile-time VM, which runs `main` for
-`l2c --ct-run-main` and for `L2_CT_RUN_VM=1`, cannot hand C a word.
+Callbacks run in a built program. l2c's `--ct-run-main` and `--script` cannot take
+a callback's address (the error is `ct-asm-failed`), so build the program and run
+it.
+
+## Common mistakes
+
+- A string literal pushes two cells. A `const char*` parameter takes one: write
+  `"text" drop`. Without the `drop`, C gets the length as the pointer and the
+  arguments after it shift by one.
+- An integer where C wants a double (`3` for `3.0`) passes the integer's bits as
+  a double.
+- A result declared wider than it is (`long` for an `int`) keeps garbage in the
+  upper bits; one declared narrower loses bits.
+- Output from `printf` and the like needs `fflush` or `--libc`.
+- An `extern` with the name of a stdlib word replaces that word for the whole
+  program, stdlib included.
+
+## Next steps
+
+- [embedding.md](embedding.md) goes the other way: C and Python programs that
+  compile and run L2 through libl2.
+- The [reference](../reference.md#extern) lists every C type name `extern` takes.

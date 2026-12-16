@@ -1,0 +1,3 @@
+minigrep: bad pattern: missing ), unterminated subpattern
+usage: minigrep [options] pattern
+minigrep: error: unknown option -x

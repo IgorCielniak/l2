@@ -1,0 +1,4 @@
+{
+  "description": "a Brainfuck interpreter: the source compiled into folded operations with bracket jumps resolved, then run; hello world and a program reversing a line of stdin",
+  "run_example": true
+}

@@ -1,0 +1,9 @@
+2026-03-01 09:00:01 INFO  server started on port 8080
+2026-03-01 09:00:05 DEBUG cache warmed in 412ms
+2026-03-01 09:01:17 WARN  slow query: 1530ms (users by email)
+2026-03-01 09:02:44 ERROR connection reset by peer (db-2)
+2026-03-01 09:02:45 INFO  retrying in 250ms
+2026-03-01 09:02:46 info  reconnected to db-2
+2026-03-01 09:05:00 Warn  disk 91% full on /var
+2026-03-01 09:07:12 ERROR request /api/v1/orders failed: timeout after 3000ms
+2026-03-01 09:07:13 INFO  shutdown requested

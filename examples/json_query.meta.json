@@ -1,0 +1,5 @@
+{
+  "description": "json.sl: parses a config document from stdin, pretty-prints it by walking the tree, and looks up the paths given as arguments",
+  "run_example": true,
+  "args": ["name", "servers.1.host", "servers.2", "servers.#", "limits.burst", "servers.5.host", "motd", "servers.0.tags.#"]
+}

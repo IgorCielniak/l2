@@ -1,0 +1,58 @@
+$ minigrep -n ERROR
+4:2026-03-01 09:02:44 ERROR connection reset by peer (db-2)
+8:2026-03-01 09:07:12 ERROR request /api/v1/orders failed: timeout after 3000ms
+(exit status 0)
+
+$ minigrep -i -c warn
+2
+(exit status 0)
+
+$ minigrep -o '\d+ms'
+412ms
+1530ms
+250ms
+3000ms
+(exit status 0)
+
+$ minigrep -n -v 'INFO|DEBUG|WARN'
+4:2026-03-01 09:02:44 ERROR connection reset by peer (db-2)
+6:2026-03-01 09:02:46 info  reconnected to db-2
+7:2026-03-01 09:05:00 Warn  disk 91% full on /var
+8:2026-03-01 09:07:12 ERROR request /api/v1/orders failed: timeout after 3000ms
+(exit status 0)
+
+$ minigrep -in '^\S+ \S+ (info|warn) '
+1:2026-03-01 09:00:01 INFO  server started on port 8080
+3:2026-03-01 09:01:17 WARN  slow query: 1530ms (users by email)
+5:2026-03-01 09:02:45 INFO  retrying in 250ms
+6:2026-03-01 09:02:46 info  reconnected to db-2
+7:2026-03-01 09:05:00 Warn  disk 91% full on /var
+9:2026-03-01 09:07:13 INFO  shutdown requested
+(exit status 0)
+
+$ minigrep panic
+(exit status 1)
+
+$ minigrep '(unclosed'
+(exit status 2)
+
+$ minigrep -x ERROR
+(exit status 2)
+
+$ minigrep --help
+usage: minigrep [options] pattern
+
+Prints the lines that match a regular expression.
+
+positional arguments:
+  pattern              the regular expression
+
+options:
+  -h, --help           show this help and exit
+  -i, --ignore-case    ignore case
+  -n, --line-number    number the lines
+  -c, --count          print only the number of selected lines
+  -v, --invert-match   select the lines that do not match
+  -o, --only-matching  print each match on a line of its own
+(exit status 0)
+

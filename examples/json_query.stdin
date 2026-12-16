@@ -1,0 +1,14 @@
+{
+  "name": "edge-proxy",
+  "version": "2.4.1",
+  "enabled": true,
+  "owner": null,
+  "weight": 0.75,
+  "servers": [
+    {"host": "alpha.internal", "port": 8080, "tags": ["primary", "eu"]},
+    {"host": "beta.internal", "port": 8081, "tags": []},
+    {"host": "gamma.internal", "port": 9000, "tags": ["backup"], "drain": false}
+  ],
+  "limits": {"rps": 1500, "burst": 3e3, "paths": {}},
+  "motd": "line one\nline two \"quoted\" é\t\u0001"
+}

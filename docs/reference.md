@@ -1,16 +1,21 @@
 # L2 language reference
 
-This is the reference for the language both compilers implement: the Python
-compiler (`python3 main.py`) and `l2c` (`build/l2c`). The [README](../README.md)
-introduces the language by example; this document states the rules. The full
-reference of the standard library and of the compile-time API, word by word, is
-in the documentation explorer:
+This is the reference for the language the L2 compilers implement: `l2c`
+(`build/l2c`, written in C), the compiler; `selfhost/l2s`, written in L2, which
+takes the same language and options; and the Python compiler (`main.py`), which is
+deprecated: it stays as the reference the tests compare the others with and gets
+no new features (`-O3`, for one, is l2c's and l2s's only). The
+[README](../README.md) introduces the language by example; this document states the
+rules. The standard library, word by word with each word's stack effect and
+comment, is in the documentation listing; the Python compiler's explorer also has
+the compile-time API:
 
 ```bash
-python3 main.py --docs                 # in the terminal (also ./build/l2c --docs)
-python3 main.py --docs-serve           # in the browser
-python3 main.py --docs-html l2-docs.html   # one self-contained HTML page
-python3 main.py --docs --docs-query puts
+./build/l2c --docs                     # every documented stdlib word (also: l2 docs)
+./build/l2c --docs --docs-query puts   # those whose name or comment holds "puts"
+python3 main.py --docs                 # the explorer, with the compile-time API, in the terminal
+python3 main.py --docs-serve           # the same in the browser
+python3 main.py --docs-html l2-docs.html   # as one self-contained HTML page
 ```
 
 Stack effects are written as the stdlib's comments write them:
@@ -19,11 +24,12 @@ rest of the stack, which the word does not touch. A string is two cells, its
 address and its length (the length on top).
 
 The examples that print something are followed by their output; the test suite
-compiles and runs them with both compilers.
+compiles and runs them with each compiler.
 
 The tutorials in [tutorials/](tutorials/) cover [macros](tutorials/macros.md), a
-[compile-time DSL](tutorials/ct_dsl.md), [calling C](tutorials/calling_c.md) and
-[embedding L2](tutorials/embedding.md).
+[compile-time DSL](tutorials/ct_dsl.md), [calling C](tutorials/calling_c.md),
+[embedding L2](tutorials/embedding.md) and [testing](tutorials/testing.md) with
+`stdlib/test.sl`.
 
 ## Lexical syntax
 
@@ -34,7 +40,8 @@ Source text is UTF-8. Tokens are separated by white space. The characters
 six tokens `foo` `(` `1` `,` `2` `)`; compile-time code can change this set
 (`ct-tokenizer-set-config`). Every other run of characters that is not white
 space, a string, a character literal, a comment or a backtick is one token: `1+`,
-`>r`, `Point.x@` and `string-length` are each a single word.
+`>r`, `Point.x@` and `string-length` are each a single word. A word also ends where
+a string or a backtick starts: `x"s"y` is the three tokens `x` `"s"` `y`.
 
 A token that is not a string, character or number literal is a word, looked up by
 its exact text (names are case-sensitive).
@@ -158,8 +165,9 @@ Only the words `main` reaches are emitted; `--no-dce` emits every word, and
 All definitions share one namespace. A name can be defined again: each definition
 stays as a candidate and the one with the highest priority is used, the newest
 winning a tie (a redefinition at the same priority prints `[warn] redefining word
-NAME`). `priority N` before a definition sets its priority (0 by default; 1 for
-an `extern`; -1 for what `cimport` declares). Calls are resolved when the program
+NAME (priority N)`; `-W redefine` also reports it as the warning
+`warning-redefine`, with its source line). `priority N` before a definition sets
+its priority (0 by default; 1 for an `extern`; -1 for what `cimport` declares). Calls are resolved when the program
 is emitted, so the selected candidate is used everywhere, also by words defined
 before it.
 
@@ -189,7 +197,7 @@ end
 
 | Form | Meaning |
 |---|---|
-| `inline word NAME ... end` | every call gets a copy of the body; the word itself is not emitted (a recursive inline word is an error) |
+| `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error) |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -221,8 +229,10 @@ end
 ### `:asm NAME { ... } ;`
 
 A word written in NASM syntax. The body between the braces is copied into the
-program's assembly, followed by a `ret`. See [Calling convention](#calling-convention)
-for the registers it may use. `:asm NAME (effects string-io) { ... } ;` marks a
+program's assembly, followed by a `ret`. The compiler's own assembler, the default
+backend, takes every x86-64 instruction nasm takes in 64-bit mode; `--backend nasm`
+assembles with nasm and links with ld instead. See
+[Calling convention](#calling-convention) for the registers it may use. `:asm NAME (effects string-io) { ... } ;` marks a
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
@@ -391,11 +401,9 @@ end
 | `ret` | return from the current word now (dropping its `with` frames) |
 | `exit` | `[* \| code] -> [*]`: end the process with the status code |
 
-`jmp` is a small `:asm` word, and what the word it jumps to returns to depends on
-whether `jmp` is inlined. At `-O0`, `-O1` and `-O2` it is, so it is a real jump: the
-target returns to the current word's caller, as a tail call. Under `--fast-build`
-and `--no-auto-inline` it is called, so the target returns into the current word,
-after the `jmp`.
+`jmp` is always inlined, whatever the optimization level (`--fast-build` and
+`--no-auto-inline` too), so it is a real jump: the word it jumps to returns to the
+current word's caller, as a tail call, and code after the `jmp` does not run.
 
 ```l2
 import stdlib.sl
@@ -719,7 +727,9 @@ zero
 ```
 
 The words compile-time code can use (lists, maps, strings, tokens, the parser, the
-dictionary, rewrites, language packs, events, ...) are listed by `--docs`. See
+dictionary, rewrites, language packs, events, ...) are listed by the Python
+compiler's explorer (`python3 main.py --docs`, `--docs-html`); `stdlib/meta.sl` has
+higher-level helpers built on them. See
 [tutorials/macros.md](tutorials/macros.md) and [tutorials/ct_dsl.md](tutorials/ct_dsl.md).
 
 ## Modules and directives
@@ -833,7 +843,7 @@ end
 ## Calling convention
 
 A word is called with `call` and returns with `ret`; the return address is on the
-native stack. Its arguments are the cells on top of the data stack, and it leaves
+native stack (a call in tail position may be a jump). Its arguments are the cells on top of the data stack, and it leaves
 its results there. Between words:
 
 - `r12` points at the top cell of the data stack; a word changes it by its stack
@@ -848,6 +858,13 @@ its results there. Between words:
   registers (the stack cache) only inside a word, and writes them back before any
   call.
 
+At `-O3` a word whose effect is known (its effect comment, or the one shape its code
+bears out) and that keeps to its own cells also gets a register body: other `-O3`
+code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and the
+results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
+entry, which everything else calls, follows the rules above and moves the cells in
+and out. `--ir-report` says which words have one.
+
 ### What an `:asm` body may use
 
 An `:asm` body may change `rax`, `rbx`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`,
@@ -856,12 +873,13 @@ own `:asm` words do). It must leave `r12` pointing at its results, keep `r13`,
 `rbp` and `rsp` as described above (push and pop on `rsp` in pairs; save `rbp` if it
 uses it), and leave the direction flag clear. The body is followed by a `ret`.
 
-A small body (up to 8 instructions, without labels and without `rsp`) is inlined
-into its callers at `-O0`, `-O1` and `-O2`, and called under `--fast-build` and
-`--no-auto-inline`, so it must work both ways. When it is inlined, its `ret` lines
-are left out: a `ret` anywhere but at the end of a small body behaves differently
-inlined and called. To call C from an `:asm` body, align `rsp` to 16 bytes first,
-as the SysV ABI requires.
+A small body (up to 8 lines besides a final `ret`, without labels and without
+`rsp`) is inlined into its callers at every level from `-O0` to `-O3`, and called
+under `--fast-build` and `--no-auto-inline`, so it must work both ways. A body with
+code after a `ret` is never inlined, and a `ret` at its end is left out when it is.
+At `-O3` an `:asm` word that keeps to its own cells may be read as code on registers
+and put in place, or called with only the registers it names taken as changed. To
+call C from an `:asm` body, align `rsp` to 16 bytes first, as the SysV ABI requires.
 
 ### C functions
 
@@ -873,8 +891,8 @@ program's stacks and restores them.
 ## Core runtime words
 
 These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
-`import stdlib.sl` brings in. `--docs` lists them and the rest of the stdlib
-(strings, files, formatting, hash maps, JSON, async, ...), each with its comment.
+`import stdlib.sl` brings in. `l2c --docs` lists them and the rest of the stdlib
+(see [Standard library modules](#standard-library-modules)), each with its comment.
 
 ### Stack
 
@@ -894,7 +912,7 @@ These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
 | `2over` | `[*, a, b, c \| d] -> [*, a, b, c, d, a \| b]` |
 | `3dup`, `4dup` | copy the top three, four cells |
 | `pick` | `[* \| n] -> [* \| x]`: the cell n below the top (`0 pick` is `dup`) |
-| `depth` | `[*] -> [* \| n]`: the number of cells on the data stack |
+| `depth` | `[*] -> [* \| n]`: the number of cells on the data stack (below 0 after the stack underflowed) |
 
 ### Return stack
 
@@ -944,14 +962,18 @@ These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
 | `free` | `[*, addr \| size] -> [*]` (`munmap`) |
 | `realloc` | `[*, addr, old_len \| new_len] -> [* \| new_addr]` |
 | `memcpy` | `[*, dst, src \| len] -> [*, dst \| len]`: the regions must not overlap |
-| `memmove` | `[*, dst, src \| len] -> [*]` |
+| `memmove` | `[*, dst, src \| len] -> [*]`: the regions may overlap |
 | `memcmp` | `[*, a, b \| len] -> [* \| n]`: 0 when equal, else the difference of the first differing bytes (unsigned) |
 | `memeq` | `[*, a, b \| len] -> [* \| flag]` |
-| `memset` | `[*, addr, len \| byte] -> [*]` |
+| `memset` | `[*, addr, len \| byte] -> [*]` (also `memset_bytes`) |
 | `memzero` | `[*, addr \| len] -> [*]` |
 | `mmap` | `[*, addr, len, prot, flags, fd \| offset] -> [* \| result]` |
 | `munmap` | `[*, addr \| len] -> [* \| result]` |
-| `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss` (`rand` keeps its state in the first cell) |
+| `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss`; the stdlib uses its cells at offsets 0 (async.sl's scheduler), 8 (`rand`'s state), 48 (debug.sl's `catch_runtime_error`) and 56 (gen.sl's running generator), and 16 to 40 are free |
+
+A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
+regions of that length as equal. `mmap` and `munmap` give a negative errno on
+failure.
 
 ### System and control
 
@@ -965,8 +987,10 @@ These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
 | `argv` | `[*] -> [* \| ptr]`: the array of C strings |
 | `argv@` | `[* \| n] -> [* \| ptr]`: argument n, a C string (0 is the program's name) |
 | `envp` | `[*] -> [* \| ptr]`: the environment, an array of `NAME=value` C strings |
+| `get_addr` | `[*] -> [* \| addr]`: the address of the instruction after it (a later `jmp` to it goes back there) |
 | `time` | `[*] -> [* \| seconds]`: since the epoch |
-| `rand` | `[*] -> [* \| n]`: 0 to 32767, seeded from the clock (`stdlib/rand.sl` has better generators) |
+| `rand` | `[*] -> [* \| n]`: 0 to 32767, from a linear congruential generator seeded from the clock (`stdlib/rand.sl` has better generators) |
+| `srand` | `[* \| seed] -> [*]`: sets `rand`'s state, so the same seed gives the same numbers (0: the next `rand` seeds it from the clock) |
 
 ```l2
 import stdlib.sl
@@ -993,8 +1017,12 @@ hi
 | `cr` | `[*] -> [*]`: a newline |
 | `ewrite_buf`, `eputs`, `ecr` | the same on stderr |
 | `die` | `[*, addr \| len] -> [*]`: `error: ` and the message on stderr, exit status 1 |
-| `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read, or a negative errno |
-| `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end |
+| `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read (0 at the end), or a negative errno |
+| `input` | `[*, buf \| len] -> [* \| n]`: `read` from stdin |
+| `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
+| `read_file`, `write_file` | `[*, path, path_len, buf \| len] -> [* \| n]`: the whole file into or from the buffer; the path must be NUL-terminated |
+| `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
+| `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
 | `u>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `u>str` |
 
 The output words write with a system call each time; there is no buffer to flush.
@@ -1006,14 +1034,74 @@ The output words write with a system call each time; there is no buffer to flush
 |---|---|
 | `strlen` | `[* \| addr] -> [* \| len]`: the length of a NUL-terminated string |
 | `streq` | `[*, a, alen, b \| blen] -> [* \| flag]` |
-| `strcmp` | `[*, a, alen, b \| blen] -> [* \| n]`: negative, 0 or positive |
+| `strcmp` | `[*, a, alen, b \| blen] -> [* \| n]`: negative, 0 or positive, comparing unsigned bytes; a string sorts before a longer one it begins |
 | `startswith`, `endswith` | `[*, a, alen, b \| blen] -> [* \| flag]` |
-| `indexof` | `[*, addr, len \| char] -> [* \| index]`: -1 when absent |
-| `trim`, `ltrim`, `rtrim` | `[*, addr \| len] -> [*, addr \| len]`: without the white space |
-| `toint` | `[*, addr \| len] -> [* \| n]` |
-| `toint?` | `[*, addr \| len] -> [*, n \| ok]`: 0 0 for anything but an optional `-` and digits |
-| `tostr` | `[* \| n] -> [*, addr \| len]`: allocated, free it with `free` |
+| `find`, `rfind` | `[*, a, alen, b \| blen] -> [* \| index]`: where `b` first (last) occurs in `a`, or -1; an empty `b` occurs at 0 (`rfind`: at the end) |
+| `contains` | `[*, a, alen, b \| blen] -> [* \| flag]`: `find 0 >=` |
+| `indexof` | `[*, addr, len \| char] -> [* \| index]`: the first byte equal to `char`, -1 when absent |
+| `is_space?` | `[* \| byte] -> [* \| flag]`: space, tab, newline, vertical tab, form feed, carriage return |
+| `trim`, `ltrim`, `rtrim` | `[*, addr \| len] -> [*, addr \| len]`: without the white space at both ends, the start, the end |
+| `toint?` | `[*, addr \| len] -> [*, n \| ok]`: an optional `-` and one or more decimal digits, within the signed 64-bit range; anything else is `0 0` |
+| `toint` | `[*, addr \| len] -> [* \| n]`: `toint? drop`, so 0 for a string that is not a number |
+| `tostr` | `[* \| n] -> [*, addr \| len]`: the decimal digits, `-` first for a negative number, in memory from `alloc`: free it with `free` |
 | `strdup` | `[*, addr \| len] -> [*, addr, len, copy \| len]` |
-| `strconcat` | `[*, a, alen, b \| blen] -> [*, addr \| len]`: allocated |
+| `strconcat` | `[*, a, alen, b \| blen] -> [*, addr \| len]`: a new string, from `alloc` |
+| `format` | `[*, args ..., fmt \| fmt_len] -> [*, addr \| len]`: `fmt` with each `%i` and `%s` replaced by an argument, the one nearest the format first; a new string, from `alloc` (the format itself when it has no placeholder) |
 
-`stdlib/str.sl` has many more (split, join, replace, parse_int, UTF-8, ...).
+```l2
+import stdlib.sl
+
+word main
+  "hello world" "o" find puti cr         # 4
+  "hello world" "o" rfind puti cr        # 7
+  "hello world" "xyz" contains puti cr   # 0
+  "-42" toint puti cr
+  "4x2" toint puti cr                    # 0: not a number
+  "4x2" toint? puti cr drop              # ok is 0
+  -42 tostr 2dup puts free
+  "  pad  " trim write_buf "|" puts
+  "bar" 12 "foo" "%s: %i and %s" format 2dup puts free
+  0
+end
+```
+
+```output
+4
+7
+0
+-42
+0
+0
+-42
+pad|
+foo: 12 and bar
+```
+
+`stdlib/str.sl` has many more (`split`, `join`, `replace`, `parse_int` with `0x`,
+`0b` and `0o` prefixes, `parse_base`, `int>hex`, case conversion, UTF-8, string
+lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`, `sprintf`)
+with flags, widths and precisions.
+
+## Standard library modules
+
+The other modules are imported by name (`import json.sl`); each imports what it
+needs. Each module's header comment shows its use, and each word has its stack
+effect comment.
+
+| Module | What it has |
+|---|---|
+| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities and string lists; a growable string buffer; printf-style formatting |
+| `float.sl`, `math.sl` | doubles (`f+`, `f<`, `int>float`, `fputln`, ...); integer powers, gcd, square roots, saturating and checked arithmetic, bit counts |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); growable arrays of cells |
+| `hashmap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps, sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
+| `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator |
+| `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories; buffered reads and writes; the environment, child processes and signals; clocks, sleeping and calendar dates |
+| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6; a DNS resolver; TLS through OpenSSL |
+| `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O; generators; OS threads, mutexes, condition variables, semaphores and atomics |
+| `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing; regular expressions in Python's `re` syntax, on bytes; FNV-1a, CRC-32, SHA-1, SHA-256, SipHash; xorshift64* and PCG32 generators |
+| `term.sl`, `termios.sl` | ANSI terminal sequences; raw terminal input and `isatty` |
+| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options; unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids; words run when a function ends |
+| `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
+| `linux.sl` | the system call numbers and constants, and a macro for each call (`syscall.read`, ...) |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

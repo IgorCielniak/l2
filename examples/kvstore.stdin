@@ -1,0 +1,24 @@
+set name Ada Lovelace
+set lang L2
+set year 1843
+set city London
+get name
+list
+set year 1842
+get year
+del city
+del city
+get city
+count
+save
+clear
+count
+get lang
+load
+list
+set note value with = inside
+save
+clear
+load
+get note
+frobnicate now

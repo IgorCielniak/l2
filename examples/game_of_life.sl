@@ -40,11 +40,13 @@ word get_cell
     end
 end
 
-#frame_sleep [*] -> [*]
+#quick? [*] -> [* | flag]
 # With an argument (`game_of_life quick`: what the test suite runs) a few
 # generations without the pause between them.
 word quick? argc 1 > end
 
+#frame_sleep [*] -> [*]
+# The pause between two generations (none when quick?).
 word frame_sleep
     quick? if else FRAME_DELAY_NS sleep_ns end
 end

@@ -5,7 +5,7 @@ It takes its arguments from the tokens after its name, builds code out of them,
 and `emit`s it; the emitted code takes the place of the macro call. This tutorial
 builds up from a one-line macro to macros that loop over their input and define
 words. The [language reference](../reference.md#quotations-and-macros) has the
-rules in short; `python3 main.py --docs` lists every compile-time word used here.
+rules in short; `build/l2c --docs` lists every compile-time word used here.
 
 ## A first macro
 
@@ -33,7 +33,7 @@ call. So `sq 9` becomes `9 9 *`.
 The compiler can show you each expansion while it compiles:
 
 ```bash
-python3 main.py square.sl --macro-preview --no-artifact
+build/l2c square.sl --macro-preview --no-artifact
 ```
 
 ```text
@@ -41,8 +41,8 @@ python3 main.py square.sl --macro-preview --no-artifact
   expand: 9 9 *
 ```
 
-(`main.py` serves an unchanged file from its build cache, and then there is no
-preview to print; add `--no-cache` to see it again. `l2c` prints it every time.)
+The stdlib's own macros (`syscall.read`, `FD_STDIN`, ...) are listed before it,
+each with its place in the stdlib's files.
 
 ## Arguments are tokens, taken as written
 
@@ -143,6 +143,57 @@ end
 0
 42
 ```
+
+## Code as text
+
+A macro sees its arguments as tokens, so it can turn them into text as well as
+into code. `show` prints an expression next to its value, which is handy while
+debugging:
+
+```l2
+import stdlib.sl
+
+# syntax>text [* | syntax] -> [* | text]: its tokens' texts, joined by spaces
+word syntax>text
+  syntax>list list-new swap                # texts tokens
+  begin
+    dup list-empty? if drop break end
+    list-pop-front drop token-lexeme       # texts tokens' text
+    rot swap list-append swap              # texts' tokens'
+  again
+  " " string-join
+end
+compile-only
+
+# show `EXPR`: prints "EXPR = " and the value EXPR leaves
+macro show (expr)
+  $expr 0 syntax-get                       # a token of the call, to place the new one at
+  "\"" $expr syntax>text string-append " = \"" string-append
+  token-with-lexeme                        # a string literal token: "2 3 + = "
+  `$( ) write_buf $expr puti cr` emit
+;
+
+word main
+  show `2 3 +`
+  show `10 3 /`
+  show `7 dup *`
+  0
+end
+```
+
+```output
+2 3 + = 5
+10 3 / = 3
+7 dup * = 49
+```
+
+- `syntax>list` turns the quotation into a list of tokens, and `token-lexeme` gives
+  each one's text; `string-join` puts them together.
+- The text becomes a string literal: a token whose text is the literal, quotes
+  included. `token-with-lexeme` makes it from a token of the call, so it has that
+  token's source position. A string spliced with `$( )` would not do here: a
+  string is spliced as a single word, and this one has spaces.
+- `$expr` is spliced twice, once into the text and once as code.
 
 ## Optional syntax with `match`
 
@@ -268,8 +319,40 @@ end
 ```
 
 Macros are not hygienic: a name a macro introduces can clash with yours.
-`"tmp" gensym` gives a fresh name (`tmp_1`, `tmp_2`, ...) for helpers a macro
-defines.
+`"tmp" gensym` gives a fresh name for helpers a macro defines: the prefix, `_` and
+a number counting up in the compile (`tmp_1`, `tmp_2`, ...), skipping names that
+are already defined. Here each counter gets a variable no one else can name:
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+# counter NAME: defines NAME, which gives 1, 2, 3, ... on each call
+macro counter (name)
+  "count" gensym                           # count_1, count_2, ...
+  dup
+  `global $( )
+   word $name $( ) dup @ 1 + dup rot swap ! end` emit
+;
+
+counter next-id
+counter next-ticket
+
+word main
+  next-id puti cr                          # 1
+  next-id puti cr                          # 2
+  next-ticket puti cr                      # 1: a variable of its own
+  0
+end
+```
+
+```output
+1
+2
+1
+```
+
+A quotation may span lines, and one `emit` may hold several definitions.
 
 A macro can define another macro. Quotations do not nest, so the inner macro's
 quotation is written with escapes, `` \` `` for its backticks and `\$x` for its own
@@ -337,4 +420,25 @@ end
   (256 nested expansions by default) or `--max-expansions` (a million in a compile).
 - `ct-parser-error` stops the compile with your message, at the macro's input.
 
-The next step is a whole language extension: see [ct_dsl.md](ct_dsl.md).
+## Common mistakes
+
+- Writing the argument before the macro (`9 sq`): the macro takes the token after
+  it, whatever that is.
+- Forgetting `emit`: the body builds the quotation and drops it, the call expands
+  to nothing, and the code after it is short of a value (the stack checker warns,
+  for example `'puti' needs 1 value, but only 0 on the stack`).
+- Using a macro before its definition: the call is read as an unknown word.
+  Macros, unlike words, must come first in the file.
+- Expecting an argument to be evaluated: `sq 2 3 +` squares the token `2`. Quote
+  the expression to pass it whole.
+- A macro whose helper names clash with the program's words: name them with
+  `gensym`.
+- A macro where a word would do: a macro is needed when the code depends on the
+  tokens written (their text, their count, names to define). For anything that
+  only computes with values, a word is simpler and is checked like any other.
+
+## Next steps
+
+The next step is a whole language extension: see [ct_dsl.md](ct_dsl.md). The
+[testing tutorial](testing.md) shows `stdlib/test.sl`, whose `test` and `property`
+declarations are compile-time code of this kind.

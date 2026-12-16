@@ -1,0 +1,4 @@
+{
+  "description": "a compile-time DSL: `machine NAME ... end` descriptions read by an immediate word, their transition tables computed while compiling and written to the data section, and the runtime words emitted from quotations",
+  "run_example": true
+}

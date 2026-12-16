@@ -1,0 +1,4 @@
+{
+  "description": "a key-value store: a sortedmap.sl skip list with string keys ordered by a comparison word, saved to and loaded from a file in a directory it makes under /tmp (fs.sl), driven by commands on stdin",
+  "run_example": true
+}

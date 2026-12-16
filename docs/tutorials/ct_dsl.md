@@ -25,7 +25,8 @@ end
 its own syntax from the source, checks it, and emits an ordinary `word`
 definition. This tutorial uses it as the worked example of such a DSL and then
 builds a small one from the same pieces. It assumes you have read
-[macros.md](macros.md); the words it uses are documented by `python3 main.py --docs`.
+[macros.md](macros.md); the words it uses are documented by `build/l2c --docs` (a
+searchable explorer; `--docs-html PATH` writes them as one page).
 
 ## The language `fn` adds
 
@@ -144,8 +145,9 @@ compile-only
 Two parser words do larger steps. `"{" ct-parser-expected` looks at the next token
 without consuming it (pushing it and 1 when it is `{`, nil and 0 otherwise), and
 after the `{` is consumed, `"{" "}" ct-parser-collect-balanced` returns the list of
-tokens up to the matching `}` (nested pairs included) and consumes the `}`. That is
-how `fn-collect-body` gets the body in one piece.
+tokens up to the matching `}` (nested pairs included) and a flag, 0 when the input
+ran out first, and consumes the `}`. That is how `fn-collect-body` gets the body in
+one piece.
 
 ### Errors that point at the source
 
@@ -199,10 +201,10 @@ compile-time data structures a DSL works with.
 The generated word moves its parameters to the return stack (one `>r` each) and
 reads a parameter or local with `N rpick`; a `let` or an assignment pushes one
 more `>r`, and the word ends with one `rdrop` per cell it moved. `--emit-ir` shows
-the result:
+the result (it prints every definition of the program, `fn.sl`'s own among them):
 
 ```bash
-python3 main.py hyp2.sl --emit-ir
+build/l2c hyp2.sl --emit-ir
 ```
 
 ```text
@@ -312,8 +314,142 @@ Step by step:
 
 `--preview` prints `main` as the compiler sees it after `check` ran, and
 `--ct-break NAME` prints the stack each time compile-time code runs NAME (`check`
-itself, or a built-in word such as `list>syntax`); for an unchanged file the
-build cache skips the compile, and the report with it, unless `--no-cache` is
-given. Code that runs at
-compile time is checked for stack effects too, counting values instead of cells (a
-string is one value there).
+itself, or a built-in word such as `list>syntax`). l2c and l2s compile the file
+again for both every time, rather than serving it from the build cache. Code that runs at compile
+time is checked for stack effects too, counting values instead of cells (a string
+is one value there).
+
+## A DSL that defines words
+
+`check` emits code into the word it is used in. A DSL used at the top level can
+emit whole definitions instead. `bitset SET NAME ... end` gives each name a bit of
+its own, as C programs do with `#define`s or an `enum` of powers of two, and
+defines a word that prints which bits a value has:
+
+```l2
+import stdlib.sl
+
+# bitset-consts [*, set | names] -> [*, set | names]
+# const SET.NAME BIT for each name, the bits 1, 2, 4, ...
+word bitset-consts
+  1 0 while dup 3 pick list-length < do         # set names bit i
+    over                                        # set names bit i bit
+    4 pick "." string-append
+    4 pick 3 pick list-get string-append        # set names bit i bit "SET.NAME"
+    `const $( ) $( )` emit
+    1 + swap 2 * swap
+  end
+  2drop
+end
+compile-only
+
+# bitset-show [*, set | names] -> [*, set | names]
+# word SET.show: prints "SET:", then " NAME" for each bit the value has
+word bitset-show
+  over ".show" string-append `word $( )` emit
+  "\"" 2 pick string-append ":\"" string-append `$( ) write_buf` emit
+  1 0 while dup 3 pick list-length < do         # set names bit i
+    "\"" 3 pick 2 pick list-get string-append "\"" string-append
+    2 pick                                      # set names bit i "NAME" bit
+    `dup $( ) band if " " write_buf $( ) write_buf end` emit
+    1 + swap 2 * swap
+  end
+  2drop
+  `drop cr end` emit
+end
+compile-only
+
+# bitset SET NAME ... end
+word bitset
+  ct-parser-eof? if "bitset: missing the set's name" ct-parser-error end
+  ct-parser-consume token-lexeme                # set
+  list-new                                      # set names
+  begin
+    ct-parser-eof? if "bitset: missing end" ct-parser-error end
+    ct-parser-consume                           # set names tok
+    dup token-lexeme "end" string-equal? if drop break end
+    over over token-lexeme list-contains? if    # a name given twice
+      "bitset: this name is already in the set" swap
+      dup token-line swap token-column ct-parser-error-at
+    end
+    token-lexeme list-append
+  again
+  bitset-consts bitset-show 2drop
+end
+immediate compile-only
+
+bitset perm read write exec end
+
+word main
+  perm.read perm.exec bor               # 1 4 bor
+  dup puti cr
+  perm.show
+  perm.write perm.show
+  0 perm.show
+  0
+end
+```
+
+```output
+5
+perm: read exec
+perm: write
+perm:
+```
+
+How it is put together:
+
+1. `bitset` is the only immediate word. It reads the input (the set's name, then
+   names up to `end`) and leaves the set's name and a list of names on the
+   compile-time stack; the two helpers emit from them. Helpers that are only
+   `compile-only` are ordinary words of compile-time code: they run when called,
+   not when the parser meets them.
+2. Each `emit` adds to the source read after the `bitset ... end` line, in order:
+   `bitset-consts` emits `const perm.read 1`, `const perm.write 2`,
+   `const perm.exec 4`; `bitset-show` emits `word perm.show`, its body piece by
+   piece, and the `end`. A definition may be emitted in as many pieces as you
+   like; only the text as a whole has to be L2.
+3. A name made of several parts is built as a string (`string-append`) and spliced
+   with `$( )`, which makes a string one word. That is also how the generated code
+   gets string literals: the string `"read"`, quotes included, spliced as a word,
+   is read as the literal `"read"`. A spliced string must be a single word, so
+   `" "` is written in the quotation itself.
+4. A duplicate name is reported at the token that repeats it:
+
+   ```text
+   error[ct-parser-error-raised]: bitset: this name is already in the set
+     --> perms.sl:52:24
+      |
+   52 | bitset perm read write read end
+      |                        ^^^^
+   ```
+
+   `ct-parser-error-at` takes the message, a line and a column; the token gives
+   the last two. Checking the input in the DSL, rather than letting the emitted
+   code fail (here: `perm.read` defined twice), puts the error where the user can
+   fix it.
+
+`--preview` shows the definitions as they were emitted.
+
+## Common mistakes
+
+- Forgetting `immediate`: the parser does not run the word when it reads it, but
+  reads its input as ordinary tokens. Here that ends in `unexpected 'end'` at the
+  `end` of `bitset perm read write exec end`; in a word's body, the call is
+  reported as `emission-compile-only-word`.
+- Reading past the end of the input: check `ct-parser-eof?` before each
+  `ct-parser-consume`, or the DSL fails with a compile-time error far from the
+  user's mistake.
+- Forgetting that `$( )` takes the top of the stack first: push the values in the
+  reverse of the order the quotation uses them.
+- Splicing a string with spaces (`"a b"`) is an error (`syntax-splice-invalid`);
+  make it a token with `token-with-lexeme`, or write the spaces in the quotation.
+- Leaving values on the compile-time stack: nothing reports them, and the next
+  word that reads the stack gets them.
+
+## Next steps
+
+- [macros.md](macros.md) for macros, `match` patterns and quotations.
+- `libs/fn.sl` and `stdlib/meta.sl` for larger compile-time code to read.
+- The README's "Rewrites and Token Hooks" section for changing how the parser reads
+  tokens.

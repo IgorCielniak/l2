@@ -800,10 +800,14 @@ _register_codes("internal_error", "internal", (
 # errors by --Werror keep their code and use category promoted_warning.
 _LINT_CODES = ("warning-self-recursion", "warning-unreachable", "warning-idiom", "warning-typed-effects",
                "warning-exit-code", "warning-main-effect", "warning-unused", "warning-unused-import")
+# The stack checkers' warnings (stderr notices, codes in JSON and SARIF).
+_CHECK_CODES = ("warning-stack-effect", "warning-stack-check", "warning-extern-type-check",
+                "warning-return-stack")
 _WARNING_CODES = frozenset({
     "match-duplicate-pattern", "ct-warning-raised", "ct-note-raised", "warning-redefine", *_LINT_CODES,
+    *_CHECK_CODES,
 })
-_register_codes("promoted_warning", "warning", ("warning-redefine", *_LINT_CODES))
+_register_codes("promoted_warning", "warning", ("warning-redefine", *_LINT_CODES, *_CHECK_CODES))
 
 _DIAGNOSTIC_HELP.update({
     "parser-unexpected-eof": ("the parser reached end-of-file before closing the current construct",
@@ -955,6 +959,16 @@ _DIAGNOSTIC_EXPLAIN: Dict[str, str] = {
                       "it and its name appears nowhere else in those files.",
     "warning-unused-import": "No word, macro or constant defined by an imported file (or the files it imports) is "
                              "named in the file that imports it (-W unused-import).",
+    "warning-stack-effect": "The stack-effect check: a word's paths leave different depths, its net effect is "
+                            "not what its `[...] -> [...]` comment (or declared effect) says, or it reaches deeper "
+                            "than the inputs it lists. --no-stack-check turns the check off.",
+    "warning-stack-check": "A call takes more values than the calling word has on its stack at that point "
+                           "(main starts empty, a word with an effect comment with its inputs), or a word with "
+                           "a declared effect leaves another number of values. --no-stack-check turns it off.",
+    "warning-extern-type-check": "A call of an extern C function has fewer values on the stack than the "
+                                 "function's arguments. --no-extern-type-check turns it off.",
+    "warning-return-stack": "--check-rstack's static check: a word's paths leave the return stack unbalanced "
+                            "(a >r without its r>).",
     "emission-unknown-word": "A definition that is compiled into the program uses a word that is not defined. A "
                              "close name is suggested when there is one. Words are resolved when a definition is "
                              "emitted, so a forward reference to a word defined later works.",
@@ -2612,6 +2626,7 @@ _LINT_EXIT_WORDS = frozenset({"exit", "die", "abort", "abort_msg"})
 _LINT_NOOP_PAIRS = frozenset({("dup", "drop"), ("swap", "swap")})
 
 _STACK_EFFECT_RE = re.compile(r'\[([^\]]*)\]\s*->\s*\[([^\]]*)\]')
+_STACK_EFFECT_ALT_RE = re.compile(r'\s*\|\|\s*\[([^\]]*)\]')
 _STACK_EFFECT_MODIFIER_LINE_RE = re.compile(r'^\s*(?:(?:inline|preserve|runtime|priority\s+-?\d+)\s*)+$')
 
 def _parse_stack_effect_comment_full(
@@ -2636,7 +2651,17 @@ def _parse_stack_effect_comment_full(
             if item.strip() and item.strip() != '*'
         )
 
-    return count_items(match.group(1)), count_items(match.group(2))
+    outputs = count_items(match.group(2))
+    # `[...] -> [a | 1] || [* | 0]`: alternatives leaving different numbers
+    # of values make the outputs vary.
+    rest = match.string[match.end():]
+    alternative = _STACK_EFFECT_ALT_RE.match(rest)
+    while alternative is not None:
+        if count_items(alternative.group(1)) != outputs:
+            outputs = None
+        rest = rest[alternative.end():]
+        alternative = _STACK_EFFECT_ALT_RE.match(rest)
+    return count_items(match.group(1)), outputs
 
 
 def _stack_effect_top_tags(source: str, word_token_start: int) -> Tuple[str, str]:
@@ -3476,15 +3501,45 @@ _LEADING_ZERO_INT_RE = re.compile(r"[+-]?0+[1-9][0-9_]*")
 _COMPILE_NOTICES = [0]
 
 
-def _notice(stream: Any, text: str) -> None:
+# --Werror for the checkers' notices (those with a code), and how many it
+# made errors: such a compile fails.
+_NOTICE_WERROR = [False]
+_NOTICE_ERRORS = [0]
+
+
+def _notice(stream: Any, text: str, code: str = "", loc: Optional["SourceLocation"] = None) -> None:
+    """A notice on stderr; one of the checkers' (with a code, at a place in
+    the source) is an error under --Werror, and a record of its own in
+    --diagnostics-format json/sarif."""
     _COMPILE_NOTICES[0] += 1
+    severity = "warning"
+    if code and _NOTICE_WERROR[0]:
+        _NOTICE_ERRORS[0] += 1
+        severity = "error"
+        text = text.replace("warning: ", "error: ", 1)
     if _DIAGNOSTICS_FORMAT[0] != "text":
         line = text.rstrip("\n")
+        if code:
+            message = line.split(f"{severity}: ", 1)[-1]
+            path = str(loc.path) if loc is not None and loc.line > 0 else None
+            _emit_diagnostic_record(_diagnostic_record(severity, code, message, path,
+                                                       loc.line if path else 0, loc.column + 1 if path else 0,
+                                                       1 if path else 0, (), ()))
+            return
         for prefix, severity in (("warning: ", "warning"), ("[warn] ", "warning"), ("[note] ", "note")):
             if line.startswith(prefix):
                 _emit_diagnostic_record(_diagnostic_record(severity, "", line[len(prefix):], None, 0, 0, 0, (), ()))
                 return
     stream.write(text)
+
+
+def _body_location(definition: Any) -> Optional["SourceLocation"]:
+    """Where a definition is in the source: its first op that has a place."""
+    for node in getattr(definition, "body", None) or ():
+        loc = getattr(node, "loc", None)
+        if loc is not None and getattr(loc, "line", 0) > 0:
+            return loc
+    return None
 
 
 _INT64_MIN = -(1 << 63)
@@ -10544,6 +10599,37 @@ class CompileTimeVM:
         pending_labels: List[str] = []
         # The alignment an `align N` / `alignb N` line asks of the data after it.
         align = 0
+        # The labels of the data being laid out, its alignment and bytes:
+        # data lines with no label continue it, as the assembler lays them
+        # out.
+        block: Optional[Tuple[List[str], int, bytearray]] = None
+
+        def flush() -> None:
+            nonlocal block
+            if block is None:
+                return
+            names, block_align, data = block
+            block = None
+            addr = self.memory.allocate(len(data) if data else 1, block_align)
+            if data:
+                ctypes.memmove(addr, bytes(data), len(data))
+            for name in names:
+                self._bss_symbols[name] = addr
+
+        def directive_bytes(directive: str, operands: str, repeat_count: int) -> Optional[bytes]:
+            unit = unit_sizes.get(directive)
+            if unit is None:
+                return None
+            if directive.startswith("res"):
+                count_parts = self._split_data_operands(operands)
+                count_token = count_parts[0] if count_parts else "1"
+                parsed_count = self._parse_data_scalar(count_token)
+                count = int(parsed_count) if parsed_count is not None else 1
+                return bytes(unit * max(0, max(0, count) * max(0, repeat_count)))
+            values = self._parse_data_values(unit, operands) * max(0, repeat_count)
+            mask = (1 << (unit * 8)) - 1
+            return b"".join((int(value) & mask).to_bytes(unit, byteorder="little", signed=False)
+                            for value in values)
 
         for raw_line in data_lines:
             line = raw_line.split(";", 1)[0].strip()
@@ -10551,6 +10637,7 @@ class CompileTimeVM:
                 continue
             align_parts = line.split()
             if align_parts[0].lower() in ("align", "alignb") and len(align_parts) >= 2:
+                flush()
                 parsed_align = self._parse_data_scalar(align_parts[1])
                 align = int(parsed_align) if parsed_align is not None else 0
                 if align < 2 or align & (align - 1):
@@ -10558,15 +10645,14 @@ class CompileTimeVM:
                 continue
 
             labels, remainder = self._consume_data_labels(line)
+            if labels:
+                flush()
             for label_name in labels:
                 if label_name not in pending_labels:
                     pending_labels.append(label_name)
             if not remainder:
                 continue
             line_align, align = align, 0
-
-            if not pending_labels:
-                continue
 
             parts = remainder.split(None, 1)
             directive = parts[0].lower()
@@ -10585,6 +10671,16 @@ class CompileTimeVM:
                 directive = time_parts[1].lower()
                 operands = time_parts[2].strip() if len(time_parts) >= 3 else ""
 
+            if not pending_labels:
+                # A data line with no label continues the data before it.
+                if block is not None:
+                    more = directive_bytes(directive, operands, repeat_count)
+                    if more is not None:
+                        block[2].extend(more)
+                    else:
+                        flush()
+                continue
+
             target_labels = [name for name in pending_labels if name not in self._bss_symbols]
             pending_labels = []
             if not target_labels:
@@ -10599,57 +10695,16 @@ class CompileTimeVM:
                     self._bss_symbols[name] = value
                 continue
 
-            unit = unit_sizes.get(directive)
-            if unit is None:
+            data = directive_bytes(directive, operands, repeat_count)
+            if data is None:
                 # Unknown declaration style: still provide stable address labels
                 # so [rel label] references can be resolved by the JIT.
                 addr = self.memory.allocate(8)
                 for name in target_labels:
                     self._bss_symbols[name] = addr
                 continue
-
-            values: List[int]
-            if directive.startswith("res"):
-                count_parts = self._split_data_operands(operands)
-                count_token = count_parts[0] if count_parts else "1"
-                parsed_count = self._parse_data_scalar(count_token)
-                count = int(parsed_count) if parsed_count is not None else 1
-                if count < 0:
-                    count = 0
-                total = max(0, count * max(0, repeat_count))
-                # (zero-filled: nothing to write)
-                addr = self.memory.allocate(unit * total if total > 0 else unit, line_align)
-                for name in target_labels:
-                    self._bss_symbols[name] = addr
-                continue
-            else:
-                base_values = self._parse_data_values(unit, operands)
-                rep = max(0, repeat_count)
-                values = base_values * rep if rep > 0 else []
-
-            byte_count = unit * len(values)
-            addr = self.memory.allocate(byte_count if byte_count > 0 else unit, line_align)
-            for name in target_labels:
-                self._bss_symbols[name] = addr
-
-            if unit == 1:
-                for idx, value in enumerate(values):
-                    ctypes.c_uint8.from_address(addr + idx).value = int(value) & 0xFF
-            elif unit == 2:
-                for idx, value in enumerate(values):
-                    ctypes.c_uint16.from_address(addr + idx * 2).value = int(value) & 0xFFFF
-            elif unit == 4:
-                for idx, value in enumerate(values):
-                    ctypes.c_uint32.from_address(addr + idx * 4).value = int(value) & 0xFFFFFFFF
-            elif unit == 8:
-                for idx, value in enumerate(values):
-                    ctypes.c_int64.from_address(addr + idx * 8).value = _to_i64(int(value))
-            else:
-                mask = (1 << (unit * 8)) - 1
-                for idx, value in enumerate(values):
-                    raw = int(value) & mask
-                    blob = raw.to_bytes(unit, byteorder="little", signed=False)
-                    ctypes.memmove(addr + idx * unit, blob, unit)
+            block = (target_labels, line_align, bytearray(data))
+        flush()
 
         if pending_labels:
             unresolved = [name for name in pending_labels if name not in self._bss_symbols]
@@ -17751,7 +17806,7 @@ class Assembler:
         the tracking."""
         ct_table = _ct_intrinsic_effects()
         lookup = self.dictionary.lookup
-        issues: List[str] = []
+        issues: List[Tuple[str, Any]] = []
 
         def effect_of(name: str) -> Optional[Tuple[int, int]]:
             if name in self._BUILTIN_STACK_EFFECTS:
@@ -17774,7 +17829,7 @@ class Assembler:
                 continue
             depth: Optional[int] = defn.stack_inputs
             list_depths: List[Optional[int]] = []
-            for node in defn.body:
+            for node in getattr(self, "_parsed_bodies", {}).get(id(defn), defn.body):
                 if depth is None:
                     break
                 opc = node._opcode
@@ -17790,15 +17845,16 @@ class Assembler:
                     if effect is None:
                         depth = None
                     elif depth < effect[0]:
-                        issues.append(f"in '{defn.name}': '{node.data}' needs {effect[0]} "
-                                      f"value{'s' if effect[0] != 1 else ''}, but only {depth} on the stack")
+                        issues.append((f"in '{defn.name}': '{node.data}' needs "
+                                       f"{effect[0]} value{'s' if effect[0] != 1 else ''}, but only {depth} on the "
+                                       f"stack", node.loc))
                         depth = None
                     else:
                         depth += effect[1] - effect[0]
                 else:
                     depth = None            # control flow: not followed
-        for issue in issues:
-            _notice(sys.stderr, f"[stack-check] warning: {issue}\n")
+        for issue, loc in issues:
+            _notice(sys.stderr, f"[stack-check] warning: {issue}\n", "warning-stack-check", loc)
 
     def _check_extern_types(self, definitions: Sequence[Union["Definition", "AsmDefinition"]]) -> None:
         def _declared_effect(word: Word) -> Optional[Tuple[int, int]]:
@@ -17860,7 +17916,7 @@ class Assembler:
             # Depths at the open `[` of the list literals being built: the
             # values pushed inside become one list.
             list_depths: List[Optional[int]] = []
-            for node in defn.body:
+            for node in getattr(self, "_parsed_bodies", {}).get(id(defn), defn.body):
                 opc = node._opcode
                 if opc == OP_LIST_BEGIN:
                     list_depths.append(depth)
@@ -17902,11 +17958,11 @@ class Assembler:
                         inputs = word.extern_inputs
                         outputs = word.extern_outputs
                         if _check_extern and known_entry_depth >= 0 and depth < inputs:
-                            extern_issues.append(
+                            extern_issues.append((
                                 f"in '{defn.name}': extern '{name}' expects {inputs} "
                                 f"argument{'s' if inputs != 1 else ''}, but only {depth} "
-                                f"value{'s' if depth != 1 else ''} on the stack"
-                            )
+                                f"value{'s' if depth != 1 else ''} on the stack", node.loc
+                            ))
                         depth = depth - inputs + outputs
                     elif (name in _effects or _declared_effect(word) is not None or name in _inferred
                           or _comment_effect(word) is not None):
@@ -17917,11 +17973,11 @@ class Assembler:
                                               or _comment_effect(word))
                         if known_entry_depth >= 0 and depth < consumed:
                             if _check_stack:
-                                stack_issues.append(
+                                stack_issues.append((
                                     f"in '{defn.name}': '{name}' needs {consumed} "
                                     f"value{'s' if consumed != 1 else ''}, but only {depth} "
-                                    f"on the stack"
-                                )
+                                    f"on the stack", node.loc
+                                ))
                             depth = None
                         else:
                             depth = depth - consumed + produced
@@ -17937,14 +17993,15 @@ class Assembler:
             so = defn.stack_outputs
             if (_check_stack and defn.effect_exact and so is not None and depth is not None
                     and known_entry_depth >= 0 and depth != so):
-                stack_issues.append(
-                    f"'{defn.name}' declares {so} output{'s' if so != 1 else ''} but leaves {depth}"
-                )
+                stack_issues.append((
+                    f"'{defn.name}' declares {so} output{'s' if so != 1 else ''} but leaves {depth}",
+                    _body_location(defn)
+                ))
 
-        for issue in extern_issues:
-            _notice(sys.stderr, f"[extern-type-check] warning: {issue}\n")
-        for issue in stack_issues:
-            _notice(sys.stderr, f"[stack-check] warning: {issue}\n")
+        for issue, loc in extern_issues:
+            _notice(sys.stderr, f"[extern-type-check] warning: {issue}\n", "warning-extern-type-check", loc)
+        for issue, loc in stack_issues:
+            _notice(sys.stderr, f"[stack-check] warning: {issue}\n", "warning-stack-check", loc)
         if _v >= 1 and not extern_issues and not stack_issues:
             print(f"[v1] type-check: no issues found")
 
@@ -18074,13 +18131,17 @@ class Assembler:
                 self._raise_top_level_form_error(stray_forms[0])
 
             if self.enable_rstack_check:
+                by_name = {getattr(d, "name", None): d for d in definitions}
                 for name, note in _rstack_static_problems(definitions, self.dictionary.lookup):
-                    _notice(sys.stderr, f"warning: return stack: word '{name}' {note}\n")
+                    _notice(sys.stderr, f"warning: return stack: word '{name}' {note}\n", "warning-return-stack",
+                            _body_location(by_name.get(name)))
             self._inferred_effects = {}
             if self.enable_stack_check:
                 problems, self._inferred_effects = _data_stack_analysis(definitions, self.dictionary.lookup)
+                by_name = {getattr(d, "name", None): d for d in definitions}
                 for name, note in problems:
-                    _notice(sys.stderr, f"warning: stack effect: word '{name}' {note}\n")
+                    _notice(sys.stderr, f"warning: stack effect: word '{name}' {note}\n", "warning-stack-effect",
+                            _body_location(by_name.get(name)))
 
             _v = self.verbosity
             if _v >= 1:
@@ -18107,6 +18168,11 @@ class Assembler:
                         print(f"[v2] def '{defn.name}': {len(defn.body)} ops, inline={getattr(defn, 'inline', False)}, compile_only={getattr(defn, 'compile_only', False)}")
                     else:
                         print(f"[v2] asm '{defn.name}'")
+
+            # The call-site checks read the definitions as parsed: an
+            # optimization can take a call away (`0 +` leaves no `+` to
+            # underflow) or merge calls into one the source does not have.
+            self._parsed_bodies = {id(d): d.body for d in definitions if isinstance(d, Definition)}
 
             # --- Early DCE: compute reachable set before optimization passes
             # so we skip optimizing definitions that will be eliminated. ---
@@ -20594,6 +20660,33 @@ _WITH_END_BLOCKS = frozenset({"match", "struct", "cstruct", "cunion"})
 _WITH_MACRO_BLOCKS = frozenset({"foreach", "foreachwith"})
 
 
+def _quotation_text_indices(tokens: Sequence["Token"]) -> Set[int]:
+    """The indices of the tokens that are quotation text: the backticks and
+    what is between them, but for the code of each `$( )` in it (whose own
+    quotations are text again)."""
+    out: Set[int] = set()
+    i = 0
+    while i < len(tokens):
+        if tokens[i].lexeme != "`":
+            i += 1
+            continue
+        out.add(i)
+        j = i + 1
+        while j < len(tokens) and tokens[j].lexeme != "`":
+            if _unquote_opens(tokens, j):
+                close = _unquote_close(tokens, j + 1, len(tokens))
+                if close > 0:
+                    out.update((j, j + 1, close))
+                    out.update(k + j + 2 for k in _quotation_text_indices(tokens[j + 2:close]))
+                    j = close + 1
+                    continue
+            out.add(j)
+            j += 1
+        out.add(j)
+        i = j + 1
+    return out
+
+
 def _with_macro_block(parser: "Parser", lexeme: str) -> bool:
     if lexeme not in _WITH_MACRO_BLOCKS:
         return False
@@ -20650,13 +20743,12 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
         tok = parser.next_token()
         if tok.lexeme == "`":
             # A quotation is text: the blocks and names in it are none of
-            # the body's (as l2c's parser reads it).
+            # the body's (as l2c's parser reads it), but for its `$( )` code
+            # (read with the body's code below).
+            close = parser._quotation_end(parser.pos - 1)
             body.append(tok)
-            while not parser._eof():
-                inner_tok = parser.next_token()
-                body.append(inner_tok)
-                if inner_tok.lexeme == "`":
-                    break
+            while parser.pos <= close and not parser._eof():
+                body.append(parser.next_token())
             continue
         if tok.lexeme == "[":
             lists_open.append(tok)
@@ -20781,19 +20873,16 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
     blocks: List[Tuple[str, Tuple[str, ...]]] = []
     chain = _ElseChain()
     lists = 0       # the lists open at the block's top level
+    quoted = _quotation_text_indices(body)
     i = 0
     while i < len(body):
         tok = body[i]
         lex = tok.lexeme
-        if lex == "`":
-            # (a quotation's text, as written)
-            _emit_lex(lex, tok)
+        if i in quoted:
+            # (a quotation's text, as written, the tokens themselves: a word
+            # it defines has its source; its `$( )` code is the body's)
+            emitted_tokens.append(tok)
             i += 1
-            while i < len(body):
-                _emit_lex(body[i].lexeme, body[i])
-                i += 1
-                if body[i - 1].lexeme == "`":
-                    break
             continue
         top_mark = False
         if not blocks:
@@ -34788,6 +34877,7 @@ def _build_warm_stdlib(targets: Optional[Tuple[Path, ...]] = None,
     compiler.parser.enable_unused_rewrite_elimination = True
     compiler.parser._warnings_enabled = set(warnings)
     compiler.parser._werror = werror
+    _NOTICE_WERROR[0] = werror
     if warnings or werror:
         def _dict_warn_cb(name: str, priority: int) -> None:
             compiler.parser._warn(compiler.parser._last_token, "redefine",
@@ -35386,6 +35476,7 @@ def _cli_run(
                                       const="", help=text)
 
     _COMPILE_NOTICES[0] = 0
+    _NOTICE_ERRORS[0] = 0
     # Everything after `--` is the program's own arguments (--run, --dbg,
     # and the argv of main under --script / --ct-run-main).
     argv = list(argv)
@@ -35766,6 +35857,7 @@ def _cli_run(
             compiler.assembler._need_cfg = True
         compiler.parser._warnings_enabled = warnings_set
         compiler.parser._werror = werror
+        _NOTICE_WERROR[0] = werror
         compiler.parser._max_errors = args.error_limit
         compiler.parser.max_expansions = args.max_expansions
         compiler.parser.compile_time_vm.max_depth = args.ct_max_depth
@@ -36044,6 +36136,7 @@ def _cli_run(
             warnings_set.add("all")
         compiler.parser._warnings_enabled = warnings_set
         compiler.parser._werror = werror
+        _NOTICE_WERROR[0] = werror
         compiler.parser._max_errors = args.error_limit
         compiler.parser.max_expansions = args.max_expansions
         compiler.parser.compile_time_vm.max_depth = args.ct_max_depth
@@ -36458,7 +36551,11 @@ def _cli_run(
     lint_diagnostics = getattr(compiler, "lint_diagnostics", [])
     if any(d.severity == "error" for d in lint_diagnostics):
         _print_diagnostics(lint_diagnostics, _diagnostic_color_enabled())
-        _print_diagnostic_summary(f"\n{len(lint_diagnostics)} error(s) emitted")
+        _print_diagnostic_summary(f"\n{len(lint_diagnostics) + _NOTICE_ERRORS[0]} error(s) emitted")
+        return 1
+    if _NOTICE_ERRORS[0]:
+        # The checkers' warnings, errors under --Werror (printed already).
+        _print_diagnostic_summary(f"\n{_NOTICE_ERRORS[0]} error(s) emitted")
         return 1
 
     if args.check_references:

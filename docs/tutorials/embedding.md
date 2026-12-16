@@ -69,9 +69,14 @@ int main(void) {
 - A failing eval (an unknown word, a compile error) prints its diagnostic on
   stderr, in the compilers' format, and returns `L2_EVAL_STATUS_ERROR`. It does not
   end the process.
-- In l2s's library eval'd code is native code, as in a compiled program: a crash
-  in it (a division by zero, reading address 0) is a crash of the host. main.c's
-  library runs it in its VM and reports a division by zero as a failed eval.
+- In l2s's library eval'd code is native code, as in a compiled program, but a
+  fault in it (a division by zero, reading address 0, calls too deep, taking a
+  value from the empty stack) ends the eval, not the host: it is reported on
+  stderr and the eval fails. The library sets its own handlers for SIGSEGV,
+  SIGBUS, SIGFPE and SIGILL (and an alternate signal stack) while eval'd code
+  runs, and puts the host's back after; a fault of another thread at that time
+  goes to the host's handler. main.c's library runs eval'd code in its VM and
+  reports these as failed evals too.
 - `exit` in eval'd code ends the eval, not the host.
 - `l2_eval(src, len)` and `l2_eval_cstr(src)` are the older API: they return an
   `int` (so large results are cut) and -1 on failure, which `l2_eval_last_failed()`
@@ -156,8 +161,9 @@ and `jmp`; such an eval fails with `eval-sandboxed`:
 
 The stdlib's words still work (`puts` writes to stdout). The sandbox keeps eval'd
 code from reaching the system directly; it does not make memory access safe: `!`
-can still write anywhere in the process, and with l2s's library a bad address
-crashes the host. Treat it as a guard against mistakes, not against an attacker.
+can still write anywhere in the process: a write to a bad address fails the eval,
+but one to a good address can break the host. Treat it as a guard against
+mistakes, not against an attacker.
 
 ## A worked example: a calculator host
 

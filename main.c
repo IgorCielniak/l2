@@ -83,6 +83,9 @@ static _Noreturn void l2_exit(int code) {
 static int g_compile_notices = 0;
 
 static void cli_notice(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+typedef struct SourceLocation SourceLocation;
+static void check_notice(const char *code, SourceLocation *loc, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
 static bool diag_notice_record(const char *text);
 /* Notices of the compiler's own internal parsing (l2_compile's context
  * reading the stdlib again) are not the user's: none while it is set. */
@@ -546,13 +549,13 @@ typedef struct ExpFrame {
 
 VEC_DECL(TokenVec, Token);
 
-typedef struct {
+struct SourceLocation {
     char *path;
     int line;
     int column;
     /* The file's path as read (path is its basename), or NULL. */
     const char *full_path;
-} SourceLocation;
+};
 
 typedef struct {
     char *path;
@@ -2746,6 +2749,18 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
 
 static const char *ct_kind_name(CtValueKind kind);
 
+/* Whether an asm body moves rsp to another stack (a coroutine's switch, as
+ * gen.sl's gen_next and gen_yield): the word it runs there would be the VM's
+ * own, not native code. */
+static bool ct_asm_switches_stacks(const char *body) {
+    for (const char *p = body; (p = strstr(p, "mov rsp,")) != NULL; p += 8) {
+        const char *src = p + 8;
+        while (*src == ' ' || *src == '\t') src++;
+        if (strncmp(src, "rbp", 3) != 0) return true;
+    }
+    return false;
+}
+
 /* An :asm word neither ct_try_asm_io nor ct_try_asm_jit could run.  Its
  * machine code works on raw 8-byte cells, so it cannot take a list, map,
  * string, token or syntax value; carrying on would leave the stack as it was
@@ -2759,6 +2774,12 @@ static void ct_asm_unrunnable(CompileTimeVM *vm, Word *word) {
                              ct_kind_name(vm->stack.data[i].kind), vm->stack.len - 1 - i);
             break;
         }
+    }
+    AsmDefinition *asm_def = word->ct_asm_def ? word->ct_asm_def : word->asm_def;
+    if (!msg && asm_def && asm_def->body && ct_asm_switches_stacks(asm_def->body)) {
+        msg = str_printf("[ct-asm-failed] asm word '%s' cannot run at compile time: it switches stacks (a coroutine, "
+                         "as gen.sl's), which l2c's compile-time VM cannot do; build the program and run it",
+                         word->name);
     }
     if (!msg) {
         msg = l2_ks_available()
@@ -3429,6 +3450,13 @@ static void ct_execute_nodes_body(CompileTimeVM *vm, OpVec *nodes) {
                  * reports it, and as a word nothing defines is reported) */
                 g_ct_op_loc = vm->call_stack.len ? g_ct_call_sites[vm->call_stack.len - 1] : NULL;
                 fprintf(stderr, "[error] unknown word '%s' during compile-time execution\n", name);
+                exit(1);
+            }
+            if (vm->runtime_mode && g_l2_eval_depth > 0 && !word->is_extern && word->compile_only
+                && !word->immediate && word->explicit_compile_only && word->definition && !word->ct_intrinsic) {
+                /* (eval'd code runs as a compiled program, where the
+                 * emission refuses it) */
+                fprintf(stderr, "[error] word '%s' is compile-time only and cannot be used at runtime\n", word->name);
                 exit(1);
             }
             g_ct_node_call = true;
@@ -12793,10 +12821,14 @@ static const struct { const char *code, *category, *phase; } l2_code_registry[] 
     {"tokenizer-config-invalid", "ct_execution_error", "ct-execution"},
     {"tool-unavailable", "tooling_error", "tooling"},
     {"warning-exit-code", "promoted_warning", "warning"},
+    {"warning-extern-type-check", "promoted_warning", "warning"},
     {"warning-idiom", "promoted_warning", "warning"},
     {"warning-main-effect", "promoted_warning", "warning"},
     {"warning-redefine", "promoted_warning", "warning"},
+    {"warning-return-stack", "promoted_warning", "warning"},
     {"warning-self-recursion", "promoted_warning", "warning"},
+    {"warning-stack-check", "promoted_warning", "warning"},
+    {"warning-stack-effect", "promoted_warning", "warning"},
     {"warning-typed-effects", "promoted_warning", "warning"},
     {"warning-unreachable", "promoted_warning", "warning"},
     {"warning-unused", "promoted_warning", "warning"},
@@ -30490,7 +30522,7 @@ static void emit_reach_walk(Dictionary *dict, StrMap *reach, StrVec *work_vec) {
  * read from its add/sub of r12 and its [r12 + N] operands, a compile-time
  * built-in's from the compile-time reference.  Problems are warnings
  * ("warning: stack effect: word 'NAME' ..."); call sites that underflow
- * are reported after the optimizations ("[stack-check] warning: ..."). */
+ * are reported from the definitions as parsed ("[stack-check] warning: ..."). */
 
 /* The documented effects of the compile-time built-ins, in values (the CT
  * reference in docs.py; tools/test_c_stack_check.py keeps it in step). */
@@ -30879,6 +30911,19 @@ static bool fx_parse_comment_line(const char *line, size_t n, StackEffect *fx) {
         if (!close2) continue;
         int in = fx_count_side(p + 1, (size_t)(close - p - 1));
         int out = fx_count_side(q + 1, (size_t)(close2 - q - 1));
+        /* `[...] -> [a | 1] || [* | 0]`: alternatives leaving different
+         * numbers of values make the outputs vary */
+        for (const char *r = close2 + 1;;) {
+            while (r < end && isspace((unsigned char)*r)) r++;
+            if (end - r < 2 || r[0] != '|' || r[1] != '|') break;
+            r += 2;
+            while (r < end && isspace((unsigned char)*r)) r++;
+            if (r >= end || *r != '[') break;
+            const char *close3 = memchr(r + 1, ']', (size_t)(end - r - 1));
+            if (!close3) break;
+            if (fx_count_side(r + 1, (size_t)(close3 - r - 1)) != out) out = -1;
+            r = close3 + 1;
+        }
         fx->comment = true;
         fx->has_in = in >= 0;
         fx->has_out = out >= 0;
@@ -31141,6 +31186,15 @@ typedef struct {
     Definition *def;
     AsmDefinition *asm_def;
 } FxDef;
+
+/* Where a definition is in the source: its first op that has a place. */
+static SourceLocation *def_body_loc(Definition *def) {
+    if (!def) return NULL;
+    for (size_t i = 0; i < def->body.len; i++) {
+        if (def->body.data[i].loc && def->body.data[i].loc->line > 0) return def->body.data[i].loc;
+    }
+    return NULL;
+}
 
 static StackEffect *fxdef_effect(FxDef d) { return d.is_asm ? &d.asm_def->fx : &d.def->fx; }
 static const char *fxdef_name(FxDef d) { return d.is_asm ? d.asm_def->name : d.def->name; }
@@ -31669,8 +31723,10 @@ static void fx_analyse(Parser *parser, Dictionary *dict, FxDef *defs, size_t cou
     }
     if (names.len) qsort(names.data, names.len, sizeof(char *), fx_strcmp);
     for (size_t i = 0; i < names.len; i++) {
-        cli_notice("warning: stack effect: word '%s' %s\n", names.data[i],
-                   (char *)strmap_get(&c.problems, names.data[i]));   /* a compile that warned is not cached */
+        FxDef *d = (FxDef *)strmap_get(&c.by_name, names.data[i]);
+        check_notice("warning-stack-effect", d && !d->is_asm ? def_body_loc(d->def) : NULL,
+                     "warning: stack effect: word '%s' %s\n", names.data[i],
+                     (char *)strmap_get(&c.problems, names.data[i]));   /* a compile that warned is not cached */
     }
     VEC_FREE(&names);
     for (size_t i = 0; i < c.effects.cap; i++) {
@@ -31726,8 +31782,15 @@ VEC_DECL(FxDepthVec, FxDepth);
  * callee's effect from the built-in table, a declared effect, the effect
  * read from its code, or its comment; and extern calls given too few
  * arguments.  A declared effect's outputs are checked at the end. */
-static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t count, StrMap *inferred, bool check_stack) {
-    StrVec extern_issues, stack_issues;
+typedef struct { char *text; SourceLocation *loc; } CheckIssue;
+typedef struct { CheckIssue *data; size_t len, cap; } CheckIssueVec;
+
+/* (bodies[i]: defs[i]'s ops as parsed, which the checks read: an
+ * optimization can take a call away, `0 +` leaving no `+` to underflow, or
+ * merge calls into one the source does not have) */
+static void fx_check_call_sites(Dictionary *dict, Definition **defs, const OpVec *bodies, size_t count, StrMap *inferred,
+                                bool check_stack) {
+    CheckIssueVec extern_issues, stack_issues;
     VEC_INIT(&extern_issues);
     VEC_INIT(&stack_issues);
     for (size_t i = 0; i < count; i++) {
@@ -31736,8 +31799,8 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
         FxDepth depth = {true, known_entry >= 0 ? known_entry : 0};
         FxDepthVec lists;
         VEC_INIT(&lists);
-        for (size_t k = 0; k < def->body.len; k++) {
-            Op *op = &def->body.data[k];
+        for (size_t k = 0; k < bodies[i].len; k++) {
+            Op *op = &bodies[i].data[k];
             if (op->kind == OP_LIST_BEGIN) {
                 VEC_PUSH(&lists, depth);
                 continue;
@@ -31774,19 +31837,19 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
                         in = word->extern_arg_count;
                         out = word->extern_ret_type && strcmp(word->extern_ret_type, "void") ? 1 : 0;
                         if (known_entry >= 0 && depth.depth < in) {
-                            if (emit_extern_check) VEC_PUSH(&extern_issues, str_printf("in '%s': extern '%s' expects %d argument%s, but only %d "
+                            if (emit_extern_check) VEC_PUSH(&extern_issues, ((CheckIssue){str_printf("in '%s': extern '%s' expects %d argument%s, but only %d "
                                                                 "value%s on the stack", def->name, name, in,
                                                                 in != 1 ? "s" : "", depth.depth,
-                                                                depth.depth != 1 ? "s" : ""));
+                                                                depth.depth != 1 ? "s" : ""), op->loc}));
                         }
                         depth.depth += out - in;
                     } else if (builtin_effect_lookup(name, &in, &out) || fx_word_declared(word, &in, &out)
                                || fx_inferred(inf, &in, &out) || fx_word_comment(word, &in, &out)) {
                         if (known_entry >= 0 && depth.depth < in) {
                             if (check_stack) {
-                                VEC_PUSH(&stack_issues, str_printf("in '%s': '%s' needs %d value%s, but only %d on the "
-                                                                   "stack", def->name, name, in, in != 1 ? "s" : "",
-                                                                   depth.depth));
+                                VEC_PUSH(&stack_issues, ((CheckIssue){str_printf("in '%s': '%s' needs %d value%s, but only "
+                                                                   "%d on the stack", def->name, name,
+                                                                   in, in != 1 ? "s" : "", depth.depth), op->loc}));
                             }
                             depth.known = false;
                         } else {
@@ -31804,14 +31867,23 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
         VEC_FREE(&lists);
         if (check_stack && def->fx.exact && def->fx.has_out && depth.known && known_entry >= 0
             && depth.depth != def->fx.out) {
-            VEC_PUSH(&stack_issues, str_printf("'%s' declares %d output%s but leaves %d", def->name, def->fx.out,
-                                               def->fx.out != 1 ? "s" : "", depth.depth));
+            VEC_PUSH(&stack_issues, ((CheckIssue){str_printf("'%s' declares %d output%s but leaves %d", def->name,
+                                                             def->fx.out, def->fx.out != 1 ? "s" : "", depth.depth),
+                                                  def_body_loc(def)}));
         }
     }
-    for (size_t i = 0; i < extern_issues.len; i++) fprintf(stderr, "[extern-type-check] warning: %s\n", extern_issues.data[i]);
-    for (size_t i = 0; i < stack_issues.len; i++) fprintf(stderr, "[stack-check] warning: %s\n", stack_issues.data[i]);
-    g_compile_notices += (int)(extern_issues.len + stack_issues.len);
-    g_compile_notices += (int)(extern_issues.len + stack_issues.len);
+    for (size_t i = 0; i < extern_issues.len; i++) {
+        check_notice("warning-extern-type-check", extern_issues.data[i].loc, "[extern-type-check] warning: %s\n",
+                     extern_issues.data[i].text);
+        free(extern_issues.data[i].text);
+    }
+    for (size_t i = 0; i < stack_issues.len; i++) {
+        check_notice("warning-stack-check", stack_issues.data[i].loc, "[stack-check] warning: %s\n",
+                     stack_issues.data[i].text);
+        free(stack_issues.data[i].text);
+    }
+    VEC_FREE(&extern_issues);
+    VEC_FREE(&stack_issues);
     fflush(stdout);
 }
 
@@ -31820,15 +31892,15 @@ static void fx_check_call_sites(Dictionary *dict, Definition **defs, size_t coun
  * checked with the callee's effect in values (the stack built-ins, the
  * compile-time built-ins' reference, or another compile-time word's
  * comment).  A call with no such effect ends the tracking. */
-static void fx_check_ct_call_sites(Dictionary *dict, FxDef *defs, size_t count) {
+static void fx_check_ct_call_sites(Dictionary *dict, FxDef *defs, const OpVec *bodies, size_t count) {
     for (size_t i = 0; i < count; i++) {
         if (defs[i].is_asm || !fxdef_ct(defs[i]) || !defs[i].def->fx.has_in) continue;
         Definition *def = defs[i].def;
         FxDepth depth = {true, def->fx.in};
         FxDepthVec lists;
         VEC_INIT(&lists);
-        for (size_t k = 0; k < def->body.len && depth.known; k++) {
-            Op *op = &def->body.data[k];
+        for (size_t k = 0; k < bodies[i].len && depth.known; k++) {
+            Op *op = &bodies[i].data[k];
             switch (op->kind) {
                 case OP_LIST_BEGIN:
                     VEC_PUSH(&lists, depth);
@@ -31861,9 +31933,9 @@ static void fx_check_ct_call_sites(Dictionary *dict, FxDef *defs, size_t count) 
                     if (!have) {
                         depth.known = false;
                     } else if (depth.depth < in) {
-                        fprintf(stderr, "[stack-check] warning: in '%s': '%s' needs %d value%s, but only %d on the stack\n",
-                               def->name, name, in, in != 1 ? "s" : "", depth.depth);
-                        g_compile_notices++;
+                        check_notice("warning-stack-check", op->loc,
+                                     "[stack-check] warning: in '%s': '%s' needs %d value%s, but only %d on the stack\n",
+                                     def->name, name, in, in != 1 ? "s" : "", depth.depth);
                         depth.known = false;
                     } else {
                         depth.depth += out - in;
@@ -32878,8 +32950,10 @@ static void rs_check(Dictionary *dict, FxDef *defs, size_t count) {
     }
     if (names.len) qsort(names.data, names.len, sizeof(char *), fx_strcmp);
     for (size_t i = 0; i < names.len; i++) {
-        cli_notice("warning: return stack: word '%s' %s\n", names.data[i],
-                   (char *)strmap_get(&c.problems, names.data[i]));   /* a compile that warned is not cached */
+        FxDef *d = (FxDef *)strmap_get(&c.by_name, names.data[i]);
+        check_notice("warning-return-stack", d && !d->is_asm ? def_body_loc(d->def) : NULL,
+                     "warning: return stack: word '%s' %s\n", names.data[i],
+                     (char *)strmap_get(&c.problems, names.data[i]));   /* a compile that warned is not cached */
     }
     VEC_FREE(&names);
 }
@@ -33004,6 +33078,12 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     strmap_init(&exact);
     if (emit_rstack_check) rs_check(dict, defs, count);
     if (emit_stack_check) fx_analyse(parser, dict, defs, count, &exact);
+    /* The call-site checks read the definitions as parsed (the optimizer
+     * leaves a body from before in place, making a new one). */
+    OpVec *parsed = (OpVec *)calloc(count + 1, sizeof(OpVec));
+    for (size_t i = 0; i < count; i++) {
+        if (!defs[i].is_asm) parsed[i] = defs[i].def->body;
+    }
     opt_unroll_counter = 0;     /* numbered per module (as the Python compiler) */
     if (emit_unroll || emit_peephole || emit_folding) {
         StrMap *early = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
@@ -33057,22 +33137,26 @@ static void emit_prepare(Parser *parser, Dictionary *dict) {
     if (emit_stack_check || emit_extern_check) {
         StrMap *reach = emit_library_mode || emit_no_dce ? NULL : emit_reachable_words(parser, dict);
         Definition **runtime = (Definition **)xmalloc(sizeof(Definition *) * (count + 1));
+        OpVec *bodies = (OpVec *)xmalloc(sizeof(OpVec) * (count + 1));
         size_t n = 0;
         for (size_t i = 0; i < count; i++) {
             if (defs[i].is_asm || defs[i].def->compile_only) continue;
             if (reach && !strmap_has(reach, defs[i].def->name)) continue;
+            bodies[n] = parsed[i];
             runtime[n++] = defs[i].def;
         }
-        fx_check_call_sites(dict, runtime, n, &exact, emit_stack_check);
+        fx_check_call_sites(dict, runtime, bodies, n, &exact, emit_stack_check);
+        free(bodies);
         /* -O3 calls words by the effects found here */
         for (size_t k = 0; k < exact.cap; k++) {
             if (exact.keys && exact.keys[k]) strmap_set(&g_fx_exact, exact.keys[k], exact.values[k]);
         }
-        if (emit_stack_check) fx_check_ct_call_sites(dict, defs, count);
+        if (emit_stack_check) fx_check_ct_call_sites(dict, defs, parsed, count);
         free(runtime);
         if (reach) strmap_free(reach);
     }
     strmap_free(&exact);
+    free(parsed);
     free(defs);
 }
 
@@ -54762,6 +54846,11 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "kind: lint, off by default (-W exit-code, -W all or --lint)\n"
      "\n"
      "The program exits with a constant outside 0..255 (-W exit-code). The kernel keeps only the low 8 bits of an exit status, so `300` exits with 44 and `256` with 0.\n"},
+    {"warning-extern-type-check",
+     "warning-extern-type-check\n"
+     "kind: warning\n"
+     "\n"
+     "A call of an extern C function has fewer values on the stack than the function's arguments. --no-extern-type-check turns it off.\n"},
     {"warning-idiom",
      "warning-idiom\n"
      "kind: lint, off by default (-W idiom, -W all or --lint)\n"
@@ -54777,6 +54866,11 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "kind: warning, off by default (-W redefine or -W all)\n"
      "\n"
      "A word is defined again (-W redefine). The later definition replaces the earlier one for code compiled after it, unless the earlier one has a higher `priority`.\n"},
+    {"warning-return-stack",
+     "warning-return-stack\n"
+     "kind: warning\n"
+     "\n"
+     "--check-rstack's static check: a word's paths leave the return stack unbalanced (a >r without its r>).\n"},
     {"warning-self-recursion",
      "warning-self-recursion\n"
      "kind: lint, off by default (-W self-recursion, -W all or --lint)\n"
@@ -54786,6 +54880,16 @@ static const struct { const char *code, *text; } diag_explain[] = {
      "    word f f end\n"
      "\n"
      "Guard the recursive call with a condition.\n"},
+    {"warning-stack-check",
+     "warning-stack-check\n"
+     "kind: warning\n"
+     "\n"
+     "A call takes more values than the calling word has on its stack at that point (main starts empty, a word with an effect comment with its inputs), or a word with a declared effect leaves another number of values. --no-stack-check turns it off.\n"},
+    {"warning-stack-effect",
+     "warning-stack-effect\n"
+     "kind: warning\n"
+     "\n"
+     "The stack-effect check: a word's paths leave different depths, its net effect is not what its `[...] -> [...]` comment (or declared effect) says, or it reaches deeper than the inputs it lists. --no-stack-check turns the check off.\n"},
     {"warning-typed-effects",
      "warning-typed-effects\n"
      "kind: lint, off by default (-W typed-effects, -W all or --lint)\n"
@@ -55140,6 +55244,53 @@ static bool diag_notice_record(const char *text) {
         return true;
     }
     return false;
+}
+
+/* --Werror for the checkers' notices (stack effects, call sites, externs,
+ * the return stack): how many it made errors.  Such a compile fails. */
+static int g_notice_errors = 0;
+
+/* A checker's warning on stderr ("warning: ..." or "[stack-check] warning:
+ * ..."), coded and at a place in the source: an error under --Werror, a
+ * record of its own in --diagnostics-format json/sarif. */
+static void check_notice(const char *code, SourceLocation *loc, const char *fmt, ...) {
+    if (g_quiet_notices) return;
+    va_list args;
+    va_start(args, fmt);
+    char *text = NULL;
+    if (vasprintf(&text, fmt, args) < 0) text = NULL;
+    va_end(args);
+    if (!text) return;
+    g_compile_notices++;
+    const char *severity = "warning";
+    char *shown = text;
+    char *at = strstr(text, "warning: ");
+    if (g_werror && at) {
+        g_notice_errors++;
+        severity = "error";
+        shown = str_printf("%.*serror: %s", (int)(at - text), text, at + strlen("warning: "));
+        at = strstr(shown, "error: ");
+    }
+    if (g_diag_format) {
+        char *message = str_dup(at ? at + strlen(severity) + 2 : shown);
+        size_t ml = strlen(message);
+        while (ml && message[ml - 1] == '\n') message[--ml] = 0;
+        StrVec none;
+        VEC_INIT(&none);
+        DiagWhere where = loc && loc->line > 0 ? diag_where_loc(loc, 1) : (DiagWhere){0};
+        char *record = diag_record(severity, code, message, where, &none, &none);
+        if (g_diag_format == 1) {
+            fputs(record, stderr);
+            free(record);
+        } else {
+            VEC_PUSH(&g_sarif_results, record);
+        }
+        free(message);
+    } else {
+        fputs(shown, stderr);
+    }
+    if (shown != text) free(shown);
+    free(text);
 }
 
 /* compile.diagnostic {diagnostic} for a warning or note (as the Python
@@ -57020,8 +57171,12 @@ static void parser_run_loop_body(Parser *parser) {
             size_t body_start = (size_t)brace.end;
             size_t body_end = body_start;
             /* The raw text is used only when both braces were read from the
-             * parser's own source (not made by an expansion). */
-            bool raw = brace.src == parser->source && !brace.chain;
+             * parser's own source or from ct-definition-register-source's
+             * text (not made by an expansion). */
+            const char *raw_src = brace.src;
+            bool raw = brace.src && !brace.chain
+                       && (brace.src == parser->source
+                           || (brace.src_path && strcmp(brace.src_path, "<ct-definition-register-source>") == 0));
             /* Collect the body tokens; used as fallback when the tokens
              * were injected (via ct-parser-inject) and don't carry valid
              * source positions we can slice from parser->source. */
@@ -57032,7 +57187,7 @@ static void parser_run_loop_body(Parser *parser) {
                 Token next = parser_next_token(parser);
                 if (next.lexeme && strcmp(next.lexeme, "}") == 0) {
                     body_end = (size_t)next.start;
-                    raw = raw && next.src == parser->source && !next.chain;
+                    raw = raw && next.src == raw_src && !next.chain;
                     body_closed = true;
                     break;
                 }
@@ -57045,10 +57200,10 @@ static void parser_run_loop_body(Parser *parser) {
                 fprintf(stderr, "[error] [parser-asm-invalid] missing '}' to terminate asm body\n");
                 exit(1);
             }
-            if (raw && body_end > body_start && parser->source) {
+            if (raw && body_end > body_start) {
                 size_t body_len = body_end - body_start;
                 body = (char *)xmalloc(body_len + 1);
-                memcpy(body, parser->source + body_start, body_len);
+                memcpy(body, raw_src + body_start, body_len);
                 body[body_len] = '\0';
             } else if (asm_body_toks.len > 0) {
                 /* Reconstruct body from tokens (injected via ct-parser-inject). */
@@ -63410,9 +63565,9 @@ static bool cli_lint_report(void) {
     for (size_t i = 0; i < g_lint_out.len; i++) VEC_PUSH(g_diag_format == 2 ? &g_sarif_results : &g_diag_out, g_lint_out.data[i]);
     g_lint_out.len = 0;
     g_diag_warnings += g_lint_warnings;
-    g_diag_errors += g_lint_errors;
+    g_diag_errors += g_lint_errors + g_notice_errors;
     g_lint_warnings = 0;
-    if (!g_lint_errors) return false;
+    if (!g_lint_errors && !g_notice_errors) return false;
     diag_flush();
     return true;
 }
@@ -66438,12 +66593,20 @@ static void l2_ct_jit_ctx_init_once_quiet(void) {
 
 // Bare JIT pages initialize only r12, so reject runtime symbols, syscalls,
 // externs, and r13 references that require the normal runtime environment.
+static bool ct_asm_defines_label(const char *body, const char *name, size_t n);
+
 static bool l2_ct_asm_is_jit_safe(const char *asm_text) {
     if (!asm_text) return false;
-    /* `[rel X]` is resolved before this check (ct_asm_resolve_symbols);
-     * l2_invoke_trampoline gives r13 a return stack. */
+    /* `[rel X]` is resolved before this check (ct_asm_resolve_symbols),
+     * but for the labels of the body's own; l2_invoke_trampoline gives r13
+     * a return stack. */
+    for (const char *rel = asm_text; (rel = strstr(rel, "[rel ")) != NULL; rel += 5) {
+        const char *name = rel + 5;
+        while (*name == ' ') name++;
+        size_t n = strcspn(name, " +-]");
+        if (!n || !ct_asm_defines_label(asm_text, name, n)) return false;
+    }
     static const char *banned[] = {
-        "[rel ",
         "extern ",
         "section ",
         "[abs ",
@@ -66741,14 +66904,10 @@ static void *ct_data_calloc(size_t size) {
     return mem;
 }
 
-static void *ct_data_from_line(const char *line, const char *name) {
-    size_t name_len = strlen(name);
-    const char *p = line;
-    while (*p == ' ' || *p == '\t') p++;
-    if (strncmp(p, name, name_len) != 0 || p[name_len] != ':') {
-        return NULL;
-    }
-    p += name_len + 1;
+/* The bytes of a data or bss directive (`dq 1, 2`, `db "s", 0`, `times N
+ * dX ...`, `resX N`: zeros), appended to out; false when it is not one this
+ * understands. */
+static bool ct_data_directive(const char *p, CBuf *out) {
     while (*p == ' ' || *p == '\t') p++;
     int64_t times = 1;
     if (strncmp(p, "times", 5) == 0 && (p[5] == ' ' || p[5] == '\t')) {
@@ -66760,49 +66919,83 @@ static void *ct_data_from_line(const char *line, const char *name) {
     }
     size_t unit = 0;
     bool reserve = false;
-    if (p[0] == 'd' && (p[1] == 'b' || p[1] == 'w' || p[1] == 'd' || p[1] == 'q')) {
+    if (p[0] == 'd' && (p[1] == 'b' || p[1] == 'w' || p[1] == 'd' || p[1] == 'q') && (!p[2] || isspace((unsigned char)p[2]))) {
         unit = p[1] == 'b' ? 1 : p[1] == 'w' ? 2 : p[1] == 'd' ? 4 : 8;
     } else if (strncmp(p, "res", 3) == 0 && (p[3] == 'b' || p[3] == 'w' || p[3] == 'd' || p[3] == 'q')) {
         unit = p[3] == 'b' ? 1 : p[3] == 'w' ? 2 : p[3] == 'd' ? 4 : 8;
         reserve = true;
     } else {
-        return NULL;
+        return false;
     }
     p += reserve ? 4 : 2;
     if (reserve) {
         int64_t count = strtoll(p, NULL, 0);
         size_t size = (size_t)(count > 0 ? count : 0) * unit;
-        void *mem = ct_data_calloc(size + 16);
-        return ct_data_register(mem, size);
+        for (size_t k = 0; k < size; k++) cbuf_putc(out, 0);
+        return true;
     }
     /* Initial values: comma-separated integers or "strings" (db). */
-    size_t cap = 64, len = 0;
-    uint8_t *bytes = (uint8_t *)calloc(1, cap);
+    CBuf one = {0};
     while (*p) {
         while (*p == ' ' || *p == '\t' || *p == ',') p++;
         if (!*p || *p == ';') break;
         if (*p == '"' || *p == '`') {
             char close = *p++;
-            while (*p && *p != close) {
-                if (len + 1 > cap) { cap *= 2; bytes = (uint8_t *)realloc(bytes, cap); }
-                bytes[len++] = (uint8_t)*p++;
-            }
+            while (*p && *p != close) cbuf_putc(&one, *p++);
             if (*p) p++;
             continue;
         }
         int64_t value = ct_data_int(p);
         while (*p && *p != ',') p++;
-        if (len + unit > cap) { cap = (cap + unit) * 2; bytes = (uint8_t *)realloc(bytes, cap); }
-        memcpy(bytes + len, &value, unit);
-        len += unit;
+        cbuf_putn(&one, (const char *)&value, unit);
     }
-    size_t total = len * (size_t)(times > 0 ? times : 0);
-    uint8_t *mem = (uint8_t *)ct_data_calloc(total + 16);
-    for (int64_t k = 0; k < times; k++) {
-        memcpy(mem + (size_t)k * len, bytes, len);
+    for (int64_t k = 0; k < times; k++) cbuf_putn(out, one.data ? one.data : "", one.len);
+    free(one.data);
+    return true;
+}
+
+/* A data line with no label: its directive's bytes appended to out (false:
+ * a label, or no directive). */
+static bool ct_data_continuation(const char *line, CBuf *out) {
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    const char *colon = strchr(p, ':');
+    if (colon) {
+        bool label = colon > p;
+        for (const char *q = p; q < colon && label; q++) label = !isspace((unsigned char)*q) && *q != '"' && *q != '`';
+        if (label) return false;
     }
-    free(bytes);
-    return ct_data_register(mem, total);
+    return ct_data_directive(p, out);
+}
+
+/* Memory holding the bytes (registered: eval's program mode puts them back). */
+static void *ct_data_block(const CBuf *bytes) {
+    uint8_t *mem = (uint8_t *)ct_data_calloc(bytes->len + 16);
+    if (bytes->len) memcpy(mem, bytes->data, bytes->len);
+    return ct_data_register(mem, bytes->len);
+}
+
+/* NAME's memory from `NAME: <directive>` and the data lines with no label
+ * after it (lines[at + 1 ...], as the assembler lays them out), or NULL. */
+static void *ct_data_from_lines(char **lines, size_t len, size_t at, const char *joined, const char *name) {
+    const char *line = joined ? joined : lines[at];
+    size_t name_len = strlen(name);
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    if (strncmp(p, name, name_len) != 0 || p[name_len] != ':') return NULL;
+    CBuf bytes = {0};
+    if (!ct_data_directive(p + name_len + 1, &bytes)) {
+        free(bytes.data);
+        return NULL;
+    }
+    for (size_t i = at + 1; i < len && ct_data_continuation(lines[i], &bytes); i++) {}
+    void *mem = ct_data_block(&bytes);
+    free(bytes.data);
+    return mem;
+}
+
+static void *ct_data_from_line(const char *line, const char *name) {
+    return ct_data_from_lines(NULL, 0, 0, line, name);
 }
 
 /* The labels of a bss that replaced the runtime's (ct-output-set-bss), laid
@@ -66856,6 +67049,7 @@ static void *ct_replaced_bss_address(StrVec *bss, const char *name) {
 
 /* The address a compile-time asm word uses for `name`, or NULL. */
 #define L2_CT_DSTACK_CELLS 65536
+static uint64_t g_ct_c_stacks[2];
 
 static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
     if (!g_ct_symbols_ready) {
@@ -66877,6 +67071,14 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
         uint64_t *capture = (uint64_t *)calloc(1024 + 1, sizeof(uint64_t));
         strmap_set(&g_ct_symbols, "list_capture_stack", capture);
         strmap_set(&g_ct_symbols, "list_capture_sp", capture + 1024);
+        /* The stacks a callback C calls runs its word on (callback_asm_body
+         * reads them from l2_c_stacks): ones of its own, as the VM's C calls
+         * record none. */
+        uint64_t *cb_dstack = (uint64_t *)native_stack_alloc(L2_CT_DSTACK_CELLS * sizeof(uint64_t));
+        uint64_t *cb_rstack = (uint64_t *)native_stack_alloc(L2_CT_DSTACK_CELLS * sizeof(uint64_t));
+        g_ct_c_stacks[0] = (uint64_t)(uintptr_t)(cb_dstack + L2_CT_DSTACK_CELLS);
+        g_ct_c_stacks[1] = (uint64_t)(uintptr_t)(cb_rstack + L2_CT_DSTACK_CELLS);
+        strmap_set(&g_ct_symbols, "l2_c_stacks", g_ct_c_stacks);
         strmap_set(&g_ct_symbols, "sys_argc", &sys_argc ? (void *)&sys_argc : (void *)&g_ct_argc_cell);
         strmap_set(&g_ct_symbols, "sys_argv", &sys_argv ? (void *)&sys_argv : (void *)&g_ct_argv_cell);
     }
@@ -66909,14 +67111,14 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
                 while (pl && isspace((unsigned char)prev[pl - 1])) pl--;
                 if (pl && prev[pl - 1] == ':') g_ct_data_align = ct_align_line(sources[k]->data[i - 2]);
             }
-            void *mem = ct_data_from_line(sources[k]->data[i], name);
+            void *mem = ct_data_from_lines(sources[k]->data, sources[k]->len, i, NULL, name);
             if (!mem && i + 1 < sources[k]->len) {
                 /* `NAME:` on a line of its own labels the data line after it. */
                 char *label = c_trim_dup(sources[k]->data[i], strlen(sources[k]->data[i]));
                 size_t nl = strlen(name);
                 if (strncmp(label, name, nl) == 0 && label[nl] == ':' && !label[nl + 1]) {
                     char *joined = str_printf("%s: %s", name, sources[k]->data[i + 1]);
-                    mem = ct_data_from_line(joined, name);
+                    mem = ct_data_from_lines(sources[k]->data, sources[k]->len, i + 1, joined, name);
                     free(joined);
                 }
                 free(label);
@@ -66935,13 +67137,30 @@ static void *ct_symbol_address(CompileTimeVM *vm, const char *name) {
  * so asm run by a later eval (whose parse starts with no declarations) still
  * finds NAME.  A name declared again keeps its memory and value. */
 static char *g_ct_pending_data_label = NULL;   /* a `NAME:` line waiting for its data */
+/* The name the last data line declared (its memory made now), and its
+ * bytes: a data line with no label after it adds to them. */
+static char *g_ct_last_data_label = NULL;
+static CBuf g_ct_last_data_bytes;
 
 static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
     size_t align = ct_align_line(line);
     if (align) {
         g_ct_data_align = align;
+        free(g_ct_last_data_label);
+        g_ct_last_data_label = NULL;
         return;
     }
+    if (g_ct_last_data_label && !g_ct_pending_data_label) {
+        size_t had = g_ct_last_data_bytes.len;
+        if (ct_data_continuation(line, &g_ct_last_data_bytes)) {
+            /* (the label's memory made again with the bytes added) */
+            if (g_ct_last_data_bytes.len != had)
+                strmap_set(&g_ct_symbols, g_ct_last_data_label, ct_data_block(&g_ct_last_data_bytes));
+            return;
+        }
+    }
+    free(g_ct_last_data_label);
+    g_ct_last_data_label = NULL;
     const char *p = line;
     while (*p == ' ' || *p == '\t') p++;
     const char *colon = strchr(p, ':');
@@ -66978,6 +67197,10 @@ static void ct_note_data_line(CompileTimeVM *vm, const char *line) {
         void *mem = ct_data_from_line(line, name);
         if (mem) {
             strmap_set(&g_ct_symbols, name, mem);
+            g_ct_last_data_bytes.len = 0;
+            ct_data_directive(colon + 1, &g_ct_last_data_bytes);
+            g_ct_last_data_label = name;
+            name = NULL;
         }
     }
     g_ct_data_align = 0;
@@ -67013,8 +67236,18 @@ static char *ct_asm_resolve_symbols(CompileTimeVM *vm, const char *body) {
     return out;
 }
 
+static void *ct_word_stub(CompileTimeVM *vm, const char *sym);
+
+/* Whether the body defines the label `name` itself (a line `name:`). */
+static bool ct_asm_defines_label(const char *body, const char *name, size_t n) {
+    for (const char *p = body; *p; p++) {
+        if ((p == body || p[-1] == '\n') && strncmp(p, name, n) == 0 && p[n] == ':') return true;
+    }
+    return false;
+}
+
 static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
-    if (!strstr(body, "[rel ")) {
+    if (!strstr(body, "[rel ") && !strstr(body, "call w_")) {
         return str_dup(body);
     }
     static const char *scratch_regs[] = {"r11", "r10", "r9", "r8", "rsi", "rdi", "rdx", "rcx", "rbx", NULL};
@@ -67030,6 +67263,43 @@ static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
         line[len] = '\0';
         char *rel = strstr(line, "[rel ");
         char *comment = strchr(line, ';');
+        const char *op = line;
+        while (*op == ' ' || *op == '\t') op++;
+        if (strncmp(op, "call w_", 7) == 0 && (!comment || comment > op)) {
+            /* A call of a word: the VM runs it (ct_word_stub); rax is free
+             * (words take nothing in registers). */
+            const char *name = op + 5;
+            size_t n = strcspn(name, " \t;");
+            char *sym = ct_strndup(name, n);
+            if (!ct_asm_defines_label(body, sym, n)) {
+                void *stub = ct_word_stub(vm, sym);
+                free(sym);
+                if (!stub) {
+                    ok = false;
+                    free(line);
+                    break;
+                }
+                VEC_PUSH(&out, str_printf("    mov rax, 0x%llx", (unsigned long long)(uintptr_t)stub));
+                VEC_PUSH(&out, str_dup("    call rax"));
+                free(line);
+                if (!line_end) break;
+                cursor = line_end + 1;
+                continue;
+            }
+            free(sym);
+        }
+        if (rel && (!comment || rel < comment)) {
+            const char *lname = rel + 5;
+            while (*lname == ' ') lname++;
+            size_t ln = strcspn(lname, " +-]");
+            if (ln && ct_asm_defines_label(body, lname, ln)) {
+                /* (a label of the body's own: rip-relative as written) */
+                VEC_PUSH(&out, line);
+                if (!line_end) break;
+                cursor = line_end + 1;
+                continue;
+            }
+        }
         if (rel && (!comment || rel < comment)) {
             char *close = strchr(rel, ']');
             if (!close) {
@@ -67072,6 +67342,24 @@ static char *ct_asm_resolve_symbols_impl(CompileTimeVM *vm, const char *body) {
                 const char *comma = strchr(reg, ',');
                 char *patched = str_printf("    mov %.*s, 0x%llx", (int)(comma - reg), reg, (unsigned long long)value);
                 VEC_PUSH(&out, patched);
+            } else if (strncmp(t, "push qword ", 11) == 0) {
+                /* (a scratch register saved around it would be what is
+                 * pushed: the cell made first, then filled) */
+                VEC_PUSH(&out, str_dup("    push rax"));
+                VEC_PUSH(&out, str_dup("    push r11"));
+                VEC_PUSH(&out, str_printf("    mov r11, 0x%llx", (unsigned long long)value));
+                VEC_PUSH(&out, str_dup("    mov r11, [r11]"));
+                VEC_PUSH(&out, str_dup("    mov [rsp + 8], r11"));
+                VEC_PUSH(&out, str_dup("    pop r11"));
+            } else if (strncmp(t, "pop qword ", 10) == 0) {
+                VEC_PUSH(&out, str_dup("    push r11"));
+                VEC_PUSH(&out, str_dup("    push rax"));
+                VEC_PUSH(&out, str_printf("    mov r11, 0x%llx", (unsigned long long)value));
+                VEC_PUSH(&out, str_dup("    mov rax, [rsp + 16]"));
+                VEC_PUSH(&out, str_dup("    mov [r11], rax"));
+                VEC_PUSH(&out, str_dup("    pop rax"));
+                VEC_PUSH(&out, str_dup("    pop r11"));
+                VEC_PUSH(&out, str_dup("    lea rsp, [rsp + 8]"));
             } else {
                 const char *scratch = NULL;
                 for (int k = 0; scratch_regs[k]; k++) {
@@ -67217,6 +67505,100 @@ static void ct_asm_check_assembles(CompileTimeVM *vm, const char *name, const ch
     free(text.data);
 }
 
+/* A word called from native code the VM made (a callback C calls): it runs
+ * in the VM on the cells [sp, top) of the callback's stack, top the stack
+ * the callback started on (l2_c_stacks, less the 512 bytes it leaves);
+ * the new stack pointer. */
+static CompileTimeVM *g_ct_stub_vm;
+
+static uint64_t *ct_word_from_native(Word *word, uint64_t *sp) {
+    CompileTimeVM *vm = g_ct_stub_vm;
+    uint64_t *top = (uint64_t *)(uintptr_t)g_ct_c_stacks[0] - 64;
+    if (!vm || sp > top) return sp;
+    size_t depth = vm->stack.len;
+    for (uint64_t *c = top; c > sp;) {
+        uint64_t cell = *--c;
+        CtValue object;
+        ct_stack_push(&vm->stack, ct_handle_lookup(cell, &object) ? object : ct_make_int((int64_t)cell));
+    }
+    /* (a callback the word's own C calls make runs below these cells) */
+    uint64_t saved = g_ct_c_stacks[0];
+    g_ct_c_stacks[0] = (uint64_t)(uintptr_t)sp;
+    ct_word_call(vm, word);
+    g_ct_c_stacks[0] = saved;
+    if (vm->stack.len < depth) {
+        ct_trace_error(vm, "a callback's word took more values than C passed it");
+        vm->stack.len = depth;
+    }
+    uint64_t *out = top;
+    for (size_t i = depth; i < vm->stack.len; i++) {
+        CtValue *v = &vm->stack.data[i];
+        if (v->kind == CT_INT) {
+            *--out = (uint64_t)v->as.i64;
+        } else if (v->kind == CT_NIL) {
+            *--out = 0;
+        } else if (v->kind == CT_STR) {
+            char *interned = ct_intern_string(v->as.str ? v->as.str : "");
+            *--out = (uint64_t)(uintptr_t)interned;
+            *--out = (uint64_t)strlen(interned);
+        } else {
+            *--out = ct_handle_for(v);
+        }
+    }
+    vm->stack.len = depth;
+    return out;
+}
+
+/* Native code for `call w_NAME` in asm the VM runs: NAME run in the VM
+ * (ct_word_from_native) with r12 its data stack; NULL when NAME is no
+ * word. */
+static void *ct_word_stub(CompileTimeVM *vm, const char *sym) {
+    static StrMap stubs;
+    static bool ready;
+    if (!ready) {
+        strmap_init(&stubs);
+        ready = true;
+    }
+    void *found = strmap_get(&stubs, sym);
+    if (found) return found;
+    Dictionary *dict = vm ? vm->dictionary : NULL;
+    if (!dict || strncmp(sym, "w_", 2) != 0) return NULL;
+    Word *word = dictionary_lookup(dict, sym + 2);
+    if (word) {
+        char *label = sanitize_label(word->name);
+        if (strcmp(label, sym + 2) != 0) word = NULL;
+        free(label);
+    }
+    for (size_t i = 0; !word && i < dict->words.cap; i++) {
+        if (!dict->words.keys || !dict->words.keys[i]) continue;
+        char *label = sanitize_label(dict->words.keys[i]);
+        if (strcmp(label, sym + 2) == 0) word = (Word *)dict->words.values[i];
+        free(label);
+    }
+    if (!word) return NULL;
+    g_ct_stub_vm = vm;
+    uint8_t code[64];
+    size_t n = 0;
+    static const uint8_t enter[] = {0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xe4, 0xf0, 0x48, 0xbf};
+    memcpy(code + n, enter, sizeof enter);      /* push rbp; mov rbp, rsp; and rsp, -16; mov rdi, */
+    n += sizeof enter;
+    uint64_t imm = (uint64_t)(uintptr_t)word;
+    memcpy(code + n, &imm, 8);
+    n += 8;
+    static const uint8_t mid[] = {0x4c, 0x89, 0xe6, 0x48, 0xb8};
+    memcpy(code + n, mid, sizeof mid);          /* mov rsi, r12; mov rax, */
+    n += sizeof mid;
+    imm = (uint64_t)(uintptr_t)&ct_word_from_native;
+    memcpy(code + n, &imm, 8);
+    n += 8;
+    static const uint8_t leave[] = {0xff, 0xd0, 0x49, 0x89, 0xc4, 0x48, 0x89, 0xec, 0x5d, 0xc3};
+    memcpy(code + n, leave, sizeof leave);      /* call rax; mov r12, rax; mov rsp, rbp; pop rbp; ret */
+    n += sizeof leave;
+    void *fn = l2_jit_install(code, n);
+    if (fn) strmap_set(&stubs, sym, fn);
+    return fn;
+}
+
 static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def) {
     if (!vm || !word || !word->name) return false;
     if (!asm_def || !asm_def->body) return false;
@@ -67224,6 +67606,8 @@ static bool ct_try_asm_jit(CompileTimeVM *vm, Word *word, AsmDefinition *asm_def
      * memory, unless a bss replaced since gives them new places. */
     void *fn = asm_def->ct_jit_gen == g_ct_replaced_bss_gen + 1 ? asm_def->ct_jit_fn : NULL;
     if (fn) goto run;
+    /* (the words it switches to run on the VM's C stack: not native code) */
+    if (ct_asm_switches_stacks(asm_def->body)) return false;
     char *body = ct_asm_resolve_symbols(vm, asm_def->body);
     if (!body) return false;
     if (!l2_ct_asm_is_jit_safe(body)) {

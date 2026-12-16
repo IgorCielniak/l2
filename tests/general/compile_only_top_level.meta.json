@@ -1,0 +1,4 @@
+{
+  "description": "a compile-only word that is not immediate, at the top level: the emission's top-level-form error (as for any other word there)",
+  "expect_compile_error": true
+}

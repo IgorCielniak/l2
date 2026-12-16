@@ -105,8 +105,12 @@ checker knows only for `main` and for words with an effect comment: one more rea
 to write the comments. A word the checker cannot follow (it switches stacks, uses
 `jmp`, or loops while changing the depth) is taken at its comment's word. `-W all`
 (or `--lint`) adds lints such as unused words and unreachable code, and `--Werror`
-makes those `-W` warnings errors; the stack checker's warnings above stay warnings
-under it.
+makes every warning an error, the stack checker's included: the build then fails.
+The call sites are checked on the words as you wrote them, before the optimizer
+merges or removes any (`0 +` with nothing below it is still reported). Under
+`--diagnostics-format json` each of these warnings is a record of its own, with its
+code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`,
+`warning-return-stack`) and the line of the word, or of the call.
 
 ### Watching the stack word by word
 

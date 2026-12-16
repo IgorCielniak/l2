@@ -45,6 +45,7 @@ reports in one go.
 from __future__ import annotations
 
 import bisect
+import os
 import re
 import struct
 import subprocess
@@ -114,7 +115,10 @@ def code_symbols(program: str) -> Tuple[List[int], List[str]]:
     """The program's code labels (sorted addresses and names), without
     nasm's local labels (NAME.local, and the profiler's ..@ ones) and the
     compiler's branch labels."""
-    listing = subprocess.run(["nm", "-n", program], capture_output=True, text=True, check=True).stdout
+    result = subprocess.run(["nm", "-n", program], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(f"l2prof: cannot read the symbols of {program}: {result.stderr.strip()}")
+    listing = result.stdout
     addresses: List[int] = []
     names: List[str] = []
     for line in listing.splitlines():
@@ -324,6 +328,12 @@ def main(argv: List[str]) -> int:
         return 2
     program = positional[0]
     samples_path = positional[1] if len(positional) > 1 else "l2prof.out"
+    if not os.path.isfile(program):
+        print(f"l2prof: no program {program} (give the executable the profile was taken of)", file=sys.stderr)
+        return 2
+    if not os.path.isfile(samples_path):
+        print(f"l2prof: no profile {samples_path} (run a --profile build first)", file=sys.stderr)
+        return 2
     recorded = read_profile(samples_path)
     if not recorded.chains:
         print(f"l2prof: no samples in {samples_path} (did the program run for at least a millisecond of CPU time?)")

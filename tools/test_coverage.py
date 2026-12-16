@@ -74,6 +74,27 @@ class CoverageTests(unittest.TestCase):
                     self.assertIn("words that never ran: unused (2)", report.stdout)
             self.assertEqual(len(set(maps)), 1)
 
+    def test_inlined_words_ran(self) -> None:
+        """A word inlined into its callers ran when its code did (its points
+        are the caller's in the map)."""
+        program = ("import stdlib.sl\n#sq [* | n] -> [* | n2]\nword sq dup * end\n"
+                   "inline word twice 2 * end\nword unused 1 drop end\n"
+                   "word main\n    5 sq puti cr\n    3 twice puti cr\n    0\nend\n")
+        with tempfile.TemporaryDirectory(prefix="l2-cov-") as tmp:
+            source = Path(tmp) / "i.sl"
+            source.write_text(program)
+            for name, cmd in compilers():
+                with self.subTest(compiler=name):
+                    exe = Path(tmp) / f"i_{name}"
+                    build = subprocess.run(cmd + [str(source), "--no-cache", "--coverage", "-o", str(exe)],
+                                           cwd=tmp, capture_output=True, text=True, timeout=300)
+                    self.assertEqual(build.returncode, 0, build.stderr)
+                    run = subprocess.run([str(exe)], cwd=tmp, capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.stdout, "25\n6\n")
+                    report = subprocess.run([sys.executable, str(ROOT / "tools/l2cov.py"), str(exe)], cwd=tmp,
+                                            capture_output=True, text=True, timeout=60)
+                    self.assertIn("words that never ran: unused (5)\n", report.stdout)
+
     def test_exit_by_syscall_and_l2_cov(self) -> None:
         with tempfile.TemporaryDirectory(prefix="l2-cov-") as tmp:
             source = Path(tmp) / "e.sl"

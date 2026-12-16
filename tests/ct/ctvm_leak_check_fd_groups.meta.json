@@ -1,0 +1,7 @@
+{
+  "description": "--leak-check: the fd report counts its own groups (after a memory report with one, the leaked fd is 'fd 3', not '2 fds')",
+  "expect_compile_error": true,
+  "compile_args": [
+    "--leak-check"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "description": "a callback handed to C (qsort, bsearch) by main run at compile time (--ct-run-main, from the source's flags)",
+  "compile_only": true,
+  "compile_output_regex": "^10\\n20\\n30\\n40\\n50\\n24\\n"
+}

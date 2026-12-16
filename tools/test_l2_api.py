@@ -52,6 +52,14 @@ class L2ApiTests(unittest.TestCase):
         # address and length, so the length is on top.
         self.assertEqual(self.evaluate(b'"text"'), (STATUS_OK, 4))
 
+    def test_faults_and_underflow_are_errors(self) -> None:
+        # A fault in eval'd code ends the eval, not the host; the next eval
+        # runs as before.
+        for source in (b"1 0 /", b"0 @", b"drop", b"word deep 1 + deep 1 + end 0 deep"):
+            with self.subTest(source=source):
+                self.assertEqual(self.evaluate(source)[0], STATUS_ERROR)
+        self.assertEqual(self.evaluate(b"2 3 +"), (STATUS_OK, 5))
+
     def test_legacy_api_keeps_int_width_behavior(self) -> None:
         source = b"4294967297"
         self.assertEqual(self.lib.l2_eval(source, len(source)), 1)

@@ -1,0 +1,9 @@
+{
+  "description": "--diagnostics-format json: the stack-effect warning (code warning-stack-effect, the word's line) and the call-site one (warning-stack-check, the call's line and column) are records; not run (main takes more than it has, which the warning is about)",
+  "compile_only": true,
+  "compile_args": [
+    "--diagnostics-format",
+    "json"
+  ],
+  "compile_output_regex": "(?s)\"severity\":\"warning\",\"code\":\"warning-stack-effect\",\"message\":\"stack effect: word 'twice' [^\"]*\",\"path\":\"[^\"]*stack_check_json\\.sl\",\"line\":7,\"column\":5.*\"code\":\"warning-stack-check\",\"message\":\"in 'main': 'drop' needs 1 value, but only 0 on the stack\",\"path\":\"[^\"]*stack_check_json\\.sl\",\"line\":12,\"column\":15"
+}

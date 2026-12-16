@@ -7,8 +7,9 @@
 # Keys are strings. Values can be numbers, strings, nil, lists, maps, Tokens,
 # and Syntax; handles (definition, event subscription, rewrite) cannot be
 # stored. The store lives for one compilation. A read
-# returns the stored value itself, so a list or map read from the store and
-# then changed is changed in the store too; store a clone to avoid that.
+# returns a copy of the stored value: a list or map read from the store and
+# then changed is not changed in the store; ct-store-set it again to keep
+# the change.
 #
 # The values are kept in the metadata map of a private macro, which macro
 # metadata is designed to hold.

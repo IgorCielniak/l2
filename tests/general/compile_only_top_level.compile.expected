@@ -1,0 +1,8 @@
+error[emission-top-level-form]: word 'mk' used outside a definition
+  --> compile_only_top_level.sl:6:1
+    |
+  6 | mk
+    | ^
+    | = note: only definitions (word, :asm, ...) may appear at the top level
+
+1 error(s) emitted

@@ -1681,6 +1681,8 @@ class L2sTests(SelfHostChecks, unittest.TestCase):
                                          source.name, *info.get("compile_args", []), "--no-artifact"],
                                         cwd=source.parent, capture_output=True, text=True, timeout=120)
                 report = result.stderr.replace(f"{source.parent}/", "").replace(f"{ROOT}/", "")
+                # (the addresses leak reports name, as test.py has them)
+                report = re.sub(r"(?m)^(\[ctvm\]   .*?)0x[0-9a-f]+", r"\g<1>0x<addr>", report)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(report.strip(), expected.read_text().strip())
 

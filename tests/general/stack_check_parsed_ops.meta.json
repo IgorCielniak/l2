@@ -1,0 +1,4 @@
+{
+  "description": "the call-site stack check reads the words as written, not the optimized ones: 'drop' (not the 2drop drop drop becomes), and `0 +`, which the optimizer removes",
+  "compile_output_regex": "(?s)in 'take-three': 'drop' needs 1 value, but only 0 on the stack.*in 'add-zero': '\\+' needs 2 values, but only 1 on the stack"
+}

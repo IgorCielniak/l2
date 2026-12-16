@@ -124,6 +124,19 @@ class ProfilerTests(unittest.TestCase):
                 self.assertIn("call w_slow", asm[False])
                 self.assertNotIn("call w_slow", asm[True])
 
+    def test_missing_files(self) -> None:
+        """l2prof.py says which file is missing (no traceback): the program,
+        or the profile."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for args, said in (([str(Path(tmp) / "nope")], "no program"),
+                               ([sys.executable, str(Path(tmp) / "none.out")], "no profile")):
+                with self.subTest(args=args):
+                    result = subprocess.run([sys.executable, str(ROOT / "tools/l2prof.py"), *args],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(said, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
     def test_l2_prof(self) -> None:
         with tempfile.TemporaryDirectory(prefix="l2-prof-") as tmp:
             source = Path(tmp) / "p.sl"

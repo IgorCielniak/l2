@@ -6,6 +6,45 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The stack checkers' warnings (stack effect, call sites, extern types,
+  return stack) have codes (`warning-stack-effect`, `warning-stack-check`,
+  `warning-extern-type-check`, `warning-return-stack`) and places: in
+  `--diagnostics-format json` and `sarif` they are records with their path,
+  line and column, and `--Werror` makes them errors, in all three compilers.
+- The call-site checks read each definition as it was written, before the
+  optimizer: `0 +` is still reported, and a `drop drop` is named so, not
+  `2drop`.
+- An effect comment whose `||` alternatives leave different numbers of values
+  (gen.sl's `gen_pull`) has varying outputs: a word looping with
+  `foreach_gen` gets no false stack-effect warning.
+- l2c: a data line with no label continues the label before it in the
+  compile-time VM (`--script`, `--ct-run-main`, asm run while compiling), as
+  the assembler lays it out (`tbl: dq 11` then `dq 22`: `[tbl + 8]` read 0);
+  the Python compiler's compile-time VM lays such data out the same way.
+- l2c: a callback handed to C by code the compile-time VM runs (qsort's
+  comparison under `--ct-run-main`) runs its word in the VM (it failed with
+  `ct-asm-failed`); an asm word that switches stacks (gen.sl's, async.sl's)
+  fails there with an error that says so (it crashed the compiler).
+- l2s's library: a fault in eval'd code (a division by zero, a bad address,
+  calls too deep, a value taken from the empty stack) fails the eval with an
+  error on stderr instead of ending the host, as libs/l2.h says.
+- l2s: a compile-only word at the top level is reported as l2c and the
+  Python compiler report it (`emission-top-level-form`); `--leak-check`
+  counts the fds left open per group of its own (it reported "2 fds (open:
+  3)").
+- The Python compiler: a `with` block's locals are known in a quotation's
+  `$( )` code, and a word a quotation in a `with` block defines has its
+  source (`--source-embed`), as in l2c and l2s.
+- l2c: an `:asm` body `ct-definition-register-source` reads keeps its text
+  as written (its first line lost its indentation); a word marked
+  `compile-only` that eval'd code runs fails the eval, as it fails in a
+  compiled program (main.c's eval ran it).
+- stdlib/ct_store.sl: its header says what a read gives, a copy (it said the
+  stored value itself).
+- `l2 cov` counts a word as run when any line of it ran (an inlined word was
+  listed as never run); `l2 prof` tells what is missing when the program or
+  the profile is not there, without a traceback.
+
 - Documentation: README, CONTRIBUTING, docs/reference.md, selfhost/README.md
   and the tutorials describe the compilers as they are (l2c and l2s, the
   Python compiler frozen as the reference, the own assembler by default);

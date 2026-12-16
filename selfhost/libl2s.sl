@@ -44,9 +44,12 @@ import l2s_root.sl
 # the context in force (0: the default) and 88 the default's cells kept
 # while another is in force; 96 program mode; 104 the library's stack
 # where the running eval's code was started (an eval inside it works
-# below); 112 libc's fflush
+# below); 112 libc's fflush; 136 the signal that ended the running eval's
+# code (0: none), 144 the address it faulted at and 152 its rsp then; 160 the evals
+# guarded (lib-guard) and 168 the thread they run on; 176 the host's
+# alternate signal stack; 256 the host's actions for the signals guarded
 word lib-vars-decl
-    "lib_vars: resb 256\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:"
+    "lib_vars: resb 512\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
     ct-output-append-bss
 end
 compile-only
@@ -308,6 +311,165 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
     mov [r12], rcx
 }
 ;
+
+#lib-guard [* | on] -> [*]
+# A fault in eval'd code (SIGSEGV, SIGBUS, SIGFPE, SIGILL) ends the eval
+# running it, not the host: on (1) before the code runs, off (0) after;
+# the host's handlers are back when the outermost eval ends.  A fault of
+# another thread goes to the host's handler.
+:asm lib-guard {
+    mov rax, [r12]
+    add r12, 8
+    test rax, rax
+    jz .off
+    inc qword [rel lib_vars + 160]
+    cmp qword [rel lib_vars + 160], 1
+    jne .done
+    mov eax, 186
+    syscall
+    mov [rel lib_vars + 168], rax
+    ; (an alternate stack: a fault of a stack overflow runs on it)
+    sub rsp, 32
+    lea rax, [rel lib_sigstk]
+    mov [rsp], rax
+    mov qword [rsp + 8], 0
+    mov qword [rsp + 16], 65536
+    mov rdi, rsp
+    lea rsi, [rel lib_vars + 176]
+    mov eax, 131
+    syscall
+    ; SA_SIGINFO | SA_ONSTACK | SA_RESTORER, every signal blocked
+    lea rax, [rel .fault]
+    mov [rsp], rax
+    mov qword [rsp + 8], 0x0C000004
+    lea rax, [rel .sigret]
+    mov [rsp + 16], rax
+    mov qword [rsp + 24], -1
+    mov edi, 4
+    lea rdx, [rel lib_vars + 256]
+    call .set
+    mov edi, 7
+    lea rdx, [rel lib_vars + 288]
+    call .set
+    mov edi, 8
+    lea rdx, [rel lib_vars + 320]
+    call .set
+    mov edi, 11
+    lea rdx, [rel lib_vars + 352]
+    call .set
+    add rsp, 32
+    jmp .done
+.set:
+    lea rsi, [rsp + 8]
+    mov r10d, 8
+    mov eax, 13
+    syscall
+    ret
+.off:
+    dec qword [rel lib_vars + 160]
+    jnz .done
+    mov edi, 4
+    lea rsi, [rel lib_vars + 256]
+    call .back
+    mov edi, 7
+    lea rsi, [rel lib_vars + 288]
+    call .back
+    mov edi, 8
+    lea rsi, [rel lib_vars + 320]
+    call .back
+    mov edi, 11
+    lea rsi, [rel lib_vars + 352]
+    call .back
+    lea rdi, [rel lib_vars + 176]
+    xor esi, esi
+    mov eax, 131
+    syscall
+    jmp .done
+.back:
+    xor edx, edx
+    mov r10d, 8
+    mov eax, 13
+    syscall
+    ret
+    ; the handler (signal, siginfo, ucontext): the eval's code ended
+    ; where its exit ends it (lib-run), the signal and address kept
+.fault:
+    mov r8, rdi
+    mov r9, rsi
+    mov r10, rdx
+    mov eax, 186
+    syscall
+    cmp rax, [rel lib_vars + 168]
+    jne .notours
+    mov rax, [rel lib_vars + 32]
+    test rax, rax
+    jz .notours
+    mov [rel lib_vars + 136], r8
+    mov rcx, [r9 + 16]
+    mov [rel lib_vars + 144], rcx
+    mov rcx, [r10 + 160]
+    mov [rel lib_vars + 152], rcx
+    mov [r10 + 160], rax
+    mov rcx, [rel lib_vars + 40]
+    mov [r10 + 168], rcx
+    ret
+.notours:
+    ; (the host's action back: the fault comes again, to it)
+    mov rdi, r8
+    lea rsi, [rel lib_vars + 256]
+    cmp r8, 4
+    je .old
+    lea rsi, [rel lib_vars + 288]
+    cmp r8, 7
+    je .old
+    lea rsi, [rel lib_vars + 320]
+    cmp r8, 8
+    je .old
+    lea rsi, [rel lib_vars + 352]
+.old:
+    xor edx, edx
+    mov r10d, 8
+    mov eax, 13
+    syscall
+    ret
+.sigret:
+    mov eax, 15
+    syscall
+.done:
+}
+;
+
+inline :asm lib-fault { lea rax, [rel lib_vars + 136]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the signal that ended the eval's code (lib-guard)
+
+#lib-fault-report [*] -> [*]
+# The error of eval'd code ended by a fault (lib-guard), on stderr.
+word lib-fault-report
+    ct-tb-n @
+    with s in
+        lib-fault @
+        dup 8 == if
+            "[error] eval: division by zero or overflow (SIGFPE)" tb-append
+        else dup 4 == if
+            "[error] eval: illegal instruction (SIGILL)" tb-append
+        else lib-fault 8 + @ lib-fault 16 + @ - abs 65536 < if
+            # (at the native stack's end: calls too deep)
+            "[error] eval: stack overflow (calls too deep)" tb-append
+        else
+            "[error] eval: bad memory access at 0x" tb-append
+            lib-fault 8 + @ tb-hex
+            dup 7 == if " (SIGBUS)" else " (SIGSEGV)" end tb-append
+        end end end
+        drop
+        "\n" tb-append
+        2 ct-tb s @ + ct-tb-n @ s @ - write-all
+        ct-tb-n s @ !
+    end
+    lib-fault 0 !
+    ev-failed 1 !
+end
 
 #exit-entry [*] -> [* | addr]
 # Where eval'd code's exit goes (its code left on the stack): the
@@ -1360,9 +1522,20 @@ word ceval
             ok @ if
                 lib-flush
                 ev-args
+                1 lib-guard
                 t @ run @ lib-run
-                # (ended: an eval its code ran that failed is not this one)
-                ev-failed 0 !
+                0 lib-guard
+                lib-fault @ if
+                    drop t @ lib-fault-report
+                else dup t @ > t @ lib-stk-top == and if
+                    # (more taken than the C host's empty stack had)
+                    drop t @
+                    "[error] eval: stack underflow\n" 2 -rot write-all
+                    ev-failed 1 !
+                else
+                    # (ended: an eval its code ran that failed is not this one)
+                    ev-failed 0 !
+                end end
             else
                 t @
             end

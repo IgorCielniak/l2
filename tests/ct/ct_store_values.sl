@@ -10,6 +10,11 @@ word check
   "n" 5 ct-store-set "n" ct-store-get static-assert 5 == static-assert
   ct-store-keys list-length 2 == static-assert
   "n" ct-store-delete "n" ct-store-has? 0 == static-assert
+  # (a read is a copy: changing it leaves the store as it was)
+  "xs" list-new 1 list-append ct-store-set
+  "xs" ct-store-get drop 2 list-append drop
+  "xs" ct-store-get drop list-length 1 == static-assert
+  "xs" ct-store-delete
 end
 compile-time check
 word main recall puti cr end

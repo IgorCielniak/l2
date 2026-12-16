@@ -1,0 +1,3 @@
+[stack-check] error: in 'main': 'drop' needs 1 value, but only 0 on the stack
+
+1 error(s) emitted

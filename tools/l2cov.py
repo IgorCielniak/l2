@@ -68,11 +68,18 @@ def report(points: Sequence[Tuple[str, int, str, bool]], include_stdlib: bool,
         for line in missed:
             text = source[line - 1].strip() if 0 < line <= len(source) else ""
             out.append(f"  not run {line}: {text}")
+        # A word ran when code of its own lines (up to the next definition)
+        # ran: an inlined word's code is its caller's in the map.
+        starts = [(number, m.group(2)) for number, text in enumerate(source, 1)
+                  for m in [_DEFINITION.match(text)] if m]
         never: List[str] = []
-        for number, text in enumerate(source, 1):
-            m = _DEFINITION.match(text)
-            if m and m.group(2) != "main" and not words_ran.get(m.group(2), False):
-                never.append(f"{m.group(2)} ({number})")
+        for k, (number, name) in enumerate(starts):
+            if name == "main" or words_ran.get(name, False):
+                continue
+            stop = starts[k + 1][0] if k + 1 < len(starts) else len(source) + 1
+            if any(hit for line, hit in lines.items() if number <= line < stop):
+                continue
+            never.append(f"{name} ({number})")
         if never:
             out.append(f"  words that never ran: {', '.join(never)}")
     percent = 100.0 * total_run / total if total else 100.0

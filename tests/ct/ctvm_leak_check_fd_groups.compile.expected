@@ -1,0 +1,4 @@
+[ctvm] mmap leak check failed: leaked_regions=0 leaked_bytes=0 mmap_calls=0 munmap_calls=1 mremap_calls=0 anomalies=1
+[ctvm]   munmap of 0x<addr> (4096 bytes), which the program did not map, in main
+[ctvm] fd leak check failed: leaked_fds=1 opened=1 closed=0 anomalies=0
+[ctvm]   fd 3 (open) still open, opened in main

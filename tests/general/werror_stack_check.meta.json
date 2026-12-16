@@ -1,0 +1,5 @@
+{
+  "description": "--Werror: the stack-effect and call-site warnings are errors and the compile fails",
+  "expect_compile_error": true,
+  "compile_args": ["--Werror"]
+}

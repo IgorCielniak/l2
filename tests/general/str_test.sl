@@ -1,6 +1,5 @@
 import stdlib.sl
-# tests/general/str.sl (another test) would hide a plain `import str.sl`
-import stdlib/str.sl
+import str.sl
 
 # String utilities: byte classes, prefix / suffix tests, searching,
 # splitting into string lists and joining, replacing, case changes,
@@ -14,9 +13,9 @@ word show 91 putc write_buf 93 putc cr end
 #show_list [* | sl] -> [*]
 # Prints the strings of a list and frees it.
 word show_list
-    dup strlist_count puti 58 putc
-    dup strlist_count for
-        32 putc dup over strlist_count r@ - strlist_get 91 putc write_buf 93 putc
+    dup strlist_len puti 58 putc
+    dup strlist_len for
+        32 putc dup over strlist_len r@ - strlist_get 91 putc write_buf 93 putc
     end
     cr
     strlist_free

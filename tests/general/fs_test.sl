@@ -1,8 +1,9 @@
 import stdlib.sl
 import fs.sl
+import str.sl
 import fmt.sl
 
-# Path strings (basename, dirname, extension, path_stem, path_join), then
+# Path strings (path_base, path_dir, path_ext, path_stem, path_join), then
 # files and directories in a fresh directory under /tmp: create, write,
 # append, read back, stat, rename, list, remove, and the errors of each.
 
@@ -14,7 +15,7 @@ word show 91 putc write_buf 93 putc cr end
 word parts
     with a n in
         a @ n @ "%-20s" printf
-        a @ n @ basename a @ n @ dirname a @ n @ extension a @ n @ path_stem
+        a @ n @ path_base a @ n @ path_dir a @ n @ path_ext a @ n @ path_stem
         "base=%-9s dir=%-6s ext=%-4s stem=%s\n" printf
     end
 end
@@ -27,9 +28,9 @@ word joined path_join 2dup show str_free end
 word listing
     listdir
     dup 0 < if "listdir failed: %d\n" printf ret end
-    dup dl_count "%d entries:" printf
-    dup dl_count for
-        dup dup dl_count r@ -
+    dup dl_len "%d entries:" printf
+    dup dl_len for
+        dup dup dl_len r@ -
         with dl i in
             dl @ i @ dl_name
             dl @ i @ dl_type DT_DIR == if "/" else "" end
@@ -44,12 +45,14 @@ end
 # Runs word on dir/name for each ';'-separated name, printing nothing.
 word each_name
     with d dn names namesn fn in
-        names @ namesn @ ";" splitby
-        for
+        names @ namesn @ ";" split
+        dup strlist_len for
+            dup r@ 1 - strlist_get
             d @ dn @ 2swap path_join
             2dup fn @ call
             str_free
         end
+        strlist_free
     end
 end
 
@@ -138,8 +141,8 @@ word main
             b @ bn @ unlink puti cr
             b @ bn @ unlink puti cr
             deep @ deepn @ rmdir puti cr
-            deep @ deepn @ dirname rmdir puti cr
-            deep @ deepn @ dirname dirname rmdir puti cr
+            deep @ deepn @ path_dir rmdir puti cr
+            deep @ deepn @ path_dir path_dir rmdir puti cr
             d @ dn @ rmdir puti cr
             d @ dn @ rmdir puti cr
             d @ dn @ exists? puti cr

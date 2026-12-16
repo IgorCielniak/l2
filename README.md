@@ -1384,10 +1384,12 @@ words that ran and those that did not.
 ## The standard library
 
 `import stdlib.sl` brings in `core.sl` (the stack, arithmetic, memory and control
-words), `mem.sl` (`alloc`, `free`, `memcpy`, ...), `io.sl` (`puts`, `puti`, `getc`,
-reading and writing files and descriptors) and `utils.sl` (string words: `streq`,
-`find`, `contains`, `toint`, `tostr`, `format`, `trim`, ...). Every other module is
-imported by name (`import json.sl`), and each file's header says what it gives:
+words), `mem.sl` (`alloc`, `free`, `memcpy`, and the basic string words `strlen`,
+`streq`, `strcmp`, `index_of_byte`) and `io.sl` (`puts`, `puti`, `getc`, reading and
+writing descriptors). Every other module is imported by name (`import str.sl`,
+`import json.sl`), and each file's header says what it gives. The naming and
+ownership rules all modules follow are in
+[docs/stdlib_conventions.md](docs/stdlib_conventions.md). The modules:
 
 | Area | Modules in [stdlib/](stdlib/) |
 |---|---|

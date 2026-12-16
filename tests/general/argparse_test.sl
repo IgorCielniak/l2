@@ -46,8 +46,8 @@ end
 # Prints every positional argument.
 word show_pos
     "positionals:" write_buf
-    dup ap_pos_count for
-        32 putc dup over ap_pos_count r@ - ap_pos write_buf
+    dup ap_pos_len for
+        32 putc dup over ap_pos_len r@ - ap_pos write_buf
     end
     cr
 end

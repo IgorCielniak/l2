@@ -57,8 +57,8 @@ word codes
     lines-of
     with sl in
         strlist_new
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
             over c@ 123 == if
                 json_parse "code" json_get json_str strlist_push
             else 2drop end
@@ -71,8 +71,8 @@ end
 word count-of
     with sl a n in
         0
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get a @ n @ streq if 1 + end
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get a @ n @ streq if 1 + end
         end
     end
 end
@@ -82,10 +82,10 @@ end
 word records
     lines-of
     with sl in
-        16 arr_new
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get
-            over c@ 123 == if json_parse arr_push else 2drop end
+        16 da_new
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
+            over c@ 123 == if json_parse da_push else 2drop end
         end
     end
 end
@@ -95,8 +95,8 @@ end
 word messages
     with rs in
         strlist_new
-        rs @ arr_len for
-            rs @ rs @ arr_len r@ - dyn_arr_get "message" json_get json_str strlist_push
+        rs @ da_len for
+            rs @ rs @ da_len r@ - da_get "message" json_get json_str strlist_push
         end
     end
 end
@@ -123,8 +123,8 @@ test "one lint"
     py-err@ codes
     with sl in
         sl @ "warning-idiom" count-of 0 assert>
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
             dup if "warning-idiom" assert-str= else 2drop end
         end
     end
@@ -148,8 +148,8 @@ test "lints across files"
         sl @ "nothing that the import of 'other.sl' defines is used in this file" count-of 0 assert>
         sl @ "'puts' takes cstr on top, but a string literal leaves str" count-of 0 assert>
         0
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get "import of" contains? if 1 + end
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get "import of" contains? if 1 + end
         end
         1 assert=
     end
@@ -162,7 +162,7 @@ end
 
 test "a SARIF log"
     "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" s+ both
-    py-err@ lines-of dup strlist_count 1 - strlist_get json_parse
+    py-err@ lines-of dup strlist_len 1 - strlist_get json_parse
     with log in
         log @ "version" json_get json_str "2.1.0" assert-str=
         log @ "runs" json_get 0 json_at "results" json_get
@@ -181,7 +181,7 @@ end
 test "did you mean, and a fix"
     "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" s+ both
     assert-same
-    py-err@ records 0 dyn_arr_get
+    py-err@ records 0 da_get
     dup "helps" json_get 0 json_at json_str "did you mean 'putc'?" assert-str=
     "fixes" json_get 128 strbuf_new swap json_emit strbuf_str
     "[{\"line\":3,\"column\":13,\"length\":4,\"replacement\":\"putc\"}]" assert-str=
@@ -200,8 +200,8 @@ word explain-codes
             src @ from @ + to @ from @ - lines-of
             with sl in
                 strlist_new
-                sl @ strlist_count for
-                    sl @ sl @ strlist_count r@ - strlist_get
+                sl @ strlist_len for
+                    sl @ sl @ strlist_len r@ - strlist_get
                     with a n in
                         a @ n @ "    {\"" starts_with? a @ n @ "\"," ends_with? and if
                             a @ 6 + n @ 8 - strlist_push
@@ -217,9 +217,9 @@ end
 test-each "--explain" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     explain-codes
     with shard sl in
-        sl @ strlist_count 100 assert>
-        sl @ strlist_count for
-            sl @ strlist_count r@ -
+        sl @ strlist_len 100 assert>
+        sl @ strlist_len for
+            sl @ strlist_len r@ -
             dup 4 % shard @ == if
                 sl @ swap strlist_get
                 with c cn in

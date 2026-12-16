@@ -243,7 +243,7 @@ word heap_work
         end
         heap_lock
         16 strbuf_new "value " strbuf_append n @ strbuf_append_int
-        dup strbuf_len@ swap strbuf_free
+        dup strbuf_len swap strbuf_free
         heap_unlock
         +
     end

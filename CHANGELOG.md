@@ -6,6 +6,63 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- The standard library has one naming and ownership scheme
+  ([docs/stdlib_conventions.md](docs/stdlib_conventions.md)), and the old names are
+  gone (no aliases):
+  - `utils.sl` is removed and `stdlib.sl` imports `core.sl`, `mem.sl` and `io.sl`
+    only. `strlen`, `streq`, `strcmp` and `index_of_byte` (was `indexof`) are in
+    `mem.sl`, `nrot` in `core.sl`, and `is_space?`, `trim`, `ltrim` and `rtrim` in
+    `str.sl` (now imported by name). utils' duplicates of str.sl's words map onto
+    them:
+
+    | Old | New |
+    |---|---|
+    | `startswith`, `prefix=` | `starts_with?` |
+    | `endswith` | `ends_with?` |
+    | `find`, `rfind` | `index_of`, `last_index_of` |
+    | `contains` | `contains?` |
+    | `count_char_in_str` | `count_byte` (leaves only the count) |
+    | `splitby`, `splitby_str`, `splitby_char` | `split`, `split_char` (a string list) |
+    | `strconcat` | `str_cat` (freed with `str_free`) |
+    | `strdup` | `2dup str_copy` |
+    | `tostr` | `int>str` (static buffer; `str_copy` keeps it) |
+    | `toint?`, `toint` | `parse_int`, `parse_int drop` |
+
+    `format`, `format1`, `format1s`, `format1i`, `formats`, `formati` and their
+    helpers are removed: `fmt.sl`'s `sprintf` and `printf` do it all, with the
+    arguments in placeholder order. `digitsN>num`, `count_digits`, `toascii`,
+    `rm_zero_len_str` and `emit_strs` are removed.
+  - Dynamic arrays use `da_`: `da_new`, `da_len`, `da_cap`, `da_data`,
+    `da_push`, `da_pop`, `da_reserve`, `da_get`, `da_set`, `da_free`, `da_clone`,
+    `da_sort`, `da_sorted`, `arr>da` (were `arr_new` ... `arr_to_dyn` and
+    `dyn_arr_get` ... `dyn_arr_sorted`). List literals keep `arr_`: `list_len`,
+    `list_data`, `list_head`, `list_last`, `list_empty` and `arr_contains` are
+    `arr_len`, `arr_data`, `arr_first`, `arr_last`, `arr_empty?` and
+    `arr_contains?`.
+  - Containers: sizes are `_len` (`hm_len`, `sm_len`, `iset_len`, `sset_len`,
+    `intern_len`, `pool_len`, `dl_len`, `strlist_len`, `ap_pos_len`), removal is
+    `_remove` (`hm_remove`, `sm_remove`, `ct-store-remove`), predicates end in
+    `?` (`hm_has?`, `sm_has?`, `iset_has?`, `sset_has?`, `dq_empty?`,
+    `pq_empty?`), and getters have no `@` (`strbuf_len`, `strbuf_data`,
+    `strbuf_cap`, `hm_cap`).
+  - Other renames: `is_stack_addr?`, `is_mmap_addr?`, `is_brk_heap_addr?`,
+    `is_native_stack_addr?`, `is_pow2?`; `u>str` is `uint>str`; fs.sl's
+    `basename`, `dirname` and `extension` are `path_base`, `path_dir` and
+    `path_ext`; time.sl's `sleep` (a timespec) is `nanosleep`, and `wait` and
+    `sleep_one_second` are removed (`sleep_ns`, `1 sleep_seconds`); hma.sl's and
+    sma.sl's `dump_blocks` are `halloc_dump` and `salloc_dump`, and
+    `h_alloc_count@` is `halloc_count`.
+  - Helpers that were public by accident have a `__` prefix: hma.sl's `h_*`,
+    sma.sl's block helpers, pq.sl's entry and sift words, arr.sl's `fw-*`.
+  - io.sl's `read_file`, `write_file` and `read_file_size` (NUL-terminated paths)
+    are removed: fs.sl's new `file_read_into` (a file into a buffer, no
+    allocation), `file_write` and `file_size` take the same arguments.
+  - test.sl's in-program tally (`assert_eq`, `assert_true`, `test_group`,
+    `test_summary`, ...) is removed; the runner's checks (`assert=`,
+    `assert-true`, ...) replace it.
+  - The reference documents name clashes: a program word named like a stdlib
+    word replaces it inside the stdlib too; `import MODULE as P` keeps both and
+    `priority 1` replaces one on purpose.
 - The stack checkers' warnings (stack effect, call sites, extern types,
   return stack) have codes (`warning-stack-effect`, `warning-stack-check`,
   `warning-extern-type-check`, `warning-return-stack`) and places: in

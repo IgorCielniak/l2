@@ -23,8 +23,8 @@ word rstack-warnings
         out+err lines-of
         with sl in
             strlist_new
-            sl @ strlist_count for
-                sl @ sl @ strlist_count r@ - strlist_get
+            sl @ strlist_len for
+                sl @ sl @ strlist_len r@ - strlist_get
                 2dup "warning: return stack" starts_with? if strlist_push else 2drop end
             end
         end
@@ -41,8 +41,8 @@ word modules
             with dir dirn in
                 dir @ dirn @ root-path listdir
                 with dl in
-                    dl @ dl_count for
-                        dl @ dl @ dl_count r@ - dl_name
+                    dl @ dl_len for
+                        dl @ dl @ dl_len r@ - dl_name
                         2dup ".sl" ends_with? if
                             dir @ dirn @ "/" s+ 2swap s+ sl @ -rot strlist_push sl swap !
                         else 2drop end
@@ -58,8 +58,8 @@ end
 # The list's strings, a line each (a new string).
 word show
     with sl in
-        "" sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get s+ "\n" s+
+        "" sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get s+ "\n" s+
         end
     end
 end
@@ -70,13 +70,13 @@ test-each "stdlib and libs are clean" ( "python" 0 ) ( "python" 1 ) ( "python" 2
         ( "python" 4 ) ( "python" 5 ) ( "python" 6 ) ( "python" 7 ) ( "l2c" 0 ) ( "l2c" 1 )
     modules
     with w wn shard sl in
-        sl @ strlist_count 40 assert>
-        sl @ strlist_count for
-            sl @ strlist_count r@ -
+        sl @ strlist_len 40 assert>
+        sl @ strlist_len for
+            sl @ strlist_len r@ -
             dup w @ wn @ "python" streq if 8 else 2 end % shard @ == if
                 sl @ swap strlist_get
                 with m mn in
-                    m @ mn @ dirname basename "_" s+ m @ mn @ path_stem s+ ".sl" s+
+                    m @ mn @ path_dir path_base "_" s+ m @ mn @ path_stem s+ ".sl" s+
                     "import stdlib.sl\nimport " m @ mn @ s+ "\nword main 0 end\n" s+ write-scratch
                     w @ wn @ 2swap rstack-warnings show
                     # a module with warnings is named before them
@@ -90,10 +90,11 @@ end
 
 test-each "unbalanced words are reported" ( "python" ) ( "l2c" )
     "bad.sl" "import stdlib.sl
+import str.sl
 # find before its fix: a miss returns with its index still pushed
 word old-find
     0 >r 2 pick for
-        4dup startswith 1 == if rswap r> nip nip nip nip rdrop ret end
+        4dup starts_with? 1 == if rswap r> nip nip nip nip rdrop ret end
         >r >r >r 1 + r> r> r> rswap r> 1 + >r rswap
     end -1 nip nip nip nip
 end

@@ -9,8 +9,8 @@ sized_global blocks 16
 # [ blocks_count blocks_ptr ]
 # [ ptr size ptr1 size1 ... ptrN sizeN  ]
 
-# blocks_init [*] -> [*]
-word blocks_init
+# __sma_init [*] -> [*]
+word __sma_init
     blocks 8 + dup @ 0 == if
         16 alloc !
     else
@@ -23,7 +23,7 @@ end
 
 # salloc [* | size] -> [* | ptr]
 word salloc
-    blocks_init
+    __sma_init
     blocks @ 1 + blocks swap !
     blocks 8 + @
     blocks @ 1 - 8 * 2 * +
@@ -50,7 +50,7 @@ word sfree
                 free
                 blocks 8 + 0 !
             else
-                blocks_defrag
+                __sma_defrag
             end
             ret
         end
@@ -76,8 +76,8 @@ word srealloc
     drop 2drop 0
 end
 
-# copy_alive_block_records [*, old_count, old_addr | new_addr] -> [*]
-word copy_alive_block_records
+# __sma_copy_alive [*, old_count, old_addr | new_addr] -> [*]
+word __sma_copy_alive
     2 pick for
         2dup 4 pick 2 *
         2 pick dup @ swap 8 + @
@@ -94,19 +94,19 @@ word copy_alive_block_records
     2drop drop
 end
 
-# blocks_defrag [*] -> [*]
-word blocks_defrag
+# __sma_defrag [*] -> [*]
+word __sma_defrag
     blocks @ 16 * alloc
     blocks @ 1 +
     blocks 8 + @
     2 pick
-    copy_alive_block_records
+    __sma_copy_alive
     blocks 8 + @ blocks @ 1 + 16 * free
     blocks 8 + swap !
 end
 
-# dump_blocks [*] -> [*]
-word dump_blocks
+# salloc_dump [*] -> [*]
+word salloc_dump
     blocks @ "blocks count: " write_buf puti cr cr
     blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr
     "blocks pairs: " puts

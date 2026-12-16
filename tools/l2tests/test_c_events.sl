@@ -34,9 +34,9 @@ end
 word rows
     read-scratch lines-of
     with sl in
-        16 arr_new
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get json_parse arr_push
+        16 da_new
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get json_parse da_push
         end
     end
 end
@@ -46,8 +46,8 @@ end
 word names
     with rs in
         strlist_new
-        rs @ arr_len for
-            rs @ rs @ arr_len r@ - dyn_arr_get "event" json_get json_str strlist_push
+        rs @ da_len for
+            rs @ rs @ da_len r@ - da_get "event" json_get json_str strlist_push
         end
     end
 end
@@ -57,8 +57,8 @@ end
 word has?
     with sl a n in
         0
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get a @ n @ streq if drop 1 end
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get a @ n @ streq if drop 1 end
         end
     end
 end
@@ -69,8 +69,8 @@ end
 word row
     with rs a n in
         0
-        rs @ arr_len for
-            rs @ rs @ arr_len r@ - dyn_arr_get
+        rs @ da_len for
+            rs @ rs @ da_len r@ - da_get
             dup "event" json_get json_str a @ n @ streq if nip else drop end
         end
     end
@@ -111,9 +111,9 @@ word main 0 end
     code 0 assert=
     "events.jsonl" rows
     with rs in
-        rs @ arr_len 0 assert>
-        0 rs @ arr_len for
-            rs @ over dyn_arr_get
+        rs @ da_len 0 assert>
+        0 rs @ da_len for
+            rs @ over da_get
             dup json_len 3 assert=
             dup "event" json_get json_type JSON_STRING assert=
             dup "timestamp_ns" json_get json_type JSON_INT assert=
@@ -133,7 +133,7 @@ word main 0 end
         "severity" json_get json_str "warning" assert-str=
         # compact, with sorted keys: Python's json.dumps(sort_keys=True,
         # separators=(",", ":"))
-        rs @ 0 dyn_arr_get dup sorted? assert-true
+        rs @ 0 da_get dup sorted? assert-true
         json>s "events.jsonl" read-scratch lines-of 0 strlist_get assert-str=
     end
 end
@@ -253,7 +253,7 @@ test "--events-filter and --events-ring"
     code 0 assert=
     "events.jsonl" rows names
     with sl in
-        0 sl @ strlist_count for
+        0 sl @ strlist_len for
             sl @ over strlist_get
             2dup "compile.begin" streq -rot "compile.end" streq or assert-true
             1 +

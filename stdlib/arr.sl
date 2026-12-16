@@ -27,25 +27,25 @@ word arr_item_ptr
     swap 8 * swap 8 + +
 end
 
-#list_len [* | arr] -> [* | len]
+#arr_len [* | arr] -> [* | len]
 # The number of elements in the list.
-word list_len @ end
+word arr_len @ end
 
-#list_data [* | arr] -> [* | ptr]
+#arr_data [* | arr] -> [* | ptr]
 # The address of the list's first element.
-word list_data 8 + end
+word arr_data 8 + end
 
-#list_empty [* | arr] -> [* | bool]
+#arr_empty? [* | arr] -> [* | bool]
 # 1 when the list has no elements, else 0.
-word list_empty @ 0 == end
+word arr_empty? @ 0 == end
 
-#list_head [* | arr] -> [* | x]
+#arr_first [* | arr] -> [* | x]
 # The first element; the list must not be empty.
-word list_head 0 arr_get end
+word arr_first 0 arr_get end
 
-#list_last [* | arr] -> [* | x]
+#arr_last [* | arr] -> [* | x]
 # The last element; the list must not be empty.
-word list_last dup @ 1 - arr_get end
+word arr_last dup @ 1 - arr_get end
 
 #arr_get [*, arr | i] -> [* | x]
 # Get element from built-in static array
@@ -308,9 +308,9 @@ word arr_sorted
     arr_sort
 end
 
-#arr_contains [*, addr | x] -> [* | bool]
+#arr_contains? [*, addr | x] -> [* | bool]
 # 1 when an element of the list at addr equals x, else 0.
-word arr_contains
+word arr_contains?
     over @ >r >r 8 + r> r>
     for
         2dup swap @ == if 1 nip nip rdrop ret end
@@ -329,9 +329,9 @@ word arr_find
     end rdrop -1 nip nip
 end
 
-#fw-opener-lex? [* | lexeme] -> [* | flag]
+#__fw-opener-lex? [* | lexeme] -> [* | flag]
 # 1 for the words that open a block closed by `end` (`if` aside).
-word fw-opener-lex?
+word __fw-opener-lex?
     dup "for" string-equal? if drop 1 exit end
     dup "while" string-equal? if drop 1 exit end
     dup "with" string-equal? if drop 1 exit end
@@ -342,14 +342,14 @@ word fw-opener-lex?
 end
 compile-only
 
-#fw-block-token [*, blocks | token] -> [* | closes]
+#__fw-block-token [*, blocks | token] -> [* | closes]
 # Follows the blocks open in a body as the compiler reads them: `if`,
 # `for`, `while`, `with`, `match` and the foreach words end at `end`,
 # `begin` at `again`, and an `if` on the line of an `else` goes on with
 # that else's chain (it has no `end` of its own).  blocks holds -1 for a
 # block that `end` closes, -3 for a `begin`, -2 for an `if`, or the line of
 # the `else` an `if` reached.  closes is 1 for the `end` of the body itself.
-word fw-block-token
+word __fw-block-token
     dup token-line swap token-lexeme
     with blocks line lx in
         0
@@ -374,16 +374,16 @@ word fw-block-token
                 blocks @ list-pop 2drop drop
             end
             blocks @ -2 list-append drop
-        else lx @ fw-opener-lex? if
+        else lx @ __fw-opener-lex? if
             blocks @ -1 list-append drop
         end
     end
 end
 compile-only
 
-#fw-collect-body [*] -> [* | body]
+#__fw-collect-body [*] -> [* | body]
 # The tokens up to the `end` closing the block (nested blocks included).
-word fw-collect-body
+word __fw-collect-body
     list-new list-new
     with body blocks in
     begin
@@ -391,7 +391,7 @@ word fw-collect-body
             "unterminated 'foreach' or 'foreachwith' block (missing 'end')" ct-parser-error
         end
         ct-parser-consume
-        blocks @ over fw-block-token if
+        blocks @ over __fw-block-token if
             drop
             body @ exit
         end
@@ -401,9 +401,9 @@ word fw-collect-body
 end
 compile-only
 
-# fw-append-lex-at [*, out, template | lexeme] -> [* | out]
+# __fw-append-lex-at [*, out, template | lexeme] -> [* | out]
 # The new token keeps the template token's origin.
-word fw-append-lex-at
+word __fw-append-lex-at
     token-with-lexeme
     list-append
 end
@@ -417,28 +417,28 @@ word foreach
     # Capture the 'foreach' token before the body is consumed; it anchors
     # the generated tokens.
     ct-parser-current
-    fw-collect-body
+    __fw-collect-body
     with tpl body in
         list-new with out in
-            out out @ tpl @ "dup" fw-append-lex-at !
-            out out @ tpl @ "@" fw-append-lex-at !
-            out out @ tpl @ "swap" fw-append-lex-at !
-            out out @ tpl @ "8" fw-append-lex-at !
-            out out @ tpl @ "+" fw-append-lex-at !
-            out out @ tpl @ "swap" fw-append-lex-at !
-            out out @ tpl @ "0" fw-append-lex-at !
-            out out @ tpl @ "swap" fw-append-lex-at !
-            out out @ tpl @ "for" fw-append-lex-at !
-            out out @ tpl @ "2dup" fw-append-lex-at !
-            out out @ tpl @ "8" fw-append-lex-at !
-            out out @ tpl @ "*" fw-append-lex-at !
-            out out @ tpl @ "+" fw-append-lex-at !
-            out out @ tpl @ "@" fw-append-lex-at !
+            out out @ tpl @ "dup" __fw-append-lex-at !
+            out out @ tpl @ "@" __fw-append-lex-at !
+            out out @ tpl @ "swap" __fw-append-lex-at !
+            out out @ tpl @ "8" __fw-append-lex-at !
+            out out @ tpl @ "+" __fw-append-lex-at !
+            out out @ tpl @ "swap" __fw-append-lex-at !
+            out out @ tpl @ "0" __fw-append-lex-at !
+            out out @ tpl @ "swap" __fw-append-lex-at !
+            out out @ tpl @ "for" __fw-append-lex-at !
+            out out @ tpl @ "2dup" __fw-append-lex-at !
+            out out @ tpl @ "8" __fw-append-lex-at !
+            out out @ tpl @ "*" __fw-append-lex-at !
+            out out @ tpl @ "+" __fw-append-lex-at !
+            out out @ tpl @ "@" __fw-append-lex-at !
             out out @ body @ list-extend !
-            out out @ tpl @ "1" fw-append-lex-at !
-            out out @ tpl @ "+" fw-append-lex-at !
-            out out @ tpl @ "end" fw-append-lex-at !
-            out out @ tpl @ "2drop" fw-append-lex-at !
+            out out @ tpl @ "1" __fw-append-lex-at !
+            out out @ tpl @ "+" __fw-append-lex-at !
+            out out @ tpl @ "end" __fw-append-lex-at !
+            out out @ tpl @ "2drop" __fw-append-lex-at !
             out @ ct-parser-inject
         end
     end
@@ -461,17 +461,17 @@ word foreachwith
     drop
     >r
 
-    fw-collect-body
+    __fw-collect-body
     r>
     with body name_tok in
         list-new with out in
-            out out @ name_tok @ "foreach" fw-append-lex-at !
-            out out @ name_tok @ "with" fw-append-lex-at !
+            out out @ name_tok @ "foreach" __fw-append-lex-at !
+            out out @ name_tok @ "with" __fw-append-lex-at !
             out out @ name_tok @ list-append !
-            out out @ name_tok @ "in" fw-append-lex-at !
+            out out @ name_tok @ "in" __fw-append-lex-at !
             out out @ body @ list-extend !
-            out out @ name_tok @ "end" fw-append-lex-at !
-            out out @ name_tok @ "end" fw-append-lex-at !
+            out out @ name_tok @ "end" __fw-append-lex-at !
+            out out @ name_tok @ "end" __fw-append-lex-at !
             out @ ct-parser-inject
         end
     end

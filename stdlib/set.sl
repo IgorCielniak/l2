@@ -2,14 +2,14 @@
 #
 #   16 iset_new
 #   5 iset_add drop  7 iset_add drop  5 iset_add puti cr    # 0: 5 was there
-#   7 iset_has puti cr                                       # 1
+#   7 iset_has? puti cr                                       # 1
 #   7 iset_remove drop
-#   dup iset_count puti cr                                   # 1
+#   dup iset_len puti cr                                   # 1
 #   &print_it iset_each                                      # each member, [* | x]
 #
 #   16 sset_new
 #   "apple" sset_add drop  "pear" sset_add drop
-#   "apple" sset_has puti cr                                 # 1
+#   "apple" sset_has? puti cr                                 # 1
 #   &print_str sset_each                                     # each member, [*, addr | len]
 #   sset_free
 #
@@ -52,25 +52,25 @@ word iset_new hm_new end
 # Frees the set.
 word iset_free hm_free end
 
-#iset_count [* | set] -> [* | n]
+#iset_len [* | set] -> [* | n]
 # The number of members.
-word iset_count hm_count end
+word iset_len hm_len end
 
 #iset_add [*, set | x] -> [*, set | added]
 # Adds x; added is 1 when it was not a member yet.
 word iset_add
-    over hm_count >r
+    over hm_len >r
     1 hm_set
-    dup hm_count r> !=
+    dup hm_len r> !=
 end
 
-#iset_has [*, set | x] -> [*, set | flag]
+#iset_has? [*, set | x] -> [*, set | flag]
 # 1 when x is a member, else 0.
-word iset_has hm_has end
+word iset_has? hm_has? end
 
 #iset_remove [*, set | x] -> [*, set | removed]
 # Removes x; removed is 1 when it was a member.
-word iset_remove hm_del end
+word iset_remove hm_remove end
 
 #iset_clear [* | set] -> [* | set]
 # Removes every member, keeping the memory.
@@ -81,7 +81,7 @@ word iset_clear hm_clear end
 # takes the member.  fn may remove members but must not add any.
 word iset_each
     0 with s fn i in
-        while i @ s @ hm_capacity < do
+        while i @ s @ hm_cap < do
             s @ hm_flags i @ + c@ 1 == if
                 s @ hm_keys i @ 8 * + @ fn @ call
             end
@@ -92,9 +92,9 @@ end
 
 # ── String sets ───────────────────────────────────────────────
 
-#sset_count [* | set] -> [* | n]
+#sset_len [* | set] -> [* | n]
 # The number of members.
-word sset_count @ end
+word sset_len @ end
 
 #__sset_slots [* | set] -> [* | addr]
 # The address of the slots (32 bytes each: hash, copy address, length,
@@ -248,9 +248,9 @@ word sset_find
     end
 end
 
-#sset_has [*, set, addr | len] -> [*, set | flag]
+#sset_has? [*, set, addr | len] -> [*, set | flag]
 # 1 when the string is a member, else 0.
-word sset_has
+word sset_has?
     sset_find 0 !=
 end
 

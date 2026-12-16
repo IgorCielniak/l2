@@ -189,7 +189,7 @@ word main
     0 0 while dup 1000 < do
         2 pick over json_at "i" json_get json_int rot + swap 1 +
     end drop puti sp                                            # 499500
-    64 strbuf_new over json_emit dup strbuf_len@ puti cr strbuf_free
+    64 strbuf_new over json_emit dup strbuf_len puti cr strbuf_free
     json_free
     strbuf_free
     0

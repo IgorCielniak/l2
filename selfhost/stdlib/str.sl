@@ -12,18 +12,18 @@
 #   while dup 0 > do utf8_next puti cr end 2drop    # each code point
 #
 # Strings are addr len pairs.  The words that build a string (str_copy,
-# to_upper, to_lower, replace, join) return a new one, NUL-terminated:
-# free it with str_free.  split, split_char and the search words give
-# parts of their input.  int>str, int>hex and int>base write to a static
-# buffer that the next of these calls overwrites.
+# str_cat, to_upper, to_lower, replace, join) return a new one,
+# NUL-terminated: free it with str_free.  split, split_char, trim and the
+# search words give parts of their input.  int>str, int>hex and int>base
+# write to a static buffer that the next of these calls overwrites (copy
+# the result with str_copy to keep it).
 #
 # A string list is a dynamic array (dyn_arr.sl) holding each string's
-# address and length: strlist_new, strlist_push, strlist_count,
+# address and length: strlist_new, strlist_push, strlist_len,
 # strlist_get, strlist_free (which frees the list, not the strings).
 #
-# utils.sl has more: trim, ltrim, rtrim, is_space?, startswith, endswith,
-# streq, strcmp, find, rfind, indexof (a byte), splitby (fields on the
-# stack), toint? (strict decimal).
+# mem.sl (imported by stdlib.sl) has strlen, streq, strcmp and
+# index_of_byte.
 
 import stdlib.sl
 import strbuf.sl
@@ -32,6 +32,13 @@ import dyn_arr.sl
 # ---------------------------------------------------------------------------
 #  Bytes
 # ---------------------------------------------------------------------------
+
+#is_space? [* | byte] -> [* | flag]
+# 1 for ASCII white space: space, tab, newline, vertical tab, form feed,
+# carriage return.
+word is_space?
+    dup 32 == swap 9 - 5 u< or
+end
 
 #is_digit? [* | byte] -> [* | flag]
 # 1 for an ASCII digit 0-9, else 0.
@@ -70,12 +77,41 @@ word char_lower dup is_upper? if 32 + end end
 # ---------------------------------------------------------------------------
 
 #starts_with? [*, addr, len, prefix_addr | prefix_len] -> [* | flag]
-# 1 when the string begins with prefix, else 0 (utils.sl's startswith).
-word starts_with? startswith end
+# 1 when the string begins with prefix, else 0.
+word starts_with?
+    dup 3 pick > if 2drop 2drop 0 ret end
+    >r nip r> memeq
+end
 
 #ends_with? [*, addr, len, suffix_addr | suffix_len] -> [* | flag]
-# 1 when the string ends with suffix, else 0 (utils.sl's endswith).
-word ends_with? endswith end
+# 1 when the string ends with suffix, else 0.
+word ends_with?
+    with s n p m in
+        m @ n @ > if 0 else s @ n @ + m @ - p @ m @ memeq end
+    end
+end
+
+#ltrim [*, addr | len] -> [*, addr | len]
+# The string without its leading white space (see is_space?).
+word ltrim
+    while dup if over c@ is_space? else 0 end do
+        1 - swap 1 + swap
+    end
+end
+
+#rtrim [*, addr | len] -> [*, addr | len]
+# The string without its trailing white space.
+word rtrim
+    while dup if 2dup + 1 - c@ is_space? else 0 end do
+        1 -
+    end
+end
+
+#trim [*, addr | len] -> [*, addr | len]
+# The string without white space at either end.
+word trim
+    ltrim rtrim
+end
 
 #index_of_from [*, addr, len, sub_addr, sub_len | start] -> [* | index]
 # The index of the first occurrence of sub at or after start, or -1.  An
@@ -87,11 +123,11 @@ word index_of_from
         start @
         begin
             # the next place where sub's first byte occurs
-            s @ over + n @ 2 pick - sub @ c@ indexof
+            s @ over + n @ 2 pick - sub @ c@ index_of_byte
             dup 0 < if 2drop -1 ret end
             +
             dup n @ m @ - > if drop -1 ret end
-            s @ over + m @ sub @ m @ prefix= if ret end
+            s @ over + sub @ m @ memeq if ret end
             1 +
         again
     end
@@ -109,7 +145,7 @@ word last_index_of
         n @ m @ -
         begin
             dup 0 < if ret end
-            s @ over + m @ sub @ m @ prefix= if ret end
+            s @ over + sub @ m @ memeq if ret end
             1 -
         again
     end
@@ -118,6 +154,19 @@ end
 #contains? [*, addr, len, sub_addr | sub_len] -> [* | flag]
 # 1 when sub occurs in the string (an empty sub always does), else 0.
 word contains? index_of 0 >= end
+
+#count_byte [*, addr, len | byte] -> [* | n]
+# The number of occurrences of the byte in the string.
+word count_byte
+    0 with s n c count in
+        begin
+            s @ n @ c @ index_of_byte
+            dup 0 < if drop count @ ret end
+            1 + dup s @ + s swap ! n @ swap - n swap !
+            count count @ 1 + !
+        again
+    end
+end
 
 #count_of [*, addr, len, sub_addr | sub_len] -> [* | n]
 # The number of non-overlapping occurrences of sub (0 for an empty sub).
@@ -139,23 +188,23 @@ end
 
 #strlist_new [*] -> [* | sl]
 # An empty string list.
-word strlist_new 16 arr_new end
+word strlist_new 16 da_new end
 
 #strlist_push [*, sl, addr | len] -> [* | sl]
 # Adds a string at the end (the list may move: use the one returned).
-word strlist_push >r arr_push r> arr_push end
+word strlist_push >r da_push r> da_push end
 
-#strlist_count [* | sl] -> [* | n]
+#strlist_len [* | sl] -> [* | n]
 # The number of strings in the list.
-word strlist_count arr_len 2 / end
+word strlist_len da_len 2 / end
 
 #strlist_get [*, sl | i] -> [*, addr | len]
 # String i, from 0.
-word strlist_get 2 * 2dup dyn_arr_get -rot 1 + dyn_arr_get end
+word strlist_get 2 * 2dup da_get -rot 1 + da_get end
 
 #strlist_free [* | sl] -> [*]
 # Frees the list (the strings it points to are not freed).
-word strlist_free dyn_arr_free end
+word strlist_free da_free end
 
 #split [*, addr, len, sep_addr | sep_len] -> [* | sl]
 # The parts of the string between occurrences of sep, as a string list of
@@ -182,7 +231,7 @@ word split_char
     0 with s n c pos in
         strlist_new
         begin
-            s @ pos @ + n @ pos @ - c @ indexof
+            s @ pos @ + n @ pos @ - c @ index_of_byte
             dup 0 < if
                 drop s @ pos @ + n @ pos @ - strlist_push ret
             end
@@ -197,8 +246,8 @@ end
 word join
     with sl sep m in
         64 strbuf_new
-        sl @ strlist_count for
-            sl @ strlist_count r@ -
+        sl @ strlist_len for
+            sl @ strlist_len r@ -
             dup 0 > if swap sep @ m @ strbuf_append swap end
             sl @ swap strlist_get strbuf_append
         end
@@ -214,6 +263,16 @@ end
 # A copy of the string (NUL-terminated); free it with str_free.
 word str_copy
     dup 1 + strbuf_new -rot strbuf_append strbuf_detach
+end
+
+#str_cat [*, addr, len, addr2 | len2] -> [*, addr | len]
+# A new string: the first followed by the second (free it with str_free).
+word str_cat
+    with a an b bn in
+        an @ bn @ + 1 + strbuf_new
+        a @ an @ strbuf_append b @ bn @ strbuf_append
+        strbuf_detach
+    end
 end
 
 #to_upper! [*, addr | len] -> [*, addr | len]
@@ -511,7 +570,7 @@ end
 word strbuf_append_utf8
     with sb cp in
         sb @ 4 strbuf_reserve
-        dup strbuf_data@ over strbuf_len@ + cp @ utf8_encode
-        over strbuf_len@ + over 8 + swap !
+        dup strbuf_data over strbuf_len + cp @ utf8_encode
+        over strbuf_len + over 8 + swap !
     end
 end

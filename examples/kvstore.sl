@@ -86,7 +86,7 @@ end
 word kv_del
     kv_find dup 0 == if ret end
     dup sm_node_key swap sm_node_value           # key value
-    store @ 2 pick sm_del 2drop
+    store @ 2 pick sm_remove 2drop
     rec_free rec_free 1
 end
 
@@ -116,7 +116,7 @@ word save
     path @ path_len @ 2 pick strbuf_str file_write
     dup 0 < if "save: cannot write the file (%d)\n" printf strbuf_free ret end
     drop strbuf_free
-    store @ sm_count path @ path_len @ file_size
+    store @ sm_len path @ path_len @ file_size
     "saved %d keys (%d bytes)\n" printf
 end
 
@@ -135,12 +135,12 @@ word load
     end
     kv_clear
     2dup '\n' split_char                         # text len lines
-    dup strlist_count for
-        dup over strlist_count r@ - strlist_get  # a line
-        2dup '=' indexof dup 0 > if set_line else drop 2drop end
+    dup strlist_len for
+        dup over strlist_len r@ - strlist_get  # a line
+        2dup '=' index_of_byte dup 0 > if set_line else drop 2drop end
     end
     strlist_free str_free
-    store @ sm_count "loaded %d keys\n" printf
+    store @ sm_len "loaded %d keys\n" printf
 end
 
 # ── Commands ──────────────────────────────────────────────────
@@ -148,7 +148,7 @@ end
 #word_at [*, addr | len] -> [*, rest_addr, rest_len, word_addr | word_len]
 # Splits off the first word (up to a space) of the text.
 word word_at
-    ltrim 2dup 32 indexof dup 0 < if
+    ltrim 2dup 32 index_of_byte dup 0 < if
         drop 2dup + 0 2swap                      # rest is empty
     else
         with a n k in
@@ -191,7 +191,7 @@ word command
         end drop
         ret
     end
-    2dup "count" streq if 2drop 2drop store @ sm_count puti cr ret end
+    2dup "count" streq if 2drop 2drop store @ sm_len puti cr ret end
     2dup "save" streq if 2drop 2drop save ret end
     2dup "load" streq if 2drop 2drop load ret end
     2dup "clear" streq if 2drop 2drop kv_clear ret end

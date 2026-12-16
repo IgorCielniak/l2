@@ -5,8 +5,8 @@
 #   2dup file_read drop ... str_free      # the whole file as a new string
 #   str_free
 #
-#   "/usr/lib/libc.so.6" basename         # libc.so.6 (a part of the input)
-#   "src" listdir                         # names, sorted: dl_count, dl_name
+#   "/usr/lib/libc.so.6" path_base        # libc.so.6 (a part of the input)
+#   "src" listdir                         # names, sorted: dl_len, dl_name
 #
 # Paths are ordinary strings (addr len): they need no NUL terminator, as
 # each one is copied into a static buffer for the system call (so a path
@@ -15,7 +15,7 @@
 # The calls return 0 (or a count) on success and a negative errno on
 # failure, as the system calls do.
 #
-# basename, dirname, extension and path_stem return a part of their input
+# path_base, path_dir, path_ext and path_stem return a part of their input
 # (or a constant such as "."), nothing to free.  path_join and file_read
 # return new strings: free them with str_free.  A listing is freed with
 # dl_free.
@@ -75,7 +75,7 @@ word __fs_cpath
     with a n buf in
         n @ 4096 >= if
             -36
-        else a @ n @ 0 indexof 0 >= if
+        else a @ n @ 0 index_of_byte 0 >= if
             -22
         else
             buf @ a @ n @ memcpy + 0 c!
@@ -105,10 +105,10 @@ word __fs_strip_slashes
     while dup 1 > 2 pick 2 pick + 1 - c@ 47 == and do 1 - end
 end
 
-#basename [*, addr | len] -> [*, addr | len]
+#path_base [*, addr | len] -> [*, addr | len]
 # The last component: "/usr/lib/" -> "lib", "a" -> "a", "/" -> "/",
 # "" -> "".
-word basename
+word path_base
     __fs_strip_slashes
     with a n in
         n @ 1 == a @ c@ 47 == and if
@@ -120,10 +120,10 @@ word basename
     end
 end
 
-#dirname [*, addr | len] -> [*, addr | len]
+#path_dir [*, addr | len] -> [*, addr | len]
 # All but the last component: "/usr/lib" -> "/usr", "usr" -> ".",
 # "/usr" -> "/", "/" -> "/", "a//b" -> "a", "" -> ".".
-word dirname
+word path_dir
     __fs_strip_slashes
     with a n in
         a @ n @ 47 __fs_rindex
@@ -136,11 +136,11 @@ word dirname
     end
 end
 
-#extension [*, addr | len] -> [*, addr | len]
-# The last component's extension, with its dot: "a/b.tar.gz" -> ".gz";
+#path_ext [*, addr | len] -> [*, addr | len]
+# The last component's path_ext, with its dot: "a/b.tar.gz" -> ".gz";
 # "" for "a/b", ".bashrc" and "..".
-word extension
-    basename
+word path_ext
+    path_base
     with a n in
         a @ n @ 46 __fs_rindex
         dup 0 > a @ n @ ".." streq not and if
@@ -152,9 +152,9 @@ word extension
 end
 
 #path_stem [*, addr | len] -> [*, addr | len]
-# The last component without its extension: "a/b.tar.gz" -> "b.tar".
+# The last component without its path_ext: "a/b.tar.gz" -> "b.tar".
 word path_stem
-    basename 2dup extension nip -
+    path_base 2dup path_ext nip -
 end
 
 #path_join [*, a_addr, a_len, b_addr | b_len] -> [*, addr | len]
@@ -301,9 +301,9 @@ word file_read
     __fs_stat_buf 48 + @ 0 max 1 + strbuf_new
     with fd sb in
         begin
-            sb @ strbuf_cap@ sb @ strbuf_len@ == if sb @ 4096 strbuf_reserve drop end
-            fd @ sb @ strbuf_data@ sb @ strbuf_len@ +
-            sb @ strbuf_cap@ sb @ strbuf_len@ - read
+            sb @ strbuf_cap sb @ strbuf_len == if sb @ 4096 strbuf_reserve drop end
+            fd @ sb @ strbuf_data sb @ strbuf_len +
+            sb @ strbuf_cap sb @ strbuf_len - read
             dup -4 == if drop continue end
             dup 0 < if
                 fd @ syscall.close drop
@@ -311,10 +311,33 @@ word file_read
                 0 swap 0 ret
             end
             dup 0 == if drop break end
-            sb @ 8 + sb @ strbuf_len@ rot + !
+            sb @ 8 + sb @ strbuf_len rot + !
         again
         fd @ syscall.close drop
         sb @ strbuf_detach 1
+    end
+end
+
+#file_read_into [*, path_addr, path_len, buf | cap] -> [* | n]
+# Reads the file into buf, at most cap bytes (no allocation): the number of
+# bytes read, or a negative errno.  It reads until buf is full or the file
+# ends; an error after some bytes were read gives those bytes.
+word file_read_into
+    0 with pa pl buf cap got in
+        pa @ pl @ O_RDONLY O_CLOEXEC bor 0 __fs_open
+        dup 0 < if ret end
+        with fd in
+            begin
+                got @ cap @ >= if break end
+                fd @ buf @ got @ + cap @ got @ - read
+                dup -4 == if drop continue end
+                dup 0 < if got @ 0 > if drop else fd @ syscall.close drop ret end break end
+                dup 0 == if drop break end
+                got @ + got swap !
+            again
+            fd @ syscall.close drop
+            got @
+        end
     end
 end
 
@@ -349,20 +372,20 @@ end
 #  Listing a directory
 # ---------------------------------------------------------------------------
 
-#dl_count [* | dl] -> [* | n]
+#dl_len [* | dl] -> [* | n]
 # The number of entries in the listing.
-word dl_count @ end
+word dl_len @ end
 
 #__dl_entry [*, dl | i] -> [* | entry]
 # The address of entry i's 24-byte record (name offset, name length,
 # type); i is not checked.
-word __dl_entry 24 * swap 16 + @ strbuf_data@ + end
+word __dl_entry 24 * swap 16 + @ strbuf_data + end
 
 #dl_name [*, dl | i] -> [*, addr | len]
 # The name of entry i (from 0; the entries are sorted by name).
 word dl_name
     over swap __dl_entry
-    swap 8 + @ strbuf_data@ over @ + swap 8 + @
+    swap 8 + @ strbuf_data over @ + swap 8 + @
 end
 
 #dl_type [*, dl | i] -> [* | type]
@@ -402,11 +425,11 @@ end
 #__dl_sort [* | dl] -> [*]
 # Sorts the entries by name (Shell sort).
 word __dl_sort
-    dup dl_count 2 / 0 0
+    dup dl_len 2 / 0 0
     with dl gap i j in
         while gap @ 0 > do
             i gap @ !
-            while i @ dl @ dl_count < do
+            while i @ dl @ dl_len < do
                 j i @ !
                 while j @ gap @ >= if dl @ j @ dup gap @ - __dl_less? else 0 end do
                     dl @ j @ __dl_entry dl @ j @ gap @ - __dl_entry __dl_swap
@@ -424,8 +447,8 @@ end
 word __dl_put
     with sb x in
         sb @ 8 strbuf_reserve
-        dup strbuf_data@ over strbuf_len@ + x @ !
-        dup 8 + over strbuf_len@ 8 + !
+        dup strbuf_data over strbuf_len + x @ !
+        dup 8 + over strbuf_len 8 + !
     end
 end
 
@@ -460,7 +483,7 @@ word listdir
                     with na nl in
                         na @ nl @ "." streq na @ nl @ ".." streq or not if
                             dl @ 16 + @
-                            dl @ 8 + @ strbuf_len@ __dl_put
+                            dl @ 8 + @ strbuf_len __dl_put
                             nl @ __dl_put
                             rec @ 18 + c@ __dl_put drop
                             dl @ 8 + @ na @ nl @ strbuf_append 0 strbuf_append_char drop

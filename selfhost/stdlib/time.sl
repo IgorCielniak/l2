@@ -1,9 +1,9 @@
 import stdlib.sl
 
-#sleep [* | ts_ptr] -> [*]
+#nanosleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.
-:asm sleep {
+:asm nanosleep {
     mov r14, [r12]
     add r12, 8
 
@@ -89,18 +89,6 @@ import stdlib.sl
     mov [r12], rax
 }
 ;
-
-#wait [* | nanoseconds] -> [*]
-# The same as sleep_ns.
-word wait
-    sleep_ns
-end
-
-#sleep_one_second [*] -> [*]
-# Sleeps for one second.
-word sleep_one_second
-    1 sleep_seconds
-end
 
 # ---------------------------------------------------------------------------
 #  Wall clock, timers and calendar dates

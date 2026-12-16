@@ -25,7 +25,7 @@ global `errno`. Test the result with `0 <`.
 
 **Strings are `addr len`, and only some are NUL-terminated.** String literals and
 every string built by `strbuf.sl` (`path_join`, `file_read`, `sprintf`, ...) have a
-NUL byte after their last byte. A slice of another string (`basename`, `trim`, a
+NUL byte after their last byte. A slice of another string (`path_base`, `trim`, a
 line from a buffered reader) does not. The stdlib's path words copy the path into
 a buffer of their own and add the NUL, so any string works there; a raw system
 call such as `syscall.open` takes a C string, so pass it only a NUL-terminated one.
@@ -66,8 +66,8 @@ word main
             p @ plen @ "second line\n" file_append drop
             p @ plen @ file_size "size: %d\n" printf
             p @ plen @ show-file
-            p @ plen @ basename "basename: %s\n" printf
-            p @ plen @ extension "extension: %s\n" printf
+            p @ plen @ path_base "path_base: %s\n" printf
+            p @ plen @ path_ext "path_ext: %s\n" printf
             p @ plen @ unlink "unlink: %d\n" printf
             p @ plen @ exists? "exists?: %d\n" printf
             p @ plen @ str_free
@@ -86,8 +86,8 @@ file_write: 11
 size: 23
 first line
 second line
-basename: notes.txt
-extension: .txt
+path_base: notes.txt
+path_ext: .txt
 unlink: 0
 exists?: 0
 rmdir: 0
@@ -100,7 +100,7 @@ truncates the file and returns the number of bytes written; `file_append` adds t
 the end. `file_read` returns `addr len ok`: the whole file as a new string and 1,
 or, when the file cannot be read, 0 as the address, the negative errno as the
 length and 0, so the `else` branch drops two cells.
-`basename`, `dirname`, `extension` and `path_stem` return parts of their input,
+`path_base`, `path_dir`, `path_ext` and `path_stem` return parts of their input,
 nothing to free; `path_join`, `file_read` and `sprintf` return new strings, and the
 program frees each of them with `str_free`.
 
@@ -108,7 +108,7 @@ The last line writes into a directory that does not exist and gets `-2`, `ENOENT
 
 ### Listing a directory and reading a file line by line
 
-`listdir` returns a listing (sorted by name) or a negative errno. `dl_count`,
+`listdir` returns a listing (sorted by name) or a negative errno. `dl_len`,
 `dl_name` and `dl_type` read it and `dl_free` frees it. To read a file a line at a
 time, open it with the `open` system call and put a buffered reader (`bufio.sl`)
 on the descriptor:
@@ -125,8 +125,8 @@ import fmt.sl
 word list
     listdir
     dup 0 < if "listdir failed: %d\n" printf ret end
-    dup dl_count for
-        dup dup dl_count r@ -
+    dup dl_len for
+        dup dup dl_len r@ -
         with dl i in
             dl @ i @ dl_name write_buf
             dl @ i @ dl_type DT_DIR == if "/" write_buf end
@@ -188,7 +188,7 @@ in `str.sl`) to keep it. `br_free` frees the reader but does not close the
 descriptor, which the program still owns.
 
 The program passes `count-lines` the strings `path_join` made, which are
-NUL-terminated. Passing it `basename`'s result would hand `open` a path that runs on
+NUL-terminated. Passing it `path_base`'s result would hand `open` a path that runs on
 into whatever bytes follow it. The stdlib's own path words (`file_read`, `listdir`,
 `exists?`, ...) take any string.
 
@@ -363,7 +363,7 @@ word greet
         for
             ap @ "loud" ap_flag? if "HELLO, " else "Hello, " end write_buf
             ap @ "name" ap_get drop write_buf
-            ap @ ap_pos_count 1 > if " and others" write_buf end
+            ap @ ap_pos_len 1 > if " and others" write_buf end
             cr
         end
     end
@@ -405,7 +405,7 @@ status 2
 
 The command line may give `--name VALUE`, `--name=VALUE`, `-n VALUE`, `-nVALUE`,
 and several short flags at once (`-ln 3` is `-l -n 3`). Positional arguments past
-the declared ones are kept (`ap_pos_count`, `ap_pos`). The last three lines went to
+the declared ones are kept (`ap_pos_len`, `ap_pos`). The last three lines went to
 stderr, which the output above leaves out:
 
 ```text
@@ -791,6 +791,7 @@ import stdlib.sl
 import net.sl
 import dns.sl
 import strbuf.sl
+import str.sl
 
 #arg [* | i] -> [*, addr | len]
 word arg argv@ dup strlen end
@@ -799,7 +800,7 @@ word main
     argc 4 != if "usage: fetch HOST PORT PATH" eputs 2 ret end
     SOCKADDR_SIZE alloc
     with sa in
-        1 arg 2 arg toint sa @ dns_resolve_sa
+        1 arg 2 arg parse_int drop sa @ dns_resolve_sa
         1 != if "fetch: no address for that name" eputs sa @ SOCKADDR_SIZE free 1 ret end
         sa @ tcp_connect_sa
         sa @ SOCKADDR_SIZE free
@@ -1259,12 +1260,12 @@ word main
     pat-len swap ! pat-addr swap !
     bw_stdout out swap !
 
-    dup ap_pos_count 2 > show-names swap !
-    dup ap_pos_count 1 == if
+    dup ap_pos_len 2 > show-names swap !
+    dup ap_pos_len 1 == if
         0 "(standard input)" scan
     else
-        dup ap_pos_count 1 - for
-            dup over ap_pos_count r@ - ap_pos scan-path
+        dup ap_pos_len 1 - for
+            dup over ap_pos_len r@ - ap_pos scan-path
         end
     end
     ap_free

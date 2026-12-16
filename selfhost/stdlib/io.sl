@@ -16,136 +16,6 @@ word input
     end
 end
 
-#read_file_size [*, path_addr | path_len] -> [* | size_or_neg_errno]
-# path_addr must point to a NUL-terminated path; path_len is retained for API symmetry.
-:asm read_file_size {
-    mov rdi, [r12 + 8]
-    add r12, 16
-    mov rax, 2
-    xor rsi, rsi
-    xor rdx, rdx
-    syscall
-    test rax, rax
-    js .open_error
-    mov r8, rax
-    mov rax, 8
-    mov rdi, r8
-    xor rsi, rsi
-    mov rdx, 2
-    syscall
-    mov r10, rax
-    mov rax, 3
-    mov rdi, r8
-    syscall
-    mov rax, r10
-    sub r12, 8
-    mov [r12], rax
-    ret
-.open_error:
-    sub r12, 8
-    mov [r12], rax
-    ret
-}
-;
-
-#read_file [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_read] || [* | neg_errno]
-# path_addr must point to a NUL-terminated path.  Reads until the buffer is
-# full or the file ends (one read() can return less, e.g. from a pipe); an
-# error is returned only when nothing was read.
-:asm read_file {
-    mov r14, [r12]
-    mov r15, [r12 + 8]
-    mov rdi, [r12 + 24]
-    add r12, 32
-    mov rax, 2
-    xor rsi, rsi
-    xor rdx, rdx
-    syscall
-    test rax, rax
-    js .return
-    mov r8, rax
-    xor r10, r10
-.read_loop:
-    test r14, r14
-    jz .done
-    xor eax, eax
-    mov rdi, r8
-    lea rsi, [r15 + r10]
-    mov rdx, r14
-    syscall
-    cmp rax, -4
-    je .read_loop
-    test rax, rax
-    jz .done
-    js .read_error
-    add r10, rax
-    sub r14, rax
-    jmp .read_loop
-.read_error:
-    test r10, r10
-    jnz .done
-    mov r10, rax
-.done:
-    mov rax, 3
-    mov rdi, r8
-    syscall
-    mov rax, r10
-.return:
-    sub r12, 8
-    mov [r12], rax
-    ret
-}
-;
-
-#write_file [*, path_addr, path_len, buf_addr | buf_len] -> [* | bytes_written] || [* | neg_errno]
-# path_addr must point to a NUL-terminated path.  Writes the whole buffer,
-# retrying partial writes; an error is returned only when nothing was
-# written.
-:asm write_file {
-    mov r14, [r12]
-    mov r15, [r12 + 8]
-    mov rdi, [r12 + 24]
-    add r12, 32
-    mov rax, 2
-    mov rsi, 577
-    mov rdx, 438
-    syscall
-    test rax, rax
-    js .return
-    mov r8, rax
-    xor r10, r10
-.write_loop:
-    test r14, r14
-    jz .done
-    mov eax, 1
-    mov rdi, r8
-    lea rsi, [r15 + r10]
-    mov rdx, r14
-    syscall
-    cmp rax, -4
-    je .write_loop
-    test rax, rax
-    jz .done
-    js .write_error
-    add r10, rax
-    sub r14, rax
-    jmp .write_loop
-.write_error:
-    test r10, r10
-    jnz .done
-    mov r10, rax
-.done:
-    mov rax, 3
-    mov rdi, r8
-    syscall
-    mov rax, r10
-.return:
-    sub r12, 8
-    mov [r12], rax
-    ret
-}
-;
-
 # One step of read_all / write_all: the new (total, go) pair for a
 # syscall result n.  EINTR retries; 0 or an error ends the loop, and an
 # error is kept only when nothing was transferred.
@@ -371,10 +241,10 @@ end
 }
 ;
 
-#u>str [* | uint] -> [*, addr | len]
+#uint>str [* | uint] -> [*, addr | len]
 # The decimal digits of an unsigned cell, in the print buffer: valid until
-# the next puti, putu or u>str.
-:asm u>str {
+# the next puti, putu or uint>str.
+:asm uint>str {
     mov rbx, [r12]      ; get uint
     lea rsi, [rel print_buf_end]
     mov rcx, 0

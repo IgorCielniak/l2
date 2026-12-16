@@ -17,7 +17,7 @@ end
 
 word main
     2 dq_new
-    dup dq_empty puti cr                       # 1
+    dup dq_empty? puti cr                       # 1
     dup dq_cap puti cr                         # 8
     1 dq_push_back 2 dq_push_back 0 dq_push_front -1 dq_push_front
     dump_dq                                    # 4: -1 0 1 2

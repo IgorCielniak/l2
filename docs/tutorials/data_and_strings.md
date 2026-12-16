@@ -17,20 +17,19 @@ of its words has a stack-effect comment and a description above it in the file;
 ## Who owns a string
 
 L2 has no garbage collector, so for every string you hold, you need to know whether
-you must free it, and how. There are five kinds:
+you must free it, and how. There are four kinds:
 
 | Kind | Made by | Free it with |
 |---|---|---|
 | a literal | `"text"` | never: it is part of the program |
 | a view into another string | slicing, `split` fields, `strlist_get`, `trim`, regex groups, `json_str`, `intern_str` | never: it is valid as long as the string it points into |
-| a heap string | `str_copy`, `to_upper`, `to_lower`, `replace`, `join`, `sprintf`, `strbuf_detach`, `regex_replace`, `file_read` | `str_free` |
-| an `alloc`'d string | `tostr`, `strconcat`, `strdup` (from `stdlib.sl`) | `free` |
-| a static buffer | `int>str`, `int>hex`, `int>base`, `u>str` | never: the next call overwrites it |
+| a heap string | `str_copy`, `str_cat`, `to_upper`, `to_lower`, `replace`, `join`, `sprintf`, `strbuf_detach`, `regex_replace`, `file_read` | `str_free` |
+| a static buffer | `int>str`, `int>hex`, `int>base`, `uint>str` | never: the next call overwrites it |
 
-The two allocators are different: `alloc`/`free` map memory from the system and
-`free` needs the size, while the heap (`hma.sl`'s `halloc`/`hfree`, which `str_free`
-calls) keeps its own bookkeeping. Freeing a string with the wrong one corrupts
-memory, so check the word's comment when in doubt: it says which to use.
+Every stdlib word that makes a new string makes a heap string, freed with
+`str_free`. Memory from `alloc` (which maps memory from the system, and whose `free`
+needs the size) is a different allocator: never free a string with the other one's
+word.
 
 The static buffers catch people out. Both of these "strings" point into the same
 buffer:
@@ -126,7 +125,7 @@ means the parts are valid only as long as the original string is.
 ## Splitting and joining
 
 `split` (by a string) and `split_char` (by a byte) return a *string list*, a dynamic
-array of (address, length) pairs that point into the input. `strlist_count` and
+array of (address, length) pairs that point into the input. `strlist_len` and
 `strlist_get` read it, and `strlist_free` frees the list (not the strings):
 
 ```l2
@@ -136,14 +135,14 @@ import str.sl
 word main
   "x=1;y=22;flag;z=3" ";" split
   0 with list i in
-    while i @ list @ strlist_count < do
+    while i @ list @ strlist_len < do
       list @ i @ strlist_get puts
       i i @ 1 + !
     end
     list @ "+" join 2dup puts str_free     # a new heap string
     list @ strlist_free
   end
-  "a,,b" ',' split_char dup strlist_count puti cr strlist_free
+  "a,,b" ',' split_char dup strlist_len puti cr strlist_free
   0
 end
 ```
@@ -164,25 +163,28 @@ length 0, or find the words with a regular expression (see below).
 `strlist_get` takes the list and leaves only the string, so keep the list in a local
 (as above) or `dup` it before each call.
 
-For a few fields, `splitby` (in `stdlib.sl`) puts them straight on the stack, the
-last one on top, followed by their count:
+`strlist_len` gives the number of fields, so a loop can walk them in order:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 word main
-  "red,green,blue" "," splitby
-  puti " fields" puts
-  puts puts puts
+  "red,green,blue" "," split
+  dup strlist_len puti " fields" puts
+  dup strlist_len for
+    dup over strlist_len r@ - strlist_get puts
+  end
+  strlist_free
   0
 end
 ```
 
 ```output
 3 fields
-blue
-green
 red
+green
+blue
 ```
 
 ## Changing strings
@@ -218,10 +220,7 @@ copy me
 |---|---|
 | `parse_int` | `[*, addr \| len] -> [*, value \| ok]`: decimal, or `0x`, `0b`, `0o` with an optional sign |
 | `parse_base` | `[*, addr, len \| base] -> [*, value \| ok]` |
-| `toint?` | `[*, addr \| len] -> [*, value \| ok]`: decimal only (in `stdlib.sl`) |
-| `toint` | `[*, addr \| len] -> [* \| value]`: no check at all |
-| `int>str`, `int>hex`, `int>base` | a number's digits, in the static buffer |
-| `tostr` | the decimal digits in a new `alloc`'d string |
+| `int>str`, `int>hex`, `int>base` | a number's digits, in the static buffer (`str_copy` for a string of your own) |
 
 ```l2
 import stdlib.sl
@@ -265,7 +264,7 @@ word main
   ',' strbuf_append_char
   -7 strbuf_append_int
   dup strbuf_str puts           # a view of the contents
-  dup strbuf_len@ puti cr
+  dup strbuf_len puti cr
   strbuf_reset                  # empty again, keeping the memory
   "second" strbuf_append
   strbuf_detach                 # the contents as a heap string; the buffer is freed
@@ -363,7 +362,7 @@ the loop runs until the length reaches 0.
 ### Fixed lists
 
 `[ a b c ]` makes a list: new memory holding the count, then the cells. `arr.sl` has
-the words for it: `arr_get`, `arr_set`, `arr_find`, `arr_contains`, `arr_sort`,
+the words for it: `arr_get`, `arr_set`, `arr_find`, `arr_contains?`, `arr_sort`,
 `bsearch`, `foreach`, and `arr_free` to free it.
 
 ```l2
@@ -397,9 +396,9 @@ alone; to reach what was on the stack before the list, `pick` past them, as in
 
 ### Growable arrays
 
-`dyn_arr.sl` has arrays that grow. `arr_push` appends; when the array is full it
+`dyn_arr.sl` has arrays that grow. `da_push` appends; when the array is full it
 moves to a larger block and returns the new address, so always keep the address
-`arr_push` leaves:
+`da_push` leaves:
 
 ```l2
 import stdlib.sl
@@ -408,8 +407,8 @@ import dyn_arr.sl
 #print-all [* | arr] -> [*]
 word print-all
   0 with a i in
-    while i @ a @ arr_len < do
-      a @ i @ dyn_arr_get puti " " write_buf
+    while i @ a @ da_len < do
+      a @ i @ da_get puti " " write_buf
       i i @ 1 + !
     end
   end
@@ -417,15 +416,15 @@ word print-all
 end
 
 word main
-  2 arr_new                       # room for 2 to start
-  6 for r@ r@ * arr_push end      # 36 25 16 9 4 1: grows twice
-  dup arr_len puti " of " write_buf dup arr_cap puti cr
+  2 da_new                       # room for 2 to start
+  6 for r@ r@ * da_push end      # 36 25 16 9 4 1: grows twice
+  dup da_len puti " of " write_buf dup da_cap puti cr
   dup print-all
-  arr_pop puti " popped" puts     # [* | arr] -> [*, arr | x]
-  dup -5 0 dyn_arr_set            # [*, arr, x | i]
-  dyn_arr_sort
+  da_pop puti " popped" puts     # [* | arr] -> [*, arr | x]
+  dup -5 0 da_set            # [*, arr, x | i]
+  da_sort
   dup print-all
-  dyn_arr_free
+  da_free
   0
 end
 ```
@@ -439,9 +438,9 @@ end
 
 The common mistake is to keep the old address in a local or a struct and push
 through it: after a growth the old block is freed. When the array lives in a local
-or a field, store the result back: `xs @ 7 arr_push xs swap !`.
+or a field, store the result back: `xs @ 7 da_push xs swap !`.
 
-`dyn_arr_get` and `dyn_arr_set` do not check the index. A string list (`split`'s
+`da_get` and `da_set` do not check the index. A string list (`split`'s
 result) is a dynamic array whose items are strings; `strlist_new`, `strlist_push`
 and the rest make your own.
 
@@ -509,9 +508,9 @@ map on the stack below their result, so they chain:
 | `hm_new` | `[* \| cap_hint] -> [* \| hm]` |
 | `hm_set` | `[*, hm, key \| val] -> [* \| hm]` |
 | `hm_get` | `[*, hm \| key] -> [*, hm, val \| found]` (`val` is 0 when not found) |
-| `hm_has` | `[*, hm \| key] -> [*, hm \| flag]` |
-| `hm_del` | `[*, hm \| key] -> [*, hm \| deleted]` |
-| `hm_count` | `[* \| hm] -> [* \| n]` |
+| `hm_has?` | `[*, hm \| key] -> [*, hm \| flag]` |
+| `hm_remove` | `[*, hm \| key] -> [*, hm \| deleted]` |
+| `hm_len` | `[* \| hm] -> [* \| n]` |
 | `hm_each` | `[*, hm \| fn] -> [*]`: calls the word `fn` with each key and value |
 | `hm_free` | `[* \| hm] -> [*]` |
 
@@ -549,9 +548,9 @@ word print-entry swap puti ": " write_buf puti cr end
 word main
   [ 3 1 4 1 5 9 2 6 5 3 5 ]
   16 hm_new over tally-all
-  dup hm_count puti " distinct" puts
+  dup hm_len puti " distinct" puts
   5 hm_get drop puti " fives" puts
-  7 hm_has puti " sevens?" puts
+  7 hm_has? puti " sevens?" puts
   0 over &add-count hm_each puti " in all" puts
   sm_new over &sm_set hm_each          # a sorted copy
   dup &print-entry sm_each
@@ -605,14 +604,14 @@ word main
   "red" sset_add drop
   "green" sset_add drop
   "red" sset_add puti cr           # 0: it was already there
-  "green" sset_has puti cr         # 1
-  dup sset_count puti cr           # 2
+  "green" sset_has? puti cr         # 1
+  dup sset_len puti cr           # 2
   dup &show sset_each cr           # each member, in slot order
   sset_free
 
   16 iset_new
   5 iset_add drop 7 iset_add drop
-  7 iset_has puti cr
+  7 iset_has? puti cr
   iset_free
   0
 end
@@ -659,8 +658,8 @@ word-frequency program below does exactly that.
 
 ## Sorted maps
 
-`sortedmap.sl` is a map kept in key order (a skip list): `sm_set`, `sm_get`, `sm_has`
-and `sm_del` take O(log n), and the entries can be walked in order or searched by
+`sortedmap.sl` is a map kept in key order (a skip list): `sm_set`, `sm_get`, `sm_has?`
+and `sm_remove` take O(log n), and the entries can be walked in order or searched by
 range:
 
 ```l2
@@ -851,7 +850,7 @@ word main
   0 with re pos in
     while re @ settings pos @ regex_search_from do
       re @ settings drop 1 group-str write_buf " is " write_buf
-      re @ settings drop 2 group-str toint puti cr
+      re @ settings drop 2 group-str parse_int drop puti cr
       re @ 0 regex_group nip pos swap !          # go on after the match
     end
     re @ regex_free
@@ -939,7 +938,7 @@ word main
   dup print-list
   dup Node.next@ swap                   # unlink the first node
   2 pick swap pool_release              # ...and give it back
-  over pool_count puti " nodes in use" puts
+  over pool_len puti " nodes in use" puts
   print-list
   pool_free                             # every node at once
 
@@ -982,7 +981,7 @@ word main
     1 exit
   end
   2dup '\n' split_char              # the lines, views into the text
-  dup strlist_count puti " lines" puts
+  dup strlist_len puti " lines" puts
   strlist_free
   str_free                         # the text itself
   0
@@ -1011,7 +1010,7 @@ import dyn_arr.sl
 # order; counts: a dynamic array, the count of id i at index i.
 word count-words
   to_lower                                    # a lower-case copy
-  0 intern_new 16 arr_new
+  0 intern_new 16 da_new
   "[a-z']+" 0 regex_compile
   with text n pos words counts re in
     while re @ text @ n @ pos @ regex_search_from do
@@ -1019,11 +1018,11 @@ word count-words
       dup pos swap !                          # search on after this word
       over -  swap text @ +  swap             # the word: addr len
       words @ -rot intern nip                 # its id
-      dup counts @ arr_len == if
-        drop counts @ 1 arr_push counts swap !   # a new word: count 1
+      dup counts @ da_len == if
+        drop counts @ 1 da_push counts swap !   # a new word: count 1
       else
-        counts @ over dyn_arr_get 1 +  swap
-        counts @ -rot dyn_arr_set
+        counts @ over da_get 1 +  swap
+        counts @ -rot da_set
       end
     end
     re @ regex_free
@@ -1037,14 +1036,14 @@ end
 # count gets a smaller key, and of two equal counts the earlier word.
 # Key: (2^20 - count) * 2^16 + id.  The id is the low 16 bits.
 word rank
-  dup arr_len arr_new
+  dup da_len da_new
   0 with counts keys i in
-    while i @ counts @ arr_len < do
-      1 20 shl  counts @ i @ dyn_arr_get -  16 shl  i @ +
-      keys @ swap arr_push keys swap !
+    while i @ counts @ da_len < do
+      1 20 shl  counts @ i @ da_get -  16 shl  i @ +
+      keys @ swap da_push keys swap !
       i i @ 1 + !
     end
-    keys @ dyn_arr_sort
+    keys @ da_sort
   end
 end
 
@@ -1054,15 +1053,15 @@ word main
   dup rank
   with words counts keys in
     3 for
-      keys @ 3 r@ - dyn_arr_get 0xffff band   # the id
+      keys @ 3 r@ - da_get 0xffff band   # the id
       words @ over intern_str                 # its word
-      counts @ 3 pick dyn_arr_get             # its count
+      counts @ 3 pick da_get             # its count
       "%-6s %d\n" printf
       drop
     end
-    keys @ dyn_arr_free
+    keys @ da_free
     words @ intern_free
-    counts @ dyn_arr_free
+    counts @ da_free
   end
   0
 end
@@ -1082,7 +1081,7 @@ How it works:
 - Each match of `[a-z']+` is one word. `intern` gives its id; an id equal to the
   array's length is a word not seen before, and gets a new count of 1.
 - To sort the words by count, `rank` packs each word's count and id into one
-  integer whose order is the order wanted, sorts the integers with `dyn_arr_sort`,
+  integer whose order is the order wanted, sorts the integers with `da_sort`,
   and unpacks the id from the low 16 bits. Packing several fields into one sort key
   is a common trick when the sort compares plain integers; here it holds for up to
   65536 distinct words and counts below 2^20.
@@ -1123,14 +1122,14 @@ end
 word stats-new
   Stats.size alloc
   dup intern_new Stats.names!
-  dup 4 arr_new Stats.regions!
+  dup 4 da_new Stats.regions!
   dup 4096 arena_new Stats.arena!
 end
 
 #stats-free [* | st] -> [*]
 word stats-free
   dup Stats.names@ intern_free
-  dup Stats.regions@ dyn_arr_free
+  dup Stats.regions@ da_free
   dup Stats.arena@ arena_free      # every Region record at once
   Stats.size free
 end
@@ -1140,8 +1139,8 @@ end
 word region-for
   with st name nlen in
     st @ Stats.names@ name @ nlen @ intern nip     # its id
-    dup st @ Stats.regions@ arr_len < if
-      st @ Stats.regions@ swap dyn_arr_get         # seen before
+    dup st @ Stats.regions@ da_len < if
+      st @ Stats.regions@ swap da_get         # seen before
     else
       drop
       st @ Stats.arena@ Region.size arena_zalloc   # a new record, zeroed
@@ -1150,7 +1149,7 @@ word region-for
         r @ swap Region.name_len!
         r @ swap Region.name!
         drop
-        st @ dup Stats.regions@ r @ arr_push Stats.regions!
+        st @ dup Stats.regions@ r @ da_push Stats.regions!
         r @
       end
     end
@@ -1172,7 +1171,7 @@ word add-line
   dup 0 == if 2drop 2drop ret end                   # an empty line
   ',' split_char
   with st line_no fields in
-    fields @ strlist_count 4 != if
+    fields @ strlist_len 4 != if
       line_no @ "line %d: expected 4 fields\n" eprintf
     else
       fields @ 2 strlist_get parse_int              # units ok
@@ -1191,7 +1190,7 @@ end
 word load
   '\n' split_char
   1 with st lines i in                              # line 0 is the header
-    while i @ lines @ strlist_count < do
+    while i @ lines @ strlist_len < do
       st @ i @ 1 + lines @ i @ strlist_get add-line
       i i @ 1 + !
     end
@@ -1204,8 +1203,8 @@ word print-table
   "region" "orders" "units" "revenue" "%-8s%7s%7s%9s\n" printf
   Stats.regions@
   0 with regions i in
-    while i @ regions @ arr_len < do
-      regions @ i @ dyn_arr_get with r in
+    while i @ regions @ da_len < do
+      regions @ i @ da_get with r in
         r @ Region.name@ r @ Region.name_len@
         r @ Region.orders@ r @ Region.units@ r @ Region.revenue@
         "%-8s%7d%7d%9d\n" printf
@@ -1220,8 +1219,8 @@ word to-json
   Stats.regions@
   json_new_array
   0 with regions list i in
-    while i @ regions @ arr_len < do
-      regions @ i @ dyn_arr_get with r in
+    while i @ regions @ da_len < do
+      regions @ i @ da_get with r in
         json_new_object
         "name" r @ Region.name@ r @ Region.name_len@ json_new_str json_set
         "orders" r @ Region.orders@ json_new_int json_set
@@ -1279,7 +1278,7 @@ The design choices, and why:
 
 - **One context record.** `Stats` holds the three things every step needs, so the
   words pass one pointer instead of three cells. It also gives the growable array a
-  fixed home: `region-for` stores `arr_push`'s result back into `Stats.regions`, so
+  fixed home: `region-for` stores `da_push`'s result back into `Stats.regions`, so
   no word can hold a stale address after the array grows.
 - **Names are interned.** A region's name in the input is a view into the text. The
   record keeps the intern table's copy instead (`intern_canon`), so the records stay

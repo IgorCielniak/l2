@@ -347,9 +347,9 @@ end
 }
 ;
 
-#is_pow2 [* | x] -> [* | flag]
+#is_pow2? [* | x] -> [* | flag]
 # 1 when unsigned x is a power of two (exactly one bit set).
-word is_pow2
+word is_pow2?
     dup 0 != swap dup 1 - band 0 == and
 end
 

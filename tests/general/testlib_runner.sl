@@ -55,7 +55,7 @@ before-each 64 strbuf_new setups dup @ 1 + ! end
 after-each strbuf_free end
 
 test "starts empty"
-    dup strbuf_len@ 0 assert=
+    dup strbuf_len 0 assert=
     setups @ 100 assert>
 end
 

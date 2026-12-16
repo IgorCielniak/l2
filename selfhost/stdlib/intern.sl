@@ -43,9 +43,9 @@ word intern_free
     hfree
 end
 
-#intern_count [* | tbl] -> [* | n]
+#intern_len [* | tbl] -> [* | n]
 # The number of distinct strings interned.
-word intern_count 16 + @ end
+word intern_len 16 + @ end
 
 #__intern_add [*, addr, len | tbl] -> [*]
 # Gives the copy at addr the next id.

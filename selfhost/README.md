@@ -406,8 +406,8 @@ assembly.
 - It compiles itself, at every `-O` level, and stage 1 and stage 2 are
   identical. Stage 0 built by `l2c` at any `-O` level, or by the Python
   compiler, writes the same text.
-- It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`,
-  `utils.sl` and `linux.sl` unchanged, and every other stdlib file.
+- It compiles the stdlib's `stdlib.sl`, with `core.sl`, `mem.sl`, `io.sl`
+  and `linux.sl` unchanged, and every other stdlib file.
   `hello.sl` works.
 - The whole test suite passes through it: `python3 test.py --compiler
   selfhost/l2s` builds the test programs of `tests/` (441), `extra_tests/`,

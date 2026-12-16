@@ -19,6 +19,7 @@
 
 import stdlib.sl
 import gvars.sl
+import str.sl
 import strbuf.sl
 import net.sl
 import async.sl
@@ -205,7 +206,7 @@ end
 #parse_port [*] -> [* | port]
 word parse_port
     argc 2 >= if
-        1 argv@ dup strlen toint? drop          # value is 0 when invalid
+        1 argv@ dup strlen parse_int drop          # value is 0 when invalid
     else
         DEFAULT_PORT
     end

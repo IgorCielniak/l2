@@ -1275,10 +1275,10 @@ word fn
 	fn-collect-body                   # params bodyTokens
 	dup fn-body-returns? "fn.returns" swap ct-store-set
 	fn-split-tokens                   # params pieces
-	"fn.statement" ct-store-delete
+	"fn.statement" ct-store-remove
 	swap                              # pieces params
 	fn-build-body                     # body
-	"fn.statement" ct-store-delete
+	"fn.statement" ct-store-remove
 	r> r> swap fn-emit-definition     # body nameTok paramCount
 end
 immediate

@@ -196,7 +196,7 @@ word __fmt_put_digits
         n @ base @ __fmt_ndigits
         with count in
             sb @ count @ strbuf_reserve drop
-            sb @ strbuf_data@ sb @ strbuf_len@ + count @ +
+            sb @ strbuf_data sb @ strbuf_len + count @ +
             n @
             count @ for
                 swap 1 - swap
@@ -205,7 +205,7 @@ word __fmt_put_digits
                 base @ u/
             end
             2drop
-            sb @ 8 + sb @ strbuf_len@ count @ + !
+            sb @ 8 + sb @ strbuf_len count @ + !
         end
         sb @
     end
@@ -317,7 +317,7 @@ word __fmt_into
     with fa fl n sb i k in
         while i @ fl @ < do
             # the literal text up to the next '%', in one piece
-            fa @ i @ + fl @ i @ - 37 indexof
+            fa @ i @ + fl @ i @ - 37 index_of_byte
             dup 0 < if drop fl @ i @ - end
             dup 0 > if sb @ fa @ i @ + 2 pick strbuf_append drop end
             i @ + i swap !

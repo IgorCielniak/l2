@@ -1,4 +1,5 @@
 import stdlib.sl
+import str.sl
 
 # --check-rstack: every word checks, at each return, that the return stack
 # is as it was on entry; the compiler also checks every word statically.
@@ -13,10 +14,10 @@ word main
     9 >r
     early
     7 with-ret puti cr
-    "abc" "zz" find puti cr
-    "abc" "bc" rfind puti cr
-    "123" toint puti cr
-    16 alloc dup "a" drop 1 memcpy drop dup 4 emit_strs puti cr 2drop 16 free
+    "abc" "zz" index_of puti cr
+    "abc" "bc" last_index_of puti cr
+    "123" parse_int drop puti cr
+    1 2 3 3 nrot puti cr 2drop
     r> puti cr
     bad
     "not reached" puts

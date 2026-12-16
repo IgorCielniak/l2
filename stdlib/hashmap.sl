@@ -34,13 +34,13 @@ end
 
 # ── Accessors ─────────────────────────────────────────────────
 
-#hm_count [* | hm] -> [* | count]
+#hm_len [* | hm] -> [* | count]
 # The number of live entries.
-word hm_count @ end
+word hm_len @ end
 
-#hm_capacity [* | hm] -> [* | cap]
+#hm_cap [* | hm] -> [* | cap]
 # The number of slots (a power of 2).
-word hm_capacity 8 + @ end
+word hm_cap 8 + @ end
 
 #hm_keys [* | hm] -> [* | ptr]
 # The address of the keys array, one cell per slot.
@@ -88,7 +88,7 @@ end
 #hm_free [* | hm] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
-    dup hm_keys over hm_capacity 17 * free
+    dup hm_keys over hm_cap 17 * free
     48 free
 end
 
@@ -249,7 +249,7 @@ end
 # Rebuilds the map with cap slots: new arrays get the live entries
 # (tombstones go) and the old ones are freed.
 word __hm_resize
-    over hm_keys 2 pick hm_capacity
+    over hm_keys 2 pick hm_cap
     with hm cap old ocap in
         hm @ cap @ __hm_arrays cap @ __hm_set_arrays
         dup 0 !  40 + 0 !
@@ -262,7 +262,7 @@ end
 #__hm_rehash [* | hm] -> [* | hm]
 # Doubles the capacity.
 word __hm_rehash
-    dup hm_capacity 2 * __hm_resize
+    dup hm_cap 2 * __hm_resize
 end
 
 # ── Public API ────────────────────────────────────────────────
@@ -275,11 +275,11 @@ word hm_set
 
     # Check load: count * 10 >= capacity * 7 → rehash; with the
     # tombstones → rebuild at the same size
-    dup hm_count 10 * over hm_capacity 7 * >= if
+    dup hm_len 10 * over hm_cap 7 * >= if
         __hm_rehash
     else
-        dup hm_count over 40 + @ + 10 * over hm_capacity 7 * >= if
-            dup hm_capacity __hm_resize
+        dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
+            dup hm_cap __hm_resize
         end
     end
 
@@ -319,15 +319,15 @@ word hm_get
     end
 end
 
-#hm_has [*, hm | key] -> [*, hm | bool]
+#hm_has? [*, hm | key] -> [*, hm | bool]
 # Check if key exists. Returns 1 or 0.
-word hm_has
+word hm_has?
     hm_get nip
 end
 
-#hm_del [*, hm | key] -> [*, hm | deleted_flag]
+#hm_remove [*, hm | key] -> [*, hm | deleted_flag]
 # Delete a key. Returns 1 if deleted, 0 if not found.
-word hm_del
+word hm_remove
     over swap __hm_probe   # stack: [*, hm | slot, found]
     dup 0 == if
         nip                # stack: [*, hm | 0]
@@ -355,7 +355,7 @@ end
 word hm_clear
     dup 0 !  # count = 0
     dup 40 + 0 !
-    dup hm_capacity
+    dup hm_cap
     over hm_flags __hm_bzero
 end
 
@@ -366,7 +366,7 @@ end
 # (that can rehash the map).
 word hm_each
     0 with hm fn i in
-        while i @ hm @ hm_capacity < do
+        while i @ hm @ hm_cap < do
             hm @ hm_flags i @ + c@ 1 == if
                 hm @ hm_keys i @ 8 * + @
                 hm @ hm_vals i @ 8 * + @

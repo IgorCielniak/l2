@@ -43,10 +43,11 @@ class RstackStaticCheckTests(unittest.TestCase):
     def test_unbalanced_words_are_reported(self) -> None:
         source = self.tmp / "bad.sl"
         source.write_text("""import stdlib.sl
+import str.sl
 # find before its fix: a miss returns with its index still pushed
 word old-find
     0 >r 2 pick for
-        4dup startswith 1 == if rswap r> nip nip nip nip rdrop ret end
+        4dup starts_with? 1 == if rswap r> nip nip nip nip rdrop ret end
         >r >r >r 1 + r> r> r> rswap r> 1 + >r rswap
     end -1 nip nip nip nip
 end

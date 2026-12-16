@@ -33,6 +33,7 @@ import stdlib.sl
 import linux.sl
 import net.sl
 import time.sl
+import fs.sl
 
 const DNS_A 1
 const DNS_NS 2
@@ -357,7 +358,7 @@ end
 word dns_default_server
     8192 alloc
     with sa buf in
-        "/etc/resolv.conf" buf @ 8192 read_file
+        "/etc/resolv.conf" buf @ 8192 file_read_into
         dup 0 > if buf @ swap sa @ dns_server_parse else drop 0 end
         dup 0 == if sa @ "127.0.0.1" DNS_PORT sockaddr_ip! drop end
         buf @ 8192 free
@@ -652,13 +653,13 @@ end
 #dns_hosts_lookup [*, name_addr, name_len, qtype, out | max] -> [* | n]
 # dns_hosts_find over /etc/hosts, all of it (none when it cannot be read).
 word dns_hosts_lookup
-    "/etc/hosts" read_file_size
+    "/etc/hosts" file_size
     dup 0 <= if drop 2drop 2drop drop 0 ret end
     # (a few bytes more: a file that grew meanwhile is read up to them)
     4096 + dup alloc
     dup 0 < if drop drop 2drop 2drop drop 0 ret end
     with na nl qtype out max size buf in
-        "/etc/hosts" buf @ size @ read_file
+        "/etc/hosts" buf @ size @ file_read_into
         dup 0 > if buf @ swap na @ nl @ qtype @ out @ max @ dns_hosts_find else drop 0 end
         buf @ size @ free
     end

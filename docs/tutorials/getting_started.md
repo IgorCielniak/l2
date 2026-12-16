@@ -635,22 +635,24 @@ A substring is just another address and length: no copy is made. String literals
 end with a NUL byte that is not counted in the length, so `"text" drop` is a C
 string, as C functions expect.
 
-The core words for strings, from `stdlib.sl`:
+`stdlib.sl` has the basic ones (`strlen`, `streq`, `strcmp`, `index_of_byte`), and
+`str.sl` the rest:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 word main
   "abc" "abc" streq puti cr             # 1: equal
   "abc" "abd" strcmp puti cr            # -1: negative, it sorts first
-  "hello" "he" startswith puti cr       # 1
-  "hello" "lo" endswith puti cr         # 1
-  "hello" "ll" find puti cr             # 2: the index, -1 when absent
-  "hello" "xyz" contains puti cr        # 0
-  "a,b,c" ',' indexof puti cr           # 1: the index of a byte
+  "hello" "he" starts_with? puti cr     # 1
+  "hello" "lo" ends_with? puti cr       # 1
+  "hello" "ll" index_of puti cr         # 2: the index, -1 when absent
+  "hello" "xyz" contains? puti cr       # 0
+  "a,b,c" ',' index_of_byte puti cr     # 1: the index of a byte
   "  padded  " trim write_buf "|" puts  # padded|
-  "1234" toint 1 + puti cr              # 1235
-  "12x" toint? puti " " write_buf puti cr   # 0 0: not a number
+  "1234" parse_int drop 1 + puti cr     # 1235
+  "12x" parse_int puti " " write_buf puti cr   # 0 0: not a number
   0
 end
 ```
@@ -668,22 +670,23 @@ padded|
 0 0
 ```
 
-`toint?` leaves the number and a flag, with the flag on top: 1 when the whole string
-was a number. Use it for input you do not control.
+`parse_int` leaves the number and a flag, with the flag on top: 1 when the whole
+string was a number. Use the flag for input you do not control.
 
 Some words *make* a new string in memory you own, and you must free it when you are
-done. `tostr` and `strconcat` are two:
+done. `str_copy` and `str_cat` are two, and `str_free` frees what they make:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 word main
-  42 tostr                        # a new string "42"
+  42 int>str str_copy             # a new string "42"
   2dup puts
-  free                            # free takes the address and the size
-  "foo" "bar" strconcat           # a new string "foobar"
+  str_free                        # str_free takes the address and the length
+  "foo" "bar" str_cat             # a new string "foobar"
   2dup puts
-  free
+  str_free
   0
 end
 ```
@@ -693,9 +696,9 @@ end
 foobar
 ```
 
-`free` takes an address and a size, and a string's two cells are exactly that, so
-`free` frees a string these words made. Never free a string literal: it lives in the
-program's data, not in allocated memory. The
+`int>str` alone writes the digits to a buffer that the next call reuses, which is
+enough to print them; `str_copy` makes a string of your own. Never free a string
+literal: it lives in the program's data, not in allocated memory. The
 [data and strings tutorial](data_and_strings.md) covers `str.sl` (split, join,
 replace, number parsing), growable string buffers and formatting.
 
@@ -866,8 +869,8 @@ main.sl:
 All words share one namespace. `import geometry.sl as geo` puts the file's names
 under a prefix instead (`geo.area`).
 
-`stdlib.sl` imports `core.sl`, `mem.sl`, `io.sl` and `utils.sl`. The other modules
-you import yourself, by name:
+`stdlib.sl` imports `core.sl`, `mem.sl` and `io.sl`. The other modules you import
+yourself, by name:
 
 | Module | What it gives |
 |---|---|
@@ -969,6 +972,7 @@ the end of the input. A small `wc`, counting lines, words and bytes:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 word main
   0 0 0 0 with lines words bytes inword in
@@ -1219,6 +1223,7 @@ walks the string byte by byte with an index, and keeps its state in locals:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 #word-stats [*, addr | len] -> [*, count | longest]
 word word-stats

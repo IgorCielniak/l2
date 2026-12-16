@@ -447,7 +447,7 @@ word main
                     0
                 else
                     board @ xs @ ys @ state @ step_game
-                    sleep_ts @ sleep
+                    sleep_ts @ nanosleep
                     1
                 end
             end

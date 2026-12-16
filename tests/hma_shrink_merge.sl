@@ -7,7 +7,7 @@ import hma.sl
 # of its own).
 
 #nregions [*] -> [* | n]
-word nregions 0 h_regions@ while dup 0 != do swap 1 + swap h_region_next@ end drop end
+word nregions 0 __h_regions@ while dup 0 != do swap 1 + swap __h_region_next@ end drop end
 
 word main
     16 halloc                     # keeps the heap

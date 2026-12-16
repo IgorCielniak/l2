@@ -79,7 +79,7 @@ word env_lookup
             e @ @ dup 0 == if drop 0 0 0 ret end
             with s in
                 # "NAME=value": the name, then '='
-                s @ nl @ na @ nl @ prefix= if
+                s @ na @ nl @ memeq if
                     s @ nl @ + c@ 61 == if
                         s @ nl @ + 1 + dup strlen 1 ret
                     end
@@ -196,7 +196,7 @@ end
 word __cmd_argv
     with cmd in
         cmd @ 8 + @ 1 + 8 * halloc
-        cmd @ @ strbuf_data@
+        cmd @ @ strbuf_data
         cmd @ 8 + @ for
             # [argv s]: store s, skip past its NUL
             2dup swap cmd @ 8 + @ r@ - 8 * + swap !
@@ -227,21 +227,21 @@ end
 # executable file of that name; 0 when none does (the current directory is
 # not searched unless PATH names it).
 word __cmd_path
-    @ strbuf_data@ dup strlen
+    @ strbuf_data dup strlen
     with prog n in
-        prog @ n @ 47 indexof 0 >= n @ 0 == or if
+        prog @ n @ 47 index_of_byte 0 >= n @ 0 == or if
             n @ 1 + strbuf_new prog @ n @ strbuf_append strbuf_detach drop ret
         end
         "PATH" getenv not if 2drop "/usr/local/bin:/usr/bin:/bin" end
         with dirs dn in
             begin
-                dirs @ dn @ 58 indexof dup 0 < if drop dn @ end
+                dirs @ dn @ 58 index_of_byte dup 0 < if drop dn @ end
                 with len in
                     64 strbuf_new
                     len @ 0 == if "." else dirs @ len @ end strbuf_append
                     47 strbuf_append_char prog @ n @ strbuf_append
                     0 strbuf_append_char
-                    dup strbuf_data@ __cmd_runnable? if
+                    dup strbuf_data __cmd_runnable? if
                         strbuf_detach drop ret
                     end
                     strbuf_free
@@ -296,12 +296,12 @@ word __proc_read_all
     256 strbuf_new
     with fd sb in
         begin
-            sb @ strbuf_cap@ sb @ strbuf_len@ - 0 == if sb @ 4096 strbuf_reserve drop end
-            fd @ sb @ strbuf_data@ sb @ strbuf_len@ +
-            sb @ strbuf_cap@ sb @ strbuf_len@ - read
+            sb @ strbuf_cap sb @ strbuf_len - 0 == if sb @ 4096 strbuf_reserve drop end
+            fd @ sb @ strbuf_data sb @ strbuf_len +
+            sb @ strbuf_cap sb @ strbuf_len - read
             dup -4 == if drop continue end
             dup 0 <= if drop break end
-            sb @ 8 + sb @ strbuf_len@ rot + !
+            sb @ 8 + sb @ strbuf_len rot + !
         again
         sb @
     end

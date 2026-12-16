@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # memcpy copies exactly len bytes (none past the end, none for len 0),
-# memmove handles overlap in both directions, indexof finds a byte.
+# memmove handles overlap in both directions, index_of_byte finds a byte.
 
 #show [* | addr] -> [*]
 # Prints the 12 bytes at addr, a zero byte as '.'.
@@ -31,13 +31,13 @@ word main
         buf @ show
         buf @ 16 free
     end
-    "hello" 108 indexof puti cr
-    "hello" 104 indexof puti cr
-    "hello" 111 indexof puti cr
-    "hello" 122 indexof puti cr
-    "" 104 indexof puti cr
-    "hello" drop 2 108 indexof puti cr
-    "hello" -1 indexof puti cr
-    "a%b" 37 indexof puti cr
+    "hello" 108 index_of_byte puti cr
+    "hello" 104 index_of_byte puti cr
+    "hello" 111 index_of_byte puti cr
+    "hello" 122 index_of_byte puti cr
+    "" 104 index_of_byte puti cr
+    "hello" drop 2 108 index_of_byte puti cr
+    "hello" -1 index_of_byte puti cr
+    "a%b" 37 index_of_byte puti cr
     0
 end

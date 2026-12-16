@@ -174,7 +174,7 @@ test "appends"
 end
 
 test "starts empty"
-    dup strbuf_len@ 0 assert=
+    dup strbuf_len 0 assert=
 end
 
 end-suite
@@ -387,28 +387,6 @@ end
 The tests also run under `--ct-run-main` and `--script`, where the compiler runs
 `main` itself (`--ct-argv ARG` passes the runner its options), and with l2c, l2s
 and the Python compiler.
-
-## The older checks
-
-Before the runner, `test.sl` had checks that count passes and failures in the
-program itself. They print a line for each failure and a summary, and they still
-work:
-
-```l2
-import stdlib.sl
-import test.sl
-
-word main
-    "math" test_group
-    2 2 + 4 "two and two" assert_eq
-    "abc" drop 2 "ab" "prefix" assert_str_eq
-    test_summary
-end
-```
-
-```output
-2 passed, 0 failed
-```
 
 ## Tests that drive the compiler
 

@@ -18,6 +18,7 @@ import stdlib/stdlib.sl
 import stdlib/io.sl
 import stdlib/net.sl
 import stdlib/strbuf.sl
+import stdlib/str.sl
 import stdlib/hma.sl
 
 # Request layout (72 bytes, heap allocated):
@@ -66,7 +67,7 @@ word http_query dup 56 + @ swap 64 + @ end
 #http_headers_done [* | req] -> [* | bool]
 # 1 once the bytes read contain the blank line that ends the headers.
 word http_headers_done
-    http_raw "\r\n\r\n" find 0 >=
+    http_raw "\r\n\r\n" index_of 0 >=
 end
 
 #http_parse_request_line [* | req] -> [* | ok]
@@ -74,7 +75,7 @@ end
 # fields; 0 when the request line is malformed.
 word http_parse_request_line
     with req in
-        req @ http_raw 32 indexof
+        req @ http_raw 32 index_of_byte
         dup 0 <= if
             drop 0
         else
@@ -84,12 +85,12 @@ word http_parse_request_line
                 req @ http_buf method_len @ + 1 +
                 req @ 16 + @ method_len @ - 1 -
                 with target target_len in
-                    target @ target_len @ 32 indexof
+                    target @ target_len @ 32 index_of_byte
                     dup 0 <= if
                         drop 0
                     else
                         with tlen in
-                            target @ tlen @ 63 indexof
+                            target @ tlen @ 63 index_of_byte
                             dup 0 < if drop tlen @ end
                             with plen in
                                 req @ 40 target @ http_field!

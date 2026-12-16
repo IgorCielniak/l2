@@ -40,7 +40,7 @@
 #     time.sl's clocks and sleeps, and everything in this module
 # NOT safe from two threads at once (use them from one thread at a time,
 # for example under a mutex):
-#   - puti, putu, putc, cr, puts, print, u>str, getc and geti, which share
+#   - puti, putu, putc, cr, puts, print, uint>str, getc and geti, which share
 #     the print buffer print_buf (puts is write_buf and then cr): threads
 #     print with thread_puts, thread_puti and thread_putsi, one write each
 #   - hma.sl's heap (halloc, hfree, hrealloc) and what allocates from it:
@@ -55,7 +55,7 @@
 #   - the static buffers of str.sl (int>str), fs.sl (paths, stat),
 #     time.sl (utc_string), process.sl (waitpid, signals), hash.sl
 #     (sha256, the crc32 table), test.sl (the tally), bufio.sl (stdout)
-#   - depth, stack_bounds, is_stack_addr and print, which measure the main
+#   - depth, stack_bounds, is_stack_addr? and print, which measure the main
 #     thread's data stack
 #   - C functions (extern): these threads share the main thread's
 #     thread-local storage (errno, malloc's caches), so only one thread

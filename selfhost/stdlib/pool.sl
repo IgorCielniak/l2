@@ -51,9 +51,9 @@ word pool_new
     end
 end
 
-#pool_count [* | pool] -> [* | n]
+#pool_len [* | pool] -> [* | n]
 # Objects handed out and not released.
-word pool_count 40 + @ end
+word pool_len 40 + @ end
 
 #pool_object_size [* | pool] -> [* | bytes]
 # The size of each object (object_size rounded up to a multiple of 8).

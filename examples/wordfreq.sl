@@ -34,11 +34,11 @@ global word_len
 word count_word
     word_len @ 0 == if ret end
     words @ word_buf word_len @ intern nip       # id
-    dup counts @ arr_len == if
-        drop counts @ 1 arr_push counts swap !   # a new word: its count is 1
+    dup counts @ da_len == if
+        drop counts @ 1 da_push counts swap !   # a new word: its count is 1
     else
-        counts @ over dyn_arr_get 1 +            # id count+1
-        counts @ swap rot dyn_arr_set
+        counts @ over da_get 1 +            # id count+1
+        counts @ swap rot da_set
     end
     total total @ 1 + !
     word_len 0 !
@@ -79,8 +79,8 @@ end
 # The ranking: negative when word a comes first.  More frequent words come
 # first; equal counts go by the words' bytes.
 word by_rank
-    dup counts @ swap dyn_arr_get            # a b count_b
-    counts @ 3 pick dyn_arr_get -            # a b count_b-count_a
+    dup counts @ swap da_get            # a b count_b
+    counts @ 3 pick da_get -            # a b count_b-count_a
     dup 0 != if nip nip ret end
     drop
     with a b in
@@ -92,7 +92,7 @@ end
 # Prints the n best ranked words with their counts.
 word print_top
     &by_rank sm_new_cmp                      # n map
-    0 while dup counts @ arr_len < do        # every id, ranked as it goes in
+    0 while dup counts @ da_len < do        # every id, ranked as it goes in
         swap over 0 sm_set swap 1 +
     end drop
     dup sm_first                             # n map node
@@ -100,7 +100,7 @@ word print_top
         dup 0 == if break end
         dup sm_node_key                      # node id
         words @ over intern_str              # node id word
-        rot counts @ swap dyn_arr_get        # node word count
+        rot counts @ swap da_get        # node word count
         "%-12s %4d\n" printf
         sm_node_next
     end
@@ -111,18 +111,18 @@ end
 # How many words to print: the first argument, else DEFAULT_TOP.
 word top_n
     argc 2 < if DEFAULT_TOP ret end
-    1 argv@ dup strlen toint? if else drop DEFAULT_TOP end
+    1 argv@ dup strlen parse_int if else drop DEFAULT_TOP end
 end
 
 word main
     intern_new words swap !
-    8 arr_new counts swap !
+    8 da_new counts swap !
 
     read_words
-    total @ counts @ arr_len "%d words, %d distinct\n\n" printf
+    total @ counts @ da_len "%d words, %d distinct\n\n" printf
     top_n print_top
 
-    counts @ dyn_arr_free
+    counts @ da_free
     words @ intern_free
     0
 end

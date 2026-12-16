@@ -12,7 +12,7 @@
 # Pushes and pops at either end take O(1) time (amortized: the buffer
 # doubles when full), and so does indexing; index 0 is the front.  The
 # push words leave the deque on the stack, so calls chain.  Popping an
-# empty deque gives 0 (check dq_empty or dq_len first when 0 is a value).
+# empty deque gives 0 (check dq_empty? or dq_len first when 0 is a value).
 #
 # Layout (32 bytes, hma.sl):
 #   [dq + 0]   buffer address
@@ -27,9 +27,9 @@ import hma.sl
 # The number of elements.
 word dq_len 24 + @ end
 
-#dq_empty [* | dq] -> [* | flag]
+#dq_empty? [* | dq] -> [* | flag]
 # 1 when the deque has no elements, else 0.
-word dq_empty 24 + @ 0 == end
+word dq_empty? 24 + @ 0 == end
 
 #dq_cap [* | dq] -> [* | cap]
 # The number of elements the buffer holds before it doubles (a power of

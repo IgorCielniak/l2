@@ -5,11 +5,11 @@ struct 5
 strbuf 10
 pq 10
 list 8
-list_empty 0
+arr_empty? 0
 arr_sort 1
 bss_list 5
 bss_sized 5
 string_cells 101
 string_len 5
 streq 1
-splitby 4
+split 4

@@ -112,7 +112,7 @@ end
 # One path segment: an index into an array, else a key of an object.
 word step
     2 pick json_type JSON_ARRAY == if
-        2dup toint? if                            # node addr len index
+        2dup parse_int if                            # node addr len index
             nip nip json_at ret
         end
         drop
@@ -126,7 +126,7 @@ word query
     2dup write_buf
     '.' split_char                                # root parts
     with cur parts in
-        0 while dup parts @ strlist_count < do
+        0 while dup parts @ strlist_len < do
             parts @ over strlist_get              # i addr len
             2dup "#" streq if                     # a length, not a node
                 2drop drop

@@ -72,7 +72,7 @@ word grep_text
     with name nlen text tlen start lineno count in
         while start @ tlen @ < do
             text @ start @ + tlen @ start @ -    # rest
-            2dup 10 indexof dup 0 < if drop dup end
+            2dup 10 index_of_byte dup 0 < if drop dup end
             nip                                  # line_addr line_len
             2dup selected? if
                 count count @ 1 + !
@@ -164,14 +164,14 @@ word minigrep
             ap @ ap_free 2 ret
         end
 
-        ap @ ap_pos_count 1 -                    # the files
+        ap @ ap_pos_len 1 -                    # the files
         dup 1 > show_name swap !
         dup 0 == if
             drop "(standard input)" read_stdin grep_text 1
         else
             1                                    # files ok
             swap for
-                ap @ dup ap_pos_count r@ - ap_pos grep_file and
+                ap @ dup ap_pos_len r@ - ap_pos grep_file and
             end
         end
         re @ regex_free

@@ -23,17 +23,17 @@
 import stdlib.sl
 import hma.sl
 
-#strbuf_data@ [* | sb] -> [* | addr]
+#strbuf_data [* | sb] -> [* | addr]
 # The address of the contents; it changes when the buffer grows.
-word strbuf_data@ @ end
+word strbuf_data @ end
 
-#strbuf_len@ [* | sb] -> [* | len]
+#strbuf_len [* | sb] -> [* | len]
 # The number of bytes in the buffer.
-word strbuf_len@ 8 + @ end
+word strbuf_len 8 + @ end
 
-#strbuf_cap@ [* | sb] -> [* | cap]
+#strbuf_cap [* | sb] -> [* | cap]
 # The number of bytes the buffer holds before it has to grow.
-word strbuf_cap@ 16 + @ end
+word strbuf_cap 16 + @ end
 
 #strbuf_new [* | capacity] -> [* | sb]
 # A new, empty buffer with room for `capacity` bytes (at least 16).
@@ -53,7 +53,7 @@ end
 #strbuf_free [* | sb] -> [*]
 # Frees the buffer and its contents.
 word strbuf_free
-    dup strbuf_data@ hfree
+    dup strbuf_data hfree
     hfree
 end
 
@@ -63,7 +63,7 @@ end
 # str_free.
 word strbuf_detach
     0 strbuf_append_char
-    dup strbuf_data@ over strbuf_len@ 1 -
+    dup strbuf_data over strbuf_len 1 -
     rot hfree
 end
 
@@ -82,7 +82,7 @@ end
 #strbuf_str [* | sb] -> [*, addr | len]
 # The contents so far (not NUL-terminated).
 word strbuf_str
-    dup strbuf_data@ swap strbuf_len@
+    dup strbuf_data swap strbuf_len
 end
 
 #strbuf_reserve [*, sb | extra] -> [* | sb]
@@ -91,12 +91,12 @@ end
 # would be written past its end).
 word strbuf_reserve
     with sb extra in
-        sb @ strbuf_len@ extra @ +
-        dup sb @ strbuf_cap@ > if
+        sb @ strbuf_len extra @ +
+        dup sb @ strbuf_cap > if
             dup 0 < if "strbuf: out of memory" die end
-            sb @ strbuf_cap@ 2 * max
+            sb @ strbuf_cap 2 * max
             with cap in
-                sb @ strbuf_data@ cap @ hrealloc
+                sb @ strbuf_data cap @ hrealloc
                 dup 0 == if "strbuf: out of memory" die end
                 sb @ swap !
                 sb @ 16 + cap @ !
@@ -113,8 +113,8 @@ end
 word strbuf_append
     with sb src n in
         sb @ n @ strbuf_reserve
-        dup strbuf_data@ over strbuf_len@ + src @ n @ memcpy 2drop
-        dup 8 + over strbuf_len@ n @ + !
+        dup strbuf_data over strbuf_len + src @ n @ memcpy 2drop
+        dup 8 + over strbuf_len n @ + !
     end
 end
 
@@ -123,8 +123,8 @@ end
 word strbuf_append_char
     with sb c in
         sb @ 1 strbuf_reserve
-        dup strbuf_data@ over strbuf_len@ + c @ c!
-        dup 8 + over strbuf_len@ 1 + !
+        dup strbuf_data over strbuf_len + c @ c!
+        dup 8 + over strbuf_len 1 + !
     end
 end
 
@@ -140,14 +140,14 @@ word strbuf_append_digits
     drop
     with sb n d in
         sb @ d @ strbuf_reserve
-        dup strbuf_data@ over strbuf_len@ + d @ +
+        dup strbuf_data over strbuf_len + d @ +
         n @ swap
         d @ for
             1 - swap dup 10 / tuck 10 * - 48 +
             2 pick swap c! swap
         end
         2drop
-        dup 8 + over strbuf_len@ d @ + !
+        dup 8 + over strbuf_len d @ + !
     end
 end
 

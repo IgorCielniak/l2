@@ -94,179 +94,18 @@
 #         expected: "abc"
 #           actual: "ab"
 #                      ^ at byte 2
-#
-# The older checks below (assert_eq, test_group, test_summary, ...) count
-# passes and failures in the program itself, without the runner.
 
 import stdlib.sl
 import ct_store.sl
 import gvars.sl
 import hma.sl
 import strbuf.sl
+import str.sl
 import time.sl
 import rand.sl
 import float.sl
 import regex.sl
 import process.sl
-
-# ===========================================================================
-#  The tally: checks for a program of its own (no runner)
-# ===========================================================================
-#
-#   word main
-#       "math" test_group
-#       2 2 + 4 "two and two" assert_eq
-#       "abc" drop 2 "ab" "prefix" assert_str_eq
-#       5 0 > "positive" assert_true
-#       test_summary            # prints "3 passed, 0 failed"; leaves the exit status
-#   end
-#
-# A failed check does not stop the program: it prints a line such as
-#   FAIL: math: two and two: expected 4, got 5
-# and counts the failure; test_summary prints the totals and leaves 1 when
-# anything failed (0 otherwise), which main can return as its exit status,
-# and test_exit exits with it.  1 test_verbose also prints a line for each
-# check that passes ("ok: ...").  Everything goes to stdout.
-
-#__test_emit_data [*] -> [*]
-# The tally: passed, failed, verbose flag, group name address and length.
-word __test_emit_data
-    "l2_test_state: times 5 dq 0" ct-output-append-data
-end
-immediate compile-only
-
-__test_emit_data
-
-#__test_state [*] -> [* | addr]
-# The address of the tally: passed, failed, verbose flag, group name
-# address and length.
-:asm __test_state {
-    lea rax, [rel l2_test_state]
-    sub r12, 8
-    mov [r12], rax
-}
-;
-
-#test_passed [*] -> [* | n]
-# The number of checks that passed so far.
-word test_passed __test_state @ end
-
-#test_failed [*] -> [* | n]
-# The number of checks that failed so far.
-word test_failed __test_state 8 + @ end
-
-#test_verbose [* | flag] -> [*]
-# With a nonzero flag, checks that pass are printed too.
-word test_verbose __test_state 16 + swap ! end
-
-#test_group [*, addr | len] -> [*]
-# Names the checks that follow in their messages ("" for none).  The
-# string must stay valid while it is used.
-word test_group
-    __test_state 32 + swap !
-    __test_state 24 + swap !
-end
-
-#__test_label [*, msg_addr | msg_len] -> [*]
-# Writes "group: message", or just the message when there is no group.
-word __test_label
-    __test_state 32 + @ 0 > if
-        __test_state 24 + @ __test_state 32 + @ write_buf ": " write_buf
-    end
-    write_buf
-end
-
-#__test_pass [*, msg_addr | msg_len] -> [*]
-# Counts a passed check; when verbose, prints "ok: " and its label.
-word __test_pass
-    __test_state dup @ 1 + !
-    __test_state 16 + @ if
-        "ok: " write_buf __test_label cr
-    else
-        2drop
-    end
-end
-
-#__test_fail [*, msg_addr | msg_len] -> [*]
-# Counts a failure and writes "FAIL: " and the label (the caller ends the
-# line).
-word __test_fail
-    __test_state 8 + dup @ 1 + !
-    "FAIL: " write_buf __test_label
-end
-
-#assert_eq [*, actual, expected, msg_addr | msg_len] -> [*]
-# Checks that two integers are equal.
-word assert_eq
-    with a e m k in
-        a @ e @ == if
-            m @ k @ __test_pass
-        else
-            m @ k @ __test_fail
-            ": expected " write_buf e @ puti ", got " write_buf a @ puti cr
-        end
-    end
-end
-
-#assert_ne [*, actual, unexpected, msg_addr | msg_len] -> [*]
-# Checks that two integers differ.
-word assert_ne
-    with a e m k in
-        a @ e @ != if
-            m @ k @ __test_pass
-        else
-            m @ k @ __test_fail
-            ": expected anything but " write_buf e @ puti cr
-        end
-    end
-end
-
-#assert_str_eq [*, actual_addr, actual_len, expected_addr, expected_len, msg_addr | msg_len] -> [*]
-# Checks that two strings have the same bytes.
-word assert_str_eq
-    with a an e en m k in
-        a @ an @ e @ en @ streq if
-            m @ k @ __test_pass
-        else
-            m @ k @ __test_fail
-            ": expected \"" write_buf e @ en @ write_buf
-            "\", got \"" write_buf a @ an @ write_buf "\"" write_buf cr
-        end
-    end
-end
-
-#assert_true [*, flag, msg_addr | msg_len] -> [*]
-# Checks that flag is nonzero.
-word assert_true
-    rot if
-        __test_pass
-    else
-        __test_fail ": expected true" write_buf cr
-    end
-end
-
-#assert_false [*, flag, msg_addr | msg_len] -> [*]
-# Checks that flag is 0.
-word assert_false
-    rot if
-        __test_fail ": expected false" write_buf cr
-    else
-        __test_pass
-    end
-end
-
-#test_summary [*] -> [* | status]
-# Prints "P passed, F failed" and leaves 1 when a check failed, else 0.
-word test_summary
-    test_passed puti " passed, " write_buf test_failed puti " failed" write_buf cr
-    test_failed 0 !=
-end
-
-#test_exit [*] -> [*]
-# test_summary, then exits with its status.
-word test_exit
-    test_summary exit
-end
 
 # ===========================================================================
 #  Declarations (compile time)
@@ -645,7 +484,7 @@ compile-only
 #__l2t-done [*] -> [*]
 # Forgets the pending modifiers.
 word __l2t-done
-    "l2t.pending" ct-store-delete
+    "l2t.pending" ct-store-remove
 end
 compile-only
 
@@ -759,17 +598,17 @@ word suite
         "suite: the name must be a string literal" ct-parser-error
     end
     "l2t.suite" swap ct-store-set
-    "l2t.be" ct-store-delete "l2t.ae" ct-store-delete
-    "l2t.ba" ct-store-delete "l2t.aa" ct-store-delete
+    "l2t.be" ct-store-remove "l2t.ae" ct-store-remove
+    "l2t.ba" ct-store-remove "l2t.aa" ct-store-remove
 end
 immediate compile-only
 
 #end-suite [*] -> [*]
 # Ends the suite: the tests that follow are in none, without fixtures.
 word end-suite
-    "l2t.suite" ct-store-delete
-    "l2t.be" ct-store-delete "l2t.ae" ct-store-delete
-    "l2t.ba" ct-store-delete "l2t.aa" ct-store-delete
+    "l2t.suite" ct-store-remove
+    "l2t.be" ct-store-remove "l2t.ae" ct-store-remove
+    "l2t.ba" ct-store-remove "l2t.aa" ct-store-remove
 end
 immediate compile-only
 
@@ -1087,7 +926,7 @@ end
 # A path without the current directory in front.
 word __l2t_rel
     __l2t_cwd_len @ 0 == if ret end
-    2dup __l2t_cwd @ __l2t_cwd_len @ startswith if
+    2dup __l2t_cwd @ __l2t_cwd_len @ starts_with? if
         dup __l2t_cwd_len @ > if
             over __l2t_cwd_len @ + c@ '/' == if
                 __l2t_cwd_len @ 1 + -
@@ -1380,7 +1219,7 @@ end
 #__l2t_has_nl [*, addr | len] -> [* | flag]
 # Whether the string holds a newline.
 word __l2t_has_nl
-    10 indexof 0 >=
+    10 index_of_byte 0 >=
 end
 
 
@@ -1690,7 +1529,7 @@ end
 # assert-contains.
 word __l2t_contains
     with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ find 0 >= s @ sn @ p @ pn @ la @ ll @ ea @ el @
+        s @ sn @ p @ pn @ index_of 0 >= s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-contains" "part" __l2t_str2
     end
 end
@@ -1699,7 +1538,7 @@ end
 # assert-not-contains.
 word __l2t_not_contains
     with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ find 0 < s @ sn @ p @ pn @ la @ ll @ ea @ el @
+        s @ sn @ p @ pn @ index_of 0 < s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-not-contains" "part" __l2t_str2
     end
 end
@@ -1708,7 +1547,7 @@ end
 # assert-starts-with.
 word __l2t_starts
     with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ startswith s @ sn @ p @ pn @ la @ ll @ ea @ el @
+        s @ sn @ p @ pn @ starts_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-starts-with" "prefix" __l2t_str2
     end
 end
@@ -1717,7 +1556,7 @@ end
 # assert-ends-with.
 word __l2t_ends
     with s sn p pn la ll ea el in
-        s @ sn @ p @ pn @ endswith s @ sn @ p @ pn @ la @ ll @ ea @ el @
+        s @ sn @ p @ pn @ ends_with? s @ sn @ p @ pn @ la @ ll @ ea @ el @
         "assert-ends-with" "suffix" __l2t_str2
     end
 end
@@ -1781,7 +1620,7 @@ word __l2t_slurp
         dup 1 + strbuf_new
         with size sb in
             0 while dup size @ < do
-                fd @ sb @ strbuf_data@ 2 pick + size @ 3 pick - 3 pick syscall.pread64
+                fd @ sb @ strbuf_data 2 pick + size @ 3 pick - 3 pick syscall.pread64
                 dup 0 <= if drop break end
                 +
             end
@@ -2634,7 +2473,7 @@ word __l2t_matches
             with pa pn in
                 c @ __l2t_idstr pa @ pn @ __l2t_glob
                 c @ dup L2tCase.name@ swap L2tCase.name_len@ pa @ pn @ __l2t_glob or
-                c @ __l2t_idstr pa @ pn @ find 0 >= or
+                c @ __l2t_idstr pa @ pn @ index_of 0 >= or
                 if drop 1 ret end
             end
             1 +
@@ -2765,7 +2604,7 @@ end
 #__l2t_int [*, addr | len] -> [* | n]
 # A number given on the command line.
 word __l2t_int
-    toint? not if drop "a number is expected after " __l2t_bad_arg 0 end
+    parse_int not if drop "a number is expected after " __l2t_bad_arg 0 end
 end
 
 #__l2t_set_format [*, addr | len] -> [*]
@@ -2812,7 +2651,7 @@ word __l2t_opt
     over c@ '-' != over 1 <= or if __l2t_add_pattern ret end
     2dup "--" streq if 2drop ret end
     over 1 + c@ '-' == if
-        2dup '=' indexof dup 0 > if
+        2dup '=' index_of_byte dup 0 > if
             1 __l2t_hasval swap !
             2 pick over + 1 + __l2t_va swap !
             2dup - 1 - __l2t_vn swap !
@@ -2843,7 +2682,7 @@ word __l2t_opt
     "--show-output" __l2t_is if 1 __l2t_showout swap ! ret end
     "--color" __l2t_is if __l2t_value __l2t_set_color ret end
     "--no-color" __l2t_is if 0 __l2t_color swap ! ret end
-    __l2t_on @ 2 > if __l2t_oa @ __l2t_on @ "-j" startswith else 0 end if
+    __l2t_on @ 2 > if __l2t_oa @ __l2t_on @ "-j" starts_with? else 0 end if
         __l2t_oa @ 2 + __l2t_on @ 2 - __l2t_int __l2t_jobs swap ! ret
     end
     "unknown option " __l2t_bad_arg
@@ -3316,7 +3155,7 @@ end
 #__l2t_firstline [*, addr | len] -> [*, addr | len]
 # The first line of a text.
 word __l2t_firstline
-    2dup 10 indexof dup 0 >= if nip else drop end
+    2dup 10 index_of_byte dup 0 >= if nip else drop end
 end
 
 #__l2t_same_suite [*, a | b] -> [* | flag]

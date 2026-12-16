@@ -5,7 +5,7 @@ import strbuf.sl
 word main
     16 strbuf_new
     3000000 for r@ strbuf_append_int 44 strbuf_append_char end
-    dup strbuf_len@ puti cr
+    dup strbuf_len puti cr
     strbuf_free
     0
 end

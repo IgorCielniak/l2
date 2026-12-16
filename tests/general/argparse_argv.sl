@@ -6,8 +6,8 @@ import argparse.sl
 #show_extra [* | ap] -> [* | ap]
 # Prints the positional arguments after the declared one.
 word show_extra
-    dup ap_pos_count 1 - 0 max for
-        dup over ap_pos_count r@ - ap_pos write_buf cr
+    dup ap_pos_len 1 - 0 max for
+        dup over ap_pos_len r@ - ap_pos write_buf cr
     end
 end
 

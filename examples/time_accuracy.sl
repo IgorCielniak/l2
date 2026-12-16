@@ -5,7 +5,7 @@ import stdlib/time.sl
 word main
     0 with t0 in
         monotonic_ns t0 swap !
-        sleep_one_second
+        1 sleep_seconds
         monotonic_ns t0 @ -
         puti cr
     end

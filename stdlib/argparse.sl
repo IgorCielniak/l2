@@ -25,7 +25,7 @@
 #   anything else               a positional argument ("-" and "-5" too,
 #                               unless -5 is a declared short option)
 # The declared positionals take the first positional arguments in order and
-# are required; further positional arguments are allowed (ap_pos_count,
+# are required; further positional arguments are allowed (ap_pos_len,
 # ap_pos).
 #
 # -h and --help are declared by ap_new: ap_parse then prints the help (to
@@ -50,6 +50,7 @@
 
 import stdlib.sl
 import strbuf.sl
+import str.sl
 
 const AP_OK 0
 const AP_HELP 1
@@ -236,8 +237,8 @@ word __ap_section
                         any 1 !
                     end
                     sb @ "  " strbuf_append
-                    dup strbuf_len@ swap d @ __ap_left
-                    dup strbuf_len@ rot -
+                    dup strbuf_len swap d @ __ap_left
+                    dup strbuf_len rot -
                     width @ swap - 2 + 32 swap
                     with b count in count @ for b @ strbuf_append_char end end
                     d @ 32 + @ d @ 40 + @ strbuf_append
@@ -256,7 +257,7 @@ word __ap_help_text
         # the widest left column
         ap @ 40 + @ for
             32 strbuf_new ap @ ap @ 40 + @ r@ - __ap_decl __ap_left
-            dup strbuf_len@ width @ max width swap !
+            dup strbuf_len width @ max width swap !
             strbuf_free
         end
         ap @ __ap_usage
@@ -344,7 +345,7 @@ word ap_parse_args
                     only_pos 1 !
                 else a @ 1 + c@ 45 == if
                     # --name or --name=value
-                    a @ 2 + n @ 2 - 61 indexof
+                    a @ 2 + n @ 2 - 61 index_of_byte
                     dup 0 < if drop n @ 2 - end
                     with nl in
                         ap @ a @ 2 + nl @ __ap_find
@@ -477,17 +478,17 @@ end
 # not given; ok is 0 (and value 0) when the value is not a number.
 word ap_get_int
     with fallback in
-        ap_get if toint? else 2drop fallback @ 1 end
+        ap_get if parse_int else 2drop fallback @ 1 end
     end
 end
 
-#ap_pos_count [* | ap] -> [* | n]
+#ap_pos_len [* | ap] -> [* | n]
 # The number of positional arguments, declared or not.
-word ap_pos_count 64 + @ end
+word ap_pos_len 64 + @ end
 
 #ap_pos [*, ap | i] -> [*, addr | len]
 # Positional argument i (from 0); "" past the last one.
 word ap_pos
-    over ap_pos_count over <= over 0 < or if 2drop 0 0 ret end
+    over ap_pos_len over <= over 0 < or if 2drop 0 0 ret end
     16 * swap 56 + @ + dup @ swap 8 + @
 end

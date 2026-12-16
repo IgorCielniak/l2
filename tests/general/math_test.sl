@@ -43,7 +43,7 @@ word main
     0 clz puti sp 1 clz puti sp -1 clz puti sp 256 clz puti sp INT_MAX clz puti cr
     0 ctz puti sp 1 ctz puti sp 256 ctz puti sp INT_MIN ctz puti sp 12 ctz puti cr
     0 ilog2 puti sp 1 ilog2 puti sp 1000 ilog2 puti sp -1 ilog2 puti cr
-    0 is_pow2 puti sp 1 is_pow2 puti sp 64 is_pow2 puti sp 65 is_pow2 puti sp INT_MIN is_pow2 puti cr
+    0 is_pow2? puti sp 1 is_pow2? puti sp 64 is_pow2? puti sp 65 is_pow2? puti sp INT_MIN is_pow2? puti cr
     0 next_pow2 puti sp 1 next_pow2 puti sp 2 next_pow2 puti sp 3 next_pow2 puti sp
     1000 next_pow2 puti sp 4611686018427387905 next_pow2 puti sp
     9223372036854775809 next_pow2 puti cr

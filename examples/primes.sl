@@ -52,9 +52,9 @@ end
 # Prints the first FIRST_PRIMES primes.
 word pipeline
     &naturals 2 gen_new_arg
-    8 arr_new
+    8 da_new
     with head gens in
-        gens @ head @ arr_push gens swap !
+        gens @ head @ da_push gens swap !
         FIRST_PRIMES for
             head @ gen_next drop                 # p: the next prime
             dup puti r@ 1 > if 32 putc end
@@ -62,16 +62,16 @@ word pipeline
             dup head @ gen_push_arg              # its source: the old head
             dup rot gen_push_arg                 # and its prime
             dup head swap !
-            gens @ swap arr_push gens swap !
+            gens @ swap da_push gens swap !
         end
         cr
-        gens @ arr_len "(%d generators in the chain)\n" printf
+        gens @ da_len "(%d generators in the chain)\n" printf
         # a generator need not have finished to be freed
-        0 while dup gens @ arr_len < do
-            gens @ over dyn_arr_get gen_free
+        0 while dup gens @ da_len < do
+            gens @ over da_get gen_free
             1 +
         end drop
-        gens @ dyn_arr_free
+        gens @ da_free
     end
 end
 

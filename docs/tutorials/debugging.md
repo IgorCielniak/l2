@@ -635,13 +635,13 @@ import stdlib.sl
 import str.sl
 
 word main
-    h_alloc_count@ puti cr
+    halloc_count puti cr
     "Hello" to_upper
-    h_alloc_count@ puti cr     # 1: the new string
+    halloc_count puti cr     # 1: the new string
     str_free
-    h_alloc_count@ puti cr     # 0
+    halloc_count puti cr     # 0
     "World" to_upper 2drop     # lost
-    h_alloc_count@ puti cr     # 1: one allocation that nothing will free
+    halloc_count puti cr     # 1: one allocation that nothing will free
     0
 end
 ```
@@ -653,7 +653,7 @@ end
 1
 ```
 
-A test that runs some code and checks that `h_alloc_count@` is back where it was
+A test that runs some code and checks that `halloc_count` is back where it was
 catches such leaks in that code.
 
 ## Profiling

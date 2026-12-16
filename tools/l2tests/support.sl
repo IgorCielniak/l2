@@ -113,8 +113,8 @@ word keystone
     ".venv/lib" root-path 2dup listdir
     dup 0 < if drop 2drop "" ret end
     with lib libn dl in
-        "" dl @ dl_count for
-            dl @ dl @ dl_count r@ - dl_name
+        "" dl @ dl_len for
+            dl @ dl @ dl_len r@ - dl_name
             2dup "python" starts_with? if
                 lib @ libn @ 2swap path_join "site-packages/keystone/libkeystone.so" path_join
                 2dup is_file? if 2swap 2drop else 2drop end
@@ -185,8 +185,8 @@ word arg cmd_arg end
 word args
     32 split_char
     with cmd sl in
-        sl @ strlist_count for
-            sl @ sl @ strlist_count r@ - strlist_get
+        sl @ strlist_len for
+            sl @ sl @ strlist_len r@ - strlist_get
             dup if cmd @ -rot cmd_arg drop else 2drop end
         end
         sl @ strlist_free

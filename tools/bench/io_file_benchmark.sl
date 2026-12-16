@@ -1,5 +1,6 @@
 import stdlib/stdlib.sl
 import stdlib/time.sl
+import stdlib/fs.sl
 
 # Legacy assembly implementation retained only for the benchmark.
 :asm read_file_old {
@@ -162,7 +163,7 @@ word main
 				"write new ns: " puts
 				path @ path_len @ data @ data_len @ iterations @ bench_write_new dup puti cr
 
-				path @ path_len @ read_file_size with buf_len in
+				path @ path_len @ file_size with buf_len in
 					buf_len @ alloc with buffer in
 						"read old ns: " puts
 						path @ path_len @ buffer @ buf_len @ iterations @ bench_read_old dup puti cr

@@ -344,7 +344,7 @@ word br_until
         begin
             br @ 8 + @ br @ 16 + @ + scanned @ +
             br @ br_buffered scanned @ -
-            delim @ indexof
+            delim @ index_of_byte
             dup 0 >= if
                 scanned @ +
                 br @ 8 + @ br @ 16 + @ + swap

@@ -11,7 +11,7 @@ word sp 32 putc end
 #num_str [*, buf | i] -> [*, addr | len]
 # "s<i>", written at buf.
 word num_str
-    u>str with b a n in
+    uint>str with b a n in
         b @ 's' c!
         b @ 1 + a @ n @ memcpy 2drop
         b @ n @ 1 +
@@ -20,13 +20,13 @@ end
 
 word main
     intern_new
-    dup intern_count puti cr                    # 0
+    dup intern_len puti cr                    # 0
     "foo" intern puti sp "bar" intern puti sp "foo" intern puti sp "" intern puti cr   # 0 1 0 2
-    dup intern_count puti cr                    # 3
+    dup intern_len puti cr                    # 3
     dup 1 intern_str puts                       # bar
     dup 2 intern_str swap drop puti cr          # 0: the empty string
     "bar" intern_find puti sp "baz" intern_find puti cr      # 1 -1
-    dup intern_count puti cr                    # 3: find adds nothing
+    dup intern_len puti cr                    # 3: find adds nothing
 
     # equal strings from different places share one copy
     16 alloc with buf in
@@ -49,7 +49,7 @@ word main
         0 while dup 3000 < do
             swap buf @ 2 pick num_str intern drop swap 1 +
         end drop
-        dup intern_count puti cr                # 3004
+        dup intern_len puti cr                # 3004
         0 0 with total i in
             while i @ 3000 < do
                 buf @ i @ num_str intern total @ + total swap !

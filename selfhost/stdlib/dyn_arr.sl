@@ -11,20 +11,20 @@
 
 import arr.sl
 
-#arr_to_dyn [* | std_arr] -> [* | dyn_arr]
+#arr>da [* | std_arr] -> [* | dyn_arr]
 # A new dynamic array holding a copy of the elements of the list std_arr,
 # with room for twice as many; std_arr is unchanged.  Free it with
-# dyn_arr_free.
-word arr_to_dyn
+# da_free.
+word arr>da
     dup @ dup dup 2 * 3 + 8 * alloc dup rot !
     dup rot 2 * swap 8 + swap ! dup 16 +
     dup 8 + dup -rot ! 0 swap 3 pick dup @
     8 * swap 8 + swap memcpy 2drop drop nip
 end
 
-#arr_new [* | cap] -> [* | arr]
+#da_new [* | cap] -> [* | arr]
 # Create a new array with given initial capacity (minimum 1)
-word arr_new
+word da_new
     dup 1 < if drop 1 end
     dup 8 * 24 + alloc
     dup 0 !                        # len = 0
@@ -33,31 +33,31 @@ word arr_new
     nip
 end
 
-#arr_len [* | arr] -> [* | len]
+#da_len [* | arr] -> [* | len]
 # The number of elements in the array.
-word arr_len @ end
+word da_len @ end
 
-#arr_cap [* | arr] -> [* | cap]
+#da_cap [* | arr] -> [* | cap]
 # The number of elements the array holds before it has to grow.
-word arr_cap 8 + @ end
+word da_cap 8 + @ end
 
-#arr_data [* | arr] -> [* | ptr]
+#da_data [* | arr] -> [* | ptr]
 # The address of the array's first element.
-word arr_data 16 + @ end
+word da_data 16 + @ end
 
-#dyn_arr_free [* | arr] -> [*]
+#da_free [* | arr] -> [*]
 # Frees the array: its header and elements, sized by its capacity.
-word dyn_arr_free
-    dup arr_cap 8 * 24 + free
+word da_free
+    dup da_cap 8 * 24 + free
 end
 
-#arr_reserve [*, arr | cap] -> [* | arr]
+#da_reserve [*, arr | cap] -> [* | arr]
 # Ensures capacity >= cap; returns (possibly moved) arr pointer.
-word arr_reserve
+word da_reserve
     dup 1 < if drop 1 end swap   # stack: [*, reqcap | arr]
 
-    # Check: if arr_cap >= reqcap, do nothing
-    over over arr_cap swap
+    # Check: if da_cap >= reqcap, do nothing
+    over over da_cap swap
     >= if
         nip
     else
@@ -65,73 +65,73 @@ word arr_reserve
         over 8 * 24 + alloc
 
         # Copy header
-        over arr_len over swap !       # len
+        over da_len over swap !       # len
         2 pick over 8 + swap !         # cap = reqcap
         dup 24 + over 16 + swap !      # data = newarr + 24
 
         # Copy elements
-        dup arr_data
-        2 pick arr_data
-        3 pick arr_len
+        dup da_data
+        2 pick da_data
+        3 pick da_len
         arr_copy_elements
 
         # Free old and return new
-        swap dyn_arr_free
+        swap da_free
         nip
     end
 end
 
-#arr_push [*, arr | x] -> [* | arr]
+#da_push [*, arr | x] -> [* | arr]
 # Push element onto array, growing if needed
-word arr_push
+word da_push
     swap
-    dup arr_len over arr_cap >= if
-        dup arr_cap dup 1 < if drop 1 end 2 *
-        arr_reserve
+    dup da_len over da_cap >= if
+        dup da_cap dup 1 < if drop 1 end 2 *
+        da_reserve
     end
 
     # Store x at data[len]
-    dup arr_data over arr_len 8 * +
+    dup da_data over da_len 8 * +
     rot over swap ! drop
 
     # Increment len
     dup @ 1 + over swap !
 end
 
-#arr_pop [* | arr] -> [*, arr | x]
+#da_pop [* | arr] -> [*, arr | x]
 # Pop element from array (returns 0 if empty)
-word arr_pop
-    dup arr_len 0 == if
+word da_pop
+    dup da_len 0 == if
         0
     else
         # Decrement len
         dup @ 1 - over swap !
         # Get element at new len position
-        dup arr_data over arr_len 8 * + @
+        dup da_data over da_len 8 * + @
     end
 end
 
-#dyn_arr_get [*, arr | i] -> [* | x]
+#da_get [*, arr | i] -> [* | x]
 # Get element at index i
-word dyn_arr_get
-    swap arr_data swap 8 * + @
+word da_get
+    swap da_data swap 8 * + @
 end
 
-#dyn_arr_set [*, arr, x | i] -> [*]
+#da_set [*, arr, x | i] -> [*]
 # Set element at index i to x
-word dyn_arr_set
-    rot arr_data swap 8 * + swap !
+word da_set
+    rot da_data swap 8 * + swap !
 end
 
-#dyn_arr_clone [* | dyn_arr] -> [* | dyn_arr_copy]
+#da_clone [* | dyn_arr] -> [* | dyn_arr_copy]
 # A new array with the same elements, its capacity the length (at least
-# 1); the original is unchanged.  Free it with dyn_arr_free.
-word dyn_arr_clone
-    dup arr_len
-    dup arr_new
+# 1); the original is unchanged.  Free it with da_free.
+word da_clone
+    dup da_len
+    dup da_new
 
-    dup arr_data
-    3 pick arr_data
+    dup da_data
+    3 pick da_data
     3 pick
     arr_copy_elements
 
@@ -141,19 +141,19 @@ word dyn_arr_clone
     r>
 end
 
-#dyn_arr_sort [* | dyn_arr] -> [* | dyn_arr]
+#da_sort [* | dyn_arr] -> [* | dyn_arr]
 # Sorts the elements in place, ascending (signed), and returns the array.
-word dyn_arr_sort
+word da_sort
     dup >r
-    dup arr_data
-    swap arr_len
+    dup da_data
+    swap da_len
     sort
     r>
 end
 
-#dyn_arr_sorted [* | dyn_arr] -> [* | dyn_arr_sorted]
-# A sorted copy (see dyn_arr_clone); the original is unchanged.
-word dyn_arr_sorted
-    dyn_arr_clone
-    dyn_arr_sort
+#da_sorted [* | dyn_arr] -> [* | da_sorted]
+# A sorted copy (see da_clone); the original is unchanged.
+word da_sorted
+    da_clone
+    da_sort
 end

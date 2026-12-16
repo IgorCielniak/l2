@@ -489,10 +489,10 @@ end
 }
 ;
 
-#is_stack_addr [* | addr] -> [* | flag]
+#is_stack_addr? [* | addr] -> [* | flag]
 # Exact check against L2 program data-stack allocation (its end included:
 # the stack pointer of an empty stack).
-:asm is_stack_addr {
+:asm is_stack_addr? {
     mov rbx, [r12]          ; addr
     add r12, 8
 
@@ -514,9 +514,9 @@ end
 }
 ;
 
-#is_native_stack_addr [* | addr] -> [* | flag]
+#is_native_stack_addr? [* | addr] -> [* | flag]
 # Uses RLIMIT_STACK, so this is a best-effort native stack check.
-:asm is_native_stack_addr {
+:asm is_native_stack_addr? {
     mov rbx, [r12]          ; addr
     add r12, 8
 
@@ -554,9 +554,9 @@ end
 }
 ;
 
-#is_brk_heap_addr [* | addr] -> [* | flag]
+#is_brk_heap_addr? [* | addr] -> [* | flag]
 # 1 if addr is in the brk heap (from the program's end to the current break), else 0.
-:asm is_brk_heap_addr {
+:asm is_brk_heap_addr? {
     mov rbx, [r12]
     add r12, 8
 
@@ -586,16 +586,16 @@ end
 }
 ;
 
-#is_mmap_addr [* | addr] -> [* | flag]
+#is_mmap_addr? [* | addr] -> [* | flag]
 # 1 if addr is above the program break and on neither stack (mapped memory), else 0.
-word is_mmap_addr
-    dup is_stack_addr if
+word is_mmap_addr?
+    dup is_stack_addr? if
         drop 0
     else
-        dup is_native_stack_addr if
+        dup is_native_stack_addr? if
             drop 0
         else
-            dup is_brk_heap_addr if
+            dup is_brk_heap_addr? if
                 drop 0
             else
                 brk_current >=
@@ -603,3 +603,61 @@ word is_mmap_addr
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  C-style strings and bytes
+# ---------------------------------------------------------------------------
+
+#strlen [* | addr] -> [* | len]
+# The length of the NUL-terminated string at addr.
+word strlen
+    0 swap
+    while dup c@ 0 != do
+        1 +
+        swap 1 + swap
+    end
+    drop
+end
+
+#streq [*, addr, len, addr | len] -> [* | flag]
+# 1 when both strings have the same length and bytes.
+word streq
+    dup 3 pick != if 2drop 2drop 0 ret end
+    >r nip r> memeq
+end
+
+#strcmp [*, addr, len, addr | len] -> [* | n]
+# Compares two strings byte by byte (as unsigned bytes), like C's strcmp:
+# negative when the first sorts before the second, 0 when they are equal,
+# positive otherwise.  A string sorts before a longer one it is a prefix of.
+word strcmp
+    with a alen b blen in
+        a @ b @ alen @ blen @ min memcmp
+        dup 0 == if drop alen @ blen @ - end
+    end
+end
+
+#index_of_byte [*, addr, len | byte] -> [* | index]
+# The index of the first occurrence of the byte in the string, or -1 (also
+# for a value that is not a byte, 0 to 255).
+:asm index_of_byte {
+    mov rax, [r12]          ; byte
+    mov rcx, [r12 + 8]      ; len
+    mov rdi, [r12 + 16]     ; addr
+    add r12, 16
+    cmp rax, 255
+    ja .none                ; not a byte value: never found
+    test rcx, rcx
+    jle .none
+    mov rsi, rdi
+    repne scasb             ; stops past the first match
+    jne .none
+    sub rdi, rsi
+    dec rdi
+    mov [r12], rdi
+    jmp .done
+.none:
+    mov qword [r12], -1
+.done:
+}
+;

@@ -171,6 +171,12 @@ its priority (0 by default; 1 for an `extern`; -1 for what `cimport` declares). 
 is emitted, so the selected candidate is used everywhere, also by words defined
 before it.
 
+That includes the standard library's own calls: a program's word with the name of a
+stdlib word replaces it inside the stdlib too (with the warning above). To keep
+both, import the module under a prefix (`import str.sl as s` gives `s.trim`, and
+the module's own calls keep using its words); to replace a stdlib word on purpose,
+give the new definition a higher priority (`priority 1`).
+
 ### `word NAME ... end`
 
 A word: its body is a sequence of tokens, run in order. A call pushes nothing
@@ -890,7 +896,7 @@ program's stacks and restores them.
 
 ## Core runtime words
 
-These are the words of `stdlib/core.sl`, `mem.sl`, `io.sl` and `utils.sl`, which
+These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 `import stdlib.sl` brings in. `l2c --docs` lists them and the rest of the stdlib
 (see [Standard library modules](#standard-library-modules)), each with its comment.
 
@@ -1020,47 +1026,53 @@ hi
 | `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read (0 at the end), or a negative errno |
 | `input` | `[*, buf \| len] -> [* \| n]`: `read` from stdin |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
-| `read_file`, `write_file` | `[*, path, path_len, buf \| len] -> [* \| n]`: the whole file into or from the buffer; the path must be NUL-terminated |
 | `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
-| `u>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `u>str` |
+| `uint>str` | `[* \| n] -> [*, addr \| len]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
 
 The output words write with a system call each time; there is no buffer to flush.
 `stdlib/bufio.sl` has a buffered writer, and C's `printf` output needs `fflush`.
 
 ### Strings
 
+`mem.sl` has the few string words every program gets:
+
 | Word | Effect |
 |---|---|
 | `strlen` | `[* \| addr] -> [* \| len]`: the length of a NUL-terminated string |
 | `streq` | `[*, a, alen, b \| blen] -> [* \| flag]` |
 | `strcmp` | `[*, a, alen, b \| blen] -> [* \| n]`: negative, 0 or positive, comparing unsigned bytes; a string sorts before a longer one it begins |
-| `startswith`, `endswith` | `[*, a, alen, b \| blen] -> [* \| flag]` |
-| `find`, `rfind` | `[*, a, alen, b \| blen] -> [* \| index]`: where `b` first (last) occurs in `a`, or -1; an empty `b` occurs at 0 (`rfind`: at the end) |
-| `contains` | `[*, a, alen, b \| blen] -> [* \| flag]`: `find 0 >=` |
-| `indexof` | `[*, addr, len \| char] -> [* \| index]`: the first byte equal to `char`, -1 when absent |
+| `index_of_byte` | `[*, addr, len \| byte] -> [* \| index]`: the first byte equal to `byte`, -1 when absent |
+
+The rest are in `stdlib/str.sl` (`import str.sl`):
+
+| Word | Effect |
+|---|---|
+| `starts_with?`, `ends_with?` | `[*, a, alen, b \| blen] -> [* \| flag]` |
+| `index_of`, `last_index_of` | `[*, a, alen, b \| blen] -> [* \| index]`: where `b` first (last) occurs in `a`, or -1; an empty `b` occurs at 0 (`last_index_of`: at the end) |
+| `contains?` | `[*, a, alen, b \| blen] -> [* \| flag]`: `index_of 0 >=` |
+| `count_byte`, `count_of` | `[*, addr, len \| byte] -> [* \| n]`, `[*, a, alen, b \| blen] -> [* \| n]`: how many times the byte (the string) occurs |
 | `is_space?` | `[* \| byte] -> [* \| flag]`: space, tab, newline, vertical tab, form feed, carriage return |
 | `trim`, `ltrim`, `rtrim` | `[*, addr \| len] -> [*, addr \| len]`: without the white space at both ends, the start, the end |
-| `toint?` | `[*, addr \| len] -> [*, n \| ok]`: an optional `-` and one or more decimal digits, within the signed 64-bit range; anything else is `0 0` |
-| `toint` | `[*, addr \| len] -> [* \| n]`: `toint? drop`, so 0 for a string that is not a number |
-| `tostr` | `[* \| n] -> [*, addr \| len]`: the decimal digits, `-` first for a negative number, in memory from `alloc`: free it with `free` |
-| `strdup` | `[*, addr \| len] -> [*, addr, len, copy \| len]` |
-| `strconcat` | `[*, a, alen, b \| blen] -> [*, addr \| len]`: a new string, from `alloc` |
-| `format` | `[*, args ..., fmt \| fmt_len] -> [*, addr \| len]`: `fmt` with each `%i` and `%s` replaced by an argument, the one nearest the format first; a new string, from `alloc` (the format itself when it has no placeholder) |
+| `parse_int` | `[*, addr \| len] -> [*, n \| ok]`: an optional `-` and decimal digits, or `0x`, `0b`, `0o` and digits; anything else is `0 0` |
+| `int>str`, `int>hex`, `int>base` | `[* \| n] -> [*, addr \| len]`: the digits in a static buffer that the next of these calls overwrites (`str_copy` keeps them) |
+| `str_copy`, `str_cat` | `[*, addr \| len] -> [*, addr \| len]`, `[*, a, alen, b \| blen] -> [*, addr \| len]`: a new string; free it with `str_free` |
+| `split`, `split_char`, `join` | a string list of the parts between separators; the parts joined with a separator |
 
 ```l2
 import stdlib.sl
+import str.sl
+import fmt.sl
 
 word main
-  "hello world" "o" find puti cr         # 4
-  "hello world" "o" rfind puti cr        # 7
-  "hello world" "xyz" contains puti cr   # 0
-  "-42" toint puti cr
-  "4x2" toint puti cr                    # 0: not a number
-  "4x2" toint? puti cr drop              # ok is 0
-  -42 tostr 2dup puts free
+  "hello world" "o" index_of puti cr          # 4
+  "hello world" "o" last_index_of puti cr     # 7
+  "hello world" "xyz" contains? puti cr       # 0
+  "-42" parse_int drop puti cr
+  "4x2" parse_int puti cr drop                # ok is 0: not a number
+  -42 int>str puts
   "  pad  " trim write_buf "|" puts
-  "bar" 12 "foo" "%s: %i and %s" format 2dup puts free
+  "foo" 12 "bar" "%s: %d and %s" sprintf 2dup puts str_free
   0
 end
 ```
@@ -1071,16 +1083,14 @@ end
 0
 -42
 0
-0
 -42
 pad|
 foo: 12 and bar
 ```
 
-`stdlib/str.sl` has many more (`split`, `join`, `replace`, `parse_int` with `0x`,
-`0b` and `0o` prefixes, `parse_base`, `int>hex`, case conversion, UTF-8, string
-lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`, `sprintf`)
-with flags, widths and precisions.
+`str.sl` has more (`replace`, `parse_base`, `parse_hex`, case conversion, UTF-8,
+string lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`,
+`sprintf`) with flags, widths and precisions.
 
 ## Standard library modules
 

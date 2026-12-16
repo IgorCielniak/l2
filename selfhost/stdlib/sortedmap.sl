@@ -5,7 +5,7 @@
 #   20 sm_get drop puti cr          # 200 (sm_get leaves the value and a found flag)
 #   &print_pair sm_each             # 10 100, 20 200, 30 300: in key order
 #   15 sm_lower sm_node_key ...     # the first entry with a key >= 15: 20
-#   20 sm_del drop
+#   20 sm_remove drop
 #   sm_free
 #
 # Keys and values are cells.  Keys are ordered as signed integers, or by a
@@ -13,7 +13,7 @@
 # number, negative when a sorts first, 0 when they are equal, positive
 # otherwise (so keys can be pointers to strings, records, ...).
 #
-# sm_set, sm_get, sm_del and the searches take O(log n) expected time.
+# sm_set, sm_get, sm_remove and the searches take O(log n) expected time.
 # Updates and queries leave the map below their result, as hashmap.sl's do.
 #
 # Entries are nodes, walked in key order with sm_first / sm_node_next (or
@@ -35,9 +35,9 @@ import hma.sl
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
 
-#sm_count [* | sm] -> [* | n]
+#sm_len [* | sm] -> [* | n]
 # The number of entries.
-word sm_count @ end
+word sm_len @ end
 
 #sm_node_key [* | node] -> [* | key]
 # The key of an entry's node.
@@ -179,15 +179,15 @@ word sm_get
     end
 end
 
-#sm_has [*, sm | key] -> [*, sm | flag]
+#sm_has? [*, sm | key] -> [*, sm | flag]
 # 1 when key has an entry, else 0.
-word sm_has
+word sm_has?
     sm_get nip
 end
 
-#sm_del [*, sm | key] -> [*, sm | deleted]
+#sm_remove [*, sm | key] -> [*, sm | deleted]
 # Removes key's entry; deleted is 1 when there was one.
-word sm_del
+word sm_remove
     with s k in
         s @ k @ __sm_search
         s @ over k @ __sm_is_key if

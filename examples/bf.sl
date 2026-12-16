@@ -55,7 +55,7 @@ word delta dup '+' == swap '>' == or if 1 else -1 end end
 # Translates the source into operations (an array of len entries at most,
 # freed with `len 16 * free`).  An unbalanced bracket ends the program.
 word compile
-    dup 16 * 16 + alloc 0 8 arr_new                 # src len ops n open
+    dup 16 * 16 + alloc 0 8 da_new                 # src len ops n open
     with src len ops n open in
         0 while dup len @ < do
             src @ over + c@                         # i byte
@@ -88,14 +88,14 @@ word compile
                     ops @ n @ OP_CLEAR 0 op!
                     2 +
                 else
-                    open @ n @ arr_push open swap !
+                    open @ n @ da_push open swap !
                     ops @ n @ OP_JZ 0 op!           # its target comes with ]
                 end
                 n n @ 1 + !
             else dup ']' == if
                 drop
-                open @ arr_len 0 == if "unmatched ']'" die end
-                open @ arr_pop nip                  # i jz
+                open @ da_len 0 == if "unmatched ']'" die end
+                open @ da_pop nip                  # i jz
                 ops @ n @ OP_JNZ 3 pick op!
                 ops @ over OP_JZ n @ op!
                 drop
@@ -107,8 +107,8 @@ word compile
             end
             1 +
         end drop
-        open @ arr_len 0 != if "unmatched '['" die end
-        open @ dyn_arr_free
+        open @ da_len 0 != if "unmatched '['" die end
+        open @ da_free
         ops @ n @
     end
 end

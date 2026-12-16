@@ -109,8 +109,8 @@ end
 #list_vars [*] -> [*]
 # Prints each variable, in the order they were first assigned.
 word list_vars
-    names @ intern_count 0 == if "no variables" puts ret end
-    0 while dup names @ intern_count < do
+    names @ intern_len 0 == if "no variables" puts ret end
+    0 while dup names @ intern_len < do
         names @ over intern_str write_buf " = " write_buf
         values @ over hm_get drop nip puti cr
         1 +

@@ -64,253 +64,253 @@ __hma_reserve
 
 # ---- State accessors ----
 
-#h_init_flag@ [*] -> [* | flag]
+#__h_init_flag@ [*] -> [* | flag]
 # 1 once the heap is initialized (hinit), 0 before that and after
 # hshutdown.
-word h_init_flag@
+word __h_init_flag@
     h_state @
 end
 
-#h_init_flag! [* | flag] -> [*]
+#__h_init_flag! [* | flag] -> [*]
 # Sets the initialized flag; nothing else changes.
-word h_init_flag!
+word __h_init_flag!
     h_state swap !
 end
 
-#h_free_head@ [*] -> [* | block]
+#__h_free_head@ [*] -> [* | block]
 # The first block of the free list, or 0 when the list is empty.
-word h_free_head@
+word __h_free_head@
     h_state 8 + @
 end
 
-#h_free_head! [* | block] -> [*]
+#__h_free_head! [* | block] -> [*]
 # Sets the first block of the free list.
-word h_free_head!
+word __h_free_head!
     h_state 8 + swap !
 end
 
-#h_regions@ [*] -> [* | region]
+#__h_regions@ [*] -> [* | region]
 # The newest of the mapped regions (its base), or 0.
-word h_regions@
+word __h_regions@
     h_state 16 + @
 end
 
-#h_regions! [* | region] -> [*]
+#__h_regions! [* | region] -> [*]
 # Sets the first node of the region list.
-word h_regions!
+word __h_regions!
     h_state 16 + swap !
 end
 
-#h_grow_size@ [*] -> [* | bytes]
+#__h_grow_size@ [*] -> [* | bytes]
 # The smallest region mapped when the heap grows (set by hinit).
-word h_grow_size@
+word __h_grow_size@
     h_state 24 + @
 end
 
-#h_grow_size! [* | bytes] -> [*]
+#__h_grow_size! [* | bytes] -> [*]
 # Sets the smallest region mapped when the heap grows.
-word h_grow_size!
+word __h_grow_size!
     h_state 24 + swap !
 end
 
-#h_alloc_count@ [*] -> [* | count]
+#halloc_count [*] -> [* | count]
 # The number of live halloc allocations; when hfree brings it to 0 the
 # heap is shut down.
-word h_alloc_count@
+word halloc_count
     h_state 32 + @
 end
 
-#h_alloc_count! [* | count] -> [*]
+#__h_alloc_count! [* | count] -> [*]
 # Sets the live allocation count.
-word h_alloc_count!
+word __h_alloc_count!
     h_state 32 + swap !
 end
 
-#h_static_used@ [*] -> [* | flag]
+#__h_static_used@ [*] -> [* | flag]
 # 1 while the static region is one of the heap's regions.
-word h_static_used@
+word __h_static_used@
     h_state 40 + @
 end
 
-#h_static_used! [* | flag] -> [*]
+#__h_static_used! [* | flag] -> [*]
 # Sets whether the static region is in use.
-word h_static_used!
+word __h_static_used!
     h_state 40 + swap !
 end
 
-#h_spare@ [*] -> [* | region]
+#__h_spare@ [*] -> [* | region]
 # The emptied mapped region kept for the heap's next growth, or 0.
-word h_spare@
+word __h_spare@
     h_state 48 + @
 end
 
-#h_spare! [* | region] -> [*]
+#__h_spare! [* | region] -> [*]
 # Sets the spare region.
-word h_spare!
+word __h_spare!
     h_state 48 + swap !
 end
 
 # ---- Region accessors ----
 
-# h_region_prev@ [* | region] -> [* | prev]
-word h_region_prev@
+# __h_region_prev@ [* | region] -> [* | prev]
+word __h_region_prev@
     @
 end
 
-# h_region_next@ [* | region] -> [* | next]
-word h_region_next@
+# __h_region_next@ [* | region] -> [* | next]
+word __h_region_next@
     8 + @
 end
 
-# h_region_size@ [* | region] -> [* | size]
-word h_region_size@
+# __h_region_size@ [* | region] -> [* | size]
+word __h_region_size@
     16 + @
 end
 
 # ---- Helpers ----
 
-# h_align [* | size] -> [* | aligned]
-word h_align
+# __h_align [* | size] -> [* | aligned]
+word __h_align
     7 + 7 bnot band
 end
 
-# h_page_align [* | size] -> [* | aligned]
-word h_page_align
+# __h_page_align [* | size] -> [* | aligned]
+word __h_page_align
     4095 + 4095 bnot band
 end
 
-# h_mask_size [* | size_flags] -> [* | size]
-word h_mask_size
+# __h_mask_size [* | size_flags] -> [* | size]
+word __h_mask_size
     1 bnot band
 end
 
-# h_block_size [* | block] -> [* | size]
-word h_block_size
-    @ h_mask_size
+# __h_block_size [* | block] -> [* | size]
+word __h_block_size
+    @ __h_mask_size
 end
 
-# h_block_alloc? [* | block] -> [* | flag]
-word h_block_alloc?
+# __h_block_alloc? [* | block] -> [* | flag]
+word __h_block_alloc?
     @ 1 band
 end
 
-# h_free_prev@ [* | block] -> [* | prev]
-word h_free_prev@
+# __h_free_prev@ [* | block] -> [* | prev]
+word __h_free_prev@
     8 + @
 end
 
-# h_free_next@ [* | block] -> [* | next]
-word h_free_next@
+# __h_free_next@ [* | block] -> [* | next]
+word __h_free_next@
     16 + @
 end
 
-# h_free_prev! [*, block | prev] -> [*]
-word h_free_prev!
+# __h_free_prev! [*, block | prev] -> [*]
+word __h_free_prev!
     swap 8 + swap !
 end
 
-# h_free_next! [*, block | next] -> [*]
-word h_free_next!
+# __h_free_next! [*, block | next] -> [*]
+word __h_free_next!
     swap 16 + swap !
 end
 
-# h_block_set [*, block, size | flag] -> [* | block]
+# __h_block_set [*, block, size | flag] -> [* | block]
 # Writes header/footer with size|flag. Size includes header+footer.
-word h_block_set
+word __h_block_set
     rot >r
     bor
     dup r@ swap !
-    dup h_mask_size r@ + 8 - swap !
+    dup __h_mask_size r@ + 8 - swap !
     r>
 end
 
-# h_req_block_size [* | size] -> [* | block_size]
+# __h_req_block_size [* | size] -> [* | block_size]
 # The block a payload of size bytes takes; 0 for a size of 0 or less, or
 # one too large to have (over 2^62 bytes, which would overflow).
-word h_req_block_size
+word __h_req_block_size
     dup 0 <= if drop 0 ret end
     dup 4611686018427387904 > if drop 0 ret end
-    h_align
+    __h_align
     16 +
     dup 32 < if drop 32 end
 end
 
 # ---- Free list ----
 
-# h_free_list_insert [* | block] -> [*]
-word h_free_list_insert
-    h_free_head@ >r
-    dup 0 h_free_prev!
-    dup r@ h_free_next!
+# __h_free_list_insert [* | block] -> [*]
+word __h_free_list_insert
+    __h_free_head@ >r
+    dup 0 __h_free_prev!
+    dup r@ __h_free_next!
     r@ 0 != if
-        dup r@ swap h_free_prev!
+        dup r@ swap __h_free_prev!
     end
     rdrop
-    h_free_head!
+    __h_free_head!
 end
 
-# h_free_list_remove [* | block] -> [*]
-word h_free_list_remove
-    dup h_free_prev@ >r
-    dup h_free_next@ >r
+# __h_free_list_remove [* | block] -> [*]
+word __h_free_list_remove
+    dup __h_free_prev@ >r
+    dup __h_free_next@ >r
     drop
 
     1 rpick 0 == if
-        r@ h_free_head!
+        r@ __h_free_head!
     else
-        1 rpick r@ h_free_next!
+        1 rpick r@ __h_free_next!
     end
 
     r@ 0 != if
-        r@ 1 rpick h_free_prev!
+        r@ 1 rpick __h_free_prev!
     end
 
     rdrop rdrop
 end
 
-# h_insert_merging [* | block] -> [*]
+# __h_insert_merging [* | block] -> [*]
 # Puts a free block on the free list, merged with the block after it when
 # that one is free too (as the rest of a block shrunk in place may be).
-word h_insert_merging
-    dup dup h_block_size + dup h_block_alloc? 0 == if
-        dup h_free_list_remove
-        h_block_size over h_block_size +
-        0 h_block_set
+word __h_insert_merging
+    dup dup __h_block_size + dup __h_block_alloc? 0 == if
+        dup __h_free_list_remove
+        __h_block_size over __h_block_size +
+        0 __h_block_set
     else
         drop
     end
-    h_free_list_insert
+    __h_free_list_insert
 end
 
-# h_find_fit [* | size] -> [* | block_or_0]
-word h_find_fit
+# __h_find_fit [* | size] -> [* | block_or_0]
+word __h_find_fit
     >r
-    h_free_head@
+    __h_free_head@
     while dup 0 != do
-        dup h_block_size r@ >= if
+        dup __h_block_size r@ >= if
             rdrop
             ret
         end
-        h_free_next@
+        __h_free_next@
     end
     rdrop
 end
 
 # ---- Regions ----
 
-# h_region_add [* | bytes] -> [*]
+# __h_region_add [* | bytes] -> [*]
 # Maps a region of bytes (whole pages, at least one; its one free block 56
 # bytes smaller) and puts it first in the region list (nothing when the
 # mapping fails).
-word h_region_add
-    h_page_align
+word __h_region_add
+    __h_page_align
     dup 4096 < if drop 4096 end
-    dup 1048576 <= h_static_used@ 0 == and if
+    dup 1048576 <= __h_static_used@ 0 == and if
         drop 1048576 __hma_static
-        1 h_static_used!
+        1 __h_static_used!
     else
-        h_spare@ dup 0 != if dup h_region_size@ 2 pick >= else 0 end if
-            nip dup h_region_size@ swap 0 h_spare!
+        __h_spare@ dup 0 != if dup __h_region_size@ 2 pick >= else 0 end if
+            nip dup __h_region_size@ swap 0 __h_spare!
         else
             drop
             dup alloc
@@ -319,56 +319,56 @@ word h_region_add
     end
     with size base in
         base @ 0 !
-        base @ 8 + h_regions@ !
+        base @ 8 + __h_regions@ !
         base @ 16 + size @ !
-        h_regions@ dup 0 != if base @ ! else drop end
-        base @ h_regions!
-        base @ 24 + 16 1 h_block_set drop
-        base @ 40 + size @ 56 - 0 h_block_set h_free_list_insert
-        base @ size @ + 16 - 16 1 h_block_set drop
+        __h_regions@ dup 0 != if base @ ! else drop end
+        base @ __h_regions!
+        base @ 24 + 16 1 __h_block_set drop
+        base @ 40 + size @ 56 - 0 __h_block_set __h_free_list_insert
+        base @ size @ + 16 - 16 1 __h_block_set drop
     end
 end
 
-# h_region_release [* | region] -> [*]
+# __h_region_release [* | region] -> [*]
 # Unmaps the region (the static one is marked free instead).
-word h_region_release
+word __h_region_release
     dup __hma_static == if
-        drop 0 h_static_used!
+        drop 0 __h_static_used!
     else
-        dup h_region_size@ free
+        dup __h_region_size@ free
     end
 end
 
-# h_region_retire [* | region] -> [*]
+# __h_region_retire [* | region] -> [*]
 # An emptied region of the live heap: the spare (the larger of it and the
 # spare before, the other one unmapped), or marked free when static.
-word h_region_retire
-    dup __hma_static == if h_region_release ret end
-    h_spare@ dup 0 == if drop h_spare! ret end
-    over h_region_size@ over h_region_size@ > if swap end
-    h_spare! h_region_release
+word __h_region_retire
+    dup __hma_static == if __h_region_release ret end
+    __h_spare@ dup 0 == if drop __h_spare! ret end
+    over __h_region_size@ over __h_region_size@ > if swap end
+    __h_spare! __h_region_release
 end
 
-# h_unmap_region [* | region] -> [*]
-# Takes the region out of the list and retires it (h_region_retire).
-word h_unmap_region
-    dup h_region_prev@ over h_region_next@
+# __h_unmap_region [* | region] -> [*]
+# Takes the region out of the list and retires it (__h_region_retire).
+word __h_unmap_region
+    dup __h_region_prev@ over __h_region_next@
     with r prev next in
-        prev @ 0 == if next @ h_regions! else prev @ 8 + next @ ! end
+        prev @ 0 == if next @ __h_regions! else prev @ 8 + next @ ! end
         next @ 0 != if next @ prev @ ! end
-        r @ h_region_retire
+        r @ __h_region_retire
     end
 end
 
 # ---- Automatic Region Cleanup ----
 
-# h_should_unmap_region [*, block | block_size] -> [* | flag]
+# __h_should_unmap_region [*, block | block_size] -> [* | flag]
 # Whether the free block is its region's only block (between its prologue
 # and its epilogue): then the region is unmapped and the result 1.
-word h_should_unmap_region
+word __h_should_unmap_region
     over + @ 17 == if
         dup 8 - @ 17 == if
-            40 - h_unmap_region
+            40 - __h_unmap_region
             1
             ret
         end
@@ -383,49 +383,49 @@ end
 # they are (the static region too, then: it stays theirs, and this heap
 # and the later ones map their regions).
 word hinit
-    0 h_free_head!
-    0 h_regions!
-    0 h_grow_size!
-    0 h_alloc_count!
-    0 h_init_flag!
+    0 __h_free_head!
+    0 __h_regions!
+    0 __h_grow_size!
+    0 __h_alloc_count!
+    0 __h_init_flag!
     dup 0 <= if drop 1048576 end
-    h_page_align
+    __h_page_align
     dup 4096 < if drop 4096 end
-    dup h_grow_size!
-    h_region_add
-    1 h_init_flag!
+    dup __h_grow_size!
+    __h_region_add
+    1 __h_init_flag!
 end
 
 # hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
 word hshutdown
-    h_regions@
+    __h_regions@
     while dup 0 != do
-        dup h_region_next@ swap
-        h_region_release
+        dup __h_region_next@ swap
+        __h_region_release
     end
     drop
-    h_spare@ dup 0 != if h_region_release else drop end
-    0 h_spare!
-    0 h_regions!
-    0 h_free_head!
-    0 h_grow_size!
-    0 h_alloc_count!
-    0 h_init_flag!
+    __h_spare@ dup 0 != if __h_region_release else drop end
+    0 __h_spare!
+    0 __h_regions!
+    0 __h_free_head!
+    0 __h_grow_size!
+    0 __h_alloc_count!
+    0 __h_init_flag!
 end
 
-# h_ensure_init [*] -> [*]
-word h_ensure_init
-    h_init_flag@ 0 == if
+# __h_ensure_init [*] -> [*]
+word __h_ensure_init
+    __h_init_flag@ 0 == if
         1048576 hinit
     end
 end
 
-# h_grow [* | min_bytes] -> [*]
+# __h_grow [* | min_bytes] -> [*]
 # A new region with a free block of at least min_bytes.
-word h_grow
-    56 + h_grow_size@ max
-    h_region_add
+word __h_grow
+    56 + __h_grow_size@ max
+    __h_region_add
 end
 
 # ---- Public API ----
@@ -433,15 +433,15 @@ end
 # halloc [* | size] -> [* | ptr]
 # On successful allocation increments allocation count.
 word halloc
-    h_ensure_init
-    h_req_block_size
+    __h_ensure_init
+    __h_req_block_size
     dup 0 == if drop 0 ret end
     >r
 
-    r@ h_find_fit
+    r@ __h_find_fit
     dup 0 == if
-        drop r@ h_grow
-        r@ h_find_fit
+        drop r@ __h_grow
+        r@ __h_find_fit
     end
 
     dup 0 == if
@@ -449,43 +449,43 @@ word halloc
         ret                 # the 0 is the result
     end
 
-    dup h_free_list_remove
-    dup h_block_size r@ -
+    dup __h_free_list_remove
+    dup __h_block_size r@ -
     dup 32 >= if
         over r@ +
         -rot swap >r
-        0 h_block_set
-        h_free_list_insert
+        0 __h_block_set
+        __h_free_list_insert
         r>
         dup 8 + swap
-        r@ 1 h_block_set
+        r@ 1 __h_block_set
         drop
     else
         drop
-        dup h_block_size
+        dup __h_block_size
         over 8 +
         -rot
-        1 h_block_set
+        1 __h_block_set
         drop
     end
-    h_alloc_count@ 1 + h_alloc_count!
+    halloc_count 1 + __h_alloc_count!
     rdrop
 end
 
 # hfree [* | ptr] -> [*]
 # Decrements allocation count; if it reaches zero, calls hshutdown.
 word hfree
-    h_init_flag@ 0 == if drop ret end
+    __h_init_flag@ 0 == if drop ret end
     dup 0 == if drop ret end
     8 -
-    dup h_block_size >r
+    dup __h_block_size >r
 
     # merge with previous block if free
-    dup 8 - @ h_mask_size
+    dup 8 - @ __h_mask_size
     over swap -
-    dup h_block_alloc? 0 == if
-        dup h_free_list_remove
-        dup h_block_size r@ +
+    dup __h_block_alloc? 0 == if
+        dup __h_free_list_remove
+        dup __h_block_size r@ +
         r> drop >r
         swap drop
     else
@@ -494,25 +494,25 @@ word hfree
 
     # merge with next block if free
     dup r@ +
-    dup h_block_alloc? 0 == if
-        dup h_free_list_remove
-        dup h_block_size r@ +
+    dup __h_block_alloc? 0 == if
+        dup __h_free_list_remove
+        dup __h_block_size r@ +
         r> drop >r
         drop
     else
         drop
     end
 
-    r@ 0 h_block_set
-    dup r@ h_should_unmap_region
+    r@ 0 __h_block_set
+    dup r@ __h_should_unmap_region
     0 == if
-        h_free_list_insert
+        __h_free_list_insert
     else
         drop
     end
 
-    h_alloc_count@ dup 0 > if
-        1 - dup h_alloc_count!
+    halloc_count dup 0 > if
+        1 - dup __h_alloc_count!
         0 == if
             hshutdown
         end
@@ -539,23 +539,23 @@ word hrealloc
         ret
     end
     # a size below 0, or too large: no block (the old one stays)
-    dup h_req_block_size 0 == if 2drop 0 ret end
+    dup __h_req_block_size 0 == if 2drop 0 ret end
 
-    dup h_req_block_size >r
+    dup __h_req_block_size >r
     over 8 -
-    dup h_block_size dup 16 - >r drop
+    dup __h_block_size dup 16 - >r drop
 
     # shrink in place
     over r@ <= if
         swap drop
-        dup h_block_size 1 rpick -
+        dup __h_block_size 1 rpick -
         dup 32 >= if
             over 1 rpick +
             -rot swap >r
-            0 h_block_set
-            h_insert_merging
+            0 __h_block_set
+            __h_insert_merging
             r>
-            1 rpick 1 h_block_set drop
+            1 rpick 1 __h_block_set drop
         else
             drop drop
         end
@@ -564,27 +564,27 @@ word hrealloc
     end
 
     # try to expand in place
-    dup h_block_size over +
-    dup h_block_alloc? 0 == if
-        over h_block_size
-        over h_block_size
+    dup __h_block_size over +
+    dup __h_block_alloc? 0 == if
+        over __h_block_size
+        over __h_block_size
         +
         dup 1 rpick >= if
-            1 pick h_free_list_remove
+            1 pick __h_free_list_remove
             dup 1 rpick -
             dup 32 >= if
                 3 pick 1 rpick +
-                swap 0 h_block_set
-                h_free_list_insert
+                swap 0 __h_block_set
+                __h_free_list_insert
                 drop
                 drop
                 swap drop
-                1 rpick 1 h_block_set drop
+                1 rpick 1 __h_block_set drop
             else
                 drop
                 swap drop
                 rot drop
-                1 h_block_set drop
+                1 __h_block_set drop
             end
             rdrop rdrop
             ret
@@ -613,15 +613,15 @@ word hrealloc
     rdrop rdrop
 end
 
-# dump_blocks [*] -> [*]
+# halloc_dump [*] -> [*]
 # Debug helper: print free list blocks and sizes.
-word dump_blocks
+word halloc_dump
     "free list:" puts
-    h_free_head@
+    __h_free_head@
     while dup 0 != do
         "block addr: " write_buf dup puti cr
-        "block size: " write_buf dup h_block_size puti cr
-        h_free_next@
+        "block size: " write_buf dup __h_block_size puti cr
+        __h_free_next@
     end
     drop
 end

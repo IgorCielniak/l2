@@ -95,10 +95,10 @@ word fn
     fn-collect-body                   # params bodyTokens
     dup fn-body-returns? "fn.returns" swap ct-store-set
     fn-split-tokens                   # params pieces
-    "fn.statement" ct-store-delete
+    "fn.statement" ct-store-remove
     swap                              # pieces params
     fn-build-body                     # body
-    "fn.statement" ct-store-delete
+    "fn.statement" ct-store-remove
     r> r> swap fn-emit-definition     # body nameTok paramCount
 end
 immediate
@@ -242,7 +242,7 @@ leaves one, and checks its callers.
 ### State shared by the pieces
 
 `stdlib/ct_store.sl` is a key/value store for compile-time code: `ct-store-set`,
-`ct-store-get` (a value and a found flag), `ct-store-delete`. `fn` keeps
+`ct-store-get` (a value and a found flag), `ct-store-remove`. `fn` keeps
 `fn.returns` (whether the body has a `return`) and `fn.statement` (the token errors
 point at) there, instead of passing them through every helper.
 

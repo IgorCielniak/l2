@@ -1,0 +1,72 @@
+# Standard library conventions
+
+The rules below hold across the modules in `stdlib/`. New words follow them, so a
+name says how to use a word before you read its comment.
+
+## Imports
+
+`import stdlib.sl` brings in `core.sl`, `mem.sl` and `io.sl`: the stack, arithmetic,
+memory, the basic string words (`strlen`, `streq`, `strcmp`, `index_of_byte`) and
+console and descriptor I/O. Every other module is imported by name (`import str.sl`,
+`import fmt.sl`, `import fs.sl`, ...), and each imports what it needs itself.
+
+## Names
+
+- Words that run in the program are snake_case: `str_copy`, `path_join`.
+  Compile-time words are kebab-case: `ct-store-get`, `meta-token`.
+- A word that answers yes or no ends in `?`: `starts_with?`, `hm_has?`, `is_dir?`.
+- A word that changes its input in place ends in `!`: `to_upper!`. Words
+  that read or write a cell or a field may end in `@` or `!` (`be32@`).
+- Each container has one prefix, and the same verbs:
+
+  | Container | Prefix |
+  |---|---|
+  | list literal (`[ ... ]`, `{ ... }`) | `arr_` |
+  | growable array (`dyn_arr.sl`) | `da_` |
+  | hash map | `hm_` |
+  | sorted map | `sm_` |
+  | sets of integers, of strings | `iset_`, `sset_` |
+  | deque | `dq_` |
+  | priority queue | `pq_` |
+  | string list | `strlist_` |
+  | string buffer | `strbuf_` |
+
+  The size is `_len`, the capacity `_cap`, removal `_remove`, membership `_has?`
+  and emptiness `_empty?`. Getters have no `@` (`strbuf_len`, not `strbuf_len@`).
+- Words named after a C function keep the C name and behave like it: `strlen`,
+  `strcmp`, `memcpy`, `getenv`, `fork`, `htons`.
+- Words whose names start with `__` are a module's own helpers. They can change
+  without notice; don't call them.
+
+## Strings
+
+- A string is two cells: an address and a length. Paths and other strings passed
+  to the stdlib need no NUL terminator; the words that call the kernel copy the
+  path when they need one.
+- A word that makes a new string returns a heap string: free it with `str_free`.
+  This covers `str_copy`, `str_cat`, `replace`, `join`, `sprintf`,
+  `strbuf_detach`, `file_read` and every other such word.
+- A word that returns part of its input (`trim`, `split` fields, `path_base`,
+  regex groups) makes no copy. Its result is valid as long as the input is.
+- A few words write to a static buffer that their next call overwrites: `int>str`,
+  `int>hex`, `int>base` and `uint>str`. Each one's comment says so. Copy the result
+  with `str_copy` to keep it.
+- `alloc`/`free` is a separate allocator, which maps memory from the system. Never
+  free a string with the other allocator's word.
+
+## Errors
+
+A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on top
+of its results (`parse_int` leaves `value ok`). The comment says which.
+
+## Name clashes
+
+All words share one namespace, and a redefinition replaces a word everywhere,
+including inside the stdlib (`[warn] redefining word NAME`). Two ways to deal
+with it:
+
+- `import str.sl as s` puts the module's words under `s.` (`s.trim`). The module's
+  own calls keep using its words, so a program word of the same name can't
+  change them.
+- `priority 1` before a definition replaces a stdlib word on purpose, for every
+  caller.

@@ -62,7 +62,7 @@ compile-only
 
 # Remove a key (nothing happens when it is absent).
 # [* | key] -> [*]
-word ct-store-delete
+word ct-store-remove
 	__ct-store-map swap map-delete drop __ct-store-save
 end
 compile-only

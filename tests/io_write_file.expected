@@ -1,4 +1,4 @@
-write_file bytes:
+file_write bytes:
 27
-write_file bytes:
+file_write bytes:
 27

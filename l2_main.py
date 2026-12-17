@@ -20655,9 +20655,9 @@ _WITH_RESERVED_NAMES = frozenset({"end", "if", "else", "do", "while", "for", "be
 # Forms other than the parser's block openers that an `end` closes (a
 # struct's `end` is not the `with`'s).
 _WITH_END_BLOCKS = frozenset({"match", "struct", "cstruct", "cunion"})
-# The stdlib's block words (arr.sl's foreach, foreachwith): immediate words
-# that read their body up to its `end`.
-_WITH_MACRO_BLOCKS = frozenset({"foreach", "foreachwith"})
+# The stdlib's block words (arr.sl's foreach, foreachwith, upto, range):
+# immediate words that read their body up to its `end`.
+_WITH_MACRO_BLOCKS = frozenset({"foreach", "foreachwith", "upto", "range"})
 
 
 def _quotation_text_indices(tokens: Sequence["Token"]) -> Set[int]:
@@ -20931,6 +20931,14 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 blocks.append(("withloop", (body[i + 1].lexeme,)))
                 chain.on_open(len(blocks))
                 i += 2
+                continue
+            if lex in ("upto", "range"):
+                # (a loop in a frame of its own, its counter's and limit's:
+                # it becomes `with __upto_i __upto_e in while ... end end`)
+                blocks.append(("withloop", ("__upto_i", "__upto_e")))
+                chain.on_open(len(blocks))
+                _emit_lex(lex, tok)
+                i += 1
                 continue
             blocks.append(("loop", ()))
             chain.on_open(len(blocks))

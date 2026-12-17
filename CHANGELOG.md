@@ -6,6 +6,33 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- New stdlib words for what programs wrote by hand:
+  - `core.sl`: `+!` (add to a cell), `cells`, `cell@` and `cell!` (cell i
+    of an array).
+  - `mem.sl`: sized loads and stores, `u16@ i16@ u32@ i32@ i8@ u16! u32!`,
+    and `sext8 sext16 sext32 zext32`. l2s uses them in place of its own
+    `u16@` and `u32@`.
+  - `arr.sl`: the counted loops `N upto ... end` and `A B range ... end`
+    (i pushed each iteration, the counters in a `with` frame);
+    `sort_by` (a stable merge sort by a comparator), `sort_records`
+    (records of any size), `lower_bound` and `upper_bound`.
+  - `float.sl`: `f<= f>= f!= fnan? finf?`, `F_INF F_NAN F_PI F_E`, `fabs
+    fsqrt fmin fmax ffloor fceil ftrunc fround fmod fsin fcos ftan fatan
+    fatan2 fexp flog flog2 flog10 fpow`; correctly rounded `f>str_f`,
+    `f>str_e` and `f>str_g` (`f>str` is `6 f>str_f`); `str>float`, which
+    reads what strtod reads (decimal) and `inf`/`nan`, correctly rounded.
+  - `fmt.sl`: `%f %e %g` and `%F %E %G` for doubles.
+  - `smap.sl` (new): a hash map keyed by strings, keeping copies of the
+    keys (`smap_new`) or the caller's (`smap_new_borrowed`).
+  - `errno.sl` (new): the errno constants, `errno_name` and `strerror`;
+    `async.sl`, `termios.sl` and `threads.sl` take their constants from it.
+  - `io.sl`'s `close` and `seek`, `fs.sl`'s `open_file` (was private),
+    `net.sl`'s `socketpair`; `linux.sl` has more constants: `O_DIRECTORY`,
+    `O_NOFOLLOW`, `O_PATH`, the `fcntl` ones, `AT_*`, `CLOCK_*`, `POLL*`,
+    `EPOLL*` and `MSG_*`.
+  - Programs that defined these names themselves were renamed: l2test's
+    `strerror` is `errno-text`, and the optimizer test's `cells` is
+    `sum_cells`.
 - Helpers that modules kept to themselves are public stdlib words, and the
   modules' private copies of them are gone:
   - `mem.sl`: `last_index_of_byte`, `cells_swap`, and the byte-order words

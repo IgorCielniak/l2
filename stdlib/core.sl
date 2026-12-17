@@ -439,6 +439,45 @@ inline :asm jmp {
 }
 ;
 
+#+! [*, addr | n] -> [*]
+# Adds n to the cell at addr.
+:asm +! {
+    mov rax, [r12]         ; n
+    mov rdx, [r12 + 8]     ; addr
+    add r12, 16
+    add [rdx], rax
+}
+;
+
+#cells [* | n] -> [* | bytes]
+# The size of n cells: n * 8.
+:asm cells {
+    shl qword [r12], 3
+}
+;
+
+#cell@ [*, addr | i] -> [* | x]
+# The cell at index i of the cells at addr: addr + i * 8, loaded.
+:asm cell@ {
+    mov rax, [r12]         ; i
+    mov rdx, [r12 + 8]     ; addr
+    add r12, 8
+    mov rax, [rdx + rax * 8]
+    mov [r12], rax
+}
+;
+
+#cell! [*, addr, i | x] -> [*]
+# Stores x at index i of the cells at addr.
+:asm cell! {
+    mov rax, [r12]         ; x
+    mov rcx, [r12 + 8]     ; i
+    mov rdx, [r12 + 16]    ; addr
+    add r12, 24
+    mov [rdx + rcx * 8], rax
+}
+;
+
 #mmap [*, addr, len, prot, flags, fd | offset] -> [* | result]
 # The mmap system call: the mapping's address, or a negative errno.
 :asm mmap {

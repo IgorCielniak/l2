@@ -271,10 +271,12 @@ end
 #  Whole files
 # ---------------------------------------------------------------------------
 
-#__fs_open [*, addr, len, flags | mode] -> [* | fd]
-# Opens the path (copied into path buffer 0) with flags and mode: the
-# descriptor, or a negative errno (-36 when the path is too long).
-word __fs_open
+#open_file [*, path_addr, path_len, flags | mode] -> [* | fd]
+# Opens the path (no NUL needed) with the open(2) flags (O_RDONLY,
+# O_WRONLY O_CREAT bor O_TRUNC bor, ...: see linux.sl) and the permission
+# bits for a file it creates (0o644 is 420): the descriptor, or a
+# negative errno (-36, ENAMETOOLONG, for a path of 4096 bytes or more).
+word open_file
     2swap 0 __fs_cpath dup 0 < if nip nip ret end
     -rot syscall.open
 end
@@ -283,7 +285,7 @@ end
 # The whole file as a new string (NUL-terminated; free it with str_free).
 # On failure ok is 0, addr 0 and len the negative errno.
 word file_read
-    O_RDONLY O_CLOEXEC bor 0 __fs_open
+    O_RDONLY O_CLOEXEC bor 0 open_file
     dup 0 < if 0 swap 0 ret end
     # the size is only a hint: files in /proc report 0
     dup __fs_stat_buf syscall.fstat drop
@@ -313,7 +315,7 @@ end
 # ends; an error after some bytes were read gives those bytes.
 word file_read_into
     0 with pa pl buf cap got in
-        pa @ pl @ O_RDONLY O_CLOEXEC bor 0 __fs_open
+        pa @ pl @ O_RDONLY O_CLOEXEC bor 0 open_file
         dup 0 < if ret end
         with fd in
             begin
@@ -359,7 +361,7 @@ word read_stdin 0 fd_read_all end
 # the data and closes it: the number of bytes written, or a negative errno.
 word __fs_write
     with pa pl da dl oflags in
-        pa @ pl @ oflags @ O_CLOEXEC bor 438 __fs_open
+        pa @ pl @ oflags @ O_CLOEXEC bor 438 open_file
         dup 0 < if ret end
         with fd in
             fd @ da @ dl @ write_all
@@ -469,7 +471,7 @@ end
 # The entries of a directory (without . and ..), sorted by name, or a
 # negative errno.  Free the listing with dl_free.
 word listdir
-    O_RDONLY O_CLOEXEC bor 65536 bor 0 __fs_open
+    O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file
     dup 0 < if ret end
     32768 alloc
     24 halloc

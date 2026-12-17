@@ -1,0 +1,61 @@
+import stdlib.sl
+import smap.sl
+import errno.sl
+import str.sl
+
+# smap.sl's string-keyed map (owned and borrowed keys, growth, removal,
+# reuse of removed slots) and errno.sl's names and messages.
+
+#sp [*] -> [*]
+word sp 32 putc end
+
+#each_sum [*, ka, kn | v] -> [*]
+# Adds the value to the global total.
+global total
+word each_sum nip nip total swap +! end
+
+#get [*, sm, addr | len] -> [* | sm]
+# Writes the key's value and found flag.
+word get smap_get swap puti sp puti sp end
+
+word main
+    4 smap_new
+    "one" 1 smap_set "two" 2 smap_set "three" 3 smap_set
+    "two" 22 smap_set
+    dup smap_len puti sp
+    "two" get "four" get
+    "one" smap_has? puti "" smap_has? puti sp
+    "" 0 smap_set "" get cr
+
+    # growth past the first table, then every key back (int>str's buffer
+    # is static: the map keeps copies)
+    1000 upto
+        dup int>str with i ka kn in ka @ kn @ i @ smap_set end
+    end
+    dup smap_len puti sp
+    0 1000 upto
+        dup int>str with i ka kn in
+            swap ka @ kn @ smap_get swap i @ == and rot +
+        end
+    end
+    puti sp
+    # removal leaves the rest findable; a removed key can come back
+    500 upto
+        int>str with ka kn in ka @ kn @ smap_remove drop end
+    end
+    "7" smap_remove puti sp
+    dup smap_len puti sp
+    "700" get "7" get
+    "7" 77 smap_set "7" get
+    total 0 ! dup &each_sum smap_each total @ puti cr
+    smap_clear dup smap_len puti dup smap_empty? puti cr
+    smap_free
+
+    # borrowed keys: the map keeps the caller's addresses
+    0 smap_new_borrowed "k" 5 smap_set "k" get cr smap_free
+
+    2 errno_name puts -2 errno_name puts 110 errno_name puts 9999 errno_name puts
+    2 strerror puts -13 strerror puts 11 strerror puts 9999 strerror puts
+    ENOENT puti sp EAGAIN puti sp EWOULDBLOCK puti sp ETIMEDOUT puti cr
+    0
+end

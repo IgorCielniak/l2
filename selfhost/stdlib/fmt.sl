@@ -23,16 +23,22 @@
 #   %x %X  hexadecimal (lower, upper case)   %o octal   %b binary
 #   %p     0x and hexadecimal      %c  one byte
 #   %s     a string (addr len)     %%  a percent sign
+#   %f %e %g  a double (float.sl's f>str_f, f>str_e, f>str_g: fixed, with an
+#          exponent, or the shorter of them), 6 digits by default;
+#          %F %E %G in upper case
 # Flags: `-` aligns left within the width, `0` pads a number with zeros,
-# `+` or a space goes before a non-negative %d, `#` puts 0x, 0X, 0b or 0
-# before a nonzero %x, %X, %b or %o.  The width is a minimum (digits, or
+# `+` or a space goes before a non-negative %d or double, `#` puts 0x,
+# 0X, 0b or 0 before a nonzero %x, %X, %b or %o (and is ignored for a
+# double).  The width is a minimum (digits, or
 # `*`: a negative one aligns left).  A precision `.N` cuts a %s to at most N
-# bytes.  Widths and precisions above 16777216 count as 16777216.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
+# bytes, and sets a double's digits (at most 40).  Widths and precisions
+# above 16777216 count as 16777216.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
 # Any other letter is copied with its %.
 
 import stdlib.sl
 import strbuf.sl
 import bufio.sl
+import float.sl
 
 # ---------------------------------------------------------------------------
 #  Parsing a placeholder
@@ -121,6 +127,7 @@ word __fmt_conv_cells
     match
         ['s'] => 2
         ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p' | 'c'] => 1
+        ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] => 1
         [_] => 0
     end
 end
@@ -285,6 +292,45 @@ word __fmt_number
     end
 end
 
+#__fmt_float [*, sb, x, conv, opts, width | prec] -> [* | sb]
+# Appends the double x for %f, %e or %g (upper case for %F, %E, %G), with
+# its sign, padded to the width (with zeros after the sign for the '0'
+# flag, unless x is infinite or a NaN).
+word __fmt_float
+    with sb x conv opts width prec in
+        prec @ 0 < if prec 6 ! end
+        x @ fabs prec @ conv @ 32 bor match
+            ['f'] => f>str_f
+            ['e'] => f>str_e
+            [_] => f>str_g
+        end
+        with a n in
+            conv @ 97 < if
+                n @ for
+                    a @ r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
+                end
+            end
+            x @ 0 < if 45 else opts @ 4 band if 43 else opts @ 8 band if 32 else 0 end
+            x @ fnan? x @ finf? or
+            with sign special in
+                width @ n @ - sign @ 0 != - 0 max
+                with pad in
+                    opts @ 1 band not opts @ 2 band not special @ or and if
+                        sb @ 32 pad @ __fmt_repeat drop
+                    end
+                    sign @ if sb @ sign @ strbuf_append_char drop end
+                    opts @ 1 band not opts @ 2 band and special @ not and if
+                        sb @ 48 pad @ __fmt_repeat drop
+                    end
+                    sb @ a @ n @ strbuf_append drop
+                    opts @ 1 band if sb @ 32 pad @ __fmt_repeat drop end
+                end
+            end
+        end
+        sb @
+    end
+end
+
 #__fmt_char [*, sb, byte, opts | width] -> [* | sb]
 # Appends one byte, padded with spaces to the width.
 word __fmt_char
@@ -348,6 +394,9 @@ word __fmt_into
                             k k @ 1 + !
                         ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p'] =>
                             sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ __fmt_number drop
+                            k k @ 1 + !
+                        ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] =>
+                            sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ prec @ __fmt_float drop
                             k k @ 1 + !
                         ['%'] =>
                             sb @ 37 strbuf_append_char drop

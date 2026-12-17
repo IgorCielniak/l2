@@ -1,8 +1,7 @@
 import stdlib.sl
+import errno.sl
 
 const TCGETS 0x5401
-const ENOTTY 25
-const EBADF 9
 
 #isatty [* | fd] -> [* | flag]
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid

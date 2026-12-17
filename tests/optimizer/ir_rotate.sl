@@ -8,8 +8,8 @@ import stdlib.sl
 #upto [* | n] -> [* | s]
 word upto 0 0 while dup 3 pick < do tuck + swap 1 + end drop nip end noinline
 
-#cells [* | p] -> [* | s]
-word cells 0 swap while dup @ 0 != do dup @ rot + swap 8 + end drop end noinline
+#sum_cells [* | p] -> [* | s]
+word sum_cells 0 swap while dup @ 0 != do dup @ rot + swap 8 + end drop end noinline
 
 #strlen0 [* | p] -> [* | n]
 word strlen0 dup while dup c@ do 1 + end swap - end noinline
@@ -33,7 +33,7 @@ word halve 0 swap while dup 1 band 0 == over 0 != and do 2 / swap 1 + swap end e
 
 word main
     10 upto puti 32 putc 0 upto puti cr
-    32 alloc dup 5 ! dup 8 + 7 ! dup 16 + 9 ! dup 24 + 0 ! dup cells puti cr 32 free
+    32 alloc dup 5 ! dup 8 + 7 ! dup 16 + 9 ! dup 24 + 0 ! dup sum_cells puti cr 32 free
     "hello, world" drop strlen0 puti cr
     9 out puti 32 putc puti cr
     5 nested puti cr

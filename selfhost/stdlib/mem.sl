@@ -752,3 +752,104 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
     mov [rdi], rax
 }
 ;
+
+# ---------------------------------------------------------------------------
+#  Sized loads and stores (little-endian, as the machine)
+# ---------------------------------------------------------------------------
+
+#u16@ [* | addr] -> [* | x]
+# The 16-bit value at addr, zero-extended.
+:asm u16@ {
+    mov rax, [r12]
+    movzx eax, word [rax]
+    mov [r12], rax
+}
+;
+
+#i16@ [* | addr] -> [* | x]
+# The 16-bit value at addr, sign-extended.
+:asm i16@ {
+    mov rax, [r12]
+    movsx rax, word [rax]
+    mov [r12], rax
+}
+;
+
+#u32@ [* | addr] -> [* | x]
+# The 32-bit value at addr, zero-extended.
+:asm u32@ {
+    mov rax, [r12]
+    mov eax, dword [rax]
+    mov [r12], rax
+}
+;
+
+#i32@ [* | addr] -> [* | x]
+# The 32-bit value at addr, sign-extended.
+:asm i32@ {
+    mov rax, [r12]
+    movsxd rax, dword [rax]
+    mov [r12], rax
+}
+;
+
+#i8@ [* | addr] -> [* | x]
+# The byte at addr, sign-extended (c@ zero-extends).
+:asm i8@ {
+    mov rax, [r12]
+    movsx rax, byte [rax]
+    mov [r12], rax
+}
+;
+
+#u16! [*, addr | x] -> [*]
+# Stores the low 16 bits of x at addr.
+:asm u16! {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    add r12, 16
+    mov [rdx], ax
+}
+;
+
+#u32! [*, addr | x] -> [*]
+# Stores the low 32 bits of x at addr.
+:asm u32! {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    add r12, 16
+    mov [rdx], eax
+}
+;
+
+#sext8 [* | x] -> [* | y]
+# The low 8 bits of x, sign-extended.
+:asm sext8 {
+    movsx rax, byte [r12]
+    mov [r12], rax
+}
+;
+
+#sext16 [* | x] -> [* | y]
+# The low 16 bits of x, sign-extended.
+:asm sext16 {
+    movsx rax, word [r12]
+    mov [r12], rax
+}
+;
+
+#sext32 [* | x] -> [* | y]
+# The low 32 bits of x, sign-extended.
+:asm sext32 {
+    movsxd rax, dword [r12]
+    mov [r12], rax
+}
+;
+
+#zext32 [* | x] -> [* | y]
+# The low 32 bits of x, zero-extended (x & 0xffffffff).
+:asm zext32 {
+    mov eax, dword [r12]
+    mov [r12], rax
+}
+;

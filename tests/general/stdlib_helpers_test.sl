@@ -95,9 +95,8 @@ word main
     dup strbuf_str write_buf cr strbuf_free
 
     # whole socket reads and writes, over a socket pair
-    0 0 with sv buf in
-        1 1 0 sv syscall.socketpair p
-        sv @ 4294967295 band sv @ 32 shr
+    0 with buf in
+        SOCK_STREAM SOCK_CLOEXEC bor socketpair
         with a b in
             16 alloc buf swap !
             a @ "0123456789" sock_send_all p
@@ -106,10 +105,22 @@ word main
             b @ buf @ 4 50 sock_recv_exact p
             a @ "xy" sock_send_all p a @ syscall.close drop
             b @ buf @ 4 1000 sock_recv_exact p buf @ 2 show
-            b @ syscall.close drop
+            b @ close p
+            b @ close p
             buf @ 16 free
         end
         cr
     end
+
+    # open_file, seek and close on a file of the test's own
+    "/proc/self/exe" O_RDONLY O_CLOEXEC bor 0 open_file
+    with fd in
+        fd @ 0 >= p
+        fd @ 1 SEEK_SET seek p
+        fd @ 0 SEEK_CUR seek p
+        fd @ close p
+    end
+    "/no/such/file" O_RDONLY 0 open_file p
+    cr
     0
 end

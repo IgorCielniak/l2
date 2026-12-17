@@ -80,6 +80,16 @@ word write_all
     end
 end
 
+#close [* | fd] -> [* | res]
+# Closes the descriptor: 0, or a negative errno.
+word close syscall.close end
+
+#seek [*, fd, offset | whence] -> [* | pos]
+# Moves the descriptor's file offset (whence SEEK_SET, SEEK_CUR or
+# SEEK_END, from linux.sl): the new offset from the start, or a negative
+# errno.
+word seek syscall.lseek end
+
 #getc_buffer [*] -> [* | addr]
 # The one-byte buffer getc reads into (the print buffer's first byte).
 :asm getc_buffer {

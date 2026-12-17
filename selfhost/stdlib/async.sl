@@ -42,6 +42,7 @@
 
 import mem.sl
 import linux.sl
+import errno.sl
 
 # ── Constants ─────────────────────────────────────────────────
 
@@ -65,14 +66,8 @@ const TASK_RUNNING 1
 const TASK_DONE 2
 const TASK_WAITING 3
 
-# poll() events
-const POLLIN 1
-const POLLOUT 4
-
-const EAGAIN 11
-const EINTR 4
-const F_GETFL 3
-const F_SETFL 4
+# poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
+# linux.sl.
 
 # ── Task accessors ────────────────────────────────────────────
 

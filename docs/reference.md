@@ -497,6 +497,33 @@ N down to 1. Words that move cells to the return stack inside the loop must take
 them back before `end`. In compile-time code, `i` pushes the iteration's index,
 counting up from 0 (`i` is a compile-time word only).
 
+### `upto` and `range`
+
+arr.sl's counted loops: `N upto BODY end` runs the body for each i from 0 to
+N - 1, and `A B range BODY end` for each i from A to B - 1, with i pushed at the
+start of each iteration (the body takes it). A limit at or below the start runs
+the body not at all. The counter and the limit live in a `with` frame, not on
+the return stack, so `r@` inside reads an enclosing `for`'s counter, and `ret`,
+`break` and `continue` need nothing dropped.
+
+```l2
+import stdlib.sl
+import arr.sl
+
+word main
+  4 upto puti end cr                                    # 0123
+  2 5 range puti end cr                                 # 234
+  0 10 upto + end puti cr                               # 45
+  0
+end
+```
+
+```output
+0123
+234
+45
+```
+
 ### `while ... do ... end`
 
 `while COND do BODY end` runs COND, pops a cell, and runs BODY and goes back to
@@ -964,6 +991,10 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `!` | `[*, addr \| x] -> [*]`: store a cell |
 | `c@` | `[* \| addr] -> [* \| byte]` |
 | `c!` | `[*, addr \| byte] -> [*]` |
+| `+!` | `[*, addr \| n] -> [*]`: add n to the cell at addr |
+| `cells` | `[* \| n] -> [* \| bytes]`: n * 8 |
+| `cell@` | `[*, addr \| i] -> [* \| x]`: cell i of the array at addr |
+| `cell!` | `[*, addr, i \| x] -> [*]` |
 | `alloc` | `[* \| size] -> [* \| addr]`: zeroed memory (`mmap`) |
 | `free` | `[*, addr \| size] -> [*]` (`munmap`) |
 | `realloc` | `[*, addr, old_len \| new_len] -> [* \| new_addr]` |
@@ -978,7 +1009,10 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss`; the stdlib uses its cells at offsets 0 (async.sl's scheduler), 8 (`rand`'s state), 48 (debug.sl's `catch_runtime_error`) and 56 (gen.sl's running generator), and 16 to 40 are free |
 
 A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
-regions of that length as equal. `mmap` and `munmap` give a negative errno on
+regions of that length as equal. mem.sl has the sized loads and stores, little
+endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
+store the low bytes, and `sext8 sext16 sext32 zext32` extend a value already on
+the stack. `mmap` and `munmap` give a negative errno on
 failure.
 
 ### System and control
@@ -1026,6 +1060,8 @@ hi
 | `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read (0 at the end), or a negative errno |
 | `input` | `[*, buf \| len] -> [* \| n]`: `read` from stdin |
 | `open_pipe` | `[*] -> [*, read_fd \| write_fd]`: a new pipe, both ends closed on exec; the negative errno twice on failure |
+| `close` | `[* \| fd] -> [* \| res]`: 0, or a negative errno |
+| `seek` | `[*, fd, offset \| whence] -> [* \| pos]`: `SEEK_SET`, `SEEK_CUR` or `SEEK_END`; the new offset, or a negative errno |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
 | `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
@@ -1098,7 +1134,7 @@ foo: 12 and bar
 
 `str.sl` has more (`replace`, `parse_base`, `parse_hex`, case conversion, UTF-8,
 string lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`,
-`sprintf`) with flags, widths and precisions.
+`sprintf`) with flags, widths and precisions, doubles included (`%f %e %g`).
 
 ## Standard library modules
 
@@ -1109,17 +1145,18 @@ effect comment.
 | Module | What it has |
 |---|---|
 | `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities and string lists; a growable string buffer; printf-style formatting |
-| `float.sl`, `math.sl` | doubles (`f+`, `f<`, `int>float`, `fputln`, ...); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor division, `cmp`, saturating and checked arithmetic, bit counts |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); growable arrays of cells |
-| `hashmap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps, sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
+| `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor division, `cmp`, saturating and checked arithmetic, bit counts |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells |
+| `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
+| `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories, reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes, signals and their names; clocks, sleeping and calendar dates |
-| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories (`open_file` with open(2) flags), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes, signals and their names; clocks, sleeping and calendar dates |
+| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix socket pairs (`socketpair`), with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O; generators; OS threads, mutexes, condition variables, semaphores and atomics |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing; regular expressions in Python's `re` syntax, on bytes; FNV-1a, CRC-32, SHA-1, SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `term.sl`, `termios.sl` | ANSI terminal sequences; raw terminal input and `isatty` |
 | `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options; unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids; words run when a function ends |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
-| `linux.sl` | the system call numbers and constants, and a macro for each call (`syscall.read`, ...) |
+| `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

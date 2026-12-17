@@ -43,6 +43,53 @@ const SOCK_NONBLOCK 2048
 const SOCK_CLOEXEC 524288
 const INADDR_ANY 0
 
+# More open(2) flags and fcntl(2)
+const O_DIRECTORY 65536
+const O_NOFOLLOW 131072
+const O_PATH 2097152
+const F_GETFD 1
+const F_SETFD 2
+const F_GETFL 3
+const F_SETFL 4
+const FD_CLOEXEC 1
+
+# *at(2) calls
+const AT_FDCWD -100
+const AT_SYMLINK_NOFOLLOW 256
+const AT_REMOVEDIR 512
+
+# clock_gettime(2)
+const CLOCK_REALTIME 0
+const CLOCK_MONOTONIC 1
+const CLOCK_PROCESS_CPUTIME_ID 2
+const CLOCK_THREAD_CPUTIME_ID 3
+const CLOCK_MONOTONIC_RAW 4
+const CLOCK_BOOTTIME 7
+
+# poll(2) and epoll(7)
+const POLLIN 1
+const POLLPRI 2
+const POLLOUT 4
+const POLLERR 8
+const POLLHUP 16
+const EPOLLIN 1
+const EPOLLPRI 2
+const EPOLLOUT 4
+const EPOLLERR 8
+const EPOLLHUP 16
+const EPOLLRDHUP 8192
+const EPOLLONESHOT 1073741824
+const EPOLLET 2147483648
+const EPOLL_CTL_ADD 1
+const EPOLL_CTL_DEL 2
+const EPOLL_CTL_MOD 3
+const EPOLL_CLOEXEC 524288
+
+# send(2) and recv(2) flags
+const MSG_PEEK 2
+const MSG_DONTWAIT 64
+const MSG_NOSIGNAL 16384
+
 # Generic syscall helpers with explicit argument count
 # Stack form:
 #   syscall  -> <argN> ... <arg0> <argc> <nr> syscall

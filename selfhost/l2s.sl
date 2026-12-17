@@ -37038,11 +37038,6 @@ word tb-hex
     15 band hex-digit tb-byte
 end
 
-#u16@ [* | addr] -> [* | n]
-# The 2 and 4 bytes at addr, little-endian.
-word u16@ dup c@ swap 1 + c@ 8 shl bor end
-word u32@ dup u16@ swap 2 + u16@ 16 shl bor end
-
 #lk-own? [* | addr] -> [* | flag]
 # In the program's code (a range of lk-rng: start, end, file
 # offset).

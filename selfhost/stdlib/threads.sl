@@ -89,6 +89,7 @@
 import stdlib.sl
 import linux.sl
 import hma.sl
+import errno.sl
 
 const THREAD_DATA_STACK 65536
 const THREAD_RETURN_STACK 65536
@@ -100,7 +101,6 @@ const __THREAD_CLONE_FLAGS 3477248
 
 const FUTEX_WAIT_PRIVATE 128
 const FUTEX_WAKE_PRIVATE 129
-const ETIMEDOUT 110
 
 # ---------------------------------------------------------------------------
 #  Atomics

@@ -1357,9 +1357,9 @@ word show-cmd
     end
 end
 
-#strerror [* | errno] -> [*, addr | len]
+#errno-text [* | errno] -> [*, addr | len]
 # The message Python gives for an errno.
-word strerror
+word errno-text
     dup 2 == if drop "No such file or directory" ret end
     dup 13 == if drop "Permission denied" ret end
     dup 8 == if drop "Exec format error" ret end
@@ -1441,7 +1441,7 @@ word run
                     failr @ syscall.close drop outr @ syscall.close drop errr @ syscall.close drop
                     pid @ 0 0 0 syscall.wait4 drop
                     127 "" "<cannot run " argv @ 0 strlist_get ": " s+3
-                    fb @ @ neg strerror ">" s+ s+ new-proc ret
+                    fb @ @ neg errno-text ">" s+ s+ new-proc ret
                 end
             end
             failr @ syscall.close drop

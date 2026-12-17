@@ -648,6 +648,19 @@ end
 # 1 when data (or an end of input) can be read within timeout_ms.
 word sock_readable? 1 swap sock_wait 0 > end
 
+#socketpair [* | type] -> [*, fd1 | fd2]
+# Two connected Unix-domain sockets of the type (SOCK_STREAM or
+# SOCK_DGRAM, with SOCK_CLOEXEC bor to close them on exec): what is
+# written to one is read from the other.  On failure both are the
+# negative errno.
+word socketpair
+    0 with type fds in
+        AF_UNIX type @ 0 fds syscall.socketpair
+        dup 0 < if dup ret end
+        drop fds @ 4294967295 band fds @ 32 shr
+    end
+end
+
 #sock_send_all [*, fd, buf | len] -> [* | res]
 # Sends all len bytes on the connected socket fd, as many sends as it
 # takes: len, or a negative errno (-32, EPIPE, when nothing more could be

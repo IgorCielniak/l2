@@ -338,13 +338,16 @@ word __fw-opener-lex?
     dup "match" string-equal? if drop 1 exit end
     dup "foreach" string-equal? if drop 1 exit end
     dup "foreachwith" string-equal? if drop 1 exit end
+    dup "upto" string-equal? if drop 1 exit end
+    dup "range" string-equal? if drop 1 exit end
     drop 0
 end
 compile-only
 
 #__fw-block-token [*, blocks | token] -> [* | closes]
 # Follows the blocks open in a body as the compiler reads them: `if`,
-# `for`, `while`, `with`, `match` and the foreach words end at `end`,
+# `for`, `while`, `with`, `match`, the foreach words, `upto` and `range`
+# end at `end`,
 # `begin` at `again`, and an `if` on the line of an `else` goes on with
 # that else's chain (it has no `end` of its own).  blocks holds -1 for a
 # block that `end` closes, -3 for a `begin`, -2 for an `if`, or the line of
@@ -388,7 +391,7 @@ word __fw-collect-body
     with body blocks in
     begin
         ct-parser-eof? if
-            "unterminated 'foreach' or 'foreachwith' block (missing 'end')" ct-parser-error
+            "unterminated 'foreach', 'foreachwith', 'upto' or 'range' block (missing 'end')" ct-parser-error
         end
         ct-parser-consume
         blocks @ over __fw-block-token if
@@ -479,6 +482,64 @@ end
 immediate
 compile-only
 
+#__fw-counted [*, tpl, body, w1 | w2] -> [*]
+# Injects a counted loop over the body, its index and end in hidden
+# locals: w1 w2 (each left out when ""), then
+# `with __upto_i __upto_e in while __upto_i @ __upto_e @ < do
+# __upto_i @ __upto_i 1 +! <body> end end`.
+word __fw-counted
+    with tpl body w1 w2 in
+        list-new with out in
+            w1 @ "" string-equal? not if out out @ tpl @ w1 @ __fw-append-lex-at ! end
+            w2 @ "" string-equal? not if out out @ tpl @ w2 @ __fw-append-lex-at ! end
+            out out @ tpl @ "with" __fw-append-lex-at !
+            out out @ tpl @ "__upto_i" __fw-append-lex-at !
+            out out @ tpl @ "__upto_e" __fw-append-lex-at !
+            out out @ tpl @ "in" __fw-append-lex-at !
+            out out @ tpl @ "while" __fw-append-lex-at !
+            out out @ tpl @ "__upto_i" __fw-append-lex-at !
+            out out @ tpl @ "@" __fw-append-lex-at !
+            out out @ tpl @ "__upto_e" __fw-append-lex-at !
+            out out @ tpl @ "@" __fw-append-lex-at !
+            out out @ tpl @ "<" __fw-append-lex-at !
+            out out @ tpl @ "do" __fw-append-lex-at !
+            out out @ tpl @ "__upto_i" __fw-append-lex-at !
+            out out @ tpl @ "@" __fw-append-lex-at !
+            out out @ tpl @ "__upto_i" __fw-append-lex-at !
+            out out @ tpl @ "1" __fw-append-lex-at !
+            out out @ tpl @ "+!" __fw-append-lex-at !
+            out out @ body @ list-extend !
+            out out @ tpl @ "end" __fw-append-lex-at !
+            out out @ tpl @ "end" __fw-append-lex-at !
+            out @ ct-parser-inject
+        end
+    end
+end
+compile-only
+
+#upto [* | n] -> [*]
+# `n upto ... end` runs the body n times (none when n <= 0) with the index
+# 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
+# n live in a with frame of the loop's own: `ret`, `break` and `continue`
+# work as in any with block, and r@ in the body reads that frame, not the
+# counter of a `for` around the loop.
+word upto
+    ct-parser-current __fw-collect-body
+    "0" "swap" __fw-counted
+end
+immediate
+compile-only
+
+#range [*, lo | hi] -> [*]
+# `lo hi range ... end` runs the body with lo, lo+1, ... hi-1 pushed before
+# each run (not at all when hi <= lo), as upto does.
+word range
+    ct-parser-current __fw-collect-body
+    "" "" __fw-counted
+end
+immediate
+compile-only
+
 # map [*, list_ptr | callback] -> [*]
 # callback recieves one argument which is gonna
 # be the addr of the element so to get the
@@ -519,4 +580,143 @@ end
 # bsearch over a sorted built-in array (see arr_sort).
 word arr_bsearch
     swap dup 8 + swap @ rot bsearch
+end
+
+#__sort_ins [*, a, lo, hi | f] -> [*]
+# Insertion sort of the cells a[lo..hi) by the comparator f (stable).
+word __sort_ins
+    with a lo hi f in
+        lo @ 1 +
+        while dup hi @ < do
+            a @ over cell@ over
+            with x j in
+                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ call 0 > else 0 end do
+                    a @ j @ a @ j @ 1 - cell@ cell!
+                    j -1 +!
+                end
+                a @ j @ x @ cell!
+            end
+            1 +
+        end
+        drop
+    end
+end
+
+#__sort_merge [*, src, dst, lo, mid, hi | f] -> [*]
+# Merges the sorted runs src[lo..mid) and src[mid..hi) into dst[lo..hi),
+# the left run's cell first among equals.
+word __sort_merge
+    with src dst lo mid hi f in
+        lo @ mid @ lo @
+        with i j k in
+            while i @ mid @ < j @ hi @ < and do
+                src @ j @ cell@ src @ i @ cell@ f @ call 0 < if
+                    dst @ k @ src @ j @ cell@ cell! j 1 +!
+                else
+                    dst @ k @ src @ i @ cell@ cell! i 1 +!
+                end
+                k 1 +!
+            end
+            dst @ k @ cells + src @ i @ cells + mid @ i @ - cells memcpy 2drop
+            k mid @ i @ - +!
+            dst @ k @ cells + src @ j @ cells + hi @ j @ - cells memcpy 2drop
+        end
+    end
+end
+
+#sort_by [*, addr, n | cmp] -> [*]
+# Sorts the n cells at addr in place by the comparator cmp
+# [*, a | b] -> [* | order] (negative when a goes first, 0 when either
+# order will do, positive when b goes first; math.sl's cmp is one).  The
+# sort is stable: cells that compare equal keep their order.
+word sort_by
+    with a n f in
+        n @ 2 < if ret end
+        0 while dup n @ < do
+            a @ over dup 16 + n @ min f @ __sort_ins
+            16 +
+        end
+        drop
+        n @ 16 <= if ret end
+        n @ cells alloc a @ 16
+        with tmp src w in
+            tmp @
+            with dst in
+                while w @ n @ < do
+                    0 while dup n @ < do
+                        src @ dst @ 2 pick
+                        3 pick w @ + n @ min
+                        4 pick w @ 2 * + n @ min
+                        f @ __sort_merge
+                        w @ 2 * +
+                    end
+                    drop
+                    src @ dst @ src swap ! dst swap !
+                    w w @ 2 * !
+                end
+                src @ a @ != if a @ src @ n @ cells memcpy 2drop end
+            end
+            tmp @ n @ cells free
+        end
+    end
+end
+
+#lower_bound [*, addr, n | x] -> [* | index]
+# The first index of the n ascending cells at addr whose cell is not less
+# than x (signed): where x would be inserted before its equals; n when
+# all are less.
+word lower_bound
+    with a n x in
+        0 n @
+        while 2dup < do
+            2dup + 2 / dup a @ swap cell@ x @ < if
+                rot drop 1 + swap
+            else
+                nip
+            end
+        end
+        drop
+    end
+end
+
+#upper_bound [*, addr, n | x] -> [* | index]
+# The first index of the n ascending cells at addr whose cell is greater
+# than x (signed): where x would be inserted after its equals; n when none
+# is.
+word upper_bound
+    with a n x in
+        0 n @
+        while 2dup < do
+            2dup + 2 / dup a @ swap cell@ x @ <= if
+                rot drop 1 + swap
+            else
+                nip
+            end
+        end
+        drop
+    end
+end
+
+#sort_records [*, addr, n, size | cmp] -> [*]
+# Sorts the n records of size bytes at addr in place by the comparator
+# cmp [*, a | b] -> [* | order], which gets the addresses of two records
+# (see sort_by; stable too).
+word sort_records
+    with a n size f in
+        n @ 2 < if ret end
+        n @ cells alloc
+        with ptrs in
+            n @ upto ptrs @ swap dup size @ * a @ + cell! end
+            ptrs @ n @ f @ sort_by
+            n @ size @ * alloc
+            with tmp in
+                n @ upto
+                    dup size @ * tmp @ + ptrs @ rot cell@ size @ memcpy 2drop
+                end
+                a @ tmp @ n @ size @ * memcpy 2drop
+                tmp @ n @ size @ * free
+            end
+            ptrs @ n @ cells free
+        end
+    end
 end

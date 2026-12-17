@@ -1,4 +1,4 @@
-# http_async - libs/http.sl for tasks of stdlib/async.sl
+# http_async - http.sl's server words for tasks of async.sl
 #
 # The same requests and responses, read and written on non-blocking sockets:
 # while one connection waits for its client, the scheduler runs the others.
@@ -8,16 +8,17 @@
 #       fd "200 OK" "text/plain" "hi\n" 1 http_respond_async drop
 #   end
 
-import stdlib/stdlib.sl
-import stdlib/async.sl
-import libs/http.sl
+import stdlib.sl
+import async.sl
+import strbuf.sl
+import http.sl
 
 #http_read_async [*, req | fd] -> [* | ok]
 # http_read on a non-blocking fd: waits for the client without blocking the
 # other tasks.  1 when a request line was read.
 word http_read_async
     over http_request_reset
-    while over http_wants_more do
+    while over http_wants_more? do
         over http_room 2 pick -rot async_read
         dup 0 <= if
             drop break

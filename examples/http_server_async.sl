@@ -23,8 +23,8 @@ import str.sl
 import strbuf.sl
 import net.sl
 import async.sl
-import libs/http.sl
-import libs/http_async.sl
+import http.sl
+import http_async.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 64

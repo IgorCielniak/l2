@@ -109,6 +109,8 @@ import process.sl
 import fs.sl
 import termios.sl
 import threads.sl
+import diff.sl
+import term.sl
 
 # ===========================================================================
 #  Declarations (compile time)
@@ -815,7 +817,6 @@ global __l2t_cwd
 global __l2t_cwd_len
 global __l2t_tmp
 global __l2t_scratch
-global __l2t_nedits
 
 #__l2t_reserve [*] -> [*]
 # The saved registers of the innermost protected call.
@@ -1246,108 +1247,30 @@ end
 
 const L2T_CTX 3
 
-#__l2t_cell [*, t, i, j | m] -> [* | addr]
-# The address of t[i][j] in a table of m + 1 columns.
-word __l2t_cell
-    1 + rot * + 8 * +
-end
-
-#__l2t_lcs_fill [*, t, el, al, n | m] -> [*]
-# Fills the table: t[i][j] is the length of the longest common run of
-# lines of e[i..] and a[j..].
-word __l2t_lcs_fill
-    with t el al n m in
-        n @ 1 + for
-            r@ 1 -
-            m @ 1 + for
-                r@ 1 -                                  # i j
-                over n @ == over m @ == or if
-                    0
-                else
-                    el @ 2 pick strlist_get al @ 3 pick strlist_get streq if
-                        t @ 2 pick 1 + 2 pick 1 + m @ __l2t_cell @ 1 +
-                    else
-                        t @ 2 pick 1 + 2 pick m @ __l2t_cell @
-                        t @ 3 pick 3 pick 1 + m @ __l2t_cell @ max
-                    end
-                end
-                t @ 3 pick 3 pick m @ __l2t_cell swap !
-                drop
-            end
-            drop
-        end
-    end
-end
-
-#__l2t_edit [*, kind, line, ops | count_var] -> [*]
-# Appends an edit (kind 0 same, 1 removed, 2 added; the line's index).
-word __l2t_edit
-    with k l ops nv in
-        ops @ nv @ @ 16 * + dup k @ ! 8 + l @ !
-        nv @ dup @ 1 + !
-    end
-end
-
-#__l2t_lcs_walk [*, t, el, al, n, m, ops | count_var] -> [*]
-# Follows the table from the start into the edits.
-word __l2t_lcs_walk
-    with t el al n m ops nv in
-        0 0
-        while over n @ < over m @ < or do
-            over n @ < over m @ < and if
-                el @ 2 pick strlist_get al @ 3 pick strlist_get streq
-            else 0 end
-            if
-                0 2 pick ops @ nv @ __l2t_edit
-                1 + swap 1 + swap
-            else
-                over n @ < if
-                    dup m @ == if 1 else
-                        t @ 2 pick 1 + 2 pick m @ __l2t_cell @
-                        t @ 3 pick 3 pick 1 + m @ __l2t_cell @ >=
-                    end
-                else 0 end
-                if
-                    1 2 pick ops @ nv @ __l2t_edit
-                    swap 1 + swap
-                else
-                    2 over ops @ nv @ __l2t_edit
-                    1 +
-                end
-            end
-        end
-        2drop
-    end
-end
-
-#__l2t_show_edit [*, kind, line, el | al] -> [*]
-# Adds one edit's line.
-word __l2t_show_edit
-    with k l el al in
-        k @ 0 == if el @ l @ strlist_get "  " __l2t_diffline ret end
-        k @ 1 == if el @ l @ strlist_get "- " __l2t_diffline ret end
-        al @ l @ strlist_get "+ " __l2t_diffline
-    end
-end
-
-#__l2t_show_at [*, ops, i, el | al] -> [*]
+#__l2t_show_at [*, edits, i, el | al] -> [*]
 # Adds the i-th edit's line.
 word __l2t_show_at
     with ops i el al in
-        ops @ i @ 16 * + dup @ swap 8 + @ el @ al @ __l2t_show_edit
+        ops @ i @ diff_index ops @ i @ diff_kind
+        with l k in
+            k @ DIFF_SAME == if el @ l @ strlist_get "  " __l2t_diffline ret end
+            k @ DIFF_DEL == if el @ l @ strlist_get "- " __l2t_diffline ret end
+            al @ l @ strlist_get "+ " __l2t_diffline
+        end
     end
 end
 
-#__l2t_show_edits [*, ops, count, el | al] -> [*]
+#__l2t_show_edits [*, edits, el | al] -> [*]
 # Adds the edits, each run of more than 2 * L2T_CTX unchanged lines
 # shortened to its first and last L2T_CTX (none at the ends).
 word __l2t_show_edits
+    2 pick diff_len -rot
     with ops nops el al in
         0
         while dup nops @ < do
-            ops @ over 16 * + @ 0 == if
+            ops @ over diff_kind DIFF_SAME == if
                 dup
-                while dup nops @ < if ops @ over 16 * + @ 0 == else 0 end do 1 + end
+                while dup nops @ < if ops @ over diff_kind DIFF_SAME == else 0 end do 1 + end
                 with start stop in
                     stop @ start @ - L2T_CTX 2 * > if
                         start @ 0 != if
@@ -1382,23 +1305,13 @@ end
 word __l2t_linediff
     lines -rot lines                                # el al
     with el al in
-        el @ strlist_len al @ strlist_len
-        with n m in
-            n @ m @ * 1000000 > if
-                "    (the texts are too long for a line diff)\n" __l2t_out
-            else
-                n @ 1 + m @ 1 + * 8 * alloc
-                n @ m @ + 1 + 16 * halloc
-                0 __l2t_nedits swap !
-                with t ops in
-                    t @ el @ al @ n @ m @ __l2t_lcs_fill
-                    t @ el @ al @ n @ m @ ops @ __l2t_nedits __l2t_lcs_walk
-                    "    diff (- expected, + actual):\n" __l2t_out
-                    ops @ __l2t_nedits @ el @ al @ __l2t_show_edits
-                    t @ n @ 1 + m @ 1 + * 8 * free
-                    ops @ hfree
-                end
-            end
+        el @ strlist_len al @ strlist_len * 1000000 > if
+            "    (the texts are too long for a line diff)\n" __l2t_out
+        else
+            el @ al @ diff_lines
+            "    diff (- expected, + actual):\n" __l2t_out
+            dup el @ al @ __l2t_show_edits
+            diff_free
         end
         el @ strlist_free al @ strlist_free
     end
@@ -3089,9 +3002,7 @@ word __l2t_color_auto
     __l2t_color @ 0 >= if ret end
     0 __l2t_color swap !
     __l2t_format @ 0 != if ret end
-    "NO_COLOR" __l2t_env_set? if ret end
-    "TERM" getenv if "dumb" streq if ret end else 2drop end
-    __l2t_outfd @ isatty if 1 __l2t_color swap ! end
+    __l2t_outfd @ term_color? __l2t_color swap !
 end
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 import stdlib.sl
 import math.sl
+import strbuf.sl
+import arr.sl
 
 #nanosleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
@@ -265,4 +267,209 @@ __time_reserve
 # call overwrites.
 word utc_string
     __time_utc_buf swap utc_format
+end
+
+# ---------------------------------------------------------------------------
+#  Formatting and parsing
+# ---------------------------------------------------------------------------
+
+#__tm_num [*, sb, n | width] -> [* | sb]
+# Appends n in decimal with zeros before it up to width digits (a '-'
+# first when n < 0).
+word __tm_num
+    with sb n w in
+        n @ 0 < if sb @ 45 strbuf_append_char drop n @ neg n swap ! end
+        1 n @ while dup 9 > do 10 / swap 1 + swap end drop
+        w @ swap - dup 0 > if for sb @ 48 strbuf_append_char drop end else drop end
+        sb @ n @ strbuf_append_uint
+    end
+end
+
+#__tm_name [*, sb, i, names | max] -> [* | sb]
+# Appends name i of a table of names 9 bytes each (spaces after a shorter
+# one dropped), at most max bytes of it.
+word __tm_name
+    with sb i names max in
+        names @ i @ 9 * +
+        9
+        while dup 0 > if 2dup + 1 - c@ 32 == else 0 end do 1 - end
+        max @ min
+        sb @ -rot strbuf_append
+    end
+end
+
+#__tm_wdays [*] -> [*, addr | len]
+word __tm_wdays "Sunday   Monday   Tuesday  WednesdayThursday Friday   Saturday " end
+
+#__tm_months [*] -> [*, addr | len]
+word __tm_months "January  February March    April    May      June     July     August   SeptemberOctober  November December " end
+
+#__tm_offset [*, sb, offset | colon] -> [* | sb]
+# Appends a UTC offset in seconds as +HHMM (+HH:MM when colon is nonzero).
+word __tm_offset
+    with sb off colon in
+        sb @ off @ 0 < if 45 else 43 end strbuf_append_char
+        off @ abs 60 /
+        with m in
+            m @ 60 / 2 __tm_num
+            colon @ if 58 strbuf_append_char end
+            m @ 60 % 2 __tm_num
+        end
+    end
+end
+
+#strbuf_append_time [*, sb, fmt_addr, fmt_len, seconds | offset] -> [* | sb]
+# Appends a Unix time, shown offset seconds east of UTC (0 for UTC;
+# local_offset for local time), as C's strftime does with the format:
+#   %Y year      %m month 01-12   %d day 01-31   %e day, space-padded
+#   %H hour 00-23 %I hour 01-12   %M minute      %S second    %p AM/PM
+#   %y year % 100 %j day of the year 001-366     %s the Unix time
+#   %a %A weekday (Mon, Monday)   %b %B month (Jan, January)
+#   %u weekday 1-7 (Monday 1)     %w weekday 0-6 (Sunday 0)
+#   %z offset +hhmm   %:z +hh:mm  %F %Y-%m-%d   %T %H:%M:%S   %R %H:%M
+#   %n newline   %t tab   %% a %
+# Any other byte, and % before one not in the list, is copied.
+word strbuf_append_time
+    with sb f fn t off in
+        t @ off @ + unix>utc
+        t @ off @ + 86400 floordiv
+        with y mo d h mi s days in
+            0
+            with i in
+                while i @ fn @ < do
+                    f @ i @ + c@
+                    dup 37 != i @ 1 + fn @ >= or if
+                        sb @ swap strbuf_append_char drop i 1 +! continue
+                    end
+                    drop i 1 +!
+                    f @ i @ + c@ i 1 +!
+                    sb @ swap
+                    dup 89 == if drop y @ 4 __tm_num
+                    else dup 109 == if drop mo @ 2 __tm_num
+                    else dup 100 == if drop d @ 2 __tm_num
+                    else dup 101 == if drop d @ 10 < if 32 strbuf_append_char end d @ strbuf_append_uint
+                    else dup 72 == if drop h @ 2 __tm_num
+                    else dup 73 == if drop h @ 11 + 12 % 1 + 2 __tm_num
+                    else dup 77 == if drop mi @ 2 __tm_num
+                    else dup 83 == if drop s @ 2 __tm_num
+                    else dup 112 == if drop h @ 12 < if "AM" else "PM" end strbuf_append
+                    else dup 121 == if drop y @ 100 floormod 2 __tm_num
+                    else dup 106 == if drop days @ y @ 1 1 days_from_civil - 1 + 3 __tm_num
+                    else dup 115 == if drop t @ 1 __tm_num
+                    else dup 97 == if drop days @ weekday __tm_wdays drop 3 __tm_name
+                    else dup 65 == if drop days @ weekday __tm_wdays drop 9 __tm_name
+                    else dup 98 == if drop mo @ 1 - __tm_months drop 3 __tm_name
+                    else dup 66 == if drop mo @ 1 - __tm_months drop 9 __tm_name
+                    else dup 117 == if drop days @ weekday dup 0 == if drop 7 end strbuf_append_uint
+                    else dup 119 == if drop days @ weekday strbuf_append_uint
+                    else dup 122 == if drop off @ 0 __tm_offset
+                    else dup 70 == if drop y @ 4 __tm_num 45 strbuf_append_char mo @ 2 __tm_num 45 strbuf_append_char d @ 2 __tm_num
+                    else dup 84 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num 58 strbuf_append_char s @ 2 __tm_num
+                    else dup 82 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num
+                    else dup 110 == if drop 10 strbuf_append_char
+                    else dup 116 == if drop 9 strbuf_append_char
+                    else dup 37 == if drop 37 strbuf_append_char
+                    else dup 58 == i @ fn @ < and if
+                        f @ i @ + c@ 122 == if drop i 1 +! off @ 1 __tm_offset
+                        else swap 37 strbuf_append_char swap strbuf_append_char end
+                    else
+                        swap 37 strbuf_append_char swap strbuf_append_char
+                    end
+                    drop
+                end
+            end
+            sb @
+        end
+    end
+end
+
+#time_format [*, fmt_addr, fmt_len, seconds | offset] -> [*, addr | len]
+# strbuf_append_time's text as a new string (free it with str_free).
+word time_format
+    with f fn t off in
+        fn @ 16 + strbuf_new f @ fn @ t @ off @ strbuf_append_time strbuf_detach
+    end
+end
+
+#rfc3339 [*, seconds | offset] -> [*, addr | len]
+# The time as RFC 3339 text, offset seconds east of UTC: 2026-12-17T09:30:00Z
+# for an offset of 0, 2026-12-17T10:30:00+01:00 for 3600; a new string
+# (free it with str_free).
+word rfc3339
+    dup if "%Y-%m-%dT%H:%M:%S%:z" else "%Y-%m-%dT%H:%M:%SZ" end
+    2swap time_format
+end
+
+#__tm_digits [*, addr, len, i | n] -> [* | value]
+# The n decimal digits at addr + i, or -1 when the text is shorter or one
+# of them is not a digit.
+word __tm_digits
+    with a len i n in
+        i @ n @ + len @ > if -1 ret end
+        0 n @ upto
+            a @ i @ + + c@ 48 - dup 10 u< not if 2drop -1 ret end
+            swap 10 * +
+        end
+    end
+end
+
+#iso8601>unix [*, addr | len] -> [*, seconds | ok]
+# Reads an ISO 8601 / RFC 3339 time: YYYY-MM-DD, then optionally T (or t,
+# or a space) and HH:MM, :SS, a fraction of a second (dropped) and Z or an
+# offset +HH:MM (+HHMM, +HH); a time without one is UTC.  ok is 0 (and
+# seconds 0) for text of another form or fields out of range.
+word iso8601>unix
+    with a n in
+        a @ n @ 0 4 __tm_digits a @ n @ 5 2 __tm_digits a @ n @ 8 2 __tm_digits
+        0 0 0 0 10
+        with y mo d h mi s off i in
+            n @ 10 < y @ 0 < or mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
+            a @ 4 + c@ 45 != or a @ 7 + c@ 45 != or if 0 0 ret end
+            # the day must exist in its month
+            y @ mo @ d @ days_from_civil civil_from_days d @ != nip nip if 0 0 ret end
+            i @ n @ < if
+                a @ i @ + c@ dup 84 == over 116 == or swap 32 == or not if 0 0 ret end
+                a @ n @ 11 2 __tm_digits h swap !
+                a @ n @ 14 2 __tm_digits mi swap !
+                n @ 16 < h @ 0 < or h @ 23 > or mi @ 0 < or mi @ 59 > or
+                a @ 13 + c@ 58 != or if 0 0 ret end
+                i 16 !
+                i @ n @ < if a @ i @ + c@ 58 == else 0 end if
+                    a @ n @ 17 2 __tm_digits s swap !
+                    s @ 0 < s @ 60 > or if 0 0 ret end
+                    i 19 !
+                    i @ n @ < if a @ i @ + c@ dup 46 == swap 44 == or else 0 end if
+                        i 1 +!
+                        i @ n @ < if a @ i @ + c@ 48 - 10 u< else 0 end not if 0 0 ret end
+                        while i @ n @ < if a @ i @ + c@ 48 - 10 u< else 0 end do i 1 +! end
+                    end
+                end
+                i @ n @ < if
+                    a @ i @ + c@
+                    dup 90 == over 122 == or if
+                        drop i 1 +!
+                    else dup 43 == over 45 == or if
+                        45 == if -1 else 1 end
+                        with sign in
+                            a @ n @ i @ 1 + 2 __tm_digits
+                            dup 0 < over 23 > or if drop 0 0 ret end
+                            3600 * off swap !
+                            i 3 +!
+                            i @ n @ < if a @ i @ + c@ 58 == if i 1 +! end end
+                            i @ n @ < if
+                                a @ n @ i @ 2 __tm_digits
+                                dup 0 < over 59 > or if drop 0 0 ret end
+                                60 * off swap +! i 2 +!
+                            end
+                            off @ sign @ * off swap !
+                        end
+                    else
+                        drop 0 0 ret
+                    end
+                end
+                i @ n @ != if 0 0 ret end
+            end
+            y @ mo @ d @ h @ mi @ s @ utc>unix off @ - 1
+        end
+    end
 end

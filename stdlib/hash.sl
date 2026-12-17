@@ -670,3 +670,32 @@ word hmac_sha256
         end
     end
 end
+
+#adler32_update [*, adler, addr | len] -> [* | adler]
+# Adds the bytes to an Adler-32 checksum (start from 1).
+word adler32_update
+    with adler a n in
+        adler @ 65535 band adler @ 16 shr 65535 band
+        with s1 s2 in
+            0
+            while dup n @ < do
+                # 5552 bytes at most between two reductions keep s2 in 64 bits
+                dup 5552 + n @ min
+                with e in
+                    while dup e @ < do
+                        a @ over + c@ s1 swap +!
+                        s2 s1 @ +!
+                        1 +
+                    end
+                    s1 s1 @ 65521 % ! s2 s2 @ 65521 % !
+                end
+            end
+            drop
+            s2 @ 16 shl s1 @ bor
+        end
+    end
+end
+
+#adler32 [*, addr | len] -> [* | adler]
+# The Adler-32 checksum of the bytes (as zlib's).
+word adler32 1 -rot adler32_update end

@@ -1,0 +1,21 @@
+# slab.sl: alignment, reuse of freed blocks of a class, slab_size and
+# slab_realloc across classes.
+import stdlib.sl
+import arr.sl
+import slab.sl
+word main
+    0 2000 upto
+        dup 7 * 1 +
+        with i n in
+            n @ slab_alloc
+            dup n @ 65 memset_bytes
+            dup 15 band rot bor swap
+            i @ 3 % 0 == if slab_free else drop end
+        end
+    end
+    puti cr
+    24 slab_alloc dup slab_size puti 32 putc dup 1000 slab_realloc dup slab_size puti 32 putc
+    5000 slab_realloc dup slab_size puti 32 putc dup 2000000000 slab_realloc dup slab_size puti 32 putc slab_free cr
+    24 slab_alloc 24 slab_alloc 2dup != puti slab_free 24 slab_alloc 2dup == puti cr
+    0
+end

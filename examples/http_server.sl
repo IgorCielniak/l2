@@ -21,7 +21,7 @@ import stdlib.sl
 import gvars.sl
 import str.sl
 import strbuf.sl
-import libs/http.sl
+import http.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 16

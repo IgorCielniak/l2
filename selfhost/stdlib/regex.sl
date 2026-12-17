@@ -32,6 +32,8 @@
 import stdlib.sl
 import hma.sl
 import strbuf.sl
+import str.sl
+import arr.sl
 
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2
@@ -955,6 +957,93 @@ word regex_replace
             again
             pos @ n @ < if sb @ t @ pos @ + n @ pos @ - strbuf_append drop end
             sb @ strbuf_detach
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Escaping, splitting and finding all
+# ---------------------------------------------------------------------------
+
+#__re_special? [* | byte] -> [* | flag]
+# 1 for the bytes Python's re.escape escapes: ( ) [ ] { } ? * + - | ^ $
+# \ . & ~ # and white space.
+word __re_special?
+    dup "()[]{}?*+-|^$\\.&~# \t\n\r" rot index_of_byte 0 >=
+    over 11 == or swap 12 == or
+end
+
+#regex_escape [*, addr | len] -> [*, addr | len]
+# The text with a backslash before each byte a pattern gives a meaning to
+# (as Python's re.escape), so that it matches only itself; a new string
+# (free it with str_free).
+word regex_escape
+    with a n in
+        n @ 2 * 1 + strbuf_new
+        n @ upto
+            a @ + c@
+            dup __re_special? if swap 92 strbuf_append_char swap end
+            strbuf_append_char
+        end
+        strbuf_detach
+    end
+end
+
+#__re_next_match [*, re, text, text_len, start | must] -> [*, ms, me | found]
+# The next match from start, as Python's engine finds it: when must is
+# nonzero (the last match was empty and ended at start) an empty match at
+# start does not count, and the search goes on from the next byte.
+word __re_next_match
+    with re t n st must in
+        st @ n @ > if 0 0 0 ret end
+        re @ t @ n @ st @ regex_search_from not if 0 0 0 ret end
+        re @ 0 regex_group
+        2dup == 2 pick st @ == and must @ and if
+            2drop re @ t @ n @ st @ 1 + 0 __re_next_match ret
+        end
+        1
+    end
+end
+
+#regex_split [*, re, text | text_len] -> [* | sl]
+# The parts of the text between the matches, as Python's re.split for a
+# regex without groups: a string list (str.sl; free it with strlist_free)
+# of pieces of the text.  An empty match splits too, but not twice at one
+# place.
+word regex_split
+    with re t n in
+        strlist_new 0 0 0
+        with sl last pos must in
+            begin
+                re @ t @ n @ pos @ must @ __re_next_match not if 2drop break end
+                with ms me in
+                    sl @ t @ last @ + ms @ last @ - strlist_push sl swap !
+                    me @ ms @ == must swap !
+                    me @ last swap ! me @ pos swap !
+                end
+            again
+            sl @ t @ last @ + n @ last @ - strlist_push
+        end
+    end
+end
+
+#regex_find_all [*, re, text | text_len] -> [* | sl]
+# Every match of the whole regex, left to right, not overlapping, as
+# Python's re.findall for a regex without groups: a string list of pieces
+# of the text (free it with strlist_free).
+word regex_find_all
+    with re t n in
+        strlist_new 0 0
+        with sl pos must in
+            begin
+                re @ t @ n @ pos @ must @ __re_next_match not if 2drop break end
+                with ms me in
+                    sl @ t @ ms @ + me @ ms @ - strlist_push sl swap !
+                    me @ ms @ == must swap !
+                    me @ pos swap !
+                end
+            again
+            sl @
         end
     end
 end

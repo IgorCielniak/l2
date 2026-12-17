@@ -1393,19 +1393,18 @@ ownership rules all modules follow are in
 
 | Area | Modules in [stdlib/](stdlib/) |
 |---|---|
-| Memory | `arena.sl` (a bump allocator), `hma.sl` (a heap allocator), `sma.sl` (a small one), `pool.sl` (fixed-size objects) |
+| Memory | `arena.sl` (a bump allocator), `hma.sl` (a heap allocator), `sma.sl` (a small one), `slab.sl` (fast small blocks), `pool.sl` (fixed-size objects) |
 | Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
-| Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `regex.sl` (a backtracking matcher), `json.sl` |
-| Numbers | `math.sl` (integer math), `float.sl` (doubles), `rand.sl` (xorshift64*, PCG32), `hash.sl` (FNV-1a, CRC-32, SHA-256, SHA-1, SipHash) |
-| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `term.sl`, `termios.sl`, `argparse.sl` |
-| Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL) |
+| Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
+| Numbers | `math.sl` (integer math), `float.sl` (doubles), `bigint.sl` (integers of any size), `rand.sl` (xorshift64*, PCG32), `mt.sl` (Python's Mersenne Twister), `hash.sl` (FNV-1a, CRC-32, Adler-32, SHA-256, SHA-1, SipHash), `compress.sl` (inflate, zlib, gzip), `uuid.sl`, `bitset.sl` |
+| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `term.sl`, `termios.sl`, `argparse.sl`, `log.sl` |
+| Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |
 | Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
 | Language | `gvars.sl` (`global`), `defer.sl`, `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
 
 [libs/](libs/) has larger libraries: `fn.sl` (functions with parameters, infix
-expressions and `return`, a compile-time DSL), `http.sl` and `http_async.sl` (an
-HTTP/1.1 server toolkit, plain and for `async.sl`'s tasks) and `nob.sl` (running shell
-commands from build programs).
+expressions and `return`, a compile-time DSL) and `nob.sl` (running shell commands
+from build programs).
 
 ---
 

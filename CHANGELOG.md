@@ -45,6 +45,18 @@ numbers: a build is the commit it comes from, which both compilers print with
     `net.sl`: `unix_listen`, `unix_connect`, `sock_set_timeout`,
     `tcp_nodelay`, `sock_shutdown`; `hash.sl`: `hmac_sha256`;
     `argparse.sl`: `ap_get_all`.
+- New stdlib modules: `bigint.sl` (integers of any size, Python's
+  arithmetic), `mt.sl` (the Mersenne Twister, Python's `random` sequence),
+  `tz.sl` (time zones: TZif files, POSIX TZ strings, the local time),
+  `poll.sl` (epoll, timerfd, eventfd), `url.sl`, `http.sl` and
+  `http_async.sl` (moved from libs/, with a client: `http_get`,
+  `http_fetch`; `http_headers_done?`, `http_wants_more?`), `compress.sl`
+  (inflate, zlib, gzip), `csv.sl`, `ini.sl`, `diff.sl`, `log.sl`,
+  `bitset.sl`, `uuid.sl`, `slab.sl`.  `time.sl` formats and reads times
+  (`strbuf_append_time`, `time_format`, `rfc3339`, `iso8601>unix`);
+  `regex.sl` has `regex_escape`, `regex_split` and `regex_find_all`;
+  `hash.sl` Adler-32; `term.sl` `term_size`, `term_color?` and the SGR
+  colours.  test.sl's diffs and colour check are diff.sl's and term.sl's.
 - An else-if chain before an `upto`, `range` or `foreach` block at the same
   level compiles: arr.sl registers its block words with
   `ct-parser-register-block-opener`, which l2c and l2s now honour as the

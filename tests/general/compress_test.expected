@@ -1,0 +1,11 @@
+raw stored: 1 2400562019 14
+raw fixed: 1 2111558477 16
+raw dynamic: 1 2829423705 1804
+zlib: 1 2829423705 1804
+zlib random: 1 1322126645 300
+gzip two members: 1 138760480 13
+gzip empty: 1 0 0
+zlib bad adler: 0 
+gzip bad crc: 0 
+raw cut: 0 
+raw btype 3: 0 

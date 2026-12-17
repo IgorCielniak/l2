@@ -8,6 +8,8 @@
 # Raw keyboard input (no echo, no line buffering) is in termios.sl.
 
 import stdlib.sl
+import termios.sl
+import strbuf.sl
 
 #term_alt_screen_on [*] -> [*]
 # Switches to the alternate screen (the normal screen is kept for later).
@@ -51,3 +53,63 @@ word term_enter term_alt_screen_on term_cursor_hide end
 #term_leave [*] -> [*]
 # Undoes term_enter.
 word term_leave term_cursor_show term_alt_screen_off end
+
+# ---------------------------------------------------------------------------
+#  Size and colour
+# ---------------------------------------------------------------------------
+
+#term_size [* | fd] -> [*, rows | cols]
+# The size of the terminal on fd (TIOCGWINSZ), or 0 0 when fd is not a
+# terminal.
+word term_size
+    8 alloc
+    with fd ws in
+        fd @ 21523 ws @ syscall.ioctl 0 == if
+            ws @ u16@ ws @ 2 + u16@
+        else
+            0 0
+        end
+        ws @ 8 free
+    end
+end
+
+#term_color? [* | fd] -> [* | flag]
+# Whether colour should be written to fd: it is a terminal, NO_COLOR is
+# not set to something (https://no-color.org) and TERM is not dumb.
+word term_color?
+    isatty not if 0 ret end
+    "NO_COLOR" getenv if nip 0 > if 0 ret end else 2drop end
+    "TERM" getenv if "dumb" streq not else 2drop 1 end
+end
+
+const SGR_RESET 0
+const SGR_BOLD 1
+const SGR_DIM 2
+const SGR_ITALIC 3
+const SGR_UNDERLINE 4
+const SGR_REVERSE 7
+const SGR_BLACK 30
+const SGR_RED 31
+const SGR_GREEN 32
+const SGR_YELLOW 33
+const SGR_BLUE 34
+const SGR_MAGENTA 35
+const SGR_CYAN 36
+const SGR_WHITE 37
+const SGR_DEFAULT 39
+
+#term_sgr [* | code] -> [*]
+# Writes the select-graphic-rendition sequence ESC [ code m: a colour
+# (SGR_RED, ...; add 10 for the background, 60 for the bright ones) or a
+# style (SGR_BOLD, ...; SGR_RESET for none).
+word term_sgr "\e[" write_buf puti "m" write_buf end
+
+#strbuf_append_sgr [*, sb | code] -> [* | sb]
+# Appends the sequence term_sgr writes.
+word strbuf_append_sgr
+    swap "\e[" strbuf_append swap strbuf_append_int 109 strbuf_append_char
+end
+
+#term_reset [*] -> [*]
+# Writes SGR_RESET: no colour, no style.
+word term_reset "\e[0m" write_buf end

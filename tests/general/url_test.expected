@@ -1,0 +1,21 @@
+|http|user:pw|example.com|8080|/a/b|x=1&y=2|top
+|https||example.com|443|||
+|HTTP||::1|9000|/x||
+|ftp||h|21|/p;q||
+||||-1|/rel/path|q=1|f
+||||-1|page.html||
+|mailto|||-1|joe@x.org||
+http://h:99999/
+  -> 0
+http://[::1/
+  -> 0
+|http||h|80|/p||
+http://h:8a/
+  -> 0
+|||cdn.example.com|-1|/lib.js||
+1|
+1|
+1|5
+0|
+1|1
+1|v%20w

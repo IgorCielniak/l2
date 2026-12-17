@@ -1,0 +1,10 @@
+2:[name][qty]
+2:[a, b][2]
+2:[say "hi"][multi
+line]
+2:[][]
+2:[last][]
+0
+3:[a][b][c]
+x,"say ""hi""","a,b",
+x,"say ""hi""","a,b",

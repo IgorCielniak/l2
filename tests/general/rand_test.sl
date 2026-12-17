@@ -5,9 +5,6 @@ import rand.sl
 # 54, xorshift64* sequences, unbiased ranges (histograms of fixed seeds),
 # shuffles, random bytes and the entropy seed.
 
-#sp [*] -> [*]
-word sp 32 putc end
-
 #histogram [*, rng, n, draws | lo] -> [*]
 # Draws `draws` values in lo .. lo+n-1 and prints how often each came up.
 word histogram
@@ -18,7 +15,7 @@ word histogram
                 dup @ 1 + !
             end
             0 while dup n @ < do
-                dup 0 > if sp end
+                dup 0 > if space end
                 counts @ over 8 * + @ puti
                 1 +
             end drop cr
@@ -31,7 +28,7 @@ end
 word show_cells
     with a n in
         0 while dup n @ < do
-            dup 0 > if sp end
+            dup 0 > if space end
             a @ over 8 * + @ puti
             1 +
         end drop cr
@@ -41,10 +38,10 @@ end
 word main
     RNG_SIZE alloc RNG_SIZE alloc with r q in
         r @ 42 54 pcg32_init drop
-        6 for r @ pcg32_next putu r@ 1 > if sp end end cr
+        6 for r @ pcg32_next putu r@ 1 > if space end end cr
 
         q @ 42 xs64_init drop
-        4 for q @ xs64_next putu r@ 1 > if sp end end cr
+        4 for q @ xs64_next putu r@ 1 > if space end end cr
         q @ 0 xs64_init xs64_next putu cr
         r @ 42 54 pcg32_init rng_next putu cr
 
@@ -53,7 +50,7 @@ word main
         r @ 7 1 pcg32_init 10 10000 0 histogram
 
         q @ 99 xs64_init drop
-        10 for q @ -5 5 rng_range puti r@ 1 > if sp end end cr
+        10 for q @ -5 5 rng_range puti r@ 1 > if space end end cr
         q @ 0 rng_below puti cr                       # any cell
         q @ 9223372036854775807 12346 + rng_below putu cr
         q @ 1 rng_below puti cr                       # always 0
@@ -80,7 +77,7 @@ word main
 
         32 alloc with b in
             q @ 5 xs64_init b @ 11 rng_bytes
-            0 while dup 11 < do dup 0 > if sp end b @ over + c@ puti 1 + end drop cr
+            0 while dup 11 < do dup 0 > if space end b @ over + c@ puti 1 + end drop cr
             b @ 11 + c@ puti cr                          # untouched
             b @ 32 free
         end

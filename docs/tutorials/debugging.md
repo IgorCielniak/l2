@@ -675,7 +675,7 @@ word prime?
     2 with n d in
         while d @ n @ < do
             n @ d @ divides? if 0 ret end
-            d @ 1 + d swap !
+            d 1 +!
         end
         1
     end

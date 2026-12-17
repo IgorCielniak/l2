@@ -48,13 +48,13 @@ macro assert-same
 
 #case [*, addr | len] -> [*, addr | len]
 # A file of tools/diagnostic_cases, as an absolute path.
-word case "tools/diagnostic_cases/" 2swap s+ root-path end
+word case "tools/diagnostic_cases/" 2swap str_cat root-path end
 
 #codes [*, addr | len] -> [* | sl]
 # The codes of the JSON diagnostics in the text (its lines starting with
 # a brace), in order.
 word codes
-    lines-of
+    lines
     with sl in
         strlist_new
         sl @ strlist_len for
@@ -80,7 +80,7 @@ end
 #records [*, addr | len] -> [* | rows]
 # The JSON diagnostics in the text, parsed (a dyn_arr of nodes).
 word records
-    lines-of
+    lines
     with sl in
         16 da_new
         sl @ strlist_len for
@@ -102,7 +102,7 @@ word messages
 end
 
 test "the lints are off by default"
-    "lints.sl" case " --no-artifact --no-cache" s+ both
+    "lints.sl" case " --no-artifact --no-cache" str_cat both
     py-err@ "warning[warning-" assert-not-contains
     err py-err@ assert-str=
 end
@@ -111,14 +111,14 @@ test-each "each lint reports" ( "warning-self-recursion" 1 ) ( "warning-unreacha
         ( "warning-idiom" 5 ) ( "warning-typed-effects" 1 ) ( "warning-exit-code" 2 )
         ( "warning-main-effect" 1 ) ( "warning-unused" 1 )
     with c cn n in
-        "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" s+ both
+        "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format json" str_cat both
         assert-same
         py-err@ codes c @ cn @ count-of n @ assert=
     end
 end
 
 test "one lint"
-    "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" s+ both
+    "lints.sl" case " --no-artifact --no-cache -W idiom --diagnostics-format json" str_cat both
     assert-same
     py-err@ codes
     with sl in
@@ -131,7 +131,7 @@ test "one lint"
 end
 
 test "--Werror"
-    "lints.sl" case " --no-artifact --no-cache -W unused --Werror" s+ both
+    "lints.sl" case " --no-artifact --no-cache -W unused --Werror" str_cat both
     assert-same
     py-code @ 1 assert=
     py-err@ "error[warning-unused]: 'never' is never used" assert-contains
@@ -156,13 +156,13 @@ test "lints across files"
 end
 
 test-each "text and SARIF reports" ( "text" ) ( "sarif" )
-    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format " s+ 2swap s+ both
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format " str_cat 2swap str_cat both
     assert-same
 end
 
 test "a SARIF log"
-    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" s+ both
-    py-err@ lines-of dup strlist_len 1 - strlist_get json_parse
+    "lints.sl" case " --no-artifact --no-cache --lint --diagnostics-format sarif" str_cat both
+    py-err@ lines dup strlist_len 1 - strlist_get json_parse
     with log in
         log @ "version" json_get json_str "2.1.0" assert-str=
         log @ "runs" json_get 0 json_at "results" json_get
@@ -179,7 +179,7 @@ test "a SARIF log"
 end
 
 test "did you mean, and a fix"
-    "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" s+ both
+    "did_you_mean.sl" case " --no-artifact --no-cache --diagnostics-format json" str_cat both
     assert-same
     py-err@ records 0 da_get
     dup "helps" json_get 0 json_at json_str "did you mean 'putc'?" assert-str=
@@ -197,7 +197,7 @@ word explain-codes
         src @ srcn @ "BEGIN GENERATED DIAGNOSTIC EXPLAIN" index_of
         src @ srcn @ "END GENERATED DIAGNOSTIC EXPLAIN" index_of
         with from to in
-            src @ from @ + to @ from @ - lines-of
+            src @ from @ + to @ from @ - lines
             with sl in
                 strlist_new
                 sl @ strlist_len for
@@ -223,10 +223,10 @@ test-each "--explain" ( 0 ) ( 1 ) ( 2 ) ( 3 )
             dup 4 % shard @ == if
                 sl @ swap strlist_get
                 with c cn in
-                    "--explain " c @ cn @ s+ both
+                    "--explain " c @ cn @ str_cat both
                     assert-same
                     py-code @ 0 assert=
-                    py-out@ c @ cn @ "\n" s+ starts_with? assert-true
+                    py-out@ c @ cn @ "\n" str_cat starts_with? assert-true
                 end
             else drop end
         end
@@ -244,7 +244,7 @@ test-each "--error-limit" ( "1" 1 ) ( "2" 2 )
     "errors.sl" "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n"
     write-scratch
     with limit limitn n p pn in
-        p @ pn @ " --no-artifact --no-cache --error-limit " s+ limit @ limitn @ s+ both
+        p @ pn @ " --no-artifact --no-cache --error-limit " str_cat limit @ limitn @ str_cat both
         assert-same
         py-err@ "error[parser-nested-definition]" count_of n @ assert=
     end

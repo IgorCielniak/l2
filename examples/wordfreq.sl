@@ -40,7 +40,7 @@ word count_word
         counts @ over da_get 1 +            # id count+1
         counts @ swap rot da_set
     end
-    total total @ 1 + !
+    total 1 +!
     word_len 0 !
 end
 
@@ -56,7 +56,7 @@ end
 word add_byte
     word_len @ MAX_WORD < if
         char_lower word_buf word_len @ + swap c!
-        word_len word_len @ 1 + !
+        word_len 1 +!
     else
         drop
     end

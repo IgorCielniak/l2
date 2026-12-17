@@ -6,16 +6,13 @@ import rand.sl
 # iteration after inserting in random order, deleting half, the searches
 # (lower, upper, floor, first, last), a custom (descending) order, clear.
 
-#sp [*] -> [*]
-word sp 32 putc end
-
 #show_pair [*, key | value] -> [*]
-word show_pair swap puti '=' putc puti sp end
+word show_pair swap puti '=' putc puti space end
 
 #show_node [* | node] -> [*]
 # "key=value", or "none" for 0.
 word show_node
-    dup 0 == if drop "none" write_buf else dup sm_node_key puti '=' putc sm_node_value puti end sp
+    dup 0 == if drop "none" write_buf else dup sm_node_key puti '=' putc sm_node_value puti end space
 end
 
 #check_order [*, prev, ok, key | value] -> [*, prev | ok]
@@ -39,8 +36,8 @@ word main
     dup sm_len puti cr                          # 0
     30 300 sm_set 10 100 sm_set 20 200 sm_set -5 -50 sm_set
     dup &show_pair sm_each cr                     # -5=-50 10=100 20=200 30=300
-    20 sm_get swap puti sp puti cr                # 200 1
-    25 sm_get swap puti sp puti cr                # 0 0
+    20 sm_get swap puti space puti cr             # 200 1
+    25 sm_get swap puti space puti cr             # 0 0
     10 sm_has? puti 11 sm_has? puti cr              # 10
     20 222 sm_set 20 sm_get drop puti cr          # 222
     dup sm_len puti cr                          # 4
@@ -52,7 +49,7 @@ word main
     dup 10 sm_floor show_node dup 29 sm_floor show_node dup -6 sm_floor show_node cr  # 10=100 10=100 none
     dup sm_first sm_node_next dup 999 sm_node_value! drop
     10 sm_get drop puti cr                        # 999
-    sm_clear dup sm_len puti sp dup sm_first show_node dup sm_last show_node cr   # 0 none none
+    sm_clear dup sm_len puti space dup sm_first show_node dup sm_last show_node cr   # 0 none none
 
     # 2000 keys (0, 3, 6, .. 5997) in a random order
     RNG_SIZE alloc 12 xs64_init with r in
@@ -67,17 +64,17 @@ word main
         r @ RNG_SIZE free
     end
     dup sm_len puti cr                          # 2000
-    -1 1 2 pick &check_order sm_each puti sp drop cr   # 1: strictly ascending
+    -1 1 2 pick &check_order sm_each puti space drop cr   # 1: strictly ascending
     0 over &sum_kv sm_each puti cr                # 3 * (0 + 3 + .. + 5997) = 17991000
     # delete the even keys
     0 while dup 6000 < do swap over sm_remove drop swap 6 + end drop
     dup sm_len puti cr                          # 1000
-    -1 1 2 pick &check_order sm_each puti sp drop cr   # 1
-    dup 3000 sm_has? puti sp dup 3003 sm_has? puti cr    # 0 1
+    -1 1 2 pick &check_order sm_each puti space drop cr   # 1
+    dup 3000 sm_has? puti space dup 3003 sm_has? puti cr    # 0 1
     dup 3000 sm_lower show_node dup 3000 sm_floor show_node dup 3003 sm_upper show_node cr   # 3003=6006 2997=5994 3009=6018
     dup sm_first show_node dup sm_last show_node cr    # 3=6 5997=11994
     # walk the nodes from 5900 on
-    dup 5900 sm_lower while dup 0 != do dup sm_node_key puti sp sm_node_next end drop cr
+    dup 5900 sm_lower while dup 0 != do dup sm_node_key puti space sm_node_next end drop cr
     sm_free
 
     # descending order

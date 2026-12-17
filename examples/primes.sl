@@ -99,8 +99,8 @@ word count_slice
     dup @ swap 8 + @ 0
     with n hi count in
         while n @ hi @ < do
-            n @ prime? if count count @ 1 + ! end
-            n n @ 1 + !
+            n @ prime? if count 1 +! end
+            n 1 +!
         end
         total count @ atomic_add drop
         count @

@@ -70,7 +70,7 @@ word fsm-class
                 i i @ 3 + !
             else
                 set @ swap 1 map-set drop
-                i i @ 1 + !
+                i 1 +!
             end
         end
         set @
@@ -270,7 +270,7 @@ word fsm-run
             table @ state @ 256 * + s @ c@ + c@
             dup 255 == if drop -1 state swap ! break end
             state swap !
-            s s @ 1 + !
+            s 1 +!
         end
         state @
     end

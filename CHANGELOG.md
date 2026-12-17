@@ -57,6 +57,13 @@ numbers: a build is the commit it comes from, which both compilers print with
   `regex.sl` has `regex_escape`, `regex_split` and `regex_find_all`;
   `hash.sl` Adler-32; `term.sl` `term_size`, `term_color?` and the SGR
   colours.  test.sl's diffs and colour check are diff.sl's and term.sl's.
+- The examples, tests and tools use the stdlib's words for what they wrote
+  by hand: `+!`, `space`, `shell_quote`, `memcpy`; tools/l2test.sl's own
+  string, glob, sort and file helpers are gone (str.sl's, fs.sl's,
+  threads.sl's `cpu_count`). The tutorials count with `+!`.
+- l2s: compile-time code may hand a local's address to an `:asm` word
+  (`+!`, `c@`, `c!`, `u32@`, ...) and do arithmetic on it, as in l2c (it
+  stopped with a memory fault, or a type error for `+`).
 - An else-if chain before an `upto`, `range` or `foreach` block at the same
   level compiles: arr.sl registers its block words with
   `ct-parser-register-block-opener`, which l2c and l2s now honour as the

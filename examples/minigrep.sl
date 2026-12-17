@@ -23,6 +23,7 @@ import stdlib.sl
 import regex.sl
 import argparse.sl
 import fs.sl
+import process.sl
 import strbuf.sl
 import str.sl
 import fmt.sl
@@ -76,7 +77,7 @@ word grep_text
             2dup 10 index_of_byte dup 0 < if drop dup end
             nip                                  # line_addr line_len
             2dup selected? if
-                count count @ 1 + !
+                count 1 +!
                 opt_count @ not if
                     name @ nlen @ lineno @ prefix
                     opt_only @ opt_invert @ not and if
@@ -87,7 +88,7 @@ word grep_text
                 end
             end
             nip start @ + 1 + start swap !
-            lineno lineno @ 1 + !
+            lineno 1 +!
         end
         opt_count @ if
             show_name @ if name @ nlen @ write_buf ':' putc end
@@ -175,26 +176,14 @@ end
 
 # ── The demo ──────────────────────────────────────────────────
 
-#plain? [*, addr | len] -> [* | flag]
-# Whether the argument needs no quotes in a shell: letters, digits, '-'.
-word plain?
-    1 -rot for                                   # flag addr
-        dup c@ dup is_alnum? swap '-' == or rot and swap 1 +
-    end drop
-end
-
 #demo [* | cmd] -> [*]
 # Runs one sample command line: a list (a count, then C strings).
 word demo
     "$ minigrep" write_buf
     dup @ for
         dup over @ r@ - 1 + 8 * + @          # the next argument
-        dup strlen
-        2dup plain? if
-            32 putc write_buf
-        else
-            " '" write_buf write_buf "'" write_buf
-        end
+        dup strlen shell_quote
+        space 2dup write_buf str_free
     end
     cr
     dup 8 + over @ minigrep

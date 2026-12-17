@@ -29759,7 +29759,14 @@ word asm-run
                                 k @ 7 == if
                                     sp @ 0 !
                                 else
-                                    sp @ 0x4c32 48 shl k @ 32 shl bor v @ l2s-base @ - 3 shr bor !
+                                    # (a local's or a cell's address as the
+                                    # address of its value, as l2c's: the
+                                    # word reads and writes the cell)
+                                    k @ 6 == if
+                                        sp @ v @ 8 + !
+                                    else
+                                        sp @ 0x4c32 48 shl k @ 32 shl bor v @ l2s-base @ - 3 shr bor !
+                                    end
                                 end
                             end
                         end
@@ -39909,6 +39916,14 @@ word cpop-cells
                 while k @ 2 <= k @ d @ <= and do
                     ct-sp @ k @ 16 * - @
                     with kd in
+                        # (a local's or a cell's address as the address of
+                        # its value, an integer, as l2c's)
+                        kd @ 6 == if
+                            ct-sp @ k @ 16 * -
+                            dup 8 + dup @ 8 + !
+                            0 !
+                            kd 0 !
+                        end
                         kd @ 1 == if k 3 ! else
                             kd @ 0 != if
                                 ct-tb-n @ d @ 2 min

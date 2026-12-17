@@ -549,7 +549,9 @@ end
 
 Note the order in `total total @ n @ + !`: `!` takes the address first and the value
 on top, `[*, addr | value] -> [*]`. So the address is pushed before the new value is
-computed. Each call of a word gets its own locals, so recursion works.
+computed. Adding to a cell is common enough to have its own word, `+!`
+(`[*, addr | n] -> [*]`): `total n @ +!` does the same, and `count 1 +!` counts.
+Each call of a word gets its own locals, so recursion works.
 
 Locals are valid only inside their block, and the names must be plain identifiers
 (letters, digits and `_`): `in-word` is not a valid local name, `in_word` is.
@@ -822,7 +824,7 @@ sized_global scratch 16
 
 #bump [*] -> [*]
 word bump
-  calls @ 1 + calls swap !
+  calls 1 +!
 end
 
 word main
@@ -978,12 +980,12 @@ word main
   0 0 0 0 with lines words bytes inword in
     begin
       getc dup -1 == if drop break end
-      bytes bytes @ 1 + !
-      dup '\n' == if lines lines @ 1 + ! end
+      bytes 1 +!
+      dup '\n' == if lines 1 +! end
       is_space? if
         inword 0 !
       else
-        inword @ not if words words @ 1 + ! end
+        inword @ not if words 1 +! end
         inword 1 !
       end
     again
@@ -1231,14 +1233,14 @@ word word-stats
     while i @ n @ < do
       # skip the spaces before a word
       while i @ n @ < if text @ i @ + c@ is_space? else 0 end do
-        i i @ 1 + !
+        i 1 +!
       end
       i @ n @ < if
         start i @ !
         while i @ n @ < if text @ i @ + c@ is_space? not else 0 end do
-          i i @ 1 + !
+          i 1 +!
         end
-        count count @ 1 + !
+        count 1 +!
         i @ start @ -                    # this word's length
         longest @ max longest swap !
       end

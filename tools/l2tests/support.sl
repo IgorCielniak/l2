@@ -43,15 +43,6 @@ global __sup_scratch
 global __sup_scratchn
 global __sup_scratch_pid
 
-#s+ [*, a, a_len, b | b_len] -> [*, addr | len]
-# A new string: a then b.
-word s+
-    with a an b bn in
-        an @ bn @ + 16 + strbuf_new
-        a @ an @ strbuf_append b @ bn @ strbuf_append strbuf_detach
-    end
-end
-
 #int>s [* | n] -> [*, addr | len]
 # The number in decimal (a new string).
 word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
@@ -76,8 +67,8 @@ word root-path root 2swap path_join end
 word scratch
     __sup_scratch_pid @ getpid != if
         "build/l2tests/scratch/" root-path
-        __sup_runner @ dup 0 == if drop getpid end int>s s+
-        "/" s+ getpid int>s s+
+        __sup_runner @ dup 0 == if drop getpid end int>s str_cat
+        "/" str_cat getpid int>s str_cat
         2dup mkdir_p drop
         __sup_scratchn swap ! __sup_scratch swap !
         getpid __sup_scratch_pid swap !
@@ -133,7 +124,7 @@ word __sup_command
         dn @ if "-C" cmd_arg d @ dn @ cmd_arg end
         "NO_COLOR=1" cmd_arg
         "L2_KEYSTONE_PATH" getenv nip nip not if
-            keystone dup if "L2_KEYSTONE_PATH=" 2swap s+ cmd_arg else 2drop end
+            keystone dup if "L2_KEYSTONE_PATH=" 2swap str_cat cmd_arg else 2drop end
         end
         p @ pn @ cmd_arg
     end
@@ -213,16 +204,7 @@ word err __sup_err @ __sup_errn @ end
 
 #out+err [*] -> [*, addr | len]
 # The last run's stdout and stderr, one after the other (a new string).
-word out+err out err s+ end
-
-#lines-of [*, addr | len] -> [* | sl]
-# The text's lines without their newlines (a strlist; a final newline
-# ends the last line, it does not start an empty one).
-word lines-of
-    dup 0 > if 2dup + 1 - c@ 10 == if 1 - end end
-    dup 0 == if 2drop strlist_new ret end
-    10 split_char
-end
+word out+err out err str_cat end
 
 #main [*] -> [* | status]
 # Runs the tests, then removes the runner's scratch directories.
@@ -230,6 +212,6 @@ word main
     getpid __sup_runner swap !
     run-tests
     "rm" cmd_new "-rf" cmd_arg
-    "build/l2tests/scratch/" root-path getpid int>s s+ cmd_arg
+    "build/l2tests/scratch/" root-path getpid int>s str_cat cmd_arg
     dup cmd_run drop cmd_free
 end

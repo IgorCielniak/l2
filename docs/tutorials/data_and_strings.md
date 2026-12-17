@@ -137,7 +137,7 @@ word main
   0 with list i in
     while i @ list @ strlist_len < do
       list @ i @ strlist_get puts
-      i i @ 1 + !
+      i 1 +!
     end
     list @ "+" join 2dup puts str_free     # a new heap string
     list @ strlist_free
@@ -409,7 +409,7 @@ word print-all
   0 with a i in
     while i @ a @ da_len < do
       a @ i @ da_get puti " " write_buf
-      i i @ 1 + !
+      i 1 +!
     end
   end
   cr
@@ -726,7 +726,7 @@ word show-target
     while i @ sources @ json_len < do
       " " write_buf
       sources @ i @ json_at json_str write_buf
-      i i @ 1 + !
+      i 1 +!
     end
   end
   cr
@@ -742,7 +742,7 @@ word main
   0 with targets i in
     while i @ targets @ json_len < do
       targets @ i @ json_at show-target
-      i i @ 1 + !
+      i 1 +!
     end
   end
   json_free
@@ -1041,7 +1041,7 @@ word rank
     while i @ counts @ da_len < do
       1 20 shl  counts @ i @ da_get -  16 shl  i @ +
       keys @ swap da_push keys swap !
-      i i @ 1 + !
+      i 1 +!
     end
     keys @ da_sort
   end
@@ -1192,7 +1192,7 @@ word load
   1 with st lines i in                              # line 0 is the header
     while i @ lines @ strlist_len < do
       st @ i @ 1 + lines @ i @ strlist_get add-line
-      i i @ 1 + !
+      i 1 +!
     end
     lines @ strlist_free
   end
@@ -1209,7 +1209,7 @@ word print-table
         r @ Region.orders@ r @ Region.units@ r @ Region.revenue@
         "%-8s%7d%7d%9d\n" printf
       end
-      i i @ 1 + !
+      i 1 +!
     end
   end
 end
@@ -1227,7 +1227,7 @@ word to-json
         "revenue" r @ Region.revenue@ json_new_int json_set
         list @ swap json_push drop
       end
-      i i @ 1 + !
+      i 1 +!
     end
     json_new_object "regions" list @ json_set
   end

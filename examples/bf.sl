@@ -76,7 +76,7 @@ word compile
                 end                                 # i kind d next
                 -rot ops @ n @ 2swap op!            # i next
                 nip 1 -
-                n n @ 1 + !
+                n 1 +!
             else dup '[' == if
                 drop
                 # [-] and [+] become CLEAR
@@ -91,7 +91,7 @@ word compile
                     open @ n @ da_push open swap !
                     ops @ n @ OP_JZ 0 op!           # its target comes with ]
                 end
-                n n @ 1 + !
+                n 1 +!
             else dup ']' == if
                 drop
                 open @ da_len 0 == if "unmatched ']'" die end
@@ -99,11 +99,11 @@ word compile
                 ops @ n @ OP_JNZ 3 pick op!
                 ops @ over OP_JZ n @ op!
                 drop
-                n n @ 1 + !
+                n 1 +!
             else
                 '.' == if OP_OUT else OP_IN end
                 ops @ n @ rot 0 op!
-                n n @ 1 + !
+                n 1 +!
             end
             1 +
         end drop
@@ -120,7 +120,7 @@ word run
     TAPE_SIZE alloc 0 0 0
     with ops count tape ptr pc steps in
         while pc @ count @ < do
-            steps steps @ 1 + !
+            steps 1 +!
             ops @ pc @ op@ swap
             match
                 [OP_ADD] => tape @ ptr @ + dup c@ rot + 255 band c!
@@ -131,7 +131,7 @@ word run
                 [OP_JZ] => tape @ ptr @ + c@ 0 == if pc swap ! else drop end
                 [OP_JNZ] => tape @ ptr @ + c@ 0 != if pc swap ! else drop end
             end
-            pc pc @ 1 + !
+            pc 1 +!
         end
         tape @ TAPE_SIZE free
         steps @

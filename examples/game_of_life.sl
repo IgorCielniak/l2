@@ -116,18 +116,6 @@ word evolve
     end
 end
 
-#copy_qwords [*, dst, src | count] -> [*]
-word copy_qwords
-    while dup 0 > do
-        over @
-        3 pick swap !
-        swap 8 + swap
-        rot 8 + -rot
-        1 -
-    end
-    drop 2drop
-end
-
 #clear_board [* | grid] -> [*]
 word clear_board
     0
@@ -202,7 +190,7 @@ word main
         over print_board
         frame_sleep
         step
-        over over CELLS copy_qwords
+        over over CELLS cells memcpy 2drop
     end
 
     term_leave

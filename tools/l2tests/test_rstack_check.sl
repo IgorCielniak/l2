@@ -18,9 +18,9 @@ end
 # order.
 word rstack-warnings
     with w wn s sn in
-        w @ wn @ compiler s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" s+ cmd_arg
+        w @ wn @ compiler s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
         "--check-rstack --no-cache" args run
-        out+err lines-of
+        out+err lines
         with sl in
             strlist_new
             sl @ strlist_len for
@@ -44,7 +44,7 @@ word modules
                     dl @ dl_len for
                         dl @ dl @ dl_len r@ - dl_name
                         2dup ".sl" ends_with? if
-                            dir @ dirn @ "/" s+ 2swap s+ sl @ -rot strlist_push sl swap !
+                            dir @ dirn @ "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
                         else 2drop end
                     end
                 end
@@ -59,7 +59,7 @@ end
 word show
     with sl in
         "" sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get s+ "\n" s+
+            sl @ sl @ strlist_len r@ - strlist_get str_cat "\n" str_cat
         end
     end
 end
@@ -76,11 +76,11 @@ test-each "stdlib and libs are clean" ( "python" 0 ) ( "python" 1 ) ( "python" 2
             dup w @ wn @ "python" streq if 8 else 2 end % shard @ == if
                 sl @ swap strlist_get
                 with m mn in
-                    m @ mn @ path_dir path_base "_" s+ m @ mn @ path_stem s+ ".sl" s+
-                    "import stdlib.sl\nimport " m @ mn @ s+ "\nword main 0 end\n" s+ write-scratch
+                    m @ mn @ path_dir path_base "_" str_cat m @ mn @ path_stem str_cat ".sl" str_cat
+                    "import stdlib.sl\nimport " m @ mn @ str_cat "\nword main 0 end\n" str_cat write-scratch
                     w @ wn @ 2swap rstack-warnings show
                     # a module with warnings is named before them
-                    dup if m @ mn @ ":\n" s+ 2swap s+ end
+                    dup if m @ mn @ ":\n" str_cat 2swap str_cat end
                     "" assert-str=
                 end
             else drop end

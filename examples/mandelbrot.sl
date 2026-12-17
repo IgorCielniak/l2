@@ -42,7 +42,7 @@ word escape_time
             zr @ dup f* zi @ dup f* f- cr @ f+
             2.0 zr @ f* zi @ f* ci @ f+
             zi swap ! zr swap !
-            n n @ 1 + !
+            n 1 +!
         end
         n @
     end
@@ -85,7 +85,7 @@ word main
             0 while dup WIDTH < do                   # row ci col
                 RE_MIN RE_MAX 2 pick WIDTH lerp      # row ci col cr
                 2 pick escape_time                   # row ci col n
-                dup MAX_ITER >= if inside inside @ 1 + ! end
+                dup MAX_ITER >= if inside 1 +! end
                 out @ swap shade bw_char drop
                 1 +
             end 2drop

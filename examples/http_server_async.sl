@@ -150,7 +150,7 @@ end
 #handle_request [* | conn] -> [*]
 # Answers a request whose request line was read.
 word handle_request
-    served served @ 1 + !
+    served 1 +!
     dup conn_req http_method write_buf " " write_buf
     dup conn_req http_path puts
     dup conn_req http_method
@@ -166,7 +166,7 @@ end
 #client_task [* | fd] -> [*]
 # Serves one connection: reads its request, answers it, closes it.
 word client_task
-    open_conns open_conns @ 1 + !
+    open_conns 1 +!
     24 alloc dup rot !                      # conn, with conn_fd set
     REQ_CAP http_request_new over 8 + swap !
     dup conn_req over conn_fd http_read_async if

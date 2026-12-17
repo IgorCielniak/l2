@@ -32,7 +32,7 @@ end
 # The records of the JSONL stream NAME in the scratch directory, each
 # parsed (a dyn_arr of JSON nodes; a line that does not parse is a 0).
 word rows
-    read-scratch lines-of
+    read-scratch lines
     with sl in
         16 da_new
         sl @ strlist_len for
@@ -134,12 +134,12 @@ word main 0 end
         # compact, with sorted keys: Python's json.dumps(sort_keys=True,
         # separators=(",", ":"))
         rs @ 0 da_get dup sorted? assert-true
-        json>s "events.jsonl" read-scratch lines-of 0 strlist_get assert-str=
+        json>s "events.jsonl" read-scratch lines 0 strlist_get assert-str=
     end
 end
 
 test "a value the stream cannot write fails the compile"
-    "import stdlib.sl\nword setup " cycle-event s+ " end\ncompile-time setup\nword main 0 end\n" s+
+    "import stdlib.sl\nword setup " cycle-event str_cat " end\ncompile-time setup\nword main 0 end\n" str_cat
     prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
     code 0 assert!=
     err "event-stream-output-failed" assert-contains
@@ -150,12 +150,12 @@ test "a resumed stream failure continues and bypasses the stream"
 word fixer drop ct-recovery-resume drop end
 word setup
   \"compiler.error.event_stream_error\" \"fixer\" nil ct-event-subscribe drop
-  " cycle-event s+ "
+  " cycle-event str_cat "
   \"after.row\" nil ct-event-emit drop
 end
 compile-time setup
 word main 0 end
-" s+ prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
+" str_cat prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
     code 0 assert=
     "e.jsonl" rows names
     dup "after.row" has? assert-true

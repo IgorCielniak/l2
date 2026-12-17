@@ -145,7 +145,7 @@ word count-lines
     dup 4096 br_new
     0 with fd br n in
         while br @ br_line do
-            2drop n @ 1 + n swap !
+            2drop n 1 +!
         end
         2drop
         br @ br_free
@@ -305,7 +305,7 @@ word main
     0 4096 br_new                       # a reader on stdin
     0 with br n in
         while br @ br_line do           # addr len 1, or 0 0 0 at the end
-            n @ 1 + n swap !
+            n 1 +!
             n @ puti ": " write_buf puts
         end
         2drop
@@ -1232,9 +1232,9 @@ word scan
     0 0 with fd na nl lineno count in
         fd @ 65536 br_new
         while dup br_line do
-            lineno @ 1 + lineno swap !
+            lineno 1 +!
             2dup match? if
-                count @ 1 + count swap !
+                count 1 +!
                 opt-c @ not if
                     out @
                     show-names @ if na @ nl @ bw_write ":" bw_write end

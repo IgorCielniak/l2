@@ -16278,6 +16278,8 @@ typedef struct {
 enum { SC_REGS = 10, SC_VALS = 64, SC_HELD = 64, SC_NO_CELL = INT32_MIN };
 static const char *const sc_regs[SC_REGS] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"};
 static const char *const sc_bytes[SC_REGS] = {"al", "bl", "cl", "dl", "sil", "dil", "r8b", "r9b", "r10b", "r11b"};
+static const char *const sc_dwords[SC_REGS] = {"eax", "ebx", "ecx", "edx", "esi", "edi", "r8d", "r9d", "r10d", "r11d"};
+static const char *const sc_words[SC_REGS] = {"ax", "bx", "cx", "dx", "si", "di", "r8w", "r9w", "r10w", "r11w"};
 enum { SC_RAX = 0, SC_RDX = 3 };
 /* At a loop head the top cell of the stack is in r10, and a for loop's
  * counter in r9 (registers the cache hands out last). */
@@ -16291,7 +16293,9 @@ typedef enum {
     SCO_DUP, SCO_DROP, SCO_SWAP, SCO_OVER, SCO_ROT, SCO_NROT, SCO_NIP, SCO_TUCK, SCO_2DUP, SCO_2DROP, SCO_2SWAP,
     SCO_2OVER, SCO_ADD, SCO_SUB, SCO_IMUL, SCO_AND, SCO_OR, SCO_XOR, SCO_SHL, SCO_SHR, SCO_SAR,
     SCO_E, SCO_NE, SCO_L, SCO_G, SCO_LE, SCO_GE, SCO_NOT, SCO_DIV, SCO_MOD, SCO_NEG, SCO_BNOT, SCO_INC, SCO_DEC,
-    SCO_FETCH, SCO_STORE, SCO_CFETCH, SCO_CSTORE, SCO_RFETCH, SCO_TOR, SCO_FROMR, SCO_RDROP, SCO_PICK
+    SCO_FETCH, SCO_STORE, SCO_CFETCH, SCO_CSTORE, SCO_RFETCH, SCO_TOR, SCO_FROMR, SCO_RDROP, SCO_PICK,
+    SCO_ADDSTORE, SCO_U16FETCH, SCO_U32FETCH, SCO_I32FETCH, SCO_I16FETCH, SCO_I8FETCH,
+    SCO_U16STORE, SCO_U32STORE, SCO_CELLFETCH, SCO_CELLSTORE
 } ScOp;
 
 #define SC_POP_TOP "mov rax, [r12]\nadd r12, 8\n"
@@ -16347,6 +16351,16 @@ static const struct { const char *key; ScOp op; } sc_bodies[] = {
     {"mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax", SCO_FROMR},
     {"add r13, 8", SCO_RDROP},
     {"mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax", SCO_PICK},
+    {"mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax", SCO_ADDSTORE},
+    {"mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax", SCO_U16FETCH},
+    {"mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax", SCO_U32FETCH},
+    {"mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax", SCO_I32FETCH},
+    {"mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax", SCO_I16FETCH},
+    {"mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax", SCO_I8FETCH},
+    {"mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax", SCO_U16STORE},
+    {"mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax", SCO_U32STORE},
+    {"mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax", SCO_CELLFETCH},
+    {"mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax", SCO_CELLSTORE},
 };
 
 /* Pop the operands, push the results (bottom first, by operand index: 0 is
@@ -16850,6 +16864,19 @@ static void sc_divide_by_constant(StackCache *sc, ScOp op, SVal a, int64_t d) {
 
 static void sc_word_emit(StackCache *sc, ScOp op) {
     char buf[48], cell[48];
+    if (op == SCO_CELLFETCH || op == SCO_CELLSTORE) {
+        /* cell@ as `3 shl + @`, cell! as `-rot 3 shl + swap !` */
+        if (op == SCO_CELLSTORE) sc_word_emit(sc, SCO_NROT);
+        sc_push(sc, sv_k(3));
+        sc->nheld = 0;
+        sc_word_emit(sc, SCO_SHL);
+        sc->nheld = 0;
+        sc_word_emit(sc, SCO_ADD);
+        sc->nheld = 0;
+        if (op == SCO_CELLSTORE) sc_word_emit(sc, SCO_SWAP);
+        sc_word_emit(sc, op == SCO_CELLFETCH ? SCO_FETCH : SCO_STORE);
+        return;
+    }
     if (op == SCO_PICK) {
         /* A copy of the value n cells down: a cached one's, or its cell. */
         int64_t depth = sc_pop(sc).v;
@@ -17023,7 +17050,8 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             sc_push(sc, sv_r(dest));
             return;
         }
-        case SCO_FETCH: case SCO_CFETCH: {
+        case SCO_FETCH: case SCO_CFETCH: case SCO_U16FETCH: case SCO_U32FETCH: case SCO_I32FETCH:
+        case SCO_I16FETCH: case SCO_I8FETCH: {
             SVal a = sc_pop(sc);
             int dest;
             char addr[48];
@@ -17044,12 +17072,16 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
                 snprintf(addr, sizeof addr, "[%s]", sc_regs[dest]);
             }
             if (op == SCO_FETCH) sc_emit(sc, "    mov %s, %s", sc_regs[dest], addr);
-            else sc_emit(sc, "    movzx %s, byte %s", sc_regs[dest], addr);
+            else if (op == SCO_CFETCH) sc_emit(sc, "    movzx %s, byte %s", sc_regs[dest], addr);
+            else if (op == SCO_U16FETCH) sc_emit(sc, "    movzx %s, word %s", sc_regs[dest], addr);
+            else if (op == SCO_U32FETCH) sc_emit(sc, "    mov %s, dword %s", sc_dwords[dest], addr);
+            else if (op == SCO_I32FETCH) sc_emit(sc, "    movsxd %s, dword %s", sc_regs[dest], addr);
+            else sc_emit(sc, "    movsx %s, %s %s", sc_regs[dest], op == SCO_I16FETCH ? "word" : "byte", addr);
             if (op == SCO_FETCH && a.kind == SV_F) sc->frames[dest] = a.v;
             sc_push(sc, sv_r(dest));
             return;
         }
-        case SCO_STORE: case SCO_CSTORE: {
+        case SCO_STORE: case SCO_CSTORE: case SCO_U16STORE: case SCO_U32STORE: {
             SVal value = sc_pop(sc), addr = sc_pop(sc);
             char target[48];
             if (addr.kind == SV_F) snprintf(target, sizeof target, "[rbp - %lld]", (long long)addr.v);
@@ -17059,14 +17091,33 @@ static void sc_word_emit(StackCache *sc, ScOp op) {
             for (int r = 0; r < SC_REGS; r++) {
                 if (addr.kind != SV_F || sc->frames[r] == addr.v) sc->frames[r] = 0;
             }
-            if (value.kind == SV_K && (op == SCO_CSTORE || sc_imm32(value.v))) {
+            if (value.kind == SV_K && (op != SCO_STORE || sc_imm32(value.v))) {
                 if (op == SCO_STORE) sc_emit(sc, "    mov qword %s, %lld", target, (long long)value.v);
-                else sc_emit(sc, "    mov byte %s, %llu", target, (unsigned long long)((uint64_t)value.v & 255));
+                else if (op == SCO_CSTORE) sc_emit(sc, "    mov byte %s, %llu", target, (unsigned long long)((uint64_t)value.v & 255));
+                else if (op == SCO_U16STORE) sc_emit(sc, "    mov word %s, %llu", target, (unsigned long long)((uint64_t)value.v & 0xffff));
+                else sc_emit(sc, "    mov dword %s, %llu", target, (unsigned long long)((uint64_t)value.v & 0xffffffff));
                 return;
             }
             int reg = sc_load(sc, value);
-            sc_emit(sc, "    mov %s, %s", target, op == SCO_STORE ? sc_regs[reg] : sc_bytes[reg]);
+            sc_emit(sc, "    mov %s, %s", target, op == SCO_STORE ? sc_regs[reg] : op == SCO_CSTORE ? sc_bytes[reg]
+                    : op == SCO_U16STORE ? sc_words[reg] : sc_dwords[reg]);
             if (op == SCO_STORE && addr.kind == SV_F) sc->frames[reg] = addr.v;
+            return;
+        }
+        case SCO_ADDSTORE: {
+            /* +!: an add to the cell in place */
+            SVal value = sc_pop(sc), addr = sc_pop(sc);
+            char target[48];
+            if (addr.kind == SV_F) snprintf(target, sizeof target, "[rbp - %lld]", (long long)addr.v);
+            else snprintf(target, sizeof target, "[%s]", sc_regs[sc_load(sc, addr)]);
+            for (int r = 0; r < SC_REGS; r++) {
+                if (addr.kind != SV_F || sc->frames[r] == addr.v) sc->frames[r] = 0;
+            }
+            if (value.kind == SV_K && sc_imm32(value.v)) {
+                sc_emit(sc, "    add qword %s, %lld", target, (long long)value.v);
+                return;
+            }
+            sc_emit(sc, "    add %s, %s", target, sc_regs[sc_load(sc, value)]);
             return;
         }
         case SCO_RFETCH: case SCO_FROMR: {
@@ -19441,6 +19492,18 @@ static void ir_word(IrBuilder *b, Word *word) {
                 return;
             }
             ir_insn(b, op == SCO_STORE ? IRK_STORE : IRK_STOREB, addr, value, 0);
+            return;
+        }
+        case SCO_ADDSTORE: {
+            int value = ir_pop_value(b), addr = ir_pop(b);
+            if (IR_IS_LOCAL(addr)) {
+                int k = -2 - addr;
+                int v = b->st.locals.data[k];
+                b->st.locals.data[k] = ir_binary(b, IRK_ADD, v >= 0 ? v : ir_const(b, 0), value);
+                return;
+            }
+            int old = ir_insn(b, IRK_LOAD, addr, -1, 0);
+            ir_insn(b, IRK_STORE, addr, ir_binary(b, IRK_ADD, old, value), 0);
             return;
         }
         case SCO_RFETCH: case SCO_FROMR: case SCO_RDROP: {

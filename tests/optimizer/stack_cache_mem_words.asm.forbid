@@ -1,0 +1,6 @@
+# the words' own code, through the data stack
+re:add \[rdx\], rax
+re:mov rax, \[rdx \+ rax \* 8\]
+re:mov \[rdx \+ rcx \* 8\], rax
+re:mov \[rdx\], (ax|eax)$
+re:(movzx|mov|movsxd|movsx) (eax|rax), (word|dword|byte) \[rax\]

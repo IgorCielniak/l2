@@ -57,6 +57,15 @@ numbers: a build is the commit it comes from, which both compilers print with
   `regex.sl` has `regex_escape`, `regex_split` and `regex_find_all`;
   `hash.sl` Adler-32; `term.sl` `term_size`, `term_color?` and the SGR
   colours.  test.sl's diffs and colour check are diff.sl's and term.sl's.
+- `+!`, the sized loads and stores (`u16@`, `u32@`, `i32@`, `i16@`, `i8@`,
+  `u16!`, `u32!`), `cell@` and `cell!` compile to register code at -O1 and
+  -O2 in l2c, l2s and the Python compiler, as `@` and `!` do (they went
+  through the data stack): `i 1 +!` on a local is
+  `add qword [rbp - 8], 1`. At -O3 the IR takes `+!` as a load, an add
+  and a store, so a local's count stays in a register.
+- tools/l2test: a test whose assembly lacks a `.asm.require` pattern, or
+  has a `.asm.forbid` one, fails with the patterns listed (the case's
+  process stopped with no result).
 - l2s is written with more of the stdlib: float literals are read by
   float.sl's `str>float` (its own big-integer reader is gone), event
   patterns matched by str.sl's `glob_match?`, and `starts_with?`,

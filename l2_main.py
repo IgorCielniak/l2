@@ -15841,6 +15841,16 @@ _STACK_CACHE_OPS: Dict[str, str] = {
     "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax": "r>",
     "add r13, 8": "rdrop",
     "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax": "pick",
+    "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax": "+!",
+    "mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax": "u16@",
+    "mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax": "u32@",
+    "mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax": "i32@",
+    "mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax": "i16@",
+    "mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax": "i8@",
+    "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax": "u16!",
+    "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax": "u32!",
+    "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax": "cell@",
+    "mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax": "cell!",
 }
 
 # Pop the operands, push the results (bottom first, by operand index:
@@ -15870,6 +15880,13 @@ def _loop_head_labels(body: Sequence[Op]) -> Set[str]:
     return heads
 _STACK_CACHE_BYTE = {"rax": "al", "rbx": "bl", "rcx": "cl", "rdx": "dl", "rsi": "sil", "rdi": "dil",
                      "r8": "r8b", "r9": "r9b", "r10": "r10b", "r11": "r11b"}
+_STACK_CACHE_DWORD = {"rax": "eax", "rbx": "ebx", "rcx": "ecx", "rdx": "edx", "rsi": "esi", "rdi": "edi",
+                      "r8": "r8d", "r9": "r9d", "r10": "r10d", "r11": "r11d"}
+_STACK_CACHE_WORD = {"rax": "ax", "rbx": "bx", "rcx": "cx", "rdx": "dx", "rsi": "si", "rdi": "di",
+                     "r8": "r8w", "r9": "r9w", "r10": "r10w", "r11": "r11w"}
+_STACK_CACHE_LOADS = {"@": "mov {}, {}", "c@": "movzx {}, byte {}", "u16@": "movzx {}, word {}",
+                      "u32@": "mov {}, dword {}", "i32@": "movsxd {}, dword {}", "i16@": "movsx {}, word {}",
+                      "i8@": "movsx {}, byte {}"}
 _STACK_CACHE_INVERT = {"e": "ne", "ne": "e", "l": "ge", "ge": "l", "g": "le", "le": "g"}
 _STACK_CACHE_MIRROR = {"e": "e", "ne": "ne", "l": "g", "g": "l", "le": "ge", "ge": "le"}
 
@@ -16349,6 +16366,20 @@ class _StackCache:
 
     def _word(self, op: str) -> None:
         emit = self.emit
+        if op in ("cell@", "cell!"):
+            # cell@ as `3 shl + @`, cell! as `-rot 3 shl + swap !`
+            if op == "cell!":
+                self._word("-rot")
+            self.vals.append(("k", 3))
+            self.held = []
+            self._word("shl")
+            self.held = []
+            self._word("add")
+            self.held = []
+            if op == "cell!":
+                self._word("swap")
+            self._word("@" if op == "cell@" else "!")
+            return
         if op == "pick":
             # A copy of the value n cells down: a cached one's, or its cell.
             depth = self._pop()[1]
@@ -16478,9 +16509,9 @@ class _StackCache:
             emit(f"    {'not' if op == 'bnot' else op} {dest}")
             self.vals.append(("r", dest))
             return
-        if op in ("@", "c@"):
+        if op in _STACK_CACHE_LOADS:
             a = self._pop()
-            load = "mov {}, {}" if op == "@" else "movzx {}, byte {}"
+            load = _STACK_CACHE_LOADS[op]
             if a[0] == "f":
                 if op == "@":
                     # A frame slot read before and not changed since: its register.
@@ -16489,15 +16520,17 @@ class _StackCache:
                             self.vals.append(("r", reg))
                             return
                 dest = self._alloc()
-                emit("    " + load.format(dest, f"[rbp - {a[1]}]"))
+                name = _STACK_CACHE_DWORD[dest] if op == "u32@" else dest
+                emit("    " + load.format(name, f"[rbp - {a[1]}]"))
                 if op == "@":
                     self.frames[dest] = a[1]
             else:
                 dest = self._writable(a)
-                emit("    " + load.format(dest, f"[{dest}]"))
+                name = _STACK_CACHE_DWORD[dest] if op == "u32@" else dest
+                emit("    " + load.format(name, f"[{dest}]"))
             self.vals.append(("r", dest))
             return
-        if op in ("!", "c!"):
+        if op in ("!", "c!", "u16!", "u32!"):
             value = self._pop()
             addr = self._pop()
             target = f"[rbp - {addr[1]}]" if addr[0] == "f" else f"[{self._load(addr)}]"
@@ -16507,16 +16540,36 @@ class _StackCache:
                 self.frames = {reg: off for reg, off in self.frames.items() if off != addr[1]}
             else:
                 self.frames = {}
-            if value[0] == "k" and (op == "c!" or _imm32(value[1])):
+            if value[0] == "k" and (op != "!" or _imm32(value[1])):
                 if op == "!":
                     emit(f"    mov qword {target}, {value[1]}")
-                else:
+                elif op == "c!":
                     emit(f"    mov byte {target}, {value[1] & 255}")
+                elif op == "u16!":
+                    emit(f"    mov word {target}, {value[1] & 0xffff}")
+                else:
+                    emit(f"    mov dword {target}, {value[1] & 0xffffffff}")
                 return
             reg = self._load(value)
-            emit(f"    mov {target}, {reg if op == '!' else _STACK_CACHE_BYTE[reg]}")
+            name = {"!": reg, "c!": _STACK_CACHE_BYTE[reg], "u16!": _STACK_CACHE_WORD[reg],
+                    "u32!": _STACK_CACHE_DWORD[reg]}[op]
+            emit(f"    mov {target}, {name}")
             if op == "!" and addr[0] == "f":
                 self.frames[reg] = addr[1]
+            return
+        if op == "+!":
+            # An add to the cell in place.
+            value = self._pop()
+            addr = self._pop()
+            target = f"[rbp - {addr[1]}]" if addr[0] == "f" else f"[{self._load(addr)}]"
+            if addr[0] == "f":
+                self.frames = {reg: off for reg, off in self.frames.items() if off != addr[1]}
+            else:
+                self.frames = {}
+            if value[0] == "k" and _imm32(value[1]):
+                emit(f"    add qword {target}, {value[1]}")
+                return
+            emit(f"    add {target}, {self._load(value)}")
             return
         if op == "r@" and self.rtop is not None:
             self.vals.append(("r", self.rtop))

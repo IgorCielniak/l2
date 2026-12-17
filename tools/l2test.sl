@@ -1645,9 +1645,11 @@ word check-asm-forbid
         c @ -rot asm-hits not if 2drop ST_FAILED ret end
         drop
         dup strlist_len 0 == if drop passed ret end
-        "assembly contains forbidden patterns"
-        256 strbuf_new "forbidden asm pattern(s) matched:" strbuf_append rot bullets strbuf_detach
-        check ST_FAILED
+        with hit in
+            "assembly contains forbidden patterns"
+            256 strbuf_new "forbidden asm pattern(s) matched:" strbuf_append hit @ bullets strbuf_detach
+            check ST_FAILED
+        end
     end
 end
 
@@ -1659,9 +1661,11 @@ word check-asm-require
         c @ -rot asm-hits not if 2drop ST_FAILED ret end
         nip
         dup strlist_len 0 == if drop passed ret end
-        "assembly lacks required patterns"
-        256 strbuf_new "required asm pattern(s) not found:" strbuf_append rot bullets strbuf_detach
-        check ST_FAILED
+        with miss in
+            "assembly lacks required patterns"
+            256 strbuf_new "required asm pattern(s) not found:" strbuf_append miss @ bullets strbuf_detach
+            check ST_FAILED
+        end
     end
 end
 

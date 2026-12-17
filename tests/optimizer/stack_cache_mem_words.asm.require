@@ -1,0 +1,13 @@
+# +! on a local and through a register
+re:^\s+add qword \[rbp - \d+\], 3$
+re:^\s+add qword \[r\w+\], 5$
+re:^\s+add \[rbp - \d+\], r\w+$
+# the sized loads and stores
+re:^\s+movzx r\w+, word \[
+re:^\s+mov e\w+, dword \[
+re:^\s+movsxd r\w+, dword \[
+re:^\s+movsx r\w+, word \[
+re:^\s+movsx r\w+, byte \[
+re:^\s+mov word \[r\w+\], 65534$
+re:^\s+mov dword \[r\w+\], 305419896$
+re:^\s+mov dword \[r\w+\], 4294967295$

@@ -49275,6 +49275,20 @@ word sc-b
     swap dup 4 < if drop 2 else 8 < if 3 else 4 end end type
 end
 
+#sc-d [* | r] -> [*]
+# Its low 32 bits' name.
+word sc-d
+    dup 4 * "eax ebx ecx edx esi edi r8d r9d r10dr11d" drop +
+    swap 8 < if 3 else 4 end type
+end
+
+#sc-w [* | r] -> [*]
+# Its low 16 bits' name.
+word sc-w
+    dup 4 * "ax  bx  cx  dx  si  di  r8w r9w r10wr11w" drop +
+    swap dup 6 < if drop 2 else 8 < if 3 else 4 end end type
+end
+
 #sc-cc [* | cc] -> [*]
 # A condition's name.
 word sc-cc
@@ -50002,7 +50016,7 @@ word sc-unary
 end
 
 #sc-fetch [* | op] -> [*]
-# @ and c@.
+# @, c@ and the sized loads (u16@ u32@ i32@ i16@ i8@).
 word sc-fetch
     sc-pop
     with op t x in
@@ -50018,7 +50032,15 @@ word sc-fetch
             t @ x @ 7 0 sc-writable
         end
         with g in
-            op @ 34 == if "mov" sc-i g @ sc-r sc-c else "movzx" sc-i g @ sc-r ", byte " type end
+            op @ match
+                [34] => "mov" sc-i g @ sc-r sc-c
+                [36] => "movzx" sc-i g @ sc-r ", byte " type
+                [44] => "movzx" sc-i g @ sc-r ", word " type
+                [45] => "mov" sc-i g @ sc-d ", dword " type
+                [46] => "movsxd" sc-i g @ sc-r ", dword " type
+                [47] => "movsx" sc-i g @ sc-r ", word " type
+                [_] => "movsx" sc-i g @ sc-r ", byte " type
+            end
             t @ 3 == if x @ sc-ft else "[" type g @ sc-r "]" type end nl
             op @ 34 == t @ 3 == and if g @ sc-framep x @ ! end
             g @ sv-r sc-push
@@ -50027,7 +50049,7 @@ word sc-fetch
 end
 
 #sc-store [* | op] -> [*]
-# ! and c!
+# !, c!, u16! and u32!.
 word sc-store
     sc-pop sc-pop
     with op vt vx at ax in
@@ -50038,17 +50060,73 @@ word sc-store
             10 for
                 at @ 3 != r@ 1 - sc-framep @ ax @ == or if r@ 1 - sc-framep 0 ! end
             end
-            vt @ 0 == if op @ 37 == vx @ sc-imm32? or else 0 end if
-                op @ 35 == if "    mov qword " else "    mov byte " end type
+            vt @ 0 == if op @ 35 != vx @ sc-imm32? or else 0 end if
+                op @ match
+                    [35] => "    mov qword "
+                    [37] => "    mov byte "
+                    [49] => "    mov word "
+                    [_] => "    mov dword "
+                end type
                 tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
-                op @ 35 == if vx @ put-sdec else vx @ 255 band put-dec end nl
+                op @ match
+                    [35] => vx @ put-sdec
+                    [37] => vx @ 255 band put-dec
+                    [49] => vx @ 0xffff band put-dec
+                    [_] => vx @ 0xffffffff band put-dec
+                end nl
                 ret
             end
             vt @ vx @ sc-load
             with g in
                 "mov" sc-i tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
-                op @ 35 == if g @ sc-r else g @ sc-b end nl
+                op @ match
+                    [35] => g @ sc-r
+                    [37] => g @ sc-b
+                    [49] => g @ sc-w
+                    [_] => g @ sc-d
+                end nl
                 op @ 35 == at @ 3 == and if g @ sc-framep ax @ ! end
+            end
+        end
+    end
+end
+
+#sc-cellop [* | op] -> [*]
+# cell@ as `3 shl + @`, cell! as `-rot 3 shl + swap !`.
+word sc-cellop
+    with op in
+        op @ 52 == if 5 sc-word-emit end
+        0 3 sc-push
+        sc-nh 0 !
+        18 sc-word-emit
+        sc-nh 0 !
+        12 sc-word-emit
+        sc-nh 0 !
+        op @ 52 == if 2 sc-word-emit end
+        op @ 51 == if 34 else 35 end sc-word-emit
+    end
+end
+
+#sc-addstore [*] -> [*]
+# +!: an add to the cell in place.
+word sc-addstore
+    sc-pop sc-pop
+    with vt vx at ax in
+        at @ 3 == if -1 else at @ ax @ sc-load end
+        with tg in
+            10 for
+                at @ 3 != r@ 1 - sc-framep @ ax @ == or if r@ 1 - sc-framep 0 ! end
+            end
+            vt @ 0 == if vx @ sc-imm32? else 0 end if
+                "    add qword " type
+                tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                vx @ put-sdec nl
+                ret
+            end
+            vt @ vx @ sc-load
+            with g in
+                "add" sc-i tg @ 0 < if ax @ sc-ft else "[" type tg @ sc-r "]" type end sc-c
+                g @ sc-r nl
             end
         end
     end
@@ -50101,7 +50179,11 @@ end
 #sc-word-emit [* | op] -> [*]
 # A stdlib word's code (its number: l2c's ScOp).
 word sc-word-emit
+    dup 51 == over 52 == or if sc-cellop ret end
     dup 42 == if drop sc-pickop ret end
+    dup 43 == if drop sc-addstore ret end
+    dup 44 >= over 48 <= and if sc-fetch ret end
+    dup 49 == over 50 == or if sc-store ret end
     dup 12 < if
         dup 0 == if drop 1 "00" sc-shuffle ret end
         dup 1 == if drop 1 "" sc-shuffle ret end
@@ -50463,6 +50545,16 @@ word rc-sc-key
         a @ n @ "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax" s= if 41 ret end
         a @ n @ "add r13, 8" s= if 42 ret end
         a @ n @ "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax" s= if 43 ret end
+        a @ n @ "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax" s= if 44 ret end
+        a @ n @ "mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax" s= if 45 ret end
+        a @ n @ "mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax" s= if 46 ret end
+        a @ n @ "mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax" s= if 47 ret end
+        a @ n @ "mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax" s= if 48 ret end
+        a @ n @ "mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax" s= if 49 ret end
+        a @ n @ "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax" s= if 50 ret end
+        a @ n @ "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax" s= if 51 ret end
+        a @ n @ "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax" s= if 52 ret end
+        a @ n @ "mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax" s= if 53 ret end
         0
     end
 end

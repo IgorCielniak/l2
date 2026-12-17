@@ -168,26 +168,6 @@ word count-nl
     0 swap for over r@ 1 - + c@ 10 == if 1 + end end nip
 end
 
-#indent [*, addr | len] -> [*, addr | len]
-# A new string: each line that is not blank gets four spaces before it
-# (textwrap.indent).
-word indent
-    with a n in
-        n @ 64 + strbuf_new 0 0
-        with sb i start in
-            while start @ n @ < do
-                start @ i swap !
-                while i @ n @ < if a @ i @ + c@ 10 != else 0 end do i @ 1 + i swap ! end
-                i @ n @ < if i @ 1 + i swap ! end
-                a @ start @ + i @ start @ - strip-ws nip 0 > if sb @ "    " strbuf_append drop end
-                sb @ a @ start @ + i @ start @ - strbuf_append drop
-                i @ start swap !
-            end
-            sb @ strbuf_detach
-        end
-    end
-end
-
 #sb-line [*, sb, addr | len] -> [* | sb]
 # Appends the string and a newline.
 word sb-line strbuf_append 10 strbuf_append_char end
@@ -366,30 +346,15 @@ word join-path
     with a an b bn in a @ an @ "/" b @ bn @ s+3 end
 end
 
-#realpath [*, path | pathn] -> [*, addr, len | ok]
-# The path with links and "." and ".." resolved (the file must exist): a
-# new string, or 0 0 0.
-word realpath
-    sdup drop 0x280000 0 syscall.open
-    dup 0 < if drop 0 0 0 ret end
-    4096 alloc
-    with fd buf in
-        "/proc/self/fd/" fd @ int>s s+ drop buf @ 4095 syscall.readlink
-        fd @ syscall.close drop
-        dup 0 <= if drop 0 0 0 ret end
-        buf @ swap sdup 1
-    end
-end
-
 #dir? [*, path | pathn] -> [* | flag]
 # Whether the path is a directory.
 word dir? sdup is_dir? end
 
-#walk [*, sl, dir, dirn, suffix, suffixn | nested] -> [* | sl]
+#find-files [*, sl, dir, dirn, suffix, suffixn | nested] -> [* | sl]
 # Adds the files under dir (nested: at every depth; else only dir's own)
 # whose names end with suffix, as dir/... paths; the order is a directory's
 # entries by name, a subdirectory's files after its name.
-word walk
+word find-files
     with sl d dn sx sxn nested in
         d @ dn @ sdup listdir dup 0 < if drop sl @ ret end
         with dl in
@@ -400,7 +365,7 @@ word walk
                     with p pn in
                         dl @ i @ dl_type
                         dup DT_DIR == swap DT_UNKNOWN == p @ pn @ dir? and or if
-                            nested @ if sl @ p @ pn @ sx @ sxn @ 1 walk sl swap ! end
+                            nested @ if sl @ p @ pn @ sx @ sxn @ 1 find-files sl swap ! end
                         else
                             en @ enn @ sx @ sxn @ ends? if sl @ p @ pn @ strlist_push sl swap ! end
                         end
@@ -827,43 +792,6 @@ end
 
 global g_doc_outputs        # string list: example source, its output, ...
 
-#dedent [*, addr | len] -> [*, addr | len]
-# A new string: textwrap.dedent (the white space every line that is not
-# blank starts with taken away; blank lines emptied).
-word dedent
-    lines 0 -1
-    with sl margin marginn in
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            with a n in
-                0 while dup n @ < if a @ over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
-                with k in
-                    k @ n @ < if
-                        marginn @ 0 < if
-                            a @ margin swap ! k @ marginn swap !
-                        else
-                            0 while dup marginn @ < over k @ < and if margin @ over + c@ a @ 2 pick + c@ == else 0 end do 1 + end
-                            marginn swap !
-                        end
-                    end
-                end
-            end
-        end
-        marginn @ 0 max marginn swap !
-        256 strbuf_new
-        sl @ strlist_len for
-            sl @ sl @ strlist_len r@ - strlist_get
-            with a n in
-                a @ n @ strip-ws nip 0 > if
-                    a @ marginn @ + n @ marginn @ - strbuf_append
-                end
-                10 strbuf_append_char
-            end
-        end
-        strbuf_detach
-    end
-end
-
 #looks-like-l2? [*, addr | len] -> [* | flag]
 # _looks_like_l2_example: a keyword of L2, no <placeholder>, not a shell
 # command.
@@ -1012,7 +940,7 @@ word doc-cases
     with out in
         strlist_new g_doc_outputs swap !
         strlist_new g_root @ g_rootn @ "README.md" join-path "README.md" md-examples
-        strlist_new g_root @ g_rootn @ "docs" join-path ".md" 1 walk
+        strlist_new g_root @ g_rootn @ "docs" join-path ".md" 1 find-files
         with ex mds in
             mds @ sort-paths drop
             mds @ strlist_len for
@@ -1151,9 +1079,9 @@ end
 word discover
     strlist_new
     g_tests @ g_testsn @ dir? if
-        g_tests @ g_testsn @ ".sl" 0 walk
+        g_tests @ g_testsn @ ".sl" 0 find-files
         with sl in
-            strlist_new g_tests @ g_testsn @ ".sl" 1 walk
+            strlist_new g_tests @ g_testsn @ ".sl" 1 find-files
             with nested in
                 nested @ strlist_len for
                     nested @ nested @ strlist_len r@ - strlist_get
@@ -1170,7 +1098,7 @@ word discover
         end
     end
     g_no_examples @ not if
-        g_examples @ g_examplesn @ ".sl" 1 walk
+        g_examples @ g_examplesn @ ".sl" 1 find-files
         doc-cases
     end
     with sl in
@@ -1181,7 +1109,7 @@ word discover
         extra @ strlist_len for
             extra @ extra @ strlist_len r@ - strlist_get resolve
             2dup dir? if
-                with p pn in sl @ p @ pn @ ".sl" 1 walk sl swap ! end
+                with p pn in sl @ p @ pn @ ".sl" 1 find-files sl swap ! end
             else
                 sl @ -rot strlist_push sl swap !
             end
@@ -1190,7 +1118,7 @@ word discover
         64 da_new strlist_new
         with cases seen in
             sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get realpath if
+                sl @ sl @ strlist_len r@ - strlist_get realpath 0 == if
                     with p pn in
                         0 seen @ strlist_len for
                             seen @ seen @ strlist_len r@ - strlist_get p @ pn @ streq if drop 1 end
@@ -1200,7 +1128,7 @@ word discover
                             cases @ p @ pn @ new-case da_push cases swap !
                         end
                     end
-                else 2drop end
+                else str_free end
             end
             cases @ g_cases swap !
         end
@@ -2703,7 +2631,7 @@ word print-result
         end
         cr
         c @ Case.status@ ST_FAILED == c @ Case.det_len@ 0 > and if
-            c @ Case.det@ c @ Case.det_len@ indent out cr
+            c @ Case.det@ c @ Case.det_len@ 4 indent out cr
         end
     end
 end
@@ -2735,7 +2663,7 @@ word print-summary
                         c @ Case.status@ ST_FAILED == if
                             "- " out c @ c-name out " (" out c @ Case.stage@ c @ Case.stage_len@ out ") " out
                             c @ Case.msg@ c @ Case.msg_len@ out cr
-                            c @ Case.det_len@ 0 > if c @ Case.det@ c @ Case.det_len@ indent out cr end
+                            c @ Case.det_len@ 0 > if c @ Case.det@ c @ Case.det_len@ 4 indent out cr end
                         end
                     end
                 end
@@ -3179,7 +3107,7 @@ word parse-args
         g_ai @ 1 + g_ai swap !
     end
     g_rdn @ if
-        g_rd @ g_rdn @ realpath not if 2drop "the root is not a directory" arg-error 0 0 end
+        g_rd @ g_rdn @ realpath if str_free "the root is not a directory" arg-error 0 0 end
     else
         4096 alloc dup 4096 syscall.getcwd drop dup strlen
     end

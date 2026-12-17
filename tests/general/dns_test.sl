@@ -35,7 +35,7 @@ end
 # Prints the bytes as hex.
 word put_hex
     for
-        dup c@ dup 4 shr __hex_char putc 15 band __hex_char putc
+        dup c@ dup 4 shr hex_char putc 15 band hex_char putc
         1 +
     end
     drop cr

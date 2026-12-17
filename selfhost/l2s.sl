@@ -12086,7 +12086,7 @@ word ws-free-ends-scan
                 depth @ 8 * fe-else + tok-line @ !
                 continue
             end
-            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
                 depth depth @ 1 + ! depth @ 8 * fe-else + -1 !
                 continue
             end
@@ -12251,7 +12251,7 @@ word fe-build
                 depth @ 1024 + 8 * fe-fe @ + tok-line @ 2 * !
                 continue
             end
-            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
                 depth depth @ 1 + !
                 depth @ 1023 > if ok 0 ! break end
                 depth @ 1024 + 8 * fe-fe @ + -1 !
@@ -12381,7 +12381,7 @@ word with-end-check-scan
                 continue
             end
             "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or "begin" tok= or
-            "struct" tok= or "cstruct" tok= or "cunion" tok= or if
+            "struct" tok= or "cstruct" tok= or "cunion" tok= or block-opener? or if
                 depth depth @ 1 + !
                 "begin" tok= if 1 else 0 end
                 with b in
@@ -13002,7 +13002,7 @@ word free-ends-scan
                 depth @ 8 * marks + tok-line @ !
                 continue
             end
-            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
                 depth depth @ 1 + !
                 depth @ 8 * marks + -1 !
             end
@@ -13029,7 +13029,10 @@ word find-regular-scan
     cur @ src-end @ lineno @ mdepth @
     with c e l d in
         cur def-cur @ ! src-end def-end @ ! lineno def-line @ ! mdepth def-depth @ !
-        free-ends 1 == regular swap !
+        # (a word like arr.sl's upto puts other text in the input than the
+        # text read here: a definition using one is not taken for regular)
+        bo-seen 0 !
+        free-ends 1 == bo-seen @ not and regular swap !
         cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
     end
 end
@@ -24661,8 +24664,52 @@ word b-op-emit
     end
 end
 
+inline :asm bo-names { lea rax, [rel l2s_vars + 0x4240]
+    sub r12, 8
+    mov [r12], rax
+} ;      # the words ct-parser-register-block-opener named: a block (0: none
+         # yet) of a count, then (addr, len) pairs, 64 at most
+
+#bo-find [*, addr | n] -> [* | index]
+# Where the name is in bo-names, or -1.
+word bo-find
+    with a n in
+        bo-names @ dup 0 == if drop -1 ret end
+        0
+        with b i in
+            while i @ b @ @ < do
+                b @ i @ 16 * 8 + + dup @ swap 8 + @ a @ n @ s= if i @ ret end
+                i i @ 1 + !
+            end
+            -1
+        end
+    end
+end
+
+inline :asm bo-seen { lea rax, [rel l2s_vars + 0x4248]
+    sub r12, 8
+    mov [r12], rax
+} ;       # a scan read a word of bo-names (find-regular's question)
+
+#block-opener? [*] -> [* | flag]
+# The token is a word ct-parser-register-block-opener named: it opens a
+# block that `end` closes, as the scans ahead for an `end` count it.
+word block-opener?
+    bo-names @ 0 == if 0 ret end
+    tok @ tok-len @ bo-find 0 >= dup if bo-seen 1 ! end
+end
+
 word b-block-opener
-    "ct-parser-register-block-opener" "name" cpop-nonempty drop
+    "ct-parser-register-block-opener" "name" cpop-nonempty str-text
+    with a n in
+        a @ n @ bo-find 0 >= if ret end
+        bo-names @ 0 == if 1032 halloc dup 0 ! bo-names swap ! end
+        bo-names @ @ 64 >= if ret end
+        n @ halloc dup a @ n @ memcpy 2drop
+        bo-names @ dup @ 16 * 8 + +
+        dup rot ! 8 + n @ !
+        bo-names @ dup @ 1 + !
+    end
 end
 
 #b-override [* | set] -> [*]
@@ -32075,7 +32122,7 @@ word b-register-source-read
                                 token
                                 tok-len @ 0 == if break end
                                 "if" tok= "for" tok= or "with" tok= or "match" tok= or
-                                "while" tok= or "begin" tok= or if dp dp @ 1 + ! end
+                                "while" tok= or "begin" tok= or block-opener? or if dp dp @ 1 + ! end
                                 "end" tok= "again" tok= or "until" tok= or if
                                     dp dp @ 1 - !
                                     dp @ 0 == if break end
@@ -34653,7 +34700,14 @@ word b-parser-tail
 end
 
 word b-unregister-opener
-    "ct-parser-unregister-block-opener" "name" cpop-nonempty drop
+    "ct-parser-unregister-block-opener" "name" cpop-nonempty str-text bo-find
+    dup 0 < if drop ret end
+    bo-names @ dup @ 1 -
+    with i b last in
+        b @ i @ 16 * 8 + + @ hfree
+        b @ i @ 16 * 8 + + b @ last @ 16 * 8 + + 16 memcpy 2drop
+        b @ last @ !
+    end
 end
 
 # ---- Macro context ----------------------------------------------------------
@@ -40477,8 +40531,8 @@ word b-list-slice
     "[ct-argument-type] list-slice expects an integer index" 0 cpop-int-as 2 cpop-kind list-make
     with e s l o in
         s @ l @ @ slice-bound e @ l @ @ slice-bound
-        with from upto in
-            while from @ upto @ < do
+        with from till in
+            while from @ till @ < do
                 o @ l @ from @ list-at val@ list-push
                 from from @ 1 + !
             end
@@ -40577,13 +40631,20 @@ end
 # List (popped): its tokens read next.
 word b-inject
     flush-direct o-init
-    2 cpop-kind ct-tb-n @ tr-n @
-    with l s r0 in
+    2 cpop-kind ct-tb-n @ tr-n @ -1
+    with l s r0 pl in
         l @ @ for
             l @ l @ @ r@ - list-at val@
             over 3 != if
                 "ct-parser-inject: a value that is not a token" fail-tok
             end
+            # (a token on another line than the one before it on a line of
+            # its own, as l2c's keep their lines: an if after an else's
+            # line does not continue its chain; not at a line's start, as
+            # the scans ahead read a definition there)
+            dup 8 + @
+            dup pl @ != pl @ -1 != and if 10 tb-byte 32 tb-byte end
+            pl swap !
             # (each token's place: its origin, as l2c's tokens keep theirs)
             ct-tb-n @ s @ - over
             with o v in
@@ -45135,7 +45196,7 @@ word pv-ends-free-scan
                 depth @ 8 * marks + tok-line @ !
                 continue
             end
-            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or if
+            "match" tok= "word" tok= or "with" tok= or "for" tok= or "while" tok= or block-opener? or if
                 depth depth @ 1 + !
                 depth @ 8 * marks + -1 !
             end
@@ -47058,7 +47119,7 @@ end
 # e1's definition comes before e2's (its file's path, then
 # its place in the file, then its name).
 word ir-before?
-    over over lw-rec swap lw-rec
+    over over ir-pe lw-rec swap ir-pe lw-rec
     with e1 e2 r2 r1 in
         # (one file, or one file's path imported twice)
         r1 @ 8 + @ r2 @ 8 + @ == r1 @ r2 @ ir-same-path? or if
@@ -47097,6 +47158,25 @@ inline :asm ir-text { lea rax, [rel l2s_vars + 0x1cc8]
 } ;      # --emit-ir's text (address, length), printed once the
          # program's emission checks pass
 
+inline :asm ir-alt { lea rax, [rel l2s_vars + 0x4250]
+    sub r12, 8
+    mov [r12], rax
+} ;       # each definition's entry its place is taken from (by its index)
+
+#ir-pe-of [* | entry] -> [* | entry]
+# The entry whose place a definition is listed at: the C function that
+# took over its name, as l2c's word keeps the extern's place, or its own.
+word ir-pe-of
+    dup @ over 8 + @ find-name
+    with e c in
+        c @ 0 != c @ e @ != and if c @ 32 + @ 7 == else 0 end if c @ else e @ end
+    end
+end
+
+#ir-pe [* | entry] -> [* | entry]
+# Its ir-pe-of, kept at ir-alt.
+word ir-pe dict - 128 / 8 * ir-alt @ + @ end
+
 #ir-print [*] -> [*]
 # The words of the program's own files (the definition of each name
 # that is seen, its ops logged), in the order of their places, their ops as
@@ -47104,6 +47184,7 @@ inline :asm ir-text { lea rax, [rel l2s_vars + 0x1cc8]
 word ir-print
     nwords @ 8 * 8 + halloc ir-keys swap !
     nwords @ 8 * 8 + halloc ir-cts swap !
+    nwords @ 8 * 8 + halloc ir-alt swap !
     pv-fmn @ 8 * 8 + halloc 0
     with es ne in
         0
@@ -47120,7 +47201,7 @@ word ir-print
                         pv-fm @ i @ 16 * + 8 + @ 0 != or
                     end
                     e @ 112 + @ 16 band 0 == and
-                    if e @ lw-rec 8 + @ own-file? e @ ir-own-def? and else 0 end
+                    if e @ ir-pe-of lw-rec 8 + @ own-file? e @ ir-pe-of ir-own-def? and else 0 end
                     # (the selected definition of its name; a C function
                     # that took over its name leaves it the name's, as l2c's)
                     if e @ @ e @ 8 + @ find-name dup e @ == swap dup if 32 + @ 7 == else drop 0 end or else 0 end
@@ -47130,7 +47211,8 @@ word ir-print
                     if
                         e @ 32 + @ 6 == if pv-fm @ i @ 16 * + 8 + @ else 0 end
                         e @ dict - 128 / 8 * ir-cts @ + swap !
-                        e @ ir-def-key e @ dict - 128 / 8 * ir-keys @ + swap !
+                        e @ ir-pe-of e @ dict - 128 / 8 * ir-alt @ + over !
+                        ir-def-key e @ dict - 128 / 8 * ir-keys @ + swap !
                         # (in order: an insertion)
                         ne @
                         with j in
@@ -47182,6 +47264,7 @@ word ir-print
         es @ hfree
         ir-keys @ hfree
         ir-cts @ hfree
+        ir-alt @ hfree
     end
 end
 

@@ -23,6 +23,7 @@
 #   [rng + 16]  stream increment (PCG32, always odd)
 
 import stdlib.sl
+import math.sl
 
 const RNG_SIZE 24
 const RNG_XS64 0
@@ -31,10 +32,7 @@ const RNG_PCG32 1
 #__rng_splitmix [* | x] -> [* | y]
 # The SplitMix64 output for state x: spreads a seed over all 64 bits.
 word __rng_splitmix
-    0x9e3779b97f4a7c15 +
-    dup 30 shr bxor 0xbf58476d1ce4e5b9 *
-    dup 27 shr bxor 0x94d049bb133111eb *
-    dup 31 shr bxor
+    0x9e3779b97f4a7c15 + mix64
 end
 
 #xs64_init [*, rng | seed] -> [* | rng]

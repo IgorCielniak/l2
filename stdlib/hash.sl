@@ -32,6 +32,8 @@
 # mem.sl.
 
 import stdlib.sl
+import encoding.sl
+import arr.sl
 
 const FNV1A64_INIT 0xcbf29ce484222325
 const SHA256_CTX_SIZE 112
@@ -54,44 +56,6 @@ immediate compile-only
 __hash_emit_data
 
 # ── Hex ───────────────────────────────────────────────────────
-
-#hex_encode [*, src_addr, len | dst_addr] -> [*, dst_addr | hex_len]
-# Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
-# and leaves that string.
-:asm hex_encode {
-    mov rdi, [r12]         ; dst
-    mov rcx, [r12 + 8]     ; len
-    mov rsi, [r12 + 16]    ; src
-    mov [r12 + 16], rdi
-    lea rax, [rcx + rcx]
-    mov [r12 + 8], rax
-    add r12, 8
-    test rcx, rcx
-    jz .done
-.loop:
-    movzx eax, byte [rsi]
-    mov edx, eax
-    shr eax, 4             ; high nibble
-    and edx, 15            ; low nibble
-    cmp eax, 10
-    jb .high_digit
-    add eax, 39            ; 'a' - '0' - 10
-.high_digit:
-    add eax, 48
-    mov [rdi], al
-    cmp edx, 10
-    jb .low_digit
-    add edx, 39
-.low_digit:
-    add edx, 48
-    mov [rdi + 1], dl
-    inc rsi
-    add rdi, 2
-    dec rcx
-    jnz .loop
-.done:
-}
-;
 
 # ── FNV-1a ────────────────────────────────────────────────────
 
@@ -679,4 +643,30 @@ end
 word sha1_hex
     >r __sha256_tmp SHA1_CTX_SIZE + sha1
     __sha256_tmp SHA1_CTX_SIZE + SHA1_DIGEST_SIZE r> hex_encode
+end
+
+#hmac_sha256 [*, key_addr, key_len, msg_addr, msg_len | out] -> [*]
+# Writes the 32-byte HMAC-SHA-256 of the message under the key at out
+# (RFC 2104; a key longer than 64 bytes is hashed first).
+word hmac_sha256
+    with ka kn ma mn out in
+        256 alloc
+        with buf in
+            # buf: the context (112 bytes), the padded key (64), the inner
+            # digest (32)
+            buf @ 112 + 64 memzero
+            kn @ 64 > if
+                ka @ kn @ buf @ 112 + sha256
+            else
+                buf @ 112 + ka @ kn @ memcpy 2drop
+            end
+            64 upto buf @ 112 + + dup c@ 0x36 bxor c! end
+            buf @ sha256_init buf @ 112 + 64 sha256_update ma @ mn @ sha256_update
+            buf @ 176 + sha256_final
+            64 upto buf @ 112 + + dup c@ 0x6a bxor c! end
+            buf @ sha256_init buf @ 112 + 64 sha256_update buf @ 176 + 32 sha256_update
+            out @ sha256_final
+            buf @ 256 free
+        end
+    end
 end

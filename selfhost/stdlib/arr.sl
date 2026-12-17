@@ -540,6 +540,20 @@ end
 immediate
 compile-only
 
+# foreach, foreachwith, upto and range open blocks that `end` closes: the
+# compilers' scans ahead for an `end` (an else-if chain's, a with's) count
+# them as such.
+#__fw-register [*] -> [*]
+word __fw-register
+    "foreach" ct-parser-register-block-opener
+    "foreachwith" ct-parser-register-block-opener
+    "upto" ct-parser-register-block-opener
+    "range" ct-parser-register-block-opener
+end
+immediate
+compile-only
+__fw-register
+
 # map [*, list_ptr | callback] -> [*]
 # callback recieves one argument which is gonna
 # be the addr of the element so to get the
@@ -720,3 +734,7 @@ word sort_records
         end
     end
 end
+
+#arr_put [* | list] -> [*]
+# Writes the list's elements as put_cells does.
+word arr_put dup arr_data swap arr_len put_cells end

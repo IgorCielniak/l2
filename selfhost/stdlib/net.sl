@@ -155,19 +155,10 @@ end
 #  Address text: IPv4 dotted quads and IPv6 (RFC 4291, RFC 5952)
 # ---------------------------------------------------------------------------
 
-#__hex_value [* | byte] -> [* | v]
-# The value of a hex digit (either case), or -1.
-word __hex_value
-    dup 48 >= over 57 <= and if 48 - else
-    dup 97 >= over 102 <= and if 87 - else
-    dup 65 >= over 70 <= and if 55 - else
-    drop -1 end end end
-end
-
 #__hex_at [*, addr, len | i] -> [* | v]
 # The hex value of the byte at index i, or -1 (past the end too).
 word __hex_at
-    2dup <= if drop 2drop -1 else nip + c@ __hex_value end
+    2dup <= if drop 2drop -1 else nip + c@ hex_digit_value end
 end
 
 #__num_at [*, addr, len, i, base | max] -> [*, value | next]
@@ -293,43 +284,14 @@ word ipv6_parse
     end
 end
 
-#__hex_char [* | v] -> [* | byte]
-# The lowercase hex digit of 0 .. 15.
-word __hex_char dup 10 < if 48 + else 87 + end end
-
-#__put_hex [*, p | v] -> [* | next]
-# Writes v (0 .. 65535) in lowercase hex without leading zeros at p.
-word __put_hex
-    with p v in
-        v @ 4096 >= if p @ v @ 12 shr __hex_char c! p p @ 1 + ! end
-        v @ 256 >= if p @ v @ 8 shr 15 band __hex_char c! p p @ 1 + ! end
-        v @ 16 >= if p @ v @ 4 shr 15 band __hex_char c! p p @ 1 + ! end
-        p @ v @ 15 band __hex_char c!
-        p @ 1 +
-    end
-end
-
-#__put_dec [*, p | v] -> [* | next]
-# Writes v (0 .. 65535) in decimal at p.
-word __put_dec
-    with p v in
-        v @ 10000 >= if p @ v @ 10000 / 48 + c! p p @ 1 + ! end
-        v @ 1000 >= if p @ v @ 1000 / 10 % 48 + c! p p @ 1 + ! end
-        v @ 100 >= if p @ v @ 100 / 10 % 48 + c! p p @ 1 + ! end
-        v @ 10 >= if p @ v @ 10 / 10 % 48 + c! p p @ 1 + ! end
-        p @ v @ 10 % 48 + c!
-        p @ 1 +
-    end
-end
-
 #__put_ipv4 [*, p | ip] -> [* | next]
 # Writes ip (host byte order) as a dotted quad at p.
 word __put_ipv4
     with ip in
-        ip @ 24 shr 255 band __put_dec dup 46 c! 1 +
-        ip @ 16 shr 255 band __put_dec dup 46 c! 1 +
-        ip @ 8 shr 255 band __put_dec dup 46 c! 1 +
-        ip @ 255 band __put_dec
+        ip @ 24 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip @ 16 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip @ 8 shr 255 band 10 0 uint>buf dup 46 c! 1 +
+        ip @ 255 band 10 0 uint>buf
     end
 end
 
@@ -388,7 +350,7 @@ word ipv6_format
                         dup 0 > over bs @ bl @ + != and if
                             swap dup 58 c! 1 + swap
                         end
-                        swap over a @ swap 2 * + be16@ __put_hex swap
+                        swap over a @ swap 2 * + be16@ 16 0 uint>buf swap
                         1 +
                     end
                 end
@@ -489,7 +451,7 @@ word sockaddr_format
             sa @ sockaddr_ip4 buf @ ipv4_format +
         end
         dup 58 c! 1 +
-        sa @ sockaddr_port __put_dec
+        sa @ sockaddr_port 10 0 uint>buf
         buf @ swap over -
     end
 end
@@ -791,3 +753,91 @@ word tcp6_connect
         sa @ SOCKADDR_SIZE free
     end
 end
+
+const SOL_TCP 6
+const TCP_NODELAY 1
+const SO_RCVTIMEO 20
+const SO_SNDTIMEO 21
+const SHUT_RD 0
+const SHUT_WR 1
+const SHUT_RDWR 2
+
+#__unix_sa [*, path_addr | path_len] -> [* | sa]
+# A sockaddr_un for the path in a new 112-byte block (free it with
+# hfree), or 0 for a path of 108 bytes or more.
+word __unix_sa
+    dup 108 >= if 2drop 0 ret end
+    112 halloc dup 112 memzero
+    dup AF_UNIX u16!
+    with a n sa in
+        sa @ 2 + a @ n @ memcpy 2drop
+        sa @
+    end
+end
+
+#unix_listen [*, path_addr, path_len | backlog] -> [* | fd] || [* | neg_errno]
+# A Unix stream socket bound to the path (which must not exist yet) and
+# listening with backlog: its descriptor, or a negative errno (-36 for a
+# path of 108 bytes or more).
+word unix_listen
+    with a n backlog in
+        a @ n @ __unix_sa dup 0 == if drop -36 ret end
+        with sa in
+            AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
+            dup 0 >= if
+                with fd in
+                    fd @ sa @ n @ 3 + syscall.bind
+                    dup 0 >= if drop fd @ backlog @ sock_listen end
+                    dup 0 >= if drop fd @ else fd @ syscall.close drop end
+                end
+            end
+            sa @ hfree
+        end
+    end
+end
+
+#unix_connect [*, path_addr | path_len] -> [* | fd] || [* | neg_errno]
+# A Unix stream socket connected to the path: its descriptor, or a
+# negative errno.
+word unix_connect
+    with a n in
+        a @ n @ __unix_sa dup 0 == if drop -36 ret end
+        with sa in
+            AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
+            dup 0 >= if
+                with fd in
+                    fd @ sa @ n @ 3 + syscall.connect
+                    dup 0 >= if drop fd @ else fd @ syscall.close drop end
+                end
+            end
+            sa @ hfree
+        end
+    end
+end
+
+#sock_set_timeout [*, fd | ms] -> [* | res]
+# A time limit for each receive and send on the socket (0: none): a call
+# that waits longer fails with -11 (EAGAIN).  0 or a negative errno.
+word sock_set_timeout
+    16 alloc
+    with fd ms tv in
+        tv @ ms @ 1000 / !
+        tv @ 8 + ms @ 1000 % 1000 * !
+        fd @ SOL_SOCKET SO_RCVTIMEO tv @ 16 syscall.setsockopt
+        dup 0 >= if
+            drop fd @ SOL_SOCKET SO_SNDTIMEO tv @ 16 syscall.setsockopt
+        end
+        tv @ 16 free
+    end
+end
+
+#tcp_nodelay [*, fd | flag] -> [* | res]
+# Turns Nagle's algorithm off (flag 1: small writes go out at once) or on.
+word tcp_nodelay
+    0 != >r SOL_TCP TCP_NODELAY r> sock_setopt
+end
+
+#sock_shutdown [*, fd | how] -> [* | res]
+# Ends the reading (SHUT_RD), the writing (SHUT_WR: the peer reads the
+# end) or both (SHUT_RDWR) of a connection: 0 or a negative errno.
+word sock_shutdown syscall.shutdown end

@@ -436,6 +436,23 @@ word dprintf
     end
 end
 
+#bprintf [*, buf, cap, args ..., fmt_addr | fmt_len] -> [* | n]
+# Writes the formatted text to the cap bytes at buf, as C's snprintf: at
+# most cap - 1 bytes and a NUL (nothing for a cap of 0); n is the whole
+# text's length, so n >= cap means it was cut.
+word bprintf
+    64 strbuf_new dup >r __fmt_into r>
+    with buf cap sb in
+        cap @ 0 > if
+            sb @ strbuf_len cap @ 1 - min
+            buf @ sb @ strbuf_data 2 pick memcpy 2drop
+            buf @ + 0 c!
+        end
+        sb @ strbuf_len
+        sb @ strbuf_free
+    end
+end
+
 #printf [*, args ..., fmt_addr | fmt_len] -> [*]
 # Writes the formatted text to stdout.
 word printf

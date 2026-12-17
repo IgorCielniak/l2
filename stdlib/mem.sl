@@ -853,3 +853,42 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
     mov [r12], rax
 }
 ;
+
+# ---------------------------------------------------------------------------
+#  Digits
+# ---------------------------------------------------------------------------
+
+#hex_char [* | value] -> [* | byte]
+# The lowercase hexadecimal digit of 0 .. 15 (and the letters on to z for
+# 16 .. 35).
+word hex_char dup 10 < if 48 + else 87 + end end
+
+#hex_digit_value [* | byte] -> [* | value]
+# The value of a hexadecimal digit (0-9, a-f, A-F), or -1 for any other
+# byte.
+word hex_digit_value
+    dup 48 - dup 10 u< if nip ret end
+    drop 32 bor 97 - dup 6 u< if 10 + else drop -1 end
+end
+
+#uint>buf [*, buf, n, base | width] -> [* | end]
+# Writes the unsigned n in base (2 to 36, lowercase letters) at buf, with
+# zeros before it up to width digits (64 at most), and gives the address
+# after the last digit.
+word uint>buf
+    with buf n base width in
+        1 n @ while dup base @ u>= do base @ u/ swap 1 + swap end drop
+        width @ 64 min max
+        with count in
+            buf @ count @ + n @
+            count @ for
+                swap 1 - swap
+                dup base @ u% dup 10 < if 48 + else 87 + end
+                2 pick swap c!
+                base @ u/
+            end
+            2drop
+            buf @ count @ +
+        end
+    end
+end

@@ -6,6 +6,54 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- More stdlib words for what programs wrote by hand:
+  - `str.sl`: `str_cut`, `strip_prefix`, `strip_suffix`, `strcasecmp`,
+    `streq_ci`, `split_ws`, `edit_distance` (bounded, with swaps),
+    `str_repeat`, `pad_left`, `pad_right`, `indent`, `dedent`,
+    `str_escape`, `str_unescape`, `utf8_offset`, `utf8_truncate`,
+    `digit_value`; string lists: `strlist_index_of`, `strlist_has?`,
+    `strlist_each`, `strlist_extend`, `strlist_sort`.
+  - `encoding.sl` (new): `to_hex`, `from_hex`, `hex_decode` and
+    `hex_encode` (moved from hash.sl), base64 and base64url, `url_encode`,
+    `url_decode`, LEB128 (`strbuf_append_uleb`, `_sleb`, `uleb_decode`,
+    `sleb_decode`).
+  - `mem.sl`: `uint>buf`, the one unsigned-number writer (time.sl, net.sl
+    and `int>base` use it), and `hex_char` and `hex_digit_value` (moved
+    from str.sl; json.sl's, net.sl's and regex.sl's copies are gone).
+  - `strbuf.sl`: `strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`,
+    `_zeros`, `strbuf_pad_to`, `strbuf_truncate`, `strbuf_insert`.
+  - `fmt.sl`: `bprintf`, snprintf into a buffer.
+  - `float.sl`: `f>str_short`, the shortest text that reads back as the
+    same double (Python's repr).
+  - `json.sl`: `json_new_float`, `json_float`, `json_remove`,
+    `json_to_str`, `json_emit_pretty`.
+  - `dyn_arr.sl`: `da_insert`, `da_remove`, `da_swap_remove`, `da_clear`,
+    `da_truncate`, `da_last`, `da_extend`, `da_find`, `da_reverse`,
+    `da_each`, `da_sort_by`; `arr.sl`: `arr_put`.
+  - `io.sl`: `space`, `spaces`, `putiln`, `putuln`, `put_cells`, `arg`;
+    `getenv` and `env_lookup` moved here from process.sl.
+  - `fs.sl`: `getcwd`, `chdir`, `is_absolute?`, `path_normalize`,
+    `path_abs`, `realpath`, `path_relative`, `is_symlink?`,
+    `file_mtime_ns`, `chmod`, `copy_file`, `rm_tree`, `walk`, `mkdtemp`,
+    `temp_file`, `file_write_atomic`.
+  - `process.sl`: commands take `cmd_env`, `cmd_unset_env`, `cmd_cwd`,
+    `cmd_stdin` and `cmd_timeout` (the command layout grew to 56 bytes);
+    `shell_quote` and `strbuf_append_shell_quoted`.
+  - `threads.sl`: bounded channels (`chan_new`, `chan_put`, `chan_get`,
+    `chan_try_get`, `chan_close`), wait groups, `once`, read-write locks.
+  - `math.sl`: `div_round`, `mix64` (rand.sl and hashmap.sl use it);
+    `net.sl`: `unix_listen`, `unix_connect`, `sock_set_timeout`,
+    `tcp_nodelay`, `sock_shutdown`; `hash.sl`: `hmac_sha256`;
+    `argparse.sl`: `ap_get_all`.
+- An else-if chain before an `upto`, `range` or `foreach` block at the same
+  level compiles: arr.sl registers its block words with
+  `ct-parser-register-block-opener`, which l2c and l2s now honour as the
+  Python compiler did (their scans ahead for an `end` count the words).
+  l2s keeps the lines of the tokens compile-time code injects, so an `if`
+  on the line after an `else` in an `upto` body is a block of its own, as
+  in l2c; `--emit-ir` lists a word an `extern` took over at the extern's
+  place, as l2c does.  The Python compiler's `with` hands `ret` inside a
+  block word's body to the word as written, as l2c and l2s do.
 - New stdlib words for what programs wrote by hand:
   - `core.sl`: `+!` (add to a cell), `cells`, `cell@` and `cell!` (cell i
     of an array).

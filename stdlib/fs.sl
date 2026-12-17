@@ -28,6 +28,8 @@
 
 import stdlib.sl
 import strbuf.sl
+import str.sl
+import arr.sl
 
 const DT_UNKNOWN 0
 const DT_DIR 4
@@ -513,5 +515,363 @@ word listdir
         fd @ syscall.close drop
         buf @ 32768 free
         dl @ dup __dl_sort
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The working directory and absolute paths
+# ---------------------------------------------------------------------------
+
+#getcwd [*] -> [*, addr | len]
+# The working directory, as a new string (free it with str_free); empty
+# when the system cannot tell it.
+word getcwd
+    4096 strbuf_new
+    dup strbuf_data 4096 syscall.getcwd
+    dup 0 > if 1 - over 8 + swap ! else drop end
+    strbuf_detach
+end
+
+#chdir [*, addr | len] -> [* | res]
+# Makes the directory the working directory: 0, or a negative errno.
+word chdir
+    0 __fs_cpath dup 0 < if ret end
+    syscall.chdir
+end
+
+#is_absolute? [*, addr | len] -> [* | flag]
+# 1 when the path starts with '/'.
+word is_absolute? 0 > if c@ 47 == else drop 0 end end
+
+#path_normalize [*, addr | len] -> [*, addr | len]
+# The path with no empty, "." or "dir/.." parts, as a new string (free it
+# with str_free), from the text alone (symbolic links are not followed):
+# "a//b/./c/../d/" is "a/b/d"; a relative path keeps the ".." parts it
+# starts with; "" and "." are ".".
+word path_normalize
+    with a n in
+        n @ 1 + strbuf_new strlist_new
+        a @ n @ is_absolute?
+        with sb parts abs in
+            a @ n @ 47 split_char
+            with all in
+                all @ strlist_len upto
+                    all @ swap strlist_get
+                    2dup "" streq >r 2dup "." streq r> or if
+                        2drop
+                    else 2dup ".." streq if
+                        parts @ strlist_len 0 > if
+                            parts @ dup strlist_len 1 - strlist_get ".." streq not
+                        else 0 end
+                        if
+                            2drop parts @ da_pop drop da_pop drop drop
+                        else
+                            abs @ if 2drop else parts @ -rot strlist_push parts swap ! end
+                        end
+                    else
+                        parts @ -rot strlist_push parts swap !
+                    end
+                end
+                all @ strlist_free
+            end
+            abs @ if sb @ 47 strbuf_append_char drop end
+            parts @ "/" join
+            with ja jn in sb @ ja @ jn @ strbuf_append drop ja @ jn @ str_free end
+            sb @ strbuf_len 0 == if sb @ 46 strbuf_append_char drop end
+            parts @ strlist_free
+            sb @ strbuf_detach
+        end
+    end
+end
+
+#path_abs [*, addr | len] -> [*, addr | len]
+# The path made absolute (from the working directory) and normalized, as
+# a new string.
+word path_abs
+    2dup is_absolute? if path_normalize ret end
+    getcwd 2swap
+    with c cn p pn in
+        c @ cn @ p @ pn @ path_join
+        c @ cn @ str_free
+        2dup path_normalize 2swap str_free
+    end
+end
+
+#realpath [*, addr | len] -> [*, addr, len | res]
+# The path with every symbolic link, "." and ".." resolved, as a new
+# string, and 0; or an empty string and a negative errno (the path must
+# exist).
+word realpath
+    2097152 0 open_file
+    dup 0 < if 0 strbuf_new strbuf_detach rot ret end
+    with fd in
+        64 strbuf_new "/proc/self/fd/" strbuf_append fd @ strbuf_append_int
+        0 strbuf_append_char
+        4096 strbuf_new
+        with link sb in
+            link @ strbuf_data sb @ strbuf_data 4096 syscall.readlink
+            dup 0 >= if sb @ 8 + swap ! 0 end
+            link @ strbuf_free
+            fd @ syscall.close drop
+            sb @ strbuf_detach rot
+        end
+    end
+end
+
+#__fs_parts [*, addr | len] -> [* | sl]
+# The names between the slashes of a path, none empty, as a string list
+# of parts of it.
+word __fs_parts
+    47 split_char strlist_new
+    with all parts in
+        all @ strlist_len upto
+            all @ swap strlist_get dup if parts @ -rot strlist_push parts swap ! else 2drop end
+        end
+        all @ strlist_free
+        parts @
+    end
+end
+
+#path_relative [*, path_addr, path_len, base_addr | base_len] -> [*, addr | len]
+# The path as seen from the directory base (both made absolute and
+# normalized first, from their text): "../c" for /a/c from /a/b; "." for
+# the base itself.  A new string.
+word path_relative
+    path_abs 2swap path_abs
+    with b bn p pn in
+        b @ bn @ __fs_parts p @ pn @ __fs_parts
+        with bs ps in
+            # the parts both start with
+            0
+            while dup bs @ strlist_len < over ps @ strlist_len < and if
+                bs @ over strlist_get ps @ 3 pick strlist_get streq
+            else 0 end do 1 + end
+            with common in
+                64 strbuf_new
+                bs @ strlist_len common @ - upto
+                    drop dup strbuf_len if 47 strbuf_append_char end ".." strbuf_append
+                end
+                common @ ps @ strlist_len range
+                    >r dup strbuf_len if 47 strbuf_append_char end
+                    ps @ r> strlist_get strbuf_append
+                end
+                dup strbuf_len 0 == if 46 strbuf_append_char end
+                strbuf_detach
+            end
+            bs @ strlist_free ps @ strlist_free
+        end
+        b @ bn @ str_free p @ pn @ str_free
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  More file information
+# ---------------------------------------------------------------------------
+
+#is_symlink? [*, addr | len] -> [* | flag]
+# 1 when the path itself is a symbolic link (lstat: it is not followed).
+word is_symlink?
+    0 __fs_cpath dup 0 < if drop 0 ret end
+    __fs_stat_buf syscall.lstat 0 == if
+        __fs_stat_buf 24 + @ 4294967295 band S_IFMT band 40960 ==
+    else
+        0
+    end
+end
+
+#file_mtime_ns [*, addr | len] -> [* | ns]
+# The time of the last change of the contents in nanoseconds since 1970,
+# or a negative errno.
+word file_mtime_ns
+    __fs_stat dup 0 == if
+        drop __fs_stat_buf 88 + @ 1000000000 * __fs_stat_buf 96 + @ +
+    end
+end
+
+#chmod [*, addr, len | mode] -> [* | res]
+# Sets the permission bits of the file (0o644 = 420): 0 or a negative
+# errno.
+word chmod
+    -rot 0 __fs_cpath dup 0 < if nip ret end
+    swap syscall.chmod
+end
+
+# ---------------------------------------------------------------------------
+#  Copying, removing and walking trees
+# ---------------------------------------------------------------------------
+
+#copy_file [*, from_addr, from_len, to_addr | to_len] -> [* | res]
+# Copies the file's contents to a new or emptied file with the same
+# permission bits: 0, or a negative errno.
+word copy_file
+    with f fn t tn in
+        f @ fn @ O_RDONLY O_CLOEXEC bor 0 open_file
+        dup 0 < if ret end
+        dup __fs_stat_buf syscall.fstat drop
+        __fs_stat_buf 24 + @ 4095 band
+        with src mode in
+            t @ tn @ O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode @ open_file
+            dup 0 < if src @ syscall.close drop ret end
+            with out in
+                0
+                begin
+                    drop
+                    out @ src @ 0 1073741824 syscall.sendfile
+                    dup -4 == if continue end
+                    dup 0 <= if break end
+                again
+                0 min
+                out @ mode @ syscall.fchmod drop
+                out @ syscall.close drop
+                src @ syscall.close drop
+            end
+        end
+    end
+end
+
+#rm_tree [*, addr | len] -> [* | res]
+# Removes the file, or the directory and everything in it (symbolic links
+# themselves, not what they point to): 0, or the first negative errno
+# met (after removing what it could).  0 also when nothing is there.
+word rm_tree
+    with a n in
+        a @ n @ is_symlink? a @ n @ is_dir? not or if
+            a @ n @ unlink dup -2 == if drop 0 end ret
+        end
+        a @ n @ listdir
+        dup 0 < if ret end
+        0
+        with dl res in
+            dl @ dl_len upto
+                dl @ swap dl_name a @ n @ 2swap path_join
+                2dup rm_tree res @ 0 == if res swap ! else drop end
+                str_free
+            end
+            dl @ dl_free
+            a @ n @ rmdir res @ 0 == if res swap ! else drop end
+            res @
+        end
+    end
+end
+
+#walk [*, addr, len | fn] -> [* | res]
+# Calls the word at fn [*, path_addr, path_len | type] -> [*] for every
+# file and directory under the directory (not the directory itself), a
+# directory before what is in it, names in order; type is DT_DIR, DT_REG,
+# DT_LNK, ...  Symbolic links are not followed.  The path is valid only
+# during the call.  0, or the negative errno of a directory that could not
+# be listed (the walk goes on past it).
+word walk
+    0 with a n fn res in
+        a @ n @ listdir
+        dup 0 < if ret end
+        with dl in
+            dl @ dl_len upto
+                with i in
+                    dl @ i @ dl_name a @ n @ 2swap path_join
+                    dl @ i @ dl_type
+                    with p pn type in
+                        type @ DT_UNKNOWN == if
+                            p @ pn @ is_symlink? if DT_LNK else
+                            p @ pn @ is_dir? if DT_DIR else DT_REG end end
+                            type swap !
+                        end
+                        p @ pn @ type @ fn @ call
+                        type @ DT_DIR == if
+                            p @ pn @ fn @ walk dup res @ 0 == and if res swap ! else drop end
+                        end
+                        p @ pn @ str_free
+                    end
+                end
+            end
+            dl @ dl_free
+        end
+        res @
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Temporary files and safe writes
+# ---------------------------------------------------------------------------
+
+#__fs_tmp_name [*, prefix_addr | prefix_len] -> [*, addr | len]
+# The prefix and 12 random letters and digits, as a new string; a prefix
+# without a '/' is put in $TMPDIR (or /tmp).
+word __fs_tmp_name
+    with p pn in
+        64 strbuf_new
+        p @ pn @ 47 index_of_byte 0 < if
+            "TMPDIR" getenv not if 2drop "/tmp" end strbuf_append 47 strbuf_append_char
+        end
+        p @ pn @ strbuf_append
+        16 alloc
+        with sb buf in
+            buf @ 12 0 syscall.getrandom drop
+            12 upto
+                buf @ swap + c@ 36 % hex_char
+                sb @ swap strbuf_append_char drop
+            end
+            buf @ 16 free
+            sb @ strbuf_detach
+        end
+    end
+end
+
+#mkdtemp [*, prefix_addr | prefix_len] -> [*, addr, len | res]
+# Creates a new directory (permissions 0700) named the prefix and random
+# characters, in $TMPDIR or /tmp when the prefix has no '/': its path as a
+# new string (free it with str_free, also on failure), and 0 or a negative
+# errno.
+word mkdtemp
+    with p pn in
+        8 for
+            p @ pn @ __fs_tmp_name
+            2dup 448 mkdir_mode
+            dup -17 != if rdrop ret end
+            drop str_free
+        end
+        p @ pn @ __fs_tmp_name -17
+    end
+end
+
+#temp_file [*, prefix_addr | prefix_len] -> [*, addr, len | fd]
+# Creates and opens (read and write, permissions 0600) a new file named
+# the prefix and random characters, as mkdtemp names directories: its path
+# as a new string (free it with str_free, also on failure) and the
+# descriptor, or a negative errno.
+word temp_file
+    with p pn in
+        8 for
+            p @ pn @ __fs_tmp_name
+            2dup O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 384 open_file
+            dup -17 != if rdrop ret end
+            drop str_free
+        end
+        p @ pn @ __fs_tmp_name -17
+    end
+end
+
+#file_write_atomic [*, path_addr, path_len, data_addr | data_len] -> [* | res]
+# Writes the file so that readers see the old contents or the new, never a
+# part: the data goes to a new file beside it, which is synced and renamed
+# over the path.  0, or a negative errno (the path unchanged).
+word file_write_atomic
+    with p pn d dn in
+        p @ pn @ 47 index_of_byte 0 < if "./" p @ pn @ str_cat else p @ pn @ str_copy end
+        2dup ".tmp-" str_cat 2swap str_free
+        with t tn in
+            t @ tn @ temp_file
+            with fd in
+                fd @ 0 < if fd @ else
+                    fd @ d @ dn @ write_all
+                    dup dn @ == if drop fd @ syscall.fsync else dup 0 >= if drop -5 end end
+                    fd @ syscall.close drop
+                    dup 0 == if drop 2dup p @ pn @ rename end
+                    dup 0 < if >r 2dup unlink drop r> end
+                end
+                >r str_free r>
+            end
+            t @ tn @ str_free
+        end
     end
 end

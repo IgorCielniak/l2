@@ -42,21 +42,23 @@
 #   [ap + 56]  positional arguments (addr len pairs)
 #   [ap + 64]  their count
 #   [ap + 72]  error message (a strbuf)
-# Declaration layout (72 bytes):
+# Declaration layout (80 bytes):
 #   [d +  0]  name addr   [d +  8]  name len   [d + 16]  short letter or 0
 #   [d + 24]  kind: 0 flag, 1 option, 2 positional
 #   [d + 32]  help addr   [d + 40]  help len
 #   [d + 48]  value addr  [d + 56]  value len  [d + 64]  times given
+#   [d + 72]  every value given, a string list (0 until the first)
 
 import stdlib.sl
 import strbuf.sl
 import str.sl
+import dyn_arr.sl
 
 const AP_OK 0
 const AP_HELP 1
 const AP_ERROR 2
 
-const __AP_DECL 72
+const __AP_DECL 80
 
 # ---------------------------------------------------------------------------
 #  Declarations
@@ -84,7 +86,8 @@ word __ap_add
         dup 40 + hl @ !
         dup 48 + 0 !
         dup 56 + 0 !
-        64 + 0 !
+        dup 64 + 0 !
+        72 + 0 !
         ap @ 40 + dup @ 1 + !
         ap @
     end
@@ -114,6 +117,9 @@ end
 # Frees the parser, its declarations, positional list and error message;
 # the strings it points to (names, help texts, argv) are not freed.
 word ap_free
+    dup 40 + @ upto
+        over swap __ap_decl 72 + @ dup if strlist_free else drop end
+    end
     dup 32 + @ hfree
     dup 56 + @ dup if hfree else drop end
     dup 72 + @ strbuf_free
@@ -309,6 +315,8 @@ word __ap_set
         d @ 48 + a @ !
         d @ 56 + n @ !
         d @ 64 + dup @ 1 + !
+        d @ 72 + @ 0 == if d @ 72 + strlist_new ! end
+        d @ 72 + dup @ a @ n @ strlist_push !
     end
 end
 
@@ -327,7 +335,8 @@ word ap_parse_args
         ap @ 72 + @ strbuf_reset drop
         ap @ 40 + @ for
             ap @ ap @ 40 + @ r@ - __ap_decl
-            dup 48 + 0 ! dup 56 + 0 ! 64 + 0 !
+            dup 48 + 0 ! dup 56 + 0 ! dup 64 + 0 !
+            72 + dup @ dup if strlist_free else drop end 0 !
         end
         ap @ 56 + @ dup if hfree else drop end
         ap @ 56 + argc @ 16 * 16 max halloc !
@@ -463,6 +472,18 @@ word ap_get
     dup 0 == if drop 0 0 0 ret end
     dup 64 + @ 0 == if drop 0 0 0 ret end
     dup 48 + @ swap 56 + @ 1
+end
+
+#ap_get_all [*, ap, name_addr | name_len] -> [* | sl]
+# Every value given to an option (or positional), in order, as a new
+# string list (free it with strlist_free; the strings are argv's or the
+# ones given to the parser).
+word ap_get_all
+    __ap_find
+    strlist_new swap
+    dup 0 == if drop ret end
+    72 + @ dup 0 == if drop ret end
+    with sl in sl @ strlist_len upto sl @ swap strlist_get strlist_push end end
 end
 
 #ap_get_or [*, ap, name_addr, name_len, default_addr | default_len] -> [*, addr | len]

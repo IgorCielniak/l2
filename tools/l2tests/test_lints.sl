@@ -251,6 +251,6 @@ test-each "--error-limit" ( "1" 1 ) ( "2" 2 )
 end
 
 test "the generated tables"
-    root python-in "tools/gen_diag_codes.py" root-path arg "--check" arg run
+    root python-in "tools/gen_diag_codes.py" root-path cmd_arg "--check" cmd_arg run
     code 0 assert=
 end

@@ -227,14 +227,6 @@ word __re_add_escape
     end
 end
 
-#__re_hexval [* | c] -> [* | v]
-# The value of a hexadecimal digit, or -1.
-word __re_hexval
-    dup __re_isdigit if '0' - ret end
-    32 bor dup 'a' >= over 'f' <= and if 'a' - 10 + ret end
-    drop -1
-end
-
 #__re_escape_char [* | c] -> [* | byte]
 # The byte \c stands for (c after the backslash, taken).
 word __re_escape_char
@@ -247,7 +239,7 @@ word __re_escape_char
     dup '0' == if drop 0 ret end
     dup 'x' == if
         drop
-        __re_peek __re_hexval __re_peek2 __re_hexval
+        __re_peek hex_digit_value __re_peek2 hex_digit_value
         2dup 0 >= swap 0 >= and if __re_adv __re_adv swap 16 * + ret end
         2drop "bad escape \\x" __re_fail 0 ret
     end

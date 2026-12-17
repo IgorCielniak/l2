@@ -1,0 +1,4 @@
+{
+  "description": "threads.sl's channels, wait groups, once and read-write locks between OS threads; native code only (the VMs cannot run threads)",
+  "native_only": true
+}

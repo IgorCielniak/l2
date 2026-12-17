@@ -65,6 +65,8 @@ import stdlib.sl
 import hma.sl
 import arena.sl
 import strbuf.sl
+import float.sl
+import arr.sl
 
 const JSON_NULL 0
 const JSON_BOOL 1
@@ -650,23 +652,12 @@ word __json_string_end
     end
 end
 
-#__json_hexval [* | c] -> [* | v]
-# A hex digit's value, -1 for anything else.
-word __json_hexval
-    dup 48 - dup 10 u< if
-        nip
-    else
-        # letters: lower-case them, then a .. f
-        drop 32 bor 97 - dup 6 u< if 10 + else drop -1 end
-    end
-end
-
 #__json_hex4 [* | ps] -> [* | v]
 # Four hex digits at the position, -1 when they are not.
 word __json_hex4
     0 0 with ps v i in
         while i @ 4 < do
-            ps @ __json_peek __json_hexval
+            ps @ __json_peek hex_digit_value
             dup 0 < if v swap ! break end
             v @ 4 shl + v swap !
             ps @ __json_advance
@@ -1099,10 +1090,6 @@ word json_error_line __json_err 8 + @ __json_err 16 + @ end
 
 # ── Writing ───────────────────────────────────────────────────
 
-#__json_hexdigit [* | v] -> [* | c]
-# The lowercase hex digit for v, 0 to 15.
-word __json_hexdigit dup 10 < if 48 + else 87 + end end
-
 #json_emit_string [*, sb, addr | len] -> [* | sb]
 # Appends the bytes to the strbuf as a quoted JSON string, escaping what
 # JSON requires (quotes, backslashes and control bytes).
@@ -1126,8 +1113,8 @@ word json_emit_string
                 [12] => "\\f" strbuf_append
                 [_] =>
                     "\\u00" strbuf_append
-                    p @ c@ 4 shr __json_hexdigit strbuf_append_char
-                    p @ c@ 15 band __json_hexdigit strbuf_append_char
+                    p @ c@ 4 shr hex_char strbuf_append_char
+                    p @ c@ 15 band hex_char strbuf_append_char
             end
             drop
             p p @ 1 + !
@@ -1173,3 +1160,91 @@ word json_emit
         end
     end
 end
+
+# ── More building and writing ─────────────────────────────────
+#json_new_float [* | xf] -> [* | node]
+# A new number node holding the double, written as float.sl's f>str_short
+# writes it (the shortest text that reads back as the same double: 0.1,
+# 2.5, 100.0, 1e+16); infinities and NaNs, which JSON has no numbers for,
+# make a null node.
+word json_new_float
+    dup fnan? over finf? or if drop json_new_null ret end
+    JSON_NUMBER swap f>str_short __json_text_node
+end
+
+#json_float [* | node] -> [* | xf]
+# The value of a number node (JSON_INT or JSON_NUMBER) as a double, else
+# 0.0.
+word json_float
+    dup json_type match
+        [JSON_INT] => 8 + @ int>float
+        [JSON_NUMBER] => json_str str>float drop
+        [_] => drop 0
+    end
+end
+
+#json_remove [*, object, key_addr | key_len] -> [*, object | flag]
+# Removes an object's member with the key (the first, when it repeats)
+# and frees its value: 1, or 0 when there is none.
+word json_remove
+    2 pick -rot __json_find
+    dup 0 == if ret end
+    with o it in
+        o @ @ 256 band 0 == if it @ @ hfree end
+        it @ 16 + @ json_free
+        # the members after it move down one place
+        it @ dup 24 + o @ 8 + @ o @ 16 + @ 24 * + it @ - 24 - memmove
+        o @ 16 + -1 +!
+        o @ 1
+    end
+end
+
+#json_to_str [* | node] -> [*, addr | len]
+# The node as compact JSON text, a new string (free it with str_free).
+word json_to_str
+    64 strbuf_new swap json_emit strbuf_detach
+end
+
+#__json_newline [*, sb, indent | depth] -> [* | sb]
+# Appends a newline and indent * depth spaces.
+word __json_newline
+    * swap 10 strbuf_append_char swap
+    for 32 strbuf_append_char end
+end
+
+#__json_pretty [*, sb, node, indent | depth] -> [* | sb]
+# Appends the node as indented JSON text at the depth.
+word __json_pretty
+    with sb n ind d in
+        n @ json_type match
+            [JSON_ARRAY] =>
+                n @ 16 + @ 0 == if sb @ "[]" strbuf_append ret end
+                sb @ 91 strbuf_append_char drop
+                n @ 16 + @ upto
+                    dup if sb @ 44 strbuf_append_char drop end
+                    sb @ ind @ d @ 1 + __json_newline drop
+                    n @ 8 + @ swap cell@
+                    sb @ swap ind @ d @ 1 + __json_pretty drop
+                end
+                sb @ ind @ d @ __json_newline 93 strbuf_append_char
+            [JSON_OBJECT] =>
+                n @ 16 + @ 0 == if sb @ "{}" strbuf_append ret end
+                sb @ 123 strbuf_append_char drop
+                n @ 16 + @ upto
+                    dup if sb @ 44 strbuf_append_char drop end
+                    sb @ ind @ d @ 1 + __json_newline drop
+                    24 * n @ 8 + @ +
+                    sb @ over @ 2 pick 8 + @ json_emit_string ": " strbuf_append drop
+                    16 + @ sb @ swap ind @ d @ 1 + __json_pretty drop
+                end
+                sb @ ind @ d @ __json_newline 125 strbuf_append_char
+            [_] => sb @ n @ json_emit
+        end
+    end
+end
+
+#json_emit_pretty [*, sb, node | indent] -> [* | sb]
+# Appends the node as JSON text with each array item and object member on
+# a line of its own, indented by indent spaces a level (and ": " after
+# each key); empty arrays and objects stay [] and {}.
+word json_emit_pretty 0 __json_pretty end

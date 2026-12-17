@@ -418,3 +418,23 @@ end
     mov [r12], rax
 }
 ;
+
+#div_round [*, a | b] -> [* | q]
+# a / b rounded to the nearest integer, halves away from zero.
+word div_round
+    with a b in
+        a @ b @ /
+        a @ b @ % abs 2 * b @ abs >= if
+            a @ 0 < b @ 0 < != if 1 - else 1 + end
+        end
+    end
+end
+
+#mix64 [* | x] -> [* | y]
+# The SplitMix64 finalizer: a bijection that spreads every bit of x over
+# all of y (for hashing integers and seeding generators).
+word mix64
+    dup 30 shr bxor 0xbf58476d1ce4e5b9 *
+    dup 27 shr bxor 0x94d049bb133111eb *
+    dup 31 shr bxor
+end

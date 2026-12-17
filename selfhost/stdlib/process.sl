@@ -23,14 +23,29 @@
 # looked up in PATH when it has no '/'.  Output captured with cmd_output,
 # cmd_capture or shell_output is a new string: free it with str_free.
 #
-# Command layout (16 bytes):
+# A command can also be given environment changes (cmd_env,
+# cmd_unset_env), a working directory (cmd_cwd), text for its stdin
+# (cmd_stdin) and a time limit (cmd_timeout):
+#
+#   "make" cmd_new "-j8" cmd_arg "CC" "clang" cmd_env "build" cmd_cwd
+#   60000 cmd_timeout dup cmd_run ...
+#
+# Command layout (56 bytes):
 #   [cmd + 0]  the program name and the arguments (a strbuf, each string
 #              NUL-terminated)
 #   [cmd + 8]  their count
+#   [cmd + 16] environment changes (a strbuf of NUL-terminated NAME=value
+#              to set and NAME to remove), or 0
+#   [cmd + 24] their count
+#   [cmd + 32] the working directory (a strbuf, NUL-terminated), or 0
+#   [cmd + 40] the text for stdin (a strbuf), or 0
+#   [cmd + 48] the time limit in milliseconds, 0 for none
 
 import stdlib.sl
 import strbuf.sl
 import fs.sl
+import time.sl
+import arr.sl
 
 const SIGHUP 1
 const SIGINT 2
@@ -110,30 +125,6 @@ __process_reserve
 # ---------------------------------------------------------------------------
 #  The environment and process ids
 # ---------------------------------------------------------------------------
-
-#env_lookup [*, env, name_addr | name_len] -> [*, addr, len | found]
-# The value of a variable in env, a NULL-terminated array of "NAME=value"
-# C strings; found is 0 (and addr len 0 0) when it is not there.
-word env_lookup
-    with e na nl in
-        begin
-            e @ @ dup 0 == if drop 0 0 0 ret end
-            with s in
-                # "NAME=value": the name, then '='
-                s @ na @ nl @ memeq if
-                    s @ nl @ + c@ 61 == if
-                        s @ nl @ + 1 + dup strlen 1 ret
-                    end
-                end
-            end
-            e e @ 8 + !
-        again
-    end
-end
-
-#getenv [*, name_addr | name_len] -> [*, addr, len | found]
-# The value of an environment variable of this program.
-word getenv envp -rot env_lookup end
 
 #getpid [*] -> [* | pid]
 # This program's process id.
@@ -218,17 +209,80 @@ end
 # A command running the program (looked up in PATH when it has no '/');
 # the name is also its argv[0].
 word cmd_new
-    16 halloc
+    56 halloc
+    dup 56 memzero
     dup 64 strbuf_new !
-    dup 8 + 0 !
     -rot cmd_arg
 end
 
+#__cmd_free_field [* | addr] -> [*]
+# Frees the strbuf at the address, when there is one.
+word __cmd_free_field
+    @ dup if strbuf_free else drop end
+end
+
 #cmd_free [* | cmd] -> [*]
-# Frees the command and its copies of the program name and arguments.
+# Frees the command and its copies of the program name, the arguments
+# and the other settings.
 word cmd_free
     dup @ strbuf_free
+    dup 16 + __cmd_free_field
+    dup 32 + __cmd_free_field
+    dup 40 + __cmd_free_field
     hfree
+end
+
+#__cmd_env_add [*, cmd, name_addr, name_len, value_addr, value_len | set] -> [* | cmd]
+# Adds an environment change: NAME=value when set is nonzero, else NAME.
+word __cmd_env_add
+    with cmd na nn va vn set in
+        cmd @ 16 + @ 0 == if cmd @ 16 + 64 strbuf_new ! end
+        cmd @ 16 + @ na @ nn @ strbuf_append
+        set @ if 61 strbuf_append_char va @ vn @ strbuf_append end
+        0 strbuf_append_char cmd @ 16 + swap !
+        cmd @ 24 + 1 +!
+        cmd @
+    end
+end
+
+#cmd_env [*, cmd, name_addr, name_len, value_addr | value_len] -> [* | cmd]
+# Sets an environment variable for the command (its other variables are
+# the program's).
+word cmd_env 1 __cmd_env_add end
+
+#cmd_unset_env [*, cmd, name_addr | name_len] -> [* | cmd]
+# Removes an environment variable from the command's environment.
+word cmd_unset_env 0 0 0 __cmd_env_add end
+
+#__cmd_set_field [*, cmd, offset, addr | len] -> [* | cmd]
+# Replaces the strbuf at cmd + offset with a NUL-terminated copy of the
+# bytes.
+word __cmd_set_field
+    with cmd off a n in
+        cmd @ off @ + __cmd_free_field
+        n @ 1 + strbuf_new a @ n @ strbuf_append 0 strbuf_append_char
+        dup 8 + dup @ 1 - !
+        cmd @ off @ + swap !
+        cmd @
+    end
+end
+
+#cmd_cwd [*, cmd, dir_addr | dir_len] -> [* | cmd]
+# Runs the command in the directory (the child exits with 127 when it
+# cannot change to it).
+word cmd_cwd 32 -rot __cmd_set_field end
+
+#cmd_stdin [*, cmd, addr | len] -> [* | cmd]
+# Gives the command the bytes as its stdin (a copy, in an anonymous
+# file), when no pipe is asked for its stdin.
+word cmd_stdin 40 -rot __cmd_set_field end
+
+#cmd_timeout [*, cmd | ms] -> [* | cmd]
+# A time limit for cmd_run, cmd_output and cmd_capture: a command still
+# running after ms milliseconds is killed (SIGKILL) and its code is -110
+# (ETIMEDOUT).  0 means no limit.
+word cmd_timeout
+    0 max over 48 + swap !
 end
 
 #__cmd_argv [* | cmd] -> [* | argv]
@@ -316,24 +370,162 @@ word __cmd_path
     end
 end
 
+#__cmd_name_len [* | cstr] -> [* | n]
+# The length of the name in NAME=value (or of all of a C string without
+# '=').
+word __cmd_name_len
+    dup dup strlen 61 index_of_byte dup 0 < if drop strlen else nip end
+end
+
+#__cmd_changed? [*, cmd, cstr | from] -> [* | flag]
+# 1 when an environment change, from index `from` on, names the variable
+# of the C string cstr (NAME=value or NAME).
+word __cmd_changed?
+    with cmd e from in
+        e @ __cmd_name_len
+        cmd @ 16 + @ strbuf_data
+        0
+        cmd @ 24 + @ upto
+            with k p found i in
+                found @ 0 == i @ from @ >= and if
+                    p @ __cmd_name_len k @ == if
+                        p @ e @ k @ memeq if 1 found swap ! end
+                    end
+                end
+                k @ p @ dup strlen + 1 + found @
+            end
+        end
+        nip nip
+    end
+end
+
+#__cmd_envp [* | cmd] -> [* | envp]
+# The environment for the command: the program's, or with the changes a
+# new NULL-terminated array (free it with hfree when it is not envp).
+word __cmd_envp
+    with cmd in
+        cmd @ 24 + @ 0 == if envp ret end
+        0 envp while dup @ do 8 + swap 1 + swap end drop
+        cmd @ 24 + @ + 1 + cells halloc
+        0
+        with out n in
+            # the program's variables no change names
+            envp
+            while dup @ do
+                cmd @ over @ 0 __cmd_changed? not if
+                    dup @ out @ n @ cells + swap ! n 1 +!
+                end
+                8 +
+            end
+            drop
+            # the variables set (each the last change of its name)
+            cmd @ 16 + @ strbuf_data
+            cmd @ 24 + @ upto
+                with p i in
+                    p @ dup strlen 61 index_of_byte 0 >=
+                    cmd @ p @ i @ 1 + __cmd_changed? not and if
+                        out @ n @ cells + p @ ! n 1 +!
+                    end
+                    p @ dup strlen + 1 +
+                end
+            end
+            drop
+            out @ n @ cells + 0 !
+            out @
+        end
+    end
+end
+
+#__cmd_stdin_fd [* | cmd] -> [* | fd]
+# An anonymous file holding the command's stdin text, read from its
+# start; -1 without one (or when it cannot be made).
+word __cmd_stdin_fd
+    40 + @ dup 0 == if drop -1 ret end
+    "l2-stdin" drop 1 syscall.memfd_create
+    dup 0 < if nip drop -1 ret end
+    with sb fd in
+        fd @ sb @ strbuf_str write_all drop
+        fd @ 0 0 syscall.lseek drop
+        fd @
+    end
+end
+
 #__cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
-# become its stdin, stdout and stderr.  The child's pid, or a negative
-# errno.
+# become its stdin, stdout and stderr (the command's stdin text, when it
+# has one, for an in_fd of -1).  The child's pid, or a negative errno.
 word __cmd_fork3
     with cmd in_fd out_fd err_fd in
-        cmd @ __cmd_path cmd @ __cmd_argv
-        with path argv in
+        -1 in_fd @ 0 < if drop cmd @ __cmd_stdin_fd dup in_fd swap ! end
+        cmd @ __cmd_path cmd @ __cmd_argv cmd @ __cmd_envp
+        with own_in path argv env in
             fork
             dup 0 == if
                 in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
                 out_fd @ 0 >= if out_fd @ 1 syscall.dup2 drop end
                 err_fd @ 0 >= if err_fd @ 2 syscall.dup2 drop end
-                path @ 0 != if path @ argv @ envp execve drop end
+                cmd @ 32 + @ if
+                    cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
+                end
+                path @ 0 != if path @ argv @ env @ execve drop end
                 127 exit
             end
+            own_in @ 0 >= if own_in @ syscall.close drop end
             path @ hfree
             argv @ hfree
+            env @ envp != if env @ hfree end
+        end
+    end
+end
+
+#__cmd_deadline [* | cmd] -> [* | deadline]
+# When the command's time is up (monotonic_ns), 0 without a limit.
+word __cmd_deadline
+    48 + @ dup if 1000000 * monotonic_ns + end
+end
+
+#__cmd_wait [*, pid | deadline] -> [* | code]
+# Waits for the child: its exit code; past the deadline (when not 0) it
+# is killed and the code is -110.
+word __cmd_wait
+    with pid dl in
+        dl @ 0 == if pid @ wait_code ret end
+        100000
+        begin
+            pid @ WNOHANG waitpid
+            over pid @ == if nip nip exit_code ret end
+            over 0 < if drop nip ret end
+            2drop
+            monotonic_ns dl @ >= if
+                drop pid @ 9 syscall.kill drop pid @ wait_code drop -110 ret
+            end
+            dup sleep_ns 2 * 20000000 min
+        again
+    end
+end
+
+#__cmd_read [*, fd | deadline] -> [*, addr | len]
+# Reads the descriptor to its end, or until the deadline (when not 0), as
+# a new string.
+word __cmd_read
+    dup 0 == if drop fd_read_all drop ret end
+    with fd dl in
+        4096 strbuf_new
+        8 alloc
+        with sb pfd in
+            begin
+                dl @ monotonic_ns - 1000000 / 1 +
+                dup 1 < if drop break end
+                pfd @ fd @ 1 32 shl bor !
+                pfd @ 1 rot syscall.poll
+                0 <= if break end
+                sb @ 4096 strbuf_reserve
+                dup strbuf_data over strbuf_len + fd @ swap 4096 syscall.read
+                dup 0 <= if 2drop break end
+                over 8 + swap over @ + ! drop
+            again
+            pfd @ 8 free
+            sb @ strbuf_detach
         end
     end
 end
@@ -348,10 +540,12 @@ word __cmd_fork -1 __cmd_fork3 end
 word cmd_spawn -1 -1 __cmd_fork end
 
 #cmd_run [* | cmd] -> [* | code]
-# Runs the command and waits for it: its exit code.
+# Runs the command and waits for it: its exit code (-110 when its time
+# limit ran out).
 word cmd_run
-    cmd_spawn dup 0 < if ret end
-    wait_code
+    dup __cmd_deadline swap
+    cmd_spawn dup 0 < if nip ret end
+    swap __cmd_wait
 end
 
 #cmd_spawn_pipes [* | cmd] -> [*, pid, stdin_fd | stdout_fd]
@@ -388,15 +582,19 @@ word cmd_output
         drop nip 0 strbuf_new strbuf_detach rot ret
     end
     with cmd out_r out_w in
+        cmd @ __cmd_deadline
         cmd @ -1 out_w @ __cmd_fork
         out_w @ syscall.close drop
         dup 0 < if
+            nip
             out_r @ syscall.close drop
             0 strbuf_new strbuf_detach rot
         else
-            out_r @ fd_read_all drop
-            out_r @ syscall.close drop
-            rot wait_code
+            with dl pid in
+                out_r @ dl @ __cmd_read
+                out_r @ syscall.close drop
+                pid @ dl @ __cmd_wait
+            end
         end
     end
 end
@@ -417,16 +615,18 @@ word cmd_capture
         >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
     with cmd err out_r out_w in
+        cmd @ __cmd_deadline
         cmd @ -1 out_w @ err @ __cmd_fork3
         out_w @ syscall.close drop
         dup 0 < if
+            nip
             out_r @ syscall.close drop
             err @ syscall.close drop
             >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
         end
-        out_r @ fd_read_all drop
+        swap
+        with pid dl in pid @ out_r @ dl @ __cmd_read pid @ dl @ __cmd_wait end
         out_r @ syscall.close drop
-        2 pick wait_code
         with pid a n code in
             err @ 0 0 syscall.lseek drop
             err @ fd_read_all drop
@@ -511,3 +711,46 @@ word signal_ignore 1 __sig_action end
 #signal_default [* | sig] -> [* | res]
 # Restores the default action.
 word signal_default 0 __sig_action end
+
+# ---------------------------------------------------------------------------
+#  Quoting for the shell
+# ---------------------------------------------------------------------------
+
+#__shell_safe? [* | byte] -> [* | flag]
+# 1 for a byte a shell word can hold unquoted: letters, digits and
+# @ % + = : , . / - _
+word __shell_safe?
+    dup 48 >= over 57 <= and
+    over 32 bor dup 97 >= swap 122 <= and or
+    over 64 == or over 37 == or over 43 == or over 61 == or
+    over 58 == or over 44 == or over 46 == or over 47 == or
+    over 45 == or swap 95 == or
+end
+
+#strbuf_append_shell_quoted [*, sb, addr | len] -> [* | sb]
+# Appends the string as one word for /bin/sh: as it is when every byte is
+# safe unquoted (and it is not empty), else in single quotes, each ' as
+# '\''.
+word strbuf_append_shell_quoted
+    with sb a n in
+        n @ 0 > 1
+        n @ upto a @ + c@ __shell_safe? and end
+        and if sb @ a @ n @ strbuf_append ret end
+        sb @ 39 strbuf_append_char drop
+        n @ upto
+            a @ + c@ dup 39 == if
+                drop sb @ "'\\''" strbuf_append drop
+            else
+                sb @ swap strbuf_append_char drop
+            end
+        end
+        sb @ 39 strbuf_append_char
+    end
+end
+
+#shell_quote [*, addr | len] -> [*, addr | len]
+# The string as one word for /bin/sh (see strbuf_append_shell_quoted), a
+# new string (free it with str_free).
+word shell_quote
+    dup 2 * 3 + strbuf_new -rot strbuf_append_shell_quoted strbuf_detach
+end

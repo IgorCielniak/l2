@@ -1009,7 +1009,9 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 | `mem` | `[*] -> [* \| addr]`: a 64-byte block in `.bss`; the stdlib uses its cells at offsets 0 (async.sl's scheduler), 8 (`rand`'s state), 48 (debug.sl's `catch_runtime_error`) and 56 (gen.sl's running generator), and 16 to 40 are free |
 
 A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
-regions of that length as equal. mem.sl has the sized loads and stores, little
+regions of that length as equal. `uint>buf [*, buf, n, base | width] -> [* | end]`
+writes an unsigned number in base 2 to 36 at buf, zero-padded to width digits,
+and `hex_char` and `hex_digit_value` convert one digit. mem.sl has the sized loads and stores, little
 endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
 store the low bytes, and `sext8 sext16 sext32 zext32` extend a value already on
 the stack. `mmap` and `munmap` give a negative errno on
@@ -1062,6 +1064,11 @@ hi
 | `open_pipe` | `[*] -> [*, read_fd \| write_fd]`: a new pipe, both ends closed on exec; the negative errno twice on failure |
 | `close` | `[* \| fd] -> [* \| res]`: 0, or a negative errno |
 | `seek` | `[*, fd, offset \| whence] -> [* \| pos]`: `SEEK_SET`, `SEEK_CUR` or `SEEK_END`; the new offset, or a negative errno |
+| `space`, `spaces` | `[*] -> [*]`, `[* \| n] -> [*]`: one space, n spaces |
+| `putiln`, `putuln` | `[* \| n] -> [*]`: `puti cr`, `putu cr` |
+| `put_cells` | `[*, addr \| n] -> [*]`: n cells in decimal, spaces between, then a newline (`arr_put` for a list) |
+| `arg` | `[* \| n] -> [*, addr \| len]`: command-line argument n as a string, `0 0` past the last |
+| `getenv` | `[*, name_addr \| name_len] -> [*, addr, len \| found]`: an environment variable (`env_lookup` for another environment) |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
 | `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
@@ -1144,19 +1151,20 @@ effect comment.
 
 | Module | What it has |
 |---|---|
-| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities and string lists; a growable string buffer; printf-style formatting |
-| `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor division, `cmp`, saturating and checked arithmetic, bit counts |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells |
+| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer) |
+| `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
+| `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division, `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); the counted loops `upto` and `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by` |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories (`open_file` with open(2) flags), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes, signals and their names; clocks, sleeping and calendar dates |
-| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix socket pairs (`socketpair`), with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL |
-| `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O; generators; OS threads, mutexes, condition variables, semaphores and atomics |
-| `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing; regular expressions in Python's `re` syntax, on bytes; FNV-1a, CRC-32, SHA-1, SHA-256, SipHash; xorshift64* and PCG32 generators |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates |
+| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL |
+| `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O; generators; OS threads, mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes; FNV-1a, CRC-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `term.sl`, `termios.sl` | ANSI terminal sequences; raw terminal input and `isatty` |
-| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options; unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids; words run when a function ends |
+| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids; words run when a function ends |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

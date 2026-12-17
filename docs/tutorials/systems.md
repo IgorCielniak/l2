@@ -426,12 +426,11 @@ program.
 
 ## The environment
 
-`getenv` looks a variable up in the program's environment and returns
-`addr len found`:
+`getenv` (io.sl, so `stdlib.sl` has it) looks a variable up in the program's
+environment and returns `addr len found`:
 
 ```l2
 import stdlib.sl
-import process.sl
 
 #show-var [*, name_addr | name_len] -> [*]
 # Prints NAME=value, or that it is not set.
@@ -467,9 +466,10 @@ L2_TUTORIAL_UNSET is not set
 ```
 
 `envp` is the C `environ` array: `NAME=value` C strings up to a NULL pointer. The
-value `getenv` returns points into it, so there is nothing to free. A program that
-sets variables for a child builds its own array; `env_lookup` searches such an
-array as `getenv` searches `envp`.
+value `getenv` returns points into it, so there is nothing to free.
+`env_lookup` searches another such array as `getenv` searches `envp`; a child
+started by process.sl gets changed variables with `cmd_env` and `cmd_unset_env`
+(next section).
 
 ## Child processes
 
@@ -540,6 +540,37 @@ from outside into one.
 `cmd_output` reads the child's stdout through a pipe until it closes. `cmd_capture`
 sends stderr to an anonymous file instead of a second pipe, so a child that writes
 a lot to both cannot block on a full pipe while the parent waits on the other one.
+
+A command can carry more than its arguments: `cmd_env` and `cmd_unset_env` change
+the child's environment, `cmd_cwd` runs it in another directory, `cmd_stdin` gives
+it bytes as its stdin, and `cmd_timeout` kills it (code -110) when it runs past a
+number of milliseconds. A command line for a shell that must hold a string from
+outside quotes it with `shell_quote` first.
+
+```l2
+import stdlib.sl
+import process.sl
+
+word main
+    "sh" cmd_new "-c" cmd_arg "echo $GREETING from $(pwd); cat" cmd_arg
+    "GREETING" "hello" cmd_env "/tmp" cmd_cwd "and stdin\n" cmd_stdin
+    dup cmd_output
+    with out outn code in out @ outn @ write_buf out @ outn @ str_free code @ puti cr end
+    "sleep" cmd_new "10" cmd_arg 100 cmd_timeout
+    dup cmd_run puti cr                        # -110: killed after 100 ms
+    cmd_free cmd_free
+    "it's" shell_quote 2dup puts str_free     # 'it'\''s'
+    0
+end
+```
+
+```output
+hello from /tmp
+and stdin
+0
+-110
+'it'\''s'
+```
 
 ### Pipes both ways
 

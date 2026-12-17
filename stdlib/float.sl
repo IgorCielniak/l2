@@ -925,6 +925,34 @@ word f>str_g
     end
 end
 
+#f>str_short [* | xf] -> [*, addr | len]
+# The shortest text that reads back as the same double, as Python's repr
+# writes it: fixed, with at least one digit after the point, for a
+# decimal exponent from -4 to 15 (0.0001, 0.1, 100.0), else with an
+# exponent (1e-05, 1e+16); inf, -inf or nan.  The text is in the static
+# buffer of f>str_f.
+word f>str_short
+    dup fnan? over finf? or if 6 f>str_g ret end
+    with x in
+        # the fewest digits after the first that read back as x
+        0
+        begin
+            x @ over f>str_e
+            str>float drop x @ == if break end
+            1 +
+        again
+        __f_state 40 + @
+        with p e in
+            e @ -4 < e @ 15 > or if
+                x @ p @ f>str_e
+            else
+                x @ p @ e @ - 0 max f>str_f
+                p @ e @ - 0 <= if 46 __f_append 48 __f_append 2 + end
+            end
+        end
+    end
+end
+
 #fput [* | xf] -> [*]
 # Prints a double as printf's %f does (see f>str).
 word fput f>str write_buf end

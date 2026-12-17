@@ -319,3 +319,68 @@ word die
     "error: " ewrite_buf eputs
     1 exit
 end
+
+# ---------------------------------------------------------------------------
+#  More output, arguments and the environment
+# ---------------------------------------------------------------------------
+
+#space [*] -> [*]
+# Writes one space.
+word space 32 putc end
+
+#spaces [* | n] -> [*]
+# Writes n spaces (none for n <= 0).
+word spaces 0 max for 32 putc end end
+
+#putiln [* | n] -> [*]
+# Writes n in decimal and a newline.
+word putiln puti cr end
+
+#putuln [* | n] -> [*]
+# Writes n as an unsigned number and a newline.
+word putuln putu cr end
+
+#put_cells [*, addr | n] -> [*]
+# Writes the n cells at addr in decimal, a space between them, and a
+# newline.
+word put_cells
+    with a n in
+        n @ for
+            a @ n @ r@ - cells + @ puti
+            r@ 1 > if 32 putc end
+        end
+        cr
+    end
+end
+
+#arg [* | n] -> [*, addr | len]
+# Command-line argument n (0 is the program's name) as a string, or 0 0
+# when there is none.
+word arg
+    dup 0 < over argc >= or if drop 0 0 ret end
+    argv@ dup strlen
+end
+
+#env_lookup [*, env, name_addr | name_len] -> [*, addr, len | found]
+# The value of a variable in env, a NULL-terminated array of "NAME=value"
+# C strings; found is 0 (and addr len 0 0) when it is not there.
+word env_lookup
+    with e na nl in
+        begin
+            e @ @ dup 0 == if drop 0 0 0 ret end
+            with s in
+                # "NAME=value": the name, then '='
+                s @ na @ nl @ memeq if
+                    s @ nl @ + c@ 61 == if
+                        s @ nl @ + 1 + dup strlen 1 ret
+                    end
+                end
+            end
+            e e @ 8 + !
+        again
+    end
+end
+
+#getenv [*, name_addr | name_len] -> [*, addr, len | found]
+# The value of an environment variable of this program.
+word getenv envp -rot env_lookup end

@@ -1816,6 +1816,10 @@ struct Parser {
     bool uses_libc;
     bool uses_libm;
     char *primary_path;
+    /* Words ct-parser-register-block-opener made open blocks that `end`
+     * closes (arr.sl's foreach and upto, ...): the scans ahead for an `end`
+     * count them, as the Python compiler's parser.block_openers. */
+    StrVec block_openers;
 };
 
 /* forward declarations for helpers used by CT eval intrinsic */
@@ -2414,6 +2418,7 @@ static void parser_init(Parser *parser, Dictionary *dict, Reader *reader) {
     parser->dictionary = dict;
     parser->reader = reader;
     VEC_INIT(&parser->tokens);
+    VEC_INIT(&parser->block_openers);
     parser->tok_gap_at = 0;
     parser->tok_gap_len = 0;
     parser->pos = 0;
@@ -6563,11 +6568,12 @@ static void ct_intrinsic_parser_last_line(CompileTimeVM *vm) {
     ct_stack_push(&vm->stack, ct_make_int(parser->has_last_token ? ct_file_line(parser, parser->last_token.line) : 0));
 }
 
-/* ct-parser-register-block-opener [* | name] -> [*].  The Python compiler
- * uses the set when it scans ahead for a block's `end`; this parser does no
- * such scan, so the name is only checked. */
+/* ct-parser-register-block-opener [* | name] -> [*]: the word opens a block
+ * that `end` closes (the parser's scans ahead for an `end` count it). */
 static void ct_intrinsic_parser_register_block_opener(CompileTimeVM *vm) {
-    free(ct_pop_nonempty_as(vm, "ct-parser-register-block-opener", "name"));
+    char *name = ct_pop_nonempty_as(vm, "ct-parser-register-block-opener", "name");
+    if (strvec_contains(&vm->parser->block_openers, name)) free(name);
+    else VEC_PUSH(&vm->parser->block_openers, name);
 }
 
 static char *ct_pop_control_override_name(CompileTimeVM *vm, const char *word) {
@@ -14135,7 +14141,7 @@ static void ct_intrinsic_definition_prefer_l2(CompileTimeVM *vm) {
 
 /* ct-definition-register-source [* | source] -> [* | handles]: the source's
  * word and :asm definitions, parsed and registered now. */
-static long scan_to_block_close(TokenVec *tokens, size_t start, int depth);
+static long scan_to_block_close(TokenVec *tokens, size_t start, int depth, StrVec *openers);
 
 
 static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
@@ -14155,7 +14161,7 @@ static void ct_intrinsic_definition_register_source(CompileTimeVM *vm) {
         const char *lx = tokens.data[i].lexeme;
         bool ok = true;
         if (strcmp(lx, "word") == 0) {
-            long close = scan_to_block_close(&tokens, i + 2, 1);
+            long close = scan_to_block_close(&tokens, i + 2, 1, &parser->block_openers);
             /* (no `end` the scan finds, the parse's flexible ends aside: the
              * parse tells, its error or code outside a definition) */
             if (close < 0) scanned = false;
@@ -14244,7 +14250,7 @@ static void else_chain_clear(ElseChain *c, int depth) {
 /* The index of the token closing the `depth` blocks open at `start` (`end`,
  * or `again` for a `begin`), or -1; an `if` on the line of the preceding
  * `else` continues its chain; quotations are skipped. */
-static long scan_to_block_close(TokenVec *tokens, size_t start, int depth) {
+static long scan_to_block_close(TokenVec *tokens, size_t start, int depth, StrVec *openers) {
     ElseChain chain;
     else_chain_init(&chain);
     for (size_t i = start; i < tokens->len; i++) {
@@ -14260,7 +14266,8 @@ static long scan_to_block_close(TokenVec *tokens, size_t start, int depth) {
         } else if (strcmp(lx, "else") == 0) {
             else_chain_on_else(&chain, depth, tokens->data[i].line);
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "with") == 0 || strcmp(lx, "for") == 0
-                   || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0) {
+                   || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0
+                   || (openers->len && strvec_contains(openers, lx))) {
             else_chain_clear(&chain, ++depth);
         }
     }
@@ -14286,7 +14293,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
     size_t scan = parser->pos;
     if (parser->current_def) {
         parser_tokens_flat(parser);
-        long close = scan_to_block_close(&parser->tokens, scan, 1 + (int)parser->control_len);
+        long close = scan_to_block_close(&parser->tokens, scan, 1 + (int)parser->control_len, &parser->block_openers);
         if (close < 0) ct_trace_error(vm, "[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of the current word");
         scan = (size_t)close + 1;
     }
@@ -14297,7 +14304,7 @@ static void ct_intrinsic_definition_predeclare_all(CompileTimeVM *vm) {
         }
         const char *name = (*parser_tok(parser, scan + 1)).lexeme;
         parser_tokens_flat(parser);
-        long close = scan_to_block_close(&parser->tokens, scan + 2, 1);
+        long close = scan_to_block_close(&parser->tokens, scan + 2, 1, &parser->block_openers);
         if (close < 0) {
             char *msg = str_printf("[parser-definition-scan-failed] ct-definition-predeclare-all could not find the end of word '%s'", name);
             ct_trace_error(vm, msg);
@@ -14380,10 +14387,20 @@ static void ct_intrinsic_expansion_set_limit(CompileTimeVM *vm) {
     l2_expansion_limit = v.as.i64;
 }
 
-/* ct-parser-unregister-block-opener [* | name] -> [*] (block openers are not
- * tracked separately by the C parser) */
+/* ct-parser-unregister-block-opener [* | name] -> [*] (a word registered
+ * with ct-parser-register-block-opener) */
 static void ct_intrinsic_parser_unregister_block_opener(CompileTimeVM *vm) {
-    free(ct_pop_nonempty_as(vm, "ct-parser-unregister-block-opener", "name"));
+    char *name = ct_pop_nonempty_as(vm, "ct-parser-unregister-block-opener", "name");
+    StrVec *openers = &vm->parser->block_openers;
+    for (size_t i = 0; i < openers->len; i++) {
+        if (strcmp(openers->data[i], name) == 0) {
+            free(openers->data[i]);
+            memmove(openers->data + i, openers->data + i + 1, (openers->len - i - 1) * sizeof(char *));
+            openers->len--;
+            break;
+        }
+    }
+    free(name);
 }
 
 /* ct-macro-get [* | handle] -> [*, record | found]; ct-macro-set [*, handle | patch] -> [* | ok]:
@@ -53617,7 +53634,8 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
         }
         if (in_definition && (*parser_tok(parser, i)).column == 0 && definition_keyword(lx)) break;
         /* (none of the words below: the first byte tells most apart) */
-        if (lx[0] != 'e' && lx[0] != 'i' && lx[0] != 'm' && lx[0] != 'w' && lx[0] != 'f' && lx[0] != ';') continue;
+        if (lx[0] != 'e' && lx[0] != 'i' && lx[0] != 'm' && lx[0] != 'w' && lx[0] != 'f' && lx[0] != ';'
+            && !(parser->block_openers.len && strvec_contains(&parser->block_openers, lx))) continue;
         if (strcmp(lx, "end") == 0) {
             else_chain_clear(&chain, depth);
             if (depth) depth--;
@@ -53630,7 +53648,8 @@ static int parser_free_end_count(Parser *parser, size_t start, IntVec *at) {
         } else if (strcmp(lx, "else") == 0) {
             else_chain_on_else(&chain, depth, (*parser_tok(parser, i)).line);
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
-                   || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0) {
+                   || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0
+                   || (parser->block_openers.len && strvec_contains(&parser->block_openers, lx))) {
             else_chain_clear(&chain, ++depth);
         } else if (strcmp(lx, ";") == 0 && in_macro && depth == 0) {
             break;
@@ -53754,7 +53773,8 @@ static bool parser_with_has_end(Parser *parser) {
             WITH_POP_BLOCK();
         } else if (strcmp(lx, "match") == 0 || strcmp(lx, "word") == 0 || strcmp(lx, "with") == 0
                    || strcmp(lx, "for") == 0 || strcmp(lx, "while") == 0 || strcmp(lx, "begin") == 0
-                   || strcmp(lx, "struct") == 0 || strcmp(lx, "cstruct") == 0 || strcmp(lx, "cunion") == 0) {
+                   || strcmp(lx, "struct") == 0 || strcmp(lx, "cstruct") == 0 || strcmp(lx, "cunion") == 0
+                   || (parser->block_openers.len && strvec_contains(&parser->block_openers, lx))) {
             /* (a struct's `end` is its own) */
             else_chain_clear(&chain, ++depth);
             int is_begin = strcmp(lx, "begin") == 0;

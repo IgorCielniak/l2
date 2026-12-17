@@ -40,14 +40,14 @@ import str.sl
 
 word main
   12 int>str  345 int>str       # two views of one buffer
-  puts puts                     # 345, then the first view: 45
+  puts puts                     # 345, then the first view: 34
   0
 end
 ```
 
 ```output
 345
-45
+34
 ```
 
 Print or copy the result of `int>str` before you call it again. `str_copy` makes a

@@ -19,18 +19,13 @@
 # probe needs an empty slot to stop at).
 
 import mem.sl
+import math.sl
 
 # ── Hash function ─────────────────────────────────────────────
 
 #__hm_hash [* | key] -> [* | hash]
-# Integer hash (splitmix64-style mixing)
-word __hm_hash
-    dup 30 shr bxor
-    0xbf58476d1ce4e5b9 *
-    dup 27 shr bxor
-    0x94d049bb133111eb *
-    dup 31 shr bxor
-end
+# Integer hash (math.sl's SplitMix64 finalizer)
+word __hm_hash mix64 end
 
 # ── Accessors ─────────────────────────────────────────────────
 

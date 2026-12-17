@@ -24,7 +24,7 @@ end
 word prog
     "prog.sl" 2swap write-scratch
     with p pn in
-        scratch l2c-in p @ pn @ arg "--no-artifact" arg "--temp-dir" arg "build" scratch-path arg
+        scratch l2c-in p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
     end
 end
 
@@ -107,7 +107,7 @@ end
 compile-time setup
 emit-event here
 word main 0 end
-" prog "--events-stream" arg "events.jsonl" arg run
+" prog "--events-stream" cmd_arg "events.jsonl" cmd_arg run
     code 0 assert=
     "events.jsonl" rows
     with rs in
@@ -140,7 +140,7 @@ end
 
 test "a value the stream cannot write fails the compile"
     "import stdlib.sl\nword setup " cycle-event s+ " end\ncompile-time setup\nword main 0 end\n" s+
-    prog "--events-stream" arg "e.jsonl" arg run
+    prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
     code 0 assert!=
     err "event-stream-output-failed" assert-contains
 end
@@ -155,7 +155,7 @@ word setup
 end
 compile-time setup
 word main 0 end
-" s+ prog "--events-stream" arg "e.jsonl" arg run
+" s+ prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
     code 0 assert=
     "e.jsonl" rows names
     dup "after.row" has? assert-true
@@ -175,7 +175,7 @@ word setup
 end
 compile-time setup
 word main 0 end
-" prog "--events-stream" arg "s.jsonl" arg run
+" prog "--events-stream" cmd_arg "s.jsonl" cmd_arg run
     code 0 assert=
     "s.jsonl" rows names
     dup "shown.row" has? assert-true
@@ -202,22 +202,22 @@ word main 0 end
 end
 
 test "--no-events"
-    "import stdlib.sl\nword main 0 end\n" prog "--no-events" arg run
+    "import stdlib.sl\nword main 0 end\n" prog "--no-events" cmd_arg run
     code 0 assert=
-    "word main 0 end\n" prog "--no-events" arg "--events-stream" arg "/dev/null" arg run
+    "word main 0 end\n" prog "--no-events" cmd_arg "--events-stream" cmd_arg "/dev/null" cmd_arg run
     code 0 assert!=
     err "--no-events" assert-contains
     "import stdlib.sl
 word h drop end on-event t
 word main 0 end
-" prog "--no-events" arg run
+" prog "--no-events" cmd_arg run
     code 0 assert!=
     err "event-bus-disabled" assert-contains
     "import stdlib.sl
 word setup \"app.evt\" \"h\" nil ct-event-subscribe drop end
 compile-time setup
 word main 0 end
-" prog "--no-events" arg run
+" prog "--no-events" cmd_arg run
     code 0 assert!=
     err "event-bus-disabled" assert-contains
 end
@@ -233,7 +233,7 @@ word main 0 end
 end
 
 test "--no-events-json"
-    "word main 0 end\n" prog "--no-events-json" arg "--events-stream" arg "x.jsonl" scratch-path arg run
+    "word main 0 end\n" prog "--no-events-json" cmd_arg "--events-stream" cmd_arg "x.jsonl" scratch-path cmd_arg run
     code 0 assert!=
     err "--no-events-json" assert-contains
     "import stdlib.sl
@@ -241,15 +241,15 @@ word h drop \"handled\" puts end
 word setup \"app.evt\" \"h\" nil ct-event-subscribe drop \"app.evt\" nil ct-event-emit drop end
 compile-time setup
 word main 0 end
-" prog "--no-events-json" arg run
+" prog "--no-events-json" cmd_arg run
     code 0 assert=
     out "handled" assert-contains
 end
 
 test "--events-filter and --events-ring"
     "import stdlib.sl\nword main 0 end\n" prog
-    "--events-stream" arg "events.jsonl" scratch-path arg
-    "--events-filter" arg "compile.*" arg "--events-ring" arg "16" arg run
+    "--events-stream" cmd_arg "events.jsonl" scratch-path cmd_arg
+    "--events-filter" cmd_arg "compile.*" cmd_arg "--events-ring" cmd_arg "16" cmd_arg run
     code 0 assert=
     "events.jsonl" rows names
     with sl in
@@ -262,10 +262,10 @@ test "--events-filter and --events-ring"
         sl @ "compile.begin" has? assert-true
         sl @ "compile.end" has? assert-true
     end
-    "word main 0 end\n" prog "--events-filter" arg "compile.*" arg run
+    "word main 0 end\n" prog "--events-filter" cmd_arg "compile.*" cmd_arg run
     code 0 assert!=
     err "--events-filter needs --events-stream" assert-contains
-    "word main 0 end\n" prog "--events-ring" arg "-1" arg run
+    "word main 0 end\n" prog "--events-ring" cmd_arg "-1" cmd_arg run
     err "--events-ring must be >= 0" assert-contains
 end
 
@@ -285,7 +285,7 @@ end
 
 @timeout 300000
 test "the events match the Python compiler's"
-    root python-in "tools/c_events_parity.py" root-path arg run
+    root python-in "tools/c_events_parity.py" root-path cmd_arg run
     out+err "0 differ" assert-contains
     code 0 assert=
 end

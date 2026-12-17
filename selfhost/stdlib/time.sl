@@ -225,25 +225,6 @@ word utc>unix
     end
 end
 
-#__time_digits [*, buf, n | width] -> [* | buf']
-# Writes n (non-negative) in decimal with at least width digits (zeros in
-# front) at buf; gives the address after them.
-word __time_digits
-    with buf n width in
-        1 n @ while dup 10 >= do 10 / swap 1 + swap end drop
-        width @ max
-        with count in
-            n @
-            count @ for
-                dup 10 % 48 + buf @ r@ 1 - + swap c!
-                10 /
-            end
-            drop
-            buf @ count @ +
-        end
-    end
-end
-
 #utc_format [*, buf | seconds] -> [*, addr | len]
 # Writes the UTC time as "YYYY-MM-DD HH:MM:SS" at buf (19 bytes; a year
 # past 9999 takes more digits, one before year 0 a '-' too: 32 bytes are
@@ -252,12 +233,12 @@ word utc_format
     unix>utc
     with buf y mo d h mi s in
         buf @
-        y @ 0 < if dup 45 c! 1 + y @ neg else y @ end 4 __time_digits
-        dup 45 c! 1 + mo @ 2 __time_digits
-        dup 45 c! 1 + d @ 2 __time_digits
-        dup 32 c! 1 + h @ 2 __time_digits
-        dup 58 c! 1 + mi @ 2 __time_digits
-        dup 58 c! 1 + s @ 2 __time_digits
+        y @ 0 < if dup 45 c! 1 + y @ neg else y @ end 4 10 swap uint>buf
+        dup 45 c! 1 + mo @ 2 10 swap uint>buf
+        dup 45 c! 1 + d @ 2 10 swap uint>buf
+        dup 32 c! 1 + h @ 2 10 swap uint>buf
+        dup 58 c! 1 + mi @ 2 10 swap uint>buf
+        dup 58 c! 1 + s @ 2 10 swap uint>buf
         buf @ tuck -
     end
 end

@@ -7,7 +7,7 @@
 #   test "compiles"
 #       "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
 #       with p pn in
-#           l2c p @ pn @ arg "--no-artifact" arg run
+#           l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg run
 #       end
 #       code 0 assert=
 #       err "error" assert-not-contains
@@ -175,10 +175,6 @@ end
 #python-l2 [*] -> [* | cmd]
 # The Python compiler, run in the root.
 word python-l2 root python-l2-in end
-
-#arg [*, cmd, addr | len] -> [* | cmd]
-# Adds an argument.
-word arg cmd_arg end
 
 #args [*, cmd, addr | len] -> [* | cmd]
 # Adds the words of the text (split at spaces) as arguments.

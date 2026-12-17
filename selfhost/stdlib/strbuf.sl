@@ -168,3 +168,99 @@ word strbuf_append_int
         strbuf_append_digits
     end
 end
+#strbuf_append_uint [*, sb | n] -> [* | sb]
+# Appends the unsigned n in decimal.
+word strbuf_append_uint
+    with sb n in
+        sb @ 128 strbuf_reserve
+        dup strbuf_data over strbuf_len + n @ 10 0 uint>buf
+        over strbuf_data - over 8 + swap !
+    end
+end
+
+#strbuf_append_hex [*, sb | n] -> [* | sb]
+# Appends the unsigned n in lowercase hexadecimal, without 0x.
+word strbuf_append_hex
+    with sb n in
+        sb @ 128 strbuf_reserve
+        dup strbuf_data over strbuf_len + n @ 16 0 uint>buf
+        over strbuf_data - over 8 + swap !
+    end
+end
+
+#strbuf_append_fixed [*, sb, n | decimals] -> [* | sb]
+# Appends n / 10^decimals with that many digits after the point (n is a
+# count of 10^-decimals units: 12345 2 gives 123.45, -5 3 gives -0.005).
+word strbuf_append_fixed
+    with sb n d in
+        n @ 0 < if sb @ 45 strbuf_append_char drop end
+        1 d @ for 10 * end
+        with p in
+            sb @ n @ abs p @ u/ strbuf_append_uint drop
+            d @ 0 > if
+                sb @ 46 strbuf_append_char
+                128 strbuf_reserve
+                dup strbuf_data over strbuf_len + n @ abs p @ u% 10 d @ uint>buf
+                over strbuf_data - over 8 + swap !
+                drop
+            end
+            sb @
+        end
+    end
+end
+
+#strbuf_append_le [*, sb, x | nbytes] -> [* | sb]
+# Appends the low nbytes (1 to 8) bytes of x, the lowest first.
+word strbuf_append_le
+    with sb x k in
+        sb @ 8 strbuf_reserve
+        dup strbuf_data over strbuf_len + x @ !
+        dup 8 + over strbuf_len k @ 8 min + !
+    end
+end
+
+#strbuf_append_be [*, sb, x | nbytes] -> [* | sb]
+# Appends the low nbytes (1 to 8) bytes of x, the highest first.
+word strbuf_append_be
+    with sb x k in
+        sb @ k @ for x @ r@ 1 - 8 * shr 255 band strbuf_append_char end
+    end
+end
+
+#strbuf_append_zeros [*, sb | n] -> [* | sb]
+# Appends n zero bytes.
+word strbuf_append_zeros
+    with sb n in
+        sb @ n @ 0 max strbuf_reserve
+        dup strbuf_data over strbuf_len + n @ 0 max memzero
+        dup 8 + over strbuf_len n @ 0 max + !
+    end
+end
+
+#strbuf_pad_to [*, sb, len | byte] -> [* | sb]
+# Appends copies of the byte until the buffer holds len bytes (nothing
+# when it holds that many already).
+word strbuf_pad_to
+    with sb n c in
+        sb @ n @ sb @ strbuf_len - 0 max for c @ strbuf_append_char end
+    end
+end
+
+#strbuf_truncate [*, sb | len] -> [* | sb]
+# Keeps the first len bytes (all of them when it holds fewer).
+word strbuf_truncate
+    over strbuf_len min 0 max over 8 + swap !
+end
+
+#strbuf_insert [*, sb, pos, addr | len] -> [* | sb]
+# Inserts the bytes at index pos (0 to the length; past it, at the end).
+word strbuf_insert
+    with sb pos a n in
+        pos @ 0 max sb @ strbuf_len min pos swap !
+        sb @ n @ strbuf_reserve drop
+        sb @ strbuf_data pos @ + dup n @ + swap sb @ strbuf_len pos @ - memmove
+        sb @ strbuf_data pos @ + a @ n @ memcpy 2drop
+        sb @ 8 + sb @ strbuf_len n @ + !
+        sb @
+    end
+end

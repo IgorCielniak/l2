@@ -18,7 +18,7 @@ end
 # order.
 word rstack-warnings
     with w wn s sn in
-        w @ wn @ compiler s @ sn @ arg "-o" arg s @ sn @ ".out" s+ arg
+        w @ wn @ compiler s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" s+ cmd_arg
         "--check-rstack --no-cache" args run
         out+err lines-of
         with sl in

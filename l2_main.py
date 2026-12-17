@@ -5931,6 +5931,11 @@ class Parser:
         # began a line: l2c keeps the `end`, where recovery from an error in
         # the definition stops (_skip_to_recovery_point).
         self._with_line_end_leaves: Dict[int, Token] = {}
+        # A `ret`, `jmp`, `break` or `continue` that leaves `with` frames: the
+        # token and how many (the parser places that many `__with_leave`s
+        # before it when it reaches it, so that a compile-time word reading
+        # the body meanwhile sees the tokens as written, as in l2c).
+        self._ret_leaves: Dict[int, Tuple[Token, int]] = {}
         # The labels each open definition's `goto`s name (by id): each must
         # be a `label` of its body by its end.
         self._goto_refs: Dict[int, List[str]] = {}
@@ -6544,6 +6549,7 @@ class Parser:
         while self.definition_stack:
             self.definition_stack.pop()
         self._with_line_end_leaves.clear()
+        self._ret_leaves.clear()
         while len(self.context_stack) > 1:
             self.context_stack.pop()
         self.control_stack.clear()
@@ -7336,6 +7342,12 @@ class Parser:
               try:
                 token_pos = self.pos
                 token = _tokens[token_pos]
+                if self._ret_leaves:
+                    marked = self._ret_leaves.pop(id(token), None)
+                    if marked is not None and marked[0] is token:
+                        leave = self.with_word("__with_leave")
+                        _tokens[token_pos:token_pos] = [_derive_token(token, leave) for _ in range(marked[1])]
+                        token = _tokens[token_pos]
                 _chain = self._recovery_chain
                 if _chain is not None and _chain.stage == "parse":
                     if _chain.retrying:
@@ -9041,6 +9053,7 @@ class Parser:
             self._with_top_tokens.clear()   # (no `with` block is open now)
             self._exact_end_tokens.clear()
             self._with_line_end_leaves.clear()
+            self._ret_leaves.clear()
         ctx.immediate = word.immediate
         ctx.compile_only = word.compile_only
         ctx.runtime_only = word.runtime_only
@@ -20885,6 +20898,7 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             i += 1
             continue
         top_mark = False
+        leaves = 0
         if not blocks:
             # (a `]` closing a list opened here closes nothing outside)
             if lex == "[":
@@ -20953,8 +20967,9 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
                 and not (i and body[i - 1].lexeme in _WITH_NAME_TAKING_FORMS):
             # Leaves this block (and returns or jumps, or exits a loop that
             # encloses it): drop our frame first.  A nested block adds its
-            # own leave in front of this one.
-            _emit_lex(parser.with_word("__with_leave"), tok)
+            # own leave to this one's.  (A count on the token, placed by the
+            # parser when it reaches it: see Parser._ret_leaves.)
+            leaves = 1
         slot = slot_of.get(lex)
         if slot is not None and not any(kind in ("with", "withloop") and lex in inner_names
                                         for kind, inner_names in blocks):
@@ -20962,6 +20977,11 @@ def macro_with(ctx: MacroContext) -> Optional[List[Op]]:
             _emit_lex(parser.with_word(f"__wl_{depth}_{slot}"), tok)
         else:
             _emit_lex(lex, tok)
+            carried = parser._ret_leaves.pop(id(tok), None)
+            if carried is not None and carried[0] is tok:
+                leaves += carried[1]
+            if leaves:
+                parser._ret_leaves[id(emitted_tokens[-1])] = (emitted_tokens[-1], leaves)
             if top_mark:
                 parser._with_top_tokens[id(emitted_tokens[-1])] = (emitted_tokens[-1], in_token)
             if id(tok) in exact_ends:

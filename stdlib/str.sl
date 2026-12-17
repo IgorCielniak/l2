@@ -64,18 +64,6 @@ word is_alnum? dup is_alpha? swap is_digit? or end
 # 1 for 0-9, a-f or A-F, else 0.
 word is_hex_digit? dup is_digit? swap 32 bor 97 - 6 u< or end
 
-#hex_digit_value [* | byte] -> [* | value]
-# The value of a hexadecimal digit (0-9, a-f, A-F), or -1 for any other
-# byte.
-word hex_digit_value
-    dup is_digit? if 48 - ret end
-    32 bor 97 - dup 6 u< if 10 + else drop -1 end
-end
-
-#hex_char [* | value] -> [* | byte]
-# The lowercase hexadecimal digit of 0 .. 15.
-word hex_char dup 10 < if 48 + else 87 + end end
-
 #char_upper [* | byte] -> [* | byte]
 # An ASCII lowercase letter in upper case; other bytes as they are.
 word char_upper dup is_lower? if 32 - end end
@@ -345,6 +333,13 @@ end
 #  Numbers
 # ---------------------------------------------------------------------------
 
+#digit_value [*, byte | base] -> [* | value]
+# The value of a digit in base (2 to 36: 0-9, then the letters, either
+# case), or -1 for a byte that is no digit of that base.
+word digit_value
+    swap __digit_value dup rot < not if drop -1 end
+end
+
 #__digit_value [* | byte] -> [* | value]
 # 0-9 for digits, 10-35 for letters (either case), 99 for anything else.
 word __digit_value
@@ -457,21 +452,9 @@ __str_reserve
 # buffer that the next int>str, int>hex or int>base call overwrites; ""
 # for another base.
 word int>base
-    __str_num_buf 72 +
-    with n base stop in
-        base @ 2 < base @ 36 > or if stop @ 0 ret end
-        stop @ n @
-        begin
-            swap 1 - swap
-            # (a digit computed, not read from a string: at compile time a
-            # string literal is one value, not an address)
-            dup base @ u% dup 10 < if 48 + else 87 + end
-            2 pick swap c!
-            base @ u/
-            dup 0 == if break end
-        again
-        drop
-        stop @ over -
+    with n base in
+        base @ 2 < base @ 36 > or if __str_num_buf 0 ret end
+        __str_num_buf dup n @ base @ 0 uint>buf over -
     end
 end
 
@@ -687,4 +670,420 @@ word glob_match?
             pi @ pn @ ==
         end
     end
+end
+
+# ---------------------------------------------------------------------------
+#  More text helpers
+# ---------------------------------------------------------------------------
+#str_cut [*, addr, len | byte] -> [*, head_addr, head_len, tail_addr, tail_len | found]
+# The string split at the first occurrence of the byte: the part before it,
+# the part after it, and 1; without one, the whole string, an empty tail
+# at its end, and 0.
+word str_cut
+    with a n c in
+        a @ n @ c @ index_of_byte
+        dup 0 < if
+            drop a @ n @ a @ n @ + 0 0
+        else
+            with i in a @ i @ a @ i @ + 1 + n @ i @ - 1 - 1 end
+        end
+    end
+end
+
+#strip_prefix [*, addr, len, prefix_addr | prefix_len] -> [*, addr, len | found]
+# The string without the prefix, and 1, when it starts with it; else the
+# string and 0.
+word strip_prefix
+    with a n p pn in
+        a @ n @ p @ pn @ starts_with? if
+            a @ pn @ + n @ pn @ - 1
+        else
+            a @ n @ 0
+        end
+    end
+end
+
+#strip_suffix [*, addr, len, suffix_addr | suffix_len] -> [*, addr, len | found]
+# The string without the suffix, and 1, when it ends with it; else the
+# string and 0.
+word strip_suffix
+    with a n p pn in
+        a @ n @ p @ pn @ ends_with? if
+            a @ n @ pn @ - 1
+        else
+            a @ n @ 0
+        end
+    end
+end
+
+#strcasecmp [*, a, alen, b | blen] -> [* | n]
+# strcmp ignoring the case of ASCII letters: negative, 0 or positive.
+word strcasecmp
+    with a an b bn in
+        an @ bn @ min 0
+        while 2dup > do
+            a @ over + c@ char_lower b @ 2 pick + c@ char_lower -
+            dup if nip nip ret end
+            drop 1 +
+        end
+        2drop an @ bn @ -
+    end
+end
+
+#streq_ci [*, a, alen, b | blen] -> [* | flag]
+# 1 when the strings are equal ignoring the case of ASCII letters.
+word streq_ci
+    2 pick over != if 2drop 2drop 0 ret end
+    strcasecmp 0 ==
+end
+
+#split_ws [*, addr | len] -> [* | sl]
+# The fields of the string between runs of white space (is_space?), none
+# empty, as a string list of parts of it (free it with strlist_free).
+word split_ws
+    with a n in
+        strlist_new 0
+        while dup n @ < do
+            a @ over + c@ is_space? if
+                1 +
+            else
+                dup
+                while dup n @ < if a @ over + c@ is_space? not else 0 end do 1 + end
+                with start stop in
+                    a @ start @ + stop @ start @ - strlist_push
+                    stop @
+                end
+            end
+        end
+        drop
+    end
+end
+
+#edit_distance [*, a, alen, b, blen | limit] -> [* | distance]
+# The number of one-byte insertions, deletions, changes and swaps of
+# neighbours that turn a into b (the optimal string alignment distance),
+# or limit + 1 once it is known to be more than limit.
+word edit_distance
+    with a n b m lim in
+        n @ m @ - abs lim @ > if lim @ 1 + ret end
+        m @ 1 + 24 * halloc
+        dup dup m @ 1 + 8 * + dup m @ 1 + 8 * + -1
+        with buf p2 p cr res in
+            m @ 1 + upto p @ swap dup cell! end
+            1
+            with i in
+                while i @ n @ <= res @ 0 < and do
+                    cr @ 0 i @ cell!
+                    i @
+                    with best in
+                        1
+                        with j in
+                            while j @ m @ <= do
+                                a @ i @ + 1 - c@ b @ j @ + 1 - c@ != 
+                                with cost in
+                                    p @ j @ cell@ 1 +
+                                    cr @ j @ 1 - cell@ 1 + min
+                                    p @ j @ 1 - cell@ cost @ + min
+                                    i @ 1 > j @ 1 > and if
+                                        a @ i @ + 1 - c@ b @ j @ + 2 - c@ ==
+                                        a @ i @ + 2 - c@ b @ j @ + 1 - c@ == and if
+                                            p2 @ j @ 2 - cell@ 1 + min
+                                        end
+                                    end
+                                    dup cr @ j @ rot cell!
+                                    best @ min best swap !
+                                end
+                                j 1 +!
+                            end
+                        end
+                        best @ lim @ > if res lim @ 1 + ! end
+                    end
+                    p2 @ p @ cr @
+                    with t0 t1 t2 in
+                        p2 t1 @ ! p t2 @ ! cr t0 @ !
+                    end
+                    i 1 +!
+                end
+            end
+            res @ 0 < if p @ m @ cell@ else res @ end
+            buf @ hfree
+        end
+    end
+end
+
+#str_repeat [*, addr, len | n] -> [*, addr | len]
+# The string n times over, as a new string (free it with str_free).
+word str_repeat
+    with a k n in
+        k @ n @ 0 max * 1 + strbuf_new
+        n @ for a @ k @ strbuf_append end
+        strbuf_detach
+    end
+end
+
+#pad_left [*, addr, len, width | byte] -> [*, addr | len]
+# A new string (free it with str_free): the string with copies of the
+# byte before it up to width bytes (a longer string as it is).
+word pad_left
+    with a n w c in
+        w @ n @ max 1 + strbuf_new
+        w @ n @ - 0 max for c @ strbuf_append_char end
+        a @ n @ strbuf_append strbuf_detach
+    end
+end
+
+#pad_right [*, addr, len, width | byte] -> [*, addr | len]
+# A new string (free it with str_free): the string with copies of the
+# byte after it up to width bytes.
+word pad_right
+    with a n w c in
+        w @ n @ max 1 + strbuf_new
+        a @ n @ strbuf_append
+        w @ n @ - 0 max for c @ strbuf_append_char end
+        strbuf_detach
+    end
+end
+
+#__str_spaces [*, sb, byte | n] -> [* | sb]
+# Appends n copies of the byte.
+word __str_spaces
+    with c n in n @ for c @ strbuf_append_char end end
+end
+
+#__str_line [*, addr, len | i] -> [* | n]
+# The length of the line starting at index i, without its newline.
+word __str_line
+    with a n i in
+        a @ i @ + n @ i @ - 10 index_of_byte dup 0 < if drop n @ i @ - end
+    end
+end
+
+#__str_blank? [*, addr | len] -> [* | flag]
+# 1 when the bytes are only spaces, tabs and carriage returns (or none).
+word __str_blank?
+    1 swap upto
+        2 pick + c@ dup 32 == over 9 == or swap 13 == or and
+    end
+    nip
+end
+
+#indent [*, addr, len | n] -> [*, addr | len]
+# A new string (free it with str_free): n spaces before each line that is
+# not blank (only spaces, tabs and carriage returns), as Python's
+# textwrap.indent.
+word indent
+    with a len k in
+        len @ 2 * 16 + strbuf_new 0
+        with sb i in
+            while i @ len @ < do
+                a @ len @ i @ __str_line
+                with ln in
+                    a @ i @ + ln @ __str_blank? not if sb @ 32 k @ 0 max __str_spaces drop end
+                    # the line and its newline (when it has one)
+                    sb @ a @ i @ + ln @ i @ + 1 + len @ min i @ - strbuf_append drop
+                    i i @ ln @ + 1 + !
+                end
+            end
+            sb @ strbuf_detach
+        end
+    end
+end
+
+#dedent [*, addr | len] -> [*, addr | len]
+# A new string (free it with str_free), as Python's textwrap.dedent: the
+# spaces and tabs all lines that are not blank begin with taken away, and
+# lines of only spaces and tabs emptied.
+word dedent
+    with a n in
+        # the margin: the longest run of spaces and tabs every line that is
+        # not blank starts with
+        0 -1 0
+        with m mn i in
+            while i @ n @ < do
+                a @ n @ i @ __str_line
+                with ln in
+                    0 while dup ln @ < if a @ i @ + over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                    with k in
+                        k @ ln @ < if
+                            mn @ 0 < if
+                                m a @ i @ + ! mn k @ !
+                            else
+                                0
+                                while dup mn @ < over k @ < and if
+                                    m @ over + c@ a @ i @ + 2 pick + c@ ==
+                                else 0 end do 1 + end
+                                mn swap !
+                            end
+                        end
+                    end
+                    i i @ ln @ + 1 + !
+                end
+            end
+            mn @ 0 max mn swap !
+            n @ 1 + strbuf_new
+            i 0 !
+            with sb in
+                while i @ n @ < do
+                    a @ n @ i @ __str_line
+                    with ln in
+                        0 while dup ln @ < if a @ i @ + over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+                        ln @ < if
+                            sb @ a @ i @ + mn @ + ln @ mn @ - strbuf_append drop
+                        end
+                        i @ ln @ + n @ < if sb @ 10 strbuf_append_char drop end
+                        i i @ ln @ + 1 + !
+                    end
+                end
+                sb @ strbuf_detach
+            end
+        end
+    end
+end
+
+#__str_esc_byte [*, sb | byte] -> [* | sb]
+# Appends the byte, escaped as in a C string when it needs to be.
+word __str_esc_byte
+    with c in
+        c @ match
+            [10] => "\\n" strbuf_append
+            [9] => "\\t" strbuf_append
+            [13] => "\\r" strbuf_append
+            [0] => "\\0" strbuf_append
+            [34] => "\\\"" strbuf_append
+            [92] => "\\\\" strbuf_append
+            [_] =>
+                c @ 32 < c @ 127 == or if
+                    "\\x" strbuf_append
+                    c @ 4 shr hex_char strbuf_append_char
+                    c @ 15 band hex_char strbuf_append_char
+                else
+                    c @ strbuf_append_char
+                end
+        end
+    end
+end
+
+#str_escape [*, addr | len] -> [*, addr | len]
+# A new string (free it with str_free): the string as the inside of a C
+# string literal, \n \t \r \0 \" \\ for those bytes and \xHH for the
+# other control bytes (bytes from 128 on stay as they are).
+word str_escape
+    with a n in
+        n @ 2 * 1 + strbuf_new
+        n @ upto a @ swap + c@ __str_esc_byte end
+        strbuf_detach
+    end
+end
+
+#str_unescape [*, addr | len] -> [*, addr, len | ok]
+# A new string (free it with str_free) with the C escapes of the string
+# read: \n \t \r \0 \a \b \f \v \e \\ \" \' and \xHH; ok is 0 (and the
+# string what was read before it) at a backslash followed by anything
+# else, or ending the string.
+word str_unescape
+    with a n in
+        n @ 1 + strbuf_new 0 1
+        with sb i ok in
+            while i @ n @ < ok @ and do
+                a @ i @ + c@
+                dup 92 != if
+                    sb @ swap strbuf_append_char drop i 1 +!
+                else
+                    drop i @ 1 + n @ >= if
+                        ok 0 !
+                    else
+                        a @ i @ + 1 + c@ match
+                            ['n'] => 10 ['t'] => 9 ['r'] => 13 ['0'] => 0
+                            ['a'] => 7 ['b'] => 8 ['f'] => 12 ['v'] => 11
+                            ['e'] => 27 ['\\'] => 92 ['"'] => 34 ['\''] => 39
+                            ['x'] =>
+                                i @ 3 + n @ < if
+                                    a @ i @ + 2 + c@ hex_digit_value 4 shl
+                                    a @ i @ + 3 + c@ hex_digit_value bor
+                                    a @ i @ + 2 + c@ hex_digit_value 0 <
+                                    a @ i @ + 3 + c@ hex_digit_value 0 < or if drop -1 else i 2 +! end
+                                else
+                                    -1
+                                end
+                            [_] => -1
+                        end
+                        dup 0 < if drop ok 0 ! else sb @ swap strbuf_append_char drop i 2 +! end
+                    end
+                end
+            end
+            sb @ strbuf_detach ok @
+        end
+    end
+end
+
+#utf8_offset [*, addr, len | i] -> [* | offset]
+# The byte offset of code point i of the UTF-8 string (counting from 0),
+# or len when it has fewer.
+word utf8_offset
+    with a n k in
+        0
+        while dup n @ < k @ 0 > and do
+            1 +
+            while dup n @ < if a @ over + c@ 192 band 128 == else 0 end do 1 + end
+            k -1 +!
+        end
+    end
+end
+
+#utf8_truncate [*, addr, len | max] -> [*, addr | len]
+# The longest start of the UTF-8 string no longer than max bytes that
+# does not cut a code point in two.
+word utf8_truncate
+    with a n m in
+        a @
+        n @ m @ 0 max <= if n @ ret end
+        m @ 0 max
+        while dup 0 > if a @ over + c@ 192 band 128 == else 0 end do 1 - end
+    end
+end
+
+#strlist_index_of [*, sl, addr | len] -> [* | index]
+# The index of the first string of the list equal to the string, or -1.
+word strlist_index_of
+    with sl a n in
+        sl @ strlist_len upto
+            sl @ over strlist_get a @ n @ streq if ret end
+            drop
+        end
+        -1
+    end
+end
+
+#strlist_has? [*, sl, addr | len] -> [* | flag]
+# 1 when the list holds the string.
+word strlist_has? strlist_index_of 0 >= end
+
+#strlist_each [*, sl | fn] -> [*]
+# Calls the word at fn with each string of the list, first to last, on
+# top of the caller's stack (fn takes it).
+word strlist_each
+    with sl fn in
+        sl @ strlist_len upto sl @ swap strlist_get fn @ call end
+    end
+end
+
+#strlist_extend [*, sl | other] -> [* | sl]
+# Adds the strings of the list other at the end of sl (the list may move:
+# use the one returned).
+word strlist_extend
+    with o in
+        o @ strlist_len upto >r o @ r> strlist_get strlist_push end
+    end
+end
+
+#__strlist_cmp [*, p | q] -> [* | n]
+# strcmp of the strings at two entries of a string list.
+word __strlist_cmp
+    swap dup @ swap 8 + @ rot dup @ swap 8 + @ strcmp
+end
+
+#strlist_sort [* | sl] -> [* | sl]
+# Sorts the list's strings in place by strcmp (stable).
+word strlist_sort
+    dup da_data over strlist_len 16 &__strlist_cmp sort_records
 end

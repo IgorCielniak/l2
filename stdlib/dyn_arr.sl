@@ -157,3 +157,110 @@ word da_sorted
     da_clone
     da_sort
 end
+
+#da_last [* | arr] -> [* | x]
+# The last element (0 for an empty array).
+word da_last
+    dup da_len dup 0 == if nip else 1 - da_get end
+end
+
+#da_clear [* | arr] -> [* | arr]
+# Removes every element, keeping the memory.
+word da_clear dup 0 ! end
+
+#da_truncate [*, arr | n] -> [* | arr]
+# Keeps the first n elements (all of them when it has fewer).
+word da_truncate
+    over da_len min 0 max over swap !
+end
+
+#da_insert [*, arr, i | x] -> [* | arr]
+# Inserts x at index i (0 to the length; past it, at the end), moving
+# the later elements up.
+word da_insert
+    with x in
+        over da_len min 0 max
+        swap 0 da_push
+        with i arr in
+            arr @ da_data i @ cells +
+            dup 8 + swap arr @ da_len 1 - i @ - cells memmove
+            arr @ i @ x @ swap da_set
+            arr @
+        end
+    end
+end
+
+#da_remove [*, arr | i] -> [*, arr | x]
+# Removes the element at index i, moving the later ones down, and gives
+# it (0, removing nothing, for an i outside the array).
+word da_remove
+    over da_len over u<= if drop 0 ret end
+    with arr i in
+        arr @ arr @ i @ da_get
+        arr @ da_data i @ cells +
+        dup 8 + arr @ da_len 1 - i @ - cells memmove
+        arr @ -1 +!
+    end
+end
+
+#da_swap_remove [*, arr | i] -> [*, arr | x]
+# Removes the element at index i by moving the last one into its place
+# (the order is not kept), and gives it (0 for an i outside the array).
+word da_swap_remove
+    over da_len over u<= if drop 0 ret end
+    with arr i in
+        arr @ arr @ i @ da_get
+        arr @ da_data i @ cells + arr @ da_last !
+        arr @ -1 +!
+    end
+end
+
+#da_extend [*, arr, src | n] -> [* | arr]
+# Appends the n cells at src.
+word da_extend
+    with src n in
+        dup da_len n @ + over da_cap > if
+            dup da_len n @ + over da_cap 2 * max da_reserve
+        end
+        dup da_data over da_len cells + src @ n @ cells memcpy 2drop
+        dup @ n @ + over swap !
+    end
+end
+
+#da_find [*, arr | x] -> [* | index]
+# The index of the first element equal to x, or -1.
+word da_find
+    with arr x in
+        -1 arr @ da_len upto
+            arr @ over da_get x @ == if nip break end
+            drop
+        end
+    end
+end
+
+#da_reverse [* | arr] -> [* | arr]
+# Reverses the elements in place.
+word da_reverse
+    dup da_data over da_len
+    with p n in
+        n @ 2 / upto
+            dup p @ swap cells + swap n @ 1 - swap - p @ swap cells + cells_swap
+        end
+    end
+end
+
+#da_each [*, arr | fn] -> [*]
+# Calls the word at fn with each element on top of the caller's stack,
+# first to last; fn takes it.
+word da_each
+    with arr fn in
+        arr @ da_len upto arr @ swap da_get fn @ call end
+    end
+end
+
+#da_sort_by [*, arr | cmp] -> [* | arr]
+# Sorts the elements in place by the comparator (see arr.sl's sort_by;
+# stable).
+word da_sort_by
+    over da_data 2 pick da_len rot sort_by
+end

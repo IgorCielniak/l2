@@ -28,8 +28,8 @@
 #   [ctx + 40]  bytes waiting in the block buffer
 #   [ctx + 48]  the block buffer (64 bytes)
 #
-# Byte-order helpers: be32@ be32! be64@ be64! read and write big-endian
-# 32-bit and 64-bit values (network order).
+# The byte-order helpers (be16@ be32@ be64@ and their stores) are in
+# mem.sl.
 
 import stdlib.sl
 
@@ -52,50 +52,6 @@ end
 immediate compile-only
 
 __hash_emit_data
-
-# ── Byte order ────────────────────────────────────────────────
-
-#be32@ [* | addr] -> [* | x]
-# The big-endian 32-bit value at addr (zero-extended).
-:asm be32@ {
-    mov rax, [r12]
-    mov eax, [rax]
-    bswap eax
-    mov [r12], rax
-}
-;
-
-#be32! [*, addr | x] -> [*]
-# Stores the low 32 bits of x at addr, big-endian.
-:asm be32! {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 16
-    bswap eax
-    mov [rdi], eax
-}
-;
-
-#be64@ [* | addr] -> [* | x]
-# The big-endian 64-bit value at addr.
-:asm be64@ {
-    mov rax, [r12]
-    mov rax, [rax]
-    bswap rax
-    mov [r12], rax
-}
-;
-
-#be64! [*, addr | x] -> [*]
-# Stores x at addr, big-endian.
-:asm be64! {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 16
-    bswap rax
-    mov [rdi], rax
-}
-;
 
 # ── Hex ───────────────────────────────────────────────────────
 

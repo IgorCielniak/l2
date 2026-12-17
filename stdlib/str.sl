@@ -64,6 +64,18 @@ word is_alnum? dup is_alpha? swap is_digit? or end
 # 1 for 0-9, a-f or A-F, else 0.
 word is_hex_digit? dup is_digit? swap 32 bor 97 - 6 u< or end
 
+#hex_digit_value [* | byte] -> [* | value]
+# The value of a hexadecimal digit (0-9, a-f, A-F), or -1 for any other
+# byte.
+word hex_digit_value
+    dup is_digit? if 48 - ret end
+    32 bor 97 - dup 6 u< if 10 + else drop -1 end
+end
+
+#hex_char [* | value] -> [* | byte]
+# The lowercase hexadecimal digit of 0 .. 15.
+word hex_char dup 10 < if 48 + else 87 + end end
+
 #char_upper [* | byte] -> [* | byte]
 # An ASCII lowercase letter in upper case; other bytes as they are.
 word char_upper dup is_lower? if 32 - end end
@@ -238,6 +250,19 @@ word split_char
             >r s @ pos @ + r@ strlist_push
             r> pos @ + 1 + pos swap !
         again
+    end
+end
+
+#lines [*, addr | len] -> [* | sl]
+# The lines of a text, as a string list of parts of it (free it with
+# strlist_free): split at each newline, where a final newline ends the
+# last line and does not start another ("" has no lines).  A carriage
+# return before a newline stays in its line.
+word lines
+    with s n in
+        n @ 0 == if strlist_new ret end
+        s @ n @ + 1 - c@ 10 == if n n @ 1 - ! end
+        s @ n @ 10 split_char
     end
 end
 
@@ -572,5 +597,94 @@ word strbuf_append_utf8
         sb @ 4 strbuf_reserve
         dup strbuf_data over strbuf_len + cp @ utf8_encode
         over strbuf_len + over 8 + swap !
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Glob patterns
+# ---------------------------------------------------------------------------
+
+#__str_glob_class [*, c, p, pn | i] -> [*, matched | next]
+# Matches the byte c against the class at p[i] ("[abc]", "[a-z]", "[!x]"):
+# whether it matched, and the index after the class (i itself when the
+# class has no "]").
+word __str_glob_class
+    with c p pn i in
+        i @ 1 + 0 0
+        with j ng m in
+            j @ pn @ < if p @ j @ + c@ '!' == if 1 ng swap ! j @ 1 + j swap ! end end
+            j @
+            with start in
+                begin
+                    j @ pn @ >= if 0 i @ ret end
+                    p @ j @ + c@ ']' == j @ start @ > and if break end
+                    j @ 2 + pn @ < if
+                        p @ j @ + 1 + c@ '-' == p @ j @ + 2 + c@ ']' != and
+                    else
+                        0
+                    end
+                    if
+                        c @ p @ j @ + c@ >= c @ p @ j @ + 2 + c@ <= and if 1 m swap ! end
+                        j @ 3 + j swap !
+                    else
+                        c @ p @ j @ + c@ == if 1 m swap ! end
+                        j @ 1 + j swap !
+                    end
+                again
+                m @ ng @ if not end j @ 1 +
+            end
+        end
+    end
+end
+
+#glob_match? [*, addr, len, pattern_addr | pattern_len] -> [* | flag]
+# 1 when the whole string matches the glob pattern: * matches any run of
+# bytes, ? any one byte, [abc] [a-z] a byte of the class, [!abc] a byte
+# not in it; any other byte matches itself.
+word glob_match?
+    with s sn p pn in
+        0 0 -1 0
+        with si pi star mark in
+            begin
+                si @ sn @ >= if break end
+                pi @ pn @ < if p @ pi @ + c@ else 0 end
+                with pc in
+                    pi @ pn @ < pc @ '*' == and if
+                        pi @ star swap ! si @ mark swap ! pi @ 1 + pi swap !
+                    else
+                        0
+                        pi @ pn @ < if
+                            pc @ '?' == if
+                                drop 1 pi @ 1 + pi swap !
+                            else
+                                pc @ '[' == if
+                                    s @ si @ + c@ p @ pn @ pi @ __str_glob_class
+                                    dup pi @ == if
+                                        2drop
+                                        s @ si @ + c@ '[' == if drop 1 pi @ 1 + pi swap ! end
+                                    else
+                                        swap if pi swap ! drop 1 else drop end
+                                    end
+                                else
+                                    s @ si @ + c@ pc @ == if drop 1 pi @ 1 + pi swap ! end
+                                end
+                            end
+                        end
+                        if
+                            si @ 1 + si swap !
+                        else
+                            star @ 0 < if 0 ret end
+                            star @ 1 + pi swap ! mark @ 1 + dup mark swap ! si swap !
+                        end
+                    end
+                end
+            again
+            begin
+                pi @ pn @ < if p @ pi @ + c@ '*' == else 0 end
+                not if break end
+                pi @ 1 + pi swap !
+            again
+            pi @ pn @ ==
+        end
     end
 end

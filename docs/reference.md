@@ -1025,6 +1025,7 @@ hi
 | `die` | `[*, addr \| len] -> [*]`: `error: ` and the message on stderr, exit status 1 |
 | `read` | `[*, fd, buf \| len] -> [* \| n]`: bytes read (0 at the end), or a negative errno |
 | `input` | `[*, buf \| len] -> [* \| n]`: `read` from stdin |
+| `open_pipe` | `[*] -> [*, read_fd \| write_fd]`: a new pipe, both ends closed on exec; the negative errno twice on failure |
 | `read_all`, `write_all` | `[*, fd, buf \| len] -> [* \| n]`: read or write until all `len` bytes are done (or the input ends) |
 | `getc` | `[*] -> [* \| char]`: a byte from stdin, -1 at the end or on an error |
 | `geti` | `[*] -> [* \| n]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
@@ -1042,7 +1043,11 @@ The output words write with a system call each time; there is no buffer to flush
 | `strlen` | `[* \| addr] -> [* \| len]`: the length of a NUL-terminated string |
 | `streq` | `[*, a, alen, b \| blen] -> [* \| flag]` |
 | `strcmp` | `[*, a, alen, b \| blen] -> [* \| n]`: negative, 0 or positive, comparing unsigned bytes; a string sorts before a longer one it begins |
-| `index_of_byte` | `[*, addr, len \| byte] -> [* \| index]`: the first byte equal to `byte`, -1 when absent |
+| `index_of_byte`, `last_index_of_byte` | `[*, addr, len \| byte] -> [* \| index]`: the first (last) byte equal to `byte`, -1 when absent |
+
+`mem.sl` also has the big-endian loads and stores `be16@`, `be32@`, `be64@`, `be16!`,
+`be32!`, `be64!` (`[* | addr] -> [* | x]`, `[*, addr | x] -> [*]`) and `cells_swap`
+(`[*, p | q] -> [*]`).
 
 The rest are in `stdlib/str.sl` (`import str.sl`):
 
@@ -1058,6 +1063,9 @@ The rest are in `stdlib/str.sl` (`import str.sl`):
 | `int>str`, `int>hex`, `int>base` | `[* \| n] -> [*, addr \| len]`: the digits in a static buffer that the next of these calls overwrites (`str_copy` keeps them) |
 | `str_copy`, `str_cat` | `[*, addr \| len] -> [*, addr \| len]`, `[*, a, alen, b \| blen] -> [*, addr \| len]`: a new string; free it with `str_free` |
 | `split`, `split_char`, `join` | a string list of the parts between separators; the parts joined with a separator |
+| `lines` | `[*, addr \| len] -> [* \| sl]`: the lines, as a string list (a final newline does not start another line) |
+| `glob_match?` | `[*, addr, len, pattern \| plen] -> [* \| flag]`: whether the whole string matches a glob (`*`, `?`, `[a-z]`, `[!x]`) |
+| `hex_digit_value`, `hex_char` | `[* \| byte] -> [* \| value]` (-1 for a non-digit), `[* \| value] -> [* \| byte]` (lowercase) |
 
 ```l2
 import stdlib.sl
@@ -1101,13 +1109,13 @@ effect comment.
 | Module | What it has |
 |---|---|
 | `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities and string lists; a growable string buffer; printf-style formatting |
-| `float.sl`, `math.sl` | doubles (`f+`, `f<`, `int>float`, `fputln`, ...); integer powers, gcd, square roots, saturating and checked arithmetic, bit counts |
+| `float.sl`, `math.sl` | doubles (`f+`, `f<`, `int>float`, `fputln`, ...); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor division, `cmp`, saturating and checked arithmetic, bit counts |
 | `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); growable arrays of cells |
 | `hashmap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps, sets of integers and of strings, an ordered map, a double-ended queue, a priority queue, string interning |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories; buffered reads and writes; the environment, child processes and signals; clocks, sleeping and calendar dates |
-| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6; a DNS resolver; TLS through OpenSSL |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl` | paths, files and directories, reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes, signals and their names; clocks, sleeping and calendar dates |
+| `net.sl`, `dns.sl`, `tls.sl` | TCP and UDP sockets over IPv4 and IPv6, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O; generators; OS threads, mutexes, condition variables, semaphores and atomics |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing; regular expressions in Python's `re` syntax, on bytes; FNV-1a, CRC-32, SHA-1, SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `term.sl`, `termios.sl` | ANSI terminal sequences; raw terminal input and `isatty` |

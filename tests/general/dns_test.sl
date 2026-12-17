@@ -144,13 +144,13 @@ end
 word fake_answer
     with msg n qtype rd rl in
         msg @ 2 + 129 c! msg @ 3 + 128 c!
-        msg @ 6 + 1 __be16!
+        msg @ 6 + 1 be16!
         msg @ n @ +
-        dup 49164 __be16! 2 +
-        dup qtype @ __be16! 2 +
-        dup 1 __be16! 2 +
-        dup 0 __be16! 2 + dup 60 __be16! 2 +
-        dup rl @ __be16! 2 +
+        dup 49164 be16! 2 +
+        dup qtype @ be16! 2 +
+        dup 1 be16! 2 +
+        dup 0 be16! 2 + dup 60 be16! 2 +
+        dup rl @ be16! 2 +
         dup rd @ rl @ memcpy 2drop rl @ +
         msg @ -
     end
@@ -179,9 +179,9 @@ word round_trip
                 with len in
                     # the answer from another socket, then with another id
                     spoofer @ msg @ len @ from @ sock_sendto drop
-                    msg @ 16963 __be16!
+                    msg @ 16963 be16!
                     server @ msg @ len @ from @ sock_sendto drop
-                    msg @ 16962 __be16!
+                    msg @ 16962 be16!
                     server @ msg @ len @ from @ sock_sendto drop
                 end
             end
@@ -246,13 +246,13 @@ word serve_tcp
     DNS_MSG_SIZE 2 + alloc 64 alloc
     with sfd buf rdata in
         sfd @ buf @ 2 sock_recv drop
-        buf @ __be16@
+        buf @ be16@
         with qlen in
             sfd @ buf @ 2 + qlen @ sock_recv drop
             "0a010203" rdata @ hex>bytes
             with rl in buf @ 2 + qlen @ DNS_A rdata @ rl @ fake_answer end
             with len in
-                buf @ len @ __be16!
+                buf @ len @ be16!
                 sfd @ buf @ len @ 2 + sock_send drop
             end
         end

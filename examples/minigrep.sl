@@ -35,7 +35,8 @@ global opt_invert
 global opt_only
 global show_name            # print "FILE:" before each line (several files)
 global selected             # lines selected in all the inputs
-global stdin_text           # standard input, read once (a strbuf)
+global stdin_addr           # standard input, read once (a str_free string)
+global stdin_len
 
 # ── Searching one text ────────────────────────────────────────
 
@@ -98,22 +99,13 @@ end
 
 # ── Inputs ────────────────────────────────────────────────────
 
-#read_stdin [*] -> [*, addr | len]
+#stdin_text [*] -> [*, addr | len]
 # Standard input, read to its end the first time.
-word read_stdin
-    stdin_text @ 0 == if
-        4096 strbuf_new
-        4096 alloc with sb buf in
-            begin
-                0 buf @ 4096 read
-                dup 0 <= if drop break end
-                sb @ buf @ rot strbuf_append drop
-            again
-            buf @ 4096 free
-            stdin_text sb @ !
-        end
+word stdin_text
+    stdin_addr @ 0 == if
+        read_stdin drop stdin_len swap ! stdin_addr swap !
     end
-    stdin_text @ strbuf_str
+    stdin_addr @ stdin_len @
 end
 
 #grep_file [*, addr | len] -> [* | ok]
@@ -167,7 +159,7 @@ word minigrep
         ap @ ap_pos_len 1 -                    # the files
         dup 1 > show_name swap !
         dup 0 == if
-            drop "(standard input)" read_stdin grep_text 1
+            drop "(standard input)" stdin_text grep_text 1
         else
             1                                    # files ok
             swap for
@@ -229,5 +221,5 @@ word main
     else
         argv 8 + argc 1 - minigrep
     end
-    stdin_text @ dup if strbuf_free else drop end
+    stdin_addr @ dup if stdin_len @ str_free else drop end
 end

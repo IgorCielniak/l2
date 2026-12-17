@@ -148,19 +148,6 @@ word rng_range
     end
 end
 
-#__rng_swap_cells [*, p | q] -> [*]
-# Swaps the cells at p and q.
-:asm __rng_swap_cells {
-    mov rax, [r12]
-    mov rdx, [r12 + 8]
-    add r12, 16
-    mov rcx, [rax]
-    mov rsi, [rdx]
-    mov [rax], rsi
-    mov [rdx], rcx
-}
-;
-
 #rng_shuffle [*, rng, addr | n] -> [*]
 # Shuffles the n cells at addr in place (Fisher-Yates): every order is
 # equally likely.
@@ -170,7 +157,7 @@ word rng_shuffle
         while dup 0 > do
             a @ over 8 * +
             a @ rng @ 3 pick 1 + rng_below 8 * +
-            __rng_swap_cells
+            cells_swap
             1 -
         end
         drop

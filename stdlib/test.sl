@@ -106,6 +106,9 @@ import rand.sl
 import float.sl
 import regex.sl
 import process.sl
+import fs.sl
+import termios.sl
+import threads.sl
 
 # ===========================================================================
 #  Declarations (compile time)
@@ -963,17 +966,11 @@ word __l2t_outi
     __l2t_sb swap strbuf_append_int strbuf_str __l2t_out
 end
 
-#__l2t_hexdigit [* | n] -> [* | byte]
-# The lowercase hex digit of 0..15.
-word __l2t_hexdigit
-    dup 10 < if '0' + else 87 + end
-end
-
 #__l2t_outhex [* | byte] -> [*]
 # Adds a byte as two hex digits.
 word __l2t_outhex
-    dup 4 shr 15 band __l2t_hexdigit __l2t_outc
-    15 band __l2t_hexdigit __l2t_outc
+    dup 4 shr 15 band hex_char __l2t_outc
+    15 band hex_char __l2t_outc
 end
 
 #__l2t_escw [* | byte] -> [* | width]
@@ -1223,42 +1220,6 @@ word __l2t_has_nl
 end
 
 
-#__l2t_lines_add [*, addr, len | lines] -> [*]
-# Appends a line to a line array.
-word __l2t_lines_add
-    dup @ dup 1 + 2 pick swap !                     # addr len lines count
-    16 * 8 + + tuck 8 + swap ! swap !
-end
-
-#__l2t_lines [*, addr | len] -> [* | lines]
-# The lines of a text (a final newline ends the last line, it does not
-# start another), as a new array (hfree it): the count, then each line's
-# address and length.
-word __l2t_lines
-    with a n in
-        n @ 2 * 3 + 8 * halloc dup 0 !
-        with arr in
-            0 0
-            while dup n @ < do
-                a @ over + c@ 10 == if
-                    over a @ + 2 pick 2 pick swap - arr @ __l2t_lines_add
-                    nip dup 1 + swap
-                end
-                1 +
-            end
-            drop
-            dup n @ < if a @ over + n @ rot - arr @ __l2t_lines_add else drop end
-            arr @
-        end
-    end
-end
-
-#__l2t_line@ [*, lines | i] -> [*, addr | len]
-# A line of a line array.
-word __l2t_line@
-    16 * 8 + + dup @ swap 8 + @
-end
-
 #__l2t_outline [*, addr | len] -> [*]
 # Adds a line of text as it is, control characters escaped, its first 200
 # bytes.
@@ -1303,7 +1264,7 @@ word __l2t_lcs_fill
                 over n @ == over m @ == or if
                     0
                 else
-                    el @ 2 pick __l2t_line@ al @ 3 pick __l2t_line@ streq if
+                    el @ 2 pick strlist_get al @ 3 pick strlist_get streq if
                         t @ 2 pick 1 + 2 pick 1 + m @ __l2t_cell @ 1 +
                     else
                         t @ 2 pick 1 + 2 pick m @ __l2t_cell @
@@ -1334,7 +1295,7 @@ word __l2t_lcs_walk
         0 0
         while over n @ < over m @ < or do
             over n @ < over m @ < and if
-                el @ 2 pick __l2t_line@ al @ 3 pick __l2t_line@ streq
+                el @ 2 pick strlist_get al @ 3 pick strlist_get streq
             else 0 end
             if
                 0 2 pick ops @ nv @ __l2t_edit
@@ -1363,9 +1324,9 @@ end
 # Adds one edit's line.
 word __l2t_show_edit
     with k l el al in
-        k @ 0 == if el @ l @ __l2t_line@ "  " __l2t_diffline ret end
-        k @ 1 == if el @ l @ __l2t_line@ "- " __l2t_diffline ret end
-        al @ l @ __l2t_line@ "+ " __l2t_diffline
+        k @ 0 == if el @ l @ strlist_get "  " __l2t_diffline ret end
+        k @ 1 == if el @ l @ strlist_get "- " __l2t_diffline ret end
+        al @ l @ strlist_get "+ " __l2t_diffline
     end
 end
 
@@ -1419,9 +1380,9 @@ end
 #__l2t_linediff [*, actual, actual_len, expected | expected_len] -> [*]
 # Adds a line diff of two texts (- expected, + actual).
 word __l2t_linediff
-    __l2t_lines -rot __l2t_lines                    # el al
+    lines -rot lines                                # el al
     with el al in
-        el @ @ al @ @
+        el @ strlist_len al @ strlist_len
         with n m in
             n @ m @ * 1000000 > if
                 "    (the texts are too long for a line diff)\n" __l2t_out
@@ -1439,7 +1400,7 @@ word __l2t_linediff
                 end
             end
         end
-        el @ hfree al @ hfree
+        el @ strlist_free al @ strlist_free
     end
 end
 
@@ -1615,19 +1576,7 @@ end
 # The whole content of a file, from its start, as a new string (str_free
 # frees it).
 word __l2t_slurp
-    with fd in
-        fd @ 0 2 syscall.lseek 0 max
-        dup 1 + strbuf_new
-        with size sb in
-            0 while dup size @ < do
-                fd @ sb @ strbuf_data 2 pick + size @ 3 pick - 3 pick syscall.pread64
-                dup 0 <= if drop break end
-                +
-            end
-            sb @ 8 + swap !
-            sb @ strbuf_detach
-        end
-    end
+    dup 0 0 syscall.lseek drop fd_read_all drop
 end
 
 #__l2t_capture [*, fn | fd] -> [*, addr | len]
@@ -1715,26 +1664,9 @@ word __l2t_forked
 end
 
 #__l2t_signame [* | sig] -> [*, addr | len]
-# A signal's name.
+# A signal's name ("a signal" for an unknown number).
 word __l2t_signame
-    match
-        [1] => "SIGHUP"
-        [2] => "SIGINT"
-        [3] => "SIGQUIT"
-        [4] => "SIGILL"
-        [5] => "SIGTRAP"
-        [6] => "SIGABRT"
-        [7] => "SIGBUS"
-        [8] => "SIGFPE"
-        [9] => "SIGKILL"
-        [10] => "SIGUSR1"
-        [11] => "SIGSEGV"
-        [12] => "SIGUSR2"
-        [13] => "SIGPIPE"
-        [14] => "SIGALRM"
-        [15] => "SIGTERM"
-        [_] => "a signal"
-    end
+    signal_name dup 0 == if 2drop "a signal" end
 end
 
 #__l2t_how [*, status | returned] -> [*]
@@ -2378,90 +2310,6 @@ word __l2t_collect
     again
 end
 
-#__l2t_class [*, c, p, pn | i] -> [*, matched | next]
-# Matches the byte c against the class at p[i] ("[abc]", "[a-z]", "[!x]"):
-# whether it matched, and the index after the class (i itself when the
-# class has no "]").
-word __l2t_class
-    with c p pn i in
-        i @ 1 + 0 0
-        with j ng m in
-            j @ pn @ < if p @ j @ + c@ '!' == if 1 ng swap ! j @ 1 + j swap ! end end
-            j @
-            with start in
-                begin
-                    j @ pn @ >= if 0 i @ ret end
-                    p @ j @ + c@ ']' == j @ start @ > and if break end
-                    j @ 2 + pn @ < if
-                        p @ j @ + 1 + c@ '-' == p @ j @ + 2 + c@ ']' != and
-                    else
-                        0
-                    end
-                    if
-                        c @ p @ j @ + c@ >= c @ p @ j @ + 2 + c@ <= and if 1 m swap ! end
-                        j @ 3 + j swap !
-                    else
-                        c @ p @ j @ + c@ == if 1 m swap ! end
-                        j @ 1 + j swap !
-                    end
-                again
-                m @ ng @ if not end j @ 1 +
-            end
-        end
-    end
-end
-
-#__l2t_glob [*, s, sn, p | pn] -> [* | flag]
-# Whether the string matches the glob pattern: * any run of bytes, ? any
-# byte, [...] a class of bytes.
-word __l2t_glob
-    with s sn p pn in
-        0 0 -1 0
-        with si pi star mark in
-            begin
-                si @ sn @ >= if break end
-                pi @ pn @ < if p @ pi @ + c@ else 0 end
-                with pc in
-                    pi @ pn @ < pc @ '*' == and if
-                        pi @ star swap ! si @ mark swap ! pi @ 1 + pi swap !
-                    else
-                        0
-                        pi @ pn @ < if
-                            pc @ '?' == if
-                                drop 1 pi @ 1 + pi swap !
-                            else
-                                pc @ '[' == if
-                                    s @ si @ + c@ p @ pn @ pi @ __l2t_class
-                                    dup pi @ == if
-                                        2drop
-                                        s @ si @ + c@ '[' == if drop 1 pi @ 1 + pi swap ! end
-                                    else
-                                        swap if pi swap ! drop 1 else drop end
-                                    end
-                                else
-                                    s @ si @ + c@ pc @ == if drop 1 pi @ 1 + pi swap ! end
-                                end
-                            end
-                        end
-                        if
-                            si @ 1 + si swap !
-                        else
-                            star @ 0 < if 0 ret end
-                            star @ 1 + pi swap ! mark @ 1 + dup mark swap ! si swap !
-                        end
-                    end
-                end
-            again
-            begin
-                pi @ pn @ < if p @ pi @ + c@ '*' == else 0 end
-                not if break end
-                pi @ 1 + pi swap !
-            again
-            pi @ pn @ ==
-        end
-    end
-end
-
 #__l2t_matches [* | case] -> [* | flag]
 # Whether the patterns select a test (all do when there are none): a glob
 # of its full name or of its name, or a part of its full name.
@@ -2471,8 +2319,8 @@ word __l2t_matches
         0 while dup __l2t_npats @ < do
             dup 16 * __l2t_pats @ + dup @ swap 8 + @
             with pa pn in
-                c @ __l2t_idstr pa @ pn @ __l2t_glob
-                c @ dup L2tCase.name@ swap L2tCase.name_len@ pa @ pn @ __l2t_glob or
+                c @ __l2t_idstr pa @ pn @ glob_match?
+                c @ dup L2tCase.name@ swap L2tCase.name_len@ pa @ pn @ glob_match? or
                 c @ __l2t_idstr pa @ pn @ index_of 0 >= or
                 if drop 1 ret end
             end
@@ -2517,35 +2365,6 @@ end
 # ---------------------------------------------------------------------------
 #  The command line
 # ---------------------------------------------------------------------------
-
-#__l2t_cpus [*] -> [* | n]
-# The number of CPUs this process may run on (sched_getaffinity), at
-# least 1.
-:asm __l2t_cpus {
-    sub rsp, 128
-    xor edi, edi
-    mov esi, 128
-    mov rdx, rsp
-    mov eax, 204
-    syscall
-    xor ecx, ecx
-    xor edx, edx
-.next:
-    cmp rdx, rax
-    jge .done
-    popcnt r8, qword [rsp + rdx]
-    add rcx, r8
-    add rdx, 8
-    jmp .next
-.done:
-    add rsp, 128
-    mov eax, 1
-    test rcx, rcx
-    cmovz rcx, rax
-    sub r12, 8
-    mov [r12], rcx
-}
-;
 
 #__l2t_usage [*] -> [*]
 # Prints the options.
@@ -2705,7 +2524,7 @@ word __l2t_args
         __l2t_argi dup @ 1 + !
         __l2t_opt
     again
-    __l2t_jobs @ 1 < if __l2t_cpus __l2t_jobs swap ! end
+    __l2t_jobs @ 1 < if cpu_count __l2t_jobs swap ! end
 end
 
 
@@ -2744,12 +2563,6 @@ word __l2t_env_set?
     getenv if nip 0 > else 2drop 0 end
 end
 
-#__l2t_isatty [* | fd] -> [* | flag]
-# Whether the descriptor is a terminal.
-word __l2t_isatty
-    21505 64 alloc dup >r syscall.ioctl 0 == r> 64 free
-end
-
 #__l2t_defaults [*] -> [*]
 # The options' defaults and the runner's buffers.
 word __l2t_defaults
@@ -2760,7 +2573,7 @@ word __l2t_defaults
     1 __l2t_timing swap !
     -1 __l2t_color swap !
     5 __l2t_slowest swap !
-    __l2t_cpus __l2t_jobs swap !
+    cpu_count __l2t_jobs swap !
     64 16 * alloc __l2t_pats swap !
     512 8 * alloc __l2t_ran_fx swap !
     4096 alloc dup 4096 syscall.getcwd 0 > if
@@ -2769,19 +2582,8 @@ word __l2t_defaults
         drop
     end
     0 argv@ dup strlen
-    2dup '/' __l2t_rindex 1 + dup >r - swap r> + swap
+    2dup '/' last_index_of_byte 1 + dup >r - swap r> + swap
     __l2t_progname_len swap ! __l2t_progname swap !
-end
-
-#__l2t_rindex [*, addr, len | byte] -> [* | index]
-# The index of the last occurrence of the byte, or -1.
-word __l2t_rindex
-    with a n b in
-        n @ while dup 0 > do
-            1 - a @ over + c@ b @ == if ret end
-        end
-        drop -1
-    end
 end
 
 # ---------------------------------------------------------------------------
@@ -3074,7 +2876,7 @@ word __l2t_pj
                         dup 9 == if drop "\\t" __l2t_p else
                             dup 13 == if drop "\\r" __l2t_p else
                                 dup 32 < if
-                                    "\\u00" __l2t_p dup 4 shr __l2t_hexdigit __l2t_pc 15 band __l2t_hexdigit __l2t_pc
+                                    "\\u00" __l2t_p dup 4 shr hex_char __l2t_pc 15 band hex_char __l2t_pc
                                 else
                                     __l2t_pc
                                 end
@@ -3289,7 +3091,7 @@ word __l2t_color_auto
     __l2t_format @ 0 != if ret end
     "NO_COLOR" __l2t_env_set? if ret end
     "TERM" getenv if "dumb" streq if ret end else 2drop end
-    __l2t_outfd @ __l2t_isatty if 1 __l2t_color swap ! end
+    __l2t_outfd @ isatty if 1 __l2t_color swap ! end
 end
 
 # ---------------------------------------------------------------------------

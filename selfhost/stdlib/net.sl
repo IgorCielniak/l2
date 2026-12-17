@@ -26,6 +26,7 @@
 import stdlib.sl
 import linux.sl
 import hma.sl
+import time.sl
 
 const INADDR_LOOPBACK 2130706433
 const SOL_SOCKET 1
@@ -211,14 +212,6 @@ word ipv4_parse
     end
 end
 
-#__be16! [*, addr | v] -> [*]
-# Stores the low 16 bits of v at addr, big-endian.
-word __be16! 2dup 8 shr c! swap 1 + swap c! end
-
-#__be16@ [* | addr] -> [* | v]
-# The big-endian 16-bit value at addr.
-word __be16@ dup c@ 8 shl swap 1 + c@ bor end
-
 #__v6_dotted? [*, addr, len | i] -> [* | flag]
 # 1 when a '.' comes before the next ':' from index i.
 word __v6_dotted?
@@ -255,8 +248,8 @@ word ipv6_parse
                 s @ n @ i @ __v6_dotted? if
                     s @ i @ + n @ i @ - ipv4_parse
                     cnt @ 6 <= and 0 == if drop ok 0 ! else
-                        out @ cnt @ 2 * + over 16 shr __be16!
-                        out @ cnt @ 2 * + 2 + swap __be16!
+                        out @ cnt @ 2 * + over 16 shr be16!
+                        out @ cnt @ 2 * + 2 + swap be16!
                         cnt cnt @ 2 + !
                         i n @ !
                     end
@@ -264,7 +257,7 @@ word ipv6_parse
                     s @ n @ i @ 16 4 __num_at
                     with v j in
                         j @ i @ == if ok 0 ! else
-                            out @ cnt @ 2 * + v @ __be16!
+                            out @ cnt @ 2 * + v @ be16!
                             cnt cnt @ 1 + !
                             i j @ !
                             i @ n @ < if
@@ -353,7 +346,7 @@ word __v6_zero_run
     -1 0 -1 0 0
     with a bs bl cs cl k in
         while k @ 8 < do
-            a @ k @ 2 * + __be16@ 0 == if
+            a @ k @ 2 * + be16@ 0 == if
                 cs @ 0 < if cs k @ ! end
                 cl cl @ 1 + !
                 cl @ bl @ > if bs cs @ ! bl cl @ ! end
@@ -395,7 +388,7 @@ word ipv6_format
                         dup 0 > over bs @ bl @ + != and if
                             swap dup 58 c! 1 + swap
                         end
-                        swap over a @ swap 2 * + __be16@ __put_hex swap
+                        swap over a @ swap 2 * + be16@ __put_hex swap
                         1 +
                     end
                 end
@@ -427,11 +420,11 @@ word sockaddr_family @ 65535 band end
 
 #sockaddr_port [* | sa] -> [* | port]
 # The port of a socket address of either family (host byte order).
-word sockaddr_port 2 + __be16@ end
+word sockaddr_port 2 + be16@ end
 
 #sockaddr_set_port [*, sa | port] -> [*]
 # Changes the port of a socket address of either family.
-word sockaddr_set_port swap 2 + swap __be16! end
+word sockaddr_set_port swap 2 + swap be16! end
 
 #sockaddr_len [* | sa] -> [* | len]
 # The size of the address: 28 for IPv6, else 16.
@@ -654,6 +647,46 @@ end
 #sock_readable? [*, fd | timeout_ms] -> [* | flag]
 # 1 when data (or an end of input) can be read within timeout_ms.
 word sock_readable? 1 swap sock_wait 0 > end
+
+#sock_send_all [*, fd, buf | len] -> [* | res]
+# Sends all len bytes on the connected socket fd, as many sends as it
+# takes: len, or a negative errno (-32, EPIPE, when nothing more could be
+# sent).
+word sock_send_all
+    0 0
+    with fd buf n sent res in
+        while sent @ n @ < res @ 0 == and do
+            fd @ buf @ sent @ + n @ sent @ - sock_send
+            dup 0 > if sent swap sent @ + ! else
+                dup 0 == if drop -32 end res swap !
+            end
+        end
+        res @ 0 < if res @ else n @ end
+    end
+end
+
+#sock_recv_exact [*, fd, buf, len | timeout_ms] -> [* | res]
+# Reads len bytes from the socket fd into buf, waiting up to timeout_ms in
+# all (-1: no limit): len; fewer when the connection closed first; -110
+# (ETIMEDOUT) when the time ran out; or a negative errno.
+word sock_recv_exact
+    monotonic_ns 0 0
+    with fd buf n ms t0 got res in
+        while got @ n @ < res @ 0 == and do
+            ms @ 0 < if -1 else ms @ t0 @ elapsed_ms - end
+            dup 0 < ms @ 0 >= and if drop 0 end
+            ms @ 0 >= over 0 == and if drop res -110 ! else
+                fd @ swap sock_readable? 0 == if res -110 ! else
+                    fd @ buf @ got @ + n @ got @ - sock_recv
+                    dup 0 > if got swap got @ + ! else
+                        dup 0 == if drop 1 end res swap !      # 1: closed
+                    end
+                end
+            end
+        end
+        res @ 0 < if res @ else res @ 0 > if got @ else n @ end end
+    end
+end
 
 #__sock_bound [*, sa, type | backlog] -> [* | fd] || [* | neg_errno]
 # A socket of sa's family bound to sa (with SO_REUSEADDR for SOCK_STREAM),

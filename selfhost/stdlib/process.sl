@@ -30,6 +30,7 @@
 
 import stdlib.sl
 import strbuf.sl
+import fs.sl
 
 const SIGHUP 1
 const SIGINT 2
@@ -46,6 +47,46 @@ const SIGCONT 18
 const SIGSTOP 19
 
 const WNOHANG 1
+
+#signal_name [* | sig] -> [*, addr | len]
+# The name of a Linux signal ("SIGTERM" for 15), or "" for a number that
+# names none.
+word signal_name
+    match
+        [1] => "SIGHUP"
+        [2] => "SIGINT"
+        [3] => "SIGQUIT"
+        [4] => "SIGILL"
+        [5] => "SIGTRAP"
+        [6] => "SIGABRT"
+        [7] => "SIGBUS"
+        [8] => "SIGFPE"
+        [9] => "SIGKILL"
+        [10] => "SIGUSR1"
+        [11] => "SIGSEGV"
+        [12] => "SIGUSR2"
+        [13] => "SIGPIPE"
+        [14] => "SIGALRM"
+        [15] => "SIGTERM"
+        [16] => "SIGSTKFLT"
+        [17] => "SIGCHLD"
+        [18] => "SIGCONT"
+        [19] => "SIGSTOP"
+        [20] => "SIGTSTP"
+        [21] => "SIGTTIN"
+        [22] => "SIGTTOU"
+        [23] => "SIGURG"
+        [24] => "SIGXCPU"
+        [25] => "SIGXFSZ"
+        [26] => "SIGVTALRM"
+        [27] => "SIGPROF"
+        [28] => "SIGWINCH"
+        [29] => "SIGIO"
+        [30] => "SIGPWR"
+        [31] => "SIGSYS"
+        [_] => ""
+    end
+end
 
 # Scratch memory for system calls that write results to memory: two pipes
 # (two 4-byte descriptors each), a wait status and a struct sigaction.
@@ -221,16 +262,24 @@ word __cmd_runnable?
     end
 end
 
-#__cmd_path [* | cmd] -> [* | path]
-# The program to run, as a new C string (free it with hfree): the name
-# itself when it has a '/', else the first PATH directory holding an
-# executable file of that name; 0 when none does (the current directory is
-# not searched unless PATH names it).
-word __cmd_path
-    @ strbuf_data dup strlen
+#which [*, name_addr | name_len] -> [*, path_addr, path_len | ok]
+# Where the shell would find the program: the first directory of PATH
+# (or /usr/local/bin:/usr/bin:/bin without one) holding an executable
+# regular file of that name, as a new string (free it with str_free); ok
+# is 1.  A name with a '/' is checked as it is.  When none is found, ok
+# is 0 and addr and len are 0 (the current directory is searched only
+# when PATH names it).
+word which
     with prog n in
-        prog @ n @ 47 index_of_byte 0 >= n @ 0 == or if
-            n @ 1 + strbuf_new prog @ n @ strbuf_append strbuf_detach drop ret
+        n @ 0 == if 0 0 0 ret end
+        prog @ n @ 47 index_of_byte 0 >= if
+            n @ 1 + strbuf_new prog @ n @ strbuf_append 0 strbuf_append_char
+            dup strbuf_data __cmd_runnable? if
+                strbuf_detach 1 - 1
+            else
+                strbuf_free 0 0 0
+            end
+            ret
         end
         "PATH" getenv not if 2drop "/usr/local/bin:/usr/bin:/bin" end
         with dirs dn in
@@ -242,15 +291,28 @@ word __cmd_path
                     47 strbuf_append_char prog @ n @ strbuf_append
                     0 strbuf_append_char
                     dup strbuf_data __cmd_runnable? if
-                        strbuf_detach drop ret
+                        strbuf_detach 1 - 1 ret
                     end
                     strbuf_free
-                    len @ dn @ >= if 0 ret end
+                    len @ dn @ >= if 0 0 0 ret end
                     dirs dirs @ len @ + 1 + !
                     dn dn @ len @ - 1 - !
                 end
             again
         end
+    end
+end
+
+#__cmd_path [* | cmd] -> [* | path]
+# The program to run, as a new C string (free it with hfree): the name
+# itself when it has a '/', else what which finds; 0 when it finds none.
+word __cmd_path
+    @ strbuf_data dup strlen
+    with prog n in
+        prog @ n @ 47 index_of_byte 0 >= n @ 0 == or if
+            n @ 1 + strbuf_new prog @ n @ strbuf_append strbuf_detach drop ret
+        end
+        prog @ n @ which if drop else 2drop 0 end
     end
 end
 
@@ -280,33 +342,6 @@ end
 # __cmd_fork3 keeping the program's stderr.
 word __cmd_fork -1 __cmd_fork3 end
 
-#__proc_pipe [* | slot] -> [*, read_fd | write_fd]
-# A pipe whose ends are closed on exec (slot 0 or 1 of the scratch
-# memory), or a negative errno twice.
-word __proc_pipe
-    8 * __proc_scratch +
-    dup 524288 syscall.pipe2
-    dup 0 < if nip dup ret end
-    drop dup @ 4294967295 band swap 4 + @ 4294967295 band
-end
-
-#__proc_read_all [* | fd] -> [* | sb]
-# Everything until the end of input, in a new strbuf.
-word __proc_read_all
-    256 strbuf_new
-    with fd sb in
-        begin
-            sb @ strbuf_cap sb @ strbuf_len - 0 == if sb @ 4096 strbuf_reserve drop end
-            fd @ sb @ strbuf_data sb @ strbuf_len +
-            sb @ strbuf_cap sb @ strbuf_len - read
-            dup -4 == if drop continue end
-            dup 0 <= if drop break end
-            sb @ 8 + sb @ strbuf_len rot + !
-        again
-        sb @
-    end
-end
-
 #cmd_spawn [* | cmd] -> [* | pid]
 # Starts the command with the program's stdin and stdout: its pid (wait
 # for it with wait_code), or a negative errno.
@@ -325,8 +360,8 @@ end
 # then close it and wait for pid.  On failure pid is a negative errno and
 # the descriptors are -1.
 word cmd_spawn_pipes
-    0 __proc_pipe over 0 < if drop nip -1 -1 ret end
-    1 __proc_pipe over 0 < if
+    open_pipe over 0 < if drop nip -1 -1 ret end
+    open_pipe over 0 < if
         drop >r syscall.close drop syscall.close drop drop
         r> -1 -1 ret
     end
@@ -349,7 +384,7 @@ end
 # (free it with str_free) and the exit code.  On failure the string is
 # empty and the code a negative errno.
 word cmd_output
-    0 __proc_pipe over 0 < if
+    open_pipe over 0 < if
         drop nip 0 strbuf_new strbuf_detach rot ret
     end
     with cmd out_r out_w in
@@ -359,7 +394,7 @@ word cmd_output
             out_r @ syscall.close drop
             0 strbuf_new strbuf_detach rot
         else
-            out_r @ __proc_read_all strbuf_detach
+            out_r @ fd_read_all drop
             out_r @ syscall.close drop
             rot wait_code
         end
@@ -377,7 +412,7 @@ word cmd_capture
     dup 0 < if
         nip >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
-    0 __proc_pipe over 0 < if
+    open_pipe over 0 < if
         drop swap syscall.close drop nip
         >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
@@ -389,12 +424,12 @@ word cmd_capture
             err @ syscall.close drop
             >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
         end
-        out_r @ __proc_read_all strbuf_detach
+        out_r @ fd_read_all drop
         out_r @ syscall.close drop
         2 pick wait_code
         with pid a n code in
             err @ 0 0 syscall.lseek drop
-            err @ __proc_read_all strbuf_detach
+            err @ fd_read_all drop
             err @ syscall.close drop
             with b m in a @ n @ b @ m @ code @ end
         end

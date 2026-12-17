@@ -36,6 +36,7 @@ import regex.sl
 import hash.sl
 import process.sl
 import time.sl
+import termios.sl
 
 # ---------------------------------------------------------------------------
 #  Strings
@@ -160,25 +161,6 @@ end
 #crlf>lf [*, addr | len] -> [*, addr | len]
 # A new string with "\r\n" read as "\n".
 word crlf>lf "\r\n" "\n" subst end
-
-#lines [*, addr | len] -> [* | sl]
-# The lines of a string (Python's splitlines on "\n": no empty last line).
-word lines
-    with a n in
-        strlist_new 0 0
-        with sl i start in
-            while i @ n @ < do
-                a @ i @ + c@ 10 == if
-                    sl @ a @ start @ + i @ start @ - strlist_push sl swap !
-                    i @ 1 + start swap !
-                end
-                i @ 1 + i swap !
-            end
-            start @ n @ < if sl @ a @ start @ + n @ start @ - strlist_push sl swap ! end
-            sl @
-        end
-    end
-end
 
 #count-nl [*, addr | len] -> [* | n]
 # The number of newlines in the string.
@@ -1309,10 +1291,10 @@ word env-set
     end
 end
 
-#which [*, name | namen] -> [*, addr, len | found]
+#find-program [*, name | namen] -> [*, addr, len | found]
 # The program's path: the name itself when it has a "/", else the first
-# file of that name in the directories of PATH.
-word which
+# file of that name in the directories of the tests' PATH.
+word find-program
     with p pn in
         p @ pn @ "/" has? if p @ pn @ 1 ret end
         g_base_env @ "PATH" env-get not if 2drop 0 0 0 ret end
@@ -1422,7 +1404,7 @@ word revents @ 48 shr 0xffff band end
 word run
     with argv env inp inn tmo in
         g_verbose @ if argv @ show-cmd end
-        argv @ 0 strlist_get which not if
+        argv @ 0 strlist_get find-program not if
             2drop 127 "" "<cannot run " argv @ 0 strlist_get ": No such file or directory>" s+3 new-proc ret
         end
         sdup drop pipe pipe pipe 0 0
@@ -2263,9 +2245,9 @@ end
 #find-cc [*] -> [*, addr, len | found]
 # A C compiler: cc, gcc or clang.
 word find-cc
-    "cc" which if 1 ret end 2drop
-    "gcc" which if 1 ret end 2drop
-    "clang" which
+    "cc" find-program if 1 ret end 2drop
+    "gcc" find-program if 1 ret end 2drop
+    "clang" find-program
 end
 
 #native-libs [* | c] -> [*, libs | ok]
@@ -2283,7 +2265,7 @@ word native-libs
         end
         c @ ".c" c-file 2dup exists not if 2drop strlist_new 1 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
-        "ar" which not if 2drop 2drop 2drop "'ar' is required to build static C fixtures" 0 -1 check 0 0 ret end
+        "ar" find-program not if 2drop 2drop 2drop "'ar' is required to build static C fixtures" 0 -1 check 0 0 ret end
         with src srcn cc ccn ar arn in
             g_build @ g_buildn @ c @ c-stub "_fixture.o" s+ join-path
             g_build @ g_buildn @ "lib" c @ c-stub "_fixture.a" s+3 join-path
@@ -3281,12 +3263,6 @@ end
     mov [r12], rcx
 }
 ;
-
-#isatty [* | fd] -> [* | flag]
-# Whether the descriptor is a terminal.
-word isatty
-    21505 64 alloc syscall.ioctl 0 ==
-end
 
 word main
     parse-args

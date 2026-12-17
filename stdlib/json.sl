@@ -33,7 +33,7 @@
 #
 # Every node is allocated with hma.sl; json_free frees a node and
 # everything below it.  json_emit writes compact JSON to a strbuf.sl
-# buffer.
+# buffer; json_emit_string writes one string, quoted and escaped.
 #
 # A parsed array or object lives in an arena.sl arena of its own, taking
 # its memory from the heap a chunk at a time, which json_free of the root
@@ -1103,9 +1103,10 @@ word json_error_line __json_err 8 + @ __json_err 16 + @ end
 # The lowercase hex digit for v, 0 to 15.
 word __json_hexdigit dup 10 < if 48 + else 87 + end end
 
-#__json_emit_string [*, sb, addr | len] -> [* | sb]
-# Appends the bytes as a quoted JSON string.
-word __json_emit_string
+#json_emit_string [*, sb, addr | len] -> [* | sb]
+# Appends the bytes to the strbuf as a quoted JSON string, escaping what
+# JSON requires (quotes, backslashes and control bytes).
+word json_emit_string
     with sb p k in
         sb @ 34 strbuf_append_char drop
         begin
@@ -1145,7 +1146,7 @@ word json_emit
             [JSON_BOOL] => sb @ n @ 8 + @ if "true" else "false" end strbuf_append
             [JSON_INT] => sb @ n @ 8 + @ strbuf_append_int
             [JSON_NUMBER] => sb @ n @ json_str strbuf_append
-            [JSON_STRING] => sb @ n @ json_str __json_emit_string
+            [JSON_STRING] => sb @ n @ json_str json_emit_string
             [JSON_ARRAY] =>
                 sb @ 91 strbuf_append_char drop
                 n @ 8 + @ dup n @ 16 + @ 8 * + with it e in
@@ -1161,7 +1162,7 @@ word json_emit
                 n @ 8 + @ dup n @ 16 + @ 24 * + with it e in
                     while it @ e @ < do
                         it @ n @ 8 + @ != if sb @ 44 strbuf_append_char drop end
-                        sb @ it @ @ it @ 8 + @ __json_emit_string
+                        sb @ it @ @ it @ 8 + @ json_emit_string
                         58 strbuf_append_char
                         it @ 16 + @ json_emit drop
                         it it @ 24 + !

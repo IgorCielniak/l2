@@ -8,6 +8,17 @@ word read
     syscall.read
 end
 
+#open_pipe [*] -> [*, read_fd | write_fd]
+# A new pipe: bytes written to write_fd are read from read_fd.  Both ends
+# are closed on exec.  On failure both are the negative errno.
+word open_pipe
+    0 with fds in
+        fds 524288 syscall.pipe2
+        dup 0 < if dup ret end
+        drop fds @ 4294967295 band fds @ 32 shr
+    end
+end
+
 #input [*, buf | len] -> [* | bytes_read] || [* | neg_errno]
 # Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
 word input

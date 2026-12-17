@@ -17,29 +17,11 @@
 import stdlib.sl
 import json.sl
 import str.sl
+import fs.sl
 import bufio.sl
 import fmt.sl
 
 const INDENT 2
-
-#read_stdin [*] -> [* | sb]
-# All of standard input, in a new strbuf.
-word read_stdin
-    4096 strbuf_new
-    4096 alloc
-    with sb buf in
-        begin
-            0 buf @ 4096 read
-            dup 0 <= if drop break end
-            sb @ buf @ rot strbuf_append drop
-        again
-        buf @ 4096 free
-        sb @
-    end
-end
-
-#hex_digit [* | n] -> [* | byte]
-word hex_digit "0123456789abcdef" drop + c@ end
 
 #bw_json_string [*, bw, addr | len] -> [* | bw]
 # Writes the bytes as a JSON string: quoted, with '"', '\' and control
@@ -58,8 +40,8 @@ word bw_json_string
                 drop "\\t" bw_write
             else dup 32 < if
                 swap "\\u00" bw_write
-                over 4 shr hex_digit bw_char
-                swap 15 band hex_digit bw_char
+                over 4 shr hex_char bw_char
+                swap 15 band hex_char bw_char
             else
                 bw_char
             end
@@ -150,9 +132,8 @@ word query
 end
 
 word main
-    read_stdin
-    dup strbuf_str json_parse
-    swap strbuf_free
+    read_stdin drop
+    2dup json_parse -rot str_free
     dup 0 == if
         drop
         json_error_line "error: line %d, column %d: " eprintf

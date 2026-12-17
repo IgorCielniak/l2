@@ -31,6 +31,7 @@
 
 import stdlib.sl
 import hma.sl
+import math.sl
 
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
@@ -79,7 +80,7 @@ word sm_new 0 sm_new_cmp end
 # Compares two keys in the map's order.
 word __sm_cmp
     8 + @ dup 0 == if
-        drop 2dup < if 2drop -1 else > end
+        drop cmp
     else
         call
     end

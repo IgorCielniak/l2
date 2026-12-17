@@ -88,17 +88,6 @@ end
 #  Path strings
 # ---------------------------------------------------------------------------
 
-#__fs_rindex [*, addr, len | byte] -> [* | index]
-# The index of the last occurrence of byte, or -1.
-word __fs_rindex
-    with a n b in
-        -1
-        n @ for
-            a @ r@ 1 - + c@ b @ == if drop r@ 1 - break end
-        end
-    end
-end
-
 #__fs_strip_slashes [*, addr | len] -> [*, addr | len]
 # Drops trailing slashes, keeping at least one byte.
 word __fs_strip_slashes
@@ -114,7 +103,7 @@ word path_base
         n @ 1 == a @ c@ 47 == and if
             a @ 1
         else
-            a @ n @ 47 __fs_rindex 1 +
+            a @ n @ 47 last_index_of_byte 1 +
             a @ over + swap n @ swap -
         end
     end
@@ -126,7 +115,7 @@ end
 word path_dir
     __fs_strip_slashes
     with a n in
-        a @ n @ 47 __fs_rindex
+        a @ n @ 47 last_index_of_byte
         dup 0 < if
             drop "."
         else
@@ -142,7 +131,7 @@ end
 word path_ext
     path_base
     with a n in
-        a @ n @ 46 __fs_rindex
+        a @ n @ 46 last_index_of_byte
         dup 0 > a @ n @ ".." streq not and if
             a @ over + n @ rot -
         else
@@ -340,6 +329,30 @@ word file_read_into
         end
     end
 end
+
+#fd_read_all [* | fd] -> [*, addr, len | res]
+# Everything that can be read from fd until the end of its input, as a new
+# string (free it with str_free).  res is 0 when the input ended, or the
+# negative errno of a read that failed; the string holds what was read
+# before it either way.
+word fd_read_all
+    256 strbuf_new
+    with fd sb in
+        begin
+            sb @ strbuf_cap sb @ strbuf_len - 0 == if sb @ 4096 strbuf_reserve drop end
+            fd @ sb @ strbuf_data sb @ strbuf_len +
+            sb @ strbuf_cap sb @ strbuf_len - read
+            dup -4 == if drop continue end
+            dup 0 <= if break end
+            sb @ 8 + sb @ strbuf_len rot + !
+        again
+        sb @ strbuf_detach rot
+    end
+end
+
+#read_stdin [*] -> [*, addr, len | res]
+# fd_read_all of standard input.
+word read_stdin 0 fd_read_all end
 
 #__fs_write [*, path_addr, path_len, data_addr, data_len | oflags] -> [* | res]
 # Opens the path with oflags (permissions 0666 less the umask), writes all

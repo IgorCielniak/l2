@@ -9,6 +9,9 @@
 #   INT_MAX 1 checked+ puti cr puti cr    # 1 (overflow), then the wrapped sum
 #   0xf0 popcount puti cr          # 4
 #   1 clz puti cr  8 ctz puti cr   # 63 3
+#   13 8 align_up puti cr          # 16
+#   -7 2 floordiv puti cr          # -4 (rounded down, not toward 0)
+#   3 5 cmp puti cr                # -1
 #
 # abs, min, max and clamp are in core.sl, the unsigned compares and
 # divisions (u< u/ u% um* ...) too.  Words whose comment says "unsigned"
@@ -25,6 +28,48 @@ const INT_MIN -9223372036854775808
 # -1, 0 or 1.
 word signum
     dup 0 > swap 0 < -
+end
+
+#cmp [*, a | b] -> [* | n]
+# -1 when a < b, 0 when they are equal, 1 when a > b (signed).
+word cmp
+    2dup < if 2drop -1 else > end
+end
+
+#align_up [*, x | n] -> [* | y]
+# x rounded up to a multiple of n, a power of two.
+word align_up
+    1 - swap over + swap bnot band
+end
+
+#align_down [*, x | n] -> [* | y]
+# x rounded down to a multiple of n, a power of two.
+word align_down
+    neg band
+end
+
+#div_ceil [*, a | b] -> [* | q]
+# a / b rounded up, for a >= 0 and b > 0.
+word div_ceil
+    swap over + 1 - swap /
+end
+
+#floordiv [*, a | b] -> [* | q]
+# a / b rounded down (toward minus infinity), not toward 0 as `/`.
+word floordiv
+    with a b in
+        a @ b @ /
+        # a remainder whose sign differs from b's: one less
+        a @ b @ % dup 0 != swap 0 < b @ 0 < != and if 1 - end
+    end
+end
+
+#floormod [*, a | b] -> [* | r]
+# The remainder of floordiv: 0 or with b's sign.
+word floormod
+    with a b in
+        a @ b @ % dup 0 != over 0 < b @ 0 < != and if b @ + end
+    end
 end
 
 #ipow [*, base | exp] -> [* | power]

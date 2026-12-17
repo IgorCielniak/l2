@@ -6,6 +6,23 @@ numbers: a build is the commit it comes from, which both compilers print with
 
 ## Since f7029d114386 (2026-12-01)
 
+- Helpers that modules kept to themselves are public stdlib words, and the
+  modules' private copies of them are gone:
+  - `mem.sl`: `last_index_of_byte`, `cells_swap`, and the byte-order words
+    `be16@`/`be16!` beside `be32@`, `be32!`, `be64@` and `be64!` (moved from
+    `hash.sl`).
+  - `str.sl`: `glob_match?` (from the test runner), `lines`, `hex_digit_value`,
+    `hex_char`.
+  - `math.sl`: `cmp`, `align_up`, `align_down`, `div_ceil`, `floordiv`,
+    `floormod`.
+  - `io.sl`: `open_pipe`. `fs.sl`: `fd_read_all` and `read_stdin` (a `str_free`
+    string and the error, if any).
+  - `process.sl`: `which` (a PATH lookup) and `signal_name`.
+  - `net.sl`: `sock_send_all` and `sock_recv_exact`. `json.sl`:
+    `json_emit_string`.
+  - `test.sl` uses `isatty` and `cpu_count` instead of copies of its own;
+    `examples/json_query.sl` and `examples/minigrep.sl` read standard input
+    with `read_stdin`. `tools/l2test.sl`'s own `which` is `find-program`.
 - The standard library has one naming and ownership scheme
   ([docs/stdlib_conventions.md](docs/stdlib_conventions.md)), and the old names are
   gone (no aliases):

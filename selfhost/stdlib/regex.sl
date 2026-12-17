@@ -813,28 +813,6 @@ word __rx_exec
     again
 end
 
-#__re_memchr [*, addr, len | byte] -> [* | index]
-# The index of the first occurrence of the byte, or -1.
-:asm __re_memchr {
-    mov rax, [r12]
-    mov rcx, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
-    mov rdx, rdi
-    test rcx, rcx
-    jz .none
-    repne scasb
-    jne .none
-    sub rdi, rdx
-    dec rdi
-    mov [r12], rdi
-    jmp .done
-.none:
-    mov qword [r12], -1
-.done:
-}
-;
-
 #__rx_skip [*, re | pos] -> [* | pos]
 # The first position from pos where a match can start (past the end when
 # none can).
@@ -845,12 +823,12 @@ word __rx_skip
         dup 3 == if drop p @ 0 == if 0 else __rx_n @ 1 + end ret end
         p @ __rx_n @ >= if drop p @ ret end
         1 == if
-            __rx_t @ p @ + __rx_n @ p @ - re @ 64 + @ __re_memchr
+            __rx_t @ p @ + __rx_n @ p @ - re @ 64 + @ index_of_byte
             dup 0 < if drop __rx_n @ 1 + else p @ + end
         else
             p @ 0 == if 0 ret end
             __rx_t @ p @ + 1 - c@ 10 == if p @ ret end
-            __rx_t @ p @ + __rx_n @ p @ - 10 __re_memchr
+            __rx_t @ p @ + __rx_n @ p @ - 10 index_of_byte
             dup 0 < if drop __rx_n @ 1 + else p @ + 1 + end
         end
     end

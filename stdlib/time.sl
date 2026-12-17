@@ -1,4 +1,5 @@
 import stdlib.sl
+import math.sl
 
 #nanosleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
@@ -150,19 +151,12 @@ word sleep_us 1000 * sleep_ns end
 # Sleeps for the given number of milliseconds (see sleep_ns).
 word sleep_ms 1000000 * sleep_ns end
 
-#__floordiv [*, a | b] -> [* | q]
-# a / b rounded down (toward minus infinity), for b > 0.
-word __floordiv
-    over over / >r
-    % 0 < if r> 1 - else r> end
-end
-
 #days_from_civil [*, year, month | day] -> [* | days]
 # The number of days from 1970-01-01 to the date (month 1-12, day 1-31).
 word days_from_civil
     with y m d in
         m @ 2 <= if y y @ 1 - ! end
-        y @ 400 __floordiv
+        y @ 400 floordiv
         with era in
             y @ era @ 400 * -
             with yoe in
@@ -180,7 +174,7 @@ end
 # The date that many days after 1970-01-01 (before it when negative).
 word civil_from_days
     719468 +
-    dup 146097 __floordiv
+    dup 146097 floordiv
     with z era in
         z @ era @ 146097 * -
         with doe in
@@ -213,7 +207,7 @@ end
 #unix>utc [* | seconds] -> [*, year, month, day, hour, minute | second]
 # The UTC date and time of a Unix time.
 word unix>utc
-    dup 86400 __floordiv
+    dup 86400 floordiv
     with t days in
         days @ civil_from_days
         t @ days @ 86400 * -

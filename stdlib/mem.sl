@@ -661,3 +661,94 @@ end
 .done:
 }
 ;
+
+#last_index_of_byte [*, addr, len | byte] -> [* | index]
+# The index of the last occurrence of the byte in the string, or -1.
+:asm last_index_of_byte {
+    mov rax, [r12]          ; byte
+    mov rcx, [r12 + 8]      ; len
+    mov rdi, [r12 + 16]     ; addr
+    add r12, 16
+    cmp rax, 255
+    ja .none
+    test rcx, rcx
+    jle .none
+    lea rdi, [rdi + rcx - 1]
+    std
+    repne scasb             ; stops one before the match
+    cld
+    jne .none
+    mov [r12], rcx          ; the count left is the match's index
+    jmp .done
+.none:
+    mov qword [r12], -1
+.done:
+}
+;
+
+# ---------------------------------------------------------------------------
+#  Cells and byte order
+# ---------------------------------------------------------------------------
+
+#cells_swap [*, p | q] -> [*]
+# Swaps the cells at addresses p and q.
+:asm cells_swap {
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    add r12, 16
+    mov rcx, [rax]
+    mov rsi, [rdx]
+    mov [rax], rsi
+    mov [rdx], rcx
+}
+;
+
+#be16@ [* | addr] -> [* | x]
+# The big-endian 16-bit value at addr (zero-extended).
+word be16@ dup c@ 8 shl swap 1 + c@ bor end
+
+#be16! [*, addr | x] -> [*]
+# Stores the low 16 bits of x at addr, big-endian.
+word be16! 2dup 8 shr c! swap 1 + swap c! end
+
+#be32@ [* | addr] -> [* | x]
+# The big-endian 32-bit value at addr (zero-extended).
+:asm be32@ {
+    mov rax, [r12]
+    mov eax, [rax]
+    bswap eax
+    mov [r12], rax
+}
+;
+
+#be32! [*, addr | x] -> [*]
+# Stores the low 32 bits of x at addr, big-endian.
+:asm be32! {
+    mov rax, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 16
+    bswap eax
+    mov [rdi], eax
+}
+;
+
+#be64@ [* | addr] -> [* | x]
+# The big-endian 64-bit value at addr.
+:asm be64@ {
+    mov rax, [r12]
+    mov rax, [rax]
+    bswap rax
+    mov [r12], rax
+}
+;
+
+#be64! [*, addr | x] -> [*]
+# Stores x at addr, big-endian.
+:asm be64! {
+    mov rax, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 16
+    bswap rax
+    mov [rdi], rax
+}
+;
